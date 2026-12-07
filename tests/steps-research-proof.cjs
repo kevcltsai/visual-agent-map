@@ -183,6 +183,23 @@ test('a line that cites nothing is not changed on the strength of another source
   }
 });
 
+test('a line that cites nothing is not changed while the note names a source nobody can open, or a given document is not linked', () => {
+  const claim = '普通事故費率為 11.5%。';
+  const of = (extra, { documents = [], list = '' } = {}) => {
+    const parts = [claim, `健保費率為 5.17%[^2]。\n${extra}`];
+    const notes = [claim, `${parts[1]}\n\n### 來源\n- ${B}\n${list}\n\n[^2]: ${B}\n[^1]: 工商時報引述勞保局（未取得原報導網址）`];
+    const citations = noteCitations({ parts, notes, lookup: notes, documents });
+    const one = kind => step.reviewNoteProof({ checks: [raw({ kind, chapter: 1, quote: claim, sources: [B] })], prior: [] }, parts, [status(B, 'read')], citations);
+    return [one('fact').targets.length, one('consistency').targets.length, one('fact').unreadable];
+  };
+  assert.deepEqual(of('第二句。'), [1, 1, 0], 'every source is known and read');
+  assert.deepEqual(of('費率為 11.5%[^1]。'), [0, 0, 1], 'a footnote with no address');
+  assert.deepEqual(of('費率為 11.5%[^9]。'), [0, 0, 1], 'a mark with no definition');
+  assert.deepEqual(of('第二句。', { list: '- 勞動基準法第 38 條' }), [0, 0, 1], 'an entry of the source list with no address');
+  assert.deepEqual(of('- 內文清單，不是來源'), [1, 1, 0], 'a list in the body is no source');
+  assert.deepEqual(of('第二句。', { documents: ['Refs/人資年報.md'] }), [0, 0, 0], 'a given document the note does not link to');
+});
+
 test('every problem and every unverifiable item of the reply is counted, also the ones the program throws out', () => {
   const parts = ['Short summary.', 'One 5 of [^2] two.'];
   const count = (...checks) => { const proof = step.reviewNoteProof({ checks, prior: [] }, parts, [], cite(parts)); return [proof.problems, proof.unverified]; };
@@ -202,6 +219,11 @@ test('a wording fix keeps the numbers of its sentence, in their order', () => {
   assert.equal(fixed('費率由 11.5% 調低到 10.5%。'), 0);
   assert.equal(fixed('費率由 10.5% 調高到 9.5%。'), 0);
   assert.equal(fixed('費率從 10.5% 升到 11.5%。'), 1);
+  const fine = '未登記處一萬元以上五萬元以下罰鍰。';
+  const zh = step.reviewNoteProof({ checks: [raw({ kind: 'fluency', quote: fine })], prior: [] }, ['', fine], [], cite(['', fine]));
+  const zhFixed = replacement => step.applyNoteProof({ summary: '', detail: fine }, ['', fine], zh, [{ id: 'C1', chapter: 2, quote: fine, replacement }]).fixed;
+  assert.equal(zhFixed('未登記者，處二萬元以上十萬元以下罰鍰。'), 0);
+  assert.equal(zhFixed('未登記者，處一萬元以上五萬元以下罰鍰。'), 1);
 });
 
 // ---- noteCitations ------------------------------------------------------------------------------------------------------------

@@ -514,7 +514,7 @@ export function keepPastedVideoUrls(actions: readonly MapChatAction[], userWords
  * The user's own "no pictures this time" wins over the model's fields (a fast model said it would not look for pictures, sent
  * `images:false` and left `imagesOff` out, and the picture search still ran). `userWords` are the user's words of this request only
  * (the message and the follow-ups that went in), never the plugin's question text or the model's words. When they say "off", every
- * research action gets `imagesOff` and `images:false`. If the research actions of one reply differ in `imagesOff` the model has
+ * research action gets `imagesOff` and `images:false`. If the research actions of one reply differ in `imagesOff` or `images` the model has
  * followed a limit to some cards: its per-card values stay (`mixed`), and the caller keeps following the model for the rest of the
  * request (`followModel`). `find_images` is not touched.
  */
@@ -526,15 +526,18 @@ export function applyUserImagesOff(
   const kept = { actions: [...actions], mixed: false };
   if (followModel || oneTimeMediaFrom(userWords).visualMode !== "off") return kept;
   const research = actions.filter(action => action.kind === "run_map_action" && action.action === "research_standard");
-  const off = research.filter(action => action.kind === "run_map_action" && action.imagesOff === true).length;
-  if (off > 0 && off < research.length) return { ...kept, mixed: true };
+  const differ = (field: "images" | "imagesOff"): boolean =>
+    new Set(research.map(action => action.kind === "run_map_action" && action[field] === true)).size > 1;
+  if (differ("imagesOff")) return { ...kept, mixed: true };
+  // Pictures asked for on some cards only: those keep them, the others are off.
+  const some = differ("images");
   return {
     actions: actions.map(action =>
-      action.kind === "run_map_action" && action.action === "research_standard"
+      action.kind === "run_map_action" && action.action === "research_standard" && !(some && action.images)
         ? { ...action, images: false, imagesOff: true as const }
         : action
     ),
-    mixed: false
+    mixed: some
   };
 }
 

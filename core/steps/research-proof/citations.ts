@@ -26,6 +26,7 @@ const FOOTNOTE_MARK = /\[\^([^[\]\n]{1,100})\]/g;
 const INLINE_LINK = /\[(?:[^[\]\n]|\[[^[\]\n]*\])*\]\(\s*(<[^>\n[]{0,2000}>|[^)\s[]{0,2000})(?:\s[^)\n[]{0,1000})?\)/g;
 const REFERENCE_LINK = /\[((?:[^[\]\n]|\[[^[\]\n]*\])+)\]\[([^\]\n]*)\]/g;
 const SHORTCUT_LINK = /\[([^[\]\n^]+)\](?![[(])/g;
+const LIST_ITEM = /^\s*(?:[-*+]|\d{1,3}[.)])\s+\S/;
 /** A definition line: `[^label]: …` or `[label]: …`, the colon also full-width. */
 export const DEFINITION = /^ {0,3}\[(\^?)([^\]\n]+)\][:：][ \t]*(.*)$/;
 /** The label of a definition at the start of a line. Only there `[x]:` is a definition; inside a sentence it is a citation followed by a colon. */
@@ -79,6 +80,10 @@ export interface NoteCitations {
   urls: string[];
   /** The local reference documents the note links to. */
   docs: string[];
+  /** Sources the note names but nobody can open: a footnote or an entry of its source list with no address and no document, a mark with no definition. */
+  unplaced: number;
+  /** Every source a sentence without a citation could rest on is in `urls` or `docs`: nothing is unplaced or unresolved, and every document the run was given is linked. */
+  complete: boolean;
   /** What the lines of part `chapter` (1 = summary, 2 = detail) holding `quote` cite. */
   of(chapter: number, quote: string): Cited;
 }
@@ -124,6 +129,7 @@ export function noteCitations(input: CitationInput): NoteCitations {
   };
   // One level only: a definition counts for what it writes itself; a definition that points to another one is unresolved (its own
   // addresses still count as sources), so the work is bounded by the lines and definitions, never by how they point at each other.
+  const unplaced = new Set<string>();
   const citedIn = (line: string): Cited => {
     const { refs, ...out } = directIn(line);
     const add = (from: Cited): void => {
@@ -134,11 +140,13 @@ export function noteCitations(input: CitationInput): NoteCitations {
       const all = defs.get(ref.key);
       if (!all && !ref.required) continue;
       if (all?.length !== 1) out.unresolved = true;
+      if (!all) unplaced.add(ref.key);
       for (const body of all ?? []) {
         const { refs: inner, ...own } = directIn(body);
         add(own);
-        if (inner.some(item => defs.has(item.key) || item.required) || (!own.urls.length && !own.docs.length))
-          out.unresolved = true;
+        const empty = !own.urls.length && !own.docs.length;
+        if (empty) unplaced.add(ref.key);
+        if (empty || inner.some(item => defs.has(item.key) || item.required)) out.unresolved = true;
       }
     }
     return out;
@@ -146,15 +154,27 @@ export function noteCitations(input: CitationInput): NoteCitations {
   const bodyLines = input.parts.map(part => part.split("\n"));
   const urls = new Map<string, string>();
   const docs = new Set<string>();
+  let unresolved = false;
   const take = (cited: Cited): void => {
+    unresolved ||= cited.unresolved;
     for (const url of cited.urls) if (!urls.has(webUrlKey(url))) urls.set(webUrlKey(url), url);
     for (const path of cited.docs) docs.add(path);
   };
   for (const lines of bodyLines) for (const line of lines) take(citedIn(line));
-  for (const text of input.notes) for (const line of text.split("\n")) take(citedIn(line));
+  // What `notes` has beyond the body is the source list and the definitions.
+  const body = new Set(bodyLines.flat());
+  for (const text of input.notes)
+    for (const line of text.split("\n")) {
+      const cited = citedIn(line);
+      take(cited);
+      if (LIST_ITEM.test(line) && !body.has(line) && !cited.urls.length && !cited.docs.length && !cited.unresolved)
+        unplaced.add(line.trim());
+    }
   return {
     urls: [...urls.values()],
     docs: [...docs],
+    unplaced: unplaced.size,
+    complete: !unresolved && !unplaced.size && input.documents.every(path => docs.has(path)),
     of: (chapter, quote) => {
       const found = (bodyLines[chapter - 1] ?? []).filter(line => line.includes(quote));
       if (!found.length) return { urls: [], docs: [], unresolved: true };

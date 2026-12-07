@@ -155,7 +155,7 @@ export interface NoteProof {
   problems: number;
   /** Every check of the reply that is unverifiable, fluency aside. Nothing is written to the note for them. */
   unverified: number;
-  /** Sources not read completely (unreadable: not fetched, not allowed, failed, over the limit, not text or no content; cut: too long to send). */
+  /** Sources not read completely (unreadable: not fetched, not allowed, failed, over the limit, not text or no content; cut: too long to send), and the ones with no address or document. */
   unreadable: number;
 }
 
@@ -168,7 +168,7 @@ const LINK_IN_QUOTE = /\[|\]\(|https?:\/\//;
  *   sentence (resolved) read completely; a cut source never backs a change. A name is a source's id (S1, S2, …) or its address
  *   (compared in the form `safeHref` gives); a name that matches no source blocks.
  * - a line that cites nothing (the summary, a callout, a list under a cited sentence) can rest on any source of the note, so there every
- *   source of the note must be read completely.
+ *   source of the note must be known and read completely (`NoteCitations.complete`).
  * - a consistency problem needs the same, but no named source.
  * - a fluency problem needs none.
  * An unverifiable check changes nothing; it is only counted.
@@ -204,7 +204,7 @@ export function reviewNoteProof(
     );
     const evidence =
       !cited.unresolved &&
-      (resolved.length ? resolved : sources).every(backs) &&
+      (resolved.length ? resolved.every(backs) : citations.complete && sources.every(backs)) &&
       (check.kind === "consistency" || (named.length > 0 && named.every(backs)));
     if (evidence) kept.push({ check, verdict: "problem" });
   }
@@ -213,7 +213,7 @@ export function reviewNoteProof(
     wording: kept.filter(item => item.check.kind === "fluency").map(item => item.check.id),
     problems: raw.checks.filter(check => check.verdict === "problem").length,
     unverified: raw.checks.filter(check => check.verdict === "unverifiable" && check.kind !== "fluency").length,
-    unreadable: sources.filter(source => source.status !== "read").length
+    unreadable: sources.filter(source => source.status !== "read").length + citations.unplaced
   };
 }
 
@@ -320,10 +320,13 @@ export async function runNoteFix(aiCalls: AiCalls, request: NoteFixRequest, run:
   );
 }
 
-/** A replacement adds nothing: it stays near the length of its quote and every number in it is already in the quote or the problem text. A wording fix keeps the quote's numbers, in their order. */
+const ZH_NUMERALS = /[〇零一二兩两三四五六七八九十百千萬万億亿半]/g;
+const figures = (text: string): string => JSON.stringify([numbersIn(text), text.match(ZH_NUMERALS) ?? []]);
+
+/** A replacement adds nothing: it stays near the length of its quote and every number in it is already in the quote or the problem text. A wording fix keeps the quote's numbers, also the ones in Chinese numerals, in their order. */
 function addsNothing(edit: RawAiEdit, target: AiFixTarget, wording: boolean): boolean {
   if (edit.replacement.length > target.quote.length * 1.5 + 20) return false;
-  if (wording) return numbersIn(edit.replacement).join(" ") === numbersIn(target.quote).join(" ");
+  if (wording) return figures(edit.replacement) === figures(target.quote);
   const known = new Set(numbersIn(`${target.quote}\n${target.problem}\n${target.suggestion}`));
   return numbersIn(edit.replacement).every(number => known.has(number));
 }

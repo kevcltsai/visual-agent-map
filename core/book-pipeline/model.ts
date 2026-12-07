@@ -277,9 +277,10 @@ export interface BookPipelineData {
   /**
    * Per card the plan wrote a card plan into (runs with a length plan only): `before` is the Summary the note had before the first plan, `wrote` the
    * Summary the latest plan put there (both absent for a card whose own Summary the plan kept). When the card leaves the book unwritten, or the book is
-   * abandoned or started over, the Summary goes back if it is still `wrote`, and the plan's hidden boxes come off. Absent = nothing to give back.
+   * abandoned or started over, the Summary goes back if it is still `wrote`, the plan's hidden boxes come off and `prompt` (the one the card had
+   * before the first plan, if any) goes back. Absent = nothing to give back.
    */
-  planWrote?: Record<string, { before?: string; wrote?: string }>;
+  planWrote?: Record<string, { before?: string; wrote?: string; prompt?: string }>;
   /** The map's card set (ids) the run accepted: the cards of the map when it started, or when the owner chose "carry on as before". Absent = older data: `order`. */
   accepted?: string[];
   /** New cards (not in `order`) the owner chose to leave out with "carry on as before". Absent = none. */
@@ -620,6 +621,7 @@ function problem(raw: unknown): string | undefined {
           !isObject(entry) ||
           (entry.before !== undefined && !isText(entry.before)) ||
           (entry.wrote !== undefined && !isText(entry.wrote)) ||
+          (entry.prompt !== undefined && !isText(entry.prompt)) ||
           (entry.before === undefined) !== (entry.wrote === undefined)
       ))
   )

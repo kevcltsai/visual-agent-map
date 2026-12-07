@@ -6055,6 +6055,7 @@ export class BookPipelineRuns {
   private async notePlanWrite(
     drive: Drive,
     nodeId: string,
+    prompt: string,
     summary: { before: string; wrote: string } | undefined
   ): Promise<void> {
     if (!drive.store.state.lengthPlan) return;
@@ -6062,9 +6063,15 @@ export class BookPipelineRuns {
       const old = state.planWrote?.[nodeId];
       const keep =
         summary && old?.before !== undefined && old.wrote !== undefined && summary.before.trim() === old.wrote.trim();
-      const entry = summary
-        ? { before: keep ? (old?.before as string) : summary.before, wrote: summary.wrote }
-        : (old ?? {});
+      const ownPrompt = old ? old.prompt : prompt.trim() ? prompt : undefined;
+      const entry = {
+        ...(summary
+          ? { before: keep ? (old?.before as string) : summary.before, wrote: summary.wrote }
+          : old?.before !== undefined
+            ? { before: old.before, wrote: old.wrote }
+            : {}),
+        ...(ownPrompt !== undefined ? { prompt: ownPrompt } : {})
+      };
       return {
         state: { ...state, planWrote: { ...state.planWrote, [nodeId]: entry }, revision: state.revision + 1 },
         accepted: true
@@ -6098,6 +6105,11 @@ export class BookPipelineRuns {
             throw new Error("discarded");
         }
         if ((await this.ports.updateNoteRawGuarded(path, removePlanBoxes, { authorize })) === "discarded")
+          throw new Error("discarded");
+        if (
+          entry.prompt !== undefined &&
+          (await this.ports.updateNoteGuarded(path, { prompt: entry.prompt }, { authorize })) === "discarded"
+        )
           throw new Error("discarded");
         await this.ports.writePipelineFields(path, { pipelineStage: null, pipelineIssue: null, pipelineSeam: null });
       } catch (error) {
@@ -6281,6 +6293,7 @@ export class BookPipelineRuns {
     await this.notePlanWrite(
       drive,
       nodeId,
+      card.prompt,
       drive.ownSummary.has(nodeId) ? undefined : { before: card.summary, wrote: result.covers }
     );
     const written = await this.ports.updateNoteGuarded(

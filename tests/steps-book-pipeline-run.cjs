@@ -8403,7 +8403,22 @@ test('ZZ14 random owner chat changes survive a change of length and a card put b
   for (let round = 0; round < rounds; round++) {
     let seed = 1000 + round * 7919;
     const rnd = k => ((seed = (seed * 1103515245 + 12345) % 2147483648), Math.floor(seed / 65536) % k);
-    const { r } = await lengthRig(PARENTS24, [30, 45, 60][rnd(3)]);
+    // the editor's first round also moves, renames, merges and adds
+    let asked = 0;
+    const editor = rr => {
+      if (asked++) return [];
+      const chapter = () => rr.nodes[[1, 7, 13][rnd(3)]].id;
+      const card = () => rr.nodes[1 + rnd(rr.nodes.length - 1)].id;
+      return Array.from({ length: rnd(4) }, (_, k) => [
+        () => ({ id: `e${k}`, kind: 'move', card: card(), parent: rnd(2) ? rr.nodes[0].id : chapter(), reason: 'x' }),
+        () => ({ id: `e${k}`, kind: 'rename', card: card(), title: `Editor ${k}`, reason: 'x' }),
+        () => ({ id: `e${k}`, kind: 'merge', card: card(), into: card(), reason: 'x' }),
+        () => ({ id: `e${k}`, kind: 'add', title: `Added ${k}`, summary: 's', parent: chapter(), ref: `new${k}`, reason: 'x' })
+      ][rnd(4)]());
+    };
+    const { r } = await lengthRig(PARENTS24, [30, 45, 60, 180][rnd(4)], editor);
+    const firstNotes = new Map();
+    for (const n of r.nodes) firstNotes.set(n.id, (await r.repo.readNote(n.path)).summary);
     await r.runs.start(r.mapPath); await untilQuiet(r);
     const done = [];
     for (let k = 0, count = 1 + rnd(4); k < count; k++) {
@@ -8432,7 +8447,7 @@ test('ZZ14 random owner chat changes survive a change of length and a card put b
     const back = state.structureEdit.applied.filter(a => !a.id.startsWith('chat-') && !(state.structureEdit.undone ?? []).includes(a.id) && a.op.kind === 'remove');
     const how = rnd(3) === 0 && back.length ? back[rnd(back.length)].id : 'length';
     const what = `round ${round} (${how}) after ${JSON.stringify(done)}`;
-    const code = how === 'length' ? await codeOf(r.runs.changeLengthAtReview(r.mapPath, 180)) : await codeOf(r.runs.undoStructureEdit(r.mapPath, [how]));
+    const code = how === 'length' ? await codeOf(r.runs.changeLengthAtReview(r.mapPath, rnd(2) ? 120 : 35)) : await codeOf(r.runs.undoStructureEdit(r.mapPath, [how]));
     assert.equal(code, undefined, `${what}: accepted`);
     await untilQuiet(r);
     const now = await mapNow(r);
@@ -8440,11 +8455,19 @@ test('ZZ14 random owner chat changes survive a change of length and a card put b
     for (const n of was.nodes) {
       const same = now.nodes.find(x => x.id === n.id);
       assert.ok(same, `${what}: ${n.title} left the map`);
-      assert.equal(same.path, n.path, `${what}: the note moved`);
+      // the file follows the title: only a rename by the editor that this change of length took back may change it
+      const renamedBack = (end.structureEdit?.applied ?? []).some(x => x.op.kind === 'rename' && x.op.card === n.id && !x.id.startsWith('chat-') && (end.structureEdit.undone ?? []).includes(x.id));
+      if (renamedBack) assert.ok(!/Archive/.test(same.path), `${what}: the note went to the archive`);
+      else assert.equal(same.path, n.path, `${what}: the note moved`);
     }
     assert.equal(Object.keys(end.structureEdit?.archived ?? {}).length, 0, `${what}: archived`);
     if (how === 'length') assert.equal((end.structureEdit?.undone ?? []).filter(id => id.startsWith('chat-')).join(), '', `${what}: a chat change was undone`);
     assert.equal(end.status === 'stopped' && end.pause === 'map', false, `${what}: paused as map changed`);
+    for (const id of Object.keys(end.leftOut ?? {})) {
+      if (!firstNotes.has(id)) continue;
+      const note = now.nodes.find(n => n.id === id).path;
+      assert.equal((await r.repo.readNote(note)).summary, firstNotes.get(id), `${what}: a left-out card kept the plan's Summary`);
+    }
   }
   assert.ok(used >= rounds / 2, `enough rounds had a chat change (${used} of ${rounds})`);
 });
@@ -8501,6 +8524,17 @@ test('F1-1b a chat removal and a chat merge give the card back as it was', async
     const target = (await r.repo.readNote(r.nodes[9].path)).summary;
     assert.ok(target !== before.get(r.nodes[9].id).summary || kind === 'remove', 'the merge target keeps its own plan (not given back)');
   }
+});
+
+test('F1-1c the Prompt the card had before the book comes back, also after two plans', async () => {
+  const { r } = await lengthRig(PARENTS24, 180);
+  for (const n of r.nodes.slice(1)) await r.repo.updateNote(n.path, { prompt: `OWN PROMPT ${n.id}` });
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  await r.runs.changeLengthAtReview(r.mapPath, 120); await untilQuiet(r);
+  await r.runs.changeLengthAtReview(r.mapPath, 30); await untilQuiet(r);
+  const out = Object.keys((await r.state()).leftOut);
+  assert.ok(out.length >= 10);
+  for (const id of out) assert.equal((await r.repo.readNote(r.nodes.find(n => n.id === id).path)).prompt, `OWN PROMPT ${id}`);
 });
 
 test('F1-2 a Summary the owner changed after the plan stays when the card leaves', async () => {

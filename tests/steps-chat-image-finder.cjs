@@ -114,7 +114,7 @@ const PNG = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0]).buffe
 const canvasWorld = () => {
   const w = world([]);
   w.ports.fetchBytes = async () => PNG.slice(0);
-  w.canvas = (direction = 'a red barn', batch = newChatImageBatch(), signal) => w.finder.findCanvas({ id: 'm', nodes: [] }, w.state.chat, direction, batch, signal);
+  w.canvas = (direction = 'a red barn', batch = newChatImageBatch(), signal, request) => w.finder.findCanvas({ id: 'm', nodes: [] }, w.state.chat, direction, batch, signal, request);
   return w;
 };
 const canvasWrites = w => w.writes.filter(x => x[0] === 'canvas');
@@ -375,6 +375,48 @@ test('look: the first picture that fits is written, after one look with the word
   assert.equal(canvasWrites(w)[0][2].url, 'https://example.org/p1.png');
   assert.equal(w.settles.at(-1).patch.state, 'ready');
   assert.equal(w.finder.running, 0);
+});
+
+test('look: the confirmed model and this search\'s own message ride on the look and the preflight; the model of the chat changing later changes nothing', async () => {
+  const w = lookWorld([{ fits: true }]);
+  const pre = [];
+  w.ports.canvasPreflight = (block, model) => { pre.push(model); return null; };
+  let current = 'claude:sonnet';
+  w.ports.canvasModel = () => current;
+  const f = await w.canvas('a red barn', newChatImageBatch(), undefined, 'show me a barn I can paint');
+  current = 'claude:changed-later';
+  await flush();
+  w.searches[0].resolve(urls(1));
+  assert.equal(await f.placed, 'img-1');
+  assert.equal(w.looks[0].look.model, 'claude:sonnet');
+  assert.equal(w.looks[0].look.request, 'show me a barn I can paint');
+  assert.deepEqual(pre, ['claude:sonnet', 'claude:sonnet'], 'before the search and again inside it');
+});
+
+test('look: two searches interleaved each look with their own model and message', async () => {
+  const w = lookWorld();
+  const models = ['claude:one', 'claude:two'];
+  w.ports.canvasModel = () => models.shift();
+  const a = await w.canvas('barn', newChatImageBatch(), undefined, 'message one');
+  const b = await w.canvas('boat', newChatImageBatch(), undefined, 'message two');
+  await flush();
+  w.searches[1].resolve(urls(1));
+  w.searches[0].resolve(urls(1));
+  await flush();
+  const byQuery = Object.fromEntries(w.looks.map(l => [l.look.query, l.look]));
+  assert.equal(byQuery.barn.model, 'claude:one');
+  assert.equal(byQuery.barn.request, 'message one');
+  assert.equal(byQuery.boat.model, 'claude:two');
+  assert.equal(byQuery.boat.request, 'message two');
+  for (const l of w.looks) l.resolve({ fits: true });
+  await Promise.all([a.placed, b.placed]);
+});
+
+test('look: without a request the search words are the request', async () => {
+  const w = lookWorld([{ fits: true }]);
+  const f = await run(w);
+  await f.placed;
+  assert.equal(w.looks[0].look.request, 'a red barn');
 });
 
 test('look: a picture that does not fit, and an unreadable reply, go to the next one; the third that fits is written', async () => {

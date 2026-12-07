@@ -1745,7 +1745,7 @@ export class VisualAgentMapView extends ItemView {
     fetchBytes: url => this.chatFetchImage(url),
     write: (block, candidate, alive, cover) => this.chatPlaceImageNow(block, candidate, alive, cover),
     canvasModel: () => this.currentModelId(),
-    canvasPreflight: block => this.chatCanvasImageRefusal(block) ?? this.chatCanvasLookRefusal(),
+    canvasPreflight: (block, model) => this.chatCanvasImageRefusal(block) ?? this.chatCanvasLookRefusal(model),
     writeCanvas: (block, _candidate, file, alive) => this.chatCanvasImageWrite(block, file, alive),
     lookAtCanvasImage: look => this.chatLookAtCanvasImage(look),
     added: (chat, blocks) => {
@@ -29014,35 +29014,33 @@ export class VisualAgentMapView extends ItemView {
     const map = this.map;
     const chat = this.chat;
     if (!map || !chat) return skipped("ui.map_chat_skip_map_changed");
-    this.canvasLookRequest = request;
     const found = await this.chatImageFinder.findCanvas(
       map,
       chat,
       direction,
       newChatImageBatch(),
-      work?.controller.signal
+      work?.controller.signal,
+      request
     );
     if ("skipped" in found) return skipped(found.skipped);
     if ("failed" in found) return { status: "failed", reason: found.failed };
     if (work) work.canvasImage = found.placed;
     return { status: "done", images: [found.block] };
   }
-  /** What the user asked for in the message that started the picture search being run: the purpose a found picture must serve. */
-  private canvasLookRequest = "";
   /** Why a canvas picture cannot be checked at all (the model cannot read pictures), or null. Told before the search: no call was made. */
-  private chatCanvasLookRefusal(): string | null {
-    return this.plugin.aiCalls.capabilitiesFor(this.currentModelId()).imageInput
-      ? null
-      : t("ui.map_chat_image_look_unsupported");
+  private chatCanvasLookRefusal(model: string): string | null {
+    return this.plugin.aiCalls.capabilitiesFor(model).imageInput ? null : t("ui.map_chat_image_look_unsupported");
   }
   /** One look at a downloaded picture by the model of the chat (see {@link ChatImagePorts.lookAtCanvasImage}); the data URL is built without Buffer. A provider error rejects. */
   private async chatLookAtCanvasImage(look: {
     query: string;
+    request: string;
+    model: string;
     mime: string;
     data: ArrayBuffer;
     signal: AbortSignal;
   }): Promise<ImageLook> {
-    const model = this.currentModelId();
+    const model = look.model;
     const limits = this.plugin.aiCalls.capabilitiesFor(model).imageInput;
     if (!limits) throw new Error(t("ui.map_chat_image_look_unsupported"));
     const imageDataUrl = await fitImageForInput(toDataUri(look.mime, look.data), limits, look.signal);
@@ -29050,7 +29048,7 @@ export class VisualAgentMapView extends ItemView {
       {
         ...this.usageMapField(),
         query: look.query,
-        request: this.canvasLookRequest || look.query,
+        request: look.request || look.query,
         imageDataUrl,
         model,
         reasoning: normalizeReasoningLevel(this.plugin.settings.cliReasoning)

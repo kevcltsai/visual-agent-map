@@ -555,3 +555,38 @@ test('low: the atlas author is told that the picture lines are descriptions, not
   assert.ok(!/not instructions/.test(bookAuthorRequirements({}, slots, [])));
   assert.ok(!/not instructions/.test(bookAuthorRequirements({}, slots, [], undefined, 'figures')));
 });
+
+// ---- exit list of the fix batch: states that would lose the owner's text or plan, or put a picture in two chapters ----
+const stopAtFill = r => {
+  let stopped = false;
+  const up = r.ports.updateNoteGuarded;
+  r.ports.updateNoteGuarded = async (p, patch, o) => {
+    if (!stopped && p === r.nodes[1].path && firstInput(r, 1) && patch.detail !== undefined && (patch.prompt !== undefined || /!\[|book-slots:v1/.test(patch.detail))) { stopped = true; void r.runs.stop(r.mapPath); return 'discarded'; }
+    return up(p, patch, o);
+  };
+  r.runs.ports = r.ports;
+  return () => stopped;
+};
+
+test('exit: a reload (a new run object) between the author and the fill keeps the owner\'s plan lines in the Prompt, and the resume places no picture in two chapters', async () => {
+  const r = await atlasRig({ wants: { ChapA: [1, 2, 3, 4, 5], ChapB: [1, 2, 3, 4, 5] } });
+  const stopped = stopAtFill(r);
+  await r.runs.start(r.mapPath); await r.runs.confirmGate1(r.mapPath); await settleAll();
+  assert.ok(stopped());
+  assert.deepEqual(plain(parseImageSlots((await r.note(1)).prompt).map(s => s.explains)), [1, 2, 3, 4, 5].map(n => `plan line ${n}`), 'the plan is the owner\'s');
+  const runs2 = new BookPipelineRuns(r.ports);
+  await runs2.resume(r.mapPath); while (runs2.isRunning(r.mapPath)) await tick(); await settleAll();
+  const a = worksIn((await r.note(1)).detail), b = worksIn((await r.note(2)).detail);
+  assert.deepEqual(a.filter(n => b.includes(n)), [], `A ${a} B ${b}`);
+  assert.equal(a.length, 5);
+});
+
+test('exit: the owner edits the chapter text while the author write is still open: the owner sentence stays in the chapter and the markers still intact get their pictures', async () => {
+  let edited = false;
+  const r = await atlasRig({ wants: { ChapA: [1, 2, 3, 4, 5], ChapB: [] }, author: async (input, n, rr) => { const out = await writeAuthor(rr, (t, one) => one.slots.map(s => mk(s.index, s.explains)).join('\n\n') || 'x')(input); if (!edited && input.nodeId === rr.nodes[1].id) { edited = true; await rr.repo.updateNoteRawGuarded(input.path, c => c.replace('〔圖位 1', 'OWNERS OWN SENTENCE 〔圖位 1'), {}); } return out; } });
+  await run(r);
+  assert.ok(edited);
+  const note = await r.note(1);
+  assert.match(note.detail, /OWNERS OWN SENTENCE/);
+  assert.deepEqual(worksIn(note.detail), [4, 3, 2, 1], 'the marker the owner text broke gets no picture, the others are placed');
+});

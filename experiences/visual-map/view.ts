@@ -25134,8 +25134,9 @@ export class VisualAgentMapView extends ItemView {
   /** The nearest picture root above this card that has a purpose, or undefined. */
   private imagePurposeAbove(node: MapNode): Note | undefined {
     for (const item of this.ancestorChain(node).reverse()) {
+      if (!this.isImageRootId(item.id)) continue;
       const note = this.notes.get(item.id);
-      if (note?.prompt.trim() && this.isImageRootId(item.id)) return note;
+      if (note?.prompt.trim()) return note;
     }
     return undefined;
   }

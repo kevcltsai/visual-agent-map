@@ -270,48 +270,63 @@ const numberTokens = (value: string): Set<string> =>
       .replace(/(?<=\d),(?=\d{3}(?!\d))/g, "")
       .match(/\d+(?:\.\d+)?/g) ?? []
   );
-const BARE_SCHEME_URL = /\b[A-Za-z][A-Za-z0-9+.-]*:\/\/[^\s<>"'`]+/g;
-const WWW_URL = /\bwww\.[^\s<>"'`]+/gi;
-const INLINE_DESTINATION = /\]\(\s*(<[^>\n]*>|[^\s)]*)/g;
-const REFERENCE_DEFINITION = /^[ \t]{0,3}\[(?!\^)[^\]\n]+\]:[ \t]*(<[^>\n]*>|\S+)/gm;
-const ATTRIBUTE_DESTINATION =
-  /\b(?:href|src|srcset|data|poster|action|formaction|xlink:href)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>"']+))/gi;
-const AUTOLINK = /<([A-Za-z][A-Za-z0-9+.-]*:[^\s<>]*|[^\s@<>]+@[^\s<>]+)>/g;
-const cleanDestination = (value: string): string =>
-  value
-    .replace(/^<|>$/g, "")
-    .trim()
-    .replace(/[.,;:!?)\]>"']+$/, "");
-/**
- * Every place a text can send the reader or the renderer to: web addresses of any scheme and case, link and image
- * destinations (inline, reference definitions, `<a href>`, `<img src>` and other attributes), autolinks and `www.` addresses.
- * A replacement may add none that the text it replaces did not have.
- */
-const destinationSet = (value: string): Set<string> => {
-  const found = new Set<string>();
-  const add = (raw: string | undefined): void => {
-    const destination = cleanDestination(raw ?? "");
-    if (destination) found.add(destination);
-  };
-  for (const match of findUrls(value)) match.readings.forEach(add);
-  for (const match of value.matchAll(BARE_SCHEME_URL)) add(match[0]);
-  for (const match of value.matchAll(WWW_URL)) add(match[0]);
-  for (const match of value.matchAll(INLINE_DESTINATION)) add(match[1]);
-  for (const match of value.matchAll(REFERENCE_DEFINITION)) add(match[1]);
-  for (const match of value.matchAll(ATTRIBUTE_DESTINATION)) add(match[1] ?? match[2] ?? match[3]);
-  for (const match of value.matchAll(AUTOLINK)) add(match[1]);
-  return found;
-};
+const urlSet = (value: string): Set<string> => new Set(findUrls(value).map(match => match.readings[0]));
 const markerCount = (value: string): number => value.match(new RegExp(MARKER.source, "gi"))?.length ?? 0;
 const footnoteSet = (value: string): Set<string> => new Set(value.match(FOOTNOTE_MARK) ?? []);
-const linkTarget = (inner: string): string =>
-  (inner.split("|")[0].split("#")[0].split("^")[0].trim().split("/").pop() ?? "").trim();
+/** The whole target of every wiki link and embed, as written (never cut to its last path segment). */
 const linkSet = (value: string): Set<string> =>
-  new Set([...value.matchAll(WIKI_LINK)].map(match => linkTarget(match[1])).filter(Boolean));
+  new Set([...value.matchAll(WIKI_LINK)].map(match => match[1].split("|")[0].trim()).filter(Boolean));
 const isSubset = <T>(inner: ReadonlySet<T>, outer: ReadonlySet<T>): boolean =>
   [...inner].every(item => outer.has(item));
 const sameList = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && a.every((item, index) => item === b[index]);
+
+const OWN_CONSTRUCTS = [/!?\[\[[^\]\n]*\]\]/g, /!?\[[^\]\n]*\]\([^)\n]*\)/g, /\[\^[^\]\s]+\]/g];
+const FORBIDDEN_IN_PROSE = /[[\]<>\\`]|\/\/|www\./i;
+const ENTITY = /&(?:[A-Za-z][A-Za-z0-9]*|#\d+|#[xX][0-9a-fA-F]+);/;
+const SCHEME = /(?<![A-Za-z0-9+.-])[A-Za-z][A-Za-z0-9+.-]*:(?=\S)/g;
+/** Characters whose count in a text may not grow: each one can open a link, an image, a reference or a tag. */
+const COUNTED = ["](", "]:", "![", "][", "<", "//"];
+const occurrences = (text: string, token: string): number => text.split(token).length - 1;
+
+/**
+ * A replacement changes prose only. Each link construct of `find` (wiki link, inline link, footnote mark, web address) may
+ * stand once in `replace` for each time `find` has it; a wiki link whose whole target is a title of this run may be new.
+ * What is left may hold no bracket, angle bracket (except `<` or `>` before a digit or space, not at a line start), backslash,
+ * backtick, `//`, `www.`, entity, or a `scheme:` that `find` did not have. A plain colon (`10:30`, `Note: x`) stays fine.
+ */
+function newSyntax(find: string, replace: string, titles: ReadonlySet<string>): ProofListReason | null {
+  let rest = replace;
+  const take = (piece: string): void => {
+    let at = rest.indexOf(piece);
+    while (at >= 0 && !piece.startsWith("!") && rest[at - 1] === "!") at = rest.indexOf(piece, at + 1);
+    if (at >= 0) rest = rest.slice(0, at) + rest.slice(at + piece.length);
+  };
+  for (const pattern of OWN_CONSTRUCTS) for (const match of find.matchAll(pattern)) take(match[0]);
+  for (const match of findUrls(find)) take(match.raw);
+  rest = rest.replace(/(?<!!)\[\[([^\]\n|]*)(?:\|([^\]\n]*))?\]\]/g, (whole, target: string, alias?: string) =>
+    titles.has(target) ? (alias ?? "") : whole
+  );
+  if (rest.includes("[^")) return "new-footnote";
+  if (rest.includes("[[")) return "new-link";
+  const prose = rest
+    .split("\n")
+    .map(line => line.replace(/(?<=.)[<>](?=[\d ])/g, ""))
+    .join("\n");
+  if (FORBIDDEN_IN_PROSE.test(prose) || ENTITY.test(prose)) return "new-url";
+  for (const match of prose.matchAll(SCHEME)) if (!find.includes(match[0])) return "new-url";
+  return null;
+}
+
+/** The checks a changed text must pass against the text it came from, as written and again after the neutralising pass. */
+function joinedReason(was: string, now: string, titles: ReadonlySet<string>): ProofListReason | null {
+  if (COUNTED.some(token => occurrences(now, token) > occurrences(was, token))) return "new-url";
+  if (!isSubset(urlSet(now), urlSet(was))) return "new-url";
+  if (!isSubset(footnoteSet(now), footnoteSet(was))) return "new-footnote";
+  if (markerCount(now) > markerCount(was)) return "marker";
+  if (!isSubset(linkSet(now), new Set([...titles, ...linkSet(was)]))) return "new-link";
+  return null;
+}
 
 interface Located {
   start: number;
@@ -421,13 +436,12 @@ export function checkProofReply(
     if (scan.guarded.some(([from, to]) => start < to && end > from)) return "protected";
     if (edit.field === "detail" && card.reduced && end > scan.coreEnd) return "not-shown";
     if (!isSubset(numberTokens(replace), sentNumbers)) return "new-number";
-    if (!isSubset(destinationSet(replace), destinationSet(find))) return "new-url";
-    if (!isSubset(footnoteSet(replace), footnoteSet(find))) return "new-footnote";
-    const allowedLinks = new Set([...titles, ...linkSet(find)]);
-    if (!isSubset(linkSet(replace), allowedLinks)) return "new-link";
+    const syntax = newSyntax(find, replace, titles);
+    if (syntax) return syntax;
     const mine = located.get(edit.card) ?? { summary: [], detail: [] };
     const others = [...mine[edit.field], ...editsOf(edit.card)[edit.field]];
-    if (others.some(other => start < other.end && end > other.start)) return "overlap";
+    // Edits that touch (no character between them) are refused too: together they could build what neither holds alone.
+    if (others.some(other => start <= other.end && end >= other.start)) return "overlap";
     mine[edit.field].push({ start, end, replace });
     located.set(edit.card, mine);
     return null;
@@ -449,11 +463,18 @@ export function checkProofReply(
     const was = `${texts.summary}\n${texts.detail}`;
     const now = `${after.summary}\n${after.detail}`;
     if (!isSubset(numberTokens(now), new Set([...numberTokens(was), ...sentNumbers]))) return "new-number";
-    if (!isSubset(destinationSet(now), destinationSet(was))) return "new-url";
-    if (!isSubset(footnoteSet(now), footnoteSet(was))) return "new-footnote";
-    // Two touching edits can build together what neither holds alone: check the assembled texts for markers and links too.
-    if (markerCount(now) > markerCount(was)) return "marker";
-    if (!isSubset(linkSet(now), new Set([...titles, ...linkSet(was)]))) return "new-link";
+    for (const field of ["summary", "detail"] as const) {
+      if (after[field] === texts[field]) continue;
+      const reason = joinedReason(texts[field], after[field], titles);
+      if (reason) return reason;
+      // What is written is the neutralised text: compare it with the original through the same pass.
+      const written = joinedReason(
+        neutralizeAiMarkdown(texts[field], { topicCard: true }),
+        neutralizeAiMarkdown(after[field], { topicCard: true }),
+        titles
+      );
+      if (written) return written;
+    }
     const reported = numberTokens(card.reported.map(entry => entry.value).join("\n"));
     const kept = [...numberTokens(was)].filter(token => reported.has(token));
     if (!isSubset(new Set(kept), numberTokens(now))) return "lost-reported";

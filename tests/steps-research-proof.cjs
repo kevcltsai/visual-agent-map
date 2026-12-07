@@ -209,11 +209,10 @@ test('seam: a replacement that puts a backtick next to = or $= gets a zero-width
   }
 });
 
-test('neutralise last: the pass runs over the whole changed text, so a tag a replacement writes is neutralised', () => {
+test('rule: a tag a replacement writes is listed, so nothing the neutralising pass would have to fix is applied', () => {
   const result = one([edit('oven', 'detail', 'Install: 8,000.', 'Install: 8,000 <iframe></iframe>')]);
-  assert.equal(result.applied.length, 1);
-  assert.equal(/<iframe/.test(result.cards[0].detail), false);
-  assert.ok(result.cards[0].detail.includes('<​iframe'));
+  assert.deepEqual(reasons(result), ['new-url']);
+  assert.equal(result.cards.length, 0);
 });
 
 test('CRLF: a find written with line ends matches a text with Windows line ends and the line ends stay', () => {
@@ -463,20 +462,63 @@ test('rule: a destination the find already had may stay; a wikilink to a sent ca
   assert.equal(result.applied.length, 1);
 });
 
-test('rule: two touching edits that together form a marker, a new link or a new destination are listed on the assembled text', () => {
-  const pairs = [
-    [edit('oven', 'detail', 'Install', 'Install <!-'), edit('oven', 'detail', ': 8,000', '- hi: 8,000'), 'marker'],
-    [edit('oven', 'detail', 'Install', 'Install ['), edit('oven', 'detail', ': 8,000', '[Secret]]: 8,000'), 'new-link'],
-    [edit('oven', 'detail', 'Install', 'Install [x]('), edit('oven', 'detail', ': 8,000', '//evil.example/p): 8,000'), 'new-url']
-  ];
-  for (const [a, b, reason] of pairs) {
-    const result = check([issue('number', [a, b])], undefined, undefined);
-    assert.deepEqual(reasons(result), [reason], reason);
-    assert.equal(result.cards.length, 0);
+test('rule: edits that touch are listed (overlap); a gap between them is fine', () => {
+  const touching = one([edit('oven', 'detail', 'Install', 'Setup'), edit('oven', 'detail', ': 8,000', '; 8,000')]);
+  assert.deepEqual(reasons(touching), ['overlap']);
+  assert.equal(touching.cards.length, 0);
+  const apart = one([edit('oven', 'detail', 'Deck oven', 'Oven'), edit('oven', 'detail', 'Install', 'Setup')]);
+  assert.deepEqual(reasons(apart), []);
+});
+
+test('rule: text that joins with its surroundings is checked on the assembled field (](, ]:, ![, ][, <, //)', () => {
+  const cards = cardsData();
+  cards[1].detail = cards[1].detail.replace('Delivery 3,500 and install 8,000.', 'Delivery [note]x 3,500 and a <b>bold</b> install 8,000.');
+  const current = currentOf(cards);
+  const joined = [['x 3,500', '(3,500)'], ['x 3,500', ': 3,500'], ['x 3,500', '[1] 3,500']];
+  for (const [find, replace] of joined) {
+    const result = one([edit('oven', 'detail', find, replace)], { cards }, current);
+    assert.equal(result.cards.length, 0, replace);
+    assert.equal(result.listed.length, 1, replace);
   }
-  // Summary field too.
-  const result = check([issue('number', [edit('oven', 'summary', 'A deck', 'A [['), edit('oven', 'summary', ' oven costs', 'Secret]] oven costs')])]);
-  assert.deepEqual(reasons(result), ['new-link']);
+  // The same note with old content the pass leaves alone (a bare <b> tag): re-writing the tag is refused (no angle bracket in a replacement), a prose fix beside it is applied and the old < is not counted as new.
+  const fine = one([edit('oven', 'detail', 'and a <b>bold</b> install', 'and a <b>bold</b> setup')], { cards }, current);
+  assert.deepEqual(reasons(fine), ['new-url']);
+  const plainFix = one([edit('oven', 'detail', 'install 8,000.', 'setup 8,000.')], { cards }, current);
+  assert.deepEqual(reasons(plainFix), []);
+  assert.equal(plainFix.cards.length, 1);
+});
+
+test('rule: a wiki link target must be a whole title: no heading, path, embed or web target', () => {
+  for (const replace of ['Install: see [[Rent#x]].', 'Install: see [[Rent/x]].', 'Install: see ![[Rent]].', 'Install: see [[//evil.example/Rent]].', 'Install: see ![[https:evil.example/Rent|x]].', 'Install: see ![[//evil.example/Rent]].'])
+    assert.equal(one([edit('oven', 'detail', INSTALL, replace)]).listed.length, 1, replace);
+});
+
+test('rule: bypasses from the reviews are all listed (reference definition on the next line, in a quote or a list, multi-line link, entity, single slash, scheme case)', () => {
+  const bad = [
+    'Install: see [a][r]\n\n[r]:\n//evil.example/x',
+    'Install: see [a][r]\n\n> [r]:\n> //evil.example/x',
+    'Install: see [a][r]\n\n- [r]:\n  //evil.example/x',
+    'Install:\n> [a](\n> //evil.example/x)',
+    'Install: &#104;ttps&colon;//evil.example',
+    'Install: see https:/evil.example/x',
+    'Install: see https:evil.example/x',
+    'Install: see Https://evil.example/x',
+    'Install: see JavaScript:alert(1)',
+    'Install: see data:text/html,x'
+  ];
+  for (const replace of bad) {
+    const result = one([edit('oven', 'detail', INSTALL, replace)]);
+    assert.equal(result.listed.length, 1, replace);
+    assert.equal(result.cards.length, 0, replace);
+  }
+});
+
+test('allowed: a number fix, a link to the card that owns the figure, a kept footnote, and a time or ratio with a colon', () => {
+  assert.deepEqual(reasons(one([edit('rent', 'detail', '40,000–95,000 NT$', '40,000–90,000 NT$')])), []);
+  const link = one([edit('startup', 'detail', WORKING, 'The oven working is in [[Oven]] and the rent in [[Rent|the rent card]].')]);
+  assert.deepEqual(reasons(link), []);
+  assert.deepEqual(reasons(one([edit('oven', 'detail', 'Deck oven: 12,000–30,000 NT$ [^1]', 'Deck oven: 12,000–30,000 NT$ (list price) [^1]')])), []);
+  assert.deepEqual(reasons(one([edit('oven', 'detail', INSTALL, 'Install: 8,000, ratio 20:20, and at most >20% of the cost.')])), []);
 });
 
 test('regex: a long run of list or quote marks is scanned in linear time and fences are still seen after the same prefixes', () => {

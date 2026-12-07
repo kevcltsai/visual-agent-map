@@ -1,0 +1,45 @@
+// Book kinds, P3: the arrange-pictures step (reply parsing, prompt) and the contact sheet grid.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { load } = require('./support-replay.cjs');
+
+const arrange = load('core/steps/book-pipeline/arrange-pictures.ts');
+const sheet = load('ui/contact-sheet.ts');
+
+const reply = pictures => JSON.stringify({ pictures });
+const request = { language: 'en', model: 'm', reasoning: 'low', chapter: JSON.stringify({ title: 'Brain', summary: 's' }), points: ['lobes', 'stem'], count: 6, keepMin: 5, keepMax: 10, imageDataUrl: 'data:image/jpeg;base64,AAAA' };
+
+test('arrange parse: keeps the model order; drops unknown, repeated, non-integer and empty-line entries and counts them', () => {
+  const out = arrange.arrangePicturesStep.parse(reply([{ n: 4, shows: 'a lobe map' }, { n: 2, shows: 'a stem photo' }, { n: 4, shows: 'again' }, { n: 9, shows: 'no such cell' }, { n: 1.5, shows: 'half' }, { n: 3, shows: '  ' }, { n: '5', shows: 'string number' }, { n: 6, shows: 'last' }]), request);
+  assert.deepEqual(JSON.parse(JSON.stringify(out)), { pictures: [{ n: 4, shows: 'a lobe map' }, { n: 2, shows: 'a stem photo' }, { n: 6, shows: 'last' }], dropped: 5 });
+});
+
+test('arrange parse: the line is one plain line (no marker brackets, markup or line breaks), capped; at most keepMax pictures', () => {
+  const out = arrange.parseArranged(reply([{ n: 1, shows: '〔圖位 1〕 see\n<b>[x](http://e.com) `y` | z' + 'w'.repeat(400) }]), 6, 10);
+  assert.ok(!/[〔〕<>[\]`|\n]/.test(out.pictures[0].shows));
+  assert.ok(out.pictures[0].shows.length <= 200);
+  const many = arrange.parseArranged(reply([1, 2, 3, 4, 5, 6].map(n => ({ n, shows: `s${n}` }))), 6, 3);
+  assert.deepEqual(JSON.parse(JSON.stringify(many.pictures.map(p => p.n))), [1, 2, 3]);
+  assert.equal(many.dropped, 3);
+});
+
+test('arrange parse: a reply that is not JSON, has no list or no usable picture throws', () => {
+  for (const raw of ['no json', '{"pictures":"x"}', reply([]), reply([{ n: 99, shows: 'x' }])]) assert.throws(() => arrange.arrangePicturesStep.parse(raw, request));
+  assert.equal(arrange.arrangePicturesStep.parse('Here: ' + reply([{ n: 1, shows: 'ok' }]) + ' done', request).pictures.length, 1);
+});
+
+test('arrange render: the sheet is never in the prompt; the chapter, points and limits are, as data', () => {
+  const prompt = arrange.arrangePicturesStep.render(request);
+  assert.ok(!prompt.includes('AAAA'));
+  assert.match(prompt, /6 candidate pictures/); assert.match(prompt, /between 5 and 10/); assert.match(prompt, /lobes/);
+});
+
+test('contact sheet grid: up to 4 across, enough rows for every cell', () => {
+  const g = n => JSON.parse(JSON.stringify(sheet.sheetGrid(n)));
+  assert.deepEqual(g(1), { columns: 1, rows: 1 });
+  assert.deepEqual(g(2), { columns: 1, rows: 2 });
+  assert.deepEqual(g(4), { columns: 2, rows: 2 });
+  assert.deepEqual(g(5), { columns: 4, rows: 2 });
+  assert.deepEqual(g(12), { columns: 4, rows: 3 });
+  for (let n = 1; n <= 12; n++) assert.ok(g(n).columns * g(n).rows >= n);
+});

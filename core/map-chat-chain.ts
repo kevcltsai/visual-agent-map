@@ -398,7 +398,12 @@ export function finishWait(state: MapChatChainState, end: MapChatWaitEnd): Step 
   if (research) {
     if (research.kind === "settled" && researchSucceeded === 0) {
       if (research.stopped > 0) return ended(state, "research_stopped");
-      if (research.failed > 0) return ended(state, "research_failed");
+      // Earlier rounds of this chain may have researched cards the final question rests on: still roll those up (`final` is null when
+      // this chain researched nothing, so a pure failure ends as before).
+      if (research.failed > 0)
+        return state.finishing && end.final?.due
+          ? settleFinal({ ...withoutKey(state, "finishing"), phase: "round" }, "research_failed", end.final)
+          : ended(state, "research_failed");
     }
     // Research that never started ends the chain whatever the round wrote (the cards it wrote were to be built on that research,
     // decision #15), unless an expand of the same round succeeded.

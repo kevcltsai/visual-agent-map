@@ -61,14 +61,25 @@ test('plan: unresearched leaves of every root, parents deeper first with each ro
 test('plan with a final question: a childless root that cites roots integrates after both trees; without links the plan is the same', () => {
   const nodes = [node('Q', null), ...world()];
   const cites = [{ kind: 'derives_from', from: 'Q', to: 'r' }, { kind: 'derives_from', from: 'Q', to: 's' }];
-  assert.deepEqual(plain(M.planResearchAll(nodes, cites)), { leafIds: ['l1', 'l2', 'l3', 'm1'], parentIds: ['p1', 'p2', 'r', 'q', 's', 'Q'] });
+  assert.deepEqual(plain(M.planResearchAll(nodes, cites, id => id === 'Q')), { leafIds: ['l1', 'l2', 'l3', 'm1'], parentIds: ['p1', 'p2', 'r', 'q', 's', 'Q'] });
   assert.deepEqual(plain(M.planResearchAll(nodes)), { leafIds: ['l1', 'l2', 'l3', 'm1'], parentIds: ['p1', 'p2', 'r', 'q', 's'] });
   // Listed first, it still runs after what it cites.
   const first = [node('Q', null), ...world()];
-  assert.equal(M.planResearchAll(first, cites).parentIds.at(-1), 'Q');
+  assert.equal(M.planResearchAll(first, cites, id => id === 'Q').parentIds.at(-1), 'Q');
   assert.equal(M.hasResearchedBasis(nodes, cites, 'Q'), false);
   nodes.find(item => item.id === 'r').researched = true;
   assert.equal(M.hasResearchedBasis(nodes, cites, 'Q'), true);
+});
+
+test('plan: a childless root that cites cards (a multi-select integration card, a hand-written cited root) is not rewritten; only a final question is', () => {
+  const nodes = [node('I', null, true), node('H', null, true), ...world()];
+  const links = [
+    { kind: 'derives_from', from: 'I', to: 'r' }, { kind: 'derives_from', from: 'I', to: 's' },
+    { kind: 'supports', from: 'r', to: 'H' }
+  ];
+  assert.deepEqual(plain(M.planResearchAll(nodes, links, id => id === 'Q')).parentIds, ['p1', 'p2', 'r', 'q', 's']);
+  assert.deepEqual(plain(M.planResearchAll(nodes, links)).parentIds, ['p1', 'p2', 'r', 'q', 's']);
+  assert.deepEqual(plain(M.planResearchAll(nodes, links, id => id === 'I')).parentIds.at(-1), 'I');
 });
 
 test('two roots: one leaf batch of all leaves, then every parent bottom-up with each root after its own tree', async () => {

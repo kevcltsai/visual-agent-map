@@ -15,15 +15,20 @@ export interface ResearchAllPlan {
 
 /**
  * Roots are the nodes with no parent; the plan reads each tree with the subtree-plan helpers. A root with no subtopics that cites
- * other cards (a final question) integrates too, and a card runs after the cards it rests on, across trees.
+ * other cards integrates too only when it is a final question (`isFinal`); a multi-select integration card or a hand-written cited
+ * root is left alone. A card runs after the cards it rests on, across trees.
  */
-export function planResearchAll(nodes: readonly PlanNode[], relations: readonly BasisLink[] = []): ResearchAllPlan {
+export function planResearchAll(
+  nodes: readonly PlanNode[],
+  relations: readonly BasisLink[] = [],
+  isFinal: (id: string) => boolean = () => false
+): ResearchAllPlan {
   const leafIds: string[] = [];
   const parentIds: string[] = [];
   for (const root of nodes.filter(node => node.parentId === null)) {
     leafIds.push(...unresearchedLeaves(nodes, root.id));
     const order = bottomUpOrder(nodes, root.id);
-    if (!order.length && basisIds(nodes, relations, root.id).length) order.push(root.id);
+    if (!order.length && isFinal(root.id) && basisIds(nodes, relations, root.id).length) order.push(root.id);
     parentIds.push(...order);
   }
   return { leafIds, parentIds: orderByBasis(parentIds, id => basisIds(nodes, relations, id)) };
@@ -80,6 +85,8 @@ export interface ResearchAllPorts {
   nodes(): PlanNode[];
   /** The map's card links; absent: none. */
   relations?(): BasisLink[];
+  /** Whether this card is the map's final question (the only childless root the plan rewrites). */
+  isFinalQuestion?(id: string): boolean;
   /** False once the view is closed or shows another map. */
   live(): boolean;
   /** Researches these leaves through the multi-research batch; resolves when it has ended (or never started). */
@@ -105,7 +112,7 @@ export interface ResearchAllResult {
 export async function runResearchAll(ports: ResearchAllPorts, signal: AbortSignal): Promise<ResearchAllResult> {
   const result: ResearchAllResult = { done: 0, skipped: 0, failed: 0, stopped: false, notStarted: false };
   const halted = (): boolean => signal.aborted || !ports.live();
-  const plan = planResearchAll(ports.nodes(), ports.relations?.() ?? []);
+  const plan = planResearchAll(ports.nodes(), ports.relations?.() ?? [], id => ports.isFinalQuestion?.(id) ?? false);
   // Leaves that are AI-locked or busy are skipped and counted; the rest go through one batch.
   const readyLeaves: string[] = [];
   for (const id of plan.leafIds) {

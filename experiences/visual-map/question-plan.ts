@@ -2,7 +2,7 @@
  * Which cards an integration rests on, across trees: a card's own subtopics, the cards it derives from and the cards that support it
  * (same map). Pure: no view, no I/O. Used by the integration run, Research All and the map chat roll-up.
  */
-import type { PlanNode } from "./subtree-plan";
+import { buildSubtreeOutline, subtreeOutlineText, type PlanNode } from "./subtree-plan";
 
 /** The part of a relation this module reads. */
 export interface BasisLink {
@@ -111,4 +111,19 @@ export function rollupOrder(
   const top = basis(targetId);
   if (top.some(part => byId.get(part)?.researched || included.has(part))) out.push(targetId);
   return out;
+}
+
+/**
+ * One outline of everything a card cites, as if each cited card were a subtopic of it, so a tree of two levels (a root and its
+ * leaves) still lists its topics with the `[unresearched]` marks, and the one outline limit is shared. "" when the card cites nothing.
+ */
+export function citedOutlineText(
+  nodes: readonly PlanNode[],
+  relations: readonly BasisLink[],
+  id: string,
+  maxChars?: number
+): string {
+  const cited = new Set(basisIds(nodes, relations, id));
+  const joined = nodes.map(node => (cited.has(node.id) && node.parentId !== id ? { ...node, parentId: id } : node));
+  return subtreeOutlineText(buildSubtreeOutline(joined, id, maxChars));
 }

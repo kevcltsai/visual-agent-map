@@ -88,3 +88,16 @@ test('root fallback: a question with nothing linked rests on every other root; o
   assert.deepEqual(plain(M.basisIds(nodes, added, 'Q')), ['A', 'B']);
   assert.deepEqual(plain(M.withRootFallback(nodes, cites, 'Q')), cites);
 });
+
+test('citedOutlineText: a tree of two levels still lists its topics with the unresearched marks (the final card sees what is missing)', () => {
+  // Districts root with 3 districts, one researched; a second two-level tree; Q cites both roots.
+  const nodes = [
+    node('Q', null), node('D', null, true), node('d1', 'D', true), node('d2', 'D'), node('d3', 'D'), node('C', null, true), node('c1', 'C')
+  ].map(n => ({ ...n, title: { Q: 'Final', D: 'Districts', d1: 'Daan', d2: 'Xinyi', d3: 'Zhongshan', C: 'Costs', c1: 'Rent' }[n.id] }));
+  const text = M.citedOutlineText(nodes, cites2(), 'Q');
+  assert.match(text, /Districts/); assert.match(text, /Xinyi \[unresearched\]/); assert.match(text, /Rent \[unresearched\]/);
+  assert.doesNotMatch(text, /Daan \[unresearched\]/);
+  assert.match(text, /Unresearched topics: 3 of /);
+  assert.equal(M.citedOutlineText(nodes, [], 'Q'), '', 'a card that cites nothing has no outline');
+  function cites2() { return [link('derives_from', 'Q', 'D'), link('derives_from', 'Q', 'C')]; }
+});

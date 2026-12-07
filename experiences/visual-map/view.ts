@@ -284,7 +284,15 @@ import {
   type ResearchAllParentOutcome,
   type ResearchAllPorts
 } from "./research-all";
-import { basisIds, isFinalQuestion, rollupOrder, supportOf, withRootFallback, type BasisLink } from "./question-plan";
+import {
+  basisIds,
+  citedOutlineText,
+  isFinalQuestion,
+  rollupOrder,
+  supportOf,
+  withRootFallback,
+  type BasisLink
+} from "./question-plan";
 import { premiseLine } from "../../core/steps/task/fragments";
 import { MapSourcesControl, type MapSourcesControlPorts } from "./map-sources-control";
 import { externalScrubRoots, loadExternalSources, scrubExternalPaths, type ExternalScope } from "./external-sources";
@@ -498,9 +506,9 @@ import {
   bottomUpOrder,
   buildSubtreeOutline,
   integrationCalls,
-  OUTLINE_MAX_CHARS,
   quickOrder,
   subtreeOutlineText,
+  UNRESEARCHED_MARK,
   subtreeStats,
   unresearchedLeaves,
   unresearchedList,
@@ -22605,6 +22613,7 @@ export class VisualAgentMapView extends ItemView {
       const ports: ResearchAllPorts = {
         nodes: () => this.subtreePlanNodes(),
         relations: () => this.basisRelations(),
+        isFinalQuestion: id => this.isFinalQuestionId(id),
         live,
         research: (ids, signal) =>
           new Promise<ResearchAllLeafOutcome>(resolve => {
@@ -22666,7 +22675,7 @@ export class VisualAgentMapView extends ItemView {
       }
     };
     try {
-      const plan = planResearchAll(this.subtreePlanNodes(), this.basisRelations());
+      const plan = planResearchAll(this.subtreePlanNodes(), this.basisRelations(), id => this.isFinalQuestionId(id));
       // Leaves are confirmed by the batch itself (once per model); a plan with parents only asks for the current model here.
       if (plan.leafIds.length) await run();
       else await this.plugin.confirmAiUsage(this.currentModelId(), run);
@@ -23702,17 +23711,11 @@ export class VisualAgentMapView extends ItemView {
       return found ? [found] : [];
     });
   }
-  /** The outline of each cited tree of a final question, sharing the one outline limit. */
+  /** The outline of everything a final question cites, as one outline under the one limit (see citedOutlineText). */
   private citedTreeOutlines(id: string): string[] {
     if (!this.isFinalQuestionId(id)) return [];
-    const nodes = this.subtreePlanNodes();
-    const cited = basisIds(nodes, this.basisRelations(), id).filter(other =>
-      nodes.some(n => n.id === other && n.parentId !== id)
-    );
-    return cited.flatMap(other => {
-      const text = subtreeOutlineText(buildSubtreeOutline(nodes, other, Math.floor(OUTLINE_MAX_CHARS / cited.length)));
-      return text ? [`${nodes.find(n => n.id === other)?.title ?? ""}\n${text}`] : [];
-    });
+    const text = citedOutlineText(this.subtreePlanNodes(), this.basisRelations(), id);
+    return text ? [text] : [];
   }
   /** The map's nodes as the subtree plan reads them (title and summary from the note; a note not loaded counts as not researched). */
   private subtreePlanNodes(): PlanNode[] {
@@ -23754,7 +23757,9 @@ export class VisualAgentMapView extends ItemView {
       .join("|");
     const readSources = (): Promise<ReferenceGroup> =>
       this.topicReferenceGroup(children, options?.synthesisContent === "summary" ? "summary" : "strong", {
-        language: options?.outputLanguage
+        language: options?.outputLanguage,
+        // On a map with a final question the integration must see which cards were never researched.
+        markUnresearched: this.chatFinalQuestions().length > 0
       });
     const selectedSources = options?.referenceGroups ?? [];
     let findingsSent = false;
@@ -24816,7 +24821,7 @@ export class VisualAgentMapView extends ItemView {
     sources: Pick<MapNode, "path">[],
     mode: "strong" | "summary" = "strong",
     /** `origin: false` leaves each note's Thinking Origin out (an AI merge never sends it). */
-    options: { origin?: boolean; language?: ContentLanguage } = {}
+    options: { origin?: boolean; language?: ContentLanguage; markUnresearched?: boolean } = {}
   ): Promise<ReferenceGroup> {
     const language = options.language ?? this.plugin.settings?.language ?? "zh-TW";
     const notes = await Promise.all(
@@ -24837,6 +24842,9 @@ export class VisualAgentMapView extends ItemView {
         .join("\n\n");
       const content = [
         `${labelCurrentSummary(language)}: ${summaryForPrompt(note.summary, language) || translateNote(noteLanguageOf(language), "detail.no_conclusion_yet")}`,
+        options.markUnresearched && (note.status === "idea" || note.status === "error")
+          ? `${UNRESEARCHED_MARK} placeholder summary, not researched`
+          : "",
         visuals ? `${labelVisualReferences(language)}\n${visuals}` : "",
         mode === "strong" && note.detail.trim() ? `${labelFullKnowledge(language)}\n${note.detail.trim()}` : "",
         finding ? `${labelOldFindings(language)} ${finding}` : "",

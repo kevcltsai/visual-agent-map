@@ -711,7 +711,15 @@ test('final question: research still running is waited for, then the final step 
   assert.equal(nudge.decision.kind, 'next'); assert.equal(nudge.state.finalChecking, true);
   end(chain.finishWait(step.state, { ...ok, final: null }), 'done');
   end(chain.finishWait(step.state, { timedOut: true }), 'wait_timeout');
-  end(chain.finishWait(step.state, { research: { kind: 'settled', succeeded: 0, failed: 2, stopped: 0 }, final: ROUNDUP }), 'research_failed');
+  // The last batch failed completely: with nothing of this chain to roll up (final null) the chain ends; with earlier success (due) it still rolls up.
+  const allFailed = { research: { kind: 'settled', succeeded: 0, failed: 2, stopped: 0 } };
+  end(chain.finishWait(step.state, { ...allFailed, final: null }), 'research_failed');
+  const failedRoll = chain.finishWait(step.state, { ...allFailed, final: ROUNDUP });
+  assert.equal(failedRoll.decision.kind, 'rollup'); assert.equal(failedRoll.state.rollingFrom, 'research_failed');
+  end(chain.finishRollup(failedRoll.state, { calls: 1, wrote: true, open: false }), 'research_failed');
+  // A chain that is not finishing (a middle round) still ends on a failed batch; a stop by the user never rolls up.
+  end(chain.finishWait({ ...step.state, finishing: undefined }, { ...allFailed, final: ROUNDUP }), 'research_failed');
+  end(chain.finishWait(step.state, { research: { kind: 'settled', succeeded: 0, failed: 0, stopped: 2 }, final: ROUNDUP }), 'research_stopped');
   assert.equal(chain.finishWait({ ...step.state, rollingFrom: 'done' }, ok).decision.kind, 'ignored', 'a roll-up is not a wait');
 });
 test('final question: other endings (background work, call limit) never roll up; a reply that lost its actions ends as no_progress and rolls up', () => {

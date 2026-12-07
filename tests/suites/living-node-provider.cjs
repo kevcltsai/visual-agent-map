@@ -921,3 +921,155 @@ S.integrationTest('AI card reply: a fence line split by a Unicode line separator
   }
   assert.equal(neutralizeLivingText('``` \nx\n```'), '```text\nx\n```', 'a non-ASCII blank rest is not a closing fence');
 });
+
+// ---- Private-text egress, packet 2: an AI card's web run is search-only; the program reads the pages the search returned ----
+const claudeSearch = urls => ({ method: 'item/completed', params: { item: { type: 'webSearch', action: { type: 'search', query: 'beta prices', urls } } } });
+const codexSearch = urls => ({ method: 'item/completed', params: { item: { type: 'webSearch', action: { type: 'search', query: 'beta prices' }, results: urls.map((url, n) => ({ ref_id: 'turn0search' + n, url })) } } });
+const PAGE_TEXT = 'Beta cut prices on November 27 for every plan. '.repeat(10);
+const U1 = 'https://example.com/beta-prices';
+const U2 = 'https://example.org/beta-news';
+const web = (urls, over = {}) => ({ requiresWeb: true, checkedWeb: urls, webExcerpts: urls.map(url => ({ url, excerpt: 'Beta cut prices on Nov 27.' })), ...over });
+const cite = urls => ({ ...good, evidence: urls });
+
+/** One generateLivingProposal run with a fake search (`events`, sent to the first call only) and a fake page transport (`pages`: url -> text, or an Error / status). */
+async function egressRound({ replies, events = [], pages = {}, prompt = 'search the web for Beta pricing', controller = new AbortController(), onFetch = () => {} }) {
+  const f = S.fixture();
+  await f.app.vault.create(path, initial);
+  const base = readLivingMarkdown(f.contents.get(path));
+  const sent = [];
+  const fetched = [];
+  const fetchSignals = [];
+  const calls = { run: async (prepared, options, finish) => {
+    sent.push({ prompt: prepared.prompt, options });
+    if (options.task.onWebSearchEvent) for (const event of events) options.task.onWebSearchEvent(event);
+    const reply = replies[Math.min(sent.length - 1, replies.length - 1)];
+    return finish(JSON.stringify({ baseRevision: base.revision, ...reply }), { signal: options.signal, parsed() {} });
+  } };
+  const input = { model: 'm', reasoning: 'auto', prompt, language: 'en', base, context: '{}', evidence: context.evidence, mapPath: 'map.md',
+    pageFetch: signal => async request => {
+      fetchSignals.push(signal);
+      fetched.push(request.url);
+      await onFetch(request.url);
+      const page = pages[request.url];
+      if (page === undefined || page instanceof Error) throw page ?? new Error('failed');
+      return { status: page.status ?? 200, headers: { 'content-type': 'text/html' }, text: page.text ?? page, url: page.url ?? request.url };
+    },
+    parseHtml: html => html };
+  return { sent, fetched, fetchSignals, result: generateLivingProposal(calls, input, controller.signal) };
+}
+
+S.integrationTest('egress P2: the first call of a web run has no page fetching (Claude and Codex search shapes); a forbidden run has no web at all', async () => {
+  const run = await egressRound({ prompt: 'track competitor', replies: [{ requiresWeb: false, operations: [good] }] });
+  await run.result;
+  assert.equal(run.sent[0].options.task.webFetch, false);
+  assert.equal(run.sent[0].options.task.webSearch, true);
+  const none = await egressRound({ replies: [{ requiresWeb: false, operations: [good] }], prompt: 'track competitor, no web search' });
+  await none.result;
+  assert.equal(none.sent[0].options.task.webSearch, false);
+  assert.equal(none.fetched.length, 0);
+});
+
+S.integrationTest('egress P2: a cited URL the search returned is read by the program and counts as opened (Claude and Codex shapes)', async () => {
+  for (const searchEvent of [claudeSearch([U1]), codexSearch([U1])]) {
+    const run = await egressRound({ events: [searchEvent], pages: { [U1]: PAGE_TEXT }, replies: [{ ...web([U1]), operations: [cite([U1])] }] });
+    const generated = await run.result;
+    assert.deepEqual(run.fetched, [U1]);
+    assert.equal(run.sent.length, 1);
+    assert.equal(generated.proposal.operations.length, 1);
+    assert.ok(generated.checked.some(item => item.url === U1), 'the read page is in the activity');
+    assert.deepEqual(S.plain(generated.context.checked.filter(item => item.url).map(item => item.url)), [U1]);
+  }
+});
+
+S.integrationTest('egress P2: only a cited URL that equals a searched URL is fetched (invented, searched-not-cited, different query, other scheme, hash ignored)', async () => {
+  const invented = await egressRound({ events: [claudeSearch([U1])], pages: { [U1]: PAGE_TEXT }, replies: [{ ...web(['https://evil.example/?q=PRIVATE']), operations: [cite(['https://evil.example/?q=PRIVATE'])] }] });
+  await assert.rejects(() => invented.result, /required-web-unavailable/);
+  assert.equal(invented.sent.length, 1, 'an invented address is a final rejection');
+  assert.deepEqual(invented.fetched, [], 'an invented address is never requested');
+  const notCited = await egressRound({ events: [claudeSearch([U1, U2])], pages: { [U1]: PAGE_TEXT, [U2]: PAGE_TEXT }, replies: [{ ...web([U1]), operations: [cite([U1])] }] });
+  await notCited.result;
+  assert.deepEqual(notCited.fetched, [U1], 'searched but not cited is not fetched');
+  const query = await egressRound({ events: [claudeSearch([U1 + '?a=1'])], pages: {}, replies: [{ ...web([U1 + '?a=PRIVATE']), operations: [cite([U1 + '?a=PRIVATE'])] }] });
+  await assert.rejects(() => query.result, /required-web-unavailable/);
+  assert.deepEqual(query.fetched, [], 'a different query string is a different address');
+  const plain = await egressRound({ events: [claudeSearch(['http://example.com/beta'])], pages: {}, replies: [{ ...web(['http://example.com/beta']), operations: [cite(['http://example.com/beta'])] }] });
+  await assert.rejects(() => plain.result, /required-web-unavailable/);
+  assert.deepEqual(plain.fetched, [], 'a plain http address is not fetched');
+  const hash = await egressRound({ events: [claudeSearch([U1])], pages: { [U1]: PAGE_TEXT }, replies: [{ ...web([U1 + '#part']), operations: [cite([U1 + '#part'])] }] });
+  assert.equal((await hash.result).proposal.operations.length, 1);
+  assert.deepEqual(hash.fetched, [U1]);
+});
+
+S.integrationTest('egress P2: at most 8 cited pages are fetched', async () => {
+  const urls = Array.from({ length: 10 }, (_, n) => 'https://example.com/p' + n);
+  const pages = Object.fromEntries(urls.map(url => [url, PAGE_TEXT]));
+  const run = await egressRound({ events: [claudeSearch(urls)], pages, replies: [{ ...web(urls.slice(0, 8)), operations: [cite(urls.slice(0, 8))] }, { ...web(urls.slice(0, 8)), operations: [cite(urls.slice(0, 8))] }] });
+  await run.result;
+  assert.equal(run.fetched.length, 8);
+  const over = await egressRound({ events: [claudeSearch(urls)], pages, replies: [{ ...web(urls), operations: [cite(urls)] }] });
+  await over.result.catch(() => undefined);
+  assert.ok(over.fetched.length <= 8, 'ten cited, at most eight read');
+});
+
+S.integrationTest('egress P2: some pages read, some blocked: only the unreadable citations are dropped and the round succeeds in one call', async () => {
+  const run = await egressRound({ events: [claudeSearch([U1, U2])], pages: { [U1]: PAGE_TEXT, [U2]: new Error('failed') },
+    replies: [{ ...web([U1, U2]), operations: [cite([U1, U2])] }] });
+  const generated = await run.result;
+  assert.equal(run.sent.length, 1);
+  assert.deepEqual(S.plain(generated.checked.filter(item => item.url).map(item => item.url)), [U1]);
+  const evidence = generated.proposal.operations[0].evidence;
+  assert.equal(evidence.length, 1, 'the blocked URL is dropped from the operation evidence');
+  assert.ok(evidence[0].startsWith('web:'));
+  // An operation whose only evidence was unreadable fails the existing rule, after the one repair.
+  const lone = await egressRound({ events: [claudeSearch([U1, U2])], pages: { [U1]: PAGE_TEXT, [U2]: new Error('failed') },
+    replies: [{ ...web([U1, U2]), operations: [cite([U1]), { ...good, id: 'n2', evidence: [U2] }] }] });
+  await assert.rejects(() => lone.result, /missing-evidence/);
+  assert.equal(lone.sent.length, 2);
+});
+
+S.integrationTest('egress P2: every cited page blocked: no silent stripping, one repair, then the honest answer stands or the round fails', async () => {
+  const blocked = { [U1]: new Error('failed') };
+  const cited = { ...web([U1]), operations: [cite([U1])] };
+  const honest = { requiresWeb: true, checkedWeb: [], operations: [{ kind: 'output', text: 'No readable page.', evidence: ['e1'] }] };
+  const run = await egressRound({ events: [claudeSearch([U1])], pages: blocked, replies: [cited, honest] });
+  const generated = await run.result;
+  assert.equal(run.sent.length, 2, 'one repair');
+  assert.equal(run.fetched.length, 1, 'the blocked page is not fetched again for the repair');
+  assert.match(run.sent[1].prompt.slice(run.sent[0].prompt.length), /searched but opened no page/);
+  assert.equal(generated.proposal.operations[0].kind, 'output');
+  const again = await egressRound({ events: [claudeSearch([U1])], pages: blocked, replies: [cited] });
+  await assert.rejects(() => again.result, /required-web-unavailable/);
+  assert.equal(again.sent.length, 2, 'at most two calls');
+  // Excerpt-only and check-only citations of a blocked page get the same single repair.
+  for (const reply of [{ requiresWeb: false, webExcerpts: [{ url: U1, excerpt: 'x y z' }], operations: [good] }, { requiresWeb: true, checkedWeb: [U1], operations: [good] }]) {
+    const one = await egressRound({ prompt: 'track competitor', events: [claudeSearch([U1])], pages: blocked, replies: [reply, { requiresWeb: false, operations: [good] }] });
+    await one.result;
+    assert.equal(one.sent.length, 2);
+  }
+});
+
+S.integrationTest('egress P2: a page the program read is named in the repair as opened', async () => {
+  const run = await egressRound({ events: [claudeSearch([U1])], pages: { [U1]: PAGE_TEXT }, replies: [{ ...web([U1]), operations: [cite([U1])], note: 'extra' }, { ...web([U1]), operations: [cite([U1])] }] });
+  await run.result;
+  assert.equal(run.sent.length, 2);
+  assert.match(run.sent[1].prompt.slice(run.sent[0].prompt.length), /count as opened in this run: \["https:\/\/example\.com\/beta-prices"\]/);
+  assert.equal(run.fetched.length, 1, 'the page is read once');
+});
+
+S.integrationTest('egress P2: Stop during the page read: the fetch gets the stop signal, the round writes nothing', async () => {
+  const controller = new AbortController();
+  const run = await egressRound({ events: [claudeSearch([U1])], pages: { [U1]: PAGE_TEXT }, controller, onFetch: () => controller.abort(),
+    replies: [{ ...web([U1]), operations: [cite([U1])] }] });
+  await assert.rejects(() => run.result, /cancelled/);
+  assert.equal(run.sent.length, 1, 'no repair after a stop');
+  assert.ok(run.fetchSignals[0], 'the fetch is built with a signal');
+  assert.equal(run.fetchSignals[0].aborted, true);
+});
+
+S.integrationTest('egress P2: a shell page, a failed status and a redirect without a final address are unreadable', async () => {
+  for (const page of ['too short', { status: 404, text: PAGE_TEXT }, { text: PAGE_TEXT, url: 'http://example.com/beta-prices' }]) {
+    const run = await egressRound({ events: [claudeSearch([U1])], pages: { [U1]: page }, replies: [{ ...web([U1]), operations: [cite([U1])] }] });
+    await assert.rejects(() => run.result, /required-web-unavailable/, JSON.stringify(page));
+    assert.equal(run.fetched.length, 1);
+  }
+});

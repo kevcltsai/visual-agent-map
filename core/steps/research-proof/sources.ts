@@ -71,7 +71,10 @@ function fit(texts: readonly string[], budget: number): boolean[] {
 }
 
 /** The page text of one https address through `fetch` (a transport that reports the final address, such as `createPageFetch`), or why not. */
-async function readPage(url: string, input: ProofSourceInput): Promise<string | undefined> {
+export async function readPage(
+  url: string,
+  input: Pick<ProofSourceInput, "fetch" | "parseHtml" | "signal" | "timeoutMs">
+): Promise<string | undefined> {
   const requested = new URL(url);
   requested.hash = "";
   let response;

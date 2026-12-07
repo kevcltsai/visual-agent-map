@@ -1405,6 +1405,8 @@ const judgeFacets = verdicts => request => ({
 test('P7a #64 (counterexample 7): a second source on the same hostname, with agrees=false, or failing the source check leaves the need uncertain with no second; a missing tier counts as other; a good second source is stored', async () => {
   const cases = [
     ['same hostname', { tier: 'other', second: { url: 'https://www.stats.example.org/other', quote: QUOTE, claim: 'Rate rose', agrees: true } }, false],
+    ['a DOI as the second source (its final host is not the cited one)', { tier: 'other', second: { url: 'https://doi.org/10.1000/x', quote: QUOTE, claim: 'Rate rose', agrees: true } }, false],
+    ['a DOI as the first source', { tier: 'other', url: 'https://dx.doi.org/10.1000/x', second: { url: SECOND_URL, quote: QUOTE, claim: 'Rate rose', agrees: true } }, false],
     ['agrees=false', { tier: 'other', second: { url: SECOND_URL, quote: QUOTE, claim: 'Rate rose', agrees: false } }, false],
     ['check fails', { tier: 'other', second: { url: SECOND_URL, quote: 'a sentence that is nowhere on the page', claim: 'Rate rose', agrees: true } }, false],
     ['no second source', { tier: 'other' }, false],
@@ -1457,6 +1459,26 @@ test('P7a #64 (counterexample 10): Stop while the second source is being fetched
   state = await r.state();
   assert.equal(state.run.status !== 'paused', true);
   assert.equal((await coreNeedOf(r)).proof.second.url, SECOND_URL, 'resume redoes the need and stores the second source');
+});
+
+test('egress P1: the run signal reaches the fetch of the source and of the second source, and Stop aborts it', async () => {
+  const seen = [];
+  const holder = {};
+  const r = await rig({ facet: true,
+    ports: { fetch: async (request, signal) => {
+      seen.push({ url: request.url, signal });
+      if (request.url === SECOND_URL) void holder.runs.stop(holder.mapPath);
+      for (let i = 0; i < 5; i++) await tick();
+      return { status: 200, headers: { 'content-type': 'text/html' }, text: PAGE, url: request.url };
+    } },
+    script: { step: facetSteps(), ask: askByNeed({ 'need one': need => aiReply([foundEntry(need.id, { tier: 'other', second: { url: SECOND_URL, quote: QUOTE, claim: 'Rate rose', agrees: true } })]) }) } });
+  holder.runs = r.runs; holder.mapPath = r.mapPath;
+  await r.runs.start(r.mapPath, 'p');
+  const second = seen.find(call => call.url === SECOND_URL);
+  assert.ok(second, 'the second source was fetched');
+  assert.ok(seen.every(call => call.signal && typeof call.signal.aborted === 'boolean'), 'every fetch carries a signal');
+  assert.equal(second.signal.aborted, true, 'Stop reaches the second source fetch');
+  assert.ok(seen.some(call => call.url !== SECOND_URL), 'the first source was fetched with a signal too');
 });
 
 test('P7a #62 #65: the needs step names its core mode and shows earlier needs; a research call for a hypothesis need carries the hypothesis claim, a situation datum does not', async () => {

@@ -1745,7 +1745,7 @@ test('image root bar: the title is not clipped (viewer and map stylesheet, 100% 
       return (await send('Runtime.evaluate', { returnByValue: true, expression: TITLE_FIT })).result.value;
     });
     // The map's own rules (styles.css) around a card built like the view builds it: .vam-view > .vam-node.is-image-root > h3.vam-card-title.
-    const page = scale => `<!doctype html><meta charset="utf-8"><style>${read('styles.css')}</style><body style="font:15px sans-serif"><div class="vam-view"><div class="vam-viewport ${scale < 0.6 || scale === 0.63 ? 'is-zoom-overview' : ''}" style="--vam-zoom:${scale}"><div class="vam-stage" style="position:absolute;left:0;top:0;transform-origin:0 0;transform:scale(${scale})"><div class="vam-node is-image-root" data-topic-kind="atomic" style="left:20px;top:60px;width:720px;height:44px"><h3 class="vam-card-title">背部肌肉 gypsy Ägypten</h3><div class="vam-node-header"><button class="vam-collapse-button is-collapsed">Expand 12</button></div><div class="vam-card-edge is-edge-up"><button class="vam-card-edge-button vam-card-edge-add">＋ Topic card</button></div></div></div></div></div>`;
+    const page = scale => `<!doctype html><meta charset="utf-8"><style>${read('styles.css')}</style><body style="font:15px sans-serif"><div class="vam-view"><div class="vam-viewport ${scale < 0.6 || scale === 0.63 ? 'is-zoom-overview' : ''}" style="--vam-zoom:${scale}"><div class="vam-stage" style="position:absolute;left:0;top:0;transform-origin:0 0;transform:scale(${scale})"><div class="vam-node is-image-root has-fold" data-topic-kind="atomic" style="left:20px;top:60px;width:720px;height:44px"><h3 class="vam-card-title">背部肌肉 gypsy Ägypten</h3><div class="vam-node-header"><button class="vam-collapse-button is-collapsed">Expand 12</button></div><div class="vam-card-edge is-edge-up"><button class="vam-card-edge-button vam-card-edge-add">＋ Topic card</button></div></div></div></div></div>`;
     const reports = {};
     for (const scale of [1, 0.63, 0.3]) {
       const file = path.join(directory, `map-${scale}.html`);
@@ -1774,6 +1774,8 @@ test('image root bar: the title is not clipped (viewer and map stylesheet, 100% 
     const pill = reports[1];
     assert.ok(pill.pillAbove <= 20.5 && pill.pillIntoBar <= 2.5, `the entry stays inside the margin above the bar (${pill.pillAbove} px above, ${pill.pillIntoBar} px into it, ${pill.pillHeight} px high)`);
     assert.ok(Math.abs(pill.pillMiddle) <= 1, 'and is centred on the bar');
+    // It keeps its own size when the map is zoomed out (an ordinary entry grows by 1/zoom), so it stays inside the margin at 63% and 30% too.
+    for (const scale of [0.63, 0.3]) assert.ok(reports[scale].pillAbove <= 20.5, `zoom ${scale}: the entry stays inside the margin above the bar (${reports[scale].pillAbove} px above, ${reports[scale].pillHeight} px high)`);
   });
 });
 

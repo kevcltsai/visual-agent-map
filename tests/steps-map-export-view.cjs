@@ -649,6 +649,30 @@ test('annotated image (P3a): exported as a plain picture, with no title bar, pil
   assert.doesNotMatch(svg, /SECRET|Annotated image|map-pin/);
 });
 
+test('image root (finding 11): a very long bar title stays on one line inside the 44 px bar and ends in an ellipsis; a short one and an ordinary card are unchanged', async () => {
+  const h = await harness();
+  const LONG = 'A very long title for the picture\'s root topic that goes on and on well past the width of the bar and then some more words';
+  const root = h.view.cardEls.get(h.root.id);
+  Object.assign(root, { offsetLeft: 500, offsetTop: 356, offsetWidth: 300, offsetHeight: 44 });
+  root.addClass('is-image-root');
+  const titleEl = root.children.find(c => c.classes.includes('vam-card-title'));
+  titleEl.text = LONG; titleEl.textContent = LONG;
+  const titleOf = (scene, id) => scene.cards.find(c => c.x === 500 && c.y === 356);
+  let { scene } = await h.view.collectExportScene(() => true);
+  let bar = titleOf(scene);
+  assert.equal(bar.title.length, 1, 'one line');
+  assert.ok(String(bar.title[0]).endsWith('…'), `ends in an ellipsis: ${bar.title[0]}`);
+  assert.ok(LONG.startsWith(String(bar.title[0]).slice(0, -1).trimEnd()), 'the start of the title, cut');
+  assert.ok(String(bar.title[0]).length * 7 <= 300 - 28 + 7, 'within the bar width');
+  const svg = ex.buildMapSvg(scene);
+  assert.equal((svg.match(/<text[^>]*>A very long title/g) ?? []).length, 1, 'one text line in the SVG');
+  titleEl.text = 'Short'; titleEl.textContent = 'Short';
+  ({ scene } = await h.view.collectExportScene(() => true));
+  assert.deepEqual(JSON.parse(JSON.stringify(titleOf(scene).title)), ['Short']);
+  assert.deepEqual(JSON.parse(JSON.stringify(ex.oneLineTitle('中文標題很長很長很長很長', 80))), ['中文標題很…'].map(x => x), 'wide characters count 13');
+  assert.ok(ex.wrapText(LONG, 272).length > 1, 'the same title wraps on an ordinary card');
+});
+
 test('image root: the bar at the picture\'s full width, the picture and the dashed line to a part lie inside the exported area, and the part line is drawn dashed', async () => {
   const h = await harness();
   const root = h.view.cardEls.get(h.root.id);

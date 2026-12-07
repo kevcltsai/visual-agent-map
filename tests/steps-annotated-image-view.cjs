@@ -1784,6 +1784,57 @@ test('A2a root resize: the bar stays as wide as the picture during the gesture a
   assert.equal(h.view.history.past.length, 1, 'one undo step');
 });
 
+test('A2a root fold (finding a): a folded root carries has-fold (a class, not :has) and an open one does not; no :has( is left in the stylesheet', async () => {
+  const h = await rootHarness();
+  const { ir, pa } = h.ids;
+  assert.equal(h.card(ir).hasClass('has-fold'), false, 'open');
+  nodeIn(h.view.map, ir).collapsed = true;
+  h.paint();
+  assert.equal(h.card(ir).hasClass('has-fold'), true, 'folded: the Expand button is in the header');
+  assert.ok(find(h.card(ir), i => i.hasClass('vam-collapse-button')));
+  nodeIn(h.view.map, ir).collapsed = false;
+  nodeIn(h.view.map, pa).collapsed = true;
+  h.paint();
+  assert.equal(h.card(pa).hasClass('has-fold'), false, 'an ordinary folded card is left as it was');
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'styles.css'), 'utf8');
+  assert.ok(!css.includes(':has('), 'the store scan flags :has');
+  assert.ok(css.includes('.is-image-root.has-fold > .vam-card-title'), 'the overview rule reads the class');
+});
+
+test('A2a root bar (finding 8, 10): the bar has the frame of any not-yet-researched card (dashed idea frame is the common look) and builds its toolbar once, like an ordinary card', async () => {
+  const h = await rootHarness();
+  const { ir, pa } = h.ids;
+  assert.equal(h.card(ir).dataset.status, h.card(pa).dataset.status, 'same status as an ordinary new card');
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'styles.css'), 'utf8');
+  assert.ok(/^\.vam-node:not\(\[data-aim-kind\]\)\[data-status="idea"\] \{ border-style: dashed;/m.test(css), 'the idea frame is dashed for every card');
+  assert.ok(!/is-image-root[^{]*\{[^}]*border-style/.test(css), 'and no root rule changes it');
+  const labels = id => findAll(h.card(id), i => i.tag === 'button').filter(b => { let up = b; while (up) { if (up.hasClass?.('vam-node-tools')) return true; up = up.parent; } return false; });
+  const rootTools = findAll(h.card(ir), i => i.hasClass('vam-node-tools')), partTools = findAll(h.card(pa), i => i.hasClass('vam-node-tools'));
+  assert.equal(rootTools.length, 1, 'one toolbar on the root');
+  assert.equal(partTools.length, 1);
+  assert.ok(labels(ir).length > 0, 'the toolbar has buttons');
+  assert.equal(labels(ir).length, labels(pa).length, 'as many buttons as an ordinary card');
+  const names = labels(ir).map(b => `${b.attrs?.['aria-label'] ?? ''}|${b.text ?? ''}`);
+  assert.equal(new Set(names).size, names.length, 'no button twice');
+});
+
+test('A2a resize (finding 6): the anchor lines follow the live width of the picture, with a root and without, and are back on cancel', async () => {
+  for (const rooted of [true, false]) {
+    const h = await rootHarness({ rooted });
+    const key = [...h.view.anchorLinks.keys()][0];
+    assert.ok(key, `${rooted}: an anchor line is drawn`);
+    const d0 = h.view.relationEls.get(key).attrs.d;
+    const el = h.imageEl();
+    find(el, i => i.hasClass('vam-canvas-image-handle')).fire('pointerdown', { button: 0, clientX: 0, clientY: 0, pointerId: 2 });
+    el.fire('pointermove', { clientX: 80, clientY: 0 });
+    const mid = h.view.relationEls.get(key).attrs.d;
+    assert.notEqual(mid, d0, `${rooted}: the line moved while the picture is being resized`);
+    assert.ok(Math.abs(num(mid)[0] - num(d0)[0] - 0.3 * 80) < 3, `${rooted}: its anchor end moved by 0.3 of the 80 px the picture grew (${num(d0)[0]} -> ${num(mid)[0]})`);
+    el.fire('pointercancel', {});
+    assert.equal(h.view.relationEls.get(key).attrs.d, d0, `${rooted}: back where it was on cancel`);
+  }
+});
+
 test('A2a root collapse: collapsing the root hides the parts with their tree and anchor lines; the picture and the bar stay', async () => {
   const h = await rootHarness();
   const { ir, pa, pn, kid } = h.ids;
@@ -1914,6 +1965,25 @@ test('A2b 2 (c): 11 parts under one parent: no new card, the parent becomes the 
   assert.deepEqual([nodeIn(disk, h.ids.pa).x, nodeIn(disk, h.ids.pa).y], [img.x, img.y - 44], 'the root card sits on the picture');
   assert.deepEqual(plain(ringLib.ringViolations(img, statesOf(disk, img), { memberCount: 11 })), [], 'the parts are placed in a clean ring');
   assert.equal(img.w, 200, 'a picture that fits its ring at its own size is not enlarged');
+});
+
+test('A2b 2 (c, finding 7): an adopted ring is brought into view with fitCards when a part stands outside it, and the view stays when everything is visible', async () => {
+  const framed = async (viewport, size) => {
+    const h = await convHarness('c', { w: 200 });
+    const calls = [];
+    Object.assign(h.view, { viewportEl: { clientWidth: size[0], clientHeight: size[1] }, fitCards: ids => calls.push(new Set(ids)) });
+    h.view.map.viewport = viewport;
+    await h.view.makeImageRoot('img1');
+    return { h, calls, disk: await h.disk() };
+  };
+  const small = await framed({ x: 0, y: 0, zoom: 1 }, [900, 600]);
+  assert.equal(small.calls.length, 1, 'parts outside a small view: framed once');
+  const root = imageOnDisk(small.disk).topicId;
+  assert.deepEqual([...small.calls[0]].sort(), [root, ...small.disk.nodes.filter(n => n.parentId === root).map(n => n.id)].sort(), 'the bar and its parts are framed (the picture comes with them)');
+  const wide = await framed({ x: 4000, y: 4000, zoom: 1 }, [20000, 20000]);
+  assert.equal(wide.calls.length, 0, 'everything already visible: the view does not move');
+  const created = await (async () => { const h = await convHarness('a'); const calls = []; Object.assign(h.view, { viewportEl: { clientWidth: 100, clientHeight: 100 }, fitCards: ids => calls.push(ids) }); await h.view.makeImageRoot('img1'); return calls; })();
+  assert.equal(created.length, 0, 'a new root card (no part moved) leaves the view alone');
 });
 
 test('A2b 2 (c, already a clean ring): the parts do not move and the picture does not grow; only the root card goes onto it', async () => {

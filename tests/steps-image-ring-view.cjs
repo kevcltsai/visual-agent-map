@@ -527,6 +527,49 @@ test('image root keys: the parts (every child of the root, with or without an an
   assert.equal(view.displayedNeighbor(kid, BACK[outward])?.id, 'm0', 'and back');
 });
 
+test('image root keys (finding 5): from the bar each arrow goes to the nearest part of its own ring that way; the usual walk leaves the ring only when no part lies there', () => {
+  const map = doc([node('r', null, 80, 80), node('root', 'r', 400, 80), node('r2', null, 90, 900), ...MANY.map(row => node(row[1], 'root', 5000, 5000))],
+    [picture(MANY, { topicId: 'root' })]);
+  bare(map).arrangeAll(map);
+  map.nodes.push(node('other-bar', null, 0, 0));
+  const view = keyView(map);
+  const bar = view.imageRootBox('root');
+  const from = { x: bar.x + bar.w / 2, y: bar.y + bar.h / 2 };
+  const parts = map.nodes.filter(n => n.parentId === 'root');
+  const centre = n => ({ x: n.x + 140, y: n.y + 60 });
+  const toward = { ArrowLeft: c => c.x < from.x, ArrowRight: c => c.x > from.x, ArrowUp: c => c.y < from.y, ArrowDown: c => c.y > from.y };
+  for (const key of Object.keys(toward)) {
+    const want = parts.filter(n => toward[key](centre(n))).sort((a, b) => Math.hypot(centre(a).x - from.x, centre(a).y - from.y) - Math.hypot(centre(b).x - from.x, centre(b).y - from.y))[0];
+    assert.ok(want, `${key}: the ring has a part that way`);
+    assert.equal(view.displayedNeighbor(map.nodes.find(n => n.id === 'root'), key)?.id, want.id, `${key}: the nearest part that way`);
+  }
+  // Every part is left of and below the bar's middle: Left finds one; Up has none that way, so the usual walk applies (the bar has no sibling above).
+  const left = doc([node('r', null, 80, 80), node('root', 'r', 400, 80), node('r2', null, 90, 900), node('p1', 'root', 0, 400), node('p2', 'root', 0, 700)], [picture([['a1', 'p1', [0.1, 0.5]], ['a2', 'p2', [0.1, 0.6]]], { topicId: 'root' })]);
+  const leftView = keyView(left);
+  const root = left.nodes.find(n => n.id === 'root');
+  assert.ok(['p1', 'p2'].includes(leftView.displayedNeighbor(root, 'ArrowLeft')?.id), 'Left: a part');
+  assert.equal(leftView.displayedNeighbor(root, 'ArrowUp'), undefined, 'Up with no part above: the usual walk');
+});
+
+test('image root edge entry (finding b): it keeps its size at every zoom, so it covers no part at 100%, 63% and the lowest zoom', () => {
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'styles.css'), 'utf8').split('\n');
+  const rootRule = css.find(line => line.startsWith('.vam-view .vam-node.is-image-root > .vam-card-edge.is-edge-up'));
+  const own = rootRule.match(/[{; ]scale: ([\d.]+);/);
+  // An ordinary entry grows by 1/zoom (styles.css: scale: max(1, calc(1 / var(--vam-zoom)))); the root's own rule decides when it sets a scale.
+  const scaleAt = zoom => (own ? Number(own[1]) : Math.max(1, 1 / zoom));
+  for (const w of [720, 200]) {
+    const map = doc([node('r', null, 80, 80), node('root', 'r', 400, 80), ...MANY.map(r => node(r[1], 'root', 5000, 5000))], [picture(MANY, { topicId: 'root', w })]);
+    bare(map).arrangeAll(map);
+    const bar = bare(map).imageRootBox('root');
+    for (const zoom of [1, 0.63, 0.25]) {
+      const k = scaleAt(zoom);
+      // Centred on the bar, bottom 2 px into its top border; the scale grows it right and up from its bottom-left corner.
+      const pill = { x: bar.x + bar.w / 2 - 70, y: bar.y + 2 - 22 * k, w: 140 * k, h: 22 * k };
+      for (const n of map.nodes.filter(item => item.parentId === 'root')) assert.equal(hit(pill, rect(n)), false, `${w} at ${zoom * 100}%: the entry covers ${n.id}`);
+    }
+  }
+});
+
 // ---- Image root: the "+ Topic card" entry (finding 3) -------------------------------------------------------------------------
 test('image root edge entry: it sits above the bar (the ring margin), so it covers no part of the ring; wide and narrow pictures, 12 parts; an ordinary card keeps its side', () => {
   const PILL = { w: 140, up: 20, down: 2 };

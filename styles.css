@@ -156,8 +156,8 @@
 .vam-view .vam-node.is-image-root > .vam-annotated-count { order: 2; flex: none; font-size: var(--font-ui-smaller); font-weight: 400; color: var(--text-muted); white-space: nowrap; }
 .vam-view .vam-node.is-image-root > button.vam-annotated-showall { order: 3; }
 .vam-view .vam-node.is-image-root > :is(p, ul, details, .vam-card-cover, .vam-card-side, .vam-card-loading-bars, .vam-tree-kind-label, .vam-card-fade, .vam-card-more, .vam-card-resize, .vam-card-resize-y, .vam-card-resize-corner) { display: none; }
-/* An image root's entry stands in the 64 px ring margin above the bar (20 px free above the 44 px bar, so it reaches 2 px into the bar's top border) and not beside the bar, where a part of the ring stands. */
-.vam-view .vam-node.is-image-root > .vam-card-edge.is-edge-up { bottom: calc(100% - 2px); transform: translate(-50%, 0); }
+/* An image root's entry stands in the 64 px ring margin above the bar (20 px free above the 44 px bar, so it reaches 2 px into the bar's top border) and not beside the bar, where a part of the ring stands. It keeps its own size at every zoom (an ordinary entry grows by 1/zoom): grown, it would reach over a part standing at the top centre. */
+.vam-view .vam-node.is-image-root > .vam-card-edge.is-edge-up { bottom: calc(100% - 2px); transform: translate(-50%, 0); scale: 1; }
 /* The line from a picture to a part of its root that has no anchor. */
 .vam-view .vam-edges .vam-image-part-line { stroke-dasharray: 6 5; }
 .vam-menu-subtitle { display: block; font-size: var(--font-ui-smaller); color: var(--text-muted); }
@@ -2214,7 +2214,7 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-view .vam-viewport.is-zoom-overview .vam-node.is-image-root > .vam-node-header { margin-left: auto; }
 .vam-view .vam-viewport.is-zoom-overview .vam-node.is-image-root > :is(.vam-annotated-count, .vam-annotated-showall) { display: none; }
 .vam-view .vam-viewport.is-zoom-overview .vam-node.is-image-root > .vam-node-header > .vam-collapse-button { visibility: visible; transform: scale(min(1.2, calc(0.9 / var(--vam-zoom, 1)))); transform-origin: right center; }
-.vam-view .vam-viewport.is-zoom-overview .vam-node.is-image-root:has(> .vam-node-header > .vam-collapse-button) > .vam-card-title { right: calc((var(--vam-card-padding) + 150px) / var(--vam-overview-title-zoom)); }
+.vam-view .vam-viewport.is-zoom-overview .vam-node.is-image-root.has-fold > .vam-card-title { right: calc((var(--vam-card-padding) + 150px) / var(--vam-overview-title-zoom)); }
 .vam-viewport.is-zoom-overview .vam-node-header > .vam-status-error, .vam-viewport.is-zoom-overview .vam-node-header > .vam-node-stop { visibility: visible; transform: scale(calc(0.85 / var(--vam-zoom, 1))); transform-origin: left center; }
 /* Detail (above 125%): the summary may take up to 8 lines and one more line counts links, type and sub-topics (built into every card, shown here only). */
 .vam-card-detail-line { display: none; margin: 0; color: var(--vam-muted); font-size: var(--font-ui-smaller); line-height: 1.45; overflow-wrap: anywhere; }

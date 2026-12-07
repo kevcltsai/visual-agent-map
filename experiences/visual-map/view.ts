@@ -10330,6 +10330,23 @@ export class VisualAgentMapView extends ItemView {
       this.inlineName.createdStep = this.history.undoEntry;
       this.focusInlineName();
     }
+    // An existing parent became the root: its parts were laid out again and may stand outside the view.
+    if (plan.kind === "adopt" && this.map?.id === mapId && this.path === mapPath) this.showImageRing(imageId);
+  }
+  /** Brings a picture, its root bar and its parts into view, with the same framing a reply's ring gets (`fitCards`); the view stays where it is when all of them are already visible. */
+  private showImageRing(imageId: string): void {
+    const map = this.map;
+    const image = map ? findAnnotatedImage(map.canvasItems ?? [], imageId) : undefined;
+    const rootId = image?.topicId;
+    if (!map || !image || rootId === undefined || !this.viewportEl) return;
+    const ids = new Set(map.nodes.filter(node => node.id === rootId || node.parentId === rootId).map(node => node.id));
+    const roots = this.rootsOf(map);
+    const boxes = [
+      { x: image.x, y: image.y, w: image.w, h: image.h },
+      ...map.nodes.filter(node => ids.has(node.id)).map(node => this.topicBox(node, DEFAULT_CARD_HEIGHT, map, roots))
+    ];
+    const size = { width: this.viewportEl.clientWidth, height: this.viewportEl.clientHeight };
+    if (anyBoxOffscreen(boxes, map.viewport, size)) this.fitCards(ids);
   }
   /** After a parent became a picture's root: dock its card; solve the ring only if its parts are in the way, enlarging the picture only if the ring is still in the way at its own size. */
   private settleAdoptedRing(map: MapDocument, only: ReadonlySet<string>): void {
@@ -11779,6 +11796,8 @@ export class VisualAgentMapView extends ItemView {
         rootEl && rootId !== undefined && isAnnotatedImage(image)
           ? this.groupDragEdges(new Map([[rootId, rootEl]]), undefined, image)
           : null;
+      // The lines from its anchors to their cards follow the size too (a picture with a root or without one).
+      const anchorLines = resize && isAnnotatedImage(image) ? this.resizeAnchorLines(image) : null;
       el.setPointerCapture?.(event.pointerId);
       const move = (e: PointerEvent): void => {
         dx = (e.clientX - start.x) / zoom;
@@ -11790,6 +11809,7 @@ export class VisualAgentMapView extends ItemView {
           el.style.height = `${width * ratio}px`;
           if (rootEl) rootEl.style.width = `${width}px`;
           rootLines?.update(0, 0, width);
+          anchorLines?.update(width);
         } else {
           el.style.left = `${from.x + dx}px`;
           el.style.top = `${from.y + dy}px`;
@@ -11810,6 +11830,7 @@ export class VisualAgentMapView extends ItemView {
         el.style.height = `${from.h}px`;
         if (rootEl) rootEl.style.width = `${from.w}px`;
         rootLines?.update(0, 0);
+        anchorLines?.update(from.w);
         ring?.update(0, 0);
         if (ring) this.syncDependencyHighlight();
       };
@@ -11837,6 +11858,36 @@ export class VisualAgentMapView extends ItemView {
       begin(event, false);
     });
     handle.addEventListener("pointerdown", event => begin(event, true));
+  }
+  /** While a picture is resized: puts the anchor lines at the anchors of the picture's live width (`update(from.w)` puts them back). Null when it has none drawn. */
+  private resizeAnchorLines(image: AnnotatedImageItem): { update: (width: number) => void } | null {
+    const lines = [...this.anchorLinks]
+      .filter(([, line]) => line.imageId === image.id)
+      .flatMap(([key, line]) => {
+        const el = this.lineEndEl(line.topicId);
+        return el ? [{ key, line, box: boxOf(el) }] : [];
+      });
+    if (!lines.length) return null;
+    return {
+      update: width => {
+        const scale = width / image.w;
+        for (const { key, line, box } of lines) {
+          const point = {
+            x: image.x + (line.point.x - image.x) * scale,
+            y: image.y + (line.point.y - image.y) * scale
+          };
+          this.placeAnchorLine(
+            key,
+            {
+              ...line,
+              point,
+              ...(line.image ? { image: { ...line.image, w: image.w * scale, h: image.h * scale } } : {})
+            },
+            box
+          );
+        }
+      }
+    };
   }
   /**
    * What follows a picture on screen while it is dragged: the cards of its ring and their branches, the text blocks under them,
@@ -16303,6 +16354,8 @@ export class VisualAgentMapView extends ItemView {
         );
         collapse.addClass("vam-collapse-button", "is-collapsed");
         collapse.setAttr("aria-expanded", "false");
+        // The card says so itself: an image root's overview title leaves room for this button (a class, not :has, which the store scan flags).
+        if (rootBox) card.addClass("has-fold");
       } else if (analysisRole === "root") {
         // An open conclusion counts its direct evidence.
         const evidence =
@@ -16705,6 +16758,9 @@ export class VisualAgentMapView extends ItemView {
   private displayedNeighbor(node: MapNode, key: string): MapNode | undefined {
     if (!this.map || !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(key)) return undefined;
     const shown = this.canvasNodes();
+    // From a picture's root bar each arrow goes to the nearest part of its own ring that way; only with none there does the usual walk leave the ring.
+    const barPart = this.imageRootPartToward(node, key, shown);
+    if (barPart) return barPart;
     const byY = bySiblingAxis("y");
     const byX = bySiblingAxis("x");
     // Cards in a branch with its own arrangement follow that arrangement's keys; timeline, radial and fishbone follow the right map's.
@@ -16752,6 +16808,31 @@ export class VisualAgentMapView extends ItemView {
     siblings.sort(order);
     const index = siblings.findIndex(item => item.id === node.id);
     return move === "sibling-" ? siblings[index - 1] : move === "sibling+" ? siblings[index + 1] : undefined;
+  }
+  /**
+   * The nearest part (a drawn child) of an image root's ring in the direction of an arrow key, measured from the middle of the
+   * bar to the middle of the part; undefined for any other card, or when no part lies that way.
+   */
+  private imageRootPartToward(node: MapNode, key: string, shown: readonly MapNode[]): MapNode | undefined {
+    const roots = this.rootsOf(this.map);
+    const bar = this.imageRootBox(node.id, this.map, roots);
+    if (!bar) return undefined;
+    const from = { x: bar.x + bar.w / 2, y: bar.y + bar.h / 2 };
+    let best: MapNode | undefined;
+    let bestDistance = Infinity;
+    for (const part of shown) {
+      if (part.parentId !== node.id) continue;
+      const box = this.topicBox(part, DEFAULT_CARD_HEIGHT, this.map, roots);
+      const dx = box.x + box.w / 2 - from.x,
+        dy = box.y + box.h / 2 - from.y;
+      const that = key === "ArrowLeft" ? dx < 0 : key === "ArrowRight" ? dx > 0 : key === "ArrowUp" ? dy < 0 : dy > 0;
+      const distance = Math.hypot(dx, dy);
+      if (that && distance < bestDistance) {
+        best = part;
+        bestDistance = distance;
+      }
+    }
+    return best;
   }
   /**
    * The next ring card for an arrow key: the cards of one picture are walked clockwise (top row left to right, right column

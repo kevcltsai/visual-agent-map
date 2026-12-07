@@ -829,3 +829,20 @@ test('roll-up: a final card still open after the first roll-up starts one finalC
   assert.equal(t.r.state.sends.length, 1, 'no third round');
   assert.deepEqual(reasonOf(t.r), ['done']);
 });
+test('retry: a chain that failed and is retried keeps the cards it researched, so the roll-up still fires', async () => {
+  const t = rolling();
+  t.run.state = { ...t.run.state, round: 1 };
+  t.r.runner.advanceChain(t.run, roundOf(newWork(), { result: { reply: '', actions: [{ kind: 'add_child' }], remaining: 'more', progress: null }, lines: [{ status: 'done', text: 'x' }] }));
+  assert.equal(t.r.state.sends.length, 1);
+  const [origin] = t.r.state.sends[0];
+  assert.deepEqual(origin.chain.researched, ['c1']);
+  t.r.runner.interruptChain(t.run, 'failed');
+  assert.equal(t.r.runner.current, null);
+  const again = t.r.runner.chainForRound(origin.chain, { ...ANCHOR }, 'q');
+  assert.notEqual(again, t.run);
+  assert.deepEqual([...again.researched], ['c1']);
+  again.changeRequested = true;
+  t.r.runner.advanceChain(again, roundOf(newWork(), { result: { reply: '', actions: [{ kind: 'add_child' }], remaining: '', progress: null }, lines: [{ status: 'done', text: 'x' }] }));
+  assert.equal(again.state.rollingFrom, 'done');
+  assert.deepEqual(t.started, ['c1'], 'the roll-up of the retried chain started');
+});

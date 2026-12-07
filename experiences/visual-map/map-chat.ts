@@ -167,6 +167,8 @@ export interface MapChatChainOrigin {
   continuation: MapChatContinuationInput;
   /** Cards the chain created so far (real ids); a retry of the round starts from them. */
   createdIds?: string[];
+  /** Cards the chain researched since its last roll-up; a retry of the round keeps them, so the roll-up still fires. */
+  researched?: string[];
   /** A round that goes on from a record after an interruption (not a round the live chain made). */
   resumed?: true;
   /** The cards the AI selected in an earlier round: later rounds read these, not the selection of the moment. */

@@ -282,7 +282,7 @@ export class MapChatChainRunner {
       retriedRound: null,
       appliedText: "",
       changeRequested: origin?.changeRequested === true,
-      researched: new Set(),
+      researched: new Set(origin?.researched ?? []),
       rollupAsked: false,
       rollup: null
     };
@@ -834,6 +834,7 @@ export class MapChatChainRunner {
         ...(run.aiSelection ? { aiSelection: [...run.aiSelection] } : {}),
         state: run.state,
         createdIds: [...run.createdIds],
+        researched: [...run.researched],
         continuation: {
           round,
           maxRounds: run.state.maxRounds,

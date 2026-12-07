@@ -250,6 +250,16 @@ export function searchedUrlsFromEvents(events: readonly unknown[]): string[] {
   return urls;
 }
 
+/** The events whose searched addresses the program may request itself: all but a Claude search whose addresses come from its result text. */
+export function fetchableSearches(events: readonly unknown[]): unknown[] {
+  return events.filter(event => {
+    const action = (
+      event as { params?: { item?: { action?: { urls?: unknown; structured?: unknown } | null } } } | null
+    )?.params?.item?.action;
+    return !action?.urls || action.structured === true;
+  });
+}
+
 /** How many search events the provider completed during a call (each counts once, whatever its queries). */
 export function searchEventCount(events: readonly unknown[]): number {
   let count = 0;

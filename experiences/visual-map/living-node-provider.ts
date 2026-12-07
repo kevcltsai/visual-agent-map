@@ -8,6 +8,7 @@ import {
   inertHtmlText,
   openedUrlsFromEvents,
   searchedUrlsFromEvents,
+  fetchableSearches,
   searchQueriesFromEvents,
   type FetchPage
 } from "../../core/argument-map/source-proof";
@@ -419,7 +420,7 @@ export async function generateLivingProposal(calls: AiCalls, input: LivingProvid
    * the reply, and one repair may follow), so a blocked page never turns into a silent "no match".
    */
   const readCited = async (parsed: unknown, stop: AbortSignal): Promise<unknown> => {
-    const searchedKeys = new Set(searchedUrlsFromEvents(events).flatMap(url => pageKey(url) ?? []));
+    const searchedKeys = new Set(searchedUrlsFromEvents(fetchableSearches(events)).flatMap(url => pageKey(url) ?? []));
     const cited = citedKeys(parsed).filter(key => searchedKeys.has(key));
     const eventOpened = new Set(openedUrlsFromEvents(events).flatMap(url => pageKey(url) ?? []));
     const todo = cited

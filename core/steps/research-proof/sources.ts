@@ -16,6 +16,8 @@ export const PROOF_MAX_PAGES = 8;
 export const PROOF_PAGE_CHARS = 60_000;
 /** The cited local reference documents are passed as whole texts, together within this many characters. */
 export const PROOF_REFERENCE_CHARS = 40_000;
+/** A note up to this long leaves the sources their full budget; what it has above takes from it, so the whole prompt stays inside the step limit. */
+export const PROOF_NOTE_CHARS = 15_000;
 
 /** read: the whole text is here; cut: too long for the budget, no text is sent; unreadable: no text (not fetched, not allowed, failed, too large, not text, no real content). */
 export type ProofSourceStatus = "read" | "cut" | "unreadable";
@@ -29,6 +31,8 @@ export interface ProofSource {
 }
 
 export interface ProofSourceInput {
+  /** The text that is proofread (`NoteProofRequest.parts`): a long one leaves less room for the sources. */
+  parts: readonly string[];
   /** What the note cites (`noteCitations`): its addresses and documents, the body's first. */
   citations: NoteCitations;
   /** The web addresses the writing run opened, got from search or was given (`AiResult.sourceUrls`); only a cited one among them is fetched. */
@@ -48,12 +52,15 @@ const squeeze = (text: string): string =>
     .replace(/ ?\n\s*/g, "\n")
     .trim();
 
+/** The length a text has in the prompt, where it is a JSON string (line breaks and quotes are escaped). */
+const sent = (text: string): number => JSON.stringify(text).length - 2;
+
 /** Which of `texts` are kept whole: the shortest first, while they fit `budget` together. The others are not sent. */
 function fit(texts: readonly string[], budget: number): boolean[] {
   const whole = texts.map(() => false);
   let left = budget;
   texts
-    .map((text, at) => ({ length: text.length, at }))
+    .map((text, at) => ({ length: sent(text), at }))
     .sort((a, b) => a.length - b.length)
     .forEach(({ length, at }) => {
       if (length > left) return;
@@ -134,17 +141,16 @@ export async function fetchProofSources(input: ProofSourceInput): Promise<ProofS
   const documents = (input.documents ?? [])
     .filter(document => input.citations.docs.includes(document.path))
     .map(document => ({ path: document.path, text: squeeze(document.content) }));
+  const noteChars = input.parts.reduce((sum, part) => sum + sent(part), 0);
+  const budget = PROOF_PAGE_CHARS + PROOF_REFERENCE_CHARS - Math.max(noteChars - PROOF_NOTE_CHARS, 0);
   const kept = fit(
     documents.map(document => document.text),
-    PROOF_REFERENCE_CHARS
+    Math.min(PROOF_REFERENCE_CHARS, budget)
   );
-  const left = documents.reduce(
-    (sum, document, at) => sum - (kept[at] ? document.text.length : 0),
-    PROOF_REFERENCE_CHARS
-  );
+  const left = documents.reduce((sum, document, at) => sum - (kept[at] ? sent(document.text) : 0), budget);
   const given = fit(
     pages.map(page => page.text),
-    PROOF_PAGE_CHARS + left
+    left
   );
   pages.forEach((page, at) => {
     page.source.status = given[at] ? "read" : "cut";

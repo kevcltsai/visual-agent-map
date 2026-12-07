@@ -1435,6 +1435,7 @@ export class TopicRuns {
       });
       const sources = await watch(
         fetchProofSources({
+          parts,
           citations,
           allowed: result.sourceUrls ?? [],
           fetch: ports.pageFetch(own.signal),

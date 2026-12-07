@@ -20,7 +20,7 @@ test('only a cited address the run opened, searched or was given is fetched; htt
   const asked = [];
   const fetch = async request => { asked.push(request.url); return { status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: 'page text' }; };
   const texts = ['See [a](https://example.org/a), [b](https://example.org/b), [c](http://example.org/c), [d](https://127.0.0.1/d).'];
-  const sources = await sourcesMod.fetchProofSources({ citations: cite(texts), allowed: ['https://example.org/a', 'http://example.org/c', 'https://127.0.0.1/d', 'https://example.org/never-cited'], fetch, parseHtml: x => x });
+  const sources = await sourcesMod.fetchProofSources({ parts: [], citations: cite(texts), allowed: ['https://example.org/a', 'http://example.org/c', 'https://127.0.0.1/d', 'https://example.org/never-cited'], fetch, parseHtml: x => x });
   assert.deepEqual(plain(asked), ['https://example.org/a']);
   assert.deepEqual(plain(sources.map(s => s.status)), ['read', 'unreadable', 'unreadable', 'unreadable']);
 });
@@ -29,18 +29,18 @@ test('a redirect that leaves the host, a failed fetch and an oversize page are u
   const replies = { 'https://e.org/r': { status: 200, url: 'https://10.0.0.1/x', headers: {}, text: 'x' }, 'https://e.org/f': null, 'https://e.org/big': { status: 200, url: 'https://e.org/big', headers: { 'content-length': '9999999' }, text: 'x' } };
   const fetch = async request => { if (!replies[request.url]) throw new Error('down'); return replies[request.url]; };
   const texts = ['[r](https://e.org/r) [f](https://e.org/f) [b](https://e.org/big)'];
-  const sources = await sourcesMod.fetchProofSources({ citations: cite(texts), allowed: Object.keys(replies), fetch, parseHtml: x => x });
+  const sources = await sourcesMod.fetchProofSources({ parts: [], citations: cite(texts), allowed: Object.keys(replies), fetch, parseHtml: x => x });
   assert.deepEqual(plain(sources.map(s => s.status)), ['unreadable', 'unreadable', 'unreadable']);
 });
 
 test('a transport that does not report the final address is unreadable; a redirect to another public https host is read', async () => {
   const texts = ['[a](https://e.org/a)'];
   const silent = async () => ({ status: 200, headers: { 'content-type': 'text/plain' }, text: 'x' });
-  assert.equal((await sourcesMod.fetchProofSources({ citations: cite(texts), allowed: ['https://e.org/a'], fetch: silent, parseHtml: x => x }))[0].status, 'unreadable');
+  assert.equal((await sourcesMod.fetchProofSources({ parts: [], citations: cite(texts), allowed: ['https://e.org/a'], fetch: silent, parseHtml: x => x }))[0].status, 'unreadable');
   const other = async () => ({ status: 200, url: 'https://cdn.example.net/a', headers: { 'content-type': 'text/plain' }, text: 'x' });
-  assert.equal((await sourcesMod.fetchProofSources({ citations: cite(texts), allowed: ['https://e.org/a'], fetch: other, parseHtml: x => x }))[0].status, 'read');
+  assert.equal((await sourcesMod.fetchProofSources({ parts: [], citations: cite(texts), allowed: ['https://e.org/a'], fetch: other, parseHtml: x => x }))[0].status, 'read');
   const plainHttp = async () => ({ status: 200, url: 'http://e.org/a', headers: { 'content-type': 'text/plain' }, text: 'x' });
-  assert.equal((await sourcesMod.fetchProofSources({ citations: cite(texts), allowed: ['https://e.org/a'], fetch: plainHttp, parseHtml: x => x }))[0].status, 'unreadable');
+  assert.equal((await sourcesMod.fetchProofSources({ parts: [], citations: cite(texts), allowed: ['https://e.org/a'], fetch: plainHttp, parseHtml: x => x }))[0].status, 'unreadable');
 });
 
 test('a problem on a sentence citing an unreadable source is not checked, not a problem, and is never marked or fixed', () => {
@@ -200,13 +200,13 @@ const pagesOf = async (lengths, over = {}) => {
   const urls = lengths.map((_, i) => `https://example.org/p${i}`);
   const text = urls.map((url, i) => `Claim ${i}. [a](${url})`).join('\n\n');
   const fetch = async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: 'x'.repeat(lengths[urls.indexOf(request.url)]) });
-  return sourcesMod.fetchProofSources({ citations: cite(['', text]), allowed: urls, fetch, parseHtml: x => x, ...over });
+  return sourcesMod.fetchProofSources({ parts: [], citations: cite(['', text]), allowed: urls, fetch, parseHtml: x => x, ...over });
 };
 const readCount = async (lengths, over) => (await pagesOf(lengths, over)).filter(source => source.status === 'read').length;
 
 test('a page without real content (under 200 visible characters of HTML) is unreadable; plain text and a real page are read', async () => {
   const fetchOf = (type, body) => async request => ({ status: 200, url: request.url, headers: { 'content-type': type }, text: body });
-  const sourcesOf = (type, body) => sourcesMod.fetchProofSources({ citations: cite(['See [a](https://e.org/a).']), allowed: ['https://e.org/a'], fetch: fetchOf(type, body), parseHtml: x => x });
+  const sourcesOf = (type, body) => sourcesMod.fetchProofSources({ parts: [], citations: cite(['See [a](https://e.org/a).']), allowed: ['https://e.org/a'], fetch: fetchOf(type, body), parseHtml: x => x });
   assert.equal((await sourcesOf('text/html', 'Please enable JavaScript to continue.'))[0].status, 'unreadable');
   assert.equal((await sourcesOf('text/html', `  ${'word '.repeat(30)}\n\n\n  `))[0].status, 'unreadable', 'blank space does not count');
   assert.equal((await sourcesOf('text/html', 'word '.repeat(60)))[0].status, 'read');
@@ -241,7 +241,7 @@ test('local documents are packed the same way; pages use what the documents leav
   const documents = [{ path: 'R/a.md', content: 'a'.repeat(30000) }, { path: 'R/b.md', content: 'b'.repeat(30000) }, { path: 'R/c.md', content: 'c'.repeat(100) }];
   const text = ['', '[[a]] [[b]] [[c]] [p](https://example.org/p0)'];
   const fetch = async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: 'x'.repeat(65000) });
-  const sources = await sourcesMod.fetchProofSources({ citations: cite(text, documents.map(d => d.path)), allowed: ['https://example.org/p0'], fetch, parseHtml: x => x, documents });
+  const sources = await sourcesMod.fetchProofSources({ parts: [], citations: cite(text, documents.map(d => d.path)), allowed: ['https://example.org/p0'], fetch, parseHtml: x => x, documents });
   assert.deepEqual(plain(sources.map(s => [s.status, s.text.length])), [['read', 65000], ['read', 30000], ['cut', 0], ['read', 100]]);
 });
 
@@ -251,6 +251,24 @@ test('a full prompt with the largest source budget, also in Chinese, stays insid
   const request = { parts: ['摘要。', note], sources: [{ id: 'S1', url: 'https://e.org/a', status: 'read', text: zhText }], citations: cite(['', note]), language: 'zh-TW', model: 'm', reasoning: 'low' };
   const prompt = step.noteProofStep.render(request);
   assert.doesNotThrow(() => step.noteProofStep.policy(prompt, request));
+});
+
+test('a long note takes its length from the source budget, so the proofread still runs', async () => {
+  const urls = Array.from({ length: 8 }, (_, at) => `https://e.org/p${at}`);
+  const page = '工人"說"。\n'.repeat(1500);
+  const fetch = async request => ({ status: 200, headers: { 'content-type': 'text/html' }, text: page, url: request.url });
+  const readOf = async length => {
+    const note = '塔建於1530年，由行會出資興建。\n'.repeat(Math.ceil(length / 19));
+    const parts = ['摘要。', note];
+    const citations = cite([urls.map(url => `[a](${url})`).join(' ')]);
+    const sources = await sourcesMod.fetchProofSources({ parts, citations, allowed: urls, fetch, parseHtml: x => x });
+    const request = { parts, sources, citations, language: 'zh-TW', model: 'm', reasoning: 'low' };
+    const prompt = step.noteProofStep.render(request);
+    assert.doesNotThrow(() => step.noteProofStep.policy(prompt, request), `a note of ${length} characters`);
+    return sources.filter(source => source.status === 'read').length;
+  };
+  const read = [await readOf(8_000), await readOf(25_000), await readOf(60_000), await readOf(90_000)];
+  assert.ok(read[0] > read[1] && read[1] > read[2] && read[2] > read[3] && read[3] >= 1, String(read));
 });
 
 test('the completion counts: every source not read completely, dropped problems, no source read completely', () => {

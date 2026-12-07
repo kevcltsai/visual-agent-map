@@ -41,7 +41,7 @@ test('a normal page after one public redirect: the final address is reported, no
   assert.equal(r.seen[0].req.destroyed, true, 'the redirect connection is ended');
   assert.equal(typeof r.seen[0].options.lookup, 'function');
   assert.deepEqual(Object.keys(r.seen[1].options.headers).map(k => k.toLowerCase()).sort(), ['accept', 'accept-encoding', 'user-agent']);
-  const [source] = await sourcesMod.fetchProofSources({ citations: citing('[p](https://a.example.org/p)'), allowed: ['https://a.example.org/p'], fetch: r.fetch, parseHtml: () => 'A real page. '.repeat(30) });
+  const [source] = await sourcesMod.fetchProofSources({ parts: [], citations: citing('[p](https://a.example.org/p)'), allowed: ['https://a.example.org/p'], fetch: r.fetch, parseHtml: () => 'A real page. '.repeat(30) });
   assert.equal(source.status, 'read');
 });
 
@@ -104,7 +104,7 @@ test('cancel closes the connection, also before the first byte and between hops'
 
 test('through fetchProofSources a refused page is unreadable and never thrown', async () => {
   const r = rig(sends(302, { location: 'https://10.0.0.1/secret' }));
-  const [source] = await sourcesMod.fetchProofSources({ citations: citing('[p](https://a.example.org/p)'), allowed: ['https://a.example.org/p'], fetch: r.fetch, parseHtml: x => x });
+  const [source] = await sourcesMod.fetchProofSources({ parts: [], citations: citing('[p](https://a.example.org/p)'), allowed: ['https://a.example.org/p'], fetch: r.fetch, parseHtml: x => x });
   assert.equal(source.status, 'unreadable');
   assert.equal(source.text, '');
 });
@@ -114,7 +114,7 @@ test('through fetchProofSources a refused page is unreadable and never thrown', 
 const BIG5 = Array.from({ length: 60 }, () => [0xa4, 0xa4, 0xa4, 0xe5, 0xa4, 0xa4, 0xa4, 0xe5]).flat();
 const readsAs = async (headers, bytes) => {
   const r = rig(sends(200, headers, [Buffer.from(bytes)]));
-  const [source] = await sourcesMod.fetchProofSources({ citations: citing('x https://gov.example.org/p'), allowed: ['https://gov.example.org/p'], fetch: r.fetch, parseHtml: x => x });
+  const [source] = await sourcesMod.fetchProofSources({ parts: [], citations: citing('x https://gov.example.org/p'), allowed: ['https://gov.example.org/p'], fetch: r.fetch, parseHtml: x => x });
   return source;
 };
 test('M4: a Big5 page named in the header, or only in the meta tag, is read as Chinese', async () => {

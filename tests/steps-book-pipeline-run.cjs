@@ -27,7 +27,8 @@ const assertUnsafeBox = async (r, i, label = '') => {
 };
 const { proofKey, evaluateProof, composeProofRecord } = S.load('core/book-pipeline/proof.ts');
 const { findStoredProof, withoutResearchNotes, chapterBody, appendResearchNote, dropPlaceholderSections, markOldProofRecords } = S.load('core/book-pipeline/note-sections.ts');
-const { parseChecklist } = S.load('core/book-pipeline/plan-text.ts');
+const { parseChecklist, parseCardPoints } = S.load('core/book-pipeline/plan-text.ts');
+const { readBrief } = S.load('core/book-pipeline/plan-edit.ts');
 const { stampDetail } = S.load('core/book-pipeline/body-integrity.ts');
 const { frontmatter } = S.load('core/repository-frontmatter.ts', { obsidian: S.obsidian });
 const { readAiLocked } = S.load('note-values.ts');
@@ -7612,4 +7613,134 @@ test('P2c an older run (gate 1 with archived cards, no length plan) still opens 
   assert.equal(s.lengthPlan, undefined);
   await newRunner(r).undoStructureEdit(r.mapPath, 'all'); await settle();
   assert.equal((await r.state()).structureEdit.round, undefined);
+});
+
+// ---- packet 3: the whole-book plan decides weights and the time the material carries; the card plans get a ceiling and a point range ----
+/** A `lengthRig` whose whole-book reply also gives `weights` (card index -> weight) and `minutes`; `again` is used from the second plan on. */
+const decidedRig = async (parents, asked, weights, minutes, again) => {
+  const out = await lengthRig(parents, asked);
+  const base = out.r.script.global;
+  const answer = (w, m) => (request, n) => { const x = base(request, n); return { ...x, cards: x.cards.map((c, i) => (w && w[i] !== undefined ? { ...c, weight: w[i] } : c)), ...(m === undefined ? {} : { minutes: m }) }; };
+  const first = answer(weights, minutes); const second = again ? answer(again.weights, again.minutes) : first;
+  out.r.script.global = (request, n) => (n === 1 ? first : second)(request, n);
+  return out;
+};
+
+test('P3 the weights of the reply are stored, reach the ceilings, and a heavy card has more room than a light one', async () => {
+  const { r } = await decidedRig(PARENTS24, 180, { 19: 3, 22: 1 });
+  await r.runs.start(r.mapPath); await settle();
+  const { s, ceilings } = await keptCeilings(r);
+  assert.equal(s.lengthPlan.weights[r.nodes[19].id], 3); assert.equal(s.lengthPlan.weights[r.nodes[22].id], 1);
+  assert.equal(s.lengthPlan.planned, undefined, 'no shorter time was named'); assert.equal(s.lengthPlan.total, 45000);
+  assert.ok(s.order.includes(r.nodes[19].id) && s.order.includes(r.nodes[22].id));
+  assert.ok(ceilings[r.nodes[19].id] > ceilings[r.nodes[22].id], `heavy ${ceilings[r.nodes[19].id]} over light ${ceilings[r.nodes[22].id]}`);
+});
+
+test('P3 a card the reply gave no weight is not stored; a run whose reply has no weights keeps an empty weight map', async () => {
+  const { r } = await decidedRig(PARENTS24, 180, { 3: 2 });
+  await r.runs.start(r.mapPath); await settle();
+  const w = (await r.state()).lengthPlan.weights;
+  assert.deepEqual(plain(w), { [r.nodes[3].id]: 2 });
+  const plainRun = await decidedRig(PARENTS24, 180, undefined, undefined);
+  await plainRun.r.runs.start(plainRun.r.mapPath); await settle();
+  assert.deepEqual(plain((await plainRun.r.state()).lengthPlan.weights), {});
+});
+
+test('P3 weights reach the fit: the card that weighs 1 is left out first when the book has to shrink', async () => {
+  const weights = Object.fromEntries(PARENTS24.map((_, i) => [i, 3])); weights[20] = 1;
+  const { r } = await decidedRig(PARENTS24, 30, weights);
+  await r.runs.start(r.mapPath); await settle();
+  const s = await r.state();
+  assert.ok(s.leftOut[r.nodes[20].id], 'the light chapter is cut');
+  const cut = Object.keys(s.leftOut);
+  const plainRun = await lengthRig(PARENTS24, 30);
+  await plainRun.r.runs.start(plainRun.r.mapPath); await settle();
+  assert.notDeepEqual(cut.sort(), Object.keys((await plainRun.r.state()).leftOut).sort(), 'the weights change what is cut');
+});
+
+test('P3 minutes below the request set `planned` and a smaller total: fewer or smaller cards; minutes at or above the request set nothing', async () => {
+  const full = await decidedRig(PARENTS24, 120, undefined, undefined);
+  await full.r.runs.start(full.r.mapPath); await settle();
+  const a = await keptCeilings(full.r);
+  const short = await decidedRig(PARENTS24, 120, undefined, 30);
+  await short.r.runs.start(short.r.mapPath); await settle();
+  const b = await keptCeilings(short.r);
+  assert.equal(b.s.lengthPlan.planned, 30); assert.equal(b.s.lengthPlan.minutes, 120);
+  assert.equal(b.s.lengthPlan.total, LPLAN.lengthTotal(30, '字')); assert.ok(b.s.lengthPlan.total < a.s.lengthPlan.total);
+  const sum = o => Object.values(o.ceilings).reduce((x, y) => x + y, 0);
+  assert.ok(b.s.order.length < a.s.order.length || sum(b) < sum(a), 'fewer cards or smaller ones');
+  assert.equal(a.s.lengthPlan.planned, undefined);
+  for (const m of [120, 600]) {
+    const same2 = await decidedRig(PARENTS24, 120, undefined, m);
+    await same2.r.runs.start(same2.r.mapPath); await settle();
+    const c = (await same2.r.state()).lengthPlan;
+    assert.equal(c.planned, undefined, `minutes ${m} is not shorter`); assert.equal(c.total, 30000);
+  }
+});
+
+test('P3 a change of length forgets the planned time and the weights; the new plan decides them again', async () => {
+  const { r } = await decidedRig(PARENTS24, 120, { 5: 3 }, 30, { weights: undefined, minutes: undefined });
+  await r.runs.start(r.mapPath); await settle();
+  let s = await r.state();
+  assert.equal(s.lengthPlan.planned, 30); assert.equal(s.lengthPlan.weights[r.nodes[5].id], 3);
+  await r.runs.changeLengthAtReview(r.mapPath, 90); await untilQuiet(r);
+  s = await r.state();
+  assert.deepEqual([s.lengthPlan.minutes, s.lengthPlan.round], [90, 1]);
+  assert.equal(s.lengthPlan.planned, undefined, 'the old planned time is gone');
+  assert.deepEqual(plain(s.lengthPlan.weights), {}, 'the old weights are gone');
+  assert.equal(s.lengthPlan.total, LPLAN.lengthTotal(90, '字'));
+});
+
+test('P3 a whole-book reply of an older round stores nothing (the plan made again for the new round decides)', async () => {
+  const { r } = await decidedRig(PARENTS24, 120, { 5: 3 }, 30, { weights: undefined, minutes: undefined });
+  const reply = r.script.global;
+  r.script.global = async (request, n) => {
+    // The length changes while the first plan is being made: the reply that comes back belongs to the older round.
+    if (n === 1) {
+      const { store } = [...r.runs.drives.values()][0];
+      await store.commit(state => ({ state: { ...state, lengthPlan: { ...state.lengthPlan, round: state.lengthPlan.round + 1 }, revision: state.revision + 1 }, accepted: true }));
+    }
+    return reply(request, n);
+  };
+  await r.runs.start(r.mapPath); await settle();
+  const s = await r.state();
+  assert.equal(s.lengthPlan.planned, undefined, 'the old reply\'s 30 minutes were not kept');
+  assert.deepEqual(plain(s.lengthPlan.weights), {}, 'its weights were not kept');
+  assert.equal(s.lengthPlan.total, 30000);
+});
+
+test('P3 every card plan is asked with its ceiling (the one the plan keeps), the plan edit with the point range of its card; a run without a length plan has neither', async () => {
+  const seen = [];
+  const { r } = await decidedRig(PARENTS24, 180, { 19: 3, 22: 1 });
+  const card = r.script.card;
+  r.script.card = (request, n) => { seen.push(request); return card(request, n); };
+  await r.runs.start(r.mapPath); await settle();
+  const { ceilings } = await keptCeilings(r);
+  assert.ok(seen.length >= 20);
+  for (const request of seen) assert.deepEqual(plain(request.ceiling), { n: ceilings[request.card.id], unit: '字' }, request.card.id);
+  assert.ok(r.stat.planEdit.length > 0, 'the plan edit ran');
+  for (const request of r.stat.planEdit) for (const c of request.cards) {
+    assert.ok(c.pointsRange && c.pointsRange.min >= 1 && c.pointsRange.max >= c.pointsRange.min, c.id);
+    const page = c.id === r.nodes[0].id || [1, 7, 13].some(i => r.nodes[i].id === c.id); // the preface and a chapter that has sections keep 3 to 6
+    assert.deepEqual(plain(c.pointsRange), plain(LPLAN.pointsRange(ceilings[c.id], '字', page)), `${c.id} index ${r.nodes.findIndex(n => n.id === c.id)} place ${c.place} ceiling ${ceilings[c.id]}`);
+  }
+  const old = await leftRig(PARENTS24, () => []);
+  const oldSeen = []; const oc = old.r.script.card; old.r.script.card = (request, n) => { oldSeen.push(request); return oc(request, n); };
+  await old.r.runs.start(old.r.mapPath); await settle();
+  assert.ok(oldSeen.length > 0 && oldSeen.every(x => x.ceiling === undefined));
+  for (const request of old.r.stat.planEdit) assert.ok(request.cards.every(c => c.pointsRange === undefined));
+});
+
+test('P3 a light card with one point is saved in its Prompt and read back (the text the author and the plan edit read)', async () => {
+  const { r } = await decidedRig(PARENTS24, 180, undefined);
+  const card = r.script.card;
+  r.script.card = (request, n) => ({ ...card(request, n), points: ['the one point'] });
+  await r.runs.start(r.mapPath); await settle();
+  const s = await r.state();
+  assert.equal(s.phase, 'gate1');
+  const leaf = r.nodes[22];
+  const note = await r.repo.readNote(leaf.path);
+  assert.deepEqual(plain(parseCardPoints(note.prompt)), ['the one point']);
+  assert.deepEqual(plain(readBrief(note.prompt).points), ['the one point']);
+  assert.ok(r.stat.planEdit.length > 0 && r.stat.planEdit[0].cards.find(c => c.id === leaf.id).points.length === 1, 'the plan edit is shown the one point');
 });

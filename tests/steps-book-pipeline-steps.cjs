@@ -11,6 +11,7 @@ const { loadWithAiCalls } = require('./support-ai-calls.cjs');
 
 const textLib = load('core/book-pipeline/text.ts');
 const planText = load('core/book-pipeline/plan-text.ts');
+const planEditCore = load('core/book-pipeline/plan-edit.ts');
 const proof = load('core/book-pipeline/proof.ts');
 const prose = load('core/book-pipeline/prose-checks.ts');
 const noteSections = load('core/book-pipeline/note-sections.ts');
@@ -192,6 +193,124 @@ test('card plan: ids and types assigned, neighbours only when they exist, an emp
   assert.throws(() => cardPlan.cardPlanStep.parse(good({ covers: ' ' }), request), /covers/);
   const prompt = planText.composeCardPrompt({ role: 'body', ...result, previous: { position: 1, title: 'Intro', summary: result.previous } }, 'en');
   assert.deepEqual(plain(planText.parseChecklist(prompt)).map(c => c.id), ['C1', 'C2']);
+});
+
+// ---- packet 3: planning with a reading time (the length variant of the prompts, the reply's weights and minutes, the points of a light card) ----
+
+const LENGTHS = [['en', 'words', 13800, 900, 15], ['zh-TW', '字', 15000, 1500, 10]];
+const lengthReq = (language = 'en', unit = 'words', total = 13800, minutes = 60) => globalRequest({ language, lengthPlan: { minutes, unit, total } });
+const lengthReply = (request, over = {}, weight = () => 2) => JSON.stringify({ thread: 't', cards: cards.map((c, i) => ({ id: c.id, role: i === 0 ? 'intro' : 'body', ...(weight(i) === undefined ? {} : { weight: weight(i) }) })), materials: [], decisions: { reader: '', goal: '', angle: '', tone: '', length: 'long', style: '' }, structure: [], minutes: 45, ...over });
+
+test('P3 global plan prompt with a reading time: total, target count, reader, weight and minutes are asked for; the legacy lines it replaces are gone', () => {
+  const LEGACY = ['(only a card with no child cards)', 'only a card with no child cards', 'reader, goal, angle, tone, length and style', 'At most 6 items, of which at most 3 add a card.', 'Return an empty array only when the order and the split already read well.'];
+  for (const [language, unit, total, target, count] of LENGTHS) {
+    const request = lengthReq(language, unit, total);
+    const prompt = globalPlan.globalPlanLengthStep.render(request);
+    assert.ok(prompt.includes(`${total} ${unit}`), `${language}: the total`);
+    assert.ok(prompt.includes('The reader has 60 minutes'), `${language}: the reading time`);
+    assert.ok(prompt.includes(`${target} ${unit}`) && prompt.includes(`about ${count} cards fit`), `${language}: the target and the number of cards`);
+    assert.match(prompt, /Think about who the reader is/);
+    assert.match(prompt, /a "weight" from 1 to 3/); assert.match(prompt, /"minutes" is the reading time this material can honestly carry, at most 60/);
+    assert.ok(prompt.includes('{"id":"","role":"intro|body|gallery|closing","weight":2}') && prompt.includes('"structure":[],"minutes":0}'), `${language}: the reply shape`);
+    assert.ok(prompt.includes('reader, goal, angle, tone and style (return an empty string for length'), `${language}: length is not decided`);
+    for (const line of LEGACY) assert.ok(!prompt.includes(line), `${language}: no "${line}"`);
+    assert.ok(prompt.includes('(the card and the cards below it leave the book together)') && prompt.includes('the cards below the first leave the book with it'));
+    assert.ok(!/\{\{[a-zA-Z]+\}\}/.test(prompt), 'every placeholder is filled');
+    // The same request without a length plan is the legacy prompt: none of the length text, all of the legacy lines.
+    const old = globalPlan.globalPlanStep.render(globalRequest({ language }));
+    assert.ok(!old.includes('weight') && !old.includes('reading time') && !old.includes('"minutes"'));
+    for (const line of LEGACY.filter(x => !x.startsWith('(') && x !== LEGACY[1])) assert.ok(old.includes(line), `legacy keeps "${line}"`);
+    assert.ok(old.includes('(only a card with no child cards)'));
+  }
+});
+
+test('P3 global plan schema with a reading time: every card has a required weight 1 to 3 and the reply a required minutes; the legacy schema is unchanged', () => {
+  const schema = plain(globalPlan.globalPlanLengthStep.schema);
+  assert.deepEqual(schema.properties.cards.items.required, ['id', 'role', 'weight']);
+  assert.deepEqual(schema.properties.cards.items.properties.weight, { type: 'integer', minimum: 1, maximum: 3 });
+  assert.deepEqual(schema.properties.minutes, { type: 'integer', minimum: 10, maximum: 600 }); assert.ok(schema.required.includes('minutes'));
+  const old = plain(globalPlan.globalPlanStep.schema);
+  assert.ok(!('minutes' in old.properties) && !('weight' in old.properties.cards.items.properties) && !old.required.includes('minutes'));
+  assert.notEqual(globalPlan.globalPlanLengthStep.version, globalPlan.globalPlanStep.version);
+});
+
+test('P3 global plan reply: good weights and minutes are kept; the length decision is ignored', () => {
+  const request = lengthReq();
+  const out = plain(globalPlan.globalPlanLengthStep.parse(lengthReply(request, {}, i => (i % 3) + 1), request));
+  assert.equal(out.minutes, 45); assert.deepEqual(out.cards.slice(0, 4).map(c => c.weight), [1, 2, 3, 1]);
+  assert.equal(out.decisions.length, undefined, 'the planner\'s decided length is not kept with a reading time');
+  assert.deepEqual(plain(globalPlan.globalPlanStep.parse(globalReply({ decisions: { reader: '', goal: '', angle: '', tone: '', length: 'long', style: '' } }), globalRequest()).decisions), { length: 'long' }, 'a run without a reading time still takes it');
+});
+
+test('P3 global plan reply: a missing or bad weight or minutes is not kept and never fails the plan', () => {
+  const request = lengthReq();
+  const parse = (over, weight) => plain(globalPlan.globalPlanLengthStep.parse(lengthReply(request, over, weight), request));
+  const none = parse({ minutes: undefined }, () => undefined);
+  assert.equal(none.minutes, undefined); assert.ok(none.cards.every(c => c.weight === undefined), 'missing: nothing kept');
+  for (const bad of [0, 4, 2.5, -1, '3', null, true, [2]]) {
+    const out = parse({}, () => bad);
+    assert.ok(out.cards.every(c => c.weight === undefined), `weight ${JSON.stringify(bad)} is not kept`); assert.equal(out.cards.length, 31);
+  }
+  const mixed = parse({}, i => (i === 1 ? 3 : i === 2 ? 9 : undefined));
+  assert.deepEqual(mixed.cards.slice(0, 4).map(c => c.weight), [undefined, 3, undefined, undefined]);
+  // The example in the reply shape shows "minutes":0: a 0 is a missing value, never the shortest book.
+  for (const bad of [0, -5, 9, '45', null, false, [45], {}]) assert.equal(parse({ minutes: bad }).minutes, undefined, `minutes ${JSON.stringify(bad)} is not kept`);
+  assert.equal(parse({ minutes: 10 }).minutes, 10, 'the shortest book is 10 minutes'); assert.equal(parse({ minutes: 45.6 }).minutes, 46);
+  assert.equal(parse({ minutes: 1e9 }).minutes, 60, 'clamped to the request'); assert.equal(parse({ minutes: 90 }).minutes, 60); assert.equal(parse({ minutes: 60 }).minutes, 60);
+  // Other fields stay refused, with or without the new ones.
+  assert.throws(() => parse({ extra: 1 }), /unexpected fields/);
+  assert.throws(() => globalPlan.globalPlanLengthStep.parse(JSON.stringify({ ...JSON.parse(lengthReply(request)), cards: [{ id: 'n1', role: 'intro', weight: 2, x: 1 }] }), request), /unexpected fields/);
+});
+
+test('P3 global plan reply without a reading time: weight and minutes are still unexpected fields', () => {
+  const request = globalRequest();
+  assert.throws(() => globalPlan.globalPlanStep.parse(lengthReply(request), request), /unexpected fields/);
+  assert.throws(() => globalPlan.globalPlanStep.parse(globalReply({ cards: cards.map(c => ({ id: c.id, role: 'body', weight: 2 })) }), request), /unexpected fields/);
+});
+
+const POINTS_REQUEST = (extra = {}) => ({ ...base, thread: 'thread', settings: {}, materials: [], chapters: [{ place: 'preface', title: 'Intro' }, { place: 'chapter 1', title: 'Chapter two' }, { place: 'chapter 2', title: 'Outro' }], card: { id: 'n2', kind: 'chapter', chapter: 1, role: 'body', title: 'Chapter two', summary: 's' }, ...extra });
+const nPoints = n => JSON.stringify({ cover: { explains: 'x', search: ['a b', 'c d'] }, points: Array.from({ length: n }, (_, i) => `p${i + 1}`), covers: 'c', entry: 'entry', handoff: 'next q', previous: '', next: '', images: [], checklist: [{ type: 'structure', text: 'Shape' }] });
+
+test('P3 card plan with a ceiling: a light, a normal and a heavy card are asked for 1-2, 2-3 and 5-6 points in prompt, schema and parser', () => {
+  const rows = [['light', { n: 700, unit: '字' }, 1, 2], ['normal', { n: 1200, unit: '字' }, 2, 3], ['heavy', { n: 6000, unit: '字' }, 5, 6], ['light en', { n: 420, unit: 'words' }, 1, 2]];
+  for (const [name, ceiling, min, max] of rows) {
+    const request = POINTS_REQUEST({ ceiling });
+    const prompt = cardPlan.cardPlanStep.render(request);
+    assert.ok(prompt.includes(`- points: ${min} to ${max} content headings`), `${name}: the points rule`);
+    assert.ok(prompt.includes(`"points":[${Array.from({ length: min }, () => '""').join(',')}]`), `${name}: the reply example`);
+    assert.ok(prompt.includes(`at most ${ceiling.n} ${ceiling.unit}`) && prompt.includes(`${min} to ${max} of them`), `${name}: the ceiling text`);
+    assert.ok(!prompt.includes('3 to 6 content headings') && !/\{\{[a-zA-Z]+\}\}/.test(prompt));
+    assert.equal(cardPlan.cardPlanStepFor(request).schema.properties.points.minItems, min, `${name}: schema`);
+    assert.doesNotThrow(() => cardPlan.cardPlanStepFor(request).parse(nPoints(min), request), `${name}: ${min} accepted`);
+    assert.equal(cardPlan.cardPlanStepFor(request).parse(nPoints(max + 3), request).points.length, max, `${name}: cut to ${max}`);
+    if (min > 1) assert.throws(() => cardPlan.cardPlanStepFor(request).parse(nPoints(min - 1), request), new RegExp(`${min} to ${max} items`), `${name}: ${min - 1} refused`);
+    assert.equal(cardPlan.cardPlanStepFor(request).version, 6);
+  }
+});
+
+test('P3 card plan: legacy cards and chapter pages keep 3 to 6 points; the legacy step is untouched', () => {
+  const legacy = POINTS_REQUEST();
+  const prompt = cardPlan.cardPlanStep.render(legacy);
+  assert.ok(prompt.includes('- points: 3 to 6 content headings') && prompt.includes('"points":["","",""]') && !prompt.includes('reading of'));
+  assert.equal(cardPlan.cardPlanStepFor(legacy), cardPlan.cardPlanStep); assert.equal(cardPlan.cardPlanStep.schema.properties.points.minItems, 3); assert.equal(cardPlan.cardPlanStep.version, 5);
+  assert.throws(() => cardPlan.cardPlanStep.parse(nPoints(2), legacy), /3 to 6 items/);
+  assert.equal(cardPlan.cardPlanStep.parse(nPoints(8), legacy).points.length, 6);
+  const page = POINTS_REQUEST({ ceiling: { n: 700, unit: '字' }, children: [{ title: 'S1', summary: 's' }, { title: 'S2', summary: 's' }] });
+  assert.ok(cardPlan.cardPlanStepFor(page).render(page).includes('- points: 3 to 6 content headings'), 'a chapter page that guides its sections');
+  assert.throws(() => cardPlan.cardPlanStepFor(page).parse(nPoints(2), page), /3 to 6 items/);
+  const preface = POINTS_REQUEST({ ceiling: { n: 700, unit: '字' }, card: { id: 'n1', kind: 'preface', chapter: 0, role: 'intro', title: 'Intro', summary: 's' } });
+  assert.deepEqual(plain(cardPlan.pointsLimits(preface.ceiling, 'preface', false)), { min: 3, max: 6 });
+});
+
+test('P3 a light card with one point goes through the saved plan text and back, and the author is given it', () => {
+  const request = POINTS_REQUEST({ ceiling: { n: 700, unit: '字' } });
+  const result = plain(cardPlan.cardPlanStepFor(request).parse(nPoints(1), request));
+  assert.deepEqual(result.points, ['p1']);
+  for (const language of ['en', 'zh-TW']) {
+    const prompt = planText.composeCardPrompt({ role: 'body', kind: 'chapter', ...result }, language);
+    assert.deepEqual(plain(planText.parseCardPoints(prompt)), ['p1'], `${language}: the one point is saved and read back`);
+    assert.deepEqual(plain(planEditCore.readBrief(prompt).points), ['p1']);
+  }
 });
 
 // ---- proofread verdict ----

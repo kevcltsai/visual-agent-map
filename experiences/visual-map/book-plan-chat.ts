@@ -29,8 +29,9 @@ import {
   type StructureOp
 } from "../../core/book-pipeline/structure-edit";
 import { effectiveSettings } from "../../core/book-pipeline/settings";
-import { placeText } from "../../core/steps/book-pipeline/card-plan";
-import { planEditFits, shown, type PlanEditRequest } from "../../core/steps/book-pipeline/plan-edit";
+import { cardCeilings, lengthShapeOf } from "../../core/book-pipeline/length-plan";
+import { placeText, pointsLimits } from "../../core/steps/book-pipeline/card-plan";
+import { planEditFits, shown, type PlanEditCard, type PlanEditRequest } from "../../core/steps/book-pipeline/plan-edit";
 import type { MapChatContext, MapChatContextInput } from "../../core/map-chat-context";
 import type { MapChatAction } from "../../core/steps/map-chat/step";
 import type { MapDocument } from "../../map-model";
@@ -119,7 +120,7 @@ export async function bookPlanChatInput(deps: BookPlanChatDeps): Promise<MapChat
     };
   const order = effectiveOrder(data);
   const structure = structureOfMap(map, order, rootId);
-  const cards = [];
+  const cards: PlanEditCard[] = [];
   const nodes: StructureNode[] = [];
   // A card hanging under one that is not in the book (left out, ignored) reads as a child of its nearest card in the book.
   const parentOf = bookParentOf(order, id => map.nodes.find(item => item.id === id)?.parentId, rootId);
@@ -141,6 +142,26 @@ export async function bookPlanChatInput(deps: BookPlanChatDeps): Promise<MapChat
     );
     nodes.push({ id, parentId: id === rootId ? null : parentOf(id), title: card.title });
     prompts[id] = { path: node.path, prompt: card.prompt, kind, title: card.title, summary: card.summary };
+  }
+  // With a length plan each card has its own number of points (from its ceiling); the editor is told it, as the plan's own edit is.
+  const length = data.lengthPlan;
+  if (length) {
+    const ceilings = cardCeilings(
+      { total: length.total, unit: length.unit, weights: length.weights },
+      lengthShapeOf(nodes, rootId)
+    );
+    cards.forEach((card, at) => {
+      const own = ceilings[card.id];
+      if (own !== undefined)
+        cards[at] = {
+          ...card,
+          pointsRange: pointsLimits(
+            { n: own, unit: length.unit },
+            structure.placeOf(card.id)?.kind ?? "chapter",
+            nodes.some(node => node.parentId === card.id)
+          )
+        };
+    });
   }
   const settings = effectiveSettings(rootCard.settings, parseBookPlanDecisions(rootCard.raw));
   const request: PlanEditRequest = {

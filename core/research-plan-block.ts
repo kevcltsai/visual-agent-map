@@ -1,5 +1,15 @@
 import { NOTE_LANGUAGES, translateNote, type NoteLanguage, type TranslationKey } from "../i18n";
-import { cleanPlanField, type ExistingPlan, type PlanAssumption, type ResearchPlan } from "./steps/research-plan/step";
+import {
+  cleanPlanField,
+  lineText,
+  nameKey,
+  settingKey,
+  type ExistingPlan,
+  type PlanAssumption,
+  type ResearchPlan
+} from "./steps/research-plan/step";
+
+export { nameKey, settingKey };
 
 /**
  * The stored research plan as lines of a note block (the raw lines between the plan markers; the markers belong to the note
@@ -15,7 +25,7 @@ export interface PlanBlockNames {
   resolve: (target: string) => string | undefined;
 }
 
-type Kind = "shared" | "figures" | "question" | "points" | "needs";
+type Kind = "shared" | "figures" | "question" | "points" | "needs" | "uses";
 const LABEL_KEYS: Record<Kind | "title" | "assumed", TranslationKey> = {
   title: "note.research_plan_title",
   assumed: "note.research_plan_assumed",
@@ -23,12 +33,13 @@ const LABEL_KEYS: Record<Kind | "title" | "assumed", TranslationKey> = {
   figures: "note.research_plan_figures",
   question: "note.research_plan_question",
   points: "note.research_plan_points",
-  needs: "note.research_plan_needs"
+  needs: "note.research_plan_needs",
+  uses: "note.research_plan_uses"
 };
 /** The label as a note of that language writes it. */
 const labelIn = (language: NoteLanguage, key: keyof typeof LABEL_KEYS): string =>
   translateNote(language, LABEL_KEYS[key]);
-const KINDS: Kind[] = ["shared", "figures", "question", "points", "needs"];
+const KINDS: Kind[] = ["shared", "figures", "question", "points", "needs", "uses"];
 const normalized = (text: string): string =>
   text
     .replace(/[:：]\s*$/, "")
@@ -41,6 +52,7 @@ const BULLET = /^[-*+]\s+/;
 const SUFFIX = /\s*[（(](?:假設|assumption)[）)]\s*$/i;
 const FIGURE = /^(.*)→\s*\[\[([^\]]+)\]\]\s*$/;
 const LINK = /\[\[([^\]]+)\]\]/;
+const LIST_ITEM = /^\s*>?\s*(?:[-*+]|\d+[.)])\s+/;
 
 interface Item {
   index: number;
@@ -85,6 +97,8 @@ export interface ParsedPlanBlock {
   question: string;
   points: string[];
   needs: string[];
+  /** Names of the settings the card uses, one per line of the "settings it uses" label (as written, never checked against the root). */
+  uses: string[];
   /** Lines no label owns (or that do not fit their label): a root reads them as common requirements, a card as points. */
   extra: string[];
 }
@@ -115,6 +129,7 @@ export function parsePlanBlock(lines: readonly string[], resolve: PlanBlockNames
     question: "",
     points: [],
     needs: [],
+    uses: [],
     extra: []
   };
   const question: string[] = [];
@@ -141,6 +156,8 @@ export function parsePlanBlock(lines: readonly string[], resolve: PlanBlockNames
       const id = found ? resolve(found[1]) : undefined;
       if (!found) keep(text);
       else if (id && !block.needs.includes(id)) block.needs.push(id);
+    } else if (item.section === "uses") {
+      if (cleanPlanField(text)) block.uses.push(cleanPlanField(text));
     } else if (item.section === "question") {
       if (cleanPlanField(text)) question.push(cleanPlanField(text));
     } else if (item.section === "points") {
@@ -203,7 +220,8 @@ export function existingPlanOf(input: BlockTreeInput): ExistingPlan | undefined 
             id,
             question: block.question,
             points: id === input.rootId ? block.points : [...block.points, ...block.extra],
-            needs: block.needs
+            needs: block.needs,
+            uses: block.uses
           }
         ]
       : [];
@@ -238,7 +256,8 @@ export function planFromBlocks(input: BlockTreeInput, fresh?: ResearchPlan): Res
         points: block ? (id === input.rootId ? block.points : [...block.points, ...block.extra]) : [],
         needs: (block?.needs ?? []).filter(need => need !== id && inBatch(need)),
         ask: old?.ask ?? "",
-        links: old?.links ?? []
+        links: old?.links ?? [],
+        uses: block?.uses ?? []
       };
     })
   };
@@ -267,31 +286,8 @@ export function quotedIn(requirements: string, quote: string | undefined): boole
   const wanted = compact(quote ?? "");
   return wanted !== "" && compact(requirements).includes(wanted);
 }
-/**
- * The key of a setting name: names are the same setting when their keys are equal (width, spaces, emphasis marks around the
- * name and letter case do not make a different setting). Used wherever a setting name is matched.
- */
-export const settingKey = (name: string): string =>
-  name
-    .normalize("NFKC")
-    .replace(/\s+/g, "")
-    .replace(/^[*_`~]+|[*_`~]+$/g, "")
-    .toLowerCase();
-
-/** Text for one written line: cleaned, one line, and never the bare text of a label. */
-const lineText = (text: string): string => {
-  const clean = cleanPlanField(text);
-  return /^\*\*.*\*\*$/.test(clean) ? clean.replace(/^\*+|\*+$/g, "").trim() : clean;
-};
-
 /** The value of a setting as its written line reads back: written and read through the same functions as a stored line. */
 export const settingValue = (value: string): string => parseAssumption(`x: ${lineText(value)}`)?.value ?? "";
-
-/**
- * The key of a setting name as the writer writes it (a colon in a name becomes a space, then {@link settingKey}). Every lookup
- * of a setting by name, in stored, current or written lines and between the claims of one reply, goes through this.
- */
-export const nameKey = (name: string): string => settingKey(lineText(name.replace(/[:：]/g, " ")));
 
 /** The lines of that setting: those of its key; when there are several, the one with exactly that name, if there is one. */
 export function settingLines(list: readonly PlanAssumption[], name: string): PlanAssumption[] {
@@ -389,6 +385,8 @@ export function mergePlanBlock(
     const own = scan(out).filter(item => item.section === kind);
     if (own.length) return void out.splice(own[own.length - 1].index + 1, 0, ...lines);
     if (!out.length) out.push(`> [!note]- ${labels("title")}`);
+    // A label right after a list item would be read as part of that item: a blank quote line comes first.
+    if (LIST_ITEM.test(out[out.length - 1] ?? "")) out.push(">");
     out.push(`> **${labels(kind)}**`, ...lines);
   };
   const has = (kind: Kind): boolean => scan(out).some(item => item.section === kind && item.header);
@@ -462,6 +460,8 @@ export function mergePlanBlock(
         card.needs.map(id => `[[${options.names.link(id)}]]`),
         true
       );
+    const uses = (card.uses ?? []).map(name => lineText(name.replace(/[:：]/g, " "))).filter(Boolean);
+    if (!block.uses.length && uses.length) insert("uses", uses, true);
   }
   return out;
 }

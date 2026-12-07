@@ -68,11 +68,12 @@ test('block text: a root block and a card block', () => {
     '> **Shared assumptions**',
     '> - Area: 20 ping (assumption)',
     '> - Staff count: 3',
+    '>',
     '> **Who owns each figure**',
     '> - Break-even cups → [[Notes/a|Rent]]'
   ]);
   deepEqual(blockOf(goodPlan(), 'b', { language: 'zh-TW' }), [
-    '> [!note]- 研究企劃', '> **這張卡要回答**', '> Q b', '> **要點**', '> - p1 b', '> - p2 b', '> **先看這些卡**', '> - [[Notes/a|Rent]]'
+    '> [!note]- 研究企劃', '> **這張卡要回答**', '> Q b', '> **要點**', '> - p1 b', '> - p2 b', '>', '> **先看這些卡**', '> - [[Notes/a|Rent]]'
   ]);
 });
 

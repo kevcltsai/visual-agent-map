@@ -16,11 +16,16 @@ import {
   type PlanSetting
 } from "./research-plan-block";
 import type { PlanBlockRead } from "./research-plan-region";
+import { formatResearchSetting } from "./research-settings";
+import type { StructureSuggestion } from "./steps/structure-review/step";
 import {
   buildResearchPlanNodes,
   cleanPlanField,
+  nameKey,
   ResearchPlanError,
+  type PlanAssumption,
   type PlanCard,
+  type PlanFigure,
   type ResearchPlan,
   type ResearchPlanRequest,
   planLinks,
@@ -249,6 +254,21 @@ export interface CardBriefInput {
   outsideSummaries?: ReadonlyMap<string, string>;
 }
 
+/** What a written card looked like when the run wrote it; `updateMode` is the way it was updated, as the writer names it. */
+export interface CardWrite {
+  summary: string;
+  updateMode?: string;
+}
+/** What the check after a run needs from one planned tree, taken before the session ends. */
+export interface ResearchCheckInput {
+  rootId: string;
+  assumptions: PlanAssumption[];
+  figures: PlanFigure[];
+  reported: Array<{ name: string; value: string; note: string }>;
+  written: Array<CardWrite & { id: string }>;
+  structure: StructureSuggestion[];
+}
+
 /**
  * The brief text for one card (what it covers, which figures are its own, which come from other cards). Every model-written value is cleaned and placed in a bullet with a fixed prefix,
  * so it cannot become a heading, quote, comment or block boundary. A figure owned by a prerequisite card is shown with its
@@ -357,6 +377,10 @@ interface SessionTree {
   requirements?: string;
   /** The summaries of the tree's cards that are not in the batch; a figure may live on one of them. */
   outsideSummaries?: ReadonlyMap<string, string>;
+  /** The structure suggestions of the fresh plan reply (real ids, at most three); empty for a reused stored plan. */
+  structure: StructureSuggestion[];
+  /** The cards of this tree that were written, in order of writing. */
+  written: Map<string, CardWrite>;
 }
 
 /** Whether the run uses the value the planner wanted (the stored line holds it cleaned, so the wanted value is cleaned too). */
@@ -381,9 +405,9 @@ export class ResearchPlanSession {
   /** How many planning calls this run made (0 when every stored plan was reused). */
   planCalls = 0;
 
-  add(tree: Omit<SessionTree, "reported">): void {
+  add(tree: Omit<SessionTree, "reported" | "written" | "structure"> & { structure?: StructureSuggestion[] }): void {
     if (this.ended) return;
-    const entry: SessionTree = { ...tree, reported: new Map() };
+    const entry: SessionTree = { ...tree, structure: tree.structure ?? [], reported: new Map(), written: new Map() };
     this.trees.set(tree.rootId, entry);
     for (const id of tree.modes.keys()) this.cards.set(id, entry);
   }
@@ -411,6 +435,51 @@ export class ResearchPlanSession {
   figureNamesOf(id: string): string[] {
     const tree = this.ended ? undefined : this.cards.get(id);
     return tree ? tree.plan.figures.filter(figure => figure.owner === id).map(figure => figure.name) : [];
+  }
+  /** The names of the settings this card's plan says it uses (as stored in its block). */
+  usesOf(id: string): string[] {
+    const tree = this.ended ? undefined : this.cards.get(id);
+    return [...(tree?.plan.cards.find(card => card.id === id)?.uses ?? [])];
+  }
+  /**
+   * The settings this run really used for the card, as `name: value` strings: its uses that the plan the run uses holds exactly
+   * once. A setting the plan lacks or holds twice is left out (it cannot be said which value was used).
+   */
+  settingsUsedBy(id: string): string[] {
+    const tree = this.ended ? undefined : this.cards.get(id);
+    if (!tree) return [];
+    const result: string[] = [];
+    for (const name of this.usesOf(id)) {
+      const lines = tree.plan.assumptions.filter(item => nameKey(item.name) === nameKey(name));
+      const text = lines.length === 1 ? formatResearchSetting(lines[0].name, lines[0].value) : "";
+      if (text && !result.includes(text)) result.push(text);
+    }
+    return result;
+  }
+  /** The structure suggestions of the tree whose root is `rootId`. */
+  structureOf(rootId: string): StructureSuggestion[] {
+    return this.ended ? [] : [...(this.trees.get(rootId)?.structure ?? [])];
+  }
+  /** Records that a planned card was written (its summary and how it was updated); a card outside the plan is ignored. */
+  wrote(id: string, written: CardWrite): void {
+    const tree = this.ended ? undefined : this.cards.get(id);
+    if (tree)
+      tree.written.set(id, {
+        summary: written.summary,
+        ...(written.updateMode ? { updateMode: written.updateMode } : {})
+      });
+  }
+  /** What the check after the run reads, one entry per tree: take it before {@link end}. */
+  checkInputs(): ResearchCheckInput[] {
+    if (this.ended) return [];
+    return [...this.trees.values()].map(tree => ({
+      rootId: tree.rootId,
+      assumptions: tree.plan.assumptions.map(item => ({ ...item })),
+      figures: tree.plan.figures.map(item => ({ ...item })),
+      reported: [...tree.reported].map(([name, report]) => ({ name, ...report })),
+      written: [...tree.written].map(([id, card]) => ({ id, ...card })),
+      structure: [...tree.structure]
+    }));
   }
   /** The brief of one card as of now: call it when the card really starts, so the prerequisites' reports are in. */
   brief(id: string, titleOf: (id: string) => string, language: ContentLanguage): string {
@@ -661,6 +730,7 @@ export async function planBatchTrees(
         plan: final,
         modes,
         prerequisites: planPrerequisites(final, planNodes, ids, modes),
+        structure: plan.structure ?? [],
         requirements: input.requirements,
         outsideSummaries: new Map(
           planNodes.filter(node => node.role === "outside").map(node => [node.id, node.summary])

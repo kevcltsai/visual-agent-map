@@ -4,7 +4,14 @@ import { inLanguageNaming } from "../_shared/fragments";
 import type { ReasoningLevel } from "../../../ai/types";
 import { findUrls } from "../../find-urls";
 import { renderTemplate, type StepDefinition } from "../../step-runner";
-import { buildStructureReviewNodes, type StructureNode } from "../structure-review/step";
+import {
+  buildStructureReviewNodes,
+  parseStructureReview,
+  STRUCTURE_REVIEW_MAX_SUGGESTIONS,
+  STRUCTURE_REVIEW_SCHEMA,
+  type StructureNode,
+  type StructureSuggestion
+} from "../structure-review/step";
 import languageEn from "./language.en.md";
 import languageZh from "./language.zh.md";
 import existingTemplate from "./existing-plan.md";
@@ -14,6 +21,8 @@ import template from "./prompt.md";
 export const RESEARCH_PLAN_MIN_POINTS = 2;
 export const RESEARCH_PLAN_MAX_POINTS = 6;
 export const RESEARCH_PLAN_TOKEN_BUDGET = 32_000;
+/** The most structure suggestions a plan reply gives; more are cut. */
+export const RESEARCH_PLAN_MAX_STRUCTURE = 3;
 const FIELD_LIMIT = 1200;
 const NAME_LIMIT = 80;
 
@@ -34,7 +43,7 @@ export interface ExistingPlan {
   figures: Array<{ name: string; owner: string | null }>;
   /** Root lines the program did not understand; they are common requirements. */
   userCommon: string[];
-  cards: Array<{ id: string; question: string; points: string[]; needs: string[] }>;
+  cards: Array<{ id: string; question: string; points: string[]; needs: string[]; uses?: string[] }>;
 }
 export interface ResearchPlanRequest {
   /** Trusted: the map file for token-usage accounting only; never serialized into a prompt. */
@@ -74,6 +83,8 @@ export interface PlanCard {
   ask: string;
   /** Codes (u1, u2...) of the requirement links this card reads; the program, not the model, supplies the addresses. */
   links: string[];
+  /** Names of the plan's assumptions this card's numbers or conclusions depend on; always set by the parser, absent in a hand-built plan. */
+  uses?: string[];
 }
 export interface ResearchPlan {
   assumptions: PlanAssumption[];
@@ -82,6 +93,8 @@ export interface ResearchPlan {
   /** User lines of the root block that no label owns; each goes into the brief as a common requirement of its own. */
   userCommon?: string[];
   cards: PlanCard[];
+  /** Up to {@link RESEARCH_PLAN_MAX_STRUCTURE} suggestions on the tree itself (real card ids); only a fresh reply has them, a stored plan never does. */
+  structure?: StructureSuggestion[];
 }
 export class ResearchPlanError extends Error {
   constructor(
@@ -134,13 +147,15 @@ export const RESEARCH_PLAN_SCHEMA = {
           points: { type: "array", items: text({ minLength: 1 }) },
           needs: { type: "array", items: text() },
           ask: text(),
-          links: { type: "array", items: text() }
+          links: { type: "array", items: text() },
+          uses: { type: "array", items: text() }
         },
-        required: ["id", "question", "points", "needs", "ask", "links"]
+        required: ["id", "question", "points", "needs", "ask", "links", "uses"]
       }
-    }
+    },
+    structure: STRUCTURE_REVIEW_SCHEMA.properties.suggestions
   },
-  required: ["assumptions", "figures", "common", "cards"]
+  required: ["assumptions", "figures", "common", "cards", "structure"]
 };
 
 /** The schema of a request with a stored plan: the same, and an assumption carries a `quote` ("" when it is not a new value). */
@@ -179,6 +194,29 @@ export function cleanPlanField(value: string, limit: number = FIELD_LIMIT): stri
         .trimEnd()}…`
     : result;
 }
+
+/**
+ * The key of a setting name: names are the same setting when their keys are equal (width, spaces, emphasis marks around the
+ * name and letter case do not make a different setting). Used wherever a setting name is matched.
+ */
+export const settingKey = (name: string): string =>
+  name
+    .normalize("NFKC")
+    .replace(/\s+/g, "")
+    .replace(/^[*_`~]+|[*_`~]+$/g, "")
+    .toLowerCase();
+
+/** Text for one written line: cleaned, one line, and never the bare text of a label. */
+export const lineText = (text: string): string => {
+  const clean = cleanPlanField(text);
+  return /^\*\*.*\*\*$/.test(clean) ? clean.replace(/^\*+|\*+$/g, "").trim() : clean;
+};
+
+/**
+ * The key of a setting name as the writer writes it (a colon in a name becomes a space, then {@link settingKey}). Every lookup
+ * of a setting by name, in stored, current or written lines and between the claims of one reply, goes through this.
+ */
+export const nameKey = (name: string): string => settingKey(lineText(name.replace(/[:：]/g, " ")));
 
 /** The planner's view of the tree: ids, titles, short summaries, and each card's role in this batch. */
 export function buildResearchPlanNodes(
@@ -259,7 +297,11 @@ export function parseResearchPlan(raw: string, request: ResearchPlanRequest): Re
     return fail("JSON");
   }
   if (!isRecord(value)) return fail("object");
-  const keys = Object.keys(value).sort().join(",");
+  // `structure` may be missing (an older reply); every other key is required and nothing else is allowed.
+  const keys = Object.keys(value)
+    .filter(key => key !== "structure")
+    .sort()
+    .join(",");
   if (
     keys !== "assumptions,cards,common,figures" ||
     !Array.isArray(value.assumptions) ||
@@ -344,37 +386,56 @@ export function parseResearchPlan(raw: string, request: ResearchPlanRequest): Re
     figures.push({ name, owner });
   });
 
-  const seen = new Set<string>();
-  const cards: PlanCard[] = entries(value.cards, "card", ["id", "question", "points", "needs", "ask", "links"]).map(
-    (item, index) => {
-      const where = `card #${index + 1}`;
-      const id = realId(item.id);
-      if (!roles.has(id) || roles.get(id) === "outside") fail(`${where} id`);
-      if (seen.has(id)) fail(`${where} duplicate`);
-      seen.add(id);
-      const question = str(item, "question", where);
-      if (!question) fail(`${where} question`);
-      if (!Array.isArray(item.points) || item.points.some(point => typeof point !== "string")) fail(`${where} points`);
-      const points = (item.points as string[]).map(point => cleanPlanField(named(point))).filter(Boolean);
-      if (points.length < RESEARCH_PLAN_MIN_POINTS || points.length > RESEARCH_PLAN_MAX_POINTS) fail(`${where} points`);
-      if (!Array.isArray(item.needs) || item.needs.some(need => typeof need !== "string")) fail(`${where} needs`);
-      const needs: string[] = [];
-      for (const rawNeed of item.needs as string[]) {
-        const need = realId(rawNeed);
-        if (!roles.has(need)) fail(`${where} needs`);
-        if (need === id || roles.get(need) !== "research" || needs.includes(need)) continue;
-        needs.push(need);
-      }
-      if (!Array.isArray(item.links) || item.links.some(code => typeof code !== "string")) fail(`${where} links`);
-      const links: string[] = [];
-      for (const rawLink of item.links as string[]) {
-        const code = rawLink.trim();
-        if (!linkCodes.has(code)) fail(`${where} links`);
-        if (!links.includes(code)) links.push(code);
-      }
-      return { id, question, points, needs, ask: str(item, "ask", where), links };
+  // A setting name the card depends on: only a name of this plan counts (the reply's or the stored one's), written as the plan has it. Anything else is dropped, never an error.
+  const known = [...(request.existing?.assumptions ?? []), ...assumptions];
+  const usesOf = (raw: unknown): string[] => {
+    const names: string[] = [];
+    if (!Array.isArray(raw)) return names;
+    for (const entry of raw) {
+      if (typeof entry !== "string") continue;
+      const found = known.find(item => nameKey(item.name) === nameKey(cleanPlanField(named(entry), NAME_LIMIT)));
+      if (found && !names.some(name => nameKey(name) === nameKey(found.name))) names.push(found.name);
     }
-  );
+    return names;
+  };
+
+  const seen = new Set<string>();
+  const cards: PlanCard[] = entries(value.cards, "card", [
+    "id",
+    "question",
+    "points",
+    "needs",
+    "ask",
+    "links",
+    "uses"
+  ]).map((item, index) => {
+    const where = `card #${index + 1}`;
+    const id = realId(item.id);
+    if (!roles.has(id) || roles.get(id) === "outside") fail(`${where} id`);
+    if (seen.has(id)) fail(`${where} duplicate`);
+    seen.add(id);
+    const question = str(item, "question", where);
+    if (!question) fail(`${where} question`);
+    if (!Array.isArray(item.points) || item.points.some(point => typeof point !== "string")) fail(`${where} points`);
+    const points = (item.points as string[]).map(point => cleanPlanField(named(point))).filter(Boolean);
+    if (points.length < RESEARCH_PLAN_MIN_POINTS || points.length > RESEARCH_PLAN_MAX_POINTS) fail(`${where} points`);
+    if (!Array.isArray(item.needs) || item.needs.some(need => typeof need !== "string")) fail(`${where} needs`);
+    const needs: string[] = [];
+    for (const rawNeed of item.needs as string[]) {
+      const need = realId(rawNeed);
+      if (!roles.has(need)) fail(`${where} needs`);
+      if (need === id || roles.get(need) !== "research" || needs.includes(need)) continue;
+      needs.push(need);
+    }
+    if (!Array.isArray(item.links) || item.links.some(code => typeof code !== "string")) fail(`${where} links`);
+    const links: string[] = [];
+    for (const rawLink of item.links as string[]) {
+      const code = rawLink.trim();
+      if (!linkCodes.has(code)) fail(`${where} links`);
+      if (!links.includes(code)) links.push(code);
+    }
+    return { id, question, points, needs, ask: str(item, "ask", where), links, uses: usesOf(item.uses) };
+  });
   const missing = batch.find(id => !seen.has(id));
   if (missing !== undefined) fail(`missing card ${codeText(missing)}`);
   // A link must reach a card that is researched (an integrating card reads no page); a tree with no such card takes any card.
@@ -383,7 +444,59 @@ export function parseResearchPlan(raw: string, request: ResearchPlanRequest): Re
   const lost = [...linkCodes].find(code => !carriers.some(card => card.links.includes(code)));
   if (lost !== undefined)
     fail(`link ${lost} is not in the links of any card${readers.length ? " that is researched" : ""}`);
-  return { assumptions, figures, common: cleanPlanField(named(value.common)), cards };
+  return {
+    assumptions,
+    figures,
+    common: cleanPlanField(named(value.common)),
+    cards,
+    structure: parseStructure(value.structure, request, named, realId)
+  };
+}
+
+/**
+ * The structure suggestions of a reply: codes become real ids, texts are cleaned, then the structure review's own parser decides.
+ * Anything wrong (not a list, a broken item, an unknown kind) means no suggestions; it never fails the plan.
+ */
+function parseStructure(
+  raw: unknown,
+  request: ResearchPlanRequest,
+  named: (field: string) => string,
+  realId: (code: unknown) => string
+): StructureSuggestion[] {
+  if (!Array.isArray(raw)) return [];
+  const mapped = (value: unknown): unknown => {
+    if (typeof value !== "string") return value;
+    // A code the tree does not have stays unmatched (the review parser then counts it as rejected).
+    return value.trim() === "" ? "" : realId(value) || `?${value.trim()}`;
+  };
+  const items = (raw as unknown[]).slice(0, STRUCTURE_REVIEW_MAX_SUGGESTIONS).map((entry): unknown => {
+    if (!isRecord(entry)) return entry;
+    const clean = (value: unknown): unknown => (typeof value === "string" ? cleanPlanField(named(value)) : value);
+    return {
+      ...entry,
+      ...("targetId" in entry ? { targetId: mapped(entry.targetId) } : {}),
+      ...("newParentId" in entry ? { newParentId: mapped(entry.newParentId) } : {}),
+      ...("mergeIntoId" in entry ? { mergeIntoId: mapped(entry.mergeIntoId) } : {}),
+      ...("reason" in entry ? { reason: clean(entry.reason) } : {}),
+      ...("title" in entry ? { title: clean(entry.title) } : {})
+    };
+  });
+  const tree: StructureNode[] = request.nodes.map(({ id, title, summary, parentId, depth }) => ({
+    id,
+    title,
+    summary,
+    status: "",
+    parentId,
+    depth
+  }));
+  try {
+    return parseStructureReview(JSON.stringify({ suggestions: items }), tree, request.language).suggestions.slice(
+      0,
+      RESEARCH_PLAN_MAX_STRUCTURE
+    );
+  } catch {
+    return [];
+  }
 }
 
 /** The stored plan as the planner sees it: card codes for ids, every text cleaned, nothing from the note outside a JSON string. */
@@ -408,7 +521,8 @@ function renderExisting(request: ResearchPlanRequest, codeOf: ReadonlyMap<string
         id: code(card.id),
         question: cleanPlanField(card.question),
         points: card.points.map(point => cleanPlanField(point)),
-        needs: card.needs.map(code).filter(Boolean)
+        needs: card.needs.map(code).filter(Boolean),
+        uses: (card.uses ?? []).map(name => cleanPlanField(name, NAME_LIMIT))
       }))
     })
   });

@@ -343,7 +343,7 @@ test('step: render lists the tree, the batch roles and the requirements; policy 
   for (const text of ['"id":"c3"', '"role":"integrate"', 'be brief', 'I have 12 people']) assert.ok(prompt.includes(text), text);
   assert.ok(!/\{\{/.test(prompt));
   assert.throws(() => S.researchPlanStep.policy('x', request({ nodes: [] })), error => error.code === 'empty');
-  assert.deepEqual(Object.keys(S.RESEARCH_PLAN_SCHEMA.properties).sort(), ['assumptions', 'cards', 'common', 'figures']);
+  assert.deepEqual(Object.keys(S.RESEARCH_PLAN_SCHEMA.properties).sort(), ['assumptions', 'cards', 'common', 'figures', 'structure']);
   assert.ok(!('value' in S.RESEARCH_PLAN_SCHEMA.properties.figures.items.properties));
 });
 

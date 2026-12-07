@@ -1091,7 +1091,7 @@ How to write preview:
 
 \u5169\u683C\u7684\u5BEB\u6CD5\uFF1A
 - \u6BD4 summary \u8A73\u7D30\uFF0C\u4E0D\u8981\u91CD\u8907\u6216\u6539\u5BEB summary \u90A3\u4E00\u53E5\u3002\u6BCF\u500B\u4E8B\u5BE6\u3001\u6578\u5B57\u3001\u56E0\u679C\u3001\u5EFA\u8B70\u8207\u5716\u7247\u90FD\u8981\u5728\u73FE\u6709\u7B46\u8A18\u6216 detail \u627E\u5F97\u5230\uFF0C\u4E0D\u8981\u53E6\u5916\u63A8\u8AD6\u3001\u88DC\u5E38\u8B58\u6216\u52A0\u8A55\u8A9E\u3002
-- \u76F4\u63A5\u5BEB\u7D50\u8AD6\uFF0C\u4E0D\u8981\u63D0\u5230\u300C\u73FE\u6709\u7B46\u8A18\u300D\u300C\u9019\u6B21\u65B0\u589E\u300D\u3002
+- \u76F4\u63A5\u5BEB\u5167\u5BB9\uFF0C\u4E0D\u8981\u63D0\u5230\u300C\u73FE\u6709\u7B46\u8A18\u300D\u300C\u9019\u6B21\u65B0\u589E\u300D\uFF1Bdetail \u6C92\u6709\u7D50\u8AD6\uFF08\u4E8B\u5BE6\u8B70\u984C\uFF0C\u6216\u300C\u5F85\u67E5\u300D\uFF09\u5C31\u4E0D\u8981\u88DC\u4E00\u500B\u7D50\u8AD6\u3002
 - detail \u5728\u6BD4\u8F03\u5169\u500B\u4EE5\u4E0A\u7684\u9078\u9805\u6642\uFF0Cfindings \u8981\u6709\u4E00\u500B\u6FC3\u7E2E\u7684 Markdown \u8868\u683C\uFF08\u6311\u6700\u91CD\u8981\u7684 2\u20135 \u5217\uFF0C\u6700\u591A 3 \u6B04\uFF09\uFF0C\u8868\u683C\u6709\u7684\u5167\u5BB9\uFF0C\u6587\u5B57\u4E0D\u8981\u91CD\u8FF0\uFF1B\u5176\u4ED6\u60C5\u6CC1\u4E0D\u653E\u8868\u683C\u3002
 - \u73FE\u6709\u7B46\u8A18\u6216 detail \u6709\u5716\u7247\u6642\uFF0C\u5728 findings \u653E\u6700\u80FD\u8AAA\u660E\u91CD\u9EDE\u7684\u4E00\u5F35\uFF0C\u7167\u6284\u539F\u672C\u7684\u5716\u7247\u8A9E\u6CD5\u3002
 - \u4E0D\u8981\u7528\u6A19\u984C\u3001\u7A0B\u5F0F\u78BC\u5340\u584A\u3001\u9023\u7D50\u3001\u8A3B\u8173\u3001HTML \u6A19\u7C64\u6216\u7DB2\u5740\uFF08\u5716\u7247\u81EA\u5DF1\u7684\u4F4D\u5740\u53EF\u4EE5\uFF09\u3002
@@ -1101,7 +1101,7 @@ How to write preview:
 
 How to write both parts:
 - More detailed than summary; do not repeat or rephrase the summary sentence. Every fact, number, cause, recommendation and image must be found in the existing note or detail; add no inference, general knowledge or commentary of your own.
-- State the conclusions directly; do not mention "the existing note" or "newly added".
+- State the content directly; do not mention "the existing note" or "newly added"; when detail has no conclusion (a fact topic, or "To check"), do not add one.
 - When detail compares two or more options, findings must have one condensed Markdown table (the 2\u20135 most important rows, at most 3 columns), and the prose does not restate the table; otherwise use no table.
 - When the existing note or detail has images, put the one that best shows the point in findings, copying its image syntax.
 - No headings, code blocks, links, footnotes, HTML tags or URLs (an image's own address is fine).

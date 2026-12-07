@@ -335,9 +335,9 @@ test('proof body: the note wrapper goes, the annotated text stays; text without 
 });
 
 // ---- T10c: the length reason in the review text and the fingerprint ----
-test('T10c length: failureText shows the length sentence (measured, range, unit), alone or after the proof reason, never the token', () => {
+test('T10c length: failureText shows the length sentence (measured, ceiling, unit), alone or after the proof reason, never the token', () => {
   const lone = b.reasonOf('length unmet: length:over:241:100-200:字:v1', undefined);
-  assert.match(lone, /241/); assert.match(lone, /100/); assert.match(lone, /200/);
+  assert.match(lone, /241/); assert.match(lone, /200/); assert.doesNotMatch(lone, /100/, 'only the ceiling is named, never the old minimum');
   assert.ok(!lone.includes('length:') && !lone.includes('unmet'));
   assert.equal(b.reasonOf('length unmet: length:over:241:100-200:字:v1 image_1', undefined), lone, 'notice tokens add no text');
   const mixed = b.reasonOf('proof unmet: C2 length:under:79:100-200:字:v1', { items: [{ id: 'C2', status: 'unmet', note: '日期不對' }] });

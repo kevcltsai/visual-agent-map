@@ -142,7 +142,7 @@ test('bar: budget pause shows the wrap-up title, one "加額度繼續" with the 
   lang('zh-TW');
   const d = draw(bookData({ status: 'stopped', pauseReason: 'budget' }), progress({ status: 'stopped', active: false, pauseReason: 'budget', budget: { used: 300, limit: 300 } }));
   assert.ok(texts(d.bar).includes('額度快用完：寫好的 2 章已收尾，還差 2 章'));
-  assert.deepEqual(buttonsOf(d.bar).map(b => b.text), ['加額度繼續（約 158 萬 token）', '停止']);
+  assert.deepEqual(buttonsOf(d.bar).map(b => b.text), ['加額度繼續（約 151 萬 token）', '停止']);
   buttonsOf(d.bar)[0].click(); buttonsOf(d.bar)[1].click();
   assert.deepEqual(d.log, ['add', 'stop']);
 });
@@ -499,7 +499,7 @@ test('view: the bar draws for a book map from getBookPipelineProgress and its bu
   h.view.renderBookPipelineBar(second);
   buttonsOf(second.children[0]).find(b => /^加額度繼續/.test(b.text)).click();
   await dom.tick();
-  assert.equal(JSON.stringify(h.entries[1]), JSON.stringify(['resume', MAP, { addTokens: 1580000 }]));
+  assert.equal(JSON.stringify(h.entries[1]), JSON.stringify(['resume', MAP, { addTokens: 1510000 }]));
 });
 
 test('view: an unreadable bookPipeline key draws no bar and no labels (the entries refuse it with a message)', async () => {
@@ -620,7 +620,7 @@ test('start card without editSettings (the fallback; the folded card with the re
   assert.ok(modal.isOpen);
   assert.equal(h.entries.length, 0, 'nothing starts before the owner presses Start');
   const all = texts(modal.modalEl);
-  assert.ok(all.includes('3 張卡 · 約 40 分鐘 · 約 287 萬 token（已含重試）'), all.join('|'));
+  assert.ok(all.includes('3 張卡 · 約 33 分鐘 · 約 263 萬 token（已含重試）'), all.join('|'));
   assert.ok(all.includes('AI 會企劃、寫作、找圖、校對每一章；企劃好後停下來讓你看方向。'), 'one intro sentence holds the old promise lines');
   assert.ok(!all.some(x => /只會停一次|重跑那一章|前言 \+/.test(x)), 'no promise lines, no breakdown (the call-limit hint now says the book stops and asks when the limit is used up)');
   assert.equal(dom.find(modal.modalEl, i => i.tag === 'details'), undefined, 'no collapsed block without editSettings: the settings are always open');
@@ -660,7 +660,7 @@ test('start card: the four dropdowns (plan, author, pictures, proofread) carry t
   assert.notEqual(h.plugin.settings.bookWriteModel, 'claude:sonnet', 'a pick is not saved while the card is open');
   assert.equal(h.ctl.saves.length, 0);
   const after = texts(modal.modalEl).find(x => x.startsWith('3 張卡 · '));
-  assert.match(before, /約 287 萬 token（已含重試）/); assert.match(after, /約 287 萬 token（已含重試）/);
+  assert.match(before, /約 263 萬 token（已含重試）/); assert.match(after, /約 263 萬 token（已含重試）/);
   assert.notEqual(before, after, 'the time follows the model');
   cardButton(modal, '開始').click(); await dom.tick();
   assert.equal(h.plugin.settings.bookWriteModel, 'claude:sonnet', 'Start saves the pick');
@@ -818,36 +818,36 @@ test('suggestions: the patch helper keeps typed text over a suggestion and ignor
   assert.equal(JSON.stringify(s.bookSettingsPatch({}, { reader: '' }, { reader: 'a\nb' })), JSON.stringify({ reader: 'a b' }));
 });
 
-test('start card: the estimate counts every step of a chapter (plan, write and its one automatic redo, two expand passes, two picture searches each with a language retry, the author check, the AI proofread with its fix rounds) and the whole-book layer', () => {
+test('start card: the estimate counts every step of a chapter (plan, write and its one automatic redo, two picture searches each with a language retry, the author check, the AI proofread with its fix rounds) and the whole-book layer', () => {
   const start = bundleStart;
-  assert.equal(JSON.stringify(start.bookChapterCalls()), JSON.stringify({ plan: 1, write: 4, images: 4, look: 3, diagram: 1, proof: 2, aiProof: 5 }));
+  assert.equal(JSON.stringify(start.bookChapterCalls()), JSON.stringify({ plan: 1, write: 2, images: 4, look: 3, diagram: 1, proof: 2, aiProof: 5 }));
   const per = start.bookChapterCalls();
-  assert.equal(per.plan + per.write + per.images + per.look + per.diagram + per.proof + per.aiProof, 20, 'at most 20 calls a chapter (only the first write searches for pictures; at most 3 looks; one diagram call)');
+  assert.equal(per.plan + per.write + per.images + per.look + per.diagram + per.proof + per.aiProof, 18, 'at most 18 calls a chapter (only the first write searches for pictures; at most 3 looks; one diagram call)');
   assert.equal(start.bookWholeCalls(3), 8, 'three cards: one more call, the chief editor\'s pass over the plans, and one chapter read-through at most');
   assert.equal(start.bookWholeCalls(2), 6, 'the whole-book plan, the whole-book AI proofread and 2 x (fix + re-check)');
   assert.equal(start.bookWholeCalls(1), 1, 'one chapter: nothing to compare across chapters');
-  assert.equal(start.bookStartEstimate(10, 4).calls, 254, '11 + 20 x 10 = 211 (the covers add nothing: the real maximum; 11 = 7 + 4 chapter read-throughs at most) and a fifth for retries');
-  assert.equal(start.bookStartEstimate(10, 10).calls, 254, 'the trial size does not change the calls (no second trial fix round)');
-  assert.equal(start.bookStartEstimate(2, 2).calls, 56, '46 and a fifth for retries');
-  assert.equal(start.bookStartEstimate(1, 1).calls, 26, 'one card: 1 + 20, no whole-book proofread, a fifth for retries');
-  assert.equal(start.bookStartEstimate(15, 3).calls, 377, '314 calls and a fifth for retries');
-  assert.equal(start.bookStartEstimate(15, 3).tokens, 377 * 35_000, 'tokens = calls x 35,000');
-  assert.equal(start.bookStartEstimate(15, 3).limit, 377 * 35_000, 'automatic limit = the estimate itself (retries already in it)');
+  assert.equal(start.bookStartEstimate(10, 4).calls, 230, '11 + 18 x 10 = 191 (the covers add nothing: the real maximum; 11 = 7 + 4 chapter read-throughs at most) and a fifth for retries');
+  assert.equal(start.bookStartEstimate(10, 10).calls, 230, 'the trial size does not change the calls (no second trial fix round)');
+  assert.equal(start.bookStartEstimate(2, 2).calls, 51, '42 and a fifth for retries');
+  assert.equal(start.bookStartEstimate(1, 1).calls, 23, 'one card: 1 + 18, no whole-book proofread, a fifth for retries');
+  assert.equal(start.bookStartEstimate(15, 3).calls, 341, '284 calls and a fifth for retries');
+  assert.equal(start.bookStartEstimate(15, 3).tokens, 341 * 35_000, 'tokens = calls x 35,000');
+  assert.equal(start.bookStartEstimate(15, 3).limit, 341 * 35_000, 'automatic limit = the estimate itself (retries already in it)');
   assert.equal(start.bookStartEstimate(10, 4).limit, 10_000_000, 'a small book: the 10 million floor');
   assert.equal(start.bookStartEstimate(15, 3).mayExceed, false, 'automatic never warns');
   assert.equal(start.bookStartEstimate(15, 3, undefined, 5_000_000).limit, 5_000_000);
   assert.equal(start.bookStartEstimate(15, 3, undefined, 5_000_000).mayExceed, true, 'a typed limit below the estimate warns');
-  assert.equal(start.bookStartEstimate(15, 3, undefined, 377 * 35_000).mayExceed, false);
+  assert.equal(start.bookStartEstimate(15, 3, undefined, 341 * 35_000).mayExceed, false);
   assert.equal(start.bookStartEstimate(20, 99).calls, start.bookStartEstimate(20, 20).calls, 'a trial cannot be larger than the book');
-  // Time: the 20 s plan, the trial round and three rounds of five, each card plan + 2 x (write + author check) + 2 searches + 2 expand writes + the AI
+  // Time: the 20 s plan, the trial round and three rounds of five, each card plan + 2 x (write + author check) + 2 searches + the AI
   // proofread (1 check + 2 x (fix as a write + check); an assumption, not measured), then the whole-book AI proofread the same way.
   const owner = { plan: 'claude:opus', write: 'claude:sonnet', images: 'claude:haiku', proof: 'claude:sonnet' };
   const aiProof = 19 + 2 * (63 + 19);
-  const perCard = 20 + 2 * (63 + 19) + 2 * 55 + 3 * 55 + 2 * 63 + aiProof; // 3 picture looks timed like a picture call
+  const perCard = 20 + 2 * (63 + 19) + 2 * 55 + 3 * 55 + aiProof; // 3 picture looks timed like a picture call
   assert.equal(start.bookStartEstimate(15, 3, owner).seconds, 20 + 20 + 4 * perCard + aiProof);
   assert.equal(start.bookStartEstimate(15, 3).seconds, 20 + 20 + 4 * perCard + aiProof, 'no models: the measured ones');
   // Another model scales its step: Sonnet for pictures doubles the picture time.
-  assert.equal(start.bookStartEstimate(1, 3, { ...owner, images: 'claude:sonnet' }).seconds, 20 + 20 + 2 * (63 + 19) + 2 * 110 + 3 * 110 + 2 * 63 + aiProof);
+  assert.equal(start.bookStartEstimate(1, 3, { ...owner, images: 'claude:sonnet' }).seconds, 20 + 20 + 2 * (63 + 19) + 2 * 110 + 3 * 110 + aiProof);
   assert.equal(JSON.stringify(start.bookStartEstimate(0, 3)), JSON.stringify({ cards: 0, calls: 2, tokens: 70_000, limit: 10_000_000, mayExceed: false, ownerLimit: false, seconds: 20 }));
   // The chief editor's one pass over the plans (three cards or more) is timed like one plan call; below three cards it adds nothing (two cards: none).
   assert.equal(start.bookStartEstimate(3, 3, owner).seconds - start.bookStartEstimate(2, 2, owner).seconds, 20, 'a third card adds the plan edit (same rounds) and nothing else');
@@ -855,9 +855,9 @@ test('start card: the estimate counts every step of a chapter (plan, write and i
   assert.equal(start.bookStartEstimate(10, 4, owner).seconds, 20 + 20 + (1 + 2) * perCard + aiProof, '4 trial cards: 1 round; 6 more: 2 rounds');
   assert.equal(start.bookStartEstimate(10, 10, owner).seconds, 20 + 20 + 2 * perCard + aiProof, '10 trial cards: 2 rounds');
   lang('zh-TW');
-  assert.equal(start.bookStartEstimateText(start.bookStartEstimate(15, 3)), '15 張卡 · 約 55 分鐘 · 約 1,320 萬 token（已含重試）');
+  assert.equal(start.bookStartEstimateText(start.bookStartEstimate(15, 3)), '15 張卡 · 約 47 分鐘 · 約 1,194 萬 token（已含重試）');
   lang('en');
-  assert.equal(start.bookStartEstimateText(start.bookStartEstimate(15, 3)), "15 cards · about 55 minutes · about 13.2M tokens (retries included)");
+  assert.equal(start.bookStartEstimateText(start.bookStartEstimate(15, 3)), "15 cards · about 47 minutes · about 11.9M tokens (retries included)");
   lang('zh-TW');
 });
 
@@ -1960,15 +1960,15 @@ test('P4 gate words: the plan review counts, buttons and progress use the new st
 test('P4 words in en and zh-CN; the start dialog line is the card count, time and calls only (no preface/chapter/section breakdown, 2026-11-23); card menu line', () => {
   const est = () => bundle.bookStartEstimateText(bundle.bookStartEstimate(10, 4));
   lang('zh-TW');
-  assert.match(est(), /^10 張卡 · 約 \d+ 分鐘 · 約 889 萬 token（已含重試）$/);
+  assert.match(est(), /^10 張卡 · 約 \d+ 分鐘 · 約 805 萬 token（已含重試）$/);
   lang('en');
-  assert.match(est(), /^10 cards · about \d+ minutes · about 8.9M tokens \(retries included\)$/);
+  assert.match(est(), /^10 cards · about \d+ minutes · about 8.1M tokens \(retries included\)$/);
   lang('zh-CN');
-  assert.match(est(), /^10 张卡 · 约 \d+ 分钟 · 约 889 万 token（已含重试）$/);
+  assert.match(est(), /^10 张卡 · 约 \d+ 分钟 · 约 805 万 token（已含重试）$/);
   // T6: a small book shows its own estimate (retries included), never the 10 million automatic floor; an owner's limit is shown as typed.
   lang('zh-TW');
   assert.doesNotMatch(bundle.bookStartEstimateText(bundle.bookStartEstimate(2, 2)), /1,000 萬/);
-  assert.match(bundle.bookStartEstimateText(bundle.bookStartEstimate(2, 2)), /約 196 萬 token（已含重試）$/);
+  assert.match(bundle.bookStartEstimateText(bundle.bookStartEstimate(2, 2)), /約 179 萬 token（已含重試）$/);
   assert.match(bundle.bookStartEstimateText(bundle.bookStartEstimate(2, 2, undefined, 5_000_000)), /約 500 萬 token（已含重試）$/);
   assert.equal(bundle.bookStartEstimate(2, 2).limit, 10_000_000, 'the floor stays as the internal limit');
   lang('en');

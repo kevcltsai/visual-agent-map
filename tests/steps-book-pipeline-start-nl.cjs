@@ -236,7 +236,7 @@ test('start nl: the token limit field sits in Advanced settings (8th item), empt
   assert.ok(box); assert.equal(box.value, ''); assert.equal(box.attrs.placeholder, '1,000', 'the automatic limit in 萬'); assert.equal(box.attrs.step, '100');
   assert.ok(!shown(box), 'folded with the other advanced settings');
   assert.equal(dom.findAll(modal.modalEl, i => i.tag === 'summary')[0].text, '進階設定（模型、讀者、語氣…八項）');
-  assert.match(estimateText(modal), /約 287 萬 token（已含重試）$/, 'automatic: the book own estimate with retries (82 x 35k), not the 10M floor; 82 = ceil(1.2 x 68), 68 = 67 + the chapter read-through call of the one chapter page');
+  assert.match(estimateText(modal), /約 263 萬 token（已含重試）$/, 'automatic: the book own estimate with retries (75 x 35k), not the 10M floor; 75 = ceil(1.2 x 62), 62 = 8 whole-book calls + 18 x 3 chapters');
   assert.ok(!/次/.test(estimateText(modal)), 'no call count');
   assert.equal(warnText(modal), '');
   assert.ok(dom.texts(modal.modalEl).includes('萬 token'));
@@ -251,12 +251,12 @@ test('start nl: typing a limit updates the cost line at once; the warning shows 
   const set = text => { box.value = text; box.fire('input'); };
   set('500'); assert.match(estimateText(modal), /約 500 萬 token（已含重試）$/); assert.equal(warnText(modal), '');
   set('200'); assert.match(estimateText(modal), /約 200 萬 token（已含重試）$/); assert.equal(warnText(modal), '可能超過上限：到時會先停下來，你可以再加。');
-  set('286'); assert.equal(warnText(modal), '可能超過上限：到時會先停下來，你可以再加。', '2,860,000 is below the estimate 2,870,000 (82 calls with retries)');
-  set('287'); assert.equal(warnText(modal), '', '2,870,000 is not below the estimate: no warning');
+  set('262'); assert.equal(warnText(modal), '可能超過上限：到時會先停下來，你可以再加。', '2,620,000 is below the estimate 2,625,000 (75 calls with retries)');
+  set('263'); assert.equal(warnText(modal), '', '2,630,000 is not below the estimate: no warning');
   set('5'); assert.match(estimateText(modal), /約 100 萬 token（已含重試）$/, 'held to the minimum 1M'); assert.equal(warnText(modal), '可能超過上限：到時會先停下來，你可以再加。');
   set('99999999'); assert.match(estimateText(modal), /約 50,000 萬 token（已含重試）$/);
-  set('abc'); assert.match(estimateText(modal), /約 287 萬 token（已含重試）$/, 'not a number reads as automatic');
-  set(''); assert.match(estimateText(modal), /約 287 萬 token（已含重試）$/); assert.equal(warnText(modal), '');
+  set('abc'); assert.match(estimateText(modal), /約 263 萬 token（已含重試）$/, 'not a number reads as automatic');
+  set(''); assert.match(estimateText(modal), /約 263 萬 token（已含重試）$/); assert.equal(warnText(modal), '');
   set('3000'); startBtn(modal).click();
   assert.deepEqual(got, [30_000_000]);
   const bare = card({ onStart: (patch, models, sourceCheck, tokenLimit) => got.push(tokenLimit) });

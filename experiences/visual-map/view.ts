@@ -16810,24 +16810,35 @@ export class VisualAgentMapView extends ItemView {
     return move === "sibling-" ? siblings[index - 1] : move === "sibling+" ? siblings[index + 1] : undefined;
   }
   /**
-   * The nearest part (a drawn child) of an image root's ring in the direction of an arrow key, measured from the middle of the
-   * bar to the middle of the part; undefined for any other card, or when no part lies that way.
+   * Arrow keys around an image root. From the bar: the part standing on that side of the PICTURE (left, right, above, below, as
+   * the ring places it) that is nearest the middle of that side. From a part: the arrow pointing at the picture goes to the bar.
+   * Undefined for any other card, or when no part stands on that side (the usual walk applies).
    */
   private imageRootPartToward(node: MapNode, key: string, shown: readonly MapNode[]): MapNode | undefined {
     const roots = this.rootsOf(this.map);
-    const bar = this.imageRootBox(node.id, this.map, roots);
-    if (!bar) return undefined;
-    const from = { x: bar.x + bar.w / 2, y: bar.y + bar.h / 2 };
+    const side = (card: MapNode, image: { x: number; y: number; w: number; h: number }) => {
+      const box = this.topicBox(card, DEFAULT_CARD_HEIGHT, this.map, roots);
+      return { side: ringSide(image, box), box };
+    };
+    const SIDE = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "top", ArrowDown: "bottom" } as const;
+    const TOWARD = { left: "ArrowRight", right: "ArrowLeft", top: "ArrowDown", bottom: "ArrowUp" } as const;
+    const image = roots.get(node.id);
+    if (!image) {
+      const parentImage = node.parentId ? roots.get(node.parentId) : undefined;
+      const parent = parentImage && shown.find(item => item.id === node.parentId);
+      return parent && parentImage && TOWARD[side(node, parentImage).side] === key ? parent : undefined;
+    }
+    const wanted = SIDE[key as keyof typeof SIDE];
+    const horizontal = wanted === "left" || wanted === "right";
+    const middle = horizontal ? image.y + image.h / 2 : image.x + image.w / 2;
     let best: MapNode | undefined;
     let bestDistance = Infinity;
     for (const part of shown) {
       if (part.parentId !== node.id) continue;
-      const box = this.topicBox(part, DEFAULT_CARD_HEIGHT, this.map, roots);
-      const dx = box.x + box.w / 2 - from.x,
-        dy = box.y + box.h / 2 - from.y;
-      const that = key === "ArrowLeft" ? dx < 0 : key === "ArrowRight" ? dx > 0 : key === "ArrowUp" ? dy < 0 : dy > 0;
-      const distance = Math.hypot(dx, dy);
-      if (that && distance < bestDistance) {
+      const { side: at, box } = side(part, image);
+      if (at !== wanted) continue;
+      const distance = Math.abs((horizontal ? box.y + box.h / 2 : box.x + box.w / 2) - middle);
+      if (distance < bestDistance) {
         best = part;
         bestDistance = distance;
       }

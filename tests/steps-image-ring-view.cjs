@@ -527,21 +527,23 @@ test('image root keys: the parts (every child of the root, with or without an an
   assert.equal(view.displayedNeighbor(kid, BACK[outward])?.id, 'm0', 'and back');
 });
 
-test('image root keys (finding 5): from the bar each arrow goes to the nearest part of its own ring that way; the usual walk leaves the ring only when no part lies there', () => {
+test('image root keys (finding 5): from the bar each arrow goes to the part on that side of the picture, nearest the middle of that side; the usual walk leaves the ring only when no part lies there', () => {
   const map = doc([node('r', null, 80, 80), node('root', 'r', 400, 80), node('r2', null, 90, 900), ...MANY.map(row => node(row[1], 'root', 5000, 5000))],
     [picture(MANY, { topicId: 'root' })]);
   bare(map).arrangeAll(map);
   map.nodes.push(node('other-bar', null, 0, 0));
   const view = keyView(map);
-  const bar = view.imageRootBox('root');
-  const from = { x: bar.x + bar.w / 2, y: bar.y + bar.h / 2 };
+  const image = imageOf(map);
   const parts = map.nodes.filter(n => n.parentId === 'root');
   const centre = n => ({ x: n.x + 140, y: n.y + 60 });
-  const toward = { ArrowLeft: c => c.x < from.x, ArrowRight: c => c.x > from.x, ArrowUp: c => c.y < from.y, ArrowDown: c => c.y > from.y };
-  for (const key of Object.keys(toward)) {
-    const want = parts.filter(n => toward[key](centre(n))).sort((a, b) => Math.hypot(centre(a).x - from.x, centre(a).y - from.y) - Math.hypot(centre(b).x - from.x, centre(b).y - from.y))[0];
-    assert.ok(want, `${key}: the ring has a part that way`);
-    assert.equal(view.displayedNeighbor(map.nodes.find(n => n.id === 'root'), key)?.id, want.id, `${key}: the nearest part that way`);
+  const SIDE = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'top', ArrowDown: 'bottom' };
+  const mid = { x: image.x + image.w / 2, y: image.y + image.h / 2 };
+  for (const [key, side] of Object.entries(SIDE)) {
+    const there = parts.filter(n => ring.ringSide(image, rect(n)) === side);
+    const gap = n => (side === 'left' || side === 'right' ? Math.abs(centre(n).y - mid.y) : Math.abs(centre(n).x - mid.x));
+    const want = there.sort((a, b) => gap(a) - gap(b))[0];
+    assert.ok(want, `${key}: the ring has a part on that side of the picture`);
+    assert.equal(view.displayedNeighbor(map.nodes.find(n => n.id === 'root'), key)?.id, want.id, `${key}: the part nearest the middle of that side`);
   }
   // Every part is left of and below the bar's middle: Left finds one; Up has none that way, so the usual walk applies (the bar has no sibling above).
   const left = doc([node('r', null, 80, 80), node('root', 'r', 400, 80), node('r2', null, 90, 900), node('p1', 'root', 0, 400), node('p2', 'root', 0, 700)], [picture([['a1', 'p1', [0.1, 0.5]], ['a2', 'p2', [0.1, 0.6]]], { topicId: 'root' })]);
@@ -586,4 +588,35 @@ test('image root edge entry: it sits above the bar (the ring margin), so it cove
   }
   const plainMap = doc([node('r', null, 80, 80), node('c', 'r', 400, 80)], []);
   assert.equal(bare(plainMap).edgeSideOf(plainMap.nodes[1]), 'right', 'an ordinary card keeps the side its branches grow to');
+});
+
+// Real shape (smoke B1): the 背部伸展 picture, 720x459, 12 parts of 200 px cards placed by the ring solver itself.
+const REAL = [
+  ['a0', 'q0', [0.08, 0.2]], ['a1', 'q1', [0.06, 0.5]], ['a2', 'q2', [0.1, 0.8]],
+  ['a3', 'q3', [0.92, 0.2]], ['a4', 'q4', [0.94, 0.5]], ['a5', 'q5', [0.9, 0.8]],
+  ['a6', 'q6', [0.3, 0.06]], ['a7', 'q7', [0.7, 0.08]],
+  ['a8', 'q8', [0.2, 0.94]], ['a9', 'q9', [0.4, 0.92]], ['a10', 'q10', [0.6, 0.94]], ['a11', 'q11', [0.8, 0.92]]
+];
+test('image root keys (smoke B1): on a 720x459 picture with 12 parts on all four sides, each arrow from the bar goes to the middle part of that side of the picture, and the opposite key comes back', () => {
+  const map = doc([node('r', null, 80, 80), node('root', 'r', 400, 80), ...REAL.map(row => node(row[1], 'root', 5000, 5000, { width: 200 }))],
+    [picture(REAL, { topicId: 'root', h: 459 })]);
+  const heights = Object.fromEntries(REAL.map(r => [r[1], 96]));
+  bare(map, heights).arrangeAll(map);
+  const view = keyView(map);
+  Object.assign(view, { cardHeightOf: id => heights[id] ?? 120 });
+  const image = imageOf(map);
+  const at = id => map.nodes.find(n => n.id === id);
+  const sideOf = id => ring.ringSide(image, rect(at(id), 96));
+  const count = side => REAL.filter(r => sideOf(r[1]) === side).length;
+  assert.deepEqual(['left', 'right', 'top', 'bottom'].map(count), [3, 3, 2, 4], 'the fixture is the real shape: 3 left, 3 right, 2 above, 4 below');
+  const KEY = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'top', ArrowDown: 'bottom' };
+  for (const [key, side] of Object.entries(KEY)) {
+    const along = id => side === 'left' || side === 'right' ? at(id).y + 48 : at(id).x + 100;
+    const onSide = REAL.map(r => r[1]).filter(id => sideOf(id) === side);
+    const mid = side === 'left' || side === 'right' ? image.y + image.h / 2 : image.x + image.w / 2;
+    const want = onSide.sort((a, b) => Math.abs(along(a) - mid) - Math.abs(along(b) - mid))[0];
+    const got = view.displayedNeighbor(at('root'), key);
+    assert.equal(got?.id, want, `${key}: the part nearest the middle of the ${side} side`);
+    assert.equal(view.displayedNeighbor(at(got.id), BACK[key])?.id, 'root', `${key}: the opposite key from ${got.id} comes back to the bar`);
+  }
 });

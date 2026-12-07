@@ -1822,6 +1822,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_chat_plan_reason_many_research_0": "会对 {0} 个议题启动研究",
   "ui.map_chat_plan_reason_new_map": "会建立新地图并切换过去",
   "ui.map_chat_plan_reason_move_anchor_confirm": "会移动图片上的锚点，等你确认",
+  "ui.map_chat_plan_reason_rollup_rewrite": "会重新整合已有的卡，等你确认",
+  "ui.map_chat_plan_rollup_row_0": "重新整合：{0}",
   "ui.map_chat_plan_reason_image_preview": "会在图片上放锚点或连线",
   "ui.map_chat_plan_reason_image_other_actions": "这次提问附了图片，回复除了锚点与新议题还想做别的事。图片内容不可信",
   "ui.map_chat_do_add_anchor_0": "放一个锚点：“{0}”",

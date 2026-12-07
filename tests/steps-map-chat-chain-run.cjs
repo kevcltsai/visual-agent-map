@@ -634,12 +634,13 @@ function rolling(extra = {}) {
   const started = [];
   const gates = {};
   const signals = {};
-  const hooks = { open: false, confirm: true, facts: { due: true, leaves: false }, onCard: null };
+  const hooks = { open: false, confirm: true, models: {}, asked: [], facts: { due: true, leaves: false }, onCard: null };
   const ports = {
     finalFacts: () => hooks.facts,
     rollupPlan: () => ({ cards: CARDS.map(id => ({ id, title: id.toUpperCase() })), finals: ['f'] }),
     rollupCard: (id, signal) => { started.push(id); signals[id] = signal; if (hooks.onCard) return hooks.onCard(id, signal); return new Promise(resolve => { gates[id] = resolve; }); },
-    confirmUsage: async run => { if (!hooks.confirm) return false; await run(); return true; },
+    rollupModel: async id => hooks.models[id] ?? 'm1',
+    confirmUsage: async (model, run) => { hooks.asked.push(model); if (!hooks.confirm || hooks.declined?.includes(model)) return false; await run(); return true; },
     finalOpen: () => hooks.open,
     refresh: async () => undefined
   };
@@ -647,6 +648,7 @@ function rolling(extra = {}) {
   const run = r.runner.chainForRound(undefined, { ...ANCHOR }, 'q');
   run.changeRequested = true;
   run.researched.add('c1');
+  for (const id of CARDS) run.createdIds.add(id);
   r.run = run;
   return { r, run, started, gates, signals, hooks, go: (remaining = '') => r.runner.advanceChain(run, roundOf(newWork(), { result: { reply: '', actions: [{ kind: 'add_child' }], remaining, progress: null }, lines: [{ status: 'done', text: 'x' }] })) };
 }
@@ -656,7 +658,7 @@ const waitingKinds = r => r.log.filter(e => e[0] === 'setChainWaiting' && e[1]).
 
 test('roll-up: cards go one after the other in order, the row says Integrating n/N, the final card last; done at the end', async () => {
   const t = rolling();
-  t.go();
+  t.go(); await flush();
   assert.equal(t.run.state.phase, 'waiting'); assert.equal(t.run.state.rollingFrom, 'done');
   assert.deepEqual(t.started, ['c1']);
   for (const id of CARDS) { t.gates[id]('written'); await flush(); }
@@ -668,9 +670,55 @@ test('roll-up: cards go one after the other in order, the row says Integrating n
   assert.equal(t.run.rollup.signal.aborted, true, 'the work is aborted when the chain ends');
   assert.deepEqual([...t.run.researched], [], 'the roll-up used them up');
 });
+test('roll-up consent: only cards the chain created or a plan the user applied listed are written; any other card is skipped and sends nothing', async () => {
+  const t = rolling();
+  t.run.createdIds.delete('c2'); t.run.createdIds.delete('f'); t.run.rollupAllowed.add('f');
+  t.hooks.onCard = () => Promise.resolve('written');
+  t.go(); await flush(); await flush();
+  assert.deepEqual(t.started, ['c1', 'c3', 'c4', 'f'], 'c2 is neither created by the chain nor listed on an applied plan; f is listed');
+  assert.deepEqual(waitingKinds(t.r).slice(0, 1), ['integrate:0/4']);
+  const none = rolling();
+  none.run.createdIds.clear(); none.hooks.onCard = () => Promise.resolve('written');
+  none.go(); await flush(); await flush();
+  assert.deepEqual(none.started, [], 'nothing agreed to: no card, no usage notice');
+  assert.deepEqual(none.hooks.asked, []);
+  assert.deepEqual(reasonOf(none.r), ['no_progress']);
+});
+test('roll-up consent: the allowed set goes with the round origin (a retry of a failed round keeps it)', () => {
+  const t = rolling();
+  t.run.rollupAllowed.add('x1');
+  const again = rig();
+  const origin = { seq: 1, state: t.run.state, continuation: { round: 2, maxRounds: 8, remaining: '', lastResults: [], research: [] }, rollupAllowed: [...t.run.rollupAllowed] };
+  const retried = again.runner.chainForRound(origin, { ...ANCHOR }, 'q');
+  assert.deepEqual([...retried.rollupAllowed], ['x1']);
+});
+test('roll-up usage notice: one notice per distinct model of the cards, before any card; a declined model\'s cards are skipped and nothing is sent to it', async () => {
+  const t = rolling();
+  t.hooks.models = { c1: 'own-a', c2: 'own-a', c3: 'own-b', c4: 'm1', f: 'm1' };
+  t.hooks.declined = ['own-a'];
+  t.hooks.onCard = () => Promise.resolve('written');
+  t.go(); await flush(); await flush();
+  assert.deepEqual(t.hooks.asked, ['own-a', 'own-b', 'm1'], 'each distinct model once, in card order');
+  assert.deepEqual(t.started, ['c3', 'c4', 'f'], 'c1 and c2 run on the declined model: skipped');
+  const all = rolling();
+  all.hooks.models = { c1: 'own-a' }; all.hooks.declined = ['own-a', 'm1']; all.hooks.onCard = () => Promise.resolve('written');
+  all.go(); await flush(); await flush();
+  assert.deepEqual(all.started, []); assert.deepEqual(reasonOf(all.r), ['no_progress']);
+});
+test('roll-up usage notice: a Stop while the notice is open starts no card once it is answered', async () => {
+  const t = rolling();
+  const gate = deferred();
+  const confirm = t.r.runner.ports.confirmUsage;
+  t.r.runner.ports.confirmUsage = async (model, run) => { await gate.promise; return confirm(model, run); };
+  t.go(); await flush();
+  t.r.runner.stopChainWork(t.run); t.r.runner.interruptChain(t.run, 'stopped');
+  gate.resolve(); await flush(); await flush();
+  assert.deepEqual(t.started, [], 'no card after the Stop');
+  assert.deepEqual(reasonOf(t.r), ['stopped']);
+});
 test('roll-up: Stop during card 2 of 5 starts no later card and writes nothing after it', async () => {
   const t = rolling();
-  t.go();
+  t.go(); await flush();
   t.gates.c1('written'); await flush();
   assert.deepEqual(t.started, ['c1', 'c2']);
   t.r.runner.stopChainWork(t.run);
@@ -684,7 +732,7 @@ test('roll-up: Stop during card 2 of 5 starts no later card and writes nothing a
 });
 test('roll-up: a new user message during it ends the chain and no next card starts', async () => {
   const t = rolling();
-  t.go();
+  t.go(); await flush();
   t.gates.c1('written'); await flush();
   const next = t.r.runner.chainForRound(undefined, { ...ANCHOR }, 'new words');
   assert.notEqual(next, t.run);
@@ -695,21 +743,21 @@ test('roll-up: a new user message during it ends the chain and no next card star
 });
 test('roll-up: a map switch ends the chain as map_changed and starts no later card', async () => {
   const t = rolling();
-  t.go();
+  t.go(); await flush();
   t.r.state.path = 'Maps/Other/Map.md';
   t.gates.c1('written'); await flush();
   assert.deepEqual(t.started, ['c1']);
   assert.deepEqual(reasonOf(t.r), ['map_changed']);
   assert.equal(t.run.rollup.signal.aborted, true);
   const other = rolling();
-  other.go();
+  other.go(); await flush();
   other.r.state.map = { ...other.r.state.map, id: 'm2' };
   other.gates.c1('written'); await flush();
   assert.deepEqual(reasonOf(other.r), ['map_changed']);
 });
 test('roll-up: the view closing ends the chain quietly and starts no later card', async () => {
   const t = rolling();
-  t.go();
+  t.go(); await flush();
   t.r.state.closed = true;
   t.gates.c1('written'); await flush();
   assert.deepEqual(t.started, ['c1']);
@@ -719,7 +767,7 @@ test('roll-up: the view closing ends the chain quietly and starts no later card'
 });
 test('roll-up: a late result after the chain ended (timeout, stop) is not counted and changes nothing', async () => {
   const t = rolling();
-  t.go();
+  t.go(); await flush();
   t.gates.c1('written'); await flush();
   fire(clock.timers.length - 1);
   assert.deepEqual(reasonOf(t.r), ['wait_timeout']);
@@ -734,7 +782,7 @@ test('roll-up: a late result after the chain ended (timeout, stop) is not counte
 });
 test('roll-up: one card that fails (or throws) does not stop the rest; the final card is still written; the failure is told', async () => {
   const t = rolling();
-  t.go();
+  t.go(); await flush();
   t.gates.c1('failed'); await flush();
   t.gates.c2('written'); await flush();
   t.hooks.onCard = null;
@@ -844,5 +892,6 @@ test('retry: a chain that failed and is retried keeps the cards it researched, s
   again.changeRequested = true;
   t.r.runner.advanceChain(again, roundOf(newWork(), { result: { reply: '', actions: [{ kind: 'add_child' }], remaining: '', progress: null }, lines: [{ status: 'done', text: 'x' }] }));
   assert.equal(again.state.rollingFrom, 'done');
+  await flush();
   assert.deepEqual(t.started, ['c1'], 'the roll-up of the retried chain started');
 });

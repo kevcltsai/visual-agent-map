@@ -169,6 +169,8 @@ export interface MapChatChainOrigin {
   createdIds?: string[];
   /** Cards the chain researched since its last roll-up; a retry of the round keeps them, so the roll-up still fires. */
   researched?: string[];
+  /** Existing cards the user agreed to have integrated again (listed on a plan they applied); a retry keeps them like `researched`. */
+  rollupAllowed?: string[];
   /** A round that goes on from a record after an interruption (not a round the live chain made). */
   resumed?: true;
   /** The cards the AI selected in an earlier round: later rounds read these, not the selection of the moment. */
@@ -1056,6 +1058,14 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       turns.push({ question, answer });
     }
     return turns;
+  }
+  /**
+   * How many messages the conversation held before the turn being prepared, finished, failed or unfinished alike (the newest pair
+   * is that turn while its answer still streams). Unlike {@link turns} this skips nothing.
+   */
+  earlierEntries(): number {
+    const last = this.messages[this.messages.length - 1];
+    return Math.max(0, this.messages.length - (last?.streaming ? 2 : 0));
   }
   transcript(): MapChatMessage[] {
     return this.messages.map(message => ({ ...message, lines: message.lines.map(settledLine) }));

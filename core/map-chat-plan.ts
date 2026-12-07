@@ -41,6 +41,9 @@ export const MAP_CHAT_EXPAND_CALLS_PER_CARD = 2;
  *
  * `book_plan_edit`: the reply changes a book plan under review (cards, structure or thread); it writes the author's cards, so it is always a plan, auto-apply or not.
  *
+ * `rollup_rewrite`: the roll-up after this reply would integrate again existing cards the chain did not create (a final question's support or
+ * the final card itself); they are listed on the plan, and only those the user applies may be rewritten. Also under auto-apply.
+ *
  * `move_anchor_confirm`: the reply suggests moving an existing anchor; it is always a plan (never in {@link IMAGE_SAFE_KINDS}), auto-apply or not.
  *
  * `image_preview`: the reply places or links anchors and the user chose to see image changes first. `image_other_actions`: a turn
@@ -61,6 +64,7 @@ export type MapChatPlanReason =
   | "auto_apply_confirm"
   | "book_plan_edit"
   | "living_node_confirm"
+  | "rollup_rewrite"
   | "move_anchor_confirm";
 
 /** "AI changes to an image: show me first" or "apply at once"; the setting `mapChatImageMode`. */
@@ -340,6 +344,8 @@ export function planFor(
      * then may a model-written brief (a final question) apply without a plan. Missing means a plan.
      */
     briefMayApply?: boolean;
+    /** How many existing cards the roll-up after this reply would integrate again without the chain having made them: any means a plan. */
+    rollupRewrites?: number;
     /** "Apply this whole conversation automatically": skips the size and other-actions rules for the allow-listed actions; deleting, maps and files outside `mapFolder` still get a plan. */
     autoApply?: boolean;
     /** Folder of the current Map.md: md files inside it are allowed under `autoApply`. */
@@ -439,6 +445,7 @@ export function planFor(
   // every other case, and a caller that does not say, confirms.
   if (options.briefMayApply !== true && actions.some(carriesBrief) && !readsResearch && !reasons.length)
     reasons.push("source_text_other_actions");
+  if ((options.rollupRewrites ?? 0) > 0) reasons.push("rollup_rewrite");
   if (auto && calls + (options.callsSoFar ?? 0) > mapChatAutoMaxCalls()) reasons.push("call_budget");
   // Nothing above caught an action that auto-apply does not allow (e.g. a delete with no research read): it is still a plan.
   if (auto && !allAllowed && !reasons.length) reasons.push("auto_apply_confirm");

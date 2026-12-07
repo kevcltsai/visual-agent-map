@@ -284,7 +284,7 @@ import {
   type ResearchAllParentOutcome,
   type ResearchAllPorts
 } from "./research-all";
-import { basisIds, isFinalQuestion, rollupOrder, withRootFallback, type BasisLink } from "./question-plan";
+import { basisIds, isFinalQuestion, rollupOrder, supportOf, withRootFallback, type BasisLink } from "./question-plan";
 import { premiseLine } from "../../core/steps/task/fragments";
 import { MapSourcesControl, type MapSourcesControlPorts } from "./map-sources-control";
 import { externalScrubRoots, loadExternalSources, scrubExternalPaths, type ExternalScope } from "./external-sources";
@@ -23562,6 +23562,67 @@ export class VisualAgentMapView extends ItemView {
       finals: finals.filter(id => ids.includes(id))
     };
   }
+  /**
+   * The existing cards a roll-up after this reply would integrate again that nobody agreed to: not made by the chain (or this reply),
+   * not on a plan the user already applied in it. Only for a final question whose support the reply researches, or that it asks to
+   * synthesize. Predicted from the notes as they are now, with the reply's researched cards counted as researched; a card this
+   * misses is skipped by the roll-up itself (it writes only the cards the chain made and the cards a plan listed).
+   */
+  private chatRollupRewrites(run: ChatChainRun, actions: readonly MapChatAction[]): { id: string; title: string }[] {
+    const finals = this.chatFinalQuestions().map(question => question.id);
+    if (!finals.length) return [];
+    const selection = run.aiSelection ?? this.chatSelectionIds();
+    const targets = new Set<string>();
+    const synthesized = new Set<string>();
+    for (const action of actions) {
+      if (action.kind !== "run_map_action") continue;
+      const ids = action.nodeIds.length ? action.nodeIds : selection;
+      if (action.action === "research_standard") for (const id of ids) targets.add(id);
+      if (action.action === "synthesize") for (const id of ids) synthesized.add(id);
+    }
+    // The reply's own new cards, under the parents they name: a parent gains a researched card.
+    const added = actions.flatMap((action): PlanNode[] =>
+      action.kind === "add_child" && action.ref
+        ? [
+            {
+              id: `${MAP_CHAT_NEW_PREFIX}${action.ref}`,
+              parentId: action.parentId || null,
+              title: action.title,
+              summary: "",
+              researched: targets.has(`${MAP_CHAT_NEW_PREFIX}${action.ref}`)
+            }
+          ]
+        : []
+    );
+    const nodes = [
+      ...this.subtreePlanNodes().map(node => (targets.has(node.id) ? { ...node, researched: true } : node)),
+      ...added
+    ];
+    // The reply's own links count too: a parent it cites gains a basis the map does not hold yet.
+    const relations: BasisLink[] = [
+      ...this.basisRelations(),
+      ...actions.flatMap((action): BasisLink[] =>
+        action.kind === "add_relation" ? [{ kind: action.relationKind, from: action.fromId, to: action.toId }] : []
+      )
+    ];
+    const changed = new Set([...run.researched, ...targets]);
+    const out: string[] = [];
+    for (const id of finals) {
+      const touched =
+        synthesized.has(id) ||
+        [...targets, ...added.map(node => node.id)].some(other => supportOf(nodes, relations, id).includes(other));
+      if (!touched) continue;
+      for (const card of rollupOrder(nodes, relations, id, changed))
+        if (
+          !out.includes(card) &&
+          !card.startsWith(MAP_CHAT_NEW_PREFIX) &&
+          !run.createdIds.has(card) &&
+          !run.rollupAllowed.has(card)
+        )
+          out.push(card);
+    }
+    return out.map(id => ({ id, title: this.notes.get(id)?.title ?? id }));
+  }
   /** One card of the roll-up: skipped when it is gone, locked or busy; the map sources are read once per roll-up. */
   private readonly rollupSources = new WeakMap<AbortSignal, Promise<ReferenceGroup[]>>();
   private async chatRollupCard(id: string, signal: AbortSignal): Promise<"written" | "failed" | "none" | "skipped"> {
@@ -26448,10 +26509,12 @@ export class VisualAgentMapView extends ItemView {
     // From this turn on the conversation holds source text (and what the model made of it): its writes need the user's yes.
     if (context.mapSourcesSent) this.chatReadsSources = true;
     this.chatChipPaths.set(context, chipPaths);
-    // A brief applies without a plan only on an empty map, with no earlier turn, as the first round, with nothing attached or included.
+    // A brief applies without a plan only on an empty map (no cards, text boxes or canvas items), with no earlier entry (failed ones too), as the first round, with nothing attached or included.
     if (
       outline.length === 0 &&
-      chat.turns().length === 0 &&
+      chat.earlierEntries() === 0 &&
+      this.chatUserTexts().length === 0 &&
+      (map.canvasItems ?? []).length === 0 &&
       !origin.chain &&
       !continuation &&
       !this.chatReadsSources &&
@@ -26539,7 +26602,13 @@ export class VisualAgentMapView extends ItemView {
       finalFacts: input => this.chatFinalFacts(input),
       rollupPlan: changed => this.chatRollupPlan(changed),
       rollupCard: (id, signal) => this.chatRollupCard(id, signal),
-      confirmUsage: run => this.plugin.confirmAiUsage(this.currentModelId(), run),
+      rollupModel: async id => {
+        const node = this.map?.nodes.find(item => item.id === id);
+        return node
+          ? (await this.plugin.repo.resolveTopicModel(node.path, this.map ?? undefined)).model
+          : this.currentModelId();
+      },
+      confirmUsage: (model, run) => this.plugin.confirmAiUsage(model, run),
       finalOpen: () => this.chatFinalQuestions().some(question => question.open),
       refresh: async () => {
         await this.hydrate();
@@ -26622,6 +26691,7 @@ export class VisualAgentMapView extends ItemView {
         ...this.usageMapField()
       }),
       confirmAiUsage: (model, run, hooks) => this.plugin.confirmAiUsage(model, run, hooks),
+      rollupRewrites: (run, actions) => this.chatRollupRewrites(run, actions),
       beginRecord: (turn, request, origin) => this.beginChatRecord(this.chat!, turn, request, origin),
       endRecord: (status, fields) => this.endChatRecord(status, fields),
       markLogged: answer => this.chatRecordSession.markLogged(answer),

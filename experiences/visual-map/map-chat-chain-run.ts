@@ -154,6 +154,11 @@ export interface ChatChainRun {
   changeRequested: boolean;
   /** Cards this chain researched since its last roll-up (the roll-up integrates what rests on them). */
   researched: Set<string>;
+  /**
+   * Cards the user agreed to have integrated again: the existing cards listed on a plan they applied in this chain (frozen at Apply).
+   * The roll-up writes only these and the cards the chain created; any other card only serves as a source.
+   */
+  rollupAllowed: Set<string>;
   /** A `synthesize` on the final question was asked and no roll-up has run since. */
   rollupAsked: boolean;
   /** Aborts the roll-up's work when the chain ends, whatever the reason: no card starts and none writes after it. */
@@ -216,8 +221,10 @@ export interface MapChatChainPorts {
   rollupPlan?(changed: ReadonlySet<string>): { cards: { id: string; title: string }[]; finals: string[] };
   /** Integrates one card; "skipped" for a card that is gone, locked or busy. Never writes after `signal` aborted. Refreshes the notes. */
   rollupCard?(id: string, signal: AbortSignal): Promise<"written" | "failed" | "none" | "skipped">;
-  /** Asks the usage notice once, then runs `run`; false when it was declined or the model is not ready (`run` never ran). */
-  confirmUsage?(run: () => Promise<void>): Promise<boolean>;
+  /** The model a roll-up of card `id` runs on (its own, else the selected one). */
+  rollupModel?(id: string): Promise<string>;
+  /** Asks the usage notice of `model` once, then runs `run`; false when it was declined or the model is not ready (`run` never ran). */
+  confirmUsage?(model: string, run: () => Promise<void>): Promise<boolean>;
   /** A final question is still open (its answer says what is to check, or it was not written). Read after the notes are fresh. */
   finalOpen?(): boolean;
   /** Re-reads the notes (they lag the writes by a debounce). */
@@ -283,6 +290,7 @@ export class MapChatChainRunner {
       appliedText: "",
       changeRequested: origin?.changeRequested === true,
       researched: new Set(origin?.researched ?? []),
+      rollupAllowed: new Set(origin?.rollupAllowed ?? []),
       rollupAsked: false,
       rollup: null
     };
@@ -713,12 +721,18 @@ export class MapChatChainRunner {
     run.researched.clear();
     run.rollupAsked = false;
     run.waited = [];
-    const plan = this.ports.rollupPlan?.(changed);
+    // Consent: only cards this chain created and cards the user agreed to on an applied plan are written; the rest are sources only.
+    const mayWrite = (id: string): boolean => run.createdIds.has(id) || run.rollupAllowed.has(id);
+    const planned = this.ports.rollupPlan?.(changed);
+    const plan = planned && {
+      cards: planned.cards.filter(card => mayWrite(card.id)),
+      finals: planned.finals.filter(mayWrite)
+    };
     const ports = this.ports;
     const work = newChatWork();
     run.work = work;
     run.rollup = work.controller;
-    if (!plan || !plan.cards.length || !ports.rollupCard || !ports.confirmUsage) {
+    if (!plan || !plan.cards.length || !ports.rollupCard || !ports.rollupModel || !ports.confirmUsage) {
       this.settleRollup(run, { calls: 0, wrote: false, open: false });
       return;
     }
@@ -745,36 +759,53 @@ export class MapChatChainRunner {
       this.ports.path() === run.anchor.path &&
       this.ports.map()?.id === run.anchor.id;
     let callLimit = false;
-    void (async () => {
-      let went = false;
-      try {
-        went = await ports.confirmUsage!(async () => {
-          for (const card of plan.cards) {
-            if (!alive()) return;
-            if (run.state.autoApply && run.state.calls + started >= mapChatAutoMaxCalls()) {
-              callLimit = true;
-              return;
-            }
-            let outcome: "written" | "failed" | "none" | "skipped";
-            try {
-              outcome = await ports.rollupCard!(card.id, signal);
-            } catch {
-              outcome = "failed";
-            }
-            // A result that lands after the chain moved on (Stop, a new message, a map change) is not counted and starts nothing.
-            if (!alive()) return;
-            if (outcome !== "skipped") started++;
-            if (outcome === "written" && plan.finals.includes(card.id)) wrote = true;
-            if (outcome === "failed") run.details.push(card.title);
-            waiting.settled++;
-            this.ports.panel()?.setChainWaiting(waiting, run.state.remaining);
-            arm();
-          }
-        });
-      } catch {
-        went = false;
+    const runCards = async (): Promise<void> => {
+      // The usage notice of every model the roll-up really uses, once each, before the first card; a declined model's cards are
+      // skipped and nothing is sent to it.
+      const modelOf = new Map<string, string>();
+      for (const card of plan.cards) modelOf.set(card.id, await ports.rollupModel!(card.id));
+      const approved = new Set<string>();
+      for (const model of new Set(modelOf.values())) {
+        if (!alive()) return;
+        try {
+          if (await ports.confirmUsage!(model, async () => void approved.add(model))) continue;
+        } catch {
+          // Not ready or refused: its cards are skipped.
+        }
       }
-      if (!went && started === 0) wrote = false;
+      for (const card of plan.cards) {
+        if (!alive()) return;
+        if (!approved.has(modelOf.get(card.id)!)) {
+          waiting.settled++;
+          this.ports.panel()?.setChainWaiting(waiting, run.state.remaining);
+          continue;
+        }
+        if (run.state.autoApply && run.state.calls + started >= mapChatAutoMaxCalls()) {
+          callLimit = true;
+          return;
+        }
+        let outcome: "written" | "failed" | "none" | "skipped";
+        try {
+          outcome = await ports.rollupCard!(card.id, signal);
+        } catch {
+          outcome = "failed";
+        }
+        // A result that lands after the chain moved on (Stop, a new message, a map change) is not counted and starts nothing.
+        if (!alive()) return;
+        if (outcome !== "skipped") started++;
+        if (outcome === "written" && plan.finals.includes(card.id)) wrote = true;
+        if (outcome === "failed") run.details.push(card.title);
+        waiting.settled++;
+        this.ports.panel()?.setChainWaiting(waiting, run.state.remaining);
+        arm();
+      }
+    };
+    void (async () => {
+      try {
+        await runCards();
+      } catch {
+        // A failure of the notice or the model lookup: what was written stays; the roll-up ends below.
+      }
       this.settleRollup(run, { calls: started, wrote, open: false, ...(callLimit ? { callLimit } : {}) });
     })();
   }
@@ -835,6 +866,7 @@ export class MapChatChainRunner {
         state: run.state,
         createdIds: [...run.createdIds],
         researched: [...run.researched],
+        rollupAllowed: [...run.rollupAllowed],
         continuation: {
           round,
           maxRounds: run.state.maxRounds,

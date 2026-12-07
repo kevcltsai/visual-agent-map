@@ -277,3 +277,35 @@ test("a scan-baseline entry counts as approved only with a dated owner quote", (
   const entry = (owner_approved) => ({ file: "a.css", rule: "multicolumn", reason: "r", owner_approved });
   assert.deepEqual(unapprovedBaseline([entry("2026-12-05 owner：保留翻頁分欄"), entry(undefined), entry(""), entry("agent decided"), entry("2026-12-05 owner：")]).length, 4);
 });
+
+test("hover card: a paragraph of the markdown preview shows in full (no 3-line clamp); the card keeps its max height and scrolling", () => {
+  const sheet = postcss.parse(readFileSync(resolve(root, "styles.css"), "utf8"));
+  const decls = (selector) => {
+    const found = {};
+    sheet.walkRules((rule) => {
+      if (rule.selector.split(",").map((s) => s.trim()).includes(selector)) rule.walkDecls((d) => { found[d.prop] = d.value; });
+    });
+    return found;
+  };
+  const markdown = decls(".vam-hover-markdown p");
+  assert.equal(markdown.display, "block", "the paragraph is not the clamping -webkit-box");
+  assert.equal(markdown.overflow, "visible");
+  assert.ok(markdown["-webkit-line-clamp"] === "unset" || markdown["-webkit-line-clamp"] === "none", "the line clamp is lifted");
+  const bold = decls(".vam-hover-markdown strong");
+  assert.equal(bold.display, "inline", "bold text in the preview stays in its sentence, unlike the card title");
+  assert.equal(bold.margin, "0");
+  assert.equal(bold["font-size"], "inherit");
+  assert.equal(bold["line-height"], "inherit");
+  const table = decls(".vam-hover-markdown table"), cell = decls(".vam-hover-markdown th");
+  assert.deepEqual(decls(".vam-hover-markdown td"), cell, "th and td share one rule");
+  assert.equal(table["border-collapse"], "collapse", "table cells share one border");
+  assert.equal(table.width, "100%", "no width change");
+  assert.equal(cell.padding, "4px 6px");
+  assert.equal(cell.border, "1px solid var(--background-modifier-border)");
+  assert.ok(!("text-align" in cell), "a Markdown column alignment (attribute or inline style) is not overridden for every cell");
+  assert.equal(decls('.vam-hover-markdown th:not([align]):not([style*="text-align"])')["text-align"], "left", "an unaligned header is left, not centred");
+  assert.ok(!("white-space" in cell) && !("word-break" in cell), "long cells still wrap");
+  assert.match(decls(".vam-hover-card")["max-height"] ?? "", /^420px$/);
+  assert.equal(decls(".vam-hover-card").overflow, "auto");
+  assert.match(decls(".vam-hover-card p")["-webkit-line-clamp"], /^3$/, "other hover paragraphs keep the clamp");
+});

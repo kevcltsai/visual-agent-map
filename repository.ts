@@ -43,6 +43,8 @@ import {
   PREVIEW_MANUAL,
   readPreviewAutoHash,
   followedPreview,
+  cleanAutoPreview,
+  detailedPreviewKept,
   noteBody,
   normalizeBodyOrder,
   localizeHeadings
@@ -1167,6 +1169,7 @@ export class Repository {
     if (Array.isArray(fm["agent-map-references"]))
       fm["agent-map-references"] = fm["agent-map-references"].map(value => localizeReference(String(value), language));
     fm.title = patch.title ?? noteTitle(content, fm, baseName(path).replace(/\.md$/, ""));
+    const oldSummary = typeof fm.summary === "string" ? fm.summary : "";
     for (const key of ["summary", "model", "status"] as const) if (patch[key] !== undefined) fm[key] = patch[key];
     if (patch.modelSource !== undefined) fm["model-source"] = patch.modelSource;
     if (patch.reasoning !== undefined) fm["reasoning-level"] = normalizeReasoningLevel(patch.reasoning);
@@ -1266,15 +1269,27 @@ export class Repository {
     } else if (patch.previewSection !== undefined) {
       body = replaceSection(body, previewHeading(language), patch.previewSection);
     } else if (patch.summary !== undefined && patch.summary.trim() && !isPlaceholder(patch.summary)) {
-      const result = followedPreview(
-        previewSection(body),
-        initialPreview(patch.summary, section(body, "Detail")),
-        readPreviewAutoHash(fm["preview-auto-hash"]),
-        fm["preview-initialized"] === true
-      );
-      if (result.preview !== null) body = replaceSection(body, previewHeading(language), result.preview);
-      fm["preview-auto-hash"] = result.hash;
-      fm["preview-initialized"] = true;
+      const hash = readPreviewAutoHash(fm["preview-auto-hash"]);
+      const detail = section(body, "Detail");
+      // The AI's longer preview is cleaned against the final Detail (after visual references merged); nothing left = the summary.
+      const ai = patch.autoPreview === undefined ? "" : cleanAutoPreview(patch.autoPreview, detail, patch.summary);
+      const image = initialPreview("", detail);
+      const auto = ai
+        ? [ai, /!\[/.test(ai) ? "" : image].filter(Boolean).join("\n\n")
+        : initialPreview(patch.summary, detail);
+      // A summary-only write does not flatten a more detailed auto preview.
+      if (
+        patch.detail === undefined &&
+        patch.autoPreview === undefined &&
+        detailedPreviewKept(previewSection(body), hash, oldSummary)
+      ) {
+        /* preview and hash stay */
+      } else {
+        const result = followedPreview(previewSection(body), auto, hash, fm["preview-initialized"] === true);
+        if (result.preview !== null) body = replaceSection(body, previewHeading(language), result.preview);
+        fm["preview-auto-hash"] = result.hash;
+        fm["preview-initialized"] = true;
+      }
     }
     if (patch.previewInitialized !== undefined) fm["preview-initialized"] = patch.previewInitialized;
     if (patch.previewAutoHash !== undefined)

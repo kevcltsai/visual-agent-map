@@ -189,6 +189,7 @@ export function parseAiResult(
     detail?: unknown;
     suggestions?: unknown;
     visualReferences?: unknown;
+    preview?: unknown;
     argumentEvidence?: unknown;
     titleSuggestion?: unknown;
   } = JSON.parse(extractJsonObject(cleaned)) as {
@@ -196,6 +197,7 @@ export function parseAiResult(
     detail?: unknown;
     suggestions?: unknown;
     visualReferences?: unknown;
+    preview?: unknown;
     argumentEvidence?: unknown;
     titleSuggestion?: unknown;
   };
@@ -247,9 +249,34 @@ export function parseAiResult(
     suggestions,
     visualReferences,
     ...(titleSuggestion ? { titleSuggestion } : {}),
+    // Optional: only non-empty text counts; absent, null, empty or any other type is no preview, never an error.
+    ...previewResult(parsed.preview),
     ...(argumentEvidenceNeedIds
       ? { argumentEvidence: parseArgumentEvidence(parsed.argumentEvidence, argumentEvidenceNeedIds) }
       : {})
   };
   return result;
+}
+
+/** The preview as one text: a string, or the `known` and `findings` parts of a new-findings update in that order. */
+function previewText(reply: unknown): string {
+  const { known, findings } = (reply && typeof reply === "object" ? reply : {}) as {
+    known?: unknown;
+    findings?: unknown;
+  };
+  return (typeof reply === "string" ? [reply] : [known, findings])
+    .map(part => (typeof part === "string" ? part.trim() : ""))
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+/** The optional preview: same Mermaid check as Detail; a throw or a bad value is no preview, never a failed reply. */
+function previewResult(reply: unknown): { preview?: string } {
+  const value = previewText(reply);
+  if (!value) return {};
+  try {
+    return { preview: wikimediaThumbnails(neutralizeUnsafeMermaid(value)) };
+  } catch {
+    return {};
+  }
 }

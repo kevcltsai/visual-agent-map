@@ -54,6 +54,14 @@ test('what is stored: `for` is the current title; none for a question title, the
 
 const base = { title: 'T', summary: '', rules: '', detail: '', task: 't', ancestors: '', sourceContext: '', mode: 'task', researchMode: 'research', researchDepth: 'normal', visualMode: 'off' };
 
+test('schema and parser: a run that asks for the preview and the title check gets both fields, only the preview required', () => {
+  const both = schemas.taskResponseShape({ ...base, notePreview: true, titleCheck: true }, 'en').schema;
+  assert.ok(both.properties.preview && both.properties.titleSuggestion);
+  assert.ok(both.required.includes('preview') && !both.required.includes('titleSuggestion'));
+  const only = schemas.taskResponseShape({ ...base, notePreview: true }, 'en').schema;
+  assert.ok(only.properties.preview && !only.properties.titleSuggestion);
+});
+
 test('schema: only a titleCheck run has titleSuggestion, optional with both strings required; the plain schema is unchanged', () => {
   const plainShape = schemas.taskResponseShape(base, 'en').schema;
   assert.equal('titleSuggestion' in plainShape.properties, false);

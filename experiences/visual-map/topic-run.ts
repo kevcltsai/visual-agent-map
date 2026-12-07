@@ -1095,6 +1095,10 @@ export class TopicRuns {
           }
           const patch: NotePatch = {
             summary: neutralizeText(summary),
+            // The AI's preview only goes with the AI's own text: an edited summary or draft carries none.
+            ...(result.preview && summary === result.summary && draft === result.detail
+              ? { autoPreview: neutralizeText(result.preview) }
+              : {}),
             detail: neutralizeText(written),
             visualReferences: neutralizeText(references),
             // The findings are cleared only when the model saw them (the rewrite folds them in); unsent ones stay.
@@ -1396,6 +1400,8 @@ export class TopicRuns {
         visualMode: note.visualMode,
         ...(runStyle.toneText ? { toneText: runStyle.toneText } : {}),
         ...(options.usageMapPath ? { usageMapPath: options.usageMapPath } : {}),
+        // Only a normal research asks for the preview: the picture-book pipeline writes its own text.
+        ...(options.pipeline ? {} : { notePreview: true as const }),
         ...overrides,
         detailTemplate,
         ...runStyle.contextFields,
@@ -1634,6 +1640,7 @@ export class TopicRuns {
           // Model text never makes a hidden callout (the stylesheet hides that type vault-wide); the pipeline writes its own after this.
           const patch: NotePatch = {
             ...(options.pipeline?.keepSummary ? {} : { summary: neutralizeText(result.summary) }),
+            ...(result.preview && !options.pipeline ? { autoPreview: neutralizeText(result.preview) } : {}),
             detail: neutralizeText(composed.detail),
             visualReferences: neutralizeText(
               visualReferencesMarkdown(result.visualReferences, noteLanguageOf(language))

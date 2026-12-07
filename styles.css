@@ -1116,8 +1116,13 @@ body .workspace-leaf-content.vam-topic-markdown .markdown-source-view.mod-cm6 .m
 
 .vam-hover-markdown { font-size: var(--vam-hover-body-size, 13px); line-height: var(--vam-hover-line-height, 1.45); }
 .vam-hover-markdown img { display: block; max-width: 100%; max-height: var(--vam-hover-image-max, 150px); object-fit: contain; margin: 10px auto; }
-.vam-hover-markdown p { margin: 10px 0; }
-.vam-hover-markdown table { width: 100%; font-size: var(--vam-hover-table-size, 12px); }
+/* Full paragraphs: the card's own max height and scrolling bound it, not the 3-line clamp of `.vam-hover-card p`. */
+.vam-hover-markdown p { display: block; overflow: visible; margin: 10px 0; -webkit-line-clamp: unset; }
+.vam-hover-markdown strong { display: inline; margin: 0; font-size: inherit; line-height: inherit; }
+.vam-hover-markdown table { border-collapse: collapse; width: 100%; font-size: var(--vam-hover-table-size, 12px); }
+.vam-hover-markdown th, .vam-hover-markdown td { padding: 4px 6px; border: 1px solid var(--background-modifier-border); }
+/* An unaligned header is left, not centred; a column alignment the renderer sets (attribute or inline style) still wins. */
+.vam-hover-markdown th:not([align]):not([style*="text-align"]) { text-align: left; }
 
 .vam-task-cancel { margin: 6px 0; }
 

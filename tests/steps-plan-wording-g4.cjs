@@ -143,3 +143,13 @@ test('G4 planner: the planner request still receives each card\'s own summary th
   const prompt = S.researchPlanStep.render({ rootQuestion: 'Root', nodes, requirements: '', userWords: [], language: 'en', model: 'm', reasoning: 'low' });
   assert.ok(prompt.includes('USERSUMMARYTEXT') && prompt.includes('ROOTSUMMARYTEXT'));
 });
+
+test('a planned prompt asks for the same basis as the notes it builds on; a prompt without a plan does not', async () => {
+  const same = { en: 'on the same basis as that note', 'zh-TW': '算法要和那篇相同' };
+  for (const language of LANGS)
+    for (const mode of ['task', 'synthesize']) {
+      const base = { ...ctxFor(language), mode };
+      assert.ok((await lastPrompt({ ...base, planBrief: BRIEF }, language)).includes(same[language]), `${language} ${mode}`);
+      assert.ok(!(await lastPrompt(base, language)).includes(same[language]), `${language} ${mode} without a plan`);
+    }
+});

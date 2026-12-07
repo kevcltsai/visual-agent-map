@@ -1241,3 +1241,15 @@ test('1-ii real wiring: the card Apply and Keep buttons write the note through t
   clickIn(paint(b), t('ui.title_suggestion_keep')); await settle(async () => (await h.repo.readNote(b.path)).titleSuggestion === undefined);
   assert.equal((await h.repo.readNote(b.path)).title, 'B');
 });
+
+test('1-ii refuse: a card that became an AI card on disk after the view cached it refuses Apply and Keep on its bytes, writing nothing', async () => {
+  const h = await suggestedHarness(['A']);
+  const [a] = h.nodes;
+  await h.repo.writeAiCard(a.path, true); // an AI card on disk only: the view's cached note still says ordinary
+  assert.equal(h.view.titleSuggestionStale(h.rowOf(a)), null, 'the cached note does not show it');
+  const before = JSON.stringify([...h.contents]);
+  await assert.rejects(h.view.resolveTitleSuggestion(h.rowOf(a), SUGGESTED.title));
+  await assert.rejects(h.view.resolveTitleSuggestion(h.rowOf(a), null));
+  assert.equal(JSON.stringify([...h.contents]), before, 'the AI card bytes are unchanged');
+  assert.equal(h.view.history.canUndo, false);
+});

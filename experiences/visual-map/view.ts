@@ -5514,11 +5514,12 @@ export class VisualAgentMapView extends ItemView {
         const problem = titleProblemText(title);
         if (problem) throw new Error(problem);
       }
+      // The last argument (true): the bytes at the write must not be an AI card (Living Node), even when this view's cached note has not seen it yet.
       const outcome = await this.noteChange(
         node,
         title === null ? { titleSuggestion: undefined } : { title, titleSuggestion: undefined },
         undefined,
-        "lock"
+        true
       );
       if (outcome === "discarded") throw new Error(t("ui.ai_locked_notice"));
     });

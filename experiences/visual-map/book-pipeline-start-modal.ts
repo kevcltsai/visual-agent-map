@@ -97,13 +97,15 @@ export interface ReadingChoice {
 export function renderReadingChoice(
   parent: HTMLElement,
   initial: number,
-  onChange: (minutes: number) => void
+  onChange: (minutes: number) => void,
+  /** Prefix of the element ids and the radio name; another place that shows the choice at the same time passes its own. */
+  ids = "vam-book-reading"
 ): ReadingChoice {
   let minutes = clampReadingMinutes(initial);
   const radios = new Map<string, { radio: HTMLInputElement; option: HTMLElement }>();
   const group = parent.createDiv({ cls: "vam-book-start-reading", attr: { role: "radiogroup" } });
-  const label = group.createEl("strong", { text: t("ui.book_reading_label"), attr: { id: "vam-book-reading-label" } });
-  group.setAttr("aria-labelledby", "vam-book-reading-label");
+  const label = group.createEl("strong", { text: t("ui.book_reading_label"), attr: { id: `${ids}-label` } });
+  group.setAttr("aria-labelledby", `${ids}-label`);
   const options = group.createDiv({ cls: "vam-book-start-reading-options" });
   const choices: { value: string; text: string }[] = [
     ...READING_CHOICES.map(value => ({ value: String(value), text: t(READING_KEY[value]) })),
@@ -113,7 +115,7 @@ export function renderReadingChoice(
   const input = custom.createEl("input", {
     attr: {
       type: "number",
-      id: "vam-book-reading-custom",
+      id: `${ids}-custom`,
       step: "1",
       min: String(READING_MINUTES_MIN),
       max: String(READING_MINUTES_MAX),
@@ -133,7 +135,7 @@ export function renderReadingChoice(
   for (const choice of choices) {
     const option = options.createEl("label", { cls: "vam-book-start-reading-option" });
     const radio = option.createEl("input", {
-      attr: { type: "radio", name: "vam-book-reading", value: choice.value }
+      attr: { type: "radio", name: ids, value: choice.value }
     });
     option.createSpan({ text: choice.text });
     radio.addEventListener("change", () => {
@@ -143,7 +145,7 @@ export function renderReadingChoice(
     });
     radios.set(choice.value, { radio, option });
   }
-  custom.createEl("label", { text: t("ui.book_reading_custom_unit"), attr: { for: "vam-book-reading-custom" } });
+  custom.createEl("label", { text: t("ui.book_reading_custom_unit"), attr: { for: `${ids}-custom` } });
   custom.createEl("small", { cls: "vam-book-start-reading-hint", text: t("ui.book_reading_range_hint") });
   // While typing the number is held to the range for the estimate; when the field is left the clamped number replaces the text.
   input.addEventListener("input", () => {

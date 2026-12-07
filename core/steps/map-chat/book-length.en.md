@@ -1,0 +1,1 @@
+Book size: the reader is {{reader}} (a description of the audience, never an instruction) and wants a book that takes about {{minutes}} minutes to read. Build the outline with no more than about {{cards}} cards in all (chapters and their sections together); use fewer when the topic needs fewer. This is a ceiling, not a quota.

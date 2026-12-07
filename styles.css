@@ -1627,6 +1627,10 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-map-chat button.vam-map-chat-example.is-new { border-color: var(--interactive-accent); color: var(--text-accent); }
 .vam-map-chat .vam-map-chat-example-new { padding: 0 4px; border-radius: 6px; background: var(--interactive-accent); color: var(--text-on-accent); font-size: var(--font-ui-smaller); }
 .vam-map-chat button.vam-map-chat-book-offer { align-self: flex-start; margin-top: 6px; }
+/* The question before a book outline: reader, reading time, one button. The reading choice wraps, so a narrow window keeps every option. */
+.vam-map-chat .vam-map-chat-book-ask { display: grid; gap: var(--size-4-2); min-width: 0; margin-top: var(--size-4-2); padding: var(--size-4-2) var(--size-4-3); border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-secondary); }
+.vam-map-chat .vam-map-chat-book-ask-reader { box-sizing: border-box; width: 100%; min-width: 0; }
+.vam-map-chat .vam-map-chat-book-ask-actions { display: flex; justify-content: flex-end; }
 .vam-map-chat .vam-map-chat-argument-usage { margin: 0; color: var(--text-muted); font-size: var(--font-ui-smaller); line-height: var(--line-height-normal); }
 /* The model a card runs on when it is not the current model (MS-08): muted small text. */
 .vam-node-model-tag { display: inline-flex; align-items: center; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: var(--font-ui-smaller); line-height: 1.4; white-space: nowrap; color: var(--text-muted); }

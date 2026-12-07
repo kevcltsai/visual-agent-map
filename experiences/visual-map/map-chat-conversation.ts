@@ -78,7 +78,9 @@ export type ChatTurnPanel = ChatPlanPanel &
     | "restoreDraft"
     | "markStopped"
     | "focusInput"
-  >;
+  > &
+  // The question before a book outline: a panel without it (a test double) never asks.
+  Partial<Pick<MapChatPanel, "askBookFirst" | "focusBookAsk">>;
 /** One anchor a pending plan would place (drawn as a dashed dot). */
 export interface ChatPreviewAnchor {
   imageId: string;
@@ -659,6 +661,12 @@ export class MapChatConversation {
         if (!this.ports.closed() && chat.hasTurn(turn)) chat.finish(answer, []);
         return;
       }
+    }
+    // A picture book asked for on a map with no chapters: the question (reader, reading time) comes first, locally. Any other message takes an open question away.
+    if (chat.askBookFirst?.(message, Boolean(again))) {
+      this.ports.relocate();
+      chat.focusBookAsk?.();
+      return;
     }
     // The user speaking ends the continuation that is running, waiting for work or waiting for a plan: the text is a new message.
     const autoOrigin = again?.chain;

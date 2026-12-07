@@ -265,6 +265,9 @@ test('collect snapshots: Markdown context and shared services', async () => {
     // A selected annotated image: its `selectedImage` block and fixed note join the context; the picture itself travels outside the prompt.
     const imageChatContext = buildMapChatContext({ mapTitle: 'Map title', outline: chatOutline, selected: [], references: [], snippets: [], files: [], history: [], selectedImage: { id: 'img1', kind: 'annotated', note: 'Beef cuts', anchors: [{ id: 'anc-1', x: 0.25, y: 0.5, note: 'Ribeye' }], relations: [{ kind: 'related', from: 'anc-1', to: 'n2' }], imageAttached: true } });
     record(`map-chat-image.${tag}`, 'core/map-chat-service.ts buildMapChatPrompt (annotated image selected)', language, buildMapChatPrompt({ language, message: 'Mark the brisket on the picture', context: imageChatContext, model: 'm', reasoning: 'low', today: '2026-01-15' }), MAP_CHAT_SCHEMA);
+    // Packet 7b: a book outline asked for after the reader and reading time were answered carries the size sentence; the same request without an answer is the plain outline-only prompt.
+    const bookLengthContext = buildMapChatContext({ mapTitle: 'Map title', outline: [chatOutline[0]], selected: [], references: [], snippets: [], files: [], activeFile: null, history: [], bookOutline: true, bookLength: { reader: 'Office workers who stay up late', minutes: 30, cards: 5 } });
+    record(`map-chat-book-length.${tag}`, 'core/map-chat-service.ts buildMapChatPrompt (book outline with the reader, 30 minutes and about 5 cards)', language, buildMapChatPrompt({ language, message: 'Make a picture book about sleep', context: bookLengthContext, model: 'm', reasoning: 'low', today: '2026-01-15' }), MAP_CHAT_SCHEMA);
   }
   const { annotateStep } = support.load('experiences/markdown-context/steps/annotate/step.ts', { obsidian: support.obsidian });
   const { batchTargets, batchContext } = support.load('experiences/markdown-context/annotations/model.ts');

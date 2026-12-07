@@ -595,6 +595,7 @@ import {
 import { mapChatSourceMaterial, type MapChatSourceCache } from "../../core/map-chat-sources";
 import { normalizeVaultPath } from "../../core/map-chat-guard";
 import { MapChatFiles } from "../../core/map-chat-files";
+import { outlineSize } from "./map-chat-book-ask";
 import type { MapChatRequest, MapChatResult } from "../../core/map-chat-service";
 import { cardRevision } from "../../core/book-pipeline/machine";
 import { chapterInconsistencies } from "../../core/book-pipeline/consistency";
@@ -22594,7 +22595,9 @@ export class VisualAgentMapView extends ItemView {
     );
   }
   /** The toolbar button and the command: start a picture-book run on this map. */
-  async startBookPipelineFromUi(options: { restart?: boolean } = {}): Promise<void> {
+  async startBookPipelineFromUi(
+    options: { restart?: boolean; prefill?: { reader?: string; minutes: number } } = {}
+  ): Promise<void> {
     const map = this.map;
     if (!this.path || !map) return;
     if (this.isV2BookMap()) {
@@ -22650,6 +22653,7 @@ export class VisualAgentMapView extends ItemView {
       sourceCheck: rootNote?.bookSourceCheck ?? "summary",
       tokenLimit: rootNote?.bookTokenLimit,
       ...(rootNote?.bookReadingMinutes !== undefined ? { readingMinutes: rootNote.bookReadingMinutes } : {}),
+      ...(options.prefill ? { prefill: options.prefill } : {}),
       unit: unitForLanguage(selectionOutputLanguage(settings.language, "")),
       deletedChapterTitles: deletedChapterTitles(
         existing.kind === "usable" ? existing.data.chapters : undefined,
@@ -26041,7 +26045,8 @@ export class VisualAgentMapView extends ItemView {
   private chatHost(): MapChatHost {
     return {
       createEmptyMap: () => this.startBlankMap(),
-      startBook: () => void this.startBookPipelineFromUi(),
+      startBook: prefill => void this.startBookPipelineFromUi(prefill ? { prefill } : {}),
+      hasChapters: () => !!this.map?.nodes.some(node => node.parentId),
       sendUpgrade: text => {
         const chat = this.chat;
         if (!chat || chat.isBusy || this.chatApplying || this.closed) return;
@@ -26602,6 +26607,14 @@ export class VisualAgentMapView extends ItemView {
       history: chat.turns(),
       ...(picture ? { selectedImage: picture.selected } : {}),
       ...(chat.bookOutline ? { bookOutline: true } : {}),
+      ...(chat.bookLengthAnswer
+        ? {
+            bookLength: outlineSize(
+              chat.bookLengthAnswer,
+              unitForLanguage(selectionOutputLanguage(this.plugin.settings.language, ""))
+            )
+          }
+        : {}),
       ...(researchNotes.length ? { researchNotes } : {}),
       ...(mapSources ? { mapSources } : {}),
       ...(otherMapCards.length ? { otherMapCards } : {}),

@@ -6023,7 +6023,9 @@ export class BookPipelineRuns {
         const giveBack = entry.before !== undefined && planSummaryKept(card, entry.wrote);
         // A card without a Summary before the book had no Preview made from one; a Preview the owner wrote always stays.
         const noPreview =
-          giveBack && !summaryText(entry.before ?? "").trim() && !/^preview-auto-hash:[ \t]*["']?manual/m.test(card.raw);
+          giveBack &&
+          !summaryText(entry.before ?? "").trim() &&
+          !/^preview-auto-hash:[ \t]*["']?manual/m.test(card.raw);
         const written = await this.ports.updateNoteGuarded(
           path,
           {

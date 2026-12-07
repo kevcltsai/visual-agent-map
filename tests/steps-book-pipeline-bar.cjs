@@ -1288,7 +1288,7 @@ test('length block: the thin-content line only when planned < requested; the don
   assert.equal(thin({ planned: 45 }).length, 0, 'planned above the request: no line');
   const short = thin({ planned: 10 });
   assert.equal(short.length, 1);
-  assert.equal(short[0].text, '你選 30 分鐘；這張圖的內容約夠 10 分鐘，書會短一些');
+  assert.equal(short[0].text, '你選 30 分鐘；這張圖最多約夠 10 分鐘，內容少時會短很多');
   // done time
   const doneData = (plan = {}) => ({ ...data({}, plan), phase: 'done', status: 'running', planReview: undefined });
   const doneBar = d => draw(bundle.bookBarState(d, undefined, () => undefined));

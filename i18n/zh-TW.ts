@@ -3713,7 +3713,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_len_with_sections_0": "放回來時會連同底下 {0} 節一起回來",
   "ui.book_len_why_fit_section": "為了符合你選的長度，這一節沒放進來",
   "ui.book_len_why_fit_chapter": "為了符合你選的長度，這一章沒放進來",
-  "ui.book_len_thin_0_1": "你選 {0}；這張圖的內容約夠 {1}，書會短一些",
+  "ui.book_len_thin_0_1": "你選 {0}；這張圖最多約夠 {1}，內容少時會短很多",
   "ui.book_bar_read_time_0": "讀完約 {0} 分鐘",
   "ui.book_bar_plan_go": "方向對，開始寫",
   "ui.book_bar_ai_0_1": "AI 修正中 {0}・仍有問題 {1}",

@@ -3709,7 +3709,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.book_len_with_sections_0": "放回来时会连同下面 {0} 节一起回来",
   "ui.book_len_why_fit_section": "为了符合你选的长度，这一节没放进来",
   "ui.book_len_why_fit_chapter": "为了符合你选的长度，这一章没放进来",
-  "ui.book_len_thin_0_1": "你选 {0}；这张图的内容约够 {1}，书会短一些",
+  "ui.book_len_thin_0_1": "你选 {0}；这张图最多约够 {1}，内容少时会短很多",
   "ui.book_bar_read_time_0": "读完约 {0} 分钟",
   "ui.book_bar_plan_go": "方向对，开始写",
   "ui.book_bar_ai_0_1": "AI 修正中 {0}・仍有问题 {1}",

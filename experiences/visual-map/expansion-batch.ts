@@ -125,7 +125,8 @@ export class ShallowExpansionCoordinator {
         changed();
       };
       const worker = async (): Promise<void> => {
-        while (queue.length && !controller.signal.aborted) {
+        // `running` ends the loop too: after a throw outside a card the batch is over and nothing is left to wait for.
+        while (queue.length && !controller.signal.aborted && state.status === "running") {
           // The first card with nothing left to wait for: a card that still waits never holds a slot.
           const ready = queue.findIndex(child => (waits.get(child.path) ?? []).every(path => endedPaths.has(path)));
           if (ready < 0) {

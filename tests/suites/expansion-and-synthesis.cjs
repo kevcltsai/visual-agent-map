@@ -158,6 +158,25 @@ test('after: a waiting card holds no slot; every card with nothing to wait for s
   while (coordinator.isRunning('p')) { release.splice(0).forEach(resolve => resolve()); await new Promise(resolve => setImmediate(resolve)); }
   assert.equal(started.length, ids.length, 'the waiting cards run too');
 });
+test('after: a throw from the redraw while a prerequisite starts ends the batch; the waiting slot does not spin', async () => {
+  const { ShallowExpansionCoordinator } = load('experiences/visual-map/expansion-batch.ts');
+  const coordinator = new ShallowExpansionCoordinator(new Map(), new Map());
+  const listeners = process.listeners('unhandledRejection'), rejected = [];
+  process.removeAllListeners('unhandledRejection');
+  process.on('unhandledRejection', error => rejected.push(error.message));
+  try {
+    let calls = 0;
+    const started = [];
+    await assert.rejects(coordinator.start('p', ['a', 'b'].map(id => ({ id, path: `${id}.md` })), async (child, _signal, accepted) => {
+      started.push(child.id); accepted();
+    }, () => { if (++calls === 2) throw new Error('redraw'); }, undefined, { after: child => (child.id === 'b' ? ['a.md'] : []) }));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual([started, rejected, coordinator.isRunning('p')], [[], ['redraw'], false]);
+  } finally {
+    process.removeAllListeners('unhandledRejection');
+    listeners.forEach(listener => process.on('unhandledRejection', listener));
+  }
+});
 test('after: a stop while cards wait releases them with no further card started and the batch ends stopped', async () => {
   const { coordinator, states } = planned();
   const starts = []; let release;

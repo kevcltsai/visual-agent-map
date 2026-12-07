@@ -315,13 +315,22 @@ export function parseResearchPlan(raw: string, request: ResearchPlanRequest): Re
     if (item.from !== "user" && item.from !== "editor") fail(`assumption #${index + 1} from`);
     if (!name || !assumed) fail(`assumption #${index + 1}`);
     if (item.quote !== undefined && typeof item.quote !== "string") fail(`assumption #${index + 1} quote`);
-    if (!assumptions.some(existing => existing.name === name))
-      assumptions.push({
-        name,
-        value: assumed,
-        from: item.from as "user" | "editor",
-        ...(typeof item.quote === "string" ? { quote: item.quote } : {})
-      });
+    const claim: PlanAssumption = {
+      name,
+      value: assumed,
+      from: item.from as "user" | "editor",
+      ...(typeof item.quote === "string" ? { quote: item.quote } : {})
+    };
+    // With a stored plan every claim counts (a later one may be the user's change): only an identical one is dropped.
+    // A first plan keeps the first assumption of a name.
+    const same = (existing: PlanAssumption): boolean =>
+      request.existing
+        ? existing.name === name &&
+          existing.value === assumed &&
+          existing.from === claim.from &&
+          existing.quote === claim.quote
+        : existing.name === name;
+    if (!assumptions.some(same)) assumptions.push(claim);
   });
 
   const figures: PlanFigure[] = [];

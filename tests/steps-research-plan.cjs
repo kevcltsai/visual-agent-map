@@ -739,3 +739,21 @@ test('the planner reads longer summaries than the structure review, shorter agai
   assert.ok(size(45) > 300 && size(45) < 400);
   assert.ok(size(300) >= 240 && size(300) <= 241);
 });
+
+// ---- review round 12: with a stored plan every claim of a reply is kept (only an identical one is dropped); a first plan keeps the first of a name ----
+const withExisting = () => request({ existing: { assumptions: [{ name: 'Rate', value: '5%', from: 'user' }], figures: [], userCommon: [], cards: [] } });
+const claimsOf = list => goodPlan({ assumptions: list });
+test('R12-1: a request with a stored plan keeps a later claim of the same name; only an identical claim is dropped', () => {
+  const list = [
+    { name: 'Rate', value: '5%', from: 'user', quote: '' },
+    { name: 'Rate', value: '9%', from: 'user', quote: 'Rate goes to 9%' },
+    { name: 'Rate', value: '9%', from: 'user', quote: 'Rate goes to 9%' },
+    { name: 'Rate', value: '9%', from: 'editor', quote: 'Rate goes to 9%' },
+    { name: 'Rate', value: '8%', from: 'user', quote: 'Rate goes to 9%' }
+  ];
+  assert.deepEqual(plain(parse(claimsOf(list), withExisting()).assumptions), [list[0], list[1], list[3], list[4]]);
+});
+test('R12-1: a first plan (no stored plan) keeps the first assumption of a name, as before', () => {
+  const list = [{ name: 'Rate', value: '5%', from: 'user' }, { name: 'Rate', value: '9%', from: 'user' }];
+  assert.deepEqual(plain(parse(claimsOf(list)).assumptions), [list[0]]);
+});

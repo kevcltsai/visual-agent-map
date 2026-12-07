@@ -644,18 +644,38 @@ test('R10-6: with more than one tree each setting carries the title of its top c
 const claim = (name, value, quote, from = 'user') => ({ name, value, from, quote });
 const planOf = (...claims) => goodPlan({ assumptions: claims });
 /** One run over in-memory notes; `during` edits the notes while the plan is being made, `gone` hides the root after planning, `refuse` makes the root's write fail. */
-async function caseRun({ files, requirements, claims, during, gone = false, refuse = false, signal }) {
+async function caseRun({ files, requirements, claims, during, gone = false, refuse = false, signal, laterRead }) {
   const store = new Map(Object.entries(files));
   let hidden = false;
+  let reads = 0;
   const ports = {
     names,
-    read: id => { const lines = store.get(id); return hidden && id === 'r' ? { kind: 'none' } : lines ? { kind: 'one', lines } : { kind: 'none' }; },
+    read: id => {
+      if (hidden && id === 'r') return laterRead && reads++ > 0 ? { kind: 'ambiguous' } : { kind: 'none' };
+      const lines = store.get(id);
+      return lines ? { kind: 'one', lines } : { kind: 'none' };
+    },
     write: (id, edit) => { if (refuse && id === 'r') return false; store.set(id, edit(store.get(id) ?? [])); }
   };
-  const service = fakeService(() => { during?.(store); hidden = gone; return planOf(...claims); });
+  // The reply goes through the real parser, with the request the service would have sent (a quote only when a stored plan exists).
+  let parsedClaims = [];
+  const service = fakeService(request => {
+    during?.(store);
+    hidden = gone;
+    const codes = S.planCodes(request.nodes).codeOf;
+    const reply = {
+      assumptions: claims.map(item => (request.existing ? item : { name: item.name, value: item.value, from: item.from })),
+      figures: [],
+      common: '',
+      cards: request.nodes.filter(node => node.role !== 'outside').map(node => ({ id: codes.get(node.id), question: 'Q', points: ['p1', 'p2'], needs: [], ask: '', links: [] }))
+    };
+    const plan = S.parseResearchPlan(JSON.stringify(reply), request);
+    parsedClaims = plan.assumptions;
+    return plan;
+  });
   const session = await S.planBatchTrees(service, { nodes: tree, describe, modes: modesOf('a', 'b'), requirements, userWords: [], base, blocks: ports }, signal ?? new AbortController().signal);
   const brief = briefOf(session, 'a').split('\n').filter(line => /^- /.test(line) && !/p1|p2/.test(line));
-  return { store, session, brief, entries: plain(session.settings) };
+  return { store, session, brief, entries: plain(session.settings), parsedClaims: plain(parsedClaims) };
 }
 const kind = entry => (entry.missing ? 'missing' : entry.added ? 'added' : S.settingTaken(entry) ? 'changed' : 'kept');
 const ROUND11 = [
@@ -663,8 +683,8 @@ const ROUND11 = [
     [['Seat', 'changed', '30', '20', '30'], ['Seat', 'kept', '40', '20', '30']], ['> - Seat: 30']],
   ['b: Seat and seat, another setting stored', { r: rootWith('> - Other: 1') }, 'seat 30 seat 40', [claim('Seat', '30', 'seat 30'), claim('seat', '40', 'seat 40')], {},
     [['Seat', 'added', '30', '', '30'], ['Seat', 'kept', '40', '', '30']], ['> - Other: 1', '> - Seat: 30']],
-  ['c: a stored value restated unchanged next to a new one', { r: rootWith('> - Seat: 20') }, 'seat 30', [claim('Seat', '20', ''), claim('seat', '30', 'seat 30')], {},
-    [['Seat', 'kept', '20', '20', '30'], ['Seat', 'changed', '30', '20', '30']], ['> - Seat: 30']],
+  ['c: a stored value restated without a quote next to the quoted change shows only the change (R12-4)', { r: rootWith('> - Seat: 20') }, 'seat 30', [claim('Seat', '20', ''), claim('seat', '30', 'seat 30')], {},
+    [['Seat', 'changed', '30', '20', '30']], ['> - Seat: 30']],
   ['d: a name with a colon is the stored name with a space', { r: rootWith('> - Area shop: 20') }, 'area 30', [claim('Area: shop', '30', 'area 30')], {},
     [['Area shop', 'changed', '30', '20', '30']], ['> - Area shop: 30']],
   ['e: a new setting whose name has a colon', { r: rootWith('> - Other: 1') }, 'area 30', [claim('Area: shop', '30', 'area 30')], {},
@@ -728,37 +748,105 @@ test('R11-3: a stop while the root is written and that write is refused: the new
   );
 });
 
+// ---- review round 12: the parser keeps every claim of a reply that has a stored plan; the three line forms; one mark; one entry per change ----
+const RATE_Q = 'Rate goes to 9%';
+const rate = (lines, claims, requirements = `${RATE_Q} please`, extra = {}) =>
+  caseRun({ files: { r: rootWith(...lines), a: blockOf(goodPlan(), 'a'), b: blockOf(goodPlan(), 'b') }, requirements, claims, ...extra });
+const summary = out => out.entries.map(entry => [kind(entry), entry.wanted, entry.was, entry.used]);
+
+test('R12-1: a stored value restated without a quote and then changed with a quote: the change is made and shown, the restatement is not', async () => {
+  const out = await rate(['> - Rate: 5%'], [claim('Rate', '5%', ''), claim('Rate', '9%', RATE_Q)]);
+  deepEqual(settingLinesOf(out), ['> - Rate: 9%']);
+  deepEqual(summary(out), [['changed', '9%', '5%', '9%']]);
+  assert.ok(out.brief.includes('- Rate: 9%'));
+});
+test('R12-1: the same with an editor restatement first and a stored assumption line', async () => {
+  const out = await rate(['> - Rate: 5% (assumption)'], [claim('Rate', '5%', '', 'editor'), claim('Rate', '9%', RATE_Q)]);
+  deepEqual(settingLinesOf(out), ['> - Rate: 9%']);
+  deepEqual(summary(out), [['changed', '9%', '5%', '9%']]);
+});
+test('R12-1: a new setting listed twice, unquoted 5% and then quoted 9%: the first line is written, the quoted change is shown as not taken', async () => {
+  const out = await rate(['> - Other: 1'], [claim('Rate', '5%', ''), claim('Rate', '9%', RATE_Q)]);
+  deepEqual(settingLinesOf(out), ['> - Rate: 5%']);
+  deepEqual(summary(out), [['kept', '9%', '', '5%']]);
+  assert.ok(out.brief.includes('- Rate: 5%'));
+});
+test('R12-1: two quoted values for one name: the first is used, the second is shown as not used', async () => {
+  const out = await rate(['> - Rate: 5%'], [claim('Rate', '9%', RATE_Q), claim('Rate', '8%', 'Rate goes to 8%')], `${RATE_Q} or Rate goes to 8%`);
+  deepEqual(settingLinesOf(out), ['> - Rate: 9%']);
+  deepEqual(summary(out), [['changed', '9%', '5%', '9%'], ['kept', '8%', '5%', '9%']]);
+});
+const settingLinesOf = out => out.store.get('r').filter(line => /Rate/.test(line));
+
+test('R12-2: a stored line with the colon inside the emphasis is read without it, and a replacement changes only the value', async () => {
+  for (const [line, expected] of [['> - **Rate:** 5%', '> - **Rate:** 9%'], ['> - __Rate:__ 5%', '> - __Rate:__ 9%'], ['> - **Rate：** 5%', '> - **Rate：** 9%'], ['> - **Rate**: 5%', '> - **Rate**: 9%']]) {
+    const out = await rate([line], [claim('Rate', '9%', RATE_Q)]);
+    deepEqual(settingLinesOf(out), [expected], line);
+    deepEqual(summary(out), [['changed', '9%', '5%', '9%']], line);
+  }
+  const parsedBlock = S.parsePlanBlock(rootWith('> - **Rate:** 5%'), names.resolve);
+  deepEqual(parsedBlock.assumptions.map(item => [item.name, item.value]), [['Rate', '5%']]);
+});
+
+test('R12-3: a value that already ends in the assumption mark is written with the mark once, and the notice says it was taken', async () => {
+  const out = await rate(['> - Other: 1'], [claim('Rate', '30（假設）', RATE_Q, 'editor'), claim('Area', '20 (assumption)', RATE_Q, 'editor')]);
+  deepEqual(out.store.get('r').filter(line => /Rate|Area/.test(line)), ['> - Rate: 30 (assumption)', '> - Area: 20 (assumption)']);
+  deepEqual(summary(out), [['added', '30', '', '30'], ['added', '20', '', '20']]);
+  const replaced = await rate(['> - Rate: 5%'], [claim('Rate', '9%（假設）', RATE_Q)]);
+  deepEqual(settingLinesOf(replaced), ['> - Rate: 9%']);
+  deepEqual(summary(replaced), [['changed', '9%', '5%', '9%']]);
+});
+
+test('R12-5: a root that reads as none after a failed save and later as two blocks falls back to the block from before planning', async () => {
+  const out = await rate(['> - Rate: 5%'], [claim('Rate', '9%', '')], 'x', { gone: true, refuse: true, laterRead: true });
+  assert.ok(out.brief.includes('- Rate: 5%'));
+  assert.ok(!out.brief.some(line => /9%/.test(line)));
+  deepEqual(out.session.unsaved, ['r']);
+});
+
 // ---- a property test with a fixed seed: whatever the names, edits, failed saves, quotes and claims, every claim is answered once and the answers are true ----
+// The reply goes through the real parser. The test's own statements of "the same setting" and "the same value" follow.
 function rng(seed) {
   let state = seed >>> 0;
   return () => { state = (state + 0x6d2b79f5) >>> 0; let t = state; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
-// The test's own key: the independent statement of "the same setting".
 const keyOf = name => name.normalize('NFKC').replace(/[:：]/g, ' ').replace(/\s+/g, '').replace(/^[*_`~]+|[*_`~]+$/g, '').toLowerCase();
-const BASES = [['Seat', 'Seats'], ['Rate yearly', 'Rate'], ['Area'], ['Staff count']];
-const VALUES = ['20', '25', '30', '40', '9%', '20 ping'];
-test('R11-1 property: every covered claim has exactly one entry and each entry is true against the note and the brief (seed 11, 3000 cases)', async () => {
-  const next = rng(11);
+const valueOf = value => value.normalize('NFKC').replace(/\s+/g, '').replace(/\((?:假設|assumption)\)$/i, '');
+// A claim's value is written as a line reads back, so its bare emphasis goes; a stored value is the user's and keeps it.
+const claimValue = value => valueOf(value.replace(/^\*\*(.*)\*\*$/, '$1'));
+const BASES = [['Seat', 'Seats'], ['Rate yearly', 'Rate'], ['Area'], ['Staff count'], ['坪數', '坪數 店面'], ['人力', '人力配置']];
+const VALUES = ['20', '25', '30', '40', '9%', '20 ping', '30坪', '**30**', '30（假設）', '３０'];
+const wide = text => text.replace(/[A-Za-z0-9]/g, ch => String.fromCharCode(ch.charCodeAt(0) + 0xfee0));
+test('R11-1 property: every covered claim has exactly one entry and each entry is true against the note and the brief (seed 12, 4000 cases, replies through the real parser)', async () => {
+  const next = rng(12);
   const pick = list => list[Math.floor(next() * list.length)];
   const chance = p => next() < p;
   const variantOf = name => {
     let text = name;
     if (chance(0.3)) text = text.toUpperCase();
     if (chance(0.3)) text = text.replace(' ', '  ');
+    if (chance(0.15)) text = wide(text);
     if (chance(0.25)) text = `**${text}**`;
     return text;
   };
-  const seen = { changed: 0, kept: 0, added: 0, missing: 0, owed: 0, unsaved: 0 };
-  for (let index = 0; index < 3000; index++) {
+  const lineOf = item => (item.style === 'inside' ? `> - **${item.name}:** ${item.value}` : `> - ${item.name}: ${item.value}`);
+  const seen = { changed: 0, kept: 0, added: 0, unsaved: 0, duplicates: 0, owed: 0 };
+  for (let index = 0; index < 4000; index++) {
     const names = pick(BASES);
     const stored = [];
-    for (const base of names) if (chance(0.7)) stored.push({ name: variantOf(base), value: pick(VALUES) });
-    const lineOf = item => `> - ${item.name}: ${item.value}`;
+    for (const base of names) if (chance(0.7)) {
+      const bare = base.replace(/\s+/g, ' ');
+      stored.push(chance(0.2) ? { name: bare, value: pick(VALUES), style: 'inside' } : { name: variantOf(base), value: pick(VALUES) });
+    }
     const before = rootWith(...stored.map(lineOf));
-    // claims
     const claims = [];
     const quotes = [];
-    for (let n = 1 + Math.floor(next() * 3); n > 0; n--) {
+    for (let n = 1 + Math.floor(next() * 4); n > 0; n--) {
+      if (claims.length && chance(0.25)) {
+        const again = claims[Math.floor(next() * claims.length)];
+        claims.push(chance(0.4) ? { ...again } : { ...again, value: pick(VALUES), quote: chance(0.5) ? again.quote : '' });
+        continue;
+      }
       const base = pick(names);
       const name = chance(0.2) && base.includes(' ') ? base.replace(' ', ': ') : variantOf(base);
       const value = pick(VALUES);
@@ -768,17 +856,17 @@ test('R11-1 property: every covered claim has exactly one entry and each entry i
       claims.push(claim(name, value, quote, chance(0.8) ? 'user' : 'editor'));
     }
     const requirements = quotes.length ? `please ${quotes.join(' and ')} thanks` : 'something else';
-    // what the user does while the plan is made
     const edit = pick(['none', 'none', 'bold', 'value', 'delete', 'add', 'unrelated']);
     let atWrite = stored.map(item => ({ ...item }));
     const during = store => {
-      if (edit === 'none' || !stored.length) { if (edit === 'unrelated') { atWrite.push({ name: 'Zeta', value: '1' }); store.set('r', rootWith(...atWrite.map(lineOf))); } return; }
-      if (edit === 'bold') atWrite[0] = { ...atWrite[0], name: atWrite[0].name.startsWith('**') ? atWrite[0].name : `**${atWrite[0].name}**` };
-      else if (edit === 'value') atWrite[0] = { ...atWrite[0], value: pick(VALUES) };
+      if (edit === 'none' || (!stored.length && edit !== 'unrelated' && edit !== 'add')) return;
+      if (edit === 'bold' && atWrite[0]) atWrite[0] = { ...atWrite[0], style: undefined, name: atWrite[0].name.startsWith('**') ? atWrite[0].name : `**${atWrite[0].name}**` };
+      else if (edit === 'value' && atWrite[0]) atWrite[0] = { ...atWrite[0], value: pick(VALUES) };
       else if (edit === 'delete') atWrite = atWrite.slice(1);
-      else if (edit === 'add') atWrite.push({ name: variantOf(pick(names)), value: pick(VALUES) });
-      else atWrite.push({ name: 'Zeta', value: '1' });
-      if (edit === 'add' && atWrite.length > 1 && atWrite.slice(0, -1).some(item => keyOf(item.name) === keyOf(atWrite[atWrite.length - 1].name))) atWrite.pop();
+      else if (edit === 'add') {
+        const added = { name: variantOf(pick(names)), value: pick(VALUES) };
+        if (!atWrite.some(item => keyOf(item.name) === keyOf(added.name))) atWrite.push(added);
+      } else if (edit === 'unrelated') atWrite.push({ name: 'Zeta', value: '1' });
       store.set('r', rootWith(...atWrite.map(lineOf)));
     };
     const refuse = chance(0.25);
@@ -786,14 +874,18 @@ test('R11-1 property: every covered claim has exactly one entry and each entry i
     const label = `case ${index}: ${JSON.stringify({ stored, claims, requirements, edit, refuse, gone })}`;
     const files = stored.length || chance(0.5) ? { r: before, a: blockOf(goodPlan(), 'a'), b: blockOf(goodPlan(), 'b') } : { a: blockOf(goodPlan(), 'a'), b: blockOf(goodPlan(), 'b') };
     const out = await caseRun({ files, requirements, claims, during, refuse, gone });
-    const valueOfBrief = key => out.brief.map(line => /^- (.*?)[:：] ?(.*)$/.exec(line)).filter(found => found && keyOf(found[1]) === key).map(found => found[2].replace(/^based on (.*) \(assumption\)$/, '$1'));
+    const parsed = out.parsedClaims;
+    if (parsed.length < claims.length) seen.duplicates++;
+    const briefValues = key => out.brief.map(line => /^- (.*?)[:：] ?(.*)$/.exec(line)).filter(found => found && keyOf(found[1]) === key).map(found => found[2].replace(/^based on (.*) \(assumption\)$/, '$1'));
     const hadBlock = !!files.r;
-    // the claims the rule covers, and the ones answered by what was and still is the only stored value
-    const owed = claims.filter(item => {
+    const owed = parsed.filter(item => {
       const key = keyOf(item.name);
       const was = hadBlock ? stored.filter(line => keyOf(line.name) === key) : [];
       if (!item.quote && !(item.from === 'user' && was.length)) return false;
-      return !(was.length === 1 && was[0].value === item.value && valueOfBrief(key).includes(item.value));
+      const wantedValue = claimValue(item.value);
+      const restated = !item.quote && was.some(line => valueOf(line.value) === wantedValue);
+      if (restated && parsed.some(other => other !== item && keyOf(other.name) === key && other.quote && claimValue(other.value) !== wantedValue)) return false;
+      return !(was.length === 1 && valueOf(was[0].value) === wantedValue && briefValues(key).some(value => valueOf(value) === wantedValue));
     });
     for (const entry of out.entries) seen[kind(entry)]++;
     seen.owed += owed.length;
@@ -802,27 +894,21 @@ test('R11-1 property: every covered claim has exactly one entry and each entry i
     out.entries.forEach((entry, at) => {
       const key = keyOf(owed[at].name);
       assert.equal(keyOf(entry.name), key, `${label}: entry ${at} answers its claim`);
-      const inUse = valueOfBrief(key);
+      const inUse = briefValues(key);
       if (kind(entry) === 'missing') assert.deepEqual(inUse, [], `${label}: missing`);
       else if (kind(entry) === 'kept') {
-        assert.ok(!inUse.includes(entry.wanted) || inUse.length > 1, `${label}: a kept entry has not the new value in the brief`);
-        assert.equal(inUse.join(' / '), entry.used, `${label}: kept shows the value in use`);
-      } else assert.ok(inUse.length === 1 && inUse[0] === entry.wanted, `${label}: ${kind(entry)} has the new value in the brief`);
+        assert.ok(!inUse.some(value => valueOf(value) === valueOf(entry.wanted)) || inUse.length > 1, `${label}: a kept entry has not the new value in the brief`);
+        assert.equal(inUse.map(valueOf).join(' / '), entry.used.split(' / ').map(valueOf).join(' / '), `${label}: kept shows the value in use`);
+      } else assert.ok(inUse.length === 1 && valueOf(inUse[0]) === valueOf(entry.wanted), `${label}: ${kind(entry)} has the new value in the brief`);
     });
-    // no stored value changes without a valid quote, and the user's lines stay
-    const validFor = key => claims.some(item => keyOf(item.name) === key && item.from === 'user' && item.quote && requirements.replace(/\s/g, '').includes(item.quote.replace(/\s/g, '')));
+    const validFor = key => parsed.some(item => keyOf(item.name) === key && item.from === 'user' && item.quote && requirements.replace(/\s/g, '').includes(item.quote.replace(/\s/g, '')));
     const written = refuse ? undefined : out.store.get('r');
-    const atEnd = gone ? before : hadBlock ? rootWith(...atWrite.map(lineOf)) : [];
     for (const item of hadBlock ? (gone ? stored : atWrite) : []) {
       const key = keyOf(item.name);
-      const used = valueOfBrief(key);
-      if (!validFor(key)) assert.ok(used.includes(item.value), `${label}: ${item.name}: ${item.value} is replaced without a valid quote`);
-      if (written && !validFor(key)) assert.ok(written.includes(lineOf(item)), `${label}: the line ${lineOf(item)} is not there byte for byte`);
-    }
-    if (written && hadBlock) for (const line of atEnd) if (!/^> (\[!|\*\*)/.test(line)) {
-      const found = /^> - (.*?): (.*)$/.exec(line);
-      if (!found || !validFor(keyOf(found[1]))) assert.ok(written.includes(line), `${label}: ${line} stays byte for byte`);
+      if (validFor(key)) continue;
+      assert.ok(briefValues(key).some(value => valueOf(value) === valueOf(item.value)), `${label}: ${item.name}: ${item.value} is replaced without a valid quote`);
+      if (written) assert.ok(written.includes(lineOf(item)), `${label}: the line ${lineOf(item)} is not there byte for byte`);
     }
   }
-  for (const name of ['changed', 'kept', 'added', 'unsaved']) assert.ok(seen[name] >= 100, `the generator reaches ${name}: ${seen[name]}`);
+  for (const name of ['changed', 'kept', 'added', 'unsaved', 'duplicates']) assert.ok(seen[name] >= 100, `the generator reaches ${name}: ${seen[name]}`);
 });

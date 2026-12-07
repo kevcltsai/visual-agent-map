@@ -90,12 +90,19 @@ export interface ParsedPlanBlock {
 }
 
 const colon = /[:：]/;
+/** A name with the colon inside the emphasis: `**Rate:** 5%` or `__Rate：__ 5%`. */
+const EMPHASISED = /^(\*\*|__)([^:：]*?[^:：*_\s])[:：]\1\s*(.*)$/;
+/** The start of a written assumption line up to where its value begins (bullet, name, colon and the spaces after). */
+const LINE_HEAD = /^(\s*>?\s*(?:[-*+]\s+)?(?:(?:\*\*|__)[^:：]*?[^:：*_\s][:：](?:\*\*|__)|[^:：]*?[:：])\s*)/;
 function parseAssumption(text: string): PlanAssumption | undefined {
+  const emphasised = EMPHASISED.exec(text);
   const at = text.search(colon);
-  if (at < 0) return undefined;
+  if (!emphasised && at < 0) return undefined;
   const editor = SUFFIX.test(text);
-  const name = cleanPlanField(text.slice(0, at), 80);
-  const value = cleanPlanField(text.slice(at + 1).replace(SUFFIX, ""));
+  const rawName = emphasised ? emphasised[2] : text.slice(0, at);
+  const rawValue = emphasised ? emphasised[3] : text.slice(at + 1);
+  const name = cleanPlanField(rawName, 80);
+  const value = cleanPlanField(rawValue.replace(SUFFIX, ""));
   return name && value ? { name, value, from: editor ? "editor" : "user" } : undefined;
 }
 
@@ -326,6 +333,19 @@ export function settingEntries(
     if (compact(claim.quote ?? "") === "" && !(claim.from === "user" && was.length)) return [];
     const wanted = settingValue(claim.value) || cleanPlanField(claim.value);
     const same = (item: PlanAssumption): boolean => compact(item.value) === compact(wanted);
+    // A restatement of the stored value with no quote, next to a quoted change of the same setting in this reply: only the change is shown.
+    const restated = compact(claim.quote ?? "") === "" && was.some(same);
+    if (
+      restated &&
+      claims.some(
+        other =>
+          other !== claim &&
+          nameKey(other.name) === nameKey(claim.name) &&
+          compact(other.quote ?? "") !== "" &&
+          compact(settingValue(other.value) || other.value) !== compact(wanted)
+      )
+    )
+      return [];
     if (was.length === 1 && same(was[0]) && now.some(same)) return [];
     const entry = {
       name: (now[0] ?? was[0])?.name ?? claim.name,
@@ -398,8 +418,8 @@ export function mergePlanBlock(
           item.section === "shared" && !item.header ? parseAssumption(item.text.replace(BULLET, "")) : undefined;
         return found?.name === now.name && found.value === now.value && found.from === now.from;
       });
-      const edited = at && /^(\s*>?\s*(?:[-*+]\s+)?[^:：]*?[:：]\s*)/.exec(out[at.index]);
-      if (at && edited) out[at.index] = `${edited[1]}${lineText(wanted.value)}`;
+      const edited = at && LINE_HEAD.exec(out[at.index]);
+      if (at && edited) out[at.index] = `${edited[1]}${value}`;
     }
     if (!has("shared")) insert("shared", [], false);
     const known = new Set(parsed().assumptions.map(item => nameKey(item.name)));
@@ -412,7 +432,8 @@ export function mergePlanBlock(
       })
       .map(item => {
         const name = lineText(item.name.replace(/[:：]/g, " "));
-        const value = lineText(item.value);
+        // The value as a line reads back: one assumption mark at most, written by the line itself.
+        const value = settingValue(item.value) || lineText(item.value);
         return item.from === "editor"
           ? translateNote(options.language, "note.research_plan_line_assumed", name, value, labels("assumed"))
           : translateNote(options.language, "note.research_plan_line", name, value);

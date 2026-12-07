@@ -179,6 +179,8 @@ export interface MapChatSelectedImage {
   /** "annotated" has anchors and relations the reply may act on; "plain" is an ordinary image: nothing on it may be changed. */
   kind: "annotated" | "plain";
   note?: string;
+  /** The topic that stands for this picture (its image root), when it has one. */
+  topicId?: string;
   anchors?: { id: string; x: number; y: number; note?: string }[];
   /** Anchor relations as stored on the image: `from` and `to` are an anchor id and a topic id in either order. */
   relations?: { kind: TopicRelationKind; from: string; to: string; description?: string }[];
@@ -193,6 +195,7 @@ export interface MapChatImageScope {
   kind: "annotated" | "plain";
   anchorIds: string[];
   relations: { from: string; to: string }[];
+  topicId?: string;
   /** The picture file's path at selection time (never sent to the model). */
   path?: string;
 }
@@ -566,6 +569,7 @@ function imageParts(image: MapChatSelectedImage): {
       id: image.id,
       kind: "annotated-image",
       note: clip(image.note ?? "", IMAGE_NOTE_LIMIT),
+      ...(image.topicId ? { topicId: image.topicId } : {}),
       anchors,
       relations,
       imageAttached: image.imageAttached
@@ -576,6 +580,7 @@ function imageParts(image: MapChatSelectedImage): {
       kind: "annotated",
       anchorIds: anchors.map(anchor => anchor.id),
       relations: relations.map(link => ({ from: link.from, to: link.to })),
+      ...(image.topicId ? { topicId: image.topicId } : {}),
       ...(image.path ? { path: image.path } : {})
     }
   };

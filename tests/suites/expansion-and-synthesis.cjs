@@ -1299,6 +1299,62 @@ integrationTest('final question: a card in its support gets one premise line (ti
   await reload(); f.view.notes.get(f.parent.id).topicKind = 'conclusion';
   assert.equal(f.view.finalPremiseLine(f.parent), '');
 });
+// Image root: a picture's root topic keeps the purpose the picture was opened for; the cards below it work within it.
+async function imageRootFixture(purpose = 'Teach me the back muscles for rowing') {
+  const f = await subtreeFixture();
+  const map = f.view.map;
+  const elsewhere = await f.repo.createNote('Elsewhere', 'model-a', map, f.view.path, 'workspace'); map.nodes.push(elsewhere);
+  map.canvasItems = [{ id: 'img1', kind: 'annotated-image', path: 'a.png', x: 0, y: 0, w: 200, h: 100, anchors: [], topicId: f.parent.id }];
+  await f.repo.saveMap(f.view.path, map);
+  await f.repo.updateNote(f.parent.path, { prompt: purpose });
+  f.view.notes = new Map(await Promise.all(map.nodes.map(async item => [item.id, await f.repo.readNote(item.path)])));
+  const real = Object.getPrototypeOf(f.view);
+  const both = async node => [await real.ancestorContext.call(f.view, node, 'en'), await real.ancestorPathContext.call(f.view, node)];
+  return { ...f, elsewhere, both };
+}
+integrationTest('image root: a card below the picture (part, then topic) gets the whole title path and the purpose line in both ancestor contexts; a card outside the picture and a book map get none', async () => {
+  const f = await imageRootFixture();
+  for (const text of await f.both(f.grand)) {
+    assert.match(text, /- Parent/); assert.match(text, /- Child/);
+    assert.match(text, /Teach me the back muscles for rowing/, text);
+    assert.equal(text.split('\n').filter(line => line.startsWith('- (final question')).length, 1, 'one purpose line');
+  }
+  for (const text of await f.both(f.elsewhere)) assert.doesNotMatch(text, /Teach me|final question/, 'a card outside the picture');
+  for (const text of await f.both(f.parent)) assert.doesNotMatch(text, /Teach me/, 'the root itself carries it in its own note, not as a premise');
+  f.view.map.bookPipeline = {};
+  for (const text of await f.both(f.grand)) assert.doesNotMatch(text, /Teach me/, 'a book map is left alone');
+});
+integrationTest('image root: with a final question that covers the card, its premise wins as before; the purpose is only the fallback', async () => {
+  const f = await imageRootFixture();
+  const map = f.view.map;
+  const question = await f.repo.createNote('Which muscle first?', 'model-a', map, f.view.path, 'workspace'); map.nodes.push(question);
+  await f.repo.saveMap(f.view.path, map);
+  await f.repo.updateNote(question.path, { prompt: 'Budget 1M.' });
+  f.view.notes = new Map(await Promise.all(map.nodes.map(async item => [item.id, await f.repo.readNote(item.path)])));
+  f.view.notes.get(question.id).topicKind = 'conclusion';
+  const line = f.view.finalPremiseLine(f.grand);
+  assert.match(line, /Budget 1M\./); assert.doesNotMatch(line, /Teach me/);
+  assert.match(f.view.finalPremiseLine(f.elsewhere), /Budget 1M\./, 'a card outside the picture still gets the question as before');
+});
+integrationTest('image root: an outline request of a part carries the purpose as the final question; a map with bookPipeline does not', async () => {
+  const f = await imageRootFixture();
+  assert.match(f.view.outlinePlace(f.child).finalQuestion, /^Parent: Teach me the back muscles for rowing$/);
+  assert.deepEqual(plain(f.view.outlinePlace(f.child).path), ['Parent']);
+  assert.equal(f.view.outlinePlace(f.elsewhere).finalQuestion, undefined);
+  f.view.map.bookPipeline = {};
+  assert.equal(f.view.outlinePlace(f.child).finalQuestion, undefined);
+});
+integrationTest('image root: integrating the root puts the purpose in front of the direction or the default task; an ordinary card keeps the default task', async () => {
+  const f = await imageRootFixture();
+  await f.view.integrateChildren(f.parent, f.options(), '', () => {}, m => assert.fail(m));
+  assert.ok(/^Teach me the back muscles for rowing\n\n\S/.test(f.contexts[0].task), f.contexts[0].task);
+  await f.view.integrateChildren(f.parent, f.options(), 'Compare the muscles', () => {}, m => assert.fail(m));
+  assert.equal(f.contexts[1].task, 'Teach me the back muscles for rowing\n\nCompare the muscles');
+  const g = await imageRootFixture();
+  g.view.map.canvasItems = [];
+  await g.view.integrateChildren(g.parent, g.options(), '', () => {}, m => assert.fail(m));
+  assert.doesNotMatch(g.contexts[0].task, /Teach me/);
+});
 integrationTest('a one-level subtree sends no outline; the direct subtopics travel as before', async () => {
   const f = await backgroundSynthesisFixture(async () => f.draftResult);
   await f.view.integrateChildren(f.parent, f.options(), 'Integrate', () => {}, m => assert.fail(m));

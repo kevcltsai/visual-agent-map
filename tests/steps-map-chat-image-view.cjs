@@ -779,6 +779,7 @@ test('F-b M2 (counter-example): a pending plan keeps its dots when the picture s
 
 // ---- P5 (image centre layout): a reply that links new top-level topics to anchors makes a ring ----
 const replayRing = require('./support-replay.cjs').load('experiences/visual-map/image-ring.ts');
+const replayRoot = require('./support-replay.cjs').load('experiences/visual-map/image-root.ts');
 const topChild = (ref, title = ref) => ({ kind: 'add_child', parentId: '', title, ref });
 const fresh = (h, before) => h.view.map.nodes.filter(n => !before.has(n.id));
 const relationsOf = async h => ((await h.image()).relations ?? []);
@@ -1410,4 +1411,76 @@ test('A4 retry: the two retryable codes give the message the existing retry butt
   assert.match(check, /check-timeout/);
   assert.match(check, /check-failed/);
   assert.doesNotMatch(check, /none-fits/);
+});
+
+// ---- image root: the picture is a root topic, its parts are its children, the purpose stays on the root ----
+const rootActions = (extra = {}, count = 3) => [
+  { kind: 'add_child', parentId: '', title: 'Back muscles', summary: '', ref: 'root', imageId: 'img1', question: 'WRITTEN BY THE MODEL', ...extra },
+  ...Array.from({ length: count }, (_, i) => `t${i + 1}`).map(ref => ({ kind: 'add_child', parentId: 'new:root', title: `Part ${ref}`, summary: '', ref })),
+  addAnchor('p1', 0.2, 0.3, 'one'), addAnchor('p2', 0.7, 0.3, 'two'),
+  link('anchor:p1', 'new:t1'), link('anchor:p2', 'new:t2')
+];
+const PURPOSE = 'Teach me the back muscles for rowing';
+const applyRoot = (h, actions = rootActions(), message = PURPOSE) => h.view.applyMapChatActions({ actions, rejected: [], message }, { mdHashes: {}, topicHashes: {} });
+
+test('image root: a reply with the picture card, three parts (one without an anchor), anchors and links makes one root with the parts as children, the purpose on the root, docked and a clean ring', async () => {
+  const h = await harness();
+  const before = new Set(h.view.map.nodes.map(n => n.id));
+  const lines = await applyRoot(h);
+  assert.ok(lines.every(l => l.status === 'done'), JSON.stringify(lines));
+  const made = fresh(h, before);
+  assert.equal(made.length, 4);
+  const image = await h.image();
+  const root = made.find(n => n.id === image.topicId);
+  assert.ok(root, 'image.topicId is the root');
+  assert.equal(made.filter(n => n.parentId === null).length, 1, 'one root node');
+  assert.equal(root.parentId, null);
+  const parts = made.filter(n => n.parentId === root.id);
+  assert.equal(parts.length, 3, 'the parts are its children');
+  assert.equal(h.view.notes.get(root.id).prompt, PURPOSE, 'the purpose is the user\'s own message');
+  assert.ok(!JSON.stringify(plain(h.view.notes.get(root.id))).includes('WRITTEN BY THE MODEL'), 'never what the model wrote');
+  const bar = replayRoot.imageRootBar(image);
+  assert.deepEqual([root.x, root.y], [bar.x, bar.y], 'the root is docked on the picture');
+  const imageBox = { x: image.x, y: image.y, w: image.w, h: image.h };
+  const members = replayRing.ringMembers(h.view.map.canvasItems, h.view.map.nodes);
+  assert.deepEqual(plain(members.map(m => m.topicId).sort()), plain(parts.map(n => n.id).sort()), 'every part is a ring member, the root is not');
+  for (const part of parts) assert.ok(!hitBox(boxOf(h, part), imageBox), 'a part does not cover the picture');
+  const cards = members.map(m => { const n = h.view.map.nodes.find(x => x.id === m.topicId); return { id: n.id, x: n.x, y: n.y, w: n.width ?? 280, h: h.view.cardHeightOf(n.id) ?? 120, anchorX: m.x, anchorY: m.y }; });
+  assert.deepEqual(plain(replayRing.ringViolations(imageBox, cards, { memberCount: cards.length })), [], 'ringViolations: none');
+});
+
+test('image root: one undo takes the whole reply back (root, parts, topicId, anchors) and redo brings it back', async () => {
+  const h = await harness();
+  const beforeSaved = plain(await h.saved());
+  h.view.history.push({ undo: async () => {}, redo: async () => {}, label: 'earlier' });
+  // Four parts: five new cards are a held batch; two to four new cards cannot be undone in this harness at all (see the report).
+  assert.ok((await applyRoot(h, [...rootActions({}, 4), addAnchor('p3', 0.4, 0.8, 'three'), link('anchor:p3', 'new:t3')])).every(l => l.status === 'done'));
+  const afterSaved = plain(await h.saved());
+  assert.ok(afterSaved.canvasItems.find(i => i.id === 'img1').topicId);
+  assert.equal(h.view.history.undoEntry.label, 'AI chat reply');
+  await h.view.travel(false);
+  assert.deepEqual(plain(await h.saved()), beforeSaved, 'one undo restores the map');
+  assert.equal(h.view.history.undoEntry.label, 'earlier');
+  await h.view.travel(true);
+  assert.deepEqual(plain(await h.saved()), afterSaved, 'redo brings it back');
+});
+
+test('image root: a picture that got a root meanwhile skips the action and overwrites nothing', async () => {
+  const h = await harness();
+  await h.edit(items => items.map(i => i.id === 'img1' ? { ...i, topicId: h.ids.a } : i));
+  const nodesBefore = h.view.map.nodes.length;
+  const lines = await applyRoot(h, [rootActions()[0]]);
+  assert.equal(lines[0].status, 'skipped', JSON.stringify(lines));
+  assert.equal((await h.image()).topicId, h.ids.a, 'the first root is kept');
+  assert.equal((await h.saved()).nodes.length, nodesBefore, 'no card was made');
+  assert.equal(h.view.notes.get(h.ids.a).prompt === PURPOSE, false, 'its note is not overwritten');
+});
+
+test('image root: on a picture that already has an anchor link, the map in memory is the text that is read back (another key order would look like an outside edit and clear the undo history)', async () => {
+  const h = await harness();
+  await h.edit(items => items.map(i => i.id === 'img1' ? { ...i, relations: [{ kind: 'related', from: 'old1', to: h.ids.a }] } : i));
+  assert.equal((await applyRoot(h, [rootActions()[0]]))[0].status, 'done');
+  const image = await h.image();
+  assert.ok(image.topicId && image.relations.length === 1);
+  assert.equal(JSON.stringify(h.view.map.canvasItems.find(i => i.id === 'img1')), JSON.stringify(image));
 });

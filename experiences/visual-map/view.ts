@@ -403,6 +403,7 @@ import { canvasImageSpot, placeNewMember, ringMembers, ringSide, type Rect as Ri
 import {
   applyImageRootConversion,
   dockImageRoots,
+  imageOfRoot,
   imageRootBar,
   imageRootFollowers,
   imageRootIndex,
@@ -5618,7 +5619,11 @@ export class VisualAgentMapView extends ItemView {
       this.map?.bookPipeline === undefined
         ? nodes.find(item => item.parentId === null && item.id !== node.id && this.isFinalQuestionId(item.id))
         : undefined;
-    const note = asked ? this.notes.get(asked.id) : undefined;
+    const note = asked
+      ? this.notes.get(asked.id)
+      : this.map?.bookPipeline === undefined
+        ? this.imagePurposeAbove(node)
+        : undefined;
     return {
       ...(path.length ? { path } : {}),
       ...(siblings.length ? { siblings } : {}),
@@ -25122,27 +25127,43 @@ export class VisualAgentMapView extends ItemView {
       if (this.isFinalQuestionId(node.id)) relations = withRootFallback(nodes, relations, node.id);
     return relations;
   }
-  /** One line (title and brief, 600 characters at most) of the final question this card is part of the support of, or "" for none. */
+  /** Whether this card stands for a picture (see image-root.ts); its note's prompt is then the purpose the picture was opened for. */
+  private isImageRootId(id: string): boolean {
+    return !!this.map && !!imageOfRoot(this.map.canvasItems ?? [], this.map.nodes, id);
+  }
+  /** The nearest picture root above this card that has a purpose, or undefined. */
+  private imagePurposeAbove(node: MapNode): Note | undefined {
+    for (const item of this.ancestorChain(node).reverse()) {
+      const note = this.notes.get(item.id);
+      if (note?.prompt.trim() && this.isImageRootId(item.id)) return note;
+    }
+    return undefined;
+  }
+  /** One line (title and brief, 600 characters at most) of the final question this card is part of the support of, else of the picture root above it; "" for none. */
   private finalPremiseLine(node: MapNode): string {
     if (!this.map || this.map.bookPipeline !== undefined) return "";
-    const roots = this.map.nodes.filter(
-      item => item.parentId === null && item.id !== node.id && this.isFinalQuestionId(item.id)
-    );
-    if (!roots.length) return "";
-    const nodes = this.subtreePlanNodes();
-    const relations = this.basisRelations();
-    for (const root of roots) {
-      const note = this.notes.get(root.id);
-      if (!note || !supportOf(nodes, relations, root.id).includes(node.id)) continue;
-      // Data, not instructions: the brief is model-written, so it goes in as a quoted value, cut so title and brief together are
-      // 600 characters at most.
+    // Data, not instructions: the brief goes in as a quoted value, cut so title and brief together are 600 characters at most.
+    const line = (note: Note): string => {
       const title = note.title.replace(/\s+/g, " ").trim();
       const brief = [...note.prompt.replace(/\s+/g, " ").trim()]
         .slice(0, Math.max(0, 600 - [...title].length))
         .join("");
       return premiseLine(title, brief);
+    };
+    const picture = this.imagePurposeAbove(node);
+    const otherwise = picture ? line(picture) : "";
+    const roots = this.map.nodes.filter(
+      item => item.parentId === null && item.id !== node.id && this.isFinalQuestionId(item.id)
+    );
+    if (!roots.length) return otherwise;
+    const nodes = this.subtreePlanNodes();
+    const relations = this.basisRelations();
+    for (const root of roots) {
+      const note = this.notes.get(root.id);
+      if (!note || !supportOf(nodes, relations, root.id).includes(node.id)) continue;
+      return line(note);
     }
-    return "";
+    return otherwise;
   }
   /** The final questions of the map this chain works on (see MapChatChainPorts.finalFacts); null when there is none. */
   private chatFinalFacts(input: {
@@ -25494,6 +25515,8 @@ export class VisualAgentMapView extends ItemView {
           return t("ui.the_selected_sources_contain_no_markdown_content_to_synthesi");
         const language = this.plugin.settings.language;
         task = direction || (this.isFinalQuestionId(node.id) ? note.prompt : "") || synthesisGoalTask(language);
+        // The screen always sends a direction, so a picture's purpose goes in front of it, not instead of it.
+        if (this.isImageRootId(node.id) && note.prompt.trim()) task = `${note.prompt.trim()}\n\n${task}`;
         const run = await this.detailTemplateFor(
           node,
           options?.noteStyle,
@@ -28049,11 +28072,13 @@ export class VisualAgentMapView extends ItemView {
     const image = item as ImageItem | AnnotatedImageItem;
     if (!isAnnotatedImage(image))
       return { selected: { id: image.id, kind: "plain", imageAttached: false }, path: image.path };
+    const rootId = this.map ? imageRoots(this.map.canvasItems ?? [], this.map.nodes).get(image.id) : undefined;
     return {
       selected: {
         id: image.id,
         kind: "annotated",
         note: image.note ?? "",
+        ...(rootId ? { topicId: rootId } : {}),
         anchors: image.anchors.filter(isImage2dAnchor).map(anchor => ({
           id: anchor.id,
           x: anchor.at.x,
@@ -29448,6 +29473,7 @@ export class VisualAgentMapView extends ItemView {
       refs: new Map(),
       // Shared with the round's work, which hands the ids to its chain.
       created: options.work?.created ?? [],
+      message: result.message,
       notes: new Set(),
       files: new Set(),
       parked: new Set(),
@@ -30056,7 +30082,10 @@ export class VisualAgentMapView extends ItemView {
     };
     let placed = nodes;
     const ringIds = ringMemberIds(nodes, items);
-    const tops = nodes.filter(node => fresh.has(node.id) && !(node.parentId && fresh.has(node.parentId)));
+    // A picture's root stays on its picture.
+    const roots = new Set(imageRoots(items, nodes).values());
+    const isFresh = (id: string): boolean => fresh.has(id) && !roots.has(id);
+    const tops = nodes.filter(node => isFresh(node.id) && !(node.parentId && isFresh(node.parentId)));
     const done = new Set<string>();
     for (const top of tops) {
       if (done.has(top.id)) continue;

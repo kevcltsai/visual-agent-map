@@ -156,6 +156,8 @@ export type MapChatAction =
       strength?: HypothesisStrength;
       /** A final question's brief (from `detail` with `conclusion`), kept as the note's prompt. */
       question?: string;
+      /** The selected annotated picture this card stands for (its image root); the first such card of a reply only. */
+      imageId?: string;
     }
   | { kind: "configure_ai_card"; nodeId: string; content: string }
   | { kind: "rename_topic"; nodeId: string; title: string }
@@ -859,6 +861,18 @@ export function parseMapChat(
           if (context.aim && typed !== "" && typed !== "topic") rejected.push({ index, code: "no_topic_kinds" });
           const question =
             keepType && typed === "conclusion" && !parentId ? text("detail", false).slice(0, QUESTION_MAX_CHARS) : "";
+          // The card that stands for the selected picture: one per picture, never a part made in this reply's own tree. Anything else
+          // with an imageId is an ordinary card.
+          const imageRoot =
+            shown?.kind === "annotated" &&
+            text("imageId", false) === shown.id &&
+            !shown.topicId &&
+            !context.aim &&
+            !livingPrompt &&
+            !parentId.startsWith(MAP_CHAT_NEW_PREFIX) &&
+            !actions.some(action => action.kind === "add_child" && action.imageId)
+              ? shown.id
+              : "";
           actions.push({
             kind: "add_child",
             parentId,
@@ -869,7 +883,8 @@ export function parseMapChat(
             ...(keepType ? { topicKind: typed as TopicKind } : {}),
             ...(keepType && lean ? { leaning: lean } : {}),
             ...(keepType && power ? { strength: power } : {}),
-            ...(question ? { question } : {})
+            ...(question ? { question } : {}),
+            ...(imageRoot ? { imageId: imageRoot } : {})
           });
           if (ref) {
             refs.add(ref);
@@ -1442,7 +1457,7 @@ function bookLengthRule(length: MapChatBookLength | undefined, zh: boolean): str
 /** One conversation turn: the user's message plus the context the panel gathered. The reply is JSON; actions are applied by the view. */
 export const mapChatStep: StepDefinition<MapChatRequest, MapChatResult> = {
   id: "map-chat",
-  version: 41,
+  version: 42,
   render: request => {
     const language = request.contentLanguage ?? request.language;
     const zh = instructionLanguageOf(language) === "zh";

@@ -4,6 +4,7 @@
  * Planning and writing both call this, never a private merge.
  */
 import { projectProofBody } from "./book-notes";
+import { fencedLines } from "./note-sections";
 import { MAX_IMAGE_SLOTS, stripImageLines, type ImageSlot } from "./image-slots";
 import { BOOK_SETTING_FIELDS, type BookRole, type BookSettings } from "./model";
 import { hashText, singleLine } from "./text";
@@ -48,6 +49,17 @@ export const BOOK_AUTHOR_RULES = [
   "- Image slots: when an image plan is given below, put one marker for each slot on a line of its own, right after the paragraph the slot belongs to (its position), in exactly this form: 〔圖位 n：what the picture explains〕 (n is the slot number; copy the wording of what it explains from the plan). One marker per slot, each number once; do not invent, repeat, merge or reword markers; never put a marker inside a code block or a quote, or inside a sentence. The chapter must read in full without the markers. When no image plan is given, or it lists no slot, leave no marker at all.",
   '- Do not end the chapter with an update log, a change note or a "this version" remark; those are added by the system.'
 ].join("\n");
+
+/**
+ * Appended last to the author's requirements of a card that carries text in a figure book or an atlas (absent = every prompt as it was).
+ * The atlas text overrides the rules above it that would not hold (a chapter that reads in full without its pictures, the earlier-ideas paragraph, the closing paragraph).
+ */
+export const BOOK_KIND_AUTHOR_RULES: Readonly<Record<"figures" | "atlas", string>> = {
+  figures:
+    "Figure book (this overrides the rules above where they differ): this text is the researched draft; the program turns it into figures with a few sentences each. Give each planned point its own ### heading and state its facts, numbers and relations fully, as the sources give them. The closing paragraph and the earlier-ideas paragraph are not needed.",
+  atlas:
+    "Picture atlas (this overrides the rules above where they differ): the pictures are already found and put in the order given in the image plan, which is final. Put the markers in exactly that order and write one short paragraph for each picture, right after its marker: where to look, and the background the picture needs (who, when, where, why it matters to this chapter's thread). The paragraphs together lead the reader along the chapter's thread. Do not describe a picture beyond what its plan line says is visible. The chapter does not have to read in full without its pictures, needs no ### headings, and needs no earlier-ideas paragraph and no closing paragraph. Do not recap the pictures."
+};
 
 /** Appended to the author's requirements when the book's source check is "open" (the owner's per-book choice); absent otherwise, so the default prompts stay as they were. */
 export const BOOK_OPEN_SOURCES_RULE = [
@@ -111,7 +123,9 @@ export function bookAuthorRequirements(
   /** The whole book's chapters in reading order with each brief's covers line; `current` marks this chapter. */
   chapters: readonly { title: string; covers: string; entry?: string; current?: boolean }[] = [],
   /** The card's chapter group (a chapter with sections whose plans have scope lines); absent = no extra block. */
-  group?: AuthorGroup
+  group?: AuthorGroup,
+  /** The book's kind, for a card that carries text only; absent = an illustrated book (the text is exactly as it was). */
+  kind?: "figures" | "atlas"
 ): string {
   // A run with a reading time holds the chapter to its ceiling (`cardLengthSetting`): that ceiling is the "at most" rule below, so it is not
   // listed a second time among the settings (a run without a reading time lists the owner's own setting as before).
@@ -139,7 +153,8 @@ export function bookAuthorRequirements(
     : "";
   const groupText = group ? `\n\n${authorGroupRules(group, range)}` : "";
   const settingsText = lines.length ? `\n\nWhole-book settings (follow them):\n${lines.join("\n")}` : "";
-  return `${lengthRule}${BOOK_AUTHOR_RULES}${settingsText}${book}${plan}${groupText}`;
+  const kindText = kind ? `\n\n${BOOK_KIND_AUTHOR_RULES[kind]}` : "";
+  return `${lengthRule}${BOOK_AUTHOR_RULES}${settingsText}${book}${plan}${groupText}${kindText}`;
 }
 
 const unitName = (unit: LengthUnit): string => (unit === "字" ? "characters (字)" : "words");
@@ -410,7 +425,14 @@ const LATIN_WORD = /[\p{Script=Latin}\p{N}]+(?:['’][\p{Script=Latin}]+)?/gu;
  * lines and the reader's notes do not count (the recorded counting rule). The first verdict, the fix round's target and its check, and
  * the strict verdict after it all measure this same projection, so the numbers the reader sees agree.
  */
-export const lengthBody = (chapter: string): string => projectProofBody(stripImageLines(chapter));
+export const lengthBody = (chapter: string, kind?: "illustrated" | "figures" | "atlas"): string => {
+  const body = projectProofBody(stripImageLines(chapter));
+  if (!kind || kind === "illustrated") return body;
+  // A figure book or an atlas: what a figure's fence holds (its labels and numbers) is a drawing, not text the reader reads, so it is not counted.
+  const lines = body.split("\n");
+  const fenced = fencedLines(lines);
+  return lines.filter((_, at) => !fenced[at]).join("\n");
+};
 
 /**
  * How long a chapter text is in the unit: `字` = every CJK character plus every Latin or number word; `words` = Latin and number words

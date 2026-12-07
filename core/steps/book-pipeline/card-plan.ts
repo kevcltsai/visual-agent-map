@@ -1,4 +1,5 @@
 import type { BookRole, BookSettings } from "../../book-pipeline/model";
+import type { StoredBookKind } from "../../book-pipeline/book-kind";
 import type { CardKind } from "../../book-pipeline/structure";
 import type { ChecklistItem, ChecklistType } from "../../book-pipeline/plan-text";
 import {
@@ -37,6 +38,7 @@ import lengthTemplate from "./card-plan-length.md";
 import roleImagesTemplate from "./card-plan-images-role.md";
 import ownerImagesTemplate from "./card-plan-images-owner.md";
 import continuityTemplate from "./card-plan-continuity.md";
+import kindTemplate from "./card-plan-kind.md";
 
 export interface CardNeighbour {
   /** The chapter number, or "preface"; absent for a section beside a section (sections have no number). */
@@ -96,6 +98,11 @@ export interface CardPlanRequest extends BookStepBase {
   instruction?: string;
   /** This card's ceiling from the book's length plan: it sets how many points the card plans. Absent = a run without a length plan (3 to 6 points). */
   ceiling?: { n: number; unit: ReadingUnit };
+  /**
+   * The book's kind, only for a card that carries text (a section, or a chapter without sections); absent = an illustrated book or a card that is
+   * only a guide (every prompt is then exactly as it was).
+   */
+  kind?: StoredBookKind;
 }
 /** A topic the card leaves to another card; `to` is a card title that is in the book. */
 export interface CardLeaveResult {
@@ -309,7 +316,10 @@ export function parseCardPlan(raw: string, request: CardPlanRequest): CardPlanRe
   const all = arrayOf(item.images, "images");
   if (all.length > MAX_IMAGE_SLOTS) fail(`images must have 0 to ${MAX_IMAGE_SLOTS} items`);
   // Over the owner's maximum (or the default eight without a setting): the first ones are kept; under the minimum: kept as planned, never padded.
-  const slots = all.slice(0, imageSlotCap(imageCountRange(request.settings)));
+  const ownerRange = imageCountRange(request.settings);
+  // An atlas plans more pictures than it keeps (they are looked at together first): without the owner's own count it may plan the most there is.
+  const slotCap = request.kind === "atlas" && !ownerRange ? MAX_IMAGE_SLOTS : imageSlotCap(ownerRange);
+  const slots = all.slice(0, slotCap);
   const images = slots.map((entry, at): ImageSlot => {
     const one = recordOf(entry, "image slot");
     // `search` is asked for but optional here: a slot without usable English terms is kept (the Commons search then falls back).
@@ -431,6 +441,17 @@ const continuity = (request: CardPlanRequest, hasChildren: boolean): string => {
   ].join(" ");
 };
 
+/** The kind's sentences of {@link kindTemplate}: blocks of a `[key]` line and the text under it. */
+const kindBlocks = new Map(
+  kindTemplate
+    .split(/^\[([a-z-]+)\]\n/m)
+    .slice(1)
+    .reduce<[string, string][]>((all, part, at, parts) => (at % 2 ? all : [...all, [part, parts[at + 1].trim()]]), [])
+);
+/** Appended only for a figure book or an atlas (so every other plan's prompt stays exactly as it was). */
+const kindRequest = (request: CardPlanRequest): string =>
+  request.kind ? `\n\n${kindBlocks.get(request.kind) ?? ""}` : "";
+
 /** The longest instruction line (the owner's own line is cut to 300 by the runner; the program's "use other sources" line may list five addresses). */
 const INSTRUCTION_MAX = 1300;
 /** Appended only when the owner gave one (so every normal plan's prompt stays exactly as it was). */
@@ -469,6 +490,7 @@ const wholeLine = (value: string): string => singleLine(value, Number.MAX_SAFE_I
 /** The planner decides the count by role (no pictures-per-chapter setting); with a setting the owner's count holds for every role and beats the defaults. */
 const imagesRule = (request: CardPlanRequest): string => {
   const range = imageCountRange(request.settings);
+  if (!range && request.kind) return (kindBlocks.get(`images-${request.kind}`) ?? "").trimEnd();
   if (!range) return roleImagesTemplate.trimEnd();
   const max = imageSlotCap(range);
   const min = Math.min(range.min, max);
@@ -534,7 +556,8 @@ export function fitCardPlan(request: CardPlanRequest): { prompt: string; shown: 
     title: cap(c.title, CHILD_TITLE_MAX),
     summary: cap(c.summary, CHILD_SUMMARY_MAX)
   }));
-  const extra = lengthRequest(request) + mergedRequest(request) + extraRequest(request.instruction);
+  const extra =
+    lengthRequest(request) + kindRequest(request) + mergedRequest(request) + extraRequest(request.instruction);
   const usedBy = (text: string): number => estimateTokens(text + extra + JSON.stringify(CARD_PLAN_SCHEMA));
   // The summaries are supplementary: when they make the list not fit, they are left out and only the whole list of titles must fit.
   let base = baseRender(request, true);
@@ -568,7 +591,7 @@ export const cardPlanStep: StepDefinition<CardPlanRequest, CardPlanResult> = {
     // A request that does not fit is refused by `policy` before it is sent; this only keeps `render` total.
     return fitted
       ? fitted.prompt
-      : baseRender(request, false) + lengthRequest(request) + extraRequest(request.instruction);
+      : baseRender(request, false) + lengthRequest(request) + kindRequest(request) + extraRequest(request.instruction);
   },
   schema: CARD_PLAN_SCHEMA,
   policy: (prompt, request) => {

@@ -875,6 +875,24 @@ export function chapterBody(detail: string): string {
 }
 
 /**
+ * A Detail with its chapter text replaced by `body`: the chapter text is everything before the first system section (Research notes,
+ * Update log, Sources, Open questions), the picture section or the first hidden callout. Everything from there on stays byte for byte,
+ * so the sources, the pictures section and the hidden records survive. A Detail with none of those is all chapter text.
+ */
+export function replaceChapterBody(detail: string, body: string): string {
+  const lines = detail.split("\n");
+  const fenced = fencedLines(lines);
+  const at = Math.min(
+    findSection(lines, fenced, text => isSystemSection(text))?.at ?? lines.length,
+    findImageSection(lines)?.at ?? lines.length,
+    hiddenRanges(lines, fenced)[0]?.start ?? lines.length
+  );
+  const head = body.replace(/\s+$/, "");
+  if (at >= lines.length) return `${head}${/\s+$/.exec(detail)?.[0] ?? ""}`;
+  return `${head ? `${head}\n\n` : ""}${lines.slice(at).join("\n")}`;
+}
+
+/**
  * The text of the reader-visible callouts of a Detail that {@link chapterBody} leaves out (a `[!note]`/`[!question]` box the author put
  * under the Sources section, live v6): not the pipeline's own `vam-*` callouts, not a box the chapter text already holds. The research-voice
  * check reads these too, since a reader sees them. Quote prefixes removed, one box per paragraph; "" when there is none.

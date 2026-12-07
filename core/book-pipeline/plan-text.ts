@@ -341,6 +341,26 @@ export function parseImageSlots(prompt: string): ImageSlot[] | undefined {
   return slots;
 }
 
+/**
+ * A Prompt body with its image plan (the `圖安排：` line and the slot lines under it) replaced by `images`, numbered 1..n and written
+ * in the language of the old head label; the lines before and after stay byte for byte. `undefined` = the Prompt has no image plan line.
+ */
+export function replaceImageSlots(prompt: string, images: readonly ImageSlot[]): string | undefined {
+  const lines = prompt.split("\n");
+  const at = lines.findIndex(line => {
+    const m = IMAGES_HEAD.exec(line.replace(/\r$/, ""));
+    return !!m && matches(L.images, m[1].trim());
+  });
+  if (at < 0) return undefined;
+  const head = IMAGES_HEAD.exec(lines[at].replace(/\r$/, "")) as RegExpExecArray;
+  const language: ContentLanguage = head[1].trim() === L.images.en ? "en" : "zh-TW";
+  let end = at + 1;
+  while (end < lines.length && SLOT_LINE.test(lines[end].replace(/\r$/, ""))) end++;
+  const cr = lines[at].endsWith("\r") ? "\r" : "";
+  const fresh = composeImageSlots(images, language).map(line => `${line}${cr}`);
+  return [...lines.slice(0, at), ...fresh, ...lines.slice(end)].join("\n");
+}
+
 /** The labelled lines of a Prompt body for the gate panel; a label it cannot find is absent (the panel shows the raw lines then). `previous`, `next` and `parent` accept the old and the new labels. */
 export function parseCardPrompt(
   prompt: string

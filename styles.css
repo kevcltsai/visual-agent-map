@@ -673,6 +673,7 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 .vam-proposal-body { display: grid; gap: 8px; padding: 8px 0 4px 26px; }
 .vam-proposal-body[hidden] { display: none; }
 .vam-proposal-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px 0 4px; color: var(--text-muted); font-size: var(--font-ui-small); }
+.vam-proposal-toolbar[hidden] { display: none; }
 .vam-review-modal .vam-proposal-list { max-height: none; overflow: visible; padding-right: 0; }
 .vam-proposal-field { display: grid; grid-template-columns: minmax(100px, 0.28fr) minmax(0, 1fr); gap: 12px; align-items: start; width: 100%; }
 .vam-proposal-field > span { color: var(--text-muted); font-weight: 500; text-align: left; }
@@ -2504,8 +2505,12 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 /* A researched card whose findings contradict its title: the suggested title, the reason and two buttons, between title and summary. Muted, not orange: it is a suggestion, not an error. */
 .vam-card-title-suggestion { margin: 6px 0 0; font-size: var(--font-ui-smaller); line-height: 1.45; color: var(--vam-muted); overflow-wrap: anywhere; }
 .vam-card-title-suggestion p { margin: 0; }
-.vam-card-title-suggestion .vam-card-title-suggestion-title { color: var(--text-normal); font-weight: 600; }
+.vam-card-title-suggestion-title strong { color: var(--text-normal); font-weight: 600; }
 .vam-card-title-suggestion-buttons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .vam-card-title-suggestion-buttons button { font-size: var(--font-ui-smaller); height: 26px; padding: var(--vam-space-1) var(--vam-space-2); }
 .vam-card-title-suggestion-buttons button:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
-.vam-node.is-clipped > .vam-card-title-suggestion { flex: 0 100 auto; min-height: 0; overflow: hidden; }
+/* Short fixed-height card: the reason gives way first, then the suggested title down to two lines; the buttons stay visible and above the fade. */
+.vam-node.is-clipped > .vam-card-title-suggestion { position: relative; z-index: 1; display: flex; flex-direction: column; flex: 0 100 auto; min-height: calc(2.9em + 32px); overflow: hidden; }
+.vam-node.is-clipped .vam-card-title-suggestion-title { flex: 0 0 auto; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.vam-node.is-clipped .vam-card-title-suggestion-reason { flex: 0 1 auto; min-height: 0; overflow: hidden; }
+.vam-node.is-clipped .vam-card-title-suggestion-buttons { flex: 0 0 auto; }

@@ -5225,7 +5225,7 @@ function tsCard(options = {}) {
 integrationTest('1-ii card: a pending title suggestion shows between the title and the summary with Apply and Keep buttons that name the card', () => {
   const c = tsCard({ notes: { fact: { summary: 'A summary' } } });
   assert.ok(c.block, 'the block is drawn');
-  assert.deepEqual(dom.texts(c.block), ['Suggested title: New fact', 'Why fact.', 'Apply', 'Keep title']);
+  assert.deepEqual(dom.texts(c.block), ['Suggested title: ', 'New fact', 'Why fact.', 'Apply', 'Keep title']);
   assert.deepEqual(dom.findAll(c.block, i => i.tag === 'button').map(b => b.attrs['aria-label']), ['Apply title suggestion: FACT', 'Keep title: FACT']);
   assert.equal(dom.find(c.card, i => dom.hasCls(i, 'vam-card-title-suggestion-title')) !== undefined, true);
   const kids = c.card.children, at = predicate => kids.findIndex(k => predicate(k) || dom.find(k, predicate));

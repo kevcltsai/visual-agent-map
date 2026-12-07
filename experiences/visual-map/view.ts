@@ -5435,7 +5435,8 @@ export class VisualAgentMapView extends ItemView {
   /** The suggestion block under a card's title: the new title, why, and two real buttons (the card is not selected or dragged by them). */
   private paintTitleSuggestion(card: HTMLElement, node: MapNode, note: Note, suggestion: StoredTitleSuggestion): void {
     const box = card.createDiv("vam-card-title-suggestion");
-    box.createEl("p", { cls: "vam-card-title-suggestion-title", text: t("ui.title_suggestion_0", suggestion.title) });
+    const title = box.createEl("p", { cls: "vam-card-title-suggestion-title", text: t("ui.title_suggestion_0", "") });
+    title.createEl("strong", { text: suggestion.title });
     box.createEl("p", { cls: "vam-card-title-suggestion-reason", text: suggestion.reason });
     const buttons = box.createDiv("vam-card-title-suggestion-buttons");
     const apply = this.button(buttons, t("ui.structure_review_apply"), () =>

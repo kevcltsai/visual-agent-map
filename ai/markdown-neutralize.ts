@@ -329,6 +329,17 @@ interface Change {
   to: number;
 }
 
+function nextLineEnd(text: string, lineEnd: number): number {
+  const end = text.indexOf("\n", lineEnd + 1);
+  return end < 0 ? text.length : end;
+}
+
+function paragraphStart(text: string, at: number): number {
+  const breaks = [...text.slice(0, at).matchAll(/\n[ \t]*\n/g)];
+  const last = breaks[breaks.length - 1];
+  return last ? last.index + last[0].length : 0;
+}
+
 /** The end of the paragraph that holds `at` (the first blank line after it, or the end of the text). */
 function paragraphEnd(text: string, at: number): number {
   const stop = new RegExp(BLANK_LINE, "g");
@@ -372,6 +383,9 @@ function tagEnd(text: string, at: number): number {
   const close = text.indexOf(">", at);
   return close >= 0 && close < limit ? close + 1 : limit;
 }
+
+/** `a[0` before its `]`: a definition's `[` opens a block, so one right after a letter or digit is never one (Python `if a[0]:`). */
+const CODE_INDEX = /[\p{L}\p{N}_]\[[^[\]\\]*$/u;
 
 /** Every change the guard makes to `text`, each with the construct it belongs to (see {@link guardGivenMedia}). */
 function guardChanges(text: string, given: ReadonlySet<string>, old: string | undefined): Change[] {
@@ -426,15 +440,22 @@ function guardChanges(text: string, given: ReadonlySet<string>, old: string | un
     if (inConverted(at) || keepsTag(text, at, given, old)) continue;
     changes.push({ start: at, end: at + 1, text: "<\u200b", from: at, to: tagEnd(text, at) });
   }
-  // A link definition can give a reference-style picture its address: no `]:` is ever written as one (a footnote `[^name]:` at a line start is not a link definition).
+  // A link definition can give a reference-style picture its address: no `]:` is ever written as one (a footnote `[^name]:` at a line start is not a link definition, nor is an index such as `if a[0]:`).
   for (let lineStart = 0; lineStart <= text.length;) {
     const newline = text.indexOf("\n", lineStart);
     const lineEnd = newline < 0 ? text.length : newline;
     const line = text.slice(lineStart, lineEnd);
     const skip = /^\[\^[A-Za-z0-9_-]+\]:/.exec(line)?.[0].length ?? 0;
     for (let at = line.indexOf("]:", skip); at >= 0; at = line.indexOf("]:", at + 2))
-      if (!inConverted(lineStart + at))
-        changes.push({ start: lineStart + at, end: lineStart + at + 2, text: "]\\:", from: lineStart, to: lineEnd });
+      if (!inConverted(lineStart + at) && !CODE_INDEX.test(line.slice(0, at)))
+        changes.push({
+          start: lineStart + at,
+          end: lineStart + at + 2,
+          text: "]\\:",
+          // The label may start on an earlier line and the address may stand on the next one.
+          from: line.lastIndexOf("[", at) >= 0 ? lineStart : paragraphStart(text, lineStart),
+          to: line.slice(at + 2).trim() ? lineEnd : nextLineEnd(text, lineEnd)
+        });
     if (newline < 0) break;
     lineStart = newline + 1;
   }
@@ -478,9 +499,12 @@ export function guardEditedRange(
   old: string
 ): string | null {
   const inside: Change[] = [];
+  // Outside its range an edit may leave only what was already live in the old text: one that wakes something (the `\\` before a
+  // blocked `![` deleted, say) is refused.
+  const live = new Set(guardChanges(old, given, undefined).map(change => old.slice(change.from, change.to)));
   for (const change of guardChanges(next, given, old)) {
     if (change.start >= from && change.end <= to) inside.push(change);
-    else if (change.from < to && change.to > from) return null;
+    else if ((change.from < to && change.to > from) || !live.has(next.slice(change.from, change.to))) return null;
   }
   return applyChanges(next, inside);
 }

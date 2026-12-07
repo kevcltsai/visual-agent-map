@@ -25242,7 +25242,7 @@ export class VisualAgentMapView extends ItemView {
     const detailTemplate = (await this.mapStyle(language, { style: task.options.noteStyle, kind: "topic" })).template;
     // One write with the finished content: a crash can never leave an empty shell for startup adoption to list (F06-z).
     const integrated = await this.plugin.repo.createNote(
-      sanitizeGeneratedTitle(title),
+      sanitizeModelTitle(title),
       model,
       this.map,
       this.path,
@@ -28573,7 +28573,7 @@ export class VisualAgentMapView extends ItemView {
     anchor: { path: string; id: string | undefined },
     same: () => boolean
   ): Promise<ChatOutcome> {
-    const name = sanitizeGeneratedTitle(title).trim();
+    const name = sanitizeModelTitle(title).trim();
     if (!name) return skipped("ui.map_chat_skip_unavailable");
     let opened = "";
     const made = { created: false };
@@ -28599,7 +28599,7 @@ export class VisualAgentMapView extends ItemView {
     anchor: { path: string; id: string | undefined },
     same: () => boolean
   ): Promise<ChatOutcome> {
-    const name = sanitizeGeneratedTitle(title).trim();
+    const name = sanitizeModelTitle(title).trim();
     if (!name) return skipped("ui.map_chat_skip_unavailable");
     let outcome: ChatOutcome = { status: "done" };
     try {

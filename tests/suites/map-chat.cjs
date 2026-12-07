@@ -828,8 +828,8 @@ const topicBaseline = (h, { full = true } = {}) => {
 const NOT_UNDOABLE = 'Undo takes back this reply’s changes, but not the AI work it started (research, expand, integrate, rating, merge, picture search); that work records its own undo step when it finishes. Once it writes to these cards, this reply can no longer be undone.';
 // Resolves with the action lines; the closing "cannot be undone" line is left out and reported as `.notice` (true when it was there).
 // The selection is snapshotted when apply is called, as a send fixes it; the view never reads the live selection while applying.
-const apply = async (h, actions, hashes = {}, alive, topicHashes) => {
-  const all = await withTimeout(h.view.applyMapChatActions({ actions, rejected: [] }, { mdHashes: hashes, topicHashes: topicHashes ?? topicBaseline(h), selectedIds: h.view.chatSelectionIds() }, alive));
+const apply = async (h, actions, hashes = {}, alive, topicHashes, extra = {}) => {
+  const all = await withTimeout(h.view.applyMapChatActions({ actions, rejected: [] }, { mdHashes: hashes, topicHashes: topicHashes ?? topicBaseline(h), selectedIds: h.view.chatSelectionIds(), ...extra }, alive));
   const lines = all.filter(l => l.text !== NOT_UNDOABLE); lines.notice = lines.length !== all.length;
   return lines;
 };
@@ -10149,7 +10149,7 @@ integrationTest('ticket 04 edit_topic_note: duplicate embeds in the new Detail a
   assert.equal((detail.match(/!\[Pic 0\]/g) || []).length, 1, detail);
   assert.equal((detail.match(/\[Pic 0\]\(<https:\/\/page\.example\/0>\)/g) || []).length, 2, `source text kept: ${detail}`);
   h.contents.set('Notes/Research.md', `# R\n\n![Pic 0](<https://img.example/0.jpg>)\n\nSleep needs darkness.\n`);
-  const edit = await apply(h, [{ kind: 'edit_md_file', path: 'Notes/Research.md', find: 'Sleep needs darkness.', replace: 'Sleep needs darkness.\n\n![Pic 0](https://img.example/0.jpg)\n\n![Pic 1](https://img.example/1.jpg)' }], h.hashes('Notes/Research.md'));
+  const edit = await apply(h, [{ kind: 'edit_md_file', path: 'Notes/Research.md', find: 'Sleep needs darkness.', replace: 'Sleep needs darkness.\n\n![Pic 0](https://img.example/0.jpg)\n\n![Pic 1](https://img.example/1.jpg)' }], h.hashes('Notes/Research.md'), undefined, undefined, { givenMedia: new Set(['https://img.example/1.jpg']) });
   eq(edit.map(l => l.status), ['done'], JSON.stringify(edit));
   assert.equal(h.contents.get('Notes/Research.md'), '# R\n\n![Pic 0](<https://img.example/0.jpg>)\n\nSleep needs darkness.\n\n![Pic 1](https://img.example/1.jpg)\n');
 });

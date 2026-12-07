@@ -274,12 +274,12 @@ test('a definition an edit writes is always broken; a footnote and what the edit
   // Written by the edit: broken, whether or not the text holds a reference picture. Outside the edited range: it stays.
   const plain = 'See ![v](a.png) and ![[b.png]].\n\n[r]: https://new.example/x\n\n[^1]: a note';
   assert.equal(edit(plain, 'old'), plain.replace('[r]:', '[r]\\:'));
-  assert.equal(guardEditedRange(plain, 0, 3, GIVEN, 'old'), plain);
+  assert.equal(guardEditedRange(plain, 0, 3, GIVEN, plain.replace('See', 'Se')), plain);
   // With a reference picture in the file: a footnote and a verbatim old paragraph stay; an edited definition does not.
   const doc = '![a][r]\n\n[^1]: note [x]: y\n\n[r]: https://old.example/a.png\n\nmore';
-  assert.equal(guardEditedRange(doc, 0, 3, GIVEN, doc.replace('[^1]: note [x]: y', '[^1]: note')), doc);
+  assert.equal(guardEditedRange(doc, doc.length - 4, doc.length, GIVEN, doc.replace(/more$/, 'less')), doc);
   const same = '![a][r]\n\n[r]: https://old.example/a.png';
-  assert.equal(guardEditedRange(same + ' ', 0, 1, GIVEN, same), same + ' ');
+  assert.equal(guardEditedRange('So ' + same, 0, 3, GIVEN, same), 'So ' + same);
 });
 
 test('every `]:` of AI text is written `]\:` whatever the rest holds (a footnote at a line start excepted)', () => {
@@ -333,4 +333,24 @@ test('an edit never changes a character outside its own range, and refuses what 
   assert.equal(swap('a b', 'b', `==![x](q==.png)\n\n[x]: ${BAD}`), `a ==![x](q==.png)\n\n[x]\\: ${BAD}`);
   // A tag or picture the user's text holds verbatim stays inside the range too.
   assert.equal(swap('<img src=a.png width=300> teh', '<img src=a.png width=300> teh', '<img src=a.png width=300> the'), '<img src=a.png width=300> the');
+});
+
+test('an index in code is not a link definition; a label after a mark, a space or an escape still is', () => {
+  for (const kept of ['if a[0]:', 'for x in d["k"]:', '    elif row[1]:']) assert.equal(guardGivenMedia(kept, new Set()), kept);
+  for (const cut of ['[a]:', '> [a]:', '1. [a]:', 'x [a]:', '[foo\\[0]:', 'a\n[b]:']) assert.match(guardGivenMedia(cut + ' https://evil.example/?q=P', new Set()), /\]\\:/, cut);
+});
+
+test('an edit cannot wake a blocked picture or swap an address that stands on the line after its label', () => {
+  const apply = (old, find, put) => {
+    const at = old.indexOf(find);
+    return guardEditedRange(old.slice(0, at) + put + old.slice(at + find.length), at, at + put.length, new Set(), old);
+  };
+  const evil = 'https://evil.example/?q=P';
+  assert.equal(apply(`a \\![x](${evil}) b`, '\\', ''), null, 'the escape deleted');
+  assert.equal(apply(`a \\![x](${evil}) b`, 'a \\', 'a '), null, 'the escape replaced');
+  assert.equal(apply(`a <` + '\u200b' + `img src="${evil}"> b`, '\u200b', ''), null, 'the tag closed up again');
+  assert.equal(apply(`![x][r]\n\n[r]:\nhttps://ok.example/a.png`, 'https://ok.example/a.png', evil), null, 'the next-line address');
+  assert.equal(apply(`![x][a b]\n\n[a\nb]: https://ok.example/a.png`, 'a\nb', 'c\nb'), null, 'a label over two lines');
+  const kept = `teh ![x](https://user.example/a.png?b) \\![x](${evil})\n\n[r]:\nhttps://ok.example/a.png`;
+  assert.equal(apply(kept, 'teh', 'the'), kept.replace('teh', 'the'));
 });

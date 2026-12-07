@@ -1,0 +1,388 @@
+import type { AdmissionContext } from "../../admission";
+import type { AiCalls } from "../../ai-calls";
+import { chapterLength, type LengthUnit } from "../../book-pipeline/settings";
+import { noteNumbers, numberTokens, linksOf } from "../../evidence-tokens";
+import { stepEffort } from "../../provider-step-runner";
+import { prepareStep, renderTemplate, type StepDefinition } from "../../step-runner";
+import type { FigureCode } from "../../book-pipeline/figure-spec";
+import { checkDiagram, checkFigureDraft, figureSchema, type DiagramRejectCode } from "./draw-diagrams";
+import { arrayOf, languageInstruction, parseJson, recordOf, type BookStepBase } from "./base";
+import type { FindImagesSlot } from "./find-images";
+import template from "./compose-figures.md";
+
+/** One part of the researched draft: its heading ("" = no heading), the section as the draft has it (`raw`, heading line included) and its text without the heading and without picture markers (`text`, what the model sees). */
+export interface DraftSection {
+  heading: string;
+  raw: string;
+  text: string;
+}
+
+export interface ComposeFiguresRequest extends BookStepBase {
+  /** The chapter's title and summary. */
+  chapter: string;
+  sections: readonly DraftSection[];
+  /** The planned points, as the plan words them (a hint). */
+  points: readonly string[];
+  slots: readonly FindImagesSlot[];
+  /** The composed text's length ceiling (the kind's share of the card's ceiling) and its unit. */
+  ceiling: number;
+  unit: LengthUnit;
+  /** A second ask: only these sections, with why each last answer was refused. */
+  again?: { from: readonly string[]; problems: readonly { from: string; code: string }[] };
+}
+
+/** One block the model offers (untrusted until {@link checkComposedBlocks} passes it): a figure or a chart, and the short text beside it. */
+export interface ComposedBlock {
+  from: string;
+  text: string;
+  slot?: number;
+  title: string;
+  mermaid?: string;
+  figure?: unknown;
+}
+
+const POINT_MAX = 120;
+const POINTS_MAX = 12;
+const SLOT_TEXT_MAX = 160;
+const SECTION_SHOWN_MAX = 6000;
+const TEXT_MAX = 1200;
+const MAX_BLOCKS = 24;
+
+const MARKER = /〔圖位\s*(\d+)[^〕]*〕/g;
+const HEADING = /^###(?!#)\s+(.+?)\s*#*\s*$/;
+const FENCE = /^\s*(`{3,}|~{3,})/;
+
+/**
+ * The draft cut into sections. With fewer than two `###` headings the whole draft is one section (heading ""), so a draft with no
+ * structure gets one block. Otherwise the part before the first heading (when it has text) is a section with heading "" and each
+ * `###` heading starts one (deeper headings stay inside). `text` has no picture markers.
+ */
+export function splitDraft(draft: string): DraftSection[] {
+  const lines = draft.replace(/\r\n?/g, "\n").split("\n");
+  const starts: { at: number; heading: string }[] = [];
+  let fence = "";
+  lines.forEach((line, at) => {
+    const open = FENCE.exec(line);
+    if (open) {
+      if (!fence) fence = open[1][0];
+      else if (open[1][0] === fence) fence = "";
+      return;
+    }
+    if (fence) return;
+    const match = HEADING.exec(line);
+    if (match) starts.push({ at, heading: match[1].trim() });
+  });
+  const clean = (text: string): string =>
+    text
+      .replace(/^[ \t]*〔圖位[^〕]*〕[ \t]*$/gm, "")
+      .replace(MARKER, "")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+  if (starts.length < 2) return [{ heading: "", raw: draft.trim(), text: clean(draft) }];
+  const out: DraftSection[] = [];
+  const lead = lines.slice(0, starts[0].at).join("\n");
+  if (lead.trim()) out.push({ heading: "", raw: lead.trim(), text: clean(lead) });
+  starts.forEach((start, i) => {
+    const body = lines.slice(start.at, i + 1 < starts.length ? starts[i + 1].at : lines.length);
+    out.push({ heading: start.heading, raw: body.join("\n").trim(), text: clean(body.slice(1).join("\n")) });
+  });
+  return out;
+}
+
+const objectOf = (properties: Record<string, unknown>, required: string[]): unknown => ({
+  type: "object",
+  additionalProperties: false,
+  properties,
+  required
+});
+
+export function composeSchema(): unknown {
+  return objectOf(
+    {
+      blocks: {
+        type: "array",
+        maxItems: MAX_BLOCKS,
+        items: objectOf(
+          {
+            from: { type: "string", maxLength: 200 },
+            slot: { type: "integer", minimum: 1 },
+            title: { type: "string", minLength: 1, maxLength: 80 },
+            text: { type: "string", minLength: 1, maxLength: TEXT_MAX },
+            mermaid: { type: "string", minLength: 1, maxLength: 1500 },
+            figure: figureSchema()
+          },
+          ["from", "slot", "title", "text"]
+        )
+      }
+    },
+    ["blocks"]
+  );
+}
+
+/** Reads `blocks` only. A malformed item (not an object, no string text or title) is dropped alone; every other field is left to the checks. */
+export function parseComposeFigures(raw: string): ComposedBlock[] {
+  const value = parseJson(raw);
+  const out: ComposedBlock[] = [];
+  for (const entry of arrayOf(value.blocks, "blocks").slice(0, MAX_BLOCKS)) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+    const item = recordOf(entry, "block");
+    if (typeof item.text !== "string" || !item.text.trim() || typeof item.title !== "string") continue;
+    const block: ComposedBlock = {
+      from: typeof item.from === "string" ? item.from.trim() : "",
+      text: item.text,
+      title: item.title
+    };
+    if (typeof item.slot === "number") block.slot = item.slot;
+    if (typeof item.mermaid === "string" && item.mermaid.trim()) block.mermaid = item.mermaid;
+    if (item.figure && typeof item.figure === "object" && !Array.isArray(item.figure)) block.figure = item.figure;
+    out.push(block);
+  }
+  return out;
+}
+
+// ---- the program's check of the blocks (a failing block is dropped alone) ------------------------------------------------------
+
+export type ComposeRejectCode =
+  | "unknown_heading"
+  | "no_figure"
+  | "both_figures"
+  | "no_slot"
+  | "slot_used"
+  | "unsafe_text"
+  | "number_not_in_draft"
+  | "link_not_in_draft"
+  | "too_long"
+  | "figure_retold"
+  | "syntax"
+  | "unsafe"
+  | DiagramRejectCode
+  | FigureCode;
+
+export interface AcceptedBlock {
+  /** Index into the sections. */
+  section: number;
+  text: string;
+  slot: number;
+  title: string;
+  /** The chart body, or with `fence` the canonical JSON of the figure. */
+  body: string;
+  fence?: "vam-figure";
+}
+export interface RejectedBlock {
+  from: string;
+  code: ComposeRejectCode;
+}
+export interface ComposeCheckContext {
+  sections: readonly DraftSection[];
+  /** The whole draft (without picture markers): the one source of numbers, links and figure content. */
+  draft: string;
+  /** The planned slot numbers. */
+  slots: readonly number[];
+  /** Each section's text ceiling. */
+  caps: readonly number[];
+  unit: LengthUnit;
+  /** The sections the answer may fill (a second ask names only some); absent: all. */
+  open?: ReadonlySet<number>;
+  /** Slots already taken by blocks accepted earlier. */
+  taken?: ReadonlySet<number>;
+}
+
+/** The most of a figure's own numbers its block's text may repeat (starting value, no evidence). */
+export const FIGURE_RETOLD_MAX = 0.5;
+
+const BLOCK_SYNTAX = /^(?:\s{4,}|\t|[#>|]|[-*+]\s|\d+[.)]\s|(?:`{3,}|~{3,}))/;
+/** A text that must not reach the note: block syntax, a fence, an image, HTML, a hidden comment or marker, or a callout line. */
+function unsafeText(text: string): boolean {
+  if (/[〔〕]|%%|<!--|!\[|<\s*[A-Za-z/!]|```|~~~/.test(text)) return true;
+  return text.split(/\r?\n/).some(line => BLOCK_SYNTAX.test(line));
+}
+
+const footnotes = (text: string): string[] => [...text.matchAll(/\[\^[^\]\s]+\]/g)].map(match => match[0]);
+
+/** The share of a figure's own numbers that its text repeats (0 when the figure has none). */
+function retoldShare(figureNumbers: readonly string[], text: string): number {
+  const own = new Set(figureNumbers);
+  if (!own.size) return 0;
+  const said = noteNumbers(text);
+  let same = 0;
+  for (const n of own) if (said.has(n)) same++;
+  return same / own.size;
+}
+
+/**
+ * Pure check of the model's blocks against the draft. A block is accepted only when: its `from` is a real section (a draft with one
+ * section takes any), the section is still open, it has exactly one figure or chart that passes `checkDiagram` / `checkFigureDraft`
+ * against the draft, its slot is a planned one not taken, the text is plain and within its section's cap, every number and link in
+ * the text is in the draft, and the figure's own numbers are not mostly repeated in the text. The chart parser and the exit check are
+ * the caller's. The first block for a section decides; a later one for the same section is ignored.
+ */
+export function checkComposedBlocks(
+  blocks: readonly ComposedBlock[],
+  ctx: ComposeCheckContext
+): { accepted: AcceptedBlock[]; rejected: RejectedBlock[] } {
+  const accepted: AcceptedBlock[] = [];
+  const rejected: RejectedBlock[] = [];
+  const taken = new Set(ctx.taken ?? []);
+  const done = new Set<number>();
+  const known = noteNumbers(ctx.draft);
+  const draftLinks = new Set(linksOf([ctx.draft]).keys());
+  const draftNotes = new Set(footnotes(ctx.draft));
+  for (const block of blocks) {
+    const reject = (code: ComposeRejectCode): void => {
+      rejected.push({ from: block.from, code });
+    };
+    const section = ctx.sections.length === 1 ? 0 : ctx.sections.findIndex(item => item.heading === block.from.trim());
+    if (section < 0) {
+      reject("unknown_heading");
+      continue;
+    }
+    if (done.has(section) || (ctx.open && !ctx.open.has(section))) continue;
+    const hasChart = block.mermaid !== undefined,
+      hasFigure = block.figure !== undefined;
+    if (!hasChart && !hasFigure) {
+      reject("no_figure");
+      continue;
+    }
+    if (hasChart && hasFigure) {
+      reject("both_figures");
+      continue;
+    }
+    if (typeof block.slot !== "number" || !ctx.slots.includes(block.slot)) {
+      reject("no_slot");
+      continue;
+    }
+    if (taken.has(block.slot)) {
+      reject("slot_used");
+      continue;
+    }
+    const text = block.text.replace(/\r\n?/g, "\n").trim();
+    if (!text || unsafeText(text)) {
+      reject("unsafe_text");
+      continue;
+    }
+    if (noteNumbers(text).size && [...noteNumbers(text)].some(n => !known.has(n))) {
+      reject("number_not_in_draft");
+      continue;
+    }
+    if (
+      [...linksOf([text]).keys()].some(key => !draftLinks.has(key)) ||
+      footnotes(text).some(note => !draftNotes.has(note))
+    ) {
+      reject("link_not_in_draft");
+      continue;
+    }
+    if (chapterLength(text, ctx.unit) > ctx.caps[section]) {
+      reject("too_long");
+      continue;
+    }
+    let body: string;
+    let fence: "vam-figure" | undefined;
+    let figureNumbers: string[];
+    if (hasChart) {
+      const checked = checkDiagram({ title: block.title, mermaid: block.mermaid as string }, ctx.draft);
+      if (!checked.ok) {
+        reject(checked.code);
+        continue;
+      }
+      body = checked.mermaid;
+      figureNumbers = numberTokens(body.replace(/^\s*\S+/, ""));
+    } else {
+      const checked = checkFigureDraft({ title: block.title, figure: block.figure }, ctx.draft);
+      if (!checked.ok) {
+        reject(checked.code);
+        continue;
+      }
+      body = checked.body;
+      fence = "vam-figure";
+      figureNumbers = numberTokens(body);
+    }
+    if (retoldShare(figureNumbers, text) > FIGURE_RETOLD_MAX) {
+      reject("figure_retold");
+      continue;
+    }
+    done.add(section);
+    taken.add(block.slot);
+    accepted.push({ section, text, slot: block.slot, title: block.title, body, ...(fence ? { fence } : {}) });
+  }
+  return { accepted, rejected };
+}
+
+/** The sections' text caps: the whole ceiling (times 1.2) shared by the sections' draft length. */
+export function sectionCaps(sections: readonly DraftSection[], ceiling: number, unit: LengthUnit): number[] {
+  const lengths = sections.map(section => Math.max(1, chapterLength(section.text, unit)));
+  const total = lengths.reduce((sum, n) => sum + n, 0);
+  return lengths.map(n => Math.max(1, Math.ceil((1.2 * ceiling * n) / total)));
+}
+
+/** The assembled chapter: the draft's own heading (when it has one), the figure's marker and the text, section by section in the draft's order; a section with no block keeps its draft text, keeping only the markers of slots no block took. */
+export function assembleComposed(sections: readonly DraftSection[], accepted: readonly AcceptedBlock[]): string {
+  const taken = new Set(accepted.map(block => block.slot));
+  const parts = sections.map((section, at) => {
+    const block = accepted.find(item => item.section === at);
+    if (!block) {
+      return section.raw.replace(MARKER, (marker, n: string) => (taken.has(Number(n)) ? "" : marker));
+    }
+    return [section.heading ? `### ${section.heading}` : "", `〔圖位 ${block.slot}〕`, block.text]
+      .filter(Boolean)
+      .join("\n\n");
+  });
+  return parts.join("\n\n").replace(/\n{3,}/g, "\n\n");
+}
+
+// ---- the step ------------------------------------------------------------------------------------------------------------------
+
+export const composeFiguresStep: StepDefinition<ComposeFiguresRequest, ComposedBlock[]> = {
+  id: "book-pipeline.compose-figures",
+  version: 1,
+  schema: composeSchema(),
+  render: ({ chapter, sections, points, slots, ceiling, unit, again, language }) =>
+    renderTemplate(template, {
+      chapter: JSON.stringify(chapter),
+      sections: JSON.stringify(
+        sections
+          .filter(section => !again || again.from.includes(section.heading))
+          .map(section => ({ from: section.heading, text: section.text.slice(0, SECTION_SHOWN_MAX) }))
+      ),
+      points: JSON.stringify(points.slice(0, POINTS_MAX).map(point => point.slice(0, POINT_MAX))),
+      slots: JSON.stringify(
+        slots.map(slot => ({
+          slot: slot.index,
+          kind: slot.kind.slice(0, SLOT_TEXT_MAX),
+          shows: slot.explains.slice(0, SLOT_TEXT_MAX)
+        }))
+      ),
+      task: again
+        ? `This is a second try. Only the sections listed above are asked for. The program refused your last answer for them for these reasons (JSON; "from" is the section, "code" the reason): ${JSON.stringify(again.problems)}. Fix each reason, or leave the section out. Give a block for these sections only.`
+        : "Give one block for each section you can draw.",
+      ceiling: String(ceiling),
+      unit,
+      languageInstruction: languageInstruction(language, chapter)
+    }),
+  parse: raw => parseComposeFigures(raw)
+};
+
+/** One tool-free call by the book author model: the budget reserved before the provider is asked, no content in the exchange log. */
+export function runComposeFigures(
+  aiCalls: AiCalls,
+  request: ComposeFiguresRequest,
+  run: { signal: AbortSignal; admission?: AdmissionContext }
+): Promise<ComposedBlock[]> {
+  const prepared = prepareStep(composeFiguresStep, request);
+  return aiCalls.run(
+    prepared,
+    {
+      model: request.model,
+      effort: stepEffort("low"),
+      topic: "Book pipeline figure composition",
+      taskName: "book-pipeline-compose-figures",
+      signal: run.signal,
+      localCodex: true,
+      noContentLog: true,
+      failMessage: () => "failed",
+      usage: { action: "other", mapPath: request.usageMapPath },
+      ...(run.admission ? { admission: run.admission } : {}),
+      task: { textOnly: true, searchBudget: 0, timeoutMs: 3 * 60 * 1000 }
+    },
+    raw => prepared.parse(raw)
+  );
+}

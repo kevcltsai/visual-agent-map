@@ -1228,6 +1228,37 @@ test('T1 anchors (integration): the author write turns anchors into links; a tag
   assert.equal(stageOf(r.raw(1)), 'checked');
 });
 
+test('citation links: `[n](<https://…>)` is written as a plain clickable link, and no `<` is let through for it', async () => {
+  const none = new Map();
+  // Real sentences of two finished books.
+  const ok = [
+    ['400 毫克則連提早十二小時都會干擾睡眠 [3](<https://pmc.ncbi.nlm.nih.gov/articles/PMC11985402/>)。', '400 毫克則連提早十二小時都會干擾睡眠 [3](https://pmc.ncbi.nlm.nih.gov/articles/PMC11985402/)。'],
+    ['也可以長到九個半小時（[NCBI Bookshelf](<https://www.ncbi.nlm.nih.gov/books/NBK223808/>)）。', '也可以長到九個半小時（[NCBI Bookshelf](https://www.ncbi.nlm.nih.gov/books/NBK223808/)）。'],
+    ["協助修補細胞和組織。[1](<https://my.clevelandclinic.org/health/articles/23309-human-growth-hormone-hgh>)[2](<https://wellnessatnih.ors.od.nih.gov/news/Pages/How's-Your-Sleep-Health.aspx>)", "協助修補細胞和組織。[1](https://my.clevelandclinic.org/health/articles/23309-human-growth-hormone-hgh)[2](https://wellnessatnih.ors.od.nih.gov/news/Pages/How%27s-Your-Sleep-Health.aspx)"],
+    ['[w](<https://example.com/Sleep_(biology)>)', '[w](https://example.com/Sleep_%28biology%29)']
+  ];
+  for (const [input, expected] of ok) {
+    const out = replaceBodyImages(input, none);
+    assert.equal(out, expected);
+    assert.equal(replaceBodyImages(out, none), out, 'a second cleaning changes nothing');
+    assert.equal(unsafeBody(out, new Set()), false);
+  }
+  const refused = [
+    '[x](<javascript:alert(1)>)', '[x](<http://e.com/a>)', '[x](<https://u:p@e.com/a>)', '[x](<https://e.com/a b>)', '[x](<https://e.com/a\nb>)',
+    '[x](<https://e.com/<img src=x onerror=y>>)', '[x](<img src=x onerror=alert(1)>)', '[x](</script>)', '[x](<!-- c -->)', '<https://e.com/a>'
+  ];
+  for (const input of refused) {
+    const out = replaceBodyImages(input, none);
+    assert.ok(!/<[A-Za-z/!?]/.test(out) && out.includes('&lt;'), out);
+    assert.equal(unsafeBody(out, new Set()), false, out);
+  }
+  const mixed = replaceBodyImages('[1](<https://e.com/a>)<img src=x onerror=y>', none);
+  assert.equal(mixed, '[1](https://e.com/a)&lt;img src=x onerror=y>');
+  const r = await rig({ script: { author: async input => { await input.admission.reserve(); await r.repo.updateNoteGuarded(input.path, { detail: ok[0][0] }, { authorize: input.authorize, finalize: input.finalize }); return { outcome: 'written' }; } } });
+  await finish(r);
+  assert.ok((await r.note(1)).detail.includes(ok[0][1]));
+});
+
 test('T1 data compatibility: text with no anchor and no placeholder passes the new cleaning byte for byte; a map with no bookPipeline and a plain note write are unchanged', async () => {
   const sample = '# T\n\n正文 [a](https://e.com) <!-- visual-agent-map:detail:start -->\n\n### 來源\n- s\n';
   assert.equal(convertSourceAnchors(sample), sample);

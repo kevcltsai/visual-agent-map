@@ -1054,9 +1054,16 @@ const SCHEME = /^\s*(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
 const frontmatterLength = (content: string): number =>
   /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/.exec(content)?.[0].length ?? 0;
 const labelOf = (value: string): string => value.trim().replace(/\s+/g, " ").toLowerCase();
+/** The target of a markdown link in angle brackets, `](<https://…>)`: written without them when {@link safeLinkHref} allows the address, so no `<` has to pass the cleaning. */
+const CITATION = /\]\(<(https:[^<>\s]*)>\)/gi;
 /** Every tag or comment start (also a `<` ending a chunk, which an image follows) becomes `&lt;`; only the note's own section markers (an exact comment with no payload) stay. */
 const neutralize = (text: string): string =>
-  text.replace(/<(?=[A-Za-z/!?]|$)(?!!-- visual-agent-map:(?:detail|references|plan):(?:start|end) -->)/g, "&lt;");
+  text
+    .replace(CITATION, (whole: string, raw: string) => {
+      const href = safeLinkHref(raw);
+      return href ? `](${href})` : whole;
+    })
+    .replace(/<(?=[A-Za-z/!?]|$)(?!!-- visual-agent-map:(?:detail|references|plan):(?:start|end) -->)/g, "&lt;");
 /**
  * The machine line of a stored proof record (`<!-- book-proof:v1 {json} -->`, also as a `> ` quote line of the callout) must pass the
  * body cleaning byte for byte: a rerun's author step keeps the old records, and neutralize would turn their `<` into `&lt;`.

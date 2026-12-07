@@ -1020,6 +1020,7 @@ function missingCoverFrame(path: string): HTMLElement {
 /** Map-only states a copied card must not carry into the dialog. */
 const CARD_EDITOR_STATES = [
   "is-clipped",
+  "has-title-suggestion",
   "is-selected",
   "is-drop-target",
   "is-cut",
@@ -1035,7 +1036,8 @@ const CARD_EDITOR_DROP = [
   ".vam-card-resize",
   ".vam-card-resize-y",
   ".vam-card-fade",
-  ".vam-card-more"
+  ".vam-card-more",
+  ".vam-card-title-suggestion"
 ].join(", ");
 /** Picture shapes (width over height) already seen, by image path, so a redraw sizes the frame at once and nothing jumps. */
 const coverShapes = new Map<string, number>();
@@ -5434,6 +5436,7 @@ export class VisualAgentMapView extends ItemView {
   }
   /** The suggestion block under a card's title: the new title, why, and two real buttons (the card is not selected or dragged by them). */
   private paintTitleSuggestion(card: HTMLElement, node: MapNode, note: Note, suggestion: StoredTitleSuggestion): void {
+    card.addClass("has-title-suggestion");
     const box = card.createDiv("vam-card-title-suggestion");
     const title = box.createEl("p", { cls: "vam-card-title-suggestion-title", text: t("ui.title_suggestion_0", "") });
     title.createEl("strong", { text: suggestion.title });

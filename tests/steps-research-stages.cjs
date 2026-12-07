@@ -34,22 +34,18 @@ test('two groups do not wait for each other, an independent card stays out, a pa
   let openC; const held = new Promise(resolve => { openC = resolve; });
   const stages = make({ lookup: async id => { if (id === 'c') await held; return lookup(id); } });
   assert.deepEqual(['a', 'b', 'c', 'd', 'p'].map(id => stages.inFlow(id)), [true, true, true, true, true]);
-  assert.deepEqual(['e', 'q'].map(id => stages.inFlow(id)), [false, false]);
-  await Promise.all(['a', 'b', 'c', 'd'].map(id => stages.look(id).catch(() => {})).filter((_, i) => i < 2));
+  assert.deepEqual(['e', 'q'].map(id => stages.inFlow(id)), [true, true], 'a lone child under a parent of the batch is in the flow');
+  await Promise.all(['a', 'b'].map(id => stages.look(id)));
   const a = await stages.ready('a');
   assert.equal(a.kind, 'settled');
   assert.equal(a.figures.get('Total').working, 'Total=10');
-  const b = stages.ready('b'); const p = stages.ready('p');
-  assert.equal(await state(b), undefined, 'b waits for a to be written');
-  stages.done('a', true);
-  assert.equal((await b).kind, 'settled');
-  stages.done('b', true);
+  const b = await stages.ready('b');
+  assert.equal(b.kind, 'settled', 'b does not wait for a to be saved');
+  const p = stages.ready('p');
   assert.equal(await state(p), undefined, 'the parent waits for group c-d, which is still looking up');
   openC(); await Promise.all([stages.look('c'), stages.look('d')]);
-  assert.equal(await state(p), undefined, 'settled but c and d are not written yet');
-  stages.done('c', true); stages.done('d', true);
   const settled = await p;
-  assert.equal(settled.kind, 'settled');
+  assert.equal(settled.kind, 'settled', 'the parent is ready before anything is saved');
   assert.deepEqual(plain(settled.lookups.map(item => item.id)), ['a', 'b', 'c', 'd']);
 });
 
@@ -167,4 +163,58 @@ test('the brief of the present flow is word for word what it was; the new flow a
   const withdrawn = S.buildCardBrief({ ...base, settled: new Map() });
   assert.doesNotMatch(withdrawn, /; working:/);
   assert.match(withdrawn, /- Rent\n/);
+});
+
+const gTree = [...tree, { id: 'g', parentId: 'r' }];
+const gBatch = [...batchIds, 'g'];
+const gModes = new Map([...modes, ['g', 'research']]);
+const gPlan = () => ({ ...plan(), cards: [...plan().cards, card('g')] });
+const makeG = (over = {}) => new S.ResearchStages({ plan: gPlan(), tree: gTree, batchIds: gBatch, modes: gModes, lookup, settle: settleAll, ...over });
+
+test('writing is parallel: a, b and the parent are all settled before anything is saved', async () => {
+  const stages = make();
+  await Promise.all(['a', 'b', 'c', 'd'].map(id => stages.look(id)));
+  const kinds = await Promise.all(['a', 'b', 'p'].map(id => stages.ready(id)));
+  assert.deepEqual(kinds.map(r => r.kind), ['settled', 'settled', 'settled']);
+});
+
+test('saving waits for the upstream cards to be saved, and a draft is discarded when one was not', async () => {
+  const stages = make();
+  await Promise.all(['a', 'b', 'c', 'd'].map(id => stages.look(id)));
+  const b = stages.maySave('b'); const p = stages.maySave('p');
+  assert.equal(await state(b), undefined);
+  assert.equal(await stages.maySave('a'), 'save');
+  stages.done('a', true);
+  assert.equal(await b, 'save');
+  assert.equal(await state(p), undefined);
+
+  const failed = make();
+  await Promise.all(['a', 'b', 'c', 'd'].map(id => failed.look(id)));
+  const fb = failed.maySave('b'); const fp = failed.maySave('p');
+  failed.done('a', false);
+  assert.equal(await fb, 'present');
+  assert.equal(await fp, 'present');
+});
+
+test('a lone child under a parent is in the flow and the parent does not wait for its save; a card with no link is out', async () => {
+  const stages = makeG();
+  assert.equal(stages.inFlow('e'), true);
+  assert.equal(stages.inFlow('q'), true);
+  assert.equal(stages.inFlow('g'), false);
+  await stages.look('e');
+  assert.equal((await stages.ready('e')).kind, 'settled');
+  assert.equal((await stages.ready('q')).kind, 'settled', 'q is ready before e is saved');
+  const q = stages.maySave('q');
+  assert.equal(await state(q), undefined);
+  stages.done('e', true);
+  assert.equal(await q, 'save');
+});
+
+test('stop ends pending save waits', async () => {
+  const stages = make();
+  await Promise.all(['a', 'b', 'c', 'd'].map(id => stages.look(id)));
+  const waits = ['b', 'p'].map(id => stages.maySave(id));
+  stages.stop();
+  assert.deepEqual(await Promise.all(waits), ['stopped', 'stopped']);
+  assert.equal(await stages.maySave('b'), 'stopped');
 });

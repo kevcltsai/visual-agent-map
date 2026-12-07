@@ -45,7 +45,7 @@ interface Group {
 
 /**
  * The stages of the fast flow for one batch, pure logic with the look-up and the figures call injected. Per card:
- * `await look(id)` (research cards), `await ready(id)`, write as told, then `done(id, usedSettled)`. A card that ends any
+ * `await look(id)` (research cards), `await ready(id)`, write the draft as told, `await maySave(id)`, save, then `done(id, true)`. A card that ends any
  * other way (failed, stopped, busy, skipped, too long for its budget) calls `done(id, false)`; nobody waits for it forever.
  */
 export class ResearchStages {
@@ -70,8 +70,12 @@ export class ResearchStages {
           const merged = new Set([...(link.get(id) as Set<string>), ...(link.get(need) as Set<string>)]);
           for (const member of merged) link.set(member, merged);
         }
+    const belowParent = new Set(
+      input.batchIds.filter(id => input.modes.get(id) === "integrate").flatMap(id => prerequisites[id] ?? [])
+    );
     for (const members of new Set(link.values())) {
-      if (members.size < 2) continue;
+      // A card takes part through `needs` or through a parent in the batch; a card with neither link stays out.
+      if (members.size < 2 && ![...members].some(id => belowParent.has(id))) continue;
       const group: Group = {
         ids: this.upstreamFirst([...members], prerequisites),
         state: "pending",
@@ -120,32 +124,54 @@ export class ResearchStages {
     }
   }
 
-  /** Resolves when the card may write: its groups are settled and everything it waits for is written. */
+  /**
+   * Resolves when the card may start writing: its groups are settled (`settled`), a group failed or an upstream card already
+   * ended without the settled figures (`present`), or the batch stopped. It does not wait for any upstream card to be saved.
+   */
   ready(id: string): Promise<StageResult> {
     const groups = this.groupOf.has(id) ? [this.groupOf.get(id) as Group] : this.parentGroups.get(id);
     if (!groups) return Promise.resolve({ kind: "present" });
     const up = this.upstream.get(id) ?? [];
+    return this.wait(() => {
+      if (this.stopped) return { kind: "stopped" };
+      if (groups.some(group => group.state === "failed") || up.some(item => this.ended.get(item) === false))
+        return { kind: "present" };
+      if (!groups.every(group => group.state === "settled")) return undefined;
+      return {
+        kind: "settled",
+        figures: new Map(
+          groups
+            .flatMap(group => [...group.figures])
+            .map(([name, item]) => [name, { value: item.value, note: item.note, working: item.working }])
+        ),
+        lookups: groups.flatMap(group =>
+          group.ids
+            .filter(member => (this.groupOf.has(id) ? member === id : true))
+            .map(member => ({ id: member, lookup: group.lookups.get(member) as LookupResult }))
+        )
+      };
+    });
+  }
+
+  /**
+   * Called with the finished draft in hand. `save` once every upstream card of the flow was saved with the settled figures;
+   * `present` as soon as one ended without them (discard the draft and redo it in the present way); `stopped` on stop.
+   * An upstream card's `done` never depends on a downstream card, so this cannot deadlock.
+   */
+  maySave(id: string): Promise<"save" | "present" | "stopped"> {
+    const up = this.upstream.get(id) ?? [];
+    return this.wait(() => {
+      if (this.stopped) return "stopped";
+      if (up.some(item => this.ended.get(item) === false)) return "present";
+      return up.every(item => this.ended.get(item) === true) ? "save" : undefined;
+    });
+  }
+
+  private wait<T>(check: () => T | undefined): Promise<T> {
     return new Promise(resolve => {
       const test = (): boolean => {
-        let answer: StageResult | undefined;
-        if (this.stopped) answer = { kind: "stopped" };
-        else if (groups.some(group => group.state === "failed") || up.some(item => this.ended.get(item) === false))
-          answer = { kind: "present" };
-        else if (groups.every(group => group.state === "settled") && up.every(item => this.ended.has(item)))
-          answer = {
-            kind: "settled",
-            figures: new Map(
-              groups
-                .flatMap(group => [...group.figures])
-                .map(([name, item]) => [name, { value: item.value, note: item.note, working: item.working }])
-            ),
-            lookups: groups.flatMap(group =>
-              group.ids
-                .filter(member => (this.groupOf.has(id) ? member === id : true))
-                .map(member => ({ id: member, lookup: group.lookups.get(member) as LookupResult }))
-            )
-          };
-        if (!answer) return false;
+        const answer = check();
+        if (answer === undefined) return false;
         resolve(answer);
         return true;
       };
@@ -154,7 +180,7 @@ export class ResearchStages {
   }
 
   /**
-   * The card's run is over. `usedSettled` is true only when it was written with the settled figures. Otherwise its figures are
+   * Called right after the card's note was saved (before its proofread), or when its run ends without saving. `usedSettled` is true only when the note was saved with the settled figures. Otherwise its figures are
    * withdrawn, a group still waiting for its look-up goes to the present order, and what is downstream will not write a draft.
    */
   done(id: string, usedSettled: boolean): void {

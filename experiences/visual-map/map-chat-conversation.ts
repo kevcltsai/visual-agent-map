@@ -121,6 +121,7 @@ export interface MapChatConversationPorts {
     | "resumeChatChain"
     | "retryAutoRound"
     | "finishChatRound"
+    | "withoutResearched"
     | "interruptChain"
     | "chainShows"
     | "stopChainWork"
@@ -977,6 +978,13 @@ export class MapChatConversation {
             const typedBrief = autoOrigin ? "" : (this.ports.briefFallback?.(request) ?? "");
             if (typedBrief)
               result.actions = withTypedBrief(result.actions, typedBrief, this.ports.briefAnyCard?.(request) ?? false);
+            // A card this chain already researched is not researched again (a final-question chain): out before the plan is judged.
+            // A reply left with no action at all has nothing to continue for: its `remaining` is the model's own note, not work.
+            const kept = this.ports.chain().withoutResearched(run, result.actions);
+            if (run.alreadyResearched.length) {
+              if (!kept.length) result.remaining = "";
+              result.actions = kept;
+            }
             // The follow-ups that went into this round are part of the message every later round asks.
             run.message = fullMessage;
             run.replyRemaining = result.remaining;

@@ -171,6 +171,8 @@ export interface ChatChainRun {
   rollupAllowed: Set<string>;
   /** A `synthesize` on the final question was asked and no roll-up has run since. */
   rollupAsked: boolean;
+  /** Titles of cards the latest reply asked to research again that this chain already researched (dropped; told to the next round). */
+  alreadyResearched: string[];
   /** Aborts the roll-up's work when the chain ends, whatever the reason: no card starts and none writes after it. */
   rollup: AbortController | null;
 }
@@ -206,6 +208,8 @@ export interface MapChatChainPorts {
   /** The path of the map the view shows. */
   path(): string;
   map(): Pick<MapDocument, "id" | "nodes"> | null;
+  /** The title of card `id` (for the results line told to the next round); absent = the id. */
+  titleOf?(id: string): string;
   /** The cards selected on the canvas of the moment. */
   selectionIds(): string[];
   /** The canvas picture `id` is still an annotated image of the map (a deleted or replaced one is not sent). Absent = the next round's own check decides. */
@@ -305,6 +309,7 @@ export class MapChatChainRunner {
       briefChanged: new Set(origin?.briefChanged ?? []),
       rollupAllowed: new Set(origin?.rollupAllowed ?? []),
       rollupAsked: false,
+      alreadyResearched: [],
       rollup: null
     };
     this.current = run;
@@ -475,6 +480,28 @@ export class MapChatChainRunner {
     work.controller.abort();
     for (const key of work.researchKeys) this.ports.stopResearch(key);
   }
+  /**
+   * A chain that works on a final question researches a card once: a `research_standard` target this chain already researched
+   * successfully is taken out before the reply is judged (an action left with no target is dropped). The titles are kept for the
+   * next round's results. Chains without a final question, and cards that failed, are not touched.
+   */
+  withoutResearched(run: ChatChainRun, actions: readonly MapChatAction[]): MapChatAction[] {
+    run.alreadyResearched = [];
+    if (!run.researched.size || !this.finalFacts(run)) return [...actions];
+    const out: MapChatAction[] = [];
+    for (const action of actions) {
+      if (action.kind !== "run_map_action" || action.action !== "research_standard" || !action.nodeIds.length) {
+        out.push(action);
+        continue;
+      }
+      const left = action.nodeIds.filter(id => !run.researched.has(id));
+      for (const id of action.nodeIds)
+        if (run.researched.has(id)) run.alreadyResearched.push(this.ports.titleOf?.(id) ?? id);
+      if (left.length === action.nodeIds.length) out.push(action);
+      else if (left.length) out.push({ ...action, nodeIds: left });
+    }
+    return out;
+  }
   /** A round ended with its reply applied (or its plan): the chain goes on, waits or ends, unless the user spoke meanwhile. */
   finishChatRound(run: ChatChainRun, round: ChatRoundEnd): void {
     // Follow-ups that waited are the user speaking: the chain ends and they are sent once as the next message.
@@ -489,6 +516,16 @@ export class MapChatChainRunner {
     if (round.work.rollup) run.rollupAsked = true;
     if (round.work.selected) run.aiSelection = [...round.work.selected];
     run.lastResults = chatResultLines(round.lines).map(line => ({ text: line.text, status: line.status }));
+    if (run.alreadyResearched.length)
+      run.lastResults.push({
+        text: t(
+          "ui.map_chat_line_skipped_0_1",
+          run.alreadyResearched.join(", "),
+          t("ui.map_chat_skip_researched_in_chain")
+        ),
+        status: "skipped"
+      });
+    run.alreadyResearched = [];
     run.anchor = { path: round.anchor.path, id: round.anchor.id };
     // The switch of the moment decides the limits of the segment from here on.
     run.state = syncAutoApply(run.state, this.ports.autoApply());

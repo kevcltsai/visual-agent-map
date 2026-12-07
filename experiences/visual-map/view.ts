@@ -27240,6 +27240,7 @@ export class VisualAgentMapView extends ItemView {
       researchBasis: () => this.researchCallBasis(),
       lastRecord: () => this.chatLastRecord,
       stopResearch: key => this.plugin.expansionCoordinator.stop(key),
+      titleOf: id => this.notes.get(id)?.title ?? id,
       finalFacts: input => this.chatFinalFacts(input),
       rollupPlan: changed => this.chatRollupPlan(changed),
       rollupCard: (id, signal) => this.chatRollupCard(id, signal),

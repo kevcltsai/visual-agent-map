@@ -11962,6 +11962,65 @@ integrationTest('final question (owner flow): message 1 builds the final card an
   assert.equal(h.plugin.activeTasks.size, 0, 'nothing left running');
 });
 
+// ---- a chain that works on a final question researches a card once: a reply that plans it again is cut before the plan is judged ----
+const ONCE_REMAINING = 'after the research, integrate the final card';
+const onceWorld = async (again) => {
+  const h = await harness({ empty: true }); await h.view.hydrate(); const chat = h.open(); const spy = chainSpy(chat); const runs = researchStub(h); const synth = finalFlow(h);
+  const final = { ...addRoot('q', 'Which district should the cafe open in?'), topicKind: 'conclusion', question: 'Budget 1M, near an MRT station. Choose by rent per ping.' };
+  const ids = {};
+  chainReplies(h, say('Built the question and two trees.', [final, addRoot('a', 'Cost tree'), addRoot('a1', 'Rent', 'new:a'), addRoot('a2', 'Staff', 'new:a'), addRoot('b', 'Area tree'), addRoot('b1', 'Daan', 'new:b'), researchAct({ nodeIds: ['new:a1', 'new:a2', 'new:b1'] })], ONCE_REMAINING), ...again(ids));
+  h.type('Open a cafe in Taipei with 1M. Which district? Do the research.'); await h.view.sendMapChat();
+  for (const n of h.view.map.nodes) ids[await titleOf(h, n)] = n.id;
+  const leaves = [ids['Rent'], ids['Staff'], ids['Daan']];
+  const settleLeaves = async (run, only = leaves) => { for (const id of only) await h.repo.updateNote(h.view.map.nodes.find(n => n.id === id).path, { detail: `researched ${id}`, status: 'completed' }); await h.view.hydrate(); };
+  return { h, chat, spy, runs, synth, ids, leaves, settleLeaves };
+};
+const againReply = ids => () => say('Researching the cards.', [researchAct({ nodeIds: [ids['Rent'], ids['Staff'], ids['Daan']] })], ONCE_REMAINING);
+integrationTest('final question (research once): every reply after the research plans the same cards again with a non-empty remaining: one research batch, no second plan card, then the roll-up, end reason done', async () => {
+  const { h, chat, spy, runs, synth, ids, settleLeaves } = await onceWorld(ids => [againReply(ids), againReply(ids), againReply(ids), againReply(ids)]);
+  assert.equal(runs.length, 1); await settleLeaves(); settleRun(runs[0]);
+  await until(() => h.view.chatChain === null && synth.length === 3 && !chat.isBusy);
+  assert.equal(runs.length, 1, 'exactly one research batch'); assert.equal(planCard(h).length, 0, 'no plan card for the cards researched already');
+  eq(synth.map(s => s.title.startsWith('Integrated') ? '' : s.title), ['Cost tree', 'Area tree', 'Which district should the cafe open in?'], 'the roll-up ran, final card last');
+  eq(spy.reasons(), ['done']); assert.equal(h.control.requests.length, 2, 'round 1 and the one round that planned the same cards again');
+  assert.equal(h.plugin.activeTasks.size, 0, 'nothing left running');
+  // A new message is a new chain: the same cards can be researched again (the existing cards go on a plan, as in the owner flow).
+  chainReplies(h, say('Researching again.', [researchAct({ nodeIds: [ids['Rent'], ids['Staff'], ids['Daan']] })], ''));
+  h.type('Research them again.'); await h.view.sendMapChat();
+  await until(() => chat.pendingPlan() !== null); planButton(h, 'apply').click();
+  await until(() => runs.length === 2); eq([...runs[1].ids].sort(), [ids['Rent'], ids['Staff'], ids['Daan']].sort(), 'a new message researches them again');
+  await settleLeaves(); settleRun(runs[1]); await until(() => h.view.chatChain === null && !chat.isBusy && !h.view.chatApplying);
+});
+integrationTest('final question (research once): a reply that plans researched cards again beside another action goes on with the rest and the next round is told why', async () => {
+  const { h, chat, runs, synth, ids, settleLeaves } = await onceWorld(ids => [() => say('More.', [researchAct({ nodeIds: [ids['Rent'], ids['Staff'], ids['Daan']] }), { ...addRoot('x', 'Extra', ids['Cost tree']) }], ONCE_REMAINING), () => say('Finished.', [], ''), () => say('Nothing more.', [], '')]);
+  await settleLeaves(); settleRun(runs[0]);
+  await until(() => h.view.chatChain === null && synth.length === 3 && !chat.isBusy);
+  assert.equal(runs.length, 1, 'the researched cards were not started again'); assert.equal(planCard(h).length, 0);
+  assert.ok(h.view.map.nodes.some(n => h.view.notes.get(n.id)?.title === 'Extra'), 'the other action of the reply was applied');
+  assert.match(JSON.stringify(h.control.requests[2]), /already researched in this chain/, 'the next round is told');
+});
+integrationTest('final question (research once): a card that failed may be researched again; only that card', async () => {
+  const { h, chat, runs, synth, ids, leaves } = await onceWorld(ids => [againReply(ids), againReply(ids)]);
+  const ok = [ids['Rent'], ids['Staff']], bad = ids['Daan'];
+  for (const id of ok) await h.repo.updateNote(h.view.map.nodes.find(n => n.id === id).path, { detail: `researched ${id}`, status: 'completed' }); await h.view.hydrate();
+  runs[0].onOutcome({ kind: 'settled', succeeded: 2, failed: 1, stopped: 0, topics: [...ok.map(id => ({ id, title: id, status: 'succeeded' })), { id: bad, title: 'Daan', status: 'failed', error: 'no answer' }] });
+  await until(() => runs.length === 2); eq(runs[1].ids, [bad], 'only the failed card is researched again');
+  await h.repo.updateNote(h.view.map.nodes.find(n => n.id === bad).path, { detail: 'researched Daan', status: 'completed' }); await h.view.hydrate(); settleRun(runs[1]);
+  await until(() => h.view.chatChain === null && synth.length === 3 && !chat.isBusy);
+  assert.equal(runs.length, 2);
+});
+integrationTest('final question (research once): a chain without a final question still researches what the model asks, twice if it asks twice', async () => {
+  const h = await harness({ empty: true }); await h.view.hydrate(); const chat = h.open(); const runs = researchStub(h);
+  chainReplies(h, say('Built.', [addRoot('a', 'Tree'), addRoot('a1', 'Leaf', 'new:a'), researchAct({ nodeIds: ['new:a1'] })], 'research it once more'), () => say('Again.', [researchAct({ nodeIds: [h.view.map.nodes.find(n => h.view.notes.get(n.id)?.title === 'Leaf').id] })], ''));
+  h.type('Build a tree and research it.'); await h.view.sendMapChat();
+  const leaf = h.view.map.nodes.find(n => h.view.notes.get(n.id)?.title === 'Leaf');
+  await h.repo.updateNote(leaf.path, { detail: 'researched', status: 'completed' }); await h.view.hydrate(); settleRun(runs[0]);
+  // Researching a card again is the old rule here (a plan asks first): nothing is cut for a chain without a final question.
+  await until(() => chat.pendingPlan() !== null); planButton(h, 'apply').click();
+  await until(() => runs.length === 2);
+  settleRun(runs[1]); await until(() => h.view.chatChain === null && !chat.isBusy);
+});
+
 // ---- the final-question brief applies without a click only on an empty map, first turn, nothing attached (fail closed) ----
 const briefReply = () => say('Built the question.', [{ ...addRoot('q', 'Which district?'), topicKind: 'conclusion', question: 'Budget 1M. Choose by rent.' }], '');
 integrationTest('final question fail-closed: a first message on a map that already has cards holds the brief for the plan', async () => {

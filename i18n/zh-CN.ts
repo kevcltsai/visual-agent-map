@@ -1832,6 +1832,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_chat_skip_parent_missing": "父议题没有建立",
   "ui.map_chat_skip_no_children": "这个议题没有子议题",
   "ui.map_chat_skip_research_running": "这张地图已有研究正在进行",
+  "ui.map_chat_skip_researched_in_chain": "这次已研究过",
   "ui.map_chat_skip_book_outline": "做图文书时先只排大纲，资料等写书时再查",
   "ui.map_chat_skip_synthesis_busy": "这个议题已有整合正在进行或等待处理",
   "ui.map_chat_skip_not_started": "AI 任务没有启动",

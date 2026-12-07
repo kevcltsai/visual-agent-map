@@ -442,6 +442,7 @@ function turnRig(options = {}) {
     resumeChatChain: message => { log.push(['resume']); return state.canResume === true; },
     retryAutoRound: (run, origin) => { log.push(['retryAuto']); return state.retryAuto === true; },
     finishChatRound: (run, round) => log.push(['finishRound', round.lines]),
+    withoutResearched: (run, actions) => { run.alreadyResearched = []; return [...actions]; },
     interruptChain: (run, reason) => log.push(['interrupt', reason]),
     chainShows: () => state.shows === true,
     stopChainWork: () => log.push(['stopChainWork']),

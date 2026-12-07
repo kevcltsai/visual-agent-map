@@ -1834,6 +1834,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.map_chat_skip_parent_missing": "父議題沒有建立",
   "ui.map_chat_skip_no_children": "這個議題沒有子議題",
   "ui.map_chat_skip_research_running": "這張心智圖已有研究正在進行",
+  "ui.map_chat_skip_researched_in_chain": "這次已研究過",
   "ui.map_chat_skip_book_outline": "做圖文書時先只排大綱，資料等寫書時再查",
   "ui.map_chat_skip_synthesis_busy": "這個議題已有整合正在進行或等待處理",
   "ui.map_chat_skip_not_started": "AI 任務沒有啟動",

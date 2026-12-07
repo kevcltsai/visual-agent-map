@@ -1944,6 +1944,7 @@ export const en = {
   "ui.map_chat_skip_parent_missing": "the parent topic was not created",
   "ui.map_chat_skip_no_children": "the topic has no subtopics",
   "ui.map_chat_skip_research_running": "research is already running on this map",
+  "ui.map_chat_skip_researched_in_chain": "already researched in this chain",
   "ui.map_chat_skip_book_outline":
     "for a picture book only the outline is built now; sources are looked up when the book is written",
   "ui.map_chat_skip_synthesis_busy": "an integration is already running or waiting for this topic",

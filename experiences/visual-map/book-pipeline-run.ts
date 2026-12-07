@@ -7120,6 +7120,12 @@ export class BookPipelineRuns {
     const inOrder = /^zh/i.test(language) ? "依序" : "in the given order";
     // Too few to arrange: the chapter is written and checked as an illustrated chapter (the pictures found, in the plan's order).
     held.plain = why === "few_found";
+    // Too few pictures: the owner's whole image plan stays (every slot, its own number and line); a slot without a picture shows the same notice as in an illustrated book.
+    if (held.plain) {
+      held.slots = [...slots];
+      for (const pick of kept) held.perSlot.set(pick.slot.index, [pick.item]);
+      kept = [];
+    }
     kept.forEach((pick, at) => {
       const index = at + 1;
       const own = pick.shows ?? (describe ? plain(pick.item.candidate.caption || pick.item.candidate.title) : "");
@@ -7130,7 +7136,7 @@ export class BookPipelineRuns {
       ]);
       if (looked) held.lookedFit.add(`${index}|${pick.item.candidate.imageUrl}`);
     });
-    log(why || "ok", { found: picks.length, kept: kept.length });
+    log(why || "ok", { found: picks.length, kept: held.plain ? picks.length : kept.length });
     return { atlas: held };
   }
 
@@ -7405,6 +7411,8 @@ export class BookPipelineRuns {
       if (composed) for (const [index, diagram] of composed) found.drawnDiagrams.set(index, diagram);
       if (reserved) {
         // The cover never takes one of the chapter's own reserved pictures.
+        // A plain atlas chapter keeps its whole plan: the slots Commons' limit kept from being searched are among them.
+        if (reserved.plain) for (const index of reserved.cut) found.commonsCut.add(index);
         const cover = found.perSlot.get(COVER_INDEX);
         if (cover)
           found.perSlot.set(
@@ -7569,7 +7577,7 @@ export class BookPipelineRuns {
           releaseCover();
           return { kind: "failed", reason: "discarded" };
         }
-        if (next !== latest.prompt) prompt = next;
+        if (next !== latest.prompt && !reserved.plain) prompt = next;
       }
       const bodyOutcomes = new Map([...outcomes].filter(([index]) => index !== COVER_INDEX));
       const result = await this.writeFilled(
@@ -7582,7 +7590,7 @@ export class BookPipelineRuns {
         coverWrite,
         prompt,
         // The slots Commons' request limit kept the atlas search from asking are not in the arranged plan: the record still says so (the notice is images:limited).
-        reserved ? reserved.cut.map((_, at) => slots.length + at + 1) : undefined
+        reserved && !reserved.plain ? reserved.cut.map((_, at) => slots.length + at + 1) : undefined
       );
       if (typeof result === "string") {
         release();

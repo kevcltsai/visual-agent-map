@@ -200,7 +200,7 @@ test('atlas: 5, 3 and 2 pictures found: 5 are all placed with no picture notice;
   assert.ok(!two.order.includes('sheet') && !two.order.includes('arrange:ChapA') && !two.order.includes('fetch'), two.order.join());
   assert.deepEqual(worksIn((await two.note(1)).detail), [1, 2]);
   assert.match(await issueOf(two, 1), /images:under:2:5/);
-  assert.deepEqual(plain(parseImageSlots((await two.note(1)).prompt).map(s => s.explains)), ["plan line 1", "plan line 2"]);
+  assert.deepEqual(plain(parseImageSlots((await two.note(1)).prompt).map(s => s.explains)), [1, 2, 3, 4, 5].map(n => `plan line ${n}`), 'a short chapter keeps the owner\'s whole image plan (review B2, owner decision)');
   assert.equal(stageOf(two.raw(1)) === 'pending', false, 'the chapter is never stopped for lack of pictures');
   assert.ok(two.stat.logs.some(l => /atlas_arranged/.test(l) && /few_found/.test(l)));
 });
@@ -589,4 +589,111 @@ test('exit: the owner edits the chapter text while the author write is still ope
   const note = await r.note(1);
   assert.match(note.detail, /OWNERS OWN SENTENCE/);
   assert.deepEqual(worksIn(note.detail), [4, 3, 2, 1], 'the marker the owner text broke gets no picture, the others are placed');
+});
+
+// ---- the leftovers of the fix batch (Primary's list) ----
+const stopInProof = async (r, title) => {
+  const hold = defer();
+  const okProof = async request => ({ items: request.checklist.map(c => ({ id: c.id, type: c.type, status: 'met', note: 'fine', sources: [] })), aggregate: 'checked' });
+  r.script.proof = async request => { if (request.title === title) await hold.promise; return okProof(request); };
+  await r.runs.start(r.mapPath); await r.runs.confirmGate1(r.mapPath);
+  for (let i = 0; i < 30 && !r.stat.proof.some(q => q.title === title); i++) await settle();
+  assert.ok(r.stat.proof.some(q => q.title === title), 'the proof of the chapter started');
+  await r.runs.stop(r.mapPath); hold.resolve(); await settleAll();
+  r.stat.proof.length = 0;
+  r.script.proof = okProof;
+  const runs2 = new BookPipelineRuns(r.ports);
+  await runs2.resume(r.mapPath); while (runs2.isRunning(r.mapPath)) await tick(); await settleAll();
+  return runs2;
+};
+
+test('exit: three pictures arranged, the author places two of them in the wrong order every time, then a stop and a reload: the chapter is still an atlas chapter (its proof still shows the order notice)', async () => {
+  const author = (input, n, rr) => writeAuthor(rr, (t, one) => `正文。\n\n${[one.slots[1], one.slots[0]].map(s => mk(s.index, s.explains)).join('\n\n字字。\n\n')}\n\n結尾。`)(input);
+  const r = withMinutes(await atlasRig({ wants: { ChapA: [1, 2, 3], ChapB: [] }, author }), 10);
+  await stopInProof(r, 'ChapA');
+  assert.equal(worksIn((await r.note(1)).detail).length, 2, 'the author placed two of the three');
+  assert.ok(!shortAtlasCardPrompt(await r.note(1)), 'its Prompt is the arranged plan');
+  assert.ok(r.stat.proof.some(q => q.title === 'ChapA'), 'the proof ran after the reload');
+  assert.match(await issueOf(r, 1), /images:order/, await issueOf(r, 1));
+});
+const shortAtlasCardPrompt = note => !parseImageSlots(note.prompt).every(s => s.anchor === 'in the given order' || s.anchor === '依序');
+
+test('exit: the redo of an atlas chapter (a 圖集 chapter rerun after the book is done) searches, arranges and fills it again and keeps its own pictures to itself', async () => {
+  const r = await atlasRig({ wants: { ChapA: [1, 2, 3, 4, 5], ChapB: [6, 7, 8, 9, 10] } });
+  await run(r);
+  const before = worksIn((await r.note(1)).detail);
+  assert.equal(before.length, 5);
+  await r.runs.rerunCard(r.mapPath, r.nodes[1].id);
+  while (r.runs.isRunning(r.mapPath)) await tick(); await settleAll();
+  const a = worksIn((await r.note(1)).detail), b = worksIn((await r.note(2)).detail);
+  assert.equal(a.length, 5, `A again has its pictures: ${a}`);
+  assert.deepEqual(a.filter(n => b.includes(n)), [], `A ${a} B ${b}`);
+  assert.deepEqual(plain(parseImageSlots((await r.note(1)).prompt).map(s => s.explains)).length, 5);
+});
+
+const shortFlagRig = async (extra = {}) => withMinutes(await atlasRig({ wants: { ChapA: [1], ChapB: [] }, ...extra }), 10);
+
+test('exit: the short-chapter flag after a final failure of the author: a later reload of the book does not lose that the plan is the owner\'s whole plan', async () => {
+  const r = await shortFlagRig({ author: () => Promise.resolve({ outcome: 'failed', reason: 'boom' }) });
+  await run(r);
+  assert.equal(worksIn((await r.note(1)).detail).length, 0);
+  assert.equal(parseImageSlots((await r.note(1)).prompt).length, 5, 'the plan is untouched');
+  // A new run of the same chapter with pictures found again: the plan is still searched whole.
+  const before = r.requests.length;
+  await r.runs.rerunCard(r.mapPath, r.nodes[1].id).catch(() => undefined);
+  while (r.runs.isRunning(r.mapPath)) await tick(); await settleAll();
+  const asks = r.requests.slice(before).filter(q => /ChapA/.test(q.chapter));
+  assert.equal(asks[0].slots.length, 5, 'the whole plan is asked first (the second round asks only the slots still lacking)');
+});
+
+test('exit: the short-chapter flag after a budget stop in the author: the retry in a new run object writes the short chapter as an illustrated one', async () => {
+  const text = (t, one) => `正文。\n\n${one.slots.map(s => mk(s.index, s.explains)).join('\n\n')}\n\n結尾。`;
+  // A dry run finds how many calls are used when the author of the chapter is first asked; the real run's limit is exactly that.
+  let usedAt;
+  const dry = await shortFlagRig({ author: async (input, n, rr) => { if (usedAt === undefined && input.nodeId === rr.nodes[1].id) usedAt = (await rr.state()).budget.used; return writeAuthor(rr, text)(input); } });
+  await run(dry);
+  assert.ok(usedAt > 0);
+  const r = await shortFlagRig({ author: (input, n, rr) => writeAuthor(rr, text)(input) });
+  await r.runs.start(r.mapPath);
+  await setLimit(r, usedAt);
+  await r.runs.confirmGate1(r.mapPath);
+  while (r.runs.isRunning(r.mapPath)) await tick(); await settleAll();
+  assert.equal((await r.state()).pauseReason, 'budget', 'the book paused on the budget');
+  assert.equal(r.inputs.filter(i => i.nodeId === r.nodes[1].id).length, 0, 'the author of the chapter was not reached');
+  await setLimit(r, 1000);
+  const runs2 = new BookPipelineRuns(r.ports);
+  await runs2.resume(r.mapPath); while (runs2.isRunning(r.mapPath)) await tick(); await settleAll();
+  const inputs = r.inputs.filter(i => i.nodeId === r.nodes[1].id);
+  assert.ok(inputs.length >= 1, 'the author asked after the resume');
+  assert.equal(inputs.at(-1).kind, undefined, 'asked as an illustrated chapter');
+  assert.match(await issueOf(r, 1), /images:under/);
+  assert.equal(parseImageSlots((await r.note(1)).prompt).length, 5);
+});
+
+test('exit: the short-chapter flag after a cancel at the fill: the plan stays the whole plan and the resume writes it as an illustrated chapter', async () => {
+  const r = await shortFlagRig();
+  const stopped = stopAtFill(r);
+  await r.runs.start(r.mapPath); await r.runs.confirmGate1(r.mapPath); await settleAll();
+  assert.ok(stopped());
+  assert.equal(parseImageSlots((await r.note(1)).prompt).length, 5);
+  const runs2 = new BookPipelineRuns(r.ports);
+  await runs2.resume(r.mapPath); while (runs2.isRunning(r.mapPath)) await tick(); await settleAll();
+  assert.equal(r.inputs.filter(i => i.nodeId === r.nodes[1].id).at(-1).kind, undefined);
+  assert.equal(parseImageSlots((await r.note(1)).prompt).length, 5);
+  assert.deepEqual(worksIn((await r.note(1)).detail), [1]);
+});
+
+test('exit: refind, describeSlots and the slot gate take the extra rate_limited entries of M5 (record entries beyond the plan)', async () => {
+  const r = await atlasRig({ wants: { ChapA: [1, 2, 3], ChapB: [] }, ports: { fetchCommons: async () => ({ status: 429, text: '' }) } });
+  await run(r);
+  const note = await r.note(1);
+  assert.match(note.pipelineIssue, /images:limited/);
+  const { latestSlotsRecord, describeSlots, slotGate } = S.load('core/book-pipeline/image-slots.ts');
+  const rec = latestSlotsRecord(note.detail);
+  assert.ok(rec, 'a record exists');
+  const slots = parseImageSlots(note.prompt);
+  assert.ok(rec.slots.concat(rec.missing ?? []).some(m => m.index > slots.length), 'the record has entries beyond the plan');
+  assert.equal(describeSlots(slots, rec, urlsIn(note.detail)).length, slots.length, 'describeSlots reads the plan slots only');
+  const gate = slotGate([{ planned: slots.length, record: rec }]);
+  assert.ok(gate.markerShare <= 1 && gate.marked <= gate.slots, `the marker share stays within 1: ${JSON.stringify(gate)}`);
 });

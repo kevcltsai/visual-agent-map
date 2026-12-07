@@ -1134,8 +1134,11 @@ export function slotGate(chapters: readonly { planned: number; record?: SlotsRec
   const marked = withSlots.reduce(
     (sum, chapter) =>
       sum +
-      (chapter.record?.slots.filter(item => item.reasonCode !== "author_omitted" && item.reasonCode !== "bad_marker")
-        .length ?? 0),
+      // Record entries beyond the plan (the slots Commons' limit kept an atlas search from asking) never had a marker.
+      (chapter.record?.slots.filter(
+        item =>
+          item.index <= chapter.planned && item.reasonCode !== "author_omitted" && item.reasonCode !== "bad_marker"
+      ).length ?? 0),
     0
   );
   return {

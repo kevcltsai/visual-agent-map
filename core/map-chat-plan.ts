@@ -4,6 +4,7 @@ import type { MapChatContext } from "./map-chat-context";
 import { mapChatAutoMaxCalls } from "./map-chat-chain";
 import { researchCardCalls, type ResearchCallBasis } from "./research-calls";
 import { MAP_CHAT_NEW_PREFIX, type MapChatAction } from "./steps/map-chat/step";
+import { oneTimeMediaFrom } from "./one-time-media";
 import { videoUrlsInText, youtubeVideoId } from "./video-embeds";
 
 /**
@@ -507,6 +508,34 @@ export function keepPastedVideoUrls(actions: readonly MapChatAction[], userWords
     for (const url of urls) direction = direction.split(url).join("");
     return { ...action, direction };
   });
+}
+
+/**
+ * The user's own "no pictures this time" wins over the model's fields (a fast model said it would not look for pictures, sent
+ * `images:false` and left `imagesOff` out, and the picture search still ran). `userWords` are the user's words of this request only
+ * (the message and the follow-ups that went in), never the plugin's question text or the model's words. When they say "off", every
+ * research action gets `imagesOff` and `images:false`. If the research actions of one reply differ in `imagesOff` the model has
+ * followed a limit to some cards: its per-card values stay (`mixed`), and the caller keeps following the model for the rest of the
+ * request (`followModel`). `find_images` is not touched.
+ */
+export function applyUserImagesOff(
+  actions: readonly MapChatAction[],
+  userWords: string,
+  followModel = false
+): { actions: MapChatAction[]; mixed: boolean } {
+  const kept = { actions: [...actions], mixed: false };
+  if (followModel || oneTimeMediaFrom(userWords).visualMode !== "off") return kept;
+  const research = actions.filter(action => action.kind === "run_map_action" && action.action === "research_standard");
+  const off = research.filter(action => action.kind === "run_map_action" && action.imagesOff === true).length;
+  if (off > 0 && off < research.length) return { ...kept, mixed: true };
+  return {
+    actions: actions.map(action =>
+      action.kind === "run_map_action" && action.action === "research_standard"
+        ? { ...action, images: false, imagesOff: true as const }
+        : action
+    ),
+    mixed: false
+  };
 }
 
 /**

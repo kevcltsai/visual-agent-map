@@ -138,7 +138,7 @@ test('parser rejects a malformed whole reply and caps the number of actions', ()
   assert.ok(result.rejected.every(entry => entry.code === 'too_many'));
 });
 // A missing one reads as false, so one action that forgets it does not send the whole reply back.
-const MAP_CHAT_OPTIONAL = ['rewrite', 'imagesOff', 'videos', 'videosOff'];
+const MAP_CHAT_OPTIONAL = ['rewrite', 'videos', 'videosOff'];
 test('schema lists exactly the kinds and run actions, and every property but the one-time optional ones is required', () => {
   const properties = MAP_CHAT_SCHEMA.properties.actions.items.properties;
   assert.deepEqual(plain(properties.kind.enum), plain(MAP_CHAT_ACTION_KINDS));
@@ -428,11 +428,16 @@ test('schema: "rewrite" is not required for Claude (a missing one reads as false
   const strict = itemOf(outputSchemaFor(MAP_CHAT_SCHEMA, false));
   assert.equal(strict.required.includes('rewrite'), true);
   assert.deepEqual(plain(strict.properties.rewrite.type), ['boolean', 'null']);
-  for (const key of ['imagesOff', 'videos', 'videosOff']) {
+  for (const key of ['videos', 'videosOff']) {
     assert.equal(itemOf(claudeOutputSchema(MAP_CHAT_SCHEMA)).required.includes(key), false, key);
     assert.equal(strict.required.includes(key), true, key);
     assert.deepEqual(plain(strict.properties[key].type), ['boolean', 'null'], key);
   }
+  // "imagesOff" is required for Claude too: a fast model that said "no pictures this time" left it out and the picture search still ran.
+  assert.equal(itemOf(claudeOutputSchema(MAP_CHAT_SCHEMA)).required.includes('imagesOff'), true);
+  assert.equal(MAP_CHAT_SCHEMA.properties.actions.items.required.includes('imagesOff'), true);
+  assert.equal(strict.required.includes('imagesOff'), true);
+  assert.equal(strict.properties.imagesOff.type, 'boolean', 'a required field is not nullable');
   const ctx = context({ selected: [topic('a')] });
   const without = item('run_map_action', { nodeIds: ['a'], action: 'research_standard' });
   delete without.rewrite;
@@ -921,10 +926,24 @@ test('rewrite: optional schema field (one action without it does not send the re
   assert.equal(ask({ rewrite: true }).rewrite, true);
   assert.equal('rewrite' in ask({ rewrite: false }), false, 'false: the request is exactly as before');
 });
+test('imagesOff: a reply without the field still parses and reads as false; a true one is kept', () => {
+  const ctx = context({ selected: [topic('a')] });
+  const without = researchItem({ images: false });
+  delete without.imagesOff;
+  const parsed = parse(JSON.stringify({ reply: 'r', actions: [without], remaining: '' }), ctx);
+  assert.equal(parsed.actions.length, 1);
+  assert.equal('imagesOff' in parsed.actions[0], false, 'a missing field is false, and false is left out');
+  assert.equal(parse(reply(researchItem({ imagesOff: true })), ctx).actions[0].imagesOff, true);
+});
+test('imagesOff prompt (zh and en): the field is told to be always given, images:false alone does not switch the search off', () => {
+  const en = mapChatStep.render(request({ language: 'en' })), zh = mapChatStep.render(request({ language: 'zh-TW' }));
+  assert.match(en, /imagesOff \(research_standard only: always give it; true when the user says, for this time only, no pictures \/ do not look for pictures; images:false alone does not turn the picture search off, imagesOff does; otherwise false\)/);
+  assert.match(zh, /imagesOff（研究專用，必填：使用者說這次不要找圖才 true，只寫 images:false 關不掉找圖；否則 false）/);
+});
 test('rewrite prompt (zh and en): rewrite is only for an explicit whole-note rewrite and is listed in the JSON template', () => {
   const en = mapChatStep.render(request({ language: 'en' })), zh = mapChatStep.render(request({ language: 'zh-TW' }));
-  for (const pattern of [/rewrite \(research_standard only: true only when the user explicitly asks for the whole note to be rewritten/, /"otherProvider":false,"rewrite":false/, /with rewrite=true and let the research write the new note; do not write the new note yourself or delete or edit the old text with edit_topic_note or edit_md_file/]) assert.match(en, pattern, String(pattern));
-  for (const pattern of [/rewrite（只用於 research_standard：只有使用者明確要求整篇重寫/, /"otherProvider":false,"rewrite":false/, /設 rewrite=true，由研究寫出新筆記；不要自己用 edit_topic_note 或 edit_md_file 寫新筆記/]) assert.match(zh, pattern, String(pattern));
+  for (const pattern of [/rewrite \(research_standard only: true only when the user explicitly asks for the whole note to be rewritten/, /"otherProvider":false,"imagesOff":false,"rewrite":false/, /with rewrite=true and let the research write the new note; do not write the new note yourself or delete or edit the old text with edit_topic_note or edit_md_file/]) assert.match(en, pattern, String(pattern));
+  for (const pattern of [/rewrite（只用於 research_standard：只有使用者明確要求整篇重寫/, /"otherProvider":false,"imagesOff":false,"rewrite":false/, /設 rewrite=true，由研究寫出新筆記；不要自己用 edit_topic_note 或 edit_md_file 寫新筆記/]) assert.match(zh, pattern, String(pattern));
 });
 test('D-2026-12-02 research request: mode and map mode no longer matter; images only when asked; requirements carry the direction', () => {
   const action = (fields = {}) => parse(reply(researchItem(fields))).actions[0];

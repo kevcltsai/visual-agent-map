@@ -16,6 +16,7 @@ import {
   estimateChatCalls,
   planFor,
   researchTargetsOf,
+  applyUserImagesOff,
   keepPastedVideoUrls,
   resolveSelectionTargets,
   type MapChatPlan,
@@ -909,21 +910,30 @@ export class MapChatConversation {
                 .filter(item => item.role === "user" && !item.auto)
                 .flatMap(item => [item.text, ...(item.steers ?? []).map(steer => steer.text)])
             ].join("\n");
+            // The research notes this request carried are "sent before" for the next round (they go last when the budget is short).
+            // Only a reply that came back counts: a request that failed read nothing, so a retry still owes them.
+            for (const id of request.context.research?.sent ?? []) this.ports.researchSent().add(id);
+            // Follow-ups still being handed over settle first; later ones wait for the next message. The ones that went in are
+            // part of the message the plan and the actions are applied for, so this comes before the actions are prepared.
+            await steerState.steers.close();
+            if (!alive()) return;
+            const fullMessage = [request.message, ...chat.takeSteerTexts()].join("\n\n");
+            // The user's "no pictures this time" (this request's own words: the message and its follow-ups, never an automatic
+            // round's question) wins over the reply's fields; the plan gate, the call estimate and the run below all read the result.
+            // A reply that limited it to some cards only is kept as it is, and so is every later round of this request.
+            const images = applyUserImagesOff(
+              resolveSelectionTargets(outcome.actions),
+              fullMessage,
+              run.imagesFollowModel === true
+            );
+            if (images.mixed) run.imagesFollowModel = true;
             const result =
               outcome.droppedOnRetry && !outcome.actions.length
                 ? { ...outcome, reply: t("ui.map_chat_reply_format_rejected") }
                 : {
                     ...outcome,
-                    actions: keepPastedVideoUrls(resolveSelectionTargets(outcome.actions), userWords)
+                    actions: keepPastedVideoUrls(images.actions, userWords)
                   };
-            // The research notes this request carried are "sent before" for the next round (they go last when the budget is short).
-            // Only a reply that came back counts: a request that failed read nothing, so a retry still owes them.
-            for (const id of request.context.research?.sent ?? []) this.ports.researchSent().add(id);
-            // Follow-ups still being handed over settle first; later ones wait for the next message. The ones that went in are
-            // part of the message the plan and the actions are applied for.
-            await steerState.steers.close();
-            if (!alive()) return;
-            const fullMessage = [request.message, ...chat.takeSteerTexts()].join("\n\n");
             // The follow-ups that went into this round are part of the message every later round asks.
             run.message = fullMessage;
             run.replyRemaining = result.remaining;

@@ -103,6 +103,11 @@ export interface ChatChainRun {
   anchor: { path: string; id: string | undefined };
   /** The message every round asks: the user's words plus the follow-ups that went into earlier rounds. */
   message: string;
+  /**
+   * A reply of this request limited "no pictures" to some cards only: the model's own values are followed for the rest of the
+   * request instead of the user's words. In memory only: a chain resumed from a record starts again from the user's words.
+   */
+  imagesFollowModel?: true;
   /** The turn of the round in flight, or of the last one. */
   turn: MapChatTurnHandle | null;
   record: MapChatTurnRecord | null;

@@ -156,6 +156,18 @@ export class ResearchCheckModal extends Modal {
     return this.rows.flatMap(row => Array.from(row.element.querySelectorAll<HTMLButtonElement>(".vam-check-primary")));
   }
 
+  /** After an apply the keyboard goes to the next Apply that can still be pressed, else the one before, else Close. */
+  private focusAfter(row: Row): void {
+    const applies = this.rows.map(item => ({
+      item,
+      button: item.element.querySelector<HTMLButtonElement>(".vam-check-apply")
+    }));
+    const at = this.rows.indexOf(row);
+    const open = (entry: { button: HTMLButtonElement | null }): boolean => !!entry.button && !entry.button.disabled;
+    const target = applies.slice(at + 1).find(open) ?? applies.slice(0, at).reverse().find(open);
+    (target?.button ?? this.closeButton)?.focus();
+  }
+
   private render(row: Row): void {
     const { preview } = row;
     const element = row.element;
@@ -171,7 +183,7 @@ export class ResearchCheckModal extends Modal {
     let button: HTMLButtonElement | undefined;
     if (preview.kind === "edit") {
       button = head.createEl("button", {
-        cls: "vam-check-primary",
+        cls: "vam-check-primary vam-check-apply",
         text: t(row.settled ? "ui.structure_review_applied" : "ui.structure_review_apply")
       });
       button.setAttr(
@@ -252,8 +264,8 @@ export class ResearchCheckModal extends Modal {
     this.setBusy(false);
     this.updateFound();
     this.host.changed();
-    // The pressed button is spent: the keyboard goes on to the next suggestion, or to Close.
-    (this.primaries().find(button => !button.disabled) ?? this.closeButton)?.focus();
+    // The pressed button is spent (and a refused one is gone): the keyboard goes on.
+    this.focusAfter(row);
   }
 
   private messageOf(outcome: ApplyOutcome): string {

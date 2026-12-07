@@ -3,7 +3,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { loadSource } = require('./support-replay.cjs');
-const { load, obsidian } = require('./support.cjs');
+const { load, obsidian, DEFAULT_SETTINGS, fixture } = require('./support.cjs');
 const dom = require('./support-dom.cjs');
 const { hasCls, find, findAll, button, tick } = dom;
 
@@ -12,7 +12,7 @@ export * from "./core/steps/research-proof/step";
 export * from "./core/research-proof";
 export * from "./core/research-check";
 export { detailAiHash, matchesAiHash } from "./core/detail-ai-hash";
-export { standardTemplate } from "./ai/detail-templates";
+export { standardTemplate, sourcesHeadingKeys } from "./ai/detail-templates";
 export { appendUpdateLog } from "./ai/note-writeback";
 `);
 const plain = value => JSON.parse(JSON.stringify(value));
@@ -216,8 +216,17 @@ test('visible: a change of white space only is shown with symbols; a change with
 test('update log: one dated line is added at the end of the log section, with no values, and the rest of the note is untouched', () => {
   const detail = note({ core: '- A 1,000.' });
   const out = S.appendUpdateLog(detail, { template, language: 'en', now: new Date(2026, 0, 2), text: 'Changed the text after a check.' });
-  assert.equal(out, detail + '\n2026-01-02　Changed the text after a check.');
-  assert.equal(S.appendUpdateLog(out, { template, language: 'en', now: new Date(2026, 0, 3), text: 'Again.' }).split('\n').slice(-2).join('|'), '2026-01-02　Changed the text after a check.|2026-01-03　Again.');
+  assert.equal(out, detail + '\n- 2026-01-02　Changed the text after a check.', 'the list marker of the old lines is copied');
+  assert.equal(S.appendUpdateLog(out, { template, language: 'en', now: new Date(2026, 0, 3), text: 'Again.' }).split('\n').slice(-2).join('|'), '- 2026-01-02　Changed the text after a check.|- 2026-01-03　Again.');
+});
+
+test('update log: a Detail with CRLF line ends gets a CRLF line, and the lines it had keep their ends', () => {
+  const detail = note({ core: '- A 1,000.' }).replace(/\n/g, '\r\n');
+  const out = S.appendUpdateLog(detail, { template, language: 'en', now: new Date(2026, 0, 2), text: 'Changed.' });
+  assert.equal(out, detail + '\r\n- 2026-01-02　Changed.');
+  assert.equal(/(^|[^\r])\n/.test(out), false, 'no bare LF anywhere');
+  const missing = S.appendUpdateLog('### Core conclusion\r\n\r\n- A.', { template, language: 'en', now: new Date(2026, 0, 2), text: 'Changed.' });
+  assert.equal(/(^|[^\r])\n/.test(missing), false, 'a log section added to a CRLF Detail is CRLF too');
 });
 
 test('update log: a note with no log section gets one at the end; a long line is not cut', () => {
@@ -240,7 +249,7 @@ test('apply: backups of every card come first, then the writes in the order of t
   const rent = w.files.get('rent'); const staff = w.files.get('staff');
   assert.match(rent.detail, /Monthly rent: 40,000–90,000 NT\$\./);
   assert.equal(staff.summary, 'Part-time wage is 183 NT$ per hour.');
-  assert.ok(rent.detail.endsWith('- 2026-01-01: created\n2026-01-02　Changed the text following a post-research check suggestion.'));
+  assert.ok(rent.detail.endsWith('- 2026-01-01: created\n- 2026-01-02　Changed the text following a post-research check suggestion.'));
   assert.equal(rent.detail.includes('95,000'), false, 'no old value in the log line or anywhere');
   assert.ok(S.matchesAiHash({ detail: rent.detail, detailAiHash: rent.hash }));
   assert.ok(S.matchesAiHash({ detail: staff.detail, detailAiHash: staff.hash }));
@@ -422,6 +431,209 @@ test('apply: the writes are the previewed cards and fields only; the other cards
   await w.apply(0);
   for (const [id, raw] of others) assert.equal(w.snapshotOf(id).raw, raw, id);
   assert.equal(w.files.get('rent').summary, 'Monthly rent is 40,000–90,000 NT$.', 'a field that was not previewed is the same');
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Apply against the real repository: the real guarded write, the real read-back (invented notes, in-memory vault)
+// ---------------------------------------------------------------------------------------------------------------------
+const { Repository } = load('repository.ts', { obsidian });
+const START = '<!-- visual-agent-map:detail:start -->', END = '<!-- visual-agent-map:detail:end -->';
+const LABELS = {
+  standardEn: { language: 'en', core: 'Core conclusions', sources: 'Sources', log: 'Update log' },
+  standardZh: { language: 'zh-TW', core: '核心結論', sources: '來源', log: '更新紀錄' },
+  customEn: { language: 'en', core: 'Findings', sources: 'Origins', log: 'Change log', custom: true },
+  customZh: { language: 'zh-TW', core: '發現', sources: '出處', log: '變更紀錄', custom: true },
+  // The note was written with zh-TW headings while the vault language is English: the headings stay as written.
+  zhInEn: { language: 'en', core: '核心結論', sources: '來源', log: '更新紀錄', noteTemplate: 'zh-TW' }
+};
+function templateOf(label) {
+  const base = S.standardTemplate(label.noteTemplate ?? label.language);
+  if (!label.custom) return base;
+  return { ...base, id: 'custom', name: 'Custom', sections: base.sections.map(section => ({ ...section, name: { core: label.core, sources: label.sources, log: label.log }[section.id] ?? section.name, aliases: [] })) };
+}
+const eolOf = text => (text.includes('\r\n') ? '\r\n' : '\n');
+async function realWorld({ label = LABELS.standardEn, crlf = false, plan = false, preview = 'auto', issues = [FIX.multi] } = {}) {
+  const data = fixture(label.language, {});
+  const repo = new Repository(data.app, { ...DEFAULT_SETTINGS, language: label.language });
+  const mapPath = await repo.createMap('Bakery');
+  const doc = await repo.readMap(mapPath);
+  const template = templateOf(label);
+  const textOf = core => [`### ${label.core}`, '', core, '', `### ${label.sources}`, '', '[^1]: Shop, 2026-01-01, https://example.com/a', '', `### ${label.log}`, '', '- 2026-01-01: created'].join('\n');
+  const made = [
+    { key: 'rent', title: 'Rent', summary: 'Monthly rent is 40,000–90,000 NT$.', core: '- Monthly rent: 40,000–95,000 NT$ [^1].' },
+    { key: 'staff', title: 'Staff', summary: 'Part-time wage is 190 NT$ per hour.', core: '- Wage 183 NT$ per hour, 20 hours a week.' }
+  ];
+  const ids = new Map(), paths = new Map();
+  for (const item of made) {
+    const node = await repo.createNote(item.title, 'model-a', doc, mapPath, 'workspace');
+    doc.nodes.push(node);
+    ids.set(item.key, node.id); paths.set(node.id, node.path);
+    await repo.updateNote(node.path, { summary: item.summary, detail: textOf(item.core), aiDetail: 'result' }, { detailTemplate: template });
+    if (preview === 'manual') await repo.updateNote(node.path, { preview: 'My own preview, kept.' });
+    if (plan) assert.equal(await repo.updatePlanBlock(node.path, () => ['> Plan line one', '> Plan line two']), 'written');
+    if (crlf) {
+      data.contents.set(node.path, data.contents.get(node.path).replace(/\r?\n/g, '\r\n'));
+      // 'hashed': the hash line is the one of the Detail as it reads now (CRLF); otherwise it is the old one, as after an editor or git converted the file.
+      if (crlf === 'hashed') {
+        const { note } = await repo.readNoteSnapshot(node.path);
+        data.contents.set(node.path, data.contents.get(node.path).replace(/^detail-ai-hash: .*$/m, () => `detail-ai-hash: ${S.detailAiHash(note.detail)}`));
+      }
+    }
+  }
+  await repo.saveMap(mapPath, doc);
+  const contents = data.contents;
+  const cards = [];
+  for (const item of made) {
+    const { note } = await repo.readNoteSnapshot(paths.get(ids.get(item.key)));
+    if (crlf !== true) assert.ok(S.matchesAiHash(note), `${item.key}: the notes start as written by the AI`);
+    cards.push({ id: ids.get(item.key), title: item.title, link: item.title, summary: note.summary, detail: note.detail, leaf: true, editable: true, reported: [], sourcesHeadings: [...S.sourcesHeadingKeys(template)], logHeadings: template.sections.filter(section => section.role === 'log').flatMap(section => [section.name, ...section.aliases]) });
+  }
+  const request = S.buildProofRequest({ rootQuestion: 'What does a pop-up bakery cost?', language: label.language, model: 'm', reasoning: 'low', assumptions: [], figures: [], cards });
+  // The issue's card names are the keys above; the ids are the real ones.
+  const real = { ...issues[0], cards: issues[0].cards.map(key => ids.get(key)), edits: issues[0].edits.map(item => ({ ...item, card: ids.get(item.card) })) };
+  const check = { mapPath, mapId: 'map-1', rootId: ids.get('rent'), state: 'done', controller: new AbortController(), request, reply: { issues: [real] }, own: new Map(cards.map(card => [card.id, card.summary])), applied: new Set(), pointedAt: [], structure: [], structureApplied: new Set(), structureVersions: new Map() };
+  const w = { repo, contents, ids, paths, check, template, backups: new Map(), calls: [], hooks: {} };
+  const pathOf = key => paths.get(ids.get(key));
+  w.rawOf = key => contents.get(pathOf(key));
+  w.pathOf = pathOf;
+  w.ports = {
+    mutate: work => work(),
+    mapId: () => 'map-1',
+    now: () => new Date(2026, 0, 2, 3, 4, 5),
+    log: { language: label.language, text: 'Changed the text following a post-research check suggestion.' },
+    isBusy: () => false,
+    readCard: async id => {
+      const path = paths.get(id);
+      if (!path) return null;
+      const { note, content } = await repo.readNoteSnapshot(path);
+      return { id, title: note.title, path, raw: content, summary: note.summary, detail: note.detail, detailAiHash: note.detailAiHash, locked: !!note.aiLocked, template };
+    },
+    backup: async ({ id, title, content }) => { w.calls.push(['backup', id]); const to = `Backups/${title}.md`; w.backups.set(to, content); return { ok: true, path: to }; },
+    write: async (card, patch, options) => {
+      w.calls.push(['write', card.id]);
+      const outcome = await repo.updateNoteGuarded(card.path, patch, { expectedContent: options.expectedContent, rejectAiCard: true, authorize: options.authorize, detailTemplate: options.detailTemplate });
+      if (outcome !== 'written') return { outcome: 'discarded' };
+      const written = contents.get(card.path);
+      w.hooks.afterWrite?.(card.id, written);
+      return { outcome: 'written', written };
+    },
+    restore: async (card, written) => { w.calls.push(['restore', card.id]); return repo.updateNoteRawGuarded(card.path, () => card.raw, { expectedContent: written }); }
+  };
+  w.states = async () => new Map(await Promise.all(cards.map(async card => { const state = await w.ports.readCard(card.id); return [card.id, { summary: state.summary, detail: state.detail, detailAiHash: state.detailAiHash, locked: state.locked }]; })));
+  w.apply = async () => { const preview = S.previewIssue(check, 0, await w.states()); assert.equal(preview.kind, 'edit', 'the suggestion is applicable'); return S.applyIssue(w.ports, check, 0, preview.edits); };
+  return w;
+}
+const normalised = raw => raw.replace(/^(updated|detail-ai-hash|preview-auto-hash): .*$/gm, '$1: *');
+/**
+ * The file text a note should have after the suggestion. The repository writes the lines outside Detail with LF (it normalises
+ * them on every write); the lines of Detail keep their ends. So: the old file in LF, the edit, the new summary where it is
+ * mirrored and the log line, the Detail lines back to CRLF when they were, and what follows the Detail block as it was.
+ */
+const expectedRaw = (old, { summary, replacements, line }) => {
+  const crlf = old.includes('\r\n');
+  let text = old.replace(/\r\n/g, '\n');
+  if (summary) text = text.split(summary[0]).join(summary[1]);
+  for (const [from, to] of replacements) { assert.ok(text.includes(from), from); text = text.replace(from, () => to); }
+  if (line) { assert.ok(text.includes(`created\n${END}`)); text = text.replace(`created\n${END}`, () => `created\n${line}\n${END}`); }
+  if (crlf) {
+    const from = text.indexOf(`${START}\n`) + START.length + 1, to = text.indexOf(`\n${END}`);
+    text = text.slice(0, from) + text.slice(from, to).replace(/\n/g, '\r\n') + text.slice(to);
+  }
+  // What follows the Detail block (the plan block) is kept byte for byte, its line ends too.
+  const after = old.slice(old.indexOf(END) + END.length).replace(/^\r?\n/, '');
+  return text.slice(0, text.indexOf(END) + END.length) + '\n' + after;
+};
+const LOG_LINE = '- 2026-01-02　Changed the text following a post-research check suggestion.';
+
+const REAL_CASES = [
+  ['zh-TW standard headings', { label: LABELS.standardZh }],
+  ['en standard headings', { label: LABELS.standardEn }],
+  ['a template with its own English headings', { label: LABELS.customEn }],
+  ['a template with its own zh-TW headings', { label: LABELS.customZh }],
+  ['a zh-TW note in an English vault', { label: LABELS.zhInEn }],
+  ['CRLF line ends with the hash of the CRLF Detail (en)', { label: LABELS.standardEn, crlf: 'hashed' }],
+  ['CRLF line ends with the hash of the CRLF Detail (zh-TW)', { label: LABELS.standardZh, crlf: 'hashed' }],
+  ['a plan block and the auto preview', { label: LABELS.standardEn, plan: true }],
+  ['a plan block and a preview the user wrote, CRLF', { label: LABELS.standardZh, plan: true, preview: 'manual', crlf: 'hashed' }]
+];
+for (const [name, options] of REAL_CASES) {
+  test(`real repository: apply reads back strictly and changes only the summary mirrors, Detail, hash, updated and the log line: ${name}`, async () => {
+    const w = await realWorld(options);
+    const old = { rent: w.rawOf('rent'), staff: w.rawOf('staff') };
+    const outcome = await w.apply();
+    assert.equal(outcome.status, 'applied', JSON.stringify(plain(outcome)).slice(0, 300));
+    assert.deepEqual(w.calls, [['backup', w.ids.get('rent')], ['backup', w.ids.get('staff')], ['write', w.ids.get('rent')], ['write', w.ids.get('staff')]]);
+    // The backup is the old file, byte for byte.
+    assert.equal(w.backups.get('Backups/Rent.md'), old.rent);
+    assert.equal(w.backups.get('Backups/Staff.md'), old.staff);
+    const rentNow = w.rawOf('rent'), staffNow = w.rawOf('staff');
+    // What the repository wrote is the old file with only those changes (the line ends of the old file kept, or what the repository made of them).
+    assert.equal(normalised(rentNow), normalised(expectedRaw(old.rent, { replacements: [['40,000–95,000 NT$', '40,000–90,000 NT$']], line: LOG_LINE })), 'Rent');
+    assert.equal(normalised(staffNow), normalised(expectedRaw(old.staff, { summary: ['Part-time wage is 190 NT$ per hour.', 'Part-time wage is 183 NT$ per hour.'], replacements: [], line: LOG_LINE })), 'Staff');
+    // The frontmatter lines that moved: updated, and the hash(es); nothing else.
+    for (const [key, before, after] of [['rent', old.rent, rentNow], ['staff', old.staff, staffNow]]) {
+      assert.notEqual(after.match(/^detail-ai-hash: .*$/m)[0], before.match(/^detail-ai-hash: .*$/m)[0], `${key}: the hash follows the new Detail`);
+      const { note } = await w.repo.readNoteSnapshot(w.pathOf(key));
+      assert.ok(S.matchesAiHash(note), `${key}: the hash matches the Detail as read`);
+      assert.ok(note.detail.endsWith(LOG_LINE), key);
+    }
+    // The plan block and the user's preview are still there as they were.
+    if (options.plan) assert.ok(rentNow.includes('> Plan line one') && rentNow.includes('> Plan line two'));
+    if (options.preview === 'manual') assert.ok(rentNow.includes('My own preview, kept.') && staffNow.includes('My own preview, kept.'));
+    assert.deepEqual([...w.check.applied], [0]);
+    assert.equal(w.check.own.get(w.ids.get('staff')), 'Part-time wage is 183 NT$ per hour.');
+  });
+}
+
+test('real repository: the second card cannot be written (the user typed in it): the first card is back byte for byte, the user\'s line stays', async () => {
+  for (const options of [{ label: LABELS.standardEn }, { label: LABELS.standardZh, crlf: 'hashed', plan: true }]) {
+    const w = await realWorld(options);
+    const old = { rent: w.rawOf('rent'), staff: w.rawOf('staff') };
+    w.hooks.afterWrite = id => { if (id === w.ids.get('rent')) w.contents.set(w.pathOf('staff'), `${old.staff}${eolOf(old.staff)}My own line.`); };
+    const outcome = await w.apply();
+    assert.deepEqual(plain(outcome), { status: 'write-failed', restored: true, blocked: [] }, options.label.language);
+    assert.equal(w.rawOf('rent'), old.rent, 'the first card has exactly the old bytes');
+    assert.equal(w.rawOf('staff'), `${old.staff}${eolOf(old.staff)}My own line.`, 'the second card holds what the user typed');
+    assert.deepEqual(w.calls.filter(call => call[0] !== 'backup').map(call => call[0]), ['write', 'write', 'restore']);
+    assert.equal(w.check.applied.size, 0);
+    assert.equal(w.check.own.get(w.ids.get('rent')), 'Monthly rent is 40,000–90,000 NT$.');
+    assert.equal(w.backups.get('Backups/Rent.md'), old.rent);
+  }
+});
+
+test('real repository: a note that changed after our write is never put back over: the restore is refused and the backup is named', async () => {
+  const w = await realWorld();
+  const old = { rent: w.rawOf('rent'), staff: w.rawOf('staff') };
+  w.hooks.afterWrite = (id, written) => {
+    if (id !== w.ids.get('rent')) return;
+    w.contents.set(w.pathOf('rent'), `${written}${eolOf(written)}Typed after.`);
+    w.contents.set(w.pathOf('staff'), `${old.staff}${eolOf(old.staff)}Typed before.`);
+  };
+  const outcome = await w.apply();
+  assert.equal(outcome.status, 'write-failed');
+  assert.equal(outcome.restored, false);
+  assert.deepEqual(plain(outcome.blocked.map(card => [card.title, card.backupPath])), [['Rent', 'Backups/Rent.md']]);
+  assert.ok(w.rawOf('rent').endsWith('Typed after.'), 'the newer text is not overwritten');
+  assert.equal(w.backups.get('Backups/Rent.md'), old.rent);
+});
+
+test('real repository: Detail edited between the window opening and the press: not written; a line typed outside Detail is kept', async () => {
+  const w = await realWorld();
+  const preview = S.previewIssue(w.check, 0, await w.states());
+  const typed = w.rawOf('rent').replace('- Monthly rent:', () => '- My own rent:');
+  w.contents.set(w.pathOf('rent'), typed);
+  const outcome = await S.applyIssue(w.ports, w.check, 0, preview.edits);
+  assert.equal(outcome.status, 'not-applicable');
+  assert.equal(outcome.preview.reason, 'changed');
+  assert.equal(w.calls.length, 0, 'no backup, no write');
+  assert.equal(w.rawOf('rent'), typed);
+  // A line below the Detail block is not part of what was checked: it is not in the way, and the write keeps it.
+  const v = await realWorld();
+  const shown = S.previewIssue(v.check, 0, await v.states()).edits;
+  v.contents.set(v.pathOf('rent'), `${v.rawOf('rent')}Typed below.\n`);
+  assert.equal((await S.applyIssue(v.ports, v.check, 0, shown)).status, 'applied');
+  assert.ok(v.rawOf('rent').endsWith('Typed below.\n'));
+  assert.ok(v.rawOf('rent').includes('40,000–90,000 NT$'));
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -621,23 +833,63 @@ test('window: structure suggestions are applied through the host and then not li
   assert.equal(all(second.modal.contentEl, 'vam-structure-apply').length, 1, 'the applied one is not shown again');
 });
 
-test('window: text from the model and the notes is shown as plain text nodes: no Markdown, no HTML, invisible characters as marks', async () => {
-  const hostile = 'Total ![[x]] <img src=x onerror=alert(1)> $$ ‮evil​ zero';
-  const w = world({ issues: [issue('number', [edit('rent', 'detail', '40,000–95,000 NT$', '40,000–90,000 NT$')], hostile + ' [[Rent]] **bold**'), issue('unresolved', [], hostile)] });
+const HOSTILE = 'Total ![[x]] <img src=x onerror=alert(1)> $$ ‮evil​ zero';
+const rentSentence = '- Monthly rent: 40,000–95,000 NT$.';
+/** Puts `inside` into the sentence the edit changes (the window of an edit is its own sentence: text in the next sentence is not shown). */
+const intoRent = (w, inside) => {
+  const f = w.files.get('rent');
+  f.detail = f.detail.replace(rentSentence, () => `- Monthly rent: ${inside} 40,000–95,000 NT$.`);
+  f.hash = S.detailAiHash(f.detail);
+};
+const REPLACE_RENT = [edit('rent', 'detail', '40,000–95,000 NT$', '40,000–90,000 NT$')];
+
+test('window: an edit the checker lets through is shown as plain text: no Markdown, no HTML, invisible characters as marks', async () => {
+  const w = world({ issues: [issue('number', REPLACE_RENT, `${HOSTILE} [[Rent]] **bold**`)] });
   w.cards.find(card => card.id === 'rent').title = 'Rent‮';
-  w.files.get('rent').detail = w.files.get('rent').detail.replace('- Monthly rent: 40,000–95,000 NT$.', '- Monthly rent: 40,000–95,000 NT$. ![[x]] Zero​width.');
-  w.files.get('rent').hash = S.detailAiHash(w.files.get('rent').detail);
+  intoRent(w, '![[x]] Zero​width ‮evil **b** [[Rent]]');
+  assert.equal(w.preview(0).kind, 'edit', 'what the checker lets through: the sentence has an embed, a link, Markdown marks and control marks in it');
   const { modal } = await open(w);
-  const messages = all(modal.contentEl, 'vam-check-message').map(item => item.text);
-  assert.deepEqual(messages, [
-    'Total ![[x]] <img src=x onerror=alert(1)> $$ ⟦U+202E⟧evil⟦U+200B⟧ zero [[Rent]] **bold**',
-    'Total ![[x]] <img src=x onerror=alert(1)> $$ ⟦U+202E⟧evil⟦U+200B⟧ zero'
-  ]);
+  assert.deepEqual(all(modal.contentEl, 'vam-check-message').map(item => item.text), ['Total ![[x]] <img src=x onerror=alert(1)> $$ ⟦U+202E⟧evil⟦U+200B⟧ zero [[Rent]] **bold**']);
   const body = all(modal.contentEl, 'vam-check-body').map(item => item.text);
-  assert.ok(body.some(text => text.includes('![[x]] Zero⟦U+200B⟧width.')), 'the sentence around the edit is shown as text with its marks');
-  assert.equal(findAll(modal.contentEl, item => ['img', 'a', 'script', 'iframe'].includes(item.tag)).length, 0, 'nothing became an element');
+  assert.equal(body.length, 2);
+  // The window of an edit starts after the "!" (a sentence end for the checker); the rest is shown as it is, marks included.
+  assert.ok(body[0].includes('[[x]] Zero⟦U+200B⟧width ⟦U+202E⟧evil **b** [[Rent]] 40,000–95,000'), body[0]);
+  assert.ok(body[1].includes('[[x]] Zero⟦U+200B⟧width ⟦U+202E⟧evil **b** [[Rent]] 40,000–90,000'), body[1]);
+  assert.equal(findAll(modal.contentEl, item => ['img', 'a', 'script', 'iframe', 'strong', 'em'].includes(item.tag)).length, 0, 'nothing became an element');
   assert.equal(findAll(modal.contentEl, item => item.innerHTML !== undefined || item.innerText !== undefined).length, 0, 'no HTML was assigned');
   assert.ok(findAll(modal.contentEl, item => item.text.includes('Rent⟦U+202E⟧')).length > 0, 'a card name is a text too');
+});
+
+test('window: an issue the checker lists (the sentence has an HTML tag) is only listed: its message is plain text, no before or after', async () => {
+  const w = world({ issues: [issue('number', REPLACE_RENT, `${HOSTILE} [[Rent]]`)] });
+  intoRent(w, '<img src=x onerror=alert(1)>');
+  const preview = w.preview(0);
+  assert.equal(preview.kind, 'look', 'a "<" in the note makes the card read-only for the checker');
+  assert.equal(preview.listed, 'read-only');
+  const { modal } = await open(w);
+  const [row] = rowsOf(modal);
+  assert.equal(find(row, item => hasCls(item, 'vam-check-kind')).text, 'Please take a look');
+  assert.equal(all(row, 'vam-check-edit').length + all(row, 'vam-check-body').length, 0, 'no before or after');
+  assert.equal(find(row, item => hasCls(item, 'vam-check-message')).text, 'Total ![[x]] <img src=x onerror=alert(1)> $$ ⟦U+202E⟧evil⟦U+200B⟧ zero [[Rent]]');
+  assert.equal(findAll(modal.contentEl, item => ['img', 'a', 'script', 'iframe'].includes(item.tag)).length, 0);
+  assert.equal(findAll(modal.contentEl, item => item.innerHTML !== undefined || item.innerText !== undefined).length, 0);
+});
+
+test('window: the edit row renders hostile strings as text (direct render, whatever the checker would let through)', () => {
+  const hostile = '<img src=x onerror=alert(1)> ![[x]] [[Rent]] **b** <script>1</script>';
+  const w = world();
+  const { modal } = windowOf(w, { titleOf: () => `${hostile} Zero​` });
+  const root = modal.contentEl;
+  const holder = root.createDiv({ cls: 'vam-check-row' });
+  const shown = S.shownEdit({ issueIndexes: [0], card: 'rent', field: 'detail', before: `${hostile}\n  indented\tTab`, after: `${hostile}‮ after`, footnote: 'dropped' });
+  modal.render({ index: 0, element: holder, message: hostile, settled: false, preview: { kind: 'edit', index: 0, issue: { kind: 'number', message: hostile, cards: ['rent'], edits: [] }, result: {}, edits: [], shown: [shown], confirmSource: true } });
+  const texts = all(holder, 'vam-check-body').map(item => item.text);
+  assert.deepEqual(texts, [`${hostile}\n  indented\tTab`, `${hostile}⟦U+202E⟧ after`], 'one text node each, kept as written, marks for invisible ones');
+  assert.equal(all(holder, 'vam-check-message')[0].text, hostile);
+  assert.equal(all(holder, 'vam-check-note')[0].text, hostile, 'the row message is text too');
+  assert.equal(findAll(holder, item => ['img', 'script', 'a', 'iframe'].includes(item.tag)).length, 0, 'no element came from the strings');
+  assert.equal(findAll(holder, item => item.innerHTML !== undefined || item.innerText !== undefined).length, 0);
+  assert.ok(all(holder, 'vam-check-source').length === 1, 'the source warning shows');
 });
 
 test('window: a change of white space only is visible in the row', async () => {
@@ -649,11 +901,25 @@ test('window: a change of white space only is visible in the row', async () => {
   assert.match(texts[1], /Delivery·3,500··and/);
 });
 
-test('window: long text is not cut', async () => {
+test('window: long text in the edited sentence is not cut and can be reached by keyboard', async () => {
   const w = world({ issues: [FIX.rent] });
   const long = 'x'.repeat(5000);
-  w.files.get('rent').detail = w.files.get('rent').detail.replace('- Monthly rent: 40,000–95,000 NT$.', `- Monthly rent: 40,000–95,000 NT$. ${long}`);
-  w.files.get('rent').hash = S.detailAiHash(w.files.get('rent').detail);
+  intoRent(w, long);
+  const preview = w.preview(0);
+  assert.equal(preview.kind, 'edit', 'what the checker lets through: a very long sentence');
+  assert.ok(preview.shown[0].before.includes(long));
   const { modal } = await open(w);
-  assert.ok(all(modal.contentEl, 'vam-check-body').every(item => item.text.includes(long)));
+  const bodies = all(modal.contentEl, 'vam-check-body');
+  assert.equal(bodies.length, 2);
+  assert.ok(bodies.every(item => item.text.includes(long)), 'both texts hold the whole sentence');
+  assert.ok(all(modal.contentEl, 'vam-check-text').every(item => item.attrs.tabindex === '0'), 'the scrolling regions take the keyboard');
+});
+
+test('window: text in the next sentence is not part of the edit (the window is one sentence), long or hostile', async () => {
+  const w = world({ issues: [FIX.rent] });
+  const f = w.files.get('rent');
+  f.detail = f.detail.replace(rentSentence, () => `${rentSentence} ${'y'.repeat(300)} ![[x]]`);
+  f.hash = S.detailAiHash(f.detail);
+  const { modal } = await open(w);
+  assert.ok(all(modal.contentEl, 'vam-check-body').every(item => !item.text.includes('yyy') && !item.text.includes('![[x]]')));
 });

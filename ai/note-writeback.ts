@@ -754,12 +754,16 @@ export function appendUpdateLog(
   detail: string,
   input: { template: DetailTemplate; language: NoteLanguage; now: Date; text: string }
 ): string {
+  // A Detail with CRLF line ends is worked on as LF and put back as CRLF, so the section it rewrites does not end up with both.
+  const crlf = detail.includes("\r\n");
+  const source = crlf ? detail.replace(/\r\n/g, "\n") : detail;
   const classify = classifier(input.template, input.language);
-  const view = scan(detail, classify);
+  const view = scan(source, classify);
   const heading = logHeadingName(input.template, input.language);
   const oldLines = logLines(view, classify.logKey);
   const line = `${logMarker(oldLines)}${formatDate(input.now)}\u3000${input.text.replace(/\s+/g, " ").trim()}`;
-  return withLogLines(detail, view, classify.logKey, heading, input.language, existing => [...existing, line]);
+  const out = withLogLines(source, view, classify.logKey, heading, input.language, existing => [...existing, line]);
+  return crlf ? out.replace(/\n/g, "\r\n") : out;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

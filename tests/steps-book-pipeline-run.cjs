@@ -7637,3 +7637,64 @@ test('P3 a light card with one point is saved in its Prompt and read back (the t
   assert.deepEqual(plain(readBrief(note.prompt).points), ['the one point']);
   assert.ok(r.stat.planEdit.length > 0 && r.stat.planEdit[0].cards.find(c => c.id === leaf.id).points.length === 1, 'the plan edit is shown the one point');
 });
+
+// ---- Packet 4 point 2: the damage guard (a fix may not delete most of a chapter) at each fix site ----
+const GUARD_LONG = 100;
+const guardAuthor = holder => input => lengthAuthor(holder.r, [], GUARD_LONG, GUARD_LONG)(input);
+test('damage guard, AI chapter fix: a reply that replaces most of the text with a stub is refused and the note stays byte for byte; a small cut is accepted', async () => {
+  for (const [replacement, quote, accepted] of [['X', null, false], ['Body', 'SecretBody', true]]) {
+    let before = '';
+    const holder = {};
+    const r = await aiRig({
+      author: guardAuthor(holder),
+      aiProof: async request => ({ checks: request.title === 'SecretTitleA' ? [problem(request)] : [], prior: [], dropped: {} }),
+      aiFix: async request => { before = holder.r.raw(1); return [{ id: 'P1', quote: quote ?? request.chapters[0].text, replacement }]; }
+    });
+    holder.r = r;
+    await runToEnd(r);
+    if (accepted) {
+      assert.match((await r.note(1)).detail, /Body SecretTitleA/, 'the small cut is applied');
+      assert.doesNotMatch((await r.note(1)).detail, /SecretBody/);
+    } else {
+      assert.ok((await r.note(1)).detail.startsWith(longBody('SecretTitleA', GUARD_LONG)), 'the chapter text is as written');
+      same((await r.state()).aiProof[r.nodes[1].id].open.map(item => item.reason), ['fix_refused_length']);
+      assert.ok(before.includes(longBody('SecretTitleA', GUARD_LONG)));
+    }
+  }
+});
+
+test('damage guard, AI whole-book fix: a reply that replaces most of a chapter with a stub is refused and the note stays byte for byte; a small cut is accepted', async () => {
+  for (const [replacement, quote, accepted] of [['X', null, false], ['Body', 'SecretBody', true]]) {
+    let fixed = false;
+    let before = '';
+    const holder = {};
+    const r = await aiRig({
+      author: guardAuthor(holder),
+      aiBookProof: async request => ({ checks: fixed ? [] : [bookProblem(request, 2, 3)], prior: fixed ? [{ id: 'B1', status: 'resolved' }] : [], dropped: {} }),
+      aiFix: async request => { fixed = true; before = holder.r.raw(2); return [{ id: 'B1', chapter: 2, quote: quote ?? request.chapters[1].text, replacement }]; }
+    });
+    holder.r = r;
+    await runToEnd(r); await settleRuns(r);
+    const detail = (await r.note(2)).detail;
+    if (accepted) assert.match(detail, /Body SecretTitleB/, 'the small cut is applied');
+    else {
+      assert.ok(detail.startsWith(longBody('SecretTitleB', GUARD_LONG)), 'the chapter text is as written');
+      assert.ok(before.includes(longBody('SecretTitleB', GUARD_LONG)));
+    }
+  }
+});
+
+test('damage guard, read-through: a cut that deletes most of a page is refused (the note stays byte for byte); cutting a real repetition from a short page still works', async () => {
+  let holder;
+  let before = '';
+  const refused = await rtRig(async () => { before = holder.raw(1); return [{ id: 'E1', chapter: 1, quote: `${'甲'.repeat(400)}${RT_DUP}`, replacement: '' }]; });
+  holder = refused;
+  await runToEnd(refused);
+  assert.equal(refused.raw(1), before, 'the page is byte for byte');
+  assert.match(readLogs(refused)[0], /applied=0/); assert.match(readLogs(refused)[0], /refused=1/);
+  // The page is 820 characters; the repeated sentence is about 20 of them (2%), far inside the 60% that must stay.
+  const cut = await rtRig(async request => cutDup(request));
+  await runToEnd(cut);
+  assert.doesNotMatch((await cut.note(1)).detail, new RegExp(RT_DUP));
+  assert.match(readLogs(cut)[0], /applied=1/);
+});

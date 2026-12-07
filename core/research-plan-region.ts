@@ -193,7 +193,9 @@ export function putPlanRegions(body: string, regions: readonly PlanRegion[]): st
     let text = parts.join("");
     if (after && !text.endsWith("\n")) text += eol;
     const lead = before && !before.endsWith("\n") ? eol : "";
-    const blankBefore = padded && before && !blankEnd(before + lead) ? eol : "";
+    // A region carries the blank line above it: with a blank line already there, a second one would grow on every save.
+    if (padded && blankEnd(before + lead) && /^[ \t]*\r?\n/.test(text)) text = text.replace(/^[ \t]*\r?\n/, "");
+    const blankBefore = padded && before && !blankEnd(before + lead) && !/^[ \t]*\r?\n/.test(text) ? eol : "";
     const blankAfter = padded && after && !/^[ \t]*\r?\n/.test(after) ? eol : "";
     return before + lead + blankBefore + text + blankAfter + after;
   };

@@ -19375,8 +19375,12 @@ export class VisualAgentMapView extends ItemView {
     );
     const referenceGroups = await this.readMapSourceGroups(signal);
     // A card researched alone follows the plan stored in its notes; two plan blocks stop it before any AI call.
-    if (await this.twoBlocksStop([node.id], signal))
-      return { failure: t("ui.research_plan_two_blocks_0", note.title), media };
+    const twoBlocks = await this.twoBlocksStop([node.id], signal);
+    if (twoBlocks)
+      return {
+        failure: t("ui.research_plan_two_blocks_0", this.describeForReview(twoBlocks)?.title ?? twoBlocks),
+        media
+      };
     const stored = (await this.storedBriefsFor([node], async () => language, signal)).get(node.id);
     const runStyle = await this.detailTemplateFor(node, undefined, undefined, language);
     const handle = await this.runAgent(
@@ -22685,12 +22689,12 @@ export class VisualAgentMapView extends ItemView {
   }
   /**
    * The shared preflight of every entry: two plan blocks in any card of the run, or in its tree's root, stop it before any planning
-   * or AI call, with the notice naming the card. True when the run must not start.
+   * or AI call, with the notice naming the card. The id of the note holding them when the run must not start.
    */
-  private async twoBlocksStop(ids: readonly string[], signal: AbortSignal): Promise<boolean> {
+  private async twoBlocksStop(ids: readonly string[], signal: AbortSignal): Promise<string | undefined> {
     const found = await this.firstTwoBlocks(ids, signal);
     if (found) this.noticePlanFailure({ code: "ambiguous", detail: found }, signal);
-    return !!found;
+    return found;
   }
   /** The first note (a card or its tree's root) that holds two plan blocks, if any. */
   private async firstTwoBlocks(ids: readonly string[], signal: AbortSignal): Promise<string | undefined> {

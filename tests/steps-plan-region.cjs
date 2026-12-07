@@ -638,6 +638,33 @@ test('R8-3: regions put back always read back as the same regions and the same b
   }
 });
 
+// ---- review round 9, R9-2: taking regions out and putting them back a second time changes nothing ------------------------------------------
+test('R9-2: a note ending in an open code block: take out and put back twice gives the same bytes, on the function and through updateNote (LF and CRLF)', async () => {
+  const tick = '`'.repeat(3);
+  for (const eolName of ['LF', 'CRLF']) {
+    const fix = text => (eolName === 'CRLF' ? text.replace(/\n/g, '\r\n') : text);
+    const base = fix(`# A\n\n## My notes\n\n${tick}\nopen code\n`);
+    const block = fix(`\n${BLOCK}\n`);
+    let text = region.putPlanRegions(base, [{ text: block, complete: true }]);
+    const cycle = current => { const out = region.takePlanRegions(current); return region.putPlanRegions(out.body, out.regions); };
+    const once = cycle(text), twice = cycle(once);
+    assert.equal(twice, once, `${eolName}: function, second cycle`);
+    assert.equal(cycle(twice), once, `${eolName}: function, third cycle`);
+    assert.equal(region.takePlanRegions(once).regions.map(item => item.text.trim()).join('|'), BLOCK.replace(/\n/g, fix('\n')) , `${eolName}: region text kept`);
+    assert.equal(region.withoutPlanRegions(once).split(/\r?\n/).filter(line => line.trim()).join('\n'), base.split(/\r?\n/).filter(line => line.trim()).join('\n'), `${eolName}: body kept`);
+    // Through the real repository save: the same patch again must not move a line.
+    const h = fixture('en'); const file = new TFile(PATH); h.files.set(PATH, file);
+    h.contents.set(PATH, fix(SHELL.replace('Body text', 'Body text\n\n## My notes\n\n```\nopen code')));
+    await h.repo.updateNote(PATH, { summary: 'S' });
+    h.contents.set(PATH, region.putPlanRegions(h.contents.get(PATH), [{ text: block, complete: true }]));
+    const saved = [];
+    for (let i = 0; i < 4; i++) { await h.repo.updateNote(PATH, { summary: 'S' }); saved.push(stamp(h.contents.get(PATH))); }
+    assert.deepEqual(saved.map(item => item.split(/\r?\n/).length), Array(4).fill(saved[0].split(/\r?\n/).length), `${eolName}: line count stays`);
+    assert.ok(saved.every(item => item === saved[0]), `${eolName}: bytes stay`);
+    assert.ok(saved[0].includes(BLOCK.replace(/\n/g, fix('\n'))), `${eolName}: block kept`);
+  }
+});
+
 // ---- review round 7, M1: a one-line code span is not a fence --------------------------------------------------------------------------
 test('M1: a one-line code span at the start of a line (backticks around text) does not open a fence; a real fence still does', () => {
   const tick = '`'.repeat(3);

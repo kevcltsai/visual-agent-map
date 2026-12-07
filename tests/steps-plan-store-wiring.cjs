@@ -542,7 +542,7 @@ const ENTRIES = [
   { name: 'retry', ra: false, start: async h => { await h.view.retryWithOtherProvider([...h.kids, h.otherKid], 'gpt-6-luna'); } },
   { name: 'research all', ra: true, start: async h => { await h.view.startResearchAll(); } },
   { name: 'research all (integrate card)', ra: true, integrate: true, start: async h => { await h.view.startResearchAll(); } },
-  { name: 'topic chat single', ra: false, start: async h => { const node = h.otherKid; h.topic = await h.view.runTopicChatResearch(node, { title: 'OtherKid', prompt: '' }, 'en', '', new AbortController().signal); } }
+  { name: 'topic chat single', ra: false, topic: true, start: async h => { const node = h.otherKid; h.topic = await h.view.runTopicChatResearch(node, { title: 'OtherKid', prompt: '' }, 'en', '', new AbortController().signal); } }
 ];
 for (const entry of ENTRIES) for (const where of ['card', 'root']) {
   test(`R8-1 table: ${entry.name}, two blocks on the ${where}: 0 planning, 0 AI calls, notes unchanged, the card is named`, async () => {
@@ -559,6 +559,8 @@ for (const entry of ENTRIES) for (const where of ['card', 'root']) {
     for (const [path, text] of before) assert.equal(h.contents.get(path), text, `${path} unchanged`);
     const name = target === h.other ? 'Other' : 'OtherKid';
     assert.ok(notices.some(message => message.includes(name)) || h.topic?.failure?.includes(name), JSON.stringify(notices));
+    // The chat's own failure line names the note that holds the two blocks, the same one the notice names ('Other' is part of 'OtherKid').
+    if (entry.topic) assert.ok(h.topic.failure.includes(`「${name}」`) || h.topic.failure.includes(`"${name}"`), h.topic.failure);
   });
 }
 

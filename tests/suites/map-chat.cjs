@@ -12013,7 +12013,7 @@ integrationTest('roll-up consent: a card on an applied plan is integrated again,
   planButton(w.h, 'apply').click(); await until(() => w.runs.length === 1);
   const run = w.h.view.chatChain; eq([...run.rollupAllowed].sort(), [w.h.ids.a, w.h.ids.root].sort(), 'frozen at Apply: Body and Sleep');
   // After the confirmation a relation makes Mind rest on the researched REM: Mind would now be part of the roll-up, but nobody agreed to it.
-  //  w.h.view.map.topicRelations = [{ kind: 'supports', from: w.h.ids.c, to: w.h.ids.b }]; await w.h.repo.saveMap(MAP, w.h.view.map);
+  w.h.view.map.topicRelations = [{ kind: 'supports', from: w.h.ids.c, to: w.h.ids.b }]; await w.h.repo.saveMap(MAP, w.h.view.map);
   await w.finish(w.runs[0]);
   await until(() => w.h.view.chatChain === null && w.synth.length >= 2);
   eq(writtenTitles(w.synth), ['Body', 'Sleep'], 'the two listed cards, the final question last; Mind was not written');

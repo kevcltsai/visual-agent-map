@@ -1289,6 +1289,20 @@ test('research pipeline: the summary and the visual references the author wrote 
   assert.ok(w && !/vam-book/i.test(`${w.summary}${w.detail}${w.visualReferences}`) && w.summary.includes('[!note]- x') && w.detail.includes('[!note]- d') && w.visualReferences.includes('SPAM'), 'a plain research write: no hidden type in summary, detail or references');
 });
 
+test('research pipeline: a picture-book research request carries no preview flag and a preview in the reply is not written; a plain research request carries it', async () => {
+  const reply = { summary: 'S', detail: 'D', visualReferences: [], suggestions: [], preview: 'A longer preview.' };
+  const book = guardedRuns({ reply });
+  await (await book.runs.start('A.md', 'research', book.options({ pipeline: hooks().pipeline }))).finished;
+  assert.deepEqual(book.log.failed, []);
+  assert.equal(book.log.asks.length, 1);
+  assert.equal('notePreview' in book.log.asks[0].context, false, 'the book request does not ask for a preview');
+  assert.equal('autoPreview' in book.guardedCalls[0].patch, false, 'a preview in the reply is not written');
+  const plain = researchRuns({ reply });
+  await (await plain.runs.start('A.md', 'research', plain.options())).finished;
+  assert.equal(plain.log.asks[0].context.notePreview, true, 'a plain research asks for it');
+  assert.ok(plain.log.writes.some(([, x]) => x.autoPreview === 'A longer preview.'), 'and writes it');
+});
+
 test('research pipeline: keepSummary (a chapter expansion) writes the detail and leaves the Summary out of the patch; without it the summary is written', async () => {
   const h = guardedRuns();
   await (await h.runs.start('A.md', 'research', h.options({ pipeline: hooks({ keepSummary: true }).pipeline }))).finished;

@@ -2,6 +2,9 @@ import type { TaskContext } from "../../../ai/types";
 import SummaryDescription from "./schema-summary-description.md";
 import DetailDescription from "./schema-detail-description.md";
 import { renderTemplate } from "../../step-runner";
+import { inLanguage } from "../_shared/fragments";
+import { PREVIEW_DESCRIPTION, PREVIEW_FINDINGS_DESCRIPTION, PREVIEW_KNOWN_DESCRIPTION } from "./fragments";
+import { previewCoversExistingNote, wantsNotePreview } from "./prompt-policy";
 import baseResponseSchema from "../../../response-schema.json";
 import { instructionLanguageOf, languagePromptName, translate, type ContentLanguage } from "../../../i18n";
 
@@ -90,6 +93,24 @@ export function localizedResponseSchema(language: ContentLanguage): typeof baseR
   };
 }
 
+/**
+ * The `preview` field. A new-findings update answers in two required parts, because one text kept leaving out what the note already
+ * said; the parser joins them. One field, not two: each further top-level required field is one more a resent reply can miss.
+ */
+function previewSchema(context: TaskContext, language: ContentLanguage): unknown {
+  if (!previewCoversExistingNote(context))
+    return { type: "string", description: inLanguage(PREVIEW_DESCRIPTION, language) };
+  return {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      known: { type: "string", description: inLanguage(PREVIEW_KNOWN_DESCRIPTION, language) },
+      findings: { type: "string", description: inLanguage(PREVIEW_FINDINGS_DESCRIPTION, language) }
+    },
+    required: ["known", "findings"]
+  };
+}
+
 export function taskResponseShape(context: TaskContext, language: ContentLanguage): TaskResponseShape {
   const responseSchema = localizedResponseSchema(language);
   if (context.responseContract === "argument-evidence") {
@@ -106,5 +127,18 @@ export function taskResponseShape(context: TaskContext, language: ContentLanguag
       argumentEvidenceNeedIds: needIds
     };
   }
+  // Required, because models skip an optional field; the parser still accepts a reply without it
+  // (the note falls back to the summary), though a CLI that checks the schema first makes the model send the reply again.
+  if (wantsNotePreview(context))
+    return {
+      schema: {
+        ...responseSchema,
+        properties: {
+          ...responseSchema.properties,
+          preview: previewSchema(context, language)
+        },
+        required: [...responseSchema.required, "preview"]
+      }
+    };
   return { schema: responseSchema };
 }

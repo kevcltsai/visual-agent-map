@@ -61,6 +61,16 @@ import LabelDetailTopZH from "./label-detail-top.zh.md";
 import LabelDetailTopEN from "./label-detail-top.en.md";
 import JsonZH from "./json.zh.md";
 import JsonEN from "./json.en.md";
+import JsonPreviewZH from "./json-preview.zh.md";
+import JsonPreviewEN from "./json-preview.en.md";
+import JsonPreviewTopZH from "./json-preview-top.zh.md";
+import JsonPreviewTopEN from "./json-preview-top.en.md";
+import PreviewDescriptionZH from "./schema-preview-description.zh.md";
+import PreviewDescriptionEN from "./schema-preview-description.en.md";
+import PreviewKnownDescriptionZH from "./schema-preview-known-description.zh.md";
+import PreviewKnownDescriptionEN from "./schema-preview-known-description.en.md";
+import PreviewFindingsDescriptionZH from "./schema-preview-findings-description.zh.md";
+import PreviewFindingsDescriptionEN from "./schema-preview-findings-description.en.md";
 import ArgumentEvidenceZH from "./argument-evidence.zh.md";
 import ArgumentEvidenceEN from "./argument-evidence.en.md";
 import ArgumentEvidenceContextZH from "./argument-evidence-context.zh.md";
@@ -140,6 +150,18 @@ export const INTEGRATION_RULE: FragmentPair = pair(IntegrationRuleZH, Integratio
 export const LABEL_DETAIL_FRESH: FragmentPair = pair(LabelDetailFreshZH, LabelDetailFreshEN);
 export const LABEL_DETAIL_TOP: FragmentPair = pair(LabelDetailTopZH, LabelDetailTopEN);
 export const JSON_CONTRACT: FragmentPair = pair(JsonZH, JsonEN);
+/** Added after the JSON contract only for a request that asks for the preview (see wantsNotePreview). */
+export const JSON_PREVIEW: FragmentPair = pair(JsonPreviewZH, JsonPreviewEN);
+/** The same when Detail returns only new findings: the preview still covers the existing note (see previewCoversExistingNote). */
+export const JSON_PREVIEW_TOP: FragmentPair = pair(JsonPreviewTopZH, JsonPreviewTopEN);
+/** The schema's description of the preview field; the model follows it more reliably than the prompt rule alone. */
+export const PREVIEW_DESCRIPTION: FragmentPair = pair(PreviewDescriptionZH, PreviewDescriptionEN);
+/** The two parts of the preview of a new-findings update (see previewCoversExistingNote). */
+export const PREVIEW_KNOWN_DESCRIPTION: FragmentPair = pair(PreviewKnownDescriptionZH, PreviewKnownDescriptionEN);
+export const PREVIEW_FINDINGS_DESCRIPTION: FragmentPair = pair(
+  PreviewFindingsDescriptionZH,
+  PreviewFindingsDescriptionEN
+);
 /** The argument-map evidence research reply contract; a template with a `<<needs>>` placeholder (see assemble.ts). */
 export const ARGUMENT_EVIDENCE_CONTRACT: FragmentPair = pair(ArgumentEvidenceZH, ArgumentEvidenceEN);
 /** One sentence appended after the needs, only when a need carries a context (period and definitions). */

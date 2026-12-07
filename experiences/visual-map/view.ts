@@ -395,6 +395,7 @@ import { anchorContextFor } from "./anchor-context";
 import { anchorHiddenTopicIds, anchorTopicIds } from "./anchor-hide";
 import {
   checkMergePreservation,
+  withoutPlainCounts,
   findingList,
   withSourceSupplement,
   type MergeCheckResult
@@ -8250,13 +8251,28 @@ export class VisualAgentMapView extends ItemView {
     const notes = await Promise.all(
       task.sources.map(source => this.plugin.repo.readNote(source.path, this.map ?? undefined))
     );
+    const sourceTexts = notes.flatMap(note => [note.summary, note.detail, note.newFindings]);
+    const allowedTexts = task.sources.map(source => source.path);
+    const logHeadings = this.mapStyleCached(this.plugin.settings.language)
+      .template.sections.filter(section => section.role === "log")
+      .flatMap(section => [section.name, ...section.aliases]);
+    // The preview is not part of the preserved text: a number in it that no source has drops the preview, never the merge.
+    // Ordinary counts (a bare 0 to 10) are not compared here; percentages, amounts and multiples are.
+    if (
+      result.preview &&
+      checkMergePreservation({
+        sourceTexts,
+        allowedTexts,
+        logHeadings,
+        mergedTexts: [withoutPlainCounts(result.preview)]
+      }).added.length
+    )
+      result.preview = undefined;
     return checkMergePreservation({
-      sourceTexts: notes.flatMap(note => [note.summary, note.detail, note.newFindings]),
+      sourceTexts,
       sourceLinkTexts: notes.map(note => note.visualReferences),
-      allowedTexts: task.sources.map(source => source.path),
-      logHeadings: this.mapStyleCached(this.plugin.settings.language)
-        .template.sections.filter(section => section.role === "log")
-        .flatMap(section => [section.name, ...section.aliases]),
+      allowedTexts,
+      logHeadings,
       mergedTexts: [result.summary, result.detail],
       mergedLinkTexts: result.visualReferences.map(reference => `${reference.imageUrl} ${reference.sourceUrl}`)
     });
@@ -8272,6 +8288,7 @@ export class VisualAgentMapView extends ItemView {
         {
           summary,
           detail,
+          ...(draft.preview && summary === draft.summary && detail === draft.detail ? { preview: draft.preview } : {}),
           visualReferences: draft.visualReferences,
           formatIssues: draft.formatIssues,
           sourceContent: task.sourceContent,
@@ -8292,6 +8309,8 @@ export class VisualAgentMapView extends ItemView {
     content?: {
       summary: string;
       detail: string;
+      /** The AI's own preview for this summary and Detail (absent when the text was edited or none came). */
+      preview?: string;
       visualReferences: AiResult["visualReferences"];
       formatIssues: AiResult["formatIssues"];
       sourceContent: string;
@@ -8403,6 +8422,7 @@ export class VisualAgentMapView extends ItemView {
             ? {
                 patch: {
                   summary: content.summary,
+                  ...(content.preview ? { autoPreview: content.preview } : {}),
                   // A new note: only an image repeated inside the merged Detail is dropped.
                   detail: dedupeImageEmbeds(
                     withSourceSupplement(
@@ -8523,6 +8543,7 @@ export class VisualAgentMapView extends ItemView {
       | {
           summary: string;
           detail: string;
+          preview?: string;
           visualReferences: AiResult["visualReferences"];
           formatIssues: AiResult["formatIssues"];
           supplement?: string | null;
@@ -8549,6 +8570,7 @@ export class VisualAgentMapView extends ItemView {
       const references = visualReferencesMarkdown(content.visualReferences, noteLanguageOf(language));
       patch = {
         summary: content.summary,
+        ...(content.preview ? { autoPreview: content.preview } : {}),
         // The merge rewrites the target's Detail in full: only an image repeated inside the new Detail is dropped.
         detail: dedupeImageEmbeds(
           withSourceSupplement(
@@ -14324,7 +14346,7 @@ export class VisualAgentMapView extends ItemView {
       }
     });
   }
-  private recordNoteWrite(path: string, before: Note, after: Note, fields: (keyof NotePatch)[], label: string): void {
+  private recordNoteWrite(path: string, before: Note, after: Note, fields: (keyof Note)[], label: string): void {
     const oldValues: NotePatch = {},
       newValues: NotePatch = {};
     for (const field of fields) {
@@ -23829,7 +23851,8 @@ export class VisualAgentMapView extends ItemView {
             ...synthesisStyle.style,
             updateMode: updateMode ?? run.updateMode,
             ...(outlineText ? { subtreeOutline: outlineText } : {}),
-            addCharts: true
+            addCharts: true,
+            notePreview: true
           },
           note
         );
@@ -24711,7 +24734,8 @@ export class VisualAgentMapView extends ItemView {
           visualMode: runOptions.visualMode ?? "auto",
           detailTemplate: integrationStyle.template,
           ...integrationStyle.contextFields,
-          addCharts: true
+          addCharts: true,
+          notePreview: true
         };
         return draftContext;
       },
@@ -24925,6 +24949,7 @@ export class VisualAgentMapView extends ItemView {
         complete: {
           patch: {
             summary: result.summary,
+            ...(result.preview ? { autoPreview: result.preview } : {}),
             detail: dedupeImageEmbeds(
               canonicalDetail(guardInlineHtmlLinks(result.detail), noteLanguageOf(language), detailTemplate)
             ),

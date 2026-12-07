@@ -1121,6 +1121,21 @@
       "language": "zh-CN",
       "schema": true
     },
+    "service.merge-note-preview.en": {
+      "builder": "AiTaskService instructions: mode merge with the notePreview opt-in (optional preview field)",
+      "language": "en",
+      "schema": true
+    },
+    "service.merge-note-preview.zh": {
+      "builder": "AiTaskService instructions: mode merge with the notePreview opt-in (optional preview field)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "service.merge-note-preview.zh-CN": {
+      "builder": "AiTaskService instructions: mode merge with the notePreview opt-in (optional preview field)",
+      "language": "zh-CN",
+      "schema": true
+    },
     "service.merge-style-file-callout-map.en.1": {
       "builder": "AiTaskService instructions: mode merge with a note style file that remaps callouts",
       "language": "en",
@@ -1616,6 +1631,21 @@
       "language": "zh-CN",
       "schema": true
     },
+    "service.synthesize-note-preview.en": {
+      "builder": "AiTaskService instructions: mode synthesize with the notePreview opt-in (optional preview field)",
+      "language": "en",
+      "schema": true
+    },
+    "service.synthesize-note-preview.zh": {
+      "builder": "AiTaskService instructions: mode synthesize with the notePreview opt-in (optional preview field)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "service.synthesize-note-preview.zh-CN": {
+      "builder": "AiTaskService instructions: mode synthesize with the notePreview opt-in (optional preview field)",
+      "language": "zh-CN",
+      "schema": true
+    },
     "service.synthesize-prompt-default.en": {
       "builder": "AiTaskService instructions: mode synthesize, local, visual off, task = a Prompt topic integration (the Prompt then the default organise-only instruction)",
       "language": "en",
@@ -2003,6 +2033,21 @@
     },
     "service.task-local-fast.zh-CN": {
       "builder": "AiTaskService instructions: mode task, local research, fast",
+      "language": "zh-CN",
+      "schema": true
+    },
+    "service.task-note-preview.en": {
+      "builder": "AiTaskService instructions: mode task with the notePreview opt-in (optional preview field)",
+      "language": "en",
+      "schema": true
+    },
+    "service.task-note-preview.zh": {
+      "builder": "AiTaskService instructions: mode task with the notePreview opt-in (optional preview field)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "service.task-note-preview.zh-CN": {
+      "builder": "AiTaskService instructions: mode task with the notePreview opt-in (optional preview field)",
       "language": "zh-CN",
       "schema": true
     },

@@ -3225,3 +3225,52 @@ test('live sources on the card: searches then pages, three lines at most, gone o
   store.preview('a.md', 'x', { summary: 'Preview' });
   assert.equal(view.cardShowsSources(store.get('a.md'), idea), false);
 });
+
+// Four-level preview: the synthesis writes carry the AI preview only with the AI's own text.
+const SYN_PREVIEW = '整合後的收斂內容，比摘要詳細。\n\n| 項目 | 值 |\n| --- | --- |\n| a | 1 |';
+integrationTest('direct synthesis with a preview: the draft request asks for it (the directions request does not), it is written with the Detail, and undo and redo restore it', async () => {
+  const f = await backgroundSynthesisFixture(async call => call === 1 ? f.directionsResult : f.draftResult);
+  f.draftResult.preview = SYN_PREVIEW;
+  await f.view.startSynthesis(f.parent, f.options(), null, message => assert.fail(message), () => {});
+  await f.view.startSynthesis(f.parent, f.options(), 'Find shared constraints', message => assert.fail(message), () => {});
+  assert.equal(f.contexts.length, 2, 'two calls as before');
+  assert.equal(f.contexts[0].notePreview, undefined, 'the directions request does not ask');
+  assert.equal(f.contexts[1].notePreview, true, 'the draft request asks');
+  const written = await f.repo.readNote(f.parent.path);
+  assert.equal(written.summary, 'Draft summary'); assert.equal(written.preview, SYN_PREVIEW); assert.match(written.previewAutoHash, /^v1:/);
+  await f.view.history.undo().undo();
+  const restored = await f.repo.readNote(f.parent.path);
+  assert.notEqual(restored.preview, SYN_PREVIEW); assert.notEqual(restored.summary, 'Draft summary');
+  await f.view.history.redo().redo();
+  const redone = await f.repo.readNote(f.parent.path);
+  assert.equal(redone.preview, SYN_PREVIEW); assert.equal(redone.previewAutoHash, written.previewAutoHash);
+});
+integrationTest('synthesis draft review: an edited summary or draft carries no AI preview; the unedited draft carries it', async () => {
+  for (const [summary, detail, expected] of [['Edited summary', 'Draft detail', null], ['Draft summary', 'Edited detail', null], ['Draft summary', 'Draft detail', SYN_PREVIEW]]) {
+    const f = await integrationWithChild(); let save;
+    f.plugin.askModel = async () => ({ summary: 'Draft summary', detail: 'Draft detail', visualReferences: [], suggestions: [], preview: SYN_PREVIEW });
+    await f.view.integrateChildren(f.parent, f.options, '', (_result, commit) => { save = commit; }, message => assert.fail(message));
+    await save(summary, detail);
+    const saved = await f.repo.readNote(f.parent.path);
+    assert.equal(saved.summary, summary);
+    if (expected) assert.equal(saved.preview, expected, 'unedited: the AI preview');
+    else assert.doesNotMatch(saved.preview, /整合後的收斂內容/, `edited (${summary} / ${detail}): no AI preview`);
+  }
+});
+integrationTest('multi-select synthesis with a preview: the draft request asks for it, saveIntegratedNode stores it with the new note, and undo and redo follow', async () => {
+  const h = await templateHarness({ language: 'en', reply: () => ({ summary: 'Synth', detail: '### Core conclusions\n\nTwo', visualReferences: [], suggestions: [], preview: SYN_PREVIEW }) });
+  const other = await h.repo.createNote('Other', 'model-a', h.doc, h.mapPath, 'workspace'); h.doc.nodes.push(other); await h.repo.saveMap(h.mapPath, h.doc);
+  await h.view.createIntegratedNode('Combined', [h.topic, other], 'Compare', '');
+  assert.ok(h.contexts.length >= 1 && h.contexts.every(context => context.notePreview === true), 'every call of the integration draft asks for a preview');
+  const made = h.view.map.nodes.find(node => ![h.topic.id, other.id].includes(node.id));
+  assert.ok(made, 'the synthesis topic is saved');
+  const written = await h.repo.readNote(made.path);
+  assert.equal(written.summary, 'Synth'); assert.equal(written.preview, SYN_PREVIEW); assert.match(written.previewAutoHash, /^v1:/);
+  const count = h.view.map.nodes.length;
+  await h.view.travel(false);
+  assert.equal((await h.repo.readMap(h.mapPath)).nodes.length, count - 1, 'undo removes the synthesis topic');
+  await h.view.travel(true);
+  assert.equal((await h.repo.readMap(h.mapPath)).nodes.length, count, 'redo brings it back');
+  const redone = await h.repo.readNote(made.path);
+  assert.equal(redone.preview, SYN_PREVIEW); assert.equal(redone.previewAutoHash, written.previewAutoHash);
+});

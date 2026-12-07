@@ -1,0 +1,1 @@
+What the whole topic has converged to, about 100–200 words, condensed from detail alone. When detail has a comparison table or compares options, the format is: a paragraph, a blank line, a Markdown table (2–5 rows, at most 3 columns), a blank line, a paragraph

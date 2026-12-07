@@ -67,6 +67,8 @@ import {
   GENERAL_TASK_FRESH,
   GENERAL_TASK_TOP,
   JSON_CONTRACT,
+  JSON_PREVIEW,
+  JSON_PREVIEW_TOP,
   LABEL_DETAIL,
   LABEL_DETAIL_TOP,
   LABEL_FINDINGS,
@@ -78,7 +80,13 @@ import {
   SYNTHESIZE_TOP,
   textbookDetailStructure
 } from "./fragments";
-import { isQuickTask, quickGuidance, readerFacingDetail } from "./prompt-policy";
+import {
+  isQuickTask,
+  quickGuidance,
+  readerFacingDetail,
+  previewCoversExistingNote,
+  wantsNotePreview
+} from "./prompt-policy";
 import { renderTemplate } from "../../step-runner";
 import SynthesizeOutlineLabelZH from "./synthesize-outline-label.zh.md";
 import SynthesizeOutlineLabelEN from "./synthesize-outline-label.en.md";
@@ -473,6 +481,12 @@ export function assembleTaskPrompt(
           : "")
       : inLanguage(JSON_CONTRACT, language);
   add(fixed(withProviderOutput(jsonContract, provider, language), "json-contract"));
+  if (wantsNotePreview(context))
+    add(
+      previewCoversExistingNote(context)
+        ? fixed(inLanguage(JSON_PREVIEW_TOP, language), "json-preview-top")
+        : fixed(inLanguage(JSON_PREVIEW, language), "json-preview")
+    );
   {
     const body = selection.tone.body ?? bodyOf("tone", selection.tone.id);
     // An empty tone body (academic rigor) adds nothing, not even the tone rule sentence.

@@ -304,3 +304,17 @@ test('atlas: a stop between the search and the write (while the sheet is read, o
     if (where === 'arrange') assert.ok(!r.order.includes('author:ChapA'), 'the author is never called');
   }
 });
+
+test('atlas wiring: production passes the contact sheet and arrange ports, and the arrange port goes through aiCalls with the sheet image', async () => {
+  const { load: loadMain, obsidian } = S;
+  const MAIN = loadMain('main.ts', { obsidian }, {});
+  const plugin = new MAIN.default({}, { id: 'vam', version: '0.0.0' });
+  const ports = plugin.bookPipelineRuns.ports;
+  assert.equal(typeof ports.contactSheet, 'function');
+  assert.equal(typeof ports.arrangePictures, 'function');
+  let seen;
+  plugin.aiCalls.run = async (prepared, options, parse) => { seen = options; return parse('{"pictures":[{"n":2,"shows":"a map"}]}'); };
+  const out = await ports.arrangePictures({ language: 'en', model: 'm', reasoning: 'low', chapter: '{}', points: [], count: 3, keepMin: 1, keepMax: 5, imageDataUrl: 'data:image/jpeg;base64,AAAA' }, { signal: new AbortController().signal });
+  assert.deepEqual(plain(out.pictures), [{ n: 2, shows: 'a map' }]);
+  assert.equal(seen.task.imageDataUrl, 'data:image/jpeg;base64,AAAA');
+});

@@ -77,6 +77,8 @@ import { downloadPicture, runImageFitCheck } from "./core/steps/book-pipeline/im
 import { runImageSuitability, type ImageLook, type ImageSuitabilityRequest } from "./core/steps/image-suitability/step";
 import { createPictureFetch } from "./experiences/visual-map/picture-transport";
 import { runDrawDiagrams } from "./core/steps/book-pipeline/draw-diagrams";
+import { runArrangePictures } from "./core/steps/book-pipeline/arrange-pictures";
+import { drawContactSheet } from "./ui/contact-sheet";
 import { runAiBookProof, runAiProof } from "./core/steps/book-pipeline/ai-proof";
 import { runAiFix } from "./core/steps/book-pipeline/ai-fix";
 import { runChapterRead } from "./core/steps/book-pipeline/chapter-read";
@@ -1016,6 +1018,9 @@ export default class VisualAgentMapPlugin extends Plugin {
         return undefined;
       }
     },
+    // An atlas chapter: the numbered contact sheet is drawn in memory, and one call puts its pictures in order (no kind chosen: never called).
+    contactSheet: (images, signal) => drawContactSheet(images, signal),
+    arrangePictures: (request, run) => runArrangePictures(this.aiCalls, request, run),
     drawDiagrams: (request, run) => runDrawDiagrams(this.aiCalls, request, run),
     findImagesOn: () => this.settings.mapChatFindImages,
     diagramsOn: () => this.settings.addDiagramsAfterResearch,

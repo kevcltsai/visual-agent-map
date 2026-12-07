@@ -283,7 +283,7 @@ import type { ReasoningLevel } from "../../ai/types";
 import { translate, type ContentLanguage } from "../../i18n";
 import { LOOKS_PER_CHAPTER, bookAutoTokenLimit, bookCallCap } from "../../core/book-pipeline/estimate";
 import {
-  cardCeilings,
+  effectiveCeilings,
   clampReadingMinutes,
   fitToLength,
   lengthShapeOf,
@@ -4070,7 +4070,11 @@ export class BookPipelineRuns {
               reason: a.op.reason
             }))
         : [];
-    const lengths = this.ceilingsOf(drive, order);
+    const lengths = this.ceilingsOf(
+      drive,
+      order,
+      effectiveSettings(root.settings, parseBookPlanDecisions(root.raw)).length
+    );
     for (const id of order) {
       const info = drive.cards.get(id);
       if (!info) return { kind: "failed", reason: "missing" };
@@ -5391,7 +5395,8 @@ export class BookPipelineRuns {
   /** Every card's ceiling from the length plan (the cards in the book, their weights and the total), or undefined for a run without one. */
   private ceilingsOf(
     drive: Drive,
-    order: readonly string[]
+    order: readonly string[],
+    ownerLength?: string
   ): { ceilings: Record<string, number>; unit: ReadingUnit } | undefined {
     const plan = drive.store.state.lengthPlan;
     if (!plan) return undefined;
@@ -5401,8 +5406,8 @@ export class BookPipelineRuns {
       parentId: node === drive.rootId ? null : bookParent(node),
       title: ""
     }));
-    const ceilings = cardCeilings(
-      { total: plan.total, unit: plan.unit, weights: plan.weights },
+    const ceilings = effectiveCeilings(
+      { total: plan.total, unit: plan.unit, weights: plan.weights, ownerLength },
       lengthShapeOf(nodes, drive.rootId)
     );
     return { ceilings, unit: plan.unit };
@@ -5801,7 +5806,7 @@ export class BookPipelineRuns {
     page: boolean,
     language?: string
   ): string | undefined {
-    const lengths = this.ceilingsOf(drive, effectiveOrder(drive.store.state));
+    const lengths = this.ceilingsOf(drive, effectiveOrder(drive.store.state), ownerLength);
     const own = lengths?.ceilings[nodeId];
     return cardLengthSetting(
       ownerLength,
@@ -5932,7 +5937,7 @@ export class BookPipelineRuns {
     const parentCard = around.parent === undefined ? undefined : drive.cards.get(around.parent);
     const parentChapter = around.parent === undefined ? undefined : structure.placeOf(around.parent)?.chapter;
     const children = this.childCardsOf(drive, nodeId);
-    const ceilings = this.ceilingsOf(drive, order);
+    const ceilings = this.ceilingsOf(drive, order, settings.length);
     const ceiling =
       ceilings && ceilings.ceilings[nodeId] !== undefined
         ? { n: ceilings.ceilings[nodeId], unit: ceilings.unit }

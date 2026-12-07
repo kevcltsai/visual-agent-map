@@ -29,7 +29,7 @@ import {
   type StructureOp
 } from "../../core/book-pipeline/structure-edit";
 import { effectiveSettings } from "../../core/book-pipeline/settings";
-import { cardCeilings, lengthShapeOf } from "../../core/book-pipeline/length-plan";
+import { effectiveCeilings, lengthShapeOf } from "../../core/book-pipeline/length-plan";
 import { placeText, pointsLimits } from "../../core/steps/book-pipeline/card-plan";
 import { planEditFits, shown, type PlanEditCard, type PlanEditRequest } from "../../core/steps/book-pipeline/plan-edit";
 import type { MapChatContext, MapChatContextInput } from "../../core/map-chat-context";
@@ -146,8 +146,13 @@ export async function bookPlanChatInput(deps: BookPlanChatDeps): Promise<MapChat
   // With a length plan each card has its own number of points (from its ceiling); the editor is told it, as the plan's own edit is.
   const length = data.lengthPlan;
   if (length) {
-    const ceilings = cardCeilings(
-      { total: length.total, unit: length.unit, weights: length.weights },
+    const ceilings = effectiveCeilings(
+      {
+        total: length.total,
+        unit: length.unit,
+        weights: length.weights,
+        ownerLength: effectiveSettings(rootCard.settings, parseBookPlanDecisions(rootCard.raw)).length
+      },
       lengthShapeOf(nodes, rootId)
     );
     cards.forEach((card, at) => {

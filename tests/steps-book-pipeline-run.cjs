@@ -8101,3 +8101,53 @@ test('R1 B2 a section moved under a chapter that is then left out with it goes b
   await undoAll(r);
   same(await shapeOf(r), before);
 });
+
+// ---- B4/M2: one ceiling for every consumer (summary, card plan, author, length check), the owner's maximum included ----------------
+const ceilingOfText = text => Number(/(\d+)/.exec(text ?? '')?.[1]);
+/** An author that records the `length` setting it is given for each card, and writes a body that is over every ceiling (so the check names its limit). */
+const recordingAuthor = (r, given) => async input => {
+  given.set(input.nodeId, input.settings.length);
+  return lengthAuthor(r, [], 6000, 6000)(input);
+};
+
+test('ZZ5 B4 24 cards at 30 minutes, everything put back: summary, card plan, author and length check give the same ceiling, every leaf has at least 700 字, and the shown time rises', async () => {
+  const { r } = await lengthRig(PARENTS24, 30);
+  const planned = new Map(); const card = r.script.card;
+  r.script.card = (q, n) => { planned.set(q.card.id, q.ceiling && q.ceiling.n); return card(q, n); };
+  const given = new Map(); r.script.author = recordingAuthor(r, given);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  const before = LSUM.lengthSummary((await r.state()), mapParent(await mapNow(r)));
+  planned.clear(); await undoAll(r);
+  const k = await keptCeilings(r);
+  assert.equal(k.s.order.length, 24, 'every card is back');
+  const effective = LPLAN.effectiveCeilings({ total: k.s.lengthPlan.total, unit: k.s.lengthPlan.unit, weights: k.s.lengthPlan.weights }, k.shape);
+  const sum = LSUM.lengthSummary(k.s, mapParent(await mapNow(r)));
+  assert.ok(k.leaves.every(id => effective[id] >= 700), 'every leaf at least 700 字');
+  assert.equal(sum.expectedMinutes, LPLAN.minutesOf(Object.values(effective).reduce((a, b) => a + b, 0), '字'), 'the summary shows the effective total');
+  assert.ok(sum.expectedMinutes > before.expectedMinutes, `the shown time rises: ${before.expectedMinutes} -> ${sum.expectedMinutes}`);
+  assert.ok(planned.size >= 10, 'the cards put back are planned');
+  for (const [id, n] of planned) assert.equal(n, effective[id], `card plan of ${id} reads the effective ceiling`);
+  await confirmDone(r.runs, r.mapPath);
+  for (const id of k.leaves) {
+    assert.equal(ceilingOfText(given.get(id)), effective[id], `author of ${id} gets the effective ceiling`);
+    const i = r.nodes.findIndex(n => n.id === id);
+    assert.equal(ceilingOfText(/length:over:\d+:(?:[\d]+-)?(\d+)/.exec((await r.note(i)).pipelineIssue ?? '')?.[1]), effective[id], `length check of ${id} names the effective ceiling`);
+  }
+});
+
+test('ZZ10 B4 an owner maximum of 800 字 in a 60-minute book with 2 chapters: few points are planned, the author gets the same 800, the shown time is not overstated', async () => {
+  const { r } = await lengthRig([null, 0, 0], 60);
+  await r.repo.writeBookSettings(r.nodes[0].path, { length: '最多 800 字' });
+  const seen = []; const card = r.script.card; r.script.card = (q, n) => { seen.push(q); return card(q, n); };
+  const given = new Map(); r.script.author = recordingAuthor(r, given);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  const s = await r.state();
+  const CP = S.load('core/steps/book-pipeline/card-plan.ts');
+  const q = seen.find(x => x.card.title === 'Card1');
+  assert.equal(q.ceiling.n, 800, 'the card plan reads the owner maximum');
+  assert.ok(CP.pointsLimits(q.ceiling, 'chapter', false).max <= 3, `few points: ${JSON.stringify(CP.pointsLimits(q.ceiling, 'chapter', false))}`);
+  const sum = LSUM.lengthSummary(s, mapParent(await mapNow(r)), '最多 800 字');
+  assert.ok(sum.expectedMinutes <= LPLAN.minutesOf(3 * 800, '字'), `the shown time is not overstated: ${sum.expectedMinutes}`);
+  await confirmDone(r.runs, r.mapPath);
+  assert.equal(ceilingOfText(given.get(r.nodes[1].id)), 800, 'the author gets the same 800');
+});

@@ -847,11 +847,17 @@ export function reorderTopLevel<T extends { id: string; parentId?: string | null
  * True when a shown card of `ids` covers another shown card (rectangles of the card width and the given heights). Used after a
  * card grew: only the cards that changed are checked, so an overlap that was already there is left for the user to tidy.
  */
-export function cardsOverlapAny(nodes: MapNode[], ids: ReadonlySet<string>, heightOf?: HeightOf): boolean {
+export function cardsOverlapAny(
+  nodes: MapNode[],
+  ids: ReadonlySet<string>,
+  heightOf?: HeightOf,
+  /** A card's drawn width when it is not the stored one (an image root is as wide as its picture); absent: stored width, else the card width. */
+  widthOf?: (id: string) => number | undefined
+): boolean {
   const shown = visibleNodes(nodes);
   const box = (node: MapNode) => ({
     left: node.x,
-    right: node.x + (node.width ?? CARD_WIDTH),
+    right: node.x + (widthOf?.(node.id) ?? node.width ?? CARD_WIDTH),
     top: node.y,
     bottom: node.y + cardHeight(heightOf, node.id)
   });

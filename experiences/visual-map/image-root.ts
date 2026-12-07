@@ -6,8 +6,6 @@ import { isAnnotatedImage, type AnchorRelation, type AnnotatedImageItem, type Ca
 
 /** The root card sits as a one-line title bar of this height (px) on the picture's top edge. The mockup may change it. */
 export const IMAGE_ROOT_BAR_HEIGHT = 44;
-/** Where the bar stands: directly above the picture's top edge, so it lies inside the ring margin and no slot needs to move. */
-export const IMAGE_ROOT_BAR_PLACEMENT = "above-top-edge" as const;
 
 type NodeRef = { id: string; parentId: string | null };
 
@@ -100,7 +98,7 @@ export function dockImageRoots<N extends { id: string; x: number; y: number; wid
 // --- converting an older picture ------------------------------------------------------------------------------------
 
 export type ImageRootPlan =
-  /** Nothing to convert: `already` it has a root, `no-parts` no topic is linked to it, `scattered` the linked topics hang under different parents, `taken` the common parent already stands for another picture, `missing` there is no such picture. */
+  /** Nothing to convert: `already` it has a root, `no-parts` no topic is linked to it, `scattered` the linked topics hang under different parents or are fewer than half of their parent's children, `taken` the common parent already stands for another picture, `missing` there is no such picture. */
   | { kind: "none"; reason: "already" | "no-parts" | "scattered" | "taken" | "missing" }
   /** The parts already share one parent: that parent becomes the root. */
   | { kind: "adopt"; imageId: string; rootId: string }
@@ -145,6 +143,9 @@ export function planImageRootConversion(
   const parents = new Set(linked.map(each => byId.get(each.topicId)!.parentId));
   if (parents.size === 1 && !parents.has(null)) {
     const rootId = [...parents][0] as string;
+    // One linked child among many others is not a picture's parts: adopting would pull all the others into the ring.
+    if (linked.length * 2 < nodes.filter(node => node.parentId === rootId).length)
+      return { kind: "none", reason: "scattered" };
     return [...roots.values()].includes(rootId)
       ? { kind: "none", reason: "taken" }
       : { kind: "adopt", imageId, rootId };

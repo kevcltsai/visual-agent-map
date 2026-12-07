@@ -20,7 +20,7 @@ import {
   type RingSide,
   type Segment
 } from "./experiences/visual-map/image-ring";
-import { dockImageRoots, imageOfRoot, imageRoots } from "./experiences/visual-map/image-root";
+import { dockImageRoots, imageOfRoot, imageRootBar, imageRoots } from "./experiences/visual-map/image-root";
 import { allowsBranchLayout, branchDirectionOf, layoutDirectionFor } from "./layouts/compose";
 import {
   arrangeMap,
@@ -253,6 +253,11 @@ const nodeRect = (node: MapNode, heightOf?: HeightOf): Rect => ({
   h: heightOf?.(node.id) ?? node.height ?? DEFAULT_CARD_HEIGHT
 });
 const imageRectOf = (image: AnnotatedImageItem): Rect => ({ x: image.x, y: image.y, w: image.w, h: image.h });
+/** The root card of a picture, as a box. */
+const imageRootBarRect = (image: { x: number; y: number; w: number }): Rect => {
+  const bar = imageRootBar(image);
+  return { x: bar.x, y: bar.y, w: bar.width, h: bar.height };
+};
 
 /** Ring members and every topic below them, and the root cards of pictures (they are docked to their picture, not laid out). */
 export function ringTreeIds(nodes: readonly MapNode[], items: readonly CanvasItem[]): Set<string> {
@@ -330,9 +335,11 @@ function obstacleRects(
   heightOf: HeightOf | undefined,
   widthOf: TextWidthOf | undefined,
   hidden: ReadonlySet<string> | undefined,
-  placed: readonly Rect[]
+  placed: readonly Rect[],
+  carried?: ReadonlySet<string>
 ): Rect[] {
   const shown = visibleNodes(nodes as MapNode[]).filter(node => !trees.has(node.id) && !hidden?.has(node.id));
+  const rooted = imageRoots(items, nodes);
   const shownIds = new Set(shown.map(node => node.id));
   const known = new Set(nodes.map(node => node.id));
   const out: Rect[] = shown.map(node => nodeRect(node, heightOf));
@@ -342,9 +349,17 @@ function obstacleRects(
       const parent = text.parentId;
       if (parent !== undefined && known.has(parent) && !shownIds.has(parent)) continue;
       out.push(textRect(text, heightOf, widthOf));
-    } else if ((item.kind === "image" || isAnnotatedImage(item)) && (item as { id: string }).id !== selfImageId) {
+    } else if (
+      (item.kind === "image" || isAnnotatedImage(item)) &&
+      (item as { id: string }).id !== selfImageId &&
+      !carried?.has((item as { id: string }).id)
+    ) {
       const { x, y, w, h } = item as unknown as Rect;
-      if ([x, y, w, h].every(Number.isFinite)) out.push({ x, y, w, h });
+      if ([x, y, w, h].every(Number.isFinite)) {
+        out.push({ x, y, w, h });
+        // The root card of another picture is a bar on its top edge, as wide as the picture.
+        if (isAnnotatedImage(item) && rooted.has(item.id)) out.push(imageRootBarRect(item));
+      }
     }
   }
   return [...out, ...placed];
@@ -449,33 +464,75 @@ export function solveRings(
   layout: LayoutKind | MapLayout,
   options: RingSolveOptions = {}
 ): { nodes: MapNode[]; items: CanvasItem[] } {
-  const groups = ringGroups(nodes, items).filter(group => !options.imageIds || options.imageIds.has(group.image.id));
+  const every = ringGroups(nodes, items);
+  const groups = every.filter(group => !options.imageIds || options.imageIds.has(group.image.id));
   if (!groups.length) return { nodes, items: [...items] };
   const spacing = typeof layout === "string" ? undefined : layout.spacing;
   const trees = ringTreeIds(nodes, items);
+  // A picture whose root is below another picture's root (or part) is one block with its ring: it follows its outer part,
+  // however deep, and the outer picture is solved first, so the result never depends on the item order.
+  const rootOfImage = imageRoots(items, nodes);
+  const nestedOf = new Map<string, RingGroup[]>();
+  if (rootOfImage.size) {
+    const blocks = new Map<string, Set<string>>();
+    for (const each of every) {
+      const block = new Set<string>();
+      const rootId = rootOfImage.get(each.image.id);
+      if (rootId !== undefined) for (const id of [rootId, ...descendants(nodes, rootId)]) block.add(id);
+      for (const member of each.members)
+        for (const id of [member.topicId, ...descendants(nodes, member.topicId)]) block.add(id);
+      blocks.set(each.image.id, block);
+    }
+    for (const each of every)
+      nestedOf.set(
+        each.image.id,
+        every.filter(other => {
+          const rootId = rootOfImage.get(other.image.id);
+          return other !== each && rootId !== undefined && blocks.get(each.image.id)!.has(rootId);
+        })
+      );
+    const depth = (each: RingGroup): number =>
+      every.filter(other => nestedOf.get(other.image.id)!.includes(each)).length;
+    groups.sort((a, b) => depth(a) - depth(b));
+  }
   const placedRects: Rect[] = [];
   const movedNodes = new Map<string, MapNode>();
   const movedTexts = new Map<string, { x: number; y: number }>();
   const movedImages = new Map<string, AnnotatedImageItem>();
   const nodeAt = (id: string): MapNode => movedNodes.get(id) ?? nodes.find(node => node.id === id)!;
+  const imageNow = (each: RingGroup): AnnotatedImageItem => movedImages.get(each.image.id) ?? each.image;
   const textItems = items.filter((item): item is TextItem => item.kind === "text");
   for (const group of groups) {
-    const base = options.enlarge ? ringImageSize(imageRectOf(group.image)) : imageRectOf(group.image);
+    const here0 = imageNow(group);
+    const base = options.enlarge ? ringImageSize(imageRectOf(here0)) : imageRectOf(here0);
     const inputs = group.members.map(member => {
       const rect = nodeRect(nodeAt(member.topicId), heightOf);
       return { id: member.topicId, anchorX: member.x, anchorY: member.y, w: rect.w, h: rect.h };
     });
     const memberIds = new Set(group.members.map(member => member.topicId));
     const below = new Map(group.members.map(member => [member.topicId, descendants(nodes, member.topicId)]));
+    // The pictures carried with this one, the cards of their blocks, and the card each hangs from (none: it hangs on the root).
+    const nested = nestedOf.get(group.image.id) ?? [];
+    const nestedRoot = (each: RingGroup): string => rootOfImage.get(each.image.id)!;
+    const nestedNodes = new Set<string>();
+    for (const each of nested)
+      for (const id of [nestedRoot(each), ...descendants(nodes, nestedRoot(each))]) nestedNodes.add(id);
+    const hostOf = new Map(
+      nested.map(each => [
+        each.image.id,
+        group.members.find(member => below.get(member.topicId)!.has(nestedRoot(each)))?.topicId
+      ])
+    );
     const obstacles = obstacleRects(
       nodes,
-      items,
+      movedImages.size ? items.map(item => movedImages.get((item as { id: string }).id) ?? item) : items,
       group.image.id,
       trees,
       heightOf,
       widthOf,
       options.hidden,
-      placedRects
+      placedRects,
+      new Set(nested.map(each => each.image.id))
     );
     // The ring at one position of the picture: cards in their slots, then each branch laid out growing away from the picture.
     const place = (shift: { dx: number; dy: number }) => {
@@ -483,6 +540,8 @@ export function solveRings(
       const solved = solveRing(image, inputs, fixedLinesOf(group, image, nodes, trees, options.hidden, heightOf));
       const here = new Map<string, MapNode>();
       const hereTexts = new Map<string, { x: number; y: number }>();
+      // How far each carried picture moves with the part it hangs from.
+      const imageOffset = new Map<string, { x: number; y: number }>();
       const textsNow = (): CanvasItem[] =>
         items.map(item =>
           item.kind === "text" && hereTexts.has((item as TextItem).id)
@@ -493,6 +552,7 @@ export function solveRings(
       for (const card of solved.cards) {
         const old = nodeAt(card.id);
         const rootOff = { x: Math.round(card.x) - old.x, y: Math.round(card.y) - old.y };
+        for (const each of nested) if (hostOf.get(each.image.id) === card.id) imageOffset.set(each.image.id, rootOff);
         for (const id of new Set([card.id, ...below.get(card.id)!])) {
           const node = nodeAt(id);
           here.set(
@@ -514,6 +574,37 @@ export function solveRings(
             );
           }
       }
+      // A block that hangs on the picture's root (or on no card) moves as the picture does.
+      for (const each of nested) {
+        if (hostOf.get(each.image.id) !== undefined) continue;
+        imageOffset.set(each.image.id, { x: shift.dx, y: shift.dy });
+        const ids = new Set([nestedRoot(each), ...descendants(nodes, nestedRoot(each))]);
+        for (const id of ids) {
+          const node = nodeAt(id);
+          here.set(id, { ...node, x: node.x + shift.dx, y: node.y + shift.dy });
+        }
+        for (const text of textItems)
+          if (text.parentId !== undefined && ids.has(text.parentId))
+            hereTexts.set(text.id, { x: text.x + shift.dx, y: text.y + shift.dy });
+      }
+      // Moves a carried block (its root, all below it, their texts and the pictures in it) by `d` once more.
+      const shiftBlock = (rootId: string, d: { x: number; y: number }): void => {
+        const ids = new Set([rootId, ...descendants(nodes, rootId)]);
+        for (const id of ids) {
+          const node = here.get(id);
+          if (node) here.set(id, { ...node, x: node.x + d.x, y: node.y + d.y });
+        }
+        for (const text of textItems) {
+          const spot = hereTexts.get(text.id);
+          if (spot && text.parentId !== undefined && ids.has(text.parentId))
+            hereTexts.set(text.id, { x: spot.x + d.x, y: spot.y + d.y });
+        }
+        for (const each of nested)
+          if (ids.has(nestedRoot(each))) {
+            const now = imageOffset.get(each.image.id) ?? { x: 0, y: 0 };
+            imageOffset.set(each.image.id, { x: now.x + d.x, y: now.y + d.y });
+          }
+      };
       // Branches one after another; the cards already placed are obstacles for the next.
       const done = new Set<string>();
       const footprint: Rect[] = [];
@@ -530,7 +621,8 @@ export function solveRings(
         const drawn = new Set(
           visibleNodes(nodes.filter(node => node.id === card.id || ids.has(node.id))).map(node => node.id)
         );
-        const toPlace = new Set([...ids].filter(id => drawn.has(id)));
+        // A picture below this card, with its ring, is a block: it is not laid out as a branch.
+        const toPlace = new Set([...ids].filter(id => drawn.has(id) && !nestedNodes.has(id)));
         const list = nodes
           .map(node => here.get(node.id) ?? nodeAt(node.id))
           .filter(
@@ -553,6 +645,15 @@ export function solveRings(
               hereTexts.set((item as TextItem).id, { x: (item as TextItem).x, y: (item as TextItem).y });
         }
         const byId = new Map(placed.map(node => [node.id, node]));
+        // A block that hangs on a card of the branch goes where that card went.
+        for (const each of nested) {
+          if (hostOf.get(each.image.id) !== card.id) continue;
+          const attach = nodes.find(node => node.id === nestedRoot(each))?.parentId;
+          const was = attach ? here.get(attach) : undefined;
+          const now = attach && toPlace.has(attach) ? byId.get(attach) : undefined;
+          if (was && now && (now.x !== was.x || now.y !== was.y))
+            shiftBlock(nestedRoot(each), { x: Math.round(now.x) - was.x, y: Math.round(now.y) - was.y });
+        }
         for (const id of toPlace) {
           const node = byId.get(id)!;
           here.set(id, { ...node, x: Math.round(node.x), y: Math.round(node.y) });
@@ -561,25 +662,44 @@ export function solveRings(
         done.add(card.id);
       }
       const shown = visibleNodes(nodes.filter(node => here.has(node.id)));
-      for (const node of shown) footprint.push(nodeRect(here.get(node.id)!, heightOf));
+      const hereImages = new Map<string, AnnotatedImageItem>();
+      for (const each of nested) {
+        const off = imageOffset.get(each.image.id) ?? { x: 0, y: 0 };
+        const at = imageNow(each);
+        hereImages.set(each.image.id, { ...at, x: at.x + off.x, y: at.y + off.y });
+      }
+      // The carried blocks count for the size of the whole (so it is moved clear of other cards), not as obstacles for the later rings.
+      const carried: Rect[] = [...hereImages.values()].map(imageRectOf);
+      for (const node of shown) {
+        if (nestedNodes.has(node.id)) {
+          const rooted = nested.find(each => nestedRoot(each) === node.id);
+          carried.push(
+            rooted ? imageRootBarRect(hereImages.get(rooted.image.id)!) : nodeRect(here.get(node.id)!, heightOf)
+          );
+        } else footprint.push(nodeRect(here.get(node.id)!, heightOf));
+      }
       const shownIds = new Set(shown.map(node => node.id));
       for (const text of textItems)
         if (hereTexts.has(text.id) && shownIds.has(text.parentId as string))
-          footprint.push({ ...textRect(text, heightOf, widthOf), ...hereTexts.get(text.id)! });
-      return { image, here, hereTexts, footprint };
+          (nestedNodes.has(text.parentId as string) ? carried : footprint).push({
+            ...textRect(text, heightOf, widthOf),
+            ...hereTexts.get(text.id)!
+          });
+      return { image, here, hereTexts, hereImages, footprint, carried };
     };
     // A shift of the ring changes the lines to the cards that stay, so the ring is solved again at the new place and
     // checked once more (at most a few times), instead of moving it afterwards.
     let shift = { dx: 0, dy: 0 };
     let result = place(shift);
     for (let pass = 0; pass < 3; pass++) {
-      const free = findFreeOffset(ringBounds(result.image, result.footprint), obstacles);
+      const free = findFreeOffset(ringBounds(result.image, [...result.footprint, ...result.carried]), obstacles);
       if (!free.dx && !free.dy) break;
       shift = { dx: shift.dx + free.dx, dy: shift.dy + free.dy };
       result = place(shift);
     }
     for (const [id, node] of result.here) movedNodes.set(id, node);
     for (const [id, spot] of result.hereTexts) movedTexts.set(id, spot);
+    for (const [id, image] of result.hereImages) movedImages.set(id, image);
     const finalImage = result.image;
     if (
       finalImage.x !== group.image.x ||
@@ -587,8 +707,12 @@ export function solveRings(
       finalImage.w !== group.image.w ||
       finalImage.h !== group.image.h
     )
-      movedImages.set(group.image.id, { ...group.image, ...finalImage });
-    placedRects.push(finalImage, ...result.footprint);
+      movedImages.set(group.image.id, { ...here0, ...finalImage });
+    placedRects.push(
+      finalImage,
+      ...(rootOfImage.has(group.image.id) ? [imageRootBarRect(finalImage)] : []),
+      ...result.footprint
+    );
   }
   const finalItems = items.map(item => {
     if (item.kind === "text") {
@@ -601,7 +725,7 @@ export function solveRings(
   const finalNodes = dockImageRoots(
     nodes.map(node => movedNodes.get(node.id) ?? node),
     finalItems,
-    new Set(groups.map(group => group.image.id))
+    new Set([...groups, ...groups.flatMap(group => nestedOf.get(group.image.id) ?? [])].map(group => group.image.id))
   );
   return { nodes: finalNodes, items: finalItems };
 }
@@ -633,7 +757,7 @@ export function arrangeNewBranchWithRings(
   nodes: MapNode[],
   items: readonly CanvasItem[],
   parentId: string,
-  newIds: Set<string>,
+  moved: Set<string>,
   heightOf?: HeightOf,
   minTop?: number,
   layout: LayoutKind | MapLayout = "right",
@@ -644,7 +768,12 @@ export function arrangeNewBranchWithRings(
   // Ring members are obstacles the push never moves.
   const pushHints: PushHints = { ...hints, fixed: new Set([...(hints?.fixed ?? []), ...trees]) };
   if (!trees.size)
-    return arrangeNewBranchWithText(nodes, items, parentId, newIds, heightOf, minTop, layout, widthOf, hints);
+    return arrangeNewBranchWithText(nodes, items, parentId, moved, heightOf, minTop, layout, widthOf, hints);
+  // A picture's root that came along (moved under another topic, or its parent's children put in order again) keeps its picture,
+  // bar and parts where they are: they are one block, never laid out as an ordinary branch.
+  const carried = carriedBlocks(nodes, items, moved);
+  const newIds = carried.size ? new Set([...moved].filter(id => !carried.has(id))) : moved;
+  if (carried.size && !newIds.size) return { nodes, items: [...items] };
   if (trees.has(parentId)) {
     // A card added directly under a picture's root is one more part: the picture's ring is solved again.
     const rooted = imageOfRoot(items, nodes, parentId);
@@ -665,6 +794,34 @@ export function arrangeNewBranchWithRings(
   const out = arrangeNewBranchWithText(rest, items, parentId, newIds, heightOf, minTop, layout, widthOf, hints);
   const placed = new Map(out.nodes.map(node => [node.id, node]));
   return { nodes: nodes.map(node => placed.get(node.id) ?? node), items: out.items };
+}
+
+/** The root of each picture among `ids`, with everything below it: the blocks that stay where they are when a branch is arranged. Empty without roots. */
+function carriedBlocks(nodes: readonly MapNode[], items: readonly CanvasItem[], ids: ReadonlySet<string>): Set<string> {
+  const out = new Set<string>();
+  for (const rootId of imageRoots(items, nodes).values())
+    if (ids.has(rootId)) for (const id of [rootId, ...descendants(nodes as MapNode[], rootId)]) out.add(id);
+  return out;
+}
+
+/**
+ * `arrangeNewTreeWithText` for a branch that became a top-level tree, except that a picture's root in it keeps its picture,
+ * bar and parts where they are. Without roots it is exactly `arrangeNewTreeWithText`.
+ */
+export function arrangeNewTreeWithRings(
+  nodes: MapNode[],
+  items: readonly CanvasItem[],
+  rootId: string,
+  newIds: Set<string>,
+  heightOf?: HeightOf,
+  layout: LayoutKind | MapLayout = "right",
+  widthOf?: TextWidthOf
+): { nodes: MapNode[]; items: CanvasItem[] } {
+  const carried = carriedBlocks(nodes, items, newIds);
+  if (!carried.size) return arrangeNewTreeWithText(nodes, items, rootId, newIds, heightOf, layout, widthOf);
+  if (carried.has(rootId)) return { nodes, items: [...items] };
+  const fresh = new Set([...newIds].filter(id => !carried.has(id)));
+  return arrangeNewTreeWithText(nodes, items, rootId, fresh, heightOf, layout, widthOf);
 }
 
 /** The pictures whose ring has a card in the way after cards grew (`cards`) or a picture was resized (`images`). A hand-placed card that is merely not the tidiest pairing is left where it is. */

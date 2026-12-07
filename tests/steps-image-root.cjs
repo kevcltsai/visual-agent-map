@@ -272,6 +272,111 @@ test('CE5 (pure): the real shapes. Two pictures in one map convert separately; 1
   assert.deepEqual(plain(ir.planImageRootConversion([pic()], [], 'g1')), { kind: 'none', reason: 'no-parts' });
 });
 
+test('L2: one linked child of a parent with many other children is not offered as a root; half or more is', () => {
+  const kids = Array.from({ length: 10 }, (_, i) => node(`k${i}`, 'centre'));
+  const nodes = [node('centre'), ...kids];
+  const linkedOf = n => [pic({ anchors: Array.from({ length: n }, (_, i) => anchor(`a${i}`)), relations: Array.from({ length: n }, (_, i) => rel(`a${i}`, `k${i}`)) })];
+  assert.deepEqual(plain(ir.planImageRootConversion(linkedOf(1), nodes, 'g1')), { kind: 'none', reason: 'scattered' });
+  assert.deepEqual(plain(ir.planImageRootConversion(linkedOf(4), nodes, 'g1')), { kind: 'none', reason: 'scattered' });
+  assert.deepEqual(plain(ir.planImageRootConversion(linkedOf(5), nodes, 'g1')), { kind: 'adopt', imageId: 'g1', rootId: 'centre' });
+  assert.equal(ir.planImageRootConversion(linkedOf(10), nodes, 'g1').kind, 'adopt');
+});
+
+// --- review findings: moving a root, a picture below another picture's part, bars in the layout checks -----------------------
+const place = (nodes, items) => layout.arrangeMapWithRings(nodes, items, undefined, () => 120, 'right', {});
+const at = (nodes, id) => { const n = nodes.find(each => each.id === id); return [n.x, n.y]; };
+const rootedGroup = () => {
+  const nodes = [node('top', null, { x: 0, y: 0 }), node('A', 'top', { x: 400, y: 0 }), node('x', 'A', { x: 800, y: 0 }), node('R', 'top', { x: 9, y: 9 }), node('p1', 'R', { x: 9, y: 9 }), node('p2', 'R', { x: 9, y: 9 }), node('s1', 'p1', { x: 9, y: 9 })];
+  const items = [pic({ topicId: 'R', x: 1500, y: 2500, w: 600, h: 400, anchors: [anchor('a1', 0.2, 0.3), anchor('a2', 0.8, 0.3)], relations: [rel('a1', 'p1', { ring: true }), rel('a2', 'p2', { ring: true })] })];
+  const placed = place(nodes, items);
+  return { nodes: placed.nodes, items: placed.items };
+};
+const same = (before, after, ids) => ids.forEach(id => assert.deepEqual(at(after, id), at(before, id), `${id} stays where it is`));
+
+test('M1: a root moved under an ordinary topic keeps its picture, bar and parts together; the other moved cards are still arranged', () => {
+  const { nodes, items } = rootedGroup();
+  const moved = nodes.map(n => (n.id === 'R' ? { ...n, parentId: 'A' } : n.id === 'x' ? { ...n, x: 7777, y: 7777 } : n));
+  const out = layout.arrangeNewBranchWithRings(moved, items, 'A', new Set(['R', 'p1', 'p2', 's1', 'x']), () => 120, undefined, 'right');
+  same(moved, out.nodes, ['R', 'p1', 'p2', 's1']);
+  assert.deepEqual(plain(out.items), plain(items), 'the picture does not move');
+  assert.notDeepEqual(at(out.nodes, 'x'), [7777, 7777], 'an ordinary moved card is placed under its parent');
+  const alone = layout.arrangeNewBranchWithRings(moved, items, 'A', new Set(['R', 'p1', 'p2', 's1']), () => 120, undefined, 'right');
+  assert.deepEqual(plain(alone), { nodes: plain(moved), items: plain(items) }, 'only the root group moved: nothing changes');
+});
+
+test('M1: an AI reorder of the children of A (every descendant of A is arranged again) leaves a root below A and its group where they are', () => {
+  const { nodes, items } = rootedGroup();
+  const moved = nodes.map(n => (n.id === 'R' ? { ...n, parentId: 'A' } : n));
+  const ids = new Set(['x', 'R', 'p1', 'p2', 's1']);
+  const out = layout.arrangeNewBranchWithRings(moved, items, 'A', ids, () => 120, undefined, 'right');
+  same(moved, out.nodes, ['R', 'p1', 'p2', 's1']);
+  assert.deepEqual(plain(out.items), plain(items));
+});
+
+test('M1: a root that becomes a top-level tree keeps its group; the ordinary cards of the branch are laid out below the rest', () => {
+  const { nodes, items } = rootedGroup();
+  const moved = nodes.map(n => (n.id === 'R' ? { ...n, parentId: null } : n));
+  const out = layout.arrangeNewTreeWithRings(moved, items, 'R', new Set(['R', 'p1', 'p2', 's1']), () => 120, 'right');
+  same(moved, out.nodes, ['R', 'p1', 'p2', 's1']);
+  const via = moved.map(n => (n.id === 'x' ? { ...n, parentId: null, x: 5555, y: 5555 } : n));
+  const mixed = layout.arrangeNewTreeWithRings(via, items, 'x', new Set(['x']), () => 120, 'right');
+  assert.notDeepEqual(at(mixed.nodes, 'x'), [5555, 5555], 'an ordinary tree is still laid out');
+  same(via, mixed.nodes, ['R', 'p1', 'p2', 's1']);
+});
+
+test('M1 (pin): without topicId the branch functions give what arrangeNewBranchWithText and arrangeNewTreeWithText give', () => {
+  const nodes = [node('top', null, { x: 0, y: 0 }), node('A', 'top', { x: 400, y: 0 }), node('x', 'A', { x: 7, y: 7 }), node('y', 'A', { x: 9, y: 9 })];
+  const items = [pic({ anchors: [anchor('a1')], relations: [rel('a1', 'x')] })];
+  const a = layout.arrangeNewBranchWithRings(nodes, items, 'A', new Set(['x', 'y']), () => 120, undefined, 'right');
+  assert.deepEqual(plain(a), plain(layout.arrangeNewBranchWithText(nodes, items, 'A', new Set(['x', 'y']), () => 120, undefined, 'right')));
+  const t = layout.arrangeNewTreeWithRings(nodes.map(n => (n.id === 'A' ? { ...n, parentId: null } : n)), items, 'A', new Set(['A', 'x', 'y']), () => 120, 'right');
+  assert.deepEqual(plain(t), plain(layout.arrangeNewTreeWithText(nodes.map(n => (n.id === 'A' ? { ...n, parentId: null } : n)), items, 'A', new Set(['A', 'x', 'y']), () => 120, 'right')));
+});
+
+// A picture whose root is below part `p1` of another picture: I2 with root R2 (parts q1, q2).
+const nestedMap = order => {
+  const nodes = [node('top', null, { x: 0, y: 0 }), node('R1', 'top', { x: 3, y: 3 }), node('p1', 'R1', { x: 3, y: 3 }), node('p2', 'R1', { x: 3, y: 3 }), node('R2', 'p1', { x: 3, y: 3 }), node('q1', 'R2', { x: 3, y: 3 }), node('q2', 'R2', { x: 3, y: 3 })];
+  const outer = pic({ id: 'I1', topicId: 'R1', x: 100, y: 600, w: 600, h: 400, anchors: [anchor('a1', 0.2, 0.3), anchor('a2', 0.8, 0.3)], relations: [rel('a1', 'p1', { ring: true }), rel('a2', 'p2', { ring: true })] });
+  const inner = pic({ id: 'I2', topicId: 'R2', x: 4000, y: 4000, w: 400, h: 300, anchors: [anchor('b1', 0.2, 0.3), anchor('b2', 0.8, 0.3)], relations: [rel('b1', 'q1', { ring: true }), rel('b2', 'q2', { ring: true })] });
+  return { nodes, items: order === 'inner-first' ? [inner, outer] : [outer, inner] };
+};
+const byId = list => [...list].sort((a, b) => (a.id < b.id ? -1 : 1));
+
+test('M2 (solver): a picture below another picture\'s part is carried with it, and the result does not depend on the item order', () => {
+  const one = nestedMap('outer-first'), two = nestedMap('inner-first');
+  const a = place(one.nodes, one.items), b = place(two.nodes, two.items);
+  assert.deepEqual(plain(byId(a.nodes)), plain(byId(b.nodes)), 'nodes do not depend on item order');
+  assert.deepEqual(plain(byId(a.items)), plain(byId(b.items)), 'items do not depend on item order');
+  // Moving the outer picture and solving it again: the inner picture, its bar and parts follow part p1 as one block.
+  const moved = { nodes: a.nodes, items: a.items.map(i => (i.id === 'I1' ? { ...i, x: i.x + 700, y: i.y + 300 } : i)) };
+  const again = layout.solveRings(moved.nodes, moved.items, () => 120, undefined, 'right', { imageIds: new Set(['I1']) });
+  const d = id => { const [x0, y0] = at(a.nodes, id), [x1, y1] = at(again.nodes, id); return [x1 - x0, y1 - y0]; };
+  const dp = d('p1');
+  assert.notDeepEqual(dp, [0, 0], 'the part moved with its picture');
+  for (const id of ['R2', 'q1', 'q2']) assert.deepEqual(d(id), dp, `${id} follows p1`);
+  const i2 = (list) => list.find(i => i.id === 'I2');
+  assert.deepEqual([i2(again.items).x - i2(a.items).x, i2(again.items).y - i2(a.items).y], dp, 'the inner picture follows p1');
+  const bar = ir.imageRootBar(i2(again.items)), r2 = again.nodes.find(n => n.id === 'R2');
+  assert.deepEqual([r2.x, r2.y], [bar.x, bar.y], 'the inner bar is still on its picture');
+});
+
+test('L1 (layout): the 44 px bar of another picture is an obstacle for a ring card (the picture itself is not touched)', () => {
+  const { nodes, items } = rootedGroup();
+  const other = pic({ id: 'I3', topicId: 'R3', x: 300, y: 5000, w: 600, h: 400 });
+  const withOther = [...nodes, node('R3', null, { x: 300, y: 4956 })];
+  const inTheWay = (y) => layout.ringImagesInTheWay(withOther.map(n => (n.id === 'p1' ? { ...n, x: 400, y } : n)), [...items, other], () => 120, undefined, { cards: new Set(['p1']) });
+  assert.equal(inTheWay(4856).has('g1'), true, 'the card covers the bar (4956 to 5000) and no part of the picture');
+  assert.equal(inTheWay(4700).has('g1'), false, 'a card above the bar is not in the way of it');
+});
+
+test('L1 (layout): cardsOverlapAny takes an image root for its bar width when asked; without a width function it is the stored or card width', () => {
+  const nodes = [node('r', null, { x: 0, y: 0 }), node('c', null, { x: 400, y: 0 })];
+  const h = () => 44;
+  const mapLayout = load('map-layout.ts');
+  assert.equal(mapLayout.cardsOverlapAny(nodes, new Set(['r']), h), false, 'taken for 280 wide the bar stops before the card at 400');
+  assert.equal(mapLayout.cardsOverlapAny(nodes, new Set(['r']), h, id => (id === 'r' ? 720 : undefined)), true, 'a 720 wide bar covers the card at 400');
+});
+
 test('anchor context: an image with a root is captioned by the root title; without a root or with an empty title by its note', () => {
   const titles = { root: '背部肌肉', t1: '斜方肌' };
   const titleOf = id => titles[id] ?? '';

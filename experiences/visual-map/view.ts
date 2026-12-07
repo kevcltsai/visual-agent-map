@@ -373,7 +373,7 @@ import {
   arrangeMapWithRings,
   arrangeNewBranchWithRings,
   ringTreeIds,
-  arrangeNewTreeWithText,
+  arrangeNewTreeWithRings,
   directionWithRings,
   ringImagesInTheWay,
   ringMemberIds,
@@ -2075,6 +2075,8 @@ export class VisualAgentMapView extends ItemView {
     const bar = imageRootBar(image);
     return { x: bar.x, y: bar.y, w: bar.width, h: bar.height };
   }
+  /** The drawn width of an image root (its picture's width); undefined for any other card (the stored width counts). */
+  private cardWidthOf = (id: string): number | undefined => this.imageRootBox(id)?.w;
   /** A topic's box on the map: an image root is its bar, any other card its stored position and width and its measured height. */
   private topicBox(
     node: MapNode,
@@ -2335,7 +2337,7 @@ export class VisualAgentMapView extends ItemView {
   }
   /** A branch became a top-level tree: it is laid out below the rest; a text block with followers inside it goes with it, as it would in Auto layout. */
   private arrangeTree(map: MapDocument, rootId: string, ids: Set<string>): void {
-    const out = arrangeNewTreeWithText(
+    const out = arrangeNewTreeWithRings(
       map.nodes,
       map.canvasItems ?? [],
       rootId,
@@ -3600,7 +3602,7 @@ export class VisualAgentMapView extends ItemView {
         );
         if (!revealed.size) return;
         this.pushFrom(copy, revealed);
-        if (cardsOverlapAny(copy.nodes, revealed, this.cardHeightOf)) this.arrangeAll(copy);
+        if (cardsOverlapAny(copy.nodes, revealed, this.cardHeightOf, this.cardWidthOf)) this.arrangeAll(copy);
       });
       this.searchOpen = { expanded: open, positions, signature: mapSignature(map) };
     }
@@ -5875,11 +5877,12 @@ export class VisualAgentMapView extends ItemView {
     // A ring card is judged by its ring (below); every other card by the old rule.
     const members = ringMemberIds(map.nodes, items);
     const plain = members.size ? new Set([...resized].filter(id => !members.has(id))) : resized;
-    if (plain.size && cardsOverlapAny(map.nodes, plain, this.cardHeightOf)) {
+    if (plain.size && cardsOverlapAny(map.nodes, plain, this.cardHeightOf, this.cardWidthOf)) {
       // Where cards are placed locally, only what a grown card covers (and the siblings after it) is pushed.
       if (this.placesLocally(map)) this.pushFrom(map, plain);
       // A card that still covers another (a card under its own parent, a push that found no sibling to move) falls back to the whole layout.
-      if (!this.placesLocally(map) || cardsOverlapAny(map.nodes, plain, this.cardHeightOf)) this.arrangeAll(map);
+      if (!this.placesLocally(map) || cardsOverlapAny(map.nodes, plain, this.cardHeightOf, this.cardWidthOf))
+        this.arrangeAll(map);
       return true;
     }
     if (!members.size) return false;
@@ -12883,7 +12886,7 @@ export class VisualAgentMapView extends ItemView {
             if (revealed.size) {
               this.pushFrom(map, revealed);
               // A card still covered after the push (a revealed card over its own neighbour) falls back to the whole layout.
-              if (cardsOverlapAny(map.nodes, revealed, this.cardHeightOf)) this.arrangeAll(map);
+              if (cardsOverlapAny(map.nodes, revealed, this.cardHeightOf, this.cardWidthOf)) this.arrangeAll(map);
             }
           }
           this.heightPin = null;
@@ -17378,7 +17381,8 @@ export class VisualAgentMapView extends ItemView {
   }
   private queueSettle(grew: Set<string>, previous: Map<string, number>): void {
     if (!this.map) return;
-    if (!cardsOverlapAny(this.map.nodes, grew, this.cardHeightOf) && !this.ringTidyNeeded(grew)) return;
+    if (!cardsOverlapAny(this.map.nodes, grew, this.cardHeightOf, this.cardWidthOf) && !this.ringTidyNeeded(grew))
+      return;
     this.settling = true;
     const mapId = this.map.id;
     // One write at a time with every other Map.md write: it waits in the plugin queue. With no step of the
@@ -17395,7 +17399,8 @@ export class VisualAgentMapView extends ItemView {
         for (const id of this.settleLater) grew.add(id);
         this.settleLater.clear();
         // What was seen may be stale after the wait (another job moved cards): write only for an overlap that is still there.
-        if (!cardsOverlapAny(this.map.nodes, grew, this.cardHeightOf) && !this.ringTidyNeeded(grew)) return;
+        if (!cardsOverlapAny(this.map.nodes, grew, this.cardHeightOf, this.cardWidthOf) && !this.ringTidyNeeded(grew))
+          return;
         // With "tidy map after fold / unfold" on, a card that grew late (a cover picture) tidies the whole map too.
         await this.mapChange(
           map => (this.plugin.settings.autoTidyOnFold ? this.arrangeAll(map) : this.tidyAfterResize(map, grew)),
@@ -27949,7 +27954,10 @@ export class VisualAgentMapView extends ItemView {
         // The layout measures the cards, so the held repaint comes first. Looked at before any mutate is taken: a reply whose
         // cards still fit writes nothing more (one mutate per action).
         this.flushChatRender();
-        if (cardsOverlapAny(this.map.nodes, resized, this.cardHeightOf) || this.ringTidyNeeded(resized)) {
+        if (
+          cardsOverlapAny(this.map.nodes, resized, this.cardHeightOf, this.cardWidthOf) ||
+          this.ringTidyNeeded(resized)
+        ) {
           try {
             if (stage) stage.on = true;
             await queued(() =>
@@ -29282,7 +29290,15 @@ export class VisualAgentMapView extends ItemView {
     const model = look.model;
     const limits = this.plugin.aiCalls.capabilitiesFor(model).imageInput;
     if (!limits) throw new Error(t("ui.map_chat_image_look_unsupported"));
-    const imageDataUrl = await fitImageForInput(toDataUri(look.mime, look.data), limits, look.signal);
+    let imageDataUrl: string;
+    try {
+      imageDataUrl = await fitImageForInput(toDataUri(look.mime, look.data), limits, look.signal);
+    } catch (error) {
+      // One picture that cannot be decoded or shrunk is only unusable: the next candidate is tried. A Stop still aborts.
+      if (!look.signal.aborted && error instanceof Error && error.message === t("ui.context_ai_image_unavailable"))
+        return { unreadable: true };
+      throw error;
+    }
     return this.plugin.checkImageSuitability(
       {
         ...this.usageMapField(),

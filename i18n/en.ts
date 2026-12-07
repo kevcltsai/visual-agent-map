@@ -418,7 +418,8 @@ export const en = {
   "ui.installation_guide": "Installation guide",
   "ui.ai_does_not_recommend_decomposition_or_did_not_propose_3_to":
     "AI does not recommend splitting this topic further.",
-  "ui.expand_near_limit": "This expansion came close to the limit of {0} headings for one run, so some parts may not be split yet. Select a subtopic and expand it.",
+  "ui.expand_near_limit":
+    "This expansion came close to the limit of {0} headings for one run, so some parts may not be split yet. Select a subtopic and expand it.",
   "ui.save": "Save",
   "ui.select": "Select",
   "ui.mermaid_zoom_open": "Enlarge diagram",

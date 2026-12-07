@@ -386,8 +386,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.do_this_later": "稍後處理",
   "ui.i_ve_finished_check_again": "我已完成，重新檢查",
   "ui.installation_guide": "安裝說明",
-  "ui.ai_does_not_recommend_decomposition_or_did_not_propose_3_to":
-    "AI 看過這張議題，認為不需要再拆。",
+  "ui.ai_does_not_recommend_decomposition_or_did_not_propose_3_to": "AI 看過這張議題，認為不需要再拆。",
   "ui.expand_near_limit": "這次展開接近單次上限（{0} 個標題），可能還有沒拆完的。可以選子議題再展開。",
   "ui.save": "儲存",
   "ui.select": "選擇",

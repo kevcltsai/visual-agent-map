@@ -386,8 +386,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.do_this_later": "稍后处理",
   "ui.i_ve_finished_check_again": "我已完成，重新检查",
   "ui.installation_guide": "安装说明",
-  "ui.ai_does_not_recommend_decomposition_or_did_not_propose_3_to":
-    "AI 看过这张议题，认为不需要再拆。",
+  "ui.ai_does_not_recommend_decomposition_or_did_not_propose_3_to": "AI 看过这张议题，认为不需要再拆。",
   "ui.expand_near_limit": "这次展开接近单次上限（{0} 个标题），可能还有没拆完的。可以选子议题再展开。",
   "ui.save": "保存",
   "ui.select": "选择",

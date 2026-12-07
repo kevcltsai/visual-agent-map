@@ -1660,6 +1660,7 @@ export class ArgumentRuns {
               ...(entry.figure ? { figure: entry.figure } : {}),
               openedUrls,
               fetch: this.ports.fetch,
+              signal,
               parseHtml: this.ports.parseHtml,
               now: this.ports.now
             });
@@ -1744,6 +1745,7 @@ export class ArgumentRuns {
         claim: second.claim,
         openedUrls,
         fetch: this.ports.fetch,
+        signal,
         parseHtml: this.ports.parseHtml,
         now: this.ports.now
       })

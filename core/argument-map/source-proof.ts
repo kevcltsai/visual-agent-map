@@ -44,7 +44,7 @@ export interface FetchResponse {
   url?: string;
   arrayBuffer?: { byteLength: number };
 }
-export type FetchPage = (request: FetchRequest) => Promise<FetchResponse>;
+export type FetchPage = (request: FetchRequest, signal?: AbortSignal) => Promise<FetchResponse>;
 
 export interface VerifySourceInput {
   url: string;
@@ -55,6 +55,8 @@ export interface VerifySourceInput {
   /** URLs the provider's tool log shows it opened successfully during this same call. */
   openedUrls: readonly string[];
   fetch: FetchPage;
+  /** The run's stop signal; the fetch closes its connection when it fires. */
+  signal?: AbortSignal;
   now?: () => string;
   /** Visible text of an HTML string, from an inert document (see {@link inertHtmlText}). Without one, HTML fails closed. */
   parseHtml?: (html: string) => string;
@@ -288,13 +290,14 @@ export function searchQueriesFromEvents(events: readonly unknown[]): string[] {
 export async function fetchWithTimeout(
   fetch: FetchPage,
   url: string,
-  timeoutMs: number
+  timeoutMs: number,
+  signal?: AbortSignal
 ): Promise<FetchResponse | typeof TIMED_OUT> {
   let timer: number | undefined;
   const timeout = new Promise<typeof TIMED_OUT>(resolve => {
     timer = window.setTimeout(() => resolve(TIMED_OUT), timeoutMs);
   });
-  const request = Promise.resolve().then(() => fetch({ url, method: "GET", throw: false }));
+  const request = Promise.resolve().then(() => fetch({ url, method: "GET", throw: false }, signal));
   // The request cannot be aborted; a late failure after the race is settled must not surface as an unhandled rejection.
   request.catch(() => undefined);
   try {
@@ -346,22 +349,25 @@ export async function verifySource(input: VerifySourceInput): Promise<SourceChec
   /** The program could not read the page itself: only the provider's own tool log can vouch for it. */
   const blocked = (): SourceCheck => (openedByProvider ? proof("provider_read") : fail("blocked_unverified"));
 
+  // The transport reads https only: an http source is asked in its https form (the proof keeps the cited address).
+  const asked = new URL(requested.href);
+  asked.protocol = "https:";
   let response: FetchResponse | typeof TIMED_OUT;
   try {
-    response = await fetchWithTimeout(input.fetch, requested.href, input.timeoutMs ?? FETCH_TIMEOUT_MS);
-  } catch {
-    return fail("network_error");
+    response = await fetchWithTimeout(input.fetch, asked.href, input.timeoutMs ?? FETCH_TIMEOUT_MS, input.signal);
+  } catch (error) {
+    // The transport's own limits (body too large, its time limit) are what an unreadable page looks like: the tool log may vouch.
+    const message = (error as { message?: unknown } | null)?.message;
+    return message === "size" || message === "aborted" ? blocked() : fail("network_error");
   }
   if (response === TIMED_OUT) return blocked();
 
-  // A redirect that left the requested host, or landed anywhere not allowed, is not the page that was asked for: fail closed.
+  // A redirect that left the requested site, or landed anywhere not allowed, is not the page that was asked for: fail closed.
+  // Same protocol and port as asked; the host may only gain or lose one leading "www.".
   if (typeof response.url === "string" && response.url) {
     const final = allowedUrl(response.url);
-    if (
-      !final ||
-      final.protocol !== requested.protocol ||
-      final.host.toLowerCase().replace(/\.$/, "") !== requested.host.toLowerCase().replace(/\.$/, "")
-    )
+    const bare = (url: URL): string => url.hostname.toLowerCase().replace(/\.$/, "").replace(/^www\./, "");
+    if (!final || final.protocol !== asked.protocol || final.port !== asked.port || bare(final) !== bare(asked))
       return fail("rejected_url");
   }
   const { status } = response;

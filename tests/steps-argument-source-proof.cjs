@@ -286,3 +286,54 @@ test('searchedUrlsFromEvents: Claude action.urls and Codex turnNsearchM results 
   assert.deepEqual(plain(sp.searchedUrlsFromEvents(events)), ['https://a.example/1', 'https://b.example/2']);
   assert.deepEqual(plain(sp.searchedUrlsFromEvents([])), []);
 });
+
+// Private-text egress, packet 1: the program's fetch is the page transport (https only, refuses private hops), so the cited address
+// is asked in its https form, a final address must be the same site, and the transport's own limits count as "blocked".
+test('egress: an http source is asked in its https form; the proof keeps the cited address', async () => {
+  const { run, calls } = make(reply(200, PAGE));
+  const r = await run({ url: 'http://stats.example.org/report?x=1#frag' });
+  assert.equal(r.ok, true);
+  assert.deepEqual(calls, ['https://stats.example.org/report?x=1']);
+  assert.equal(r.proof.url, 'http://stats.example.org/report?x=1');
+});
+
+test('egress: an http source with an explicit port keeps the port on the https ask, and a final url on another port is refused', async () => {
+  const { run, calls } = make(reply(200, PAGE, 'text/html', { url: 'https://stats.example.org:8080/report' }));
+  assert.equal((await run({ url: 'http://stats.example.org:8080/report' })).ok, true);
+  assert.deepEqual(calls, ['https://stats.example.org:8080/report']);
+  notFound(await make(reply(200, PAGE, 'text/html', { url: 'https://stats.example.org/report' })).run({ url: 'http://stats.example.org:8080/report' }), 'rejected_url');
+});
+
+test('egress: a redirect from the apex to www (and back) is accepted; any other host, port or protocol is refused', async () => {
+  for (const [asked, final] of [['https://stats.example.org/report', 'https://www.stats.example.org/report'], ['https://www.stats.example.org/report', 'https://stats.example.org/other']]) {
+    assert.equal((await make(reply(200, PAGE, 'text/html', { url: final })).run({ url: asked })).ok, true, `${asked} -> ${final}`);
+  }
+  for (const final of ['https://evil.example.net/report', 'https://www.www.stats.example.org/report', 'https://xstats.example.org/report', 'https://stats.example.org.evil.net/report', 'https://stats.example.org:444/report', 'http://stats.example.org/report', 'https://sub.stats.example.org/report', 'https://stats.example.org@evil.net/report']) {
+    notFound(await make(reply(200, PAGE, 'text/html', { url: final })).run({ openedUrls: ['https://stats.example.org/report'] }), 'rejected_url');
+  }
+});
+
+test('egress: a redirect to a private address is refused even for a 403 the tool log would rescue', async () => {
+  for (const final of ['https://10.0.0.1/', 'https://169.254.169.254/latest', 'https://localhost/x']) {
+    notFound(await make(reply(403, 'no', 'text/html', { url: final })).run({ openedUrls: ['https://stats.example.org/report'] }), 'rejected_url');
+  }
+});
+
+test('egress: the transport errors size and aborted are blocked (tool log decides); any other error stays network_error', async () => {
+  const opened = ['https://stats.example.org/report'];
+  for (const message of ['size', 'aborted']) {
+    const thrower = () => { throw new Error(message); };
+    notFound(await make(thrower).run(), 'blocked_unverified');
+    assert.equal((await make(thrower).run({ openedUrls: opened })).proof.check, 'provider_read', message);
+  }
+  for (const message of ['url', 'failed', 'getaddrinfo ENOTFOUND']) notFound(await make(() => { throw new Error(message); }).run({ openedUrls: opened }), 'network_error');
+  notFound(await make(() => Promise.reject('size')).run({ openedUrls: opened }), 'network_error');
+});
+
+test('egress: the run signal reaches the fetch (second argument)', async () => {
+  const seen = [];
+  const signal = new AbortController().signal;
+  const fetch = async (req, s) => { seen.push(s); return reply(200, PAGE); };
+  assert.equal((await sp.verifySource({ url: 'https://stats.example.org/report', quote: QUOTE, claim: 'c', openedUrls: [], fetch, signal, now: NOW, parseHtml })).ok, true);
+  assert.deepEqual(seen, [signal]);
+});

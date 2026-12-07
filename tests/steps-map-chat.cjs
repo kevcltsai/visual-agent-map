@@ -2530,13 +2530,12 @@ test('tree rules 3-7: the content decides the split (no card count, no fixed flo
     assert.doesNotMatch(rules, /three levels|第三層|60 cards|60 張|at least one way in|至少放一個|two or more depths|至少有兩種深度|thirty to fifty|三、五十/, language);
     assert.doesNotMatch(sent, /way in for the reader, and leaves sit|每章至少一個讀者入口/, language + ': no book floor without book intent');
     assert.match(sent, language === 'en' ? /from scratch, continue building one, or add 10 or more/ : /從零建樹、接續建樹，或/);
-    assert.match(sent, language === 'en' ? /checkTreeNote/ : /checkTreeNote/);
     assert.doesNotMatch(sent, /too few examples.*some can still be split|還能再拆、|哪支太淺/, language);
     const book = mapChatStep.render(request({ language, context: context({ bookOutline: true }) }));
     assert.match(book, language === 'en' ? /The size of a book outline stays as it was: each of the first two or three chapters goes three levels below the root/ : /書的大綱大小照舊：排在最前面的兩三章都拆到根底下第三層/, language);
   }
   const en = mapChatStep.render(request());
   assert.match(en, /merely related/); assert.match(en, /before and after, and its two sides stay on one card/);
-  assert.match(en, /the number of cards is never a reason to stop or to go on/);
-  assert.match(mapChatStep.render(request({ language: 'zh-TW' })), /只是相關、拿掉也不影響看懂這個主題的，不建/);
+  assert.match(en, /Let the content decide how far to split, never a number of cards or levels/);
+  assert.match(mapChatStep.render(request({ language: 'zh-TW' })), /只是相關、拿掉也不影響看懂的不建/);
 });

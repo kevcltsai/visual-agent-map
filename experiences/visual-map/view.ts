@@ -31120,7 +31120,7 @@ export class VisualAgentMapView extends ItemView {
         new Notice(t("ui.ai_does_not_recommend_decomposition_or_did_not_propose_3_to"));
         return { status: "failed", reason: t("ui.ai_does_not_recommend_decomposition_or_did_not_propose_3_to") };
       }
-      if (generated.length >= EXPAND_NEAR_LIMIT) new Notice(t("ui.expand_near_limit", generated.length));
+      if (generated.length >= EXPAND_NEAR_LIMIT) new Notice(t("ui.expand_near_limit", OUTLINE_NODE_LIMIT));
       // The parent may have been removed while the AI worked; the writer then refuses and says so.
       await outline.create(proposalOutline(items), {
         researchMode: "local",

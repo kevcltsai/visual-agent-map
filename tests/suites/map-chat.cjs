@@ -11892,3 +11892,47 @@ integrationTest('pass-2: the "new message replaces the plan" line stays on the p
   openDetails(chat.logEl); chat.renderLog();
   assert.equal(hintHolder().length, 1, 'still one hint after the older card is rebuilt'); assert.equal(hintHolder()[0], planCard(h)[1], 'still on the pending card');
 });
+
+// ---- the final question across two messages (P4): the owner's flow on an empty map ----
+// The research and the integration are stubs that tell their outcome; everything else (the plan rules, the chain, the roll-up ports,
+// the final-question facts) is the view's own.
+const finalFlow = h => {
+  const synth = [];
+  h.view.startSynthesis = async (node, options, _direction, _failed, accepted, observer) => {
+    accepted();
+    const note = h.view.notes.get(node.id);
+    synth.push({ id: node.id, title: note.title, prompt: note.prompt, premise: await h.view.ancestorContext(node, 'en'), options });
+    await h.repo.updateNote(node.path, { summary: `Integrated ${note.title} #${synth.length}`, detail: `Integrated text #${synth.length}`, status: 'completed' });
+    observer?.onWritten?.();
+  };
+  return synth;
+};
+integrationTest('final question (owner flow): message 1 builds the final card and two trees, researches the leaves, then the chain integrates both trees and writes the final card last; message 2 changes the premise and the final card is rewritten with it', async () => {
+  const h = await harness({ empty: true }); await h.view.hydrate(); const chat = h.open(); const spy = chainSpy(chat); const runs = researchStub(h); const synth = finalFlow(h);
+  const final = { ...addRoot('q', 'Which district should the cafe open in?'), topicKind: 'conclusion', question: 'Budget 1M, near an MRT station. Choose by rent per ping.' };
+  chainReplies(h, say('Built the question and two trees.', [final, addRoot('a', 'Cost tree'), addRoot('a1', 'Rent', 'new:a'), addRoot('a2', 'Staff', 'new:a'), addRoot('b', 'Area tree'), addRoot('b1', 'Daan', 'new:b'), researchAct({ nodeIds: ['new:a1', 'new:a2', 'new:b1'] })], ''));
+  h.type('Open a cafe in Taipei with 1M. Which district?'); await h.view.sendMapChat();
+  const titles = async () => Object.fromEntries(await Promise.all(h.view.map.nodes.map(async n => [(await titleOf(h, n)), n.id])));
+  const ids = await titles();
+  assert.equal(h.view.isFinalQuestionId(ids['Which district should the cafe open in?']), true, 'created directly in round 1, on an empty map');
+  assert.equal(runs.length, 1); assert.equal(h.view.chatChain.state.phase, 'waiting'); eq(synth, []);
+  // The research settles: the leaves now hold their text.
+  for (const id of runs[0].ids) await h.repo.updateNote(h.view.map.nodes.find(n => n.id === id).path, { detail: `researched ${id}`, status: 'completed' });
+  await h.view.hydrate(); settleRun(runs[0]);
+  await until(() => h.view.chatChain === null && synth.length === 3);
+  eq(synth.map(s => s.title.startsWith('Integrated') ? '' : s.title), ['Cost tree', 'Area tree', 'Which district should the cafe open in?'], 'bottom-up across both trees, the final card last');
+  assert.equal(h.control.requests.length, 1, 'no extra model round: the leaves were all researched and the final card was answered');
+  eq(spy.reasons(), [], 'one round: no notice'); assert.equal(h.view.chatChain, null);
+  assert.match(synth[2].prompt, /Budget 1M/);
+  assert.match(h.view.notes.get(ids['Which district should the cafe open in?']).summary, /^Integrated/);
+  assert.match(synth[0].premise, /Budget 1M/, 'the cards of the tree are integrated with the premise');
+  // Message 2: the premise changes; the final card is rewritten from the same trees with the new premise.
+  const finalId = ids['Which district should the cafe open in?'];
+  chainReplies(h, say('Changed the budget and rewrote the answer.', [{ kind: 'set_topic_kind', nodeIds: [finalId], topicKind: 'conclusion', question: 'Budget 2M, near an MRT station. Choose by rent per ping.' }, { kind: 'run_map_action', action: 'synthesize', nodeIds: [finalId], title: '', goal: '', direction: '' }], ''));
+  h.type('Actually the budget is 2M.'); await h.view.sendMapChat();
+  if (chat.pendingPlan()) planButton(h, 'apply').click();
+  await until(() => h.view.chatChain === null && synth.length === 4 && !chat.isBusy && !h.view.chatApplying);
+  assert.equal(synth[3].id, finalId); assert.match(synth[3].prompt, /Budget 2M/); assert.doesNotMatch(synth[3].prompt, /Budget 1M/);
+  assert.equal(h.control.requests.length, 2, 'two messages, two requests');
+  assert.equal(h.plugin.activeTasks.size, 0, 'nothing left running');
+});

@@ -3607,8 +3607,10 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_len_next": "下一步",
   "ui.book_len_back": "返回",
   "ui.book_len_redo": "重做企劃",
-  "ui.book_len_confirm_0": "改成 {0} 會重做企劃：全書企劃和每張卡的企劃都重新產生，你在企劃文字上改過的內容會被改寫。你填的設定和手改過的章不會動。",
-  "ui.book_len_note_failed": "企劃已照新長度重做，但根主題筆記上的「想讀多久」沒寫成功；之後重新開始這本書前，請再確認一次。",
+  "ui.book_len_confirm_0":
+    "改成 {0} 會重做企劃：全書企劃和每張卡的企劃都重新產生，你在企劃文字上改過的內容會被改寫。你填的設定和手改過的章不會動。",
+  "ui.book_len_note_failed":
+    "企劃已照新長度重做，但根主題筆記上的「想讀多久」沒寫成功；之後重新開始這本書前，請再確認一次。",
   "ui.book_bar_read_time_0": "讀完約 {0} 分鐘",
   "ui.book_bar_plan_go": "方向對，開始寫",
   "ui.book_bar_ai_0_1": "AI 修正中 {0}・仍有問題 {1}",

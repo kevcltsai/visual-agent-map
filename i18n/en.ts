@@ -3790,7 +3790,8 @@ export const en = {
   "ui.book_struct_rename_0_1": '"{0}" renamed to "{1}"',
   "ui.book_struct_merge_0_1_2": '"{0}" ({1}) merged into "{2}"',
   "ui.book_struct_remove_0_1": '"{0}" ({1}) is not in this book; it stays on the mind map',
-  "ui.book_struct_remove_sections_0_1_2": '"{0}" ({1}) and the {2} section(s) under it are not in this book; they stay on the mind map',
+  "ui.book_struct_remove_sections_0_1_2":
+    '"{0}" ({1}) and the {2} section(s) under it are not in this book; they stay on the mind map',
   "ui.book_struct_remove_archived_0_1": '"{0}" ({1}) moved to the archive',
   "ui.book_struct_move_0_1_2": '"{0}": {1} → {2}',
   "ui.book_struct_move_same_0": '"{0}" changed place',
@@ -3828,7 +3829,7 @@ export const en = {
   "ui.book_len_preface": "Preface",
   "ui.book_len_minutes_0": "about {0} min",
   "ui.book_len_hours_0": "{0} hours",
-  "ui.book_len_merge_into_0_1": "{0} → merged into \"{1}\"",
+  "ui.book_len_merge_into_0_1": '{0} → merged into "{1}"',
   "ui.book_len_restore": "Undo",
   "ui.book_len_put_back": "Put back",
   "ui.book_len_undo_0_1": "{0}: {1}",
@@ -3840,8 +3841,10 @@ export const en = {
   "ui.book_len_next": "Next",
   "ui.book_len_back": "Back",
   "ui.book_len_redo": "Redo the plan",
-  "ui.book_len_confirm_0": "Changing to {0} redoes the plan: the whole-book plan and every card's plan are made again, and edits you made to the plan text are rewritten. The settings you typed and chapters you edited by hand stay.",
-  "ui.book_len_note_failed": "The plan was redone for the new length, but the root topic's reading time could not be saved. Check it again before you restart this book.",
+  "ui.book_len_confirm_0":
+    "Changing to {0} redoes the plan: the whole-book plan and every card's plan are made again, and edits you made to the plan text are rewritten. The settings you typed and chapters you edited by hand stay.",
+  "ui.book_len_note_failed":
+    "The plan was redone for the new length, but the root topic's reading time could not be saved. Check it again before you restart this book.",
   "ui.book_bar_read_time_0": "Reads in about {0} min",
   "ui.book_bar_plan_go": "Direction is right, start writing",
   "ui.book_bar_ai_0_1": "AI fixing {0} · still open {1}",

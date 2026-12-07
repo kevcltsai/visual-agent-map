@@ -22405,20 +22405,23 @@ export class VisualAgentMapView extends ItemView {
     if (this.bookOwnerLength?.key !== key) {
       if (this.bookOwnerLengthLoading !== key) {
         this.bookOwnerLengthLoading = key;
-        void this.plugin.readBookCardForChat(root.path).then(
-          card => {
-            this.bookOwnerLength = {
-              key,
-              value: effectiveSettings(card.settings, parseBookPlanDecisions(card.raw)).length
-            };
-          },
-          () => {
-            this.bookOwnerLength = { key, value: undefined };
-          }
-        ).finally(() => {
-          this.bookOwnerLengthLoading = null;
-          if (!this.closed) this.render();
-        });
+        void this.plugin
+          .readBookCardForChat(root.path)
+          .then(
+            card => {
+              this.bookOwnerLength = {
+                key,
+                value: effectiveSettings(card.settings, parseBookPlanDecisions(card.raw)).length
+              };
+            },
+            () => {
+              this.bookOwnerLength = { key, value: undefined };
+            }
+          )
+          .finally(() => {
+            this.bookOwnerLengthLoading = null;
+            if (!this.closed) this.render();
+          });
       }
       return undefined;
     }

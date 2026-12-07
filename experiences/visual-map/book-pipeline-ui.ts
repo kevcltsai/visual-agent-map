@@ -1152,7 +1152,10 @@ function renderLengthBlock(bar: HTMLElement, summary: LengthSummary, actions: Bo
     for (const card of summary.merged) {
       const row = merged.createDiv("vam-book-length-card vam-book-length-row");
       row.dataset.op = card.opId;
-      row.createSpan({ cls: "vam-book-length-name", text: t("ui.book_len_merge_into_0_1", card.title, card.intoTitle) });
+      row.createSpan({
+        cls: "vam-book-length-name",
+        text: t("ui.book_len_merge_into_0_1", card.title, card.intoTitle)
+      });
       putBack(row, card.opId, t("ui.book_len_restore"), card.title);
       const why = card.reasonCode ? t(LEFT_OUT_REASON_KEY[card.reasonCode]) : card.reason;
       if (why) row.createEl("small", { cls: "vam-book-length-why", text: why });
@@ -1167,7 +1170,11 @@ function renderLengthBlock(bar: HTMLElement, summary: LengthSummary, actions: Bo
       putBack(row, card.opId, t("ui.book_len_put_back"), card.title);
       const why = card.reasonCode ? t(LEFT_OUT_REASON_KEY[card.reasonCode]) : card.reason;
       if (why) row.createEl("small", { cls: "vam-book-length-why", text: why });
-      if (card.sections) row.createEl("small", { cls: "vam-book-length-sections", text: t("ui.book_len_with_sections_0", card.sections) });
+      if (card.sections)
+        row.createEl("small", {
+          cls: "vam-book-length-sections",
+          text: t("ui.book_len_with_sections_0", card.sections)
+        });
     }
   }
   if (undoBusy) {

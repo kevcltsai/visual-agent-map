@@ -3604,8 +3604,10 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.book_len_next": "下一步",
   "ui.book_len_back": "返回",
   "ui.book_len_redo": "重做企划",
-  "ui.book_len_confirm_0": "改成 {0} 会重做企划：全书企划和每张卡的企划都重新生成，你在企划文字上改过的内容会被改写。你填的设置和手改过的章不会动。",
-  "ui.book_len_note_failed": "企划已按新长度重做，但根主题笔记上的“想读多久”没写成功；之后重新开始这本书前，请再确认一次。",
+  "ui.book_len_confirm_0":
+    "改成 {0} 会重做企划：全书企划和每张卡的企划都重新生成，你在企划文字上改过的内容会被改写。你填的设置和手改过的章不会动。",
+  "ui.book_len_note_failed":
+    "企划已按新长度重做，但根主题笔记上的“想读多久”没写成功；之后重新开始这本书前，请再确认一次。",
   "ui.book_bar_read_time_0": "读完约 {0} 分钟",
   "ui.book_bar_plan_go": "方向对，开始写",
   "ui.book_bar_ai_0_1": "AI 修正中 {0}・仍有问题 {1}",

@@ -479,6 +479,8 @@ export class AiTaskService {
         ...(context.searchOnly && !withLookup
           ? { webSearchOnly: true, optionalWebSearch: !requiresWeb, webFetch: false }
           : {}),
+        // Both carry text that came from web pages and only write: no shell, files, MCP or other tools on Codex.
+        ...(withLookup || input.countRepair ? { textOnly: true } : {}),
         onAccepted: accepted,
         // Search depth guides investigation; it does not impose a per-task query cap.
         // Codex uses 0 as no steering budget; Claude receives webSearch separately.

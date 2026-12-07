@@ -922,6 +922,7 @@ test('a writing call after a look-up: Codex runs on the no-web runtime, Claude g
   const controls = codex.state.calls[0].controls;
   assert.equal(controls.webSearch, false); assert.ok(!controls.webSearchOnly && !controls.optionalWebSearch);
   assert.equal(result.retrievals, 1);
+  assert.equal(controls.textOnly, true, 'looked-up web text never reaches a call with shell, file or MCP tools');
   const claude = rig({ handler: call => answer(call) });
   await claude.service.askModel(context({ researchMode: 'research', lookup: lookedUp() }), 'claude:sonnet', 'low');
   assert.equal(claude.state.calls[0].controls.webSearch, false);
@@ -935,6 +936,7 @@ test('a writing call after a look-up is not re-asked for a missing search, and i
   assert.equal(h.state.calls.length, 2);
   assert.ok(h.state.calls[0].prompt.includes('Rent: 1,200'));
   assert.ok(!h.state.calls[1].prompt.includes('Rent: 1,200'), 'the repair never sees the look-up');
+  assert.deepEqual(h.state.calls.map(call => call.controls.textOnly), [true, true]);
 });
 
 test('a look-up that does not fit the budget is refused before any call, with its own error name', async () => {

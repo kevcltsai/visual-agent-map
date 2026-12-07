@@ -9,8 +9,10 @@
 import { build } from "esbuild";
 import { spawn, execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, appendFileSync } from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import vm from "node:vm";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -143,7 +145,15 @@ const CHROME = [process.env.CHROME_BIN, "/Applications/Google Chrome.app/Content
   try { readFileSync(file); return true; } catch { return false; }
 });
 if (!CHROME) throw new Error("No Chrome found (set CHROME_BIN)");
-const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+const pause = ms => delay(ms);
+const getJson = url =>
+  new Promise((resolve, reject) => {
+    http.get(url, res => {
+      let body = "";
+      res.on("data", chunk => (body += chunk));
+      res.on("end", () => { try { resolve(JSON.parse(body)); } catch (error) { reject(error); } });
+    }).on("error", reject);
+  });
 let child = null;
 let profile = null;
 const stopChrome = () => {
@@ -161,7 +171,7 @@ async function openPage() {
   for (let i = 0; i < 150 && !target; i++) {
     try {
       const port = Number(readFileSync(path.join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]);
-      if (port > 0) target = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(item => item.type === "page");
+      if (port > 0) target = (await getJson(`http://127.0.0.1:${port}/json`)).find(item => item.type === "page");
     } catch { /* not up yet */ }
     if (!target) await pause(100);
   }
@@ -202,7 +212,7 @@ const PAGE_JS = `(() => {
   const textRects = el => { const out = []; const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let n;
     while ((n = w.nextNode())) { if (!n.data.trim() || n.parentElement.closest('.vam-image-source')) continue; const r = document.createRange(); r.selectNodeContents(n); out.push(...Array.from(r.getClientRects()).filter(x => x.width > 0 && x.height > 0)); }
     return out; };
-  const lines = rects => { const sorted = rects.slice().sort((a, b) => a.top - b.top); const out = []; for (const r of sorted) { const l = out[out.length - 1]; if (l && r.top < l.bottom - 2) { l.top = Math.min(l.top, r.top); l.bottom = Math.max(l.bottom, r.bottom); l.left = Math.min(l.left, r.left); l.right = Math.max(l.right, r.right); } else out.push({ top: r.top, bottom: r.bottom, left: r.left, right: r.right }); } return out; };
+  const lines = rects => { const sorted = rects.slice().sort((a, b) => a.top - b.top); const out = []; for (const r of sorted) { const l = out[out.length - 1]; if (l && r.top < l.bottom - 2) { l.top = Math.min(l.top, r.top); l.bottom = Math.max(l.bottom, r.bottom); l.left = Math.min(l.left, r.left); l.right = Math.max(l.right, r.right); } else out.push({ top: r.top, bottom: r.bottom, left: r.left, right: r.right }); } return out.map(l => ({ ...l, width: l.right - l.left, height: l.bottom - l.top })); };
   const content = img => { const r = img.getBoundingClientRect(); const cs = getComputedStyle(img); const ar = (img.naturalWidth || 1) / (img.naturalHeight || 1);
     if (cs.objectFit === 'contain') { const w = Math.min(r.width, r.height * ar); const h = w / ar; return { left: r.left + (r.width - w) / 2, top: r.top + (r.height - h) / 2, width: w, height: h, cropped: false, box: r }; }
     if (cs.objectFit === 'cover') { const boxAr = r.width / r.height; return { left: r.left, top: r.top, width: r.width, height: r.height, cropped: Math.abs(boxAr - ar) / ar > 0.02, box: r }; }
@@ -237,7 +247,7 @@ const PAGE_JS = `(() => {
     const isSvg = u.pic instanceof SVGElement;
     const row = { id: u.id, kind: u.kind, pic: { shareOfScreen: +(pr.width / vw).toFixed(3), shareOfBox: +(pr.width / Math.max(rect.width, 1)).toFixed(3), w: Math.round(pr.width), h: Math.round(pr.height), ar: +(pr.width / pr.height).toFixed(3), whole: whole(rect), cropped: pr.cropped, left: Math.round(pr.left), right: Math.round(pr.right ?? pr.left + pr.width) } };
     if (isSvg) { const vb = u.pic.viewBox.baseVal; const k = rect.width / (vb.width || rect.width); const sizes = Array.from(u.pic.querySelectorAll('text')).map(t => parseFloat(getComputedStyle(t).fontSize) * k); row.minTextPx = sizes.length ? +Math.min(...sizes).toFixed(1) : null; row.svgScale = +k.toFixed(3); }
-    const capRects = u.caps.flatMap(c => c.matches('p.vam-picture-paragraph') ? textRects(c) : [c.getBoundingClientRect()]).filter(r => r.width > 0);
+    const capRects = u.caps.flatMap(c => c.matches('p.vam-picture-paragraph') ? textRects(c) : lines(textRects(c))).filter(r => r.width > 0);
     row.caption = u.caps.length ? { shown: capRects.filter(r => inWin(r)).length, total: capRects.length, whole: capRects.every(r => whole(r)) } : null;
     const tl = u.text ? lines(textRects(u.text)) : [];
     row.text = u.text ? { shown: tl.filter(l => l.top >= win.top - 1 && l.bottom <= win.bottom + 1).length, total: tl.length } : null;
@@ -255,8 +265,9 @@ const PAGE_JS = `(() => {
     for (const r of capRects.filter(inWin)) own.push({ n: u.id + ':cap', r }); for (const l of tl) if (inWin({ ...l, width: l.right - l.left, height: l.bottom - l.top })) own.push({ n: u.id + ':text', r: { left: l.left, right: l.right, top: l.top, bottom: l.bottom } });
     boxes.push(...own);
   }
+  const owned = new Set(window.__units.flatMap(u => [...u.caps, u.text].filter(Boolean)));
   // text of other paragraphs on the page, for overlap with pictures
-  for (const p of document.querySelectorAll('.eb-prose p:not(.vam-picture-paragraph):not(.eb-dup)')) { if (p.closest('details:not([open])')) continue; for (const l of lines(textRects(p))) if (l.bottom > win.top + 1 && l.top < win.bottom - 1 && !boxes.some(b => b.r.left === l.left && b.r.top === l.top)) boxes.push({ n: 'p', r: l }); }
+  for (const p of document.querySelectorAll('.eb-prose p:not(.vam-picture-paragraph):not(.eb-dup)')) { if (owned.has(p) || p.closest('details:not([open])')) continue; for (const l of lines(textRects(p))) if (l.bottom > win.top + 1 && l.top < win.bottom - 1 && !boxes.some(b => b.r.left === l.left && b.r.top === l.top)) boxes.push({ n: 'p', r: l }); }
   let overlaps = 0; const example = [];
   for (let a = 0; a < boxes.length; a++) for (let b = a + 1; b < boxes.length; b++) { const x = boxes[a].r, y = boxes[b].r; if (boxes[a].n === boxes[b].n && boxes[a].n === 'p') continue; const w = Math.min(x.right, y.right) - Math.max(x.left, y.left); const h = Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top); if (w > 1 && h > 1) { overlaps++; if (example.length < 2) example.push(boxes[a].n + ' x ' + boxes[b].n); } }
   return { pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, overlaps, overlapExample: example, units: report, folio: ${FOLIO} };

@@ -26797,6 +26797,7 @@ export class VisualAgentMapView extends ItemView {
     const bookPlan = await bookPlanChatInput(this.bookPlanChatDeps()).catch(() => undefined);
     const context = buildMapChatContext({
       noteForModel: livingNoteForModel,
+      message,
       mapTitle: map.title,
       mapFolder: this.plugin.repo.topicRoot(this.path),
       mapTitles,
@@ -27878,7 +27879,10 @@ export class VisualAgentMapView extends ItemView {
       /** The user's message; an integration in the reply takes it as its direction. */
       message?: string;
     },
-    baseline: Pick<MapChatContext, "mdHashes" | "topicHashes" | "mapSourcePaths" | "bookPlan" | "selectedIds">,
+    baseline: Pick<
+      MapChatContext,
+      "mdHashes" | "topicHashes" | "mapSourcePaths" | "bookPlan" | "selectedIds" | "givenMedia"
+    >,
     alive: () => boolean = () => true,
     anchor: { path: string; id: string | undefined } = { path: this.path, id: this.map?.id },
     /** A continuation's round: the context the basis of new cards is judged by, and where the work the reply starts is collected. */
@@ -27948,6 +27952,8 @@ export class VisualAgentMapView extends ItemView {
       mdHashes: baseline.mdHashes,
       topicHashes: { ...baseline.topicHashes },
       mapSourcePaths: baseline.mapSourcePaths,
+      // The picture addresses this turn's request gave: a write keeps a web picture only when its address is here.
+      givenMedia: baseline.givenMedia,
       // The plan the proposal was made on (a plan edit is judged by it), not one read again now.
       bookPlan: baseline.bookPlan
     };

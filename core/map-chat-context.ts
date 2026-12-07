@@ -1,3 +1,4 @@
+import { mediaGiven } from "../ai/markdown-neutralize";
 import { normalizeVaultPath } from "./map-chat-guard";
 import { contentHash } from "./content-hash";
 import { livingNoteWithoutManaged } from "./living-node-region";
@@ -266,6 +267,8 @@ export interface MapChatContinuationInput {
 }
 
 export interface MapChatContextInput {
+  /** The user's message of this turn. Never sent in the context (it goes in the request): it only counts as typed words for `givenMedia`. */
+  message?: string;
   /**
    * How a file's text is shown to the model (the Living Node model view lives outside core). Absent: a note's managed Living Node
    * parts are simply removed. The content hash always stays that of the real file.
@@ -358,6 +361,12 @@ export interface MapChatContextInput {
 export interface MapChatContext {
   /** The context as the JSON text put in the prompt. */
   json: string;
+  /**
+   * The picture addresses the program gave this turn (see `mediaGiven`): the user's words (their turns of the conversation, text
+   * nodes, this message) and the live pictures of the notes shown. Never an assistant turn or a conversation summary. A write of
+   * the reply keeps a web picture only when its address is here. Not serialized.
+   */
+  givenMedia?: ReadonlySet<string>;
   /** Every card id the reply may name. */
   nodeIds: string[];
   /** How many cards were selected when the message was sent (an action with no targets means these). */
@@ -624,6 +633,36 @@ function historyWindow(input: MapChatContextInput): MapChatTurn[] {
  * {@link shrinkSteps} in turn. When even the last step is over, that last attempt is returned and the step refuses it (over_budget).
  */
 export function buildMapChatContext(input: MapChatContextInput): MapChatContext {
+  return { ...buildShrunk(input), givenMedia: givenMediaOf(input) };
+}
+
+/**
+ * Typed: the user's turns, text nodes and message. Notes (text an AI may have written, so only a live picture counts): outline
+ * summaries, the cards sent whole with their saved Prompt, snippets, files, the active file, map sources, other maps' cards and
+ * research notes. Never an assistant turn, and never `summaries` (a bracket's text may be model-written).
+ */
+function givenMediaOf(input: MapChatContextInput): Set<string> {
+  return mediaGiven(
+    [
+      input.message,
+      ...input.history.filter(turn => turn.role === "user").map(turn => turn.text),
+      ...(input.userTexts ?? []).map(item => item.text)
+    ],
+    [
+      ...input.outline.map(node => node.summary),
+      ...[...input.selected, ...input.references].flatMap(card => [card.summary, card.detail, card.livingPrompt]),
+      ...input.snippets.flatMap(snippet => [snippet.text, snippet.fileContent]),
+      ...[...input.files, ...(input.ownFiles ?? []), ...(input.activeFile ? [input.activeFile] : [])].map(
+        file => file.content
+      ),
+      input.mapSources?.text,
+      ...(input.otherMapCards ?? []).flatMap(card => [card.summary, card.detail]),
+      ...(input.researchNotes ?? []).map(note => note.detail)
+    ]
+  );
+}
+
+function buildShrunk(input: MapChatContextInput): MapChatContext {
   const budget = input.tokenBudget ?? MAP_CHAT_CONTEXT_TOKEN_BUDGET;
   const steps = [...shrinkSteps(input)];
   const first = buildOnce(input, steps[0]);

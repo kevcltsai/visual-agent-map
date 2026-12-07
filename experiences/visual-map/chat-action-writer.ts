@@ -35,6 +35,7 @@ import { isTopicMarker } from "../../topic-markers";
 import { ringMembers } from "./image-ring";
 import { type Note, type NotePatch, topicAppearanceValues, type TopicAppearanceChange } from "../../repository";
 import { intakeAiMarkdown, intakeAiMarkdownChecked } from "../../ai/markdown-intake";
+import { guardEditedRange, guardGivenMedia } from "../../ai/markdown-neutralize";
 import {
   readAiLocked,
   resolveHypothesisWrite,
@@ -169,7 +170,10 @@ export type ChatWriteAction = Exclude<
       | "place_image";
   }
 >;
-export type ChatWriteBaseline = Pick<MapChatContext, "mdHashes" | "topicHashes" | "mapSourcePaths" | "bookPlan">;
+export type ChatWriteBaseline = Pick<
+  MapChatContext,
+  "mdHashes" | "topicHashes" | "mapSourcePaths" | "bookPlan" | "givenMedia"
+>;
 export interface ChatWriterPorts {
   // Read from the view each time (never kept), so a view that has moved to another map or been closed is seen as it is now.
   map(): MapDocument | null;
@@ -296,6 +300,8 @@ export class ChatActionWriter {
     run: ChatRun
   ): Promise<ChatOutcome> {
     const hashes = baseline.mdHashes;
+    // The picture addresses the program gave this turn; a baseline without any gives none (every web picture is written as text).
+    const given = baseline.givenMedia ?? new Set<string>();
     // The shared AI write gate, owner part: the reply still writes to the map it was asked on.
     if (aiWriteGate({ owned: same() }).length || !this.map) return skipped("ui.map_chat_skip_map_changed");
     const nodeOf = (id: string): MapNode | undefined => this.map?.nodes.find(item => item.id === id);
@@ -375,7 +381,7 @@ export class ChatActionWriter {
           action.topicKind ?? "topic",
           false,
           { leaning: action.leaning, strength: action.strength },
-          action.summary
+          action.summary === undefined ? undefined : guardGivenMedia(action.summary, given)
         );
         const created = this.map?.nodes.find(item => !before.has(item.id));
         if (!created) return skipped("ui.map_chat_skip_unavailable");
@@ -515,12 +521,15 @@ export class ChatActionWriter {
         // Done before the merge and stale checks so no await sits between the stale check and the write.
         const detail =
           action.kind === "edit_topic_note"
-            ? await intakeAiMarkdownChecked(
-                action.detail,
-                // The same canonical Detail as a research write-back; the images are deduped inside the new text only,
-                // as a research that rewrites the note does (the old Detail is replaced, so its images are not "seen").
-                { kind: "chat-topic-detail", compose: await this.ports.canonicalDetailOf(node) },
-                this.plugin.mermaidSyntax
+            ? guardGivenMedia(
+                await intakeAiMarkdownChecked(
+                  action.detail,
+                  // The same canonical Detail as a research write-back; the images are deduped inside the new text only,
+                  // as a research that rewrites the note does (the old Detail is replaced, so its images are not "seen").
+                  { kind: "chat-topic-detail", compose: await this.ports.canonicalDetailOf(node) },
+                  this.plugin.mermaidSyntax
+                ),
+                given
               )
             : "";
         if (this.ports.isMerging(node.id)) return skipped("ui.map_chat_skip_merge_locked");
@@ -542,7 +551,7 @@ export class ChatActionWriter {
           action.kind === "rename_topic"
             ? { title: action.title }
             : action.kind === "update_summary"
-              ? { summary: action.summary }
+              ? { summary: guardGivenMedia(action.summary, given) }
               : { detail }
         );
         if (written === "discarded") return skipped("ui.map_chat_skip_stale");
@@ -635,7 +644,14 @@ export class ChatActionWriter {
         const at = source.text.indexOf(action.find);
         // An image the rest of the file already has (outside the replaced text) is not embedded again by the edit.
         const tail = source.text.length - at - action.find.length;
-        const next = intakeAiMarkdown(raw, { kind: "chat-file-edit", at, insertedLength: action.replace.length, tail });
+        // Only the paragraphs the edit touches are judged for pictures; the rest of the user's file stays byte-identical.
+        const taken = intakeAiMarkdown(raw, {
+          kind: "chat-file-edit",
+          at,
+          insertedLength: action.replace.length,
+          tail
+        });
+        const next = guardEditedRange(taken, at, Math.max(at, taken.length - tail), given, source.text);
         // Only the mermaid blocks the edit adds are judged (allow-list, then parser); what the note already had stays as it is.
         const added = addedMermaidBlocks(source.text, next);
         if (added.some(block => block.unsafe)) return skipped("ui.map_chat_skip_unsafe_mermaid");
@@ -716,10 +732,9 @@ export class ChatActionWriter {
         const key = normalizeVaultPath(action.path);
         const exists = key ? !!this.app.vault.getAbstractFileByPath(key) : false;
         // Model-written file: same allow-list and parser check as an AI task result.
-        const content = await intakeAiMarkdownChecked(
-          action.content,
-          { kind: "chat-new-file" },
-          this.plugin.mermaidSyntax
+        const content = guardGivenMedia(
+          await intakeAiMarkdownChecked(action.content, { kind: "chat-new-file" }, this.plugin.mermaidSyntax),
+          given
         );
         const verdict = guardMapChatWrite({
           kind: "create",

@@ -210,6 +210,7 @@ type PlanBaseline = Pick<
   | "research"
   | "mapSourcePaths"
   | "bookPlan"
+  | "givenMedia"
 >;
 
 /** The map chat's turn and plan flow: sending a message, its answer, the plan card under it, what Apply, Cancel and Stop do, and the state they share. */

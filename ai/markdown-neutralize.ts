@@ -295,6 +295,10 @@ function plainWikimedia(address: string): boolean {
 /** A vault picture: no scheme, not `//host`, no entity or backslash (either could write a `:` or a second slash). */
 const vaultAddress = (address: string): boolean => !/[:\\]|&[#\w]+;|^\s*(?:\/\/|&)/.test(address);
 
+/** A picture address that may load: a vault picture, a given address, a YouTube address or a plain Wikimedia path. */
+const allowedAddress = (address: string, given: ReadonlySet<string>): boolean =>
+  vaultAddress(address) || given.has(address) || youtubeVideoId(address) !== null || plainWikimedia(address);
+
 /**
  * AI Markdown that may load a picture when Obsidian shows it can carry text to a host the page's author reads
  * (`![x](https://host/?q=private)`). In a run that held private documents, a web picture stays a picture only when it is a
@@ -305,8 +309,7 @@ const vaultAddress = (address: string): boolean => !/[:\\]|&[#\w]+;|^\s*(?:\/\/|
  * or tag written there already (and, for a form this parser does not read, its whole paragraph and every definition line) stays.
  */
 export function guardGivenMedia(text: string, given: ReadonlySet<string>, old?: string): string {
-  const allowed = (address: string): boolean =>
-    vaultAddress(address) || given.has(address) || youtubeVideoId(address) !== null || plainWikimedia(address);
+  const allowed = (address: string): boolean => allowedAddress(address, given);
   return text
     .replace(WIKI_EMBED, (match, inner: string) => {
       const [target, ...alias] = inner.split("|");
@@ -331,4 +334,35 @@ export function guardGivenMedia(text: string, given: ReadonlySet<string>, old?: 
       return keep ? match : `${slashes}\\![`;
     })
     .replace(TAG_START, (_start, at: number, whole: string) => (keepsTag(whole, at, given, old) ? "<" : "<\u200b"));
+}
+
+/**
+ * An edit of a user's file: only the paragraphs the edit touches (`from` to `to` in `next`, the text after the edit) are judged
+ * by {@link guardGivenMedia} with `old` the text before it, so everything else the user wrote stays byte-identical, whatever form
+ * it has. A reference definition `[r]: address` the edit adds, for an address that may not load, is written `\[r]:` so a picture
+ * of the file that uses it loads nothing new.
+ */
+export function guardEditedRange(
+  next: string,
+  from: number,
+  to: number,
+  given: ReadonlySet<string>,
+  old: string
+): string {
+  // The paragraph starts after the last blank line before the edit and ends at the first one after it.
+  let start = 0;
+  for (const gap of next.slice(0, from).matchAll(/\n[ \t]*\n/g)) start = (gap.index ?? 0) + gap[0].length;
+  const blank = /\n[ \t]*\n/g;
+  blank.lastIndex = to;
+  const stop = blank.exec(next);
+  const end = stop ? stop.index : next.length;
+  const window = next.slice(start, end);
+  const guarded = guardGivenMedia(window, given, old).replace(
+    /^( {0,3})\[([^\]\n]+)\]:[ \t]*<?(\S+?)>?(?=[ \t]|$)(.*)$/gm,
+    (line, space: string, label: string, address: string) =>
+      old.includes(line) || !/:|^\/\//.test(address) || allowedAddress(address, given)
+        ? line
+        : `${space}\\[${label}]:${line.slice(space.length + label.length + 3)}`
+  );
+  return next.slice(0, start) + guarded + next.slice(end);
 }

@@ -1405,7 +1405,7 @@ test('final question path: the view computes briefMayApply once from the request
   const at = view.indexOf('this.chatBriefMayApply.add(context)');
   assert.ok(at > 0);
   const guard = view.slice(view.lastIndexOf('if (', at - 1) - 0, at);
-  for (const part of ['outline.length === 0', 'chat.turns().length === 0', '!origin.chain', '!continuation', '!this.chatReadsSources', '!this.chatStartedResearch', 'selectedIds.length === 0', 'attached.length === 0', 'snippets.length === 0', 'files.length === 0', 'ownFiles.length === 0', '!activeSource', '!picture', '!imageDataUrl', 'researchNotes.length === 0', '!mapSources', 'otherMapCards.length === 0', '!bookPlan', 'visibleKnowledgeRefs(map).length === 0'])
+  for (const part of ['outline.length === 0', 'chat.earlierEntries() === 0', 'this.chatUserTexts().length === 0', '(map.canvasItems ?? []).length === 0', '!origin.chain', '!continuation', '!this.chatReadsSources', '!this.chatStartedResearch', 'selectedIds.length === 0', 'attached.length === 0', 'snippets.length === 0', 'files.length === 0', 'ownFiles.length === 0', '!activeSource', '!picture', '!imageDataUrl', 'researchNotes.length === 0', '!mapSources', 'otherMapCards.length === 0', '!bookPlan', 'visibleKnowledgeRefs(map).length === 0'])
     assert.ok(guard.includes(part), part);
   assert.doesNotMatch(read('experiences/visual-map/topic-chat-run.ts'), /briefMayApply|untrustedSent|untrustedTextSent/);
   assert.doesNotMatch(read('core/map-chat-context.ts') + read('core/map-chat-plan.ts') + view, /untrustedSent|untrustedTextSent/);

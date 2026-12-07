@@ -1,0 +1,302 @@
+// Book kinds, P3: the atlas order in the run (search, contact sheet, arrange, author, Prompt rewrite, fill). Rig copied from steps-book-pipeline-images.cjs.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const S = require('./support.cjs');
+const C = S.load('core/book-pipeline/commons-search.ts');
+const run = async r => { await r.runs.start(r.mapPath); await confirmDone(r.runs, r.mapPath); };
+const figures = detail => detail.match(/!\[[^\]]*\]\([^)\s]+\)/g) ?? [];
+const { load: loadReplay } = require('./support-replay.cjs');
+const { BookPipelineRuns, BookPipelineRunError, bodyImageUrls, replaceBodyImages, unsafeBody } = S.load('experiences/visual-map/book-pipeline-run.ts');
+const { imageKey } = S.load('core/book-pipeline/image-dedupe.ts');
+const { BudgetExhaustedError } = S.load('core/admission.ts');
+const { readBookPipeline } = S.load('core/book-pipeline/model.ts');
+const { cardRevision } = S.load('core/book-pipeline/machine.ts');
+const { proofKey, evaluateProof } = S.load('core/book-pipeline/proof.ts');
+const { findStoredProof, withoutResearchNotes } = S.load('core/book-pipeline/note-sections.ts');
+const { parseChecklist } = S.load('core/book-pipeline/plan-text.ts');
+const { stampDetail, bodyStateRaw, bodyState, readBodyRecord, integrityFp } = S.load('core/book-pipeline/body-integrity.ts');
+
+const tick = () => new Promise(resolve => setImmediate(resolve));
+const defer = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; };
+const settle = async () => { for (let i = 0; i < 30; i++) await tick(); };
+const TITLES = ['SecretRootTitle', 'SecretTitleA', 'SecretTitleB'];
+const bodyOf = title => `SecretBody ${title}`;
+const stageOf = raw => /^pipeline-stage: "?([a-z-]+)"?$/m.exec(raw)?.[1];
+
+/** A map of one root and two child cards (reading order: root, A, B), the fake ports and call counters. `over` replaces ports/script. */
+const confirmDone = async (runs, mapPath) => { await runs.confirmGate1(mapPath); while (runs.isRunning(mapPath)) await new Promise(resolve => setImmediate(resolve)); };
+async function rig(over = {}) {
+  const data = S.fixture('zh-TW');
+  const { repo, contents } = data;
+  const mapPath = await repo.createMap('Book');
+  const doc = await repo.readMap(mapPath);
+  const nodes = [];
+  for (const title of over.titles ?? TITLES) nodes.push(await repo.createNote(title, 'model-a', doc, mapPath, 'workspace', { summary: `summary of ${title}` }));
+  nodes.forEach((node, i) => { node.x = i * 300; node.y = 0; if (i) node.parentId = nodes[0].id; });
+  await repo.updateMap(mapPath, d => { d.nodes.push(...nodes); });
+  const stat = { logs: [], plan: [], author: [], proof: [], probes: [], backups: [], writes: 0 };
+  let queue = Promise.resolve();
+  let ids = 0;
+  const script = { global: () => ({ thread: 'one thread', cards: nodes.map((n, i) => ({ id: n.id, role: i ? 'body' : 'intro' })), materials: [{ name: 'm', use: 'u' }], decisions: { reader: 'kids' } }),
+    card: request => ({ covers: `covers ${(request.chapters.findIndex(c => c.title === request.card.title) + 1)}`, entry: 'entry', handoff: 'handoff', previous: 'p', next: 'n', checklist: [{ id: 'C1', type: 'structure', text: 'has a beginning' }, { id: 'C2', type: 'structure', text: 'has an end' }] }),
+    author: async input => { await input.admission.reserve(); const note = await repo.readNote(input.path); const r = await repo.updateNoteGuarded(input.path, { detail: bodyOf(note.title) }, { authorize: input.authorize, finalize: input.finalize }); return r === 'written' ? { outcome: 'written' } : { outcome: 'discarded' }; },
+    proof: async request => ({ items: request.checklist.map(c => ({ id: c.id, type: c.type, status: 'met', note: 'fine', sources: [] })), aggregate: 'checked' }),
+    probe: async () => ({ ok: true }), ...over.script };
+  const ports = {
+    mutate: work => { const next = queue.then(work); queue = next.catch(() => undefined); return next; },
+    readMap: path => repo.readMap(path),
+    // These tests pin the older run without a trial (every card planned before gate 1): the run's `trial` is dropped.
+    updateMap: (path, change) => repo.updateMap(path, d => { change(d); if (d.bookPipeline) delete d.bookPipeline.trial; }),
+    readCard: async path => {
+      const note = await repo.readNote(path);
+      return { path, title: note.title, summary: note.summary, prompt: note.prompt, detail: note.detail, raw: contents.get(path), settings: note.bookSettings ?? {}, fields: { ...(note.pipelineStage ? { pipelineStage: note.pipelineStage } : {}), ...(note.bookRole ? { bookRole: note.bookRole } : {}), ...(note.pipelineRole ? { pipelineRole: note.pipelineRole } : {}), ...(note.pipelineIssue ? { pipelineIssue: note.pipelineIssue } : {}) } };
+    },
+    writePipelineFields: (path, patch) => { stat.writes++; return repo.writePipelineFields(path, patch); },
+    updateNoteGuarded: (path, patch, options) => repo.updateNoteGuarded(path, patch, options),
+    updateNoteRawGuarded: (path, transform, options) => repo.updateNoteRawGuarded(path, transform, options),
+    runPlan: async (step, request, run) => {
+      if (step.id === 'book-pipeline.global-plan') { stat.plan.push('global'); await run.admission.reserve(); return script.global(request, stat.plan.filter(x => x === 'global').length); }
+      stat.plan.push(request.card.id); await run.admission.reserve(); return script.card(request, stat.plan.filter(x => x === request.card.id).length);
+    },
+    runProofread: async (request, run) => { stat.proof.push(request); await run.admission.reserve(); return script.proof(request, stat.proof.length); },
+    author: input => { stat.author.push(input.nodeId); return script.author(input, stat.author.filter(x => x === input.nodeId).length); },
+    probeImage: async (url, signal) => { stat.probes.push(url); return script.probe(url, signal, stat.probes.length); },
+    backupNote: async path => { stat.backups.push(path); return { ok: true, path: `${path}.bak` }; },
+    blocked: () => false,
+    config: () => ({ planModel: 'm1', authorModel: 'm2', imageModel: 'm4', proofModel: 'm3', reasoning: 'low', language: 'zh-TW' }),
+    now: () => '2026-11-17T00:00:00.000Z',
+    newId: () => `run-${++ids}`,
+    log: line => stat.logs.push(line),
+    ...over.ports
+  };
+  const runs = new BookPipelineRuns(ports);
+  const state = async () => readBookPipeline(await repo.readMap(mapPath)).data;
+  const note = async i => repo.readNote(nodes[i].path);
+  const raw = i => contents.get(nodes[i].path);
+  return { ...data, runs, ports, stat, script, mapPath, nodes, state, note, raw, contents, mapRaw: () => contents.get(mapPath) };
+}
+/** Lowers the saved call limit (the pipeline has no port for it; the file is the owner's control). */
+const setLimit = (r, limit) => r.repo.updateMap(r.mapPath, d => { d.bookPipeline.budget.limit = limit; });
+
+const BODY = '正文開頭《蒙娜麗莎》結尾。';
+const writeAuthor = (r, text) => async input => { await input.admission.reserve(); const n = await r.repo.readNote(input.path); const out = await r.repo.updateNoteGuarded(input.path, { detail: typeof text === 'function' ? text(n.title, input) : text }, { authorize: input.authorize, finalize: input.finalize }); return out === 'written' ? { outcome: 'written' } : { outcome: 'discarded' }; };
+const cand = (n, over = {}) => ({ title: `Work ${n}`, caption: `Caption ${n}`, url: `https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/W${n}.jpg/1280px-W${n}.jpg`, source: `https://commons.wikimedia.org/wiki/File:W${n}.jpg`, ...over });
+/** The finder's answer: `{ 1: [cand...], 2: [...] }` by slot index. */
+const found = bySlotObj => { const bySlot = new Map(Object.entries(bySlotObj).map(([k, v]) => [Number(k), v])); return { bySlot, found: [...bySlot.values()].reduce((n, v) => n + v.length, 0), offTopic: 0 }; };
+/** The stage of a chapter whose placed pictures the fixture text names nothing of: a picture off its text is an advisory notice (image_N_mismatch), never a reason to hold the chapter (owner decision 2026-12-04). */
+const MISMATCH_STAGE = 'checked';
+const NOTICE = /image_\d+_mismatch/;
+const slotsOf = n => Array.from({ length: n }, (_, i) => ({ index: i + 1, kind: 'diagram', explains: `explains ${i + 1} perspective`, anchor: `after paragraph ${i + 1}` }));
+const mk = (n, text = `explains ${n} perspective`) => `〔圖位 ${n}：${text}〕`;
+/** Two paragraphs, each followed by its marker line, then a Sources section. */
+const twoMarkers = title => `正文一。${title}\n\n${mk(1)}\n\n正文二。\n\n${mk(2)}\n\n正文三。\n\n### 來源\n- https://example.com/a\n`;
+/** A rig whose card plan arranges `slots` pictures (null: an old Prompt without an image plan) and whose author writes `text`; `finder` is the fake picture search (request, run, callNumber) -> found(). */
+async function picRig({ finder, probe, text = twoMarkers, titles, proof, slots = 2, ports, checklist, cover } = {}) {
+  const calls = [];
+  const holder = {};
+  const r = await rig({
+    titles: titles ?? ['SecretRootTitle', 'FillerChapter'],
+    script: { card: request => ({ covers: `covers ${(request.chapters.findIndex(c => c.title === request.card.title) + 1)}`, entry: 'entry', handoff: 'handoff', previous: 'p', next: 'n', checklist: checklist ?? [{ id: 'C1', type: 'structure', text: 'has a beginning' }, { id: 'C2', type: 'structure', text: 'has an end' }], ...(slots === null ? {} : { images: Array.isArray(slots) ? slots : slotsOf(slots) }), ...(cover ? { cover } : {}) }),
+      author: (input, n) => writeAuthor(holder.r, text)(input), ...(probe ? { probe } : {}), ...(proof ? { proof } : {}) },
+    // A Commons queue without the production 1 s spacing (the queue's own tests check the spacing and the 429 waits).
+    ports: { commonsQueue: new C.CommonsQueue(0, async () => {}), findImages: async (request, run) => { if (!titles && /FillerChapter/.test(request.chapter)) { await run.admission.reserve(); return found({}); } calls.push(request); await run.admission.reserve(); return finder(request, run, calls.length); }, ...ports }
+  });
+  holder.r = r;
+  r.calls = calls;
+  return r;
+}
+const plain = value => JSON.parse(JSON.stringify(value));
+
+const { mayRewriteRaw } = S.load('core/book-pipeline/body-integrity.ts');
+const { planLockedRaw } = S.load('core/book-pipeline/plan-edit.ts');
+const { parseImageSlots } = S.load('core/book-pipeline/plan-text.ts');
+const ROOT = 'SecretRootTitle';
+const dataOf = url => `data:image/png;base64,${Buffer.from(url).toString('base64')}`;
+const urlOf = n => cand(n).url;
+const slotsFor = (n, offset = 0) => Array.from({ length: n }, (_, i) => ({ index: i + 1, kind: 'diagram', explains: `plan line ${offset + i + 1}`, anchor: `after paragraph ${i + 1}`, search: `search ${offset + i + 1}` }));
+
+/**
+ * A root and two chapters (both leaves). `kind` is the root's book kind (undefined = an illustrated book). `wants[title]` = the picture numbers the finder
+ * offers that chapter, in slot order; `arrange(request, title, n)` is the contact-sheet step (default: keeps every picture, reversed); `order` records the calls.
+ */
+async function atlasRig({ kind = 'atlas', wants = { ChapA: [1, 2, 3, 4, 5], ChapB: [6, 7, 8, 9, 10] }, arrange, sheet, fetch, author, ports, planSlots = 5, gate } = {}) {
+  const order = [];
+  const sheets = [];
+  const requests = [];
+  const holder = {};
+  const titleOf = text => /ChapA/.test(text) ? 'ChapA' : /ChapB/.test(text) ? 'ChapB' : ROOT;
+  const r = await rig({
+    titles: [ROOT, 'ChapA', 'ChapB'],
+    script: {
+      card: request => ({ covers: `covers ${(request.chapters.findIndex(c => c.title === request.card.title) + 1)}`, entry: 'entry', handoff: 'handoff', previous: 'p', next: 'n', checklist: [{ id: 'C1', type: 'structure', text: 'has a beginning' }, { id: 'C2', type: 'structure', text: 'has an end' }], ...(request.card.title === ROOT ? {} : { images: slotsFor(planSlots) }) }),
+      author: (input, n) => { order.push(`author:${titleOf(input.path ? holder.titles.get(input.path) ?? '' : '')}`); holder.inputs.push(input); return author ? author(input, n, holder.r) : writeAuthor(holder.r, (title, one) => `正文一。${title}\n\n${one.slots.map(s => mk(s.index, s.explains)).join('\n\n')}\n\n結尾。\n\n### 來源\n- https://example.com/a\n`)(input); }
+    },
+    ports: {
+      commonsQueue: new C.CommonsQueue(0, async () => {}),
+      findImages: async (request, run) => {
+        const title = titleOf(request.chapter);
+        order.push(`search:${title}`); requests.push(request);
+        await run.admission.reserve();
+        const list = wants[title] ?? [];
+        await gate?.(title);
+        return found(Object.fromEntries(request.slots.map((s, i) => [s.index, list[i] === undefined ? [] : [cand(list[i])]])));
+      },
+      fetchPicture: fetch ?? (async url => { order.push('fetch'); return dataOf(url); }),
+      ...(kind === 'atlas' ? {
+        contactSheet: sheet ?? (async images => { order.push('sheet'); sheets.push(images); return 'data:image/jpeg;base64,SHEET'; }),
+        arrangePictures: async (request, run) => {
+          const title = titleOf(request.chapter);
+          order.push(`arrange:${title}`);
+          await run.admission.reserve();
+          if (arrange) return arrange(request, title, holder.r);
+          return { pictures: Array.from({ length: request.count }, (_, i) => ({ n: request.count - i, shows: `shows ${title} ${request.count - i}` })), dropped: 0 };
+        }
+      } : {}),
+      ...ports
+    }
+  });
+  holder.r = r; holder.inputs = [];
+  holder.titles = new Map(r.nodes.map((n, i) => [n.path, [ROOT, 'ChapA', 'ChapB'][i]]));
+  const base = r.ports.readCard;
+  r.ports.readCard = async path => { const card = await base(path); return path === r.nodes[0].path && kind ? { ...card, bookKind: kind } : card; };
+  const basePlan = r.ports.runPlan; r.planKinds = [];
+  r.ports.runPlan = (step, request, run) => { r.planKinds.push([request.card?.title, request.kind]); return basePlan(step, request, run); };
+  r.runs.ports = r.ports;
+  Object.assign(r, { order, sheets, requests, inputs: holder.inputs });
+  return r;
+}
+const urlsIn = detail => (detail.match(/!\[[^\]]*\]\(([^)\s]+)\)/g) ?? []).map(f => /\(([^)]+)\)/.exec(f)[1]);
+const worksIn = detail => urlsIn(detail).map(u => Number(/\/W(\d+)\.jpg/.exec(u)[1]));
+
+test('atlas: the order of calls is search, sheet, arrange, author; the pictures are placed in the arranged order with the model\'s visible lines', async () => {
+  const r = await atlasRig();
+  await run(r);
+  const a = r.order.filter(x => /ChapA/.test(x) || x === 'sheet' || x === 'fetch');
+  assert.ok(r.order.indexOf('search:ChapA') < r.order.indexOf('arrange:ChapA'));
+  assert.ok(r.order.indexOf('arrange:ChapA') < r.order.indexOf('author:ChapA'));
+  assert.ok(a.length > 0);
+  const detail = (await r.note(1)).detail;
+  assert.deepEqual(worksIn(detail), [5, 4, 3, 2, 1]);
+  assert.match(detail, /shows ChapA 5/);
+  const prompt = (await r.note(1)).prompt;
+  assert.deepEqual(plain(parseImageSlots(prompt).map(s => s.explains)), [5, 4, 3, 2, 1].map(n => `shows ChapA ${n}`));
+});
+
+const issueOf = async (r, i) => (await r.note(i)).pipelineIssue ?? '';
+const SHORT = /images:under/;
+
+test('atlas: 5, 3 and 2 pictures found: 5 are all placed with no picture notice; 3 go through the sheet and show the shortfall notice; 2 skip the sheet and are written in the plan order with the notice', async () => {
+  const five = await atlasRig({ wants: { ChapA: [1, 2, 3, 4, 5], ChapB: [] } });
+  await run(five);
+  assert.equal(worksIn((await five.note(1)).detail).length, 5);
+  assert.ok(!SHORT.test(await issueOf(five, 1)), await issueOf(five, 1));
+  const three = await atlasRig({ wants: { ChapA: [1, 2, 3], ChapB: [] } });
+  await run(three);
+  assert.equal(three.sheets.length, 1); assert.equal(three.sheets[0].length, 3);
+  assert.deepEqual(worksIn((await three.note(1)).detail), [3, 2, 1]);
+  assert.match(await issueOf(three, 1), /images:under:3:5/);
+  const two = await atlasRig({ wants: { ChapA: [1, 2], ChapB: [] } });
+  await run(two);
+  assert.ok(!two.order.includes('sheet') && !two.order.includes('arrange:ChapA') && !two.order.includes('fetch'), two.order.join());
+  assert.deepEqual(worksIn((await two.note(1)).detail), [1, 2]);
+  assert.match(await issueOf(two, 1), /images:under:2:5/);
+  assert.deepEqual(plain(parseImageSlots((await two.note(1)).prompt).map(s => s.explains)), ["plan line 1", "plan line 2"]);
+  assert.equal(stageOf(two.raw(1)) === 'pending', false, 'the chapter is never stopped for lack of pictures');
+  assert.ok(two.stat.logs.some(l => /atlas_arranged/.test(l) && /few_found/.test(l)));
+});
+
+test('atlas: two chapters wanting the same pictures in the same moment: no picture is placed twice in the book', async () => {
+  let arrived = 0; const both = defer();
+  const r = await atlasRig({ wants: { ChapA: [1, 2, 3, 4, 5, 6], ChapB: [1, 2, 3, 4, 5, 6] }, planSlots: 6, gate: async () => { if (++arrived === 2) both.resolve(); await Promise.race([both.promise, settle()]); } });
+  await run(r);
+  assert.equal(arrived, 2);
+  const a = worksIn((await r.note(1)).detail), b = worksIn((await r.note(2)).detail);
+  assert.equal(a.length + b.length > 0, true);
+  assert.deepEqual(a.filter(n => b.includes(n)), [], `A ${a} B ${b}`);
+  assert.equal(new Set([...a, ...b]).size, a.length + b.length);
+});
+
+test('atlas: a stop between the search and the write leaves the chapter unwritten, its Prompt as the plan had it and no picture placed', async () => {
+  const hold = defer();
+  const r = await atlasRig({ arrange: async () => { await hold.promise; return { pictures: [{ n: 1, shows: 'x' }, { n: 2, shows: 'y' }, { n: 3, shows: 'z' }], dropped: 0 }; } });
+  await r.runs.start(r.mapPath);
+  const before = (await r.note(1)).prompt;
+  await r.runs.confirmGate1(r.mapPath);
+  await settle();
+  assert.ok(r.order.includes('arrange:ChapA'), r.order.join());
+  const promptBefore = (await r.note(1)).prompt;
+  await r.runs.stop(r.mapPath);
+  hold.resolve();
+  await settle();
+  assert.ok(!r.order.includes('author:ChapA'), 'the author is never called');
+  assert.equal((await r.note(1)).prompt, promptBefore);
+  assert.equal(figures((await r.note(1)).detail).length, 0);
+  assert.notEqual(stageOf(r.raw(1)), 'written');
+  assert.ok(before.length > 0);
+});
+
+test('atlas: an author retry in the same run reuses the reservation: one search, one sheet, one arrange call, the same slot list', async () => {
+  const r = await atlasRig({ author: (input, n, rr) => n === 1 ? Promise.resolve({ outcome: 'failed', reason: 'boom' }) : writeAuthor(rr, (title, one) => `正文。\n\n${one.slots.map(s => mk(s.index, s.explains)).join('\n\n')}\n\n結尾。`)(input) });
+  await run(r);
+  const calls = key => r.order.filter(x => x === key).length;
+  assert.equal(calls('search:ChapA'), 1); assert.equal(calls('arrange:ChapA'), 1);
+  const mine = r.inputs.filter(i => i.nodeId === r.nodes[1].id);
+  assert.ok(mine.length >= 2, `author calls ${mine.length}`);
+  assert.deepEqual(plain(mine[0].slots), plain(mine[1].slots));
+  assert.equal(worksIn((await r.note(1)).detail).length, 5);
+});
+
+test('atlas: a sheet that fails (throws) or a model that keeps fewer than 3 while 5 were found: the chapter keeps the plan order with each file\'s own description and the run goes on', async () => {
+  for (const [name, over, result] of [['sheet', { sheet: async () => { throw new Error('canvas'); } }, 'sheet_failed'], ['kept two', { arrange: async () => ({ pictures: [{ n: 4, shows: 'a' }, { n: 2, shows: 'b' }], dropped: 0 }) }, 'kept_few'], ['arrange throws', { arrange: async () => { throw new Error('model'); } }, 'sheet_failed']]) {
+    const r = await atlasRig({ wants: { ChapA: [1, 2, 3, 4, 5], ChapB: [] }, ...over });
+    await run(r);
+    assert.deepEqual(worksIn((await r.note(1)).detail), [1, 2, 3, 4, 5], name);
+    assert.deepEqual(plain(parseImageSlots((await r.note(1)).prompt).map(s => s.explains)), [1, 2, 3, 4, 5].map(n => `Caption ${n}`), name);
+    assert.ok(r.stat.logs.some(l => /atlas_arranged/.test(l) && l.includes(result)), `${name}: ${result}`);
+    assert.notEqual(stageOf(r.raw(1)), 'pending');
+  }
+});
+
+test('atlas: pictures the model leaves out are neither placed nor reported missing, and the Prompt lists only the kept ones, numbered 1..n', async () => {
+  const r = await atlasRig({ wants: { ChapA: [1, 2, 3, 4, 5, 6], ChapB: [] }, planSlots: 6, arrange: async () => ({ pictures: [4, 2, 1, 5, 3].map(n => ({ n, shows: `kept ${n}` })), dropped: 1 }) });
+  await run(r);
+  const detail = (await r.note(1)).detail;
+  assert.deepEqual(worksIn(detail), [4, 2, 1, 5, 3]);
+  assert.ok(!/無圖|圖位/.test(detail));
+  assert.ok(!/images:under|not_found/.test(await issueOf(r, 1)), await issueOf(r, 1));
+  assert.ok(!/not_found/.test(detail) && /"bad":0/.test(detail), "every recorded slot is placed");
+  const slots = parseImageSlots((await r.note(1)).prompt);
+  assert.deepEqual(plain(slots.map(s => s.index)), [1, 2, 3, 4, 5]);
+});
+
+test('atlas: the Prompt rewrite is not a hand edit: after the run both chapters may still be rewritten by the program and their plan is not locked', async () => {
+  const r = await atlasRig();
+  await run(r);
+  for (const i of [1, 2]) {
+    assert.equal(mayRewriteRaw(r.raw(i)), true, `chapter ${i} rewrite`);
+    assert.equal(planLockedRaw(r.raw(i), (await r.note(i)).prompt), false, `chapter ${i} plan`);
+  }
+  assert.notEqual((await r.note(1)).prompt, '');
+  assert.ok(r.stat.logs.every(l => !/hand_edit|owner_edit/.test(l)));
+});
+
+test('atlas: without a kind nothing changes: no download, no sheet, no arrange call, the author comes before the search and the Prompt keeps the plan', async () => {
+  const r = await atlasRig({ kind: null });
+  await run(r);
+  assert.ok(!r.order.some(x => x === 'sheet' || x === 'fetch' || x.startsWith('arrange')), r.order.join());
+  assert.ok(r.order.indexOf('author:ChapA') < r.order.indexOf('search:ChapA'));
+  assert.deepEqual(plain(parseImageSlots((await r.note(1)).prompt).map(s => s.explains)), [1, 2, 3, 4, 5].map(n => `plan line ${n}`));
+  assert.equal((await r.state()).kind, undefined);
+  assert.ok(r.inputs.every(i => i.kind === undefined));
+});
+
+test('atlas: the kind reaches the state, the author and the card plan for leaf chapters only (not the root)', async () => {
+  const r = await atlasRig();
+  await run(r);
+  assert.equal((await r.state()).kind, 'atlas');
+  const rootIn = r.inputs.filter(i => i.nodeId === r.nodes[0].id), leafIn = r.inputs.filter(i => i.nodeId !== r.nodes[0].id);
+  assert.ok(rootIn.length >= 1 && rootIn.every(i => i.kind === undefined));
+  assert.ok(leafIn.length >= 2 && leafIn.every(i => i.kind === 'atlas'));
+  assert.deepEqual(plain(r.planKinds.filter(([t]) => t === ROOT).map(x => x[1])), [null]);
+  assert.ok(r.planKinds.filter(([t]) => t !== ROOT).every(x => x[1] === 'atlas'), JSON.stringify(r.planKinds));
+});

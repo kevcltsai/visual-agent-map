@@ -7698,3 +7698,100 @@ test('damage guard, read-through: a cut that deletes most of a page is refused (
   assert.doesNotMatch((await cut.note(1)).detail, new RegExp(RT_DUP));
   assert.match(readLogs(cut)[0], /applied=1/);
 });
+
+// ---- Packet 4 point 3: the word count is a ceiling, never a target ----
+const { needsReviewMustReasonOf } = S.load('core/book-pipeline/open-issues.ts');
+const authorCalls = (r, i) => r.stat.author.filter(id => id === r.nodes[i].id).length;
+/** A proof whose planned-points item (P1) is unmet while `unmet(request, n)` says so (n counts this chapter's proofs). */
+const pointsProof = (title, unmet) => { let n = 0; return async request => {
+  const mine = request.title === title ? ++n : 0;
+  return evaluateProof(request.checklist.map(c => ({ id: c.id, status: c.id === 'P1' && mine && unmet(mine) ? 'unmet' : 'met', note: c.id === 'P1' ? `missing: ${title} b` : 'ok', sources: [] })), request.checklist, ['https://example.org/p']);
+}; };
+
+test('new rule: a short chapter that explains what it planned is complete (a reading-time run too): one author call, no extra call, not needs-review, no issue', async () => {
+  const { r } = await lengthRig([null, 0, 0], 30);
+  r.script.author = lengthAuthor(r, [], 40, 40);
+  await r.runs.start(r.mapPath); await settle();
+  await confirmDone(r.runs, r.mapPath);
+  assert.ok((await r.state()).lengthPlan, 'a run with a reading time');
+  for (const i of [1, 2]) {
+    assert.equal(authorCalls(r, i), 1, `chapter ${i}: no AI call exists only to add length`);
+    assert.equal(stageOf(r.raw(i)), 'checked');
+    assert.equal((await r.note(i)).pipelineIssue ?? '', '');
+  }
+  assert.equal(r.stat.proof.filter(p => p.title === 'Card1').length, 1, 'one proofread, no second one');
+});
+
+test('new rule: a planned point the chapter leaves out (P1) gets the one redo; fixed by it, the chapter is checked', async () => {
+  const r = await rig({ script: { ...SCOPED, proof: pointsProof('SecretTitleA', n => n === 1) } });
+  await r.runs.start(r.mapPath); await confirmDone(r.runs, r.mapPath);
+  assert.ok(r.stat.proof.some(p => p.title === 'SecretTitleA' && p.checklist.some(c => c.id === 'P1')), 'the proofread carries the planned-points item');
+  assert.equal(authorCalls(r, 1), 2, 'the write and one redo');
+  assert.equal(stageOf(r.raw(1)), 'checked');
+  assert.equal(authorCalls(r, 2), 1, 'the other chapter had nothing missing: no redo');
+});
+
+test('new rule: a planned point still missing after the one redo is a must-fix (needs-review, the issue names P1), and no further call is made', async () => {
+  const r = await rig({ script: { ...SCOPED, proof: pointsProof('SecretTitleA', () => true) } });
+  await r.runs.start(r.mapPath); await confirmDone(r.runs, r.mapPath);
+  assert.equal(authorCalls(r, 1), 2, 'the write and one redo only');
+  assert.equal(stageOf(r.raw(1)), 'needs-review');
+  assert.match((await r.note(1)).pipelineIssue, /^proof unmet: .*P1/);
+  assert.equal(needsReviewMustReasonOf((await r.note(1)).pipelineIssue) !== undefined, true, 'the issue is a must-fix, not a hint');
+});
+
+test('new rule: an empty chapter is a must-fix (needs-review, write failed: no_body)', async () => {
+  const r = await rig({ script: { author: async input => {
+    await input.admission.reserve();
+    await r.repo.updateNoteGuarded(input.path, { detail: '   ' }, { authorize: input.authorize, finalize: input.finalize });
+    return { outcome: 'written' };
+  } } });
+  await r.runs.start(r.mapPath); await confirmDone(r.runs, r.mapPath);
+  assert.equal(stageOf(r.raw(1)), 'needs-review');
+  assert.equal((await r.note(1)).pipelineIssue, 'write failed: no_body');
+  assert.equal(needsReviewMustReasonOf('write failed: no_body'), 'no_text', 'the empty-text reason is a must-fix');
+});
+
+test('new rule: in a reading-time run a chapter over 1.2 x its ceiling is shortened once, then only gets a hint; inside 1.2 x or cut to the ceiling it is clean', async () => {
+  // The two chapters of a 30-minute book each have a ceiling of 3375 字 (1.2 x = 4050).
+  const run = async (first, later) => {
+    const { r } = await lengthRig([null, 0, 0], 30);
+    const seen = [];
+    r.script.author = lengthAuthor(r, seen, first, later);
+    await r.runs.start(r.mapPath); await settle();
+    await confirmDone(r.runs, r.mapPath);
+    return { r, redo: seen.filter(([id, instruction]) => id === r.nodes[1].id && instruction !== undefined) };
+  };
+  const still = await run(5000, 3800);
+  assert.equal(still.redo.length, 1, 'shortened once');
+  assert.match(still.redo[0][1], /shorten|Shorten/i);
+  assert.equal(stageOf(still.r.raw(1)), 'checked', 'still over after the one redo: a hint, not needs-review');
+  assert.match((await still.r.note(1)).pipelineIssue, /^length unmet: length:over:\d+:\d+-3375:字:v\d+$/);
+  assert.equal(authorCalls(still.r, 1), 2, 'no second shortening');
+  const cut = await run(5000, 3000);
+  assert.equal(cut.redo.length, 1);
+  assert.equal((await cut.r.note(1)).pipelineIssue ?? '', '', 'cut to the ceiling: clean');
+  const inside = await run(3900, 3900);
+  assert.equal(inside.redo.length, 0, 'over the ceiling but inside 1.2 x: no call');
+  assert.equal(stageOf(inside.r.raw(1)), 'checked');
+});
+
+test('new rule: a saved old run with an under issue opens as a hint, and continuing or opening the finished old book starts no AI call', async () => {
+  const v = pageVault();
+  const r = await aiRig({}, { ports: { writeOpenIssues: v.port } });
+  await finishAi(r);
+  assert.equal((await r.state()).phase, 'done');
+  // An earlier version left this chapter needing review for being too short.
+  await r.repo.writePipelineFields(r.nodes[1].path, { pipelineStage: 'needs-review', pipelineIssue: 'length unmet: length:under:79:100-200:字:v2' });
+  await r.repo.updateMap(r.mapPath, d => { delete d.bookPipeline.aiProof[r.nodes[1].id]; });
+  const counts = () => [r.stat.plan.length, r.stat.planEdit.length, r.stat.author.length, r.stat.proof.length, r.stat.ai.length];
+  const before = counts();
+  v.files.clear();
+  await new BookPipelineRuns(r.ports).repairFinished(r.mapPath); await settle();
+  const text = pageFiles(v)[0]?.[1] ?? '';
+  assert.match(text, /SecretTitleA：字數低於舊設定的下限（僅供參考，不需修正）/, 'listed as a hint');
+  assert.equal(needsReviewMustReasonOf('length unmet: length:under:79:100-200:字:v2'), undefined, 'not a must-fix');
+  await r.runs.resume(r.mapPath).catch(() => undefined); await settleRuns(r);
+  assert.deepEqual(counts(), before, 'opening and continuing the finished book start no AI call');
+  assert.equal((await r.state()).phase, 'done');
+});

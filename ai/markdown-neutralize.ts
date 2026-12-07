@@ -164,21 +164,44 @@ export function neutralizeAiMarkdown(text: string, options: { topicCard?: boolea
   );
 }
 
-/**
- * Any raw HTML tag, open or close, to its first `>` (or to the end of the text when it has none). Kept only when it is a bare
- * formatting tag or a plain link, or the very same tag is in the material the program gave or in the old text.
- */
-const ANY_TAG = /<\/?[A-Za-z][A-Za-z0-9-]*(?=[\s/>]|$)[^>]*>?/g;
-/** A tag the topic-card rule keeps as HTML: a bare formatting tag, `</a>`, or a link with only a web or mail `href`. */
-function plainTag(tag: string): boolean {
-  // A closing tag carries no attribute and loads nothing.
-  if (tag.startsWith("</")) return true;
-  const bare = /^<\/?([A-Za-z][A-Za-z0-9-]*)\s*\/?>$/.exec(tag);
-  if (bare) {
-    const name = bare[1].toLowerCase();
-    return PLAIN_HTML_TAGS.has(name);
+/** One complete tag at a position: its name, then attributes only as `name`, `name="…"` or `name='…'` (no `<` or `>` in a value). */
+const TAG_AT = /<\/?[A-Za-z][A-Za-z0-9-]*(?:\s+[^\s"'<>=/]+(?:=(?:"[^"<>]*"|'[^'<>]*'))?)*\s*\/?>/y;
+const BARE_OPEN = /<([A-Za-z][A-Za-z0-9-]*) *\/?>/y;
+const BARE_CLOSE = /<\/([A-Za-z][A-Za-z0-9-]*) *>/y;
+const LINK_OPEN = /<a href="(?:https?|mailto):[^"<>\s]*">/iy;
+const AUTOLINK = /<(?:https?|mailto):[^\s"'<>\\]*>/iy;
+/** An angle-bracket link destination `](<my note.md>)`: no `<`, quote, `=`, backtick or backslash inside. */
+const ANGLE_DESTINATION = /<((?:https?|mailto):[^<>"'`\n]*|[^<>"'=`\\\n]+)>(?=\)|\s+["'])/iy;
+const ACTIVE_NAME = new RegExp(ACTIVE_HTML.source, "i");
+/** The `<` of every tag start: a letter, `/`, `!` or `?` follows. */
+const TAG_START = /<(?=[A-Za-z/!?])/g;
+
+function matchAt(pattern: RegExp, text: string, at: number): RegExpExecArray | null {
+  pattern.lastIndex = at;
+  return pattern.exec(text);
+}
+
+/** Every complete tag in `text`, each `<` read alone (an inner tag inside a broken outer one counts, a truncated one never). */
+function completeTags(text: string): string[] {
+  const tags: string[] = [];
+  for (const start of text.matchAll(TAG_START)) {
+    const tag = matchAt(TAG_AT, text, start.index ?? 0);
+    if (tag) tags.push(tag[0]);
   }
-  return /^<a href="(?:https?|mailto):[^"<>\s]*">$/i.test(tag);
+  return tags;
+}
+
+/** True when the `<` at `at` opens a form that may stay as HTML (see guardGivenMedia). */
+function keepsTag(text: string, at: number, given: ReadonlySet<string>, old: string | undefined): boolean {
+  // A bare closing tag of any name carries no attribute and loads nothing.
+  if (matchAt(BARE_CLOSE, text, at)) return true;
+  const open = matchAt(BARE_OPEN, text, at);
+  if (open && PLAIN_HTML_TAGS.has(open[1].toLowerCase())) return true;
+  if (matchAt(LINK_OPEN, text, at) || matchAt(AUTOLINK, text, at)) return true;
+  const tag = matchAt(TAG_AT, text, at)?.[0];
+  if (tag && (given.has(tag) || old?.includes(tag))) return true;
+  const destination = text.slice(at - 2, at) === "](" ? matchAt(ANGLE_DESTINATION, text, at) : null;
+  return !!destination && !ACTIVE_NAME.test(`<${destination[1].trim()}`);
 }
 /**
  * The one picture form that may stay, as a whitelist: `![alt](dest)` or `![alt](dest "title")` on one line, ASCII spaces only
@@ -238,7 +261,7 @@ export function mediaGiven(
   for (const text of typed) {
     if (!text) continue;
     for (const url of webUrlsIn(text)) add(url);
-    for (const tag of text.match(ANY_TAG) ?? []) given.add(tag);
+    for (const tag of completeTags(text)) given.add(tag);
   }
   for (const text of notes) {
     if (!text) continue;
@@ -247,7 +270,7 @@ export function mediaGiven(
       const image = inlineImageAt(text, (match.index ?? 0) + match[1].length);
       if (image) add(image.address);
     }
-    for (const tag of text.match(ANY_TAG) ?? []) given.add(tag);
+    for (const tag of completeTags(text)) given.add(tag);
   }
   return given;
 }
@@ -307,14 +330,5 @@ export function guardGivenMedia(text: string, given: ReadonlySet<string>, old?: 
       }
       return keep ? match : `${slashes}\\![`;
     })
-    .replace(ANY_TAG, (tag, at: number, whole: string) =>
-      plainTag(tag) ||
-      given.has(tag) ||
-      old?.includes(tag) ||
-      (whole.slice(Math.max(0, at - 2), at) === "](" &&
-        !/["'=]/.test(tag) &&
-        /^(?:\)|\s+["'])/.test(whole.slice(at + tag.length)))
-        ? tag
-        : `<\u200b${tag.slice(1)}`
-    );
+    .replace(TAG_START, (_start, at: number, whole: string) => (keepsTag(whole, at, given, old) ? "<" : "<\u200b"));
 }

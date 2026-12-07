@@ -164,8 +164,22 @@ export function neutralizeAiMarkdown(text: string, options: { topicCard?: boolea
   );
 }
 
-/** A tag that loads a picture, sound, video or page; kept only when the very same tag is in the material the program gave. */
-const MEDIA_TAG = /<(?:img|picture|source|video|audio|iframe|frame|embed|object|svg|link)\b[^>]*>/gi;
+/**
+ * Any raw HTML tag, open or close, to its first `>` (or to the end of the text when it has none). Kept only when it is a bare
+ * formatting tag or a plain link, or the very same tag is in the material the program gave or in the old text.
+ */
+const ANY_TAG = /<\/?[A-Za-z][A-Za-z0-9-]*(?=[\s/>]|$)[^>]*>?/g;
+/** A tag the topic-card rule keeps as HTML: a bare formatting tag, `</a>`, or a link with only a web or mail `href`. */
+function plainTag(tag: string): boolean {
+  // A closing tag carries no attribute and loads nothing.
+  if (tag.startsWith("</")) return true;
+  const bare = /^<\/?([A-Za-z][A-Za-z0-9-]*)\s*\/?>$/.exec(tag);
+  if (bare) {
+    const name = bare[1].toLowerCase();
+    return PLAIN_HTML_TAGS.has(name);
+  }
+  return /^<a href="(?:https?|mailto):[^"<>\s]*">$/i.test(tag);
+}
 /**
  * One inline image, `![alt](dest "title")`, read from the `!`. Alt and title hold no backslash, backtick, `<` or bracket (a
  * parser may end them elsewhere than this one): such an image is not read as one, so it is never kept.
@@ -218,7 +232,7 @@ export function mediaGiven(
   for (const text of typed) {
     if (!text) continue;
     for (const url of webUrlsIn(text)) add(url);
-    for (const tag of text.match(MEDIA_TAG) ?? []) given.add(tag);
+    for (const tag of text.match(ANY_TAG) ?? []) given.add(tag);
   }
   for (const text of notes) {
     if (!text) continue;
@@ -227,7 +241,7 @@ export function mediaGiven(
       const image = inlineImageAt(text, (match.index ?? 0) + match[1].length);
       if (image) add(image.address);
     }
-    for (const tag of text.match(MEDIA_TAG) ?? []) given.add(tag);
+    for (const tag of text.match(ANY_TAG) ?? []) given.add(tag);
   }
   return given;
 }
@@ -257,7 +271,7 @@ const vaultAddress = (address: string): boolean => !/[:\\]|&[#\w]+;|^\s*(?:\/\/|
  * (`![x](https://host/?q=private)`). In a run that held private documents, a web picture stays a picture only when it is a
  * clean inline image (see INLINE_IMAGE) and its exact address is in `given`, or it is a YouTube address, or a plain
  * `https://upload.wikimedia.org/` path; a vault picture stays. Every other `![` (also a reference-style, multi-line, `![[a] b](…)`
- * or entity-encoded one) is written `\![`, a web wiki embed becomes a link, and a loading HTML tag (`<img …>`) that is not in
+ * or entity-encoded one) is written `\![`, a web wiki embed becomes a link, and every other HTML tag but a bare formatting tag or a plain link (`<img …>`, `<span style=…>`) that is not in
  * `given` verbatim gets a zero-width space after its `<`. `old`, when set, is the text an edit starts from: a live picture, embed
  * or tag written there already (and, for a form this parser does not read, its whole paragraph and every definition line) stays.
  */
@@ -287,5 +301,14 @@ export function guardGivenMedia(text: string, given: ReadonlySet<string>, old?: 
       }
       return keep ? match : `${slashes}\\![`;
     })
-    .replace(MEDIA_TAG, tag => (given.has(tag) || old?.includes(tag) ? tag : `<\u200b${tag.slice(1)}`));
+    .replace(ANY_TAG, (tag, at: number, whole: string) =>
+      plainTag(tag) ||
+      given.has(tag) ||
+      old?.includes(tag) ||
+      (whole.slice(Math.max(0, at - 2), at) === "](" &&
+        !/["'=]/.test(tag) &&
+        /^(?:\)|\s+["'])/.test(whole.slice(at + tag.length)))
+        ? tag
+        : `<\u200b${tag.slice(1)}`
+    );
 }

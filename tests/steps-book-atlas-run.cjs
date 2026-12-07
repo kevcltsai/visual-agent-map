@@ -431,7 +431,7 @@ test('B2: a stop at the fill (after the author wrote) leaves the original image 
     const r = await atlasRig({ wants, planSlots: 12 });
     const up = r.ports.updateNoteGuarded;
     r.ports.updateNoteGuarded = async (p, patch, o) => {
-      if (!stopped && p === r.nodes[1].path && firstInput(r, 1) && /!\[|book-slots:v1/.test(patch.detail ?? '')) { stopped = true; void r.runs.stop(r.mapPath); return 'discarded'; }
+      if (!stopped && p === r.nodes[1].path && firstInput(r, 1) && patch.detail !== undefined && (patch.prompt !== undefined || /!\[|book-slots:v1/.test(patch.detail))) { stopped = true; void r.runs.stop(r.mapPath); return 'discarded'; }
       return up(p, patch, o);
     };
     r.runs.ports = r.ports;

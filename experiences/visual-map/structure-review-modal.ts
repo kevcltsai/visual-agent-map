@@ -26,6 +26,10 @@ export interface StructureReviewHost {
   review: (signal: AbortSignal, started: () => void) => Promise<StructureReviewResult>;
   /** A finished review reopened from the status bar or the Notice: shown straight away, with no Start. */
   initial?: StructureReviewResult;
+  /** "rename": the window lists title suggestions of researched cards (its own heading and intro; each row can also keep the old title). */
+  mode?: "rename";
+  /** Rename rows: drops the suggestion and keeps the title, as one undoable change. */
+  keep?: (suggestion: StructureSuggestion) => Promise<void>;
   /** Called when a reopened window closes, so the host drops the waiting result. */
   consumed?: () => void;
   /** The card's title on the map today. */
@@ -42,7 +46,8 @@ const KIND: Record<StructureSuggestionKind, ProposalKind> = {
   strengthen: "add",
   reduce: "remove",
   move: "move",
-  merge: "merge"
+  merge: "merge",
+  rename: "rename"
 };
 
 /**
@@ -54,7 +59,7 @@ export class StructureReviewModal extends Modal {
   private closed = false;
   /** AI started and this window hid itself; closing no longer cancels the review. */
   private detached = false;
-  private entries: { suggestion: StructureSuggestion; applied: boolean }[] = [];
+  private entries: { suggestion: StructureSuggestion; applied: boolean; kept?: boolean }[] = [];
 
   constructor(
     app: App,
@@ -65,8 +70,16 @@ export class StructureReviewModal extends Modal {
 
   onOpen(): void {
     this.modalEl.addClass("vam-structure-review-modal");
-    this.titleEl.setText(t(this.host.scope === "map" ? "ui.structure_review_map" : "ui.structure_review_branch"));
-    this.contentEl.createEl("p", { cls: "vam-modal-intro", text: t("ui.structure_review_intro") });
+    const rename = this.host.mode === "rename";
+    this.titleEl.setText(
+      rename
+        ? t("ui.title_suggestions")
+        : t(this.host.scope === "map" ? "ui.structure_review_map" : "ui.structure_review_branch")
+    );
+    this.contentEl.createEl("p", {
+      cls: "vam-modal-intro",
+      text: t(rename ? "ui.title_suggestions_intro" : "ui.structure_review_intro")
+    });
     const result = this.contentEl.createDiv("vam-structure-review-result");
     const footer = modalActions(this);
     const status = actionStatus(footer);
@@ -144,7 +157,7 @@ export class StructureReviewModal extends Modal {
 
   private targets(): string[] {
     return this.entries
-      .filter(entry => !entry.applied && !this.host.staleReason(entry.suggestion))
+      .filter(entry => !entry.applied && !entry.kept && !this.host.staleReason(entry.suggestion))
       .flatMap(({ suggestion }) => [
         suggestion.targetId,
         ...(suggestion.newParentId ? [suggestion.newParentId] : []),
@@ -160,7 +173,8 @@ export class StructureReviewModal extends Modal {
       parent.createEl("p", { cls: "vam-hint", text: t("ui.structure_review_none") });
       return;
     }
-    parent.createEl("p", { cls: "vam-hint", text: t("ui.structure_review_apply_hint") });
+    if (this.host.mode !== "rename")
+      parent.createEl("p", { cls: "vam-hint", text: t("ui.structure_review_apply_hint") });
     this.entries = review.suggestions.map(suggestion => ({ suggestion, applied: false }));
     const refreshers: (() => void)[] = [];
     const refreshAll = (): void => {
@@ -169,7 +183,7 @@ export class StructureReviewModal extends Modal {
     };
     const items: ProposalItem[] = review.suggestions.map(suggestion => {
       const destination =
-        suggestion.kind === "strengthen"
+        suggestion.kind === "strengthen" || suggestion.kind === "rename"
           ? suggestion.targetId
           : suggestion.kind === "move"
             ? suggestion.newParentId
@@ -178,7 +192,10 @@ export class StructureReviewModal extends Modal {
               : undefined;
       return {
         kind: KIND[suggestion.kind],
-        title: suggestion.kind === "strengthen" ? (suggestion.title ?? "") : this.host.titleOf(suggestion.targetId),
+        title:
+          suggestion.kind === "strengthen" || suggestion.kind === "rename"
+            ? (suggestion.title ?? "")
+            : this.host.titleOf(suggestion.targetId),
         task: "",
         contribution: "",
         reason: suggestion.reason,
@@ -190,15 +207,31 @@ export class StructureReviewModal extends Modal {
       compact: true,
       apply: (item, row) => {
         const entry = this.entries[index++];
+        const rename = entry.suggestion.kind === "rename";
         const button = row.head.createEl("button", {
           text: t("ui.structure_review_apply"),
           cls: "vam-structure-apply"
         });
+        const keep = rename
+          ? row.head.createEl("button", { text: t("ui.title_suggestion_keep"), cls: "vam-structure-keep" })
+          : null;
         const note = row.element.createEl("p", { cls: "vam-structure-note", attr: { "aria-live": "polite" } });
         let busy = false;
         let message = "";
         // Each row's button names its suggestion, so a screen reader can tell the Apply buttons apart.
-        const label = (): void =>
+        const label = (): void => {
+          if (rename) {
+            // A title suggestion names the card it is for (its current title), not the new text.
+            const card = this.host.titleOf(entry.suggestion.targetId) || item.destination || "";
+            button.setAttr(
+              "aria-label",
+              entry.applied
+                ? t("ui.structure_review_applied_named", row.title.value.trim() || item.title)
+                : t("ui.title_suggestion_apply_named", card)
+            );
+            keep?.setAttr("aria-label", t("ui.title_suggestion_keep_named", card));
+            return;
+          }
           button.setAttr(
             "aria-label",
             t(
@@ -206,28 +239,31 @@ export class StructureReviewModal extends Modal {
               row.title.value.trim() || item.title
             )
           );
+        };
         row.title.addEventListener("input", label);
         const refresh = (): void => {
-          const stale = entry.applied ? null : this.host.staleReason(entry.suggestion);
-          row.element.toggleClass("is-applied", entry.applied);
+          const settled = entry.applied || !!entry.kept;
+          const stale = settled ? null : this.host.staleReason(entry.suggestion);
+          row.element.toggleClass("is-applied", settled);
           row.element.toggleClass("is-stale", !!stale);
-          button.disabled = busy || entry.applied || !!stale;
+          button.disabled = busy || settled || !!stale;
+          if (keep) keep.disabled = busy || settled || !!stale;
           button.setText(t(entry.applied ? "ui.structure_review_applied" : "ui.structure_review_apply"));
           label();
-          row.title.readOnly = entry.applied || entry.suggestion.kind !== "strengthen";
+          row.title.readOnly = settled || (entry.suggestion.kind !== "strengthen" && !rename);
           note.setText(stale ?? message);
         };
         refreshers.push(refresh);
         refresh();
         button.addEventListener("click", () => {
-          if (busy || entry.applied) return;
+          if (busy || entry.applied || entry.kept) return;
           const stale = this.host.staleReason(entry.suggestion);
           if (stale) {
             refreshAll();
             return;
           }
           const title = row.title.value.trim();
-          if (entry.suggestion.kind === "strengthen" && !title) {
+          if ((entry.suggestion.kind === "strengthen" || rename) && !title) {
             message = t("ui.structure_review_title_required");
             refresh();
             return;
@@ -239,6 +275,28 @@ export class StructureReviewModal extends Modal {
             .then(applied => {
               entry.applied = applied;
               message = applied ? t("ui.structure_review_applied_note") : "";
+            })
+            .catch(error => {
+              message = messageOf(error);
+            })
+            .finally(() => {
+              busy = false;
+              if (!this.closed) refreshAll();
+            });
+        });
+        keep?.addEventListener("click", () => {
+          if (busy || entry.applied || entry.kept || !this.host.keep) return;
+          if (this.host.staleReason(entry.suggestion)) {
+            refreshAll();
+            return;
+          }
+          busy = true;
+          refresh();
+          void this.host
+            .keep(entry.suggestion)
+            .then(() => {
+              entry.kept = true;
+              message = t("ui.title_suggestion_kept_note");
             })
             .catch(error => {
               message = messageOf(error);

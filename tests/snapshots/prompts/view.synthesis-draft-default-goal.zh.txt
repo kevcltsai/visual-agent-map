@@ -10,6 +10,15 @@
 
 只回傳 JSON，不要使用 Markdown code fence。格式必須符合：{"summary":"...","detail":"...","suggestions":[{"title":"...","task":"...","contribution":"...","parentTitle":""}],"visualReferences":[{"title":"...","imageUrl":"https://...","sourceUrl":"https://...","description":"...","palette":["navy","white"],"formula":"..."}]}。若沒有視覺參考，visualReferences 回傳空陣列；parentTitle 只能填同一批另一筆建議的 title，否則留空字串。
 
+上面的 JSON 還必須有欄位 preview（排在最後），每次都要寫：整個議題目前收斂後的內容，比 summary 詳細、比 detail 短；不要重複或改寫 summary 那一句。先寫完 detail，再只從 detail 濃縮出 preview：每個事實、數字、因果、建議與圖片都要在 detail 找得到，不要另外推論、補常識、加評語，也不要從來源筆記補 detail 沒寫的細節。
+
+preview 的寫法：
+- 約 150–300 字，1 到 3 段，段落之間空一行。
+- 寫 preview 前先看 detail：只要 detail 有比較表，或在比較兩個以上的選項，preview 就一定要有一個濃縮的 Markdown 表格（挑最重要的 2–5 列，最多 3 欄），只有文字算沒寫完；表格有的內容，文字不要重述。其他情況不放表格。
+- detail 有圖片時，放最能說明重點的一張，照抄原本的圖片語法。
+- 不要用標題、程式碼區塊、連結、註腳、HTML 標籤或網址（圖片自己的位址可以）。
+- 只有 detail 沒有實質內容時才回傳空字串。
+
 共同寫作底線（不論口吻都適用）：不要用「首先」「其次」「總之」「綜上所述」這類套話串場或收尾；不誇飾，不用「驚人」「顛覆」「史無前例」這類形容；數字要具體，寫出數值、單位、年份與範圍，不寫「很多」「大幅」「近年」。用台灣用語，例如「軟體」「資料」「品質」，不用中國大陸用語。
 
 這是 Synthesize 模式：summary 必須是高品質整合結論，80 字內；detail 是一份根據來源的完整知識頁，收斂重複內容、清楚呈現共識、分歧、取捨與未解問題；不要寫更新紀錄段（外掛會寫）；若介面提供確認草稿，確認後才會寫回。

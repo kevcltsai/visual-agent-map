@@ -2,6 +2,9 @@ import type { TaskContext } from "../../../ai/types";
 import SummaryDescription from "./schema-summary-description.md";
 import DetailDescription from "./schema-detail-description.md";
 import { renderTemplate } from "../../step-runner";
+import { inLanguage } from "../_shared/fragments";
+import { PREVIEW_DESCRIPTION, PREVIEW_FINDINGS_DESCRIPTION, PREVIEW_KNOWN_DESCRIPTION } from "./fragments";
+import { previewCoversExistingNote, wantsNotePreview } from "./prompt-policy";
 import baseResponseSchema from "../../../response-schema.json";
 import { instructionLanguageOf, languagePromptName, translate, type ContentLanguage } from "../../../i18n";
 
@@ -15,7 +18,7 @@ export interface TaskResponseShape {
 }
 
 /** Reply schema when the card owns plan figures: the usual one plus an optional `figures` list limited to the owned names. */
-function figuresSchema(responseSchema: typeof baseResponseSchema, names: readonly string[]): unknown {
+function figuresSchema<T extends { properties: object }>(responseSchema: T, names: readonly string[]): unknown {
   return {
     ...responseSchema,
     properties: {
@@ -117,6 +120,24 @@ export function localizedResponseSchema(language: ContentLanguage): typeof baseR
   };
 }
 
+/**
+ * The `preview` field. A new-findings update answers in two required parts, because one text kept leaving out what the note already
+ * said; the parser joins them. One field, not two: each further top-level required field is one more a resent reply can miss.
+ */
+function previewSchema(context: TaskContext, language: ContentLanguage): unknown {
+  if (!previewCoversExistingNote(context))
+    return { type: "string", description: inLanguage(PREVIEW_DESCRIPTION, language) };
+  return {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      known: { type: "string", description: inLanguage(PREVIEW_KNOWN_DESCRIPTION, language) },
+      findings: { type: "string", description: inLanguage(PREVIEW_FINDINGS_DESCRIPTION, language) }
+    },
+    required: ["known", "findings"]
+  };
+}
+
 export function taskResponseShape(context: TaskContext, language: ContentLanguage): TaskResponseShape {
   const responseSchema = localizedResponseSchema(language);
   if (context.responseContract === "argument-evidence") {
@@ -133,7 +154,30 @@ export function taskResponseShape(context: TaskContext, language: ContentLanguag
       argumentEvidenceNeedIds: needIds
     };
   }
+  const preview = wantsNotePreview(context);
   const names = [...new Set(context.planFigureNames ?? [])];
-  if (names.length) return { schema: figuresSchema(responseSchema, names), planFigureNames: names };
-  return { schema: responseSchema };
+  if (!preview && !context.titleCheck && !names.length) return { schema: responseSchema };
+  const schema = {
+    ...responseSchema,
+    properties: {
+      ...responseSchema.properties,
+      ...(preview ? { preview: previewSchema(context, language) } : {}),
+      // Optional (not in `required`): Claude may leave it out; strict Codex output makes it required and nullable.
+      ...(context.titleCheck
+        ? {
+            titleSuggestion: {
+              type: "object",
+              additionalProperties: false,
+              properties: { title: { type: "string" }, reason: { type: "string" } },
+              required: ["title", "reason"]
+            }
+          }
+        : {})
+    },
+    // The preview is required, because models skip an optional field; the parser still accepts a reply without it
+    // (the note falls back to the summary), though a CLI that checks the schema first makes the model send the reply again.
+    required: preview ? [...responseSchema.required, "preview"] : responseSchema.required
+  };
+  if (names.length) return { schema: figuresSchema(schema, names), planFigureNames: names };
+  return { schema };
 }

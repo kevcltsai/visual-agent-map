@@ -63,11 +63,14 @@ import {
   LABEL_ANCESTORS_PLAN,
   PLAN_CONFLICT_RULE,
   PLAN_TOP_VALUES,
+  TITLE_CHECK,
   voiceBaseline,
   GENERAL_TASK,
   GENERAL_TASK_FRESH,
   GENERAL_TASK_TOP,
   JSON_CONTRACT,
+  JSON_PREVIEW,
+  JSON_PREVIEW_TOP,
   LABEL_DETAIL,
   LABEL_DETAIL_TOP,
   LABEL_FINDINGS,
@@ -85,7 +88,13 @@ import {
   SYNTHESIZE_TOP,
   textbookDetailStructure
 } from "./fragments";
-import { isQuickTask, quickGuidance, readerFacingDetail } from "./prompt-policy";
+import {
+  isQuickTask,
+  quickGuidance,
+  readerFacingDetail,
+  previewCoversExistingNote,
+  wantsNotePreview
+} from "./prompt-policy";
 import { renderTemplate } from "../../step-runner";
 import SynthesizeOutlineLabelZH from "./synthesize-outline-label.zh.md";
 import SynthesizeOutlineLabelEN from "./synthesize-outline-label.en.md";
@@ -486,6 +495,12 @@ export function assembleTaskPrompt(
           : "")
       : inLanguage(JSON_CONTRACT, language);
   add(fixed(withProviderOutput(jsonContract, provider, language), "json-contract"));
+  if (wantsNotePreview(context))
+    add(
+      previewCoversExistingNote(context)
+        ? fixed(inLanguage(JSON_PREVIEW_TOP, language), "json-preview-top")
+        : fixed(inLanguage(JSON_PREVIEW, language), "json-preview")
+    );
   // Research editor: the figures this card owns are reported in an optional `figures` array (the schema carries the field only then).
   const figureNames = context.planFigureNames ?? [];
   if (figureNames.length)
@@ -520,6 +535,7 @@ export function assembleTaskPrompt(
       fixed(`\n\n${inLanguage(PLAN_TOP_VALUES, language)}`, "plan-top-values")
     );
   else add(fixed(inLanguage(modeFragment, language), "step"));
+  if (isGeneral && context.titleCheck) add(fixed(`\n\n${inLanguage(TITLE_CHECK, language)}`, "title-check"));
   if (step === "decompose") add(fixed("", "template"));
   else {
     const pieces: Piece[][] = [];

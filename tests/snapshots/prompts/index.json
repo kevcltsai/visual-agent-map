@@ -1151,6 +1151,21 @@
       "language": "zh-CN",
       "schema": true
     },
+    "service.merge-note-preview.en": {
+      "builder": "AiTaskService instructions: mode merge with the notePreview opt-in (optional preview field)",
+      "language": "en",
+      "schema": true
+    },
+    "service.merge-note-preview.zh": {
+      "builder": "AiTaskService instructions: mode merge with the notePreview opt-in (optional preview field)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "service.merge-note-preview.zh-CN": {
+      "builder": "AiTaskService instructions: mode merge with the notePreview opt-in (optional preview field)",
+      "language": "zh-CN",
+      "schema": true
+    },
     "service.merge-style-file-callout-map.en.1": {
       "builder": "AiTaskService instructions: mode merge with a note style file that remaps callouts",
       "language": "en",
@@ -1646,6 +1661,21 @@
       "language": "zh-CN",
       "schema": true
     },
+    "service.synthesize-note-preview.en": {
+      "builder": "AiTaskService instructions: mode synthesize with the notePreview opt-in (optional preview field)",
+      "language": "en",
+      "schema": true
+    },
+    "service.synthesize-note-preview.zh": {
+      "builder": "AiTaskService instructions: mode synthesize with the notePreview opt-in (optional preview field)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "service.synthesize-note-preview.zh-CN": {
+      "builder": "AiTaskService instructions: mode synthesize with the notePreview opt-in (optional preview field)",
+      "language": "zh-CN",
+      "schema": true
+    },
     "service.synthesize-plan-fresh.en": {
       "builder": "AiTaskService instructions: mode synthesize, local, visual off, research-editor planBrief, update mode fresh",
       "language": "en",
@@ -2081,6 +2111,21 @@
       "language": "zh-CN",
       "schema": true
     },
+    "service.task-note-preview.en": {
+      "builder": "AiTaskService instructions: mode task with the notePreview opt-in (optional preview field)",
+      "language": "en",
+      "schema": true
+    },
+    "service.task-note-preview.zh": {
+      "builder": "AiTaskService instructions: mode task with the notePreview opt-in (optional preview field)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "service.task-note-preview.zh-CN": {
+      "builder": "AiTaskService instructions: mode task with the notePreview opt-in (optional preview field)",
+      "language": "zh-CN",
+      "schema": true
+    },
     "service.task-plan-brief.en": {
       "builder": "AiTaskService instructions: mode task, web research with a research-editor planBrief and one owned figure (figures in the reply schema)",
       "language": "en",
@@ -2408,6 +2453,21 @@
     },
     "service.task-textbook.zh-CN": {
       "builder": "AiTaskService instructions: mode task with the built-in Textbook template (intro, six sections, empty sections omitted)",
+      "language": "zh-CN",
+      "schema": true
+    },
+    "service.task-title-check.en": {
+      "builder": "AiTaskService instructions: mode task, web research, titleCheck and notePreview as every plain research run has (title-check text after the step; optional titleSuggestion in the schema)",
+      "language": "en",
+      "schema": true
+    },
+    "service.task-title-check.zh": {
+      "builder": "AiTaskService instructions: mode task, web research, titleCheck and notePreview as every plain research run has (title-check text after the step; optional titleSuggestion in the schema)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "service.task-title-check.zh-CN": {
+      "builder": "AiTaskService instructions: mode task, web research, titleCheck and notePreview as every plain research run has (title-check text after the step; optional titleSuggestion in the schema)",
       "language": "zh-CN",
       "schema": true
     },

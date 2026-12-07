@@ -162,8 +162,19 @@ export interface TaskContext {
   toneText?: string;
   /** Trusted flag: after the note is written, run the chart step once. Never serialized into a prompt. */
   addCharts?: boolean;
+  /**
+   * Trusted opt-in (never serialized): the reply may carry an optional `preview`, the longer converged content for the card's
+   * preview. Set only by the research, child synthesis, multi-select synthesis and AI merge requests; a count repair, the
+   * argument-evidence contract and a decompose request never ask for it, whatever this says.
+   */
+  notePreview?: true;
   /** internal: this request is the single count repair. */
   countRepair?: boolean;
+  /**
+   * Trusted flag (never serialized): this research reply may carry a corrected claim-title (`titleSuggestion`). Set only for a plain
+   * research run; the count repair clears it.
+   */
+  titleCheck?: true;
   /** Selects a narrow trusted response schema (the argument-evidence contract). */
   responseContract?: AiResponseContract;
   /**
@@ -204,6 +215,8 @@ export interface AiResult {
   detail: string;
   suggestions: Suggestion[];
   visualReferences: VisualReference[];
+  /** The reply's optional longer preview (only when the request asked for it and it is non-empty text); absent otherwise. */
+  preview?: string;
   /**
    * Web searches and page fetches the provider made for this answer. Set only on a standard research (Research mode);
    * 0 means it answered without the web. Absent on every other result.
@@ -217,6 +230,8 @@ export interface AiResult {
     openedUrls: string[];
     /** Queries the provider's search events show (recorded by the program, not self-reported). */ searchQueries: string[];
   };
+  /** Title-check runs only: a corrected claim-title with its reason, already cleaned; never an applied rename. Absent otherwise. */
+  titleSuggestion?: { title: string; reason: string };
   /** Argument-evidence contract only: the reply's per-need entries (ids already checked against the request). Absent otherwise. */
   argumentEvidence?: ArgumentEvidenceItem[];
   /** Plan-owned figures the reply reported (only names in the request's `planFigureNames`, single line, clipped). Absent when none were asked or reported. */

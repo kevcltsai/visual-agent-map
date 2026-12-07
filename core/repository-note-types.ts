@@ -4,6 +4,7 @@ import type { BookSettings, BookSourceCheck, PipelineFields } from "./book-pipel
 import type { HypothesisStrength, HypothesisLeaning, TopicKind } from "../note-values";
 import type { TopicColor, TopicStyle } from "../topic-colors";
 import type { TopicMarker } from "../topic-markers";
+import type { StoredTitleSuggestion } from "./title-suggestion";
 
 export type Status = "idea" | "running" | "completed" | "error";
 export type ModelSource = "workspace" | "inherited" | "manual";
@@ -42,6 +43,12 @@ export interface Note extends PipelineFields {
   /** From `note-style` frontmatter (a style ref, `builtin:<id>` or `file:<name>`); absent = none or empty. */
   noteStyle?: string;
   detailFormatIssues: string[];
+  /**
+   * From `title-suggestion`, `title-suggestion-reason` and `title-suggestion-for` frontmatter (all three non-empty text, else absent):
+   * a corrected claim-title the last research proposed. It counts only while `for` equals the title (see core/title-suggestion.ts).
+   * In a patch, an explicit `undefined` removes the keys.
+   */
+  titleSuggestion?: StoredTitleSuggestion;
   /** Why the last AI task on this note failed (frontmatter `last-error`); empty when none. */
   lastError: string;
   status: Status;
@@ -104,7 +111,9 @@ export interface Note extends PipelineFields {
   /** Written only: `research-retrieved-at`, when a Standard research last retrieved from the web (ISO, replaced each time). readNote leaves it unset. */
   researchRetrievedAt?: string;
 }
+/** `autoPreview` is write-only: the AI's longer preview, stored as an auto-written preview (never `manual`). */
 export type NotePatch = Partial<Note> & {
+  autoPreview?: string;
   /**
    * Written only: who wrote this `detail`. `result` (an AI result) records the hash when Detail was pure AI before, else clears it;
    * `rewrite` (a fresh rewrite) always records it; `follow-up` (a program step such as a chart) updates it only when it matched.

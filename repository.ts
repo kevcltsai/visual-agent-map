@@ -43,6 +43,8 @@ import {
   PREVIEW_MANUAL,
   readPreviewAutoHash,
   followedPreview,
+  cleanAutoPreview,
+  detailedPreviewKept,
   noteBody,
   normalizeBodyOrder,
   localizeHeadings
@@ -220,6 +222,19 @@ export interface BrokenTopic {
   noteCount: number;
 }
 const NOTE_CSS_CLASS = "visual-agent-map-node";
+/** The note's pending title suggestion from its frontmatter; nothing unless all three keys are non-empty text. */
+function readTitleSuggestion(fm: Record<string, unknown>): Pick<Note, "titleSuggestion"> {
+  const { "title-suggestion": title, "title-suggestion-reason": reason, "title-suggestion-for": forTitle } = fm;
+  return typeof title === "string" &&
+    title &&
+    typeof reason === "string" &&
+    reason &&
+    typeof forTitle === "string" &&
+    forTitle
+    ? { titleSuggestion: { title, reason, for: forTitle } }
+    : {};
+}
+
 /** Longest `last-error` stored in a note. */
 export const LAST_ERROR_LIMIT = 300;
 /** The shared AI writer gate refused the bytes being replaced (a Living Node, damaged markers): nothing was written. */
@@ -991,6 +1006,7 @@ export class Repository {
       detailFormatIssues: Array.isArray(fm["detail-format-issues"])
         ? fm["detail-format-issues"].filter((v): v is string => typeof v === "string")
         : [],
+      ...readTitleSuggestion(fm),
       lastError: text(fm["last-error"]),
       status: ["idea", "running", "completed", "error"].includes(normalized) ? (normalized as Status) : "idea",
       mapId: text(fm["agent-map-id"]),
@@ -1252,6 +1268,7 @@ export class Repository {
     if (Array.isArray(fm["agent-map-references"]))
       fm["agent-map-references"] = fm["agent-map-references"].map(value => localizeReference(String(value), language));
     fm.title = patch.title ?? noteTitle(content, fm, baseName(path).replace(/\.md$/, ""));
+    const oldSummary = typeof fm.summary === "string" ? fm.summary : "";
     for (const key of ["summary", "model", "status"] as const) if (patch[key] !== undefined) fm[key] = patch[key];
     if (patch.modelSource !== undefined) fm["model-source"] = patch.modelSource;
     if (patch.reasoning !== undefined) fm["reasoning-level"] = normalizeReasoningLevel(patch.reasoning);
@@ -1266,6 +1283,16 @@ export class Repository {
       patch.detailFormatIssues.length
         ? (fm["detail-format-issues"] = patch.detailFormatIssues)
         : delete fm["detail-format-issues"];
+    // `in`, not `!== undefined`: an explicit undefined removes the keys (undo of a research restores "no suggestion" this way).
+    if ("titleSuggestion" in patch) {
+      const suggestion = patch.titleSuggestion;
+      for (const [key, value] of [
+        ["title-suggestion", suggestion?.title],
+        ["title-suggestion-reason", suggestion?.reason],
+        ["title-suggestion-for", suggestion?.for]
+      ] as const)
+        value ? (fm[key] = value) : delete fm[key];
+    }
     // A completed write ends the failure it follows; running leaves it (a stopped run restores the old status).
     if (patch.lastError !== undefined) patch.lastError ? (fm["last-error"] = patch.lastError) : delete fm["last-error"];
     else if (patch.status === "completed") delete fm["last-error"];
@@ -1341,15 +1368,27 @@ export class Repository {
     } else if (patch.previewSection !== undefined) {
       body = replaceSection(body, previewHeading(language), patch.previewSection);
     } else if (patch.summary !== undefined && patch.summary.trim() && !isPlaceholder(patch.summary)) {
-      const result = followedPreview(
-        previewSection(body),
-        initialPreview(patch.summary, section(body, "Detail")),
-        readPreviewAutoHash(fm["preview-auto-hash"]),
-        fm["preview-initialized"] === true
-      );
-      if (result.preview !== null) body = replaceSection(body, previewHeading(language), result.preview);
-      fm["preview-auto-hash"] = result.hash;
-      fm["preview-initialized"] = true;
+      const hash = readPreviewAutoHash(fm["preview-auto-hash"]);
+      const detail = section(body, "Detail");
+      // The AI's longer preview is cleaned against the final Detail (after visual references merged); nothing left = the summary.
+      const ai = patch.autoPreview === undefined ? "" : cleanAutoPreview(patch.autoPreview, detail, patch.summary);
+      const image = initialPreview("", detail);
+      const auto = ai
+        ? [ai, /!\[/.test(ai) ? "" : image].filter(Boolean).join("\n\n")
+        : initialPreview(patch.summary, detail);
+      // A summary-only write does not flatten a more detailed auto preview.
+      if (
+        patch.detail === undefined &&
+        patch.autoPreview === undefined &&
+        detailedPreviewKept(previewSection(body), hash, oldSummary)
+      ) {
+        /* preview and hash stay */
+      } else {
+        const result = followedPreview(previewSection(body), auto, hash, fm["preview-initialized"] === true);
+        if (result.preview !== null) body = replaceSection(body, previewHeading(language), result.preview);
+        fm["preview-auto-hash"] = result.hash;
+        fm["preview-initialized"] = true;
+      }
     }
     if (patch.previewInitialized !== undefined) fm["preview-initialized"] = patch.previewInitialized;
     if (patch.previewAutoHash !== undefined)

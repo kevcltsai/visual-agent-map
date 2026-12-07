@@ -9,6 +9,7 @@ import type {
   PlanFigureReport
 } from "../../../ai/types";
 import { foldText, QUOTE_MAX, QUOTE_MIN } from "../../argument-map/source-proof";
+import { readTitleSuggestionReply } from "../../title-suggestion";
 import { t, type ContentLanguage, translateNote } from "../../../i18n";
 
 export function extractJsonObject(raw: string): string {
@@ -233,15 +234,19 @@ export function parseAiResult(
     detail?: unknown;
     suggestions?: unknown;
     visualReferences?: unknown;
+    preview?: unknown;
     argumentEvidence?: unknown;
     figures?: unknown;
+    titleSuggestion?: unknown;
   } = JSON.parse(extractJsonObject(cleaned)) as {
     summary?: unknown;
     detail?: unknown;
     suggestions?: unknown;
     visualReferences?: unknown;
+    preview?: unknown;
     argumentEvidence?: unknown;
     figures?: unknown;
+    titleSuggestion?: unknown;
   };
   if (typeof parsed.summary !== "string" || typeof parsed.detail !== "string")
     throw new Error(t("error.ai_reply_missing_summary_0", label));
@@ -283,16 +288,43 @@ export function parseAiResult(
         .filter(item => /^https?:\/\//i.test(item.imageUrl) && /^https?:\/\//i.test(item.sourceUrl))
         .slice(0, 6)
     : [];
+  const titleSuggestion = readTitleSuggestionReply(parsed.titleSuggestion);
   const result: AiResult = {
     summary: wikimediaThumbnails(truncateSummary(parsed.summary)),
     // Checked before anything is written: an unsafe mermaid block is kept as plain code, never rendered.
     detail: wikimediaThumbnails(neutralizeUnsafeMermaid(parsed.detail.trim())),
     suggestions,
     visualReferences,
+    ...(titleSuggestion ? { titleSuggestion } : {}),
+    // Optional: only non-empty text counts; absent, null, empty or any other type is no preview, never an error.
+    ...previewResult(parsed.preview),
     ...(argumentEvidenceNeedIds
       ? { argumentEvidence: parseArgumentEvidence(parsed.argumentEvidence, argumentEvidenceNeedIds) }
       : {}),
     ...(planFigureNames?.length ? { figures: parsePlanFigures(parsed.figures, planFigureNames) } : {})
   };
   return result;
+}
+
+/** The preview as one text: a string, or the `known` and `findings` parts of a new-findings update in that order. */
+function previewText(reply: unknown): string {
+  const { known, findings } = (reply && typeof reply === "object" ? reply : {}) as {
+    known?: unknown;
+    findings?: unknown;
+  };
+  return (typeof reply === "string" ? [reply] : [known, findings])
+    .map(part => (typeof part === "string" ? part.trim() : ""))
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+/** The optional preview: same Mermaid check as Detail; a throw or a bad value is no preview, never a failed reply. */
+function previewResult(reply: unknown): { preview?: string } {
+  const value = previewText(reply);
+  if (!value) return {};
+  try {
+    return { preview: wikimediaThumbnails(neutralizeUnsafeMermaid(value)) };
+  } catch {
+    return {};
+  }
 }

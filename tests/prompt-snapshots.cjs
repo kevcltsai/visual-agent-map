@@ -35,6 +35,8 @@ test('collect snapshots: AiTaskService general task prompt', async () => {
   for (const [language, tag] of LANGUAGES) {
     const ctx = { ...base, outputLanguage: language };
     await recordContext(`service.task-web.${tag}`, 'AiTaskService instructions: mode task, web research, visual auto', language, ctx);
+    // Packet 1-i: a plain research run carries titleCheck (a corrected claim-title may come back); no other case does.
+    await recordContext(`service.task-title-check.${tag}`, 'AiTaskService instructions: mode task, web research, titleCheck and notePreview as every plain research run has (title-check text after the step; optional titleSuggestion in the schema)', language, { ...ctx, notePreview: true, titleCheck: true });
     await recordContext(`service.task-web-visual-on.${tag}`, 'AiTaskService instructions: mode task, visual on', language, { ...ctx, visualMode: 'on' });
     await recordContext(`service.task-local-fast.${tag}`, 'AiTaskService instructions: mode task, local research, fast', language, { ...ctx, researchMode: 'local', researchDepth: 'fast' });
     // AI mode Quick (D-2026-10-228, 240): the Quick source-safety and knowledge texts replace the local research text; Standard prompts above are untouched.
@@ -151,6 +153,8 @@ test('collect snapshots: style combinations per step (safety net before the prom
         ['style-file-callouts-placed', withStyle(context, styles.calloutsPlaced), 'a note style file with callouts placed only']];
       for (const [name, variant, text] of variants) await recordContext(`service.${step}-${name}.${tag}`, `AiTaskService instructions: mode ${step} with ${text}`, language, variant);
     }
+    // Four-level preview: the opt-in notePreview flag adds the optional preview rule and schema field; the snapshots above carry no flag and stay as they were.
+    for (const step of ['task', 'synthesize', 'merge']) await recordContext(`service.${step}-note-preview.${tag}`, `AiTaskService instructions: mode ${step} with the notePreview opt-in (optional preview field)`, language, step === 'task' ? { ...ctx, notePreview: true } : { ...steps[step], notePreview: true });
     await recordContext(`claude.task-merge.${tag}`, 'AiTaskService instructions for Claude: mode merge, local', language, steps.merge, claude);
     await recordContext(`service.task-intermediate.${tag}`, 'AiTaskService instructions: mode task with intermediate detail', language, { ...ctx, intermediateDetail: true });
     await recordContext(`service.task-quick-count-repair.${tag}`, 'AiTaskService instructions: Quick AI mode research with count repair', language, { ...steps.quick, countRepair: true });

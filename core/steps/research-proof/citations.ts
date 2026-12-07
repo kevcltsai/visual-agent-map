@@ -22,11 +22,12 @@ export interface Cited {
 const INLINE_CODE = /`[^`\n]*`/g;
 // A bracket never starts inside a name, a label or a link target here. Every run that could scan to the end of a line without a match is bounded, so a very long line of brackets costs linear time.
 const WIKILINK = /\[\[([^[\]\n]{0,300})\]\]/g;
-const FOOTNOTE_MARK = /\[\^([^[\]\n]{1,100})\](?!:)/g;
+const FOOTNOTE_MARK = /\[\^([^[\]\n]{1,100})\](?![:：])/g;
 const INLINE_LINK = /\[(?:[^[\]\n]|\[[^[\]\n]*\])*\]\(\s*(<[^>\n[]{0,2000}>|[^)\s[]{0,2000})(?:\s[^)\n[]{0,1000})?\)/g;
 const REFERENCE_LINK = /\[((?:[^[\]\n]|\[[^[\]\n]*\])+)\]\[([^\]\n]*)\]/g;
-const SHORTCUT_LINK = /\[([^[\]\n^]+)\](?![[(:])/g;
-const DEFINITION = /^ {0,3}\[(\^?)([^\]\n]+)\]:[ \t]*(.*)$/;
+const SHORTCUT_LINK = /\[([^[\]\n^]+)\](?![[(:：])/g;
+/** A definition line: `[^label]: …` or `[label]: …`, the colon also full-width. */
+export const DEFINITION = /^ {0,3}\[(\^?)([^\]\n]+)\][:：][ \t]*(.*)$/;
 const label = (text: string): string => text.trim().replace(/\s+/g, " ").toLocaleLowerCase();
 
 /** The text of every definition, by `^label` (footnote) or `label` (reference); a definition runs over the indented lines after it. */
@@ -78,8 +79,6 @@ export interface NoteCitations {
   docs: string[];
   /** What the lines of part `chapter` (1 = summary, 2 = detail) holding `quote` cite. */
   of(chapter: number, quote: string): Cited;
-  /** The lines of the body that cite this address or document, as one text. */
-  citingText(source: { url?: string; path?: string }): string;
 }
 
 export interface CitationInput {
@@ -163,17 +162,7 @@ export function noteCitations(input: CitationInput): NoteCitations {
         docs: all.flatMap(item => item.docs),
         unresolved: all.some(item => item.unresolved)
       };
-    },
-    citingText: source =>
-      bodyLines
-        .flat()
-        .filter(line => {
-          const cited = citedIn(line);
-          return source.url
-            ? cited.urls.some(url => webUrlKey(url) === webUrlKey(source.url as string))
-            : cited.docs.includes(source.path ?? "");
-        })
-        .join("\n")
+    }
   };
 }
 

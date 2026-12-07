@@ -70,7 +70,7 @@ test('Standard: the writing call, one proof call; a clean proofread writes nothi
   assert.deepEqual(h.log.order, ['write', 'proof']);
   assert.equal(h.log.fix.length, 0);
   assert.equal(h.raw(), h.log.rawAtProof, 'a clean proofread leaves the file byte-identical to what the research wrote');
-  assert.deepEqual(JSON.parse(JSON.stringify(h.log.done[0].proof)), { fixed: 0, marked: 0, unreadable: 0, noSources: true });
+  assert.deepEqual(JSON.parse(JSON.stringify(h.log.done[0].proof)), { fixed: 0, marked: 0, unreadable: 0, dropped: 0, noSources: true });
   assert.equal((await h.note()).status, 'completed');
 });
 
@@ -364,7 +364,7 @@ test('sources: the standard layout, footnote definitions under the Sources headi
   const note = await h.note();
   assert.ok(note.detail.includes('built in 1503') && note.detail.includes(MARK));
   assert.ok(note.detail.includes(`[^1]: Tower survey：${SA}（來源未驗證）\n[^2]: Guild book：${SB}`), 'the sources section stays as written');
-  assert.deepEqual(proofOf(h), { fixed: 1, marked: 1, unreadable: 0, noSources: false });
+  assert.deepEqual(proofOf(h), { fixed: 1, marked: 1, unreadable: 0, dropped: 0, noSources: false });
 });
 
 test('sources: the same with one source unreadable: its sentence is not marked, the other still is checked, and the line counts it', async () => {
@@ -373,7 +373,7 @@ test('sources: the same with one source unreadable: its sentence is not marked, 
   const note = await h.note();
   assert.ok(note.detail.includes('built in 1503'), 'the sentence on the readable source was fixed');
   assert.ok(!note.detail.includes('could not be verified'), 'the sentence on the unreadable source is not marked');
-  assert.deepEqual(proofOf(h), { fixed: 1, marked: 0, unreadable: 1, noSources: false });
+  assert.deepEqual(proofOf(h), { fixed: 1, marked: 0, unreadable: 1, dropped: 0, noSources: false });
 });
 
 test('sources: a source only in the list at the end checks a sentence that cites nothing; unreadable, it does not', async () => {
@@ -385,7 +385,7 @@ test('sources: a source only in the list at the end checks a sentence that cites
   assert.ok((await read.note()).detail.includes(MARK));
   const down = await sourced({ detail, script, down: [SA] });
   await down.run();
-  assert.deepEqual(proofOf(down), { fixed: 0, marked: 0, unreadable: 1, noSources: true });
+  assert.deepEqual(proofOf(down), { fixed: 0, marked: 0, unreadable: 1, dropped: 0, noSources: true });
   assert.equal(down.raw(), down.log.rawAtProof);
 });
 
@@ -406,6 +406,21 @@ test('sources: a fact problem that names no source changes nothing; a contradict
   const free = await sourced({ detail: standard, script: { proof: () => proofReply(check({ kind: 'consistency', sources: [] })), fix: () => fixReply() } });
   await free.run();
   assert.ok((await free.note()).detail.includes('built in 1503'));
+});
+
+test('sources: a problem the program dropped for lack of evidence is counted, so the line cannot say no problems were found', async () => {
+  const h = await sourced({ detail: standard, script: { proof: () => proofReply(check({ sources: [] })), fix: () => fixReply() } });
+  await h.run();
+  assert.deepEqual(proofOf(h), { fixed: 0, marked: 0, unreadable: 0, dropped: 1, noSources: false });
+});
+
+test('sources: pages too long to send whole are cut: each counts as not checked, and with none read the line says there was nothing to check', async () => {
+  const h = await sourced({ detail: standard, script: { proof: () => proofReply(check({ sources: [SA] })), fix: () => fixReply() } });
+  h.host.proofPorts.pageFetch = () => async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: 'x'.repeat(120000) });
+  await h.run();
+  assert.deepEqual(JSON.parse(JSON.stringify(h.log.proof[0].input.sources.map(s => [s.status, s.text]))), [['cut', ''], ['cut', '']]);
+  assert.deepEqual(proofOf(h), { fixed: 0, marked: 0, unreadable: 2, dropped: 1, noSources: true });
+  assert.equal(h.log.fix.length, 0);
 });
 
 test('sources: a problem that names an address the program never read changes nothing', async () => {
@@ -452,7 +467,7 @@ test('sources: a footnote with two addresses is checked only when both were read
   const unseen = await sourced({ detail, script, allowed: [SA] });
   await unseen.run();
   assert.deepEqual([...unseen.asked], [SA], 'an address the writing run never saw is not fetched');
-  assert.deepEqual(proofOf(unseen), { fixed: 0, marked: 0, unreadable: 1, noSources: false });
+  assert.deepEqual(proofOf(unseen), { fixed: 0, marked: 0, unreadable: 1, dropped: 0, noSources: false });
 });
 
 test('sources: a sentence that cites a source only by its bare name is not checked on it', async () => {

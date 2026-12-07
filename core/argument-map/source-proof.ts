@@ -15,7 +15,7 @@ export const FETCH_TIMEOUT_MS = 15_000;
 /** `requestUrl` cannot cap a download, so size is judged afterwards: a larger body is not parsed. */
 export const MAX_PAGE_BYTES = 2 * 1024 * 1024;
 /** An HTML page with less visible text than this and no quote is treated as a script-rendered shell. */
-const SHELL_TEXT_MAX = 200;
+export const SHELL_TEXT_MAX = 200;
 
 export type NotFoundReason =
   | "rejected_url"

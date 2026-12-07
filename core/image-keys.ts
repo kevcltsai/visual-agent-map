@@ -31,8 +31,9 @@ function wikimediaKey(project: string, file: string): string {
 }
 
 // The destination: in angle brackets, or a run with one level of balanced parentheses (`F_(a).jpg`); an optional "title" or 'title'.
-const DESTINATION = String.raw`(<[^>\n]+>|(?:[^()\s]|\([^()\s]*\))+)(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?`;
-const EMBED = new RegExp(String.raw`!\[[^\]\n]*\]\(${DESTINATION}\)`, "g");
+// The runs that could scan to the end of a line without a match (alt text, angle brackets, wiki names) are bounded, so a very long line costs linear time.
+const DESTINATION = String.raw`(<[^>\n]{1,1000}>|(?:[^()\s]|\([^()\s]*\))+)(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?`;
+const EMBED = new RegExp(String.raw`!\[[^\]\n]{0,500}\]\(${DESTINATION}\)`, "g");
 /** A line that is one image embed and nothing else (a callout's `>` prefix allowed). */
 const EMBED_LINE = new RegExp(String.raw`^\s*(?:>\s*)*!\[[^\]\n]*\]\(${DESTINATION}\)\s*$`);
 /** A note's Preview section (its callout does not count as an image the note already has). */
@@ -76,7 +77,8 @@ export function imageKeysIn(markdown: string, options: ScanOptions = {}): Set<st
 }
 
 const PICTURE_EXTENSION = /\.(?:png|jpe?g|gif|webp|svg|avif|bmp)$/i;
-const WIKI_EMBED = /!\[\[([^\]\n|]+)(?:\|[^\]\n]*)?\]\]/g;
+// `![[a.png\|300]]` is the form inside a table: the bar is escaped.
+const WIKI_EMBED = /!\[\[((?:[^\]\n|\\]|\\(?!\|)){1,300})(?:\\?\|[^\]\n]{0,300})?\]\]/g;
 const INLINE_CODE = /`[^`\n]*`/g;
 
 /** The picture file a local link names (decoded, no `#heading`, no `?query`), or undefined when it is not a picture file. */

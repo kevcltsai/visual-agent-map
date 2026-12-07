@@ -10,7 +10,7 @@ const { researchProofLine, setUiLanguage } = loadSource('export { researchProofL
 const { ResearchProgressStore } = S.load('experiences/visual-map/research-progress.ts');
 const read = file => fs.readFileSync(require('node:path').join(__dirname, '..', file), 'utf8');
 
-const o = (over = {}) => ({ fixed: 0, marked: 0, unreadable: 0, noSources: false, ...over });
+const o = (over = {}) => ({ fixed: 0, marked: 0, unreadable: 0, dropped: 0, noSources: false, ...over });
 const skip = (phase, reason, over = {}) => o({ skipped: { phase, reason }, ...over });
 
 test('single card lines, zh-TW: every outcome', () => {
@@ -31,6 +31,18 @@ test('single card lines, zh-TW: every outcome', () => {
   assert.equal(line(skip('fix', 'locked', { fixed: 3, marked: 2 })), '校對發現問題，但沒有修正（筆記在校對期間被鎖定），筆記已保留');
   for (const reason of ['failed', 'timeout', 'stopped', 'bad_reply', 'budget', 'edited', 'locked', 'gone', 'refused'])
     assert.ok(line(skip('proof', reason)).startsWith('未校對（') && !/ui\./.test(line(skip('proof', reason))), reason);
+});
+
+test('dropped problems: the line never says no problems were found', () => {
+  setUiLanguage('zh-TW');
+  assert.equal(researchProofLine([o({ dropped: 1 })]), '校對：1 處疑似問題因證據不足未更動');
+  assert.equal(researchProofLine([o({ dropped: 1, unreadable: 2 })]), '校對：2 個來源沒有核對到，1 處疑似問題因證據不足未更動');
+  assert.equal(researchProofLine([o({ dropped: 1 }), o({ dropped: 2 }), o()]), '校對：3 處疑似問題因證據不足未更動');
+  setUiLanguage('en');
+  assert.equal(researchProofLine([o({ dropped: 2 })]), 'Proofread: 2 suspected problems were left unchanged for lack of evidence');
+  setUiLanguage('zh-CN');
+  assert.equal(researchProofLine([o({ dropped: 2 })]), '校对：2 处疑似问题因证据不足未更改');
+  setUiLanguage('zh-TW');
 });
 
 test('single card lines, en and zh-CN exist and read as one sentence', () => {
@@ -154,7 +166,7 @@ test('multi-select and 全部研究 research: the notice carries the proof line,
   let web;
   await h.view.startMultiResearch({ requirements: '', ...h.request, imageSearch: false }, undefined, settled => { web = settled; }, undefined, undefined, undefined, [h.node.id]);
   await until(() => web);
-  assert.deepEqual(JSON.parse(JSON.stringify(web.proof)), [{ fixed: 1, marked: 0, unreadable: 0, noSources: true }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(web.proof)), [{ fixed: 1, marked: 0, unreadable: 0, dropped: 0, noSources: true }]);
   const notice = h.log.notices.join('\n');
   assert.match(notice, /Proofread: 1 fixed, no source to check against, so only contradictions and fluency were checked/);
 });

@@ -4,20 +4,20 @@ import {
   fetchWithTimeout,
   header,
   MAX_PAGE_BYTES,
-  numbersIn,
+  SHELL_TEXT_MAX,
   TIMED_OUT,
   type FetchPage
 } from "../../argument-map/source-proof";
 import { webUrlKey } from "../../web-sources";
 import type { NoteCitations } from "./citations";
 
-/** At most this many pages are fetched for one proofread, and their text together is cut to this many characters. */
+/** At most this many pages are fetched for one proofread. Their whole texts together fit this many characters, and what the documents leave of {@link PROOF_REFERENCE_CHARS}. */
 export const PROOF_MAX_PAGES = 8;
 export const PROOF_PAGE_CHARS = 60_000;
-/** The cited local reference documents are passed as text, together within this many characters. */
+/** The cited local reference documents are passed as whole texts, together within this many characters. */
 export const PROOF_REFERENCE_CHARS = 40_000;
 
-/** read: the whole text is here; cut: only the paragraphs that matter are here; unreadable: no text (not fetched, not allowed, failed, too large, not text). */
+/** read: the whole text is here; cut: too long for the budget, no text is sent; unreadable: no text (not fetched, not allowed, failed, too large, not text, no real content). */
 export type ProofSourceStatus = "read" | "cut" | "unreadable";
 export interface ProofSource {
   id: string;
@@ -41,39 +41,26 @@ export interface ProofSourceInput {
   timeoutMs?: number;
 }
 
-/** The first `share` characters worth keeping: paragraphs sharing a number or a name with the citing text first, in page order. */
-function relevantPart(text: string, cites: string, share: number): string {
-  const names = cites.match(/[A-Z][\p{L}\p{N}-]{2,}|「[^」\n]{2,20}」/gu) ?? [];
-  const tokens = [...new Set([...numbersIn(cites), ...names])];
-  const paragraphs = text
-    .split(/\n+/)
-    .map((paragraph, at) => ({ at, paragraph: paragraph.trim() }))
-    .filter(item => item.paragraph);
-  const scored = paragraphs
-    .map(item => ({ ...item, score: tokens.filter(token => item.paragraph.includes(token)).length }))
-    .filter(item => item.score > 0)
-    .sort((a, b) => b.score - a.score || a.at - b.at);
-  const kept: typeof scored = [];
-  let used = 0;
-  for (const item of scored) {
-    if (used + item.paragraph.length > share) continue;
-    kept.push(item);
-    used += item.paragraph.length + 1;
-  }
-  const picked = kept.sort((a, b) => a.at - b.at).map(item => item.paragraph);
-  return (picked.length ? picked.join("\n") : text).slice(0, share);
-}
+/** Spaces and blank lines collapsed, so the budget counts text and not layout. */
+const squeeze = (text: string): string =>
+  text
+    .replace(/[ \t]+/g, " ")
+    .replace(/ ?\n\s*/g, "\n")
+    .trim();
 
-/** Splits `budget` characters over the texts: a short one keeps all it has, the rest share what is left. */
-function shares(lengths: readonly number[], budget: number): number[] {
-  const order = lengths.map((length, at) => ({ length, at })).sort((a, b) => a.length - b.length);
-  const out = new Array<number>(lengths.length).fill(0);
+/** Which of `texts` are kept whole: the shortest first, while they fit `budget` together. The others are not sent. */
+function fit(texts: readonly string[], budget: number): boolean[] {
+  const whole = texts.map(() => false);
   let left = budget;
-  order.forEach((item, rank) => {
-    out[item.at] = Math.min(item.length, Math.floor(left / (order.length - rank)));
-    left -= out[item.at];
-  });
-  return out;
+  texts
+    .map((text, at) => ({ length: text.length, at }))
+    .sort((a, b) => a.length - b.length)
+    .forEach(({ length, at }) => {
+      if (length > left) return;
+      left -= length;
+      whole[at] = true;
+    });
+  return whole;
 }
 
 /** The page text of one https address through `fetch` (a transport that reports the final address, such as `createPageFetch`), or why not. */
@@ -97,9 +84,11 @@ async function readPage(url: string, input: ProofSourceInput): Promise<string | 
   if ((response.arrayBuffer?.byteLength ?? response.text.length) > MAX_PAGE_BYTES) return undefined;
   const type = header(response.headers, "content-type").toLowerCase();
   const html = type === "" || type.includes("text/html") || type.includes("application/xhtml");
-  if (!html && !type.includes("text/plain")) return undefined;
+  if (!html && !type.includes("text/plain") && !type.includes("text/markdown")) return undefined;
   try {
-    return (html ? input.parseHtml(response.text) : response.text).replace(/[ \t]+/g, " ").trim() || undefined;
+    const text = squeeze(html ? input.parseHtml(response.text) : response.text);
+    // An HTML page with no real content (a script shell, "enable JavaScript") is not a page that was read.
+    return !text || (html && text.length < SHELL_TEXT_MAX) ? undefined : text;
   } catch {
     return undefined;
   }
@@ -109,9 +98,10 @@ async function readPage(url: string, input: ProofSourceInput): Promise<string | 
  * The sources a proofread may read, fetched by the program (the proofreader never holds a web tool). A web page is fetched only when
  * the note lists it (anywhere: body, footnote definitions, source list) AND the writing run opened it, got it from its search or was given it, and it is https with an allowed host
  * (`allowedUrl`: no credentials, local or private address literal); at most {@link PROOF_MAX_PAGES}, the ones the body cites first.
- * Every other listed address is listed `unreadable` (never fetched). Page text is cut to {@link PROOF_PAGE_CHARS} together; a page over its
- * share keeps the paragraphs that share a number or a name with the sentences citing it and is `cut`. A local document the note links to is passed
- * as text within {@link PROOF_REFERENCE_CHARS}. Never throws.
+ * Every other listed address is listed `unreadable` (never fetched). A local document the note links to is passed whole within
+ * {@link PROOF_REFERENCE_CHARS}, the shortest first; whole pages then fit {@link PROOF_PAGE_CHARS} and what the documents left, the
+ * shortest first. A document or page that does not fit is `cut` and nothing of it is sent: a part of a text can never back a change or
+ * a mark, and the completion line counts it as not checked. Never throws.
  *
  * `fetch` must be a transport that refuses private addresses at connect time, checks every redirect hop and reports the final address
  * (`createPageFetch`, experiences/visual-map/page-transport.ts); Obsidian's `requestUrl` is not one (it follows redirects itself and
@@ -121,7 +111,7 @@ async function readPage(url: string, input: ProofSourceInput): Promise<string | 
 export async function fetchProofSources(input: ProofSourceInput): Promise<ProofSource[]> {
   const allowed = new Set(input.allowed.map(webUrlKey));
   const sources: ProofSource[] = [];
-  const pages: { source: ProofSource; text: string; cites: string }[] = [];
+  const pages: { source: ProofSource; text: string }[] = [];
   const fetchable: ProofSource[] = [];
   for (const url of input.citations.urls) {
     const source: ProofSource = { id: `S${sources.length + 1}`, url, status: "unreadable", text: "" };
@@ -138,36 +128,35 @@ export async function fetchProofSources(input: ProofSourceInput): Promise<ProofS
     fetchable.map(async source => {
       if (input.signal?.aborted) return;
       const text = await readPage(source.url as string, input);
-      if (text)
-        pages.push({
-          source,
-          text,
-          cites: input.citations.citingText(source)
-        });
+      if (text) pages.push({ source, text });
     })
   );
-  const given = shares(
-    pages.map(page => page.text.length),
-    PROOF_PAGE_CHARS
-  );
-  pages.forEach((page, at) => {
-    const whole = given[at] >= page.text.length;
-    page.source.status = whole ? "read" : "cut";
-    page.source.text = whole ? page.text : relevantPart(page.text, page.cites, given[at]);
-  });
-  const documents = (input.documents ?? []).filter(document => input.citations.docs.includes(document.path));
-  const kept = shares(
-    documents.map(document => document.content.length),
+  const documents = (input.documents ?? [])
+    .filter(document => input.citations.docs.includes(document.path))
+    .map(document => ({ path: document.path, text: squeeze(document.content) }));
+  const kept = fit(
+    documents.map(document => document.text),
     PROOF_REFERENCE_CHARS
   );
-  documents.forEach((document, at) => {
-    const whole = kept[at] >= document.content.length;
+  const left = documents.reduce(
+    (sum, document, at) => sum - (kept[at] ? document.text.length : 0),
+    PROOF_REFERENCE_CHARS
+  );
+  const given = fit(
+    pages.map(page => page.text),
+    PROOF_PAGE_CHARS + left
+  );
+  pages.forEach((page, at) => {
+    page.source.status = given[at] ? "read" : "cut";
+    page.source.text = given[at] ? page.text : "";
+  });
+  documents.forEach((document, at) =>
     sources.push({
       id: `S${sources.length + 1}`,
       path: document.path,
-      status: whole ? "read" : "cut",
-      text: whole ? document.content : relevantPart(document.content, input.citations.citingText(document), kept[at])
-    });
-  });
+      status: kept[at] ? "read" : "cut",
+      text: kept[at] ? document.text : ""
+    })
+  );
   return sources;
 }

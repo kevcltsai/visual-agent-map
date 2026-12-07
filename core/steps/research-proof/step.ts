@@ -15,7 +15,8 @@ import {
   type AiVerdict,
   type RawAiProof
 } from "../../book-pipeline/ai-proof";
-import { stripImageLines } from "../../book-pipeline/image-slots";
+import { SOURCE_LINE, stripImageLines } from "../../book-pipeline/image-slots";
+import { safeHref } from "../../book-pipeline/proof";
 import { singleLine } from "../../book-pipeline/text";
 import { withoutFullText } from "../../full-text";
 import { stepEffort } from "../../provider-step-runner";
@@ -24,7 +25,7 @@ import { AI_BOOK_PROOF_SCHEMA, parseAiProof } from "../book-pipeline/ai-proof";
 import { parseAiFix } from "../book-pipeline/ai-fix";
 import { fail, languageInstruction, overBudget, type BookStepBase } from "../book-pipeline/base";
 import { planFailMessage } from "../book-pipeline/run";
-import { sourcesOf, type NoteCitations } from "./citations";
+import { DEFINITION, sourcesOf, type NoteCitations } from "./citations";
 import type { ProofSource } from "./sources";
 import fixEn from "./fix.en.md";
 import fixZh from "./fix.zh.md";
@@ -49,12 +50,16 @@ const isSystemHeading = (name: string, sources: boolean): boolean =>
   isResearchNotesHeading(name) ||
   (!sources && isNewSourcesHeading(name));
 
-/** The prose of `text`: no code, picture lines, full-text blocks, update log or research notes; `sources` keeps the sources sections too. */
+/**
+ * The prose of `text`: no code, picture lines, the credit line under a picture, full-text blocks, update log or research notes;
+ * `sources` keeps the sources sections too, and the footnote definitions (with their continuation lines) inside the skipped sections.
+ */
 function prose(text: string, sources: boolean): string {
   const lines = withoutFullText(text).replace(/\r\n?/g, "\n").split("\n");
   const code = fencedLines(lines);
   const kept: string[] = [];
   let skip = 0;
+  let definition = false;
   lines.forEach((line, at) => {
     if (code[at]) return;
     const heading = HEADING.exec(line);
@@ -62,7 +67,12 @@ function prose(text: string, sources: boolean): string {
       if (skip && heading[1].length <= skip) skip = 0;
       if (!skip && isSystemHeading(heading[2], sources)) skip = heading[1].length;
     }
-    if (!skip && !ONLY_PICTURE.test(line)) kept.push(line);
+    const continues = definition && /^[ \t]+\S/.test(line);
+    definition = DEFINITION.test(line) || continues || (definition && !line.trim());
+    // The image step writes a picture, its caption and a credit line one under the other; the credit is the picture's, not a source of a fact.
+    const credit = SOURCE_LINE.test(line) && ONLY_PICTURE.test(lines[at - 2] ?? "") && !!lines[at - 1]?.trim();
+    if (credit || ONLY_PICTURE.test(line)) return;
+    if (!skip || (sources && definition && line.trim())) kept.push(line);
   });
   return stripImageLines(kept.join("\n")).trim();
 }
@@ -141,8 +151,10 @@ export interface NoteProof {
   targets: AiFixTarget[];
   /** Sentences the program may mark: unverifiable facts, numbers and citations, only on positive evidence. */
   unverifiable: AiCheck[];
-  /** Sources that were unreadable (not fetched, not allowed, failed, over the limit or not text). */
+  /** Sources not read completely (unreadable: not fetched, not allowed, failed, over the limit, not text or no content; cut: too long to send). */
   unreadable: number;
+  /** Problems the proofreader reported that the program dropped for lack of evidence (a source not read completely, not named, not resolved). */
+  dropped: number;
 }
 
 const LINK_IN_QUOTE = /\[|\]\(|https?:\/\//;
@@ -154,6 +166,7 @@ const LINK_IN_QUOTE = /\[|\]\(|https?:\/\//;
  *   (at least one), or it cites nothing and the note has sources and all of them were read completely. Else it is not_checked.
  * - problem is kept (the sentence may be changed) only when the reply names at least one source and every source it names, and every
  *   citation of the sentence (resolved), was read completely; a cut source never backs a mark or a change. Else it is not_checked.
+ *   A name is a source's id (S1, S2, …) or its address (compared in the form `safeHref` gives); a name that matches no source blocks.
  */
 export function reviewNoteProof(
   raw: RawAiProof,
@@ -161,10 +174,15 @@ export function reviewNoteProof(
   sources: readonly ProofSource[],
   citations: NoteCitations
 ): NoteProof {
-  const review = reviewAiProof(raw, { body: [...parts], kinds: AI_NOTE_CHECK_KINDS });
+  const review = reviewAiProof(raw, {
+    body: [...parts],
+    kinds: AI_NOTE_CHECK_KINDS,
+    keepName: name => safeHref(name) ?? (name.trim() || undefined)
+  });
   const kept: { check: AiCheck; verdict: NoteVerdict }[] = [];
   let facts = 0;
   let fluency = 0;
+  let dropped = 0;
   for (const check of review.checks) {
     if (check.kind === "fluency") {
       if (check.verdict === "problem" && ++fluency <= NOTE_PROOF_MAX_FLUENCY) kept.push({ check, verdict: "problem" });
@@ -176,8 +194,11 @@ export function reviewNoteProof(
       const cited = citations.of(check.chapter ?? 1, check.quote);
       const resolved = sourcesOf(cited, sources);
       const backs = (source: ProofSource | undefined): boolean => source?.status === "read";
-      const named = check.sources.map(address =>
-        sources.find(source => !!source.url && webUrlKey(source.url) === webUrlKey(address))
+      const named = check.sources.map(name =>
+        sources.find(
+          source =>
+            source.id === name || (!!source.url && webUrlKey(safeHref(source.url) ?? source.url) === webUrlKey(name))
+        )
       );
       const evidence =
         !cited.unresolved &&
@@ -185,7 +206,10 @@ export function reviewNoteProof(
         (verdict === "problem"
           ? named.length > 0 && named.every(backs)
           : resolved.length > 0 || (sources.length > 0 && sources.every(source => source.status === "read")));
-      if (!evidence) verdict = "not_checked";
+      if (!evidence) {
+        if (verdict === "problem") dropped++;
+        verdict = "not_checked";
+      }
     }
     kept.push({ check, verdict });
   }
@@ -196,7 +220,8 @@ export function reviewNoteProof(
     unverifiable: kept
       .filter(item => item.verdict === "unverifiable" && item.check.kind !== "consistency")
       .map(item => item.check),
-    unreadable: sources.filter(source => source.status === "unreadable").length
+    unreadable: sources.filter(source => source.status !== "read").length,
+    dropped
   };
 }
 
@@ -303,8 +328,9 @@ export async function runNoteFix(aiCalls: AiCalls, request: NoteFixRequest, run:
   );
 }
 
-const PICTURE = /!\[\[[^\]\n]*\]\]|!\[[^\]\n]*\]\([^)\n]*\)/g;
-const LINKS = /\[\[[^\]\n]*\]\]|\[[^\]\n]*\]\([^)\n]*\)|https?:\/\/[^\s<>)\]]+/g;
+// Every run that could scan to the end of a line without a match is bounded, so a very long line of brackets costs linear time.
+const PICTURE = /!\[\[[^\]\n]{0,300}\]\]|!\[[^\]\n]{0,300}\]\([^)\n]{0,1000}\)/g;
+const LINKS = /\[\[[^\]\n]{0,300}\]\]|\[[^\]\n]{0,300}\]\([^)\n]{0,1000}\)|https?:\/\/[^\s<>)\]]+/g;
 const tokens = (text: string): string => JSON.stringify([text.match(PICTURE) ?? [], text.match(LINKS) ?? []]);
 
 /** `text` with the marker after the one place `quote` stands, or undefined: not exactly once, already marked, or the marker would touch a link or picture. */

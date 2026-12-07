@@ -2453,6 +2453,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.proof_fixed_0": "修正 {0} 處",
   "ui.proof_marked_0": "{0} 處無法查證已標示",
   "ui.proof_unreadable_0": "{0} 個來源沒有核對到",
+  "ui.proof_dropped_0": "{0} 處疑似問題因證據不足未更動",
   "ui.proof_no_sources": "沒有可核對的來源，只檢查前後矛盾與通順",
   "ui.proof_batch_no_sources_0": "{0} 張沒有可核對的來源，只檢查前後矛盾與通順",
   "ui.proof_skipped_0": "未校對（{0}），筆記已保留",

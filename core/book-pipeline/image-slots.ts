@@ -754,7 +754,7 @@ export function latestSlotsRecord(detail: string): SlotsRecord | undefined {
 
 const IMAGE_IN_LINE = /!\[[^\]\n]*\]\((https:\/\/[^)\s]+)\)/g;
 /** The source line the fill writes under a caption (its label in the three note languages). */
-const SOURCE_LINE = /^(?:來源|来源|Source)[:：][ \t]*\S/;
+export const SOURCE_LINE = /^(?:來源|来源|Source)[:：][ \t]*\S/;
 const IMAGE_ONLY_LINE = /^[ \t]*!\[[^\]\n]*\]\(https:\/\/[^)\s]+\)[ \t]*\r?$/;
 
 /**

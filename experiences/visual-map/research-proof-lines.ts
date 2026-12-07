@@ -18,6 +18,7 @@ export function researchProofLine(outcomes: readonly ResearchProofOutcome[]): st
       ...(one.fixed ? [t("ui.proof_fixed_0", one.fixed)] : []),
       ...(one.marked ? [t("ui.proof_marked_0", one.marked)] : []),
       ...(one.unreadable ? [t("ui.proof_unreadable_0", one.unreadable)] : []),
+      ...(one.dropped ? [t("ui.proof_dropped_0", one.dropped)] : []),
       ...(one.noSources ? [t("ui.proof_no_sources")] : [])
     ];
     return t("ui.proof_prefix_0", parts.length ? parts.join(join) : t("ui.proof_clean"));
@@ -27,6 +28,7 @@ export function researchProofLine(outcomes: readonly ResearchProofOutcome[]): st
   const fixed = sum(outcome => (outcome.skipped ? 0 : outcome.fixed));
   const marked = sum(outcome => (outcome.skipped ? 0 : outcome.marked));
   const unreadable = sum(outcome => outcome.unreadable);
+  const dropped = sum(outcome => outcome.dropped);
   const noSources = outcomes.filter(outcome => outcome.noSources).length;
   const notProofread = outcomes.filter(outcome => outcome.skipped?.phase === "proof").length;
   const notFixed = outcomes.filter(outcome => outcome.skipped?.phase === "fix").length;
@@ -34,6 +36,7 @@ export function researchProofLine(outcomes: readonly ResearchProofOutcome[]): st
     ...(fixed ? [t("ui.proof_fixed_0", fixed)] : []),
     ...(marked ? [t("ui.proof_marked_0", marked)] : []),
     ...(unreadable ? [t("ui.proof_unreadable_0", unreadable)] : []),
+    ...(dropped ? [t("ui.proof_dropped_0", dropped)] : []),
     ...(noSources ? [t("ui.proof_batch_no_sources_0", noSources)] : []),
     ...(notProofread ? [t("ui.proof_batch_skipped_0", notProofread)] : []),
     ...(notFixed ? [t("ui.proof_batch_unfixed_0", notFixed)] : [])

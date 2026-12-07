@@ -105,6 +105,8 @@ export interface AiReviewInput {
   maxItems?: number;
   /** The kinds a check may have; the book's four when absent. */
   kinds?: readonly string[];
+  /** What a name in a check's `sources` is kept as (undefined: dropped); `safeHref` (https addresses only) when absent. */
+  keepName?: (name: string) => string | undefined;
 }
 
 const oneOf = <T extends string>(list: readonly T[], value: string): value is T =>
@@ -169,7 +171,7 @@ export function reviewAiProof(raw: RawAiProof, input: AiReviewInput): AiProofRev
     const why = oneOf(AI_UNFIXABLE_WHY, entry.why) ? entry.why : undefined;
     const sources: string[] = [];
     for (const source of entry.sources) {
-      const href = safeHref(source);
+      const href = (input.keepName ?? safeHref)(source);
       if (!href || sources.includes(href)) continue;
       if (input.allowedSources && !allowed.has(href)) continue;
       if (opened && !opened.has(href)) continue;

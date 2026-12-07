@@ -1398,7 +1398,7 @@ export class TopicRuns {
     written: (after: Note) => void;
   }): Promise<ResearchProofOutcome> {
     const { path, saved, result, context, options, controller, ports, record } = input;
-    const outcome: ResearchProofOutcome = { fixed: 0, marked: 0, unreadable: 0, noSources: false };
+    const outcome: ResearchProofOutcome = { fixed: 0, marked: 0, unreadable: 0, dropped: 0, noSources: false };
     const limit = ports.timeoutMs();
     const deadline = Date.now() + limit;
     const own = this.stopWindow(controller, limit);
@@ -1446,7 +1446,8 @@ export class TopicRuns {
       );
       const proof = await watch(runNoteProof(aiCalls, { ...request, parts, sources, citations }, run()));
       outcome.unreadable = proof.unreadable;
-      outcome.noSources = !sources.some(source => source.status !== "unreadable");
+      outcome.dropped = proof.dropped;
+      outcome.noSources = !sources.some(source => source.status === "read");
       if (!proof.targets.length && !proof.unverifiable.length) return outcome;
       phase = "fix";
       const edits = proof.targets.length

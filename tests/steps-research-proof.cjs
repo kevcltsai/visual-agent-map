@@ -43,14 +43,6 @@ test('a transport that does not report the final address is unreadable; a redire
   assert.equal((await sourcesMod.fetchProofSources({ citations: cite(texts), allowed: ['https://e.org/a'], fetch: plainHttp, parseHtml: x => x }))[0].status, 'unreadable');
 });
 
-test('a long page is cut to the paragraphs sharing a number with the citing sentence', async () => {
-  const page = Array.from({ length: 200 }, (_, i) => `Filler paragraph ${i} ${'x'.repeat(400)}`).concat('It was built in 1503 by Leonardo.').join('\n');
-  const fetch = async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: page });
-  const [source] = await sourcesMod.fetchProofSources({ citations: cite(['Built in 1503 [a](https://example.org/a).']), allowed: ['https://example.org/a'], fetch, parseHtml: x => x });
-  assert.equal(source.status, 'cut');
-  assert.ok(source.text.includes('built in 1503') && source.text.length <= sourcesMod.PROOF_PAGE_CHARS);
-});
-
 test('a problem on a sentence citing an unreadable source is not checked, not a problem, and is never marked or fixed', () => {
   const quote = 'It was built in 1503.';
   const parts = ['', `${quote} [a](https://example.org/a)\n\nTwo plus two is five.`];
@@ -201,4 +193,122 @@ test('pictureLinksIn: a local picture needs a picture extension and an existing 
   assert.deepEqual(links('![x](data:image/png;base64,AAAA)'), { local: false, web: ['data:image/png;base64,AAAA'] });
   assert.deepEqual(links('`![x](x.jpg)` and\n> ```\n> ![x](x.jpg)\n> ```'), { local: false, web: [] });
   assert.deepEqual(links('![x](https://u.org/F_(a).jpg)'), { local: false, web: ['https://u.org/F_(a).jpg'] });
+});
+
+// ---- Review fixes: shell pages, definitions in skipped sections, honest counts, whole pages, ids, bounded patterns ------------------
+const pagesOf = async (lengths, over = {}) => {
+  const urls = lengths.map((_, i) => `https://example.org/p${i}`);
+  const text = urls.map((url, i) => `Claim ${i}. [a](${url})`).join('\n\n');
+  const fetch = async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: 'x'.repeat(lengths[urls.indexOf(request.url)]) });
+  return sourcesMod.fetchProofSources({ citations: cite(['', text]), allowed: urls, fetch, parseHtml: x => x, ...over });
+};
+const readCount = async (lengths, over) => (await pagesOf(lengths, over)).filter(source => source.status === 'read').length;
+
+test('a page without real content (under 200 visible characters of HTML) is unreadable; plain text and a real page are read', async () => {
+  const fetchOf = (type, body) => async request => ({ status: 200, url: request.url, headers: { 'content-type': type }, text: body });
+  const sourcesOf = (type, body) => sourcesMod.fetchProofSources({ citations: cite(['See [a](https://e.org/a).']), allowed: ['https://e.org/a'], fetch: fetchOf(type, body), parseHtml: x => x });
+  assert.equal((await sourcesOf('text/html', 'Please enable JavaScript to continue.'))[0].status, 'unreadable');
+  assert.equal((await sourcesOf('text/html', `  ${'word '.repeat(30)}\n\n\n  `))[0].status, 'unreadable', 'blank space does not count');
+  assert.equal((await sourcesOf('text/html', 'word '.repeat(60)))[0].status, 'read');
+  assert.equal((await sourcesOf('text/plain', 'short note'))[0].status, 'read');
+  assert.equal((await sourcesOf('text/markdown; charset=utf-8', '# Title\n\nshort note'))[0].status, 'read', 'markdown is plain text');
+  assert.equal((await sourcesOf('application/pdf', 'short note'))[0].status, 'unreadable');
+  assert.equal(load('core/argument-map/source-proof.ts').SHELL_TEXT_MAX, 200);
+});
+
+test('footnote definitions after the update log or the research notes stay; the log text stays out', () => {
+  const text = 'Body.[^1][^2]\n\n### Update log\n\n- 2026-12-07 wrote it\n\n[^1]: Survey: https://example.org/a\n    second line https://example.org/b\n- 2026-12-08 more\n\n### Research notes\n\nA note.\n\n[^2]: https://example.org/c\n';
+  const kept = step.noteSourceText(text);
+  assert.ok(kept.includes('[^1]: Survey: https://example.org/a\n    second line https://example.org/b') && kept.includes('[^2]: https://example.org/c'));
+  assert.ok(!/wrote it|more|A note/.test(kept));
+  assert.ok(!/example\.org/.test(step.proofBody(text)));
+  const all = noteCitations({ parts: [step.proofBody(text)], notes: [kept], lookup: [kept], documents: [] });
+  assert.deepEqual(plain(all.urls).sort(), ['https://example.org/a', 'https://example.org/b', 'https://example.org/c']);
+});
+
+test('whole pages get the budget, shortest first; a page that does not fit is cut and nothing of it is sent', async () => {
+  assert.equal(await readCount(Array(8).fill(8000)), 8);
+  assert.equal(await readCount(Array(3).fill(25000)), 3);
+  assert.equal(await readCount([4000, 6000, 9000, 12000, 15000, 18000, 40000, 90000]), 6);
+  assert.equal(await readCount([70000]), 1);
+  const [big, small] = await pagesOf([120000, 5000]);
+  assert.deepEqual(plain([big.status, big.text, small.status, small.text.length]), ['cut', '', 'read', 5000]);
+  const [spaced] = await pagesOf([10], { fetch: async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: `a${' \t '.repeat(5000)}\n\n\n\n${' \n'.repeat(5000)}b` }) });
+  assert.equal(spaced.text, 'a\nb', 'spaces and blank lines are collapsed before measuring');
+});
+
+test('local documents are packed the same way; pages use what the documents leave of the combined budget', async () => {
+  const documents = [{ path: 'R/a.md', content: 'a'.repeat(30000) }, { path: 'R/b.md', content: 'b'.repeat(30000) }, { path: 'R/c.md', content: 'c'.repeat(100) }];
+  const text = ['', '[[a]] [[b]] [[c]] [p](https://example.org/p0)'];
+  const fetch = async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: 'x'.repeat(65000) });
+  const sources = await sourcesMod.fetchProofSources({ citations: cite(text, documents.map(d => d.path)), allowed: ['https://example.org/p0'], fetch, parseHtml: x => x, documents });
+  assert.deepEqual(plain(sources.map(s => [s.status, s.text.length])), [['read', 65000], ['read', 30000], ['cut', 0], ['read', 100]]);
+});
+
+test('a full prompt with the largest source budget, also in Chinese, stays inside the step limit', () => {
+  const zhText = '工'.repeat(sourcesMod.PROOF_PAGE_CHARS + sourcesMod.PROOF_REFERENCE_CHARS);
+  const note = '塔建於1530年，由行會出資興建。\n'.repeat(500);
+  const request = { parts: ['摘要。', note], sources: [{ id: 'S1', url: 'https://e.org/a', status: 'read', text: zhText }], citations: cite(['', note]), language: 'zh-TW', model: 'm', reasoning: 'low' };
+  const prompt = step.noteProofStep.render(request);
+  assert.doesNotThrow(() => step.noteProofStep.policy(prompt, request));
+});
+
+test('the completion counts: every source not read completely, dropped problems, no source read completely', () => {
+  const parts = ['', `Built in 1530. [a](${A})\n\nTwo. [b](${B})`];
+  const sources = [status(A, 'cut'), status(B, 'read')];
+  const proof = step.reviewNoteProof({ checks: [raw({ quote: 'Built in 1530.', sources: [A] }), raw({ id: 'C2', quote: 'Two.', sources: [] })], prior: [] }, parts, sources, cite(parts));
+  assert.equal(proof.unreadable, 1, 'a cut source is not checked');
+  assert.equal(proof.dropped, 2, 'both problems lacked evidence');
+  assert.equal(step.reviewNoteProof({ checks: [raw({ quote: 'Built in 1530.', sources: [A] })], prior: [] }, parts, [status(A, 'read'), status(B, 'read')], cite(parts)).dropped, 0);
+});
+
+test('a reply that names a source by its id (S1, S2) or by its address, also one with parentheses, backs a problem; an unknown name blocks it', () => {
+  const P = 'https://en.wikipedia.org/wiki/Tower_(building)';
+  const quote = 'The tower was built in 1530.';
+  const review = (body, sources, names, docs = []) => step.reviewNoteProof({ checks: [raw({ quote, sources: names })], prior: [] }, ['', step.proofBody(body)], sources, cite([ '', body], docs)).targets.length;
+  const page = { id: 'S1', url: P, status: 'read', text: 'x' };
+  assert.equal(review(`${quote} [a](${P})`, [page], [P]), 1, 'the address with parentheses');
+  assert.equal(review(`${quote} [a](${P})`, [page], ['S1']), 1, 'its id');
+  const doc = { id: 'S1', path: 'R/Tower.md', status: 'read', text: 'x' };
+  const body = `${quote}[^1]\n\n### Sources\n\n[^1]: [[Tower]]`;
+  assert.equal(review(body, [doc], ['S1'], ['R/Tower.md']), 1, 'a local document by its id');
+  assert.equal(review(body, [doc], ['S2'], ['R/Tower.md']), 0, 'an id that is no source');
+  assert.equal(review(body, [doc], ['S1', 'nonsense'], ['R/Tower.md']), 0, 'a name that matches nothing');
+  assert.equal(review(body, [{ ...doc, status: 'cut' }], ['S1'], ['R/Tower.md']), 0, 'a cut source never backs');
+});
+
+test('the proofread prompt names the sources by their ids; the book proofread keeps dropping names that are no address', () => {
+  assert.ok(step.noteProofStep.render({ parts: ['', 'Text.'], sources: [], citations: cite(['', 'Text.']), language: 'en', model: 'm', reasoning: 'low' }).includes('S1'));
+  const { reviewAiProof } = load('core/book-pipeline/ai-proof.ts');
+  const out = reviewAiProof({ checks: [{ id: 'C1', kind: 'fact', quote: 'Text.', verdict: 'ok', problem: '', fixable: false, why: '', suggestion: '', sources: ['S1', 'https://e.org/a'], chapter: 1 }], prior: [] }, { body: 'Text.' });
+  assert.deepEqual(plain(out.checks[0].sources), ['https://e.org/a']);
+});
+
+test('small forms: a definition with a full-width colon, a table picture with an escaped bar, the credit line under a picture', () => {
+  const full = cited(['', `事實。[^1]\n\n[^1]：${A}`], '事實。');
+  assert.deepEqual(full, { urls: [A], docs: [], unresolved: false });
+  const { pictureLinksIn } = load('core/image-keys.ts');
+  assert.deepEqual(plain(pictureLinksIn('| ![[x.jpg\\|300]] |', t => t === 'x.jpg')), { local: true, web: [] });
+  const direct = '事實。[^1]\n\n![圖](https://img.example/x.png)\n說明文字\n來源：img.example（[連結](https://commons.example/File)）\n\n### 來源\n\n[^1]: ' + A;
+  assert.ok(!step.noteSourceText(direct).includes('commons.example'));
+  assert.ok(step.noteSourceText('來源：https://x.example/a').includes('x.example'), 'a source line with no picture above stays');
+});
+
+test('a very long line without a match costs time in proportion to its length (links, pictures, wiki embeds, markers)', () => {
+  const { pictureLinksIn, imageKeysIn } = load('core/image-keys.ts');
+  const shapes = ['![', '![[', '![](<', '[', '[[', '[a]('];
+  const took = (run, shape, size) => {
+    const line = shape.repeat(Math.floor(size / shape.length));
+    const before = process.hrtime.bigint();
+    run(line);
+    return Number(process.hrtime.bigint() - before) / 1e6;
+  };
+  const best = (run, shape, size) => Math.min(...Array.from({ length: 5 }, () => took(run, shape, size)));
+  const runs = {
+    pictures: line => pictureLinksIn(line, () => false),
+    keys: line => imageKeysIn(line),
+    marker: line => step.applyNoteProof({ summary: '', detail: `Q.\n${line}` }, ['', 'Q.'], { targets: [], unverifiable: [{ chapter: 2, quote: 'Q.' }], unreadable: 0, dropped: 0 }, [], 'en')
+  };
+  for (const [name, run] of Object.entries(runs))
+    for (const shape of shapes) assert.ok(best(run, shape, 40000) < 10 * Math.max(best(run, shape, 10000), 80), `${name} ${shape}`);
 });

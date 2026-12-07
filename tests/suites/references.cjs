@@ -127,6 +127,49 @@ test('source footnotes never reuse the number of a footnote kept as written', ()
   // The same note written with and without ".md" shares one number.
   assert.equal(api.resolveDetailReferences('A[^7] B[S1]\n\n[^7]: [[Maps/A/one]]', groups), 'A[^1] B[^1]\n\n[^1]: [[Maps/A/one]]\n');
 });
+test('alias definition lines ([^1]: [S1]) leave no definition and point the body at the real source', () => {
+  const api = load('ai/reference-materials.ts', { obsidian });
+  const groups = [{ id: 'g', documents: [{ path: 'Maps/A/one.md', content: '' }, { path: 'Maps/B/two.md', content: '' }, { path: 'Maps/C/three.md', content: '' }] }];
+  const one = '[^1]: [[Maps/A/one.md|one]]%%vam-src:-:1aee8d83%%';
+  const two = '[^2]: [[Maps/B/two.md|two]]%%vam-src:-:1aee8d83%%';
+  const defs = '\n\n### Evidence and sources\n\n[^1]: [S1]\n[^2]: [S2]\n[^3]: [S3]';
+  // Alias lines, body cites both [S#] and the alias numbers: aliases vanish, numbers gap-free.
+  assert.equal(api.resolveDetailReferences('A[S3] b[^2] c[S1] d[^1]' + defs, groups),
+    'A[^1] b[^2] c[^3] d[^3]\n\n### Evidence and sources\n\n[^1]: [[Maps/C/three.md|three]]%%vam-src:-:1aee8d83%%\n[^2]: [[Maps/B/two.md|two]]%%vam-src:-:1aee8d83%%\n[^3]: [[Maps/A/one.md|one]]%%vam-src:-:1aee8d83%%');
+  // Only the alias is used in the body: it still resolves, and unused aliases make no definition.
+  assert.equal(api.resolveDetailReferences('Claim[^1].\n\n[^1]: [S1]\n[^2]: [S2]', groups), 'Claim[^1].\n\n' + one + '\n');
+  // Lists of ids: one alias points at several sources, no duplicates.
+  assert.equal(api.resolveDetailReferences('Claim[^1].\n\n[^1]: [S1][S2]', groups), 'Claim[^1][^2].\n\n' + one + '\n' + two + '\n');
+  assert.equal(api.resolveDetailReferences('Claim[^1].\n\n[^1]: [S1], [S2], [S1]', groups), 'Claim[^1][^2].\n\n' + one + '\n' + two + '\n');
+  // Text beyond the ids keeps the definition as written (ids still resolve inside it).
+  assert.equal(api.resolveDetailReferences('Claim[^1].\n\n[^1]: see [S1], page 3', groups), 'Claim[^1].\n\n[^1]: see [^2], page 3\n\n' + one.replace('[^1]', '[^2]') + '\n');
+  // Aliases inside a code fence are untouched.
+  const fenced = 'Claim[S1].\n\n```\n[^1]: [S1]\n```';
+  assert.equal(api.resolveDetailReferences(fenced, groups), 'Claim[^1].\n\n```\n[^1]: [S1]\n```\n\n' + one + '\n');
+});
+test('R10-2: a label that is also the user\'s own footnote (an ordinary definition in the reply, or one of the writer\'s labels) is not an alias', () => {
+  const api = load('ai/reference-materials.ts', { obsidian });
+  const groups = [{ id: 'g', documents: [{ path: 'Maps/A/one.md', content: '' }, { path: 'Maps/B/two.md', content: '' }] }];
+  const one = '[^2]: [[Maps/A/one.md|one]]%%vam-src:-:1aee8d83%%\n';
+  // The user's marker and definition keep their number; the names-only line is no alias (what it gave before alias lines existed).
+  assert.equal(api.resolveDetailReferences('X[^1] new[^1]\n\n[^1]: my own note\n[^1]: [S1]', groups), 'X[^1] new[^1]\n\n[^1]: my own note\n[^1]: [^2]\n\n' + one);
+  assert.equal(api.resolveDetailReferences('X[^1]\n\n[^1]: [S1]\n[^1]: my own note', groups), 'X[^1]\n\n[^1]: [^2]\n[^1]: my own note\n\n' + one);
+  assert.equal(api.resolveDetailReferences('X[^1] n[^1]\n\n[^1]: [S1]', groups, 'X[^1]\n\n[^1]: my own note'), 'X[^1] n[^1]\n\n[^1]: [^2]\n\n' + one);
+  // A label with no other definition is still an alias.
+  assert.equal(api.resolveDetailReferences('X[^1]\n\n[^1]: [S1]', groups), 'X[^1]\n\n' + one.replace('[^2]', '[^1]'));
+});
+test('R10-7: an alias line may separate with 、 or ，, end with one . or 。; identical markers an alias made adjacent become one; indented continuation lines stay', () => {
+  const api = load('ai/reference-materials.ts', { obsidian });
+  const groups = [{ id: 'g', documents: [{ path: 'Maps/A/one.md', content: '' }, { path: 'Maps/B/two.md', content: '' }] }];
+  const defs = '[^1]: [[Maps/A/one.md|one]]%%vam-src:-:1aee8d83%%\n[^2]: [[Maps/B/two.md|two]]%%vam-src:-:1aee8d83%%\n';
+  assert.equal(api.resolveDetailReferences('X[^1]\n\n[^1]: [S1]、[S2]。', groups), 'X[^1][^2]\n\n' + defs);
+  assert.equal(api.resolveDetailReferences('X[^1]\n\n[^1]: [S1]，[S2].', groups), 'X[^1][^2]\n\n' + defs);
+  assert.equal(api.resolveDetailReferences('X[S1][^1]\n\n[^1]: [S1]', groups), 'X[^1]\n\n' + defs.split('\n')[0] + '\n');
+  assert.equal(api.resolveDetailReferences('X[^1][S1][^2]\n\n[^1]: [S1]\n[^2]: [S1][S2]', groups), 'X[^1][^2]\n\n' + defs);
+  // markers the writer put next to each other without an alias are left as written
+  assert.equal(api.resolveDetailReferences('X[S1][S1]', groups), 'X[^1][^1]\n\n' + defs.split('\n')[0] + '\n');
+  assert.equal(api.resolveDetailReferences('X[^1]\n\n[^1]: [S1]\n    page 3', groups), 'X[^1]\n\n    page 3\n\n' + defs.split('\n')[0] + '\n');
+});
 test('source footnotes change nothing they do not own: a corpus round-trips unchanged and processing is idempotent', () => {
   const api = load('ai/reference-materials.ts', { obsidian });
   const groups = [{ id: 'g', documents: [{ path: 'Maps/A/one.md', content: '' }, { path: '/Volumes/Refs/x.md', external: true, content: '' }] }];

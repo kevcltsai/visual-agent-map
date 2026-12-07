@@ -46,6 +46,8 @@ import {
 } from "../../ai/research-observer";
 import { canonicalDetail, visualReferencesMarkdown } from "../../ai/result-utils";
 import { intakeAiMarkdown } from "../../ai/markdown-intake";
+import { plannedUpdateMode } from "../../core/detail-ai-hash";
+import { noteNumbers, numberTokens } from "../../core/evidence-tokens";
 import { dedupeImageEmbeds, imageKey, imageKeysIn, pictureLinksIn } from "../../core/image-keys";
 import { checkCounts, standardTemplate } from "../../ai/detail-templates";
 import { carryForwardSources } from "../../core/steps/task/carry-sources";
@@ -1114,6 +1116,7 @@ export class TopicRuns {
               oldDetail: latest.detail,
               // Appended on top: the old Detail stays, so an image it has is not embedded again.
               aiDetail: intakeAiMarkdown(draft, { kind: "task-detail", seenImages: imageKeysIn(latest.detail) }),
+              planned: !!context.planBrief,
               summary,
               template: detailTemplate,
               language: noteLanguage,
@@ -1145,7 +1148,9 @@ export class TopicRuns {
                       [latest.summary, latest.detail, latest.newFindings, latest.visualReferences],
                       [summary, canonicalOnly, references],
                       outputLanguage,
-                      detailTemplate
+                      detailTemplate,
+                      // A planned run: the link only; the old sentence would bring its old figure beside the new one.
+                      { linkOnly: !!context.planBrief }
                     );
               }
             });
@@ -1159,6 +1164,7 @@ export class TopicRuns {
               path,
               oldDetail: latest.detail,
               aiDetail,
+              planned: !!context.planBrief,
               summary,
               template: detailTemplate,
               language: noteLanguage,
@@ -1177,6 +1183,7 @@ export class TopicRuns {
               ? { autoPreview: neutralizeText(result.preview) }
               : {}),
             detail: neutralizeText(written),
+            aiDetail: mode === "fresh" ? "rewrite" : "result",
             visualReferences: neutralizeText(references),
             // The findings are cleared only when the model saw them (the rewrite folds them in); unsent ones stay.
             ...(options.findingsSent() ? { newFindings: "" } : {}),
@@ -1493,6 +1500,14 @@ export class TopicRuns {
         return outcome;
       }
       input.written(wrote);
+      // Research editor: a figure whose number the fix took out of the note is not handed to the cards that wait for it.
+      if (result.figures) {
+        const before = noteNumbers(`${saved.summary}\n${saved.detail}`);
+        const after = noteNumbers(`${wrote.summary}\n${wrote.detail}`);
+        result.figures = result.figures.filter(
+          figure => !numberTokens(figure.value).some(number => before.has(number) && !after.has(number))
+        );
+      }
       outcome.fixed = applied.fixed;
       outcome.unchanged = Math.max(proof.problems - applied.fixed, 0);
       return outcome;
@@ -1546,11 +1561,16 @@ export class TopicRuns {
             : "edited";
         return;
       }
-      const guarded = await repo.updateNoteGuarded?.(path, patch, {
-        detailTemplate: input.template,
-        expectedContent: snapshot.content,
-        authorize: () => !signal.aborted
-      });
+      // A program step on AI text: the text stays marked as the AI's, so a later planned run does not take it for the user's.
+      const guarded = await repo.updateNoteGuarded?.(
+        path,
+        { ...patch, aiDetail: "follow-up" },
+        {
+          detailTemplate: input.template,
+          expectedContent: snapshot.content,
+          authorize: () => !signal.aborted
+        }
+      );
       if (guarded !== "written") {
         outcome = signal.aborted ? why(undefined) : "edited";
         return;
@@ -1719,6 +1739,8 @@ export class TopicRuns {
     path: string;
     oldDetail: string;
     aiDetail: string;
+    /** See {@link WritebackInput.planned}. */
+    planned?: boolean;
     summary: string;
     template: DetailTemplate;
     language: NoteLanguage;
@@ -1734,6 +1756,7 @@ export class TopicRuns {
       mode,
       oldDetail: input.oldDetail,
       aiDetail: input.aiDetail,
+      ...(input.planned ? { planned: true } : {}),
       summary: input.summary,
       template: input.template,
       language: input.language
@@ -1741,7 +1764,9 @@ export class TopicRuns {
     const compose = this.ports.composeWriteback ?? composeWriteback;
     if (mode !== "fresh") {
       const composed = compose({ ...base, now: new Date() });
-      return composed.ok ? composed : { ok: false, message: t("ui.writeback_top_failed") };
+      if (composed.ok) return composed;
+      const nothing = composed.reason === "nothing_added";
+      return { ok: false, message: t(nothing ? "ui.writeback_top_nothing_added" : "ui.writeback_top_failed") };
     }
     const stopped = { ok: false as const, message: t("ui.research_stopped_existing_content_was_preserved") };
     const failed = { ok: false as const, message: t("ui.writeback_backup_failed") };
@@ -1832,7 +1857,7 @@ export class TopicRuns {
         detailTemplate,
         ...runStyle.contextFields,
         // A run that asks for its own update mode (a whole rewrite from the map chat) wins over the style's.
-        updateMode: overrides.updateMode ?? runStyle.updateMode,
+        updateMode: plannedUpdateMode(overrides.updateMode ?? runStyle.updateMode, !!overrides.planBrief, note),
         addCharts: overrides.addCharts ?? true,
         // A plain research run may report that the card's claim-title does not hold (never the picture-book pipeline).
         ...(options.pipeline || (options.map && readBookPipeline(options.map).kind !== "absent")
@@ -2037,7 +2062,8 @@ export class TopicRuns {
                   summary: result.summary,
                   references: visualReferencesMarkdown(result.visualReferences, noteLanguageOf(language)),
                   template: writeContext.detailTemplate ?? standardTemplate(writeLanguage),
-                  language: writeLanguage
+                  language: writeLanguage,
+                  linkOnly: !!writeContext.planBrief
                 });
                 composed = kept.detail;
                 if (kept.restored > 0) options.notify?.(t("ui.note_style_restored_0", kept.restored));
@@ -2050,6 +2076,7 @@ export class TopicRuns {
             path,
             oldDetail: latest.detail,
             aiDetail,
+            planned: !!writeContext.planBrief,
             summary: result.summary,
             template: writeContext.detailTemplate ?? standardTemplate(writeLanguage),
             language: writeLanguage,
@@ -2069,6 +2096,7 @@ export class TopicRuns {
             ...(options.pipeline?.keepSummary ? {} : { summary: neutralizeText(result.summary) }),
             ...(result.preview && !options.pipeline ? { autoPreview: neutralizeText(result.preview) } : {}),
             detail: neutralizeText(composed.detail),
+            aiDetail: mode === "fresh" ? "rewrite" : "result",
             visualReferences: neutralizeText(
               visualReferencesMarkdown(result.visualReferences, noteLanguageOf(language))
             ),

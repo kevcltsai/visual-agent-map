@@ -58,6 +58,12 @@ test('collect snapshots: AiTaskService general task prompt', async () => {
     const anchorContext = loadModule('experiences/visual-map/anchor-context.ts').anchorContextFor(ANCHOR_CASE_ITEMS[language === 'en' ? 'en' : 'zh'], 'rib', id => (language === 'en' ? 'Ribeye' : '肋眼'), language);
     await recordContext(`service.research-anchor-context.${tag}`, 'AiTaskService instructions: mode task, web research with an annotated-image anchorContext (two anchors, read-only data, not a source)', language, { ...ctx, anchorContext });
     await recordContext(`service.decompose-anchor-context.${tag}`, 'AiTaskService instructions: mode decompose (expand) with an annotated-image anchorContext', language, { ...ctx, mode: 'decompose', researchDepth: 'deep', anchorContext });
+    // Research editor S1a P2: a card's division of labour (planBrief) and the figures it owns; the integration text of a planned parent in each update mode. Existing cases above are unchanged.
+    // The sample is the text buildCardBrief makes now (a card's question and the one figure it owns), not an older wording.
+    const planBrief = language === 'en' ? 'This card:\n- Question to answer:What does the pilot cost?\n\nFigures this card finds or computes (only this card does):\n- Total cost' : '這張卡：\n- 要回答的問題：試辦要花多少錢？\n\n這張卡要查或算的數字（只在這張卡查、算）：\n- 總額';
+    await recordContext(`service.task-plan-brief.${tag}`, 'AiTaskService instructions: mode task, web research with a research-editor planBrief and one owned figure (figures in the reply schema)', language, { ...ctx, planBrief, planFigureNames: [language === 'en' ? 'Total cost' : '總額'] });
+    for (const updateMode of [undefined, 'top', 'fresh'])
+      await recordContext(`service.synthesize-plan${updateMode ? `-${updateMode}` : ''}.${tag}`, `AiTaskService instructions: mode synthesize, local, visual off, research-editor planBrief${updateMode ? `, update mode ${updateMode}` : ''}`, language, { ...ctx, mode: 'synthesize', researchMode: 'local', visualMode: 'off', planBrief, ...(updateMode ? { updateMode } : {}) });
     // Note style recipe T4: the top and fresh write-backs have their own mode text and no conflict rule.
     for (const updateMode of ['top', 'fresh']) {
       await recordContext(`service.task-${updateMode}.${tag}`, `AiTaskService instructions: mode task, web research, update mode ${updateMode}`, language, { ...ctx, updateMode });
@@ -400,6 +406,22 @@ test('collect snapshots: preset instruction strings composed directly from i18n'
     const text = key => others[key]();
     record(`i18n-direct.preset-instructions.${tag}`, 'i18n translate() of strings assembled in UI/runtime classes (view research task, codex search-budget steer, reference reduce round which needs >18k chars of evidence to trigger); weaker than a builder snapshot', language, keys.map(key => `${key}: ${text(key)}`).join('\n\n'));
   }
+});
+
+test('collect snapshots: research plan step (no existing plan)', () => {
+  // Stored research plan packet B: with no plan in the note the planner prompt stays what it was.
+  const planStep = support.load('core/steps/research-plan/step.ts', { obsidian: support.obsidian });
+  const nodes = [
+    { id: 'r', title: 'Pilot cost', summary: 'Root', parentId: null, depth: 0, role: 'outside' },
+    { id: 'a', title: 'Staff', summary: '', parentId: 'r', depth: 1, role: 'research' },
+    { id: 'b', title: 'Rent', summary: '', parentId: 'r', depth: 1, role: 'research' }
+  ];
+  for (const [language, tag] of LANGUAGES)
+    record(`research-plan.${tag}`, 'core/steps/research-plan/step.ts researchPlanStep (no existing plan)', language, planStep.researchPlanStep.render({ rootQuestion: 'Pilot cost', nodes, requirements: 'Keep it short', userWords: ['Two staff'], language, model: 'm', reasoning: 'low' }), planStep.RESEARCH_PLAN_SCHEMA);
+  // With a stored plan: the same prompt plus the existing-plan section (the user's lines, one figure without an owner, a free line).
+  const existing = { assumptions: [{ name: 'Headcount', value: '2', from: 'user' }], figures: [{ name: 'Total cost', owner: 'a' }, { name: 'Deposit', owner: null }], userCommon: ['Metric units'], cards: [{ id: 'a', question: 'What is the staff cost?', points: ['Wage', 'Insurance'], needs: [] }] };
+  for (const [language, tag] of LANGUAGES)
+    record(`research-plan-existing.${tag}`, 'core/steps/research-plan/step.ts researchPlanStep (with a stored plan)', language, planStep.researchPlanStep.render({ rootQuestion: 'Pilot cost', nodes, requirements: 'Keep it short', userWords: ['Two staff'], language, model: 'm', reasoning: 'low', existing }), planStep.RESEARCH_PLAN_EXISTING_SCHEMA);
 });
 
 compareTest('prompt snapshots match the checked-in files byte for byte');

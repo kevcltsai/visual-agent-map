@@ -335,6 +335,26 @@ export const en = {
   "ui.tree_proposal_book_locked": "The tree cannot be changed while the book is being written.",
   "ui.tree_proposals_found_0": "While researching, the AI suggested {0} changes to the tree.",
   "ui.multi_research_skipped": "Skipped {0} topics that are already running AI.",
+  "ui.research_plan_running": "Making the research plan…",
+  "ui.research_plan_failed_0": "Research plan failed, no card started: {0}",
+  "ui.research_plan_not_saved_0":
+    "The research plan was used for this run but could not be saved in these cards: {0}. Nothing in them changed.",
+  "ui.research_plan_setting_changed": 'This research now uses "{0}: {1}" (was {2}).',
+  "ui.research_plan_setting_kept":
+    '"{0}" stays {1} and was not changed to {2}. To change it, stop the research, edit the research plan in the top card, then research again.',
+  "ui.research_plan_setting_added": 'This research adds the setting "{0}: {1}".',
+  "ui.research_plan_setting_missing":
+    'The setting "{0}" was not applied: the research plan has no setting of that name, so "{1}" is not used.',
+  "ui.research_plan_setting_tree": "{0}: {1}",
+  "ui.research_plan_two_blocks_0":
+    'The card "{0}" has two research plans, so nothing ran and nothing changed. Delete one of them, then try again.',
+  "ui.research_plan_too_large": "The research plan is too large for one request. Research fewer cards at once.",
+  "ui.research_plan_parent_not_written": "The parent card was not written after its sub-cards: nothing was changed.",
+  "ui.research_plan_map_changed":
+    "The map on screen changed during the batch, so the parent card was not written: nothing was changed.",
+  "ui.research_plan_no_child_content":
+    "None of the sub-cards has any content to integrate, so the parent card was not written: nothing was changed.",
+  "ui.research_plan_summary_only_0": "Older notes read as summaries only: {0}.",
   "ui.multi_research_all_skipped": "All selected topics are already running AI.",
   "ui.multi_research_already_running": "A multi-topic research is already running on this map.",
   "ui.multi_research_not_started": "The research did not start because the map could not be saved.",
@@ -2460,6 +2480,8 @@ export const en = {
   "ui.style_folder_backup_notes": "Notes",
   "ui.writeback_top_failed":
     "Could not add the new findings without touching your existing text, so the note was left as it is.",
+  "ui.writeback_top_nothing_added":
+    "The AI's reply had nothing that could be added to this note, so the note was left as it is. You can run it again.",
   "ui.writeback_backup_failed": "Could not save a backup of the note, so the note was left as it is.",
   "ui.recipe_key_structure": "structure",
   "ui.recipe_key_voice": "voice",
@@ -2737,6 +2759,15 @@ export const en = {
   "error.batch_copy_rollback_failed": "Batch copy failed and could not be fully undone",
   "note.copy_suffix": "copy",
   "note.source_topic_label": "Source topic: ",
+  "note.research_plan_title": "Research plan",
+  "note.research_plan_assumed": "assumption",
+  "note.research_plan_shared": "Shared assumptions",
+  "note.research_plan_figures": "Who owns each figure",
+  "note.research_plan_question": "This card answers",
+  "note.research_plan_points": "Points",
+  "note.research_plan_needs": "Read these cards first",
+  "note.research_plan_line": "{0}: {1}",
+  "note.research_plan_line_assumed": "{0}: {1} ({2})",
   "error.outline_generate_empty_topic": "Enter a research topic before generating an outline.",
   "error.outline_generate_over_budget": "The topic and preset are too long to send; shorten them.",
   "error.outline_generate_note_too_long": "This card's note is too long to expand.",

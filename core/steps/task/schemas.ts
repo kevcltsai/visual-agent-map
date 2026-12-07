@@ -13,8 +13,29 @@ export interface TaskResponseShape {
   schema: unknown;
   /** Argument-evidence contract: the need ids the reply may cite (from the request, never from the reply). */
   argumentEvidenceNeedIds?: string[];
+  /** The figure names the reply may report (the request's `planFigureNames`); absent when the card owns none. */
+  planFigureNames?: string[];
   /** The reply carries `treeProposals` (a card research with the map tree). */
   treeProposals?: true;
+}
+
+/** The optional `figures` list of a card that owns plan figures, limited to the owned names. */
+function figuresSchema(names: readonly string[]): unknown {
+  // Optional: not in `required`; Codex strict output makes it nullable, a malformed value is dropped by the parser.
+  return {
+    type: "array",
+    maxItems: names.length,
+    items: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        name: { type: "string", enum: [...names] },
+        value: { type: "string" },
+        note: { type: "string" }
+      },
+      required: ["name", "value", "note"]
+    }
+  };
 }
 
 /** Up to three proposals to improve the map; every field is required (unused ones empty) so strict schema modes accept it. */
@@ -153,7 +174,9 @@ export function taskResponseShape(context: TaskContext, language: ContentLanguag
   // Required, because models skip an optional field; the parser still accepts a reply without it
   // (the note falls back to the summary), though a CLI that checks the schema first makes the model send the reply again.
   const preview = wantsNotePreview(context);
-  if (!tree && !preview && !context.titleCheck) return { schema: responseSchema };
+  // Research editor: the figures this card owns.
+  const names = [...new Set(context.planFigureNames ?? [])];
+  if (!tree && !preview && !context.titleCheck && !names.length) return { schema: responseSchema };
   return {
     schema: {
       ...responseSchema,
@@ -172,7 +195,8 @@ export function taskResponseShape(context: TaskContext, language: ContentLanguag
                 required: ["title", "reason"]
               }
             }
-          : {})
+          : {}),
+        ...(names.length ? { figures: figuresSchema(names) } : {})
       },
       required: [
         ...(planned ? ["outline"] : []),
@@ -181,6 +205,7 @@ export function taskResponseShape(context: TaskContext, language: ContentLanguag
         ...(tree ? ["treeProposals"] : [])
       ]
     },
-    ...(tree ? { treeProposals: true } : {})
+    ...(tree ? { treeProposals: true } : {}),
+    ...(names.length ? { planFigureNames: names } : {})
   };
 }

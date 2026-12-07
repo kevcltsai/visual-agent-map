@@ -941,6 +941,36 @@
       "language": "zh-CN",
       "schema": false
     },
+    "research-plan-existing.en": {
+      "builder": "core/steps/research-plan/step.ts researchPlanStep (with a stored plan)",
+      "language": "en",
+      "schema": true
+    },
+    "research-plan-existing.zh": {
+      "builder": "core/steps/research-plan/step.ts researchPlanStep (with a stored plan)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "research-plan-existing.zh-CN": {
+      "builder": "core/steps/research-plan/step.ts researchPlanStep (with a stored plan)",
+      "language": "zh-CN",
+      "schema": true
+    },
+    "research-plan.en": {
+      "builder": "core/steps/research-plan/step.ts researchPlanStep (no existing plan)",
+      "language": "en",
+      "schema": true
+    },
+    "research-plan.zh": {
+      "builder": "core/steps/research-plan/step.ts researchPlanStep (no existing plan)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "research-plan.zh-CN": {
+      "builder": "core/steps/research-plan/step.ts researchPlanStep (no existing plan)",
+      "language": "zh-CN",
+      "schema": true
+    },
     "service.argument-evidence-context.en": {
       "builder": "AiTaskService instructions: argument-evidence contract, one need carries a scope context (period and definitions)",
       "language": "en",
@@ -1646,6 +1676,51 @@
       "language": "zh-CN",
       "schema": true
     },
+    "service.synthesize-plan-fresh.en": {
+      "builder": "AiTaskService instructions: mode synthesize, local, visual off, research-editor planBrief, update mode fresh",
+      "language": "en",
+      "schema": true
+    },
+    "service.synthesize-plan-fresh.zh": {
+      "builder": "AiTaskService instructions: mode synthesize, local, visual off, research-editor planBrief, update mode fresh",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "service.synthesize-plan-fresh.zh-CN": {
+      "builder": "AiTaskService instructions: mode synthesize, local, visual off, research-editor planBrief, update mode fresh",
+      "language": "zh-CN",
+      "schema": true
+    },
+    "service.synthesize-plan-top.en": {
+      "builder": "AiTaskService instructions: mode synthesize, local, visual off, research-editor planBrief, update mode top",
+      "language": "en",
+      "schema": true
+    },
+    "service.synthesize-plan-top.zh": {
+      "builder": "AiTaskService instructions: mode synthesize, local, visual off, research-editor planBrief, update mode top",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "service.synthesize-plan-top.zh-CN": {
+      "builder": "AiTaskService instructions: mode synthesize, local, visual off, research-editor planBrief, update mode top",
+      "language": "zh-CN",
+      "schema": true
+    },
+    "service.synthesize-plan.en": {
+      "builder": "AiTaskService instructions: mode synthesize, local, visual off, research-editor planBrief",
+      "language": "en",
+      "schema": true
+    },
+    "service.synthesize-plan.zh": {
+      "builder": "AiTaskService instructions: mode synthesize, local, visual off, research-editor planBrief",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "service.synthesize-plan.zh-CN": {
+      "builder": "AiTaskService instructions: mode synthesize, local, visual off, research-editor planBrief",
+      "language": "zh-CN",
+      "schema": true
+    },
     "service.synthesize-prompt-default.en": {
       "builder": "AiTaskService instructions: mode synthesize, local, visual off, task = a Prompt topic integration (the Prompt then the default organise-only instruction)",
       "language": "en",
@@ -2078,6 +2153,21 @@
     },
     "service.task-note-preview.zh-CN": {
       "builder": "AiTaskService instructions: mode task with the notePreview opt-in (optional preview field)",
+      "language": "zh-CN",
+      "schema": true
+    },
+    "service.task-plan-brief.en": {
+      "builder": "AiTaskService instructions: mode task, web research with a research-editor planBrief and one owned figure (figures in the reply schema)",
+      "language": "en",
+      "schema": true
+    },
+    "service.task-plan-brief.zh": {
+      "builder": "AiTaskService instructions: mode task, web research with a research-editor planBrief and one owned figure (figures in the reply schema)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "service.task-plan-brief.zh-CN": {
+      "builder": "AiTaskService instructions: mode task, web research with a research-editor planBrief and one owned figure (figures in the reply schema)",
       "language": "zh-CN",
       "schema": true
     },

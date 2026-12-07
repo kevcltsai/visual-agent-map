@@ -126,7 +126,8 @@ const clip = (value: string, limit: number): string => {
 export function buildStructureReviewNodes(
   nodes: ReadonlyArray<{ id: string; parentId: string | null }>,
   describe: (id: string) => { title: string; summary: string; status: string } | undefined,
-  scopeRootId?: string | null
+  scopeRootId?: string | null,
+  summaryLimit: number = SUMMARY_LIMIT
 ): StructureNode[] {
   const children = new Map<string | null, string[]>();
   const ids = new Set(nodes.map(node => node.id));
@@ -143,7 +144,7 @@ export function buildStructureReviewNodes(
     result.push({
       id,
       title: clip(info?.title ?? "", TITLE_LIMIT),
-      summary: clip(info?.summary ?? "", SUMMARY_LIMIT),
+      summary: clip(info?.summary ?? "", summaryLimit),
       status: info?.status ?? "",
       parentId,
       depth

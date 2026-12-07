@@ -80,6 +80,13 @@ export type ResearchAllLeafOutcome =
 /** How one parent's integration came out: `written` (the note was rewritten), `failed`, or `none` (nothing written, no error). */
 export type ResearchAllParentOutcome = "written" | "failed" | "none";
 
+/**
+ * How the research plan of a run came out: `planned` (go on; the view keeps the plan), `not_started` (the usage notice was
+ * refused), `stopped` (stopped or closed while planning) or `failed` (nothing may start; `cards` is how many cards the plan covered).
+ */
+export type ResearchAllPlanOutcome =
+  { kind: "planned" } | { kind: "not_started" } | { kind: "stopped" } | { kind: "failed"; cards: number };
+
 export interface ResearchAllPorts {
   /** Current nodes of the map as the plan reads them (re-read before each step: notes change while the run goes). */
   nodes(): PlanNode[];
@@ -89,6 +96,16 @@ export interface ResearchAllPorts {
   isFinalQuestion?(id: string): boolean;
   /** False once the view is closed or shows another map. */
   live(): boolean;
+  /**
+   * Plans the cards once, before any research starts: the leaves to research and the parents that will integrate. Asks the usage
+   * notice first. Called only when there are two or more cards (a tree with one card is left unplanned by the view).
+   */
+  plan(cards: { research: string[]; integrate: string[] }, signal: AbortSignal): Promise<ResearchAllPlanOutcome>;
+  /**
+   * The check a run with exactly one card makes (nothing to plan): `failed` stops it before any AI call (two plan blocks in the
+   * card or its root). Absent: no check.
+   */
+  preflight?(cards: { research: string[]; integrate: string[] }, signal: AbortSignal): Promise<ResearchAllPlanOutcome>;
   /** Researches these leaves through the multi-research batch; resolves when it has ended (or never started). */
   research(ids: string[], signal: AbortSignal): Promise<ResearchAllLeafOutcome>;
   /** `missing` (gone from the map), `locked` (AI lock), `busy` (an AI run is on it) or `ready`. */
@@ -119,6 +136,34 @@ export async function runResearchAll(ports: ResearchAllPorts, signal: AbortSigna
     const state = ports.state(id);
     if (state === "ready") readyLeaves.push(id);
     else if (state !== "missing") result.skipped++;
+  }
+  // The parents that will integrate: a direct child is researched, in the leaf batch, or itself integrates (bottom-up order).
+  const known = new Set(readyLeaves);
+  for (const node of ports.nodes()) if (node.researched) known.add(node.id);
+  const nodesNow = ports.nodes();
+  const integrating: string[] = [];
+  for (const id of plan.parentIds) {
+    if (ports.state(id) !== "ready") continue;
+    if (!nodesNow.some(node => node.parentId === id && known.has(node.id))) continue;
+    integrating.push(id);
+    known.add(id);
+  }
+  const count = readyLeaves.length + integrating.length;
+  const cards = { research: readyLeaves, integrate: integrating };
+  if (count >= 2 || (count === 1 && ports.preflight)) {
+    const planned = count >= 2 ? await ports.plan(cards, signal) : await ports.preflight!(cards, signal);
+    if (planned.kind === "failed") {
+      result.failed += planned.cards;
+      return result;
+    }
+    if (planned.kind === "stopped" || halted()) {
+      result.stopped = true;
+      return result;
+    }
+    if (planned.kind === "not_started") {
+      result.notStarted = true;
+      return result;
+    }
   }
   if (readyLeaves.length) {
     const outcome = await ports.research(readyLeaves, signal);

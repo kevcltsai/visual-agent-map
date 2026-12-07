@@ -320,7 +320,7 @@ export async function applyBookThreadEdit(
 
 /**
  * Applies the structure changes of an `edit_book_structure` reply through the runner (never the generic map writer: nothing goes to
- * Unassigned; removed notes are parked in Archive by the runner). The run and tree are the ones of the proposal; the runner refuses a
+ * Unassigned; removed cards are left out of the book and stay on the map). The run and tree are the ones of the proposal; the runner refuses a
  * different run (not_gate1) or tree (stale) and writes nothing then.
  */
 export async function applyBookStructureEdit(

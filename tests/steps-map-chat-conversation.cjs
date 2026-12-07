@@ -1094,7 +1094,8 @@ test('offer: a structure card where every item is refused offers no apply; one w
     { id: 'root', parentId: null, title: 'Book' }, { id: 'ch1', parentId: 'root', title: 'One' },
     { id: 'sec', parentId: 'ch1', title: 'Sec' }, { id: 'ch2', parentId: 'root', title: 'Two' }
   ];
-  const baseline = { selectedCount: 0, bookPlan: { runId: 'r', unlocked: ['ch1', 'ch2', 'sec'], thread: '', prompts: {}, nodes } };
+  // A chapter with sections is no longer refused (it takes its sections), so the refused item is a card the owner edited (locked).
+  const baseline = { selectedCount: 0, bookPlan: { runId: 'r', unlocked: ['ch2', 'sec'], thread: '', prompts: {}, nodes } };
   const refused = { kind: 'edit_book_structure', items: [{ kind: 'remove', nodeId: 'ch1' }] };
   const fine = { kind: 'edit_book_structure', items: [{ kind: 'rename', nodeId: 'ch2', title: 'Deux' }] };
   const shown = actions => {

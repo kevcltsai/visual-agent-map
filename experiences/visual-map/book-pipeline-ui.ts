@@ -367,7 +367,7 @@ function structureEditField(
     return {
       id: a.id,
       kind: op.kind,
-      text: itemText(a, nameOf(id), edit.before.rootId, before, after, nameOf),
+      text: itemText(a, nameOf(id), edit.before.rootId, before, after, nameOf, archivedPath !== undefined),
       reason: op.reason,
       undone: undone.has(a.id),
       dependents,
@@ -418,7 +418,9 @@ export function itemText(
   rootId: string,
   before: (id: string) => string,
   after: (id: string) => string,
-  nameOf: (id: string) => string
+  nameOf: (id: string) => string,
+  /** An older run's remove really parked the note in Archive: it keeps the archive wording. */
+  archived = false
 ): string {
   const { op } = a;
   if (op.kind === "add")
@@ -427,7 +429,13 @@ export function itemText(
       : t("ui.book_struct_add_section_0_1", nameOf(op.parent), op.title);
   if (op.kind === "rename") return t("ui.book_struct_rename_0_1", a.before.title, op.title);
   if (op.kind === "merge") return t("ui.book_struct_merge_0_1_2", title, before(op.card), nameOf(op.into));
-  if (op.kind === "remove") return t("ui.book_struct_remove_0_1", title, before(op.card));
+  if (op.kind === "remove") {
+    if (archived) return t("ui.book_struct_remove_archived_0_1", title, before(op.card));
+    const sections = a.before.subtree?.length ?? 0;
+    return sections
+      ? t("ui.book_struct_remove_sections_0_1_2", title, before(op.card), sections)
+      : t("ui.book_struct_remove_0_1", title, before(op.card));
+  }
   const from = before(op.card);
   const to = after(op.card);
   return from === to ? t("ui.book_struct_move_same_0", title) : t("ui.book_struct_move_0_1_2", title, from, to);

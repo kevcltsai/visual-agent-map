@@ -719,17 +719,18 @@ test('bookStructureCard: add, move, rename, remove lines; the cost equals the ru
   const rename = plain(bookStructureCard(structure([{ kind: 'rename', nodeId: 'ch2', title: 'Deux' }]), tree()));
   assert.deepEqual(lineTexts(rename), [t('ui.book_struct_rename_0_1', 'Two', 'Deux')]); assert.equal(rename.note, t('ui.map_chat_book_struct_cost_none'));
   const remove = plain(bookStructureCard(structure([{ kind: 'remove', nodeId: 'ch2' }]), tree()));
-  assert.deepEqual(lineTexts(remove), [t('ui.book_struct_remove_0_1', 'Two', t('ui.book_struct_place_chapter_0', 2)), t('ui.map_chat_book_struct_archive_note')]);
+  assert.deepEqual(lineTexts(remove), [t('ui.book_struct_remove_0_1', 'Two', t('ui.book_struct_place_chapter_0', 2)), t('ui.map_chat_book_struct_leftout_note')]);
   assert.equal(remove.lines[1].small, true); assert.equal(remove.note, t('ui.map_chat_book_struct_cost_none'));
 });
 
-test('bookStructureCard: refusals the rules already predict (locked, has children, over the cap) and no cost when nothing applies', () => {
+test('bookStructureCard: refusals the rules already predict (locked, over the cap); a chapter now takes its sections and no cost when nothing applies', () => {
   const locked = plain(bookStructureCard(structure([{ kind: 'rename', nodeId: 'ch2', title: 'X' }]), tree(['ch1', 'sec'])));
   assert.deepEqual(lineTexts(locked), [t('ui.map_chat_skip_book_struct_locked_0', 'Two')]); assert.equal(locked.note, undefined);
+  // A chapter with sections is no longer refused: it goes with its sections, and the line says how many (stays on the map, not archived).
   const kids = plain(bookStructureCard(structure([{ kind: 'remove', nodeId: 'ch1' }]), tree()));
-  assert.deepEqual(lineTexts(kids), [t('ui.map_chat_skip_book_struct_children_0', 'One')]);
+  assert.deepEqual(lineTexts(kids), [t('ui.book_struct_remove_sections_0_1_2', 'One', t('ui.book_struct_place_chapter_0', 1), 1), t('ui.map_chat_book_struct_leftout_note')]);
   const branch = plain(bookStructureCard(structure([{ kind: 'remove', nodeId: 'ch1', branch: true }]), tree()));
-  assert.equal(branch.lines.length, 3, JSON.stringify(branch));
+  assert.equal(branch.lines.length, 2, JSON.stringify(branch)); // one remove that takes the subtree, then the note (was a remove per card)
   const many = plain(bookStructureCard(structure(Array.from({ length: 7 }, () => ({ kind: 'rename', nodeId: 'ch2', title: 'Z' }))), tree()));
   assert.deepEqual(lineTexts(many), [t('ui.map_chat_book_struct_over_cap_0', 7)]); assert.equal(many.note, undefined);
   assert.equal(bookStructureCard(structure([]), { bookPlan: { ...tree().bookPlan, nodes: [] } }), undefined);

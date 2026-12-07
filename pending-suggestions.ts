@@ -2,14 +2,20 @@ import { readStoreValue, writeStoreAtomically, type StoreAdapter } from "./store
 import type { Suggestion } from "./ai/types";
 import { t } from "./i18n";
 
-export class PendingSuggestions extends Map<string, Suggestion[]> {
+/**
+ * Entries waiting for a decision, keyed by note path (or by map id for tree proposals) and saved to one file.
+ * `accept` makes the store lenient: an entry that does not pass it is skipped on load and the rest load and save;
+ * without it one malformed entry stops all saving (the file is kept as it is).
+ */
+export class PendingSuggestions<T = Suggestion> extends Map<string, T[]> {
   private writes: Promise<void> = Promise.resolve();
   private writeError: unknown = null;
   private loadError: unknown = null;
   constructor(
     private readonly adapter: StoreAdapter,
     private readonly path: string,
-    private readonly onError: (error: unknown) => void
+    private readonly onError: (error: unknown) => void,
+    private readonly accept?: (value: unknown) => value is T
   ) {
     super();
   }
@@ -19,8 +25,13 @@ export class PendingSuggestions extends Map<string, Suggestion[]> {
       const entries = await readStoreValue(this.adapter, this.path, text => {
         const parsed: unknown = JSON.parse(text);
         if (!Array.isArray(parsed)) throw new Error(t("error.pending_suggestions_invalid"));
-        const entries: Array<[string, Suggestion[]]> = [];
+        const entries: Array<[string, T[]]> = [];
         for (const item of parsed as unknown[]) {
+          if (this.accept) {
+            if (Array.isArray(item) && item.length === 2 && typeof item[0] === "string" && Array.isArray(item[1]))
+              entries.push([item[0], (item[1] as unknown[]).filter(this.accept)]);
+            continue;
+          }
           if (!Array.isArray(item) || item.length !== 2 || typeof item[0] !== "string" || !Array.isArray(item[1]))
             throw new Error(t("error.pending_suggestions_fields_invalid"));
           const suggestions = (item[1] as unknown[]).filter((value): value is Suggestion => {
@@ -35,7 +46,7 @@ export class PendingSuggestions extends Map<string, Suggestion[]> {
             );
           });
           if (suggestions.length !== item[1].length) throw new Error(t("error.pending_suggestions_fields_invalid"));
-          entries.push([item[0], suggestions]);
+          entries.push([item[0], suggestions as T[]]);
         }
         return entries;
       });
@@ -48,7 +59,7 @@ export class PendingSuggestions extends Map<string, Suggestion[]> {
     }
   }
 
-  override set(key: string, value: Suggestion[]): this {
+  override set(key: string, value: T[]): this {
     super.set(key, value);
     this.save();
     return this;

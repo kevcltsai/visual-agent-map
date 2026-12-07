@@ -26,9 +26,9 @@ export const fail = (message: string): never => {
 };
 
 export const BOOK_STEP_TOKEN_BUDGET = 32_000;
+export const OVER_BUDGET_MESSAGE = "Book step request is over budget";
 export function overBudget(prompt: string, schema: unknown): void {
-  if (estimateTokens(prompt + JSON.stringify(schema)) > BOOK_STEP_TOKEN_BUDGET)
-    fail("Book step request is over budget");
+  if (estimateTokens(prompt + JSON.stringify(schema)) > BOOK_STEP_TOKEN_BUDGET) fail(OVER_BUDGET_MESSAGE);
 }
 export { languageInstruction };
 

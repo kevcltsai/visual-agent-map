@@ -750,6 +750,33 @@ integrationTest('topic chat counterexample 4: expand makes the subtopics at once
   assert.equal((await h.saved()).length, before, 'one undo removes all of them');
 });
 
+integrationTest('topic chat expand: the usage notice names the tree model (automatic: the fast model of the content model\'s provider), asks once, and the generation runs on the model the notice named', async () => {
+  const h = await harness(); const asked = [], sent = [];
+  h.plugin.confirmAiUsage = async (model, run) => { asked.push(model); await run(); return true; };
+  h.plugin.outlineGeneration = { generate: async request => { sent.push(request); return outlineOf('# Body\n## Light'); } };
+  h.plugin.settings.cliModel = 'claude:opus'; h.plugin.settings.cliReasoning = 'high'; h.plugin.settings.treeModel = ''; h.plugin.settings.treeReasoning = 'medium';
+  await h.host('a').submit('expand', 'split by cause'); await finished(h);
+  assert.deepEqual(asked, ['claude:haiku'], 'one notice, for the fast model of Claude (not the content model, not the card\'s model)');
+  assert.equal(sent.length, 1); assert.equal(sent[0].model, 'claude:haiku', 'the generation runs on the noticed model'); assert.equal(sent[0].reasoning, 'medium', 'with the tree reasoning, not the content reasoning');
+  asked.length = 0; sent.length = 0;
+  h.plugin.settings.treeModel = 'gpt-6-luna';
+  await h.host('a').submit('expand', 'again'); await finished(h);
+  assert.deepEqual(asked, ['gpt-6-luna']); assert.equal(sent[0].model, 'gpt-6-luna');
+});
+
+integrationTest('topic chat expand: a card with its own model asks and runs on that model; a question asks the card\'s content model, never the tree model', async () => {
+  const h = await harness(); const asked = [], sent = [];
+  h.plugin.confirmAiUsage = async (model, run) => { asked.push(model); await run(); return true; };
+  h.plugin.outlineGeneration = { generate: async request => { sent.push(request); return outlineOf('# Body\n## Light'); } };
+  h.plugin.settings.treeModel = 'claude:haiku';
+  await h.repo.updateNote(h.node('a').path, { modelSource: 'manual', model: 'gpt-6-luna' }); await h.view.hydrate();
+  await h.host('a').submit('expand', 'x'); await finished(h);
+  assert.deepEqual(asked, ['gpt-6-luna'], 'the card\'s own model wins over the tree model'); assert.equal(sent[0].model, 'gpt-6-luna');
+  asked.length = 0; const calls = stubResearch(h);
+  await h.host('a').submit('research', 'dig'); await waitFor(() => calls.length === 1);
+  assert.deepEqual(asked, ['gpt-6-luna'], 'a research asks the content side (the card\'s model), not claude:haiku');
+});
+
 integrationTest('topic chat counterexample 5: closing the window does not stop the task; the result lands in the conversation and a Notice tells it; reopening shows it', async () => {
   const h = await harness(); const gate = deferred(); let signal;
   h.plugin.outlineGeneration = { generate: async (_r, s) => { signal = s; await gate.promise; return outlineOf('# Body\n## Light'); } };
@@ -2161,7 +2188,8 @@ integrationTest('topic chat deeper subtree: the quick way runs at once with a sc
   assert.deepEqual(steps.map(s => s.key), ['a', 'root']); assert.deepEqual(research.map(r => r.key), ['b']); assert.equal(h.control.usageAsks, asks + 1);
   const turns = h.entry('root').session.turns;
   assert.deepEqual(plain(turns.slice(0, 2).map(x => [x.role, x.text])), [['user', 'all'], ['ai', t('ui.topic_chat_quick_scope_0', 2)]], 'the scope line follows the user turn right away');
-  assert.deepEqual(plain(h.entry('root').session.otherWays), plain({ levels: 3, topics: 4, researched: 0, leaves: 2, children: 2, calls: { quick: 4, 'bottom-up': 4, 'research-first': 6 }, selected: 'quick', text: 'all' }));
+  // Default settings: standard depth, pictures on, so a researched card is at most 4 calls (write, proofread, fix, picture search; no chart in an integration). quick = 1 integrating subtopic + 1 unresearched direct subtopic x 4 + 2 = 7; bottom-up = 3 parents + 1 = 4 (unchanged); research-first = 2 leaves x 4 + 3 parents + 1 = 12.
+  assert.deepEqual(plain(h.entry('root').session.otherWays), plain({ levels: 3, topics: 4, researched: 0, leaves: 2, children: 2, calls: { quick: 7, 'bottom-up': 4, 'research-first': 12 }, selected: 'quick', text: 'all' }));
   const win = h.win(); const other = () => find(win.el, i => hasClass(i, 'vam-topic-chat-other-ways'));
   assert.equal(other().text, t('ui.topic_chat_other_ways'));
   assert.equal(find(win.el, i => i.attrs?.role === 'radiogroup'), undefined, 'no card until asked');
@@ -2266,6 +2294,35 @@ integrationTest('topic chat research-first: the unresearched leaves are research
   await startDeep(h, 'research-first');
   assert.deepEqual(research.map(r => r.key), ['deep', 'b']); assert.ok(research.every(r => r.mode === 'research'));
   assert.deepEqual(steps.map(s => s.key), ['c', 'a', 'root']);
+});
+
+const PROOF = { fixed: 0, marked: 0, unreadable: 0, noSources: false };
+const proofText = t('ui.proof_prefix_0', t('ui.proof_clean')), imageText = t('ui.image_prefix_0', t('ui.image_added'));
+
+integrationTest('topic chat batch research shows the proofread and picture lines: research-first children, plan steps and research_standard', async () => {
+  // Research-first children of a synthesis.
+  const h = await harness(); h.flatten(); const calls = stubResearch(h);
+  h.view.startSynthesis = async (node, options, direction, failed, accepted, observer) => { accepted(); observer.onWritten(); };
+  const load0 = h.view.hydrate;
+  h.view.hydrate = async () => { await load0(); h.view.notes.get(h.ids.a).status = 'completed'; h.view.notes.get(h.ids.b).status = 'error'; };
+  await h.view.hydrate();
+  await h.host('root').submit('synthesize', 'all'); await waitFor(() => calls.length === 1);
+  calls[0].done({ summary: 'S', detail: 'D', proof: PROOF, image: { added: true } }); calls[0].gate.resolve();
+  await waitFor(() => !h.entry('root').session.running);
+  assert.equal(h.entry('root').session.turns.at(-1).text, `${t('ui.topic_chat_synthesis_researched_first_0_1', 1, 2)} ${proofText} ${imageText}`);
+  // Plan steps of a research-first chain.
+  const c = await harness(); await deepen(c); stubChain(c);
+  const agent = c.view.runAgent;
+  c.view.runAgent = (node, done, ...rest) => agent(node, result => done({ ...result, proof: PROOF, image: { added: true } }), ...rest);
+  const text = await startDeep(c, 'research-first');
+  assert.ok(text.includes(t('ui.proof_prefix_0', t('ui.proof_clean'))) && text.includes(t('ui.image_prefix_0', t('ui.image_batch_added_0', 2))), `two researched leaves, as counts: ${text}`);
+  // A research_standard action: the lines come with the answer.
+  const a = await harness(); const acalls = stubResearch(a);
+  mockChat(a, answer([ACT.runMap('research_standard', [a.ids.a])], 'Researching.'));
+  await a.host('a').submit('ask', 'research it'); await waitFor(() => acalls.length === 1);
+  acalls[0].done({ summary: 'S', detail: 'D', proof: PROOF, image: { added: true } }); acalls[0].gate.resolve(); await finished(a);
+  const answerText = a.entry('a').session.turns.at(-1).text;
+  assert.ok(answerText.startsWith('Researching.') && answerText.includes(proofText) && answerText.includes(imageText), answerText);
 });
 
 integrationTest('topic chat chain: a stop in the middle writes nothing for the steps not run and says how far it got', async () => {

@@ -1,7 +1,14 @@
 import { neutralizeUnsafeMermaid } from "../../../ai/mermaid-safety";
 import { truncateSummary } from "../../../ai/result-utils";
 import { wikimediaThumbnail, wikimediaThumbnails } from "../../image-candidates";
-import type { AiResult, ArgumentEvidenceFigure, ArgumentEvidenceItem, ArgumentEvidenceSecond } from "../../../ai/types";
+import type {
+  AiResult,
+  ArgumentEvidenceFigure,
+  TreeProposalDraft,
+  ArgumentEvidenceItem,
+  ArgumentEvidenceSecond
+} from "../../../ai/types";
+import { sanitizeGeneratedTitle } from "../../title-safety";
 import { foldText, QUOTE_MAX, QUOTE_MIN } from "../../argument-map/source-proof";
 import { readTitleSuggestionReply } from "../../title-suggestion";
 import { t, type ContentLanguage, translateNote } from "../../../i18n";
@@ -174,11 +181,49 @@ export function parseArgumentEvidence(value: unknown, needIds: readonly string[]
   });
 }
 
+const PROPOSAL_KINDS: readonly string[] = ["merge", "split", "move", "add"];
+const PROPOSAL_MAX = 3;
+const PROPOSAL_TITLE_CHARS = 120;
+const PROPOSAL_REASON_CHARS = 240;
+
+/** Untrusted single-line text, clipped: a proposal's title or reason lands in a card title or a list row. */
+function oneLineText(value: unknown, limit: number): string {
+  const text = typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
+  const characters = [...text];
+  return characters.length > limit ? characters.slice(0, limit).join("") : text;
+}
+
+/** The reply's treeProposals: an item that is not well formed drops itself; a malformed field never fails the reply. */
+function parseTreeProposals(value: unknown): TreeProposalDraft[] {
+  if (!Array.isArray(value)) return [];
+  const drafts: TreeProposalDraft[] = [];
+  for (const item of value as unknown[]) {
+    if (drafts.length >= PROPOSAL_MAX) break;
+    if (typeof item !== "object" || item === null) continue;
+    const entry = item as Record<string, unknown>;
+    const kind = entry.kind;
+    const reason = oneLineText(entry.reason, PROPOSAL_REASON_CHARS);
+    if (typeof kind !== "string" || !PROPOSAL_KINDS.includes(kind) || !reason) continue;
+    const titles = (Array.isArray(entry.titles) ? (entry.titles as unknown[]) : [])
+      .map(title => sanitizeGeneratedTitle(oneLineText(title, PROPOSAL_TITLE_CHARS)))
+      .filter(Boolean);
+    drafts.push({
+      kind: kind as TreeProposalDraft["kind"],
+      ref: oneLineText(entry.ref, 12),
+      toRef: oneLineText(entry.toRef, 12),
+      titles,
+      reason
+    });
+  }
+  return drafts;
+}
+
 export function parseAiResult(
   raw: string,
   label: string,
   language: ContentLanguage,
-  argumentEvidenceNeedIds?: readonly string[]
+  argumentEvidenceNeedIds?: readonly string[],
+  treeProposals = false
 ): AiResult {
   const cleaned = raw
     .replace(/^```(?:json)?\s*/i, "")
@@ -191,6 +236,7 @@ export function parseAiResult(
     visualReferences?: unknown;
     preview?: unknown;
     argumentEvidence?: unknown;
+    treeProposals?: unknown;
     titleSuggestion?: unknown;
   } = JSON.parse(extractJsonObject(cleaned)) as {
     summary?: unknown;
@@ -199,6 +245,7 @@ export function parseAiResult(
     visualReferences?: unknown;
     preview?: unknown;
     argumentEvidence?: unknown;
+    treeProposals?: unknown;
     titleSuggestion?: unknown;
   };
   if (typeof parsed.summary !== "string" || typeof parsed.detail !== "string")
@@ -241,6 +288,7 @@ export function parseAiResult(
         .filter(item => /^https?:\/\//i.test(item.imageUrl) && /^https?:\/\//i.test(item.sourceUrl))
         .slice(0, 6)
     : [];
+  const proposals = treeProposals ? parseTreeProposals(parsed.treeProposals) : [];
   const titleSuggestion = readTitleSuggestionReply(parsed.titleSuggestion);
   const result: AiResult = {
     summary: wikimediaThumbnails(truncateSummary(parsed.summary)),
@@ -248,6 +296,7 @@ export function parseAiResult(
     detail: wikimediaThumbnails(neutralizeUnsafeMermaid(parsed.detail.trim())),
     suggestions,
     visualReferences,
+    ...(treeProposals && proposals.length ? { treeProposals: proposals } : {}),
     ...(titleSuggestion ? { titleSuggestion } : {}),
     // Optional: only non-empty text counts; absent, null, empty or any other type is no preview, never an error.
     ...previewResult(parsed.preview),

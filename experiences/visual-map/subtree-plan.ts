@@ -3,6 +3,7 @@
  * how many AI calls each depth choice costs, the order a bottom-up integration runs in, and the budgeted outline of the topics
  * below the direct subtopics that the root's integration prompt carries. No view, no I/O.
  */
+import { researchCardCalls, type ResearchCallBasis } from "../../core/research-calls";
 
 /** What the plan needs of one map node and its note. `researched` is false for a note whose status is idea or error. */
 export interface PlanNode {
@@ -92,11 +93,22 @@ export function subtreeStats(nodes: readonly PlanNode[], rootId: string): Subtre
   };
 }
 
-/** AI calls a depth choice costs: quick = direct subtopics with subtopics + unresearched direct subtopics without subtopics (researched, no chart) + 1; bottom-up = nodes with subtopics; research-first = unresearched leaves + nodes with subtopics; each + 1 for the root's chart step (intermediate steps queue none). */
-export function integrationCalls(stats: SubtreeStats, depth: IntegrationDepth): number {
-  if (depth === "quick") return stats.directParents + stats.directUnresearchedLeaves + 2;
-  if (depth === "bottom-up") return stats.parents + 1;
-  return stats.unresearchedLeaves + stats.parents + 1;
+/**
+ * AI calls a depth choice costs: quick = direct subtopics with subtopics + unresearched direct subtopics without subtopics (each a researched card, no chart) + 1;
+ * bottom-up = nodes with subtopics; research-first = unresearched leaves (researched cards, no chart) + nodes with subtopics; each + 1 for the root's chart step
+ * (intermediate steps queue none). A researched card costs `researchCardCalls` (proofread, fix and picture search included); integration steps are not proofread.
+ */
+export function integrationCalls(
+  stats: SubtreeStats,
+  depth: IntegrationDepth,
+  research: ResearchCallBasis = {}
+): number {
+  const leaf = researchCardCalls({ ...research, diagrams: false });
+  // An integration step is one writing call, which a style with section counts may follow with a repair call.
+  const repair = research.countRepair ? 1 : 0;
+  if (depth === "quick") return (stats.directParents + 1) * (1 + repair) + stats.directUnresearchedLeaves * leaf + 1;
+  if (depth === "bottom-up") return stats.parents * (1 + repair) + 1;
+  return stats.unresearchedLeaves * leaf + stats.parents * (1 + repair) + 1;
 }
 
 /** Ids of the nodes that integrate their own subtopics, in run order, the root last. Deeper nodes first; siblings in map order. */
@@ -234,4 +246,106 @@ export function subtreeOutlineText(outline: SubtreeOutline): string {
     outline.text,
     `Unresearched topics: ${total} of ${outline.topics}.${named.length ? ` ${named.map(oneLine).join("; ")}.` : ""}${rest ? ` The other ${rest} unresearched topics are deeper down and are not listed.` : ""}`
   ].join("\n\n");
+}
+
+/** The whole-tree block of a card's research prompt: its size limit and the longest title, in characters. */
+export const CARD_TREE_MAX_CHARS = 6000;
+export const CARD_TREE_TITLE_CHARS = 60;
+
+const CARD_TREE_TEXT = {
+  zh: { mark: "← 這張卡", more: (count: number) => `另有 ${count} 張` },
+  en: { mark: "← this card", more: (count: number) => `${count} more` }
+} as const;
+
+export interface CardTree {
+  /** One indented line per card: `- [n3] title`, the card being written marked; a folded part reads "N more". */
+  text: string;
+  /** Short ref (n1, n2…) to node id, for the cards the text shows; a reply that names another ref is not about this map. */
+  refs: Record<string, string>;
+}
+
+/**
+ * The map tree a card's research prompt carries, within `maxChars` (titles clipped; titles are untrusted single-line data).
+ * Filled in order: the path from the root to the card, its siblings and its direct subtopics; the root's direct subtopics;
+ * then the rest, nearest to the card first, in map order. Over the limit the fill stops and the folded parts are counted.
+ * When the first group alone does not fit: the path, the nearest siblings and a count. Null for a one-card map or a card
+ * that is not in `nodes`.
+ */
+export function buildCardTree(
+  nodes: readonly PlanNode[],
+  cardId: string,
+  instruction: "zh" | "en" = "zh",
+  maxChars = CARD_TREE_MAX_CHARS
+): CardTree | null {
+  const byId = new Map(nodes.map((node, order) => [node.id, { node, order }]));
+  if (!byId.has(cardId)) return null;
+  const index = childrenIndex(nodes);
+  const path: PlanNode[] = [];
+  for (let id: string | null = cardId, seen = new Set<string>(); id && !seen.has(id);) {
+    seen.add(id);
+    const found = byId.get(id);
+    if (!found) break;
+    path.unshift(found.node);
+    id = found.node.parentId;
+  }
+  const rootId = path[0].id;
+  // Distance from the card along parent and child links, one pass; a cycle in a damaged map ends at the visited set.
+  const distance = new Map<string, number>([[cardId, 0]]);
+  for (const queue = [cardId]; queue.length;) {
+    const id = queue.shift()!;
+    const parent = byId.get(id)!.node.parentId;
+    for (const next of [...(parent && byId.has(parent) ? [parent] : []), ...(index.get(id) ?? []).map(n => n.id)])
+      if (!distance.has(next)) {
+        distance.set(next, distance.get(id)! + 1);
+        queue.push(next);
+      }
+  }
+  if (distance.size < 2) return null;
+  const order = (id: string): number => byId.get(id)!.order;
+  const siblings = (index.get(path.length > 1 ? path[path.length - 2].id : "") ?? []).filter(n => n.id !== cardId);
+  siblings.sort((a, b) => Math.abs(order(a.id) - order(cardId)) - Math.abs(order(b.id) - order(cardId)));
+  const first = [...path.map(n => n.id), ...siblings.map(n => n.id), ...(index.get(cardId) ?? []).map(n => n.id)];
+  const rest = [...(index.get(rootId) ?? []).map(n => n.id)];
+  rest.push(...[...distance.keys()].sort((a, b) => distance.get(a)! - distance.get(b)! || order(a) - order(b)));
+  const text = CARD_TREE_TEXT[instruction];
+  const render = (shown: ReadonlySet<string>): CardTree => {
+    const lines: string[] = [];
+    const refs: Record<string, string> = {};
+    const seen = new Set<string>();
+    let count = 0;
+    const visit = (id: string, depth: number): void => {
+      seen.add(id);
+      const kids = (index.get(id) ?? []).filter(child => !seen.has(child.id));
+      const ref = `n${++count}`;
+      refs[ref] = id;
+      const title = clip(byId.get(id)!.node.title, CARD_TREE_TITLE_CHARS);
+      lines.push(`${"  ".repeat(depth)}- [${ref}] ${title}${id === cardId ? `\u3000${text.mark}` : ""}`);
+      let hidden = 0;
+      for (const child of kids) {
+        if (shown.has(child.id)) visit(child.id, depth + 1);
+        else hidden++;
+      }
+      if (hidden) lines.push(`${"  ".repeat(depth + 1)}- ${text.more(hidden)}`);
+    };
+    visit(rootId, 0);
+    return { text: lines.join("\n"), refs };
+  };
+  // Parents come before children in every list, so any prefix is a connected tree.
+  const fill = (ids: readonly string[], required: number): CardTree => {
+    const shown = new Set<string>(ids.slice(0, required));
+    let best = render(shown);
+    for (const id of ids.slice(required)) {
+      if (shown.has(id)) continue;
+      shown.add(id);
+      const next = render(shown);
+      if (next.text.length > maxChars) break;
+      best = next;
+    }
+    return best;
+  };
+  const all = render(new Set(distance.keys()));
+  if (all.text.length <= maxChars) return all;
+  const groupOne = render(new Set(first));
+  if (groupOne.text.length > maxChars) return fill([...path.map(n => n.id), ...siblings.map(n => n.id)], path.length);
+  return fill([...first, ...rest], first.length);
 }

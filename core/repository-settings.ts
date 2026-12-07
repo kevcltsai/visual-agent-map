@@ -63,7 +63,10 @@ export interface Settings {
   mapId: string;
   codexPath: string;
   claudePath: string;
+  /** The model that writes content (research, integration, proofreading). The key keeps its first name so a saved choice carries over. */
   cliModel: string;
+  /** The model that draws the tree and answers the map and topic chats; "" is fast (automatic): the fast model of the content model's provider. */
+  treeModel: string;
   /** Width in pixels of the map AI chat's side window (280 to 560); remembered between sessions. */
   mapChatWidth: number;
   /** Whether the side window was open when the map was last used; remembered between sessions. */
@@ -74,7 +77,10 @@ export interface Settings {
   mapChatFindImages: boolean;
   /** The settings page switch "Find videos while researching": a Standard research asks for 1–2 YouTube videos it opened; off drops new video embeds. On by default. */
   findVideos: boolean;
+  /** The reasoning level of the content model (the key keeps its first name). */
   cliReasoning: ReasoningLevel;
+  /** The reasoning level of the tree and chat model. Default low. */
+  treeReasoning: ReasoningLevel;
   /** Wall-clock limit for one AI task that sets no limit of its own (map chat, topic chat, …): one of AI_TASK_TIMEOUT_CHOICES minutes. */
   aiTaskTimeoutMinutes: number;
   /** How deep every research goes: fast (brief), normal (standard), deep (in-depth). Default normal. */
@@ -126,6 +132,7 @@ export const DEFAULT_SETTINGS: Settings = {
   codexPath: "codex",
   claudePath: "claude",
   cliModel: FALLBACK_MODEL,
+  treeModel: "",
   mapChatWidth: MAP_CHAT_WIDTH_DEFAULT,
   mapChatOpen: true,
   mapChatImageMode: "preview",
@@ -140,6 +147,7 @@ export const DEFAULT_SETTINGS: Settings = {
   bookImageModel: BOOK_IMAGE_MODEL,
   bookProofModel: BOOK_PROOF_MODEL,
   cliReasoning: "low",
+  treeReasoning: "low",
   aiTaskTimeoutMinutes: 3,
   researchDepth: "normal",
   autoShortResearch: false,

@@ -92,6 +92,12 @@ import MergeRepairZH from "./merge-repair.zh.md";
 import MergeRepairEN from "./merge-repair.en.md";
 import SynthesizeZH from "./synthesize.zh.md";
 import SynthesizeEN from "./synthesize.en.md";
+import LabelMapTreeZH from "./label-map-tree.zh.md";
+import LabelMapTreeEN from "./label-map-tree.en.md";
+import MapTreeRuleZH from "./map-tree-rule.zh.md";
+import MapTreeRuleEN from "./map-tree-rule.en.md";
+import ResearchOutlineZH from "./research-outline.zh.md";
+import ResearchOutlineEN from "./research-outline.en.md";
 import TitleCheckZH from "./title-check.zh.md";
 import TitleCheckEN from "./title-check.en.md";
 import VisualAutoZH from "./visual-auto.zh.md";
@@ -194,6 +200,10 @@ export function outputLanguage(language: ContentLanguage, anchor?: FollowAnchor,
 /** Merge mode: organize only what the sources say (no synthesis of agreements, tradeoffs or open questions). */
 export const MERGE: FragmentPair = pair(MergeZH, MergeEN);
 export const SYNTHESIZE: FragmentPair = pair(SynthesizeZH, SynthesizeEN);
+/** Card research with the map tree: the block label, the leave-it-to-the-owning-card rule, and (standard and deep) the outline-first step. */
+export const LABEL_MAP_TREE: FragmentPair = pair(LabelMapTreeZH, LabelMapTreeEN);
+export const MAP_TREE_RULE: FragmentPair = pair(MapTreeRuleZH, MapTreeRuleEN);
+export const RESEARCH_OUTLINE: FragmentPair = pair(ResearchOutlineZH, ResearchOutlineEN);
 export const VISUAL_AUTO: FragmentPair = pair(VisualAutoZH, VisualAutoEN);
 export const VISUAL_EMBED: FragmentPair = pair(VisualEmbedZH, VisualEmbedEN);
 export const VIDEO_OFF: FragmentPair = pair(VideoOffZH, VideoOffEN);

@@ -4,7 +4,7 @@ import DetailDescription from "./schema-detail-description.md";
 import { renderTemplate } from "../../step-runner";
 import { inLanguage } from "../_shared/fragments";
 import { PREVIEW_DESCRIPTION, PREVIEW_FINDINGS_DESCRIPTION, PREVIEW_KNOWN_DESCRIPTION } from "./fragments";
-import { previewCoversExistingNote, wantsNotePreview } from "./prompt-policy";
+import { mapTreeWanted, outlineWanted, previewCoversExistingNote, wantsNotePreview } from "./prompt-policy";
 import baseResponseSchema from "../../../response-schema.json";
 import { instructionLanguageOf, languagePromptName, translate, type ContentLanguage } from "../../../i18n";
 
@@ -13,7 +13,27 @@ export interface TaskResponseShape {
   schema: unknown;
   /** Argument-evidence contract: the need ids the reply may cite (from the request, never from the reply). */
   argumentEvidenceNeedIds?: string[];
+  /** The reply carries `treeProposals` (a card research with the map tree). */
+  treeProposals?: true;
 }
+
+/** Up to three proposals to improve the map; every field is required (unused ones empty) so strict schema modes accept it. */
+const TREE_PROPOSALS_SCHEMA = {
+  type: "array",
+  maxItems: 3,
+  items: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      kind: { type: "string", enum: ["merge", "split", "move", "add"] },
+      ref: { type: "string" },
+      toRef: { type: "string" },
+      titles: { type: "array", maxItems: 4, items: { type: "string" } },
+      reason: { type: "string" }
+    },
+    required: ["kind", "ref", "toRef", "titles", "reason"]
+  }
+};
 
 /** Reply schema of the argument-evidence contract: the usual summary and detail plus one entry per answered need. */
 function argumentEvidenceSchema(responseSchema: typeof baseResponseSchema, needIds: readonly string[]): unknown {
@@ -127,14 +147,21 @@ export function taskResponseShape(context: TaskContext, language: ContentLanguag
       argumentEvidenceNeedIds: needIds
     };
   }
+  // A card research with the map tree may propose map changes; at standard and deep it writes its plan first (the program ignores the outline).
+  const tree = mapTreeWanted(context);
+  const planned = tree && outlineWanted(context);
+  // Required, because models skip an optional field; the parser still accepts a reply without it
+  // (the note falls back to the summary), though a CLI that checks the schema first makes the model send the reply again.
   const preview = wantsNotePreview(context);
-  if (!preview && !context.titleCheck) return { schema: responseSchema };
+  if (!tree && !preview && !context.titleCheck) return { schema: responseSchema };
   return {
     schema: {
       ...responseSchema,
       properties: {
+        ...(planned ? { outline: { type: "string" } } : {}),
         ...responseSchema.properties,
         ...(preview ? { preview: previewSchema(context, language) } : {}),
+        ...(tree ? { treeProposals: TREE_PROPOSALS_SCHEMA } : {}),
         // Optional (not in `required`): Claude may leave it out; strict Codex output makes it required and nullable.
         ...(context.titleCheck
           ? {
@@ -147,9 +174,13 @@ export function taskResponseShape(context: TaskContext, language: ContentLanguag
             }
           : {})
       },
-      // The preview is required, because models skip an optional field; the parser still accepts a reply without it
-      // (the note falls back to the summary), though a CLI that checks the schema first makes the model send the reply again.
-      required: preview ? [...responseSchema.required, "preview"] : responseSchema.required
-    }
+      required: [
+        ...(planned ? ["outline"] : []),
+        ...responseSchema.required,
+        ...(preview ? ["preview"] : []),
+        ...(tree ? ["treeProposals"] : [])
+      ]
+    },
+    ...(tree ? { treeProposals: true } : {})
   };
 }

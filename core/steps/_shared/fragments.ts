@@ -33,6 +33,8 @@ import LabelTopicEN from "./label-topic.en.md";
 import ClaudeStructuredOutputZH from "./claude-structured-output.zh.md";
 import ClaudeStructuredOutputEN from "./claude-structured-output.en.md";
 import LocalFirstZH from "./local-first.zh.md";
+import SearchOnlyEN from "./search-only.en.md";
+import SearchOnlyZH from "./search-only.zh.md";
 import LocalFirstEN from "./local-first.en.md";
 import SourcesWholeZH from "./sources-whole.zh.md";
 import SourcesWholeEN from "./sources-whole.en.md";
@@ -163,6 +165,8 @@ export const LABEL_USER_TEXT: FragmentPair = pair(LabelUserTextZH, LabelUserText
 export const LABEL_TASK: FragmentPair = pair(LabelTaskZH, LabelTaskEN);
 export const LABEL_TOPIC: FragmentPair = pair(LabelTopicZH, LabelTopicEN);
 export const LOCAL_FIRST: FragmentPair = pair(LocalFirstZH, LocalFirstEN);
+/** A web run that carries reference documents: search only (see `TaskContext.searchOnly`). */
+export const SEARCH_ONLY: FragmentPair = pair(SearchOnlyZH, SearchOnlyEN);
 /** Put before the sources when they are the documents themselves above the usual budget (Claude, one card). */
 export const SOURCES_WHOLE: FragmentPair = pair(SourcesWholeZH, SourcesWholeEN);
 export const NONE: FragmentPair = pair(NoneZH, NoneEN);

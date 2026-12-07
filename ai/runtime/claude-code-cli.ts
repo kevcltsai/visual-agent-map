@@ -195,6 +195,7 @@ const CLAUDE_STDOUT_LIMIT = 64 * 1024 * 1024;
 type ClaudeRecord = {
   type?: unknown;
   parent_tool_use_id?: unknown;
+  tool_use_result?: unknown;
   message?: {
     content?: Array<{
       type?: unknown;
@@ -243,6 +244,22 @@ export function webSearchResultUrls(content: unknown): string[] {
   return [...new Set(urls)];
 }
 
+/**
+ * The urls a completed WebSearch found. The result text repeats the model's query as written, so a query with a line break could hold
+ * its own `Links:` line: the CLI's structured results (`tool_use_result.results[].content[].url`) are used when the record has
+ * them, and the text only when the query is one line.
+ */
+function searchedUrls(record: ClaudeRecord, content: unknown, query: string | undefined): string[] {
+  const results = (record.tool_use_result as { results?: unknown } | null | undefined)?.results;
+  if (!Array.isArray(results)) return /[\r\n\u2028\u2029]/.test(query ?? "") ? [] : webSearchResultUrls(content);
+  const entries = results.flatMap((result: unknown): unknown[] => {
+    const found = (result as { content?: unknown } | null)?.content;
+    return Array.isArray(found) ? found : [];
+  });
+  const urls = entries.map(entry => (entry as { url?: unknown } | null)?.url);
+  return [...new Set(urls.filter((url): url is string => typeof url === "string" && /^https?:\/\//i.test(url)))];
+}
+
 /** Translates the main agent's WebSearch/WebFetch calls into provider-neutral web events and counts successful retrievals. */
 export class ClaudeWebActivity {
   private readonly pending = new Map<string, { action: "search" | "openPage"; url?: string; query?: string }>();
@@ -280,7 +297,7 @@ export class ClaudeWebActivity {
         this.pending.delete(item.tool_use_id);
         if (item.is_error === true) continue;
         this.retrievals++;
-        const urls = opened.action === "search" ? webSearchResultUrls(item.content) : [];
+        const urls = opened.action === "search" ? searchedUrls(record, item.content, opened.query) : [];
         this.send({
           method: "item/completed",
           params: {

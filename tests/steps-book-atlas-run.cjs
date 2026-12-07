@@ -216,25 +216,6 @@ test('atlas: two chapters wanting the same pictures in the same moment: no pictu
   assert.equal(new Set([...a, ...b]).size, a.length + b.length);
 });
 
-test('atlas: a stop between the search and the write leaves the chapter unwritten, its Prompt as the plan had it and no picture placed', async () => {
-  const hold = defer();
-  const r = await atlasRig({ arrange: async () => { await hold.promise; return { pictures: [{ n: 1, shows: 'x' }, { n: 2, shows: 'y' }, { n: 3, shows: 'z' }], dropped: 0 }; } });
-  await r.runs.start(r.mapPath);
-  const before = (await r.note(1)).prompt;
-  await r.runs.confirmGate1(r.mapPath);
-  await settle();
-  assert.ok(r.order.includes('arrange:ChapA'), r.order.join());
-  const promptBefore = (await r.note(1)).prompt;
-  await r.runs.stop(r.mapPath);
-  hold.resolve();
-  await settle();
-  assert.ok(!r.order.includes('author:ChapA'), 'the author is never called');
-  assert.equal((await r.note(1)).prompt, promptBefore);
-  assert.equal(figures((await r.note(1)).detail).length, 0);
-  assert.notEqual(stageOf(r.raw(1)), 'written');
-  assert.ok(before.length > 0);
-});
-
 test('atlas: an author retry in the same run reuses the reservation: one search, one sheet, one arrange call, the same slot list', async () => {
   const r = await atlasRig({ author: (input, n, rr) => n === 1 ? Promise.resolve({ outcome: 'failed', reason: 'boom' }) : writeAuthor(rr, (title, one) => `正文。\n\n${one.slots.map(s => mk(s.index, s.explains)).join('\n\n')}\n\n結尾。`)(input) });
   await run(r);
@@ -299,4 +280,27 @@ test('atlas: the kind reaches the state, the author and the card plan for leaf c
   assert.ok(leafIn.length >= 2 && leafIn.every(i => i.kind === 'atlas'));
   assert.deepEqual(plain(r.planKinds.filter(([t]) => t === ROOT).map(x => x[1])), [null]);
   assert.ok(r.planKinds.filter(([t]) => t === "ChapA" || t === "ChapB").length === 2 && r.planKinds.filter(([t]) => t === "ChapA" || t === "ChapB").every(x => x[1] === "atlas"), JSON.stringify(r.planKinds));
+});
+
+test('atlas: a stop between the search and the write (while the sheet is read, or while the author writes) leaves the chapter unwritten, its Prompt as the plan had it and no picture placed', async () => {
+  for (const where of ['arrange', 'author']) {
+    const hold = defer();
+    const over = where === 'arrange'
+      ? { arrange: async () => { await hold.promise; return { pictures: [{ n: 1, shows: 'x' }, { n: 2, shows: 'y' }, { n: 3, shows: 'z' }], dropped: 0 }; } }
+      : { author: async (input, n, rr) => { if (input.nodeId !== rr.nodes[1].id) return writeAuthor(rr, 'plain text')(input); await hold.promise; return writeAuthor(rr, (t, one) => one.slots.map(s => mk(s.index, s.explains)).join('\n\n'))(input); } };
+    const r = await atlasRig({ wants: { ChapA: [1, 2, 3, 4, 5], ChapB: [] }, ...over });
+    await r.runs.start(r.mapPath);
+    const promptBefore = (await r.note(1)).prompt;
+    assert.equal(parseImageSlots(promptBefore).length, 5, "the plan is in the Prompt before the run writes");
+    await r.runs.confirmGate1(r.mapPath);
+    await settle();
+    assert.ok(r.order.includes("arrange:ChapA"), `${where}: ${r.order.join()}`);
+    await r.runs.stop(r.mapPath);
+    hold.resolve();
+    await settle();
+    assert.equal((await r.note(1)).prompt, promptBefore, where);
+    assert.equal(figures((await r.note(1)).detail).length, 0, where);
+    assert.notEqual(stageOf(r.raw(1)), 'written', where);
+    if (where === 'arrange') assert.ok(!r.order.includes('author:ChapA'), 'the author is never called');
+  }
 });

@@ -341,44 +341,39 @@ export function withoutPhantoms<T extends SimulatedStructure>(
   }
 }
 
-/** The ids to undo when `opIds` are chosen: those, plus every later op that leans on what they made or changed. */
+/**
+ * The ids to undo when `opIds` are chosen: those, plus every later op that could not stand without them. Sharing a parent or a
+ * neighbour is not enough (the order inside a parent is made again by `structureAfterUndo`). A card added later, which may hold the
+ * owner's own text, goes only when the card it hangs under was itself added by an undone op.
+ */
 export function undoClosure(applied: readonly AppliedOp[], opIds: Iterable<string>, rootId?: string): Set<string> {
   const picked = new Set(opIds);
-  const touched = new Set<string>();
-  // The cards the picked ops are about themselves (not their old neighbours): a later rename leans on those only.
+  // Cards that leave with the undo, cards the undone ops are about, and the parents a card is put back under.
+  const vanish = new Set<string>();
   const named = new Set<string>();
-  const refsOf = (op: StructureOp): string[] => [
-    ...(op.kind !== "add" ? [op.card] : []),
-    ...(op.kind === "add" || op.kind === "move" ? [op.parent, ...(op.after !== undefined ? [op.after] : [])] : []),
-    ...(op.kind === "merge" ? [op.into] : [])
-  ];
-  const nameOf = (op: StructureOp): string => (op.kind === "add" ? op.ref : op.card);
-  // Undoing puts the card back under its old parent and after its old sibling: later ops on those must come along. A rename keeps its
-  // place, and the root is never removed, so neither one ties a later op to this one.
+  const homes = new Set<string>();
   const touch = (a: AppliedOp): void => {
-    touched.add(nameOf(a.op));
-    named.add(nameOf(a.op));
-    if (a.op.kind === "rename") return;
-    if (a.before.parent && a.before.parent !== rootId) touched.add(a.before.parent);
-    if (a.before.after) touched.add(a.before.after);
+    if (a.op.kind === "add") vanish.add(a.op.ref);
+    named.add(a.op.kind === "add" ? a.op.ref : a.op.card);
+    if (a.op.kind !== "rename" && a.before.parent && a.before.parent !== rootId) homes.add(a.before.parent);
   };
-  // A remove or merge took the cards below it out too: a later one that leans on one of those (made, moved or left behind by a picked op) comes along.
-  const subtreeOf = (a: AppliedOp): string[] => (a.before.subtree ?? []).map(n => n.id);
+  const leans = ({ op, before }: AppliedOp): boolean => {
+    if (op.kind === "add") return vanish.has(op.parent);
+    if (named.has(op.card)) return true;
+    if (op.kind === "rename") return false;
+    if (op.kind === "move" && named.has(op.parent)) return true;
+    if (op.kind === "merge" && named.has(op.into)) return true;
+    // It took away, or moved, the place an undone card goes back to.
+    return [op.card, ...(before.subtree ?? []).map(n => n.id)].some(id => homes.has(id) || named.has(id));
+  };
   for (const a of applied) if (picked.has(a.id)) touch(a);
   let grew = true;
   while (grew) {
     grew = false;
     let seen = false;
     for (const a of applied) {
-      if (picked.has(a.id)) {
-        seen = true;
-        continue;
-      }
-      if (
-        seen &&
-        (refsOf(a.op).some(r => (a.op.kind === "rename" ? named : touched).has(r)) ||
-          subtreeOf(a).some(id => touched.has(id)))
-      ) {
+      if (picked.has(a.id)) seen = true;
+      else if (seen && leans(a)) {
         picked.add(a.id);
         touch(a);
         grew = true;

@@ -2101,16 +2101,17 @@ export class BookPipelineRuns {
         const program = (edit?.applied ?? []).filter(
           a => !a.id.startsWith("chat-") && !undone.has(a.id) && (a.op.kind === "remove" || a.op.kind === "merge")
         );
-        const ids =
-          edit && program.length
-            ? [
-                ...undoClosure(
-                  edit.applied,
-                  program.map(a => a.id),
-                  edit.before.rootId
-                )
-              ].filter(id => !undone.has(id))
-            : [];
+        // What the owner changed in chat stays: a cut that could only be undone together with such a change stays cut.
+        const ids = edit
+          ? [
+              ...new Set(
+                program.flatMap(a => {
+                  const all = [...undoClosure(edit.applied, [a.id], edit.before.rootId)].filter(id => !undone.has(id));
+                  return all.some(id => id.startsWith("chat-")) ? [] : all;
+                })
+              )
+            ]
+          : [];
         if (edit && ids.length) {
           if (!this.ports.editBookStructure) throw new BookPipelineRunError("missing");
           await this.undoOps(

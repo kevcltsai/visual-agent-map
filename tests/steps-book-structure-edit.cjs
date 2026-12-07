@@ -212,9 +212,9 @@ test('closure: picking an add brings the ops placed under it and later edits of 
   assert.deepEqual([...E.undoClosure(r.applied, [rn])], [rn], 'the last edit leans on nothing after it');
 });
 
-test('closure: a later op after a card that was moved comes along', () => {
+test('closure: a later op that only sits after a moved card stays', () => {
   const r = run([op({ kind: 'move', card: 'c3', parent: 'r' }), op({ kind: 'move', card: 'c2', parent: 'r', after: 'c3' })]);
-  assert.deepEqual([...E.undoClosure(r.applied, [r.applied[0].id])].sort(), plain(r.applied.map(x => x.id)).sort());
+  assert.deepEqual([...E.undoClosure(r.applied, [r.applied[0].id])], [r.applied[0].id]);
 });
 
 const roundTrip = ops => {
@@ -320,8 +320,7 @@ test('undo closure: a chapter that sat under the root does not pull in later roo
   const r = run(ops);
   assert.equal(r.applied.length, 2);
   assert.deepEqual([...E.undoClosure(r.applied, [ops[0].id], 'r')], [ops[0].id]);
-  // without the root id the old, wider rule still holds (callers always pass it)
-  assert.equal(E.undoClosure(r.applied, [ops[0].id]).size, 2);
+  assert.deepEqual([...E.undoClosure(r.applied, [ops[0].id])], [ops[0].id], 'sharing a parent ties nothing, with or without the root id');
 });
 
 test('undo closure: random edits, undoing any one op through its closure never loses a card that existed before', () => {
@@ -353,6 +352,12 @@ test('undo closure: random edits, undoing any one op through its closure never l
       for (const x of r.result) {
         if (x.id.startsWith('n')) continue;
         assert.ok(present.has(x.id), `round ${round}: undoing ${a.id} lost ${x.id}`);
+      }
+      // an added card goes only when it was chosen, or when the card it was added under goes with it
+      const addOf = ref => r.applied.find(y => y.op.kind === 'add' && y.op.ref === ref);
+      for (const y of r.applied) {
+        if (y.op.kind !== 'add' || y.id === a.id || !picked.has(y.id)) continue;
+        assert.ok(addOf(y.op.parent) && picked.has(addOf(y.op.parent).id), `round ${round}: undoing ${a.id} took the added ${y.op.ref}`);
       }
     }
   }

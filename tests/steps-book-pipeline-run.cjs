@@ -8331,3 +8331,67 @@ test('ZZ12 a card the editor takes out after planning loses its stage, issue and
   assert.ok(!/STALE/.test(r.raw(2)), 'put back, it starts fresh');
   assert.notEqual(stageOf(r.raw(2)), 'checked');
 });
+
+// ---- R2-B1: what the owner did in chat survives 「改長度」 and 「放回來」 ----
+const ownerAdds = async (r, op) => {
+  const before = new Set((await mapNow(r)).nodes.map(n => n.id));
+  await chatEdit(r, [{ kind: 'add', title: 'Owner card', summary: 'mine', ref: 'n1', reason: '', ...op }]);
+  const card = (await mapNow(r)).nodes.find(n => !before.has(n.id));
+  assert.ok(card, 'the owner card is on the map');
+  await r.repo.updateNote(card.path, { detail: 'OWNER TEXT I TYPED' });
+  return card;
+};
+const keepsOwnerCard = async (r, card) => {
+  const now = (await mapNow(r)).nodes.find(n => n.id === card.id);
+  assert.ok(now, 'still on the map');
+  assert.equal(now.path, card.path, 'the note was not moved');
+  const state = await r.state();
+  assert.deepEqual(plain(state.structureEdit.archived ?? {}), {}, 'nothing was archived');
+  assert.ok(!(state.structureEdit.undone ?? []).some(id => id.startsWith('chat-')), 'no chat change was undone');
+};
+for (const [name, opOf] of [
+  ['section in a chapter with cut sections', r => ({ id: 'chat-1-0', parent: r.nodes[1].id })],
+  ['chapter after the first one', r => ({ id: 'chat-1-0', parent: r.nodes[0].id, after: r.nodes[1].id })]
+]) {
+  test(`ZZ13 R2-B1 a longer time keeps the owner's own ${name}`, async () => {
+    const { r } = await lengthRig(PARENTS24, 30);
+    await r.runs.start(r.mapPath); await untilQuiet(r);
+    const card = await ownerAdds(r, opOf(r));
+    const cut = Object.keys((await r.state()).leftOut).length;
+    await r.runs.changeLengthAtReview(r.mapPath, 180); await untilQuiet(r);
+    await keepsOwnerCard(r, card);
+    assert.ok(Object.keys((await r.state()).leftOut ?? {}).length < cut, 'the program cuts did come back');
+    assert.ok((await r.state()).order.includes(card.id), 'and the card is in the book');
+  });
+}
+test('ZZ13b R2-B1 putting one section back brings back that one only and keeps the owner section', async () => {
+  const { r } = await lengthRig(PARENTS24, 30);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  const card = await ownerAdds(r, { id: 'chat-1-0', parent: r.nodes[1].id });
+  const before = await r.state();
+  const fit = before.structureEdit.applied.find(a => a.op.kind === 'remove' && a.before.parent === r.nodes[1].id);
+  await undoOne(r, fit.id);
+  await keepsOwnerCard(r, card);
+  const gone = Object.keys(before.leftOut);
+  const after = Object.keys((await r.state()).leftOut);
+  assert.deepEqual(gone.filter(id => !after.includes(id)), [fit.op.card]);
+});
+test('ZZ13c R2-B1 a longer time does not undo the owner taking a chapter or section out, also where the program cut too', async () => {
+  for (const [at, minutes] of [['chapter', 30], ['section', 60]]) {
+    const { r } = await lengthRig(PARENTS24, minutes);
+    await r.runs.start(r.mapPath); await untilQuiet(r);
+    const state = await r.state();
+    const parentOf = mapParent(await mapNow(r));
+    const cutUnder = new Set(state.structureEdit.applied.map(a => a.before.parent));
+    const target = at === 'chapter'
+      ? state.order.find(id => id !== r.nodes[0].id && parentOf(id) === r.nodes[0].id && cutUnder.has(id))
+      : state.order.find(id => parentOf(id) && parentOf(id) !== r.nodes[0].id);
+    assert.ok(target, at);
+    await chatEdit(r, [{ id: 'chat-1-0', kind: 'remove', card: target, reason: 'not wanted' }]);
+    await r.runs.changeLengthAtReview(r.mapPath, 180); await untilQuiet(r);
+    const end = await r.state();
+    assert.ok(end.leftOut[target], `${at} stays out`);
+    assert.ok(!(end.structureEdit.undone ?? []).includes('chat-1-0'));
+    assert.equal((await mapNow(r)).nodes.length, r.nodes.length, 'and every card is on the map');
+  }
+});

@@ -192,11 +192,11 @@ const CALLOUT_SECTION = /^> \[!(?:info|vam-book)\][+-]? (預覽|Preview|Prompt)[
 export const isBookCardFrontmatter = (fm: Record<string, unknown>): boolean =>
   fm["pipeline-stage"] !== undefined || fm["book-role"] !== undefined;
 /**
- * A Prompt may hold "## " headings of its own. While it is a `## Prompt` section they carry one leading space, so none of them ends
+ * A Prompt may hold "## " headings of its own. While it is a `## Prompt` section they carry one more leading space, so none of them ends
  * the section or passes for a managed one; `section` gives the text back as it was written, and the saved callout holds it as it is.
  */
-const guardPromptHeadings = (value: string): string => value.replace(/^## /gm, " ## ");
-const plainPromptHeadings = (value: string): string => value.replace(/^ ## /gm, "## ");
+const guardPromptHeadings = (value: string): string => value.replace(/^(?= *## )/gm, " ");
+const plainPromptHeadings = (value: string): string => value.replace(/^ (?= *## )/gm, "");
 export function decodeCalloutSections(content: string): string {
   const lines = canonicalHeadings(content, noteHeadingSet(content) ?? CANONICAL_HEADINGS).split("\n");
   const code = fencedOutsideDetail(lines);

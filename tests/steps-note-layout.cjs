@@ -157,13 +157,14 @@ test('P1-a: quoted Thinking Origin text that looks like a callout title stays Th
 });
 
 test('a Prompt with "## " headings of its own reads back whole after every write, in a callout and in an older "## Prompt" note', async () => {
-  const prompt = '## 問題\n\n哪一區？\n\n## Detail\n\n- 甲\n\n### 小節\n\n```md\n## code\n```\n\n## 詳細內容\n\n- 乙';
+  const prompt = '## 問題\n\n哪一區？\n\n## Detail\n\n- 甲\n\n### 小節\n\n ## 縮排一格\n  ## 縮排兩格\n\n```md\n## code\n```\n\n## 詳細內容\n\n- 乙';
   for (const language of ['en', 'zh-TW']) {
     const { repo, contents, note } = await calloutNote(language);
     await repo.updateNote(note.path, { prompt, detail: 'D.' });
     const saved = contents.get(note.path);
     assert.ok(saved.includes('\n> ## 問題\n') && !/^## 問題/m.test(saved), 'the headings stay inside the callout');
     await repo.updateNote(note.path, { status: 'completed' });
+    assert.equal(contents.get(note.path).split('[!info]- ').at(-1).split('\n\n')[0], saved.split('[!info]- ').at(-1).split('\n\n')[0], 'a write of something else leaves the callout as it was');
     await repo.updateNote(note.path, { detail: 'D2.' });
     const read = await repo.readNote(note.path);
     assert.equal(read.prompt, prompt); assert.equal(read.detail, 'D2.');

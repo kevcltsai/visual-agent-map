@@ -5707,6 +5707,11 @@ h4.eb-subtitle { font-size: 1.4em; }
 .eb[data-eb-kind] .eb-prose p.vam-picture-paragraph > img { width: var(--eb-pic-w, auto); }
 .eb[data-eb-kind] .eb-prose .vam-figure { width: var(--eb-pic-w, 100%); }
 .eb[data-eb-kind] .eb-prose svg.pele[style*="--eb-pic-w"], .eb[data-eb-kind] .eb-prose [style*="--eb-pic-w"] svg.pele { width: var(--eb-pic-w); }
+/* Phone: a drawn figure or chart takes the whole screen width (its text is small), or the narrowed width, centred. */
+@media screen and (max-width: 600px) {
+  .eb[data-eb-kind] .eb-prose .vam-figure { --eb-fw: var(--eb-pic-w, calc(100% + var(--eb-pad-l) + var(--eb-pad-r))); width: var(--eb-fw); max-width: none; margin: 0.5em 0 0.5em calc((100% - var(--eb-fw)) / 2); }
+  .eb[data-eb-kind] .eb-prose svg.pele { --eb-fw: var(--eb-pic-w, calc(100% + var(--eb-pad-l) + var(--eb-pad-r))); width: var(--eb-fw); max-width: none; margin: 0 0 0 calc((100% - var(--eb-fw)) / 2); }
+}
 
 /* ---- end matter */
 .eb-end { padding-top: 40px; }

@@ -1124,19 +1124,19 @@ test('T6 budget bar: one mod-cta "加額度繼續（約 X 萬 token）" with X c
   const got = [];
   const stages = { a: 'checked', b: 'needs-review' };
   const state = bundle.bookBarState(settingsData({ status: 'stopped', pauseReason: 'budget', budget: { used: 100, limit: 400, tokensUsed: 9_900_000, tokenLimit: 10_000_000 } }), undefined, id => stages[id]);
-  assert.equal(JSON.stringify(state.budgetWrap), JSON.stringify({ done: 2, left: 1, addTokens: 1_230_000 }), 'two started chapters x 7 + one chapter left x 19 + the whole-book 5 = 38 calls = 1,330,000 tokens, less the 100,000 left, in whole 10-thousands');
+  assert.equal(JSON.stringify(state.budgetWrap), JSON.stringify({ done: 2, left: 1, addTokens: 1_160_000 }), 'two started chapters x 7 + one chapter left x 17 + the whole-book 5 = 36 calls = 1,260,000 tokens, less the 100,000 left, in whole 10-thousands');
   const bar = drawSettings(state, { addBudget: n => got.push(n), stop: () => got.push('stop'), abandon: { asking: false, ask: () => got.push('abandon'), cancel() {}, confirm() {} } });
   assert.equal(bundle.bookTitleText(state), '額度快用完：寫好的 2 章已收尾，還差 1 章');
   assert.equal(dom.findAll(bar, i => i.tag === 'input').length, 0, 'the number box is gone');
   const buttons = dom.findAll(bar, i => i.tag === 'button');
   const ctas = buttons.filter(b => (b.cls ?? '').split(/\s+/).includes('mod-cta'));
-  assert.equal(ctas.length, 1, 'one primary button'); assert.equal(ctas[0].text, '加額度繼續（約 123 萬 token）');
+  assert.equal(ctas.length, 1, 'one primary button'); assert.equal(ctas[0].text, '加額度繼續（約 116 萬 token）');
   const link = text => buttons.find(b => b.text === text && (b.cls ?? '').split(/\s+/).includes('vam-book-link'));
   assert.ok(link('停止')); assert.ok(link('放棄這本'), 'no menu in the bar: give-up stays a plain link');
   assert.equal(buttons.some(b => /再加/.test(b.text)), false);
   ctas[0].click(); link('停止').click(); link('放棄這本').click();
-  assert.deepEqual(got, [1_230_000, 'stop', 'abandon'], 'one click hands X over');
-  for (const [lang, text] of [['en', 'Add budget and continue (about 1.2M tokens)'], ['zh-CN', '加额度继续（约 123 万 token）']]) {
+  assert.deepEqual(got, [1_160_000, 'stop', 'abandon'], 'one click hands X over');
+  for (const [lang, text] of [['en', 'Add budget and continue (about 1.2M tokens)'], ['zh-CN', '加额度继续（约 116 万 token）']]) {
     setUiLanguage(lang);
     assert.equal(dom.findAll(drawSettings(state, {}), i => i.tag === 'button' && (i.cls ?? '').includes('mod-cta'))[0].text, text, lang);
   }

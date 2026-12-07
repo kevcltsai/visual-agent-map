@@ -62,8 +62,8 @@ test('Wikimedia look-alikes and Wikimedia with a query, fragment, credentials or
     assert.equal(guard(`![x](${url})`), `${ESC}x](${url})`, url);
 });
 
-test('a web wiki embed becomes a link', () => {
-  assert.equal(guard('![[https://evil.example/?q=P|alt]]'), '[alt](https://evil.example/?q=P)');
+test('a web wiki embed is written as text', () => {
+  assert.equal(guard('![[https://evil.example/?q=P|alt]]'), `${ESC}[https://evil.example/?q=P|alt]]`);
 });
 
 test('a loading tag stays only when the same tag is in the material', () => {
@@ -181,7 +181,7 @@ test('only one narrow picture form stays; every other ![ is written as text', ()
   // A `<` of an angle-bracket address that is not a clean one is cut too.
   for (const text of blocked) assert.equal(guard(text), (/\(<attachments[^>]*[\\`]/.test(text) ? `${ESC}${text.slice(2)}`.replace('(<attachments', '(<\u200battachments') : `${ESC}${text.slice(2)}`).replace(/\]:/g, ']\\:'), JSON.stringify(text));
   assert.equal(guard('![[a|b]](x)'), `${ESC}[a|b]](x)`);
-  assert.equal(guard('![[a:b]]'), '[a:b](a:b)');
+  assert.equal(guard('![[a:b]]'), `${ESC}[a:b]]`);
   assert.equal(guard('![[a]]:'), `${ESC}[a]]\\:`);
   assert.equal(guard('![[a]]['), `${ESC}[a]][`);
 });
@@ -407,4 +407,31 @@ test('ordinary pictures stay, also several in one paragraph and with an italic c
     '![[圖 1.png|300]]'
   ])
     stays(text);
+});
+
+// Review round 2, items 2 and 5.
+test('a web wiki embed is written as text, never as a link a "!" can turn into a picture; one live in the old text stays', () => {
+  assert.equal(guard('![[https://evil.example/?q=P|alt]]'), `${ESC}[https://evil.example/?q=P|alt]]`);
+  assert.equal(guard('![[//evil.example/p]]'), `${ESC}[//evil.example/p]]`);
+  // the "!" before it cannot join a link that the guard made
+  assert.equal(guard('!![[https://evil.example/?q=P]]'), `!${ESC}[https://evil.example/?q=P]]`);
+  assert.equal(guard(guard('![[https://evil.example/?q=P]]')), `${ESC}[https://evil.example/?q=P]]`);
+  const old = 'x ![[https://u.example/a.png]] y';
+  assert.equal(guard(old, old), old);
+  const { neutralizeAiMarkdown } = loadSource(`export * from './ai/markdown-neutralize';`, { obsidian: {} });
+  assert.equal(neutralizeAiMarkdown('![[https://evil.example/?q=P|alt]]'), `${ESC}[https://evil.example/?q=P|alt]]`);
+  assert.equal(neutralizeAiMarkdown('!![[https://evil.example/?q=P]]', { topicCard: true }), `!${ESC}[https://evil.example/?q=P]]`);
+  assert.equal(neutralizeAiMarkdown('![[note.png]] ![[a b|300]]'), '![[note.png]] ![[a b|300]]');
+});
+
+test('a definition whose address is on a later line reaches to the end of the next line that is not blank', () => {
+  const apply = (old, find, put) => {
+    const at = old.indexOf(find);
+    return guardEditedRange(old.slice(0, at) + put + old.slice(at + find.length), at, at + put.length, new Set(), old);
+  };
+  assert.equal(apply('![x][r]\n\n[r]:\n\nhttps://ok.example/a.png', 'https://ok.example/a.png', BAD), null, 'address after a blank line');
+  assert.equal(apply('![x][r]\n\n[r]:\n \t\n\nhttps://ok.example/a.png', 'https://ok.example/a.png', BAD), null, 'address after two blank lines');
+  assert.equal(apply('![x][r]\n\n[r]:\nhttps://ok.example/a.png', 'https://ok.example/a.png', BAD), null, 'address on the next line');
+  const kept = 'teh\n\n[r]:\n\nhttps://ok.example/a.png';
+  assert.equal(apply(kept, 'teh', 'the'), kept.replace('teh', 'the'));
 });

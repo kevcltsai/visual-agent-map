@@ -49,13 +49,18 @@ interface Item {
   header: boolean;
   text: string;
 }
+/** A link definition (`[name]: address`) can give a picture elsewhere in the note its address: the program writes every `]:` as `]\:`. */
+const breakDefinition = (text: string): string => text.replace(/\]:/g, "]\\:");
+/** The text of a line as it was meant: a `]\:` the program wrote reads as `]:` again. */
+const unbroken = (text: string): string => text.replace(/\]\\:/g, "]:");
+
 /** Each non-empty line with the section it belongs to: the quote mark is dropped, the first callout title line is skipped. */
 function scan(lines: readonly string[]): Item[] {
   const items: Item[] = [];
   let section: Item["section"] = "top";
   let first = true;
   lines.forEach((raw, index) => {
-    const text = raw.replace(/^\s*>\s?/, "").trim();
+    const text = unbroken(raw.replace(/^\s*>\s?/, "").trim());
     if (!text) return;
     if (first) {
       first = false;
@@ -385,7 +390,7 @@ export function mergePlanBlock(
   const resolve = options.names.resolve;
   const parsed = (): ParsedPlanBlock => parsePlanBlock(out, resolve);
   const insert = (kind: Kind, texts: string[], bullet: boolean): void => {
-    const lines = texts.map(text => `> ${bullet ? "- " : ""}${text}`);
+    const lines = texts.map(text => `> ${bullet ? "- " : ""}${breakDefinition(text)}`);
     const own = scan(out).filter(item => item.section === kind);
     if (own.length) return void out.splice(own[own.length - 1].index + 1, 0, ...lines);
     if (!out.length) out.push(`> [!note]- ${labels("title")}`);
@@ -419,7 +424,7 @@ export function mergePlanBlock(
         return found?.name === now.name && found.value === now.value && found.from === now.from;
       });
       const edited = at && LINE_HEAD.exec(out[at.index]);
-      if (at && edited) out[at.index] = `${edited[1]}${value}`;
+      if (at && edited) out[at.index] = `${edited[1]}${breakDefinition(value)}`;
     }
     if (!has("shared")) insert("shared", [], false);
     const known = new Set(parsed().assumptions.map(item => nameKey(item.name)));

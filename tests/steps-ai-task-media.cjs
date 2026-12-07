@@ -52,7 +52,7 @@ test('a run with documents writes every picture nobody gave as text, in every fi
   assert.equal(lines[4], `${ESC}x][r]`);
   assert.equal(lines[5], `<​img src="${EVIL}">`);
   assert.equal(lines[6], `<img src="${GIVEN_URL}">`);
-  assert.ok(lines[7].startsWith('[https://evil.example/?q=P'), 'a web wiki embed is a link');
+  assert.ok(lines[7].startsWith(`${ESC}[https://evil.example/?q=P`), 'a web wiki embed is written as text');
 });
 
 test('a searched address of this web run is given', async () => {
@@ -95,4 +95,27 @@ test('a suggestion task saved as the card Prompt and run again does not give its
   const typed = await service(() => JSON.stringify({ summary: 'S', detail: `![k](${SEARCHED})`, suggestions: [], visualReferences: [] }))
     .askModel(context({ referenceDelivery: 'direct', referenceGroups: groups, userTexts: `- ${SEARCHED}` }), 'gpt-6-luna', 'low');
   assert.equal(typed.detail, `![k](${SEARCHED})`);
+});
+
+test('visual references: every text field is guarded, and an item stays only when its own picture line is clean', async () => {
+  const ref = (title, extra = {}) => ({ title, imageUrl: GIVEN_URL, sourceUrl: 'https://s.example/', description: 'd', palette: [], formula: '', ...extra });
+  const refs = [
+    ref('ok', { palette: ['red'] }),
+    ref(`a](${EVIL}) ![b`),
+    ref('desc', { description: `![x](${EVIL})` }),
+    ref('pal', { palette: [`![x](${EVIL})`, 'blue'] }),
+    ref('form', { formula: `[a]: ${EVIL}` }),
+    ref('titled', { title: `![x](${EVIL})` }),
+    ref('space source', { sourceUrl: 'https://s.example/ more' }),
+    ref('space image', { imageUrl: `${GIVEN_URL} ` }),
+    ref('cut', { imageUrl: 'https://upload.wikimedia.org/wikipedia/commons/a/ab/F==.jpg' })
+  ];
+  const run = service(() => JSON.stringify({ summary: 'S', detail: 'D', suggestions: [], visualReferences: refs }))
+    .askModel(context({ referenceDelivery: 'direct', referenceGroups: groups }), 'gpt-6-luna', 'low');
+  const result = await run;
+  const by = title => result.visualReferences.find(item => item.title === title);
+  assert.equal(result.visualReferences.map(item => item.title).join('|'), 'ok|desc|pal|form');
+  assert.equal(by('desc').description, `${ESC}x](${EVIL})`);
+  assert.equal(by('pal').palette.join('|'), `${ESC}x](${EVIL})|blue`);
+  assert.equal(by('form').formula, `[a]\\: ${EVIL}`);
 });

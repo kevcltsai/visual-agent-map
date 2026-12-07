@@ -636,9 +636,24 @@ export class AiTaskService {
           task: guard(item.task),
           contribution: guard(item.contribution)
         }));
-        result.visualReferences = result.visualReferences.filter(item =>
-          guard(`![](${item.imageUrl})`).startsWith("!")
-        );
+        // A reference is written as `**title**`, `![title](imageUrl)` and text lines: every text field is guarded, and the item stays
+        // only when its own picture line (with the guarded title) is clean as it stands and no address holds a space or a change.
+        result.visualReferences = result.visualReferences.flatMap(item => {
+          const title = guard(item.title);
+          const picture = `![${title.trim()}](${item.imageUrl})`;
+          if (/\s/.test(item.imageUrl) || /\s/.test(item.sourceUrl) || guard(item.sourceUrl) !== item.sourceUrl)
+            return [];
+          if (guard(picture) !== picture || guard(`![](${item.imageUrl})`) !== `![](${item.imageUrl})`) return [];
+          return [
+            {
+              ...item,
+              title,
+              description: guard(item.description),
+              formula: guard(item.formula),
+              palette: item.palette.map(guard)
+            }
+          ];
+        });
       }
       // After the count repair, so the repair never sees (or rewrites) the fetched text.
       // Every reader-facing reply passes here: a block the model wrote under the VAM label is never kept as the program's.

@@ -106,20 +106,21 @@ const TOPIC_LINE_ENDS = /\r(?!\n)|[\u0085\u2028\u2029]/g;
  * before it (the mermaid safety check).
  */
 export const topicLineEnds = (text: string): string => text.replace(TOPIC_LINE_ENDS, "\n");
-/** A `![[…]]` embed. */
-const WIKI_EMBED = /!\[\[([^\]\n]*)\]\]/g;
 /** A Markdown image start `![` (not a wiki embed), with the backslashes before it. */
 const IMAGE_START = /(\\*)!\[(?!\[)/g;
 
+/** A web target of a wiki embed: a scheme or a `//host` start. */
+const WEB_TARGET = /:|^\s*\/\//;
+
 /**
- * A wiki embed stays only for a vault target (no `:` or `//`); any other becomes a link. Unless `webImages`, no Markdown
- * image stays an image either: its `!` is escaped, so it reads as `!` and a link and loads nothing.
+ * A wiki embed stays only for a vault target (no `:` or `//`); a web one is written `\![[…]]`, text and a wiki link, that loads
+ * nothing and that no `!` before it can join into a picture. Unless `webImages`, no Markdown image stays an image either: its
+ * `!` is escaped, so it reads as `!` and a link and loads nothing.
  */
 function neutralizeImages(text: string, webImages: boolean): string {
-  const embeds = text.replace(WIKI_EMBED, (match, inner: string) => {
-    const [target, ...alias] = inner.split("|");
-    return /:|^\s*\/\//.test(target) ? `[${alias.join("|") || target.trim()}](${target.trim()})` : match;
-  });
+  const embeds = text.replace(/(\\*)!\[\[([^\]\n]*)\]\]/g, (match, slashes: string, inner: string) =>
+    slashes.length % 2 || !WEB_TARGET.test(inner.split("|")[0]) ? match : `${slashes}\\![[${inner}]]`
+  );
   return webImages
     ? embeds
     : embeds.replace(IMAGE_START, (match, slashes: string) => (slashes.length % 2 ? match : `${slashes}\\![`));
@@ -363,9 +364,14 @@ interface Change {
   to: number;
 }
 
+/** The end of the next line after the one that ends at `lineEnd` that is not blank (the text end when none). */
 function nextLineEnd(text: string, lineEnd: number): number {
-  const end = text.indexOf("\n", lineEnd + 1);
-  return end < 0 ? text.length : end;
+  for (let at = lineEnd; ;) {
+    const newline = text.indexOf("\n", at + 1);
+    const end = newline < 0 ? text.length : newline;
+    if (end >= text.length || text.slice(at + 1, end).trim()) return end;
+    at = end;
+  }
 }
 
 function paragraphStart(text: string, at: number): number {
@@ -424,38 +430,23 @@ const CODE_INDEX = /[\p{L}\p{N}_]\[[^[\]\\]*$/u;
 /** Every change the guard makes to `text`, each with the construct it belongs to (see {@link guardGivenMedia}). */
 function guardChanges(text: string, given: ReadonlySet<string>, old: string | undefined): Change[] {
   const changes: Change[] = [];
-  const converted: [number, number][] = [];
-  const inConverted = (at: number): boolean => converted.some(([from, to]) => at >= from && at < to);
   const keptPictures: [number, number][] = [];
-  for (const match of text.matchAll(WIKI_EMBED)) {
-    const [target, ...alias] = match[1].split("|");
-    if (!/:|^\s*\/\//.test(target) || (old && hasLive(old, match[0]))) continue;
-    const at = match.index ?? 0;
-    converted.push([at, at + match[0].length]);
-    const link = `[${alias.join("|") || target.trim()}](${target.trim()})`;
-    changes.push({
-      start: at,
-      end: at + match[0].length,
-      text: guardGivenMedia(link, given, old),
-      from: at,
-      to: at + match[0].length
-    });
-  }
   for (const match of text.matchAll(ANY_IMAGE_START)) {
     if (match[1].length % 2) continue;
     const start = (match.index ?? 0) + match[1].length;
-    if (inConverted(start)) continue;
     WIKI_AT.lastIndex = start;
     const embed = WIKI_AT.exec(text);
     const cutEmbed = !!embed && EMBED_CUTTER.test(embed[0]);
-    if (embed && !cutEmbed && !/[([:]/.test(text[start + embed[0].length] ?? "")) continue;
-    const image = cutEmbed ? null : inlineImageAt(text, start);
+    const webEmbed = !!embed && WEB_TARGET.test(embed[0].slice(3, -2).split("|")[0]);
+    if (embed && !cutEmbed && !webEmbed && !/[([:]/.test(text[start + embed[0].length] ?? "")) continue;
+    const image = cutEmbed || webEmbed ? null : inlineImageAt(text, start);
     let keep: boolean;
     if (image) {
       keep = allowedAddress(image.address, given) && !cuttable(text, start, image, keptPictures);
       if (keep) keptPictures.push([start, start + image.construct.length]);
       else keep = !!old && hasLive(old, image.construct);
-    } else {
+    } else if (webEmbed) keep = !!old && !!embed && hasLive(old, embed[0]);
+    else {
       const reference = old ? matchAt(REFERENCE_IMAGE, text, start) : null;
       const after = text[start + (reference?.[0].length ?? 0)];
       // A reference picture of the user's stays when it is verbatim in `old`; every other form only when its whole paragraph is.
@@ -476,7 +467,7 @@ function guardChanges(text: string, given: ReadonlySet<string>, old: string | un
   }
   for (const start of text.matchAll(TAG_START)) {
     const at = start.index ?? 0;
-    if (inConverted(at) || keepsTag(text, at, given, old)) continue;
+    if (keepsTag(text, at, given, old)) continue;
     changes.push({ start: at, end: at + 1, text: "<\u200b", from: at, to: tagEnd(text, at) });
   }
   // A link definition can give a reference-style picture its address: no `]:` is ever written as one (a footnote `[^name]:` at a line start is not a link definition, nor is an index such as `if a[0]:`).
@@ -486,7 +477,7 @@ function guardChanges(text: string, given: ReadonlySet<string>, old: string | un
     const line = text.slice(lineStart, lineEnd);
     const skip = /^\[\^[A-Za-z0-9_-]+\]:/.exec(line)?.[0].length ?? 0;
     for (let at = line.indexOf("]:", skip); at >= 0; at = line.indexOf("]:", at + 2))
-      if (!inConverted(lineStart + at) && !CODE_INDEX.test(line.slice(0, at)))
+      if (!CODE_INDEX.test(line.slice(0, at)))
         changes.push({
           start: lineStart + at,
           end: lineStart + at + 2,

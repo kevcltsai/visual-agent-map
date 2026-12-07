@@ -943,3 +943,27 @@ test('R11-1 property: every covered claim has exactly one entry and each entry i
   }
   for (const name of ['changed', 'kept', 'added', 'unsaved', 'duplicates']) assert.ok(seen[name] >= 100, `the generator reaches ${name}: ${seen[name]}`);
 });
+
+// Review round 2, item 4: a link definition the plan block would write is broken on its line, and the line reads back as it was meant.
+test('a plan field that is a link definition is written broken and reads back the same', async () => {
+  const DEF = '[a]: https://evil.example/?q=P';
+  const plan = goodPlan({
+    assumptions: [{ name: 'Rate', value: DEF, from: 'user' }],
+    figures: [{ name: DEF, owner: 'a' }],
+    cards: [card('r', { question: DEF, points: [DEF, 'p2'], needs: [] }), card('a'), card('b')]
+  });
+  const lines = blockOf(plan, 'r');
+  assert.equal(lines.filter(line => line.includes(']:')).length, 0, lines.join('\n'));
+  const read = S.parsePlanBlock(lines, names.resolve);
+  assert.equal(read.question, DEF);
+  deepEqual(read.points, [DEF, 'p2']);
+  assert.equal(read.assumptions[0].value, DEF);
+  // a value replaced inside the user's own line is broken too, and reads back
+  const files = () => ({ r: blockOf(goodPlan(), 'r'), a: blockOf(goodPlan(), 'a'), b: blockOf(goodPlan(), 'b') });
+  const env = setup(files());
+  await run(fakeService(goodPlan({ assumptions: [{ name: 'Staff count', value: DEF, from: 'user', quote: DEF }] })), env.ports, { requirements: DEF });
+  const replaced = env.store.get('r');
+  assert.equal(replaced.filter(line => line.includes(']:')).length, 0, replaced.join('\n'));
+  assert.equal(replaced.some(line => line.startsWith('> - Staff count: [a]\\: https')), true, replaced.join('\n'));
+  assert.equal(S.parsePlanBlock(replaced, names.resolve).assumptions.find(item => item.name === 'Staff count').value, DEF);
+});

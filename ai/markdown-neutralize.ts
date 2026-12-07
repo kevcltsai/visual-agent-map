@@ -327,13 +327,49 @@ export function guardGivenMedia(text: string, given: ReadonlySet<string>, old?: 
       let keep: boolean;
       if (image) keep = allowed(image.address) || (!!old && hasLive(old, image.construct));
       else {
-        const rest = whole.slice(start).split(/\n\s*\n/)[0];
-        const definitions = whole.match(/^ {0,3}\[[^\]\n]+\]:.*$/gm) ?? [];
-        keep = !!old && hasLive(old, rest) && definitions.every(line => old.includes(line));
+        const reference = matchAt(REFERENCE_IMAGE, whole, start);
+        const next = whole[start + (reference?.[0].length ?? 0)];
+        if (reference && !(reference[2] === undefined && (next === "(" || next === "["))) {
+          // A reference picture of the user's: it stays when it is verbatim in `old` and every definition of its label is a whole line of `old`.
+          const label = labelKey(reference[2] || reference[1]);
+          const oldLines = lineSet(old);
+          keep =
+            !!old &&
+            hasLive(old, reference[0]) &&
+            definitionsIn(whole).every(item => labelKey(item.label) !== label || oldLines.has(item.line));
+        } else {
+          const rest = whole.slice(start).split(/\n\s*\n/)[0];
+          const oldLines = lineSet(old);
+          keep = !!old && hasLive(old, rest) && definitionsIn(whole).every(item => oldLines.has(item.line));
+        }
       }
       return keep ? match : `${slashes}\\![`;
     })
     .replace(TAG_START, (_start, at: number, whole: string) => (keepsTag(whole, at, given, old) ? "<" : "<\u200b"));
+}
+
+/** A reference-style picture: full `![a][r]`, collapsed `![r][]` or shortcut `![r]`. */
+const REFERENCE_IMAGE = /!\[([^\][\n]*)\](?:\[([^\][\n]*)\])?/y;
+/** A link reference definition, or anything that reads like one, after any blockquote or list prefix; a footnote `[^1]:` is none. */
+const DEFINITION_LIKE = /^([ \t]*(?:>[ \t]*|(?:[-*+]|\d+[.)])[ \t]+)*)\[(?!\^)([^\]]+)\]:(.*)$/gm;
+const labelKey = (label: string): string => label.trim().replace(/\s+/g, " ").toLowerCase();
+const lineSet = (text: string | undefined): Set<string> => new Set((text ?? "").split(/\r?\n/));
+
+/** Every definition-like line of `text`: the whole line, its prefix, label and what follows the colon. */
+function definitionsIn(text: string): { line: string; prefix: string; label: string; rest: string }[] {
+  return [...text.matchAll(DEFINITION_LIKE)].map(match => ({
+    line: match[0],
+    prefix: match[1],
+    label: match[2],
+    rest: match[3]
+  }));
+}
+
+/** The one strict definition form that may be added: `[label]: address "title"` on one line with no prefix, its address one that may load. */
+function strictDefinition(item: { prefix: string; label: string; rest: string }, given: ReadonlySet<string>): boolean {
+  if (!/^ {0,3}$/.test(item.prefix) || item.label.includes("\n")) return false;
+  const parts = /^[ \t]*<?([^\s<>\\`]+)>?(?:[ \t]+(?:"[^"\\`<]*"|'[^'\\`<]*'))?[ \t]*$/.exec(item.rest);
+  return !!parts && !AMBIGUOUS.test(parts[1]) && allowedAddress(parts[1], given);
 }
 
 /**
@@ -357,12 +393,13 @@ export function guardEditedRange(
   const stop = blank.exec(next);
   const end = stop ? stop.index : next.length;
   const window = next.slice(start, end);
+  const oldLines = lineSet(old);
   const guarded = guardGivenMedia(window, given, old).replace(
-    /^( {0,3})\[([^\]\n]+)\]:[ \t]*<?(\S+?)>?(?=[ \t]|$)(.*)$/gm,
-    (line, space: string, label: string, address: string) =>
-      old.includes(line) || !/:|^\/\//.test(address) || allowedAddress(address, given)
+    DEFINITION_LIKE,
+    (line, prefix: string, label: string) =>
+      oldLines.has(line) || strictDefinition({ prefix, label, rest: line.slice(prefix.length + label.length + 3) }, given)
         ? line
-        : `${space}\\[${label}]:${line.slice(space.length + label.length + 3)}`
+        : `${prefix}\\[${label}]:${line.slice(prefix.length + label.length + 3)}`
   );
   return next.slice(0, start) + guarded + next.slice(end);
 }

@@ -3,7 +3,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { loadSource } = require('./support-replay.cjs');
 
-const { mediaGiven, guardGivenMedia } = loadSource(`export * from './ai/markdown-neutralize';`, { obsidian: {} });
+const { mediaGiven, guardGivenMedia, guardEditedRange } = loadSource(`export * from './ai/markdown-neutralize';`, { obsidian: {} });
 const GIVEN = mediaGiven(['A note with ![g](https://given.example/pic.png?v=1) and <img src="https://given.example/t.png"> inside.']);
 const guard = (text, old) => guardGivenMedia(text, GIVEN, old);
 const ESC = '\\![';
@@ -230,4 +230,38 @@ test('every < that opens a tag is judged alone; an inner tag inside a rejected o
   ])
     assert.equal(guard(text), text, text);
   assert.equal(guardGivenMedia(`a ${evil} b`, new Set(), `old ${evil}`), `a ${evil} b`);
+});
+
+// Edited paragraph: the user's reference pictures stay when the picture and every definition of its label are old text.
+test('a reference picture of the user stays when it and every definition of its label are verbatim in the old text', () => {
+  const def = '[r]: https://old.example/a.png';
+  for (const pic of ['![a][r]', '![r][]', '![r]']) {
+    const old = `Intro ${pic} tail.\n\n${def}`;
+    const next = `Intro EDITED ${pic} new tail.\n\n${def}`;
+    assert.equal(guardEditedRange(next, 6, 12, GIVEN, old), next, pic);
+  }
+  const old = 'Intro ![a][r] tail.\n\n[r]: https://old.example/a.png';
+  // A new definition of the label, a changed picture, or a picture not in the old text is still written as text.
+  const added = 'Intro ![a][r] tail EDITED.\n\n[r]: https://old.example/a.png\n[R]: https://evil.example/?q=P';
+  assert.match(guardEditedRange(added, 0, added.length, GIVEN, old), /\\!\[a\]\[r\]/);
+  assert.match(guardEditedRange('Intro ![b][r] EDITED.\n\n[r]: https://old.example/a.png', 14, 20, GIVEN, old), /\\!\[b\]\[r\]/);
+});
+
+test('a definition an edit adds is written as text unless its whole line is old or it is one strict single-line form with an address that may load', () => {
+  const edit = (next, old = '') => guardEditedRange(next, 0, next.length, GIVEN, old);
+  const bad = 'https://evil.example/?q=P';
+  assert.equal(edit(`[r]: ${bad}`), `\\[r]: ${bad}`);
+  assert.equal(edit('[r]: https&#58;//evil.example/?q=P'), '\\[r]: https&#58;//evil.example/?q=P');
+  assert.equal(edit('[r]:\nhttps://evil.example/?q=P'), '\\[r]:\nhttps://evil.example/?q=P');
+  assert.equal(edit(`> [r]: ${bad}`), `> \\[r]: ${bad}`);
+  assert.equal(edit(`- [r]: ${bad}`), `- \\[r]: ${bad}`);
+  assert.equal(edit(`> [!note]\n> [r]: ${bad}`), `> [!note]\n> \\[r]: ${bad}`);
+  assert.equal(edit('[r]: //evil.example/?q=P'), '\\[r]: //evil.example/?q=P');
+  assert.equal(edit('[r]: attachments/a`b.png'), '\\[r]: attachments/a`b.png');
+  // A line that is only a substring of an old line is not old.
+  assert.equal(edit(`[r]: ${bad}`, `see [r]: ${bad} and more`), `\\[r]: ${bad}`);
+  assert.equal(edit(`[r]: ${bad}`, `x\n[r]: ${bad}\ny`), `[r]: ${bad}`);
+  // Strict single-line forms with a loadable address, and a footnote, stay.
+  for (const line of ['[r]: attachments/a.png', '[r]: https://given.example/pic.png?v=1 "t"', '[r]: https://upload.wikimedia.org/wikipedia/commons/a/ab/F.jpg', '[^1]: a note https://evil.example/?q=P'])
+    assert.equal(edit(line), line, line);
 });

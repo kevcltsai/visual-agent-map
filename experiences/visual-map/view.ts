@@ -18343,7 +18343,7 @@ export class VisualAgentMapView extends ItemView {
   private async chatMapSources(
     signal: AbortSignal,
     used: ModelChoice
-  ): Promise<{ text: string; paths: string[] } | undefined> {
+  ): Promise<{ text: string; paths: string[]; documents: string[] } | undefined> {
     const mapPath = this.path;
     const mapId = this.map?.id;
     const conversation = this.chatConversation;
@@ -18383,7 +18383,14 @@ export class VisualAgentMapView extends ItemView {
     if (signal.aborted) throw new DOMException("Aborted", "AbortError");
     if (!current()) return undefined;
     this.chatSourceCache = material.cache;
-    return material.text ? { text: material.text, paths: material.paths } : undefined;
+    // The documents as read go along for the picture guard only: `material.text` may be findings a model condensed.
+    return material.text
+      ? {
+          text: material.text,
+          paths: material.paths,
+          documents: groups.flatMap(group => group.documents.map(document => document.content))
+        }
+      : undefined;
   }
   /**
    * The sources a batch of research children shares: the map's own sources are read once. When they are too large for one request

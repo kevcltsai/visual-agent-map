@@ -316,7 +316,12 @@ export interface MapChatContextInput {
   /** Research this conversation started and that finished (oldest first); omitted or empty leaves the context exactly as it was. */
   researchNotes?: MapChatResearchNote[];
   /** The map's data sources, already within the per-turn limit (see `core/map-chat-sources.ts`); omitted or empty leaves the context exactly as it was. */
-  mapSources?: { text: string; paths: string[] };
+  mapSources?: {
+    text: string;
+    paths: string[];
+    /** The source documents as read, for `givenMedia`: `text` can be findings a model condensed, which are never given. Absent: no picture of the sources is given. */
+    documents?: string[];
+  };
   /**
    * Cards of other maps the user added to this message, read again at send time (the caller checked each is still authorised).
    * `notePath` is never sent: it only joins the paths a reply may not write. Omitted or empty leaves the context exactly as it was.
@@ -655,7 +660,7 @@ function givenMediaOf(input: MapChatContextInput): Set<string> {
       ...[...input.files, ...(input.ownFiles ?? []), ...(input.activeFile ? [input.activeFile] : [])].map(
         file => file.content
       ),
-      input.mapSources?.text,
+      ...(input.mapSources?.documents ?? []),
       ...(input.otherMapCards ?? []).flatMap(card => [card.summary, card.detail]),
       ...(input.researchNotes ?? []).map(note => note.detail)
     ]

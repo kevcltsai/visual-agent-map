@@ -935,6 +935,19 @@ test('chat givenMedia: typed words and notes count, assistant turns and conversa
   assert.equal(stored.givenMedia.has(LIVE), true);
 });
 
+test('chat givenMedia: an address only in condensed map sources is not given; the original documents count by their live pictures', () => {
+  const CONDENSED = 'https://condensed.example/c.png';
+  const DOC = 'https://doc.example/d.png';
+  const mapSources = { text: `findings ![c](${CONDENSED})`, paths: ['s.md'] };
+  const without = buildMapChatContext({ ...baseInput, mapSources });
+  assert.equal(without.givenMedia.has(CONDENSED), false, 'no documents handed over: nothing of the sources is given');
+  const withDocs = buildMapChatContext({ ...baseInput, mapSources: { ...mapSources, documents: [`![d](${DOC}) and plain ${EVIL}`] } });
+  assert.equal(withDocs.givenMedia.has(CONDENSED), false, 'condensed text is never given');
+  assert.equal(withDocs.givenMedia.has(DOC), true);
+  assert.equal(withDocs.givenMedia.has(EVIL), false, 'a bare address in a document is not a live picture');
+  assert.equal(withDocs.json, buildMapChatContext({ ...baseInput, mapSources }).json, 'the prompt JSON is the same');
+});
+
 for (const field of ['edit_topic_note', 'update_summary', 'add_child', 'create_md_file', 'edit_md_file']) {
   test(`chat media guard: ${field} writes a web picture nobody gave as text; given, vault, Wikimedia and YouTube stay`, async () => {
     const run = async (markdown, givenSet) => {

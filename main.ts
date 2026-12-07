@@ -369,16 +369,8 @@ export default class VisualAgentMapPlugin extends Plugin {
     updateNote: (path, patch) => this.repo.updateNoteGuarded(path, patch, { rejectAiCard: true }),
     askModel: (context, model, reasoning, signal) => this.askModel(context, model, reasoning, signal),
     runStep: (step, request, signal) => askArgumentStep(step, request, providerArgumentRunner(this.aiCalls), signal),
-    // requestUrl has no abort: verifySource races its own 15 s timeout and the runner's fence drops a late result.
-    fetch: async request => {
-      const response = await requestUrl(request);
-      return {
-        status: response.status,
-        headers: response.headers,
-        text: response.text,
-        arrayBuffer: response.arrayBuffer
-      };
-    },
+    // The page transport: https only, redirects by hand with every hop checked, private addresses refused, Stop closes the connection.
+    fetch: (request, signal) => createPageFetch({ signal })(request),
     parseHtml: html => inertHtmlText(html),
     now: () => new Date().toISOString(),
     newId: () => crypto.randomUUID(),

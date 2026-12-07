@@ -44,7 +44,7 @@ export interface FetchResponse {
   url?: string;
   arrayBuffer?: { byteLength: number };
 }
-export type FetchPage = (request: FetchRequest) => Promise<FetchResponse>;
+export type FetchPage = (request: FetchRequest, signal?: AbortSignal) => Promise<FetchResponse>;
 
 export interface VerifySourceInput {
   url: string;
@@ -55,6 +55,8 @@ export interface VerifySourceInput {
   /** URLs the provider's tool log shows it opened successfully during this same call. */
   openedUrls: readonly string[];
   fetch: FetchPage;
+  /** The run's stop signal; the fetch closes its connection when it fires. */
+  signal?: AbortSignal;
   now?: () => string;
   /** Visible text of an HTML string, from an inert document (see {@link inertHtmlText}). Without one, HTML fails closed. */
   parseHtml?: (html: string) => string;
@@ -248,6 +250,16 @@ export function searchedUrlsFromEvents(events: readonly unknown[]): string[] {
   return urls;
 }
 
+/** The events whose searched addresses the program may request itself: all but a Claude search whose addresses come from its result text. */
+export function fetchableSearches(events: readonly unknown[]): unknown[] {
+  return events.filter(event => {
+    const action = (
+      event as { params?: { item?: { action?: { urls?: unknown; structured?: unknown } | null } } } | null
+    )?.params?.item?.action;
+    return !action?.urls || action.structured === true;
+  });
+}
+
 /** How many search events the provider completed during a call (each counts once, whatever its queries). */
 export function searchEventCount(events: readonly unknown[]): number {
   let count = 0;
@@ -288,13 +300,14 @@ export function searchQueriesFromEvents(events: readonly unknown[]): string[] {
 export async function fetchWithTimeout(
   fetch: FetchPage,
   url: string,
-  timeoutMs: number
+  timeoutMs: number,
+  signal?: AbortSignal
 ): Promise<FetchResponse | typeof TIMED_OUT> {
   let timer: number | undefined;
   const timeout = new Promise<typeof TIMED_OUT>(resolve => {
     timer = window.setTimeout(() => resolve(TIMED_OUT), timeoutMs);
   });
-  const request = Promise.resolve().then(() => fetch({ url, method: "GET", throw: false }));
+  const request = Promise.resolve().then(() => fetch({ url, method: "GET", throw: false }, signal));
   // The request cannot be aborted; a late failure after the race is settled must not surface as an unhandled rejection.
   request.catch(() => undefined);
   try {
@@ -303,6 +316,9 @@ export async function fetchWithTimeout(
     if (timer !== undefined) window.clearTimeout(timer);
   }
 }
+
+/** The hosts of a DOI address: the only cited hosts whose final address may be on another host. */
+export const DOI_HOSTS: ReadonlySet<string> = new Set(["doi.org", "dx.doi.org"]);
 
 export async function verifySource(input: VerifySourceInput): Promise<SourceCheck> {
   const fail = (reason: NotFoundReason): SourceCheck => ({ ok: false, result: "not_found", reason });
@@ -346,21 +362,35 @@ export async function verifySource(input: VerifySourceInput): Promise<SourceChec
   /** The program could not read the page itself: only the provider's own tool log can vouch for it. */
   const blocked = (): SourceCheck => (openedByProvider ? proof("provider_read") : fail("blocked_unverified"));
 
+  // The transport reads https only: an http source is asked in its https form (the proof keeps the cited address).
+  const asked = new URL(requested.href);
+  asked.protocol = "https:";
   let response: FetchResponse | typeof TIMED_OUT;
   try {
-    response = await fetchWithTimeout(input.fetch, requested.href, input.timeoutMs ?? FETCH_TIMEOUT_MS);
-  } catch {
-    return fail("network_error");
+    response = await fetchWithTimeout(input.fetch, asked.href, input.timeoutMs ?? FETCH_TIMEOUT_MS, input.signal);
+  } catch (error) {
+    // The transport's own limits (body too large, its time limit) are what an unreadable page looks like: the tool log may vouch.
+    const message = (error as { message?: unknown } | null)?.message;
+    return message === "size" || message === "aborted" ? blocked() : fail("network_error");
   }
   if (response === TIMED_OUT) return blocked();
 
-  // A redirect that left the requested host, or landed anywhere not allowed, is not the page that was asked for: fail closed.
+  // A redirect that left the requested site, or landed anywhere not allowed, is not the page that was asked for: fail closed.
+  // Same protocol and port as asked; the host may only gain or lose one leading "www.".
   if (typeof response.url === "string" && response.url) {
     const final = allowedUrl(response.url);
+    const bare = (url: URL): string =>
+      url.hostname
+        .toLowerCase()
+        .replace(/\.$/, "")
+        .replace(/^www\./, "");
+    // A cited DOI address (exactly doi.org or dx.doi.org) always redirects to the publisher: any allowed https host, no port.
+    const viaDoi = DOI_HOSTS.has(asked.hostname.toLowerCase());
     if (
       !final ||
-      final.protocol !== requested.protocol ||
-      final.host.toLowerCase().replace(/\.$/, "") !== requested.host.toLowerCase().replace(/\.$/, "")
+      final.protocol !== asked.protocol ||
+      final.port !== asked.port ||
+      (bare(final) !== bare(asked) && !viaDoi)
     )
       return fail("rejected_url");
   }

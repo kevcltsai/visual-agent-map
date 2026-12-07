@@ -455,7 +455,10 @@ export function detailWithVisualReferences(
 }
 
 export function initialPreview(summary: string, detail: string): string {
-  const image = detail.match(/!\[[^\]]*\]\((?:https?:\/\/[^)\s]+)\)/)?.[0];
+  // A backslash before the `!` (an odd number of them) writes the picture as text: it is never the preview picture.
+  const image = [...detail.matchAll(/(\\*)(!\[[^\]]*\]\((?:https?:\/\/[^)\s]+)\))/g)].find(
+    match => match[1].length % 2 === 0
+  )?.[2];
   return [summary.trim(), image].filter(Boolean).join("\n\n");
 }
 

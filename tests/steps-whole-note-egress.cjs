@@ -56,7 +56,7 @@ test('a topic note: every model field of a run with documents leaves no live ung
   const finished = noteBody('Topic', result.summary, 'en', '', '', result.preview ?? '', result.detail, visualReferencesMarkdown(result.visualReferences, 'en'));
   noLeak(finished, 'topic note');
   for (const field of [result.summary, result.detail, result.preview ?? '', ...result.suggestions.flatMap(item => [item.title, item.task, item.contribution])]) noLeak(field, 'a field');
-  assert.ok(result.detail.includes(`\\![[${EVIL}`), 'a web wiki embed is written as text');
+  assert.ok(result.detail.includes(`!\u200b[[${EVIL}`), 'a web wiki embed is written as text');
   assert.ok(finished.includes('evil.example'), 'the text is still there, only dead');
 });
 

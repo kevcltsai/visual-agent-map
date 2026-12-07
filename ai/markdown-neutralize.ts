@@ -115,18 +115,18 @@ const WEB_TARGET = /:|^\s*\/\//;
 
 /**
  * A wiki embed stays only for a vault target (no `:` or `//`); a web one becomes a link, or, when a `!` or backslash stands
- * right before it or a picture start earlier on its line (either could join the link into a picture), or it holds a bracket or space, `\![[…]]`: text that loads
- * nothing. Unless `webImages`, no Markdown image stays an image either: its `!` is escaped, so it reads as `!` and a link.
+ * right before it or a picture start earlier on its line (either could join the link into a picture), or it holds a bracket or space, `!` + U+200B + `[[…]]`: text that loads
+ * nothing and holds no `![` for code that looks for one. Unless `webImages`, no Markdown image stays an image either: its `!` is escaped, so it reads as `!` and a link.
  */
 function neutralizeImages(text: string, webImages: boolean): string {
   const embeds = text.replace(
-    /(\\*)!\[\[((?:(?!!\[\[)[^\]\n])*)\]\]/g,
+    /(\\*)!\[\[((?:(?!!\u200b?\[\[)[^\]\n])*)\]\]/g,
     (match, slashes: string, inner: string, at: number) => {
       const [target, ...alias] = inner.split("|");
       if (slashes.length % 2 || !WEB_TARGET.test(target)) return match;
       const before = text.slice(text.lastIndexOf("\n", at) + 1, at);
       const plain = !slashes && !/!\[|!$/.test(before) && alias.length < 2 && !/[[()\\`<>\s]/.test(inner);
-      return plain ? `[${alias[0] || target}](${target})` : `${slashes}\\![[${inner}]]`;
+      return plain ? `[${alias[0] || target}](${target})` : `${slashes}!\u200b[[${inner}]]`;
     }
   );
   return webImages
@@ -279,7 +279,7 @@ function cuttable(
   return (before + text.slice(at, start)).includes("_");
 }
 
-/** True when `part` is in `text` at a place a backslash does not escape (an escaped `\![x](u)` is not the live `![x](u)`). */
+/** True when `part` is in `text` at a place a backslash does not escape (an escaped `\![x](u)` is not the live `![x](u)`; `!` + U+200B + `[x](u)` does not hold `![x](u)` at all). */
 function hasLive(text: string, part: string): boolean {
   for (let at = text.indexOf(part); at >= 0; at = text.indexOf(part, at + 1)) {
     let slashes = 0;
@@ -293,7 +293,7 @@ function hasLive(text: string, part: string): boolean {
  * What the program itself gave an AI run to read, as the set `guardGivenMedia` trusts. `typed` is text the user wrote (their
  * words, the task, the addresses a search returned): every web address in it counts. `notes` is text an AI may have written
  * (a card's note, a reference document, a chat file): an address counts only where it is already a live picture there, so a
- * picture an earlier run wrote as text (`\![x](url)`) or a plain link is never promoted back. A Wikimedia thumbnail form of
+ * picture an earlier run wrote as text (`!\u200b[x](url)`, or the older `\![x](url)`) or a plain link is never promoted back. A Wikimedia thumbnail form of
  * each address and every picture tag written as such are in the set too. Never pass text a model wrote in this run (a reply,
  * condensed findings).
  */
@@ -500,7 +500,9 @@ function guardChanges(text: string, given: ReadonlySet<string>, old: string | un
       changes.push({
         start,
         end: start + 1,
-        text: "\\!",
+        // `!` + U+200B, like the `<` of a blocked tag: no `![` is left in the text, so no code that looks for a picture (the preview, a
+        // proofread, an export) can read it as one, and a backslash removed by an edit cannot wake it.
+        text: "!\u200b",
         from: start,
         to: image ? start + image.construct.length : pictureEnd(text, start)
       });
@@ -559,7 +561,7 @@ function applyChanges(text: string, changes: readonly Change[]): string {
  * (`![x](https://host/?q=private)`). In a run that held private documents, a web picture stays a picture only when it is a
  * clean inline image (see INLINE_IMAGE) and its exact address is in `given`, or it is a YouTube address, or a plain
  * `https://upload.wikimedia.org/` path; a vault picture stays. Every other `![` (also a reference-style, multi-line, `![[a] b](…)`
- * or entity-encoded one) is written `\![`, a web wiki embed becomes a link, and every other HTML tag but a bare formatting tag
+ * or entity-encoded one) is written `!` + U+200B + `[` (no `![` is left in it), a web wiki embed becomes a link, and every other HTML tag but a bare formatting tag
  * or a plain link (`<img …>`, `<span style=…>`) that is not in `given` verbatim gets a zero-width space after its `<`. Every
  * `]:` is written `]\:` (a footnote `[^name]:` at a line start excepted), so no link definition of AI text gives any picture an
  * address, whatever the rest of the text holds. `old`, when set, is the text an edit starts from: a live picture, embed or tag

@@ -9,7 +9,7 @@ const EVIL = 'https://evil.example/?q=PRIVATE';
 const GIVEN_URL = 'https://docs.example/chart.png';
 const SEARCHED = 'https://found.example/pic.png';
 const WIKI = 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/F.jpg/1280px-F.jpg';
-const ESC = '\\![';
+const ESC = '!\u200b[';
 const documents = [{ path: 'a.md', title: 'A', content: `Chart: ![c](${GIVEN_URL}) and <img src="${GIVEN_URL}">.` }];
 const groups = [{ id: 'g', name: 'g', location: 'l', documents }];
 const context = (extra = {}) => ({

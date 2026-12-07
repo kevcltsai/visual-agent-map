@@ -296,7 +296,7 @@ test('planBatch guard: an ungiven picture in a replacement is written as text in
   const doc = 'Mine ![u](https://user.example/x.png) and word.\n\nOther para.';
   const { outcome, next } = plan(doc, [['word.', `See ![x](${EVIL}) now.`]]);
   assert.deepEqual(outcome.applied, ['a-t1']);
-  assert.equal(next, `Mine ![u](https://user.example/x.png) and See \\![x](${EVIL}) now.\n\nOther para.`);
+  assert.equal(next, `Mine ![u](https://user.example/x.png) and See !\u200b[x](${EVIL}) now.\n\nOther para.`);
   const clean = plan(doc, [['word.', 'fine.']]);
   assert.equal(clean.next, 'Mine ![u](https://user.example/x.png) and fine.\n\nOther para.', 'the user picture stays');
 });
@@ -328,7 +328,7 @@ test('planBatch guard: two annotations that together form a picture are written 
   // Not even a given address survives a form the guard does not read as a clean picture.
   const given = mediaGiven(['https://given.example/p.png']);
   const split = plan('A one. B two.', [['A one.', 'pic ![x]('], ['B two.', 'https://given.example/p.png) end']], given);
-  assert.equal(split.next.includes('\\!['), true);
+  assert.equal(split.next.includes('!\u200b['), true);
 });
 
 test('planBatch guard: a plain typo fix beside the user\'s raw HTML, generics, a comment, a bracketed picture and a definition applies', () => {

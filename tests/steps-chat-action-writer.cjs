@@ -928,7 +928,7 @@ test('chat action writer: P2.1-b (iii) topic chat update_summary on a, the owner
 
 // Picture addresses in chat writes: a web picture the model wrote stays only when the program gave its address.
 const EVIL = 'https://evil.example/?q=PRIVATE';
-const ESC = '\\![';
+const ESC = '!\u200b[';
 const WIKI = 'https://upload.wikimedia.org/wikipedia/commons/a/ab/F.jpg';
 const baseInput = { mapTitle: 'Map', outline: [], selected: [], references: [], snippets: [], files: [], history: [] };
 const given = (...urls) => new Set(urls);

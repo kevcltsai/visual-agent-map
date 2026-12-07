@@ -495,3 +495,34 @@ test('image root: a pass over every card looks the roots up once, not once per c
   assert.ok(obstacles.some(o => o.h === 44 && o.w === 720), 'the bar is an obstacle at its own size');
   assert.equal(lookups, 1);
 });
+
+test('image root keys: the parts (every child of the root, with or without an anchor) walk the ring by membership; the bar is their parent: a part goes to the bar and the bar goes back to a part', () => {
+  const rows = MANY.slice(0, 8), anchored = rows.map(r => r[1]), ids = [...anchored, 'loose'];
+  // 'loose' is a child of the root with no anchor of its own (a part on the picture's virtual anchor); 'm0-k' hangs under a part, so it is no part.
+  const map = doc([node('r', null, 80, 80), node('root', 'r', 400, 80), node('loose', 'root', 5000, 5000), ...anchored.map(id => node(id, 'root', 5000, 5000)), node('m0-k', 'm0', 5000, 5000)],
+    [picture(rows, { topicId: 'root' })]);
+  bare(map).arrangeAll(map);
+  const view = keyView(map);
+  const image = imageOf(map);
+  const at = id => map.nodes.find(n => n.id === id);
+  const sideOf = id => ring.ringSide(image, rect(at(id)));
+  const OUT = { top: 'ArrowUp', bottom: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' };
+  for (const start of ids) {
+    const seen = [start];
+    let here = start;
+    for (let step = 1; step < ids.length; step++) {
+      const next = view.displayedNeighbor(at(here), FORWARD[sideOf(here)]);
+      assert.ok(next && ids.includes(next.id), `${start}: step ${step} stays on the ring (got ${next?.id})`);
+      seen.push(next.id); here = next.id;
+    }
+    assert.equal(new Set(seen).size, ids.length, `${start}: every part exactly once, neither the bar nor a part's child`);
+    assert.equal(view.displayedNeighbor(at(here), FORWARD[sideOf(here)]).id, start, `${start}: the walk closes`);
+  }
+  for (const id of ids) {
+    assert.equal(view.displayedNeighbor(at(id), BACK[OUT[sideOf(id)]])?.id, 'root', `${id}: the way back along its outward arrow is the bar`);
+  }
+  assert.ok(ids.includes(view.displayedNeighbor(at('root'), 'ArrowRight')?.id), 'from the bar a child key reaches a part');
+  const kid = at('m0-k'), outward = OUT[sideOf('m0')];
+  assert.equal(view.displayedNeighbor(at('m0'), outward)?.id, 'm0-k', 'a part still goes to its own child with the outward arrow');
+  assert.equal(view.displayedNeighbor(kid, BACK[outward])?.id, 'm0', 'and back');
+});

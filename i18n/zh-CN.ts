@@ -804,6 +804,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.annotated_image_open_original": "打开原始文件",
   "ui.annotated_image_delete_plain": "删除图片",
   "ui.annotated_image_edit_note": "编辑说明…",
+  "ui.annotated_image_make_root": "把图变成根主题",
   "ui.annotated_image_convert_back": "转回普通图片",
   "ui.annotated_image_convert_back_blocked": "先删掉 {0} 个锚点才能转回",
   "ui.annotated_image_delete": "删除（连同锚点与关系）",

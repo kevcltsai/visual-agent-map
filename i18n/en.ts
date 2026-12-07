@@ -858,6 +858,7 @@ export const en = {
   "ui.annotated_image_open_original": "Open original file",
   "ui.annotated_image_delete_plain": "Delete image",
   "ui.annotated_image_edit_note": "Edit note…",
+  "ui.annotated_image_make_root": "Make this picture the root topic",
   "ui.annotated_image_convert_back": "Convert back to plain image",
   "ui.annotated_image_convert_back_blocked": "Delete the {0} anchor(s) first to convert back",
   "ui.annotated_image_delete": "Delete (with its anchors and relations)",

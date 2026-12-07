@@ -291,3 +291,19 @@ test('A2a: imageRootIndex gives root id -> picture once; a map without topicId g
   assert.equal(ir.imageRootIndex([pic()], nodes).size, 0);
   assert.equal(ir.imageRootIndex([pic({ topicId: 'gone' })], nodes).size, 0, 'a topic that does not exist is no root');
 });
+
+test('A2b: imageRootTitle: the note is the title; no note, a blank note or a web-search note gives the map name', () => {
+  assert.equal(ir.imageRootTitle('  髖部肌肉 ', 'Map'), '髖部肌肉');
+  assert.equal(ir.imageRootTitle(undefined, ' Map '), 'Map');
+  assert.equal(ir.imageRootTitle('   ', 'Map'), 'Map');
+  assert.equal(ir.imageRootTitle('', 'Map'), 'Map');
+  for (const prefix of ir.WEB_PICTURE_NOTE_PREFIXES) assert.equal(ir.imageRootTitle(`${prefix}back muscles`, 'Map'), 'Map', prefix);
+  assert.equal(ir.imageRootTitle('Web picture is a phrase', 'Map'), 'Web picture is a phrase', 'only the real prefix counts');
+});
+
+test('A2b: the web-note prefixes are exactly the start of ui.canvas_image_web_note_0 in the three languages', () => {
+  const dictionaries = [load('i18n/en.ts').en, load('i18n/zh-CN.ts').zhCN, load('i18n/zh-TW.ts').zhTW];
+  const prefixes = dictionaries.map(d => d['ui.canvas_image_web_note_0'].replace('{0}', ''));
+  for (const text of dictionaries.map(d => d['ui.canvas_image_web_note_0'])) assert.ok(text.endsWith('{0}'), 'the placeholder is last, so the prefix is everything before it');
+  assert.deepEqual([...ir.WEB_PICTURE_NOTE_PREFIXES].sort(), prefixes.sort());
+});

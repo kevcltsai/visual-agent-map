@@ -804,6 +804,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.annotated_image_open_original": "開啟原始檔",
   "ui.annotated_image_delete_plain": "刪除圖片",
   "ui.annotated_image_edit_note": "編輯說明…",
+  "ui.annotated_image_make_root": "把圖變成根主題",
   "ui.annotated_image_convert_back": "轉回普通圖片",
   "ui.annotated_image_convert_back_blocked": "先刪掉 {0} 個錨點才能轉回",
   "ui.annotated_image_delete": "刪除（連同錨點與關係）",

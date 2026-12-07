@@ -155,6 +155,16 @@ export function planImageRootConversion(
   return children.length ? { kind: "create", imageId, children } : { kind: "none", reason: "scattered" };
 }
 
+/** The start of the note a web-search picture gets (`ui.canvas_image_web_note_0` in each language): such a note is the search words, not a title. */
+export const WEB_PICTURE_NOTE_PREFIXES = ["網路圖片：", "网络图片：", "Web picture: "] as const;
+
+/** The title of a new root: the picture's note, or the map's name when there is no note or the note is a web-search note. */
+export function imageRootTitle(note: string | undefined, mapTitle: string): string {
+  const own = (note ?? "").trim();
+  if (!own || WEB_PICTURE_NOTE_PREFIXES.some(prefix => own.startsWith(prefix))) return mapTitle.trim();
+  return own;
+}
+
 /**
  * The map after a plan: a new list of items and nodes, the inputs are not changed (so undo is just the old ones). `rootId` is
  * the new root's id for "create" (the caller made the topic and has it in `nodes`); "adopt" uses its own. "none" returns the inputs.
@@ -173,13 +183,12 @@ export function applyImageRootConversion<N extends NodeRef>(
   return {
     items: items.map(item => {
       if (!isAnnotatedImage(item) || item.id !== plan.imageId) return item;
-      return {
-        ...item,
-        topicId: root,
-        ...(adopt && item.relations
-          ? { relations: item.relations.map(r => (r.ring === true ? r : { ...r, ring: true as const })) }
-          : {})
-      };
+      // Key order as `cleanAnnotatedImage` writes it (topicId just before the relations): the open map is compared with Map.md as text.
+      const { relations, topicId: _old, ...head } = item;
+      void _old;
+      const ringed =
+        adopt && relations ? relations.map(r => (r.ring === true ? r : { ...r, ring: true as const })) : relations;
+      return { ...head, topicId: root, ...(ringed ? { relations: ringed } : {}) };
     }),
     nodes: nodes.map(node => (moved.has(node.id) ? { ...node, parentId: root } : node))
   };

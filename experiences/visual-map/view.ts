@@ -383,7 +383,15 @@ import {
   type TextWidthOf
 } from "../../map-layout-text";
 import { canvasImageSpot, placeNewMember, ringMembers, ringSide, type Rect as RingRect } from "./image-ring";
-import { dockImageRoots, imageRootBar, imageRootIndex, imageRoots } from "./image-root";
+import {
+  applyImageRootConversion,
+  dockImageRoots,
+  imageRootBar,
+  imageRootIndex,
+  imageRootTitle,
+  imageRoots,
+  planImageRootConversion
+} from "./image-root";
 import { neighborKey, type NavigationSide } from "../../layouts/navigation";
 import { sideFromOffset, sideFromTextBox } from "../../layouts/balanced";
 import { allowsBranchLayout, branchDirectionOf, cleanBranchLayouts, type BranchDirection } from "../../layouts/compose";
@@ -9880,7 +9888,16 @@ export class VisualAgentMapView extends ItemView {
     const mark = this.history.mark();
     await this.mapChangeSnapshots(
       map => {
-        if (added) map.nodes.push(added);
+        if (added) {
+          // A picture with a root takes its new part under the root; without one the topic stays top-level, as before.
+          const rootId = imageRoots(map.canvasItems ?? [], map.nodes).get(imageId);
+          const root = rootId === undefined ? undefined : map.nodes.find(n => n.id === rootId);
+          if (root) {
+            added.parentId = root.id;
+            root.collapsed = false;
+          }
+          map.nodes.push(added);
+        }
         let items = addAnchor(map.canvasItems ?? [], imageId, {
           id: anchorId,
           at: { kind: "image-2d", x: at.x, y: at.y },
@@ -10131,6 +10148,12 @@ export class VisualAgentMapView extends ItemView {
       menu.addItem(item =>
         writes(item.setTitle(t("ui.annotated_image_edit_note")).setIcon("pencil"), () => this.editImageNote(annotated))
       );
+      if (this.canMakeImageRoot(id))
+        menu.addItem(item =>
+          writes(item.setTitle(t("ui.annotated_image_make_root")).setIcon("network"), () =>
+            this.enqueue(() => this.makeImageRoot(id))
+          )
+        );
       const anchors = annotated.anchors.length;
       const make = (window as { createFragment?: typeof createFragment }).createFragment;
       menu.addItem(item => {
@@ -10210,6 +10233,130 @@ export class VisualAgentMapView extends ItemView {
     new ImageNoteModal(this.app, "convert", "", note =>
       this.enqueue(() => this.changeCanvasItems(id, items => convertToAnnotatedImage(items, id, note)))
     ).open();
+  }
+  /** A map that lets a picture become a root topic: an ordinary managed map, not an AIM or argument map, not presenting, not locked by a picture-book run. */
+  private imageRootAllowed(): boolean {
+    const map = this.map;
+    return (
+      !!map &&
+      !this.presentation &&
+      !map.aim &&
+      map.argumentMap === undefined &&
+      // A reply being staged changes the map in memory and its flush compares Map.md with its start: no picture write goes in between.
+      !this.chatMapBatch?.on &&
+      !this.bookLock().structure &&
+      isManagedMapPath(this.plugin.settings, this.path)
+    );
+  }
+  /** Whether the menu offers "make this picture the root topic": the map allows it and the picture can convert (see {@link planImageRootConversion}). */
+  private canMakeImageRoot(imageId: string): boolean {
+    const map = this.map;
+    return (
+      !!map &&
+      this.imageRootAllowed() &&
+      planImageRootConversion(map.canvasItems ?? [], map.nodes, imageId).kind !== "none"
+    );
+  }
+  /**
+   * Makes the picture's parts hang under a root topic, as one undo step: several parentless ring parts get a new root (its note is
+   * made in the same step), parts under one parent make that parent the root (no new card). The root's title is the picture's
+   * note, or the map's name for a web-search note, and its name field opens at once. No AI call. A failure leaves neither a note
+   * nor a changed map. Planned again inside the write, where nothing else can change the map.
+   */
+  private async makeImageRoot(imageId: string): Promise<void> {
+    const map = this.map;
+    if (!map || !this.imageRootAllowed() || !this.canEditCanvasItems()) return;
+    const plan = planImageRootConversion(map.canvasItems ?? [], map.nodes, imageId);
+    if (plan.kind === "none") return;
+    const mapPath = this.path,
+      mapId = map.id;
+    let card: PendingCard | null = null;
+    if (plan.kind === "create") {
+      const image = findAnnotatedImage(map.canvasItems ?? [], imageId);
+      const model = await this.imageRootModel(map);
+      if (!image || !this.map || this.path !== mapPath || this.map.id !== mapId) return;
+      const title =
+        sanitizeGeneratedTitle(imageRootTitle(image.note, map.title)).trim() ||
+        uniqueDefaultName(
+          t("ui.new_topic"),
+          map.nodes.map(item => this.notes.get(item.id)?.title ?? "")
+        );
+      const parent = map.nodes.find(n => !n.parentId) ?? null;
+      const modelSource: ModelSource = parent ? "inherited" : "workspace";
+      const initial: NewNoteInitial = { researchMode: "research" };
+      const shown = this.plugin.repo.previewNote(title, model, map, mapPath, modelSource, initial, new Set());
+      card = { node: shown.node, title, model, modelSource, initial };
+      this.notes.set(
+        shown.node.id,
+        await this.plugin.repo.noteFromContent(shown.node.path, shown.content, {
+          ...map,
+          nodes: [...map.nodes, shown.node]
+        })
+      );
+      this.inlineName = { target: "card", id: shown.node.id, draft: title, fresh: true, created: true };
+    }
+    const made = card;
+    try {
+      await this.mapChangeSnapshots(
+        written => {
+          if (written.id !== mapId) throw new Error("changed-target");
+          const fresh = planImageRootConversion(written.canvasItems ?? [], written.nodes, imageId);
+          if (fresh.kind !== plan.kind) throw new Error("changed-target");
+          if (made) written.nodes.push(made.node);
+          const out = applyImageRootConversion(written.canvasItems ?? [], written.nodes, fresh, made?.node.id);
+          written.canvasItems = out.items;
+          written.nodes = out.nodes;
+          // The parts already stand around the picture; only the root card goes onto it. Parts that hang under an existing
+          // parent are placed only when they are in the way, and the picture grows only when the ring does not fit without.
+          const only = new Set([imageId]);
+          if (fresh.kind === "adopt") this.settleAdoptedRing(written, only);
+          else written.nodes = dockImageRoots(written.nodes, written.canvasItems ?? [], only);
+        },
+        true,
+        [],
+        undefined,
+        undefined,
+        made ? [made] : []
+      );
+    } catch (error) {
+      // A failure after the write (the derived-data rebuild) leaves the root saved: its note and name field stay.
+      if (made && !this.map?.nodes.some(n => n.id === made.node.id)) {
+        this.notes.delete(made.node.id);
+        if (this.inlineName?.id === made.node.id) this.inlineName = null;
+      }
+      throw error;
+    }
+    if (made && this.inlineName?.id === made.node.id) {
+      this.inlineName.createdStep = this.history.undoEntry;
+      this.focusInlineName();
+    }
+  }
+  /** After a parent became a picture's root: dock its card; solve the ring only if its parts are in the way, enlarging the picture only if the ring is still in the way at its own size. */
+  private settleAdoptedRing(map: MapDocument, only: ReadonlySet<string>): void {
+    map.nodes = dockImageRoots(map.nodes, map.canvasItems ?? [], only);
+    const inTheWay = (): boolean =>
+      ringImagesInTheWay(
+        map.nodes,
+        map.canvasItems ?? [],
+        this.cardHeightOf,
+        this.textWidthOf,
+        { images: only },
+        supersededAimNodeIds(map)
+      ).size > 0;
+    if (!inTheWay()) return;
+    const { nodes, canvasItems } = map;
+    this.solveRingsIn(map, { imageIds: only });
+    if (!inTheWay()) return;
+    map.nodes = nodes;
+    map.canvasItems = canvasItems;
+    this.solveRingsIn(map, { imageIds: only, enlarge: true });
+  }
+  /** The model a new root note starts with: that of the map's first top-level topic, as for a topic made by an anchor. */
+  private async imageRootModel(map: MapDocument): Promise<string> {
+    const parent = map.nodes.find(n => !n.parentId) ?? null;
+    return parent
+      ? (await this.plugin.repo.resolveTopicModel(parent.path, map)).model
+      : this.plugin.currentModelChoice().model;
   }
   private editImageNote(image: AnnotatedImageItem): void {
     if (!this.canEditCanvasItems()) return;
@@ -16587,10 +16734,8 @@ export class VisualAgentMapView extends ItemView {
     }
     // The cards around a picture form one cycle of their own (clockwise); the other top-level topics do not walk into it.
     const ringMine = ringMembers(this.map.canvasItems ?? [], this.map.nodes);
-    if (!node.parentId && ringMine.length) {
-      if (ringMine.some(member => member.topicId === node.id)) {
-        if (move === "sibling-" || move === "sibling+") return this.ringCycleNeighbor(node, key, shown, ringMine);
-      }
+    if (ringMine.some(member => member.topicId === node.id)) {
+      if (move === "sibling-" || move === "sibling+") return this.ringCycleNeighbor(node, key, shown, ringMine);
     }
     let siblings = shown.filter(item => (item.parentId ?? null) === (node.parentId ?? null));
     if (!node.parentId && ringMine.length) {
@@ -28013,7 +28158,7 @@ export class VisualAgentMapView extends ItemView {
     const done = new Set<string>();
     for (const top of tops) {
       if (done.has(top.id)) continue;
-      if (!top.parentId && ringIds.has(top.id)) {
+      if (ringIds.has(top.id)) {
         // A ring member stays where the ring put it; only what grew from it is placed, growing outward.
         const ids = subtree(top.id);
         ids.delete(top.id);

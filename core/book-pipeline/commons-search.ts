@@ -512,3 +512,27 @@ export async function lookupCommonsFiles(
 export function commonsInfoFor(info: ReadonlyMap<string, CommonsFileInfo>, name: string): CommonsFileInfo | undefined {
   return info.get(fileKey(name));
 }
+
+/**
+ * The scaled rendering of a Wikimedia original (`/wikipedia/commons/a/ab/File.svg` becomes `/wikipedia/commons/thumb/a/ab/File.svg/1280px-File.svg.png`),
+ * or undefined for an address that is not an original on upload.wikimedia.org. The contact sheet uses it for a file the picture transport refuses
+ * (an SVG) or fails on (an original over the size cap): the same https transport, the same checks, a smaller PNG/JPEG. The book still shows the original.
+ */
+export function commonsRendering(url: string): string | undefined {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return undefined;
+  }
+  if (parsed.protocol !== "https:" || parsed.hostname !== "upload.wikimedia.org" || parsed.search || parsed.hash)
+    return undefined;
+  const found = /^\/wikipedia\/(commons|[a-z-]+)\/([0-9a-f])\/([0-9a-f]{2})\/([^/]+)$/.exec(parsed.pathname);
+  if (!found || found[2] !== found[3][0]) return undefined;
+  const [, project, first, two, name] = found;
+  const suffix = /\.svg$/i.test(name) ? ".png" : "";
+  return `https://upload.wikimedia.org/wikipedia/${project}/thumb/${first}/${two}/${name}/1280px-${name}${suffix}`;
+}
+
+/** Whether the picture transport refuses the file by its name alone (an SVG), so only its rendering can be fetched. */
+export const needsRendering = (url: string): boolean => /\.svg$/i.test(url.split(/[?#]/)[0]);

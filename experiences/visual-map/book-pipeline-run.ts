@@ -52,6 +52,8 @@ import {
   commonsFileNameOf,
   commonsInfoFor,
   lookupCommonsFiles,
+  commonsRendering,
+  needsRendering,
   searchCommons,
   slotCanBeChecked,
   unfitSlot,
@@ -6863,16 +6865,23 @@ export class BookPipelineRuns {
     if (!why) {
       describe = true;
       const urls = await Promise.all(
-        picks.map(pick =>
-          untilAborted(
-            signal,
-            this.ports.fetchPicture?.(pick.item.href as string, drive.config.imageModel, signal) ??
-              Promise.resolve(undefined)
-          ).catch((error: unknown) => {
-            if (signal.aborted) throw error;
-            return undefined;
-          })
-        )
+        picks.map(async pick => {
+          // A Wikimedia original the transport refuses (an SVG) or fails on (over the size cap) is looked at through its scaled rendering.
+          const href = pick.item.href as string;
+          const rendering = commonsRendering(href);
+          const tries = rendering ? (needsRendering(href) ? [rendering] : [href, rendering]) : [href];
+          for (const url of tries) {
+            const got = await untilAborted(
+              signal,
+              this.ports.fetchPicture?.(url, drive.config.imageModel, signal) ?? Promise.resolve(undefined)
+            ).catch((error: unknown) => {
+              if (signal.aborted) throw error;
+              return undefined;
+            });
+            if (got) return got;
+          }
+          return undefined;
+        })
       );
       const shown = picks.flatMap((pick, at) => (urls[at] ? [{ pick, url: urls[at] as string }] : []));
       if (shown.length < profile.fewestUsable || !this.ports.contactSheet || !this.ports.arrangePictures) {

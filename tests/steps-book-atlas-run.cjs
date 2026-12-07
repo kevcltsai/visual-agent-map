@@ -318,3 +318,26 @@ test('atlas wiring: production passes the contact sheet and arrange ports, and t
   assert.deepEqual(plain(out.pictures), [{ n: 2, shows: 'a map' }]);
   assert.equal(seen.task.imageDataUrl, 'data:image/jpeg;base64,AAAA');
 });
+
+test('atlas sheet: a Wikimedia original that is an SVG is fetched only as its PNG rendering; an original the transport fails on is retried as the scaled rendering; other addresses are fetched once as they are', async () => {
+  assert.equal(C.commonsRendering('https://upload.wikimedia.org/wikipedia/commons/a/ab/Brain_diagram.svg'), 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Brain_diagram.svg/1280px-Brain_diagram.svg.png');
+  assert.equal(C.commonsRendering('https://upload.wikimedia.org/wikipedia/commons/3/3f/Big.gif'), 'https://upload.wikimedia.org/wikipedia/commons/thumb/3/3f/Big.gif/1280px-Big.gif');
+  for (const bad of ['https://example.com/wikipedia/commons/a/ab/X.svg', 'http://upload.wikimedia.org/wikipedia/commons/a/ab/X.svg', 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/X.svg/1280px-X.svg.png', 'https://upload.wikimedia.org/wikipedia/commons/a/ab/X.svg?x=1', 'https://upload.wikimedia.org/wikipedia/commons/a/zz/X.svg', 'not a url'])
+    assert.equal(C.commonsRendering(bad), undefined, bad);
+  const fetched = [];
+  const svg = n => `https://upload.wikimedia.org/wikipedia/commons/a/ab/D${n}.svg`;
+  const big = n => `https://upload.wikimedia.org/wikipedia/commons/b/bc/G${n}.gif`;
+  const r = await atlasRig({
+    wants: { ChapA: [1, 2, 3, 4, 5], ChapB: [] },
+    fetch: async url => { fetched.push(url); return /\.svg$/.test(url) || /\/G\d\.gif$/.test(url) ? undefined : dataOf(url); },
+    ports: { findImages: async (request, run) => { await run.admission.reserve(); if (!/ChapA/.test(request.chapter)) return found({}); const urls = [svg(1), big(2), urlOf(3), svg(4), big(5)]; return found(Object.fromEntries(urls.map((url, i) => [i + 1, [cand(i + 1, { url })]]))); } }
+  });
+  await run(r);
+  assert.ok(!fetched.some(u => /\.svg$/.test(u)), 'an SVG original is never asked of the transport');
+  assert.ok(fetched.includes('https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/D1.svg/1280px-D1.svg.png'));
+  assert.ok(fetched.includes('https://upload.wikimedia.org/wikipedia/commons/b/bc/G2.gif') && fetched.includes('https://upload.wikimedia.org/wikipedia/commons/thumb/b/bc/G2.gif/1280px-G2.gif'), 'the original first, then the rendering');
+  assert.equal(fetched.filter(u => u === urlOf(3)).length, 1);
+  assert.equal(r.sheets.length, 1); assert.equal(r.sheets[0].length, 5, 'all five are on the sheet');
+  assert.equal(figures((await r.note(1)).detail).length, 5);
+  assert.ok(urlsIn((await r.note(1)).detail).includes(svg(1)), 'the book keeps the original address');
+});

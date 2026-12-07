@@ -412,3 +412,31 @@ test('A2b: the web-note prefixes are exactly the start of ui.canvas_image_web_no
   for (const text of dictionaries.map(d => d['ui.canvas_image_web_note_0'])) assert.ok(text.endsWith('{0}'), 'the placeholder is last, so the prefix is everything before it');
   assert.deepEqual([...ir.WEB_PICTURE_NOTE_PREFIXES].sort(), prefixes.sort());
 });
+
+// ---- imageRootFollowers: what moves together (one rule for the map's picture drag, bar drag, picked group and the viewer) ----------------
+test('imageRootFollowers: a picture takes its root, its branches and an inner picture whose root hangs below a part, at any depth, each once', () => {
+  const kids = { top: ['r1'], r1: ['p1', 'p2'], p1: ['r2', 'k'], r2: ['q1'], q1: ['r3'], r3: ['s1'] };
+  const below = id => { const out = []; const walk = x => { for (const c of kids[x] ?? []) { out.push(c); walk(c); } }; walk(id); return out; };
+  const pictures = [{ id: 'g1', root: 'r1' }, { id: 'g2', root: 'r2' }, { id: 'g3', root: 'r3' }, { id: 'far', root: 'x1' }];
+  const viaPicture = ir.imageRootFollowers(pictures, below, { images: ['g1'] });
+  assert.deepEqual([...viaPicture.topics].sort(), ['k', 'p1', 'p2', 'q1', 'r1', 'r2', 'r3', 's1']);
+  assert.deepEqual([...viaPicture.images].sort(), ['g1', 'g2', 'g3']);
+  const viaBar = ir.imageRootFollowers(pictures, below, { topics: ['r1'] });
+  assert.deepEqual([[...viaBar.topics].sort(), [...viaBar.images].sort()], [[...viaPicture.topics].sort(), [...viaPicture.images].sort()], 'a bar is its picture');
+  const inner = ir.imageRootFollowers(pictures, below, { topics: ['r2'] });
+  assert.deepEqual([[...inner.topics].sort(), [...inner.images].sort()], [['q1', 'r2', 'r3', 's1'], ['g2', 'g3']]);
+  const picked = ir.imageRootFollowers(pictures, below, { topics: ['r1', 'p1', 'r2', 'top'], images: ['g1'] });
+  assert.deepEqual([...picked.topics].sort(), ['k', 'p1', 'p2', 'q1', 'r1', 'r2', 'r3', 's1', 'top'], 'a thing reached twice is named once');
+  assert.deepEqual([...picked.images].sort(), ['g1', 'g2', 'g3']);
+});
+
+test('imageRootFollowers: a plain card moves alone; no root and no ring brings nothing; ring members and their branches follow a picture', () => {
+  const below = id => ({ top: ['a', 'b'], a: ['c'] })[id] ?? [];
+  const none = ir.imageRootFollowers([{ id: 'g1' }], below, { topics: ['top', 'a'] });
+  assert.deepEqual([[...none.topics].sort(), [...none.images]], [['a', 'top'], []], 'a card moves without its branch');
+  const lone = ir.imageRootFollowers([{ id: 'g1' }], below, { images: ['g1'] });
+  assert.deepEqual([[...lone.topics], [...lone.images]], [[], ['g1']]);
+  const ring = ir.imageRootFollowers([{ id: 'g1', members: ['a'] }], below, { images: ['g1'] });
+  assert.deepEqual([[...ring.topics].sort(), [...ring.images]], [['a', 'c'], ['g1']]);
+  assert.deepEqual(plain(ir.imageRootFollowers([], below, {})), { topics: {}, images: {} });
+});

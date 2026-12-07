@@ -272,7 +272,7 @@ test('counter-example P4: a line that is not a ring line keeps the curve (same p
 
 test('P4 ring line: moving the picture moves the straight line with it (the preview uses the moved picture, not the stored one)', () => {
   const h = ringHarness([rel('supports', 'p1', 'a', { ring: true })]);
-  const group = h.view.groupDragEdges(new Map([['a', h.view.cardEls.get('a')]]), 'img1');
+  const group = h.view.groupDragEdges(new Map([['a', h.view.cardEls.get('a')]]), new Set(['img1']));
   group.update(0, 0);
   assert.equal(h.pathOf(KEY('img1', 'p1', 'a')).attrs.d, geometry.pointToBoxStraightPathData({ x: 200, y: 650 }, { x: 400, y: 0, width: 280, height: 100 }, 'top', true));
   // The picture and the card move 1000 down together: still "top", still straight.

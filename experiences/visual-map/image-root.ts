@@ -95,6 +95,55 @@ export function dockImageRoots<N extends { id: string; x: number; y: number; wid
   return changed ? out : (nodes as N[]);
 }
 
+/** One picture as the follower search sees it: its id, its root topic (if any) and the topics tied to it by a ring link. */
+export interface FollowPicture {
+  id: string;
+  root?: string;
+  members?: readonly string[];
+}
+
+/**
+ * What moves together when `seeds` are dragged: the one rule behind a picture drag, a bar drag and a picked group (map and share viewer).
+ * A picture that moves takes its root and every topic below it, and its ring members with their branches; a topic that is the root of a
+ * picture takes that picture along. So an inner picture whose root hangs below an outer picture's part moves with the outer one, at any depth,
+ * and each topic or picture is named once however many seeds reach it. A plain topic seed brings only itself (a card moves alone), so a
+ * map without `topicId` and without picture seeds returns the seeds unchanged.
+ */
+export function imageRootFollowers(
+  pictures: Iterable<FollowPicture>,
+  below: (topicId: string) => Iterable<string>,
+  seeds: { topics?: Iterable<string>; images?: Iterable<string> }
+): { topics: Set<string>; images: Set<string> } {
+  const topics = new Set(seeds.topics ?? []);
+  const images = new Set(seeds.images ?? []);
+  const list = [...pictures];
+  const byRoot = new Map<string, string>();
+  for (const picture of list) if (picture.root !== undefined) byRoot.set(picture.root, picture.id);
+  const addBranch = (topicId: string): void => {
+    topics.add(topicId);
+    for (const id of below(topicId)) topics.add(id);
+  };
+  const expanded = new Set<string>();
+  for (let again = true; again;) {
+    again = false;
+    for (const topicId of [...topics]) {
+      const imageId = byRoot.get(topicId);
+      if (imageId !== undefined && !images.has(imageId)) {
+        images.add(imageId);
+        again = true;
+      }
+    }
+    for (const picture of list) {
+      if (!images.has(picture.id) || expanded.has(picture.id)) continue;
+      expanded.add(picture.id);
+      again = true;
+      if (picture.root !== undefined) addBranch(picture.root);
+      for (const member of picture.members ?? []) addBranch(member);
+    }
+  }
+  return { topics, images };
+}
+
 // --- converting an older picture ------------------------------------------------------------------------------------
 
 export type ImageRootPlan =

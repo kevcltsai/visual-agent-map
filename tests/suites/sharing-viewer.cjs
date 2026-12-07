@@ -1716,6 +1716,66 @@ test('sharing viewer image root: the bar is as wide as the picture and stands on
   });
 });
 
+/** The rooted payload plus an inner picture: its root `ir` hangs under the part `p3` of the outer picture; it has a part `q1` (with an anchor) and `q2` (none). `side` is an unrelated card. */
+function nestedPayload() {
+  const data = rootedPayload();
+  data.nodes.push(
+    { ...NODE_BASE, id: 'ir', parentId: 'p3', x: 1700, y: 556, title: 'Inner root' },
+    { ...NODE_BASE, id: 'q1', parentId: 'ir', x: 2300, y: 600, title: 'Inner part' },
+    { ...NODE_BASE, id: 'q2', parentId: 'ir', x: 2300, y: 900, title: 'Inner loose' },
+    { ...NODE_BASE, id: 'side', parentId: 'up', x: 60, y: 1300, title: 'Side topic' }
+  );
+  data.images.push({ id: 'img2', x: 1700, y: 600, w: 400, h: 300, asset: 'chart', note: 'Inner', topic: 'ir', anchors: [{ id: 'b1', x: 0.5, y: 0.5 }], links: [{ anchor: 'b1', topic: 'q1', ring: true }] });
+  return data;
+}
+const NESTED_STATE = `(() => {
+  const box = e => e && [e.offsetLeft, e.offsetTop];
+  const pics = [...document.querySelectorAll('.vam-canvas-image')].map(e => box(e));
+  return { pics, nodes: Object.fromEntries(['up', 'rt', 'p1', 'p2', 'p3', 'ir', 'q1', 'q2', 'side'].map(id => [id, box(document.querySelector('[data-node-id="' + id + '"]'))])),
+    dashed: [...document.querySelectorAll('.vam-image-part-line')].map(p => (p.getAttribute('d').match(/-?\\d+(?:\\.\\d+)?/g) || []).slice(0, 2).map(Number)),
+    nan: [...document.querySelectorAll('.vam-edges path, .vam-anchor-line')].filter(p => /NaN|undefined/.test(p.getAttribute('d') || '')).length };
+})()`;
+
+test('sharing viewer nested pictures: dragging the outer bar takes the inner picture, its root and parts; a card with the inner root below it moves alone (headless Chrome)', async t => {
+  await withChrome(t, 'vam-share-nested-', async (chrome, directory) => {
+    const report = await dumpDomLight(chrome, directory, await pageOf(directory, nestedPayload()), 60000, async send => {
+      const evaluate = async expression => (await send('Runtime.evaluate', { expression, returnByValue: true })).result.value;
+      const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+      const result = {};
+      const drag = async selector => {
+        const grip = await evaluate(`(() => { const r = document.querySelector('${selector}').getBoundingClientRect(); return { x: r.left + 20, y: r.top + r.height / 2 }; })()`);
+        await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: grip.x, y: grip.y });
+        await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: grip.x, y: grip.y, button: 'left', clickCount: 1 });
+        for (const [x, y] of [[10, 0], [30, 0], [60, 0], [60, 30], [60, 60]]) await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: grip.x + x, y: grip.y + y, button: 'left' });
+        await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: grip.x + 60, y: grip.y + 60, button: 'left', clickCount: 1 });
+        await wait(300);
+      };
+      await wait(600);
+      result.opened = await evaluate(NESTED_STATE);
+      await drag('[data-node-id="rt"] .vam-card-title');
+      result.afterBar = await evaluate(NESTED_STATE);
+      await drag('[data-node-id="p3"] .vam-card-title');
+      result.afterCard = await evaluate(NESTED_STATE);
+      return result;
+    });
+    const { opened, afterBar, afterCard } = report;
+    assert.equal(opened.pics.length, 2);
+    const shift = (a, b) => plain([b[0] - a[0], b[1] - a[1]]);
+    const [dx, dy] = shift(opened.nodes.rt, afterBar.nodes.rt);
+    assert.ok(dx > 20 && dy > 10, `the outer bar moved (${dx}, ${dy})`);
+    for (const id of ['p1', 'p2', 'p3', 'ir', 'q1', 'q2']) assert.deepEqual(shift(opened.nodes[id], afterBar.nodes[id]), [dx, dy], `${id} moves with the outer picture`);
+    for (const i of [0, 1]) assert.deepEqual(shift(opened.pics[i], afterBar.pics[i]), [dx, dy], `picture ${i} moves`);
+    for (const id of ['up', 'side']) assert.deepEqual(afterBar.nodes[id], opened.nodes[id], `${id} stays`);
+    assert.equal(afterBar.dashed.length, opened.dashed.length);
+    assert.equal(afterBar.nan, 0);
+    // A card with the inner root below it moves alone: neither the inner picture nor its root follows.
+    const [cx, cy] = shift(afterBar.nodes.p3, afterCard.nodes.p3);
+    assert.ok(cx > 20 && cy > 10, `the part moved (${cx}, ${cy})`);
+    assert.deepEqual(afterCard.pics, afterBar.pics, 'no picture moves with a plain card');
+    for (const id of ['rt', 'p1', 'p2', 'ir', 'q1', 'q2', 'side', 'up']) assert.deepEqual(afterCard.nodes[id], afterBar.nodes[id], `${id} stays`);
+  });
+});
+
 // A one-line title must show its whole line (descenders, Chinese glyphs): the box is at least as high as the line and nothing is hidden below it.
 const TITLE_FIT = `(() => {
   const title = document.querySelector('.vam-node.is-image-root > .vam-card-title');

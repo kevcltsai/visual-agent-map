@@ -387,6 +387,7 @@ import {
   applyImageRootConversion,
   dockImageRoots,
   imageRootBar,
+  imageRootFollowers,
   imageRootIndex,
   imageRootTitle,
   imageRoots,
@@ -11787,7 +11788,7 @@ export class VisualAgentMapView extends ItemView {
         width = from.w,
         done = false;
       // A picture with a ring takes its cards, branches, text blocks and lines along on screen.
-      const ring = !resize && isAnnotatedImage(image) ? this.ringDragPreview(image.id) : null;
+      const ring = !resize && isAnnotatedImage(image) ? this.ringDragPreview({ images: [image.id] }) : null;
       // The root's bar is as wide as the picture, also while the picture is being resized.
       const rootId =
         isAnnotatedImage(image) && this.map
@@ -11893,14 +11894,22 @@ export class VisualAgentMapView extends ItemView {
     };
   }
   /**
-   * What follows a picture on screen while it is dragged: the cards of its ring and their branches, the text blocks under them,
-   * the tree edges and the anchor lines. `update(0, 0)` puts everything back. Null when the picture has no ring.
+   * What follows the dragged things on screen: the cards of their pictures' rings and branches (an inner picture and its ring too, at any
+   * depth), the pictures, the text blocks under them, the tree edges and the anchor lines. `seeds` are a picture, or the picked cards of a
+   * group. `update(0, 0)` puts everything back. Null when nothing but the seeds moves (a map without a root or ring: the caller moves its own).
    */
-  private ringDragPreview(imageId: string): { update: (dx: number, dy: number) => void } | null {
+  private ringDragPreview(seeds: {
+    topics?: readonly string[];
+    images?: readonly string[];
+  }): { update: (dx: number, dy: number) => void } | null {
     const map = this.map;
     if (!map) return null;
-    const moving = this.ringFollowers(map, imageId);
-    if (!moving.size) return null;
+    const follow = this.pictureFollowers(map, seeds);
+    const seedTopics = new Set(seeds.topics ?? []);
+    if (follow.images.size <= (seeds.images?.length ?? 0) && [...follow.topics].every(id => seedTopics.has(id)))
+      return null;
+    const moving = follow.topics;
+    const stay = this.textsStay(map, follow.images, seedTopics);
     const group = new Map<string, HTMLElement>();
     const origins = new Map<string, { x: number; y: number }>();
     const roots = this.rootsOf(map);
@@ -11912,12 +11921,21 @@ export class VisualAgentMapView extends ItemView {
       origins.set(node.id, { x: box?.x ?? node.x, y: box?.y ?? node.y });
     }
     const texts: { el: HTMLElement; x: number; y: number }[] = [];
+    const pictures: { el: HTMLElement; x: number; y: number }[] = [];
     for (const item of map.canvasItems ?? []) {
-      if (item.kind !== "text" || !moving.has((item as TextItem).parentId as string)) continue;
-      const el = this.textEls.get((item as TextItem).id);
-      if (el) texts.push({ el, x: (item as TextItem).x, y: (item as TextItem).y });
+      if (
+        item.kind === "text" &&
+        moving.has((item as TextItem).parentId as string) &&
+        !stay.has((item as TextItem).parentId as string)
+      ) {
+        const el = this.textEls.get((item as TextItem).id);
+        if (el) texts.push({ el, x: (item as TextItem).x, y: (item as TextItem).y });
+      } else if (isAnnotatedImage(item) && follow.images.has(item.id)) {
+        const el = this.canvasImageEls.get(item.id);
+        if (el) pictures.push({ el, x: item.x, y: item.y });
+      }
     }
-    const edges = this.groupDragEdges(group, imageId);
+    const edges = this.groupDragEdges(group, follow.images);
     return {
       update: (dx, dy) => {
         for (const [id, el] of group) {
@@ -11928,6 +11946,10 @@ export class VisualAgentMapView extends ItemView {
         for (const text of texts) {
           text.el.style.left = `${text.x + dx}px`;
           text.el.style.top = `${text.y + dy}px`;
+        }
+        for (const picture of pictures) {
+          picture.el.style.left = `${picture.x + dx}px`;
+          picture.el.style.top = `${picture.y + dy}px`;
         }
         edges.update(dx, dy);
       }
@@ -11956,37 +11978,66 @@ export class VisualAgentMapView extends ItemView {
       after?.(map);
     }, false);
   }
-  /** The topics of a picture's ring and everything below them (folded branches too): what moves with the picture. */
-  private ringFollowers(map: MapDocument, imageId: string): Set<string> {
-    const out = new Set<string>();
-    // A picture's root card and everything under it move with the picture (a part without a 2D anchor is no ring member but is below the root).
-    const rootId = imageRoots(map.canvasItems ?? [], map.nodes).get(imageId);
-    if (rootId !== undefined) {
-      out.add(rootId);
-      for (const id of descendants(map.nodes, rootId)) out.add(id);
+  /**
+   * What moves with the given topics and pictures (see {@link imageRootFollowers}): a picture takes its root, ring and every branch
+   * below them, an inner picture included at any depth; a topic that is a picture's root takes the picture. A plain card moves alone.
+   */
+  private pictureFollowers(
+    map: MapDocument,
+    seeds: { topics?: Iterable<string>; images?: Iterable<string> }
+  ): { topics: Set<string>; images: Set<string> } {
+    const items = map.canvasItems ?? [];
+    const roots = imageRoots(items, map.nodes);
+    const members = new Map<string, string[]>();
+    for (const member of ringMembers(items, map.nodes)) {
+      const list = members.get(member.imageId);
+      if (list) list.push(member.topicId);
+      else members.set(member.imageId, [member.topicId]);
     }
-    for (const member of ringMembers(map.canvasItems ?? [], map.nodes)) {
-      if (member.imageId !== imageId) continue;
-      out.add(member.topicId);
-      for (const id of descendants(map.nodes, member.topicId)) out.add(id);
-    }
-    return out;
+    const pictures = items
+      .filter(isAnnotatedImage)
+      .map(item => ({ id: item.id, root: roots.get(item.id), members: members.get(item.id) }));
+    return imageRootFollowers(pictures, id => descendants(map.nodes, id), seeds);
   }
-  /** Moves an image by (dx, dy) in map units; a picture with a ring takes its cards, their branches and the text blocks under them along. */
+  /** The dragged topics whose text blocks stay put: a picked card that no picture carries (a card moves alone; a part moving with its picture takes its blocks). */
+  private textsStay(map: MapDocument, images: ReadonlySet<string>, seedTopics: ReadonlySet<string>): Set<string> {
+    const carried = images.size ? this.pictureFollowers(map, { images }).topics : new Set<string>();
+    return new Set([...seedTopics].filter(id => !carried.has(id)));
+  }
+  /**
+   * Moves what `follow` names by (dx, dy) on the map itself: the topics, the pictures, the text blocks under the topics, then docks the
+   * roots on their pictures. `done` are the topics, pictures and blocks the caller has moved already, so nothing moves twice.
+   */
+  private shiftFollowers(
+    map: MapDocument,
+    follow: { topics: ReadonlySet<string>; images: ReadonlySet<string> },
+    dx: number,
+    dy: number,
+    done: { topics?: ReadonlySet<string>; images?: ReadonlySet<string>; texts?: ReadonlySet<string> } = {}
+  ): void {
+    if (!follow.topics.size && !follow.images.size) return;
+    map.nodes = map.nodes.map(node =>
+      follow.topics.has(node.id) && !done.topics?.has(node.id) ? { ...node, x: node.x + dx, y: node.y + dy } : node
+    );
+    map.canvasItems = (map.canvasItems ?? []).map(item => {
+      if (isAnnotatedImage(item) && follow.images.has(item.id) && !done.images?.has(item.id))
+        return { ...item, x: item.x + dx, y: item.y + dy };
+      const parent = item.kind === "text" ? ((item as TextItem).parentId as string) : undefined;
+      return parent !== undefined && follow.topics.has(parent) && !done.texts?.has(parent)
+        ? { ...(item as TextItem), x: (item as TextItem).x + dx, y: (item as TextItem).y + dy }
+        : item;
+    });
+    map.nodes = dockImageRoots(map.nodes, map.canvasItems, new Set(follow.images));
+  }
+  /** Moves an image by (dx, dy) in map units; a picture with a ring takes its cards, their branches, the text blocks under them and the pictures below them along. */
   private async moveCanvasItem(id: string, dx: number, dy: number): Promise<void> {
     await this.changeCanvasItems(
       id,
       items => moveItem(items, id, dx, dy),
       map => {
-        const moving = this.ringFollowers(map, id);
-        if (!moving.size) return;
-        map.nodes = map.nodes.map(node => (moving.has(node.id) ? { ...node, x: node.x + dx, y: node.y + dy } : node));
-        map.nodes = dockImageRoots(map.nodes, map.canvasItems ?? [], new Set([id]));
-        map.canvasItems = (map.canvasItems ?? []).map(item =>
-          item.kind === "text" && moving.has((item as TextItem).parentId as string)
-            ? { ...(item as TextItem), x: (item as TextItem).x + dx, y: (item as TextItem).y + dy }
-            : item
-        );
+        const follow = this.pictureFollowers(map, { images: [id] });
+        if (!follow.topics.size && follow.images.size <= 1) return;
+        this.shiftFollowers(map, follow, dx, dy, { images: new Set([id]) });
       }
     );
   }
@@ -30258,6 +30309,14 @@ export class VisualAgentMapView extends ItemView {
         current.x = Math.round(origin.x + dx);
         current.y = Math.round(origin.y + dy);
       }
+      // A picked bar, or a picked card with a picture's root as itself, takes its picture, ring and inner pictures: each moves once,
+      // the picked cards already have their place, and the roots are docked on their pictures again.
+      const follow = this.pictureFollowers(map, { topics: from.keys() });
+      if (follow.images.size)
+        this.shiftFollowers(map, follow, Math.round(dx), Math.round(dy), {
+          topics: new Set(from.keys()),
+          texts: this.textsStay(map, follow.images, new Set(from.keys()))
+        });
       // Like a single dropped card: the group takes its place among its siblings, so Auto layout keeps the new order.
       if (map.aim) return;
       const rows = new Map<string, { x: number; y: number }>();
@@ -30321,7 +30380,7 @@ export class VisualAgentMapView extends ItemView {
       // A bar that cannot move its picture (no edit rights) stays where it is.
       const pinned = !group && !rooted && !!barBox;
       const picture = rooted ? this.canvasImageEls.get(rooted.id) : undefined;
-      const follow = rooted ? this.ringDragPreview(rooted.id) : null;
+      const follow = rooted ? this.ringDragPreview({ images: [rooted.id] }) : null;
       const placePicture = (dx: number, dy: number): void => {
         if (!rooted) return;
         if (picture) {
@@ -30363,7 +30422,9 @@ export class VisualAgentMapView extends ItemView {
       };
       // Sizes and the far end of each touching edge are read once; a move then only writes.
       const edges = group || rooted ? null : this.dragEdges(node.id, card);
-      const groupEdges = group ? this.groupDragEdges(group) : null;
+      // Picked bars (and the roots below picked cards) take their pictures, rings and inner pictures along; without one the picked cards move alone.
+      const groupFollow = group ? this.ringDragPreview({ topics: [...group.keys()] }) : null;
+      const groupEdges = group && !groupFollow ? this.groupDragEdges(group) : null;
       const placeGroup = (dx: number, dy: number): void => {
         for (const [id, el] of group ?? []) {
           const from = groupOrigins.get(id);
@@ -30372,6 +30433,7 @@ export class VisualAgentMapView extends ItemView {
           el.style.top = `${from.y + dy}px`;
         }
         groupEdges?.update(dx, dy);
+        groupFollow?.update(dx, dy);
       };
       card.setPointerCapture(event.pointerId);
       const paint = (): void => {
@@ -30679,7 +30741,7 @@ export class VisualAgentMapView extends ItemView {
    */
   private groupDragEdges(
     group: Map<string, HTMLElement>,
-    movingImageId?: string,
+    movingImages?: ReadonlySet<string>,
     resizing?: AnnotatedImageItem
   ): { update: (dx: number, dy: number, width?: number) => void } {
     const rootImages = this.rootsOf(this.map);
@@ -30730,11 +30792,11 @@ export class VisualAgentMapView extends ItemView {
       if (!group.has(fromId) && !group.has(toId)) continue;
       if (boxFor(fromId) && boxFor(toId)) linked.push({ key, fromId, toId });
     }
-    // An anchor line stays on its anchor (the image does not move); only its card end follows. When the picture itself
-    // moves (`movingImageId`), its lines also start from the moved anchors, whichever card they end at.
+    // An anchor line stays on its anchor (the image does not move); only its card end follows. When a picture itself
+    // moves (`movingImages`), its lines also start from the moved anchors, whichever card they end at.
     const anchored: { key: string; line: AnchorLine }[] = [];
     for (const [key, line] of this.anchorLinks)
-      if ((group.has(line.topicId) || line.imageId === movingImageId) && boxFor(line.topicId))
+      if ((group.has(line.topicId) || movingImages?.has(line.imageId)) && boxFor(line.topicId))
         anchored.push({ key, line });
     // Each fishbone spine touched by a member (the head, or a first-level topic of the head) follows the move.
     const spineIds = new Set<string>();
@@ -30776,21 +30838,20 @@ export class VisualAgentMapView extends ItemView {
         for (const { key, line } of anchored) {
           const box = shifted(line.topicId, dx, dy);
           if (!box) continue;
-          const from =
-            line.imageId === movingImageId
-              ? {
-                  ...line,
-                  point: { x: line.point.x + dx, y: line.point.y + dy },
-                  ...(line.image ? { image: { ...line.image, x: line.image.x + dx, y: line.image.y + dy } } : {})
-                }
-              : line;
+          const from = movingImages?.has(line.imageId)
+            ? {
+                ...line,
+                point: { x: line.point.x + dx, y: line.point.y + dy },
+                ...(line.image ? { image: { ...line.image, x: line.image.x + dx, y: line.image.y + dy } } : {})
+              }
+            : line;
           this.placeAnchorLine(key, from, box);
         }
         for (const [partId, { path, line }] of this.partLineEls) {
           const resized = line.imageId === resizing?.id && line.image;
           const box = group.has(partId) ? shifted(partId, dx, dy) : resized ? boxFor(partId) : undefined;
           if (!box) continue;
-          const moves = line.imageId === movingImageId && line.image;
+          const moves = movingImages?.has(line.imageId) && line.image;
           const from = moves
             ? {
                 ...line,

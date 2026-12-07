@@ -1272,9 +1272,9 @@ test('ebook golden: the mind-map share of the fixture is byte-identical to the o
       const text = fs.readFileSync(out, 'utf8').replace(/<p>(?:Corresponding Source for release |UNRELEASED CANDIDATE )[^\n]*<\/p>/, '<p>SOURCE</p>');
       return crypto.createHash('sha256').update(text).digest('hex');
     };
-    // Golden values taken from origin/main 2efdaa64; re-taken in 0.37.2 when viewer.css lost its duplicate min-height (the 100dvh line now sits in an @supports block, same rendering); re-taken for the image root (A3): only the viewer script and style differ from the file built at 08e4e5a19.
-    assert.equal(hashOf([]), '6a06e535cc215f855cfb838dcb65e878b4bd7f444a84c59b10299e486b1048fc');
-    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), '3947cc339202be22b8a404950889305e885bf951e99181cbae3172848fc3d96f');
+    // Golden values taken from origin/main 2efdaa64; re-taken in 0.37.2 when viewer.css lost its duplicate min-height (the 100dvh line now sits in an @supports block, same rendering); re-taken for the image root (A3): only the viewer script and style differ from the file built at 08e4e5a19; re-taken again for picture nesting in the viewer drag (same: only the viewer script and style differ).
+    assert.equal(hashOf([]), '0f4ff2f16b67d08c0d27907ab389f1fa44862ede2b77e9ba2845d338e38be82b');
+    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), '9f94d8e6daf31d790111ab9b392f7374acd700c433da15d0c74171d443d7f4dd');
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
 

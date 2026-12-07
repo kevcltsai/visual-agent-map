@@ -22,7 +22,7 @@ import { isBranchDirection } from "../../../layouts/compose";
 import { withTextParents } from "../../../map-graph";
 import { boundaryBounds, type AnnotatedImageItem, type CanvasItem, type TextItem } from "../../visual-map/canvas-items";
 import { ringMembers, ringSide } from "../../visual-map/image-ring";
-import { dockImageRoots, imageRootBar } from "../../visual-map/image-root";
+import { dockImageRoots, imageRootBar, imageRootFollowers } from "../../visual-map/image-root";
 import {
   pointToBoxPathData,
   pointToBoxStraightPathData,
@@ -1596,18 +1596,29 @@ export function startViewer(doc: Document): void {
       startY = event.clientY,
       originX = node.x,
       originY = node.y;
-    // The bar of a picture takes the whole picture with it, and the parts below the root (as dragging a title bar does on the map).
-    const rootImage = rootImages.get(node.id);
+    // The bar of a picture takes the whole picture with it, the parts below the root and every picture whose root is among them, at any depth
+    // (the map's rule, imageRootFollowers); any other card moves alone.
+    const carried = imageRootFollowers(
+      images.map(image => ({
+        id: image.id,
+        root: image.topic,
+        members: image.links.filter(link => link.ring).map(link => link.topic)
+      })),
+      id => {
+        const below = new Set<string>();
+        walkDescendants(graphChildren, id, below);
+        return below;
+      },
+      { topics: [node.id] }
+    );
     const followers: Array<{ node: MapNode; x: number; y: number }> = [];
-    if (rootImage) {
-      const below = new Set<string>();
-      walkDescendants(graphChildren, node.id, below);
-      for (const id of below) {
-        const each = byId.get(id);
-        if (each) followers.push({ node: each, x: each.x, y: each.y });
-      }
+    for (const id of carried.topics) {
+      const each = id === node.id ? undefined : byId.get(id);
+      if (each) followers.push({ node: each, x: each.x, y: each.y });
     }
-    const imageOrigin = rootImage ? { x: rootImage.x, y: rootImage.y } : undefined;
+    const pictures = images
+      .filter(image => carried.images.has(image.id))
+      .map(image => ({ image, x: image.x, y: image.y }));
     let dragging = false;
     const move = (e: PointerEvent): void => {
       const dx = e.clientX - startX,
@@ -1621,15 +1632,18 @@ export function startViewer(doc: Document): void {
       }
       node.x = originX + dx / view.zoom;
       node.y = originY + dy / view.zoom;
-      if (rootImage && imageOrigin) {
-        rootImage.x = imageOrigin.x + dx / view.zoom;
-        rootImage.y = imageOrigin.y + dy / view.zoom;
-        for (const follower of followers) {
-          follower.node.x = follower.x + dx / view.zoom;
-          follower.node.y = follower.y + dy / view.zoom;
-          place(follower.node.id);
+      // The pictures first: a root's card is placed from its picture.
+      if (pictures.length) {
+        for (const picture of pictures) {
+          picture.image.x = picture.x + dx / view.zoom;
+          picture.image.y = picture.y + dy / view.zoom;
         }
         placeImages();
+      }
+      for (const follower of followers) {
+        follower.node.x = follower.x + dx / view.zoom;
+        follower.node.y = follower.y + dy / view.zoom;
+        place(follower.node.id);
       }
       place(node.id);
       scheduleEdges();

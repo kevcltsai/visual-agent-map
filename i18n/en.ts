@@ -312,6 +312,9 @@ export const en = {
   "ui.research_plan_failed_0": "Research plan failed, no card started: {0}",
   "ui.research_plan_not_saved_0":
     "The research plan was used for this run but could not be saved in these cards: {0}. Nothing in them changed.",
+  "ui.research_plan_setting_changed": 'This research now uses "{0}: {1}" (was {2}).',
+  "ui.research_plan_setting_kept":
+    '"{0}" stays {1} and was not changed to {2}. To change it, stop the research, edit the research plan in the top card, then research again.',
   "ui.research_plan_two_blocks_0":
     'The card "{0}" has two research plans, so nothing ran and nothing changed. Delete one of them, then try again.',
   "ui.research_plan_too_large": "The research plan is too large for one request. Research fewer cards at once.",

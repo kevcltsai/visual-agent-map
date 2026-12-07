@@ -758,6 +758,7 @@ import {
   groupByRoot,
   planBatchTrees,
   plannedCardCount,
+  settingTaken,
   singleCardBrief,
   staleSourceNote,
   type CardOutcome,
@@ -22619,6 +22620,15 @@ export class VisualAgentMapView extends ItemView {
   }
   /** One notice for the cards whose plan could not be saved this run (the run went on with the plan). */
   private noticePlanUnsaved(session: ResearchPlanSession): void {
+    if (session.settings.length) {
+      // Every replaced or refused setting, one line each, as plain text (the values are AI text).
+      const lines = session.settings.map(item =>
+        settingTaken(item)
+          ? t("ui.research_plan_setting_changed", item.name, item.wanted, item.was)
+          : t("ui.research_plan_setting_kept", item.name, item.used, item.wanted)
+      );
+      new Notice(lines.join("\n"), 15000);
+    }
     if (!session.unsaved.length) return;
     const titles = [...new Set(session.unsaved)].map(id => this.describeForReview(id)?.title ?? id);
     new Notice(t("ui.research_plan_not_saved_0", titles.join(", ")));

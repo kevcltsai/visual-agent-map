@@ -585,3 +585,70 @@ test('R8-1 handwriting: a lone integrate card whose Detail the user edited keeps
   const detail = (await h.repo.readNote(h.other.path)).detail;
   for (const line of HAND) assert.ok(detail.includes(line), `lost "${line}": ${detail}`);
 });
+
+// ---- review round 9, R9-1: a setting the plan wanted to change is shown before any card starts, replaced or refused -----------------
+const SETTING_CHANGED = 'This research now uses "Rate: 9%" (was 5%).';
+const SETTING_KEPT = '"Rate" stays 5% and was not changed to 9%. To change it, stop the research, edit the research plan in the top card, then research again.';
+/** Runs `go` over a harness whose asks record how many notices existed when each card's AI request started. */
+const withNoticeLog = async (plan, go) => {
+  let h;
+  const seen = [];
+  h = await (go.research ? raHarness : harness)({ plan, ask: entry => { seen.push({ title: entry.title, notices: notices.slice() }); return reportFig1(entry); } });
+  return { h, seen };
+};
+
+test('R9-1: a request that changes a stored setting: one notice before the first card starts, and every card brief holds the new value', async () => {
+  let rate = { value: '5%', quote: '' };
+  const { h, seen } = await withNoticeLog(request => ({ ...goodPlan(request), assumptions: [{ name: 'Rate', value: rate.value, from: 'user', quote: rate.quote }] }), {});
+  h.select(allIds(h));
+  await startRaw(h);
+  await h.finished();
+  rate = { value: '9%', quote: 'Rate goes to 9%' };
+  h.asks.length = 0;
+  seen.length = 0;
+  notices.length = 0;
+  h.select(allIds(h));
+  await h.view.startMultiResearch({ requirements: 'Rate goes to 9% please', researchMode: 'local', researchDepth: 'normal', imageSearch: false }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { userWords: [] });
+  await h.finished();
+  assert.equal(h.planCalls.length, 2);
+  assert.ok(seen.length >= 3);
+  for (const entry of seen) assert.deepEqual(entry.notices.filter(message => /Rate/.test(message)), [SETTING_CHANGED], `${entry.title}: the notice is already shown when the card starts`);
+  assert.equal(seen[0].notices[0], SETTING_CHANGED, 'and it is the first notice');
+  assert.equal(notices.filter(message => message === SETTING_CHANGED).length, 1, 'shown once');
+  for (const entry of h.asks) assert.match(entry.planBrief, /9%/, entry.title);
+  assert.equal(h.asks.some(entry => /5%/.test(entry.planBrief)), false);
+  assert.match(require('fs').readFileSync(require('path').join(__dirname, '..', 'experiences', 'visual-map', 'view.ts'), 'utf8'), /new Notice\(lines\.join\("\\n"\), 15000\)/, 'the notice stays 15 seconds');
+});
+
+test('R9-1: a refused change (no quote of this request) is shown too, the run goes on with the stored value, and a run without a wanted change shows nothing', async () => {
+  let wanted = '9%';
+  const { h, seen } = await withNoticeLog(request => ({ ...goodPlan(request), assumptions: [{ name: 'Rate', value: wanted, from: 'user', quote: '' }] }), {});
+  await h.repo.updatePlanBlock(h.root.path, () => ['> [!note]- Plan', '> **Shared assumptions**', '> - Rate: 5%']);
+  notices.length = 0;
+  h.select(allIds(h));
+  await h.view.startMultiResearch({ requirements: 'something else', researchMode: 'local', researchDepth: 'normal', imageSearch: false }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { userWords: [] });
+  await h.finished();
+  assert.ok(seen.length >= 3, 'the batch ran');
+  for (const entry of seen) assert.deepEqual(entry.notices.filter(message => /Rate/.test(message)), [SETTING_KEPT], entry.title);
+  assert.equal(seen[0].notices[0], SETTING_KEPT);
+  for (const entry of h.asks) assert.match(entry.planBrief, /5%/, entry.title);
+  // the same value again: nothing to show
+  wanted = '5%';
+  notices.length = 0;
+  h.select(allIds(h));
+  await h.view.startMultiResearch({ requirements: 'more words', researchMode: 'local', researchDepth: 'normal', imageSearch: false }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { userWords: [] });
+  await h.finished();
+  assert.deepEqual(notices.filter(message => /Rate/.test(message)), []);
+});
+
+test('R9-1: research all shows a refused change before its first card starts', async () => {
+  const { h, seen } = await withNoticeLog(request => ({ ...goodPlan(request), assumptions: [{ name: 'Rate', value: '9%', from: 'user', quote: '9%' }] }), { research: true });
+  await h.repo.updatePlanBlock(h.root.path, () => ['> [!note]- Plan', '> **Shared assumptions**', '> - Rate: 5%']);
+  notices.length = 0;
+  await h.view.startResearchAll();
+  assert.equal(h.planCalls.length, 1);
+  assert.ok(seen.length >= 3);
+  for (const entry of seen) assert.deepEqual(entry.notices.filter(message => /Rate/.test(message)), [SETTING_KEPT], entry.title);
+  assert.equal(seen[0].notices[0], SETTING_KEPT);
+  for (const entry of h.asks) assert.match(entry.planBrief, /5%/, entry.title);
+});

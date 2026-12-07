@@ -292,6 +292,9 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.research_plan_running": "正在规划研究分工…",
   "ui.research_plan_failed_0": "研究规划失败，没有任何卡片开始：{0}",
   "ui.research_plan_not_saved_0": "这次研究用了研究企划，但没能存进这些卡片：{0}。卡片内容没有变动。",
+  "ui.research_plan_setting_changed": "这次研究改用“{0}：{1}”（原本是 {2}）。",
+  "ui.research_plan_setting_kept":
+    "“{0}”仍用 {1}，没有改成 {2}。要改的话，请停止研究，修改最上层卡片的研究企划后再研究。",
   "ui.research_plan_two_blocks_0": "卡片“{0}”有两份研究企划，所以没有执行，也没有任何变动。请删掉其中一份再试。",
   "ui.research_plan_too_large": "研究规划的内容太大，一次放不进一个请求。请一次研究较少的卡片。",
   "ui.research_plan_parent_not_written": "上层卡片在子卡完成后没有写入，内容没有变动。",

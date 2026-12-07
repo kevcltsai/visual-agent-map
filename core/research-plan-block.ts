@@ -258,20 +258,15 @@ export interface BlockOptions {
 }
 
 /** Whitespace and full-width versus half-width forms are the only differences a quote may have from the request. */
-const compact = (text: string): string => text.normalize("NFKC").replace(/\s+/g, "");
-
-/** A quote shorter than this proves nothing: it could sit inside any number or phrase. */
-const MIN_QUOTE = 6;
+export const compact = (text: string): string => text.normalize("NFKC").replace(/\s+/g, "");
 
 /**
- * Whether `quote` is the user's own words from this request: at least {@link MIN_QUOTE} characters without whitespace, not one
- * unspaced ASCII token (a number or a single word), and literally part of the requirements apart from whitespace and width.
- * Nothing else is compared: not the value, not the conversation, not the block.
+ * Whether `quote` is the user's own words from this request: not empty and literally part of the requirements apart from
+ * whitespace and width. Nothing else is compared: not its length, the value, the conversation or the block.
  */
 export function quotedIn(requirements: string, quote: string | undefined): boolean {
   const wanted = compact(quote ?? "");
-  if ([...wanted].length < MIN_QUOTE || /^[\x21-\x7e]+$/.test((quote ?? "").normalize("NFKC").trim())) return false;
-  return compact(requirements).includes(wanted);
+  return wanted !== "" && compact(requirements).includes(wanted);
 }
 /** Text for one written line: cleaned, one line, and never the bare text of a label. */
 const lineText = (text: string): string => {
@@ -323,7 +318,7 @@ export function mergePlanBlock(
         !now ||
         !was ||
         wanted.from !== "user" ||
-        now.value === wanted.value ||
+        compact(now.value) === compact(wanted.value) ||
         now.value !== was.value ||
         now.from !== was.from ||
         !quotedIn(requirements, wanted.quote)

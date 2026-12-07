@@ -2,6 +2,7 @@ import { instructionLanguageOf, noteLanguageOf, type ContentLanguage } from "../
 import { findUrls } from "./find-urls";
 import { mentionsFullText } from "./full-text";
 import {
+  compact,
   existingPlanOf,
   mergePlanBlock,
   parsePlanBlock,
@@ -356,6 +357,10 @@ interface SessionTree {
   outsideSummaries?: ReadonlyMap<string, string>;
 }
 
+/** Whether the run uses the value the planner wanted (the stored line holds it cleaned, so the wanted value is cleaned too). */
+export const settingTaken = (entry: { wanted: string; used: string }): boolean =>
+  compact(cleanPlanField(entry.wanted)) === compact(entry.used);
+
 /**
  * The plans and reported figures of ONE run (a batch or one "research all"). Held by the run's closure, never by the plugin,
  * a map or a module, so two runs and two maps cannot read each other. `end` drops everything; after it no card is in a plan.
@@ -367,6 +372,8 @@ export class ResearchPlanSession {
   private ended = false;
   /** The cards whose plan block could not be saved this run (the plan still holds for the run). */
   readonly unsaved: string[] = [];
+  /** Each stored setting this run's plan wanted to give another value: what it wanted, what was stored, what the run uses. */
+  readonly settings: Array<{ name: string; wanted: string; was: string; used: string }> = [];
   /** How many planning calls this run made (0 when every stored plan was reused). */
   planCalls = 0;
 
@@ -621,6 +628,13 @@ export async function planBatchTrees(
           },
           plan
         );
+        for (const wanted of plan.assumptions) {
+          const was = tree.root?.assumptions.find(item => item.name === wanted.name)?.value;
+          const used = final.assumptions.find(item => item.name === wanted.name)?.value;
+          if (was === undefined || used === undefined || compact(was) === compact(wanted.value)) continue;
+          if (wanted.from === "user" || compact(wanted.quote ?? "") !== "")
+            session.settings.push({ name: wanted.name, wanted: wanted.value, was, used });
+        }
       }
       session.add({
         rootId,

@@ -399,16 +399,13 @@ test('R8-2: the quote may differ from the requirements only in whitespace and fu
   }
 });
 
-test('R8-2: no quote, a quote from old chat words, a quote from the block, an invented quote or a quote that is too short never replaces the line', async () => {
+test('R8-2: no quote, a quote from old chat words, a quote from the block, an invented quote or a quote from an editor line never replaces the line, and every refusal is in session.settings', async () => {
   const cases = {
     'no quote': { extra: {}, requirements: '坪數改成30坪' },
     'empty quote': { extra: { quote: '' }, requirements: '坪數改成30坪' },
     'quote from old chat words': { extra: { quote: '坪數改成30坪' }, requirements: '也要停車位', userWords: ['坪數改成30坪'] },
     'quote from the block text': { extra: { quote: '坪數: 20坪' }, requirements: '也要停車位' },
     'invented quote': { extra: { quote: '店面改成三十坪就好' }, requirements: '坪數改成30坪' },
-    'a number only': { extra: { quote: '30' }, requirements: '坪數改成30坪' },
-    'value and unit only': { extra: { quote: '30坪' }, requirements: '坪數改成30坪' },
-    'a single word': { extra: { quote: 'parking' }, requirements: 'we need parking' },
     'from editor': { extra: { quote: '坪數改成30坪', from: 'editor' }, requirements: '坪數改成30坪' }
   };
   for (const [name, { extra, requirements, userWords = [] }] of Object.entries(cases)) {
@@ -417,6 +414,75 @@ test('R8-2: no quote, a quote from old chat words, a quote from the block, an in
     deepEqual(env.store.get('r'), zhFiles().r, name);
     assert.match(briefOf(session, 'a'), /20坪/, name);
     assert.doesNotMatch(briefOf(session, 'a'), /30 坪/, name);
+    deepEqual(session.settings, [{ name: '坪數', wanted: '30 坪', was: '20坪', used: '20坪' }], name);
+  }
+});
+
+test('R9-1: a quote that is only a number, a value with its unit, or a single word is the user\'s own words from this request and replaces the line', async () => {
+  const cases = {
+    'a number only': { quote: '30', requirements: '坪數改成30坪' },
+    'value and unit only': { quote: '30坪', requirements: '坪數改成30坪' },
+    'a single word': { quote: 'parking', requirements: 'we need parking' }
+  };
+  for (const [name, { quote, requirements }] of Object.entries(cases)) {
+    const env = setup(zhFiles());
+    const session = await run(fakeService(zhPlan({ quote })), env.ports, { requirements });
+    assert.ok(env.store.get('r').includes('> - 坪數: 30 坪'), name);
+    assert.match(briefOf(session, 'a'), /30 坪/, name);
+    deepEqual(session.settings, [{ name: '坪數', wanted: '30 坪', was: '20坪', used: '30 坪' }], name);
+  }
+});
+
+// The advisor's table: [requirements, assumption name, stored value, value the planner returns, quote, option, stored line after, shown as].
+// "changed" = the new value is used, "kept" = the stored value stays, none = nothing to show.
+const TABLE = [
+  ['改成30坪', '坪數', '20坪', '30坪', '改成30坪', '', '30坪', 'changed'],
+  ['坪數30坪', '坪數', '20坪', '30坪', '坪數30坪', '', '30坪', 'changed'],
+  ['人力改3人', '人力', '2人', '3人', '人力改3人', '', '3人', 'changed'],
+  ['Seats:30', 'Seats', '20', '30', 'Seats:30', '', '30', 'changed'],
+  ['30坪', '坪數', '20坪', '30坪', '30坪', '', '30坪', 'changed'],
+  ['坪數改成30坪', '坪數', '20坪', '30坪', '30坪', '', '30坪', 'changed'],
+  ['坪數改30坪、人力3人', '坪數', '20坪', '30坪', '坪數改30坪', '', '30坪', 'changed'],
+  ['坪數改30坪、人力3人', '人力', '2人', '3人', '人力3人', '', '3人', 'changed'],
+  ['30 seats, 3 staff', 'Staff', '2', '3', '3 staff', '', '3', 'changed'],
+  ['不要改成30坪', '坪數', '20坪', '20坪', '', '', '20坪', 'none'],
+  ['不要改成30坪', '坪數', '20坪', '30坪', '改成30坪', '', '30坪', 'changed'],
+  ['30坪會比較好嗎？', '坪數', '20坪', '20坪', '', '', '20坪', 'none'],
+  ['30坪會比較好嗎？', '坪數', '20坪', '30坪', '30坪會比較好嗎', '', '30坪', 'changed'],
+  ['預算抓十五人的薪水', '人力', '3人', '五人', '五人', '', '五人', 'changed'],
+  ['附近30坪的店租多少', '坪數', '20坪', '30坪', '附近30坪的店租', '', '30坪', 'changed'],
+  ['坪數維持20坪', '坪數', '20坪', '20 坪', '坪數維持20坪', '', '20坪', 'none'],
+  ['坪數改成３０坪', '坪數', '20坪', '30坪', '坪數改成30坪', '', '30坪', 'changed'],
+  ['Ｓｅａｔｓ：３０', 'Seats', '20', '30', 'Seats: 30', '', '30', 'changed'],
+  ['人力改3人', '坪數', '20坪', '30坪', '人力改3人', '', '30坪', 'changed'],
+  ['也要停車位', '坪數', '20坪', '30坪', '坪數改成30坪', 'oldchat', '20坪', 'kept'],
+  ['也要停車位', '坪數', '20坪', '30坪', '', '', '20坪', 'kept'],
+  ['也要停車位', '坪數', '20坪', '30坪', '坪數: 20坪', '', '20坪', 'kept'],
+  ['坪數改成30坪', '坪數', '20坪', '30坪', '坪數改成30坪', 'editor', '20坪', 'kept'],
+  ['坪數改成30坪', '坪數', '20坪', '30坪', '', '', '20坪', 'kept'],
+  ['坪數改成30坪', '坪數', '20坪', '30坪', '坪數改成30坪', 'edited', '25坪', 'kept'],
+  ['Set seats to 30', 'Seats', '20', '30', 'Set seats to 30', '', '30', 'changed']
+];
+test('R9-1: the table of short requests, full-width forms, several settings, unchanged values, old chat, editor lines and a line edited while planning ran', async () => {
+  for (const [requirements, name, stored, wanted, quote, option, line, shown] of TABLE) {
+    const label = `${requirements} | ${name} ${stored} -> ${wanted} | quote ${quote || '(empty)'} ${option}`;
+    const mk = (value, extra = {}) => goodPlan({ assumptions: [{ name, value, from: 'user', ...extra }] });
+    const files = { r: blockOf(mk(stored), 'r'), a: blockOf(mk(stored), 'a'), b: blockOf(mk(stored), 'b') };
+    // The second assumption of the several-settings request sits in the stored block too.
+    if (requirements === '坪數改30坪、人力3人') files.r = blockOf(goodPlan({ assumptions: [{ name: '坪數', value: '20坪', from: 'user' }, { name: '人力', value: '2人', from: 'user' }] }), 'r');
+    const env = setup(files);
+    const plan = mk(wanted, { quote, ...(option === 'editor' ? { from: 'editor' } : {}) });
+    const service = fakeService(() => { if (option === 'edited') env.store.set('r', files.r.map(text => text.replace(stored, '25坪'))); return plan; });
+    const session = await run(service, env.ports, { requirements, userWords: option === 'oldchat' ? ['坪數改成30坪'] : [] });
+    const lineOf = env.store.get('r').find(text => text.startsWith(`> - ${name}: `)).slice(`> - ${name}: `.length);
+    assert.equal(lineOf.replace(/\s+/g, ''), line, label);
+    const entry = session.settings[0];
+    if (shown === 'none') assert.equal(entry, undefined, label);
+    else {
+      assert.ok(entry, label);
+      deepEqual(entry, { name, wanted, was: stored, used: lineOf }, label);
+      assert.equal(S.settingTaken(entry), shown === 'changed', label);
+    }
   }
 });
 

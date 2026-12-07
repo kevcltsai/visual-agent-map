@@ -66,7 +66,7 @@ async function harness({ items, caps = { imageInput: { maxEdgePx: 1568, maxBytes
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: dom.makeNotice(notices) }, 'node:crypto': fakeCrypto }, {
     createSvg: dom.createSvg, requestAnimationFrame: run => { run(); return 1; }, cancelAnimationFrame() {},
     // A picture that always loads, 4 x 4, so fitImageForInput leaves a small data URL alone.
-    createEl: tag => tag === 'img' ? { set src(v) { this._src = v; Promise.resolve().then(() => this.onload?.()); }, naturalWidth: 4, naturalHeight: 4 } : { getContext: () => null }
+    createEl: tag => tag === 'img' ? { set src(v) { this._src = v; Promise.resolve().then(() => control.imageBroken ? this.onerror?.() : this.onload?.()); }, naturalWidth: 4, naturalHeight: 4 } : { getContext: () => null }
   });
   let queue = Promise.resolve();
   const plugin = withExpansionCoordinator({
@@ -1325,6 +1325,22 @@ test('A4 port: the view looks at a picture with the user message as the request,
   h.plugin.checkImageSuitability = async () => { throw new Error('provider down'); };
   await assert.rejects(() => h.view.chatLookAtCanvasImage({ query: 'q', request: 'q', model: 'claude:confirmed', mime: 'image/png', data: PNG.buffer.slice(0), signal }), /provider down/);
   assert.doesNotMatch(methodOf(VIEW_SRC, 'chatLookAtCanvasImage'), /(?<!Array)Buffer/);
+});
+
+test('L3: a downloaded picture that cannot be decoded is unreadable (the next one is tried); a Stop still rejects and a provider error still rejects', async () => {
+  const h = await harness();
+  let asked = 0;
+  h.plugin.checkImageSuitability = async () => { asked++; return { fits: true }; };
+  const look = signal => h.view.chatLookAtCanvasImage({ query: 'q', request: 'q', model: 'claude:confirmed', mime: 'image/png', data: PNG.buffer.slice(0), signal });
+  h.control.imageBroken = true;
+  assert.deepEqual(plain(await look(new AbortController().signal)), { unreadable: true });
+  assert.equal(asked, 0, 'no call is made for a picture that cannot be read');
+  h.control.imageBroken = false;
+  const stopped = new AbortController(); stopped.abort();
+  await assert.rejects(() => look(stopped.signal), /cancelled/);
+  assert.equal(asked, 0);
+  h.plugin.checkImageSuitability = async () => { throw new Error('provider down'); };
+  await assert.rejects(() => look(new AbortController().signal), /provider down/);
 });
 
 test('A4 port: a model that cannot read pictures is told so before the search, with zero calls', async () => {

@@ -28,7 +28,7 @@ function world(cardIds) {
     write: async (...args) => { writes.push(args); return { ok: true }; },
     added: () => {},
     running: () => {},
-    settle: (c, block, patch) => { settles.push({ block, patch }); },
+    settle: (c, block, patch) => { Object.assign(block, patch); settles.push({ block, patch }); },
     canvasModel: () => 'claude:sonnet',
     canvasPreflight: () => null,
     writeCanvas: async (block, candidate, file) => { writes.push(['canvas', block, candidate, file]); return { ok: true, id: 'img-1' }; }

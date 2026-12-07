@@ -214,12 +214,12 @@ export const mapChatCallsPerTask = (diagrams: boolean): number => (diagrams ? 2 
 const isFindImages = (action: MapChatAction): boolean =>
   action.kind === "run_map_action" && action.action === "find_images";
 
+/** A place_image: the search (1) and up to 3 looks at a found picture (the suitability check). */
+const PLACE_IMAGE_CALLS = 4;
 /**
  * A web picture put on the canvas. Kept apart from {@link isFindImages}: it must not inherit that action's exemptions (the search
  * words come from the model, so a turn that may read web text or sent a picture gets a plan).
  */
-/** A place_image: the search (1) and up to 3 looks at a found picture (the suitability check). */
-const PLACE_IMAGE_CALLS = 4;
 const isPlaceImage = (action: MapChatAction): boolean => action.kind === "place_image";
 
 /**

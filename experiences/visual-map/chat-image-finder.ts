@@ -435,7 +435,6 @@ export class ChatImageFinder {
           if (!current()) return dropped();
           if (verdict === "check-timeout" || verdict === "check-failed") {
             ports.settle(chat, block, { state: "failed", code: verdict });
-            block.code = verdict;
             return null;
           }
           if (verdict !== "fits") continue;

@@ -168,7 +168,7 @@ test('the card and progress views name the stage 校對中 (all three languages)
 
 // ---- the consumers --------------------------------------------------------------------------------------------------------
 test('multi-select and 全部研究 research: the notice carries the proof line, as counts', async () => {
-  const h = await harness({ script: { proof: () => ({ checks: [{ ...check(), kind: 'consistency' }], prior: [] }), fix: () => ({ edits: [{ id: 'C1', chapter: 2, quote: SENTENCE, replacement: 'The tower was built in 1503 by the guild.' }] }) } });
+  const h = await harness({ script: { proof: () => ({ checks: [{ ...check(), kind: 'fluency' }], prior: [] }), fix: () => ({ edits: [{ id: 'C1', chapter: 2, quote: SENTENCE, replacement: 'The guild built the tower in 1530.' }] }) } });
   h.view.selection = h.view.selection ?? { state: { multiSelected: new Set(), multiSelectMode: false }, exitMultiSelect() {} };
   let web;
   await h.view.startMultiResearch({ requirements: '', ...h.request, imageSearch: false }, undefined, settled => { web = settled; }, undefined, undefined, undefined, [h.node.id]);

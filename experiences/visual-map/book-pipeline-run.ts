@@ -204,6 +204,7 @@ import {
   emptyExpandStats,
   expandChapterDetail,
   replaceDetailBlock,
+  removePlanBoxes,
   neutralizeText
 } from "../../core/book-pipeline/note-sections";
 import {
@@ -1483,6 +1484,11 @@ export class BookPipelineRuns {
         const read = readBookPipeline(map);
         if (read.kind === "unusable") throw new BookPipelineRunError("unusable");
         if (read.kind === "usable" && !replaceable(read.data)) throw new BookPipelineRunError("exists");
+        // The old run's plan traces go back before it is replaced; an entry that could not is carried into the new run.
+        const carried =
+          read.kind === "usable" && read.data.planWrote
+            ? await this.restorePlanned(drive, read.data.planWrote, map.nodes)
+            : {};
         const order = this.orderOf(map);
         // Roles the previous run's pipeline wrote (defaults and plan choices) are not the owner's; only roles written outside the pipeline are.
         const prior = read.kind === "usable" ? (read.data.autoRoles ?? []) : [];
@@ -1534,6 +1540,7 @@ export class BookPipelineRuns {
             ...new Set([...prior.filter(id => order.includes(id)), ...(lengthPlan ? [] : drive.missingRoles.keys())])
           ]
         });
+        if (lengthPlan && Object.keys(carried).length) state.planWrote = carried;
         if (this.dead(drive)) return;
         // The old run's callouts go first; a failure is logged and the next map opening cleans what is left (other run id).
         if (read.kind === "usable") await this.ports.callouts?.clear(mapPath);
@@ -1573,6 +1580,8 @@ export class BookPipelineRuns {
         const waiting =
           (found.data.phase === "gate1" || found.data.phase === "gate2") && found.data.status === "running";
         if (waiting) throw new BookPipelineRunError("not_stopped");
+        // The plan's traces on cards whose chapter was not written go first: afterwards no record is left to find them by.
+        if (found.data.planWrote) await this.restorePlanned(drive, found.data.planWrote, map.nodes);
         // The run's callouts go before the run does: afterwards no order is left to find them by.
         await this.ports.callouts?.clear(mapPath);
         if (this.dead(drive)) return;
@@ -5751,6 +5760,22 @@ export class BookPipelineRuns {
       );
       drive.members = new Set(map.nodes.map(node => node.id));
       const notes = Object.entries(parked).map(([id, path]) => ({ id, path }));
+      // The plan's traces on a card left out by this write go first (its Summary, boxes and fields); then the callouts below.
+      const record = drive.store.state.planWrote;
+      if (record) {
+        const out = Object.keys(drive.store.state.leftOut ?? {})
+          .filter(id => !leftBefore.has(id) && record[id])
+          .flatMap(id => {
+            const path = map.nodes.find(node => node.id === id)?.path;
+            return path ? [{ id, path }] : [];
+          });
+        if (out.length)
+          await this.dropPlanWrote(
+            drive,
+            out.map(c => c.id),
+            await this.restorePlanned(drive, record, out)
+          ).catch(() => undefined);
+      }
       // A card left out by this write is no longer part of the run: its stage, issue and seam fields and its boxes go (its text, title and the
       // owner's fields stay); put back, it starts fresh and is planned again.
       for (const id of Object.keys(drive.store.state.leftOut ?? {})) {
@@ -6022,6 +6047,85 @@ export class BookPipelineRuns {
     return { kind: "failed", reason: "ai_locked", forceReview: true };
   }
 
+  /**
+   * Records, before the card plan is written into the note, what the Summary was and what the plan puts there (see {@link BookPipelineData.planWrote}).
+   * Runs with a length plan only. The first `before` wins across rounds while the Summary is still what an earlier plan wrote; a Summary the reader
+   * changed since is the new `before`.
+   */
+  private async notePlanWrite(
+    drive: Drive,
+    nodeId: string,
+    summary: { before: string; wrote: string } | undefined
+  ): Promise<void> {
+    if (!drive.store.state.lengthPlan) return;
+    await drive.store.commit(state => {
+      const old = state.planWrote?.[nodeId];
+      const keep =
+        summary && old?.before !== undefined && old.wrote !== undefined && summary.before.trim() === old.wrote.trim();
+      const entry = summary
+        ? { before: keep ? (old?.before as string) : summary.before, wrote: summary.wrote }
+        : (old ?? {});
+      return {
+        state: { ...state, planWrote: { ...state.planWrote, [nodeId]: entry }, revision: state.revision + 1 },
+        accepted: true
+      };
+    });
+  }
+
+  /**
+   * Gives back what the card plan wrote into notes that leave the book (left out, merged, abandoned, started over): a card still at its plan
+   * stage gets its Summary back when it is still what the plan wrote (the reader's own change stays), loses the plan's hidden Preview and Prompt
+   * boxes and its stage, issue and seam fields. A card with chapter text from the program, or no longer in the map, is not touched. Returns
+   * the entries that could not be given back (kept in the run for next time; the failure is logged).
+   */
+  private async restorePlanned(
+    drive: Drive,
+    record: NonNullable<BookPipelineData["planWrote"]>,
+    cards: readonly { id: string; path: string }[]
+  ): Promise<NonNullable<BookPipelineData["planWrote"]>> {
+    const failed: NonNullable<BookPipelineData["planWrote"]> = {};
+    for (const { id, path } of cards) {
+      const entry = record[id];
+      if (!entry) continue;
+      try {
+        const card = await this.ports.readCard(path);
+        const stage = card.fields.pipelineStage;
+        if (stage !== undefined && stage !== "planned") continue;
+        if (card.aiLocked) throw new Error("ai_locked");
+        const authorize = (): boolean => !this.dead(drive);
+        if (entry.before !== undefined && entry.wrote !== undefined && card.summary.trim() === entry.wrote.trim()) {
+          if ((await this.ports.updateNoteGuarded(path, { summary: entry.before }, { authorize })) === "discarded")
+            throw new Error("discarded");
+        }
+        if ((await this.ports.updateNoteRawGuarded(path, removePlanBoxes, { authorize })) === "discarded")
+          throw new Error("discarded");
+        await this.ports.writePipelineFields(path, { pipelineStage: null, pipelineIssue: null, pipelineSeam: null });
+      } catch (error) {
+        failed[id] = entry;
+        this.log(drive, "plan_restore_failed", id, "plan", error instanceof Error ? error.message : "error");
+      }
+    }
+    return failed;
+  }
+
+  /** After {@link restorePlanned} in a live run: the cards that were given back lose their entry. */
+  private async dropPlanWrote(
+    drive: Drive,
+    ids: readonly string[],
+    failed: Readonly<Record<string, unknown>>
+  ): Promise<void> {
+    await drive.store.commit(state => {
+      if (!state.planWrote) return { state, accepted: false };
+      const next = { ...state.planWrote };
+      for (const id of ids) if (!failed[id]) delete next[id];
+      const { planWrote: _gone, ...rest } = state;
+      return {
+        state: { ...rest, ...(Object.keys(next).length ? { planWrote: next } : {}), revision: state.revision + 1 },
+        accepted: true
+      };
+    });
+  }
+
   private async execPlan(drive: Drive, token: StepToken, nodeId: string): Promise<Outcome> {
     const signal = drive.controller.signal;
     const info = drive.cards.get(nodeId);
@@ -6173,6 +6277,11 @@ export class BookPipelineRuns {
         ...(result.cover ? { cover: result.cover } : {})
       },
       drive.config.language
+    );
+    await this.notePlanWrite(
+      drive,
+      nodeId,
+      drive.ownSummary.has(nodeId) ? undefined : { before: card.summary, wrote: result.covers }
     );
     const written = await this.ports.updateNoteGuarded(
       path,

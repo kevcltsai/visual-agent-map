@@ -274,6 +274,12 @@ export interface BookPipelineData {
   leftOut?: BookLeftOut;
   /** The role the whole-book plan gave to each card it left out (their notes stay untouched while they are out); a card put back at the gate takes it, else `body`. */
   leftOutRoles?: Record<string, BookRole>;
+  /**
+   * Per card the plan wrote a card plan into (runs with a length plan only): `before` is the Summary the note had before the first plan, `wrote` the
+   * Summary the latest plan put there (both absent for a card whose own Summary the plan kept). When the card leaves the book unwritten, or the book is
+   * abandoned or started over, the Summary goes back if it is still `wrote`, and the plan's hidden boxes come off. Absent = nothing to give back.
+   */
+  planWrote?: Record<string, { before?: string; wrote?: string }>;
   /** The map's card set (ids) the run accepted: the cards of the map when it started, or when the owner chose "carry on as before". Absent = older data: `order`. */
   accepted?: string[];
   /** New cards (not in `order`) the owner chose to leave out with "carry on as before". Absent = none. */
@@ -606,6 +612,18 @@ function problem(raw: unknown): string | undefined {
     (!isObject(raw.leftOutRoles) || Object.values(raw.leftOutRoles).some(role => readBookRole(role) === undefined))
   )
     return "leftOutRoles";
+  if (
+    raw.planWrote !== undefined &&
+    (!isObject(raw.planWrote) ||
+      Object.values(raw.planWrote).some(
+        entry =>
+          !isObject(entry) ||
+          (entry.before !== undefined && !isText(entry.before)) ||
+          (entry.wrote !== undefined && !isText(entry.wrote)) ||
+          (entry.before === undefined) !== (entry.wrote === undefined)
+      ))
+  )
+    return "planWrote";
   if (raw.planReview !== undefined && raw.planReview !== true) return "planReview";
   if (raw.planEdited !== undefined && raw.planEdited !== true) return "planEdited";
   if (raw.planEditAttempts !== undefined && !isCount(raw.planEditAttempts)) return "planEditAttempts";

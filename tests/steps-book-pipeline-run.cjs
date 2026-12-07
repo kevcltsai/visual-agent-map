@@ -8448,3 +8448,196 @@ test('ZZ14 random owner chat changes survive a change of length and a card put b
   }
   assert.ok(used >= rounds / 2, `enough rounds had a chat change (${used} of ${rounds})`);
 });
+
+// ---- Live round 1, F1: a card planned first and left out later is as it was before the book ----
+const { pipelineWroteRaw } = S.load('core/book-pipeline/body-integrity.ts');
+const noteTexts = async r => {
+  const out = new Map(); const map = await mapNow(r);
+  for (const n of map.nodes) { const note = await r.repo.readNote(n.path); out.set(n.id, { summary: note.summary, detail: note.detail }); }
+  return out;
+};
+const rawOfCard = async (r, id) => r.contents.get((await mapNow(r)).nodes.find(n => n.id === id).path);
+/** Every card in `ids` has the Summary and Detail it had before the run, no hidden box, no run field, and the program did not write it. */
+const assertAsBefore = async (r, before, ids, label) => {
+  assert.ok(ids.length > 0, `${label}: there are cards to check`);
+  for (const id of ids) {
+    const path = (await mapNow(r)).nodes.find(n => n.id === id).path;
+    const note = await r.repo.readNote(path); const raw = r.contents.get(path);
+    assert.equal(note.summary, before.get(id).summary, `${label}: ${note.title} Summary`);
+    assert.equal(note.detail, before.get(id).detail, `${label}: ${note.title} Detail`);
+    assert.ok(!/\[!vam-book\]/.test(raw), `${label}: ${note.title} has no hidden box`);
+    assert.ok(!/^pipeline-(?:stage|issue|seam):/m.test(raw), `${label}: ${note.title} has no run field`);
+    assert.equal(pipelineWroteRaw(raw), false, `${label}: ${note.title} is not the program's`);
+  }
+};
+const plannedAndOut = async r => { const s = await r.state(); return Object.keys(s.leftOut ?? {}).filter(id => r.stat.plan.includes(id)); };
+const setMinutes = (r, minutes) => {
+  const base = r.ports.readCard;
+  r.ports.readCard = async path => { const card = await base(path); return path === r.nodes[0].path ? { ...card, readingMinutes: minutes } : card; };
+  r.runs.ports = r.ports;
+};
+
+test('F1-1 3 hours to 30 minutes: every card that leaves the book is as before the run', async () => {
+  const { r } = await lengthRig(PARENTS24, 180);
+  const before = await noteTexts(r);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  assert.equal(Object.keys((await r.state()).leftOut ?? {}).length, 0, 'nothing is cut at 3 hours');
+  await r.runs.changeLengthAtReview(r.mapPath, 30); await untilQuiet(r);
+  const out = await plannedAndOut(r);
+  assert.ok(out.length >= 10, `many planned cards left: ${out.length}`);
+  await assertAsBefore(r, before, out, '180 to 30');
+  assert.deepEqual(Object.keys((await r.state()).planWrote ?? {}).filter(id => out.includes(id)), [], 'their records are given up');
+});
+
+test('F1-1b a chat removal and a chat merge give the card back as it was', async () => {
+  for (const kind of ['remove', 'merge']) {
+    const { r } = await lengthRig(PARENTS24, 180);
+    const before = await noteTexts(r);
+    await r.runs.start(r.mapPath); await untilQuiet(r);
+    const op = kind === 'remove' ? { id: 'chat-1-0', kind, card: r.nodes[8].id, reason: 'x' } : { id: 'chat-1-0', kind, card: r.nodes[8].id, into: r.nodes[9].id, reason: 'x' };
+    await chatEdit(r, [op]);
+    assert.ok((await r.state()).leftOut[r.nodes[8].id], `${kind}: it left the book`);
+    await assertAsBefore(r, before, [r.nodes[8].id], kind);
+    const target = (await r.repo.readNote(r.nodes[9].path)).summary;
+    assert.ok(target !== before.get(r.nodes[9].id).summary || kind === 'remove', 'the merge target keeps its own plan (not given back)');
+  }
+});
+
+test('F1-2 a Summary the owner changed after the plan stays when the card leaves', async () => {
+  const { r } = await lengthRig(PARENTS24, 180);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  const map = await mapNow(r);
+  for (const [i, n] of r.nodes.entries()) if (i) await r.repo.updateNote(map.nodes.find(x => x.id === n.id).path, { summary: `OWNER ${i}` });
+  await r.runs.changeLengthAtReview(r.mapPath, 30); await untilQuiet(r);
+  const out = await plannedAndOut(r);
+  assert.ok(out.length > 0);
+  for (const id of out) {
+    const i = r.nodes.findIndex(n => n.id === id);
+    assert.equal((await r.repo.readNote(r.nodes[i].path)).summary, `OWNER ${i}`);
+    assert.ok(!/\[!vam-book\]/.test(await rawOfCard(r, id)), 'the boxes still go');
+  }
+});
+
+test('F1-3 30 minutes, 3 hours, 30 minutes: the original Summary comes back, not the first plan\'s', async () => {
+  const { r } = await lengthRig(PARENTS24, 30);
+  const before = await noteTexts(r);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  const first = Object.keys((await r.state()).leftOut);
+  await r.runs.changeLengthAtReview(r.mapPath, 180); await untilQuiet(r);
+  assert.equal(Object.keys((await r.state()).leftOut ?? {}).length, 0);
+  await r.runs.changeLengthAtReview(r.mapPath, 30); await untilQuiet(r);
+  const out = await plannedAndOut(r);
+  assert.ok(out.length > 0 && first.length > 0);
+  await assertAsBefore(r, before, Object.keys((await r.state()).leftOut), '30-180-30');
+});
+
+test('F1-4 a card put back afterwards is planned as new and in the book', async () => {
+  const { r } = await lengthRig(PARENTS24, 180);
+  const before = await noteTexts(r);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  await r.runs.changeLengthAtReview(r.mapPath, 30); await untilQuiet(r);
+  const s = await r.state();
+  const fit = s.structureEdit.applied.find(a => a.op.kind === 'remove' && !(s.structureEdit.undone ?? []).includes(a.id) && r.stat.plan.includes(a.op.card));
+  assert.ok(fit, 'a cut card that was planned');
+  const id = fit.op.card;
+  await assertAsBefore(r, before, [id], 'cut');
+  await undoOne(r, fit.id);
+  const end = await r.state();
+  assert.ok(end.order.includes(id) && !end.leftOut?.[id], 'in the book again');
+  assert.equal(stageOf(await rawOfCard(r, id)), 'planned');
+  assert.ok(/\[!vam-book\]- 提示/.test(await rawOfCard(r, id)), 'planned afresh');
+  assert.equal(end.planWrote[id].before, before.get(id).summary, 'the new record starts from the original');
+});
+
+test('F1-5 a stop and reload between the plan and the cut still restores', async () => {
+  const { r } = await lengthRig(PARENTS24, 180);
+  const before = await noteTexts(r);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  r.runs.dispose?.();
+  r.runs = new BookPipelineRuns(r.ports);
+  await r.runs.changeLengthAtReview(r.mapPath, 30); await untilQuiet(r);
+  await assertAsBefore(r, before, await plannedAndOut(r), 'after reload');
+});
+
+test('F1-8 a run without a length plan writes no record and restores nothing', async () => {
+  const { r } = await leftRig(PARENTS24, () => []);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  assert.equal((await r.state()).planWrote, undefined);
+  const id = r.nodes[8].id;
+  const planned = (await r.repo.readNote(r.nodes[8].path)).summary;
+  await chatEdit(r, [{ id: 'chat-1-0', kind: 'remove', card: id, reason: 'x' }]);
+  const s = await r.state();
+  assert.equal(s.planWrote, undefined);
+  assert.equal((await r.repo.readNote(r.nodes[8].path)).summary, planned, 'its Summary is as the plan left it, as before this change');
+});
+
+test('F1-a a card cut in the global plan is never written, also in a later round', async () => {
+  const { r } = await lengthRig(PARENTS24, 30);
+  const before = new Map(r.nodes.map(n => [n.id, r.contents.get(n.path)]));
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  const cut = Object.keys((await r.state()).leftOut);
+  assert.ok(cut.length > 0);
+  for (const id of cut) {
+    assert.ok(!r.stat.plan.includes(id), 'no plan was made for it');
+    const raw = await rawOfCard(r, id);
+    assert.ok(!/\[!vam-book\]|pipeline-stage/.test(raw), 'nothing of the run in it');
+  }
+  assert.deepEqual(Object.keys((await r.state()).planWrote ?? {}).filter(id => cut.includes(id)), []);
+});
+
+test('F1-c abandoning gives every unwritten card its Summary back and takes the plan\'s boxes and fields off', async () => {
+  const { r } = await lengthRig(PARENTS24, 180);
+  const before = await noteTexts(r);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  await r.runs.stop(r.mapPath, { saved: true });
+  await r.runs.abandon(r.mapPath);
+  assert.equal((await r.repo.readMap(r.mapPath)).bookPipeline, undefined);
+  await assertAsBefore(r, before, r.nodes.slice(1).map(n => n.id), 'abandon');
+});
+
+test('F1-c2 abandoning a finished book leaves the written chapters\' text', async () => {
+  const { r } = await lengthRig(PARENTS24, 30);
+  await r.runs.start(r.mapPath); await untilQuiet(r);
+  await r.runs.confirmGate1(r.mapPath); await untilQuiet(r);
+  const s = await r.state(); assert.equal(s.phase, 'done');
+  const written = new Map(); for (const id of s.order) written.set(id, (await r.repo.readNote((await mapNow(r)).nodes.find(n => n.id === id).path)).detail);
+  await r.runs.abandon(r.mapPath);
+  for (const [id, detail] of written) assert.equal((await r.repo.readNote((await mapNow(r)).nodes.find(n => n.id === id).path)).detail, detail, 'chapter text stays');
+});
+
+for (const [from, to] of [[30, 180], [180, 30]]) {
+  for (const stage of ['gate', 'planning']) {
+    test(`F1-d ${from} minutes, stop at the ${stage}, start again with ${to}: all cards on the map, notes as before, new minutes, every card considered`, async () => {
+      const hold = defer(); let calls = 0;
+      const { r } = await lengthRig(PARENTS24, from, () => [], stage === 'gate' ? {} : { script: {} });
+      const before = await noteTexts(r);
+      if (stage === 'gate') {
+        await r.runs.start(r.mapPath); await untilQuiet(r);
+      } else {
+        const base = r.script.card;
+        r.script.card = async (request, n) => { if (++calls > 6) await hold.promise; return base(request, n); };
+        const started = r.runs.start(r.mapPath);
+        while (calls <= 6) await tick();
+        await r.runs.stop(r.mapPath); hold.resolve(); await started.catch(() => undefined);
+        r.script.card = base;
+      }
+      if (stage === 'gate') await r.runs.stop(r.mapPath, { saved: true });
+      const old = await r.state();
+      assert.equal(old.status, 'stopped');
+      assert.equal(old.phase, stage === 'gate' ? 'gate1' : 'planning', 'stopped where the case says');
+      if (stage === 'planning') assert.ok(Object.keys(old.planWrote ?? {}).length > 0, 'part of the book was planned');
+      const out = Object.keys(old.leftOut ?? {});
+      setMinutes(r, to);
+      await r.runs.start(r.mapPath, { restart: true }); await untilQuiet(r);
+      const s = await r.state();
+      assert.equal(s.lengthPlan.minutes, to, 'the new run has the new minutes');
+      assert.equal((await mapNow(r)).nodes.length, 24, 'all cards on the map');
+      assert.equal(s.phase, 'gate1');
+      const all = new Set([...s.order, ...Object.keys(s.leftOut ?? {})]);
+      assert.equal(all.size, 24, 'the new run considers every card, the ones the old run left out too');
+      for (const id of out) assert.ok(all.has(id));
+      // The cards the new run left out are as before the book.
+      if (to === 30) await assertAsBefore(r, before, Object.keys(s.leftOut), `${from}-${to}`);
+    });
+  }
+}

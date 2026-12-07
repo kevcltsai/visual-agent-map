@@ -738,6 +738,28 @@ export function removeBookPlanCallout(content: string): string {
   return gone.size ? lines.filter((_, i) => !gone.has(i)).join("\n") : content;
 }
 
+const PLAN_BOX_TITLE = /^(?:預覽|预览|Preview|提示|Prompt)$/i;
+/**
+ * The note without the hidden Preview and Prompt boxes the card plan wrote (`> [!vam-book]- 預覽` / `提示`), the blank line after each going with it.
+ * The Detail block, the book-plan box and every other hidden box stay byte for byte; a text without such a box comes back as the same string.
+ */
+export function removePlanBoxes(content: string): string {
+  const detail = detailBlockOf(content);
+  const outside = detail === undefined ? content : replaceDetailBlock(content, "");
+  const lines = outside.split("\n");
+  const gone = new Set<number>();
+  for (const range of hiddenRanges(lines, fencedLines(lines))) {
+    const title = /^[ \t]{0,3}>[ \t]?\[![^\]]+\][+-]?[ \t]*(.*?)[ \t]*$/.exec(bare(lines[range.start]))?.[1] ?? "";
+    if (!PLAN_BOX_TITLE.test(title)) continue;
+    for (let i = range.start; i < range.end; i++) gone.add(i);
+    const apart = range.start === 0 || !bare(lines[range.start - 1]).trim();
+    if (apart && range.end < lines.length && !bare(lines[range.end]).trim()) gone.add(range.end);
+  }
+  if (!gone.size) return content;
+  const out = lines.filter((_, i) => !gone.has(i)).join("\n");
+  return detail === undefined ? out : replaceDetailBlock(out, detail);
+}
+
 const isUpdateLogHeading = (text: string): boolean =>
   [SECTION_NAME.log.zh, SECTION_NAME.log.en].some(name => name.toLowerCase() === text.trim().toLowerCase());
 /** The "### 圖像" section the system writes after the picture search (its captions are not chapter facts). */

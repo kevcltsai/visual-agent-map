@@ -49,6 +49,19 @@ test('any other failure is not sent again; Stop during the wait sends nothing mo
   assert.equal(stopped.count, 1);
 });
 
+test('cards that share one condensing of the sources: overloaded, they share one new condensing; another failure is kept', async () => {
+  reset();
+  const { sharedSourceFindings } = S.load('core/source-gateway.ts');
+  const run = async call => {
+    const shared = sharedSourceFindings(2, call), { signal } = new AbortController();
+    return (await Promise.allSettled([1, 2].map(() => retryOverloaded(signal, () => shared(signal))))).map(one => one.value ?? one.reason.message);
+  };
+  const overloaded = failing(OVERLOADED);
+  assert.deepEqual([await run(overloaded), overloaded.count], [['ok', 'ok'], 2]);
+  const other = failing('boom');
+  assert.deepEqual([await run(other), other.count], [['boom', 'boom'], 1]);
+});
+
 async function card(...messages) {
   reset();
   const MAP = 'Agent Workspace/Topics/map-a/Map.md';

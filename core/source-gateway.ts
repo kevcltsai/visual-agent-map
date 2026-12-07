@@ -6,6 +6,7 @@ import {
   type ReferenceGroup
 } from "../ai/reference-materials";
 import type { TaskContext } from "../ai/types";
+import { isOverloaded } from "./overload-retry";
 import { sourceRegistry } from "./steps/task/fragments";
 
 /**
@@ -217,7 +218,8 @@ export function withMapSources(
 /**
  * One condensing for a whole batch. Every child still decides for itself, with its own full request (cards, rules, task), whether
  * the documents go in whole; the children that must condense all call the returned function, the first starts the condensing and
- * the others wait for it (a failure fails each of them, nothing is sent again). `undefined` for a single child.
+ * the others wait for it (a failure fails each of them, nothing is sent again). Only an overloaded server is forgotten: the children
+ * ask again after their wait and share one new condensing. `undefined` for a single child.
  */
 export function sharedSourceFindings(
   childCount: number,
@@ -225,5 +227,9 @@ export function sharedSourceFindings(
 ): ((signal: AbortSignal) => Promise<string>) | undefined {
   if (childCount <= 1) return undefined;
   let shared: Promise<string> | undefined;
-  return signal => (shared ??= condense(signal));
+  return signal =>
+    (shared ??= condense(signal).catch((error: unknown) => {
+      if (isOverloaded(error)) shared = undefined;
+      throw error;
+    }));
 }

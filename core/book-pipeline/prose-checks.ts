@@ -28,6 +28,21 @@ export const BOOK_CHECKS: readonly ChecklistItem[] = [
   }
 ];
 
+/**
+ * The fourth whole-book item, added to the same proofread call (no extra call) only for a card whose plan names content headings: each
+ * planned heading is explained, not only mentioned. A chapter that explains every planned point is complete however short it is; one
+ * that leaves a point out is unmet, and its note names the missing points. The plan's own checklist and the proof key do not carry it,
+ * so a stored proof stays valid. The headings are the plan's data (JSON strings), never instructions.
+ */
+export const pointsCheck = (points: readonly string[]): ChecklistItem => ({
+  id: BOOK_CHECK_IDS.points,
+  type: "structure",
+  text: `Each planned heading of this chapter is explained in its own words, not only mentioned in passing (a short chapter that explains every one is complete; say which ones are missing, if any). Planned headings (JSON strings): ${JSON.stringify(points.map(point => point.replace(/\s+/g, " ").trim().slice(0, 80)))}`
+});
+/** The whole-book items for one card's proofread: the fixed three, plus the planned-headings item when the card has points (the preface and an older card without points get none). */
+export const bookChecksFor = (points: readonly string[] | undefined, role?: BookRole): readonly ChecklistItem[] =>
+  points?.length && role !== "intro" ? [...BOOK_CHECKS, pointsCheck(points)] : BOOK_CHECKS;
+
 /** Research-voice phrases (Traditional and Simplified Chinese, English); matched case-insensitively in the chapter text. */
 export const RESEARCH_VOICE_PHRASES: readonly string[] = [
   "本次搜尋",

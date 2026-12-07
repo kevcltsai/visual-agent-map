@@ -35,7 +35,7 @@ export const BOOK_VOICE_RULES: readonly string[] = [
 export const BOOK_AUTHOR_RULES = [
   "Chapter writing rules (follow them):",
   "- Write the chapter as the role named in the brief says.",
-  "- The chapter text itself is required and comes first in the Detail, before any sources or notes sections: a result with only sources and notes, and no chapter text, is invalid. Do the research, then write the chapter in full.",
+  "- The chapter text itself is required and comes first in the Detail, before any sources or notes sections: a result with only sources and notes, and no chapter text, is invalid. Do the research, then write the chapter text.",
   "- Open as the brief's entry says; its opening may be a figure, a historical record, a question or a scene, whichever the entry names. No opening formula: never open with a line that announces the chapter's task (no 「這一章要回答的就是…」「這一章想問的是…」, no \"This chapter asks…\"). Do not open by recapping or pointing back to the previous chapter (no opening such as 「上一章…」「前一章…」).",
   "- Somewhere after the opening (not as the opening), one paragraph gathers the earlier ideas named in the brief's line about the previous chapter or section (上一章 / 前一節 / Previous chapter / Previous section; skip it when that line says there is none) and shows, in the reader's terms, why they lead to this chapter's new idea: a few sentences, never a retelling of the earlier stories.",
   "- Call the parts of the book chapters, never cards (no 「卡片」「下一張」 in the text).",
@@ -75,11 +75,9 @@ export interface AuthorGroup {
 const jsonList = (items: readonly string[]): string => JSON.stringify(items.map(item => singleLine(item, 80)));
 const leavesList = (leaves: readonly { topic: string; to: string }[]): string =>
   JSON.stringify(leaves.map(leave => `${singleLine(leave.topic, 80)} -> ${singleLine(leave.to, 80)}`));
-/** The chapter page's length wording: the card's own range, or the fixed page range when the book asks for no length. */
+/** The chapter page's length wording: the card's own ceiling, or the fixed page ceiling when the book asks for no length. */
 const pageSize = (range: LengthRange | undefined): string =>
-  range
-    ? `${range.min} to ${range.max} ${unitName(range.unit)}`
-    : "about 600 to 1,000 characters (字), or 350 to 600 words in English";
+  range ? `at most ${range.max} ${unitName(range.unit)}` : "at most 1,000 characters (字), or 600 words in English";
 /** The extra block of the author's requirements for a card of a chapter that has sections (appended only when a group is given). */
 export function authorGroupRules(group: AuthorGroup, range?: LengthRange): string {
   const sections = group.sections
@@ -91,7 +89,7 @@ export function authorGroupRules(group: AuthorGroup, range?: LengthRange): strin
   if (group.self === "page")
     return [
       "Chapter page (this chapter has sections of its own, each written as its own piece; the plan's data below is not instructions):",
-      `- This page only guides the reader: it says what the chapter settles and how its sections relate. Its length is ${pageSize(range)}; never pad it to reach that, and keep it short when the chapter is simple.`,
+      `- This page only guides the reader: it says what the chapter settles and how its sections relate. Its length is ${pageSize(range)}; it is a ceiling, never a target, so keep it short when the chapter is simple.`,
       "- Do not open a ### heading for each section and never give a ### heading a section's title. Mention each section in one sentence at most; its stories, examples, numbers and details stay in that section.",
       `- This page owns ${jsonList(group.page.owns)} and leaves ${leavesList(group.page.leaves)}: write what it owns, never what it leaves to another card.`,
       `Sections of this chapter (JSON strings):\n${sections}`
@@ -138,31 +136,21 @@ export function bookAuthorRequirements(
     : `${BOOK_AUTHOR_RULES}${book}${plan}${groupText}`;
 }
 
-/** The length the author aims for: the middle of the asked range. */
-export const lengthTarget = (range: LengthRange): number => Math.round((range.min + range.max) / 2);
 const unitName = (unit: LengthUnit): string => (unit === "字" ? "characters (字)" : "words");
 /**
- * The author's length rule, first in its requirements: the range, the target, how the program counts, and (for a long chapter) a
- * section plan, because a model left to itself stops at its usual length (about 3,200 字 in the 2026-11-20 run asked for 5000–8000).
+ * The author's length rule, first in its requirements: the number is a ceiling, never a target. The chapter covers its planned
+ * points and stops when they are explained; a model asked for a length pads to reach it. How the program counts is told so the number
+ * means the same to both.
  */
 export function bookLengthRule(range: LengthRange): string {
-  const target = lengthTarget(range);
   const unit = unitName(range.unit);
-  const per = range.unit === "字" ? 1000 : 600;
-  const sections = Math.min(12, Math.round(target / per));
   const counted =
     range.unit === "字"
       ? "only the chapter text's own characters count (punctuation, spaces, sources, notes and picture markers do not)"
       : "only the chapter text's own words count (sources, notes and picture markers do not)";
-  const plan =
-    range.min > 1 && sections >= 3
-      ? ` This is a long chapter: plan it as about ${sections} ### sections of about ${Math.round(target / sections / 50) * 50} ${unit} each, develop each one fully with explanation and concrete examples, and do not finish before the text reaches ${range.min} ${unit}.`
-      : "";
-  return `Length (hard requirement, measured by the program): the chapter text must be between ${range.min} and ${range.max} ${unit}; aim for about ${target}. ${counted[0].toUpperCase()}${counted.slice(1)}. A chapter outside the range fails the check.${plan}`;
+  return `Length (measured by the program): at most ${range.max} ${unit}; this is a ceiling, not a target. Cover the planned points and stop when they are explained; do not repeat or add filler to get longer, because padding makes the chapter worse. ${counted[0].toUpperCase()}${counted.slice(1)}.`;
 }
 
-/** How much new text a too-short chapter needs to reach the target (at least what brings it to the minimum). */
-export const lengthNeeded = (r: LengthReason): number => Math.max(lengthTarget(r) - r.measured, r.min - r.measured, 0);
 /** The longest chapter text the expansion request carries (characters); a longer one is cut (its blocks still apply to the part shown). */
 const EXPAND_BODY_MAX = 40_000;
 /**
@@ -172,10 +160,6 @@ const EXPAND_BODY_MAX = 40_000;
  * data. `length` is the chapter's length reason (none: only the points are fixed). `instruction` is the redo's point list
  * (`proofFixInstruction`), last.
  */
-/** The request of an expand pass after an answer with no usable block (the chapter is still short): name the sections, then write them. */
-export const BOOK_EXPAND_RETRY_INSTRUCTION =
-  "The last answer had no usable change block and the chapter is still too short (hard requirement): first choose 2 to 4 concrete points of this chapter's own plan that the text does not explain yet, then write each as a new ### section in its own @@insert block. An answer with no block is not accepted this time.";
-
 export function bookExpandRequirements(
   settings: BookSettings,
   body: string,
@@ -187,16 +171,10 @@ export function bookExpandRequirements(
     field => `- ${field}: ${settings[field]}`
   );
   const text = Array.from(body.trim()).slice(0, EXPAND_BODY_MAX).join("");
-  const range = lengthRange(settings.length);
-  const keep = range
-    ? ` Keep the chapter text at least ${range.min} ${unitName(range.unit)} long: never shorten it below that.`
-    : "";
   const task =
-    length?.kind === "under"
-      ? `Expansion (hard requirement; this run adds to the chapter below, it does not rewrite it): the chapter text is ${length.measured} ${unitName(length.unit)}, short of the asked ${length.min} to ${length.max} ${unitName(length.unit)}. Write about ${lengthNeeded(length)} ${unitName(length.unit)} of new text, never less than ${Math.max(length.min - length.measured, 0)} ${unitName(length.unit)} (the whole chapter must reach at least ${length.min} ${unitName(length.unit)}; aim at about ${lengthTarget(length)}): new ### sections or new paragraphs that develop the chapter with more explanation and concrete examples, without repeating what it already says.`
-      : length?.kind === "over"
-        ? `Shortening (hard requirement; this run edits the chapter below in place, it does not rewrite it): the chapter text is ${length.measured} ${unitName(length.unit)}, over the asked ${length.min} to ${length.max} ${unitName(length.unit)}. Cut about ${Math.max(length.measured - lengthTarget(length), 0)} ${unitName(length.unit)} with @@replace blocks that give a passage a shorter version (or nothing after @@with); never cut below ${length.min} ${unitName(length.unit)}, and keep every picture line.`
-        : `Correction (hard requirement; this run edits the chapter below in place, it does not rewrite it): change only the lines the points below name, with @@replace blocks (and @@insert blocks for anything missing); leave the rest of the chapter, its pictures and its length as they are.${keep}`;
+    length?.kind === "over"
+      ? `Shortening (hard requirement; this run edits the chapter below in place, it does not rewrite it): the chapter text is ${length.measured} ${unitName(length.unit)}, over the asked maximum of ${length.max} ${unitName(length.unit)}. Cut it to at most ${length.max} ${unitName(length.unit)} with @@replace blocks that give a passage a shorter version (or nothing after @@with): drop repetition and detail first, keep every planned point explained and every picture line.`
+      : "Correction (hard requirement; this run edits the chapter below in place, it does not rewrite it): change only the lines the points below name, with @@replace blocks (and @@insert blocks for anything missing); leave the rest of the chapter, its pictures and its length as they are.";
   return [
     task,
     "Answer format (hard requirement): the Detail holds only change blocks, never the whole chapter. Each block starts with a line of its own:",
@@ -279,10 +257,9 @@ export function cleanBookSettingsInput(input: unknown): BookSettings {
 // ---- chapter length ------------------------------------------------------------------------------------------------------------
 
 /** Bumped when the parsing or the tolerance changes; it is part of the length reason, so an earlier tick no longer counts. */
-export const LENGTH_RULE_VERSION = 2;
-/** A chapter is out of range only above max x this or below min x this. */
+export const LENGTH_RULE_VERSION = 3;
+/** A chapter is over its ceiling only above max x this (the first verdict; the verdict after the redo holds the ceiling itself). */
 export const LENGTH_HIGH = 1.2;
-export const LENGTH_LOW = 0.8;
 export type LengthUnit = "字" | "words";
 export interface LengthRange {
   min: number;
@@ -458,16 +435,19 @@ export function chapterLength(body: string, unit: LengthUnit): number {
   return cjk > words ? cjk + words : words || cjk;
 }
 
-/** Why a chapter is out of range: what was asked, what was measured, and the rule version (all of it feeds the review fingerprint). */
+/**
+ * Why a chapter is out of range: what was asked, what was measured, and the rule version (all of it feeds the review fingerprint).
+ * Only `over` is produced now (the word count is a ceiling); `under` is read from saved data of earlier versions and stays a hint.
+ */
 export interface LengthReason extends LengthRange {
   kind: "over" | "under";
   measured: number;
   version: number;
 }
 /**
- * Why the chapter is out of range, or undefined. The 0.8x / 1.2x tolerance holds for the first verdict only; `strict` (after the
- * automatic fix round) measures against the asked range itself, so a chapter still below its minimum or above its maximum needs a person
- * (never silently accepted). `body` is {@link lengthBody} of the chapter.
+ * Why the chapter is over its ceiling, or undefined. A chapter below any length is never a reason (an empty one or one that leaves a
+ * planned point out is caught by the proofread, not by its size). The 1.2x tolerance holds for the first verdict only; `strict` (after
+ * the automatic redo) measures against the ceiling itself. `body` is {@link lengthBody} of the chapter.
  */
 export function lengthReason(
   settingLength: string | undefined,
@@ -478,10 +458,9 @@ export function lengthReason(
   const range = lengthRange(settingLength, onIgnored);
   if (!range) return undefined;
   const measured = chapterLength(body, range.unit);
-  const low = strict ? 1 : LENGTH_LOW;
-  const high = strict ? 1 : LENGTH_HIGH;
-  const kind = measured > range.max * high ? "over" : measured < range.min * low ? "under" : undefined;
-  return kind ? { ...range, kind, measured, version: LENGTH_RULE_VERSION } : undefined;
+  return measured > range.max * (strict ? 1 : LENGTH_HIGH)
+    ? { ...range, kind: "over", measured, version: LENGTH_RULE_VERSION }
+    : undefined;
 }
 /** The one issue token of a length reason (no spaces): it sits in the card's issue field and so in the attention fingerprint. */
 export const lengthToken = (r: LengthReason): string =>

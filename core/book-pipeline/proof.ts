@@ -252,7 +252,7 @@ export function evaluateProof(
 }
 
 /** The ids of the whole-book items the proofread adds to every chapter's checklist (`prose-checks.ts`). They never collide with a plan's `C1..Cn`. */
-export const BOOK_CHECK_IDS = { names: "N1", voice: "V1", repeat: "R1" } as const;
+export const BOOK_CHECK_IDS = { names: "N1", voice: "V1", repeat: "R1", points: "P1" } as const;
 const BOOK_IDS = new Set<string>(Object.values(BOOK_CHECK_IDS));
 export const isBookCheckId = (id: string): boolean => BOOK_IDS.has(id);
 

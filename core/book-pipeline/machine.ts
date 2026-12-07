@@ -15,7 +15,6 @@ import {
   DEFAULT_BUDGET_LIMIT,
   budgetSpent,
   FAILURE_CODE,
-  BOOK_EXPAND_PASSES,
   MAX_AI_FIX_ROUNDS,
   MAX_AUTO_FIXES,
   MAX_STEP_ATTEMPTS,
@@ -1503,19 +1502,6 @@ export function requestAutoFix(data: BookPipelineData, nodeId: string): Committe
   const next = clone(data);
   next.autoFixes = { ...(next.autoFixes ?? {}), [nodeId]: autoFixesOf(data, nodeId) + 1 };
   next.revisions[nodeId] = cardRevision(next, nodeId) + 1;
-  next.revision++;
-  return { state: next, accepted: true };
-}
-
-/** The extra expand passes a card has used in this run (all fix rounds together). */
-export function expandPassesOf(data: BookPipelineData, nodeId: string): number {
-  return data.expandPasses?.[nodeId] ?? 0;
-}
-/** Counts one extra expand pass before it runs (saved with the run, so a resume keeps it). Not accepted once {@link BOOK_EXPAND_PASSES} are used. */
-export function useExpandPass(data: BookPipelineData, nodeId: string): Committed {
-  if (expandPassesOf(data, nodeId) >= BOOK_EXPAND_PASSES) return { state: data, accepted: false };
-  const next = clone(data);
-  next.expandPasses = { ...(next.expandPasses ?? {}), [nodeId]: expandPassesOf(data, nodeId) + 1 };
   next.revision++;
   return { state: next, accepted: true };
 }

@@ -31,7 +31,13 @@ import {
   priorOf,
   type AiProofReview
 } from "../../core/book-pipeline/ai-proof";
-import { applyAiEdits, refusedReasons, type AiFixRefusal, type RawAiEdit } from "../../core/book-pipeline/ai-fix";
+import {
+  applyAiEdits,
+  damageGuard,
+  refusedReasons,
+  type AiFixRefusal,
+  type RawAiEdit
+} from "../../core/book-pipeline/ai-fix";
 import { chapterReferenceFindings, type ReferenceChapter } from "../../core/book-pipeline/chapter-references";
 import { bookStructure, type BookStructure, type CardKind } from "../../core/book-pipeline/structure";
 import { compactChapters, removedChapterRefs } from "../../core/book-pipeline/consistency";
@@ -110,7 +116,6 @@ import {
   applyReset,
   applySuccess,
   autoFixesOf,
-  useExpandPass,
   beginStep,
   cardRevision,
   confirmGate1,
@@ -148,7 +153,6 @@ import {
   attemptsOf,
   bookProofUnfinished,
   effectiveOrder,
-  BOOK_EXPAND_PASSES,
   mapDifference,
   readBookPipeline,
   reserveBudget,
@@ -237,12 +241,11 @@ import {
   bookExpandRequirements,
   cardLengthSetting,
   type AuthorGroup,
-  BOOK_EXPAND_RETRY_INSTRUCTION,
   fixInstructionText,
   effectiveSettings,
   imageCountRange,
-  lengthNeeded,
   lengthReason,
+  chapterLength,
   lengthBody,
   lengthRange,
   lengthToken,
@@ -355,7 +358,7 @@ import {
   type GlobalPlanResult
 } from "../../core/steps/book-pipeline/global-plan";
 import type { ProofreadRequest, ProofreadRun } from "../../core/steps/book-pipeline/proofread";
-import { BOOK_CHECKS, researchVoiceSentences } from "../../core/book-pipeline/prose-checks";
+import { bookChecksFor, researchVoiceSentences } from "../../core/book-pipeline/prose-checks";
 import type { StepDefinition } from "../../core/step-runner";
 import { untilAborted } from "../../core/abort";
 import {
@@ -4344,16 +4347,6 @@ export class BookPipelineRuns {
         );
         return report(done?.accepted ? "ok" : "dropped", { applied: 0, pending: targets.length });
       }
-      const rootInfo = drive.cards.get(drive.rootId);
-      const root = rootInfo ? await this.ports.readCard(rootInfo.path).catch(() => undefined) : undefined;
-      const range = root
-        ? lengthRange(
-            cardLengthSetting(
-              effectiveSettings(root.settings, parseBookPlanDecisions(root.raw)).length,
-              this.chapterPageOf(drive, nodeId, card.prompt)
-            )
-          )
-        : undefined;
       const edits = await untilAborted(
         signal,
         this.ports.aiFix(
@@ -4368,7 +4361,7 @@ export class BookPipelineRuns {
       if (this.dead(drive)) return;
       const result = applyAiEdits(detailBlockOf(raw) ?? "", targets, edits, {
         shown: body,
-        ...(range ? { length: { unit: range.unit, min: range.min } } : {})
+        length: damageGuard(detailBlockOf(raw) ?? "", unitForLanguage(drive.config.language))
       });
       const refused = refusedReasons(result.outcomes);
       let newKey: string | undefined;
@@ -4621,9 +4614,6 @@ export class BookPipelineRuns {
       }
       // A target in a chapter locked after the check is not asked for (it stays unfixed; the next check leaves that chapter out).
       const targets = (same?.pending ?? []).filter(target => !isLocked(target.chapter));
-      const rootInfo = drive.cards.get(drive.rootId);
-      const root = rootInfo ? await this.ports.readCard(rootInfo.path).catch(() => undefined) : undefined;
-      const ownerLength = root ? effectiveSettings(root.settings, parseBookPlanDecisions(root.raw)).length : undefined;
       const edits = targets.length
         ? await untilAborted(
             signal,
@@ -4656,19 +4646,9 @@ export class BookPipelineRuns {
           continue;
         }
         const own = edits.filter(edit => owner.get(edit.id) === at + 1);
-        // Each chapter is held to its own range: a chapter page's is the page range.
-        const chapterInfo = drive.cards.get(chapter.id);
-        const chapterCard = chapterInfo
-          ? await this.ports.readCard(chapterInfo.path).catch(() => undefined)
-          : undefined;
-        const range = root
-          ? lengthRange(
-              cardLengthSetting(ownerLength, this.chapterPageOf(drive, chapter.id, chapterCard?.prompt ?? ""))
-            )
-          : undefined;
         const result = applyAiEdits(detailBlockOf(chapter.raw) ?? "", mine, own, {
           shown: chapter.text,
-          ...(range ? { length: { unit: range.unit, min: range.min } } : {})
+          length: damageGuard(detailBlockOf(chapter.raw) ?? "", unitForLanguage(drive.config.language))
         });
         Object.assign(refused, refusedReasons(result.outcomes));
         if (result.applied === 0) continue;
@@ -4798,9 +4778,6 @@ export class BookPipelineRuns {
       if (!cards.some(each => each.writable)) return finish("skipped:locked");
       const shown = cards.filter(each => each.card.text);
       if (shown.length < 2 || !cards[0].card.text) return finish("skipped:no_text");
-      const rootInfo = drive.cards.get(drive.rootId);
-      const root = rootInfo ? await this.ports.readCard(rootInfo.path).catch(() => undefined) : undefined;
-      const ownerLength = root ? effectiveSettings(root.settings, parseBookPlanDecisions(root.raw)).length : undefined;
       const sectionTexts = cards.slice(1).map(each => each.card.text);
       const before = chapterOverlap(cards[0].card.text, sectionTexts);
       const edits = (
@@ -4835,15 +4812,10 @@ export class BookPipelineRuns {
           refused += mine.length;
           continue;
         }
-        const range = root
-          ? lengthRange(
-              cardLengthSetting(ownerLength, each.id === pageId && !!parseCardScope(each.prompt), drive.config.language)
-            )
-          : undefined;
         const result = applyAiEdits(detailBlockOf(each.raw) ?? "", mine, mine, {
           shown: each.card.text,
           cutOnly: true,
-          ...(range ? { length: { unit: range.unit, min: range.min } } : {})
+          length: damageGuard(detailBlockOf(each.raw) ?? "", unitForLanguage(drive.config.language))
         });
         refused += result.outcomes.filter(outcome => !outcome.applied).length;
         if (result.applied === 0) continue;
@@ -5759,6 +5731,27 @@ export class BookPipelineRuns {
     return { work, next: state => (made as (s: BookPipelineData) => BookPipelineData)(state), archived, leftOutNotes };
   }
 
+  /**
+   * The `length` setting one card is held to: the owner's (or the chapter page's) and, in a run with a length plan, the card's ceiling
+   * from the plan (`at most N`; the smaller of it and the owner's own maximum). The word count is only ever a ceiling.
+   */
+  private lengthSettingOf(
+    drive: Drive,
+    nodeId: string,
+    ownerLength: string | undefined,
+    page: boolean,
+    language?: string
+  ): string | undefined {
+    const lengths = this.ceilingsOf(drive, effectiveOrder(drive.store.state));
+    const own = lengths?.ceilings[nodeId];
+    return cardLengthSetting(
+      ownerLength,
+      page,
+      language,
+      lengths && own !== undefined ? { n: own, unit: lengths.unit } : undefined
+    );
+  }
+
   /** Whether the card is a chapter page: a chapter with sections whose plan has scope lines (an older plan keeps the owner's length). */
   private chapterPageOf(drive: Drive, nodeId: string, prompt: string): boolean {
     const structure = this.structureOf(drive, effectiveOrder(drive.store.state));
@@ -6060,19 +6053,17 @@ export class BookPipelineRuns {
     const ownerSettings = effectiveSettings(root.settings, parseBookPlanDecisions(root.raw));
     // A chapter page (a chapter with sections, planned with scope lines) is held to the page length; every other card keeps the owner's.
     const page = this.chapterPageOf(drive, nodeId, card.prompt);
-    const settings = {
-      ...ownerSettings,
-      ...(ownerSettings.length ? { length: cardLengthSetting(ownerSettings.length, page) } : {})
-    } as BookSettings;
+    const lengthSetting = this.lengthSettingOf(drive, nodeId, ownerSettings.length, page);
+    const settings = { ...ownerSettings, ...(lengthSetting ? { length: lengthSetting } : {}) } as BookSettings;
     // The automatic redo (any reason; the length measured again now, so a changed setting counts) edits the chapter in place: the
     // author sees the chapter and returns only change blocks, which the program puts into the chapter as it is (one call; its pictures
     // and records stay). It never rewrites the chapter: an answer with no usable block leaves the chapter as it was, needs-review.
     const expanding = drive.avoid.has(nodeId) && drive.expand.has(nodeId);
     // A first write sees the whole plan (every chapter is planned before any is written); an in-place expansion does not.
     const chapters = expanding ? undefined : await this.authorChapters(drive, nodeId, card);
-    let oldBody = chapterBody(card.detail);
-    // The fix round asks for the setting's minimum itself (the 0.8x tolerance is only the first verdict's).
-    let now = expanding ? lengthReason(settings.length, lengthBody(oldBody), undefined, true) : undefined;
+    const oldBody = chapterBody(card.detail);
+    // A chapter over its ceiling is asked to be shorter in this redo (the ceiling itself holds, not the 1.2x of the first verdict); a short one never is.
+    const now = expanding ? lengthReason(settings.length, lengthBody(oldBody), undefined, true) : undefined;
     // The chapter's role and the other chapters (what it must not cover): told to the author, enforced in the merge.
     const ownScope = parseCardScope(card.prompt);
     const scope = {
@@ -6083,10 +6074,10 @@ export class BookPipelineRuns {
       ...(ownScope ? { owns: ownScope.owns, leaves: ownScope.leaves, ...(page ? { page } : {}) } : {})
     };
     const group = expanding ? undefined : await this.authorGroupOf(drive, nodeId, card.prompt);
-    let requirements = expanding
+    const requirements = expanding
       ? bookExpandRequirements(settings, oldBody, now, drive.extra.get(nodeId), scope)
       : undefined;
-    let oldDetail = expanding ? detailBlockOf(card.raw) : undefined;
+    const oldDetail = expanding ? detailBlockOf(card.raw) : undefined;
     let noEdits = false;
     let lostText = false;
     // What the latest in-place merge did (its log line) and how many characters it added to the chapter text.
@@ -6123,13 +6114,15 @@ export class BookPipelineRuns {
       // A process note the fix left in place (flagged, then copied through) goes now; one that carries a fact stays for the proofread.
       const scrubbed = dropProcessNotes(merged.detail);
       if (scrubbed.removed.length) merged.detail = scrubbed.detail;
-      // A fix never drops a picture the chapter had, nor makes the chapter shorter than the asked minimum (or shorter than it was, if it already was).
+      // A fix never drops a picture the chapter had, nor cuts most of the text (the damage guard: at least 60% of what the chapter
+      // had; a shortening of an over chapter keeps 80% of the ceiling).
       const body = chapterBody(merged.detail);
       const pictures = new Set(bodyImageUrls(`\n${body}`));
-      const short = lengthReason(settings.length, lengthBody(body));
+      const unit = lengthRange(settings.length)?.unit ?? unitForLanguage(drive.config.language);
+      const floor = damageGuard(oldBody, unit, now ? { max: now.max } : undefined).min;
       if (
         bodyImageUrls(`\n${oldBody}`).some(url => !pictures.has(url)) ||
-        (short?.kind === "under" && !(now?.kind === "under" && short.measured >= now.measured))
+        chapterLength(lengthBody(body), unit) < floor
       ) {
         lostText = true;
         return null;
@@ -6217,8 +6210,8 @@ export class BookPipelineRuns {
     };
     // Why the author is called now (live v5: an intro's second writing call had no visible reason in the log).
     const attempt = attemptsOf(drive.store.state, nodeId).write;
-    // One author call: pass 0 is the write (or the fix round), pass 1.. an extra expand pass of a chapter still too short.
-    const callAuthor = (pass: number): Promise<AuthorOutcome> => {
+    // One author call: the write, or the fix round.
+    const callAuthor = (): Promise<AuthorOutcome> => {
       this.ports.log(
         formatPipelineLog({
           event: "author_call",
@@ -6226,9 +6219,8 @@ export class BookPipelineRuns {
           card: nodeId,
           step: "write",
           attempt,
-          result: pass
-            ? "expand_pass"
-            : drive.rerun?.nodeId === nodeId
+          result:
+            drive.rerun?.nodeId === nodeId
               ? "rerun"
               : expanding
                 ? "fix_round"
@@ -6238,7 +6230,7 @@ export class BookPipelineRuns {
                     ? "retry"
                     : "first_draft",
           ms: 0,
-          counts: { round: autoFixesOf(drive.store.state, nodeId), ...(pass ? { pass } : {}) }
+          counts: { round: autoFixesOf(drive.store.state, nodeId) }
         })
       );
       // Nothing of this card's frontmatter is written while the author runs: the research write compares the whole file.
@@ -6256,7 +6248,7 @@ export class BookPipelineRuns {
           language: drive.config.language,
           model: drive.config.authorModel,
           reasoning: drive.config.reasoning,
-          ...(drive.avoid.has(nodeId) && !pass ? { instruction: drive.extra.get(nodeId) } : {}),
+          ...(drive.avoid.has(nodeId) ? { instruction: drive.extra.get(nodeId) } : {}),
           ...(requirements !== undefined ? { keepSummary: true, requirements } : {}),
           ...(drive.ownSummary.has(nodeId) ? { keepSummary: true } : {}),
           ...(expanding ? { inPlace: true } : {}),
@@ -6269,7 +6261,7 @@ export class BookPipelineRuns {
       );
     };
     // One line per in-place merge: what was asked, what the answer's blocks became (dropped per rule) and the characters it added.
-    const logMerge = (pass: number, outcome: string): void => {
+    const logMerge = (outcome: string): void => {
       if (!expanding) return;
       const ok = !unsafe && !noEdits && !lostText && !emptyBody && outcome === "written";
       this.ports.log(
@@ -6282,8 +6274,6 @@ export class BookPipelineRuns {
           result: unsafe ? "unsafe" : noEdits ? "no_edits" : lostText ? "lost_text" : emptyBody ? "no_body" : outcome,
           ms: 0,
           counts: {
-            pass,
-            requested: now?.kind === "under" ? lengthNeeded(now) : 0,
             ...stats,
             unsafe: unsafe ? 1 : 0,
             net: ok ? Math.max(net, 0) : 0,
@@ -6304,70 +6294,20 @@ export class BookPipelineRuns {
           ms: 0
         })
       );
-    const done = await callAuthor(0);
-    logMerge(0, done.outcome);
+    const done = await callAuthor();
+    logMerge(done.outcome);
     if (changedByHand) return { kind: "failed", reason: "hand_edited", forceReview: true };
     if (unsafe) {
       logRefused();
       return { kind: "failed", reason: "unsafe_body", forceReview: true };
     }
-    // An in-place expansion of a short chapter whose answer had no usable block is a failed attempt, not the end: the remaining
-    // expand passes still run, each asking for concrete new sections (live v6: 〈澆水〉 stopped at 2913 字 after one no_edits).
-    let retryNoEdits = noEdits && expanding && now?.kind === "under";
-    let wrote = !noEdits;
-    if (noEdits && !retryNoEdits) return { kind: "failed", reason: "fix_no_edits", forceReview: true };
+    if (noEdits) return { kind: "failed", reason: "fix_no_edits", forceReview: true };
     if (done.outcome === "budget-exhausted") return { kind: "budget" };
     if (done.outcome === "cancelled") return { kind: "cancelled" };
-    if (!retryNoEdits) {
-      if (lostText) return { kind: "failed", reason: "fix_lost_text", forceReview: true };
-      if (emptyBody) return { kind: "failed", reason: "no_body" };
-      if (done.outcome === "failed") return { kind: "failed", reason: done.reason };
-      if (done.outcome === "discarded") return { kind: "failed", reason: "discarded" };
-    }
-    // A chapter still under the minimum after the fix round gets up to BOOK_EXPAND_PASSES more expand passes, each only while the one
-    // before added text or gave no usable block (live v5: one expand adds about 1.4–2.2k characters whatever is asked). A pass that is
-    // refused or fails ends the passes; the chapter keeps what it has and the proofread's length reason sends it to a person.
-    for (let pass = 1; expanding && now?.kind === "under" && pass <= BOOK_EXPAND_PASSES; pass++) {
-      const at = await this.stillOnMap(drive, nodeId);
-      if (!at) break;
-      const latest = await this.ports.readCard(at);
-      const body = chapterBody(latest.detail);
-      const short = lengthReason(settings.length, lengthBody(body), undefined, true);
-      if (short?.kind !== "under" || (!retryNoEdits && short.measured <= now.measured)) break;
-      // The cap is per chapter and run, not per fix round (a trial chapter has two): counted and saved before the call.
-      const used = await drive.store.commit(state => useExpandPass(state, nodeId));
-      if (!used?.accepted) break;
-      oldBody = body;
-      now = short;
-      oldDetail = detailBlockOf(latest.raw);
-      requirements = bookExpandRequirements(
-        settings,
-        body,
-        short,
-        retryNoEdits ? BOOK_EXPAND_RETRY_INSTRUCTION : undefined,
-        scope
-      );
-      knownLines = new Set(latest.raw.split("\n"));
-      noEdits = lostText = unsafe = emptyBody = false;
-      unsafeRule = "";
-      stats = emptyExpandStats();
-      net = 0;
-      const more = await callAuthor(pass);
-      logMerge(pass, more.outcome);
-      if (changedByHand) return { kind: "failed", reason: "hand_edited", forceReview: true };
-      if (unsafe) logRefused();
-      if (more.outcome === "cancelled") return { kind: "cancelled" };
-      // No usable block again: one more pass (while any is left) with the same stronger request.
-      retryNoEdits = noEdits;
-      if (noEdits) continue;
-      // The merge refused this pass (its write left the chapter as the fix round saved it): the passes end here.
-      if (unsafe || lostText || emptyBody) break;
-      if (more.outcome === "discarded") return { kind: "failed", reason: "discarded" };
-      if (more.outcome !== "written") break;
-      wrote = true;
-    }
-    // Every pass gave no usable block (or none was left to use): the chapter stays as it was, needs-review.
-    if (!wrote) return { kind: "failed", reason: "fix_no_edits", forceReview: true };
+    if (lostText) return { kind: "failed", reason: "fix_lost_text", forceReview: true };
+    if (emptyBody) return { kind: "failed", reason: "no_body" };
+    if (done.outcome === "failed") return { kind: "failed", reason: done.reason };
+    if (done.outcome === "discarded") return { kind: "failed", reason: "discarded" };
     drive.authorModels.set(nodeId, drive.config.authorModel);
     // What is saved holds only standard https pictures. The program (not the model) probes them; a failed one becomes a plain "no picture" line.
     const path = await this.stillOnMap(drive, nodeId);
@@ -7514,7 +7454,7 @@ export class BookPipelineRuns {
           {
             ...this.base(drive, drive.config.authorModel),
             body,
-            checklist: [...checklist, ...BOOK_CHECKS],
+            checklist: [...checklist, ...bookChecksFor(parseCardPoints(card.prompt), drive.cards.get(nodeId)?.role)],
             title: card.title,
             role: drive.cards.get(nodeId)?.role,
             chapters: await this.proofChapters(drive, nodeId, card),
@@ -7589,14 +7529,26 @@ export class BookPipelineRuns {
     return {
       kind: "ok",
       after: async () => {
-        // Too short needs a look (expand or rewrite); too long does not hurt reading, so it is only a hint on a checked chapter.
-        const rewrite = verdict.aggregate === "needs-review" || length?.kind === "under";
+        // A short chapter is never a reason (an empty one or one that leaves a planned point out is the proofread's needs-review). Over
+        // 1.2x its ceiling in a run with a length plan gets one automatic shortening, inside the single redo; after it, and in a run
+        // without a length plan, too long is only a hint on a checked chapter.
+        const shorten =
+          length?.kind === "over" &&
+          drive.store.state.lengthPlan !== undefined &&
+          !drive.job &&
+          autoFixesOf(drive.store.state, nodeId) === 0;
+        const rewrite = verdict.aggregate === "needs-review" || shorten;
         // A picture problem is an advisory notice, never needs-review: the chapter is checked and keeps the notice in its issue field.
         const stage = rewrite ? "needs-review" : "checked";
         if (rewrite && !drive.job && autoFixesOf(drive.store.state, nodeId) === 0) {
           drive.fixable.set(
             nodeId,
-            proofFixInstruction(verdict.items, [...checklist, ...BOOK_CHECKS], length, researchVoiceSentences(chapter))
+            proofFixInstruction(
+              verdict.items,
+              [...checklist, ...bookChecksFor(parseCardPoints(card.prompt), drive.cards.get(nodeId)?.role)],
+              length,
+              researchVoiceSentences(chapter)
+            )
           );
           drive.expand.add(nodeId);
         } else if (!drive.job) {
@@ -7678,9 +7630,14 @@ export class BookPipelineRuns {
     const settings = effectiveSettings(root.settings, parseBookPlanDecisions(root.raw));
     const info = drive.cards.get(nodeId);
     const own = info ? await this.ports.readCard(info.path).catch(() => undefined) : undefined;
-    const length = cardLengthSetting(settings.length, this.chapterPageOf(drive, nodeId, own?.prompt ?? ""));
+    const length = this.lengthSettingOf(
+      drive,
+      nodeId,
+      settings.length,
+      this.chapterPageOf(drive, nodeId, own?.prompt ?? "")
+    );
     const ignored = (reason: LengthIgnored): void => this.log(drive, "length_rule_ignored", nodeId, "proof", reason);
-    // After the automatic fix round the asked minimum itself holds: a chapter still below it needs a person.
+    // After the automatic fix round the ceiling itself holds (before it, 1.2x of it).
     return lengthReason(length, body, ignored, autoFixesOf(drive.store.state, nodeId) > 0);
   }
 

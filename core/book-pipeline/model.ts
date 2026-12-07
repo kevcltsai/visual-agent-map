@@ -25,8 +25,6 @@ export const BOOK_TOKENS_PER_CALL = 35_000;
 export const MAX_STEP_ATTEMPTS = 3;
 /** The automatic redo one card may get (the program's own retry of the author step after a proofread named unmet points). */
 export const MAX_AUTO_FIXES = 1;
-/** The extra in-place expand passes of a short chapter: writing-model calls only (no picture search, no proofread of their own). */
-export const BOOK_EXPAND_PASSES = 2;
 /** The most fix rounds (one fix call, then one re-check) the AI proofread may spend on one chapter, and on the whole book. */
 export const MAX_AI_FIX_ROUNDS = 2;
 /**
@@ -35,7 +33,7 @@ export const MAX_AI_FIX_ROUNDS = 2;
  */
 export const BOOK_FINISH_CALLS = 1 + MAX_AUTO_FIXES + (1 + 2 * MAX_AI_FIX_ROUNDS);
 /** The calls a new chapter may take at most after its plan (writes, pictures, looks, one diagram, then {@link BOOK_FINISH_CALLS}); the same sum as the estimate's chapter calls minus the plan. */
-export const BOOK_NEW_CHAPTER_CALLS = 1 + MAX_AUTO_FIXES + BOOK_EXPAND_PASSES + 2 * 2 + 3 + 1 + BOOK_FINISH_CALLS;
+export const BOOK_NEW_CHAPTER_CALLS = 1 + MAX_AUTO_FIXES + 2 * 2 + 3 + 1 + BOOK_FINISH_CALLS;
 export const STEPS = ["plan", "write", "proof"] as const;
 export type PipelineStep = (typeof STEPS)[number];
 
@@ -254,7 +252,7 @@ export interface BookPipelineData {
   autoFixes?: Record<string, number>;
   /** Steps begun and not yet ended (`write:<card>`, `global:global`, `ai:<card>`, `ai:book`): saved with the attempt that was counted for them, cleared when they end. One still here when a run is opened was cut off by an unload, so its attempt is given back (not a failure). Absent = none. */
   inflight?: string[];
-  /** Per card, the extra expand passes used in this run across all its fix rounds (at most {@link BOOK_EXPAND_PASSES}). Absent = none; a reopen keeps it. */
+  /** Saved by earlier versions (the expand passes of a short chapter, removed: the word count is a ceiling). Still read and kept so an old save opens; nothing writes it now. */
   expandPasses?: Record<string, number>;
   /** The trial cards (the preface, chapter 1 and its sections, see `bookStructure().trialOf`): only they run before gate 1, which shows their finished result. Absent = an older run: every card is planned before gate 1 as before. */
   trial?: string[];

@@ -2,7 +2,6 @@ import { App, Modal, displayTooltip, setTooltip } from "obsidian";
 import { t, type TranslationKey } from "../../i18n";
 import { modalActions } from "../../ui/modals/action-bar";
 import {
-  BOOK_EXPAND_PASSES,
   BOOK_SETTING_FIELDS,
   MAX_AI_FIX_ROUNDS,
   MAX_AUTO_FIXES,
@@ -60,7 +59,7 @@ export const BOOK_STEP_SECONDS: Record<"global" | keyof BookStartModels, { secon
   images: { seconds: 55, model: "haiku" },
   proof: { seconds: 19, model: "sonnet" }
 };
-export { BOOK_EXPAND_PASSES, BOOK_IMAGE_SEARCHES, BOOK_IMAGE_CALLS_PER_SEARCH, bookChapterCalls, bookWholeCalls };
+export { BOOK_IMAGE_SEARCHES, BOOK_IMAGE_CALLS_PER_SEARCH, bookChapterCalls, bookWholeCalls };
 
 export interface BookStartEstimate {
   cards: number;
@@ -104,7 +103,6 @@ export function bookStartEstimate(
     writes * (time("write") + time("proof")) +
     BOOK_IMAGE_SEARCHES * time("images") +
     LOOKS_PER_CHAPTER * time("images") +
-    BOOK_EXPAND_PASSES * time("write") +
     aiProof;
   // The trial cards run first, the rest follow, BOOK_POOL at a time (nothing waits for the owner any more).
   const trial = Math.min(n, Math.max(0, Math.floor(trialCards)));

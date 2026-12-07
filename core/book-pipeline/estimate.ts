@@ -1,10 +1,4 @@
-import {
-  BOOK_EXPAND_PASSES,
-  BOOK_TOKENS_PER_CALL,
-  DEFAULT_BUDGET_LIMIT,
-  MAX_AI_FIX_ROUNDS,
-  MAX_AUTO_FIXES
-} from "./model";
+import { BOOK_TOKENS_PER_CALL, DEFAULT_BUDGET_LIMIT, MAX_AI_FIX_ROUNDS, MAX_AUTO_FIXES } from "./model";
 
 export { BOOK_TOKENS_PER_CALL };
 import { PLAN_EDIT_MIN_CARDS } from "./machine";
@@ -19,14 +13,14 @@ export const BOOK_IMAGE_CALLS_PER_SEARCH = 2;
 /*
  * The cover adds nothing to the estimate: a chapter's or section's cover rides in the first picture search the card already makes, and the
  * book's own cover (a root with no picture slots) is one search plus its caption-language retry, 2 calls, inside the 4 picture calls
- * bookChapterCalls() already reserves for every card. So the estimate stays the real maximum, 7 + 20 n (6 + 20 n below three cards, where there is no plan edit);
+ * bookChapterCalls() already reserves for every card. So the estimate stays the real maximum, 7 + 18 n (6 + 18 n below three cards, where there is no plan edit);
  * the 20 is the 16 plus the {@link LOOKS_PER_CHAPTER} picture looks plus the one diagram call.
  */
 
 /**
  * The AI calls of one chapter at most, step by step: one plan, then each write (the first and the {@link MAX_AUTO_FIXES} automatic
- * redo) runs the author and the author's own check; the {@link BOOK_EXPAND_PASSES} expand passes add writing calls. Only the first
- * write searches for pictures (the redo and the expand passes edit the chapter in place and keep its pictures): the searches, each
+ * redo) runs the author and the author's own check; Only the first
+ * write searches for pictures (the redo edits the chapter in place and keeps its pictures): the searches, each
  * with its caption-language retry. Then the AI proofread: one check and up to {@link MAX_AI_FIX_ROUNDS}
  * rounds of one fix and one more check. The picture looks ({@link LOOKS_PER_CHAPTER} a chapter at most, over both searches) are one call each, and a chapter
  * whose diagram-kind slots stay empty asks for diagrams once (counted even with diagrams off: still an upper bound). Failed-step retries are not in it (see {@link bookEstimatedCalls}).
@@ -43,7 +37,7 @@ export function bookChapterCalls(): {
   const writes = 1 + MAX_AUTO_FIXES;
   return {
     plan: 1,
-    write: writes + BOOK_EXPAND_PASSES,
+    write: writes,
     images: BOOK_IMAGE_SEARCHES * BOOK_IMAGE_CALLS_PER_SEARCH,
     look: LOOKS_PER_CHAPTER,
     diagram: 1,

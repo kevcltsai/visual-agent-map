@@ -21858,7 +21858,11 @@ export class VisualAgentMapView extends ItemView {
     let seen = this.bookLeftOutSeen;
     if (!seen || seen.raw !== raw || seen.left !== left) {
       const read = this.map ? readBookPipeline(this.map) : undefined;
-      seen = this.bookLeftOutSeen = { raw, left, ...(read?.kind === "usable" && read.data.leftOut ? { out: read.data.leftOut } : {}) };
+      seen = this.bookLeftOutSeen = {
+        raw,
+        left,
+        ...(read?.kind === "usable" && read.data.leftOut ? { out: read.data.leftOut } : {})
+      };
     }
     return seen.out?.[id];
   }

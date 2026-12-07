@@ -12315,6 +12315,8 @@ export class VisualAgentMapView extends ItemView {
   }
   /** The side child cards grow toward (read from the layout, never changed); other layouts fall back to the right. */
   private edgeSideOf(node: MapNode): CardEdgeSide {
+    // An image root is a bar on its picture, and its parts stand in a ring right beside it: its entry sits above the bar, in the ring margin.
+    if (this.imageRootBox(node.id)) return "up";
     const direction = this.map ? this.directionOf(this.map, node.id) : "right";
     return direction === "left" || direction === "down" || direction === "up" ? direction : "right";
   }
@@ -31470,6 +31472,9 @@ export class VisualAgentMapView extends ItemView {
     const aimed = new Set(chosen);
     if (this.hoverTopic) aimed.add(this.hoverTopic);
     const anchorsOn = new Set<string>();
+    // A picture's own lines never fade while its root topic (the title bar) is selected or hovered: they are its parts' lines.
+    const ownRootAimed = new Set<string>();
+    for (const [rootId, image] of this.rootsOf()) if (aimed.has(rootId)) ownRootAimed.add(image.id);
     for (const [key, path] of this.relationEls) {
       const anchored = this.anchorLinks.get(key);
       const [fromId, toId] = anchored ? [anchored.topicId, anchored.topicId] : key.split("\u0000");
@@ -31482,7 +31487,10 @@ export class VisualAgentMapView extends ItemView {
         const on = aimed.has(anchored.topicId) || this.hoverAnchor === `${anchored.imageId}\u0000${anchored.anchorId}`;
         if (on) anchorsOn.add(`${anchored.imageId}\u0000${anchored.anchorId}`);
         path.toggleClass("is-related", on);
-        path.toggleClass("is-dimmed", (aimed.size > 0 || !!this.hoverAnchor) && !on);
+        path.toggleClass(
+          "is-dimmed",
+          (aimed.size > 0 || !!this.hoverAnchor) && !on && !ownRootAimed.has(anchored.imageId)
+        );
       } else {
         path.toggleClass("is-related", related);
         path.toggleClass("is-dimmed", chosen.size > 0 && !related);

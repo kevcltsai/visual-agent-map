@@ -1716,6 +1716,67 @@ test('sharing viewer image root: the bar is as wide as the picture and stands on
   });
 });
 
+// A one-line title must show its whole line (descenders, Chinese glyphs): the box is at least as high as the line and nothing is hidden below it.
+const TITLE_FIT = `(() => {
+  const title = document.querySelector('.vam-node.is-image-root > .vam-card-title');
+  const style = getComputedStyle(title);
+  const lineHeight = parseFloat(style.lineHeight);
+  const card = title.parentElement.getBoundingClientRect();
+  const rect = title.getBoundingClientRect();
+  return { box: rect.height, client: title.clientHeight, scroll: title.scrollHeight, lineHeight, inside: rect.top >= card.top - 0.5 && rect.bottom <= card.bottom + 0.5, display: style.display, ellipsis: style.textOverflow, wrap: style.whiteSpace };
+})()`;
+// In-page: where the folded-root button and the edge entry are, against the bar (screen pixels; `scale` is the stage's scale).
+const BAR_PARTS = scale => `(() => {
+  const bar = document.querySelector('.vam-node.is-image-root').getBoundingClientRect();
+  const title = document.querySelector('.is-image-root > .vam-card-title').getBoundingClientRect();
+  const fold = document.querySelector('.is-image-root .vam-collapse-button');
+  const foldRect = fold.getBoundingClientRect();
+  const pill = document.querySelector('.is-image-root .vam-card-edge-button').getBoundingClientRect();
+  const s = ${scale};
+  return { foldVisible: getComputedStyle(fold).visibility, foldInside: foldRect.left >= bar.left - 0.5 && foldRect.right <= bar.right + 0.5 && foldRect.top >= bar.top - 0.5 && foldRect.bottom <= bar.bottom + 0.5, titleEndsBeforeFold: title.right <= foldRect.left + 0.5,
+    pillAbove: (bar.top - pill.top) / s, pillIntoBar: (pill.bottom - bar.top) / s, pillMiddle: ((pill.left + pill.right) / 2 - (bar.left + bar.right) / 2) / s, pillHeight: pill.height / s };
+})()`;
+const TITLE_FIT_MESSAGE = 'the title box shows the whole line (no clipping at the bottom)';
+
+test('image root bar: the title is not clipped (viewer and map stylesheet, 100% / 63% / 30%), a folded root shows its Expand button, the edge entry stands in the ring margin above the bar (headless Chrome)', async t => {
+  await withChrome(t, 'vam-imgroot-title-', async (chrome, directory) => {
+    const viewer = await dumpDomLight(chrome, directory, await pageOf(directory, rootedPayload()), 60000, async send => {
+      await new Promise(resolve => setTimeout(resolve, 600));
+      return (await send('Runtime.evaluate', { returnByValue: true, expression: TITLE_FIT })).result.value;
+    });
+    // The map's own rules (styles.css) around a card built like the view builds it: .vam-view > .vam-node.is-image-root > h3.vam-card-title.
+    const page = scale => `<!doctype html><meta charset="utf-8"><style>${read('styles.css')}</style><body style="font:15px sans-serif"><div class="vam-view"><div class="vam-viewport ${scale < 0.6 || scale === 0.63 ? 'is-zoom-overview' : ''}" style="--vam-zoom:${scale}"><div class="vam-stage" style="position:absolute;left:0;top:0;transform-origin:0 0;transform:scale(${scale})"><div class="vam-node is-image-root" data-topic-kind="atomic" style="left:20px;top:60px;width:720px;height:44px"><h3 class="vam-card-title">背部肌肉 gypsy Ägypten</h3><div class="vam-node-header"><button class="vam-collapse-button is-collapsed">Expand 12</button></div><div class="vam-card-edge is-edge-up"><button class="vam-card-edge-button vam-card-edge-add">＋ Topic card</button></div></div></div></div></div>`;
+    const reports = {};
+    for (const scale of [1, 0.63, 0.3]) {
+      const file = path.join(directory, `map-${scale}.html`);
+      fs.writeFileSync(file, page(scale));
+      reports[scale] = await dumpDomLight(chrome, directory, pathToFileURL(file).href, 60000, async send => {
+        await new Promise(resolve => setTimeout(resolve, 300));
+        const evaluate = async expression => (await send('Runtime.evaluate', { returnByValue: true, expression })).result.value;
+        return { ...(await evaluate(TITLE_FIT)), ...(await evaluate(BAR_PARTS(scale))) };
+      });
+    }
+    for (const [name, report] of [['viewer', viewer], ['map 100%', reports[1]], ['map 63% (zoomed-out tier)', reports[0.63]], ['map 30% (zoomed-out tier)', reports[0.3]]]) {
+      assert.ok(report.client >= report.lineHeight, `${name}: ${TITLE_FIT_MESSAGE} (box ${report.client} px, line ${report.lineHeight} px)`);
+      assert.ok(report.inside, `${name}: the title stays inside the bar`);
+      assert.ok(report.scroll <= report.client, `${name}: ${TITLE_FIT_MESSAGE} (content ${report.scroll} px in a box of ${report.client} px)`);
+      assert.equal(report.wrap, 'nowrap', `${name}: one line`);
+      assert.equal(report.ellipsis, 'ellipsis', `${name}: a long title ends in an ellipsis`);
+    }
+    // A folded root keeps its "Expand n" button in the bar at every zoom, including the overview, and the title ends before it.
+    for (const scale of [1, 0.63, 0.3]) {
+      const report = reports[scale];
+      assert.equal(report.foldVisible, 'visible', `zoom ${scale}: the folded sign is shown`);
+      assert.ok(report.foldInside, `zoom ${scale}: the folded sign is inside the bar`);
+      assert.ok(report.titleEndsBeforeFold, `zoom ${scale}: the title does not run under the folded sign`);
+    }
+    // The edge entry stands above the bar, inside the 64 px ring margin (20 px free above the 44 px bar; it reaches 2 px into the bar's top border), centred on the bar (at 100%).
+    const pill = reports[1];
+    assert.ok(pill.pillAbove <= 20.5 && pill.pillIntoBar <= 2.5, `the entry stays inside the margin above the bar (${pill.pillAbove} px above, ${pill.pillIntoBar} px into it, ${pill.pillHeight} px high)`);
+    assert.ok(Math.abs(pill.pillMiddle) <= 1, 'and is centred on the bar');
+  });
+});
+
 test('sharing viewer image root: a payload with an unknown root, a missing root or missing parts draws no broken link (headless Chrome)', async t => {
   await withChrome(t, 'vam-share-imgroot-bad-', async (chrome, directory) => {
     const variants = {

@@ -526,3 +526,21 @@ test('image root keys: the parts (every child of the root, with or without an an
   assert.equal(view.displayedNeighbor(at('m0'), outward)?.id, 'm0-k', 'a part still goes to its own child with the outward arrow');
   assert.equal(view.displayedNeighbor(kid, BACK[outward])?.id, 'm0', 'and back');
 });
+
+// ---- Image root: the "+ Topic card" entry (finding 3) -------------------------------------------------------------------------
+test('image root edge entry: it sits above the bar (the ring margin), so it covers no part of the ring; wide and narrow pictures, 12 parts; an ordinary card keeps its side', () => {
+  const PILL = { w: 140, up: 20, down: 2 };
+  for (const w of [720, 200]) {
+    const map = doc([node('r', null, 80, 80), node('root', 'r', 400, 80), ...MANY.map(r => node(r[1], 'root', 5000, 5000))], [picture(MANY, { topicId: 'root', w })]);
+    bare(map).arrangeAll(map);
+    const view = bare(map);
+    assert.equal(view.edgeSideOf(map.nodes[1]), 'up', `${w}: the root's entry is above the bar`);
+    const bar = view.imageRootBox('root');
+    // The entry is centred on the bar and reaches 20 px above it (the 64 px ring margin less the 44 px bar) and 2 px into its top border.
+    const pill = { x: bar.x + bar.w / 2 - PILL.w / 2, y: bar.y - PILL.up, w: PILL.w, h: PILL.up + PILL.down };
+    for (const n of map.nodes.filter(item => item.parentId === 'root')) assert.equal(hit(pill, rect(n)), false, `${w}: the entry covers ${n.id}`);
+    assert.equal(hit(pill, imageOf(map)), false, `${w}: the entry is off the picture and its anchors`);
+  }
+  const plainMap = doc([node('r', null, 80, 80), node('c', 'r', 400, 80)], []);
+  assert.equal(bare(plainMap).edgeSideOf(plainMap.nodes[1]), 'right', 'an ordinary card keeps the side its branches grow to');
+});

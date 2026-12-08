@@ -391,3 +391,35 @@ test('wiring (M-d): the plan of a multi-selection batch starts with a comparison
   const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
   assert.match(view, /prepare: async \(planSignal: AbortSignal\): Promise<void> => \{[^]{0,400}this\.path !== batchMap\.path \|\| this\.map\?\.id !== batchMap\.id\)\s*throw[^;]*;\s*this\.planningBatches\.add\(key\);/);
 });
+
+// Two flows (tree kinds P3): the pure parts.
+const S = loadSource(`export * from "./experiences/visual-map/subtree-plan";`);
+test('split: an unmarked root is a knowledge tree (every unresearched card, root first then shallow first); a marked root keeps the chain; roots limits both', () => {
+  const nodes = world();
+  const asQuestion = id => id === 's';
+  assert.deepEqual(plain(M.splitResearchAll(nodes, [], asQuestion)), { knowledgeIds: ['r', 'p1', 'p2', 'l1', 'l2', 'l3'], questionRoots: ['s'], waits: false });
+  assert.deepEqual(plain(M.splitResearchAll(nodes, [], asQuestion, ['r'])).questionRoots, []);
+  assert.deepEqual(plain(M.splitResearchAll(nodes, [], asQuestion, ['s'])).knowledgeIds, []);
+  assert.deepEqual(plain(M.planResearchAll(nodes, [], () => false, ['s'])), { leafIds: ['m1'], parentIds: ['q', 's'] });
+  assert.deepEqual(plain(M.planResearchAll(nodes)), plain(M.planResearchAll(nodes, [], () => false, undefined)), 'no roots: every root, as before');
+});
+test('split: a question tree waits only when its root rests, through subtopics or citations, on a card this run writes', () => {
+  const nodes = world();
+  const asQuestion = id => id === 's';
+  assert.equal(M.splitResearchAll(nodes, [{ kind: 'supports', from: 'l1', to: 'm1' }], asQuestion).waits, true, 'only a lower card of the question tree cites a queued leaf');
+  assert.equal(M.splitResearchAll(nodes, [{ kind: 'derives_from', from: 's', to: 'r' }], asQuestion).waits, true);
+  assert.equal(M.splitResearchAll(nodes, [], asQuestion).waits, false);
+  const done = world().map(item => ({ ...item, researched: item.id === 'l1' || item.researched }));
+  assert.equal(M.splitResearchAll(done, [{ kind: 'supports', from: 'l1', to: 'm1' }], asQuestion).waits, false, 'a card that is already researched is not waited for');
+});
+test('knowledge outline: every card with title and summary, this card marked; over the limit the summaries of the farthest cards go first', () => {
+  const nodes = [{ id: 'r', parentId: null, title: 'Root', summary: 'ROOT-S', researched: false }, { id: 'a', parentId: 'r', title: 'A', summary: 'A-S', researched: false }, { id: 'b', parentId: 'r', title: 'B', summary: 'B-S', researched: false }, { id: 'b1', parentId: 'b', title: 'B1', summary: 'B1-S', researched: false }];
+  const text = S.buildKnowledgeOutline(nodes, 'a', 'en');
+  assert.equal(text, '- Root — ROOT-S\n  - A — A-S　← this card\n  - B — B-S\n    - B1 — B1-S');
+  assert.match(S.buildKnowledgeOutline(nodes, 'a', 'zh'), /← 這張卡/);
+  const tight = S.buildKnowledgeOutline(nodes, 'a', 'en', 60);
+  assert.match(tight, /A — A-S/);
+  assert.doesNotMatch(tight, /B1-S/);
+  assert.equal(S.buildKnowledgeOutline(nodes, 'zzz'), '');
+  assert.deepEqual(plain(S.knowledgeCards([{ id: 'x', parentId: null, title: 'x', summary: '', researched: false }], 'x')), [], 'a root with no subtopics has no tree');
+});

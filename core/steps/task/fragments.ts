@@ -9,6 +9,8 @@ import {
 } from "../../../i18n";
 import SourceRegistryTemplate from "./source-registry.md";
 import PremiseLineTemplate from "./premise-line.md";
+import KnowledgeBriefZH from "./knowledge-brief.zh.md";
+import KnowledgeBriefEN from "./knowledge-brief.en.md";
 import AdaptiveDetailStructureZH from "./adaptive-detail-structure.zh.md";
 import AdaptiveDetailStructureEN from "./adaptive-detail-structure.en.md";
 import AiDecidedSectionsZH from "./ai-decided-sections.zh.md";
@@ -346,4 +348,12 @@ export function customDetailCallout(
  */
 export function premiseLine(title: string, brief: string): string {
   return renderTemplate(PremiseLineTemplate, { json: JSON.stringify({ title, brief }) });
+}
+
+/**
+ * The brief of one card of a knowledge tree (全部研究): the part rules and the tree's outline, titles and summaries of every card, this
+ * one marked. The outline is data: titles and summaries are model-written or the user's.
+ */
+export function knowledgeBrief(language: ContentLanguage, outline: string): string {
+  return renderTemplate(instructionLanguageOf(language) === "zh" ? KnowledgeBriefZH : KnowledgeBriefEN, { outline });
 }

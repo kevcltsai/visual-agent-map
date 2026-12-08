@@ -97,6 +97,8 @@ const RA_KEY = `research-all-leaves:${MAP}`;
 const raFinished = h => until(() => h.state2()?.status && h.state2().status !== 'running');
 async function raHarness(options) {
   const h = await harness(options);
+  // A root with no mark is a knowledge tree; research all keeps its question-tree chain for the marked roots (`knowledge: true` leaves them unmarked).
+  if (!options?.knowledge) for (const node of h.view.map.nodes) if (!node.parentId) node.treeKind = 'analysis';
   h.view.readMapSourceGroups = async () => [];
   // The fake vault write does not move the view's notes: hydrate marks the cards that were researched or integrated as completed.
   h.view.hydrate = async () => {

@@ -3,8 +3,8 @@
  * multi-research batch, then each parent bottom-up with the existing integrate step, each tree's root last), the per-map run
  * fence and the menu entries. Pure: the view hands in ports. No view, no I/O.
  */
-import { basisIds, orderByBasis, type BasisLink } from "./question-plan";
-import { bottomUpOrder, unresearchedLeaves, type PlanNode } from "./subtree-plan";
+import { basisIds, orderByBasis, supportOf, type BasisLink } from "./question-plan";
+import { bottomUpOrder, knowledgeCards, unresearchedLeaves, type PlanNode } from "./subtree-plan";
 
 export interface ResearchAllPlan {
   /** Unresearched leaves of every root's tree, deepest first within a tree. A leaf that is a root has no tree and is not here. */
@@ -21,17 +21,46 @@ export interface ResearchAllPlan {
 export function planResearchAll(
   nodes: readonly PlanNode[],
   relations: readonly BasisLink[] = [],
-  isFinal: (id: string) => boolean = () => false
+  isFinal: (id: string) => boolean = () => false,
+  /** Only these roots (a choice of trees); absent: every root. */
+  roots?: readonly string[]
 ): ResearchAllPlan {
   const leafIds: string[] = [];
   const parentIds: string[] = [];
-  for (const root of nodes.filter(node => node.parentId === null)) {
+  for (const root of nodes.filter(node => node.parentId === null && (!roots || roots.includes(node.id)))) {
     leafIds.push(...unresearchedLeaves(nodes, root.id));
     const order = bottomUpOrder(nodes, root.id);
     if (!order.length && isFinal(root.id) && basisIds(nodes, relations, root.id).length) order.push(root.id);
     parentIds.push(...order);
   }
   return { leafIds, parentIds: orderByBasis(parentIds, id => basisIds(nodes, relations, id)) };
+}
+
+export interface ResearchAllSplit {
+  /** Cards of the knowledge trees to research, each tree's shallow cards first. */
+  knowledgeIds: string[];
+  /** The roots of the question trees: they keep the leaves-then-parents chain. */
+  questionRoots: string[];
+  /** A question tree rests (through its subtopics, citations or support) on a card of `knowledgeIds`: it starts after them. */
+  waits: boolean;
+}
+
+/**
+ * Two flows: a question tree (`isQuestionRoot`: an issue tree or a final question) runs the chain; every other root is a knowledge tree
+ * whose unresearched cards are all written from one shared outline. `roots` limits both (absent: every root).
+ */
+export function splitResearchAll(
+  nodes: readonly PlanNode[],
+  relations: readonly BasisLink[],
+  isQuestionRoot: (id: string) => boolean,
+  roots?: readonly string[]
+): ResearchAllSplit {
+  const chosen = nodes.filter(node => node.parentId === null && (!roots || roots.includes(node.id)));
+  const questionRoots = chosen.filter(node => isQuestionRoot(node.id)).map(node => node.id);
+  const knowledgeIds = chosen.filter(node => !isQuestionRoot(node.id)).flatMap(node => knowledgeCards(nodes, node.id));
+  const wanted = new Set(knowledgeIds);
+  const waits = questionRoots.some(id => supportOf(nodes, relations, id).some(other => wanted.has(other)));
+  return { knowledgeIds, questionRoots, waits };
 }
 
 /** A card integrates only when at least one card it rests on (a subtopic or a cited card) has been researched. */
@@ -90,6 +119,8 @@ export type ResearchAllPlanOutcome =
 export interface ResearchAllPorts {
   /** Current nodes of the map as the plan reads them (re-read before each step: notes change while the run goes). */
   nodes(): PlanNode[];
+  /** Only these roots run (a choice of trees, or the question trees of a mixed map); absent: every root. */
+  roots?: readonly string[];
   /** The map's card links; absent: none. */
   relations?(): BasisLink[];
   /** Whether this card is the map's final question (the only childless root the plan rewrites). */
@@ -129,7 +160,12 @@ export interface ResearchAllResult {
 export async function runResearchAll(ports: ResearchAllPorts, signal: AbortSignal): Promise<ResearchAllResult> {
   const result: ResearchAllResult = { done: 0, skipped: 0, failed: 0, stopped: false, notStarted: false };
   const halted = (): boolean => signal.aborted || !ports.live();
-  const plan = planResearchAll(ports.nodes(), ports.relations?.() ?? [], id => ports.isFinalQuestion?.(id) ?? false);
+  const plan = planResearchAll(
+    ports.nodes(),
+    ports.relations?.() ?? [],
+    id => ports.isFinalQuestion?.(id) ?? false,
+    ports.roots
+  );
   // Leaves that are AI-locked or busy are skipped and counted; the rest go through one batch.
   const readyLeaves: string[] = [];
   for (const id of plan.leafIds) {

@@ -411,3 +411,80 @@ test('waitForEnds: a card of the fast flow that was left out stays behind the ru
   handles.researched.release();
   assert.equal(runs.waitingFor.size + runs.wentAhead.size, 0);
 });
+
+// Tree kinds P3: research all in two flows. A root with no mark is a knowledge tree: every card at once from one outline.
+const knowledge = async ({ children = 11, extraTree = false, holds = ['ask'], ask } = {}) => {
+  const h = await fast({ make: raHarness, knowledge: true, children, extraTree, holds, ...(ask ? { ask } : {}) });
+  if (extraTree) h.view.map.nodes.find(item => item.id === h.other.id).treeKind = 'analysis';
+  h.view.notes.get(h.kids[0].id).summary = 'SUMMARY-ONE';
+  return h;
+};
+const KEY_K = h => `research-all-knowledge:${h.view.path}`;
+
+test('P3-1/2: a knowledge tree of 12 cards: all start before any is written, with no plan, figures or cross-check, each with the same outline', async () => {
+  const h = await knowledge();
+  const run = h.view.startResearchAll();
+  await until(() => h.write.hit.length === 12);
+  assert.equal(h.planCalls.length, 0);
+  assert.deepEqual(h.order.filter(item => !item.startsWith('ask')), []);
+  assert.equal(h.asks.length, 12);
+  for (const entry of h.asks) {
+    assert.match(entry.planBrief, /Kid11/);
+    assert.match(entry.planBrief, /Kid1 — SUMMARY-ONE/);
+    assert.equal(entry.planBrief.match(/- Root/g).length, 1);
+  }
+  assert.match(h.asks.find(item => item.title === 'Kid2').planBrief, /Kid2.*← this card/);
+  h.write.open(); await run; await until(() => h.host.expansionBatches.get(KEY_K(h))?.status && h.host.expansionBatches.get(KEY_K(h)).status !== 'running', 'ends');
+  assert.equal(h.host.expansionBatches.get(KEY_K(h)).succeeded, 12);
+});
+
+test('P3-3: a question tree that uses a card of this run starts after the knowledge tree (a lower card citing a queued leaf is enough); one that does not starts at once', async () => {
+  for (const uses of [true, false]) {
+    const h = await knowledge({ children: 13, extraTree: true });
+    if (uses) h.view.map.topicRelations = [{ kind: 'supports', from: h.kids[12].id, to: h.otherKid.id }];
+    const run = h.view.startResearchAll();
+    await until(() => h.write.hit.length >= (uses ? 12 : 13));
+    await settled();
+    assert.equal(h.asks.some(item => item.title === 'OtherKid'), !uses, uses ? 'waits' : 'starts with the knowledge tree');
+    h.write.open(); await run; await raFinished(h).catch(() => {});
+    await until(() => h.asks.some(item => item.title === 'Other'), 'the question tree ends');
+    const at = title => h.asks.findIndex(item => item.title === title);
+    if (uses) assert.ok(at('OtherKid') > at('Kid13'), 'after the cited leaf');
+    assert.ok(h.asks.some(item => item.title === 'Other'), 'the upper card is written');
+  }
+});
+
+test('P3-4: stop ends both batches and the waiting question tree never starts', async () => {
+  const h = await knowledge({ extraTree: true });
+  h.view.map.topicRelations = [{ kind: 'supports', from: h.kids[0].id, to: h.otherKid.id }];
+  const run = h.view.startResearchAll();
+  await until(() => h.write.hit.length === 12);
+  const before = h.asks.length;
+  h.view.stopResearchAll();
+  await run; await settled();
+  assert.equal(h.host.running.size, 0);
+  assert.equal(h.asks.length, before);
+  assert.equal(h.asks.some(item => item.title === 'OtherKid' || item.title === 'Other'), false);
+  assert.equal(h.host.expansionBatches.get(KEY_K(h)).status, 'stopped');
+});
+
+test('P3-5: one card fails, the others are written; pressing again writes only that one', async () => {
+  let broken = true;
+  const h = await knowledge({ children: 3, holds: [], ask: entry => { if (entry.title === 'Kid2' && broken) throw new Error('boom'); return answer(entry); } });
+  h.view.hydrate = async () => { for (const entry of h.asks) for (const [, note] of h.view.notes) if (note.title === entry.title && !(entry.title === 'Kid2' && broken)) note.status = 'completed'; };
+  await h.view.startResearchAll(); await settled();
+  assert.equal(h.host.expansionBatches.get(KEY_K(h)).failures.length, 1);
+  assert.match(await h.raw(h.kids[0]), /NEW-Kid1/);
+  broken = false;
+  const seen = h.asks.length;
+  await h.view.startResearchAll(); await settled();
+  assert.deepEqual(h.asks.slice(seen).map(item => item.title), ['Kid2']);
+});
+
+test('P3-6: everything researched: no call at all', async () => {
+  const h = await knowledge({ children: 3, holds: [] });
+  for (const [, note] of h.view.notes) note.status = 'completed';
+  await h.view.startResearchAll(); await settled();
+  assert.equal(h.asks.length, 0);
+  assert.equal(h.planCalls.length, 0);
+});

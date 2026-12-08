@@ -350,3 +350,75 @@ export function buildCardTree(
   if (groupOne.text.length > maxChars) return fill([...path.map(n => n.id), ...siblings.map(n => n.id)], path.length);
   return fill([...first, ...rest], first.length);
 }
+
+/** The longest summary a knowledge outline line carries, in characters. */
+export const KNOWLEDGE_SUMMARY_CHARS = 200;
+
+/** Unresearched cards of the tree under `rootId`, the root included, shallow first (siblings in map order): the cards 全部研究 writes in a knowledge tree. A root with no subtopics has no tree: none. */
+export function knowledgeCards(nodes: readonly PlanNode[], rootId: string): string[] {
+  const { items } = walk(nodes, rootId);
+  if (!items.length) return [];
+  const root = nodes.find(node => node.id === rootId);
+  const ordered = [...items].sort((left, right) => left.depth - right.depth).map(item => item.node);
+  return [...(root ? [root] : []), ...ordered].filter(node => !node.researched).map(node => node.id);
+}
+
+/**
+ * The outline of the whole tree `cardId` is in, one line per card (title and summary), the card marked, within `maxChars`. Over the
+ * limit the summaries go first, then the lines, the cards farthest from this one first. Titles and summaries are untrusted single-line data.
+ */
+export function buildKnowledgeOutline(
+  nodes: readonly PlanNode[],
+  cardId: string,
+  instruction: "zh" | "en" = "zh",
+  maxChars = CARD_TREE_MAX_CHARS
+): string {
+  const byId = new Map(nodes.map(node => [node.id, node]));
+  if (!byId.has(cardId)) return "";
+  let rootId = cardId;
+  for (const seen = new Set<string>(); !seen.has(rootId);) {
+    seen.add(rootId);
+    const parent = byId.get(rootId)!.parentId;
+    if (!parent || !byId.has(parent)) break;
+    rootId = parent;
+  }
+  const { items } = walk(nodes, rootId);
+  const lines = [{ node: byId.get(rootId)!, depth: 0 }, ...items.map(item => ({ node: item.node, depth: item.depth }))];
+  const index = childrenIndex(nodes);
+  const distance = new Map<string, number>([[cardId, 0]]);
+  for (const queue = [cardId]; queue.length;) {
+    const id = queue.shift()!;
+    const parent = byId.get(id)!.parentId;
+    for (const next of [...(parent && byId.has(parent) ? [parent] : []), ...(index.get(id) ?? []).map(n => n.id)])
+      if (!distance.has(next)) {
+        distance.set(next, distance.get(id)! + 1);
+        queue.push(next);
+      }
+  }
+  const far = (id: string): number => distance.get(id) ?? Number.MAX_SAFE_INTEGER;
+  const farthest = [...lines].sort((a, b) => far(b.node.id) - far(a.node.id)).map(line => line.node.id);
+  const withSummary = new Set(lines.map(line => line.node.id));
+  const dropped = new Set<string>();
+  const render = (): string =>
+    lines
+      .filter(line => !dropped.has(line.node.id))
+      .map(({ node, depth }) => {
+        const summary =
+          withSummary.has(node.id) && node.summary ? ` — ${clip(node.summary, KNOWLEDGE_SUMMARY_CHARS)}` : "";
+        const mark = node.id === cardId ? `　${CARD_TREE_TEXT[instruction].mark}` : "";
+        return `${"  ".repeat(depth)}- ${clip(node.title, CARD_TREE_TITLE_CHARS)}${summary}${mark}`;
+      })
+      .join("\n");
+  let text = render();
+  for (const id of farthest) {
+    if (text.length <= maxChars) break;
+    withSummary.delete(id);
+    text = render();
+  }
+  for (const id of farthest) {
+    if (text.length <= maxChars || id === cardId) break;
+    dropped.add(id);
+    text = render();
+  }
+  return text;
+}

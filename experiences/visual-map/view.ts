@@ -222,6 +222,7 @@ import { capEditorDrafts, editorDraftKey, pruneEditorDrafts } from "../../core/l
 import { randomUUID } from "node:crypto";
 import type VisualAgentMapPlugin from "../../main";
 import {
+  instructionLanguageOf,
   noteLanguageOf,
   t,
   topicStatusLabel,
@@ -280,6 +281,7 @@ import type { LivingSettlement } from "./living-node-execution";
 import { resolveMapSources, type MapSource } from "./map-sources";
 import {
   planResearchAll,
+  splitResearchAll,
   ResearchAllRuns,
   researchAllMenu,
   runResearchAll,
@@ -298,7 +300,7 @@ import {
   withRootFallback,
   type BasisLink
 } from "./question-plan";
-import { premiseLine } from "../../core/steps/task/fragments";
+import { knowledgeBrief, premiseLine } from "../../core/steps/task/fragments";
 import { MapSourcesControl, type MapSourcesControlPorts } from "./map-sources-control";
 import { externalScrubRoots, loadExternalSources, scrubExternalPaths, type ExternalScope } from "./external-sources";
 import { SidePanelRoom, type SideDock } from "./living-editor-room";
@@ -533,6 +535,7 @@ import {
   INTEGRATION_DEPTHS,
   bottomUpOrder,
   buildCardTree,
+  buildKnowledgeOutline,
   buildSubtreeOutline,
   integrationCalls,
   quickOrder,
@@ -23753,6 +23756,10 @@ export class VisualAgentMapView extends ItemView {
   private researchAllLeafKey(): string {
     return `research-all-leaves:${this.path}`;
   }
+  /** The coordinator key of 全部研究's knowledge-tree batch: its own, beside the leaf batch of the question trees. */
+  private researchAllKnowledgeKey(): string {
+    return `research-all-knowledge:${this.path}`;
+  }
   /** The fields every plan request of this map shares. */
   private planRequestBase(
     model: string,
@@ -23938,6 +23945,11 @@ export class VisualAgentMapView extends ItemView {
   private stopResearchAll(): void {
     this.researchAllRuns.stop(this.researchAllKey());
     this.plugin.expansionCoordinator?.stop(this.researchAllLeafKey());
+    this.plugin.expansionCoordinator?.stop(this.researchAllKnowledgeKey());
+  }
+  /** A root that runs 全部研究's question flow: an issue tree, or a final question (it rests on the other trees' roots). */
+  private isQuestionRootId(id: string): boolean {
+    return !!this.map && (treeKindOf(this.map.nodes, id) === "analysis" || this.isFinalQuestionId(id));
   }
   /** Integrates one card from its basis, written into it only while the signal holds and `live()` (全部研究 and the chat roll-up). */
   private async integrateOne(
@@ -24020,6 +24032,8 @@ export class VisualAgentMapView extends ItemView {
     const live = (): boolean => !this.closed && this.path === mapPath && this.map?.id === mapId;
     // Older notes the planned parents' integrations read as summaries only.
     let summaryOnly = 0;
+    // Two flows: the question trees keep the chain below; every card of a knowledge tree is written at once from one outline.
+    const split = splitResearchAll(this.subtreePlanNodes(), this.basisRelations(), id => this.isQuestionRootId(id));
     // One usage notice per model for the leaves; with no leaf to research, the parents' model asks once.
     const run = async (): Promise<void> => {
       const reportProposals = this.treeProposalsReporter();
@@ -24037,6 +24051,21 @@ export class VisualAgentMapView extends ItemView {
       let session: ResearchPlanSession | undefined;
       // Two or more cards in the run replace their old text, leaves and parents alike (see runMultiResearch).
       let rewrite = false;
+      const joinKnowledge = async (
+        done: ResearchAllResult,
+        outcome: ResearchAllLeafOutcome
+      ): Promise<ResearchAllResult> => {
+        if (outcome.kind !== "settled") return done;
+        const ran = outcome.succeeded + outcome.failed + outcome.stopped;
+        return {
+          ...done,
+          done: done.done + outcome.succeeded,
+          failed: done.failed + outcome.failed,
+          skipped: done.skipped + Math.max(0, split.knowledgeIds.length - ran),
+          stopped: done.stopped || controller.signal.aborted,
+          notStarted: false
+        };
+      };
       // Two plan blocks in any card of the run (research or integrate) or in its root stop it before any planning or AI call.
       const preflight = async (
         cards: { research: string[]; integrate: string[] },
@@ -24048,7 +24077,42 @@ export class VisualAgentMapView extends ItemView {
           ? { kind: "failed", cards: ids.length }
           : { kind: "planned" };
       };
+      // The knowledge trees' cards, from one outline taken now; the cards that cannot be written are counted skipped.
+      const outline = this.subtreePlanNodes();
+      const knowledge: Promise<ResearchAllLeafOutcome> = split.knowledgeIds.length
+        ? new Promise<ResearchAllLeafOutcome>(resolve => {
+            void this.startMultiResearch(
+              {
+                requirements: "",
+                ...(split.knowledgeIds.length >= 2 ? { rewrite: true } : {}),
+                ...(referenceGroups.length ? { referenceGroups } : {})
+              },
+              undefined,
+              settledWeb => {
+                web.searches += settledWeb.searches;
+                if (settledWeb.media) web.media = settledWeb.media;
+              },
+              outcome =>
+                resolve(
+                  outcome.kind === "settled"
+                    ? {
+                        kind: "settled",
+                        succeeded: outcome.succeeded,
+                        failed: outcome.failed,
+                        stopped: outcome.stopped
+                      }
+                    : { kind: "not_started" }
+                ),
+              controller.signal,
+              undefined,
+              split.knowledgeIds,
+              this.researchAllKnowledgeKey(),
+              { outline }
+            );
+          })
+        : Promise.resolve({ kind: "not_started" });
       const ports: ResearchAllPorts = {
+        roots: split.questionRoots,
         preflight,
         plan: async (cards, planSignal) => {
           let outcome: ResearchAllPlanOutcome = { kind: "planned" };
@@ -24142,12 +24206,19 @@ export class VisualAgentMapView extends ItemView {
             rewrite
           })
       };
+      // A question tree that rests on a card of the knowledge trees starts after them (not after a stop); else both run at once.
+      let known: ResearchAllLeafOutcome | undefined;
+      if (split.waits) {
+        known = await knowledge;
+        if (controller.signal.aborted) ports.roots = [];
+      }
       let result: ResearchAllResult;
       try {
         result = await runResearchAll(ports, controller.signal);
       } finally {
         session?.end();
       }
+      result = await joinKnowledge(result, known ?? (await knowledge));
       if (result.notStarted) new Notice(t("ui.research_all_not_started"));
       else
         new Notice(
@@ -24169,9 +24240,16 @@ export class VisualAgentMapView extends ItemView {
       }
     };
     try {
-      const plan = planResearchAll(this.subtreePlanNodes(), this.basisRelations(), id => this.isFinalQuestionId(id));
-      // Leaves are confirmed by the batch itself (once per model); a plan with parents only asks for the current model here.
-      if (plan.leafIds.length) await run();
+      const plan = planResearchAll(
+        this.subtreePlanNodes(),
+        this.basisRelations(),
+        id => this.isFinalQuestionId(id),
+        split.questionRoots
+      );
+      // Leaves are confirmed by the batch itself (once per model); a plan with parents only, or both flows at once, asks for the current model here.
+      if (!split.knowledgeIds.length && !split.questionRoots.length)
+        new Notice(t("ui.research_all_finished_0_1_2", 0, 0, 0));
+      else if (plan.leafIds.length && !split.knowledgeIds.length) await run();
       else await this.plugin.confirmAiUsage(this.currentModelId(), run);
     } catch (error) {
       errorNotice(error);
@@ -24242,7 +24320,7 @@ export class VisualAgentMapView extends ItemView {
     /** The coordinator key of the batch; undefined is this map's multi-research key (every caller but 全部研究). */
     batchKey?: string,
     /** The conversation's words for the research plan, and a plan already made for this batch (research all): then this batch plans nothing and never ends the session. */
-    plan?: { userWords?: readonly string[]; session?: ResearchPlanSession }
+    plan?: { userWords?: readonly string[]; session?: ResearchPlanSession; outline?: readonly PlanNode[] }
   ): Promise<void> {
     let told = false;
     const tell = (outcome: ChatResearchOutcome): void => {
@@ -24285,7 +24363,7 @@ export class VisualAgentMapView extends ItemView {
     onTopic?: (topic: ChatWorkTopic) => void,
     explicitIds?: readonly string[],
     batchKey?: string,
-    plan?: { userWords?: readonly string[]; session?: ResearchPlanSession }
+    plan?: { userWords?: readonly string[]; session?: ResearchPlanSession; outline?: readonly PlanNode[] }
   ): Promise<void> {
     const wanted = explicitIds ?? [...this.selection.state.multiSelected];
     if (!this.map || !wanted.length) return;
@@ -24482,6 +24560,25 @@ export class VisualAgentMapView extends ItemView {
               ? { cross: this.crossPorts(base.model, batchPaths, outcome => (web.proof ??= []).push(outcome)) }
               : {})
           });
+        };
+        // Knowledge trees (research all): each card gets the same outline as its brief, with the user's stored premise as for a single card.
+        const fillOutline = async (planSignal: AbortSignal, tree: readonly PlanNode[]): Promise<void> => {
+          await fillSingles(batchIds, planSignal);
+          for (const node of nodes) {
+            const language =
+              choicesFor().outputLanguage ??
+              this.batchCardLanguage(languageSource, await this.plugin.repo.readNote(node.path, this.map ?? undefined));
+            const outline = buildKnowledgeOutline(tree, node.id, instructionLanguageOf(language));
+            const stored = singles.get(node.id);
+            singles.set(node.id, {
+              text: [knowledgeBrief(language, outline), stored?.text].filter(Boolean).join("\n\n"),
+              figureNames: stored?.figureNames ?? []
+            });
+          }
+        };
+        const prepareOutline = async (planSignal: AbortSignal): Promise<void> => {
+          await stopOnTwoBlocks(planSignal);
+          await fillOutline(planSignal, plan!.outline!);
         };
         const planExtras = nodes.length
           ? {
@@ -24707,7 +24804,7 @@ export class VisualAgentMapView extends ItemView {
               if (!this.closed) this.render();
             },
             signal,
-            planExtras
+            planExtras && plan?.outline ? { ...planExtras, prepare: prepareOutline } : planExtras
           );
         } catch {
           endSession();

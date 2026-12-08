@@ -248,7 +248,7 @@ const IN_TEXT = new RegExp(
   "g"
 );
 /** What may stand before a calculation, so that it is a whole one: no operand or bracket it goes on from. */
-const STARTS = /(?:^|[^\s\d.,)）\]%+＋\-−－×÷*/=＝≈~～–—])\s*$/;
+const STARTS = /(?:^|[^\s\d.,)）\]%+＋\-−－×xX·⋅乘÷*/=＝≈~～–—])\s*$/;
 const STARTS_SIGNED = /(?:^|[（(，,。；;：:、])\s*$/;
 /** What may stand after it: the end or a punctuation mark, never a unit or a further step. */
 const ENDS = /^\s*(?:$|[\n）)，,。；;、.！!？?](?!\d))/;

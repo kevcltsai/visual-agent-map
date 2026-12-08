@@ -215,7 +215,8 @@ export type TreeEditResult = { note: NoteText; reason?: undefined } | { note?: u
 const EXTERNAL = /https?:\/\/|\[\^[^\]\n]+\]/;
 /** A passage that ends with a whole sentence, its footnotes after or before the full stop. */
 const WHOLE = /[。！？!?.](?:\s*\[\^[^\]\n]+\])*\s*$/;
-const FOOTNOTE_NEXT = /^[^\S\n]*\[\^[^\]\n]+\](?!:)/;
+/** The source of the passage stands right after it: a footnote or a link, also behind its full stop or in brackets. */
+const SOURCE_NEXT = /^[。！？!?.]?[^\S\n]*[（(]?(?:\[\^[^\]\n]+\](?!:)|\[[^\]\n]*\]\(|https?:\/\/)/;
 
 /** `new` is `old` as it is and then sentences of their own, where the note has no more of the old sentence (`after`: the text after `old`). */
 function addsSentences(before: string, edit: Pick<TreeEdit, "old" | "new">, after: string): boolean {
@@ -227,7 +228,7 @@ function addsSentences(before: string, edit: Pick<TreeEdit, "old" | "new">, afte
     (!edit.old.endsWith(".") || /^\s/.test(added)) &&
     /[。！？!?.]\s*$/.test(added) &&
     !/^\s*[\d，,、；;]/.test(after) &&
-    !FOOTNOTE_NEXT.test(after) &&
+    !SOURCE_NEXT.test(after) &&
     !/^\s*\[\^[^\]]+\]:/.test(line)
   );
 }
@@ -265,7 +266,7 @@ export function applyTreeEdit(
   const at = shown.indexOf(edit.old);
   const after = shown.slice(at + edit.old.length);
   if (
-    (EXTERNAL.test(edit.old) || FOOTNOTE_NEXT.test(after)) &&
+    (EXTERNAL.test(edit.old) || SOURCE_NEXT.test(after)) &&
     !addsSentences(shown.slice(0, Math.max(at, 0)), edit, after)
   ) {
     const fresh = amountsIn(foundTexts.join("\n")).map(Number);

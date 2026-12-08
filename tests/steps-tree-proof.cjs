@@ -249,14 +249,16 @@ test('what stands around the passage counts: half calculations, the next footnot
   const others = [{ summary: '西區', detail: '萬華 969 家。成本 48 萬元。營收 40.5 萬元。成長 1.2%。單價 150 元，30 天，90 杯。' }];
   const reason = (detail, old, next) => proof.applyTreeEdit({ summary: '重點。', detail, locked: false, readonly: false }, { old, new: next, calc: [] }, { others }).reason;
   const loss = '每月賺 9 萬元（54 − 45 = 9）。';
-  for (const inside of ['（90 + 30）× 150 × 30 = 4500', '90 杯 × 150 × 30 = 4,500', '90 天 × 48 − 40.5 = 7.5', '48 − 40.5 = 7.5 million', '48 − 40.5 = 7.5k', '48 − 40.5 = 7.5倍', '48 − 40.5 = 7.5 × 10'])
+  for (const inside of ['（90 + 30）× 150 × 30 = 4500', '90 杯 × 150 × 30 = 4,500', '90 x 150 × 30 = 4500', '90 天 × 48 − 40.5 = 7.5', '48 − 40.5 = 7.5 million', '48 − 40.5 = 7.5k', '48 − 40.5 = 7.5倍', '48 − 40.5 = 7.5 × 10'])
     assert.equal(reason(loss, loss, `每月虧損（${inside}）。`), 'refused', inside);
   assert.equal(reason(loss, loss, '每月虧損（48 − 40.5 = 7.5）。'), undefined);
   const daan = '大安 1,195 家。[^2]';
   for (const [detail, old, next] of [
     ['見[^1]，成長 1.5%。', '見[^1]，成長 1.', '見[^1]，成長 1.2'],
     [`${daan}[^3]`, daan, `${daan}萬華 969 家。`],
+    [`${daan}（[年報](https://a.b/c)）`, daan, `${daan}萬華 969 家。`],
     [daan, '大安 1,195 家。', '大安 1,195 家。萬華 969 家。'],
+    [daan, '大安 1,195 家', '大安 969 家'],
     [`${daan}信義 800 家。[^3]`, daan, `${daan}萬華 969 家，`],
     [daan, daan, `${daan}，萬華 969 家。`],
     ['[^2]: 內政部統計。', '[^2]: 內政部統計。', '[^2]: 內政部統計。萬華 969 家。']

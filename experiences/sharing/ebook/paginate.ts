@@ -20,7 +20,8 @@ const HEAD =
 const WHOLE = `.eb-next, .eb-fig, .eb-prose p.vam-picture-paragraph, .eb-prose .callout, ${HEAD}`;
 /** Never the last thing on a page: a heading, and the title of a box too tall to stay whole. */
 const KEEP = `${HEAD}, .eb-prose .callout-title`;
-const groupOf = (el: Element): string | undefined => el.closest("[data-eb-group]")?.getAttribute("data-eb-group") ?? undefined;
+const groupOf = (el: Element): string | undefined =>
+  el.closest("[data-eb-group]")?.getAttribute("data-eb-group") ?? undefined;
 /** No page break right after this: a heading, a callout title, or a picture/caption line that has its text still to come. */
 const keepsWithNext = (el: Element): boolean => el.matches(KEEP) || el.closest("[data-eb-keep]") !== null;
 const ATOMIC = /^(IMG|SVG|VIDEO|AUDIO|CANVAS|IFRAME|OBJECT|EMBED|PICTURE|HR|INPUT|BUTTON|SELECT|TEXTAREA|TR)$/;

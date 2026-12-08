@@ -1195,7 +1195,10 @@ export class ShareExporter {
     // The ebook layout scans what the book file carries as well: its shell and its whole JSON (the projection holds less than `payload`, so nothing the base scan blocks gets through).
     const ebook =
       options.layout === "ebook" && isIllustratedBook(this.source)
-        ? { ui: ebookViewerUiFor(language), payload: toEbookPayload(payload, bookLeftOutIds(this.source.map), bookKindOfRun(this.source.map)) }
+        ? {
+            ui: ebookViewerUiFor(language),
+            payload: toEbookPayload(payload, bookLeftOutIds(this.source.map), bookKindOfRun(this.source.map))
+          }
         : null;
     if (ebook) {
       const ebookKey = `${language}|${(payload.languages ?? []).join(",")}`;

@@ -72,11 +72,7 @@ function readingOrder(nodes: readonly ShareNodePayload[]): ShareNodePayload[] {
  * `dropped` = cards that are on the map but not in the book (left out or merged): they and their pictures and files do not
  * travel, and a kept card under one reads under its nearest kept ancestor, at the place the dropped card had.
  */
-export function toEbookPayload(
-  payload: SharePayload,
-  dropped?: ReadonlySet<string>,
-  bookKind?: unknown
-): EbookPayload {
+export function toEbookPayload(payload: SharePayload, dropped?: ReadonlySet<string>, bookKind?: unknown): EbookPayload {
   const used = new Set<string>();
   const filter = Boolean(dropped?.size);
   const rootId = payload.nodes.find(node => node.parentId === null)?.id ?? "";

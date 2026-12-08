@@ -23054,7 +23054,8 @@ export class VisualAgentMapView extends ItemView {
       undefined,
       book?.pipeline,
       staged,
-      watch
+      watch,
+      !!plan
     );
     if (!started || !handle) throw new Error(failure ?? t("ui.shallow_research_did_not_start"));
     await handle.finished;
@@ -24768,39 +24769,67 @@ export class VisualAgentMapView extends ItemView {
         relations: () => this.basisRelations(),
         isFinalQuestion: id => this.isFinalQuestionId(id),
         live,
-        research: (ids, signal) =>
-          new Promise<ResearchAllLeafOutcome>(resolve => {
-            void this.startMultiResearch(
-              {
-                requirements: "",
-                ...(rewrite ? { rewrite: true } : {}),
-                ...(referenceGroups.length ? { referenceGroups } : {})
-              },
-              undefined,
-              settledWeb => {
-                web.searches += settledWeb.searches;
-                if (settledWeb.media) web.media = settledWeb.media;
-              },
-              outcome => {
-                for (const id of settledIds(outcome)) writtenIds.add(id);
-                resolve(
-                  outcome.kind === "settled"
-                    ? {
-                        kind: "settled",
-                        succeeded: outcome.succeeded,
-                        failed: outcome.failed,
-                        stopped: outcome.stopped
-                      }
-                    : { kind: "not_started" }
-                );
-              },
-              signal,
-              undefined,
-              ids,
-              this.researchAllLeafKey(),
-              session ? { session } : undefined
-            );
-          }),
+        research: async (leafIds, signal, parentIds) => {
+          const parents = session ? parentIds.filter(id => session!.modeOf(id) === "integrate") : [];
+          const batch = (ids: string[]): Promise<ResearchAllLeafOutcome> =>
+            new Promise(resolve => {
+              void this.startMultiResearch(
+                {
+                  requirements: "",
+                  ...(rewrite ? { rewrite: true } : {}),
+                  ...(referenceGroups.length ? { referenceGroups } : {})
+                },
+                undefined,
+                (settledWeb, older) => {
+                  summaryOnly += older;
+                  web.searches += settledWeb.searches;
+                  if (settledWeb.media) web.media = settledWeb.media;
+                },
+                outcome => {
+                  for (const id of settledIds(outcome)) writtenIds.add(id);
+                  resolve(
+                    outcome.kind === "settled"
+                      ? {
+                          kind: "settled",
+                          succeeded: outcome.succeeded,
+                          failed: outcome.failed,
+                          stopped: outcome.stopped,
+                          parents: (outcome.topics ?? []).map(topic => topic.id).filter(id => parents.includes(id))
+                        }
+                      : { kind: "not_started" }
+                  );
+                },
+                signal,
+                undefined,
+                ids,
+                this.researchAllLeafKey(),
+                session ? { session } : undefined
+              );
+            });
+          // One batch, so the parents are written with the leaves from one set of figures. A tree where only the leaves fit the fast flow
+          // has its parents in a batch of their own.
+          if (leafIds.length > MAX_BATCH_CONCURRENCY || leafIds.length + parents.length <= MAX_BATCH_CONCURRENCY)
+            return batch([...leafIds, ...parents]);
+          const leaves = await batch(leafIds);
+          if (leaves.kind === "not_started" || signal.aborted || !live()) return leaves;
+          await this.hydrate();
+          // Bottom-up: a parent with nothing researched below it is left to the one by one step, which counts it as skipped.
+          const now = this.subtreePlanNodes();
+          const known = new Set(now.filter(item => item.researched).map(item => item.id));
+          const above = parents.filter(
+            id => now.some(item => item.parentId === id && known.has(item.id)) && !!known.add(id)
+          );
+          const rest = above.length ? await batch(above) : undefined;
+          return rest?.kind === "settled"
+            ? {
+                kind: "settled",
+                succeeded: leaves.succeeded + rest.succeeded,
+                failed: leaves.failed + rest.failed,
+                stopped: leaves.stopped + rest.stopped,
+                parents: rest.parents
+              }
+            : leaves;
+        },
         refresh: async () => {
           if (live()) await this.hydrate();
         },
@@ -24947,7 +24976,7 @@ export class VisualAgentMapView extends ItemView {
   async startMultiResearch(
     request: ResearchRequestWithReferences,
     retryBatchKey?: string,
-    onSettled?: (web: ResearchWebTally) => void,
+    onSettled?: (web: ResearchWebTally, summaryOnly: number) => void,
     onOutcome?: (outcome: ChatResearchOutcome) => void,
     signal?: AbortSignal,
     /** Hears each card as it comes out (succeeded, failed or stopped); a throw here never touches the batch. */
@@ -24993,7 +25022,7 @@ export class VisualAgentMapView extends ItemView {
   private async runMultiResearch(
     request: ResearchRequestWithReferences,
     retryBatchKey: string | undefined,
-    onSettled: ((web: ResearchWebTally) => void) | undefined,
+    onSettled: ((web: ResearchWebTally, summaryOnly: number) => void) | undefined,
     tell: (outcome: ChatResearchOutcome) => void,
     signal: AbortSignal | undefined,
     markStarted: () => void,
@@ -25424,7 +25453,7 @@ export class VisualAgentMapView extends ItemView {
                     ].join(" ")
                   );
                 if (!batchKey) reportProposals();
-                onSettled?.(web);
+                onSettled?.(web, summaryOnly);
                 const stopped = state.status === "stopped";
                 for (const node of nodes) {
                   if (stopped && !topics.has(node.id))
@@ -26631,6 +26660,7 @@ export class VisualAgentMapView extends ItemView {
       signal: options?.signal,
       outputLanguage: options?.outputLanguage,
       steer: options?.steer,
+      ...(scope ? { sendAgain: true } : {}),
       prepare: async (note, runSignal) => {
         if (!children.length && !selectedSources.some(group => group.documents.length))
           return t("ui.choose_another_note_source_first");
@@ -35023,7 +35053,8 @@ export class VisualAgentMapView extends ItemView {
     steer?: ResearchSteer,
     pipeline?: ResearchStart["pipeline"],
     staged?: ResearchStart["staged"],
-    watch?: CardWatch
+    watch?: CardWatch,
+    sendAgain = false
   ): Promise<AgentTaskHandle | null> {
     // The cards as the prompt's tree showed them: a proposal's basis (titles, parents) is what the model saw.
     let shown: PlanNode[] = [];
@@ -35033,6 +35064,7 @@ export class VisualAgentMapView extends ItemView {
       ...(steer ? { steer } : {}),
       ...(pipeline ? { pipeline } : {}),
       ...(staged ? { staged } : {}),
+      ...(sendAgain ? { sendAgain } : {}),
       origin: this,
       map: this.map ?? undefined,
       usageMapPath: this.path || undefined,

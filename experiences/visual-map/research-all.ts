@@ -109,7 +109,15 @@ export class ResearchAllRuns {
 }
 
 export type ResearchAllLeafOutcome =
-  { kind: "not_started" } | { kind: "settled"; succeeded: number; failed: number; stopped: number };
+  | { kind: "not_started" }
+  | {
+      kind: "settled";
+      succeeded: number;
+      failed: number;
+      stopped: number;
+      /** The parents that were written (or failed) with the leaves; they are in the counts. */
+      parents?: readonly string[];
+    };
 
 /** How one parent's integration came out: `written` (the note was rewritten), `failed`, or `none` (nothing written, no error). */
 export type ResearchAllParentOutcome = "written" | "failed" | "none";
@@ -142,8 +150,11 @@ export interface ResearchAllPorts {
    * card or its root). Absent: no check.
    */
   preflight?(cards: { research: string[]; integrate: string[] }, signal: AbortSignal): Promise<ResearchAllPlanOutcome>;
-  /** Researches these leaves through the multi-research batch; resolves when it has ended (or never started). */
-  research(ids: string[], signal: AbortSignal): Promise<ResearchAllLeafOutcome>;
+  /**
+   * Researches these leaves through the multi-research batch; resolves when it has ended (or never started). `parents` may be written
+   * in it too, each after what it rests on; the ones it did not take come one by one after it.
+   */
+  research(ids: string[], signal: AbortSignal, parents: string[]): Promise<ResearchAllLeafOutcome>;
   /** `missing` (gone from the map), `locked` (AI lock), `busy` (an AI run is on it) or `ready`. */
   state(id: string): "missing" | "locked" | "busy" | "ready";
   /** Integrates the node's children; never writes after the signal aborted. Refreshes the view's notes when it returns. */
@@ -231,8 +242,14 @@ export async function runResearchAll(ports: ResearchAllPorts, signal: AbortSigna
       return result;
     }
   }
+  const taken = new Set<string>();
   if (readyLeaves.length) {
-    const outcome = await ports.research(readyLeaves, signal);
+    // A card that comes one by one (a final question over cited cards only) is written after the batch: what rests on it too.
+    const later = new Set(plan.parentIds.filter(id => !integrating.includes(id) && ports.state(id) === "ready"));
+    const together = integrating.filter(
+      id => !supportOf(nodesNow, ports.relations?.() ?? [], id).some(other => later.has(other))
+    );
+    const outcome = await ports.research(readyLeaves, signal, together);
     if (outcome.kind === "not_started") {
       // A stop pressed before the batch began is a stop, not a failed start.
       if (halted()) result.stopped = true;
@@ -241,7 +258,11 @@ export async function runResearchAll(ports: ResearchAllPorts, signal: AbortSigna
     }
     result.done += outcome.succeeded;
     result.failed += outcome.failed;
-    result.skipped += Math.max(0, readyLeaves.length - outcome.succeeded - outcome.failed - outcome.stopped);
+    for (const id of outcome.parents ?? []) taken.add(id);
+    result.skipped += Math.max(
+      0,
+      readyLeaves.length + taken.size - outcome.succeeded - outcome.failed - outcome.stopped
+    );
     if (halted()) {
       result.stopped = true;
       return result;
@@ -250,6 +271,7 @@ export async function runResearchAll(ports: ResearchAllPorts, signal: AbortSigna
   }
   // The parents of the plan as it stands now (a leaf that failed leaves its parent with fewer researched children).
   for (const id of plan.parentIds) {
+    if (taken.has(id)) continue;
     if (halted()) {
       result.stopped = true;
       return result;

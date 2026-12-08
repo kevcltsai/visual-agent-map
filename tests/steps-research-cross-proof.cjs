@@ -326,14 +326,14 @@ test('8: Quick, 13 cards, a batch without a plan and one card make no cross call
   }
 });
 
-test('research all: the parent is integrated from the lower cards as the cross proofread left them', async () => {
+test('research all: the parent is written with the lower cards, and the cross proofread reads it with them', async () => {
   const h = await batch({ make: raHarness, children: 3, reply: says(['Kid2', OLD, NEW]) });
   await h.view.startResearchAll(); await raFinished(h);
   await poll(() => h.asks.some(item => item.title === 'Root'), 'the parent');
   assert.equal(h.sent.length, 1);
-  assert.deepEqual(h.sent[0].input.cards.map(card => card.title), ['Kid1', 'Kid2', 'Kid3']);
-  const read = h.asks.find(item => item.title === 'Root').groups.flatMap(group => group.documents.map(doc => doc.content)).join('\n');
-  assert.match(read, /takes 77/);
+  assert.deepEqual(h.sent[0].input.cards.map(card => card.title), ['Kid1', 'Kid2', 'Kid3', 'Root']);
+  assert.equal(h.asks.filter(item => item.title === 'Root').length, 1, 'written once');
+  assert.match(await h.raw(h.kids[1]), /takes 77/, 'the fix went in');
 });
 
 test('the last card saved without its own settled figure: the cross proofread it starts is not given that figure', async () => {

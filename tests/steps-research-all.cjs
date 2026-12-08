@@ -274,7 +274,7 @@ test('(b) wiring: a multi-research run started with a batch key (research all) p
   assert.ok(at > 0);
   const before = view.slice(Math.max(0, at - 700), at);
   assert.match(before, /if \(!batchKey\)\s*new Notice\(/, 'the notice is skipped when a batch key is given');
-  assert.match(view.slice(at, at + 900), /onSettled\?\.\(web\);/, 'the outcome callback is not skipped');
+  assert.match(view.slice(at, at + 900), /onSettled\?\.\(web, summaryOnly\);/, 'the outcome callback is not skipped');
 });
 
 test('research all keeps its one notice and puts the leaf batches\' web lines in it', () => {

@@ -67,7 +67,7 @@ import { checkCounts, standardTemplate } from "../../ai/detail-templates";
 import { carryForwardSources } from "../../core/steps/task/carry-sources";
 import { keepDroppedContent } from "../../core/steps/task/merge-check";
 import { isLookupOverBudget } from "../../ai/context-builder";
-import { retryOverloaded } from "../../core/overload-retry";
+import { retryForOthers, retryOverloaded } from "../../core/overload-retry";
 import type { LookupResult } from "../../core/research-stages";
 import {
   inLanguage,
@@ -395,6 +395,8 @@ export interface ResearchStart extends WritebackHooks {
   queueCharts?: (job: QueuedCharts) => void;
   /** Takes user additions while the main call runs (the topic chat window). Absent: the run is exactly as before. */
   steer?: ResearchSteer;
+  /** A card of a batch: see `retryForOthers`. */
+  sendAgain?: boolean;
   /** A card of the fast multi-card research. Absent: the run is exactly as before. */
   staged?: StagedResearch;
   /**
@@ -492,6 +494,8 @@ export interface IntegrateChildrenStart extends WritebackHooks {
   runOnce?: RunOnceModel;
   signal?: AbortSignal;
   outputLanguage?: ContentLanguage;
+  /** A card of a planned run: see `retryForOthers`. */
+  sendAgain?: boolean;
   /** Checks sources and reads the note style before anything is registered; a string is the message to show instead. `signal` ends when the run is stopped. */
   prepare: (note: Note, signal: AbortSignal) => Promise<IntegratePrepared | string>;
   /** Runs after the status was set to running (the view reloads and redraws). */
@@ -1177,7 +1181,7 @@ export class TopicRuns {
     try {
       const context = await options.buildContext(note);
       const ask = (): Promise<AiResult> =>
-        retryOverloaded(signal, () =>
+        (options.sendAgain ? retryForOthers : retryOverloaded)(signal, () =>
           this.ports.askModel(
             context,
             used.model,
@@ -2293,7 +2297,7 @@ export class TopicRuns {
       const write = (parts: Partial<TaskContext>): Promise<AiResult> => {
         // What follows the write (proofread, charts) reads the request without the looked-up material.
         context = { ...context, ...parts, lookup: undefined };
-        return retryOverloaded(signal, () => ask({ ...context, lookup: parts.lookup }));
+        return retryForOthers(signal, () => ask({ ...context, lookup: parts.lookup }));
       };
       const labelled = (label: FragmentPair, text: string | undefined): string =>
         text ? `${inLanguage(label, context.outputLanguage ?? settings().language)}:\n${text}` : "";
@@ -2358,7 +2362,7 @@ export class TopicRuns {
         ? ask()
         : options.staged && stagePorts
           ? askStaged(options.staged, stagePorts)
-          : retryOverloaded(controller.signal, () => ask())
+          : (options.sendAgain ? retryForOthers : retryOverloaded)(controller.signal, () => ask())
     )
       .then(result =>
         this.ports.mutate()(async () => {

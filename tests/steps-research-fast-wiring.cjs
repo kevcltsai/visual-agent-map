@@ -160,17 +160,40 @@ test('7: each card looks up and writes with its own model', async () => {
   assert.equal(modelOf(h.looks, 'Kid2'), 'gpt-6-sol');
 });
 
-test('8: research all: the lower cards take the fast flow, the parent is integrated after them as now', async () => {
-  const h = await fast({ make: raHarness, holds: ['ask'] });
+test('8: research all: one press writes the lower cards and the parents above them at the same time, from one set of figures', async () => {
+  const h = await fast({ make: raHarness, children: 4, holds: ['ask'] });
+  const [kid1, kid2, kid3, kid4] = h.kids;
+  // Root > Kid1 > Kid2 and Root > Kid3 > Kid4.
+  kid2.parentId = kid1.id; kid4.parentId = kid3.id;
   const run = h.view.startResearchAll();
-  await until(() => h.write.hit.length === 2);
-  assert.deepEqual(steps(h).slice(0, 3), ['look:Kid1', 'look:Kid2', 'figures']);
-  assert.deepEqual([...h.write.hit].sort(), ['Kid1', 'Kid2']);
+  await until(() => h.write.hit.length === 5);
+  assert.deepEqual(h.looks.map(item => item.title).sort(), ['Kid2', 'Kid4']);
+  assert.deepEqual([...h.write.hit].sort(), ['Kid1', 'Kid2', 'Kid3', 'Kid4', 'Root'], 'no parent waits for another call to end');
   h.write.open(); await run; await raFinished(h);
-  assert.equal(steps(h).at(-1), 'ask:Root');
-  const root = h.asks.find(item => item.title === 'Root');
-  assert.equal(root.lookup, undefined);
-  assert.ok(root.groups.flatMap(group => group.documents).some(doc => doc.content.includes('NEW-Kid1')));
+  assert.equal(h.asks.length, 5, 'every card is written once');
+  assert.equal(h.state2().succeeded, 5);
+});
+
+test('research all: 10 leaves and 3 parents are over the limit of the fast flow together: the leaves take it, the parents follow in a batch, side by side', async () => {
+  const h = await fast({ make: raHarness, children: 12, holds: ['ask'] });
+  h.kids.slice(2).forEach((kid, i) => { kid.parentId = h.kids[i % 2].id; });
+  const run = h.view.startResearchAll();
+  await until(() => h.write.hit.length === 10);
+  for (const name of [...h.write.hit]) h.write.open(name);
+  await until(() => h.write.hit.includes('Kid1-PRESENT') && h.write.hit.includes('Kid2-PRESENT'));
+  assert.equal(h.write.hit.includes('Root-PRESENT'), false, 'the root waits for both');
+  h.write.open(); await run; await raFinished(h);
+  assert.equal(h.asks.length, 13);
+});
+
+test('a card of a run that others build on: a call past the time limit is sent once more, so one press gives agreeing figures; twice is a failure', async () => {
+  for (const times of [1, 2]) for (const slow of ['Kid1', 'Root']) {
+    let left = times;
+    const h = await fast({ make: raHarness, ask: entry => { if (entry.title === slow && left-- > 0) throw Object.assign(new Error('limit'), { code: 'timeout' }); return answer(entry); } });
+    await h.view.startResearchAll(); await raFinished(h);
+    assert.equal(h.state2().failures.length, times - 1, `${slow} ${times}`);
+    if (times === 1) assert.equal(h.looks.length, 2, 'the look-ups are not made again');
+  }
 });
 
 test('a look-up that fails is tried once more; failing twice, or figures that fail twice, sends the cards to the present order', async () => {

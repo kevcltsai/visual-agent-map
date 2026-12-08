@@ -1,4 +1,4 @@
-import { abortableSleep, abortError } from "./abort";
+import { abortableSleep, abortError, isTimeoutError } from "./abort";
 
 /** The waits before a call the provider refused as overloaded is sent again; the Claude CLI has already retried for minutes by then. */
 const OVERLOAD_WAITS_MS: readonly number[] = [60_000, 120_000];
@@ -19,4 +19,14 @@ export async function retryOverloaded<T>(signal: AbortSignal, call: () => Promis
     if (signal.aborted) throw abortError();
   }
   return call();
+}
+
+/** {@link retryOverloaded} for a card that others build on: a call that ran past the time limit is also sent once more. */
+export async function retryForOthers<T>(signal: AbortSignal, call: () => Promise<T>): Promise<T> {
+  try {
+    return await retryOverloaded(signal, call);
+  } catch (error) {
+    if (signal.aborted || !isTimeoutError(error)) throw error;
+  }
+  return retryOverloaded(signal, call);
 }

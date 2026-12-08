@@ -4,10 +4,44 @@ import { abortError, untilAborted } from "../../core/abort";
 import { retryOverloaded } from "../../core/overload-retry";
 import type { ResearchPlanSession } from "../../core/research-plan";
 import { ResearchStages, type LookupResult, type StageResult } from "../../core/research-stages";
+import type { Note } from "../../core/repository-note-types";
 import type { ResearchFiguresRequest } from "../../core/steps/research-figures/step";
 import { cleanPlanField } from "../../core/steps/research-plan/step";
+import {
+  lostFigures,
+  type CrossCard,
+  type CrossFigure,
+  type CrossIssue,
+  type CrossProofRequest
+} from "../../core/steps/research-proof/cross";
+import type { ProofSkipReason, ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
 import type { ContentLanguage } from "../../i18n";
 import type { StagedResearch, StagePorts } from "./topic-run";
+
+/** The proofread between the notes of one tree: what it asks, writes and shows. */
+export interface CrossPorts {
+  ask(request: CrossProofRequest, signal: AbortSignal): Promise<CrossIssue[] | ProofSkipReason>;
+  /** The note after the fix, or null when nothing was written. */
+  apply(
+    id: string,
+    saved: Note,
+    issue: CrossIssue,
+    known: { figures: readonly CrossFigure[]; others: readonly Note[] },
+    signal: AbortSignal
+  ): Promise<Note | null>;
+  /** Shows the cards as being proofread until the returned function is called. */
+  show(ids: readonly string[]): () => void;
+  report(outcome: ResearchProofOutcome): void;
+}
+
+/** What the run of a card tells the cross proofread. */
+export interface CardWatch {
+  saved(note: Note): void;
+  /** Its own proofread or picture search wrote the note. */
+  changed(note: Note): void;
+  /** The charts start after the cross proofread, from the note as it is then. */
+  holdCharts(start: (note: Note, signal: AbortSignal) => Promise<void>): void;
+}
 
 export interface ResearchFlowInput {
   session: ResearchPlanSession;
@@ -19,6 +53,118 @@ export interface ResearchFlowInput {
   ports: Pick<StagePorts, "settle">;
   base: Pick<ResearchFiguresRequest, "usageMapPath" | "language" | "contentLanguage" | "model" | "reasoning">;
   signal: AbortSignal;
+  /** Absent: no proofread between the notes (Quick, a host without proofreading), and nothing waits for it. */
+  cross?: CrossPorts;
+}
+
+/**
+ * The proofread between the notes of one tree: asked as soon as every card is saved or over, without waiting for the cards' own
+ * proofreads; its fixes and the charts come when all the runs have ended (`finish`).
+ */
+class CrossProofread {
+  /** The notes as first saved and as the batch last left them. */
+  private readonly notes = new Map<string, { first: Note; now: Note }>();
+  private readonly ended = new Set<string>();
+  private readonly charts = new Map<string, (note: Note, signal: AbortSignal) => Promise<void>>();
+  private sent: { reply: Promise<CrossIssue[] | ProofSkipReason>; lost: Set<string> } | undefined;
+
+  constructor(
+    private readonly ids: readonly string[],
+    private readonly settled: () => readonly CrossFigure[],
+    private readonly input: ResearchFlowInput,
+    private readonly ports: CrossPorts
+  ) {}
+
+  watch(id: string): CardWatch {
+    return {
+      saved: note => {
+        this.notes.set(id, { first: note, now: note });
+        this.end(id);
+      },
+      changed: note => {
+        this.notes.get(id)!.now = note;
+      },
+      holdCharts: start => void this.charts.set(id, start)
+    };
+  }
+
+  end(id: string): void {
+    this.ended.add(id);
+    if (
+      !this.sent &&
+      !this.input.signal.aborted &&
+      this.notes.size >= 2 &&
+      this.ids.every(item => this.ended.has(item))
+    )
+      this.sent = this.ask();
+  }
+
+  /** Never rejects. After a stop nothing is written and no chart starts. */
+  async finish(): Promise<void> {
+    const { signal } = this.input;
+    try {
+      if (this.sent) {
+        const hide = signal.aborted ? undefined : this.ports.show([...this.notes.keys()]);
+        try {
+          this.ports.report(await this.fix(this.sent));
+        } finally {
+          hide?.();
+        }
+      }
+    } catch (error) {
+      console.error("Visual Agent Map cross proofread", error);
+    }
+    for (const [id, start] of this.charts)
+      if (!signal.aborted)
+        await start(this.notes.get(id)!.now, signal).catch(error =>
+          console.error("Visual Agent Map charts after the proofread", error)
+        );
+  }
+
+  /** The settled figures a card's own proofread took out; one that its owner lost is no longer settled. */
+  private figures(): { valid: CrossFigure[]; lost: Set<string> } {
+    const all = this.settled();
+    const lost = lostFigures(all, this.notes);
+    return {
+      valid: all.filter(figure => !lost.some(([id, item]) => item === figure && id === figure.card)),
+      lost: new Set(lost.map(([id, figure]) => JSON.stringify([id, figure.name])))
+    };
+  }
+
+  private ask(): { reply: Promise<CrossIssue[] | ProofSkipReason>; lost: Set<string> } {
+    const { base, tree, titleOf, signal } = this.input;
+    const { valid, lost } = this.figures();
+    const cards = this.ids.flatMap((id): CrossCard[] => {
+      const note = this.notes.get(id)?.now;
+      const parentId = tree.find(node => node.id === id)?.parentId ?? null;
+      return note ? [{ id, title: titleOf(id), parentId, summary: note.summary, detail: note.detail }] : [];
+    });
+    const { usageMapPath, model, reasoning } = base;
+    const language = base.contentLanguage ?? base.language;
+    return { reply: this.ports.ask({ usageMapPath, model, reasoning, language, cards, figures: valid }, signal), lost };
+  }
+
+  private async fix(sent: NonNullable<CrossProofread["sent"]>): Promise<ResearchProofOutcome> {
+    const { signal } = this.input;
+    const outcome: ResearchProofOutcome = { fixed: 0, unverified: 0, unreadable: 0, unchanged: 0, noSources: false };
+    let issues = await sent.reply;
+    // The reply is about a figure that is gone since: asked again about the notes as they are, once (nothing changes them now).
+    if (typeof issues !== "string" && !signal.aborted && [...this.figures().lost].some(item => !sent.lost.has(item)))
+      issues = await this.ask().reply;
+    if (typeof issues === "string") return { ...outcome, skipped: { phase: "proof", reason: issues } };
+    const { valid } = this.figures();
+    for (const [id, note] of this.notes)
+      for (const issue of issues) {
+        if (issue.id !== id || signal.aborted) continue;
+        const others = [...this.notes].flatMap(([other, item]) => (other === id ? [] : [item.now]));
+        const after = await this.ports.apply(id, note.now, issue, { figures: valid, others }, signal);
+        if (!after) continue;
+        note.now = after;
+        outcome.fixed++;
+      }
+    outcome.unchanged = issues.length - outcome.fixed;
+    return outcome;
+  }
 }
 
 /** A parent written from the settled figures and the look-ups of the cards below, at the same time as those cards. */
@@ -42,6 +188,7 @@ export class ResearchFlow {
   private readonly stages = new Map<string, ResearchStages>();
   /** Cards of the flow that go the present way from the start. */
   private readonly late = new Set<string>();
+  private readonly cross = new Map<string, CrossProofread>();
   private readonly looks = new Map<string, () => Promise<LookupResult>>();
   /** Settles when the card's run in this batch is over, however it ended. */
   private readonly ends = new Map<string, { promise: Promise<void>; resolve: () => void }>();
@@ -59,6 +206,15 @@ export class ResearchFlow {
     }
     for (const ids of trees.values()) {
       const { plan, modes } = session.planOf(ids[0])!;
+      if (input.cross) {
+        const figures = (): CrossFigure[] =>
+          ids
+            .map(id => this.stages.get(id))
+            .find(Boolean)
+            ?.settledFigures() ?? [];
+        const cross = new CrossProofread(ids, figures, input, input.cross);
+        for (const id of ids) this.cross.set(id, cross);
+      }
       const before = (id: string): string[] => session.prerequisitesOf(id).filter(other => batch.has(other));
       // A parent that cites a card of the batch it does not wait for would read it while it is written: the present order.
       const cites = (id: string): boolean =>
@@ -118,6 +274,17 @@ export class ResearchFlow {
   end(id: string): void {
     this.stages.get(id)?.done(id, false);
     this.ends.get(id)?.resolve();
+    this.cross.get(id)?.end(id);
+  }
+
+  /** Undefined: no cross proofread follows this card, so its charts start as for any card. */
+  watch(id: string): CardWatch | undefined {
+    return this.cross.get(id)?.watch(id);
+  }
+
+  /** After the last run: the fixes of the cross proofread, then the charts. Never rejects; the batch runs until it is over. */
+  async finish(): Promise<void> {
+    await Promise.all([...new Set(this.cross.values())].map(cross => cross.finish()));
   }
 
   /** The stages of one researched card; `presentBrief` is called only when the cards it waits for have ended. */

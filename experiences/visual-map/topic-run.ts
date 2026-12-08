@@ -13,6 +13,12 @@ import { imageMarkdown, noteImageLink, type ImageCandidate } from "../../core/im
 import { cleanImageTitle, researchImageQuery } from "./chat-image-finder";
 import { allowedUrl } from "../../core/argument-map/source-proof";
 import { noteCitations } from "../../core/steps/research-proof/citations";
+import {
+  applyCrossIssue,
+  runCrossProof,
+  type CrossIssue,
+  type CrossProofRequest
+} from "../../core/steps/research-proof/cross";
 import { OVER_BUDGET_MESSAGE } from "../../core/steps/book-pipeline/base";
 import { fetchProofSources } from "../../core/steps/research-proof/sources";
 import {
@@ -1395,7 +1401,7 @@ export class TopicRuns {
    * One Stop-and-time-limit window for a long step after the write (the proofread, the picture search): `signal` ends with Stop or
    * after `limit`; `watch` ends a call with it and keeps the call's own error; `why` names why it ended; `end` releases it.
    */
-  private stopWindow(controller: AbortController, limit: number) {
+  private stopWindow(controller: Pick<AbortController, "signal">, limit: number) {
     const own = new AbortController();
     let timedOut = false;
     // `untilAborted` rewraps a rejection that is not an Error of this realm; the reason is read from the call's own error.
@@ -1435,6 +1441,75 @@ export class TopicRuns {
     };
   }
 
+  private proofReason(own: ReturnType<TopicRuns["stopWindow"]>, caught: unknown): ProofSkipReason {
+    const reason = own.why(caught);
+    const error = own.error(caught);
+    if (reason !== "failed" || !(error instanceof Error) || error.name !== "BookStepError") return reason;
+    return error.message === OVER_BUDGET_MESSAGE ? "too_long" : "bad_reply";
+  }
+
+  /** Whether this host proofreads researched cards. */
+  canProofread(): boolean {
+    return !!this.ports.proof?.();
+  }
+
+  /** The one call of the proofread between the saved notes of a tree, never sent again; a reason string when it brought nothing. */
+  async crossProof(request: CrossProofRequest, signal: AbortSignal): Promise<CrossIssue[] | ProofSkipReason> {
+    const ports = this.ports.proof!();
+    const limit = ports.timeoutMs();
+    const own = this.stopWindow({ signal }, limit);
+    try {
+      if (own.signal.aborted) return "stopped";
+      // A little longer than the limit, so this window's own timer is the one that fires.
+      return await own.watch(runCrossProof(ports.aiCalls(), request, { signal: own.signal, timeoutMs: limit + 2000 }));
+    } catch (error) {
+      return this.proofReason(own, error);
+    } finally {
+      own.end();
+    }
+  }
+
+  /** Writes one fix of the cross proofread into a note that is still as the batch left it (`saved`); null: nothing was written. */
+  async applyCrossFix(input: {
+    path: string;
+    saved: Note;
+    issue: CrossIssue;
+    known: Parameters<typeof applyCrossIssue>[2];
+    map: MapDocument | undefined;
+    origin: unknown;
+    signal: AbortSignal;
+    onWritten: (change: { before: Note; after: Note }) => void;
+  }): Promise<Note | null> {
+    const { path, saved, signal } = input;
+    const fixed = applyCrossIssue(saved, input.issue, input.known);
+    // A fix never wakes a picture or tag that the writing guard wrote as text.
+    const wakes = (text: string, old: string): boolean => guardGivenMedia(text, new Set(), old) !== text;
+    if (!fixed || wakes(fixed.summary, saved.summary) || wakes(fixed.detail, saved.detail)) return null;
+    const wrote = await this.writeNoteGuarded(
+      path,
+      saved,
+      { summary: neutralizeText(fixed.summary), detail: neutralizeText(fixed.detail) },
+      { template: undefined, options: { map: input.map, origin: input.origin } },
+      signal,
+      () => "stopped",
+      input.onWritten,
+      () => this.isBusy(path) || this.hasTask(path)
+    );
+    return typeof wrote === "string" ? null : wrote;
+  }
+
+  /** 校對中 on cards no run is on; the returned function takes it away (an entry another run replaced stays). */
+  showProofreading(paths: readonly string[], model: string): () => void {
+    const id = `proof-${++this.proofProgressSeq}`;
+    const progress = this.ports.progress();
+    const shown = paths.filter(path => !this.isBusy(path));
+    for (const path of shown) {
+      progress?.begin(path, id, Date.now(), model);
+      progress?.stage(path, id, "proof", Date.now());
+    }
+    return () => shown.forEach(path => progress?.end(path, id));
+  }
+
   /**
    * The proofread and fix of a note the research just wrote (Standard and Deep): one proofread call, and a fix call only when it found
    * fixable problems. It never fails the research: whatever goes wrong leaves the written note as it is and is the `skipped` reason.
@@ -1464,12 +1539,7 @@ export class TopicRuns {
     const deadline = Date.now() + limit;
     const own = this.stopWindow(controller, limit);
     const watch = own.watch;
-    const why = (caught: unknown): ProofSkipReason => {
-      const reason = own.why(caught);
-      const error = own.error(caught);
-      if (reason !== "failed" || !(error instanceof Error) || error.name !== "BookStepError") return reason;
-      return error.message === OVER_BUDGET_MESSAGE ? "too_long" : "bad_reply";
-    };
+    const why = (caught: unknown): ProofSkipReason => this.proofReason(own, caught);
     // A little longer than what is left, so this run's own timer is the one that fires.
     const run = (): { signal: AbortSignal; admission: typeof context.admission; timeoutMs: number } => ({
       signal: own.signal,
@@ -1572,16 +1642,17 @@ export class TopicRuns {
 
   /**
    * The proofread's and the picture search's own write, short and in the mutation queue: the note must be exactly as the run left it
-   * (`saved`). `patch` is written as it is; `report` gets the note before and after (its own undo step). A reason string: nothing was written.
+   * (`saved`) and `busy` must not name another run. `patch` is written as it is; `report` gets the note before and after (its own undo step). A reason string: nothing was written.
    */
   private async writeNoteGuarded(
     path: string,
     saved: Note,
     patch: { summary?: string; detail: string; autoPreview?: string },
-    input: { template: DetailTemplate | undefined; options: ResearchStart; controller: AbortController },
+    input: { template: DetailTemplate | undefined; options: Pick<ResearchStart, "map" | "origin"> },
     signal: AbortSignal,
     why: (error: unknown) => ProofSkipReason,
-    report: ((change: { before: Note; after: Note }) => void) | undefined
+    report: ((change: { before: Note; after: Note }) => void) | undefined,
+    busy: () => boolean = () => false
   ): Promise<Note | ProofSkipReason> {
     const repo = this.ports.repository()!;
     const { options } = input;
@@ -1604,6 +1675,10 @@ export class TopicRuns {
         identity: { read: noteIdentity(saved), now: noteIdentity(now) },
         version: { read: researchVersion(saved, saved.status), now: researchVersion(now, now.status) }
       });
+      if (!blocked.length && busy()) {
+        outcome = "edited";
+        return;
+      }
       if (blocked.length) {
         outcome = blocked.includes("owner_changed")
           ? why(undefined)
@@ -1619,7 +1694,7 @@ export class TopicRuns {
         {
           detailTemplate: input.template,
           expectedContent: snapshot.content,
-          authorize: () => !signal.aborted
+          authorize: () => !signal.aborted && !busy()
         }
       );
       if (guarded !== "written") {

@@ -30,6 +30,8 @@ export interface ExpansionBatchPlan {
   after?: (child: MapNode) => readonly string[];
   /** Asked once per card after `prepare`: a card with a promise stays queued, without a slot, until it resolves (it never rejects). */
   gate?: (child: MapNode) => Promise<void> | undefined;
+  /** Runs after the last card ended, stopped or not, while the batch is still `running` (it never rejects and ends with a stop). */
+  finish?: () => Promise<void>;
 }
 
 /**
@@ -211,6 +213,7 @@ export class ShallowExpansionCoordinator {
               );
           }
           await Promise.all(Array.from({ length: Math.min(MAX_BATCH_CONCURRENCY, queue.length) }, () => worker()));
+          await extras?.finish?.();
         }
       } finally {
         for (const settle of ended.values()) settle();

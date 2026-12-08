@@ -111,6 +111,13 @@ export class ResearchStages {
     return this.groupOf.has(id) || this.parentGroups.has(id);
   }
 
+  /** Every settled figure with the card it belongs to; one whose card was not saved with it is gone. */
+  settledFigures(): Array<{ card: string; name: string; value: string; note: string }> {
+    return this.groups.flatMap(group =>
+      [...group.figures].map(([name, { card, value, note }]) => ({ card, name, value, note }))
+    );
+  }
+
   /** The look-up of a researched card, tried twice. Never throws; a failure sends the card's group to the present order. */
   async look(id: string): Promise<void> {
     const group = this.groupOf.get(id);

@@ -465,7 +465,13 @@ import { emptyNoteStyleStore, type NoteStyleStore, type RunStyle } from "../../a
 import { DEFAULT_OUTLINE_PRESET_ID, listPresets, resolvePreset } from "../../ai/prompt-presets";
 import type { UpdateMode } from "../../ai/note-style-recipe";
 import { backupNoteFile } from "./note-backup";
-import { stopLabelKey, type ResearchStart, type SelectionSynthesisTask, type WritebackHooks } from "./topic-run";
+import {
+  stopLabelKey,
+  type QueuedCharts,
+  type ResearchStart,
+  type SelectionSynthesisTask,
+  type WritebackHooks
+} from "./topic-run";
 import { BookPipelineRunError, type AuthorInput, type AuthorOutcome } from "./book-pipeline-run";
 import {
   applyBookPlanEdit,
@@ -847,7 +853,7 @@ import type { ResearchObserver, ResearchSteer } from "../../ai/research-observer
 import { TopicChatSteers } from "./topic-chat-steer";
 import { TopicChatRun, type TopicChatEntry, type TopicChatRunPorts } from "./topic-chat-run";
 import type { ResearchProgress } from "./research-progress";
-import { ResearchFlow, type StagedParent } from "./research-flow";
+import { ResearchFlow, type CardWatch, type CrossPorts, type StagedParent } from "./research-flow";
 import { researchImageLine, researchProofLine } from "./research-proof-lines";
 import type { ResearchImageOutcome } from "../../core/steps/research-image/outcome";
 import type { ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
@@ -1559,6 +1565,8 @@ interface IntegrationScope {
   onSummaryOnly: (count: number) => void;
   /** The fast flow: written from the look-ups of the batch cards below while those are written; only the other cards are read. */
   staged?: StagedParent;
+  /** A planned batch with a cross proofread: hears the saved note. */
+  onSaved?: (note: Note) => void;
 }
 
 /** Why a suggestion no longer fits the cards (`isSuggestionStale`), as the suffix of its message keys; null when it still does. */
@@ -22654,7 +22662,9 @@ export class VisualAgentMapView extends ItemView {
     /** The research plan's text for this card and the figure names it owns (a planned batch only). */
     plan?: { brief: string; figureNames: readonly string[]; userText?: string },
     /** A card of the fast flow: its brief comes with its stages. */
-    staged?: ResearchStart["staged"]
+    staged?: ResearchStart["staged"],
+    /** A planned batch with a cross proofread: it hears the saved note and starts the charts. */
+    watch?: CardWatch
   ): Promise<"written" | undefined> {
     const note = await this.plugin.repo.readNote(child.path, this.map ?? undefined);
     const outputLanguage = choices.outputLanguage ?? this.batchCardLanguage(languageSource, note);
@@ -22711,7 +22721,8 @@ export class VisualAgentMapView extends ItemView {
       choices.runOnce,
       undefined,
       book?.pipeline,
-      staged
+      staged,
+      watch
     );
     if (!started || !handle) throw new Error(failure ?? t("ui.shallow_research_did_not_start"));
     await handle.finished;
@@ -24431,6 +24442,7 @@ export class VisualAgentMapView extends ItemView {
             choicesFor().researchMode !== "research"
           )
             return;
+          const base = this.planRequestBase(models.includes(current.model) ? current.model : models[0], languageSource);
           flow = new ResearchFlow({
             session,
             batchIds,
@@ -24438,8 +24450,11 @@ export class VisualAgentMapView extends ItemView {
             basisOf: id => this.basisNodes(id).map(node => node.id),
             titleOf,
             ports,
-            base: this.planRequestBase(models.includes(current.model) ? current.model : models[0], languageSource),
-            signal: planSignal
+            base,
+            signal: planSignal,
+            ...(this.plugin.topicRuns.canProofread() && choicesFor().researchDepth !== "fast"
+              ? { cross: this.crossPorts(base.model, batchPaths, outcome => (web.proof ??= []).push(outcome)) }
+              : {})
           });
         };
         const planExtras = nodes.length
@@ -24492,7 +24507,8 @@ export class VisualAgentMapView extends ItemView {
                         const path = batchPaths.get(id);
                         return path ? [path] : [];
                       }),
-                    gate: (child: MapNode) => flow?.gate(child.id)
+                    gate: (child: MapNode) => flow?.gate(child.id),
+                    finish: async () => flow?.finish()
                   }
                 : {})
             }
@@ -24559,7 +24575,8 @@ export class VisualAgentMapView extends ItemView {
                       ...(choices.runOnce ? { runOnce: choices.runOnce } : {}),
                       scope: {
                         ...this.integrationScopeOf(session!, child, batchMap, count => (summaryOnly += count)),
-                        ...(staged ? { staged } : {})
+                        ...(staged ? { staged } : {}),
+                        onSaved: flow?.watch(child.id)?.saved
                       }
                     });
                   const staged = inFlow ? await flow!.parent(child.id, outputLanguage, batchSignal) : undefined;
@@ -24591,7 +24608,8 @@ export class VisualAgentMapView extends ItemView {
                       : singles.has(child.id)
                         ? { brief: singles.get(child.id)!.text, figureNames: singles.get(child.id)!.figureNames }
                         : undefined,
-                    inFlow ? flow!.research(child.id, outputLanguage, presentBrief) : undefined
+                    inFlow ? flow!.research(child.id, outputLanguage, presentBrief) : undefined,
+                    flow?.watch(child.id)
                   );
               } catch (error) {
                 session?.settle(child.id, batchSignal.aborted ? "stopped" : "failed");
@@ -25732,6 +25750,7 @@ export class VisualAgentMapView extends ItemView {
           ],
           t("ui.synthesize_subtopics")
         );
+        scope?.onSaved?.(after);
         await this.hydrate();
         this.render();
       },
@@ -33872,7 +33891,8 @@ export class VisualAgentMapView extends ItemView {
     runOnce?: RunOnceModel,
     steer?: ResearchSteer,
     pipeline?: ResearchStart["pipeline"],
-    staged?: ResearchStart["staged"]
+    staged?: ResearchStart["staged"],
+    watch?: CardWatch
   ): Promise<AgentTaskHandle | null> {
     // The cards as the prompt's tree showed them: a proposal's basis (titles, parents) is what the model saw.
     let shown: PlanNode[] = [];
@@ -33902,7 +33922,7 @@ export class VisualAgentMapView extends ItemView {
         await this.hydrate();
         this.render();
       },
-      onWritten: ({ before, after }) =>
+      onWritten: ({ before, after }) => {
         this.recordNoteWrite(
           node.path,
           before,
@@ -33922,19 +33942,68 @@ export class VisualAgentMapView extends ItemView {
             "titleSuggestion"
           ],
           t("ui.research_task")
-        ),
-      onProofWritten: ({ before, after }) =>
-        this.recordNoteWrite(
-          node.path,
-          before,
-          after,
-          ["summary", "detail", "detailAiHash", "previewSection", "previewInitialized", "previewAutoHash"],
-          t("ui.proof_fix")
-        ),
-      onImageWritten: ({ before, after }) =>
-        this.recordNoteWrite(node.path, before, after, ["detail", "detailAiHash"], t("ui.research_image_undo")),
-      queueCharts: job => this.queueCharts(job)
+        );
+        watch?.saved(after);
+      },
+      onProofWritten: ({ before, after }) => {
+        this.recordProofFix(node.path, before, after);
+        watch?.changed(after);
+      },
+      onImageWritten: ({ before, after }) => {
+        this.recordNoteWrite(node.path, before, after, ["detail", "detailAiHash"], t("ui.research_image_undo"));
+        watch?.changed(after);
+      },
+      queueCharts: job =>
+        watch
+          ? watch.holdCharts((saved, signal) => this.startHeldCharts({ ...job, saved, detail: saved.detail }, signal))
+          : this.queueCharts(job)
     });
+  }
+  private recordProofFix(path: string, before: Note, after: Note): void {
+    this.recordNoteWrite(
+      path,
+      before,
+      after,
+      ["summary", "detail", "detailAiHash", "previewSection", "previewInitialized", "previewAutoHash"],
+      t("ui.proof_fix")
+    );
+  }
+  /** The proofread between the notes of a planned batch, over the run module; each fix is its own undo step. */
+  private crossPorts(
+    model: string,
+    paths: ReadonlyMap<string, string>,
+    report: (outcome: ResearchProofOutcome) => void
+  ): CrossPorts {
+    const runs = this.plugin.topicRuns;
+    const map = this.map ?? undefined;
+    return {
+      ask: (request, signal) => runs.crossProof(request, signal),
+      apply: (id, saved, issue, known, signal) => {
+        const path = paths.get(id)!;
+        return runs.applyCrossFix({
+          path,
+          saved,
+          issue,
+          known,
+          map,
+          origin: this,
+          signal,
+          onWritten: ({ before, after }) => this.recordProofFix(path, before, after)
+        });
+      },
+      show: ids =>
+        runs.showProofreading(
+          ids.map(id => paths.get(id)!),
+          model
+        ),
+      report
+    };
+  }
+  /** Charts that waited for the rest of the batch: none are asked for a note that changed, was locked or has another run on it since. */
+  private async startHeldCharts(job: QueuedCharts, signal: AbortSignal): Promise<void> {
+    const latest = await this.plugin.repo.readNote(job.path, this.map ?? undefined);
+    if (signal.aborted || latest.aiLocked || this.plugin.topicRuns.isBusy(job.path)) return;
+    if (this.chartSnapshot(latest) === this.chartSnapshot(job.saved)) this.queueCharts(job);
   }
 }
 

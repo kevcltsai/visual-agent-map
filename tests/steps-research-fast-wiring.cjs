@@ -6,50 +6,8 @@ const assert = require('node:assert/strict');
 const waits = [], realSetTimeout = global.setTimeout;
 global.setTimeout = (run, ms, ...rest) => { if (ms !== 60_000 && ms !== 120_000) return realSetTimeout(run, ms, ...rest); waits.push(ms); return realSetTimeout(run, 0, ...rest); };
 const { load } = require('./support.cjs');
-const { harness, raHarness, raFinished, goodPlan, reportFig1, allIds, startRaw } = require('./support-research-plan.cjs');
+const { harness, raHarness, raFinished, goodPlan, allIds, startRaw, poll: until, settled, found, figures, answer, fast } = require('./support-research-plan.cjs');
 
-const until = async (check, what = '') => { for (let i = 0; i < 400; i++) { if (check()) return; await new Promise(resolve => setTimeout(resolve, 5)); } throw new Error(`not reached: ${what || check}`); };
-const settled = () => new Promise(resolve => setTimeout(resolve, 15));
-/** A call that waits: `gate.hit` holds the names that arrived; `open(name)` lets one go, `fail(name)` refuses it. `open()` opens everything, now and later. */
-function gates() {
-  const waiting = new Map(), hit = [];
-  let all = false;
-  const wait = (name, signal) => {
-    hit.push(name);
-    if (all) return Promise.resolve();
-    return new Promise((resolve, reject) => {
-      waiting.set(name, { resolve, reject });
-      signal?.addEventListener('abort', () => reject(Object.assign(new Error('Aborted'), { name: 'AbortError' })), { once: true });
-    });
-  };
-  const open = name => { if (name) return waiting.get(name).resolve(); all = true; for (const item of waiting.values()) item.resolve(); };
-  return { hit, wait, open, fail: (name, message = 'boom') => waiting.get(name).reject(new Error(message)) };
-}
-const found = title => ({ text: `FACTS-${title}`, webEvents: [{ method: 'item/completed', params: { item: { id: title } } }] });
-const figures = request => request.plan.figures.filter(item => request.ids.includes(item.owner)).map(item => ({ card: item.owner, name: item.name, value: '77', note: 'n', working: '70+7' }));
-const answer = entry => ({ ...reportFig1(entry), summary: `SUM-${entry.title}`, detail: `NEW-${entry.title}${entry.lookup ? '' : '-PRESENT'}` });
-
-/** A harness with the fast flow; `holds` says which calls wait for the test ('look', 'figures', 'ask'). Kid2 needs Kid1, which owns Fig1. */
-async function fast({ holds = [], make = harness, ask = answer, lookUp, settle, ...rest } = {}) {
-  const look = gates(), fig = gates(), write = gates();
-  if (!holds.includes('look')) look.open();
-  if (!holds.includes('figures')) fig.open();
-  if (!holds.includes('ask')) write.open();
-  const h = await make({
-    plan: goodPlan,
-    lookUp: async (entry, signal) => { await look.wait(entry.title, signal); return lookUp ? lookUp(entry) : found(entry.title); },
-    settle: async (request, signal) => { await fig.wait('figures', signal); return settle ? settle(request) : figures(request); },
-    ask: async (entry, signal) => { await write.wait(entry.lookup ? entry.title : `${entry.title}-PRESENT`, signal); return ask(entry); },
-    ...rest
-  });
-  // The product's mutation queue: one write at a time, so a wait inside a write would hang here as it would there.
-  let queue = Promise.resolve();
-  h.host.mutate = work => { const result = queue.then(work); queue = result.catch(() => {}); return result; };
-  const raw = node => h.app.vault.read(h.app.vault.getAbstractFileByPath(node.path));
-  const note = node => h.repo.readNote(node.path, h.view.map);
-  const finished = () => until(() => h.state()?.status && h.state().status !== 'running', 'the batch ends');
-  return { ...h, finished, look, fig, write, raw, note, start: () => { h.select(allIds(h)); return startRaw(h); } };
-}
 const backups = h => [...h.contents].filter(([path]) => /Backup/i.test(path));
 const steps = h => h.order.filter(item => !item.startsWith('plan'));
 

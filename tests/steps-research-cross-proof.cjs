@@ -1,4 +1,4 @@
-// Fast multi-card research, packet 4: the proofread between the notes of one tree. This part: the step and the rules of one fix.
+// Fast multi-card research, packet 4: the proofread between the notes of one tree. First the step and the rules of one fix, then the real batch.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { load } = require('./support.cjs');
@@ -66,4 +66,248 @@ test('a settled figure a proofread took out of a note is lost, by the card that 
   assert.deepEqual(lost('77 cups', '70 cups'), [['a', 'Cups']]);
   assert.deepEqual(lost('77 cups', '77 cups a day'), []);
   assert.deepEqual(lost('no number', 'still none'), []);
+});
+
+// ---- the batch ----
+const { raHarness, raFinished, notices, allIds, startRaw, poll, settled, gates, answer, fast } = require('./support-research-plan.cjs');
+const READ = 'https://e.org/a';
+const OLD = 'It takes 70 cups a day.', NEW = 'It takes 77 cups a day.';
+const OWN = 'Break-even is 77 cups a day.';
+/** Every note but Kid1's says 70 where the settled figure, in Kid1's own note, is 77. */
+const write = entry => ({ ...answer(entry), detail: `${entry.title === 'Kid1' ? `${OWN} [a](${READ})` : OLD}\n\nMore on ${entry.title}.`, sourceUrls: [READ] });
+/** The reply of the cross proofread for cards by title. */
+const says = (...rows) => input => ({ issues: rows.map(([title, old, next]) => ({ card: `n${input.cards.findIndex(card => card.title === title) + 1}`, old, new: next, why: 'w' })) });
+const bothFixed = says(['Root', OLD, NEW], ['Kid2', OLD, NEW]);
+const takenOut = { proof: { checks: [{ id: 'C1', kind: 'fact', chapter: 2, quote: OWN, verdict: 'problem', problem: 'wrong', fixable: true, why: '', suggestion: 'use 80', sources: [READ] }], prior: [] }, fix: { edits: [{ id: 'C1', chapter: 2, quote: OWN, replacement: 'Break-even is 80 cups a day.' }] } };
+
+/** `fast()` with a proofread port: `h.own` holds the cards' own proofreads (by title), `h.cross` the cross ones ('1', '2', …). */
+async function batch({ hold = [], reply = bothFixed, own = () => undefined, timeoutMs = 60_000, noPort = false, start = {}, ...rest } = {}) {
+  const h = await fast({ ask: write, ...rest });
+  const single = gates(), cross = gates(), sent = [], charts = [];
+  if (!hold.includes('own')) single.open();
+  if (!hold.includes('cross')) cross.open();
+  const run = async (prepared, options, finish) => {
+    const input = prepared.input;
+    if (options.topic.endsWith('cross proofread')) {
+      sent.push({ input: plain(input), options });
+      await cross.wait(String(sent.length), options.signal);
+      return finish(JSON.stringify(await reply(input, options, sent.length)), {});
+    }
+    const fix = options.topic.endsWith('fix');
+    const title = /More on (\w+)\./.exec(input.parts.join('\n'))[1];
+    if (!fix) await single.wait(title, options.signal);
+    return finish(JSON.stringify(own(title)?.[fix ? 'fix' : 'proof'] ?? { checks: [], prior: [] }), {});
+  };
+  if (!noPort) h.host.proofPorts = { aiCalls: () => ({ run }), pageFetch: () => async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: 'page text' }), parseHtml: x => x, timeoutMs: () => timeoutMs };
+  h.view.queueCharts = job => charts.push({ path: job.path, detail: job.detail, saved: job.saved.detail });
+  const live = new Map();
+  h.host.researchProgress = { get: path => live.get(path), begin: (path, id) => live.set(path, { id }), newAttempt() {}, stage: (path, id, stage) => { if (live.get(path)?.id === id) live.get(path).stage = stage; }, preview() {}, markSlow() {}, end: (path, id) => { if (!id || live.get(path)?.id === id) live.delete(path); } };
+  notices.length = 0;
+  const go = () => { h.select(allIds(h)); return startRaw(h, start); };
+  const files = () => Promise.all([h.root, ...h.kids].map(h.raw));
+  const saved = async () => { for (const text of await files()) if (!/More on/.test(text)) return false; return true; };
+  return { ...h, start: go, own: single, cross, sent, charts, live, files, saved, done: async () => { await h.finished(); await settled(); } };
+}
+const line = () => notices.find(item => /Proofread|not proofread/i.test(item)) ?? '';
+const allSaved = async h => { for (let i = 0; i < 400 && !(await h.saved()); i++) await new Promise(resolve => setTimeout(resolve, 5)); assert.ok(await h.saved(), 'every note is saved'); };
+
+test('1: asked right after the last save while the cards\' own proofreads still run; applied after their fixes and the picture search', async () => {
+  const h = await batch({ hold: ['own', 'cross'], start: { imagesRequired: true }, own: title => (title === 'Kid2' ? { proof: { checks: [{ id: 'C1', kind: 'fluency', chapter: 2, quote: 'More on Kid2.', verdict: 'problem', problem: 'p', fixable: true, why: '', suggestion: 'shorter', sources: [] }], prior: [] }, fix: { edits: [{ id: 'C1', chapter: 2, quote: 'More on Kid2.', replacement: 'Yet more on Kid2.' }] } } : undefined) });
+  const image = gates();
+  h.host.imagePorts = { search: async (_query, _model, signal) => { await image.wait(String(image.hit.length), signal); return []; }, probe: async items => items, timeoutMs: () => 60_000 };
+  const run = h.start();
+  await poll(() => h.sent.length === 1, 'the cross proofread is asked');
+  assert.deepEqual([...h.own.hit].sort(), ['Kid1', 'Kid2'], 'both own proofreads are still held');
+  assert.deepEqual(h.sent[0].input.cards.map(card => card.title), ['Root', 'Kid1', 'Kid2']);
+  assert.deepEqual(h.sent[0].input.cards.map(card => card.parentId), [null, h.root.id, h.root.id]);
+  assert.deepEqual(h.sent[0].input.figures, [{ card: h.kids[0].id, name: 'Fig1', value: '77', note: 'n' }]);
+  h.cross.open(); await settled();
+  assert.match(await h.raw(h.root), /takes 70/, 'the reply waits for the runs');
+  h.own.open();
+  await poll(() => image.hit.length === 2, 'the picture searches');
+  await settled();
+  assert.match(await h.raw(h.kids[1]), /Yet more on Kid2/);
+  assert.match(await h.raw(h.root), /takes 70/, 'and for the picture searches');
+  image.open();
+  await run; await h.done();
+  for (const node of [h.root, h.kids[1]]) assert.match(await h.raw(node), /takes 77/);
+  assert.match(await h.raw(h.kids[1]), /Yet more on Kid2/, 'the card\'s own fix is kept');
+  assert.equal(h.sent.length, 1);
+  assert.match(line(), /3 fixed/);
+});
+
+for (const [name, change] of [
+  ['edited by the user', h => h.repo.updateNote(h.kids[1].path, { detail: `${OLD}\n\nMy own words. More on Kid2.` })],
+  ['locked', h => h.repo.writeAiLocked(h.kids[1].path, true)],
+  ['in another AI run', h => { assert.ok(h.host.topicRuns.begin(h.kids[1].path, 'research')); }],
+  ['in another AI task', h => { h.host.topicRuns.registerTask(h.kids[1].path, new AbortController()); }]
+])
+  test(`2: a note ${name} is not written; the others are`, async () => {
+    const h = await batch({ hold: ['cross'] });
+    const run = h.start();
+    await poll(() => h.sent.length === 1); await allSaved(h);
+    await poll(() => !h.state().runningPaths.length, 'the runs are over');
+    await change(h);
+    const before = await h.raw(h.kids[1]);
+    h.cross.open(); await run; await h.done();
+    assert.equal(await h.raw(h.kids[1]), before);
+    assert.match(await h.raw(h.root), /takes 77/);
+    assert.match(line(), /1 fixed, 1 possible problems left unchanged/);
+  });
+
+test('3: the parent is fixed too; one fix of several is undone and redone alone', async () => {
+  const h = await batch({ reply: says(['Root', OLD, NEW], ['Root', 'More on Root.', 'More about Root.'], ['Kid2', OLD, NEW]) });
+  const steps = [];
+  const record = h.view.recordNoteWrite.bind(h.view);
+  h.view.recordNoteWrite = (path, before, after, fields, label) => { steps.push([path, label]); return record(path, before, after, fields, label); };
+  await h.start(); await h.done();
+  const fixes = steps.slice(3);
+  assert.deepEqual(fixes.map(item => item[1]), Array(3).fill('Proofread fixes'));
+  assert.equal(fixes.filter(item => item[0] === h.root.path).length, 2);
+  // Undo and redo are writes: only the time of the last change differs.
+  const texts = async () => (await h.files()).map(text => text.replace(/^updated: .*$/m, ''));
+  const after = await texts();
+  await h.view.history.undo().undo();
+  const undone = await texts();
+  assert.equal(undone.filter((text, index) => text !== after[index]).length, 1, 'one note went back');
+  assert.match(undone[0], /takes 77[^]*More on Root\./, 'the first fix of the parent stays when its second is undone');
+  await h.view.history.redo().redo();
+  assert.deepEqual(await texts(), after);
+  for (let i = 0; i < 3; i++) await h.view.history.undo().undo();
+  for (const text of [await h.raw(h.root), await h.raw(h.kids[1])]) assert.match(text, /takes 70/);
+  for (let i = 0; i < 3; i++) await h.view.history.redo().redo();
+  assert.deepEqual(await texts(), after);
+});
+
+test('4: the charts start after the cross proofread, from the fixed text; the cards show the proofread and the batch runs until then', async () => {
+  const h = await batch({ hold: ['cross'] });
+  const run = h.start();
+  await poll(() => h.sent.length === 1); await allSaved(h);
+  await poll(() => h.live.size === 3 && !h.state().runningPaths.length, 'the cards are shown as proofread');
+  assert.deepEqual([...h.live.values()].map(item => item.stage), ['proof', 'proof', 'proof']);
+  assert.equal(h.state().status, 'running');
+  assert.equal(h.charts.length, 0);
+  h.cross.open(); await run; await h.done();
+  assert.equal(h.live.size, 0);
+  assert.deepEqual(h.charts.map(job => job.path), h.kids.map(kid => kid.path), 'the cards that have charts today');
+  assert.match(h.charts[1].detail, /takes 77/);
+  assert.ok(h.charts.every(job => job.detail === job.saved));
+});
+
+test('4: the charts still start when the cross proofread is not made, fails or has one note only, and not for a note locked or edited since', async () => {
+  const failing = entry => { if (entry.title !== 'Kid1') throw new Error('broke'); return write(entry); };
+  for (const [name, options, calls, want] of [
+    ['no port', { noPort: true }, 0, 2],
+    ['failed', { reply: () => { throw new Error('boom'); } }, 1, 2],
+    ['one note', { ask: failing }, 0, 1],
+    ['present order', { lookUp: () => { throw new Error('no web'); } }, 1, 2]
+  ]) {
+    const h = await batch(options);
+    await h.start(); await h.done();
+    assert.equal(h.sent.length, calls, name);
+    assert.equal(h.charts.length, want, name);
+  }
+  const h = await batch({ hold: ['cross'] });
+  const run = h.start();
+  await poll(() => h.sent.length === 1); await allSaved(h);
+  await poll(() => !h.state().runningPaths.length);
+  await h.repo.writeAiLocked(h.kids[0].path, true);
+  h.cross.open(); await run; await h.done();
+  assert.deepEqual(h.charts.map(job => job.path), [h.kids[1].path]);
+});
+
+test('5: a failure, a time limit, a reply of no use or too much text: the notes stay as they are, it is said, and it is asked once', async () => {
+  const late = (_input, options) => new Promise((_, reject) => options.signal.addEventListener('abort', () => reject(new Error('aborted'))));
+  const long = entry => ({ ...write(entry), detail: `${write(entry).detail}\n\n${'Plain words here. '.repeat(60_000)}` });
+  for (const [name, options, calls] of [
+    ['failed', { reply: () => { throw new Error('boom'); } }, 1],
+    ['overloaded', { reply: () => { throw new Error('API Error: 529 Overloaded'); } }, 1],
+    ['timeout', { reply: late, timeoutMs: 300 }, 1],
+    ['bad reply', { reply: () => ({ nothing: true }) }, 1],
+    ['too long', { ask: long }, 0]
+  ]) {
+    const h = await batch({ hold: name === 'too long' ? [] : ['cross'], ...options });
+    const run = h.start();
+    await poll(() => h.state()?.runningPaths.length === 0 && h.state().completed === 3, name);
+    const before = await h.files();
+    h.cross.open(); await run; await h.done();
+    assert.deepEqual(await h.files(), before, name);
+    assert.equal(h.sent.length, calls, name);
+    assert.match(line(), /cards were not proofread/, name);
+    assert.doesNotMatch(line(), /no problems found/, name);
+    assert.equal(h.state().succeeded, 3, name);
+    assert.equal(h.charts.length, 2, name);
+  }
+});
+
+test('6: a settled figure that a card\'s own proofread takes out makes the reply stale: asked once more with the new text, never twice', async () => {
+  const h = await batch({ hold: ['own', 'cross'], own: title => (title === 'Kid1' ? takenOut : undefined), reply: (input, _options, nth) => (nth === 1 ? bothFixed(input) : says(['Kid2', OLD, 'It takes 80 cups a day.'])(input)) });
+  const run = h.start();
+  await poll(() => h.sent.length === 1);
+  assert.equal(h.sent[0].input.figures.length, 1);
+  h.cross.open('1'); h.own.open();
+  await poll(() => h.sent.length === 2, 'asked again');
+  assert.match(h.sent[1].input.cards[1].detail, /80 cups/);
+  assert.deepEqual(h.sent[1].input.figures, [], 'its owner lost it: it is settled no more');
+  h.cross.open(); await run; await h.done();
+  assert.equal(h.sent.length, 2);
+  assert.match(await h.raw(h.kids[1]), /takes 80/);
+  assert.match(await h.raw(h.root), /takes 70/, 'nothing of the stale reply is written');
+  // The fix was there before the question: one question is enough.
+  const e = await batch({ holds: ['ask'], own: title => (title === 'Kid1' ? takenOut : undefined), reply: says() });
+  const second = e.start();
+  await poll(() => e.write.hit.length === 3);
+  e.write.open('Kid1');
+  for (let i = 0; i < 400 && !/80 cups/.test(await e.raw(e.kids[0])); i++) await settled();
+  e.write.open(); await second; await e.done();
+  assert.equal(e.sent.length, 1);
+  assert.deepEqual(e.sent[0].input.figures, []);
+});
+
+for (const when of ['while the cards still run', 'after the runs'])
+  test(`7: the batch stopped during the cross proofread, ${when}: nothing is written, no chart starts, the saved notes are successes`, async () => {
+    const h = await batch({ hold: when === 'after the runs' ? ['cross'] : ['cross', 'own'] });
+    const run = h.start();
+    await poll(() => h.sent.length === 1); await allSaved(h);
+    if (when === 'after the runs') await poll(() => h.live.size === 3 && !h.state().runningPaths.length);
+    const before = await h.files();
+    h.view.stopMultiResearch();
+    await run; await h.done();
+    assert.ok(h.sent[0].options.signal.aborted);
+    h.cross.open(); h.own.open(); await settled();
+    assert.equal(h.state().status, 'stopped');
+    assert.equal(h.state().succeeded, 3);
+    assert.deepEqual(await h.files(), before);
+    assert.equal(h.charts.length, 0);
+    assert.equal(h.live.size, 0);
+    assert.doesNotMatch(line(), /no problems found/);
+    // Another research of one card afterwards is an ordinary one: its charts start at once.
+    h.select([h.kids[1].id]); await startRaw(h); await h.done();
+    assert.equal(h.sent.length, 1);
+    assert.deepEqual(h.charts.map(job => job.path), [h.kids[1].path]);
+  });
+
+test('8: Quick, 13 cards, a batch without a plan and one card make no cross call, and their charts start without waiting', async () => {
+  for (const [name, options, pick] of [
+    ['quick', { start: { researchDepth: 'fast' } }, allIds],
+    ['13 cards', { children: 12 }, allIds],
+    ['no plan (a tree each)', { extraTree: true }, h => [h.kids[0].id, h.other.id]],
+    ['one card', {}, h => [h.kids[0].id]]
+  ]) {
+    const h = await batch(options);
+    h.select(pick(h)); await startRaw(h, options.start); await h.done();
+    assert.equal(h.sent.length, 0, name);
+    assert.ok(h.state().succeeded >= 1 && h.state().succeeded === h.state().total, name);
+    assert.ok(h.charts.length >= 1, name);
+  }
+});
+
+test('research all: the parent is integrated from the lower cards as the cross proofread left them', async () => {
+  const h = await batch({ make: raHarness, children: 3, reply: says(['Kid2', OLD, NEW]) });
+  await h.view.startResearchAll(); await raFinished(h);
+  await poll(() => h.asks.some(item => item.title === 'Root'), 'the parent');
+  assert.equal(h.sent.length, 1);
+  assert.deepEqual(h.sent[0].input.cards.map(card => card.title), ['Kid1', 'Kid2', 'Kid3']);
+  const read = h.asks.find(item => item.title === 'Root').groups.flatMap(group => group.documents.map(doc => doc.content)).join('\n');
+  assert.match(read, /takes 77/);
 });

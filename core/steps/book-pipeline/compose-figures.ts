@@ -442,17 +442,29 @@ export function footnoteDefinitions(text: string): string[] {
   return out;
 }
 
+/** A source mark in running text: a footnote (`[^n]`) or a number of the source list (`[4]`), not a link's words. */
+const SOURCE_MARK = /\[\^[^\]\s]+\]|\[\d{1,2}\](?![([:])/g;
+const sourceMarks = (text: string): string[] => text.match(SOURCE_MARK) ?? [];
+
 /**
- * The block's text with the footnote marks of its draft section: shortening drops them, and a definition no mark points to is not shown in
- * the ebook, so the chapter would lose its sources. The marks the text does not have go after its last word, in the draft's order.
+ * The block's text with the source marks of its draft section: shortening drops them, so a claim would stand without its source (and a
+ * footnote definition no mark points to is not shown in the ebook). The marks the text does not have go after its last word, in the draft's order.
  */
-function withFootnotes(text: string, raw: string): string {
+function withSourceMarks(text: string, raw: string): string {
+  let open = "";
   const cited = raw
     .split("\n")
-    .map(line => line.replace(FOOTNOTE_DEFINITION, ""))
+    .filter(line => {
+      const fence = FENCE.exec(line)?.[1][0];
+      if (!fence) return !open;
+      if (!open) open = fence;
+      else if (open === fence) open = "";
+      return false;
+    })
+    .map(line => line.replace(FOOTNOTE_DEFINITION, "").replace(/(`+)(?!`).+?(?<!`)\1(?!`)/g, ""))
     .join("\n");
-  const kept = new Set(footnotes(text));
-  const lost = [...new Set(footnotes(cited))].filter(mark => !kept.has(mark)).join("");
+  const kept = new Set(sourceMarks(text));
+  const lost = [...new Set(sourceMarks(cited))].filter(mark => !kept.has(mark)).join("");
   if (!lost) return text;
   // After a table or a code block a mark on the last line would break it.
   return /(?:\||`{3,}|~{3,})\s*$/.test(text) ? `${text}\n\n${lost}` : `${text}${lost}`;
@@ -478,7 +490,7 @@ export function assembleComposed(
     return [
       section.heading ? section.raw.split("\n", 1)[0].trimEnd() : "",
       `〔圖位 ${block.slot}〕`,
-      withFootnotes(block.text, section.raw),
+      withSourceMarks(block.text, section.raw),
       ...kept
     ]
       .filter(Boolean)

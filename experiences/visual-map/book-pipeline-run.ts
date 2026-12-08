@@ -1210,9 +1210,9 @@ const ANCHOR =
 /** The inline code spans of a line (a backtick run to the same run), as start and end. */
 const codeSpans = (line: string): Array<[number, number]> =>
   [...line.matchAll(/(`+)(?!`).+?(?<!`)\1(?!`)/g)].map(m => [m.index, m.index + m[0].length]);
-/** An https address in angle brackets (`<https://…>`), not the target of a link (`](<…>)`) or a definition (`]: <…>`) and not escaped. */
 /** A link whose text is in double brackets, `[[text]](https://…)` (a note link to Obsidian): the address has no space, `<`, `>` or quote, one level of parentheses at most. */
 const DOUBLE_BRACKET_LINK = /\[\[([^[\]\n]+)\]\]\((https:\/\/(?:[^()\s<>"]|\([^()\s<>"]*\))+)\)/gi;
+/** An https address in angle brackets (`<https://…>`), not the target of a link (`](<…>)`) or a definition (`]: <…>`) and not escaped. */
 const AUTOLINK = /(?<!\]\(|\]:[ \t]*|\\)<(https:\/\/[^<>\s"'`]+)>/gi;
 /**
  * R1-6: the body (after the frontmatter) with every strict https anchor (and every {@link AUTOLINK}) written as the markdown link `[text](href)`: the address
@@ -6637,7 +6637,7 @@ export class BookPipelineRuns {
       const body = chapterBody(merged.detail);
       const pictures = new Set(bodyImageUrls(`\n${body}`));
       const unit = lengthRange(settings.length)?.unit ?? unitForLanguage(drive.config.language);
-      const floor = damageGuard(oldBody, unit, now ? { max: now.max } : undefined).min;
+      const floor = damageGuard(lengthBody(oldBody, leafKind), unit, now ? { max: now.max } : undefined).min;
       if (
         bodyImageUrls(`\n${oldBody}`).some(url => !pictures.has(url)) ||
         chapterLength(lengthBody(body, leafKind), unit) < floor ||

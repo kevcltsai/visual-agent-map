@@ -638,7 +638,7 @@ test('figure guard in the author redo: a correction that changes a caption or a 
 });
 
 test('figure guard in the author redo: a correction that only changes the prose beside a figure goes through with the figures untouched', async () => {
-  const r = await redoRun(() => replaceBlock(FENCE_PROSE, '調整往往不足，所以起點留下痕跡，這一點在多次實驗裡都看得到。'));
+  const r = await redoRun(() => replaceBlock(FENCE_PROSE, '調整往往不足，所以起點留下痕跡。'));
   await run(r);
   const detail = await detailA(r);
   assert.ok(detail.includes('調整往往不足') && !detail.includes(FENCE_PROSE), detail);
@@ -1104,6 +1104,12 @@ test('assemble: the footnote marks of a replaced section stay with its block, on
   assert.ok(!/\[\^z\](?!:)/.test(out), out);
   assert.equal(out.split('[^x]: ').length, 2, out);
   assert.ok(compose.assembleComposed(sections, block('| a |\n|---|\n| 1 |')).includes('| 1 |\n\n[^x][^y]'));
+});
+
+test('assemble: the numbered source marks of a replaced section stay with its block; a link, code and a fence are not marks', () => {
+  const raw = '### A\n\n第一句 [1][4]。[2](https://x.example/1) 用 `[^0-9]` 與 `[7]`。\n\n```\na[8]\n```\n\n第二句 [4]。';
+  const out = compose.assembleComposed([{ heading: 'A', raw, text: raw }], [{ section: 0, text: '短文 [1]。', slot: 1, title: 't', body: 'b' }]);
+  assert.ok(out.endsWith('短文 [1]。[4]'), out);
 });
 
 test('compose schema: the text may be as long as the length asked for (an English chapter without headings, 300 words)', () => {

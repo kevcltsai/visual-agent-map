@@ -119,6 +119,11 @@ test('chapterSources reads a Sources section under any heading level, as dashes,
   assert.deepEqual(plain(core.chapterSources(detail).map(s => s.url)), ['https://a.example/1', 'https://b.example/2', 'https://c.example/3', 'https://d.example/4']);
 });
 
+test('chapterSources reads every Sources section (a content section of that name comes first) and skips a numbered picture credit', () => {
+  const detail = ['### 來源', '', '這個詞的來源。', '', '## 來源', '1. [A](https://a.example/1)', '2. 圖「X」：commons（[連結](https://commons.wikimedia.org/wiki/File:X.jpg)）'].join('\n');
+  assert.deepEqual(plain(core.chapterSources(detail).map(s => s.url)), ['https://a.example/1']);
+});
+
 test('chapterSources reads the shape live chapters have: text links in the body and link lines of the Sources section, not picture credits', () => {
   const detail = ['## 詳細內容', '種子可以直接播種（[OSU 推廣單位](https://extension.oregonstate.edu/a)）。', '', '![圖](https://upload.wikimedia.org/x.png)', '圖說（[內嵌圖說連結](https://commons.wikimedia.org/c)）', '', '## 來源', '', '- 圖「Soil」：commons.wikimedia.org · 作者 X（[連結](https://commons.wikimedia.org/wiki/File:Soil.jpg)）', '- [VT 日照建議](https://pubs.ext.vt.edu/426/426-336.html)', '- [重複](https://extension.oregonstate.edu/a)', '- [不安全](http://insecure.example/x)', '', '> [!vam-book]- 研究備註', '> - [不算](https://hidden.example/y)'].join('\n');
   assert.deepEqual(plain(core.chapterSources(detail).map(s => s.url)), ['https://extension.oregonstate.edu/a', 'https://pubs.ext.vt.edu/426/426-336.html']);

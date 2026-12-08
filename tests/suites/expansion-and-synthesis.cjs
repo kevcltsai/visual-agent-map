@@ -2577,7 +2577,7 @@ integrationTest('D-2026-12-02: expansion subtopic research always has the web av
   assert.equal(stored.researchMode, 'research', 'the child note starts in web mode'); assert.equal('researchDepth' in stored, false);
   await view.startShallowResearch(parent, children, dialog);
   await until(() => plugin.expansionBatches.get(parent.path).status !== 'running');
-  assert.deepEqual(plain(runs), [{ researchMode: 'research', researchDepth: 'normal', visualMode: 'on', mapAiMode: 'standard', addCharts: true }], 'the subtopic research follows the depth, find-images and diagrams settings like every research');
+  assert.deepEqual(plain(runs), [{ researchMode: 'research', researchDepth: 'fast', visualMode: 'on', mapAiMode: 'standard', addCharts: false }], 'the subtopic research is always the brief overview (no diagram call) and follows the find-images setting');
   runs.length = 0;
   const fast = { ...aiModeOptions(true, true, 'fast'), referenceGroups: [], shallowResearch: true, outputLanguage: 'en' };
   const second = await view.createChildBatch(parent, [{ title: 'Two', task: 'Why two?', contribution: '' }], fast);
@@ -2746,8 +2746,8 @@ test('S5: the card preview is not a live region and the throttle keeps updates t
   assert.equal(walk(card).some(e => e.live || e.role), false, 'the preview adds no aria-live or role attributes');
 });
 
-integrationTest('L4 (D-2026-12-02): startShallowResearch follows the research depth for charts: fast adds no chart job, normal and deep do; the web is optional in every case', async () => {
-  for (const [depth, expected] of [['fast', false], ['normal', true], ['deep', true]]) {
+integrationTest('L4 (D-2026-12-02): startShallowResearch is always the brief overview whatever depth it is handed: no chart job; the web is optional in every case', async () => {
+  for (const [depth, expected] of [['fast', false], ['normal', false], ['deep', false]]) {
     const h = await templateHarness({ language: 'en', reply: () => ({ summary: 'Sum', detail: 'Body paragraph.', visualReferences: [], suggestions: [] }) });
     const child = await h.repo.createNote('Child', 'model-a', h.doc, h.mapPath, 'workspace', h.topic.id);
     await h.repo.updateNote(child.path, { prompt: 'Research the child' });
@@ -3520,4 +3520,35 @@ integrationTest('final question N2: a child whose research failed but whose earl
   };
   assert.doesNotMatch(await run('Earlier finding.'), /placeholder summary/, 'real content is not labelled a placeholder');
   assert.match(await run(''), /\[unresearched\] placeholder summary, not researched/, 'an empty detail still is');
+});
+
+integrationTest('overview research (research-overview): a brief run marks the note in the same write, a standard run removes the mark and keeps the other frontmatter', async () => {
+  const { repo, app } = fixture(), n = await topicNote(repo, 'Overview card');
+  await repo.updateNote(n.path, { prompt: 'Research' });
+  const seen = [];
+  const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian }); let view;
+  const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, activeTasks: new Map(), pendingSuggestions: new Map(),
+    askModel: async context => { seen.push(context.researchDepth); return { summary: 'Researched', detail: 'Result body', suggestions: [], visualReferences: [] }; },
+    mutate: async work => work(), views: () => [view] };
+  view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = 'Map.md'; view.map = map([n]); view.render = () => {}; view.hydrate = async () => {};
+  const raw = () => app.vault.read(app.vault.getAbstractFileByPath(n.path));
+  await view.runAgent(n, undefined, undefined, { task: 'Research it', researchDepth: 'fast' });
+  assert.equal((await repo.readNote(n.path)).researchOverview, true); assert.match(await raw(), /research-overview: true/);
+  await view.runAgent(n, undefined, undefined, { task: 'Research it', researchDepth: 'normal' });
+  assert.equal('researchOverview' in (await repo.readNote(n.path)), false); assert.doesNotMatch(await raw(), /research-overview/);
+  assert.deepEqual(seen, ['fast', 'normal']);
+});
+integrationTest('expanded subtopics get the overview whatever the default depth, and the settings carry no depth', async () => {
+  const { repo, app } = fixture(), parent = await topicNote(repo, 'Parent', 'model-a');
+  const mapPath = 'Agent Workspace/Topics/map-a/Map.md', mapDoc = map([parent]); mapDoc.id = 'map-a';
+  await app.vault.create(mapPath, core.serializeMap(mapDoc));
+  const depths = [];
+  const plugin = withExpansionCoordinator({ repo, settings: { ...DEFAULT_SETTINGS, researchDepth: 'deep' }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, pendingSuggestions: new Map(), pendingResearchOptions: new Map(), rebuildDerivedData: async () => {}, mutate: async work => work(), views: () => [], recordFailure: (_c, e) => e.message });
+  const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
+  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.hydrate = async () => {};
+  researchSeam(view).run = async (child, _done, _failed, options, accepted) => { depths.push(options.researchDepth); accepted?.(); return { finished: Promise.resolve() }; };
+  const children = await view.createChildBatch(parent, [{ title: 'First', task: 'Research first', contribution: '' }], { researchMode: 'research', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] });
+  await view.startShallowResearch(parent, children, { ...view.modeOptions(), referenceGroups: [] });
+  await until(() => plugin.expansionBatches.get(parent.path).status !== 'running');
+  assert.deepEqual(depths, ['fast']);
 });

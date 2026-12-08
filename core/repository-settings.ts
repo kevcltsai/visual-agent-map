@@ -1,5 +1,5 @@
 import type { UiLanguage } from "../i18n";
-import type { ReasoningLevel, ResearchDepth } from "../ai/types";
+import type { ReasoningLevel } from "../ai/types";
 import { FALLBACK_MODEL } from "../ai/model-resolution";
 import type { PromptPreset } from "../ai/prompt-presets";
 import type { StyleKind } from "../ai/note-style-recipe";
@@ -11,7 +11,6 @@ import { clampMapChatWidth, MAP_CHAT_WIDTH_DEFAULT } from "./map-chat-layout";
 export const AI_TASK_TIMEOUT_CHOICES = [3, 5, 10, 20, 30] as const;
 /** Choices of the "most AI calls in one automatic run" setting (map chat auto-apply, picture-book floor). */
 export const MAX_AUTO_CALLS_CHOICES = [100, 300, 600, 1000] as const;
-export const RESEARCH_DEPTH_CHOICES = ["fast", "normal", "deep"] as const;
 
 /** Reading sizes of a VAM note (the "Aa" view action): a factor on the note text size; 1 is the default. */
 export const READING_SCALES = [0.9, 1, 1.15, 1.3] as const;
@@ -84,7 +83,6 @@ export interface Settings {
   /** Wall-clock limit for one AI task that sets no limit of its own (map chat, topic chat, …): one of AI_TASK_TIMEOUT_CHOICES minutes. */
   aiTaskTimeoutMinutes: number;
   /** How deep every research goes: fast (brief), normal (standard), deep (in-depth). Default normal. */
-  researchDepth: ResearchDepth;
   /** Default of the "short research for new subtopics" box in the expand and outline-import windows (a run can still change it). Off by default. */
   autoShortResearch: boolean;
   /** The most AI calls one automatic run may use: one of MAX_AUTO_CALLS_CHOICES (map chat auto-apply segment, floor of a picture book's call cap). */
@@ -149,7 +147,6 @@ export const DEFAULT_SETTINGS: Settings = {
   cliReasoning: "low",
   treeReasoning: "low",
   aiTaskTimeoutMinutes: 3,
-  researchDepth: "normal",
   autoShortResearch: false,
   maxAutoCalls: 300,
   readingScale: 1,

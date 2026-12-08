@@ -2360,6 +2360,8 @@ export class TopicRuns {
             status: "completed",
             // The topic remembers the mode of its latest research (Quick is stored as local).
             ...(context.researchMode ? { researchMode: context.researchMode } : {}),
+            // A brief (overview) research marks its note; a standard one removes the mark, in this same write.
+            researchOverview: context.researchDepth === "fast",
             // A Standard research that retrieved from the web records when (only that key; the URLs are not stored).
             ...(result.retrievals ? { researchRetrievedAt: new Date().toISOString() } : {}),
             ...(mode === "top" ? { detailFormatIssues: [] } : formatIssuesPatch(result.formatIssues, language)),

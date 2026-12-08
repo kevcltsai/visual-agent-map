@@ -2914,7 +2914,7 @@ export const zhCN: Record<TranslationKey, string> = {
     "每次研究都会上网找图放进笔记；没有图的卡片最多多一次 AI 调用再找一次。关闭就不找。对话里的要求可以只改变这一次。",
   "ui.settings_find_images_cost": "搜索变多、时间较长",
   "ui.settings_quality_note":
-    "“全部开／全部关”会一起切换找图、找视频、图表、新子议题简要研究、写内容的推理等级和研究深度；模型、画树与地图对话的推理等级、时间上限和调用次数上限按你的选择，不受影响。",
+    "“全部开／全部关”会一起切换找图、找视频、图表、新子议题简要研究和写内容的推理等级；模型、画树与地图对话的推理等级、时间上限和调用次数上限按你的选择，不受影响。",
   "ui.settings_tree_model_name": "画树与地图对话：模型",
   "ui.settings_tree_model_desc": "展开、AI 探索、生成大纲和地图对话都用这个。快速（自动）会用你当前供应商的快速模型。",
   "ui.settings_tree_model_auto": "快速（自动）",
@@ -2926,13 +2926,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.settings_find_videos_desc":
     "每次研究都会上网找能帮助理解的 YouTube 视频放进笔记，只放真的打开过、能播放的视频；关闭就不找。对话里的要求可以只改变这一次。",
   "ui.settings_find_videos_cost": "搜索变多、时间较长",
-  "ui.settings_research_depth_name": "研究深度",
-  "ui.settings_research_depth_desc":
-    "简要：直接写。标准：先想大纲再写，另一个 AI 校对，有问题才修。深入：同样步骤，查得更多。",
-  "ui.settings_research_depth_cost": "标准与深入每张卡多 1–2 次 AI 调用",
-  "ui.settings_research_depth_fast": "简要",
-  "ui.settings_research_depth_normal": "标准",
-  "ui.settings_research_depth_deep": "深入",
   "ui.settings_auto_short_research_name": "新增子议题后自动做简要研究",
   "ui.settings_auto_short_research_desc":
     "展开议题或导入大纲后，逐一替新议题做一次简短研究。这是那些对话框里勾选框的起始值，单次仍可更改。",

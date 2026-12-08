@@ -3,7 +3,6 @@ import { SUPPORTED_LANGUAGES, t, type TranslationKey } from "../i18n";
 import { normalizeReasoningLevel } from "../repository";
 import { modelDiscoverySummary, syncModelSelect } from "../core/model-discovery";
 import { AI_TASK_TIMEOUT_CHOICES, MAX_AUTO_CALLS_CHOICES } from "../core/repository-settings";
-import type { ResearchDepth } from "../ai/types";
 import { clampPreviewScale } from "./preview-utils";
 import { App, Modal, normalizePath, PluginSettingTab, Setting } from "obsidian";
 import type { SettingDefinition, SettingDefinitionGroup, SettingDefinitionItem, SettingDefinitionPage } from "obsidian";
@@ -1075,28 +1074,6 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
             }
           },
           {
-            name: t("ui.settings_research_depth_name"),
-            render: setting => {
-              setting
-                .setName(t("ui.settings_research_depth_name"))
-                .setDesc(t("ui.settings_research_depth_desc"))
-                .addDropdown(dropdown => {
-                  dropdown
-                    .addOptions({
-                      fast: t("ui.settings_research_depth_fast"),
-                      normal: t("ui.settings_research_depth_normal"),
-                      deep: t("ui.settings_research_depth_deep")
-                    })
-                    .setValue(this.plugin.settings.researchDepth)
-                    .onChange(async value => {
-                      this.plugin.settings.researchDepth = value as ResearchDepth;
-                      await this.plugin.saveSettings();
-                    });
-                });
-              setting.descEl.createDiv({ cls: "vam-setting-cost", text: t("ui.settings_research_depth_cost") });
-            }
-          },
-          {
             name: t("ui.settings_auto_short_research_name"),
             render: setting => {
               setting
@@ -1336,13 +1313,12 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
       }
     };
   }
-  /** "All on" / "All off" of the quality, time and usage group: find images, find videos, diagrams, short research of new subtopics, reasoning level and research depth together; model, time limit and call limit stay. */
+  /** "All on" / "All off" of the quality, time and usage group: find images, find videos, diagrams, short research of new subtopics and reasoning level together; model, time limit and call limit stay. */
   async setQualityPreset(on: boolean): Promise<void> {
     this.plugin.settings.mapChatFindImages = on;
     this.plugin.settings.findVideos = on;
     this.plugin.settings.addDiagramsAfterResearch = on;
     this.plugin.settings.cliReasoning = on ? "high" : "low";
-    this.plugin.settings.researchDepth = on ? "deep" : "fast";
     this.plugin.settings.autoShortResearch = on;
     this.plugin.rereadAllViews();
     await this.plugin.saveSettings();

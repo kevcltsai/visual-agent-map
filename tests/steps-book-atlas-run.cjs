@@ -183,27 +183,46 @@ test('atlas: the order of calls is search, sheet, arrange, author; the pictures 
   assert.deepEqual(plain(parseImageSlots(prompt).map(s => s.explains)), [5, 4, 3, 2, 1].map(n => `shows ChapA ${n}`));
 });
 
+const firstInput = (r, i) => r.inputs.find(x => x.nodeId === r.nodes[i].id);
 const issueOf = async (r, i) => (await r.note(i)).pipelineIssue ?? '';
 const SHORT = /images:under/;
 
-test('atlas: 5, 3 and 2 pictures found: 5 are all placed with no picture notice; 3 go through the sheet and show the shortfall notice; 2 skip the sheet and are written in the plan order with the notice', async () => {
+test('atlas: 5, 1 and 0 pictures found: 5 and 1 go through the sheet and show no picture notice (one picture is enough); 0 skips the sheet and is written in the plan order with the shortfall notice', async () => {
   const five = await atlasRig({ wants: { ChapA: [1, 2, 3, 4, 5], ChapB: [] } });
   await run(five);
   assert.equal(worksIn((await five.note(1)).detail).length, 5);
   assert.ok(!SHORT.test(await issueOf(five, 1)), await issueOf(five, 1));
-  const three = await atlasRig({ wants: { ChapA: [1, 2, 3], ChapB: [] } });
-  await run(three);
-  assert.equal(three.sheets.length, 1); assert.equal(three.sheets[0].length, 3);
-  assert.deepEqual(worksIn((await three.note(1)).detail), [3, 2, 1]);
-  assert.match(await issueOf(three, 1), /images:under:3:5/);
-  const two = await atlasRig({ wants: { ChapA: [1, 2], ChapB: [] } });
-  await run(two);
-  assert.ok(!two.order.includes('sheet') && !two.order.includes('arrange:ChapA') && !two.order.includes('fetch'), two.order.join());
-  assert.deepEqual(worksIn((await two.note(1)).detail), [1, 2]);
-  assert.match(await issueOf(two, 1), /images:under:2:5/);
-  assert.deepEqual(plain(parseImageSlots((await two.note(1)).prompt).map(s => s.explains)), [1, 2, 3, 4, 5].map(n => `plan line ${n}`), 'a short chapter keeps the owner\'s whole image plan (review B2, owner decision)');
-  assert.equal(stageOf(two.raw(1)) === 'pending', false, 'the chapter is never stopped for lack of pictures');
-  assert.ok(two.stat.logs.some(l => /atlas_arranged/.test(l) && /few_found/.test(l)));
+  const one = await atlasRig({ wants: { ChapA: [1], ChapB: [] } });
+  await run(one);
+  assert.equal(one.sheets.length, 1); assert.equal(one.sheets[0].length, 1, 'one picture is looked at on the sheet');
+  assert.ok(one.order.includes('arrange:ChapA'));
+  assert.deepEqual(worksIn((await one.note(1)).detail), [1]);
+  assert.ok(!SHORT.test(await issueOf(one, 1)), 'one picture found is an atlas chapter with no shortfall notice: ' + await issueOf(one, 1));
+  assert.equal(firstInput(one, 1).kind, 'atlas');
+  const none = await atlasRig({ wants: { ChapA: [], ChapB: [] } });
+  await run(none);
+  assert.ok(!none.order.includes('sheet') && !none.order.includes('arrange:ChapA') && !none.order.includes('fetch'), none.order.join());
+  assert.match(await issueOf(none, 1), /images:under:0:1/);
+  assert.deepEqual(plain(parseImageSlots((await none.note(1)).prompt).map(s => s.explains)), [1, 2, 3, 4, 5].map(n => `plan line ${n}`), 'a short chapter keeps the owner\'s whole image plan (review B2, owner decision)');
+  assert.equal(stageOf(none.raw(1)) === 'pending', false, 'the chapter is never stopped for lack of pictures');
+  assert.ok(none.stat.logs.some(l => /atlas_arranged/.test(l) && /few_found/.test(l)));
+  assert.equal(firstInput(none, 1).kind, undefined, 'with 0 pictures the author is asked as for an illustrated chapter');
+});
+
+test('atlas: the sheet is asked to keep exactly one picture of the six planned; an owner count of 2 to 3 pictures widens it', async () => {
+  const seen = [];
+  const keepOne = async (request, title) => { seen.push([request.keepMin, request.keepMax, request.count]); return { pictures: [{ n: 2, shows: 'the one' }], dropped: request.count - 1 }; };
+  const r = await atlasRig({ planSlots: 6, wants: { ChapA: [1, 2, 3, 4, 5, 6], ChapB: [] }, arrange: keepOne });
+  await run(r);
+  assert.deepEqual(seen.filter((_, i) => i === 0), [[1, 1, 6]]);
+  assert.deepEqual(worksIn((await r.note(1)).detail), [2], 'one picture of six is placed');
+  assert.deepEqual(plain(parseImageSlots((await r.note(1)).prompt).map(s => s.explains)), ['the one']);
+  assert.ok(!SHORT.test(await issueOf(r, 1)), await issueOf(r, 1));
+  const seen2 = [];
+  const owner = rootWith(await atlasRig({ planSlots: 6, wants: { ChapA: [1, 2, 3, 4, 5, 6], ChapB: [] }, arrange: async request => { seen2.push([request.keepMin, request.keepMax]); return { pictures: [3, 1, 2].map(n => ({ n, shows: `k${n}` })), dropped: 3 }; } }), { readingMinutes: 10, settings: { style: '每章圖片 2 到 3 張' } });
+  await run(owner);
+  assert.deepEqual(seen2[0], [2, 3], 'the owner count wins');
+  assert.deepEqual(worksIn((await owner.note(1)).detail), [3, 1, 2], 'the arranged order of several pictures is kept');
 });
 
 test('atlas: two chapters wanting the same pictures in the same moment: no picture is placed twice in the book', async () => {
@@ -228,8 +247,8 @@ test('atlas: an author retry in the same run reuses the reservation: one search,
   assert.equal(worksIn((await r.note(1)).detail).length, 5);
 });
 
-test('atlas: a sheet that fails (throws) or a model that keeps fewer than 3 while 5 were found: the chapter keeps the plan order with each file\'s own description and the run goes on', async () => {
-  for (const [name, over, result] of [['sheet', { sheet: async () => { throw new Error('canvas'); } }, 'sheet_failed'], ['kept two', { arrange: async () => ({ pictures: [{ n: 4, shows: 'a' }, { n: 2, shows: 'b' }], dropped: 0 }) }, 'kept_few'], ['arrange throws', { arrange: async () => { throw new Error('model'); } }, 'sheet_failed']]) {
+test('atlas: a sheet that fails (throws) or a model that keeps none while 5 were found: the chapter keeps the plan order with each file\'s own description and the run goes on', async () => {
+  for (const [name, over, result] of [['sheet', { sheet: async () => { throw new Error('canvas'); } }, 'sheet_failed'], ['kept none', { arrange: async () => ({ pictures: [], dropped: 0 }) }, 'kept_few'], ['arrange throws', { arrange: async () => { throw new Error('model'); } }, 'sheet_failed']]) {
     const r = await atlasRig({ wants: { ChapA: [1, 2, 3, 4, 5], ChapB: [] }, ...over });
     await run(r);
     assert.deepEqual(worksIn((await r.note(1)).detail), [1, 2, 3, 4, 5], name);
@@ -272,14 +291,14 @@ test('atlas: without a kind nothing changes: no download, no sheet, no arrange c
   assert.ok(r.inputs.every(i => i.kind === undefined));
 });
 
-test('atlas: the kind reaches the state, the author and the card plan for leaf chapters only (not the root)', async () => {
+test('atlas: the kind reaches the state, the author and the card plan: leaf chapters get atlas, the root gets atlas-guide', async () => {
   const r = await atlasRig();
   await run(r);
   assert.equal((await r.state()).kind, 'atlas');
   const rootIn = r.inputs.filter(i => i.nodeId === r.nodes[0].id), leafIn = r.inputs.filter(i => i.nodeId !== r.nodes[0].id);
-  assert.ok(rootIn.length >= 1 && rootIn.every(i => i.kind === undefined));
+  assert.ok(rootIn.length >= 1 && rootIn.every(i => i.kind === 'atlas-guide'), 'the root is an opening page: the atlas-guide rule');
   assert.ok(leafIn.length >= 2 && leafIn.every(i => i.kind === 'atlas'));
-  assert.deepEqual(plain(r.planKinds.filter(([t]) => t === ROOT).map(x => x[1])), [null]);
+  assert.deepEqual(plain(r.planKinds.filter(([t]) => t === ROOT).map(x => x[1])), ['atlas-guide']);
   assert.ok(r.planKinds.filter(([t]) => t === "ChapA" || t === "ChapB").length === 2 && r.planKinds.filter(([t]) => t === "ChapA" || t === "ChapB").every(x => x[1] === "atlas"), JSON.stringify(r.planKinds));
 });
 
@@ -386,13 +405,12 @@ test('atlas refind: the controller adds the note to the "replaced" notice for an
 const withMinutes = (r, minutes) => { const b = r.ports.readCard; r.ports.readCard = async p => { const c = await b(p); return p === r.nodes[0].path ? { ...c, readingMinutes: minutes } : c; }; r.runs.ports = r.ports; return r; };
 const checklistOf = (r, title) => r.stat.proof.filter(q => q.title === title).map(q => q.checklist.map(c => c.text)).at(-1);
 const settleAll = async () => { for (let i = 0; i < 6; i++) await settle(); };
-const firstInput = (r, i) => r.inputs.find(x => x.nodeId === r.nodes[i].id);
 
-test('B1: an atlas chapter with 0, 1 or 2 pictures is an illustrated chapter: the author gets no kind and the same ceiling as without a kind, the proof the same checks, and the shortfall notice stays', async () => {
+test('B1: an atlas chapter with 0 pictures is an illustrated chapter (1 or more stays an atlas): the author gets no kind and the same ceiling as without a kind, the proof the same checks, and the shortfall notice stays', async () => {
   const base = withMinutes(await atlasRig({ kind: null, wants: { ChapA: [], ChapB: [] } }), 10);
   await run(base);
   const baseIn = firstInput(base, 1), baseChecks = checklistOf(base, 'ChapA');
-  for (const n of [0, 1, 2]) {
+  for (const n of [0]) {
     const r = withMinutes(await atlasRig({ wants: { ChapA: [1, 2, 3].slice(0, n), ChapB: [] } }), 10);
     await run(r);
     const a = firstInput(r, 1);
@@ -401,10 +419,13 @@ test('B1: an atlas chapter with 0, 1 or 2 pictures is an illustrated chapter: th
     assert.deepEqual(checklistOf(r, 'ChapA'), baseChecks, `${n} pictures: the proof's checks (the planned-headings item is back)`);
     assert.match(await issueOf(r, 1), /images:under/, `${n} pictures: the notice`);
   }
-  const three = withMinutes(await atlasRig({ wants: { ChapA: [1, 2, 3], ChapB: [] } }), 10);
-  await run(three);
-  assert.equal(firstInput(three, 1).kind, 'atlas');
-  assert.notEqual(firstInput(three, 1).settings.length, baseIn.settings.length, 'with 3 pictures the atlas share applies');
+  for (const n of [1, 2]) {
+    const some = withMinutes(await atlasRig({ wants: { ChapA: [1, 2, 3].slice(0, n), ChapB: [] } }), 10);
+    await run(some);
+    assert.equal(firstInput(some, 1).kind, 'atlas', `${n} pictures stay an atlas chapter`);
+    assert.notEqual(firstInput(some, 1).settings.length, baseIn.settings.length, `with ${n} picture(s) the atlas share applies`);
+    assert.ok(!/images:under/.test(await issueOf(some, 1)), `${n} pictures: no shortfall notice`);
+  }
 });
 
 test('B1: the short chapter stays an illustrated chapter after a stop and a reload (a new run object): the author is asked without the kind and with the whole ceiling, and the chapter shows the shortfall notice, not the order notice', async () => {
@@ -412,7 +433,7 @@ test('B1: the short chapter stays an illustrated chapter after a stop and a relo
   const base = withMinutes(await atlasRig({ kind: null, wants: { ChapA: [], ChapB: [] } }), 10);
   await run(base);
   const baseIn = firstInput(base, 1);
-  const r = withMinutes(await atlasRig({ wants: { ChapA: [1], ChapB: [] } }), 10);
+  const r = withMinutes(await atlasRig({ wants: { ChapA: [], ChapB: [] } }), 10);
   const hold = defer();
   const writing = r.script.author;
   let held = false;
@@ -537,14 +558,14 @@ test('M4: an author who never keeps the order: the last try is accepted with a l
   assert.ok(bookIssueText('images:order').length > 5 && !/images:order/.test(bookIssueText('images:order')));
 });
 
-test('M5: Commons\' request limit shows in an atlas chapter: with too few pictures found the unsearched slots are rate_limited and the notice is images:limited', async () => {
-  const r = await atlasRig({ wants: { ChapA: [1, 2], ChapB: [] }, ports: { fetchCommons: async () => ({ status: 429, text: '' }) } });
+test('M5: Commons\' request limit shows in an atlas chapter: with no picture found the unsearched slots are rate_limited and the notice is images:limited', async () => {
+  const r = await atlasRig({ wants: { ChapA: [], ChapB: [] }, ports: { fetchCommons: async () => ({ status: 429, text: '' }) } });
   await run(r);
   assert.match(await issueOf(r, 1), /(?:^|\s)images:limited(?:\s|$)/, await issueOf(r, 1));
   assert.match(await issueOf(r, 1), /images:under/);
 });
 
-test('M5: also with 3 or more pictures found: the slots Commons left unsearched are not lost from the notice', async () => {
+test('M5: also with pictures found: the slots Commons left unsearched are not lost from the notice', async () => {
   const r = await atlasRig({ wants: { ChapA: [1, 2, 3], ChapB: [] }, ports: { fetchCommons: async () => ({ status: 429, text: '' }) } });
   await run(r);
   assert.match(await issueOf(r, 1), /(?:^|\s)images:limited(?:\s|$)/, await issueOf(r, 1));
@@ -642,7 +663,8 @@ test('exit: the redo of an atlas chapter (a 圖集 chapter rerun after the book 
   assert.deepEqual(plain(parseImageSlots((await r.note(1)).prompt).map(s => s.explains)).length, 5);
 });
 
-const shortFlagRig = async (extra = {}) => withMinutes(await atlasRig({ wants: { ChapA: [1], ChapB: [] }, ...extra }), 10);
+// A short chapter is one with no picture found at all (an atlas keeps one).
+const shortFlagRig = async (extra = {}) => withMinutes(await atlasRig({ wants: { ChapA: [], ChapB: [] }, ...extra }), 10);
 
 test('exit: the short-chapter flag after a final failure of the author: a later reload of the book does not lose that the plan is the owner\'s whole plan', async () => {
   const r = await shortFlagRig({ author: () => Promise.resolve({ outcome: 'failed', reason: 'boom' }) });
@@ -691,7 +713,7 @@ test('exit: the short-chapter flag after a cancel at the fill: the plan stays th
   await runs2.resume(r.mapPath); while (runs2.isRunning(r.mapPath)) await tick(); await settleAll();
   assert.equal(r.inputs.filter(i => i.nodeId === r.nodes[1].id).at(-1).kind, undefined);
   assert.equal(parseImageSlots((await r.note(1)).prompt).length, 5);
-  assert.deepEqual(worksIn((await r.note(1)).detail), [1]);
+  assert.deepEqual(worksIn((await r.note(1)).detail), []);
 });
 
 test('exit: refind, describeSlots and the slot gate take the extra rate_limited entries of M5 (record entries beyond the plan)', async () => {
@@ -709,7 +731,7 @@ test('exit: refind, describeSlots and the slot gate take the extra rate_limited 
   assert.ok(gate.markerShare <= 1 && gate.marked <= gate.slots, `the marker share stays within 1: ${JSON.stringify(gate)}`);
 });
 
-// Second review, N3: an owner count of 1 or 2 keeps the chapter an atlas (the fewest usable is 3 or the planned count, whichever is smaller).
+// Second review, N3: an owner count of 1 or 2 keeps the chapter an atlas (the fewest usable is 1).
 const rootWith = (r, over) => { const b = r.ports.readCard; r.ports.readCard = async p => { const c = await b(p); return p === r.nodes[0].path ? { ...c, ...over, settings: { ...c.settings, ...(over.settings ?? {}) } } : c; }; r.runs.ports = r.ports; return r; };
 for (const n of [1, 2, 3]) {
   test(`N3: an owner count of ${n} keeps the chapter an atlas with ${n} pictures`, async () => {
@@ -726,11 +748,15 @@ test('N3: the default plan of five stays an atlas', async () => {
   await run(r);
   assert.equal(r.inputs.filter(i => i.nodeId === r.nodes[1].id).at(-1).kind, 'atlas');
 });
-test('N3: a chapter that finds fewer than planned is still written as an illustrated chapter (2 planned, 1 found)', async () => {
+test('N3: a chapter that finds fewer than planned but at least one is still an atlas chapter (2 planned, 1 found); with none found it is written as an illustrated chapter', async () => {
   const r = rootWith(await atlasRig({ planSlots: 2, wants: { ChapA: [1], ChapB: [5, 6] } }), { readingMinutes: 10, settings: { style: '每章圖片 2 張' } });
   await run(r);
-  assert.equal(r.inputs.filter(i => i.nodeId === r.nodes[1].id).at(-1).kind, undefined);
+  assert.equal(r.inputs.filter(i => i.nodeId === r.nodes[1].id).at(-1).kind, 'atlas');
   assert.deepEqual(worksIn((await r.note(1)).detail), [1]);
+  const none = rootWith(await atlasRig({ planSlots: 2, wants: { ChapA: [], ChapB: [5, 6] } }), { readingMinutes: 10, settings: { style: '每章圖片 2 張' } });
+  await run(none);
+  assert.equal(none.inputs.filter(i => i.nodeId === none.nodes[1].id).at(-1).kind, undefined);
+  assert.deepEqual(worksIn((await none.note(1)).detail), []);
 });
 
 // Second review, N6 and L2: the cover and the release go by work, not only by address.
@@ -825,13 +851,13 @@ test('search failed: the notice is a plain sentence with the real action, in all
   assert.ok(Object.values(tables).some(table => table['ui.book_plain_write_images_search_failed'] === text), text);
 });
 
-test('search failed: a finder that answers with little (both calls answer): the chapter is an illustrated one as before, no retry, no notice of a failed search', async () => {
-  const f = finderFor(n => n === 1 ? [1, 2] : []);
+test('search failed: a finder that answers with nothing (both calls answer): the chapter is an illustrated one as before, no retry, no notice of a failed search', async () => {
+  const f = finderFor(() => []);
   const r = await atlasRig({ wants: { ChapA: [], ChapB: [] }, ports: { findImages: f.port } });
   await run(r);
   assert.equal(f.calls.length, 2);
   assert.equal(r.inputs.filter(i => i.nodeId === r.nodes[1].id).at(-1).kind, undefined);
-  assert.deepEqual(worksIn((await r.note(1)).detail), [1, 2]);
+  assert.deepEqual(worksIn((await r.note(1)).detail), []);
   assert.notEqual(stageA(r), 'needs-review');
   assert.ok(!/images_search_failed/.test(await issueOf(r, 1)));
 });
@@ -846,13 +872,13 @@ test('search failed: one of two finder calls fails but 3 pictures were found any
   assert.ok(!/images_search_failed/.test(await issueOf(r, 1)));
 });
 
-test('search failed: the first call answers with little and the second fails every time: the largest number of search calls of one chapter is 2 a try, 6 in all, and the last failure is the notice', async () => {
-  const f = finderFor(n => n % 2 === 1 ? [1] : timeout());
+test('search failed: the first call answers with nothing and the second fails every time: the largest number of search calls of one chapter is 2 a try, 6 in all, and the last failure is the notice', async () => {
+  const f = finderFor(n => n % 2 === 1 ? [] : timeout());
   const r = await atlasRig({ wants: { ChapA: [], ChapB: [] }, ports: { findImages: f.port } });
   const claims = await watchClaims(r);
   assert.equal(f.calls.length, 6);
   assert.equal(await issueOf(r, 1), 'write failed: images_search_failed');
-  assert.deepEqual(claims, { images: 0, works: 0, reserved: 0 }, 'the one picture found each time is not left claimed');
+  assert.deepEqual(claims, { images: 0, works: 0, reserved: 0 }, 'nothing is left claimed');
   assert.equal(r.inputs.filter(i => i.nodeId === r.nodes[1].id).length, 0);
 });
 

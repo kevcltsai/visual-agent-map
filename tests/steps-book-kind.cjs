@@ -47,13 +47,13 @@ test('saved run: kind is copied at start; no kind or illustrated writes no field
 
 test('profile: text shares, picture plans and the fewest usable pictures (starting values)', () => {
   const p = kind.BOOK_KIND_PROFILE;
-  assert.equal(p.illustrated.textShare, 1); assert.equal(p.figures.textShare, 0.5); assert.equal(p.atlas.textShare, 0.2);
+  assert.equal(p.illustrated.textShare, 1); assert.equal(p.figures.textShare, 0.5); assert.equal(p.atlas.textShare, 0.3);
   assert.equal(p.illustrated.pictures, 'role'); assert.equal(p.figures.pictures, 'point');
-  assert.deepEqual(plain(p.atlas.pictures), { plan: 12, keepMin: 5, keepMax: 10 });
-  assert.deepEqual([p.illustrated.fewestUsable, p.figures.fewestUsable, p.atlas.fewestUsable], [0, 1, 3]);
+  assert.deepEqual(plain(p.atlas.pictures), { plan: 6, keepMin: 1, keepMax: 1 });
+  assert.deepEqual([p.illustrated.fewestUsable, p.figures.fewestUsable, p.atlas.fewestUsable], [0, 1, 1]);
   assert.equal(kind.kindTextCeiling('illustrated', 1234), 1234);
   assert.equal(kind.kindTextCeiling('figures', 1501), 750);
-  assert.equal(kind.kindTextCeiling('atlas', 1500), 300);
+  assert.equal(kind.kindTextCeiling('atlas', 1500), 450);
 });
 
 test('estimate: no kind or illustrated = today\'s numbers; atlas adds 3 calls a chapter, figures 4', () => {

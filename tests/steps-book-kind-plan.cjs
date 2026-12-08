@@ -20,7 +20,10 @@ test('card plan: no kind or an unknown kind renders exactly as before; figures a
   const figures = cardPlan.cardPlanStep.render({ ...request, kind: 'figures' });
   const atlas = cardPlan.cardPlanStep.render({ ...request, kind: 'atlas' });
   assert.match(figures, /figure book/); assert.match(figures, /one slot for each planned point/); assert.match(figures, /no item about the earlier ideas/);
-  assert.match(atlas, /picture atlas/); assert.match(atlas, /12 slots/); assert.ok(!atlas.includes('You decide how many and where'));
+  assert.match(atlas, /picture atlas/); assert.match(atlas, /6 slots/); assert.match(atlas, /only the best one is kept/); assert.match(atlas, /1 to 3 items/);
+  const guide = cardPlan.cardPlanStep.render({ ...request, kind: 'atlas-guide' });
+  assert.match(guide, /opening page of a picture atlas/); assert.match(guide, /always an empty list/); assert.ok(!guide.includes('For the preface, its covers and points are:'), 'no route / how-to-read preface line'); assert.match(guide, /1 to 3 content headings/);
+  assert.ok(plainPrompt.includes('For the preface, its covers and points are:')); assert.ok(!atlas.includes('You decide how many and where'));
   assert.ok(plainPrompt.includes('You decide how many and where'));
   assert.equal(cardPlan.cardPlanStep.render({ ...request, kind: 'comic' }).includes('atlas'), false, 'an unknown kind adds nothing from the atlas block');
 });
@@ -38,7 +41,12 @@ test('author rules: no kind = unchanged text; the kind block comes last and over
   const base = settings.bookAuthorRequirements({}, []);
   assert.equal(settings.bookAuthorRequirements({}, [], [], undefined, undefined), base);
   const atlas = settings.bookAuthorRequirements({}, [], [], undefined, 'atlas');
-  assert.ok(atlas.startsWith(base)); assert.match(atlas, /Picture atlas[\s\S]*final[\s\S]*one short paragraph for each picture/);
+  assert.ok(atlas.startsWith(base)); assert.match(atlas, /Picture atlas[\s\S]*final[\s\S]*at most 300 characters[\s\S]*bold sentence[\s\S]*one question/);
+  const guide = settings.bookAuthorRequirements({}, [], [], undefined, 'atlas-guide');
+  assert.ok(guide.startsWith(base)); assert.match(guide, /Opening page of a picture atlas[\s\S]*no route/); assert.ok(!guide.includes('one question on a line of its own'));
+  assert.ok(!guide.includes('exactly two short answers'), 'a guide without a chapter page has no choice rule');
+  const page = settings.bookAuthorRequirements({}, [], [], { self: 'page', page: { title: 'P', covers: 'c', points: ['a'], owns: [], leaves: [] }, sections: [] }, 'atlas-guide');
+  assert.match(page, /exactly two short answers/);
   const figures = settings.bookAuthorRequirements({}, [], [], undefined, 'figures');
   assert.ok(figures.startsWith(base)); assert.match(figures, /researched draft[\s\S]*### heading/);
 });

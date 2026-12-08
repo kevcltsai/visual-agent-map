@@ -459,7 +459,7 @@ test('book kinds: a radio group "想做哪一種書？" sits above the reader an
 
 test('book kinds: each radio is named by its kind and described by its line (aria-labelledby / aria-describedby point at real elements); the drawing is hidden from assistive technology; the radios are native, so the arrow keys move the choice', () => {
   const modal = card();
-  const expected = [['插圖書', '文字說明，圖片幫忙。跟現在一樣。'], ['圖解書', '圖表和短文一起講，少了一邊就看不懂。'], ['圖集', '照順序看圖，文字只提示看哪裡。']];
+  const expected = [['插圖書', '文字說明，圖片幫忙。跟現在一樣。'], ['圖解書', '圖表和短文一起講，少了一邊就看不懂。'], ['圖集', '一張圖帶出一個想法，最後留一個問題給你。']];
   kinds(modal).forEach((radio, i) => {
     assert.equal(byId(modal, radio.attrs['aria-labelledby']).text, expected[i][0]);
     assert.equal(byId(modal, radio.attrs['aria-describedby']).text, expected[i][1]);
@@ -499,12 +499,12 @@ test('book kinds: the line under the reading time follows the kind: text share f
   assert.equal(fitText(all), `全書文字最多約 ${num('figures')} 字，其餘時間看圖。10 張卡都放得下。`);
   assert.equal(fitText(all), '全書文字最多約 7,500 字，其餘時間看圖。10 張卡都放得下。', 'as in the mockup');
   pickKind(all, 2);
-  assert.equal(fitText(all), '全書文字最多約 3,000 字，其餘時間看圖。10 張卡都放得下。', 'as in the mockup');
+  assert.equal(fitText(all), '全書文字最多約 4,500 字，其餘時間看圖。10 張卡都放得下。', 'as in the mockup');
   pickKind(all, 0);
   assert.equal(fitText(all), '全書最多約 15,000 字。10 張卡都放得下。', 'back to the old line');
   all.close();
   const some = card({ cards: 24, extra: { kind: 'atlas', readingMinutes: 30 } });
-  assert.equal(fitText(some), '全書文字最多約 1,500 字，其餘時間看圖。24 張卡大約放得下 5 張，企劃好會讓你看取捨（編輯會保留、合併或不放進）；沒放進的卡留在圖上。');
+  assert.equal(fitText(some), '全書文字最多約 2,250 字，其餘時間看圖。24 張卡大約放得下 5 張，企劃好會讓你看取捨（編輯會保留、合併或不放進）；沒放進的卡留在圖上。');
   some.close();
   const words = card({ cards: 24, extra: { kind: 'figures', unit: 'words', readingMinutes: 10 } });
   assert.match(fitText(words), /^全書文字最多約 [\d,]+ 個英文字，其餘時間看圖。24 張卡大約放得下 \d+ 張/);

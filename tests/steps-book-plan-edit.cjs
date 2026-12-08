@@ -350,3 +350,19 @@ test('P3 a light card with one point is written into the Prompt by a plan edit a
     assert.deepEqual(plain(planText.parseCardPoints(out)), ['one']);
   }
 });
+
+test('plan edit step: with atlas the prompt has no route / how-to-read preface line, with the atlas rule in its place and nothing else changed; without atlas it is the template as it was', () => {
+  const plainPrompt = step.planEditStep.render(request());
+  const atlasPrompt = step.planEditStep.render({ ...request(), atlas: true });
+  assert.equal(step.planEditStep.render({ ...request(), atlas: false }), plainPrompt, 'atlas false = no atlas');
+  const prefaceLine = line => /^- The preface \(role intro\) covers /.test(line);
+  const plainLines = plainPrompt.split('\n'), atlasLines = atlasPrompt.split('\n');
+  assert.equal(plainLines.filter(prefaceLine).length, 1, 'the template has its preface line');
+  assert.match(plainLines.find(prefaceLine), /route/);
+  assert.equal(atlasLines.filter(prefaceLine).length, 0, 'no preface line with atlas');
+  const atlasRule = atlasLines.filter(l => /picture atlas \(圖集\)/.test(l));
+  assert.equal(atlasRule.length, 1);
+  assert.match(atlasRule[0], /Do not add a route/);
+  assert.deepEqual(atlasLines.filter(l => l !== atlasRule[0]), plainLines.filter(l => !prefaceLine(l)), 'every other line is byte-identical');
+  assert.ok(!/picture atlas/.test(plainPrompt));
+});

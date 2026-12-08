@@ -426,6 +426,8 @@ export function startEbook(doc: Document): void {
       if (para.tagName !== "P" || para.classList.contains("eb-dup") || para.children.length !== 1) continue;
       if (!/^(STRONG|B)$/.test(only.tagName) || (only.textContent ?? "").trim() !== text || !text || text.length > 40)
         continue;
+      // An atlas part closes with one bold sentence: it stays with the text before it.
+      if (bookKind === "atlas" && /[。！？.!?」”"]$/.test(text)) continue;
       para.classList.add("eb-bold-head");
       para.setAttribute("role", "heading");
       para.setAttribute("aria-level", "4");

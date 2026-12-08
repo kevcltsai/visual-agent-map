@@ -151,8 +151,11 @@ export function pointsLimits(
   if (!ceiling) return { min: MIN_POINTS, max: MAX_POINTS };
   return pointsRange(ceiling.n, ceiling.unit, kind === "preface" || (kind === "chapter" && hasChildren));
 }
+/** An atlas card has one point for each picture it may keep (a claim thought through), however long the card is. */
 const limitsOf = (request: CardPlanRequest): { min: number; max: number } =>
-  pointsLimits(request.ceiling, request.card.kind, !!request.children?.length);
+  request.kind === "atlas"
+    ? { min: 1, max: 3 }
+    : pointsLimits(request.ceiling, request.card.kind, !!request.children?.length);
 export const MAX_OWNS = 4;
 export const MAX_LEAVES = 6;
 /** A point this close (bigram Dice) to a section title is that section's title. */

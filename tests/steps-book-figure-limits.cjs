@@ -128,8 +128,8 @@ test('mermaid flowchart LR: shapes and label limits; each shape at its limit pas
   const flow = (...lines) => mer(['flowchart LR', ...lines].join('\n'));
   ok(flow(`A["${zh(12)}"] --> B["${zh(12)}"]`));
   refused(flow(`A["${zh(13)}"] --> B["乙"]`), /node labels at most 12/);
-  ok(flow(`A["${zh(10)}"] -->|"${zh(4)}"| B["${zh(10)}"]`));
-  refused(flow(`A["${zh(11)}"] -->|"${zh(4)}"| B["乙"]`), /node labels at most 10/);
+  ok(flow(`A["${zh(8)}"] -->|"${zh(4)}"| B["${zh(8)}"]`));
+  refused(flow(`A["${zh(9)}"] -->|"${zh(4)}"| B["乙"]`), /node labels at most 8/);
   refused(flow(`A["甲"] -->|"${zh(5)}"| B["乙"]`), /edge labels at most 4/);
   ok(flow(`A["${zh(5)}"] --> B["${zh(5)}"] --> C["${zh(5)}"]`));
   refused(flow(`A["${zh(6)}"] --> B["乙"] --> C["丙"]`), /node labels at most 5/);

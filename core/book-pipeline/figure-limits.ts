@@ -63,7 +63,7 @@ export const PHONE_LIMITS = {
       directions: {
         LR: [
           { name: "chain of 2", nodes: 2, longestPath: 2, widestLevel: 1, text: 12, edgeText: 0 },
-          { name: "chain of 2 with edge labels", nodes: 2, longestPath: 2, widestLevel: 1, text: 10, edgeText: 4 },
+          { name: "chain of 2 with edge labels", nodes: 2, longestPath: 2, widestLevel: 1, text: 8, edgeText: 4 },
           { name: "one node to up to 3 others", nodes: 4, longestPath: 2, widestLevel: 3, text: 12, edgeText: 0 },
           {
             name: "one node to up to 3 others with edge labels",
@@ -481,13 +481,12 @@ function checkFlowchart(lines: readonly string[]): PhoneCheck {
   const asked = edgeLabels.length ? fitting.filter(s => s.edgeText > 0) : fitting;
   if (!asked.length)
     return fail(`flowchart with ${plural(n, "node")}: this shape has no room for edge labels; leave them out`);
-  const pool = asked;
-  const text = Math.max(...pool.map(s => s.text));
-  const edgeText = Math.max(...pool.map(s => s.edgeText));
-  const nodeBad = labels.some(l => over(l, text));
-  return fail(
-    `flowchart with ${plural(n, "node")}: ${nodeBad ? `node labels at most ${chars(text)}` : `edge labels at most ${chars(edgeText)}`} ${WIDTH_NOTE}`
-  );
+  // The shapes that take these edge labels say how long a node label may be; when none does, the edge labels are what is too long.
+  const pool = asked.filter(s => !edgeLabels.some(l => over(l, s.edgeText)));
+  const reason = pool.length
+    ? `node labels at most ${chars(Math.max(...pool.map(s => s.text)))}`
+    : `edge labels at most ${chars(Math.max(...asked.map(s => s.edgeText)))}`;
+  return fail(`flowchart with ${plural(n, "node")}: ${reason} ${WIDTH_NOTE}`);
 }
 
 function checkPie(lines: readonly string[]): PhoneCheck {

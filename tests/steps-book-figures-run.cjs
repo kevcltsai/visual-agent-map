@@ -22,13 +22,15 @@ const block = (over = {}) => ({ from: '轉盤實驗', slot: 1, title: '錨定', 
 const check = (blocks, over) => plain(compose.checkComposedBlocks(blocks, ctx(over)));
 const codes = (blocks, over) => check(blocks, over).rejected.map(r => r.code);
 
-test('splitDraft: two or more ### headings make sections; fewer than two make one section for the whole draft', () => {
+test('splitDraft: every ### heading starts a section (also exactly one); a draft with none is one section for the whole draft', () => {
   assert.deepEqual(plain(sections.map(s => s.heading)), ['轉盤實驗', '為什麼有效']);
   const one = compose.splitDraft('只有一段話，沒有小標題。\n〔圖位 1〕\n還有第二段。');
   assert.equal(one.length, 1);
   assert.equal(one[0].heading, '');
   assert.ok(!one[0].text.includes('〔'), 'markers are not shown to the model');
-  assert.equal(compose.splitDraft('前言\n\n### 唯一的小標題\n內文').length, 1, 'one ### heading is still one block');
+  const single = compose.splitDraft('前言\n\n### 唯一的小標題\n內文');
+  assert.deepEqual(plain(single.map(x => x.heading)), ['', '唯一的小標題'], 'one ### heading splits the draft there: the text before it and the section under it');
+  assert.equal(compose.splitDraft('### 唯一的小標題\n內文').length, 1, 'a single heading with nothing before it is one section');
   const lead = compose.splitDraft('前言有字\n### A\na\n### B\nb');
   assert.deepEqual(plain(lead.map(s => s.heading)), ['', 'A', 'B']);
   const fenced = compose.splitDraft('### A\n```\n### not a heading\n```\n### B\nb');
@@ -670,4 +672,87 @@ test('B5: redoing a figure chapter that holds a reader note composes it again: n
   assert.equal(fences(d), 2, d);
   assert.ok(!/〔圖位/.test(noRecords(d)), 'no marker left');
   assert.equal(stageOf(r.raw(1)), 'checked');
+});
+
+// A draft shape: every line of the old draft is in the result exactly once, unless a checked block replaced its section on purpose (`gone`: text of those lines).
+const draftLines = draft => draft.split('\n').map(l => l.trim()).filter(l => l && !/^〔圖位/.test(l));
+const onceEach = (draft, result, gone = []) => {
+  const lines = result.split('\n').map(l => l.trim());
+  const all = draftLines(draft);
+  for (const line of all) {
+    if (gone.some(g => line.includes(g))) continue;
+    assert.equal(lines.filter(x => x === line).length, all.filter(x => x === line).length, `draft line must be in the result as often as in the draft (once, unless the draft repeats it): ${line}`);
+  }
+};
+const T1 = '受試者先看到轉盤停在 10 時，估計約 25%；停在 65 時，估計約 45%。數字本身沒有意義，卻拉動了判斷。';
+const T2 = '人會把眼前的數字當作起點，再從那裡調整，通常調得不夠。';
+const sectionsAsked = r => r.composeCalls.flatMap(c => c.sections.map(x => x.heading));
+
+test('B6 composableSections: a long section, a repeated heading, a reader note, a hidden comment, a callout and a heading inside are left out', () => {
+  const ids = draft => [...compose.composableSections(compose.splitDraft(draft))];
+  assert.deepEqual(ids('### A\na\n### B\nb'), [0, 1]);
+  assert.deepEqual(ids('### A\na\n### B\n' + 'x'.repeat(6001)), [0], 'over the shown limit');
+  assert.deepEqual(ids('### A\na\n### B\nb\n### A\nc'), [1], 'a heading that appears twice');
+  assert.deepEqual(ids('### A\n==a==%%備註#1：w%%\n### B\nb'), [1], 'a reader note');
+  assert.deepEqual(ids('### A\na <!-- x -->\n### B\nb'), [1], 'a hidden comment');
+  assert.deepEqual(ids('### A\n> [!note] hi\n> there\n### B\nb'), [1], 'a callout');
+  assert.deepEqual(ids('### A\na\n## Big\nz\n### B\nb'), [1], 'a level 2 heading inside');
+  assert.deepEqual(ids('### A\na\n#### deeper\nz\n### B\nb'), [0, 1], 'a deeper heading stays inside');
+  assert.deepEqual(ids('### A\n```\n## not a heading\n```\n### B\nb'), [0, 1], 'a heading inside a fence is none');
+  assert.deepEqual(ids('lead text\n### A\na'), [0, 1], 'one ### heading: the lead and the section');
+  assert.deepEqual(ids('lead\n## Big\nz\n### A\na\n### B\nb'), [1, 2], 'a lead with a heading in it');
+  assert.deepEqual(ids('no headings at all'), [0]);
+  assert.deepEqual(ids('some text\n## Big\nz'), [], 'a draft with no ### but another heading');
+});
+
+test('B6 (F1): a long chapter without headings keeps its whole text: the end is not lost and the model is not asked', async () => {
+  const tail = 'TAILFACT the treaty ended the war.';
+  const draft = 'The wheel stopped at 10 and people said 25; at 65 they said 45. ' + 'word '.repeat(1300) + tail + '\n\n' + mk(1, 'anchor bars');
+  const r = await figRig({ draft });
+  await run(r);
+  const d = await detailA(r);
+  assert.equal(r.composeCalls.length, 0);
+  assert.equal(d.split(tail).length - 1, 1, 'the end of the draft is in the chapter once');
+  assert.equal(fences(d), 0);
+});
+
+test('B6: a section over the shown limit, a repeated heading and a section with a reader note keep their draft; the other sections are composed; each draft line is in the result once', async () => {
+  const long = [`### ${H1}`, T1 + 'x'.repeat(6001), '', `### ${H2}`, T2, mk(2, 'why it works'), ''].join('\n');
+  const twice = [`### ${H1}`, T1, '', `### ${H1}`, '另一段同名的內文。', '', `### ${H2}`, T2, mk(2, 'why it works'), ''].join('\n');
+  for (const [name, draft, gone, asked] of [['long', long, [T2], [H2]], ['twice', twice, [T2], [H2]]]) {
+    const r = await figRig({ draft });
+    await run(r);
+    const d = noRecords(await detailA(r));
+    assert.deepEqual(sectionsAsked(r), asked, name);
+    assert.equal(fences(d), 1, name);
+    assert.ok(d.includes('調整不足'), name);
+    onceEach(draft, d, gone);
+  }
+  const note = async (r, c) => c;
+  const noted = figDraft();
+  const r = await figRig({
+    draft: noted,
+    author: async (input, n, rr) => {
+      const out = await writeAuthor(rr, noted)(input);
+      await rr.repo.updateNoteRawGuarded(input.path, c => c.replace('通常調得不夠', '==通常調得不夠==%%備註#1：why%%'), {});
+      return out;
+    }
+  });
+  await run(r);
+  const d = noRecords(await detailA(r));
+  assert.deepEqual(sectionsAsked(r), [H1]);
+  assert.ok(d.includes('==通常調得不夠==%%備註#1：why%%'), 'the reader note and its text stay');
+  assert.equal(fences(d), 1);
+  assert.ok(d.includes('先看到的數字像一個錨') && !d.includes(T1));
+});
+
+test('B6 (decision): a draft with exactly one ### heading is split there: the text before it and the section under it are each composed or kept on their own, each text once', async () => {
+  const draft = ['先說結論：轉盤的數字像一個錨，約 25% 與 45% 的差就由它而來。', '', `### ${H1}`, T1, mk(1, 'anchor bars'), ''].join('\n');
+  const r = await figRig({ draft, compose: q => goodBlocks(q).filter(b => b.from === H1) });
+  await run(r);
+  const d = noRecords(await detailA(r));
+  assert.deepEqual(plain(r.composeCalls[0].sections.map(x => x.heading)), ['', H1], 'both parts are shown to the model (the lead is asked again alone, its block failing)');
+  assert.equal(fences(d), 1);
+  assert.ok(d.includes('先看到的數字像一個錨'));
+  onceEach(draft, d, [T1]);
 });

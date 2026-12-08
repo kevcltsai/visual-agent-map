@@ -54,9 +54,9 @@ const HEADING = /^###(?!#)\s+(.+?)\s*#*\s*$/;
 const FENCE = /^\s*(`{3,}|~{3,})/;
 
 /**
- * The draft cut into sections. With fewer than two `###` headings the whole draft is one section (heading ""), so a draft with no
- * structure gets one block. Otherwise the part before the first heading (when it has text) is a section with heading "" and each
- * `###` heading starts one (deeper headings stay inside). `text` has no picture markers.
+ * The draft cut into sections. A draft with no `###` heading is one section (heading ""), so a draft with no structure gets one
+ * block. Otherwise the part before the first heading (when it has text) is a section with heading "" and each `###` heading starts
+ * one (deeper headings stay inside), also with exactly one heading. `text` has no picture markers.
  */
 export function splitDraft(draft: string): DraftSection[] {
   const lines = draft.replace(/\r\n?/g, "\n").split("\n");
@@ -79,13 +79,45 @@ export function splitDraft(draft: string): DraftSection[] {
       .replace(MARKER, "")
       .replace(/\n{3,}/g, "\n\n")
       .trim();
-  if (starts.length < 2) return [{ heading: "", raw: draft.trim(), text: clean(draft) }];
+  if (!starts.length) return [{ heading: "", raw: draft.trim(), text: clean(draft) }];
   const out: DraftSection[] = [];
   const lead = lines.slice(0, starts[0].at).join("\n");
   if (lead.trim()) out.push({ heading: "", raw: lead.trim(), text: clean(lead) });
   starts.forEach((start, i) => {
     const body = lines.slice(start.at, i + 1 < starts.length ? starts[i + 1].at : lines.length);
     out.push({ heading: start.heading, raw: body.join("\n").trim(), text: clean(body.slice(1).join("\n")) });
+  });
+  return out;
+}
+
+const HEADING_LINE = /^ {0,3}#{1,3}(?!#)\s+\S/;
+const CALLOUT_LINE = /^\s*>\s*\[!/m;
+
+/**
+ * The sections that may be composed: the model sees the whole section and a block replaces all of it, so a section is left out
+ * (its draft stays as it is) when something in it would be lost or the model could not see it all: its text is longer than the model
+ * is shown, its heading is also another section's (a block could not tell them apart), it holds a reader note, a hidden comment or a
+ * callout, or it holds a heading of level 1 to 3 other than the one that starts it.
+ */
+export function composableSections(sections: readonly DraftSection[]): Set<number> {
+  const out = new Set<number>();
+  sections.forEach((section, at) => {
+    if (section.text.length > SECTION_SHOWN_MAX) return;
+    if (section.heading && sections.some((other, i) => i !== at && other.heading === section.heading)) return;
+    if (/%%|<!--/.test(section.raw) || CALLOUT_LINE.test(section.raw)) return;
+    let fence = "";
+    const lines = section.raw.split("\n");
+    for (let i = 0; i < lines.length; i++) {
+      const open = FENCE.exec(lines[i]);
+      if (open) {
+        if (!fence) fence = open[1][0];
+        else if (open[1][0] === fence) fence = "";
+        continue;
+      }
+      if (fence || (i === 0 && section.heading)) continue;
+      if (HEADING_LINE.test(lines[i])) return;
+    }
+    out.add(at);
   });
   return out;
 }

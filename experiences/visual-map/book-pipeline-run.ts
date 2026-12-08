@@ -322,6 +322,7 @@ import {
   checkComposedBlocks,
   sectionCaps,
   splitDraft,
+  composableSections,
   type AcceptedBlock,
   type ComposedBlock,
   type ComposeRejectCode,
@@ -7185,6 +7186,12 @@ export class BookPipelineRuns {
       log("no_draft", { sections: 0 });
       return {};
     }
+    // Only the sections a block may replace whole go to the model; the others keep the draft as it is.
+    const composable = composableSections(sections);
+    if (!composable.size) {
+      log("none_composable", { sections: sections.length });
+      return {};
+    }
     const draft = body.replace(/〔圖位[^〕]*〕/g, "");
     const range = lengthRange(lengthSetting);
     const unit = range?.unit ?? unitForLanguage(language);
@@ -7200,7 +7207,7 @@ export class BookPipelineRuns {
           {
             ...this.base(drive, drive.config.authorModel),
             chapter: `${written.title}`,
-            sections,
+            sections: sections.filter((_, at) => composable.has(at)),
             points,
             slots: slots.map(({ index, kind, explains }) => ({ index, kind, explains })),
             ceiling,
@@ -7249,14 +7256,13 @@ export class BookPipelineRuns {
     };
     const failures = (rejected: readonly RejectedBlock[]): RejectedBlock[] =>
       sections.flatMap((section, at) =>
-        accepted.some(block => block.section === at)
+        !composable.has(at) || accepted.some(block => block.section === at)
           ? []
           : [rejected.find(item => item.from === section.heading) ?? { from: section.heading, code: "no_block" }]
       );
     let asks = 0;
     let rejected: RejectedBlock[] = [];
     try {
-      const all = new Set(sections.keys());
       asks++;
       let blocks: ComposedBlock[] = [];
       try {
@@ -7265,7 +7271,7 @@ export class BookPipelineRuns {
         if (isBudgetExhausted(error) || signal.aborted) throw error;
         rejected = [{ from: "", code: "call_failed" }];
       }
-      rejected = [...rejected, ...(await judge(blocks, all))];
+      rejected = [...rejected, ...(await judge(blocks, composable))];
       const pending = failures(rejected);
       if (pending.length) {
         asks++;

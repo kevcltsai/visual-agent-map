@@ -189,6 +189,31 @@ test('view: the map is closed, or another one opened, when the last card of a ba
   }
 });
 
+test('view: what the user changes between the last save of a batch and its end still counts, with the map open, closed or renamed', async () => {
+  for (const mode of ['open', 'closed', 'renamed']) for (const edited of [null, 'kid', 'root']) {
+    const h = await harness({ children: 2, plan: goodPlan, ask: entry => ({ summary: `N${entry.title}`, detail: `ND${entry.title}`, visualReferences: [], suggestions: [] }) });
+    const open = deviceOf(h), { allIds } = require('./support-research-plan.cjs');
+    for (const node of h.view.map.nodes) await research(h, node, node.path);
+    await h.repo.saveMap(h.view.path, h.view.map);
+    await open();
+    h.view.hydrate = () => sync(h);
+    // The end of the batch (cross proofread, charts) is held.
+    const batches = h.host.expansionCoordinator, start = batches.start.bind(batches);
+    let reached, go;
+    const at = new Promise(resolve => { reached = resolve; }), held = new Promise(resolve => { go = resolve; });
+    batches.start = (key, nodes, card, changed, signal, extras) => start(key, nodes, card, changed, signal, { ...extras, finish: async () => { reached(); await held; } });
+    h.select(allIds(h));
+    const run = startRaw(h); await at;
+    if (mode === 'closed') h.view.closed = true;
+    if (mode === 'renamed') { const old = h.view.path; h.view.path = old.replace('Map.md', 'Renamed.md'); h.contents.set(h.view.path, h.contents.get(old)); h.contents.delete(old); }
+    const node = edited === 'kid' ? h.kids[0] : edited === 'root' ? h.root : null;
+    if (node) await h.repo.updateNote(node.path, { detail: 'MINE' });
+    go(); await run; await new Promise(resolve => setTimeout(resolve, 60));
+    await open();
+    assert.deepEqual(sets(h), { changed: node ? [node.id] : [], affected: edited === 'kid' ? [h.root.id] : [] }, `${mode} ${edited}`);
+  }
+});
+
 test('view: a lower card researched after the first open and then changed by the user is still known after the next open', async () => {
   const h = await harness({ children: 2 });
   const open = deviceOf(h);

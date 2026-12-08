@@ -15427,6 +15427,8 @@ export class VisualAgentMapView extends ItemView {
       }
     });
   }
+  /** The text an AI run last wrote to each note: what {@link markAligned} counts as seen, so a change the user made since still shows. */
+  private readonly runTexts = new Map<string, { summary: string; detail: string }>();
   private recordNoteWrite(
     path: string,
     before: Note,
@@ -15435,6 +15437,7 @@ export class VisualAgentMapView extends ItemView {
     label: string,
     followsAligned = false
   ): void {
+    this.runTexts.set(path, { summary: after.summary, detail: after.detail });
     this.history.push(this.noteUndoStep(path, before, after, fields, label, followsAligned));
     this.updateHistoryButtons();
   }
@@ -25441,7 +25444,7 @@ export class VisualAgentMapView extends ItemView {
                     });
                 }
                 // 全部研究 (it passes a batch key) marks its own cards when it ends.
-                const shown = !this.closed && this.path === batchMap.path && this.map?.id === batchMap.id;
+                const shown = !this.closed && this.map?.id === batchMap.id;
                 if (!batchKey && !(shown && this.treeRunActive()))
                   void this.markAligned(
                     [...topics.values()].filter(topic => topic.status === "succeeded").map(topic => topic.id),
@@ -26311,15 +26314,8 @@ export class VisualAgentMapView extends ItemView {
     };
     const slot = `vam-align-baseline:${map.id}`;
     const fresh = baselineOf(cards);
-    // An AI card takes no `aligned-to`, so a mark on its own text could never go away.
-    for (const [id, list] of fresh) {
-      const note = this.notes.get(id);
-      if (note && isAiCard(note))
-        fresh.set(
-          id,
-          list.filter(item => !item.startsWith(`${id}:`))
-        );
-    }
+    // An AI card takes no `aligned-to`, so a mark that comes from its list could never go away.
+    for (const id of [...fresh.keys()]) if (isAiCard(this.notes.get(id))) fresh.delete(id);
     this.alignBaseline.of = fresh;
     try {
       const saved = savedBaseline(storage.loadLocalStorage?.(slot));
@@ -26401,7 +26397,7 @@ export class VisualAgentMapView extends ItemView {
    */
   async markAligned(ids: readonly string[], at?: { path: string; id: string }): Promise<void> {
     await Promise.all([...this.supportLinesPending]);
-    if (at && (this.closed || this.path !== at.path || this.map?.id !== at.id)) return this.markAlignedAway(ids, at);
+    if (at && (this.closed || this.map?.id !== at.id)) return this.markAlignedAway(ids, at);
     const map = this.map;
     if (!map || this.closed) return;
     try {
@@ -26416,12 +26412,12 @@ export class VisualAgentMapView extends ItemView {
           const node = map.nodes.find(item => item.id === basisId);
           const note = node ? await this.plugin.repo.readNote(node.path, map) : undefined;
           if (note && note.status !== "idea" && note.status !== "error")
-            seen.push({ id: basisId, summary: note.summary, detail: note.detail });
+            seen.push({ id: basisId, ...this.textOfRun(ids, basisId, node!.path, note) });
         }
         const aligned = alignmentOf(seen);
         if (seen.length && topCards(this.treeCardList()).has(id)) {
-          const { summary, detail } = await this.plugin.repo.readNote(own.path, map);
-          aligned.push(...alignmentOf([{ id, summary, detail }]));
+          const note = await this.plugin.repo.readNote(own.path, map);
+          aligned.push(...alignmentOf([{ id, ...this.textOfRun(ids, id, own.path, note) }]));
         }
         if ((await this.writeAlignedTo(id, aligned)) === "written") wrote = true;
       }
@@ -26430,7 +26426,12 @@ export class VisualAgentMapView extends ItemView {
       // A mark that could not be stored shows as it was; it never touches the run that asked.
     }
   }
-  /** {@link markAligned} for a map this view no longer shows: all from the files. */
+  /** What the run wrote of a card it wrote (`ids`); any other card as it is. */
+  private textOfRun(ids: readonly string[], id: string, path: string, note: Note): { summary: string; detail: string } {
+    const { summary, detail } = (ids.includes(id) && this.runTexts.get(path)) || note;
+    return { summary, detail };
+  }
+  /** {@link markAligned} for a map this view no longer shows: from the files and what the run wrote. */
   private async markAlignedAway(ids: readonly string[], at: { path: string; id: string }): Promise<void> {
     const repo = this.plugin.repo;
     try {
@@ -26439,7 +26440,7 @@ export class VisualAgentMapView extends ItemView {
       const notes = new Map<string, Note>();
       for (const node of map.nodes) {
         const note = await repo.readNote(node.path, map).catch(() => undefined);
-        if (note) notes.set(node.id, note);
+        if (note) notes.set(node.id, { ...note, ...this.textOfRun(ids, node.id, node.path, note) });
       }
       const nodes = this.planNodesOf(map, notes);
       let relations: BasisLink[] = [...(map.topicRelations ?? [])];
@@ -26450,7 +26451,8 @@ export class VisualAgentMapView extends ItemView {
         const node = map.nodes.find(item => item.id === id);
         const note = notes.get(id);
         const aligned = fullAlignment(cards, id);
-        if (node && note && aligned.length && !isAiCard(note))
+        const readable = cards.find(card => card.id === id)?.basisIds.every(basis => notes.has(basis));
+        if (node && note && readable && aligned.length && !isAiCard(note))
           await repo.writeAlignedTo(node.path, aligned, { authorize: () => !this.cardBusy(node) });
       }
     } catch {

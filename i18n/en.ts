@@ -51,6 +51,8 @@ export const en = {
   "ui.analysis_build_title": "Build issue tree",
   "ui.research_all_stop": "Stop research all",
   "ui.research_all": "Research all",
+  "ui.research_all_pick_title": "Research all: which trees",
+  "ui.research_all_pick_start": "Start research",
   "ui.research_all_already_running": "Research all is already running on this map.",
   "ui.research_all_not_started": "Research all did not start.",
   "ui.research_all_finished_0_1_2": "Research all finished: {0} done, {1} skipped, {2} failed.",

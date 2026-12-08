@@ -49,6 +49,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.analysis_build_title": "新建问题树",
   "ui.research_all_stop": "停止全部研究",
   "ui.research_all": "全部研究",
+  "ui.research_all_pick_title": "全部研究：选哪棵树",
+  "ui.research_all_pick_start": "开始研究",
   "ui.research_all_already_running": "这张地图已在执行全部研究。",
   "ui.research_all_not_started": "全部研究没有开始。",
   "ui.research_all_finished_0_1_2": "全部研究结束：完成 {0}、跳过 {1}、失败 {2}。",

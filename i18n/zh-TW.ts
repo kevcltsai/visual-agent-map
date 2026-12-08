@@ -49,6 +49,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.analysis_build_title": "建立問題樹",
   "ui.research_all_stop": "停止全部研究",
   "ui.research_all": "全部研究",
+  "ui.research_all_pick_title": "全部研究：選哪棵樹",
+  "ui.research_all_pick_start": "開始研究",
   "ui.research_all_already_running": "這張心智圖已在執行全部研究。",
   "ui.research_all_not_started": "全部研究沒有開始。",
   "ui.research_all_finished_0_1_2": "全部研究結束：完成 {0}、略過 {1}、失敗 {2}。",

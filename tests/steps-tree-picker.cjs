@@ -1,0 +1,106 @@
+// 選樹與按鈕 (tree kinds P4): which trees the picker offers, the window itself (ticks, start, Esc, focus) and the view's wiring.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { load } = require('./support.cjs');
+const { loadSource } = require('./support-replay.cjs');
+const dom = require('./support-dom.cjs');
+const P = load('experiences/visual-map/tree-picker.ts');
+const R = loadSource(`export * from "./experiences/visual-map/research-all";`);
+const plain = value => JSON.parse(JSON.stringify(value));
+const node = (id, parentId, researched = false) => ({ id, parentId, title: id, summary: '', researched });
+
+const nodes = [
+  { id: 'Q', parentId: null, title: 'Costs' }, { id: 'q1', parentId: 'Q', title: 'Rent' },
+  { id: 'K', parentId: null, title: 'Districts' }, { id: 'k1', parentId: 'K', title: 'East' },
+  { id: 'L', parentId: null, title: 'Lonely' }, { id: 'F', parentId: null, title: 'Final' }
+];
+const trees = P.pickableTrees(nodes, id => id === 'Q' || id === 'F', id => id === 'F');
+
+function open(list = trees) {
+  const host = dom.element('div');
+  const anchor = host.createEl('button', { text: 'Research all' });
+  const calls = { start: [], pick: [], close: 0 };
+  const pop = P.openTreePicker(host, anchor, {
+    title: 'Pick trees', buttonText: 'Go', trees: list,
+    onStart: ids => calls.start.push([...ids]), onPick: ids => calls.pick.push([...ids]), onClose: () => calls.close++
+  });
+  return { host, anchor, calls, pop, boxes: dom.findAll(pop.el, i => i.dataset?.rootId), go: dom.find(pop.el, i => i.cls?.includes('vam-tree-picker-start')) };
+}
+
+test('trees offered: a root with cards, or a childless final question; a lonely root is not; kinds follow the question flow', () => {
+  assert.deepEqual(plain(trees), [
+    { rootId: 'Q', title: 'Costs', kind: 'issue' }, { rootId: 'K', title: 'Districts', kind: 'knowledge' }, { rootId: 'F', title: 'Final', kind: 'issue' }
+  ]);
+  assert.equal(P.pickableTrees(nodes.slice(0, 2), () => false, () => false).length, 1, 'one tree: the view starts at once, no window');
+});
+
+test('picker: title and button text come from the caller; every tree is ticked, with its title and kind', () => {
+  const { pop, boxes, go } = open();
+  assert.equal(pop.el.attrs['aria-label'], 'Pick trees');
+  assert.equal(go.text, 'Go');
+  assert.deepEqual(boxes.map(b => [b.dataset.rootId, b.checked]), [['Q', true], ['K', true], ['F', true]]);
+  assert.ok(dom.findAll(pop.el, i => i.text === 'Costs').length === 1 && dom.findAll(pop.el, i => i.text === 'Knowledge tree').length === 1);
+});
+
+test('picker: start gives only the ticked roots; none ticked disables start; the window closes', () => {
+  const { calls, boxes, go, host } = open();
+  boxes[0].checked = false; boxes[0].change();
+  assert.deepEqual(calls.pick.at(-1), ['K', 'F']);
+  go.click();
+  assert.deepEqual(calls.start, [['K', 'F']]);
+  assert.equal(host.children.length === 1, true, 'only the anchor is left');
+  const second = open();
+  second.boxes.forEach(b => { b.checked = false; b.change(); });
+  assert.equal(second.go.disabled, true);
+  second.go.click();
+  assert.deepEqual(second.calls.start, [], 'a disabled start runs nothing');
+});
+
+test('picker: Esc closes without running and puts the focus back on the button; a second close does nothing', () => {
+  const { calls, pop, anchor, host } = open();
+  pop.el.keydown({ key: 'Escape' });
+  assert.deepEqual(calls.start, []);
+  assert.equal(calls.close, 1);
+  assert.equal(anchor.focused, true);
+  assert.equal(host.children.includes(pop.el), false);
+  pop.close();
+  assert.equal(calls.close, 1);
+});
+
+test('picker: the first box has the focus and every control is a native one (Tab reaches it)', () => {
+  const { boxes, go } = open();
+  assert.equal(boxes[0].focused, true);
+  assert.equal(go.tag, 'button');
+  assert.ok(boxes.every(b => b.tag === 'input' && b.type === 'checkbox'));
+});
+
+test('only the ticked trees run: a question tree that rests on an unticked knowledge tree starts at once', () => {
+  const map = [node('Q', null), node('q1', 'Q'), node('K', null), node('k1', 'K')];
+  const rel = [{ kind: 'derives_from', from: 'q1', to: 'k1' }];
+  const all = R.splitResearchAll(map, rel, id => id === 'Q');
+  const only = R.splitResearchAll(map, rel, id => id === 'Q', ['Q']);
+  assert.deepEqual(plain(only.questionRoots), ['Q']);
+  assert.deepEqual(plain(only.knowledgeIds), []);
+  assert.equal(only.waits, false);
+  assert.ok(all.knowledgeIds.length > 0);
+  assert.deepEqual(plain(R.splitResearchAll(map, rel, id => id === 'Q', ['K']).questionRoots), []);
+});
+
+test('wiring: the button and the narrow ⋯ open the picker for two trees or more and start at once for one; close with the map', () => {
+  const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const button = view.slice(view.indexOf('private renderResearchAllButton('), view.indexOf('private whenEditing('));
+  assert.match(button, /this\.pressResearchAll\(/);
+  const narrow = view.slice(view.indexOf('private narrowHeaderItems('), view.indexOf('private renderHiddenAimMapTools('));
+  assert.match(narrow, /this\.pressResearchAll\(/);
+  const press = view.slice(view.indexOf('private pressResearchAll('), view.indexOf('private placeTreePicker('));
+  assert.match(press, /pickableTrees\(/);
+  assert.match(press, /trees\.length < 2/);
+  assert.match(press, /openTreePicker\(/);
+  assert.match(press, /startResearchAll\(roots\)/);
+  assert.match(view, /private async startResearchAll\(roots\?: readonly string\[\]\)/);
+  assert.match(view, /splitResearchAll\(this\.subtreePlanNodes\(\), this\.basisRelations\(\), id => this\.isQuestionRootId\(id\), roots\)/);
+  assert.equal((view.match(/this\.treePicker\?\.pop\.close\(\)/g) ?? []).length >= 2, true, 'closing the view and switching maps close it');
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8'), /\.vam-tree-zone\.is-picked/);
+});

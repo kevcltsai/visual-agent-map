@@ -4296,6 +4296,7 @@ export const en = {
   "ui.book_bar_back_plan": "Back to the plan",
   "ui.tree_proof_title_0": "Proofread done: {0} cards changed",
   "ui.tree_proof_title_none": "Nothing needs changing",
+  "ui.tree_proof_title_none_look": "Proofread done: 0 cards changed, some need a look",
   "ui.tree_proof_title_stopped_0": "Stopped: {0} cards changed so far",
   "ui.tree_proof_title_stopped_none": "Stopped: no card changed yet",
   "ui.tree_proof_answer_changed": "The answer changed",

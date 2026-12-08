@@ -321,7 +321,8 @@ test('writeAligned skipped for a locked head: the family is not reported as a fa
   assert.equal(raw(h, h.cost), before, 'the locked head is not written, aligned-to included');
   assert.equal(JSON.stringify(h.result.notProofread), '[]');
   assert.equal(JSON.stringify(h.result.notChanged), '[]');
-  assert.equal(h.view.proof.tags.get(h.cost.id), 'checked');
+  assert.equal(h.view.proof.tags.get(h.cost.id), undefined, 'a head that took no aligned-to is not 已校對');
+  assert.equal(h.view.proof.tags.get(h.rent.id), 'checked');
 });
 
 test('AI failure of one family: the others go on, it is listed', async () => {
@@ -338,6 +339,9 @@ test('AI failure of one family: the others go on, it is listed', async () => {
   assert.match(raw(h, h.cost), /Total cost is 48\./, 'the other families wrote');
   assert.match(raw(h, h.root), /The answer is no\./);
   assert.match(JSON.stringify(dom.texts(h.view.proof.panel.el)), /Kid2/, 'the failed family is named in the panel');
+  assert.equal(h.view.proof.tags.get(h.revenue.id), undefined, 'a failed family is not 已校對');
+  assert.equal(h.view.proof.tags.get(h.visits.id), undefined);
+  assert.equal(h.view.proof.tags.get(h.cost.id), 'checked');
 });
 
 test('the user declines the AI usage notice: no run state is left, the button is back, the next press works', async () => {
@@ -408,4 +412,45 @@ test('tags: 答案已改變 on the root and 已校對 on the others after the ru
   assert.equal(tagOf(h.staff.id), 'Proofread');
   dom.find(h.view.proof.panel.el, item => item.cls?.includes('vam-tree-proof-close')).click();
   for (const node of h.all) assert.equal(tagOf(node.id), undefined, `${node.path} has no tag after the panel closed`);
+});
+
+test('the guard refused the only edit: the title says 0 cards changed and something needs a look, and the head is not 已校對', async () => {
+  const h = await tree();
+  resultOf(h);
+  h.reply = request => request.cards.some(card => card.id === h.rent.id)
+    ? { edits: [edit(h, h.cost, 'Total cost is 40.', 'Total cost is 48.', { calc: ['1+1=48'] })], missing: [], lookup: [] }
+    : { edits: [], missing: [], lookup: [] };
+  await finish(h);
+  assert.equal(h.result.changed.length, 0);
+  assert.equal(h.result.notChanged.length, 1);
+  const title = h.view.proof.panel.el.attrs['aria-label'];
+  assert.match(title, /0 cards changed/);
+  assert.doesNotMatch(title, /Nothing needs changing/);
+  assert.equal(h.view.proof.tags.get(h.cost.id), undefined, 'the head stays affected');
+  assert.equal(h.view.proof.tags.get(h.rent.id), 'checked');
+  assert.equal(history(h).length, 0);
+});
+
+test('focus: the result panel takes it when it opens, Esc closes it and gives it back, and a repaint keeps it in the panel', async () => {
+  const h = await tree();
+  const card = dom.element('div');
+  const doc = { activeElement: card };
+  h.view.contentEl.ownerDocument = doc;
+  const overlay = h.view.contentEl.querySelector('.vam-canvas-overlay');
+  overlay.ownerDocument = doc;
+  card.focus();
+  await finish(h);
+  const panel = h.view.proof.panel;
+  assert.equal(dom.focusedNow(), panel.el, 'the panel holds the focus');
+  // render() takes the panel out and puts it back: the focused control stays focused.
+  const closeButton = dom.find(panel.el, item => item.cls?.includes('vam-tree-proof-close'));
+  doc.activeElement = closeButton;
+  const held = h.view.detachTreePicker();
+  assert.equal(h.view.proof.panel.el.parent.children.includes(panel.el), false, 'taken out of the page');
+  card.focus();
+  h.view.remountTreePicker(held);
+  assert.equal(dom.focusedNow(), closeButton, 'the focus is back in the panel');
+  panel.el.keydown({ key: 'Escape' });
+  assert.equal(h.view.proof, null, 'Esc closed the panel');
+  assert.equal(dom.focusedNow(), card, 'the focus went back to the map card');
 });

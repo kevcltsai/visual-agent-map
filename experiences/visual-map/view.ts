@@ -552,13 +552,7 @@ import {
   type IntegrationDepth,
   type PlanNode
 } from "./subtree-plan";
-import {
-  affectedCards,
-  alignmentOf,
-  baselineOf,
-  changedCards,
-  treeCardsOf
-} from "./tree-changes";
+import { affectedCards, alignmentOf, baselineOf, changedCards, treeCardsOf } from "./tree-changes";
 import {
   errorNotice,
   actionNotice,
@@ -8156,7 +8150,9 @@ export class VisualAgentMapView extends ItemView {
     if (running) button.addClass("is-running");
     if (!running && this.zonesAllowed()) {
       // The arrow beside it opens 全部校對 (with the number of cards the user changed).
-      const more = this.iconButton(parent, "chevron-down", t("ui.tree_proof_more"), event => this.openTreeProofMenu(event, more));
+      const more = this.iconButton(parent, "chevron-down", t("ui.tree_proof_more"), event =>
+        this.openTreeProofMenu(event, more)
+      );
       more.addClass("vam-research-all-more");
       more.addClass("vam-header-wide");
     }
@@ -8253,12 +8249,17 @@ export class VisualAgentMapView extends ItemView {
     open.pop.el.style.left = `${Math.max(0, Math.round(Math.min(box.left - area.left, area.width - width)))}px`;
     open.pop.el.style.top = `${Math.round(box.bottom - area.top + 4)}px`;
   }
+  /** The control of the result panel that had the focus when a repaint took the panel out of the page. */
+  private proofHeld: HTMLElement | null = null;
   /** Before a repaint: takes the picker out of the page; returns the control inside it that held the focus. */
   private detachTreePicker(): HTMLElement | null {
-    this.proof?.panel?.el.remove();
+    const panel = this.proof?.panel;
+    const active = this.contentEl?.ownerDocument?.activeElement ?? null;
+    // The result panel holds the focus (Esc closes it): the focus goes back to it after the repaint.
+    this.proofHeld = panel && active && panel.el.contains(active) ? (active as HTMLElement) : null;
+    panel?.el.remove();
     const open = this.treePicker;
     if (!open) return null;
-    const active = this.contentEl?.ownerDocument?.activeElement ?? null;
     const held = active && open.pop.el.contains(active) ? (active as HTMLElement) : null;
     open.pop.el.remove();
     return held;
@@ -8267,7 +8268,11 @@ export class VisualAgentMapView extends ItemView {
   private remountTreePicker(held: HTMLElement | null): void {
     const open = this.treePicker;
     const panel = this.proof?.panel;
-    if (panel) this.contentEl?.querySelector?.<HTMLElement>(".vam-canvas-overlay")?.appendChild(panel.el);
+    if (panel) {
+      this.contentEl?.querySelector?.<HTMLElement>(".vam-canvas-overlay")?.appendChild(panel.el);
+      this.proofHeld?.focus();
+    }
+    this.proofHeld = null;
     if (!open) return;
     const overlay = this.contentEl?.querySelector?.<HTMLElement>(".vam-canvas-overlay");
     if (!this.map || this.map.id !== open.mapId || !overlay) {
@@ -15440,7 +15445,8 @@ export class VisualAgentMapView extends ItemView {
       // `aligned-to` goes back through the same key-only write that made it (a card that had none loses the key: an empty list), so the bytes are the ones it had.
       const { alignedTo, ...rest } = replacement;
       if (Object.keys(rest).length) await repo.updateNote(path, rest);
-      if ((await repo.writeAlignedTo(path, alignedTo ?? [])) === "skipped") throw new Error(t("ui.the_topic_changed_the_synthesis_draft_was_not_saved"));
+      if ((await repo.writeAlignedTo(path, alignedTo ?? [])) === "skipped")
+        throw new Error(t("ui.the_topic_changed_the_synthesis_draft_was_not_saved"));
     };
     return {
       label,
@@ -16714,11 +16720,16 @@ export class VisualAgentMapView extends ItemView {
                   this.pressResearchAll(header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header)
               }
         );
-    if (header.querySelector(".vam-research-all") && this.zonesAllowed() && !this.proofRuns.isRunning(this.treeProofKey()))
+    if (
+      header.querySelector(".vam-research-all") &&
+      this.zonesAllowed() &&
+      !this.proofRuns.isRunning(this.treeProofKey())
+    )
       items.push({
         title: this.treeProofLabel(),
         icon: "check-check",
-        action: () => this.pressResearchAll(header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header, true)
+        action: () =>
+          this.pressResearchAll(header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header, true)
       });
     const reader = header.querySelector<HTMLButtonElement>(".vam-reader-toggle");
     if (reader)
@@ -24114,6 +24125,8 @@ export class VisualAgentMapView extends ItemView {
     };
     /** Each card the run changed: the note before its first change and as the run left it (the undo is built from these). */
     const touched = new Map<string, { path: string; before: Note; after: Note }>();
+    /** Heads of the families that took no aligned-to (they never show 已校對). */
+    const unaligned = new Set<string>();
     const result = await runTreeProofs(
       {
         read: async id => {
@@ -24163,14 +24176,13 @@ export class VisualAgentMapView extends ItemView {
           });
         },
         ask: (asked, stop) => runs.treeProof({ ...request, ...asked }, stop),
-        lookUp: (about, stop) =>
-          runs.lookUpTree({ about, title: map.title, ...request }, stop),
+        lookUp: (about, stop) => runs.lookUpTree({ about, title: map.title, ...request }, stop),
         writeAligned: async (id, alignedTo) => {
           const node = nodeOf(id);
-          if (!node) return;
+          if (!node) return undefined;
           // A locked or AI head never takes aligned-to: that is expected, not a failure of the family.
           const own = this.notes.get(id);
-          if (own && (own.aiLocked || isAiCard(own))) return;
+          if (own && (own.aiLocked || isAiCard(own))) return "skipped";
           const before = touched.get(id)?.before ?? (await repo.readNote(node.path, map));
           // The view's own write (it skips a card another run holds); the run is told when the value did not go in.
           const outcome = await this.writeAlignedTo(id, alignedTo);
@@ -24181,12 +24193,18 @@ export class VisualAgentMapView extends ItemView {
               before,
               after: { ...(touched.get(id)?.after ?? before), alignedTo: alignedTo.length ? [...alignedTo] : undefined }
             });
+          return undefined;
         },
         progress: event => {
           if (!live()) return;
+          if (event.phase === "checked" && event.head)
+            event.notChecked?.includes(event.head) ? unaligned.add(event.head) : unaligned.delete(event.head);
           for (const id of event.cards) {
-            if (event.phase === "checked") state.tags.set(id, "checked");
-            else if (!state.tags.has(id)) state.tags.set(id, "checking");
+            if (event.phase === "checked") {
+              // A head with no aligned-to stays affected, whatever the family above it finds.
+              if (event.notChecked?.includes(id) || unaligned.has(id)) state.tags.delete(id);
+              else state.tags.set(id, "checked");
+            } else if (!state.tags.has(id)) state.tags.set(id, "checking");
           }
           state.done = event.done;
           state.total = event.total;
@@ -24223,6 +24241,8 @@ export class VisualAgentMapView extends ItemView {
     titleOf: (id: string) => string
   ): void {
     const host = this.contentEl.querySelector?.<HTMLElement>(".vam-canvas-overlay") ?? this.contentEl;
+    // Where the focus was (a card of the map): it goes back there when the panel closes.
+    const returnTo = (host.ownerDocument?.activeElement as HTMLElement | null | undefined) ?? null;
     state.panel = openTreeProofPanel(host, {
       result,
       titleOf,
@@ -24246,9 +24266,11 @@ export class VisualAgentMapView extends ItemView {
         if (this.proof !== state) return;
         this.proof = null;
         if (!this.closed) this.render();
+        if (!this.closed) (returnTo?.isConnected === false ? this.viewportEl : returnTo)?.focus?.();
       }
     });
     state.panel.el.addClass("vam-tree-proof-overlay");
+    state.panel.el.focus();
   }
   private researchAllKey(): string {
     return `research-all:${this.path}`;
@@ -24776,9 +24798,12 @@ export class VisualAgentMapView extends ItemView {
           id => this.isQuestionRootId(id),
           id => this.isFinalQuestionId(id)
         ).some(tree => !roots || roots.includes(tree.rootId));
-        new Notice(treeAsked && this.zonesAllowed() ? t("ui.research_all_use_proof") : t("ui.research_all_finished_0_1_2", 0, 0, 0));
-      }
-      else if (plan.leafIds.length && !split.knowledgeIds.length) await run();
+        new Notice(
+          treeAsked && this.zonesAllowed()
+            ? t("ui.research_all_use_proof")
+            : t("ui.research_all_finished_0_1_2", 0, 0, 0)
+        );
+      } else if (plan.leafIds.length && !split.knowledgeIds.length) await run();
       else await this.plugin.confirmAiUsage(this.currentModelId(), run);
     } catch (error) {
       errorNotice(error);
@@ -26178,12 +26203,7 @@ export class VisualAgentMapView extends ItemView {
     this.alignBaseline.of = baselineOf(this.treeCardList());
   }
   private treeCardList(): ReturnType<typeof treeCardsOf> {
-    return treeCardsOf(
-      this.subtreePlanNodes(),
-      this.basisRelations(),
-      this.notes,
-      this.alignBaseline?.of
-    );
+    return treeCardsOf(this.subtreePlanNodes(), this.basisRelations(), this.notes, this.alignBaseline?.of);
   }
   /** The cards that changed and the cards affected (never both), from the stored `aligned-to`; the true sets, whether or not a run is going. */
   treeChanges(): { changed: Set<string>; affected: Set<string> } {
@@ -34254,9 +34274,14 @@ export class VisualAgentMapView extends ItemView {
       path.addClass("vam-relation");
       path.addClass(`vam-relation-${link.kind}`);
       // The basis end of the line is flagged and the card built on it is affected.
-      const basisEnd = link.kind === "derives_from" ? link.relation.to : link.kind === "supports" ? link.relation.from : "";
+      const basisEnd =
+        link.kind === "derives_from" ? link.relation.to : link.kind === "supports" ? link.relation.from : "";
       const userEnd = basisEnd === link.relation.to ? link.relation.from : link.relation.to;
-      if (basisEnd && (hotShown.changed.has(basisEnd) || hotShown.affected.has(basisEnd)) && hotShown.affected.has(userEnd))
+      if (
+        basisEnd &&
+        (hotShown.changed.has(basisEnd) || hotShown.affected.has(basisEnd)) &&
+        hotShown.affected.has(userEnd)
+      )
         path.addClass("vam-relation-hot");
       // Marks the lines the PNG/SVG export leaves out (the three parts of an anchor line, and its label below).
       if (link.anchor) path.setAttribute("data-anchor-relation", "");

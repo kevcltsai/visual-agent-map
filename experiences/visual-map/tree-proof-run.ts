@@ -43,7 +43,8 @@ export interface TreeProofPorts {
   ask(request: Pick<TreeProofRequest, "kind" | "cards" | "found">, signal: AbortSignal): Promise<TreeProofReply>;
   /** One web call for all the questions of a family. */
   lookUp(about: ReadonlyArray<{ card: string; question: string }>, signal: AbortSignal): Promise<TreeFound[]>;
-  writeAligned(id: string, alignedTo: string[]): Promise<void>;
+  /** "skipped": the card cannot take aligned-to (locked, an AI card); the family is no failure, but its head is not aligned. */
+  writeAligned(id: string, alignedTo: string[]): Promise<void | "skipped">;
   progress(event: TreeProofProgress): void;
 }
 
@@ -51,6 +52,10 @@ export interface TreeProofPorts {
 export interface TreeProofProgress {
   phase: "checking" | "checked";
   cards: readonly string[];
+  /** Of a "checked" event: the cards that must not show 已校對 (a head with no aligned-to, a family that failed or was not proofread). */
+  notChecked?: readonly string[];
+  /** Of a "checked" event: the head of the family (a card is the head of its own family and a lower card of the one above). */
+  head?: string;
   done: number;
   total: number;
 }
@@ -299,6 +304,7 @@ export async function runTreeProofs(
   async function family(item: Family, kept: Map<string, Seen>): Promise<void> {
     const seen: Seen = { basis: new Map(), versions: new Map(), started: false };
     let outcome: Outcome;
+    let headAligned = false;
     try {
       outcome = await part(item.head, item.members, seen);
     } catch {
@@ -308,9 +314,12 @@ export async function runTreeProofs(
       const aligned = alignmentOf([...seen.basis].map(([id, text]) => ({ id, ...text })));
       const old = alignedTo.get(item.head);
       try {
-        if (old?.join("\n") !== aligned.join("\n")) await ports.writeAligned(item.head, aligned);
-        alignedTo.set(item.head, aligned);
-        kept.set(item.head, seen);
+        const wrote = old?.join("\n") !== aligned.join("\n") ? await ports.writeAligned(item.head, aligned) : undefined;
+        if (wrote !== "skipped") {
+          headAligned = true;
+          alignedTo.set(item.head, aligned);
+          kept.set(item.head, seen);
+        }
       } catch {
         outcome = signal.aborted ? "stopped" : "failed";
       }
@@ -320,7 +329,9 @@ export async function runTreeProofs(
     if (outcome === "stopped") return;
     const cards = item.members.map(member => member.id);
     for (const id of cards) finished.add(id);
-    ports.progress({ phase: "checked", cards, done: finished.size, total: wanted.size });
+    const notChecked =
+      outcome === "unaligned" || (outcome === "ok" && !headAligned) ? [item.head] : outcome === "ok" ? [] : cards;
+    ports.progress({ phase: "checked", cards, notChecked, head: item.head, done: finished.size, total: wanted.size });
   }
 
   async function waves(list: Family[][], kept: Map<string, Seen>): Promise<void> {

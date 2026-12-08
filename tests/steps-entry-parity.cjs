@@ -191,6 +191,7 @@ test('research all sends no mode of its own: every leaf takes the quality settin
   const sent = [];
   Object.assign(view, {
     researchAllRuns: { begin: () => new AbortController(), end: () => {}, isRunning: () => false },
+    proofRuns: { isRunning: () => false },
     researchAllKey: () => 'all',
     topicChatBusy: () => false,
     researchAllLeafKey: () => 'all-leaf',

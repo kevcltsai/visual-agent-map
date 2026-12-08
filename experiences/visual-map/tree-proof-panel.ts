@@ -57,13 +57,17 @@ export function openTreeProofPanel(host: HTMLElement, options: TreeProofPanelOpt
   const cards = new Map<string, TreeProofResult["changed"][number]["edits"]>();
   for (const item of result.changed) cards.set(item.card, [...(cards.get(item.card) ?? []), ...item.edits]);
   const count = cards.size;
+  // 0 changed cards is "nothing to change" only when nothing was held back or left unchecked either.
+  const lookAt = result.notChanged.length + result.notProofread.length + result.outdated.length > 0;
   const title = result.stopped
     ? count
       ? t("ui.tree_proof_title_stopped_0", count)
       : t("ui.tree_proof_title_stopped_none")
     : count
       ? t("ui.tree_proof_title_0", count)
-      : t("ui.tree_proof_title_none");
+      : lookAt
+        ? t("ui.tree_proof_title_none_look")
+        : t("ui.tree_proof_title_none");
 
   const el = host.createDiv("vam-tree-proof");
   el.setAttr("role", "region");

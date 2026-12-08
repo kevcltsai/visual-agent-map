@@ -4024,6 +4024,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.book_bar_back_plan": "回去改企划",
   "ui.tree_proof_title_0": "校对完成，改了 {0} 张卡",
   "ui.tree_proof_title_none": "没有需要改的地方",
+  "ui.tree_proof_title_none_look": "校对完成，没有改任何卡，有些地方要你看一下",
   "ui.tree_proof_title_stopped_0": "已停止，已改了 {0} 张卡",
   "ui.tree_proof_title_stopped_none": "已停止，还没有改任何卡",
   "ui.tree_proof_answer_changed": "答案已改变",

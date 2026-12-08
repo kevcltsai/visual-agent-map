@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const waits = [], realSetTimeout = global.setTimeout;
 global.setTimeout = (run, ms, ...rest) => { if (ms !== 60_000 && ms !== 120_000) return realSetTimeout(run, ms, ...rest); waits.push(ms); return realSetTimeout(run, 0, ...rest); };
 const { load } = require('./support.cjs');
-const { harness, raHarness, raFinished, goodPlan, allIds, startRaw, poll: until, settled, gates, found, figures, answer, fast } = require('./support-research-plan.cjs');
+const { harness, raHarness, raFinished, goodPlan, allIds, startRaw, poll: until, settled, gates, found, figures, answer, fast, notices } = require('./support-research-plan.cjs');
 
 const backups = h => [...h.contents].filter(([path]) => /Backup/i.test(path));
 const steps = h => h.order.filter(item => !item.startsWith('plan'));
@@ -487,4 +487,39 @@ test('P3-6: everything researched: no call at all', async () => {
   await h.view.startResearchAll(); await settled();
   assert.equal(h.asks.length, 0);
   assert.equal(h.planCalls.length, 0);
+});
+
+test('P3-7: a waiting question tree reads the notes again first: a final question whose only basis failed is not written', async () => {
+  const h = await knowledge({ children: 2, extraTree: true, holds: [], ask: entry => { if (entry.title === 'Root') throw new Error('boom'); return answer(entry); } });
+  // The question has no card below it: it rests on the knowledge root alone.
+  h.view.map.nodes = h.view.map.nodes.filter(item => item.id !== h.otherKid.id);
+  h.view.map.topicRelations = [{ kind: 'derives_from', from: h.other.id, to: h.root.id }];
+  h.view.isFinalQuestionId = id => id === h.other.id;
+  h.view.notes.get(h.root.id).status = 'running';
+  let failed = false;
+  const run = h.view.startMultiResearch.bind(h.view);
+  h.view.startMultiResearch = (...args) => { failed = true; return run(...args); };
+  h.view.subtreePlanNodes = () => h.view.map.nodes.map(node => ({ id: node.id, parentId: node.parentId ?? null, title: h.view.notes.get(node.id).title, summary: '', researched: ['completed', 'running'].includes(h.view.notes.get(node.id).status) && !(node.id === h.root.id && !failed) }));
+  h.view.hydrate = async () => { if (failed) h.view.notes.get(h.root.id).status = 'failed'; };
+  h.view.notes.get(h.kids[0].id).status = h.view.notes.get(h.kids[1].id).status = 'completed';
+  await h.view.startResearchAll(); await settled();
+  assert.ok(failed, 'the knowledge tree ran');
+  assert.equal(h.asks.some(item => item.title === 'Other'), false, 'its basis failed');
+});
+
+test('P3-8: a knowledge batch that never started says why: locked cards are skipped, a stop is a stop', async () => {
+  const all = await knowledge({ children: 2, holds: [] });
+  notices.length = 0;
+  all.view.aiLockReason = () => 'locked';
+  await all.view.startResearchAll(); await settled();
+  assert.equal(all.asks.length, 0);
+  assert.ok(notices.some(text => /0.*3.*0/.test(String(text))), `three skipped: ${notices.join(' | ')}`);
+});
+
+test('P3-9: a map with no tree areas (picture book, argument map) keeps the chain it had', async () => {
+  const h = await knowledge({ children: 3, holds: [] });
+  h.view.zonesAllowed = () => false;
+  await h.view.startResearchAll(); await raFinished(h).catch(() => {});
+  assert.equal(h.host.expansionBatches.get(KEY_K(h)), undefined);
+  assert.equal(h.planCalls.length, 1);
 });

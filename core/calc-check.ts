@@ -38,7 +38,8 @@ const SCALES: Record<string, number> = {
   ...{ 百: 1e2, 千: 1e3, 萬: 1e4, 万: 1e4, 億: 1e8, 亿: 1e8 },
   ...{ thousand: 1e3, k: 1e3, million: 1e6, M: 1e6, billion: 1e9 }
 };
-const scaleOf = (unit: string): number => SCALES[unit] ?? [...unit].reduce((product, char) => product * SCALES[char], 1);
+const scaleOf = (unit: string): number =>
+  SCALES[unit] ?? [...unit].reduce((product, char) => product * SCALES[char], 1);
 const PART = new RegExp(`^(${NUMBER})(${UNIT})?`);
 const PREFIX = /^(?:NT\$|US\$|NTD|TWD|\$)/;
 const TRAILING = /^(?:(?![至到])[\p{Script=Han}A-Za-z]){1,6}/u;
@@ -46,11 +47,11 @@ const EPS = 1e-9;
 /** Twelve digits: 20.3 times 10,000 is 203,000. */
 const clean = (value: number): number => Number(value.toPrecision(12));
 
-/** How far a shown number may be from the exact one: half of its last digit; from ten thousand up, a number may be rounded to thousands or coarser ("20萬"). */
+/** How far a shown number may be from the exact one: half of its last digit; from ten thousand up, the zeros at its end may be rounding ("20萬", "202,000"). */
 export function shownTolerance(shown: number): number {
   if (!Number.isInteger(shown)) return 0.5 * 10 ** -(String(Math.abs(shown)).split(".")[1] ?? "").length;
   if (Math.abs(shown) < 10_000) return 0.5;
-  let place = 1000;
+  let place = 1;
   while (shown % (place * 10) === 0 && Math.abs(shown) / (place * 10) >= 10) place *= 10;
   return place / 2;
 }
@@ -131,7 +132,10 @@ const combine = (a: Span, b: Span, op: string): Span | undefined => {
   if (op === "+") return span(a.lo + b.lo, a.hi + b.hi);
   if (op === "-") return span(a.lo - b.hi, a.hi - b.lo);
   if (op === "÷" && b.lo <= 0 && b.hi >= 0) return undefined;
-  const corners = op === "×" ? [a.lo * b.lo, a.lo * b.hi, a.hi * b.lo, a.hi * b.hi] : [a.lo / b.lo, a.lo / b.hi, a.hi / b.lo, a.hi / b.hi];
+  const corners =
+    op === "×"
+      ? [a.lo * b.lo, a.lo * b.hi, a.hi * b.lo, a.hi * b.hi]
+      : [a.lo / b.lo, a.lo / b.hi, a.hi / b.lo, a.hi / b.hi];
   return span(Math.min(...corners), Math.max(...corners));
 };
 
@@ -144,7 +148,8 @@ const normalized = (text: string): string =>
     .replace(/≈/g, "=")
     .replace(/−/g, "-");
 
-const close = (a: number, b: number, tol: number): boolean => Math.abs(a - b) <= tol + EPS * Math.max(1, Math.abs(a), Math.abs(b));
+const close = (a: number, b: number, tol: number): boolean =>
+  Math.abs(a - b) <= tol + EPS * Math.max(1, Math.abs(a), Math.abs(b));
 
 /**
  * Checks one calculation: every side is understood, at least one side calculates, and all the sides are equal (to the digits a side shows).
@@ -208,7 +213,15 @@ export function checkCalc(calc: string): CheckedCalc {
     const [a, b] = [sides[at - 1], sides[at]];
     if (!close(a.lo, b.lo, Math.max(a.tolLo, b.tolLo)) || !close(a.hi, b.hi, Math.max(a.tolHi, b.tolHi))) return bad;
   }
-  const values = [...new Set(sides.flatMap(side => [side.lo, side.hi]).flatMap(value => [value, clean(value * 100)]))];
+  // A share ("12÷36=33%") is written as its per cent; an amount never is a hundred times itself.
+  const share = calc.normalize("NFKC").includes("%");
+  const values = [
+    ...new Set(
+      sides
+        .flatMap(side => [side.lo, side.hi])
+        .flatMap(value => (share && Math.abs(value) <= 10 ? [value, clean(value * 100)] : [value]))
+    )
+  ];
   return { ok: true, operands, values };
 }
 

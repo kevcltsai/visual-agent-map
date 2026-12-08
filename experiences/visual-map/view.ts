@@ -282,6 +282,7 @@ import { resolveMapSources, type MapSource } from "./map-sources";
 import {
   planResearchAll,
   splitResearchAll,
+  joinKnowledge,
   ResearchAllRuns,
   researchAllMenu,
   runResearchAll,
@@ -24062,8 +24063,9 @@ export class VisualAgentMapView extends ItemView {
     this.plugin.expansionCoordinator?.stop(this.researchAllLeafKey());
     this.plugin.expansionCoordinator?.stop(this.researchAllKnowledgeKey());
   }
-  /** A root that runs 全部研究's question flow: an issue tree, or a final question (it rests on the other trees' roots). */
+  /** A root that runs 全部研究's question flow: an issue tree, or a final question (it rests on the other trees' roots). A map without the two kinds (argument map, AIM, book) keeps that one flow. */
   private isQuestionRootId(id: string): boolean {
+    if (!this.zonesAllowed()) return true;
     return !!this.map && (treeKindOf(this.map.nodes, id) === "analysis" || this.isFinalQuestionId(id));
   }
   /** Integrates one card from its basis, written into it only while the signal holds and `live()` (全部研究 and the chat roll-up). */
@@ -24171,21 +24173,6 @@ export class VisualAgentMapView extends ItemView {
       let session: ResearchPlanSession | undefined;
       // Two or more cards in the run replace their old text, leaves and parents alike (see runMultiResearch).
       let rewrite = false;
-      const joinKnowledge = async (
-        done: ResearchAllResult,
-        outcome: ResearchAllLeafOutcome
-      ): Promise<ResearchAllResult> => {
-        if (outcome.kind !== "settled") return done;
-        const ran = outcome.succeeded + outcome.failed + outcome.stopped;
-        return {
-          ...done,
-          done: done.done + outcome.succeeded,
-          failed: done.failed + outcome.failed,
-          skipped: done.skipped + Math.max(0, split.knowledgeIds.length - ran),
-          stopped: done.stopped || controller.signal.aborted,
-          notStarted: false
-        };
-      };
       // Two plan blocks in any card of the run (research or integrate) or in its root stop it before any planning or AI call.
       const preflight = async (
         cards: { research: string[]; integrate: string[] },
@@ -24199,6 +24186,10 @@ export class VisualAgentMapView extends ItemView {
       };
       // The knowledge trees' cards, from one outline taken now; the cards that cannot be written are counted skipped.
       const outline = this.subtreePlanNodes();
+      const blockedCards = split.knowledgeIds.filter(id => {
+        const node = this.map?.nodes.find(item => item.id === id);
+        return !node || !!this.aiLockReason("write", [id]) || this.topicChatBusy(node);
+      }).length;
       const knowledge: Promise<ResearchAllLeafOutcome> = split.knowledgeIds.length
         ? new Promise<ResearchAllLeafOutcome>(resolve => {
             void this.startMultiResearch(
@@ -24331,6 +24322,8 @@ export class VisualAgentMapView extends ItemView {
       if (split.waits) {
         known = await knowledge;
         if (controller.signal.aborted) ports.roots = [];
+        // The question trees are judged by what the batch wrote, not by the notes as they were while it ran.
+        else await ports.refresh();
       }
       let result: ResearchAllResult;
       try {
@@ -24338,7 +24331,12 @@ export class VisualAgentMapView extends ItemView {
       } finally {
         session?.end();
       }
-      result = await joinKnowledge(result, known ?? (await knowledge));
+      result = joinKnowledge(result, known ?? (await knowledge), {
+        cards: split.knowledgeIds.length,
+        blocked: blockedCards,
+        alone: !split.questionRoots.length,
+        aborted: controller.signal.aborted
+      });
       if (result.notStarted) new Notice(t("ui.research_all_not_started"));
       else
         new Notice(

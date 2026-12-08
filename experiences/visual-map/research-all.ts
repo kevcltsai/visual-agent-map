@@ -156,6 +156,31 @@ export interface ResearchAllResult {
   notStarted: boolean;
 }
 
+/**
+ * The result with the knowledge trees' batch added: `cards` is how many it was for, `blocked` how many of them could not be written
+ * (locked or busy), `alone` that no question tree ran beside it. A batch that never started is a stop, skipped cards, or not started.
+ */
+export function joinKnowledge(
+  done: ResearchAllResult,
+  outcome: ResearchAllLeafOutcome,
+  batch: { cards: number; blocked: number; alone: boolean; aborted: boolean }
+): ResearchAllResult {
+  const stopped = done.stopped || batch.aborted;
+  if (outcome.kind === "settled") {
+    const ran = outcome.succeeded + outcome.failed + outcome.stopped;
+    return {
+      done: done.done + outcome.succeeded,
+      failed: done.failed + outcome.failed,
+      skipped: done.skipped + Math.max(0, batch.cards - ran),
+      stopped,
+      notStarted: false
+    };
+  }
+  if (!batch.cards || stopped) return { ...done, stopped };
+  if (batch.alone && batch.blocked < batch.cards) return { ...done, notStarted: true };
+  return { ...done, skipped: done.skipped + batch.cards };
+}
+
 /** Runs the plan. One failure never stops the rest; the signal or a dead view stops it before the next step. */
 export async function runResearchAll(ports: ResearchAllPorts, signal: AbortSignal): Promise<ResearchAllResult> {
   const result: ResearchAllResult = { done: 0, skipped: 0, failed: 0, stopped: false, notStarted: false };

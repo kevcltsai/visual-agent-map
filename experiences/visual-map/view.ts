@@ -15417,8 +15417,15 @@ export class VisualAgentMapView extends ItemView {
       }
     });
   }
-  private recordNoteWrite(path: string, before: Note, after: Note, fields: (keyof Note)[], label: string): void {
-    this.history.push(this.noteUndoStep(path, before, after, fields, label));
+  private recordNoteWrite(
+    path: string,
+    before: Note,
+    after: Note,
+    fields: (keyof Note)[],
+    label: string,
+    followsAligned = false
+  ): void {
+    this.history.push(this.noteUndoStep(path, before, after, fields, label, followsAligned));
     this.updateHistoryButtons();
   }
   /** The undo and redo of one note write (the fields that changed), not pushed: a run may collect them into one step. */
@@ -15427,28 +15434,40 @@ export class VisualAgentMapView extends ItemView {
     before: Note,
     after: Note,
     fields: (keyof Note)[],
-    label: string
+    label: string,
+    followsAligned = false
   ): Action & { label: string } {
     const oldValues: NotePatch = {},
       newValues: NotePatch = {};
+    // The overview mark is a flag the note reads as absent: a restore of "absent" has to write false (undefined changes nothing).
+    const valueOf = (note: Note, field: keyof Note): unknown =>
+      field === "researchOverview" ? note[field] === true : note[field];
     for (const field of fields) {
-      (oldValues as Record<string, unknown>)[field] = before[field];
-      (newValues as Record<string, unknown>)[field] = after[field];
+      (oldValues as Record<string, unknown>)[field] = valueOf(before, field);
+      (newValues as Record<string, unknown>)[field] = valueOf(after, field);
     }
+    // A write that a mark follows (the mark is made after this step): what the card last saw goes back and forth with its text.
+    let aligned = before.alignedTo;
     const restore = async (expected: NotePatch, replacement: NotePatch, scope?: Repository): Promise<void> => {
       const repo = scope ?? this.plugin.repo;
       const latest = await repo.readNote(path);
       for (const field of fields)
-        if (JSON.stringify(latest[field]) !== JSON.stringify(expected[field]))
+        if (JSON.stringify(valueOf(latest, field)) !== JSON.stringify((expected as Record<string, unknown>)[field]))
           throw new Error(t("ui.the_topic_changed_the_synthesis_draft_was_not_saved"));
       if (!("alignedTo" in replacement)) {
         await repo.updateNote(path, replacement);
+        if (followsAligned) {
+          const now = latest.alignedTo;
+          // The user's undo: a lock is against the AI, so it does not hold the mark back.
+          await repo.writeAlignedTo(path, aligned ?? [], { byUser: true });
+          aligned = now;
+        }
         return;
       }
       // `aligned-to` goes back through the same key-only write that made it (a card that had none loses the key: an empty list), so the bytes are the ones it had.
       const { alignedTo, ...rest } = replacement;
       if (Object.keys(rest).length) await repo.updateNote(path, rest);
-      if ((await repo.writeAlignedTo(path, alignedTo ?? [])) === "skipped")
+      if ((await repo.writeAlignedTo(path, alignedTo ?? [], { byUser: true })) === "skipped")
         throw new Error(t("ui.the_topic_changed_the_synthesis_draft_was_not_saved"));
     };
     return {
@@ -26628,9 +26647,11 @@ export class VisualAgentMapView extends ItemView {
             "detailAiHash",
             "status",
             "lastError",
-            "detailFormatIssues"
+            "detailFormatIssues",
+            "researchOverview"
           ],
-          t("ui.synthesize_subtopics")
+          t("ui.synthesize_subtopics"),
+          true
         );
         scope?.onSaved?.(after);
         wrote = true;
@@ -34938,9 +34959,11 @@ export class VisualAgentMapView extends ItemView {
             "status",
             "lastError",
             "researchMode",
+            "researchOverview",
             "titleSuggestion"
           ],
-          t("ui.research_task")
+          t("ui.research_task"),
+          true
         );
         watch?.saved(after);
       },

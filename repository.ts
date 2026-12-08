@@ -1918,16 +1918,17 @@ export class Repository {
   /**
    * Sets the card's `aligned-to` only (an empty list removes the key), through `vault.process` and `setFrontmatterKeys`: the
    * body keeps its bytes, `updated` is not bumped, nothing is recorded. "skipped" when the note is `ai-locked` or `authorize`
-   * says no; "same" when the stored list already matches (the file is untouched).
+   * says no; "same" when the stored list already matches (the file is untouched). `byUser` (an undo or redo the user asked for)
+   * ignores the lock: it is against the AI, and the undo has already put the text back.
    */
   async writeAlignedTo(
     path: string,
     alignedTo: readonly string[],
-    options: { authorize?: () => boolean } = {}
+    options: { authorize?: () => boolean; byUser?: boolean } = {}
   ): Promise<"written" | "same" | "skipped"> {
     let outcome: "written" | "same" | "skipped" = "written";
     await this.app.vault.process(this.file(path), content => {
-      if (readAiLocked(frontmatter(content)) || (options.authorize && !options.authorize())) {
+      if ((!options.byUser && readAiLocked(frontmatter(content))) || (options.authorize && !options.authorize())) {
         outcome = "skipped";
         return content;
       }

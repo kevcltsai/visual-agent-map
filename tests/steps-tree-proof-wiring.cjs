@@ -538,3 +538,18 @@ test('B1: a card the run read again after the user changed it gets a new backup'
   await finish(h);
   assert.equal(h.backups.filter(file => file === h.cost.path).length, 2, 'one backup before each write of text the run had not written');
 });
+
+test('R2 L1: undo and redo of a run on a card that was locked after the run: text and aligned-to both come back, nothing is thrown', async () => {
+  const h = await tree();
+  h.reply = fixes(h);
+  const snapshot = new Map(h.all.map(node => [node.id, stripped(h, node)]));
+  await finish(h);
+  await h.repo.writeAiLocked(h.cost.path, true);
+  const step = history(h)[0];
+  await step.undo();
+  assert.equal(JSON.stringify(step.skipped), '[]', 'no card was left out');
+  assert.equal(body(raw(h, h.cost)).replace(/ai-locked: true\n/, ''), snapshot.get(h.cost.id).replace(/ai-locked: true\n/, ''), 'text and aligned-to are the old ones');
+  await step.redo();
+  assert.match(raw(h, h.cost), /Total cost is 48\./);
+  assert.match(raw(h, h.cost), /aligned-to/);
+});

@@ -577,3 +577,38 @@ test('R2 M5: an integrated card is no longer an overview card, so the next 全�
   assert.ok(h.asks.some(item => item.title === 'Root'), 'the parent was integrated');
   assert.notEqual((await h.repo.readNote(h.root.path, h.view.map)).researchOverview, true);
 });
+test('R2 M6: undo of a standard research on an overview card brings the overview mark back, redo removes it again', async () => {
+  const { h } = await supportRun({
+    before: async h => { await h.repo.updateNote(h.kids[0].path, { status: 'completed', summary: 'old', detail: 'old text', researchOverview: true }); }
+  });
+  const overview = async () => (await h.repo.readNote(h.kids[0].path, h.view.map)).researchOverview === true;
+  assert.equal(await overview(), false, 'the standard research removed the mark');
+  while (h.view.history.canUndo) { await h.view.travel(false); await settled(); }
+  assert.equal(await overview(), true, 'the undo brought the mark back');
+  while (h.view.history.canRedo) { await h.view.travel(true); await settled(); }
+  assert.equal(await overview(), false, 'the redo removed it again');
+});
+test('R2 M7: undo of an integration brings back the card\'s old aligned-to with its text, so the card that is behind shows 受影響 again; redo marks it again', async () => {
+  const h = await fast({ make: raHarness, holds: [] });
+  for (const node of [h.root, ...h.kids]) await h.repo.updateNote(node.path, { status: 'completed', summary: `old ${node.id}`, detail: `old text ${node.id}`, researchOverview: true });
+  for (const node of h.view.map.nodes) h.view.notes.set(node.id, await h.repo.readNote(node.path, h.view.map));
+  await h.view.markAligned([h.root.id]);
+  for (const node of h.view.map.nodes) h.view.notes.set(node.id, await h.repo.readNote(node.path, h.view.map));
+  const before = (await h.repo.readNote(h.root.path, h.view.map)).alignedTo.join();
+  await h.view.startResearchAll(); await raFinished(h); await settled();
+  const aligned = async () => ((await h.repo.readNote(h.root.path, h.view.map)).alignedTo ?? []).join();
+  await until(async () => (await aligned()) !== before, 'the run marked the root');
+  const afterRun = await aligned();
+  const root = async () => (await h.repo.readNote(h.root.path, h.view.map)).detail;
+  const newText = await root();
+  assert.ok(!newText.includes('old text'), 'the root was integrated');
+  const hydrate = async () => { for (const node of h.view.map.nodes) h.view.notes.set(node.id, await h.repo.readNote(node.path, h.view.map)); };
+  // Undo the steps of the run newest first until the root's text is the old one.
+  let guard = 0;
+  while ((await root()) === newText && guard++ < 10) await h.view.history.undo().undo();
+  await hydrate();
+  assert.equal(await aligned(), before, 'the old aligned-to came back with the old text');
+  assert.ok(h.view.shownChanges().affected.has(h.root.id) || h.view.shownChanges().changed.has(h.root.id), 'the card that is behind shows a mark again');
+  await h.view.history.redo().redo(); await hydrate();
+  assert.equal(await aligned(), afterRun, 'redo puts the new aligned-to back');
+});

@@ -148,9 +148,9 @@ const MASKS = /[-]/g;
 const bare = (value: string): string => value.replace(/\]\([^)\n]*\)|https?:\/\/[^\s<>)\]]+|\[\^[^\]\n]+\]/g, "]");
 /** Chinese numerals with the unit after them ("五成", "萬元"). */
 const ZH_AMOUNT = /[〇零一二兩两三四五六七八九十百千萬万億亿半]+\p{Script=Han}?/gu;
-/** Everyday words with a numeral in them that state no amount ("不一致", "零星"); never one that could ("一半", "一成"). */
+/** Everyday words with a numeral in them that state no amount ("不一致", "零星", "這一區", "同一口徑"); never one that could ("一半", "一成", "這一萬人"). */
 const ZH_WORDS =
-  /(?<![〇零一二兩两三四五六七八九十百千萬万億亿半\d])(?:一(?:致|般|併|并|些|旦|直|定|律|向)|零(?:星|散|碎|售)|唯一|[進进]一步)/gu;
+  /(?<![〇零一二兩两三四五六七八九十百千萬万億亿半\d])(?:一(?:致|般|併|并|些|旦|直|定|律|向)|零(?:星|散|碎|售)|唯一|[進进]一步|[這这那哪每任]一(?![〇零一二兩两三四五六七八九十百千萬万億亿半成倍])|同一(?:口[徑径]|平[台臺]|[來来]源|[標标基][準准]|[時时]期))/gu;
 
 const percentsIn = (value: string): number[] =>
   [...value.matchAll(/(\d[\d,]*(?:\.\d+)?)\s?[%％]/g)].map(match => Number(match[1].replace(/,/g, "")));
@@ -163,6 +163,8 @@ export interface CrossKnownMore {
   links?: readonly string[];
   /** The new text may be the old text with sentences added after it (400 characters at most). */
   append?: boolean;
+  /** How many times as long as the old passage a rewritten one may be (and 20 characters more; never over 400 more); 1.5 when absent. */
+  grow?: number;
 }
 
 /**
@@ -214,7 +216,13 @@ export function applyCrossIssue(
   const quote = mask(issue.old);
   const replacement = mask(issue.new);
   const appended = known.append && replacement.startsWith(quote) && replacement.length > quote.length;
-  if (appended ? replacement.length - quote.length > 400 : replacement.length > quote.length * 1.5 + 20) return null;
+  if (
+    appended
+      ? replacement.length - quote.length > 400
+      : replacement.length >
+        Math.min(quote.length * (known.grow ?? 1.5) + 20, known.grow ? quote.length + 400 : Infinity)
+  )
+    return null;
   const evidence = [
     quote,
     ...known.figures.flatMap(figure => [figure.value, figure.note]),

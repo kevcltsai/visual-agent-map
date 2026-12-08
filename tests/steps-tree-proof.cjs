@@ -259,10 +259,21 @@ test('an everyday word with a numeral in it is no number; an amount in Chinese n
     const out = proof.applyTreeEdit({ summary: '重點。', detail: old, locked: false, readonly: false }, { old, new: old + added, calc: [] }, { others });
     return out.reason ?? out.note.detail.slice(old.length);
   };
-  for (const added of ['數字也不一致：兩份舊資料分別是 62.93 家與 18 家。', '各區另有零星的數字。', '這不是唯一的說法。', '要進一步查證，現況一般不明。'])
+  for (const added of ['數字也不一致：兩份舊資料分別是 62.93 家與 18 家。', '各區另有零星的數字。', '這不是唯一的說法。', '要進一步查證，現況一般不明。', '早午餐也是這一區的特色。', '外圍沒有同一口徑的數字。'])
     assert.equal(edit(added), added);
-  for (const added of ['約占一半。', '約占一成。', '多了三倍。', '共有三家。', '約十萬家。', '再過一年。', '多了二十一般店家。', '約占零點五。', '每天影響數萬一般民眾。', '約有近萬一般店家。', '每天有上百貨車進出。', '有數百貨櫃進出。', '去年發生一起火災。', '只多一樣產品。', '裝了系統一套。', '收到訂單一筆。'])
+  for (const added of ['約占一半。', '約占一成。', '多了三倍。', '共有三家。', '約十萬家。', '再過一年。', '多了二十一般店家。', '約占零點五。', '每天影響數萬一般民眾。', '約有近萬一般店家。', '每天有上百貨車進出。', '有數百貨櫃進出。', '去年發生一起火災。', '只多一樣產品。', '裝了系統一套。', '收到訂單一筆。', '影響這一萬人。', '每一百人就有店。', '少了這一成。', '簽了合同一份。', '共同一次付清。'])
     assert.equal(edit(added), 'refused', added);
+});
+
+test('a passage without a source may be rewritten with more in it; one with a source may not, and no rewrite is without end', () => {
+  const others = [{ summary: '內湖', detail: '西湖與港墘有工作型的店。' }];
+  const old = '湖畔與住宅區的店，以及園區外的風格，見〈內湖區〉。';
+  const next = '西湖、港墘周邊另有不限時、有插座的工作型咖啡廳；環山路、康寧路與民權東路則有老宅、露營風、日式與藝文空間，細節見〈內湖區〉。';
+  const reason = (before, after, rest = '') => proof.applyTreeEdit({ summary: '重點。', detail: before + rest, locked: false, readonly: false }, { old: before, new: after, calc: [] }, { others }).reason;
+  assert.equal(reason(old, next), undefined);
+  assert.equal(reason(old, next, '[^2]'), 'refused', 'its source stands after it');
+  assert.equal(reason(`${old}[^2]`, `${next}[^2]`), 'refused', 'its source is in it');
+  assert.equal(reason(old, next + next + next), 'refused', 'too much');
 });
 
 test('a sentence with an outside source stays as it is, and a sentence of its own after it may hold a number of the family', () => {

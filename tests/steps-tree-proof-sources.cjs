@@ -243,3 +243,68 @@ test('review: the preview: an added sentence stands once, and a number is not ch
   const longer = `說明。\n\n一杯1,200元`;
   assert.equal(body.proofreadPreview(longer, auto(longer), old, old, [{ old: '200元', new: '250元' }]).preview, longer);
 });
+
+const visitors = (extra, detail, summary, was) => [
+  ['成本', null, '每月成本。', '見 [[來客]]。'],
+  ['來客', '成本', summary, detail, { was: { summary: was }, ...extra }]
+];
+test('review 2: an older note without the summary hash keeps the user number too, while its detail is as the AI wrote it', async () => {
+  for (const [detail, summary, was, change] of [
+    ['每天約60位客人，外帶占50%。', '每天約50位客人。', '每天約60位客人。', edit('來客', '每天約50位客人', '每天約60位客人')],
+    ['每坪3,100元，共20坪。', '月租約7.2萬元。', '月租約6.2萬元。', edit('來客', '月租約7.2萬元', '月租約6.2萬元', ['3,100×20=62,000'])]
+  ]) {
+    const w = world(visitors({ detailBy: 'ai' }, detail, summary, was), () => [change]);
+    assert.deepEqual((await w.go()).notChanged, [{ card: '來客', reason: 'own' }]);
+    assert.equal(w.notes.get('來客').summary, summary);
+  }
+});
+
+test('review 2: the old quote is refused wherever the upper card links to the source, also when only a number worked out from it goes in', async () => {
+  for (const line of ['月營收約30.2萬–39.0萬元。（見 [[客單價]]）', '下面的數字見 [[客單價]]。月營收約30.2萬–39.0萬元。', '月營收約30.2萬–39.0萬元。']) {
+    const rows = quoteRows();
+    rows[1] = ['每月成本', '根', '每月成本約30萬元。', `${line}\n平均每人193元。`];
+    const keep = rows[1][3];
+    for (const change of [edit('每月成本', '月營收約30.2萬–39.0萬元', '月營收約31.2萬–39.5萬元'), edit('每月成本', '平均每人193元', '平均每人200元', ['31.2萬÷1,560=200'])]) {
+      const w = world(rows, head => (head === '每月成本' ? [change] : []));
+      assert.deepEqual((await w.go()).notChanged.map(item => item.reason), ['cited'], line + change.new);
+      assert.equal(w.notes.get('每月成本').detail, keep);
+    }
+  }
+});
+
+test('review 2: a comparison with a card in the same sentence does not hold a new total back, and a lower card may cite a card beside its own number', async () => {
+  const w = world([
+    ['根', null, '開店。', '見 [[成本]]與 [[損益]]。'],
+    ['成本', '根', '每月成本。', '租金10萬元，人事20萬元，合計30萬元（和 [[損益]] 對照）。豆錢1.2萬元。'],
+    ['租金', '成本', '月租12萬元。', '每月12萬元。', { was: { summary: '月租10萬元。', detail: '每月10萬元。' }, detailBy: 'user' }],
+    ['豆', '成本', '豆錢。', '豆錢1.5萬元，約占營收的5%（見 [[損益]]）。'],
+    ['損益', '根', '損益。', '每月成本30萬元時打平。']
+  ], head => (head === '成本' ? [edit('成本', '租金10萬元，人事20萬元，合計30萬元', '租金12萬元，人事20萬元，合計32萬元', ['12萬+20萬=32萬']), edit('成本', '豆錢1.2萬元', '豆錢1.5萬元')] : []));
+  assert.deepEqual((await w.go()).notChanged, []);
+  assert.match(w.notes.get('成本').detail, /合計32萬元.*豆錢1\.5萬元/);
+});
+
+test('review 2: a summary the user changed earlier is worked out again when a card below changes; other words are no change of the user', async () => {
+  const w = world([
+    ['根', null, '開店。', '見 [[成本]]。'],
+    ['成本', '根', '每月大約要花30萬元。', '見 [[租金]]與 [[人事]]。', { summaryBy: 'user', detailBy: 'ai' }],
+    ['租金', '成本', '月租12萬元。', '每月12萬元。', { was: { summary: '月租10萬元。', detail: '每月10萬元。' }, detailBy: 'user' }],
+    ['人事', '成本', '人事20萬元。', '每月20萬元。']
+  ], head => (head === '成本' ? [edit('成本', '每月大約要花30萬元', '每月大約要花32萬元', ['12萬+20萬=32萬'])] : []));
+  assert.deepEqual((await w.go()).notChanged, []);
+  assert.match(w.notes.get('成本').summary, /32萬元/);
+  const { summaryAiHash } = load('core/detail-ai-hash.ts');
+  assert.equal(summaryAiHash('每月約30萬元。'), summaryAiHash('每月大約要花30萬元！'));
+  assert.notEqual(summaryAiHash('每月約30萬元。'), summaryAiHash('每月約32萬元。'));
+});
+
+test('review 2: an older card with an average or a count in its summary only becomes aligned once everything else agrees', async () => {
+  const w = world(visitors({ detailBy: 'user' }, '店長45,000元，工讀40,000元，合計85,000元。', '人事約85,000元，平均每人42,500元，共3種班。', '舊。'), () => []);
+  assert.deepEqual((await w.go()).notChanged, []);
+  assert.deepEqual(w.aligned, ['成本']);
+});
+
+test('review 2: no cell is added to a table of the preview', () => {
+  const current = `說明。\n\n${TABLE}`;
+  assert.equal(body.proofreadPreview(current, auto(current), 'x', 'x', [{ old: '250元', new: '250元 | 300' }]).preview, current);
+});

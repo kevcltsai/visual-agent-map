@@ -687,6 +687,7 @@ const MARKUP = /[[\]<>`\n\\]|!$|:\/\/|www\.|(?:javascript|data|obsidian|file):/i
 const markupOf = (text: string): string =>
   JSON.stringify([
     text.match(/!?\[[^\]\n]*\](?:\([^)\n]*\)|\])?|<[^>\n]*>|\w+:\/\/\S+/g),
+    text.split("|").length,
     text.split("\n").map(line => /^\s*(?:#+|>+|[-+*]\s|\d+[.)]\s|\||~{3,}|={3,})?/.exec(line)?.[0])
   ]);
 

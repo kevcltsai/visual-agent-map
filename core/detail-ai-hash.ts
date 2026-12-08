@@ -1,6 +1,7 @@
 import type { UpdateMode } from "../ai/note-style-recipe";
 import { NOTE_LANGUAGES, translate } from "../i18n";
 import { contentHash } from "./content-hash";
+import { amountsIn } from "./evidence-tokens";
 import { isPlaceholder } from "./note-placeholder";
 
 /** Frontmatter: the hash of the whole Detail as the AI last wrote it. Any other change to Detail leaves it, so it no longer matches. */
@@ -9,9 +10,9 @@ export const detailAiHash = (detail: string): string => `v1:${contentHash(detail
 export const readDetailAiHash = (value: unknown): string =>
   typeof value === "string" && /^v1:[0-9a-f]{14}$/.test(value) ? value : "";
 
-/** Frontmatter: the hash of the Summary as the AI last wrote it. One that does not match: the user changed the Summary since. */
+/** Frontmatter: the hash of the numbers of the Summary as the AI last wrote it (other words are no change). One that does not match: the user changed a number. */
 export const SUMMARY_AI_HASH_KEY = "summary-ai-hash";
-export const summaryAiHash = (summary: string): string => `v1:${contentHash(summary.replace(/\s+/g, " ").trim())}`;
+export const summaryAiHash = (summary: string): string => `v1:${contentHash(amountsIn(summary).join(" "))}`;
 
 /** Who wrote a part of the note last; undefined: it has no hash (an older note). */
 export const writtenBy = (hash: string | undefined, now: string): "ai" | "user" | undefined =>

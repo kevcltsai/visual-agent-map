@@ -19,8 +19,8 @@ export function ownNumbers(note: NoteText): number[] {
 
 /**
  * The edit takes a number out of a summary the user changed. It may go when the Detail had it (`before`) and no longer has it (`now`): the
- * Detail went first. `sure` false (an older note: the program cannot tell whether the summary or the Detail is the user's): it may also
- * go for a worked-out number the Detail does not show, since a number changed back stands in the older Detail.
+ * Detail went first. `sure` false (an older note whose Detail may be the user's too): only the numbers the Detail does not have count, and
+ * one may also go for a worked-out number the Detail does not show, since a number changed back stands in the older Detail.
  */
 export function dropsOwnNumber(
   before: NoteText,
@@ -91,6 +91,40 @@ export function leavesCited(edit: Change, cited: readonly CitedCard[], trusted: 
     return gone.some(value => holds(own, value)) && came.some(value => telling(value) && !holds(all, value));
   });
 }
+
+/**
+ * The edit takes out a number that card X has now as its own, and what it puts in (or works it out from) stands in the family only in
+ * sentences that link to X, while X no longer has it: an old quote of X, wherever the edited card names X.
+ */
+export function takesOldQuote(
+  edit: Change & { calc: readonly string[] },
+  family: readonly NoteText[],
+  cardsIn: (sentence: string) => readonly CitedCard[]
+): boolean {
+  const gone = without(amounts(edit.old), amounts(edit.new)).filter(telling);
+  const came = without(amounts(edit.new), amounts(edit.old));
+  if (!gone.length || !came.some(telling)) return false;
+  const parts = family.flatMap(note => sentences(proof(note))).map(text => ({ text, has: amounts(text) }));
+  return [...came, ...amounts(edit.calc.join("\n"))].filter(telling).some(value => {
+    const where = parts.filter(part => holds(part.has, value) || part.has.includes(value));
+    if (!where.length || !where.every(part => part.text.includes("[["))) return false;
+    return where
+      .flatMap(part => cardsIn(part.text))
+      .some(card => {
+        const all = [...amounts(proof(card)), ...card.next.flatMap(amounts)];
+        const own = sentences(proof(card)).flatMap(part => (QUOTE.test(part) ? [] : amounts(part)));
+        return (
+          !holds(all, value) &&
+          gone.some(old => holds(own, old)) &&
+          came.some(next => telling(next) && !holds(all, next))
+        );
+      });
+  });
+}
+
+/** The sentence without the links that are no "see [[a card]]" (a comparison with a card is not where the number is from). */
+export const quotesOnly = (sentence: string): string =>
+  sentence.replace(/((?:見|见|\bsee)\s*)?\[\[[^\]\n]*\]\]/gi, (all, see?: string) => (see ? all : ""));
 
 /** The digits of a text's numbers as written ("31.2", "395000"), whatever their unit. */
 const digits = (text: string): string[] =>

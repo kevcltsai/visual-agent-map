@@ -7,6 +7,7 @@ import { OVER_BUDGET_MESSAGE, isBookStepError } from "../../core/steps/book-pipe
 import type { NoteText } from "../../core/steps/research-proof/step";
 import {
   applyTreeEdit,
+  type TreeEdit,
   type TreeFound,
   type TreeKind,
   type TreeProofReply,
@@ -18,8 +19,11 @@ import {
   leavesCited,
   linkedNames,
   ownNumbers,
+  quotesOnly,
   restsOn,
-  sentenceOf
+  sentenceOf,
+  takesOldQuote,
+  type CitedCard
 } from "../../core/steps/tree-proof/guards";
 import { alignmentOf, changedCards, families, ownEntry, topCards, type Family, type TreeCard } from "./tree-changes";
 
@@ -144,7 +148,7 @@ export async function runTreeProofs(
   /** The cards changed before this run (what the run itself writes is not the user's), as they were. */
   const changedBefore = changedCards(options.cards);
   const before = new Map(options.cards.map(card => [card.id, { summary: card.summary, detail: card.detail }]));
-  /** The cards whose summary is the user's: `true` when its hash says so, `false` when it only looks so (an older note with no hash). */
+  /** The cards whose summary is the user's: `true` when a hash says so (its own, or the Detail's: the card changed and the Detail is the AI's), `false` when it only looks so (an older note). */
   const userSummaries = new Map<string, boolean>();
   const unique = (title: string): boolean => options.cards.filter(card => card.title === title).length === 1;
   /** The researched cards that `text` links to; with `named`, also the ones it names by their title (the longest name counts). */
@@ -229,7 +233,8 @@ export async function runTreeProofs(
     const changed = changedCards(stateCards());
     for (const [id, read] of reads) {
       if (writes.has(id) || userSummaries.has(id) || read.summaryBy === "ai") continue;
-      if (read.summaryBy === "user") userSummaries.set(id, true);
+      if (read.summaryBy === "user") userSummaries.set(id, changedBefore.has(id));
+      else if (changedBefore.has(id) && read.detailBy === "ai") userSummaries.set(id, true);
       else if (changedBefore.has(id) && ownNumbers(read).length) userSummaries.set(id, false);
       before.set(id, { summary: read.summary, detail: read.detail });
     }
@@ -335,17 +340,20 @@ export async function runTreeProofs(
       const trusted = cards
         .filter(card => card.id !== id && changedBefore.has(card.id))
         .map(card => reads.get(card.id) as ProofRead);
-      // Only the card the number is cited from: linked or named in the same sentence.
-      const leaves = (edit: { old: string; new: string }): boolean =>
-        leavesCited(
+      const citedCards = (sentence: string, named: boolean): CitedCard[] =>
+        citedIn(sentence, named)
+          .filter(card => card !== id)
+          .map(card => ({
+            ...(texts.get(card) as NoteText),
+            next: reply.edits.filter(item => item.id === card).map(item => item.new)
+          }));
+      const leaves = (edit: TreeEdit): boolean =>
+        // The card the number is cited from, in the same sentence; or the new number is an old quote of a card.
+        leavesCited(edit, citedCards(quotesOnly(sentenceOf(read, edit.old)), true), trusted) ||
+        takesOldQuote(
           edit,
-          citedIn(sentenceOf(read, edit.old), true)
-            .filter(card => card !== id)
-            .map(card => ({
-              ...(texts.get(card) as NoteText),
-              next: reply.edits.filter(item => item.id === card).map(item => item.new)
-            })),
-          trusted
+          others.filter(note => !quoted.includes(note)),
+          sentence => citedCards(sentence, false)
         );
       const astray = restsOn(edits, edits.filter(leaves));
       let note: NoteText = { summary: read.summary, detail: read.detail };
@@ -434,7 +442,7 @@ export async function runTreeProofs(
     }
     // The summary keeps the user's number; where the Detail did not follow, the user is told and the card stays marked.
     for (const { id } of cards) {
-      if (!userSummaries.has(id) || !changedBefore.has(id)) continue;
+      if (!userSummaries.get(id)) continue;
       const mine = ownNumbers(before.get(id) as NoteText);
       if (!ownNumbers(texts.get(id) as NoteText).some(value => mine.includes(value))) continue;
       if (!result.notChanged.some(item => item.card === id && item.reason === "own")) notChanged(id, "own");

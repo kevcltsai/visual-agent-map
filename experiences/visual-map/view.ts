@@ -27032,6 +27032,8 @@ export class VisualAgentMapView extends ItemView {
       this.ensureClipParts(card);
     }
     if (!live) this.measureClippedBatch(held.map(([card]) => card));
+    // The areas were drawn from the zoomed-out card heights; the cards now hold their normal ones.
+    if (!live && held.length) this.drawTreeZones();
   }
   /** Cards with a set height changed their content lines too: their clipped state is looked at again after the class is on. */
   private remeasureDetailClips(): void {

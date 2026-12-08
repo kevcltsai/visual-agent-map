@@ -2358,7 +2358,7 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-tree-zones { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
 .vam-tree-zone rect { fill: color-mix(in srgb, var(--text-muted) 14%, var(--background-primary)); }
 .vam-tree-zone.is-issue rect { fill: color-mix(in srgb, var(--interactive-accent) 14%, var(--background-primary)); }
-.vam-tree-zone text { font-size: calc(16px * min(2.2, max(1, calc(0.9 / var(--vam-zoom, 1))))); font-weight: 700; dominant-baseline: hanging; fill: var(--text-muted); }
+.vam-tree-zone text { font-size: calc(16px * min(2, max(1, calc(0.9 / var(--vam-zoom, 1))))); font-weight: 700; dominant-baseline: hanging; fill: var(--text-muted); }
 .vam-tree-zone.is-issue text { fill: color-mix(in srgb, var(--interactive-accent) 60%, var(--text-normal)); }
 /* Bottom-up analysis trees: purple conclusion frame, conclusion / evidence tags, the evidence count, a kind label over each root, and purple lines with an arrow at the parent's end. */
 .vam-edge.vam-edge-analysis { stroke: color-mix(in srgb, var(--interactive-accent) 65%, var(--text-normal)); stroke-width: 2; }

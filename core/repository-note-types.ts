@@ -35,6 +35,11 @@ export interface Note extends PipelineFields {
    * Absent = the card is not judged (also when the stored value has the wrong shape). In a patch, `[]` removes the key. Never shared, exported or sent to an AI.
    */
   alignedTo?: string[];
+  /**
+   * Frontmatter `research-overview: true`: the note was written by the brief (overview) research of a newly expanded card; only 全部研究 treats it as not yet researched.
+   * Absent = false (an old overview card has no mark and counts as researched). In a patch, `false` removes the key. Never shared, exported or sent to an AI.
+   */
+  researchOverview?: boolean;
   model: string;
   modelSource: ModelSource;
   /** True when the topic runs on its own model: a manual choice, or one inherited from a manual ancestor (the card shows a tag). */

@@ -19,8 +19,8 @@ export interface AiModeOptions {
 
 /**
  * Everything the task context needs for a research, expansion or brief research. The user has no web or mode choice any
- * (D-2026-12-02): the web is always available and the AI decides. Every research entry, the follow-up research of a new
- * subtopic included, uses the "research depth" setting (`depth`, "normal" when none is given), and looks for images
+ * (D-2026-12-02): the web is always available and the AI decides. Every research entry is standard depth (`depth`, "normal"
+ * when none is given; only the overview of a newly expanded card passes "fast"), and looks for images
  * (`findImages`) and videos (`findVideos`) as the "find images/videos when researching" settings say: "on" or "off", never the AI's own call.
  */
 export function aiModeOptions(findImages = true, findVideos = true, depth: ResearchDepth = "normal"): AiModeOptions {

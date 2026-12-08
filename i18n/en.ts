@@ -3103,7 +3103,7 @@ export const en = {
     "Every research looks for pictures on the web and puts them in the notes. A card that still has no picture costs at most one extra AI call to look again. Off means none. A chat request can change this for one run only.",
   "ui.settings_find_images_cost": "More searches, takes longer",
   "ui.settings_quality_note":
-    "All on / All off switch images, videos, diagrams, short research of new subtopics, the reasoning level for writing content and research depth. The models, the reasoning level for drawing the tree and map chat, the time limit and the call limit stay as you set them.",
+    "All on / All off switch images, videos, diagrams, short research of new subtopics, and the reasoning level for writing content. The models, the reasoning level for drawing the tree and map chat, the time limit and the call limit stay as you set them.",
   "ui.settings_tree_model_name": "Drawing the tree and map chat: model",
   "ui.settings_tree_model_desc":
     "Expanding, AI explore, outlines and the map chat use this one. Fast (automatic) uses the fast model of your current provider.",
@@ -3116,13 +3116,6 @@ export const en = {
   "ui.settings_find_videos_desc":
     "Every research looks for helpful YouTube videos on the web and puts them in the notes; only videos that were really opened and can play stay. Off means none. A chat request can change this for one run only.",
   "ui.settings_find_videos_cost": "More searches, takes longer",
-  "ui.settings_research_depth_name": "Research depth",
-  "ui.settings_research_depth_desc":
-    "Brief: write directly. Standard: outline first, then write; another AI proofreads and fixes only what it finds. In-depth: the same steps, with more looked up.",
-  "ui.settings_research_depth_cost": "Standard and In-depth add 1–2 AI calls per card",
-  "ui.settings_research_depth_fast": "Brief",
-  "ui.settings_research_depth_normal": "Standard",
-  "ui.settings_research_depth_deep": "In-depth",
   "ui.settings_auto_short_research_name": "Short research for new subtopics",
   "ui.settings_auto_short_research_desc":
     "After you expand a topic or import an outline, research each new topic once, briefly. This is the starting choice of the box in those windows; you can still change it for one run.",

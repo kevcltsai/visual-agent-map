@@ -12,6 +12,8 @@ export interface PlanNode {
   title: string;
   summary: string;
   researched: boolean;
+  /** The note holds only the overview of a newly expanded card (`research-overview`): only 全部研究 treats it as not yet researched. */
+  overview?: boolean;
 }
 
 /** quick: the direct subtopics integrate their own subtopics, then the root; bottom-up: every parent from the deepest up; research-first: research the unresearched leaves, then bottom-up. */
@@ -360,7 +362,7 @@ export function knowledgeCards(nodes: readonly PlanNode[], rootId: string): stri
   if (!items.length) return [];
   const root = nodes.find(node => node.id === rootId);
   const ordered = [...items].sort((left, right) => left.depth - right.depth).map(item => item.node);
-  return [...(root ? [root] : []), ...ordered].filter(node => !node.researched).map(node => node.id);
+  return [...(root ? [root] : []), ...ordered].filter(node => !node.researched || node.overview).map(node => node.id);
 }
 
 /**

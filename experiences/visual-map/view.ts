@@ -22755,7 +22755,8 @@ export class VisualAgentMapView extends ItemView {
       options.runOnce?.model ?? this.currentModelId(),
       signal
     );
-    const pendingOptions = this.researchChoices({ ...options, referenceGroups: sources.groups });
+    // The overview of a newly expanded card is always the brief research (its note gets `research-overview`).
+    const pendingOptions = this.researchChoices({ ...options, researchDepth: "fast", referenceGroups: sources.groups });
     return this.plugin.expansionCoordinator.start(
       parent.path,
       children,
@@ -22810,9 +22811,9 @@ export class VisualAgentMapView extends ItemView {
     once: Partial<Pick<TaskOptions, "visualMode">> = {},
     ids?: Iterable<string>
   ): ResearchCallBasis {
-    const { researchDepth, addDiagramsAfterResearch } = this.plugin.settings;
+    const { addDiagramsAfterResearch } = this.plugin.settings;
     return {
-      depth: researchDepth,
+      depth: "normal",
       diagrams: addDiagramsAfterResearch,
       images: (once.visualMode ?? this.modeOptions().visualMode) === "on",
       countRepair: this.stylesMayRepairCounts(ids)
@@ -22830,10 +22831,10 @@ export class VisualAgentMapView extends ItemView {
       return false;
     }
   }
-  /** What every research entry sends: the find-images, find-videos and research-depth settings (the only place they are read). */
+  /** What every research entry sends: the find-images and find-videos settings (the only place they are read); the depth is always standard. */
   private modeOptions(): AiModeOptions {
-    const { mapChatFindImages, findVideos, researchDepth } = this.plugin.settings;
-    return aiModeOptions(mapChatFindImages, findVideos, researchDepth);
+    const { mapChatFindImages, findVideos } = this.plugin.settings;
+    return aiModeOptions(mapChatFindImages, findVideos);
   }
   private async researchChild(
     child: MapNode,
@@ -25868,7 +25869,8 @@ export class VisualAgentMapView extends ItemView {
         parentId: item.parentId ?? null,
         title: note?.title ?? item.path,
         summary: note?.summary ?? "",
-        researched: !!note && note.status !== "idea" && note.status !== "error"
+        researched: !!note && note.status !== "idea" && note.status !== "error",
+        ...(note?.researchOverview ? { overview: true } : {})
       };
     });
   }

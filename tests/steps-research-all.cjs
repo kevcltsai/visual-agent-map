@@ -435,3 +435,12 @@ test('the knowledge batch in the result: what it did, or why it did not start', 
   assert.deepEqual(join(off, { alone: false }, { ...none, done: 2 }), { ...none, done: 2, skipped: 3 }, 'the question trees ran');
   assert.deepEqual(join(off, { cards: 0, alone: false }, { ...none, notStarted: true }), { ...none, notStarted: true }, 'no knowledge tree');
 });
+
+test('an overview card (research-overview) is not yet researched only for 全部研究: it is planned again, a card without the mark is not; other plans still count it researched', () => {
+  const nodes = world();
+  const overview = nodes.map(item => (item.id === 'l4' || item.id === 'p1' ? { ...item, researched: true, overview: true } : item));
+  assert.deepEqual(plain(M.splitResearchAll(overview, [], id => id === 's')).knowledgeIds, ['r', 'p1', 'p2', 'l1', 'l2', 'l3', 'l4']);
+  assert.deepEqual(plain(M.planResearchAll(overview)).leafIds, ['l1', 'l2', 'l3', 'l4', 'm1']);
+  assert.deepEqual(plain(M.splitResearchAll(nodes, [], id => id === 's')).knowledgeIds, ['r', 'p1', 'p2', 'l1', 'l2', 'l3'], 'no mark: researched, as before');
+  assert.deepEqual(plain(S.unresearchedLeaves(overview, 'r')), ['l1', 'l2', 'l3'], 'integration and the others still read it as researched');
+});

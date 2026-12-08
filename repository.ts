@@ -238,6 +238,7 @@ function readTitleSuggestion(fm: Record<string, unknown>): Pick<Note, "titleSugg
 }
 
 const ALIGNED_TO_KEY = "aligned-to";
+const RESEARCH_OVERVIEW_KEY = "research-overview";
 /** The `aligned-to` list as stored: a list of `"<id>:<hash>"` text; any other shape counts as none. */
 function readAlignedTo(value: unknown): Pick<Note, "alignedTo"> {
   return Array.isArray(value) && value.every(item => typeof item === "string" && /^.+:[0-9a-f]{14}$/.test(item))
@@ -1001,6 +1002,7 @@ export class Repository {
       previewAutoHash: readPreviewAutoHash(fm["preview-auto-hash"]),
       detailAiHash: readDetailAiHash(fm[DETAIL_AI_HASH_KEY]),
       ...readAlignedTo(fm[ALIGNED_TO_KEY]),
+      ...(fm[RESEARCH_OVERVIEW_KEY] === true ? { researchOverview: true } : {}),
       model,
       modelSource,
       ...(effective.overridden ? { modelOverride: true } : {}),
@@ -1445,6 +1447,8 @@ export class Repository {
       patch.detailAiHash ? (fm[DETAIL_AI_HASH_KEY] = patch.detailAiHash) : delete fm[DETAIL_AI_HASH_KEY];
     if (patch.alignedTo !== undefined)
       patch.alignedTo.length ? (fm[ALIGNED_TO_KEY] = patch.alignedTo) : delete fm[ALIGNED_TO_KEY];
+    if (patch.researchOverview !== undefined)
+      patch.researchOverview ? (fm[RESEARCH_OVERVIEW_KEY] = true) : delete fm[RESEARCH_OVERVIEW_KEY];
     if (patch.aiDetail && patch.detail !== undefined) {
       const detailOf = (raw: string): string => detailWithOpenItems(this.readableNote(raw).content);
       const before = { detail: detailOf(content), detailAiHash: readDetailAiHash(fm[DETAIL_AI_HASH_KEY]) };

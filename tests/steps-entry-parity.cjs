@@ -78,14 +78,14 @@ const ENTRIES = (findImages = true, findVideos = true, depth = 'normal') => ({
 });
 
 for (const depth of ['fast', 'normal', 'deep'])
-test(`every research entry follows the research-depth setting (${depth}) for depth and charts: fast adds no charts, normal and deep leave them to the diagrams setting`, async () => {
+test(`every research entry is standard whatever depth an old data.json saved (${depth}): charts follow the diagrams setting`, async () => {
   for (const [name, build] of Object.entries(ENTRIES(true, true, depth))) {
     const options = await build();
-    assert.equal(options.researchDepth, depth, `${name}: researchDepth follows the setting`);
-    assert.equal(options.addCharts, depth !== 'fast', `${name}: charts follow the depth`);
+    assert.equal(options.researchDepth, 'normal', `${name}: the saved depth is ignored`);
+    assert.equal(options.addCharts, true, `${name}: charts are left to the diagrams setting`);
     assert.equal(options.researchMode, 'research', `${name}: the web is always available`);
   }
-  assert.equal(fixture(true, true, depth).view.modeOptions().researchDepth, depth, 'modeOptions');
+  assert.equal(fixture(true, true, depth).view.modeOptions().researchDepth, 'normal', 'modeOptions');
 });
 
 for (const [findImages, findVideos] of [[true, true], [false, false], [true, false], [false, true]])
@@ -207,7 +207,7 @@ test('research all sends no mode of its own: every leaf takes the quality settin
   const request = sent.at(-1);
   for (const key of ['researchMode', 'researchDepth', 'imageSearch']) assert.equal(key in request, false, `no ${key}: the batch reads the settings`);
   assert.deepEqual(JSON.parse(JSON.stringify(request.referenceGroups)), MAP_GROUPS, 'map sources');
-  assert.equal(view.modeOptions().researchDepth, 'deep');
+  assert.equal(view.modeOptions().researchDepth, 'normal', 'the saved depth is ignored');
 });
 
 test('images and videos follow the find-images / find-videos settings on every research (no Quick exception); both default to on', () => {
@@ -235,7 +235,10 @@ test('every research entry in the view builds its mode settings through modeOpti
   // topic chat, outline import (new map, into a map), expand new subtopics, batch choices, chat builder.
   assert.ok(uses >= 6, `modeOptions is used by every research entry (found ${uses})`);
   // The setting is read in one place only.
-  assert.equal([...src.matchAll(/settings\.researchDepth|researchDepth \} = this\.plugin\.settings/g)].length, 1, 'only modeOptions reads it');
+  assert.equal([...src.matchAll(/settings\.researchDepth|researchDepth \} = this\.plugin\.settings/g)].length, 0, 'no research depth setting is read');
+  const tab = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'ui/settings-tab.ts'), 'utf8');
+  assert.equal(/researchDepth|settings_research_depth/.test(tab), false, 'the settings page has no research depth row');
+  assert.match(tab, /settings_auto_short_research_name/, 'the automatic brief research of new subtopics stays');
   // The brief research of new subtopics asks for charts like every research; the depth rule in researchChild turns them off for "fast".
   assert.match(src, /\{ \.\.\.pendingOptions, sharedReferenceCondense: sources\.sharedCondense \},\s*true,/, 'brief research passes charts true');
   assert.equal([...src.matchAll(/researchDepth !== "fast"/g)].length, 2, 'researchChild and the topic chat apply the depth rule');
@@ -269,19 +272,18 @@ test('settings: findVideos defaults to on, an old saved file without it loads as
   assert.equal(settingsFromSaved(null).mapChatFindImages, true);
 });
 
-test('settings: researchDepth, autoShortResearch and maxAutoCalls default to normal / off / 300, an old file loads the defaults, bad values fall back', () => {
+test('settings: autoShortResearch and maxAutoCalls default to off / 300, no researchDepth setting, an old file loads the defaults, bad values fall back', () => {
   const { settingsFromSaved } = S.load('settings-from-saved.ts');
   const { DEFAULT_SETTINGS } = S.load('core/repository-settings.ts');
-  assert.equal(DEFAULT_SETTINGS.researchDepth, 'normal'); assert.equal(DEFAULT_SETTINGS.autoShortResearch, false); assert.equal(DEFAULT_SETTINGS.maxAutoCalls, 300);
+  assert.equal('researchDepth' in DEFAULT_SETTINGS, false); assert.equal(DEFAULT_SETTINGS.autoShortResearch, false); assert.equal(DEFAULT_SETTINGS.maxAutoCalls, 300);
   for (const old of [null, {}, { findVideos: false }]) {
     const loaded = settingsFromSaved(old);
-    assert.deepEqual([loaded.researchDepth, loaded.autoShortResearch, loaded.maxAutoCalls], ['normal', false, 300]);
+    assert.deepEqual([loaded.researchDepth, loaded.autoShortResearch, loaded.maxAutoCalls], [undefined, false, 300]);
   }
-  for (const depth of ['fast', 'normal', 'deep']) assert.equal(settingsFromSaved({ researchDepth: depth }).researchDepth, depth);
+  for (const depth of ['fast', 'normal', 'deep']) assert.equal('researchDepth' in settingsFromSaved({ researchDepth: depth }), false, `a saved ${depth} is ignored`);
   for (const calls of [100, 300, 600, 1000]) assert.equal(settingsFromSaved({ maxAutoCalls: calls }).maxAutoCalls, calls);
   assert.equal(settingsFromSaved({ maxAutoCalls: '600' }).maxAutoCalls, 600, 'a number saved as text');
   assert.equal(settingsFromSaved({ autoShortResearch: true }).autoShortResearch, true);
-  for (const bad of ['slow', '', 5, null, {}, 'Deep']) assert.equal(settingsFromSaved({ researchDepth: bad }).researchDepth, 'normal', String(bad));
   for (const bad of [0, -1, 250, 1e9, NaN, 'many', null, {}]) assert.equal(settingsFromSaved({ maxAutoCalls: bad }).maxAutoCalls, 300, String(bad));
   for (const bad of ['true', 1, null, 'yes']) assert.equal(settingsFromSaved({ autoShortResearch: bad }).autoShortResearch, false, String(bad));
 });

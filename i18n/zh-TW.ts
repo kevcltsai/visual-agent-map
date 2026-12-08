@@ -2917,7 +2917,7 @@ export const zhTW: Record<TranslationKey, string> = {
     "每次研究都會上網找圖放進筆記；沒有圖的卡片最多多一次 AI 呼叫再找一次。關閉就不找。對話裡的要求可以只改變這一次。",
   "ui.settings_find_images_cost": "搜尋變多、時間較長",
   "ui.settings_quality_note":
-    "「全部開／全部關」會一起切換找圖、找影片、圖表、新子議題簡要研究、寫內容的推理等級和研究深度；模型、畫樹與心智圖對話的推理等級、時間上限和呼叫次數上限照你的選擇，不受影響。",
+    "「全部開／全部關」會一起切換找圖、找影片、圖表、新子議題簡要研究和寫內容的推理等級；模型、畫樹與心智圖對話的推理等級、時間上限和呼叫次數上限照你的選擇，不受影響。",
   "ui.settings_tree_model_name": "畫樹與心智圖對話：模型",
   "ui.settings_tree_model_desc":
     "展開、AI 探索、產生大綱和心智圖對話都用這個。快速（自動）會用你目前供應商的快速模型。",
@@ -2930,13 +2930,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.settings_find_videos_desc":
     "每次研究都會上網找能幫助理解的 YouTube 影片放進筆記，只放真的打開過、能播放的影片；關閉就不找。對話裡的要求可以只改變這一次。",
   "ui.settings_find_videos_cost": "搜尋變多、時間較長",
-  "ui.settings_research_depth_name": "研究深度",
-  "ui.settings_research_depth_desc":
-    "簡要：直接寫。標準：先想大綱再寫，另一個 AI 校對，有問題才修。深入：同樣步驟，查得更多。",
-  "ui.settings_research_depth_cost": "標準與深入每張卡多 1–2 次 AI 呼叫",
-  "ui.settings_research_depth_fast": "簡要",
-  "ui.settings_research_depth_normal": "標準",
-  "ui.settings_research_depth_deep": "深入",
   "ui.settings_auto_short_research_name": "新增子議題後自動做簡要研究",
   "ui.settings_auto_short_research_desc":
     "展開議題或匯入大綱後，逐一替新議題做一次簡短研究。這是那些對話框裡勾選框的起始值，單次仍可更改。",

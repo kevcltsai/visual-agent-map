@@ -358,6 +358,7 @@ import {
   stripImageLines,
   fillSlotMarkers,
   residualMarkerLines,
+  markerPlaceLines,
   scanSlotMarkers,
   verifyFill,
   MAX_IMAGE_SLOTS,
@@ -606,6 +607,9 @@ interface PictureSearch {
    */
   searchesAsked: number;
   searchesAnswered: number;
+  /** The finder's own calls (a web search each; the Commons requests are not in these): asked, and how many answered. */
+  finderAsked: number;
+  finderAnswered: number;
   commonsLimited: boolean;
   commonsNoHint: number;
   commonsRejected: Partial<Record<CommonsRejection, number>>;
@@ -6789,9 +6793,8 @@ export class BookPipelineRuns {
     let written = await this.ports.readCard(path);
     // An atlas chapter's markers must stand in the arranged order: a wrong order is asked again (the reservation stays); on the last try it is kept and logged, and the proof shows the notice.
     if (atlas && !atlas.plain) {
-      const lines = [...scanSlotMarkers(written.detail, atlas.slots).found]
-        .sort((a, b) => a[0] - b[0])
-        .map(one => one[1]);
+      // Where each picture will stand (a marker inside a paragraph puts its picture after that paragraph; pictures of one paragraph go in slot order).
+      const lines = [...markerPlaceLines(written.detail, atlas.slots)].sort((a, b) => a[0] - b[0]).map(one => one[1]);
       if (lines.some((at, i) => i > 0 && at < lines[i - 1])) {
         const tries = attemptsOf(drive.store.state, nodeId).write;
         this.ports.log(
@@ -6968,7 +6971,7 @@ export class BookPipelineRuns {
    * An atlas chapter, before the author: search the planned slots (no drawing), choose and claim the pictures in one synchronous turn, look at
    * them together on one numbered contact sheet and keep the ones the model puts in order. Every failure keeps the chapter going in the plan's
    * order: a sheet or call that fails, fewer than the fewest usable kept (while that many were found) and a download that fails each fall back
-   * to the plan order with the file's own description; fewer than the fewest found writes the chapter with what was found (never stops, never pads).
+   * to the plan order with the file's own description; fewer than the fewest found writes the chapter with what was found when every search call answered (never pads); when one failed it is the step's failure (`images_search_failed`, nothing claimed).
    * The result is reserved on the drive (a retry in the same run reuses it); the Prompt is rewritten only in the fill's own write.
    */
   private async arrangeAtlas(
@@ -7035,6 +7038,11 @@ export class BookPipelineRuns {
       const item = (found.perSlot.get(slot.index) ?? []).find(one => one.href === outcome.figure.href);
       if (item) picks.push({ slot, item, ...(outcome.figure.work ? { work: outcome.figure.work } : {}) });
     }
+    // Too few found and a finder call failed (a timeout, an error): the search is tried again with the step's own retry, and its third
+    // failure is the card's needs-review notice. Nothing is claimed yet, so a failure leaves no picture or work behind. When every call
+    // answered (little exists) the chapter becomes an illustrated one below.
+    if (picks.length < fewest && found.finderAsked > found.finderAnswered)
+      return { outcome: { kind: "failed", reason: "images_search_failed" } };
     const keyOf = (pick: { item: ProbedCandidate }): string => imageKey(pick.item.href as string);
     const held: AtlasReservation = {
       slots: [],
@@ -7884,10 +7892,11 @@ export class BookPipelineRuns {
     ): Promise<FoundImages | undefined> => {
       if (!list.length || !this.ports.findImages) return undefined;
       searchesAsked++;
+      finderAsked++;
       try {
         const answer = await untilAborted(
           signal,
-          this.ports.findImages(
+          this.ports.findImages!(
             {
               ...this.base(drive, drive.config.imageModel),
               chapter: imageSearchText(first),
@@ -7898,7 +7907,10 @@ export class BookPipelineRuns {
             { signal, admission: drive.admission }
           )
         );
-        if (answer) searchesAnswered++;
+        if (answer) {
+          searchesAnswered++;
+          finderAnswered++;
+        }
         return answer;
       } catch (error) {
         if (isBudgetExhausted(error)) throw error;
@@ -7955,6 +7967,8 @@ export class BookPipelineRuns {
     let commonsAsked = 0;
     let searchesAsked = 0;
     let searchesAnswered = 0;
+    let finderAsked = 0;
+    let finderAnswered = 0;
     let commonsLimited = false;
     const commonsCut = new Set<number>();
     let commonsNoHint = 0;
@@ -8311,6 +8325,8 @@ export class BookPipelineRuns {
       commonsAsked,
       searchesAsked,
       searchesAnswered,
+      finderAsked,
+      finderAnswered,
       commonsLimited,
       commonsNoHint,
       commonsRejected,

@@ -446,3 +446,17 @@ test('markers on their own lines fill byte for byte as before (the inline change
   const crlf = text.replace(/\n/g, '\r\n');
   assert.equal(slots.fillSlotMarkers(crlf, plan, outcomes, 'zh-TW').text, `前。\n\n${fig(1, 'C1')}\n\n中。\n\n後。\n`.replace(/\n/g, '\r\n'), 'crlf');
 });
+
+test('an inline marker whose slot is a drawn diagram: the diagram goes after that paragraph (with a figure of another marker of it, in slot order), the line keeps its text, the fill verifies', () => {
+  const plan = [slot(1, 'a'), slot(2, 'b'), slot(3, 'c')];
+  const text = '一。\n\n句子結束。〔圖位 2：b〕 接著。\n第二行。〔圖位 1：a〕\n\n下一段。\n\n尾。〔圖位 3：c〕';
+  const diagram = { mermaid: 'flowchart TD\n  A --> B', title: '流程' };
+  const outcomes = new Map([[1, { figure: { href: url(1), alt: 'P1', caption: 'C1' } }], [2, { diagram }], [3, { diagram: { mermaid: 'flowchart TD\n  C --> D', title: '末' } }]]);
+  const result = slots.fillSlotMarkers(text, plan, outcomes, 'zh-TW');
+  const caption = t => slots.diagramCaption(t, 'zh-TW', undefined);
+  assert.equal(result.text, `一。\n\n句子結束。 接著。\n第二行。\n\n${fig(1, 'C1')}\n\n\`\`\`mermaid\nflowchart TD\n  A --> B\n\`\`\`\n${caption('流程')}\n\n下一段。\n\n尾。\n\n\`\`\`mermaid\nflowchart TD\n  C --> D\n\`\`\`\n${caption('末')}`);
+  assert.deepEqual(plain(result.diagrams.map(d => d.index)), [2, 3]);
+  assert.deepEqual(plain(result.missing), []);
+  assert.equal(slots.verifyFill(text, result, plan), undefined);
+  assert.deepEqual(plain(slots.residualMarkerLines(result.text)), []);
+});

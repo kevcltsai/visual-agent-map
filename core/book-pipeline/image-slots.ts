@@ -234,6 +234,19 @@ export function scanSlotMarkers(content: string, slots: readonly Pick<ImageSlot,
   return scan;
 }
 
+/**
+ * The line each marker's picture is placed after, by slot index: the marker's own line, or the last line of its paragraph for a marker written
+ * inside a paragraph (see {@link SlotScan.inlineFound}). Two pictures of one paragraph stand in slot order, so they share a position.
+ */
+export function markerPlaceLines(content: string, slots: readonly Pick<ImageSlot, "index">[]): Map<number, number> {
+  const scan = scanSlotMarkers(content, slots);
+  const lines = content.split("\n");
+  const guarded = protectedLines(content.split(/\r?\n/));
+  return new Map(
+    [...scan.found].map(([index, at]) => [index, scan.inlineFound.has(index) ? paragraphEnd(lines, guarded, at) : at])
+  );
+}
+
 /** A complete marker (the form of {@link STANDALONE_MARKER}) inside a line of text. */
 const INLINE_COMPLETE = /〔圖位 ([1-9]\d*)：([^〔〕\n]+?)〕/g;
 const SENTENCE_END = /[。！？!?….」』”"’]$/;
@@ -520,7 +533,9 @@ function paragraphEnd(lines: readonly string[], guarded: readonly boolean[], at:
   let end = at;
   while (end + 1 < lines.length) {
     const next = lines[end + 1];
-    if (guarded[end + 1] || !next.trim() || next.includes(MARKER_OPEN)) break;
+    if (guarded[end + 1] || !next.trim()) break;
+    // A line with a marker of its own (or only markers) ends the paragraph; a text line that holds a marker is part of it.
+    if (next.includes(MARKER_OPEN) && (markerLineKind(next) || isShell(next.replace(INLINE_MARKER, "")))) break;
     if (BLOCK_START.test(next) || TABLE_ROW.test(next) || IMAGE_LINE.test(next)) break;
     end++;
   }

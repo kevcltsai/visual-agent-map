@@ -763,3 +763,171 @@ test('L2: the work of a reserved picture the fill did not place goes back to the
   assert.ok(claims.length > 0, 'the slots log was seen');
   assert.equal(claims.at(-1), placed, 'only the placed works stay claimed');
 });
+
+// ---- a picture search that fails (live 2026-12-08: one find-images call timed out after 2 minutes and the 圖集 chapter became a plain one) ----
+/** The finder for chapter A: `answer(n, request)` is its answer by slot number (the picture numbers, in slot order) or throws for the nth call; chapter B finds nothing. Records the calls. */
+const finderFor = answer => {
+  const calls = [];
+  const port = async (request, run) => {
+    await run.admission.reserve();
+    if (!/ChapA/.test(request.chapter)) return found({});
+    calls.push(request);
+    const list = answer(calls.length, request);
+    return found(Object.fromEntries(request.slots.map((s, i) => [s.index, list[i] === undefined ? [] : [cand(list[i])]])));
+  };
+  return { calls, port };
+};
+const timeout = () => { throw new Error('timed out after 120012 ms'); };
+/** The run's drive, taken from the first log line (the drive is gone from the map once the run is over). */
+const takeDrive = r => { const held = {}; const log = r.runs.ports.log; r.runs.ports.log = line => { held.drive ??= r.runs.drives.get(r.mapPath); log(line); }; return held; };
+const claimsOf = held => { assert.ok(held.drive, 'the drive was seen'); return { images: held.drive.usedImages.size, works: held.drive.usedWorks.size, reserved: held.drive.reserved.size }; };
+const watchClaims = async r => { const held = takeDrive(r); await run(r); return claimsOf(held); };
+const stageA = r => stageOf(r.raw(1));
+
+test('search failed: a finder that fails once and then works: the chapter is an atlas (arranged order, atlas author), the step was tried again once', async () => {
+  const f = finderFor(n => n === 1 ? timeout() : [1, 2, 3, 4, 5]);
+  const r = await atlasRig({ wants: { ChapA: [], ChapB: [] }, ports: { findImages: f.port } });
+  await run(r);
+  assert.equal(f.calls.length, 2);
+  assert.deepEqual(worksIn((await r.note(1)).detail), [5, 4, 3, 2, 1]);
+  assert.equal(r.inputs.filter(i => i.nodeId === r.nodes[1].id).at(-1).kind, 'atlas');
+  assert.notEqual(stageA(r), 'needs-review');
+  assert.ok(!/images_search_failed/.test(await issueOf(r, 1)));
+});
+
+test('search failed: a finder that always fails: the step is tried 3 times, then needs-review with its own reason; no text written, no author call, no picture or work claimed, the other chapter goes on', async () => {
+  const f = finderFor(() => timeout());
+  const r = await atlasRig({ wants: { ChapA: [], ChapB: [1, 2, 3] }, ports: { findImages: f.port } });
+  const claims = await watchClaims(r);
+  assert.equal(f.calls.length, 3, 'one search a try, the second search is not asked after a failed first');
+  assert.equal(stageA(r), 'needs-review');
+  assert.equal(await issueOf(r, 1), 'write failed: images_search_failed');
+  assert.equal(r.inputs.filter(i => i.nodeId === r.nodes[1].id).length, 0, 'the author was never asked');
+  assert.equal(figures((await r.note(1)).detail).length, 0);
+  assert.ok(!/SecretBody|正文/.test((await r.note(1)).detail));
+  assert.deepEqual(claims, { images: 0, works: 0, reserved: 0 });
+  assert.ok((await r.state()).budget.used <= (await r.state()).budget.limit);
+  assert.notEqual(stageOf(r.raw(2)), 'needs-review', 'the other chapter is not touched');
+});
+
+test('search failed: the notice is a plain sentence with the real action, in all three languages, and the reason has its own short text', () => {
+  const ui = S.load('experiences/visual-map/book-pipeline-ui.ts');
+  const tables = Object.fromEntries(['en', 'zh-TW', 'zh-CN'].map(file => { const mod = S.load(`i18n/${file}.ts`); return [file, mod.default ?? Object.values(mod).find(v => v && typeof v === 'object' && 'ui.book_refind_done' in v)]; }));
+  assert.equal(tables['zh-TW']['ui.book_plain_write_images_search_failed'], '找圖沒有成功，這章還沒寫。可以重跑這一章。');
+  assert.equal(tables['zh-CN']['ui.book_plain_write_images_search_failed'], '找图没有成功，这章还没写。可以重跑这一章。');
+  assert.match(tables.en['ui.book_plain_write_images_search_failed'], /picture search did not work.*Rerun this chapter/);
+  for (const [file, table] of Object.entries(tables)) {
+    assert.ok(table['ui.book_reason_images_search_failed'], file);
+    assert.ok(table['ui.book_plain_write_images_search_failed'].includes(table['ui.book_note_attention_rerun']), `${file}: names the button the needs-review note has`);
+  }
+  const text = ui.bookIssueText('write failed: images_search_failed');
+  assert.ok(Object.values(tables).some(table => table['ui.book_plain_write_images_search_failed'] === text), text);
+});
+
+test('search failed: a finder that answers with little (both calls answer): the chapter is an illustrated one as before, no retry, no notice of a failed search', async () => {
+  const f = finderFor(n => n === 1 ? [1, 2] : []);
+  const r = await atlasRig({ wants: { ChapA: [], ChapB: [] }, ports: { findImages: f.port } });
+  await run(r);
+  assert.equal(f.calls.length, 2);
+  assert.equal(r.inputs.filter(i => i.nodeId === r.nodes[1].id).at(-1).kind, undefined);
+  assert.deepEqual(worksIn((await r.note(1)).detail), [1, 2]);
+  assert.notEqual(stageA(r), 'needs-review');
+  assert.ok(!/images_search_failed/.test(await issueOf(r, 1)));
+});
+
+test('search failed: one of two finder calls fails but 3 pictures were found anyway: an atlas chapter, no retry of the step', async () => {
+  const f = finderFor(n => n === 1 ? [1, 2, 3] : timeout());
+  const r = await atlasRig({ wants: { ChapA: [], ChapB: [] }, ports: { findImages: f.port } });
+  await run(r);
+  assert.equal(f.calls.length, 2, 'no second try of the step');
+  assert.equal(r.inputs.filter(i => i.nodeId === r.nodes[1].id).at(-1).kind, 'atlas');
+  assert.deepEqual(worksIn((await r.note(1)).detail), [3, 2, 1]);
+  assert.ok(!/images_search_failed/.test(await issueOf(r, 1)));
+});
+
+test('search failed: the first call answers with little and the second fails every time: the largest number of search calls of one chapter is 2 a try, 6 in all, and the last failure is the notice', async () => {
+  const f = finderFor(n => n % 2 === 1 ? [1] : timeout());
+  const r = await atlasRig({ wants: { ChapA: [], ChapB: [] }, ports: { findImages: f.port } });
+  const claims = await watchClaims(r);
+  assert.equal(f.calls.length, 6);
+  assert.equal(await issueOf(r, 1), 'write failed: images_search_failed');
+  assert.deepEqual(claims, { images: 0, works: 0, reserved: 0 }, 'the one picture found each time is not left claimed');
+  assert.equal(r.inputs.filter(i => i.nodeId === r.nodes[1].id).length, 0);
+});
+
+test('search failed: a stop while the search is out is a stop (nothing written, no notice, no claim); the budget ending in the search is a budget pause, not a failure', async () => {
+  const wait = finderFor(() => []);
+  const base = wait.port;
+  let entered = false;
+  wait.port = async (request, run) => { if (/ChapA/.test(request.chapter)) { entered = true; await run.admission.reserve(); await new Promise((_, reject) => run.signal.addEventListener('abort', () => reject(new Error('aborted')))); } return base(request, run); };
+  const r = await atlasRig({ wants: { ChapA: [], ChapB: [] }, ports: { findImages: wait.port } });
+  const held = takeDrive(r);
+  await r.runs.start(r.mapPath);
+  await r.runs.confirmGate1(r.mapPath);
+  await settleAll();
+  assert.ok(entered, 'the search was out');
+  await r.runs.stop(r.mapPath);
+  await settleAll();
+  assert.notEqual(stageA(r), 'needs-review');
+  assert.ok(!/images_search_failed/.test(await issueOf(r, 1)));
+  assert.equal(r.inputs.filter(i => i.nodeId === r.nodes[1].id).length, 0);
+  assert.deepEqual(claimsOf(held), { images: 0, works: 0, reserved: 0 });
+  const f = finderFor(() => timeout());
+  const dry = await atlasRig({ wants: { ChapA: [], ChapB: [] }, ports: { findImages: f.port } });
+  await dry.runs.start(dry.mapPath);
+  await setLimit(dry, (await dry.state()).budget.used);
+  await dry.runs.confirmGate1(dry.mapPath);
+  while (dry.runs.isRunning(dry.mapPath)) await tick(); await settleAll();
+  assert.equal((await dry.state()).pauseReason, 'budget');
+  assert.equal(f.calls.length, 0, 'the search was refused before it began');
+  assert.notEqual(stageA(dry), 'needs-review');
+  assert.ok(!/images_search_failed/.test(await issueOf(dry, 1)));
+});
+
+test('find-images: the time limit of one call is 2 minutes up to 6 positions and grows in proportion (8: 160 s, 12: 4 minutes); the prompt does not change', async () => {
+  const { runFindImages, findImagesTimeoutMs } = require('./support-ai-calls.cjs').loadWithAiCalls('core/steps/book-pipeline/find-images.ts');
+  const seen = [], prompts = [];
+  const aiCalls = { run: async (prepared, options, parse) => { seen.push(options.task.timeoutMs); prompts.push(prepared.prompt); return parse('{"slots":[]}'); } };
+  const ask = n => runFindImages(aiCalls, { chapter: 'q', slots: Array.from({ length: n }, (_, i) => ({ index: i + 1, kind: 'diagram', explains: `p${i}` })), exclude: [], language: 'en', model: 'm', reasoning: 'low' }, { signal: new AbortController().signal });
+  for (const n of [3, 6, 8, 12]) await ask(n);
+  assert.deepEqual(seen, [120000, 120000, 160000, 240000]);
+  assert.deepEqual([0, 1, 6, 7, 9, 12].map(findImagesTimeoutMs), [120000, 120000, 120000, 140000, 180000, 240000]);
+  assert.ok(prompts.every(p => !/240000|160000|timeout/i.test(p)), 'the limit is not part of the prompt');
+});
+
+// ---- d3df13a9a: a marker inside a paragraph places its picture after that paragraph; the atlas order is checked where the pictures will stand ----
+const inlineText = (order, pairs = []) => (title, one) => {
+  const byIndex = new Map(one.slots.map(s => [s.index, s]));
+  const para = n => `段落${n}。〔圖位 ${n}：${byIndex.get(n).explains}〕 後文。`;
+  const joined = pairs.length ? pairs : order.map(n => [n]);
+  return `開頭。\n\n${joined.map(group => group.map(n => para(n)).join('\n')).join('\n\n')}\n\n結尾。\n\n### 來源\n- https://example.com/a\n`;
+};
+test('atlas order with markers inside paragraphs: in the arranged order they place their pictures after the paragraphs, no order retry', async () => {
+  const r = await atlasRig({ wants: { ChapA: [1, 2, 3, 4, 5], ChapB: [] }, author: (input, n, rr) => writeAuthor(rr, inlineText([1, 2, 3, 4, 5]))(input) });
+  await run(r);
+  assert.equal(r.inputs.filter(i => i.nodeId === r.nodes[1].id).length, 1);
+  assert.ok(!r.stat.logs.some(l => /atlas_order/.test(l)));
+  assert.deepEqual(worksIn((await r.note(1)).detail), [5, 4, 3, 2, 1]);
+  assert.ok(!/images:order/.test(await issueOf(r, 1)));
+});
+test('atlas order with markers inside paragraphs: two markers of one paragraph in the other order still place in slot order, so there is no retry and no notice', async () => {
+  const r = await atlasRig({ wants: { ChapA: [1, 2, 3, 4, 5], ChapB: [] }, author: (input, n, rr) => writeAuthor(rr, inlineText(null, [[2, 1], [3], [4], [5]]))(input) });
+  await run(r);
+  assert.equal(r.inputs.filter(i => i.nodeId === r.nodes[1].id).length, 1);
+  assert.ok(!r.stat.logs.some(l => /atlas_order/.test(l)));
+  assert.deepEqual(worksIn((await r.note(1)).detail), [5, 4, 3, 2, 1]);
+  assert.ok(!/images:order/.test(await issueOf(r, 1)));
+});
+test('atlas order with markers inside paragraphs: paragraphs in the wrong order are asked again (the reservation stays); the last try is accepted with the notice', async () => {
+  const once = await atlasRig({ wants: { ChapA: [1, 2, 3, 4, 5], ChapB: [] }, author: (input, n, rr) => writeAuthor(rr, inlineText(n === 1 ? [2, 1, 3, 4, 5] : [1, 2, 3, 4, 5]))(input) });
+  await run(once);
+  assert.equal(once.inputs.filter(i => i.nodeId === once.nodes[1].id).length, 2);
+  assert.ok(once.stat.logs.some(l => /atlas_order/.test(l) && /again/.test(l)));
+  assert.deepEqual(worksIn((await once.note(1)).detail), [5, 4, 3, 2, 1]);
+  const never = await atlasRig({ wants: { ChapA: [1, 2, 3, 4, 5], ChapB: [] }, author: (input, n, rr) => writeAuthor(rr, inlineText([2, 1, 3, 4, 5]))(input) });
+  await run(never);
+  assert.equal(never.inputs.filter(i => i.nodeId === never.nodes[1].id).length, 3);
+  assert.ok(never.stat.logs.some(l => /atlas_order/.test(l) && /accepted/.test(l)));
+  assert.match(await issueOf(never, 1), /images:order/);
+  assert.equal(worksIn((await never.note(1)).detail).length, 5);
+});

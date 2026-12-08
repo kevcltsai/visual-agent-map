@@ -17,23 +17,29 @@ export function ownNumbers(note: NoteText): number[] {
   return amounts(proofBody(note.summary)).filter(value => !holds(detail, value));
 }
 
+/** Whose summary it is: `all` its numbers are the user's (a hash says so), or only those the Detail lacks; `calc`: one may go for a worked-out number. */
+export interface UserSummary {
+  all: boolean;
+  calc: boolean;
+}
+
 /**
  * The edit takes a number out of a summary the user changed. It may go when the Detail had it (`before`) and no longer has it (`now`): the
- * Detail went first. `sure` false (an older note whose Detail may be the user's too): only the numbers the Detail does not have count, and
- * one may also go for a worked-out number the Detail does not show, since a number changed back stands in the older Detail.
+ * Detail went first. With `calc` it may also go for a worked-out number the Detail does not show, since a number changed back stands in the
+ * older Detail.
  */
 export function dropsOwnNumber(
   before: NoteText,
   now: NoteText,
   edit: Change & { calc: readonly string[] },
-  sure: boolean
+  whose: UserSummary
 ): boolean {
   if (!proofBody(now.summary).includes(edit.old)) return false;
   const was = amounts(proofBody(before.detail));
   const is = amounts(proofBody(now.detail));
-  const mine = sure ? amounts(proofBody(before.summary)) : ownNumbers(before);
+  const mine = whose.all ? amounts(proofBody(before.summary)) : ownNumbers(before);
   const came = without(amounts(edit.new), amounts(edit.old));
-  if (!sure && edit.calc.length && came.length && !came.some(value => holds(is, value))) return false;
+  if (whose.calc && edit.calc.length && came.length && !came.some(value => holds(is, value))) return false;
   return without(amounts(edit.old), amounts(edit.new)).some(
     value => mine.includes(value) && !(holds(was, value) && !holds(is, value))
   );
@@ -69,7 +75,7 @@ export interface CitedCard extends NoteText {
 const telling = (value: number): boolean => Math.abs(value) >= 100 || !Number.isInteger(value);
 const proof = (note: NoteText): string => `${proofBody(note.summary)}\n${proofBody(note.detail)}`;
 /** "see [[a card]]": the number is that card's. ("worked out from [[a card]]" is the card's own.) */
-const QUOTE = /(?:見|见|\bsee)\s*\[\[/i;
+const QUOTE = /(?:見|见|依|依據|依据|根據|根据|引用|\b(?:see|from|per))\s*\[\[/i;
 
 /**
  * The edit takes out a number the cited card has now as its own and puts in one it does not have. `trusted` are the cards the user
@@ -124,7 +130,10 @@ export function takesOldQuote(
 
 /** The sentence without the links that are no "see [[a card]]" (a comparison with a card is not where the number is from). */
 export const quotesOnly = (sentence: string): string =>
-  sentence.replace(/((?:見|见|\bsee)\s*)?\[\[[^\]\n]*\]\]/gi, (all, see?: string) => (see ? all : ""));
+  sentence.replace(
+    /((?:見|见|依|依據|依据|根據|根据|引用|\b(?:see|from|per))\s*)?\[\[[^\]\n]*\]\]/gi,
+    (all, see?: string) => (see ? all : "")
+  );
 
 /** The digits of a text's numbers as written ("31.2", "395000"), whatever their unit. */
 const digits = (text: string): string[] =>

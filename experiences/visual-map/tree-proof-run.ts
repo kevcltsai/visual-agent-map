@@ -23,7 +23,8 @@ import {
   restsOn,
   sentenceOf,
   takesOldQuote,
-  type CitedCard
+  type CitedCard,
+  type UserSummary
 } from "../../core/steps/tree-proof/guards";
 import { alignmentOf, changedCards, families, ownEntry, topCards, type Family, type TreeCard } from "./tree-changes";
 
@@ -148,8 +149,8 @@ export async function runTreeProofs(
   /** The cards changed before this run (what the run itself writes is not the user's), as they were. */
   const changedBefore = changedCards(options.cards);
   const before = new Map(options.cards.map(card => [card.id, { summary: card.summary, detail: card.detail }]));
-  /** The cards whose summary is the user's: `true` when a hash says so (its own, or the Detail's: the card changed and the Detail is the AI's), `false` when it only looks so (an older note). */
-  const userSummaries = new Map<string, boolean>();
+  /** The cards whose summary is the user's: a hash says so (its own, or the Detail's: the card changed and the Detail is the AI's), or it only looks so (an older note). */
+  const userSummaries = new Map<string, UserSummary>();
   const unique = (title: string): boolean => options.cards.filter(card => card.title === title).length === 1;
   /** The researched cards that `text` links to; with `named`, also the ones it names by their title (the longest name counts). */
   const citedIn = (text: string, named = false): string[] => {
@@ -233,9 +234,9 @@ export async function runTreeProofs(
     const changed = changedCards(stateCards());
     for (const [id, read] of reads) {
       if (writes.has(id) || userSummaries.has(id) || read.summaryBy === "ai") continue;
-      if (read.summaryBy === "user") userSummaries.set(id, changedBefore.has(id));
-      else if (changedBefore.has(id) && read.detailBy === "ai") userSummaries.set(id, true);
-      else if (changedBefore.has(id) && ownNumbers(read).length) userSummaries.set(id, false);
+      if (read.summaryBy === "user") userSummaries.set(id, { all: true, calc: !changedBefore.has(id) });
+      else if (changedBefore.has(id) && read.detailBy === "ai") userSummaries.set(id, { all: true, calc: false });
+      else if (changedBefore.has(id) && ownNumbers(read).length) userSummaries.set(id, { all: false, calc: true });
       before.set(id, { summary: read.summary, detail: read.detail });
     }
     const cards = inPart.map(member => {
@@ -362,7 +363,7 @@ export async function runTreeProofs(
         const reason = astray.includes(edit)
           ? "cited"
           : userSummaries.has(id) &&
-              dropsOwnNumber(before.get(id) as NoteText, note, edit, userSummaries.get(id) as boolean)
+              dropsOwnNumber(before.get(id) as NoteText, note, edit, userSummaries.get(id) as UserSummary)
             ? "own"
             : undefined;
         if (reason) {
@@ -442,7 +443,7 @@ export async function runTreeProofs(
     }
     // The summary keeps the user's number; where the Detail did not follow, the user is told and the card stays marked.
     for (const { id } of cards) {
-      if (!userSummaries.get(id)) continue;
+      if (!userSummaries.get(id)?.all || !changedBefore.has(id)) continue;
       const mine = ownNumbers(before.get(id) as NoteText);
       if (!ownNumbers(texts.get(id) as NoteText).some(value => mine.includes(value))) continue;
       if (!result.notChanged.some(item => item.card === id && item.reason === "own")) notChanged(id, "own");

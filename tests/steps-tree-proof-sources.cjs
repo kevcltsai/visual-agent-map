@@ -24,7 +24,7 @@ function world(rows, reply) {
     read: async id => plain(notes.get(id)), isBusy: () => false, backup: async () => true,
     write: async (id, read, next, signal, edits) => { notes.set(id, { ...notes.get(id), ...next }); wrote.push({ id, edits: plain(edits ?? []) }); return 'written'; },
     ask: async request => { asked.push({ head: request.cards[0].id, cards: plain(request.cards) }); return { edits: reply(request.cards[0].id, request) ?? [], missing: [], lookup: [] }; },
-    lookUp: async () => [], writeAligned: async id => void aligned.push(id), progress: () => {}
+    lookUp: async () => [], writeAligned: async (id, value) => { aligned.push(id); cards.find(card => card.id === id).alignedTo = plain(value); }, progress: () => {}
   };
   const go = async () => plain(await run.runTreeProofs(ports, { cards, scope: new Set(cards.map(card => card.id)) }, new AbortController().signal));
   return { notes, asked, wrote, aligned, go };
@@ -307,4 +307,25 @@ test('review 2: an older card with an average or a count in its summary only bec
 test('review 2: no cell is added to a table of the preview', () => {
   const current = `說明。\n\n${TABLE}`;
   assert.equal(body.proofreadPreview(current, auto(current), 'x', 'x', [{ old: '250元', new: '250元 | 300' }]).preview, current);
+});
+
+test('review 3: with the hash the user number stays after the card above is aligned, also when its digits stand in the detail', async () => {
+  const back60 = edit('來客', '每天約50位客人', '每天約60位客人');
+  const rows = was => visitors({ detailBy: 'ai', summaryBy: 'user' }, '每天約60位客人，外帶占50%。', '每天約50位客人。', was);
+  const replies = [[], [back60]];
+  const twice = world(rows('每天約60位客人。'), () => replies.shift());
+  await twice.go();
+  assert.deepEqual(twice.aligned, ['成本']);
+  for (const w of [twice, world(rows('每天約50位客人。'), () => [back60])]) {
+    assert.deepEqual((await w.go()).notChanged, [{ card: '來客', reason: 'own' }]);
+    assert.equal(w.notes.get('來客').summary, '每天約50位客人。');
+  }
+});
+
+test('review 3: "according to [[a card]]" cites it too', async () => {
+  const rows = quoteRows();
+  rows[1] = ['每月成本', '根', '每月成本約30萬元。', '依 [[客單價]]，月營收約30.2萬–39.0萬元。'];
+  rows[2] = ['咖啡豆', '每月成本', '月營收約31.2–39.5萬元。', '豆錢。'];
+  const w = world(rows, head => (head === '每月成本' ? [edit('每月成本', '月營收約30.2萬–39.0萬元', '月營收約31.2萬–39.5萬元')] : []));
+  assert.deepEqual((await w.go()).notChanged, [{ card: '每月成本', reason: 'cited' }]);
 });

@@ -144,7 +144,7 @@ export const researchFiguresStep: StepDefinition<ResearchFiguresRequest, Settled
     for (const item of list) {
       if (!item || typeof item !== "object") continue;
       const row = item as Record<string, unknown>;
-      const str = (key: string): string => (typeof row[key] === "string" ? (row[key]) : "");
+      const str = (key: string): string => (typeof row[key] === "string" ? row[key] : "");
       const card = idOf.get(str("card").trim());
       const name = str("name").trim();
       const value = cleanPlanField(str("value"));

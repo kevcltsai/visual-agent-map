@@ -133,7 +133,11 @@ export const researchLookupStep: StepDefinition<ResearchLookupRequest, LookupRep
     const zh = instructionLanguageOf(language) === "zh";
     const depth = translate(
       language,
-      request.researchDepth === "fast" ? "research.fast" : request.researchDepth === "deep" ? "research.deep" : "research.normal"
+      request.researchDepth === "fast"
+        ? "research.fast"
+        : request.researchDepth === "deep"
+          ? "research.deep"
+          : "research.normal"
     );
     const media = [
       request.pictures ? (zh ? mediaPicturesZh : mediaPicturesEn).trimEnd() : "",

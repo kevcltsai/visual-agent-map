@@ -42,7 +42,12 @@ import {
   CLAUDE_WHOLE_SOURCE_TOKEN_LIMIT
 } from "./source-gateway";
 import { referenceTask } from "./steps/reference/step";
-import { lookupText, researchLookupStep, type LookupReply, type ResearchLookupRequest } from "./steps/research-lookup/step";
+import {
+  lookupText,
+  researchLookupStep,
+  type LookupReply,
+  type ResearchLookupRequest
+} from "./steps/research-lookup/step";
 import { taskResponseShape } from "./steps/task/schemas";
 import {
   fetchableSearches,
@@ -205,7 +210,8 @@ export class AiTaskService {
     const events: CodexWebSearchEvent[] = [];
     const exchanges = this.options.exchangeLoggingEnabled() ? this.options.exchanges() : null;
     const calls = this.callsIn(this.options.pluginDirectory(), exchanges);
-    const timeoutMs = request.timeoutMs === undefined ? undefined : Math.min(600_000, Math.max(180_000, request.timeoutMs));
+    const timeoutMs =
+      request.timeoutMs === undefined ? undefined : Math.min(600_000, Math.max(180_000, request.timeoutMs));
     const sendOnce = async (setup?: AttemptSetup): Promise<{ raw: string }> => {
       events.length = 0;
       let pending = true;
@@ -230,7 +236,11 @@ export class AiTaskService {
               ...(timeoutMs !== undefined
                 ? {
                     timeoutMs,
-                    timeoutMessage: translate(this.options.language(), "ui.aim_task_timeout", Math.ceil(timeoutMs / 60_000))
+                    timeoutMessage: translate(
+                      this.options.language(),
+                      "ui.aim_task_timeout",
+                      Math.ceil(timeoutMs / 60_000)
+                    )
                   }
                 : {}),
               // Search and page opening are both allowed; a call with no retrieval at all is refused below.
@@ -266,7 +276,9 @@ export class AiTaskService {
         pending = false;
       }
     };
-    const { raw } = observer ? await this.sendObserved(observer, signal, onRequestAccepted, sendOnce) : await sendOnce();
+    const { raw } = observer
+      ? await this.sendObserved(observer, signal, onRequestAccepted, sendOnce)
+      : await sendOnce();
     if (signal?.aborted) throw cancelled();
     return {
       text: lookupText(JSON.parse(raw) as LookupReply, events, request.contentLanguage ?? request.language),

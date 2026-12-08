@@ -75,7 +75,7 @@ export interface CitedCard extends NoteText {
 const telling = (value: number): boolean => Math.abs(value) >= 100 || !Number.isInteger(value);
 const proof = (note: NoteText): string => `${proofBody(note.summary)}\n${proofBody(note.detail)}`;
 /** "see [[a card]]": the number is that card's. ("worked out from [[a card]]" is the card's own.) */
-const QUOTE = /(?:見|见|依|依據|依据|根據|根据|引用|\b(?:see|from|per))\s*\[\[/i;
+const QUOTE = /(?:見|见|\bsee)\s*\[\[/i;
 
 /**
  * The edit takes out a number the cited card has now as its own and puts in one it does not have. `trusted` are the cards the user

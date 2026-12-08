@@ -549,6 +549,13 @@ import {
   type PlanNode
 } from "./subtree-plan";
 import {
+  affectedCards,
+  alignmentOf,
+  baselineOf,
+  changedCards,
+  treeCardsOf
+} from "./tree-changes";
+import {
   errorNotice,
   actionNotice,
   openTopicStyleChooser,
@@ -1686,6 +1693,11 @@ export class VisualAgentMapView extends ItemView {
   }
   /** "Apply this whole conversation automatically" is on: the next chain the user starts (or resumes) is an auto-apply chain. */
   private chatAutoApply = false;
+  /** What an old map's cards (no `aligned-to` stored) looked like when the map was opened; nothing of it is written. Taken once per map open. */
+  private alignBaseline: { key: string; of: Map<string, string[]> } | null = null;
+  private treeChangeCache: { key: string; value: { changed: Set<string>; affected: Set<string> } } | null = null;
+  private readonly noteSerials = new WeakMap<Note, number>();
+  private noteSerialNext = 0;
   /** Cards this conversation researched (a `research_standard` that really started) and how each came out; reset with the conversation. */
   private chatResearched = new Map<string, { title: string; status: "succeeded" | "failed" | "stopped" }>();
   /**
@@ -4795,6 +4807,7 @@ export class VisualAgentMapView extends ItemView {
       if (note) loaded.set(node.id, note);
     });
     this.notes = loaded;
+    this.takeAlignBaseline(map);
     this.mapSourcesControl?.loadForMap(sources);
     this.livingValidity.clear();
     this.livingGraph = undefined;
@@ -5692,6 +5705,14 @@ export class VisualAgentMapView extends ItemView {
   }
   /** A run, chart step, merge or Research All on the card (or the map) holds it: a rename now could be overwritten or discard a result. */
   private titleSuggestionBusy(node: MapNode): boolean {
+    return (
+      this.cardBusy(node) ||
+      this.plugin.expansionBatches.get(this.multiResearchKey())?.status === "running" ||
+      this.researchAllRuns.isRunning(this.researchAllKey())
+    );
+  }
+  /** A run, chart step, merge or batch holds this one card (not the map-wide runs). */
+  private cardBusy(node: MapNode): boolean {
     const path = node.path;
     return (
       this.isMerging(node.id) ||
@@ -5701,9 +5722,7 @@ export class VisualAgentMapView extends ItemView {
       this.plugin.topicRuns.chartJobs.has(path) ||
       this.plugin.expansionBatches.get(path)?.status === "running" ||
       !!this.plugin.quickExpandPending?.has(path) ||
-      this.startingTasks.has(path) ||
-      this.plugin.expansionBatches.get(this.multiResearchKey())?.status === "running" ||
-      this.researchAllRuns.isRunning(this.researchAllKey())
+      this.startingTasks.has(path)
     );
   }
   /** Why a title suggestion no longer applies as it was shown, or null: the card, its title or its suggestion changed, or a run holds it. */
@@ -24203,7 +24222,8 @@ export class VisualAgentMapView extends ItemView {
                 web.searches += settledWeb.searches;
                 if (settledWeb.media) web.media = settledWeb.media;
               },
-              outcome =>
+              outcome => {
+                for (const id of settledIds(outcome)) writtenIds.add(id);
                 resolve(
                   outcome.kind === "settled"
                     ? {
@@ -24213,7 +24233,8 @@ export class VisualAgentMapView extends ItemView {
                         stopped: outcome.stopped
                       }
                     : { kind: "not_started" }
-                ),
+                );
+              },
               controller.signal,
               undefined,
               split.knowledgeIds,
@@ -24222,6 +24243,12 @@ export class VisualAgentMapView extends ItemView {
             );
           })
         : Promise.resolve({ kind: "not_started" });
+      // The cards this run wrote on the cards below them; they are marked when it ends.
+      const writtenIds = new Set<string>();
+      const settledIds = (outcome: ChatResearchOutcome): string[] =>
+        outcome.kind === "settled"
+          ? (outcome.topics ?? []).filter(topic => topic.status === "succeeded").map(topic => topic.id)
+          : [];
       const ports: ResearchAllPorts = {
         roots: split.questionRoots,
         preflight,
@@ -24279,7 +24306,8 @@ export class VisualAgentMapView extends ItemView {
                 web.searches += settledWeb.searches;
                 if (settledWeb.media) web.media = settledWeb.media;
               },
-              outcome =>
+              outcome => {
+                for (const id of settledIds(outcome)) writtenIds.add(id);
                 resolve(
                   outcome.kind === "settled"
                     ? {
@@ -24289,7 +24317,8 @@ export class VisualAgentMapView extends ItemView {
                         stopped: outcome.stopped
                       }
                     : { kind: "not_started" }
-                ),
+                );
+              },
               signal,
               undefined,
               ids,
@@ -24306,8 +24335,8 @@ export class VisualAgentMapView extends ItemView {
           if (this.aiLockReason("write", [id])) return "locked";
           return this.topicChatBusy(node) ? "busy" : "ready";
         },
-        integrate: (id, signal) =>
-          this.integrateOne(id, signal, referenceGroups, live, {
+        integrate: async (id, signal) => {
+          const outcome = await this.integrateOne(id, signal, referenceGroups, live, {
             session,
             languageSource,
             map: { path: mapPath, id: mapId },
@@ -24315,7 +24344,10 @@ export class VisualAgentMapView extends ItemView {
               summaryOnly += count;
             },
             rewrite
-          })
+          });
+          if (outcome === "written") writtenIds.add(id);
+          return outcome;
+        }
       };
       // A question tree that rests on a card of the knowledge trees starts after them (not after a stop); else both run at once.
       let known: ResearchAllLeafOutcome | undefined;
@@ -24354,6 +24386,8 @@ export class VisualAgentMapView extends ItemView {
       reportProposals();
       if (live()) {
         await this.hydrate();
+        // The run is over (it marks nothing while it runs): the cards it wrote have now seen what is below them.
+        if (writtenIds.size) await this.markAligned([...writtenIds]);
         this.render();
       }
     };
@@ -24911,6 +24945,11 @@ export class VisualAgentMapView extends ItemView {
                       error: failure.slice(node.path.length + 2)
                     });
                 }
+                // 全部研究 (it passes a batch key) marks its own cards when it ends.
+                if (!batchKey && !this.treeRunActive())
+                  void this.markAligned(
+                    [...topics.values()].filter(topic => topic.status === "succeeded").map(topic => topic.id)
+                  );
                 tell({
                   kind: "settled",
                   succeeded: state.succeeded,
@@ -25695,6 +25734,103 @@ export class VisualAgentMapView extends ItemView {
     return text ? [text] : [];
   }
   /** The map's nodes as the subtree plan reads them (title and summary from the note; a note not loaded counts as not researched). */
+  /** Once per map open: the `aligned-to` an old map's cards would store now (kept in memory, never written). */
+  private takeAlignBaseline(map: MapDocument | null): void {
+    const key = `${this.path}|${map?.id}`;
+    if (!map || this.alignBaseline?.key === key) return;
+    this.alignBaseline = { key, of: new Map() };
+    this.alignBaseline.of = baselineOf(this.treeCardList());
+  }
+  private treeCardList(): ReturnType<typeof treeCardsOf> {
+    return treeCardsOf(
+      this.subtreePlanNodes(),
+      this.basisRelations(),
+      this.notes,
+      this.alignBaseline?.of
+    );
+  }
+  /** The cards that changed and the cards affected (never both), from the stored `aligned-to`; the true sets, whether or not a run is going. */
+  treeChanges(): { changed: Set<string>; affected: Set<string> } {
+    const relations = this.basisRelations();
+    const serial = (note: Note | undefined): number => {
+      if (!note) return -1;
+      let n = this.noteSerials.get(note);
+      if (n === undefined) this.noteSerials.set(note, (n = this.noteSerialNext++));
+      return n;
+    };
+    const key = [
+      this.alignBaseline?.key ?? "",
+      JSON.stringify(relations),
+      ...(this.map?.nodes ?? []).map(node => `${node.id}|${node.parentId ?? ""}|${serial(this.notes.get(node.id))}`)
+    ].join("\n");
+    if (this.treeChangeCache?.key === key) return this.treeChangeCache.value;
+    const cards = this.treeCardList();
+    const changed = changedCards(cards);
+    const affected = affectedCards(cards);
+    for (const id of changed) affected.delete(id);
+    const value = { changed, affected };
+    this.treeChangeCache = { key, value };
+    return value;
+  }
+  /** A whole-map or batch research is going: no mark shows while it writes (see {@link treeChanges} for the true sets). */
+  private treeRunActive(): boolean {
+    const batches = this.plugin.expansionBatches;
+    return (
+      this.researchAllRuns.isRunning(this.researchAllKey()) ||
+      [this.multiResearchKey(), this.researchAllLeafKey(), this.researchAllKnowledgeKey()].some(
+        key => batches.get(key)?.status === "running"
+      )
+    );
+  }
+  /** What the map shows: the true sets, empty while 全部研究 or a batch runs. */
+  shownChanges(): { changed: Set<string>; affected: Set<string> } {
+    return this.treeRunActive() ? { changed: new Set(), affected: new Set() } : this.treeChanges();
+  }
+  /**
+   * Stores `aligned-to` on one card: only that key (the body and `updated` stay, no undo step), and never on an AI card, a
+   * locked card or a card a run holds. Does not render.
+   */
+  async writeAlignedTo(id: string, alignedTo: readonly string[]): Promise<"written" | "same" | "skipped"> {
+    const map = this.map;
+    const node = map?.nodes.find(item => item.id === id);
+    const note = this.notes.get(id);
+    if (!map || !node || !note || isAiCard(note) || note.aiLocked || this.cardBusy(node)) return "skipped";
+    const outcome = await this.plugin.repo.writeAlignedTo(node.path, alignedTo, {
+      authorize: () => !this.closed && this.map === map && !this.cardBusy(node)
+    });
+    const current = this.notes.get(id);
+    if (outcome === "written" && current && this.map === map)
+      this.notes.set(id, { ...current, alignedTo: alignedTo.length ? [...alignedTo] : undefined });
+    return outcome;
+  }
+  /**
+   * These cards were just integrated or researched on the cards below them: they have now seen what those are. Reads the basis
+   * cards from the notes, skips a card with no basis, and renders once at the end. Never throws (it runs inside a batch's callback).
+   */
+  async markAligned(ids: readonly string[]): Promise<void> {
+    const map = this.map;
+    if (!map || this.closed) return;
+    try {
+      let wrote = false;
+      for (const id of new Set(ids)) {
+        const own = map.nodes.find(item => item.id === id);
+        if (!own) continue;
+        const basis = basisIds(this.subtreePlanNodes(), this.basisRelations(), id);
+        if (!basis.length) continue;
+        const seen: Array<{ id: string; summary: string; detail: string }> = [];
+        for (const basisId of basis) {
+          const node = map.nodes.find(item => item.id === basisId);
+          const note = node ? await this.plugin.repo.readNote(node.path, map) : undefined;
+          if (note && note.status !== "idea" && note.status !== "error")
+            seen.push({ id: basisId, summary: note.summary, detail: note.detail });
+        }
+        if ((await this.writeAlignedTo(id, alignmentOf(seen))) === "written") wrote = true;
+      }
+      if (wrote && !this.closed && this.map === map) this.render();
+    } catch {
+      // A mark that could not be stored shows as it was; it never touches the run that asked.
+    }
+  }
   private subtreePlanNodes(): PlanNode[] {
     return (this.map?.nodes ?? []).map(item => {
       const note = this.notes.get(item.id);
@@ -25855,6 +25991,7 @@ export class VisualAgentMapView extends ItemView {
     let updateMode: UpdateMode | undefined;
     let task = "";
     let childSources: ReferenceGroup | undefined;
+    let wrote = false;
     await this.plugin.topicRuns.start(node.path, "integrateChildren", {
       ...this.writebackHooks(),
       map: () => this.map ?? undefined,
@@ -25993,6 +26130,7 @@ export class VisualAgentMapView extends ItemView {
           t("ui.synthesize_subtopics")
         );
         scope?.onSaved?.(after);
+        wrote = true;
         await this.hydrate();
         this.render();
       },
@@ -26001,6 +26139,8 @@ export class VisualAgentMapView extends ItemView {
       notify: message => new Notice(message),
       onSettled: async () => {
         await this.hydrate();
+        // The run has freed the card now: it has seen its basis (a batch or 全部研究 marks its own cards when it ends).
+        if (wrote && !this.treeRunActive()) await this.markAligned([node.id]);
         this.render();
       }
     });

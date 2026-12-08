@@ -48,3 +48,110 @@ test('repository writeAlignedTo: a bad stored shape reads as none', async () => 
   contents.set(path, contents.get(path).replace(/^---\n/, '---\naligned-to: nonsense\n'));
   assert.equal((await repo.readNote(path, undefined)).alignedTo, undefined);
 });
+
+// ---- the view: marks, baseline, writing ------------------------------------------------------------------------------------
+const fs = require('node:fs');
+const path = require('node:path');
+const { harness, goodPlan, startRaw } = require('./support-research-plan.cjs');
+const { attachTopicRuns } = require('./support.cjs');
+
+const sync = async h => { for (const node of h.view.map.nodes) h.view.notes.set(node.id, await h.repo.readNote(node.path, h.view.map)); };
+const research = async (h, node, text) => { await h.repo.updateNote(node.path, { status: 'completed', summary: `S-${text}`, detail: `D-${text}` }); };
+const sets = h => { const { changed, affected } = h.view.shownChanges(); return { changed: [...changed].sort(), affected: [...affected].sort() }; };
+const none = { changed: [], affected: [] };
+async function researched() {
+  const h = await harness({ children: 2, extraTree: true });
+  for (const node of h.view.map.nodes) await research(h, node, node.path);
+  await sync(h);
+  return h;
+}
+
+test('view: researched cards are aligned by markAligned, then a leaf edit marks it changed and the cards above it affected', async () => {
+  const h = await researched();
+  assert.deepEqual(sets(h), none, 'no aligned-to yet (an old map): nothing judged');
+  await h.view.markAligned([h.root.id, h.other.id]);
+  assert.ok((await h.repo.readNote(h.root.path, h.view.map)).alignedTo.length === 2);
+  await sync(h);
+  assert.deepEqual(sets(h), none);
+  await h.repo.updateNote(h.kids[0].path, { detail: 'D-edited' });
+  await sync(h);
+  assert.deepEqual(sets(h), { changed: [h.kids[0].id], affected: [h.root.id] });
+  // a fresh view over the same files gives the same sets, and a side branch is not marked
+  const view2 = new h.view.constructor({ app: h.app }, h.view.plugin);
+  Object.assign(view2, { path: h.view.path, map: h.view.map, contentEl: h.view.contentEl, render() {}, hydrate: async () => {} });
+  view2.notes = new Map(h.view.notes);
+  assert.equal(JSON.stringify([...view2.shownChanges().changed]), JSON.stringify([h.kids[0].id]));
+  assert.equal(view2.shownChanges().affected.has(h.other.id), false);
+});
+
+test('view: no mark shows while 全部研究 or a batch runs, though the true sets stay', async () => {
+  const h = await researched();
+  await h.view.markAligned([h.root.id]);
+  await h.repo.updateNote(h.kids[0].path, { detail: 'D-edited' });
+  await sync(h);
+  const controller = h.view.researchAllRuns.begin(h.view.researchAllKey());
+  assert.deepEqual(sets(h), none);
+  assert.equal(h.view.treeChanges().changed.size, 1);
+  h.view.researchAllRuns.end(h.view.researchAllKey(), controller);
+  assert.equal(sets(h).changed.length, 1);
+  h.host.expansionBatches.set(h.view.multiResearchKey(), { status: 'running' });
+  assert.deepEqual(sets(h), none);
+});
+
+test('view: opening an old map writes no file and marks nothing; the baseline marks only edits of this session', async () => {
+  const h = await researched();
+  const before = new Map(h.contents);
+  h.view.takeAlignBaseline(h.view.map);
+  assert.deepEqual(sets(h), none);
+  await h.repo.updateNote(h.kids[1].path, { detail: 'D-edited' });
+  const edited = new Map(h.contents);
+  await sync(h);
+  assert.deepEqual(sets(h), { changed: [h.kids[1].id], affected: [h.root.id] });
+  assert.deepEqual([...h.contents].filter(([file, text]) => before.get(file) !== text && edited.get(file) !== text), []);
+  for (const [file, text] of h.contents) assert.ok(!text.includes('aligned-to'), file);
+});
+
+test('view: writeAlignedTo skips locked, busy and AI cards and an unchanged value; markAligned never throws', async () => {
+  const h = await researched();
+  const list = [`${h.kids[0].id}:${'a'.repeat(14)}`];
+  assert.equal(await h.view.writeAlignedTo(h.root.id, list), 'written');
+  assert.equal(await h.view.writeAlignedTo(h.root.id, list), 'same');
+  assert.equal(h.view.notes.get(h.root.id).alignedTo[0], list[0]);
+  h.view.startingTasks.set(h.kids[0].path, new AbortController());
+  assert.equal(await h.view.writeAlignedTo(h.kids[0].id, list), 'skipped');
+  h.view.startingTasks.delete(h.kids[0].path);
+  await h.repo.writeAiLocked(h.kids[1].path, true);
+  await sync(h);
+  assert.equal(await h.view.writeAlignedTo(h.kids[1].id, list), 'skipped');
+  assert.ok(!h.contents.get(h.kids[1].path).includes('aligned-to'));
+  h.repo.writeAlignedTo = async () => { throw new Error('disk'); };
+  await h.view.markAligned([h.root.id]);
+});
+
+test('view: writing aligned-to on a card does not make the result of a running AI task be refused', async () => {
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const h = await harness({ children: 2, plan: goodPlan, ask: async () => { await gate; return { summary: 'S-new', detail: 'D-new', visualReferences: [], suggestions: [] }; } });
+  h.select([h.kids[0].id]);
+  const run = startRaw(h);
+  for (let i = 0; i < 200 && !h.asks.length; i++) await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(h.asks.length, 1);
+  assert.equal(await h.repo.writeAlignedTo(h.kids[0].path, [`x:${'b'.repeat(14)}`]), 'written');
+  assert.equal(await h.repo.writeAlignedTo(h.kids[1].path, [`x:${'b'.repeat(14)}`]), 'written');
+  release();
+  await h.finished();
+  await run;
+  const note = await h.repo.readNote(h.kids[0].path, h.view.map);
+  assert.equal(note.summary, 'S-new');
+  assert.equal(note.alignedTo.length, 1);
+});
+
+test('aligned-to stays out of exports, sharing, prompts and the AI layer', () => {
+  const root = path.resolve(__dirname, '..');
+  const files = dir => fs.readdirSync(path.join(root, dir), { recursive: true }).filter(f => /\.(ts|md)$/.test(f)).map(f => path.join(dir, f));
+  const list = [...files('experiences/sharing'), ...files('ai'), 'experiences/visual-map/map-export.ts', 'experiences/visual-map/map-export-run.ts', 'experiences/visual-map/topic-run.ts'];
+  for (const file of list) {
+    const src = fs.readFileSync(path.join(root, file), 'utf8');
+    assert.ok(!/aligned-to|alignedTo/.test(src), file);
+  }
+});

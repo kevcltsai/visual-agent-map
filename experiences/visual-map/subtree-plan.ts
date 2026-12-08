@@ -405,7 +405,7 @@ export function buildKnowledgeOutline(
       .map(({ node, depth }) => {
         const summary =
           withSummary.has(node.id) && node.summary ? ` — ${clip(node.summary, KNOWLEDGE_SUMMARY_CHARS)}` : "";
-        const mark = node.id === cardId ? `　${CARD_TREE_TEXT[instruction].mark}` : "";
+        const mark = node.id === cardId ? ` ${CARD_TREE_TEXT[instruction].mark}` : "";
         return `${"  ".repeat(depth)}- ${clip(node.title, CARD_TREE_TITLE_CHARS)}${summary}${mark}`;
       })
       .join("\n");

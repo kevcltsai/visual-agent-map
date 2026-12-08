@@ -2201,6 +2201,21 @@
       "language": "zh-CN",
       "schema": true
     },
+    "service.task-knowledge-brief.en": {
+      "builder": "AiTaskService instructions: mode task, web research of one card of a knowledge tree from the shared outline",
+      "language": "en",
+      "schema": true
+    },
+    "service.task-knowledge-brief.zh": {
+      "builder": "AiTaskService instructions: mode task, web research of one card of a knowledge tree from the shared outline",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "service.task-knowledge-brief.zh-CN": {
+      "builder": "AiTaskService instructions: mode task, web research of one card of a knowledge tree from the shared outline",
+      "language": "zh-CN",
+      "schema": true
+    },
     "service.task-local-fast.en": {
       "builder": "AiTaskService instructions: mode task, local research, fast",
       "language": "en",

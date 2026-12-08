@@ -64,6 +64,9 @@ test('collect snapshots: AiTaskService general task prompt', async () => {
     // The sample is the text buildCardBrief makes now (a card's question and the one figure it owns), not an older wording.
     const planBrief = language === 'en' ? 'This card:\n- Question to answer:What does the pilot cost?\n\nFigures this card finds or computes (only this card does):\n- Total cost' : '這張卡：\n- 要回答的問題：試辦要花多少錢？\n\n這張卡要查或算的數字（只在這張卡查、算）：\n- 總額';
     await recordContext(`service.task-plan-brief.${tag}`, 'AiTaskService instructions: mode task, web research with a research-editor planBrief and one owned figure (figures in the reply schema)', language, { ...ctx, planBrief, planFigureNames: [language === 'en' ? 'Total cost' : '總額'] });
+    // Tree kinds P3: a card of a knowledge tree in 全部研究 gets the shared outline (titles and descriptions) as its planBrief.
+    const outline = language === 'en' ? '- City cafés: where they are\n  - East: the dense area ← this card\n  - West: old houses' : '- 各區咖啡廳：分布\n  - 東區：最密集 ← 這張卡\n  - 西區：老屋';
+    await recordContext(`service.task-knowledge-brief.${tag}`, 'AiTaskService instructions: mode task, web research of one card of a knowledge tree from the shared outline', language, { ...ctx, planBrief: loadModule('core/steps/task/fragments.ts').knowledgeBrief(language, outline) });
     for (const updateMode of [undefined, 'top', 'fresh'])
       await recordContext(`service.synthesize-plan${updateMode ? `-${updateMode}` : ''}.${tag}`, `AiTaskService instructions: mode synthesize, local, visual off, research-editor planBrief${updateMode ? `, update mode ${updateMode}` : ''}`, language, { ...ctx, mode: 'synthesize', researchMode: 'local', visualMode: 'off', planBrief, ...(updateMode ? { updateMode } : {}) });
     // Note style recipe T4: the top and fresh write-backs have their own mode text and no conflict rule.

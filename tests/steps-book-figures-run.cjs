@@ -894,7 +894,7 @@ const CASES = [
   { name: 'F4 two values swapped', code: 'not_supported', verdict: { supported: false }, bad: b => ({ ...b, title: BAD, text: '甲換乙。', figure: swapped }) },
   { name: 'F4 labels the draft does not have', code: 'not_supported', verdict: { supported: false }, bad: b => ({ ...b, title: BAD, text: '甲換乙。', figure: invented }) },
   { name: 'F4 a wrong relation in a flowchart', code: 'not_supported', verdict: { supported: false }, bad: b => { const { figure, ...rest } = b; return { ...rest, title: BAD, text: '甲換乙。', mermaid: 'flowchart LR\n  A["估計"] --> B["轉盤"]' }; } },
-  { name: 'F10 a text that lists the same four steps', code: 'retells_figure', verdict: { retells: true }, bad: b => { const { figure, ...rest } = b; return { ...rest, title: BAD, text: '先看轉盤，再估計，再調整，最後作答。', mermaid: 'flowchart LR\n  A["看轉盤"] --> B["估計"] --> C["調整"] --> D["作答"]' }; } },
+  { name: 'F10 a text that lists the same four steps', code: 'retells_figure', verdict: { retells: true }, bad: b => { const { figure, ...rest } = b; return { ...rest, title: BAD, text: '先看轉盤，再估計，再調整。', mermaid: 'flowchart LR\n  A["看轉盤"] --> B["估計"] --> C["調整"]' }; } },
   { name: 'F5 a text that points to a picture that is not there', code: 'dangling_reference', verdict: { dangling: true }, bad: b => ({ ...b, title: BAD, text: '和上一張圖相比，下方照片更清楚。' }) }
 ];
 /** The check that refuses a block whose title is BAD with `verdict`, and passes the rest. */
@@ -1066,4 +1066,50 @@ test('check step: the figure book author rules ask for a ### heading for each pl
   assert.match(BOOK_KIND_AUTHOR_RULES.figures, /Never point to a picture, figure or chart by position/);
   assert.ok(!/Never point to a picture/.test(BOOK_KIND_AUTHOR_RULES.atlas));
   assert.ok(!/Never point to a picture/.test(bookAuthorRequirements({ reader: 'kids' }, undefined, undefined)));
+});
+
+// ---- the phone limits in the run (a 圖解書 figure must be readable at 360 px) -----------------------------------------------------
+const LONG_BAR = { type: 'bar', unit: '%', groups: [{ label: '轉盤的十', values: [{ value: '25' }] }, { label: '轉盤六十五個', values: [{ value: '45' }] }, { label: '甲', values: [{ value: '25' }] }, { label: '乙', values: [{ value: '25' }] }, { label: '丙', values: [{ value: '25' }] }, { label: '丁', values: [{ value: '25' }] }] };
+const withBar = (request, figure, onlyFirstAsk) => goodBlocks(request).map(b => b.from === H1 && !(onlyFirstAsk && request.again) ? { ...b, figure } : b);
+
+test('phone limits run: a figure over the limits is refused with its own code and reason; the one re-ask carries it; a good second answer is used', async () => {
+  const r = await figRig({ compose: request => withBar(request, LONG_BAR, true) });
+  await run(r);
+  assert.equal(r.composeCalls.length, 2);
+  const [problem] = r.composeCalls[1].again.problems;
+  assert.equal(problem.code, 'phone_limit');
+  assert.match(problem.reason, /6 groups: group labels at most 5 characters/);
+  assert.equal(fences(await detailA(r)), 2, 'both sections are figures after the re-ask');
+  assert.match(r.composeCalls[1].again && compose.composeFiguresStep.render({ ...r.composeCalls[1] }), /6 groups: group labels at most 5 characters/, 'the reason is in the re-ask prompt');
+});
+
+test('phone limits run: a figure over the limits twice keeps the draft section; the other section keeps its figure', async () => {
+  const r = await figRig({ compose: request => withBar(request, LONG_BAR) });
+  await run(r);
+  assert.equal(r.composeCalls.length, 2);
+  const detail = await detailA(r);
+  assert.ok(detail.includes('數字本身沒有意義'), 'the draft section stays');
+  assert.equal(fences(detail), 1);
+  assert.ok(!detail.includes('轉盤六十五個'), 'the unreadable figure never reaches the note');
+});
+
+test('phone limits run: a chart type that is no longer allowed is refused like any other limit', async () => {
+  const r = await figRig({ syntax: async () => 'valid', compose: request => goodBlocks(request).map(b => b.from === H1 ? { from: b.from, slot: b.slot, title: '錨定', text: b.text, mermaid: 'mindmap\n  root["轉盤"]\n    a["估計"]' } : b) });
+  await run(r);
+  assert.equal(r.composeCalls[1].again.problems[0].code, 'phone_limit');
+  assert.ok(!/```mermaid/.test(await detailA(r)));
+});
+
+const FALLBACK_DRAW = async () => [{ slot: 1, title: '想法', mermaid: 'mindmap\n  root["轉盤"]\n    a["估計"]' }, { slot: 2, title: '步驟', mermaid: 'flowchart LR\n  A["轉盤"] --> B["估計"]' }];
+test('phone limits run: the drawing fallback of a 圖解書 chapter refuses an unreadable chart too; a book with no kind draws it as before', async () => {
+  const figures = await figRig({ compose: () => [], syntax: async () => 'valid', ports: { drawDiagrams: FALLBACK_DRAW } });
+  await run(figures);
+  const fig = await detailA(figures);
+  assert.equal((fig.match(/```mermaid/g) ?? []).length, 1, 'only the flowchart LR is drawn');
+  assert.ok(/flowchart LR/.test(fig) && !/mindmap/.test(fig));
+  const plainBook = await figRig({ kind: null, syntax: async () => 'valid', ports: { drawDiagrams: FALLBACK_DRAW } });
+  await run(plainBook);
+  const other = await detailA(plainBook);
+  assert.equal((other.match(/```mermaid/g) ?? []).length, 2, 'a book with no kind keeps both charts');
+  assert.match(other, /mindmap/);
 });

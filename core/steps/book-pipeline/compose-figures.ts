@@ -6,6 +6,13 @@ import { neutralizeAiMarkdown } from "../../../ai/markdown-neutralize";
 import { stepEffort } from "../../provider-step-runner";
 import { prepareStep, renderTemplate, type StepDefinition } from "../../step-runner";
 import type { FigureCode } from "../../book-pipeline/figure-spec";
+import { parseFigure } from "../../book-pipeline/figure-spec";
+import {
+  checkFigurePhoneLimits,
+  checkMermaidPhoneLimits,
+  phoneLimitsPrompt,
+  type PhoneCheck
+} from "../../book-pipeline/figure-limits";
 import { cleanReason, type FigureCheckCode } from "./check-figures";
 import { checkDiagram, checkFigureDraft, figureSchema, type DiagramRejectCode } from "./draw-diagrams";
 import { arrayOf, languageInstruction, parseJson, recordOf, type BookStepBase } from "./base";
@@ -191,6 +198,7 @@ export type ComposeRejectCode =
   | "link_not_in_draft"
   | "too_long"
   | "figure_retold"
+  | "phone_limit"
   | "syntax"
   | "unsafe"
   | "no_block"
@@ -244,6 +252,12 @@ function unsafeText(text: string): boolean {
   return text.split(/\r?\n/).some(line => BLOCK_SYNTAX.test(line));
 }
 
+/** The phone limits of a figure the checks passed (parsed again; a figure that does not parse never gets here). */
+function figureFitsPhone(figure: unknown): PhoneCheck {
+  const parsed = parseFigure(figure);
+  return parsed.ok ? checkFigurePhoneLimits(parsed.spec) : { ok: true };
+}
+
 const footnotes = (text: string): string[] => [...text.matchAll(/\[\^[^\]\s]+\]/g)].map(match => match[0]);
 
 /** The share of a figure's own numbers that its text repeats (0 when the figure has none). */
@@ -275,8 +289,8 @@ export function checkComposedBlocks(
   const draftLinks = new Set(linksOf([ctx.draft]).keys());
   const draftNotes = new Set(footnotes(ctx.draft));
   for (const block of blocks) {
-    const reject = (code: ComposeRejectCode): void => {
-      rejected.push({ from: block.from, code });
+    const reject = (code: ComposeRejectCode, reason?: string): void => {
+      rejected.push({ from: block.from, code, ...(reason ? { reason } : {}) });
     };
     const section = ctx.sections.length === 1 ? 0 : ctx.sections.findIndex(item => item.heading === block.from.trim());
     if (section < 0) {
@@ -331,12 +345,22 @@ export function checkComposedBlocks(
         reject(checked.code);
         continue;
       }
+      const phone = checkMermaidPhoneLimits(checked.mermaid);
+      if (!phone.ok) {
+        reject("phone_limit", phone.reason);
+        continue;
+      }
       body = checked.mermaid;
       figureNumbers = numberTokens(body.replace(/^\s*\S+/, ""));
     } else {
       const checked = checkFigureDraft({ title: block.title, figure: block.figure }, ctx.draft);
       if (!checked.ok) {
         reject(checked.code);
+        continue;
+      }
+      const phone = figureFitsPhone(block.figure);
+      if (!phone.ok) {
+        reject("phone_limit", phone.reason);
         continue;
       }
       body = checked.body;
@@ -442,6 +466,7 @@ export const composeFiguresStep: StepDefinition<ComposeFiguresRequest, ComposedB
         : "Give one block for each section you can draw.",
       ceiling: String(ceiling),
       unit,
+      phoneLimits: phoneLimitsPrompt(),
       languageInstruction: languageInstruction(language, chapter)
     }),
   parse: raw => parseComposeFigures(raw)

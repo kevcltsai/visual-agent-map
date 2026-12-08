@@ -309,7 +309,8 @@ import {
 } from "../../core/repository-note-body";
 import type { NotePatch } from "../../repository";
 import { isBookStepError, type BookStepBase } from "../../core/steps/book-pipeline/base";
-import { stripFigureFences } from "../../core/book-pipeline/figure-spec";
+import { parseFigure, stripFigureFences } from "../../core/book-pipeline/figure-spec";
+import { checkFigurePhoneLimits, checkMermaidPhoneLimits } from "../../core/book-pipeline/figure-limits";
 import {
   checkDiagram,
   checkFigureDraft,
@@ -7481,6 +7482,8 @@ export class BookPipelineRuns {
       !own.has(key) &&
       (drive.usedImages.has(key) || others.has(key) || (drive.usedWorks.get(key) ?? nodeId) !== nodeId);
     let unfitPlaced = 0;
+    // A figure book's drawn figures and charts must be readable on a phone, whichever way a slot is drawn.
+    const figuresKind = this.leafKindOf(drive, nodeId) === "figures";
     let found: PictureSearch;
     try {
       // An atlas chapter's pictures are already found: only its cover is searched now.
@@ -7491,7 +7494,8 @@ export class BookPipelineRuns {
         marked,
         coverSlot,
         exclude,
-        taken
+        taken,
+        { phone: figuresKind }
       );
       if (composed) for (const [index, diagram] of composed) found.drawnDiagrams.set(index, diagram);
       if (reserved) {
@@ -7564,7 +7568,7 @@ export class BookPipelineRuns {
               outcome.reasonCode === "not_found"
             );
           });
-      for (const [index, diagram] of await this.drawFallbackDiagrams(drive, first, lacking))
+      for (const [index, diagram] of await this.drawFallbackDiagrams(drive, first, lacking, figuresKind))
         drawnDiagrams.set(index, diagram);
     } catch (error) {
       if (isBudgetExhausted(error)) return { kind: "budget" };
@@ -7773,7 +7777,8 @@ export class BookPipelineRuns {
   private async drawFallbackDiagrams(
     drive: PictureJob,
     first: PipelineCard,
-    want: readonly ImageSlot[]
+    want: readonly ImageSlot[],
+    phone = false
   ): Promise<Map<number, SlotDiagram>> {
     const drawn = new Map<number, SlotDiagram>();
     if (!want.length || !this.ports.drawDiagrams || !(this.ports.diagramsOn?.() ?? true)) return drawn;
@@ -7802,6 +7807,7 @@ export class BookPipelineRuns {
       if (!slot || draft.mermaid === undefined) continue;
       const checked = checkDiagram(draft, checkText);
       if (!checked.ok) continue;
+      if (phone && !checkMermaidPhoneLimits(checked.mermaid).ok) continue;
       const title = diagramTitle(draft.title, slot.explains, language);
       const lines = ["```mermaid", checked.mermaid, "```", "", diagramCaption(title, language)].join("\n");
       if (this.exitCheck(lines, new Set())) continue;
@@ -7829,7 +7835,7 @@ export class BookPipelineRuns {
     coverSlot: ImageSlot | undefined,
     exclude: string[],
     taken: (key: string) => boolean,
-    options: { again?: boolean; draw?: boolean } = {}
+    options: { again?: boolean; draw?: boolean; phone?: boolean } = {}
   ): Promise<PictureSearch> {
     const signal = drive.controller.signal;
     const language = drive.config.language;
@@ -8228,6 +8234,10 @@ export class BookPipelineRuns {
           if (draft.mermaid === undefined) {
             const figure = checkFigureDraft(draft, checkText);
             let figureCode: string | undefined = figure.ok ? undefined : figure.code;
+            if (figure.ok && options.phone) {
+              const parsed = parseFigure(draft.figure);
+              if (parsed.ok && !checkFigurePhoneLimits(parsed.spec).ok) figureCode = "phone_limit";
+            }
             const figureTitle = diagramTitle(draft.title, slot.explains, language);
             if (
               figure.ok &&
@@ -8246,6 +8256,7 @@ export class BookPipelineRuns {
           }
           const checked = checkDiagram(draft, checkText);
           let code: string | undefined = checked.ok ? undefined : checked.code;
+          if (checked.ok && options.phone && !checkMermaidPhoneLimits(checked.mermaid).ok) code = "phone_limit";
           let title = "";
           if (checked.ok) {
             title = diagramTitle(draft.title, slot.explains, language);

@@ -217,7 +217,7 @@ test('compose check: a chart of a type that is no longer allowed gets phone_limi
 });
 
 test('prompt: the allowed types and the limits are written from the table, the removed chart types are gone, the fitting guide is there', () => {
-  const prompt = compose.composeFiguresStep.render({ language: 'zh-TW', model: 'm', reasoning: 'low', chapter: 'c', sections, points: [], slots: [], ceiling: 400, unit: '字' });
+  const prompt = compose.composeFiguresStep.render({ language: 'zh-TW', model: 'm', reasoning: 'low', chapter: 'c', sections, points: [], mustKeep: [], slots: [], ceiling: 400, unit: '字' });
   const T = L.PHONE_LIMITS;
   assert.ok(prompt.includes(L.phoneLimitsPrompt()), 'the table text is in the prompt');
   for (const n of [T.bar.groups, T.bar.seriesText, T.scale.marks, T.scale.marksClustered, T.scale.textClustered, T.graph.circle.nodes, T.graph.row.edgeTextWithSkipArcs, T.board.arcText, T.mermaid.pie.slices])
@@ -227,7 +227,8 @@ test('prompt: the allowed types and the limits are written from the table, the r
   assert.match(prompt, /directions allowed: LR, TD; any other direction is refused/);
   assert.match(prompt, /column of 4 with edge labels: at most 4 nodes, 4 in a path, 1 on a level, node labels at most 12 characters, edge labels at most 2/);
   assert.match(prompt, /a process or a cause = flowchart; stages in time = scale or flowchart; classification = graph or flowchart; states = flowchart/);
-  assert.match(prompt, /shorten labels and leave the detail to the text/);
+  assert.match(prompt, /a step is a clause that says who does what or what happens/);
+  assert.ok(!/shorten labels and leave the detail to the text/.test(prompt), 'the words that made one-word figures are gone');
   for (const gone of ['timeline', 'xychart-beta', 'mindmap', 'stateDiagram-v2', 'sequenceDiagram']) assert.ok(!prompt.includes(gone), `${gone} is not in the prompt`);
 });
 
@@ -282,7 +283,7 @@ test('N7 unit: the unit of a bar and of a scale is limited (measured at 360x640:
 
 test('N7 re-ask: the program\'s own phone_limit hint reaches the re-ask as written; a checker\'s text is still cleaned', () => {
   const hint = 'the flowchart has a line the program cannot read (subgraph, longer link, other forms); use A["label"] and A --> B';
-  const prompt = compose.composeFiguresStep.render({ language: 'zh-TW', model: 'm', reasoning: 'low', chapter: 'c', sections, points: [], slots: [], ceiling: 400, unit: '字', again: { from: ['轉盤實驗'], problems: [{ from: '轉盤實驗', code: 'phone_limit', reason: hint }, { from: '轉盤實驗', code: 'not_faithful', reason: 'bad <b>[x]</b> `y` 〔1〕' }] } });
+  const prompt = compose.composeFiguresStep.render({ language: 'zh-TW', model: 'm', reasoning: 'low', chapter: 'c', sections, points: [], mustKeep: [], slots: [], ceiling: 400, unit: '字', again: { from: ['轉盤實驗'], problems: [{ from: '轉盤實驗', code: 'phone_limit', reason: hint }, { from: '轉盤實驗', code: 'not_faithful', reason: 'bad <b>[x]</b> `y` 〔1〕' }] } });
   assert.ok(prompt.includes(JSON.stringify(hint).slice(1, -1)), 'the hint is there with its brackets and quotes');
   assert.ok(prompt.includes('"reason":"bad b x /b y 1"'), 'a checker text has its markup removed');
 });

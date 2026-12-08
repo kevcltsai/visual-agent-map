@@ -323,6 +323,7 @@ import {
   assembleComposed,
   checkComposedBlocks,
   sectionCaps,
+  sectionTargets,
   splitDraft,
   composableSections,
   type AcceptedBlock,
@@ -1200,8 +1201,13 @@ function holdProofLines(
  */
 const ANCHOR =
   /(?:<|&lt;)a[ \t]+href=(?:"|&quot;)([^"<>\n]*?)(?:"|&quot;)[ \t]*(?:>|&gt;)([^<>\n]*?)(?:<|&lt;)\/a[ \t]*(?:>|&gt;)/gi;
+/** The inline code spans of a line (a backtick run to the same run), as start and end. */
+const codeSpans = (line: string): Array<[number, number]> =>
+  [...line.matchAll(/(`+)(?!`).+?(?<!`)\1(?!`)/g)].map(m => [m.index, m.index + m[0].length]);
+/** An https address in angle brackets (`<https://…>`), not the target of a link (`](<…>)`) or a definition (`]: <…>`) and not escaped. */
+const AUTOLINK = /(?<!\]\(|\]:[ \t]*|\\)<(https:\/\/[^<>\s"'`]+)>/gi;
 /**
- * R1-6: the body (after the frontmatter) with every strict https anchor written as the markdown link `[text](href)`: the address
+ * R1-6: the body (after the frontmatter) with every strict https anchor (and every {@link AUTOLINK}) written as the markdown link `[text](href)`: the address
  * must pass {@link safeLinkHref}, the text is escaped plain text, and a space goes before the link when a `!` or `\` precedes it (so
  * it can never become an image or an escape). The caller runs the picture scan and the tag cleaning on the result.
  */
@@ -1215,21 +1221,33 @@ export function convertSourceAnchors(content: string): string {
       .map((line, index) => {
         if (fenced[index]) return line;
         // Inline code spans (a backtick run to the same run) are shown as written, so an anchor inside one stays.
-        const spans: Array<[number, number]> = [];
-        for (const m of line.matchAll(/(`+)(?!`).+?(?<!`)\1(?!`)/g)) spans.push([m.index, m.index + m[0].length]);
-        return line.replace(ANCHOR, (whole: string, rawHref: string, rawText: string, offset: number, all: string) => {
-          if (spans.some(([from, to]) => offset >= from && offset < to)) return whole;
-          if (/&(?:lt|gt|quot);/i.test(rawText) || /&(?:lt|gt|quot);/i.test(rawHref.replace(/&amp;/g, "")))
-            return whole;
-          const href = safeLinkHref(rawHref.replace(/&amp;/g, "&"));
-          const text = escapeMarkdownText(rawText.replace(/&amp;/g, "&"), 200);
-          if (!href || !text) return whole;
-          // Nested: an earlier anchor on this line is still open, so this one sits inside it.
+        const spans = codeSpans(line);
+        const anchored = line.replace(
+          ANCHOR,
+          (whole: string, rawHref: string, rawText: string, offset: number, all: string) => {
+            if (spans.some(([from, to]) => offset >= from && offset < to)) return whole;
+            if (/&(?:lt|gt|quot);/i.test(rawText) || /&(?:lt|gt|quot);/i.test(rawHref.replace(/&amp;/g, "")))
+              return whole;
+            const href = safeLinkHref(rawHref.replace(/&amp;/g, "&"));
+            const text = escapeMarkdownText(rawText.replace(/&amp;/g, "&"), 200);
+            if (!href || !text) return whole;
+            // Nested: an earlier anchor on this line is still open, so this one sits inside it.
+            const prefix = all.slice(0, offset);
+            if ((prefix.match(/(?:<|&lt;)a[ \t]/gi)?.length ?? 0) > (prefix.match(/(?:<|&lt;)\/a/gi)?.length ?? 0))
+              return whole;
+            const before = all[offset - 1];
+            return `${before === "!" || before === "\\" ? " " : ""}[${text}](${href})`;
+          }
+        );
+        const shown = codeSpans(anchored);
+        return anchored.replace(AUTOLINK, (whole: string, raw: string, offset: number, all: string) => {
+          if (shown.some(([from, to]) => offset >= from && offset < to)) return whole;
           const prefix = all.slice(0, offset);
-          if ((prefix.match(/(?:<|&lt;)a[ \t]/gi)?.length ?? 0) > (prefix.match(/(?:<|&lt;)\/a/gi)?.length ?? 0))
-            return whole;
-          const before = all[offset - 1];
-          return `${before === "!" || before === "\\" ? " " : ""}[${text}](${href})`;
+          // Inside the words of another link it stays text.
+          if (prefix.lastIndexOf("[") > prefix.lastIndexOf("]")) return whole;
+          const href = safeLinkHref(raw);
+          const text = escapeMarkdownText(raw, 200);
+          return href && text ? `${all[offset - 1] === "!" ? " " : ""}[${text}](${href})` : whole;
         });
       })
       .join("\n")
@@ -7234,6 +7252,9 @@ export class BookPipelineRuns {
     const caps = sectionCaps(sections, ceiling, unit);
     const slotNumbers = slots.map(slot => slot.index);
     const points = parseCardPoints(card.prompt) ?? [];
+    const targets = sectionTargets(sections, ceiling, unit);
+    // What the proofread will look for: a block keeps what its own section states of it, so no repair round has to bring it back.
+    const mustKeep = parseChecklist(card.prompt).map(item => item.text);
     const accepted: AcceptedBlock[] = [];
     const asked = (from?: readonly string[], problems?: readonly RejectedBlock[]): Promise<ComposedBlock[]> =>
       untilAborted(
@@ -7242,8 +7263,11 @@ export class BookPipelineRuns {
           {
             ...this.base(drive, drive.config.authorModel),
             chapter: `${written.title}`,
-            sections: sections.filter((_, at) => composable.has(at)),
+            sections: sections.flatMap((section, at) =>
+              composable.has(at) ? [{ ...section, length: targets[at] }] : []
+            ),
             points,
+            mustKeep,
             slots: slots.map(({ index, kind, explains }) => ({ index, kind, explains })),
             ceiling,
             unit,
@@ -7304,6 +7328,7 @@ export class BookPipelineRuns {
             {
               ...this.base(drive, drive.config.proofModel),
               chapter: `${written.title}`,
+              mustKeep,
               blocks: passed.map((block, at) => ({
                 id: at + 1,
                 draft: sections[block.section].text,
@@ -7321,7 +7346,8 @@ export class BookPipelineRuns {
       }
       const decided = decideBlocks(
         verdicts,
-        passed.map((_, at) => at + 1)
+        passed.map((_, at) => at + 1),
+        mustKeep.length
       );
       const refused: RejectedBlock[] = [];
       passed.forEach((block, at) => {

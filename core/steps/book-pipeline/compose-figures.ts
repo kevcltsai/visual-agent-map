@@ -29,9 +29,12 @@ export interface DraftSection {
 export interface ComposeFiguresRequest extends BookStepBase {
   /** The chapter's title and summary. */
   chapter: string;
-  sections: readonly DraftSection[];
+  /** The sections to compose; `length` is how long the block's text should be (see {@link sectionTargets}). */
+  sections: readonly (DraftSection & { length?: number })[];
   /** The planned points, as the plan words them (a hint). */
   points: readonly string[];
+  /** The chapter's acceptance checklist: what a section states of it must be in that section's block. */
+  mustKeep: readonly string[];
   slots: readonly FindImagesSlot[];
   /** The composed text's length ceiling (the kind's share of the card's ceiling) and its unit. */
   ceiling: number;
@@ -225,7 +228,7 @@ export interface AcceptedBlock {
 export interface RejectedBlock {
   from: string;
   code: ComposeRejectCode;
-  /** The checker's reason (untrusted, short): it goes only into the re-ask, never into a note. */
+  /** What to change: the checker's reason (untrusted, short) or the program's own. It goes only into the re-ask, never into a note. */
   reason?: string;
 }
 export interface ComposeCheckContext {
@@ -264,21 +267,22 @@ function figureFitsPhone(figure: unknown): PhoneCheck {
 
 const footnotes = (text: string): string[] => [...text.matchAll(/\[\^[^\]\s]+\]/g)].map(match => match[0]);
 
-/** The share of a figure's own numbers that its text repeats (0 when the figure has none). */
-function retoldShare(figureNumbers: readonly string[], text: string): number {
-  const own = new Set(figureNumbers);
-  if (!own.size) return 0;
+/** What to say when the text repeats more than {@link FIGURE_RETOLD_MAX} of the figure's own numbers, else undefined. */
+function retoldNumbers(figureNumbers: readonly string[], text: string): string | undefined {
+  const own = [...new Set(figureNumbers)];
   const said = noteNumbers(text);
-  let same = 0;
-  for (const n of own) if (said.has(n)) same++;
-  return same / own.size;
+  const same = own.filter(n => said.has(n));
+  return same.length > own.length * FIGURE_RETOLD_MAX
+    ? `the text repeats ${same.length} of the ${own.length} numbers of the figure (${same.join(", ")}), at most half are allowed`
+    : undefined;
 }
 
 /**
  * Pure check of the model's blocks against the draft. A block is accepted only when: its `from` is a real section (a draft with one
  * section takes any), the section is still open, it has exactly one figure or chart that passes `checkDiagram` / `checkFigureDraft`
  * against the draft, its slot is a planned one not taken, the text is plain and within its section's cap, every number and link in
- * the text is in the draft, and the figure's own numbers are not mostly repeated in the text. The chart parser and the exit check are
+ * the text is in the draft, and the values of a bar, scale, board or pie are not mostly repeated in the text (the year in a step is no
+ * such value: whether a text retells steps is the checker's to say). The chart parser and the exit check are
  * the caller's. The first block for a section decides; a later one for the same section is ignored.
  */
 export function checkComposedBlocks(
@@ -336,8 +340,9 @@ export function checkComposedBlocks(
       reject("link_not_in_draft");
       continue;
     }
-    if (chapterLength(text, ctx.unit) > ctx.caps[section]) {
-      reject("too_long");
+    const length = chapterLength(text, ctx.unit);
+    if (length > ctx.caps[section]) {
+      reject("too_long", `the text has ${length} ${ctx.unit}, at most ${ctx.caps[section]} are allowed`);
       continue;
     }
     let body: string;
@@ -355,7 +360,7 @@ export function checkComposedBlocks(
         continue;
       }
       body = checked.mermaid;
-      figureNumbers = numberTokens(body.replace(/^\s*\S+/, ""));
+      figureNumbers = /^\s*pie\b/.test(body) ? numberTokens(body.replace(/^\s*\S+/, "")) : [];
     } else {
       const checked = checkFigureDraft({ title: block.title, figure: block.figure }, ctx.draft);
       if (!checked.ok) {
@@ -369,10 +374,11 @@ export function checkComposedBlocks(
       }
       body = checked.body;
       fence = "vam-figure";
-      figureNumbers = numberTokens(body);
+      figureNumbers = (block.figure as { type?: unknown }).type === "graph" ? [] : numberTokens(body);
     }
-    if (retoldShare(figureNumbers, text) > FIGURE_RETOLD_MAX) {
-      reject("figure_retold");
+    const retold = retoldNumbers(figureNumbers, text);
+    if (retold) {
+      reject("figure_retold", retold);
       continue;
     }
     done.add(section);
@@ -388,6 +394,18 @@ export function sectionCaps(sections: readonly DraftSection[], ceiling: number, 
   const total = lengths.reduce((sum, n) => sum + n, 0);
   return lengths.map(n => Math.max(1, Math.ceil((1.2 * ceiling * n) / total)));
 }
+
+/** The most of a section's draft its block's text is asked to be: the figure carries the rest (starting value, no evidence). */
+const TARGET_SHARE = 0.75;
+/** The length each section's text is asked to have: its share of the ceiling by its draft length, so the room is used, but never near the whole draft. */
+export function sectionTargets(sections: readonly DraftSection[], ceiling: number, unit: LengthUnit): number[] {
+  const lengths = sections.map(section => Math.max(1, chapterLength(section.text, unit)));
+  const total = lengths.reduce((sum, n) => sum + n, 0);
+  return lengths.map(n => Math.max(1, Math.round(n * Math.min(ceiling / total, TARGET_SHARE))));
+}
+
+/** A plain sentence's length, to give the model its room in sentences too: it counts them better than characters (starting values). */
+const SENTENCE_LENGTH: Readonly<Record<LengthUnit, number>> = { 字: 28, words: 18 };
 
 const FOOTNOTE_DEFINITION = /^ {0,3}\[\^[^\]\s]+\]:/;
 
@@ -459,17 +477,25 @@ export function assembleComposed(
 
 export const composeFiguresStep: StepDefinition<ComposeFiguresRequest, ComposedBlock[]> = {
   id: "book-pipeline.compose-figures",
-  version: 1,
+  version: 2,
   schema: composeSchema(),
-  render: ({ chapter, sections, points, slots, ceiling, unit, again, language }) =>
+  render: ({ chapter, sections, points, mustKeep, slots, ceiling, unit, again, language }) =>
     renderTemplate(template, {
       chapter: JSON.stringify(chapter),
       sections: JSON.stringify(
         sections
           .filter(section => !again || again.from.includes(section.heading))
-          .map(section => ({ from: section.heading, text: section.text.slice(0, SECTION_SHOWN_MAX) }))
+          .map(section => ({
+            from: section.heading,
+            length: section.length,
+            ...(section.length === undefined
+              ? {}
+              : { sentences: Math.max(1, Math.round(section.length / SENTENCE_LENGTH[unit])) }),
+            text: section.text.slice(0, SECTION_SHOWN_MAX)
+          }))
       ),
       points: JSON.stringify(points.slice(0, POINTS_MAX).map(point => point.slice(0, POINT_MAX))),
+      mustKeep: JSON.stringify(mustKeep),
       slots: JSON.stringify(
         slots.map(slot => ({
           slot: slot.index,

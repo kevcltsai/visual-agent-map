@@ -1,7 +1,7 @@
 // Measures how the ebook reader lays out a picture book (圖集) or a figure book (圖解書), page by page, in headless Chrome.
 // No Obsidian, no network, no vault: the book is made up here, written with scripts/make-share-demo.mjs and read in an
 // isolated Chrome (own temp profile, own process group, ended on exit and on a signal).
-// Usage: node scripts/measure-ebook-layout.mjs --out <dir> [--book atlas|figures|stress|both] [--mermaid <mermaid.min.js>] [--field yes|no] [--label <name>]
+// Usage: node scripts/measure-ebook-layout.mjs --out <dir> [--book atlas|figures|stress|both] [--mermaid <mermaid.min.js>] [--field yes|no] [--label <name>] [--dark yes] [--specs <file.json>]
 //        [--sizes 390x844,360x640,1280x800] [--scales 1,1.3] [--shots <n>]
 // --field no  leaves the book's kind out of the file (what an old export, or the code before the kind existed, does).
 // Writes <out>/<label>/<book>-<w>x<h>-s<scale>.json (one row per page) and a summary line per run to <out>/<label>/summary.txt;
@@ -111,6 +111,13 @@ const STRESS = {
   "board-max": { type: "board", rows: "10", cols: "10", shade: "checker", cells: upTo(100).map(i => ({ row: Math.floor(i / 10) + 1, col: (i % 10) + 1, label: zh(2, i) })), pairs: upTo(10).map(i => ({ a: [1 + i, 1], b: [1 + ((i * 3) % 10), 10], label: zh(4, i) })) },
   "graph-24chars": { type: "graph", directed: true, layout: "circle", nodes: [{ id: "a", label: zh(24, 1) }, { id: "b", label: zh(24, 2) }, { id: "c", label: zh(24, 3) }], edges: [{ from: "a", to: "b", label: zh(24, 4) }, { from: "b", to: "c", label: zh(24, 5) }] }
 };
+// --specs <file.json>: {"figures": {name: figure spec}, "mermaid": {name: Mermaid source}} replaces the built-in stress figures (for sweeps).
+const specsFile = option("specs", null);
+const SPECS = specsFile ? JSON.parse(readFileSync(specsFile, "utf8")) : null;
+if (SPECS) {
+  for (const name of Object.keys(STRESS)) delete STRESS[name];
+  Object.assign(STRESS, SPECS.figures ?? {});
+}
 const STRESS_NAMES = Object.keys(STRESS);
 const stressBook = () => [{ title: "圖的壓力測試", detailHtml: STRESS_NAMES.map(name => figureBlock(figure(STRESS[name]), name, SHORT)).join("") }];
 
@@ -218,7 +225,7 @@ async function openPage() {
   });
   const wait = method => new Promise(resolve => waiters.set(method, [...(waiters.get(method) ?? []), resolve]));
   await send("Page.enable");
-  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "light" }] });
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: option("dark", "no") === "yes" ? "dark" : "light" }] });
   return { send, wait };
 }
 
@@ -240,9 +247,10 @@ async function renderRealMermaid(file) {
     await loaded;
     const version = (await send("Runtime.evaluate", { expression: "String(mermaid.version ? mermaid.version() : 'unknown')", returnByValue: true })).result.value;
     const expression = `(async () => { mermaid.initialize({ startOnLoad: false, securityLevel: 'strict' }); const out = {}; let n = 0;
-      for (const [name, src] of Object.entries(${JSON.stringify(MERMAID_SOURCES)})) { const r = await mermaid.render('mmd' + (n++), src); out[name] = r.svg; } return out; })()`;
+      for (const [name, src] of Object.entries(${JSON.stringify(SPECS ? (SPECS.mermaid ?? {}) : MERMAID_SOURCES)})) { try { const r = await mermaid.render('mmd' + (n++), src); out[name] = r.svg; } catch (e) { out[name] = '<svg class="pele" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" width="10" height="10"><!-- did not draw: ' + String(e.message || e).replace(/-->/g, '').slice(0, 120) + ' --></svg>'; } } return out; })()`;
     const result = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
     if (result.exceptionDetails) throw new Error("Mermaid did not draw: " + JSON.stringify(result.exceptionDetails).slice(0, 300));
+    for (const [name, svg] of Object.entries(result.result.value)) if (svg.includes('<!-- did not draw')) process.stderr.write(`Mermaid did not draw ${name}: ${svg.replace(/^.*did not draw: /, '').slice(0, 140)}\n`);
     return { svgs: result.result.value, version };
   } finally {
     stopChrome();
@@ -271,7 +279,32 @@ const PAGE_JS = `(() => {
     return { left: r.left, top: r.top, width: r.width, height: r.height, cropped: false, box: r }; };
   // What an svg figure or chart shows: its smallest text as the reader sees it (px), and, in the figure's own units, labels that leave the
   // canvas, overlap another label, leave the shape they sit in, or have a line (edge, guide, arc, outline) through them.
+  // A Mermaid chart (drawn by Mermaid, not by figure-layout.ts): label boxes are read from the screen, so a transform or an HTML label (foreignObject) counts too.
+  // Checked: smallest text, labels outside the svg, an HTML label wider or taller than its own box (cut), labels overlapping, a connector (edge, transition, message, lifeline) through a label (a connector drawn before the label's own node is under the node's fill, so it does not count; an edge label has its own background).
+  const mermaidCheck = (svg, rect) => {
+    const vb = svg.viewBox.baseVal; const W = vb.width || rect.width; const k = rect.width / W;
+    const out = { svgScale: +k.toFixed(3), minTextPx: null, smallLabels: 0, outside: 0, labelOverlap: 0, outOfShape: 0, lineThrough: 0, lineHidden: 0, problems: [] };
+    const note = msg => { if (out.problems.length < 6) out.problems.push(msg); };
+    const items = []; const sizes = [];
+    for (const t of svg.querySelectorAll('text')) { const s = t.textContent.trim(); if (!s) continue; sizes.push(parseFloat(getComputedStyle(t).fontSize) * k); items.push({ t: s, r: t.getBoundingClientRect(), edge: !!t.closest('.edgeLabel'), node: t.closest('.node, .mindmap-node') }); }
+    for (const t of svg.querySelectorAll('foreignObject span, foreignObject p, foreignObject div')) { const s = t.textContent.trim(); if (t.children.length || !s) continue; sizes.push(parseFloat(getComputedStyle(t).fontSize) * k); const g = document.createRange(); g.selectNodeContents(t); const fo = t.closest('foreignObject').getBoundingClientRect(); const gr = g.getBoundingClientRect(); if (gr.right > fo.right + 1 || gr.bottom > fo.bottom + 1 || gr.left < fo.left - 1) { out.outOfShape++; note('label cut by its box: ' + s); } items.push({ t: s, r: gr, edge: !!t.closest('.edgeLabel'), node: t.closest('.node, .mindmap-node') }); }
+    if (sizes.length) { out.minTextPx = +Math.min(...sizes).toFixed(1); out.smallLabels = sizes.filter(x => x < 10).length; }
+    const boxes = items.filter(i => i.r.width > 0 && i.r.height > 0).map(i => { const dy = i.r.height * 0.12; return { ...i, l: i.r.left, r2: i.r.right, t2: i.r.top + dy, b: i.r.bottom - dy }; });
+    for (const b of boxes) if (b.l < rect.left - 1 || b.r2 > rect.right + 1 || b.t2 < rect.top - 1 || b.b > rect.bottom + 1) { out.outside++; note('outside: ' + b.t); }
+    for (let a = 0; a < boxes.length; a++) for (let c = a + 1; c < boxes.length; c++) { const p = boxes[a], q = boxes[c]; if (Math.min(p.r2, q.r2) - Math.max(p.l, q.l) > 1 && Math.min(p.b, q.b) - Math.max(p.t2, q.t2) > 1) { out.labelOverlap++; note('overlap: ' + p.t + ' / ' + q.t); } }
+    const pts = [];
+    for (const el of svg.querySelectorAll('path, line')) {
+      if (!/link|edge|transition|message|signal|actor-line|lifeline/i.test(el.getAttribute('class') || '') || el.closest('.node, .actor, .label, .edgeLabels, .edgeLabel, marker, defs')) continue;
+      const m = el.getScreenCTM(); if (!m) continue;
+      const put = (x, y) => { const q = new DOMPoint(x, y).matrixTransform(m); pts.push([q.x, q.y, el]); };
+      if (el.tagName === 'line') { const x1 = +el.getAttribute('x1'), y1 = +el.getAttribute('y1'), x2 = +el.getAttribute('x2'), y2 = +el.getAttribute('y2'); for (let a = 0; a <= 60; a++) put(x1 + (x2 - x1) * a / 60, y1 + (y2 - y1) * a / 60); }
+      else { const len = el.getTotalLength(); const n = Math.max(2, Math.min(300, Math.ceil(len))); for (let a = 0; a <= n; a++) { const pt = el.getPointAtLength(len * a / n); put(pt.x, pt.y); } }
+    }
+    for (const b of boxes) { if (b.edge) continue; if (pts.some(([x, y, el]) => x > b.l + 1 && x < b.r2 - 1 && y > b.t2 && y < b.b && !(b.node && (el.compareDocumentPosition(b.node) & Node.DOCUMENT_POSITION_FOLLOWING)))) { out.lineThrough++; note('line through: ' + b.t); } }
+    return out;
+  };
   const figCheck = (svg, rect) => {
+    if (!svg.classList.contains('vam-figure-svg')) return mermaidCheck(svg, rect);
     const vb = svg.viewBox.baseVal; const W = vb.width || rect.width, H = vb.height || rect.height; const k = rect.width / W;
     const out = { svgScale: +k.toFixed(3), minTextPx: null, smallLabels: 0, outside: 0, labelOverlap: 0, outOfShape: 0, lineThrough: 0, problems: [] };
     const sizes = [];

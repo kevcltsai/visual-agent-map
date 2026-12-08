@@ -5710,6 +5710,9 @@ h4.eb-subtitle { font-size: 1.4em; }
 /* A line may run behind a figure's words: a halo in the page colour keeps them readable (not on the white-on-bar numbers). */
 .eb[data-eb-kind] .eb-prose .vam-figure text { paint-order: stroke; stroke: var(--background-primary); stroke-width: 3px; stroke-linejoin: round; }
 .eb[data-eb-kind] .eb-prose .vam-figure text.fig-text-inv { stroke: none; }
+/* A Mermaid chart's HTML labels are paragraphs inside the svg: the reader's first-line float and paragraph margin would push a label sideways and clip it. */
+.eb[data-eb-kind] .eb-prose svg p { margin: 0; text-align: inherit; }
+.eb[data-eb-kind] .eb-prose svg p::before { content: none; }
 /* Phone: a drawn figure or chart (a figure of ours, or a chart Mermaid drew) takes the whole screen width, or the narrowed width, centred.
    The figure's words are drawn in a 480-wide frame that is shown at 0.75 to 0.9 of its size, so they are set larger (13.6) to read as 10px or more. */
 @media screen and (max-width: 600px) {

@@ -10,6 +10,16 @@ export interface FigureUse {
 }
 
 const flat = (text: string): string => text.replace(/\s+/g, " ").trim();
+/** Whether the text holds the value itself, not as a part of a longer number (42 is not in 142, 1.42 or 420). */
+const holds = (text: string, value: string): boolean =>
+  text
+    .split(value)
+    .some(
+      (_, at, parts) =>
+        at > 0 &&
+        !(/^\d/.test(value) && /\d[.,]?$/.test(parts[at - 1])) &&
+        !(/\d$/.test(value) && /^[.,]?\d/.test(parts[at]))
+    );
 
 /**
  * The `supports` lines (A -> B) a finished batch adds. A line is added when B needs a figure A owns, both were written, B's saved
@@ -37,7 +47,7 @@ export function supportLinesFor(input: {
     if (!value || use.from === use.to || linked(use.from, use.to) || above(use.from, use.to) || above(use.to, use.from))
       continue;
     const text = input.savedText(use.to);
-    if (text === undefined || !flat(text).includes(value)) continue;
+    if (text === undefined || !holds(flat(text), value)) continue;
     out.push({ kind: "supports", from: use.from, to: use.to, description: input.describe(use.name) });
   }
   return out;

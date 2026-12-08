@@ -52,7 +52,9 @@ A map has an AI chat window on its left side (open or close it from the map view
 
 To start from a goal, run **Build issue tree**. The AI proposes a tree from this map's topics or from a topic you give; nothing is written until you review and create it. **Research all** then works through it using existing data only, or searching the web to fill gaps.
 
-Research and expansion may use the web: the AI decides whether a search is needed. In **Settings → Visual Agent Map → Quality, time and usage** you control, for every research entry, whether to find images and find videos, the research depth (Brief writes directly; Standard and In-depth outline, write, then have a separate AI call proofread the note against the sources it cites and fix only the problem sentences, and the completion message tells how many could not be verified; if the proofread fails, times out or is stopped the note is kept and the message says it was not proofread), charts after research, the reasoning level, the AI task time limit, and the maximum number of AI calls for automatic runs. When a researched note ends without a picture and finding images is on, one extra image search runs using only the parent's and the card's titles. A map chat request such as "no images this time" applies to that run only. Estimates and confirmations say "at most N AI calls" and include these steps. The AI may propose merging, splitting, moving or adding cards while researching; nothing changes until you press **Apply** in the list that appears. When a research finishes, its message says whether images and videos were looked for.
+A map can hold two kinds of tree. In an **issue tree** the cards below are the evidence for the answer above, so **Research all** works from the bottom up. In a **knowledge tree**, the default, every card covers its own part and all cards are written at the same time. When you change a card, the cards that rest on it turn yellow. **Proofread all**, in the menu beside **Research all**, then reads the whole tree, fixes what no longer agrees, shows each change before and after, and can be undone as one step. It never adds or deletes cards.
+
+Research and expansion may use the web: the AI decides whether a search is needed. In **Settings → Visual Agent Map → Quality, time and usage** you control, for every research entry, whether to find images and find videos, charts after research, the reasoning level, the AI task time limit, and the maximum number of AI calls for automatic runs. Every research outlines, writes, then has a separate AI call proofread the note against the sources it cites and fix only the problem sentences; the completion message tells how many could not be verified, and if the proofread fails, times out or is stopped the note is kept and the message says it was not proofread. When a researched note ends without a picture and finding images is on, one extra image search runs using only the parent's and the card's titles. A map chat request such as "no images this time" applies to that run only. Estimates and confirmations say "at most N AI calls" and include these steps. The AI may propose merging, splitting, moving or adding cards while researching; nothing changes until you press **Apply** in the list that appears. When a research finishes, its message says whether images and videos were looked for.
 
 ## Share a map
 
@@ -87,7 +89,7 @@ Desktop only. Windows and Linux remain unverified.
 
 Research can search the web and provide source links, but finding a source does not prove its claims are true. AI judgments, unavailable sources, and account limits can leave research incomplete. Check important claims against the original sources.
 
-A Standard or In-depth research uses up to 5 AI calls per card (writing, proofread, fix, charts, image search). Researching several topics at once uses more of your provider allowance, and a busy model can make some topics fail; retry them, for example with another model. A note structure that requires an item count can send one extra AI request to fix the count.
+A research uses up to 5 AI calls per card (writing, proofread, fix, charts, image search). Researching several topics at once uses more of your provider allowance, and a busy model can make some topics fail; retry them, for example with another model. A note structure that requires an item count can send one extra AI request to fix the count.
 
 Images found by AI web search may not be free to reuse; check each source page. Map undo/redo is temporary and clears when you switch maps or close the view.
 
@@ -159,7 +161,9 @@ VAM 不會自行安裝或更新任一 CLI；至少需要一個服務，另一個
 
 想從一個目標出發，可執行「建立問題樹」。AI 會用這張圖的議題或你給的題目提出問題樹；在你審核並建立之前不會寫入任何東西。接著「全部研究」會逐步處理整棵樹，可只用已有資料，或上網補足。
 
-研究與展開可以上網：是否搜尋由 AI 判斷。在 **Settings → Visual Agent Map →「品質、時間與用量」** 可以讓所有研究入口一律開或關找圖與找影片，並設定研究深度（簡要直接寫；標準與深入先擬大綱再寫，另一次 AI 呼叫對照筆記引用的來源校對，只修有問題的句子，完成訊息會說明有幾處沒有查證到；校對失敗、逾時或被停止時筆記照樣保留並說明未校對）、研究後的圖表、推理等級、AI 任務時間上限，以及自動執行時的 AI 呼叫次數上限；研究完的筆記沒有圖而找圖開著時，會再用上層與本卡標題找一次圖。在地圖對話說「這次不要找圖」只影響那一次。估算與確認視窗寫「最多 N 次 AI 呼叫」，已含這些步驟。研究時 AI 可能提議合併、拆開、移動或新增卡片，你在跳出的清單按「採用」前心智圖不會有任何改變。研究完成時的訊息會說明這次有沒有找圖與影片。
+一張圖可以有兩種樹。**問題樹**的下層是上層答案的依據，所以「全部研究」由下往上做。**知識樹**是預設，每張卡各講自己的部分，全部卡片同時寫。改了一張卡，依靠它的卡會變黃。這時用「全部研究」旁選單裡的「全部校對」：它讀完整棵樹，修正不再一致的地方，列出每處改前改後，可以一次復原，而且不會新增或刪除卡片。
+
+研究與展開可以上網：是否搜尋由 AI 判斷。在 **Settings → Visual Agent Map →「品質、時間與用量」** 可以讓所有研究入口一律開或關找圖與找影片，並設定研究後的圖表、推理等級、AI 任務時間上限，以及自動執行時的 AI 呼叫次數上限。每次研究都先擬大綱再寫，另一次 AI 呼叫對照筆記引用的來源校對，只修有問題的句子，完成訊息會說明有幾處沒有查證到；校對失敗、逾時或被停止時筆記照樣保留並說明未校對。研究完的筆記沒有圖而找圖開著時，會再用上層與本卡標題找一次圖。在地圖對話說「這次不要找圖」只影響那一次。估算與確認視窗寫「最多 N 次 AI 呼叫」，已含這些步驟。研究時 AI 可能提議合併、拆開、移動或新增卡片，你在跳出的清單按「採用」前心智圖不會有任何改變。研究完成時的訊息會說明這次有沒有找圖與影片。
 
 ## 分享地圖
 
@@ -194,7 +198,7 @@ VAM 透過 Repository 修改既有 Markdown 檔之前，會先在外掛資料夾
 
 研究可以搜尋網路並提供來源連結，但找到來源不代表內容已證實。AI 判斷、無法存取的來源與帳號額度，都可能讓研究未能完成。重要主張請回到原始來源核對。
 
-標準與深入研究每張卡最多用到 5 次 AI 呼叫（寫作、校對、修正、圖表、找圖）。同時研究多個議題會用掉較多額度，模型忙碌時部分議題可能失敗，可以重試，例如換一個模型。筆記結構設定了項目數時，可能多送一次 AI 請求來修正數量。
+研究每張卡最多用到 5 次 AI 呼叫（寫作、校對、修正、圖表、找圖）。同時研究多個議題會用掉較多額度，模型忙碌時部分議題可能失敗，可以重試，例如換一個模型。筆記結構設定了項目數時，可能多送一次 AI 請求來修正數量。
 
 AI 從網路找到的圖片不一定能自由使用，請查看各自的來源頁。地圖的復原／重做是暫存紀錄，切換地圖或關閉視圖後會清除。
 

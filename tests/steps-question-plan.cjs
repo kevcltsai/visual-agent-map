@@ -118,6 +118,7 @@ test('support lines: only when the saved note holds the value, never between a c
   const use = (from, to, value = '42') => ({ from, to, name: 'Fig', value });
   assert.deepEqual(call([use('a', 'b')], { b: 'rent  is\n42 a month' }), [{ kind: 'supports', from: 'a', to: 'b', description: 'uses Fig' }]);
   assert.deepEqual(call([use('a', 'b')], { b: 'rent is 41' }), [], 'the value is not in the note');
+  assert.deepEqual(call([use('a', 'b')], { b: 'rent is 142, 1.42, 1,42 or 420' }), [], 'part of another number is not the value');
   assert.deepEqual(call([use('a', 'b')], {}), [], 'no saved note');
   assert.deepEqual(call([use('a', 'c')], { c: '42' }), [], 'c is below a');
   assert.deepEqual(call([use('c', 'a')], { a: '42' }), [], 'a is above c');

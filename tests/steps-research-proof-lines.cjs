@@ -189,13 +189,10 @@ test('the consumers print the line: tally, map chat, notices and topic chat', ()
   assert.match(view, /researchProofLine\(result\.proof \? \[result\.proof\] : \[\]\)/);
 });
 
-test('the settings text names the proofread, the cost and the shared time limit (no 地圖 in zh-TW)', () => {
+test('the settings text names the proofread and the shared time limit; the research depth setting is gone', () => {
   const tw = read('i18n/zh-TW.ts'), en = read('i18n/en.ts'), cn = read('i18n/zh-CN.ts');
-  assert.ok(tw.includes('簡要：直接寫。標準：先想大綱再寫，另一個 AI 校對，有問題才修。深入：同樣步驟，查得更多。'));
-  assert.ok(tw.includes('標準與深入每張卡多 1–2 次 AI 呼叫'));
   assert.ok(tw.includes('寫作一段時間；校對和修正合起來另有同樣長的時間。'));
-  assert.ok(en.includes('Standard and In-depth add 1–2 AI calls per card') && en.includes('the proofread and fix together get the same amount again'));
-  assert.ok(cn.includes('标准与深入每张卡多 1–2 次 AI 调用') && cn.includes('校对和修正合起来另有同样长的时间'));
-  for (const key of ['ui.settings_research_depth_desc', 'ui.settings_research_depth_cost'])
-    assert.ok(!new RegExp(`"${key}":\\s*\\n?\\s*"[^"]*地圖`).test(tw), key);
+  assert.ok(en.includes('the proofread and fix together get the same amount again'));
+  assert.ok(cn.includes('校对和修正合起来另有同样长的时间'));
+  for (const text of [tw, en, cn]) assert.ok(!text.includes('ui.settings_research_depth'));
 });

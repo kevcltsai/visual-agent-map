@@ -406,22 +406,32 @@ test('B1: an atlas chapter with 0, 1 or 2 pictures is an illustrated chapter: th
   assert.notEqual(firstInput(three, 1).settings.length, baseIn.settings.length, 'with 3 pictures the atlas share applies');
 });
 
-test('B1: the short chapter stays an illustrated chapter after a stop and a reload (a new run object): the proof asks the illustrated checks', async () => {
+test('B1: the short chapter stays an illustrated chapter after a stop and a reload (a new run object): the author is asked without the kind and with the whole ceiling, and the chapter shows the shortfall notice, not the order notice', async () => {
+  // The proof's request carries neither the kind nor the length (its checklist is the plan's), so the reload is judged on what differs: the author's kind and ceiling, and the notices.
   const base = withMinutes(await atlasRig({ kind: null, wants: { ChapA: [], ChapB: [] } }), 10);
   await run(base);
-  const baseChecks = checklistOf(base, 'ChapA');
+  const baseIn = firstInput(base, 1);
   const r = withMinutes(await atlasRig({ wants: { ChapA: [1], ChapB: [] } }), 10);
   const hold = defer();
-  r.script.proof = async request => { if (request.title === 'ChapA') await hold.promise; return { items: request.checklist.map(c => ({ id: c.id, type: c.type, status: 'met', note: 'fine', sources: [] })), aggregate: 'checked' }; };
+  const writing = r.script.author;
+  let held = false;
+  r.script.author = async (input, n) => { if (input.nodeId === r.nodes[1].id && !held) { held = true; r.inputs.push(input); await hold.promise; return { outcome: 'discarded' }; } return writing(input, n); };
   await r.runs.start(r.mapPath); await r.runs.confirmGate1(r.mapPath);
-  for (let i = 0; i < 20 && !r.stat.proof.some(q => q.title === 'ChapA'); i++) await settle();
-  assert.ok(r.stat.proof.some(q => q.title === 'ChapA'), 'the proof of the chapter started');
+  for (let i = 0; i < 20 && !firstInput(r, 1); i++) await settle();
+  assert.ok(firstInput(r, 1), 'the author of the chapter started');
   await r.runs.stop(r.mapPath); hold.resolve(); await settleAll();
   r.stat.proof.length = 0;
-  r.script.proof = async request => ({ items: request.checklist.map(c => ({ id: c.id, type: c.type, status: 'met', note: 'fine', sources: [] })), aggregate: 'checked' });
+  const asked = r.inputs.filter(x => x.nodeId === r.nodes[1].id).length;
+  r.script.author = writing;
   const runs2 = new BookPipelineRuns(r.ports);
   await runs2.resume(r.mapPath); while (runs2.isRunning(r.mapPath)) await tick(); await settleAll();
-  assert.deepEqual(checklistOf(r, 'ChapA'), baseChecks);
+  const again = r.inputs.filter(x => x.nodeId === r.nodes[1].id).slice(asked);
+  assert.ok(again.length >= 1, 'the author is asked again after the reload');
+  assert.equal(again.at(-1).kind, undefined, 'asked as an illustrated chapter');
+  assert.equal(again.at(-1).settings.length, baseIn.settings.length, 'with the illustrated ceiling');
+  assert.ok(r.stat.proof.some(q => q.title === 'ChapA'), 'the proof ran after the reload');
+  assert.match(await issueOf(r, 1), /images:under/);
+  assert.ok(!/images:order/.test(await issueOf(r, 1)));
 });
 
 test('B2: a stop at the fill (after the author wrote) leaves the original image plan in the Prompt, and a resume with all pictures found places them all', async () => {

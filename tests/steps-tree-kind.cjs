@@ -194,3 +194,17 @@ test('P1 the root card\'s accessible name carries the tree kind, and the area fo
   assert.match(group, /dragZones|zoneRects/);
   assert.match(one, /dragZones|zoneRects/);
 });
+
+test('a question tree whose cards stand beside their parent (marked after it was laid out to the right) keeps its side lines', () => {
+  const tree = (kids, kind = 'analysis') => [node('r', null, { x: 100, y: 300, ...(kind ? { treeKind: kind } : {}) }), ...kids.map(([x, y], i) => node(`c${i}`, 'r', { x, y }))];
+  const line = (nodes, id = 'c0', direction = 'down') => edgeRules.lineKind(nodes, nodes.find(item => item.id === id).parentId, id, direction);
+  const beside = [[460, 120], [460, 300], [460, 480]];
+  for (const id of ['c0', 'c1', 'c2']) assert.equal(line(tree(beside), id), 'right');
+  assert.equal(line(tree([[-260, 120], [-260, 480]])), 'left');
+  assert.equal(line(tree([[-100, 500], [200, 500], [500, 500]]), 'c2'), 'down', 'laid out downwards');
+  assert.equal(line(tree([[100, 500]])), 'down', 'one card below');
+  assert.equal(line(tree(beside, null)), 'down', 'only a question tree is judged by where its cards are');
+  assert.equal(line(tree(beside), 'c0', 'fishbone'), 'fishbone');
+  const deep = [...tree(beside), node('d', 'c1', { x: 820, y: 300 })];
+  assert.equal(line(deep, 'd'), 'right', 'a lower level too');
+});

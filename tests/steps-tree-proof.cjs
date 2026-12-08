@@ -261,7 +261,7 @@ test('an everyday word with a numeral in it is no number; an amount in Chinese n
   };
   for (const added of ['數字也不一致：兩份舊資料分別是 62.93 家與 18 家。', '各區另有零星的數字。', '這不是唯一的說法。', '要進一步查證，現況一般不明。', '早午餐也是這一區的特色。', '外圍沒有同一口徑的數字。'])
     assert.equal(edit(added), added);
-  for (const added of ['約占一半。', '約占一成。', '多了三倍。', '共有三家。', '約十萬家。', '再過一年。', '多了二十一般店家。', '約占零點五。', '每天影響數萬一般民眾。', '約有近萬一般店家。', '每天有上百貨車進出。', '有數百貨櫃進出。', '去年發生一起火災。', '只多一樣產品。', '裝了系統一套。', '收到訂單一筆。', '影響這一萬人。', '每一百人就有店。', '少了這一成。', '簽了合同一份。', '共同一次付清。'])
+  for (const added of ['約占一半。', '約占一成。', '多了三倍。', '共有三家。', '約十萬家。', '再過一年。', '多了二十一般店家。', '約占零點五。', '每天影響數萬一般民眾。', '約有近萬一般店家。', '每天有上百貨車進出。', '有數百貨櫃進出。', '去年發生一起火災。', '只多一樣產品。', '裝了系統一套。', '收到訂單一筆。', '影響這一萬人。', '每一百人就有店。', '少了這一成。', '簽了合同一份。', '共同一次付清。', '他曾擔任一年店長。', '店內設主任一名。', '他已連任一次。', '這一兆元的市場很大。', '只要這一折的價格。', '這一仟人。', '每一點五公里有一站。'])
     assert.equal(edit(added), 'refused', added);
 });
 
@@ -273,6 +273,9 @@ test('a passage without a source may be rewritten with more in it; one with a so
   assert.equal(reason(old, next), undefined);
   assert.equal(reason(old, next, '[^2]'), 'refused', 'its source stands after it');
   assert.equal(reason(`${old}[^2]`, `${next}[^2]`), 'refused', 'its source is in it');
+  for (const rest of ['據報導如此[^2]。', '據報導如此。[^2]', ' 來源：[報導](https://example.com/a)'])
+    assert.equal(reason(old, next, rest), 'refused', `a source later in the line: ${rest}`);
+  assert.equal(reason(old, next, '\n\n別段的來源[^2]。'), undefined, 'a source in another line');
   assert.equal(reason(old, next + next + next), 'refused', 'too much');
 });
 

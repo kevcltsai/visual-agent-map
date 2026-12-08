@@ -265,8 +265,11 @@ export function applyTreeEdit(
   const shown = [card.summary, card.detail].map(proofBody).find(part => part.includes(edit.old)) ?? "";
   const at = shown.indexOf(edit.old);
   const after = shown.slice(at + edit.old.length);
-  const sourced = EXTERNAL.test(edit.old) || SOURCE_NEXT.test(after);
-  if (sourced && !addsSentences(shown.slice(0, Math.max(at, 0)), edit, after)) {
+  const line = `${shown.slice(0, Math.max(at, 0)).split("\n").pop()}${edit.old}${after.split("\n")[0]}`;
+  if (
+    (EXTERNAL.test(edit.old) || SOURCE_NEXT.test(after)) &&
+    !addsSentences(shown.slice(0, Math.max(at, 0)), edit, after)
+  ) {
     const fresh = amountsIn(foundTexts.join("\n")).map(Number);
     const before = [...noteAmounts(edit.old)].map(Number);
     if (
@@ -281,8 +284,8 @@ export function applyTreeEdit(
     others: context.others,
     verified,
     append: true,
-    // A passage with a source of its own may not take in more than that source says.
-    ...(sourced ? {} : { grow: 2.5 }),
+    // A line with a source in it may not take in more than that source says.
+    ...(/https?:\/\/|\[\^|\]\(/.test(line) ? {} : { grow: 2.5 }),
     links: found.filter(fact => fact.opened).map(fact => fact.url)
   });
   return note ? { note } : { reason: "refused" };

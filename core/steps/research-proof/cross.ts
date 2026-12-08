@@ -150,7 +150,7 @@ const bare = (value: string): string => value.replace(/\]\([^)\n]*\)|https?:\/\/
 const ZH_AMOUNT = /[〇零一二兩两三四五六七八九十百千萬万億亿半]+\p{Script=Han}?/gu;
 /** Everyday words with a numeral in them that state no amount ("不一致", "零星", "這一區", "同一口徑"); never one that could ("一半", "一成", "這一萬人"). */
 const ZH_WORDS =
-  /(?<![〇零一二兩两三四五六七八九十百千萬万億亿半\d])(?:一(?:致|般|併|并|些|旦|直|定|律|向)|零(?:星|散|碎|售)|唯一|[進进]一步|[這这那哪每任]一(?![〇零一二兩两三四五六七八九十百千萬万億亿半成倍])|同一(?:口[徑径]|平[台臺]|[來来]源|[標标基][準准]|[時时]期))/gu;
+  /(?<![〇零一二兩两三四五六七八九十百千萬万億亿半\d])(?:一(?:致|般|併|并|些|旦|直|定|律|向)|零(?:星|散|碎|售)|唯一|[進进]一步|[這这那哪每]一(?:[區区帶带類类]|方面|部分)|同一(?:口[徑径]|平[台臺]|[來来]源|[標标基][準准]|[時时]期))/gu;
 
 const percentsIn = (value: string): number[] =>
   [...value.matchAll(/(\d[\d,]*(?:\.\d+)?)\s?[%％]/g)].map(match => Number(match[1].replace(/,/g, "")));

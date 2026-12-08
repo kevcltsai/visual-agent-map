@@ -38,7 +38,7 @@ test('two groups do not wait for each other, an independent card stays out, a pa
   await Promise.all(['a', 'b'].map(id => stages.look(id)));
   const a = await stages.ready('a');
   assert.equal(a.kind, 'settled');
-  assert.equal(a.figures.get('Total').working, 'Total=10');
+  assert.equal(a.figures.get('Rent').working, 'Rent=10');
   const b = await stages.ready('b');
   assert.equal(b.kind, 'settled', 'b does not wait for a to be saved');
   const p = stages.ready('p');
@@ -135,7 +135,7 @@ test('figures outside the plan are dropped; assigned figures with none returned 
   const stages = make({ settle: async ({ ids }) => [...(await settleAll({ ids })), fig('a', 'Invented'), fig('zzz', 'Rent')] });
   await Promise.all(['a', 'b'].map(id => stages.look(id)));
   const a = await stages.ready('a');
-  assert.deepEqual([...a.figures.keys()].sort(), ['Rent', 'Total']);
+  assert.deepEqual([...a.figures.keys()].sort(), ['Rent']);
 
   let calls = 0;
   const none = make({ settle: async () => { calls++; return [fig('a', 'Invented')]; } });

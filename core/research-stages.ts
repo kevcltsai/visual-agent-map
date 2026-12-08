@@ -28,7 +28,7 @@ export interface ResearchStagesInput {
 export type StageResult =
   | {
       kind: "settled";
-      /** Every settled figure of the card's groups by name (a withdrawn one is gone); pass it as `reported` and `settled` of the brief. */
+      /** The settled figures of the card and of the cards it waits for, by name (a withdrawn one is gone); pass it as `reported` and `settled` of the brief. */
       figures: ReadonlyMap<string, SettledReport>;
       /** The look-ups to write from: the card's own, or for a parent those of every card below. */
       lookups: ReadonlyArray<{ id: string; lookup: LookupResult }>;
@@ -150,6 +150,8 @@ export class ResearchStages {
         figures: new Map(
           groups
             .flatMap(group => [...group.figures])
+            // A card it does not wait for may still fail: its value would be cited from a note that does not hold it.
+            .filter(([, item]) => item.card === id || up.includes(item.card))
             .map(([name, item]) => [name, { value: item.value, note: item.note, working: item.working }])
         ),
         lookups: groups.flatMap(group =>

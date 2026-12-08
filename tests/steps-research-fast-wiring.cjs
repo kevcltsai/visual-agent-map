@@ -270,3 +270,16 @@ test('a card saved without its own settled figure: what builds on it is written 
     assert.doesNotMatch(h.asks.filter(item => item.title === title).at(-1).planBrief, /77/);
   }
 });
+
+test('a card is given only the figures of the cards it waits for: a later card that fails leaves no number citing it', async () => {
+  const plan = request => { const made = goodPlan(request); const kid2 = request.nodes.find(node => node.title === 'Kid2'); if (kid2) made.figures.push({ name: 'Fig2', owner: kid2.id }); return made; };
+  const h = await fast({ plan, ask: entry => { if (entry.title === 'Kid2') throw new Error('broke'); return answer(entry); } });
+  await h.start(); await h.finished();
+  const brief = title => h.asks.find(item => item.title === title && item.lookup).planBrief.split('\n').filter(line => /Fig\d/.test(line)).join('\n');
+  assert.match(brief('Kid1'), /Fig1 — 77/);
+  assert.match(brief('Kid1'), /Fig2 — .*\[\[Kid2\]\]/);
+  assert.doesNotMatch(brief('Kid1'), /Fig2 — 77/);
+  assert.match(brief('Kid2'), /Fig1 — 77/, 'the card it waits for');
+  assert.match(brief('Kid2'), /Fig2 — 77/, 'its own');
+  assert.match(brief('Root'), /Fig1 — 77[\s\S]*Fig2 — 77/, 'a parent waits for both');
+});

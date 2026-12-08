@@ -1092,6 +1092,27 @@ test('figures run: the chapter\'s checklist goes to the compose call and to the 
   assert.ok(detail.includes('數字本身沒有意義') && fences(detail) === 1, detail);
 });
 
+test('assemble: the footnote marks of a replaced section stay with its block, once, and a definition is not read as a mark', () => {
+  const raw = '### A\n\n第一句[^x]。第二句[^y]，再引[^x]。\n\n[^x]: [X](https://x.example/1)\n[^y]: [Y](https://y.example/2)\n[^z]: [Z](https://z.example/3)';
+  const sections = [{ heading: 'A', raw, text: raw }];
+  const block = text => [{ section: 0, text, slot: 1, title: 't', body: 'b' }];
+  const out = compose.assembleComposed(sections, block('短文[^y]。'));
+  assert.ok(out.includes('短文[^y]。[^x]\n'), out);
+  assert.ok(!/\[\^z\](?!:)/.test(out), out);
+  assert.equal(out.split('[^x]: ').length, 2, out);
+  assert.ok(compose.assembleComposed(sections, block('| a |\n|---|\n| 1 |')).includes('| 1 |\n\n[^x][^y]'));
+});
+
+test('compose schema: the text may be as long as the length asked for (an English chapter without headings, 300 words)', () => {
+  const draft = 'observed '.repeat(600).trim();
+  const [target] = compose.sectionTargets([{ heading: '', raw: '', text: draft }], 300, 'words');
+  assert.equal(target, 300);
+  const found = [];
+  JSON.stringify(compose.composeSchema(), (key, value) => { if (key === 'text' && value && value.maxLength) found.push(value.maxLength); return value; });
+  assert.equal(found.length, 1);
+  assert.ok(found[0] >= 'observed '.repeat(target).length, `the schema allows ${found[0]} characters`);
+});
+
 test('figures run: each section is given its length: its share of the ceiling, and never more than three quarters of its draft', async () => {
   assert.deepEqual(plain(compose.sectionTargets([{ heading: 'A', raw: '', text: pad(400) }, { heading: 'B', raw: '', text: pad(200) }], 300, '字')), [200, 100]);
   assert.deepEqual(plain(compose.sectionTargets([{ heading: 'A', raw: '', text: pad(400) }, { heading: 'B', raw: '', text: pad(200) }], 900, '字')), [300, 150]);

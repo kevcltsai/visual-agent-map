@@ -4204,7 +4204,7 @@ export const en = {
   "ui.book_review_hand_before_book":
     "This card had its own text before it joined the book; this rerun did not rewrite it",
   "ui.book_plain_write_images_search_failed":
-    'The picture search did not work, so this chapter is not written yet. Use "Rerun this chapter" to try again.',
+    'The picture search did not work, so this chapter was not written this time. Use "Rerun this chapter" to try again.',
   "ui.book_plain_write_hand_edited": "The chapter has your own edits, so it was left as it is.",
   "ui.book_plain_write_author_failed":
     'The writing call failed this time, so the card is unchanged. Use "Rerun this card" to write it again.',

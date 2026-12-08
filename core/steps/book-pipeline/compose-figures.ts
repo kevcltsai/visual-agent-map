@@ -61,7 +61,8 @@ const POINT_MAX = 120;
 const POINTS_MAX = 12;
 const SLOT_TEXT_MAX = 160;
 const SECTION_SHOWN_MAX = 6000;
-const TEXT_MAX = 1200;
+/** As long as the longest section shown: the length asked for is a share of the section (see {@link sectionTargets}) and the program checks it; a smaller limit here could fail the whole call. */
+const TEXT_MAX = SECTION_SHOWN_MAX;
 const MAX_BLOCKS = 24;
 
 const MARKER = /〔圖位\s*(\d+)[^〕]*〕/g;
@@ -439,6 +440,22 @@ export function footnoteDefinitions(text: string): string[] {
   return out;
 }
 
+/**
+ * The block's text with the footnote marks of its draft section: shortening drops them, and a definition no mark points to is not shown in
+ * the ebook, so the chapter would lose its sources. The marks the text does not have go after its last word, in the draft's order.
+ */
+function withFootnotes(text: string, raw: string): string {
+  const cited = raw
+    .split("\n")
+    .map(line => line.replace(FOOTNOTE_DEFINITION, ""))
+    .join("\n");
+  const kept = new Set(footnotes(text));
+  const lost = [...new Set(footnotes(cited))].filter(mark => !kept.has(mark)).join("");
+  if (!lost) return text;
+  // After a table or a code block a mark on the last line would break it.
+  return /(?:\||`{3,}|~{3,})\s*$/.test(text) ? `${text}\n\n${lost}` : `${text}${lost}`;
+}
+
 /** The assembled chapter: the draft's own heading (when it has one), the figure's marker and the text, section by section in the draft's order; a section with no block keeps its draft text, keeping only the markers of slots no block took; a section with a block keeps, after its text, the markers of the slots in `photos` that no block took. The footnote definitions of a section a block replaced are not lost: they follow at the end (one the chapter already has stays once). */
 export function assembleComposed(
   sections: readonly DraftSection[],
@@ -459,7 +476,7 @@ export function assembleComposed(
     return [
       section.heading ? section.raw.split("\n", 1)[0].trimEnd() : "",
       `〔圖位 ${block.slot}〕`,
-      block.text,
+      withFootnotes(block.text, section.raw),
       ...kept
     ]
       .filter(Boolean)

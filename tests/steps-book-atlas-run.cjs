@@ -813,8 +813,8 @@ test('search failed: a finder that always fails: the step is tried 3 times, then
 test('search failed: the notice is a plain sentence with the real action, in all three languages, and the reason has its own short text', () => {
   const ui = S.load('experiences/visual-map/book-pipeline-ui.ts');
   const tables = Object.fromEntries(['en', 'zh-TW', 'zh-CN'].map(file => { const mod = S.load(`i18n/${file}.ts`); return [file, mod.default ?? Object.values(mod).find(v => v && typeof v === 'object' && 'ui.book_refind_done' in v)]; }));
-  assert.equal(tables['zh-TW']['ui.book_plain_write_images_search_failed'], '找圖沒有成功，這章還沒寫。可以重跑這一章。');
-  assert.equal(tables['zh-CN']['ui.book_plain_write_images_search_failed'], '找图没有成功，这章还没写。可以重跑这一章。');
+  assert.equal(tables['zh-TW']['ui.book_plain_write_images_search_failed'], '找圖沒有成功，這次沒有寫這一章。可以重跑這一章。');
+  assert.equal(tables['zh-CN']['ui.book_plain_write_images_search_failed'], '找图没有成功，这次没有写这一章。可以重跑这一章。');
   assert.match(tables.en['ui.book_plain_write_images_search_failed'], /picture search did not work.*Rerun this chapter/);
   for (const [file, table] of Object.entries(tables)) {
     assert.ok(table['ui.book_reason_images_search_failed'], file);

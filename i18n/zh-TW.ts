@@ -3942,7 +3942,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_note_undo_partial_0_1": "已還原 {0} 段；另有 {1} 段在改寫後又被改過，沒有還原。",
   "ui.book_review_hand_edited": "這章有你手改的內容，這次重跑沒有重寫它",
   "ui.book_review_hand_before_book": "這張卡加入書之前就有內容，這次重跑沒有重寫它",
-  "ui.book_plain_write_images_search_failed": "找圖沒有成功，這章還沒寫。可以重跑這一章。",
+  "ui.book_plain_write_images_search_failed": "找圖沒有成功，這次沒有寫這一章。可以重跑這一章。",
   "ui.book_plain_write_hand_edited": "這章有你手改的內容，所以沒有動它。",
   "ui.book_plain_write_author_failed": "寫作呼叫失敗，卡片維持原樣。請按「重跑這張」再寫一次。",
   "ui.book_refused_gate_cancelled": "已停止，你剛按的按鍵沒有套用，這本書維持原狀。",

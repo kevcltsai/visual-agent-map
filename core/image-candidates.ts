@@ -46,6 +46,22 @@ export function largeWikimediaThumbnail(url: string): string {
   return thumb && Number(thumb[2]) < 960 ? `${thumb[1]}1280${thumb[3]}` : url;
 }
 
+/**
+ * The addresses to try, in order, for a picture a search found: a small Wikimedia thumbnail as its 1280px one (a file narrower than 1280px has
+ * none and Wikimedia answers an error), then the original file, then the address as given. Any other address is tried alone.
+ */
+export function probeAddresses(url: string): string[] {
+  const large = largeWikimediaThumbnail(url);
+  if (large === url) return [url];
+  const thumb =
+    /^https:\/\/(?:upload|thumb)\.wikimedia\.org\/wikipedia\/([^/]+)\/thumb\/([0-9a-f])\/([0-9a-f]{2})\/([^/?#]+)\//i.exec(
+      url
+    );
+  return thumb
+    ? [large, `https://upload.wikimedia.org/wikipedia/${thumb[1]}/${thumb[2]}/${thumb[3]}/${thumb[4]}`, url]
+    : [large, url];
+}
+
 /** Every Markdown image embed of the text, `![alt](url)` or `![alt](<url>)`, with Wikimedia originals swapped for thumbnails. */
 export function wikimediaThumbnails(markdown: string): string {
   return markdown.replace(

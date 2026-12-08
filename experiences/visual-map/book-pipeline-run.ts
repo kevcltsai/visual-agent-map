@@ -318,6 +318,7 @@ import {
   type DrawDiagramsRequest
 } from "../../core/steps/book-pipeline/draw-diagrams";
 import { isDiagramKind } from "../../core/steps/book-pipeline/find-images";
+import { probeAddresses } from "../../core/image-candidates";
 import {
   pictureLabel,
   type ArrangePicturesRequest,
@@ -7950,8 +7951,9 @@ export class BookPipelineRuns {
       }
     };
     // Probe each distinct safe address once (the first PROBE_PER_CHAPTER in slot order, the limit covers both searches); the gate limits how many run at once.
-    const probes = new Map<string, Promise<boolean>>();
-    const loadedHref = new Map<string, boolean>();
+    // A small Wikimedia thumbnail is tried as its 1280px picture, then the original file, then as given; the first that loads is the candidate's address.
+    const probes = new Map<string, Promise<string | undefined>>();
+    const loadedHref = new Map<string, string | undefined>();
     const probeFound = async (
       list: ImageSlot[],
       from: FoundImages | undefined
@@ -7961,7 +7963,7 @@ export class BookPipelineRuns {
         items: (from?.bySlot.get(slot.index) ?? []).map(candidate => {
           const href = safeHref(candidate.url);
           if (href && !probes.has(href) && probes.size < PROBE_PER_CHAPTER)
-            probes.set(href, this.probeGated(drive, href));
+            probes.set(href, this.probeFirst(drive, href));
           return { candidate, href };
         })
       }));
@@ -7983,8 +7985,8 @@ export class BookPipelineRuns {
               ...(candidate.author ? { author: candidate.author } : {}),
               ...(candidate.license ? { license: candidate.license } : {})
             },
-            href,
-            loaded: href ? (loadedHref.get(href) ?? false) : false,
+            href: href ? (loadedHref.get(href) ?? href) : href,
+            loaded: href ? loadedHref.get(href) !== undefined : false,
             ...(href && !loadedHref.has(href) ? { skipped: true } : {})
           }))
         ])
@@ -8443,6 +8445,15 @@ export class BookPipelineRuns {
       link: file,
       source: { href, entry }
     };
+  }
+
+  /** The first of the addresses worth trying for `href` that loads (one probe unless it is a small Wikimedia thumbnail), or undefined. */
+  private async probeFirst(drive: Pick<Drive, "controller" | "probeGate">, href: string): Promise<string | undefined> {
+    for (const address of probeAddresses(href)) {
+      const safe = address === href ? href : safeHref(address);
+      if (safe && (await this.probeGated(drive, safe))) return safe;
+    }
+    return undefined;
   }
 
   /** One probe through the run-wide gate: true when the picture loads. A probe that throws (not a Stop) counts as not loaded. */

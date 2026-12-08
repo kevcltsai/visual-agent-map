@@ -46,7 +46,7 @@ async function harness() {
   class Modal extends BaseModal { open() { modals.push(this); if (!recordOnly) super.open(); } }
   // The hover delay (700 ms) can be captured and fired by hand; every other timer is the real one.
   const hoverTimers = { capture: false, fns: [] };
-  const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Modal, Notice: dom.makeNotice(notices), setTooltip() {}, MarkdownRenderer: { render() { return Promise.resolve(); } } } }, { createFragment: dom.createFragment, setTimeout: (fn, ms) => (hoverTimers.capture && ms === 700 ? (hoverTimers.fns.push(fn), 0) : setTimeout(fn, ms)) });
+  const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Modal, Notice: dom.makeNotice(notices), setTooltip() {}, MarkdownRenderer: { render() { return Promise.resolve(); } } } }, { Node: class {}, createFragment: dom.createFragment, setTimeout: (fn, ms) => (hoverTimers.capture && ms === 700 ? (hoverTimers.fns.push(fn), 0) : setTimeout(fn, ms)) });
   const plugin = withExpansionCoordinator({
     repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), pendingSuggestions: new Map(), releaseOutline() {}, closeStaleDetails() {}, setOutlineActive() {}, detailsShown: () => false,
     mutate: async work => { await work(); await view.hydrate(); }
@@ -465,6 +465,30 @@ test('bug bash #04: the preview a keyboard focus opens clears the card and its t
   card.handlers.get('mouseenter')({});
   h.hoverTimers.fns.shift()();
   assert.deepEqual(preview(), byFocus, 'the pointer opens it in the same place');
+});
+
+test('the hover preview comes back after a press on the card while the pointer stays on it', async () => {
+  const h = await harness();
+  const card = h.card('root'), shown = [];
+  h.view.showHoverCard = () => { shown.push(1); h.view.hoverCard = { remove() {} }; };
+  h.hoverTimers.capture = true;
+  const fns = h.hoverTimers.fns, run = () => { while (fns.length) fns.shift()(); };
+  const at = (button, buttons = 0) => ({ buttons, target: { closest: () => (button ? {} : null) } });
+  const pressed = () => { h.view.clearHoverTimer(); h.view.hoverCard = null; };
+  card.handlers.get('mouseenter')({}); run();
+  assert.equal(shown.length, 1);
+  card.handlers.get('mousemove')(at(false));
+  assert.equal(fns.length, 0, 'moving with the preview open asks for nothing');
+  pressed();
+  card.handlers.get('mousemove')(at(true)); card.handlers.get('mousemove')(at(false, 1));
+  assert.equal(fns.length, 0, 'not from a tool button, nor with the mouse button held');
+  card.handlers.get('mousemove')(at(false));
+  card.matches = selector => selector === ':hover';
+  const armed = h.view.hoverTimer;
+  card.handlers.get('focusout')({ relatedTarget: null });
+  assert.equal(h.view.hoverTimer, armed, 'the note taking the focus does not cancel it');
+  run();
+  assert.equal(shown.length, 2, 'the preview is back');
 });
 
 test('bug bash #05: during a presentation double-clicking a card title does not open the title field or write anything', async () => {

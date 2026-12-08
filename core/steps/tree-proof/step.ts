@@ -251,7 +251,7 @@ const cellsOf = (row: string): string[] =>
     .split("|");
 /**
  * A table row whose column has a unit in its header ("中點（萬元）"): the new numbers of that column that are one of `known` in that unit
- * (5.3 for 53,000). Only a whole row with as many cells as the header.
+ * (5.3 for 53,000). Only a whole row with as many cells as the header, and a number that stands in no other cell of it.
  */
 function columnNumbers(before: string, edit: Pick<TreeEdit, "old" | "new">, known: readonly number[]): number[] {
   if (![edit.old, edit.new].every(row => /^\|[^\n]*\|$/.test(row.trim()))) return [];
@@ -264,7 +264,7 @@ function columnNumbers(before: string, edit: Pick<TreeEdit, "old" | "new">, know
   return is.flatMap((cell, at) => {
     const unit = /[（(]\s*([百千]?[萬万億亿]|千)[元位人次杯]?\s*[）)]/.exec(header[at])?.[1];
     const number = /^[\s*]*(\d+(?:\.\d+)?)[\s*]*$/.exec(cell)?.[1];
-    if (!unit || !number) return [];
+    if (!unit || !number || amountsIn(edit.new).filter(value => Number(value) === Number(number)).length > 1) return [];
     return amountsIn(`${number}${unit}`).some(value => known.some(item => roundsTo(Number(value), item)))
       ? [Number(number)]
       : [];

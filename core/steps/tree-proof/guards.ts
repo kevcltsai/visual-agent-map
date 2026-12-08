@@ -94,6 +94,8 @@ export interface CitedCard extends NoteText {
   next: readonly string[];
 }
 
+/** The text with every number as one sign. */
+const shape = (text: string): string => text.replace(/\d[\d,]*(?:\.\d+)?/g, "#");
 /** A number below 100 without decimals (60 guests, 30%) stands in many cards by chance. */
 const telling = (value: number): boolean => Math.abs(value) >= 100 || !Number.isInteger(value);
 const proof = (note: NoteText): string => `${proofBody(note.summary)}\n${proofBody(note.detail)}`;
@@ -128,9 +130,10 @@ export function leavesCited(
     }
     const wrong = (value: number): boolean => came.includes(value) && telling(value) && !holds(all, value);
     const mine = (value: number): boolean => gone.includes(value) && holds(own, value);
-    // Number by number where they stand in the same places: beside the card's figure a row has others (a middle, a share).
+    // Number by number where only the numbers differ: beside the card's figure a row has others (a middle, a share).
     const [was, is] = [edit.old, edit.new].map(text => amountsIn(text).map(Number));
-    if (was.length === is.length) return was.some((value, at) => mine(value) && wrong(is[at]));
+    if (shape(edit.old) === shape(edit.new) && was.length === is.length)
+      return was.some((value, at) => mine(value) && wrong(is[at]));
     return gone.some(mine) && came.some(wrong);
   });
 }

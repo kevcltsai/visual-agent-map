@@ -424,7 +424,25 @@ test('a table row with a card footnote follows that card, with the middle in the
   assert.deepEqual(await go(good, calc), []);
   // Counterexamples: a column without that unit, a middle the calculation does not give, and a rent the card does not have.
   assert.deepEqual(await go(good, calc, '（元）'), ['refused']);
+  assert.deepEqual(await go(row('32,000–74,000', '5.3', '42,000', '約5.3%–21%'), calc), ['refused']);
+  assert.deepEqual(await go(row('32,000–74,000', '5.3', '5.3', '約8%–21%'), calc), ['refused']);
   assert.deepEqual(await go(row('32,000–74,000', '5.9', '42,000', '約8%–21%'), calc), ['refused']);
   assert.deepEqual(await go(row('32,000–74,000', '**53**', '42,000', '約8%–21%'), calc), ['refused']);
   assert.deepEqual(await go(row('32,000–80,000', '5.6', '48,000', '約8%–21%'), ['(3.2萬+80,000)÷2=5.6萬', '80,000-32,000=48,000']), ['cited']);
+});
+
+test('an old figure does not get in when the sentence is turned round', async () => {
+  for (const [old, next] of [
+    ['月營收30.2萬元，人事12.5萬元', '人事12.5萬元，月營收31.2萬元'],
+    ['月營收30.2萬元，每天60位', '每天60位，月營收31.2萬元'],
+    ['月營收30.2萬元，上限39.0萬元', '月營收上限39.0萬元，平時31.2萬元'],
+    ['月營收30.2萬元，人事12.5萬元', '上限39.0萬元，月營收31.2萬元']
+  ]) {
+    const w = world([
+      ['成本', null, '成本。', `${old}（見 [[客單價]]）。`],
+      ['客單價', '成本', '月營收30.2萬元，上限39.0萬元。', '每天60位。'],
+      ['咖啡豆', '成本', '豆錢。', '月營收31.2萬元，人事12.5萬元。']
+    ], () => [edit('成本', old, next)]);
+    assert.deepEqual((await w.go()).notChanged, [{ card: '成本', reason: 'cited' }], next);
+  }
 });

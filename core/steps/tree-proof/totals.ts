@@ -13,6 +13,15 @@ const isRow = (line: string | undefined): boolean => ROW.test(line?.trim() ?? ""
 const isTotal = (cells: readonly string[]): boolean =>
   /合計|合计|總計|总计|\btotal\b/i.test(cells.find(cell => cell.trim()) ?? "");
 
+/** A column that does not add up: a share, a rate, an average or a price of one, by its header or because its total is 100. */
+const NO_SUM =
+  /[%％率]|[占佔]比|比例|平均|均價|均价|[單单][價价]|\b(?:share|ratio|rate|percent(?:age)?|average|avg|mean|unit price|price per)\b/i;
+function addsUp(lines: readonly string[], at: number, column: number, total: string): boolean {
+  let line = at;
+  while (isRow(lines[line - 1])) line--;
+  return !NO_SUM.test(cellsOf(lines[line])[column] ?? "%") && !ends(total)?.includes(100);
+}
+
 /** The two ends of a cell that is only a number or a range ("約33,000" is both ends). */
 function ends(cell: string): [number, number] | undefined {
   const match = /^(?:約|约|~)?(\d[\d,]*(?:\.\d+)?)(?:[–—~-](\d[\d,]*(?:\.\d+)?))?$/.exec(cell.replace(/[\s*]/g, ""));
@@ -47,9 +56,10 @@ export function totalNumbers(before: string, edit: { old: string; new: string },
   const [was, is] = [edit.old, edit.new].map(cellsOf);
   if (was.length !== is.length || !isTotal(is)) return [];
   const above = before.split("\n").slice(0, -1);
-  const rows = rowsAbove([...above, edit.new, ...after.split("\n").slice(1)], above.length);
+  const lines = [...above, edit.new, ...after.split("\n").slice(1)];
+  const rows = rowsAbove(lines, above.length);
   const changed = is.map((cell, at) => at).filter(at => is[at].trim() !== was[at].trim());
-  if (!changed.every(at => same(ends(is[at]), sumOf(rows, at)))) return [];
+  if (!changed.every(at => addsUp(lines, above.length, at, was[at]) && same(ends(is[at]), sumOf(rows, at)))) return [];
   return changed.flatMap(at => ends(is[at])!);
 }
 
@@ -61,7 +71,7 @@ const writtenLike = (value: number, like: string): string => {
 
 /**
  * The total rows that were the sum of their rows before the edits and were left alone, worked out again from the rows as they are now.
- * A row is changed only as a whole: when each of its numbers whose column changed was and is such a sum. A row with a link or footnote stays.
+ * A row is changed only as a whole: when each of its numbers whose column changed was and is such a sum. A row with a link or footnote stays, and so does a column that does not add up.
  */
 export function syncTotals(
   before: NoteText,
@@ -78,7 +88,10 @@ export function syncTotals(
     const moved = cellsOf(line)
       .map((_, column) => column)
       .filter(
-        column => ends(cellsOf(line)[column]) && oldRows.some((cells, row) => cells[column] !== rows[row][column])
+        column =>
+          ends(cellsOf(line)[column]) &&
+          addsUp(is, at, column, cellsOf(line)[column]) &&
+          oldRows.some((cells, row) => cells[column] !== rows[row][column])
       );
     const next = cellsOf(line);
     for (const column of moved) {

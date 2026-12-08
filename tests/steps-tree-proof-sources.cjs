@@ -496,3 +496,22 @@ test('a total row that was the sum of its rows follows them when the reply leave
   assert.deepEqual(await go(table('32,000–64,000', '65,000–97,000', '8.1').replace('合計**', '合計** [^2]')), ['| **全成本合計** [^2] | **65,000–97,000** | **8.1** | |', 1]);
   assert.deepEqual(await go(`${table('32,000–64,000', '65,000–97,000', '8.1')}\n| 其他 | 1 | 0 | |`), ['| **全成本合計** | **65,000–97,000** | **8.1** | |', 1]);
 });
+
+test('a share, a rate or an average is never added up', async () => {
+  const table = (head, rows, total) => `| 項目 | ${head} |\n|---|---:|\n${rows.map((row, at) => `| 項${'甲乙丙'[at]} | ${row} |`).join('\n')}\n| 合計 | ${total} |`;
+  const go = async (head, rows, next, total, more = []) => {
+    const w = world(footnoted(`${table(head, rows, total)}\n\n改為${next.join('、')}。`), () => [...rows.flatMap((row, at) => row === next[at] ? [] : [edit('成本', `| 項${'甲乙丙'[at]} | ${row} |`, `| 項${'甲乙丙'[at]} | ${next[at]} |`)]), ...more]);
+    // The new figures stand in a lower card.
+    w.notes.get('租金').detail = `每月${next.join('、')}。`;
+    await w.go();
+    const detail = w.notes.get('成本').detail;
+    next.forEach((row, at) => assert.ok(detail.includes(`| 項${'甲乙丙'[at]} | ${row} |`), `${head} ${row}`));
+    return detail.split('\n').find(line => line.includes('| 合計 |'));
+  };
+  assert.equal(await go('占比（%）', [33, 34, 33], [32, 35, 34], 100), '| 合計 | 100 |');
+  assert.equal(await go('比重', [40, 60], [45, 60], 100), '| 合計 | 100 |');
+  assert.equal(await go('平均單價（元）', [250, 0], [250, 180], 250), '| 合計 | 250 |');
+  assert.equal(await go('占比（%）', [33, 34, 33], [32, 35, 34], 100, [edit('成本', '| 合計 | 100 |', '| 合計 | 101 |')]), '| 合計 | 100 |');
+  // An amount does add up.
+  assert.equal(await go('金額（元）', [250, 300], [250, 180], 550), '| 合計 | 430 |');
+});

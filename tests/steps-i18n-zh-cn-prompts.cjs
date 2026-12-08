@@ -138,7 +138,7 @@ test('zh-CN prompt snapshots differ from zh-TW only on language names (one posit
   assert.ok(total > 0, 'the snapshots parameterise at least one language name');
 });
 
-test('zh-CN prompt snapshots: exactly 118 lines carry a research.* text that differs from zh-TW (the dictionary-sourced instructions)', () => {
+test('zh-CN prompt snapshots: exactly 119 lines carry a research.* text that differs from zh-TW (the dictionary-sourced instructions)', () => {
   const simplified = RESEARCH_KEYS.filter(key => zhCN[key] !== zhTW[key]).map(key => zhCN[key]);
   assert.ok(simplified.length > 0, 'some research.* texts are Simplified');
   const lines = bases.flatMap(base => fs.readFileSync(path.join(directory, cnFile(base)), 'utf8').split('\n').filter(line => simplified.some(text => line.includes(text))));
@@ -153,10 +153,11 @@ test('zh-CN prompt snapshots: exactly 118 lines carry a research.* text that dif
   // + the zh-CN snapshot service.task-title-check (title suggestions: its paragraph is a fixed text shared by zh-TW and zh-CN), one line = 113.
   // + the four zh-CN snapshots service.task-plan-brief and service.synthesize-plan{,-top,-fresh} (research editor S1a P2), one line each = 117.
   // + the zh-CN snapshot service.task-lookup (fast multi-card research: writing from a look-up), one line = 118.
-  assert.equal(lines.length, 118);
+  // + the zh-CN snapshot service.task-knowledge-brief (tree kinds: the shared outline of a knowledge tree), one line = 119.
+  assert.equal(lines.length, 119);
 });
 
-test('zh-CN prompt snapshots: the heading-verbatim additions are exactly 116 output-language sentences and 104 clauses, none in zh-TW', () => {
+test('zh-CN prompt snapshots: the heading-verbatim additions are exactly 117 output-language sentences and 105 clauses, none in zh-TW', () => {
   const total = { rules: 0, clauses: 0 };
   for (const file of fs.readdirSync(directory).filter(name => /\.zh-CN(\.\d+)?\.txt$/.test(name))) {
     const found = stripVerbatim(fs.readFileSync(path.join(directory, file), 'utf8'));
@@ -180,5 +181,6 @@ test('zh-CN prompt snapshots: the heading-verbatim additions are exactly 116 out
   // The zh-CN snapshot service.task-title-check (title suggestions) adds 1 sentence and 1 clause: 111 and 99.
   // The four zh-CN snapshots service.task-plan-brief and service.synthesize-plan{,-top,-fresh} (research editor S1a P2) add 4 sentences and 4 clauses: 115 and 103.
   // The zh-CN snapshot service.task-lookup (fast multi-card research) adds 1 sentence and 1 clause: 116 and 104.
-  assert.deepEqual(total, { rules: 116, clauses: 104 });
+  // The zh-CN snapshot service.task-knowledge-brief (tree kinds) adds 1 sentence and 1 clause: 117 and 105.
+  assert.deepEqual(total, { rules: 117, clauses: 105 });
 });

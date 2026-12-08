@@ -133,6 +133,11 @@ export interface SlotScan {
   badLines: number[];
   /** Lines whose marker is part of other text: delete only the marker text, keep the rest of the line. */
   inlineLines: number[];
+  /**
+   * Plan indexes whose marker stands in a paragraph line (see {@link INLINE_COMPLETE}): complete, planned, first of its number and at a
+   * sentence boundary. They are also in `found` (with that line); the picture goes after the paragraph, the line itself stays.
+   */
+  inlineFound: Set<number>;
   /** Plan indexes with no valid marker (`reason=author_omitted`). */
   omitted: number[];
 }
@@ -189,7 +194,14 @@ export function scanSlotMarkers(content: string, slots: readonly Pick<ImageSlot,
   const lines = content.split(/\r?\n/);
   const guarded = protectedLines(lines);
   const planned = new Set(slots.map(slot => slot.index));
-  const scan: SlotScan = { found: new Map(), duplicateLines: [], badLines: [], inlineLines: [], omitted: [] };
+  const scan: SlotScan = {
+    found: new Map(),
+    duplicateLines: [],
+    badLines: [],
+    inlineLines: [],
+    inlineFound: new Set(),
+    omitted: []
+  };
   lines.forEach((line, at) => {
     if (guarded[at] || !line.includes(MARKER_OPEN)) return;
     const kind = markerLineKind(line);
@@ -205,10 +217,41 @@ export function scanSlotMarkers(content: string, slots: readonly Pick<ImageSlot,
       return;
     }
     scan.inlineLines.push(at);
+    if (BLOCK_START.test(line) || TABLE_ROW.test(line) || IMAGE_LINE.test(line)) return;
+    for (const m of line.matchAll(INLINE_COMPLETE)) {
+      const index = Number(m[1]);
+      if (!planned.has(index) || scan.found.has(index)) continue;
+      // The place is known only where the author's sentence ended (a marker inside a sentence is still a wrong marker), and only in a
+      // line that holds text besides its markers (a line of markers alone is not a paragraph).
+      const before = line.slice(0, m.index).replace(INLINE_MARKER, "").trimEnd();
+      if (before && !SENTENCE_END.test(before)) continue;
+      if (isShell(line.replace(INLINE_MARKER, ""))) continue;
+      scan.found.set(index, at);
+      scan.inlineFound.add(index);
+    }
   });
   scan.omitted = slots.map(slot => slot.index).filter(index => !scan.found.has(index));
   return scan;
 }
+
+/**
+ * The line each marker's picture is placed after, by slot index: the marker's own line, or the last line of its paragraph for a marker written
+ * inside a paragraph (see {@link SlotScan.inlineFound}). Two pictures of one paragraph stand in slot order, so they share a position.
+ */
+export function markerPlaceLines(content: string, slots: readonly Pick<ImageSlot, "index">[]): Map<number, number> {
+  const scan = scanSlotMarkers(content, slots);
+  const lines = content.split("\n");
+  const guarded = protectedLines(content.split(/\r?\n/));
+  return new Map(
+    [...scan.found].map(([index, at]) => [index, scan.inlineFound.has(index) ? paragraphEnd(lines, guarded, at) : at])
+  );
+}
+
+/** A complete marker (the form of {@link STANDALONE_MARKER}) inside a line of text. */
+const INLINE_COMPLETE = /〔圖位 ([1-9]\d*)：([^〔〕\n]+?)〕/g;
+const SENTENCE_END = /[。！？!?….」』”"’]$/;
+const TABLE_ROW = /^\s*\|/;
+const IMAGE_LINE = /^\s*!\[/;
 
 /** Marker text inside a line that is not a marker line of its own: a closed marker, or an unclosed opener (`〔圖位 n：`; only the prefix, the text after it stays). */
 export const INLINE_MARKER = /〔圖位[^〔〕\n]*〕|〔圖位\s*\d+\s*[：:]|〔圖位/g;
@@ -485,6 +528,19 @@ export interface FillResult {
 }
 
 const BAD_INDEX = /〔圖位\s*(\d+)/;
+/** The last line of the paragraph a line belongs to: the lines after it that are text (no blank, block start, picture, table row, marker or protected line). */
+function paragraphEnd(lines: readonly string[], guarded: readonly boolean[], at: number): number {
+  let end = at;
+  while (end + 1 < lines.length) {
+    const next = lines[end + 1];
+    if (guarded[end + 1] || !next.trim()) break;
+    // A line with a marker of its own (or only markers) ends the paragraph; a text line that holds a marker is part of it.
+    if (next.includes(MARKER_OPEN) && (markerLineKind(next) || isShell(next.replace(INLINE_MARKER, "")))) break;
+    if (BLOCK_START.test(next) || TABLE_ROW.test(next) || IMAGE_LINE.test(next)) break;
+    end++;
+  }
+  return end;
+}
 const isBlank = (line: string | undefined): boolean => line === undefined || !line.trim();
 
 /**
@@ -511,6 +567,14 @@ export function fillSlotMarkers(
   const placed: FillResult["placed"] = [];
   const sources: FillResult["sources"] = [];
   const planned = new Set(slots.map(slot => slot.index));
+  const guarded = protectedLines(content.split(/\r?\n/));
+  // A marker the author wrote inside a paragraph (see SlotScan.inlineFound): its picture goes after that paragraph's last line.
+  const afterLine = new Map<number, ({ figure: SlotFigure } | { diagram: SlotDiagram })[]>();
+  const after = (line: number) => {
+    const list = afterLine.get(line) ?? [];
+    afterLine.set(line, list);
+    return list;
+  };
   const badIndexes = new Set<number>();
   for (const at of scan.badLines) {
     const m = BAD_INDEX.exec(lines[at]);
@@ -525,11 +589,13 @@ export function fillSlotMarkers(
     if (at === undefined) {
       missing.push({ index: slot.index, reasonCode: badIndexes.has(slot.index) ? "bad_marker" : "author_omitted" });
     } else if (outcome && "figure" in outcome) {
-      figureAt.set(at, outcome.figure);
+      if (scan.inlineFound.has(slot.index)) after(paragraphEnd(lines, guarded, at)).push({ figure: outcome.figure });
+      else figureAt.set(at, outcome.figure);
       placed.push({ index: slot.index, href: outcome.figure.href });
       if (outcome.figure.source) sources.push({ href: outcome.figure.source.href, entry: outcome.figure.source.entry });
     } else if (outcome && "diagram" in outcome) {
-      diagramAt.set(at, outcome.diagram);
+      if (scan.inlineFound.has(slot.index)) after(paragraphEnd(lines, guarded, at)).push({ diagram: outcome.diagram });
+      else diagramAt.set(at, outcome.diagram);
       diagrams.push({ index: slot.index, mermaid: outcome.diagram.mermaid });
     } else {
       missing.push({
@@ -539,9 +605,11 @@ export function fillSlotMarkers(
     }
   }
   const dropped = new Set(
-    [...scan.badLines, ...scan.duplicateLines, ...scan.found.values()].filter(
-      at => !figureAt.has(at) && !diagramAt.has(at)
-    )
+    [
+      ...scan.badLines,
+      ...scan.duplicateLines,
+      ...[...scan.found].filter(([index]) => !scan.inlineFound.has(index)).map(([, at]) => at)
+    ].filter(at => !figureAt.has(at) && !diagramAt.has(at))
   );
   const inline = new Set(scan.inlineLines);
   const added: string[] = [];
@@ -556,34 +624,40 @@ export function fillSlotMarkers(
     removed = false;
     out.push(line);
   };
-  lines.forEach((line, at) => {
+  const emitFigure = (figure: SlotFigure, at: number): void => {
+    if (out.length && !isBlank(out[out.length - 1])) out.push("");
+    const image = `![${figure.alt}](${figure.href})${cr}`;
+    const caption = `${figure.caption}${cr}`;
+    added.push(image, caption);
+    out.push(image, caption);
+    if (figure.source) {
+      const source = `${figure.source.line}${cr}`;
+      added.push(source);
+      out.push(source);
+    }
+    if (!isBlank(lines[at + 1])) out.push(cr ? "\r" : "");
+  };
+  const emitDiagram = (diagram: SlotDiagram, at: number): void => {
+    if (out.length && !isBlank(out[out.length - 1])) out.push("");
+    const written = [
+      `\`\`\`${diagram.fence ?? "mermaid"}`,
+      ...diagram.mermaid.split("\n"),
+      "```",
+      diagramCaption(diagram.title, language, diagram.composed)
+    ].map(text => `${text}${cr}`);
+    out.push(...written);
+    added.push(...written.filter(text => !isBlank(text)));
+    if (!isBlank(lines[at + 1])) out.push(cr ? "\r" : "");
+  };
+  const place = (line: string, at: number): void => {
     const figure = figureAt.get(at);
     if (figure) {
-      if (out.length && !isBlank(out[out.length - 1])) out.push("");
-      const image = `![${figure.alt}](${figure.href})${cr}`;
-      const caption = `${figure.caption}${cr}`;
-      added.push(image, caption);
-      out.push(image, caption);
-      if (figure.source) {
-        const source = `${figure.source.line}${cr}`;
-        added.push(source);
-        out.push(source);
-      }
-      if (!isBlank(lines[at + 1])) out.push(cr ? "\r" : "");
+      emitFigure(figure, at);
       return;
     }
     const diagram = diagramAt.get(at);
     if (diagram) {
-      if (out.length && !isBlank(out[out.length - 1])) out.push("");
-      const written = [
-        `\`\`\`${diagram.fence ?? "mermaid"}`,
-        ...diagram.mermaid.split("\n"),
-        "```",
-        diagramCaption(diagram.title, language, diagram.composed)
-      ].map(text => `${text}${cr}`);
-      out.push(...written);
-      added.push(...written.filter(text => !isBlank(text)));
-      if (!isBlank(lines[at + 1])) out.push(cr ? "\r" : "");
+      emitDiagram(diagram, at);
       return;
     }
     if (dropped.has(at)) {
@@ -600,6 +674,15 @@ export function fillSlotMarkers(
       return;
     }
     push(line);
+  };
+  lines.forEach((line, at) => {
+    place(line, at);
+    // The pictures of the markers written inside this paragraph come right after its last line.
+    for (const one of afterLine.get(at) ?? []) {
+      removed = false;
+      if ("figure" in one) emitFigure(one.figure, at);
+      else emitDiagram(one.diagram, at);
+    }
   });
   return { text: out.join("\n"), placed, diagrams, missing, bad: scan.badLines.length, sources, added };
 }

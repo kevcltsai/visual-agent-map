@@ -162,6 +162,11 @@ export function findImagesSearchBudget(slots: number): number {
   return Math.min(Math.ceil(MAX_IMAGE_SLOTS * 1.5), Math.max(4, Math.ceil(slots * 1.5)));
 }
 
+/** The time one find-images call may take: 2 minutes for up to 6 slots, then in proportion to the slots (12 slots: 4 minutes). */
+export function findImagesTimeoutMs(slots: number): number {
+  return Math.ceil((2 * 60 * 1000 * Math.max(6, slots)) / 6);
+}
+
 /** One web search call for a chapter's pictures (every slot at once): web search only, the budget reserved before the provider is asked, no content in the exchange log. A caption in the wrong language gets one repeat ask; one still wrong is emptied (the figure then reads its title). */
 export async function runFindImages(
   aiCalls: AiCalls,
@@ -186,7 +191,7 @@ export async function runFindImages(
         task: {
           webSearchOnly: true,
           searchBudget: findImagesSearchBudget(asked.slots.length),
-          timeoutMs: 2 * 60 * 1000
+          timeoutMs: findImagesTimeoutMs(asked.slots.length)
         }
       },
       raw => prepared.parse(raw)

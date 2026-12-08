@@ -147,7 +147,13 @@ export const FIGURE_FLOOR = 0.8;
  * `shownH` shrinks by `excess`, the width follows the aspect ratio. Null when no shrink is needed, when it would go below
  * `floor * reference`, or when a number is not usable: then the text moves or splits instead and the picture keeps its size.
  */
-export function shrunkPictureWidth(shownH: number, ratio: number, excess: number, floor: number, reference: number): number | null {
+export function shrunkPictureWidth(
+  shownH: number,
+  ratio: number,
+  excess: number,
+  floor: number,
+  reference: number
+): number | null {
   if (!(excess > 0) || !(shownH > 0) || !(ratio > 0) || !(reference > 0)) return null;
   const width = (shownH - excess) * ratio;
   return width >= floor * reference ? Math.floor(width) : null;

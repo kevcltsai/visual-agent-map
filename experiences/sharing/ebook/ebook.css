@@ -202,11 +202,15 @@ h4.eb-subtitle { font-size: 1.4em; }
 /* A Mermaid chart's HTML labels are paragraphs inside the svg: the reader's first-line float and paragraph margin would push a label sideways and clip it. */
 .eb[data-eb-kind] .eb-prose svg p { margin: 0; text-align: inherit; }
 .eb[data-eb-kind] .eb-prose svg p::before { content: none; }
+/* The book sets text-autospace on its text, which adds a gap between a Chinese character and a digit or a Latin letter; Mermaid measured its labels without it, so a label such as 牢3囚 came out wider than its box and was cut. Inside a chart the labels keep the measured spacing. */
+.eb[data-eb-kind] .eb-prose svg { text-autospace: no-autospace; }
+/* A chart keeps its own width as a cap (set by main.ts as --eb-nat-w) and sits in the middle; a wider chart shrinks to the page. */
+.eb[data-eb-kind] .eb-prose :where(svg[style*="--eb-nat-w"]) { display: block; max-width: var(--eb-nat-w); margin-left: auto; margin-right: auto; }
 /* Phone: a drawn figure or chart (a figure of ours, or a chart Mermaid drew) takes the whole screen width, or the narrowed width, centred.
    The figure's words are drawn in a 480-wide frame that is shown at 0.75 to 0.9 of its size, so they are set larger (13.6) to read as 10px or more. */
 @media screen and (max-width: 600px) {
   .eb[data-eb-kind] .eb-prose .vam-figure { --eb-fw: var(--eb-pic-w, calc(100% + var(--eb-pad-l) + var(--eb-pad-r))); width: var(--eb-fw); max-width: none; margin: 0.5em 0 0.5em calc((100% - var(--eb-fw)) / 2); }
-  .eb[data-eb-kind] .eb-prose > svg, .eb[data-eb-kind] .eb-prose svg.pele { --eb-fw: var(--eb-pic-w, calc(100% + var(--eb-pad-l) + var(--eb-pad-r))); width: var(--eb-fw); max-width: none; margin: 0 0 0 calc((100% - var(--eb-fw)) / 2); }
+  .eb[data-eb-kind] .eb-prose > svg, .eb[data-eb-kind] .eb-prose svg.pele { --eb-fw: var(--eb-pic-w, calc(100% + var(--eb-pad-l) + var(--eb-pad-r))); --eb-w: min(var(--eb-fw), var(--eb-nat-w, var(--eb-fw))); width: var(--eb-w); max-width: none; margin: 0 0 0 calc((100% - var(--eb-w)) / 2); }
   .eb[data-eb-kind] .eb-prose .vam-figure :is(.fig-text, .fig-text-sm, .fig-text-acc, .fig-text-inv) { font-size: 13.6px; }
 }
 

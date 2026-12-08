@@ -423,3 +423,15 @@ test('knowledge outline: every card with title and summary, this card marked; ov
   assert.equal(S.buildKnowledgeOutline(nodes, 'zzz'), '');
   assert.deepEqual(plain(S.knowledgeCards([{ id: 'x', parentId: null, title: 'x', summary: '', researched: false }], 'x')), [], 'a root with no subtopics has no tree');
 });
+
+test('the knowledge batch in the result: what it did, or why it did not start', () => {
+  const none = { done: 0, skipped: 0, failed: 0, stopped: false, notStarted: false };
+  const join = (outcome, batch, done = none) => plain(M.joinKnowledge(done, outcome, { cards: 3, blocked: 0, alone: true, aborted: false, ...batch }));
+  const off = { kind: 'not_started' };
+  assert.deepEqual(join({ kind: 'settled', succeeded: 1, failed: 1, stopped: 0 }, {}), { done: 1, skipped: 1, failed: 1, stopped: false, notStarted: false });
+  assert.deepEqual(join(off, { blocked: 3 }), { ...none, skipped: 3 }, 'all locked or busy');
+  assert.deepEqual(join(off, {}), { ...none, notStarted: true }, 'the usage notice was refused');
+  assert.deepEqual(join(off, { aborted: true }), { ...none, stopped: true }, 'stopped before it began');
+  assert.deepEqual(join(off, { alone: false }, { ...none, done: 2 }), { ...none, done: 2, skipped: 3 }, 'the question trees ran');
+  assert.deepEqual(join(off, { cards: 0, alone: false }, { ...none, notStarted: true }), { ...none, notStarted: true }, 'no knowledge tree');
+});

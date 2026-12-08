@@ -63,6 +63,25 @@ test('an edit goes in only with a checked calculation for a number that is nowhe
   assert.equal(run(base, edit(sentence, 'Total cost is 36萬 a month.')).note.detail, 'Total cost is 36萬 a month. Next sentence.', 'a number of the family needs no calculation');
 });
 
+test('a number with exact digits is that number, and a proved amount is not also a hundred times as much', () => {
+  const sentence = 'Total cost is 40萬 a month.';
+  assert.equal(run(base, edit(sentence, 'Total cost is 4,800萬 a month.', ['12萬+36萬=48萬'])).reason, 'refused', 'a hundred times the result');
+  assert.equal(run(base, edit(sentence, 'Total cost is 1,200萬 a month.', ['12萬×100%=12萬'])).reason, 'refused', 'also with a per cent in the calculation');
+  assert.equal(run(base, edit(sentence, 'Rent is 25% of it a month.', ['12萬÷48萬=25%', '12萬+36萬=48萬'])).reason, 'calc', 'an operand that only another calculation proves');
+  const ratio = { summary: '', detail: 'Rent is 30% of staff cost.' };
+  assert.ok(run(ratio, edit('Rent is 30% of staff cost.', 'Rent is 33% of staff cost.', ['12萬÷36萬=33%'])).note, 'a share is a per cent');
+  const exact = [{ summary: '', detail: 'The meter shows 32,400 units.' }];
+  const meter = { summary: '', detail: 'It is 31,000 units.' };
+  const says = value => run(meter, edit('It is 31,000 units.', `It is ${value} units.`), { others: exact });
+  assert.equal(says('32,801').reason, 'refused', 'exact digits have no slack');
+  assert.ok(says('32,400').note);
+  assert.ok(says('32,000').note, 'rounded to thousands');
+  assert.equal(says('33,000').reason, 'refused');
+  const cited = { summary: '', detail: 'It is 31,000 ([P](https://example.com/p)).' };
+  const found = [{ fact: 'm', value: '32,400', date: '', url: 'https://example.com/n', title: 't', opened: true }];
+  assert.equal(run(cited, edit('It is 31,000 ([P](https://example.com/p)).', 'It is 32,801 ([P](https://example.com/p)).'), { found }).reason, 'source');
+});
+
 test('an edit is a sentence changed, or sentences added after the sentence; nothing else', () => {
   const area = { summary: '', detail: 'Areas: East. More text.' };
   assert.equal(run(area, edit('Areas: East.', 'Areas: East. Also West and Outer.')).note.detail, 'Areas: East. Also West and Outer. More text.');

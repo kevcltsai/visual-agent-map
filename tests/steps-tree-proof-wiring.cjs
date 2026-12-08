@@ -554,6 +554,44 @@ test('B1: a card the run read again after the user changed it gets a new backup'
   assert.equal(h.backups.filter(file => file === h.cost.path).length, 2, 'one backup before each write of text the run had not written');
 });
 
+test('R3 N2: a write refused because the user had just changed the card: the next change of the run backs up the user\'s text first', async () => {
+  const h = await tree();
+  await research(h, h.cost, 'A short summary.', 'Total cost is 40. Staff are paid monthly.');
+  await sync(h);
+  const saved = [];
+  h.view.bookBackupNote = async (path, raw) => {
+    if (path === h.cost.path) {
+      saved.push(raw);
+      if (saved.length === 1) await h.repo.updateNote(path, { detail: 'Total cost is 40. Staff are paid monthly.\n\nUser paragraph.' });
+    }
+    return { ok: true, path: 'x' };
+  };
+  h.reply = request => {
+    const ids = request.cards.map(card => card.id);
+    if (ids.includes(h.rent.id)) return { edits: [edit(h, h.cost, 'Total cost is 40.', 'Total cost is 48.', { calc: ['12+36=48'] })], missing: [], lookup: [] };
+    if (ids.includes(h.staff.id)) return { edits: [edit(h, h.cost, 'Staff are paid monthly.', 'Staff are paid weekly.')], missing: [], lookup: [] };
+    return { edits: [], missing: [], lookup: [] };
+  };
+  await finish(h);
+  assert.match(raw(h, h.cost), /weekly/, 'the second family changed the card');
+  assert.ok(saved.some(text => text.includes('User paragraph.')), 'the text it changed was backed up');
+});
+
+test('R3 N3: a preview the user wrote while the write waited in the queue stays through undo', async () => {
+  const h = await tree();
+  h.reply = fixes(h);
+  const mutate = h.view.plugin.mutate;
+  let once = false;
+  h.view.plugin.mutate = async (work, origin) => {
+    if (!once) { once = true; await h.repo.updateNote(h.cost.path, { previewSection: 'USER preview', previewInitialized: true }); }
+    return mutate(work, origin);
+  };
+  await finish(h);
+  assert.match(raw(h, h.cost), /USER preview/);
+  await history(h)[0].undo();
+  assert.match(raw(h, h.cost), /USER preview/);
+});
+
 test('R2 L1: undo and redo of a run on a card that was locked after the run: text and aligned-to both come back, nothing is thrown', async () => {
   const h = await tree();
   h.reply = fixes(h);

@@ -1864,7 +1864,8 @@ export class TopicRuns {
         return;
       }
       outcome = await repo.readNote(path, options.map);
-      report?.({ before: saved, after: outcome });
+      // `now`, not `saved`: what the user wrote while this waited in the queue (a preview) belongs to before.
+      report?.({ before: now, after: outcome });
       this.ports.clearOtherHistory(options.origin);
     });
     return outcome;

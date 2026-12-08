@@ -756,12 +756,15 @@ export function joinCardUndo(
   undo: (scope?: Repository) => Promise<void>;
   redo: (scope?: Repository) => Promise<void>;
 } {
+  // Only what one direction did is taken the other way: a change the user took back and undo left alone is not redone.
+  let going = items;
   const step =
     (redo: boolean) =>
     async (scope?: Repository): Promise<void> => {
-      const { done, skipped } = await runCardUndo(items, redo, scope);
+      const { done, skipped } = await runCardUndo(going, redo, scope);
       entry.skipped = skipped;
-      if (items.length && !done.length) throw new Error(t("ui.the_topic_changed_the_synthesis_draft_was_not_saved"));
+      if (going.length && !done.length) throw new Error(t("ui.the_topic_changed_the_synthesis_draft_was_not_saved"));
+      going = going.filter(item => done.includes(item));
     };
   const entry = { label, skipped: [] as string[], undo: step(false), redo: step(true) };
   return entry;

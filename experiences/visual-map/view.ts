@@ -24324,7 +24324,7 @@ export class VisualAgentMapView extends ItemView {
         await this.hydrate();
         this.render();
         if (!done.length && items.length) throw new Error("nothing could be undone");
-        return skipped;
+        return [...new Set(skipped)];
       },
       onFocusCard: id => {
         const node = this.map?.nodes.find(item => item.id === id);

@@ -109,7 +109,7 @@ export async function runTreeProofs(
   /** How many times the run wrote each card. */
   const writes = new Map<string, number>();
   const backedUp = new Set<string>();
-  /** What the run itself last wrote to each card (a read that differs means someone else changed it since). */
+  /** What the run last backed up or wrote of each card (a read that differs means someone else changed it since). */
   const lastWritten = new Map<string, NoteText>();
   const result: TreeProofResult = {
     changed: [],
@@ -279,6 +279,7 @@ export async function runTreeProofs(
           continue;
         }
         backedUp.add(id);
+        lastWritten.set(id, { summary: read.summary, detail: read.detail });
       }
       if (signal.aborted) return "stopped";
       const wrote = await ports.write(id, { summary: read.summary, detail: read.detail }, note, signal);

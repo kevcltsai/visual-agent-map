@@ -588,11 +588,11 @@ test('joinCardUndo: undo runs the cards newest first, skips the ones changed sin
   assert.deepEqual([...entry.skipped], ['B']);
   log.length = 0; changed.clear();
   await entry.redo();
-  assert.deepEqual(log, ['redo A', 'redo B', 'redo C']);
+  assert.deepEqual(log, ['redo A', 'redo C'], 'what the undo left alone is not redone: the user had taken it back');
   assert.deepEqual([...entry.skipped], []);
   ['A', 'B', 'C'].forEach(name => changed.add(name));
   await assert.rejects(entry.undo());
-  assert.deepEqual([...entry.skipped], ['C', 'B', 'A']);
+  assert.deepEqual([...entry.skipped], ['C', 'A']);
   await joinCardUndo([], 'none').undo();
   changed.clear(); log.length = 0;
   const reverse = reverseCardUndo(items[0]);

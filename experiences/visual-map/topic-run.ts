@@ -62,7 +62,12 @@ import { keepDroppedContent } from "../../core/steps/task/merge-check";
 import { isLookupOverBudget } from "../../ai/context-builder";
 import { retryOverloaded } from "../../core/overload-retry";
 import type { LookupResult } from "../../core/research-stages";
-import { inLanguage, LABEL_ANCHOR_CONTEXT, LABEL_USER_TEXT, type FragmentPair } from "../../core/steps/_shared/fragments";
+import {
+  inLanguage,
+  LABEL_ANCHOR_CONTEXT,
+  LABEL_USER_TEXT,
+  type FragmentPair
+} from "../../core/steps/_shared/fragments";
 import { LABEL_FINDINGS } from "../../core/steps/task/fragments";
 import type { ResearchFiguresRequest, SettledFigure } from "../../core/steps/research-figures/step";
 import type { ResearchLookupRequest } from "../../core/steps/research-lookup/step";

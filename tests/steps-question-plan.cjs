@@ -101,3 +101,12 @@ test('citedOutlineText: a tree of two levels still lists its topics with the unr
   assert.equal(M.citedOutlineText(nodes, [], 'Q'), '', 'a card that cites nothing has no outline');
   function cites2() { return [link('derives_from', 'Q', 'D'), link('derives_from', 'Q', 'C')]; }
 });
+
+test('rollup order with a rewritable set: an answered card is never rewritten upward on its own; a card without an answer still is', () => {
+  const nodes = world({ a1: true, a2: true, b1: true }).map(n => (['Q', 'A', 'B'].includes(n.id) ? { ...n, researched: true } : n));
+  assert.deepEqual(plain(M.rollupOrder(nodes, cites, 'Q', new Set(['b1']), new Set())), [], 'B and Q have answers: nothing is rewritten');
+  assert.deepEqual(plain(M.rollupOrder(nodes, cites, 'Q', new Set(['b1']), new Set(['Q']))), ['Q'], 'the one the user asked to redo');
+  assert.deepEqual(plain(M.rollupOrder(nodes, cites, 'Q', new Set(['b1']))), ['B', 'Q'], 'no set given: the old behaviour');
+  const fresh = world({ b1: true });
+  assert.deepEqual(plain(M.rollupOrder(fresh, cites, 'Q', new Set(['b1']), new Set())), ['B', 'Q'], 'first research goes to the top');
+});

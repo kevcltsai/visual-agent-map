@@ -25520,6 +25520,14 @@ export class VisualAgentMapView extends ItemView {
     }
     return otherwise;
   }
+  /**
+   * The cards that already have an answer and may still be rewritten by the chat's roll-up: only what this chain made and what the user
+   * agreed to redo. One judgement for the facts, the plan and the listed rewrites; no answer is rewritten upward on its own.
+   */
+  private chatRewritable(extra: Iterable<string> = []): Set<string> {
+    const run = this.chatChain;
+    return new Set([...(run?.createdIds ?? []), ...(run?.rollupAllowed ?? []), ...extra]);
+  }
   /** The final questions of the map this chain works on (see MapChatChainPorts.finalFacts); null when there is none. */
   private chatFinalFacts(input: {
     researched: ReadonlySet<string>;
@@ -25530,6 +25538,7 @@ export class VisualAgentMapView extends ItemView {
     const nodes = this.subtreePlanNodes();
     const relations = this.basisRelations();
     const questions = new Map(this.chatFinalQuestions().map(question => [question.id, question]));
+    const rewritable = this.chatRewritable(input.created);
     let active = false;
     let due = false;
     let leaves = false;
@@ -25543,7 +25552,7 @@ export class VisualAgentMapView extends ItemView {
       )
         continue;
       active = true;
-      due = due || rollupOrder(nodes, relations, id, input.researched).length > 0;
+      due = due || rollupOrder(nodes, relations, id, input.researched, rewritable).length > 0;
       leaves = leaves || question.unresearched.length > 0;
     }
     return active ? { due, leaves } : null;
@@ -25554,8 +25563,10 @@ export class VisualAgentMapView extends ItemView {
     const relations = this.basisRelations();
     const finals = this.chatFinalQuestions().map(question => question.id);
     const ids: string[] = [];
+    const rewritable = this.chatRewritable();
     for (const id of finals)
-      for (const other of rollupOrder(nodes, relations, id, changed)) if (!ids.includes(other)) ids.push(other);
+      for (const other of rollupOrder(nodes, relations, id, changed, rewritable))
+        if (!ids.includes(other)) ids.push(other);
     return {
       cards: ids.map(id => ({ id, title: this.notes.get(id)?.title ?? id })),
       finals: finals.filter(id => ids.includes(id))
@@ -25612,13 +25623,19 @@ export class VisualAgentMapView extends ItemView {
     ];
     const changed = new Set([...run.researched, ...targets]);
     const out: string[] = [];
+    // An answer is redone only when this reply asks for it (synthesize, or a brief that makes the card a final question).
+    const rewritable = this.chatRewritable([
+      ...run.createdIds,
+      ...synthesized,
+      ...actions.flatMap(action => (action.kind === "set_topic_kind" && action.question ? action.nodeIds : []))
+    ]);
     for (const id of finals) {
       const touched =
         synthesized.has(id) ||
         actions.some(action => action.kind === "set_topic_kind" && !!action.question && action.nodeIds.includes(id)) ||
         [...targets, ...added.map(node => node.id)].some(other => supportOf(nodes, relations, id).includes(other));
       if (!touched) continue;
-      for (const card of rollupOrder(nodes, relations, id, changed))
+      for (const card of rollupOrder(nodes, relations, id, changed, rewritable))
         if (
           !out.includes(card) &&
           !card.startsWith(MAP_CHAT_NEW_PREFIX) &&

@@ -89,27 +89,31 @@ export function withRootFallback(
 /**
  * The cards to integrate, bottom-up, the target last. A card is in when it has a researched (or already included) basis card and is
  * either not researched yet or rests on a changed or already included card. `changed`: cards whose text changed in this run.
+ * `rewritable` (when given): a card that already has an answer is rewritten only if it is in this set; no answer is rewritten upward on its own.
  */
 export function rollupOrder(
   nodes: readonly PlanNode[],
   relations: readonly BasisLink[],
   targetId: string,
-  changed: ReadonlySet<string>
+  changed: ReadonlySet<string>,
+  rewritable?: ReadonlySet<string>
 ): string[] {
   const byId = new Map(nodes.map(node => [node.id, node]));
   const basis = (id: string): string[] => basisIds(nodes, relations, id);
+  const kept = (id: string): boolean => !byId.get(id)?.researched || !rewritable || rewritable.has(id);
   const support = supportOf(nodes, relations, targetId);
   const included = new Set<string>();
   const out: string[] = [];
   for (const id of orderByBasis(support, basis)) {
     const parts = basis(id);
     if (!parts.length || !parts.some(part => byId.get(part)?.researched || included.has(part))) continue;
+    if (!kept(id)) continue;
     if (byId.get(id)?.researched && !parts.some(part => changed.has(part) || included.has(part))) continue;
     included.add(id);
     out.push(id);
   }
   const top = basis(targetId);
-  if (top.some(part => byId.get(part)?.researched || included.has(part))) out.push(targetId);
+  if (kept(targetId) && top.some(part => byId.get(part)?.researched || included.has(part))) out.push(targetId);
   return out;
 }
 

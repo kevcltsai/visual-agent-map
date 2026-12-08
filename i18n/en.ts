@@ -3774,6 +3774,22 @@ export const en = {
     "The book has at most about {0} words. About {2} of the {1} cards fit; once planned, you will see what the editor keeps, merges or leaves out. Cards left out stay on the map.",
   "ui.book_start_fit_all_chars_0_1": "The book has at most about {0} characters. All {1} cards fit.",
   "ui.book_start_fit_all_words_0_1": "The book has at most about {0} words. All {1} cards fit.",
+  "ui.book_kind_label": "Which kind of book?",
+  "ui.book_kind_illustrated": "Illustrated book",
+  "ui.book_kind_illustrated_desc": "Text explains, pictures help. Same as before.",
+  "ui.book_kind_figures": "Figure book",
+  "ui.book_kind_figures_desc": "Figures and short text explain together; you need both.",
+  "ui.book_kind_atlas": "Picture sequence",
+  "ui.book_kind_atlas_desc": "Look at the pictures in order; the text only says where to look.",
+  "ui.book_start_fit_all_looking_chars_0_1":
+    "The book has at most about {0} characters of text; the rest of the time is for looking. All {1} cards fit.",
+  "ui.book_start_fit_all_looking_words_0_1":
+    "The book has at most about {0} words of text; the rest of the time is for looking. All {1} cards fit.",
+  "ui.book_start_fit_looking_chars_0_1_2":
+    "The book has at most about {0} characters of text; the rest of the time is for looking. About {2} of the {1} cards fit; once planned, you will see what the editor keeps, merges or leaves out. Cards left out stay on the map.",
+  "ui.book_start_fit_looking_words_0_1_2":
+    "The book has at most about {0} words of text; the rest of the time is for looking. About {2} of the {1} cards fit; once planned, you will see what the editor keeps, merges or leaves out. Cards left out stay on the map.",
+  "ui.book_settings_view_kind": "Kind of book",
   "ui.book_start_length_smaller":
     'If "Most words per chapter" in Advanced settings is also set, the smaller limit wins.',
   "ui.book_start_estimate_about_0_1_2": "About {0} cards · about {1} to make · about {2}M tokens (retries included)",
@@ -3879,6 +3895,7 @@ export const en = {
   "ui.command_book_dedupe_pictures": "Picture book: remove repeated pictures",
   "ui.book_refind_started": "Looking for another picture. Choose the menu item again to stop.",
   "ui.book_refind_done": "The picture was replaced",
+  "ui.book_refind_atlas_note": "The text beside the picture may need a redo.",
   "ui.book_refind_none": "No other fitting picture was found. The chapter was not changed.",
   "ui.book_refind_service_down": "The picture service did not answer. Try again later. The chapter was not changed.",
   "ui.book_refind_timeout": "The search took too long. The chapter was not changed.",
@@ -4042,6 +4059,7 @@ export const en = {
   "ui.book_reason_images_under_0_1": "Too few pictures: {0} placed, the setting asks for at least {1}",
   "ui.book_reason_caption_latin": "A picture caption has an English word in the Chinese text: check the wording",
   "ui.book_reason_images_limited": "Commons temporarily limited requests; some picture positions were not filled",
+  "ui.book_reason_images_order": "The pictures are not in the order arranged for this chapter",
   "ui.book_reason_images_off_0": "Pictures {0} do not match the text around them",
   "ui.book_reason_cover_off": "The cover picture may not fit this chapter: check it",
   "ui.book_length_unit_chars": "characters",
@@ -4060,6 +4078,7 @@ export const en = {
   "ui.book_reason_no_body": "the card has no body to proofread",
   "ui.book_reason_invalid_reply": "the AI reply had the wrong format",
   "ui.book_reason_failed": "the call failed",
+  "ui.book_reason_images_search_failed": "the picture search did not work",
   "ui.book_reason_author_failed": "the writing call failed",
   "ui.book_reason_unparsable": "the proofreading reply could not be parsed",
   "ui.book_reason_checklist_mismatch": "the proofreading checklist did not match the plan",
@@ -4179,6 +4198,8 @@ export const en = {
   "ui.book_review_hand_edited": "This chapter has your own edits; this rerun did not rewrite it",
   "ui.book_review_hand_before_book":
     "This card had its own text before it joined the book; this rerun did not rewrite it",
+  "ui.book_plain_write_images_search_failed":
+    'The picture search did not work, so this chapter was not written this time. Use "Rerun this chapter" to try again.',
   "ui.book_plain_write_hand_edited": "The chapter has your own edits, so it was left as it is.",
   "ui.book_plain_write_author_failed":
     'The writing call failed this time, so the card is unchanged. Use "Rerun this card" to write it again.',

@@ -14,10 +14,16 @@ import { createScaleControl } from "../viewer/scale-control";
 import {
   CREDIT_LINE,
   DIAGRAM_LINE,
+  FIGURE_FLOOR,
+  PHOTO_FLOOR,
   buildTree,
   foldSources,
   formatChapterNumber,
+  dropRepeatedSources,
+  groupLeads,
+  readerBookKind,
   sameAsTitle,
+  shrunkPictureWidth,
   stripChapterPrefix,
   type Fold
 } from "./book";
@@ -148,6 +154,8 @@ export function startEbook(doc: Document): void {
   const app: HTMLElement = host;
   const book: EbookPayload = loaded;
   const view = doc.defaultView ?? window;
+  const bookKind = readerBookKind(book.bookKind);
+  let groupSeq = 0;
   const make = <K extends keyof HTMLElementTagNameMap>(
     tag: K,
     cls?: string,
@@ -409,6 +417,7 @@ export function startEbook(doc: Document): void {
     // The shared note renderer loads pictures lazily; in a paged book a picture that arrives when its page comes near
     // re-flows every page after it, so the page number jumps while the reader turns pages. Load them all at once.
     for (const img of Array.from(el.querySelectorAll("img[loading]"))) img.removeAttribute("loading");
+    if (bookKind) dropRepeatedSources(el);
     hideDuplicates(el, node, title, chapter, isChapter);
     // A short paragraph that is bold from end to end is how the notes write a heading inside a section: show it as one.
     for (const para of Array.from(el.children)) {
@@ -443,9 +452,16 @@ export function startEbook(doc: Document): void {
         next = next.nextElementSibling;
       }
     }
+    if (bookKind) groupLeads(el, () => `g${++groupSeq}`);
     // An svg may carry its own inline width limit or margin; drop them so the stylesheet's page-frame rule applies.
+    // In a kind book a chart's own width stays as a cap (--eb-nat-w): a narrow chart is not stretched to the page. Mermaid writes it as max-width in px,
+    // Obsidian's own charts (svg.pele, max-width 100%) only as the width attribute.
     for (const svg of Array.from(el.querySelectorAll("svg"))) {
+      const limit = svg.style.getPropertyValue("max-width").trim();
+      const natural = svg.classList.contains("pele") ? `${svg.getAttribute("width") ?? ""}px` : limit;
       svg.style.removeProperty("max-width");
+      if (bookKind && /^\d+(\.\d+)?px$/.test(natural) && !svg.closest(".vam-figure"))
+        svg.style.setProperty("--eb-nat-w", natural);
       if (svg.classList.contains("pele-flowchart")) svg.style.removeProperty("margin-right");
     }
     return { el, folds, figures };
@@ -819,6 +835,8 @@ export function startEbook(doc: Document): void {
     sizeWatch?.observe(flow);
     pagesEl.append(pageEl);
     root = make("div", "eb");
+    // Set only for a valid kind: a book without one (or with a value this reader does not know) keeps today's markup and rules.
+    if (bookKind) root.dataset.ebKind = bookKind;
     root.append(pagesEl, runHead, top, bottom, folio, scrim, drawer);
     app.replaceChildren(root);
     const firstProse = main.querySelector<HTMLElement>(".eb-prose");
@@ -873,6 +891,58 @@ export function startEbook(doc: Document): void {
     const at = anchors.findIndex(item => item.id === id);
     return at < 0 ? -1 : anchorPages[at];
   };
+  const HEADING = "h1, h2, h3, h4, h5, h6, p.eb-bold-head, .eb-subtitle";
+  /**
+   * 圖集 and 圖解書 only: a picture whose group (picture, caption lines, text) is taller than a page is shrunk just enough for the
+   * group to fit, as long as it stays above the floor (60% of the screen width for a photo, 80% for a chart or figure; on a
+   * desktop the reading column stands for the screen, and a photo narrower than it, as a portrait is, may go to 60% of its own width). Below the floor the picture keeps its size and the text moves or splits.
+   */
+  function fitGroups(flow: HTMLElement, pageH: number): void {
+    const leads = Array.from(flow.querySelectorAll<HTMLElement>("[data-eb-group]")).filter(
+      el => el.previousElementSibling?.getAttribute("data-eb-group") !== el.getAttribute("data-eb-group")
+    );
+    for (const lead of leads) lead.style.removeProperty("--eb-pic-w");
+    const pad =
+      parseFloat(view.getComputedStyle(flow).paddingLeft) + parseFloat(view.getComputedStyle(flow).paddingRight);
+    const reference = narrow() ? view.innerWidth : flow.getBoundingClientRect().width - pad;
+    for (const lead of leads) {
+      const id = lead.getAttribute("data-eb-group");
+      let last: Element = lead;
+      while (last.nextElementSibling?.getAttribute("data-eb-group") === id) last = last.nextElementSibling;
+      const pic = lead.matches("svg") ? lead : lead.querySelector("img, svg");
+      if (!pic) continue;
+      const box = pic.getBoundingClientRect();
+      // A heading right before the picture stays with it (no page break after a heading), so it takes room on the same page.
+      let top = lead.getBoundingClientRect().top;
+      let before: Element | null =
+        lead.previousElementSibling ??
+        (lead.parentElement?.matches(".eb-prose") ? lead.parentElement.previousElementSibling : null);
+      while (before?.matches(HEADING)) {
+        top = Math.min(top, before.getBoundingClientRect().top);
+        before = before.previousElementSibling;
+      }
+      const extent = last.getBoundingClientRect().bottom - top;
+      let ratio = 0;
+      // tagName, not instanceof: the exported reader runs in a plain browser, where Obsidian's instanceOf does not exist.
+      if (pic.localName === "img") {
+        const img = pic as HTMLImageElement;
+        ratio = img.naturalHeight > 0 ? img.naturalWidth / img.naturalHeight : 0;
+      } else if (pic.localName === "svg" && (pic as SVGSVGElement).viewBox.baseVal.height > 0)
+        ratio = (pic as SVGSVGElement).viewBox.baseVal.width / (pic as SVGSVGElement).viewBox.baseVal.height;
+      // A picture held by its maximum height is narrower than its box: what is shown is the box's height at its own ratio.
+      const shownW = ratio > 0 ? Math.min(box.width, box.height * ratio) : 0;
+      const shownH = ratio > 0 ? shownW / ratio : 0;
+      const photo = lead.matches("p.vam-picture-paragraph, figure.eb-fig");
+      const width = shrunkPictureWidth(
+        shownH,
+        ratio,
+        extent - pageH + 1,
+        photo ? PHOTO_FLOOR : FIGURE_FLOOR,
+        photo && !narrow() ? Math.min(reference, shownW) : reference
+      );
+      if (width !== null) lead.style.setProperty("--eb-pic-w", `${width}px`);
+    }
+  }
   function measure(): void {
     if (!flow) return;
     const style = view.getComputedStyle(pagesEl);
@@ -881,6 +951,7 @@ export function startEbook(doc: Document): void {
     const height = Math.max(pagesEl.clientHeight - padTop - padBottom, 120);
     flow.style.setProperty("--eb-page-h", `${height}px`);
     pageWidth = Math.max(flow.getBoundingClientRect().width, 1);
+    if (bookKind) fitGroups(flow, height);
     pages = paginate(flow, height, padBottom);
     pageCount = pages.length;
     anchorPages = anchors.map(anchor => pageOf(anchor.el.classList.contains("eb-sub") ? anchor.focus : anchor.el));

@@ -35,7 +35,7 @@ const objectOf = (properties: Record<string, unknown>, required: string[]): unkn
 const cellRef = { type: "array", items: { type: "integer", minimum: 1, maximum: 10 }, minItems: 2, maxItems: 2 };
 
 /** The figure's shape (figure-spec.ts) as one flat object: `type` picks the fields that apply, the others stay out; the plugin checks the rest. */
-function figureSchema(): unknown {
+export function figureSchema(): unknown {
   return objectOf(
     {
       type: { type: "string", enum: ["bar", "scale", "graph", "board"] },

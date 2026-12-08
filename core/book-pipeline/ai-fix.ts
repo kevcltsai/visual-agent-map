@@ -46,12 +46,51 @@ export interface AiFixGuard {
    * only removes or shortens text and adds none. Absent: every rule above as it was.
    */
   cutOnly?: boolean;
+  /** A figure book's chapter: no edit may change or drop a fence or the caption line of a figure (see {@link figureTokens}). Absent: every rule above as it was. */
+  figures?: boolean;
+  /** An atlas chapter: no edit may take the text paragraph from a picture, or change the order of the pictures (see {@link atlasPicturesBroken}). Absent: every rule above as it was. */
+  atlas?: boolean;
 }
 
 const ACTIVE_SYNTAX = "#[]()<>!%=|\\*_~$^`";
 const PICTURE = /!\[\[[^\]\n]*\]\]|!\[[^\]\n]*\]\([^)\n]*\)/g;
 const LINKS = /\[\[[^\]\n]*\]\]|\[[^\]\n]*\]\([^)\n]*\)|https?:\/\/[^\s<>)\]]+/g;
 const tokens = (text: string, pattern: RegExp): string => JSON.stringify(text.match(pattern) ?? []);
+/** What makes a drawn figure in a note: every fenced block and every figure caption line (`示意圖｜`, `示意图｜`, `Diagram | `). A figure book's fix and redo may not change it. */
+export function figureTokens(text: string): string {
+  const fences = text.match(/^[ \t]*(`{3,}|~{3,})[^\n]*\n[\s\S]*?\n[ \t]*\1[ \t]*$/gm) ?? [];
+  const captions = text.match(/^(?:示意圖｜|示意图｜|Diagram \| ).*$/gm) ?? [];
+  return JSON.stringify([fences, captions]);
+}
+const PICTURE_LEAD = /^!\[[^\]\n]*\]\(([^)\n]*)\)/;
+const CREDIT_ONLY = /^(?:圖片|图片|資料|资料|數據|数据)?(?:來源|来源|出處|出处|source|credit|photo)\s*[:：]/i;
+/** The pictures of a chapter in order, each with whether a plain text paragraph follows its caption and credit lines. */
+function atlasPictureTexts(text: string): { url: string; text: boolean }[] {
+  const blocks = text.split(/\n[ \t]*\n/).map(block => block.trim());
+  const out: { url: string; text: boolean }[] = [];
+  blocks.forEach((block, at) => {
+    const url = PICTURE_LEAD.exec(block)?.[1];
+    if (url === undefined) return;
+    let next = at + 1;
+    while (
+      next < blocks.length &&
+      blocks[next] &&
+      blocks[next].split("\n").every(line => CREDIT_ONLY.test(line.trim()))
+    )
+      next++;
+    out.push({ url, text: !!blocks[next] && !/^(?:#|>|```|~~~|!\[|<!--|[-*+] |\|)/.test(blocks[next]) });
+  });
+  return out;
+}
+/**
+ * For an atlas chapter: true when `after` took the text paragraph from a picture that had one right after its caption and credit lines,
+ * or changed the order of the pictures. Rewording a paragraph, or adding text, is fine.
+ */
+export function atlasPicturesBroken(before: string, after: string): boolean {
+  const was = atlasPictureTexts(before);
+  const now = atlasPictureTexts(after);
+  return was.length !== now.length || was.some((one, at) => one.url !== now[at].url || (one.text && !now[at].text));
+}
 const withoutPictures = (text: string): string => text.replace(PICTURE, "");
 
 /** What a fix may not cut below: this share of the text's current length (60%); a shortening fix of a chapter over its ceiling, this share of the ceiling (80%). */
@@ -101,6 +140,8 @@ function tryEdit(text: string, edit: RawAiEdit, guard: AiFixGuard): { text: stri
     guard.cutOnly && !edit.replacement && /(^|\n)$/.test(head) ? text.slice(end).replace(/^\n+/, "") : text.slice(end);
   const next = head + edit.replacement + tail;
   if (tokens(next, PICTURE) !== tokens(text, PICTURE)) return { reason: "fix_refused_picture" };
+  if (guard.figures && figureTokens(next) !== figureTokens(text)) return { reason: "fix_refused_picture" };
+  if (guard.atlas && atlasPicturesBroken(text, next)) return { reason: "fix_refused_picture" };
   if (tokens(withoutPictures(next), LINKS) !== tokens(withoutPictures(text), LINKS))
     return { reason: "fix_forbidden_syntax" };
   const before = measure(text, guard);

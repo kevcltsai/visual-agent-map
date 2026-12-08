@@ -133,6 +133,11 @@ export interface SlotScan {
   badLines: number[];
   /** Lines whose marker is part of other text: delete only the marker text, keep the rest of the line. */
   inlineLines: number[];
+  /**
+   * Plan indexes whose marker stands in a paragraph line (see {@link INLINE_COMPLETE}): complete, planned, first of its number and at a
+   * sentence boundary. They are also in `found` (with that line); the picture goes after the paragraph, the line itself stays.
+   */
+  inlineFound: Set<number>;
   /** Plan indexes with no valid marker (`reason=author_omitted`). */
   omitted: number[];
 }
@@ -189,7 +194,14 @@ export function scanSlotMarkers(content: string, slots: readonly Pick<ImageSlot,
   const lines = content.split(/\r?\n/);
   const guarded = protectedLines(lines);
   const planned = new Set(slots.map(slot => slot.index));
-  const scan: SlotScan = { found: new Map(), duplicateLines: [], badLines: [], inlineLines: [], omitted: [] };
+  const scan: SlotScan = {
+    found: new Map(),
+    duplicateLines: [],
+    badLines: [],
+    inlineLines: [],
+    inlineFound: new Set(),
+    omitted: []
+  };
   lines.forEach((line, at) => {
     if (guarded[at] || !line.includes(MARKER_OPEN)) return;
     const kind = markerLineKind(line);
@@ -205,10 +217,41 @@ export function scanSlotMarkers(content: string, slots: readonly Pick<ImageSlot,
       return;
     }
     scan.inlineLines.push(at);
+    if (BLOCK_START.test(line) || TABLE_ROW.test(line) || IMAGE_LINE.test(line)) return;
+    for (const m of line.matchAll(INLINE_COMPLETE)) {
+      const index = Number(m[1]);
+      if (!planned.has(index) || scan.found.has(index)) continue;
+      // The place is known only where the author's sentence ended (a marker inside a sentence is still a wrong marker), and only in a
+      // line that holds text besides its markers (a line of markers alone is not a paragraph).
+      const before = line.slice(0, m.index).replace(INLINE_MARKER, "").trimEnd();
+      if (before && !SENTENCE_END.test(before)) continue;
+      if (isShell(line.replace(INLINE_MARKER, ""))) continue;
+      scan.found.set(index, at);
+      scan.inlineFound.add(index);
+    }
   });
   scan.omitted = slots.map(slot => slot.index).filter(index => !scan.found.has(index));
   return scan;
 }
+
+/**
+ * The line each marker's picture is placed after, by slot index: the marker's own line, or the last line of its paragraph for a marker written
+ * inside a paragraph (see {@link SlotScan.inlineFound}). Two pictures of one paragraph stand in slot order, so they share a position.
+ */
+export function markerPlaceLines(content: string, slots: readonly Pick<ImageSlot, "index">[]): Map<number, number> {
+  const scan = scanSlotMarkers(content, slots);
+  const lines = content.split("\n");
+  const guarded = protectedLines(content.split(/\r?\n/));
+  return new Map(
+    [...scan.found].map(([index, at]) => [index, scan.inlineFound.has(index) ? paragraphEnd(lines, guarded, at) : at])
+  );
+}
+
+/** A complete marker (the form of {@link STANDALONE_MARKER}) inside a line of text. */
+const INLINE_COMPLETE = /〔圖位 ([1-9]\d*)：([^〔〕\n]+?)〕/g;
+const SENTENCE_END = /[。！？!?….」』”"’]$/;
+const TABLE_ROW = /^\s*\|/;
+const IMAGE_LINE = /^\s*!\[/;
 
 /** Marker text inside a line that is not a marker line of its own: a closed marker, or an unclosed opener (`〔圖位 n：`; only the prefix, the text after it stays). */
 export const INLINE_MARKER = /〔圖位[^〔〕\n]*〕|〔圖位\s*\d+\s*[：:]|〔圖位/g;
@@ -290,6 +333,8 @@ export interface SlotDiagram {
   mermaid: string;
   /** Present for a structured figure: its code fence is ```vam-figure instead of ```mermaid. */
   fence?: "vam-figure";
+  /** Drawn by the figure-book step from the researched draft, which is no longer the chapter's text: the caption says so (see {@link diagramCaption}). */
+  composed?: true;
 }
 export type SlotOutcome =
   { figure: SlotFigure } | { diagram: SlotDiagram } | { reasonCode: SlotReasonCode; reasonText?: string };
@@ -319,7 +364,13 @@ export function diagramTitle(title: string, explains: string, language: string):
   return out || (/^zh/i.test(language) ? traditionalIf(language, "本章內容") : "chapter content");
 }
 /** The caption line under a drawn diagram (it says the diagram is drawn from the chapter text, not a source picture). */
-export function diagramCaption(title: string, language: string): string {
+export function diagramCaption(title: string, language: string, composed?: boolean): string {
+  // A figure book's figures are the book, so their caption is the bare label; the prefix stays: the ebook and the fix guard match it.
+  if (composed) {
+    if (/^zh-(?:CN|Hans)/i.test(language)) return `示意图｜${title}`;
+    if (/^zh/i.test(language)) return `示意圖｜${title}`;
+    return `Diagram | ${title}`;
+  }
   if (/^zh-(?:CN|Hans)/i.test(language)) return `示意图｜${title}（依本章内文整理，非史料原图）`;
   if (/^zh/i.test(language)) return `示意圖｜${title}（依本章內文整理，非史料原圖）`;
   return `Diagram | ${title} (drawn from this chapter's text, not a source image)`;
@@ -477,6 +528,19 @@ export interface FillResult {
 }
 
 const BAD_INDEX = /〔圖位\s*(\d+)/;
+/** The last line of the paragraph a line belongs to: the lines after it that are text (no blank, block start, picture, table row, marker or protected line). */
+function paragraphEnd(lines: readonly string[], guarded: readonly boolean[], at: number): number {
+  let end = at;
+  while (end + 1 < lines.length) {
+    const next = lines[end + 1];
+    if (guarded[end + 1] || !next.trim()) break;
+    // A line with a marker of its own (or only markers) ends the paragraph; a text line that holds a marker is part of it.
+    if (next.includes(MARKER_OPEN) && (markerLineKind(next) || isShell(next.replace(INLINE_MARKER, "")))) break;
+    if (BLOCK_START.test(next) || TABLE_ROW.test(next) || IMAGE_LINE.test(next)) break;
+    end++;
+  }
+  return end;
+}
 const isBlank = (line: string | undefined): boolean => line === undefined || !line.trim();
 
 /**
@@ -503,6 +567,14 @@ export function fillSlotMarkers(
   const placed: FillResult["placed"] = [];
   const sources: FillResult["sources"] = [];
   const planned = new Set(slots.map(slot => slot.index));
+  const guarded = protectedLines(content.split(/\r?\n/));
+  // A marker the author wrote inside a paragraph (see SlotScan.inlineFound): its picture goes after that paragraph's last line.
+  const afterLine = new Map<number, ({ figure: SlotFigure } | { diagram: SlotDiagram })[]>();
+  const after = (line: number) => {
+    const list = afterLine.get(line) ?? [];
+    afterLine.set(line, list);
+    return list;
+  };
   const badIndexes = new Set<number>();
   for (const at of scan.badLines) {
     const m = BAD_INDEX.exec(lines[at]);
@@ -517,11 +589,13 @@ export function fillSlotMarkers(
     if (at === undefined) {
       missing.push({ index: slot.index, reasonCode: badIndexes.has(slot.index) ? "bad_marker" : "author_omitted" });
     } else if (outcome && "figure" in outcome) {
-      figureAt.set(at, outcome.figure);
+      if (scan.inlineFound.has(slot.index)) after(paragraphEnd(lines, guarded, at)).push({ figure: outcome.figure });
+      else figureAt.set(at, outcome.figure);
       placed.push({ index: slot.index, href: outcome.figure.href });
       if (outcome.figure.source) sources.push({ href: outcome.figure.source.href, entry: outcome.figure.source.entry });
     } else if (outcome && "diagram" in outcome) {
-      diagramAt.set(at, outcome.diagram);
+      if (scan.inlineFound.has(slot.index)) after(paragraphEnd(lines, guarded, at)).push({ diagram: outcome.diagram });
+      else diagramAt.set(at, outcome.diagram);
       diagrams.push({ index: slot.index, mermaid: outcome.diagram.mermaid });
     } else {
       missing.push({
@@ -531,9 +605,11 @@ export function fillSlotMarkers(
     }
   }
   const dropped = new Set(
-    [...scan.badLines, ...scan.duplicateLines, ...scan.found.values()].filter(
-      at => !figureAt.has(at) && !diagramAt.has(at)
-    )
+    [
+      ...scan.badLines,
+      ...scan.duplicateLines,
+      ...[...scan.found].filter(([index]) => !scan.inlineFound.has(index)).map(([, at]) => at)
+    ].filter(at => !figureAt.has(at) && !diagramAt.has(at))
   );
   const inline = new Set(scan.inlineLines);
   const added: string[] = [];
@@ -548,34 +624,40 @@ export function fillSlotMarkers(
     removed = false;
     out.push(line);
   };
-  lines.forEach((line, at) => {
+  const emitFigure = (figure: SlotFigure, at: number): void => {
+    if (out.length && !isBlank(out[out.length - 1])) out.push("");
+    const image = `![${figure.alt}](${figure.href})${cr}`;
+    const caption = `${figure.caption}${cr}`;
+    added.push(image, caption);
+    out.push(image, caption);
+    if (figure.source) {
+      const source = `${figure.source.line}${cr}`;
+      added.push(source);
+      out.push(source);
+    }
+    if (!isBlank(lines[at + 1])) out.push(cr ? "\r" : "");
+  };
+  const emitDiagram = (diagram: SlotDiagram, at: number): void => {
+    if (out.length && !isBlank(out[out.length - 1])) out.push("");
+    const written = [
+      `\`\`\`${diagram.fence ?? "mermaid"}`,
+      ...diagram.mermaid.split("\n"),
+      "```",
+      diagramCaption(diagram.title, language, diagram.composed)
+    ].map(text => `${text}${cr}`);
+    out.push(...written);
+    added.push(...written.filter(text => !isBlank(text)));
+    if (!isBlank(lines[at + 1])) out.push(cr ? "\r" : "");
+  };
+  const place = (line: string, at: number): void => {
     const figure = figureAt.get(at);
     if (figure) {
-      if (out.length && !isBlank(out[out.length - 1])) out.push("");
-      const image = `![${figure.alt}](${figure.href})${cr}`;
-      const caption = `${figure.caption}${cr}`;
-      added.push(image, caption);
-      out.push(image, caption);
-      if (figure.source) {
-        const source = `${figure.source.line}${cr}`;
-        added.push(source);
-        out.push(source);
-      }
-      if (!isBlank(lines[at + 1])) out.push(cr ? "\r" : "");
+      emitFigure(figure, at);
       return;
     }
     const diagram = diagramAt.get(at);
     if (diagram) {
-      if (out.length && !isBlank(out[out.length - 1])) out.push("");
-      const written = [
-        `\`\`\`${diagram.fence ?? "mermaid"}`,
-        ...diagram.mermaid.split("\n"),
-        "```",
-        diagramCaption(diagram.title, language)
-      ].map(text => `${text}${cr}`);
-      out.push(...written);
-      added.push(...written.filter(text => !isBlank(text)));
-      if (!isBlank(lines[at + 1])) out.push(cr ? "\r" : "");
+      emitDiagram(diagram, at);
       return;
     }
     if (dropped.has(at)) {
@@ -592,6 +674,15 @@ export function fillSlotMarkers(
       return;
     }
     push(line);
+  };
+  lines.forEach((line, at) => {
+    place(line, at);
+    // The pictures of the markers written inside this paragraph come right after its last line.
+    for (const one of afterLine.get(at) ?? []) {
+      removed = false;
+      if ("figure" in one) emitFigure(one.figure, at);
+      else emitDiagram(one.diagram, at);
+    }
   });
   return { text: out.join("\n"), placed, diagrams, missing, bad: scan.badLines.length, sources, added };
 }
@@ -1034,6 +1125,30 @@ export const pictureShortfallToken = (placed: number, minimum: number): string =
  * shortfall: the chapter is needs-review (run it again later), without a rewrite of its text.
  */
 export const PICTURE_LIMITED_TOKEN = "images:limited";
+/** The issue token of an atlas chapter whose pictures are not in the arranged order (the author kept the wrong order of its markers on its last try). */
+export const PICTURE_ORDER_TOKEN = "images:order";
+/**
+ * Whether the placed pictures stand in another order than their slot numbers (an atlas chapter's slots are numbered in the arranged order),
+ * by the first line each placed picture's address is on. A chapter with fewer than two placed pictures is never out of order.
+ */
+export function placedOrderWrong(body: string, record: SlotsRecord | undefined): boolean {
+  if (!record) return false;
+  const lines = body.split("\n");
+  const guarded = protectedLines(lines);
+  const lineOf = new Map<string, number>();
+  lines.forEach((line, at) => {
+    if (guarded[at]) return;
+    for (const m of line.matchAll(IMAGE_IN_LINE)) {
+      const hash = shortHash(m[1]);
+      if (!lineOf.has(hash)) lineOf.set(hash, at);
+    }
+  });
+  const positions = record.slots
+    .filter(item => item.state === "placed" && item.hash !== undefined)
+    .sort((a, b) => a.index - b.index)
+    .flatMap(item => (lineOf.has(item.hash as string) ? [lineOf.get(item.hash as string) as number] : []));
+  return positions.some((at, i) => i > 0 && at < positions[i - 1]);
+}
 /**
  * The issue token of the placed pictures the program's check found off their text (`images:off:2,3,8`). Every such picture is a
  * reason to look (Primary decision after the v5 run): the chapter is needs-review without a rewrite of its text.
@@ -1042,6 +1157,7 @@ export const pictureMismatchToken = (indexes: readonly number[]): string => `ima
 const SHORTFALL = /(?:^|\s)images:under:(\d+):(\d+)(?=\s|$)/;
 const CAPTION_LATIN = /(?:^|\s)captions:latin(?=\s|$)/;
 const LIMITED = /(?:^|\s)images:limited(?=\s|$)/;
+const ORDER = /(?:^|\s)images:order(?=\s|$)/;
 /** The needs-review token of a card whose cover may not fit it (`coverOffToken` in cover.ts, which imports this file, so the word is written here too; a test keeps them equal). */
 const COVER_OFF = /(?:^|\s)cover:off(?=\s|$)/;
 const OFF = /(?:^|\s)images:off:(\d+(?:,\d+)*)(?=\s|$)/;
@@ -1050,6 +1166,7 @@ export function splitPictureIssue(issue: string): {
   rest: string;
   shortfall?: { placed: number; minimum: number };
   limited?: true;
+  order?: true;
   off?: number[];
   captionLatin?: true;
   coverOff?: true;
@@ -1057,12 +1174,14 @@ export function splitPictureIssue(issue: string): {
   const m = SHORTFALL.exec(issue);
   const o = OFF.exec(issue);
   const limited = LIMITED.test(issue);
+  const order = ORDER.test(issue);
   const latin = CAPTION_LATIN.test(issue);
   const coverOff = COVER_OFF.test(issue);
-  if (!m && !o && !limited && !latin && !coverOff) return { rest: issue };
+  if (!m && !o && !limited && !order && !latin && !coverOff) return { rest: issue };
   const rest = issue
     .replace(SHORTFALL, "")
     .replace(LIMITED, "")
+    .replace(ORDER, "")
     .replace(OFF, "")
     .replace(CAPTION_LATIN, "")
     .replace(COVER_OFF, "")
@@ -1072,6 +1191,7 @@ export function splitPictureIssue(issue: string): {
     rest,
     ...(m ? { shortfall: { placed: Number(m[1]), minimum: Number(m[2]) } } : {}),
     ...(limited ? { limited: true as const } : {}),
+    ...(order ? { order: true as const } : {}),
     ...(o ? { off: o[1].split(",").map(Number) } : {}),
     ...(latin ? { captionLatin: true as const } : {}),
     ...(coverOff ? { coverOff: true as const } : {})
@@ -1097,8 +1217,11 @@ export function slotGate(chapters: readonly { planned: number; record?: SlotsRec
   const marked = withSlots.reduce(
     (sum, chapter) =>
       sum +
-      (chapter.record?.slots.filter(item => item.reasonCode !== "author_omitted" && item.reasonCode !== "bad_marker")
-        .length ?? 0),
+      // Record entries beyond the plan (the slots Commons' limit kept an atlas search from asking) never had a marker.
+      (chapter.record?.slots.filter(
+        item =>
+          item.index <= chapter.planned && item.reasonCode !== "author_omitted" && item.reasonCode !== "bad_marker"
+      ).length ?? 0),
     0
   );
   return {

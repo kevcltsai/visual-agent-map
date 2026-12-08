@@ -874,6 +874,39 @@ export function chapterBody(detail: string): string {
   return lines.join("\n").replace(/\s+$/, "");
 }
 
+/** The line where the chapter text ends: the first system section, the picture section or the first hidden callout (the end when none). */
+function chapterTextEnd(lines: string[]): number {
+  const fenced = fencedLines(lines);
+  return Math.min(
+    findSection(lines, fenced, text => isSystemSection(text))?.at ?? lines.length,
+    findImageSection(lines)?.at ?? lines.length,
+    hiddenRanges(lines, fenced)[0]?.start ?? lines.length
+  );
+}
+
+/**
+ * Whether the chapter text of a Detail is one block that {@link replaceChapterBody} can replace without losing or repeating a line:
+ * what {@link chapterBody} reads is exactly what stands before the first system section, picture section or hidden callout. A system
+ * heading (Sources, Open questions) or a hidden callout in the middle of the text makes it false: the lines after it are not "the end".
+ */
+export function chapterTextIsOneBlock(detail: string): boolean {
+  const lines = detail.split("\n");
+  return chapterBody(detail) === lines.slice(0, chapterTextEnd(lines)).join("\n").replace(/\s+$/, "");
+}
+
+/**
+ * A Detail with its chapter text replaced by `body`: the chapter text is everything before the first system section (Research notes,
+ * Update log, Sources, Open questions), the picture section or the first hidden callout. Everything from there on stays byte for byte,
+ * so the sources, the pictures section and the hidden records survive. A Detail with none of those is all chapter text.
+ */
+export function replaceChapterBody(detail: string, body: string): string {
+  const lines = detail.split("\n");
+  const at = chapterTextEnd(lines);
+  const head = body.replace(/\s+$/, "");
+  if (at >= lines.length) return `${head}${/\s+$/.exec(detail)?.[0] ?? ""}`;
+  return `${head ? `${head}\n\n` : ""}${lines.slice(at).join("\n")}`;
+}
+
 /**
  * The text of the reader-visible callouts of a Detail that {@link chapterBody} leaves out (a `[!note]`/`[!question]` box the author put
  * under the Sources section, live v6): not the pipeline's own `vam-*` callouts, not a box the chapter text already holds. The research-voice

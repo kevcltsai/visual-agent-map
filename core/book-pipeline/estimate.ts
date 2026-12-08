@@ -2,6 +2,7 @@ import { BOOK_TOKENS_PER_CALL, DEFAULT_BUDGET_LIMIT, MAX_AI_FIX_ROUNDS, MAX_AUTO
 
 export { BOOK_TOKENS_PER_CALL };
 import { PLAN_EDIT_MIN_CARDS } from "./machine";
+import { bookKindOf, bookKindProfile, type BookKind } from "./book-kind";
 
 /** Pictures of at most this many non-Wikimedia candidates are looked at per chapter (one AI call each). */
 export const LOOKS_PER_CHAPTER = 3;
@@ -25,7 +26,7 @@ export const BOOK_IMAGE_CALLS_PER_SEARCH = 2;
  * rounds of one fix and one more check. The picture looks ({@link LOOKS_PER_CHAPTER} a chapter at most, over both searches) are one call each, and a chapter
  * whose diagram-kind slots stay empty asks for diagrams once (counted even with diagrams off: still an upper bound). Failed-step retries are not in it (see {@link bookEstimatedCalls}).
  */
-export function bookChapterCalls(): {
+export function bookChapterCalls(kind?: BookKind): {
   plan: number;
   write: number;
   images: number;
@@ -33,8 +34,12 @@ export function bookChapterCalls(): {
   diagram: number;
   proof: number;
   aiProof: number;
+  /** The calls the kind adds (atlas: the contact sheet and the cover's own search; figures: the compose call, its re-ask and the check after each); present only when the kind adds some. */
+  kind?: number;
 } {
   const writes = 1 + MAX_AUTO_FIXES;
+  // bookKindOf: anything but a known kind (a `.map(bookEstimatedCalls)` index, an old value) is the illustrated book.
+  const extra = bookKindProfile(bookKindOf(kind)).extraCalls;
   return {
     plan: 1,
     write: writes,
@@ -42,7 +47,8 @@ export function bookChapterCalls(): {
     look: LOOKS_PER_CHAPTER,
     diagram: 1,
     proof: writes,
-    aiProof: 1 + 2 * MAX_AI_FIX_ROUNDS
+    aiProof: 1 + 2 * MAX_AI_FIX_ROUNDS,
+    ...(extra ? { kind: extra } : {})
   };
 }
 
@@ -61,10 +67,13 @@ export function bookWholeCalls(cards: number): number {
 }
 
 /** An upper bound of a run with no failed step: the whole-book layer, then every card's own calls. Retries are added by {@link bookEstimatedCalls}. */
-export function bookBaseCalls(cards: number): number {
+export function bookBaseCalls(cards: number, kind?: BookKind): number {
   const n = Math.max(0, Math.floor(cards));
-  const per = bookChapterCalls();
-  return bookWholeCalls(n) + n * (per.plan + per.write + per.images + per.look + per.diagram + per.proof + per.aiProof);
+  const per = bookChapterCalls(kind);
+  return (
+    bookWholeCalls(n) +
+    n * (per.plan + per.write + per.images + per.look + per.diagram + per.proof + per.aiProof + (per.kind ?? 0))
+  );
 }
 
 /** The share of the no-failure calls kept for failed-step retries: the one estimate (and the one token limit) already includes them. */
@@ -73,34 +82,34 @@ export const BOOK_RETRY_ALLOWANCE = 1.2;
 export const BOOK_CALL_CAP_FACTOR = 1.5;
 
 /** The estimate of a run in calls, failed-step retries included. */
-export function bookEstimatedCalls(cards: number): number {
-  return Math.ceil(bookBaseCalls(cards) * BOOK_RETRY_ALLOWANCE);
+export function bookEstimatedCalls(cards: number, kind?: BookKind): number {
+  return Math.ceil(bookBaseCalls(cards, kind) * BOOK_RETRY_ALLOWANCE);
 }
 
 /** The estimate in tokens: the estimated calls (retries included) at {@link BOOK_TOKENS_PER_CALL} each. */
-export function bookEstimatedTokens(cards: number): number {
-  return bookEstimatedCalls(cards) * BOOK_TOKENS_PER_CALL;
+export function bookEstimatedTokens(cards: number, kind?: BookKind): number {
+  return bookEstimatedCalls(cards, kind) * BOOK_TOKENS_PER_CALL;
 }
 
 /** The automatic token limit: the estimate itself (it already has the retries), but never below 10 million (a small book is not stopped early). */
-export function bookAutoTokenLimit(cards: number): number {
-  return Math.max(10_000_000, bookEstimatedTokens(cards));
+export function bookAutoTokenLimit(cards: number, kind?: BookKind): number {
+  return Math.max(10_000_000, bookEstimatedTokens(cards, kind));
 }
 
 /** The call cap of a run, internal only (the owner never sees or sets it): {@link BOOK_CALL_CAP_FACTOR} times the estimate, at least `minimum` (the "most AI calls in one automatic run" setting; {@link DEFAULT_BUDGET_LIMIT} without it). */
-export function bookCallCap(cards: number, minimum = DEFAULT_BUDGET_LIMIT): number {
-  return Math.max(minimum, Math.ceil(BOOK_CALL_CAP_FACTOR * bookEstimatedCalls(cards)));
+export function bookCallCap(cards: number, minimum = DEFAULT_BUDGET_LIMIT, kind?: BookKind): number {
+  return Math.max(minimum, Math.ceil(BOOK_CALL_CAP_FACTOR * bookEstimatedCalls(cards, kind)));
 }
 
 /**
  * The tokens it takes to write `chapters` more chapters (retries included) and, with `wholeBook`, the whole-book proofread after them: what the
  * budget bar offers to add. A chapter's own plan is already spent (every chapter is planned first), so it is left out.
  */
-export function bookFinishTokens(chapters: number, wholeBook: boolean): number {
+export function bookFinishTokens(chapters: number, wholeBook: boolean, kind?: BookKind): number {
   const n = Math.max(0, Math.floor(chapters));
-  const per = bookChapterCalls();
+  const per = bookChapterCalls(kind);
   const calls =
-    n * (per.write + per.images + per.look + per.diagram + per.proof + per.aiProof) +
+    n * (per.write + per.images + per.look + per.diagram + per.proof + per.aiProof + (per.kind ?? 0)) +
     (wholeBook ? 1 + 2 * MAX_AI_FIX_ROUNDS : 0);
   return Math.ceil(calls * BOOK_RETRY_ALLOWANCE) * BOOK_TOKENS_PER_CALL;
 }

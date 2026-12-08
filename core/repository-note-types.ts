@@ -1,6 +1,6 @@
 import type { NoteLanguage } from "../i18n";
 import type { ReasoningLevel, ResearchMode, VisualMode } from "../ai/types";
-import type { BookSettings, BookSourceCheck, PipelineFields } from "./book-pipeline/model";
+import type { BookKind, BookSettings, BookSourceCheck, PipelineFields } from "./book-pipeline/model";
 import type { HypothesisStrength, HypothesisLeaning, TopicKind } from "../note-values";
 import type { TopicColor, TopicStyle } from "../topic-colors";
 import type { TopicMarker } from "../topic-markers";
@@ -106,6 +106,8 @@ export interface Note extends PipelineFields {
   bookTokenLimit?: number;
   /** From root `book-reading-minutes` (10-600); absent = the book has no reading time (older books: the per-chapter length range). */
   bookReadingMinutes?: number;
+  /** From root `book-kind`; set only for "figures" or "atlas" (absent = illustrated, also for any unknown value). */
+  bookKind?: Exclude<BookKind, "illustrated">;
   /** From `topic-kind` frontmatter; set only for a hypothesis (absent = ordinary topic). */
   topicKind?: Exclude<TopicKind, "topic">;
   /** From `hypothesis-leaning`; set only for a hypothesis (missing or invalid reads as undecided). */

@@ -179,6 +179,9 @@ export function bookReadingMinutesFrontmatter(minutes: number | undefined): Reco
   return { "book-reading-minutes": minutes === undefined ? null : clampReadingMinutes(minutes) };
 }
 
+export type { BookKind } from "./book-kind";
+export { readBookKind, bookKindFrontmatter, bookKindOf } from "./book-kind";
+
 export type StepAttempts = Record<PipelineStep, number>;
 export interface PipelineBudget {
   /** AI calls started (an internal safety cap, never shown while a token limit exists). */
@@ -270,6 +273,8 @@ export interface BookPipelineData {
   planOpening?: string;
   /** The length plan (reading time first). Absent = an older run: the per-chapter length range and 3-6 points. */
   lengthPlan?: BookLengthPlan;
+  /** The kind of book, copied from the root's `book-kind` at start (never changed during a run). Absent = illustrated (today's order); any unknown value reads as illustrated (see `bookKindOf`). */
+  kind?: "figures" | "atlas";
   /** Cards that left `order` but stay on the map (and in `accepted`): left out by the editor, the program or the owner, or merged into another card. Absent = none. */
   leftOut?: BookLeftOut;
   /** The role the whole-book plan gave to each card it left out (their notes stay untouched while they are out); a card put back at the gate takes it, else `body`. */

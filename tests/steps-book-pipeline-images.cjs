@@ -2275,3 +2275,42 @@ test('look step: the verdict is parsed strictly, the caption is one capped plain
   assert.ok(!/SECRETPIXELS/.test(text));
   assert.match(text, /"shows":"water temperature"/);
 });
+
+const small = n => `https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/W${n}.jpg/250px-W${n}.jpg`;
+const largeOf = n => `https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/W${n}.jpg/1280px-W${n}.jpg`;
+const originalOf = n => `https://upload.wikimedia.org/wikipedia/commons/a/ab/W${n}.jpg`;
+const oneSlot = finder => ({ slots: 1, text: () => `${BODY}\n\n${mk(1)}\n\n尾。\n`, finder });
+
+test('probe addresses: a small Wikimedia thumbnail tries the 1280px one, then the original, then the address as given; any other address is tried alone', () => {
+  const { probeAddresses } = S.load('core/image-candidates.ts');
+  assert.deepEqual(plain(probeAddresses(small(1))), [largeOf(1), originalOf(1), small(1)]);
+  assert.deepEqual(plain(probeAddresses(largeOf(1))), [largeOf(1)]);
+  assert.deepEqual(plain(probeAddresses(originalOf(1))), [originalOf(1)]);
+  assert.deepEqual(plain(probeAddresses('https://example.com/a-250px-b.jpg')), ['https://example.com/a-250px-b.jpg']);
+  assert.equal(imageKey(small(1)), imageKey(largeOf(1)));
+  assert.equal(imageKey(small(1)), imageKey(originalOf(1)));
+});
+
+test('slots: a 250px Wikimedia thumbnail is probed and placed as the 1280px picture; one probe, no extra for a large one', async () => {
+  const r = await picRig({ ...oneSlot(() => found({ 1: [cand(1, { url: small(1) })] })) });
+  await run(r);
+  assert.deepEqual(plain(r.stat.probes), [largeOf(1)]);
+  assert.ok((await r.note(0)).detail.includes(largeOf(1)));
+  const big = await picRig({ ...oneSlot(() => found({ 1: [cand(1)] })) });
+  await run(big);
+  assert.deepEqual(plain(big.stat.probes), [largeOf(1)]);
+});
+
+test('slots: a file narrower than 1280px (no 1280px rendering) is placed from the original, else from the address as given, the first that loads', async () => {
+  const r = await picRig({ ...oneSlot(() => found({ 1: [cand(1, { url: small(1) })] })), probe: async url => (url === largeOf(1) ? { ok: false, reason: '400' } : { ok: true }) });
+  await run(r);
+  assert.deepEqual(plain(r.stat.probes), [largeOf(1), originalOf(1)]);
+  assert.ok((await r.note(0)).detail.includes(originalOf(1)));
+  const given = await picRig({ ...oneSlot(() => found({ 1: [cand(1, { url: small(1) })] })), probe: async url => (url === small(1) ? { ok: true } : { ok: false, reason: '400' }) });
+  await run(given);
+  assert.deepEqual(plain(given.stat.probes), [largeOf(1), originalOf(1), small(1)]);
+  assert.ok((await given.note(0)).detail.includes(small(1)));
+  const none = await picRig({ ...oneSlot(() => found({ 1: [cand(1, { url: small(1) })] })), probe: async () => ({ ok: false, reason: 'x' }) });
+  await run(none);
+  assert.ok(!figures((await none.note(0)).detail).length);
+});

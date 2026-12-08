@@ -233,3 +233,26 @@ test('runBookAuthor: open source check appends the open-pages rule to the requir
   assert.equal(h.calls[3][3].requirements, `EXPAND\n\n${BOOK_OPEN_SOURCES_RULE}`);
   assert.deepEqual(h.calls.map(call => call[8].request.sourceCheck), ['summary', 'summary', 'open', 'open']);
 });
+
+test('figures wiring: production passes the compose port and the Mermaid parser port; the compose port goes through aiCalls', async () => {
+  const plugin = new Plugin({}, { id: 'vam', version: '0.0.0' });
+  const ports = plugin.bookPipelineRuns.ports;
+  assert.equal(typeof ports.composeFigures, 'function');
+  assert.equal(typeof ports.mermaidSyntax, 'function', 'a chart is never written without the parser');
+  let seen;
+  plugin.aiCalls.run = async (prepared, options, parse) => { seen = options; return parse('{"blocks":[]}'); };
+  const out = await ports.composeFigures({ language: 'en', model: 'm', reasoning: 'low', chapter: 'c', sections: [], points: [], mustKeep: [], slots: [], ceiling: 100, unit: 'words' }, { signal: new AbortController().signal });
+  assert.deepEqual(JSON.parse(JSON.stringify(out)), []);
+  assert.ok(seen, 'the call went through aiCalls');
+});
+
+test('figures wiring: production passes the check port; it goes through aiCalls with the model of the request (the proof model), text only, no content log', async () => {
+  const plugin = new Plugin({}, { id: 'vam', version: '0.0.0' });
+  const ports = plugin.bookPipelineRuns.ports;
+  assert.equal(typeof ports.checkFigures, 'function');
+  let seen;
+  plugin.aiCalls.run = async (prepared, options, parse) => { seen = options; return parse('{"checks":[{"id":1,"supported":true,"retells":false,"dangling":false,"missing":[],"reason":""}]}'); };
+  const out = await ports.checkFigures({ language: 'en', model: 'proof-m', reasoning: 'low', chapter: 'c', blocks: [{ id: 1, draft: 'd', title: 't', body: 'b', text: 'x' }], mustKeep: [] }, { signal: new AbortController().signal });
+  assert.deepEqual(JSON.parse(JSON.stringify(out)), [{ id: 1, supported: true, retells: false, dangling: false, missing: [], reason: '' }]);
+  assert.equal(seen.model, 'proof-m'); assert.equal(seen.noContentLog, true); assert.equal(seen.task.textOnly, true); assert.equal(seen.task.searchBudget, 0);
+});

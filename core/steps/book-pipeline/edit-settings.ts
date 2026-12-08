@@ -4,6 +4,7 @@ import {
   type BookSettings,
   type BookSourceCheck
 } from "../../book-pipeline/model";
+import { bookKindOf, type BookKind } from "../../book-pipeline/book-kind";
 import { clampReadingMinutes } from "../../book-pipeline/length-plan";
 import { singleLine } from "../../book-pipeline/text";
 import type { AdmissionContext } from "../../admission";
@@ -13,6 +14,7 @@ import { exactKeys, fail, languageInstruction, overBudget, parseJson, type BookS
 import { plainSuggestion } from "./suggest-settings";
 import { runPlanStep } from "./run";
 import template from "./edit-settings.md";
+import kindTemplate from "./edit-settings-kind.md";
 
 /** One earlier exchange of the start card's talk with the chief editor. */
 export interface EditSettingsTurn {
@@ -29,6 +31,8 @@ export interface EditSettingsRequest extends BookStepBase {
   tokenLimit?: number;
   /** The reading time (minutes) the card shows now; absent = not shown. */
   readingMinutes?: number;
+  /** The kind of book the card holds now, told to the editor as read-only context (it is chosen in the card, never by the editor); absent = illustrated. */
+  kind?: BookKind;
   turns: readonly EditSettingsTurn[];
 }
 export interface EditSettingsResult {
@@ -156,6 +160,11 @@ export const editSettingsStep: StepDefinition<EditSettingsRequest, EditSettingsR
       sourceCheck: request.sourceCheck ?? "summary",
       tokenLimit: request.tokenLimit === undefined ? "auto" : String(Math.round(request.tokenLimit / TOKENS_PER_WAN)),
       readingMinutes: request.readingMinutes === undefined ? "not shown" : String(request.readingMinutes),
+      // An illustrated book (the default) adds nothing to the prompt. For the others the kind is the owner's choice in the card: the settings must not name or change it.
+      kindNote:
+        bookKindOf(request.kind) === "illustrated"
+          ? ""
+          : `\n\n${renderTemplate(kindTemplate, { kind: bookKindOf(request.kind) })}`,
       turns: JSON.stringify(
         request.turns.slice(-EDIT_MAX_TURNS).map(turn => ({
           owner: cap(turn.owner, EDIT_MESSAGE_CHARS),

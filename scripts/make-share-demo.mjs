@@ -1,6 +1,7 @@
 // Writes a demo share file from a fixture payload, with no Obsidian: the same renderShareHtml the plugin uses.
 // Usage: node scripts/make-share-demo.mjs --out <file.html> [--lang en|zh-TW|zh-CN] [--payload <payload.json>]
 //        [--book read|map]   (marks the payload as an illustrated book that opens on the reading page or the mind map)
+//        [--kind figures|atlas]   (with --ebook: the book's kind, as the exporter writes it for a 圖解書 or 圖集 run)
 //        [--ebook]   (writes the ebook file instead: the payload projected by toEbookPayload, rendered by renderEbookHtml)
 //        [--translate en,ja,zh-TW --content-language fr [--default-language ja]]
 // With --translate the demo adds fake translations (each text prefixed "[<language>] ") through attachTranslations, to try
@@ -91,7 +92,7 @@ if (translate.length) {
 }
 const ebook = args.includes("--ebook");
 const html = ebook
-  ? renderEbookHtml(toEbookPayload(shared), ebookViewerUiFor(lang))
+  ? renderEbookHtml(toEbookPayload(shared, undefined, option("kind", undefined)), ebookViewerUiFor(lang))
   : renderShareHtml(shared, shareViewerUiFor(lang));
 mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
 writeFileSync(out, html);

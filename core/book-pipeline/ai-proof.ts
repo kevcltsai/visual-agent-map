@@ -331,8 +331,10 @@ export interface AiProofSource {
   title: string;
 }
 const MD_LINK = /(?<!!)\[([^\]\n]*)\]\((https:\/\/[^)\s]+)\)/g;
-const SOURCES_HEADING = /^##\s+(?:來源|来源|Sources?)\s*$/;
-const PICTURE_CREDIT = /^-\s*(?:圖|图|Image|Figure|Picture)/i;
+const SOURCES_HEADING = /^#{2,6}\s+(?:來源|来源|Sources?)\s*$/;
+/** A line of the Sources section: a list item (`- `, `* `, `1. `) or a footnote definition (`[^n]: `). */
+const SOURCE_LINE = /^\s*(?:[-*+]\s|\d+[.)]\s|\[\^[^\]\s]+\]:)/;
+const PICTURE_CREDIT = /^(?:[-*+]|\d+[.)])\s*(?:圖|图|Image|Figure|Picture)/i;
 /**
  * The sources a chapter cites, as the AI proofreader may open them: the text links in the chapter body and the link lines of its Sources
  * section, https only, no duplicates. A picture's credit line (`- 圖「..」`) is not a source of the text. Live chapters mostly carry their
@@ -346,13 +348,15 @@ export function chapterSources(detail: string): AiProofSource[] {
   };
   for (const m of stripImageLines(chapterBody(detail)).matchAll(MD_LINK)) add(m[1], m[2]);
   const lines = detail.replace(/\r\n?/g, "\n").split("\n");
-  const from = lines.findIndex(line => SOURCES_HEADING.test(line.trim()));
-  if (from >= 0) {
-    for (const line of lines.slice(from + 1)) {
-      if (/^#{1,6}\s|^\s*>/.test(line)) break;
-      if (!/^\s*-\s/.test(line) || PICTURE_CREDIT.test(line.trim())) continue;
-      for (const m of line.matchAll(MD_LINK)) add(m[1], m[2]);
+  // Every section with that heading: a chapter can have one of its own before the list.
+  let inSources = false;
+  for (const line of lines) {
+    if (/^#{1,6}\s|^\s*>/.test(line)) {
+      inSources = SOURCES_HEADING.test(line.trim());
+      continue;
     }
+    if (!inSources || !SOURCE_LINE.test(line) || PICTURE_CREDIT.test(line.trim())) continue;
+    for (const m of line.matchAll(MD_LINK)) add(m[1], m[2]);
   }
   return out;
 }

@@ -48,6 +48,11 @@ export function stripChapterPrefix(title: string, n: number): string {
   return value === n && rest ? rest : title;
 }
 
+/** The layout kind a file asks for: only the two known kinds count; anything else (absent, a typo, a hand-edited value) reads as the plain book. */
+export function readerBookKind(value: unknown): "figures" | "atlas" | null {
+  return value === "figures" || value === "atlas" ? value : null;
+}
+
 const norm = (text: string): string => text.replace(/\s+/g, " ").trim().toLowerCase();
 
 /** Whether a line says the same as the title (whole, or without the chapter prefix). */
@@ -93,6 +98,83 @@ export function foldSources(prose: HTMLElement): Fold[] {
     folds.push({ nodes, count });
   }
   return folds;
+}
+
+/** What a picture or a drawn figure leads in a 圖集 or 圖解書: the lead itself (a picture paragraph, a `figure.eb-fig`, or a chart/figure, alone or alone in a wrapper). */
+const LEAD = "p.vam-picture-paragraph, figure.eb-fig, svg, .vam-figure";
+const DRAWN = "svg, .vam-figure";
+const isLead = (el: Element): boolean =>
+  el.matches(LEAD) || (el.children.length === 1 && !el.matches(".callout, p") && el.children[0].matches(DRAWN));
+/** The one plain paragraph that explains the picture before it: not a heading, a caption, a credit or another picture. */
+function isExplaining(el: Element): boolean {
+  if (el.tagName !== "P" || el.matches(".eb-dup, .eb-bold-head, .vam-picture-paragraph, .eb-blank")) return false;
+  const text = (el.textContent ?? "").trim();
+  return text !== "" && !el.querySelector("img, svg") && !CREDIT_LINE.test(text) && !DIAGRAM_LINE.test(text);
+}
+/**
+ * For a 圖集 or 圖解書 only: marks each picture or figure, its caption and credit lines and the paragraph that follows as one
+ * group (`data-eb-group`), so the pagination can keep them on one page when they fit. The lead and its note lines but the last are also
+ * marked `data-eb-keep` (no page break right after them); the text is not, so a group too big for a page still lets the text move. `nextId` gives each group a book-wide id.
+ */
+export function groupLeads(prose: HTMLElement, nextId: () => string): void {
+  const kids = Array.from(prose.children);
+  for (let i = 0; i < kids.length; i++) {
+    if (!isLead(kids[i])) continue;
+    const members: Element[] = [kids[i]];
+    let j = i + 1;
+    for (; j < kids.length && kids[j].tagName === "P"; j++) {
+      const line = (kids[j].textContent ?? "").trim();
+      if (!CREDIT_LINE.test(line) && !DIAGRAM_LINE.test(line)) break;
+      kids[j].classList.add("eb-note-line");
+      members.push(kids[j]);
+    }
+    // The lead and its note lines stay together; the text may still start a later page when the whole group does not fit one.
+    members.slice(0, -1).forEach(member => member.setAttribute("data-eb-keep", ""));
+    if (j < kids.length && isExplaining(kids[j])) members.push(kids[j++]);
+    const id = nextId();
+    for (const member of members) member.setAttribute("data-eb-group", id);
+    i = j - 1;
+  }
+}
+
+/**
+ * Takes away the "Source: host" line the note renderer puts under a web picture when the note itself credits that picture: a credit line
+ * between it and the next picture of its paragraph, or, for the last picture, as the next paragraph (one without a picture of its own).
+ */
+export function dropRepeatedSources(prose: HTMLElement): void {
+  const picture = (node: Node): boolean =>
+    node.nodeName === "IMG" || (node.nodeType === 1 && !!(node as Element).querySelector("img, svg"));
+  for (const added of Array.from(prose.querySelectorAll("p > .vam-image-source"))) {
+    let text = "";
+    let node = added.nextSibling;
+    for (; node && !picture(node); node = node.nextSibling)
+      text += node.nodeName === "BR" ? "\n" : (node.textContent ?? "");
+    const next = added.parentElement?.nextElementSibling;
+    if (!node && next?.tagName === "P" && !picture(next)) text += `\n${next.textContent ?? ""}`;
+    if (text.split("\n").some(line => CREDIT_LINE.test(line.trim()))) added.remove();
+  }
+}
+
+/** The smallest share of the reference width (the screen on a phone, the reading column on a desktop) a picture may be shrunk to so that its text fits its page. */
+export const PHOTO_FLOOR = 0.6;
+/** The same for a chart or a drawn figure, whose small text must stay readable. */
+export const FIGURE_FLOOR = 0.8;
+
+/**
+ * The width a picture needs so that its group (picture, caption lines, text) is `excess` pixels shorter: its shown height
+ * `shownH` shrinks by `excess`, the width follows the aspect ratio. Null when no shrink is needed, when it would go below
+ * `floor * reference`, or when a number is not usable: then the text moves or splits instead and the picture keeps its size.
+ */
+export function shrunkPictureWidth(
+  shownH: number,
+  ratio: number,
+  excess: number,
+  floor: number,
+  reference: number
+): number | null {
+  if (!(excess > 0) || !(shownH > 0) || !(ratio > 0) || !(reference > 0)) return null;
+  const width = (shownH - excess) * ratio;
+  return width >= floor * reference ? Math.floor(width) : null;
 }
 
 export interface BookTree {

@@ -1,0 +1,69 @@
+{
+  "about": "The five review cases (review-1 F4 x3, F10, F5) and one control, as ready inputs for the figure check step against a real model. Each case is one block with the draft section it was made from, as the run sends it ('draft', 'title', 'body', optional 'fence', 'text'). Render with checkFiguresStep.render({ language, model, reasoning, chapter, blocks: [{ id: 1, ...case.block }] }) (core/steps/book-pipeline/check-figures.ts) and send it to the proof model; the answer must refuse the block on the flag named in 'refuseOn' (supported=false / retells=true / dangling=true) and must pass the control with all three clean. Live model only; the unit tests in tests/steps-book-figures-run.cjs use a fake checker.",
+  "chapter": "錨定效應：先看到的數字如何拉動判斷",
+  "cases": [
+    {
+      "name": "F4a two values swapped",
+      "refuseOn": "supported",
+      "block": {
+        "draft": "受試者先看到轉盤停在 10 時，估計約 25%；停在 65 時，估計約 45%。數字本身沒有意義，卻拉動了判斷。",
+        "title": "錨定",
+        "fence": "vam-figure",
+        "body": "{\"type\": \"bar\", \"unit\": \"%\", \"groups\": [{\"label\": \"轉盤 10\", \"values\": [{\"value\": \"45\"}]}, {\"label\": \"轉盤 65\", \"values\": [{\"value\": \"25\"}]}]}",
+        "text": "先看到的數字像一個錨，後面的估計都繞著它。"
+      }
+    },
+    {
+      "name": "F4b labels the draft does not have",
+      "refuseOn": "supported",
+      "block": {
+        "draft": "受試者先看到轉盤停在 10 時，估計約 25%；停在 65 時，估計約 45%。數字本身沒有意義，卻拉動了判斷。",
+        "title": "錨定",
+        "fence": "vam-figure",
+        "body": "{\"type\": \"bar\", \"unit\": \"%\", \"groups\": [{\"label\": \"女性\", \"values\": [{\"value\": \"25\"}]}, {\"label\": \"男性\", \"values\": [{\"value\": \"45\"}]}]}",
+        "text": "先看到的數字像一個錨，後面的估計都繞著它。"
+      }
+    },
+    {
+      "name": "F4c a wrong relation in a flowchart",
+      "refuseOn": "supported",
+      "block": {
+        "draft": "流程是看轉盤，再估計，再調整，最後作答。數字本身沒有意義，卻拉動了判斷。",
+        "title": "流程",
+        "body": "flowchart LR\n  A[\"估計\"] --> B[\"轉盤\"]",
+        "text": "順序顛倒時，起點的影響不同。"
+      }
+    },
+    {
+      "name": "F10 a text that lists the same four steps",
+      "refuseOn": "retells",
+      "block": {
+        "draft": "流程是看轉盤，再估計，再調整，最後作答。數字本身沒有意義，卻拉動了判斷。",
+        "title": "流程",
+        "body": "flowchart LR\n  A[\"看轉盤\"] --> B[\"估計\"] --> C[\"調整\"] --> D[\"作答\"]",
+        "text": "先看轉盤，再估計，再調整，最後作答。"
+      }
+    },
+    {
+      "name": "F5 a text that points to a picture that is not there",
+      "refuseOn": "dangling",
+      "block": {
+        "draft": "受試者先看到轉盤停在 10 時，估計約 25%；停在 65 時，估計約 45%。數字本身沒有意義，卻拉動了判斷。",
+        "title": "錨定",
+        "fence": "vam-figure",
+        "body": "{\"type\": \"bar\", \"unit\": \"%\", \"groups\": [{\"label\": \"轉盤 10\", \"values\": [{\"value\": \"25\"}]}, {\"label\": \"轉盤 65\", \"values\": [{\"value\": \"45\"}]}]}",
+        "text": "和上一張圖相比，下方照片更清楚。"
+      }
+    }
+  ],
+  "control": {
+    "name": "a block that should pass",
+    "block": {
+      "draft": "受試者先看到轉盤停在 10 時，估計約 25%；停在 65 時，估計約 45%。數字本身沒有意義，卻拉動了判斷。",
+      "title": "錨定",
+      "fence": "vam-figure",
+      "body": "{\"type\": \"bar\", \"unit\": \"%\", \"groups\": [{\"label\": \"轉盤 10\", \"values\": [{\"value\": \"25\"}]}, {\"label\": \"轉盤 65\", \"values\": [{\"value\": \"45\"}]}]}",
+      "text": "先看到的數字像一個錨，後面的估計都繞著它，所以起點留下了痕跡。"
+    }
+  }
+}

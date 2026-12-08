@@ -13,6 +13,7 @@ const bundle = loadSource(`
 export { default as Plugin } from "./main";
 export { BookStartModal, BOOK_EDIT_TIMEOUT_MS } from "./experiences/visual-map/book-pipeline-start-modal";
 export { VisualAgentMapView } from "./experiences/visual-map/view";
+export { editSettingsStep } from "./core/steps/book-pipeline/edit-settings";
 export { setUiLanguage } from "./i18n";
 `, { obsidian: { ...support.obsidian, Modal: dom.makeModal(), Notice: dom.makeNotice([]), Component: class {}, MarkdownRenderChild: class {} } }, { createFragment: dom.createFragment, requestAnimationFrame: () => 1, cancelAnimationFrame() {}, Option: OptionStub, window: { setTimeout: (fn, ms) => (ms === bundle.BOOK_EDIT_TIMEOUT_MS && timers.hold ? (timers.held.push(fn), 99) : setTimeout(fn, ms)), clearTimeout, setInterval, clearInterval } });
 
@@ -56,4 +57,32 @@ test('chat timeout: the 60 s timer aborts the call, adds exactly one failure lin
     assert.equal(goal.value, '原本的目標', 'the fields are unchanged');
     assert.equal(byCls(modal, 'vam-book-start-edited').length, 0);
   } finally { timers.hold = false; modal.close(); }
+});
+
+test('chat kind: the editor is told the kind as read-only context; an illustrated book (or none) renders the prompt exactly as before; no new output field', async () => {
+  const base = { language: 'en', message: 'Make it lively', settings: { reader: 'adults' }, turns: [] };
+  const plain = bundle.editSettingsStep.render(base);
+  assert.equal(bundle.editSettingsStep.render({ ...base, kind: 'illustrated' }), plain, 'illustrated adds nothing');
+  assert.doesNotMatch(plain, /Kind of book/);
+  for (const kind of ['figures', 'atlas']) {
+    const text = bundle.editSettingsStep.render({ ...base, kind });
+    assert.ok(text.startsWith(plain.slice(0, plain.indexOf('Earlier turns'))));
+    assert.match(text, new RegExp(`Kind of book \\(chosen by the owner in the card; read-only context\\): ${kind}\\.`));
+    assert.match(text, /do not change it, do not write the kind of book[^.]*into style or any other setting/);
+    assert.equal(text.replace(/\n\nKind of book[^\n]*/, ''), plain, 'the note is the only difference');
+  }
+  assert.equal(bundle.editSettingsStep.render({ ...base, kind: 'bogus' }), plain, 'an unknown value reads as illustrated');
+  assert.deepEqual(Object.keys(bundle.editSettingsStep.schema.properties.changes.properties), ['reader', 'goal', 'angle', 'tone', 'length', 'style', 'sourceCheck', 'tokenLimit', 'readingMinutes'], 'no field for the kind');
+});
+
+test('chat kind: the plugin passes the card\'s kind on to the step (and only a known non-default kind)', async () => {
+  const prompts = [];
+  const run = async kind => {
+    const self = { settings: { ...support.DEFAULT_SETTINGS, language: 'en' }, aiCalls: { run: async prepared => { prompts.push(JSON.stringify(prepared)); return { reply: 'ok', changes: {} }; } }, currentModelChoice: () => ({ reasoning: 'low' }) };
+    await bundle.Plugin.prototype.editBookSettings.call(self, { mapPath: MAP, model: 'claude:opus', message: 'hi', settings: {}, turns: [], ...(kind ? { kind } : {}) }, new AbortController().signal);
+    return prompts.at(-1);
+  };
+  assert.match(await run('atlas'), /read-only context\\?\): atlas/);
+  assert.doesNotMatch(await run('illustrated'), /Kind of book/);
+  assert.doesNotMatch(await run(undefined), /Kind of book/);
 });

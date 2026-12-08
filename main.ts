@@ -68,6 +68,7 @@ import {
 import type { EditorView } from "@codemirror/view";
 import { countNotes } from "./core/book-pipeline/book-notes";
 import { effectiveOrder, readBookPipeline } from "./core/book-pipeline/model";
+import type { BookKind } from "./core/book-pipeline/book-kind";
 import { repairChapterPaths } from "./core/book-pipeline/repair-chapters";
 import { giveUpV2Book } from "./experiences/visual-map/book-v2";
 import { runPlanStep } from "./core/steps/book-pipeline/run";
@@ -77,6 +78,10 @@ import { downloadPicture, runImageFitCheck } from "./core/steps/book-pipeline/im
 import { runImageSuitability, type ImageLook, type ImageSuitabilityRequest } from "./core/steps/image-suitability/step";
 import { createPictureFetch } from "./experiences/visual-map/picture-transport";
 import { runDrawDiagrams } from "./core/steps/book-pipeline/draw-diagrams";
+import { runArrangePictures } from "./core/steps/book-pipeline/arrange-pictures";
+import { runComposeFigures } from "./core/steps/book-pipeline/compose-figures";
+import { runCheckFigures } from "./core/steps/book-pipeline/check-figures";
+import { drawContactSheet } from "./ui/contact-sheet";
 import { runAiBookProof, runAiProof } from "./core/steps/book-pipeline/ai-proof";
 import { runAiFix } from "./core/steps/book-pipeline/ai-fix";
 import { runChapterRead } from "./core/steps/book-pipeline/chapter-read";
@@ -1021,6 +1026,13 @@ export default class VisualAgentMapPlugin extends Plugin {
         return undefined;
       }
     },
+    // An atlas chapter: the numbered contact sheet is drawn in memory, and one call puts its pictures in order (no kind chosen: never called).
+    contactSheet: (images, signal) => drawContactSheet(images, signal),
+    arrangePictures: (request, run) => runArrangePictures(this.aiCalls, request, run),
+    // A figure book's chapter: one call turns the author's draft into figure blocks (the run checks every one; no kind chosen: never called).
+    composeFigures: (request, run) => runComposeFigures(this.aiCalls, request, run),
+    // The proof model checks each composed block against its draft section before the draft is replaced (no kind chosen: never called).
+    checkFigures: (request, run) => runCheckFigures(this.aiCalls, request, run),
     drawDiagrams: (request, run) => runDrawDiagrams(this.aiCalls, request, run),
     findImagesOn: () => this.settings.mapChatFindImages,
     diagramsOn: () => this.settings.addDiagramsAfterResearch,
@@ -1170,6 +1182,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       sourceCheck: note.bookSourceCheck ?? "summary",
       ...(note.bookTokenLimit !== undefined ? { tokenLimit: note.bookTokenLimit } : {}),
       ...(note.bookReadingMinutes !== undefined ? { readingMinutes: note.bookReadingMinutes } : {}),
+      ...(note.bookKind ? { bookKind: note.bookKind } : {}),
       fields: {
         ...(note.pipelineStage ? { pipelineStage: note.pipelineStage } : {}),
         ...(note.bookRole ? { bookRole: note.bookRole } : {}),
@@ -2713,6 +2726,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       sourceCheck?: BookSourceCheck;
       tokenLimit?: number;
       readingMinutes?: number;
+      kind?: BookKind;
       turns: { owner: string; editor: string }[];
     },
     signal: AbortSignal
@@ -2729,6 +2743,7 @@ export default class VisualAgentMapPlugin extends Plugin {
         ...(input.sourceCheck ? { sourceCheck: input.sourceCheck } : {}),
         ...(input.tokenLimit !== undefined ? { tokenLimit: input.tokenLimit } : {}),
         ...(input.readingMinutes !== undefined ? { readingMinutes: input.readingMinutes } : {}),
+        ...(input.kind ? { kind: input.kind } : {}),
         turns: input.turns
       },
       { signal }

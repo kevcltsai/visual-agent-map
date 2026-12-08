@@ -6,6 +6,7 @@
  */
 import { translateNote, type ContentLanguage } from "../../i18n";
 import type { BookRole } from "./model";
+import type { BookKind } from "./book-kind";
 import type { ChecklistItem } from "./plan-text";
 import { BOOK_CHECK_IDS, proofVerdict, type ProofResult } from "./proof";
 
@@ -34,14 +35,19 @@ export const BOOK_CHECKS: readonly ChecklistItem[] = [
  * that leaves a point out is unmet, and its note names the missing points. The plan's own checklist and the proof key do not carry it,
  * so a stored proof stays valid. The headings are the plan's data (JSON strings), never instructions.
  */
-export const pointsCheck = (points: readonly string[]): ChecklistItem => ({
+export const pointsCheck = (points: readonly string[], kind?: BookKind): ChecklistItem => ({
   id: BOOK_CHECK_IDS.points,
   type: "structure",
-  text: `Each planned heading of this chapter is explained in its own words, not only mentioned in passing (a short chapter that explains every one is complete; say which ones are missing, if any). Planned headings (JSON strings): ${JSON.stringify(points.map(point => point.replace(/\s+/g, " ").trim().slice(0, 80)))}`
+  text: `Each planned heading of this chapter is explained ${kind === "figures" ? "by its text together with its figures" : "in its own words"}, not only mentioned in passing (a short chapter that explains every one is complete; say which ones are missing, if any). Planned headings (JSON strings): ${JSON.stringify(points.map(point => point.replace(/\s+/g, " ").trim().slice(0, 80)))}`
 });
 /** The whole-book items for one card's proofread: the fixed three, plus the planned-headings item when the card has points (only the preface, by its place in the book, and an older card without points get none). */
-export const bookChecksFor = (points: readonly string[] | undefined, isPreface?: boolean): readonly ChecklistItem[] =>
-  points?.length && !isPreface ? [...BOOK_CHECKS, pointsCheck(points)] : BOOK_CHECKS;
+export const bookChecksFor = (
+  points: readonly string[] | undefined,
+  isPreface?: boolean,
+  /** The kind of a card that carries text: an atlas has no planned-headings item (its pictures carry the points), a figure book words it for text with figures. Absent = as always. */
+  kind?: BookKind
+): readonly ChecklistItem[] =>
+  points?.length && !isPreface && kind !== "atlas" ? [...BOOK_CHECKS, pointsCheck(points, kind)] : BOOK_CHECKS;
 
 /** Research-voice phrases (Traditional and Simplified Chinese, English); matched case-insensitively in the chapter text. */
 export const RESEARCH_VOICE_PHRASES: readonly string[] = [

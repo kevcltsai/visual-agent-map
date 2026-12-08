@@ -466,6 +466,21 @@
       "language": "zh-CN",
       "schema": true
     },
+    "book-edit-settings-kind.en": {
+      "builder": "core/steps/book-pipeline/edit-settings.ts editSettingsStep",
+      "language": "en",
+      "schema": true
+    },
+    "book-edit-settings-kind.zh": {
+      "builder": "core/steps/book-pipeline/edit-settings.ts editSettingsStep",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "book-edit-settings-kind.zh-CN": {
+      "builder": "core/steps/book-pipeline/edit-settings.ts editSettingsStep",
+      "language": "zh-CN",
+      "schema": true
+    },
     "book-edit-settings.en": {
       "builder": "core/steps/book-pipeline/edit-settings.ts editSettingsStep",
       "language": "en",

@@ -169,11 +169,14 @@ import {
   bookTokenLimitFrontmatter,
   readBookTokenLimit,
   bookReadingMinutesFrontmatter,
+  bookKindFrontmatter,
+  readBookKind,
   readBookReadingMinutes,
   readBookSourceCheck,
   pipelineFrontmatter,
   readBookSettings,
   readPipelineFields,
+  type BookKind,
   type BookRole,
   type BookSettingsPatch,
   type BookSourceCheck,
@@ -1026,6 +1029,7 @@ export class Repository {
       ...(readBookSourceCheck(fm) === "open" ? { bookSourceCheck: "open" as const } : {}),
       ...(readBookTokenLimit(fm) !== undefined ? { bookTokenLimit: readBookTokenLimit(fm) } : {}),
       ...(readBookReadingMinutes(fm) !== undefined ? { bookReadingMinutes: readBookReadingMinutes(fm) } : {}),
+      ...(readBookKind(fm) !== "illustrated" ? { bookKind: readBookKind(fm) as "figures" | "atlas" } : {}),
       ...(topicKind !== "topic" ? { topicKind } : {}),
       ...(topicKind === "hypothesis"
         ? { hypothesisLeaning: readHypothesisLeaning(fm), hypothesisStrength: readHypothesisStrength(fm) }
@@ -1841,6 +1845,11 @@ export class Repository {
     await this.app.vault.process(this.file(path), content =>
       setFrontmatterKeys(content, bookReadingMinutesFrontmatter(minutes))
     );
+  }
+
+  /** Sets or removes the root topic's `book-kind` only (illustrated removes the key). */
+  async writeBookKind(path: string, kind: BookKind): Promise<void> {
+    await this.app.vault.process(this.file(path), content => setFrontmatterKeys(content, bookKindFrontmatter(kind)));
   }
 
   /**

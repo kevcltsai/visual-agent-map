@@ -157,3 +157,57 @@ test('with `shown`, a quote the model was not shown (or sees twice) is refused a
   assert.equal(run([edit('P1', S1, '改')], { shown: S1 }, text).applied, 1);
   assert.equal(run([edit('P1', S1, '改')], { shown: `${S1}${S1}` }, text).applied, 0);
 });
+
+// Book kinds P4: a figure book's chapter holds drawn figures (a fence and its caption line); `figures: true` keeps them byte for byte.
+const FIG_TEXT = ['### 轉盤實驗', '', '先看到的數字像一個錨。', '', '```mermaid', 'pie title 錨', '  "轉盤 10" : 25', '```', '', '示意圖｜錨定（依本章資料整理，非史料原圖）', '', '調整不足，所以起點留下痕跡。'].join('\n');
+const figRun = (edits, guard) => run(edits, guard, FIG_TEXT);
+
+test('figures guard: an edit of a figure caption or of a line inside its fence is refused with figures:true; without it the same edit applies (other books are unchanged)', () => {
+  for (const [quote, replacement] of [['示意圖｜錨定（依本章資料整理，非史料原圖）', '示意圖｜錨定（改）（依本章資料整理，非史料原圖）'], ['  "轉盤 10" : 25', '  "轉盤 10" : 26']]) {
+    const guarded = figRun([edit('P1', quote, replacement)], { figures: true });
+    assert.deepEqual(plain(guarded.outcomes), [{ id: 'P1', applied: false, reason: 'fix_refused_picture' }], quote); assert.equal(guarded.text, FIG_TEXT);
+    const open = figRun([edit('P1', quote, replacement)]);
+    assert.equal(open.applied, 1, 'without the flag: ' + quote); assert.ok(open.text.includes(replacement));
+  }
+});
+
+test('figures guard: an edit of the prose beside a figure still applies with figures:true; the fence and caption stay byte for byte', () => {
+  const r = figRun([edit('P1', '調整不足，所以起點留下痕跡。', '調整往往不足，所以起點留下痕跡。')], { figures: true });
+  assert.equal(r.applied, 1);
+  assert.equal(r.text, FIG_TEXT.replace('調整不足', '調整往往不足'));
+  assert.equal(fix.figureTokens(r.text), fix.figureTokens(FIG_TEXT));
+});
+
+test('figures guard: an edit whose quote swallows a whole fence cannot drop it (the figure tokens differ)', () => {
+  const quote = FIG_TEXT.slice(FIG_TEXT.indexOf('先看到'), FIG_TEXT.indexOf('調整不足'));
+  const r = figRun([edit('P1', quote, '先看到的數字像一個錨。')], { figures: true });
+  assert.equal(r.outcomes[0].reason, 'fix_refused_picture'); assert.equal(r.text, FIG_TEXT);
+  const open = figRun([edit('P1', quote, '先看到的數字像一個錨。')]);
+  assert.equal(open.applied, 1, 'without the flag the figure is dropped'); assert.equal(fix.figureTokens(open.text), JSON.stringify([[], []]));
+});
+
+// Atlas leaf: each picture keeps the text paragraph that followed its caption and credit lines, and the pictures keep their order.
+const P1 = 'https://upload.wikimedia.org/a1.jpg', P2 = 'https://upload.wikimedia.org/a2.jpg';
+const pic = (n, url) => `![圖${n}](${url})\n說明 ${n}\n來源：commons.wikimedia.org（[連結](https://commons.wikimedia.org/wiki/File:${n}.jpg)）`;
+const ATLAS = ['開頭。', pic(1, P1), '第一張的文字。', pic(2, P2), '第二張的文字。', '### 來源', '- https://example.com/a'].join('\n\n');
+
+test('atlas guard: the paragraph of a picture may be reworded, but not deleted (it would leave a picture with no text)', () => {
+  const ok = run([edit('P1', '第一張的文字。', '第一張的文字，改寫。')], { atlas: true }, ATLAS);
+  assert.equal(ok.applied, 1);
+  const cut = run([edit('P1', '第二張的文字。\n\n', '')], { atlas: true, cutOnly: true }, ATLAS);
+  assert.deepEqual(plain(cut.outcomes), [{ id: 'P1', applied: false, reason: 'fix_refused_picture' }]); assert.equal(cut.text, ATLAS);
+  const open = run([edit('P1', '第二張的文字。\n\n', '')], { cutOnly: true }, ATLAS);
+  assert.equal(open.applied, 1, 'without the flag the same cut applies');
+});
+
+test('atlasPicturesBroken: a lost paragraph, a moved paragraph and a changed order are broken; a reworded paragraph, a picture that had none and added text are not', () => {
+  const broken = fix.atlasPicturesBroken;
+  assert.equal(broken(ATLAS, ATLAS.replace('第一張的文字。', '改寫了。')), false);
+  assert.equal(broken(ATLAS, ATLAS.replace('\n\n第一張的文字。', '')), true);
+  const moved = ATLAS.replace('\n\n第一張的文字。', '').replace('\n\n### 來源', '\n\n第一張的文字。\n\n### 來源');
+  assert.equal(broken(ATLAS, moved), true);
+  assert.equal(broken(ATLAS, [ATLAS.split('\n\n')[0], pic(2, P2), '第二張的文字。', pic(1, P1), '第一張的文字。', '### 來源'].join('\n\n')), true);
+  const bare = ['開頭。', pic(1, P1), '### 來源'].join('\n\n');
+  assert.equal(broken(bare, bare.replace('### 來源', '補一段。\n\n### 來源')), false, 'text added after a picture with none');
+  assert.equal(broken(ATLAS, ATLAS.replace('第一張的文字。', '第一張的文字。\n\n多一段。')), false);
+});

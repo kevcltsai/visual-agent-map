@@ -389,3 +389,74 @@ test('a look-alike closer counts only when it closes the marker: with search ter
   // Emphasis and a list symbol around a look-alike-closed marker.
   assert.deepEqual([...slots.scanSlotMarkers('- **〔圖位 1：大衛的畫〉**', plan).found.keys()], [1]);
 });
+
+// Live 2026-12-08 (atlas st-ch1, plain fallback with a 12-slot plan): the author wrote its markers inside paragraphs, after a sentence; all 12 ended
+// bad_marker and the chapter had no picture. A complete marker of a planned number at a sentence boundary is that slot's marker; its picture goes after the paragraph.
+test('an inline marker: complete, planned, at a sentence boundary of a paragraph line -> the picture goes after that paragraph, the line keeps its text', () => {
+  const plan = [slot(1, '立面'), slot(2, '大廳')];
+  const text = '一。\n\n車站面向公園大道。〔圖位 1：立面〕 石造立面採美術學院風格。\n接著第二行。\n\n結尾。〔圖位 2：大廳〕';
+  const scan = slots.scanSlotMarkers(text, plan);
+  assert.deepEqual(plain([...scan.found]), [[1, 2], [2, 5]]);
+  assert.deepEqual(plain([...scan.inlineFound]), [1, 2]);
+  assert.deepEqual(plain(scan.omitted), []);
+  const result = slots.fillSlotMarkers(text, plan, new Map([[1, { figure: { href: url(1), alt: 'P1', caption: 'Cap1' } }], [2, { figure: { href: url(2), alt: 'P2', caption: 'Cap2' } }]]), 'zh-TW');
+  assert.equal(result.text, `一。\n\n車站面向公園大道。 石造立面採美術學院風格。\n接著第二行。\n\n${fig(1, 'Cap1')}\n\n結尾。\n\n${fig(2, 'Cap2')}`);
+  assert.deepEqual(plain(result.placed), placed(1, 2)); assert.deepEqual(plain(result.missing), []);
+  assert.equal(slots.verifyFill(text, result, plan), undefined);
+  assert.deepEqual(plain(slots.residualMarkerLines(result.text)), []);
+  // No picture for the slot: the marker text goes, the paragraph stays, the reason is the search's (not bad_marker).
+  const none = slots.fillSlotMarkers(text, plan, new Map([[1, { reasonCode: 'not_found' }], [2, { reasonCode: 'not_found' }]]), 'zh-TW');
+  assert.equal(none.text, '一。\n\n車站面向公園大道。 石造立面採美術學院風格。\n接著第二行。\n\n結尾。');
+  assert.deepEqual(plain(none.missing), [{ index: 1, reasonCode: 'not_found' }, { index: 2, reasonCode: 'not_found' }]);
+  assert.equal(slots.verifyFill(text, none, plan), undefined);
+});
+
+test('an inline marker is not accepted when reworded, unplanned, repeated, inside a sentence, in a list/heading/table or alone with other markers', () => {
+  const plan = [slot(1, 'a'), slot(2, 'b')];
+  const found = text => [...slots.scanSlotMarkers(text, plan).found.keys()];
+  for (const bad of [
+    '句子。〔圖位 1〕 後面。',          // reworded: no text
+    '句子。〔圖位1：a〕 後面。',        // reworded: no space
+    '句子。〔圖 1：a〕 後面。',         // reworded: not a marker
+    '句子。〔圖位 7：a〕 後面。',       // unknown number
+    '句子〔圖位 1：a〕後面。',          // inside a sentence
+    '前文〔圖位 1：a〕〔圖位 2：b〕後文。',
+    '〔圖位 1：a〕〔圖位 2：b〕',        // markers only
+    '- 項目。〔圖位 1：a〕 後面。',
+    '### 標題。〔圖位 1：a〕',
+    '| 表格。〔圖位 1：a〕 | x |'
+  ]) assert.deepEqual(found(`A。\n\n${bad}\n\nB。`), [], bad);
+  // The second marker of one number is a repeat: the first stays the slot's, the repeat is only taken out.
+  const twice = '句子。〔圖位 1：a〕 中。\n\n再一句。〔圖位 1：a〕 尾。';
+  assert.deepEqual(found(twice), [1]);
+  const done = slots.fillSlotMarkers(twice, plan, new Map([[1, { figure: { href: url(1), alt: 'P1', caption: 'C' } }]]), 'zh-TW');
+  assert.equal(done.text, `句子。 中。\n\n${fig(1, 'C')}\n\n再一句。 尾。`);
+  assert.equal(slots.verifyFill(twice, done, plan), undefined);
+  // A marker line of its own still wins when it comes first; inside code and quotes nothing is touched.
+  const own = `A。\n\n〔圖位 1：a〕\n\nB。〔圖位 1：a〕 C。\n\n> 引。〔圖位 2：b〕 用。`;
+  assert.deepEqual(found(own), [1]);
+  assert.deepEqual(plain([...slots.scanSlotMarkers(own, plan).inlineFound]), []);
+});
+
+test('markers on their own lines fill byte for byte as before (the inline change does not touch them)', () => {
+  const plan = [slot(1, 'a'), slot(2, 'b')];
+  const outcomes = new Map([[1, { figure: { href: url(1), alt: 'P1', caption: 'C1' } }], [2, { reasonCode: 'not_found' }]]);
+  const text = `前。\n\n〔圖位 1：a〕\n\n中。\n\n- **〔圖位 2：b〕**\n\n後。\n`;
+  assert.equal(slots.fillSlotMarkers(text, plan, outcomes, 'zh-TW').text, `前。\n\n${fig(1, 'C1')}\n\n中。\n\n後。\n`);
+  const crlf = text.replace(/\n/g, '\r\n');
+  assert.equal(slots.fillSlotMarkers(crlf, plan, outcomes, 'zh-TW').text, `前。\n\n${fig(1, 'C1')}\n\n中。\n\n後。\n`.replace(/\n/g, '\r\n'), 'crlf');
+});
+
+test('an inline marker whose slot is a drawn diagram: the diagram goes after that paragraph (with a figure of another marker of it, in slot order), the line keeps its text, the fill verifies', () => {
+  const plan = [slot(1, 'a'), slot(2, 'b'), slot(3, 'c')];
+  const text = '一。\n\n句子結束。〔圖位 2：b〕 接著。\n第二行。〔圖位 1：a〕\n\n下一段。\n\n尾。〔圖位 3：c〕';
+  const diagram = { mermaid: 'flowchart TD\n  A --> B', title: '流程' };
+  const outcomes = new Map([[1, { figure: { href: url(1), alt: 'P1', caption: 'C1' } }], [2, { diagram }], [3, { diagram: { mermaid: 'flowchart TD\n  C --> D', title: '末' } }]]);
+  const result = slots.fillSlotMarkers(text, plan, outcomes, 'zh-TW');
+  const caption = t => slots.diagramCaption(t, 'zh-TW', undefined);
+  assert.equal(result.text, `一。\n\n句子結束。 接著。\n第二行。\n\n${fig(1, 'C1')}\n\n\`\`\`mermaid\nflowchart TD\n  A --> B\n\`\`\`\n${caption('流程')}\n\n下一段。\n\n尾。\n\n\`\`\`mermaid\nflowchart TD\n  C --> D\n\`\`\`\n${caption('末')}`);
+  assert.deepEqual(plain(result.diagrams.map(d => d.index)), [2, 3]);
+  assert.deepEqual(plain(result.missing), []);
+  assert.equal(slots.verifyFill(text, result, plan), undefined);
+  assert.deepEqual(plain(slots.residualMarkerLines(result.text)), []);
+});

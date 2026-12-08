@@ -5,6 +5,7 @@ import type {
   ShareNodeTranslation,
   SharePayload
 } from "./share-format";
+import { isStoredBookKind, type StoredBookKind } from "../../core/book-pipeline/book-kind";
 import { bookParentOf } from "../../core/book-pipeline/structure-edit";
 import { ATTACHMENT_HREF_PREFIX } from "./share-node-links";
 
@@ -32,6 +33,8 @@ export interface EbookPayload {
   source: { vamVersion: string; mapId: string };
   contentLanguage?: string;
   languages?: string[];
+  /** The book's kind when it is a 圖解書 or a 圖集. Absent for an illustrated book (and for every file made before the kind existed). */
+  bookKind?: StoredBookKind;
   translations?: Record<string, ShareMapTranslation>;
   nodes: EbookNode[];
   assets: Record<string, string>;
@@ -69,7 +72,7 @@ function readingOrder(nodes: readonly ShareNodePayload[]): ShareNodePayload[] {
  * `dropped` = cards that are on the map but not in the book (left out or merged): they and their pictures and files do not
  * travel, and a kept card under one reads under its nearest kept ancestor, at the place the dropped card had.
  */
-export function toEbookPayload(payload: SharePayload, dropped?: ReadonlySet<string>): EbookPayload {
+export function toEbookPayload(payload: SharePayload, dropped?: ReadonlySet<string>, bookKind?: unknown): EbookPayload {
   const used = new Set<string>();
   const filter = Boolean(dropped?.size);
   const rootId = payload.nodes.find(node => node.parentId === null)?.id ?? "";
@@ -120,6 +123,7 @@ export function toEbookPayload(payload: SharePayload, dropped?: ReadonlySet<stri
     source: payload.source,
     ...(payload.contentLanguage !== undefined ? { contentLanguage: payload.contentLanguage } : {}),
     ...(payload.languages ? { languages: payload.languages } : {}),
+    ...(isStoredBookKind(bookKind) ? { bookKind } : {}),
     ...(payload.translations ? { translations: payload.translations } : {}),
     nodes,
     assets,

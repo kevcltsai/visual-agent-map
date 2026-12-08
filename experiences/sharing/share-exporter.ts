@@ -54,6 +54,7 @@ import {
   type ShareOptions
 } from "./share-format";
 import { renderEbookHtml, renderEbookShell, renderShareHtml, renderShareShell, serializeEbookJson } from "./share-html";
+import { isStoredBookKind, type StoredBookKind } from "../../core/book-pipeline/book-kind";
 import { readBookPipeline } from "../../core/book-pipeline/model";
 import { toEbookPayload } from "./share-ebook-format";
 import { ebookViewerUiFor } from "./share-ebook-text";
@@ -120,6 +121,11 @@ export function isIllustratedBook(source: Pick<ShareSource, "map" | "notes">): b
 export function bookLeftOutIds(map: Pick<MapDocument, "bookPipeline">): Set<string> {
   const read = readBookPipeline(map);
   return new Set(read.kind === "usable" ? Object.keys(read.data.leftOut ?? {}) : []);
+}
+/** The kind a run stored for its book (`figures` or `atlas`); undefined for an illustrated book, no run, an older run or unreadable run data. */
+export function bookKindOfRun(map: Pick<MapDocument, "bookPipeline">): StoredBookKind | undefined {
+  const read = readBookPipeline(map);
+  return read.kind === "usable" && isStoredBookKind(read.data.kind) ? read.data.kind : undefined;
 }
 export type ShareProgress =
   | { phase: "render"; done: number; total: number }
@@ -1189,7 +1195,10 @@ export class ShareExporter {
     // The ebook layout scans what the book file carries as well: its shell and its whole JSON (the projection holds less than `payload`, so nothing the base scan blocks gets through).
     const ebook =
       options.layout === "ebook" && isIllustratedBook(this.source)
-        ? { ui: ebookViewerUiFor(language), payload: toEbookPayload(payload, bookLeftOutIds(this.source.map)) }
+        ? {
+            ui: ebookViewerUiFor(language),
+            payload: toEbookPayload(payload, bookLeftOutIds(this.source.map), bookKindOfRun(this.source.map))
+          }
         : null;
     if (ebook) {
       const ebookKey = `${language}|${(payload.languages ?? []).join(",")}`;

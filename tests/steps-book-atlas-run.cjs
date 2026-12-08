@@ -314,7 +314,7 @@ test('atlas wiring: production passes the contact sheet and arrange ports, and t
   assert.equal(typeof ports.arrangePictures, 'function');
   let seen;
   plugin.aiCalls.run = async (prepared, options, parse) => { seen = options; return parse('{"pictures":[{"n":2,"shows":"a map"}]}'); };
-  const out = await ports.arrangePictures({ language: 'en', model: 'm', reasoning: 'low', chapter: '{}', points: [], count: 3, keepMin: 1, keepMax: 5, imageDataUrl: 'data:image/jpeg;base64,AAAA' }, { signal: new AbortController().signal });
+  const out = await ports.arrangePictures({ language: 'en', model: 'm', reasoning: 'low', chapter: '{}', points: [], count: 3, titles: ['a', 'b', 'c'], keepMin: 1, keepMax: 5, imageDataUrl: 'data:image/jpeg;base64,AAAA' }, { signal: new AbortController().signal });
   assert.deepEqual(plain(out.pictures), [{ n: 2, shows: 'a map' }]);
   assert.equal(seen.task.imageDataUrl, 'data:image/jpeg;base64,AAAA');
 });
@@ -930,4 +930,14 @@ test('atlas order with markers inside paragraphs: paragraphs in the wrong order 
   assert.ok(never.stat.logs.some(l => /atlas_order/.test(l) && /accepted/.test(l)));
   assert.match(await issueOf(never, 1), /images:order/);
   assert.equal(worksIn((await never.note(1)).detail).length, 5);
+});
+
+test('atlas: the arrange call gets each shown picture\'s own title and file name, matching the sheet cells (a picture that did not download leaves no gap)', async () => {
+  const seen = [];
+  const r = await atlasRig({ wants: { ChapA: [1, 2, 3, 4, 5], ChapB: [] }, fetch: async url => (/\/W2\.jpg/.test(url) ? undefined : dataOf(url)), arrange: async (request, title) => { if (title === 'ChapA') seen.push(request); return { pictures: Array.from({ length: request.count }, (_, i) => ({ n: i + 1, shows: `shows ${i + 1}` })), dropped: 0 }; } });
+  await run(r);
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].count, 4);
+  assert.deepEqual(plain(seen[0].titles), ['Work 1 (W1.jpg)', 'Work 3 (W3.jpg)', 'Work 4 (W4.jpg)', 'Work 5 (W5.jpg)']);
+  assert.equal(r.sheets[0].length, seen[0].titles.length);
 });

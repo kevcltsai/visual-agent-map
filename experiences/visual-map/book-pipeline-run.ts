@@ -318,7 +318,11 @@ import {
   type DrawDiagramsRequest
 } from "../../core/steps/book-pipeline/draw-diagrams";
 import { isDiagramKind } from "../../core/steps/book-pipeline/find-images";
-import type { ArrangePicturesRequest, ArrangedPictures } from "../../core/steps/book-pipeline/arrange-pictures";
+import {
+  pictureLabel,
+  type ArrangePicturesRequest,
+  type ArrangedPictures
+} from "../../core/steps/book-pipeline/arrange-pictures";
 import {
   assembleComposed,
   checkComposedBlocks,
@@ -7128,6 +7132,7 @@ export class BookPipelineRuns {
                 chapter: imageSearchText(card),
                 points: parseCardPoints(card.prompt) ?? [],
                 count: shown.length,
+                titles: shown.map(one => pictureLabel(one.pick.item.candidate.title, one.pick.item.candidate.imageUrl)),
                 keepMin,
                 keepMax,
                 imageDataUrl: sheet

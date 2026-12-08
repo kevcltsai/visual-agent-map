@@ -13,6 +13,8 @@ export interface ArrangePicturesRequest extends BookStepBase {
   points: readonly string[];
   /** How many numbered cells the sheet has (the numbers 1..count). */
   count: number;
+  /** The own title of each numbered picture, in the sheet's order (entry 0 is cell 1); untrusted, a hint of what the picture is of. */
+  titles: readonly string[];
   keepMin: number;
   keepMax: number;
   imageDataUrl: string;
@@ -31,6 +33,22 @@ export interface ArrangedPictures {
 const SHOWS_MAX = 200;
 const POINT_MAX = 120;
 const POINTS_MAX = 12;
+const TITLE_MAX = 120;
+
+/** A picture's title with the file name its address names (a Wikimedia thumbnail names the original file), when that adds something. */
+export function pictureLabel(title: string, imageUrl: string): string {
+  let file = "";
+  try {
+    const parts = new URL(imageUrl).pathname.split("/").filter(Boolean);
+    const at = parts.indexOf("thumb");
+    file = decodeURIComponent(
+      (at >= 0 && parts.length > at + 4 ? parts[parts.length - 2] : parts[parts.length - 1]) ?? ""
+    );
+  } catch {
+    file = "";
+  }
+  return file && !title.includes(file) ? `${title} (${file})` : title;
+}
 
 /** One plain line: no line breaks, no slot-marker brackets, no markup that could read as a link or a fence, capped. It is escaped again when written into a note. */
 function plainLine(value: unknown): string {
@@ -84,10 +102,13 @@ export function parseArranged(raw: string, count: number, keepMax: number): Arra
 export const arrangePicturesStep: StepDefinition<ArrangePicturesRequest, ArrangedPictures> = {
   id: "book-pipeline.arrange-pictures",
   version: 1,
-  render: ({ chapter, points, count, keepMin, keepMax, language }) =>
+  render: ({ chapter, points, count, titles, keepMin, keepMax, language }) =>
     renderTemplate(template, {
       chapter: JSON.stringify(chapter),
       points: JSON.stringify(points.slice(0, POINTS_MAX).map(point => point.slice(0, POINT_MAX))),
+      titles: JSON.stringify(
+        Array.from({ length: count }, (_, at) => ({ n: at + 1, title: plainLine(titles[at]).slice(0, TITLE_MAX) }))
+      ),
       count: String(count),
       keepMin: String(keepMin),
       keepMax: String(keepMax),

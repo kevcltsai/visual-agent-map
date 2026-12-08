@@ -235,6 +235,21 @@ test('a highlighted sentence can be completed or corrected; its marks stay as th
   assert.equal(edit(old, `${old}萬華 970 家。`), 'refused', 'numbers are checked as before');
 });
 
+test('a per cent of the family may be added to a sentence that has none; the sign opens no comment and the number is checked', () => {
+  const others = [{ summary: '外圍', detail: '面積合計占全市約 55%。[^1] 餐飲業稅籍約占全市 25%。' }];
+  const edit = (old, next, after = '後面。') => {
+    const out = proof.applyTreeEdit({ summary: '重點。', detail: `前面。${old}${after}`, locked: false, readonly: false }, { old, new: next, calc: [] }, { others });
+    return out.reason ?? out.note.detail;
+  };
+  const old = '會高估這些區的相對密度。[^2]', added = ' 外圍三區面積約占全市 55%，餐飲稅籍只約占 25 %，見〈外圍〉。';
+  assert.equal(edit(old, old + added.replace('三區', '各區')), `前面。${old}${added.replace('三區', '各區')}後面。`);
+  assert.equal(edit('約占兩成。', '約占全市 25%。'), '前面。約占全市 25%。後面。');
+  assert.equal(edit(old, `${old} 約占全市 26%。`), 'refused', 'a number that is nowhere');
+  assert.equal(edit(old, `${old} 約占全市 25%%。`), 'refused', 'a comment mark');
+  assert.equal(edit(old, `${old} 約占全市 %25。`), 'refused', 'a sign that is no per cent');
+  assert.equal(edit('約占兩成', '約占 25%', '%%我的註解%%'), 'refused', 'it would join the comment after it');
+});
+
 test('a sentence with an outside source stays as it is, and a sentence of its own after it may hold a number of the family', () => {
   const others = [{ summary: '西區', detail: '萬華 969 家。' }];
   const reason = (old, next) => proof.applyTreeEdit({ summary: '重點。', detail: old, locked: false, readonly: false }, { old, new: next, calc: [] }, { others }).reason;

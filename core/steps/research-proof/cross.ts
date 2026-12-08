@@ -232,7 +232,8 @@ export function applyCrossIssue(
   // Every occurrence is masked, so a passage that is there twice is still refused.
   const aside = (value: string): string => value.split(issue.old).join(quote);
   const result = applyAiEdits(aside(parts[at]), [{ id: "X" }], [{ id: "X", quote, replacement }], {
-    shown: aside(shown[at])
+    shown: aside(shown[at]),
+    percent: !!known.verified
   });
   if (!result.applied) return null;
   // An added link is written with the address that was opened, never with the one of the reply.

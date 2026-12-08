@@ -50,6 +50,8 @@ export interface AiFixGuard {
   figures?: boolean;
   /** An atlas chapter: no edit may take the text paragraph from a picture, or change the order of the pictures (see {@link atlasPicturesBroken}). Absent: every rule above as it was. */
   atlas?: boolean;
+  /** A per cent sign after a number is text, also when the quote has none ("25%"; "%%" stays refused). Absent: every rule above as it was. */
+  percent?: boolean;
 }
 
 const ACTIVE_SYNTAX = "#[]()<>!%=|\\*_~$^`";
@@ -132,13 +134,15 @@ function tryEdit(text: string, edit: RawAiEdit, guard: AiFixGuard): { text: stri
     return { reason: "fix_forbidden_syntax" };
   if (forbiddenSyntax(edit.replacement)) return { reason: "fix_forbidden_syntax" };
   // allow-list on top of the black-list: a character with Markdown or Obsidian meaning must already be in the quote
-  for (const char of Array.from(edit.replacement))
+  const plain = guard.percent ? edit.replacement.replace(/(?<=\d\s?)%/g, "") : edit.replacement;
+  for (const char of Array.from(plain))
     if (ACTIVE_SYNTAX.includes(char) && !quote.includes(char)) return { reason: "fix_forbidden_syntax" };
   const head = text.slice(0, at);
   // A deleted sentence that was a line of its own leaves no empty line behind.
   const tail =
     guard.cutOnly && !edit.replacement && /(^|\n)$/.test(head) ? text.slice(end).replace(/^\n+/, "") : text.slice(end);
   const next = head + edit.replacement + tail;
+  if (guard.percent && edit.replacement.endsWith("%") && tail.startsWith("%")) return { reason: "fix_forbidden_syntax" };
   if (tokens(next, PICTURE) !== tokens(text, PICTURE)) return { reason: "fix_refused_picture" };
   if (guard.figures && figureTokens(next) !== figureTokens(text)) return { reason: "fix_refused_picture" };
   if (guard.atlas && atlasPicturesBroken(text, next)) return { reason: "fix_refused_picture" };

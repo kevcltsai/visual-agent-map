@@ -3,6 +3,7 @@ import type { AiCalls } from "../../ai-calls";
 import { numbersIn } from "../../argument-map/source-proof";
 import { applyAiEdits } from "../../book-pipeline/ai-fix";
 import { singleLine } from "../../book-pipeline/text";
+import { roundsTo } from "../../calc-check";
 import { amountsIn, noteAmounts } from "../../evidence-tokens";
 import { stepEffort } from "../../provider-step-runner";
 import { prepareStep, renderTemplate, type StepDefinition } from "../../step-runner";
@@ -16,6 +17,7 @@ import {
   type BookStepBase
 } from "../book-pipeline/base";
 import { planFailMessage } from "../book-pipeline/run";
+import { webUrlKey } from "../../web-sources";
 import type { SettledFigure } from "../research-figures/step";
 import { proofBody, type NoteRun, type NoteText } from "./step";
 import crossEn from "./cross.en.md";
@@ -128,10 +130,34 @@ export async function runCrossProof(aiCalls: AiCalls, request: CrossProofRequest
 
 // Links, pictures and footnote marks: a fix keeps every one of them.
 const KEPT = /!?\[\[[^\]\n]*\]\]|!?\[[^\]\n]*\]\([^)\n]*\)|\[\^[^\]\n]+\]|https?:\/\/[^\s<>)\]]+/g;
+/** A link a fix may add: plain words, then the address alone. Nothing in the words can be read as Markdown, HTML, code or a second address. */
+const NEW_LINK =
+  /^\[([\p{L}\p{N}\p{M} ,.:;?'’"&+\-–—，、。：；？・·「」『』《》〈〉（）]{1,120})\]\((https?:\/\/[^\s()<>]+)\)$/u;
+/** The address of an opened page as a link may hold it: its Markdown characters encoded; null with a login in it, or with what Markdown reads as a character code. */
+const linkAddress = (value: string): string | null => {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return null;
+  }
+  if (!/^https?:$/.test(url.protocol) || url.username || url.password || /&#?\w+;/.test(url.href)) return null;
+  return url.href.replace(/[`'"()[\]\\${}|<>]/g, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
+};
 const MASKS = /[-]/g;
 const bare = (value: string): string => value.replace(/\]\([^)\n]*\)|https?:\/\/[^\s<>)\]]+|\[\^[^\]\n]+\]/g, "]");
 /** Chinese numerals with the unit after them ("五成", "萬元"). */
 const ZH_AMOUNT = /[〇零一二兩两三四五六七八九十百千萬万億亿半]+\p{Script=Han}?/gu;
+
+/** What a whole-tree proofread adds to the rules of one fix; without it every rule is as it was. */
+export interface CrossKnownMore {
+  /** Plain amounts that a calculation the program checked proves (see `verifyCalcs`): a number of the new text may be one of them, to the digits it shows. */
+  verified?: readonly number[];
+  /** Addresses of pages that were opened: the new text may add a link to one of them (after the old links, which all stay in their place). */
+  links?: readonly string[];
+  /** The new text may be the old text with sentences added after it (400 characters at most). */
+  append?: boolean;
+}
 
 /**
  * The note with one issue fixed, or null when the fix is refused: `old` is not in the note's prose exactly once, a link, picture or
@@ -141,38 +167,67 @@ const ZH_AMOUNT = /[〇零一二兩两三四五六七八九十百千萬万億亿
 export function applyCrossIssue(
   note: NoteText,
   issue: Pick<CrossIssue, "old" | "new">,
-  known: { figures: readonly CrossFigure[]; others: readonly NoteText[] }
+  known: { figures: readonly CrossFigure[]; others: readonly NoteText[] } & CrossKnownMore
 ): NoteText | null {
   const parts = [note.summary, note.detail];
   const shown = parts.map(proofBody);
   const at = shown.findIndex(part => part.includes(issue.old));
   if (!issue.old.trim() || at < 0 || issue.old === issue.new || shown[1 - at].includes(issue.old)) return null;
-  const kept = issue.old.match(KEPT) ?? [];
-  if (JSON.stringify(kept) !== JSON.stringify(issue.new.match(KEPT) ?? [])) return null;
-  // `applyAiEdits` takes no link in a replacement: the unchanged ones stand aside as one character each.
-  if (kept.length && [parts[at], issue.new].some(value => value.search(MASKS) >= 0)) return null;
-  const mask = (value: string): string => {
-    let next = 0;
-    return value.replace(KEPT, () => String.fromCharCode(0xe000 + next++));
+  const kept: string[] = issue.old.match(KEPT) ?? [];
+  // The links of the new text: the old ones in the same order, and (when allowed) links to opened pages between and after them.
+  const wanted = issue.new.match(KEPT) ?? [];
+  const allowed = new Map((known.links ?? []).map(link => [webUrlKey(link), linkAddress(link)]));
+  const opened = (link: string): boolean => {
+    const match = NEW_LINK.exec(link);
+    return !!match && !!allowed.get(webUrlKey(match[2]));
   };
+  const added = new Set<number>();
+  let next = 0;
+  wanted.forEach((link, index) => {
+    if (next < kept.length && link === kept[next]) next++;
+    else if (opened(link)) added.add(index);
+  });
+  if (next !== kept.length || next + added.size !== wanted.length || added.size > 3) return null;
+  // `applyAiEdits` takes no link in a replacement: the links stand aside as one character each (one link, one character).
+  const links: string[] = [];
+  const mask = (value: string): string =>
+    value.replace(KEPT, link => {
+      let code = links.indexOf(link);
+      if (code < 0) code = links.push(link) - 1;
+      return String.fromCharCode(0xe000 + code);
+    });
+  if (wanted.length && [parts[at], issue.new].some(value => value.search(MASKS) >= 0)) return null;
   const quote = mask(issue.old);
   const replacement = mask(issue.new);
-  if (replacement.length > quote.length * 1.5 + 20) return null;
+  const appended = known.append && replacement.startsWith(quote) && replacement.length > quote.length;
+  if (appended ? replacement.length - quote.length > 400 : replacement.length > quote.length * 1.5 + 20) return null;
   const evidence = [
     quote,
     ...known.figures.flatMap(figure => [figure.value, figure.note]),
     ...known.others.flatMap(other => [bare(proofBody(other.summary)), bare(proofBody(other.detail))])
   ].join("\n");
   const numbers = new Set(numbersIn(evidence));
-  if (numbersIn(replacement).some(number => !numbers.has(number))) return null;
-  if ((replacement.match(ZH_AMOUNT) ?? []).some(amount => !evidence.includes(amount))) return null;
+  // The words of an added link stand aside with it, so their numbers are checked here too.
+  const written = [replacement, ...[...added].map(index => NEW_LINK.exec(wanted[index])?.[1] ?? "")].join("\n");
+  if (numbersIn(written).some(number => !numbers.has(number))) {
+    // Only a whole-tree proofread asks for more: a number is also fine when it is one the evidence or a checked calculation shows, to the digits it has.
+    if (!known.verified) return null;
+    const support = [...amountsIn(evidence).map(Number), ...known.verified];
+    if (amountsIn(written).some(amount => !support.some(value => roundsTo(Number(amount), value)))) return null;
+  }
+  if ((written.match(ZH_AMOUNT) ?? []).some(amount => !evidence.includes(amount))) return null;
   // Every occurrence is masked, so a passage that is there twice is still refused.
   const aside = (value: string): string => value.split(issue.old).join(quote);
   const result = applyAiEdits(aside(parts[at]), [{ id: "X" }], [{ id: "X", quote, replacement }], {
     shown: aside(shown[at])
   });
   if (!result.applied) return null;
-  parts[at] = kept.length ? result.text.replace(MASKS, char => kept[char.charCodeAt(0) - 0xe000]) : result.text;
+  // An added link is written with the address that was opened, never with the one of the reply.
+  const restored = links.map(link => {
+    const match = kept.includes(link) ? null : NEW_LINK.exec(link);
+    return match ? `[${match[1]}](${allowed.get(webUrlKey(match[2]))})` : link;
+  });
+  parts[at] = links.length ? result.text.replace(MASKS, char => restored[char.charCodeAt(0) - 0xe000]) : result.text;
   return { summary: parts[0], detail: parts[1] };
 }
 

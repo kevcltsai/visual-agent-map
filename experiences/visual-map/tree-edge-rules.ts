@@ -1,6 +1,6 @@
 // Pure rules for how a tree line is drawn, shared by the map view and the share viewer (which cannot import the view).
 import { allowsBranchLayout, ownDirectionOf } from "../../layouts/compose";
-import type { MapNode } from "../../map-graph";
+import { treeKindOf, type MapNode } from "../../map-graph";
 
 /** `layoutDirectionFor` for many ids at once: builds the id lookup one time and remembers each answer. */
 export function branchDirectionResolver(
@@ -41,9 +41,17 @@ export function branchDirectionResolver(
 /**
  * The arrangement a tree line is drawn in. In a fishbone the line from a text block to the topic that follows it is a
  * straight line between the two boxes (like a radial line): the block hangs beside its topic's bone, so a rib on the bone
- * would never touch the block.
+ * would never touch the block. A question tree grows down, but one that was marked after it was laid out sideways still has its
+ * cards beside their parent: when all of them stand there, the line goes to that side until the tree is arranged again.
  */
 export function lineKind(nodes: MapNode[], fromId: string, childId: string, direction: string): string {
+  if (direction === "down" && treeKindOf(nodes, childId) === "analysis") {
+    const parent = nodes.find(node => node.id === nodes.find(item => item.id === childId)?.parentId);
+    const steps = parent ? nodes.filter(node => node.parentId === parent.id).map(node => node.x - parent.x) : [];
+    // Laid out downwards, the cards are centred under their parent: never all of them a card's width (200 at least) to one side.
+    if (steps.length && steps.every(step => step >= 200)) return "right";
+    if (steps.length && steps.every(step => step <= -200)) return "left";
+  }
   return direction === "fishbone" && nodes.find(node => node.id === childId)?.afterTextId === fromId
     ? "radial"
     : direction;

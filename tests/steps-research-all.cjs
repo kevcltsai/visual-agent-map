@@ -106,8 +106,7 @@ test('already researched leaves are not researched again, their parents still in
   const h = harness();
   for (const item of h.nodes) if (['l1', 'l2', 'l3', 'm1'].includes(item.id)) item.researched = true;
   const result = await M.runResearchAll(h.ports, h.controller.signal);
-  assert.equal(h.log.some(line => line.startsWith('research')), false, 'no batch');
-  assert.deepEqual(h.log, ['integrate:p1', 'integrate:p2', 'integrate:r', 'integrate:q', 'integrate:s']);
+  assert.deepEqual(h.log, ['research:', 'integrate:p1', 'integrate:p2', 'integrate:r', 'integrate:q', 'integrate:s']);
   assert.equal(result.done, 5);
 });
 
@@ -310,7 +309,7 @@ test('plan: parents only (no leaf to research) are planned once before the first
   const h = harness();
   for (const item of h.nodes) if (['l1', 'l2', 'l3', 'm1'].includes(item.id)) item.researched = true;
   await M.runResearchAll(h.ports, h.controller.signal);
-  assert.deepEqual(h.calls.slice(0, 2), ['plan:|p1,p2,r,q,s', 'integrate:p1']);
+  assert.deepEqual(h.calls.slice(0, 3), ['plan:|p1,p2,r,q,s', 'research:', 'integrate:p1']);
 });
 
 test('plan: one integrating parent alone is not planned and the run is unchanged', async () => {

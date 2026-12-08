@@ -157,7 +157,7 @@ export interface ResearchAllPorts {
    */
   preflight?(cards: { research: string[]; integrate: string[] }, signal: AbortSignal): Promise<ResearchAllPlanOutcome>;
   /**
-   * Researches these leaves through the multi-research batch; resolves when it has ended (or never started). `parents` may be written
+   * Researches these leaves (maybe none) through the multi-research batch; resolves when it has ended (or never started). `parents` may be written
    * in it too, each after what it rests on; the ones it did not take come one by one after it.
    */
   research(ids: string[], signal: AbortSignal, parents: string[]): Promise<ResearchAllLeafOutcome>;
@@ -261,12 +261,13 @@ export async function runResearchAll(ports: ResearchAllPorts, signal: AbortSigna
     }
   }
   const taken = new Set<string>();
-  if (readyLeaves.length) {
-    // A card that comes one by one (a final question over cited cards only) is written after the batch: what rests on it too.
-    const later = new Set(plan.parentIds.filter(id => !integrating.includes(id) && ports.state(id) === "ready"));
-    const together = integrating.filter(
-      id => !supportOf(nodesNow, ports.relations?.() ?? [], id).some(other => later.has(other))
-    );
+  // A card that comes one by one (a final question over cited cards only) is written after the batch: what rests on it too.
+  const later = new Set(plan.parentIds.filter(id => !integrating.includes(id) && ports.state(id) === "ready"));
+  const together = integrating.filter(
+    id => !supportOf(nodesNow, ports.relations?.() ?? [], id).some(other => later.has(other))
+  );
+  // Parents alone (every leaf is written already) are a batch too: cards that do not rest on each other do not queue.
+  if (readyLeaves.length || together.length >= 2) {
     const outcome = await ports.research(readyLeaves, signal, together);
     if (outcome.kind === "not_started") {
       // A stop pressed before the batch began is a stop, not a failed start.

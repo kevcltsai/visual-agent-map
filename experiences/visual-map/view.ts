@@ -24843,7 +24843,12 @@ export class VisualAgentMapView extends ItemView {
             };
             // One batch, so the parents are written with the leaves from one set of figures. A tree where only the leaves fit the fast flow
             // has its parents in a batch of their own.
-            if (leafIds.length > MAX_BATCH_CONCURRENCY || leafIds.length + parents.length <= MAX_BATCH_CONCURRENCY)
+            if (!leafIds.length && !parents.length) return { kind: "settled", succeeded: 0, failed: 0, stopped: 0 };
+            if (
+              !leafIds.length ||
+              leafIds.length > MAX_BATCH_CONCURRENCY ||
+              leafIds.length + parents.length <= MAX_BATCH_CONCURRENCY
+            )
               return batch([...leafIds, ...parents]);
             const leaves = await batch(leafIds);
             if (leaves.kind === "not_started" || signal.aborted || !live()) return leaves;

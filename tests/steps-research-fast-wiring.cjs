@@ -186,6 +186,30 @@ test('research all: 10 leaves and 3 parents are over the limit of the fast flow 
   assert.equal(h.asks.length, 13);
 });
 
+test('research all with every leaf written already: parents that do not rest on each other are written at the same time, no leaf again', async () => {
+  let second = false, most = 0;
+  const active = new Set();
+  const h = await fast({ make: raHarness, children: 4, ask: async entry => {
+    if (second) {
+      active.add(entry.title); most = Math.max(most, active.size);
+      for (let i = 0; i < 100 && most < 2; i++) await new Promise(resolve => setTimeout(resolve, 10));
+      active.delete(entry.title);
+    }
+    return answer(entry);
+  } });
+  const [kid1, kid2, kid3, kid4] = h.kids;
+  // Root > Kid1 > Kid2 and Root > Kid3 > Kid4.
+  kid2.parentId = kid1.id; kid4.parentId = kid3.id;
+  await h.view.startResearchAll(); await raFinished(h);
+  const before = h.asks.length;
+  second = true;
+  await h.view.startResearchAll(); await raFinished(h);
+  const again = h.asks.slice(before).map(item => item.title);
+  assert.deepEqual([...again].sort(), ['Kid1', 'Kid3', 'Root'], 'each parent once, no leaf');
+  assert.equal(again.at(-1), 'Root');
+  assert.ok(most >= 2, 'Kid1 and Kid3 do not queue behind each other');
+});
+
 test('a card of a run that others build on: a call past the time limit is sent once more, so one press gives agreeing figures; twice is a failure', async () => {
   for (const times of [1, 2]) for (const slow of ['Kid1', 'Root']) {
     let left = times;

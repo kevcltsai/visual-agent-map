@@ -8,6 +8,7 @@ import type { Note } from "../../core/repository-note-types";
 import type { ResearchFiguresRequest } from "../../core/steps/research-figures/step";
 import { cleanPlanField } from "../../core/steps/research-plan/step";
 import {
+  absentFigures,
   lostFigures,
   type CrossCard,
   type CrossFigure,
@@ -319,7 +320,12 @@ export class ResearchFlow {
         await this.goPresent(id, signal);
         return { planBrief: presentBrief() };
       },
-      saved: () => this.stages.get(id)?.done(id, true)
+      // Saved without one of its own settled figures: nothing may cite them from it.
+      saved: note => {
+        const stages = this.stages.get(id);
+        const own = stages?.settledFigures().filter(figure => figure.card === id) ?? [];
+        stages?.done(id, !absentFigures(own, note).length);
+      }
     };
   }
 

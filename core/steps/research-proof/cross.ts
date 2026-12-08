@@ -3,7 +3,7 @@ import type { AiCalls } from "../../ai-calls";
 import { numbersIn } from "../../argument-map/source-proof";
 import { applyAiEdits } from "../../book-pipeline/ai-fix";
 import { singleLine } from "../../book-pipeline/text";
-import { noteNumbers, numberTokens } from "../../evidence-tokens";
+import { amountsIn, noteAmounts } from "../../evidence-tokens";
 import { stepEffort } from "../../provider-step-runner";
 import { prepareStep, renderTemplate, type StepDefinition } from "../../step-runner";
 import {
@@ -176,6 +176,18 @@ export function applyCrossIssue(
   return { summary: parts[0], detail: parts[1] };
 }
 
+const amountsOf = (note: NoteText): Set<string> => noteAmounts(`${note.summary}\n${note.detail}`);
+
+/** The numbers of a settled value; what follows "條件：" is what it was worked out from, and a note may hold only the result of that. */
+const figureAmounts = (figure: Pick<CrossFigure, "value">): string[] =>
+  amountsIn(figure.value.split(/(?:條件|条件|\bconditions?)\s*[:：]/i)[0]);
+
+/** The figures with a number that the note does not hold; how the number is written does not matter. */
+export function absentFigures<T extends Pick<CrossFigure, "value">>(figures: readonly T[], note: NoteText): T[] {
+  const held = amountsOf(note);
+  return figures.filter(figure => figureAmounts(figure).some(amount => !held.has(amount)));
+}
+
 /**
  * The settled figures that a card's own proofread took out of its note, as `[card that lost it, figure]`: a number of the value was in
  * the note as first saved and is not in it now. A figure its owner lost is no longer settled; any new loss makes an earlier reply stale.
@@ -184,12 +196,11 @@ export function lostFigures(
   figures: readonly CrossFigure[],
   notes: ReadonlyMap<string, { first: NoteText; now: NoteText }>
 ): Array<[string, CrossFigure]> {
-  const numbersOf = (note: NoteText): Set<string> => noteNumbers(`${note.summary}\n${note.detail}`);
   return [...notes].flatMap(([id, { first, now }]) => {
-    const before = numbersOf(first);
-    const after = numbersOf(now);
+    const before = amountsOf(first);
+    const after = amountsOf(now);
     return figures
-      .filter(figure => numberTokens(figure.value).some(number => before.has(number) && !after.has(number)))
+      .filter(figure => figureAmounts(figure).some(amount => before.has(amount) && !after.has(amount)))
       .map((figure): [string, CrossFigure] => [id, figure]);
   });
 }

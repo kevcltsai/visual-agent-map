@@ -259,3 +259,14 @@ test('undo takes back one note at a time, the parent too', async () => {
   await h.start(); await h.finished();
   assert.deepEqual(steps, [h.kids[0].path, h.kids[1].path, h.root.path]);
 });
+
+test('a card saved without its own settled figure: what builds on it is written again in the present order, with no value of it', async () => {
+  const h = await fast({ ask: entry => (entry.title === 'Kid1' ? { ...answer(entry), detail: 'NEW-Kid1 without the number', figures: [] } : answer(entry)) });
+  await h.start(); await h.finished();
+  assert.equal(h.state().succeeded, 3);
+  assert.match(await h.raw(h.kids[0]), /NEW-Kid1 without/, 'the note itself is kept');
+  for (const [title, node] of [['Kid2', h.kids[1]], ['Root', h.root]]) {
+    assert.match(await h.raw(node), new RegExp(`NEW-${title}-PRESENT`));
+    assert.doesNotMatch(h.asks.filter(item => item.title === title).at(-1).planBrief, /77/);
+  }
+});

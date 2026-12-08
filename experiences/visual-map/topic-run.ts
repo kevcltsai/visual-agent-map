@@ -261,7 +261,7 @@ export interface StagedResearch {
   /** Waits until the cards it builds on have ended; the parts of the present request. */
   present(signal: AbortSignal): Promise<Partial<TaskContext>>;
   /** The note was written; its proofread has not started yet. */
-  saved(): void;
+  saved(note: Note): void;
 }
 
 export interface TopicRunPorts {
@@ -2362,8 +2362,9 @@ export class TopicRuns {
             } else await repo.updateNote(path, patch, writeOptions);
           }
           const saved = await repo.readNote(path, options.map);
+          // First: the cross proofread that `onWritten` may start must not be given a figure this note does not hold.
+          options.staged?.saved(saved);
           options.onWritten?.({ before: { ...latest, status: note.status }, after: saved });
-          options.staged?.saved();
           // Only a result that was really written leaves proposals; a failure to keep them never fails the research.
           if (treeRefs && result.treeProposals?.length)
             try {

@@ -68,8 +68,27 @@ test('a settled figure a proofread took out of a note is lost, by the card that 
   assert.deepEqual(lost('no number', 'still none'), []);
 });
 
+test('a settled value is in the note however its numbers are written; a number that is not there is absent', () => {
+  const absent = (value, detail, summary = '') => cross.absentFigures([{ value }], { summary, detail }).length > 0;
+  for (const [value, detail, summary] of [
+    ['每月41萬600元', '每月 410,600 元'], ['410,600元', '每月41萬600元'], ['410,600', '４１０，６００ 元'], ['1,240,000', '124萬元'],
+    ['41.2萬–52.7萬元', '共 412,000 至 527,000 元'], ['3–4萬元', '30,000 到 40,000 元'], ['3萬7,100–3萬8,200元', '37,100–38,200 元'], ['8,000–1.2萬元', '8,000 元到 12,000 元'],
+    ['2億3,000萬元', '230,000,000 元'], ['2千萬元', '20,000,000 元'], ['裝修200萬5年攤提', '2,000,000 元分 5 年'],
+    ['41.2萬–52.7萬元', '| 項目 | 低（萬元） | 高（萬元） |\n|---|---|---|\n| 合計 | **41.2** | **52.7** |'],
+    ['37,100＋X', '$$\\frac{37{,}100+X}{0.8}$$'], ['83.0%', '83%'], ['$1.2 million', '$1,200,000'], ['$280k', '$280,000'],
+    ['72.4%–88.1%', '區間是 72.4%–88.1%', '約七到九成，約 72%–88%'],
+    ['40人為1,100元；50人為1,400元；各減300元', '| 40 | 1,100 |\n| 50 | 1,400 |\n\n含薪水再減 300 元'],
+    ['每月41,000元。條件：工時80小時、時薪190元', '每月 41,000 元，其中工資 15,200 元'], ['41,000 a month. Conditions: 80 hours at 190', '41,000 a month'],
+    ['現有資料不足', '沒有數字']
+  ]) assert.equal(absent(value, detail, summary), false, `${value} in ${detail}`);
+  for (const [value, detail] of [
+    ['77', 'Nothing settled here.'], ['41.2萬–52.7萬元', '至少41.2萬元'], ['3萬元', '每天 3 人'], ['30,000元', '3 人\n\n| 低（萬元） |\n|---|\n| 5 |'],
+    ['72.4%', '約 72%'], ['40人為1,100元；50人為1,400元', '40 人為 1,100 元，50 人待補'], ['每月41,000元。條件：時薪190元', '時薪 190 元'], ['77', '[a](https://e.org/77) and [^77]']
+  ]) assert.equal(absent(value, detail), true, `${value} not in ${detail}`);
+});
+
 // ---- the batch ----
-const { raHarness, raFinished, notices, allIds, startRaw, poll, settled, gates, answer, fast } = require('./support-research-plan.cjs');
+const { raHarness, raFinished, notices, allIds, startRaw, poll, settled, gates, answer, fast, goodPlan, figures: settledBy } = require('./support-research-plan.cjs');
 const READ = 'https://e.org/a';
 const OLD = 'It takes 70 cups a day.', NEW = 'It takes 77 cups a day.';
 const OWN = 'Break-even is 77 cups a day.';
@@ -310,4 +329,12 @@ test('research all: the parent is integrated from the lower cards as the cross p
   assert.deepEqual(h.sent[0].input.cards.map(card => card.title), ['Kid1', 'Kid2', 'Kid3']);
   const read = h.asks.find(item => item.title === 'Root').groups.flatMap(group => group.documents.map(doc => doc.content)).join('\n');
   assert.match(read, /takes 77/);
+});
+
+test('the last card saved without its own settled figure: the cross proofread it starts is not given that figure', async () => {
+  const plan = request => { const made = goodPlan(request); const kid2 = request.nodes.find(node => node.title === 'Kid2'); if (kid2) made.figures.push({ name: 'Fig2', owner: kid2.id }); return made; };
+  const h = await batch({ plan, reply: says(), settle: request => settledBy(request).map(item => (item.name === 'Fig2' ? { ...item, value: '88' } : item)) });
+  h.select(h.kids.map(node => node.id));
+  await startRaw(h); await h.done();
+  assert.deepEqual(h.sent.map(item => item.input.figures.map(figure => figure.name)), [['Fig1']]);
 });

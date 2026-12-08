@@ -153,7 +153,8 @@ function gates() {
 }
 const found = title => ({ text: `FACTS-${title}`, webEvents: [{ method: 'item/completed', params: { item: { id: title } } }] });
 const figures = request => request.plan.figures.filter(item => request.ids.includes(item.owner)).map(item => ({ card: item.owner, name: item.name, value: '77', note: 'n', working: '70+7' }));
-const answer = entry => ({ ...reportFig1(entry), summary: `SUM-${entry.title}`, detail: `NEW-${entry.title}${entry.lookup ? '' : '-PRESENT'}` });
+/** A card written in the fast flow holds the settled value of the figure it owns (`figures` settles 77). */
+const answer = entry => ({ ...reportFig1(entry), summary: `SUM-${entry.title}`, detail: `NEW-${entry.title}${entry.lookup ? '' : '-PRESENT'}${entry.lookup && entry.names?.length ? '\n\nSettled: 77.' : ''}` });
 
 /** A harness with the fast flow; `holds` says which calls wait for the test ('look', 'figures', 'ask'). Kid2 needs Kid1, which owns Fig1. */
 async function fast({ holds = [], make = harness, ask = answer, lookUp, settle, ...rest } = {}) {

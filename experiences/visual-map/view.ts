@@ -24131,7 +24131,18 @@ export class VisualAgentMapView extends ItemView {
       reasoning: base.reasoning
     };
     /** Each card the run changed: the note before its first change and as the run left it (the undo is built from these). */
-    const touched = new Map<string, { path: string; before: Note; after: Note }>();
+    type Touch = { path: string; before: Note; after: Note };
+    const touched = new Map<string, Touch[]>();
+    /** The note as the run last left it joins the card's last entry; text the user changed since starts an entry of its own, so no undo reaches over it. */
+    const sameForUndo = (a: Note, b: Note): boolean =>
+      PROOF_UNDO_FIELDS.every(field => JSON.stringify(a[field]) === JSON.stringify(b[field]));
+    const record = (id: string, path: string, before: Note, after: Note): void => {
+      const list = touched.get(id) ?? [];
+      const last = list[list.length - 1];
+      if (last && sameForUndo(last.after, before)) last.after = after;
+      else list.push({ path, before, after });
+      touched.set(id, list);
+    };
     /** Heads of the families that took no aligned-to (they never show 已校對). */
     const unaligned = new Set<string>();
     const result = await runTreeProofs(
@@ -24177,7 +24188,7 @@ export class VisualAgentMapView extends ItemView {
             origin: this,
             signal: stop,
             onWritten: ({ before, after }) => {
-              touched.set(id, { path: node.path, before: touched.get(id)?.before ?? before, after });
+              record(id, node.path, before, after);
               if (live()) this.notes.set(id, after);
             }
           });
@@ -24190,16 +24201,12 @@ export class VisualAgentMapView extends ItemView {
           // A locked or AI head never takes aligned-to: that is expected, not a failure of the family.
           const own = this.notes.get(id);
           if (own && (own.aiLocked || isAiCard(own))) return "skipped";
-          const before = touched.get(id)?.before ?? (await repo.readNote(node.path, map));
+          const before = await repo.readNote(node.path, map);
           // The view's own write (it skips a card another run holds); the run is told when the value did not go in.
           const outcome = await this.writeAlignedTo(id, alignedTo);
           if (outcome === "skipped") throw new Error("aligned-to was not written");
           if (outcome === "written")
-            touched.set(id, {
-              path: node.path,
-              before,
-              after: { ...(touched.get(id)?.after ?? before), alignedTo: alignedTo.length ? [...alignedTo] : undefined }
-            });
+            record(id, node.path, before, { ...before, alignedTo: alignedTo.length ? [...alignedTo] : undefined });
           return undefined;
         },
         progress: event => {
@@ -24223,10 +24230,18 @@ export class VisualAgentMapView extends ItemView {
     );
     if (!live()) return;
     // A run that changed no sentence leaves only its aligned-to bookkeeping: no undo step (and no 全部復原) for that.
-    const items: CardUndoItem[] = (result.changed.length ? [...touched] : []).map(([id, entry]) => {
-      const step = this.noteUndoStep(entry.path, entry.before, entry.after, PROOF_UNDO_FIELDS, t("ui.tree_proof_all"));
-      return { name: titleOf(id), undo: step.undo, redo: step.redo };
-    });
+    const items: CardUndoItem[] = (result.changed.length ? [...touched] : [])
+      .flatMap(([id, list]) => list.map(entry => [id, entry] as const))
+      .map(([id, entry]) => {
+        const step = this.noteUndoStep(
+          entry.path,
+          entry.before,
+          entry.after,
+          PROOF_UNDO_FIELDS,
+          t("ui.tree_proof_all")
+        );
+        return { name: titleOf(id), undo: step.undo, redo: step.redo };
+      });
     const step = items.length ? joinCardUndo(items, t("ui.tree_proof_all")) : null;
     if (step) {
       this.history.pushSolo(step);

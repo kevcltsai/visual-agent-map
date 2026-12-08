@@ -109,6 +109,8 @@ export async function runTreeProofs(
   /** How many times the run wrote each card. */
   const writes = new Map<string, number>();
   const backedUp = new Set<string>();
+  /** What the run itself last wrote to each card (a read that differs means someone else changed it since). */
+  const lastWritten = new Map<string, NoteText>();
   const result: TreeProofResult = {
     changed: [],
     answerChanged: [],
@@ -268,7 +270,9 @@ export async function runTreeProofs(
       }
       if (!applied.length) continue;
       if (signal.aborted) return "stopped";
-      if (!backedUp.has(id)) {
+      // One backup per card per run; text the run did not write itself (the user changed it since) gets a new one.
+      const own = lastWritten.get(id);
+      if (!backedUp.has(id) || (own && (own.summary !== read.summary || own.detail !== read.detail))) {
         if (!(await ports.backup(id))) {
           applied.forEach(() => notChanged(id, "backup"));
           outcome = "unaligned";
@@ -287,6 +291,7 @@ export async function runTreeProofs(
         continue;
       }
       texts.set(id, note);
+      lastWritten.set(id, note);
       writes.set(id, (writes.get(id) ?? 0) + 1);
       if (seen.basis.has(id)) {
         seen.basis.set(id, note);

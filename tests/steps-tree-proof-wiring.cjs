@@ -454,3 +454,87 @@ test('focus: the result panel takes it when it opens, Esc closes it and gives it
   assert.equal(h.view.proof, null, 'Esc closed the panel');
   assert.equal(dom.focusedNow(), card, 'the focus went back to the map card');
 });
+
+// R2 B1: a card the user edited between two writes of the run keeps the user's text through undo.
+for (const variant of ['text', 'aligned-to']) {
+  for (const via of ['history', 'panel']) {
+    test(`B1 (${variant} first, ${via} undo): the user's paragraph written between two writes of the run is never undone, the card is named, redo works`, async () => {
+      const h = await tree();
+      await research(h, h.cost, 'A short summary.', 'Total cost is 40. Staff are paid monthly.');
+      await sync(h);
+      const addParagraph = async () => {
+        const note = await h.repo.readNote(h.cost.path, h.view.map);
+        await h.repo.updateNote(h.cost.path, { detail: `${note.detail}\n\nUser paragraph.` });
+      };
+      let once = false;
+      if (variant === 'text') {
+        const original = h.view.plugin.topicRuns.writeTreeCard.bind(h.view.plugin.topicRuns);
+        h.view.plugin.topicRuns.writeTreeCard = async input => {
+          const outcome = await original(input);
+          if (!once && input.path === h.cost.path && outcome === 'written') { once = true; await addParagraph(); }
+          return outcome;
+        };
+      } else {
+        const original = h.view.writeAlignedTo.bind(h.view);
+        h.view.writeAlignedTo = async (id, value) => {
+          const outcome = await original(id, value);
+          if (!once && id === h.cost.id && outcome === 'written') { once = true; await addParagraph(); }
+          return outcome;
+        };
+      }
+      h.reply = request => {
+        const ids = request.cards.map(card => card.id);
+        if (ids.includes(h.rent.id) && variant === 'text')
+          return { edits: [edit(h, h.cost, 'Total cost is 40.', 'Total cost is 48.', { calc: ['12+36=48'] })], missing: [], lookup: [] };
+        if (ids.includes(h.staff.id)) return { edits: [edit(h, h.cost, 'Staff are paid monthly.', 'Staff are paid weekly.')], missing: [], lookup: [] };
+        return { edits: [], missing: [], lookup: [] };
+      };
+      await finish(h);
+      assert.equal(once, true, 'the user edit happened between the two writes');
+      assert.match(raw(h, h.cost), /Staff are paid weekly\./);
+      assert.match(raw(h, h.cost), /User paragraph\./);
+      assert.equal(history(h).length, 1);
+      const step = history(h)[0];
+      if (via === 'history') await step.undo();
+      else {
+        const panel = h.view.proof.panel;
+        dom.find(panel.el, item => item.cls?.includes('vam-tree-proof-undo')).click();
+        const status = dom.find(panel.el, item => item.cls?.includes('is-status'));
+        await poll(() => status.text, 'status');
+        assert.match(status.text, /Kid1/, 'the card that was kept is named');
+      }
+      assert.match(raw(h, h.cost), /User paragraph\./, 'the undo never takes the user paragraph away');
+      assert.match(raw(h, h.cost), /Staff are paid monthly\./, 'the run\'s last sentence change went back');
+      if (via === 'history') assert.equal(JSON.stringify(step.skipped), '["Kid1"]', 'the older item was refused and named');
+      // After the panel's undo the history step is the one that undoes it: its undo is the run again.
+      await (via === 'history' ? step.redo() : history(h)[0].undo());
+      assert.match(raw(h, h.cost), /User paragraph\./, 'redo keeps the paragraph');
+      assert.match(raw(h, h.cost), /Staff are paid weekly\./);
+    });
+  }
+}
+
+test('B1: a card the run read again after the user changed it gets a new backup', async () => {
+  const h = await tree();
+  await research(h, h.cost, 'A short summary.', 'Total cost is 40. Staff are paid monthly.');
+  await sync(h);
+  const original = h.view.plugin.topicRuns.writeTreeCard.bind(h.view.plugin.topicRuns);
+  let once = false;
+  h.view.plugin.topicRuns.writeTreeCard = async input => {
+    const outcome = await original(input);
+    if (!once && input.path === h.cost.path && outcome === 'written') {
+      once = true;
+      const note = await h.repo.readNote(h.cost.path, h.view.map);
+      await h.repo.updateNote(h.cost.path, { detail: `${note.detail}\n\nUser paragraph.` });
+    }
+    return outcome;
+  };
+  h.reply = request => {
+    const ids = request.cards.map(card => card.id);
+    if (ids.includes(h.rent.id)) return { edits: [edit(h, h.cost, 'Total cost is 40.', 'Total cost is 48.', { calc: ['12+36=48'] })], missing: [], lookup: [] };
+    if (ids.includes(h.staff.id)) return { edits: [edit(h, h.cost, 'Staff are paid monthly.', 'Staff are paid weekly.')], missing: [], lookup: [] };
+    return { edits: [], missing: [], lookup: [] };
+  };
+  await finish(h);
+  assert.equal(h.backups.filter(file => file === h.cost.path).length, 2, 'one backup before each write of text the run had not written');
+});

@@ -297,9 +297,14 @@ const holds = (held: ReadonlySet<string>, amount: string): boolean => {
   });
 };
 
-/** A number that only stands in brackets and is the middle of two other numbers of the value, both in the note ("（1.2–1.5，中間值 1.35）"), is no loss. */
+/** A number that only stands in brackets, is named as the middle there, and is the middle of two other numbers of the value, both in the note ("（1.2–1.5，中間值 1.35）"), is no loss. */
 const isMiddle = (figure: Pick<CrossFigure, "value">, amount: string, held: ReadonlySet<string>): boolean => {
-  if (amountsIn(figure.value.replace(/[（(][^（()）]*[）)]/g, " ")).includes(amount)) return false;
+  const brackets: string[] = figure.value.match(/[（(][^（()）]*[）)]/g) ?? [];
+  const named = brackets.some(
+    text => /中間|中间|平均|\bmiddle\b|\bmidpoint\b|\baverage\b/i.test(text) && amountsIn(text).includes(amount)
+  );
+  if (!named || amountsIn(brackets.reduce((rest, text) => rest.replace(text, " "), figure.value)).includes(amount))
+    return false;
   const others = figureAmounts(figure).filter(other => other !== amount && holds(held, other));
   return others.some((low, at) =>
     others.slice(at + 1).some(high => Math.abs((Number(low) + Number(high)) / 2 - Number(amount)) < 1e-9)

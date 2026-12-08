@@ -294,6 +294,8 @@ test('after the user changes one number, the rows and totals of the same card ar
   assert.equal(go(words, [['45,000元×2=91,000元']]), 'refused', 'the calculation is wrong');
   assert.equal(go({ ...words, new: '正職是自訂的 46,000 元。' }, [['46,000元×2=92,000元']]), 'refused', 'a number of no card');
   assert.equal(go({ ...total, calc: ['40,000元+45,000元×2=131,000元', '131,000元×12=1,572,000元'], new: '合計 131,000 元，一年 1,572,000 元。' }), 'calc', 'a wrong step, and a step that rests on it');
+  for (const [value, calc] of [['100 元', '77,500元÷100=775元'], ['365 元', '60,000元×12÷365=1,973元'], ['30%', '45,000元÷30=1,500元'], ['12 元', '45,000元×12=540,000元'], ['80,000 元', '8萬元×12=96萬元']])
+    assert.equal(go({ ...words, new: `正職是 ${value}。` }, [[calc]]), 'refused', `${value}: a constant or a rounded number of ${calc}`);
   assert.equal(go({ ...total, calc: ['130,000元×12=1,560,000元'] }), 'calc', 'a step that nothing proves');
 });
 

@@ -304,7 +304,13 @@ export function applyTreeEdit(
   const note = applyCrossIssue(card, edit, {
     figures,
     others: context.others,
-    verified: [...verified, ...amountsIn(checked.flat().join("\n")).map(Number)],
+    // Only a number some card shows as it is: never a constant (×12, ÷30) or a rounded operand.
+    verified: [
+      ...verified,
+      ...amountsIn(checked.flat().join("\n"))
+        .map(Number)
+        .filter(value => held.includes(value))
+    ],
     append: true,
     own,
     // A line with a source in it may not take in more than that source says.

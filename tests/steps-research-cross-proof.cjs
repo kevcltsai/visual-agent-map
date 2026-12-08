@@ -74,6 +74,7 @@ test('a settled value is in the note however its numbers are written; a number t
   assert.equal(absent(seat, '每席 0.36–0.45 坪，中間 0.41 坪，即 1.2–1.5 平方公尺。'), false, 'the middle in brackets follows from both ends');
   assert.equal(absent(seat, '每席 0.36–0.45 坪，中間 0.41 坪，即 1.2 平方公尺起。'), true, 'one end is gone');
   assert.equal(absent(seat, '每席 0.36–0.45 坪，即 1.2–1.5 平方公尺。'), true, 'the middle of the result itself is gone');
+  assert.equal(absent('每月 5 萬元（1–3 人、2 台機器）', '每月 5 萬元，1–3 人。'), true, 'a middle by chance');
   assert.equal(absent('每天 1.8–3 次，中間值 2.4 次', '每天 1.8–3 次。'), true, 'not in brackets');
   assert.equal(absent('每月 20 萬元（低 18 萬、高 23 萬）', '每月 20 萬元，低 18 萬。'), true, 'an end in brackets');
   for (const [value, detail, summary] of [

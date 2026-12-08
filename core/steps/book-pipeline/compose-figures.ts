@@ -29,9 +29,12 @@ export interface DraftSection {
 export interface ComposeFiguresRequest extends BookStepBase {
   /** The chapter's title and summary. */
   chapter: string;
-  sections: readonly DraftSection[];
+  /** The sections to compose; `length` is how long the block's text should be (see {@link sectionTargets}). */
+  sections: readonly (DraftSection & { length?: number })[];
   /** The planned points, as the plan words them (a hint). */
   points: readonly string[];
+  /** The chapter's acceptance checklist: what a section states of it must be in that section's block. */
+  mustKeep: readonly string[];
   slots: readonly FindImagesSlot[];
   /** The composed text's length ceiling (the kind's share of the card's ceiling) and its unit. */
   ceiling: number;
@@ -389,6 +392,15 @@ export function sectionCaps(sections: readonly DraftSection[], ceiling: number, 
   return lengths.map(n => Math.max(1, Math.ceil((1.2 * ceiling * n) / total)));
 }
 
+/** The most of a section's draft its block's text is asked to be: the figure carries the rest (starting value, no evidence). */
+const TARGET_SHARE = 0.75;
+/** The length each section's text is asked to have: its share of the ceiling by its draft length, so the room is used, but never near the whole draft. */
+export function sectionTargets(sections: readonly DraftSection[], ceiling: number, unit: LengthUnit): number[] {
+  const lengths = sections.map(section => Math.max(1, chapterLength(section.text, unit)));
+  const total = lengths.reduce((sum, n) => sum + n, 0);
+  return lengths.map(n => Math.max(1, Math.round(n * Math.min(ceiling / total, TARGET_SHARE))));
+}
+
 const FOOTNOTE_DEFINITION = /^ {0,3}\[\^[^\]\s]+\]:/;
 
 const NEW_BLOCK = /^ {0,3}(?:\[\^?[^\]\n]*\]:|#{1,6}(?:\s|$)|>|[-*+]\s|\d+[.)]\s|`{3}|~{3}|<)/;
@@ -459,17 +471,22 @@ export function assembleComposed(
 
 export const composeFiguresStep: StepDefinition<ComposeFiguresRequest, ComposedBlock[]> = {
   id: "book-pipeline.compose-figures",
-  version: 1,
+  version: 2,
   schema: composeSchema(),
-  render: ({ chapter, sections, points, slots, ceiling, unit, again, language }) =>
+  render: ({ chapter, sections, points, mustKeep, slots, ceiling, unit, again, language }) =>
     renderTemplate(template, {
       chapter: JSON.stringify(chapter),
       sections: JSON.stringify(
         sections
           .filter(section => !again || again.from.includes(section.heading))
-          .map(section => ({ from: section.heading, text: section.text.slice(0, SECTION_SHOWN_MAX) }))
+          .map(section => ({
+            from: section.heading,
+            length: section.length,
+            text: section.text.slice(0, SECTION_SHOWN_MAX)
+          }))
       ),
       points: JSON.stringify(points.slice(0, POINTS_MAX).map(point => point.slice(0, POINT_MAX))),
+      mustKeep: JSON.stringify(mustKeep),
       slots: JSON.stringify(
         slots.map(slot => ({
           slot: slot.index,

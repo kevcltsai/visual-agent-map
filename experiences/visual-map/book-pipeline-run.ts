@@ -323,6 +323,7 @@ import {
   assembleComposed,
   checkComposedBlocks,
   sectionCaps,
+  sectionTargets,
   splitDraft,
   composableSections,
   type AcceptedBlock,
@@ -7226,6 +7227,9 @@ export class BookPipelineRuns {
     const caps = sectionCaps(sections, ceiling, unit);
     const slotNumbers = slots.map(slot => slot.index);
     const points = parseCardPoints(card.prompt) ?? [];
+    const targets = sectionTargets(sections, ceiling, unit);
+    // What the proofread will look for: a block keeps what its own section states of it, so no repair round has to bring it back.
+    const mustKeep = parseChecklist(card.prompt).map(item => item.text);
     const accepted: AcceptedBlock[] = [];
     const asked = (from?: readonly string[], problems?: readonly RejectedBlock[]): Promise<ComposedBlock[]> =>
       untilAborted(
@@ -7234,8 +7238,11 @@ export class BookPipelineRuns {
           {
             ...this.base(drive, drive.config.authorModel),
             chapter: `${written.title}`,
-            sections: sections.filter((_, at) => composable.has(at)),
+            sections: sections.flatMap((section, at) =>
+              composable.has(at) ? [{ ...section, length: targets[at] }] : []
+            ),
             points,
+            mustKeep,
             slots: slots.map(({ index, kind, explains }) => ({ index, kind, explains })),
             ceiling,
             unit,
@@ -7296,6 +7303,7 @@ export class BookPipelineRuns {
             {
               ...this.base(drive, drive.config.proofModel),
               chapter: `${written.title}`,
+              mustKeep,
               blocks: passed.map((block, at) => ({
                 id: at + 1,
                 draft: sections[block.section].text,
@@ -7313,7 +7321,8 @@ export class BookPipelineRuns {
       }
       const decided = decideBlocks(
         verdicts,
-        passed.map((_, at) => at + 1)
+        passed.map((_, at) => at + 1),
+        mustKeep.length
       );
       const refused: RejectedBlock[] = [];
       passed.forEach((block, at) => {

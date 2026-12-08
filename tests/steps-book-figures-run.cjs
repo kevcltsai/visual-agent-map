@@ -136,10 +136,14 @@ test('assemble: a photo slot of an accepted section keeps its marker after the t
   assert.ok(!compose.assembleComposed(marked, acc).includes('〔圖位 3〕'), 'without the photo set nothing extra is kept');
 });
 
-test('render: the prompt carries the draft, the points and the rule that the text must say what the figure cannot', () => {
-  const prompt = compose.composeFiguresStep.render({ language: 'zh-TW', model: 'm', reasoning: 'low', chapter: '錨定效應', sections, points: ['轉盤'], slots: [{ index: 1, kind: 'diagram', explains: '估計' }], ceiling: 400, unit: '字' });
-  assert.match(prompt, /轉盤實驗/); assert.match(prompt, /what the figure cannot show/); assert.match(prompt, /about 400 字/);
-  const again = compose.composeFiguresStep.render({ language: 'zh-TW', model: 'm', reasoning: 'low', chapter: 'c', sections, points: [], slots: [], ceiling: 400, unit: '字', again: { from: ['為什麼有效'], problems: [{ from: '為什麼有效', code: 'too_long' }] } });
+test('render: the prompt carries the draft, the points, the must-keep list, each section\'s length, and asks for a text about the subject', () => {
+  const prompt = compose.composeFiguresStep.render({ language: 'zh-TW', model: 'm', reasoning: 'low', chapter: '錨定效應', sections, points: ['轉盤'], mustKeep: [], slots: [{ index: 1, kind: 'diagram', explains: '估計' }], ceiling: 400, unit: '字' });
+  assert.match(prompt, /轉盤實驗/); assert.match(prompt, /Every sentence is about the subject itself/); assert.match(prompt, /about 400 字/);
+  assert.ok(!/what the figure cannot show|what to notice/.test(prompt), 'the words that made the model write about the figure are gone');
+  const full = compose.composeFiguresStep.render({ language: 'zh-TW', model: 'm', reasoning: 'low', chapter: 'c', sections: sections.map((s, i) => ({ ...s, length: 111 + i })), points: [], mustKeep: ['names the 1974 paper', 'the term 調整不足'], slots: [], ceiling: 400, unit: '字' });
+  assert.ok(full.includes('["names the 1974 paper","the term 調整不足"]') && full.includes('"length":111') && full.includes('"length":112'), full);
+  const again = compose.composeFiguresStep.render({ language: 'zh-TW', model: 'm', reasoning: 'low', chapter: 'c', sections, points: [], mustKeep: ['names the 1974 paper'], slots: [], ceiling: 400, unit: '字', again: { from: ['為什麼有效'], problems: [{ from: '為什麼有效', code: 'too_long' }] } });
+  assert.ok(again.includes('names the 1974 paper'), 'the second ask has the must-keep list too');
   assert.match(again, /second try/); assert.ok(!again.includes('轉盤實驗'), 'only the asked sections are shown'); assert.match(again, /too_long/);
 });
 
@@ -317,7 +321,7 @@ async function figRig({ kind = 'figures', ai, scriptExtra, checklist, slotsOver,
   Object.assign(r, { order, composeCalls, checkCalls, inputs });
   return r;
 }
-const okVerdict = id => ({ id, supported: true, retells: false, dangling: false, reason: '' });
+const okVerdict = id => ({ id, supported: true, retells: false, dangling: false, missing: [], reason: '' });
 const urlsIn = detail => (detail.match(/!\[[^\]]*\]\(([^)\s]+)\)/g) ?? []).map(f => /\(([^)]+)\)/.exec(f)[1]);
 const worksIn = detail => urlsIn(detail).map(u => Number(/\/W(\d+)\.jpg/.exec(u)[1]));
 const fences = detail => (detail.match(/```vam-figure|```mermaid/g) ?? []).length;
@@ -906,7 +910,7 @@ const CASES = [
   { name: 'F5 a text that points to a picture that is not there', code: 'dangling_reference', verdict: { dangling: true }, bad: b => ({ ...b, title: BAD, text: '和上一張圖相比，下方照片更清楚。' }) }
 ];
 /** The check that refuses a block whose title is BAD with `verdict`, and passes the rest. */
-const refuseBad = (verdict, reason = '比對草稿後不符') => request => request.blocks.map(b => b.title === BAD ? { id: b.id, supported: true, retells: false, dangling: false, reason, ...verdict } : okVerdict(b.id));
+const refuseBad = (verdict, reason = '比對草稿後不符') => request => request.blocks.map(b => b.title === BAD ? { id: b.id, supported: true, retells: false, dangling: false, missing: [], reason, ...verdict } : okVerdict(b.id));
 const badFirst = bad => (request, n) => goodBlocks(request).map(b => b.from === H1 && (n === 1 || n === 99) ? bad(b) : b);
 
 for (const c of CASES) {
@@ -1037,16 +1041,48 @@ test('check step run: a hostile reason is cut short and made one plain line, goe
 });
 
 test('check step: parse, decideBlocks and render', () => {
-  const read = checkMod.parseCheckFigures('{"checks":[{"id":1,"supported":true,"retells":false,"dangling":false,"reason":""},{"id":2,"supported":false,"retells":false,"dangling":false,"reason":"  數值\\n對調  "},"x",{"id":2.5,"supported":true,"retells":false,"dangling":false}]}');
+  const read = checkMod.parseCheckFigures('{"checks":[{"id":1,"supported":true,"retells":false,"dangling":false,"missing":[],"reason":""},{"id":2,"supported":false,"retells":false,"dangling":false,"missing":[],"reason":"  數值\\n對調  "},"x",{"id":2.5,"supported":true,"retells":false,"dangling":false,"missing":[]}]}');
   assert.deepEqual(plain(read.map(v => v.id)), [1, 2]); assert.equal(read[1].reason, '數值 對調');
   const decided = plain([...checkMod.decideBlocks(read, [1, 2, 3]).entries()]);
   assert.deepEqual(decided, [[1, { ok: true }], [2, { ok: false, code: 'not_supported', reason: '數值 對調' }], [3, { ok: false, code: 'unchecked', reason: '' }]]);
-  const flags = (supported, retells, dangling) => plain(checkMod.decideBlocks([{ id: 1, supported, retells, dangling, reason: 'r' }], [1]).get(1));
+  const flags = (supported, retells, dangling) => plain(checkMod.decideBlocks([{ id: 1, supported, retells, dangling, missing: [], reason: 'r' }], [1]).get(1));
   assert.equal(flags(true, true, true).code, 'retells_figure'); assert.equal(flags(true, false, true).code, 'dangling_reference'); assert.equal(flags(false, true, true).code, 'not_supported');
-  const prompt = checkMod.checkFiguresStep.render({ language: 'zh-TW', model: 'm', reasoning: 'low', chapter: '錨定效應', blocks: [{ id: 1, draft: '草稿正文ABC', title: '錨定', body: 'flowchart LR', text: '短文XYZ' }] });
+  const prompt = checkMod.checkFiguresStep.render({ language: 'zh-TW', model: 'm', reasoning: 'low', chapter: '錨定效應', blocks: [{ id: 1, draft: '草稿正文ABC', title: '錨定', body: 'flowchart LR', text: '短文XYZ' }], mustKeep: ['names the 1974 paper', 'the term 調整不足'] });
+  assert.ok(prompt.includes('[{"n":1,"item":"names the 1974 paper"},{"n":2,"item":"the term 調整不足"}]'), prompt);
+  assert.match(prompt, /about a picture, the draft, this chapter or this book instead of the subject/);
   assert.ok(prompt.includes('草稿正文ABC') && prompt.includes('短文XYZ') && prompt.includes('"id":1'));
   assert.match(prompt, /every label, every value, every relation, every direction/); assert.match(prompt, /only says again/); assert.match(prompt, /not in this block/);
-  assert.equal(JSON.parse(JSON.stringify(checkMod.checkSchema())).properties.checks.items.required.length, 5);
+  assert.equal(JSON.parse(JSON.stringify(checkMod.checkSchema())).properties.checks.items.required.length, 6);
+});
+
+test('check step: a must-keep item the block lost refuses it; a number that is not in the list is ignored; a verdict without the list is not read', () => {
+  const verdict = missing => ({ id: 1, supported: true, retells: false, dangling: false, missing, reason: '沒有寫 1974 年論文' });
+  assert.deepEqual(plain(checkMod.decideBlocks([verdict([2])], [1], 2).get(1)), { ok: false, code: 'missing_content', reason: '沒有寫 1974 年論文' });
+  assert.deepEqual(plain(checkMod.decideBlocks([verdict([])], [1], 2).get(1)), { ok: true });
+  assert.deepEqual(plain(checkMod.decideBlocks([verdict([0, 3])], [1], 2).get(1)), { ok: true });
+  assert.equal(checkMod.decideBlocks([{ ...verdict([2]), supported: false }], [1], 2).get(1).code, 'not_supported');
+  const read = text => plain(checkMod.parseCheckFigures(`{"checks":[{"id":1,"supported":true,"retells":false,"dangling":false${text},"reason":""}]}`));
+  assert.equal(read('').length, 0); assert.equal(read(',"missing":"1"').length, 0); assert.equal(read(',"missing":["1"]').length, 0); assert.deepEqual(read(',"missing":[1]')[0].missing, [1]);
+});
+
+test('figures run: the chapter\'s checklist goes to the compose call and to the check as must-keep content; a block that lost an item is asked again once, then the draft section stays', async () => {
+  const checklist = [{ id: 'C1', type: 'fact', text: 'names the 1974 paper' }, { id: 'C2', type: 'structure', text: 'the term 調整不足' }];
+  const lost = request => request.blocks.map(b => b.title === '錨定' ? { ...okVerdict(b.id), missing: [1], reason: '沒有寫 1974 年論文' } : okVerdict(b.id));
+  const r = await figRig({ checklist, check: lost });
+  await run(r);
+  for (const call of [...r.composeCalls, ...r.checkCalls]) assert.deepEqual(plain(call.mustKeep), ['names the 1974 paper', 'the term 調整不足']);
+  assert.equal(r.composeCalls.length, 2); assert.equal(r.checkCalls.length, 2);
+  assert.deepEqual(plain(r.composeCalls[1].again.problems), [{ code: 'missing_content', reason: '沒有寫 1974 年論文', from: H1 }]);
+  const detail = await detailA(r);
+  assert.ok(detail.includes('數字本身沒有意義') && fences(detail) === 1, detail);
+});
+
+test('figures run: each section is given its length: its share of the ceiling, and never more than three quarters of its draft', async () => {
+  assert.deepEqual(plain(compose.sectionTargets([{ heading: 'A', raw: '', text: pad(400) }, { heading: 'B', raw: '', text: pad(200) }], 300, '字')), [200, 100]);
+  assert.deepEqual(plain(compose.sectionTargets([{ heading: 'A', raw: '', text: pad(400) }, { heading: 'B', raw: '', text: pad(200) }], 900, '字')), [300, 150]);
+  const r = await figRig({ draft: figDraft({ extra: 200 }) });
+  await run(r);
+  for (const s of r.composeCalls[0].sections) assert.ok(Number.isInteger(s.length) && s.length > 50, JSON.stringify(s));
 });
 
 test('check step: the figure book estimate counts the compose call, its re-ask and a check after each (4); other kinds keep theirs', () => {
@@ -1128,7 +1164,7 @@ test('phone limits run: the drawing fallback of a 圖解書 chapter the compose 
 const SWAP = { type: 'bar', unit: '%', groups: [{ label: '轉盤 10', values: [{ value: '45' }] }, { label: '轉盤 65', values: [{ value: '25' }] }] };
 const hasSwap = d => d.includes('轉盤 10","values":[{"value":"45"');
 const swapDraw = counter => async (q, run) => { counter.n++; await run.admission.reserve(); return q.slots.map(s => ({ slot: s.index, title: '錨定', figure: SWAP })); };
-const refuseSwap = request => request.blocks.map(b => hasSwap(b.body) ? { id: b.id, supported: false, retells: false, dangling: false, reason: 'swapped' } : okVerdict(b.id));
+const refuseSwap = request => request.blocks.map(b => hasSwap(b.body) ? { id: b.id, supported: false, retells: false, dangling: false, missing: [], reason: 'swapped' } : okVerdict(b.id));
 
 test('N1: a figure the check refused twice is not drawn by the fill; its position goes and the missing-picture notice counts it', async () => {
   const draws = { n: 0 };

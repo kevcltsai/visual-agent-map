@@ -109,7 +109,7 @@ export function arrangeMapWithText(
   hidden?: Set<string>,
   heightOf?: HeightOf,
   layout: LayoutKind | MapLayout = "right",
-  options: { reset?: boolean; widthOf?: TextWidthOf } = {}
+  options: { reset?: boolean; treeAreas?: boolean; widthOf?: TextWidthOf } = {}
 ): { nodes: MapNode[]; items: CanvasItem[] } {
   const texts = visibleTexts(nodes, items, hidden);
   if (!texts.length) return { nodes: arrangeMap(nodes, hidden, heightOf, layout, options), items: [...items] };
@@ -737,7 +737,7 @@ export function arrangeMapWithRings(
   hidden: Set<string> | undefined,
   heightOf: HeightOf | undefined,
   layout: LayoutKind | MapLayout,
-  options: { reset?: boolean; widthOf?: TextWidthOf } = {}
+  options: { reset?: boolean; treeAreas?: boolean; widthOf?: TextWidthOf } = {}
 ): { nodes: MapNode[]; items: CanvasItem[] } {
   const trees = ringTreeIds(nodes, items);
   if (!trees.size) return arrangeMapWithText(nodes, items, hidden, heightOf, layout, options);

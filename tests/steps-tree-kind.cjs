@@ -66,6 +66,17 @@ test('A1 a question tree is arranged in the direction of its map, exactly like a
   for (const id of ['e1', 'e2', 'e3']) assert.ok(at(right, id).x > at(right, 'a').x, `${id} stands to the right of the root`);
 });
 
+test('A1 the tinted areas of trees stacked under each other do not overlap after tidying', () => {
+  const zones = S.load('experiences/visual-map/tree-zones.ts');
+  for (const direction of ['right', 'left', 'balanced']) for (const spacing of ['compact', 'standard', 'spacious']) {
+    const done = layout.arrangeMap([...analysisTree(), ...plainTree(), lay('lone')], undefined, () => 60, { direction, spacing }, { treeAreas: true });
+    const box = id => { const item = at(done, id); return { x: item.x, y: item.y, w: 280, h: 60 }; };
+    const [first, second] = zones.zoneRects(zones.zoneTrees(done), box).map(zone => zone.rect);
+    assert.ok(first.y + first.h <= second.y, `${direction} ${spacing}: areas apart`);
+    assert.ok(second.y + second.h <= box('lone').y, `${direction} ${spacing}: a lone card stands clear`);
+  }
+});
+
 test('A1 a card added under a question tree grows in the direction of the map', () => {
   const placed = layout.arrangeNewBranch(layout.arrangeMap(analysisTree(), undefined, () => 100, 'right').concat(lay('n', 'e1')), 'e1', new Set(['n']), () => 100, undefined, 'right');
   assert.ok(at(placed, 'n').x > at(placed, 'e1').x);

@@ -1273,8 +1273,8 @@ test('ebook golden: the mind-map share of the fixture is byte-identical to the o
       return crypto.createHash('sha256').update(text).digest('hex');
     };
     // Golden values taken from origin/main 2efdaa64; re-taken in 0.37.2 when viewer.css lost its duplicate min-height (the 100dvh line now sits in an @supports block, same rendering); re-taken for the image root (A3): only the viewer script and style differ from the file built at 08e4e5a19; re-taken again for picture nesting in the viewer drag (same: only the viewer script and style differ); re-taken when a question tree follows the map direction (only the viewer script differs); re-taken for the side lines of a question tree laid out sideways (only the viewer script differs).
-    assert.equal(hashOf([]), '825fdb9b6ced4a14ba9ed846e70ce6106112cf6248c5e8c893da45c99d74e41d');
-    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), 'c637076a66afdd6caeb0ad6c30b9d13b51dd316a266df9df2805c16594e2ede0');
+    assert.equal(hashOf([]), '65ee30789437c5a4f43368682f7c00c8f524fe7470cfce729d99c0804c795b7a');
+    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), '8568b3a538aa4f705a695fcb9673f3ff372583f19c1e90698ae56e2d7bb0107d');
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
 

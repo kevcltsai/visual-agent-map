@@ -1,5 +1,5 @@
 // Pure rules for how a tree line is drawn, shared by the map view and the share viewer (which cannot import the view).
-import { allowsBranchLayout, ownDirectionOf } from "../../layouts/compose";
+import { allowsBranchLayout, branchDirectionOf } from "../../layouts/compose";
 import { treeKindOf, type MapNode } from "../../map-graph";
 
 /** `layoutDirectionFor` for many ids at once: builds the id lookup one time and remembers each answer. */
@@ -30,7 +30,7 @@ export function branchDirectionResolver(
       seen.add(id);
       answer =
         rings?.get(id) ??
-        (layered ? ownDirectionOf(node) : undefined) ??
+        (layered ? branchDirectionOf(node) : undefined) ??
         (node.parentId ? resolve(node.parentId, seen) : mapDirection);
     }
     known.set(id, answer);
@@ -41,16 +41,16 @@ export function branchDirectionResolver(
 /**
  * The arrangement a tree line is drawn in. In a fishbone the line from a text block to the topic that follows it is a
  * straight line between the two boxes (like a radial line): the block hangs beside its topic's bone, so a rib on the bone
- * would never touch the block. A question tree grows down, but one that was marked after it was laid out sideways still has its
- * cards beside their parent: when all of them stand there, the line goes to that side until the tree is arranged again.
+ * would never touch the block. A question tree follows the map's direction, but one laid out by an older version stands under
+ * its root in a sideways map: while its cards stand below their parent, the line goes down until the tree is arranged again.
  */
 export function lineKind(nodes: MapNode[], fromId: string, childId: string, direction: string): string {
-  if (direction === "down" && treeKindOf(nodes, childId) === "analysis") {
+  if ((direction === "right" || direction === "left") && treeKindOf(nodes, childId) === "analysis") {
     const parent = nodes.find(node => node.id === nodes.find(item => item.id === childId)?.parentId);
-    const steps = parent ? nodes.filter(node => node.parentId === parent.id).map(node => node.x - parent.x) : [];
-    // Laid out downwards, the cards are centred under their parent: never all of them a card's width (200 at least) to one side.
-    if (steps.length && steps.every(step => step >= 200)) return "right";
-    if (steps.length && steps.every(step => step <= -200)) return "left";
+    const kids = parent ? nodes.filter(node => node.parentId === parent.id) : [];
+    // Laid out sideways, every card stands a card's width (200 at least) to one side of its parent.
+    const beside = (sign: number): boolean => kids.every(node => (node.x - parent!.x) * sign >= 200);
+    if (kids.length && kids.every(node => node.y > parent!.y) && !beside(1) && !beside(-1)) return "down";
   }
   return direction === "fishbone" && nodes.find(node => node.id === childId)?.afterTextId === fromId
     ? "radial"

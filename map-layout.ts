@@ -1,5 +1,5 @@
 import { assignSides, greedySides, sideFromOffset, sideFromTextBox, type BalancedSide } from "./layouts/balanced";
-import { allowsBranchLayout, composePositions, layoutDirectionFor, ownDirectionOf } from "./layouts/compose";
+import { allowsBranchLayout, branchDirectionOf, composePositions, layoutDirectionFor } from "./layouts/compose";
 import { fishbonePositions } from "./layouts/fishbone";
 import { radialPositions } from "./layouts/radial";
 import { timelinePositions } from "./layouts/timeline";
@@ -332,7 +332,7 @@ function positions(
   };
   const tree = { roots, kidsOf, joinsOf, heightFor };
   // Branches with a layout of their own are arranged as blocks (decision D9); the other maps ignore them.
-  if (allowsBranchLayout(direction) && nodes.some(node => ownDirectionOf(node)))
+  if (allowsBranchLayout(direction) && nodes.some(node => branchDirectionOf(node)))
     return composePositions({ ...tree, width: WIDTH, column: COLUMN, mapDirection: direction, engine });
   return engine(direction, tree);
 }

@@ -57,7 +57,7 @@ test('sharing: an analysis root carries treeKind in the payload, other maps stay
   assert.equal(payload.nodes.find(node => node.id === child.id).treeKind, undefined, 'only a root carries it');
   const { branchDirectionResolver } = load('experiences/visual-map/tree-edge-rules.ts');
   const viewerNodes = payload.nodes.map(item => ({ id: item.id, path: item.id, parentId: item.parentId, x: 0, y: 0, collapsed: false, ...(item.treeKind ? { treeKind: item.treeKind } : {}) }));
-  assert.equal(branchDirectionResolver(viewerNodes, 'right')(child.id), 'down');
+  assert.equal(branchDirectionResolver(viewerNodes, 'right')(child.id), 'right');
 });
 
 test('sharing: payload.book appears only with bookOpen and full notes, and serializes round-trip', () => {

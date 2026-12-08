@@ -214,7 +214,7 @@ async function run(request: CommitRequest, ports: CommitPorts): Promise<CommitRe
       notePaths.push(node.path);
       map.nodes.push({ ...node, parentId: item.parentId });
     }
-    // Only the root carries the Bottom-up mark; the tree lays out downwards from it.
+    // Only the root carries the question-tree mark; the tree lays out in the map's direction.
     map.nodes = addAnalysisTree([], analysisTreeNodes(compiled, map.nodes));
     await repo.publishMap(
       folder,

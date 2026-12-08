@@ -369,3 +369,31 @@ test('whenIdle over a circle of three with a chart step and a slow card: only th
   handles.b.release(); await Promise.all(all);
   assert.deepEqual(went, ['c', 'b', 'a']);
 });
+
+test('fast flow: a researched card that waits for a parent below it, which cites it, does not hang the batch', async () => {
+  const h = await fast({ children: 4 });
+  const [kid1, kid2, kid3, kid4] = h.kids;
+  // Kid1 > Kid2 > Kid3 > Kid4 without Kid2: Kid1 is researched and builds on Kid3, Kid3 is a parent that cites Kid1.
+  kid2.parentId = kid1.id; kid3.parentId = kid2.id; kid4.parentId = kid3.id;
+  h.view.map.topicRelations = [{ id: 'r', kind: 'derives_from', from: kid3.id, to: kid1.id }];
+  h.host.researchPlan.plan = async request => ({ assumptions: [], common: '', figures: [{ name: 'Fig1', owner: kid4.id }], cards: request.nodes.filter(n => n.role !== 'outside').map(n => ({ id: n.id, question: 'Q', points: ['p'], ask: '', needs: [] })) });
+  h.select([kid1.id, kid3.id, kid4.id]);
+  const run = startRaw(h);
+  try { await h.finished(); } finally { h.host.expansionCoordinator.stop('multi-research:' + h.view.path); await run; }
+  assert.equal(h.state().succeeded, 3);
+  assert.ok(h.order.indexOf('ask:Kid3') < h.order.indexOf('ask:Kid1'), 'Kid1 is written after the card it builds on');
+});
+
+test('whenIdle: the middle card of a circle of three is stopped: the first still waits for the one that went ahead', async () => {
+  const runs = (await harness()).host.topicRuns, went = [];
+  const handles = Object.fromEntries(['a', 'b', 'c'].map(path => [path, runs.begin(path, 'integrateChildren')]));
+  const stop = new AbortController();
+  const wait = (path, other, signal) => runs.whenIdle([other], signal, path).then(() => went.push(path));
+  const a = wait('a', 'b'), b = wait('b', 'c', stop.signal);
+  await wait('c', 'a');
+  stop.abort(); await b; handles.b.release(); await settled();
+  assert.deepEqual(went, ['c', 'b'], 'a would change what c read');
+  handles.c.release(); await a;
+  handles.a.release();
+  assert.equal(runs.waitingFor.size + runs.wentAhead.size, 0);
+});

@@ -733,6 +733,8 @@ export class TopicRuns {
         this.controllers.delete(path);
         this.kinds.delete(path);
         this.running.delete(path);
+        this.wentAhead.delete(path);
+        for (const ahead of this.wentAhead.values()) ahead.delete(path);
         this.wakeIdleWaiters();
       }
     };
@@ -749,11 +751,13 @@ export class TopicRuns {
    * reads other topics as its sources calls this first: a child's research writing back during the read-to-save
    * window would otherwise look like an edit and fail the sources check, though the user touched nothing.
    * `waiter` is the topic of the run that waits: a topic that itself waits for it (they cite each other) is not waited
-   * for, or neither would ever start. That one writes only after the waiter is done.
+   * for, or neither would ever start. That one then waits for the waiter, also when a card between them is stopped.
    */
   async whenIdle(paths: readonly string[], signal?: AbortSignal, waiter?: string): Promise<void> {
     const runs = (): string[] =>
-      paths.filter(path => this.running.has(path) && !(waiter && this.waitsFor(path, waiter)));
+      [...paths, ...((waiter && this.wentAhead.get(waiter)) || [])].filter(
+        path => this.running.has(path) && !(waiter && this.waitsFor(path, waiter))
+      );
     const charts = (): boolean => paths.some(path => this.charts.has(path));
     try {
       for (let left = runs(); (left.length || charts()) && !signal?.aborted && !this.disposed; left = runs()) {
@@ -769,15 +773,33 @@ export class TopicRuns {
           signal?.addEventListener("abort", wake, { once: true });
         });
       }
+      // What still runs here was left out: it stays behind this run until the run ends.
+      if (waiter)
+        for (const path of paths)
+          if (this.running.has(path))
+            this.wentAhead.set(path, (this.wentAhead.get(path) ?? new Set<string>()).add(waiter));
     } finally {
       if (waiter) this.waitingFor.delete(waiter);
     }
   }
 
-  /** The topics each waiting run still waits for. Never a circle: {@link whenIdle} leaves out a topic that waits for the waiter. */
+  /** Says that the topic's run waits elsewhere for these topics to end, so none of them waits for it. Returns what ends it. */
+  holdFor(path: string, others: readonly string[]): () => void {
+    this.waitingFor.set(path, others);
+    this.wakeIdleWaiters();
+    return () => {
+      if (this.waitingFor.get(path) === others) this.waitingFor.delete(path);
+    };
+  }
+
+  /** The topics each waiting run still waits for. */
   private readonly waitingFor = new Map<string, readonly string[]>();
-  private waitsFor(path: string, target: string): boolean {
-    return (this.waitingFor.get(path) ?? []).some(next => next === target || this.waitsFor(next, target));
+  /** The runs that went on before a topic they cite, because it waited for them. */
+  private readonly wentAhead = new Map<string, Set<string>>();
+  private waitsFor(path: string, target: string, seen = new Set<string>()): boolean {
+    if (seen.has(path)) return false;
+    seen.add(path);
+    return (this.waitingFor.get(path) ?? []).some(next => next === target || this.waitsFor(next, target, seen));
   }
 
   /**

@@ -208,3 +208,23 @@ test('painting: only affected cards turn yellow; both renders paint the tag; the
     assert.ok(text.includes('"ui.tree_change_changed"') && text.includes('"ui.tree_change_affected"'), lang);
   }
 });
+
+test('R2 M4: a paint pass reads the basis once, not once per painted card, and every paint loop runs inside a pass', async () => {
+  const h = await researched();
+  const dom = require('./support-dom.cjs');
+  const ids = h.view.map.nodes.map(node => node.id);
+  let reads = 0;
+  const basis = h.view.basisRelations.bind(h.view);
+  h.view.basisRelations = () => { reads++; return basis(); };
+  const paint = () => { for (const id of ids) h.view.paintTreeTag(dom.element('div'), id); };
+  paint();
+  const alone = reads;
+  assert.ok(alone >= ids.length, `without a pass every card reads it (${alone} for ${ids.length})`);
+  reads = 0;
+  if (typeof h.view.withPaintMarks === 'function') h.view.withPaintMarks(paint); else paint();
+  assert.ok(reads <= 1, `one pass read the basis ${reads} times for ${ids.length} cards`);
+  const source = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  assert.match(source, /this\.withPaintMarks\(\(\) => \{\s*for \(const node of shown\) this\.renderNode/);
+  assert.match(source, /this\.withPaintMarks\(\(\) => \{\s*for \(const id of ids\) \{/);
+  assert.match(source, /this\.withPaintMarks\(\(\) => \{\s*for \(const node of nodes\) this\.refreshCard/);
+});

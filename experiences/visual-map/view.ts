@@ -2778,19 +2778,21 @@ export class VisualAgentMapView extends ItemView {
     this.pendingCardFits = fits;
     try {
       const cut = this.cutIds();
-      for (const id of ids) {
-        const node = shown.get(id),
-          old = this.cardEls.get(id);
-        if (!node || !old?.isConnected) continue;
-        const hadFocus = activeDocument.activeElement === old;
-        this.renderNode(node, cut);
-        const fresh = this.cardEls.get(id);
-        if (fresh && fresh !== old) {
-          this.releaseCardCover(old);
-          old.replaceWith(fresh);
-          if (hadFocus) fresh.focus({ preventScroll: true });
+      this.withPaintMarks(() => {
+        for (const id of ids) {
+          const node = shown.get(id),
+            old = this.cardEls.get(id);
+          if (!node || !old?.isConnected) continue;
+          const hadFocus = activeDocument.activeElement === old;
+          this.renderNode(node, cut);
+          const fresh = this.cardEls.get(id);
+          if (fresh && fresh !== old) {
+            this.releaseCardCover(old);
+            old.replaceWith(fresh);
+            if (hadFocus) fresh.focus({ preventScroll: true });
+          }
         }
-      }
+      });
     } finally {
       this.renderingCard = false;
       this.paintBranchSize = null;
@@ -15589,7 +15591,10 @@ export class VisualAgentMapView extends ItemView {
       else {
         // Cards are refreshed without redrawing the edges each time (a redraw reads every card's layout); once at the end.
         this.aiStatusMemo.clear();
-        for (const node of this.map.nodes) this.refreshCard(node, false, false);
+        const nodes = this.map.nodes;
+        this.withPaintMarks(() => {
+          for (const node of nodes) this.refreshCard(node, false, false);
+        });
         this.drawEdges();
       }
     }
@@ -16472,7 +16477,9 @@ export class VisualAgentMapView extends ItemView {
     this.pendingCardFits = fits;
     try {
       const cut = this.cutIds();
-      for (const node of shown) this.renderNode(node, cut);
+      this.withPaintMarks(() => {
+        for (const node of shown) this.renderNode(node, cut);
+      });
     } finally {
       this.renderingCard = false;
       this.paintBranchSize = null;
@@ -18560,6 +18567,17 @@ export class VisualAgentMapView extends ItemView {
     }
     if (named) this.labelCard(card, text ? t("ui.topic_card_label_0_1", named, text) : named);
   }
+  /** The marks of the paint pass that is running (read once for all its cards), or null outside one. */
+  private paintMarks: { changed: Set<string>; affected: Set<string> } | null = null;
+  /** Runs a loop that paints cards with the marks read once: each card would otherwise rebuild the basis and the key to read them. */
+  private withPaintMarks(paint: () => void): void {
+    this.paintMarks = this.shownChanges();
+    try {
+      paint();
+    } finally {
+      this.paintMarks = null;
+    }
+  }
   /**
    * 有變動 / 受影響: a pill above the card (aria-hidden) and the same words in the card's accessible name, replaced in place on a
    * redraw. An affected card also gets the yellow look through `data-tree-change`. Nothing shows while a whole-map run goes.
@@ -18580,7 +18598,7 @@ export class VisualAgentMapView extends ItemView {
         cls: `vam-proof-tag is-${proofMark}`,
         text: t(PROOF_TAGS[proofMark])
       });
-    const { changed, affected } = this.shownChanges();
+    const { changed, affected } = this.paintMarks ?? this.shownChanges();
     const kind = changed.has(id) ? "changed" : affected.has(id) ? "affected" : null;
     if (kind) {
       const text = t(kind === "changed" ? "ui.tree_change_changed" : "ui.tree_change_affected");
@@ -25978,8 +25996,8 @@ export class VisualAgentMapView extends ItemView {
     return (
       !!this.map &&
       this.map.bookPipeline === undefined &&
-      this.map.nodes.some(node => node.id === id && node.parentId === null) &&
-      isFinalQuestion(note && { ...note, aiCard: isAiCard(note) }, false)
+      isFinalQuestion(note && { ...note, aiCard: isAiCard(note) }, false) &&
+      this.map.nodes.some(node => node.id === id && node.parentId === null)
     );
   }
   /** The map's links plus, for a final question with nothing linked to it, a link to the root of every other tree. */

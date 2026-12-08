@@ -206,6 +206,8 @@ h4.eb-subtitle { font-size: 1.4em; }
 .eb[data-eb-kind] .eb-prose svg { text-autospace: no-autospace; }
 /* A chart keeps its own width as a cap (set by main.ts as --eb-nat-w) and sits in the middle; a wider chart shrinks to the page. */
 .eb[data-eb-kind] .eb-prose :where(svg[style*="--eb-nat-w"]) { display: block; max-width: min(100%, var(--eb-nat-w)); margin-left: auto; margin-right: auto; }
+/* A chart or figure never grows taller than the page (a phone held sideways): it shrinks as a whole, its drawing keeps its ratio and stays in the middle of its box. A chart that fits is not touched. */
+.eb[data-eb-kind] .eb-prose :is(.vam-figure svg.vam-figure-svg, svg.pele, svg[aria-roledescription]) { max-height: var(--eb-page-h, 75svh); }
 /* Phone: a drawn figure or chart (a figure of ours, or a chart Mermaid drew) takes the whole screen width, or the narrowed width, centred.
    The figure's words are drawn in a 480-wide frame that is shown at 0.75 to 0.9 of its size, so they are set larger (13.6) to read as 10px or more. */
 @media screen and (max-width: 600px) {

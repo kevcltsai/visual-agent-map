@@ -5109,8 +5109,8 @@ function kindPortraitFile() {
     set('heat', { detailHtml: `${alone('port', KIND_SENTENCE.repeat(2))}${alone('thin', '')}${alone('land', KIND_SENTENCE)}${kindPicture('port', 'A portrait with a caption line', KIND_SENTENCE.repeat(9))}${kindPicture('thin', 'A thin one', KIND_SENTENCE.repeat(9))}${alone('port', KIND_SENTENCE.repeat(12))}${kindPicture('land', 'A landscape with a caption line', KIND_SENTENCE.repeat(4))}${alone('land', KIND_SENTENCE.repeat(4))}${every}` });
   });
 }
-for (const [width, height] of [[1280, 800], [360, 640]]) {
-  test(`sharing ebook reader: a portrait photo of a 圖集 is narrowed so its text shares its page, down to 60% of its own width (headless Chrome, ${width}x${height})`, async t => {
+for (const [width, height] of [[1280, 800], [1024, 768]]) {
+  test(`sharing ebook reader: on a desktop a portrait photo of a 圖集 is narrowed so its text shares its page, down to 60% of its own width (headless Chrome, ${width}x${height})`, async t => {
     const read = `(() => { const flow = document.querySelector('.eb-flow'); const pageH = parseFloat(flow.style.getPropertyValue('--eb-page-h'));
       return Array.from(document.querySelectorAll('.eb-book p.vam-picture-paragraph[data-eb-group]')).map(p => { const id = p.getAttribute('data-eb-group'); const els = Array.from(document.querySelectorAll('.eb-book [data-eb-group="' + id + '"]')); const img = p.querySelector('img'); const w = img.getBoundingClientRect().width; const narrowed = !!p.style.getPropertyValue('--eb-pic-w');
         const kept = p.style.getPropertyValue('--eb-pic-w'); p.style.removeProperty('--eb-pic-w'); const full = img.getBoundingClientRect().width; const extent = els[els.length - 1].getBoundingClientRect().bottom - p.getBoundingClientRect().top; if (kept) p.style.setProperty('--eb-pic-w', kept);
@@ -5132,13 +5132,14 @@ for (const [width, height] of [[1280, 800], [360, 640]]) {
 test('sharing ebook reader: a web picture its note credits has no second, automatic source line in a kind book; one without a credit keeps it, and a book without a kind is as before (headless Chrome)', async t => {
   const src = 'https://upload.example.test/a.jpg';
   const file = variantFile('ebook-kind-credit', data => {
-    data.nodes.find(node => node.id === 'heat').detailHtml = `<p>Opening.</p><p class="vam-picture-paragraph"><img src="${src}" alt="one"><br>A hall<br>來源：<a href="https://commons.example.test/a">Ann, CC BY 4.0</a></p><p>Text one.</p><p><img src="${src}" alt="two"></p><p>Source: Ben, CC BY 4.0</p><p>Text two.</p><p class="vam-picture-paragraph"><img src="${src}" alt="three"><br>A hall with no credit</p><p>Text three.</p>`;
+    data.nodes.find(node => node.id === 'heat').detailHtml = `<p>Opening.</p><p class="vam-picture-paragraph"><img src="${src}" alt="one"><br>A hall<br>來源：<a href="https://commons.example.test/a">Ann, CC BY 4.0</a></p><p>Text one.</p><p><img src="${src}" alt="two"></p><p>Source: Ben, CC BY 4.0</p><p>Text two.</p><p class="vam-picture-paragraph"><img src="${src}" alt="three"><br>A hall with no credit</p><p>Text three.</p><p><img src="${src}" alt="four"></p><p><img src="${src}" alt="five"></p><p><img src="${src}" alt="six"><br>來源：Cat, CC BY 4.0</p><p class="vam-picture-paragraph"><img src="${src}" alt="seven"><br>來源：Dan, CC BY 4.0<br><img src="${src}" alt="eight"></p><p>Last text.</p>`;
   });
-  const look = async kind => bookPage(t, `ebook-credit-${kind}`, kind === 'none' ? ['--ebook'] : ['--ebook', '--kind', kind], 1280, 800, async ({ evaluate }) => evaluate(`(() => { const all = Array.from(document.querySelectorAll('.eb-book .eb-prose img')); return all.map(img => { const box = img.closest('figure, p'); return [img.alt, box.querySelectorAll('.vam-image-source').length, /Ann|Ben/.test(box.textContent)]; }); })()`), file);
+  const look = async kind => bookPage(t, `ebook-credit-${kind}`, kind === 'none' ? ['--ebook'] : ['--ebook', '--kind', kind], 1280, 800, async ({ evaluate }) => evaluate(`(() => { const all = Array.from(document.querySelectorAll('.eb-book .eb-prose :is(img, .vam-image-source)')); return all.flatMap((el, i) => el.tagName === 'IMG' ? [[el.alt, all[i + 1]?.classList.contains('vam-image-source') ? 1 : 0]] : []); })()`), file);
   const atlas = await look('atlas');
   if (!atlas) return;
-  assert.deepEqual(atlas, [['one', 0, true], ['two', 0, true], ['three', 1, false]]);
-  assert.deepEqual((await look('none')).map(row => row[1]), [1, 1, 1]);
+  // Four and five follow each other without a credit, six credits itself, seven and eight share a paragraph that credits only seven.
+  assert.deepEqual(atlas, [['one', 0], ['two', 0], ['three', 1], ['four', 1], ['five', 1], ['six', 0], ['seven', 0], ['eight', 1]]);
+  assert.deepEqual((await look('none')).map(row => row[1]), [1, 1, 1, 1, 1, 1, 1, 1]);
 });
 
 const EB_PICTURE_RATIOS = `(() => Array.from(document.querySelectorAll('.eb-book .eb-fig img, .eb-book p.vam-picture-paragraph > img')).map(img => { const r = img.getBoundingClientRect(); return { where: (img.closest('.eb-opener-fig') ? 'opener ' : img.closest('.eb-sub') ? 'sub ' : '') + (img.getAttribute('alt') || 'cover'), own: +(img.naturalWidth / img.naturalHeight).toFixed(3), box: r.height ? +(r.width / r.height).toFixed(3) : 0, w: Math.round(r.width), h: Math.round(r.height), narrowed: !!img.closest('[style*="--eb-pic-w"]') }; }).filter(p => p.h > 0))()`;

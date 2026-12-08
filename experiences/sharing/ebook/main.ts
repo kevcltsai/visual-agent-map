@@ -894,8 +894,8 @@ export function startEbook(doc: Document): void {
   const HEADING = "h1, h2, h3, h4, h5, h6, p.eb-bold-head, .eb-subtitle";
   /**
    * 圖集 and 圖解書 only: a picture whose group (picture, caption lines, text) is taller than a page is shrunk just enough for the
-   * group to fit, as long as it stays above the floor (60% of the screen width for a photo, or of its own shown width
-   * when that is narrower, as for a portrait; 80% of the screen for a chart or figure; on a desktop the reading column stands for the screen). Below the floor the picture keeps its size and the text moves or splits.
+   * group to fit, as long as it stays above the floor (60% of the screen width for a photo, 80% for a chart or figure; on a
+   * desktop the reading column stands for the screen, and a photo narrower than it, as a portrait is, may go to 60% of its own width). Below the floor the picture keeps its size and the text moves or splits.
    */
   function fitGroups(flow: HTMLElement, pageH: number): void {
     const leads = Array.from(flow.querySelectorAll<HTMLElement>("[data-eb-group]")).filter(
@@ -938,7 +938,7 @@ export function startEbook(doc: Document): void {
         ratio,
         extent - pageH + 1,
         photo ? PHOTO_FLOOR : FIGURE_FLOOR,
-        photo ? Math.min(reference, shownW) : reference
+        photo && !narrow() ? Math.min(reference, shownW) : reference
       );
       if (width !== null) lead.style.setProperty("--eb-pic-w", `${width}px`);
     }

@@ -137,18 +137,21 @@ export function groupLeads(prose: HTMLElement, nextId: () => string): void {
   }
 }
 
-/** Takes away the "Source: host" line the note renderer puts under a web picture when the note itself credits the picture (in its paragraph or the next one). */
+/**
+ * Takes away the "Source: host" line the note renderer puts under a web picture when the note itself credits that picture: a credit line
+ * between it and the next picture of its paragraph, or, for the last picture, as the next paragraph (one without a picture of its own).
+ */
 export function dropRepeatedSources(prose: HTMLElement): void {
-  for (const para of Array.from(prose.querySelectorAll("p"))) {
-    const added = Array.from(para.children).filter(child => child.classList.contains("vam-image-source"));
-    if (!added.length) continue;
-    const lines = Array.from(para.childNodes)
-      .map(node => (added.includes(node as Element) ? "" : node.nodeName === "BR" ? "\n" : (node.textContent ?? "")))
-      .join("")
-      .split("\n");
-    const next = para.nextElementSibling;
-    if (next?.tagName === "P") lines.push(next.textContent ?? "");
-    if (lines.some(line => CREDIT_LINE.test(line.trim()))) for (const line of added) line.remove();
+  const picture = (node: Node): boolean =>
+    node.nodeName === "IMG" || (node.nodeType === 1 && !!(node as Element).querySelector("img, svg"));
+  for (const added of Array.from(prose.querySelectorAll("p > .vam-image-source"))) {
+    let text = "";
+    let node = added.nextSibling;
+    for (; node && !picture(node); node = node.nextSibling)
+      text += node.nodeName === "BR" ? "\n" : (node.textContent ?? "");
+    const next = added.parentElement?.nextElementSibling;
+    if (!node && next?.tagName === "P" && !picture(next)) text += `\n${next.textContent ?? ""}`;
+    if (text.split("\n").some(line => CREDIT_LINE.test(line.trim()))) added.remove();
   }
 }
 

@@ -111,8 +111,16 @@ test('6: Claude and Codex event shapes both verify the same facts', async () => 
   }
 });
 
-test('a look-up without any web retrieval fails, and pictures need an opened source page', async () => {
-  await assert.rejects(() => lookUp([]), error => error.name === 'SearchNotPerformedError');
+test('a look-up without any web retrieval is accepted with no page opened and no retrieval counted, and pictures need an opened source page', async () => {
+  const none = await lookUp([]);
+  assert.equal(none.calls[0].controls.optionalWebSearch, true, 'the runtime does not refuse it either');
+  assert.ok(!none.text.includes(OPENED) && /^Not found:\n- Rent$/.test(none.text), 'the claim "opened: true" counts for nothing');
+  for (const looked of [none, await lookUp([], reply({ facts: [] }))]) {
+    const { calls, result } = await writing(looked, `Rent ([report](${OPENED})).`);
+    assert.equal(calls[0].controls.webSearch, false);
+    assert.ok(!result.retrievals, 'researchRetrievedAt stays unset');
+    assert.ok(result.detail.includes(MARKER) && !(result.sourceUrls ?? []).includes(OPENED));
+  }
   const events = [claudeOpen(OPENED)];
   const text = lookupText(JSON.parse(reply({ media: [{ kind: 'picture', title: 'ok', url: 'https://img.example/a.png', sourceUrl: OPENED }, { kind: 'picture', title: 'no', url: 'https://img.example/b.png', sourceUrl: CLAIMED }] })), events, 'en');
   assert.ok(text.includes('a.png') && !text.includes('b.png'));

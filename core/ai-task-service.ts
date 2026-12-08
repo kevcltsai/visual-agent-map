@@ -21,7 +21,7 @@ import { normalizeDetailHeadings, normalizeMathDelimiters } from "../ai/markdown
 import { checkCounts, countIssueText } from "../ai/detail-templates";
 import { decidedTemplateFromDetail, demoteUnknownHeadings } from "../ai/detail-sections";
 import type { AiResult, ReasoningLevel, TaskContext } from "../ai/types";
-import { isSearchNotPerformed, searchNotPerformedError } from "../ai/search-not-performed";
+import { isSearchNotPerformed } from "../ai/search-not-performed";
 import { noteLanguageOf, translate, translateNote, t, type ContentLanguage, type UiLanguage } from "../i18n";
 import { claudeModelChoice } from "../ai/providers/provider";
 import type { CodexAppServerRuntime, CodexWebSearchEvent } from "../ai/runtime/codex-app-server";
@@ -182,8 +182,8 @@ export class AiTaskService {
    * A card's look-up (the first stage of the fast multi-card research): one call of the card's own model that may search and open
    * pages, whose reply is never trusted as written. The returned `text` keeps an address only where a web event this call
    * received shows it (opened: with its link; only searched: a lead without one; neither: listed as not found), and `webEvents`
-   * are those events, for `TaskContext.lookup`. A call in which the model made no web retrieval at all throws the
-   * search-not-performed error. The overload retry belongs to the caller, once around each single call; this method does not
+   * are those events, for `TaskContext.lookup`. A call in which the model made no web retrieval at all is accepted:
+   * nothing in it counts as opened. The overload retry belongs to the caller, once around each single call; this method does not
    * repeat a call (the observer's slow-notice re-send of `sendObserved` is the only repeat).
    */
   async lookUp(
@@ -246,8 +246,9 @@ export class AiTaskService {
                     )
                   }
                 : {}),
-              // Search and page opening are both allowed; a call with no retrieval at all is refused below.
+              // Search and page opening are both allowed; a card that needs no web may do without.
               webSearchOnly: true,
+              optionalWebSearch: true,
               // One dead page would hold up every card that waits for this look-up.
               pageDeadlineMs: LOOKUP_PAGE_DEADLINE_MS,
               searchBudget: 0,
@@ -270,7 +271,6 @@ export class AiTaskService {
             }
           },
           (raw, exchange) => {
-            if (!events.some(event => event.method === "item/completed")) throw searchNotPerformedError();
             const reply = step.parse(raw);
             exchange.parsed();
             return JSON.stringify(reply);

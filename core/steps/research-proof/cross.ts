@@ -150,7 +150,10 @@ const bare = (value: string): string => value.replace(/\]\([^)\n]*\)|https?:\/\/
 const ZH_AMOUNT = /[〇零一二兩两三四五六七八九十百千萬万億亿半]+\p{Script=Han}?/gu;
 /** Everyday words with a numeral in them that state no amount ("不一致", "零星"); never one that could ("一半", "一成"). */
 const ZH_WORDS =
-  /(?<![〇零一二兩两三四五六七八九十百千萬万億亿半\d])(?:一(?:致|般|起|併|并|些|樣|样|旦|直|定|律|向)|零(?:星|散|碎|售)|百貨|百货|萬一|万一|[統统唯單单同]一|[進进]一步)/gu;
+  /(?<![〇零一二兩两三四五六七八九十百千萬万億亿半\d])(?:一(?:致|般|併|并|些|旦|直|定|律|向)|零(?:星|散|碎|售)|唯一|[進进]一步)/gu;
+
+const percentsIn = (value: string): number[] =>
+  [...value.matchAll(/(\d[\d,]*(?:\.\d+)?)\s?[%％]/g)].map(match => Number(match[1].replace(/,/g, "")));
 
 /** What a whole-tree proofread adds to the rules of one fix; without it every rule is as it was. */
 export interface CrossKnownMore {
@@ -232,6 +235,18 @@ export function applyCrossIssue(
       return null;
   }
   if ((written.replace(ZH_WORDS, "·").match(ZH_AMOUNT) ?? []).some(amount => !evidence.includes(amount))) return null;
+  // A per cent sign the old passage has none of needs that per cent in the evidence or in a checked calculation, not only its number.
+  if (known.verified && !/[%％]/.test(quote)) {
+    const shares = percentsIn(evidence);
+    if (
+      percentsIn(written).some(
+        value =>
+          !shares.some(item => roundsTo(value, item)) &&
+          !known.verified!.some(item => Math.abs(item * 100 - value) < 1e-9)
+      )
+    )
+      return null;
+  }
   // Every occurrence is masked, so a passage that is there twice is still refused.
   const aside = (value: string): string => value.split(issue.old).join(quote);
   const result = applyAiEdits(aside(parts[at]), [{ id: "X" }], [{ id: "X", quote, replacement }], {

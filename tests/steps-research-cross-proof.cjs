@@ -347,6 +347,13 @@ test('research all on knowledge trees: the cards of each tree, written at the sa
   assert.match(await h.raw(h.kids[2]), /takes 70/, 'no other card is written');
 });
 
+test('research all says what came of the proofread between the cards of a knowledge tree', async () => {
+  const h = await batch({ make: raHarness, knowledge: true, children: 3, reply: () => { throw Object.assign(new Error('x'), { code: 'timeout' }); } });
+  await h.view.startResearchAll(); await settled();
+  assert.equal(h.sent.length, 1);
+  assert.match(line(), /not proofread/i);
+});
+
 test('the last card saved without its own settled figure: the cross proofread it starts is not given that figure', async () => {
   const plan = request => { const made = goodPlan(request); const kid2 = request.nodes.find(node => node.title === 'Kid2'); if (kid2) made.figures.push({ name: 'Fig2', owner: kid2.id }); return made; };
   const h = await batch({ plan, reply: says(), settle: request => settledBy(request).map(item => (item.name === 'Fig2' ? { ...item, value: '88' } : item)) });

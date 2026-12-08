@@ -548,6 +548,30 @@ test('P3-3: of two question trees only the one that uses the knowledge tree wait
   assert.equal(h.host.running.size, 0);
 });
 
+const reread = h => { h.view.hydrate = async () => { for (const node of h.view.map.nodes) h.view.notes.set(node.id, { ...await h.note(node), title: h.view.notes.get(node.id).title }); }; return h.view.hydrate(); };
+
+test('research all: a parent that cites the root of a tree with one card to write is written after that root, and reads it as it is then', async () => {
+  const h = await fast({ make: raHarness, extraTree: true });
+  await h.repo.updateNote(h.otherKid.path, { summary: 'OK-S', detail: 'OK-D', status: 'completed' });
+  await h.repo.updateNote(h.other.path, { summary: 'OLD-OTHER', detail: 'OLD-DETAIL', status: 'completed' });
+  h.view.map.topicRelations = [{ id: 'x', kind: 'derives_from', from: h.root.id, to: h.other.id }];
+  await reread(h);
+  await h.view.startResearchAll(); await settled();
+  const at = title => h.asks.findIndex(item => item.title === title);
+  assert.ok(at('Other') >= 0 && at('Root') > at('Other'), h.asks.map(item => item.title).join());
+  assert.equal(JSON.stringify(h.asks[at('Root')].groups).includes('OLD-OTHER'), false);
+  assert.equal(h.asks.filter(item => item.title === 'Root').length, 1, 'written once');
+});
+
+test('research all: a parent whose lower cards all failed is skipped, not failed, however many there are', async () => {
+  for (const children of [2, 12]) {
+    const h = await fast({ make: raHarness, children, ask: entry => { if (entry.title.startsWith('Kid')) throw new Error('kid broke'); return answer(entry); } });
+    await reread(h); notices.length = 0;
+    await h.view.startResearchAll(); await settled();
+    assert.ok(notices.some(text => new RegExp(`0 done, 1 skipped, ${children} failed`).test(text)), notices.join('|'));
+  }
+});
+
 test('P3-4: stop ends both batches and the waiting question tree never starts', async () => {
   const h = await knowledge({ extraTree: true });
   h.view.map.topicRelations = [{ kind: 'supports', from: h.kids[0].id, to: h.otherKid.id }];

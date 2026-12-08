@@ -236,7 +236,7 @@ test('a highlighted sentence can be completed or corrected; its marks stay as th
 });
 
 test('a per cent of the family may be added to a sentence that has none; the sign opens no comment and the number is checked', () => {
-  const others = [{ summary: '外圍', detail: '面積合計占全市約 55%。[^1] 餐飲業稅籍約占全市 25%。' }];
+  const others = [{ summary: '外圍', detail: '面積合計占全市約 55%。[^1] 餐飲業稅籍約占全市 25%。另有 1 區與 9 區、36 區的資料。' }];
   const edit = (old, next, after = '後面。') => {
     const out = proof.applyTreeEdit({ summary: '重點。', detail: `前面。${old}${after}`, locked: false, readonly: false }, { old, new: next, calc: [] }, { others });
     return out.reason ?? out.note.detail;
@@ -245,8 +245,10 @@ test('a per cent of the family may be added to a sentence that has none; the sig
   assert.equal(edit(old, old + added.replace('三區', '各區')), `前面。${old}${added.replace('三區', '各區')}後面。`);
   assert.equal(edit('約占兩成。', '約占全市 25%。'), '前面。約占全市 25%。後面。');
   assert.equal(edit(old, `${old} 約占全市 26%。`), 'refused', 'a number that is nowhere');
+  assert.equal(edit(old, `${old} 約占全市 1%。`), 'refused', 'the number is in the family, but not as a per cent');
   assert.equal(edit(old, `${old} 約占全市 25%%。`), 'refused', 'a comment mark');
   assert.equal(edit(old, `${old} 約占全市 %25。`), 'refused', 'a sign that is no per cent');
+  assert.ok(proof.applyTreeEdit({ summary: '', detail: old, locked: false, readonly: false }, { old, new: `${old} 約占 75%。`, calc: ['27÷36=75%'] }, { others: [{ summary: '', detail: '27 區，共 36 區。' }] }).note, 'a checked calculation shows it');
   assert.equal(edit('約占兩成', '約占 25%', '%%我的註解%%'), 'refused', 'it would join the comment after it');
 });
 
@@ -257,9 +259,9 @@ test('an everyday word with a numeral in it is no number; an amount in Chinese n
     const out = proof.applyTreeEdit({ summary: '重點。', detail: old, locked: false, readonly: false }, { old, new: old + added, calc: [] }, { others });
     return out.reason ?? out.note.detail.slice(old.length);
   };
-  for (const added of ['數字也不一致：兩份舊資料分別是 62.93 家與 18 家。', '各區另有零星的數字。', '這些數字的口徑沒有統一。', '要進一步查證，現況一般不明。'])
+  for (const added of ['數字也不一致：兩份舊資料分別是 62.93 家與 18 家。', '各區另有零星的數字。', '這不是唯一的說法。', '要進一步查證，現況一般不明。'])
     assert.equal(edit(added), added);
-  for (const added of ['約占一半。', '約占一成。', '多了三倍。', '共有三家。', '約十萬家。', '再過一年。', '多了二十一般店家。', '約占零點五。'])
+  for (const added of ['約占一半。', '約占一成。', '多了三倍。', '共有三家。', '約十萬家。', '再過一年。', '多了二十一般店家。', '約占零點五。', '每天影響數萬一般民眾。', '約有近萬一般店家。', '每天有上百貨車進出。', '有數百貨櫃進出。', '去年發生一起火災。', '只多一樣產品。', '裝了系統一套。', '收到訂單一筆。'])
     assert.equal(edit(added), 'refused', added);
 });
 

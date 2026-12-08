@@ -282,6 +282,7 @@ import { resolveMapSources, type MapSource } from "./map-sources";
 import {
   planResearchAll,
   splitResearchAll,
+  hasResearchedBasis,
   joinChains,
   joinKnowledge,
   ResearchAllRuns,
@@ -24667,6 +24668,12 @@ export class VisualAgentMapView extends ItemView {
       const reportProposals = this.treeProposalsReporter();
       // The leaf batches' web tally, added up: research all posts the one notice, so the web lines belong in it.
       const web: ResearchWebTally = { searches: 0 };
+      const addWeb = (settled: ResearchWebTally): void => {
+        web.searches += settled.searches;
+        if (settled.media) web.media = settled.media;
+        if (settled.proof) (web.proof ??= []).push(...settled.proof);
+        if (settled.image) (web.image ??= []).push(...settled.image);
+      };
       let referenceGroups: ReferenceGroup[] = [];
       try {
         referenceGroups = await this.readMapSourceGroups(controller.signal);
@@ -24695,10 +24702,7 @@ export class VisualAgentMapView extends ItemView {
                 ...(referenceGroups.length ? { referenceGroups } : {})
               },
               undefined,
-              settledWeb => {
-                web.searches += settledWeb.searches;
-                if (settledWeb.media) web.media = settledWeb.media;
-              },
+              addWeb,
               outcome => {
                 for (const id of settledIds(outcome)) writtenIds.add(id);
                 resolve(
@@ -24787,9 +24791,17 @@ export class VisualAgentMapView extends ItemView {
           isFinalQuestion: id => this.isFinalQuestionId(id),
           live,
           research: async (leafIds, signal, parentIds) => {
-            const parents = session ? parentIds.filter(id => session!.modeOf(id) === "integrate") : [];
-            const batch = (ids: string[]): Promise<ResearchAllLeafOutcome> =>
-              new Promise(resolve => {
+            // A tree with one card in the run has no plan: its parent comes one by one after the batch, and so does all that rests on it.
+            const planned = (id: string): boolean => session?.modeOf(id) === "integrate";
+            const parents = parentIds.filter(
+              id =>
+                planned(id) &&
+                supportOf(this.subtreePlanNodes(), this.basisRelations(), id).every(
+                  other => !parentIds.includes(other) || planned(other)
+                )
+            );
+            const batch = async (ids: string[]): Promise<ResearchAllLeafOutcome> => {
+              const outcome = await new Promise<ChatResearchOutcome>(resolve => {
                 void this.startMultiResearch(
                   {
                     requirements: "",
@@ -24799,23 +24811,9 @@ export class VisualAgentMapView extends ItemView {
                   undefined,
                   (settledWeb, older) => {
                     summaryOnly += older;
-                    web.searches += settledWeb.searches;
-                    if (settledWeb.media) web.media = settledWeb.media;
+                    addWeb(settledWeb);
                   },
-                  outcome => {
-                    for (const id of settledIds(outcome)) writtenIds.add(id);
-                    resolve(
-                      outcome.kind === "settled"
-                        ? {
-                            kind: "settled",
-                            succeeded: outcome.succeeded,
-                            failed: outcome.failed,
-                            stopped: outcome.stopped,
-                            parents: (outcome.topics ?? []).map(topic => topic.id).filter(id => parents.includes(id))
-                          }
-                        : { kind: "not_started" }
-                    );
-                  },
+                  resolve,
                   signal,
                   undefined,
                   ids,
@@ -24823,13 +24821,32 @@ export class VisualAgentMapView extends ItemView {
                   session ? { session } : undefined
                 );
               });
+              for (const id of settledIds(outcome)) writtenIds.add(id);
+              if (outcome.kind !== "settled") return { kind: "not_started" };
+              const ran = (outcome.topics ?? []).filter(topic => parents.includes(topic.id));
+              if (live() && !signal.aborted) await this.hydrate();
+              // A parent with nothing to be written from, or locked meanwhile, did not fail: the one by one step counts it as skipped.
+              const unran = ran.filter(
+                topic =>
+                  topic.status === "failed" &&
+                  live() &&
+                  (ports.state(topic.id) === "locked" ||
+                    !hasResearchedBasis(this.subtreePlanNodes(), this.basisRelations(), topic.id))
+              );
+              return {
+                kind: "settled",
+                succeeded: outcome.succeeded,
+                failed: outcome.failed - unran.length,
+                stopped: outcome.stopped,
+                parents: ran.filter(topic => !unran.includes(topic)).map(topic => topic.id)
+              };
+            };
             // One batch, so the parents are written with the leaves from one set of figures. A tree where only the leaves fit the fast flow
             // has its parents in a batch of their own.
             if (leafIds.length > MAX_BATCH_CONCURRENCY || leafIds.length + parents.length <= MAX_BATCH_CONCURRENCY)
               return batch([...leafIds, ...parents]);
             const leaves = await batch(leafIds);
             if (leaves.kind === "not_started" || signal.aborted || !live()) return leaves;
-            await this.hydrate();
             // Bottom-up: a parent with nothing researched below it is left to the one by one step, which counts it as skipped.
             const now = this.subtreePlanNodes();
             const known = new Set(now.filter(item => item.researched).map(item => item.id));

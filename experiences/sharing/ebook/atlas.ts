@@ -2,7 +2,7 @@
 // whole screen, and every source is on the last page. Called by main.ts, which renders the note bodies.
 import type { EbookNode } from "../share-ebook-format";
 import type { EbookViewerUi } from "../share-ebook-text";
-import type { BookTree, Fold } from "./book";
+import { CREDIT_LINE, type BookTree, type Fold } from "./book";
 
 export interface AtlasProse {
   el: HTMLElement;
@@ -236,30 +236,61 @@ export function renderAtlas(input: AtlasInput): HTMLElement {
   };
 
   const sources: { title: string; folds: Fold[]; extra: HTMLElement[] }[] = [];
-  /** Takes the source links out of the running text: a footnote number goes, a linked phrase stays as words. A link the Sources list lacks is added to it. */
+  /**
+   * Takes the sources out of the running text. The credit of every picture goes to the last page, unless the Sources list already has an
+   * entry for that picture. A footnote number goes, a linked phrase stays as words, and a link the Sources list lacks is added to it.
+   */
   const unlink = (prose: AtlasProse, title: string): void => {
-    const listed = new Set(
-      prose.folds.flatMap(fold =>
-        fold.nodes.flatMap(node => Array.from(node.querySelectorAll("a")).map(link => link.getAttribute("href")))
-      )
-    );
+    const listed = new Map<string, string>();
+    for (const link of prose.folds.flatMap(fold =>
+      fold.nodes.flatMap(node => Array.from(node.querySelectorAll("a")))
+    )) {
+      const href = link.getAttribute("href") ?? "";
+      listed.set(href, `${listed.get(href) ?? ""} ${(link.closest("li, p") ?? link).textContent ?? ""}`);
+    }
     const extra: HTMLElement[] = [];
+    const hrefs = (from: readonly Element[]): string[] =>
+      from.flatMap(el => Array.from(el.querySelectorAll("a"))).map(link => link.getAttribute("href") ?? "");
+    for (const el of Array.from(prose.el.querySelectorAll("p, figure"))) {
+      const images = Array.from(el.querySelectorAll("img"));
+      if (!images.length || (el.tagName === "P" && el.closest("figure"))) continue;
+      const alts = images.map(image => image.alt.trim()).filter(Boolean);
+      const credit: Element[] = [el];
+      for (let next = el.nextElementSibling; next?.tagName === "P" && !next.querySelector("img");) {
+        if (!CREDIT_LINE.test((next.textContent ?? "").trim())) break;
+        credit.push(next);
+        next = next.nextElementSibling;
+      }
+      const own = hrefs(credit);
+      const known =
+        own.length > 0 && own.every(href => alts.length > 0 && alts.some(alt => listed.get(href)?.includes(alt)));
+      if (!known && credit.some(one => (one.textContent ?? "").trim())) {
+        const item = make("li", undefined, alts.join(" · "));
+        for (const one of credit) {
+          const line = make("div");
+          line.append(...Array.from(one.cloneNode(true).childNodes));
+          for (const gone of Array.from(line.querySelectorAll("img, br"))) gone.replaceWith(" ");
+          if ((line.textContent ?? "").trim()) item.append(line);
+        }
+        extra.push(item);
+      }
+      for (const href of own) if (!listed.has(href)) listed.set(href, "");
+      for (const one of credit.slice(1)) one.remove();
+      for (const line of Array.from(el.querySelectorAll(".vam-image-source"))) line.remove();
+    }
     for (const link of Array.from(prose.el.querySelectorAll("a"))) {
       const href = link.getAttribute("href") ?? "";
-      if (!/^https?:/i.test(href)) continue;
-      const picture = link.closest("p, figure")?.querySelector("img");
+      if (!/^https?:/i.test(href) || link.closest("p, figure")?.querySelector("img")) continue;
       if (!listed.has(href)) {
-        listed.add(href);
+        listed.set(href, "");
         const item = make("li");
-        const copy = make("a", undefined, picture?.alt.trim() || href);
+        const copy = make("a", undefined, href);
         copy.href = href;
         copy.target = "_blank";
         copy.rel = "noopener noreferrer";
         item.append(copy);
-        if (picture) item.append(` ${(link.closest("p, figure")?.textContent ?? "").trim()}`);
         extra.push(item);
       }
-      if (picture) continue;
       // (Written without two opening brackets in a row: the export's private-link check reads this program too.)
       if (/^(?:\(|\[)?\d+[\])]?$/.test((link.textContent ?? "").trim())) (link.closest("sup") ?? link).remove();
       else link.replaceWith(...Array.from(link.childNodes));

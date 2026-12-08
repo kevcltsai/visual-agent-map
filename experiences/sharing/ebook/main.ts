@@ -6,6 +6,7 @@ import type { EbookViewerUi } from "../share-ebook-text";
 import type { ShareViewerUi } from "../share-viewer-ui";
 import { isCompactEntry } from "../share-translate-compact";
 import { renderAtlas } from "./atlas";
+import { createAtlasPager } from "./atlas-pager";
 import { needsSqueeze, squeezePunctuation } from "./punctuation";
 import { pageAt, paginate, type EbookPage } from "./paginate";
 import { fillDetail, fillTranslatedDetail, linkRow } from "../viewer/detail";
@@ -31,6 +32,7 @@ import {
 
 const BOOK_URL = "https://github.com/kevcltsai/visual-agent-map";
 const READ_SCALE_KEY = "vam-read-scale";
+const ATLAS_MODE_KEY = "vam-atlas-mode";
 const UNKNOWN_ORIGINAL = "und";
 const END_ID = "eb-end";
 /** A horizontal swipe longer than this many pixels turns the page. */
@@ -89,7 +91,11 @@ const FALLBACK: Record<string, string> = {
   atlasNoChoice: "You did not choose at the start.",
   atlasChose: "At the start you chose: {0}",
   atlasSame: "What would you say to someone who chose the other one?",
-  atlasChanged: "You changed your answer. What made you change it?"
+  atlasChanged: "You changed your answer. What made you change it?",
+  atlasPages: "Turn pages",
+  atlasScroll: "Scroll",
+  atlasPrevious: "Previous page",
+  atlasNext: "Next page"
 };
 
 const fill = (template: string, value: string | number): string => template.replace("{0}", String(value));
@@ -475,7 +481,13 @@ export function startEbook(doc: Document): void {
     return { el, folds, figures };
   }
 
-  /** The 圖集: a scrolling page of its own (atlas.ts) in place of the paged book. */
+  const atlasPager = createAtlasPager({
+    view,
+    make,
+    paged: storageGet(ATLAS_MODE_KEY) === "pages",
+    save: paged => storageSet(ATLAS_MODE_KEY, paged ? "pages" : "scroll")
+  });
+  /** The 圖集: a page of its own (atlas.ts) in place of the paged book; it scrolls unless the reader switches to pages. */
   function showAtlas(): void {
     doc.title = bookTitle();
     doc.documentElement.lang = langTag() || doc.documentElement.lang;
@@ -536,11 +548,16 @@ export function startEbook(doc: Document): void {
       page.prepend(select);
     }
     app.replaceChildren(page);
+    atlasPager.attach(page, ui);
   }
   if (bookKind === "atlas") {
     showAtlas();
-    const id = hashId();
-    if (id) doc.getElementById(id)?.scrollIntoView();
+    const show = (): void => {
+      const id = hashId();
+      if (id) atlasPager.goTo(id);
+    };
+    show();
+    view.addEventListener("hashchange", show);
     return;
   }
 

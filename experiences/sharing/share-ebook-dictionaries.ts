@@ -33,7 +33,11 @@ export const SHARE_EBOOK_UI_EXTRA: Readonly<Record<ShareEbookExtraLanguage, Eboo
     atlasNoChoice: "最初はまだ選んでいませんでした。",
     atlasChose: "最初に選んだのは「{0}」でした。",
     atlasSame: "反対を選んだ人に、どんな理由を伝えますか。",
-    atlasChanged: "答えが変わりました。どこで心が動きましたか。"
+    atlasChanged: "答えが変わりました。どこで心が動きましたか。",
+    atlasPages: "ページをめくる",
+    atlasScroll: "スクロールする",
+    atlasPrevious: "前のページ",
+    atlasNext: "次のページ"
   },
   ko: {
     contents: "목차",
@@ -60,7 +64,11 @@ export const SHARE_EBOOK_UI_EXTRA: Readonly<Record<ShareEbookExtraLanguage, Eboo
     atlasNoChoice: "처음에는 아직 고르지 않았습니다.",
     atlasChose: "처음에 고른 답: {0}",
     atlasSame: "다른 쪽을 고른 사람에게 어떤 이유를 말하겠습니까?",
-    atlasChanged: "답이 바뀌었습니다. 무엇이 마음을 움직였습니까?"
+    atlasChanged: "답이 바뀌었습니다. 무엇이 마음을 움직였습니까?",
+    atlasPages: "페이지 넘기기",
+    atlasScroll: "스크롤하기",
+    atlasPrevious: "이전 페이지",
+    atlasNext: "다음 페이지"
   },
   es: {
     contents: "Contenido",
@@ -87,6 +95,10 @@ export const SHARE_EBOOK_UI_EXTRA: Readonly<Record<ShareEbookExtraLanguage, Eboo
     atlasNoChoice: "Al principio no elegiste ninguna.",
     atlasChose: "Al principio elegiste: {0}",
     atlasSame: "¿Qué le dirías a quien eligió la otra?",
-    atlasChanged: "Cambiaste de respuesta. ¿Qué te hizo cambiar?"
+    atlasChanged: "Cambiaste de respuesta. ¿Qué te hizo cambiar?",
+    atlasPages: "Pasar páginas",
+    atlasScroll: "Desplazarse",
+    atlasPrevious: "Página anterior",
+    atlasNext: "Página siguiente"
   }
 };

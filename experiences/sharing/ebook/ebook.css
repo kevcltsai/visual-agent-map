@@ -188,8 +188,6 @@ h4.eb-subtitle { font-size: 1.4em; }
 .eb .eb-next-img { order: -1; display: block; flex: none; width: 100%; height: calc(var(--eb-page-h, 60vh) * 0.28); object-fit: cover; }
 
 /* A 圖集 never crops its pictures: the cover and the next-chapter picture show whole (the rest of the book already does). */
-.eb[data-eb-kind="atlas"] .eb-cover-img { object-fit: contain; }
-.eb[data-eb-kind="atlas"] .eb-next-img { height: auto; max-height: calc(var(--eb-page-h, 60vh) * 0.4); object-fit: contain; }
 
 /* A 圖集 or 圖解書 picture may be narrowed by the reader (--eb-pic-w, set by main.ts) so that its text fits its page. */
 .eb[data-eb-kind] .eb-fig img { width: var(--eb-pic-w, 100%); }
@@ -367,20 +365,21 @@ html.at-page, html.at-page body { height: auto; overflow: visible; overscroll-be
 .at :focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
 .at-idea, .at-ask { background: var(--at-bg); color: var(--at-fg); }
 .at-idea { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
-.at-idea figure { position: sticky; top: 0; height: 100vh; height: 100svh; display: flex; align-items: center; }
-.at-idea figure img { display: block; width: 100%; height: auto; max-height: 100vh; max-height: 100svh; object-fit: contain; object-position: left; }
+.at-idea figure { position: sticky; top: 0; height: 100svh; display: flex; align-items: center; }
+.at-idea figure img { display: block; width: 100%; height: auto; max-height: 100svh; object-fit: contain; object-position: left; }
 .at-idea[data-at-shape="wide"] { grid-template-columns: minmax(0, 11fr) minmax(0, 9fr); }
 .at-flip figure { order: 2; }
 .at-flip figure img { object-position: right; }
 .at-flip .at-text { justify-self: end; }
 .at-idea.at-flip[data-at-shape="wide"] { grid-template-columns: minmax(0, 9fr) minmax(0, 11fr); }
-.at-text { width: 100%; max-width: 640px; min-height: 100vh; min-height: 100svh; padding: 16vh 40px 18vh; overflow-wrap: break-word; }
+.at-text { width: 100%; max-width: 640px; min-height: 100svh; padding: 16vh 40px 18vh; overflow-wrap: break-word; }
 .at-cover .at-text { display: flex; flex-direction: column; justify-content: center; padding-block: 8vh; }
 .at .at-text > * + * { margin-top: 1.25em; }
 .at .at-text > :is(h1, h2, h3) + * { margin-top: 2em; }
 .at .at-text > * + h3.at-part { margin-top: 2em; }
 .at-text h3.at-part { font-size: clamp(30px, 3vw, 44px); line-height: 1.4; }
 .at-text p { text-wrap: pretty; }
+.at-text svg { display: block; max-width: 100%; height: auto; margin-inline: auto; }
 .at-text p > strong:only-child { font-weight: 700; }
 .at .at-text > p.at-close { font-size: 1.3em; line-height: 1.75; margin-top: 2em; }
 .at-text mark { background: none; color: inherit; font-weight: 700; }
@@ -388,7 +387,7 @@ html.at-page, html.at-page body { height: auto; overflow: visible; overscroll-be
 .at-idea[data-at-shape="top"] figure { position: static; height: auto; }
 .at-idea[data-at-shape="top"] .at-text, .at-bare .at-text { margin: 0 auto; max-width: 760px; min-height: 0; padding-block: 12vh 16vh; }
 .at-bare { display: block; }
-.at-ask { min-height: 100vh; min-height: 100svh; display: grid; align-items: center; padding: 20vh 6vw; }
+.at-ask { min-height: 100svh; display: grid; align-items: center; padding: 20vh 6vw; }
 .at-ask .at-question { font-size: clamp(32px, 4.2vw, 62px); line-height: 1.5; max-width: 20em; }
 .at .at-hint { margin-top: 1.6em; font-size: 1.1em; }
 .at-now { min-height: 4em; }
@@ -404,7 +403,19 @@ html.at-page, html.at-page body { height: auto; overflow: visible; overscroll-be
 .at-sources details > :is(ul, ol) { padding: 0 0 24px 1.4em; }
 .at .at-sources > p { margin-top: 32px; }
 .at #vam-license-notice { position: static; max-width: none; margin-top: 16px; }
-.at-language { position: absolute; top: 12px; right: 12px; z-index: 2; padding: 6px 10px; background: #15130d; color: #cfc8b5; border: 1px solid #4a463b; }
+.at-language { position: absolute; top: 12px; left: 12px; z-index: 2; padding: 6px 10px; min-height: 44px; background: #15130d; color: #cfc8b5; border: 1px solid #4a463b; }
+/* The switch between scrolling and pages (atlas-pager.ts): alone at the top while the page scrolls, in a bar at the bottom while it has pages. */
+.at-bar { position: absolute; top: 12px; right: 12px; z-index: 2; display: flex; align-items: center; background: #15130d; color: #cfc8b5; border: 1px solid #4a463b; font: 400 16px/1.4 var(--font-text); }
+.at-bar button { font: inherit; color: inherit; background: none; border: 0; min-width: 44px; min-height: 44px; padding: 0 14px; cursor: pointer; }
+.at-bar button[aria-disabled="true"] { opacity: 0.35; cursor: default; }
+.at:not(.at-paged) > .at-bar > :not(.at-mode) { display: none; }
+.at-paged > .at-bar { position: fixed; inset: auto 0 0; justify-content: center; border-width: 1px 0 0; }
+.at-count { min-width: 4em; text-align: center; }
+@media screen {
+  .at-paged > section:not(.at-on) { display: none; }
+  .at-paged > section:not(.at-ask) { min-height: 100svh; padding-bottom: 80px; }
+}
+@media print { .at-bar { display: none; } }
 @media (max-width: 820px) {
   .at { font-size: 18px; }
   .at h1 { font-size: clamp(40px, 13vw, 60px); }

@@ -48,6 +48,11 @@ export interface EbookUi {
   atlasChose: string;
   atlasSame: string;
   atlasChanged: string;
+  /** 圖集: the switch from scrolling to pages, and back. */
+  atlasPages: string;
+  atlasScroll: string;
+  atlasPrevious: string;
+  atlasNext: string;
 }
 
 /**
@@ -89,7 +94,11 @@ export function ebookUiFor(language: ShareLanguage): EbookUi {
     atlasNoChoice: text("share.ebook_atlas_no_choice"),
     atlasChose: text("share.ebook_atlas_chose_0"),
     atlasSame: text("share.ebook_atlas_same"),
-    atlasChanged: text("share.ebook_atlas_changed")
+    atlasChanged: text("share.ebook_atlas_changed"),
+    atlasPages: text("share.ebook_atlas_pages"),
+    atlasScroll: text("share.ebook_atlas_scroll"),
+    atlasPrevious: text("share.ebook_atlas_previous"),
+    atlasNext: text("share.ebook_atlas_next")
   };
 }
 

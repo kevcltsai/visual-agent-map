@@ -365,11 +365,11 @@ export function diagramTitle(title: string, explains: string, language: string):
 }
 /** The caption line under a drawn diagram (it says the diagram is drawn from the chapter text, not a source picture). */
 export function diagramCaption(title: string, language: string, composed?: boolean): string {
-  // A figure book's figure is drawn from the researched draft, not from the short text beside it. The prefix stays: the ebook matches it.
+  // A figure book's figures are the book, so their caption is the bare label; the prefix stays: the ebook and the fix guard match it.
   if (composed) {
-    if (/^zh-(?:CN|Hans)/i.test(language)) return `示意图｜${title}（依本章资料整理，非史料原图）`;
-    if (/^zh/i.test(language)) return `示意圖｜${title}（依本章資料整理，非史料原圖）`;
-    return `Diagram | ${title} (drawn from this chapter's research, not a source image)`;
+    if (/^zh-(?:CN|Hans)/i.test(language)) return `示意图｜${title}`;
+    if (/^zh/i.test(language)) return `示意圖｜${title}`;
+    return `Diagram | ${title}`;
   }
   if (/^zh-(?:CN|Hans)/i.test(language)) return `示意图｜${title}（依本章内文整理，非史料原图）`;
   if (/^zh/i.test(language)) return `示意圖｜${title}（依本章內文整理，非史料原圖）`;

@@ -343,7 +343,7 @@ const fences = detail => (detail.match(/```vam-figure|```mermaid/g) ?? []).lengt
 const issueOfNote = async (r, i) => (await r.note(i)).pipelineIssue ?? '';
 const detailA = async r => (await r.note(1)).detail;
 
-test('figures run: the order is author, compose, then the fill; both sections become a figure and a short text, with the "drawn from this chapter" caption', async () => {
+test('figures run: the order is author, compose, then the fill; both sections become a figure and a short text, with the short figure caption', async () => {
   const r = await figRig();
   await run(r);
   assert.ok(r.order.indexOf('author:ChapA') < r.order.indexOf('compose') && r.order.indexOf('compose') < r.order.indexOf('search:ChapA'), r.order.join());
@@ -352,7 +352,7 @@ test('figures run: the order is author, compose, then the fill; both sections be
   assert.equal(fences(detail), 2, detail);
   assert.match(detail, /先看到的數字像一個錨/); assert.match(detail, /調整不足/);
   assert.ok(!/數字本身沒有意義/.test(detail), 'the draft text of a composed section is replaced');
-  assert.equal((detail.match(/示意圖｜[^\n]*（依本章資料整理，非史料原圖）/g) ?? []).length, 2, detail);
+  assert.equal((detail.match(/^示意圖｜[^（\n]*$/gm) ?? []).length, 2, detail);
   assert.ok(!/圖位/.test(detail.replace(/book-slots[\s\S]*$/, '')), 'every marker is settled');
   assert.ok(!r.order.includes('compose:ChapB'));
   assert.ok(!SHORT.test(await issueOfNote(r, 1)), await issueOfNote(r, 1));
@@ -455,16 +455,19 @@ test('figures run: a hand edit made while the compose call runs is never overwri
   assert.match(await issueOfNote(r, 1), /hand_edited/);
 });
 
-test('figures run: the caption keeps the 示意圖｜ prefix and says the figure is drawn from the chapter, in zh-TW; a chapter with no kind keeps today\'s caption', async () => {
+test('figures run: the caption keeps the 示意圖｜ prefix and is the bare label for a composed figure, in zh-TW; a chapter with no kind keeps today\'s caption', async () => {
   const r = await figRig();
   await run(r);
   const caps = (await detailA(r)).match(/^示意圖｜.*$/gm) ?? [];
   assert.equal(caps.length, 2);
-  assert.ok(caps.every(c => c.startsWith('示意圖｜') && c.endsWith('（依本章資料整理，非史料原圖）')), caps.join('\n'));
+  assert.ok(caps.every(c => c.startsWith('示意圖｜') && c.endsWith('（依本章資料整理，非史料原圖）') === false), caps.join('\n'));
   const { diagramCaption } = S.load('core/book-pipeline/image-slots.ts');
   assert.equal(diagramCaption('t', 'zh-TW'), '示意圖｜t（依本章內文整理，非史料原圖）', 'the caption of other books is unchanged');
-  assert.equal(diagramCaption('t', 'en', true), "Diagram | t (drawn from this chapter's research, not a source image)");
-  assert.ok(diagramCaption('t', 'zh-CN', true).startsWith('示意图｜'));
+  assert.equal(diagramCaption('t', 'zh-TW', true), '示意圖｜t');
+  assert.equal(diagramCaption('t', 'zh-CN', true), '示意图｜t');
+  assert.equal(diagramCaption('t', 'en', true), 'Diagram | t');
+  assert.equal(diagramCaption('t', 'en'), "Diagram | t (drawn from this chapter's text, not a source image)");
+  assert.equal(diagramCaption('t', 'zh-CN'), '示意图｜t（依本章内文整理，非史料原图）');
 });
 
 test('figures run: without a kind the order is today\'s (author, search, fill); compose is never called and the draft stays', async () => {
@@ -635,7 +638,7 @@ test('figure guard in the author redo: a correction that changes a caption or a 
 });
 
 test('figure guard in the author redo: a correction that only changes the prose beside a figure goes through with the figures untouched', async () => {
-  const r = await redoRun(() => replaceBlock(FENCE_PROSE, '調整往往不足，所以起點留下痕跡。'));
+  const r = await redoRun(() => replaceBlock(FENCE_PROSE, '調整往往不足，所以起點留下痕跡，這一點在多次實驗裡都看得到。'));
   await run(r);
   const detail = await detailA(r);
   assert.ok(detail.includes('調整往往不足') && !detail.includes(FENCE_PROSE), detail);
@@ -1263,4 +1266,14 @@ test('L1: a draft of one section whose block came back under another "from": the
   await run(r);
   assert.equal(r.composeCalls.length, 2);
   assert.deepEqual(plain(r.composeCalls[1].again), { from: [''], problems: [{ from: '', code: 'number_not_in_draft' }] });
+});
+
+test('figure caption: the ebook and the AI-fix figure guard read the short composed caption, and the long form of books already made, as a caption', () => {
+  const { DIAGRAM_LINE } = S.load('experiences/sharing/ebook/book.ts');
+  const { diagramCaption } = S.load('core/book-pipeline/image-slots.ts');
+  for (const line of [diagramCaption('錨定', 'zh-TW', true), diagramCaption('锚定', 'zh-CN', true), diagramCaption('Anchor', 'en', true), '示意圖｜錨定（依本章資料整理，非史料原圖）', "Diagram | A (drawn from this chapter's research, not a source image)"])
+    assert.ok(DIAGRAM_LINE.test(line), line);
+  const { figureTokens } = S.load('core/book-pipeline/ai-fix.ts');
+  for (const line of ['示意圖｜錨定', 'Diagram | Anchor', '示意图｜锚定'])
+    assert.notEqual(figureTokens('a\n\n' + line + '\n\nb'), figureTokens('a\n\nb'), line);
 });

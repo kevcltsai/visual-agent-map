@@ -304,3 +304,108 @@ test('全部研究 on trees that are all researched points to 全部校對', asy
   await h.view.startResearchAll();
   assert.deepEqual(noticesFrom(start), ['Every card of these trees is already researched. Use "Proofread all" to check them against each other.']);
 });
+
+/** The runner's result of a run, taken as the view hands it to the panel. */
+const resultOf = h => {
+  const shown = h.view.showTreeProofResult.bind(h.view);
+  h.view.showTreeProofResult = (state, result, ...rest) => { h.result = result; return shown(state, result, ...rest); };
+};
+
+test('writeAligned skipped for a locked head: the family is not reported as a failure, the lock stays', async () => {
+  const h = await tree();
+  resultOf(h);
+  await h.repo.writeAiLocked(h.cost.path, true);
+  await sync(h);
+  const before = raw(h, h.cost);
+  await finish(h);
+  assert.equal(raw(h, h.cost), before, 'the locked head is not written, aligned-to included');
+  assert.equal(JSON.stringify(h.result.notProofread), '[]');
+  assert.equal(JSON.stringify(h.result.notChanged), '[]');
+  assert.equal(h.view.proof.tags.get(h.cost.id), 'checked');
+});
+
+test('AI failure of one family: the others go on, it is listed', async () => {
+  const h = await tree();
+  resultOf(h);
+  const fix = fixes(h);
+  h.reply = request => {
+    if (request.cards.some(card => card.id === h.visits.id)) throw new Error('model down');
+    return fix(request);
+  };
+  await finish(h);
+  assert.equal(h.requests.length, 3, 'every family was asked');
+  assert.equal(JSON.stringify(h.result.notProofread.map(item => [item.card, item.reason])), JSON.stringify([[h.revenue.id, 'failed']]));
+  assert.match(raw(h, h.cost), /Total cost is 48\./, 'the other families wrote');
+  assert.match(raw(h, h.root), /The answer is no\./);
+  assert.match(JSON.stringify(dom.texts(h.view.proof.panel.el)), /Kid2/, 'the failed family is named in the panel');
+});
+
+test('the user declines the AI usage notice: no run state is left, the button is back, the next press works', async () => {
+  const h = await tree();
+  h.view.plugin.confirmAiUsage = async () => false;
+  await h.view.startTreeProof();
+  assert.equal(h.view.proof, null);
+  assert.equal(h.view.proofRuns.isRunning(h.view.treeProofKey()), false);
+  assert.equal(h.requests.length, 0);
+  const bar = dom.element('div');
+  h.view.renderResearchAllButton(bar);
+  assert.doesNotMatch(dom.find(bar, item => item.cls?.includes('vam-research-all-label'))?.text ?? '', /Proofreading/);
+  h.view.plugin.confirmAiUsage = async (_model, run) => { await run(); return true; };
+  await finish(h);
+  assert.equal(h.requests.length, 3);
+  assert.ok(h.view.proof.panel);
+});
+
+test('closing the view during a call: nothing more is written, no panel, no undo step', async () => {
+  const h = await tree();
+  const answers = [];
+  h.reply = () => new Promise(resolve => { answers.push(() => resolve({ edits: [edit(h, h.cost, 'Total cost is 40.', 'Total cost is 48.', { calc: ['12+36=48'] })], missing: [], lookup: [] })); });
+  const before = new Map(h.all.map(node => [node.id, raw(h, node)]));
+  const run = h.view.startTreeProof();
+  await poll(() => answers.length >= 1, 'asked');
+  h.view.closed = true;
+  h.view.leaveTreeProof();
+  answers.forEach(answer => answer());
+  await run;
+  for (const node of h.all) assert.equal(raw(h, node), before.get(node.id), node.path);
+  assert.equal(h.view.proof, null);
+  assert.equal(history(h).length, 0);
+});
+
+test('a card written by two families and one that had an aligned-to before: the whole-run undo gives every byte back', async () => {
+  const h = await tree();
+  await research(h, h.cost, 'A short summary.', 'Total cost is 40. Staff are paid monthly.');
+  await h.view.writeAlignedTo(h.root.id, [`${h.cost.id}:00000000000000`]);
+  await sync(h);
+  const snapshot = new Map(h.all.map(node => [node.id, stripped(h, node)]));
+  h.reply = request => {
+    const ids = request.cards.map(card => card.id);
+    if (ids.includes(h.rent.id)) return { edits: [edit(h, h.cost, 'Total cost is 40.', 'Total cost is 48.', { calc: ['12+36=48'] })], missing: [], lookup: [] };
+    if (ids.includes(h.staff.id)) return { edits: [edit(h, h.cost, 'Staff are paid monthly.', 'Staff are paid weekly.')], missing: [], lookup: [] };
+    return { edits: [], missing: [], lookup: [] };
+  };
+  await finish(h);
+  assert.match(raw(h, h.cost), /Total cost is 48\. Staff are paid weekly\./, 'the card was written twice');
+  assert.doesNotMatch(raw(h, h.root), /:00000000000000/, 'the root family took a new aligned-to');
+  assert.equal(history(h).length, 1);
+  await history(h)[0].undo();
+  for (const node of h.all) assert.equal(stripped(h, node), snapshot.get(node.id), `${node.path} is back byte for byte`);
+  assert.match(raw(h, h.root), /:00000000000000/);
+});
+
+test('tags: 答案已改變 on the root and 已校對 on the others after the run, and every tag goes when the panel closes', async () => {
+  const h = await tree();
+  h.reply = fixes(h);
+  await h.repo.writeAiLocked(h.wages.path, true);
+  await sync(h);
+  await finish(h);
+  const tagOf = id => {
+    const card = dom.element('div');
+    h.view.paintTreeTag(card, id);
+    return dom.find(card, item => item.cls?.includes('vam-proof-tag'))?.text;
+  };
+  assert.equal(tagOf(h.root.id), 'The answer changed');
+  assert.equal(tagOf(h.staff.id), 'Proofread');
+  dom.find(h.view.proof.panel.el, item => item.cls?.includes('vam-tree-proof-close')).click();
+  for (const node of h.all) assert.equal(tagOf(node.id), undefined, `${node.path} has no tag after the panel closed`);
+});

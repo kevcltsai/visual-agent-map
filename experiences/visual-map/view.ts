@@ -15433,8 +15433,14 @@ export class VisualAgentMapView extends ItemView {
       for (const field of fields)
         if (JSON.stringify(latest[field]) !== JSON.stringify(expected[field]))
           throw new Error(t("ui.the_topic_changed_the_synthesis_draft_was_not_saved"));
-      // A card that had no `aligned-to` gets the key taken away again (an empty list does that).
-      await repo.updateNote(path, "alignedTo" in replacement ? { ...replacement, alignedTo: replacement.alignedTo ?? [] } : replacement);
+      if (!("alignedTo" in replacement)) {
+        await repo.updateNote(path, replacement);
+        return;
+      }
+      // `aligned-to` goes back through the same key-only write that made it (a card that had none loses the key: an empty list), so the bytes are the ones it had.
+      const { alignedTo, ...rest } = replacement;
+      if (Object.keys(rest).length) await repo.updateNote(path, rest);
+      if ((await repo.writeAlignedTo(path, alignedTo ?? [])) === "skipped") throw new Error(t("ui.the_topic_changed_the_synthesis_draft_was_not_saved"));
     };
     return {
       label,
@@ -24162,6 +24168,9 @@ export class VisualAgentMapView extends ItemView {
         writeAligned: async (id, alignedTo) => {
           const node = nodeOf(id);
           if (!node) return;
+          // A locked or AI head never takes aligned-to: that is expected, not a failure of the family.
+          const own = this.notes.get(id);
+          if (own && (own.aiLocked || isAiCard(own))) return;
           const before = touched.get(id)?.before ?? (await repo.readNote(node.path, map));
           // The view's own write (it skips a card another run holds); the run is told when the value did not go in.
           const outcome = await this.writeAlignedTo(id, alignedTo);

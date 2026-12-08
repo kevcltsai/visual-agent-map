@@ -32,6 +32,14 @@ export const hashOf = (card: { summary: string; detail: string }): string =>
 export const alignmentOf = (basis: ReadonlyArray<{ id: string; summary: string; detail: string }>): string[] =>
   basis.map(card => `${card.id}:${hashOf(card)}`).sort();
 
+/** The whole `aligned-to` of a card that is aligned now, its own text included when nobody is built on it; empty with no researched basis. */
+export function fullAlignment(cards: readonly TreeCard[], id: string): string[] {
+  const byId = new Map(cards.map(card => [card.id, card]));
+  const card = byId.get(id);
+  const basis = card ? currentAlignment(card, byId) : [];
+  return card && basis.length && topCards(cards).has(id) ? [...basis, ...alignmentOf([card])] : basis;
+}
+
 /** The basis part of the `aligned-to` the card would have if it were aligned now. */
 export function currentAlignment(card: Pick<TreeCard, "basisIds">, byId: ReadonlyMap<string, TreeCard>): string[] {
   return alignmentOf(card.basisIds.flatMap(id => (byId.get(id)?.researched ? [byId.get(id) as TreeCard] : [])));
@@ -84,7 +92,7 @@ export function baselineOf(cards: readonly TreeCard[]): Map<string, string[]> {
       if (!card.researched || !card.basisIds.length) return [];
       const own = tops.has(card.id) && !ownEntry(card.id, card.alignedTo) ? alignmentOf([card]) : [];
       const list = [...(card.alignedTo ? [] : currentAlignment(card, byId)), ...own];
-      return list.length || !card.alignedTo ? [[card.id, list]] : [];
+      return own.length || !card.alignedTo ? [[card.id, list]] : [];
     })
   );
 }
@@ -98,7 +106,10 @@ export const savedBaseline = (raw: unknown): Map<string, string[]> =>
     )
   );
 
-/** The baseline from an earlier open with what is new now: what was first seen of a card stays until it is aligned. */
+/**
+ * The baseline from an earlier open with what is new now: what was first seen of a card stays until it is aligned, also that it had
+ * nothing researched below it yet.
+ */
 export function joinBaseline(
   saved: ReadonlyMap<string, readonly string[]>,
   fresh: ReadonlyMap<string, readonly string[]>
@@ -107,8 +118,7 @@ export function joinBaseline(
     [...fresh].map(([id, now]) => {
       const was = saved.get(id);
       const own = ownEntry(id, was) ?? ownEntry(id, now);
-      const [old, basis] = [was ?? [], now].map(list => list.filter(item => !item.startsWith(`${id}:`)));
-      return [id, [...(old.length ? old : basis), ...(own ? [own] : [])]];
+      return [id, [...(was ?? now).filter(item => !item.startsWith(`${id}:`)), ...(own ? [own] : [])]];
     })
   );
 }

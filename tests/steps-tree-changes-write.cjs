@@ -160,6 +160,46 @@ test('view: an edit on a map that was never proofread is still known after closi
   assert.deepEqual(sets(h), none);
 });
 
+const deviceOf = h => {
+  const device = new Map();
+  h.app.loadLocalStorage = key => (device.has(key) ? JSON.parse(device.get(key)) : null);
+  h.app.saveLocalStorage = (key, value) => { value === null ? device.delete(key) : device.set(key, JSON.stringify(value)); };
+  return async () => { h.view.closed = false; h.view.alignBaseline = null; h.view.treeChangeCache = null; await sync(h); h.view.takeAlignBaseline(h.view.map); };
+};
+
+test('view: the map is closed, or another one opened, when the last card of a batch is saved: what the batch wrote is no change after opening it again', async () => {
+  for (const leave of [h => { h.view.closed = true; }, h => { h.view.path = 'Other/Map.md'; h.view.map = { ...h.view.map, id: 'other', nodes: [] }; }]) {
+    const h = await harness({ children: 2, plan: goodPlan, ask: entry => ({ summary: `N${entry.title}`, detail: `ND${entry.title}`, visualReferences: [], suggestions: [] }) });
+    const open = deviceOf(h);
+    for (const node of h.view.map.nodes) await research(h, node, node.path);
+    await h.repo.saveMap(h.view.path, h.view.map);
+    await open();
+    h.select([h.root.id, ...h.kids.map(kid => kid.id)]);
+    h.view.hydrate = async () => { if (h.view.map.id !== 'other') await sync(h); };
+    const { path: at, map } = h.view, write = h.view.recordNoteWrite.bind(h.view);
+    h.view.recordNoteWrite = (...args) => { const out = write(...args); if (args[0] === h.root.path) setImmediate(() => leave(h)); return out; };
+    const run = startRaw(h);
+    const { poll } = require('./support-research-plan.cjs');
+    await poll(() => h.view.closed || h.view.path !== at, 'the view was left');
+    await run;
+    await poll(() => h.contents.get(h.root.path).includes('aligned-to'), 'the marks are stored');
+    Object.assign(h.view, { path: at, map });
+    await open();
+    assert.deepEqual(sets(h), none);
+  }
+});
+
+test('view: a lower card researched after the first open and then changed by the user is still known after the next open', async () => {
+  const h = await harness({ children: 2 });
+  const open = deviceOf(h);
+  await research(h, h.root, 'r');
+  await open();
+  await research(h, h.kids[0], '1');
+  await h.repo.updateNote(h.kids[0].path, { detail: 'mine' });
+  await open(); await open();
+  assert.deepEqual(sets(h), { changed: [h.kids[0].id], affected: [h.root.id] });
+});
+
 test('view: writeAlignedTo skips locked, busy and AI cards and an unchanged value; markAligned never throws', async () => {
   const h = await researched();
   const list = [`${h.kids[0].id}:${'a'.repeat(14)}`];

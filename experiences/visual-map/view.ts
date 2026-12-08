@@ -558,6 +558,7 @@ import {
   alignmentOf,
   baselineOf,
   changedCards,
+  fullAlignment,
   joinBaseline,
   savedBaseline,
   topCards,
@@ -24860,7 +24861,7 @@ export class VisualAgentMapView extends ItemView {
         // The run is over (it marks nothing while it runs): the cards it wrote have now seen what is below them.
         if (writtenIds.size) await this.markAligned([...writtenIds]);
         this.render();
-      }
+      } else if (writtenIds.size) await this.markAligned([...writtenIds], { path: mapPath, id: mapId });
     };
     try {
       const plan = planResearchAll(
@@ -25440,9 +25441,11 @@ export class VisualAgentMapView extends ItemView {
                     });
                 }
                 // 全部研究 (it passes a batch key) marks its own cards when it ends.
-                if (!batchKey && !this.treeRunActive())
+                const shown = !this.closed && this.path === batchMap.path && this.map?.id === batchMap.id;
+                if (!batchKey && !(shown && this.treeRunActive()))
                   void this.markAligned(
-                    [...topics.values()].filter(topic => topic.status === "succeeded").map(topic => topic.id)
+                    [...topics.values()].filter(topic => topic.status === "succeeded").map(topic => topic.id),
+                    batchMap
                   );
                 tell({
                   kind: "settled",
@@ -26042,12 +26045,15 @@ export class VisualAgentMapView extends ItemView {
   }
   /** Whether this card is the map's final-question card (see question-plan.ts `isFinalQuestion`). */
   private isFinalQuestionId(id: string): boolean {
-    const note = this.notes.get(id);
+    return this.isFinalQuestionOf(this.map, this.notes, id);
+  }
+  private isFinalQuestionOf(map: MapDocument | null, notes: ReadonlyMap<string, Note>, id: string): boolean {
+    const note = notes.get(id);
     return (
-      !!this.map &&
-      this.map.bookPipeline === undefined &&
+      !!map &&
+      map.bookPipeline === undefined &&
       isFinalQuestion(note && { ...note, aiCard: isAiCard(note) }, false) &&
-      this.map.nodes.some(node => node.id === id && node.parentId === null)
+      map.nodes.some(node => node.id === id && node.parentId === null)
     );
   }
   /** The map's links plus, for a final question with nothing linked to it, a link to the root of every other tree. */
@@ -26305,6 +26311,15 @@ export class VisualAgentMapView extends ItemView {
     };
     const slot = `vam-align-baseline:${map.id}`;
     const fresh = baselineOf(cards);
+    // An AI card takes no `aligned-to`, so a mark on its own text could never go away.
+    for (const [id, list] of fresh) {
+      const note = this.notes.get(id);
+      if (note && isAiCard(note))
+        fresh.set(
+          id,
+          list.filter(item => !item.startsWith(`${id}:`))
+        );
+    }
     this.alignBaseline.of = fresh;
     try {
       const saved = savedBaseline(storage.loadLocalStorage?.(slot));
@@ -26314,7 +26329,7 @@ export class VisualAgentMapView extends ItemView {
         // A note that could not be read now: what was saved stays as it is, and nothing is saved that was taken without it.
         const partly = [card.id, ...card.basisIds].some(id => !this.notes.has(id));
         const list = (partly ? saved : of).get(card.id);
-        return list?.length ? [[card.id, list] as const] : [];
+        return list ? [[card.id, list] as const] : [];
       });
       if (JSON.stringify(next) !== JSON.stringify([...saved]))
         storage.saveLocalStorage?.(slot, next.length ? Object.fromEntries(next) : null);
@@ -26382,9 +26397,11 @@ export class VisualAgentMapView extends ItemView {
   /**
    * These cards were just integrated or researched on the cards below them: they have now seen what those are. Reads the basis
    * cards from the notes, skips a card with no basis, and renders once at the end. Never throws (it runs inside a batch's callback).
+   * `at`: the map the cards are of, when the view may show another one or be closed by now.
    */
-  async markAligned(ids: readonly string[]): Promise<void> {
+  async markAligned(ids: readonly string[], at?: { path: string; id: string }): Promise<void> {
     await Promise.all([...this.supportLinesPending]);
+    if (at && (this.closed || this.path !== at.path || this.map?.id !== at.id)) return this.markAlignedAway(ids, at);
     const map = this.map;
     if (!map || this.closed) return;
     try {
@@ -26413,9 +26430,39 @@ export class VisualAgentMapView extends ItemView {
       // A mark that could not be stored shows as it was; it never touches the run that asked.
     }
   }
+  /** {@link markAligned} for a map this view no longer shows: all from the files. */
+  private async markAlignedAway(ids: readonly string[], at: { path: string; id: string }): Promise<void> {
+    const repo = this.plugin.repo;
+    try {
+      const map = await repo.readMap(at.path);
+      if (map.id !== at.id) return;
+      const notes = new Map<string, Note>();
+      for (const node of map.nodes) {
+        const note = await repo.readNote(node.path, map).catch(() => undefined);
+        if (note) notes.set(node.id, note);
+      }
+      const nodes = this.planNodesOf(map, notes);
+      let relations: BasisLink[] = [...(map.topicRelations ?? [])];
+      for (const node of map.nodes)
+        if (this.isFinalQuestionOf(map, notes, node.id)) relations = withRootFallback(nodes, relations, node.id);
+      const cards = treeCardsOf(nodes, relations, notes);
+      for (const id of new Set(ids)) {
+        const node = map.nodes.find(item => item.id === id);
+        const note = notes.get(id);
+        const aligned = fullAlignment(cards, id);
+        if (node && note && aligned.length && !isAiCard(note))
+          await repo.writeAlignedTo(node.path, aligned, { authorize: () => !this.cardBusy(node) });
+      }
+    } catch {
+      // As in markAligned: the cards show as they were.
+    }
+  }
   private subtreePlanNodes(): PlanNode[] {
-    return (this.map?.nodes ?? []).map(item => {
-      const note = this.notes.get(item.id);
+    return this.planNodesOf(this.map, this.notes);
+  }
+  private planNodesOf(map: MapDocument | null, notes: ReadonlyMap<string, Note>): PlanNode[] {
+    return (map?.nodes ?? []).map(item => {
+      const note = notes.get(item.id);
       return {
         id: item.id,
         parentId: item.parentId ?? null,

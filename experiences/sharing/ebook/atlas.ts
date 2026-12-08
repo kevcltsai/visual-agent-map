@@ -104,8 +104,8 @@ function partsOf(prose: HTMLElement): Part[] {
 }
 
 export function renderAtlas(input: AtlasInput): HTMLElement {
-  const { doc, make, ui, tree } = input;
-  const main = make("main", "at");
+  const { doc, ui, tree } = input;
+  const main = input.make("main", "at");
   let plain = 0;
   let side = 0;
 
@@ -120,9 +120,9 @@ export function renderAtlas(input: AtlasInput): HTMLElement {
   /** A large line that breaks after its own punctuation first, then between words, never inside one. */
   const phrased = (el: HTMLElement, text: string): HTMLElement => {
     for (const phrase of text.trim().match(/[^，：；？！]*(?:[，：；？！]+[」』）]*)+|[^，：；？！]+$/g) ?? [text]) {
-      const span = make("span");
+      const span = input.make("span");
       wordsOf(phrase).forEach((word, at) => {
-        if (at && !/^[，：；？！。、」』）]/.test(word)) span.append(make("wbr"));
+        if (at && !/^[，：；？！。、」』）]/.test(word)) span.append(input.make("wbr"));
         span.append(word);
       });
       el.append(span);
@@ -141,11 +141,11 @@ export function renderAtlas(input: AtlasInput): HTMLElement {
   };
   /** Reads a small copy of the picture. A web picture is asked for again in a way that allows reading; when its server refuses, the plain colours stay. */
   const readTone = (section: HTMLElement, src: string): void => {
-    const probe = make("img");
+    const probe = input.make("img");
     probe.referrerPolicy = "no-referrer";
     if (!src.startsWith("data:")) probe.crossOrigin = "anonymous";
     probe.addEventListener("load", () => {
-      const canvas = make("canvas");
+      const canvas = input.make("canvas");
       canvas.width = canvas.height = 32;
       const pen = canvas.getContext("2d");
       if (!pen) return;
@@ -159,12 +159,12 @@ export function renderAtlas(input: AtlasInput): HTMLElement {
     probe.src = src;
   };
   const sectionWith = (src: string | null, alt: string, cls = ""): { section: HTMLElement; text: HTMLElement } => {
-    const section = make("section", `at-idea ${cls}`.trim());
-    const text = make("div", "at-text");
+    const section = input.make("section", `at-idea ${cls}`.trim());
+    const text = input.make("div", "at-text");
     tint(section, PLAIN[plain++ % PLAIN.length]);
     if (src) {
-      const figure = make("figure");
-      const image = make("img");
+      const figure = input.make("figure");
+      const image = input.make("img");
       image.alt = alt;
       image.referrerPolicy = "no-referrer";
       const shape = (): void => {
@@ -191,9 +191,9 @@ export function renderAtlas(input: AtlasInput): HTMLElement {
     after: (() => void) | null;
   }
   const question = (from: HTMLElement | null, text: string, flip: boolean): HTMLElement => {
-    const section = make("section", "at-ask");
-    const inner = make("div");
-    inner.append(phrased(make("p", "at-question"), text));
+    const section = input.make("section", "at-ask");
+    const inner = input.make("div");
+    inner.append(phrased(input.make("p", "at-question"), text));
     section.append(inner);
     paint(section, PLAIN[0], flip);
     if (from) {
@@ -205,9 +205,9 @@ export function renderAtlas(input: AtlasInput): HTMLElement {
     return inner;
   };
   const buttons = (choice: Choice, pick: (at: number) => void): HTMLElement => {
-    const row = make("div", "at-answers");
+    const row = input.make("div", "at-answers");
     choice.answers.forEach((answer, at) => {
-      const button = make("button", undefined, answer);
+      const button = input.make("button", undefined, answer);
       button.type = "button";
       button.setAttribute("aria-pressed", "false");
       button.addEventListener("click", () => {
@@ -221,7 +221,7 @@ export function renderAtlas(input: AtlasInput): HTMLElement {
   const askFirst = (from: HTMLElement | null, choice: Choice): void => {
     const inner = question(from, choice.question, true);
     inner.append(
-      make("p", "at-hint", ui.atlasChoose),
+      input.make("p", "at-hint", ui.atlasChoose),
       buttons(choice, at => {
         choice.picked = at;
         choice.after?.();
@@ -230,8 +230,8 @@ export function renderAtlas(input: AtlasInput): HTMLElement {
   };
   const askAgain = (from: HTMLElement | null, choice: Choice): void => {
     const inner = question(from, choice.question, false);
-    const was = make("p", "at-hint", ui.atlasNoChoice);
-    const now = make("p", "at-hint at-now");
+    const was = input.make("p", "at-hint", ui.atlasNoChoice);
+    const now = input.make("p", "at-hint at-now");
     now.setAttribute("aria-live", "polite");
     const row = buttons(choice, at => {
       now.textContent = choice.picked >= 0 && choice.picked !== at ? ui.atlasChanged : ui.atlasSame;
@@ -253,7 +253,7 @@ export function renderAtlas(input: AtlasInput): HTMLElement {
       .trim();
   const linksIn = (nodes: readonly Node[]): string[] =>
     nodes.flatMap(node => {
-      const item = make("div");
+      const item = input.make("div");
       item.append(node.cloneNode(true));
       return Array.from(item.querySelectorAll("a")).map(link => link.getAttribute("href") ?? "");
     });
@@ -299,12 +299,12 @@ export function renderAtlas(input: AtlasInput): HTMLElement {
           item =>
             alt && textOf([item]).includes(alt) && (!own.length || own.some(href => linksIn([item]).includes(href)))
         );
-        const item = entry ?? make("li", undefined, alt);
+        const item = entry ?? input.make("li", undefined, alt);
         for (const line of said) {
           const links = linksIn(line);
           const there = entry && links.length > 0 && links.every(href => linksIn([entry]).includes(href));
           if (there || textOf([item]).includes(textOf(line))) continue;
-          const row = make("div");
+          const row = input.make("div");
           row.append(...line.map(node => node.cloneNode(true)));
           item.append(row);
         }
@@ -315,7 +315,7 @@ export function renderAtlas(input: AtlasInput): HTMLElement {
     // A source line under a chart or a table, or on its own.
     for (const el of Array.from(prose.el.querySelectorAll("p"))) {
       if (el.querySelector("img") || !isCreditLine(el)) continue;
-      const item = make("li");
+      const item = input.make("li");
       item.append(...Array.from(el.childNodes));
       extra.push(item);
       el.remove();
@@ -356,8 +356,8 @@ export function renderAtlas(input: AtlasInput): HTMLElement {
       const number = /^(?:\(|\[)?\d+[\])]?$/.test(words);
       if (!listed.has(href) && !(link.closest("p, figure") && isPicture(link.closest("p, figure") as Element))) {
         listed.add(href);
-        const item = make("li");
-        const copy = make("a", undefined, number || !words ? href : words);
+        const item = input.make("li");
+        const copy = input.make("a", undefined, number || !words ? href : words);
         copy.href = href;
         copy.target = "_blank";
         copy.rel = "noopener noreferrer";
@@ -377,7 +377,7 @@ export function renderAtlas(input: AtlasInput): HTMLElement {
   const blocks = (body: readonly Element[]): Element[] =>
     body.map(el => {
       if (/^(?:P|UL|OL|BLOCKQUOTE|H[1-6])$/.test(el.tagName)) return el;
-      const block = make("div", "at-block eb-prose");
+      const block = input.make("div", "at-block eb-prose");
       block.append(el);
       return block;
     });
@@ -414,10 +414,10 @@ export function renderAtlas(input: AtlasInput): HTMLElement {
       guide || (!single && pictures > 1) ? "at-cover" : ""
     );
     section.id = node.id;
-    text.append(phrased(make(level), title));
+    text.append(phrased(input.make(level), title));
     if (single) for (const part of parts) text.append(...blocks(part.body));
     else if (opens) text.append(...blocks(parts.shift()?.body ?? []));
-    else if (input.summaryOf(node)) text.append(make("p", undefined, input.summaryOf(node)));
+    else if (input.summaryOf(node)) text.append(input.make("p", undefined, input.summaryOf(node)));
     let last = section;
     let bare: HTMLElement | null = null;
     for (const part of single ? [] : parts) {
@@ -428,7 +428,7 @@ export function renderAtlas(input: AtlasInput): HTMLElement {
           : bare;
       bare = part.picture ? null : into;
       if (part.heading)
-        into.append(phrased(make(level === "h1" ? "h2" : "h3", "at-part"), part.heading.textContent ?? ""));
+        into.append(phrased(input.make(level === "h1" ? "h2" : "h3", "at-part"), part.heading.textContent ?? ""));
       into.append(...blocks(part.body));
       last = into.parentElement as HTMLElement;
     }
@@ -457,12 +457,12 @@ export function renderAtlas(input: AtlasInput): HTMLElement {
   };
   if (tree.root) card(tree.root, "h1", true);
   if (tree.chapters.length > 1) {
-    const section = make("section", "at-contents");
-    section.append(make("h2", undefined, ui.contents));
-    const list = make("ol");
+    const section = input.make("section", "at-contents");
+    section.append(input.make("h2", undefined, ui.contents));
+    const list = input.make("ol");
     for (const node of tree.chapters) {
-      const item = make("li");
-      const link = make("a", undefined, input.titleOf(node));
+      const item = input.make("li");
+      const link = input.make("a", undefined, input.titleOf(node));
       link.href = `#${encodeURIComponent(node.id)}`;
       item.append(link);
       list.append(item);
@@ -486,14 +486,14 @@ export function renderAtlas(input: AtlasInput): HTMLElement {
 
   closeLines();
 
-  const end = make("section", "at-sources");
-  if (sources.length) end.append(make("h2", undefined, ui.notesAndSources));
+  const end = input.make("section", "at-sources");
+  if (sources.length) end.append(input.make("h2", undefined, ui.notesAndSources));
   for (const { title, folds, extra, links } of sources) {
-    const details = make("details");
-    details.append(make("summary", undefined, title));
+    const details = input.make("details");
+    details.append(input.make("summary", undefined, title));
     for (const fold of folds) details.append(...fold.nodes.filter(node => !/^H[1-6]$/.test(node.tagName)));
     if (extra.length) {
-      const list = make("ul");
+      const list = input.make("ul");
       list.append(...extra);
       details.append(list);
     }

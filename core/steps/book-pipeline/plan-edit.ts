@@ -15,6 +15,8 @@ import {
 } from "./base";
 import { MAX_CHECKLIST, MAX_POINTS, MIN_POINTS, POINT_MAX, SUBJECTIVE, unconditionalPicture } from "./card-plan";
 import template from "./plan-edit.md";
+import atlasTemplate from "./plan-edit-atlas.md";
+import atlasChecklistTemplate from "./plan-edit-atlas-checklist.md";
 import pointsTemplate from "./plan-edit-points.md";
 
 /** One card as the chief editor reads it: its place and the brief fields as stored in its Prompt (empty when the Prompt has none). */
@@ -132,13 +134,10 @@ export const shown = (card: PlanEditCard): Rec => ({
 });
 /** An atlas in place of the preface's four parts, and of the checklist items its cards are told not to have (as in its card plan). */
 const ATLAS_TEMPLATE = template
-  .replace(
-    /^- The preface \(role intro\) covers .*$/m,
-    "- This book is a picture atlas (圖集): the preface and each chapter page is one concrete scene beside its cover picture that holds the question, and each other card thinks one idea through. Do not add a route, a list of chapters or sections, definitions or how to read the book to any card, and add no points or checklist items beyond its one idea."
-  )
+  .replace(/^- The preface \(role intro\) covers .*$/m, atlasTemplate.trim())
   .replace(
     /2 to 8 items, the same rules as the card briefs follow \(structure or fact only, each checkable by quoting the chapter's text;.*?\)\. A checklist returned/,
-    "1 to 3 items (structure or fact only, each checkable by quoting the chapter's text), only about the card's one scene or idea: none about the earlier ideas or the closing paragraph. A checklist returned"
+    atlasChecklistTemplate.trim()
   );
 const render = (request: PlanEditRequest): string =>
   renderTemplate(request.atlas ? ATLAS_TEMPLATE : template, {

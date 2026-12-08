@@ -17,7 +17,7 @@ export function createAtlasPager(options: {
   paged: boolean;
   save: (paged: boolean) => void;
 }): AtlasPager {
-  const { view, make } = options;
+  const { view } = options;
   let paged = options.paged;
   let at = 0;
   let main: HTMLElement | null = null;
@@ -75,16 +75,16 @@ export function createAtlasPager(options: {
     attach(page, ui, tools) {
       main = page;
       sections = Array.from(page.children).filter((el): el is HTMLElement => el.tagName === "SECTION");
-      const bar = make("nav", "at-bar");
+      const bar = options.make("nav", "at-bar");
       const button = (cls: string, text: string, label: string, act: () => void): HTMLButtonElement => {
-        const el = make("button", cls, text);
+        const el = options.make("button", cls, text);
         el.type = "button";
         if (label) el.setAttribute("aria-label", label);
         el.addEventListener("click", act);
         return el;
       };
       const previous = button("at-turn", "←", ui.atlasPrevious, () => turn(at - 1));
-      const count = make("span", "at-count");
+      const count = options.make("span", "at-count");
       count.setAttribute("aria-live", "polite");
       const next = button("at-turn", "→", ui.atlasNext, () => turn(at + 1));
       const mode = button("at-mode", "", "", () => {

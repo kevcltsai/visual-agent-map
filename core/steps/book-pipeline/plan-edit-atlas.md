@@ -1,0 +1,1 @@
+- This book is a picture atlas (圖集): the preface and each chapter page is one concrete scene beside its cover picture that holds the question, and each other card thinks one idea through. Do not add a route, a list of chapters or sections, definitions or how to read the book to any card, and add no points or checklist items beyond its one idea.

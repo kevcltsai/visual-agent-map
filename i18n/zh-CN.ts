@@ -2766,7 +2766,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "share.ebook_show_tools": "显示工具栏",
   "share.ebook_atlas_choose": "先选一个。读完会再问你一次。",
   "share.ebook_atlas_no_choice": "你一开始还没有选。",
-  "share.ebook_atlas_chose_0": "一开始，你选的是「{0}」。",
+  "share.ebook_atlas_chose_0": "一开始，你选的是“{0}”。",
   "share.ebook_atlas_same": "如果有人选了另一边，你会用哪一个理由跟他说？",
   "share.ebook_atlas_changed": "你换了答案。是哪一个地方让你动摇的？",
   "share.ebook_atlas_pages": "改成翻页",

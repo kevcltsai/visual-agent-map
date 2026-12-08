@@ -213,12 +213,15 @@ export type TreeRefusal = "locked" | "calc" | "source" | "refused";
 export type TreeEditResult = { note: NoteText; reason?: undefined } | { note?: undefined; reason: TreeRefusal };
 
 const EXTERNAL = /https?:\/\/|\[\^[^\]\n]+\]/;
+/** A passage that ends with a whole sentence, its footnotes after or before the full stop. */
+const WHOLE = /(?:[。！？!?]|\.(?=\s*(?:\[\^|$)))(?:\s*\[\^[^\]\n]+\])*\s*$/;
 
 /**
  * One edit of a reply against the note as it is now, or the reason it is refused. Nothing is written here.
  * `others` are the texts of the other cards of the family (as the call read them), `found` what the look-up opened and found.
  * Beyond the rules of `applyCrossIssue`: the calculations are checked by `verifyCalcs` against the numbers of the old passage, the
- * family and the found data; a passage with an outside source (a link or a footnote) takes a new number only from the found data.
+ * family and the found data; a passage with an outside source (a link or a footnote) takes a new number only from the found data,
+ * unless it stays as it is and the number is in a sentence of its own after it.
  */
 export function applyTreeEdit(
   card: NoteText & { locked: boolean; readonly: boolean },
@@ -242,7 +245,8 @@ export function applyTreeEdit(
   ].map(Number);
   const verified = verifyCalcs(edit.calc, held);
   if (!verified) return { reason: "calc" };
-  if (EXTERNAL.test(edit.old)) {
+  const sentenceAfter = WHOLE.test(edit.old) && edit.new.startsWith(edit.old);
+  if (EXTERNAL.test(edit.old) && !sentenceAfter) {
     const fresh = amountsIn(foundTexts.join("\n")).map(Number);
     const before = [...noteAmounts(edit.old)].map(Number);
     if (

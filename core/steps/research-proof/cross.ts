@@ -173,9 +173,12 @@ export function applyCrossIssue(
   const shown = parts.map(proofBody);
   const at = shown.findIndex(part => part.includes(issue.old));
   if (!issue.old.trim() || at < 0 || issue.old === issue.new || shown[1 - at].includes(issue.old)) return null;
-  const kept: string[] = issue.old.match(KEPT) ?? [];
+  // Highlight marks are kept like links when the new text has as many; otherwise they may only go.
+  const marks = issue.old.split("==").length;
+  const pattern = marks > 1 && issue.new.split("==").length === marks ? new RegExp(`==|${KEPT.source}`, "g") : KEPT;
+  const kept: string[] = issue.old.match(pattern) ?? [];
   // The links of the new text: the old ones in the same order, and (when allowed) links to opened pages between and after them.
-  const wanted = issue.new.match(KEPT) ?? [];
+  const wanted = issue.new.match(pattern) ?? [];
   const allowed = new Map((known.links ?? []).map(link => [webUrlKey(link), linkAddress(link)]));
   const opened = (link: string): boolean => {
     const match = NEW_LINK.exec(link);
@@ -191,7 +194,7 @@ export function applyCrossIssue(
   // `applyAiEdits` takes no link in a replacement: the links stand aside as one character each (one link, one character).
   const links: string[] = [];
   const mask = (value: string): string =>
-    value.replace(KEPT, link => {
+    value.replace(pattern, link => {
       let code = links.indexOf(link);
       if (code < 0) code = links.push(link) - 1;
       return String.fromCharCode(0xe000 + code);

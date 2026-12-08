@@ -219,3 +219,28 @@ test('a loss and a calculation inside the sentence: the program works it out aga
   assert.equal(reason(text('40.5 − 48 = −7.5').replace('虧 7.5', '虧 8.5'), ['40.5萬-48萬=-7.5萬']), 'refused', 'the number outside the calculation is checked as before');
   assert.equal(reason(text('40.5 − 48 = −7.5'), ['40.5萬-48萬=-8.5萬']), 'calc');
 });
+
+test('a highlighted sentence can be completed or corrected; its marks stay as they are, and no new one is written', () => {
+  const others = [{ summary: '西區', detail: '萬華 969 家。' }];
+  const edit = (old, next) => {
+    const out = proof.applyTreeEdit({ summary: '重點。', detail: `前面。${old}後面。`, locked: false, readonly: false }, { old, new: next, calc: [] }, { others });
+    return out.reason ?? out.note.detail;
+  };
+  const old = '能看出餐飲集中在哪裡，==不能當成咖啡廳家數==。[^2]';
+  assert.equal(edit(old, `${old}萬華 969 家，見〈西區〉。`), `前面。${old}萬華 969 家，見〈西區〉。後面。`);
+  assert.equal(edit(old, '能看出餐飲集中在哪裡，==還不能當成咖啡廳家數==。[^2]'), '前面。能看出餐飲集中在哪裡，==還不能當成咖啡廳家數==。[^2]後面。');
+  assert.equal(edit(old, old.replaceAll('==', '')), `前面。${old.replaceAll('==', '')}後面。`, 'the marks may go');
+  assert.equal(edit(old, `${old}==萬華 969 家==。`), 'refused', 'a new highlight');
+  assert.equal(edit('不能當成家數。', '==不能當成家數==。'), 'refused');
+  assert.equal(edit(old, `${old}萬華 970 家。`), 'refused', 'numbers are checked as before');
+});
+
+test('a sentence with an outside source stays as it is, and a sentence of its own after it may hold a number of the family', () => {
+  const others = [{ summary: '西區', detail: '萬華 969 家。' }];
+  const reason = (old, next) => proof.applyTreeEdit({ summary: '重點。', detail: old, locked: false, readonly: false }, { old, new: next, calc: [] }, { others }).reason;
+  for (const old of ['大安 1,195 家。[^2]', '大安 1,195 家[^2]。', '大安 1,195 家。[^2][^3]', 'Daan has 1,195 shops.[^2]'])
+    assert.equal(reason(old, `${old} 萬華 969 家，見〈西區〉。`), undefined, old);
+  assert.equal(reason('大安 1,195 家。[^2]', '大安 1,195 家。[^2] 萬華 970 家。'), 'refused', 'a number of no card');
+  assert.equal(reason('大安 1,195 家[^2]', '大安 1,195 家[^2]，萬華 969 家。'), 'source', 'the same sentence goes on');
+  assert.equal(reason('大安 1,195 家。[^2]', '大安 969 家。[^2]'), 'source', 'the sourced sentence itself');
+});

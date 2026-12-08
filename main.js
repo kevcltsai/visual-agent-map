@@ -5731,7 +5731,7 @@ h4.eb-subtitle { font-size: 1.4em; }
 
 /* A \u5716\u96C6 or \u5716\u89E3\u66F8 picture may be narrowed by the reader (--eb-pic-w, set by main.ts) so that its text fits its page. */
 .eb[data-eb-kind] .eb-fig img { width: var(--eb-pic-w, 100%); }
-.eb[data-eb-kind] .eb-prose p.vam-picture-paragraph > img { width: var(--eb-pic-w, auto); }
+.eb[data-eb-kind] .eb-prose p.vam-picture-paragraph > img { max-width: var(--eb-pic-w, 100%); }
 .eb[data-eb-kind] .eb-prose .vam-figure { width: var(--eb-pic-w, 100%); }
 .eb[data-eb-kind] .eb-prose > svg[style*="--eb-pic-w"], .eb[data-eb-kind] .eb-prose svg.pele[style*="--eb-pic-w"], .eb[data-eb-kind] .eb-prose [style*="--eb-pic-w"] svg.pele { width: var(--eb-pic-w); }
 /* A line may run behind a figure's words: a halo in the page colour keeps them readable (not on the white-on-bar numbers). */
@@ -5817,6 +5817,8 @@ h4.eb-subtitle { font-size: 1.4em; }
   .eb-top-chapter { font-size: 14px; color: var(--text-faint); }
   .eb-fig { margin: 1.4em 0 1em; }
   .eb-fig img { width: auto; max-width: 100%; object-fit: initial; }
+  /* width stays auto so that the height cap (max-height) shrinks the width with it: a picture keeps its own ratio. */
+  .eb[data-eb-kind] .eb-fig img { width: auto; max-width: var(--eb-pic-w, 100%); }
   .eb-fig figcaption { padding: 8px 0 0; }
 }
 @media (min-width: 1024px) {

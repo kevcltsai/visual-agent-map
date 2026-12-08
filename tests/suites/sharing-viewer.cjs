@@ -5082,3 +5082,34 @@ for (const [width, height] of [[375, 640], [1280, 800]]) {
     assert.notEqual(none.label.autospace, 'no-autospace', seen);
   });
 }
+
+// ---- a picture of a 圖集 or 圖解書 keeps its own ratio at every width, in every place a figure.eb-fig is made and also when the reader narrows it
+/** Portrait covers (chapter opener, subsection cover), a picture alone, a picture with a caption line and text that is too long for the page. */
+function kindPortraitFile() {
+  return variantFile('ebook-kind-portrait', data => {
+    const set = (id, patch) => Object.assign(data.nodes.find(node => node.id === id), patch);
+    Object.assign(data.assets, { port: pngDataUri(800, 1200, [60, 120, 60]), thin: pngDataUri(360, 1200, [120, 60, 60]), land: pngDataUri(1200, 800, [60, 60, 180]), cover: pngDataUri(800, 1200, [90, 90, 90]) });
+    for (const id of ['root', 'heat', 'water', 'salt', 'maillard', 'sugars', 's1']) set(id, { cover: { asset: 'cover' } });
+    const alone = (asset, text) => `<p><img src="vam-asset:${asset}" alt="${asset}"></p><p>Source: Test, CC BY-SA 3.0, Wikimedia Commons</p>${text ? `<p>${text}</p>` : ''}`;
+    set('heat', { detailHtml: `${alone('port', KIND_SENTENCE.repeat(2))}${alone('thin', '')}${alone('land', KIND_SENTENCE)}${kindPicture('port', 'A portrait with a caption line', KIND_SENTENCE.repeat(9))}${kindPicture('thin', 'A thin one', KIND_SENTENCE.repeat(9))}${alone('port', KIND_SENTENCE.repeat(12))}${kindPicture('land', 'A landscape with a caption line', KIND_SENTENCE.repeat(4))}${alone('land', KIND_SENTENCE.repeat(4))}` });
+  });
+}
+const EB_PICTURE_RATIOS = `(() => Array.from(document.querySelectorAll('.eb-book .eb-fig img, .eb-book p.vam-picture-paragraph > img')).map(img => { const r = img.getBoundingClientRect(); return { where: (img.closest('.eb-opener-fig') ? 'opener ' : img.closest('.eb-sub') ? 'sub ' : '') + (img.getAttribute('alt') || 'cover'), own: +(img.naturalWidth / img.naturalHeight).toFixed(3), box: r.height ? +(r.width / r.height).toFixed(3) : 0, w: Math.round(r.width), h: Math.round(r.height), narrowed: !!img.closest('[style*="--eb-pic-w"]') }; }).filter(p => p.h > 0))()`;
+for (const kind of ['atlas', 'figures']) {
+  test(`sharing ebook reader: in a ${kind === 'atlas' ? '圖集' : '圖解書'} a portrait picture keeps its own ratio at 1280x800 and 844x390: opener, subsection cover, a picture alone, with a caption line, narrowed (headless Chrome)`, async t => {
+    const seen = [];
+    for (const [width, height] of [[1280, 800], [844, 390]]) {
+      const rows = await bookPage(t, `ebook-portrait-${kind}-${width}`, ['--ebook', '--kind', kind], width, height, async ({ evaluate }) => {
+        for (let i = 0; i < 40 && !(await evaluate(EB_SETTLED)); i++) await EB_PAUSE(100);
+        await EB_PAUSE(500);
+        return evaluate(EB_PICTURE_RATIOS);
+      }, kindPortraitFile());
+      if (!rows) return;
+      seen.push(`${width}x${height} ${JSON.stringify(rows)}`);
+      assert.ok(rows.length >= 9, `the book shows its pictures: ${rows.length}`);
+      assert.ok(rows.some(p => p.where.startsWith('opener')) && rows.some(p => p.where.startsWith('sub ')), 'an opener and a subsection cover are among them: ' + JSON.stringify(rows));
+      for (const p of rows) assert.ok(Math.abs(p.box - p.own) / p.own < 0.03, `${p.where} keeps its own ratio at ${width}x${height} (own ${p.own}, shown ${p.box}): ${JSON.stringify(rows)}`);
+      if (width === 1280) assert.ok(rows.some(p => p.narrowed), `at least one picture is narrowed by the reader: ${JSON.stringify(rows)}`);
+    }
+  });
+}

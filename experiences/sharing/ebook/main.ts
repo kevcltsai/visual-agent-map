@@ -573,7 +573,8 @@ export function startEbook(doc: Document): void {
       if (link && link.getAttribute("href") === view.location.hash) show();
     });
     view.addEventListener("beforeprint", () => {
-      for (const fold of Array.from(app.querySelectorAll("details"))) fold.open = true;
+      for (const fold of Array.from(app.querySelectorAll<HTMLDetailsElement>(".at-sources > details")))
+        fold.open = true;
     });
     return;
   }

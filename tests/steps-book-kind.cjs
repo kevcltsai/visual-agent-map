@@ -72,3 +72,16 @@ test('estimate: no kind or illustrated = today\'s numbers; atlas adds 3 calls a 
   assert.equal(est.bookFinishTokens(3, true, 'illustrated'), est.bookFinishTokens(3, true));
   assert.equal(est.bookEstimatedTokens(20, 'atlas'), est.bookEstimatedCalls(20, 'atlas') * 35_000);
 });
+
+test('atlas reader: in a translation the Sources heading, a credit line and a question without a question mark are found by their place in the original', () => {
+  const { markSources, isQuestion, isCreditLine } = S.load('experiences/sharing/ebook/book.ts');
+  const el = (tagName, textContent) => { const marks = new Set(); return { tagName, textContent, hasAttribute: name => marks.has(name), setAttribute: name => marks.add(name) }; };
+  const original = { children: [el('P', '正文'), el('P', '來源：農業部'), el('BLOCKQUOTE', '你會簽名嗎？'), el('H3', '來源')] };
+  const translated = { children: [el('P', '本文'), el('P', '出典：農業省'), el('BLOCKQUOTE', 'あなたは署名しますか。'), el('H3', '出典')] };
+  assert.equal(isQuestion(translated.children[2]), false, 'its own words do not show that it is a question');
+  markSources(translated, original);
+  assert.deepEqual(translated.children.map(isQuestion), [false, false, true, false]);
+  assert.deepEqual([isCreditLine(translated.children[0]), isCreditLine(translated.children[1])], [false, true]);
+  assert.equal(translated.children[3].hasAttribute('data-eb-sources'), true);
+  assert.equal(isQuestion(el('BLOCKQUOTE', '一句引文。')), false, 'a quotation stays in the text');
+});

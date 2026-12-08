@@ -2,7 +2,7 @@
 // whole screen, and every source is on the last page. Called by main.ts, which renders the note bodies.
 import type { EbookNode } from "../share-ebook-format";
 import type { EbookViewerUi } from "../share-ebook-text";
-import { isCreditLine, type BookTree, type Fold } from "./book";
+import { isCreditLine, isQuestion, type BookTree, type Fold } from "./book";
 
 export interface AtlasProse {
   el: HTMLElement;
@@ -394,7 +394,7 @@ export function renderAtlas(input: AtlasInput): HTMLElement {
     let asked: Element | null = null;
     const end = prose?.el.lastElementChild;
     // The closing quote is the card's question when it asks one; any other quotation stays in the text.
-    if (end?.tagName === "BLOCKQUOTE" && /[?？]/.test(end.textContent ?? "")) {
+    if (end && isQuestion(end)) {
       asked = end;
       end.remove();
     }

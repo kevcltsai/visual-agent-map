@@ -378,7 +378,7 @@ html.at-page, html.at-page body { height: auto; overflow: visible; overscroll-be
 .at-text h3.at-part { font-size: clamp(30px, 3vw, 44px); line-height: 1.4; }
 .at-text p { text-wrap: pretty; }
 /* Charts, boxes, tables and code keep the note styles (.eb-prose), in the colours of their section. */
-.at-text { --text-normal: var(--at-fg); --text-muted: var(--at-fg); --text-faint: var(--at-fg); --background-primary: var(--at-bg); --background-secondary: transparent; --background-modifier-border: var(--at-fg); --eb-accent: var(--at-fg); }
+.at-text { --text-normal: var(--at-fg); --text-muted: var(--at-fg); --text-faint: color-mix(in srgb, var(--at-fg) 60%, var(--at-bg)); --background-primary: var(--at-bg); --background-secondary: color-mix(in srgb, var(--at-fg) 8%, var(--at-bg)); --background-modifier-border: color-mix(in srgb, var(--at-fg) 22%, var(--at-bg)); --eb-accent: var(--at-fg); }
 .at-block > svg { display: block; max-width: 100%; height: auto; margin-inline: auto; }
 .at-text p > strong:only-child { font-weight: 700; }
 .at .at-text > p.at-close { font-size: 1.3em; line-height: 1.75; margin-top: 2em; }

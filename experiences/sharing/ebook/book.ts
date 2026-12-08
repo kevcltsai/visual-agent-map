@@ -77,7 +77,11 @@ const isSourcesHeading = (el: Element): boolean =>
   el.hasAttribute(SOURCES_MARK) || SOURCES_HEADING.test((el.textContent ?? "").trim());
 export const isCreditLine = (el: Element): boolean =>
   el.hasAttribute(SOURCES_MARK) || CREDIT_LINE.test((el.textContent ?? "").trim());
-/** A translation says "Sources" in its own words: its Sources headings and credit lines are found by their place in the original. */
+/** A quotation that asks something. Japanese may ask without a question mark, so a translation goes by its original. */
+const QUESTION_MARK = "data-eb-question";
+export const isQuestion = (el: Element): boolean =>
+  el.tagName === "BLOCKQUOTE" && (el.hasAttribute(QUESTION_MARK) || /[?？]/.test(el.textContent ?? ""));
+/** A translation says "Sources" in its own words: its Sources headings, credit lines and questions are found by their place in the original. */
 export function markSources(translated: HTMLElement, original: HTMLElement): void {
   const from = Array.from(original.children);
   if (from.length !== translated.children.length) return;
@@ -85,6 +89,7 @@ export function markSources(translated: HTMLElement, original: HTMLElement): voi
     const heading = /^H[1-6]$/.test(el.tagName);
     if (heading ? isSourcesHeading(el) : el.tagName === "P" && isCreditLine(el))
       translated.children[at].setAttribute(SOURCES_MARK, "");
+    else if (isQuestion(el)) translated.children[at].setAttribute(QUESTION_MARK, "");
   });
 }
 

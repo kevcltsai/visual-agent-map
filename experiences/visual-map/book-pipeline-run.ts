@@ -1210,6 +1210,8 @@ const ANCHOR =
 const codeSpans = (line: string): Array<[number, number]> =>
   [...line.matchAll(/(`+)(?!`).+?(?<!`)\1(?!`)/g)].map(m => [m.index, m.index + m[0].length]);
 /** An https address in angle brackets (`<https://…>`), not the target of a link (`](<…>)`) or a definition (`]: <…>`) and not escaped. */
+/** A link whose text is in double brackets, `[[text]](https://…)` (a note link to Obsidian): the address has no space, `<`, `>` or quote, one level of parentheses at most. */
+const DOUBLE_BRACKET_LINK = /\[\[([^[\]\n]+)\]\]\((https:\/\/(?:[^()\s<>"]|\([^()\s<>"]*\))+)\)/gi;
 const AUTOLINK = /(?<!\]\(|\]:[ \t]*|\\)<(https:\/\/[^<>\s"'`]+)>/gi;
 /**
  * R1-6: the body (after the frontmatter) with every strict https anchor (and every {@link AUTOLINK}) written as the markdown link `[text](href)`: the address
@@ -1245,8 +1247,19 @@ export function convertSourceAnchors(content: string): string {
           }
         );
         const shown = codeSpans(anchored);
-        return anchored.replace(AUTOLINK, (whole: string, raw: string, offset: number, all: string) => {
-          if (shown.some(([from, to]) => offset >= from && offset < to)) return whole;
+        const linked = anchored.replace(
+          DOUBLE_BRACKET_LINK,
+          (whole: string, rawText: string, rawHref: string, offset: number, all: string) => {
+            if (shown.some(([from, to]) => offset >= from && offset < to)) return whole;
+            if (all[offset - 1] === "!" || all[offset - 1] === "\\") return whole;
+            const href = safeLinkHref(rawHref);
+            const text = escapeMarkdownText(rawText, 200);
+            return href && text ? `[${text}](${href})` : whole;
+          }
+        );
+        const after = codeSpans(linked);
+        return linked.replace(AUTOLINK, (whole: string, raw: string, offset: number, all: string) => {
+          if (after.some(([from, to]) => offset >= from && offset < to)) return whole;
           const prefix = all.slice(0, offset);
           // Inside the words of another link it stays text.
           if (prefix.lastIndexOf("[") > prefix.lastIndexOf("]")) return whole;

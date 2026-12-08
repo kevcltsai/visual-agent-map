@@ -8645,3 +8645,15 @@ for (const way of ['remove', 'abandon', 'restart']) {
     assert.equal((await r.repo.readNote(path)).previewSection.trim(), typed ? 'OWNER PARAGRAPH' : '');
   });
 }
+
+test('anchors: [[text]](https://…) becomes [text](https://…), text escaped; not in code, after ! or \\, and never for a plain note link or a non-https address', () => {
+  const u = 'https://www.kellogg.northwestern.edu/a_(b)';
+  assert.equal(convertSourceAnchors('偏向先出價的一方。[[來源2]](' + u + ')[[來源3]](https://insight.e.com/x)'), '偏向先出價的一方。[來源2](https://www.kellogg.northwestern.edu/a_%28b%29)[來源3](https://insight.e.com/x)');
+  assert.equal(convertSourceAnchors('[[a<b]](https://e.com/a)'), '[a＜b](https://e.com/a)');
+  assert.equal(convertSourceAnchors('用 `[[x]](https://e.com/a)` 與 [[x]](https://e.com/a)'), '用 `[[x]](https://e.com/a)` 與 [x](https://e.com/a)');
+  assert.equal(convertSourceAnchors('```\n[[x]](https://e.com/a)\n```'), '```\n[[x]](https://e.com/a)\n```');
+  assert.equal(convertSourceAnchors('![[x]](https://e.com/a)'), '![[x]](https://e.com/a)');
+  assert.equal(convertSourceAnchors('\\[[x]](https://e.com/a)'), '\\[[x]](https://e.com/a)');
+  for (const same of ['見 [[Note]] 與 [[Note|別名]]', '[[Note]](http://e.com/a)', '[[Note]](javascript:alert(1))', '[[Note]](other.md)', '[[x]](https://e.com/a b)'])
+    assert.equal(convertSourceAnchors(same), same, same);
+});

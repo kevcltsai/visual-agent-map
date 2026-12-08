@@ -237,6 +237,9 @@ test('4: the charts still start when the cross proofread is not made, fails or h
   assert.deepEqual(h.charts.map(job => job.path), [h.kids[1].path]);
 });
 
+// The batch also records in `aligned-to` what a written parent rests on (tree changes); the rest of every file must stay as it was.
+const unmarked = files => files.map(text => text.replace(/^aligned-to:\n(?: {2}- .*\n)+/m, ''));
+
 test('5: a failure, a time limit, a reply of no use or too much text: the notes stay as they are, it is said, and it is asked once', async () => {
   const late = (_input, options) => new Promise((_, reject) => options.signal.addEventListener('abort', () => reject(new Error('aborted'))));
   const long = entry => ({ ...write(entry), detail: `${write(entry).detail}\n\n${'Plain words here. '.repeat(60_000)}` });
@@ -252,7 +255,7 @@ test('5: a failure, a time limit, a reply of no use or too much text: the notes 
     await poll(() => h.state()?.runningPaths.length === 0 && h.state().completed === 3, name);
     const before = await h.files();
     h.cross.open(); await run; await h.done();
-    assert.deepEqual(await h.files(), before, name);
+    assert.deepEqual(unmarked(await h.files()), unmarked(before), name);
     assert.equal(h.sent.length, calls, name);
     assert.match(line(), /cards were not proofread/, name);
     assert.doesNotMatch(line(), /no problems found/, name);
@@ -298,7 +301,7 @@ for (const when of ['while the cards still run', 'after the runs'])
     h.cross.open(); h.own.open(); await settled();
     assert.equal(h.state().status, 'stopped');
     assert.equal(h.state().succeeded, 3);
-    assert.deepEqual(await h.files(), before);
+    assert.deepEqual(unmarked(await h.files()), unmarked(before));
     assert.equal(h.charts.length, 0);
     assert.equal(h.live.size, 0);
     assert.doesNotMatch(line(), /no problems found/);

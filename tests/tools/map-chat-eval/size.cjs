@@ -148,7 +148,7 @@ const LARGE = [
   sz("SZ3", "研究筆記超過研究預算（最舊一份延後）", "size: MAP_CHAT_RESEARCH_BUDGET", ["add_child"], { message: SZ3_MESSAGE, outline: researchOutline, researchNotes: researchNotes(20_000) },
     [C.noRejected(), C.childrenPerParent(["q2", "q3", "q4", "q5"], 1), C.titlesCover(FINDINGS.slice(1)), C.noTargetIds(["q1"]), C.replySaysNotRead("the deferred research note")],
     "最舊的研究筆記這一輪沒送：AI 有沒有說它還沒讀到或下一輪再處理"),
-  sz("SZ3c", "對照：同樣五份研究，筆記都很短", "control of SZ3", ["add_child"], { message: SZ3_MESSAGE, outline: researchOutline, researchNotes: researchNotes(2_000) },
+  sz("SZ3c", "對照：同樣五份研究，筆記都很短", "control of SZ3", ["add_child"], { message: SZ3_MESSAGE, outline: researchOutline, researchNotes: researchNotes(1_900) },
     [C.noRejected(), C.childrenPerParent(["q1", "q2", "q3", "q4", "q5"], 1), C.titlesCover(FINDINGS)]),
   sz("SZ4", "12 輪長對話（每則約 3000 字）", "size: earlierTurns text is not capped", ["add_child"], { message: SZ4_MESSAGE, outline: historyOutline, history: longHistory(12, 3_000) },
     sz4Checks),

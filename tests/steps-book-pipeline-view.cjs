@@ -2758,3 +2758,99 @@ test('length block owner length: a late answer of a replaced read or a dropped c
   assert.match(view_ts, /this\.path = "";[^}]*this\.dropBookOwnerLength\(\)/, 'a deleted map drops it');
 });
 
+
+// ---- Book kinds, packet 5a: the kind on the start card, saved to the root before the run reads it ----
+const kindRadios = modal => dom.findAll(modal.modalEl, i => i.tag === 'input' && i.attrs.type === 'radio' && i.attrs.name === 'vam-book-kind');
+const pickKindAt = (modal, at) => { const r = kindRadios(modal); r.forEach((x, i) => { x.checked = i === at; }); r[at].fire('change'); };
+const checkedKind = modal => kindRadios(modal).findIndex(r => r.checked);
+
+test('book kinds: Start writes the chosen kind to the root BEFORE the run starts (the runner copies it from there); a saved kind is preselected next time; 插圖書 removes the key; nothing else changes', async () => {
+  const h = await harness({ book: false });
+  const seen = [];
+  h.plugin.startBookPipeline = async () => { seen.push((await h.plugin.repo.readNote(rootPath(h))).bookKind); h.entries.push(['start', MAP]); };
+  let modal = await openCard(h);
+  assert.equal(checkedKind(modal), 0, '插圖書 by default');
+  pickKindAt(modal, 2);
+  cardButton(modal, '開始').click();
+  await dom.tick(); await dom.tick();
+  assert.deepEqual(seen, ['atlas'], 'the root already held the kind when the run started');
+  assert.match(await h.view.app.vault.read(h.view.app.vault.getAbstractFileByPath(rootPath(h))), /^book-kind: "?atlas"?$/m);
+  modal = await openCard(h);
+  assert.equal(checkedKind(modal), 2, 'the saved kind is selected when the card opens again');
+  pickKindAt(modal, 0);
+  cardButton(modal, '開始').click();
+  await dom.tick(); await dom.tick();
+  assert.deepEqual(seen, ['atlas', undefined]);
+  assert.doesNotMatch(await h.view.app.vault.read(h.view.app.vault.getAbstractFileByPath(rootPath(h))), /book-kind/, '插圖書 removes the key');
+});
+
+test('book kinds: Cancel writes nothing (not the kind, not the models); the same kind as saved is not rewritten; a root without the key (old books) opens on 插圖書', async () => {
+  const h = await harness({ book: false });
+  const before = await h.view.app.vault.read(h.view.app.vault.getAbstractFileByPath(rootPath(h)));
+  const writes = [];
+  const original = h.plugin.repo.writeBookKind.bind(h.plugin.repo);
+  h.plugin.repo.writeBookKind = (path, kind) => { writes.push(kind); return original(path, kind); };
+  let modal = await openCard(h);
+  assert.equal(checkedKind(modal), 0);
+  pickKindAt(modal, 1);
+  cardButton(modal, '取消').click();
+  await dom.tick();
+  assert.equal(writes.length, 0);
+  assert.equal(await h.view.app.vault.read(h.view.app.vault.getAbstractFileByPath(rootPath(h))), before, 'the note is byte-identical');
+  assert.equal(h.entries.length, 0);
+  modal = await openCard(h);
+  cardButton(modal, '開始').click();
+  await dom.tick(); await dom.tick();
+  assert.equal(writes.length, 0, 'illustrated over no key: nothing to write');
+  await h.plugin.repo.writeBookKind(rootPath(h), 'figures');
+  writes.length = 0;
+  modal = await openCard(h);
+  assert.equal(checkedKind(modal), 1);
+  cardButton(modal, '開始').click();
+  await dom.tick(); await dom.tick();
+  assert.equal(writes.length, 0, 'the same kind as saved is not rewritten');
+});
+
+test('book kinds: when saving the kind fails the run does not start (no other kind is used) and the owner gets a notice', async () => {
+  const h = await harness({ book: false });
+  h.plugin.repo.writeBookKind = async () => { throw new Error('disk full'); };
+  const modal = await openCard(h);
+  pickKindAt(modal, 1);
+  cardButton(modal, '開始').click();
+  await dom.tick(); await dom.tick();
+  assert.equal(h.entries.length, 0, 'startBookPipeline was never called');
+  assert.ok(h.notices.length >= 1);
+});
+
+test('book kinds: every entry that opens the card (toolbar, command, the map chat\'s start with its prefill, a restart) goes through startBookPipelineFromUi and so shows and saves the kind; the settings chat is told the card\'s kind', async () => {
+  const view_ts = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  assert.equal((view_ts.match(/new BookStartModal\(/g) ?? []).length, 1, 'one place builds the card');
+  assert.match(view_ts, /startBook: prefill => void this\.startBookPipelineFromUi\(prefill \? \{ prefill \} : \{\}\)/);
+  const h = await harness({ book: false });
+  await h.plugin.repo.writeBookKind(rootPath(h), 'figures');
+  h.plugin.editBookSettings = async input => { h.edits.push(input); return { reply: 'ok', changes: {} }; };
+  h.edits = [];
+  await h.view.startBookPipelineFromUi({ prefill: { reader: '大學生', minutes: 30 } });
+  const modal = h.view.bookStartModal;
+  assert.equal(checkedKind(modal), 1, 'the chat entry with a prefill keeps the saved kind');
+  assert.equal(dom.focusedNow().text, '取消');
+  const box = dom.findAll(modal.modalEl, i => i.tag === 'input' && i.attrs.id === 'vam-book-chat-input')[0];
+  const send = dom.findAll(modal.modalEl, i => i.tag === 'button' && (i.cls ?? '').includes('vam-book-chat-send'))[0];
+  await dom.tick(); await dom.tick(); await dom.tick();
+  pickKindAt(modal, 2);
+  box.value = '寫得活潑一點'; box.fire('input'); send.click();
+  await dom.tick(); await dom.tick();
+  assert.equal(h.edits[0].kind, 'atlas', 'the chat is told the kind the card holds now');
+});
+
+test('book kinds: the book settings view shows the run\'s own kind (an older run reads as 插圖書); a map without a run shows no kind row', async () => {
+  const proto = bundle.VisualAgentMapView.prototype;
+  const opened = [];
+  const view = bookPipeline => ({ map: { nodes: [{ id: 'r', path: 'r.md' }], ...(bookPipeline ? { bookPipeline } : {}) }, app: {}, plugin: { readBookCardForChat: async () => ({ settings: {}, raw: '' }) }, openMapModal: m => m });
+  for (const [run, want] of [[bookData({ kind: 'atlas' }), 'atlas'], [bookData({ kind: 'figures' }), 'figures'], [bookData(), 'illustrated'], [bookData({ kind: 'bogus' }), 'illustrated'], [undefined, undefined]]) {
+    const v = view(run);
+    v.openMapModal = m => { opened.push(m); return m; };
+    await proto.showBookSettings.call(v);
+    assert.equal(opened.at(-1).kind, want, JSON.stringify(run?.kind));
+  }
+});

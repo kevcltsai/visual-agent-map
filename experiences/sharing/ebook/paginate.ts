@@ -20,6 +20,9 @@ const HEAD =
 const WHOLE = `.eb-next, .eb-fig, .eb-prose p.vam-picture-paragraph, .eb-prose .callout, ${HEAD}`;
 /** Never the last thing on a page: a heading, and the title of a box too tall to stay whole. */
 const KEEP = `${HEAD}, .eb-prose .callout-title`;
+const groupOf = (el: Element): string | undefined => el.closest("[data-eb-group]")?.getAttribute("data-eb-group") ?? undefined;
+/** No page break right after this: a heading, a callout title, or a picture/caption line that has its text still to come. */
+const keepsWithNext = (el: Element): boolean => el.matches(KEEP) || el.closest("[data-eb-keep]") !== null;
 const ATOMIC = /^(IMG|SVG|VIDEO|AUDIO|CANVAS|IFRAME|OBJECT|EMBED|PICTURE|HR|INPUT|BUTTON|SELECT|TEXTAREA|TR)$/;
 
 interface Line {
@@ -41,6 +44,8 @@ interface Item {
   force: boolean;
   /** No page break right after this item (a heading). */
   keep: boolean;
+  /** The picture-and-text group this item belongs to (data-eb-group), if the book has them. */
+  group?: string;
   /** An unsplit run of text: its lines, measured when it has to split. */
   run?: () => Line[];
   /** A line of a split run: the run it belongs to, its index and the run's line count. */
@@ -114,7 +119,7 @@ export function paginate(flow: HTMLElement, height: number, pad: number): EbookP
     // tall, it runs on from where it stands, so a heading before it is not left alone on a page.
     if (el.matches(FORCE_BEFORE) || (tall && el.matches(WHOLE) && !el.matches(".callout"))) force = true;
     if (isWhole(el, style, tall)) {
-      if (rect.height > 0) emit({ top, bottom, keep: el.matches(KEEP) });
+      if (rect.height > 0) emit({ top, bottom, keep: keepsWithNext(el), group: groupOf(el) });
     } else {
       const before = items.length;
       const opened = pendingTop;
@@ -137,7 +142,8 @@ export function paginate(flow: HTMLElement, height: number, pad: number): EbookP
         const measure = (): Line[] => (lines ??= linesOf(range, origin, box));
         const span =
           box ?? (measure().length ? { top: measure()[0].top, bottom: measure()[measure().length - 1].bottom } : null);
-        if (span && span.bottom > span.top) emit({ top: span.top, bottom: span.bottom, keep: false, run: measure });
+        if (span && span.bottom > span.top)
+          emit({ top: span.top, bottom: span.bottom, keep: false, group: groupOf(el), run: measure });
       };
       for (const node of Array.from(el.childNodes)) {
         if (node.nodeType === 3) {
@@ -160,7 +166,7 @@ export function paginate(flow: HTMLElement, height: number, pad: number): EbookP
         last.endBottom = Math.max(last.endBottom, bottom);
       } else {
         pendingTop = opened;
-        if (rect.height > 0) emit({ top, bottom, keep: false });
+        if (rect.height > 0) emit({ top, bottom, keep: false, group: groupOf(el) });
       }
     }
     if (el.matches(FORCE_AFTER)) force = true;
@@ -197,6 +203,22 @@ export function paginate(flow: HTMLElement, height: number, pad: number): EbookP
       continue;
     }
     if (item.bottom - start <= height + 0.5) continue;
+    // A picture, its caption and its text that fit one page together start a page together (a group exists only in a 圖集 or 圖解書).
+    if (item.group !== undefined) {
+      let gs = k;
+      let ge = k;
+      while (gs > 0 && items[gs - 1].group === item.group) gs--;
+      while (ge + 1 < items.length && items[ge + 1].group === item.group) ge++;
+      if (gs > first) {
+        let b = gs;
+        while (b > first && !canBreak(b)) b--;
+        if (b > first && items[ge].bottom - items[b].startTop <= height + 0.5) {
+          close(b);
+          k = b - 1;
+          continue;
+        }
+      }
+    }
     if (item.run) {
       const lines = item.run();
       if (lines.length > 1) {
@@ -209,6 +231,7 @@ export function paginate(flow: HTMLElement, height: number, pad: number): EbookP
           ink: i === 0 ? item.startTop : line.ink,
           force: i === 0 && item.force,
           keep: i === lines.length - 1 && item.keep,
+          group: item.group,
           of,
           index: i,
           count: lines.length

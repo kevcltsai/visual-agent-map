@@ -481,6 +481,7 @@ import { parseBookPlanDecisions } from "../../core/book-pipeline/plan-text";
 import {
   BOOK_SETTING_FIELDS,
   bookCardLock,
+  bookKindOf,
   effectiveOrder,
   isV2Book,
   type BookRole,
@@ -22906,7 +22907,9 @@ export class VisualAgentMapView extends ItemView {
           card.sourceCheck ?? "summary",
           card.tokenLimit ?? null,
           // The run's own reading time (an older run has none: nothing is shown, and the old hint stays).
-          run?.kind === "usable" ? run.data.lengthPlan?.minutes : undefined
+          run?.kind === "usable" ? run.data.lengthPlan?.minutes : undefined,
+          // The run's own copy of the kind (an older run has none and reads as illustrated); no run, nothing shown.
+          run?.kind === "usable" ? bookKindOf(run.data.kind) : undefined
         )
       );
     } catch {
@@ -23484,6 +23487,7 @@ export class VisualAgentMapView extends ItemView {
       sourceCheck: rootNote?.bookSourceCheck ?? "summary",
       tokenLimit: rootNote?.bookTokenLimit,
       ...(rootNote?.bookReadingMinutes !== undefined ? { readingMinutes: rootNote.bookReadingMinutes } : {}),
+      ...(rootNote?.bookKind ? { kind: rootNote.bookKind } : {}),
       ...(options.prefill ? { prefill: options.prefill } : {}),
       unit: unitForLanguage(selectionOutputLanguage(settings.language, "")),
       deletedChapterTitles: deletedChapterTitles(
@@ -23504,6 +23508,7 @@ export class VisualAgentMapView extends ItemView {
                   sourceCheck: request.sourceCheck,
                   tokenLimit: request.tokenLimit,
                   readingMinutes: request.readingMinutes,
+                  kind: request.kind,
                   turns: request.turns
                 },
                 signal
@@ -23514,7 +23519,7 @@ export class VisualAgentMapView extends ItemView {
         window.clearTimeout(suggestTimer);
         suggesting.abort();
       },
-      onStart: (patch, picked, sourceCheck, tokenLimit, minutes) => {
+      onStart: (patch, picked, sourceCheck, tokenLimit, minutes, kind) => {
         void this.bookEntry(async () => {
           // A chat chain holding the map refuses before anything is written.
           if (this.bookPipelineBlocked()) throw new BookPipelineRunError("blocked");
@@ -23544,6 +23549,8 @@ export class VisualAgentMapView extends ItemView {
           // throws here, so the run never starts with another length.
           if (root && minutes !== rootNote?.bookReadingMinutes)
             await this.plugin.repo.writeBookReadingMinutes(root.path, minutes);
+          // The kind of book is saved the same way (illustrated removes the key), still before the run reads it.
+          if (root && kind !== bookKindOf(rootNote?.bookKind)) await this.plugin.repo.writeBookKind(root.path, kind);
           await this.plugin.startBookPipeline(path, restart ? { restart: true } : undefined);
         });
       }

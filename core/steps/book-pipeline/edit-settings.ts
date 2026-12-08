@@ -4,6 +4,7 @@ import {
   type BookSettings,
   type BookSourceCheck
 } from "../../book-pipeline/model";
+import { bookKindOf, type BookKind } from "../../book-pipeline/book-kind";
 import { clampReadingMinutes } from "../../book-pipeline/length-plan";
 import { singleLine } from "../../book-pipeline/text";
 import type { AdmissionContext } from "../../admission";
@@ -29,6 +30,8 @@ export interface EditSettingsRequest extends BookStepBase {
   tokenLimit?: number;
   /** The reading time (minutes) the card shows now; absent = not shown. */
   readingMinutes?: number;
+  /** The kind of book the card holds now, told to the editor as read-only context (it is chosen in the card, never by the editor); absent = illustrated. */
+  kind?: BookKind;
   turns: readonly EditSettingsTurn[];
 }
 export interface EditSettingsResult {
@@ -139,6 +142,9 @@ export function parseEditSettings(
   };
 }
 
+/** Told to the editor for a book that is not an illustrated one: the kind is the owner's choice in the card, so the settings must not name or change it. */
+const KIND_NOTE = `\n\nKind of book (chosen by the owner in the card; read-only context): {{kind}}. "figures" means each point is explained by a drawn figure with short text; "atlas" means the book is a sequence of pictures with a short note on each. This choice is not one of your settings: do not change it, do not write the kind of book or any of these words into style or any other setting only because of it, and do not add a field for it.`;
+
 const cap = (value: string, max: number): string => singleLine(value, max);
 /** The start card's talk with the chief editor: one text-only call per owner message. */
 export const editSettingsStep: StepDefinition<EditSettingsRequest, EditSettingsResult> = {
@@ -156,6 +162,9 @@ export const editSettingsStep: StepDefinition<EditSettingsRequest, EditSettingsR
       sourceCheck: request.sourceCheck ?? "summary",
       tokenLimit: request.tokenLimit === undefined ? "auto" : String(Math.round(request.tokenLimit / TOKENS_PER_WAN)),
       readingMinutes: request.readingMinutes === undefined ? "not shown" : String(request.readingMinutes),
+      // An illustrated book (the default) adds nothing to the prompt.
+      kindNote:
+        bookKindOf(request.kind) === "illustrated" ? "" : KIND_NOTE.replace("{{kind}}", bookKindOf(request.kind)),
       turns: JSON.stringify(
         request.turns.slice(-EDIT_MAX_TURNS).map(turn => ({
           owner: cap(turn.owner, EDIT_MESSAGE_CHARS),

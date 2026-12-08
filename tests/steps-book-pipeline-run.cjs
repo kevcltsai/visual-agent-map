@@ -1191,6 +1191,21 @@ test('T1 carry-over: a rewrite keeps the card\'s latest proof record only and th
   assert.equal(count(r.raw(0), SECTION), 1);
 });
 
+test('an address in angle brackets in a source line becomes a link instead of showing as &lt;https://…>; anything else stays for the cleaning', () => {
+  const ok = [
+    ['- 《Science》摘要：<https://pubmed.ncbi.nlm.nih.gov/17835457/>', '- 《Science》摘要：[https://pubmed.ncbi.nlm.nih.gov/17835457/](https://pubmed.ncbi.nlm.nih.gov/17835457/)'],
+    ['：<https://e.com/a.html>（原文細節待核對）', '：[https://e.com/a.html](https://e.com/a.html)（原文細節待核對）'],
+    ['<https://e.com/v:118:y:2003:i:1:p:73-106.>', '[https://e.com/v:118:y:2003:i:1:p:73-106.](https://e.com/v:118:y:2003:i:1:p:73-106.)'],
+    ['!<https://e.com/p.png>', '! [https://e.com/p.png](https://e.com/p.png)'],
+    ['<https://e.com/a> 與 <https://e.com/b>', '[https://e.com/a](https://e.com/a) 與 [https://e.com/b](https://e.com/b)']
+  ];
+  for (const [input, expected] of ok) assert.equal(convertSourceAnchors(input), expected, input);
+  const brackets = convertSourceAnchors('<https://e.com/a_(b)>');
+  assert.match(brackets, /^\[https:.+\]\(https:\/\/e\.com\/a_%28b%29\)$/, brackets);
+  assert.equal(bodyImageUrls(convertSourceAnchors('!<https://e.com/p.png>')).length, 0);
+  const same = ['<javascript:alert(1)>', '<http://e.com/a>', '<https://x" onload=alert(1)>', '<https://e.com/a b>', '<https://>', '<b>x</b>', '`<https://e.com/a>`', '```\n<https://e.com/a>\n```', '[文](<https://e.com/a>)', '[1]: <https://e.com/a>', '[看 <https://e.com/a>](https://e.com/b)', '\\<https://e.com/a>'];
+  for (const input of same) assert.equal(convertSourceAnchors(input), input, input);
+});
 test('T1 anchors: a strict https anchor becomes a markdown link (entity forms too); every counterexample stays plain text', () => {
   const ok = [
     ['<a href="https://example.com/x">Example</a>', '[Example](https://example.com/x)'],

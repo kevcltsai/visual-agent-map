@@ -54,8 +54,8 @@ export interface ResearchFlowInput {
   ports: Pick<StagePorts, "settle">;
   base: Pick<ResearchFiguresRequest, "usageMapPath" | "language" | "contentLanguage" | "model" | "reasoning">;
   signal: AbortSignal;
-  /** Tells the runs that this card waits for the others to end, so none of them waits for it; returns what ends it. */
-  holdFor: (id: string, others: readonly string[]) => () => void;
+  /** Waits for `ended`, the end of the others, and lets the runs know, so none of them waits for this card. */
+  waitForEnds: (id: string, others: readonly string[], ended: Promise<unknown>, signal: AbortSignal) => Promise<void>;
   /** Absent: no proofread between the notes (Quick, a host without proofreading), and nothing waits for it. */
   cross?: CrossPorts;
 }
@@ -397,16 +397,12 @@ export class ResearchFlow {
   }
 
   private async upstreamEnded(id: string, signal: AbortSignal): Promise<void> {
-    const { session, holdFor } = this.input;
+    const { session, waitForEnds } = this.input;
     const ends = session.prerequisitesOf(id).flatMap(other => this.ends.get(other)?.promise ?? []);
     // A queued card waits for its own prerequisites: they count too.
     const all = new Set(session.prerequisitesOf(id));
     for (const other of all) for (const next of session.prerequisitesOf(other)) all.add(next);
-    const release = holdFor(id, [...all]);
-    try {
-      await untilAborted(signal, Promise.all(ends));
-    } finally {
-      release();
-    }
+    await waitForEnds(id, [...all], untilAborted(signal, Promise.all(ends)), signal);
+    if (signal.aborted) throw abortError();
   }
 }

@@ -24473,10 +24473,12 @@ export class VisualAgentMapView extends ItemView {
             ports,
             base,
             signal: planSignal,
-            holdFor: (id, others) =>
-              this.plugin.topicRuns.holdFor(
+            waitForEnds: (id, others, ended, cardSignal) =>
+              this.plugin.topicRuns.waitForEnds(
                 batchPaths.get(id) ?? id,
-                others.flatMap(other => batchPaths.get(other) ?? [])
+                others.flatMap(other => batchPaths.get(other) ?? []),
+                ended,
+                cardSignal
               ),
             ...(this.plugin.topicRuns.proofreads(choicesFor().researchDepth)
               ? { cross: this.crossPorts(base.model, batchPaths, outcome => (web.proof ??= []).push(outcome)) }

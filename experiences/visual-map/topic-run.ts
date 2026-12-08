@@ -783,13 +783,24 @@ export class TopicRuns {
     }
   }
 
-  /** Says that the topic's run waits elsewhere for these topics to end, so none of them waits for it. Returns what ends it. */
-  holdFor(path: string, others: readonly string[]): () => void {
+  /**
+   * The topic waits for `ended`, the end of the other topics: none of them waits for it meanwhile. After that it still
+   * waits for the runs that went ahead of it.
+   */
+  async waitForEnds(
+    path: string,
+    others: readonly string[],
+    ended: Promise<unknown>,
+    signal: AbortSignal
+  ): Promise<void> {
     this.waitingFor.set(path, others);
     this.wakeIdleWaiters();
-    return () => {
+    try {
+      await ended;
+      await this.whenIdle([], signal, path);
+    } finally {
       if (this.waitingFor.get(path) === others) this.waitingFor.delete(path);
-    };
+    }
   }
 
   /** The topics each waiting run still waits for. */

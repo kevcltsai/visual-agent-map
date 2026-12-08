@@ -397,3 +397,17 @@ test('whenIdle: the middle card of a circle of three is stopped: the first still
   handles.a.release();
   assert.equal(runs.waitingFor.size + runs.wentAhead.size, 0);
 });
+
+test('waitForEnds: a card of the fast flow that was left out stays behind the run that went ahead when the card between them is stopped', async () => {
+  const runs = (await harness()).host.topicRuns, went = [], signal = new AbortController().signal, stop = new AbortController();
+  const handles = Object.fromEntries(['researched', 'middle', 'ahead'].map(path => [path, runs.begin(path, 'integrateChildren')]));
+  let end;
+  const researched = runs.waitForEnds('researched', ['middle'], new Promise(resolve => { end = resolve; }), signal).then(() => went.push('researched'));
+  const middle = runs.whenIdle(['ahead'], stop.signal, 'middle');
+  await runs.whenIdle(['researched'], signal, 'ahead');
+  stop.abort(); await middle; handles.middle.release(); end(); await settled();
+  assert.deepEqual(went, [], 'it would change what the run ahead has read');
+  handles.ahead.release(); await researched;
+  handles.researched.release();
+  assert.equal(runs.waitingFor.size + runs.wentAhead.size, 0);
+});

@@ -336,6 +336,17 @@ test('research all: the parent is written with the lower cards, and the cross pr
   assert.match(await h.raw(h.kids[1]), /takes 77/, 'the fix went in');
 });
 
+test('research all on knowledge trees: the cards of each tree, written at the same time without a plan, are compared once, and the fix goes in', async () => {
+  const h = await batch({ make: raHarness, knowledge: true, extraTree: true, children: 3, reply: input => (input.cards.some(card => card.title === 'Kid2') ? says(['Kid2', OLD, NEW])(input) : { issues: [] }) });
+  await h.view.startResearchAll();
+  await poll(() => h.host.expansionBatches.get(`research-all-knowledge:${h.view.path}`)?.status === 'completed', 'the batch ends');
+  assert.equal(h.planCalls.length, 0);
+  assert.deepEqual(h.sent.map(item => item.input.cards.map(card => card.title).sort()).sort(), [['Kid1', 'Kid2', 'Kid3', 'Root'], ['Other', 'OtherKid']], 'one call per tree');
+  assert.deepEqual(plain(h.sent[0].input.figures), []);
+  assert.match(await h.raw(h.kids[1]), /takes 77/, 'the fix went in');
+  assert.match(await h.raw(h.kids[2]), /takes 70/, 'no other card is written');
+});
+
 test('the last card saved without its own settled figure: the cross proofread it starts is not given that figure', async () => {
   const plan = request => { const made = goodPlan(request); const kid2 = request.nodes.find(node => node.title === 'Kid2'); if (kid2) made.figures.push({ name: 'Fig2', owner: kid2.id }); return made; };
   const h = await batch({ plan, reply: says(), settle: request => settledBy(request).map(item => (item.name === 'Fig2' ? { ...item, value: '88' } : item)) });

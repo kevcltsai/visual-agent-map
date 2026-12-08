@@ -19,6 +19,11 @@
 - Researching cards together no longer hangs when two parent topics cite each other.
 - A parent researched together with a card it cites now waits for it, also while that card is still queued, so its result is saved.
 - A change you make to a map that was never proofread is still marked after you close and open the map, also on the top card.
+- Research all writes an issue tree of up to 12 cards in one go, so one press gives figures that agree; a call that takes too long is sent once more instead of leaving a gap.
+- Research all compares the cards of a knowledge tree with each other after writing them and corrects sentences that contradict another card.
+- Proofread all no longer refuses a sentence only because it brings in a percentage.
+- Only the issue trees that use a knowledge tree wait for it in Research all.
+- The changed and affected tags can be read when the map is zoomed far out, and the AI usage notice opens once when two runs start together.
 
 ## [0.37.2] - 2026-12-05
 

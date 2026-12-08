@@ -282,6 +282,7 @@ import { resolveMapSources, type MapSource } from "./map-sources";
 import {
   planResearchAll,
   splitResearchAll,
+  joinChains,
   joinKnowledge,
   ResearchAllRuns,
   researchAllMenu,
@@ -878,7 +879,14 @@ import { TopicChatSteers } from "./topic-chat-steer";
 import { TopicChatRun, type TopicChatEntry, type TopicChatRunPorts } from "./topic-chat-run";
 import type { ResearchProgress } from "./research-progress";
 import { supportLinesFor } from "./support-lines";
-import { ResearchFlow, citedWaits, type CardWatch, type CrossPorts, type StagedParent } from "./research-flow";
+import {
+  KnowledgeChecks,
+  ResearchFlow,
+  citedWaits,
+  type CardWatch,
+  type CrossPorts,
+  type StagedParent
+} from "./research-flow";
 import { researchImageLine, researchProofLine } from "./research-proof-lines";
 import type { ResearchImageOutcome } from "../../core/steps/research-image/outcome";
 import type { ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
@@ -24109,7 +24117,7 @@ export class VisualAgentMapView extends ItemView {
     const batches = this.plugin.expansionBatches;
     if (
       this.researchAllRuns.isRunning(this.researchAllKey()) ||
-      [this.researchAllLeafKey(), this.researchAllKnowledgeKey()].some(key => batches.get(key)?.status === "running")
+      this.researchAllBatchKeys().some(key => batches.get(key)?.status === "running")
     ) {
       new Notice(t("ui.tree_proof_blocked_by_research"));
       return true;
@@ -24360,12 +24368,16 @@ export class VisualAgentMapView extends ItemView {
     return `research-all:${this.path}`;
   }
   /** The coordinator key of 全部研究's leaf batch: its own, so stopping it never touches the user's own multi-research batch. */
-  private researchAllLeafKey(): string {
-    return `research-all-leaves:${this.path}`;
+  private researchAllLeafKey(after = false): string {
+    return `research-all-leaves${after ? "-after" : ""}:${this.path}`;
   }
   /** The coordinator key of 全部研究's knowledge-tree batch: its own, beside the leaf batch of the question trees. */
   private researchAllKnowledgeKey(): string {
     return `research-all-knowledge:${this.path}`;
+  }
+  /** The batches of 全部研究: the question trees that run at once, those that start after the knowledge trees, and the knowledge trees. */
+  private researchAllBatchKeys(): string[] {
+    return [this.researchAllLeafKey(), this.researchAllLeafKey(true), this.researchAllKnowledgeKey()];
   }
   /** The fields every plan request of this map shares. */
   private planRequestBase(
@@ -24551,8 +24563,7 @@ export class VisualAgentMapView extends ItemView {
   /** Stops 全部研究 on this map: the chain's controller, and its own leaf batch through the coordinator (processes killed, nothing written after). */
   private stopResearchAll(): void {
     this.researchAllRuns.stop(this.researchAllKey());
-    this.plugin.expansionCoordinator?.stop(this.researchAllLeafKey());
-    this.plugin.expansionCoordinator?.stop(this.researchAllKnowledgeKey());
+    for (const key of this.researchAllBatchKeys()) this.plugin.expansionCoordinator?.stop(key);
   }
   /** A root that runs 全部研究's question flow: an issue tree, or a final question (it rests on the other trees' roots). A map without the two kinds (argument map, AIM, book) keeps that one flow. */
   private isQuestionRootId(id: string): boolean {
@@ -24663,22 +24674,6 @@ export class VisualAgentMapView extends ItemView {
         // A stop (or a read failure) while the sources are read: no sources; the chain halts on the signal below.
       }
       if (controller.signal.aborted) return void new Notice(t("ui.research_all_stopped_0_1_2", 0, 0, 0));
-      // The research plan of this run: made once by the plan port, shared by the leaf batches and the parents' integrations, and
-      // ended however the run ends.
-      let session: ResearchPlanSession | undefined;
-      // Two or more cards in the run replace their old text, leaves and parents alike (see runMultiResearch).
-      let rewrite = false;
-      // Two plan blocks in any card of the run (research or integrate) or in its root stop it before any planning or AI call.
-      const preflight = async (
-        cards: { research: string[]; integrate: string[] },
-        planSignal: AbortSignal
-      ): Promise<ResearchAllPlanOutcome> => {
-        const ids = [...cards.research, ...cards.integrate];
-        rewrite = ids.length >= 2;
-        return (await this.twoBlocksStop(ids, planSignal))
-          ? { kind: "failed", cards: ids.length }
-          : { kind: "planned" };
-      };
       // The cards this run wrote on the cards below them; they are marked when it ends.
       const writtenIds = new Set<string>();
       const settledIds = (outcome: ChatResearchOutcome): string[] =>
@@ -24725,149 +24720,174 @@ export class VisualAgentMapView extends ItemView {
             );
           })
         : Promise.resolve({ kind: "not_started" });
-      const ports: ResearchAllPorts = {
-        roots: split.questionRoots,
-        preflight,
-        plan: async (cards, planSignal) => {
-          let outcome: ResearchAllPlanOutcome = { kind: "planned" };
-          // The usage notice comes first (once per model: the batches after it do not ask again).
-          const confirmed = await this.plugin.confirmAiUsage(this.currentModelId(), async () => {
-            const tree = this.subtreePlanNodes();
-            const ids = [...cards.research, ...cards.integrate];
-            const stopped = await preflight(cards, planSignal);
-            if (stopped.kind === "failed") {
-              outcome = { kind: "failed", cards: plannedCardCount(tree, ids) };
-              return;
-            }
-            try {
-              session = await planBatchTrees(
-                this.plugin.researchPlan,
-                {
-                  nodes: tree,
-                  describe: id => this.describeForReview(id),
-                  modes: batchPlanModes(tree, ids, new Set(tree.filter(item => item.researched).map(item => item.id))),
-                  requirements: "",
-                  userWords: [],
-                  base: this.planRequestBase(this.currentModelId(), this.batchLanguageSource()),
-                  blocks: this.planBlockPorts(planSignal)
-                },
-                planSignal
-              );
-              this.noticePlanUnsaved(session);
-            } catch (error) {
-              this.noticePlanFailure(error, planSignal);
-              const code = (error as { code?: unknown } | null)?.code;
-              outcome =
-                code === "stopped" || planSignal.aborted
-                  ? { kind: "stopped" }
-                  : { kind: "failed", cards: plannedCardCount(tree, ids) };
-            }
-          });
-          return confirmed ? outcome : { kind: "not_started" };
-        },
-        nodes: () => this.subtreePlanNodes(),
-        relations: () => this.basisRelations(),
-        isFinalQuestion: id => this.isFinalQuestionId(id),
-        live,
-        research: async (leafIds, signal, parentIds) => {
-          const parents = session ? parentIds.filter(id => session!.modeOf(id) === "integrate") : [];
-          const batch = (ids: string[]): Promise<ResearchAllLeafOutcome> =>
-            new Promise(resolve => {
-              void this.startMultiResearch(
-                {
-                  requirements: "",
-                  ...(rewrite ? { rewrite: true } : {}),
-                  ...(referenceGroups.length ? { referenceGroups } : {})
-                },
-                undefined,
-                (settledWeb, older) => {
-                  summaryOnly += older;
-                  web.searches += settledWeb.searches;
-                  if (settledWeb.media) web.media = settledWeb.media;
-                },
-                outcome => {
-                  for (const id of settledIds(outcome)) writtenIds.add(id);
-                  resolve(
-                    outcome.kind === "settled"
-                      ? {
-                          kind: "settled",
-                          succeeded: outcome.succeeded,
-                          failed: outcome.failed,
-                          stopped: outcome.stopped,
-                          parents: (outcome.topics ?? []).map(topic => topic.id).filter(id => parents.includes(id))
-                        }
-                      : { kind: "not_started" }
-                  );
-                },
-                signal,
-                undefined,
-                ids,
-                this.researchAllLeafKey(),
-                session ? { session } : undefined
-              );
-            });
-          // One batch, so the parents are written with the leaves from one set of figures. A tree where only the leaves fit the fast flow
-          // has its parents in a batch of their own.
-          if (leafIds.length > MAX_BATCH_CONCURRENCY || leafIds.length + parents.length <= MAX_BATCH_CONCURRENCY)
-            return batch([...leafIds, ...parents]);
-          const leaves = await batch(leafIds);
-          if (leaves.kind === "not_started" || signal.aborted || !live()) return leaves;
-          await this.hydrate();
-          // Bottom-up: a parent with nothing researched below it is left to the one by one step, which counts it as skipped.
-          const now = this.subtreePlanNodes();
-          const known = new Set(now.filter(item => item.researched).map(item => item.id));
-          const above = parents.filter(
-            id => now.some(item => item.parentId === id && known.has(item.id)) && !!known.add(id)
-          );
-          const rest = above.length ? await batch(above) : undefined;
-          return rest?.kind === "settled"
-            ? {
-                kind: "settled",
-                succeeded: leaves.succeeded + rest.succeeded,
-                failed: leaves.failed + rest.failed,
-                stopped: leaves.stopped + rest.stopped,
-                parents: rest.parents
+      // One chain of question trees, with its own plan and leaf batch.
+      const chain = async (chainRoots: string[], after: boolean): Promise<ResearchAllResult> => {
+        // The research plan of this run: made once by the plan port, shared by the leaf batches and the parents' integrations, and
+        // ended however the run ends.
+        let session: ResearchPlanSession | undefined;
+        // Two or more cards in the run replace their old text, leaves and parents alike (see runMultiResearch).
+        let rewrite = false;
+        // Two plan blocks in any card of the run (research or integrate) or in its root stop it before any planning or AI call.
+        const preflight = async (
+          cards: { research: string[]; integrate: string[] },
+          planSignal: AbortSignal
+        ): Promise<ResearchAllPlanOutcome> => {
+          const ids = [...cards.research, ...cards.integrate];
+          rewrite = ids.length >= 2;
+          return (await this.twoBlocksStop(ids, planSignal))
+            ? { kind: "failed", cards: ids.length }
+            : { kind: "planned" };
+        };
+        const ports: ResearchAllPorts = {
+          roots: chainRoots,
+          preflight,
+          plan: async (cards, planSignal) => {
+            let outcome: ResearchAllPlanOutcome = { kind: "planned" };
+            // The usage notice comes first (once per model: the batches after it do not ask again).
+            const confirmed = await this.plugin.confirmAiUsage(this.currentModelId(), async () => {
+              const tree = this.subtreePlanNodes();
+              const ids = [...cards.research, ...cards.integrate];
+              const stopped = await preflight(cards, planSignal);
+              if (stopped.kind === "failed") {
+                outcome = { kind: "failed", cards: plannedCardCount(tree, ids) };
+                return;
               }
-            : leaves;
-        },
-        refresh: async () => {
-          if (live()) await this.hydrate();
-        },
-        state: id => {
-          const node = this.map?.nodes.find(item => item.id === id);
-          if (!node) return "missing";
-          if (this.aiLockReason("write", [id])) return "locked";
-          return this.topicChatBusy(node) ? "busy" : "ready";
-        },
-        integrate: async (id, signal) => {
-          const outcome = await this.integrateOne(id, signal, referenceGroups, live, {
-            session,
-            languageSource,
-            map: { path: mapPath, id: mapId },
-            onSummaryOnly: count => {
-              summaryOnly += count;
-            },
-            rewrite
-          });
-          if (outcome === "written") writtenIds.add(id);
-          return outcome;
+              try {
+                session = await planBatchTrees(
+                  this.plugin.researchPlan,
+                  {
+                    nodes: tree,
+                    describe: id => this.describeForReview(id),
+                    modes: batchPlanModes(
+                      tree,
+                      ids,
+                      new Set(tree.filter(item => item.researched).map(item => item.id))
+                    ),
+                    requirements: "",
+                    userWords: [],
+                    base: this.planRequestBase(this.currentModelId(), this.batchLanguageSource()),
+                    blocks: this.planBlockPorts(planSignal)
+                  },
+                  planSignal
+                );
+                this.noticePlanUnsaved(session);
+              } catch (error) {
+                this.noticePlanFailure(error, planSignal);
+                const code = (error as { code?: unknown } | null)?.code;
+                outcome =
+                  code === "stopped" || planSignal.aborted
+                    ? { kind: "stopped" }
+                    : { kind: "failed", cards: plannedCardCount(tree, ids) };
+              }
+            });
+            return confirmed ? outcome : { kind: "not_started" };
+          },
+          nodes: () => this.subtreePlanNodes(),
+          relations: () => this.basisRelations(),
+          isFinalQuestion: id => this.isFinalQuestionId(id),
+          live,
+          research: async (leafIds, signal, parentIds) => {
+            const parents = session ? parentIds.filter(id => session!.modeOf(id) === "integrate") : [];
+            const batch = (ids: string[]): Promise<ResearchAllLeafOutcome> =>
+              new Promise(resolve => {
+                void this.startMultiResearch(
+                  {
+                    requirements: "",
+                    ...(rewrite ? { rewrite: true } : {}),
+                    ...(referenceGroups.length ? { referenceGroups } : {})
+                  },
+                  undefined,
+                  (settledWeb, older) => {
+                    summaryOnly += older;
+                    web.searches += settledWeb.searches;
+                    if (settledWeb.media) web.media = settledWeb.media;
+                  },
+                  outcome => {
+                    for (const id of settledIds(outcome)) writtenIds.add(id);
+                    resolve(
+                      outcome.kind === "settled"
+                        ? {
+                            kind: "settled",
+                            succeeded: outcome.succeeded,
+                            failed: outcome.failed,
+                            stopped: outcome.stopped,
+                            parents: (outcome.topics ?? []).map(topic => topic.id).filter(id => parents.includes(id))
+                          }
+                        : { kind: "not_started" }
+                    );
+                  },
+                  signal,
+                  undefined,
+                  ids,
+                  this.researchAllLeafKey(after),
+                  session ? { session } : undefined
+                );
+              });
+            // One batch, so the parents are written with the leaves from one set of figures. A tree where only the leaves fit the fast flow
+            // has its parents in a batch of their own.
+            if (leafIds.length > MAX_BATCH_CONCURRENCY || leafIds.length + parents.length <= MAX_BATCH_CONCURRENCY)
+              return batch([...leafIds, ...parents]);
+            const leaves = await batch(leafIds);
+            if (leaves.kind === "not_started" || signal.aborted || !live()) return leaves;
+            await this.hydrate();
+            // Bottom-up: a parent with nothing researched below it is left to the one by one step, which counts it as skipped.
+            const now = this.subtreePlanNodes();
+            const known = new Set(now.filter(item => item.researched).map(item => item.id));
+            const above = parents.filter(
+              id => now.some(item => item.parentId === id && known.has(item.id)) && !!known.add(id)
+            );
+            const rest = above.length ? await batch(above) : undefined;
+            return rest?.kind === "settled"
+              ? {
+                  kind: "settled",
+                  succeeded: leaves.succeeded + rest.succeeded,
+                  failed: leaves.failed + rest.failed,
+                  stopped: leaves.stopped + rest.stopped,
+                  parents: rest.parents
+                }
+              : leaves;
+          },
+          refresh: async () => {
+            if (live()) await this.hydrate();
+          },
+          state: id => {
+            const node = this.map?.nodes.find(item => item.id === id);
+            if (!node) return "missing";
+            if (this.aiLockReason("write", [id])) return "locked";
+            return this.topicChatBusy(node) ? "busy" : "ready";
+          },
+          integrate: async (id, signal) => {
+            const outcome = await this.integrateOne(id, signal, referenceGroups, live, {
+              session,
+              languageSource,
+              map: { path: mapPath, id: mapId },
+              onSummaryOnly: count => {
+                summaryOnly += count;
+              },
+              rewrite
+            });
+            if (outcome === "written") writtenIds.add(id);
+            return outcome;
+          }
+        };
+        // The question trees are judged by what the knowledge batch wrote, not by the notes as they were while it ran.
+        if (after) await ports.refresh();
+        try {
+          return await runResearchAll(ports, controller.signal);
+        } finally {
+          session?.end();
         }
       };
-      // A question tree that rests on a card of the knowledge trees starts after them (not after a stop); else both run at once.
-      let known: ResearchAllLeafOutcome | undefined;
-      if (split.waits) {
-        known = await knowledge;
-        if (controller.signal.aborted) ports.roots = [];
-        // The question trees are judged by what the batch wrote, not by the notes as they were while it ran.
-        else await ports.refresh();
-      }
-      let result: ResearchAllResult;
-      try {
-        result = await runResearchAll(ports, controller.signal);
-      } finally {
-        session?.end();
-      }
-      result = joinKnowledge(result, known ?? (await knowledge), {
+      // The question trees that rest on a card of the knowledge trees start after them (not after a stop); all others at once.
+      const free = split.questionRoots.filter(id => !split.waiting.includes(id));
+      const [first, second] = await Promise.all([
+        chain(free, false),
+        split.waiting.length
+          ? knowledge.then(() => chain(controller.signal.aborted ? [] : split.waiting, true))
+          : undefined
+      ]);
+      let result = second ? joinChains(free.length ? first : undefined, second) : first;
+      result = joinKnowledge(result, await knowledge, {
         cards: split.knowledgeIds.length,
         blocked: blockedCards,
         alone: !split.questionRoots.length,
@@ -25192,6 +25212,11 @@ export class VisualAgentMapView extends ItemView {
         // The fast flow (look up, settle the figures, write at the same time): a planned whole rewrite of 2 to 12 cards without
         // sources, on a host with its calls. Every other batch, and every card outside it, runs in the present order.
         let flow: ResearchFlow | undefined;
+        let checks: KnowledgeChecks | undefined;
+        const crossOf = (model: string): CrossPorts | undefined =>
+          this.plugin.topicRuns.proofreads(choicesFor().researchDepth)
+            ? this.crossPorts(model, batchPaths, outcome => (web.proof ??= []).push(outcome))
+            : undefined;
         // A parent also starts after the cards of the batch it cites, whatever the order is.
         let cited: ReadonlyMap<string, readonly string[]> = new Map();
         const startFlow = (planSignal: AbortSignal): void => {
@@ -25230,9 +25255,7 @@ export class VisualAgentMapView extends ItemView {
                 ended,
                 cardSignal
               ),
-            ...(this.plugin.topicRuns.proofreads(choicesFor().researchDepth)
-              ? { cross: this.crossPorts(base.model, batchPaths, outcome => (web.proof ??= []).push(outcome)) }
-              : {})
+            cross: crossOf(base.model)
           });
         };
         // Knowledge trees (research all): each card gets the same outline as its brief, with the user's stored premise as for a single card.
@@ -25253,6 +25276,10 @@ export class VisualAgentMapView extends ItemView {
         const prepareOutline = async (planSignal: AbortSignal): Promise<void> => {
           await stopOnTwoBlocks(planSignal);
           await fillOutline(planSignal, plan!.outline!);
+          const base = this.planRequestBase(models.includes(current.model) ? current.model : models[0], languageSource);
+          const ports = crossOf(base.model);
+          if (ports)
+            checks = new KnowledgeChecks(batchIds, { tree: plan!.outline!, titleOf, base, signal: planSignal }, ports);
         };
         const planExtras = nodes.length
           ? {
@@ -25308,7 +25335,7 @@ export class VisualAgentMapView extends ItemView {
                         return path ? [path] : [];
                       }),
                     gate: (child: MapNode) => flow?.gate(child.id),
-                    finish: async () => flow?.finish()
+                    finish: async () => (flow ?? checks)?.finish()
                   }
                 : {})
             }
@@ -25323,7 +25350,7 @@ export class VisualAgentMapView extends ItemView {
               try {
                 return await run(child, batchSignal, accepted);
               } finally {
-                flow?.end(child.id);
+                (flow ?? checks)?.end(child.id);
               }
             };
           await this.plugin.expansionCoordinator.start(
@@ -25409,7 +25436,7 @@ export class VisualAgentMapView extends ItemView {
                         ? { brief: singles.get(child.id)!.text, figureNames: singles.get(child.id)!.figureNames }
                         : undefined,
                     inFlow ? flow!.research(child.id, outputLanguage, presentBrief) : undefined,
-                    flow?.watch(child.id)
+                    (flow ?? checks)?.watch(child.id)
                   );
               } catch (error) {
                 session?.settle(child.id, batchSignal.aborted ? "stopped" : "failed");
@@ -26393,9 +26420,7 @@ export class VisualAgentMapView extends ItemView {
     const batches = this.plugin.expansionBatches;
     return (
       this.researchAllRuns.isRunning(this.researchAllKey()) ||
-      [this.multiResearchKey(), this.researchAllLeafKey(), this.researchAllKnowledgeKey()].some(
-        key => batches.get(key)?.status === "running"
-      )
+      [this.multiResearchKey(), ...this.researchAllBatchKeys()].some(key => batches.get(key)?.status === "running")
     );
   }
   /** What the map shows: the true sets, empty while 全部研究 or a batch runs. */

@@ -3180,7 +3180,9 @@ export default class VisualAgentMapPlugin extends Plugin {
     new Notice(t("ui.claude_cli_found_0", diagnostic.executable));
     if (state.status !== "ready") this.logs.appendLog("warn", `Claude model discovery status: ${state.status}`);
   }
-  /** `noticeOpening` is called just before the usage notice opens (only when it really does), so a caller can say it waits for it. */
+  /** The usage notice that is open for a provider. */
+  private readonly usageNotices = new Map<string, Promise<boolean>>();
+  /** `noticeOpening` is called just before the usage notice opens, or when the caller waits for one that is open, so a caller can say it waits for it. */
   async confirmAiUsage(
     model: string,
     run: () => Promise<void>,
@@ -3190,9 +3192,14 @@ export default class VisualAgentMapPlugin extends Plugin {
     if (!this.usageNoticeSeen(model)) {
       const provider = this.runtimeIdFor(model);
       hooks?.noticeOpening?.();
-      const confirmed = await new Promise<boolean>(resolve => new AiUsageModal(this.app, provider, resolve).open());
+      // Two runs that start together wait for one notice.
+      const open = this.usageNotices.get(provider);
+      const notice = open ?? new Promise<boolean>(resolve => new AiUsageModal(this.app, provider, resolve).open());
+      this.usageNotices.set(provider, notice);
+      const confirmed = await notice;
+      if (this.usageNotices.get(provider) === notice) this.usageNotices.delete(provider);
       if (!confirmed) return false;
-      await this.setUsageNoticeSeen(model);
+      if (!open) await this.setUsageNoticeSeen(model);
     }
     await run();
     return true;

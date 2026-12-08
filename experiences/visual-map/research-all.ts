@@ -46,8 +46,8 @@ export interface ResearchAllSplit {
   knowledgeIds: string[];
   /** The roots of the question trees: they keep the leaves-then-parents chain. */
   questionRoots: string[];
-  /** A question tree rests (through its subtopics, citations or support) on a card of `knowledgeIds`: it starts after them. */
-  waits: boolean;
+  /** The question roots that rest (through their subtopics, citations or support) on a card of `knowledgeIds`, or that such a root rests on: they start after them. */
+  waiting: string[];
 }
 
 /**
@@ -64,8 +64,14 @@ export function splitResearchAll(
   const questionRoots = chosen.filter(node => isQuestionRoot(node.id)).map(node => node.id);
   const knowledgeIds = chosen.filter(node => !isQuestionRoot(node.id)).flatMap(node => knowledgeCards(nodes, node.id));
   const wanted = new Set(knowledgeIds);
-  const waits = questionRoots.some(id => supportOf(nodes, relations, id).some(other => wanted.has(other)));
-  return { knowledgeIds, questionRoots, waits };
+  const support = new Map(questionRoots.map(id => [id, new Set([id, ...supportOf(nodes, relations, id)])]));
+  const waiting = questionRoots.filter(id => [...support.get(id)!].some(other => wanted.has(other)));
+  // Trees that share a card run in one chain, in the order of what rests on what.
+  for (const id of waiting)
+    for (const other of questionRoots)
+      if (!waiting.includes(other) && [...support.get(other)!].some(card => support.get(id)!.has(card)))
+        waiting.push(other);
+  return { knowledgeIds, questionRoots, waiting };
 }
 
 /** A card integrates only when at least one card it rests on (a subtopic or a cited card) has been researched. */
@@ -170,6 +176,18 @@ export interface ResearchAllResult {
   stopped: boolean;
   /** The leaf batch never started (usage notice refused, a batch already running, aborted before the start). */
   notStarted: boolean;
+}
+
+/** The results of two chains of question trees as one; a chain that never started has nothing to add beside one that did. */
+export function joinChains(first: ResearchAllResult | undefined, second: ResearchAllResult): ResearchAllResult {
+  if (!first) return second;
+  return {
+    done: first.done + second.done,
+    skipped: first.skipped + second.skipped,
+    failed: first.failed + second.failed,
+    stopped: first.stopped || second.stopped,
+    notStarted: first.notStarted && second.notStarted
+  };
 }
 
 /**

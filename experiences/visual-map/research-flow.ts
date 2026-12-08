@@ -87,6 +87,8 @@ export interface ResearchFlowInput {
   cross?: CrossPorts;
 }
 
+type CrossInput = Pick<ResearchFlowInput, "tree" | "titleOf" | "base" | "signal">;
+
 /**
  * The proofread between the notes of one tree: asked as soon as every card is saved or over, without waiting for the cards' own
  * proofreads; its fixes and the charts come when all the runs have ended (`finish`).
@@ -101,7 +103,7 @@ class CrossProofread {
   constructor(
     private readonly ids: readonly string[],
     private readonly settled: () => readonly CrossFigure[],
-    private readonly input: ResearchFlowInput,
+    private readonly input: CrossInput,
     private readonly ports: CrossPorts
   ) {}
 
@@ -194,6 +196,38 @@ class CrossProofread {
       }
     outcome.unchanged = issues.length - outcome.fixed;
     return outcome;
+  }
+}
+
+/**
+ * The proofread between the cards of each knowledge tree of a batch: they are written at the same time from one outline, each from its own
+ * sources, so nothing else makes them agree.
+ */
+export class KnowledgeChecks {
+  private readonly cross = new Map<string, CrossProofread>();
+
+  constructor(ids: readonly string[], input: CrossInput, ports: CrossPorts) {
+    const parents = new Map(input.tree.map(node => [node.id, node.parentId]));
+    const trees = new Map<string, string[]>();
+    for (const id of ids) {
+      let root = id;
+      for (let up = parents.get(root); up; up = parents.get(root)) root = up;
+      trees.set(root, [...(trees.get(root) ?? []), id]);
+    }
+    for (const cards of trees.values()) {
+      if (cards.length < 2) continue;
+      const cross = new CrossProofread(cards, () => [], input, ports);
+      for (const id of cards) this.cross.set(id, cross);
+    }
+  }
+  watch(id: string): CardWatch | undefined {
+    return this.cross.get(id)?.watch(id);
+  }
+  end(id: string): void {
+    this.cross.get(id)?.end(id);
+  }
+  async finish(): Promise<void> {
+    await Promise.all([...new Set(this.cross.values())].map(cross => cross.finish()));
   }
 }
 

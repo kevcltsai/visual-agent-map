@@ -498,7 +498,7 @@ const knowledge = async ({ children = 11, extraTree = false, holds = ['ask'], as
 };
 const KEY_K = h => `research-all-knowledge:${h.view.path}`;
 
-test('P3-1/2: a knowledge tree of 12 cards: all start before any is written, with no plan, figures or cross-check, each with the same outline', async () => {
+test('P3-1/2: a knowledge tree of 12 cards: all start before any is written, with no plan or figures, each with the same outline', async () => {
   const h = await knowledge();
   const run = h.view.startResearchAll();
   await until(() => h.write.hit.length === 12);
@@ -529,6 +529,23 @@ test('P3-3: a question tree that uses a card of this run starts after the knowle
     if (uses) assert.ok(at('OtherKid') > at('Kid13'), 'after the cited leaf');
     assert.ok(h.asks.some(item => item.title === 'Other'), 'the upper card is written');
   }
+});
+
+test('P3-3: of two question trees only the one that uses the knowledge tree waits for it', async () => {
+  const h = await knowledge({ children: 5, extraTree: true });
+  const [, , , free, freeKid] = h.kids;
+  free.parentId = null; freeKid.parentId = free.id;
+  const node = h.view.map.nodes.find(item => item.id === free.id); node.parentId = null; node.treeKind = 'analysis';
+  h.view.map.nodes.find(item => item.id === freeKid.id).parentId = free.id;
+  h.view.map.topicRelations = [{ kind: 'supports', from: h.kids[0].id, to: h.otherKid.id }];
+  const asked = title => h.asks.some(item => item.title === title);
+  const run = h.view.startResearchAll();
+  await until(() => asked('Kid1') && asked('Kid5'), 'the free tree starts with the knowledge tree');
+  await settled();
+  assert.equal(asked('OtherKid'), false);
+  h.write.open(); await run;
+  assert.ok(asked('Other') && asked('Kid4'), 'both upper cards are written');
+  assert.equal(h.host.running.size, 0);
 });
 
 test('P3-4: stop ends both batches and the waiting question tree never starts', async () => {

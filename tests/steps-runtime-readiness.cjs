@@ -229,6 +229,23 @@ test('UX B1: confirmAiUsage calls noticeOpening just before the notice opens, an
   assert.equal(await missing.plugin.confirmAiUsage(CODEX, async () => {}, { noticeOpening: () => { opened++; } }), false); assert.equal(opened, 0, 'not ready: no notice');
 });
 
+test('two runs that start together show one usage notice, and its answer counts for both', async () => {
+  for (const answer of [true, false]) {
+    const { plugin, seen } = fixture();
+    const at = modals.length; let runs = 0;
+    const both = [0, 1].map(() => plugin.confirmAiUsage(CLAUDE, async () => { runs++; }));
+    await S.until(() => modals.length > at); await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(modals.length, at + 1);
+    modals[at].resolve(answer);
+    assert.equal((await Promise.all(both)).join(), `${answer},${answer}`);
+    assert.deepEqual([runs, seen.saved.length], answer ? [2, 1] : [0, 0]);
+    if (answer) continue;
+    const again = plugin.confirmAiUsage(CLAUDE, async () => { runs++; });
+    await S.until(() => modals.length === at + 2);
+    modals[at + 1].resolve(true); assert.equal(await again, true); assert.equal(runs, 1, 'a refused notice is asked again');
+  }
+});
+
 test('A2 usageNoticePending reads the flag of the model\'s own service', () => {
   const { plugin } = fixture();
   plugin.settings.claudeUsageNoticeSeen = true;

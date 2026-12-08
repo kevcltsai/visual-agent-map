@@ -56,7 +56,7 @@ export const BOOK_AUTHOR_RULES = [
  */
 export const BOOK_KIND_AUTHOR_RULES: Readonly<Record<"figures" | "atlas", string>> = {
   figures:
-    "Figure book (this overrides the rules above where they differ): this text is the researched draft; the program turns it into figures with a few sentences each. Give each planned point its own ### heading and state its facts, numbers and relations fully, as the sources give them. The closing paragraph and the earlier-ideas paragraph are not needed.",
+    'Figure book (this overrides the rules above where they differ): this text is the researched draft; the program turns it into figures with a few sentences each. Give each planned point its own ### heading and state its facts, numbers and relations fully, as the sources give them. Never point to a picture, figure or chart by position (no "see above", "the figure below", 如下圖, 上圖, 見圖): the program may replace or drop the figures. The closing paragraph and the earlier-ideas paragraph are not needed.',
   atlas:
     "Picture atlas (this overrides the rules above where they differ): the pictures are already found and put in the order given in the image plan, which is final. Put the markers in exactly that order and write one short paragraph for each picture, right after its marker: where to look, and the background the picture needs (who, when, where, why it matters to this chapter's thread). The paragraphs together lead the reader along the chapter's thread. Do not describe a picture beyond what its plan line says is visible. The chapter does not have to read in full without its pictures, needs no ### headings, and needs no earlier-ideas paragraph and no closing paragraph. Do not recap the pictures."
 };

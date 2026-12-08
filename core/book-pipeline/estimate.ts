@@ -34,7 +34,7 @@ export function bookChapterCalls(kind?: BookKind): {
   diagram: number;
   proof: number;
   aiProof: number;
-  /** The calls the kind adds (atlas: the contact sheet and the cover's own search; figures: the one re-ask); present only when the kind adds some. */
+  /** The calls the kind adds (atlas: the contact sheet and the cover's own search; figures: the compose call, its re-ask and the check after each); present only when the kind adds some. */
   kind?: number;
 } {
   const writes = 1 + MAX_AUTO_FIXES;

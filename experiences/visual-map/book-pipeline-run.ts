@@ -330,6 +330,11 @@ import {
   type ComposeFiguresRequest,
   type RejectedBlock
 } from "../../core/steps/book-pipeline/compose-figures";
+import {
+  decideBlocks,
+  type CheckFiguresRequest,
+  type FigureVerdict
+} from "../../core/steps/book-pipeline/check-figures";
 import type { MermaidSyntaxCheck } from "../../ai/mermaid-safety";
 import {
   checkImageText,
@@ -853,6 +858,14 @@ export interface BookPipelinePorts {
     request: ComposeFiguresRequest,
     run: { signal: AbortSignal; admission?: AdmissionContext }
   ): Promise<ComposedBlock[]>;
+  /**
+   * Production: `runCheckFigures(aiCalls, request, run)`: one tool-free call by the proof model that checks each composed block against the draft
+   * section it was made from. Absent: a figure-book chapter is not composed (a block is never accepted unchecked).
+   */
+  checkFigures?(
+    request: CheckFiguresRequest,
+    run: { signal: AbortSignal; admission?: AdmissionContext }
+  ): Promise<FigureVerdict[]>;
   /**
    * Production: `runDrawDiagrams(aiCalls, request, run)`: one tool-free call that may draw a short Mermaid chart from the chapter text for
    * each diagram-kind slot still without a picture. Absent: nothing is drawn.
@@ -6839,7 +6852,7 @@ export class BookPipelineRuns {
     }
     // A figure book: the researched draft becomes blocks of one figure and a short text (program-checked), before the fill.
     let composedFigures: Map<number, SlotDiagram> | undefined;
-    if (!expanding && leafKind === "figures" && slots?.length && this.ports.composeFigures) {
+    if (!expanding && leafKind === "figures" && slots?.length && this.ports.composeFigures && this.ports.checkFigures) {
       const composed = await this.composeFigures(
         drive,
         token,
@@ -7237,6 +7250,7 @@ export class BookPipelineRuns {
         taken: new Set(accepted.map(block => block.slot))
       });
       const rejected = [...result.rejected];
+      const passed: AcceptedBlock[] = [];
       for (const block of result.accepted) {
         const slot = slots.find(item => item.index === block.slot);
         const title = diagramTitle(block.title, slot?.explains ?? "", language);
@@ -7258,9 +7272,55 @@ export class BookPipelineRuns {
               ? "syntax"
               : "";
         if (code) rejected.push({ from: sections[block.section].heading, code });
-        else accepted.push({ ...block, title });
+        else passed.push({ ...block, title });
       }
-      return rejected;
+      return [...rejected, ...(await verify(passed))];
+    };
+    // The proof model's check of every block that passed the program's checks, against the draft section it was made from. A block is accepted only on a
+    // clean verdict: a failed call, an answer that cannot be read or one that does not name the block leaves it unchecked, and so refused. The reasons are
+    // untrusted text: they only go into the one re-ask (cut short, as data), never into a note or the log.
+    const verify = async (passed: readonly AcceptedBlock[]): Promise<RejectedBlock[]> => {
+      if (!passed.length) return [];
+      checks++;
+      let verdicts: FigureVerdict[] = [];
+      try {
+        verdicts = await untilAborted(
+          signal,
+          this.ports.checkFigures!(
+            {
+              ...this.base(drive, drive.config.proofModel),
+              chapter: `${written.title}`,
+              blocks: passed.map((block, at) => ({
+                id: at + 1,
+                draft: sections[block.section].text,
+                title: block.title,
+                body: block.body,
+                ...(block.fence ? { fence: block.fence } : {}),
+                text: block.text
+              }))
+            },
+            { signal, admission: drive.admission }
+          )
+        );
+      } catch (error) {
+        if (isBudgetExhausted(error) || signal.aborted) throw error;
+      }
+      const decided = decideBlocks(
+        verdicts,
+        passed.map((_, at) => at + 1)
+      );
+      const refused: RejectedBlock[] = [];
+      passed.forEach((block, at) => {
+        const decision = decided.get(at + 1);
+        if (decision?.ok) accepted.push(block);
+        else
+          refused.push({
+            from: sections[block.section].heading,
+            code: decision?.ok === false ? decision.code : "unchecked",
+            ...(decision?.ok === false && decision.reason ? { reason: decision.reason } : {})
+          });
+      });
+      return refused;
     };
     const failures = (rejected: readonly RejectedBlock[]): RejectedBlock[] =>
       sections.flatMap((section, at) =>
@@ -7269,6 +7329,7 @@ export class BookPipelineRuns {
           : [rejected.find(item => item.from === section.heading) ?? { from: section.heading, code: "no_block" }]
       );
     let asks = 0;
+    let checks = 0;
     let rejected: RejectedBlock[] = [];
     try {
       asks++;
@@ -7301,7 +7362,13 @@ export class BookPipelineRuns {
       if (isBudgetExhausted(error)) return { outcome: { kind: "budget" } };
       throw error;
     }
-    const counts = { sections: sections.length, blocks: accepted.length, kept: failures(rejected).length, asks };
+    const counts = {
+      sections: sections.length,
+      blocks: accepted.length,
+      kept: failures(rejected).length,
+      asks,
+      checks
+    };
     if (!accepted.length) {
       log("whole_draft", counts);
       return {};

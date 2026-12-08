@@ -79,6 +79,7 @@ import { createPictureFetch } from "./experiences/visual-map/picture-transport";
 import { runDrawDiagrams } from "./core/steps/book-pipeline/draw-diagrams";
 import { runArrangePictures } from "./core/steps/book-pipeline/arrange-pictures";
 import { runComposeFigures } from "./core/steps/book-pipeline/compose-figures";
+import { runCheckFigures } from "./core/steps/book-pipeline/check-figures";
 import { drawContactSheet } from "./ui/contact-sheet";
 import { runAiBookProof, runAiProof } from "./core/steps/book-pipeline/ai-proof";
 import { runAiFix } from "./core/steps/book-pipeline/ai-fix";
@@ -1024,6 +1025,8 @@ export default class VisualAgentMapPlugin extends Plugin {
     arrangePictures: (request, run) => runArrangePictures(this.aiCalls, request, run),
     // A figure book's chapter: one call turns the author's draft into figure blocks (the run checks every one; no kind chosen: never called).
     composeFigures: (request, run) => runComposeFigures(this.aiCalls, request, run),
+    // The proof model checks each composed block against its draft section before the draft is replaced (no kind chosen: never called).
+    checkFigures: (request, run) => runCheckFigures(this.aiCalls, request, run),
     drawDiagrams: (request, run) => runDrawDiagrams(this.aiCalls, request, run),
     findImagesOn: () => this.settings.mapChatFindImages,
     diagramsOn: () => this.settings.addDiagramsAfterResearch,

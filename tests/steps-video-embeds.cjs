@@ -99,10 +99,13 @@ test('a list item whose whole content was a removed embed goes with its marker; 
 });
 test('hook: ai-task-service filters task-mode details with the opened urls of countsWeb runs and none otherwise', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'core', 'ai-task-service.ts'), 'utf8');
-  assert.match(source, /const pagesOpened = countsWeb \? openedUrlsFromEvents\(webEvents\) : \[\]/);
+  // A writing call after a look-up proves its pages with the look-up's events; a run without one has only its own.
+  assert.match(source, /const proofEvents = \[\.\.\.lookupEvents, \.\.\.webEvents\]/);
+  assert.match(source, /const provesWeb = countsWeb \|\| \(withLookup && /);
+  assert.match(source, /const pagesOpened = provesWeb \? openedUrlsFromEvents\(proofEvents\) : \[\]/);
   assert.match(
     source,
-    /const openedUrls =\s+countsWeb && context\.searchOnly \? \[\.\.\.pagesOpened, \.\.\.searchedUrlsFromEvents\(webEvents\)\] : pagesOpened/
+    /const openedUrls =\s+provesWeb && context\.searchOnly \? \[\.\.\.pagesOpened, \.\.\.searchedUrlsFromEvents\(proofEvents\)\] : pagesOpened/
   );
   assert.match(source, /\.\.\.\(context\.videoMode === "off" \? \[\] : openedUrls\),\s+\.\.\.videoUrlsInText/);
   assert.match(source, /\.\.\.videoUrlsInText\(`\$\{input\.task\}\\n\$\{input\.userTexts \?\? ""\}`\)/);

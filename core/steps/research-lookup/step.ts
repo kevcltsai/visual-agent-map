@@ -8,6 +8,10 @@ import mediaPicturesEn from "./media-pictures.en.md";
 import mediaPicturesZh from "./media-pictures.zh.md";
 import mediaVideosEn from "./media-videos.en.md";
 import mediaVideosZh from "./media-videos.zh.md";
+import paceDeepEn from "./pace-deep.en.md";
+import paceDeepZh from "./pace-deep.zh.md";
+import paceEn from "./pace.en.md";
+import paceZh from "./pace.zh.md";
 import templateEn from "./prompt.en.md";
 import templateZh from "./prompt.zh.md";
 
@@ -131,14 +135,8 @@ export const researchLookupStep: StepDefinition<ResearchLookupRequest, LookupRep
   render: request => {
     const language = request.contentLanguage ?? request.language;
     const zh = instructionLanguageOf(language) === "zh";
-    const depth = translate(
-      language,
-      request.researchDepth === "fast"
-        ? "research.fast"
-        : request.researchDepth === "deep"
-          ? "research.deep"
-          : "research.normal"
-    );
+    // Deep research keeps looking while it helps; any other depth stops once every point has a checked answer.
+    const deep = request.researchDepth === "deep";
     const media = [
       request.pictures ? (zh ? mediaPicturesZh : mediaPicturesEn).trimEnd() : "",
       request.videos ? (zh ? mediaVideosZh : mediaVideosEn).trimEnd() : ""
@@ -146,7 +144,9 @@ export const researchLookupStep: StepDefinition<ResearchLookupRequest, LookupRep
       .filter(Boolean)
       .join("\n");
     return renderTemplate(zh ? templateZh : templateEn, {
-      guidance: `${depth} ${translate(language, "research.web")}`,
+      pace: deep
+        ? `${translate(language, "research.deep")} ${translate(language, "research.web")} ${(zh ? paceDeepZh : paceDeepEn).trimEnd()}`
+        : (zh ? paceZh : paceEn).trimEnd(),
       media: media ? `${media}\n` : "",
       today: request.today ?? new Date().toISOString().slice(0, 10),
       title: JSON.stringify(request.title),
@@ -161,7 +161,7 @@ export const researchLookupStep: StepDefinition<ResearchLookupRequest, LookupRep
 const LABELS = {
   zh: {
     facts: "已打開來源核對的事實（可附連結）：",
-    leads: "只在搜尋結果出現、沒打開的線索（不附連結，不當作已核對）：",
+    leads: "線索（沒打開、未核對，不附連結）：",
     pictures: "可用的圖片（來源頁已打開）：",
     videos: "可用的影片（影片頁已打開）：",
     notFound: "沒查到：",
@@ -169,10 +169,10 @@ const LABELS = {
     sourcePage: "來源頁"
   },
   en: {
-    facts: "Facts whose source page was opened and checked (cite with the link):",
-    leads: "Leads that only appeared in search results and were not opened (no link; not checked):",
-    pictures: "Pictures you may use (source page opened):",
-    videos: "Videos you may use (video page opened):",
+    facts: "Checked facts (cite with the link):",
+    leads: "Leads, not opened or checked (no link):",
+    pictures: "Usable pictures (source page opened):",
+    videos: "Usable videos (video page opened):",
     notFound: "Not found:",
     imageAt: "image address",
     sourcePage: "source page"

@@ -50,6 +50,8 @@ export interface ClaudeTaskControls {
   webSearch?: boolean;
   /** False: Claude may search but not open pages (`WebSearch` without `WebFetch`). Default true. */
   webFetch?: boolean;
+  /** The longest wait for one page; a page that takes longer counts as not opened. Unset: the CLI's own limit. */
+  pageDeadlineMs?: number;
   onRequest?: (request: unknown) => void;
   onAccepted?: () => void;
   onProgress?: (message: string) => void;
@@ -483,7 +485,9 @@ export class ClaudeCodeCliRuntime {
           warm ??
           this.spawn(this.options.executable, args, {
             cwd: this.options.cwd,
-            env: this.options.env,
+            env: controls.pageDeadlineMs
+              ? { ...this.options.env, CLAUDE_CODE_WEBFETCH_DEADLINE_MS: String(controls.pageDeadlineMs) }
+              : this.options.env,
             stdio: ["pipe", "pipe", "pipe"],
             windowsHide: true
           });

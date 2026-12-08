@@ -74,6 +74,9 @@ import { readerFacingDetail, wantsNotePreview } from "./steps/task/render";
 import { chartsWanted, selectionFromContext } from "./steps/task/assemble";
 import { renderTaskSteer } from "./steps/task-steer/steer";
 
+/** In a look-up, no page that opened needed longer than 26 s (186 measured); those that did never opened. */
+const LOOKUP_PAGE_DEADLINE_MS = 30_000;
+
 /**
  * How many independent requests of one condensing round run at the same time. Twelve, the batch research limit, so every
  * extract (at most thirteen under the call cap) usually goes out in one wave instead of waiting for a slot.
@@ -212,7 +215,7 @@ export class AiTaskService {
     const calls = this.callsIn(this.options.pluginDirectory(), exchanges);
     const timeoutMs =
       request.timeoutMs === undefined ? undefined : Math.min(600_000, Math.max(180_000, request.timeoutMs));
-    const sendOnce = async (setup?: AttemptSetup): Promise<{ raw: string }> => {
+    const sendLookup = async (setup?: AttemptSetup): Promise<{ raw: string }> => {
       events.length = 0;
       let pending = true;
       const live = (): boolean => pending && !setup?.signal.aborted && !signal?.aborted;
@@ -245,6 +248,8 @@ export class AiTaskService {
                 : {}),
               // Search and page opening are both allowed; a call with no retrieval at all is refused below.
               webSearchOnly: true,
+              // One dead page would hold up every card that waits for this look-up.
+              pageDeadlineMs: LOOKUP_PAGE_DEADLINE_MS,
               searchBudget: 0,
               webSearch: true,
               onAccepted: onRequestAccepted,
@@ -277,8 +282,8 @@ export class AiTaskService {
       }
     };
     const { raw } = observer
-      ? await this.sendObserved(observer, signal, onRequestAccepted, sendOnce)
-      : await sendOnce();
+      ? await this.sendObserved(observer, signal, onRequestAccepted, sendLookup)
+      : await sendLookup();
     if (signal?.aborted) throw cancelled();
     return {
       text: lookupText(JSON.parse(raw) as LookupReply, events, request.contentLanguage ?? request.language),

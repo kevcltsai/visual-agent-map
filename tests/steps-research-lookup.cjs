@@ -125,6 +125,7 @@ test('the look-up asks for pictures and videos only when they are on, and is ref
   assert.ok(/pictures that help/.test(both.calls[0].prompt) && !/pictures that help/.test(none.calls[0].prompt));
   assert.equal(none.calls[0].controls.webSearchOnly, true);
   assert.notEqual(none.calls[0].controls.webFetch, false);
+  assert.equal(none.calls[0].controls.pageDeadlineMs, 30_000, 'a dead page holds nobody up for long');
   const huge = { text: 'x'.repeat(250_000), webEvents: [] };
   await assert.rejects(() => writing(huge, 'D'), isLookupOverBudget);
 });
@@ -137,4 +138,13 @@ test('7: a request with a look-up carries the material as its own input and no w
   assert.ok(!calls[0].prompt.includes('Search the web') && !/must search/.test(calls[0].prompt));
   const plain = await writing(undefined, 'D', { visualMode: 'auto', videoMode: 'on' });
   assert.ok(!plain.calls[0].prompt.includes('Looked-up material'));
+});
+
+test('a look-up stops once every point has a checked answer; deep research keeps its open-ended rule', async () => {
+  const normal = await lookUp([claudeOpen(OPENED)]);
+  const deep = await lookUp([claudeOpen(OPENED)], reply(), { researchDepth: 'deep' });
+  const stop = /When every point has checked facts that answer it, stop/, two = /two independent sources/;
+  assert.ok(stop.test(normal.calls[0].prompt) && !two.test(normal.calls[0].prompt));
+  assert.ok(!stop.test(deep.calls[0].prompt) && two.test(deep.calls[0].prompt));
+  for (const run of [normal, deep]) assert.ok(/Every point needs at least one source you opened/.test(run.calls[0].prompt));
 });

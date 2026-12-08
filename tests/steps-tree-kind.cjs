@@ -56,47 +56,38 @@ test('A1 a map with no marked root arranges exactly as before: the same cards at
   assert.deepEqual(S.plain(marked.map(item => [item.id, item.x, item.y])), S.plain(arranged.map(item => [item.id, item.x, item.y])));
 });
 
-test('A1 an analysis tree stands conclusion on top, evidence in one row below; the other tree keeps its own coordinates', () => {
-  for (const direction of ['right', 'left', 'down', 'balanced']) {
-    const solo = layout.arrangeMap(plainTree(), undefined, () => 100, direction);
-    const both = layout.arrangeMap([...plainTree(), ...analysisTree()], undefined, () => 100, direction);
-    for (const item of solo) assert.deepEqual(S.plain([at(both, item.id).x, at(both, item.id).y]), S.plain([item.x, item.y]), `${direction}: ${item.id} stays`);
-    const root = at(both, 'a'), row = ['e1', 'e2', 'e3'].map(id => at(both, id));
-    for (const item of row) { assert.ok(item.y > root.y, `${direction}: evidence below the conclusion`); assert.equal(item.y, row[0].y, `${direction}: one row`); }
-    const centre = (Math.min(...row.map(item => item.x)) + Math.max(...row.map(item => item.x))) / 2;
-    assert.equal(Math.abs(centre - root.x) <= 1, true, `${direction}: conclusion centred over its evidence`);
+test('A1 a question tree is arranged in the direction of its map, exactly like a knowledge tree', () => {
+  for (const direction of ['right', 'left', 'down', 'up', 'balanced']) {
+    const unmarked = analysisTree().map(({ treeKind, ...item }) => item);
+    const points = list => S.plain(layout.arrangeMap([...plainTree(), ...list], undefined, () => 100, direction).map(item => [item.id, item.x, item.y]));
+    assert.deepEqual(points(analysisTree()), points(unmarked), direction);
+  }
+  const right = layout.arrangeMap(analysisTree(), undefined, () => 100, 'right');
+  for (const id of ['e1', 'e2', 'e3']) assert.ok(at(right, id).x > at(right, 'a').x, `${id} stands to the right of the root`);
+});
+
+test('A1 the tinted areas of trees stacked under each other do not overlap after tidying', () => {
+  const zones = S.load('experiences/visual-map/tree-zones.ts');
+  for (const direction of ['right', 'left', 'balanced']) for (const spacing of ['compact', 'standard', 'spacious']) {
+    const done = layout.arrangeMap([...analysisTree(), ...plainTree(), lay('lone')], undefined, () => 60, { direction, spacing }, { treeAreas: true });
+    const box = id => { const item = at(done, id); return { x: item.x, y: item.y, w: 280, h: 60 }; };
+    const [first, second] = zones.zoneRects(zones.zoneTrees(done), box).map(zone => zone.rect);
+    assert.ok(first.y + first.h <= second.y, `${direction} ${spacing}: areas apart`);
+    assert.ok(second.y + second.h <= box('lone').y, `${direction} ${spacing}: a lone card stands clear`);
   }
 });
 
-test('A1 a card added under an analysis tree grows downward too', () => {
-  const nodes = [...analysisTree(), lay('n', 'e1')];
+test('A1 a card added under a question tree grows in the direction of the map', () => {
   const placed = layout.arrangeNewBranch(layout.arrangeMap(analysisTree(), undefined, () => 100, 'right').concat(lay('n', 'e1')), 'e1', new Set(['n']), () => 100, undefined, 'right');
-  assert.ok(at(placed, 'n').y > at(placed, 'e1').y);
-  assert.equal(nodes.length, 5);
+  assert.ok(at(placed, 'n').x > at(placed, 'e1').x);
 });
 
-test('A1 cleanBranchLayouts drops an upward layout inside an analysis tree and keeps a downward or sideways one', () => {
-  const nodes = [lay('a', null, { treeKind: 'analysis' }), lay('x', 'a', { layout: { direction: 'up' } }), lay('y', 'a', { layout: { direction: 'right' } }), lay('z', 'a', { layout: { direction: 'down' } })];
-  compose.cleanBranchLayouts(nodes, 'right');
-  assert.equal('layout' in at(nodes, 'x'), false);
-  assert.deepEqual(S.plain(at(nodes, 'y').layout), { direction: 'right' });
-  assert.deepEqual(S.plain(at(nodes, 'z').layout), { direction: 'down' });
-});
-
-test('A1 ownDirectionOf: an analysis root grows down, a plain root and a marker on a child have none, branchDirectionOf is unchanged', () => {
-  assert.equal(compose.ownDirectionOf(lay('a', null, { treeKind: 'analysis' })), 'down');
-  assert.equal(compose.ownDirectionOf(lay('r')), undefined);
-  assert.equal(compose.ownDirectionOf(lay('c', 'r', { treeKind: 'analysis' })), undefined);
-  assert.equal(compose.branchDirectionOf(lay('a', null, { treeKind: 'analysis' })), undefined);
-});
-
-test('A2 the edge direction resolver answers down for every card of an analysis tree and the map direction elsewhere', () => {
+test('A2 the edge direction of a question tree is the direction of the map', () => {
   const nodes = [...plainTree(), ...analysisTree()];
-  const direction = edgeRules.branchDirectionResolver(nodes, 'right');
-  for (const id of ['a', 'e1', 'e2', 'e3']) assert.equal(direction(id), 'down');
-  for (const id of ['t', 't1', 't2']) assert.equal(direction(id), 'right');
-  const radial = edgeRules.branchDirectionResolver(nodes, 'radial');
-  assert.equal(radial('e1'), 'radial');
+  for (const way of ['right', 'down', 'radial']) {
+    const direction = edgeRules.branchDirectionResolver(nodes, way);
+    for (const id of ['a', 'e1', 't', 't1']) assert.equal(direction(id), way);
+  }
 });
 
 test('A3 analysisRoles: the marked root is the conclusion, everything under it evidence, other trees and old maps get nothing', () => {
@@ -195,16 +186,16 @@ test('P1 the root card\'s accessible name carries the tree kind, and the area fo
   assert.match(one, /dragZones|zoneRects/);
 });
 
-test('a question tree whose cards stand beside their parent (marked after it was laid out to the right) keeps its side lines', () => {
+test('a question tree an older version laid out downwards in a sideways map keeps its downward lines until it is arranged', () => {
   const tree = (kids, kind = 'analysis') => [node('r', null, { x: 100, y: 300, ...(kind ? { treeKind: kind } : {}) }), ...kids.map(([x, y], i) => node(`c${i}`, 'r', { x, y }))];
-  const line = (nodes, id = 'c0', direction = 'down') => edgeRules.lineKind(nodes, nodes.find(item => item.id === id).parentId, id, direction);
-  const beside = [[460, 120], [460, 300], [460, 480]];
-  for (const id of ['c0', 'c1', 'c2']) assert.equal(line(tree(beside), id), 'right');
-  assert.equal(line(tree([[-260, 120], [-260, 480]])), 'left');
-  assert.equal(line(tree([[-100, 500], [200, 500], [500, 500]]), 'c2'), 'down', 'laid out downwards');
+  const line = (nodes, direction = 'right') => edgeRules.lineKind(nodes, 'r', 'c0', direction);
+  const below = [[-200, 500], [100, 500], [400, 500]];
+  assert.equal(line(tree(below)), 'down');
+  assert.equal(line(tree(below), 'left'), 'down');
   assert.equal(line(tree([[100, 500]])), 'down', 'one card below');
-  assert.equal(line(tree(beside, null)), 'down', 'only a question tree is judged by where its cards are');
-  assert.equal(line(tree(beside), 'c0', 'fishbone'), 'fishbone');
-  const deep = [...tree(beside), node('d', 'c1', { x: 820, y: 300 })];
-  assert.equal(line(deep, 'd'), 'right', 'a lower level too');
+  assert.equal(line(tree(below, null)), 'right', 'only a question tree is judged by where its cards are');
+  assert.equal(line(tree([[460, 120], [460, 300], [460, 480]])), 'right', 'laid out to the right');
+  assert.equal(line(tree([[460, 400], [460, 500]])), 'right', 'beside and lower is still beside');
+  assert.equal(line(tree([[-260, 120], [-260, 480]]), 'left'), 'left');
+  assert.equal(line(tree(below), 'fishbone'), 'fishbone');
 });

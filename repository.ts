@@ -1901,6 +1901,32 @@ export class Repository {
   }
 
   /**
+   * Sets the card's `aligned-to` only (an empty list removes the key), through `vault.process` and `setFrontmatterKeys`: the
+   * body keeps its bytes, `updated` is not bumped, nothing is recorded. "skipped" when the note is `ai-locked` or `authorize`
+   * says no; "same" when the stored list already matches (the file is untouched).
+   */
+  async writeAlignedTo(
+    path: string,
+    alignedTo: readonly string[],
+    options: { authorize?: () => boolean } = {}
+  ): Promise<"written" | "same" | "skipped"> {
+    let outcome: "written" | "same" | "skipped" = "written";
+    await this.app.vault.process(this.file(path), content => {
+      if (readAiLocked(frontmatter(content)) || (options.authorize && !options.authorize())) {
+        outcome = "skipped";
+        return content;
+      }
+      const stored = readAlignedTo(frontmatter(content)[ALIGNED_TO_KEY]).alignedTo;
+      if (alignedTo.length ? stored?.length === alignedTo.length && stored.every((item, i) => item === alignedTo[i]) : stored === undefined) {
+        outcome = "same";
+        return content;
+      }
+      return setFrontmatterKeys(content, { [ALIGNED_TO_KEY]: alignedTo.length ? [...alignedTo] : null });
+    });
+    return outcome;
+  }
+
+  /**
    * Sets (`ai-card: true`) or removes the AI card flag (and `ai-update-mode`, which only an AI card has). No other key changes and `updated` is not bumped; a note already in the
    * asked state is returned as it is, byte for byte.
    */

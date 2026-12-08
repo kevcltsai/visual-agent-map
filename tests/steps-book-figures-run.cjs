@@ -102,6 +102,20 @@ test('check: a text that repeats most of its figure numbers is refused; saying w
   assert.deepEqual(codes([block({ text: '先看到的數字像一個錨，後面的估計都繞著它。' })]), []);
 });
 
+test('check: a year or a wheel number that a flowchart and its text both name is not a retold figure; the numbers of a bar still are', () => {
+  const flow = { figure: undefined, mermaid: 'flowchart TD\n A["轉盤停在 10"] --> B["估計偏低"]' };
+  assert.deepEqual(codes([block({ ...flow, text: '轉盤停在 10 的那一組，從這個數字往上調整，通常調得不夠。' })]), []);
+  const graph = { type: 'graph', directed: true, layout: 'row', nodes: [{ id: 'a', label: '轉盤 10' }, { id: 'b', label: '估計' }], edges: [{ from: 'a', to: 'b' }] };
+  assert.deepEqual(codes([block({ figure: graph, text: '轉盤停在 10 的那一組，從這個數字往上調整。' })]), []);
+  assert.deepEqual(codes([block({ figure: undefined, mermaid: 'pie\n "停在 10" : 25\n "停在 65" : 45', text: '轉盤停在 10 時是 25%，停在 65 時是 45%。' })]), ['figure_retold']);
+});
+
+test('check: the re-ask can say what to change: a text that is too long names its length and the most allowed, a retold figure names the numbers it repeats', () => {
+  const cap = ctx().caps[0];
+  assert.deepEqual(check([block({ text: '字'.repeat(500) })]).rejected, [{ from: '轉盤實驗', code: 'too_long', reason: `the text has 500 字, at most ${cap} are allowed` }]);
+  assert.deepEqual(check([block({ text: '轉盤停在 10 時是 25%，停在 65 時是 45%。' })]).rejected, [{ from: '轉盤實驗', code: 'figure_retold', reason: 'the text repeats 4 of the 4 numbers of the figure (10, 25, 65, 45), at most half are allowed' }]);
+});
+
 test('check: the first block for a section decides; a second is ignored; a second ask only fills the open sections', () => {
   const out = check([block(), block({ slot: 2, title: '另一張' })]);
   assert.equal(out.accepted.length, 1);
@@ -142,6 +156,7 @@ test('render: the prompt carries the draft, the points, the must-keep list, each
   assert.ok(!/what the figure cannot show|what to notice/.test(prompt), 'the words that made the model write about the figure are gone');
   const full = compose.composeFiguresStep.render({ language: 'zh-TW', model: 'm', reasoning: 'low', chapter: 'c', sections: sections.map((s, i) => ({ ...s, length: 111 + i })), points: [], mustKeep: ['names the 1974 paper', 'the term 調整不足'], slots: [], ceiling: 400, unit: '字' });
   assert.ok(full.includes('["names the 1974 paper","the term 調整不足"]') && full.includes('"length":111') && full.includes('"length":112'), full);
+  assert.ok(full.includes('"length":111,"sentences":4'), 'a number of sentences goes with the length: models count sentences better than characters');
   const again = compose.composeFiguresStep.render({ language: 'zh-TW', model: 'm', reasoning: 'low', chapter: 'c', sections, points: [], mustKeep: ['names the 1974 paper'], slots: [], ceiling: 400, unit: '字', again: { from: ['為什麼有效'], problems: [{ from: '為什麼有效', code: 'too_long' }] } });
   assert.ok(again.includes('names the 1974 paper'), 'the second ask has the must-keep list too');
   assert.match(again, /second try/); assert.ok(!again.includes('轉盤實驗'), 'only the asked sections are shown'); assert.match(again, /too_long/);

@@ -300,3 +300,14 @@ test('the figures call is given what the notes outside the batch already say: on
   assert.equal(h.settles.length, 1);
   assert.deepEqual(JSON.parse(JSON.stringify(h.settles[0].written)), [{ title: 'Kid3', summary: 'Rent is 47 to 64.' }]);
 });
+
+test('the look-up also reads the text under the card, the points on its pictures and its older findings, in that order and labelled', async () => {
+  const h = await fast();
+  h.view.userTextContext = id => (id === h.kids[0].id ? '- USER-TEXT' : '');
+  h.view.anchorContextText = id => (id === h.kids[0].id ? '- ANCHOR' : '');
+  await h.repo.updateNote(h.kids[0].path, { newFindings: 'OLD-FINDING' });
+  await h.start(); await h.finished();
+  const scope = title => h.looks.find(item => item.title === title).request.scope;
+  assert.match(scope('Kid1'), /Q Kid1[\s\S]*\n\nUser-written text under this topic[^\n]*:\n- USER-TEXT\n\nPoints the user marked[^\n]*:\n- ANCHOR\n\nOlder findings[^\n]*:\nOLD-FINDING$/);
+  assert.doesNotMatch(scope('Kid2'), /User-written|Points the user|Older findings/);
+});

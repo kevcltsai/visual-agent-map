@@ -62,6 +62,8 @@ import { keepDroppedContent } from "../../core/steps/task/merge-check";
 import { isLookupOverBudget } from "../../ai/context-builder";
 import { retryOverloaded } from "../../core/overload-retry";
 import type { LookupResult } from "../../core/research-stages";
+import { inLanguage, LABEL_ANCHOR_CONTEXT, LABEL_USER_TEXT, type FragmentPair } from "../../core/steps/_shared/fragments";
+import { LABEL_FINDINGS } from "../../core/steps/task/fragments";
 import type { ResearchFiguresRequest, SettledFigure } from "../../core/steps/research-figures/step";
 import type { ResearchLookupRequest } from "../../core/steps/research-lookup/step";
 import { failureReason, type Note, type NotePatch } from "../../repository";
@@ -2132,13 +2134,23 @@ export class TopicRuns {
         context = { ...context, ...parts, lookup: undefined };
         return retryOverloaded(signal, () => ask({ ...context, lookup: parts.lookup }));
       };
+      const labelled = (label: FragmentPair, text: string | undefined): string =>
+        text ? `${inLanguage(label, context.outputLanguage ?? settings().language)}:\n${text}` : "";
       const settled = await staged.look(
         (about, lookSignal) =>
           retryOverloaded(lookSignal, () =>
             ports.lookUp(
               {
                 title: context.title,
-                scope: [context.task, about.scope].filter(Boolean).join("\n\n"),
+                scope: [
+                  context.task,
+                  about.scope,
+                  labelled(LABEL_USER_TEXT, context.userTexts),
+                  labelled(LABEL_ANCHOR_CONTEXT, context.anchorContext),
+                  labelled(LABEL_FINDINGS, context.workingFindings)
+                ]
+                  .filter(Boolean)
+                  .join("\n\n"),
                 known: about.known,
                 language: settings().language,
                 ...(context.outputLanguage ? { contentLanguage: context.outputLanguage } : {}),

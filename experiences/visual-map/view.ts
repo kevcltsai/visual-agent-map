@@ -17174,7 +17174,6 @@ export class VisualAgentMapView extends ItemView {
       this.attachHeightHandle(card, node);
       this.attachCornerHandle(card, node);
     }
-    card.addEventListener("click", event => this.onCardClick(event, card, node));
     // Capture: sees presses on the card's own buttons and handles too, which the drag handler leaves alone. The browser focuses what was pressed right after this.
     card.addEventListener(
       "mousedown",
@@ -17191,15 +17190,30 @@ export class VisualAgentMapView extends ItemView {
       else return;
       if (this.anchorLinks.size || this.anchorDots.size) this.syncRelationClasses();
     };
-    card.addEventListener("mouseenter", () => {
-      aimTopic(true);
-      this.alignCardToolsOnHover(card);
+    const armHover = (): void => {
       if (!note || this.selection.state.multiSelectMode || this.dragging) return;
       this.clearHoverTimer();
       this.hoverTimer = window.setTimeout(() => {
+        this.hoverTimer = null;
         if (!this.dragging && card.isConnected) this.showHoverCard(card, note);
       }, 700);
+    };
+    card.addEventListener("mouseenter", () => {
+      aimTopic(true);
+      this.alignCardToolsOnHover(card);
+      armHover();
     });
+    // A press closes the preview and no new mouseenter comes while the pointer stays: the click, or moving on, asks again.
+    const rearmHover = (event: MouseEvent): void => {
+      if (event.buttons || this.hoverCard || this.hoverTimer !== null) return;
+      if ((event.target as Element).closest("button, input, textarea")) return;
+      armHover();
+    };
+    card.addEventListener("click", event => {
+      this.onCardClick(event, card, node);
+      rearmHover(event);
+    });
+    card.addEventListener("mousemove", rearmHover);
     card.addEventListener("mouseleave", () => {
       aimTopic(false);
       this.hideHoverCardSoon();
@@ -17222,6 +17236,7 @@ export class VisualAgentMapView extends ItemView {
         return;
       this.clearHoverTimer();
       this.hoverTimer = window.setTimeout(() => {
+        this.hoverTimer = null;
         if (card.isConnected && card.matches(":focus")) this.showHoverCard(card, note);
       }, 700);
     });
@@ -17229,7 +17244,10 @@ export class VisualAgentMapView extends ItemView {
       if (event.relatedTarget instanceof Node && card.contains(event.relatedTarget)) return;
       aimTopic(false);
       for (const button of toolButtons()) button.tabIndex = -1;
-      this.hideHoverCardSoon();
+      // A click can open the note beside the map, which takes the focus while the pointer still rests on the card. Focus going
+      // to something on the map itself (the style panel, the chat) does close the preview: it would cover it.
+      const onMap = event.relatedTarget instanceof Node && this.contentEl.contains(event.relatedTarget);
+      if (onMap || !card.matches(":hover")) this.hideHoverCardSoon();
     });
     // Bottom, left and right need the whole card (the summary, the text column), so the cover is placed once it is built.
     this.arrangeCardCover(card);
@@ -18596,6 +18614,8 @@ export class VisualAgentMapView extends ItemView {
     if (this.presentation) return;
     // A card being typed in has no preview: it would float over the neighbours and the field's own hint.
     if (this.inlineName || this.inlineSummary) return;
+    // Nor while the style panel is open: the preview would cover its choices.
+    if (this.styleOpen) return;
     // The card is placed against the canvas, not the whole row: the chat window beside it is not part of the map.
     const workspace = this.contentEl.querySelector<HTMLElement>(".vam-canvas");
     if (!workspace) return;
@@ -18649,10 +18669,10 @@ export class VisualAgentMapView extends ItemView {
       .flatMap(other => [other, other.querySelector<HTMLElement>(".vam-node-tools")])
       .flatMap(el => (el ? [local(el.getBoundingClientRect())] : []));
     const placement = { keepClear: tools && tools.width > 0 ? [local(tools)] : [], avoid: selected };
-    // No full-size side clear (a narrow pane with a large preview size): the preview is narrowed to fit beside the card.
+    // No full-size side clear (a narrow pane with a large preview size): the preview is made narrower or lower to fit.
     const spot = placeHoverPreview(host, local(rect), { width, height: visibleHeight }, 12, placement);
     const fitted = spot
-      ? { ...spot, width }
+      ? { ...spot, width, height: visibleHeight }
       : shrinkHoverPreview(host, local(rect), { width, height: visibleHeight }, 12, placement);
     if (!fitted) {
       preview.remove();
@@ -18661,6 +18681,7 @@ export class VisualAgentMapView extends ItemView {
       return;
     }
     preview.style.width = `${fitted.width}px`;
+    preview.style.maxHeight = `${fitted.height}px`;
     preview.style.left = `${fitted.left}px`;
     preview.style.top = `${fitted.top}px`;
   }

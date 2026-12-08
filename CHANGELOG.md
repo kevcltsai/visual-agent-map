@@ -5,6 +5,7 @@
 ### Fixes
 
 - The hover preview now holds a more detailed conclusion written together with the research, synthesis or merge; existing cards change at their next run, and previews you edited are kept.
+- The hover preview comes back after you click a card, and still shows when the map is narrow beside an open note.
 
 ## [0.37.2] - 2026-12-05
 

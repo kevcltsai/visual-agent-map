@@ -21,7 +21,8 @@
 - A change you make to a map that was never proofread is still marked after you close and open the map, also on the top card.
 - Research all writes an issue tree of up to 12 cards in one go, so one press gives figures that agree; a call that takes too long is sent once more instead of leaving a gap.
 - Research all compares the cards of a knowledge tree with each other after writing them and corrects sentences that contradict another card.
-- Proofread all no longer refuses a sentence only because it brings in a percentage.
+- After you change a number in a card, Proofread all works out the rows and totals of that card and the cards above it again. It also refuses fewer reasonable changes, such as a sentence with a percentage or a mention of another card.
+- Research all updates cards that do not depend on each other at the same time, also when every lower card is already written.
 - Only the issue trees that use a knowledge tree wait for it in Research all.
 - The changed and affected tags can be read when the map is zoomed far out, and the AI usage notice opens once when two runs start together.
 

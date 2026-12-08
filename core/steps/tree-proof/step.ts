@@ -152,7 +152,8 @@ export const treeProofStep: StepDefinition<TreeProofRequest, TreeProofReply> = {
   },
   parse: (raw, { cards, found }) => {
     const value = parseJson(raw);
-    const rows = (key: string): Array<ReturnType<typeof recordOf>> => arrayOf(value[key], key).map(item => recordOf(item, key));
+    const rows = (key: string): Array<ReturnType<typeof recordOf>> =>
+      arrayOf(value[key], key).map(item => recordOf(item, key));
     const str = (row: Record<string, unknown>, key: string): string => (typeof row[key] === "string" ? row[key] : "");
     const idOf = (row: Record<string, unknown>): string | undefined =>
       cards.find(card => codeOf(cards, card.id) === str(row, "card").trim())?.id;
@@ -167,7 +168,9 @@ export const treeProofStep: StepDefinition<TreeProofRequest, TreeProofReply> = {
                 old: str(row, "old"),
                 new: str(row, "new"),
                 why: str(row, "why"),
-                calc: Array.isArray(row.calc) ? row.calc.filter((item): item is string => typeof item === "string") : [],
+                calc: Array.isArray(row.calc)
+                  ? row.calc.filter((item): item is string => typeof item === "string")
+                  : [],
                 answerChanged: row.answerChanged === true
               }
             ];
@@ -227,9 +230,11 @@ export function applyTreeEdit(
   const foundTexts = found.map(fact => `${fact.fact} ${fact.value} ${fact.date}`);
   const figures: CrossFigure[] = [
     ...(context.figures ?? []),
-    ...foundTexts.map(value => ({ card: "", name: "", value, note: "" }))
+    ...foundTexts.map((value, index) => ({ card: "", name: "", value, note: found[index].title }))
   ];
-  const familyAmounts = context.others.flatMap(other => [...noteAmounts(`${proofBody(other.summary)}\n${proofBody(other.detail)}`)]);
+  const familyAmounts = context.others.flatMap(other => [
+    ...noteAmounts(`${proofBody(other.summary)}\n${proofBody(other.detail)}`)
+  ]);
   const held = [
     ...amountsIn(edit.old),
     ...familyAmounts,
@@ -240,7 +245,11 @@ export function applyTreeEdit(
   if (EXTERNAL.test(edit.old)) {
     const fresh = amountsIn(foundTexts.join("\n")).map(Number);
     const before = [...noteAmounts(edit.old)].map(Number);
-    if ([...noteAmounts(edit.new)].map(Number).some(value => !before.includes(value) && !fresh.some(item => roundsTo(value, item))))
+    if (
+      [...noteAmounts(edit.new)]
+        .map(Number)
+        .some(value => !before.includes(value) && !fresh.some(item => roundsTo(value, item)))
+    )
       return { reason: "source" };
   }
   const note = applyCrossIssue(card, edit, {

@@ -90,6 +90,28 @@ test('links: every old link stays in its place; a new link only from a page the 
   assert.equal(run(cited, edit(old, `${old} Fake [x](https://example.com/new?a=1).`), { found }).reason, 'refused', 'a made-up address');
 });
 
+test('the words of a new link are plain: no second address, picture, code or number gets in through them', () => {
+  const note = { summary: '', detail: 'Areas: East. End.' };
+  const old = 'Areas: East.';
+  const found = [{ fact: 'x', value: '', date: '', url: 'https://example.com/new', title: 'Rents of 2026', opened: true }];
+  const link = text => run(note, edit(old, `${old} See ${text}.`), { found });
+  assert.ok(link('[Rents of 2026](https://example.com/new)').note, 'the title of the page');
+  assert.ok(link('[各區租金：東區、西區](https://example.com/new)').note, 'a Chinese title');
+  for (const bad of [
+    '[(https://example.com/new](https://evil.example/?q=1)',
+    '[![x](https://evil.example/p.png)](https://example.com/new)',
+    '[<img src=x onerror=alert(1)>](https://example.com/new)',
+    '[`=dv.pages()`](https://example.com/new)',
+    '[https://evil.example](https://example.com/new)',
+    '[Rent is 99萬](https://example.com/new)',
+    '[New](https://example.com/new "https://evil.example")',
+    '[New](https://example.com/new) [New](https://example.com/new) [New](https://example.com/new) [New](https://example.com/new)',
+    `[${'x'.repeat(121)}](https://example.com/new)`,
+    '[](https://example.com/new)'
+  ])
+    assert.equal(link(bad).reason, 'refused', bad);
+});
+
 test('a sentence with an outside source takes a new number only from the look-up', () => {
   const cited = { summary: '', detail: 'Rent is 12萬 ([Page](https://example.com/rent)).' };
   const old = 'Rent is 12萬 ([Page](https://example.com/rent)).';

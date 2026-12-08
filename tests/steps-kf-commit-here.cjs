@@ -20,7 +20,7 @@ test('only the root of the tree carries treeKind "analysis"; the cards are linke
   assert.deepEqual(plain(tree.map(n => [n.id, n.parentId, n.treeKind ?? null])), [['r', null, 'analysis'], ['a', 'r', null], ['b', 'r', null]]);
 });
 
-test('existing cards keep every field and their order; the new tree is appended to the right of them and grows downwards', () => {
+test('existing cards keep every field and their order; the new tree is appended below them and grows in the map direction', () => {
   const existing = [card('x', { x: 100, y: 50, color: 'red', collapsed: true, treeKind: 'mind' }), card('y', { x: 500, y: 300, parentId: 'x' })];
   const snapshot = plain(existing);
   const result = here.addAnalysisTree(existing, here.analysisTreeNodes(compiled, notes));
@@ -28,10 +28,12 @@ test('existing cards keep every field and their order; the new tree is appended 
   assert.deepEqual(plain(result.slice(0, 2)), snapshot, 'existing cards are unchanged');
   assert.deepEqual(plain(result.map(n => n.id)), ['x', 'y', 'r', 'a', 'b']);
   const root = result.find(n => n.id === 'r');
-  const maxRight = Math.max(...existing.map(n => n.x));
-  assert.ok(root.x > maxRight, 'the tree sits to the right of every existing card');
+  assert.ok(root.y > Math.max(...existing.map(n => n.y)), 'the tree sits below every existing card');
   const kids = result.filter(n => n.parentId === 'r');
-  assert.ok(kids.every(n => n.y > root.y), 'the children sit below the root');
+  assert.ok(kids.every(n => n.x > root.x), 'the children sit to the right of the root');
+  const down = here.addAnalysisTree(existing, here.analysisTreeNodes(compiled, notes), undefined, { direction: 'down' });
+  const top = down.find(n => n.id === 'r');
+  assert.ok(top.x > 500 && down.filter(n => n.parentId === 'r').every(n => n.y > top.y), 'in a downward map it stands to the right and grows down');
 });
 
 test('an empty map takes the tree as is; a tree without a root changes nothing', () => {
@@ -39,11 +41,6 @@ test('an empty map takes the tree as is; a tree without a root changes nothing',
   assert.equal(here.addAnalysisTree([], tree).length, 3);
   const existing = [card('x')];
   assert.deepEqual(plain(here.addAnalysisTree(existing, [card('orphan', { parentId: 'gone' })])), plain(existing));
-});
-
-test('the layout is always downward, keeping the map spacing', () => {
-  assert.deepEqual(plain(here.analysisTreeLayout({ direction: 'right', spacing: 'wide' })), { direction: 'down', spacing: 'wide' });
-  assert.deepEqual(plain(here.analysisTreeLayout(undefined)), { direction: 'down' });
 });
 
 test('two notes with the same title are two files: the second never overwrites the first', async () => {

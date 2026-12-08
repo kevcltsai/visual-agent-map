@@ -87,7 +87,7 @@ test('KF03/KF04: commit makes a new map with new ids, source byte-identical, no 
   assert.equal(h.store.get('op-1').mapPath, result.mapPath);
 });
 
-test('v3: the new map\'s root alone carries treeKind "analysis" and the tree lays out downwards', async () => {
+test('v3: the new map\'s root alone carries treeKind "analysis" and the tree lays out to the right, the direction of a new map', async () => {
   const h = await harness();
   const result = await commit.commitAnalysisTree(h.request(), h.ports);
   const map = await h.repo.readMap(result.mapPath);
@@ -95,8 +95,8 @@ test('v3: the new map\'s root alone carries treeKind "analysis" and the tree lay
   assert.equal(root.treeKind, 'analysis');
   assert.deepEqual(plain(map.nodes.filter(n => n.treeKind !== undefined).map(n => n.id)), [root.id]);
   const kids = map.nodes.filter(n => n.parentId);
-  assert.ok(kids.every(n => n.y > root.y), 'the evidence cards sit below the conclusion');
-  assert.ok(new Set(kids.map(n => n.y)).size === 1 && new Set(kids.map(n => n.x)).size === 2, 'the two children share a row side by side');
+  assert.ok(kids.every(n => n.x > root.x), 'the evidence cards sit to the right of the conclusion');
+  assert.ok(new Set(kids.map(n => n.x)).size === 1 && new Set(kids.map(n => n.y)).size === 2, 'the two children share a column');
 });
 
 test('mode (a): Map.md records the scope notes as file: map sources, in read-set order, and nothing else changes in Map.md', async () => {

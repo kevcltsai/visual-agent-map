@@ -57,7 +57,7 @@ test('sharing: an analysis root carries treeKind in the payload, other maps stay
   assert.equal(payload.nodes.find(node => node.id === child.id).treeKind, undefined, 'only a root carries it');
   const { branchDirectionResolver } = load('experiences/visual-map/tree-edge-rules.ts');
   const viewerNodes = payload.nodes.map(item => ({ id: item.id, path: item.id, parentId: item.parentId, x: 0, y: 0, collapsed: false, ...(item.treeKind ? { treeKind: item.treeKind } : {}) }));
-  assert.equal(branchDirectionResolver(viewerNodes, 'right')(child.id), 'down');
+  assert.equal(branchDirectionResolver(viewerNodes, 'right')(child.id), 'right');
 });
 
 test('sharing: payload.book appears only with bookOpen and full notes, and serializes round-trip', () => {
@@ -1272,9 +1272,9 @@ test('ebook golden: the mind-map share of the fixture is byte-identical to the o
       const text = fs.readFileSync(out, 'utf8').replace(/<p>(?:Corresponding Source for release |UNRELEASED CANDIDATE )[^\n]*<\/p>/, '<p>SOURCE</p>');
       return crypto.createHash('sha256').update(text).digest('hex');
     };
-    // Golden values taken from origin/main 2efdaa64; re-taken in 0.37.2 when viewer.css lost its duplicate min-height (the 100dvh line now sits in an @supports block, same rendering); re-taken for the image root (A3): only the viewer script and style differ from the file built at 08e4e5a19; re-taken again for picture nesting in the viewer drag (same: only the viewer script and style differ); re-taken for the side lines of a question tree laid out sideways (only the viewer script differs).
-    assert.equal(hashOf([]), 'a39795ccdc8b718fea3ee7cd5d5c4bace456d0d5d96201652f8c7d79ffba2a44');
-    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), '5a7c1eef5e28a66c542274b97577a5502d025332f5b63df7baa627d44fd87ff3');
+    // Golden values taken from origin/main 2efdaa64; re-taken in 0.37.2 when viewer.css lost its duplicate min-height (the 100dvh line now sits in an @supports block, same rendering); re-taken for the image root (A3): only the viewer script and style differ from the file built at 08e4e5a19; re-taken again for picture nesting in the viewer drag (same: only the viewer script and style differ); re-taken when a question tree follows the map direction (only the viewer script differs); re-taken for the side lines of a question tree laid out sideways (only the viewer script differs).
+    assert.equal(hashOf([]), '65ee30789437c5a4f43368682f7c00c8f524fe7470cfce729d99c0804c795b7a');
+    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), '8568b3a538aa4f705a695fcb9673f3ff372583f19c1e90698ae56e2d7bb0107d');
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
 

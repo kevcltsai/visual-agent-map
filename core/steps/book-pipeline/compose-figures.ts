@@ -443,7 +443,7 @@ export function footnoteDefinitions(text: string): string[] {
 }
 
 /** A source mark in running text: a footnote (`[^n]`) or a number of the source list (`[4]`), not a link's words. */
-const SOURCE_MARK = /\[\^[^\]\s]+\]|\[\d{1,2}\](?![([:])/g;
+const SOURCE_MARK = /\[\^[^\]\s]+\]|(?<!\[)\[[1-9]\d?\](?![(:\]]|\[(?!\^|\d{1,2}\]))/g;
 const sourceMarks = (text: string): string[] => text.match(SOURCE_MARK) ?? [];
 
 /**
@@ -467,7 +467,7 @@ function withSourceMarks(text: string, raw: string): string {
   const lost = [...new Set(sourceMarks(cited))].filter(mark => !kept.has(mark)).join("");
   if (!lost) return text;
   // After a table or a code block a mark on the last line would break it.
-  return /(?:\||`{3,}|~{3,})\s*$/.test(text) ? `${text}\n\n${lost}` : `${text}${lost}`;
+  return /(?:\||`{3,}|~{3,})\s*$/.test(text) ? `${text}\n\n${lost}` : `${text}${text.endsWith("!") ? " " : ""}${lost}`;
 }
 
 /** The assembled chapter: the draft's own heading (when it has one), the figure's marker and the text, section by section in the draft's order; a section with no block keeps its draft text, keeping only the markers of slots no block took; a section with a block keeps, after its text, the markers of the slots in `photos` that no block took. The footnote definitions of a section a block replaced are not lost: they follow at the end (one the chapter already has stays once). */

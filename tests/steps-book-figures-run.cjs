@@ -1112,6 +1112,12 @@ test('assemble: the numbered source marks of a replaced section stay with its bl
   assert.ok(out.endsWith('短文 [1]。[4]'), out);
 });
 
+test('assemble: a mark after an exclamation mark does not become a picture, and [[12]] and [0] are not marks', () => {
+  const raw = '### A\n\nGuards[3][4] obeyed. See [[12]] and arr[0].';
+  const out = compose.assembleComposed([{ heading: 'A', raw, text: raw }], [{ section: 0, text: 'Great!', slot: 1, title: 't', body: 'b' }]);
+  assert.ok(out.endsWith('Great! [3][4]'), out);
+});
+
 test('compose schema: the text may be as long as the length asked for (an English chapter without headings, 300 words)', () => {
   const draft = 'observed '.repeat(600).trim();
   const [target] = compose.sectionTargets([{ heading: '', raw: '', text: draft }], 300, 'words');

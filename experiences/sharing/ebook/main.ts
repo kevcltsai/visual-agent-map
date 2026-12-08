@@ -19,6 +19,7 @@ import {
   buildTree,
   foldSources,
   formatChapterNumber,
+  dropRepeatedSources,
   groupLeads,
   readerBookKind,
   sameAsTitle,
@@ -416,6 +417,7 @@ export function startEbook(doc: Document): void {
     // The shared note renderer loads pictures lazily; in a paged book a picture that arrives when its page comes near
     // re-flows every page after it, so the page number jumps while the reader turns pages. Load them all at once.
     for (const img of Array.from(el.querySelectorAll("img[loading]"))) img.removeAttribute("loading");
+    if (bookKind) dropRepeatedSources(el);
     hideDuplicates(el, node, title, chapter, isChapter);
     // A short paragraph that is bold from end to end is how the notes write a heading inside a section: show it as one.
     for (const para of Array.from(el.children)) {
@@ -892,8 +894,8 @@ export function startEbook(doc: Document): void {
   const HEADING = "h1, h2, h3, h4, h5, h6, p.eb-bold-head, .eb-subtitle";
   /**
    * 圖集 and 圖解書 only: a picture whose group (picture, caption lines, text) is taller than a page is shrunk just enough for the
-   * group to fit, as long as it stays above the floor (60% of the screen width for a photo, 80% for a chart or figure; on a
-   * desktop the reading column stands for the screen). Below the floor the picture keeps its size and the text moves or splits.
+   * group to fit, as long as it stays above the floor (60% of the screen width for a photo, or of its own shown width
+   * when that is narrower, as for a portrait; 80% of the screen for a chart or figure; on a desktop the reading column stands for the screen). Below the floor the picture keeps its size and the text moves or splits.
    */
   function fitGroups(flow: HTMLElement, pageH: number): void {
     const leads = Array.from(flow.querySelectorAll<HTMLElement>("[data-eb-group]")).filter(
@@ -930,8 +932,14 @@ export function startEbook(doc: Document): void {
       // A picture held by its maximum height is narrower than its box: what is shown is the box's height at its own ratio.
       const shownW = ratio > 0 ? Math.min(box.width, box.height * ratio) : 0;
       const shownH = ratio > 0 ? shownW / ratio : 0;
-      const floor = lead.matches("p.vam-picture-paragraph, figure.eb-fig") ? PHOTO_FLOOR : FIGURE_FLOOR;
-      const width = shrunkPictureWidth(shownH, ratio, extent - pageH + 1, floor, reference);
+      const photo = lead.matches("p.vam-picture-paragraph, figure.eb-fig");
+      const width = shrunkPictureWidth(
+        shownH,
+        ratio,
+        extent - pageH + 1,
+        photo ? PHOTO_FLOOR : FIGURE_FLOOR,
+        photo ? Math.min(reference, shownW) : reference
+      );
       if (width !== null) lead.style.setProperty("--eb-pic-w", `${width}px`);
     }
   }

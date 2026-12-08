@@ -137,6 +137,21 @@ export function groupLeads(prose: HTMLElement, nextId: () => string): void {
   }
 }
 
+/** Takes away the "Source: host" line the note renderer puts under a web picture when the note itself credits the picture (in its paragraph or the next one). */
+export function dropRepeatedSources(prose: HTMLElement): void {
+  for (const para of Array.from(prose.querySelectorAll("p"))) {
+    const added = Array.from(para.children).filter(child => child.classList.contains("vam-image-source"));
+    if (!added.length) continue;
+    const lines = Array.from(para.childNodes)
+      .map(node => (added.includes(node as Element) ? "" : node.nodeName === "BR" ? "\n" : (node.textContent ?? "")))
+      .join("")
+      .split("\n");
+    const next = para.nextElementSibling;
+    if (next?.tagName === "P") lines.push(next.textContent ?? "");
+    if (lines.some(line => CREDIT_LINE.test(line.trim()))) for (const line of added) line.remove();
+  }
+}
+
 /** The smallest share of the reference width (the screen on a phone, the reading column on a desktop) a picture may be shrunk to so that its text fits its page. */
 export const PHOTO_FLOOR = 0.6;
 /** The same for a chart or a drawn figure, whose small text must stay readable. */

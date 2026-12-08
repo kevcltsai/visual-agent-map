@@ -55,7 +55,8 @@ test('the lane keys are gone from i18n.ts and every fragment has a zh and an en 
 test('architecture: ai-task-service sends model calls only through AiCalls, and no lane file reads a removed key', () => {
   const service = fs.readFileSync(path.join(root, 'core', 'ai-task-service.ts'), 'utf8');
   assert.doesNotMatch(service, /\.runTask\(/, 'AiTaskService must not call a runtime directly');
-  assert.equal((service.match(/calls\.run\(\s*step,/g) ?? []).length, 2);
+  // The task, the chart and the look-up of the fast multi-card research.
+  assert.equal((service.match(/calls\.run\(\s*step,/g) ?? []).length, 3);
   assert.doesNotMatch(service, /runtimeStepProvider\(|new StepRunner\(|finish: "caller"/);
   for (const file of ['core/ai-task-service.ts', 'core/steps/task/render.ts', 'ai/visual-guidance.ts', 'experiences/visual-map/view.ts', 'experiences/visual-map/thinking-origin.ts'])
     assert.doesNotMatch(fs.readFileSync(path.join(root, file), 'utf8'), /["`]prompt\.[a-z_]+["`]/, `${file} must not read a prompt.* i18n key`);

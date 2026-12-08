@@ -4905,10 +4905,26 @@ const EB_SNAP = `(() => { ${EB_WIN_JS} const out = [];
     if (rs.length) out.push([el.tagName, String(el.getAttribute('class') ?? ''), ...rs.map(r => [Math.round(r.left), Math.round(r.top - W.top), Math.round(r.width), Math.round(r.height)])]); }
   return out; })()`;
 const EB_SETTLED = `Array.from(document.images).every(img => img.complete)`;
+/** In-page: what a new layout changes (the painted frames so far, the book's height, the page count, the narrowed pictures). `evaluate` does not wait for a promise, so the frames are counted in the page. */
+const EB_LAYOUT = `(() => { if (window.ebFrames === undefined) { window.ebFrames = 0; const tick = () => { window.ebFrames++; requestAnimationFrame(tick); }; requestAnimationFrame(tick); }
+  return { frames: window.ebFrames, look: JSON.stringify([document.querySelector('.eb-book').scrollHeight, (document.querySelector('.eb-folio')?.textContent ?? '').trim(), Array.from(document.querySelectorAll('[style*="--eb-pic-w"]'), el => el.getAttribute('style'))]) }; })()`;
+/** Waits until every picture is in and the reader has laid the book out with them: on a busy machine its size watcher can run seconds late. */
+async function ebSettle(evaluate) {
+  for (let i = 0; i < 300 && !(await evaluate(EB_SETTLED)); i++) await EB_PAUSE(100);
+  assert.ok(await evaluate(EB_SETTLED), 'every picture has loaded');
+  let last = await evaluate(EB_LAYOUT);
+  let same = 0;
+  for (let i = 0; i < 150 && same < 3; i++) {
+    await EB_PAUSE(200);
+    const now = await evaluate(EB_LAYOUT);
+    // A look counts only when the page painted two more frames since the last one: without frames nothing can have been laid out again.
+    if (now.look !== last.look) { same = 0; last = now; } else if (now.frames >= last.frames + 2) { same++; last = now; }
+  }
+  assert.equal(same, 3, 'the layout came to rest');
+}
 async function ebSnapshot(t, name, width, height, args, payloadFile, patchHtml) {
   return bookPage(t, name, ['--ebook', ...args], width, height, async ({ evaluate, key }) => {
-    for (let i = 0; i < 40 && !(await evaluate(EB_SETTLED)); i++) await EB_PAUSE(100);
-    await EB_PAUSE(500);
+    await ebSettle(evaluate);
     const dom = await evaluate(`document.querySelector('.eb').outerHTML`);
     return { dom, pages: await ebWalk(evaluate, key, EB_SNAP) };
   }, payloadFile, patchHtml);
@@ -4939,7 +4955,7 @@ test('sharing ebook reader: a 圖集 shows its cover and next-chapter pictures w
   const look = `(() => { const fit = sel => { const el = document.querySelector(sel); if (!el) return null; const c = getComputedStyle(el); const r = el.getBoundingClientRect(); return { fit: c.objectFit, w: Math.round(r.width), h: Math.round(r.height), ar: el.naturalHeight ? +(el.naturalWidth / el.naturalHeight).toFixed(2) : null }; };
     return { cover: fit('.eb-cover-img'), next: fit('.eb-next-img'), kind: document.querySelector('.eb').dataset.ebKind ?? null }; })()`;
   const run = async (kind) => bookPage(t, `ebook-crop-${kind}`, kind === 'none' ? ['--ebook'] : ['--ebook', '--kind', kind], 375, 640, async ({ evaluate, key }) => {
-    for (let i = 0; i < 40 && !(await evaluate(EB_SETTLED)); i++) await EB_PAUSE(100);
+    await ebSettle(evaluate);
     const result = { cover: (await evaluate(look)).cover };
     result.kind = (await evaluate(look)).kind;
     result.next = null;
@@ -4974,8 +4990,7 @@ const EB_GROUP_PAGE = `(() => { ${EB_WIN_JS} const gs = {};
   return gs; })()`;
 async function ebGroups(t, name, width, height, kind) {
   return bookPage(t, name, ['--ebook', '--kind', kind], width, height, async ({ evaluate, key }) => {
-    for (let i = 0; i < 40 && !(await evaluate(EB_SETTLED)); i++) await EB_PAUSE(100);
-    await EB_PAUSE(500);
+    await ebSettle(evaluate);
     const sizes = await evaluate(EB_GROUP_SIZES);
     const perPage = await ebWalk(evaluate, key, EB_GROUP_PAGE);
     for (const group of sizes.groups) {
@@ -5018,8 +5033,7 @@ for (const [width, height] of [[375, 640], [360, 640]]) {
       const k = fig.getBoundingClientRect().width / fig.viewBox.baseVal.width; const texts = Array.from(fig.querySelectorAll('text')).map(x => { const c = getComputedStyle(x); return { cls: x.getAttribute('class'), px: +(parseFloat(c.fontSize) * k).toFixed(2), size: parseFloat(c.fontSize), stroke: c.stroke, order: c.paintOrder }; });
       return { vw: innerWidth, fig: rect(fig), chart: rect(chart), texts }; })()`;
     const run = async kind => bookPage(t, `ebook-figures-${kind}-${width}`, kind === 'none' ? ['--ebook'] : ['--ebook', '--kind', kind], width, height, async ({ evaluate }) => {
-      for (let i = 0; i < 40 && !(await evaluate(EB_SETTLED)); i++) await EB_PAUSE(100);
-      await EB_PAUSE(500);
+      await ebSettle(evaluate);
       return evaluate(probe);
     }, kindBookFile());
     const kinded = await run('figures');
@@ -5057,8 +5071,7 @@ const CHART_PROBE = `(() => { const prose = document.querySelector('.eb-book .eb
 for (const [width, height] of [[375, 640], [1280, 800]]) {
   test(`sharing ebook reader: a Mermaid chart in a kind book keeps its own width as a cap and sits in the middle, a wider one shrinks to the page, a label with a digit is as wide as it was measured; a book without a kind is as before (headless Chrome, ${width}x${height})`, async t => {
     const run = async kind => bookPage(t, `ebook-chart-${kind}-${width}`, kind === 'none' ? ['--ebook'] : ['--ebook', '--kind', kind], width, height, async ({ evaluate }) => {
-      for (let i = 0; i < 40 && !(await evaluate(EB_SETTLED)); i++) await EB_PAUSE(100);
-      await EB_PAUSE(500);
+      await ebSettle(evaluate);
       return evaluate(CHART_PROBE);
     }, kindChartFile());
     const kinded = await run('figures');
@@ -5100,8 +5113,7 @@ for (const kind of ['atlas', 'figures']) {
     const seen = [];
     for (const [width, height] of [[1280, 800], [844, 390]]) {
       const rows = await bookPage(t, `ebook-portrait-${kind}-${width}`, ['--ebook', '--kind', kind], width, height, async ({ evaluate }) => {
-        for (let i = 0; i < 40 && !(await evaluate(EB_SETTLED)); i++) await EB_PAUSE(100);
-        await EB_PAUSE(500);
+        await ebSettle(evaluate);
         return evaluate(EB_PICTURE_RATIOS);
       }, kindPortraitFile());
       if (!rows) return;
@@ -5130,8 +5142,7 @@ function kindHeadedFile() {
 }
 test('sharing ebook reader: a picture under a heading is narrowed only when the heading, the picture and its text then fit one page (headless Chrome, 1280x800)', async t => {
   const report = await bookPage(t, 'ebook-headed', ['--ebook', '--kind', 'atlas'], 1280, 800, async ({ evaluate }) => {
-    for (let i = 0; i < 40 && !(await evaluate(EB_SETTLED)); i++) await EB_PAUSE(100);
-    await EB_PAUSE(500);
+    await ebSettle(evaluate);
     return evaluate(EB_HEADED_GROUPS);
   }, kindHeadedFile());
   if (!report) return;
@@ -5162,8 +5173,7 @@ const EB_TALL_PAGES = `(() => { ${EB_WIN_JS} const out = {};
 test('sharing ebook reader: in a kind book a figure or chart taller than the page shrinks as a whole and stays whole on one page, centred; one that fits is not changed (headless Chrome, 844x390 and 375x640)', async t => {
   for (const [width, height] of [[844, 390], [375, 640]]) {
     const run = async kind => bookPage(t, `ebook-tall-${kind}-${width}`, kind === 'none' ? ['--ebook'] : ['--ebook', '--kind', kind], width, height, async ({ evaluate, key }) => {
-      for (let i = 0; i < 40 && !(await evaluate(EB_SETTLED)); i++) await EB_PAUSE(100);
-      await EB_PAUSE(500);
+      await ebSettle(evaluate);
       const sizes = await evaluate(EB_TALL);
       const pages = await ebWalk(evaluate, key, EB_TALL_PAGES);
       return { sizes, whole: ['#fig-tall', '#pele-tall', '#mmd-tall', '#pele-fits'].map(sel => pages.some(p => p[sel] && p[sel].whole)) };

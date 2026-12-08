@@ -2939,6 +2939,11 @@ export const en = {
   "share.ebook_exported_on_0": "Exported {0}",
   "share.ebook_license_label": "License",
   "share.ebook_show_tools": "Show toolbar",
+  "share.ebook_atlas_choose": "Choose one. You will be asked again at the end.",
+  "share.ebook_atlas_no_choice": "You did not choose at the start.",
+  "share.ebook_atlas_chose_0": "At the start you chose: {0}",
+  "share.ebook_atlas_same": "What would you say to someone who chose the other one?",
+  "share.ebook_atlas_changed": "You changed your answer. What made you change it?",
   "share.preview_topics_0": "{0} topics",
   "share.preview_counts_0_1_2": "{0} topics · {1} with note content · {2} images",
   "share.preview_size_0": "File size: {0}",
@@ -3780,7 +3785,7 @@ export const en = {
   "ui.book_kind_figures": "Figure book",
   "ui.book_kind_figures_desc": "Figures and short text explain together; you need both.",
   "ui.book_kind_atlas": "Picture sequence",
-  "ui.book_kind_atlas_desc": "Look at the pictures in order; the text only says where to look.",
+  "ui.book_kind_atlas_desc": "One picture opens one idea, and leaves you with a question.",
   "ui.book_start_fit_all_looking_chars_0_1":
     "The book has at most about {0} characters of text; the rest of the time is for looking. All {1} cards fit.",
   "ui.book_start_fit_all_looking_words_0_1":

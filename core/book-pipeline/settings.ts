@@ -3,6 +3,7 @@
  * frontmatter wins; a field the owner left empty takes the editorial decision saved in the root's `## 全書企劃` section.
  * Planning and writing both call this, never a private merge.
  */
+import type { CardKindRule } from "./book-kind";
 import { projectProofBody } from "./book-notes";
 import { fencedLines } from "./note-sections";
 import { MAX_IMAGE_SLOTS, stripImageLines, type ImageSlot } from "./image-slots";
@@ -54,21 +55,29 @@ export const BOOK_AUTHOR_RULES = [
  * Appended last to the author's requirements of a card that carries text in a figure book or an atlas (absent = every prompt as it was).
  * The atlas text overrides the rules above it that would not hold (a chapter that reads in full without its pictures, the earlier-ideas paragraph, the closing paragraph).
  */
-export const BOOK_KIND_AUTHOR_RULES: Readonly<Record<"figures" | "atlas", string>> = {
+export const BOOK_KIND_AUTHOR_RULES: Readonly<Record<CardKindRule, string>> = {
   figures:
     'Figure book (this overrides the rules above where they differ): this text is the researched draft; the program turns it into figures with a few sentences each. Give each planned point its own ### heading and state its facts, numbers and relations fully, as the sources give them. Never point to a picture, figure or chart by position (no "see above", "the figure below", 如下圖, 上圖, 見圖): the program may replace or drop the figures. Draw no chart or diagram in this draft (tables are fine). Write only about the subject: no sentence, remark in brackets or box about what this research found, did not find, could not open, inferred or corrected. The closing paragraph and the earlier-ideas paragraph are not needed.',
   atlas: [
-    "Picture atlas (this overrides the rules above where they differ): the pictures are already found and put in the order given in the image plan, which is final. The reader came for the idea; each picture is the way into one.",
-    "- Build the chapter from one part for each picture, in the given order, and nothing before the first part. A part is: a ### heading, the picture's marker on the next line of its own, then 4 to 7 short paragraphs of one to three sentences each.",
-    "- The heading is a claim the reader could disagree with, or the surprising thing the picture makes clear, in plain words. It is never a topic label and never the picture's name or title. When the chapter has one picture, its heading still says more than the chapter's title.",
-    "- The paragraphs start from something in the picture (a person, an act, a detail) and say who, when or where only as far as the idea needs it. Then they leave the picture: they bring the idea to something the reader knows from their own life, take the strongest objection or the place where the comparison breaks down seriously, and reach a thought the reader did not have at the start. Spend most of the words on the idea, few on describing the picture. Never tell the reader where to look (no 「看這裡」「請看」「注意畫面」「圖中可見」).",
-    "- Keep the idea whole: do not cut the argument to fit in more facts. Use everyday words, concrete people and things; explain a thinker's idea in one plain sentence instead of listing names and terms. An invented example is said to be imagined (「想像…」, \"imagine\").",
-    "- The last paragraph of each part is one bold sentence: what the part arrived at, in words worth remembering. It is a new step, not a summary of the part.",
-    "- The chapter ends with one question on a line of its own as a quote (> ), after the last part. It asks about the reader's own life or choice, follows from the chapter's idea, can be answered in more than one honest way and is not answered in the text. No other closing paragraph and no earlier-ideas paragraph.",
-    "- The parts differ in how they open and move; do not repeat one sentence pattern. Avoid the pattern 「不是…而是…」.",
-    "- Do not describe a picture beyond what its plan line says is visible. Write only about the subject: no sentence, remark in brackets or box about what this research found, did not find, could not open, inferred or corrected."
+    "Picture atlas (this overrides the rules above where they differ): the pictures are already found and put in the order given in the image plan, which is final. The reader came for the idea; the picture is the way into it. It is read on a phone in one minute and shared with a friend: the text for one picture is at most 300 characters (字) or 200 words in all, whatever larger ceiling is given above. Count before you answer and cut whole steps, not words.",
+    "- With one picture: the marker on the first line, then 5 to 7 short paragraphs of one to three sentences each, and no ### heading (the chapter's title is the claim the text thinks through). With more pictures: one such part for each picture in the given order, each part starting with a ### heading that is a claim, then the marker.",
+    "- Start from something in the picture: a person, an act, a detail, told plainly. Then leave the picture: bring the idea to a moment the reader knows from their own life, meet the one strongest objection in a sentence or two, and reach a thought the reader did not have at the start. Spend most of the words on the idea, few on the picture. Never tell the reader where to look (no 「看這裡」「請看」「注意畫面」「圖中可見」).",
+    '- Follow one idea only, to its end. At most one thinker and one historical fact in the whole text; leave out every name, year, number, law case and study the idea can stand without. Short everyday sentences, the way you would tell it to a friend. An invented example is said to be imagined (「想像…」, "imagine").',
+    "- The last paragraph of a part is one bold sentence of at most 35 characters (字) or 20 words: what it arrived at, in words worth remembering. It is a new step, not a summary.",
+    "- After it, the chapter ends with one question on a line of its own as a quote (> ): one short sentence (at most 40 characters in Chinese, 20 words in English) about the reader's own life or choice, which can be answered in more than one honest way and is not answered in the text. No other closing paragraph and no earlier-ideas paragraph, also in the book's last card.",
+    "- No tables, lists, callouts or highlights. Avoid the pattern 「不是…而是…」. Do not describe a picture beyond what its plan line says is visible. Put no source link in the running text (the sources go in the sources section). Write only about the subject: no sentence, remark in brackets or box about what this research found, did not find, could not open, inferred or corrected."
+  ].join("\n"),
+  "atlas-guide": [
+    "Opening page of a picture atlas (this overrides every rule above where they differ, also what the brief, its points and its checklist ask a preface or a chapter page to list or explain): the text stands beside the cover picture and only has to make the reader want to go on.",
+    "- 4 to 6 short paragraphs of one to three sentences each, at most 220 characters (字) or 140 words in all, whatever larger ceiling is given above: one concrete moment with people in it that holds the whole question (an imagined one is said to be imagined), told simply, up to the point where it gets uncomfortable.",
+    "- No ### heading, no list, table, callout, highlight or picture marker, no route through the sections, no definition of a concept, no mention of the sections or chapters, no source link in the running text.",
+    "- The last paragraph is one bold sentence: the line of the scene that stays with the reader."
   ].join("\n")
 };
+
+/** The question a 圖集 chapter opens with; the reader is asked again after its last section. */
+const ATLAS_CHOICE_RULE =
+  "- After the bold sentence the page ends with one quote block: a line with one short question that the whole chapter argues about and that a person can take a side on, then a list of exactly two short answers, each a side a thoughtful person could take (form: `> question`, `>`, `> - answer`, `> - answer`).";
 
 /** Appended to the author's requirements when the book's source check is "open" (the owner's per-book choice); absent otherwise, so the default prompts stay as they were. */
 export const BOOK_OPEN_SOURCES_RULE = [
@@ -134,7 +143,7 @@ export function bookAuthorRequirements(
   /** The card's chapter group (a chapter with sections whose plans have scope lines); absent = no extra block. */
   group?: AuthorGroup,
   /** The book's kind, for a card that carries text only; absent = an illustrated book (the text is exactly as it was). */
-  kind?: "figures" | "atlas"
+  kind?: CardKindRule
 ): string {
   // A run with a reading time holds the chapter to its ceiling (`cardLengthSetting`): that ceiling is the "at most" rule below, so it is not
   // listed a second time among the settings (a run without a reading time lists the owner's own setting as before).
@@ -162,7 +171,9 @@ export function bookAuthorRequirements(
     : "";
   const groupText = group ? `\n\n${authorGroupRules(group, range)}` : "";
   const settingsText = lines.length ? `\n\nWhole-book settings (follow them):\n${lines.join("\n")}` : "";
-  const kindText = kind ? `\n\n${BOOK_KIND_AUTHOR_RULES[kind]}` : "";
+  // Only a chapter page asks the choice its chapter comes back to at the end.
+  const choice = kind === "atlas-guide" && group?.self === "page" ? `\n${ATLAS_CHOICE_RULE}` : "";
+  const kindText = kind ? `\n\n${BOOK_KIND_AUTHOR_RULES[kind]}${choice}` : "";
   return `${lengthRule}${BOOK_AUTHOR_RULES}${settingsText}${book}${plan}${groupText}${kindText}`;
 }
 

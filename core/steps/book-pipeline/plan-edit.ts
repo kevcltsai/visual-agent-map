@@ -48,6 +48,8 @@ export interface PlanEditRequest extends BookStepBase {
   /** The structure changes already applied in this run, so the opening can say why the book is shaped as it is. Absent = none. */
   structureChanges?: readonly PlanEditStructureChange[];
   settings: BookSettings;
+  /** True = a picture atlas: its preface and chapter pages are short openings beside the cover, with no route and no how-to-read. */
+  atlas?: boolean;
   /** Every card of the book, in reading order. */
   cards: readonly PlanEditCard[];
 }
@@ -128,8 +130,13 @@ export const shown = (card: PlanEditCard): Rec => ({
   ...(card.pointsRange ? { pointsRange: `${card.pointsRange.min} to ${card.pointsRange.max}` } : {}),
   ...(card.locked ? { locked: true } : {})
 });
+/** The preface rule of an atlas in place of the four parts (question, concepts, route, how to read), as in its card plan. */
+const ATLAS_TEMPLATE = template.replace(
+  /^- The preface \(role intro\) covers .*$/m,
+  "- This book is a picture atlas (圖集): the preface and each chapter page is one concrete scene beside its cover picture that holds the question, and each other card thinks one idea through. Do not add a route, a list of chapters or sections, definitions or how to read the book to any card, and add no points or checklist items beyond its one idea."
+);
 const render = (request: PlanEditRequest): string =>
-  renderTemplate(template, {
+  renderTemplate(request.atlas ? ATLAS_TEMPLATE : template, {
     pointsList: request.cards.some(card => card.pointsRange)
       ? pointsTemplate.trim()
       : `${MIN_POINTS} to ${MAX_POINTS} headings`,

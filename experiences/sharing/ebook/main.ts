@@ -5,6 +5,7 @@ import type { EbookNode, EbookPayload } from "../share-ebook-format";
 import type { EbookViewerUi } from "../share-ebook-text";
 import type { ShareViewerUi } from "../share-viewer-ui";
 import { isCompactEntry } from "../share-translate-compact";
+import { renderAtlas } from "./atlas";
 import { needsSqueeze, squeezePunctuation } from "./punctuation";
 import { pageAt, paginate, type EbookPage } from "./paginate";
 import { fillDetail, fillTranslatedDetail, linkRow } from "../viewer/detail";
@@ -83,7 +84,12 @@ const FALLBACK: Record<string, string> = {
   aiTranslatedUnknown: "Translated by AI.",
   imageTextUntranslated: "Text inside images is not translated.",
   language: "Language",
-  originalText: "Original"
+  originalText: "Original",
+  atlasChoose: "Choose one. You will be asked again at the end.",
+  atlasNoChoice: "You did not choose at the start.",
+  atlasChose: "At the start you chose: {0}",
+  atlasSame: "What would you say to someone who chose the other one?",
+  atlasChanged: "You changed your answer. What made you change it?"
 };
 
 const fill = (template: string, value: string | number): string => template.replace("{0}", String(value));
@@ -420,19 +426,19 @@ export function startEbook(doc: Document): void {
     if (bookKind) dropRepeatedSources(el);
     hideDuplicates(el, node, title, chapter, isChapter);
     // A short paragraph that is bold from end to end is how the notes write a heading inside a section: show it as one.
-    for (const para of Array.from(el.children)) {
+    // (An atlas part closes with one bold sentence, and has its own layout.)
+    for (const para of bookKind === "atlas" ? [] : Array.from(el.children)) {
       const only = para.children[0];
       const text = (para.textContent ?? "").trim();
       if (para.tagName !== "P" || para.classList.contains("eb-dup") || para.children.length !== 1) continue;
       if (!/^(STRONG|B)$/.test(only.tagName) || (only.textContent ?? "").trim() !== text || !text || text.length > 40)
         continue;
-      // An atlas part closes with one bold sentence: it stays with the text before it.
-      if (bookKind === "atlas" && /[。！？.!?」”"]$/.test(text)) continue;
       para.classList.add("eb-bold-head");
       para.setAttribute("role", "heading");
       para.setAttribute("aria-level", "4");
     }
     const folds = foldSources(el);
+    if (bookKind === "atlas") return { el, folds, figures: [] };
     const figures = wrapFigures(el, chapter !== null ? stripChapterPrefix(title, chapter) : title);
     // A paragraph whose only element child is a picture takes no first-line indent (a class, since the stylesheet avoids :has);
     // nor does one with nothing in it (it has no line, so the indent would fall on the next paragraph).
@@ -467,6 +473,75 @@ export function startEbook(doc: Document): void {
       if (svg.classList.contains("pele-flowchart")) svg.style.removeProperty("margin-right");
     }
     return { el, folds, figures };
+  }
+
+  /** The 圖集: a scrolling page of its own (atlas.ts) in place of the paged book. */
+  function showAtlas(): void {
+    doc.title = bookTitle();
+    doc.documentElement.lang = langTag() || doc.documentElement.lang;
+    const closing: HTMLElement[] = [];
+    const invite = make("p", "at-invite", `${ui.invite} `);
+    const about = make("a", undefined, ui.aboutVam);
+    about.href = `${BOOK_URL}?ref=share`;
+    about.target = "_blank";
+    about.rel = "noopener noreferrer";
+    invite.append(about);
+    closing.push(invite);
+    if (isTranslated())
+      closing.push(
+        make(
+          "p",
+          undefined,
+          `${original === UNKNOWN_ORIGINAL ? ui.aiTranslatedUnknown : fill(ui.aiTranslated, nameOf(original, language))} ${ui.imageTextUntranslated}`
+        )
+      );
+    if (license) {
+      license.classList.add("is-static");
+      closing.push(license);
+    }
+    const page = renderAtlas({
+      doc,
+      make,
+      ui,
+      tree,
+      titleOf: node =>
+        node === tree.root
+          ? bookTitle()
+          : chapterTitle(node).replace(/^第\s*[0-9〇一二三四五六七八九十]+\s*章\s*[:：]?\s*(?=\S)/, ""),
+      summaryOf: node => textOf(node).summary ?? "",
+      imageOf,
+      prose: node =>
+        renderProse(node, textOf(node).title, tree.chapters.includes(node) ? chapterNumber(node) : null, true),
+      closing
+    });
+    if (multilingual) {
+      const select = make("select", "at-language");
+      select.setAttribute("aria-label", ui.language);
+      for (const code of languages) {
+        const option = make(
+          "option",
+          undefined,
+          code === original && original === UNKNOWN_ORIGINAL ? ui.originalText : (names[code] ?? nameOf(code))
+        );
+        option.value = code;
+        select.append(option);
+      }
+      select.value = language;
+      select.addEventListener("change", () => {
+        language = select.value;
+        ui = uiSets.get(language) ?? baseUi;
+        if (languageKey) storageSet(languageKey, language);
+        showAtlas();
+      });
+      page.prepend(select);
+    }
+    app.replaceChildren(page);
+  }
+  if (bookKind === "atlas") {
+    showAtlas();
+    const id = hashId();
+    if (id) doc.getElementById(id)?.scrollIntoView();
+    return;
   }
 
   // ---- the page

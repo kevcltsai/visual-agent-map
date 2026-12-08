@@ -42,7 +42,13 @@ import {
 } from "../../core/book-pipeline/ai-fix";
 import { chapterReferenceFindings, type ReferenceChapter } from "../../core/book-pipeline/chapter-references";
 import { bookStructure, type BookStructure, type CardKind } from "../../core/book-pipeline/structure";
-import { bookKindOf, kindTextCeiling, bookKindProfile, type StoredBookKind } from "../../core/book-pipeline/book-kind";
+import {
+  bookKindOf,
+  kindTextCeiling,
+  bookKindProfile,
+  type CardKindRule,
+  type StoredBookKind
+} from "../../core/book-pipeline/book-kind";
 import { compactChapters, removedChapterRefs } from "../../core/book-pipeline/consistency";
 import { directionFindings, numericFindings } from "../../core/book-pipeline/cross-checks";
 import { isBudgetExhausted } from "../../core/admission";
@@ -389,6 +395,7 @@ import {
   cardPlanFits,
   cardPlanStepFor,
   placeText,
+  ATLAS_POINTS,
   pointsLimits,
   type CardNeighbour,
   type CardPlanPlace,
@@ -731,7 +738,7 @@ export interface AuthorInput {
   /** The card's planned picture slots (from its `## Prompt`); empty when the plan has none or the Prompt has no image plan: the author then leaves no marker. */
   slots: readonly ImageSlot[];
   /** The book's kind for a card that carries text (a leaf); absent = an illustrated book or a guide card: the requirements are exactly as they were. */
-  kind?: StoredBookKind;
+  kind?: CardKindRule;
   /** The whole book's chapters with each brief's covers line (`current` marks this one); absent for an expansion. */
   chapters?: readonly { title: string; covers: string; current?: boolean }[];
   /** The card's chapter group (a chapter page or one of its sections, whose plans have scope lines); absent for every other card and for an expansion. */
@@ -3741,6 +3748,17 @@ export class BookPipelineRuns {
     const place = structure.placeOf(nodeId)?.kind;
     return place === "section" || (place === "chapter" && !structure.sectionsOf(nodeId).length) ? kind : undefined;
   }
+  /** What the planner and the author are told: the card's own kind, or the opening-page rule for the guide cards of an atlas. */
+  private ruleKindOf(
+    drive: Drive,
+    nodeId: string,
+    kind: StoredBookKind | undefined
+  ): { kind: CardKindRule } | undefined {
+    if (kind) return { kind };
+    return bookKindOf(drive.store.state.kind) === "atlas" && !this.structuralKindOf(drive, nodeId)
+      ? { kind: "atlas-guide" }
+      : undefined;
+  }
   /** The book's structure of `order` (the cards the run works on) from the parents as the drive loaded them. */
   private structureOf(drive: Drive, order: readonly string[]): BookStructure {
     return bookStructure(order, id => drive.parents.get(id), drive.rootId);
@@ -4232,6 +4250,7 @@ export class BookPipelineRuns {
     const book = parseBookPlanBody(root.raw);
     const seen = new Map<string, { prompt: string; kind: CardKind; title: string }>();
     const cards: PlanEditCard[] = [];
+    const atlas = bookKindOf(drive.store.state.kind) === "atlas";
     // The structure changes of this run that still stand: the chief editor's opening says why the book is shaped as it is.
     const edit = drive.store.state.structureEdit;
     const structureChanges =
@@ -4267,7 +4286,8 @@ export class BookPipelineRuns {
       );
       // With a length plan every card plans as many points as its size carries (the same count its own plan was asked for).
       const own = lengths?.ceilings[id];
-      if (lengths && own !== undefined)
+      if (atlas) cards[cards.length - 1].pointsRange = ATLAS_POINTS;
+      else if (lengths && own !== undefined)
         cards[cards.length - 1].pointsRange = pointsLimits(
           { n: own, unit: lengths.unit },
           structure.placeOf(id)?.kind ?? "chapter",
@@ -4280,6 +4300,7 @@ export class BookPipelineRuns {
       thread: book.thread,
       settings: effectiveSettings(root.settings, parseBookPlanDecisions(root.raw)),
       cards,
+      ...(atlas ? { atlas } : {}),
       ...(structureChanges.length ? { structureChanges } : {})
     };
     if (!planEditFits(request)) {
@@ -6404,7 +6425,7 @@ export class BookPipelineRuns {
       ...(nextChapter ? { nextChapter } : {}),
       ...(drive.extra.has(nodeId) ? { instruction: drive.extra.get(nodeId) } : {}),
       ...(ceiling ? { ceiling } : {}),
-      ...(this.structuralKindOf(drive, nodeId) ? { kind: this.structuralKindOf(drive, nodeId) } : {})
+      ...(this.ruleKindOf(drive, nodeId, this.structuralKindOf(drive, nodeId)) ?? {})
     };
     // The chapter list is the authority and is never shortened: when it alone does not fit, the step is refused here (no call is made).
     if (!cardPlanFits(request)) {
@@ -6763,7 +6784,7 @@ export class BookPipelineRuns {
           settings,
           sourceCheck: root.sourceCheck ?? "summary",
           slots: expanding ? [] : (atlas?.slots ?? slots ?? []),
-          ...(leafKind ? { kind: leafKind } : {}),
+          ...(this.ruleKindOf(drive, nodeId, leafKind) ?? {}),
           ...(chapters ? { chapters } : {}),
           ...(group ? { group } : {}),
           language: drive.config.language,

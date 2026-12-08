@@ -10,6 +10,9 @@ export type BookKind = "illustrated" | "figures" | "atlas";
 /** The kinds the root and a run store (illustrated is the absence of the key). */
 export type StoredBookKind = Exclude<BookKind, "illustrated">;
 
+/** What the planner and the author are told about a card: its kind, or `atlas-guide` for the preface and the chapter pages of a 圖集 (a short opening beside the cover). */
+export type CardKindRule = StoredBookKind | "atlas-guide";
+
 export const BOOK_KINDS: readonly BookKind[] = ["illustrated", "figures", "atlas"];
 
 export function isStoredBookKind(value: unknown): value is StoredBookKind {
@@ -46,7 +49,7 @@ export const BOOK_KIND_PROFILE: Readonly<Record<BookKind, BookKindProfile>> = {
   illustrated: { textShare: 1, pictures: "role", fewestUsable: 0, extraCalls: 0 },
   // figures: the compose call, its one re-ask and the proof model's check after each of them are 4 extra; the fallback draw call (a slot no block took) is the one the estimate already holds.
   figures: { textShare: 0.5, pictures: "point", fewestUsable: 1, extraCalls: 4 },
-  atlas: { textShare: 0.5, pictures: { plan: 6, keepMin: 1, keepMax: 3 }, fewestUsable: 1, extraCalls: 3 }
+  atlas: { textShare: 0.3, pictures: { plan: 6, keepMin: 1, keepMax: 1 }, fewestUsable: 1, extraCalls: 3 }
 };
 
 export const bookKindProfile = (kind: BookKind): BookKindProfile => BOOK_KIND_PROFILE[kind];

@@ -406,3 +406,25 @@ test('a result worked out with a number the cited card does not have is not its 
   ], () => [edit('成本', '月營收約30.2萬元', '月營收約31.2萬元', ['193.6×62×26=312,083'])]);
   assert.deepEqual((await w.go()).notChanged, [{ card: '成本', reason: 'cited' }]);
 });
+
+test('a table row with a card footnote follows that card, with the middle in the unit of its column', async () => {
+  const row = (rent, middle, gap, share) => `| 3 | 租金 [^1] | ${rent} | ${middle} | ${gap} | ${share} |`;
+  const was = row('32,000–64,000', '4.8', '32,000', '約8%–21%');
+  const go = async (next, calc, unit = '（萬元）') => {
+    const rows = footnoted(`| 排序 | 項目 | 金額（元） | 中點${unit} | 高低差（元） | 占營收 |\n|---|---|---|---|---|---|\n| 1 | 人事 | 80,000 | 8.0 | 0 | 約30% |\n| 2 | 原物料 | 60,000 | 6.0 | 0 | 約20% |\n${was}`);
+    // The card still names the old figure, as what the median gives.
+    rows[1][3] = '每月32,000–74,000元。中位數換算約6.4萬元。';
+    const w = world(rows, () => [edit('成本', was, next, calc)]);
+    const refused = (await w.go()).notChanged;
+    assert.equal(w.notes.get('成本').detail.includes(next), !refused.length);
+    return refused.map(item => item.reason);
+  };
+  const calc = ['(3.2萬+7.4萬)÷2=5.3萬', '74,000-32,000=42,000'];
+  const good = row('32,000–74,000', '5.3', '42,000', '約8%–21%');
+  assert.deepEqual(await go(good, calc), []);
+  // Counterexamples: a column without that unit, a middle the calculation does not give, and a rent the card does not have.
+  assert.deepEqual(await go(good, calc, '（元）'), ['refused']);
+  assert.deepEqual(await go(row('32,000–74,000', '5.9', '42,000', '約8%–21%'), calc), ['refused']);
+  assert.deepEqual(await go(row('32,000–74,000', '**53**', '42,000', '約8%–21%'), calc), ['refused']);
+  assert.deepEqual(await go(row('32,000–80,000', '5.6', '48,000', '約8%–21%'), ['(3.2萬+80,000)÷2=5.6萬', '80,000-32,000=48,000']), ['cited']);
+});

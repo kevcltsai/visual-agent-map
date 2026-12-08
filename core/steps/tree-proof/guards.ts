@@ -2,7 +2,7 @@
  * Two checks of a tree proofread edit that need more than the edit's own card and family: a number the user put in a summary, and a
  * number another card is the source of. Pure, no AI.
  */
-import { noteAmounts } from "../../evidence-tokens";
+import { amountsIn, noteAmounts } from "../../evidence-tokens";
 import { CALC_CONSTANTS, roundsTo } from "../../calc-check";
 import { proofBody, type NoteText } from "../research-proof/step";
 
@@ -126,7 +126,12 @@ export function leavesCited(
       const from = amounts(calc.slice(0, Math.max(at, 0))).filter(value => !CALC_CONSTANTS.includes(value));
       if (from.length && from.every(value => holds(all, value))) all.push(...amounts(calc.slice(at + 1)));
     }
-    return gone.some(value => holds(own, value)) && came.some(value => telling(value) && !holds(all, value));
+    const wrong = (value: number): boolean => came.includes(value) && telling(value) && !holds(all, value);
+    const mine = (value: number): boolean => gone.includes(value) && holds(own, value);
+    // Number by number where they stand in the same places: beside the card's figure a row has others (a middle, a share).
+    const [was, is] = [edit.old, edit.new].map(text => amountsIn(text).map(Number));
+    if (was.length === is.length) return was.some((value, at) => mine(value) && wrong(is[at]));
+    return gone.some(mine) && came.some(wrong);
   });
 }
 

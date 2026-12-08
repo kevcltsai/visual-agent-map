@@ -244,6 +244,33 @@ const SOURCE_NEXT = /^[。！？!?.]?[^\S\n]*[（(]?(?:\[\^[^\]\n]+\](?!:)|\[[^\
 const MARKS = /^(?:\[\^[^\]\n]+\](?!:)|[見见]|[來来]源|出[處处]|\b(?:see|sources?)\b|[^\p{L}\p{N}\n|[])*/iu;
 const MARK = /\[\^[^\]\n]+\](?!:)/;
 
+const cellsOf = (row: string): string[] =>
+  row
+    .trim()
+    .replace(/^\||\|$/g, "")
+    .split("|");
+/**
+ * A table row whose column has a unit in its header ("中點（萬元）"): the new numbers of that column that are one of `known` in that unit
+ * (5.3 for 53,000). Only a whole row with as many cells as the header.
+ */
+function columnNumbers(before: string, edit: Pick<TreeEdit, "old" | "new">, known: readonly number[]): number[] {
+  if (![edit.old, edit.new].every(row => /^\|[^\n]*\|$/.test(row.trim()))) return [];
+  const lines = before.split("\n").slice(0, -1);
+  let first = lines.length;
+  while (first && lines[first - 1].trim().startsWith("|")) first--;
+  const header = cellsOf(lines[first] ?? "");
+  const [was, is] = [edit.old, edit.new].map(cellsOf);
+  if (header.length !== is.length || was.length !== is.length) return [];
+  return is.flatMap((cell, at) => {
+    const unit = /[（(]\s*([百千]?[萬万億亿]|千)[元位人次杯]?\s*[）)]/.exec(header[at])?.[1];
+    const number = /^[\s*]*(\d+(?:\.\d+)?)[\s*]*$/.exec(cell)?.[1];
+    if (!unit || !number) return [];
+    return amountsIn(`${number}${unit}`).some(value => known.some(item => roundsTo(Number(value), item)))
+      ? [Number(number)]
+      : [];
+  });
+}
+
 /** `new` is `old` as it is and then sentences of their own, where the note has no more of the old sentence (`after`: the text after `old`). */
 function addsSentences(before: string, edit: Pick<TreeEdit, "old" | "new">, after: string): boolean {
   if (!edit.new.startsWith(edit.old) || !WHOLE.test(edit.old)) return false;
@@ -325,6 +352,7 @@ export function applyTreeEdit(
     // Only a number some card shows as it is: never a constant (×12, ÷30) or a rounded operand.
     verified: [
       ...verified,
+      ...columnNumbers(shown.slice(0, Math.max(at, 0)), edit, verified),
       ...amountsIn(checked.flat().join("\n"))
         .map(Number)
         .filter(value => held.includes(value))

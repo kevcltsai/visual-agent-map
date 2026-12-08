@@ -4342,6 +4342,7 @@ export const en = {
     '"{0}" mentions "{1}", but no card below covers it. To see it in detail, add a card yourself.',
   "ui.tree_proof_undone": "All undone.",
   "ui.tree_proof_undone_kept_0": "Undone. These cards were changed since, so they stay: {0}",
+  "ui.history_kept_cards_0": "Done, but these cards were changed since, so they stay as they are: {0}",
   "ui.tree_proof_undo_failed": "The undo did not work.",
   "ui.tree_proof_all": "Proofread all",
   "ui.tree_proof_all_0": "Proofread all {0}",

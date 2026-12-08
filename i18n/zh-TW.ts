@@ -4070,6 +4070,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.tree_proof_missing_0_1": "「{0}」提到「{1}」，下面沒有卡在講。想詳細看，可以自己加一張卡。",
   "ui.tree_proof_undone": "已全部復原。",
   "ui.tree_proof_undone_kept_0": "已復原。這些卡之後又改過，所以保留：{0}",
+  "ui.history_kept_cards_0": "已完成，但這些卡之後又改過，所以維持現狀：{0}",
   "ui.tree_proof_undo_failed": "復原沒有成功。",
   "ui.tree_proof_all": "全部校對",
   "ui.tree_proof_all_0": "全部校對 {0}",

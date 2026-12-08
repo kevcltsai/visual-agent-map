@@ -553,3 +553,21 @@ test('R2 L1: undo and redo of a run on a card that was locked after the run: tex
   assert.match(raw(h, h.cost), /Total cost is 48\./);
   assert.match(raw(h, h.cost), /aligned-to/);
 });
+
+test('R2 L2: Ctrl+Z and redo of a run say which cards were left as they are (one Notice naming them)', async () => {
+  const h = await tree();
+  h.reply = fixes(h);
+  await finish(h);
+  h.view.resolveMapConflict = async () => false;
+  h.view.persist = async () => {};
+  await h.repo.updateNote(h.cost.path, { detail: 'Total cost is 48. Edited later.' });
+  const start = notices.length;
+  await h.view.travel(false);
+  const told = noticesFrom(start).join('\n');
+  assert.match(told, /Kid1/, 'undo names the card it left');
+  assert.match(raw(h, h.cost), /Edited later/);
+  const next = notices.length;
+  await h.repo.updateNote(h.root.path, { detail: 'The answer is maybe.' });
+  await h.view.travel(true);
+  assert.match(noticesFrom(next).join('\n'), new RegExp(h.view.notes.get(h.root.id).title), 'redo names the card it left');
+});

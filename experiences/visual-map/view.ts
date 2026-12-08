@@ -15513,6 +15513,9 @@ export class VisualAgentMapView extends ItemView {
       await (redo ? action.redo() : action.undo());
       await this.hydrate();
       this.render();
+      // A run's step goes on without the cards that changed since: say which stay as they are.
+      const kept = (action as { skipped?: string[] }).skipped;
+      if (kept?.length) new Notice(t("ui.history_kept_cards_0", [...new Set(kept)].join(t("ui.proof_join"))));
     } catch (error) {
       if (redo) this.history.undo();
       else this.history.redo();

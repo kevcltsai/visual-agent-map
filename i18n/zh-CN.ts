@@ -4066,6 +4066,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.tree_proof_missing_0_1": "「{0}」提到「{1}」，下面没有卡在讲。想详细看，可以自己加一张卡。",
   "ui.tree_proof_undone": "已全部复原。",
   "ui.tree_proof_undone_kept_0": "已复原。这些卡之后又改过，所以保留：{0}",
+  "ui.history_kept_cards_0": "已完成，但这些卡之后又改过，所以保持现状：{0}",
   "ui.tree_proof_undo_failed": "复原没有成功。",
   "ui.tree_proof_all": "全部校对",
   "ui.tree_proof_all_0": "全部校对 {0}",

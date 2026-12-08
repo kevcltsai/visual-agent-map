@@ -492,8 +492,8 @@ export interface IntegrateChildrenStart extends WritebackHooks {
   runOnce?: RunOnceModel;
   signal?: AbortSignal;
   outputLanguage?: ContentLanguage;
-  /** Checks sources and reads the note style before anything is registered; a string is the message to show instead. */
-  prepare: (note: Note) => Promise<IntegratePrepared | string>;
+  /** Checks sources and reads the note style before anything is registered; a string is the message to show instead. `signal` ends when the run is stopped. */
+  prepare: (note: Note, signal: AbortSignal) => Promise<IntegratePrepared | string>;
   /** Runs after the status was set to running (the view reloads and redraws). */
   onStarted?: () => Promise<void>;
   buildContext: (note: Note) => Promise<TaskContext>;
@@ -1145,7 +1145,7 @@ export class TopicRuns {
         item.newFindings
       ]);
     const snapshot = noteSnapshot(note);
-    const prepared = await options.prepare(note);
+    const prepared = await options.prepare(note, signal);
     if (typeof prepared === "string") {
       fail(prepared);
       return;

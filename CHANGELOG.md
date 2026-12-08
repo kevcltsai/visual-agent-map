@@ -17,6 +17,8 @@
 - The hover preview comes back after you click a card, and still shows when the map is narrow beside an open note.
 - Researching 2 to 12 related cards together is much faster: they are looked up and written at the same time, share one set of figures, and are checked against each other at the end.
 - Researching cards together no longer hangs when two parent topics cite each other.
+- A parent researched together with a card it cites now waits for it, also while that card is still queued, so its result is saved.
+- A change you make to a map that was never proofread is still marked after you close and open the map, also on the top card.
 
 ## [0.37.2] - 2026-12-05
 

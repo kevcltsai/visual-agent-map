@@ -12,7 +12,7 @@ import {
   type TreeProofReply,
   type TreeProofRequest
 } from "../../core/steps/tree-proof/step";
-import { alignmentOf, changedCards, families, type Family, type TreeCard } from "./tree-changes";
+import { alignmentOf, changedCards, families, ownEntry, topCards, type Family, type TreeCard } from "./tree-changes";
 
 /** The most families asked at the same time. */
 export const PROOF_WAVE_LIMIT = 12;
@@ -151,6 +151,8 @@ export async function runTreeProofs(
     /** The write count of each basis card when it was read (and after the family's own writes). */
     versions: Map<string, number>;
     started: boolean;
+    /** The head as it was before the first write of this family; absent when it was not written. */
+    headBefore?: NoteText;
   }
 
   async function part(head: string, members: Part, seen: Seen): Promise<Outcome> {
@@ -230,10 +232,11 @@ export async function runTreeProofs(
     }
     for (const item of reply.missing)
       if (!result.missing.some(old => old.topic === item.topic)) result.missing.push({ card: head, ...item });
-    return apply(reply, found ?? [], cards, reads, seen);
+    return apply(head, reply, found ?? [], cards, reads, seen);
   }
 
   async function apply(
+    head: string,
     reply: TreeProofReply,
     found: readonly TreeFound[],
     cards: ReadonlyArray<{ id: string; readonly: boolean }>,
@@ -291,6 +294,7 @@ export async function runTreeProofs(
         if (wrote !== "locked") outcome = "unaligned";
         continue;
       }
+      if (id === head) seen.headBefore ??= { summary: read.summary, detail: read.detail };
       texts.set(id, note);
       lastWritten.set(id, note);
       writes.set(id, (writes.get(id) ?? 0) + 1);
@@ -306,6 +310,24 @@ export async function runTreeProofs(
     return outcome;
   }
 
+  /** A card nobody is built on keeps its own text in its `aligned-to` (as the run read or wrote it). */
+  const tops = topCards(options.cards);
+  const ownOf = (id: string, text = texts.get(id) as NoteText): string[] =>
+    tops.has(id) ? alignmentOf([{ id, ...text }]) : [];
+
+  /** What the run wrote of a head that did not come out aligned is not the user's change: its own entry follows, the rest stays. */
+  async function followHead(id: string, before: NoteText): Promise<void> {
+    const old = alignedTo.get(id);
+    const own = ownEntry(id, old);
+    if (!old || !own || own !== ownOf(id, before)[0]) return;
+    const next = [...old.filter(item => item !== own), ...ownOf(id)];
+    try {
+      if ((await ports.writeAligned(id, next)) !== "skipped") alignedTo.set(id, next);
+    } catch {
+      // It shows as changed until the next proofread.
+    }
+  }
+
   /** One family; the head takes the `aligned-to` of what its calls read only when everything it needed went well. */
   async function family(item: Family, kept: Map<string, Seen>): Promise<void> {
     const seen: Seen = { basis: new Map(), versions: new Map(), started: false };
@@ -317,7 +339,7 @@ export async function runTreeProofs(
       outcome = signal.aborted ? "stopped" : "failed";
     }
     if (outcome === "ok" && !signal.aborted) {
-      const aligned = alignmentOf([...seen.basis].map(([id, text]) => ({ id, ...text })));
+      const aligned = [...alignmentOf([...seen.basis].map(([id, text]) => ({ id, ...text }))), ...ownOf(item.head)];
       const old = alignedTo.get(item.head);
       try {
         const wrote = old?.join("\n") !== aligned.join("\n") ? await ports.writeAligned(item.head, aligned) : undefined;
@@ -330,6 +352,7 @@ export async function runTreeProofs(
         outcome = signal.aborted ? "stopped" : "failed";
       }
     }
+    if (!headAligned && seen.headBefore) await followHead(item.head, seen.headBefore);
     if (outcome !== "ok" && outcome !== "stopped" && outcome !== "unaligned")
       result.notProofread.push({ card: item.head, reason: outcome });
     if (outcome === "stopped") return;

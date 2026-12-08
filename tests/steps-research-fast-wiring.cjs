@@ -389,6 +389,23 @@ test('cited waits: only cards of the batch the plan does not order, and never a 
   assert.deepEqual(run({}, { a: ['a'] }), []);
 });
 
+test('an integration that waits for a card below and is stopped ends at once, without an AI call', async () => {
+  const h = await harness({ plan: goodPlan });
+  for (const node of h.view.map.nodes) await h.repo.updateNote(node.path, { status: 'completed', summary: 'S', detail: 'D' });
+  for (const node of h.view.map.nodes) h.view.notes.set(node.id, await h.repo.readNote(node.path, h.view.map));
+  const below = h.host.topicRuns.begin(h.kids[0].path, 'research');
+  const failed = [];
+  const run = h.view.integrateChildren(h.root, {}, '', undefined, message => failed.push(message));
+  await until(() => h.host.running.has(h.root.path)); await settled();
+  h.host.topicRuns.stop(h.root.path);
+  await run;
+  assert.equal(h.asks.length, 0);
+  assert.equal(failed.length, 1);
+  assert.equal(h.host.running.has(h.root.path), false);
+  assert.equal((await h.repo.readNote(h.root.path, h.view.map)).status, 'completed');
+  below.release();
+});
+
 test('whenIdle over a circle of three with a chart step and a slow card: only the last one goes on, the others after it', async () => {
   const runs = (await harness()).host.topicRuns, went = [];
   const handles = Object.fromEntries(['a', 'b', 'c', 'slow'].map(path => [path, runs.begin(path, 'integrateChildren')]));

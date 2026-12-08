@@ -80,7 +80,7 @@ test('view: researched cards are aligned by markAligned, then a leaf edit marks 
   const h = await researched();
   assert.deepEqual(sets(h), none, 'no aligned-to yet (an old map): nothing judged');
   await h.view.markAligned([h.root.id, h.other.id]);
-  assert.ok((await h.repo.readNote(h.root.path, h.view.map)).alignedTo.length === 2);
+  assert.equal((await h.repo.readNote(h.root.path, h.view.map)).alignedTo.length, 3, 'two lower cards and its own text');
   await sync(h);
   assert.deepEqual(sets(h), none);
   await h.repo.updateNote(h.kids[0].path, { detail: 'D-edited' });
@@ -119,6 +119,45 @@ test('view: opening an old map writes no file and marks nothing; the baseline ma
   assert.deepEqual(sets(h), { changed: [h.kids[1].id], affected: [h.root.id] });
   assert.deepEqual([...h.contents].filter(([file, text]) => before.get(file) !== text && edited.get(file) !== text), []);
   for (const [file, text] of h.contents) assert.ok(!text.includes('aligned-to'), file);
+});
+
+test('view: an edit on a map that was never proofread is still known after closing and opening it, also on the root; proofreading clears it', async () => {
+  const h = await researched();
+  const device = new Map();
+  h.app.loadLocalStorage = key => (device.has(key) ? JSON.parse(device.get(key)) : null);
+  h.app.saveLocalStorage = (key, value) => { value === null ? device.delete(key) : device.set(key, JSON.stringify(value)); };
+  const open = async () => { h.view.alignBaseline = null; h.view.treeChangeCache = null; await sync(h); h.view.takeAlignBaseline(h.view.map); };
+  const files = new Map(h.contents);
+  await open();
+  assert.deepEqual([...h.contents], [...files], 'opening writes no note');
+  await h.repo.updateNote(h.kids[1].path, { detail: 'D-edited' });
+  await open();
+  assert.deepEqual(sets(h), { changed: [h.kids[1].id], affected: [h.root.id] });
+  await h.repo.updateNote(h.root.path, { detail: 'D-mine' });
+  await open(); await open();
+  assert.deepEqual(sets(h), { changed: [h.root.id, h.kids[1].id].sort(), affected: [] }, 'the root has nobody above it');
+  // A note that cannot be read on one open: what was saved stays.
+  const kept = JSON.stringify([...device]);
+  h.view.alignBaseline = null; h.view.notes.delete(h.kids[1].id); h.view.takeAlignBaseline(h.view.map);
+  assert.equal(JSON.stringify([...device]), kept);
+  await open();
+  assert.deepEqual(sets(h).changed, [h.root.id, h.kids[1].id].sort());
+  await h.view.markAligned([h.root.id]);
+  await open();
+  assert.deepEqual(sets(h), none);
+  // A list stored before the root kept its own text: the root is judged from the first open on.
+  await h.repo.writeAlignedTo(h.root.path, (await h.repo.readNote(h.root.path, h.view.map)).alignedTo.filter(item => !item.startsWith(h.root.id)));
+  await open();
+  assert.deepEqual(sets(h), none);
+  await h.repo.updateNote(h.root.path, { detail: 'D-again' });
+  await open();
+  assert.deepEqual(sets(h), { changed: [h.root.id], affected: [] });
+  // Anything else in the slot counts as none, and a device that keeps nothing still marks the edits of this session.
+  for (const key of device.keys()) device.set(key, '{"x":5,"y":["no"]}');
+  await open();
+  h.app.loadLocalStorage = () => { throw new Error('no storage'); };
+  await open();
+  assert.deepEqual(sets(h), none);
 });
 
 test('view: writeAlignedTo skips locked, busy and AI cards and an unchanged value; markAligned never throws', async () => {

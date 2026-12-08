@@ -553,7 +553,16 @@ import {
   type IntegrationDepth,
   type PlanNode
 } from "./subtree-plan";
-import { affectedCards, alignmentOf, baselineOf, changedCards, treeCardsOf } from "./tree-changes";
+import {
+  affectedCards,
+  alignmentOf,
+  baselineOf,
+  changedCards,
+  joinBaseline,
+  savedBaseline,
+  topCards,
+  treeCardsOf
+} from "./tree-changes";
 import {
   errorNotice,
   actionNotice,
@@ -1712,7 +1721,7 @@ export class VisualAgentMapView extends ItemView {
   }
   /** "Apply this whole conversation automatically" is on: the next chain the user starts (or resumes) is an auto-apply chain. */
   private chatAutoApply = false;
-  /** What an old map's cards (no `aligned-to` stored) looked like when the map was opened; nothing of it is written. Taken once per map open. */
+  /** What an old map's cards (no `aligned-to` stored) looked like when the map was first opened on this device; no note is written. Taken once per map open. */
   private alignBaseline: { key: string; of: Map<string, string[]> } | null = null;
   private treeChangeCache: { key: string; value: { changed: Set<string>; affected: Set<string> } } | null = null;
   private readonly noteSerials = new WeakMap<Note, number>();
@@ -26281,12 +26290,37 @@ export class VisualAgentMapView extends ItemView {
     return text ? [text] : [];
   }
   /** The map's nodes as the subtree plan reads them (title and summary from the note; a note not loaded counts as not researched). */
-  /** Once per map open: the `aligned-to` an old map's cards would store now (kept in memory, never written). */
+  /**
+   * Once per map open: the `aligned-to` an old map's cards would store now. No note is written; it is kept on this device, so an edit
+   * is still known after the map is closed and opened again.
+   */
   private takeAlignBaseline(map: MapDocument | null): void {
     const key = `${this.path}|${map?.id}`;
     if (!map || this.alignBaseline?.key === key) return;
     this.alignBaseline = { key, of: new Map() };
-    this.alignBaseline.of = baselineOf(this.treeCardList());
+    const cards = this.treeCardList();
+    const storage = this.app as {
+      loadLocalStorage?(key: string): unknown;
+      saveLocalStorage?(key: string, data: unknown): void;
+    };
+    const slot = `vam-align-baseline:${map.id}`;
+    const fresh = baselineOf(cards);
+    this.alignBaseline.of = fresh;
+    try {
+      const saved = savedBaseline(storage.loadLocalStorage?.(slot));
+      const of = joinBaseline(saved, fresh);
+      this.alignBaseline.of = of;
+      const next = cards.flatMap(card => {
+        // A note that could not be read now: what was saved stays as it is, and nothing is saved that was taken without it.
+        const partly = [card.id, ...card.basisIds].some(id => !this.notes.has(id));
+        const list = (partly ? saved : of).get(card.id);
+        return list?.length ? [[card.id, list] as const] : [];
+      });
+      if (JSON.stringify(next) !== JSON.stringify([...saved]))
+        storage.saveLocalStorage?.(slot, next.length ? Object.fromEntries(next) : null);
+    } catch {
+      // Not kept on this device: the marks last until the map is closed.
+    }
   }
   private treeCardList(): ReturnType<typeof treeCardsOf> {
     return treeCardsOf(this.subtreePlanNodes(), this.basisRelations(), this.notes, this.alignBaseline?.of);
@@ -26367,7 +26401,12 @@ export class VisualAgentMapView extends ItemView {
           if (note && note.status !== "idea" && note.status !== "error")
             seen.push({ id: basisId, summary: note.summary, detail: note.detail });
         }
-        if ((await this.writeAlignedTo(id, alignmentOf(seen))) === "written") wrote = true;
+        const aligned = alignmentOf(seen);
+        if (seen.length && topCards(this.treeCardList()).has(id)) {
+          const { summary, detail } = await this.plugin.repo.readNote(own.path, map);
+          aligned.push(...alignmentOf([{ id, summary, detail }]));
+        }
+        if ((await this.writeAlignedTo(id, aligned)) === "written") wrote = true;
       }
       if (wrote && !this.closed && this.map === map) this.render();
     } catch {
@@ -26543,15 +26582,16 @@ export class VisualAgentMapView extends ItemView {
       signal: options?.signal,
       outputLanguage: options?.outputLanguage,
       steer: options?.steer,
-      prepare: async note => {
+      prepare: async (note, runSignal) => {
         if (!children.length && !selectedSources.some(group => group.documents.length))
           return t("ui.choose_another_note_source_first");
         // Children still being researched write back after this read and would fail the sources check: wait for them.
         await this.plugin.topicRuns.whenIdle(
           read.map(child => child.path),
-          options?.signal,
+          runSignal,
           node.path
         );
+        if (runSignal.aborted) return t("ui.research_stopped_existing_content_was_preserved");
         childSources = await readSources(true);
         const sourceSnapshot = documentsSnapshot(childSources.documents);
         if (!children.length && !selectedSources.some(group => group.documents.length))

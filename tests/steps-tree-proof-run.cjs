@@ -100,7 +100,7 @@ test('the 7 card example: cost 48, revenue 40.5, the root flips; the staff card 
   assert.deepEqual(out.notChanged.concat(out.notProofread, out.missing), []);
   // Each head takes the alignment of what its call read plus what the run wrote.
   const aligned = new Map(w.log.aligned);
-  assert.deepEqual(aligned.get('R'), alignOf(w, 'C', 'V'));
+  assert.deepEqual(aligned.get('R'), [...alignOf(w, 'C', 'V'), ...alignOf(w, 'R')], 'nobody is built on R: its own text is in its list');
   assert.deepEqual(aligned.get('C'), alignOf(w, 'a', 'b'));
   assert.deepEqual(aligned.get('V'), alignOf(w, 'd', 'p'));
   assert.deepEqual([...aligned.keys()].sort(), ['C', 'R', 'V']);
@@ -260,7 +260,7 @@ test('too long: the lower cards go in halves, each with the head; one lower card
   assert.deepEqual(w.log.asked.map(item => item.cards.map(card => card.id).join('')), ['Rabcd', 'Rab', 'Rcd']);
   assert.equal(out.calls, 2, 'a request over the limit is no call');
   assert.deepEqual(out.notProofread, []);
-  assert.deepEqual(w.log.aligned.map(([id, value]) => [id, value.length]), [['R', 4]]);
+  assert.deepEqual(w.log.aligned.map(([id, value]) => [id, value.length]), [['R', 5]], 'the four lower cards and its own text');
   const single = world(rows.slice(0, 2), () => { throw tooLong(); });
   const result = await go(single);
   assert.deepEqual(plain(result.notProofread), [{ card: 'R', reason: 'too long' }]);
@@ -338,7 +338,7 @@ test('a source that another family of the same wave writes during the call: its 
     if (nth === 1) { aAsked(); await gate; }
     return empty;
   }, { onAligned: () => {} });
-  const before = alignOf(w, 'k', 'z');
+  const before = [...alignOf(w, 'k', 'z'), ...alignOf(w, 'A')];
   const promise = go(w);
   await settle();
   releaseA();
@@ -346,7 +346,7 @@ test('a source that another family of the same wave writes during the call: its 
   const aligned = w.log.aligned.filter(([id]) => id === 'A');
   assert.deepEqual(aligned[0][1], before, 'the first one is from the text the call read, not from a re-read');
   assert.equal(w.log.asked.filter(item => item.head === 'A').length, 2, 'once more, and once only');
-  assert.deepEqual(aligned[1][1], alignOf(w, 'k', 'z'));
+  assert.deepEqual(aligned[1][1], [...alignOf(w, 'k', 'z'), ...alignOf(w, 'A')]);
   assert.notDeepEqual(aligned[0][1], aligned[1][1]);
   assert.equal(out.calls, 3);
 });
@@ -389,4 +389,24 @@ test('a knowledge tree is asked as a knowledge tree and its root is no answer', 
   assert.equal(w.log.asked[0].kind, 'knowledge');
   assert.deepEqual(out.answerChanged, []);
   assert.deepEqual(w.log.writes, ['R']);
+});
+
+test('a root the user changed is sent as changed; what the run itself writes to a root that stays out of step is not the user\'s change', async () => {
+  const rows = [['R', null, [], 'Rent is 12萬. Total is 30萬.'], ['a', 'R', [], 'Rent is 10萬 a month.']];
+  const now = w => w.cards.map(card => ({ ...card, ...w.notes.get(card.id), alignedTo: new Map(w.log.aligned).get(card.id) ?? card.alignedTo }));
+  const seen = w => { w.cards[0].alignedTo = [...alignOf(w, 'a'), ...alignOf(w, 'R')]; return w; };
+  // One edit of R goes in, the other is refused: R is not aligned.
+  const half = () => ({ ...empty, edits: [edit('R', 'Rent is 12萬.', 'Rent is 10萬.'), edit('R', 'Total is 30萬.', 'Total is 99萬.')] });
+  const calm = seen(world(rows, half));
+  await go(calm);
+  assert.equal(calm.log.asked[0].cards[0].changed, false);
+  assert.equal(calm.notes.get('R').detail, 'Rent is 10萬. Total is 30萬.');
+  assert.equal(tc.changedCards(now(calm)).has('R'), false, 'the run wrote it, not the user');
+  const edited = seen(world(rows, half));
+  const text = 'Rent is 12萬. Total is 30萬. Mine.';
+  edited.notes.get('R').detail = text; edited.cards[0].detail = text;
+  await go(edited);
+  assert.equal(edited.log.asked[0].cards[0].changed, true);
+  assert.equal(edited.log.aligned.length, 0);
+  assert.equal(tc.changedCards(now(edited)).has('R'), true, 'the user\'s change still counts');
 });

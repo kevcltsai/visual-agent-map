@@ -101,3 +101,27 @@ test('citedOutlineText: a tree of two levels still lists its topics with the unr
   assert.equal(M.citedOutlineText(nodes, [], 'Q'), '', 'a card that cites nothing has no outline');
   function cites2() { return [link('derives_from', 'Q', 'D'), link('derives_from', 'Q', 'C')]; }
 });
+
+test('rollup order with a rewritable set: an answered card is never rewritten upward on its own; a card without an answer still is', () => {
+  const nodes = world({ a1: true, a2: true, b1: true }).map(n => (['Q', 'A', 'B'].includes(n.id) ? { ...n, researched: true } : n));
+  assert.deepEqual(plain(M.rollupOrder(nodes, cites, 'Q', new Set(['b1']), new Set())), [], 'B and Q have answers: nothing is rewritten');
+  assert.deepEqual(plain(M.rollupOrder(nodes, cites, 'Q', new Set(['b1']), new Set(['Q']))), ['Q'], 'the one the user asked to redo');
+  assert.deepEqual(plain(M.rollupOrder(nodes, cites, 'Q', new Set(['b1']))), ['B', 'Q'], 'no set given: the old behaviour');
+  const fresh = world({ b1: true });
+  assert.deepEqual(plain(M.rollupOrder(fresh, cites, 'Q', new Set(['b1']), new Set())), ['B', 'Q'], 'first research goes to the top');
+});
+
+test('support lines: only when the saved note holds the value, never between a card and one above or below it, never twice on a pair', () => {
+  const S = loadSource(`export * from "./experiences/visual-map/support-lines";`);
+  const parents = { a: null, b: null, c: 'a', d: null };
+  const call = (uses, texts, relations = []) => plain(S.supportLinesFor({ uses, savedText: id => texts[id], parentOf: id => parents[id] ?? null, relations, describe: name => `uses ${name}` }));
+  const use = (from, to, value = '42') => ({ from, to, name: 'Fig', value });
+  assert.deepEqual(call([use('a', 'b')], { b: 'rent  is\n42 a month' }), [{ kind: 'supports', from: 'a', to: 'b', description: 'uses Fig' }]);
+  assert.deepEqual(call([use('a', 'b')], { b: 'rent is 41' }), [], 'the value is not in the note');
+  assert.deepEqual(call([use('a', 'b')], { b: 'rent is 142, 1.42, 1,42 or 420' }), [], 'part of another number is not the value');
+  assert.deepEqual(call([use('a', 'b')], {}), [], 'no saved note');
+  assert.deepEqual(call([use('a', 'c')], { c: '42' }), [], 'c is below a');
+  assert.deepEqual(call([use('c', 'a')], { a: '42' }), [], 'a is above c');
+  assert.deepEqual(call([use('a', 'b')], { b: '42' }, [{ kind: 'related', from: 'b', to: 'a' }]), [], 'the pair has a line');
+  assert.equal(call([use('a', 'd'), { ...use('a', 'd'), name: 'Other' }, use('d', 'a')], { d: '42', a: '42' }).length, 1, 'one line per pair');
+});

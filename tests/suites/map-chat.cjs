@@ -7799,7 +7799,7 @@ integrationTest('map chat records: A4 records failed, stopped, resent turns and 
   assert.equal(ends[1].error.text.length > 0, true); assert.match(ends[1].error.technical, /model exploded/);
   assert.equal(ends[0].raw, JSON.stringify({ reply: 'Renamed.', actions: [{ kind: 'rename_topic', nodeId: h.ids.a, title: 'Body clock' }], rejected: [] }));
   assert.equal(ends[4].reply, 'second try'); assert.equal(ends[4].raw, JSON.stringify({ reply: 'second try', actions: [], rejected: [] }));
-  const start = lines.find(l => l.type === 'turn_start'); eq(start.request.step, { id: 'map-chat', version: 45 }); assert.equal(start.request.model, 'claude:sonnet');
+  const start = lines.find(l => l.type === 'turn_start'); eq(start.request.step, { id: 'map-chat', version: 46 }); assert.equal(start.request.model, 'claude:sonnet');
   assert.equal(JSON.stringify(lines).includes('Sleep needs'), false, 'no note text outside the context');
   assert.equal(lines.every(l => l.v === 1), true);
   assert.equal(allRecordFiles(h).every(p => p.startsWith(`${ROOT_A}/Chats/records/`)), true, 'only under the map\'s Chats/records');
@@ -11980,7 +11980,7 @@ integrationTest('final question: a brief with "## " headings of its own is kept 
   assert.equal(synth[1].prompt, headedBrief);
   assert.equal((await h.repo.readNote(node.path)).prompt, headedBrief, 'the answer was written and the brief is still whole');
 });
-integrationTest('final question (owner flow): message 1 builds the final card and two trees, researches the leaves, then the chain integrates both trees and writes the final card last; message 2 changes the premise and the final card is rewritten with it', async () => {
+integrationTest('final question (owner flow): message 1 builds the final card and two trees, researches the leaves, then the chain integrates both trees and writes the final card last; message 2 changes the premise and only the final card is rewritten with it (the answered parents are not)', async () => {
   const h = await harness({ empty: true }); await h.view.hydrate(); const chat = h.open(); const spy = chainSpy(chat); const runs = researchStub(h); const synth = finalFlow(h);
   const final = { ...addRoot('q', 'Which district should the cafe open in?'), topicKind: 'conclusion', question: 'Budget 1M, near an MRT station. Choose by rent per ping.' };
   chainReplies(h, say('Built the question and two trees.', [final, addRoot('a', 'Cost tree'), addRoot('a1', 'Rent', 'new:a'), addRoot('a2', 'Staff', 'new:a'), addRoot('b', 'Area tree'), addRoot('b1', 'Daan', 'new:b'), researchAct({ nodeIds: ['new:a1', 'new:a2', 'new:b1'] })], ''));
@@ -12008,14 +12008,15 @@ integrationTest('final question (owner flow): message 1 builds the final card an
   await until(() => chat.pendingPlan() !== null); assert.equal(chat.pendingPlan().state, 'pending', 'the second message holds the brief for the plan: the conversation has an earlier turn');
   assert.equal(planCard(h).length, 1, 'message 2: exactly one plan');
   const planText = visibleText(planCard(h)[0]);
-  for (const title of ['Cost tree', 'Area tree', 'Which district should the cafe open in?']) assert.match(planText, new RegExp('Integrate again: .*' + title), 'the plan lists ' + title);
+  // The two trees' top cards already have an answer: they are not rewritten on their own. Only the final card, whose brief the user changed, is redone.
+  assert.match(planText, /Integrate again: Which district should the cafe open in\?/, 'the plan lists the final card'); assert.doesNotMatch(planText, /Integrate again: .*(Cost tree|Area tree)/, 'answered upper cards are not listed');
   planButton(h, 'apply').click();
   await until(() => runs.length === 2); eq([...runs[1].ids].sort(), [...leafIds].sort(), 'all three leaves are researched again');
   for (const id of runs[1].ids) await h.repo.updateNote(h.view.map.nodes.find(n => n.id === id).path, { detail: `researched again ${id}`, status: 'completed' });
   await h.view.hydrate(); settleRun(runs[1]);
-  await until(() => h.view.chatChain === null && synth.length === 6 && !chat.isBusy && !h.view.chatApplying);
-  eq(synth.slice(3).map(s => s.id), [ids['Cost tree'], ids['Area tree'], finalId], 'parent, parent, final card');
-  assert.match(synth[5].prompt, /Budget 2M/); assert.doesNotMatch(synth[5].prompt, /Budget 1M/);
+  await until(() => h.view.chatChain === null && synth.length === 4 && !chat.isBusy && !h.view.chatApplying);
+  eq(synth.slice(3).map(s => s.id), [finalId], 'only the final card: the parents keep their answers');
+  assert.match(synth[3].prompt, /Budget 2M/); assert.doesNotMatch(synth[3].prompt, /Budget 1M/);
   assert.equal(h.control.requests.length, 2, 'two messages, two requests');
   assert.equal(h.plugin.activeTasks.size, 0, 'nothing left running');
 });
@@ -12064,10 +12065,11 @@ integrationTest('final question (research once): the answer is still "To check" 
   // A later message: the final card already exists, so it is not one this chain created.
   chainReplies(h, say('Researching again.', [researchAct({ nodeIds: leaves })], ''), againReply(ids), againReply(ids));
   h.type('Research them again.'); await h.view.sendMapChat();
-  await until(() => chat.pendingPlan() !== null); planButton(h, 'apply').click();
+  // The cards above already have an answer: the plan (it still starts the research) does not offer to integrate them again.
+  await until(() => chat.pendingPlan() !== null); assert.doesNotMatch(visibleText(planCard(h)[0]), /Integrate again/); planButton(h, 'apply').click();
   await until(() => runs.length === 2); await settleLeaves(); const before = synth.length; settleRun(runs[1]);
-  await until(() => h.view.chatChain === null && synth.length >= before + 3 && !chat.isBusy && !h.view.chatApplying);
-  assert.match(JSON.stringify(h.control.requests.at(-1)), /finalCheckNote/, 'the check round ran in message 2');
+  await until(() => h.view.chatChain === null && !chat.isBusy && !h.view.chatApplying);
+  eq(synth.length, before, 'message 2: no card above is integrated again');
   assert.equal(runs.length, 2, 'message 2: one research batch'); assert.equal(chat.pendingPlan()?.state === 'pending', false, 'no plan waits');
   assert.equal(h.plugin.activeTasks.size, 0, 'nothing left running');
 });
@@ -12287,6 +12289,17 @@ integrationTest('roll-up consent: a card on an applied plan is integrated again,
   eq(writtenTitles(w.synth), ['Body', 'Sleep'], 'the two listed cards, the final question last; Mind was not written');
   eq([...run.rollupAllowed].sort(), [w.h.ids.a, w.h.ids.root].sort(), 'the relation widened nothing');
 });
+integrationTest('no automatic upward rewrite: researching a leaf again leaves the upper cards with an answer alone: no plan card, no AI call, no write, and the chain ends', async () => {
+  const w = await rollupWorld(); const path = id => w.h.view.map.nodes.find(n => n.id === id).path;
+  for (const id of [w.h.ids.a, w.h.ids.root]) await w.h.repo.updateNote(path(id), { detail: 'old answer', status: 'completed' }); await w.h.view.hydrate();
+  const before = ['a', 'root'].map(k => w.h.view.notes.get(w.h.ids[k]).detail);
+  chainReplies(w.h, say('Researching REM.', [researchAct({ nodeIds: [w.h.ids.c] })], ''));
+  w.h.type('Research REM'); await w.h.view.sendMapChat(); await until(() => w.runs.length === 1);
+  assert.equal(planCard(w.h).length, 0, 'no plan card asks to integrate again');
+  await w.finish(w.runs[0]); await until(() => w.h.view.chatChain === null && !w.chat.isBusy);
+  eq(w.synth, [], 'nothing was integrated'); eq(['a', 'root'].map(k => w.h.view.notes.get(w.h.ids[k]).detail), before, 'the upper cards were not written');
+  assert.equal(w.h.control.requests.length, 1, 'one request: no extra round for a rewrite');
+});
 integrationTest('roll-up usage notice: each distinct model of the roll-up is asked once, and the cards of a declined model are skipped (through the view)', async () => {
   const w = await rollupWorld();
   // Body keeps its own model, the other cards the selected one.
@@ -12306,14 +12319,14 @@ integrationTest('roll-up consent: Stop after Apply writes nothing later', async 
   await w.finish(w.runs[0]); await tick(); await tick();
   eq(w.synth, [], 'nothing written after the Stop'); assert.equal(w.h.view.chatChain, null);
 });
-integrationTest('roll-up consent: a link the reply itself adds counts for the prediction, so the card it makes part of the roll-up is on the plan and is written after Apply', async () => {
+integrationTest('roll-up consent: a link the reply itself adds counts for the prediction, so a card without an answer it makes part of the roll-up is on the plan and is written after Apply; an answered one is not', async () => {
   const w = await rollupWorld();
   chainReplies(w.h, say('Researching REM and linking it.', [researchAct({ nodeIds: [w.h.ids.c] }), { kind: 'add_relation', fromId: w.h.ids.c, toId: w.h.ids.b, relationKind: 'supports' }], ''));
   w.h.type('Research REM'); await w.h.view.sendMapChat(); await until(() => w.chat.pendingPlan() !== null);
-  assert.match(visibleText(planCard(w.h)[0]), /Integrate again: Body, Mind, Sleep/);
+  assert.match(visibleText(planCard(w.h)[0]), /Integrate again: Body, Sleep/); assert.doesNotMatch(visibleText(planCard(w.h)[0]), /Integrate again: .*Mind/);
   planButton(w.h, 'apply').click(); await until(() => w.runs.length === 1);
-  await w.finish(w.runs[0]); await until(() => w.h.view.chatChain === null && w.synth.length >= 3);
-  eq(writtenTitles(w.synth), ['Body', 'Mind', 'Sleep']);
+  await w.finish(w.runs[0]); await until(() => w.h.view.chatChain === null && w.synth.length >= 2);
+  eq(writtenTitles(w.synth), ['Body', 'Sleep'], 'Mind already has an answer: the link it gains does not rewrite it');
 });
 
 // ---- the typed-message brief: every condition that keeps read text from becoming the brief (buildChatRequest, called as sendMapChat does) ----

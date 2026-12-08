@@ -872,6 +872,7 @@ import type { ResearchObserver, ResearchSteer } from "../../ai/research-observer
 import { TopicChatSteers } from "./topic-chat-steer";
 import { TopicChatRun, type TopicChatEntry, type TopicChatRunPorts } from "./topic-chat-run";
 import type { ResearchProgress } from "./research-progress";
+import { supportLinesFor } from "./support-lines";
 import { ResearchFlow, type CardWatch, type CrossPorts, type StagedParent } from "./research-flow";
 import { researchImageLine, researchProofLine } from "./research-proof-lines";
 import type { ResearchImageOutcome } from "../../core/steps/research-image/outcome";
@@ -25272,6 +25273,8 @@ export class VisualAgentMapView extends ItemView {
             }),
             () => {
               const state = this.plugin.expansionBatches.get(key);
+              if (state && state.status !== "running" && !reported)
+                this.queueSupportLines(session, batchMap, batchPaths);
               if (state && state.status !== "running") endSession();
               if (state && state.status !== "running" && !reported) {
                 reported = true;
@@ -25339,6 +25342,46 @@ export class VisualAgentMapView extends ItemView {
     } catch (error) {
       errorNotice(error);
     }
+  }
+  /**
+   * After a planned batch: a `supports` line (A -> B, "uses the figure X") for every figure B needed from A that B's saved note really
+   * holds (see support-lines.ts). One map change, so one undo step for the batch. No AI call; a tree without a plan adds none.
+   * The session is read now, before it ends; the notes are read after.
+   */
+  private queueSupportLines(
+    session: ResearchPlanSession | undefined,
+    batchMap: { path: string; id: string },
+    paths: ReadonlyMap<string, string>
+  ): void {
+    const uses = session?.neededFigures() ?? [];
+    if (!uses.length) return;
+    void (async () => {
+      const texts = new Map<string, string | undefined>();
+      for (const id of new Set(uses.map(use => use.to))) {
+        const path = paths.get(id);
+        const note = path
+          ? await this.plugin.repo.readNote(path, this.map ?? undefined).catch(() => undefined)
+          : undefined;
+        texts.set(id, note && [note.summary, note.detailLead ?? "", note.detail].join("\n"));
+      }
+      // Another map is on the screen now: nothing is added to it.
+      if (this.closed || !this.map || this.path !== batchMap.path || this.map.id !== batchMap.id) return;
+      const present = new Set(this.map.nodes.map(node => node.id));
+      const parents = new Map(this.map.nodes.map(node => [node.id, node.parentId ?? null]));
+      const lines = supportLinesFor({
+        uses: uses.filter(use => present.has(use.from) && present.has(use.to)),
+        savedText: id => texts.get(id),
+        parentOf: id => parents.get(id) ?? null,
+        relations: this.map.topicRelations ?? [],
+        describe: name => t("ui.support_uses_figure_0", name)
+      });
+      if (!lines.length) return;
+      await this.mapChange(map => {
+        const list = [...(map.topicRelations ?? [])];
+        for (const line of lines) if (relationAllowed(list, line)) list.push(line);
+        setTopicRelations(map, list);
+      }, false);
+    })().catch(error => console.error("Visual Agent Map support lines", error));
   }
   /** Counts that cannot be misread: succeeded of total, failures, optional current topic and stopped marker. */
   private batchProgressLabel(counts: string, batch: ExpansionBatchState, current?: string): string {
@@ -25924,6 +25967,14 @@ export class VisualAgentMapView extends ItemView {
     }
     return otherwise;
   }
+  /**
+   * The cards that already have an answer and may still be rewritten by the chat's roll-up: only what this chain made and what the user
+   * agreed to redo. One judgement for the facts, the plan and the listed rewrites; no answer is rewritten upward on its own.
+   */
+  private chatRewritable(extra: Iterable<string> = []): Set<string> {
+    const run = this.chatChain;
+    return new Set([...(run?.createdIds ?? []), ...(run?.rollupAllowed ?? []), ...extra]);
+  }
   /** The final questions of the map this chain works on (see MapChatChainPorts.finalFacts); null when there is none. */
   private chatFinalFacts(input: {
     researched: ReadonlySet<string>;
@@ -25934,6 +25985,7 @@ export class VisualAgentMapView extends ItemView {
     const nodes = this.subtreePlanNodes();
     const relations = this.basisRelations();
     const questions = new Map(this.chatFinalQuestions().map(question => [question.id, question]));
+    const rewritable = this.chatRewritable(input.created);
     let active = false;
     let due = false;
     let leaves = false;
@@ -25947,7 +25999,7 @@ export class VisualAgentMapView extends ItemView {
       )
         continue;
       active = true;
-      due = due || rollupOrder(nodes, relations, id, input.researched).length > 0;
+      due = due || rollupOrder(nodes, relations, id, input.researched, rewritable).length > 0;
       leaves = leaves || question.unresearched.length > 0;
     }
     return active ? { due, leaves } : null;
@@ -25958,8 +26010,10 @@ export class VisualAgentMapView extends ItemView {
     const relations = this.basisRelations();
     const finals = this.chatFinalQuestions().map(question => question.id);
     const ids: string[] = [];
+    const rewritable = this.chatRewritable();
     for (const id of finals)
-      for (const other of rollupOrder(nodes, relations, id, changed)) if (!ids.includes(other)) ids.push(other);
+      for (const other of rollupOrder(nodes, relations, id, changed, rewritable))
+        if (!ids.includes(other)) ids.push(other);
     return {
       cards: ids.map(id => ({ id, title: this.notes.get(id)?.title ?? id })),
       finals: finals.filter(id => ids.includes(id))
@@ -26016,13 +26070,19 @@ export class VisualAgentMapView extends ItemView {
     ];
     const changed = new Set([...run.researched, ...targets]);
     const out: string[] = [];
+    // An answer is redone only when this reply asks for it (synthesize, or a brief that makes the card a final question).
+    const rewritable = this.chatRewritable([
+      ...run.createdIds,
+      ...synthesized,
+      ...actions.flatMap(action => (action.kind === "set_topic_kind" && action.question ? action.nodeIds : []))
+    ]);
     for (const id of finals) {
       const touched =
         synthesized.has(id) ||
         actions.some(action => action.kind === "set_topic_kind" && !!action.question && action.nodeIds.includes(id)) ||
         [...targets, ...added.map(node => node.id)].some(other => supportOf(nodes, relations, id).includes(other));
       if (!touched) continue;
-      for (const card of rollupOrder(nodes, relations, id, changed))
+      for (const card of rollupOrder(nodes, relations, id, changed, rewritable))
         if (
           !out.includes(card) &&
           !card.startsWith(MAP_CHAT_NEW_PREFIX) &&

@@ -317,6 +317,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.tree_proposal_busy": "相关的卡片正在处理，完成后再采用。",
   "ui.tree_proposal_book_locked": "书正在写的时候，不能改动树的结构。",
   "ui.tree_proposals_found_0": "研究时 AI 提出了 {0} 条树的调整建议。",
+  "ui.support_uses_figure_0": "用「{0}」的数字",
   "ui.multi_research_skipped": "已略过 {0} 个正在运行 AI 的议题。",
   "ui.research_plan_running": "正在规划研究分工…",
   "ui.research_plan_failed_0": "研究规划失败，没有任何卡片开始：{0}",

@@ -5,6 +5,11 @@
 ### Changes
 
 - The two kinds of tree now have names and a look: a tinted area behind each tree with its name at the top left, purple for an issue tree (the old Bottom-up analysis tree, now "Build issue tree") and grey for a knowledge tree. The area follows the cards as you drag and stays readable when you zoom out. The conclusion and evidence tags, the evidence count and the purple frame on the top card are gone.
+- Research all writes every card of a knowledge tree at the same time from one outline; an issue tree still works from the bottom up. With two or more trees on a map you pick which ones to run.
+- New "Proofread all" beside Research all: it reads the whole tree, fixes cards that no longer agree with each other, lists every change before and after, and can be undone as one step. It never adds or deletes cards.
+- When you change a card, the cards that rest on it are marked yellow. Updating a card no longer rewrites the answered cards above it by itself.
+- After an issue tree is researched, cards that use a figure from another card get a line to it.
+- The Research depth setting is gone: every research outlines, writes and proofreads. Only the automatic overview of new subtopics stays brief.
 
 ### Fixes
 

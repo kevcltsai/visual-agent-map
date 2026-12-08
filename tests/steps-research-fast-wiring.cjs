@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const waits = [], realSetTimeout = global.setTimeout;
 global.setTimeout = (run, ms, ...rest) => { if (ms !== 60_000 && ms !== 120_000) return realSetTimeout(run, ms, ...rest); waits.push(ms); return realSetTimeout(run, 0, ...rest); };
 const { load } = require('./support.cjs');
-const { harness, raHarness, raFinished, goodPlan, allIds, startRaw, poll: until, settled, gates, found, figures, answer, fast, notices } = require('./support-research-plan.cjs');
+const { harness, raHarness, raFinished, goodPlan, reportFig1, allIds, startRaw, poll: until, settled, gates, found, figures, answer, fast, notices } = require('./support-research-plan.cjs');
 
 const backups = h => [...h.contents].filter(([path]) => /Backup/i.test(path));
 const steps = h => h.order.filter(item => !item.startsWith('plan'));
@@ -522,4 +522,31 @@ test('P3-9: a map with no tree areas (picture book, argument map) keeps the chai
   await h.view.startResearchAll(); await raFinished(h).catch(() => {});
   assert.equal(h.host.expansionBatches.get(KEY_K(h)), undefined);
   assert.equal(h.planCalls.length, 1);
+});
+
+// P8: after a planned batch, the program adds a "supports" line from the card that owns a figure to the card that needed it, when that card's note really holds the value.
+const plain = value => JSON.parse(JSON.stringify(value));
+const supportRun = async ({ kid2Text = 'Rent is 42 per ping.', ask, before } = {}) => {
+  const write = entry => ({ ...reportFig1(entry), summary: `SUM-${entry.title}`, detail: `NEW-${entry.title} ${entry.title === 'Kid2' ? kid2Text : ''}` });
+  const h = await harness({ plan: goodPlan, ask: ask ?? write });
+  if (before) await before(h);
+  const steps = h.view.history.past.length;
+  h.select(allIds(h)); await startRaw(h); await h.finished(); await settled();
+  return { h, lines: h.view.map.topicRelations ?? [], steps: h.view.history.past.length - steps };
+};
+test('P8-1: a card that wrote the value of a figure it needs from another card gets a supports line with the reason, in one undo step with the batch', async () => {
+  const { h, lines, steps } = await supportRun();
+  const [kid1, kid2] = h.kids;
+  assert.deepEqual(plain(lines.map(l => [l.kind, l.from, l.to])), [['supports', kid1.id, kid2.id]]);
+  assert.match(lines[0].description, /Fig1/);
+  assert.ok(steps >= 1);
+  await h.view.travel(false); await settled();
+  assert.deepEqual(plain(h.view.map.topicRelations ?? []), [], 'one undo takes the line back');
+});
+test('P8-2: no line when the note does not hold the value, when the pair is already linked, or when the owner failed', async () => {
+  assert.deepEqual(plain((await supportRun({ kid2Text: 'no number here' })).lines), [], 'the saved note does not hold 42');
+  const linked = await supportRun({ before: async h => { h.view.map.topicRelations = [{ kind: 'related', from: h.kids[1].id, to: h.kids[0].id }]; await h.repo.saveMap(h.view.path, h.view.map); } });
+  assert.deepEqual(plain(linked.lines.map(l => l.kind)), ['related'], 'a pair that already has a line gets no second one');
+  const failed = await supportRun({ ask: entry => { if (entry.title === 'Kid1') throw new Error('kid1 broke'); return { ...reportFig1(entry), summary: 'S', detail: 'D 42' }; } });
+  assert.deepEqual(plain(failed.lines), [], 'the owner was not written');
 });

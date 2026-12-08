@@ -17228,8 +17228,10 @@ export class VisualAgentMapView extends ItemView {
       if (event.relatedTarget instanceof Node && card.contains(event.relatedTarget)) return;
       aimTopic(false);
       for (const button of toolButtons()) button.tabIndex = -1;
-      // A click can open the note, which takes the focus while the pointer still rests on the card.
-      if (!card.matches(":hover")) this.hideHoverCardSoon();
+      // A click can open the note beside the map, which takes the focus while the pointer still rests on the card. Focus going
+      // to something on the map itself (the style panel, the chat) does close the preview: it would cover it.
+      const onMap = event.relatedTarget instanceof Node && this.contentEl.contains(event.relatedTarget);
+      if (onMap || !card.matches(":hover")) this.hideHoverCardSoon();
     });
     // Bottom, left and right need the whole card (the summary, the text column), so the cover is placed once it is built.
     this.arrangeCardCover(card);
@@ -18596,6 +18598,8 @@ export class VisualAgentMapView extends ItemView {
     if (this.presentation) return;
     // A card being typed in has no preview: it would float over the neighbours and the field's own hint.
     if (this.inlineName || this.inlineSummary) return;
+    // Nor while the style panel is open: the preview would cover its choices.
+    if (this.styleOpen) return;
     // The card is placed against the canvas, not the whole row: the chat window beside it is not part of the map.
     const workspace = this.contentEl.querySelector<HTMLElement>(".vam-canvas");
     if (!workspace) return;

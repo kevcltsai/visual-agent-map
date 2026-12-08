@@ -3051,13 +3051,14 @@ const MAP_STATE = `(() => {
   };
 })()`;
 
-async function bookPage(t, name, args, width, height, drive, payloadFile = path.join(root, 'tests/fixtures/sharing/viewer-payload.json')) {
+async function bookPage(t, name, args, width, height, drive, payloadFile = path.join(root, 'tests/fixtures/sharing/viewer-payload.json'), patchHtml = null) {
   const chrome = findChrome();
   if (!chrome) return t.skip('no Chrome found (set CHROME_BIN)');
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), `vam-share-${name}-`));
   try {
     const out = path.join(directory, `${name}.html`);
     execFileSync(process.execPath, [path.join(root, 'scripts', 'make-share-demo.mjs'), '--out', out, '--lang', 'en', '--payload', payloadFile, ...args], { cwd: root });
+    if (patchHtml) fs.writeFileSync(out, patchHtml(fs.readFileSync(out, 'utf8')));
     return await dumpDomLight(chrome, directory, pathToFileURL(out).href, 120000, async send => {
       const tools = pageTools(send);
       await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 700 });
@@ -4880,3 +4881,158 @@ test('sharing ebook reader: a callout taller than a page follows its heading and
   assert.deepEqual(report.tall, [true, true, true, true], JSON.stringify(report));
   assert.deepEqual(report.last.filter(Boolean), [], `a page ends with a heading or a box title: ${JSON.stringify(report)}`);
 });
+
+// ---- 圖集 and 圖解書: the book's kind in the file changes the reading layout; no kind, 插圖書 and an unknown value read as before
+/** A picture paragraph (picture, caption, source line) and, when given, the paragraph that explains it. */
+const kindPicture = (asset, caption, text) => `<p class="vam-picture-paragraph"><img src="vam-asset:${asset}" alt="${asset}"><br>${caption}<br><span class="vam-image-source">Source: Test, CC BY</span></p>${text ? `<p>${text}</p>` : ''}`;
+const KIND_SENTENCE = 'The light comes from behind the windows, so anyone who stands up is only a dark line against it. ';
+const KIND_FIGURE = '<div class="vam-figure"><svg class="vam-figure-svg" viewBox="0 0 480 140" role="img"><line class="fig-axis" x1="20" y1="100" x2="460" y2="100"></line><rect class="fig-bar-0" x="60" y="40" width="50" height="60"></rect><text class="fig-text-sm" x="85" y="34" text-anchor="middle">12%</text><text class="fig-text" x="85" y="122" text-anchor="middle">1791</text><text class="fig-text-inv" x="85" y="70" text-anchor="middle">7</text></svg></div>';
+const KIND_CHART = '<svg id="mmd-1" viewBox="0 0 400 100" width="100%" style="max-width: 400px;" aria-roledescription="flowchart-v2"><text x="10" y="40" style="font-size:16px">A chart</text></svg>';
+/** A book with every shape of picture and figure a kind book has: whole groups that fit a page, one that needs a narrower picture, tall and thin pictures, a picture alone, a figure and a chart. */
+function kindBookFile() {
+  return variantFile('ebook-kind', data => {
+    const set = (id, patch) => Object.assign(data.nodes.find(node => node.id === id), patch);
+    Object.assign(data.assets, { wide: pngDataUri(300, 200, [180, 60, 60]), sq: pngDataUri(200, 200, [60, 60, 180]), tall: pngDataUri(180, 320, [60, 120, 60]), scroll: pngDataUri(100, 300, [120, 120, 60]), cover: pngDataUri(100, 100, [90, 90, 90]) });
+    for (const id of ['root', 'heat', 'water']) set(id, { cover: { asset: 'cover' } });
+    set('heat', { detailHtml: `<p>Opening paragraph of the chapter.</p>${kindPicture('wide', 'A harbour at dusk', 'Short text about the harbour.')}${kindPicture('sq', 'The inner courtyard', KIND_SENTENCE.repeat(4))}${kindPicture('tall', 'A very tall window', KIND_SENTENCE.repeat(6))}${kindPicture('wide', 'A picture with no text under it', '')}${kindPicture('scroll', 'A long scroll', KIND_SENTENCE.repeat(2))}${KIND_FIGURE}<p>Diagram | A small bar figure (drawn from this chapter's text)</p><p>${KIND_SENTENCE.repeat(2)}</p>${KIND_CHART}<p>Diagram | A chart (drawn from this chapter's text)</p><p>${KIND_SENTENCE}</p><p>${KIND_SENTENCE.repeat(8)}</p>` });
+    set('water', { detailHtml: `${kindPicture('wide', 'Water', KIND_SENTENCE.repeat(3))}${kindPicture('tall', 'Tall water', KIND_SENTENCE)}<p>${KIND_SENTENCE.repeat(10)}</p>` });
+  });
+}
+/** In-page: every element of the book that has a box on the shown page, with its position (relative to the page window), rounded. */
+const EB_SNAP = `(() => { ${EB_WIN_JS} const out = [];
+  for (const el of document.querySelectorAll('.eb-book *')) { if (el.parentElement.closest('svg')) continue;
+    const rs = Array.from(el.getClientRects()).filter(r => r.width > 0 && r.height > 0 && r.bottom > W.top && r.top < W.bottom && r.right > 0 && r.left < innerWidth);
+    if (rs.length) out.push([el.tagName, String(el.getAttribute('class') ?? ''), ...rs.map(r => [Math.round(r.left), Math.round(r.top - W.top), Math.round(r.width), Math.round(r.height)])]); }
+  return out; })()`;
+const EB_SETTLED = `Array.from(document.images).every(img => img.complete)`;
+async function ebSnapshot(t, name, width, height, args, payloadFile, patchHtml) {
+  return bookPage(t, name, ['--ebook', ...args], width, height, async ({ evaluate, key }) => {
+    for (let i = 0; i < 40 && !(await evaluate(EB_SETTLED)); i++) await EB_PAUSE(100);
+    await EB_PAUSE(500);
+    const dom = await evaluate(`document.querySelector('.eb').outerHTML`);
+    return { dom, pages: await ebWalk(evaluate, key, EB_SNAP) };
+  }, payloadFile, patchHtml);
+}
+
+for (const [width, height] of [[375, 640], [1280, 800]]) {
+  test(`sharing ebook reader: a book without the kind field, one that says 插圖書 and one with a value the reader does not know are laid out identically, in markup and in position, and have none of the kind markup (headless Chrome, ${width}x${height})`, async t => {
+    const file = kindBookFile();
+    const plain = await ebSnapshot(t, 'ebook-kind-none', width, height, [], file);
+    if (!plain) return;
+    // `--kind` with anything but figures/atlas writes no field (the exporter's rule); a file that was edited by hand to carry a value the reader does not know is patched in.
+    const illustrated = await ebSnapshot(t, 'ebook-kind-illustrated', width, height, ['--kind', 'illustrated'], file);
+    const edited = value => html => { assert.ok(html.includes('"bookKind":"figures"'), 'the demo file carries the field'); return html.replace('"bookKind":"figures"', `"bookKind":${value}`); };
+    const unknown = await ebSnapshot(t, 'ebook-kind-unknown', width, height, ['--kind', 'figures'], file, edited('"poster"'));
+    const number = await ebSnapshot(t, 'ebook-kind-number', width, height, ['--kind', 'figures'], file, edited('1'));
+    const wrongCase = await ebSnapshot(t, 'ebook-kind-case', width, height, ['--kind', 'figures'], file, edited('"Atlas"'));
+    assert.ok(plain.pages.length > 6, `the book has several pages: ${plain.pages.length}`);
+    assert.ok(!/data-eb-kind|data-eb-group|data-eb-keep/.test(plain.dom), 'no kind markup in a book without a kind');
+    for (const [name, other] of [['插圖書', illustrated], ['unknown string', unknown], ['number', number], ['wrong case', wrongCase]]) {
+      assert.equal(other.dom, plain.dom, `${name}: the same markup`);
+      assert.deepEqual(other.pages, plain.pages, `${name}: the same pages and positions`);
+    }
+  });
+}
+
+test('sharing ebook reader: a 圖集 shows its cover and next-chapter pictures whole; a 圖解書 and a book without a kind keep today\'s crop (headless Chrome, 375x640)', async t => {
+  const file = kindBookFile();
+  const look = `(() => { const fit = sel => { const el = document.querySelector(sel); if (!el) return null; const c = getComputedStyle(el); const r = el.getBoundingClientRect(); return { fit: c.objectFit, w: Math.round(r.width), h: Math.round(r.height), ar: el.naturalHeight ? +(el.naturalWidth / el.naturalHeight).toFixed(2) : null }; };
+    return { cover: fit('.eb-cover-img'), next: fit('.eb-next-img'), kind: document.querySelector('.eb').dataset.ebKind ?? null }; })()`;
+  const run = async (kind) => bookPage(t, `ebook-crop-${kind}`, kind === 'none' ? ['--ebook'] : ['--ebook', '--kind', kind], 375, 640, async ({ evaluate, key }) => {
+    for (let i = 0; i < 40 && !(await evaluate(EB_SETTLED)); i++) await EB_PAUSE(100);
+    const result = { cover: (await evaluate(look)).cover };
+    result.kind = (await evaluate(look)).kind;
+    result.next = null;
+    for (let i = 0; i < 80 && !result.next; i++) { result.next = (await evaluate(look)).next; if (!result.next) { const f = await evaluate(EB_FOLIO); if (!f || f[0] >= f[1]) break; await key('ArrowRight'); await EB_PAUSE(40); } }
+    return result;
+  }, file);
+  const atlas = await run('atlas');
+  if (!atlas) return;
+  const figures = await run('figures');
+  const none = await run('none');
+  assert.equal(atlas.kind, 'atlas');
+  assert.equal(atlas.cover.fit, 'contain', JSON.stringify(atlas));
+  assert.ok(atlas.next && atlas.next.fit === 'contain', `the next-chapter picture is shown whole: ${JSON.stringify(atlas)}`);
+  assert.equal(atlas.next.w / atlas.next.h > 0, true);
+  for (const [name, other] of [['figures', figures], ['none', none]]) {
+    assert.equal(other.cover.fit, 'cover', `${name}: the cover keeps its crop: ${JSON.stringify(other)}`);
+    assert.equal(other.next && other.next.fit, 'cover', `${name}: the next picture keeps its crop: ${JSON.stringify(other)}`);
+  }
+  assert.equal(figures.kind, 'figures');
+  assert.equal(none.kind, null);
+});
+
+/** In-page: for every picture/figure group, its size, its pictures size and whether it has text, measured in the laid-out flow (no turning needed). */
+const EB_GROUP_SIZES = `(() => { const flow = document.querySelector('.eb-flow'); const pageH = parseFloat(flow.style.getPropertyValue('--eb-page-h'));
+  const ids = [...new Set(Array.from(document.querySelectorAll('.eb-book [data-eb-group]')).map(e => e.getAttribute('data-eb-group')))];
+  return { pageH, vw: innerWidth, groups: ids.map(id => { const els = Array.from(document.querySelectorAll('.eb-book [data-eb-group="' + id + '"]')); const top = els[0].getBoundingClientRect().top; const bottom = Math.max(...els.map(e => e.getBoundingClientRect().bottom));
+    const pic = els[0].matches('img, svg') ? els[0] : els[0].querySelector('img, svg'); const pr = pic.getBoundingClientRect(); const nat = pic.naturalWidth ? { w: pic.naturalWidth, h: pic.naturalHeight } : { w: pic.viewBox.baseVal.width, h: pic.viewBox.baseVal.height };
+    return { id, label: els[0].textContent.trim().slice(0, 24) || els[0].tagName, extent: Math.round(bottom - top), members: els.length, text: els.some(e => e.tagName === 'P' && !e.matches('.vam-picture-paragraph, .eb-note-line')), drawn: pic.tagName.toLowerCase() === 'svg', pic: { w: Math.round(pr.width), h: Math.round(pr.height), nat } }; }) }; })()`;
+/** In-page: for every group, which of its members are whole on the shown page and which only touch it. */
+const EB_GROUP_PAGE = `(() => { ${EB_WIN_JS} const gs = {};
+  for (const el of document.querySelectorAll('.eb-book [data-eb-group]')) { const r = el.getBoundingClientRect(); (gs[el.getAttribute('data-eb-group')] ??= []).push({ touch: r.bottom > W.top + 1 && r.top < W.bottom - 1, whole: r.top >= W.top - 1 && r.bottom <= W.bottom + 1 }); }
+  return gs; })()`;
+async function ebGroups(t, name, width, height, kind) {
+  return bookPage(t, name, ['--ebook', '--kind', kind], width, height, async ({ evaluate, key }) => {
+    for (let i = 0; i < 40 && !(await evaluate(EB_SETTLED)); i++) await EB_PAUSE(100);
+    await EB_PAUSE(500);
+    const sizes = await evaluate(EB_GROUP_SIZES);
+    const perPage = await ebWalk(evaluate, key, EB_GROUP_PAGE);
+    for (const group of sizes.groups) {
+      const rows = perPage.map((page, i) => ({ page: i + 1, members: page[group.id] })).filter(row => row.members && row.members.some(m => m.touch));
+      group.pages = rows.map(row => row.page);
+      group.together = rows.some(row => row.members.length === group.members && row.members.every(m => m.whole));
+      // The picture (and its caption and credit lines: every member but the explaining text) whole on one page.
+      group.leadWhole = rows.some(row => row.members.slice(0, group.text ? -1 : undefined).every(m => m.whole));
+    }
+    return sizes;
+  }, kindBookFile());
+}
+for (const [width, height, kind] of [[375, 640, 'atlas'], [375, 640, 'figures'], [360, 640, 'atlas'], [1280, 800, 'atlas']]) {
+  test(`sharing ebook reader: in a ${kind === 'atlas' ? '圖集' : '圖解書'} a picture, its caption and its text share a page when they fit one, a narrower picture makes them fit down to the floor, and a picture is never cut or squeezed (headless Chrome, ${width}x${height})`, async t => {
+    const report = await ebGroups(t, `ebook-groups-${kind}-${width}`, width, height, kind);
+    if (!report) return;
+    const seen = JSON.stringify(report.groups.map(g => ({ ...g, pic: undefined })));
+    assert.ok(report.groups.length >= 8, `every picture, figure and chart leads a group: ${seen}`);
+    const fitting = report.groups.filter(g => g.extent <= report.pageH + 1);
+    assert.ok(fitting.length >= 4, `several groups fit a page: ${seen}`);
+    for (const g of fitting) assert.ok(g.together, `a group that fits a page is whole on one page (${g.label}): ${JSON.stringify(g)} pageH ${report.pageH}`);
+    for (const g of report.groups) {
+      assert.ok(g.leadWhole, `the picture and its caption lines are whole on one page (${g.label}): ${JSON.stringify(g)}`);
+      const ratio = g.pic.nat.w / g.pic.nat.h;
+      assert.ok(Math.abs(g.pic.w / g.pic.h - ratio) / ratio < 0.03, `a picture keeps its shape (${g.label}): ${JSON.stringify(g)}`);
+    }
+    // A group that did not fit at full size was narrowed only above the floor: 60% of the screen (a photo) or 80% (a figure or chart) on a phone.
+    if (width < 700) for (const g of report.groups) {
+      const floor = g.drawn ? 0.8 : 0.6;
+      if (g.extent <= report.pageH + 1 && g.pic.nat.w > 0 && g.pic.w < Math.min(g.pic.nat.w, report.vw) - 2) assert.ok(g.pic.w >= floor * report.vw - 2, `a narrowed picture stays above its floor (${g.label}): ${JSON.stringify(g)}`);
+    }
+    // A picture alone (no text under it) is a group of its own and stays whole.
+    assert.ok(report.groups.some(g => !g.text && g.leadWhole), `a picture with no text stays whole: ${seen}`);
+  });
+}
+
+for (const [width, height] of [[375, 640], [360, 640]]) {
+  test(`sharing ebook reader: on a phone a figure or chart of a 圖解書 takes the whole screen width, its words read at 10px or more, a halo is behind them; without a kind they stay as they were (headless Chrome, ${width}x${height})`, async t => {
+    const probe = `(() => { const fig = document.querySelector('.eb-book .vam-figure svg'); const chart = document.querySelector('.eb-book #mmd-1'); const rect = el => { const r = el.getBoundingClientRect(); return { w: Math.round(r.width), left: Math.round(r.left) }; };
+      const k = fig.getBoundingClientRect().width / fig.viewBox.baseVal.width; const texts = Array.from(fig.querySelectorAll('text')).map(x => { const c = getComputedStyle(x); return { cls: x.getAttribute('class'), px: +(parseFloat(c.fontSize) * k).toFixed(2), size: parseFloat(c.fontSize), stroke: c.stroke, order: c.paintOrder }; });
+      return { vw: innerWidth, fig: rect(fig), chart: rect(chart), texts }; })()`;
+    const run = async kind => bookPage(t, `ebook-figures-${kind}-${width}`, kind === 'none' ? ['--ebook'] : ['--ebook', '--kind', kind], width, height, async ({ evaluate }) => {
+      for (let i = 0; i < 40 && !(await evaluate(EB_SETTLED)); i++) await EB_PAUSE(100);
+      await EB_PAUSE(500);
+      return evaluate(probe);
+    }, kindBookFile());
+    const kinded = await run('figures');
+    if (!kinded) return;
+    const none = await run('none');
+    const seen = JSON.stringify({ kinded, none });
+    assert.ok(kinded.fig.w >= width - 1 && kinded.fig.left <= 1, `the figure takes the screen width: ${seen}`);
+    assert.ok(kinded.chart.w >= width - 1 && kinded.chart.left <= 1, `a chart takes the screen width: ${seen}`);
+    assert.equal(kinded.texts.length, 3);
+    for (const x of kinded.texts) assert.ok(x.px >= 10, `a figure word is 10px or more as seen (${x.cls}): ${seen}`);
+    for (const x of kinded.texts.filter(x => x.cls !== 'fig-text-inv')) assert.ok(x.stroke !== 'none' && x.order.startsWith('stroke'), `a halo behind the word (${x.cls}): ${seen}`);
+    assert.equal(kinded.texts.find(x => x.cls === 'fig-text-inv').stroke, 'none', 'the number on a bar has no halo');
+    assert.ok(none.fig.w < width - 20 && none.chart.w < width - 20, `without a kind the figure and the chart keep the reading column: ${seen}`);
+    assert.deepEqual(none.texts.map(x => [x.size, x.stroke]), [[11, 'none'], [13, 'none'], [11, 'none']], `without a kind the words keep their size and have no halo: ${seen}`);
+  });
+}

@@ -7,6 +7,8 @@
  */
 import { contentHash } from "../../core/content-hash";
 import { proofBody } from "../../core/steps/research-proof/step";
+import { basisIds, type BasisLink } from "./question-plan";
+import type { PlanNode } from "./subtree-plan";
 
 export interface TreeCard {
   id: string;
@@ -32,6 +34,39 @@ export const alignmentOf = (basis: ReadonlyArray<{ id: string; summary: string; 
 /** The `aligned-to` the card would have if it were aligned now. */
 export function currentAlignment(card: Pick<TreeCard, "basisIds">, byId: ReadonlyMap<string, TreeCard>): string[] {
   return alignmentOf(card.basisIds.flatMap(id => (byId.get(id)?.researched ? [byId.get(id) as TreeCard] : [])));
+}
+
+/**
+ * The cards of a map as the changes read them. `nodes` say who is researched; the basis of each card comes from the tree and the relation
+ * lines (`basisIds`). A card with no stored `aligned-to` takes the one in `baseline` (what an old map looked like when it was opened).
+ */
+export function treeCardsOf(
+  nodes: readonly PlanNode[],
+  relations: readonly BasisLink[],
+  texts: ReadonlyMap<string, { summary: string; detail: string; alignedTo?: readonly string[] }>,
+  baseline?: ReadonlyMap<string, readonly string[]>
+): TreeCard[] {
+  return nodes.map(node => {
+    const text = texts.get(node.id);
+    const alignedTo = text?.alignedTo ?? baseline?.get(node.id);
+    return {
+      id: node.id,
+      parentId: node.parentId,
+      basisIds: basisIds(nodes, relations, node.id),
+      researched: node.researched,
+      summary: text?.summary ?? "",
+      detail: text?.detail ?? "",
+      ...(alignedTo ? { alignedTo } : {})
+    };
+  });
+}
+
+/** What an old map's cards, which have no `aligned-to`, would store now: the in-memory stand-in for the file (nothing is written). */
+export function baselineOf(cards: readonly TreeCard[]): Map<string, string[]> {
+  const byId = new Map(cards.map(card => [card.id, card]));
+  return new Map(
+    cards.filter(card => card.researched && card.basisIds.length && !card.alignedTo).map(card => [card.id, currentAlignment(card, byId)])
+  );
 }
 
 interface Judgement {

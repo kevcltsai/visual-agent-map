@@ -237,6 +237,14 @@ function readTitleSuggestion(fm: Record<string, unknown>): Pick<Note, "titleSugg
     : {};
 }
 
+const ALIGNED_TO_KEY = "aligned-to";
+/** The `aligned-to` list as stored: a list of `"<id>:<hash>"` text; any other shape counts as none. */
+function readAlignedTo(value: unknown): Pick<Note, "alignedTo"> {
+  return Array.isArray(value) && value.every(item => typeof item === "string" && /^.+:[0-9a-f]{14}$/.test(item))
+    ? { alignedTo: [...value] as string[] }
+    : {};
+}
+
 /** Longest `last-error` stored in a note. */
 export const LAST_ERROR_LIMIT = 300;
 /** The shared AI writer gate refused the bytes being replaced (a Living Node, damaged markers): nothing was written. */
@@ -992,6 +1000,7 @@ export class Repository {
       previewInitialized: fm["preview-initialized"] === true,
       previewAutoHash: readPreviewAutoHash(fm["preview-auto-hash"]),
       detailAiHash: readDetailAiHash(fm[DETAIL_AI_HASH_KEY]),
+      ...readAlignedTo(fm[ALIGNED_TO_KEY]),
       model,
       modelSource,
       ...(effective.overridden ? { modelOverride: true } : {}),
@@ -1434,6 +1443,8 @@ export class Repository {
     // Undo and redo put the field back as it was ("" = none).
     if (patch.detailAiHash !== undefined)
       patch.detailAiHash ? (fm[DETAIL_AI_HASH_KEY] = patch.detailAiHash) : delete fm[DETAIL_AI_HASH_KEY];
+    if (patch.alignedTo !== undefined)
+      patch.alignedTo.length ? (fm[ALIGNED_TO_KEY] = patch.alignedTo) : delete fm[ALIGNED_TO_KEY];
     if (patch.aiDetail && patch.detail !== undefined) {
       const detailOf = (raw: string): string => detailWithOpenItems(this.readableNote(raw).content);
       const before = { detail: detailOf(content), detailAiHash: readDetailAiHash(fm[DETAIL_AI_HASH_KEY]) };

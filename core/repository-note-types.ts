@@ -30,6 +30,11 @@ export interface Note extends PipelineFields {
   previewAutoHash: string;
   /** Frontmatter `detail-ai-hash` (see core/detail-ai-hash.ts); `""` = none. */
   detailAiHash?: string;
+  /**
+   * Frontmatter `aligned-to`: `"<cardId>:<hash>"` for each researched basis card as this card last saw it (see experiences/visual-map/tree-changes.ts).
+   * Absent = the card is not judged (also when the stored value has the wrong shape). In a patch, `[]` removes the key. Never shared, exported or sent to an AI.
+   */
+  alignedTo?: string[];
   model: string;
   modelSource: ModelSource;
   /** True when the topic runs on its own model: a manual choice, or one inherited from a manual ancestor (the card shows a tag). */

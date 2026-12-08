@@ -117,7 +117,7 @@ class CrossProofread {
     for (const [id, start] of this.charts)
       if (!signal.aborted)
         await start(this.notes.get(id)!.now, signal).catch(error =>
-          console.error("Visual Agent Map charts after the proofread", error)
+          console.error("Visual Agent Map batch charts", error)
         );
   }
 

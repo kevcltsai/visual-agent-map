@@ -1448,9 +1448,9 @@ export class TopicRuns {
     return error.message === OVER_BUDGET_MESSAGE ? "too_long" : "bad_reply";
   }
 
-  /** Whether this host proofreads researched cards. */
-  canProofread(): boolean {
-    return !!this.ports.proof?.();
+  /** Whether cards researched at this depth are proofread: not Quick, and not on a host without the port. */
+  proofreads(depth: TaskContext["researchDepth"]): boolean {
+    return !!this.ports.proof?.() && depth !== "fast";
   }
 
   /** The one call of the proofread between the saved notes of a tree, never sent again; a reason string when it brought nothing. */

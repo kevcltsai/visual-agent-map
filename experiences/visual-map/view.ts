@@ -24452,7 +24452,7 @@ export class VisualAgentMapView extends ItemView {
             ports,
             base,
             signal: planSignal,
-            ...(this.plugin.topicRuns.canProofread() && choicesFor().researchDepth !== "fast"
+            ...(this.plugin.topicRuns.proofreads(choicesFor().researchDepth)
               ? { cross: this.crossPorts(base.model, batchPaths, outcome => (web.proof ??= []).push(outcome)) }
               : {})
           });
@@ -24576,7 +24576,7 @@ export class VisualAgentMapView extends ItemView {
                       scope: {
                         ...this.integrationScopeOf(session!, child, batchMap, count => (summaryOnly += count)),
                         ...(staged ? { staged } : {}),
-                        onSaved: flow?.watch(child.id)?.saved
+                        onSaved: saved => flow?.watch(child.id)?.saved(saved)
                       }
                     });
                   const staged = inFlow ? await flow!.parent(child.id, outputLanguage, batchSignal) : undefined;

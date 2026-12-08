@@ -443,7 +443,7 @@ test('collect snapshots: research figures step', () => {
   const figuresStep = support.load('core/steps/research-figures/step.ts', { obsidian: support.obsidian });
   const plan = { assumptions: [{ name: 'Headcount', value: '2', from: 'user' }], common: 'Metric units', figures: [{ name: 'Rent', owner: 'a' }, { name: 'Total cost', owner: 'b' }], cards: [{ id: 'a', question: 'What is the rent?', points: ['Monthly rent', 'Deposit'], needs: [], ask: '', links: [] }, { id: 'b', question: 'What is the total cost?', points: ['Rent plus staff'], needs: ['a'], ask: '', links: [] }] };
   for (const [language, tag] of LANGUAGES)
-    record(`research-figures.${tag}`, 'core/steps/research-figures/step.ts researchFiguresStep (two cards of one group)', language, figuresStep.researchFiguresStep.render({ plan, ids: ['a', 'b'], titleOf: id => (id === 'a' ? 'Rent' : 'Total cost'), lookups: new Map([['a', '- Monthly rent in the area: 900 (2026; opened; [Listing](https://example.com/rent))']]), language, model: 'm', reasoning: 'low' }), figuresStep.RESEARCH_FIGURES_SCHEMA);
+    record(`research-figures.${tag}`, 'core/steps/research-figures/step.ts researchFiguresStep (two cards of one group)', language, figuresStep.researchFiguresStep.render({ plan, ids: ['a', 'b'], titleOf: id => (id === 'a' ? 'Rent' : 'Total cost'), written: [{ title: 'Staff', summary: 'Two people cost 1,800 a month.' }], lookups: new Map([['a', '- Monthly rent in the area: 900 (2026; opened; [Listing](https://example.com/rent))']]), language, model: 'm', reasoning: 'low' }), figuresStep.RESEARCH_FIGURES_SCHEMA);
 });
 
 test('collect snapshots: research cross proofread step', () => {

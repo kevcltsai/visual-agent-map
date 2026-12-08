@@ -283,3 +283,20 @@ test('a card is given only the figures of the cards it waits for: a later card t
   assert.match(brief('Kid2'), /Fig2 — 77/, 'its own');
   assert.match(brief('Root'), /Fig1 — 77[\s\S]*Fig2 — 77/, 'a parent waits for both');
 });
+
+test('the figures call is given what the notes outside the batch already say: one entry per note that holds a figure of the plan', async () => {
+  const plan = request => {
+    const made = goodPlan(request), outside = request.nodes.find(node => node.title === 'Kid3').id;
+    made.figures.push({ name: 'Rent', owner: outside }, { name: 'Deposit', owner: outside });
+    return made;
+  };
+  const h = await fast({ plan, children: 4 });
+  for (const [node, summary] of [[h.kids[2], 'Rent is 47 to 64.'], [h.kids[3], 'Holds no figure.']]) {
+    await h.repo.updateNote(node.path, { summary, status: 'completed' });
+    Object.assign(h.view.notes.get(node.id), { summary, status: 'completed' });
+  }
+  h.select([h.root.id, h.kids[0].id, h.kids[1].id]);
+  await startRaw(h); await h.finished();
+  assert.equal(h.settles.length, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(h.settles[0].written)), [{ title: 'Kid3', summary: 'Rent is 47 to 64.' }]);
+});

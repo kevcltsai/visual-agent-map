@@ -236,6 +236,7 @@ export class ResearchFlow {
                 plan,
                 ids: group.ids,
                 titleOf: input.titleOf,
+                written: session.outsideNotes(group.ids[0], input.titleOf),
                 lookups: new Map([...group.lookups].map(([id, lookup]) => [id, lookup.text]))
               },
               signal

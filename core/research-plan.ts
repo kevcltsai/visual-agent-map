@@ -464,6 +464,14 @@ export class ResearchPlanSession {
         .join("\n")
     };
   }
+  /** The notes outside the batch that hold a figure of the card's plan, as they were when the plan was made; one entry per note. */
+  outsideNotes(id: string, titleOf: (id: string) => string): Array<{ title: string; summary: string }> {
+    const tree = this.ended ? undefined : this.cards.get(id);
+    if (!tree) return [];
+    const owners = new Set(tree.plan.figures.map(figure => figure.owner));
+    for (const card of tree.plan.cards) owners.delete(card.id);
+    return [...owners].map(owner => ({ title: titleOf(owner), summary: tree.outsideSummaries?.get(owner) ?? "" }));
+  }
   /**
    * The brief of one card as of now: call it when the card really starts, so the prerequisites' reports are in. `settled`: the
    * figures the fast flow settled (its cards write before the prerequisites have reported).

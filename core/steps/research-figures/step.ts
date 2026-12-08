@@ -21,6 +21,8 @@ export interface ResearchFiguresRequest {
   /** The cards of the group, upstream first. */
   ids: readonly string[];
   titleOf: (id: string) => string;
+  /** What the notes outside this research that hold a figure of the plan already say (untrusted text). */
+  written: ReadonlyArray<{ title: string; summary: string }>;
   /** What the look-up found for each card (untrusted text). */
   lookups: ReadonlyMap<string, string>;
   language: ContentLanguage;
@@ -93,6 +95,17 @@ const sharedLines = (request: ResearchFiguresRequest): string => {
   return lines.length ? lines.map(line => `- ${line}`).join("\n") : "-";
 };
 
+const writtenLines = (request: ResearchFiguresRequest): string => {
+  const colon = instructionLanguageOf(request.language) === "zh" ? "：" : ": ";
+  return (
+    request.written
+      .map(note => ({ title: cleanPlanField(note.title, 120), summary: cleanPlanField(note.summary) }))
+      .filter(note => note.summary)
+      .map(note => `- ${note.title}${colon}${note.summary}`)
+      .join("\n") || "-"
+  );
+};
+
 export const researchFiguresStep: StepDefinition<ResearchFiguresRequest, SettledFigure[]> = {
   id: "research-figures",
   version: 1,
@@ -107,6 +120,7 @@ export const researchFiguresStep: StepDefinition<ResearchFiguresRequest, Settled
       ),
       sourceSafety: inLanguage(SOURCE_SAFETY, request.language),
       shared: sharedLines(request),
+      written: writtenLines(request),
       cards: JSON.stringify(
         request.ids.map((id, index) => {
           const card = request.plan.cards.find(item => item.id === id);

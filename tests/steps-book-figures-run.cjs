@@ -838,3 +838,45 @@ test('low (F7): a book with an owner length and no reading time: the compose cei
   assert.equal(r.composeCalls[0].ceiling, 600);
   assert.match(r.inputs.find(i => i.nodeId === r.nodes[1].id).settings.length, /1200/, 'the author is held to the whole owner maximum');
 });
+
+test('shape table: whatever shape the draft has, every line of it is in the chapter exactly once, unless a checked block replaced its section on purpose; no marker is left', async () => {
+  const SRC = '- https://example.com/a';
+  const flat = `${T1}\n\n${T2}\n\n${mk(1, 'anchor bars')}`;
+  const pic = '![圖](https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/W1.jpg/1280px-W1.jpg)';
+  const lead = '先說結論：轉盤的數字像一個錨，約 25% 與 45% 的差就由它而來。';
+  const onlyH1 = q => goodBlocks(q).filter(b => b.from === H1);
+  const badH2 = q => goodBlocks(q).map(b => (b.from === H2 ? { ...b, text: '錯誤的數字 99。' } : b));
+  const leadBlock = q => q.sections.filter(s => s.heading === '').map(s => ({ from: '', slot: 2, title: '調整', text: '前言的短說明。', figure: FIG_BAR2 }));
+  const table = [
+    // (the draft's own fence counts as the one figure) [name, draft, compose, gone (lines a checked block replaced), figures expected, extra setup]
+    ['sources at the end', figDraft() + `### 來源\n${SRC}\n`, undefined, [T1, T2], 2],
+    ['sources in the middle', figDraft().replace(`### ${H2}`, `### 來源\n${SRC}\n\n### ${H2}`), undefined, [], 0],
+    ['open questions in the middle', figDraft().replace(`### ${H2}`, `### Open questions\n${SRC}\n\n### ${H2}`), undefined, [], 0],
+    ['no heading, composed', flat, q => [{ from: '', slot: 1, title: '錨定', text: '像一個錨。', figure: FIG_BAR1 }], [T1, T2], 1],
+    ['no heading, the block fails and the draft stays', flat, () => [], [], 0],
+    ['one heading, both parts composed or kept', `${lead}\n\n### ${H1}\n${T1}\n${mk(1, 'anchor bars')}\n`, onlyH1, [T1], 1],
+    ['text before the first heading, composed', `${lead}\n\n${figDraft()}`, q => [...leadBlock(q), ...onlyH1(q)].map((b, i) => ({ ...b, slot: b.from === '' ? 2 : 1 })), [lead, T1], 2],
+    ['text before the first heading, its block fails and the lead stays once', `${lead}\n\n${figDraft()}`, onlyH1, [T1], 1],
+    ['a heading twice', figDraft().replace(`### ${H2}`, `### ${H1}\n另一段同名的內文。\n\n### ${H2}`), undefined, [T2], 1],
+    ['a section over the limit', figDraft().replace(T1, T1 + 'x'.repeat(6001)), undefined, [T2], 1],
+    ['a picture line in the draft', figDraft().replace(`### ${H2}`, `${pic}\n\n### ${H2}`), undefined, [], 0],
+    ['a figure fence in the draft', figDraft().replace(`### ${H2}`, '```vam-figure\n{"type":"bar"}\n```\n\n### ' + H2), undefined, [], 1],
+    ['footnotes defined in the last section, which is composed', figDraft().replace('數字本身', '[^1]數字本身') + '\n[^1]: https://example.org/anchor\n', q => goodBlocks(q).filter(b => b.from === H2), [T2.slice(0, 6)], 1],
+    ['a block fails and its section is kept', figDraft(), badH2, [T1], 1]
+  ];
+  for (const [name, draft, compose, gone, figs] of table) {
+    const r = await figRig({ draft, compose });
+    await run(r);
+    const d = noRecords(await detailA(r));
+    assert.equal(fences(d), figs, `${name}: figures`);
+    assert.ok(!/〔圖位/.test(d), `${name}: no marker left`);
+    onceEach(draft, d, gone);
+  }
+  // A hidden callout in the middle of the text (put there by the program, never by the author): the text is not composed and every line stays once.
+  const draft = figDraft();
+  const hidden = await figRig({ draft, author: async (input, n, rr) => { const out = await writeAuthor(rr, draft)(input); await rr.repo.updateNoteRawGuarded(input.path, c => c.replace(`### ${H2}`, `> [!vam-book]\n> 進度紀錄\n\n### ${H2}`), {}); return out; } });
+  await run(hidden);
+  const d = noRecords(await detailA(hidden));
+  assert.equal(hidden.composeCalls.length, 0, 'hidden callout: not composed');
+  onceEach(draft, d);
+});

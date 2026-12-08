@@ -4057,6 +4057,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.tree_proof_not_changed_edited": "你刚改过，保留你的版本",
   "ui.tree_proof_not_changed_backup": "备份写不进去",
   "ui.tree_proof_not_changed_failed": "写入没成功",
+  "ui.tree_proof_not_changed_chart": "图表可能还是旧数字，请看一下",
   "ui.tree_proof_skipped_0_1": "没有校对：“{0}”（{1}）",
   "ui.tree_proof_skipped_busy": "正在研究",
   "ui.tree_proof_skipped_not_researched": "还没有研究",

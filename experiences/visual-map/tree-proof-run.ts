@@ -12,6 +12,7 @@ import {
   type TreeProofReply,
   type TreeProofRequest
 } from "../../core/steps/tree-proof/step";
+import { syncCharts } from "../../core/steps/tree-proof/chart-sync";
 import { alignmentOf, changedCards, families, ownEntry, topCards, type Family, type TreeCard } from "./tree-changes";
 
 /** The most families asked at the same time. */
@@ -73,7 +74,9 @@ export interface TreeProofOptions {
   scope: ReadonlySet<string>;
 }
 
-export type NotChangedReason = "locked" | "readonly" | "calc" | "source" | "refused" | "edited" | "backup" | "failed";
+/** "chart": a chart of the card holds a changed number it could not be sure of, so it may be out of date (the text was written). */
+export type NotChangedReason =
+  "locked" | "readonly" | "calc" | "source" | "refused" | "edited" | "backup" | "failed" | "chart";
 export type NotProofreadReason = "busy" | "not researched" | "gone" | "too long" | "failed";
 
 export interface TreeProofResult {
@@ -276,6 +279,13 @@ export async function runTreeProofs(
         }
       }
       if (!applied.length) continue;
+      // The charts follow the numbers the applied edits replaced, where that is certain.
+      const charts = syncCharts(
+        note,
+        applied.map(item => ({ old: item.before, new: item.after }))
+      );
+      note = charts.note;
+      for (const line of charts.lines) applied.push({ ...line, why: "chart", answer: false });
       if (signal.aborted) return "stopped";
       // One backup per card per run; text the run did not write itself (the user changed it since) gets a new one.
       const own = lastWritten.get(id);
@@ -307,6 +317,7 @@ export async function runTreeProofs(
         seen.versions.set(id, writes.get(id) as number);
       }
       result.changed.push({ card: id, edits: applied.map(({ before, after, why }) => ({ before, after, why })) });
+      if (charts.stale) notChanged(id, "chart");
       const card = byId.get(id) as ProofCard;
       if (card.kind === "question" && card.parentId === null && applied.some(item => item.answer))
         named(result.answerChanged, id);

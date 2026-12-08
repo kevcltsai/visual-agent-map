@@ -4332,6 +4332,7 @@ export const en = {
   "ui.tree_proof_not_changed_edited": "you changed it just now, so your version stays",
   "ui.tree_proof_not_changed_backup": "the backup could not be saved",
   "ui.tree_proof_not_changed_failed": "the write did not go through",
+  "ui.tree_proof_not_changed_chart": "the chart may still show the old numbers; please check it",
   "ui.tree_proof_skipped_0_1": 'Not proofread: "{0}" ({1})',
   "ui.tree_proof_skipped_busy": "it is being researched",
   "ui.tree_proof_skipped_not_researched": "it is not researched yet",

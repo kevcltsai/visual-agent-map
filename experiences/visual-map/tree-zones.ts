@@ -22,7 +22,7 @@ export interface Zone {
 
 /** Space around the cards, and the extra space above them for the name. */
 export const ZONE_PAD = 16;
-export const ZONE_TITLE = 24;
+export const ZONE_TITLE = 32;
 
 /**
  * Which trees get an area. A root marked `analysis` always does (a question tree, even alone); an unmarked root only when it

@@ -25400,6 +25400,8 @@ export class VisualAgentMapView extends ItemView {
       errorNotice(error);
     }
   }
+  /** The support lines still being added after a planned batch. */
+  private supportLinesPending = new Set<Promise<void>>();
   /**
    * After a planned batch: a `supports` line (A -> B, "uses the figure X") for every figure B needed from A that B's saved note really
    * holds (see support-lines.ts). One map change, so one undo step for the batch. No AI call; a tree without a plan adds none.
@@ -25412,7 +25414,7 @@ export class VisualAgentMapView extends ItemView {
   ): void {
     const uses = session?.neededFigures() ?? [];
     if (!uses.length) return;
-    void (async () => {
+    const work = (async () => {
       const texts = new Map<string, string | undefined>();
       for (const id of new Set(uses.map(use => use.to))) {
         const path = paths.get(id);
@@ -25439,6 +25441,9 @@ export class VisualAgentMapView extends ItemView {
         setTopicRelations(map, list);
       }, false);
     })().catch(error => console.error("Visual Agent Map support lines", error));
+    // markAligned waits for the lines: a card's basis includes the cards the lines point from.
+    this.supportLinesPending.add(work);
+    void work.finally(() => this.supportLinesPending.delete(work));
   }
   /** Counts that cannot be misread: succeeded of total, failures, optional current topic and stopped marker. */
   private batchProgressLabel(counts: string, batch: ExpansionBatchState, current?: string): string {
@@ -26286,6 +26291,7 @@ export class VisualAgentMapView extends ItemView {
    * cards from the notes, skips a card with no basis, and renders once at the end. Never throws (it runs inside a batch's callback).
    */
   async markAligned(ids: readonly string[]): Promise<void> {
+    await Promise.all([...this.supportLinesPending]);
     const map = this.map;
     if (!map || this.closed) return;
     try {

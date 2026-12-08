@@ -550,3 +550,22 @@ test('P8-2: no line when the note does not hold the value, when the pair is alre
   const failed = await supportRun({ ask: entry => { if (entry.title === 'Kid1') throw new Error('kid1 broke'); return { ...reportFig1(entry), summary: 'S', detail: 'D 42' }; } });
   assert.deepEqual(plain(failed.lines), [], 'the owner was not written');
 });
+test('R2 M1: a card that is a parent is marked after the support line is in, so its aligned-to names the card the line points from', async () => {
+  const { h, lines } = await supportRun({
+    before: async h => {
+      const [, kid2] = h.kids;
+      const sub = await h.repo.createNote('Sub', 'gpt-6-luna', h.view.map, h.view.path, 'workspace');
+      sub.parentId = kid2.id;
+      h.view.map.nodes.push(sub);
+      await h.repo.saveMap(h.view.path, h.view.map);
+      await h.repo.updateNote(sub.path, { status: 'completed', summary: 'Sub sum', detail: 'Sub detail' });
+      h.view.notes.set(sub.id, await h.repo.readNote(sub.path, h.view.map));
+    }
+  });
+  const [kid1, kid2] = h.kids;
+  assert.equal(lines.length, 1, 'the line was added');
+  await until(async () => ((await h.repo.readNote(kid2.path, h.view.map)).alignedTo ?? []).length > 0, 'marked');
+  await settled();
+  const stored = (await h.repo.readNote(kid2.path, h.view.map)).alignedTo.map(entry => entry.split(':')[0]);
+  assert.ok(stored.includes(kid1.id), `aligned-to of the parent holds the card of the line (${stored})`);
+});

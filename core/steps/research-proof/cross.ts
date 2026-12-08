@@ -133,6 +133,17 @@ const KEPT = /!?\[\[[^\]\n]*\]\]|!?\[[^\]\n]*\]\([^)\n]*\)|\[\^[^\]\n]+\]|https?
 /** A link a fix may add: plain words, then the address alone. Nothing in the words can be read as Markdown, HTML, code or a second address. */
 const NEW_LINK =
   /^\[([\p{L}\p{N}\p{M} ,.:;?'’"&+\-–—，、。：；？・·「」『』《》〈〉（）]{1,120})\]\((https?:\/\/[^\s()<>]+)\)$/u;
+/** The address of an opened page as a link may hold it: its Markdown characters encoded; null with a login in it, or with what Markdown reads as a character code. */
+const linkAddress = (value: string): string | null => {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return null;
+  }
+  if (!/^https?:$/.test(url.protocol) || url.username || url.password || /&#?\w+;/.test(url.href)) return null;
+  return url.href.replace(/[`'"()[\]\\${}|<>]/g, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
+};
 const MASKS = /[-]/g;
 const bare = (value: string): string => value.replace(/\]\([^)\n]*\)|https?:\/\/[^\s<>)\]]+|\[\^[^\]\n]+\]/g, "]");
 /** Chinese numerals with the unit after them ("五成", "萬元"). */
@@ -162,13 +173,13 @@ export function applyCrossIssue(
   const shown = parts.map(proofBody);
   const at = shown.findIndex(part => part.includes(issue.old));
   if (!issue.old.trim() || at < 0 || issue.old === issue.new || shown[1 - at].includes(issue.old)) return null;
-  const kept = issue.old.match(KEPT) ?? [];
+  const kept: string[] = issue.old.match(KEPT) ?? [];
   // The links of the new text: the old ones in the same order, and (when allowed) links to opened pages between and after them.
   const wanted = issue.new.match(KEPT) ?? [];
-  const allowed = new Set((known.links ?? []).map(webUrlKey));
+  const allowed = new Map((known.links ?? []).map(link => [webUrlKey(link), linkAddress(link)]));
   const opened = (link: string): boolean => {
     const match = NEW_LINK.exec(link);
-    return !!match && allowed.has(webUrlKey(match[2]));
+    return !!match && !!allowed.get(webUrlKey(match[2]));
   };
   const added = new Set<number>();
   let next = 0;
@@ -211,7 +222,12 @@ export function applyCrossIssue(
     shown: aside(shown[at])
   });
   if (!result.applied) return null;
-  parts[at] = links.length ? result.text.replace(MASKS, char => links[char.charCodeAt(0) - 0xe000]) : result.text;
+  // An added link is written with the address that was opened, never with the one of the reply.
+  const restored = links.map(link => {
+    const match = kept.includes(link) ? null : NEW_LINK.exec(link);
+    return match ? `[${match[1]}](${allowed.get(webUrlKey(match[2]))})` : link;
+  });
+  parts[at] = links.length ? result.text.replace(MASKS, char => restored[char.charCodeAt(0) - 0xe000]) : result.text;
   return { summary: parts[0], detail: parts[1] };
 }
 

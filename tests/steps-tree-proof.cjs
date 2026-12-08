@@ -82,7 +82,7 @@ test('links: every old link stays in its place; a new link only from a page the 
   const added = `${old} Also [New](https://example.com/new).`;
   assert.equal(run(cited, edit(old, added)).reason, 'refused', 'a link that was not opened');
   const found = [{ fact: 'x', value: '', date: '', url: 'https://example.com/new/', title: 't', opened: true }];
-  assert.equal(run(cited, edit(old, added), { found }).note.detail, `${added} End.`, 'an opened page (trailing slash does not matter)');
+  assert.equal(run(cited, edit(old, added), { found }).note.detail, `${added.replace('/new)', '/new/)')} End.`, 'an opened page: the address in the note is the one that was opened');
   const unopened = [{ ...found[0], opened: false }];
   assert.equal(run(cited, edit(old, added), { found: unopened }).reason, 'refused', 'a page that was found but not opened');
   assert.equal(run(cited, edit(old, 'Rent is 12萬 ([New](https://example.com/new)).'), { found }).reason, 'refused', 'the old link replaced by a new one');
@@ -110,6 +110,15 @@ test('the words of a new link are plain: no second address, picture, code or num
     '[](https://example.com/new)'
   ])
     assert.equal(link(bad).reason, 'refused', bad);
+  // The address of the reply is only used to find the opened page: what is written is the address that was opened.
+  for (const twin of ['https://example.com/new#`=dv.pages()`', 'https://evil.example&sol;@example.com/new', 'https://user:pw@example.com/new', 'https://example.com/new/']) {
+    const out = link(`[New](${twin})`);
+    assert.ok(out.reason === 'refused' || out.note.detail === `${old} See [New](https://example.com/new). End.`, twin);
+  }
+  const odd = url => run(note, edit(old, `${old} See [New](${url}).`), { found: [{ ...found[0], url }] });
+  assert.equal(odd("https://example.com/a'b|$c$`d`").note.detail, `${old} See [New](https://example.com/a%27b%7C%24c%24%60d%60). End.`, 'an opened address is written without Markdown characters');
+  assert.equal(odd('https://user:pw@example.com/new').reason, 'refused', 'an address with a login');
+  assert.equal(odd('https://example.com/?a=1&sol;b').reason, 'refused', 'an address that Markdown would read differently');
 });
 
 test('a sentence with an outside source takes a new number only from the look-up', () => {

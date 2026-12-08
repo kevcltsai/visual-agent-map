@@ -6460,14 +6460,18 @@ export class BookPipelineRuns {
       findNotes(raw)
         .map(found => `${found.n}|${found.selected}|${found.note}`)
         .join("\n");
-    const startNotes = notesOf(card.raw);
-    const authorizeWrite = (current?: string): boolean => {
-      if (!authorize()) return false;
-      if (current === undefined) return true;
-      if (mayOverwrite(current) && notesOf(current) === startNotes) return true;
-      changedByHand = true;
-      return false;
+    // `baseRaw` is the text a write started from: the author's write starts from the card as the step began, the compose write from what the author just wrote.
+    const authorizeWriteFor = (baseRaw: string) => {
+      const baseNotes = notesOf(baseRaw);
+      return (current?: string): boolean => {
+        if (!authorize()) return false;
+        if (current === undefined) return true;
+        if (mayOverwrite(current) && notesOf(current) === baseNotes) return true;
+        changedByHand = true;
+        return false;
+      };
     };
+    const authorizeWrite = authorizeWriteFor(card.raw);
     const structuralKind = this.structuralKindOf(drive, nodeId);
     const slots = this.plannedSlots(card.prompt, structuralKind !== undefined);
     const ownerSettings = effectiveSettings(root.settings, parseBookPlanDecisions(root.raw));
@@ -6841,7 +6845,7 @@ export class BookPipelineRuns {
         card,
         slots,
         composedLength,
-        authorizeWrite
+        authorizeWriteFor
       );
       if (changedByHand) return { kind: "failed", reason: "hand_edited", forceReview: true };
       if ("outcome" in composed) return composed.outcome;
@@ -7155,7 +7159,7 @@ export class BookPipelineRuns {
     card: PipelineCard,
     slots: readonly ImageSlot[],
     lengthSetting: string | undefined,
-    authorizeWrite: (current?: string) => boolean
+    authorizeWriteFor: (baseRaw: string) => (current?: string) => boolean
   ): Promise<{ drawn?: Map<number, SlotDiagram> } | { outcome: Outcome }> {
     const signal = drive.controller.signal;
     const language = drive.config.language;
@@ -7314,7 +7318,7 @@ export class BookPipelineRuns {
     const outcome = await this.ports.updateNoteGuarded(
       path,
       { detail: programStamp(written.detail, next) },
-      { expectedContent: written.raw, authorize: authorizeWrite }
+      { expectedContent: written.raw, authorize: authorizeWriteFor(written.raw) }
     );
     if (outcome === "discarded") return { outcome: { kind: "failed", reason: "discarded" } };
     log(counts.kept ? "blocks_kept_draft" : "ok", counts);

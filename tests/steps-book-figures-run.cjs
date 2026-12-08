@@ -655,3 +655,19 @@ test('figure guard in the whole-book AI fix: an edit of a caption is refused and
   assert.ok(done.includes('調整往往不足') && fences(done) === 2, done);
   assert.deepEqual(plain((await ok.state()).bookProof.open), []);
 });
+
+// ---- review-1 fixes (B5, B6, B7, M7, low) -----------------------------------------------------------------------------------------
+const noRecords = d => d.replace(/book-[a-z]+:v1[^\n]*/g, '');
+const settleRun = async r => { while (r.runs.isRunning(r.mapPath)) await tick(); await settle(); };
+
+test('B5: redoing a figure chapter that holds a reader note composes it again: no hand_edited, one figure per composed section, no marker left', async () => {
+  const r = await figRig();
+  await run(r);
+  await r.repo.updateNoteRawGuarded(r.nodes[1].path, c => c.replace('先看到的數字像一個錨', '==先看到的數字像一個錨==%%備註#1：why%%'), {});
+  await r.runs.rerunCard(r.mapPath, r.nodes[1].id); await settleRun(r);
+  const d = await detailA(r);
+  assert.ok(!/hand_edited/.test(await issueOfNote(r, 1)), await issueOfNote(r, 1));
+  assert.equal(fences(d), 2, d);
+  assert.ok(!/〔圖位/.test(noRecords(d)), 'no marker left');
+  assert.equal(stageOf(r.raw(1)), 'checked');
+});

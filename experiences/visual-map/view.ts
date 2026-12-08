@@ -859,6 +859,7 @@ import type { ResearchObserver, ResearchSteer } from "../../ai/research-observer
 import { TopicChatSteers } from "./topic-chat-steer";
 import { TopicChatRun, type TopicChatEntry, type TopicChatRunPorts } from "./topic-chat-run";
 import type { ResearchProgress } from "./research-progress";
+import { supportLinesFor } from "./support-lines";
 import { ResearchFlow, type CardWatch, type CrossPorts, type StagedParent } from "./research-flow";
 import { researchImageLine, researchProofLine } from "./research-proof-lines";
 import type { ResearchImageOutcome } from "../../core/steps/research-image/outcome";
@@ -24873,6 +24874,8 @@ export class VisualAgentMapView extends ItemView {
             }),
             () => {
               const state = this.plugin.expansionBatches.get(key);
+              if (state && state.status !== "running" && !reported)
+                this.queueSupportLines(session, batchMap, batchPaths);
               if (state && state.status !== "running") endSession();
               if (state && state.status !== "running" && !reported) {
                 reported = true;
@@ -24935,6 +24938,46 @@ export class VisualAgentMapView extends ItemView {
     } catch (error) {
       errorNotice(error);
     }
+  }
+  /**
+   * After a planned batch: a `supports` line (A -> B, "uses the figure X") for every figure B needed from A that B's saved note really
+   * holds (see support-lines.ts). One map change, so one undo step for the batch. No AI call; a tree without a plan adds none.
+   * The session is read now, before it ends; the notes are read after.
+   */
+  private queueSupportLines(
+    session: ResearchPlanSession | undefined,
+    batchMap: { path: string; id: string },
+    paths: ReadonlyMap<string, string>
+  ): void {
+    const uses = session?.neededFigures() ?? [];
+    if (!uses.length) return;
+    void (async () => {
+      const texts = new Map<string, string | undefined>();
+      for (const id of new Set(uses.map(use => use.to))) {
+        const path = paths.get(id);
+        const note = path
+          ? await this.plugin.repo.readNote(path, this.map ?? undefined).catch(() => undefined)
+          : undefined;
+        texts.set(id, note && [note.summary, note.detailLead ?? "", note.detail].join("\n"));
+      }
+      // Another map is on the screen now: nothing is added to it.
+      if (this.closed || !this.map || this.path !== batchMap.path || this.map.id !== batchMap.id) return;
+      const present = new Set(this.map.nodes.map(node => node.id));
+      const parents = new Map(this.map.nodes.map(node => [node.id, node.parentId ?? null]));
+      const lines = supportLinesFor({
+        uses: uses.filter(use => present.has(use.from) && present.has(use.to)),
+        savedText: id => texts.get(id),
+        parentOf: id => parents.get(id) ?? null,
+        relations: this.map.topicRelations ?? [],
+        describe: name => t("ui.support_uses_figure_0", name)
+      });
+      if (!lines.length) return;
+      await this.mapChange(map => {
+        const list = [...(map.topicRelations ?? [])];
+        for (const line of lines) if (relationAllowed(list, line)) list.push(line);
+        setTopicRelations(map, list);
+      }, false);
+    })().catch(error => console.error("Visual Agent Map support lines", error));
   }
   /** Counts that cannot be misread: succeeded of total, failures, optional current topic and stopped marker. */
   private batchProgressLabel(counts: string, batch: ExpansionBatchState, current?: string): string {

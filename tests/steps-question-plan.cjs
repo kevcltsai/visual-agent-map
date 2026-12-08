@@ -110,3 +110,17 @@ test('rollup order with a rewritable set: an answered card is never rewritten up
   const fresh = world({ b1: true });
   assert.deepEqual(plain(M.rollupOrder(fresh, cites, 'Q', new Set(['b1']), new Set())), ['B', 'Q'], 'first research goes to the top');
 });
+
+test('support lines: only when the saved note holds the value, never between a card and one above or below it, never twice on a pair', () => {
+  const S = loadSource(`export * from "./experiences/visual-map/support-lines";`);
+  const parents = { a: null, b: null, c: 'a', d: null };
+  const call = (uses, texts, relations = []) => plain(S.supportLinesFor({ uses, savedText: id => texts[id], parentOf: id => parents[id] ?? null, relations, describe: name => `uses ${name}` }));
+  const use = (from, to, value = '42') => ({ from, to, name: 'Fig', value });
+  assert.deepEqual(call([use('a', 'b')], { b: 'rent  is\n42 a month' }), [{ kind: 'supports', from: 'a', to: 'b', description: 'uses Fig' }]);
+  assert.deepEqual(call([use('a', 'b')], { b: 'rent is 41' }), [], 'the value is not in the note');
+  assert.deepEqual(call([use('a', 'b')], {}), [], 'no saved note');
+  assert.deepEqual(call([use('a', 'c')], { c: '42' }), [], 'c is below a');
+  assert.deepEqual(call([use('c', 'a')], { a: '42' }), [], 'a is above c');
+  assert.deepEqual(call([use('a', 'b')], { b: '42' }, [{ kind: 'related', from: 'b', to: 'a' }]), [], 'the pair has a line');
+  assert.equal(call([use('a', 'd'), { ...use('a', 'd'), name: 'Other' }, use('d', 'a')], { d: '42', a: '42' }).length, 1, 'one line per pair');
+});

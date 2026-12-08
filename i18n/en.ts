@@ -337,6 +337,7 @@ export const en = {
   "ui.tree_proposal_busy": "A card it touches is being worked on. Try again when it is done.",
   "ui.tree_proposal_book_locked": "The tree cannot be changed while the book is being written.",
   "ui.tree_proposals_found_0": "While researching, the AI suggested {0} changes to the tree.",
+  "ui.support_uses_figure_0": "Uses the figure “{0}”",
   "ui.multi_research_skipped": "Skipped {0} topics that are already running AI.",
   "ui.research_plan_running": "Making the research plan…",
   "ui.research_plan_failed_0": "Research plan failed, no card started: {0}",

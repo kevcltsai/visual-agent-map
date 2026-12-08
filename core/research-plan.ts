@@ -505,6 +505,23 @@ export class ResearchPlanSession {
       if (figure.value && tree.plan.figures.some(item => item.name === figure.name && item.owner === id))
         tree.reported.set(figure.name, { value: figure.value, note: figure.note });
   }
+  /** Each figure a written card reported that another written card of the plan needs (`needs`): the card it came from, the card that needs it, the name and the value. */
+  neededFigures(): Array<{ from: string; to: string; name: string; value: string }> {
+    const out: Array<{ from: string; to: string; name: string; value: string }> = [];
+    if (this.ended) return out;
+    for (const tree of this.trees.values())
+      for (const card of tree.plan.cards) {
+        if (this.outcomes.get(card.id) !== "written") continue;
+        for (const need of card.needs) {
+          if (need === card.id || this.outcomes.get(need) !== "written") continue;
+          for (const figure of tree.plan.figures) {
+            const value = figure.owner === need ? tree.reported.get(figure.name)?.value : undefined;
+            if (value) out.push({ from: need, to: card.id, name: figure.name, value });
+          }
+        }
+      }
+    return out;
+  }
   /** Records how a card of the run came out (the brief of a card that waited for it names it when it was not written). */
   settle(id: string, outcome: CardOutcome): void {
     if (!this.ended && this.cards.has(id)) this.outcomes.set(id, outcome);

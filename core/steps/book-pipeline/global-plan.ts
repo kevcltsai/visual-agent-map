@@ -9,8 +9,7 @@ import {
   READING_MINUTES_MAX,
   READING_MINUTES_MIN,
   WEIGHT_MAX,
-  WEIGHT_MIN,
-  cardTarget
+  WEIGHT_MIN
 } from "../../book-pipeline/length-plan";
 import type { StructureOp } from "../../book-pipeline/structure-edit";
 import { singleLine } from "../../book-pipeline/text";
@@ -351,16 +350,13 @@ const variantFields = (block: (key: string) => string): Record<string, string> =
 const lengthVariables = (request: GlobalPlanRequest): Record<string, string> => {
   const plan = request.lengthPlan;
   if (!plan) return { length: "", ...variantFields(legacyBlock) };
-  const target = cardTarget(plan.unit);
   return {
     length:
       "\n\n" +
       renderTemplate(lengthBlock("main"), {
         minutes: String(plan.minutes),
         total: String(plan.total),
-        unit: plan.unit,
-        target: String(target),
-        cards: String(Math.max(1, Math.round(plan.total / target)))
+        unit: plan.unit
       }),
     ...variantFields(lengthBlock)
   };

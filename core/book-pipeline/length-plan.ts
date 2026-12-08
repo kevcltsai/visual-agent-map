@@ -5,13 +5,13 @@
  *  - {@link cardCeilings} splits the total over the preface, the chapters (by weight) and the sections of a chapter;
  *  - {@link effectiveCeilings} is what every consumer reads (summary, plans, author, length check): the split with each leaf held at the
  *    floor and the owner's own maximum applied;
- *  - {@link fitToLength} leaves cards out (never deletes them) until every card that carries text has room for at least
- *    {@link cardFloor}, so a short book has fewer chapters instead of padded ones;
+ *  - every card of the outline stays in the book: the reading time shrinks the words per card, never the cards (owner 2026-12-09). When
+ *    {@link cardFloor} times the cards is more than the time, the total rises instead ({@link effectiveCeilings});
  *  - {@link pointsRange} tells how many planned points a card of that ceiling can carry.
  * A run without a length plan (saved before it existed) keeps the per-chapter range and 3-6 points.
  */
 import { lengthRange } from "./settings";
-import type { StructureNode, StructureOp } from "./structure-edit";
+import type { StructureNode } from "./structure-edit";
 
 export type ReadingUnit = "字" | "words";
 
@@ -157,87 +157,8 @@ export function effectiveCeilings(basis: EffectiveBasis, shape: LengthShape): Re
   return out;
 }
 
-/** The reasons the program gives for a card it leaves out: codes (the op's `reason` is data, the screen translates it). */
+/** The reasons the program gave for a card it left out to fit the time (runs saved before 2026-12-09; it no longer leaves cards out). */
 export const PROGRAM_REASON = { section: "program:fit_section", chapter: "program:fit_chapter" } as const;
-
-export interface FitInput extends LengthBasis {
-  /** The tree after the editor's own changes, reading order, root included. */
-  nodes: readonly StructureNode[];
-  rootId: string;
-  /** Cards the program may not leave out: the owner's locked cards, the closing card. */
-  protectedIds: ReadonlySet<string>;
-  /** Id prefix of the ops (the caller's run or round, so a later op id never collides). */
-  prefix?: string;
-}
-
-/**
- * Leaves cards out until every leaf has a ceiling of at least {@link cardFloor}: it takes the chapter whose smallest leaf is the
- * tightest (the later one of two equals) and leaves out its lowest-weight leaf (the later one of two equals); a chapter with one leaf is left out whole (with its
- * sections). Never a protected card, a chapter with a protected card below it, or the last chapter. Deterministic, no AI call. The
- * result is ordinary `remove` ops with a program reason, so the gate shows and undoes them like the editor's. Gives up (returns what
- * it has) when nothing may be left out.
- */
-export function fitToLength(input: FitInput): StructureOp[] {
-  const { unit, rootId, protectedIds } = input;
-  const ops: StructureOp[] = [];
-  let nodes = input.nodes.map(n => ({ ...n }));
-  const floor = cardFloor(unit);
-  const prefix = input.prefix ?? "fit";
-  for (let guard = 0; guard < input.nodes.length; guard++) {
-    const shape = lengthShapeOf(nodes, rootId);
-    const ceilings = cardCeilings(input, shape);
-    const tight = shape.chapters
-      .map((chapter, at) => {
-        const leaves = chapter.sections.length ? chapter.sections : [chapter.id];
-        return { chapter, at, leaves, smallest: Math.min(...leaves.map(id => ceilings[id] ?? 0)) };
-      })
-      .filter(entry => entry.smallest < floor)
-      // equally tight chapters: the later one first, so the book keeps its foundations
-      .sort((a, b) => a.smallest - b.smallest || b.at - a.at);
-    if (!tight.length) break;
-    let pick: { card: string; reason: string } | undefined;
-    for (const entry of tight) {
-      const { chapter, leaves } = entry;
-      const lastChapter = shape.chapters.length <= 1;
-      const subtreeOf = (id: string): string[] =>
-        nodes.filter(n => n.parentId === id).flatMap(n => [n.id, ...subtreeOf(n.id)]);
-      if (leaves.length > 1) {
-        const eligible = leaves.filter(id => !protectedIds.has(id) && !subtreeOf(id).some(s => protectedIds.has(s)));
-        const lowest = eligible.reduce<string | undefined>(
-          (best, id) =>
-            best === undefined || weightOf(input.weights, id) <= weightOf(input.weights, best) ? id : best,
-          undefined
-        );
-        if (lowest !== undefined) {
-          pick = { card: lowest, reason: PROGRAM_REASON.section };
-          break;
-        }
-      }
-      const chapterBlocked =
-        protectedIds.has(chapter.id) || subtreeOf(chapter.id).some(s => protectedIds.has(s)) || lastChapter;
-      if (leaves.length === 1 || leaves.length > 1) {
-        // one leaf, or no section could go: the chapter goes whole when nothing in it is protected
-        if (leaves.length === 1 && !chapterBlocked) {
-          pick = { card: chapter.id, reason: PROGRAM_REASON.chapter };
-          break;
-        }
-      }
-    }
-    if (!pick) break;
-    ops.push({ kind: "remove", id: `${prefix}-${ops.length}`, card: pick.card, reason: pick.reason });
-    const gone = new Set<string>([pick.card]);
-    for (let grew = true; grew;) {
-      grew = false;
-      for (const n of nodes)
-        if (n.parentId !== null && gone.has(n.parentId) && !gone.has(n.id)) {
-          gone.add(n.id);
-          grew = true;
-        }
-    }
-    nodes = nodes.filter(n => !gone.has(n.id));
-  }
-  return ops;
-}
 
 /**
  * How many points a card of this ceiling plans: 1-2 up to 800 字, 2-3 up to 1500, 4-5 up to 2500, 5-6 above (the limits scale by 0.6
@@ -258,15 +179,6 @@ export function pointsRange(
   ];
   for (const [limit, min, max] of bands) if (ceiling <= limit * scale) return { min, max };
   return { min: 5, max: 6 };
-}
-
-/**
- * How many of `cards` a book of this total will most likely keep (for the estimate before the plan exists): the number that fit at the
- * floor, never more than the map has and never fewer than one.
- */
-export function plannedCards(total: number, cards: number, unit: ReadingUnit): number {
-  const fit = Math.floor(total / cardFloor(unit));
-  return Math.max(1, Math.min(Math.max(0, Math.floor(cards)), fit + 1));
 }
 
 /** The expected reading time of the cards that stay: the sum of their ceilings or, with no ceiling, the planned size. */

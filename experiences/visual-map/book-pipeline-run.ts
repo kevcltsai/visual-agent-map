@@ -298,11 +298,9 @@ import { translate, type ContentLanguage } from "../../i18n";
 import { LOOKS_PER_CHAPTER, bookAutoTokenLimit, bookCallCap } from "../../core/book-pipeline/estimate";
 import {
   effectiveCeilings,
-  fitToLength,
   lengthShapeOf,
   lengthTotal,
   minutesOf,
-  plannedCards,
   unitForLanguage,
   type ReadingUnit
 } from "../../core/book-pipeline/length-plan";
@@ -1697,8 +1695,8 @@ export class BookPipelineRuns {
                 weights: {},
                 round: 0
               };
-        // With a reading time the book keeps fewer cards than the map has: the call cap and the token limit follow the planned count.
-        const paid = lengthPlan ? plannedCards(lengthPlan.total, order.length, unit) : order.length;
+        // Every card of the outline stays in the book (the reading time shrinks words, not cards): the cap and the limit count them all.
+        const paid = order.length;
         const state = newBookPipeline({
           runId,
           order,
@@ -5703,10 +5701,10 @@ export class BookPipelineRuns {
   }
 
   /**
-   * The structure change of this plan round: the editor's proposal and, with a length plan, the program's fit to the length (cards left
-   * out until every leaf has room, after the editor's own changes are simulated), checked on the plain tree as one change. Once per
+   * The structure change of this plan round: the editor's proposal, checked on the plain tree as one change. The reading time never
+   * leaves a card out (it shrinks the words per card). Once per
    * run and length round: a second reply of the same round changes nothing. A run with a length plan names its ops `r<round>-…`, so a
-   * later round never meets an earlier op id. Protected from the fit: the locked cards and the closing card.
+   * later round never meets an earlier op id.
    */
   private proposeStructure(
     drive: Drive,
@@ -5720,44 +5718,8 @@ export class BookPipelineRuns {
     if (done) return undefined;
     const input = { rootId: drive.rootId, nodes: baseNodes };
     const proposed = (result.structure ?? []).map(op => (plan ? { ...op, id: `r${plan.round}-${op.id}` } : op));
-    const reply = new Map(result.cards.map(card => [card.id, card.role]));
-    const closing = baseNodes
-      .map(node => node.id)
-      .filter(
-        id =>
-          (drive.ownerRoles.has(id) ? drive.cards.get(id)?.role : (reply.get(id) ?? drive.cards.get(id)?.role)) ===
-          "closing"
-      );
-    // The cards a merge folded into: they carry the folded cards' subjects, so the fit never leaves them out (the owner's earlier
-    // merges count too, and a target that was itself folded away is followed to where it ended).
-    const edit = state.structureEdit?.runId === state.runId ? state.structureEdit : undefined;
-    const endOf = mergeEndOf(edit?.applied ?? [], edit?.undone);
-    const liveMerges = (edit?.applied ?? []).flatMap(a =>
-      a.op.kind === "merge" && !edit?.undone?.includes(a.id) && state.leftOut?.[a.op.card] ? [endOf(a.op.into)] : []
-    );
-    const targetsOf = (sim: SimulatedStructure | undefined): string[] => [
-      ...liveMerges,
-      ...(sim?.applied ?? []).flatMap(a => (a.op.kind === "merge" ? [a.op.into] : []))
-    ];
-    // The editor's own changes first, then the fit on what is left; a card the editor added and the fit leaves out again never exists
-    // (the proposal is made again without it and without the ops that name it).
-    return withoutPhantoms(proposed, list => {
-      const first = list.length ? simulateStructure(input, list, locked) : undefined;
-      if (!plan) return first;
-      const fit = fitToLength({
-        total: plan.total,
-        unit: plan.unit,
-        weights: plan.weights,
-        nodes: first?.result ?? baseNodes,
-        rootId: drive.rootId,
-        protectedIds: new Set([...locked, ...closing, ...targetsOf(first)]),
-        prefix: `r${plan.round}-fit`
-      });
-      if (!fit.length) return first;
-      // Over the editor's own cap nothing of the proposal applied: the fit still does.
-      const both = simulateStructure(input, first?.overCap ? fit : [...list, ...fit], locked);
-      return first?.overCap ? { ...both, overCap: true as const } : both;
-    });
+    // The length never leaves a card out (owner 2026-12-09): only the editor's own changes are proposed.
+    return withoutPhantoms(proposed, list => (list.length ? simulateStructure(input, list, locked) : undefined));
   }
 
   /** Cards the editor may not remove, merge, move or rename: the owner's hand is in them (and the root). A card that cannot be read now is the owner's too. */

@@ -1,7 +1,7 @@
 [main]
-The owner chose a reading time for this book, so you also decide how big the book is. The reader has {{minutes}} minutes, {{total}} {{unit}} in all, preface included. A card needs about {{target}} {{unit}} to be explained properly, so about {{cards}} cards fit. A short book covers fewer things and explains each one clearly; a long book is not padded to fill the time.
+The owner chose a reading time for this book, so you also decide how the time is shared out. The reader has {{minutes}} minutes, {{total}} {{unit}} in all, preface included. The owner's outline decides the book's structure: every card stays in the book, and the reading time only decides how many {{unit}} each card gets. A short book explains each card more briefly; a long book is not padded to fill the time.
 
-Think about who the reader is (the reader setting, or the one you decide) and which cards this reader needs most. If the list has more cards than fit, leave out or merge the rest with the "structure" items below: merge a card into one that already covers the same ground, and leave out the card that matters least to this reader. Give each such item a "reason" the owner can understand at a glance, for example "this reader can follow the book without it". A card that is left out is not deleted: it stays on the mind map and only the book leaves it out, together with the cards below it. When the book has to shrink, add a card only if you take another one out.
+Think about who the reader is (the reader setting, or the one you decide) and which cards this reader needs most, and give those more room through their weight. Never leave out or merge a card to fit the reading time: a card may only leave the book through a "structure" item that fixes one of the four problems below (for example two cards that cover the same subject), never because the book is short.
 
 Give every card in "cards" a "weight" from 1 to 3: 3 for a card that needs more room than the others (a core or hard idea), 1 for a card that needs little. The book's total is shared out by these weights.
 
@@ -11,7 +11,7 @@ Give every card in "cards" a "weight" from 1 to 3: 3 for a card that needs more 
 reader, goal, angle, tone and style (return an empty string for length: the reading time sets it)
 
 [limits]
-Every change must fix one of these four problems or be needed to fit the reading time: do not rename or reorder for wording or taste alone. Return an empty array only when the order and the split already read well and the book already fits the reading time. At most 6 items that add, move or rename (at most 3 of them add a card); items that remove or merge are not limited.
+Every change must fix one of these four problems, never the reading time: do not rename or reorder for wording or taste alone. Return an empty array only when the order and the split already read well. At most 6 items, of which at most 3 add a card.
 
 [remove]
  (the card and the cards below it leave the book together)

@@ -201,19 +201,21 @@ const LENGTHS = [['en', 'words', 13800, 900, 15], ['zh-TW', '字', 15000, 1500, 
 const lengthReq = (language = 'en', unit = 'words', total = 13800, minutes = 60) => globalRequest({ language, lengthPlan: { minutes, unit, total } });
 const lengthReply = (request, over = {}, weight = () => 2) => JSON.stringify({ thread: 't', cards: cards.map((c, i) => ({ id: c.id, role: i === 0 ? 'intro' : 'body', ...(weight(i) === undefined ? {} : { weight: weight(i) }) })), materials: [], decisions: { reader: '', goal: '', angle: '', tone: '', length: 'long', style: '' }, structure: [], minutes: 45, ...over });
 
-test('P3 global plan prompt with a reading time: total, target count, reader, weight and minutes are asked for; the legacy lines it replaces are gone', () => {
+test('P3 global plan prompt with a reading time: total, every card stays (owner 2026-12-09), reader, weight and minutes are asked for; the legacy lines it replaces are gone', () => {
   const LEGACY = ['(only a card with no child cards)', 'only a card with no child cards', 'reader, goal, angle, tone, length and style', 'At most 6 items, of which at most 3 add a card.', 'Return an empty array only when the order and the split already read well.'];
-  for (const [language, unit, total, target, count] of LENGTHS) {
+  for (const [language, unit, total] of LENGTHS) {
     const request = lengthReq(language, unit, total);
     const prompt = globalPlan.globalPlanLengthStep.render(request);
     assert.ok(prompt.includes(`${total} ${unit}`), `${language}: the total`);
     assert.ok(prompt.includes('The reader has 60 minutes'), `${language}: the reading time`);
-    assert.ok(prompt.includes(`${target} ${unit}`) && prompt.includes(`about ${count} cards fit`), `${language}: the target and the number of cards`);
+    assert.ok(prompt.includes('every card stays in the book') && prompt.includes('Never leave out or merge a card to fit the reading time'), `${language}: the time shrinks words, never cards`);
+    assert.ok(!/cards fit|leave out or merge the rest|needed to fit the reading time/.test(prompt), `${language}: no cutting to fit`);
+    assert.ok(prompt.includes('At most 6 items, of which at most 3 add a card.'), `${language}: removes and merges are capped like any change`);
     assert.match(prompt, /Think about who the reader is/);
     assert.match(prompt, /a "weight" from 1 to 3/); assert.match(prompt, /"minutes" is the reading time this material can honestly carry, at most 60/);
     assert.ok(prompt.includes('{"id":"","role":"intro|body|gallery|closing","weight":2}') && prompt.includes('"structure":[],"minutes":0}'), `${language}: the reply shape`);
     assert.ok(prompt.includes('reader, goal, angle, tone and style (return an empty string for length'), `${language}: length is not decided`);
-    for (const line of LEGACY) assert.ok(!prompt.includes(line), `${language}: no "${line}"`);
+    for (const line of LEGACY.slice(0, 3)) assert.ok(!prompt.includes(line), `${language}: no "${line}"`);
     assert.ok(prompt.includes('(the card and the cards below it leave the book together)') && prompt.includes('the cards below the first leave the book with it'));
     assert.ok(!/\{\{[a-zA-Z]+\}\}/.test(prompt), 'every placeholder is filled');
     // The same request without a length plan is the legacy prompt: none of the length text, all of the legacy lines.

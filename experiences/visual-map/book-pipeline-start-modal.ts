@@ -18,10 +18,10 @@ import {
   DEFAULT_READING_MINUTES,
   READING_MINUTES_MAX,
   READING_MINUTES_MIN,
+  cardFloor,
   cardTarget,
   clampReadingMinutes,
   lengthTotal,
-  plannedCards,
   type ReadingUnit
 } from "../../core/book-pipeline/length-plan";
 import { PLAN_EDIT_MIN_CARDS } from "../../core/book-pipeline/machine";
@@ -245,11 +245,20 @@ export function bookStartFit(minutes: number, cards: number, unit: ReadingUnit):
   return { total, fit: Math.max(0, Math.min(Math.floor(cards), Math.max(1, Math.floor(total / cardTarget(unit))))) };
 }
 
+/**
+ * The reading time a book takes when the chosen time cannot give each of its cards {@link cardFloor}: every card stays in the book, so the
+ * time rises with them (the chosen time scaled by how much the floor needs). Undefined when the chosen time holds every card.
+ * `total` is the book's whole ceiling ({@link bookStartFit}); the floor holds each card's whole share, as the run's ceilings do.
+ */
+export function bookStartLonger(minutes: number, cards: number, unit: ReadingUnit, total: number): number | undefined {
+  const need = Math.max(0, Math.floor(cards)) * cardFloor(unit);
+  if (!need || need <= total || total <= 0) return undefined;
+  return Math.ceil((clampReadingMinutes(minutes) * need) / total);
+}
+
 export interface BookStartEstimate {
-  /** With a reading time: about how many cards fit (what the owner is shown); else the map's cards. */
+  /** The map's cards: every one stays in the book, whatever the reading time. */
   cards: number;
-  /** True when `cards` is the "about N fit" count, fewer than the map's (the line says "about"). */
-  approx?: boolean;
   /** The whole-book plan, then {@link bookChapterCalls} for each card, failed-step retries included. */
   calls: number;
   /** `calls` in tokens ({@link bookEstimatedTokens}): the number the card shows. */
@@ -274,17 +283,12 @@ export function bookStartEstimate(
   trialCards: number,
   models?: BookStartModels,
   tokenLimit?: number,
-  /** The chosen reading time: the calls, tokens, limit and time are for the cards the floor allows ({@link plannedCards}); the line shows how many fit. */
-  length?: { minutes: number; unit: ReadingUnit },
+  /** The chosen reading time: it no longer changes the count, since every card of the outline stays in the book (owner 2026-12-09). */
+  _length?: { minutes: number; unit: ReadingUnit },
   /** The chosen kind of book: its extra calls are in the calls, tokens, limit and time; absent = illustrated (today's numbers). */
   kind?: BookKind
 ): BookStartEstimate {
-  const mapCards = Math.max(0, Math.floor(cards));
-  const total = length ? lengthTotal(clampReadingMinutes(length.minutes), length.unit) : 0;
-  const n = length && mapCards ? plannedCards(total, mapCards, length.unit) : mapCards;
-  const shown = length && mapCards ? bookStartFit(length.minutes, mapCards, length.unit).fit : n;
-  // "About N" only when the book cannot hold every card of the map.
-  const approx = shown < mapCards;
+  const n = Math.max(0, Math.floor(cards));
   const time = (step: keyof typeof BOOK_STEP_SECONDS): number => {
     const measured = BOOK_STEP_SECONDS[step];
     const model = step === "global" ? models?.plan : models?.[step];
@@ -306,8 +310,7 @@ export function bookStartEstimate(
   const trial = Math.min(n, Math.max(0, Math.floor(trialCards)));
   const rounds = Math.ceil(trial / BOOK_POOL) + Math.ceil((n - trial) / BOOK_POOL);
   return {
-    cards: shown,
-    ...(approx ? { approx: true } : {}),
+    cards: n,
     // The whole-book plan and proofread, and every chapter's calls: an upper bound.
     calls: bookEstimatedCalls(n, kind),
     tokens: bookEstimatedTokens(n, kind),
@@ -322,7 +325,7 @@ export function bookStartEstimateText(estimate: BookStartEstimate): string {
   const minutes = Math.round(estimate.seconds / 60);
   const time = minutes < 1 ? t("ui.book_start_under_minute") : t("ui.book_start_minutes_0", minutes);
   return t(
-    estimate.approx ? "ui.book_start_estimate_about_0_1_2" : "ui.book_start_estimate_0_1_2",
+    "ui.book_start_estimate_0_1_2",
     estimate.cards,
     time,
     bookTokensNumber(estimate.ownerLimit ? estimate.limit : estimate.tokens)
@@ -822,13 +825,16 @@ export class BookStartModal extends Modal {
   /** The reading time changed (or the per-chapter ceiling did): what it holds, the "smaller wins" line, the editor's chip, the estimate. */
   private refreshReading(): void {
     const unit = this.input.unit ?? "字";
-    const { total, fit } = bookStartFit(this.minutes, this.input.cards, unit);
-    const number = kindTextCeiling(this.kind, total).toLocaleString("en-US");
+    const { total } = bookStartFit(this.minutes, this.input.cards, unit);
+    const text = kindTextCeiling(this.kind, total);
+    const number = text.toLocaleString("en-US");
+    // Every card stays (the time shrinks the words per card); when even the floor per card is more than the time holds, the book is longer.
+    const longer = bookStartLonger(this.minutes, this.input.cards, unit, total);
     const words = unit === "words";
     // Illustrated: the whole ceiling is text. Another kind: only its share is text, the rest of the time is for looking.
     const looking = this.kind !== "illustrated";
     this.fitEl?.setText(
-      fit >= this.input.cards
+      longer === undefined
         ? t(
             looking
               ? words
@@ -850,7 +856,7 @@ export class BookStartModal extends Modal {
                 : "ui.book_start_fit_chars_0_1_2",
             number,
             this.input.cards,
-            fit
+            longer
           )
     );
     const ceiling = lengthRange(this.fields?.areas.get("length")?.value.trim() || this.suggested.length || "");
@@ -1178,7 +1184,7 @@ export class BookStartModal extends Modal {
       "placeholder",
       bookTokensNumber(
         bookAutoTokenLimit(
-          plannedCards(lengthTotal(this.minutes, length.unit), this.input.cards, length.unit),
+          this.input.cards,
           this.kind
         )
       )

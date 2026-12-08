@@ -8,7 +8,7 @@ const { loadSource } = require('./support-replay.cjs');
 
 class OptionStub { constructor(text, value) { const o = dom.element('option', { text }); o.optionValue = value; o.value = value; o.disabled = false; return o; } }
 const bundle = loadSource(`
-export { BookStartModal, BookSettingsViewModal, bookSettingsPatch, bookStartEstimate, bookStartEstimateText, bookStartFit } from "./experiences/visual-map/book-pipeline-start-modal";
+export { BookStartModal, BookSettingsViewModal, bookSettingsPatch, bookStartEstimate, bookStartEstimateText, bookStartFit, bookStartLonger } from "./experiences/visual-map/book-pipeline-start-modal";
 export { bookEstimatedTokens } from "./core/book-pipeline/estimate";
 export { bookKindProfile } from "./core/book-pipeline/book-kind";
 export { bookTokensNumber } from "./experiences/visual-map/book-tokens-text";
@@ -351,39 +351,36 @@ test('length first: a custom time outside 10-600 is held to the range visibly (t
   assert.deepEqual(got, [121]);
 });
 
-test('length first: "about N cards fit" uses the usual card size (1500 字), says what the editor does and that left-out cards stay on the map; all fit = the short line', () => {
+test('length first (owner 2026-12-09): every card stays; when the floor per card is more than the time holds, the line says how long the book will take; all fit = the short line', () => {
   const modal = card({ cards: 24 });
   pick(modal, 0);
-  assert.equal(fitText(modal), '全書最多約 7,500 字。24 張卡大約放得下 5 張，企劃好會讓你看取捨（編輯會保留、合併或不放進）；沒放進的卡留在圖上。');
-  pick(modal, 1); assert.match(fitText(modal), /^全書最多約 15,000 字。24 張卡大約放得下 10 張/);
+  // 24 cards x 700 字 = 16,800 字 > 7,500: 30 x 16,800 / 7,500 = 67.2 -> 68 minutes.
+  assert.equal(fitText(modal), '24 張卡全部放進書裡，每張寫短一點。但每張至少要有基本篇幅，全書會超過 7,500 字，大約要讀 68 分鐘。');
+  assert.doesNotMatch(fitText(modal), /放得下 \d+ 張|不放進/);
   pick(modal, 2); assert.equal(fitText(modal), '全書最多約 45,000 字。24 張卡都放得下。');
-  const fit = (...a) => JSON.parse(JSON.stringify(bundle.bookStartFit(...a)));
-  assert.deepEqual(fit(30, 24, '字'), { total: 7500, fit: 5 });
-  assert.deepEqual(fit(10, 24, 'words'), { total: 2300, fit: 2 });
-  assert.deepEqual(fit(30, 2, '字'), { total: 7500, fit: 2 }, 'never more than the map has');
+  assert.equal(bundle.bookStartLonger(30, 24, '字', 7500), 68);
+  assert.equal(bundle.bookStartLonger(180, 24, '字', 45000), undefined, 'the time holds every card');
+  assert.equal(bundle.bookStartLonger(15, 34, '字', 3750), Math.ceil(15 * 34 * 700 / 3750), '34 cards at 15 minutes');
   bundle.setUiLanguage('en');
   const en = card({ cards: 24, extra: { unit: 'words' } });
-  assert.match(fitText(en), /^The book has at most about 13,800 words\. About 15 of the 24 cards fit/);
-  assert.match(fitText(en), /Cards left out stay on the map\.$/);
+  pick(en, 0);
+  assert.match(fitText(en), /^All 24 cards stay in the book; each is kept shorter\. .* about \d+ minutes to read\.$/);
   bundle.setUiLanguage('zh-TW');
   modal.close();
 });
 
-test('length first: the cost line counts the cards the time holds, but calls and tokens follow the planned count (the most the floor allows); it changes with the time', () => {
+test('length first: the cost line counts every card of the map, whatever the time (owner 2026-12-09); only the making time changes with it', () => {
   const modal = card({ cards: 24 });
   pick(modal, 0);
-  const planned30 = Math.floor(7500 / 700) + 1;
-  assert.match(estimateText(modal), /^約 5 張卡 · 製作約 \d+ 分鐘/, 'the shown count is the "about N fit" one');
-  assert.ok(estimateText(modal).endsWith(`約 ${bundle.bookEstimatedTokens(planned30) / 10_000 | 0} 萬 token（已含重試）`.replace(/(\d)(?=(\d{3})+ )/g, '$1,')), estimateText(modal));
+  assert.match(estimateText(modal), /^24 張卡 · 約 \d+ 分鐘/, 'every card, no "about"');
+  assert.ok(estimateText(modal).endsWith(`約 ${bundle.bookEstimatedTokens(24) / 10_000 | 0} 萬 token（已含重試）`.replace(/(\d)(?=(\d{3})+ )/g, '$1,')), estimateText(modal));
   const small = estimateText(modal);
   pick(modal, 2);
-  assert.match(estimateText(modal), /^24 張卡 · 約 \d+ 分鐘/, 'all cards fit: the exact count, no "about"');
-  assert.notEqual(estimateText(modal), small);
-  const minutes = text => Number(/(?:製作約|約) (\d+) 分鐘/.exec(text)[1]);
-  assert.ok(minutes(estimateText(modal)) > minutes(small));
+  assert.match(estimateText(modal), /^24 張卡 · /);
+  assert.equal(estimateText(modal), small, 'the time does not change the cards, calls or tokens');
   const at = box => limitBox(box).attrs.placeholder;
   pick(modal, 0); const placeholder30 = at(modal); pick(modal, 2);
-  assert.notEqual(at(modal), placeholder30, 'the automatic limit follows the time');
+  assert.equal(at(modal), placeholder30, 'the automatic limit counts every card, whatever the time');
   modal.close();
 });
 
@@ -504,17 +501,18 @@ test('book kinds: the line under the reading time follows the kind: text share f
   assert.equal(fitText(all), '全書最多約 15,000 字。10 張卡都放得下。', 'back to the old line');
   all.close();
   const some = card({ cards: 24, extra: { kind: 'atlas', readingMinutes: 30 } });
-  assert.equal(fitText(some), '全書文字最多約 2,250 字，其餘時間看圖。24 張卡大約放得下 5 張，企劃好會讓你看取捨（編輯會保留、合併或不放進）；沒放進的卡留在圖上。');
+  // 24 x 700 字 = 16,800 > 7,500 (the floor holds each card's whole share, text and pictures): 30 x 16,800 / 7,500 = 68 minutes.
+  assert.equal(fitText(some), '24 張卡全部放進書裡，每張寫短一點。但每張至少要有基本篇幅，文字會超過 2,250 字，全書大約要讀 68 分鐘。');
   some.close();
   const words = card({ cards: 24, extra: { kind: 'figures', unit: 'words', readingMinutes: 10 } });
-  assert.match(fitText(words), /^全書文字最多約 [\d,]+ 個英文字，其餘時間看圖。24 張卡大約放得下 \d+ 張/);
+  assert.match(fitText(words), /^24 張卡全部放進書裡，每張寫短一點。但每張至少要有基本篇幅，文字會超過 [\d,]+ 個英文字，全書大約要讀 \d+ 分鐘。$/);
   words.close();
   const wordsAll = card({ cards: 2, extra: { kind: 'atlas', unit: 'words' } });
   assert.match(fitText(wordsAll), /^全書文字最多約 [\d,]+ 個英文字，其餘時間看圖。2 張卡都放得下。$/);
   wordsAll.close();
   const mixed = card({ cards: 12 });
   pickKind(mixed, 1); pick(mixed, 0);
-  assert.match(fitText(mixed), /^全書文字最多約 3,750 字/, 'a new reading time keeps the kind');
+  assert.match(fitText(mixed), /文字會超過 3,750 字/, 'a new reading time keeps the kind (12 cards at 30 minutes: every card stays, the book is longer)');
   mixed.close();
 });
 

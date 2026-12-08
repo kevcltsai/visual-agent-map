@@ -1,4 +1,4 @@
-// The book's length plan: reading time to a total, ceilings per card, leaving cards out until every card has room, points per card,
+// The book's length plan: reading time to a total, ceilings per card, every card kept (the time shrinks words, never cards), points per card,
 // the reading-time key in the root note, the saved run's length plan, and the card length setting as a ceiling.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -88,61 +88,19 @@ test('shape: the root is the preface, its children chapters, deeper cards sectio
   assert.deepEqual(plain(lp.leafCards(lp.lengthShapeOf(nodes, 'r'))), ['a1', 'a2', 'b']);
 });
 
-test('fit: 24 cards at 30 minutes end with every leaf at or above the floor and the ceilings within the total', () => {
-  const nodes = tree(6, 3); // preface + 6 chapters x (page + 3 sections) = 25 cards
-  const ops = lp.fitToLength({ total: 7500, unit: '字', nodes, rootId: 'r', protectedIds: new Set() });
-  assert.ok(ops.length > 0);
-  assert.ok(ops.every(op => op.kind === 'remove' && /^program:/.test(op.reason)));
-  const dropped = id => ops.some(op => op.card === id);
-  const left = nodes.filter(n => !ops.some(op => op.card === n.id) && !(n.parentId && ops.some(op => op.card === n.parentId)));
-  const shape = lp.lengthShapeOf(left, 'r');
-  const c = lp.cardCeilings({ total: 7500, unit: '字' }, shape);
-  for (const id of lp.leafCards(shape)) assert.ok(c[id] >= lp.cardFloor('字'), `${id} ${c[id]}`);
-  assert.ok(sum(c) <= 7500);
-  assert.ok(shape.chapters.length >= 1 && !dropped('r'));
-});
-
-test('fit: a book that already fits leaves nothing out; the same map at 3 hours keeps more than at 30 minutes', () => {
-  const nodes = tree(6, 3);
-  const at = minutes => lp.fitToLength({ total: lp.lengthTotal(minutes, '字'), unit: '字', nodes, rootId: 'r', protectedIds: new Set() }).length;
-  assert.equal(at(600), 0);
-  assert.ok(at(30) > at(180));
-});
-
-test('fit: it leaves out the lowest-weight section of the tightest chapter first (the later one of two equals)', () => {
-  const nodes = tree(2, 3);
-  const weights = { c1s1: 3, c1s2: 1, c1s3: 3, c2s1: 3, c2s2: 3, c2s3: 3 };
-  const ops = lp.fitToLength({ total: 9000, unit: '字', nodes, rootId: 'r', protectedIds: new Set(), weights });
-  assert.equal(ops[0].card, 'c1s2');
-});
-
-test('fit: a chapter with one leaf is left out whole; never a protected card, a chapter with one below it, or the last chapter', () => {
-  const nodes = tree(5);
-  const ops = lp.fitToLength({ total: 2500, unit: '字', nodes, rootId: 'r', protectedIds: new Set(['c2', 'c5']) });
-  const out = ops.map(op => op.card);
-  assert.ok(out.length > 0);
-  assert.ok(!out.includes('c2') && !out.includes('c5'), 'locked and closing stay');
-  const onlyLast = lp.fitToLength({ total: 100, unit: '字', nodes: tree(1), rootId: 'r', protectedIds: new Set() });
-  assert.deepEqual(plain(onlyLast), [], 'the last chapter stays');
-  const guarded = lp.fitToLength({ total: 2500, unit: '字', nodes: tree(3, 1), rootId: 'r', protectedIds: new Set(['c1s1']) });
-  assert.ok(!guarded.some(op => op.card === 'c1' || op.card === 'c1s1'), 'a chapter with a locked section below stays');
-});
-
-test('R1 M1 fit: with equal weights the later chapter goes first and the earlier ones (the foundations) stay; the closing card is never the one', () => {
-  const nodes = tree(16);
-  const ops = lp.fitToLength({ total: 7500, unit: '字', nodes, rootId: 'r', protectedIds: new Set() });
-  assert.ok(ops.length > 3);
-  assert.deepEqual(plain(ops.map(o => o.card)), Array.from({ length: ops.length }, (_, i) => `c${16 - i}`), 'c16, c15, ... in that order');
-  const withClosing = lp.fitToLength({ total: 7500, unit: '字', nodes, rootId: 'r', protectedIds: new Set(['c16']) });
-  assert.ok(!withClosing.some(o => o.card === 'c16'));
-  assert.deepEqual(plain(withClosing.map(o => o.card)), Array.from({ length: withClosing.length }, (_, i) => `c${15 - i}`));
-});
-
-test('R1 M1 fit: equal sections of one chapter also lose the later one first', () => {
-  const ops = lp.fitToLength({ total: 3000, unit: '字', nodes: tree(1, 6).concat([node('c2', 'r')]), rootId: 'r', protectedIds: new Set() });
-  const sections = ops.map(o => o.card).filter(id => id.startsWith('c1s'));
-  assert.ok(sections.length >= 2);
-  assert.deepEqual(plain(sections), Array.from({ length: sections.length }, (_, i) => `c1s${6 - i}`));
+test('owner 2026-12-09: the length never leaves a card out; a 34-card outline at 15 minutes keeps all 34, each leaf at the floor, the total rises', () => {
+  assert.equal(lp.fitToLength, undefined, 'no program that leaves cards out to fit the time');
+  assert.equal(lp.plannedCards, undefined, 'no count of cards that fit');
+  const nodes = tree(6, 4).concat([node('c7', 'r'), node('c8', 'r'), node('c9', 'r')]); // preface + 6 x (page + 4) + 3 = 34
+  assert.equal(nodes.length, 34);
+  const shape = lp.lengthShapeOf(nodes, 'r');
+  const total = lp.lengthTotal(15, '字');
+  const eff = lp.effectiveCeilings({ total, unit: '字' }, shape);
+  assert.equal(Object.keys(eff).length, 34, 'every card of the outline has a ceiling');
+  for (const id of lp.leafCards(shape)) assert.ok(eff[id] >= lp.cardFloor('字'), id);
+  assert.ok(lp.expectedMinutes(eff, Object.keys(eff), '字') > 15, 'the book takes longer than asked instead of dropping cards');
+  const long = lp.effectiveCeilings({ total: lp.lengthTotal(600, '字'), unit: '字' }, shape);
+  assert.ok(long.c1s1 > eff.c1s1, 'a longer time gives each card more words');
 });
 
 test('R1 B4 M2 effective ceilings: a leaf never counts below the floor, the owner\'s own maximum (the same unit) is the smaller one, pages and the preface follow it too', () => {
@@ -165,14 +123,6 @@ test('R1 B4 M2 effective ceilings: a leaf never counts below the floor, the owne
   function raw2() { return lp.cardCeilings({ total: 45000, unit: '字' }, lp.lengthShapeOf(tree(2), 'r')).c1; }
 });
 
-test('fit: it gives up (no endless loop) when nothing may go; ops have unique ids', () => {
-  const ops = lp.fitToLength({ total: 100, unit: '字', nodes: tree(3), rootId: 'r', protectedIds: new Set(['c1', 'c2', 'c3']) });
-  assert.deepEqual(plain(ops), []);
-  const many = lp.fitToLength({ total: 3000, unit: '字', nodes: tree(8), rootId: 'r', protectedIds: new Set(), prefix: 'r1-fit' });
-  assert.equal(new Set(many.map(o => o.id)).size, many.length);
-  assert.ok(many.every(o => o.id.startsWith('r1-fit-')));
-});
-
 test('points: the range follows the ceiling (1-2 up to 800 .. 5-6 above 5000), scaled by 0.6 for words; a page or no ceiling keeps 3-6', () => {
   assert.deepEqual(plain(lp.pointsRange(800, '字')), { min: 1, max: 2 });
   assert.deepEqual(plain(lp.pointsRange(801, '字')), { min: 2, max: 3 });
@@ -184,14 +134,6 @@ test('points: the range follows the ceiling (1-2 up to 800 .. 5-6 above 5000), s
   assert.deepEqual(plain(lp.pointsRange(481, 'words')), { min: 2, max: 3 });
   assert.deepEqual(plain(lp.pointsRange(undefined, '字')), { min: 3, max: 6 });
   assert.deepEqual(plain(lp.pointsRange(500, '字', true)), { min: 3, max: 6 });
-});
-
-test('plannedCards: never more than the map has, never fewer than one, and a shorter book plans fewer', () => {
-  assert.equal(lp.plannedCards(7500, 24, '字'), 11);
-  assert.equal(lp.plannedCards(45000, 24, '字'), 24);
-  assert.equal(lp.plannedCards(100, 24, '字'), 1);
-  assert.equal(lp.plannedCards(7500, 0, '字'), 1);
-  assert.equal(lp.plannedCards(7500, 3, '字'), 3);
 });
 
 test('expectedMinutes: the kept cards\' ceilings in minutes', () => {

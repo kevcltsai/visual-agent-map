@@ -3778,9 +3778,9 @@ export const en = {
   "ui.book_reading_custom_unit": "minutes",
   "ui.book_reading_range_hint": "Custom: 10 to 600 minutes; anything outside is changed to the nearest.",
   "ui.book_start_fit_chars_0_1_2":
-    "The book has at most about {0} characters. About {2} of the {1} cards fit; once planned, you will see what the editor keeps, merges or leaves out. Cards left out stay on the map.",
+    "All {1} cards stay in the book; each is kept shorter. Even at their shortest they need more than {0} characters, so the book will take about {2} minutes to read.",
   "ui.book_start_fit_words_0_1_2":
-    "The book has at most about {0} words. About {2} of the {1} cards fit; once planned, you will see what the editor keeps, merges or leaves out. Cards left out stay on the map.",
+    "All {1} cards stay in the book; each is kept shorter. Even at their shortest they need more than {0} words, so the book will take about {2} minutes to read.",
   "ui.book_start_fit_all_chars_0_1": "The book has at most about {0} characters. All {1} cards fit.",
   "ui.book_start_fit_all_words_0_1": "The book has at most about {0} words. All {1} cards fit.",
   "ui.book_kind_label": "Which kind of book?",
@@ -3795,13 +3795,12 @@ export const en = {
   "ui.book_start_fit_all_looking_words_0_1":
     "The book has at most about {0} words of text; the rest of the time is for looking. All {1} cards fit.",
   "ui.book_start_fit_looking_chars_0_1_2":
-    "The book has at most about {0} characters of text; the rest of the time is for looking. About {2} of the {1} cards fit; once planned, you will see what the editor keeps, merges or leaves out. Cards left out stay on the map.",
+    "All {1} cards stay in the book; each is kept shorter. Even at their shortest they need more than {0} characters of text, so the book will take about {2} minutes to read.",
   "ui.book_start_fit_looking_words_0_1_2":
-    "The book has at most about {0} words of text; the rest of the time is for looking. About {2} of the {1} cards fit; once planned, you will see what the editor keeps, merges or leaves out. Cards left out stay on the map.",
+    "All {1} cards stay in the book; each is kept shorter. Even at their shortest they need more than {0} words of text, so the book will take about {2} minutes to read.",
   "ui.book_settings_view_kind": "Kind of book",
   "ui.book_start_length_smaller":
     'If "Most words per chapter" in Advanced settings is also set, the smaller limit wins.',
-  "ui.book_start_estimate_about_0_1_2": "About {0} cards · about {1} to make · about {2}M tokens (retries included)",
   "ui.book_settings_view_reading": "Reading time",
   "ui.book_settings_view_reading_value_0": "At most about {0} minutes",
   "ui.book_settings_view_hint_length":

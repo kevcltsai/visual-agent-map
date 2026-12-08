@@ -3545,9 +3545,9 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.book_reading_custom_unit": "分钟",
   "ui.book_reading_range_hint": "自定义可填 10 到 600 分钟；超出会改成最接近的数。",
   "ui.book_start_fit_chars_0_1_2":
-    "全书最多约 {0} 字。{1} 张卡大约放得下 {2} 张，企划好会让你看取舍（编辑会保留、合并或不放进）；没放进的卡留在图上。",
+    "{1} 张卡全部放进书里，每张写短一点。但每张至少要有基本篇幅，全书会超过 {0} 字，大约要读 {2} 分钟。",
   "ui.book_start_fit_words_0_1_2":
-    "全书最多约 {0} 个英文单词。{1} 张卡大约放得下 {2} 张，企划好会让你看取舍（编辑会保留、合并或不放进）；没放进的卡留在图上。",
+    "{1} 张卡全部放进书里，每张写短一点。但每张至少要有基本篇幅，全书会超过 {0} 个英文单词，大约要读 {2} 分钟。",
   "ui.book_start_fit_all_chars_0_1": "全书最多约 {0} 字。{1} 张卡都放得下。",
   "ui.book_start_fit_all_words_0_1": "全书最多约 {0} 个英文单词。{1} 张卡都放得下。",
   "ui.book_kind_label": "想做哪一种书？",
@@ -3560,12 +3560,11 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.book_start_fit_all_looking_chars_0_1": "全书文字最多约 {0} 字，其余时间看图。{1} 张卡都放得下。",
   "ui.book_start_fit_all_looking_words_0_1": "全书文字最多约 {0} 个英文单词，其余时间看图。{1} 张卡都放得下。",
   "ui.book_start_fit_looking_chars_0_1_2":
-    "全书文字最多约 {0} 字，其余时间看图。{1} 张卡大约放得下 {2} 张，规划好会让你看取舍（编辑会保留、合并或不放进）；没放进的卡留在图上。",
+    "{1} 张卡全部放进书里，每张写短一点。但每张至少要有基本篇幅，文字会超过 {0} 字，全书大约要读 {2} 分钟。",
   "ui.book_start_fit_looking_words_0_1_2":
-    "全书文字最多约 {0} 个英文单词，其余时间看图。{1} 张卡大约放得下 {2} 张，规划好会让你看取舍（编辑会保留、合并或不放进）；没放进的卡留在图上。",
+    "{1} 张卡全部放进书里，每张写短一点。但每张至少要有基本篇幅，文字会超过 {0} 个英文单词，全书大约要读 {2} 分钟。",
   "ui.book_settings_view_kind": "书的种类",
   "ui.book_start_length_smaller": "高级设置里的每章最多字数也有填时，两个限制取比较小的。",
-  "ui.book_start_estimate_about_0_1_2": "约 {0} 张卡 · 制作约 {1} · 约 {2} 万 token（已含重试）",
   "ui.book_settings_view_reading": "读完时间",
   "ui.book_settings_view_reading_value_0": "最多约 {0} 分钟",
   "ui.book_settings_view_hint_length":

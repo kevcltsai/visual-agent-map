@@ -9,6 +9,16 @@ export class EssentialContextOverBudgetError extends Error {
     this.name = "EssentialContextOverBudgetError";
   }
 }
+/** The look-up material of `TaskContext.lookup` does not fit the budget even with every optional part cut (it is never cut itself). Thrown before any provider call; the caller falls back to the ordinary order. */
+export class LookupOverBudgetError extends Error {
+  constructor() {
+    super("The look-up material does not fit the task budget.");
+    this.name = "LookupOverBudgetError";
+  }
+}
+/** By name, like `isSearchNotPerformed`: the error can cross a module boundary that has its own copy of this file. */
+export const isLookupOverBudget = (error: unknown): boolean =>
+  typeof error === "object" && error !== null && (error as { name?: unknown }).name === "LookupOverBudgetError";
 export const estimateTokens = (value: string | undefined): number => Math.ceil((value || "").length / 4);
 /** CJK characters (same set as `claudeTokens` in core/source-gateway.ts): about one token each, not one per 4 characters. */
 const CJK_CHAR = /[\u3000-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/;
@@ -55,6 +65,7 @@ export function contextTokens(
     | "sourceContext"
     | "anchorContext"
     | "planBrief"
+    | "lookup"
   >
 ): number {
   return [
@@ -67,7 +78,8 @@ export function contextTokens(
     context.workingFindings,
     context.sourceContext,
     context.anchorContext,
-    context.planBrief
+    context.planBrief,
+    context.lookup?.text
   ].reduce((sum, value) => sum + sourceBudgetTokens(value), 0);
 }
 
@@ -155,7 +167,9 @@ export function buildPreparedTaskContext(
     sourceContext: sourceBudgetTokens(context.sourceContext),
     anchorContext: sourceBudgetTokens(context.anchorContext),
     // Counted, never in `optional`: the division of labour is not cut to make room.
-    planBrief: sourceBudgetTokens(context.planBrief)
+    planBrief: sourceBudgetTokens(context.planBrief),
+    // Counted, never cut either: a look-up that does not fit makes the request refuse (the caller falls back).
+    lookup: sourceBudgetTokens(context.lookup?.text)
   };
   const estimatedInputTokens = [
     contextBreakdown.task,
@@ -166,7 +180,8 @@ export function buildPreparedTaskContext(
     contextBreakdown.workingFindings,
     contextBreakdown.sourceContext,
     contextBreakdown.anchorContext,
-    contextBreakdown.planBrief
+    contextBreakdown.planBrief,
+    contextBreakdown.lookup
   ].reduce((sum, count) => sum + count, 0);
   return {
     context,

@@ -37,6 +37,8 @@ test('collect snapshots: AiTaskService general task prompt', async () => {
     await recordContext(`service.task-web.${tag}`, 'AiTaskService instructions: mode task, web research, visual auto', language, ctx);
     // Packet 1-i: a plain research run carries titleCheck (a corrected claim-title may come back); no other case does.
     await recordContext(`service.task-title-check.${tag}`, 'AiTaskService instructions: mode task, web research, titleCheck and notePreview as every plain research run has (title-check text after the step; optional titleSuggestion in the schema)', language, { ...ctx, notePreview: true, titleCheck: true });
+    // The fast multi-card research: the writing call after a look-up has no web, its own input section, and pictures and videos only from the material.
+    await recordContext(`service.task-lookup.${tag}`, 'AiTaskService instructions: mode task, research after a look-up (no web, looked-up material as its own input, pictures and videos only from it)', language, { ...ctx, visualMode: 'on', videoMode: 'on', lookup: { text: 'Facts:\n- Rent: 1,200', webEvents: [] } });
     await recordContext(`service.task-web-visual-on.${tag}`, 'AiTaskService instructions: mode task, visual on', language, { ...ctx, visualMode: 'on' });
     await recordContext(`service.task-local-fast.${tag}`, 'AiTaskService instructions: mode task, local research, fast', language, { ...ctx, researchMode: 'local', researchDepth: 'fast' });
     // AI mode Quick (D-2026-10-228, 240): the Quick source-safety and knowledge texts replace the local research text; Standard prompts above are untouched.
@@ -435,6 +437,22 @@ test('collect snapshots: research plan step (no existing plan)', () => {
   const existing = { assumptions: [{ name: 'Headcount', value: '2', from: 'user' }], figures: [{ name: 'Total cost', owner: 'a' }, { name: 'Deposit', owner: null }], userCommon: ['Metric units'], cards: [{ id: 'a', question: 'What is the staff cost?', points: ['Wage', 'Insurance'], needs: [] }] };
   for (const [language, tag] of LANGUAGES)
     record(`research-plan-existing.${tag}`, 'core/steps/research-plan/step.ts researchPlanStep (with a stored plan)', language, planStep.researchPlanStep.render({ rootQuestion: 'Pilot cost', nodes, requirements: 'Keep it short', userWords: ['Two staff'], language, model: 'm', reasoning: 'low', existing }), planStep.RESEARCH_PLAN_EXISTING_SCHEMA);
+});
+
+test('collect snapshots: research figures step', () => {
+  // Fast research flow packet 2: one call without web settles the figures of a group of cards.
+  const figuresStep = support.load('core/steps/research-figures/step.ts', { obsidian: support.obsidian });
+  const plan = { assumptions: [{ name: 'Headcount', value: '2', from: 'user' }], common: 'Metric units', figures: [{ name: 'Rent', owner: 'a' }, { name: 'Total cost', owner: 'b' }], cards: [{ id: 'a', question: 'What is the rent?', points: ['Monthly rent', 'Deposit'], needs: [], ask: '', links: [] }, { id: 'b', question: 'What is the total cost?', points: ['Rent plus staff'], needs: ['a'], ask: '', links: [] }] };
+  for (const [language, tag] of LANGUAGES)
+    record(`research-figures.${tag}`, 'core/steps/research-figures/step.ts researchFiguresStep (two cards of one group)', language, figuresStep.researchFiguresStep.render({ plan, ids: ['a', 'b'], titleOf: id => (id === 'a' ? 'Rent' : 'Total cost'), written: [{ title: 'Staff', summary: 'Two people cost 1,800 a month.' }], lookups: new Map([['a', '- Monthly rent in the area: 900 (2026; opened; [Listing](https://example.com/rent))']]), language, model: 'm', reasoning: 'low' }), figuresStep.RESEARCH_FIGURES_SCHEMA);
+});
+
+test('collect snapshots: research cross proofread step', () => {
+  // Fast research flow packet 4: one call without web reads the notes of one tree together.
+  const cross = support.load('core/steps/research-proof/cross.ts', { obsidian: support.obsidian });
+  const cards = [{ id: 'r', title: 'Opening a cafe', parentId: null, summary: 'Plan for 900 a month.', detail: 'Rent is 800 a month.' }, { id: 'a', title: 'Rent', parentId: 'r', summary: 'Rent is 900 a month.', detail: 'The area asks 900 ([Listing](https://example.com/rent)).' }];
+  for (const [language, tag] of LANGUAGES)
+    record(`research-cross-proof.${tag}`, 'core/steps/research-proof/cross.ts crossProofStep (a parent and one card)', language, cross.crossProofStep.render({ cards, figures: [{ card: 'a', name: 'Rent', value: '900', note: 'per month' }], language, model: 'm', reasoning: 'low' }), cross.CROSS_PROOF_SCHEMA);
 });
 
 compareTest('prompt snapshots match the checked-in files byte for byte');

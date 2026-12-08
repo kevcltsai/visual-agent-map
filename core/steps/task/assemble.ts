@@ -78,6 +78,7 @@ import {
   LABEL_DETAIL_TOP,
   LABEL_FINDINGS,
   LABEL_MAP_TREE,
+  LABEL_LOOKUP,
   LABEL_PLAN_BRIEF,
   MAP_TREE_RULE,
   MERGE,
@@ -484,7 +485,9 @@ export function assembleTaskPrompt(
   add(fixed(context.sourceContext ? inLanguage(REFERENCE_CITATIONS, language) : "", "reference-citations"));
   add(
     fixed(
-      context.sourceContext && context.researchMode !== "local" ? inLanguage(LOCAL_FIRST, language) : "",
+      context.sourceContext && context.researchMode !== "local" && !context.lookup
+        ? inLanguage(LOCAL_FIRST, language)
+        : "",
       "local-first"
     )
   );
@@ -612,6 +615,8 @@ export function assembleTaskPrompt(
       "sources"
     )
   );
+  // The look-up is trusted by origin (the program cleaned it and kept only addresses its web events show), but its words are still data.
+  if (context.lookup?.text) add(input(`${inLanguage(LABEL_LOOKUP, language)}:\n${context.lookup.text}`, "lookup"));
   if (context.userTexts) add(input(`${inLanguage(LABEL_USER_TEXT, language)}:\n${context.userTexts}`, "user-texts"));
   if (context.summaryDirections)
     add(input(`${inLanguage(LABEL_SUMMARY_DIRECTION, language)}:\n${context.summaryDirections}`, "summary-directions"));

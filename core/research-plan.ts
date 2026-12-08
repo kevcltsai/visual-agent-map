@@ -33,6 +33,11 @@ export interface PlanReport {
   note: string;
 }
 
+/** A figure settled by the figures step: what the card reports, with the one-line calculation behind it. */
+export interface SettledReport extends PlanReport {
+  working: string;
+}
+
 const LABELS = {
   zh: {
     shared: "這篇筆記採用的條件（照用，不得更改）：",
@@ -46,6 +51,8 @@ const LABELS = {
     point: "要點：",
     ask: "額外要求：",
     own: "這篇筆記涵蓋的數字：",
+    ownSettled: "這篇筆記涵蓋的數字（已定案的值照用，不得重算或改寫；沒有值的自行依本文研究）：",
+    working: (text: string) => `；算式：${text}`,
     others:
       "其他筆記已涵蓋的數字（不得在這篇筆記計算、估算或另查一個值，也不寫出會得到這些數字的算式；用其中的範圍計算時，照該範圍的下限與上限，不縮小、不放寬、不改取該筆記文字中的其他數字；已有值就照引並寫成「（見 [[X]]）」，值是條件式結果就連同條件一起引用、不寫成固定數字，上層可據此寫條件式結論；只有連結時，需要就連過去，不寫數字，也不說它有沒有數字）：",
     see: (link: string) => `（見 ${link}）`,
@@ -78,6 +85,9 @@ const LABELS = {
     point: "Point to cover:",
     ask: "Extra request:",
     own: "Figures covered in this note:",
+    ownSettled:
+      "Figures covered in this note (use a settled value as given, do not recalculate or reword it; one with no value is yours to research from the text):",
+    working: (text: string) => `; working: ${text}`,
     others:
       'Figures covered in other notes (do not compute, estimate or look up a value for them in this note, and do not write the working that produces them; when you calculate with a range given here, use its lower and upper end as given, without narrowing, widening or taking another number from the text of that note; when a value is given, quote it as given and write "(see [[X]])"; when the value is a conditional result, quote it together with its condition and never as a fixed number, and a parent may draw a conditional conclusion from it; when only a link is given, link it if useful and write no number, and do not say whether it has a figure):',
     see: (link: string) => `(see ${link})`,
@@ -247,6 +257,11 @@ export interface CardBriefInput {
   links?: readonly PlanLink[];
   /** The summaries of the cards outside the batch, as they were when the plan was made. */
   outsideSummaries?: ReadonlyMap<string, string>;
+  /**
+   * The new flow only: the card's own figures as settled (name to value with its calculation). A figure with no entry
+   * (never settled, or withdrawn because its owner was not written with it) stays a plain name. Absent: the brief is unchanged.
+   */
+  settled?: ReadonlyMap<string, SettledReport>;
 }
 
 /**
@@ -289,8 +304,17 @@ export function buildCardBrief(input: CardBriefInput): string {
     })
   );
   section(
-    label.own,
-    input.plan.figures.filter(figure => figure.owner === card.id).map(figure => cleanPlanField(figure.name))
+    input.settled ? label.ownSettled : label.own,
+    input.plan.figures
+      .filter(figure => figure.owner === card.id)
+      .map(figure => {
+        const name = cleanPlanField(figure.name);
+        const settled = input.settled?.get(figure.name);
+        if (!settled) return name;
+        const note = cleanPlanField(settled.note);
+        const working = cleanPlanField(settled.working);
+        return `${name} — ${cleanPlanField(settled.value)}${note ? label.noted(note) : ""}${working ? label.working(working) : ""}`;
+      })
   );
   const waited = new Set(input.prerequisites);
   // A figure whose owner is no card of the plan lives on a card outside this batch: it is only pointed to, never waited for.
@@ -412,8 +436,52 @@ export class ResearchPlanSession {
     const tree = this.ended ? undefined : this.cards.get(id);
     return tree ? tree.plan.figures.filter(figure => figure.owner === id).map(figure => figure.name) : [];
   }
-  /** The brief of one card as of now: call it when the card really starts, so the prerequisites' reports are in. */
-  brief(id: string, titleOf: (id: string) => string, language: ContentLanguage): string {
+  /** The plan of the card's tree and how its cards take part; undefined when the card is not planned. */
+  planOf(id: string): { plan: ResearchPlan; modes: ReadonlyMap<string, PlanMode> } | undefined {
+    return this.ended ? undefined : this.cards.get(id);
+  }
+  /** What the look-up of one card is about: the card's own part of the brief, and the figures other cards hold. */
+  lookupScope(
+    id: string,
+    titleOf: (id: string) => string,
+    language: ContentLanguage
+  ): { scope: string; known: string } {
+    const tree = this.ended ? undefined : this.cards.get(id);
+    if (!tree) return { scope: "", known: "" };
+    return {
+      scope: buildCardBrief({
+        plan: { ...tree.plan, figures: tree.plan.figures.filter(figure => figure.owner === id) },
+        cardId: id,
+        titleOf,
+        prerequisites: [],
+        reported: new Map(),
+        language,
+        links: planLinks(tree.requirements ?? "")
+      }),
+      known: tree.plan.figures
+        .filter(figure => figure.owner !== id)
+        .map(figure => cleanPlanField(figure.name))
+        .join("\n")
+    };
+  }
+  /** The notes outside the batch that hold a figure of the card's plan, as they were when the plan was made; one entry per note. */
+  outsideNotes(id: string, titleOf: (id: string) => string): Array<{ title: string; summary: string }> {
+    const tree = this.ended ? undefined : this.cards.get(id);
+    if (!tree) return [];
+    const owners = new Set(tree.plan.figures.map(figure => figure.owner));
+    for (const card of tree.plan.cards) owners.delete(card.id);
+    return [...owners].map(owner => ({ title: titleOf(owner), summary: tree.outsideSummaries?.get(owner) ?? "" }));
+  }
+  /**
+   * The brief of one card as of now: call it when the card really starts, so the prerequisites' reports are in. `settled`: the
+   * figures the fast flow settled (its cards write before the prerequisites have reported).
+   */
+  brief(
+    id: string,
+    titleOf: (id: string) => string,
+    language: ContentLanguage,
+    settled?: ReadonlyMap<string, SettledReport>
+  ): string {
     const tree = this.ended ? undefined : this.cards.get(id);
     if (!tree) return "";
     return buildCardBrief({
@@ -421,11 +489,12 @@ export class ResearchPlanSession {
       cardId: id,
       titleOf,
       prerequisites: tree.prerequisites[id] ?? [],
-      reported: tree.reported,
+      reported: settled ? new Map<string, PlanReport>([...tree.reported, ...settled]) : tree.reported,
       outcomes: this.outcomes,
       language,
       links: planLinks(tree.requirements ?? ""),
-      outsideSummaries: tree.outsideSummaries
+      outsideSummaries: tree.outsideSummaries,
+      ...(settled ? { settled } : {})
     });
   }
   /** Records what a card reported after its note was written; names the card does not own are dropped. */

@@ -93,13 +93,17 @@ export function placeHoverPreview(
   return clear.find(spot => !avoid.some(box => overlaps(spot, box))) ?? clear[0] ?? null;
 }
 
+/** Lowest preview the shrink path accepts below or above the card: the title and a few lines. */
+const MIN_SHRUNK_PREVIEW_HEIGHT = 120;
+
 /** Narrowest preview width the shrink path accepts: the same floor the view gives a preview (180px). */
 export const MIN_SHRUNK_PREVIEW_WIDTH = 180;
 
 /**
  * Used when `placeHoverPreview` finds no full-size side (a narrow pane with a large preview size): the preview is made
- * narrower, beside the card on whichever side has more room, and never covers the card or `keepClear`. Null when even
- * the narrower preview would not fit beside the card, so the caller shows no preview (as before).
+ * narrower, beside the card on whichever side has more room, and never covers the card or `keepClear`. With no room
+ * beside it, the preview is made lower instead (it scrolls), below or above, whichever has more room. Null when that
+ * does not fit either, so the caller shows no preview.
  */
 export function shrinkHoverPreview(
   host: { width: number; height: number },
@@ -107,7 +111,7 @@ export function shrinkHoverPreview(
   preview: { width: number; height: number },
   margin = 12,
   options: { keepClear?: PreviewBox[]; avoid?: PreviewBox[] } = {}
-): { left: number; top: number; width: number } | null {
+): { left: number; top: number; width: number; height: number } | null {
   const keepClear = [card, ...(options.keepClear ?? [])];
   const avoid = options.avoid ?? [];
   const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(value, Math.max(low, high)));
@@ -127,7 +131,16 @@ export function shrinkHoverPreview(
     .filter(spot => spot.width >= MIN_SHRUNK_PREVIEW_WIDTH)
     .map(spot => ({ spot, blocked: avoid.some(box => overlaps(spot, box)) }))
     .sort((a, b) => Number(a.blocked) - Number(b.blocked) || b.spot.width - a.spot.width);
-  return fits[0]?.spot ?? null;
+  if (fits[0]) return { ...fits[0].spot, height: preview.height };
+  const left = clamp(card.left, margin, host.width - preview.width - margin);
+  const width = Math.min(preview.width, host.width - 2 * margin);
+  const below = Math.max(...keepClear.map(box => box.bottom)) + margin;
+  const above = Math.min(...keepClear.map(box => box.top)) - margin;
+  const belowRoom = host.height - margin - below;
+  const aboveRoom = above - margin;
+  const height = Math.min(preview.height, Math.max(belowRoom, aboveRoom));
+  if (width < MIN_SHRUNK_PREVIEW_WIDTH || height < MIN_SHRUNK_PREVIEW_HEIGHT) return null;
+  return { left, top: belowRoom >= aboveRoom ? below : above - height, width, height };
 }
 
 export function markdownImages(markdown: string, limit = 4): { alt: string; url: string }[] {

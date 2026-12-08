@@ -21,6 +21,19 @@ test('P2 preview: a cramped pane with no room beside the card still shows no pre
   assert.equal(shrinkHoverPreview({ width: 300, height: 300 }, { left: 20, top: 20, right: 280, bottom: 280 }, { width: 276, height: 276 }), null);
 });
 
+test('a map narrowed by an open note, no room beside the card: the preview is made lower, below or above, clear of the card and its tools', () => {
+  const host = { width: 536, height: 774 }, preview = { width: 320, height: 420 };
+  for (const top of [302, 560]) {
+    const card = { left: 54, top, right: 325, bottom: top + 116 }, tools = { left: 229, top: top - 29, right: 411, bottom: top + 7 };
+    const options = { keepClear: [tools] };
+    if (top === 302) assert.equal(placeHoverPreview(host, card, preview, 12, options), null, 'no full-size side has room');
+    const spot = shrinkHoverPreview(host, card, preview, 12, options);
+    assert.ok(spot && spot.height >= 120 && spot.height <= preview.height, 'shown, at most full height');
+    assert.ok(spot.left >= 12 && spot.left + spot.width <= host.width - 12 && spot.top >= 12 && spot.top + spot.height <= host.height - 12, 'inside the canvas');
+    assert.ok(spot.top >= card.bottom || spot.top + spot.height <= tools.top, 'clear of the card and its tool row');
+  }
+});
+
 test('P2 map state: a Map.md with broken frontmatter is skipped and reported as skipped; a valid map is unchanged', async () => {
   const { repo, app } = fixture('zh-TW');
   const GOOD = 'Agent Workspace/Topics/good/Map.md', BAD = 'Agent Workspace/Topics/bad/Map.md';

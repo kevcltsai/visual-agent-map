@@ -1,0 +1,241 @@
+import { instructionLanguageOf, translate, type ContentLanguage } from "../../../i18n";
+import type { TaskContext } from "../../../ai/types";
+import { openedUrlsFromEvents, searchedUrlsFromEvents } from "../../argument-map/source-proof";
+import { renderTemplate, type StepDefinition } from "../../step-runner";
+import { webUrlKey } from "../../web-sources";
+import { cleanPlanField } from "../research-plan/step";
+import mediaPicturesEn from "./media-pictures.en.md";
+import mediaPicturesZh from "./media-pictures.zh.md";
+import mediaVideosEn from "./media-videos.en.md";
+import mediaVideosZh from "./media-videos.zh.md";
+import paceDeepEn from "./pace-deep.en.md";
+import paceDeepZh from "./pace-deep.zh.md";
+import paceFastEn from "./pace-fast.en.md";
+import paceFastZh from "./pace-fast.zh.md";
+import paceEn from "./pace.en.md";
+import paceZh from "./pace.zh.md";
+import templateEn from "./prompt.en.md";
+import templateZh from "./prompt.zh.md";
+
+/** One card's look-up: what to find out for a note. The scope and the known numbers are the user's map content (data in the prompt). */
+export interface ResearchLookupRequest {
+  /** Trusted: the map file for token-usage accounting only; never serialized into a prompt. */
+  usageMapPath?: string;
+  title: string;
+  /** The card's own question and points. */
+  scope: string;
+  /** Numbers other notes already hold (not looked up). */
+  known?: string;
+  language: ContentLanguage;
+  contentLanguage?: ContentLanguage;
+  researchDepth?: TaskContext["researchDepth"];
+  /** Ask for pictures only when picture finding is on, for videos only when the video mode is "on". */
+  pictures?: boolean;
+  videos?: boolean;
+  today?: string;
+  timeoutMs?: number;
+  admission?: TaskContext["admission"];
+  noContentLog?: boolean;
+}
+
+export interface LookupFact {
+  fact: string;
+  value: string;
+  date: string;
+  url: string;
+  title: string;
+  opened: boolean;
+}
+export interface LookupMedia {
+  kind: "picture" | "video";
+  title: string;
+  url: string;
+  sourceUrl: string;
+}
+/** The model's reply as sent: nothing in it is trusted yet (see {@link lookupText}). */
+export interface LookupReply {
+  facts: LookupFact[];
+  media: LookupMedia[];
+  notFound: string[];
+}
+
+const text = (extra: Record<string, unknown> = {}) => ({ type: "string", ...extra });
+export const RESEARCH_LOOKUP_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    facts: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          fact: text(),
+          value: text(),
+          date: text(),
+          url: text(),
+          title: text(),
+          opened: { type: "boolean" }
+        },
+        required: ["fact", "value", "date", "url", "title", "opened"]
+      }
+    },
+    media: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          kind: text({ enum: ["picture", "video"] }),
+          title: text(),
+          url: text(),
+          sourceUrl: text()
+        },
+        required: ["kind", "title", "url", "sourceUrl"]
+      }
+    },
+    notFound: { type: "array", items: text() }
+  },
+  required: ["facts", "media", "notFound"]
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+export function parseLookupReply(raw: string): LookupReply {
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    throw new Error("The look-up reply is not JSON.");
+  }
+  if (!isRecord(value) || !Array.isArray(value.facts) || !Array.isArray(value.media) || !Array.isArray(value.notFound))
+    throw new Error("The look-up reply has the wrong shape.");
+  const str = (item: Record<string, unknown>, key: string): string => (typeof item[key] === "string" ? item[key] : "");
+  return {
+    facts: value.facts.filter(isRecord).map(item => ({
+      fact: str(item, "fact"),
+      value: str(item, "value"),
+      date: str(item, "date"),
+      url: str(item, "url"),
+      title: str(item, "title"),
+      opened: item.opened === true
+    })),
+    media: value.media.filter(isRecord).map(item => ({
+      kind: item.kind === "video" ? "video" : "picture",
+      title: str(item, "title"),
+      url: str(item, "url"),
+      sourceUrl: str(item, "sourceUrl")
+    })),
+    notFound: value.notFound.filter((item): item is string => typeof item === "string")
+  };
+}
+
+export const researchLookupStep: StepDefinition<ResearchLookupRequest, LookupReply> = {
+  id: "research-lookup",
+  version: 1,
+  render: request => {
+    const language = request.contentLanguage ?? request.language;
+    const zh = instructionLanguageOf(language) === "zh";
+    // Deep research keeps looking while it helps; any other depth stops once every point has a checked answer, Quick with fewer pages.
+    const deep = request.researchDepth === "deep";
+    const [paceOfZh, paceOfEn] = request.researchDepth === "fast" ? [paceFastZh, paceFastEn] : [paceZh, paceEn];
+    const media = [
+      request.pictures ? (zh ? mediaPicturesZh : mediaPicturesEn).trimEnd() : "",
+      request.videos ? (zh ? mediaVideosZh : mediaVideosEn).trimEnd() : ""
+    ]
+      .filter(Boolean)
+      .join("\n");
+    return renderTemplate(zh ? templateZh : templateEn, {
+      pace: deep
+        ? `${translate(language, "research.deep")} ${translate(language, "research.web")} ${(zh ? paceDeepZh : paceDeepEn).trimEnd()}`
+        : (zh ? paceOfZh : paceOfEn).trimEnd(),
+      media: media ? `${media}\n` : "",
+      today: request.today ?? new Date().toISOString().slice(0, 10),
+      title: JSON.stringify(request.title),
+      scope: JSON.stringify(request.scope),
+      known: JSON.stringify(request.known?.trim() || "")
+    });
+  },
+  schema: RESEARCH_LOOKUP_SCHEMA,
+  parse: raw => parseLookupReply(raw)
+};
+
+const LABELS = {
+  zh: {
+    facts: "已打開來源核對的事實（可附連結）：",
+    leads: "線索（沒打開、未核對，不附連結）：",
+    pictures: "可用的圖片（來源頁已打開）：",
+    videos: "可用的影片（影片頁已打開）：",
+    notFound: "沒查到：",
+    imageAt: "圖片網址",
+    sourcePage: "來源頁"
+  },
+  en: {
+    facts: "Checked facts (cite with the link):",
+    leads: "Leads, not opened or checked (no link):",
+    pictures: "Usable pictures (source page opened):",
+    videos: "Usable videos (video page opened):",
+    notFound: "Not found:",
+    imageAt: "image address",
+    sourcePage: "source page"
+  }
+} as const;
+
+/** A free text field made plain: no comment, embed, wiki link or tag survives, a markdown link keeps only its words and no address stays (addresses come from events only). */
+const plain = (value: string, limit = 400): string =>
+  cleanPlanField(value, limit)
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/https?:\/\/\S+/gi, "")
+    .replace(/\s+/g, " ")
+    .trim();
+/** Link text may not hold a bracket, or it could close the link early. */
+const linkText = (value: string): string => plain(value, 200).replace(/[[\]()]/g, "");
+
+/**
+ * The look-up as the writing call reads it. Every address comes from the web events the program received, never from the
+ * model's `opened` claim or its own text: a fact whose page was opened carries the opened address, one that only a search
+ * returned is a lead without a link, and any other is listed as not found with no address. A video must have been opened and
+ * a picture's source page must have been opened. Every text field is cleaned as plain text.
+ */
+export function lookupText(reply: LookupReply, events: readonly unknown[], language: ContentLanguage): string {
+  const labels = LABELS[instructionLanguageOf(language)];
+  const opened = new Map<string, string>();
+  for (const url of openedUrlsFromEvents(events)) if (!opened.has(webUrlKey(url))) opened.set(webUrlKey(url), url);
+  const searched = new Set(searchedUrlsFromEvents(events).map(webUrlKey));
+  const confirmed: string[] = [];
+  const leads: string[] = [];
+  const missing = reply.notFound.map(item => plain(item)).filter(Boolean);
+  for (const item of reply.facts) {
+    const key = webUrlKey(item.url);
+    const body = `${plain(item.fact)}: ${plain(item.value)}${item.date ? ` (${plain(item.date, 80)})` : ""}`;
+    const address = opened.get(key);
+    if (address) confirmed.push(`- ${body} [${linkText(item.title)}](<${address}>)`);
+    else if (searched.has(key)) leads.push(`- ${body}`);
+    else if (item.fact.trim()) missing.push(plain(item.fact));
+  }
+  const pictures: string[] = [];
+  const videos: string[] = [];
+  for (const item of reply.media) {
+    const title = linkText(item.title);
+    if (item.kind === "video") {
+      const address = opened.get(webUrlKey(item.url));
+      if (address) videos.push(`- ${title}: ${address}`);
+    } else {
+      const page = opened.get(webUrlKey(item.sourceUrl));
+      if (page && /^https?:\/\/\S+$/i.test(item.url))
+        pictures.push(`- ${title}; ${labels.imageAt}: ${item.url.trim()}; ${labels.sourcePage}: ${page}`);
+    }
+  }
+  const sections: Array<[string, string[]]> = [
+    [labels.facts, confirmed],
+    [labels.leads, leads],
+    [labels.pictures, pictures],
+    [labels.videos, videos],
+    [labels.notFound, missing.map(item => `- ${item}`)]
+  ];
+  return sections
+    .filter(([, lines]) => lines.length)
+    .map(([heading, lines]) => `${heading}\n${lines.join("\n")}`)
+    .join("\n\n");
+}

@@ -1,0 +1,40 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "figures": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "card": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "working": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "card",
+          "name",
+          "value",
+          "note",
+          "working"
+        ]
+      }
+    }
+  },
+  "required": [
+    "figures"
+  ]
+}

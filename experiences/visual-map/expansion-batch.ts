@@ -28,6 +28,10 @@ export interface ExpansionBatchPlan {
   prepare?: (signal: AbortSignal) => Promise<void>;
   /** The note paths a card waits for. A prerequisite ends when it succeeded, failed, was skipped or never ran. Unknown paths and self edges are ignored. */
   after?: (child: MapNode) => readonly string[];
+  /** Asked once per card after `prepare`: a card with a promise stays queued, without a slot, until it resolves (it never rejects). */
+  gate?: (child: MapNode) => Promise<void> | undefined;
+  /** Runs after the last card ended, stopped or not, while the batch is still `running` (it never rejects and ends with a stop). */
+  finish?: () => Promise<void>;
 }
 
 /**
@@ -63,6 +67,13 @@ function runOrder(
   return { order, waits };
 }
 
+/** Runs one card of a batch; `accepted` is called once its request was accepted. */
+export type CardRun = (
+  child: MapNode,
+  signal: AbortSignal,
+  accepted: () => void
+) => Promise<void | "skipped" | "written">;
+
 export class ShallowExpansionCoordinator {
   constructor(
     private readonly activeTasks: Map<string, AbortController>,
@@ -72,7 +83,7 @@ export class ShallowExpansionCoordinator {
   async start(
     parentPath: string,
     children: MapNode[],
-    startChild: (child: MapNode, signal: AbortSignal, accepted: () => void) => Promise<void | "skipped" | "written">,
+    startChild: CardRun,
     changed: () => void,
     externalSignal?: AbortSignal,
     extras?: ExpansionBatchPlan
@@ -119,6 +130,8 @@ export class ShallowExpansionCoordinator {
       );
       const runningPaths = new Set<string>();
       const endedPaths = new Set<string>();
+      // The cards still behind their gate (`extras.gate`).
+      const gates = new Map<string, Promise<void>>();
       const updateCurrent = (): void => {
         state.runningPaths = [...runningPaths];
         state.currentPath = state.runningPaths[0];
@@ -128,9 +141,11 @@ export class ShallowExpansionCoordinator {
         // `running` ends the loop too: after a throw outside a card the batch is over and nothing is left to wait for.
         while (queue.length && !controller.signal.aborted && state.status === "running") {
           // The first card with nothing left to wait for: a card that still waits never holds a slot.
-          const ready = queue.findIndex(child => (waits.get(child.path) ?? []).every(path => endedPaths.has(path)));
+          const ready = queue.findIndex(
+            child => !gates.has(child.path) && (waits.get(child.path) ?? []).every(path => endedPaths.has(path))
+          );
           if (ready < 0) {
-            await Promise.race([...[...runningPaths].map(path => endedPromise.get(path)), aborted]);
+            await Promise.race([...[...runningPaths].map(path => endedPromise.get(path)), ...gates.values(), aborted]);
             continue;
           }
           const [child] = queue.splice(ready, 1);
@@ -189,7 +204,16 @@ export class ShallowExpansionCoordinator {
             waits = sorted.waits;
             state.queuedPaths = queue.map(child => child.path);
           }
+          for (const child of queue) {
+            const opened = extras?.gate?.(child);
+            if (opened)
+              gates.set(
+                child.path,
+                opened.then(() => void gates.delete(child.path))
+              );
+          }
           await Promise.all(Array.from({ length: Math.min(MAX_BATCH_CONCURRENCY, queue.length) }, () => worker()));
+          await extras?.finish?.();
         }
       } finally {
         for (const settle of ended.values()) settle();

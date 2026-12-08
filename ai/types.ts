@@ -120,6 +120,13 @@ export interface TaskContext {
    */
   planBrief?: string;
   /**
+   * Trusted (never serialized as given): what the card's look-up call found, and the web events that call made. The text is
+   * program-made (`lookUp`), counted in the budget and never cut; the writing call has no web tool and the events stand in for
+   * the pages it opened, so the source check still knows which addresses were opened. It never travels in `sourceContext` or
+   * `referenceGroups`, where an address counts as known.
+   */
+  lookup?: { text: string; webEvents: readonly WebSearchEvent[] };
+  /**
    * A planned card only: the lines of the user's original requirements that hold a link this card's ask copied (other links removed).
    * Never sent to the model; it only vouches for a pasted video, a known source and a full-text request, like the task text of an unplanned card.
    */

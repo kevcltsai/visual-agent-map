@@ -1,0 +1,1 @@
+Also find 1–6 pictures that help understand the topic and put them in media: kind picture, title the picture's title, url the picture's address, sourceUrl the source page that shows it (you must have opened it). Do not list a picture you cannot find reliably.

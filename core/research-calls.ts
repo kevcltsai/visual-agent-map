@@ -40,3 +40,15 @@ export function researchCardCalls(basis: ResearchCallBasis = {}): number {
     (basis.countRepair ? 1 : 0)
   );
 }
+
+/** The most cards of one planned batch that take the fast flow (look up, settle, write at the same time). */
+const FAST_FLOW_MAX_CARDS = 12;
+
+/**
+ * The most AI calls `cards` cards researched as one batch make; `own` is what they make each on their own (`researchCardCalls` times
+ * the cards). A batch of 2 to 12 may take the fast flow: per card its look-up and a second writing in the present order, per batch the
+ * settled figures and the cross proofread. Retries are not counted, as for a single card.
+ */
+export function researchBatchCalls(cards: number, own: number): number {
+  return own + (cards >= 2 && cards <= FAST_FLOW_MAX_CARDS ? 2 * cards + 2 : 0);
+}

@@ -69,6 +69,14 @@ import SynthesizePlanTopZH from "./synthesize-plan-top.zh.md";
 import SynthesizePlanTopEN from "./synthesize-plan-top.en.md";
 import SynthesizePlanFreshZH from "./synthesize-plan-fresh.zh.md";
 import SynthesizePlanFreshEN from "./synthesize-plan-fresh.en.md";
+import LookupRulesZH from "./lookup-rules.zh.md";
+import LookupRulesEN from "./lookup-rules.en.md";
+import LabelLookupZH from "./label-lookup.zh.md";
+import LabelLookupEN from "./label-lookup.en.md";
+import VisualLookupZH from "./visual-lookup.zh.md";
+import VisualLookupEN from "./visual-lookup.en.md";
+import VideoLookupZH from "./video-lookup.zh.md";
+import VideoLookupEN from "./video-lookup.en.md";
 import LabelPlanBriefZH from "./label-plan-brief.zh.md";
 import LabelPlanBriefEN from "./label-plan-brief.en.md";
 import PlanBriefRulesZH from "./plan-brief-rules.zh.md";
@@ -185,6 +193,10 @@ export const SYNTHESIZE_PLAN: FragmentPair = pair(SynthesizePlanZH, SynthesizePl
 export const SYNTHESIZE_PLAN_TOP: FragmentPair = pair(SynthesizePlanTopZH, SynthesizePlanTopEN);
 export const SYNTHESIZE_PLAN_FRESH: FragmentPair = pair(SynthesizePlanFreshZH, SynthesizePlanFreshEN);
 /** Research editor: the label and the fixed rules around a card's brief. */
+export const LOOKUP_RULES: FragmentPair = pair(LookupRulesZH, LookupRulesEN);
+export const LABEL_LOOKUP: FragmentPair = pair(LabelLookupZH, LabelLookupEN);
+export const VISUAL_LOOKUP: FragmentPair = pair(VisualLookupZH, VisualLookupEN);
+export const VIDEO_LOOKUP: FragmentPair = pair(VideoLookupZH, VideoLookupEN);
 export const LABEL_PLAN_BRIEF: FragmentPair = pair(LabelPlanBriefZH, LabelPlanBriefEN);
 export const PLAN_BRIEF_RULES: FragmentPair = pair(PlanBriefRulesZH, PlanBriefRulesEN);
 /** A template, not text: assemble fills its `<<names>>` with the JSON array of the figure names the card owns. */

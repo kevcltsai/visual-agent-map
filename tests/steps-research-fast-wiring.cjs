@@ -1,0 +1,413 @@
+// Fast multi-card research, packet 3: the real batch code over fake AI calls that are held and released, so each test shows the
+// order and what runs at the same time, not only the final text.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+// The waits of the overload retry run at once here; set before support.cjs loads the product code.
+const waits = [], realSetTimeout = global.setTimeout;
+global.setTimeout = (run, ms, ...rest) => { if (ms !== 60_000 && ms !== 120_000) return realSetTimeout(run, ms, ...rest); waits.push(ms); return realSetTimeout(run, 0, ...rest); };
+const { load } = require('./support.cjs');
+const { harness, raHarness, raFinished, goodPlan, allIds, startRaw, poll: until, settled, gates, found, figures, answer, fast } = require('./support-research-plan.cjs');
+
+const backups = h => [...h.contents].filter(([path]) => /Backup/i.test(path));
+const steps = h => h.order.filter(item => !item.startsWith('plan'));
+
+test('1: every look-up starts at once, then the figures, then every note with its parent at the same time; saved upstream first', async () => {
+  const h = await fast({ holds: ['look', 'figures', 'ask'], children: 3 });
+  const run = h.start();
+  await until(() => h.look.hit.length === 3);
+  assert.deepEqual(steps(h), ['look:Kid1', 'look:Kid2', 'look:Kid3']);
+  assert.ok(h.state().queuedPaths.includes(h.root.path), 'the parent waits in the queue, without a slot');
+  h.look.open('Kid1'); h.look.open('Kid3'); await settled();
+  assert.equal(h.fig.hit.length, 0, 'the group waits for its last look-up');
+  assert.deepEqual(h.write.hit, ['Kid3'], 'the other group goes on alone');
+  h.look.open('Kid2');
+  await until(() => h.fig.hit.length === 1);
+  await settled();
+  assert.deepEqual(h.write.hit, ['Kid3'], 'nothing of the group is written before its figures');
+  h.fig.open('figures');
+  await until(() => h.write.hit.length === 4);
+  assert.deepEqual([...h.write.hit].sort(), ['Kid1', 'Kid2', 'Kid3', 'Root'], 'the parent is written at the same time');
+  assert.equal(h.peak(), 4);
+  h.write.open('Root'); h.write.open('Kid2'); await settled();
+  assert.doesNotMatch(await h.raw(h.kids[1]), /NEW-Kid2/, 'the draft of Kid2 waits until Kid1 is saved');
+  assert.doesNotMatch(await h.raw(h.root), /NEW-Root/);
+  h.write.open('Kid1'); h.write.open('Kid3');
+  await run; await h.finished();
+  for (const node of [h.root, ...h.kids]) assert.match(await h.raw(node), /NEW-(Root|Kid\d)\n/);
+  assert.equal(h.state().succeeded, 4);
+  const [kid1, kid2, root] = ['Kid1', 'Kid2', 'Root'].map(title => h.asks.find(item => item.title === title));
+  assert.match(kid1.planBrief, /Fig1 — 77.*70\+7/);
+  assert.match(kid2.planBrief, /Fig1 — 77/);
+  assert.equal(kid2.lookup.text, 'FACTS-Kid2');
+  assert.match(root.lookup.text, /FACTS-Kid1[\s\S]*FACTS-Kid2/);
+  assert.equal(root.lookup.webEvents.length, 3);
+  assert.equal(root.groups.flatMap(group => group.documents).length, 0);
+  assert.equal(h.asks.length, 4, 'nothing is written twice');
+});
+
+test('2: each note is backed up as it was; a card locked or edited while it is written keeps its text, and what builds on it is redone', async () => {
+  const h = await fast();
+  for (const node of [h.root, ...h.kids]) await h.repo.updateNote(node.path, { detail: `OLD-${node.id}` });
+  await h.start(); await h.finished();
+  assert.equal(h.state().succeeded, 3);
+  for (const node of [h.root, ...h.kids]) assert.ok(backups(h).some(([, text]) => text.includes(`OLD-${node.id}`)), node.path);
+  for (const patch of [{ aiLocked: true }, { detail: 'MY-EDIT' }]) {
+    const e = await fast({ holds: ['ask'] });
+    const run = e.start();
+    await until(() => e.write.hit.length === 3);
+    if (patch.aiLocked) await e.repo.writeAiLocked(e.kids[0].path, true);
+    else await e.repo.updateNote(e.kids[0].path, patch);
+    e.write.open(); await run; await e.finished();
+    assert.doesNotMatch(await e.raw(e.kids[0]), /NEW-/, 'the locked or edited card is not written');
+    if (patch.detail) assert.match(await e.raw(e.kids[0]), /MY-EDIT/);
+    assert.match(await e.raw(e.kids[1]), /NEW-Kid2-PRESENT/);
+    assert.doesNotMatch(await e.raw(e.kids[1]), /NEW-Kid2\n/);
+  }
+});
+
+test('3: the cards written below do not make the parent stale; a card outside the batch that changed still blocks it', async () => {
+  for (const change of [false, true]) {
+    const h = await fast({ holds: ['ask'], children: 3 });
+    const outside = h.kids[2];
+    await h.repo.updateNote(outside.path, { summary: 'OUT-S', detail: 'OUT-D', status: 'completed' });
+    h.select([h.root.id, h.kids[0].id, h.kids[1].id]);
+    const run = startRaw(h);
+    await until(() => h.write.hit.length === 3);
+    const root = h.asks.find(item => item.title === 'Root');
+    assert.deepEqual([...root.groups].flatMap(group => [...group.documents].map(doc => doc.path)), [outside.path]);
+    h.write.open('Kid1'); h.write.open('Kid2');
+    await settled();
+    if (change) await h.repo.updateNote(outside.path, { summary: 'CHANGED' });
+    h.write.open(); await run; await h.finished();
+    assert.equal(/NEW-Root/.test(await h.raw(h.root)), !change);
+    assert.deepEqual([...h.state().failedPaths], change ? [h.root.path] : []);
+  }
+});
+
+test('4: an upstream card that fails: what builds on it ends with the request of the present order', async () => {
+  const bad = entry => { if (entry.title === 'Kid1') throw new Error('kid1 broke'); return answer(entry); };
+  const h = await fast({ ask: bad });
+  await h.start(); await h.finished();
+  assert.deepEqual(h.looks.map(item => item.title), ['Kid1', 'Kid2'], 'the batch began in the fast flow');
+  const now = await harness({ plan: goodPlan, ask: bad });
+  now.select(allIds(now)); await startRaw(now); await now.finished();
+  const same = (from, title) => { const entry = from.asks.filter(item => item.title === title && !item.lookup).at(-1); return { brief: entry.planBrief, names: entry.names, docs: entry.groups.flatMap(group => group.documents.map(doc => doc.content)) }; };
+  const clean = value => JSON.parse(JSON.stringify(value));
+  for (const title of ['Kid2', 'Root']) assert.deepEqual(clean(same(h, title)), clean(same(now, title)), title);
+  assert.doesNotMatch(same(h, 'Kid2').brief, /77/);
+  assert.match(await h.raw(h.kids[1]), /NEW-Kid2-PRESENT/);
+  assert.match(await h.raw(h.root), /NEW-Root-PRESENT/);
+  assert.deepEqual([...h.state().failedPaths], [h.kids[0].path]);
+});
+
+for (const at of ['look', 'figures', 'ask', 'upstream'])
+  test(`5: the batch stopped while it waits for ${at}: nothing is written, every card has its old state`, async () => {
+    const h = await fast({ holds: [at === 'upstream' ? 'ask' : at] });
+    const before = await Promise.all([h.root, ...h.kids].map(h.note));
+    const run = h.start();
+    await until(() => (at === 'look' ? h.look.hit.length === 2 : at === 'figures' ? h.fig.hit.length === 1 : h.write.hit.length === 3));
+    if (at === 'upstream') { h.write.open('Kid2'); h.write.open('Root'); await settled(); }
+    const asked = h.asks.length;
+    h.host.expansionCoordinator.stop('multi-research:' + h.view.path);
+    await run; await h.finished(); await settled();
+    h.look.open(); h.fig.open(); h.write.open(); await settled();
+    const after = await Promise.all([h.root, ...h.kids].map(h.note));
+    assert.deepEqual(after.map(item => [item.status, item.summary, item.detail]), before.map(item => [item.status, item.summary, item.detail]));
+    assert.equal(h.asks.length, asked, 'nothing is asked after the stop');
+    assert.equal(h.state().status, 'stopped');
+    assert.equal(h.host.running.size, 0);
+  });
+
+test('5: one card stopped in its look-up: it alone stops, the others take the present order', async () => {
+  const h = await fast({ holds: ['look'] });
+  const run = h.start();
+  await until(() => h.look.hit.length === 2);
+  h.host.topicRuns.stopTask(h.kids[0].path);
+  await run; await h.finished();
+  assert.deepEqual(h.look.hit, ['Kid1', 'Kid2'], 'no look-up is tried again after a stop');
+  assert.doesNotMatch(await h.raw(h.kids[0]), /NEW-/);
+  assert.match(await h.raw(h.kids[1]), /NEW-Kid2-PRESENT/);
+  assert.match(await h.raw(h.root), /NEW-Root-PRESENT/);
+});
+
+test('6: with sources, 13 cards, no rewrite or no calls on the host the order is the present one', async () => {
+  const doc = { referenceGroups: [{ id: 'g', name: 'G', location: 'x', documents: [{ path: 'x.md', content: 'MINE' }] }] };
+  const run = async (options, extra = {}, ids) => {
+    const h = await fast(options); h.select(ids ? ids(h) : allIds(h));
+    await startRaw(h, extra); await h.finished();
+    return h;
+  };
+  for (const [name, h] of [['sources', await run({}, doc)], ['no rewrite', await run({}, { rewrite: false })], ['no calls', await run({ lookUp: undefined, settle: undefined, make: async options => harness({ ...options, lookUp: undefined, settle: undefined }) })]]) {
+    assert.deepEqual(steps(h), ['ask:Kid1', 'ask:Kid2', 'ask:Root'], name);
+    assert.ok(h.asks.every(item => !item.lookup), name);
+  }
+  const many = await run({ children: 12 });
+  assert.equal(many.looks.length, 0);
+  assert.equal(steps(many).at(-1), 'ask:Root');
+  assert.ok(steps(many).indexOf('ask:Kid2') > steps(many).indexOf('ask:Kid1'));
+  const most = await run({ children: 11 });
+  assert.equal(most.looks.length, 11, 'twelve cards are still in the flow, the parent takes no slot from a look-up');
+  assert.equal(most.state().succeeded, 12);
+});
+
+test('7: each card looks up and writes with its own model', async () => {
+  const h = await fast();
+  await h.app.vault.process(h.app.vault.getAbstractFileByPath(h.kids[1].path), text => text.replace(/^model(-source)?:.*\n/gm, '').replace(/^---\n/, '---\nmodel: gpt-6-sol\nmodel-source: manual\n'));
+  await h.start(); await h.finished();
+  const modelOf = (list, title) => list.find(item => item.title === title).model;
+  assert.notEqual(modelOf(h.looks, 'Kid1'), modelOf(h.looks, 'Kid2'));
+  for (const title of ['Kid1', 'Kid2']) assert.equal(modelOf(h.looks, title), modelOf(h.asks, title));
+  assert.equal(modelOf(h.looks, 'Kid2'), 'gpt-6-sol');
+});
+
+test('8: research all: the lower cards take the fast flow, the parent is integrated after them as now', async () => {
+  const h = await fast({ make: raHarness, holds: ['ask'] });
+  const run = h.view.startResearchAll();
+  await until(() => h.write.hit.length === 2);
+  assert.deepEqual(steps(h).slice(0, 3), ['look:Kid1', 'look:Kid2', 'figures']);
+  assert.deepEqual([...h.write.hit].sort(), ['Kid1', 'Kid2']);
+  h.write.open(); await run; await raFinished(h);
+  assert.equal(steps(h).at(-1), 'ask:Root');
+  const root = h.asks.find(item => item.title === 'Root');
+  assert.equal(root.lookup, undefined);
+  assert.ok(root.groups.flatMap(group => group.documents).some(doc => doc.content.includes('NEW-Kid1')));
+});
+
+test('a look-up that fails is tried once more; failing twice, or figures that fail twice, sends the cards to the present order', async () => {
+  let tries = 0;
+  const once = await fast({ lookUp: entry => { if (entry.title === 'Kid1' && !tries++) throw new Error('timed out'); return found(entry.title); } });
+  await once.start(); await once.finished();
+  assert.deepEqual([once.looks.filter(item => item.title === 'Kid1').length, once.asks.every(item => item.lookup)], [2, true]);
+  for (const broken of [{ lookUp: entry => { if (entry.title === 'Kid1') throw new Error('no'); return found(entry.title); } }, { settle: () => { throw new Error('no'); } }]) {
+    const h = await fast(broken);
+    await h.start(); await h.finished();
+    assert.deepEqual(steps(h).filter(item => item.startsWith('ask')), ['ask:Kid1', 'ask:Kid2', 'ask:Root']);
+    assert.ok(h.asks.every(item => !item.lookup));
+    assert.match(h.asks.find(item => item.title === 'Kid2').planBrief, /Fig1 — 42/, 'the value Kid1 really reported');
+    assert.doesNotMatch(h.asks.find(item => item.title === 'Kid2').planBrief, /Incomplete|skipped/i);
+    assert.equal(h.state().succeeded, 3);
+  }
+});
+
+test('material that does not fit the writing request: that card, and what builds on it, take the present order', async () => {
+  const over = title => entry => {
+    if (entry.title === title && entry.lookup) throw new (load('ai/context-builder.ts').LookupOverBudgetError)();
+    return answer(entry);
+  };
+  for (const title of ['Kid1', 'Root']) {
+    const h = await fast({ ask: over(title) });
+    await h.start(); await h.finished();
+    assert.equal(h.state().succeeded, 3, title);
+    assert.match(await h.raw(h.root), /NEW-Root-PRESENT/);
+    assert.equal(/PRESENT/.test(await h.raw(h.kids[0])), title === 'Kid1');
+    assert.equal(/PRESENT/.test(await h.raw(h.kids[1])), title === 'Kid1');
+  }
+});
+
+test('an overloaded server: the one call it refused is sent again, never the steps before it', async () => {
+  for (const [at, want] of [['look', [3, 1, 3]], ['figures', [2, 2, 3]], ['ask', [2, 1, 4]], ['parent', [2, 1, 4]]]) {
+    waits.length = 0;
+    let refused = 0;
+    const busy = (here, value) => { if (here && !refused++) throw new Error('API Error: 529 Overloaded'); return value; };
+    const h = await fast({
+      lookUp: entry => busy(at === 'look' && entry.title === 'Kid1', found(entry.title)),
+      settle: request => busy(at === 'figures', figures(request)),
+      ask: entry => busy((at === 'ask' && entry.title === 'Kid2') || (at === 'parent' && entry.title === 'Root'), answer(entry))
+    });
+    await h.start(); await h.finished();
+    assert.deepEqual([h.looks.length, h.settles.length, h.asks.length], want, at);
+    assert.deepEqual(waits, [60_000], at);
+    assert.ok(h.asks.every(item => item.lookup), at);
+    assert.equal(h.state().succeeded, 3, at);
+  }
+});
+
+test('a writing call that fails: that card is failed for the retry button, the card beside it is saved', async () => {
+  const h = await fast({ ask: entry => { if (entry.title === 'Kid2') throw new Error('broke'); return answer(entry); } });
+  await h.start(); await h.finished();
+  assert.deepEqual([...h.state().failedPaths], [h.kids[1].path]);
+  assert.match(await h.raw(h.kids[0]), /NEW-Kid1\n/);
+  assert.equal((await h.note(h.kids[1])).status, 'error');
+  assert.match(await h.raw(h.root), /NEW-Root-PRESENT/);
+});
+
+for (const linked of [false, true])
+  test(`a parent over an older card only, ${linked ? 'which needs a researched card: written at the same time from what it reads' : 'not in the flow: the parent above waits for it'}`, async () => {
+    const plan = request => { const made = goodPlan(request); if (!linked) made.cards.forEach(card => { card.needs = []; }); return made; };
+    const h = await fast({ children: 3, plan });
+    // Kid3 is an older researched card under Kid2, so Kid2 is integrated from it and has no look-up below.
+    h.view.map.nodes.find(node => node.id === h.kids[2].id).parentId = h.kids[1].id;
+    await h.repo.updateNote(h.kids[2].path, { summary: 'OLD', detail: 'OLD', status: 'completed' });
+    Object.assign(h.view.notes.get(h.kids[2].id), { summary: 'OLD', detail: 'OLD', status: 'completed' });
+    h.select([h.root.id, h.kids[0].id, h.kids[1].id]);
+    await startRaw(h); await h.finished();
+    const entry = title => h.asks.find(item => item.title === title);
+    assert.equal(h.state().succeeded, 3);
+    assert.equal(h.asks.length, 3);
+    assert.equal(entry('Kid1').lookup.text, 'FACTS-Kid1');
+    assert.equal(entry('Kid2').lookup, undefined);
+    assert.ok(entry('Kid2').groups.some(group => group.documents.some(doc => doc.path === h.kids[2].path)));
+    if (linked) { assert.match(entry('Kid2').planBrief, /Fig1 — 77/); assert.match(entry('Root').lookup.text, /^Kid1\nFACTS-Kid1$/); }
+    else { assert.equal(steps(h).at(-1), 'ask:Root'); assert.equal(entry('Root').lookup, undefined); }
+  });
+
+test('undo takes back one note at a time, the parent too', async () => {
+  const h = await fast();
+  const steps = [];
+  const record = h.view.recordNoteWrite.bind(h.view);
+  h.view.recordNoteWrite = (path, ...rest) => { steps.push(path); return record(path, ...rest); };
+  await h.start(); await h.finished();
+  assert.deepEqual(steps, [h.kids[0].path, h.kids[1].path, h.root.path]);
+});
+
+test('a card saved without its own settled figure: what builds on it is written again in the present order, with no value of it', async () => {
+  const h = await fast({ ask: entry => (entry.title === 'Kid1' ? { ...answer(entry), detail: 'NEW-Kid1 without the number', figures: [{ name: 'Fig1', value: '77', note: 'n' }] } : answer(entry)) });
+  await h.start(); await h.finished();
+  assert.equal(h.state().succeeded, 3);
+  assert.match(await h.raw(h.kids[0]), /NEW-Kid1 without/, 'the note itself is kept');
+  for (const [title, node] of [['Kid2', h.kids[1]], ['Root', h.root]]) {
+    assert.match(await h.raw(node), new RegExp(`NEW-${title}-PRESENT`));
+    assert.doesNotMatch(h.asks.filter(item => item.title === title).at(-1).planBrief, /77/);
+  }
+});
+
+test('a card is given only the figures of the cards it waits for: a later card that fails leaves no number citing it', async () => {
+  const plan = request => { const made = goodPlan(request); const kid2 = request.nodes.find(node => node.title === 'Kid2'); if (kid2) made.figures.push({ name: 'Fig2', owner: kid2.id }); return made; };
+  const h = await fast({ plan, ask: entry => { if (entry.title === 'Kid2') throw new Error('broke'); return answer(entry); } });
+  await h.start(); await h.finished();
+  const brief = title => h.asks.find(item => item.title === title && item.lookup).planBrief.split('\n').filter(line => /Fig\d/.test(line)).join('\n');
+  assert.match(brief('Kid1'), /Fig1 — 77/);
+  assert.match(brief('Kid1'), /Fig2 — .*\[\[Kid2\]\]/);
+  assert.doesNotMatch(brief('Kid1'), /Fig2 — 77/);
+  assert.match(brief('Kid2'), /Fig1 — 77/, 'the card it waits for');
+  assert.match(brief('Kid2'), /Fig2 — 77/, 'its own');
+  assert.match(brief('Root'), /Fig1 — 77[\s\S]*Fig2 — 77/, 'a parent waits for both');
+});
+
+test('the figures call is given what the notes outside the batch already say: one entry per note that holds a figure of the plan', async () => {
+  const plan = request => {
+    const made = goodPlan(request), outside = request.nodes.find(node => node.title === 'Kid3').id;
+    made.figures.push({ name: 'Rent', owner: outside }, { name: 'Deposit', owner: outside });
+    return made;
+  };
+  const h = await fast({ plan, children: 4 });
+  for (const [node, summary] of [[h.kids[2], 'Rent is 47 to 64.'], [h.kids[3], 'Holds no figure.']]) {
+    await h.repo.updateNote(node.path, { summary, status: 'completed' });
+    Object.assign(h.view.notes.get(node.id), { summary, status: 'completed' });
+  }
+  h.select([h.root.id, h.kids[0].id, h.kids[1].id]);
+  await startRaw(h); await h.finished();
+  assert.equal(h.settles.length, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(h.settles[0].written)), [{ title: 'Kid3', summary: 'Rent is 47 to 64.' }]);
+});
+
+test('the look-up also reads the text under the card, the points on its pictures and its older findings, in that order and labelled', async () => {
+  const h = await fast();
+  h.view.userTextContext = id => (id === h.kids[0].id ? '- USER-TEXT' : '');
+  h.view.anchorContextText = id => (id === h.kids[0].id ? '- ANCHOR' : '');
+  await h.repo.updateNote(h.kids[0].path, { newFindings: 'OLD-FINDING' });
+  await h.start(); await h.finished();
+  const scope = title => h.looks.find(item => item.title === title).request.scope;
+  assert.match(scope('Kid1'), /Q Kid1[\s\S]*\n\nUser-written text under this topic[^\n]*:\n- USER-TEXT\n\nPoints the user marked[^\n]*:\n- ANCHOR\n\nOlder findings[^\n]*:\nOLD-FINDING$/);
+  assert.doesNotMatch(scope('Kid2'), /User-written|Points the user|Older findings/);
+});
+
+test('a parent that cites a card of the batch it does not wait for takes the present order alone; two that cite each other both end', async () => {
+  for (const both of [false, true]) {
+    const h = await fast({ children: 5 });
+    const [kid1, kid2, kid3, kid4, kid5] = h.kids;
+    // Root > Kid1 > Kid2 and Root > Kid3 > Kid4; Kid5 stays a plain child.
+    kid2.parentId = kid1.id; kid4.parentId = kid3.id;
+    h.view.map.topicRelations = [[kid1, kid3], ...(both ? [[kid3, kid1]] : [])].map(([from, to], i) => ({ id: `r${i}`, kind: 'derives_from', from: from.id, to: to.id }));
+    h.host.researchPlan.plan = async request => ({ ...goodPlan(request), figures: [{ name: 'Fig1', owner: kid2.id }], cards: goodPlan(request).cards.map(card => ({ ...card, needs: card.id === kid4.id ? [kid2.id] : [] })) });
+    await h.start(); await h.finished();
+    assert.deepEqual(h.looks.map(item => item.title).sort(), ['Kid2', 'Kid4', 'Kid5'], 'the researched cards take the fast flow');
+    const parts = title => h.asks.filter(item => item.title === title);
+    for (const title of ['Kid2', 'Kid4', 'Kid5']) assert.ok(parts(title).length === 1 && parts(title)[0].lookup, title);
+    assert.deepEqual(parts('Kid1').map(item => !!item.lookup), [false], 'the citing parent is written once, in the present order');
+    assert.equal(h.asks.findIndex(item => item.title === 'Kid1') > h.asks.findIndex(item => item.title === 'Kid2'), true);
+    assert.deepEqual(parts('Kid3').map(item => !!item.lookup), [!both], 'the other parent only when it cites too');
+    assert.equal(h.state().succeeded, 6);
+  }
+});
+
+test('present order: parents that cite each other, one of them also a slow card, do not wait for each other for ever', async () => {
+  const slow = gates();
+  const h = await harness({ children: 5, plan: goodPlan, ask: async (entry, signal) => { if (entry.title === 'Kid5') await slow.wait('Kid5', signal); return answer(entry); } });
+  const [kid1, kid2, kid3, kid4, kid5] = h.kids;
+  // Root > Kid1 > Kid2 and Root > Kid3 > Kid4; Kid1 cites Kid3 and Kid5, Kid3 cites Kid1.
+  kid2.parentId = kid1.id; kid4.parentId = kid3.id;
+  h.view.map.topicRelations = [[kid1, kid3], [kid1, kid5], [kid3, kid1]].map(([from, to], i) => ({ id: `r${i}`, kind: 'derives_from', from: from.id, to: to.id }));
+  const asked = title => h.asks.some(item => item.title === title);
+  h.select(allIds(h));
+  const run = startRaw(h);
+  try {
+    await until(() => slow.hit.length === 1 && h.host.running.has(kid1.path) && h.host.running.has(kid3.path));
+    await settled();
+    assert.equal(asked('Kid1'), false, 'a parent still waits for the cards it cites');
+    slow.open('Kid5');
+    await until(() => h.state()?.status && h.state().status !== 'running', 'the batch ends');
+  } finally { slow.open(); h.host.expansionCoordinator.stop('multi-research:' + h.view.path); await run; }
+  assert.equal(h.state().succeeded, 6);
+  for (const title of ['Kid1', 'Kid3']) assert.equal(h.asks.filter(item => item.title === title).length, 1, title);
+});
+
+test('whenIdle over a circle of three with a chart step and a slow card: only the last one goes on, the others after it', async () => {
+  const runs = (await harness()).host.topicRuns, went = [];
+  const handles = Object.fromEntries(['a', 'b', 'c', 'slow'].map(path => [path, runs.begin(path, 'integrateChildren')]));
+  const wait = (path, ...paths) => runs.whenIdle(paths, undefined, path).then(() => went.push(path));
+  runs.charts.set('a', new AbortController());
+  const all = [wait('a', 'b'), wait('b', 'c'), wait('c', 'a', 'slow')];
+  await settled();
+  assert.deepEqual(went, []);
+  handles.slow.release(); await settled();
+  assert.deepEqual(went, [], 'the chart step of a cited card is still waited for');
+  runs.charts.delete('a'); runs.wakeIdleWaiters(); await settled();
+  assert.deepEqual(went, ['c']);
+  handles.c.release(); await settled();
+  assert.deepEqual(went, ['c', 'b']);
+  handles.b.release(); await Promise.all(all);
+  assert.deepEqual(went, ['c', 'b', 'a']);
+});
+
+test('fast flow: a researched card that waits for a parent below it, which cites it, does not hang the batch', async () => {
+  const h = await fast({ children: 4 });
+  const [kid1, kid2, kid3, kid4] = h.kids;
+  // Kid1 > Kid2 > Kid3 > Kid4 without Kid2: Kid1 is researched and builds on Kid3, Kid3 is a parent that cites Kid1.
+  kid2.parentId = kid1.id; kid3.parentId = kid2.id; kid4.parentId = kid3.id;
+  h.view.map.topicRelations = [{ id: 'r', kind: 'derives_from', from: kid3.id, to: kid1.id }];
+  h.host.researchPlan.plan = async request => ({ assumptions: [], common: '', figures: [{ name: 'Fig1', owner: kid4.id }], cards: request.nodes.filter(n => n.role !== 'outside').map(n => ({ id: n.id, question: 'Q', points: ['p'], ask: '', needs: [] })) });
+  h.select([kid1.id, kid3.id, kid4.id]);
+  const run = startRaw(h);
+  try { await h.finished(); } finally { h.host.expansionCoordinator.stop('multi-research:' + h.view.path); await run; }
+  assert.equal(h.state().succeeded, 3);
+  assert.ok(h.order.indexOf('ask:Kid3') < h.order.indexOf('ask:Kid1'), 'Kid1 is written after the card it builds on');
+});
+
+test('whenIdle: the middle card of a circle of three is stopped: the first still waits for the one that went ahead', async () => {
+  const runs = (await harness()).host.topicRuns, went = [];
+  const handles = Object.fromEntries(['a', 'b', 'c'].map(path => [path, runs.begin(path, 'integrateChildren')]));
+  const stop = new AbortController();
+  const wait = (path, other, signal) => runs.whenIdle([other], signal, path).then(() => went.push(path));
+  const a = wait('a', 'b'), b = wait('b', 'c', stop.signal);
+  await wait('c', 'a');
+  stop.abort(); await b; handles.b.release(); await settled();
+  assert.deepEqual(went, ['c', 'b'], 'a would change what c read');
+  handles.c.release(); await a;
+  handles.a.release();
+  assert.equal(runs.waitingFor.size + runs.wentAhead.size, 0);
+});
+
+test('waitForEnds: a card of the fast flow that was left out stays behind the run that went ahead when the card between them is stopped', async () => {
+  const runs = (await harness()).host.topicRuns, went = [], signal = new AbortController().signal, stop = new AbortController();
+  const handles = Object.fromEntries(['researched', 'middle', 'ahead'].map(path => [path, runs.begin(path, 'integrateChildren')]));
+  let end;
+  const researched = runs.waitForEnds('researched', ['middle'], new Promise(resolve => { end = resolve; }), signal).then(() => went.push('researched'));
+  const middle = runs.whenIdle(['ahead'], stop.signal, 'middle');
+  await runs.whenIdle(['researched'], signal, 'ahead');
+  stop.abort(); await middle; handles.middle.release(); end(); await settled();
+  assert.deepEqual(went, [], 'it would change what the run ahead has read');
+  handles.ahead.release(); await researched;
+  handles.researched.release();
+  assert.equal(runs.waitingFor.size + runs.wentAhead.size, 0);
+});

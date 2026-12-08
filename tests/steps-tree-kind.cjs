@@ -112,9 +112,85 @@ test('A1 a new analysis tree keeps more room above it than a new plain tree', ()
   assert.equal(at(analysisNew, 'p').y - at(plainNew, 'p').y, 32);
 });
 
-test('a conclusion card with no direct evidence shows no count (not "0 項依據")', () => {
-  const view = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
-  const at = view.indexOf('"ui.tree_evidence_count_0"');
-  assert.ok(at > 0);
-  assert.match(view.slice(at - 120, at), /if \(evidence\) header\.createSpan\(/, 'the count span is only made for a non-zero count');
+// P1: the tinted area behind each tree, and the new names.
+const zones = S.load('experiences/visual-map/tree-zones.ts');
+const fs1 = require('node:fs'), path1 = require('node:path');
+const readRoot = f => fs1.readFileSync(path1.join(__dirname, '..', f), 'utf8');
+const zn = (id, parentId = null, extra = {}) => ({ id, parentId, ...extra });
+const rects = table => id => table[id] ?? null;
+
+test('P1 two trees each get one area around their own cards, a question tree and a knowledge tree', () => {
+  const nodes = [zn('q', null, { treeKind: 'analysis' }), zn('q1', 'q'), zn('k'), zn('k1', 'k'), zn('k2', 'k1')];
+  const trees = zones.zoneTrees(nodes);
+  assert.deepEqual(S.plain(trees.map(t => [t.rootId, t.kind, t.ids])), [['q', 'issue', ['q', 'q1']], ['k', 'knowledge', ['k', 'k1', 'k2']]]);
+  const table = { q: { x: 100, y: 0, w: 50, h: 20 }, q1: { x: 0, y: 100, w: 50, h: 20 }, k: { x: 400, y: 0, w: 50, h: 20 }, k1: { x: 500, y: 0, w: 50, h: 20 }, k2: { x: 600, y: 80, w: 50, h: 20 } };
+  const out = zones.zoneRects(trees, rects(table));
+  assert.deepEqual(S.plain(out.map(z => z.rootId)), ['q', 'k']);
+  assert.deepEqual(S.plain(out[0].rect), { x: -16, y: -16 - zones.ZONE_TITLE, w: 150 + 32, h: 120 + 32 + zones.ZONE_TITLE });
+  assert.deepEqual(S.plain(out[1].rect), { x: 384, y: -16 - zones.ZONE_TITLE, w: 250 + 32, h: 100 + 32 + zones.ZONE_TITLE });
+});
+
+test('P1 moving a card changes its tree\'s area and leaves the other tree\'s alone', () => {
+  const nodes = [zn('q', null, { treeKind: 'analysis' }), zn('q1', 'q'), zn('k'), zn('k1', 'k')];
+  const trees = zones.zoneTrees(nodes);
+  const table = { q: { x: 0, y: 0, w: 10, h: 10 }, q1: { x: 0, y: 50, w: 10, h: 10 }, k: { x: 300, y: 0, w: 10, h: 10 }, k1: { x: 300, y: 50, w: 10, h: 10 } };
+  const before = zones.zoneRects(trees, rects(table));
+  const after = zones.zoneRects(trees, rects({ ...table, q1: { x: 0, y: 500, w: 10, h: 10 } }));
+  assert.ok(after[0].rect.h > before[0].rect.h);
+  assert.deepEqual(S.plain(after[1].rect), S.plain(before[1].rect));
+});
+
+test('P1 a folded-away card has no rect, so the area wraps only the cards still drawn', () => {
+  const nodes = [zn('k'), zn('k1', 'k'), zn('k2', 'k1')];
+  const out = zones.zoneRects(zones.zoneTrees(nodes), rects({ k: { x: 0, y: 0, w: 100, h: 40 }, k1: { x: 200, y: 0, w: 100, h: 40 } }));
+  assert.equal(out.length, 1);
+  assert.equal(out[0].rect.w, 300 + 32);
+});
+
+test('P1 a lone unmarked root, a picture\'s topic and a tree with no drawn card get no area; a lone marked root does', () => {
+  assert.deepEqual(S.plain(zones.zoneTrees([zn('a')])), []);
+  assert.deepEqual(S.plain(zones.zoneTrees([zn('p'), zn('p1', 'p')], new Set(['p']))), []);
+  assert.deepEqual(S.plain(zones.zoneTrees([zn('m', null, { treeKind: 'analysis' })]).map(t => t.kind)), ['issue']);
+  assert.deepEqual(S.plain(zones.zoneRects(zones.zoneTrees([zn('k'), zn('k1', 'k')]), rects({}))), []);
+  assert.deepEqual(S.plain(zones.zoneTrees([zn('u', null, { treeKind: 'future-kind' }), zn('u1', 'u')]).map(t => t.kind)), ['knowledge']);
+});
+
+test('P1 the padding stops short of another tree\'s card', () => {
+  const trees = zones.zoneTrees([zn('k'), zn('k1', 'k')]);
+  const own = { k: { x: 0, y: 0, w: 100, h: 40 }, k1: { x: 0, y: 100, w: 100, h: 40 } };
+  const near = { x: 110, y: 0, w: 50, h: 50 };
+  const [z] = zones.zoneRects(trees, rects(own), () => [near]);
+  assert.equal(z.rect.x + z.rect.w, 105);
+});
+
+test('P1 the names are Issue tree / Knowledge tree in all three languages, and no old name is left in a value', () => {
+  const want = { 'en.ts': ['Knowledge tree', 'Issue tree'], 'zh-TW.ts': ['知識樹', '問題樹'], 'zh-CN.ts': ['知识树', '问题树'] };
+  for (const [file, [knowledge, issue]] of Object.entries(want)) {
+    const text = readRoot(`i18n/${file}`);
+    assert.match(text, new RegExp(`"ui.tree_kind_topdown": "${knowledge}"`), file);
+    assert.match(text, new RegExp(`"ui.tree_kind_analysis": "${issue}"`), file);
+    for (const key of ['ui.tree_role_conclusion', 'ui.tree_role_evidence', 'ui.tree_evidence_count_0']) assert.equal(text.includes(`"${key}"`), false, `${file} ${key}`);
+    const values = text.split('\n').filter(line => /^\s*(".*":|")/.test(line)).join('\n');
+    assert.doesNotMatch(values, /Bottom-up analysis|Bottom-up 分析|Top-down mind map|Top-down 心智|分析樹|分析树|analysis tree/i, file);
+  }
+  assert.match(readRoot('i18n/en.ts'), /"ui.command_build_analysis_tree": "Build issue tree"/);
+  assert.match(readRoot('i18n/zh-TW.ts'), /"ui.command_build_analysis_tree": "建立問題樹"/);
+  assert.match(readRoot('i18n/zh-CN.ts'), /"ui.command_build_analysis_tree": "新建问题树"/);
+});
+
+test('P1 the cards lose the conclusion / evidence tags, the evidence count, the kind label and the purple root frame; the area layer is drawn', () => {
+  const view = readRoot('experiences/visual-map/view.ts'), css = readRoot('styles.css');
+  for (const gone of ['vam-tree-kind-label', 'vam-tree-tag', 'vam-tree-count', 'tree_evidence_count', 'treeRole']) assert.equal(view.includes(gone), false, `view ${gone}`);
+  assert.ok(view.includes('vam-tree-zones'));
+  assert.ok(css.includes('.vam-tree-zones'));
+  assert.ok(/zonesEl/.test(view) && /zoneRects\(/.test(view));
+});
+
+test('P1 the root card\'s accessible name carries the tree kind, and the area follows both kinds of drag', () => {
+  const view = readRoot('experiences/visual-map/view.ts');
+  assert.match(view, /ui\.tree_kind_analysis[\s\S]{0,400}labelCard|labelCard[\s\S]{0,400}ui\.tree_kind_analysis/);
+  const group = view.slice(view.indexOf('private groupDragEdges('), view.indexOf('private groupDragEdges(') + 9000);
+  const one = view.slice(view.indexOf('private dragEdges('), view.indexOf('private dragEdges(') + 9000);
+  assert.match(group, /dragZones|zoneRects/);
+  assert.match(one, /dragZones|zoneRects/);
 });

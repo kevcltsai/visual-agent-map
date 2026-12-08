@@ -415,6 +415,7 @@ import { neighborKey, type NavigationSide } from "../../layouts/navigation";
 import { sideFromOffset, sideFromTextBox } from "../../layouts/balanced";
 import { allowsBranchLayout, branchDirectionOf, cleanBranchLayouts, type BranchDirection } from "../../layouts/compose";
 import { branchDirectionResolver, edgeBoxReader, lineKind, treeDepthResolver } from "./tree-edge-rules";
+import { ZONE_PAD, zoneNeighbours, zoneRects, zoneTrees, type Zone, type ZoneTree } from "./tree-zones";
 import { inLanguage, NONE } from "../../core/steps/_shared/fragments";
 import { anchorContextFor } from "./anchor-context";
 import { anchorHiddenTopicIds, anchorTopicIds } from "./anchor-hide";
@@ -2054,6 +2055,9 @@ export class VisualAgentMapView extends ItemView {
   private viewportEl: HTMLElement | null = null;
   private stageEl: HTMLElement | null = null;
   private edgesEl: SVGSVGElement | null = null;
+  /** The tinted areas behind the trees (one group per tree), drawn under the lines; by root id. */
+  private zonesEl: SVGSVGElement | null = null;
+  private zoneEls = new Map<string, { rect: SVGRectElement; label: SVGTextElement }>();
   /** The canvas image that had keyboard focus when a change repainted the canvas; focus goes back to it. */
   private focusItemId: string | null = null;
   /** Last pointer position over the canvas in client pixels; a pasted picture goes there (D6). */
@@ -16234,6 +16238,11 @@ export class VisualAgentMapView extends ItemView {
     this.summaryEls.clear();
     this.cardChecks.clear();
     this.selectionBarEl = null;
+    this.zonesEl = createSvg("svg");
+    this.zonesEl.addClass("vam-tree-zones");
+    this.zonesEl.setAttribute("aria-hidden", "true");
+    this.zoneEls.clear();
+    this.stageEl.appendChild(this.zonesEl);
     this.edgesEl = createSvg("svg");
     this.edgesEl.addClass("vam-edges");
     this.edgesEl.setAttribute("aria-hidden", "true");
@@ -16876,21 +16885,15 @@ export class VisualAgentMapView extends ItemView {
       const named = cardLabels.get(card)?.textContent;
       if (named) this.labelCard(card, t("ui.topic_card_label_0_1", named, kindText));
     }
-    // A card in a Bottom-up analysis tree says whether it is the conclusion or one of its evidence; the conclusion's frame is purple.
-    if (analysisRole) {
-      card.dataset.treeRole = analysisRole;
-      header.createSpan({
-        cls: "vam-hypothesis-tag vam-tree-tag",
-        text: t(analysisRole === "root" ? "ui.tree_role_conclusion" : "ui.tree_role_evidence")
-      });
-    }
-    // Once the map has an analysis tree, every root names its tree's kind above it; a map without one draws nothing here.
-    if (!node.parentId && analysisRoleMap.size) {
-      card.createDiv({
-        cls: "vam-tree-kind-label",
-        text: t(analysisRole ? "ui.tree_kind_analysis" : "ui.tree_kind_topdown"),
-        attr: { "data-tree-kind": analysisRole ? "analysis" : "topdown", "aria-hidden": "true" }
-      });
+    // The tree's name is written on the area behind it, which assistive technology does not read: the root's accessible name carries it.
+    if (!node.parentId && this.zonesAllowed() && !this.rootsOf().has(node.id)) {
+      const hasChildren = (this.paintChildren?.get(node.id)?.length ?? 0) > 0;
+      const named = cardLabels.get(card)?.textContent;
+      if (named && (analysisRole || hasChildren))
+        this.labelCard(
+          card,
+          t("ui.topic_card_label_0_1", named, t(analysisRole ? "ui.tree_kind_analysis" : "ui.tree_kind_topdown"))
+        );
     }
     // Markers (done, warning, star, priority): decorative symbols in the header, named in the card's accessible name.
     this.paintCardMarkers(card, header, node.id);
@@ -17024,11 +17027,6 @@ export class VisualAgentMapView extends ItemView {
         collapse.setAttr("aria-expanded", "false");
         // The card says so itself: an image root's overview title leaves room for this button (a class, not :has, which the store scan flags).
         if (rootBox) card.addClass("has-fold");
-      } else if (analysisRole === "root") {
-        // An open conclusion counts its direct evidence.
-        const evidence =
-          this.paintChildren?.get(node.id)?.length ?? this.map!.nodes.filter(item => item.parentId === node.id).length;
-        if (evidence) header.createSpan({ cls: "vam-tree-count", text: t("ui.tree_evidence_count_0", evidence) });
       }
     }
     // The cover frame sits above the title; it adds nothing when the topic has no local image.
@@ -32783,11 +32781,15 @@ export class VisualAgentMapView extends ItemView {
       const boxes = this.spineBoxes(id);
       return boxes ? [{ id, boxes }] : [];
     });
+    const zones = this.dragZones();
     return {
       update: (dx, dy, width) => {
         live = resizing && width !== undefined ? { w: width, h: width * (resizing.h / resizing.w) } : null;
         // Dependency overlays do not follow a drag; the next highlight pass draws them again.
         this.clearDependencyOverlays();
+        zones(
+          new Map([...base].map(([id, box]) => [id, { x: box.x + dx, y: box.y + dy, w: box.width, h: box.height }]))
+        );
         for (const { id, boxes } of spines) {
           const move = (item: string, box: CardBox): CardBox =>
             group.has(item) ? (shifted(item, dx, dy) ?? box) : box;
@@ -32939,9 +32941,11 @@ export class VisualAgentMapView extends ItemView {
         : null;
     // Measured once at drag start; `update` swaps in the dragged card's box instead of re-reading the DOM.
     const spineBoxes = spineId ? this.spineBoxes(spineId) : null;
+    const zones = this.dragZones();
     return {
       update: (x, y) => {
         this.clearDependencyOverlays();
+        zones(new Map([[id, { x, y, w: size.width, h: size.height }]]));
         if (spineId && spineBoxes) this.placeSpine(spineId, { id, box: { x, y, ...size } }, spineBoxes);
         for (const link of linked) {
           const path = this.relationEls.get(link.key);
@@ -33029,6 +33033,91 @@ export class VisualAgentMapView extends ItemView {
       parent = ref ? this.cardEls.get(ref.parentId) : undefined;
     if (!path || !ref || !parent) return;
     path.setAttribute("d", relationPathData(parentBox ?? boxOf(parent), boxOf(ref.el)));
+  }
+  /** Question and knowledge trees get an area only on an ordinary mind map (not an argument map, AIM or a book). */
+  private zonesAllowed(): boolean {
+    return !!this.map && this.map.argumentMap === undefined && !this.map.aim && !this.hasBookPipeline();
+  }
+  /** The trees that get an area now, or none. */
+  private zoneTreesNow(): ZoneTree[] {
+    return this.zonesEl && this.map && this.zonesAllowed()
+      ? zoneTrees(this.map.nodes, new Set(this.rootsOf().keys()))
+      : [];
+  }
+  /** Draws the areas from the cards' places on the stage. */
+  private drawTreeZones(): void {
+    const trees = this.zoneTreesNow();
+    if (!trees.length) {
+      this.paintZones([]);
+      return;
+    }
+    const rects = new Map<string, { x: number; y: number; w: number; h: number }>();
+    for (const [id, card] of this.cardEls) {
+      const box = boxOf(card);
+      rects.set(id, { x: box.x, y: box.y, w: box.width, h: box.height });
+    }
+    this.paintZones(
+      zoneRects(
+        trees,
+        id => rects.get(id),
+        ids => zoneNeighbours(rects, ids)
+      )
+    );
+  }
+  /** Sets the areas' places; only a change in which trees have one rebuilds the elements. */
+  private paintZones(zones: readonly Zone[]): void {
+    const zonesEl = this.zonesEl;
+    if (!zonesEl) return;
+    const same = zones.length === this.zoneEls.size && zones.every(zone => this.zoneEls.has(zone.rootId));
+    if (!same) {
+      zonesEl.replaceChildren();
+      this.zoneEls.clear();
+      for (const zone of zones) {
+        const group = createSvg("g");
+        group.addClass("vam-tree-zone", zone.kind === "issue" ? "is-issue" : "is-knowledge");
+        const rect = createSvg("rect");
+        rect.setAttribute("rx", "18");
+        const label = createSvg("text");
+        label.textContent = t(zone.kind === "issue" ? "ui.tree_kind_analysis" : "ui.tree_kind_topdown");
+        group.append(rect, label);
+        zonesEl.appendChild(group);
+        this.zoneEls.set(zone.rootId, { rect, label });
+      }
+    }
+    for (const zone of zones) {
+      const els = this.zoneEls.get(zone.rootId);
+      if (!els) continue;
+      els.rect.setAttribute("x", String(zone.rect.x));
+      els.rect.setAttribute("y", String(zone.rect.y));
+      els.rect.setAttribute("width", String(zone.rect.w));
+      els.rect.setAttribute("height", String(zone.rect.h));
+      els.label.setAttribute("x", String(zone.rect.x + ZONE_PAD));
+      els.label.setAttribute("y", String(zone.rect.y + 6));
+    }
+  }
+  /**
+   * The areas while cards are dragged: every card is measured once now, and the returned function redraws the areas for
+   * the cards that stand somewhere else (`moved`: id -> box), reading nothing from the DOM.
+   */
+  private dragZones(): (moved: ReadonlyMap<string, { x: number; y: number; w: number; h: number }>) => void {
+    const trees = this.zoneTreesNow();
+    if (!trees.length) return () => undefined;
+    const base = new Map<string, { x: number; y: number; w: number; h: number }>();
+    for (const [id, card] of this.cardEls) {
+      const box = boxOf(card);
+      base.set(id, { x: box.x, y: box.y, w: box.width, h: box.height });
+    }
+    return moved => {
+      const now = new Map(base);
+      for (const [id, rect] of moved) now.set(id, rect);
+      this.paintZones(
+        zoneRects(
+          trees,
+          id => now.get(id),
+          ids => zoneNeighbours(now, ids)
+        )
+      );
+    };
   }
   private drawEdges(): void {
     if (!this.edgesEl || !this.stageEl || !this.map) return;
@@ -33243,6 +33332,7 @@ export class VisualAgentMapView extends ItemView {
       this.edgesEl.appendChild(defs);
     }
     for (const line of lines) this.edgesEl.appendChild(line);
+    this.drawTreeZones();
     this.drawRelations(boxFor);
     this.syncRelationClasses();
     this.syncDependencyHighlight();

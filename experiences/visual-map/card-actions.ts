@@ -169,7 +169,7 @@ export interface CardActionContext {
   branchFocused: boolean;
   /** This map's references may change here (canEditKnowledgeRefs) and the card is not merging; a card was copied as a reference. */
   knowledgeRefs: { editable: boolean; copied: boolean };
-  /** Where the card stands in a Bottom-up analysis tree: its conclusion (the root), one of its other cards, or null (Top-down). */
+  /** Where the card stands in a question tree: its root, one of its other cards, or null (a knowledge tree). */
   analysisRole?(id: string): "root" | "member" | null;
   note(id: string): PromptNoteRef | undefined;
   isMerging(id: string): boolean;

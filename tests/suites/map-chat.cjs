@@ -3811,7 +3811,7 @@ test('Book entry 12: the examples are in Traditional Chinese: both with the new 
   assert.equal(c.inputEl.value, '幫我把「主題」拆成心智圖：一層一層往下拆，直到每個最末端的議題都是一個原子概念——只講一件事、不能再拆、單獨看也懂');
   assert.equal(c.inputEl.value.slice(c.inputEl.selectionStart, c.inputEl.selectionEnd), '主題');
   assert.match(visibleText(buttons[3]), /由下往上歸納新/); buttons[3].click();
-  assert.equal(c.inputEl.value, '我有一些關於「主題」的零散想法和事實，幫我由下往上建分析樹：先列出最具體的事實與觀察，把相近的歸成一群，每群寫一句上一層的結論，再一層層往上歸納，直到最上面只剩一句總結論');
+  assert.equal(c.inputEl.value, '我有一些關於「主題」的零散想法和事實，幫我由下往上建問題樹：先列出最具體的事實與觀察，把相近的歸成一群，每群寫一句上一層的結論，再一層層往上歸納，直到最上面只剩一句總結論');
   assert.equal(c.inputEl.value.slice(c.inputEl.selectionStart, c.inputEl.selectionEnd), '主題');
   f.setLanguage('en');
 });

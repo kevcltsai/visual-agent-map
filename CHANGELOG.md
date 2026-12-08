@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changes
+
+- The two kinds of tree now have names and a look: a tinted area behind each tree with its name at the top left, purple for an issue tree (the old Bottom-up analysis tree, now "Build issue tree") and grey for a knowledge tree. The area follows the cards as you drag and stays readable when you zoom out. The conclusion and evidence tags, the evidence count and the purple frame on the top card are gone.
+
 ### Fixes
 
 - The hover preview now holds a more detailed conclusion written together with the research, synthesis or merge; existing cards change at their next run, and previews you edited are kept.

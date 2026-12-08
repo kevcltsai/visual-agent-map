@@ -196,8 +196,8 @@ test('KF23: the labels exist in all three locales and differ from each other', (
   const keys = ['ui.command_build_analysis_tree', 'ui.analysis_build_title', 'ui.analysis_build_goal_label', 'ui.analysis_build_generate', 'ui.analysis_build_stop', 'ui.analysis_build_change_scope'];
   const read = f => fs.readFileSync(path.join(root, 'i18n', f), 'utf8');
   for (const file of ['en.ts', 'zh-TW.ts', 'zh-CN.ts']) for (const key of keys) assert.match(read(file), new RegExp(`"${key}": "[^"]+"`), `${file} ${key}`);
-  assert.match(read('zh-TW.ts'), /"ui.analysis_build_title": "建立 Bottom-up 分析樹"/);
-  assert.match(read('zh-CN.ts'), /"ui.analysis_build_title": "新建 Bottom-up 分析树"/);
+  assert.match(read('zh-TW.ts'), /"ui.analysis_build_title": "建立問題樹"/);
+  assert.match(read('zh-CN.ts'), /"ui.analysis_build_title": "新建问题树"/);
 });
 
 // ---- the entry points and the view's host --------------------------------------------------------------------------------

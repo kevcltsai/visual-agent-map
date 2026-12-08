@@ -2354,6 +2354,12 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-edges .vam-edge.is-dep-run, .vam-edges .vam-edge-dep-overlay.is-dep-run { stroke: var(--interactive-accent); stroke-width: 3; opacity: 1; }
 .vam-edges .vam-edge.is-dep-read, .vam-edges .vam-edge-dep-overlay.is-dep-read { stroke: var(--text-muted); stroke-width: 2; stroke-dasharray: 4 4; opacity: 1; }
 .vam-prompt-arrow { fill: var(--text-faint); stroke: none; }
+/* Question and knowledge trees: an area behind each tree with its name at the top left (drawn under the lines and the cards, ignores the pointer). The name grows as the map zooms out so it can still be read. The tag, count and kind-label rules below are no longer used by the map; they stay only because the share viewer's stylesheet is cut from this file and its output is held byte-identical. */
+.vam-tree-zones { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
+.vam-tree-zone rect { fill: color-mix(in srgb, var(--text-muted) 14%, var(--background-primary)); }
+.vam-tree-zone.is-issue rect { fill: color-mix(in srgb, var(--interactive-accent) 14%, var(--background-primary)); }
+.vam-tree-zone text { font-size: calc(16px * min(2.2, max(1, calc(0.9 / var(--vam-zoom, 1))))); font-weight: 700; dominant-baseline: hanging; fill: var(--text-muted); }
+.vam-tree-zone.is-issue text { fill: color-mix(in srgb, var(--interactive-accent) 60%, var(--text-normal)); }
 /* Bottom-up analysis trees: purple conclusion frame, conclusion / evidence tags, the evidence count, a kind label over each root, and purple lines with an arrow at the parent's end. */
 .vam-edge.vam-edge-analysis { stroke: color-mix(in srgb, var(--interactive-accent) 65%, var(--text-normal)); stroke-width: 2; }
 .vam-analysis-arrow { fill: color-mix(in srgb, var(--interactive-accent) 65%, var(--text-normal)); stroke: none; }

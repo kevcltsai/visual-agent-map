@@ -889,6 +889,7 @@ export function startEbook(doc: Document): void {
     const at = anchors.findIndex(item => item.id === id);
     return at < 0 ? -1 : anchorPages[at];
   };
+  const HEADING = "h1, h2, h3, h4, h5, h6, p.eb-bold-head, .eb-subtitle";
   /**
    * 圖集 and 圖解書 only: a picture whose group (picture, caption lines, text) is taller than a page is shrunk just enough for the
    * group to fit, as long as it stays above the floor (60% of the screen width for a photo, 80% for a chart or figure; on a
@@ -909,7 +910,16 @@ export function startEbook(doc: Document): void {
       const pic = lead.matches("svg") ? lead : lead.querySelector("img, svg");
       if (!pic) continue;
       const box = pic.getBoundingClientRect();
-      const extent = last.getBoundingClientRect().bottom - lead.getBoundingClientRect().top;
+      // A heading right before the picture stays with it (no page break after a heading), so it takes room on the same page.
+      let top = lead.getBoundingClientRect().top;
+      let before: Element | null =
+        lead.previousElementSibling ??
+        (lead.parentElement?.matches(".eb-prose") ? lead.parentElement.previousElementSibling : null);
+      while (before?.matches(HEADING)) {
+        top = Math.min(top, before.getBoundingClientRect().top);
+        before = before.previousElementSibling;
+      }
+      const extent = last.getBoundingClientRect().bottom - top;
       let ratio = 0;
       // tagName, not instanceof: the exported reader runs in a plain browser, where Obsidian's instanceOf does not exist.
       if (pic.localName === "img") {

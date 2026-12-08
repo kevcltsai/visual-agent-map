@@ -287,3 +287,35 @@ test('N7 re-ask: the program\'s own phone_limit hint reaches the re-ask as writt
   assert.ok(prompt.includes(JSON.stringify(hint).slice(1, -1)), 'the hint is there with its brackets and quotes');
   assert.ok(prompt.includes('"reason":"bad b x /b y 1"'), 'a checker text has its markup removed');
 });
+
+// ---- third review, R4 and R5: what was not measured is refused, the refusal names what the chart breaks, the work stays bounded ----
+
+test('R4 flowchart: a node called direction is a node, repeated labelled links, a link of four dashes and an emoji label are not passed unmeasured', () => {
+  const long = zh(24);
+  refused(mer(`flowchart LR\n A["甲"] --> B["乙"]\n direction["${long}"] --> C["${long}"]`), /node labels at most/);
+  ok(mer('flowchart LR\n direction LR\n A["甲"] --> B["乙"]'));
+  refused(mer('flowchart LR\n A["甲"] -->|看著| B["乙"]\n A -->|管著| B'), /cannot read/);
+  refused(mer(`flowchart TD\n A["甲"]\n${Array(20).fill(' A -->|因為| B["乙"]').join('\n')}`), /cannot read/);
+  ok(mer('flowchart LR\n A["甲"] -->|看著| B["乙"]\n B -->|管著| A'));
+  for (const body of ['A["甲"] ---- B["乙"]', 'A["甲"] -- 因為 ---- B["乙"]']) refused(mer(`flowchart LR\n ${body}`), /cannot read/);
+  assert.equal(L.labelWidth('😀'), 1, 'an emoji is as wide as a Chinese character');
+  refused(mer(`flowchart LR\n A["${'😀'.repeat(20)}"] --> B["乙"]`), /node labels at most 12/);
+});
+
+test('R5 flowchart: two statements on one line are not joined, a hyphen in a link text is read, the refusal names the limits the closest shape breaks, the work is bounded', () => {
+  ok(mer('flowchart LR\n A["甲一二三四五六"] --> B["乙"]; C["丙"] --> D["丁"]'));
+  refused(mer('flowchart LR\n A["a"] -- well-known --> B["b"]'), /edge labels at most 4/);
+  // A column of 4: with edge labels node labels are limited to 12 and edge labels to 2; without, node labels may be 24. Old text named "edge labels at most 2", which the chart could meet and still fail on its node labels.
+  const col = (node, edge) => mer(`flowchart TD\n A["${zh(node)}"] -->|${zh(edge)}| B["乙"]\n B --> C["丙"]\n C --> D["丁"]`);
+  const wide = col(15, 3);
+  refused(wide, /no room for edge labels/);
+  assert.ok(!/edge labels at most 2/.test(wide.reason), `a limit that would still fail is not named: ${wide.reason}`);
+  refused(col(13, 2), /node labels at most 12 characters/);
+  refused(col(13, 3), /no room for edge labels/);
+  refused(mer(`flowchart LR\n A["${zh(10)}"] -->|${zh(3)}| B["乙"]`), /edge labels at most 2 characters/);
+  refused(L.checkMermaidPhoneLimits(`flowchart LR\n${Array(300).fill(' A --> B').join('\n')}`), /longer than 1500/);
+  const text = L.phoneLimitsPrompt();
+  assert.match(text, /a label over its limit has to be shortened/);
+  assert.match(text, /A TD flowchart has room for clauses \(a label up to 24 characters in a column\) where LR does not/);
+  assert.ok(!/leave the detail to the text/.test(text), 'the table text no longer asks for bare words');
+});

@@ -5082,3 +5082,102 @@ for (const [width, height] of [[375, 640], [1280, 800]]) {
     assert.notEqual(none.label.autospace, 'no-autospace', seen);
   });
 }
+
+// ---- a picture of a 圖集 or 圖解書 keeps its own ratio at every width, in every place a figure.eb-fig is made and also when the reader narrows it
+/** Portrait covers (chapter opener, subsection cover), a picture alone, a picture with a caption line and text that is too long for the page. */
+function kindPortraitFile() {
+  return variantFile('ebook-kind-portrait', data => {
+    const set = (id, patch) => Object.assign(data.nodes.find(node => node.id === id), patch);
+    Object.assign(data.assets, { port: pngDataUri(800, 1200, [60, 120, 60]), thin: pngDataUri(360, 1200, [120, 60, 60]), land: pngDataUri(1200, 800, [60, 60, 180]), cover: pngDataUri(800, 1200, [90, 90, 90]) });
+    for (const id of ['root', 'heat', 'water', 'salt', 'maillard', 'sugars', 's1']) set(id, { cover: { asset: 'cover' } });
+    const alone = (asset, text) => `<p><img src="vam-asset:${asset}" alt="${asset}"></p><p>Source: Test, CC BY-SA 3.0, Wikimedia Commons</p>${text ? `<p>${text}</p>` : ''}`;
+    set('heat', { detailHtml: `${alone('port', KIND_SENTENCE.repeat(2))}${alone('thin', '')}${alone('land', KIND_SENTENCE)}${kindPicture('port', 'A portrait with a caption line', KIND_SENTENCE.repeat(9))}${kindPicture('thin', 'A thin one', KIND_SENTENCE.repeat(9))}${alone('port', KIND_SENTENCE.repeat(12))}${kindPicture('land', 'A landscape with a caption line', KIND_SENTENCE.repeat(4))}${alone('land', KIND_SENTENCE.repeat(4))}` });
+  });
+}
+const EB_PICTURE_RATIOS = `(() => Array.from(document.querySelectorAll('.eb-book .eb-fig img, .eb-book p.vam-picture-paragraph > img')).map(img => { const r = img.getBoundingClientRect(); return { where: (img.closest('.eb-opener-fig') ? 'opener ' : img.closest('.eb-sub') ? 'sub ' : '') + (img.getAttribute('alt') || 'cover'), own: +(img.naturalWidth / img.naturalHeight).toFixed(3), box: r.height ? +(r.width / r.height).toFixed(3) : 0, w: Math.round(r.width), h: Math.round(r.height), narrowed: !!img.closest('[style*="--eb-pic-w"]') }; }).filter(p => p.h > 0))()`;
+for (const kind of ['atlas', 'figures']) {
+  test(`sharing ebook reader: in a ${kind === 'atlas' ? '圖集' : '圖解書'} a portrait picture keeps its own ratio at 1280x800 and 844x390: opener, subsection cover, a picture alone, with a caption line, narrowed (headless Chrome)`, async t => {
+    const seen = [];
+    for (const [width, height] of [[1280, 800], [844, 390]]) {
+      const rows = await bookPage(t, `ebook-portrait-${kind}-${width}`, ['--ebook', '--kind', kind], width, height, async ({ evaluate }) => {
+        for (let i = 0; i < 40 && !(await evaluate(EB_SETTLED)); i++) await EB_PAUSE(100);
+        await EB_PAUSE(500);
+        return evaluate(EB_PICTURE_RATIOS);
+      }, kindPortraitFile());
+      if (!rows) return;
+      seen.push(`${width}x${height} ${JSON.stringify(rows)}`);
+      assert.ok(rows.length >= 9, `the book shows its pictures: ${rows.length}`);
+      assert.ok(rows.some(p => p.where.startsWith('opener')) && rows.some(p => p.where.startsWith('sub ')), 'an opener and a subsection cover are among them: ' + JSON.stringify(rows));
+      for (const p of rows) assert.ok(Math.abs(p.box - p.own) / p.own < 0.03, `${p.where} keeps its own ratio at ${width}x${height} (own ${p.own}, shown ${p.box}): ${JSON.stringify(rows)}`);
+      if (width === 1280) assert.ok(rows.some(p => p.narrowed), `at least one picture is narrowed by the reader: ${JSON.stringify(rows)}`);
+    }
+  });
+}
+
+// ---- the height a picture is narrowed for counts the heading that stays with it; a chart or figure taller than the page shrinks as a whole
+const EB_HEADED_GROUPS = `(() => { const flow = document.querySelector('.eb-flow'); const pageH = parseFloat(flow.style.getPropertyValue('--eb-page-h'));
+  const heads = 'h1, h2, h3, h4, h5, h6, p.eb-bold-head, .eb-subtitle';
+  const leads = Array.from(document.querySelectorAll('.eb-book [data-eb-group]')).filter(el => el.previousElementSibling?.getAttribute('data-eb-group') !== el.getAttribute('data-eb-group'));
+  return { pageH, groups: leads.map(lead => { const id = lead.getAttribute('data-eb-group'); const members = Array.from(document.querySelectorAll('.eb-book [data-eb-group="' + id + '"]')); const bottom = Math.max(...members.map(e => e.getBoundingClientRect().bottom));
+    let top = lead.getBoundingClientRect().top; let head = lead.previousElementSibling; let headed = false; while (head && head.matches(heads)) { top = head.getBoundingClientRect().top; head = head.previousElementSibling; headed = true; }
+    return { label: lead.textContent.trim().slice(0, 20), headed, narrowed: lead.style.getPropertyValue('--eb-pic-w') !== '', extent: Math.round(bottom - lead.getBoundingClientRect().top), withHead: Math.round(bottom - top) }; }) }; })()`;
+function kindHeadedFile() {
+  return variantFile('ebook-kind-headed', data => {
+    Object.assign(data.assets, { land: pngDataUri(1200, 800, [60, 60, 180]) });
+    const heat = data.nodes.find(node => node.id === 'heat');
+    heat.detailHtml = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12].map(n => `<h3>Heading ${n}</h3>${kindPicture('land', `Caption ${n}`, KIND_SENTENCE.repeat(n))}<p>${KIND_SENTENCE.repeat(3)}</p>`).join('');
+  });
+}
+test('sharing ebook reader: a picture under a heading is narrowed only when the heading, the picture and its text then fit one page (headless Chrome, 1280x800)', async t => {
+  const report = await bookPage(t, 'ebook-headed', ['--ebook', '--kind', 'atlas'], 1280, 800, async ({ evaluate }) => {
+    for (let i = 0; i < 40 && !(await evaluate(EB_SETTLED)); i++) await EB_PAUSE(100);
+    await EB_PAUSE(500);
+    return evaluate(EB_HEADED_GROUPS);
+  }, kindHeadedFile());
+  if (!report) return;
+  const seen = JSON.stringify(report);
+  const narrowed = report.groups.filter(g => g.narrowed);
+  assert.ok(narrowed.length >= 1 && report.groups.some(g => !g.narrowed && g.withHead > report.pageH + 1), `the book has a narrowed picture and one that does not fit even narrowed: ${seen}`);
+  assert.ok(report.groups.every(g => g.headed), `every group is under a heading: ${seen}`);
+  for (const g of narrowed) assert.ok(g.withHead <= report.pageH + 1, `a narrowed group fits its page with its heading (${g.label}): ${seen}`);
+});
+
+function kindTallFile() {
+  return variantFile('ebook-kind-tall', data => {
+    const heat = data.nodes.find(node => node.id === 'heat');
+    const tallFigure = '<div class="vam-figure" id="fig-tall"><svg class="vam-figure-svg" viewBox="0 0 480 900" role="img"><rect class="fig-bar-0" x="60" y="40" width="50" height="800"></rect><text class="fig-text" x="85" y="34" text-anchor="middle">12%</text></svg></div>';
+    heat.detailHtml = `<p>Before.</p>${tallFigure}<p>Diagram | A tall figure (drawn from this chapter's text)</p><p>Between.</p>${kindPele('pele-tall', 300, 800)}<p>Between.</p>${kindMermaid('mmd-tall', 200, 800, ['牢3囚'])}<p>${KIND_SENTENCE.repeat(3)}</p>${kindPele('pele-fits', 120, 100)}<p>After.</p>`;
+  });
+}
+const EB_TALL = `(() => { ${EB_WIN_JS}
+  const flow = document.querySelector('.eb-flow'); const pageH = parseFloat(flow.style.getPropertyValue('--eb-page-h'));
+  const prose = document.querySelector('.eb-book .eb-prose'); const cs = getComputedStyle(prose); const pr = prose.getBoundingClientRect();
+  const colMid = pr.left + parseFloat(cs.paddingLeft) + (pr.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) / 2;
+  const one = (id, sel) => { const svg = document.querySelector(sel); const r = svg.getBoundingClientRect(); const vb = svg.viewBox.baseVal; const k = Math.min(r.width / vb.width, r.height / vb.height);
+    return { id, pageH, boxH: +r.height.toFixed(1), drawnW: +(vb.width * k).toFixed(1), drawnH: +(vb.height * k).toFixed(1), ratio: +(vb.width / vb.height).toFixed(3), mid: +(r.left + r.width / 2 - colMid).toFixed(1) }; };
+  return [one('fig-tall', '#fig-tall svg'), one('pele-tall', '#pele-tall'), one('mmd-tall', '#mmd-tall'), one('pele-fits', '#pele-fits')]; })()`;
+const EB_TALL_PAGES = `(() => { ${EB_WIN_JS} const out = {};
+  for (const sel of ['#fig-tall', '#pele-tall', '#mmd-tall', '#pele-fits']) { const r = document.querySelector(sel).getBoundingClientRect(); out[sel] = r.bottom > W.top + 1 && r.top < W.bottom - 1 ? { whole: r.top >= W.top - 1 && r.bottom <= W.bottom + 1 } : null; }
+  return out; })()`;
+test('sharing ebook reader: in a kind book a figure or chart taller than the page shrinks as a whole and stays whole on one page, centred; one that fits is not changed (headless Chrome, 844x390 and 375x640)', async t => {
+  for (const [width, height] of [[844, 390], [375, 640]]) {
+    const run = async kind => bookPage(t, `ebook-tall-${kind}-${width}`, kind === 'none' ? ['--ebook'] : ['--ebook', '--kind', kind], width, height, async ({ evaluate, key }) => {
+      for (let i = 0; i < 40 && !(await evaluate(EB_SETTLED)); i++) await EB_PAUSE(100);
+      await EB_PAUSE(500);
+      const sizes = await evaluate(EB_TALL);
+      const pages = await ebWalk(evaluate, key, EB_TALL_PAGES);
+      return { sizes, whole: ['#fig-tall', '#pele-tall', '#mmd-tall', '#pele-fits'].map(sel => pages.some(p => p[sel] && p[sel].whole)) };
+    }, kindTallFile());
+    const kinded = await run('figures');
+    if (!kinded) return;
+    const seen = JSON.stringify(kinded);
+    for (const s of kinded.sizes.slice(0, 3)) {
+      assert.ok(s.boxH <= s.pageH + 1, `${s.id} is at most as high as the page at ${width}x${height}: ${seen}`);
+      assert.ok(Math.abs(s.drawnW / s.drawnH - s.ratio) / s.ratio < 0.02, `${s.id} keeps its ratio: ${seen}`);
+      assert.ok(Math.abs(s.mid) <= 1.5, `${s.id} is centred: ${seen}`);
+    }
+    assert.deepEqual(kinded.whole, [true, true, true, true], `each one is whole on a page: ${seen}`);
+    const fits = kinded.sizes[3];
+    assert.ok(Math.abs(fits.boxH - 100) <= 1 && Math.abs(fits.drawnW - 120) <= 1, `a chart that fits keeps its size: ${seen}`);
+  }
+});

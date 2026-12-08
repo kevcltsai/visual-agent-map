@@ -119,7 +119,7 @@ export interface FlowShape {
 
 export type PhoneCheck = { ok: true } | { ok: false; reason: string };
 
-const WIDE = /[ᄀ-ᅟ⺀-꓏가-힣豈-﫿︰-﹯＀-｠￠-￦\u{20000}-\u{3FFFF}]/u;
+const WIDE = /[ᄀ-ᅟ⺀-꓏가-힣豈-﫿︰-﹯＀-｠￠-￦\u{20000}-\u{3FFFF}\u{1F1E6}-\u{1F1FF}\p{Extended_Pictographic}]/u;
 
 /** The label's width in full-width characters: a full-width character counts 1, any other 0.6. In tenths, so no rounding trouble. */
 function widthTenths(label: string): number {
@@ -163,6 +163,8 @@ function bandsText(table: ByCount, thing: string): string {
 const fail = (reason: string): PhoneCheck => ({ ok: false, reason });
 const ok: PhoneCheck = { ok: true };
 const chars = (n: number): string => `${n} character${n === 1 ? "" : "s"}`;
+/** The longest chart body measured. */
+const MAX_BODY = 1500;
 const WIDTH_NOTE = "(full-width counts 1, other 0.6)";
 
 /** The first label over the limit as a reason, or ok. `what` is "6 groups", `kind` "group labels". */
@@ -315,11 +317,11 @@ interface Flow {
 
 // Only the ordinary length of a link is read: a longer one (`---->`, `-..->`) lays the chart out differently and was not measured.
 const ARROW_END = String.raw`(?:-->|--[ox]|---|\.->|\.-|==>|===)`;
-const ARROW_SPACED = new RegExp(String.raw`^(?:-\.|--|==)[ \t]+("[^"]*"|[^\s"=-][^=-]*?)[ \t]+${ARROW_END}`);
+const ARROW_SPACED = new RegExp(String.raw`^(?:-\.|--|==)[ \t]+("[^"]*"|[^\s"=-][^=]*?)[ \t]${ARROW_END}`);
 const ARROW_TIGHT = new RegExp(String.raw`^(?:-\.|--|==)("[^"]*"|[^\s"=<>|ox.-][^=<>|-]*?)${ARROW_END}`);
 const ARROW = /^(?:<?-->|<?--[ox]|---|<?==>|===|<?-\.->|-\.-|~~~)/;
-/** A node id: any run of letters (Chinese too), digits and `_`, and a hyphen that does not start a link. */
-const NODE_ID = /^(?:[\p{L}\p{N}_]|-(?![->.=]))+/u;
+/** A node id: starts with a letter (Chinese too), a digit or `_`, then those and a hyphen that does not start a link. */
+const NODE_ID = /^[\p{L}\p{N}_](?:[\p{L}\p{N}_]|-(?![->.=]))*/u;
 
 /**
  * Reads the flowchart's nodes and edges; undefined when a line is not understood (the chart then cannot be measured), "big" as soon as
@@ -330,11 +332,12 @@ function parseFlow(lines: readonly string[], maxNodes: number): Flow | undefined
   const edges = new Map<string, Flow["edges"][number]>();
   for (const raw of lines) {
     const line = raw.trim();
-    if (!line || line.startsWith("%%") || /^direction\b/.test(line)) continue;
+    if (!line || line.startsWith("%%") || /^direction\s+(?:TB|TD|BT|RL|LR)\s*;?$/i.test(line)) continue;
     let i = 0;
     let previous: string[] | undefined;
     let pending: { label: string } | undefined;
     let group: string[] = [];
+    let repeated = false;
     const flush = (): void => {
       if (!group.length) return;
       if (previous && pending)
@@ -342,6 +345,8 @@ function parseFlow(lines: readonly string[], maxNodes: number): Flow | undefined
           for (const to of group) {
             const key = `${from}\u0000${to}`;
             const had = edges.get(key);
+            // Two links between the same nodes are drawn as two lines: not measured when one has a label.
+            if (had && (had.label || pending.label)) repeated = true;
             if (!had || widthTenths(pending.label) > widthTenths(had.label))
               edges.set(key, { from, to, label: pending.label });
           }
@@ -351,9 +356,17 @@ function parseFlow(lines: readonly string[], maxNodes: number): Flow | undefined
     };
     while (i < line.length) {
       const rest = line.slice(i);
-      const space = /^[\s;]+/.exec(rest);
+      const space = /^\s+/.exec(rest);
       if (space) {
         i += space[0].length;
+        continue;
+      }
+      if (rest[0] === ";") {
+        // A new statement: what follows is not joined to what came before.
+        flush();
+        if (pending || repeated) return undefined;
+        previous = undefined;
+        i++;
         continue;
       }
       if (rest[0] === "&") {
@@ -370,6 +383,8 @@ function parseFlow(lines: readonly string[], maxNodes: number): Flow | undefined
         flush();
         if (!previous) return undefined;
         i += arrow[0].length;
+        // A longer link (`----`, `-..->`) lays the chart out differently: not measured.
+        if (/^[-=.<>~]/.test(line.slice(i))) return undefined;
         let label = withText ? unquote(withText[1]) : "";
         const bar = /^\s*\|([^|]*)\|/.exec(line.slice(i));
         if (bar) {
@@ -409,7 +424,7 @@ function parseFlow(lines: readonly string[], maxNodes: number): Flow | undefined
       if (!group.includes(id[0])) group.push(id[0]);
     }
     flush();
-    if (pending) return undefined;
+    if (pending || repeated) return undefined;
   }
   return nodes.size ? { nodes, edges: [...edges.values()] } : undefined;
 }
@@ -477,16 +492,27 @@ function checkFlowchart(lines: readonly string[]): PhoneCheck {
   const labels = [...flow.nodes.values()];
   const edgeLabels = flow.edges.flatMap(e => (e.label ? [e.label] : []));
   if (fitting.some(s => !labels.some(l => over(l, s.text)) && !edgeLabels.some(l => over(l, s.edgeText)))) return ok;
-  // With edge labels the reason names the limits of the shapes that allow them.
-  const asked = edgeLabels.length ? fitting.filter(s => s.edgeText > 0) : fitting;
-  if (!asked.length)
-    return fail(`flowchart with ${plural(n, "node")}: this shape has no room for edge labels; leave them out`);
-  // The shapes that take these edge labels say how long a node label may be; when none does, the edge labels are what is too long.
-  const pool = asked.filter(s => !edgeLabels.some(l => over(l, s.edgeText)));
-  const reason = pool.length
-    ? `node labels at most ${chars(Math.max(...pool.map(s => s.text)))}`
-    : `edge labels at most ${chars(Math.max(...asked.map(s => s.edgeText)))}`;
-  return fail(`flowchart with ${plural(n, "node")}: ${reason} ${WIDTH_NOTE}`);
+  // The refusal names what the chart breaks in the shape closest to it: the one with the fewest limits broken, then the least over them.
+  const widest = (list: readonly string[]): number => Math.max(0, ...list.map(widthTenths));
+  const nodeWidth = widest(labels);
+  const edgeWidth = widest(edgeLabels);
+  const closest = fitting
+    .map(s => {
+      const node = nodeWidth > s.text * 10;
+      const edge = edgeWidth > s.edgeText * 10;
+      return {
+        s,
+        node,
+        edge,
+        cost: (node ? 1000 + nodeWidth - s.text * 10 : 0) + (edge ? 1000 + edgeWidth - s.edgeText * 10 : 0)
+      };
+    })
+    .sort((a, b) => a.cost - b.cost)[0];
+  const parts: string[] = [];
+  if (closest.node) parts.push(`node labels at most ${chars(closest.s.text)}`);
+  if (closest.edge)
+    parts.push(closest.s.edgeText ? `edge labels at most ${chars(closest.s.edgeText)}` : "no room for edge labels");
+  return fail(`flowchart with ${plural(n, "node")}: ${parts.join(", ")} ${WIDTH_NOTE}`);
 }
 
 function checkPie(lines: readonly string[]): PhoneCheck {
@@ -508,6 +534,8 @@ function checkPie(lines: readonly string[]): PhoneCheck {
 
 /** Whether a Mermaid chart body (first line is its type) is allowed in a composed 圖解書 figure and within the phone limits. */
 export function checkMermaidPhoneLimits(body: string): PhoneCheck {
+  // The compose step takes at most 1500 characters (draw-diagrams.ts MERMAID_MAX); a longer body is not walked at all, so the work stays bounded.
+  if (body.length > MAX_BODY) return fail(`the chart is longer than ${MAX_BODY} characters`);
   const lines = body.replace(/\r\n?/g, "\n").trim().split("\n");
   const type = lines[0].trim().split(/\s+/)[0];
   if (!PHONE_LIMITS.mermaid.allowedTypes.includes(type)) {
@@ -532,7 +560,7 @@ export function phoneLimitsPrompt(): string {
   const flow = t.mermaid.flowchart.directions;
   const dirs = Object.keys(flow).filter(key => flow[key].length);
   return [
-    `The figure must be readable on a phone. Count labels so: a full-width character counts 1, any other character ${t.otherCharWidth}. A figure over these limits is refused; shorten the labels and leave the detail to the text.`,
+    `The figure must be readable on a phone. Count labels so: a full-width character counts 1, any other character ${t.otherCharWidth}. A figure over these limits is refused; a label over its limit has to be shortened. A TD flowchart has room for clauses (a label up to ${Math.max(0, ...(flow.TD ?? []).map(shape => shape.text))} characters in a column) where LR does not.`,
     `- bar: at most ${plural(t.bar.groups, "group")} and ${plural(t.bar.series, "series value")} a group; group label at most (${bandsText(t.bar.groupText, "groups")}); series label at most ${t.bar.seriesText}; unit at most ${t.bar.unitText}.`,
     `- scale: at most ${t.scale.marks} marks, label at most ${t.scale.text}; when marks are closer than ${Math.round(t.scale.clusterShare * 100)}% of the range, at most ${t.scale.marksClustered} marks, label at most ${t.scale.textClustered}; unit at most ${t.scale.unitText}.`,
     `- graph, layout circle: at most ${t.graph.circle.nodes} nodes and ${t.graph.circle.edges} edges; node label at most (${bandsText(t.graph.circle.nodeText, "nodes")}); edge label at most (${bandsText(t.graph.circle.edgeText, "nodes")}).`,

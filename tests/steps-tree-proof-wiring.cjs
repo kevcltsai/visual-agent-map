@@ -12,6 +12,7 @@ const research = async (h, node, summary, detail) => { await h.repo.updateNote(n
 const raw = (h, node) => h.contents.get(node.path);
 const body = text => text.replace(/^updated:.*\n/m, '');
 const stripped = (h, node) => body(raw(h, node));
+const noAlign = text => text.replace(/aligned-to:\n(  - .*\n)+/, '');
 
 /** A question tree of seven cards: Q (Cost, Revenue, Staff), Cost (Rent, Wages), Revenue (Visits). */
 async function tree(options = {}) {
@@ -28,7 +29,7 @@ async function tree(options = {}) {
   mapDoc.nodes.find(node => node.id === h.root.id).treeKind = 'analysis';
   await h.repo.saveMap(MAP, mapDoc);
   const texts = [[h.root, 'The answer is yes.'], [cost, 'Total cost is 40.'], [revenue, 'Revenue is 40.'], [staff, 'Staff is 5.'], [rent, 'Rent is 12.'], [wages, 'Wages is 36.'], [visits, 'Visits are 4.']];
-  for (const [node, text] of texts) await research(h, node, `S ${text}`, text);
+  for (const [node, text] of texts) await research(h, node, 'A short summary.', text);
   Object.assign(h, { cost, revenue, staff, rent, wages, visits, all: texts.map(([node]) => node) });
   h.view.contentEl = dom.element('div');
   h.view.contentEl.createDiv('vam-canvas-overlay');
@@ -46,10 +47,10 @@ async function tree(options = {}) {
 const titles = request => request.cards.map(card => card.title);
 const edit = (h, node, old, next, over = {}) => ({ id: node.id, old, new: next, why: 'because', calc: [], answerChanged: false, ...over });
 const fixes = h => request => {
-  const names = titles(request);
-  if (names.includes('Rent') && names.includes('Wages'))
+  const ids = request.cards.map(card => card.id);
+  if (ids.includes(h.rent.id) && ids.includes(h.wages.id))
     return { edits: [edit(h, h.cost, 'Total cost is 40.', 'Total cost is 48.', { calc: ['12+36=48'] })], missing: [], lookup: [] };
-  if (names.includes('Staff') && names.includes('Cost') && names.includes(h.root.path.split('/').pop().replace(/\.md$/, '')))
+  if (ids.includes(h.staff.id) && ids.includes(h.cost.id) && ids.includes(h.root.id))
     return { edits: [edit(h, h.root, 'The answer is yes.', 'The answer is no.', { answerChanged: true })], missing: [{ topic: 'Marketing', why: 'no card' }], lookup: [] };
   return { edits: [], missing: [], lookup: [] };
 };
@@ -89,10 +90,10 @@ test('picker: two trees open the picker (the selected card tree ticked first), o
   two.view.pressResearchAll(dom.element('button'), true);
   const picker = two.view.treePicker;
   assert.ok(picker, 'the picker is open');
-  assert.deepEqual([...picker.picked], [two.other.id]);
+  assert.deepEqual(Array.from(picker.picked), [two.other.id]);
   assert.equal(starts.length, 0);
   dom.find(picker.pop.el, item => item.cls?.includes('vam-tree-picker-start')).click();
-  assert.deepEqual(starts, [[two.other.id]]);
+  assert.deepEqual(starts.map(roots => Array.from(roots)), [[two.other.id]]);
   const one = await tree();
   const alone = [];
   one.view.startTreeProof = async roots => { alone.push(roots); };
@@ -109,7 +110,9 @@ test('a full seven card question tree: the faked reply is applied by the real ru
   assert.equal(h.requests.length, 3, 'three families');
   assert.match(raw(h, h.cost), /Total cost is 48\./);
   assert.match(raw(h, h.root), /The answer is no\./);
-  for (const node of [h.revenue, h.staff, h.rent, h.wages, h.visits]) assert.equal(raw(h, node), before.get(node.id), node.path);
+  for (const node of [h.staff, h.rent, h.wages, h.visits]) assert.equal(raw(h, node), before.get(node.id), node.path);
+  // Revenue was read and found right: only its aligned-to is new.
+  assert.equal(noAlign(body(raw(h, h.revenue))), body(before.get(h.revenue.id)));
   assert.ok(h.backups.includes(h.cost.path) && h.backups.includes(h.root.path));
   assert.equal(h.backups.filter(file => file === h.cost.path).length, 1, 'one backup per card');
   for (const node of [h.root, h.cost, h.revenue]) assert.match(raw(h, node), /aligned-to/, `${node.path} is aligned`);
@@ -137,7 +140,8 @@ test('0 changes: the panel says so and no undo step or button is made', async ()
   assert.ok(h.view.proof.panel.el.attrs['aria-label'].includes('Nothing needs changing'));
   assert.equal(history(h).length, 0);
   assert.equal(dom.find(h.view.proof.panel.el, item => item.cls?.includes('vam-tree-proof-undo')), undefined);
-  for (const node of h.all) assert.equal(stripped(h, node).includes('The answer'), stripped(h, node) === body(before.get(node.id)) ? stripped(h, node).includes('The answer') : false);
+  // No sentence changed; only the heads' aligned-to is new (and that is no undo step).
+  for (const node of h.all) assert.equal(noAlign(stripped(h, node)), body(before.get(node.id)), node.path);
 });
 
 test('whole-run undo: body and aligned-to come back; the user\'s edit before and the user\'s edit during the run are kept', async () => {
@@ -212,17 +216,15 @@ test('stop after the first family: it stays, nothing more is written, the panel 
 
 test('a map switch during a call writes nothing afterwards and opens no panel', async () => {
   const h = await tree();
-  let answer;
-  h.reply = () => new Promise(resolve => { answer = () => resolve({ edits: [edit(h, h.cost, 'Total cost is 40.', 'Total cost is 48.', { calc: ['12+36=48'] })], missing: [], lookup: [] }); });
+  const answers = [];
+  h.reply = () => new Promise(resolve => { answers.push(() => resolve({ edits: [edit(h, h.cost, 'Total cost is 40.', 'Total cost is 48.', { calc: ['12+36=48'] })], missing: [], lookup: [] })); });
   const before = new Map(h.all.map(node => [node.id, raw(h, node)]));
   const run = h.view.startTreeProof();
   await poll(() => h.requests.length >= 1, 'asked');
   // What openMapInMutation does first: stop, then another map.
   h.view.leaveTreeProof();
   h.view.path = 'Agent Workspace/Topics/map-b/Map.md';
-  answer?.();
-  h.requests.forEach(() => undefined);
-  await new Promise(resolve => setTimeout(resolve, 20));
+  answers.forEach(answer => answer());
   await run;
   for (const node of h.all) assert.equal(raw(h, node), before.get(node.id), node.path);
   assert.equal(h.view.proof, null);
@@ -237,8 +239,8 @@ test('exclusion: 全部研究 running refuses 全部校對, 全部校對 running
   assert.equal(h.view.proofRuns.isRunning(h.view.treeProofKey()), false);
   assert.deepEqual(noticesFrom(start), ['Research all is running on this map. Stop it or wait until it is done.']);
   h.view.researchAllRuns.end(h.view.researchAllKey(), controller);
-  let release;
-  h.reply = () => new Promise(resolve => { release = () => resolve({ edits: [], missing: [], lookup: [] }); });
+  const releases = [];
+  h.reply = () => new Promise(resolve => { releases.push(() => resolve({ edits: [], missing: [], lookup: [] })); });
   const run = h.view.startTreeProof();
   await poll(() => h.requests.length >= 1, 'asked');
   const mark = notices.length;
@@ -247,9 +249,7 @@ test('exclusion: 全部研究 running refuses 全部校對, 全部校對 running
   await h.view.startTreeProof();
   h.view.pressResearchAll(dom.element('button'), true);
   assert.deepEqual(noticesFrom(mark), ['Proofread all is running on this map. Stop it or wait until it is done.', 'Proofread all is already running on this map.', 'Proofread all is already running on this map.']);
-  h.reply = () => ({ edits: [], missing: [], lookup: [] });
-  release();
-  await poll(() => h.view.proof?.panel, 'panel');
+  await poll(() => { releases.splice(0).forEach(release => release()); return h.view.proof?.panel; }, 'panel');
   await run;
 });
 

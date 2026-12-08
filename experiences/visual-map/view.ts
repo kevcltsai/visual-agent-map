@@ -24188,7 +24188,8 @@ export class VisualAgentMapView extends ItemView {
       signal
     );
     if (!live()) return;
-    const items: CardUndoItem[] = [...touched].map(([id, entry]) => {
+    // A run that changed no sentence leaves only its aligned-to bookkeeping: no undo step (and no 全部復原) for that.
+    const items: CardUndoItem[] = (result.changed.length ? [...touched] : []).map(([id, entry]) => {
       const step = this.noteUndoStep(entry.path, entry.before, entry.after, PROOF_UNDO_FIELDS, t("ui.tree_proof_all"));
       return { name: titleOf(id), undo: step.undo, redo: step.redo };
     });

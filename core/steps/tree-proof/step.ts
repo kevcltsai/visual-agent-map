@@ -19,6 +19,7 @@ import { applyCrossIssue, type CrossFigure } from "../research-proof/cross";
 import type { LookupFact } from "../research-lookup/step";
 import { proofBody, type NoteRun, type NoteText } from "../research-proof/step";
 import { withCardNotes } from "./guards";
+import { cellsOf, totalNumbers } from "./totals";
 import promptEn from "./prompt.en.md";
 import promptZh from "./prompt.zh.md";
 
@@ -244,11 +245,6 @@ const SOURCE_NEXT = /^[。！？!?.]?[^\S\n]*[（(]?(?:\[\^[^\]\n]+\](?!:)|\[[^\
 const MARKS = /^(?:\[\^[^\]\n]+\](?!:)|[見见]|[來来]源|出[處处]|\b(?:see|sources?)\b|[^\p{L}\p{N}\n|[])*/iu;
 const MARK = /\[\^[^\]\n]+\](?!:)/;
 
-const cellsOf = (row: string): string[] =>
-  row
-    .trim()
-    .replace(/^\||\|$/g, "")
-    .split("|");
 /**
  * A table row whose column has a unit in its header ("中點（萬元）"): the new numbers of that column that are one of `known` in that unit
  * (5.3 for 53,000). Only a whole row with as many cells as the header, and a number that stands in no other cell of it.
@@ -321,12 +317,14 @@ export function applyTreeEdit(
     ...familyAmounts,
     ...figures.flatMap(figure => amountsIn(`${figure.value} ${figure.note}`))
   ].map(Number);
-  const verified = verifyCalcs(edit.calc, held);
-  if (!verified) return { reason: "calc" };
   const checked = [edit.calc, ...(context.calcs ?? [])].filter(calc => verifyCalcs(calc, held));
   const shown = [card.summary, card.detail].map(proofBody).find(part => part.includes(edit.old)) ?? "";
   const at = shown.indexOf(edit.old);
   const after = shown.slice(at + edit.old.length);
+  // A total that is the sum of its rows needs no calculation of the reply.
+  const totals = totalNumbers(shown.slice(0, Math.max(at, 0)), edit, after);
+  const verified = totals.length ? totals : verifyCalcs(edit.calc, held);
+  if (!verified) return { reason: "calc" };
   const line = `${shown.slice(0, Math.max(at, 0)).split("\n").pop()}${edit.old}${after.split("\n")[0]}`;
   const own = addsSentences(shown.slice(0, Math.max(at, 0)), edit, after);
   const outside = (text: string): string => withCardNotes(text, card.cardNotes ?? {}, () => "");

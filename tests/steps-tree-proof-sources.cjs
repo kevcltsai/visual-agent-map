@@ -446,3 +446,53 @@ test('an old figure does not get in when the sentence is turned round', async ()
     assert.deepEqual((await w.go()).notChanged, [{ card: '成本', reason: 'cited' }], next);
   }
 });
+
+test('a total that is the sum of its rows as they are now goes in, also when the calculation of the reply is not exact', async () => {
+  const table = (rent, fee, total, middle) => `| 項目 | 金額（元） | 中點（萬元） |\n|---|---:|---:|\n| 租金 [^1] | 32,000–${rent} | 4.8 |\n| 折舊 | 約33,000 | 3.3 |\n| 抽成 | ${fee} | 1.8 |\n| **全成本合計** | **${total}** | **${middle}** |`;
+  const row = (total, middle, name = '全成本合計') => `| **${name}** | **${total}** | **${middle}** |`;
+  // 13,605 written as 13,600: the calculation is refused, the sum is right.
+  const calc = ['30.2萬×(10%×32%+30%×1.85%+30%×2.5%)=13,600', '32,000+33,000+13,600=78,600', '74,000+33,000+21,500=128,500'];
+  const go = async (next, text = table('74,000', '13,600–21,500', '79,100–118,800', '9.9'), old = row('79,100–118,800', '9.9')) => {
+    const w = world(footnoted(text), () => [edit('成本', old, next, calc)]);
+    const reasons = (await w.go()).notChanged.map(item => item.reason);
+    assert.equal(w.notes.get('成本').detail.includes(next), !reasons.length);
+    return reasons;
+  };
+  assert.deepEqual(await go(row('78,600–128,500', '9.9')), []);
+  // Counterexamples: an end or a middle that is not the sum, a row that is no total, a total that is not the last row, rows that were not corrected.
+  assert.deepEqual(await go(row('78,600–128,600', '9.9')), ['calc']);
+  assert.deepEqual(await go(row('78,600–128,500', '10.3')), ['calc']);
+  const other = table('74,000', '13,600–21,500', '79,100–118,800', '9.9');
+  assert.deepEqual(await go(row('78,600–128,500', '9.9', '人事'), other.replace('全成本合計', '人事'), row('79,100–118,800', '9.9', '人事')), ['calc']);
+  assert.deepEqual(await go(row('78,600–128,500', '9.9'), `${other}\n| 其他 | 1 | 0 |`), ['calc']);
+  assert.deepEqual(await go(row('78,600–128,500', '9.9'), table('64,000', '13,600–21,500', '79,100–118,800', '9.9')), ['calc']);
+});
+
+test('a preview that still shows a number the note no longer has is listed once; one that does not is not', async () => {
+  const go = async preview => {
+    const w = world([
+      ['成本', null, '每月成本約36.5萬元。', '月租約3.2–6.4萬元（見 [[租金]]），合計365,216元，每天60位。'],
+      ['租金', '成本', '月租約3.2–7.4萬元。', '每月32,000–74,000元。', { was: { summary: '月租約3.2–6.4萬元。' }, detailBy: 'user' }]
+    ], () => [edit('成本', '月租約3.2–6.4萬元', '月租約3.2–7.4萬元'), edit('成本', '合計365,216元', '合計375,216元', ['365,216-64,000+74,000=375,216'])]);
+    w.notes.get('成本').preview = preview;
+    w.notes.get('租金').preview = '月租3.2萬–6.4萬元';
+    return (await w.go()).notChanged.filter(item => item.reason === 'preview');
+  };
+  assert.deepEqual(await go('| 租金 | 3.2萬–6.4萬元 |\n| 人數 | 60 |'), [{ card: '成本', reason: 'preview' }]);
+  assert.deepEqual(await go('| 租金 | 3.2萬–7.4萬元 |\n| 人數 | 60 |'), []);
+  assert.deepEqual(await go(''), []);
+});
+
+test('a total row that was the sum of its rows follows them when the reply leaves it alone', async () => {
+  const table = (rent, total, middle, gap = '42') => `| 項目 | 金額（元） | 中點（萬元） | 差 |\n|---|---:|---:|---|\n| 租金 [^1] | ${rent} | 4.8 | ${gap} |\n| 折舊 | 約33,000 | 3.3 | 0 |\n| **全成本合計** | **${total}** | **${middle}** | |`;
+  const go = async (text, next = '32,000–74,000') => {
+    const w = world(footnoted(text), () => [edit('成本', '| 租金 [^1] | 32,000–64,000 |', `| 租金 [^1] | ${next} |`)]);
+    const result = await w.go();
+    return [w.notes.get('成本').detail.split('\n').find(line => line.includes('合計')), result.changed.find(item => item.card === '成本').edits.length];
+  };
+  assert.deepEqual(await go(table('32,000–64,000', '65,000–97,000', '8.1')), ['| **全成本合計** | **65,000–107,000** | **8.1** | |', 2]);
+  // Counterexamples: it was not the sum before (the user's own, or something left out), it has a source, or it is not the last row.
+  assert.deepEqual(await go(table('32,000–64,000', '65,000–99,000', '8.1')), ['| **全成本合計** | **65,000–99,000** | **8.1** | |', 1]);
+  assert.deepEqual(await go(table('32,000–64,000', '65,000–97,000', '8.1').replace('合計**', '合計** [^2]')), ['| **全成本合計** [^2] | **65,000–97,000** | **8.1** | |', 1]);
+  assert.deepEqual(await go(`${table('32,000–64,000', '65,000–97,000', '8.1')}\n| 其他 | 1 | 0 | |`), ['| **全成本合計** | **65,000–97,000** | **8.1** | |', 1]);
+});

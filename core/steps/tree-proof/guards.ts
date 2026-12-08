@@ -197,3 +197,9 @@ export function restsOn<T extends Change & { calc: readonly string[] }>(
   }
   return edits.filter(edit => refused.includes(edit) || came(edit).some(item => bad.has(item)));
 }
+
+/** The preview shows a number that the note had before the proofread and no longer has, exact or rounded. */
+export function oldPreview(before: NoteText, now: NoteText, preview: string): boolean {
+  const [was, is] = [before, now].map(note => amounts(proof(note)));
+  return amounts(preview).some(value => holds(was, value) && !holds(is, value));
+}

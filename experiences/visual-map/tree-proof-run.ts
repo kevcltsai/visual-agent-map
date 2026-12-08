@@ -14,11 +14,13 @@ import {
   type TreeProofRequest
 } from "../../core/steps/tree-proof/step";
 import { syncCharts } from "../../core/steps/tree-proof/chart-sync";
+import { syncTotals } from "../../core/steps/tree-proof/totals";
 import {
   cardNotes,
   dropsOwnNumber,
   leavesCited,
   linkedNames,
+  oldPreview,
   ownNumbers,
   quotesOnly,
   restsOn,
@@ -43,6 +45,7 @@ export interface ProofRead extends NoteText {
   detailBy?: "ai" | "user";
   /** The same of the Summary. */
   summaryBy?: "ai" | "user";
+  preview?: string;
 }
 
 export interface TreeProofPorts {
@@ -99,9 +102,20 @@ export interface TreeProofOptions {
 }
 
 /** "own": the number of the summary is the user's and stays; "cited": the change would differ from the card that number comes from. */
-/** "chart": a chart of the card holds a changed number it could not be sure of, so it may be out of date (the text was written). */
+/** "chart": a chart of the card holds a changed number it could not be sure of, so it may be out of date (the text was written); "preview": the same of its preview. */
 export type NotChangedReason =
-  "locked" | "readonly" | "calc" | "source" | "refused" | "edited" | "backup" | "failed" | "chart" | "own" | "cited";
+  | "locked"
+  | "readonly"
+  | "calc"
+  | "source"
+  | "refused"
+  | "edited"
+  | "backup"
+  | "failed"
+  | "chart"
+  | "preview"
+  | "own"
+  | "cited";
 export type NotProofreadReason = "busy" | "not researched" | "gone" | "too long" | "failed";
 
 export interface TreeProofResult {
@@ -183,6 +197,8 @@ export async function runTreeProofs(
         options.cards.find(item => item.id === (bare.length === 1 ? bare[0] : nodeId));
       return card?.researched ? (card.file ?? card.title) : undefined;
     });
+  /** The cards this run wrote, as they were before its first write. */
+  const original = new Map<string, NoteText>();
   const finished = new Set<string>();
   const stateCards = (): TreeCard[] =>
     options.cards.map(card => ({
@@ -427,14 +443,18 @@ export async function runTreeProofs(
         }
       }
       if (!applied.length) continue;
+      /** The text edits only: a chart line is not counted as one. */
+      const written = [...applied];
+      // A total that was the sum of its rows follows them; like a chart line it is the program's own change.
+      const totals = syncTotals(read, note);
+      note = totals.note;
+      for (const line of totals.lines) applied.push({ ...line, why: "chart", answer: false });
       // The charts follow the numbers the applied edits replaced, where that is certain.
       const charts = syncCharts(
         note,
         applied.map(item => ({ old: item.before, new: item.after }))
       );
       note = charts.note;
-      /** The text edits only: a chart line is not counted as one. */
-      const written = [...applied];
       for (const line of charts.lines) applied.push({ ...line, why: "chart", answer: false });
       if (signal.aborted) return "stopped";
       // One backup per card per run; text the run did not write itself (the user changed it since) gets a new one.
@@ -465,6 +485,7 @@ export async function runTreeProofs(
         continue;
       }
       if (id === head) seen.headBefore ??= { summary: read.summary, detail: read.detail };
+      if (!original.has(id)) original.set(id, { summary: read.summary, detail: read.detail });
       texts.set(id, note);
       lastWritten.set(id, note);
       writes.set(id, (writes.get(id) ?? 0) + 1);
@@ -565,6 +586,11 @@ export async function runTreeProofs(
         .map(([head]) => head)
     );
     if (behind.size) await waves(families(options.cards, behind), new Map());
+  }
+  // A preview takes only the changes that are certain: where an old number is left in it, the user is told.
+  for (const [id, text] of original) {
+    const read = await ports.read(id);
+    if (read?.preview && oldPreview(text, read, read.preview)) notChanged(id, "preview");
   }
   result.stopped = signal.aborted;
   return result;

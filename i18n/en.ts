@@ -4342,6 +4342,7 @@ export const en = {
   "ui.tree_proof_not_changed_backup": "the backup could not be saved",
   "ui.tree_proof_not_changed_failed": "the write did not go through",
   "ui.tree_proof_not_changed_chart": "the chart may still show the old numbers; please check it",
+  "ui.tree_proof_not_changed_preview": "the preview may still show the old numbers; please check it",
   "ui.tree_proof_not_changed_own": "the summary and the detail show different numbers; the summary was kept",
   "ui.tree_proof_not_changed_cited": "it would no longer match the card it cites",
   "ui.tree_proof_skipped_0_1": 'Not proofread: "{0}" ({1})',

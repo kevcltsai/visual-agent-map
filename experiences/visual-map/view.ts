@@ -24225,6 +24225,7 @@ export class VisualAgentMapView extends ItemView {
               locked: note.aiLocked === true,
               ai: isAiCard(note),
               detailBy: writtenBy(note.detailAiHash, detailAiHash(note.detail)),
+              preview: note.preview,
               summaryBy: writtenBy(note.summaryAiHash, summaryAiHash(note.summary))
             };
           } catch {

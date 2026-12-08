@@ -468,7 +468,7 @@ import {
 } from "../../repository";
 import { canonicalDetail, visualReferencesMarkdown } from "../../ai/result-utils";
 import { guardInlineHtmlLinks } from "../../ai/markdown-blocks";
-import { plannedUpdateMode } from "../../core/detail-ai-hash";
+import { matchesAiHash, plannedUpdateMode } from "../../core/detail-ai-hash";
 import { dedupeImageEmbeds, imageKeysIn } from "../../core/image-keys";
 import type { DetailTemplate } from "../../ai/detail-templates";
 import { emptyNoteStyleStore, type NoteStyleStore, type RunStyle } from "../../ai/note-style-store";
@@ -24183,6 +24183,7 @@ export class VisualAgentMapView extends ItemView {
     const cards: ProofCard[] = this.treeCardList().map(card => ({
       ...card,
       title: titleOf(card.id),
+      file: nodeOf(card.id)?.path.split("/").pop()?.replace(/\.md$/, ""),
       kind: this.isQuestionRootId(rootOf(card.id)) ? "question" : "knowledge"
     }));
     const scope = new Set(cards.filter(card => !roots || roots.includes(rootOf(card.id))).map(card => card.id));
@@ -24220,7 +24221,8 @@ export class VisualAgentMapView extends ItemView {
               detail: note.detail,
               researched: note.status !== "idea" && note.status !== "error",
               locked: note.aiLocked === true,
-              ai: isAiCard(note)
+              ai: isAiCard(note),
+              ...(note.detailAiHash ? { detailBy: matchesAiHash(note) ? ("ai" as const) : ("user" as const) } : {})
             };
           } catch {
             return null;
@@ -24240,13 +24242,14 @@ export class VisualAgentMapView extends ItemView {
             return false;
           }
         },
-        write: async (id, read, next, stop) => {
+        write: async (id, read, next, stop, edits) => {
           const node = nodeOf(id);
           if (!node) return "failed";
           return runs.writeTreeCard({
             path: node.path,
             read,
             next,
+            edits,
             map,
             origin: this,
             signal: stop,

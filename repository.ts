@@ -45,6 +45,7 @@ import {
   followedPreview,
   cleanAutoPreview,
   detailedPreviewKept,
+  proofreadPreview,
   noteBody,
   normalizeBodyOrder,
   localizeHeadings
@@ -1396,12 +1397,24 @@ export class Repository {
         body = removeSection(body, "New Findings");
       }
     }
+    const proofread = patch.previewEdits
+      ? proofreadPreview(
+          previewSection(body),
+          readPreviewAutoHash(fm["preview-auto-hash"]),
+          oldSummary,
+          patch.summary ?? oldSummary,
+          patch.previewEdits
+        )
+      : null;
     if (patch.preview !== undefined) {
       body = replaceSection(body, previewHeading(language), patch.preview);
       fm["preview-initialized"] = true;
       fm["preview-auto-hash"] = PREVIEW_MANUAL;
     } else if (patch.previewSection !== undefined) {
       body = replaceSection(body, previewHeading(language), patch.previewSection);
+    } else if (proofread) {
+      body = replaceSection(body, previewHeading(language), proofread.preview);
+      fm["preview-auto-hash"] = proofread.hash;
     } else if (patch.summary !== undefined && patch.summary.trim() && !isPlaceholder(patch.summary)) {
       const hash = readPreviewAutoHash(fm["preview-auto-hash"]);
       const detail = section(body, "Detail");

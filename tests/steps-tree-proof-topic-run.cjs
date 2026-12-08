@@ -46,6 +46,23 @@ test('a card is written once, only the sentence changes: the picture, the chart 
   assert.match(changes[0].after.detail, /48萬/);
 });
 
+test('a changed summary keeps the table of the automatic preview and corrects the passage in it', async () => {
+  const s = await setup();
+  const table = '| Cost | Amount |\n|---|---:|\n| Staff | 36萬 a month |';
+  await s.repo.updateNote(s.node.path, { summary: 'The cost is 48萬.', autoPreview: `It is mostly staff.\n\n${table}` });
+  assert.match((await s.repo.readNote(s.node.path)).previewSection, /\| Staff \| 36萬 a month \|/);
+  const { outcome, changes } = await s.write(
+    { summary: 'The cost is 60萬.', detail: DETAIL.replace('36萬 a month', '48萬 a month') },
+    { edits: [{ old: 'The cost is 48萬', new: 'The cost is 60萬' }, { old: '36萬 a month', new: '48萬 a month' }] }
+  );
+  assert.equal(outcome, 'written');
+  const after = await s.repo.readNote(s.node.path);
+  assert.equal(after.summary, 'The cost is 60萬.');
+  assert.match(after.previewSection, /It is mostly staff\./);
+  assert.match(after.previewSection, /\| Staff \| 48萬 a month \|/);
+  assert.match(changes[0].before.previewSection, /36萬 a month/);
+});
+
 test('refused: the user changed the card since it was read, it is locked, a run is on it, or it is gone', async () => {
   let s = await setup();
   const read = await s.read();

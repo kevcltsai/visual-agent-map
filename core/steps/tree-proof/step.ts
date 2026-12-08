@@ -30,8 +30,10 @@ export interface TreeProofCard extends NoteText {
   /** The user edited it since the cards above last saw it. */
   changed: boolean;
   locked: boolean;
-  /** A source of a relation line (of the other tree, or not a child): only a basis, never written. */
+  /** A source of a relation line (of the other tree, or not a child) or a card the family cites (summary only): only a basis, never written. */
   readonly: boolean;
+  /** The numbers of its summary that its Detail does not have are the user's (see `ownNumbers`). */
+  userSummary?: boolean;
 }
 /** What a look-up found for a card (the second call). Web text: untrusted data. */
 export interface TreeFound {
@@ -127,7 +129,7 @@ function namedCards(edit: { old: string; new: string }, titles: readonly string[
 /** The proofread of one family: one text-only call, no web and no tools. The look-up, when asked for, is the caller's own call. */
 export const treeProofStep: StepDefinition<TreeProofRequest, TreeProofReply> = {
   id: "tree-proof",
-  version: 5,
+  version: 6,
   render: ({ kind, cards, found, language }) =>
     renderTemplate(instructionLanguageOf(language) === "zh" ? promptZh : promptEn, {
       kind,
@@ -152,7 +154,8 @@ export const treeProofStep: StepDefinition<TreeProofRequest, TreeProofReply> = {
           detail: proofBody(card.detail),
           changed: card.changed,
           locked: card.locked,
-          readonly: card.readonly
+          readonly: card.readonly,
+          ...(card.userSummary ? { userSummary: true } : {})
         }))
       )
     }),

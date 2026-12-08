@@ -18,6 +18,8 @@
 - Researching 2 to 12 related cards together is much faster: they are looked up and written at the same time, share one set of figures, and are checked against each other at the end.
 - Researching cards together no longer hangs when two parent topics cite each other.
 - A parent researched together with a card it cites now waits for it, also while that card is still queued, so its result is saved.
+- Proofread all no longer changes a number you put in a card's summary back to the older one in its detail. When the detail cannot follow, the summary stays and the result says so.
+- Proofread all no longer copies an outdated figure into the cards above when a lower card still quotes an older version of another card. It also keeps the table in a card's preview.
 - Proofread all now changes the numbers in a card's charts along with the text. When it cannot be sure which chart number to change, it leaves the chart as it is and says so in the result.
 - A change you make to a map that was never proofread is still marked after you close and open the map, also on the top card.
 - Research all writes an issue tree of up to 12 cards in one go, so one press gives figures that agree; a call that takes too long is sent once more instead of leaving a gap.

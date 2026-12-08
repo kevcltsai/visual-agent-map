@@ -682,6 +682,35 @@ export function detailedPreviewKept(current: string, hash: string, oldSummary: s
   return paragraphs.slice(0, matched).filter(paragraph => !imageOnly.test(paragraph.trim())).length >= 2;
 }
 
+/**
+ * The preview after a proofread changed passages of the note: an auto-written preview that is more than the summary keeps its content (a
+ * table, the text after it), and a passage that stands in it once takes the same change. Null: no such preview (the usual rule applies).
+ */
+export function proofreadPreview(
+  current: string,
+  hash: string,
+  oldSummary: string,
+  newSummary: string,
+  edits: ReadonlyArray<{ old: string; new: string }>
+): { preview: string; hash: string } | null {
+  if (!/^v1:/.test(hash) || isPlaceholder(current)) return null;
+  const paragraphs = normalizePreviewText(current).split("\n\n");
+  const matched = paragraphs.findIndex((_, at) => previewHash(paragraphs.slice(0, at + 1).join("\n\n")) === hash) + 1;
+  if (!matched) return null;
+  const old = normalizePreviewText(isPlaceholder(oldSummary) ? "" : oldSummary);
+  const image = /^(?:!\[[^\]\n]*\]\([^)\n]*\)|!\[\[[^\]\n]*\]\])$/;
+  const auto = paragraphs.slice(0, matched);
+  if (!auto.some(item => item !== old && !image.test(item.trim()))) return null;
+  const next = auto.map(item => (old && item === old ? normalizePreviewText(newSummary) : item));
+  for (const edit of edits) {
+    const at = next.flatMap((item, index) => (item.split(edit.old).length - 1 ? [index] : []));
+    if (at.length === 1 && next[at[0]].split(edit.old).length === 2 && !/\n\s*\n/.test(edit.new))
+      next[at[0]] = next[at[0]].split(edit.old).join(edit.new);
+  }
+  const text = next.join("\n\n");
+  return { preview: [text, ...paragraphs.slice(matched)].join("\n\n"), hash: previewHash(text) };
+}
+
 /** What a new summary does to the preview: the new preview text (null = leave it) and the hash to store. */
 export function followedPreview(
   current: string,

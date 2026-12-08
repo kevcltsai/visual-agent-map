@@ -28,7 +28,9 @@ const NOT_CHANGED = {
   edited: "ui.tree_proof_not_changed_edited",
   backup: "ui.tree_proof_not_changed_backup",
   failed: "ui.tree_proof_not_changed_failed",
-  chart: "ui.tree_proof_not_changed_chart"
+  chart: "ui.tree_proof_not_changed_chart",
+  own: "ui.tree_proof_not_changed_own",
+  cited: "ui.tree_proof_not_changed_cited"
 } as const satisfies Record<NotChangedReason, string>;
 
 const NOT_PROOFREAD = {

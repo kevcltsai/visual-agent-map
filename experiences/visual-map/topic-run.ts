@@ -1567,13 +1567,14 @@ export class TopicRuns {
 
   /**
    * Writes `next` to a card only while it still holds `read` (what the tree proofread read), through the guarded write of the other
-   * proofreads: the card's lock, a run on it, a note the user changed since, and the preview rule (the preview follows only a
-   * changed summary). "edited": the card is no longer as read. `onWritten` gets the note before and after (the undo step).
+   * proofreads: the card's lock, a run on it, a note the user changed since. The preview keeps what it has beyond the summary and takes
+   * the same `edits`. "edited": the card is no longer as read. `onWritten` gets the note before and after (the undo step).
    */
   async writeTreeCard(input: {
     path: string;
     read: { summary: string; detail: string };
     next: { summary: string; detail: string };
+    edits?: ReadonlyArray<{ old: string; new: string }>;
     map: MapDocument | undefined;
     origin: unknown;
     signal: AbortSignal;
@@ -1597,7 +1598,8 @@ export class TopicRuns {
       {
         // A longer preview of the card is left alone when its summary did not change.
         ...(next.summary === saved.summary ? {} : { summary: neutralizeText(next.summary) }),
-        detail: neutralizeText(next.detail)
+        detail: neutralizeText(next.detail),
+        previewEdits: (input.edits ?? []).map(edit => ({ old: edit.old, new: neutralizeText(edit.new) }))
       },
       { template: undefined, options: { map: input.map, origin: input.origin } },
       signal,
@@ -1813,7 +1815,7 @@ export class TopicRuns {
   private async writeNoteGuarded(
     path: string,
     saved: Note,
-    patch: { summary?: string; detail: string; autoPreview?: string },
+    patch: Pick<NotePatch, "summary" | "autoPreview" | "previewEdits"> & { detail: string },
     input: { template: DetailTemplate | undefined; options: Pick<ResearchStart, "map" | "origin"> },
     signal: AbortSignal,
     why: (error: unknown) => ProofSkipReason,

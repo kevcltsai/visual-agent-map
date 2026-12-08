@@ -4067,6 +4067,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.tree_proof_not_changed_backup": "备份写不进去",
   "ui.tree_proof_not_changed_failed": "写入没成功",
   "ui.tree_proof_not_changed_chart": "图表可能还是旧数字，请看一下",
+  "ui.tree_proof_not_changed_own": "摘要的数字和详细内容不同，摘要保留没动",
+  "ui.tree_proof_not_changed_cited": "改了会和它引用的卡对不上",
   "ui.tree_proof_skipped_0_1": "没有校对：“{0}”（{1}）",
   "ui.tree_proof_skipped_busy": "正在研究",
   "ui.tree_proof_skipped_not_researched": "还没有研究",

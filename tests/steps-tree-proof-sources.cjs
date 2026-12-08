@@ -1,0 +1,152 @@
+// 全部校對: a number the user put in a summary stays, an old quote of a card is no basis, and the preview keeps its table.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { load } = require('./support.cjs');
+const run = load('experiences/visual-map/tree-proof-run.ts');
+const tc = load('experiences/visual-map/tree-changes.ts');
+const body = load('core/repository-note-body.ts');
+const plain = value => JSON.parse(JSON.stringify(value));
+const edit = (id, old, next, calc = []) => ({ id, old, new: next, why: 'w', calc, answerChanged: false });
+
+/** rows: [id, parent, summary, detail, { was: the text the card above last saw, detailBy }]. `reply(head, request)` gives the edits. */
+function world(rows, reply) {
+  const notes = new Map(rows.map(([id, , summary, detail, extra = {}]) => [id, { summary, detail, researched: true, locked: false, ai: false, ...(extra.detailBy ? { detailBy: extra.detailBy } : {}) }]));
+  const below = id => rows.filter(row => row[1] === id).map(row => row[0]);
+  const seen = id => { const row = rows.find(item => item[0] === id); return { id, summary: row[2], detail: row[3], ...(row[4]?.was ?? {}) }; };
+  const cards = rows.map(([id, parentId, summary, detail]) => ({
+    id, parentId, title: id, kind: 'question', researched: true, summary, detail, basisIds: below(id),
+    ...(below(id).length ? { alignedTo: [...tc.alignmentOf(below(id).map(seen)), ...(parentId ? [] : tc.alignmentOf([seen(id)]))] } : {})
+  }));
+  const asked = [];
+  const wrote = [];
+  const ports = {
+    read: async id => plain(notes.get(id)), isBusy: () => false, backup: async () => true,
+    write: async (id, read, next, signal, edits) => { notes.set(id, { ...notes.get(id), ...next }); wrote.push({ id, edits: plain(edits ?? []) }); return 'written'; },
+    ask: async request => { asked.push({ head: request.cards[0].id, cards: plain(request.cards) }); return { edits: reply(request.cards[0].id, request) ?? [], missing: [], lookup: [] }; },
+    lookUp: async () => [], writeAligned: async () => {}, progress: () => {}
+  };
+  const go = async () => plain(await run.runTreeProofs(ports, { cards, scope: new Set(cards.map(card => card.id)) }, new AbortController().signal));
+  return { notes, asked, wrote, go };
+}
+
+const RENT = '每坪1,600–3,100元，20坪約32,000–62,000元。';
+const rent = (extra, summary = '月租約3.2–7.2萬元。', detail = RENT) => [
+  ['成本', null, '每月成本約10萬元。', '月租見 [[租金]]。'],
+  ['租金', '成本', summary, detail, { was: { summary: '月租約3.2–6.2萬元。' }, ...extra }]
+];
+const back = edit('租金', '月租約3.2–7.2萬元', '月租約3.2–6.2萬元');
+
+test('a number the user put in the summary is not changed back to the older detail, also with a calculation, and the conflict is listed', async () => {
+  for (const extra of [{ detailBy: 'ai' }, {}])
+    for (const change of [back, { ...back, calc: ['3,100×20=62,000'] }, edit('租金', '月租約3.2–7.2萬元', '月租約3.2萬元起')]) {
+      const w = world(rent(extra), () => [change]);
+      const result = await w.go();
+      assert.equal(w.notes.get('租金').summary, '月租約3.2–7.2萬元。');
+      assert.deepEqual(result.notChanged, [{ card: '租金', reason: 'own' }]);
+    }
+});
+
+test('the conflict is listed also when the reply leaves the card alone; the call is told whose number it is only when that is known', async () => {
+  const w = world(rent({ detailBy: 'ai' }), () => []);
+  assert.deepEqual((await w.go()).notChanged, [{ card: '租金', reason: 'own' }]);
+  assert.equal(w.asked[0].cards.find(card => card.id === '租金').userSummary, true);
+  const old = world(rent({}), () => []);
+  await old.go();
+  assert.equal('userSummary' in old.asked[0].cards.find(card => card.id === '租金'), false);
+});
+
+test('the detail may follow the summary, and then nothing is listed', async () => {
+  const w = world(rent({ detailBy: 'ai' }), () => [edit('租金', '20坪約32,000–62,000元', '20坪約32,000–72,000元')]);
+  const result = await w.go();
+  assert.match(w.notes.get('租金').detail, /72,000元/);
+  assert.deepEqual(result.notChanged, []);
+});
+
+test('the user changed the detail: the summary follows it, whatever the order of the edits', async () => {
+  const rows = [
+    ['成本', null, '每月成本。', '見 [[人事]]。'],
+    ['人事', '成本', '人事每月約80,000元。', '店長45,000元，工讀40,000元，合計80,000元。', { was: { detail: '店長40,000元，工讀40,000元，合計80,000元。' }, detailBy: 'user' }]
+  ];
+  const edits = [edit('人事', '人事每月約80,000元', '人事每月約85,000元', ['45,000+40,000=85,000']), edit('人事', '合計80,000元', '合計85,000元', ['45,000+40,000=85,000'])];
+  const w = world(rows, () => edits);
+  assert.deepEqual((await w.go()).notChanged, []);
+  assert.match(w.notes.get('人事').summary, /85,000/);
+  // Not known who wrote the detail: the summary follows because the detail had the old total and no longer has it.
+  const unknown = world(rows.map(row => [row[0], row[1], row[2], row[3], { ...row[4], detailBy: undefined }]), () => edits);
+  unknown.notes.get('人事').summary = '人事每月約80,000元。';
+  assert.deepEqual((await unknown.go()).notChanged, []);
+});
+
+// 客單價 is in another family; the beans card quotes its older figure.
+const QUOTE = '月營收約31.2–39.5萬元（見 [[客單價]]）。';
+const quoteRows = () => [
+  ['根', null, '開店的成本與營收。', '見 [[每月成本]]與 [[營收]]。'],
+  ['每月成本', '根', '每月成本約30萬元。', '同條件的月營收約30.2萬–39.0萬元（見 [[客單價]]）。\n目前的客單價約193–250元。\n占比約30%。'],
+  ['咖啡豆', '每月成本', '豆錢。', QUOTE],
+  ['營收', '根', '月營收約30.2萬–39.0萬元。', '由 [[客單價]] 算出。'],
+  ['客單價', '營收', '客單價約193–250元，月營收約30.2萬–39.0萬元。', '每天60位。\n\n### 更新紀錄\n- 客單價約200–253元，月營收約31.2–39.5萬元。']
+];
+
+test('an upper card does not take the old figure a lower card quotes from a third card; the other numbers of that reply stay too', async () => {
+  const w = world(quoteRows(), head => head === '每月成本' ? [
+    edit('每月成本', '同條件的月營收約30.2萬–39.0萬元', '同條件的月營收約31.2萬–39.5萬元'),
+    edit('每月成本', '目前的客單價約193–250元', '目前的客單價約200–253元', ['31.2萬÷60÷26=200', '39.5萬÷60÷26=253']),
+    edit('每月成本', '占比約30%', '占比約29%')
+  ] : []);
+  const detail = w.notes.get('每月成本').detail;
+  const result = await w.go();
+  assert.equal(w.notes.get('每月成本').detail, detail);
+  assert.deepEqual([...new Set(result.notChanged.map(item => `${item.card}:${item.reason}`))], ['每月成本:cited']);
+});
+
+test('the call gets the summary of a cited card outside the family (no detail, no history), and the old quote below can be corrected from it', async () => {
+  const w = world(quoteRows(), head => head === '每月成本' ? [edit('咖啡豆', '月營收約31.2–39.5萬元', '月營收約30.2–39.0萬元')] : []);
+  const result = await w.go();
+  const price = w.asked.find(item => item.head === '每月成本').cards.find(card => card.id === '客單價');
+  assert.deepEqual([price.readonly, price.detail, price.summary.includes('193–250')], [true, '', true]);
+  assert.match(w.notes.get('咖啡豆').detail, /30\.2–39\.0萬元/);
+  assert.deepEqual(result.notChanged, []);
+});
+
+test('a card that is only cited is never written', async () => {
+  const w = world(quoteRows(), head => head === '每月成本' ? [edit('客單價', '客單價約193–250元', '客單價約200–253元')] : []);
+  await w.go();
+  assert.deepEqual(w.wrote, []);
+});
+
+test('counterexamples: a number of a card the user changed goes up, and so does one its source gets in the same reply', async () => {
+  const rows = [
+    ['成本', null, '每月成本。', '月租約6.2萬元（見 [[租金]]），[[店面]]。'],
+    ['租金', '成本', '月租約7.2萬元。', '每月7.2萬元。', { was: { summary: '月租約6.2萬元。', detail: '每月6.2萬元。' }, detailBy: 'user' }],
+    ['店面', '成本', '月租約6.2萬元的店。', '在巷內。']
+  ];
+  const w = world(rows, () => [edit('成本', '月租約6.2萬元', '月租約7.2萬元')]);
+  assert.deepEqual((await w.go()).notChanged, []);
+  assert.match(w.notes.get('成本').detail, /7\.2萬元/);
+  const total = world([
+    ['成本', null, '每月成本。', '人事80,000元（見 [[人事]]）。'],
+    ['人事', '成本', '人事費。', '店長45,000元，工讀40,000元，合計80,000元。']
+  ], () => [edit('成本', '人事80,000元', '人事85,000元', ['45,000+40,000=85,000']), edit('人事', '合計80,000元', '合計85,000元', ['45,000+40,000=85,000'])]);
+  assert.deepEqual((await total.go()).notChanged, []);
+  assert.match(total.notes.get('成本').detail, /85,000/);
+});
+
+const auto = text => /** the hash an auto-written preview gets */ body.followedPreview('', text, '', false).hash;
+const TABLE = '| 情境 | 客單價 | 位數 |\n|---|---:|---:|\n| 高 | 250元 | 約49–61位 |';
+
+test('the preview keeps its table after a proofread: the summary in it follows, a passage that stands in it once takes the same change', () => {
+  const old = '每天約需49–79位。';
+  for (const lead of [old, '這家店的餘裕很小。']) {
+    const current = `${lead}\n\n${TABLE}`;
+    const out = body.proofreadPreview(current, auto(current), old, '每天約需48–76位。', [{ old: '約49–61位', new: '約48–60位' }, { old: '49–79位', new: '48–76位' }]);
+    assert.equal(out.preview, `${lead === old ? '每天約需48–76位。' : lead}\n\n${TABLE.replace('約49–61位', '約48–60位')}`);
+    assert.equal(out.hash, auto(out.preview), 'it stays an automatic preview');
+  }
+  // Only the summary (and a picture), one the user wrote, one the user changed: the usual rule.
+  for (const [current, hash] of [[old, auto(old)], [`${old}\n\n![a](https://a.b/c.png)`, auto(`${old}\n\n![a](https://a.b/c.png)`)], [`我的\n\n${TABLE}`, 'manual'], [`我的\n\n${TABLE}`, auto('別的')]])
+    assert.equal(body.proofreadPreview(current, hash, old, 'x', []), null);
+  // Text the user added after the automatic part stays as it is; a passage that stands twice is left.
+  const twice = `約5位。\n\n約5位，${TABLE}`;
+  const kept = body.proofreadPreview(`${twice}\n\n我補的約49–61位`, auto(twice), old, 'x', [{ old: '約5位', new: '約6位' }]);
+  assert.equal(kept.preview, `${twice}\n\n我補的約49–61位`);
+});

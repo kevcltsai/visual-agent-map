@@ -128,6 +128,8 @@ export interface Note extends PipelineFields {
 export type NotePatch = Partial<Note> & {
   /** Write-only: the AI's longer preview, stored as an auto-written preview (never `manual`). */
   autoPreview?: string;
+  /** Write-only: the passages a proofread changed. A preview that holds more than the summary keeps its content and takes the same changes. */
+  previewEdits?: ReadonlyArray<{ old: string; new: string }>;
   /**
    * Written only: who wrote this `detail`. `result` (an AI result) records the hash when Detail was pure AI before, else clears it;
    * `rewrite` (a fresh rewrite) always records it; `follow-up` (a program step such as a chart) updates it only when it matched.

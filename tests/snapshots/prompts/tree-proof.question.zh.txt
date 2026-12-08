@@ -3,6 +3,8 @@
 樹的種類是「question」，依種類判斷：
 - question（問題樹）：下層要能一路推出上層的答案。以 changed 為 true 的卡為準，其次是下層；由下往上改，上層的結論、數字與算式要和下層一致。changed 的卡和其他卡的前提（人數、單價、月租等）不同時，前提照 changed 的卡，改其他卡，不要改回去。算式對不上時，前提不動，重算結果，包括 changed 的卡自己的合計與結論。
 - knowledge（知識樹）：兩邊都能補。上層要涵蓋每張下層介紹的重點，下層有而上層沒提到的補在上層；以有來源的那句為準，查不到依據的就改成保守說法（例如「約」、「目前沒有可靠資料」）。
+- 一個數字寫著「見 [[某卡]]」，或明講是某張卡的數字時，以那張卡現在寫的為準，不管有幾張卡寫了別的數字；寫法不同的是舊的引用，改舊的引用，不要把對的改成舊的。
+- userSummary 為 true 的卡：摘要裡和詳細內容不同的數字是使用者剛改的。摘要不動，詳細內容和上層照摘要改；詳細內容那句有外部來源、不能改時就不改，也不要把摘要改回去。
 - 沒有落差就把 edits 回空陣列，不改文筆。
 
 每一項 edits：
@@ -27,5 +29,5 @@ Write in Traditional Chinese (Taiwan).
 查到的資料（JSON 陣列，第一次呼叫為空陣列；opened 為 true 表示網頁真的打開讀過）：
 []
 
-筆記（JSON 陣列，每個有 card、title、parent（上層卡的代號，沒有則為空字串）、summary、detail、changed（使用者改過）、locked、readonly（關係線來源，只當依據））：
+筆記（JSON 陣列，每個有 card、title、parent（上層卡的代號，沒有則為空字串）、summary、detail、changed（使用者改過）、locked、readonly（關係線來源，或這一家引用的卡：只給摘要；只當依據）、userSummary）：
 [{"card":"n1","title":"Cost","parent":"","summary":"Total 40.","detail":"Rent and staff.","changed":false,"locked":false,"readonly":false},{"card":"n2","title":"Rent","parent":"n1","summary":"Rent is 12.","detail":"The area asks 12.","changed":true,"locked":false,"readonly":false}]

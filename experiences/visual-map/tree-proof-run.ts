@@ -13,6 +13,13 @@ import {
   type TreeProofRequest
 } from "../../core/steps/tree-proof/step";
 import { syncCharts } from "../../core/steps/tree-proof/chart-sync";
+import {
+  changesNumber,
+  dropsOwnNumber,
+  leavesCited,
+  linkedNames,
+  ownNumbers
+} from "../../core/steps/tree-proof/guards";
 import { alignmentOf, changedCards, families, ownEntry, topCards, type Family, type TreeCard } from "./tree-changes";
 
 /** The most families asked at the same time. */
@@ -24,6 +31,8 @@ export interface ProofRead extends NoteText {
   locked: boolean;
   /** An AI card: read as a basis, never written. */
   ai: boolean;
+  /** Whether the Detail is as the AI last wrote it or the user changed it since; absent: not known (an older note). */
+  detailBy?: "ai" | "user";
 }
 
 export interface TreeProofPorts {
@@ -33,12 +42,13 @@ export interface TreeProofPorts {
   isBusy(id: string): boolean;
   /** Saves a copy of the note; false: it could not be saved (the card is then not written). */
   backup(id: string): Promise<boolean>;
-  /** Writes `next` only while the note is still `read`. "edited": it is not (the user changed it). */
+  /** Writes `next` only while the note is still `read`. "edited": it is not (the user changed it). `edits` are the text changes, for the preview. */
   write(
     id: string,
     read: NoteText,
     next: NoteText,
-    signal: AbortSignal
+    signal: AbortSignal,
+    edits: ReadonlyArray<{ old: string; new: string }>
   ): Promise<"written" | "edited" | "locked" | "failed">;
   /** One text-only call. Throws the step's over-budget error when the request is too long. */
   ask(request: Pick<TreeProofRequest, "kind" | "cards" | "found">, signal: AbortSignal): Promise<TreeProofReply>;
@@ -63,6 +73,8 @@ export interface TreeProofProgress {
 
 export interface ProofCard extends TreeCard {
   title: string;
+  /** The name of its file, when a link to it may differ from the title. */
+  file?: string;
   /** The tree the card belongs to. */
   kind: TreeKind;
 }
@@ -74,9 +86,10 @@ export interface TreeProofOptions {
   scope: ReadonlySet<string>;
 }
 
+/** "own": the number of the summary is the user's and stays; "cited": the change would differ from the card that number comes from. */
 /** "chart": a chart of the card holds a changed number it could not be sure of, so it may be out of date (the text was written). */
 export type NotChangedReason =
-  "locked" | "readonly" | "calc" | "source" | "refused" | "edited" | "backup" | "failed" | "chart";
+  "locked" | "readonly" | "calc" | "source" | "refused" | "edited" | "backup" | "failed" | "chart" | "own" | "cited";
 export type NotProofreadReason = "busy" | "not researched" | "gone" | "too long" | "failed";
 
 export interface TreeProofResult {
@@ -125,6 +138,24 @@ export async function runTreeProofs(
     stopped: false
   };
   const wanted = new Set<string>();
+  /** The cards changed before this run (what the run itself writes is not the user's), as they were. */
+  const changedBefore = changedCards(options.cards);
+  const before = new Map(options.cards.map(card => [card.id, { summary: card.summary, detail: card.detail }]));
+  /** The cards whose summary holds a number of the user's: changed, and the Detail is not known to be the user's. */
+  const userSummaries = new Set<string>();
+  /** The researched cards that `text` links to or, with `named`, names by their title. */
+  const citedIn = (text: string, named = ""): string[] => {
+    const names = linkedNames(text);
+    return options.cards
+      .filter(
+        card =>
+          card.researched &&
+          (names.has(card.title) ||
+            (!!card.file && names.has(card.file)) ||
+            (card.title.length > 1 && named.includes(card.title)))
+      )
+      .map(card => card.id);
+  };
   const finished = new Set<string>();
   const stateCards = (): TreeCard[] =>
     options.cards.map(card => ({
@@ -187,6 +218,9 @@ export async function runTreeProofs(
       });
     }
     const changed = changedCards(stateCards());
+    for (const [id, read] of reads)
+      if (changedBefore.has(id) && read.detailBy !== "user" && !writes.has(id) && ownNumbers(read).length)
+        userSummaries.add(id);
     const cards = inPart.map(member => {
       const read = reads.get(member.id) as ProofRead;
       const card = byId.get(member.id) as ProofCard;
@@ -198,14 +232,30 @@ export async function runTreeProofs(
         detail: read.detail,
         changed: changed.has(member.id),
         locked: read.locked,
-        readonly: member.readonly || read.ai
+        readonly: member.readonly || read.ai,
+        ...(userSummaries.has(member.id) && read.detailBy === "ai" ? { userSummary: true } : {})
       };
     });
+    // The cards the family quotes from, as they are now: a number copied from an older version of them is no basis.
+    const cited = new Set([...reads.values()].flatMap(read => citedIn(`${read.summary}\n${read.detail}`)));
+    const quoted = [...cited]
+      .filter(id => !members.some(member => member.id === id))
+      .map(id => ({
+        id,
+        title: (byId.get(id) as ProofCard).title,
+        parentId: null,
+        summary: (texts.get(id) as NoteText).summary,
+        detail: "",
+        changed: changedBefore.has(id),
+        locked: false,
+        readonly: true
+      }));
+    const asked = [...cards, ...quoted];
     const kind = (byId.get(head) as ProofCard).kind;
     let reply: TreeProofReply;
     let found: TreeFound[] | undefined;
     try {
-      reply = await call(() => ports.ask({ kind, cards }, signal));
+      reply = await call(() => ports.ask({ kind, cards: asked }, signal));
       if (signal.aborted) return "stopped";
       if (reply.lookup.length) {
         found = await call(() =>
@@ -215,7 +265,7 @@ export async function runTreeProofs(
           )
         );
         if (signal.aborted) return "stopped";
-        reply = await call(() => ports.ask({ kind, cards, found }, signal));
+        reply = await call(() => ports.ask({ kind, cards: asked, found }, signal));
         if (signal.aborted) return "stopped";
       }
     } catch (error) {
@@ -235,7 +285,7 @@ export async function runTreeProofs(
     }
     for (const item of reply.missing)
       if (!result.missing.some(old => old.topic === item.topic)) result.missing.push({ card: head, ...item });
-    return apply(head, reply, found ?? [], cards, reads, seen);
+    return apply(head, reply, found ?? [], cards, reads, seen, quoted);
   }
 
   async function apply(
@@ -244,13 +294,19 @@ export async function runTreeProofs(
     found: readonly TreeFound[],
     cards: ReadonlyArray<{ id: string; readonly: boolean }>,
     reads: ReadonlyMap<string, ProofRead>,
-    seen: Seen
+    seen: Seen,
+    quoted: readonly NoteText[]
   ): Promise<Outcome> {
     let outcome: Outcome = "ok";
     const facts = found.flatMap(item => item.facts);
     for (const id of new Set(reply.edits.map(edit => edit.id))) {
-      const read = reads.get(id) as ProofRead;
-      const edits = reply.edits.filter(edit => edit.id === id);
+      const read = reads.get(id);
+      // A card that is only quoted is never written.
+      if (!read) continue;
+      // The summary last: it may follow a number only when the Detail did.
+      const inSummary = (edit: { old: string }): boolean => read.summary.includes(edit.old);
+      const all = reply.edits.filter(edit => edit.id === id);
+      const edits = [...all.filter(edit => !inSummary(edit)), ...all.filter(inSummary)];
       if (read.locked) {
         named(result.outdated, id);
         edits.forEach(() => notChanged(id, "locked"));
@@ -260,14 +316,45 @@ export async function runTreeProofs(
         edits.forEach(() => notChanged(id, "readonly"));
         continue;
       }
-      const others = cards.filter(card => card.id !== id).map(card => reads.get(card.id) as ProofRead);
+      const others = [...cards.filter(card => card.id !== id).map(card => reads.get(card.id) as ProofRead), ...quoted];
+      const trusted = cards
+        .filter(card => card.id !== id && changedBefore.has(card.id))
+        .map(card => reads.get(card.id) as ProofRead);
+      const leaves = (edit: { old: string; new: string }): boolean =>
+        leavesCited(
+          edit,
+          citedIn(`${read.summary}\n${read.detail}`, edit.old)
+            .filter(card => card !== id)
+            .map(card => ({
+              ...(texts.get(card) as NoteText),
+              next: reply.edits.filter(item => item.id === card).map(item => item.new)
+            })),
+          trusted
+        );
+      // One number that leaves its source: the other numbers of the reply for this card rest on the same wrong basis.
+      const astray = edits.some(leaves);
       let note: NoteText = { summary: read.summary, detail: read.detail };
       const applied: Array<{ before: string; after: string; why: string; answer: boolean }> = [];
       for (const edit of edits) {
+        const reason =
+          astray && changesNumber(edit)
+            ? "cited"
+            : userSummaries.has(id) && dropsOwnNumber(before.get(id) as NoteText, note, edit)
+              ? "own"
+              : undefined;
+        if (reason) {
+          notChanged(id, reason);
+          outcome = "unaligned";
+          continue;
+        }
         const done = applyTreeEdit({ ...note, locked: false, readonly: false }, edit, {
           others,
           found: facts,
-          calcs: edits.map(item => item.calc)
+          calcs: edits.map(item => item.calc),
+          // The Detail may take the user's number from the summary.
+          ...(userSummaries.has(id)
+            ? { figures: [{ card: "", name: "", value: (before.get(id) as NoteText).summary, note: "" }] }
+            : {})
         });
         if (done.note) {
           note = done.note;
@@ -301,7 +388,13 @@ export async function runTreeProofs(
         lastWritten.set(id, { summary: read.summary, detail: read.detail });
       }
       if (signal.aborted) return "stopped";
-      const wrote = await ports.write(id, { summary: read.summary, detail: read.detail }, note, signal);
+      const wrote = await ports.write(
+        id,
+        { summary: read.summary, detail: read.detail },
+        note,
+        signal,
+        written.map(item => ({ old: item.before, new: item.after }))
+      );
       if (signal.aborted && wrote !== "written") return "stopped";
       if (wrote !== "written") {
         if (wrote === "locked") named(result.outdated, id);
@@ -403,6 +496,15 @@ export async function runTreeProofs(
         .map(([head]) => head)
     );
     if (behind.size) await waves(families(options.cards, behind), new Map());
+  }
+  // The summary keeps the user's number; where the Detail could not follow, the user is told.
+  for (const id of userSummaries) {
+    const mine = ownNumbers(before.get(id) as NoteText);
+    if (
+      ownNumbers(texts.get(id) as NoteText).some(value => mine.includes(value)) &&
+      !result.notChanged.some(item => item.card === id && item.reason === "own")
+    )
+      notChanged(id, "own");
   }
   result.stopped = signal.aborted;
   return result;

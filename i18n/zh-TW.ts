@@ -4071,6 +4071,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.tree_proof_not_changed_backup": "備份寫不進去",
   "ui.tree_proof_not_changed_failed": "寫入沒成功",
   "ui.tree_proof_not_changed_chart": "圖表可能還是舊數字，請看一下",
+  "ui.tree_proof_not_changed_own": "摘要的數字和詳細內容不同，摘要保留沒動",
+  "ui.tree_proof_not_changed_cited": "改了會和它引用的卡對不上",
   "ui.tree_proof_skipped_0_1": "沒有校對：「{0}」（{1}）",
   "ui.tree_proof_skipped_busy": "正在研究",
   "ui.tree_proof_skipped_not_researched": "還沒有研究",

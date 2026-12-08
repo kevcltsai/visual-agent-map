@@ -1,0 +1,348 @@
+/**
+ * The run of 全部校對: the families of the picked trees, wave by wave, one proofread per family. Everything outside (notes, AI calls,
+ * backups, the `aligned-to` field) comes in through `TreeProofPorts`.
+ */
+import { retryOverloaded } from "../../core/overload-retry";
+import { OVER_BUDGET_MESSAGE, isBookStepError } from "../../core/steps/book-pipeline/base";
+import type { NoteText } from "../../core/steps/research-proof/step";
+import {
+  applyTreeEdit,
+  type TreeFound,
+  type TreeKind,
+  type TreeProofReply,
+  type TreeProofRequest
+} from "../../core/steps/tree-proof/step";
+import { alignmentOf, changedCards, families, type Family, type TreeCard } from "./tree-changes";
+
+/** The most families asked at the same time. */
+export const PROOF_WAVE_LIMIT = 12;
+
+/** A note as it is on disk now. */
+export interface ProofRead extends NoteText {
+  researched: boolean;
+  locked: boolean;
+  /** An AI card: read as a basis, never written. */
+  ai: boolean;
+}
+
+export interface TreeProofPorts {
+  /** Null: the note is gone. */
+  read(id: string): Promise<ProofRead | null>;
+  /** The card is being researched or is queued. */
+  isBusy(id: string): boolean;
+  /** Saves a copy of the note; false: it could not be saved (the card is then not written). */
+  backup(id: string): Promise<boolean>;
+  /** Writes `next` only while the note is still `read`. "edited": it is not (the user changed it). */
+  write(
+    id: string,
+    read: NoteText,
+    next: NoteText,
+    signal: AbortSignal
+  ): Promise<"written" | "edited" | "locked" | "failed">;
+  /** One text-only call. Throws the step's over-budget error when the request is too long. */
+  ask(request: Pick<TreeProofRequest, "kind" | "cards" | "found">, signal: AbortSignal): Promise<TreeProofReply>;
+  /** One web call for all the questions of a family. */
+  lookUp(about: ReadonlyArray<{ card: string; question: string }>, signal: AbortSignal): Promise<TreeFound[]>;
+  writeAligned(id: string, alignedTo: string[]): Promise<void>;
+  progress(event: TreeProofProgress): void;
+}
+
+/** `done` and `total` count cards (the 5／7 of 校對中 5／7); a card in two families counts once. */
+export interface TreeProofProgress {
+  phase: "checking" | "checked";
+  cards: readonly string[];
+  done: number;
+  total: number;
+}
+
+export interface ProofCard extends TreeCard {
+  title: string;
+  /** The tree the card belongs to. */
+  kind: TreeKind;
+}
+
+export interface TreeProofOptions {
+  /** Every card of the map (a relation source may be of another tree). */
+  cards: readonly ProofCard[];
+  /** The cards of the picked trees: only families headed by them run. */
+  scope: ReadonlySet<string>;
+}
+
+export type NotChangedReason = "locked" | "readonly" | "calc" | "source" | "refused" | "edited" | "backup" | "failed";
+export type NotProofreadReason = "busy" | "not researched" | "gone" | "too long" | "failed";
+
+export interface TreeProofResult {
+  changed: Array<{ card: string; edits: Array<{ before: string; after: string; why: string }> }>;
+  /** Roots of question trees whose answer was changed by a written edit. */
+  answerChanged: string[];
+  /** Locked cards a reply named: their text may be out of date. */
+  outdated: string[];
+  notChanged: Array<{ card: string; reason: NotChangedReason }>;
+  /** `card` is the head of the family. */
+  notProofread: Array<{ card: string; reason: NotProofreadReason }>;
+  missing: Array<{ card: string; topic: string; why: string }>;
+  calls: number;
+  stopped: boolean;
+}
+
+type Part = Family["members"];
+/** "unaligned": it ran, but a write it needed did not go in, so the head must not claim to be aligned. */
+type Outcome = "ok" | "stopped" | "unaligned" | NotProofreadReason;
+
+const isOverBudget = (error: unknown): boolean =>
+  isBookStepError(error) && (error as Error).message === OVER_BUDGET_MESSAGE;
+
+export async function runTreeProofs(
+  ports: TreeProofPorts,
+  options: TreeProofOptions,
+  signal: AbortSignal
+): Promise<TreeProofResult> {
+  const byId = new Map(options.cards.map(card => [card.id, card]));
+  /** The latest text the run read or wrote of each card, and the `aligned-to` it wrote. */
+  const texts = new Map(options.cards.map(card => [card.id, { summary: card.summary, detail: card.detail }]));
+  const alignedTo = new Map(options.cards.map(card => [card.id, card.alignedTo]));
+  /** How many times the run wrote each card. */
+  const writes = new Map<string, number>();
+  const backedUp = new Set<string>();
+  const result: TreeProofResult = {
+    changed: [],
+    answerChanged: [],
+    outdated: [],
+    notChanged: [],
+    notProofread: [],
+    missing: [],
+    calls: 0,
+    stopped: false
+  };
+  const wanted = new Set<string>();
+  const finished = new Set<string>();
+  const stateCards = (): TreeCard[] =>
+    options.cards.map(card => ({
+      ...card,
+      ...texts.get(card.id),
+      ...(alignedTo.get(card.id) ? { alignedTo: alignedTo.get(card.id) } : {})
+    }));
+
+  /** One call, sent again when the server is overloaded; a request over the limit is no call. */
+  const call = <T>(work: () => Promise<T>): Promise<T> =>
+    retryOverloaded(signal, async () => {
+      result.calls++;
+      try {
+        return await work();
+      } catch (error) {
+        if (isOverBudget(error)) result.calls--;
+        throw error;
+      }
+    });
+
+  const notChanged = (card: string, reason: NotChangedReason): void => void result.notChanged.push({ card, reason });
+  const named = (list: string[], id: string): void => void (list.includes(id) || list.push(id));
+
+  interface Seen {
+    /** What the calls read of the basis cards, plus what this run wrote to them. */
+    basis: Map<string, NoteText>;
+    /** The write count of each basis card when it was read (and after the family's own writes). */
+    versions: Map<string, number>;
+    started: boolean;
+  }
+
+  async function part(head: string, members: Part, seen: Seen): Promise<Outcome> {
+    if (members.some(member => ports.isBusy(member.id))) return "busy";
+    const reads = new Map<string, ProofRead>();
+    for (const member of members) {
+      const read = await ports.read(member.id);
+      if (signal.aborted) return "stopped";
+      if (!read) return "gone";
+      if (read.researched) reads.set(member.id, read);
+    }
+    // The call reads the notes as they are now, including what a lower family has just changed.
+    for (const [id, read] of reads) {
+      texts.set(id, { summary: read.summary, detail: read.detail });
+      if (id !== head) {
+        seen.basis.set(id, { summary: read.summary, detail: read.detail });
+        seen.versions.set(id, writes.get(id) ?? 0);
+      }
+    }
+    if (!reads.has(head) || reads.size < 2) return "not researched";
+    const inPart = members.filter(member => reads.has(member.id));
+    if (!seen.started) {
+      seen.started = true;
+      ports.progress({
+        phase: "checking",
+        cards: inPart.map(member => member.id),
+        done: finished.size,
+        total: wanted.size
+      });
+    }
+    const changed = changedCards(stateCards());
+    const cards = inPart.map(member => {
+      const read = reads.get(member.id) as ProofRead;
+      const card = byId.get(member.id) as ProofCard;
+      return {
+        id: member.id,
+        title: card.title,
+        parentId: card.parentId,
+        summary: read.summary,
+        detail: read.detail,
+        changed: changed.has(member.id),
+        locked: read.locked,
+        readonly: member.readonly || read.ai
+      };
+    });
+    const kind = (byId.get(head) as ProofCard).kind;
+    let reply: TreeProofReply;
+    let found: TreeFound[] | undefined;
+    try {
+      reply = await call(() => ports.ask({ kind, cards }, signal));
+      if (signal.aborted) return "stopped";
+      if (reply.lookup.length) {
+        found = await call(() =>
+          ports.lookUp(
+            reply.lookup.map(item => ({ card: item.id, question: item.question })),
+            signal
+          )
+        );
+        if (signal.aborted) return "stopped";
+        reply = await call(() => ports.ask({ kind, cards, found }, signal));
+        if (signal.aborted) return "stopped";
+      }
+    } catch (error) {
+      if (signal.aborted) return "stopped";
+      if (!isOverBudget(error)) return "failed";
+      // Too long: the lower cards in halves, each with the head.
+      const below = members.slice(1);
+      if (below.length < 2) return "too long";
+      const middle = Math.ceil(below.length / 2);
+      let outcome: Outcome = "ok";
+      for (const half of [below.slice(0, middle), below.slice(middle)]) {
+        const next = await part(head, [members[0], ...half], seen);
+        if (next === "unaligned") outcome = next;
+        else if (next !== "ok") return next;
+      }
+      return outcome;
+    }
+    for (const item of reply.missing)
+      if (!result.missing.some(old => old.topic === item.topic)) result.missing.push({ card: head, ...item });
+    return apply(reply, found ?? [], cards, reads, seen);
+  }
+
+  async function apply(
+    reply: TreeProofReply,
+    found: readonly TreeFound[],
+    cards: ReadonlyArray<{ id: string; readonly: boolean }>,
+    reads: ReadonlyMap<string, ProofRead>,
+    seen: Seen
+  ): Promise<Outcome> {
+    let outcome: Outcome = "ok";
+    const facts = found.flatMap(item => item.facts);
+    for (const id of new Set(reply.edits.map(edit => edit.id))) {
+      const read = reads.get(id) as ProofRead;
+      const edits = reply.edits.filter(edit => edit.id === id);
+      if (read.locked) {
+        named(result.outdated, id);
+        edits.forEach(() => notChanged(id, "locked"));
+        continue;
+      }
+      if ((cards.find(card => card.id === id) as { readonly: boolean }).readonly) {
+        edits.forEach(() => notChanged(id, "readonly"));
+        continue;
+      }
+      const others = cards.filter(card => card.id !== id).map(card => reads.get(card.id) as ProofRead);
+      let note: NoteText = { summary: read.summary, detail: read.detail };
+      const applied: Array<{ before: string; after: string; why: string; answer: boolean }> = [];
+      for (const edit of edits) {
+        const done = applyTreeEdit({ ...note, locked: false, readonly: false }, edit, { others, found: facts });
+        if (done.note) {
+          note = done.note;
+          applied.push({ before: edit.old, after: edit.new, why: edit.why, answer: edit.answerChanged });
+        } else notChanged(id, done.reason);
+      }
+      if (!applied.length) continue;
+      if (signal.aborted) return "stopped";
+      if (!backedUp.has(id)) {
+        if (!(await ports.backup(id))) {
+          applied.forEach(() => notChanged(id, "backup"));
+          outcome = "unaligned";
+          continue;
+        }
+        backedUp.add(id);
+      }
+      if (signal.aborted) return "stopped";
+      const wrote = await ports.write(id, { summary: read.summary, detail: read.detail }, note, signal);
+      if (signal.aborted && wrote !== "written") return "stopped";
+      if (wrote !== "written") {
+        if (wrote === "locked") named(result.outdated, id);
+        applied.forEach(() => notChanged(id, wrote === "failed" ? "failed" : wrote));
+        // The family is not aligned to a card it could not write.
+        if (wrote !== "locked") outcome = "unaligned";
+        continue;
+      }
+      texts.set(id, note);
+      writes.set(id, (writes.get(id) ?? 0) + 1);
+      if (seen.basis.has(id)) {
+        seen.basis.set(id, note);
+        seen.versions.set(id, writes.get(id) as number);
+      }
+      result.changed.push({ card: id, edits: applied.map(({ before, after, why }) => ({ before, after, why })) });
+      const card = byId.get(id) as ProofCard;
+      if (card.kind === "question" && card.parentId === null && applied.some(item => item.answer))
+        named(result.answerChanged, id);
+    }
+    return outcome;
+  }
+
+  /** One family; the head takes the `aligned-to` of what its calls read only when everything it needed went well. */
+  async function family(item: Family, kept: Map<string, Seen>): Promise<void> {
+    const seen: Seen = { basis: new Map(), versions: new Map(), started: false };
+    let outcome: Outcome;
+    try {
+      outcome = await part(item.head, item.members, seen);
+    } catch {
+      outcome = signal.aborted ? "stopped" : "failed";
+    }
+    if (outcome === "ok" && !signal.aborted) {
+      const aligned = alignmentOf([...seen.basis].map(([id, text]) => ({ id, ...text })));
+      const old = alignedTo.get(item.head);
+      try {
+        if (old?.join("\n") !== aligned.join("\n")) await ports.writeAligned(item.head, aligned);
+        alignedTo.set(item.head, aligned);
+        kept.set(item.head, seen);
+      } catch {
+        outcome = signal.aborted ? "stopped" : "failed";
+      }
+    }
+    if (outcome !== "ok" && outcome !== "stopped" && outcome !== "unaligned")
+      result.notProofread.push({ card: item.head, reason: outcome });
+    if (outcome === "stopped") return;
+    const cards = item.members.map(member => member.id);
+    for (const id of cards) finished.add(id);
+    ports.progress({ phase: "checked", cards, done: finished.size, total: wanted.size });
+  }
+
+  async function waves(list: Family[][], kept: Map<string, Seen>): Promise<void> {
+    for (const wave of list) {
+      const queue = [...wave];
+      const worker = async (): Promise<void> => {
+        for (let next = queue.shift(); next && !signal.aborted; next = queue.shift()) await family(next, kept);
+      };
+      await Promise.all(Array.from({ length: Math.min(PROOF_WAVE_LIMIT, wave.length) }, worker));
+      if (signal.aborted) return;
+    }
+  }
+
+  const first = families(options.cards, options.scope);
+  for (const item of first.flat()) for (const member of item.members) wanted.add(member.id);
+  const kept = new Map<string, Seen>();
+  await waves(first, kept);
+  if (!signal.aborted) {
+    // A family whose basis this run wrote after the family read it is run once more; it is not looked at again after that.
+    const behind = new Set(
+      [...kept]
+        .filter(([, seen]) => [...seen.versions].some(([id, version]) => (writes.get(id) ?? 0) > version))
+        .map(([head]) => head)
+    );
+    if (behind.size) await waves(families(options.cards, behind), new Map());
+  }
+  result.stopped = signal.aborted;
+  return result;
+}

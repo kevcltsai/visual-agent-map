@@ -7896,7 +7896,7 @@ export class BookPipelineRuns {
       try {
         const answer = await untilAborted(
           signal,
-          this.ports.findImages!(
+          this.ports.findImages(
             {
               ...this.base(drive, drive.config.imageModel),
               chapter: imageSearchText(first),

@@ -289,7 +289,7 @@ const goodBlocks = request => (request.again ? request.sections.filter(s => requ
  * A root (kind figures) and two chapters; only ChapA has a picture plan (3 slots: two diagrams and one photo). `compose(request, n, r)` is the compose step
  * (default: a good block for every section asked); `syntax` the Mermaid parser port; `draft` what the author writes; `minutes` gives the book a reading time.
  */
-async function figRig({ kind = 'figures', ai, scriptExtra, checklist, slotsOver, compose, draft, ports, syntax, minutes, author, finder, composePort = true } = {}) {
+async function figRig({ kind = 'figures', ai, scriptExtra, checklist, slotsOver, compose, draft, ports, syntax, minutes, author, finder, composePort = true, points } = {}) {
   const order = []; const composeCalls = []; const inputs = [];
   const holder = {};
   const titleOf = text => /ChapA/.test(text) ? 'ChapA' : /ChapB/.test(text) ? 'ChapB' : ROOT;
@@ -298,7 +298,7 @@ async function figRig({ kind = 'figures', ai, scriptExtra, checklist, slotsOver,
     titles: [ROOT, 'ChapA', 'ChapB'], ...(ai ? { ai: true } : {}),
     script: {
       ...scriptExtra,
-      card: request => ({ covers: `covers ${(request.chapters.findIndex(c => c.title === request.card.title) + 1)}`, entry: 'entry', handoff: 'handoff', previous: 'p', next: 'n', checklist: checklist ?? [{ id: 'C1', type: 'structure', text: 'has a beginning' }, { id: 'C2', type: 'structure', text: 'has an end' }], ...(request.card.title === 'ChapA' ? { images: slotsOver ?? slotList } : {}) }),
+      card: request => ({ covers: `covers ${(request.chapters.findIndex(c => c.title === request.card.title) + 1)}`, entry: 'entry', handoff: 'handoff', previous: 'p', next: 'n', checklist: checklist ?? [{ id: 'C1', type: 'structure', text: 'has a beginning' }, { id: 'C2', type: 'structure', text: 'has an end' }], ...(request.card.title === 'ChapA' ? { images: slotsOver ?? slotList, ...(points ? { points } : {}) } : {}) }),
       author: (input, n) => { order.push(`author:${holder.titles.get(input.path)}`); inputs.push(input); if (author) return author(input, n, holder.r); return writeAuthor(holder.r, (title) => title === 'ChapA' ? (typeof draft === 'function' ? draft(n) : draft ?? figDraft({ photo: true })) : '另一章的正文。')(input); }
     },
     ports: {
@@ -814,4 +814,27 @@ test('M7 (F8): a footnote definition in a composed section is not lost: it follo
     assert.equal(fences(d), composed.length, name);
     onceEach(draft, d, composed.includes(H1) ? ['受試者先看到', '### ' + H1] : ['人會把眼前', '### ' + H2]);
   }
+});
+
+test('low: the compose step gets the planned content headings as its points, not the picture lines', async () => {
+  const r = await figRig({ points: ['錨定效應', '調整不足'] });
+  await run(r);
+  assert.deepEqual(plain(r.composeCalls[0].points), ['錨定效應', '調整不足']);
+  const none = await figRig();
+  await run(none);
+  assert.deepEqual(plain(none.composeCalls[0].points), [], 'a plan without content headings: no points');
+});
+
+test('low (F7): a book with an owner length and no reading time: the compose ceiling is the figure share of the owner maximum; the author, the length check and the redo keep the whole', async () => {
+  const withLength = async minutes => {
+    const r = await figRig({ minutes });
+    const b = r.ports.readCard;
+    r.ports.readCard = async p => { const c = await b(p); return p === r.nodes[0].path ? { ...c, settings: { ...c.settings, length: '每章 800–1200 字' } } : c; };
+    r.runs.ports = r.ports;
+    await run(r);
+    return r;
+  };
+  const r = await withLength(undefined);
+  assert.equal(r.composeCalls[0].ceiling, 600);
+  assert.match(r.inputs.find(i => i.nodeId === r.nodes[1].id).settings.length, /1200/, 'the author is held to the whole owner maximum');
 });

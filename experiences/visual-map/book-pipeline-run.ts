@@ -6054,12 +6054,13 @@ export class BookPipelineRuns {
     // A leaf card of a kind gives the author, the length check and the redo only the kind's share of its ceiling (the rest is for looking).
     const kind = this.leafKindOf(drive, nodeId) ?? "illustrated";
     const share = own !== undefined ? (draft && kind === "figures" ? own : kindTextCeiling(kind, own)) : undefined;
-    return cardLengthSetting(
-      ownerLength,
-      page,
-      language,
-      lengths && share !== undefined ? { n: share, unit: lengths.unit } : undefined
-    );
+    let ceiling = lengths && share !== undefined ? { n: share, unit: lengths.unit } : undefined;
+    // A figure book with no length plan (no reading time): the composed text still gets only the kind's share of the owner's maximum.
+    if (!ceiling && own === undefined && kind === "figures" && !draft) {
+      const range = lengthRange(ownerLength);
+      if (range) ceiling = { n: kindTextCeiling(kind, range.max), unit: range.unit };
+    }
+    return cardLengthSetting(ownerLength, page, language, ceiling);
   }
 
   /** Whether the card is a chapter page: a chapter with sections whose plan has scope lines (an older plan keeps the owner's length). */
@@ -7205,7 +7206,7 @@ export class BookPipelineRuns {
     const ceiling = range?.max ?? Math.max(50, Math.floor(chapterLength(draft, unit) / 2));
     const caps = sectionCaps(sections, ceiling, unit);
     const slotNumbers = slots.map(slot => slot.index);
-    const points = slots.map(slot => slot.explains);
+    const points = parseCardPoints(card.prompt) ?? [];
     const accepted: AcceptedBlock[] = [];
     const asked = (from?: readonly string[], problems?: readonly RejectedBlock[]): Promise<ComposedBlock[]> =>
       untilAborted(

@@ -1545,12 +1545,12 @@ integrationTest('topic chat switch: a click on another card moves the window; th
   assert.equal(h.entry('a').session.draftText, 'unsent A'); assert.ok(h.texts().includes(researchDone()));
 });
 
-integrationTest('topic chat research: the result sentence says whether images and videos were looked for (settings), and depth fast turns off charts only', async () => {
+integrationTest('topic chat research: the result sentence says whether images and videos were looked for (settings), and there is no depth setting: the request asks for charts and the diagrams setting alone decides them', async () => {
   const h = await harness(); const calls = stubResearch(h);
   h.plugin.settings.researchDepth = 'fast'; h.plugin.settings.mapChatFindImages = true; h.plugin.settings.findVideos = false;
   const host = h.host('a'); await host.submit('research', 'go');
   await waitFor(() => calls.length === 1);
-  assert.equal(calls[0].request.addCharts, false, 'fast: no charts'); assert.equal(calls[0].request.visualMode, 'on', 'fast: images still follow the setting'); assert.equal(calls[0].request.videoMode, 'off');
+  assert.equal(calls[0].request.addCharts, true, 'an old saved fast is ignored: charts are asked for (chartEligible then follows the diagrams setting)'); assert.equal(calls[0].request.visualMode, 'on', 'images follow the setting'); assert.equal(calls[0].request.videoMode, 'off');
   calls[0].done({ summary: 'S', detail: 'D' }); calls[0].gate.resolve(); await finished(h);
   assert.equal(h.entry('a').session.turns.at(-1).text, researchDone('on', 'off'));
 });

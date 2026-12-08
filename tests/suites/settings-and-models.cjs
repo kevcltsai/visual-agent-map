@@ -391,12 +391,13 @@ const valueOf = page => typeof page.displayValue === 'function' ? page.displayVa
 const statusOf = page => typeof page.status === 'function' ? page.status() : page.status;
 const pageNamed = (tab, name) => allPages(tab.getSettingDefinitions()).find(p => p.name === name);
 
-test('settings page: six top-level groups in order, twenty-seven rows (the Quality, time and usage group holds the all on / all off note, the tree model and tree reasoning level, the content model, reasoning level, AI task time limit, research depth, short research for new subtopics, most AI calls in one automatic run, find images, find videos, diagrams, the Models for picture books sub-heading row, four book model rows and a note; no AIM folder row since AIM was removed), three top-level pages and no nested page', () => {
+test('settings page: six top-level groups in order, twenty-six rows (the Quality, time and usage group holds the all on / all off note, the tree model and tree reasoning level, the content model, reasoning level, AI task time limit, short research for new subtopics, most AI calls in one automatic run, find images, find videos, diagrams, the Models for picture books sub-heading row, four book model rows and a note; no AIM folder row since AIM was removed), three top-level pages and no nested page', () => {
   const { tab } = groupedTab();
   const defs = tab.getSettingDefinitions();
   assert.ok(defs.every(d => d.type === 'group'), 'the top level holds only groups');
   assert.deepEqual(plain(defs.map(d => d.heading)), ['General', 'AI', 'Quality, time and usage', 'Notes', 'Map', 'Advanced']);
-  assert.equal(defs.reduce((n, d) => n + d.items.length, 0), 27);
+  assert.equal(defs.reduce((n, d) => n + d.items.length, 0), 26);
+  assert.equal(flattenDefinitions(defs).some(r => r.name === 'Research depth'), false, 'the research depth row is gone');
   assert.deepEqual(plain(pagesOf(defs).map(p => p.name)), ['AI connection', 'Note style', 'Advanced and troubleshooting']);
   const note = pageNamed(tab, 'Note style');
   assert.deepEqual(plain(pagesOf(note.items).map(p => p.name)), [], 'the "By topic type" sub-page is gone (grilling Q11)');

@@ -27,7 +27,7 @@ function harness({ nodes = messy(), aim = false } = {}) {
   Object.assign(view, {
     map: { id: 'm', title: 'M', version: 1, nodes, viewport: { x: 0, y: 0, zoom: 1 }, ...(aim ? { aim: true } : {}) },
     path: 'a.md', closed: false, mapOpenEpoch: 0, presentation: false, history: new History(), selection: new TopicSelection(),
-    notesLoading: () => false, canPresent: () => true, argumentLive: () => false, showMenuUnder() {},
+    notes: new Map(), notesLoading: () => false, canPresent: () => true, argumentLive: () => false, showMenuUnder() {},
     plugin: { settings: { autoTidyOnFold: false } }
   });
   view.writes = 0; view.queue = []; view.selectionCalls = 0;
@@ -204,7 +204,8 @@ function researchAllView({ running = false } = {}) {
   const state = { running, started: [], stopped: 0, shown: [] };
   view.researchAllRuns = { isRunning: () => state.running };
   view.researchAllKey = () => 'research-all:a.md';
-  view.startResearchAll = async (...args) => { state.started.push(args.length); };
+  view.proofRuns = { isRunning: () => false }; view.treeProofKey = () => 'tree-proof:a.md';
+  view.startResearchAll = async (...args) => { state.started.push(args.filter(a => a !== undefined).length); };
   view.stopResearchAll = () => { state.stopped++; };
   view.showMenuUnder = (menu, event) => { state.shown.push({ menu, event }); };
   const menu = menuOf(view);
@@ -247,11 +248,11 @@ test('narrow header ⋯: the one Research all entry comes straight after Run all
     view.openMapSearch = () => {}; view.startBookPipelineFromUi = () => {}; view.openExportMenu = () => {};
     return [...view.narrowHeaderItems(header, {})].map(i => i.title);
   };
-  assert.deepEqual(items(), [en('ui.command_map_search'), en('ui.redo'), en('ui.book_button'), en('ui.export_or_share_map'), en('ui.research_all')]);
-  assert.deepEqual(items({ running: true }).slice(-1), [en('ui.research_all_stop')]);
+  assert.deepEqual(items(), [en('ui.command_map_search'), en('ui.redo'), en('ui.book_button'), en('ui.export_or_share_map'), en('ui.research_all'), en('ui.tree_proof_all')]);
+  assert.deepEqual(items({ running: true }).slice(-2), [en('ui.research_all_stop'), en('ui.tree_proof_all')]);
   const { view, state, header } = researchAllView();
-  const list = view.narrowHeaderItems(header, {}); list.at(-1).action(); assert.deepEqual(state.started, [0]);
-  const stop = researchAllView({ running: true }); stop.view.narrowHeaderItems(stop.header, {}).at(-1).action(); assert.equal(stop.state.stopped, 1);
+  const list = view.narrowHeaderItems(header, {}); list.at(-2).action(); assert.deepEqual(state.started, [0]);
+  const stop = researchAllView({ running: true }); stop.view.narrowHeaderItems(stop.header, {}).at(-2).action(); assert.equal(stop.state.stopped, 1);
   const bare = harness(); bare.researchAllRuns = { isRunning: () => false }; bare.researchAllKey = () => 'k';
   assert.ok(!bare.narrowHeaderItems(dom.element('div'), {}).some(i => i.title === en('ui.research_all')), 'no button in the header (no map): no entry');
 });

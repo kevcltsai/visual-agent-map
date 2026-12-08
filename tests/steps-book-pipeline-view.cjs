@@ -560,7 +560,8 @@ test('toolbar button is a primary button beside the map actions and the command 
 });
 
 test('styles: the bar wraps full width inside the toolbar, buttons are focus-visible, colors are theme variables, no !important', () => {
-  const book = css.slice(css.indexOf('/* Picture-book pipeline (03b)'));
+  // Up to the tree-changes section appended after it (its yellow and purple tags are fixed colours of their own).
+  const book = css.slice(css.indexOf('/* Picture-book pipeline (03b)'), css.indexOf('/* Tree changes:'));
   assert.match(book, /\.vam-book-bar \{[^}]*flex: 1 1 100%/);
   assert.match(book, /\.vam-book-bar-top \{[^}]*flex-wrap: wrap/);
   assert.match(book, /\.vam-book-bar button:focus-visible/);

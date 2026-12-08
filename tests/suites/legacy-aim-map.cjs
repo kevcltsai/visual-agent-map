@@ -316,7 +316,7 @@ const element = (tag, buttons = []) => ({ tag, children: [], dataset: {}, style:
   createDiv(options) { const child = element('div', buttons); child.cls = options?.cls ?? options; this.children.push(child); return child; },
   createEl(name, options) { const child = element(name, buttons); child.text = options?.text; this.children.push(child); if (name === 'button') buttons.push(child); return child; },
   createSpan(options) { const child = element('span', buttons); child.text = options?.text; child.cls = options?.cls; this.children.push(child); return child; },
-  setAttr(name, value) { this[name] = value; }, addClass(name) { this.cls = name; }, toggleClass() {}, setPointerCapture() {}, addEventListener(name, fn) { if (name === 'click') this.click = fn; }, removeEventListener() {}, appendChild(child) { this.children.push(child); return child; }
+  setAttr(name, value) { this[name] = value; }, addClass(name) { this.cls = name; }, toggleClass() {}, setPointerCapture() {}, addEventListener(name, fn) { if (name === 'click') this.click = fn; }, removeEventListener() {}, querySelector() { return null; }, appendChild(child) { this.children.push(child); return child; }
 });
 /** A small old AIM map held in memory: topic, research, conclusion, and an aim block with one answered branch. */
 const aimDoc = () => {

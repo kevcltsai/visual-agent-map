@@ -345,8 +345,8 @@ test('42: wiring in view.ts: capture keydown, toolbar button, hover guard, paint
   assert.match(more, /if \(this\.canPresent\(\)\) add\(t\("ui\.presentation_start"\), "presentation", \(\) => this\.startPresentation\(\)\)/);
   const hover = source.slice(source.indexOf('private showHoverCard('), source.indexOf('private showHoverCard(') + 300);
   assert.match(hover, /if \(this\.presentation\) return;/);
-  assert.match(source.slice(source.indexOf('async onClose()'), source.indexOf('async onClose()') + 600), /exitPresentation\(false\)/);
-  assert.match(source.slice(source.indexOf('private async openMapInMutation'), source.indexOf('private async openMapInMutation') + 800), /exitPresentation\(false\)/);
+  assert.match(source.slice(source.indexOf('async onClose()'), source.indexOf('async onClose()') + 800), /exitPresentation\(false\)/);
+  assert.match(source.slice(source.indexOf('private async openMapInMutation'), source.indexOf('private async openMapInMutation') + 1100), /exitPresentation\(false\)/);
   const renderNode = source.slice(source.indexOf('private renderNode('), source.indexOf('private renderNode(') + 4000);
   assert.equal(/presenting|presentation/i.test(renderNode), false, 'renderNode knows nothing about the presentation');
 });

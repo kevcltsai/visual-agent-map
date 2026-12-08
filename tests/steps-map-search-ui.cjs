@@ -369,8 +369,8 @@ test('34: wiring in view.ts: render() restores the search after painting; the se
   const paint = source.slice(source.indexOf('private paint(): void'), source.indexOf('/** What the empty canvas says'));
   assert.match(paint, /const restoreSearch = this\.holdMapSearch\(\);/);
   assert.ok(paint.trimEnd().endsWith('restoreSearch();\n  }'), 'called at the very end of the paint');
-  assert.match(source.slice(source.indexOf('async onClose()'), source.indexOf('async onClose()') + 600), /closeMapSearch\(false\)/);
-  assert.match(source.slice(source.indexOf('private async openMapInMutation'), source.indexOf('private async openMapInMutation') + 700), /closeMapSearch\(false\)/);
+  assert.match(source.slice(source.indexOf('async onClose()'), source.indexOf('async onClose()') + 800), /closeMapSearch\(false\)/);
+  assert.match(source.slice(source.indexOf('private async openMapInMutation'), source.indexOf('private async openMapInMutation') + 1000), /closeMapSearch\(false\)/);
   const renderNode = source.slice(source.indexOf('private renderNode('), source.indexOf('private renderNode(') + 4000);
   assert.equal(/is-search/.test(renderNode), false, 'renderNode knows nothing about the search');
 });

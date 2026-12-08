@@ -33,7 +33,7 @@ const element = tag => ({ tag, children: [], dataset: {}, style: {},
   createDiv(o) { const c = element('div'); c.cls = o?.cls ?? o; this.children.push(c); return c; },
   createEl(name, o) { const c = element(name); c.text = o?.text; c.cls = o?.cls; this.children.push(c); return c; },
   createSpan(o) { const c = element('span'); c.text = o?.text; c.cls = o?.cls; this.children.push(c); return c; },
-  setAttr(n, v) { this[n] = v; }, addClass(n) { this.cls = n; }, addEventListener() {}, removeEventListener() {}, setPointerCapture() {}
+  setAttr(n, v) { this[n] = v; }, addClass(n) { this.cls = n; }, addEventListener() {}, removeEventListener() {}, querySelector() { return null; }, setPointerCapture() {}
 });
 const all = (root, pred) => [...(pred(root) ? [root] : []), ...root.children.flatMap(c => all(c, pred))];
 function stopButtons(view, topic) {

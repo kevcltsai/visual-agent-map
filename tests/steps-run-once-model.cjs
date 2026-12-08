@@ -274,7 +274,7 @@ test('map chat research completion line: default settings say (settings); the us
   assert.equal(await line({ mapChatFindImages: true, findVideos: true }, { imagesOff: true }), text('off', 'chat', 'on', 'settings'));
   assert.doesNotMatch(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/map-chat-conversation.ts'), 'utf8'), /withChatImages/, 'the chat no longer marks every research as asking for images');
 });
-test('research depth setting: every batch entry takes it; fast adds no charts, normal and deep follow the diagrams setting; a chat request depth wins for that batch', async () => {
+test('research depth: the setting is gone (an old saved value is ignored, every batch entry is normal); a chat request depth wins for that batch: fast adds no charts, normal and deep follow the diagrams setting', async () => {
   const seen = [];
   const reply = { summary: 'S', detail: 'D', visualReferences: [], suggestions: [] };
   const run = async (settings, request) => {
@@ -286,9 +286,13 @@ test('research depth setting: every batch entry takes it; fast adds no charts, n
     await until(() => h.view.plugin.expansionBatches.get(`multi-research:${MAP}`)?.status === 'completed');
     return seen.slice();
   };
-  assert.deepEqual(await run({ researchDepth: 'fast' }, {}), [['fast', false]]);
-  assert.deepEqual(await run({ researchDepth: 'normal' }, {}), [['normal', true]]);
-  assert.deepEqual(await run({ researchDepth: 'deep' }, {}), [['deep', true]]);
+  assert.equal('researchDepth' in DEFAULT_SETTINGS, false, 'no depth setting');
+  assert.deepEqual(await run({ researchDepth: 'fast' }, {}), [['normal', true]], 'an old saved fast is ignored');
+  assert.deepEqual(await run({ researchDepth: 'deep' }, {}), [['normal', true]], 'an old saved deep is ignored');
+  assert.deepEqual(await run({ addDiagramsAfterResearch: false }, {}), [['normal', false]], 'charts follow the diagrams setting');
+  assert.deepEqual(await run({}, { researchDepth: 'fast' }), [['fast', false]]);
+  assert.deepEqual(await run({}, { researchDepth: 'normal' }), [['normal', true]]);
+  assert.deepEqual(await run({}, { researchDepth: 'deep' }), [['deep', true]]);
   assert.deepEqual(await run({ researchDepth: 'fast' }, { researchDepth: 'deep' }), [['deep', true]]);
 });
 test('find images setting: aiModeOptions (topic chat, subtopic follow-up) gives on/off from the setting, never auto, for every research', () => {
@@ -297,17 +301,17 @@ test('find images setting: aiModeOptions (topic chat, subtopic follow-up) gives 
   assert.equal(aiModeOptions(false).visualMode, 'off');
   assert.equal(aiModeOptions().visualMode, 'on', 'the setting defaults to on');
 });
-test('quality group: All on / All off set find images, find videos, diagrams, reasoning, research depth and short research together; model, time limit, call limit and the book models stay', async () => {
+test('quality group: All on / All off set find images, find videos, diagrams, reasoning and short research together (no research depth); model, time limit, call limit and the book models stay', async () => {
   const { VisualAgentMapSettingTab } = load('main.ts', { obsidian });
   const kept = { cliModel: 'claude:sonnet', aiTaskTimeoutMinutes: 45, maxAutoCalls: 600, bookPlanModel: 'claude:p', bookWriteModel: 'claude:w', bookImageModel: 'claude:i', bookProofModel: 'claude:r' };
   const plugin = { settings: { ...DEFAULT_SETTINGS, ...kept }, saveSettings: async () => {}, rereadAllViews() {} };
   const tab = { plugin, updateKeepingFocus() {} };
-  const group = () => [plugin.settings.mapChatFindImages, plugin.settings.findVideos, plugin.settings.addDiagramsAfterResearch, plugin.settings.cliReasoning, plugin.settings.researchDepth, plugin.settings.autoShortResearch];
+  const group = () => [plugin.settings.mapChatFindImages, plugin.settings.findVideos, plugin.settings.addDiagramsAfterResearch, plugin.settings.cliReasoning, plugin.settings.autoShortResearch];
   await VisualAgentMapSettingTab.prototype.setQualityPreset.call(tab, false);
-  assert.deepEqual(group(), [false, false, false, 'low', 'fast', false]);
+  assert.deepEqual(group(), [false, false, false, 'low', false]);
   for (const key of Object.keys(kept)) assert.equal(plugin.settings[key], kept[key], `${key} unchanged by All off`);
   await VisualAgentMapSettingTab.prototype.setQualityPreset.call(tab, true);
-  assert.deepEqual(group(), [true, true, true, 'high', 'deep', true]);
+  assert.deepEqual(group(), [true, true, true, 'high', true]);
   for (const key of Object.keys(kept)) assert.equal(plugin.settings[key], kept[key], `${key} unchanged by All on`);
 });
 

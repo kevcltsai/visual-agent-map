@@ -263,7 +263,7 @@ const renderedCheckbox = () => {
     createEl(name, options) { const child = element(name); child.text = options?.text; child.type = options?.type; this.children.push(child); return child; },
     createSpan(options) { const child = element('span'); child.cls = options?.cls; this.children.push(child); return child; },
     setAttr(name, value) { this[name] = value; }, addClass(name) { this.cls = name; }, toggleClass() {}, setPointerCapture() {}, closest: () => null,
-    addEventListener(name, fn) { this.listeners.set(name, fn); }, removeEventListener(name) { this.listeners.delete(name); }
+    addEventListener(name, fn) { this.listeners.set(name, fn); }, removeEventListener(name) { this.listeners.delete(name); }, querySelector() { return null; }
   });
   const nodes = [support.node('a'), Object.assign(support.node('b'), { x: 400 })];
   const view = new View({ app: {} }, support.attachTopicRuns({ running: new Set(), activeTasks: new Map(), pendingSuggestions: new Map(), expansionBatches: new Map(), detailsShown: () => false, setOutlineActive() {} }));

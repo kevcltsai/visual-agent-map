@@ -81,7 +81,7 @@ integrationTest('map cards keep the generic map actions; no card exposes an AIM 
     createEl(name, options) { const child = makeElement(name, buttons); child.text = options?.text; this.children.push(child); if (name === 'button') buttons.push(child); return child; },
     createSpan(options) { const child = makeElement('span', buttons); child.text = options?.text; this.children.push(child); return child; },
     setAttr(name, value) { this[name] = value; }, addClass(name) { this.cls = name; }, setPointerCapture() {},
-    addEventListener() {}, removeEventListener() {}
+    addEventListener() {}, removeEventListener() {}, querySelector() { return null; }
   });
   const topic = node('topic');
   const render = doc => {
@@ -110,7 +110,7 @@ integrationTest('a topic waiting in a research batch shows a scheduled frame and
     createEl(name, options) { const child = element(name); child.text = options?.text; child.cls = options?.cls; this.children.push(child); return child; },
     createSpan(options) { const child = element('span'); child.text = options?.text; child.cls = options?.cls; this.children.push(child); return child; },
     setAttr(name, value) { this[name] = value; }, addClass(name) { this.cls = name; },
-    addEventListener() {}, removeEventListener() {}, setPointerCapture() {}
+    addEventListener() {}, removeEventListener() {}, querySelector() { return null; }, setPointerCapture() {}
   });
   const all = (root, predicate) => [...(predicate(root) ? [root] : []), ...root.children.flatMap(child => all(child, predicate))];
   const topic = node('waiting');
@@ -284,7 +284,7 @@ test('card shows a Format not met badge with the issues as tooltip', () => {
     createEl(name, options) { const child = element(name); child.text = options?.text; this.children.push(child); return child; },
     createSpan(options) { const child = element('span'); child.text = options?.text; child.cls = options?.cls; this.children.push(child); return child; },
     setAttr(name, value) { this[name] = value; }, addClass(name) { this.cls = name; },
-    addEventListener() {}, removeEventListener() {}, setPointerCapture() {}
+    addEventListener() {}, removeEventListener() {}, querySelector() { return null; }, setPointerCapture() {}
   });
   const find = (item, predicate) => predicate(item) ? item : item.children.map(child => find(child, predicate)).find(Boolean);
   const topic = node('topic');
@@ -1835,7 +1835,7 @@ test('ai-mode helpers: the stored map value is still sanitized; the options are 
   for (const removed of ['noteAiMode', 'researchModeOf', 'hasKnowledgeGapMarker', 'DEFAULT_MAP_AI_MODE']) assert.equal(mode[removed], undefined, `${removed} is gone`);
 });
 // ---- hypothesis-evidence (P2): hypothesis cards, the evidence panel and the evidence line ----
-const heNotes = (list) => new Map(list.map(([id, extra]) => [id, { title: id.toUpperCase(), summary: '', status: 'completed', ...extra }]));
+const heNotes = (list) => new Map(list.map(([id, extra]) => [id, { title: id.toUpperCase(), summary: '', prompt: '', sourcePaths: [], status: 'completed', ...extra }]));
 const heHyp = (strength, leaning) => ({ topicKind: 'hypothesis', ...(strength ? { hypothesisStrength: strength } : {}), ...(leaning ? { hypothesisLeaning: leaning } : {}) });
 // The shared DOM stand-in has a read-only textContent; labelCard writes it.
 const hePatch = el => { el.matches ??= () => false; Object.defineProperty(el, 'textContent', { configurable: true, get() { return this.text; }, set(v) { this.text = String(v); } }); el.appendChild = function (child) { return this.insertBefore(child, null); }; el.replaceWith = function (node) { const at = (node.remove(), this.parent.children.indexOf(this)); node.parent = this.parent; this.parent.children.splice(at, 1, node); }; el.after = function (node) { node.remove(); const at = this.parent.children.indexOf(this); this.parent.insertBefore(node, this.parent.children[at + 1] ?? null); }; const child = el.child; el.child = function (...args) { return hePatch(child.apply(this, args)); }; return el; };
@@ -4973,14 +4973,14 @@ const b17Header = ({ popout = false, collapsed = true, nodes = 1 } = {}) => {
   const header = dom.element('div');
   fx.view.contentEl = header;
   fx.view.renderHeaderActions(header);
-  const kind = b => ((b.cls ?? '').includes('vam-sources-button') ? 'sources' : (b.cls ?? '').includes('vam-book-button') ? 'book' : (b.cls ?? '').includes('vam-share-button') ? 'share' : (b.cls ?? '').includes('vam-run-all') ? 'run-all' : (b.cls ?? '').includes('vam-research-all') ? 'research-all' : b.dataset.icon);
+  const kind = b => ((b.cls ?? '').includes('vam-sources-button') ? 'sources' : (b.cls ?? '').includes('vam-book-button') ? 'book' : (b.cls ?? '').includes('vam-share-button') ? 'share' : (b.cls ?? '').includes('vam-run-all') ? 'run-all' : (b.cls ?? '').includes('vam-research-all-more') ? 'research-all-more' : (b.cls ?? '').includes('vam-research-all') ? 'research-all' : b.dataset.icon);
   const order = () => dom.findAll(header, c => c.tag === 'button').map(kind);
   const reader = () => dom.find(header, c => c.tag === 'button' && (c.cls ?? '').includes('vam-reader-toggle'));
   return { ...fx, calls, rightSplit, header, order, reader, layoutHandlers };
 };
 integrationTest('B17 header: data sources, search, undo, redo, book, share, run all, research all (owner 2026-12-03), ⋯, then the reader toggle; the canvas toolbar no longer has the sources button', () => {
   const fx = b17Header();
-  assert.deepEqual(fx.order(), ['sources', 'search', 'undo-2', 'redo-2', 'book', 'share', 'run-all', 'research-all', 'more-vertical', 'panel-right']);
+  assert.deepEqual(fx.order(), ['sources', 'search', 'undo-2', 'redo-2', 'book', 'share', 'run-all', 'research-all', 'research-all-more', 'more-vertical', 'panel-right']);
   const search = dom.find(fx.header, c => c.tag === 'button' && c.dataset.icon === 'search');
   assert.equal(search.attrs['aria-label'], 'Search this map');
   let searched = 0; fx.view.openMapSearch = () => searched++;
@@ -5015,12 +5015,12 @@ integrationTest('B17 narrow header: under 480px the pane gets is-header-narrow a
   width = 380; fx.view.onResize();
   assert.equal(fx.header.hasClass('is-header-narrow'), true, '380px is narrow');
   more.click(); const narrow = menus.at(-1);
-  assert.deepEqual(narrow.items.slice(0, 8).map(i => i.title), ['Data sources', 'Search this map', 'Redo', 'Picture book', 'Export or share map', 'Run all', 'Research all', 'Reader']);
+  assert.deepEqual(narrow.items.slice(0, 9).map(i => i.title), ['Data sources', 'Search this map', 'Redo', 'Picture book', 'Export or share map', 'Run all', 'Research all', 'Proofread all', 'Reader']);
   assert.equal(narrow.items[5].disabled, true, 'run all is greyed out like its button (no AI card)');
-  assert.equal(narrow.separators[0], 8, 'a separator after the moved tools');
+  assert.equal(narrow.separators[0], 9, 'a separator after the moved tools');
   assert.equal(narrow.items[2].disabled, true, 'redo is greyed out with nothing to redo');
-  assert.deepEqual(narrow.items.slice(8).map(i => i.title), wide, 'then the usual entries');
-  narrow.items[7].click(); assert.deepEqual(fx.calls, ['expand'], 'the reader entry folds the sidebar like the button');
+  assert.deepEqual(narrow.items.slice(9).map(i => i.title), wide, 'then the usual entries');
+  narrow.items[8].click(); assert.deepEqual(fx.calls, ['expand'], 'the reader entry folds the sidebar like the button');
   let searched = 0; fx.view.openMapSearch = () => searched++; narrow.items[1].click(); assert.equal(searched, 1);
   narrow.items[0].click(); assert.equal(fx.view.mapSourcesControl.mapSourcesOpen, true, 'the sources entry opens the panel');
   width = 0; fx.view.onResize(); assert.equal(fx.header.hasClass('is-header-narrow'), true, 'a hidden pane (width 0) keeps its state');

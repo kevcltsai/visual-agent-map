@@ -390,7 +390,7 @@ const renderedSpans = (setup) => {
     createEl(name, options) { const child = element(name); child.text = options?.text; this.children.push(child); return child; },
     createSpan(options) { const child = element('span'); child.cls = options?.cls; spans.push(child.cls); this.children.push(child); return child; },
     setAttr(name, value) { this[name] = value; }, addClass(name) { this.cls = name; }, toggleClass() {}, setPointerCapture() {},
-    addEventListener() {}, removeEventListener() {}
+    addEventListener() {}, removeEventListener() {}, querySelector() { return null; }
   });
   const topic = support.node('parent');
   const view = new View({ app: {} }, support.attachTopicRuns({ running: new Set(), activeTasks: new Map(), pendingSuggestions: new Map(), expansionBatches: new Map(), detailsShown: () => false, setOutlineActive() {} }));

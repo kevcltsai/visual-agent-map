@@ -70,7 +70,7 @@ export const BOOK_KIND_AUTHOR_RULES: Readonly<Record<CardKindRule, string>> = {
   "atlas-guide": [
     "Opening page of a picture atlas (this overrides every rule above where they differ, also what the brief, its points and its checklist ask a preface or a chapter page to list or explain): the text stands beside the cover picture and only has to make the reader want to go on.",
     "- 4 to 6 short paragraphs of one to three sentences each, at most 220 characters (字) or 140 words in all, whatever larger ceiling is given above: one concrete moment with people in it that holds the whole question (an imagined one is said to be imagined), told simply, up to the point where it gets uncomfortable.",
-    "- No ### heading, no list, table, callout, highlight or picture marker, no route through the sections, no definition of a concept, no mention of the sections or chapters, no source link in the running text.",
+    "- No ### heading, no list (except in the closing quote block, when one is asked for below), no table, callout, highlight or picture marker, no route through the sections, no definition of a concept, no mention of the sections or chapters, no source link in the running text.",
     "- The last paragraph is one bold sentence: the line of the scene that stays with the reader."
   ].join("\n")
 };

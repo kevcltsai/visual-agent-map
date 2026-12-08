@@ -71,6 +71,23 @@ export const CREDIT_LINE = /^(?:圖片|图片|資料|资料|數據|数据)?(?:�
 /** A caption under a diagram: the book writer's own (diagramCaption in core/book-pipeline/image-slots.ts), or a line wholly in brackets. */
 export const DIAGRAM_LINE = /^(?:示意圖｜|示意图｜|Diagram \| |（[^（）]*）$|\([^()]*\)$)/;
 
+/** Marks of an atlas in another language: what the original text says this heading or line is (see {@link markSources}). */
+const SOURCES_MARK = "data-eb-sources";
+const isSourcesHeading = (el: Element): boolean =>
+  el.hasAttribute(SOURCES_MARK) || SOURCES_HEADING.test((el.textContent ?? "").trim());
+export const isCreditLine = (el: Element): boolean =>
+  el.hasAttribute(SOURCES_MARK) || CREDIT_LINE.test((el.textContent ?? "").trim());
+/** A translation says "Sources" in its own words: its Sources headings and credit lines are found by their place in the original. */
+export function markSources(translated: HTMLElement, original: HTMLElement): void {
+  const from = Array.from(original.children);
+  if (from.length !== translated.children.length) return;
+  from.forEach((el, at) => {
+    const heading = /^H[1-6]$/.test(el.tagName);
+    if (heading ? isSourcesHeading(el) : el.tagName === "P" && isCreditLine(el))
+      translated.children[at].setAttribute(SOURCES_MARK, "");
+  });
+}
+
 export interface Fold {
   nodes: Element[];
   count: number;
@@ -85,7 +102,7 @@ export function foldSources(prose: HTMLElement): Fold[] {
   const level = (el: Element): number => (/^H[1-6]$/.test(el.tagName) ? Number(el.tagName[1]) : 0);
   for (const heading of Array.from(prose.children)) {
     const rank = level(heading);
-    if (!rank || heading.parentElement !== prose || !SOURCES_HEADING.test((heading.textContent ?? "").trim())) continue;
+    if (!rank || heading.parentElement !== prose || !isSourcesHeading(heading)) continue;
     const nodes: Element[] = [heading];
     for (let next = heading.nextElementSibling; next; next = next.nextElementSibling) {
       const nextRank = level(next);

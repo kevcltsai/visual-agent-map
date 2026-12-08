@@ -353,7 +353,7 @@ html:lang(ko) .eb-prose p { word-break: keep-all; }
 
 /* ---- 圖集 (atlas.ts): one scrolling page; every section has its own colours (--at-bg, --at-fg, taken from its picture) */
 html.at-page, html.at-page body { height: auto; overflow: visible; overscroll-behavior: auto; background: #15130d; }
-.at { font: 500 21px/1.95 var(--font-text); }
+.at { font: 500 calc(21px * var(--eb-scale))/1.95 var(--font-text); }
 .at :is(h1, h2, h3, p, figure, blockquote, ul, ol) { margin: 0; }
 .at :is(h1, h2, h3, .at-question) { font-weight: 400; line-height: 1.25; text-wrap: balance; }
 .at :is(h1, h2, h3, .at-question) > span { display: inline-block; word-break: keep-all; text-wrap: balance; }
@@ -377,7 +377,9 @@ html.at-page, html.at-page body { height: auto; overflow: visible; overscroll-be
 .at .at-text > * + h3.at-part { margin-top: 2em; }
 .at-text h3.at-part { font-size: clamp(30px, 3vw, 44px); line-height: 1.4; }
 .at-text p { text-wrap: pretty; }
-.at-text svg { display: block; max-width: 100%; height: auto; margin-inline: auto; }
+/* Charts, boxes, tables and code keep the note styles (.eb-prose), in the colours of their section. */
+.at-text { --text-normal: var(--at-fg); --text-muted: var(--at-fg); --text-faint: var(--at-fg); --background-primary: var(--at-bg); --background-secondary: transparent; --background-modifier-border: var(--at-fg); --eb-accent: var(--at-fg); }
+.at-block > svg { display: block; max-width: 100%; height: auto; margin-inline: auto; }
 .at-text p > strong:only-child { font-weight: 700; }
 .at .at-text > p.at-close { font-size: 1.3em; line-height: 1.75; margin-top: 2em; }
 .at-text mark { background: none; color: inherit; font-weight: 700; }
@@ -394,10 +396,11 @@ html.at-page, html.at-page body { height: auto; overflow: visible; overscroll-be
 .at-answers button[aria-pressed="true"] { background: var(--at-fg); color: var(--at-bg); border-color: var(--at-fg); }
 .at-contents, .at-sources { background: #15130d; color: #cfc8b5; padding: 12vh 6vw; }
 .at .at-contents ol { margin-top: 1.5em; padding-left: 1.6em; }
-.at-sources { font-size: 16px; line-height: 1.7; overflow-wrap: anywhere; }
+.at-sources { font-size: calc(16px * var(--eb-scale)); line-height: 1.7; overflow-wrap: anywhere; }
 .at .at-sources h2 { font-size: 40px; margin-bottom: 32px; }
 .at-sources details { border-top: 1px solid #4a463b; }
 .at-sources summary { cursor: pointer; padding: 14px 0; }
+.at-sources .vam-inspector-links { display: flex; flex-wrap: wrap; gap: 4px 20px; padding-bottom: 24px; }
 .at-sources details > :is(ul, ol) { padding: 0 0 24px 1.4em; }
 .at .at-sources > p { margin-top: 32px; }
 .at #vam-license-notice { position: static; max-width: none; margin-top: 16px; }
@@ -406,7 +409,12 @@ html.at-page, html.at-page body { height: auto; overflow: visible; overscroll-be
 .at-bar { position: absolute; top: 12px; right: 12px; z-index: 2; display: flex; align-items: center; background: #15130d; color: #cfc8b5; border: 1px solid #4a463b; font: 400 16px/1.4 var(--font-text); }
 .at-bar button { font: inherit; color: inherit; background: none; border: 0; min-width: 44px; min-height: 44px; padding: 0 14px; cursor: pointer; }
 .at-bar button[aria-disabled="true"] { opacity: 0.35; cursor: default; }
-.at:not(.at-paged) > .at-bar > :not(.at-mode) { display: none; }
+.at:not(.at-paged) > .at-bar > :is(.at-turn, .at-count) { display: none; }
+.at-bar { --background-primary: #15130d; --background-modifier-border: #4a463b; --eb-accent: currentColor; }
+.at-bar .vam-read-scale-menu { color: #cfc8b5; }
+.at-paged > .at-bar .vam-read-scale-menu { top: auto; bottom: calc(100% + 4px); }
+.at-bar .vam-read-scale { padding: 0; }
+.at-bar .vam-read-scale-item { width: 100%; text-align: left; }
 .at-paged > .at-bar { position: fixed; inset: auto 0 0; justify-content: center; border-width: 1px 0 0; }
 .at-count { min-width: 4em; text-align: center; }
 @media screen {
@@ -415,7 +423,7 @@ html.at-page, html.at-page body { height: auto; overflow: visible; overscroll-be
 }
 @media print { .at-bar { display: none; } }
 @media (max-width: 820px) {
-  .at { font-size: 18px; }
+  .at { font-size: calc(18px * var(--eb-scale)); }
   .at h1 { font-size: clamp(40px, 13vw, 60px); }
   .at :is(h2, h3) { font-size: clamp(34px, 10.5vw, 46px); }
   .at-text h3.at-part { font-size: 28px; }

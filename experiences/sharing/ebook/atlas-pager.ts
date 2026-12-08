@@ -4,7 +4,9 @@ import type { AtlasInput } from "./atlas";
 
 export interface AtlasPager {
   /** Takes over a newly drawn atlas (also after a language change, where the place is kept). */
-  attach: (page: HTMLElement, ui: EbookViewerUi) => void;
+  attach: (page: HTMLElement, ui: EbookViewerUi, tools: HTMLElement[]) => void;
+  /** Remembers the section on screen; called before the atlas is drawn again. */
+  keepPlace: () => void;
   /** Shows the section with this id. */
   goTo: (id: string) => void;
 }
@@ -41,7 +43,7 @@ export function createAtlasPager(options: {
 
   view.addEventListener("keydown", event => {
     if (!main || !paged || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    if ((event.target as Element | null)?.closest?.("select, input, textarea")) return;
+    if ((event.target as Element | null)?.closest?.("select, input, textarea, [role='menu']")) return;
     if (event.key === "ArrowRight") turn(at + 1);
     else if (event.key === "ArrowLeft") turn(at - 1);
   });
@@ -67,8 +69,10 @@ export function createAtlasPager(options: {
   );
 
   return {
-    attach(page, ui) {
+    keepPlace() {
       if (main && !paged) at = reading();
+    },
+    attach(page, ui, tools) {
       main = page;
       sections = Array.from(page.children).filter((el): el is HTMLElement => el.tagName === "SECTION");
       const bar = make("nav", "at-bar");
@@ -90,7 +94,7 @@ export function createAtlasPager(options: {
         draw();
         place();
       });
-      bar.append(previous, count, next, mode);
+      bar.append(previous, count, next, mode, ...tools);
       page.prepend(bar);
       draw = () => {
         page.classList.toggle("at-paged", paged);

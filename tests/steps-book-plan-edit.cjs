@@ -351,7 +351,7 @@ test('P3 a light card with one point is written into the Prompt by a plan edit a
   }
 });
 
-test('plan edit step: with atlas the prompt has no route / how-to-read preface line, with the atlas rule in its place and nothing else changed; without atlas it is the template as it was', () => {
+test('plan edit step: with atlas the prompt has no route / how-to-read preface line, with the atlas rule in its place and the checklist rule of an atlas card, and nothing else changed; without atlas it is the template as it was', () => {
   const plainPrompt = step.planEditStep.render(request());
   const atlasPrompt = step.planEditStep.render({ ...request(), atlas: true });
   assert.equal(step.planEditStep.render({ ...request(), atlas: false }), plainPrompt, 'atlas false = no atlas');
@@ -363,6 +363,10 @@ test('plan edit step: with atlas the prompt has no route / how-to-read preface l
   const atlasRule = atlasLines.filter(l => /picture atlas \(圖集\)/.test(l));
   assert.equal(atlasRule.length, 1);
   assert.match(atlasRule[0], /Do not add a route/);
-  assert.deepEqual(atlasLines.filter(l => l !== atlasRule[0]), plainLines.filter(l => !prefaceLine(l)), 'every other line is byte-identical');
+  const checklistLine = line => /you must also return the full replacement checklist/.test(line);
+  assert.match(plainLines.find(checklistLine), /2 to 8 items.*earlier ideas/);
+  assert.match(atlasLines.find(checklistLine), /1 to 3 items.*none about the earlier ideas or the closing paragraph/);
+  assert.ok(!/2 to 8 items|lead to "Z"/.test(atlasPrompt), 'an atlas card gets no earlier-ideas item');
+  assert.deepEqual(atlasLines.filter(l => l !== atlasRule[0] && !checklistLine(l)), plainLines.filter(l => !prefaceLine(l) && !checklistLine(l)), 'every other line is byte-identical');
   assert.ok(!/picture atlas/.test(plainPrompt));
 });

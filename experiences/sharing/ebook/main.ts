@@ -23,6 +23,7 @@ import {
   formatChapterNumber,
   dropRepeatedSources,
   groupLeads,
+  markSources,
   readerBookKind,
   sameAsTitle,
   shrunkPictureWidth,
@@ -425,6 +426,11 @@ export function startEbook(doc: Document): void {
     const uiAny = ui as unknown as ShareViewerUi;
     if (shown.compact) fillTranslatedDetail(doc, el, shown.detailHtml, shown.compact, assets, uiAny);
     else fillDetail(doc, el, shown.detailHtml, assets, uiAny);
+    if (bookKind === "atlas" && shown !== node && isText(node.detailHtml)) {
+      const original = make("div");
+      fillDetail(doc, original, node.detailHtml, assets, uiAny);
+      markSources(el, original);
+    }
     fixNodeLinks(el);
     // The shared note renderer loads pictures lazily; in a paged book a picture that arrives when its page comes near
     // re-flows every page after it, so the page number jumps while the reader turns pages. Load them all at once.
@@ -524,6 +530,7 @@ export function startEbook(doc: Document): void {
       imageOf,
       prose: node =>
         renderProse(node, textOf(node).title, tree.chapters.includes(node) ? chapterNumber(node) : null, true),
+      links: node => linkRow(doc, node.links, ui),
       closing
     });
     if (multilingual) {
@@ -547,8 +554,10 @@ export function startEbook(doc: Document): void {
       });
       page.prepend(select);
     }
+    atlasPager.keepPlace();
     app.replaceChildren(page);
-    atlasPager.attach(page, ui);
+    scaleControl.relabel(ui as unknown as ShareViewerUi);
+    atlasPager.attach(page, ui, [scaleControl.button, scaleControl.menu]);
   }
   if (bookKind === "atlas") {
     showAtlas();
@@ -558,6 +567,14 @@ export function startEbook(doc: Document): void {
     };
     show();
     view.addEventListener("hashchange", show);
+    // A link to the place the address already names changes nothing in the address, so the click itself goes there.
+    app.addEventListener("click", event => {
+      const link = (event.target as Element | null)?.closest?.('a[href^="#"]');
+      if (link && link.getAttribute("href") === view.location.hash) show();
+    });
+    view.addEventListener("beforeprint", () => {
+      for (const fold of Array.from(app.querySelectorAll("details"))) fold.open = true;
+    });
     return;
   }
 

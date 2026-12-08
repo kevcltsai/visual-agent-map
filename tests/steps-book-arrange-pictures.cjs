@@ -23,8 +23,9 @@ test('arrange parse: the line is one plain line (no marker brackets, markup or l
   assert.equal(many.dropped, 3);
 });
 
-test('arrange parse: a reply that is not JSON, has no list or no usable picture throws', () => {
-  for (const raw of ['no json', '{"pictures":"x"}', reply([]), reply([{ n: 99, shows: 'x' }])]) assert.throws(() => arrange.arrangePicturesStep.parse(raw, request));
+test('arrange parse: a reply that is not JSON, has no list or only unusable entries throws; an empty list is the answer that no picture fits', () => {
+  for (const raw of ['no json', '{"pictures":"x"}', reply([{ n: 99, shows: 'x' }])]) assert.throws(() => arrange.arrangePicturesStep.parse(raw, request));
+  assert.equal(arrange.arrangePicturesStep.parse(reply([]), request).pictures.length, 0);
   assert.equal(arrange.arrangePicturesStep.parse('Here: ' + reply([{ n: 1, shows: 'ok' }]) + ' done', request).pictures.length, 1);
 });
 

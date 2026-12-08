@@ -247,15 +247,24 @@ test('atlas: an author retry in the same run reuses the reservation: one search,
   assert.equal(worksIn((await r.note(1)).detail).length, 5);
 });
 
-test('atlas: a sheet that fails (throws) or a model that keeps none while 5 were found: the chapter keeps the plan order with each file\'s own description and the run goes on', async () => {
-  for (const [name, over, result] of [['sheet', { sheet: async () => { throw new Error('canvas'); } }, 'sheet_failed'], ['kept none', { arrange: async () => ({ pictures: [], dropped: 0 }) }, 'kept_few'], ['arrange throws', { arrange: async () => { throw new Error('model'); } }, 'sheet_failed']]) {
+test('atlas: a sheet or a model that fails (throws) while 5 were found: the chapter keeps the first picture of the plan (one a section) with the file\'s own description and the run goes on', async () => {
+  for (const [name, over, result] of [['sheet', { sheet: async () => { throw new Error('canvas'); } }, 'sheet_failed'], ['arrange throws', { arrange: async () => { throw new Error('model'); } }, 'sheet_failed']]) {
     const r = await atlasRig({ wants: { ChapA: [1, 2, 3, 4, 5], ChapB: [] }, ...over });
     await run(r);
-    assert.deepEqual(worksIn((await r.note(1)).detail), [1, 2, 3, 4, 5], name);
-    assert.deepEqual(plain(parseImageSlots((await r.note(1)).prompt).map(s => s.explains)), [1, 2, 3, 4, 5].map(n => `Caption ${n}`), name);
+    assert.deepEqual(worksIn((await r.note(1)).detail), [1], name);
+    assert.deepEqual(plain(parseImageSlots((await r.note(1)).prompt).map(s => s.explains)), ['Caption 1'], name);
     assert.ok(r.stat.logs.some(l => /atlas_arranged/.test(l) && l.includes(result)), `${name}: ${result}`);
     assert.notEqual(stageOf(r.raw(1)), 'pending');
   }
+});
+
+test('atlas: a model that looked and found no picture that fits: none is placed, the pictures go back to the book, and the chapter is written as an illustrated one with the notice', async () => {
+  const r = await atlasRig({ wants: { ChapA: [1, 2, 3, 4, 5], ChapB: [] }, arrange: async () => ({ pictures: [], dropped: 0 }) });
+  await run(r);
+  assert.deepEqual(worksIn((await r.note(1)).detail), []);
+  assert.ok(r.stat.logs.some(l => /atlas_arranged/.test(l) && l.includes('none_fit')), 'none_fit');
+  assert.equal(r.inputs.find(i => i.nodeId === r.nodes[1].id).kind, undefined, 'asked as an illustrated chapter');
+  assert.match(await issueOf(r, 1), /images:/);
 });
 
 test('atlas: pictures the model leaves out are neither placed nor reported missing, and the Prompt lists only the kept ones, numbered 1..n', async () => {

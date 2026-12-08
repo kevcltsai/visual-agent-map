@@ -7183,7 +7183,11 @@ export class BookPipelineRuns {
             )
           );
           const list: Kept[] = arranged.pictures.map(one => ({ ...shown[one.n - 1].pick, shows: one.shows }));
-          if (list.length < fewest) why = "kept_few";
+          if (!arranged.pictures.length) {
+            // Every picture was looked at and none fits: none is used, and the chapter is written as an illustrated one.
+            why = "none_fit";
+            kept = [];
+          } else if (list.length < fewest) why = "kept_few";
           else {
             kept = list;
             looked = true;
@@ -7196,6 +7200,8 @@ export class BookPipelineRuns {
         }
       }
     }
+    // The fallback keeps the plan's order, and no more pictures than the chapter may have.
+    if (describe) kept = kept.slice(0, keepMax);
     // The pictures not kept go back to the book.
     const keptKeys = new Set(kept.map(keyOf));
     const keptWorks = new Set(kept.flatMap(pick => (pick.work ? [pick.work] : [])));
@@ -7216,7 +7222,7 @@ export class BookPipelineRuns {
         .slice(0, 200);
     const inOrder = /^zh/i.test(language) ? "依序" : "in the given order";
     // Too few to arrange: the chapter is written and checked as an illustrated chapter (the pictures found, in the plan's order).
-    held.plain = why === "few_found";
+    held.plain = why === "few_found" || why === "none_fit";
     // Too few pictures: the owner's whole image plan stays (every slot, its own number and line); a slot without a picture shows the same notice as in an illustrated book.
     if (held.plain) {
       held.slots = [...slots];
@@ -7233,7 +7239,7 @@ export class BookPipelineRuns {
       ]);
       if (looked) held.lookedFit.add(`${index}|${pick.item.candidate.imageUrl}`);
     });
-    log(why || "ok", { found: picks.length, kept: held.plain ? picks.length : kept.length });
+    log(why || "ok", { found: picks.length, kept: why === "few_found" ? picks.length : kept.length });
     return { atlas: held };
   }
 

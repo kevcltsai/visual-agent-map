@@ -130,11 +130,16 @@ export const shown = (card: PlanEditCard): Rec => ({
   ...(card.pointsRange ? { pointsRange: `${card.pointsRange.min} to ${card.pointsRange.max}` } : {}),
   ...(card.locked ? { locked: true } : {})
 });
-/** The preface rule of an atlas in place of the four parts (question, concepts, route, how to read), as in its card plan. */
-const ATLAS_TEMPLATE = template.replace(
-  /^- The preface \(role intro\) covers .*$/m,
-  "- This book is a picture atlas (圖集): the preface and each chapter page is one concrete scene beside its cover picture that holds the question, and each other card thinks one idea through. Do not add a route, a list of chapters or sections, definitions or how to read the book to any card, and add no points or checklist items beyond its one idea."
-);
+/** An atlas in place of the preface's four parts, and of the checklist items its cards are told not to have (as in its card plan). */
+const ATLAS_TEMPLATE = template
+  .replace(
+    /^- The preface \(role intro\) covers .*$/m,
+    "- This book is a picture atlas (圖集): the preface and each chapter page is one concrete scene beside its cover picture that holds the question, and each other card thinks one idea through. Do not add a route, a list of chapters or sections, definitions or how to read the book to any card, and add no points or checklist items beyond its one idea."
+  )
+  .replace(
+    /2 to 8 items, the same rules as the card briefs follow \(structure or fact only, each checkable by quoting the chapter's text;.*?\)\. A checklist returned/,
+    "1 to 3 items (structure or fact only, each checkable by quoting the chapter's text), only about the card's one scene or idea: none about the earlier ideas or the closing paragraph. A checklist returned"
+  );
 const render = (request: PlanEditRequest): string =>
   renderTemplate(request.atlas ? ATLAS_TEMPLATE : template, {
     pointsList: request.cards.some(card => card.pointsRange)

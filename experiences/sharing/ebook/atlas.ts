@@ -2,7 +2,7 @@
 // whole screen, and every source is on the last page. Called by main.ts, which renders the note bodies.
 import type { EbookNode } from "../share-ebook-format";
 import type { EbookViewerUi } from "../share-ebook-text";
-import { CREDIT_LINE, type BookTree, type Fold } from "./book";
+import { isCreditLine, type BookTree, type Fold } from "./book";
 
 export interface AtlasProse {
   el: HTMLElement;
@@ -17,7 +17,9 @@ export interface AtlasInput {
   summaryOf: (node: EbookNode) => string;
   imageOf: (node: EbookNode | null | undefined) => string | null;
   prose: (node: EbookNode) => AtlasProse | null;
-  /** What closes the last page: the language picker (if any), the VAM line, the date and the licence. */
+  /** The links the owner attached to the card, for the last page. */
+  links: (node: EbookNode) => HTMLElement | null;
+  /** What closes the last page: the VAM line, the translation note and the licence. */
   closing: HTMLElement[];
 }
 
@@ -66,6 +68,11 @@ export function atlasTone(data: ArrayLike<number>): AtlasTone {
     : { bg: `hsl(${hue} ${Math.round(36 * strength)}% 82%)`, fg: `hsl(${hue} ${Math.round(35 * strength)}% 13%)` };
 }
 
+/** A paragraph that is a picture with its caption and credit lines (the picture may be a link to its page), not running text with a picture in it. */
+const isPicture = (el: Element): boolean =>
+  el.matches("figure, .vam-picture-paragraph") ||
+  (el.tagName === "P" && !!el.firstElementChild?.matches("a") && !!el.firstElementChild.querySelector("img"));
+
 /** Cuts a note body into parts: a heading starts one, and so does a picture when the part already has one. */
 function partsOf(prose: HTMLElement): Part[] {
   const parts: Part[] = [{ picture: null, heading: null, body: [] }];
@@ -88,7 +95,7 @@ function partsOf(prose: HTMLElement): Part[] {
       last().picture = image;
     }
     // A picture paragraph holds only the picture, its caption and its credit (those are on the last page); other text stays.
-    if (images.length && !el.matches("figure, .vam-picture-paragraph")) {
+    if (images.length && !isPicture(el)) {
       for (const image of images) image.remove();
       if ((el.textContent ?? "").trim()) last().body.push(el);
     }
@@ -112,7 +119,7 @@ export function renderAtlas(input: AtlasInput): HTMLElement {
   };
   /** A large line that breaks after its own punctuation first, then between words, never inside one. */
   const phrased = (el: HTMLElement, text: string): HTMLElement => {
-    for (const phrase of text.trim().match(/[^，：；？！]+[，：；？！]*[」』）]*/g) ?? [text]) {
+    for (const phrase of text.trim().match(/[^，：；？！]*(?:[，：；？！]+[」』）]*)+|[^，：；？！]+$/g) ?? [text]) {
       const span = make("span");
       wordsOf(phrase).forEach((word, at) => {
         if (at && !/^[，：；？！。、」』）]/.test(word)) span.append(make("wbr"));
@@ -135,6 +142,7 @@ export function renderAtlas(input: AtlasInput): HTMLElement {
   /** Reads a small copy of the picture. A web picture is asked for again in a way that allows reading; when its server refuses, the plain colours stay. */
   const readTone = (section: HTMLElement, src: string): void => {
     const probe = make("img");
+    probe.referrerPolicy = "no-referrer";
     if (!src.startsWith("data:")) probe.crossOrigin = "anonymous";
     probe.addEventListener("load", () => {
       const canvas = make("canvas");
@@ -158,6 +166,7 @@ export function renderAtlas(input: AtlasInput): HTMLElement {
       const figure = make("figure");
       const image = make("img");
       image.alt = alt;
+      image.referrerPolicy = "no-referrer";
       const shape = (): void => {
         const ratio = image.naturalWidth / image.naturalHeight;
         if (ratio) section.dataset.atShape = ratio > 2.1 ? "top" : ratio > 1.1 ? "wide" : "half";
@@ -235,78 +244,157 @@ export function renderAtlas(input: AtlasInput): HTMLElement {
     inner.append(was, row, now);
   };
 
-  const sources: { title: string; folds: Fold[]; extra: HTMLElement[] }[] = [];
-  /**
-   * Takes the sources out of the running text. The credit of every picture goes to the last page, unless the Sources list already has an
-   * entry for that picture. A footnote number goes, a linked phrase stays as words, and a link the Sources list lacks is added to it.
-   */
-  const unlink = (prose: AtlasProse, title: string): void => {
-    const listed = new Map<string, string>();
-    for (const link of prose.folds.flatMap(fold =>
-      fold.nodes.flatMap(node => Array.from(node.querySelectorAll("a")))
-    )) {
-      const href = link.getAttribute("href") ?? "";
-      listed.set(href, `${listed.get(href) ?? ""} ${(link.closest("li, p") ?? link).textContent ?? ""}`);
+  const sources: { title: string; folds: Fold[]; extra: HTMLElement[]; links: HTMLElement | null }[] = [];
+  const textOf = (nodes: readonly Node[]): string =>
+    nodes
+      .map(node => node.textContent ?? "")
+      .join("")
+      .replace(/\s+/g, " ")
+      .trim();
+  const linksIn = (nodes: readonly Node[]): string[] =>
+    nodes.flatMap(node => {
+      const item = make("div");
+      item.append(node.cloneNode(true));
+      return Array.from(item.querySelectorAll("a")).map(link => link.getAttribute("href") ?? "");
+    });
+  /** The caption and credit lines of each picture of a paragraph: what follows the picture, up to the next one. */
+  const linesOf = (el: Element): { image: HTMLImageElement; lines: Node[][] }[] => {
+    const images = Array.from(el.querySelectorAll("img"));
+    if (el.tagName === "FIGURE")
+      return [{ image: images[0], lines: Array.from(el.querySelectorAll("figcaption"), one => [one]) }];
+    const own = images.map(image => ({ image, lines: Array.of<Node[]>([]) }));
+    const whole = isPicture(el);
+    let at = 0;
+    for (const node of Array.from(el.childNodes)) {
+      const inside = images.findIndex(image => node.contains(image));
+      const lines = own[at].lines;
+      if (inside >= 0) at = inside;
+      else if (node.nodeName === "BR") lines.push([]);
+      else if (node.nodeType === 1 && (node as Element).matches(".vam-image-source")) lines.push([node], []);
+      else if (whole) lines[lines.length - 1].push(node);
     }
-    const extra: HTMLElement[] = [];
-    const hrefs = (from: readonly Element[]): string[] =>
-      from.flatMap(el => Array.from(el.querySelectorAll("a"))).map(link => link.getAttribute("href") ?? "");
+    return own;
+  };
+  /** Moves what is written under the pictures to the last page: into the picture's own entry of the Sources list, or a new entry. */
+  const moveCredits = (prose: AtlasProse, extra: HTMLElement[]): void => {
+    const entries = prose.folds.flatMap(fold => fold.nodes.flatMap(node => Array.from(node.querySelectorAll("li"))));
     for (const el of Array.from(prose.el.querySelectorAll("p, figure"))) {
-      const images = Array.from(el.querySelectorAll("img"));
-      if (!images.length || (el.tagName === "P" && el.closest("figure"))) continue;
-      const alts = images.map(image => image.alt.trim()).filter(Boolean);
-      const credit: Element[] = [el];
-      for (let next = el.nextElementSibling; next?.tagName === "P" && !next.querySelector("img");) {
-        if (!CREDIT_LINE.test((next.textContent ?? "").trim())) break;
-        credit.push(next);
-        next = next.nextElementSibling;
+      if (!el.querySelector("img") || (el.tagName === "P" && el.closest("figure"))) continue;
+      const pictures = linesOf(el);
+      for (
+        let next = el.nextElementSibling;
+        next?.tagName === "P" && isCreditLine(next) && !next.querySelector("img");
+      ) {
+        const after = next.nextElementSibling;
+        pictures[pictures.length - 1].lines.push(Array.from(next.childNodes));
+        next.remove();
+        next = after;
       }
-      const own = hrefs(credit);
-      const known =
-        own.length > 0 && own.every(href => alts.length > 0 && alts.some(alt => listed.get(href)?.includes(alt)));
-      if (!known && credit.some(one => (one.textContent ?? "").trim())) {
-        const item = make("li", undefined, alts.join(" · "));
-        for (const one of credit) {
-          const line = make("div");
-          line.append(...Array.from(one.cloneNode(true).childNodes));
-          for (const gone of Array.from(line.querySelectorAll("img, br"))) gone.replaceWith(" ");
-          if ((line.textContent ?? "").trim()) item.append(line);
+      for (const { image, lines } of pictures) {
+        const alt = image.alt.trim();
+        const said = lines.filter(line => textOf(line));
+        if (!said.length) continue;
+        const own = said.flatMap(linksIn);
+        const entry = entries.find(
+          item =>
+            alt && textOf([item]).includes(alt) && (!own.length || own.some(href => linksIn([item]).includes(href)))
+        );
+        const item = entry ?? make("li", undefined, alt);
+        for (const line of said) {
+          const links = linksIn(line);
+          const there = entry && links.length > 0 && links.every(href => linksIn([entry]).includes(href));
+          if (there || textOf([item]).includes(textOf(line))) continue;
+          const row = make("div");
+          row.append(...line.map(node => node.cloneNode(true)));
+          item.append(row);
         }
-        extra.push(item);
+        if (!entry) extra.push(item);
       }
-      for (const href of own) if (!listed.has(href)) listed.set(href, "");
-      for (const one of credit.slice(1)) one.remove();
       for (const line of Array.from(el.querySelectorAll(".vam-image-source"))) line.remove();
     }
-    for (const link of Array.from(prose.el.querySelectorAll("a"))) {
+    // A source line under a chart or a table, or on its own.
+    for (const el of Array.from(prose.el.querySelectorAll("p"))) {
+      if (el.querySelector("img") || !isCreditLine(el)) continue;
+      const item = make("li");
+      item.append(...Array.from(el.childNodes));
+      extra.push(item);
+      el.remove();
+    }
+  };
+  /** Takes away "(source: X, Y)" around this link, when it holds nothing else. */
+  const dropBracket = (link: Element): void => {
+    const before = link.previousSibling;
+    const open = /[（(]\s*(?:資料|资料)?(?:來源|来源|出處|出处|sources?)\s*[:：]\s*$/i;
+    if (before?.nodeType !== 3 || !open.test(before.textContent ?? "")) return;
+    const inside: ChildNode[] = [link];
+    let next = link.nextSibling;
+    for (; next; next = next.nextSibling) {
+      const text = next.textContent ?? "";
+      if (next.nodeType === 3 && /^[\s、,，;；]*[)）]/.test(text)) break;
+      if (next.nodeName !== "A" && !/^[\s、,，;；]*$/.test(text)) return;
+      inside.push(next);
+    }
+    if (!next) return;
+    before.textContent = (before.textContent ?? "").replace(open, "");
+    next.textContent = (next.textContent ?? "").replace(/^[\s、,，;；]*[)）]/, "");
+    for (const node of inside) node.remove();
+  };
+  /**
+   * Takes the sources out of the running text to the last page: picture credits, source lines and source links. A footnote number goes, a
+   * linked phrase stays as words, and a link the Sources list lacks is added to it.
+   */
+  const unlink = (prose: AtlasProse, extra: HTMLElement[]): void => {
+    moveCredits(prose, extra);
+    const listed = new Set([...prose.folds.flatMap(fold => linksIn(fold.nodes)), ...linksIn(extra)]);
+    const links = Array.from(prose.el.querySelectorAll("a")).filter(
+      link => /^https?:/i.test(link.getAttribute("href") ?? "") && !link.querySelector("img")
+    );
+    for (const link of links) {
       const href = link.getAttribute("href") ?? "";
-      if (!/^https?:/i.test(href) || link.closest("p, figure")?.querySelector("img")) continue;
-      if (!listed.has(href)) {
-        listed.set(href, "");
+      const words = (link.textContent ?? "").trim();
+      // (Written without two opening brackets in a row: the export's private-link check reads this program too.)
+      const number = /^(?:\(|\[)?\d+[\])]?$/.test(words);
+      if (!listed.has(href) && !(link.closest("p, figure") && isPicture(link.closest("p, figure") as Element))) {
+        listed.add(href);
         const item = make("li");
-        const copy = make("a", undefined, href);
+        const copy = make("a", undefined, number || !words ? href : words);
         copy.href = href;
         copy.target = "_blank";
         copy.rel = "noopener noreferrer";
         item.append(copy);
         extra.push(item);
       }
-      // (Written without two opening brackets in a row: the export's private-link check reads this program too.)
+    }
+    for (const link of links) if (prose.el.contains(link)) dropBracket(link);
+    for (const link of links) {
+      if (!prose.el.contains(link)) continue;
       if (/^(?:\(|\[)?\d+[\])]?$/.test((link.textContent ?? "").trim())) (link.closest("sup") ?? link).remove();
       else link.replaceWith(...Array.from(link.childNodes));
     }
-    if (prose.folds.length || extra.length) sources.push({ title, folds: prose.folds, extra });
   };
+
+  /** A chart, a box, a table or code keeps the note styles. */
+  const blocks = (body: readonly Element[]): Element[] =>
+    body.map(el => {
+      if (/^(?:P|UL|OL|BLOCKQUOTE|H[1-6])$/.test(el.tagName)) return el;
+      const block = make("div", "at-block eb-prose");
+      block.append(el);
+      return block;
+    });
 
   /** One card: its sections, then its question. Returns the choice a chapter page asks. */
   const card = (node: EbookNode, level: "h1" | "h2" | "h3", guide: boolean): Choice | null => {
     const title = input.titleOf(node);
     const cover = input.imageOf(node);
     const prose = input.prose(node);
-    if (prose) unlink(prose, title);
+    const extra: HTMLElement[] = [];
+    if (prose) unlink(prose, extra);
+    const links = input.links(node);
+    if (prose?.folds.length || extra.length || links) sources.push({ title, folds: prose?.folds ?? [], extra, links });
     let asked: Element | null = null;
     const end = prose?.el.lastElementChild;
-    if (end?.tagName === "BLOCKQUOTE") {
+    // The closing quote is the card's question when it asks one; any other quotation stays in the text.
+    if (end?.tagName === "BLOCKQUOTE" && /[?？]/.test(end.textContent ?? "")) {
       asked = end;
       end.remove();
     }
@@ -327,8 +415,8 @@ export function renderAtlas(input: AtlasInput): HTMLElement {
     );
     section.id = node.id;
     text.append(phrased(make(level), title));
-    if (single) for (const part of parts) text.append(...part.body);
-    else if (opens) text.append(...(parts.shift()?.body ?? []));
+    if (single) for (const part of parts) text.append(...blocks(part.body));
+    else if (opens) text.append(...blocks(parts.shift()?.body ?? []));
     else if (input.summaryOf(node)) text.append(make("p", undefined, input.summaryOf(node)));
     let last = section;
     let bare: HTMLElement | null = null;
@@ -341,7 +429,7 @@ export function renderAtlas(input: AtlasInput): HTMLElement {
       bare = part.picture ? null : into;
       if (part.heading)
         into.append(phrased(make(level === "h1" ? "h2" : "h3", "at-part"), part.heading.textContent ?? ""));
-      into.append(...part.body);
+      into.append(...blocks(part.body));
       last = into.parentElement as HTMLElement;
     }
     if (!asked) return null;
@@ -400,7 +488,7 @@ export function renderAtlas(input: AtlasInput): HTMLElement {
 
   const end = make("section", "at-sources");
   if (sources.length) end.append(make("h2", undefined, ui.notesAndSources));
-  for (const { title, folds, extra } of sources) {
+  for (const { title, folds, extra, links } of sources) {
     const details = make("details");
     details.append(make("summary", undefined, title));
     for (const fold of folds) details.append(...fold.nodes.filter(node => !/^H[1-6]$/.test(node.tagName)));
@@ -409,6 +497,7 @@ export function renderAtlas(input: AtlasInput): HTMLElement {
       list.append(...extra);
       details.append(list);
     }
+    if (links) details.append(links);
     end.append(details);
   }
   end.append(...input.closing);

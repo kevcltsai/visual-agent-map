@@ -65,7 +65,9 @@ export function treeCardsOf(
 export function baselineOf(cards: readonly TreeCard[]): Map<string, string[]> {
   const byId = new Map(cards.map(card => [card.id, card]));
   return new Map(
-    cards.filter(card => card.researched && card.basisIds.length && !card.alignedTo).map(card => [card.id, currentAlignment(card, byId)])
+    cards
+      .filter(card => card.researched && card.basisIds.length && !card.alignedTo)
+      .map(card => [card.id, currentAlignment(card, byId)])
   );
 }
 
@@ -144,8 +146,19 @@ export function families(cards: readonly TreeCard[], scope?: ReadonlySet<string>
     });
   }
   const heads = new Set(all.map(family => family.head));
-  const waits = new Map(all.map(family => [family.head, new Set(family.members.slice(1).map(member => member.id).filter(id => heads.has(id) && id !== family.head))]));
-  const written = (family: Family): string[] => family.members.filter(member => !member.readonly).map(member => member.id);
+  const waits = new Map(
+    all.map(family => [
+      family.head,
+      new Set(
+        family.members
+          .slice(1)
+          .map(member => member.id)
+          .filter(id => heads.has(id) && id !== family.head)
+      )
+    ])
+  );
+  const written = (family: Family): string[] =>
+    family.members.filter(member => !member.readonly).map(member => member.id);
   const waves: Family[][] = [];
   const done = new Set<string>();
   let left = all;

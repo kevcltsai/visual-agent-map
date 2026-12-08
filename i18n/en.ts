@@ -4321,9 +4321,9 @@ export const en = {
   "ui.tree_proof_title_stopped_0": "Stopped: {0} cards changed so far",
   "ui.tree_proof_title_stopped_none": "Stopped: no card changed yet",
   "ui.tree_proof_answer_changed": "The answer changed",
-  "ui.tree_proof_open_card_0": "Find \"{0}\" on the map",
-  "ui.tree_proof_outdated_0": "\"{0}\" is locked, so it was not changed and may be out of date.",
-  "ui.tree_proof_not_changed_0_1": "\"{0}\" not changed: {1}",
+  "ui.tree_proof_open_card_0": 'Find "{0}" on the map',
+  "ui.tree_proof_outdated_0": '"{0}" is locked, so it was not changed and may be out of date.',
+  "ui.tree_proof_not_changed_0_1": '"{0}" not changed: {1}',
   "ui.tree_proof_not_changed_readonly": "it can only be read, not changed",
   "ui.tree_proof_not_changed_locked": "it is locked",
   "ui.tree_proof_not_changed_calc": "the calculation does not add up",
@@ -4332,13 +4332,14 @@ export const en = {
   "ui.tree_proof_not_changed_edited": "you changed it just now, so your version stays",
   "ui.tree_proof_not_changed_backup": "the backup could not be saved",
   "ui.tree_proof_not_changed_failed": "the write did not go through",
-  "ui.tree_proof_skipped_0_1": "Not proofread: \"{0}\" ({1})",
+  "ui.tree_proof_skipped_0_1": 'Not proofread: "{0}" ({1})',
   "ui.tree_proof_skipped_busy": "it is being researched",
   "ui.tree_proof_skipped_not_researched": "it is not researched yet",
   "ui.tree_proof_skipped_gone": "the card is gone",
   "ui.tree_proof_skipped_too_long": "too long",
   "ui.tree_proof_skipped_failed": "timed out or the reply was not usable",
-  "ui.tree_proof_missing_0_1": "\"{0}\" mentions \"{1}\", but no card below covers it. To see it in detail, add a card yourself.",
+  "ui.tree_proof_missing_0_1":
+    '"{0}" mentions "{1}", but no card below covers it. To see it in detail, add a card yourself.',
   "ui.tree_proof_undone": "All undone.",
   "ui.tree_proof_undone_kept_0": "Undone. These cards were changed since, so they stay: {0}",
   "ui.tree_proof_undo_failed": "The undo did not work.",
@@ -4355,7 +4356,8 @@ export const en = {
   "ui.tree_proof_tag_checking": "Proofreading",
   "ui.tree_proof_tag_checked": "Proofread",
   "ui.tree_proof_tag_outdated": "May be out of date",
-  "ui.research_all_use_proof": "Every card of these trees is already researched. Use \"Proofread all\" to check them against each other."
+  "ui.research_all_use_proof":
+    'Every card of these trees is already researched. Use "Proofread all" to check them against each other.'
 } as const;
 
 export type TranslationKey = keyof typeof en;

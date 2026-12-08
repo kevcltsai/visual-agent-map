@@ -1930,7 +1930,11 @@ export class Repository {
         return content;
       }
       const stored = readAlignedTo(frontmatter(content)[ALIGNED_TO_KEY]).alignedTo;
-      if (alignedTo.length ? stored?.length === alignedTo.length && stored.every((item, i) => item === alignedTo[i]) : stored === undefined) {
+      if (
+        alignedTo.length
+          ? stored?.length === alignedTo.length && stored.every((item, i) => item === alignedTo[i])
+          : stored === undefined
+      ) {
         outcome = "same";
         return content;
       }

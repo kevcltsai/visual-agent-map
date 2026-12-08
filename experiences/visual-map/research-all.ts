@@ -28,7 +28,12 @@ export function planResearchAll(
   const leafIds: string[] = [];
   const parentIds: string[] = [];
   for (const root of nodes.filter(node => node.parentId === null && (!roots || roots.includes(node.id)))) {
-    leafIds.push(...unresearchedLeaves(nodes.map(node => (node.overview ? { ...node, researched: false } : node)), root.id));
+    leafIds.push(
+      ...unresearchedLeaves(
+        nodes.map(node => (node.overview ? { ...node, researched: false } : node)),
+        root.id
+      )
+    );
     const order = bottomUpOrder(nodes, root.id);
     if (!order.length && isFinal(root.id) && basisIds(nodes, relations, root.id).length) order.push(root.id);
     parentIds.push(...order);

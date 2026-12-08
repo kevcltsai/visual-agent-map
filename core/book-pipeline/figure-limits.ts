@@ -13,11 +13,15 @@ export const PHONE_LIMITS = {
     groups: 6,
     series: 3,
     groupText: { "1-3": 10, "4": 8, "5": 6, "6": 5 } as ByCount,
-    seriesText: 8
+    seriesText: 8,
+    /** The unit beside the values (measured with 3 to 6 groups and 1 to 3 series: 4 passes in all of them, 6 and more only with fewer values). */
+    unitText: 4
   },
   scale: {
     marks: 6,
     text: 8,
+    /** The unit beside the axis: 2 passes, 3 reaches outside the figure. */
+    unitText: 2,
     /** Neighbouring marks closer than this share of the range are clustered. */
     clusterShare: 0.03,
     marksClustered: 3,
@@ -50,26 +54,52 @@ export const PHONE_LIMITS = {
   mermaid: {
     /** Anything else (timeline, xychart-beta, stateDiagram-v2, sequenceDiagram, mindmap) is refused. */
     allowedTypes: ["flowchart", "graph", "pie"],
-    pie: { slices: 8, text: 5 },
+    pie: { slices: 8, text: 6 },
     flowchart: {
       /**
-       * By direction ("TB" is read as "TD"), the shapes that pass; a chart passes when it fits one of them. A direction with no
-       * shape is refused. TD is left out until the reader fix is measured again (do not guess numbers).
+       * By direction ("TB" and no direction are read as "TD"), the shapes that pass; a chart passes when it fits one of them
+       * (every count at most the shape's, every label at most its limit). A shape with edgeText 0 is measured without edge labels.
        */
       directions: {
         LR: [
-          { name: "chain of 2", nodes: 2, longestPath: 2, widestLevel: 1, text: 12, edgeText: 4 },
-          { name: "one node to up to 3 others", nodes: 4, longestPath: 2, widestLevel: 3, text: 8, edgeText: 2 },
+          { name: "chain of 2", nodes: 2, longestPath: 2, widestLevel: 1, text: 12, edgeText: 0 },
+          { name: "chain of 2 with edge labels", nodes: 2, longestPath: 2, widestLevel: 1, text: 10, edgeText: 4 },
+          { name: "one node to up to 3 others", nodes: 4, longestPath: 2, widestLevel: 3, text: 12, edgeText: 0 },
+          {
+            name: "one node to up to 3 others with edge labels",
+            nodes: 4,
+            longestPath: 2,
+            widestLevel: 3,
+            text: 10,
+            edgeText: 2
+          },
           {
             name: "up to 4 nodes in a path of at most 3",
             nodes: 4,
             longestPath: 3,
             widestLevel: 2,
             text: 5,
+            edgeText: 0
+          },
+          {
+            name: "up to 4 nodes in a path of at most 3 with edge labels",
+            nodes: 4,
+            longestPath: 3,
+            widestLevel: 2,
+            text: 4,
             edgeText: 2
-          }
+          },
+          { name: "chain of 4", nodes: 4, longestPath: 4, widestLevel: 1, text: 2, edgeText: 0 }
         ],
-        TD: []
+        TD: [
+          { name: "column of 3", nodes: 3, longestPath: 3, widestLevel: 1, text: 24, edgeText: 2 },
+          { name: "column of 4", nodes: 4, longestPath: 4, widestLevel: 1, text: 24, edgeText: 0 },
+          { name: "column of 4 with edge labels", nodes: 4, longestPath: 4, widestLevel: 1, text: 12, edgeText: 2 },
+          { name: "column of 5", nodes: 5, longestPath: 5, widestLevel: 1, text: 12, edgeText: 0 },
+          { name: "one node to 2 others", nodes: 3, longestPath: 2, widestLevel: 2, text: 12, edgeText: 2 },
+          { name: "one node to 3 others", nodes: 4, longestPath: 2, widestLevel: 3, text: 5, edgeText: 2 },
+          { name: "diamond of 4", nodes: 4, longestPath: 3, widestLevel: 2, text: 12, edgeText: 2 }
+        ]
       } as Record<string, FlowShape[]>
     }
   }
@@ -152,12 +182,14 @@ function checkBar(spec: Extract<FigureSpec, { type: "bar" }>): PhoneCheck {
     "group labels"
   );
   if (!group.ok) return group;
-  return labelsWithin(
+  const series = labelsWithin(
     spec.groups.flatMap(g => g.values.flatMap(v => (v.series ? [v.series] : []))),
     t.seriesText,
     "bar",
     "series labels"
   );
+  if (!series.ok) return series;
+  return labelsWithin(spec.unit ? [spec.unit] : [], t.unitText, "bar", "the unit");
 }
 
 function checkScale(spec: Extract<FigureSpec, { type: "scale" }>): PhoneCheck {
@@ -173,6 +205,8 @@ function checkScale(spec: Extract<FigureSpec, { type: "scale" }>): PhoneCheck {
     .sort((a, b) => a - b);
   const clustered = centres.some((c, i) => i > 0 && c - centres[i - 1] < t.clusterShare * (max - min));
   const what = plural(spec.marks.length, "mark");
+  const unit = labelsWithin(spec.unit ? [spec.unit] : [], t.unitText, what, "the unit");
+  if (!unit.ok) return unit;
   if (clustered) {
     if (spec.marks.length > t.marksClustered)
       return fail(`${what}, some closer than 3% of the range: at most ${t.marksClustered} marks that close`);
@@ -279,8 +313,13 @@ interface Flow {
   edges: { from: string; to: string; label: string }[];
 }
 
-const ARROW_WITH_TEXT = /^(?:-\.|-{2,}|={2,})[ \t]+("[^"]*"|[^\s"=-][^=-]*?)[ \t]+(?:\.->|-{2,}[>ox]?|={2,}>?)/;
-const ARROW = /^(?:<?-{2,}[>ox]?|<?={2,}>?|-\.+-?>?|~{3})/;
+// Only the ordinary length of a link is read: a longer one (`---->`, `-..->`) lays the chart out differently and was not measured.
+const ARROW_END = String.raw`(?:-->|--[ox]|---|\.->|\.-|==>|===)`;
+const ARROW_SPACED = new RegExp(String.raw`^(?:-\.|--|==)[ \t]+("[^"]*"|[^\s"=-][^=-]*?)[ \t]+${ARROW_END}`);
+const ARROW_TIGHT = new RegExp(String.raw`^(?:-\.|--|==)("[^"]*"|[^\s"=<>|ox.-][^=<>|-]*?)${ARROW_END}`);
+const ARROW = /^(?:<?-->|<?--[ox]|---|<?==>|===|<?-\.->|-\.-|~~~)/;
+/** A node id: any run of letters (Chinese too), digits and `_`, and a hyphen that does not start a link. */
+const NODE_ID = /^(?:[\p{L}\p{N}_]|-(?![->.=]))+/u;
 
 /**
  * Reads the flowchart's nodes and edges; undefined when a line is not understood (the chart then cannot be measured), "big" as soon as
@@ -291,7 +330,7 @@ function parseFlow(lines: readonly string[], maxNodes: number): Flow | undefined
   const edges = new Map<string, Flow["edges"][number]>();
   for (const raw of lines) {
     const line = raw.trim();
-    if (!line || line.startsWith("%%") || /^(?:subgraph|end|direction)\b/.test(line)) continue;
+    if (!line || line.startsWith("%%") || /^direction\b/.test(line)) continue;
     let i = 0;
     let previous: string[] | undefined;
     let pending: { label: string } | undefined;
@@ -321,9 +360,13 @@ function parseFlow(lines: readonly string[], maxNodes: number): Flow | undefined
         i++;
         continue;
       }
-      const withText = ARROW_WITH_TEXT.exec(rest);
-      const arrow = withText ?? ARROW.exec(rest);
+      const spaced = ARROW_SPACED.exec(rest);
+      const plain = spaced ? null : ARROW.exec(rest);
+      const withText = spaced ?? (plain ? null : ARROW_TIGHT.exec(rest));
+      const arrow = withText ?? plain;
       if (arrow) {
+        // Two links in a row are one longer link: not measured.
+        if (pending && !group.length) return undefined;
         flush();
         if (!previous) return undefined;
         i += arrow[0].length;
@@ -336,8 +379,9 @@ function parseFlow(lines: readonly string[], maxNodes: number): Flow | undefined
         pending = { label };
         continue;
       }
-      const id = /^[A-Za-z_][\w]*/.exec(rest);
-      if (!id) return undefined;
+      const id = NODE_ID.exec(rest);
+      // A subgraph (its title and its one-line form) was not measured.
+      if (!id || id[0] === "subgraph" || id[0] === "end") return undefined;
       i += id[0].length;
       let label = "";
       if (/[[({>]/.test(line[i] ?? "")) {
@@ -401,7 +445,7 @@ function flowShape(flow: Flow): { longestPath: number; widestLevel: number; step
 
 /** The flowchart words of a shape's limits, for a reason and for the prompt. */
 const shapeText = (s: FlowShape): string =>
-  `${s.name}: at most ${s.nodes} nodes, ${s.longestPath} in a path, ${s.widestLevel} on a level, node labels at most ${s.text} and edge labels at most ${s.edgeText} characters`;
+  `${s.name}: at most ${s.nodes} nodes, ${s.longestPath} in a path, ${s.widestLevel} on a level, node labels at most ${s.text} characters, ${s.edgeText ? `edge labels at most ${s.edgeText}` : "no edge labels"}`;
 
 function checkFlowchart(lines: readonly string[]): PhoneCheck {
   const header = lines[0].trim().split(/\s+/);
@@ -419,7 +463,10 @@ function checkFlowchart(lines: readonly string[]): PhoneCheck {
   const flow = parseFlow(lines.slice(1), Math.max(...shapes.map(s => s.nodes)));
   if (flow === "big")
     return fail(`flowchart with more than ${Math.max(...shapes.map(s => s.nodes))} nodes is too big for a phone`);
-  if (!flow) return fail('the flowchart has a line the program cannot read; use A["label"] and A --> B');
+  if (!flow)
+    return fail(
+      'the flowchart has a line the program cannot read (subgraph, longer link, other forms); use A["label"] and A --> B'
+    );
   const { longestPath, widestLevel } = flowShape(flow);
   const n = flow.nodes.size;
   const fitting = shapes.filter(s => n <= s.nodes && longestPath <= s.longestPath && widestLevel <= s.widestLevel);
@@ -430,19 +477,32 @@ function checkFlowchart(lines: readonly string[]): PhoneCheck {
   const labels = [...flow.nodes.values()];
   const edgeLabels = flow.edges.flatMap(e => (e.label ? [e.label] : []));
   if (fitting.some(s => !labels.some(l => over(l, s.text)) && !edgeLabels.some(l => over(l, s.edgeText)))) return ok;
-  const best = fitting.reduce((a, b) => (b.text + b.edgeText > a.text + a.edgeText ? b : a));
-  const nodeBad = labels.some(l => over(l, best.text));
+  // With edge labels the reason names the limits of the shapes that allow them.
+  const asked = edgeLabels.length ? fitting.filter(s => s.edgeText > 0) : fitting;
+  if (!asked.length)
+    return fail(`flowchart with ${plural(n, "node")}: this shape has no room for edge labels; leave them out`);
+  const pool = asked;
+  const text = Math.max(...pool.map(s => s.text));
+  const edgeText = Math.max(...pool.map(s => s.edgeText));
+  const nodeBad = labels.some(l => over(l, text));
   return fail(
-    `flowchart with ${plural(n, "node")}: ${nodeBad ? `node labels at most ${chars(best.text)}` : `edge labels at most ${chars(best.edgeText)}`} ${WIDTH_NOTE}`
+    `flowchart with ${plural(n, "node")}: ${nodeBad ? `node labels at most ${chars(text)}` : `edge labels at most ${chars(edgeText)}`} ${WIDTH_NOTE}`
   );
 }
 
 function checkPie(lines: readonly string[]): PhoneCheck {
   const t = PHONE_LIMITS.mermaid.pie;
-  const names = lines
-    .slice(1)
-    .map(line => /^\s*"([^"]*)"\s*:/.exec(line))
-    .flatMap(m => (m ? [m[1]] : []));
+  const unread = fail('the pie has a line the program cannot read (title, single quotes); use "name" : number lines');
+  // A title or showData on the first line, or any line that is not a double-quoted name and a number, was not measured.
+  if (lines[0].trim() !== "pie") return unread;
+  const names: string[] = [];
+  for (const raw of lines.slice(1)) {
+    const line = raw.trim();
+    if (!line || line.startsWith("%%")) continue;
+    const slice = /^"([^"]*)"\s*:\s*-?\d[\d.,]*$/.exec(line);
+    if (!slice) return unread;
+    names.push(slice[1]);
+  }
   if (names.length > t.slices) return fail(`pie with ${names.length} slices: at most ${t.slices} slices`);
   return labelsWithin(names, t.text, plural(names.length, "slice"), "slice labels");
 }
@@ -472,16 +532,14 @@ export function phoneLimitsPrompt(): string {
   const t = PHONE_LIMITS;
   const flow = t.mermaid.flowchart.directions;
   const dirs = Object.keys(flow).filter(key => flow[key].length);
-  const closed = Object.keys(flow).filter(key => !flow[key].length);
-  if (closed.includes("TD")) closed.push("TB");
   return [
     `The figure must be readable on a phone. Count labels so: a full-width character counts 1, any other character ${t.otherCharWidth}. A figure over these limits is refused; shorten the labels and leave the detail to the text.`,
-    `- bar: at most ${plural(t.bar.groups, "group")} and ${plural(t.bar.series, "series value")} a group; group label at most (${bandsText(t.bar.groupText, "groups")}); series label at most ${t.bar.seriesText}.`,
-    `- scale: at most ${t.scale.marks} marks, label at most ${t.scale.text}; when marks are closer than ${Math.round(t.scale.clusterShare * 100)}% of the range, at most ${t.scale.marksClustered} marks, label at most ${t.scale.textClustered}.`,
+    `- bar: at most ${plural(t.bar.groups, "group")} and ${plural(t.bar.series, "series value")} a group; group label at most (${bandsText(t.bar.groupText, "groups")}); series label at most ${t.bar.seriesText}; unit at most ${t.bar.unitText}.`,
+    `- scale: at most ${t.scale.marks} marks, label at most ${t.scale.text}; when marks are closer than ${Math.round(t.scale.clusterShare * 100)}% of the range, at most ${t.scale.marksClustered} marks, label at most ${t.scale.textClustered}; unit at most ${t.scale.unitText}.`,
     `- graph, layout circle: at most ${t.graph.circle.nodes} nodes and ${t.graph.circle.edges} edges; node label at most (${bandsText(t.graph.circle.nodeText, "nodes")}); edge label at most (${bandsText(t.graph.circle.edgeText, "nodes")}).`,
     `- graph, layout row: at most ${t.graph.row.nodes} nodes and ${t.graph.row.edges} edges; node label at most (${bandsText(t.graph.row.nodeText, "nodes")}); edge label at most (${bandsText(t.graph.row.edgeText, "nodes")}), and ${t.graph.row.edgeTextWithSkipArcs} when an edge skips a node.`,
     `- board: at most ${t.board.side} by ${t.board.side}; cell label at most (${bandsText(t.board.cellText, "side")}); label of a pair of neighbouring cells at most (${bandsText(t.board.pairText, "side")}) and those two cells have no label of their own; a pair of cells that are not neighbours has no label, except the single arc in row 1 (at most ${t.board.arcText}).`,
-    `- chart types allowed: ${t.mermaid.allowedTypes.join(", ")} only (the first line is flowchart LR, graph LR or pie). Flowchart directions allowed: ${dirs.join(", ")}${closed.length ? `; never ${closed.join(" or ")}` : ""}. Flowchart shapes (${dirs.map(d => flow[d].map(shapeText).join("; ")).join("; ")}). Pie: at most ${t.mermaid.pie.slices} slices, slice label at most ${t.mermaid.pie.text}.`
+    `- chart types allowed: ${t.mermaid.allowedTypes.join(", ")} only (the first line is flowchart LR, flowchart TD, graph LR or pie). Flowchart directions allowed: ${dirs.join(", ")}; any other direction is refused. Flowchart shapes (${dirs.map(d => flow[d].map(shapeText).join("; ")).join("; ")}). Pie: at most ${t.mermaid.pie.slices} slices, slice label at most ${t.mermaid.pie.text}.`
   ].join("\n");
 }
 

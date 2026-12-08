@@ -124,27 +124,50 @@ test('mermaid: only flowchart, graph and pie are allowed; every other type is re
   refused(mer('mindmap\n root["甲"]\n  a["乙"]'), /mindmap/);
 });
 
-test('mermaid flowchart LR: shapes and label limits; the 2-node chain, the fork and the 3-step path', () => {
+test('mermaid flowchart LR: shapes and label limits; each shape at its limit passes and just over is refused (measured after the reader fix)', () => {
   const flow = (...lines) => mer(['flowchart LR', ...lines].join('\n'));
-  ok(flow(`A["${zh(12)}"] -->|"${zh(4)}"| B["${zh(12)}"]`));
+  ok(flow(`A["${zh(12)}"] --> B["${zh(12)}"]`));
   refused(flow(`A["${zh(13)}"] --> B["乙"]`), /node labels at most 12/);
+  ok(flow(`A["${zh(10)}"] -->|"${zh(4)}"| B["${zh(10)}"]`));
+  refused(flow(`A["${zh(11)}"] -->|"${zh(4)}"| B["乙"]`), /node labels at most 10/);
   refused(flow(`A["甲"] -->|"${zh(5)}"| B["乙"]`), /edge labels at most 4/);
   ok(flow(`A["${zh(5)}"] --> B["${zh(5)}"] --> C["${zh(5)}"]`));
   refused(flow(`A["${zh(6)}"] --> B["乙"] --> C["丙"]`), /node labels at most 5/);
   ok(flow(`A["${zh(2)}"] -->|"${zh(2)}"| B["乙"] -- "${zh(2)}" --> C["丙"]`));
+  ok(flow(`A["${zh(4)}"] -->|"${zh(2)}"| B["${zh(4)}"] --> C["${zh(4)}"]`));
+  refused(flow(`A["${zh(5)}"] -->|"${zh(2)}"| B["乙"] --> C["丙"]`), /node labels at most 4/);
   refused(flow(`A["甲"] -->|"${zh(3)}"| B["乙"] --> C["丙"]`), /edge labels at most 2/);
-  ok(flow(`A["${zh(8)}"] --> B["${zh(8)}"]`, `A --> C["${zh(8)}"]`, 'A --> D["丁"]'), 'one node to three others');
-  refused(flow(`A["${zh(9)}"] --> B["乙"]`, 'A --> C["丙"]', 'A --> D["丁"]'));
+  ok(flow(`A["${zh(12)}"] --> B["${zh(12)}"]`, `A --> C["${zh(12)}"]`, 'A --> D["丁"]'), 'one node to three others');
+  refused(flow(`A["${zh(13)}"] --> B["乙"]`, 'A --> C["丙"]', 'A --> D["丁"]'), /node labels at most 12/);
+  ok(flow(`A["${zh(10)}"] -->|"${zh(2)}"| B["乙"]`, 'A --> C["丙"]', 'A --> D["丁"]'));
+  refused(flow(`A["${zh(11)}"] -->|"${zh(2)}"| B["乙"]`, 'A --> C["丙"]', 'A --> D["丁"]'), /node labels at most 10/);
   ok(flow('A["甲"] --> B["乙"] & C["丙"]', 'B --> D["丁"]', 'C --> D'), 'a diamond');
-  refused(flow('A["甲"] --> B["乙"] --> C["丙"] --> D["丁"]'), /path of 4/);
+  ok(flow(`A["${zh(5)}"] --> B["${zh(5)}"] & C["${zh(5)}"]`, 'B --> D["丁"]', 'C --> D'));
+  refused(flow(`A["${zh(6)}"] --> B["乙"] & C["丙"]`, 'B --> D["丁"]', 'C --> D'), /node labels at most 5/);
+  ok(flow(`A["${zh(2)}"] --> B["${zh(2)}"] --> C["${zh(2)}"] --> D["${zh(2)}"]`), 'chain of 4');
+  refused(flow(`A["${zh(3)}"] --> B["乙"] --> C["丙"] --> D["丁"]`), /node labels at most 2/);
+  refused(flow('A["甲"] --> B["乙"] --> C["丙"] --> D["丁"]', 'D --> E["戊"]'), /more than 4 nodes/);
   refused(flow('A["甲"] --> B["乙"]', 'A --> C["丙"]', 'A --> D["丁"]', 'A --> E["戊"]'), /more than 4 nodes/);
   refused(flow('A --> B', 'garbage here ?'), /cannot read/);
 });
 
-test('mermaid flowchart TD / TB / no direction / RL are refused until measured limits are in the table', () => {
-  assert.deepEqual(plain(L.PHONE_LIMITS.mermaid.flowchart.directions.TD), [], 'TD has no numbers yet');
-  for (const header of ['flowchart TD', 'flowchart TB', 'graph TD', 'flowchart', 'flowchart RL', 'flowchart BT'])
-    refused(mer(`${header}\n A["甲"] --> B["乙"]`), /not allowed.*flowchart LR/);
+test('mermaid flowchart TD (and TB, and no direction) is in the table: each shape at its limit passes, just over is refused', () => {
+  const td = (...lines) => mer(['flowchart TD', ...lines].join('\n'));
+  const col = (n, len, edge) => td(...Array.from({ length: n }, (_, i) => `${'ABCDE'[i]}["${zh(len)}"]` + (i < n - 1 ? ` -->${edge ? `|"${zh(edge)}"|` : ''} ${'ABCDE'[i + 1]}["${zh(len)}"]` : '')).slice(0, n - 1));
+  ok(col(3, 24)); refused(col(3, 25), /node labels at most 24/);
+  ok(col(3, 24, 2)); refused(col(3, 24, 3), /edge labels at most 2/);
+  ok(col(4, 24)); refused(col(4, 25), /node labels at most 24/);
+  ok(col(4, 12, 2)); refused(col(4, 13, 2), /node labels at most 12/);
+  ok(col(5, 12)); refused(col(5, 13), /node labels at most 12/);
+  refused(col(5, 12, 2), /node labels|edge labels/);
+  refused(td(...Array.from({ length: 5 }, (_, i) => `${'ABCDEF'[i]} --> ${'ABCDEF'[i + 1]}`)), /more than 5 nodes/);
+  ok(td(`A["${zh(12)}"] --> B["${zh(12)}"]`, `A --> C["${zh(12)}"]`)); refused(td(`A["${zh(13)}"] --> B["乙"]`, 'A --> C["丙"]'), /node labels at most 12/);
+  ok(td(`A["${zh(5)}"] --> B["${zh(5)}"]`, `A --> C["${zh(5)}"]`, `A --> D["${zh(5)}"]`)); refused(td(`A["${zh(6)}"] --> B["乙"]`, 'A --> C["丙"]', 'A --> D["丁"]'), /node labels at most 5/);
+  ok(td(`A["${zh(12)}"] --> B["${zh(12)}"] & C["${zh(12)}"]`, 'B --> D["丁"]', 'C --> D')); refused(td(`A["${zh(13)}"] --> B["乙"] & C["丙"]`, 'B --> D["丁"]', 'C --> D'), /node labels at most 12/);
+  for (const head of ['flowchart TB', 'flowchart', 'graph TD']) ok(mer(`${head}\n A["甲"] --> B["乙"]`));
+  for (const header of ['flowchart RL', 'flowchart BT'])
+    refused(mer(`${header}\n A["甲"] --> B["乙"]`), /not allowed.*flowchart LR.*flowchart TD/);
+  assert.deepEqual(Object.keys(L.PHONE_LIMITS.mermaid.flowchart.directions), ['LR', 'TD']);
 });
 
 test('mermaid flowchart: duplicated edges, & groups and a fully linked 12-node chart are refused or measured in bounded work', () => {
@@ -165,7 +188,7 @@ test('mermaid flowchart: duplicated edges, & groups and a fully linked 12-node c
 
 test('mermaid pie: slices and slice label', () => {
   const pie = (n, label) => mer(['pie', ...Array.from({ length: n }, (_, i) => ` "${label}${i}" : ${i + 1}`)].join('\n'));
-  ok(pie(8, zh(4))); refused(pie(9, '甲'), /at most 8 slices/); refused(pie(3, zh(5)), /slice labels at most 5/);
+  ok(pie(8, zh(5))); refused(pie(9, '甲'), /at most 8 slices/); ok(pie(3, zh(5))); refused(pie(3, zh(6)), /slice labels at most 6/);
 });
 
 // ---- the compose check and the prompt -----------------------------------------------------------------------------------------
@@ -185,7 +208,7 @@ test('compose check: a figure over the phone limits gets its own code with the r
 });
 
 test('compose check: a chart of a type that is no longer allowed gets phone_limit; a flowchart LR within the limits is accepted', () => {
-  for (const mermaid of ['timeline\n 10 : 轉盤', 'mindmap\n root["轉盤"]\n  a["估計"]', 'stateDiagram-v2\n [*] --> A\n A --> B', 'sequenceDiagram\n A->>B: 10', 'flowchart TD\n A["轉盤"] --> B["估計"]']) {
+  for (const mermaid of ['timeline\n 10 : 轉盤', 'mindmap\n root["轉盤"]\n  a["估計"]', 'stateDiagram-v2\n [*] --> A\n A --> B', 'sequenceDiagram\n A->>B: 10', 'flowchart RL\n A["轉盤"] --> B["估計"]']) {
     const out = res([block({ mermaid })]);
     assert.deepEqual(out.rejected.map(r => r.code), ['phone_limit'], mermaid);
     assert.ok(out.rejected[0].reason);
@@ -201,7 +224,8 @@ test('prompt: the allowed types and the limits are written from the table, the r
     assert.match(prompt, new RegExp(`\\b${n}\\b`));
   assert.match(prompt, /1-3 groups: 10, 4 groups: 8, 5 groups: 6, 6 groups: 5/);
   assert.match(prompt, /chart types allowed: flowchart, graph, pie only/);
-  assert.match(prompt, /never TD or TB/);
+  assert.match(prompt, /directions allowed: LR, TD; any other direction is refused/);
+  assert.match(prompt, /column of 4 with edge labels: at most 4 nodes, 4 in a path, 1 on a level, node labels at most 12 characters, edge labels at most 2/);
   assert.match(prompt, /a process or a cause = flowchart; stages in time = scale or flowchart; classification = graph or flowchart; states = flowchart/);
   assert.match(prompt, /shorten labels and leave the detail to the text/);
   for (const gone of ['timeline', 'xychart-beta', 'mindmap', 'stateDiagram-v2', 'sequenceDiagram']) assert.ok(!prompt.includes(gone), `${gone} is not in the prompt`);
@@ -219,4 +243,46 @@ test('prompt: the table stays in step with the check: a limit changed in the tab
 
 test('FIGURE_LIMITS (the spec maximum for every other book) is unchanged', () => {
   assert.deepEqual(plain(spec.FIGURE_LIMITS), { groups: 6, series: 3, marks: 6, nodes: 8, edges: 12, side: 10, cells: 100, pairs: 10, text: 24, body: 1500 });
+});
+
+// ---- second review, N7: what was not measured is refused; ordinary ids and link texts are read; the unit is limited; the program's own hint reaches the re-ask ----
+
+test('N7 pie: a title, a single-quoted name, a showData header or any other line is refused, not measured', () => {
+  const name = zh(30);
+  for (const body of [`pie title ${name}\n "甲" : 30\n "乙" : 70`, `pie\n title ${name}\n "甲" : 30\n "乙" : 70`, `pie\n '${name}' : 30\n "乙" : 70`, `pie showData\n "甲" : 30`, 'pie\n "甲" : 30\n 乙 : 70'])
+    refused(mer(body), /pie has a line the program cannot read/);
+  ok(mer('pie\n "甲" : 30\n %% note\n\n "乙" : 70.5'));
+});
+
+test('N7 flowchart: a subgraph (title or one line) and a longer link are refused, not measured', () => {
+  const long = zh(20);
+  for (const body of [`flowchart LR\n subgraph S["${long}${long}"]\n A["甲"] --> B["乙"]\n end`, `flowchart LR\n A["甲"]\n subgraph S; B["${long}"] --> C["${long}"]; end`, 'flowchart LR\n A["甲"] --------------> B["乙"]', 'flowchart LR\n A["甲"] ---> B["乙"]', 'flowchart LR\n A["甲"] -..-> B["乙"]', 'flowchart LR\n A["甲"] ====> B["乙"]', 'flowchart LR\n A["甲"] ----> B["乙"]'])
+    refused(mer(body), /cannot read/);
+  for (const body of ['flowchart LR\n A["甲"] --> B["乙"]', 'flowchart LR\n A["甲"] --- B["乙"]', 'flowchart LR\n A["甲"] -.-> B["乙"]', 'flowchart LR\n A["甲"] ==> B["乙"]', 'flowchart LR\n A["甲"] --x B["乙"]']) ok(mer(body));
+});
+
+test('N7 flowchart: ordinary node ids (Chinese, digits, hyphen) and the text forms of a link are read', () => {
+  for (const body of ['甲 --> 乙', '1["甲"] --> 2["乙"]', 'a-1["甲"] --> b["乙"]', 'A["甲"] --因為--> B["乙"]', 'A["甲"] -- 因為 --> B["乙"]', 'A["甲"] -->|因為| B["乙"]', 'A["甲"] -. 因為 .-> B["乙"]', 'A["甲"] == 因為 ==> B["乙"]', 'A["甲"] -.因為.-> B["乙"]', 'A["甲"] ==因為==> B["乙"]', 'A["甲"] --> B["乙"] --因為--> C["丙"]'])
+    ok(mer(`flowchart LR\n ${body}`));
+  assert.deepEqual(plain(L.flowWork('flowchart LR\n 甲 --> 乙 --> 丙')), { nodes: 3, edges: 2, steps: 6 }, 'the ids are read as ids, the work stays bounded');
+  refused(mer('flowchart LR\n A["甲"] --因為--> B["乙"] --> C["丙"] --> D["丁"]'), /no room for edge labels/);
+  refused(mer(`flowchart LR\n A["甲"] --${zh(5)}--> B["乙"]`), /edge labels at most 4/);
+});
+
+test('N7 unit: the unit of a bar and of a scale is limited (measured at 360x640: bar 4, scale 2)', () => {
+  const barU = unit => ({ type: 'bar', unit, stacked: false, groups: [{ label: '甲', values: [{ value: '1' }] }, { label: '乙', values: [{ value: '2' }] }] });
+  const scaleU = unit => ({ type: 'scale', unit, min: '0', max: '100', marks: [{ label: '甲', at: '10' }, { label: '乙', at: '60' }] });
+  ok(fig(barU(zh(4)))); refused(fig(barU(zh(5))), /bar: the unit at most 4 characters/);
+  ok(fig(barU('km/h'))); refused(fig(barU('km/h/km/h/km/h')), /the unit at most 4/);
+  ok(fig(scaleU(zh(2)))); refused(fig(scaleU(zh(3))), /the unit at most 2 characters/);
+  ok(fig({ ...scaleU(undefined), unit: undefined }));
+  assert.match(L.phoneLimitsPrompt(), /unit at most 4/);
+  assert.match(L.phoneLimitsPrompt(), /unit at most 2/);
+});
+
+test('N7 re-ask: the program\'s own phone_limit hint reaches the re-ask as written; a checker\'s text is still cleaned', () => {
+  const hint = 'the flowchart has a line the program cannot read (subgraph, longer link, other forms); use A["label"] and A --> B';
+  const prompt = compose.composeFiguresStep.render({ language: 'zh-TW', model: 'm', reasoning: 'low', chapter: 'c', sections, points: [], slots: [], ceiling: 400, unit: '字', again: { from: ['轉盤實驗'], problems: [{ from: '轉盤實驗', code: 'phone_limit', reason: hint }, { from: '轉盤實驗', code: 'not_faithful', reason: 'bad <b>[x]</b> `y` 〔1〕' }] } });
+  assert.ok(prompt.includes(JSON.stringify(hint).slice(1, -1)), 'the hint is there with its brackets and quotes');
+  assert.ok(prompt.includes('"reason":"bad b x /b y 1"'), 'a checker text has its markup removed');
 });

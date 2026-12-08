@@ -66,6 +66,23 @@ export function linkedNames(text: string): Set<string> {
   );
 }
 
+/** The footnotes of the note that are only a link `isCard` knows ("[^2]: [[Rent]]"), as marker → name; any other text in one is an outside source. */
+export function cardNotes(note: NoteText, isCard: (link: string) => boolean): Record<string, string> {
+  const found = new Map<string, string>();
+  for (const [, mark, body] of `${note.summary}\n\n${note.detail}`
+    .replace(/\r\n?/g, "\n")
+    .matchAll(/^\[(\^[^\]\n]+)\]:[ \t]*(.*(?:\n+[ \t]+\S.*)*)/gm)) {
+    const link = body.replace(/%%vam-src:[^%\n]*%%/g, "").trim();
+    const card = /^\[\[[^[\]\n]+\]\]$/.test(link) && isCard(link);
+    found.set(mark, card && !found.has(mark) ? [...linkedNames(link)][0] : "");
+  }
+  return Object.fromEntries([...found].filter(([, name]) => name));
+}
+
+/** The text with each card footnote as `see` writes it; the others stay. */
+export const withCardNotes = (text: string, notes: Record<string, string>, see: (name: string) => string): string =>
+  text.replace(/\[(\^[^\]\n]+)\](?!:)/g, (all, mark: string) => (Object.hasOwn(notes, mark) ? see(notes[mark]) : all));
+
 /** A card the number of the edited passage is cited from, as it is now; `next` is what the same reply puts in it. */
 export interface CitedCard extends NoteText {
   next: readonly string[];
@@ -79,9 +96,13 @@ const QUOTE = /(?:見|见|\bsee)\s*\[\[/i;
 
 /**
  * The edit takes out a number the cited card has now as its own and puts in one it does not have. `trusted` are the cards the user
- * changed: a number of theirs (not one they cite) may replace an older one.
+ * changed: a number of theirs (not one they cite) may replace an older one. What is worked out from the card's numbers of now is its too.
  */
-export function leavesCited(edit: Change, cited: readonly CitedCard[], trusted: readonly NoteText[]): boolean {
+export function leavesCited(
+  edit: Change & { calc?: readonly string[] },
+  cited: readonly CitedCard[],
+  trusted: readonly NoteText[]
+): boolean {
   const before = amounts(edit.old);
   const after = amounts(edit.new);
   const gone = without(before, after).filter(telling);
@@ -94,6 +115,11 @@ export function leavesCited(edit: Change, cited: readonly CitedCard[], trusted: 
   return cited.some(card => {
     const own = sentences(proof(card)).flatMap(part => (QUOTE.test(part) ? [] : amounts(part)));
     const all = [...amounts(proof(card)), ...card.next.flatMap(amounts)];
+    for (const calc of edit.calc ?? []) {
+      const at = calc.lastIndexOf("=");
+      const from = amounts(calc.slice(0, Math.max(at, 0))).filter(telling);
+      if (from.length && from.every(value => holds(all, value))) all.push(...amounts(calc.slice(at + 1)));
+    }
     return gone.some(value => holds(own, value)) && came.some(value => telling(value) && !holds(all, value));
   });
 }

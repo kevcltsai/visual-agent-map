@@ -18,6 +18,7 @@ import { planFailMessage } from "../book-pipeline/run";
 import { applyCrossIssue, type CrossFigure } from "../research-proof/cross";
 import type { LookupFact } from "../research-lookup/step";
 import { proofBody, type NoteRun, type NoteText } from "../research-proof/step";
+import { withCardNotes } from "./guards";
 import promptEn from "./prompt.en.md";
 import promptZh from "./prompt.zh.md";
 
@@ -34,6 +35,8 @@ export interface TreeProofCard extends NoteText {
   readonly: boolean;
   /** The numbers of its summary that its Detail does not have are the user's (see `ownNumbers`). */
   userSummary?: boolean;
+  /** Its footnotes that are cards of the map, not outside sources (see `cardNotes`). */
+  cardNotes?: Record<string, string>;
 }
 /** What a look-up found for a card (the second call). Web text: untrusted data. */
 export interface TreeFound {
@@ -129,7 +132,7 @@ function namedCards(edit: { old: string; new: string }, titles: readonly string[
 /** The proofread of one family: one text-only call, no web and no tools. The look-up, when asked for, is the caller's own call. */
 export const treeProofStep: StepDefinition<TreeProofRequest, TreeProofReply> = {
   id: "tree-proof",
-  version: 6,
+  version: 7,
   render: ({ kind, cards, found, language }) =>
     renderTemplate(instructionLanguageOf(language) === "zh" ? promptZh : promptEn, {
       kind,
@@ -155,7 +158,8 @@ export const treeProofStep: StepDefinition<TreeProofRequest, TreeProofReply> = {
           changed: card.changed,
           locked: card.locked,
           readonly: card.readonly,
-          ...(card.userSummary ? { userSummary: true } : {})
+          ...(card.userSummary ? { userSummary: true } : {}),
+          ...(card.cardNotes ? { cardNotes: card.cardNotes } : {})
         }))
       )
     }),
@@ -255,11 +259,11 @@ function addsSentences(before: string, edit: Pick<TreeEdit, "old" | "new">, afte
  * One edit of a reply against the note as it is now, or the reason it is refused. Nothing is written here.
  * `others` are the texts of the other cards of the family (as the call read them), `found` what the look-up opened and found.
  * Beyond the rules of `applyCrossIssue`: the calculations are checked by `verifyCalcs` against the numbers of the old passage, the
- * family and the found data; a passage with an outside source (a link or a footnote) takes a new number only from the found data,
+ * family and the found data; a passage with an outside source (a link or a footnote that is no card) takes a new number only from the found data,
  * unless it stays as it is and the number is in a sentence of its own after it.
  */
 export function applyTreeEdit(
-  card: NoteText & { locked: boolean; readonly: boolean },
+  card: NoteText & Pick<TreeProofCard, "locked" | "readonly" | "cardNotes">,
   edit: Pick<TreeEdit, "old" | "new" | "calc">,
   context: {
     others: readonly NoteText[];
@@ -294,7 +298,8 @@ export function applyTreeEdit(
   const after = shown.slice(at + edit.old.length);
   const line = `${shown.slice(0, Math.max(at, 0)).split("\n").pop()}${edit.old}${after.split("\n")[0]}`;
   const own = addsSentences(shown.slice(0, Math.max(at, 0)), edit, after);
-  if ((EXTERNAL.test(edit.old) || SOURCE_NEXT.test(after)) && !own) {
+  const outside = (text: string): string => withCardNotes(text, card.cardNotes ?? {}, () => "");
+  if ((EXTERNAL.test(outside(edit.old)) || SOURCE_NEXT.test(outside(after))) && !own) {
     const fresh = amountsIn(foundTexts.join("\n")).map(Number);
     const before = [...noteAmounts(edit.old)].map(Number);
     if (

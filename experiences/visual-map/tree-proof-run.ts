@@ -15,6 +15,7 @@ import {
 } from "../../core/steps/tree-proof/step";
 import { syncCharts } from "../../core/steps/tree-proof/chart-sync";
 import {
+  cardNotes,
   dropsOwnNumber,
   leavesCited,
   linkedNames,
@@ -23,6 +24,7 @@ import {
   restsOn,
   sentenceOf,
   takesOldQuote,
+  withCardNotes,
   type CitedCard,
   type UserSummary
 } from "../../core/steps/tree-proof/guards";
@@ -150,6 +152,7 @@ export async function runTreeProofs(
   const changedBefore = changedCards(options.cards);
   const before = new Map(options.cards.map(card => [card.id, { summary: card.summary, detail: card.detail }]));
   /** The cards whose summary is the user's: a hash says so (its own, or the Detail's: the card changed and the Detail is the AI's), or it only looks so (an older note). */
+  const notesOf = (note: NoteText): Record<string, string> => cardNotes(note, link => citedIn(link).length === 1);
   const userSummaries = new Map<string, UserSummary>();
   const unique = (title: string): boolean => options.cards.filter(card => card.title === title).length === 1;
   /** The researched cards that `text` links to; with `named`, also the ones it names by their title (the longest name counts). */
@@ -253,7 +256,8 @@ export async function runTreeProofs(
         readonly: member.readonly || read.ai,
         ...(userSummaries.has(member.id) && read.detailBy === "ai" && ownNumbers(read).length
           ? { userSummary: true }
-          : {})
+          : {}),
+        ...(Object.keys(notesOf(read)).length ? { cardNotes: notesOf(read) } : {})
       };
     });
     // The cards the family quotes from, as they are now: a number copied from an older version of them is no basis.
@@ -348,12 +352,17 @@ export async function runTreeProofs(
             ...(texts.get(card) as NoteText),
             next: reply.edits.filter(item => item.id === card).map(item => item.new)
           }));
+      /** A footnote that is a card reads as a link to it. */
+      const linked = (text: string, note: NoteText, see = ""): string =>
+        withCardNotes(text, notesOf(note), name => `${see}[[${name}]]`);
       const leaves = (edit: TreeEdit): boolean =>
         // The card the number is cited from, in the same sentence; or the new number is an old quote of a card.
-        leavesCited(edit, citedCards(quotesOnly(sentenceOf(read, edit.old)), true), trusted) ||
+        leavesCited(edit, citedCards(quotesOnly(linked(sentenceOf(read, edit.old), read, "見 ")), true), trusted) ||
         takesOldQuote(
           edit,
-          others.filter(note => !quoted.includes(note)),
+          others
+            .filter(note => !quoted.includes(note))
+            .map(note => ({ summary: linked(note.summary, note), detail: linked(note.detail, note) })),
           sentence => citedCards(sentence, false)
         );
       const astray = restsOn(edits, edits.filter(leaves));
@@ -371,7 +380,7 @@ export async function runTreeProofs(
           outcome = "unaligned";
           continue;
         }
-        const done = applyTreeEdit({ ...note, locked: false, readonly: false }, edit, {
+        const done = applyTreeEdit({ ...note, locked: false, readonly: false, cardNotes: notesOf(read) }, edit, {
           others,
           found: facts,
           calcs: edits.map(item => item.calc),

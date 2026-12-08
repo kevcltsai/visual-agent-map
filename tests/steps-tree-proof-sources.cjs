@@ -329,3 +329,45 @@ test('review 3: "according to [[a card]]" cites it too', async () => {
   const w = world(rows, head => (head === '每月成本' ? [edit('每月成本', '月營收約30.2萬–39.0萬元', '月營收約31.2萬–39.5萬元')] : []));
   assert.deepEqual((await w.go()).notChanged, [{ card: '每月成本', reason: 'cited' }]);
 });
+
+// A footnote that only points at a card of the map is that card, not an outside source.
+const NOTES = '\n\n### 來源\n\n[^1]: [[Maps/咖啡廳/Notes/租金.md|租金]]%%vam-src:a1:b2%%\n[^2]: [[租金]]，另見 https://example.com/a\n[^3]: [[沒有這張卡]]\n[^4]: [[租金]]\n  https://example.com/b';
+const footnoted = detail => [
+  ['成本', null, '每月成本。', `${detail}${NOTES}`],
+  ['租金', '成本', '月租約3.2–7.4萬元。', '每月32,000–74,000元。', { was: { summary: '月租約3.2–6.4萬元。', detail: '每月32,000–64,000元。' }, detailBy: 'user' }]
+];
+
+test('a passage whose footnote points at a card follows that card, and the call is told which card it is', async () => {
+  for (const [old, next, calc] of [
+    ['| 租金 [^1] | 32,000–64,000 |', '| 租金 [^1] | 32,000–74,000 |', []],
+    ['月租約3.2–6.4萬元', '月租約3.2–7.4萬元', []],
+    ['高低差32,000元 [^1]', '高低差42,000元 [^1]', ['74,000-32,000=42,000']]
+  ]) {
+    const w = world(footnoted(`${old}${old.includes('[^') ? '' : ' [^1]。'}`), () => [edit('成本', old, next, calc)]);
+    assert.deepEqual((await w.go()).notChanged, []);
+    assert.ok(w.notes.get('成本').detail.includes(next));
+    assert.deepEqual(w.asked[0].cards[0].cardNotes, { '^1': '租金' });
+  }
+});
+
+test('counterexamples: a footnote with an address, to a note that is no card, or beside an outside one keeps its sentence', async () => {
+  for (const mark of ['[^2]', '[^3]', '[^4]', '[^1][^2]', '[^9]']) {
+    const w = world(footnoted(`月租約3.2–6.4萬元 ${mark}。`), () => [edit('成本', '月租約3.2–6.4萬元', '月租約3.2–7.4萬元')]);
+    assert.deepEqual((await w.go()).notChanged, [{ card: '成本', reason: 'source' }], mark);
+  }
+});
+
+test('a number with a card footnote does not leave what that card says now, and an old quote by footnote is no basis', async () => {
+  const price = '\n\n[^1]: [[客單價]]%%vam-src:a1:b2%%';
+  const rows = quoteRows().map(row => row[0] === '每月成本' ? [row[0], row[1], row[2], `每月收入約30.2萬–39.0萬元 [^1]。${price}`]
+    : row[0] === '咖啡豆' ? [row[0], row[1], row[2], `每月收入約31.2–39.5萬元 [^1]。${price}`] : row);
+  const change = edit('每月成本', '每月收入約30.2萬–39.0萬元', '每月收入約31.2萬–39.5萬元');
+  const w = world(rows, head => head === '每月成本' ? [change] : []);
+  assert.deepEqual((await w.go()).notChanged, [{ card: '每月成本', reason: 'cited' }]);
+  // Nor when it is worked out from the old figure.
+  const worked = world(rows, head => head === '每月成本' ? [{ ...change, calc: ['31.2萬×1=31.2萬', '39.5萬×1=39.5萬'] }] : []);
+  assert.deepEqual((await worked.go()).notChanged, [{ card: '每月成本', reason: 'cited' }]);
+  // The upper sentence has no mark of its own: the old figure still stands only where the footnote names 客單價.
+  const bare = world(rows.map(row => row[0] === '每月成本' ? [row[0], row[1], row[2], '每月收入約30.2萬–39.0萬元。'] : row), head => head === '每月成本' ? [change] : []);
+  assert.deepEqual((await bare.go()).notChanged, [{ card: '每月成本', reason: 'cited' }]);
+});

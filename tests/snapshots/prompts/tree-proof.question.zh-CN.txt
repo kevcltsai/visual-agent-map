@@ -14,7 +14,7 @@
 - why：用一句白話說明為什麼要改，會直接給使用者看：用筆記的語言寫，用卡片標題，不用 n1 這種代號。
 - calc：新出現的數字若是算出來的，列出算式，例如 ["12萬+36萬=48萬"]，每個數字都帶原文的單位（寫 12萬，不寫 12）。只用數字、+ − × ÷、括號與 =（範圍用 – 或 ~，減號用 -）。每個運算元必須出自下面的卡或查到的資料（另可用 12、30、100、365）。程式會重算：算錯或運算元沒有出處，整筆不採用。新出現的數字只能來自 old、下面任何一張卡、查到的資料，或這裡的算式；不要憑記憶補數字。也不要自己數數量（例如「還有三家」），除非下面的卡這樣寫；直接列出名稱。
 - answerChanged：這筆改動讓問題樹最上層的答案改變時為 true，否則 false。
-- 句子帶外部來源（連結或腳註）時，只有「查到的資料」裡有的新數字才能改；沒有就不要改這一句。
+- 句子帶外部來源（連結或腳註）時，只有「查到的資料」裡有的新數字才能改；沒有就不要改這一句。cardNotes 列出的腳註是圖裡的卡（例如 {"^2":"租金"} 表示 [^2] 就是「見 [[租金]]」），不是外部來源：照那張卡現在的數字改，表格的列、合計與內文都要改到。
 
 missing：這一家缺少的卡或主題，每項 {topic, why}。你不能新增或刪除卡，只能在這裡提醒。
 
@@ -29,5 +29,5 @@ Write in Simplified Chinese (Mainland China).
 查到的資料（JSON 陣列，第一次呼叫為空陣列；opened 為 true 表示網頁真的打開讀過）：
 []
 
-筆記（JSON 陣列，每個有 card、title、parent（上層卡的代號，沒有則為空字串）、summary、detail、changed（使用者改過）、locked、readonly（關係線來源，或這一家引用的卡：只給摘要；只當依據）、userSummary）：
+筆記（JSON 陣列，每個有 card、title、parent（上層卡的代號，沒有則為空字串）、summary、detail、changed（使用者改過）、locked、readonly（關係線來源，或這一家引用的卡：只給摘要；只當依據）、userSummary、cardNotes）：
 [{"card":"n1","title":"Cost","parent":"","summary":"Total 40.","detail":"Rent and staff.","changed":false,"locked":false,"readonly":false},{"card":"n2","title":"Rent","parent":"n1","summary":"Rent is 12.","detail":"The area asks 12.","changed":true,"locked":false,"readonly":false}]

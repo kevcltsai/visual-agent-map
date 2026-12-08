@@ -4323,7 +4323,7 @@ export const en = {
   "ui.tree_proof_answer_changed": "The answer changed",
   "ui.tree_proof_open_card_0": 'Find "{0}" on the map',
   "ui.tree_proof_outdated_0": '"{0}" is locked, so it was not changed and may be out of date.',
-  "ui.tree_proof_not_changed_0_1": '"{0}" not changed: {1}',
+  "ui.tree_proof_not_changed_0_1": 'Something in "{0}" was not changed: {1}',
   "ui.tree_proof_not_changed_readonly": "it can only be read, not changed",
   "ui.tree_proof_not_changed_locked": "it is locked",
   "ui.tree_proof_not_changed_calc": "the calculation does not add up",

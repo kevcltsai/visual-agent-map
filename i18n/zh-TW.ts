@@ -4052,7 +4052,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.tree_proof_answer_changed": "答案已改變",
   "ui.tree_proof_open_card_0": "在心智圖上找到「{0}」",
   "ui.tree_proof_outdated_0": "「{0}」已鎖定，所以沒有改，可能過時。",
-  "ui.tree_proof_not_changed_0_1": "「{0}」沒有改：{1}",
+  "ui.tree_proof_not_changed_0_1": "「{0}」有地方沒有改：{1}",
   "ui.tree_proof_not_changed_readonly": "只能參考，不能改",
   "ui.tree_proof_not_changed_locked": "已鎖定",
   "ui.tree_proof_not_changed_calc": "算式對不上",

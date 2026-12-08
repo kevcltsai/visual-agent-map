@@ -5916,8 +5916,6 @@ h4.eb-subtitle { font-size: 1.4em; }
 .eb-next-t { font-size: 18px; font-weight: 700; line-height: 1.35; }
 .eb .eb-next-img { order: -1; display: block; flex: none; width: 100%; height: calc(var(--eb-page-h, 60vh) * 0.28); object-fit: cover; }
 
-/* A \u5716\u96C6 never crops its pictures: the cover and the next-chapter picture show whole (the rest of the book already does). */
-
 /* A \u5716\u96C6 or \u5716\u89E3\u66F8 picture may be narrowed by the reader (--eb-pic-w, set by main.ts) so that its text fits its page. */
 .eb[data-eb-kind] .eb-fig img { width: var(--eb-pic-w, 100%); }
 .eb[data-eb-kind] .eb-prose p.vam-picture-paragraph > img { max-width: var(--eb-pic-w, 100%); }

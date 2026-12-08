@@ -960,6 +960,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.new_map": "新增心智圖",
   "ui.tree_kind_topdown": "知識樹",
   "ui.tree_kind_analysis": "問題樹",
+  "ui.tree_change_changed": "有變動",
+  "ui.tree_change_affected": "受影響",
   "ui.researched": "已研究",
   "ui.output_settings": "輸出設定",
   "ui.topic_card_label_0_1": "{0}，{1}",

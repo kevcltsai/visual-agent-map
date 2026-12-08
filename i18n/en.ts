@@ -1025,6 +1025,8 @@ export const en = {
   "ui.new_map": "New mind map",
   "ui.tree_kind_topdown": "Knowledge tree",
   "ui.tree_kind_analysis": "Issue tree",
+  "ui.tree_change_changed": "Changed",
+  "ui.tree_change_affected": "Affected",
   "ui.researched": "Researched",
   "ui.output_settings": "Output",
   "ui.topic_card_label_0_1": "{0}, {1}",

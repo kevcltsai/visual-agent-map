@@ -960,6 +960,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.new_map": "新建心智图",
   "ui.tree_kind_topdown": "知识树",
   "ui.tree_kind_analysis": "问题树",
+  "ui.tree_change_changed": "有变动",
+  "ui.tree_change_affected": "受影响",
   "ui.researched": "已研究",
   "ui.output_settings": "输出设置",
   "ui.topic_card_label_0_1": "{0}，{1}",

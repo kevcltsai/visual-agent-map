@@ -241,7 +241,7 @@ const ALIGNED_TO_KEY = "aligned-to";
 /** The `aligned-to` list as stored: a list of `"<id>:<hash>"` text; any other shape counts as none. */
 function readAlignedTo(value: unknown): Pick<Note, "alignedTo"> {
   return Array.isArray(value) && value.every(item => typeof item === "string" && /^.+:[0-9a-f]{14}$/.test(item))
-    ? { alignedTo: [...value] as string[] }
+    ? { alignedTo: [...(value as string[])] }
     : {};
 }
 

@@ -2580,3 +2580,10 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-tree-picker-row small { margin-left: auto; color: var(--text-muted); }
 .vam-tree-picker-start { justify-content: center; }
 .vam-tree-picker input:focus-visible, .vam-tree-picker button:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
+/* Tree changes: 有變動 (a purple pill) and 受影響 (a yellow card with a thick border, and a pill). Only affected cards change colour. */
+body { --vam-hot-bg: #ffefb8; --vam-hot-border: #b87a00; --vam-hot-ink: #4d3a10; --vam-hot-tag: #805400; --vam-hot-tag-ink: #fff; }
+body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-ink: #f0dfb5; --vam-hot-tag: #e0aa35; --vam-hot-tag-ink: #241a00; }
+.vam-node[data-tree-change="affected"]:not([data-aim-kind]) { --vam-card-bg: var(--vam-hot-bg); color: var(--vam-hot-ink); outline: 3px solid var(--vam-hot-border); outline-offset: -3px; }
+.vam-change-tag { position: absolute; right: 8px; top: -18px; font-size: 13px; line-height: 22px; padding: 0 8px; border-radius: 99px; white-space: nowrap; pointer-events: none; background: #7553dc; color: #fff; }
+.vam-change-tag.is-affected { background: var(--vam-hot-tag); color: var(--vam-hot-tag-ink); }
+.vam-edge.vam-edge-hot, .vam-relation.vam-relation-hot { stroke: var(--vam-hot-border); stroke-width: 3; }

@@ -17035,6 +17035,7 @@ export class VisualAgentMapView extends ItemView {
     }
     // Markers (done, warning, star, priority): decorative symbols in the header, named in the card's accessible name.
     this.paintCardMarkers(card, header, node.id);
+    this.paintTreeTag(card, node.id);
     this.paintCardLinks(card, tools, node.id);
     // The model tag follows the link count in the toolbar's meta cell (see paintModelTag).
     this.paintModelTag(card, tools, note);
@@ -18475,6 +18476,33 @@ export class VisualAgentMapView extends ItemView {
     if (named) this.labelCard(card, text ? t("ui.topic_card_label_0_1", named, text) : named);
   }
   /**
+   * 有變動 / 受影響: a pill above the card (aria-hidden) and the same words in the card's accessible name, replaced in place on a
+   * redraw. An affected card also gets the yellow look through `data-tree-change`. Nothing shows while a whole-map run goes.
+   * Later tags (校對中, 已校對, 答案已改變, 可能過時) are added to `tags` here.
+   */
+  private paintTreeTag(card: HTMLElement, id: string): void {
+    card.querySelector(":scope > .vam-change-tag")?.remove();
+    const previous = card.dataset.treeChangeText ?? "";
+    let named = cardLabels.get(card)?.textContent;
+    if (named && previous && named.includes(previous)) {
+      const stripped = named.replace(t("ui.topic_card_label_0_1", "", previous), "");
+      named = stripped === named ? named.replace(previous, "") : stripped;
+    }
+    const { changed, affected } = this.shownChanges();
+    const kind = changed.has(id) ? "changed" : affected.has(id) ? "affected" : null;
+    if (kind) {
+      const text = t(kind === "changed" ? "ui.tree_change_changed" : "ui.tree_change_affected");
+      card.dataset.treeChange = kind;
+      card.dataset.treeChangeText = text;
+      card.createSpan({ cls: `vam-change-tag is-${kind}`, text }).setAttr("aria-hidden", "true");
+      if (named) this.labelCard(card, t("ui.topic_card_label_0_1", named, text));
+    } else {
+      delete card.dataset.treeChange;
+      delete card.dataset.treeChangeText;
+      if (named) this.labelCard(card, named);
+    }
+  }
+  /**
    * Sets `data-topic-color` (only a whitelisted id; the value is never copied from the note as it is) and adds "Color: Red"
    * to the card's accessible name, like the marker and model parts: the old part is taken out first, so a redraw replaces
    * it in place and never doubles it. An AIM card has its own look and shows no topic colour. Safe to call again.
@@ -18897,6 +18925,7 @@ export class VisualAgentMapView extends ItemView {
     }
     const tools = cardToolbars.get(card);
     if (header) this.paintCardMarkers(card, header, node.id);
+    this.paintTreeTag(card, node.id);
     if (tools) {
       this.paintCardLinks(card, tools, node.id);
       this.paintModelTag(card, tools, note);
@@ -33489,6 +33518,7 @@ export class VisualAgentMapView extends ItemView {
     );
     const mapDirection = layoutOf(this.map).direction;
     const allNodes = this.map.nodes;
+    const hotNow = this.shownChanges();
     const edgeDepth = treeDepthResolver(allNodes);
     const directionOf = branchDirectionResolver(
       allNodes,
@@ -33579,6 +33609,13 @@ export class VisualAgentMapView extends ItemView {
             : treeEdgePathData(a, b, direction, edgeDepth(node.id))
         );
         path.addClass("vam-edge");
+        // A tree line from a card that changed or is affected up to an affected card.
+        if (
+          parentId === node.parentId &&
+          hotNow.affected.has(parentId) &&
+          (hotNow.changed.has(node.id) || hotNow.affected.has(node.id))
+        )
+          path.addClass("vam-edge-hot");
         if (!node.aimKind && this.styleOf(node.id).includes("line-thick")) path.setAttribute("data-line-thick", "");
         if (parentId !== node.parentId) path.addClass("vam-edge-convergence");
         // A mind map's own parent line is drawn lighter than the semantic lines (decision 35); AIM and the share viewer keep the accent line.
@@ -33792,6 +33829,7 @@ export class VisualAgentMapView extends ItemView {
       const from = boxFor(link.from);
       return { ...link, d: relationPathData(from, to, axis), at: relationLabelPoint(from, to, axis) };
     });
+    const hotShown = this.shownChanges();
     const defs = createSvg("defs");
     defs.appendChild(this.relationMarker(this.relationMarkerId, false));
     defs.appendChild(this.relationMarker(this.relationBarMarkerId, true));
@@ -33807,6 +33845,11 @@ export class VisualAgentMapView extends ItemView {
       if (marker) path.setAttribute("marker-end", marker);
       path.addClass("vam-relation");
       path.addClass(`vam-relation-${link.kind}`);
+      // The basis end of the line is flagged and the card built on it is affected.
+      const basisEnd = link.kind === "derives_from" ? link.relation.to : link.kind === "supports" ? link.relation.from : "";
+      const userEnd = basisEnd === link.relation.to ? link.relation.from : link.relation.to;
+      if (basisEnd && (hotShown.changed.has(basisEnd) || hotShown.affected.has(basisEnd)) && hotShown.affected.has(userEnd))
+        path.addClass("vam-relation-hot");
       // Marks the lines the PNG/SVG export leaves out (the three parts of an anchor line, and its label below).
       if (link.anchor) path.setAttribute("data-anchor-relation", "");
       this.edgesEl.appendChild(path);

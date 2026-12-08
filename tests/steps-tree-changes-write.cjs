@@ -155,3 +155,46 @@ test('aligned-to stays out of exports, sharing, prompts and the AI layer', () =>
     assert.ok(!/aligned-to|alignedTo/.test(src), file);
   }
 });
+
+// ---- painting ----------------------------------------------------------------------------------------------------------------
+const dom = require('./support-dom.cjs');
+const { load } = require('./support.cjs');
+
+test('painting: a changed card has the tag and the words in its name, an affected card also the yellow look; a redraw never doubles them', async () => {
+  const h = await harness({ children: 1, plan: goodPlan });
+  const card = dom.element('div');
+  card.querySelector = () => null;
+  const make = card.createSpan.bind(card);
+  card.createSpan = value => { const span = make(value); Object.defineProperty(span, 'textContent', { get: () => span.text, set: v => { span.text = v; }, configurable: true }); return span; };
+  h.view.labelCard(card, 'Kid1');
+  let shown = { changed: new Set([h.kids[0].id]), affected: new Set() };
+  h.view.shownChanges = () => shown;
+  h.view.paintTreeTag(card, h.kids[0].id);
+  assert.equal(card.dataset.treeChange, 'changed');
+  assert.ok(card.children.some(c => /is-changed/.test(c.cls) && c.text === 'Changed'));
+  const name = () => card.children.find(c => /vam-card-label/.test(c.cls)).text;
+  assert.ok(name().startsWith('Kid1') && name().includes('Changed'));
+  h.view.paintTreeTag(card, h.kids[0].id);
+  assert.equal(name().split('Changed').length, 2, 'not doubled');
+  shown = { changed: new Set(), affected: new Set([h.kids[0].id]) };
+  h.view.paintTreeTag(card, h.kids[0].id);
+  assert.equal(card.dataset.treeChange, 'affected');
+  assert.ok(name().includes('Affected') && !name().includes('Changed'));
+  shown = { changed: new Set(), affected: new Set() };
+  h.view.paintTreeTag(card, h.kids[0].id);
+  assert.equal(card.dataset.treeChange, undefined);
+  assert.equal(name(), 'Kid1');
+});
+
+test('painting: only affected cards turn yellow; both renders paint the tag; the lines are marked; the words exist in every language', () => {
+  const css = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
+  assert.ok(css.includes('.vam-node[data-tree-change="affected"]:not([data-aim-kind])'));
+  assert.ok(!/data-tree-change\]/.test(css) && !/data-tree-change="changed"/.test(css), 'a changed card keeps its own background');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  assert.equal(src.split('this.paintTreeTag(card,').length - 1, 2);
+  assert.ok(src.includes('"vam-edge-hot"') && src.includes('"vam-relation-hot"'));
+  for (const lang of ['en', 'zh-TW', 'zh-CN']) {
+    const text = fs.readFileSync(path.join(__dirname, '..', 'i18n', `${lang}.ts`), 'utf8');
+    assert.ok(text.includes('"ui.tree_change_changed"') && text.includes('"ui.tree_change_affected"'), lang);
+  }
+});

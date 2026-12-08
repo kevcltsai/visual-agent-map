@@ -101,8 +101,8 @@ export function foldSources(prose: HTMLElement): Fold[] {
 }
 
 /** What a picture or a drawn figure leads in a 圖集 or 圖解書: the lead itself (a picture paragraph, a `figure.eb-fig`, or a chart/figure, alone or alone in a wrapper). */
-const LEAD = "p.vam-picture-paragraph, figure.eb-fig, svg.pele, .vam-figure";
-const DRAWN = "svg.pele, .vam-figure";
+const LEAD = "p.vam-picture-paragraph, figure.eb-fig, svg, .vam-figure";
+const DRAWN = "svg, .vam-figure";
 const isLead = (el: Element): boolean =>
   el.matches(LEAD) || (el.children.length === 1 && !el.matches(".callout, p") && el.children[0].matches(DRAWN));
 /** The one plain paragraph that explains the picture before it: not a heading, a caption, a credit or another picture. */

@@ -195,11 +195,16 @@ h4.eb-subtitle { font-size: 1.4em; }
 .eb[data-eb-kind] .eb-fig img { width: var(--eb-pic-w, 100%); }
 .eb[data-eb-kind] .eb-prose p.vam-picture-paragraph > img { width: var(--eb-pic-w, auto); }
 .eb[data-eb-kind] .eb-prose .vam-figure { width: var(--eb-pic-w, 100%); }
-.eb[data-eb-kind] .eb-prose svg.pele[style*="--eb-pic-w"], .eb[data-eb-kind] .eb-prose [style*="--eb-pic-w"] svg.pele { width: var(--eb-pic-w); }
-/* Phone: a drawn figure or chart takes the whole screen width (its text is small), or the narrowed width, centred. */
+.eb[data-eb-kind] .eb-prose > svg[style*="--eb-pic-w"], .eb[data-eb-kind] .eb-prose svg.pele[style*="--eb-pic-w"], .eb[data-eb-kind] .eb-prose [style*="--eb-pic-w"] svg.pele { width: var(--eb-pic-w); }
+/* A line may run behind a figure's words: a halo in the page colour keeps them readable (not on the white-on-bar numbers). */
+.eb[data-eb-kind] .eb-prose .vam-figure text { paint-order: stroke; stroke: var(--background-primary); stroke-width: 3px; stroke-linejoin: round; }
+.eb[data-eb-kind] .eb-prose .vam-figure text.fig-text-inv { stroke: none; }
+/* Phone: a drawn figure or chart (a figure of ours, or a chart Mermaid drew) takes the whole screen width, or the narrowed width, centred.
+   The figure's words are drawn in a 480-wide frame that is shown at 0.75 to 0.9 of its size, so they are set larger (13.6) to read as 10px or more. */
 @media screen and (max-width: 600px) {
   .eb[data-eb-kind] .eb-prose .vam-figure { --eb-fw: var(--eb-pic-w, calc(100% + var(--eb-pad-l) + var(--eb-pad-r))); width: var(--eb-fw); max-width: none; margin: 0.5em 0 0.5em calc((100% - var(--eb-fw)) / 2); }
-  .eb[data-eb-kind] .eb-prose svg.pele { --eb-fw: var(--eb-pic-w, calc(100% + var(--eb-pad-l) + var(--eb-pad-r))); width: var(--eb-fw); max-width: none; margin: 0 0 0 calc((100% - var(--eb-fw)) / 2); }
+  .eb[data-eb-kind] .eb-prose > svg, .eb[data-eb-kind] .eb-prose svg.pele { --eb-fw: var(--eb-pic-w, calc(100% + var(--eb-pad-l) + var(--eb-pad-r))); width: var(--eb-fw); max-width: none; margin: 0 0 0 calc((100% - var(--eb-fw)) / 2); }
+  .eb[data-eb-kind] .eb-prose .vam-figure :is(.fig-text, .fig-text-sm, .fig-text-acc, .fig-text-inv) { font-size: 13.6px; }
 }
 
 /* ---- end matter */

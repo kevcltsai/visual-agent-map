@@ -1,7 +1,7 @@
 // Measures how the ebook reader lays out a picture book (圖集) or a figure book (圖解書), page by page, in headless Chrome.
 // No Obsidian, no network, no vault: the book is made up here, written with scripts/make-share-demo.mjs and read in an
 // isolated Chrome (own temp profile, own process group, ended on exit and on a signal).
-// Usage: node scripts/measure-ebook-layout.mjs --out <dir> [--book atlas|figures|both] [--field yes|no] [--label <name>]
+// Usage: node scripts/measure-ebook-layout.mjs --out <dir> [--book atlas|figures|stress|both] [--mermaid <mermaid.min.js>] [--field yes|no] [--label <name>]
 //        [--sizes 390x844,360x640,1280x800] [--scales 1,1.3] [--shots <n>]
 // --field no  leaves the book's kind out of the file (what an old export, or the code before the kind existed, does).
 // Writes <out>/<label>/<book>-<w>x<h>-s<scale>.json (one row per page) and a summary line per run to <out>/<label>/summary.txt;
@@ -89,6 +89,30 @@ const FIGURES = {
 const chartLabels = ["看守塔", "牢房", "光源", "囚犯", "規訓"];
 const CHART = `<svg class="pele pele-flowchart" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 220" width="640" height="220" style="max-width:640px"><rect x="1" y="1" width="638" height="218" fill="none" stroke="#999"/>${chartLabels.map((t, i) => `<g><rect x="${20 + i * 122}" y="80" width="104" height="56" rx="8" fill="#eee" stroke="#555"/><text x="${72 + i * 122}" y="113" text-anchor="middle" font-size="13" font-family="sans-serif">${t}</text></g>`).join("")}</svg>`;
 const figureBlock = (html, title, text) => `${html}<p>示意圖｜${title}（依本章資料整理，非史料原圖）</p>${text ? `<p>${text}</p>` : ""}`;
+
+// The figure stress book: each of the four figure types with short labels, realistic long labels (8 to 12 Chinese characters)
+// and the most items the figure spec allows (core/book-pipeline/figure-spec.ts FIGURE_LIMITS), plus the 24-character limit.
+const zh = (n, seed = 0) => Array.from({ length: n }, (_, i) => "看守塔牢房光源囚犯規訓視線自律照亮監督權力空間時間身體秩序紀律檢查凝視"[(i * 7 + seed * 3) % 30]).join("");
+const upTo = n => Array.from({ length: n }, (_, i) => i);
+const STRESS = {
+  "bar-short": { type: "bar", unit: "%", stacked: false, groups: [{ label: "1791", values: [{ series: "看守", value: "12" }, { series: "囚犯", value: "30" }] }, { label: "1811", values: [{ series: "看守", value: "18" }, { series: "囚犯", value: "44" }] }, { label: "1831", values: [{ series: "看守", value: "25" }, { series: "囚犯", value: "51" }] }] },
+  "bar-long": { type: "bar", unit: "人", stacked: false, groups: upTo(3).map(i => ({ label: zh(8, i), values: [{ series: zh(6, 1), value: String(12 + i * 7) }, { series: zh(6, 2), value: String(30 + i * 9) }] })) },
+  "bar-max": { type: "bar", unit: "人", stacked: false, groups: upTo(6).map(i => ({ label: zh(10, i), values: upTo(3).map(j => ({ series: zh(8, j), value: String(10 + i * 5 + j * 9) })) })) },
+  "bar-stacked-max": { type: "bar", unit: "人", stacked: true, groups: upTo(6).map(i => ({ label: zh(10, i), values: upTo(3).map(j => ({ series: zh(8, j), value: String(10 + i * 5 + j * 9) })) })) },
+  "scale-short": { type: "scale", unit: "年", min: "1780", max: "1860", marks: [{ label: "設計", at: "1791" }, { label: "興建", from: "1829", to: "1832" }, { label: "拆除", at: "1851" }] },
+  "scale-long": { type: "scale", unit: "年", min: "1780", max: "1860", marks: [{ label: zh(10, 1), at: "1791" }, { label: zh(10, 2), from: "1829", to: "1832" }, { label: zh(10, 3), at: "1851" }] },
+  "scale-max": { type: "scale", unit: "年", min: "1780", max: "1860", marks: upTo(6).map(i => ({ label: zh(10, i), at: String(1785 + i * 13) })) },
+  "graph-short": { type: "graph", directed: true, layout: "circle", nodes: [{ id: "a", label: "塔" }, { id: "b", label: "牢房" }, { id: "c", label: "光" }, { id: "d", label: "監督" }], edges: [{ from: "a", to: "b", label: "看" }, { from: "c", to: "b", label: "照亮" }, { from: "b", to: "d", label: "自律" }] },
+  "graph-long": { type: "graph", directed: true, layout: "circle", nodes: upTo(5).map(i => ({ id: "n" + i, label: zh(6, i) })), edges: [{ from: "n0", to: "n1", label: zh(4, 1) }, { from: "n2", to: "n1", label: zh(4, 2) }, { from: "n1", to: "n3", label: zh(4, 3) }, { from: "n3", to: "n4", label: zh(4, 4) }] },
+  "graph-max": { type: "graph", directed: true, layout: "circle", nodes: upTo(8).map(i => ({ id: "n" + i, label: zh(6, i) })), edges: upTo(12).map(i => ({ from: "n" + (i % 8), to: "n" + ((i * 3 + 1) % 8 === i % 8 ? (i + 2) % 8 : (i * 3 + 1) % 8), label: zh(4, i) })) },
+  "graph-row-max": { type: "graph", directed: true, layout: "row", nodes: upTo(8).map(i => ({ id: "n" + i, label: zh(6, i) })), edges: upTo(7).map(i => ({ from: "n" + i, to: "n" + (i + 1), label: zh(3, i) })) },
+  "board-short": { type: "board", rows: "4", cols: "5", shade: "checker", cells: [{ row: 1, col: 1, label: "塔" }, { row: 3, col: 4, label: "牢" }], pairs: [{ a: [1, 1], b: [3, 4], label: "視線" }] },
+  "board-long": { type: "board", rows: "4", cols: "5", shade: "checker", cells: [{ row: 1, col: 1, label: zh(4, 1) }, { row: 3, col: 4, label: zh(4, 2) }, { row: 2, col: 2, label: zh(2, 3) }], pairs: [{ a: [1, 1], b: [3, 4], label: zh(8, 1) }, { a: [2, 2], b: [2, 3], label: zh(6, 2) }] },
+  "board-max": { type: "board", rows: "10", cols: "10", shade: "checker", cells: upTo(100).map(i => ({ row: Math.floor(i / 10) + 1, col: (i % 10) + 1, label: zh(2, i) })), pairs: upTo(10).map(i => ({ a: [1 + i, 1], b: [1 + ((i * 3) % 10), 10], label: zh(4, i) })) },
+  "graph-24chars": { type: "graph", directed: true, layout: "circle", nodes: [{ id: "a", label: zh(24, 1) }, { id: "b", label: zh(24, 2) }, { id: "c", label: zh(24, 3) }], edges: [{ from: "a", to: "b", label: zh(24, 4) }, { from: "b", to: "c", label: zh(24, 5) }] }
+};
+const STRESS_NAMES = Object.keys(STRESS);
+const stressBook = () => [{ title: "圖的壓力測試", detailHtml: STRESS_NAMES.map(name => figureBlock(figure(STRESS[name]), name, SHORT)).join("") }];
 
 function atlasBook() {
   const chapter = (title, parts) => ({ title, detailHtml: parts.join("") });
@@ -198,6 +222,34 @@ async function openPage() {
   return { send, wait };
 }
 
+// Real Mermaid: --mermaid <mermaid.min.js> draws these sources in the same headless Chrome (nothing from the network) and the
+// drawn svg goes into the stress book as Obsidian's own Mermaid leaves it (width 100%, max-width style, HTML labels).
+const MERMAID_SOURCES = {
+  "mermaid-short-lr": "flowchart LR\n  A[看守塔] --> B[牢房]\n  C[光源] --> B\n  B --> D[規訓]",
+  "mermaid-long-lr": `flowchart LR\n  A[${zh(8, 1)}] -->|${zh(4, 1)}| B[${zh(8, 2)}]\n  B --> C[${zh(8, 3)}]\n  C --> D[${zh(8, 4)}]\n  D --> E[${zh(8, 5)}]\n  E --> F[${zh(8, 6)}]`,
+  "mermaid-long-td": `flowchart TD\n  A[${zh(12, 1)}] --> B[${zh(12, 2)}]\n  A --> C[${zh(12, 3)}]\n  B --> D[${zh(12, 4)}]\n  C --> D\n  D --> E[${zh(12, 5)}]`
+};
+async function renderRealMermaid(file) {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "vam-mermaid-"));
+  const page = path.join(dir, "page.html");
+  writeFileSync(page, `<!doctype html><meta charset="utf-8"><body><script src="${pathToFileURL(path.resolve(file)).href}"></script></body>`);
+  const { send, wait } = await openPage();
+  try {
+    const loaded = wait("Page.loadEventFired");
+    await send("Page.navigate", { url: pathToFileURL(page).href });
+    await loaded;
+    const version = (await send("Runtime.evaluate", { expression: "String(mermaid.version ? mermaid.version() : 'unknown')", returnByValue: true })).result.value;
+    const expression = `(async () => { mermaid.initialize({ startOnLoad: false, securityLevel: 'strict' }); const out = {}; let n = 0;
+      for (const [name, src] of Object.entries(${JSON.stringify(MERMAID_SOURCES)})) { const r = await mermaid.render('mmd' + (n++), src); out[name] = r.svg; } return out; })()`;
+    const result = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+    if (result.exceptionDetails) throw new Error("Mermaid did not draw: " + JSON.stringify(result.exceptionDetails).slice(0, 300));
+    return { svgs: result.result.value, version };
+  } finally {
+    stopChrome();
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 const KEYS = { ArrowLeft: 37, ArrowRight: 39 };
 const FOLIO = `(() => { const m = /^(\\d+)\\s*\\/\\s*(\\d+)$/.exec((document.querySelector('.eb-folio')?.textContent ?? '').trim()); return m ? [Number(m[1]), Number(m[2])] : null; })()`;
 
@@ -217,6 +269,33 @@ const PAGE_JS = `(() => {
     if (cs.objectFit === 'contain') { const w = Math.min(r.width, r.height * ar); const h = w / ar; return { left: r.left + (r.width - w) / 2, top: r.top + (r.height - h) / 2, width: w, height: h, cropped: false, box: r }; }
     if (cs.objectFit === 'cover') { const boxAr = r.width / r.height; return { left: r.left, top: r.top, width: r.width, height: r.height, cropped: Math.abs(boxAr - ar) / ar > 0.02, box: r }; }
     return { left: r.left, top: r.top, width: r.width, height: r.height, cropped: false, box: r }; };
+  // What an svg figure or chart shows: its smallest text as the reader sees it (px), and, in the figure's own units, labels that leave the
+  // canvas, overlap another label, leave the shape they sit in, or have a line (edge, guide, arc, outline) through them.
+  const figCheck = (svg, rect) => {
+    const vb = svg.viewBox.baseVal; const W = vb.width || rect.width, H = vb.height || rect.height; const k = rect.width / W;
+    const out = { svgScale: +k.toFixed(3), minTextPx: null, smallLabels: 0, outside: 0, labelOverlap: 0, outOfShape: 0, lineThrough: 0, problems: [] };
+    const sizes = [];
+    for (const t of svg.querySelectorAll('text')) if (t.textContent.trim()) sizes.push(parseFloat(getComputedStyle(t).fontSize) * k);
+    for (const t of svg.querySelectorAll('foreignObject span, foreignObject p, foreignObject div')) if (t.children.length === 0 && t.textContent.trim()) sizes.push(parseFloat(getComputedStyle(t).fontSize) * k);
+    if (sizes.length) { out.minTextPx = +Math.min(...sizes).toFixed(1); out.smallLabels = sizes.filter(x => x < 10).length; }
+    const texts = Array.from(svg.querySelectorAll('text')).filter(t => t.textContent.trim());
+    const box = texts.map(t => { const b = t.getBBox(); const dy = b.height * 0.12; return { t: t.textContent, x: b.x, y: b.y + dy, w: b.width, h: b.height - 2 * dy }; });
+    const note = msg => { if (out.problems.length < 6) out.problems.push(msg); };
+    box.forEach(b => { if (b.x < -0.5 || b.y < -0.5 || b.x + b.w > W + 0.5 || b.y + b.h > H + 0.5) { out.outside++; note('outside: ' + b.t); } });
+    for (let a = 0; a < box.length; a++) for (let c = a + 1; c < box.length; c++) { const p = box[a], q = box[c]; if (Math.min(p.x + p.w, q.x + q.w) - Math.max(p.x, q.x) > 1 && Math.min(p.y + p.h, q.y + q.h) - Math.max(p.y, q.y) > 1) { out.labelOverlap++; note('overlap: ' + p.t + ' / ' + q.t); } }
+    const rects = Array.from(svg.querySelectorAll('rect')).map(r => ({ x: +r.getAttribute('x'), y: +r.getAttribute('y'), w: +r.getAttribute('width'), h: +r.getAttribute('height'), box: r.classList.contains('fig-box') })).filter(r => r.w > 0 && r.h > 0 && r.w < W - 2 && r.h < H - 2 && r.w > 14 && r.h > 14);
+    box.forEach(b => { const cx = b.x + b.w / 2, cy = b.y + b.h / 2; const inside = rects.filter(r => cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h); if (!inside.length) return; const r = inside.find(x => x.box) || inside.sort((x, y) => x.w * x.h - y.w * y.h)[0]; if (b.x < r.x - 0.5 || b.x + b.w > r.x + r.w + 0.5 || b.y < r.y - 0.5 || b.y + b.h > r.y + r.h + 0.5) { out.outOfShape++; note('out of shape: ' + b.t); } });
+    const circles = Array.from(svg.querySelectorAll('circle')).map(c => ({ x: +c.getAttribute('cx'), y: +c.getAttribute('cy'), r: +c.getAttribute('r') }));
+    const linePoints = [];
+    for (const el of svg.querySelectorAll('line, path.fig-edge, path.fig-arc, circle.fig-node')) {
+      if (el.tagName === 'circle') { const cx = +el.getAttribute('cx'), cy = +el.getAttribute('cy'), r = +el.getAttribute('r'); for (let a = 0; a < 24; a++) linePoints.push([cx + r * Math.cos(a / 24 * 6.283), cy + r * Math.sin(a / 24 * 6.283), el]); continue; }
+      if (el.tagName === 'line') { const x1 = +el.getAttribute('x1'), y1 = +el.getAttribute('y1'), x2 = +el.getAttribute('x2'), y2 = +el.getAttribute('y2'); const n = Math.max(2, Math.ceil(Math.hypot(x2 - x1, y2 - y1))); for (let a = 0; a <= n; a++) linePoints.push([x1 + (x2 - x1) * a / n, y1 + (y2 - y1) * a / n, el]); continue; }
+      const len = el.getTotalLength(); const n = Math.max(2, Math.ceil(len)); for (let a = 0; a <= n; a++) { const pt = el.getPointAtLength(len * a / n); linePoints.push([pt.x, pt.y, el]); }
+    }
+    out.lineHidden = 0;
+    box.forEach((b, at) => { const cx = b.x + b.w / 2, cy = b.y + b.h / 2; if (circles.some(c => Math.hypot(cx - c.x, cy - c.y) < c.r)) return; const hit = linePoints.find(([x, y]) => x > b.x + 1 && x < b.x + b.w - 1 && y > b.y && y < b.y + b.h); if (!hit) return; const cs = getComputedStyle(texts[at]); if (cs.paintOrder.startsWith('stroke') && cs.stroke !== 'none' && parseFloat(cs.strokeWidth) >= 2) { out.lineHidden++; return; } out.lineThrough++; note('line through: ' + b.t); });
+    return out;
+  };
   if (!window.__units) {
     const units = []; let n = 0;
     for (const prose of document.querySelectorAll('.eb-prose')) {
@@ -226,7 +305,7 @@ const PAGE_JS = `(() => {
         const el = kids[i]; let kind = null, pic = null, caps = [];
         if (el.matches('p.vam-picture-paragraph')) { kind = 'photo'; pic = el.querySelector('img'); caps = [el]; }
         else if (el.matches('figure.eb-fig')) { kind = 'photo'; pic = el.querySelector('img'); caps = [el.querySelector('figcaption')]; }
-        else if (el.matches('svg.pele') || el.querySelector('svg.pele, svg.vam-figure-svg')) { pic = el.matches('svg') ? el : el.querySelector('svg'); kind = pic.matches('.pele') ? 'chart' : 'figure'; }
+        else if (el.matches('svg') || el.querySelector('svg.pele, svg.vam-figure-svg')) { pic = el.matches('svg') ? el : el.querySelector('svg'); kind = pic.matches('.vam-figure-svg') ? 'figure' : 'chart'; }
         if (!pic) continue;
         let j = i + 1;
         if (kind === 'chart' || kind === 'figure') for (; j < kids.length && kids[j].tagName === 'P' && NOTE.test(kids[j].textContent.trim()); j++) caps.push(kids[j]);
@@ -246,7 +325,7 @@ const PAGE_JS = `(() => {
     if (!inWin(rect)) continue;
     const isSvg = u.pic instanceof SVGElement;
     const row = { id: u.id, kind: u.kind, pic: { shareOfScreen: +(pr.width / vw).toFixed(3), shareOfBox: +(pr.width / Math.max(rect.width, 1)).toFixed(3), w: Math.round(pr.width), h: Math.round(pr.height), ar: +(pr.width / pr.height).toFixed(3), whole: whole(rect), cropped: pr.cropped, left: Math.round(pr.left), right: Math.round(pr.right ?? pr.left + pr.width) } };
-    if (isSvg) { const vb = u.pic.viewBox.baseVal; const k = rect.width / (vb.width || rect.width); const sizes = Array.from(u.pic.querySelectorAll('text')).map(t => parseFloat(getComputedStyle(t).fontSize) * k); row.minTextPx = sizes.length ? +Math.min(...sizes).toFixed(1) : null; row.svgScale = +k.toFixed(3); }
+    if (isSvg) Object.assign(row, figCheck(u.pic, rect));
     const capRects = u.caps.flatMap(c => c.matches('p.vam-picture-paragraph') ? textRects(c) : lines(textRects(c))).filter(r => r.width > 0);
     row.caption = u.caps.length ? { shown: capRects.filter(r => inWin(r)).length, total: capRects.length, whole: capRects.every(r => whole(r)) } : null;
     const tl = u.text ? lines(textRects(u.text)) : [];
@@ -335,22 +414,36 @@ function findings(rows, kindField) {
     const picPage = list.find(item => item.pic.whole)?.page ?? first.page;
     const together = (!first.text || (textPages.length === 1 && textPages[0] === picPage && list.find(item => item.page === picPage).text.shown === first.text.total)) && !capSplit && list.some(item => item.pic.whole);
     const fits = first.extent <= first.pageH + 1;
-    const record = { id, kind: first.kind, page: picPage, pages: pagesOf, share: Math.min(...list.map(item => item.pic.shareOfScreen)), shareOfBox: first.pic.shareOfBox, ar: first.pic.ar, cropped: list.some(item => item.pic.cropped), whole: list.some(item => item.pic.whole), together, fits, extent: first.extent, minTextPx: first.minTextPx ?? null, hasText: !!first.text };
+    const fig = first.pic && first.minTextPx !== undefined ? { minTextPx: first.minTextPx, smallLabels: first.smallLabels, outside: first.outside, labelOverlap: first.labelOverlap, outOfShape: first.outOfShape, lineThrough: first.lineThrough, lineHidden: first.lineHidden, svgScale: first.svgScale, problems: first.problems } : null;
+    const record = { id, fig, kind: first.kind, page: picPage, pages: pagesOf, share: Math.min(...list.map(item => item.pic.shareOfScreen)), shareOfBox: first.pic.shareOfBox, ar: first.pic.ar, cropped: list.some(item => item.pic.cropped), whole: list.some(item => item.pic.whole), together, fits, extent: first.extent, minTextPx: first.minTextPx ?? null, hasText: !!first.text };
     per.push(record);
     if (kindField && fits && !together && first.kind !== 'cover' && first.kind !== 'opener' && first.kind !== 'next') issues.push(`${id} (${first.kind}, page ${picPage}): fits a page (${first.extent} <= ${first.pageH}) but is split over pages ${pagesOf.join(",")}`);
   }
   return { per, issues };
 }
 
+const mermaidFile = option("mermaid", null);
+let mermaidInfo = "no real Mermaid given (--mermaid): the stress book has no Mermaid chart";
+const stressNames = [...STRESS_NAMES];
+const stress = stressBook();
+if (mermaidFile) {
+  const { svgs, version } = await renderRealMermaid(mermaidFile);
+  mermaidInfo = `Mermaid ${version} from ${mermaidFile}`;
+  for (const [name, svg] of Object.entries(svgs)) {
+    stress[0].detailHtml += figureBlock(svg, name, SHORT);
+    stressNames.push(name);
+  }
+}
 const books = [];
 if (which === "atlas" || which === "both") books.push(["atlas", atlasBook(), "測試圖集"]);
 if (which === "figures" || which === "both") books.push(["figures", figuresBook(), "測試圖解書"]);
+if (which === "stress" || which === "both") books.push(["figures", stress, "圖的壓力測試", "stress"]);
 const summary = path.join(dest, "summary.txt");
-writeFileSync(summary, `# ${label}: kind field ${field ? "written" : "not written"}; chrome ${CHROME}\n`);
+writeFileSync(summary, `# ${label}: kind field ${field ? "written" : "not written"}; chrome ${CHROME}; ${mermaidInfo}\n`);
 let shots = 0;
-for (const [kind, chapters, title] of books) {
-  const payloadFile = path.join(os.tmpdir(), `vam-measure-${kind}-${process.pid}.json`);
-  const htmlFile = path.join(os.tmpdir(), `vam-measure-${kind}-${process.pid}.html`);
+for (const [kind, chapters, title, tag] of books) {
+  const payloadFile = path.join(os.tmpdir(), `vam-measure-${tag ?? kind}-${process.pid}.json`);
+  const htmlFile = path.join(os.tmpdir(), `vam-measure-${tag ?? kind}-${process.pid}.html`);
   writeFileSync(payloadFile, JSON.stringify(payloadFor(chapters, title)));
   execFileSync(process.execPath, [path.join(root, "scripts/make-share-demo.mjs"), "--out", htmlFile, "--lang", "zh-TW", "--payload", payloadFile, "--ebook", ...(field ? ["--kind", kind] : [])], { cwd: root, stdio: "ignore" });
   try {
@@ -358,7 +451,11 @@ for (const [kind, chapters, title] of books) {
       for (const scale of scales) {
         const { rows, send, key, evaluate } = await run(kind, chapters, w, h, scale, htmlFile);
         const { per, issues } = findings(rows, field);
-        const name = `${kind}-${w}x${h}-s${scale}`;
+        const name = `${tag ?? kind}-${w}x${h}-s${scale}`;
+        if (tag === "stress") {
+          let n = 0;
+          for (const record of per) if (record.fig) record.name = stressNames[n++] ?? record.id;
+        }
         writeFileSync(path.join(dest, `${name}.json`), JSON.stringify({ book: kind, label, kindField: field, size: [w, h], scale, pages: rows, units: per, issues }, null, 1));
         const pics = per.filter(item => !["cover", "opener", "next"].includes(item.kind));
         const shareMin = (list) => (list.length ? Math.min(...list.map(item => item.share)) : null);
@@ -372,6 +469,13 @@ for (const [kind, chapters, title] of books) {
           `min figure text ${texts.length ? Math.min(...texts) : "-"}px`;
         appendFileSync(summary, line + "\n");
         process.stdout.write(line + "\n");
+        if (tag === "stress")
+          for (const record of per.filter(item => item.fig)) {
+            const f = record.fig;
+            const detail = `  ${name} ${record.name}: smallest text ${f.minTextPx}px (scale ${f.svgScale}); labels<10px ${f.smallLabels}; outside ${f.outside}; overlap ${f.labelOverlap}; out-of-shape ${f.outOfShape}; line-through ${f.lineThrough} (under a halo ${f.lineHidden}); fully on one page ${record.whole}${f.problems.length ? "; " + f.problems.join(" | ") : ""}`;
+            appendFileSync(summary, detail + "\n");
+            process.stdout.write(detail + "\n");
+          }
         // screenshots: first scale of every size, every page that shows a unit (capped)
         if (scale === scales[0]) {
           for (let i = 0; i < 400; i++) { const f = await evaluate(FOLIO); if (!f || f[0] <= 1) break; await key("ArrowLeft"); await pause(30); }

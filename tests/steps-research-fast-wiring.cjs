@@ -569,3 +569,11 @@ test('R2 M1: a card that is a parent is marked after the support line is in, so 
   const stored = (await h.repo.readNote(kid2.path, h.view.map)).alignedTo.map(entry => entry.split(':')[0]);
   assert.ok(stored.includes(kid1.id), `aligned-to of the parent holds the card of the line (${stored})`);
 });
+test('R2 M5: an integrated card is no longer an overview card, so the next 全部研究 does not write it again', async () => {
+  const h = await fast({ make: raHarness, holds: [] });
+  await h.repo.updateNote(h.root.path, { researchOverview: true });
+  assert.equal((await h.repo.readNote(h.root.path, h.view.map)).researchOverview, true, 'the card starts as an overview');
+  await h.view.startResearchAll(); await raFinished(h);
+  assert.ok(h.asks.some(item => item.title === 'Root'), 'the parent was integrated');
+  assert.notEqual((await h.repo.readNote(h.root.path, h.view.map)).researchOverview, true);
+});

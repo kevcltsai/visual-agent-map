@@ -1304,6 +1304,8 @@ export class TopicRuns {
             // The findings are cleared only when the model saw them (the rewrite folds them in); unsent ones stay.
             ...(options.findingsSent() ? { newFindings: "" } : {}),
             status: "completed",
+            // An integrated card is the card's real text, no longer a quick overview.
+            researchOverview: false,
             ...formatIssuesPatch(issues, language)
           };
           const writeOptions = { detailTemplate, newVisualReferences: true };

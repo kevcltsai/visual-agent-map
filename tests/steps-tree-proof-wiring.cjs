@@ -212,6 +212,7 @@ test('stop after the first family: it stays, nothing more is written, the panel 
   assert.ok(h.view.proof.panel.el.attrs['aria-label'].startsWith('Stopped'));
   assert.equal(h.view.proofRuns.isRunning(h.view.treeProofKey()), false);
   assert.equal(typeof release, 'function');
+  assert.ok(![...h.view.proof.tags.values()].includes('checking'), 'no card is shown as being proofread any more');
 });
 
 test('a map switch during a call writes nothing afterwards and opens no panel', async () => {
@@ -453,6 +454,20 @@ test('focus: the result panel takes it when it opens, Esc closes it and gives it
   panel.el.keydown({ key: 'Escape' });
   assert.equal(h.view.proof, null, 'Esc closed the panel');
   assert.equal(dom.focusedNow(), card, 'the focus went back to the map card');
+});
+
+test('focus: when a repaint replaced the card that had it, closing the panel uses the map focus restore', async () => {
+  const h = await tree();
+  const card = dom.element('div');
+  const doc = { activeElement: card };
+  h.view.contentEl.ownerDocument = doc;
+  h.view.contentEl.querySelector('.vam-canvas-overlay').ownerDocument = doc;
+  await finish(h);
+  card.isConnected = false;
+  const restored = [];
+  h.view.restoreMapFocus = anchor => restored.push(anchor);
+  h.view.proof.panel.el.keydown({ key: 'Escape' });
+  assert.equal(restored.length, 1);
 });
 
 // R2 B1: a card the user edited between two writes of the run keeps the user's text through undo.

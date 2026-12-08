@@ -24292,6 +24292,7 @@ export class VisualAgentMapView extends ItemView {
       this.history.pushSolo(step);
       this.updateHistoryButtons();
     }
+    for (const [id, tag] of state.tags) if (tag === "checking") state.tags.delete(id);
     for (const id of result.answerChanged) state.tags.set(id, "answer");
     for (const id of result.outdated) state.tags.set(id, "outdated");
     await this.hydrate();
@@ -24333,7 +24334,9 @@ export class VisualAgentMapView extends ItemView {
         if (this.proof !== state) return;
         this.proof = null;
         if (!this.closed) this.render();
-        if (!this.closed) (returnTo?.isConnected === false ? this.viewportEl : returnTo)?.focus?.();
+        if (this.closed) return;
+        if (returnTo && returnTo.isConnected !== false) returnTo.focus?.();
+        else this.restoreMapFocus(this.lastMapFocus);
       }
     });
     state.panel.el.addClass("vam-tree-proof-overlay");

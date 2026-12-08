@@ -116,7 +116,7 @@ const codeOf = (cards: readonly TreeProofCard[], id: string | null): string => {
 /** The proofread of one family: one text-only call, no web and no tools. The look-up, when asked for, is the caller's own call. */
 export const treeProofStep: StepDefinition<TreeProofRequest, TreeProofReply> = {
   id: "tree-proof",
-  version: 2,
+  version: 3,
   render: ({ kind, cards, found, language }) =>
     renderTemplate(instructionLanguageOf(language) === "zh" ? promptZh : promptEn, {
       kind,

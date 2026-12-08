@@ -18,6 +18,8 @@ test('titles: N cards, none, stopped; model text stays text; added sentence show
   const a = open({ changed: [{ card: 'a', edits }, { card: 'b', edits: [{ before: 'Old.', after: 'Old. New.', why: 'why b' }] }], answerChanged: ['a'] });
   assert.equal(a.panel.el.attrs['aria-label'], 'Proofread done: 2 cards changed');
   assert.ok(a.text().includes('<b>x</b>') && a.text().includes('The answer changed') && a.text().includes('why b') && a.text().includes('New.'));
+  const marked = open({ changed: [{ card: 'a', edits: [{ before: '- **Most dense.** In 2019 [a report](https://x.example/a) said so.[^1][^2]', after: '- **Dense.** In 2019 [a report](https://x.example/a) said so.[^1][^2]', why: 'w' }] }] }).text();
+  assert.ok(marked.includes('Most dense. In 2019 a report said so.') && marked.includes('Dense. In 2019 a report said so.'), 'no markdown signs, link addresses or footnote marks');
   assert.equal(open({}).panel.el.attrs['aria-label'], 'Nothing needs changing');
   assert.equal(open({ stopped: true }).panel.el.attrs['aria-label'], 'Stopped: no card changed yet');
   assert.equal(dom.button(open({}).panel.el, 'Undo all'), undefined, 'no changes: no undo');

@@ -2630,5 +2630,5 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-tree-proof-note { margin: 0; border-top: 1px solid var(--background-modifier-border); padding-top: 10px; overflow-wrap: anywhere; }
 .vam-tree-proof-note.is-warn { color: var(--text-warning); }
 .vam-tree-proof-note.is-status:empty { display: none; }
-.vam-tree-proof-row { display: flex; gap: 8px; margin-top: auto; padding-top: 4px; }
+.vam-tree-proof-row { display: flex; flex-wrap: wrap; gap: 8px; margin: auto 0 -14px; padding: 8px 0 14px; position: sticky; bottom: -14px; background: var(--background-primary); }
 .vam-tree-proof button:focus-visible, .vam-tree-proof:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 2px; }

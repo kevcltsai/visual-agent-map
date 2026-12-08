@@ -38,6 +38,15 @@ const NOT_PROOFREAD = {
   failed: "ui.tree_proof_skipped_failed"
 } as const satisfies Record<NotProofreadReason, string>;
 
+/** A sentence of a note as it reads: no list or emphasis signs, link addresses or footnote marks. */
+const asRead = (text: string): string =>
+  text
+    .replace(/\[\^[^\]\n]+\]/g, "")
+    .replace(/(?<!!)\[([^\]\n]*)\]\([^()\n]*\)/g, "$1")
+    .replace(/^\s*(?:[-*+]|#{1,6})\s+/gm, "")
+    .replace(/\*\*/g, "")
+    .trim();
+
 /** What the "after" line shows: a sentence that was only added shows just the added words (and its reason stands for "before"). */
 function shown(edit: { before: string; after: string; why: string }): { before: string; after: string } {
   const added = edit.after.startsWith(edit.before) && edit.after.length > edit.before.length;
@@ -89,10 +98,10 @@ export function openTreeProofPanel(host: HTMLElement, options: TreeProofPanelOpt
       const { before, after } = shown(edit);
       const old = item.createDiv("vam-tree-proof-line is-before");
       old.createSpan({ text: t("ui.map_chat_diff_before"), cls: "vam-tree-proof-label" });
-      old.createSpan({ text: before, cls: "vam-tree-proof-text" });
+      old.createSpan({ text: asRead(before), cls: "vam-tree-proof-text" });
       const next = item.createDiv("vam-tree-proof-line is-after");
       next.createSpan({ text: t("ui.map_chat_diff_after"), cls: "vam-tree-proof-label" });
-      next.createSpan({ text: after, cls: "vam-tree-proof-text" });
+      next.createSpan({ text: asRead(after), cls: "vam-tree-proof-text" });
     }
   }
 

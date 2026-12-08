@@ -137,7 +137,7 @@ test('mermaid flowchart LR: shapes and label limits; the 2-node chain, the fork 
   refused(flow(`A["${zh(9)}"] --> B["乙"]`, 'A --> C["丙"]', 'A --> D["丁"]'));
   ok(flow('A["甲"] --> B["乙"] & C["丙"]', 'B --> D["丁"]', 'C --> D'), 'a diamond');
   refused(flow('A["甲"] --> B["乙"] --> C["丙"] --> D["丁"]'), /path of 4/);
-  refused(flow('A["甲"] --> B["乙"]', 'A --> C["丙"]', 'A --> D["丁"]', 'A --> E["戊"]'), /5 nodes/);
+  refused(flow('A["甲"] --> B["乙"]', 'A --> C["丙"]', 'A --> D["丁"]', 'A --> E["戊"]'), /more than 4 nodes/);
   refused(flow('A --> B', 'garbage here ?'), /cannot read/);
 });
 
@@ -145,6 +145,22 @@ test('mermaid flowchart TD / TB / no direction / RL are refused until measured l
   assert.deepEqual(plain(L.PHONE_LIMITS.mermaid.flowchart.directions.TD), [], 'TD has no numbers yet');
   for (const header of ['flowchart TD', 'flowchart TB', 'graph TD', 'flowchart', 'flowchart RL', 'flowchart BT'])
     refused(mer(`${header}\n A["甲"] --> B["乙"]`), /not allowed.*flowchart LR/);
+});
+
+test('mermaid flowchart: duplicated edges, & groups and a fully linked 12-node chart are refused or measured in bounded work', () => {
+  const dup = 'flowchart LR\n' + Array.from({ length: 30 }, (_, i) => `N${i % 4} & N${i % 4} & N${(i + 1) % 4} --> N${(i + 1) % 4} & N${(i + 1) % 4} & N${i % 4}`).join('\n');
+  assert.ok(dup.length <= 1500, `inside the answer limit (${dup.length})`);
+  const work = L.flowWork(dup);
+  assert.ok(work && work.nodes <= 4 && work.edges <= 16 && work.steps < 500, JSON.stringify(work));
+  assert.equal(mer(dup).ok, false);
+  const ids = Array.from({ length: 12 }, (_, i) => `N${i}`);
+  const full = 'flowchart LR\n' + ids.map(a => `${a} --> ${ids.filter(b => b !== a).join(' & ')}`).join('\n');
+  assert.ok(full.length <= 1500, `inside the answer limit (${full.length})`);
+  assert.equal(L.flowWork(full), undefined, 'refused before any path walk');
+  refused(mer(full), /more than 4 nodes/);
+  const wide = 'flowchart LR\n' + Array.from({ length: 40 }, () => 'A & A & A & A --> B & B & B & B').join('\n');
+  assert.deepEqual(plain(L.flowWork(wide)), { nodes: 2, edges: 1, steps: 3 }, 'each id once in a group, each edge once');
+  assert.equal(mer(wide).ok, true);
 });
 
 test('mermaid pie: slices and slice label', () => {

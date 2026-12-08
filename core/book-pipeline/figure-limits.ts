@@ -275,16 +275,20 @@ function shapeLabel(inner: string): string {
 
 interface Flow {
   nodes: Map<string, string>;
+  /** Each distinct from-to pair once (the widest label of its repeats). */
   edges: { from: string; to: string; label: string }[];
 }
 
 const ARROW_WITH_TEXT = /^(?:-\.|-{2,}|={2,})[ \t]+("[^"]*"|[^\s"=-][^=-]*?)[ \t]+(?:\.->|-{2,}[>ox]?|={2,}>?)/;
 const ARROW = /^(?:<?-{2,}[>ox]?|<?={2,}>?|-\.+-?>?|~{3})/;
 
-/** Reads the flowchart's nodes and edges; undefined when a line is not understood (the chart then cannot be measured). */
-function parseFlow(lines: readonly string[]): Flow | undefined {
+/**
+ * Reads the flowchart's nodes and edges; undefined when a line is not understood (the chart then cannot be measured), "big" as soon as
+ * it has more than `maxNodes` distinct nodes (nothing larger passes, so nothing larger is walked or built: at most maxNodes squared edges).
+ */
+function parseFlow(lines: readonly string[], maxNodes: number): Flow | undefined | "big" {
   const nodes = new Map<string, string>();
-  const edges: Flow["edges"] = [];
+  const edges = new Map<string, Flow["edges"][number]>();
   for (const raw of lines) {
     const line = raw.trim();
     if (!line || line.startsWith("%%") || /^(?:subgraph|end|direction)\b/.test(line)) continue;
@@ -295,7 +299,13 @@ function parseFlow(lines: readonly string[]): Flow | undefined {
     const flush = (): void => {
       if (!group.length) return;
       if (previous && pending)
-        for (const from of previous) for (const to of group) edges.push({ from, to, label: pending.label });
+        for (const from of previous)
+          for (const to of group) {
+            const key = `${from}\u0000${to}`;
+            const had = edges.get(key);
+            if (!had || widthTenths(pending.label) > widthTenths(had.label))
+              edges.set(key, { from, to, label: pending.label });
+          }
       previous = group;
       group = [];
       pending = undefined;
@@ -351,21 +361,24 @@ function parseFlow(lines: readonly string[]): Flow | undefined {
         i = j;
       }
       if (!nodes.has(id[0]) || label) nodes.set(id[0], label || nodes.get(id[0]) || id[0]);
-      group.push(id[0]);
+      if (nodes.size > maxNodes) return "big";
+      if (!group.includes(id[0])) group.push(id[0]);
     }
     flush();
     if (pending) return undefined;
   }
-  return nodes.size ? { nodes, edges } : undefined;
+  return nodes.size ? { nodes, edges: [...edges.values()] } : undefined;
 }
 
 /** Nodes on the longest path, and the most nodes on a level (a level = the longest distance from a start, by at most n-1 rounds). */
-function flowShape(flow: Flow): { longestPath: number; widestLevel: number } {
+function flowShape(flow: Flow): { longestPath: number; widestLevel: number; steps: number } {
   const ids = [...flow.nodes.keys()];
-  const out = new Map<string, string[]>(ids.map(id => [id, []]));
-  for (const e of flow.edges) out.get(e.from)?.push(e.to);
+  const out = new Map<string, Set<string>>(ids.map(id => [id, new Set()]));
+  for (const e of flow.edges) out.get(e.from)?.add(e.to);
   let longest = 1;
+  let steps = 0;
   const walk = (id: string, seen: Set<string>): void => {
+    steps++;
     longest = Math.max(longest, seen.size);
     for (const next of out.get(id) ?? []) {
       if (seen.has(next)) continue;
@@ -374,7 +387,7 @@ function flowShape(flow: Flow): { longestPath: number; widestLevel: number } {
       seen.delete(next);
     }
   };
-  if (ids.length <= 12) for (const id of ids) walk(id, new Set([id]));
+  for (const id of ids) walk(id, new Set([id]));
   const level = new Map<string, number>(ids.map(id => [id, 0]));
   for (let round = 0; round < ids.length; round++)
     for (const e of flow.edges) {
@@ -383,7 +396,7 @@ function flowShape(flow: Flow): { longestPath: number; widestLevel: number } {
     }
   const sizes = new Map<number, number>();
   for (const l of level.values()) sizes.set(l, (sizes.get(l) ?? 0) + 1);
-  return { longestPath: longest, widestLevel: Math.max(...sizes.values()) };
+  return { longestPath: longest, widestLevel: Math.max(...sizes.values()), steps };
 }
 
 /** The flowchart words of a shape's limits, for a reason and for the prompt. */
@@ -403,7 +416,9 @@ function checkFlowchart(lines: readonly string[]): PhoneCheck {
       `${header[0]} ${given || "(no direction)"} is not allowed: write ${allowed.map(d => `flowchart ${d}`).join(" or ")}`
     );
   }
-  const flow = parseFlow(lines.slice(1));
+  const flow = parseFlow(lines.slice(1), Math.max(...shapes.map(s => s.nodes)));
+  if (flow === "big")
+    return fail(`flowchart with more than ${Math.max(...shapes.map(s => s.nodes))} nodes is too big for a phone`);
   if (!flow) return fail('the flowchart has a line the program cannot read; use A["label"] and A --> B');
   const { longestPath, widestLevel } = flowShape(flow);
   const n = flow.nodes.size;
@@ -468,4 +483,11 @@ export function phoneLimitsPrompt(): string {
     `- board: at most ${t.board.side} by ${t.board.side}; cell label at most (${bandsText(t.board.cellText, "side")}); label of a pair of neighbouring cells at most (${bandsText(t.board.pairText, "side")}) and those two cells have no label of their own; a pair of cells that are not neighbours has no label, except the single arc in row 1 (at most ${t.board.arcText}).`,
     `- chart types allowed: ${t.mermaid.allowedTypes.join(", ")} only (the first line is flowchart LR, graph LR or pie). Flowchart directions allowed: ${dirs.join(", ")}${closed.length ? `; never ${closed.join(" or ")}` : ""}. Flowchart shapes (${dirs.map(d => flow[d].map(shapeText).join("; ")).join("; ")}). Pie: at most ${t.mermaid.pie.slices} slices, slice label at most ${t.mermaid.pie.text}.`
   ].join("\n");
+}
+
+/** For tests: the work a flowchart body costs to measure (distinct nodes and edges kept, path-walk steps); undefined when refused before the walk. */
+export function flowWork(body: string, maxNodes = 4): { nodes: number; edges: number; steps: number } | undefined {
+  const flow = parseFlow(body.replace(/\r\n?/g, "\n").trim().split("\n").slice(1), maxNodes);
+  if (!flow || flow === "big") return undefined;
+  return { nodes: flow.nodes.size, edges: flow.edges.length, steps: flowShape(flow).steps };
 }

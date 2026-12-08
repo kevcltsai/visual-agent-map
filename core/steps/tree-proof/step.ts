@@ -240,6 +240,9 @@ const WHOLE = /[。！？!?.](?:\s*\[\^[^\]\n]+\])*\s*$/;
 /** The source of the passage stands right after it: a footnote or a link, also behind its full stop or in brackets. */
 const SOURCE_NEXT = /^[。！？!?.]?[^\S\n]*[（(]?(?:\[\^[^\]\n]+\](?!:)|\[[^\]\n]*\]\(|https?:\/\/)/;
 
+/** What stands right after a passage: its full stop, a bracket, then footnotes with separators between them ("[^1]、[^2]"). */
+const MARKS = /^([。！？!?.]?[^\S\n]*[（(]?)((?:[^\S\n]|[、，,;；/&和與与及]|\[\^[^\]\n]+\](?!:))+)/;
+
 /** `new` is `old` as it is and then sentences of their own, where the note has no more of the old sentence (`after`: the text after `old`). */
 function addsSentences(before: string, edit: Pick<TreeEdit, "old" | "new">, after: string): boolean {
   if (!edit.new.startsWith(edit.old) || !WHOLE.test(edit.old)) return false;
@@ -299,7 +302,12 @@ export function applyTreeEdit(
   const line = `${shown.slice(0, Math.max(at, 0)).split("\n").pop()}${edit.old}${after.split("\n")[0]}`;
   const own = addsSentences(shown.slice(0, Math.max(at, 0)), edit, after);
   const outside = (text: string): string => withCardNotes(text, card.cardNotes ?? {}, () => "");
-  if ((EXTERNAL.test(outside(edit.old)) || SOURCE_NEXT.test(outside(after))) && !own) {
+  // The card footnotes and the separators stand aside, so an outside source behind them still counts.
+  const next = after.replace(
+    MARKS,
+    (_all, start: string, marks: string) => start + (outside(marks).match(/\[\^[^\]\n]+\]/g) ?? []).join("")
+  );
+  if ((EXTERNAL.test(outside(edit.old)) || SOURCE_NEXT.test(next)) && !own) {
     const fresh = amountsIn(foundTexts.join("\n")).map(Number);
     const before = [...noteAmounts(edit.old)].map(Number);
     if (

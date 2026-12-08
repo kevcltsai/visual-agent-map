@@ -3,7 +3,7 @@
  * number another card is the source of. Pure, no AI.
  */
 import { noteAmounts } from "../../evidence-tokens";
-import { roundsTo } from "../../calc-check";
+import { CALC_CONSTANTS, roundsTo } from "../../calc-check";
 import { proofBody, type NoteText } from "../research-proof/step";
 
 type Change = { old: string; new: string };
@@ -66,15 +66,21 @@ export function linkedNames(text: string): Set<string> {
   );
 }
 
-/** The footnotes of the note that are only a link `isCard` knows ("[^2]: [[Rent]]"), as marker → name; any other text in one is an outside source. */
-export function cardNotes(note: NoteText, isCard: (link: string) => boolean): Record<string, string> {
+/**
+ * The footnotes of the note that are only a link to a card ("[^2]: [[Rent]]"), as marker → name; any other text in one is an outside
+ * source. `cardOf` gives the name of the card at the link's target (or with the node id the footnote keeps), or nothing.
+ */
+export function cardNotes(
+  note: NoteText,
+  cardOf: (target: string, nodeId: string | undefined) => string | undefined
+): Record<string, string> {
   const found = new Map<string, string>();
-  for (const [, mark, body] of `${note.summary}\n\n${note.detail}`
-    .replace(/\r\n?/g, "\n")
-    .matchAll(/^\[(\^[^\]\n]+)\]:[ \t]*(.*(?:\n+[ \t]+\S.*)*)/gm)) {
-    const link = body.replace(/%%vam-src:[^%\n]*%%/g, "").trim();
-    const card = /^\[\[[^[\]\n]+\]\]$/.test(link) && isCard(link);
-    found.set(mark, card && !found.has(mark) ? [...linkedNames(link)][0] : "");
+  // The lines right under a definition are part of it, and so are indented ones after a blank line.
+  const definitions =
+    /^ {0,3}\[(\^[^\]\n]+)\]:[ \t]*(.*(?:\n(?! {0,3}(?:\[\^[^\]\n]+\]:|#))[ \t]*\S.*|\n\n+(?! {0,3}\[\^[^\]\n]+\]:)[ \t]+\S.*)*)/gm;
+  for (const [, mark, body] of `${note.summary}\n\n${note.detail}`.replace(/\r\n?/g, "\n").matchAll(definitions)) {
+    const link = /^\[\[([^[\]|#\n]+)[^[\]\n]*\]\](?:%%vam-src:([^:%\n]+):[^%\n]*%%)?$/.exec(body.trim());
+    found.set(mark, (link && !found.has(mark) && cardOf(link[1].trim().replace(/\.md$/, ""), link[2])) || "");
   }
   return Object.fromEntries([...found].filter(([, name]) => name));
 }
@@ -117,7 +123,7 @@ export function leavesCited(
     const all = [...amounts(proof(card)), ...card.next.flatMap(amounts)];
     for (const calc of edit.calc ?? []) {
       const at = calc.lastIndexOf("=");
-      const from = amounts(calc.slice(0, Math.max(at, 0))).filter(telling);
+      const from = amounts(calc.slice(0, Math.max(at, 0))).filter(value => !CALC_CONSTANTS.includes(value));
       if (from.length && from.every(value => holds(all, value))) all.push(...amounts(calc.slice(at + 1)));
     }
     return gone.some(value => holds(own, value)) && came.some(value => telling(value) && !holds(all, value));

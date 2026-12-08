@@ -14,7 +14,7 @@ function world(rows, reply) {
   const below = id => rows.filter(row => row[1] === id).map(row => row[0]);
   const seen = id => { const row = rows.find(item => item[0] === id); return { id, summary: row[2], detail: row[3], ...(row[4]?.was ?? {}) }; };
   const cards = rows.map(([id, parentId, summary, detail]) => ({
-    id, parentId, title: id, kind: 'question', researched: true, summary, detail, basisIds: below(id),
+    path: `Maps/咖啡廳/Notes/${id}.md`, id, parentId, title: id, kind: 'question', researched: true, summary, detail, basisIds: below(id),
     ...(below(id).length ? { alignedTo: [...tc.alignmentOf(below(id).map(seen)), ...(parentId ? [] : tc.alignmentOf([seen(id)]))] } : {})
   }));
   const asked = [];
@@ -331,7 +331,7 @@ test('review 3: "according to [[a card]]" cites it too', async () => {
 });
 
 // A footnote that only points at a card of the map is that card, not an outside source.
-const NOTES = '\n\n### 來源\n\n[^1]: [[Maps/咖啡廳/Notes/租金.md|租金]]%%vam-src:a1:b2%%\n[^2]: [[租金]]，另見 https://example.com/a\n[^3]: [[沒有這張卡]]\n[^4]: [[租金]]\n  https://example.com/b';
+const NOTES = '\n\n### 來源\n\n[^1]: [[Maps/咖啡廳/Notes/租金.md|租金]]%%vam-src:a1:b2%%\n[^2]: [[租金]]，另見 https://example.com/a\n[^3]: [[沒有這張卡]]\n[^4]: [[租金]]\n  https://example.com/b\n[^5]: [[Maps/台中店/Notes/租金.md|租金]]%%vam-src:zz9:b2%%\n[^6]: [[References/租金.md|租金]]%%vam-src:-:b2%%\n[^7]: [[租金]]\nhttps://example.com/c\n[^8]: [[Maps/舊圖/Notes/舊名.md|舊名]]%%vam-src:租金:b2%%';
 const footnoted = detail => [
   ['成本', null, '每月成本。', `${detail}${NOTES}`],
   ['租金', '成本', '月租約3.2–7.4萬元。', '每月32,000–74,000元。', { was: { summary: '月租約3.2–6.4萬元。', detail: '每月32,000–64,000元。' }, detailBy: 'user' }]
@@ -346,15 +346,18 @@ test('a passage whose footnote points at a card follows that card, and the call 
     const w = world(footnoted(`${old}${old.includes('[^') ? '' : ' [^1]。'}`), () => [edit('成本', old, next, calc)]);
     assert.deepEqual((await w.go()).notChanged, []);
     assert.ok(w.notes.get('成本').detail.includes(next));
-    assert.deepEqual(w.asked[0].cards[0].cardNotes, { '^1': '租金' });
+    assert.deepEqual(w.asked[0].cards[0].cardNotes, { '^1': '租金', '^8': '租金' });
   }
 });
 
-test('counterexamples: a footnote with an address, to a note that is no card, or beside an outside one keeps its sentence', async () => {
-  for (const mark of ['[^2]', '[^3]', '[^4]', '[^1][^2]', '[^9]']) {
+test('counterexamples: a footnote with an address, to a note that is no card, or to a namesake elsewhere, or beside an outside one keeps its sentence', async () => {
+  for (const mark of ['[^2]', '[^3]', '[^4]', '[^5]', '[^6]', '[^7]', '[^1][^2]', '[^9]', '[^1]、[^2]', '[^1], [^2]', '[^1]；[^2]', '（[^1]、[^2]）', '[^1]、https://example.com/d', '[^1]、[網頁](https://example.com/d)']) {
     const w = world(footnoted(`月租約3.2–6.4萬元 ${mark}。`), () => [edit('成本', '月租約3.2–6.4萬元', '月租約3.2–7.4萬元')]);
     assert.deepEqual((await w.go()).notChanged, [{ card: '成本', reason: 'source' }], mark);
   }
+  // The card footnote is in the passage, the outside one right behind it.
+  const split = world(footnoted('月租約3.2–6.4萬元 [^1]、[^2]。'), () => [edit('成本', '月租約3.2–6.4萬元 [^1]', '月租約3.2–7.4萬元 [^1]')]);
+  assert.deepEqual((await split.go()).notChanged, [{ card: '成本', reason: 'source' }]);
 });
 
 test('a number with a card footnote does not leave what that card says now, and an old quote by footnote is no basis', async () => {
@@ -370,4 +373,33 @@ test('a number with a card footnote does not leave what that card says now, and 
   // The upper sentence has no mark of its own: the old figure still stands only where the footnote names 客單價.
   const bare = world(rows.map(row => row[0] === '每月成本' ? [row[0], row[1], row[2], '每月收入約30.2萬–39.0萬元。'] : row), head => head === '每月成本' ? [change] : []);
   assert.deepEqual((await bare.go()).notChanged, [{ card: '每月成本', reason: 'cited' }]);
+});
+
+test('an edit that is not written is no new figure of the cited card: a card that is only cited, a locked one, a refused one', async () => {
+  const up = edit('每月成本', '月營收約30.2萬元', '月營收約31.2萬元');
+  const rows = [
+    ['根', null, '開店。', '見 [[每月成本]]與 [[客單價]]。'],
+    ['每月成本', '根', '每月成本。', '月營收約30.2萬元（見 [[客單價]]）。'],
+    ['咖啡豆', '每月成本', '豆錢。', '月營收約31.2萬元。'],
+    ['客單價', '根', '月營收約30.2萬元。', '每天60位。']
+  ];
+  const w = world(rows, head => head === '每月成本' ? [up, edit('客單價', '月營收約30.2萬元', '月營收約31.2萬元')] : []);
+  assert.deepEqual((await w.go()).notChanged, [{ card: '每月成本', reason: 'cited' }]);
+  const inside = rows.map(row => row[0] === '客單價' ? [row[0], '每月成本', row[2], row[3]] : row);
+  const locked = world(inside, head => head === '每月成本' ? [up, edit('客單價', '月營收約30.2萬元', '月營收約31.2萬元')] : []);
+  locked.notes.get('客單價').locked = true;
+  assert.ok((await locked.go()).notChanged.some(item => item.card === '每月成本' && item.reason === 'cited'));
+  // The wrong calculation is refused, whichever edit the reply names first.
+  const refused = world(inside, head => head === '每月成本' ? [up, { ...edit('客單價', '月營收約30.2萬元', '月營收約31.2萬元'), calc: ['60×1=31.2萬'] }] : []);
+  assert.deepEqual((await refused.go()).notChanged.map(item => `${item.card}:${item.reason}`), ['客單價:calc', '每月成本:cited']);
+  assert.equal(refused.notes.get('每月成本').detail, '月營收約30.2萬元（見 [[客單價]]）。');
+});
+
+test('a result worked out with a number the cited card does not have is not its figure, however small the number', async () => {
+  const w = world([
+    ['成本', null, '成本。', '月營收約30.2萬元（見 [[客單價]]）。'],
+    ['客單價', '成本', '月營收約30.2萬元。', '客單價193.6元，每天60位，26天，每月302,016元。'],
+    ['咖啡豆', '成本', '豆錢。', '每天62位。']
+  ], () => [edit('成本', '月營收約30.2萬元', '月營收約31.2萬元', ['193.6×62×26=312,083'])]);
+  assert.deepEqual((await w.go()).notChanged, [{ card: '成本', reason: 'cited' }]);
 });

@@ -85,6 +85,8 @@ export interface ProofCard extends TreeCard {
   title: string;
   /** The name of its file, when a link to it may differ from the title. */
   file?: string;
+  /** Its path in the vault: a footnote with a folder is this card only at exactly this path. */
+  path?: string;
   /** The tree the card belongs to. */
   kind: TreeKind;
 }
@@ -152,7 +154,6 @@ export async function runTreeProofs(
   const changedBefore = changedCards(options.cards);
   const before = new Map(options.cards.map(card => [card.id, { summary: card.summary, detail: card.detail }]));
   /** The cards whose summary is the user's: a hash says so (its own, or the Detail's: the card changed and the Detail is the AI's), or it only looks so (an older note). */
-  const notesOf = (note: NoteText): Record<string, string> => cardNotes(note, link => citedIn(link).length === 1);
   const userSummaries = new Map<string, UserSummary>();
   const unique = (title: string): boolean => options.cards.filter(card => card.title === title).length === 1;
   /** The researched cards that `text` links to; with `named`, also the ones it names by their title (the longest name counts). */
@@ -173,6 +174,15 @@ export async function runTreeProofs(
       )
       .map(card => card.id);
   };
+  /** The footnotes that are cards of this map. A link with a folder is the card at that path, or the moved one with its id: never a namesake. */
+  const notesOf = (note: NoteText): Record<string, string> =>
+    cardNotes(note, (target, nodeId) => {
+      const bare = target.includes("/") ? [] : citedIn(`[[${target}]]`);
+      const card =
+        options.cards.find(item => item.path?.replace(/\.md$/, "") === target) ??
+        options.cards.find(item => item.id === (bare.length === 1 ? bare[0] : nodeId));
+      return card?.researched ? (card.file ?? card.title) : undefined;
+    });
   const finished = new Set<string>();
   const stateCards = (): TreeCard[] =>
     options.cards.map(card => ({
@@ -324,7 +334,24 @@ export async function runTreeProofs(
   ): Promise<Outcome> {
     let outcome: Outcome = "ok";
     const facts = found.flatMap(item => item.facts);
-    for (const id of new Set(reply.edits.map(edit => edit.id))) {
+    // A card after the ones it cites, the head last: it is checked against what they were really given.
+    const ids = new Set(reply.edits.map(edit => edit.id));
+    const order = new Set<string>();
+    const visited = new Set<string>([head]);
+    const visit = (id: string): void => {
+      if (visited.has(id) || !ids.has(id)) return;
+      visited.add(id);
+      const read = reads.get(id);
+      if (read) citedIn(`${read.summary}\n${read.detail}`).forEach(visit);
+      order.add(id);
+    };
+    ids.forEach(visit);
+    if (ids.has(head)) order.add(head);
+    const open = new Set(
+      [...order].filter(id => reads.get(id)?.locked === false && !cards.find(card => card.id === id)?.readonly)
+    );
+    for (const id of order) {
+      open.delete(id);
       const read = reads.get(id);
       // A card that is only quoted is never written.
       if (!read) continue;
@@ -350,7 +377,8 @@ export async function runTreeProofs(
           .filter(card => card !== id)
           .map(card => ({
             ...(texts.get(card) as NoteText),
-            next: reply.edits.filter(item => item.id === card).map(item => item.new)
+            // Only an edit that may still be written; of a card that had its turn, the text says it.
+            next: open.has(card) ? reply.edits.filter(item => item.id === card).map(item => item.new) : []
           }));
       /** A footnote that is a card reads as a link to it. */
       const linked = (text: string, note: NoteText, see = ""): string =>

@@ -24184,6 +24184,7 @@ export class VisualAgentMapView extends ItemView {
     const cards: ProofCard[] = this.treeCardList().map(card => ({
       ...card,
       title: titleOf(card.id),
+      path: nodeOf(card.id)?.path,
       file: nodeOf(card.id)?.path.split("/").pop()?.replace(/\.md$/, ""),
       kind: this.isQuestionRootId(rootOf(card.id)) ? "question" : "knowledge"
     }));

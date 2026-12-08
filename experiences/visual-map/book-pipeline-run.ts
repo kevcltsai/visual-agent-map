@@ -200,6 +200,7 @@ import {
   replaceProofSection,
   replaceResearchRecord,
   chapterBody,
+  chapterTextIsOneBlock,
   replaceChapterBody,
   readerCallouts,
   detailBlockOf,
@@ -7180,7 +7181,13 @@ export class BookPipelineRuns {
       );
     const written = await this.ports.readCard(path);
     // The draft is what the author's intake left in the note (cleaned, https pictures only), never the raw reply.
-    const body = stripFigureFences(stripImageLines(chapterBody(written.detail)));
+    const whole = chapterBody(written.detail);
+    const body = stripFigureFences(stripImageLines(whole));
+    // A draft the code cannot place safely stays: a system heading or hidden callout inside the text, or picture lines or figure fences the compose would drop.
+    if (body !== whole || !chapterTextIsOneBlock(written.detail)) {
+      log("unsafe_shape", { sections: 0 });
+      return {};
+    }
     const sections = splitDraft(body);
     if (!sections.some(section => section.text.trim())) {
       log("no_draft", { sections: 0 });

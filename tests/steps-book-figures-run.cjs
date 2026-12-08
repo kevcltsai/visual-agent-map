@@ -756,3 +756,39 @@ test('B6 (decision): a draft with exactly one ### heading is split there: the te
   assert.ok(d.includes('先看到的數字像一個錨'));
   onceEach(draft, d, [T1]);
 });
+
+test('B7 (F2): a ### Sources or Open questions heading in the middle of the text: the model is not asked, every draft line (also the text after the heading) is in the chapter once, the Sources section is intact', async () => {
+  for (const head of ['### 來源', '### Open questions', '### Sources']) {
+    const draft = figDraft().replace(`### ${H2}`, `${head}\n- https://example.com/a\n\n### ${H2}`);
+    const r = await figRig({ draft });
+    await run(r);
+    const d = noRecords(await detailA(r));
+    assert.equal(r.composeCalls.length, 0, `${head}: compose is not asked`);
+    assert.equal(fences(d), 0, head);
+    assert.equal(d.split('通常調得不夠').length - 1, 1, `${head}: the text after the heading is there once`);
+    assert.equal(d.split('- https://example.com/a').length - 1, 1, `${head}: the sources are there once`);
+    onceEach(draft, d);
+  }
+});
+
+test('B7: a ## Sources heading in the middle swallows what follows (it stays byte for byte after the composed text): only the section before it is composed, every line once', async () => {
+  const draft = figDraft().replace(`### ${H2}`, `## 來源\n- https://example.com/a\n\n### ${H2}`);
+  const r = await figRig({ draft });
+  await run(r);
+  const d = noRecords(await detailA(r));
+  assert.deepEqual(sectionsAsked(r), [H1]);
+  assert.equal(fences(d), 1);
+  onceEach(draft, d, [T1]);
+});
+
+test('B7: a draft holding a picture line or a figure fence keeps it: the model is not asked and the lines stay once', async () => {
+  const pic = '![圖](https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/W1.jpg/1280px-W1.jpg)';
+  for (const extra of [pic, '```vam-figure\n{"type":"bar"}\n```']) {
+    const draft = figDraft().replace(`### ${H2}`, `${extra}\n\n### ${H2}`);
+    const r = await figRig({ draft });
+    await run(r);
+    const d = noRecords(await detailA(r));
+    assert.equal(r.composeCalls.length, 0, extra);
+    assert.equal(d.split(extra.split('\n')[0]).length - 1, 1, `${extra}: the line is in the chapter once`);
+  }
+});

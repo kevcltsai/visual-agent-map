@@ -187,10 +187,22 @@ const figureAmounts = (figure: Pick<CrossFigure, "value">): string[] => {
   return result.length ? result : amountsIn(figure.value);
 };
 
+/** An amount and the same amount rounded to thousands ("202,469" and "20.2萬") are one number. */
+const holds = (held: ReadonlySet<string>, amount: string): boolean => {
+  if (held.has(amount)) return true;
+  const value = Number(amount);
+  return [...held].some(item => {
+    const other = Number(item);
+    return (
+      Math.min(value, other) >= 10_000 && (value % 1000 === 0 || other % 1000 === 0) && Math.abs(value - other) <= 500
+    );
+  });
+};
+
 /** The figures with a number that the note does not hold; how the number is written does not matter. */
 export function absentFigures<T extends Pick<CrossFigure, "value">>(figures: readonly T[], note: NoteText): T[] {
   const held = amountsOf(note);
-  return figures.filter(figure => figureAmounts(figure).some(amount => !held.has(amount)));
+  return figures.filter(figure => figureAmounts(figure).some(amount => !holds(held, amount)));
 }
 
 /**
@@ -205,7 +217,7 @@ export function lostFigures(
     const before = amountsOf(first);
     const after = amountsOf(now);
     return figures
-      .filter(figure => figureAmounts(figure).some(amount => before.has(amount) && !after.has(amount)))
+      .filter(figure => figureAmounts(figure).some(amount => holds(before, amount) && !holds(after, amount)))
       .map((figure): [string, CrossFigure] => [id, figure]);
   });
 }

@@ -530,13 +530,14 @@ test('book kinds: the cost line and the automatic limit use the chosen kind (mor
   const figures = tokensOf(estimateText(modal));
   pickKind(modal, 2);
   assert.equal(tokensOf(estimateText(modal)), shownTokens('atlas'));
-  assert.ok(tokensOf(estimateText(modal)) > figures && figures > tokensOf(plain));
+  const atlas = tokensOf(estimateText(modal));
+  assert.ok(figures > atlas && atlas > tokensOf(plain), 'a 圖解書 chapter adds 4 calls (compose, re-ask and a check after each), a 圖集 chapter 3');
   pickKind(modal, 0);
   assert.equal(estimateText(modal), plain, 'back to the same line');
   assert.equal(limitBox(modal).attrs.placeholder, plainLimit);
   const est = kind => bundle.bookStartEstimate(10, 2, { plan: 'a', write: 'b', images: 'c', proof: 'd' }, undefined, undefined, kind);
   assert.deepEqual(JSON.parse(JSON.stringify(est(undefined))), JSON.parse(JSON.stringify(est('illustrated'))));
-  assert.ok(est('atlas').calls > est('figures').calls && est('figures').calls > est('illustrated').calls);
+  assert.ok(est('figures').calls > est('atlas').calls && est('atlas').calls > est('illustrated').calls);
   assert.ok(est('atlas').seconds > est('illustrated').seconds && est('figures').seconds > est('illustrated').seconds);
   modal.close();
 });

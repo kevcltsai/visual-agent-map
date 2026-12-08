@@ -1545,9 +1545,7 @@ export class TopicRuns {
   }): Promise<Note | null> {
     const { path, saved, signal } = input;
     const fixed = applyCrossIssue(saved, input.issue, input.known);
-    // A fix never wakes a picture or tag that the writing guard wrote as text.
-    const wakes = (text: string, old: string): boolean => guardGivenMedia(text, new Set(), old) !== text;
-    if (!fixed || wakes(fixed.summary, saved.summary) || wakes(fixed.detail, saved.detail)) return null;
+    if (!fixed || wakesMedia(fixed, saved)) return null;
     const wrote = await this.writeNoteGuarded(
       path,
       saved,
@@ -1586,6 +1584,7 @@ export class TopicRuns {
     }
     if (saved.aiLocked === true) return "locked";
     if (saved.summary !== read.summary || saved.detail !== read.detail) return "edited";
+    if (wakesMedia(next, saved)) return "failed";
     const wrote = await this.writeNoteGuarded(
       path,
       saved,
@@ -3238,6 +3237,12 @@ export class TopicRuns {
     this.disposed = true;
     this.stopAll();
   }
+}
+
+/** Whether a proofread's change would wake a picture or tag that the writing guard wrote as text: such a change is never written. */
+function wakesMedia(next: { summary: string; detail: string }, saved: { summary: string; detail: string }): boolean {
+  const wakes = (text: string, old: string): boolean => guardGivenMedia(text, new Set(), old) !== text;
+  return wakes(next.summary, saved.summary) || wakes(next.detail, saved.detail);
 }
 
 /**

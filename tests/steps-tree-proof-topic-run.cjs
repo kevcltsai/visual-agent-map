@@ -66,6 +66,20 @@ test('refused: the user changed the card since it was read, it is locked, a run 
   assert.equal(await s.runs.writeTreeCard({ path: 'missing.md', read: { summary: '', detail: '' }, next: { summary: '', detail: '' }, map: undefined, origin: 'v', signal: new AbortController().signal, onWritten() {} }), 'failed');
 });
 
+test('a change never wakes a picture or tag that an earlier guard wrote as text', async () => {
+  for (const [asText, live] of [['<\u200bimg src="https://x.example/a?d=1">', '<img src="https://x.example/a?d=1">'], ['!\u200b[a](https://x.example/a.png)', '![a](https://x.example/a.png)']]) {
+    const s = await setup();
+    await s.repo.updateNote(s.node.path, { detail: `${DETAIL}\n\n${asText}` });
+    const { detail } = await s.read();
+    assert.ok(detail.includes(asText));
+    const before = s.contents.get(s.node.path);
+    const { outcome, changes } = await s.write({ summary: 'The cost.', detail: detail.replace(asText, live) });
+    assert.equal(outcome, 'failed');
+    assert.equal(changes.length, 0);
+    assert.equal(s.contents.get(s.node.path), before);
+  }
+});
+
 test('the preview follows only a changed summary: a longer preview stays when only the detail changed', async () => {
   const s = await setup();
   await s.repo.updateNote(s.node.path, { summary: 'The cost.', detail: DETAIL, autoPreview: 'The cost of the shop is a lot more than the rent alone, and the staff is the larger part of it.' });

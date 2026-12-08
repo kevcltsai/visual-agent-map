@@ -70,6 +70,12 @@ test('a settled figure a proofread took out of a note is lost, by the card that 
 
 test('a settled value is in the note however its numbers are written; a number that is not there is absent', () => {
   const absent = (value, detail, summary = '') => cross.absentFigures([{ value }], { summary, detail }).length > 0;
+  const seat = '每席約 0.36–0.45 坪，中間值約 0.41 坪（1.2–1.5 平方公尺，中間值 1.35）';
+  assert.equal(absent(seat, '每席 0.36–0.45 坪，中間 0.41 坪，即 1.2–1.5 平方公尺。'), false, 'the middle in brackets follows from both ends');
+  assert.equal(absent(seat, '每席 0.36–0.45 坪，中間 0.41 坪，即 1.2 平方公尺起。'), true, 'one end is gone');
+  assert.equal(absent(seat, '每席 0.36–0.45 坪，即 1.2–1.5 平方公尺。'), true, 'the middle of the result itself is gone');
+  assert.equal(absent('每天 1.8–3 次，中間值 2.4 次', '每天 1.8–3 次。'), true, 'not in brackets');
+  assert.equal(absent('每月 20 萬元（低 18 萬、高 23 萬）', '每月 20 萬元，低 18 萬。'), true, 'an end in brackets');
   for (const [value, detail, summary] of [
     ['每月41萬600元', '每月 410,600 元'], ['410,600元', '每月41萬600元'], ['410,600', '４１０，６００ 元'], ['1,240,000', '124萬元'],
     ['41.2萬–52.7萬元', '共 412,000 至 527,000 元'], ['3–4萬元', '30,000 到 40,000 元'], ['3萬7,100–3萬8,200元', '37,100–38,200 元'], ['8,000–1.2萬元', '8,000 元到 12,000 元'],

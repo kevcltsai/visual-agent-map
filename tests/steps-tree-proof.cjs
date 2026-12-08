@@ -266,12 +266,35 @@ test('an everyday word with a numeral in it is no number; an amount in Chinese n
 });
 
 test('an added sentence may say a number of its own note again; a changed sentence may not take one', () => {
-  const detail = '每天 33 位虧 163,596 元。70 位虧 72,021 元。';
+  const detail = '每天 33 位虧 163,596 元。70 位虧 72,021 元。月租 5 萬元[^1]。新約月租 8 萬元。房租 25%。人事很高。';
   const reason = (old, next) => proof.applyTreeEdit({ summary: '重點。', detail, locked: false, readonly: false }, { old, new: next, calc: [] }, { others: [{ summary: '', detail: '無。' }] }).reason;
   const old = '70 位虧 72,021 元。';
   assert.equal(reason(old, `${old}來客較少時虧 163,596 元。`), undefined);
   assert.equal(reason(old, `${old}來客較少時虧 163,597 元。`), 'refused', 'a number of no note');
   assert.equal(reason(old, '70 位虧 163,596 元。'), 'refused', 'the sentence itself');
+  for (const [part, next] of [
+    ['70 位虧', '70 位虧 163,596 元，而不是'],
+    ['70 位虧', '70 位虧 163,596 元，33 位虧'],
+    ['新約月租', '新約月租 5 萬元，舊約月租'],
+    ['人事', '人事 25%，']
+  ])
+    assert.equal(reason(part, next), 'refused', `inside a sentence: ${next}`);
+});
+
+test('after the user changes one number, the rows and totals of the same card are worked out again', () => {
+  const rows = ['店長 40,000 元。', '正職 38,750 × 2＝77,500 元。', '合計 117,500 元，一年 1,410,000 元。', '正職是職缺的開價。'];
+  const card = { summary: '正職月薪我改用 45,000 元。', detail: rows.join('\n\n'), locked: false, readonly: false };
+  const others = [{ summary: '', detail: '店租每月 60,000 元。' }];
+  const row = { old: rows[1], new: '正職 45,000 × 2＝90,000 元。', calc: ['45,000元×2=90,000元'] };
+  const total = { old: rows[2], new: '合計 130,000 元，一年 1,560,000 元。', calc: ['40,000元+45,000元×2=130,000元', '130,000元×12=1,560,000元'] };
+  const words = { old: rows[3], new: '正職是自訂的 45,000 元。', calc: [] };
+  const go = (edit, calcs = [row.calc, total.calc]) => proof.applyTreeEdit(card, edit, { others, calcs }).reason;
+  for (const edit of [row, total, words]) assert.equal(go(edit), undefined, edit.new);
+  assert.equal(go(words, [[]]), 'refused', 'no calculation rests on the number');
+  assert.equal(go(words, [['45,000元×2=91,000元']]), 'refused', 'the calculation is wrong');
+  assert.equal(go({ ...words, new: '正職是自訂的 46,000 元。' }, [['46,000元×2=92,000元']]), 'refused', 'a number of no card');
+  assert.equal(go({ ...total, calc: ['40,000元+45,000元×2=131,000元', '131,000元×12=1,572,000元'], new: '合計 131,000 元，一年 1,572,000 元。' }), 'calc', 'a wrong step, and a step that rests on it');
+  assert.equal(go({ ...total, calc: ['130,000元×12=1,560,000元'] }), 'calc', 'a step that nothing proves');
 });
 
 test('an added link to a card of the family becomes its name; every other link stays as the reply has it', () => {

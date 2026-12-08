@@ -258,7 +258,13 @@ function addsSentences(before: string, edit: Pick<TreeEdit, "old" | "new">, afte
 export function applyTreeEdit(
   card: NoteText & { locked: boolean; readonly: boolean },
   edit: Pick<TreeEdit, "old" | "new" | "calc">,
-  context: { others: readonly NoteText[]; found?: readonly LookupFact[]; figures?: readonly CrossFigure[] }
+  context: {
+    others: readonly NoteText[];
+    found?: readonly LookupFact[];
+    figures?: readonly CrossFigure[];
+    /** The calculations of every edit of this card: the number a checked one rests on may also stand in a sentence without one. */
+    calcs?: ReadonlyArray<readonly string[]>;
+  }
 ): TreeEditResult {
   if (card.locked || card.readonly) return { reason: "locked" };
   const found = context.found ?? [];
@@ -272,19 +278,20 @@ export function applyTreeEdit(
   ]);
   const held = [
     ...amountsIn(edit.old),
+    // The card's own numbers too: a total is worked out again from the rows beside it.
+    ...noteAmounts(`${proofBody(card.summary)}\n${proofBody(card.detail)}`),
     ...familyAmounts,
     ...figures.flatMap(figure => amountsIn(`${figure.value} ${figure.note}`))
   ].map(Number);
   const verified = verifyCalcs(edit.calc, held);
   if (!verified) return { reason: "calc" };
+  const checked = [edit.calc, ...(context.calcs ?? [])].filter(calc => verifyCalcs(calc, held));
   const shown = [card.summary, card.detail].map(proofBody).find(part => part.includes(edit.old)) ?? "";
   const at = shown.indexOf(edit.old);
   const after = shown.slice(at + edit.old.length);
   const line = `${shown.slice(0, Math.max(at, 0)).split("\n").pop()}${edit.old}${after.split("\n")[0]}`;
-  if (
-    (EXTERNAL.test(edit.old) || SOURCE_NEXT.test(after)) &&
-    !addsSentences(shown.slice(0, Math.max(at, 0)), edit, after)
-  ) {
+  const own = addsSentences(shown.slice(0, Math.max(at, 0)), edit, after);
+  if ((EXTERNAL.test(edit.old) || SOURCE_NEXT.test(after)) && !own) {
     const fresh = amountsIn(foundTexts.join("\n")).map(Number);
     const before = [...noteAmounts(edit.old)].map(Number);
     if (
@@ -297,8 +304,9 @@ export function applyTreeEdit(
   const note = applyCrossIssue(card, edit, {
     figures,
     others: context.others,
-    verified,
+    verified: [...verified, ...amountsIn(checked.flat().join("\n")).map(Number)],
     append: true,
+    own,
     // A line with a source in it may not take in more than that source says.
     ...(/https?:\/\/|\[\^|\]\(/.test(line) ? {} : { grow: 2.5 }),
     links: found.filter(fact => fact.opened).map(fact => fact.url)

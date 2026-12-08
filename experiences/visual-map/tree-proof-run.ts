@@ -261,7 +261,11 @@ export async function runTreeProofs(
       let note: NoteText = { summary: read.summary, detail: read.detail };
       const applied: Array<{ before: string; after: string; why: string; answer: boolean }> = [];
       for (const edit of edits) {
-        const done = applyTreeEdit({ ...note, locked: false, readonly: false }, edit, { others, found: facts });
+        const done = applyTreeEdit({ ...note, locked: false, readonly: false }, edit, {
+          others,
+          found: facts,
+          calcs: edits.map(item => item.calc)
+        });
         if (done.note) {
           note = done.note;
           applied.push({ before: edit.old, after: edit.new, why: edit.why, answer: edit.answerChanged });

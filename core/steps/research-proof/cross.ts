@@ -163,6 +163,8 @@ export interface CrossKnownMore {
   links?: readonly string[];
   /** The new text may be the old text with sentences added after it (400 characters at most). */
   append?: boolean;
+  /** The fix only adds whole sentences: it changes none of the note's numbers, so it may say one of them again. */
+  own?: boolean;
   /** How many times as long as the old passage a rewritten one may be (and 20 characters more; never over 400 more); 1.5 when absent. */
   grow?: number;
 }
@@ -225,8 +227,7 @@ export function applyCrossIssue(
     return null;
   const evidence = [
     quote,
-    // A sentence added after the old ones changes none of the note's numbers, so it may say one of them again.
-    ...(appended ? shown.map(bare) : []),
+    ...(known.own ? shown.map(bare) : []),
     ...known.figures.flatMap(figure => [figure.value, figure.note]),
     ...known.others.flatMap(other => [bare(proofBody(other.summary)), bare(proofBody(other.detail))])
   ].join("\n");
@@ -296,10 +297,21 @@ const holds = (held: ReadonlySet<string>, amount: string): boolean => {
   });
 };
 
+/** A number that only stands in brackets and is the middle of two other numbers of the value, both in the note ("（1.2–1.5，中間值 1.35）"), is no loss. */
+const isMiddle = (figure: Pick<CrossFigure, "value">, amount: string, held: ReadonlySet<string>): boolean => {
+  if (amountsIn(figure.value.replace(/[（(][^（()）]*[）)]/g, " ")).includes(amount)) return false;
+  const others = figureAmounts(figure).filter(other => other !== amount && holds(held, other));
+  return others.some((low, at) =>
+    others.slice(at + 1).some(high => Math.abs((Number(low) + Number(high)) / 2 - Number(amount)) < 1e-9)
+  );
+};
+
 /** The figures with a number that the note does not hold; how the number is written does not matter. */
 export function absentFigures<T extends Pick<CrossFigure, "value">>(figures: readonly T[], note: NoteText): T[] {
   const held = amountsOf(note);
-  return figures.filter(figure => figureAmounts(figure).some(amount => !holds(held, amount)));
+  return figures.filter(figure =>
+    figureAmounts(figure).some(amount => !holds(held, amount) && !isMiddle(figure, amount, held))
+  );
 }
 
 /**

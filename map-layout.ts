@@ -1,5 +1,5 @@
 import { assignSides, greedySides, sideFromOffset, sideFromTextBox, type BalancedSide } from "./layouts/balanced";
-import { allowsBranchLayout, composePositions, layoutDirectionFor, ownDirectionOf } from "./layouts/compose";
+import { allowsBranchLayout, branchDirectionOf, composePositions, layoutDirectionFor } from "./layouts/compose";
 import { fishbonePositions } from "./layouts/fishbone";
 import { radialPositions } from "./layouts/radial";
 import { timelinePositions } from "./layouts/timeline";
@@ -34,6 +34,8 @@ export const LAYOUT_GAP = 24;
 
 /** Extra space kept above a new analysis tree for the kind label over its root card. */
 const TREE_LABEL_ROOM = 32;
+/** Space between a tree's cards and the edge of its tinted area (`ZONE_PAD` in tree-zones.ts). */
+const TREE_ZONE_PAD = 16;
 
 /** How tightly cards are packed: column distance and the gap between stacked cards, in canvas units. */
 export type LayoutSpacing = "compact" | "standard" | "spacious";
@@ -332,9 +334,33 @@ function positions(
   };
   const tree = { roots, kidsOf, joinsOf, heightFor };
   // Branches with a layout of their own are arranged as blocks (decision D9); the other maps ignore them.
-  if (allowsBranchLayout(direction) && nodes.some(node => ownDirectionOf(node)))
+  if (allowsBranchLayout(direction) && nodes.some(node => branchDirectionOf(node)))
     return composePositions({ ...tree, width: WIDTH, column: COLUMN, mapDirection: direction, engine });
   return engine(direction, tree);
+}
+
+/**
+ * How far each card moves down so that the tinted areas of trees stacked under each other do not overlap: an area reaches
+ * `TREE_ZONE_PAD` past its cards, and `TREE_LABEL_ROOM` more above them for its name. A lone unmarked root has no area.
+ */
+function treeZoneRoom(nodes: MapNode[], roots: MapNode[], direction: string): Map<string, number> {
+  const room = new Map<string, number>();
+  if (roots.length < 2 || !(direction === "right" || direction === "left" || direction === "balanced")) return room;
+  const kids = new Map<string, string[]>();
+  for (const node of nodes) if (node.parentId) kids.set(node.parentId, [...(kids.get(node.parentId) ?? []), node.id]);
+  let shift = 0;
+  let above = false;
+  roots.forEach((root, index) => {
+    const zone = kids.has(root.id) || root.treeKind === "analysis";
+    if (index) shift += (above ? TREE_ZONE_PAD : 0) + (zone ? TREE_ZONE_PAD + TREE_LABEL_ROOM : 0);
+    above = zone;
+    const tree = [root.id];
+    for (const id of tree) {
+      room.set(id, shift);
+      tree.push(...(kids.get(id) ?? []));
+    }
+  });
+  return room;
 }
 
 /** Lays out what is on screen: a collapsed topic is a leaf, and its hidden branch keeps its coordinates until it is shown again. */
@@ -343,12 +369,18 @@ export function arrangeMap(
   hidden?: Set<string>,
   heightOf?: HeightOf,
   layout: LayoutKind | MapLayout = "right",
-  options: { reset?: boolean } = {}
+  /** `treeAreas`: the map draws a tinted area behind each tree, so stacked trees need room for it. */
+  options: { reset?: boolean; treeAreas?: boolean } = {}
 ): MapNode[] {
   const laidOut = hidden?.size ? nodes.filter(node => !hidden.has(node.id)) : nodes;
   const roots = laidOut.filter(node => !node.parentId);
   const placed = positions(laidOut, roots, 80, 80, true, heightOf, layout, options.reset === true);
-  return nodes.map(node => ({ ...node, ...placed.get(node.id) }));
+  if (!options.treeAreas) return nodes.map(node => ({ ...node, ...placed.get(node.id) }));
+  const down = treeZoneRoom(nodes, roots, resolveLayout(layout).direction);
+  return nodes.map(node => {
+    const point = placed.get(node.id);
+    return point ? { ...node, x: point.x, y: point.y + (down.get(node.id) ?? 0) } : { ...node };
+  });
 }
 
 /** Radial, timeline and fishbone maps lay the whole map out again when a branch is added; hand-placed cards are reset (decision D5). */

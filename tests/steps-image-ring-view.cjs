@@ -84,7 +84,7 @@ test('arrange all: a map without ring relations is exactly what arrangeMap gives
   for (const kind of KINDS) {
     const map = withRing(kind);
     map.canvasItems = [plainPicture];
-    const expected = layout.arrangeMap(map.nodes, new Set(), bare(map).cardHeightOf, kind === 'right' ? 'right' : kind);
+    const expected = layout.arrangeMap(map.nodes, new Set(), bare(map).cardHeightOf, kind === 'right' ? 'right' : kind, { treeAreas: true });
     bare(map).arrangeAll(map);
     assert.deepEqual(plain(map.nodes), plain(expected), kind);
     assert.deepEqual(plain(map.canvasItems), plain([plainPicture]));

@@ -2472,7 +2472,7 @@ export class VisualAgentMapView extends ItemView {
       supersededAimNodeIds(map),
       this.cardHeightOf,
       layoutOf(map),
-      { ...options, widthOf: this.textWidthOf }
+      { ...options, treeAreas: this.zonesAllowed(), widthOf: this.textWidthOf }
     );
     map.nodes = out.nodes;
     if (map.canvasItems) map.canvasItems = out.items;

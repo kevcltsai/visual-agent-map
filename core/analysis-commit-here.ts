@@ -8,10 +8,6 @@ import type { MapNode } from "../map-model";
  * its root, so nothing else is marked).
  */
 
-/** An analysis tree always grows downwards from its root, whatever arrangement the map around it has (the spacing is the map's). */
-export const analysisTreeLayout = (mapLayout?: MapLayout): MapLayout =>
-  mapLayout?.spacing ? { direction: "down", spacing: mapLayout.spacing } : { direction: "down" };
-
 /** One card of the tree: the note's card linked to its parent; the root alone carries the mark. */
 export function analysisTreeNode(item: CompiledNode, note: MapNode): MapNode {
   const node = { ...note, id: item.id, parentId: item.parentId };
@@ -24,8 +20,8 @@ export function analysisTreeNodes(compiled: readonly CompiledNode[], notes: read
 }
 
 /**
- * Puts a new analysis tree to the right of every card already on the map, on the first row; the cards already there keep
- * every field and their order (the new cards are appended). Returns a new array.
+ * Puts a new analysis tree beside the cards already on the map, laid out in the map's own direction; the cards already there
+ * keep every field and their order (the new cards are appended). Returns a new array.
  */
 export function addAnalysisTree(
   existing: readonly MapNode[],
@@ -35,11 +31,5 @@ export function addAnalysisTree(
 ): MapNode[] {
   const root = tree.find(node => node.parentId === null);
   if (!root) return [...existing];
-  return arrangeNewTree(
-    [...existing, ...tree],
-    root.id,
-    new Set(tree.map(node => node.id)),
-    heightOf,
-    analysisTreeLayout(mapLayout)
-  );
+  return arrangeNewTree([...existing, ...tree], root.id, new Set(tree.map(node => node.id)), heightOf, mapLayout);
 }

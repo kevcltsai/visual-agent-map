@@ -214,7 +214,23 @@ export type TreeEditResult = { note: NoteText; reason?: undefined } | { note?: u
 
 const EXTERNAL = /https?:\/\/|\[\^[^\]\n]+\]/;
 /** A passage that ends with a whole sentence, its footnotes after or before the full stop. */
-const WHOLE = /(?:[。！？!?]|\.(?=\s*(?:\[\^|$)))(?:\s*\[\^[^\]\n]+\])*\s*$/;
+const WHOLE = /[。！？!?.](?:\s*\[\^[^\]\n]+\])*\s*$/;
+const FOOTNOTE_NEXT = /^[^\S\n]*\[\^[^\]\n]+\](?!:)/;
+
+/** `new` is `old` as it is and then sentences of their own, where the note has no more of the old sentence (`after`: the text after `old`). */
+function addsSentences(before: string, edit: Pick<TreeEdit, "old" | "new">, after: string): boolean {
+  if (!edit.new.startsWith(edit.old) || !WHOLE.test(edit.old)) return false;
+  const added = edit.new.slice(edit.old.length);
+  const line = `${before.slice(before.lastIndexOf("\n") + 1)}${edit.old}`;
+  return (
+    /^\s*[\p{L}〈《「（(*]/u.test(added) &&
+    (!edit.old.endsWith(".") || /^\s/.test(added)) &&
+    /[。！？!?.]\s*$/.test(added) &&
+    !/^\s*[\d，,、；;]/.test(after) &&
+    !FOOTNOTE_NEXT.test(after) &&
+    !/^\s*\[\^[^\]]+\]:/.test(line)
+  );
+}
 
 /**
  * One edit of a reply against the note as it is now, or the reason it is refused. Nothing is written here.
@@ -245,8 +261,13 @@ export function applyTreeEdit(
   ].map(Number);
   const verified = verifyCalcs(edit.calc, held);
   if (!verified) return { reason: "calc" };
-  const sentenceAfter = WHOLE.test(edit.old) && edit.new.startsWith(edit.old);
-  if (EXTERNAL.test(edit.old) && !sentenceAfter) {
+  const shown = [card.summary, card.detail].map(proofBody).find(part => part.includes(edit.old)) ?? "";
+  const at = shown.indexOf(edit.old);
+  const after = shown.slice(at + edit.old.length);
+  if (
+    (EXTERNAL.test(edit.old) || FOOTNOTE_NEXT.test(after)) &&
+    !addsSentences(shown.slice(0, Math.max(at, 0)), edit, after)
+  ) {
     const fresh = amountsIn(foundTexts.join("\n")).map(Number);
     const before = [...noteAmounts(edit.old)].map(Number);
     if (

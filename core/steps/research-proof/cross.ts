@@ -173,9 +173,14 @@ export function applyCrossIssue(
   const shown = parts.map(proofBody);
   const at = shown.findIndex(part => part.includes(issue.old));
   if (!issue.old.trim() || at < 0 || issue.old === issue.new || shown[1 - at].includes(issue.old)) return null;
-  // Highlight marks are kept like links when the new text has as many; otherwise they may only go.
-  const marks = issue.old.split("==").length;
-  const pattern = marks > 1 && issue.new.split("==").length === marks ? new RegExp(`==|${KEPT.source}`, "g") : KEPT;
+  // Whole highlights ("==text==") are kept like links when the new text has as many; otherwise they may only go.
+  const pieces = issue.new.split("==");
+  const highlights =
+    pieces.length > 1 &&
+    pieces.length % 2 === 1 &&
+    pieces.length === issue.old.split("==").length &&
+    pieces.every((piece, index) => index % 2 === 0 || /^[^\s=](?:.*[^\s=])?$/.test(piece));
+  const pattern = highlights ? new RegExp(`==|${KEPT.source}`, "g") : KEPT;
   const kept: string[] = issue.old.match(pattern) ?? [];
   // The links of the new text: the old ones in the same order, and (when allowed) links to opened pages between and after them.
   const wanted = issue.new.match(pattern) ?? [];

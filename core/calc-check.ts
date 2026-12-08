@@ -247,9 +247,22 @@ const IN_TEXT = new RegExp(
   String.raw`[-−]?${NUMBER}\s*[萬万億亿%]?\s*元?(?:\s*[-−+＋－×÷*/=＝≈]\s*[-−]?${NUMBER}\s*[萬万億亿%]?\s*元?)+`,
   "g"
 );
+/** What may stand before a calculation, so that it is a whole one: no operand or bracket it goes on from. */
+const STARTS = /(?:^|[^\s\d.,)）\]%+＋\-−－×÷*/=＝≈~～–—])\s*$/;
+const STARTS_SIGNED = /(?:^|[（(，,。；;：:、])\s*$/;
+/** What may stand after it: the end or a punctuation mark, never a unit or a further step. */
+const ENDS = /^\s*(?:$|[\n）)，,。；;、.！!？?](?!\d))/;
 /** The text without the calculations written in it ("54 − 45 = 9") that {@link verifyCalcs} finds right and sourced. */
 export const withoutProvedCalcs = (text: string, held: readonly number[]): string =>
-  text.replace(IN_TEXT, calc => (/[=＝≈]/.test(calc) && verifyCalcs([calc], held) ? " " : calc));
+  [...text.matchAll(IN_TEXT)].reduceRight((rest, match) => {
+    const [calc] = match;
+    const end = match.index + calc.length;
+    const whole =
+      (/^[-−]/.test(calc) ? STARTS_SIGNED : STARTS).test(text.slice(0, match.index)) && ENDS.test(text.slice(end));
+    return whole && /[=＝≈]/.test(calc) && verifyCalcs([calc], held)
+      ? `${rest.slice(0, match.index)} ${rest.slice(end)}`
+      : rest;
+  }, text);
 
 /**
  * What the calculations prove, or null when one of them is wrong, is not a calculation, or starts from a number that has no source:

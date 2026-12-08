@@ -230,7 +230,7 @@ test('a highlighted sentence can be completed or corrected; its marks stay as th
   assert.equal(edit(old, `${old}萬華 969 家，見〈西區〉。`), `前面。${old}萬華 969 家，見〈西區〉。後面。`);
   assert.equal(edit(old, '能看出餐飲集中在哪裡，==還不能當成咖啡廳家數==。[^2]'), '前面。能看出餐飲集中在哪裡，==還不能當成咖啡廳家數==。[^2]後面。');
   assert.equal(edit(old, old.replaceAll('==', '')), `前面。${old.replaceAll('==', '')}後面。`, 'the marks may go');
-  assert.equal(edit(old, `${old}==萬華 969 家==。`), 'refused', 'a new highlight');
+  assert.equal(edit(old, `${old}==萬華很多==。`), 'refused', 'a new highlight');
   assert.equal(edit('不能當成家數。', '==不能當成家數==。'), 'refused');
   assert.equal(edit(old, `${old}萬華 970 家。`), 'refused', 'numbers are checked as before');
 });
@@ -243,4 +243,27 @@ test('a sentence with an outside source stays as it is, and a sentence of its ow
   assert.equal(reason('大安 1,195 家。[^2]', '大安 1,195 家。[^2] 萬華 970 家。'), 'refused', 'a number of no card');
   assert.equal(reason('大安 1,195 家[^2]', '大安 1,195 家[^2]，萬華 969 家。'), 'source', 'the same sentence goes on');
   assert.equal(reason('大安 1,195 家。[^2]', '大安 969 家。[^2]'), 'source', 'the sourced sentence itself');
+});
+
+test('what stands around the passage counts: half calculations, the next footnote and broken highlights are refused', () => {
+  const others = [{ summary: '西區', detail: '萬華 969 家。成本 48 萬元。營收 40.5 萬元。成長 1.2%。單價 150 元，30 天，90 杯。' }];
+  const reason = (detail, old, next) => proof.applyTreeEdit({ summary: '重點。', detail, locked: false, readonly: false }, { old, new: next, calc: [] }, { others }).reason;
+  const loss = '每月賺 9 萬元（54 − 45 = 9）。';
+  for (const inside of ['（90 + 30）× 150 × 30 = 4500', '90 杯 × 150 × 30 = 4,500', '90 天 × 48 − 40.5 = 7.5', '48 − 40.5 = 7.5 million', '48 − 40.5 = 7.5k', '48 − 40.5 = 7.5倍', '48 − 40.5 = 7.5 × 10'])
+    assert.equal(reason(loss, loss, `每月虧損（${inside}）。`), 'refused', inside);
+  assert.equal(reason(loss, loss, '每月虧損（48 − 40.5 = 7.5）。'), undefined);
+  const daan = '大安 1,195 家。[^2]';
+  for (const [detail, old, next] of [
+    ['見[^1]，成長 1.5%。', '見[^1]，成長 1.', '見[^1]，成長 1.2'],
+    [`${daan}[^3]`, daan, `${daan}萬華 969 家。`],
+    [daan, '大安 1,195 家。', '大安 1,195 家。萬華 969 家。'],
+    [`${daan}信義 800 家。[^3]`, daan, `${daan}萬華 969 家，`],
+    [daan, daan, `${daan}，萬華 969 家。`],
+    ['[^2]: 內政部統計。', '[^2]: 內政部統計。', '[^2]: 內政部統計。萬華 969 家。']
+  ])
+    assert.equal(reason(detail, old, next), 'source', `${detail} | ${next}`);
+  assert.equal(reason(`${daan}信義 800 家。[^3]`, daan, `${daan}萬華 969 家。`), undefined);
+  for (const next of ['重點====後', '重== 點 ==後', '====重點後']) assert.equal(reason('前==重點==後面。', '==重點==後', next), 'refused', next);
+  assert.equal(reason('前==重點==後面。', '前==重點', '==前重點'), 'refused', 'half a highlight');
+  assert.equal(reason('前==重點==後面。', '==重點==後', '==要點==後'), undefined);
 });

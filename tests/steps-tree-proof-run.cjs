@@ -225,8 +225,18 @@ test('a family that fails writes no aligned-to and the others go on; a bad reply
   const w = mock((head, request, nth) => { if (head === 'V') throw new Error('The reply is not JSON'); return mockReply(head, request, nth); });
   const out = await go(w);
   assert.deepEqual(plain(out.notProofread), [{ card: 'V', reason: 'failed' }]);
-  assert.deepEqual(w.log.aligned.map(([id]) => id).sort(), ['C', 'R'], 'the upper family still runs; V is not aligned');
+  assert.deepEqual(w.log.aligned.map(([id]) => id).sort(), ['C'], 'the upper family still runs, but its head edit is refused (V did not change), so R is not aligned either');
   assert.deepEqual(w.log.writes, ['C']);
+});
+
+test('an edit the guard refuses on a member leaves the head of that family not aligned; another family is not touched', async () => {
+  const w = world([['R', null, [], 'Top.'], ['a', 'R', [], 'Rent is 12萬 a month.'], ['K', null, [], 'Other top.'], ['k', 'K', [], 'Fine.']],
+    head => head === 'R'
+      ? { ...empty, edits: [edit('a', 'Rent is 12萬 a month.', 'Rent is 99萬 a month.')] }
+      : empty);
+  const out = await go(w);
+  assert.deepEqual(plain(out.notChanged), [{ card: 'a', reason: 'refused' }]);
+  assert.deepEqual(w.log.aligned.map(([id]) => id), ['K']);
 });
 
 test('overloaded: the one call is sent again after 60 s; another failure is not', async () => {

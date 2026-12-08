@@ -414,25 +414,25 @@ test('a root the user changed is sent as changed; what the run itself writes to 
 test('a chart of a written card follows the number the edit replaced; an uncertain one is named, the text is written', async () => {
   const fence = values => `\n\n\`\`\`mermaid\nxychart-beta\n  y-axis "萬" 0 --> 600000\n  bar [${values}]\n\`\`\``;
   const w = world([
-    ['R', null, [], 'Cost is 30萬 a month.'],
-    ['a', 'R', [], 'Rent is 12萬 a month.'],
+    ['R', null, [], 'Cost is 30.5萬 a month.'],
+    ['a', 'R', [], 'Rent is 12.5萬 a month.'],
     ['b', 'R', [], 'Staff cost is 36萬 a month.']
-  ], () => ({ ...empty, edits: [edit('R', 'Cost is 30萬 a month.', 'Cost is 48萬 a month.', ['12萬+36萬=48萬'])] }));
-  w.notes.get('R').detail += fence('120000, 300000');
+  ], () => ({ ...empty, edits: [edit('R', 'Cost is 30.5萬 a month.', 'Cost is 48.5萬 a month.', ['12.5萬+36萬=48.5萬'])] }));
+  w.notes.get('R').detail += fence('125000, 305000');
   const out = await go(w);
-  assert.match(w.notes.get('R').detail, /^Cost is 48萬 a month\./);
-  assert.match(w.notes.get('R').detail, /bar \[120000, 480000\]/);
-  assert.deepEqual(plain(out.changed[0].edits[1]), { before: 'bar [120000, 300000]', after: 'bar [120000, 480000]', why: 'chart' });
+  assert.match(w.notes.get('R').detail, /^Cost is 48.5萬 a month\./);
+  assert.match(w.notes.get('R').detail, /bar \[125000, 485000\]/);
+  assert.deepEqual(plain(out.changed[0].edits[1]), { before: 'bar [125000, 305000]', after: 'bar [125000, 485000]', why: 'chart' });
   assert.deepEqual(out.notChanged, []);
 
   const twice = world([
-    ['R', null, [], 'Cost is 30萬 a month.'],
-    ['a', 'R', [], 'Rent is 12萬 a month.'],
+    ['R', null, [], 'Cost is 30.5萬 a month.'],
+    ['a', 'R', [], 'Rent is 12.5萬 a month.'],
     ['b', 'R', [], 'Staff cost is 36萬 a month.']
-  ], () => ({ ...empty, edits: [edit('R', 'Cost is 30萬 a month.', 'Cost is 48萬 a month.', ['12萬+36萬=48萬'])] }));
-  twice.notes.get('R').detail += fence('300000, 300000');
+  ], () => ({ ...empty, edits: [edit('R', 'Cost is 30.5萬 a month.', 'Cost is 48.5萬 a month.', ['12.5萬+36萬=48.5萬'])] }));
+  twice.notes.get('R').detail += fence('305000, 305000');
   const uncertain = await go(twice);
-  assert.match(twice.notes.get('R').detail, /^Cost is 48萬 a month\./, 'the text is written');
-  assert.match(twice.notes.get('R').detail, /bar \[300000, 300000\]/, 'the chart is left as it is');
+  assert.match(twice.notes.get('R').detail, /^Cost is 48.5萬 a month\./, 'the text is written');
+  assert.match(twice.notes.get('R').detail, /bar \[305000, 305000\]/, 'the chart is left as it is');
   assert.deepEqual(plain(uncertain.notChanged), [{ card: 'R', reason: 'chart' }]);
 });

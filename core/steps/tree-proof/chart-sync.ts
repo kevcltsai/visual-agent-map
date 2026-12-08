@@ -13,8 +13,9 @@ const DATA = /^(\s*(?:bar|line)\b[^[\n]*\[)([^\]\n]*)(\].*)$|^(\s*"[^"\n]*"\s*:\
 const NUMBER = /-?\d+(?:\.\d+)?/g;
 const AXIS = /^\s*y-axis\b.*?(-?\d+(?:\.\d+)?)\s*-->\s*(-?\d+(?:\.\d+)?)/;
 
-/** Three significant digits or more: a short number (2 people, 30 days) may stand for anything in a chart. */
-const distinct = (value: number): boolean => String(Math.abs(value)).replace(".", "").replace(/^0+/, "").length >= 3;
+/** Three significant digits or more, zeros at either end left out: a short or round number (2 people, 100, 120,000) may stand for anything in a chart. */
+const distinct = (value: number): boolean =>
+  String(Math.abs(value)).replace(".", "").replace(/^0+/, "").replace(/0+$/, "").length >= 3;
 
 export interface ChartSync {
   note: NoteText;
@@ -25,24 +26,31 @@ export interface ChartSync {
 }
 
 /**
- * Old value → new value of the numbers `edits` replaced: the edit's numbers in order, where it has as many after as before. A value
- * that ends up with two new values, or that still stands in the text after the edits, is null: no chart number follows it.
+ * Old value → new value of the numbers `edits` replaced. Only an edit that changes exactly one number, every other number standing as it
+ * was at its place, pairs the two; any other number an edit drops has no known new value (null). A value with two new values, one whose
+ * new value is the old value of another change (a chain), or one that still stands in the text after the edits is null too.
  */
 function replaced(edits: ReadonlyArray<{ old: string; new: string }>, prose: Set<string>): Map<number, number | null> {
   const out = new Map<number, number | null>();
+  const put = (value: number, next: number | null): void =>
+    void out.set(value, out.has(value) && out.get(value) !== next ? null : next);
   for (const edit of edits) {
     const before = amountsIn(edit.old).map(Number);
     const after = amountsIn(edit.new).map(Number);
-    const paired = before.length === after.length;
-    before.forEach((value, at) => {
-      // Still in the passage: not replaced.
-      if (after.includes(value)) return;
-      // A number that moved within the passage is no replacement of the one now at its place.
-      const next = paired && !before.includes(after[at]) ? after[at] : null;
-      out.set(value, out.has(value) && out.get(value) !== next ? null : next);
-    });
+    const differ = before.flatMap((value, at) => (value === after[at] ? [] : [at]));
+    const one =
+      before.length === after.length &&
+      differ.length === 1 &&
+      !after.includes(before[differ[0]]) &&
+      !before.includes(after[differ[0]]);
+    if (one) put(before[differ[0]], after[differ[0]]);
+    else for (const value of before) if (!after.includes(value)) put(value, null);
   }
-  for (const [value] of out) if (prose.has(String(value))) out.set(value, null);
+  for (const [value, next] of out)
+    if (prose.has(String(value)) || (next !== null && out.has(next))) {
+      out.set(value, null);
+      if (next !== null) out.set(next, null);
+    }
   return out;
 }
 
@@ -66,7 +74,12 @@ function syncText(text: string, map: Map<number, number | null>, sync: ChartSync
     const fresh = new Map<number, number>();
     for (const [old, next] of map) {
       const count = values.filter(value => value === old).length;
-      const near = values.some(value => value !== old && roundsTo(value, old));
+      // Rounded, or in another unit (萬, 億) or sign: not certain, so the chart is named.
+      const near = values.some(
+        value =>
+          value !== old &&
+          [old, old / 1e4, old / 1e8].some(target => roundsTo(value, target) || roundsTo(-value, target))
+      );
       // Not a data chart: any number of it may be the old one.
       const elsewhere = !shapes && amountsIn(body.join("\n")).map(Number).includes(old);
       if (elsewhere || near) sync.stale = true;

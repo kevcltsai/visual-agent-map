@@ -21,14 +21,57 @@ test('the L5P case: the total in the table changed, the bar of the chart follows
   assert.match(out.note.detail, /y-axis "元" 0 --> 250000/, 'the axis is not touched');
 });
 
-test('several numbers of one edit, in order; a line chart and a pie too', () => {
-  const old = '| 正職薪資（2 人） | 34,000 × 2＝68,000 | 38,750 × 2＝77,500 |';
-  const next = '| 正職薪資（2 人） | 34,000 × 2＝68,000 | 45,000 × 2＝90,000 |';
+test('one number of an edit replaced; a line chart and a pie too', () => {
+  const old = '| 正職薪資（2 人） | 34,000 × 2＝68,000 | 77,500 |';
+  const next = '| 正職薪資（2 人） | 34,000 × 2＝68,000 | 90,500 |';
   const out = sync(next, [chart('xychart-beta', '  line [68000, 77500]'), chart('pie title 薪資', '  "店長" : 40000', '  "正職" : 77500')], [{ old, new: next }]);
-  assert.match(out.note.detail, /line \[68000, 90000\]/);
-  assert.match(out.note.detail, /"正職" : 90000/);
+  assert.match(out.note.detail, /line \[68000, 90500\]/);
+  assert.match(out.note.detail, /"正職" : 90500/);
   assert.match(out.note.detail, /"店長" : 40000/);
   assert.equal(out.stale, false);
+});
+
+test('counterexample: an edit that changes two numbers, or reorders and changes them, pairs nothing', () => {
+  const old = '| 正職薪資（2 人） | 38,750 × 2＝77,500 |';
+  const next = '| 正職薪資（2 人） | 45,250 × 2＝90,500 |';
+  const two = sync(next, [chart('xychart-beta', '  line [68000, 77500]')], [{ old, new: next }]);
+  assert.match(two.note.detail, /line \[68000, 77500\]/);
+  assert.equal(two.stale, true);
+  const order = sync('營收 310,500、成本 125,500。', [bar('120500, 300500', '0 --> 400000')], [{ old: '成本 120,500、營收 300,500。', new: '營收 310,500、成本 125,500。' }]);
+  assert.match(order.note.detail, /bar \[120500, 300500\]/, 'never 310500, 125500');
+  assert.equal(order.stale, true);
+  const pie = sync('B 210,500、A 105,500。', [chart('pie', '  "A" : 100500', '  "B" : 200500')], [{ old: 'A 100,500、B 200,500。', new: 'B 210,500、A 105,500。' }]);
+  assert.match(pie.note.detail, /"A" : 100500\n  "B" : 200500/);
+  assert.equal(pie.stale, true);
+});
+
+test('counterexample: two edits in a chain (A 100,500 → 200,500, then 200,500 → 300,500)', () => {
+  const out = sync('A 300,500。', [bar('100500, 200500', '0 --> 400000')], [
+    { old: 'A 100,500。', new: 'A 200,500。' },
+    { old: 'A 200,500。', new: 'A 300,500。' }
+  ]);
+  assert.match(out.note.detail, /bar \[100500, 200500\]/);
+  assert.equal(out.stale, true);
+});
+
+test('counterexample: round numbers (100, 120,000) are never taken as certain', () => {
+  const small = sync('滿意 120 人。', [chart('pie', '  "A" : 100', '  "B" : 50')], [{ old: '滿意 100 人。', new: '滿意 120 人。' }]);
+  assert.match(small.note.detail, /"A" : 100/);
+  assert.equal(small.stale, true);
+  const round = sync('成本 125,000 元。', [bar('120000, 300500', '0 --> 400000')], [{ old: '成本 120,000 元。', new: '成本 125,000 元。' }]);
+  assert.match(round.note.detail, /bar \[120000, 300500\]/);
+  assert.equal(round.stale, true);
+});
+
+test('counterexample: the chart is in another unit (萬, 億) or sign: not changed, but named', () => {
+  const wan = sync('成本 22.5 萬元。', [bar('20.9, 30.1', '0 --> 40')], [{ old: '成本 20.9 萬元。', new: '成本 22.5 萬元。' }]);
+  assert.match(wan.note.detail, /bar \[20.9, 30.1\]/);
+  assert.equal(wan.stale, true);
+  const yi = sync('營收 1.37 億。', [bar('1.25, 3.00', '0 --> 4')], [{ old: '營收 1.25 億。', new: '營收 1.37 億。' }]);
+  assert.equal(yi.stale, true);
+  const minus = sync('虧損 -120,500 元。', [bar('-100500, 30500', '-200000 --> 100000')], [{ old: '虧損 -100,500 元。', new: '虧損 -120,500 元。' }]);
+  assert.match(minus.note.detail, /bar \[-100500, 30500\]/);
+  assert.equal(minus.stale, true);
 });
 
 test('counterexample: two equal numbers in the chart, the one that changed is not known', () => {
@@ -55,11 +98,11 @@ test('counterexample: the new number is beyond the y axis', () => {
 });
 
 test('counterexample: the axis limit equal to the old number is never the one replaced', () => {
-  const old = total('191,499', '250,000', '227,891');
-  const next = total('191,499', '240,000', '227,891');
-  const out = sync(next, [bar('191499, 250000, 227891', '0 --> 250000')], [{ old, new: next }]);
-  assert.match(out.note.detail, /y-axis "元" 0 --> 250000/);
-  assert.match(out.note.detail, /bar \[191499, 240000, 227891\]/);
+  const old = total('191,499', '245,500', '227,891');
+  const next = total('191,499', '238,700', '227,891');
+  const out = sync(next, [bar('191499, 245500, 227891', '0 --> 245500')], [{ old, new: next }]);
+  assert.match(out.note.detail, /y-axis "元" 0 --> 245500/);
+  assert.match(out.note.detail, /bar \[191499, 238700, 227891\]/);
 });
 
 test('counterexample: the old number still stands elsewhere in the text, so the chart may mean that one', () => {
@@ -117,4 +160,9 @@ test('a chart in a code fence that never closes is not touched', () => {
   const detail = `${newRow}\n\n\`\`\`mermaid\nxychart-beta\n  bar [191499, 209989]`;
   const out = plain(syncCharts({ summary: '', detail }, [{ old: row, new: newRow }]));
   assert.equal(out.note.detail, detail);
+});
+
+test('a chart line whose new text starts with the old one shows as before and after in the result panel data', () => {
+  const out = sync('租金 120,500。', [chart('pie', '  "租金" : 12050', '  "人事" : 30500')], [{ old: '租金 12,050。', new: '租金 120,500。' }]);
+  assert.deepEqual(out.lines, [{ before: '"租金" : 12050', after: '"租金" : 120500' }]);
 });

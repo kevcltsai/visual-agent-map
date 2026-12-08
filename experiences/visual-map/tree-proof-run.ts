@@ -285,13 +285,15 @@ export async function runTreeProofs(
         applied.map(item => ({ old: item.before, new: item.after }))
       );
       note = charts.note;
+      /** The text edits only: a chart line is not counted as one. */
+      const written = [...applied];
       for (const line of charts.lines) applied.push({ ...line, why: "chart", answer: false });
       if (signal.aborted) return "stopped";
       // One backup per card per run; text the run did not write itself (the user changed it since) gets a new one.
       const own = lastWritten.get(id);
       if (!backedUp.has(id) || (own && (own.summary !== read.summary || own.detail !== read.detail))) {
         if (!(await ports.backup(id))) {
-          applied.forEach(() => notChanged(id, "backup"));
+          written.forEach(() => notChanged(id, "backup"));
           outcome = "unaligned";
           continue;
         }
@@ -303,7 +305,7 @@ export async function runTreeProofs(
       if (signal.aborted && wrote !== "written") return "stopped";
       if (wrote !== "written") {
         if (wrote === "locked") named(result.outdated, id);
-        applied.forEach(() => notChanged(id, wrote === "failed" ? "failed" : wrote));
+        written.forEach(() => notChanged(id, wrote === "failed" ? "failed" : wrote));
         // The family is not aligned to a card it could not write.
         if (wrote !== "locked") outcome = "unaligned";
         continue;

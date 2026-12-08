@@ -42,3 +42,9 @@ test('warnings, reasons, missing topic; a locked card is named once; buttons wor
   r.panel.close();
   assert.equal(r.calls.close, 1);
 });
+
+test('a chart line shows as it was and as it is, never as an added sentence; an uncertain chart is named', () => {
+  const r = open({ changed: [{ card: 'a', edits: [{ before: '"Rent" : 12050', after: '"Rent" : 120500', why: 'chart' }] }], notChanged: [{ card: 'b', reason: 'chart' }] }).text();
+  assert.ok(r.includes('"Rent" : 12050') && r.includes('"Rent" : 120500'), r);
+  assert.ok(r.includes('Something in "T-b" was not changed: the chart may still show the old numbers; please check it'));
+});

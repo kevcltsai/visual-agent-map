@@ -50,7 +50,8 @@ const asRead = (text: string): string =>
 
 /** What the "after" line shows: a sentence that was only added shows just the added words (and its reason stands for "before"). */
 function shown(edit: { before: string; after: string; why: string }): { before: string; after: string } {
-  const added = edit.after.startsWith(edit.before) && edit.after.length > edit.before.length;
+  // A chart line is shown as it was and as it is.
+  const added = edit.why !== "chart" && edit.after.startsWith(edit.before) && edit.after.length > edit.before.length;
   return added
     ? { before: edit.why, after: edit.after.slice(edit.before.length).trim() }
     : { before: edit.before, after: edit.after };

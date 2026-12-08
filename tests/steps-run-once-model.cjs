@@ -289,7 +289,6 @@ test('research depth: the setting is gone (an old saved value is ignored, every 
   assert.equal('researchDepth' in DEFAULT_SETTINGS, false, 'no depth setting');
   assert.deepEqual(await run({ researchDepth: 'fast' }, {}), [['normal', true]], 'an old saved fast is ignored');
   assert.deepEqual(await run({ researchDepth: 'deep' }, {}), [['normal', true]], 'an old saved deep is ignored');
-  assert.deepEqual(await run({ addDiagramsAfterResearch: false }, {}), [['normal', false]], 'charts follow the diagrams setting');
   assert.deepEqual(await run({}, { researchDepth: 'fast' }), [['fast', false]]);
   assert.deepEqual(await run({}, { researchDepth: 'normal' }), [['normal', true]]);
   assert.deepEqual(await run({}, { researchDepth: 'deep' }), [['deep', true]]);

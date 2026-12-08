@@ -4877,6 +4877,22 @@ const promptOf = async (r, i) => (await r.note(i)).prompt;
 const CL = [{ type: 'structure', text: 'names the earlier ideas "X" and "Y" and states that they lead to "Z"' }];
 const coversLine = prompt => /^本章會講[:：].*$/m.exec(prompt)?.[0];
 
+test('plan edit: an atlas book sends atlas:true and a points range of 1 to 3 on every card; another book sends neither', async () => {
+  const plainRig = await rig();
+  await plainRig.runs.start(plainRig.mapPath);
+  const plainRequest = plainRig.stat.planEdit[0];
+  assert.equal(plainRequest.atlas, undefined);
+  const r = await rig();
+  const base = r.ports.readCard;
+  r.ports.readCard = async path => { const card = await base(path); return path === r.nodes[0].path ? { ...card, bookKind: 'atlas' } : card; };
+  r.runs.ports = r.ports;
+  await r.runs.start(r.mapPath);
+  assert.equal(r.stat.planEdit.length, 1);
+  const request = r.stat.planEdit[0];
+  assert.equal(request.atlas, true);
+  assert.deepEqual([...request.cards.map(c => `${c.pointsRange.min}-${c.pointsRange.max}`)], TITLES.map(() => '1-3'));
+});
+
 test('plan edit: one call sees every card; a change rewrites only the named card\'s Prompt and keeps its other lines and the others untouched', async () => {
   const plainRig = await rig();
   await plainRig.runs.start(plainRig.mapPath);

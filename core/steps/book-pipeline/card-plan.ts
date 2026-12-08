@@ -1,5 +1,5 @@
 import type { BookRole, BookSettings } from "../../book-pipeline/model";
-import type { StoredBookKind } from "../../book-pipeline/book-kind";
+import type { CardKindRule } from "../../book-pipeline/book-kind";
 import type { CardKind } from "../../book-pipeline/structure";
 import type { ChecklistItem, ChecklistType } from "../../book-pipeline/plan-text";
 import {
@@ -102,7 +102,7 @@ export interface CardPlanRequest extends BookStepBase {
    * The book's kind, only for a card that carries text (a section, or a chapter without sections); absent = an illustrated book or a card that is
    * only a guide (every prompt is then exactly as it was).
    */
-  kind?: StoredBookKind;
+  kind?: CardKindRule;
 }
 /** A topic the card leaves to another card; `to` is a card title that is in the book. */
 export interface CardLeaveResult {
@@ -151,8 +151,12 @@ export function pointsLimits(
   if (!ceiling) return { min: MIN_POINTS, max: MAX_POINTS };
   return pointsRange(ceiling.n, ceiling.unit, kind === "preface" || (kind === "chapter" && hasChildren));
 }
+/** An atlas card thinks one idea through (a few with more pictures), however long the card is. */
+export const ATLAS_POINTS = { min: 1, max: 3 };
 const limitsOf = (request: CardPlanRequest): { min: number; max: number } =>
-  pointsLimits(request.ceiling, request.card.kind, !!request.children?.length);
+  request.kind === "atlas" || request.kind === "atlas-guide"
+    ? ATLAS_POINTS
+    : pointsLimits(request.ceiling, request.card.kind, !!request.children?.length);
 export const MAX_OWNS = 4;
 export const MAX_LEAVES = 6;
 /** A point this close (bigram Dice) to a section title is that section's title. */
@@ -319,7 +323,7 @@ export function parseCardPlan(raw: string, request: CardPlanRequest): CardPlanRe
   const ownerRange = imageCountRange(request.settings);
   // An atlas plans more pictures than it keeps (they are looked at together first): without the owner's own count it may plan the most there is.
   const slotCap = request.kind === "atlas" && !ownerRange ? MAX_IMAGE_SLOTS : imageSlotCap(ownerRange);
-  const slots = all.slice(0, slotCap);
+  const slots = request.kind === "atlas-guide" ? [] : all.slice(0, slotCap);
   const images = slots.map((entry, at): ImageSlot => {
     const one = recordOf(entry, "image slot");
     // `search` is asked for but optional here: a slot without usable English terms is kept (the Commons search then falls back).
@@ -503,8 +507,10 @@ const imagesRule = (request: CardPlanRequest): string => {
 /** The longest a chapter's summary is in the chapter list. */
 export const CHAPTER_SUMMARY_MAX = 160;
 
+/** The preface's four parts (question, concepts, route, how to read) do not hold for the opening page of an atlas. */
+const ATLAS_TEMPLATE = template.replace(/^For the preface, its covers and points are:.*\n/m, "");
 const baseRender = (request: CardPlanRequest, withSummaries: boolean): string =>
-  renderTemplate(template, {
+  renderTemplate(request.kind === "atlas-guide" ? ATLAS_TEMPLATE : template, {
     pointsRule: `${limitsOf(request).min} to ${limitsOf(request).max}`,
     pointsExample: Array.from({ length: limitsOf(request).min }, () => '""').join(","),
     imagesRule: imagesRule(request),

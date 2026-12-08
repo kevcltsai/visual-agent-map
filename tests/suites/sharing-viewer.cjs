@@ -4950,7 +4950,7 @@ for (const [width, height] of [[375, 640], [1280, 800]]) {
   });
 }
 
-test('sharing ebook reader: a 圖集 shows its cover and next-chapter pictures whole; a 圖解書 and a book without a kind keep today\'s crop (headless Chrome, 375x640)', async t => {
+test('sharing ebook reader: a 圖解書 and a book without a kind keep the crop of their cover and next-chapter pictures (headless Chrome, 375x640)', async t => {
   const file = kindBookFile();
   const look = `(() => { const fit = sel => { const el = document.querySelector(sel); if (!el) return null; const c = getComputedStyle(el); const r = el.getBoundingClientRect(); return { fit: c.objectFit, w: Math.round(r.width), h: Math.round(r.height), ar: el.naturalHeight ? +(el.naturalWidth / el.naturalHeight).toFixed(2) : null }; };
     return { cover: fit('.eb-cover-img'), next: fit('.eb-next-img'), kind: document.querySelector('.eb').dataset.ebKind ?? null }; })()`;
@@ -4962,14 +4962,9 @@ test('sharing ebook reader: a 圖集 shows its cover and next-chapter pictures w
     for (let i = 0; i < 80 && !result.next; i++) { result.next = (await evaluate(look)).next; if (!result.next) { const f = await evaluate(EB_FOLIO); if (!f || f[0] >= f[1]) break; await key('ArrowRight'); await EB_PAUSE(40); } }
     return result;
   }, file);
-  const atlas = await run('atlas');
-  if (!atlas) return;
   const figures = await run('figures');
+  if (!figures) return;
   const none = await run('none');
-  assert.equal(atlas.kind, 'atlas');
-  assert.equal(atlas.cover.fit, 'contain', JSON.stringify(atlas));
-  assert.ok(atlas.next && atlas.next.fit === 'contain', `the next-chapter picture is shown whole: ${JSON.stringify(atlas)}`);
-  assert.equal(atlas.next.w / atlas.next.h > 0, true);
   for (const [name, other] of [['figures', figures], ['none', none]]) {
     assert.equal(other.cover.fit, 'cover', `${name}: the cover keeps its crop: ${JSON.stringify(other)}`);
     assert.equal(other.next && other.next.fit, 'cover', `${name}: the next picture keeps its crop: ${JSON.stringify(other)}`);
@@ -5003,8 +4998,8 @@ async function ebGroups(t, name, width, height, kind) {
     return sizes;
   }, kindBookFile());
 }
-for (const [width, height, kind] of [[375, 640, 'atlas'], [375, 640, 'figures'], [360, 640, 'atlas'], [1280, 800, 'atlas']]) {
-  test(`sharing ebook reader: in a ${kind === 'atlas' ? '圖集' : '圖解書'} a picture, its caption and its text share a page when they fit one, a narrower picture makes them fit down to the floor, and a picture is never cut or squeezed (headless Chrome, ${width}x${height})`, async t => {
+for (const [width, height, kind] of [[375, 640, 'figures'], [360, 640, 'figures'], [1280, 800, 'figures']]) {
+  test(`sharing ebook reader: in a 圖解書 a picture, its caption and its text share a page when they fit one, a narrower picture makes them fit down to the floor, and a picture is never cut or squeezed (headless Chrome, ${width}x${height})`, async t => {
     const report = await ebGroups(t, `ebook-groups-${kind}-${width}`, width, height, kind);
     if (!report) return;
     const seen = JSON.stringify(report.groups.map(g => ({ ...g, pic: undefined })));
@@ -5076,7 +5071,6 @@ for (const [width, height] of [[375, 640], [1280, 800]]) {
     }, kindChartFile());
     const kinded = await run('figures');
     if (!kinded) return;
-    const atlas = await run('atlas');
     const none = await run('none');
     const seen = JSON.stringify({ kinded, none });
     assert.ok(Math.abs(kinded.narrow.w - 120) <= 1, `a narrow chart keeps its own width, not the page width: ${seen}`);
@@ -5084,7 +5078,6 @@ for (const [width, height] of [[375, 640], [1280, 800]]) {
     assert.ok(kinded.wide.w <= kinded.vw + 1 && kinded.wide.w >= Math.min(kinded.col, 900) - 1, `a wide chart shrinks to the page (screen on a phone, column on a desktop): ${seen}`);
     assert.ok(Math.abs(kinded.wide.mid) <= 1.5, `a wide chart is centred: ${seen}`);
     assert.deepEqual([kinded.peleNarrow, kinded.peleWide], [kinded.narrow, kinded.wide], `a chart Obsidian drew itself is sized like a Mermaid one: ${seen}`);
-    assert.deepEqual(atlas.narrow, kinded.narrow, `a 圖集 chart behaves the same: ${JSON.stringify(atlas)}`);
     // The label: the reader's first-line float and paragraph margin are off, and the text is as wide as the drawing measured it (no Chinese-Latin gap added by the book).
     assert.equal(kinded.label.margin, '0px/0px', seen);
     assert.equal(kinded.label.before, 'none', seen);
@@ -5110,7 +5103,7 @@ function kindPortraitFile() {
   });
 }
 for (const [width, height] of [[1280, 800], [1024, 768]]) {
-  test(`sharing ebook reader: on a desktop a portrait photo of a 圖集 is narrowed so its text shares its page, down to 60% of its own width (headless Chrome, ${width}x${height})`, async t => {
+  test(`sharing ebook reader: on a desktop a portrait photo of a 圖解書 is narrowed so its text shares its page, down to 60% of its own width (headless Chrome, ${width}x${height})`, async t => {
     const read = `(() => { const flow = document.querySelector('.eb-flow'); const pageH = parseFloat(flow.style.getPropertyValue('--eb-page-h'));
       return Array.from(document.querySelectorAll('.eb-book p.vam-picture-paragraph[data-eb-group]')).map(p => { const id = p.getAttribute('data-eb-group'); const els = Array.from(document.querySelectorAll('.eb-book [data-eb-group="' + id + '"]')); const img = p.querySelector('img'); const w = img.getBoundingClientRect().width; const narrowed = !!p.style.getPropertyValue('--eb-pic-w');
         const kept = p.style.getPropertyValue('--eb-pic-w'); p.style.removeProperty('--eb-pic-w'); const full = img.getBoundingClientRect().width; const extent = els[els.length - 1].getBoundingClientRect().bottom - p.getBoundingClientRect().top; if (kept) p.style.setProperty('--eb-pic-w', kept);
@@ -5119,7 +5112,7 @@ for (const [width, height] of [[1280, 800], [1024, 768]]) {
       Object.assign(data.assets, { port: pngDataUri(800, 1200, [60, 120, 60]) });
       data.nodes.find(node => node.id === 'heat').detailHtml = `<p>Opening.</p>${Array.from({ length: 12 }, (_, n) => kindPicture('port', `Upright ${n + 1}`, KIND_SENTENCE.repeat(n + 1))).join('')}`;
     });
-    const rows = await bookPage(t, `ebook-upright-${width}`, ['--ebook', '--kind', 'atlas'], width, height, async ({ evaluate }) => { await ebSettle(evaluate); return evaluate(read); }, file);
+    const rows = await bookPage(t, `ebook-upright-${width}`, ['--ebook', '--kind', 'figures'], width, height, async ({ evaluate }) => { await ebSettle(evaluate); return evaluate(read); }, file);
     if (!rows) return;
     const seen = JSON.stringify(rows);
     const narrowed = rows.filter(row => row.narrowed);
@@ -5129,22 +5122,22 @@ for (const [width, height] of [[1280, 800], [1024, 768]]) {
   });
 }
 
-test('sharing ebook reader: a web picture its note credits has no second, automatic source line in a kind book; one without a credit keeps it, and a book without a kind is as before (headless Chrome)', async t => {
+test('sharing ebook reader: a web picture its note credits has no second, automatic source line in a 圖解書; one without a credit keeps it, and a book without a kind is as before (headless Chrome)', async t => {
   const src = 'https://upload.example.test/a.jpg';
   const file = variantFile('ebook-kind-credit', data => {
     data.nodes.find(node => node.id === 'heat').detailHtml = `<p>Opening.</p><p class="vam-picture-paragraph"><img src="${src}" alt="one"><br>A hall<br>來源：<a href="https://commons.example.test/a">Ann, CC BY 4.0</a></p><p>Text one.</p><p><img src="${src}" alt="two"></p><p>Source: Ben, CC BY 4.0</p><p>Text two.</p><p class="vam-picture-paragraph"><img src="${src}" alt="three"><br>A hall with no credit</p><p>Text three.</p><p><img src="${src}" alt="four"></p><p><img src="${src}" alt="five"></p><p><img src="${src}" alt="six"><br>來源：Cat, CC BY 4.0</p><p class="vam-picture-paragraph"><img src="${src}" alt="seven"><br>來源：Dan, CC BY 4.0<br><img src="${src}" alt="eight"></p><p>Last text.</p>`;
   });
   const look = async kind => bookPage(t, `ebook-credit-${kind}`, kind === 'none' ? ['--ebook'] : ['--ebook', '--kind', kind], 1280, 800, async ({ evaluate }) => evaluate(`(() => { const all = Array.from(document.querySelectorAll('.eb-book .eb-prose :is(img, .vam-image-source)')); return all.flatMap((el, i) => el.tagName === 'IMG' ? [[el.alt, all[i + 1]?.classList.contains('vam-image-source') ? 1 : 0]] : []); })()`), file);
-  const atlas = await look('atlas');
-  if (!atlas) return;
+  const figures = await look('figures');
+  if (!figures) return;
   // Four and five follow each other without a credit, six credits itself, seven and eight share a paragraph that credits only seven.
-  assert.deepEqual(atlas, [['one', 0], ['two', 0], ['three', 1], ['four', 1], ['five', 1], ['six', 0], ['seven', 0], ['eight', 1]]);
+  assert.deepEqual(figures, [['one', 0], ['two', 0], ['three', 1], ['four', 1], ['five', 1], ['six', 0], ['seven', 0], ['eight', 1]]);
   assert.deepEqual((await look('none')).map(row => row[1]), [1, 1, 1, 1, 1, 1, 1, 1]);
 });
 
 const EB_PICTURE_RATIOS = `(() => Array.from(document.querySelectorAll('.eb-book .eb-fig img, .eb-book p.vam-picture-paragraph > img')).map(img => { const r = img.getBoundingClientRect(); return { where: (img.closest('.eb-opener-fig') ? 'opener ' : img.closest('.eb-sub') ? 'sub ' : '') + (img.getAttribute('alt') || 'cover'), own: +(img.naturalWidth / img.naturalHeight).toFixed(3), box: r.height ? +(r.width / r.height).toFixed(3) : 0, w: Math.round(r.width), h: Math.round(r.height), narrowed: !!img.closest('[style*="--eb-pic-w"]') }; }).filter(p => p.h > 0))()`;
-for (const kind of ['atlas', 'figures']) {
-  test(`sharing ebook reader: in a ${kind === 'atlas' ? '圖集' : '圖解書'} a portrait picture keeps its own ratio at 1280x800 and 844x390: opener, subsection cover, a picture alone, with a caption line, narrowed (headless Chrome)`, async t => {
+for (const kind of ['figures']) {
+  test(`sharing ebook reader: in a 圖解書 a portrait picture keeps its own ratio at 1280x800 and 844x390: opener, subsection cover, a picture alone, with a caption line, narrowed (headless Chrome)`, async t => {
     const seen = [];
     for (const [width, height] of [[1280, 800], [844, 390]]) {
       const rows = await bookPage(t, `ebook-portrait-${kind}-${width}`, ['--ebook', '--kind', kind], width, height, async ({ evaluate }) => {
@@ -5175,8 +5168,8 @@ function kindHeadedFile() {
     heat.detailHtml = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12].map(n => `<h3>Heading ${n}</h3>${kindPicture('land', `Caption ${n}`, KIND_SENTENCE.repeat(n))}<p>${KIND_SENTENCE.repeat(3)}</p>`).join('');
   });
 }
-test('sharing ebook reader: a picture under a heading is narrowed only when the heading, the picture and its text then fit one page (headless Chrome, 1280x800)', async t => {
-  const report = await bookPage(t, 'ebook-headed', ['--ebook', '--kind', 'atlas'], 1280, 800, async ({ evaluate }) => {
+test('sharing ebook reader: a picture under a heading of a 圖解書 is narrowed only when the heading, the picture and its text then fit one page (headless Chrome, 1280x800)', async t => {
+  const report = await bookPage(t, 'ebook-headed', ['--ebook', '--kind', 'figures'], 1280, 800, async ({ evaluate }) => {
     await ebSettle(evaluate);
     return evaluate(EB_HEADED_GROUPS);
   }, kindHeadedFile());
@@ -5225,4 +5218,254 @@ test('sharing ebook reader: in a kind book a figure or chart taller than the pag
     const fits = kinded.sizes[3];
     assert.ok(Math.abs(fits.boxH - 100) <= 1 && Math.abs(fits.drawnW - 120) <= 1, `a chart that fits keeps its size: ${seen}`);
   }
+});
+
+// ---- 圖集: one scrolling page (experiences/sharing/ebook/atlas.ts), or one section at a time (atlas-pager.ts)
+const ATLAS_WEB = 'https://upload.example.test/a.jpg';
+/** Waits until every picture has loaded or failed and the sections have taken their shape from them. */
+async function atlasSettle(evaluate) {
+  for (let i = 0; i < 100 && !(await evaluate(EB_SETTLED)); i++) await EB_PAUSE(100);
+  await EB_PAUSE(500);
+}
+/** A book with pictures of every shape (wide, square, tall, thin, a web one that does not load) and a flowchart, under chapters with covers. */
+function atlasPictureFile() {
+  return variantFile('atlas-pictures', data => {
+    Object.assign(data.assets, { wide: pngDataUri(300, 200, [180, 60, 60]), sq: pngDataUri(200, 200, [60, 60, 180]), tall: pngDataUri(180, 320, [60, 120, 60]), thin: pngDataUri(100, 400, [120, 120, 60]), strip: pngDataUri(600, 100, [60, 120, 120]), cover: pngDataUri(160, 240, [90, 90, 90]) });
+    for (const id of ['root', 'heat', 'water']) Object.assign(data.nodes.find(node => node.id === id), { cover: { asset: 'cover' } });
+    const picture = (asset, note) => `<p class="vam-picture-paragraph"><img src="vam-asset:${asset}" alt="${asset}"><br>${note}</p>`;
+    const pele = '<svg id="pele-chart" class="pele pele-flowchart" viewBox="0 0 400 120" width="400" height="120" style="height: auto; max-width: 100%;"><rect id="pele-box" x="20" y="20" width="160" height="60" style="fill: var(--pele-surface)"/><text id="pele-label" x="40" y="55" style="fill: var(--pele-fg)">Flow label</text></svg>';
+    data.nodes.find(node => node.id === 'heat').detailHtml = `<h3>One</h3>${picture('wide', 'Caption')}<p>Text one. ${KIND_SENTENCE}</p><h3>Two</h3>${picture('tall', 'Caption')}<p>Text two.</p><h3>Three</h3>${picture('sq', 'Caption')}<p>Text three.</p><h3>Four</h3>${picture('thin', 'Caption')}<p>Text four.</p><h3>Five</h3>${picture('strip', 'Caption')}<p>Text five.</p><h3>Six</h3><p><img src="${ATLAS_WEB}" alt="web"></p><p>Text six.</p><h3>Seven</h3><p>Text seven.</p>${pele}<p>Text after the chart.</p>${kindMermaid('mmd-atlas', 700, 80, ['Label'])}`;
+    data.nodes.find(node => node.id === 'water').detailHtml = `${picture('tall', 'Caption')}<p>Water text.</p>`;
+  });
+}
+const ATLAS_PICTURES = `(() => ({ vw: innerWidth, vh: innerHeight, scrollW: document.documentElement.scrollWidth, at: !!document.querySelector('main.at'), eb: !!document.querySelector('.eb'), paged: !!document.querySelector('main.at.at-paged'),
+  charts: Array.from(document.querySelectorAll('main.at svg')).map(svg => Math.round(svg.getBoundingClientRect().right)),
+  images: Array.from(document.querySelectorAll('main.at img')).map(img => { const r = img.getBoundingClientRect(); return { alt: img.alt, web: /^https?:/.test(img.getAttribute('src')), policy: img.getAttribute('referrerpolicy'), fit: getComputedStyle(img).objectFit, nw: img.naturalWidth, nh: img.naturalHeight, w: r.width, h: r.height }; }) }))()`;
+for (const [width, height] of [[375, 640], [1280, 800]]) {
+  test(`sharing ebook reader: a 圖集 scrolls by default; every picture keeps its own ratio, is not cropped and does not widen the page; a web picture sends no referrer (headless Chrome, ${width}x${height})`, async t => {
+    const report = await bookPage(t, `atlas-pictures-${width}`, ['--ebook', '--kind', 'atlas'], width, height, async ({ evaluate }) => { await atlasSettle(evaluate); return evaluate(ATLAS_PICTURES); }, atlasPictureFile());
+    if (!report) return;
+    const seen = JSON.stringify(report);
+    assert.ok(report.at && !report.eb, `the atlas page, not the paged book: ${seen}`);
+    assert.equal(report.paged, false, `a 圖集 scrolls by default: ${seen}`);
+    const loaded = report.images.filter(image => image.nw > 0);
+    assert.ok(loaded.length >= 6, `the pictures are shown: ${seen}`);
+    for (const image of report.images) {
+      assert.notEqual(image.fit, 'cover', `a picture is never cropped (${image.alt}): ${seen}`);
+      if (image.web) assert.equal(image.policy, 'no-referrer', `a web picture sends no referrer: ${seen}`);
+    }
+    assert.ok(report.images.some(image => image.web), `a web picture is among them: ${seen}`);
+    for (const image of loaded) {
+      const ratio = image.nw / image.nh;
+      // The box has the picture's ratio; only a picture taller than the screen is held at the screen's height, and is then drawn whole inside its box.
+      const own = Math.abs(image.w / image.h - ratio) / ratio < 0.03 || (image.fit === 'contain' && Math.abs(image.h - report.vh) <= 4);
+      assert.ok(own, `a picture keeps its own ratio (${image.alt}): ${seen}`);
+      assert.ok(image.w <= report.vw + 1, `a picture is not wider than the screen (${image.alt}): ${seen}`);
+    }
+    assert.ok(report.scrollW <= report.vw, `no sideways scroll: ${seen}`);
+    for (const right of report.charts) assert.ok(right <= report.vw + 1, `a chart stays on the screen: ${seen}`);
+  });
+}
+
+test('sharing ebook reader: a flowchart in a 圖集 card has label text that stands clearly out from its box (headless Chrome, 1280x800)', async t => {
+  const probe = `(() => { const pen = document.createElement('canvas').getContext('2d'); const rgb = value => { pen.clearRect(0, 0, 1, 1); pen.fillStyle = '#000'; pen.fillStyle = value; pen.fillRect(0, 0, 1, 1); return Array.from(pen.getImageData(0, 0, 1, 1).data).slice(0, 3); };
+    const lum = ([r, g, b]) => { const f = c => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+    const box = rgb(getComputedStyle(document.getElementById('pele-box')).fill), label = rgb(getComputedStyle(document.getElementById('pele-label')).fill);
+    const [a, b] = [lum(box), lum(label)].sort((x, y) => y - x); return { box, label, contrast: (a + 0.05) / (b + 0.05) }; })()`;
+  const report = await bookPage(t, 'atlas-chart-colour', ['--ebook', '--kind', 'atlas'], 1280, 800, async ({ evaluate }) => { await atlasSettle(evaluate); return evaluate(probe); }, atlasPictureFile());
+  if (!report) return;
+  assert.ok(report.contrast >= 4.5, `the label stands out from the box fill: ${JSON.stringify(report)}`);
+});
+
+const ATLAS_SOURCE_WORDS = {
+  en: { sources: 'Sources', source: 'Source:', ask: 'Which would you rather keep?', answers: ['The crust.', 'The juice.'], title: 'Heat and food' },
+  ja: { sources: '出典', source: '出典：', ask: 'どちらを残しますか。', answers: ['皮。', '汁。'], title: '熱と食べ物' }
+};
+/** The note of the chapter the credit cases live in; the English and the Japanese text have the same shape, as a translation has. */
+function atlasCreditHtml(words, bracket) {
+  const { sources, source } = words;
+  return `<h2>Opening</h2>`
+    + `<p class="vam-picture-paragraph"><img src="${ATLAS_WEB}" alt="alpha"><br>A caption<br>${source}<a href="https://credit.example.test/alpha">Alpha Credit</a></p><p>Text one.</p>`
+    + `<p class="vam-picture-paragraph"><img src="${ATLAS_WEB}" alt="beta"><br>${source}Beta Credit</p><p>Text two.</p>`
+    + `<p><img src="${ATLAS_WEB}" alt="gamma"></p><p>${source}Gamma Credit</p><p>Text three.</p>`
+    + `<p class="vam-picture-paragraph"><img src="${ATLAS_WEB}" alt="delta"><br>${source}<a href="https://article.example.test/delta">Delta Article</a></p>`
+    + `<p class="vam-picture-paragraph"><img src="${ATLAS_WEB}" alt="epsilon"><br>${source}<a href="https://list.example.test/epsilon">Epsilon Photo</a></p>`
+    + `<p><img src="https://zeta-host.example.test/z.jpg" alt="zeta"></p>`
+    + `<p><a href="https://page.example.test/eta"><img src="${ATLAS_WEB}" alt="eta"></a></p><p>${source}Eta Credit</p>`
+    + `<table><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table><p>${source}Theta Credit</p>`
+    + (bracket ? `<p>The sky is blue（來源：<a href="https://report.example.test/iota">Iota Report</a>） and the sentence stays.</p>` : '<p>The sky is blue and the sentence stays.</p>')
+    + `<blockquote><p>${words.ask}</p><ul>${words.answers.map(answer => `<li>${answer}</li>`).join('')}</ul></blockquote>`
+    + `<h2>${sources}</h2><ul><li><a href="https://article.example.test/delta">Delta Article</a></li><li>Picture "epsilon": <a href="https://list.example.test/epsilon">Epsilon Photo</a></li></ul>`;
+}
+function atlasCreditsFile(language) {
+  return variantFile(`atlas-credits-${language}`, data => {
+    const set = (id, patch) => Object.assign(data.nodes.find(node => node.id === id), patch);
+    set('heat', { detailHtml: atlasCreditHtml(ATLAS_SOURCE_WORDS.en, language === 'en') });
+    set('water', { title: '你會說「不要！」，還是沉默？', detailHtml: '<p>Water text.</p><blockquote><p>你會說「不要！」，還是沉默？</p></blockquote>' });
+    set('salt', { detailHtml: '<p>Salt text.</p><blockquote><p>Stay hungry, stay foolish.</p></blockquote>', links: ['https://card.example.test/salt'] });
+    if (language === 'ja') {
+      data.contentLanguage = 'en';
+      data.languages = ['en', 'ja'];
+      data.defaultLanguage = 'ja';
+      data.translations = { ja: { title: data.title } };
+      data.nodes.find(node => node.id === 'heat').translations = { ja: { title: ATLAS_SOURCE_WORDS.ja.title, summary: '熱', detailHtml: atlasCreditHtml(ATLAS_SOURCE_WORDS.ja, false) } };
+    }
+  });
+}
+/** In-page: what stands before the Sources section and what is in it, and the order of the sections and their questions. */
+const ATLAS_CREDITS = `(() => { const main = document.querySelector('main.at'); const end = main.querySelector('.at-sources'); const before = main.cloneNode(true); before.querySelector('.at-sources').remove(); before.querySelectorAll('.at-bar, .at-language').forEach(el => el.remove());
+  const hint = el => el ? el.textContent.trim() : null;
+  const sections = Array.from(main.children).filter(el => el.tagName === 'SECTION').map(el => ({ kind: el.className.split(' ')[0], id: el.id, text: el.textContent.trim().slice(0, 30), buttons: Array.from(el.querySelectorAll('.at-answers button'), b => b.textContent) }));
+  return { lang: document.documentElement.lang, heading: hint(main.querySelector('#heat h2')), before: { text: before.textContent, lines: before.querySelectorAll('.vam-image-source').length, links: Array.from(before.querySelectorAll('a'), a => a.getAttribute('href')).filter(h => !h.startsWith('#')), httpText: /https?:\\/\\//.test(before.textContent) },
+    inside: { text: end.textContent, links: Array.from(end.querySelectorAll('a'), a => a.getAttribute('href')) },
+    sections, salt: before.querySelector('#salt .at-text blockquote')?.textContent ?? null, saltLinkRow: !!end.querySelector('.vam-inspector-links'),
+    waterHeading: main.querySelector('#water h2')?.textContent ?? null, questions: Array.from(main.querySelectorAll('.at-question'), q => q.textContent) }; })()`;
+/** The same checks for the original and for a translation: every credit is on the last page, none before it. */
+function assertAtlasCredits(report, words, label) {
+  const seen = `${label}: ${JSON.stringify(report)}`;
+  const before = report.before;
+  assert.ok(!/(Source|來源|出處|出典)\s*[:：]/.test(before.text), `no source line before the last page: ${seen}`);
+  assert.equal(before.lines, 0, `no automatic source line before the last page: ${seen}`);
+  assert.deepEqual(before.links, [], `no source link before the last page: ${seen}`);
+  assert.equal(before.httpText, false, `no web address before the last page: ${seen}`);
+  const inside = report.inside;
+  for (const credit of ['Alpha Credit', 'Beta Credit', 'Gamma Credit', 'Delta Article', 'Epsilon Photo', 'Eta Credit', 'Theta Credit', 'zeta-host.example.test']) assert.ok(inside.text.includes(credit), `${credit} is on the last page: ${seen}`);
+  for (const href of ['https://credit.example.test/alpha', 'https://article.example.test/delta', 'https://list.example.test/epsilon', 'https://card.example.test/salt']) assert.ok(inside.links.includes(href), `${href} is on the last page: ${seen}`);
+  assert.ok(inside.links.some(href => href.startsWith('https://zeta-host.example.test/')), `the automatic source line of a picture is on the last page: ${seen}`);
+  assert.equal(inside.links.filter(href => href === 'https://list.example.test/epsilon').length, 1, `a picture already listed with the same link is not added twice: ${seen}`);
+  assert.ok(before.text.includes('The sky is blue') && before.text.includes('the sentence stays'), `the sentence stays: ${seen}`);
+}
+test('sharing ebook reader: in a 圖集 every picture credit, source line and source link is on the last page and none before it; a question is asked again after the last section; a closing quotation stays; a title keeps its characters (headless Chrome, 1280x800)', async t => {
+  const report = await bookPage(t, 'atlas-credits', ['--ebook', '--kind', 'atlas'], 1280, 800, async ({ evaluate }) => {
+    await atlasSettle(evaluate);
+    const result = await evaluate(ATLAS_CREDITS);
+    result.hintBefore = await evaluate(`(() => { const asks = Array.from(document.querySelectorAll('.at-ask')); return asks.map(a => Array.from(a.querySelectorAll('.at-hint')).map(h => h.textContent)); })()`);
+    // Choosing at the first question is remembered by the second.
+    await evaluate(`document.querySelector('#heat ~ .at-ask .at-answers button:nth-child(2)').click()`);
+    result.hintAfter = await evaluate(`(() => { const asks = Array.from(document.querySelectorAll('.at-ask')); return asks.map(a => Array.from(a.querySelectorAll('.at-hint')).map(h => h.textContent)); })()`);
+    return result;
+  }, atlasCreditsFile('en'));
+  if (!report) return;
+  assertAtlasCredits(report, ATLAS_SOURCE_WORDS.en, 'en');
+  const seen = JSON.stringify(report);
+  assert.ok(report.inside.links.includes('https://report.example.test/iota'), `a source link in the text is on the last page: ${seen}`);
+  assert.ok(!report.before.text.includes('Iota') && !/來源/.test(report.before.text), `the bracket goes with the link: ${seen}`);
+  assert.ok(report.before.text.includes('The sky is blue and the sentence stays.'), `the sentence reads on without the bracket: ${seen}`);
+  // The chapter's question: first at its own section, again after the last of its sections and before the next chapter.
+  const at = report.sections.findIndex(section => section.id === 'heat');
+  const first = report.sections.findIndex((section, i) => i > at && section.kind === 'at-ask');
+  const again = report.sections.findIndex(section => section.id === 'water') - 1;
+  assert.ok(first > at && again > first && report.sections[again].kind === 'at-ask', `the question is asked again just before the next chapter: ${seen}`);
+  assert.ok(report.sections.slice(first + 1, again).some(section => section.kind === 'at-idea'), `the sections of the chapter come between: ${seen}`);
+  assert.deepEqual(report.sections[first].buttons, ['The crust', 'The juice'], seen);
+  assert.deepEqual(report.sections[again].buttons, ['The crust', 'The juice'], seen);
+  const nth = report.hintBefore.map(hints => hints.join('|'));
+  assert.ok(nth.some(hints => hints.includes('You did not choose at the start.')), `before choosing, the second question says so: ${seen}`);
+  assert.ok(report.hintAfter.flat().some(hint => hint.includes('At the start you chose: The juice')), `the second question names the first choice: ${seen}`);
+  assert.ok(report.salt && report.salt.includes('Stay hungry, stay foolish.'), `a closing quotation without a question mark stays in the text: ${seen}`);
+  assert.ok(!report.sections.some(section => section.kind === 'at-ask' && section.text.includes('Stay hungry')), `it is not turned into a question: ${seen}`);
+  const title = '你會說「不要！」，還是沉默？';
+  assert.equal(report.waterHeading, title, `the title keeps all its characters: ${seen}`);
+  assert.ok(report.questions.includes(title), `a question keeps all its characters: ${seen}`);
+});
+
+test('sharing ebook reader: in a translated 圖集 (ja) the Sources heading, credit lines and question that are written in Japanese are found by their place in the original (headless Chrome, 1280x800)', async t => {
+  const report = await bookPage(t, 'atlas-credits-ja', ['--ebook', '--kind', 'atlas'], 1280, 800, async ({ evaluate }) => {
+    await evaluate(`(() => { const s = document.querySelector('.at-language'); s.value = 'ja'; s.dispatchEvent(new Event('change')); })()`);
+    await atlasSettle(evaluate);
+    const result = await evaluate(ATLAS_CREDITS);
+    await evaluate(`document.querySelector('#heat ~ .at-ask .at-answers button:nth-child(2)').click()`);
+    result.hintAfter = await evaluate(`Array.from(document.querySelectorAll('.at-ask .at-hint'), h => h.textContent)`);
+    return result;
+  }, atlasCreditsFile('ja'));
+  if (!report) return;
+  const seen = JSON.stringify(report);
+  assert.equal(report.heading, ATLAS_SOURCE_WORDS.ja.title, `the Japanese text is the one shown: ${seen}`);
+  assertAtlasCredits(report, ATLAS_SOURCE_WORDS.ja, 'ja');
+  assert.ok(!report.before.text.includes('出典'), `the Japanese Sources heading is not before the last page: ${seen}`);
+  const at = report.sections.findIndex(section => section.id === 'heat');
+  const first = report.sections.findIndex((section, i) => i > at && section.kind === 'at-ask');
+  const again = report.sections.findIndex(section => section.id === 'water') - 1;
+  assert.ok(first > at && again > first && report.sections[again].kind === 'at-ask', `the question screen shows and is asked again: ${seen}`);
+  assert.ok(report.sections[first].text.includes('どちらを残しますか'), `the Japanese question is shown: ${seen}`);
+  assert.deepEqual(report.sections[first].buttons, ['皮', '汁'], seen);
+  assert.deepEqual(report.sections[again].buttons, ['皮', '汁'], seen);
+  assert.ok(report.hintAfter.some(hint => hint.includes('汁')), `the repeat names the first choice: ${seen}`);
+});
+
+const ATLAS_STATE = `(() => { const main = document.querySelector('main.at'); const sections = Array.from(main.children).filter(el => el.tagName === 'SECTION');
+  return { paged: main.classList.contains('at-paged'), n: sections.length, shown: sections.map((el, i) => [el, i]).filter(([el]) => getComputedStyle(el).display !== 'none').map(([, i]) => i), count: main.querySelector('.at-count').textContent, stored: localStorage.getItem('vam-atlas-mode'), scrollY: Math.round(scrollY),
+    contents: sections.findIndex(el => el.classList.contains('at-contents')), water: sections.findIndex(el => el.id === 'water'), size: getComputedStyle(main).fontSize }; })()`;
+const ATLAS_TOP = index => `Math.round(Array.from(document.querySelector('main.at').children).filter(el => el.tagName === 'SECTION')[${index}].getBoundingClientRect().top)`;
+test('sharing ebook reader: a 圖集 switches to pages: one section shows, the place is kept both ways, arrows and buttons turn, a contents link works again after going back, the mode survives a reload, Aa changes the text size (headless Chrome, 1280x800)', async t => {
+  const report = await bookPage(t, 'atlas-pager', ['--ebook', '--kind', 'atlas'], 1280, 800, async ({ evaluate, click, key, reload }) => {
+    const wait = () => EB_PAUSE(150);
+    const r = {};
+    await atlasSettle(evaluate);
+    r.start = await evaluate(ATLAS_STATE);
+    // Scrolling reads section 3; the switch to pages shows it.
+    await evaluate(`Array.from(document.querySelector('main.at').children).filter(el => el.tagName === 'SECTION')[3].scrollIntoView()`);
+    await wait();
+    await evaluate(`document.querySelector('.at-mode').click()`);
+    await wait();
+    r.paged = await evaluate(ATLAS_STATE);
+    await key('ArrowRight'); await wait();
+    r.right = await evaluate(ATLAS_STATE);
+    await click('.at-turn[aria-label="Next page"]'); await wait();
+    r.next = await evaluate(ATLAS_STATE);
+    await click('.at-turn[aria-label="Previous page"]'); await wait();
+    r.previous = await evaluate(ATLAS_STATE);
+    await key('ArrowLeft'); await wait();
+    r.left = await evaluate(ATLAS_STATE);
+    // The contents link, used, gone back from and used again.
+    r.contents = [];
+    for (let round = 0; round < 2; round++) {
+      for (let i = 0; i < 40; i++) {
+        const state = await evaluate(ATLAS_STATE);
+        if (state.shown[0] === state.contents) break;
+        await key('ArrowLeft'); await wait();
+      }
+      await click('.at-contents a[href="#water"]'); await wait();
+      r.contents.push(await evaluate(ATLAS_STATE));
+    }
+    // A reload keeps the mode; Aa makes the text larger.
+    await reload();
+    await EB_PAUSE(500);
+    r.reloaded = await evaluate(ATLAS_STATE);
+    await click('.vam-read-scale'); await wait();
+    await click('.vam-read-scale-item[data-scale="1.3"]'); await wait();
+    r.size = await evaluate(ATLAS_STATE);
+    // Back to scrolling: the section that was shown is at the top.
+    const shown = r.size.shown[0];
+    await click('.at-mode'); await wait();
+    r.scrolled = await evaluate(ATLAS_STATE);
+    r.scrolledTop = await evaluate(ATLAS_TOP(shown));
+    r.shownBefore = shown;
+    await reload();
+    await EB_PAUSE(500);
+    r.reloadedScroll = await evaluate(ATLAS_STATE);
+    return r;
+  }, atlasCreditsFile('en'));
+  if (!report) return;
+  const seen = JSON.stringify(report);
+  assert.equal(report.start.paged, false, `scrolling by default: ${seen}`);
+  assert.equal(report.start.shown.length, report.start.n, `every section is on the page: ${seen}`);
+  assert.equal(report.start.stored, null, seen);
+  assert.equal(report.paged.paged, true, seen);
+  assert.deepEqual(report.paged.shown, [3], `the section being read is the one shown: ${seen}`);
+  assert.equal(report.paged.count, `4 / ${report.paged.n}`, seen);
+  assert.equal(report.paged.stored, 'pages', seen);
+  assert.deepEqual(report.right.shown, [4], `the right arrow turns: ${seen}`);
+  assert.deepEqual(report.next.shown, [5], `the next button turns: ${seen}`);
+  assert.deepEqual(report.previous.shown, [4], `the previous button turns: ${seen}`);
+  assert.deepEqual(report.left.shown, [3], `the left arrow turns back: ${seen}`);
+  assert.equal(report.left.count, `4 / ${report.left.n}`, seen);
+  for (const state of report.contents) assert.deepEqual(state.shown, [state.water], `the contents link shows its section, also the second time: ${seen}`);
+  assert.equal(report.reloaded.paged, true, `the mode survives a reload: ${seen}`);
+  assert.equal(report.reloaded.shown.length, 1, seen);
+  assert.ok(Math.abs(parseFloat(report.size.size) / parseFloat(report.reloaded.size) - 1.3) < 0.02, `Aa changes the text size: ${seen}`);
+  assert.equal(report.scrolled.paged, false, seen);
+  assert.equal(report.scrolled.shown.length, report.scrolled.n, seen);
+  assert.ok(Math.abs(report.scrolledTop) <= 2, `switching back scrolls to the section that was shown (${report.shownBefore}): ${seen}`);
+  assert.equal(report.reloadedScroll.paged, false, `the scrolling mode survives a reload: ${seen}`);
 });

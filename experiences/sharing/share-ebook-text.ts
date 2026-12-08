@@ -40,6 +40,19 @@ export interface EbookUi {
   licenseLabel: string;
   /** Accessible name of the control that shows the toolbars. */
   showTools: string;
+  /** 圖集: under the question a chapter opens with. */
+  atlasChoose: string;
+  /** 圖集: the question again, when the reader chose nothing at the start. */
+  atlasNoChoice: string;
+  /** `{0}` is the answer the reader chose at the start. */
+  atlasChose: string;
+  atlasSame: string;
+  atlasChanged: string;
+  /** 圖集: the switch from scrolling to pages, and back. */
+  atlasPages: string;
+  atlasScroll: string;
+  atlasPrevious: string;
+  atlasNext: string;
 }
 
 /**
@@ -76,7 +89,16 @@ export function ebookUiFor(language: ShareLanguage): EbookUi {
     madeWith: text("share.ebook_made_with"),
     exportedOn: text("share.ebook_exported_on_0"),
     licenseLabel: text("share.ebook_license_label"),
-    showTools: text("share.ebook_show_tools")
+    showTools: text("share.ebook_show_tools"),
+    atlasChoose: text("share.ebook_atlas_choose"),
+    atlasNoChoice: text("share.ebook_atlas_no_choice"),
+    atlasChose: text("share.ebook_atlas_chose_0"),
+    atlasSame: text("share.ebook_atlas_same"),
+    atlasChanged: text("share.ebook_atlas_changed"),
+    atlasPages: text("share.ebook_atlas_pages"),
+    atlasScroll: text("share.ebook_atlas_scroll"),
+    atlasPrevious: text("share.ebook_atlas_previous"),
+    atlasNext: text("share.ebook_atlas_next")
   };
 }
 

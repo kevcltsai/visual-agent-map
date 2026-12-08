@@ -1,0 +1,1 @@
+1 to 3 items (structure or fact only, each checkable by quoting the chapter's text), only about the card's one scene or idea: none about the earlier ideas or the closing paragraph. A checklist returned

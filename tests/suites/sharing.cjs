@@ -1199,7 +1199,7 @@ test('ebook text: all six languages carry every EbookUi field, with the same pla
   const all = { en: ebookUiFor('en'), 'zh-TW': ebookUiFor('zh-TW'), 'zh-CN': ebookUiFor('zh-CN'), ...SHARE_EBOOK_UI_EXTRA };
   assert.deepEqual(Object.keys(all).sort(), ['en', 'es', 'ja', 'ko', 'zh-CN', 'zh-TW']);
   const keys = Object.keys(all.en).sort();
-  assert.equal(keys.length, 20);
+  assert.equal(keys.length, 29);
   const holes = text => (text.match(/\{\d\}/g) ?? []).join();
   for (const [lang, ui] of Object.entries(all)) {
     assert.deepEqual(Object.keys(ui).sort(), keys, lang);

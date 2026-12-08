@@ -61,7 +61,7 @@ function plainLine(value: unknown): string {
     : "";
 }
 
-/** The model's reply to the numbers the sheet really has: an unknown, repeated or non-integer number and an empty line are dropped, the rest keeps the model's order, at most `keepMax`. Throws when the reply is not JSON or has no usable picture. */
+/** The model's reply to the numbers the sheet really has: an unknown, repeated or non-integer number and an empty line are dropped, the rest keeps the model's order, at most `keepMax`. An empty list means that no picture fits. Throws when the reply is not JSON or none of its entries is usable. */
 export function parseArranged(raw: string, count: number, keepMax: number): ArrangedPictures {
   const start = raw.indexOf("{"),
     end = raw.lastIndexOf("}");
@@ -94,7 +94,7 @@ export function parseArranged(raw: string, count: number, keepMax: number): Arra
     seen.add(entry.n);
     pictures.push({ n: entry.n, shows });
   }
-  if (!pictures.length) throw new Error("The reply has no usable picture");
+  if (!pictures.length && parsed.pictures.length) throw new Error("The reply has no usable picture");
   return { pictures, dropped };
 }
 

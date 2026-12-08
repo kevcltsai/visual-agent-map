@@ -15,6 +15,8 @@ import {
 } from "./base";
 import { MAX_CHECKLIST, MAX_POINTS, MIN_POINTS, POINT_MAX, SUBJECTIVE, unconditionalPicture } from "./card-plan";
 import template from "./plan-edit.md";
+import atlasTemplate from "./plan-edit-atlas.md";
+import atlasChecklistTemplate from "./plan-edit-atlas-checklist.md";
 import pointsTemplate from "./plan-edit-points.md";
 
 /** One card as the chief editor reads it: its place and the brief fields as stored in its Prompt (empty when the Prompt has none). */
@@ -48,6 +50,8 @@ export interface PlanEditRequest extends BookStepBase {
   /** The structure changes already applied in this run, so the opening can say why the book is shaped as it is. Absent = none. */
   structureChanges?: readonly PlanEditStructureChange[];
   settings: BookSettings;
+  /** True = a picture atlas: its preface and chapter pages are short openings beside the cover, with no route and no how-to-read. */
+  atlas?: boolean;
   /** Every card of the book, in reading order. */
   cards: readonly PlanEditCard[];
 }
@@ -128,8 +132,15 @@ export const shown = (card: PlanEditCard): Rec => ({
   ...(card.pointsRange ? { pointsRange: `${card.pointsRange.min} to ${card.pointsRange.max}` } : {}),
   ...(card.locked ? { locked: true } : {})
 });
+/** An atlas in place of the preface's four parts, and of the checklist items its cards are told not to have (as in its card plan). */
+const ATLAS_TEMPLATE = template
+  .replace(/^- The preface \(role intro\) covers .*$/m, atlasTemplate.trim())
+  .replace(
+    /2 to 8 items, the same rules as the card briefs follow \(structure or fact only, each checkable by quoting the chapter's text;.*?\)\. A checklist returned/,
+    atlasChecklistTemplate.trim()
+  );
 const render = (request: PlanEditRequest): string =>
-  renderTemplate(template, {
+  renderTemplate(request.atlas ? ATLAS_TEMPLATE : template, {
     pointsList: request.cards.some(card => card.pointsRange)
       ? pointsTemplate.trim()
       : `${MIN_POINTS} to ${MAX_POINTS} headings`,

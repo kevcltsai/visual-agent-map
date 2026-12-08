@@ -47,7 +47,7 @@ auto
 Reading time as it stands (minutes, or "not shown"):
 not shown
 
-Kind of book (chosen by the owner in the card; read-only context): figures. "figures" means each point is explained by a drawn figure with short text; "atlas" means the book is a sequence of pictures with a short note on each. This choice is not one of your settings: do not change it, do not write the kind of book or any of these words into style or any other setting only because of it, and do not add a field for it.
+Kind of book (chosen by the owner in the card; read-only context): figures. "figures" means each point is explained by a drawn figure with short text; "atlas" means the book is one picture a section with a short text that thinks one idea through and ends with a question. This choice is not one of your settings: do not change it, do not write the kind of book or any of these words into style or any other setting only because of it, and do not add a field for it.
 
 Earlier turns, oldest first (JSON array of {"owner","editor"}):
 [{"owner":"Shorter chapters please","editor":"I shortened the length and left the rest alone."}]

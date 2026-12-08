@@ -47,13 +47,13 @@ test('saved run: kind is copied at start; no kind or illustrated writes no field
 
 test('profile: text shares, picture plans and the fewest usable pictures (starting values)', () => {
   const p = kind.BOOK_KIND_PROFILE;
-  assert.equal(p.illustrated.textShare, 1); assert.equal(p.figures.textShare, 0.5); assert.equal(p.atlas.textShare, 0.2);
+  assert.equal(p.illustrated.textShare, 1); assert.equal(p.figures.textShare, 0.5); assert.equal(p.atlas.textShare, 0.3);
   assert.equal(p.illustrated.pictures, 'role'); assert.equal(p.figures.pictures, 'point');
-  assert.deepEqual(plain(p.atlas.pictures), { plan: 12, keepMin: 5, keepMax: 10 });
-  assert.deepEqual([p.illustrated.fewestUsable, p.figures.fewestUsable, p.atlas.fewestUsable], [0, 1, 3]);
+  assert.deepEqual(plain(p.atlas.pictures), { plan: 6, keepMin: 1, keepMax: 1 });
+  assert.deepEqual([p.illustrated.fewestUsable, p.figures.fewestUsable, p.atlas.fewestUsable], [0, 1, 1]);
   assert.equal(kind.kindTextCeiling('illustrated', 1234), 1234);
   assert.equal(kind.kindTextCeiling('figures', 1501), 750);
-  assert.equal(kind.kindTextCeiling('atlas', 1500), 300);
+  assert.equal(kind.kindTextCeiling('atlas', 1500), 450);
 });
 
 test('estimate: no kind or illustrated = today\'s numbers; atlas adds 3 calls a chapter, figures 4', () => {
@@ -71,4 +71,17 @@ test('estimate: no kind or illustrated = today\'s numbers; atlas adds 3 calls a 
   assert.ok(est.bookFinishTokens(3, true, 'atlas') > est.bookFinishTokens(3, true));
   assert.equal(est.bookFinishTokens(3, true, 'illustrated'), est.bookFinishTokens(3, true));
   assert.equal(est.bookEstimatedTokens(20, 'atlas'), est.bookEstimatedCalls(20, 'atlas') * 35_000);
+});
+
+test('atlas reader: in a translation the Sources heading, a credit line and a question without a question mark are found by their place in the original', () => {
+  const { markSources, isQuestion, isCreditLine } = S.load('experiences/sharing/ebook/book.ts');
+  const el = (tagName, textContent) => { const marks = new Set(); return { tagName, textContent, hasAttribute: name => marks.has(name), setAttribute: name => marks.add(name) }; };
+  const original = { children: [el('P', '正文'), el('P', '來源：農業部'), el('BLOCKQUOTE', '你會簽名嗎？'), el('H3', '來源')] };
+  const translated = { children: [el('P', '本文'), el('P', '出典：農業省'), el('BLOCKQUOTE', 'あなたは署名しますか。'), el('H3', '出典')] };
+  assert.equal(isQuestion(translated.children[2]), false, 'its own words do not show that it is a question');
+  markSources(translated, original);
+  assert.deepEqual(translated.children.map(isQuestion), [false, false, true, false]);
+  assert.deepEqual([isCreditLine(translated.children[0]), isCreditLine(translated.children[1])], [false, true]);
+  assert.equal(translated.children[3].hasAttribute('data-eb-sources'), true);
+  assert.equal(isQuestion(el('BLOCKQUOTE', '一句引文。')), false, 'a quotation stays in the text');
 });

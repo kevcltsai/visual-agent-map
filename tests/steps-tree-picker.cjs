@@ -23,7 +23,7 @@ function open(list = trees) {
   const anchor = host.createEl('button', { text: 'Research all' });
   const calls = { start: [], pick: [], close: 0 };
   const pop = P.openTreePicker(host, anchor, {
-    title: 'Pick trees', buttonText: 'Go', trees: list,
+    title: 'Pick trees', buttonText: 'Go', trees: list, picked: list.map(tree => tree.rootId),
     onStart: ids => calls.start.push([...ids]), onPick: ids => calls.pick.push([...ids]), onClose: () => calls.close++
   });
   return { host, anchor, calls, pop, boxes: dom.findAll(pop.el, i => i.dataset?.rootId), go: dom.find(pop.el, i => i.cls?.includes('vam-tree-picker-start')) };
@@ -42,6 +42,18 @@ test('picker: title and button text come from the caller; every tree is ticked, 
   assert.equal(go.text, 'Go');
   assert.deepEqual(boxes.map(b => [b.dataset.rootId, b.checked]), [['Q', true], ['K', true], ['F', true]]);
   assert.ok(dom.findAll(pop.el, i => i.text === 'Costs').length === 1 && dom.findAll(pop.el, i => i.text === 'Knowledge tree').length === 1);
+});
+
+test('the trees of the selected cards are ticked first; with none selected (or only cards of no tree) all of them', () => {
+  const map = [...nodes, { id: 'q2', parentId: 'q1', title: 'Deposit' }];
+  const first = (...selected) => plain(P.pickedFirst(map, trees, selected));
+  assert.deepEqual(first('q2'), ['Q'], 'a card deep in the tree');
+  assert.deepEqual(first('q2', 'K'), ['Q', 'K'], 'cards of two trees');
+  assert.deepEqual(first(), ['Q', 'K', 'F']);
+  assert.deepEqual(first('L'), ['Q', 'K', 'F'], 'a lonely card is no tree');
+  const host = dom.element('div');
+  const pop = P.openTreePicker(host, host.createEl('button'), { title: 'T', buttonText: 'Go', trees, picked: ['K'], onStart() {} });
+  assert.deepEqual(dom.findAll(pop.el, i => i.dataset?.rootId).map(b => b.checked), [false, true, false]);
 });
 
 test('picker: start gives only the ticked roots; none ticked disables start; the window closes', () => {
@@ -97,10 +109,11 @@ test('wiring: the button and the narrow ⋯ open the picker for two trees or mor
   const press = view.slice(view.indexOf('private pressResearchAll('), view.indexOf('private placeTreePicker('));
   assert.match(press, /pickableTrees\(/);
   assert.match(press, /trees\.length < 2/);
+  assert.match(press, /pickedFirst\(/);
   assert.match(press, /openTreePicker\(/);
   assert.match(press, /startResearchAll\(roots\)/);
   assert.match(view, /private async startResearchAll\(roots\?: readonly string\[\]\)/);
-  assert.match(view, /splitResearchAll\(this\.subtreePlanNodes\(\), this\.basisRelations\(\), id => this\.isQuestionRootId\(id\), roots\)/);
+  assert.match(view, /splitResearchAll\(\s*this\.subtreePlanNodes\(\),\s*this\.basisRelations\(\),\s*id => this\.isQuestionRootId\(id\),\s*roots\s*\)/);
   assert.equal((view.match(/this\.treePicker\?\.pop\.close\(\)/g) ?? []).length >= 2, true, 'closing the view and switching maps close it');
   assert.match(fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8'), /\.vam-tree-zone\.is-picked/);
 });

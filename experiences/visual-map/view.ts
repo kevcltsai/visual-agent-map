@@ -839,7 +839,7 @@ import type { FieldLinks, ModelChoices } from "./research-fields";
 import { aiModeOptions, type AiModeOptions } from "./ai-mode";
 import { AiCardPopover, type AiCardPopoverValues } from "./ai-card-popover";
 import { openStylePopover, type StylePopover, type StylePopoverState } from "./style-popover";
-import { openTreePicker, pickableTrees, type TreePicker } from "./tree-picker";
+import { openTreePicker, pickedFirst, pickableTrees, type TreePicker } from "./tree-picker";
 import {
   openBatchColorPopover,
   openBatchSizePopover,
@@ -8126,10 +8126,17 @@ export class VisualAgentMapView extends ItemView {
     }
     const host = this.contentEl.querySelector?.<HTMLElement>(".vam-canvas-overlay") ?? this.contentEl;
     const mapId = this.map.id;
+    const { selected, multiSelected } = this.selection.state;
+    const picked = pickedFirst(
+      this.subtreePlanNodes(),
+      trees,
+      multiSelected.size ? multiSelected : selected ? [selected] : []
+    );
     const pop = openTreePicker(host, anchor, {
       title: t("ui.research_all_pick_title"),
       buttonText: t("ui.research_all_pick_start"),
       trees,
+      picked,
       onStart: roots => void this.startResearchAll(roots),
       onPick: roots => {
         if (this.treePicker?.pop !== pop) return;
@@ -8145,18 +8152,25 @@ export class VisualAgentMapView extends ItemView {
     });
     const outside = (event: PointerEvent): void => {
       const target = event.target as Node | null;
-      if (target && !pop.el.contains(target) && !anchor.contains(target) && !this.researchAllButtons().some(b => b.contains(target)))
+      if (
+        target &&
+        !pop.el.contains(target) &&
+        !anchor.contains(target) &&
+        !this.researchAllButtons().some(b => b.contains(target))
+      )
         pop.close();
     };
     pop.el.ownerDocument?.addEventListener("pointerdown", outside, true);
-    this.treePicker = { mapId, pop, picked: new Set(trees.map(tree => tree.rootId)) };
+    this.treePicker = { mapId, pop, picked: new Set(picked) };
     this.markPickedZones();
     this.placeTreePicker();
   }
   /** The toolbar's 全部研究 button and ⋯ (a click on them is not "outside" the picker). */
   private researchAllButtons(): HTMLElement[] {
     const found: HTMLElement[] = [];
-    this.contentEl.querySelectorAll?.<HTMLElement>(".vam-research-all, .vam-map-actions-button").forEach(el => found.push(el));
+    this.contentEl
+      .querySelectorAll?.<HTMLElement>(".vam-research-all, .vam-map-actions-button")
+      .forEach(el => found.push(el));
     return found;
   }
   /** Puts the picker just under the visible one of the toolbar's 全部研究 button and ⋯, inside its host. */
@@ -8197,7 +8211,8 @@ export class VisualAgentMapView extends ItemView {
   /** Marks the areas of the trees ticked in the open picker (none marked when it is closed). */
   private markPickedZones(): void {
     const picked = this.treePicker?.picked;
-    for (const [rootId, els] of this.zoneEls) els.rect.parentElement?.classList.toggle("is-picked", !!picked?.has(rootId));
+    for (const [rootId, els] of this.zoneEls)
+      els.rect.parentElement?.classList.toggle("is-picked", !!picked?.has(rootId));
   }
   /** Runs a card-tool action unless a presentation is on: a presentation is read-only, so these entries do nothing. */
   private whenEditing(action: () => void): void {
@@ -16605,7 +16620,12 @@ export class VisualAgentMapView extends ItemView {
         items.push(
           entry.kind === "stop"
             ? { title: t("ui.research_all_stop"), icon: "square", action: () => this.stopResearchAll() }
-            : { title: t("ui.research_all"), icon: "flask-conical", action: () => this.pressResearchAll(header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header) }
+            : {
+                title: t("ui.research_all"),
+                icon: "flask-conical",
+                action: () =>
+                  this.pressResearchAll(header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header)
+              }
         );
     const reader = header.querySelector<HTMLButtonElement>(".vam-reader-toggle");
     if (reader)
@@ -24128,7 +24148,12 @@ export class VisualAgentMapView extends ItemView {
     // Older notes the planned parents' integrations read as summaries only.
     let summaryOnly = 0;
     // Two flows: the question trees keep the chain below; every card of a knowledge tree is written at once from one outline.
-    const split = splitResearchAll(this.subtreePlanNodes(), this.basisRelations(), id => this.isQuestionRootId(id), roots);
+    const split = splitResearchAll(
+      this.subtreePlanNodes(),
+      this.basisRelations(),
+      id => this.isQuestionRootId(id),
+      roots
+    );
     // One usage notice per model for the leaves; with no leaf to research, the parents' model asks once.
     const run = async (): Promise<void> => {
       const reportProposals = this.treeProposalsReporter();

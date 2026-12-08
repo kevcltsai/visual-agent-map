@@ -29,14 +29,33 @@ export function pickableTrees(
     .map(node => ({ rootId: node.id, title: node.title, kind: isQuestionRoot(node.id) ? "issue" : "knowledge" }));
 }
 
+/** The roots ticked when the picker opens: the trees of the selected cards, or all of them when no card of a tree is selected. */
+export function pickedFirst(
+  nodes: readonly PickerNode[],
+  trees: readonly PickableTree[],
+  selected: Iterable<string>
+): string[] {
+  const parents = new Map(nodes.map(node => [node.id, node.parentId]));
+  const roots = new Set<string>();
+  for (let id of selected) {
+    for (let steps = nodes.length; parents.get(id) && steps > 0; steps--) id = parents.get(id)!;
+    roots.add(id);
+  }
+  const all = trees.map(tree => tree.rootId);
+  const own = all.filter(id => roots.has(id));
+  return own.length ? own : all;
+}
+
 export interface TreePickerOptions {
   /** The heading and the start button's text (the caller names the run). */
   title: string;
   buttonText: string;
   trees: readonly PickableTree[];
+  /** The roots that are ticked when it opens. */
+  picked: readonly string[];
   /** The start button: the ticked roots, in the map's order. */
   onStart(rootIds: string[]): void;
-  /** A tick changed: the view marks the trees' areas (all are ticked when the window opens). */
+  /** A tick changed: the view marks the trees' areas. */
   onPick?(rootIds: string[]): void;
   /** Closed for any reason, after the focus went back to the anchor. */
   onClose?(): void;
@@ -52,7 +71,7 @@ export interface TreePicker {
 
 /**
  * A small window under `anchor`: one ticked row per tree (title and kind) and a start button, disabled when nothing is ticked.
- * Everything starts ticked. Esc closes it without running; the caller closes it for a click outside or another map.
+ * Esc closes it without running; the caller closes it for a click outside or another map.
  */
 export function openTreePicker(host: HTMLElement, anchor: HTMLElement, options: TreePickerOptions): TreePicker {
   let closed = false;
@@ -74,7 +93,7 @@ export function openTreePicker(host: HTMLElement, anchor: HTMLElement, options: 
   for (const tree of options.trees) {
     const row = el.createEl("label", { cls: "vam-tree-picker-row" });
     const box = row.createEl("input", { type: "checkbox" });
-    box.checked = true;
+    box.checked = options.picked.includes(tree.rootId);
     box.dataset.rootId = tree.rootId;
     row.createSpan({ text: tree.title, cls: "vam-tree-picker-name" });
     row.createEl("small", { text: t(tree.kind === "issue" ? "ui.tree_kind_analysis" : "ui.tree_kind_topdown") });

@@ -7166,7 +7166,8 @@ export class BookPipelineRuns {
    * checks every block, one more call asks again for the sections that failed, and a section still without a block keeps its draft text.
    * No block at all keeps the draft as the chapter. The chapter body is then replaced in one guarded write (the rest of the note stays);
    * a stop before it leaves the draft, a stop after it leaves the composed text with its markers and the stage not "written", so a resume writes the chapter again.
-   * Returns the figures to place (by slot), none when the draft stays, or the outcome that ends the step.
+   * Returns the figures to place (by slot; a map, empty when none was accepted, whenever the compose ran, so the fill draws nothing for this chapter),
+   * no map when the compose did not run (an unsafe draft shape: the chapter is drawn the illustrated way), or the outcome that ends the step.
    */
   private async composeFigures(
     drive: Drive,
@@ -7199,7 +7200,8 @@ export class BookPipelineRuns {
     const whole = chapterBody(written.detail);
     const body = stripFigureFences(stripImageLines(whole));
     // A draft the code cannot place safely stays: a system heading or hidden callout inside the text, or picture lines or figure fences the compose would drop.
-    if (body !== whole || !chapterTextIsOneBlock(written.detail)) {
+    // (The strip also folds runs of blank lines; the draft is compared after the same folding, so a draft with two blank lines in a row is still one block.)
+    if (body !== whole.replace(/\n{3,}/g, "\n\n") || !chapterTextIsOneBlock(written.detail)) {
       log("unsafe_shape", { sections: 0 });
       return {};
     }
@@ -7324,11 +7326,13 @@ export class BookPipelineRuns {
       return refused;
     };
     const failures = (rejected: readonly RejectedBlock[]): RejectedBlock[] =>
-      sections.flatMap((section, at) =>
-        !composable.has(at) || accepted.some(block => block.section === at)
-          ? []
-          : [rejected.find(item => item.from === section.heading) ?? { from: section.heading, code: "no_block" }]
-      );
+      sections.flatMap((section, at) => {
+        if (!composable.has(at) || accepted.some(block => block.section === at)) return [];
+        // A draft of one section takes a block under any `from`: that refusal is the section's reason, asked again under the section's own heading.
+        const found =
+          rejected.find(item => item.from === section.heading) ?? (sections.length === 1 ? rejected[0] : undefined);
+        return [{ ...(found ?? { code: "no_block" as const }), from: section.heading }];
+      });
     let asks = 0;
     let checks = 0;
     let rejected: RejectedBlock[] = [];
@@ -7372,7 +7376,7 @@ export class BookPipelineRuns {
     };
     if (!accepted.length) {
       log("whole_draft", counts);
-      return {};
+      return { drawn: new Map() };
     }
     // The assembled marker is bare (`〔圖位 n〕`); the fill reads only the full form `〔圖位 n：what it shows〕`, so each gets its slot's own words.
     const assembled = assembleComposed(
@@ -7394,7 +7398,7 @@ export class BookPipelineRuns {
       .join("\n");
     if (neutralizeAiMarkdown(added) !== added) {
       log("unsafe_assembled", { sections: sections.length });
-      return {};
+      return { drawn: new Map() };
     }
     const next = replaceChapterBody(written.detail, assembled);
     const outcome = await this.ports.updateNoteGuarded(
@@ -7447,7 +7451,10 @@ export class BookPipelineRuns {
     slots: ImageSlot[] | undefined,
     authorize: () => boolean,
     reserved?: AtlasReservation,
-    /** A figure book's figures, already drawn and checked: these slots are not searched. */
+    /**
+     * A figure book's figures, already drawn and checked: these slots are not searched. A map at all (even an empty one) means the compose ran for
+     * this chapter: the fill then draws no diagram for it, and a diagram position no accepted block took goes with its marker (counted as missing).
+     */
     composed?: ReadonlyMap<number, SlotDiagram>
   ): Promise<Outcome | undefined> {
     const language = drive.config.language;
@@ -7490,12 +7497,12 @@ export class BookPipelineRuns {
       found = await this.searchPictures(
         drive,
         first,
-        reserved ? [] : composed ? slots.filter(slot => !composed.has(slot.index)) : slots,
+        reserved ? [] : composed ? slots.filter(slot => !composed.has(slot.index) && !isDiagramKind(slot.kind)) : slots,
         marked,
         coverSlot,
         exclude,
         taken,
-        { phone: figuresKind }
+        { phone: figuresKind, ...(composed ? { draw: false } : {}) }
       );
       if (composed) for (const [index, diagram] of composed) found.drawnDiagrams.set(index, diagram);
       if (reserved) {
@@ -7555,19 +7562,20 @@ export class BookPipelineRuns {
     // never asks twice, so the estimate holds); a slot
     // that gets nothing either way is dropped with its marker by the fill (no empty frame). Neither outcome is an issue.
     try {
-      const lacking = diagramStats.asked
-        ? []
-        : slots.filter(slot => {
-            const outcome = outcomes.get(slot.index);
-            return (
-              marked.has(slot.index) &&
-              !commonsCut.has(slot.index) &&
-              !drawnDiagrams.has(slot.index) &&
-              !!outcome &&
-              "reasonCode" in outcome &&
-              outcome.reasonCode === "not_found"
-            );
-          });
+      const lacking =
+        diagramStats.asked || composed
+          ? []
+          : slots.filter(slot => {
+              const outcome = outcomes.get(slot.index);
+              return (
+                marked.has(slot.index) &&
+                !commonsCut.has(slot.index) &&
+                !drawnDiagrams.has(slot.index) &&
+                !!outcome &&
+                "reasonCode" in outcome &&
+                outcome.reasonCode === "not_found"
+              );
+            });
       for (const [index, diagram] of await this.drawFallbackDiagrams(drive, first, lacking, figuresKind))
         drawnDiagrams.set(index, diagram);
     } catch (error) {

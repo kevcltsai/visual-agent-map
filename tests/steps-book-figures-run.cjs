@@ -864,7 +864,15 @@ test('shape table: whatever shape the draft has, every line of it is in the chap
     ['a picture line in the draft', figDraft().replace(`### ${H2}`, `${pic}\n\n### ${H2}`), undefined, [], 0],
     ['a figure fence in the draft', figDraft().replace(`### ${H2}`, '```vam-figure\n{"type":"bar"}\n```\n\n### ' + H2), undefined, [], 1],
     ['footnotes defined in the last section, which is composed', figDraft().replace('數字本身', '[^1]數字本身') + '\n[^1]: https://example.org/anchor\n', q => goodBlocks(q).filter(b => b.from === H2), [T2.slice(0, 6)], 1],
-    ['a block fails and its section is kept', figDraft(), badH2, [T1], 1]
+    ['a block fails and its section is kept', figDraft(), badH2, [T1], 1],
+    // Review 2, N2/N5: shapes the compose used to lose, repeat or refuse, and their close relatives.
+    ['a link definition (with a title) used by another section: the section that holds it is not composed', figDraft().replace('數字本身', '依[原始論文][tk]，數字本身') + '\n[tk]: https://example.org/tk "T"\n', undefined, [T1.slice(0, 6)], 1],
+    ['a link definition with its title on the next line', figDraft().replace('數字本身', '依[原始論文][tk]，數字本身') + '\n[tk]: https://example.org/tk\n    "標題"\n', undefined, [T1.slice(0, 6)], 1],
+    ['a footnote whose second line is not indented', figDraft().replace('數字本身', '[^1]數字本身') + '\n[^1]: Tversky 與 Kahneman 的論文，\n刊於 Science 期刊。\n', q => goodBlocks(q).filter(b => b.from === H2), [T2.slice(0, 6)], 1],
+    ['two footnotes, the first with a lazy second line', figDraft().replace('數字本身', '[^1]數字本身[^2]') + '\n[^1]: 第一則，\n接著說明。\n[^2]: 第二則。\n', q => goodBlocks(q).filter(b => b.from === H2), [T2.slice(0, 6)], 1],
+    ['a heading that ends in #', figDraft().replace(`### ${H2}`, '### 為什麼選 C#'), undefined, [T1, T2], 2],
+    ['a heading closed with ##', figDraft().replace(`### ${H2}`, `### ${H2} ##`), undefined, [T1, T2], 2],
+    ['two blank lines in a row', figDraft().replace(/\n\n/g, '\n\n\n'), undefined, [T1, T2], 2]
   ];
   for (const [name, draft, compose, gone, figs] of table) {
     const r = await figRig({ draft, compose });
@@ -1101,8 +1109,10 @@ test('phone limits run: a chart type that is no longer allowed is refused like a
 });
 
 const FALLBACK_DRAW = async () => [{ slot: 1, title: '想法', mermaid: 'mindmap\n  root["轉盤"]\n    a["估計"]' }, { slot: 2, title: '步驟', mermaid: 'flowchart LR\n  A["轉盤"] --> B["估計"]' }];
-test('phone limits run: the drawing fallback of a 圖解書 chapter refuses an unreadable chart too; a book with no kind draws it as before', async () => {
-  const figures = await figRig({ compose: () => [], syntax: async () => 'valid', ports: { drawDiagrams: FALLBACK_DRAW } });
+test('phone limits run: the drawing fallback of a 圖解書 chapter the compose never ran for (an unsafe draft shape) refuses an unreadable chart too; a book with no kind draws it as before', async () => {
+  const pic = '![圖](https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/W1.jpg/1280px-W1.jpg)';
+  const unsafe = figDraft({ photo: true }).replace(`### ${H2}`, `${pic}\n\n### ${H2}`);
+  const figures = await figRig({ draft: unsafe, syntax: async () => 'valid', ports: { drawDiagrams: FALLBACK_DRAW } });
   await run(figures);
   const fig = await detailA(figures);
   assert.equal((fig.match(/```mermaid/g) ?? []).length, 1, 'only the flowchart LR is drawn');
@@ -1112,4 +1122,73 @@ test('phone limits run: the drawing fallback of a 圖解書 chapter refuses an u
   const other = await detailA(plainBook);
   assert.equal((other.match(/```mermaid/g) ?? []).length, 2, 'a book with no kind keeps both charts');
   assert.match(other, /mindmap/);
+});
+
+// ---- review 2: N1 (the fill draws nothing for a chapter the compose ran for), N2, N5, L1 -------------------------------------------------
+const SWAP = { type: 'bar', unit: '%', groups: [{ label: '轉盤 10', values: [{ value: '45' }] }, { label: '轉盤 65', values: [{ value: '25' }] }] };
+const hasSwap = d => d.includes('轉盤 10","values":[{"value":"45"');
+const swapDraw = counter => async (q, run) => { counter.n++; await run.admission.reserve(); return q.slots.map(s => ({ slot: s.index, title: '錨定', figure: SWAP })); };
+const refuseSwap = request => request.blocks.map(b => hasSwap(b.body) ? { id: b.id, supported: false, retells: false, dangling: false, reason: 'swapped' } : okVerdict(b.id));
+
+test('N1: a figure the check refused twice is not drawn by the fill; its position goes and the missing-picture notice counts it', async () => {
+  const draws = { n: 0 };
+  const r = await figRig({ compose: q => goodBlocks(q).map(b => b.from === H1 ? { ...b, figure: SWAP } : b), check: refuseSwap, ports: { drawDiagrams: swapDraw(draws), diagramsOn: () => true } });
+  await run(r);
+  const d = noRecords(await detailA(r));
+  assert.equal(draws.n, 0, 'the fill asks for no diagram');
+  assert.ok(!hasSwap(d), 'the refused figure is not in the note');
+  assert.equal(fences(d), 1, 'only the checked section has its figure');
+  assert.ok(!/〔圖位/.test(d), 'no marker left');
+  assert.match(await issueOfNote(r, 1), /image_1\b/, await issueOfNote(r, 1));
+});
+
+test('N1: a check call that always fails (nothing is accepted) leaves the draft; the fill draws nothing', async () => {
+  const draws = { n: 0 };
+  const r = await figRig({ check: () => { throw new Error('down'); }, ports: { drawDiagrams: swapDraw(draws), diagramsOn: () => true } });
+  await run(r);
+  const d = noRecords(await detailA(r));
+  assert.equal(draws.n, 0);
+  assert.equal(fences(d), 0);
+  assert.ok(d.includes('數字本身沒有意義') && !/〔圖位/.test(d));
+  assert.match(await issueOfNote(r, 1), /image_1\b.*image_2\b|images:under/, await issueOfNote(r, 1));
+});
+
+test('N1: a stop between the compose write and the fill, then a reopen (a new run object): the chapter is composed again and the fill still draws nothing', async () => {
+  const hold = defer();
+  const draws = { n: 0 };
+  const r = await figRig({ compose: q => goodBlocks(q).map(b => b.from === H1 ? { ...b, figure: SWAP } : b), check: refuseSwap, finder: async () => { await hold.promise; return found({}); }, ports: { drawDiagrams: swapDraw(draws), diagramsOn: () => true } });
+  await goWith(r);
+  assert.ok(r.order.includes('search:ChapA'), r.order.join());
+  await stopHeld(r, hold);
+  assert.ok(!(await detailA(r)).includes('先看到的數字像一個錨'), 'the refused section is not composed');
+  const asks = r.composeCalls.length;
+  const runs2 = new BookPipelineRuns(r.ports);
+  await runs2.resume(r.mapPath); while (runs2.isRunning(r.mapPath)) await tick(); await settle();
+  assert.ok(r.composeCalls.length > asks, 'the compose ran again after the reopen');
+  const d = noRecords(await detailA(r));
+  assert.equal(draws.n, 0, 'no diagram asked in either run');
+  assert.ok(!hasSwap(d)); assert.equal(fences(d), 1);
+});
+
+test('N2: compose-figures units: a link definition keeps its section out; a footnote takes its unindented lines with it; a heading is written back as it stood', () => {
+  const ids = draft => [...compose.composableSections(compose.splitDraft(draft))];
+  assert.deepEqual(ids('### A\n見[x][tk]\n### B\nb\n[tk]: https://e.org/t "T"'), [0], 'a link definition');
+  assert.deepEqual(ids('### A\na\n### B\nb\n[tk]: https://e.org/t\n  "T"'), [0], 'a link definition with its title on the next line');
+  assert.deepEqual(ids('### A\na\n### B\nb\n[^1]: note'), [0, 1], 'a footnote definition is not a link definition');
+  assert.deepEqual(ids('### A\n```\n[tk]: https://e.org/t\n```\n### B\nb'), [0, 1], 'inside a fence it is nothing');
+  assert.deepEqual(plain(compose.footnoteDefinitions('x\n[^1]: one,\ntwo.\n[^2]: three\n\ny')), ['[^1]: one,\ntwo.', '[^2]: three']);
+  assert.deepEqual(plain(compose.footnoteDefinitions('[^1]: one\n  indented\n\n  after blank\n\nnew paragraph')), ['[^1]: one\n  indented\n\n  after blank']);
+  assert.deepEqual(plain(compose.footnoteDefinitions('[^1]: one\n- a list\n# head\n> quote')), ['[^1]: one']);
+  const heads = compose.splitDraft('### 為什麼選 C#\na\n### 收尾 ##\nb\n### 末 ###\nc\n### C# ##\nd');
+  assert.deepEqual(plain(heads.map(s => s.heading)), ['為什麼選 C#', '收尾', '末', 'C#']);
+  const assembled = compose.assembleComposed(heads, [{ section: 0, text: 't', slot: 1, title: 'x', body: '{}' }, { section: 1, text: 't', slot: 2, title: 'x', body: '{}' }]);
+  assert.ok(assembled.includes('### 為什麼選 C#\n') && assembled.includes('### 收尾 ##\n'), assembled);
+});
+
+test('L1: a draft of one section whose block came back under another "from": the re-ask carries the real reason, not no_block', async () => {
+  const flat = '受試者先看到轉盤停在 10 時，估計約 25%；停在 65 時，估計約 45%。人會把眼前的數字當作起點。\n\n' + mk(1, 'anchor bars');
+  const r = await figRig({ draft: flat, compose: () => [{ from: '全文', slot: 1, title: '錨定', text: '約 88% 的人。', figure: FIG_BAR1 }] });
+  await run(r);
+  assert.equal(r.composeCalls.length, 2);
+  assert.deepEqual(plain(r.composeCalls[1].again), { from: [''], problems: [{ from: '', code: 'number_not_in_draft' }] });
 });

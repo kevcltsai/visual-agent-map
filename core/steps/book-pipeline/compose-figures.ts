@@ -62,7 +62,8 @@ const TEXT_MAX = 1200;
 const MAX_BLOCKS = 24;
 
 const MARKER = /〔圖位\s*(\d+)[^〕]*〕/g;
-const HEADING = /^###(?!#)\s+(.+?)\s*#*\s*$/;
+// A closing sequence of #s counts only after a space (`### Title ##`); `### C#` ends in the name.
+const HEADING = /^###(?!#)\s+(.+?)(?:\s+#+)?\s*$/;
 const FENCE = /^\s*(`{3,}|~{3,})/;
 
 /**
@@ -103,13 +104,16 @@ export function splitDraft(draft: string): DraftSection[] {
 }
 
 const HEADING_LINE = /^ {0,3}#{1,3}(?!#)\s+\S/;
+/** A link reference definition (`[label]: address`, its title maybe on the next line); a footnote definition (`[^n]:`) is another thing. */
+const LINK_DEFINITION = /^ {0,3}\[(?!\^)[^\]\n]+\]:/;
 const CALLOUT_LINE = /^\s*>\s*\[!/m;
 
 /**
  * The sections that may be composed: the model sees the whole section and a block replaces all of it, so a section is left out
  * (its draft stays as it is) when something in it would be lost or the model could not see it all: its text is longer than the model
  * is shown, its heading is also another section's (a block could not tell them apart), it holds a reader note, a hidden comment or a
- * callout, or it holds a heading of level 1 to 3 other than the one that starts it.
+ * callout, it holds a link reference definition (another section may use it, and its title may stand on the next line), or it holds a
+ * heading of level 1 to 3 other than the one that starts it.
  */
 export function composableSections(sections: readonly DraftSection[]): Set<number> {
   const out = new Set<number>();
@@ -127,7 +131,7 @@ export function composableSections(sections: readonly DraftSection[]): Set<numbe
         continue;
       }
       if (fence || (i === 0 && section.heading)) continue;
-      if (HEADING_LINE.test(lines[i])) return;
+      if (HEADING_LINE.test(lines[i]) || LINK_DEFINITION.test(lines[i])) return;
     }
     out.add(at);
   });
@@ -387,7 +391,9 @@ export function sectionCaps(sections: readonly DraftSection[], ceiling: number, 
 
 const FOOTNOTE_DEFINITION = /^ {0,3}\[\^[^\]\s]+\]:/;
 
-/** The footnote definitions of a text, each as written: the `[^n]:` line and the indented lines that go on after it (not inside a code fence). */
+const NEW_BLOCK = /^ {0,3}(?:\[\^?[^\]\n]*\]:|#{1,6}(?:\s|$)|>|[-*+]\s|\d+[.)]\s|`{3}|~{3}|<)/;
+
+/** The footnote definitions of a text, each as written: the `[^n]:` line, the indented lines that go on after it, and the lines that go on with no indent right after it (not inside a code fence). */
 export function footnoteDefinitions(text: string): string[] {
   const lines = text.split("\n");
   const out: string[] = [];
@@ -403,7 +409,11 @@ export function footnoteDefinitions(text: string): string[] {
     let end = i + 1;
     for (let j = i + 1; j < lines.length; j++) {
       if (/^(?: {2,}|\t)\S/.test(lines[j])) end = j + 1;
-      else if (lines[j].trim()) break;
+      else if (lines[j].trim()) {
+        // The paragraph goes on without an indent while no blank line has come and no other block starts.
+        if (j === end && !NEW_BLOCK.test(lines[j])) end = j + 1;
+        else break;
+      }
     }
     out.push(lines.slice(i, end).join("\n"));
     i = end - 1;
@@ -427,7 +437,13 @@ export function assembleComposed(
     const kept = [...section.raw.matchAll(MARKER)]
       .filter(found => photos?.has(Number(found[1])) && !taken.has(Number(found[1])))
       .map(found => found[0]);
-    return [section.heading ? `### ${section.heading}` : "", `〔圖位 ${block.slot}〕`, block.text, ...kept]
+    // The heading line goes back as the draft had it (`### 為什麼選 C#`, `### Title ##`).
+    return [
+      section.heading ? section.raw.split("\n", 1)[0].trimEnd() : "",
+      `〔圖位 ${block.slot}〕`,
+      block.text,
+      ...kept
+    ]
       .filter(Boolean)
       .join("\n\n");
   });

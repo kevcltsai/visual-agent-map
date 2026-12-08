@@ -124,3 +124,13 @@ test('families: a cycle does not stop, every family comes out once, and a wave n
   assert.deepEqual(flat(tc.families(loop))[0], 'P', 'the first family goes on');
   assert.equal(tc.families(loop).length >= 1, true);
 });
+
+test('R2 M2: a parent whose children are all gone, moved away or no longer researched is not behind (no mark that cannot go away)', () => {
+  const cards = aligned(make());
+  const base = cards.filter(card => !['a1', 'a2', 'K'].includes(card.id));
+  const gone = base.map(card => (card.id === 'A' ? { ...card, basisIds: [] } : card));
+  assert.deepEqual(sorted(tc.affectedCards(gone)), [], 'the children were deleted or moved away');
+  assert.deepEqual(sorted(tc.changedCards(gone)), []);
+  const unresearched = cards.map(card => (['a1', 'a2', 'K'].includes(card.id) ? { ...card, researched: false } : card));
+  assert.deepEqual(sorted(tc.affectedCards(unresearched)), [], 'the children are no longer researched');
+});

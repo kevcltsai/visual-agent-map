@@ -88,6 +88,8 @@ function judge(cards: readonly TreeCard[]): Judgement {
     for (const id of card.basisIds) users.set(id, [...(users.get(id) ?? []), card.id]);
     if (!card.researched || !card.alignedTo) continue;
     const now = currentAlignment(card, byId);
+    // Nothing to be behind: a card whose basis is gone (deleted, moved away, no longer researched) would keep a mark nothing can clear.
+    if (!now.length) continue;
     const seen = new Set(card.alignedTo);
     if (now.length === seen.size && now.every(item => seen.has(item))) continue;
     behind.add(card.id);

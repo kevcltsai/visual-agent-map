@@ -148,6 +148,9 @@ const MASKS = /[-]/g;
 const bare = (value: string): string => value.replace(/\]\([^)\n]*\)|https?:\/\/[^\s<>)\]]+|\[\^[^\]\n]+\]/g, "]");
 /** Chinese numerals with the unit after them ("五成", "萬元"). */
 const ZH_AMOUNT = /[〇零一二兩两三四五六七八九十百千萬万億亿半]+\p{Script=Han}?/gu;
+/** Everyday words with a numeral in them that state no amount ("不一致", "零星"); never one that could ("一半", "一成"). */
+const ZH_WORDS =
+  /(?<![〇零一二兩两三四五六七八九十百千萬万億亿半\d])(?:一(?:致|般|起|併|并|些|樣|样|旦|直|定|律|向)|零(?:星|散|碎|售)|百貨|百货|萬一|万一|[統统唯單单同]一|[進进]一步)/gu;
 
 /** What a whole-tree proofread adds to the rules of one fix; without it every rule is as it was. */
 export interface CrossKnownMore {
@@ -228,7 +231,7 @@ export function applyCrossIssue(
     )
       return null;
   }
-  if ((written.match(ZH_AMOUNT) ?? []).some(amount => !evidence.includes(amount))) return null;
+  if ((written.replace(ZH_WORDS, "·").match(ZH_AMOUNT) ?? []).some(amount => !evidence.includes(amount))) return null;
   // Every occurrence is masked, so a passage that is there twice is still refused.
   const aside = (value: string): string => value.split(issue.old).join(quote);
   const result = applyAiEdits(aside(parts[at]), [{ id: "X" }], [{ id: "X", quote, replacement }], {

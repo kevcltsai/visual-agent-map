@@ -142,7 +142,8 @@ function tryEdit(text: string, edit: RawAiEdit, guard: AiFixGuard): { text: stri
   const tail =
     guard.cutOnly && !edit.replacement && /(^|\n)$/.test(head) ? text.slice(end).replace(/^\n+/, "") : text.slice(end);
   const next = head + edit.replacement + tail;
-  if (guard.percent && edit.replacement.endsWith("%") && tail.startsWith("%")) return { reason: "fix_forbidden_syntax" };
+  if (guard.percent && edit.replacement.endsWith("%") && tail.startsWith("%"))
+    return { reason: "fix_forbidden_syntax" };
   if (tokens(next, PICTURE) !== tokens(text, PICTURE)) return { reason: "fix_refused_picture" };
   if (guard.figures && figureTokens(next) !== figureTokens(text)) return { reason: "fix_refused_picture" };
   if (guard.atlas && atlasPicturesBroken(text, next)) return { reason: "fix_refused_picture" };

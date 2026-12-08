@@ -250,6 +250,19 @@ test('a per cent of the family may be added to a sentence that has none; the sig
   assert.equal(edit('約占兩成', '約占 25%', '%%我的註解%%'), 'refused', 'it would join the comment after it');
 });
 
+test('an everyday word with a numeral in it is no number; an amount in Chinese numerals still needs a source', () => {
+  const others = [{ summary: '東區', detail: '大安區的兩份舊資料是 62.93 家與 18 家。' }];
+  const edit = added => {
+    const old = '報導沒有列出各區家數。';
+    const out = proof.applyTreeEdit({ summary: '重點。', detail: old, locked: false, readonly: false }, { old, new: old + added, calc: [] }, { others });
+    return out.reason ?? out.note.detail.slice(old.length);
+  };
+  for (const added of ['數字也不一致：兩份舊資料分別是 62.93 家與 18 家。', '各區另有零星的數字。', '這些數字的口徑沒有統一。', '要進一步查證，現況一般不明。'])
+    assert.equal(edit(added), added);
+  for (const added of ['約占一半。', '約占一成。', '多了三倍。', '共有三家。', '約十萬家。', '再過一年。', '多了二十一般店家。', '約占零點五。'])
+    assert.equal(edit(added), 'refused', added);
+});
+
 test('a sentence with an outside source stays as it is, and a sentence of its own after it may hold a number of the family', () => {
   const others = [{ summary: '西區', detail: '萬華 969 家。' }];
   const reason = (old, next) => proof.applyTreeEdit({ summary: '重點。', detail: old, locked: false, readonly: false }, { old, new: next, calc: [] }, { others }).reason;

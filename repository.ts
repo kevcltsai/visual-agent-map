@@ -1615,6 +1615,8 @@ export class Repository {
     metadata["agent-map-id"] = map.id;
     metadata["topic-state"] = "active";
     metadata.title = title;
+    // What the original last saw is about the old card ids: the copy starts with no mark.
+    delete metadata[ALIGNED_TO_KEY];
     const body = source.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "").replace(/^# .*$/m, () => `# ${title}`);
     const created = await this.createUniqueNote(folder, title, `---\n${stringifyYaml(metadata)}---\n${body}`);
     return { id, path: created.path, parentId: null, x: 80, y: 80, collapsed: false };

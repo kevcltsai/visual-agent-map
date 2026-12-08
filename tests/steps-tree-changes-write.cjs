@@ -49,6 +49,16 @@ test('repository writeAlignedTo: a bad stored shape reads as none', async () => 
   assert.equal((await repo.readNote(path, undefined)).alignedTo, undefined);
 });
 
+test('R2 M3: a copy of a card (duplicate, branch, copy to another map) does not carry the old aligned-to, the original keeps it', async () => {
+  const { repo, contents, path, node } = await noteFixture();
+  const list = [`old-id:${HASH('1')}`];
+  assert.equal(await repo.writeAlignedTo(path, list), 'written');
+  const mapDoc = { id: 'map-a', title: 'map-a', version: 1, nodes: [node], viewport: { x: 0, y: 0, zoom: 1 } };
+  const copy = await repo.duplicateNote(path, mapDoc, MAP);
+  assert.ok(!contents.get(copy.path).includes('aligned-to'), 'the copy starts with none');
+  assert.ok(contents.get(path).includes('aligned-to'), 'the original keeps it');
+});
+
 // ---- the view: marks, baseline, writing ------------------------------------------------------------------------------------
 const fs = require('node:fs');
 const path = require('node:path');

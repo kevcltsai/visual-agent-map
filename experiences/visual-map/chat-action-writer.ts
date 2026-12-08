@@ -424,6 +424,13 @@ export class ChatActionWriter {
         run.created.push(created.id);
         run.notes?.add(created.id);
         if (action.ref) run.refs.set(action.ref, created.id);
+        // A root made for a question is a question tree: marked here, before any card is added under it, so those lay out as one.
+        // The same step as the picture root below, so the reply's one undo step takes the mark back with the card.
+        if (!parent && !image && action.question)
+          await this.ports.mapChange(map => {
+            const root = map.nodes.find(item => item.id === created.id);
+            if (root) root.treeKind = "analysis";
+          }, false);
         if (image)
           await this.ports.mapChange(map => {
             map.canvasItems = (map.canvasItems ?? []).map(item => {

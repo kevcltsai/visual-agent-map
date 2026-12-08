@@ -7799,7 +7799,7 @@ integrationTest('map chat records: A4 records failed, stopped, resent turns and 
   assert.equal(ends[1].error.text.length > 0, true); assert.match(ends[1].error.technical, /model exploded/);
   assert.equal(ends[0].raw, JSON.stringify({ reply: 'Renamed.', actions: [{ kind: 'rename_topic', nodeId: h.ids.a, title: 'Body clock' }], rejected: [] }));
   assert.equal(ends[4].reply, 'second try'); assert.equal(ends[4].raw, JSON.stringify({ reply: 'second try', actions: [], rejected: [] }));
-  const start = lines.find(l => l.type === 'turn_start'); eq(start.request.step, { id: 'map-chat', version: 44 }); assert.equal(start.request.model, 'claude:sonnet');
+  const start = lines.find(l => l.type === 'turn_start'); eq(start.request.step, { id: 'map-chat', version: 45 }); assert.equal(start.request.model, 'claude:sonnet');
   assert.equal(JSON.stringify(lines).includes('Sleep needs'), false, 'no note text outside the context');
   assert.equal(lines.every(l => l.v === 1), true);
   assert.equal(allRecordFiles(h).every(p => p.startsWith(`${ROOT_A}/Chats/records/`)), true, 'only under the map\'s Chats/records');
@@ -12193,6 +12193,34 @@ integrationTest('brief fallback: not on a map that already has a final question,
   chainReplies(g, say('Built.', [addRoot('r', 'Root'), { ...addRoot('c', 'Child?', 'new:r'), topicKind: 'conclusion' }], ''));
   g.type('Which district?'); await g.view.sendMapChat(); await until(() => g.view.map.nodes.length === 2 && !chatG.isBusy);
   assert.equal(briefOf(g, 'Child?'), '');
+});
+
+// ---- tree kinds P2: a root made for a question is a question tree (treeKind "analysis"); nothing else is marked ----
+const kindOf = (h, title) => h.view.map.nodes.find(n => h.view.notes.get(n.id)?.title === title)?.treeKind;
+integrationTest('tree kind P2: a root card made with a question (model-written brief) carries treeKind analysis, saved in Map.md', async () => {
+  const h = await harness({ empty: true }); await h.view.hydrate();
+  eq((await apply(h, [{ ...addRoot('q', 'Which district?'), topicKind: 'conclusion', question: 'Budget 1M. Choose by rent.' }])).map(l => l.status), ['done']);
+  assert.equal(kindOf(h, 'Which district?'), 'analysis'); eq((await h.saved()).map(n => n.treeKind), ['analysis']);
+});
+integrationTest('tree kind P2: a root whose question the program filled in from the typed message also carries it', async () => {
+  const h = await harness({ empty: true }); await h.view.hydrate(); const chat = h.open();
+  chainReplies(h, bareFinal());
+  h.type('Budget 1M in Taipei. Which district?'); await h.view.sendMapChat(); await until(() => h.view.map.nodes.length === 1 && !chat.isBusy);
+  assert.equal(briefOf(h, 'Which district?'), 'Budget 1M in Taipei. Which district?'); assert.equal(kindOf(h, 'Which district?'), 'analysis');
+});
+integrationTest('tree kind P2: an ordinary root, an empty question, a child with a question and the cards under a marked root carry no treeKind', async () => {
+  const h = await harness({ empty: true }); await h.view.hydrate();
+  await apply(h, [addRoot('r', 'Plain root'), { ...addRoot('e', 'Empty question'), question: '' }, { ...addRoot('c', 'Child?', 'new:r'), question: 'Why?' },
+    { ...addRoot('q', 'Which district?'), topicKind: 'conclusion', question: 'Budget 1M.' }, addRoot('k', 'Rent', 'new:q')]);
+  eq(['Plain root', 'Empty question', 'Child?', 'Which district?', 'Rent'].map(t => kindOf(h, t) ?? null), [null, null, null, 'analysis', null]);
+  assert.equal(h.view.map.nodes.filter(n => n.treeKind).length, 1, 'only the one root');
+});
+integrationTest('tree kind P2: undoing the reply takes the card and the mark back out of Map.md', async () => {
+  const h = await harness({ empty: true }); await h.view.hydrate();
+  await apply(h, [{ ...addRoot('q', 'Which district?'), topicKind: 'conclusion', question: 'Budget 1M.' }, addRoot('k', 'Rent', 'new:q')]);
+  eq((await h.saved()).map(n => n.treeKind ?? null), ['analysis', null]);
+  await h.view.travel(false);
+  eq(await h.saved(), [], 'no card and no mark left');
 });
 
 integrationTest('final question N3: on a map with cards, 「新增一張結論卡：先做大安區」 stays an ordinary conclusion card (no brief) and is never rolled up', async () => {

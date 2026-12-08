@@ -119,7 +119,7 @@ const slotsFor = (n, offset = 0) => Array.from({ length: n }, (_, i) => ({ index
  * A root and two chapters (both leaves). `kind` is the root's book kind (undefined = an illustrated book). `wants[title]` = the picture numbers the finder
  * offers that chapter, in slot order; `arrange(request, title, n)` is the contact-sheet step (default: keeps every picture, reversed); `order` records the calls.
  */
-async function atlasRig({ kind = 'atlas', wants = { ChapA: [1, 2, 3, 4, 5], ChapB: [6, 7, 8, 9, 10] }, arrange, sheet, fetch, author, ports, planSlots = 5, gate } = {}) {
+async function atlasRig({ kind = 'atlas', wants = { ChapA: [1, 2, 3, 4, 5], ChapB: [6, 7, 8, 9, 10] }, arrange, sheet, fetch, author, ports, planSlots = 5, gate, checklist, scriptExtra } = {}) {
   const order = [];
   const sheets = [];
   const requests = [];
@@ -128,7 +128,8 @@ async function atlasRig({ kind = 'atlas', wants = { ChapA: [1, 2, 3, 4, 5], Chap
   const r = await rig({
     titles: [ROOT, 'ChapA', 'ChapB'],
     script: {
-      card: request => ({ covers: `covers ${(request.chapters.findIndex(c => c.title === request.card.title) + 1)}`, entry: 'entry', handoff: 'handoff', previous: 'p', next: 'n', checklist: [{ id: 'C1', type: 'structure', text: 'has a beginning' }, { id: 'C2', type: 'structure', text: 'has an end' }], ...(request.card.title === ROOT ? {} : { images: slotsFor(planSlots) }) }),
+      ...scriptExtra,
+      card: request => ({ covers: `covers ${(request.chapters.findIndex(c => c.title === request.card.title) + 1)}`, entry: 'entry', handoff: 'handoff', previous: 'p', next: 'n', checklist: checklist ?? [{ id: 'C1', type: 'structure', text: 'has a beginning' }, { id: 'C2', type: 'structure', text: 'has an end' }], ...(request.card.title === ROOT ? {} : { images: slotsFor(planSlots) }) }),
       author: (input, n) => { order.push(`author:${titleOf(input.path ? holder.titles.get(input.path) ?? '' : '')}`); holder.inputs.push(input); return author ? author(input, n, holder.r) : writeAuthor(holder.r, (title, one) => `正文一。${title}\n\n${one.slots.map(s => mk(s.index, s.explains)).join('\n\n')}\n\n結尾。\n\n### 來源\n- https://example.com/a\n`)(input); }
     },
     ports: {
@@ -940,4 +941,36 @@ test('atlas: the arrange call gets each shown picture\'s own title and file name
   assert.equal(seen[0].count, 4);
   assert.deepEqual(plain(seen[0].titles), ['Work 1 (W1.jpg)', 'Work 3 (W3.jpg)', 'Work 4 (W4.jpg)', 'Work 5 (W5.jpg)']);
   assert.equal(r.sheets[0].length, seen[0].titles.length);
+});
+
+const REDO_CHECKS = [{ id: 'C1', type: 'structure', text: 'has a beginning' }, { id: 'C2', type: 'fact', text: 'a date' }];
+const verdict = (request, factStatus) => evaluateProof(request.checklist.map(c => ({ id: c.id, status: c.type === 'fact' ? factStatus : 'met', note: c.type === 'fact' ? 'judged' : 'ok', sources: c.type === 'fact' ? ['https://example.org/p'] : [] })), request.checklist, ['https://example.org/p']);
+const withText = (title, one) => `正文一。${title}\n\n${one.slots.map(s => `${mk(s.index, s.explains)}\n\n這張圖${s.index}的說明文字，寫得夠長。`).join('\n\n')}\n\n結尾。\n\n### 來源\n- https://example.com/a\n`;
+/** An atlas whose ChapA fails its fact point once; the author's in-place correction is `answer`. */
+function atlasRedoRun(answer) {
+  let judged = 0;
+  return atlasRig({
+    checklist: REDO_CHECKS,
+    scriptExtra: { proof: async request => verdict(request, request.title === 'ChapA' && ++judged === 1 ? 'unmet' : 'met') },
+    author: async (input, n, rr) => {
+      await input.admission.reserve();
+      const note = await rr.repo.readNote(input.path);
+      const detail = input.requirements !== undefined && note.title === 'ChapA' ? answer(note.detail) : note.title === 'ChapA' ? withText(note.title, { slots: input.slots ?? slotsOf(5) }) : '另一章的正文。';
+      const out = await rr.repo.updateNoteGuarded(input.path, { detail }, { authorize: input.authorize, finalize: input.finalize });
+      return out === 'written' ? { outcome: 'written' } : { outcome: 'discarded' };
+    }
+  });
+}
+
+test('atlas redo guard: an in-place correction that moves a picture\'s paragraph to the end of the chapter is refused whole (fix_lost_text); a reworded paragraph goes through', async () => {
+  const text3 = '這張圖3的說明文字，寫得夠長。';
+  const moved = await atlasRedoRun(() => ['@@replace', text3, '@@with', '', '@@insert', text3.replace('3', '三') + '（搬到最後）'].join('\n'));
+  await run(moved);
+  assert.match(await issueOf(moved, 1), /fix_lost_text/);
+  const detail = (await moved.note(1)).detail;
+  assert.ok(detail.includes(text3), 'the chapter keeps its paragraph beside the picture');
+  const reworded = await atlasRedoRun(() => ['@@replace', text3, '@@with', '這張圖3的說明文字，改寫得更清楚。'].join('\n'));
+  await run(reworded);
+  assert.ok(!/fix_lost_text/.test(await issueOf(reworded, 1)), await issueOf(reworded, 1));
+  assert.ok((await reworded.note(1)).detail.includes('改寫得更清楚'));
 });

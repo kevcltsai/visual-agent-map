@@ -2,7 +2,7 @@ import { toSimplifiedFold } from "../i18n/han-fold";
 import type { MapAiMode, ResearchDepth, ResearchMode } from "../ai/types";
 import type { MapChatContext } from "./map-chat-context";
 import { mapChatAutoMaxCalls } from "./map-chat-chain";
-import { researchCardCalls, type ResearchCallBasis } from "./research-calls";
+import { researchBatchCalls, researchCardCalls, type ResearchCallBasis } from "./research-calls";
 import { MAP_CHAT_NEW_PREFIX, type MapChatAction } from "./steps/map-chat/step";
 import { oneTimeMediaFrom } from "./one-time-media";
 import { videoUrlsInText, youtubeVideoId } from "./video-embeds";
@@ -294,15 +294,16 @@ export function estimateChatCalls(
             Object.keys(context.parents ?? {}).length + actions.filter(item => item.kind === "add_child").length
           );
           break;
-        case "research_standard":
+        case "research_standard": {
           // The worst case of a researched card; this action's own "images this time" words win over the setting.
-          calls +=
-            targetCount(action.nodeIds, selection) *
-            researchCardCalls({
-              ...options,
-              ...(action.images ? { images: true } : action.imagesOff ? { images: false } : {})
-            });
+          const cards = targetCount(action.nodeIds, selection);
+          const perCard = researchCardCalls({
+            ...options,
+            ...(action.images ? { images: true } : action.imagesOff ? { images: false } : {})
+          });
+          calls += researchBatchCalls(cards, cards * perCard);
           break;
+        }
         case "expand":
           calls += targetCount(action.nodeIds, selection) * MAP_CHAT_EXPAND_CALLS_PER_CARD;
           break;

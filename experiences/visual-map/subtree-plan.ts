@@ -3,7 +3,7 @@
  * how many AI calls each depth choice costs, the order a bottom-up integration runs in, and the budgeted outline of the topics
  * below the direct subtopics that the root's integration prompt carries. No view, no I/O.
  */
-import { researchCardCalls, type ResearchCallBasis } from "../../core/research-calls";
+import { researchBatchCalls, researchCardCalls, type ResearchCallBasis } from "../../core/research-calls";
 
 /** What the plan needs of one map node and its note. `researched` is false for a note whose status is idea or error. */
 export interface PlanNode {
@@ -103,7 +103,8 @@ export function integrationCalls(
   depth: IntegrationDepth,
   research: ResearchCallBasis = {}
 ): number {
-  const leaf = researchCardCalls({ ...research, diagrams: false });
+  // The leaves are researched one after the other, each on its own.
+  const leaf = researchBatchCalls(1, researchCardCalls({ ...research, diagrams: false }));
   // An integration step is one writing call, which a style with section counts may follow with a repair call.
   const repair = research.countRepair ? 1 : 0;
   if (depth === "quick") return (stats.directParents + 1) * (1 + repair) + stats.directUnresearchedLeaves * leaf + 1;

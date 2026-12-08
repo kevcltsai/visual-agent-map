@@ -8,7 +8,7 @@ const S = require('./support.cjs');
 const { loadSource } = require('./support-replay.cjs');
 
 const M = loadSource(`
-export { researchCardCalls, styleMayRepairCounts } from "./core/research-calls";
+export { researchBatchCalls, researchCardCalls, styleMayRepairCounts } from "./core/research-calls";
 export { planFor, estimateChatCalls, mapChatCallsPerTask } from "./core/map-chat-plan";
 export { integrationCalls } from "./experiences/visual-map/subtree-plan";
 export { t, setUiLanguage } from "./i18n";
@@ -35,12 +35,18 @@ const DEPTHS = [undefined, 'fast', 'normal', 'deep'];
 const BASES = DEPTHS.flatMap(depth => [true, false].flatMap(diagrams => [true, false].map(images => ({ depth, diagrams, images }))));
 const research = ids => ({ kind: 'run_map_action', action: 'research_standard', nodeIds: ids, title: '', goal: '', direction: '', mode: '', images: false });
 
+test('researchBatchCalls: 2 to 12 cards add 2 each and 2 for the batch; one card, or a batch of more than 12, adds nothing', () => {
+  assert.deepEqual([0, 1, 2, 7, 12, 13, 20].map(cards => M.researchBatchCalls(cards, cards * 5)), [0, 5, 16, 51, 86, 65, 100]);
+  for (const basis of BASES) assert.equal(M.estimateChatCalls([research(['a'])], { selectedCount: 0 }, basis), M.researchCardCalls(basis), 'one card');
+  for (const [file, use] of [['experiences/visual-map/view.ts', /researchBatchCalls\(\s*names\.length,/], ['core/map-chat-plan.ts', /researchBatchCalls\(cards, cards \* perCard\)/], ['experiences/visual-map/subtree-plan.ts', /researchBatchCalls\(1, /]]) assert.match(read(file), use, file);
+});
+
 test('parity: the chat estimate, the plan and the integration depth cards are the function times the cards, for every basis', () => {
   for (const basis of BASES) {
     const one = M.researchCardCalls(basis);
     const label = JSON.stringify(basis);
-    assert.equal(M.estimateChatCalls([research(['a', 'b', 'c'])], { selectedCount: 0 }, basis), 3 * one, `estimateChatCalls ${label}`);
-    assert.equal(M.planFor([research(Array.from({ length: 10 }, (_, i) => 'n' + i))], { parents: {}, selectedCount: 0 }, basis).estimatedCalls, 10 * one, `planFor ${label}`);
+    assert.equal(M.estimateChatCalls([research(['a', 'b', 'c'])], { selectedCount: 0 }, basis), 3 * one + 8, `estimateChatCalls ${label}`);
+    assert.equal(M.planFor([research(Array.from({ length: 10 }, (_, i) => 'n' + i))], { parents: {}, selectedCount: 0 }, basis).estimatedCalls, 10 * one + 22, `planFor ${label}`);
     // Integration: a leaf is a researched card without a chart (the root's chart step is the + 1).
     const leaf = M.researchCardCalls({ ...basis, diagrams: false });
     const stats = { directParents: 2, directUnresearchedLeaves: 3, parents: 5, unresearchedLeaves: 7 };
@@ -78,7 +84,7 @@ test('confirmation texts say the most calls: Brief and Standard, pictures on and
       const basis = { depth, diagrams: true, images };
       assert.equal(M.researchCardCalls(basis), perCard);
       const plan = M.planFor([research(Array.from({ length: 10 }, (_, i) => 'n' + i))], { parents: {}, selectedCount: 0 }, basis);
-      assert.equal(M.t('ui.map_chat_plan_calls_0', plan.estimatedCalls), plural(10 * perCard), `${lang} ${depth} images ${images}`);
+      assert.equal(M.t('ui.map_chat_plan_calls_0', plan.estimatedCalls), plural(10 * perCard + 22), `${lang} ${depth} images ${images}`);
       assert.ok(M.t('ui.multi_research_intro', 4, 12, 4 * M.researchCardCalls(basis)).endsWith(intro(4 * perCard)), `${lang} intro ${depth} images ${images}`);
     }
   }
@@ -106,7 +112,7 @@ test('a style with section counts can make one count repair call: the card, the 
   for (const basis of BASES) {
     const on = { ...basis, countRepair: true };
     assert.equal(M.researchCardCalls(on), M.researchCardCalls(basis) + 1, JSON.stringify(basis));
-    assert.equal(M.estimateChatCalls([research(['a', 'b'])], { selectedCount: 0 }, on), 2 * (M.researchCardCalls(basis) + 1));
+    assert.equal(M.estimateChatCalls([research(['a', 'b'])], { selectedCount: 0 }, on), 2 * (M.researchCardCalls(basis) + 1) + 6);
     const stats = { directParents: 2, directUnresearchedLeaves: 3, parents: 5, unresearchedLeaves: 7 };
     const leaf = M.researchCardCalls({ ...on, diagrams: false });
     assert.equal(M.integrationCalls(stats, 'quick', on), 3 * 2 + 3 * leaf + 1);

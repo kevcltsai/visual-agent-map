@@ -596,7 +596,12 @@ import {
   expandFailureLine
 } from "./map-chat";
 import { imageMarkdown, type ImageCandidate } from "../../core/image-candidates";
-import { researchCardCalls, styleMayRepairCounts, type ResearchCallBasis } from "../../core/research-calls";
+import {
+  researchBatchCalls,
+  researchCardCalls,
+  styleMayRepairCounts,
+  type ResearchCallBasis
+} from "../../core/research-calls";
 import {
   chatNoteName,
   transcriptMarkdown,
@@ -24155,7 +24160,10 @@ export class VisualAgentMapView extends ItemView {
       this.app,
       names,
       // At most: every topic's worst case on the settings as they are now.
-      names.length * researchCardCalls(this.researchCallBasis({}, this.selection.state.multiSelected)),
+      researchBatchCalls(
+        names.length,
+        names.length * researchCardCalls(this.researchCallBasis({}, this.selection.state.multiSelected))
+      ),
       this.modelChoices(),
       request =>
         void (async () => {

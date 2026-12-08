@@ -1016,6 +1016,21 @@
       "language": "zh-CN",
       "schema": false
     },
+    "research-cross-proof.en": {
+      "builder": "core/steps/research-proof/cross.ts crossProofStep (a parent and one card)",
+      "language": "en",
+      "schema": true
+    },
+    "research-cross-proof.zh": {
+      "builder": "core/steps/research-proof/cross.ts crossProofStep (a parent and one card)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "research-cross-proof.zh-CN": {
+      "builder": "core/steps/research-proof/cross.ts crossProofStep (a parent and one card)",
+      "language": "zh-CN",
+      "schema": true
+    },
     "research-figures.en": {
       "builder": "core/steps/research-figures/step.ts researchFiguresStep (two cards of one group)",
       "language": "en",

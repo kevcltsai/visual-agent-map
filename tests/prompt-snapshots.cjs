@@ -446,4 +446,12 @@ test('collect snapshots: research figures step', () => {
     record(`research-figures.${tag}`, 'core/steps/research-figures/step.ts researchFiguresStep (two cards of one group)', language, figuresStep.researchFiguresStep.render({ plan, ids: ['a', 'b'], titleOf: id => (id === 'a' ? 'Rent' : 'Total cost'), lookups: new Map([['a', '- Monthly rent in the area: 900 (2026; opened; [Listing](https://example.com/rent))']]), language, model: 'm', reasoning: 'low' }), figuresStep.RESEARCH_FIGURES_SCHEMA);
 });
 
+test('collect snapshots: research cross proofread step', () => {
+  // Fast research flow packet 4: one call without web reads the notes of one tree together.
+  const cross = support.load('core/steps/research-proof/cross.ts', { obsidian: support.obsidian });
+  const cards = [{ id: 'r', title: 'Opening a cafe', parentId: null, summary: 'Plan for 900 a month.', detail: 'Rent is 800 a month.' }, { id: 'a', title: 'Rent', parentId: 'r', summary: 'Rent is 900 a month.', detail: 'The area asks 900 ([Listing](https://example.com/rent)).' }];
+  for (const [language, tag] of LANGUAGES)
+    record(`research-cross-proof.${tag}`, 'core/steps/research-proof/cross.ts crossProofStep (a parent and one card)', language, cross.crossProofStep.render({ cards, figures: [{ card: 'a', name: 'Rent', value: '900', note: 'per month' }], language, model: 'm', reasoning: 'low' }), cross.CROSS_PROOF_SCHEMA);
+});
+
 compareTest('prompt snapshots match the checked-in files byte for byte');

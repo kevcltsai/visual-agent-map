@@ -113,6 +113,17 @@ const codeOf = (cards: readonly TreeProofCard[], id: string | null): string => {
   return at < 0 ? "" : `n${at + 1}`;
 };
 
+/** A link the new text adds to a card of the family becomes the card's name ("見 [[營收]]" → "見〈營收〉"): a fix adds no card link. */
+function namedCards(edit: { old: string; new: string }, titles: readonly string[], chinese: boolean): string {
+  const kept: string[] = edit.old.match(/\[\[[^\]\n]*\]\]/g) ?? [];
+  return edit.new.replace(/ ?(?<!!)(\[\[(?:[^\]|\n]*\|)?([^\]|\n]+)\]\])/g, (all, link: string, title: string) => {
+    const at = kept.indexOf(link);
+    if (at >= 0) kept.splice(at, 1);
+    if (at >= 0 || !titles.includes(title)) return all;
+    return chinese ? `〈${title}〉` : `${all.startsWith(" ") ? " " : ""}"${title}"`;
+  });
+}
+
 /** The proofread of one family: one text-only call, no web and no tools. The look-up, when asked for, is the caller's own call. */
 export const treeProofStep: StepDefinition<TreeProofRequest, TreeProofReply> = {
   id: "tree-proof",
@@ -150,7 +161,7 @@ export const treeProofStep: StepDefinition<TreeProofRequest, TreeProofReply> = {
     if (request.cards.length < 2) fail("A tree proofread needs two notes");
     overBudget(prompt, TREE_PROOF_SCHEMA);
   },
-  parse: (raw, { cards, found }) => {
+  parse: (raw, { cards, found, language }) => {
     const value = parseJson(raw);
     const rows = (key: string): Array<ReturnType<typeof recordOf>> =>
       arrayOf(value[key], key).map(item => recordOf(item, key));
@@ -166,7 +177,11 @@ export const treeProofStep: StepDefinition<TreeProofRequest, TreeProofReply> = {
               {
                 id,
                 old: str(row, "old"),
-                new: str(row, "new"),
+                new: namedCards(
+                  { old: str(row, "old"), new: str(row, "new") },
+                  cards.map(card => card.title),
+                  instructionLanguageOf(language) === "zh"
+                ),
                 why: str(row, "why"),
                 calc: Array.isArray(row.calc)
                   ? row.calc.filter((item): item is string => typeof item === "string")

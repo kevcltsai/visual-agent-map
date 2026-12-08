@@ -259,10 +259,29 @@ test('an everyday word with a numeral in it is no number; an amount in Chinese n
     const out = proof.applyTreeEdit({ summary: '重點。', detail: old, locked: false, readonly: false }, { old, new: old + added, calc: [] }, { others });
     return out.reason ?? out.note.detail.slice(old.length);
   };
-  for (const added of ['數字也不一致：兩份舊資料分別是 62.93 家與 18 家。', '各區另有零星的數字。', '這不是唯一的說法。', '要進一步查證，現況一般不明。', '早午餐也是這一區的特色。', '外圍沒有同一口徑的數字。'])
+  for (const added of ['數字也不一致：兩份舊資料分別是 62.93 家與 18 家。', '各區另有零星的數字。', '這不是唯一的說法。', '要進一步查證，現況一般不明。', '早午餐也是這一區的特色。', '外圍沒有同一口徑的數字。', '所以多半會虧。'])
     assert.equal(edit(added), added);
-  for (const added of ['約占一半。', '約占一成。', '多了三倍。', '共有三家。', '約十萬家。', '再過一年。', '多了二十一般店家。', '約占零點五。', '每天影響數萬一般民眾。', '約有近萬一般店家。', '每天有上百貨車進出。', '有數百貨櫃進出。', '去年發生一起火災。', '只多一樣產品。', '裝了系統一套。', '收到訂單一筆。', '影響這一萬人。', '每一百人就有店。', '少了這一成。', '簽了合同一份。', '共同一次付清。', '他曾擔任一年店長。', '店內設主任一名。', '他已連任一次。', '這一兆元的市場很大。', '只要這一折的價格。', '這一仟人。', '每一點五公里有一站。'])
+  for (const added of ['約占一半。', '約占一成。', '多了三倍。', '共有三家。', '約十萬家。', '再過一年。', '多了二十一般店家。', '約占零點五。', '每天影響數萬一般民眾。', '約有近萬一般店家。', '每天有上百貨車進出。', '有數百貨櫃進出。', '去年發生一起火災。', '只多一樣產品。', '裝了系統一套。', '收到訂單一筆。', '影響這一萬人。', '每一百人就有店。', '少了這一成。', '簽了合同一份。', '共同一次付清。', '他曾擔任一年店長。', '店內設主任一名。', '他已連任一次。', '這一兆元的市場很大。', '只要這一折的價格。', '這一仟人。', '每一點五公里有一站。', '要等多半年。', '多半小時才有位子。'])
     assert.equal(edit(added), 'refused', added);
+});
+
+test('an added sentence may say a number of its own note again; a changed sentence may not take one', () => {
+  const detail = '每天 33 位虧 163,596 元。70 位虧 72,021 元。';
+  const reason = (old, next) => proof.applyTreeEdit({ summary: '重點。', detail, locked: false, readonly: false }, { old, new: next, calc: [] }, { others: [{ summary: '', detail: '無。' }] }).reason;
+  const old = '70 位虧 72,021 元。';
+  assert.equal(reason(old, `${old}來客較少時虧 163,596 元。`), undefined);
+  assert.equal(reason(old, `${old}來客較少時虧 163,597 元。`), 'refused', 'a number of no note');
+  assert.equal(reason(old, '70 位虧 163,596 元。'), 'refused', 'the sentence itself');
+});
+
+test('an added link to a card of the family becomes its name; every other link stays as the reply has it', () => {
+  const cards = ['成本', '營收'].map((title, at) => ({ id: title, title, parentId: at ? '成本' : null, summary: '', detail: '', changed: false, locked: false, readonly: false }));
+  const read = (old, next, language = 'zh-TW') => proof.treeProofStep.parse(JSON.stringify({ edits: [{ card: 'n1', old, new: next, why: '', calc: [], answerChanged: false }], missing: [], lookup: [] }), { ...request, cards, language }).edits[0].new;
+  assert.equal(read('多半會虧。', '多半會虧。來客較少（見 [[營收]]）。'), '多半會虧。來客較少（見〈營收〉）。');
+  assert.equal(read('多半會虧。', '多半會虧，見 [[q-rev|營收]]。'), '多半會虧，見〈營收〉。');
+  assert.equal(read('見 [[營收]]。', '見 [[營收]]。也見 [[營收]]。'), '見 [[營收]]。也見〈營收〉。', 'the old link stays');
+  for (const next of ['見 [[別張]]。', '見 ![[營收]]。']) assert.equal(read('見。', next), next);
+  assert.equal(read('A loss.', 'A loss, see [[營收]].', 'en'), 'A loss, see "營收".');
 });
 
 test('a passage without a source may be rewritten with more in it; one with a source may not, and no rewrite is without end', () => {

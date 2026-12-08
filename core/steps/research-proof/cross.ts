@@ -150,7 +150,7 @@ const bare = (value: string): string => value.replace(/\]\([^)\n]*\)|https?:\/\/
 const ZH_AMOUNT = /[〇零一二兩两三四五六七八九十百千萬万億亿半]+\p{Script=Han}?/gu;
 /** Everyday words with a numeral in them that state no amount ("不一致", "零星", "這一區", "同一口徑"); never one that could ("一半", "一成", "這一萬人"). */
 const ZH_WORDS =
-  /(?<![〇零一二兩两三四五六七八九十百千萬万億亿半\d])(?:一(?:致|般|併|并|些|旦|直|定|律|向)|零(?:星|散|碎|售)|唯一|[進进]一步|[這这那哪每]一(?:[區区帶带類类]|方面|部分)|同一(?:口[徑径]|平[台臺]|[來来]源|[標标基][準准]|[時时]期))/gu;
+  /(?<![〇零一二兩两三四五六七八九十百千萬万億亿半\d])(?:一(?:致|般|併|并|些|旦|直|定|律|向)|零(?:星|散|碎|售)|唯一|多半(?=[會会是在不要])|[進进]一步|[這这那哪每]一(?:[區区帶带類类]|方面|部分)|同一(?:口[徑径]|平[台臺]|[來来]源|[標标基][準准]|[時时]期))/gu;
 
 const percentsIn = (value: string): number[] =>
   [...value.matchAll(/(\d[\d,]*(?:\.\d+)?)\s?[%％]/g)].map(match => Number(match[1].replace(/,/g, "")));
@@ -170,7 +170,7 @@ export interface CrossKnownMore {
 /**
  * The note with one issue fixed, or null when the fix is refused: `old` is not in the note's prose exactly once, a link, picture or
  * footnote mark of it would change, it grows, or it brings in a number that is not in `old`, the settled figures or another card's
- * text. `applyAiEdits` refuses the rest (program syntax, a line break, the reader's own notes). Nothing is written here.
+ * text (an added sentence: or in the note itself). `applyAiEdits` refuses the rest (program syntax, a line break, the reader's own notes). Nothing is written here.
  */
 export function applyCrossIssue(
   note: NoteText,
@@ -225,6 +225,8 @@ export function applyCrossIssue(
     return null;
   const evidence = [
     quote,
+    // A sentence added after the old ones changes none of the note's numbers, so it may say one of them again.
+    ...(appended ? shown.map(bare) : []),
     ...known.figures.flatMap(figure => [figure.value, figure.note]),
     ...known.others.flatMap(other => [bare(proofBody(other.summary)), bare(proofBody(other.detail))])
   ].join("\n");

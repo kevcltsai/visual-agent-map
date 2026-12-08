@@ -558,3 +558,46 @@ test('persona 23: orderSiblings puts the listed children in the given order amon
   assert.deepEqual(orderSiblings(nodes, 'r', ['c', 'a']).map(n => n.id), ['r', 'c', 'x', 'b', 'y', 'a', 'd'], 'a subset trades only its own places');
   for (const ids of [['a', 'b', 'c', 'd'], ['a', 'c'], ['a'], ['a', 'x'], ['a', 'a'], ['a', 'zz']]) assert.equal(orderSiblings(nodes, 'r', ids), nodes, ids.join());
 });
+
+test('History.remove takes one named entry out wherever it is: the middle of the undo stack, the redo stack, or nowhere', async () => {
+  const { History } = load('map-model.ts');
+  const e = label => ({ label, undo: async () => {}, redo: async () => {} });
+  const h = new History();
+  const [a, b, c, other] = ['a', 'b', 'c', 'x'].map(e);
+  h.push(a); h.push(b); h.push(c);
+  assert.equal(h.remove(b), true);
+  assert.equal(h.undo(), c);
+  assert.equal(h.undo(), a);
+  assert.equal(h.canUndo, false);
+  assert.equal(h.remove(c), true, 'in the redo stack');
+  assert.equal(h.redo(), a);
+  assert.equal(h.remove(other), false);
+  assert.equal(h.canRedo, false);
+});
+
+test('joinCardUndo: undo runs the cards newest first, skips the ones changed since and names them; redo goes oldest first; all changed is an error', async () => {
+  const { joinCardUndo, runCardUndo, reverseCardUndo } = load('map-model.ts');
+  const log = [], changed = new Set();
+  const item = name => ({ name, undo: async () => { if (changed.has(name)) throw new Error('changed'); log.push(`undo ${name}`); }, redo: async () => { if (changed.has(name)) throw new Error('changed'); log.push(`redo ${name}`); } });
+  const items = ['A', 'B', 'C'].map(item);
+  const entry = joinCardUndo(items, 'proofread');
+  assert.equal(entry.label, 'proofread');
+  changed.add('B');
+  await entry.undo();
+  assert.deepEqual(log, ['undo C', 'undo A']);
+  assert.deepEqual([...entry.skipped], ['B']);
+  log.length = 0; changed.clear();
+  await entry.redo();
+  assert.deepEqual(log, ['redo A', 'redo B', 'redo C']);
+  assert.deepEqual([...entry.skipped], []);
+  ['A', 'B', 'C'].forEach(name => changed.add(name));
+  await assert.rejects(entry.undo());
+  assert.deepEqual([...entry.skipped], ['C', 'B', 'A']);
+  await joinCardUndo([], 'none').undo();
+  changed.clear(); log.length = 0;
+  const reverse = reverseCardUndo(items[0]);
+  await reverse.undo(); await reverse.redo();
+  assert.deepEqual(log, ['redo A', 'undo A']);
+  const part = await runCardUndo(items);
+  assert.deepEqual([...part.done.map(x => x.name)], ['C', 'B', 'A']);
+});

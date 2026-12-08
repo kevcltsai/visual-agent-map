@@ -9,6 +9,14 @@ export const detailAiHash = (detail: string): string => `v1:${contentHash(detail
 export const readDetailAiHash = (value: unknown): string =>
   typeof value === "string" && /^v1:[0-9a-f]{14}$/.test(value) ? value : "";
 
+/** Frontmatter: the hash of the Summary as the AI last wrote it. One that does not match: the user changed the Summary since. */
+export const SUMMARY_AI_HASH_KEY = "summary-ai-hash";
+export const summaryAiHash = (summary: string): string => `v1:${contentHash(summary.replace(/\s+/g, " ").trim())}`;
+
+/** Who wrote a part of the note last; undefined: it has no hash (an older note). */
+export const writtenBy = (hash: string | undefined, now: string): "ai" | "user" | undefined =>
+  hash ? (hash === now ? "ai" : "user") : undefined;
+
 type DetailState = { detail: string; detailAiHash?: string };
 
 export const matchesAiHash = (note: DetailState): boolean => note.detailAiHash === detailAiHash(note.detail);

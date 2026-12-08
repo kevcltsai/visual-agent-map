@@ -682,6 +682,14 @@ export function detailedPreviewKept(current: string, hash: string, oldSummary: s
   return paragraphs.slice(0, matched).filter(paragraph => !imageOnly.test(paragraph.trim())).length >= 2;
 }
 
+const MARKUP = /[[\]<>`\n\\]|!$|:\/\/|www\.|(?:javascript|data|obsidian|file):/i;
+/** What of a preview paragraph is not plain words: its pictures and links, and the marks its lines begin with. */
+const markupOf = (text: string): string =>
+  JSON.stringify([
+    text.match(/!?\[[^\]\n]*\](?:\([^)\n]*\)|\])?|<[^>\n]*>|\w+:\/\/\S+/g),
+    text.split("\n").map(line => /^\s*(?:#+|>+|[-+*]\s|\d+[.)]\s|\||~{3,}|={3,})?/.exec(line)?.[0])
+  ]);
+
 /**
  * The preview after a proofread changed passages of the note: an auto-written preview that is more than the summary keeps its content (a
  * table, the text after it), and a passage that stands in it once takes the same change. Null: no such preview (the usual rule applies).
@@ -701,11 +709,18 @@ export function proofreadPreview(
   const image = /^(?:!\[[^\]\n]*\]\([^)\n]*\)|!\[\[[^\]\n]*\]\])$/;
   const auto = paragraphs.slice(0, matched);
   if (!auto.some(item => item !== old && !image.test(item.trim()))) return null;
-  const next = auto.map(item => (old && item === old ? normalizePreviewText(newSummary) : item));
+  const next = auto.map(item => (old && item === old ? normalizePreviewText(initialPreview(newSummary, "")) : item));
   for (const edit of edits) {
-    const at = next.flatMap((item, index) => (item.split(edit.old).length - 1 ? [index] : []));
-    if (at.length === 1 && next[at[0]].split(edit.old).length === 2 && !/\n\s*\n/.test(edit.new))
-      next[at[0]] = next[at[0]].split(edit.old).join(edit.new);
+    // Plain words only: no link, picture, tag, code or new line goes in or out, and none that is there is touched.
+    if (!edit.old || MARKUP.test(edit.old) || MARKUP.test(edit.new)) continue;
+    // The paragraph that is the summary already is the new one.
+    const at = next.flatMap((item, index) => (auto[index] !== old && item.includes(edit.old) ? [index] : []));
+    if (at.length !== 1 || next[at[0]].split(edit.old).length !== 2) continue;
+    const [head, tail] = next[at[0]].split(edit.old);
+    // Never a part of a longer number (200 in 1,200).
+    if ((/\d[.,]?$/.test(head) && /^\d/.test(edit.old)) || (/\d$/.test(edit.old) && /^[.,]?\d/.test(tail))) continue;
+    const after = `${head}${edit.new}${tail}`;
+    if (markupOf(after) === markupOf(next[at[0]])) next[at[0]] = after;
   }
   const text = next.join("\n\n");
   return { preview: [text, ...paragraphs.slice(matched)].join("\n\n"), hash: previewHash(text) };

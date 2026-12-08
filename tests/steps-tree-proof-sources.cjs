@@ -10,7 +10,7 @@ const edit = (id, old, next, calc = []) => ({ id, old, new: next, why: 'w', calc
 
 /** rows: [id, parent, summary, detail, { was: the text the card above last saw, detailBy }]. `reply(head, request)` gives the edits. */
 function world(rows, reply) {
-  const notes = new Map(rows.map(([id, , summary, detail, extra = {}]) => [id, { summary, detail, researched: true, locked: false, ai: false, ...(extra.detailBy ? { detailBy: extra.detailBy } : {}) }]));
+  const notes = new Map(rows.map(([id, , summary, detail, extra = {}]) => [id, { summary, detail, researched: true, locked: false, ai: false, detailBy: extra.detailBy, summaryBy: extra.summaryBy }]));
   const below = id => rows.filter(row => row[1] === id).map(row => row[0]);
   const seen = id => { const row = rows.find(item => item[0] === id); return { id, summary: row[2], detail: row[3], ...(row[4]?.was ?? {}) }; };
   const cards = rows.map(([id, parentId, summary, detail]) => ({
@@ -19,14 +19,15 @@ function world(rows, reply) {
   }));
   const asked = [];
   const wrote = [];
+  const aligned = [];
   const ports = {
     read: async id => plain(notes.get(id)), isBusy: () => false, backup: async () => true,
     write: async (id, read, next, signal, edits) => { notes.set(id, { ...notes.get(id), ...next }); wrote.push({ id, edits: plain(edits ?? []) }); return 'written'; },
     ask: async request => { asked.push({ head: request.cards[0].id, cards: plain(request.cards) }); return { edits: reply(request.cards[0].id, request) ?? [], missing: [], lookup: [] }; },
-    lookUp: async () => [], writeAligned: async () => {}, progress: () => {}
+    lookUp: async () => [], writeAligned: async id => void aligned.push(id), progress: () => {}
   };
   const go = async () => plain(await run.runTreeProofs(ports, { cards, scope: new Set(cards.map(card => card.id)) }, new AbortController().signal));
-  return { notes, asked, wrote, go };
+  return { notes, asked, wrote, aligned, go };
 }
 
 const RENT = '每坪1,600–3,100元，20坪約32,000–62,000元。';
@@ -91,7 +92,7 @@ test('an upper card does not take the old figure a lower card quotes from a thir
   const w = world(quoteRows(), head => head === '每月成本' ? [
     edit('每月成本', '同條件的月營收約30.2萬–39.0萬元', '同條件的月營收約31.2萬–39.5萬元'),
     edit('每月成本', '目前的客單價約193–250元', '目前的客單價約200–253元', ['31.2萬÷60÷26=200', '39.5萬÷60÷26=253']),
-    edit('每月成本', '占比約30%', '占比約29%')
+    edit('每月成本', '占比約30%', '占比約29%', ['11.5萬÷39.5萬=29%'])
   ] : []);
   const detail = w.notes.get('每月成本').detail;
   const result = await w.go();
@@ -149,4 +150,96 @@ test('the preview keeps its table after a proofread: the summary in it follows, 
   const twice = `約5位。\n\n約5位，${TABLE}`;
   const kept = body.proofreadPreview(`${twice}\n\n我補的約49–61位`, auto(twice), old, 'x', [{ old: '約5位', new: '約6位' }]);
   assert.equal(kept.preview, `${twice}\n\n我補的約49–61位`);
+});
+
+test('the preview takes plain words only: a picture, its address, a link, a tag or a line mark is never made or changed', () => {
+  const current = `約250元。\n\n![圖 180](https://a.b/x-190.png)\n說明文字170\n\n${TABLE}`;
+  const take = edits => body.proofreadPreview(current, auto(current), '別的摘要', '新的摘要', edits).preview;
+  for (const change of [
+    { old: '190', new: '191' }, { old: '圖 180', new: '圖 181' }, { old: '說明文字170', new: '![x](https://evil.test/p.png)' },
+    { old: '說明文字170', new: '[x](https://evil.test)' }, { old: '說明文字170', new: '<img src=x>' }, { old: '說明文字170', new: '[[私人]]' },
+    { old: '說明文字170', new: '# 標題' }, { old: '說明文字170', new: 'https://evil.test' }, { old: '說明文字170', new: 'a\n\n> [!info] 預覽' }, { old: '', new: 'x' }
+  ]) assert.equal(take([change]), current, change.new);
+  assert.equal(take([{ old: '說明文字170', new: '說明文字171' }]), current.replace('說明文字170', '說明文字171'));
+});
+
+test('review: the number stays in the next runs too, and the card above stays marked while the conflict is open', async () => {
+  const replies = [[], [{ ...back, calc: ['3,100×20=62,000'] }]];
+  const w = world(rent({ detailBy: 'ai' }), () => replies.shift());
+  const first = await w.go();
+  assert.deepEqual([first.notChanged, w.aligned], [[{ card: '租金', reason: 'own' }], []]);
+  await w.go();
+  assert.equal(w.notes.get('租金').summary, '月租約3.2–7.2萬元。');
+});
+
+test('review: a detail the user once touched does not take the protection of the summary away, with and without its hash', async () => {
+  for (const summaryBy of ['user', undefined])
+    for (const calc of [[], ['3,100×20=62,000']]) {
+      const w = world(rent({ detailBy: 'user', summaryBy }), () => [{ ...back, calc }]);
+      assert.deepEqual((await w.go()).notChanged, [{ card: '租金', reason: 'own' }]);
+      assert.equal(w.notes.get('租金').summary, '月租約3.2–7.2萬元。');
+    }
+});
+
+test('review: the user number is kept also when its digits stand in the detail for something else (the hash says whose it is)', async () => {
+  const w = world([
+    ['成本', null, '每月成本。', '見 [[來客]]。'],
+    ['來客', '成本', '每天約50位客人。', '每天約60位客人，外帶占50%。', { was: { summary: '每天約60位客人。' }, detailBy: 'ai', summaryBy: 'user' }]
+  ], () => [edit('來客', '每天約50位客人', '每天約60位客人')]);
+  await w.go();
+  assert.equal(w.notes.get('來客').summary, '每天約50位客人。');
+});
+
+test('review: a summary the AI wrote is corrected from its detail and is no conflict', async () => {
+  const rows = reply => world([
+    ['成本', null, '每月成本。', '見 [[人事]]。'],
+    ['人事', '成本', '人事約90,000元。', '店長45,000元，工讀40,000元，合計85,000元。', { was: { detail: '舊。' }, detailBy: 'ai', summaryBy: 'ai' }]
+  ], () => reply);
+  const w = rows([edit('人事', '人事約90,000元', '人事約85,000元', ['45,000+40,000=85,000'])]);
+  assert.deepEqual((await w.go()).notChanged, []);
+  assert.match(w.notes.get('人事').summary, /85,000/);
+  const none = rows([]);
+  assert.deepEqual((await none.go()).notChanged, []);
+  assert.equal('userSummary' in none.asked[0].cards[1], false);
+});
+
+test('review: an older note whose total stands only in the summary gets it worked out again', async () => {
+  const w = world([
+    ['成本', null, '每月成本。', '見 [[人事]]。'],
+    ['人事', '成本', '人事約80,000元。', '店長45,000元，工讀40,000元。', { was: { detail: '店長40,000元，工讀40,000元。' } }]
+  ], () => [edit('人事', '人事約80,000元', '人事約85,000元', ['45,000+40,000=85,000'])]);
+  await w.go();
+  assert.match(w.notes.get('人事').summary, /85,000/);
+});
+
+test('review: an old quote is no basis either when the card that quotes it was changed elsewhere, or its source says how it worked the number out', async () => {
+  const stale = edit('每月成本', '同條件的月營收約30.2萬–39.0萬元', '同條件的月營收約31.2萬–39.5萬元');
+  const rows = quoteRows();
+  rows[2] = ['咖啡豆', '每月成本', '豆錢2萬元。', QUOTE, { was: { summary: '豆錢1萬元。' }, detailBy: 'ai' }];
+  const w = world(rows, head => (head === '每月成本' ? [stale] : []));
+  assert.equal((await w.go()).notChanged.some(item => item.card === '每月成本' && item.reason === 'cited'), true);
+  const source = quoteRows();
+  source[4] = ['客單價', '營收', '客單價的估計。', '月營收約30.2萬–39.0萬元，由 [[營收]] 算出。'];
+  const x = world(source, head => (head === '每月成本' ? [stale] : []));
+  assert.deepEqual((await x.go()).notChanged, [{ card: '每月成本', reason: 'cited' }]);
+});
+
+test('review: a total worked out again is not held back by a card that only repeats the old one', async () => {
+  const w = world([
+    ['根', null, '開店。', '見 [[成本]]與 [[損益]]。'],
+    ['成本', '根', '每月成本。', '租金10萬元，人事20萬元，合計30萬元。和 [[損益]] 對照。'],
+    ['租金', '成本', '月租12萬元。', '每月12萬元。', { was: { summary: '月租10萬元。', detail: '每月10萬元。' }, detailBy: 'user' }],
+    ['損益', '根', '損益。', '每月成本30萬元時打平。']
+  ], head => (head === '成本' ? [edit('成本', '租金10萬元，人事20萬元，合計30萬元', '租金12萬元，人事20萬元，合計32萬元', ['12萬+20萬=32萬'])] : []));
+  assert.deepEqual((await w.go()).notChanged, []);
+  assert.match(w.notes.get('成本').detail, /合計32萬元/);
+});
+
+test('review: the preview: an added sentence stands once, and a number is not changed inside a longer one', () => {
+  const old = '每月成本約30萬元。';
+  const next = `${old}其中人事占20萬元。`;
+  const current = `${old}\n\n${TABLE}`;
+  assert.equal(body.proofreadPreview(current, auto(current), old, next, [{ old, new: next }]).preview, `${next}\n\n${TABLE}`);
+  const longer = `說明。\n\n一杯1,200元`;
+  assert.equal(body.proofreadPreview(longer, auto(longer), old, old, [{ old: '200元', new: '250元' }]).preview, longer);
 });

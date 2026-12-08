@@ -14,11 +14,12 @@ import {
 } from "../../core/steps/tree-proof/step";
 import { syncCharts } from "../../core/steps/tree-proof/chart-sync";
 import {
-  changesNumber,
   dropsOwnNumber,
   leavesCited,
   linkedNames,
-  ownNumbers
+  ownNumbers,
+  restsOn,
+  sentenceOf
 } from "../../core/steps/tree-proof/guards";
 import { alignmentOf, changedCards, families, ownEntry, topCards, type Family, type TreeCard } from "./tree-changes";
 
@@ -33,6 +34,8 @@ export interface ProofRead extends NoteText {
   ai: boolean;
   /** Whether the Detail is as the AI last wrote it or the user changed it since; absent: not known (an older note). */
   detailBy?: "ai" | "user";
+  /** The same of the Summary. */
+  summaryBy?: "ai" | "user";
 }
 
 export interface TreeProofPorts {
@@ -141,18 +144,24 @@ export async function runTreeProofs(
   /** The cards changed before this run (what the run itself writes is not the user's), as they were. */
   const changedBefore = changedCards(options.cards);
   const before = new Map(options.cards.map(card => [card.id, { summary: card.summary, detail: card.detail }]));
-  /** The cards whose summary holds a number of the user's: changed, and the Detail is not known to be the user's. */
-  const userSummaries = new Set<string>();
-  /** The researched cards that `text` links to or, with `named`, names by their title. */
-  const citedIn = (text: string, named = ""): string[] => {
-    const names = linkedNames(text);
+  /** The cards whose summary is the user's: `true` when its hash says so, `false` when it only looks so (an older note with no hash). */
+  const userSummaries = new Map<string, boolean>();
+  const unique = (title: string): boolean => options.cards.filter(card => card.title === title).length === 1;
+  /** The researched cards that `text` links to; with `named`, also the ones it names by their title (the longest name counts). */
+  const citedIn = (text: string, named = false): string[] => {
+    const links = linkedNames(text);
+    const titles = options.cards
+      .map(card => card.title)
+      .filter(title => named && title.length > 1 && text.includes(title));
     return options.cards
       .filter(
         card =>
           card.researched &&
-          (names.has(card.title) ||
-            (!!card.file && names.has(card.file)) ||
-            (card.title.length > 1 && named.includes(card.title)))
+          (links.has(card.file ?? card.title) ||
+            (unique(card.title) &&
+              (links.has(card.title) ||
+                (titles.includes(card.title) &&
+                  !titles.some(title => title !== card.title && title.includes(card.title))))))
       )
       .map(card => card.id);
   };
@@ -189,7 +198,7 @@ export async function runTreeProofs(
     headBefore?: NoteText;
   }
 
-  async function part(head: string, members: Part, seen: Seen): Promise<Outcome> {
+  async function part(head: string, members: Part, seen: Seen, quotes = true): Promise<Outcome> {
     if (members.some(member => ports.isBusy(member.id))) return "busy";
     const reads = new Map<string, ProofRead>();
     for (const member of members) {
@@ -218,9 +227,12 @@ export async function runTreeProofs(
       });
     }
     const changed = changedCards(stateCards());
-    for (const [id, read] of reads)
-      if (changedBefore.has(id) && read.detailBy !== "user" && !writes.has(id) && ownNumbers(read).length)
-        userSummaries.add(id);
+    for (const [id, read] of reads) {
+      if (writes.has(id) || userSummaries.has(id) || read.summaryBy === "ai") continue;
+      if (read.summaryBy === "user") userSummaries.set(id, true);
+      else if (changedBefore.has(id) && ownNumbers(read).length) userSummaries.set(id, false);
+      before.set(id, { summary: read.summary, detail: read.detail });
+    }
     const cards = inPart.map(member => {
       const read = reads.get(member.id) as ProofRead;
       const card = byId.get(member.id) as ProofCard;
@@ -233,13 +245,15 @@ export async function runTreeProofs(
         changed: changed.has(member.id),
         locked: read.locked,
         readonly: member.readonly || read.ai,
-        ...(userSummaries.has(member.id) && read.detailBy === "ai" ? { userSummary: true } : {})
+        ...(userSummaries.has(member.id) && read.detailBy === "ai" && ownNumbers(read).length
+          ? { userSummary: true }
+          : {})
       };
     });
     // The cards the family quotes from, as they are now: a number copied from an older version of them is no basis.
     const cited = new Set([...reads.values()].flatMap(read => citedIn(`${read.summary}\n${read.detail}`)));
     const quoted = [...cited]
-      .filter(id => !members.some(member => member.id === id))
+      .filter(id => quotes && !members.some(member => member.id === id))
       .map(id => ({
         id,
         title: (byId.get(id) as ProofCard).title,
@@ -271,7 +285,8 @@ export async function runTreeProofs(
     } catch (error) {
       if (signal.aborted) return "stopped";
       if (!isOverBudget(error)) return "failed";
-      // Too long: the lower cards in halves, each with the head.
+      // Too long: without the cited cards, then the lower cards in halves, each with the head.
+      if (quoted.length) return part(head, members, seen, false);
       const below = members.slice(1);
       if (below.length < 2) return "too long";
       const middle = Math.ceil(below.length / 2);
@@ -320,10 +335,11 @@ export async function runTreeProofs(
       const trusted = cards
         .filter(card => card.id !== id && changedBefore.has(card.id))
         .map(card => reads.get(card.id) as ProofRead);
+      // Only the card the number is cited from: linked or named in the same sentence.
       const leaves = (edit: { old: string; new: string }): boolean =>
         leavesCited(
           edit,
-          citedIn(`${read.summary}\n${read.detail}`, edit.old)
+          citedIn(sentenceOf(read, edit.old), true)
             .filter(card => card !== id)
             .map(card => ({
               ...(texts.get(card) as NoteText),
@@ -331,17 +347,16 @@ export async function runTreeProofs(
             })),
           trusted
         );
-      // One number that leaves its source: the other numbers of the reply for this card rest on the same wrong basis.
-      const astray = edits.some(leaves);
+      const astray = restsOn(edits, edits.filter(leaves));
       let note: NoteText = { summary: read.summary, detail: read.detail };
       const applied: Array<{ before: string; after: string; why: string; answer: boolean }> = [];
       for (const edit of edits) {
-        const reason =
-          astray && changesNumber(edit)
-            ? "cited"
-            : userSummaries.has(id) && dropsOwnNumber(before.get(id) as NoteText, note, edit)
-              ? "own"
-              : undefined;
+        const reason = astray.includes(edit)
+          ? "cited"
+          : userSummaries.has(id) &&
+              dropsOwnNumber(before.get(id) as NoteText, note, edit, userSummaries.get(id) as boolean)
+            ? "own"
+            : undefined;
         if (reason) {
           notChanged(id, reason);
           outcome = "unaligned";
@@ -416,6 +431,14 @@ export async function runTreeProofs(
       const card = byId.get(id) as ProofCard;
       if (card.kind === "question" && card.parentId === null && applied.some(item => item.answer))
         named(result.answerChanged, id);
+    }
+    // The summary keeps the user's number; where the Detail did not follow, the user is told and the card stays marked.
+    for (const { id } of cards) {
+      if (!userSummaries.has(id) || !changedBefore.has(id)) continue;
+      const mine = ownNumbers(before.get(id) as NoteText);
+      if (!ownNumbers(texts.get(id) as NoteText).some(value => mine.includes(value))) continue;
+      if (!result.notChanged.some(item => item.card === id && item.reason === "own")) notChanged(id, "own");
+      outcome = "unaligned";
     }
     return outcome;
   }
@@ -496,15 +519,6 @@ export async function runTreeProofs(
         .map(([head]) => head)
     );
     if (behind.size) await waves(families(options.cards, behind), new Map());
-  }
-  // The summary keeps the user's number; where the Detail could not follow, the user is told.
-  for (const id of userSummaries) {
-    const mine = ownNumbers(before.get(id) as NoteText);
-    if (
-      ownNumbers(texts.get(id) as NoteText).some(value => mine.includes(value)) &&
-      !result.notChanged.some(item => item.card === id && item.reason === "own")
-    )
-      notChanged(id, "own");
   }
   result.stopped = signal.aborted;
   return result;

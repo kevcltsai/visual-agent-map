@@ -468,7 +468,7 @@ import {
 } from "../../repository";
 import { canonicalDetail, visualReferencesMarkdown } from "../../ai/result-utils";
 import { guardInlineHtmlLinks } from "../../ai/markdown-blocks";
-import { matchesAiHash, plannedUpdateMode } from "../../core/detail-ai-hash";
+import { detailAiHash, plannedUpdateMode, summaryAiHash, writtenBy } from "../../core/detail-ai-hash";
 import { dedupeImageEmbeds, imageKeysIn } from "../../core/image-keys";
 import type { DetailTemplate } from "../../ai/detail-templates";
 import { emptyNoteStyleStore, type NoteStyleStore, type RunStyle } from "../../ai/note-style-store";
@@ -967,6 +967,7 @@ const PROOF_UNDO_FIELDS: (keyof Note)[] = [
   "summary",
   "detail",
   "detailAiHash",
+  "summaryAiHash",
   "previewSection",
   "previewInitialized",
   "previewAutoHash",
@@ -24222,7 +24223,8 @@ export class VisualAgentMapView extends ItemView {
               researched: note.status !== "idea" && note.status !== "error",
               locked: note.aiLocked === true,
               ai: isAiCard(note),
-              ...(note.detailAiHash ? { detailBy: matchesAiHash(note) ? ("ai" as const) : ("user" as const) } : {})
+              detailBy: writtenBy(note.detailAiHash, detailAiHash(note.detail)),
+              summaryBy: writtenBy(note.summaryAiHash, summaryAiHash(note.summary))
             };
           } catch {
             return null;
@@ -26836,6 +26838,7 @@ export class VisualAgentMapView extends ItemView {
             "previewInitialized",
             "previewAutoHash",
             "detailAiHash",
+            "summaryAiHash",
             "status",
             "lastError",
             "detailFormatIssues",
@@ -35149,6 +35152,7 @@ export class VisualAgentMapView extends ItemView {
             "previewInitialized",
             "previewAutoHash",
             "detailAiHash",
+            "summaryAiHash",
             "status",
             "lastError",
             "researchMode",
@@ -35179,7 +35183,7 @@ export class VisualAgentMapView extends ItemView {
       path,
       before,
       after,
-      ["summary", "detail", "detailAiHash", "previewSection", "previewInitialized", "previewAutoHash"],
+      ["summary", "detail", "detailAiHash", "summaryAiHash", "previewSection", "previewInitialized", "previewAutoHash"],
       t("ui.proof_fix")
     );
   }

@@ -127,6 +127,8 @@ import { resolveTaskModel, type ModelChoice } from "./ai/model-resolution";
 import { standardTemplate, type DetailTemplate } from "./ai/detail-templates";
 import {
   DETAIL_AI_HASH_KEY,
+  SUMMARY_AI_HASH_KEY,
+  summaryAiHash,
   detailAiHash,
   isPureAiDetail,
   matchesAiHash,
@@ -1005,6 +1007,7 @@ export class Repository {
       previewInitialized: fm["preview-initialized"] === true,
       previewAutoHash: readPreviewAutoHash(fm["preview-auto-hash"]),
       detailAiHash: readDetailAiHash(fm[DETAIL_AI_HASH_KEY]),
+      summaryAiHash: readDetailAiHash(fm[SUMMARY_AI_HASH_KEY]),
       ...readAlignedTo(fm[ALIGNED_TO_KEY]),
       ...(fm[RESEARCH_OVERVIEW_KEY] === true ? { researchOverview: true } : {}),
       model,
@@ -1466,6 +1469,17 @@ export class Repository {
       patch.alignedTo.length ? (fm[ALIGNED_TO_KEY] = patch.alignedTo) : delete fm[ALIGNED_TO_KEY];
     if (patch.researchOverview !== undefined)
       patch.researchOverview ? (fm[RESEARCH_OVERVIEW_KEY] = true) : delete fm[RESEARCH_OVERVIEW_KEY];
+    if (patch.summaryAiHash !== undefined)
+      patch.summaryAiHash ? (fm[SUMMARY_AI_HASH_KEY] = patch.summaryAiHash) : delete fm[SUMMARY_AI_HASH_KEY];
+    if (patch.aiDetail && patch.summary !== undefined) {
+      // A program step on a Summary the user changed leaves it the user's.
+      const summaryOf = (raw: string): string => section(this.readableNote(raw).content, "Current Summary");
+      if (
+        patch.aiDetail !== "follow-up" ||
+        readDetailAiHash(fm[SUMMARY_AI_HASH_KEY]) === summaryAiHash(summaryOf(content))
+      )
+        fm[SUMMARY_AI_HASH_KEY] = summaryAiHash(summaryOf(file()));
+    }
     if (patch.aiDetail && patch.detail !== undefined) {
       const detailOf = (raw: string): string => detailWithOpenItems(this.readableNote(raw).content);
       const before = { detail: detailOf(content), detailAiHash: readDetailAiHash(fm[DETAIL_AI_HASH_KEY]) };

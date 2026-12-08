@@ -63,6 +63,23 @@ test('a changed summary keeps the table of the automatic preview and corrects th
   assert.match(changes[0].before.previewSection, /36萬 a month/);
 });
 
+test('the summary keeps a hash of what the AI wrote: a program step follows it, a change of the user breaks it and stays the user\'s', async () => {
+  const s = await setup();
+  const hash = load('core/detail-ai-hash.ts');
+  const by = async () => { const note = await s.repo.readNote(s.node.path); return hash.writtenBy(note.summaryAiHash, hash.summaryAiHash(note.summary)); };
+  assert.equal(await by(), undefined, 'an older note');
+  await s.repo.updateNote(s.node.path, { summary: 'It is 48萬.', detail: DETAIL, aiDetail: 'result' });
+  assert.equal(await by(), 'ai');
+  await s.write({ summary: 'It is 50萬.', detail: DETAIL });
+  assert.equal(await by(), 'ai');
+  await s.repo.updateNote(s.node.path, { summary: 'It is 70萬.' });
+  assert.equal(await by(), 'user');
+  await s.write({ summary: 'It is 70萬 a month.', detail: DETAIL });
+  assert.equal(await by(), 'user');
+  await s.repo.updateNote(s.node.path, { summary: 'It is 60萬.', detail: DETAIL, aiDetail: 'rewrite' });
+  assert.equal(await by(), 'ai');
+});
+
 test('refused: the user changed the card since it was read, it is locked, a run is on it, or it is gone', async () => {
   let s = await setup();
   const read = await s.read();

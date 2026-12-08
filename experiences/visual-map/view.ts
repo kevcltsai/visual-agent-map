@@ -25648,7 +25648,8 @@ export class VisualAgentMapView extends ItemView {
         // Children still being researched write back after this read and would fail the sources check: wait for them.
         await this.plugin.topicRuns.whenIdle(
           read.map(child => child.path),
-          options?.signal
+          options?.signal,
+          node.path
         );
         childSources = await readSources(true);
         const sourceSnapshot = documentsSnapshot(childSources.documents);

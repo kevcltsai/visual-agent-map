@@ -748,20 +748,36 @@ export class TopicRuns {
    * Resolves once none of the topics has a run or a background chart step in flight (or `signal` aborts). A run that
    * reads other topics as its sources calls this first: a child's research writing back during the read-to-save
    * window would otherwise look like an edit and fail the sources check, though the user touched nothing.
+   * `waiter` is the topic of the run that waits: a topic that itself waits for it (they cite each other) is not waited
+   * for, or neither would ever start. That one writes only after the waiter is done.
    */
-  async whenIdle(paths: readonly string[], signal?: AbortSignal): Promise<void> {
-    const busy = (): boolean => paths.some(path => this.running.has(path) || this.charts.has(path));
-    while (busy() && !signal?.aborted && !this.disposed) {
-      await new Promise<void>(resolve => {
-        const wake = (): void => {
-          this.idleWaiters.delete(wake);
-          signal?.removeEventListener("abort", wake);
-          resolve();
-        };
-        this.idleWaiters.add(wake);
-        signal?.addEventListener("abort", wake, { once: true });
-      });
+  async whenIdle(paths: readonly string[], signal?: AbortSignal, waiter?: string): Promise<void> {
+    const runs = (): string[] =>
+      paths.filter(path => this.running.has(path) && !(waiter && this.waitsFor(path, waiter)));
+    const charts = (): boolean => paths.some(path => this.charts.has(path));
+    try {
+      for (let left = runs(); (left.length || charts()) && !signal?.aborted && !this.disposed; left = runs()) {
+        // Runs only: a chart step waits for nothing, so it cannot be part of a circle.
+        if (waiter) this.waitingFor.set(waiter, left);
+        await new Promise<void>(resolve => {
+          const wake = (): void => {
+            this.idleWaiters.delete(wake);
+            signal?.removeEventListener("abort", wake);
+            resolve();
+          };
+          this.idleWaiters.add(wake);
+          signal?.addEventListener("abort", wake, { once: true });
+        });
+      }
+    } finally {
+      if (waiter) this.waitingFor.delete(waiter);
     }
+  }
+
+  /** The topics each waiting run still waits for. Never a circle: {@link whenIdle} leaves out a topic that waits for the waiter. */
+  private readonly waitingFor = new Map<string, readonly string[]>();
+  private waitsFor(path: string, target: string): boolean {
+    return (this.waitingFor.get(path) ?? []).some(next => next === target || this.waitsFor(next, target));
   }
 
   /**

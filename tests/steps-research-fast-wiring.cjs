@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const waits = [], realSetTimeout = global.setTimeout;
 global.setTimeout = (run, ms, ...rest) => { if (ms !== 60_000 && ms !== 120_000) return realSetTimeout(run, ms, ...rest); waits.push(ms); return realSetTimeout(run, 0, ...rest); };
 const { load } = require('./support.cjs');
-const { harness, raHarness, raFinished, goodPlan, allIds, startRaw, poll: until, settled, found, figures, answer, fast } = require('./support-research-plan.cjs');
+const { harness, raHarness, raFinished, goodPlan, allIds, startRaw, poll: until, settled, gates, found, figures, answer, fast } = require('./support-research-plan.cjs');
 
 const backups = h => [...h.contents].filter(([path]) => /Backup/i.test(path));
 const steps = h => h.order.filter(item => !item.startsWith('plan'));
@@ -329,4 +329,43 @@ test('a parent that cites a card of the batch it does not wait for takes the pre
     assert.deepEqual(parts('Kid3').map(item => !!item.lookup), [!both], 'the other parent only when it cites too');
     assert.equal(h.state().succeeded, 6);
   }
+});
+
+test('present order: parents that cite each other, one of them also a slow card, do not wait for each other for ever', async () => {
+  const slow = gates();
+  const h = await harness({ children: 5, plan: goodPlan, ask: async (entry, signal) => { if (entry.title === 'Kid5') await slow.wait('Kid5', signal); return answer(entry); } });
+  const [kid1, kid2, kid3, kid4, kid5] = h.kids;
+  // Root > Kid1 > Kid2 and Root > Kid3 > Kid4; Kid1 cites Kid3 and Kid5, Kid3 cites Kid1.
+  kid2.parentId = kid1.id; kid4.parentId = kid3.id;
+  h.view.map.topicRelations = [[kid1, kid3], [kid1, kid5], [kid3, kid1]].map(([from, to], i) => ({ id: `r${i}`, kind: 'derives_from', from: from.id, to: to.id }));
+  const asked = title => h.asks.some(item => item.title === title);
+  h.select(allIds(h));
+  const run = startRaw(h);
+  try {
+    await until(() => slow.hit.length === 1 && h.host.running.has(kid1.path) && h.host.running.has(kid3.path));
+    await settled();
+    assert.equal(asked('Kid1'), false, 'a parent still waits for the cards it cites');
+    slow.open('Kid5');
+    await until(() => h.state()?.status && h.state().status !== 'running', 'the batch ends');
+  } finally { slow.open(); h.host.expansionCoordinator.stop('multi-research:' + h.view.path); await run; }
+  assert.equal(h.state().succeeded, 6);
+  for (const title of ['Kid1', 'Kid3']) assert.equal(h.asks.filter(item => item.title === title).length, 1, title);
+});
+
+test('whenIdle over a circle of three with a chart step and a slow card: only the last one goes on, the others after it', async () => {
+  const runs = (await harness()).host.topicRuns, went = [];
+  const handles = Object.fromEntries(['a', 'b', 'c', 'slow'].map(path => [path, runs.begin(path, 'integrateChildren')]));
+  const wait = (path, ...paths) => runs.whenIdle(paths, undefined, path).then(() => went.push(path));
+  runs.charts.set('a', new AbortController());
+  const all = [wait('a', 'b'), wait('b', 'c'), wait('c', 'a', 'slow')];
+  await settled();
+  assert.deepEqual(went, []);
+  handles.slow.release(); await settled();
+  assert.deepEqual(went, [], 'the chart step of a cited card is still waited for');
+  runs.charts.delete('a'); runs.wakeIdleWaiters(); await settled();
+  assert.deepEqual(went, ['c']);
+  handles.c.release(); await settled();
+  assert.deepEqual(went, ['c', 'b']);
+  handles.b.release(); await Promise.all(all);
+  assert.deepEqual(went, ['c', 'b', 'a']);
 });

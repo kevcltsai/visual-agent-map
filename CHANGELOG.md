@@ -7,6 +7,7 @@
 - The hover preview now holds a more detailed conclusion written together with the research, synthesis or merge; existing cards change at their next run, and previews you edited are kept.
 - The hover preview comes back after you click a card, and still shows when the map is narrow beside an open note.
 - Researching 2 to 12 related cards together is much faster: they are looked up and written at the same time, share one set of figures, and are checked against each other at the end.
+- Researching cards together no longer hangs when two parent topics cite each other.
 
 ## [0.37.2] - 2026-12-05
 

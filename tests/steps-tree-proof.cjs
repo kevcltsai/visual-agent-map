@@ -269,3 +269,10 @@ test('what stands around the passage counts: half calculations, the next footnot
   assert.equal(reason('前==重點==後面。', '前==重點', '==前重點'), 'refused', 'half a highlight');
   assert.equal(reason('前==重點==後面。', '==重點==後', '==要點==後'), undefined);
 });
+
+test('a question tree: the input of the card the user changed stays, and what follows from it is worked out again', () => {
+  const zh = proof.treeProofStep.render({ ...request, language: 'zh' });
+  assert.match(zh, /前提照 changed 的卡，改其他卡，不要改回去/);
+  assert.match(zh, /重算結果，包括 changed 的卡自己的合計與結論/);
+  assert.match(proof.treeProofStep.render({ ...request, language: 'en' }), /take the input of the changed card and correct the other card, never the other way round/);
+});

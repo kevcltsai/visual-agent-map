@@ -4318,7 +4318,21 @@ export const en = {
   "ui.tree_proof_missing_0_1": "\"{0}\" mentions \"{1}\", but no card below covers it. To see it in detail, add a card yourself.",
   "ui.tree_proof_undone": "All undone.",
   "ui.tree_proof_undone_kept_0": "Undone. These cards were changed since, so they stay: {0}",
-  "ui.tree_proof_undo_failed": "The undo did not work."
+  "ui.tree_proof_undo_failed": "The undo did not work.",
+  "ui.tree_proof_all": "Proofread all",
+  "ui.tree_proof_all_0": "Proofread all {0}",
+  "ui.tree_proof_more": "More tree actions",
+  "ui.tree_proof_running": "Proofreading  Stop",
+  "ui.tree_proof_running_0_1": "Proofreading {0}/{1}  Stop",
+  "ui.tree_proof_pick_title": "Proofread all: which trees",
+  "ui.tree_proof_pick_start": "Start proofreading",
+  "ui.tree_proof_already_running": "Proofread all is already running on this map.",
+  "ui.tree_proof_blocked_by_research": "Research all is running on this map. Stop it or wait until it is done.",
+  "ui.research_all_blocked_by_proof": "Proofread all is running on this map. Stop it or wait until it is done.",
+  "ui.tree_proof_tag_checking": "Proofreading",
+  "ui.tree_proof_tag_checked": "Proofread",
+  "ui.tree_proof_tag_outdated": "May be out of date",
+  "ui.research_all_use_proof": "Every card of these trees is already researched. Use \"Proofread all\" to check them against each other."
 } as const;
 
 export type TranslationKey = keyof typeof en;

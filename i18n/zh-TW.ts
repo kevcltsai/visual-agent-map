@@ -4050,5 +4050,19 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.tree_proof_missing_0_1": "「{0}」提到「{1}」，下面沒有卡在講。想詳細看，可以自己加一張卡。",
   "ui.tree_proof_undone": "已全部復原。",
   "ui.tree_proof_undone_kept_0": "已復原。這些卡之後又改過，所以保留：{0}",
-  "ui.tree_proof_undo_failed": "復原沒有成功。"
+  "ui.tree_proof_undo_failed": "復原沒有成功。",
+  "ui.tree_proof_all": "全部校對",
+  "ui.tree_proof_all_0": "全部校對 {0}",
+  "ui.tree_proof_more": "更多樹的操作",
+  "ui.tree_proof_running": "校對中　停止",
+  "ui.tree_proof_running_0_1": "校對中 {0}／{1}　停止",
+  "ui.tree_proof_pick_title": "全部校對：要校對哪幾棵樹",
+  "ui.tree_proof_pick_start": "開始校對",
+  "ui.tree_proof_already_running": "這張圖已經在全部校對了。",
+  "ui.tree_proof_blocked_by_research": "這張圖正在全部研究。請先停止，或等它做完。",
+  "ui.research_all_blocked_by_proof": "這張圖正在全部校對。請先停止，或等它做完。",
+  "ui.tree_proof_tag_checking": "校對中",
+  "ui.tree_proof_tag_checked": "已校對",
+  "ui.tree_proof_tag_outdated": "可能過時",
+  "ui.research_all_use_proof": "這些樹的卡片都已經研究過了。要讓上下對齊，請用「全部校對」。"
 };

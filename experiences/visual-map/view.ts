@@ -355,6 +355,10 @@ import {
   setTopicRelations,
   supersededAimNodeIds,
   treeKindOf,
+  joinCardUndo,
+  reverseCardUndo,
+  runCardUndo,
+  type CardUndoItem,
   type TopicRelation,
   type TopicRelationKind,
   visibleNodes
@@ -848,6 +852,8 @@ import { aiModeOptions, type AiModeOptions } from "./ai-mode";
 import { AiCardPopover, type AiCardPopoverValues } from "./ai-card-popover";
 import { openStylePopover, type StylePopover, type StylePopoverState } from "./style-popover";
 import { openTreePicker, pickedFirst, pickableTrees, type TreePicker } from "./tree-picker";
+import { openTreeProofPanel, type TreeProofPanel } from "./tree-proof-panel";
+import { runTreeProofs, type ProofCard, type TreeProofResult } from "./tree-proof-run";
 import {
   openBatchColorPopover,
   openBatchSizePopover,
@@ -934,6 +940,23 @@ interface CrossCut {
   join: (tx: Transaction) => void;
   finish: (entry: TransactionEntry) => Promise<void>;
 }
+/** The words of the tags 全部校對 puts on the cards (答案已改變 is the result panel's own string). */
+const PROOF_TAGS = {
+  checking: "ui.tree_proof_tag_checking",
+  checked: "ui.tree_proof_tag_checked",
+  answer: "ui.tree_proof_answer_changed",
+  outdated: "ui.tree_proof_tag_outdated"
+} as const;
+/** What a card's undo takes back after 全部校對: the text and the preview that follows it, and what the card saw. */
+const PROOF_UNDO_FIELDS: (keyof Note)[] = [
+  "summary",
+  "detail",
+  "detailAiHash",
+  "previewSection",
+  "previewInitialized",
+  "previewAutoHash",
+  "alignedTo"
+];
 interface Action {
   undo: (scope?: Repository) => Promise<void>;
   redo: (scope?: Repository) => Promise<void>;
@@ -4449,6 +4472,7 @@ export class VisualAgentMapView extends ItemView {
     this.closeMapSearch(false);
     this.exitPresentation(false);
     this.stopResearchAll();
+    this.leaveTreeProof();
     this.stopPlanning();
     this.clickPan?.stop();
     this.branchFocus = null;
@@ -4890,6 +4914,7 @@ export class VisualAgentMapView extends ItemView {
       if (this.path) void this.plugin.bookPipelineRuns?.stop(this.path);
       // 全部研究 and a plan still being made stop with it.
       this.stopResearchAll();
+      this.leaveTreeProof();
       this.stopPlanning();
       this.closeMapSearch(false);
       this.exitPresentation(false);
@@ -8113,16 +8138,32 @@ export class VisualAgentMapView extends ItemView {
    */
   private renderResearchAllButton(parent: HTMLElement): void {
     if (!this.map) return;
-    const running = this.researchAllRuns.isRunning(this.researchAllKey());
+    const proofing = this.proofRuns.isRunning(this.treeProofKey());
+    const running = proofing || this.researchAllRuns.isRunning(this.researchAllKey());
     const button = parent.createEl("button", { cls: "vam-research-all vam-header-wide", attr: { type: "button" } });
-    const label = t(running ? "ui.research_all_stop" : "ui.research_all");
+    // While 全部校對 runs this key is its progress, and a press stops it.
+    const label = proofing
+      ? this.proof?.total
+        ? t("ui.tree_proof_running_0_1", this.proof.done, this.proof.total)
+        : t("ui.tree_proof_running")
+      : t(running ? "ui.research_all_stop" : "ui.research_all");
     setIcon(button.createSpan("vam-run-all-icon"), running ? "square" : "flask-conical");
     // The word hides in a pane under 900px (only the icon stays, the toolbar keeps one row); the name stays for the tooltip.
     button.createSpan({ cls: "vam-research-all-label", text: label });
     button.setAttr("aria-label", label);
     button.setAttr("title", label);
     if (running) button.addClass("is-running");
+    if (!running && this.zonesAllowed()) {
+      // The arrow beside it opens 全部校對 (with the number of cards the user changed).
+      const more = this.iconButton(parent, "chevron-down", t("ui.tree_proof_more"), event => this.openTreeProofMenu(event, more));
+      more.addClass("vam-research-all-more");
+      more.addClass("vam-header-wide");
+    }
     button.addEventListener("click", () => {
+      if (this.proofRuns.isRunning(this.treeProofKey())) {
+        this.stopTreeProof();
+        return;
+      }
       // Looked at again on the press: the run may have ended since the header was drawn.
       if (researchAllMenu(this.researchAllRuns.isRunning(this.researchAllKey()))[0]?.kind === "stop") {
         this.stopResearchAll();
@@ -8131,17 +8172,22 @@ export class VisualAgentMapView extends ItemView {
       this.pressResearchAll(button);
     });
   }
-  /** 全部研究 pressed: one tree (or none to choose from) starts at once; two or more open the picker under `anchor`. */
-  private pressResearchAll(anchor: HTMLElement): void {
-    if (!this.map) return;
+  /**
+   * 全部研究 pressed: one tree (or none to choose from) starts at once; two or more open the picker under `anchor`. `proof`: the same
+   * steps for 全部校對 (it is not offered where the trees get no areas).
+   */
+  private pressResearchAll(anchor: HTMLElement, proof = false): void {
+    if (!this.map || (proof && (!this.zonesAllowed() || this.treeProofBlocked()))) return;
     this.treePicker?.pop.close();
     const trees = pickableTrees(
       this.subtreePlanNodes(),
       id => this.isQuestionRootId(id),
       id => this.isFinalQuestionId(id)
     );
+    const start = (roots?: readonly string[]): void =>
+      void (proof ? this.startTreeProof(roots) : this.startResearchAll(roots));
     if (trees.length < 2) {
-      void this.startResearchAll();
+      start();
       return;
     }
     const host = this.contentEl.querySelector?.<HTMLElement>(".vam-canvas-overlay") ?? this.contentEl;
@@ -8153,11 +8199,11 @@ export class VisualAgentMapView extends ItemView {
       multiSelected.size ? multiSelected : selected ? [selected] : []
     );
     const pop = openTreePicker(host, anchor, {
-      title: t("ui.research_all_pick_title"),
-      buttonText: t("ui.research_all_pick_start"),
+      title: t(proof ? "ui.tree_proof_pick_title" : "ui.research_all_pick_title"),
+      buttonText: t(proof ? "ui.tree_proof_pick_start" : "ui.research_all_pick_start"),
       trees,
       picked,
-      onStart: roots => void this.startResearchAll(roots),
+      onStart: roots => start(roots),
       onPick: roots => {
         if (this.treePicker?.pop !== pop) return;
         this.treePicker = { mapId, pop, picked: new Set(roots) };
@@ -8189,7 +8235,7 @@ export class VisualAgentMapView extends ItemView {
   private researchAllButtons(): HTMLElement[] {
     const found: HTMLElement[] = [];
     this.contentEl
-      .querySelectorAll?.<HTMLElement>(".vam-research-all, .vam-map-actions-button")
+      .querySelectorAll?.<HTMLElement>(".vam-research-all, .vam-research-all-more, .vam-map-actions-button")
       .forEach(el => found.push(el));
     return found;
   }
@@ -8208,6 +8254,7 @@ export class VisualAgentMapView extends ItemView {
   }
   /** Before a repaint: takes the picker out of the page; returns the control inside it that held the focus. */
   private detachTreePicker(): HTMLElement | null {
+    this.proof?.panel?.el.remove();
     const open = this.treePicker;
     if (!open) return null;
     const active = this.contentEl?.ownerDocument?.activeElement ?? null;
@@ -8218,6 +8265,8 @@ export class VisualAgentMapView extends ItemView {
   /** After a repaint: puts the picker back under its button, or closes it when the map changed. */
   private remountTreePicker(held: HTMLElement | null): void {
     const open = this.treePicker;
+    const panel = this.proof?.panel;
+    if (panel) this.contentEl?.querySelector?.<HTMLElement>(".vam-canvas-overlay")?.appendChild(panel.el);
     if (!open) return;
     const overlay = this.contentEl?.querySelector?.<HTMLElement>(".vam-canvas-overlay");
     if (!this.map || this.map.id !== open.mapId || !overlay) {
@@ -15360,6 +15409,17 @@ export class VisualAgentMapView extends ItemView {
     });
   }
   private recordNoteWrite(path: string, before: Note, after: Note, fields: (keyof Note)[], label: string): void {
+    this.history.push(this.noteUndoStep(path, before, after, fields, label));
+    this.updateHistoryButtons();
+  }
+  /** The undo and redo of one note write (the fields that changed), not pushed: a run may collect them into one step. */
+  private noteUndoStep(
+    path: string,
+    before: Note,
+    after: Note,
+    fields: (keyof Note)[],
+    label: string
+  ): Action & { label: string } {
     const oldValues: NotePatch = {},
       newValues: NotePatch = {};
     for (const field of fields) {
@@ -15372,14 +15432,14 @@ export class VisualAgentMapView extends ItemView {
       for (const field of fields)
         if (JSON.stringify(latest[field]) !== JSON.stringify(expected[field]))
           throw new Error(t("ui.the_topic_changed_the_synthesis_draft_was_not_saved"));
-      await repo.updateNote(path, replacement);
+      // A card that had no `aligned-to` gets the key taken away again (an empty list does that).
+      await repo.updateNote(path, "alignedTo" in replacement ? { ...replacement, alignedTo: replacement.alignedTo ?? [] } : replacement);
     };
-    this.history.push({
+    return {
       label,
       undo: scope => restore(newValues, oldValues, scope),
       redo: scope => restore(oldValues, newValues, scope)
-    });
-    this.updateHistoryButtons();
+    };
   }
   /** Shows the card in the right pane: the user's request, or (`follow`) a selection the pane follows when it is shown. */
   private openDetails(node: MapNode, intent: "user" | "follow" = "user"): void {
@@ -16647,6 +16707,14 @@ export class VisualAgentMapView extends ItemView {
                   this.pressResearchAll(header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header)
               }
         );
+    if (header.querySelector(".vam-research-all-more") || header.querySelector(".vam-research-all:not(.is-running)")) {
+      if (this.zonesAllowed() && !this.proofRuns.isRunning(this.treeProofKey()))
+        items.push({
+          title: this.treeProofLabel(),
+          icon: "check-check",
+          action: () => this.pressResearchAll(header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header, true)
+        });
+    }
     const reader = header.querySelector<HTMLButtonElement>(".vam-reader-toggle");
     if (reader)
       items.push({
@@ -18488,6 +18556,13 @@ export class VisualAgentMapView extends ItemView {
       const stripped = named.replace(t("ui.topic_card_label_0_1", "", previous), "");
       named = stripped === named ? named.replace(previous, "") : stripped;
     }
+    card.querySelector(":scope > .vam-proof-tag")?.remove();
+    const proofMark = this.proof?.path === this.path ? this.proof.tags.get(id) : undefined;
+    if (proofMark)
+      card.createSpan({
+        cls: `vam-proof-tag is-${proofMark}`,
+        text: t(PROOF_TAGS[proofMark])
+      });
     const { changed, affected } = this.shownChanges();
     const kind = changed.has(id) ? "changed" : affected.has(id) ? "affected" : null;
     if (kind) {
@@ -23914,6 +23989,258 @@ export class VisualAgentMapView extends ItemView {
       onSummaryOnly
     };
   }
+  private readonly proofRuns = new ResearchAllRuns();
+  /** 全部校對 on this map, in memory only: the progress, the tags on the cards and the result panel. Null: none. */
+  private proof: {
+    path: string;
+    done: number;
+    total: number;
+    tags: Map<string, keyof typeof PROOF_TAGS>;
+    panel: TreeProofPanel | null;
+  } | null = null;
+  private treeProofKey(): string {
+    return `tree-proof:${this.path}`;
+  }
+  private treeProofLabel(): string {
+    const count = this.treeChanges().changed.size;
+    return count ? t("ui.tree_proof_all_0", count) : t("ui.tree_proof_all");
+  }
+  /** The arrow beside 全部研究: a menu with 全部校對 (it can be pressed with nothing changed). */
+  private openTreeProofMenu(event: MouseEvent, anchor: HTMLElement): void {
+    const menu = this.newMenu();
+    menu.addItem(item =>
+      item
+        .setTitle(this.treeProofLabel())
+        .setIcon("check-check")
+        .onClick(() => this.pressResearchAll(anchor, true))
+    );
+    menu.showAtMouseEvent(event);
+  }
+  /** The stop button of 全部校對: what is written stays, nothing more is written; the result panel still opens. */
+  private stopTreeProof(): void {
+    this.proofRuns.stop(this.treeProofKey());
+  }
+  /** Closing the view or another map: the run stops and its tags and panel are gone (the notes keep what was written). */
+  private leaveTreeProof(): void {
+    this.stopTreeProof();
+    const proof = this.proof;
+    this.proof = null;
+    proof?.panel?.close();
+  }
+  /** 全部研究 and 全部校對 never run on a map together; says so (and why) when one is on. */
+  private treeProofBlocked(): boolean {
+    const batches = this.plugin.expansionBatches;
+    if (
+      this.researchAllRuns.isRunning(this.researchAllKey()) ||
+      [this.researchAllLeafKey(), this.researchAllKnowledgeKey()].some(key => batches.get(key)?.status === "running")
+    ) {
+      new Notice(t("ui.tree_proof_blocked_by_research"));
+      return true;
+    }
+    if (this.proofRuns.isRunning(this.treeProofKey())) {
+      new Notice(t("ui.tree_proof_already_running"));
+      return true;
+    }
+    return false;
+  }
+  /** 全部校對 of the picked trees (all of them when none is given): one proofread per family, one undo step for the whole run. */
+  private async startTreeProof(roots?: readonly string[]): Promise<void> {
+    const map = this.map;
+    if (!map || this.closed || !this.zonesAllowed() || this.treeProofBlocked()) return;
+    const key = this.treeProofKey();
+    const controller = this.proofRuns.begin(key);
+    if (!controller) return;
+    this.dropTreeProof();
+    const path = this.path;
+    const state: NonNullable<VisualAgentMapView["proof"]> = { path, done: 0, total: 0, tags: new Map(), panel: null };
+    this.proof = state;
+    const live = (): boolean => !this.closed && this.proof === state && this.path === path && this.map?.id === map.id;
+    this.render();
+    let ran = false;
+    try {
+      await this.plugin.confirmAiUsage(this.currentModelId(), async () => {
+        ran = true;
+        await this.runTreeProof({ map, roots, state, signal: controller.signal, live });
+      });
+    } catch (error) {
+      errorNotice(error);
+    } finally {
+      this.proofRuns.end(key, controller);
+      if (!ran && this.proof === state) this.proof = null;
+      if (live() || (!ran && !this.closed && this.path === path)) this.render();
+    }
+  }
+  /** Removes the tags and the panel of the last 全部校對 (a new run, or the panel's close). */
+  private dropTreeProof(): void {
+    const proof = this.proof;
+    this.proof = null;
+    proof?.panel?.close();
+  }
+  private async runTreeProof(run: {
+    map: MapDocument;
+    roots: readonly string[] | undefined;
+    state: NonNullable<VisualAgentMapView["proof"]>;
+    signal: AbortSignal;
+    live: () => boolean;
+  }): Promise<void> {
+    const { map, roots, state, signal, live } = run;
+    const repo = this.plugin.repo;
+    const runs = this.plugin.topicRuns;
+    const nodeOf = (id: string): MapNode | undefined => map.nodes.find(item => item.id === id);
+    const titleOf = (id: string): string => this.notes.get(id)?.title ?? nodeOf(id)?.path ?? id;
+    const parents = new Map(map.nodes.map(node => [node.id, node.parentId ?? null]));
+    const rootOf = (id: string): string => {
+      let at = id;
+      for (let steps = map.nodes.length; parents.get(at) && steps > 0; steps--) at = parents.get(at)!;
+      return at;
+    };
+    const cards: ProofCard[] = this.treeCardList().map(card => ({
+      ...card,
+      title: titleOf(card.id),
+      kind: this.isQuestionRootId(rootOf(card.id)) ? "question" : "knowledge"
+    }));
+    const scope = new Set(cards.filter(card => !roots || roots.includes(rootOf(card.id))).map(card => card.id));
+    const base = this.planRequestBase(this.currentModelId(), this.batchLanguageSource());
+    const request = {
+      ...(base.usageMapPath ? { usageMapPath: base.usageMapPath } : {}),
+      language: outputLanguageForMap(this.batchLanguageSource() ?? map, this.plugin.settings.language, map.title),
+      model: base.model,
+      reasoning: base.reasoning
+    };
+    /** Each card the run changed: the note before its first change and as the run left it (the undo is built from these). */
+    const touched = new Map<string, { path: string; before: Note; after: Note }>();
+    const result = await runTreeProofs(
+      {
+        read: async id => {
+          const node = nodeOf(id);
+          if (!node) return null;
+          try {
+            const note = await repo.readNote(node.path, map);
+            return {
+              summary: note.summary,
+              detail: note.detail,
+              researched: note.status !== "idea" && note.status !== "error",
+              locked: note.aiLocked === true,
+              ai: isAiCard(note)
+            };
+          } catch {
+            return null;
+          }
+        },
+        isBusy: id => {
+          const node = nodeOf(id);
+          return !node || this.cardBusy(node) || !!this.plugin.expansionCoordinator?.isQueued(node.path);
+        },
+        backup: async id => {
+          const node = nodeOf(id);
+          if (!node) return false;
+          try {
+            const raw = await this.writebackHooks().readRaw!(node.path);
+            return (await this.bookBackupNote(node.path, raw)).ok;
+          } catch {
+            return false;
+          }
+        },
+        write: async (id, read, next, stop) => {
+          const node = nodeOf(id);
+          if (!node) return "failed";
+          return runs.writeTreeCard({
+            path: node.path,
+            read,
+            next,
+            map,
+            origin: this,
+            signal: stop,
+            onWritten: ({ before, after }) => {
+              touched.set(id, { path: node.path, before: touched.get(id)?.before ?? before, after });
+              if (live()) this.notes.set(id, after);
+            }
+          });
+        },
+        ask: (asked, stop) => runs.treeProof({ ...request, ...asked }, stop),
+        lookUp: (about, stop) =>
+          runs.lookUpTree({ about, title: map.title, ...request }, stop),
+        writeAligned: async (id, alignedTo) => {
+          const node = nodeOf(id);
+          if (!node) return;
+          const before = touched.get(id)?.before ?? (await repo.readNote(node.path, map));
+          // The view's own write (it skips a card another run holds); the run is told when the value did not go in.
+          const outcome = await this.writeAlignedTo(id, alignedTo);
+          if (outcome === "skipped") throw new Error("aligned-to was not written");
+          if (outcome === "written")
+            touched.set(id, {
+              path: node.path,
+              before,
+              after: { ...(touched.get(id)?.after ?? before), alignedTo: alignedTo.length ? [...alignedTo] : undefined }
+            });
+        },
+        progress: event => {
+          if (!live()) return;
+          for (const id of event.cards) {
+            if (event.phase === "checked") state.tags.set(id, "checked");
+            else if (!state.tags.has(id)) state.tags.set(id, "checking");
+          }
+          state.done = event.done;
+          state.total = event.total;
+          this.render();
+        }
+      },
+      { cards, scope },
+      signal
+    );
+    if (!live()) return;
+    const items: CardUndoItem[] = [...touched].map(([id, entry]) => {
+      const step = this.noteUndoStep(entry.path, entry.before, entry.after, PROOF_UNDO_FIELDS, t("ui.tree_proof_all"));
+      return { name: titleOf(id), undo: step.undo, redo: step.redo };
+    });
+    const step = items.length ? joinCardUndo(items, t("ui.tree_proof_all")) : null;
+    if (step) {
+      this.history.pushSolo(step);
+      this.updateHistoryButtons();
+    }
+    for (const id of result.answerChanged) state.tags.set(id, "answer");
+    for (const id of result.outdated) state.tags.set(id, "outdated");
+    await this.hydrate();
+    if (!live()) return;
+    this.render();
+    this.showTreeProofResult(state, result, items, step, titleOf);
+  }
+  /** The result list beside the map. 全部復原 takes the run's changes back as one step, which can itself be undone. */
+  private showTreeProofResult(
+    state: NonNullable<VisualAgentMapView["proof"]>,
+    result: TreeProofResult,
+    items: readonly CardUndoItem[],
+    step: ReturnType<typeof joinCardUndo> | null,
+    titleOf: (id: string) => string
+  ): void {
+    const host = this.contentEl.querySelector?.<HTMLElement>(".vam-canvas-overlay") ?? this.contentEl;
+    state.panel = openTreeProofPanel(host, {
+      result,
+      titleOf,
+      onUndo: async () => {
+        const { done, skipped } = await runCardUndo(items);
+        if (step && done.length) {
+          this.history.remove(step);
+          this.history.pushSolo(joinCardUndo(done.map(reverseCardUndo), t("ui.tree_proof_all")));
+          this.updateHistoryButtons();
+        }
+        await this.hydrate();
+        this.render();
+        if (!done.length && items.length) throw new Error("nothing could be undone");
+        return skipped;
+      },
+      onFocusCard: id => {
+        const node = this.map?.nodes.find(item => item.id === id);
+        if (node) this.focusNode(node);
+      },
+      onClose: () => {
+        if (this.proof !== state) return;
+        this.proof = null;
+        if (!this.closed) this.render();
+      }
+    });
+    state.panel.el.addClass("vam-tree-proof-overlay");
+  }
   private researchAllKey(): string {
     return `research-all:${this.path}`;
   }
@@ -24184,6 +24511,10 @@ export class VisualAgentMapView extends ItemView {
   /** 全部研究 (map level): unresearched leaves of every tree through multi-research, then each parent bottom-up, each root last. */
   private async startResearchAll(roots?: readonly string[]): Promise<void> {
     if (!this.map || this.closed) return;
+    if (this.proofRuns.isRunning(this.treeProofKey())) {
+      new Notice(t("ui.research_all_blocked_by_proof"));
+      return;
+    }
     const key = this.researchAllKey();
     const controller = this.researchAllRuns.begin(key);
     if (!controller) {
@@ -24429,8 +24760,15 @@ export class VisualAgentMapView extends ItemView {
         split.questionRoots
       );
       // Leaves are confirmed by the batch itself (once per model); a plan with parents only, or both flows at once, asks for the current model here.
-      if (!split.knowledgeIds.length && !split.questionRoots.length)
-        new Notice(t("ui.research_all_finished_0_1_2", 0, 0, 0));
+      if (!split.knowledgeIds.length && !split.questionRoots.length) {
+        // Trees that are all researched have nothing to research: the way on is 全部校對.
+        const treeAsked = pickableTrees(
+          this.subtreePlanNodes(),
+          id => this.isQuestionRootId(id),
+          id => this.isFinalQuestionId(id)
+        ).some(tree => !roots || roots.includes(tree.rootId));
+        new Notice(treeAsked && this.zonesAllowed() ? t("ui.research_all_use_proof") : t("ui.research_all_finished_0_1_2", 0, 0, 0));
+      }
       else if (plan.leafIds.length && !split.knowledgeIds.length) await run();
       else await this.plugin.confirmAiUsage(this.currentModelId(), run);
     } catch (error) {

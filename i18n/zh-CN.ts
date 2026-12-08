@@ -4046,5 +4046,19 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.tree_proof_missing_0_1": "「{0}」提到「{1}」，下面没有卡在讲。想详细看，可以自己加一张卡。",
   "ui.tree_proof_undone": "已全部复原。",
   "ui.tree_proof_undone_kept_0": "已复原。这些卡之后又改过，所以保留：{0}",
-  "ui.tree_proof_undo_failed": "复原没有成功。"
+  "ui.tree_proof_undo_failed": "复原没有成功。",
+  "ui.tree_proof_all": "全部校对",
+  "ui.tree_proof_all_0": "全部校对 {0}",
+  "ui.tree_proof_more": "更多树的操作",
+  "ui.tree_proof_running": "校对中　停止",
+  "ui.tree_proof_running_0_1": "校对中 {0}／{1}　停止",
+  "ui.tree_proof_pick_title": "全部校对：要校对哪几棵树",
+  "ui.tree_proof_pick_start": "开始校对",
+  "ui.tree_proof_already_running": "这张图已经在全部校对了。",
+  "ui.tree_proof_blocked_by_research": "这张图正在全部研究。请先停止，或等它做完。",
+  "ui.research_all_blocked_by_proof": "这张图正在全部校对。请先停止，或等它做完。",
+  "ui.tree_proof_tag_checking": "校对中",
+  "ui.tree_proof_tag_checked": "已校对",
+  "ui.tree_proof_tag_outdated": "可能过时",
+  "ui.research_all_use_proof": "这些树的卡片都已经研究过了。要让上下对齐，请用“全部校对”。"
 };

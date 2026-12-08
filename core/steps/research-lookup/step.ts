@@ -10,6 +10,8 @@ import mediaVideosEn from "./media-videos.en.md";
 import mediaVideosZh from "./media-videos.zh.md";
 import paceDeepEn from "./pace-deep.en.md";
 import paceDeepZh from "./pace-deep.zh.md";
+import paceFastEn from "./pace-fast.en.md";
+import paceFastZh from "./pace-fast.zh.md";
 import paceEn from "./pace.en.md";
 import paceZh from "./pace.zh.md";
 import templateEn from "./prompt.en.md";
@@ -135,8 +137,9 @@ export const researchLookupStep: StepDefinition<ResearchLookupRequest, LookupRep
   render: request => {
     const language = request.contentLanguage ?? request.language;
     const zh = instructionLanguageOf(language) === "zh";
-    // Deep research keeps looking while it helps; any other depth stops once every point has a checked answer.
+    // Deep research keeps looking while it helps; any other depth stops once every point has a checked answer, Quick with fewer pages.
     const deep = request.researchDepth === "deep";
+    const [paceOfZh, paceOfEn] = request.researchDepth === "fast" ? [paceFastZh, paceFastEn] : [paceZh, paceEn];
     const media = [
       request.pictures ? (zh ? mediaPicturesZh : mediaPicturesEn).trimEnd() : "",
       request.videos ? (zh ? mediaVideosZh : mediaVideosEn).trimEnd() : ""
@@ -146,7 +149,7 @@ export const researchLookupStep: StepDefinition<ResearchLookupRequest, LookupRep
     return renderTemplate(zh ? templateZh : templateEn, {
       pace: deep
         ? `${translate(language, "research.deep")} ${translate(language, "research.web")} ${(zh ? paceDeepZh : paceDeepEn).trimEnd()}`
-        : (zh ? paceZh : paceEn).trimEnd(),
+        : (zh ? paceOfZh : paceOfEn).trimEnd(),
       media: media ? `${media}\n` : "",
       today: request.today ?? new Date().toISOString().slice(0, 10),
       title: JSON.stringify(request.title),

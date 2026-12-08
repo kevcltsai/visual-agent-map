@@ -148,11 +148,13 @@ test('7: a request with a look-up carries the material as its own input and no w
   assert.ok(!plain.calls[0].prompt.includes('Looked-up material'));
 });
 
-test('a look-up stops once every point has a checked answer; deep research keeps its open-ended rule', async () => {
-  const normal = await lookUp([claudeOpen(OPENED)]);
-  const deep = await lookUp([claudeOpen(OPENED)], reply(), { researchDepth: 'deep' });
-  const stop = /When every point has checked facts that answer it, stop/, two = /two independent sources/;
-  assert.ok(stop.test(normal.calls[0].prompt) && !two.test(normal.calls[0].prompt));
-  assert.ok(!stop.test(deep.calls[0].prompt) && two.test(deep.calls[0].prompt));
-  for (const run of [normal, deep]) assert.ok(/Every point needs at least one source you opened/.test(run.calls[0].prompt));
+test('a look-up stops once every point has a checked answer; normal opens two or three sites per point, Quick the best page, deep keeps its open-ended rule', async () => {
+  const ask = async extra => (await lookUp([claudeOpen(OPENED)], reply(), extra)).calls[0].prompt;
+  const [unset, normal, quick, deep] = [await ask({}), await ask({ researchDepth: 'normal' }), await ask({ researchDepth: 'fast' }), await ask({ researchDepth: 'deep' })];
+  const stop = /When every point has checked facts that answer it, stop/, two = /two independent sources/, sites = /two or three best source pages/;
+  assert.equal(unset, normal);
+  assert.ok(stop.test(normal) && two.test(normal) && sites.test(normal));
+  assert.ok(stop.test(quick) && !two.test(quick) && !sites.test(quick));
+  assert.ok(!stop.test(deep) && two.test(deep) && !sites.test(deep));
+  for (const prompt of [normal, quick, deep]) assert.ok(/Every point needs at least one source you opened/.test(prompt));
 });

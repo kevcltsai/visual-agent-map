@@ -1,0 +1,1 @@
+First send the searches for all points at once, then open the best source pages for all points at once; after that look further only for points that still have no checked source. When every point has checked facts that answer it, stop and report at once. Write fact and value as one sentence each, without repetition or comment; do not look for more facts that say the same.

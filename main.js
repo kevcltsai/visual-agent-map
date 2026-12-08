@@ -5346,8 +5346,6 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .vam-card-edge .vam-card-edge-button:hover { background: var(--vam-accent); color: var(--vam-surface); }
 .vam-card-edge .vam-card-edge-button:focus-visible { outline: 2px solid var(--vam-focus); outline-offset: 2px; }
 .vam-card-edge .vam-card-edge-ai { border-style: dashed; }
-.vam-viewport.is-zoom-overview .vam-node > :is(.vam-change-tag, .vam-proof-tag) { visibility: visible; z-index: 2; transform: scale(min(3, calc(0.85 / var(--vam-zoom, 1)))); transform-origin: right bottom; }
-.vam-viewport.is-zoom-overview .vam-node > .vam-proof-tag { transform-origin: left bottom; }
 @keyframes vam-pulse { 50% { opacity: 0.35; } }
 @keyframes vam-scan { from { background-position: -100% 0; } to { background-position: 200% 0; } }
 /* Viewer-only parts: the pieces Obsidian would otherwise provide. */

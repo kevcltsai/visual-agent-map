@@ -5040,10 +5040,12 @@ for (const [width, height] of [[375, 640], [360, 640]]) {
 // ---- a Mermaid chart in a 圖解書 or 圖集: its own width is a cap, a wide one shrinks to the page, and its labels are not cut or pushed by the reader's paragraph rules
 /** A chart as Mermaid leaves it: width 100%, its natural width as max-width, and HTML labels (a paragraph in a span in a div in a foreignObject). */
 const kindMermaid = (id, w, h, labels) => `<svg id="${id}" viewBox="0 0 ${w} ${h}" width="100%" style="max-width: ${w}px;" aria-roledescription="flowchart-v2">${labels.map((label, i) => `<g transform="translate(10, ${10 + i * 40})"><foreignObject width="${Math.min(w - 20, 120)}" height="24"><div style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;" xmlns="http://www.w3.org/1999/xhtml"><span class="nodeLabel"><p>${label}</p></span></div></foreignObject></g>`).join('')}</svg>`;
+/** A chart as Obsidian draws it itself: its natural size only in width, height and viewBox, max-width 100%. */
+const kindPele = (id, w, h) => `<svg id="${id}" class="pele pele-flowchart" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" style="height: auto; max-width: 100%;"><rect width="${w}" height="${h}" fill="none"/><text x="10" y="30">看守塔</text></svg>`;
 function kindChartFile() {
   return variantFile('ebook-kind-chart', data => {
     const heat = data.nodes.find(node => node.id === 'heat');
-    heat.detailHtml = `<p>Before the charts.</p>${kindMermaid('mmd-narrow', 120, 150, ['牢3囚', 'Watchtower', '看守塔'])}<p>Between the charts.</p>${kindMermaid('mmd-wide', 900, 120, ['牢3囚'])}<p>After the charts.</p>`;
+    heat.detailHtml = `<p>Before the charts.</p>${kindMermaid('mmd-narrow', 120, 150, ['牢3囚', 'Watchtower', '看守塔'])}<p>Between the charts.</p>${kindMermaid('mmd-wide', 900, 120, ['牢3囚'])}<p>Obsidian's own.</p>${kindPele('pele-narrow', 120, 150)}${kindPele('pele-wide', 900, 120)}<p>After the charts.</p>`;
   });
 }
 const CHART_PROBE = `(() => { const prose = document.querySelector('.eb-book .eb-prose'); const pr = prose.getBoundingClientRect(); const cs = getComputedStyle(prose);
@@ -5051,7 +5053,7 @@ const CHART_PROBE = `(() => { const prose = document.querySelector('.eb-book .eb
   const box = id => { const r = document.getElementById(id).getBoundingClientRect(); return { w: +r.width.toFixed(1), h: +r.height.toFixed(1), mid: +(r.left + r.width / 2 - (colLeft + col / 2)).toFixed(1) }; };
   const p = document.querySelector('#mmd-narrow p'); const c = getComputedStyle(p); const rg = document.createRange(); rg.selectNodeContents(p); const textW = rg.getBoundingClientRect().width;
   const before = c.textAutospace; p.style.textAutospace = 'no-autospace'; const plainW = rg.getBoundingClientRect().width; p.style.textAutospace = '';
-  return { vw: innerWidth, col: +col.toFixed(1), narrow: box('mmd-narrow'), wide: box('mmd-wide'), label: { margin: c.marginTop + '/' + c.marginBottom, before: getComputedStyle(p, '::before').content, autospace: before, textW: +textW.toFixed(2), plainW: +plainW.toFixed(2), overflow: p.closest('foreignObject').getBoundingClientRect().width } }; })()`;
+  return { vw: innerWidth, col: +col.toFixed(1), narrow: box('mmd-narrow'), wide: box('mmd-wide'), peleNarrow: box('pele-narrow'), peleWide: box('pele-wide'), label: { margin: c.marginTop + '/' + c.marginBottom, before: getComputedStyle(p, '::before').content, autospace: before, textW: +textW.toFixed(2), plainW: +plainW.toFixed(2), overflow: p.closest('foreignObject').getBoundingClientRect().width } }; })()`;
 for (const [width, height] of [[375, 640], [1280, 800]]) {
   test(`sharing ebook reader: a Mermaid chart in a kind book keeps its own width as a cap and sits in the middle, a wider one shrinks to the page, a label with a digit is as wide as it was measured; a book without a kind is as before (headless Chrome, ${width}x${height})`, async t => {
     const run = async kind => bookPage(t, `ebook-chart-${kind}-${width}`, kind === 'none' ? ['--ebook'] : ['--ebook', '--kind', kind], width, height, async ({ evaluate }) => {
@@ -5068,6 +5070,7 @@ for (const [width, height] of [[375, 640], [1280, 800]]) {
     assert.ok(Math.abs(kinded.narrow.mid) <= 1.5, `a narrow chart is centred in the column: ${seen}`);
     assert.ok(kinded.wide.w <= kinded.vw + 1 && kinded.wide.w >= Math.min(kinded.col, 900) - 1, `a wide chart shrinks to the page (screen on a phone, column on a desktop): ${seen}`);
     assert.ok(Math.abs(kinded.wide.mid) <= 1.5, `a wide chart is centred: ${seen}`);
+    assert.deepEqual([kinded.peleNarrow, kinded.peleWide], [kinded.narrow, kinded.wide], `a chart Obsidian drew itself is sized like a Mermaid one: ${seen}`);
     assert.deepEqual(atlas.narrow, kinded.narrow, `a 圖集 chart behaves the same: ${JSON.stringify(atlas)}`);
     // The label: the reader's first-line float and paragraph margin are off, and the text is as wide as the drawing measured it (no Chinese-Latin gap added by the book).
     assert.equal(kinded.label.margin, '0px/0px', seen);

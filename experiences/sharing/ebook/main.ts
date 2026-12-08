@@ -452,9 +452,11 @@ export function startEbook(doc: Document): void {
     }
     if (bookKind) groupLeads(el, () => `g${++groupSeq}`);
     // An svg may carry its own inline width limit or margin; drop them so the stylesheet's page-frame rule applies.
-    // In a kind book a chart's own width (Mermaid writes it as max-width in px) stays as a cap (--eb-nat-w): a narrow chart is not stretched to the page.
+    // In a kind book a chart's own width stays as a cap (--eb-nat-w): a narrow chart is not stretched to the page. Mermaid writes it as max-width in px,
+    // Obsidian's own charts (svg.pele, max-width 100%) only as the width attribute.
     for (const svg of Array.from(el.querySelectorAll("svg"))) {
-      const natural = svg.style.getPropertyValue("max-width").trim();
+      const limit = svg.style.getPropertyValue("max-width").trim();
+      const natural = svg.classList.contains("pele") ? `${svg.getAttribute("width") ?? ""}px` : limit;
       svg.style.removeProperty("max-width");
       if (bookKind && /^\d+(\.\d+)?px$/.test(natural) && !svg.closest(".vam-figure"))
         svg.style.setProperty("--eb-nat-w", natural);

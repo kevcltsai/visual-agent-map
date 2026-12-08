@@ -44,12 +44,39 @@ export interface CardWatch {
   holdCharts(start: (note: Note, signal: AbortSignal) => Promise<void>): void;
 }
 
+/**
+ * The cards of the batch each parent cites without the plan making it wait for them: it starts after they have ended, or they would be
+ * written while it is. A wait that would close a circle (they cite each other, or one needs the other) is left out: the card left out
+ * of it goes first.
+ */
+export function citedWaits(
+  ids: readonly string[],
+  before: (id: string) => readonly string[],
+  cited: (id: string) => readonly string[]
+): Map<string, string[]> {
+  const batch = new Set(ids);
+  const waits = new Map(ids.map(id => [id, new Set(before(id).filter(other => batch.has(other)))]));
+  const reaches = (from: string, to: string, seen = new Set<string>()): boolean =>
+    from === to ||
+    (!seen.has(from) && !!seen.add(from) && [...(waits.get(from) ?? [])].some(next => reaches(next, to, seen)));
+  const added = new Map<string, string[]>();
+  for (const id of ids)
+    for (const other of cited(id)) {
+      if (!batch.has(other) || waits.get(id)!.has(other) || reaches(other, id)) continue;
+      waits.get(id)!.add(other);
+      added.set(id, [...(added.get(id) ?? []), other]);
+    }
+  return added;
+}
+
 export interface ResearchFlowInput {
   session: ResearchPlanSession;
   batchIds: readonly string[];
   tree: ReadonlyArray<{ id: string; parentId: string | null }>;
   /** The cards a parent is integrated from (its subtopics and, for a final question, the cards it cites). */
   basisOf: (id: string) => readonly string[];
+  /** See {@link citedWaits}. */
+  cited: ReadonlyMap<string, readonly string[]>;
   titleOf: (id: string) => string;
   ports: Pick<StagePorts, "settle">;
   base: Pick<ResearchFiguresRequest, "usageMapPath" | "language" | "contentLanguage" | "model" | "reasoning">;
@@ -59,6 +86,8 @@ export interface ResearchFlowInput {
   /** Absent: no proofread between the notes (Quick, a host without proofreading), and nothing waits for it. */
   cross?: CrossPorts;
 }
+
+type CrossInput = Pick<ResearchFlowInput, "tree" | "titleOf" | "base" | "signal">;
 
 /**
  * The proofread between the notes of one tree: asked as soon as every card is saved or over, without waiting for the cards' own
@@ -74,7 +103,7 @@ class CrossProofread {
   constructor(
     private readonly ids: readonly string[],
     private readonly settled: () => readonly CrossFigure[],
-    private readonly input: ResearchFlowInput,
+    private readonly input: CrossInput,
     private readonly ports: CrossPorts
   ) {}
 
@@ -167,6 +196,38 @@ class CrossProofread {
       }
     outcome.unchanged = issues.length - outcome.fixed;
     return outcome;
+  }
+}
+
+/**
+ * The proofread between the cards of each knowledge tree of a batch: they are written at the same time from one outline, each from its own
+ * sources, so nothing else makes them agree.
+ */
+export class KnowledgeChecks {
+  private readonly cross = new Map<string, CrossProofread>();
+
+  constructor(ids: readonly string[], input: CrossInput, ports: CrossPorts) {
+    const parents = new Map(input.tree.map(node => [node.id, node.parentId]));
+    const trees = new Map<string, string[]>();
+    for (const id of ids) {
+      let root = id;
+      for (let up = parents.get(root); up; up = parents.get(root)) root = up;
+      trees.set(root, [...(trees.get(root) ?? []), id]);
+    }
+    for (const cards of trees.values()) {
+      if (cards.length < 2) continue;
+      const cross = new CrossProofread(cards, () => [], input, ports);
+      for (const id of cards) this.cross.set(id, cross);
+    }
+  }
+  watch(id: string): CardWatch | undefined {
+    return this.cross.get(id)?.watch(id);
+  }
+  end(id: string): void {
+    this.cross.get(id)?.end(id);
+  }
+  async finish(): Promise<void> {
+    await Promise.all([...new Set(this.cross.values())].map(cross => cross.finish()));
   }
 }
 
@@ -397,11 +458,12 @@ export class ResearchFlow {
   }
 
   private async upstreamEnded(id: string, signal: AbortSignal): Promise<void> {
-    const { session, waitForEnds } = this.input;
-    const ends = session.prerequisitesOf(id).flatMap(other => this.ends.get(other)?.promise ?? []);
+    const { session, waitForEnds, cited } = this.input;
+    const before = (other: string): string[] => [...session.prerequisitesOf(other), ...(cited.get(other) ?? [])];
+    const ends = before(id).flatMap(other => this.ends.get(other)?.promise ?? []);
     // A queued card waits for its own prerequisites: they count too.
-    const all = new Set(session.prerequisitesOf(id));
-    for (const other of all) for (const next of session.prerequisitesOf(other)) all.add(next);
+    const all = new Set(before(id));
+    for (const other of all) for (const next of before(other)) all.add(next);
     await waitForEnds(id, [...all], untilAborted(signal, Promise.all(ends)), signal);
     if (signal.aborted) throw abortError();
   }

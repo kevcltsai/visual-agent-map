@@ -80,7 +80,7 @@ test('view: researched cards are aligned by markAligned, then a leaf edit marks 
   const h = await researched();
   assert.deepEqual(sets(h), none, 'no aligned-to yet (an old map): nothing judged');
   await h.view.markAligned([h.root.id, h.other.id]);
-  assert.ok((await h.repo.readNote(h.root.path, h.view.map)).alignedTo.length === 2);
+  assert.equal((await h.repo.readNote(h.root.path, h.view.map)).alignedTo.length, 3, 'two lower cards and its own text');
   await sync(h);
   assert.deepEqual(sets(h), none);
   await h.repo.updateNote(h.kids[0].path, { detail: 'D-edited' });
@@ -119,6 +119,110 @@ test('view: opening an old map writes no file and marks nothing; the baseline ma
   assert.deepEqual(sets(h), { changed: [h.kids[1].id], affected: [h.root.id] });
   assert.deepEqual([...h.contents].filter(([file, text]) => before.get(file) !== text && edited.get(file) !== text), []);
   for (const [file, text] of h.contents) assert.ok(!text.includes('aligned-to'), file);
+});
+
+test('view: an edit on a map that was never proofread is still known after closing and opening it, also on the root; proofreading clears it', async () => {
+  const h = await researched();
+  const device = new Map();
+  h.app.loadLocalStorage = key => (device.has(key) ? JSON.parse(device.get(key)) : null);
+  h.app.saveLocalStorage = (key, value) => { value === null ? device.delete(key) : device.set(key, JSON.stringify(value)); };
+  const open = async () => { h.view.alignBaseline = null; h.view.treeChangeCache = null; await sync(h); h.view.takeAlignBaseline(h.view.map); };
+  const files = new Map(h.contents);
+  await open();
+  assert.deepEqual([...h.contents], [...files], 'opening writes no note');
+  await h.repo.updateNote(h.kids[1].path, { detail: 'D-edited' });
+  await open();
+  assert.deepEqual(sets(h), { changed: [h.kids[1].id], affected: [h.root.id] });
+  await h.repo.updateNote(h.root.path, { detail: 'D-mine' });
+  await open(); await open();
+  assert.deepEqual(sets(h), { changed: [h.root.id, h.kids[1].id].sort(), affected: [] }, 'the root has nobody above it');
+  // A note that cannot be read on one open: what was saved stays.
+  const kept = JSON.stringify([...device]);
+  h.view.alignBaseline = null; h.view.notes.delete(h.kids[1].id); h.view.takeAlignBaseline(h.view.map);
+  assert.equal(JSON.stringify([...device]), kept);
+  await open();
+  assert.deepEqual(sets(h).changed, [h.root.id, h.kids[1].id].sort());
+  await h.view.markAligned([h.root.id]);
+  await open();
+  assert.deepEqual(sets(h), none);
+  // A list stored before the root kept its own text: the root is judged from the first open on.
+  await h.repo.writeAlignedTo(h.root.path, (await h.repo.readNote(h.root.path, h.view.map)).alignedTo.filter(item => !item.startsWith(h.root.id)));
+  await open();
+  assert.deepEqual(sets(h), none);
+  await h.repo.updateNote(h.root.path, { detail: 'D-again' });
+  await open();
+  assert.deepEqual(sets(h), { changed: [h.root.id], affected: [] });
+  // Anything else in the slot counts as none, and a device that keeps nothing still marks the edits of this session.
+  for (const key of device.keys()) device.set(key, '{"x":5,"y":["no"]}');
+  await open();
+  h.app.loadLocalStorage = () => { throw new Error('no storage'); };
+  await open();
+  assert.deepEqual(sets(h), none);
+});
+
+const deviceOf = h => {
+  const device = new Map();
+  h.app.loadLocalStorage = key => (device.has(key) ? JSON.parse(device.get(key)) : null);
+  h.app.saveLocalStorage = (key, value) => { value === null ? device.delete(key) : device.set(key, JSON.stringify(value)); };
+  return async () => { h.view.closed = false; h.view.alignBaseline = null; h.view.treeChangeCache = null; await sync(h); h.view.takeAlignBaseline(h.view.map); };
+};
+
+test('view: the map is closed, or another one opened, when the last card of a batch is saved: what the batch wrote is no change after opening it again', async () => {
+  for (const leave of [h => { h.view.closed = true; }, h => { h.view.path = 'Other/Map.md'; h.view.map = { ...h.view.map, id: 'other', nodes: [] }; }]) {
+    const h = await harness({ children: 2, plan: goodPlan, ask: entry => ({ summary: `N${entry.title}`, detail: `ND${entry.title}`, visualReferences: [], suggestions: [] }) });
+    const open = deviceOf(h);
+    for (const node of h.view.map.nodes) await research(h, node, node.path);
+    await h.repo.saveMap(h.view.path, h.view.map);
+    await open();
+    h.select([h.root.id, ...h.kids.map(kid => kid.id)]);
+    h.view.hydrate = async () => { if (h.view.map.id !== 'other') await sync(h); };
+    const { path: at, map } = h.view, write = h.view.recordNoteWrite.bind(h.view);
+    h.view.recordNoteWrite = (...args) => { const out = write(...args); if (args[0] === h.root.path) setImmediate(() => leave(h)); return out; };
+    const run = startRaw(h);
+    const { poll } = require('./support-research-plan.cjs');
+    await poll(() => h.view.closed || h.view.path !== at, 'the view was left');
+    await run;
+    await poll(() => h.contents.get(h.root.path).includes('aligned-to'), 'the marks are stored');
+    Object.assign(h.view, { path: at, map });
+    await open();
+    assert.deepEqual(sets(h), none);
+  }
+});
+
+test('view: what the user changes between the last save of a batch and its end still counts, with the map open, closed or renamed', async () => {
+  for (const mode of ['open', 'closed', 'renamed']) for (const edited of [null, 'kid', 'root']) {
+    const h = await harness({ children: 2, plan: goodPlan, ask: entry => ({ summary: `N${entry.title}`, detail: `ND${entry.title}`, visualReferences: [], suggestions: [] }) });
+    const open = deviceOf(h), { allIds } = require('./support-research-plan.cjs');
+    for (const node of h.view.map.nodes) await research(h, node, node.path);
+    await h.repo.saveMap(h.view.path, h.view.map);
+    await open();
+    h.view.hydrate = () => sync(h);
+    // The end of the batch (cross proofread, charts) is held.
+    const batches = h.host.expansionCoordinator, start = batches.start.bind(batches);
+    let reached, go;
+    const at = new Promise(resolve => { reached = resolve; }), held = new Promise(resolve => { go = resolve; });
+    batches.start = (key, nodes, card, changed, signal, extras) => start(key, nodes, card, changed, signal, { ...extras, finish: async () => { reached(); await held; } });
+    h.select(allIds(h));
+    const run = startRaw(h); await at;
+    if (mode === 'closed') h.view.closed = true;
+    if (mode === 'renamed') { const old = h.view.path; h.view.path = old.replace('Map.md', 'Renamed.md'); h.contents.set(h.view.path, h.contents.get(old)); h.contents.delete(old); }
+    const node = edited === 'kid' ? h.kids[0] : edited === 'root' ? h.root : null;
+    if (node) await h.repo.updateNote(node.path, { detail: 'MINE' });
+    go(); await run; await new Promise(resolve => setTimeout(resolve, 60));
+    await open();
+    assert.deepEqual(sets(h), { changed: node ? [node.id] : [], affected: edited === 'kid' ? [h.root.id] : [] }, `${mode} ${edited}`);
+  }
+});
+
+test('view: a lower card researched after the first open and then changed by the user is still known after the next open', async () => {
+  const h = await harness({ children: 2 });
+  const open = deviceOf(h);
+  await research(h, h.root, 'r');
+  await open();
+  await research(h, h.kids[0], '1');
+  await h.repo.updateNote(h.kids[0].path, { detail: 'mine' });
+  await open(); await open();
+  assert.deepEqual(sets(h), { changed: [h.kids[0].id], affected: [h.root.id] });
 });
 
 test('view: writeAlignedTo skips locked, busy and AI cards and an unchanged value; markAligned never throws', async () => {

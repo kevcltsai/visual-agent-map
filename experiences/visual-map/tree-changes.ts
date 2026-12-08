@@ -3,7 +3,8 @@
  *
  * A card keeps what it saw of its basis cards (its children and the cards that point at it by a relation line) as `aligned-to`:
  * `"<id>:<hash>"` for each researched basis card, the hash of what a proofreader reads of it (`proofBody`), so a picture, a diagram or a
- * new layout is no change. Nothing stores who changed.
+ * new layout is no change. A card no other card is built on (a root) has nobody to see its own text change, so its list also holds
+ * its own `"<id>:<hash>"`. Nothing stores who changed.
  */
 import { contentHash } from "../../core/content-hash";
 import { proofBody } from "../../core/steps/research-proof/step";
@@ -31,14 +32,33 @@ export const hashOf = (card: { summary: string; detail: string }): string =>
 export const alignmentOf = (basis: ReadonlyArray<{ id: string; summary: string; detail: string }>): string[] =>
   basis.map(card => `${card.id}:${hashOf(card)}`).sort();
 
-/** The `aligned-to` the card would have if it were aligned now. */
+/** The whole `aligned-to` of a card that is aligned now, its own text included when nobody is built on it; empty with no researched basis. */
+export function fullAlignment(cards: readonly TreeCard[], id: string): string[] {
+  const byId = new Map(cards.map(card => [card.id, card]));
+  const card = byId.get(id);
+  const basis = card ? currentAlignment(card, byId) : [];
+  return card && basis.length && topCards(cards).has(id) ? [...basis, ...alignmentOf([card])] : basis;
+}
+
+/** The basis part of the `aligned-to` the card would have if it were aligned now. */
 export function currentAlignment(card: Pick<TreeCard, "basisIds">, byId: ReadonlyMap<string, TreeCard>): string[] {
   return alignmentOf(card.basisIds.flatMap(id => (byId.get(id)?.researched ? [byId.get(id) as TreeCard] : [])));
 }
 
+/** The entry of the card's own text in its list. */
+export const ownEntry = (id: string, list: readonly string[] | undefined): string | undefined =>
+  list?.find(item => item.startsWith(`${id}:`));
+
+/** The cards no researched card is built on: their own text is part of their `aligned-to`. */
+export function topCards(cards: ReadonlyArray<Pick<TreeCard, "id" | "basisIds" | "researched">>): Set<string> {
+  const used = new Set(cards.flatMap(card => (card.researched ? card.basisIds : [])));
+  return new Set(cards.filter(card => !used.has(card.id)).map(card => card.id));
+}
+
 /**
  * The cards of a map as the changes read them. `nodes` say who is researched; the basis of each card comes from the tree and the relation
- * lines (`basisIds`). A card with no stored `aligned-to` takes the one in `baseline` (what an old map looked like when it was opened).
+ * lines (`basisIds`). A card with no stored `aligned-to` takes the one in `baseline` (what an old map looked like when it was first
+ * opened); a stored one without the card's own text takes only that from it.
  */
 export function treeCardsOf(
   nodes: readonly PlanNode[],
@@ -48,7 +68,9 @@ export function treeCardsOf(
 ): TreeCard[] {
   return nodes.map(node => {
     const text = texts.get(node.id);
-    const alignedTo = text?.alignedTo ?? baseline?.get(node.id);
+    const known = baseline?.get(node.id);
+    const own = text?.alignedTo && !ownEntry(node.id, text.alignedTo) ? ownEntry(node.id, known) : undefined;
+    const alignedTo = own ? [...text!.alignedTo!, own] : (text?.alignedTo ?? known);
     return {
       id: node.id,
       parentId: node.parentId,
@@ -61,13 +83,43 @@ export function treeCardsOf(
   });
 }
 
-/** What an old map's cards, which have no `aligned-to`, would store now: the in-memory stand-in for the file (nothing is written). */
+/** What the cards that have no `aligned-to`, or none of their own text, would store now: the stand-in for the file (no note is written). */
 export function baselineOf(cards: readonly TreeCard[]): Map<string, string[]> {
   const byId = new Map(cards.map(card => [card.id, card]));
+  const tops = topCards(cards);
   return new Map(
-    cards
-      .filter(card => card.researched && card.basisIds.length && !card.alignedTo)
-      .map(card => [card.id, currentAlignment(card, byId)])
+    cards.flatMap((card): Array<[string, string[]]> => {
+      if (!card.researched || !card.basisIds.length) return [];
+      const own = tops.has(card.id) && !ownEntry(card.id, card.alignedTo) ? alignmentOf([card]) : [];
+      const list = [...(card.alignedTo ? [] : currentAlignment(card, byId)), ...own];
+      return own.length || !card.alignedTo ? [[card.id, list]] : [];
+    })
+  );
+}
+
+/** A baseline kept on the device, read back; any other shape counts as none. */
+export const savedBaseline = (raw: unknown): Map<string, string[]> =>
+  new Map(
+    Object.entries(raw && typeof raw === "object" ? raw : {}).filter(
+      (entry): entry is [string, string[]] =>
+        Array.isArray(entry[1]) && entry[1].every(item => typeof item === "string" && item.includes(":"))
+    )
+  );
+
+/**
+ * The baseline from an earlier open with what is new now: what was first seen of a card stays until it is aligned, also that it had
+ * nothing researched below it yet.
+ */
+export function joinBaseline(
+  saved: ReadonlyMap<string, readonly string[]>,
+  fresh: ReadonlyMap<string, readonly string[]>
+): Map<string, string[]> {
+  return new Map(
+    [...fresh].map(([id, now]) => {
+      const was = saved.get(id);
+      const own = ownEntry(id, was) ?? ownEntry(id, now);
+      return [id, [...(was ?? now).filter(item => !item.startsWith(`${id}:`)), ...(own ? [own] : [])]];
+    })
   );
 }
 
@@ -84,13 +136,16 @@ function judge(cards: readonly TreeCard[]): Judgement {
   const behind = new Set<string>();
   const changed = new Set<string>();
   const users = new Map<string, string[]>();
+  const tops = topCards(cards);
   for (const card of cards) {
     for (const id of card.basisIds) users.set(id, [...(users.get(id) ?? []), card.id]);
     if (!card.researched || !card.alignedTo) continue;
     const now = currentAlignment(card, byId);
     // Nothing to be behind: a card whose basis is gone (deleted, moved away, no longer researched) would keep a mark nothing can clear.
     if (!now.length) continue;
-    const seen = new Set(card.alignedTo);
+    const own = ownEntry(card.id, card.alignedTo);
+    if (own && tops.has(card.id) && own !== alignmentOf([card])[0]) changed.add(card.id);
+    const seen = new Set(card.alignedTo.filter(item => item !== own));
     if (now.length === seen.size && now.every(item => seen.has(item))) continue;
     behind.add(card.id);
     // A basis card is changed when this card has not seen what it is now (new, or another text).
@@ -99,7 +154,7 @@ function judge(cards: readonly TreeCard[]): Judgement {
   return { behind, changed, users };
 }
 
-/** The researched cards that at least one researched card built on them has not caught up with. */
+/** The researched cards that at least one researched card built on them has not caught up with, and the roots whose own text changed. */
 export const changedCards = (cards: readonly TreeCard[]): Set<string> => judge(cards).changed;
 
 /**

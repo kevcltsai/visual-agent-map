@@ -148,6 +148,12 @@ const MASKS = /[-]/g;
 const bare = (value: string): string => value.replace(/\]\([^)\n]*\)|https?:\/\/[^\s<>)\]]+|\[\^[^\]\n]+\]/g, "]");
 /** Chinese numerals with the unit after them ("五成", "萬元"). */
 const ZH_AMOUNT = /[〇零一二兩两三四五六七八九十百千萬万億亿半]+\p{Script=Han}?/gu;
+/** Everyday words with a numeral in them that state no amount ("不一致", "零星", "這一區", "同一口徑"); never one that could ("一半", "一成", "這一萬人"). */
+const ZH_WORDS =
+  /(?<![〇零一二兩两三四五六七八九十百千萬万億亿半\d])(?:一(?:致|般|併|并|些|旦|直|定|律|向)|零(?:星|散|碎|售)|唯一|多半(?=[會会是在不要])|[進进]一步|[這这那哪每]一(?:[區区帶带類类]|方面|部分)|同一(?:口[徑径]|平[台臺]|[來来]源|[標标基][準准]|[時时]期))/gu;
+
+const percentsIn = (value: string): number[] =>
+  [...value.matchAll(/(\d[\d,]*(?:\.\d+)?)\s?[%％]/g)].map(match => Number(match[1].replace(/,/g, "")));
 
 /** What a whole-tree proofread adds to the rules of one fix; without it every rule is as it was. */
 export interface CrossKnownMore {
@@ -157,12 +163,16 @@ export interface CrossKnownMore {
   links?: readonly string[];
   /** The new text may be the old text with sentences added after it (400 characters at most). */
   append?: boolean;
+  /** The fix only adds whole sentences: it changes none of the note's numbers, so it may say one of them again. */
+  own?: boolean;
+  /** How many times as long as the old passage a rewritten one may be (and 20 characters more; never over 400 more); 1.5 when absent. */
+  grow?: number;
 }
 
 /**
  * The note with one issue fixed, or null when the fix is refused: `old` is not in the note's prose exactly once, a link, picture or
  * footnote mark of it would change, it grows, or it brings in a number that is not in `old`, the settled figures or another card's
- * text. `applyAiEdits` refuses the rest (program syntax, a line break, the reader's own notes). Nothing is written here.
+ * text (an added sentence: or in the note itself). `applyAiEdits` refuses the rest (program syntax, a line break, the reader's own notes). Nothing is written here.
  */
 export function applyCrossIssue(
   note: NoteText,
@@ -208,9 +218,16 @@ export function applyCrossIssue(
   const quote = mask(issue.old);
   const replacement = mask(issue.new);
   const appended = known.append && replacement.startsWith(quote) && replacement.length > quote.length;
-  if (appended ? replacement.length - quote.length > 400 : replacement.length > quote.length * 1.5 + 20) return null;
+  if (
+    appended
+      ? replacement.length - quote.length > 400
+      : replacement.length >
+        Math.min(quote.length * (known.grow ?? 1.5) + 20, known.grow ? quote.length + 400 : Infinity)
+  )
+    return null;
   const evidence = [
     quote,
+    ...(known.own ? shown.map(bare) : []),
     ...known.figures.flatMap(figure => [figure.value, figure.note]),
     ...known.others.flatMap(other => [bare(proofBody(other.summary)), bare(proofBody(other.detail))])
   ].join("\n");
@@ -228,11 +245,24 @@ export function applyCrossIssue(
     )
       return null;
   }
-  if ((written.match(ZH_AMOUNT) ?? []).some(amount => !evidence.includes(amount))) return null;
+  if ((written.replace(ZH_WORDS, "·").match(ZH_AMOUNT) ?? []).some(amount => !evidence.includes(amount))) return null;
+  // A per cent sign the old passage has none of needs that per cent in the evidence or in a checked calculation, not only its number.
+  if (known.verified && !/[%％]/.test(quote)) {
+    const shares = percentsIn(evidence);
+    if (
+      percentsIn(written).some(
+        value =>
+          !shares.some(item => roundsTo(value, item)) &&
+          !known.verified!.some(item => Math.abs(item * 100 - value) < 1e-9)
+      )
+    )
+      return null;
+  }
   // Every occurrence is masked, so a passage that is there twice is still refused.
   const aside = (value: string): string => value.split(issue.old).join(quote);
   const result = applyAiEdits(aside(parts[at]), [{ id: "X" }], [{ id: "X", quote, replacement }], {
-    shown: aside(shown[at])
+    shown: aside(shown[at]),
+    percent: !!known.verified
   });
   if (!result.applied) return null;
   // An added link is written with the address that was opened, never with the one of the reply.
@@ -267,10 +297,26 @@ const holds = (held: ReadonlySet<string>, amount: string): boolean => {
   });
 };
 
+/** A number that only stands in brackets, is named as the middle there, and is the middle of two other numbers of the value, both in the note ("（1.2–1.5，中間值 1.35）"), is no loss. */
+const isMiddle = (figure: Pick<CrossFigure, "value">, amount: string, held: ReadonlySet<string>): boolean => {
+  const brackets: string[] = figure.value.match(/[（(][^（()）]*[）)]/g) ?? [];
+  const named = brackets.some(
+    text => /中間|中间|平均|\bmiddle\b|\bmidpoint\b|\baverage\b/i.test(text) && amountsIn(text).includes(amount)
+  );
+  if (!named || amountsIn(brackets.reduce((rest, text) => rest.replace(text, " "), figure.value)).includes(amount))
+    return false;
+  const others = figureAmounts(figure).filter(other => other !== amount && holds(held, other));
+  return others.some((low, at) =>
+    others.slice(at + 1).some(high => Math.abs((Number(low) + Number(high)) / 2 - Number(amount)) < 1e-9)
+  );
+};
+
 /** The figures with a number that the note does not hold; how the number is written does not matter. */
 export function absentFigures<T extends Pick<CrossFigure, "value">>(figures: readonly T[], note: NoteText): T[] {
   const held = amountsOf(note);
-  return figures.filter(figure => figureAmounts(figure).some(amount => !holds(held, amount)));
+  return figures.filter(figure =>
+    figureAmounts(figure).some(amount => !holds(held, amount) && !isMiddle(figure, amount, held))
+  );
 }
 
 /**

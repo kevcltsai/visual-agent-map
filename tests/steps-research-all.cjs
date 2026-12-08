@@ -106,8 +106,7 @@ test('already researched leaves are not researched again, their parents still in
   const h = harness();
   for (const item of h.nodes) if (['l1', 'l2', 'l3', 'm1'].includes(item.id)) item.researched = true;
   const result = await M.runResearchAll(h.ports, h.controller.signal);
-  assert.equal(h.log.some(line => line.startsWith('research')), false, 'no batch');
-  assert.deepEqual(h.log, ['integrate:p1', 'integrate:p2', 'integrate:r', 'integrate:q', 'integrate:s']);
+  assert.deepEqual(h.log, ['research:', 'integrate:p1', 'integrate:p2', 'integrate:r', 'integrate:q', 'integrate:s']);
   assert.equal(result.done, 5);
 });
 
@@ -241,12 +240,13 @@ test('every unresearched leaf locked or busy: the batch is not started, they are
 test('stop: kills the leaf batch under its own research-all key, never the multi-research key; the batch runs under that key', () => {
   const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
   const stopFn = view.slice(view.indexOf('private stopResearchAll(): void {'), view.indexOf('/** 全部研究 (map level)'));
-  assert.match(stopFn, /expansionCoordinator\?\.stop\(this\.researchAllLeafKey\(\)\)/);
+  assert.match(stopFn, /for \(const key of this\.researchAllBatchKeys\(\)\) this\.plugin\.expansionCoordinator\?\.stop\(key\)/);
+  assert.match(view, /return \[this\.researchAllLeafKey\(\), this\.researchAllLeafKey\(true\), this\.researchAllKnowledgeKey\(\)\];/);
   assert.doesNotMatch(stopFn, /multiResearchKey/);
-  assert.match(view, /researchAllLeafKey\(\): string \{\s*return `research-all-leaves:\$\{this\.path\}`;/);
+  assert.match(view, /researchAllLeafKey\(after = false\): string \{\s*return `research-all-leaves\$\{after \? "-after" : ""\}:\$\{this\.path\}`;/);
   assert.notEqual('research-all-leaves:m.md', 'multi-research:m.md');
   // The leaf batch passes its key; the batch takes it instead of the multi-research key, so a user's batch (own key) keeps running.
-  assert.match(view, /ids,\s*this\.researchAllLeafKey\(\),\s*session \? \{ session \} : undefined\s*\);/);
+  assert.match(view, /ids,\s*this\.researchAllLeafKey\(after\),\s*session \? \{ session \} : undefined\s*\);/);
   assert.match(view, /const key = batchKey \?\? this\.multiResearchKey\(\);/);
 });
 
@@ -274,18 +274,18 @@ test('(b) wiring: a multi-research run started with a batch key (research all) p
   assert.ok(at > 0);
   const before = view.slice(Math.max(0, at - 700), at);
   assert.match(before, /if \(!batchKey\)\s*new Notice\(/, 'the notice is skipped when a batch key is given');
-  assert.match(view.slice(at, at + 900), /onSettled\?\.\(web\);/, 'the outcome callback is not skipped');
+  assert.match(view.slice(at, at + 900), /onSettled\?\.\(web, summaryOnly\);/, 'the outcome callback is not skipped');
 });
 
 test('research all keeps its one notice and puts the leaf batches\' web lines in it', () => {
   const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
-  const at = view.indexOf('result = await runResearchAll(');
+  const at = view.indexOf('result = joinKnowledge(');
   assert.ok(at > 0);
   const after = view.slice(at, at + 900);
   assert.equal((after.match(/new Notice\(/g) || []).length, 2, 'one not-started notice and one outcome notice');
   assert.match(after, /ui\.research_all_finished_0_1_2[\s\S]*\.\.\.researchWebLines\(web\)/, 'the outcome notice carries the web lines');
   const start = view.slice(view.lastIndexOf('const run = async', at), at);
-  assert.match(start, /settledWeb => \{[\s\S]*web\.searches \+= settledWeb\.searches/, 'each leaf batch adds its tally');
+  assert.match(start, /addWeb = \(settled[^)]*\)[^{]*\{\s*web\.searches \+= settled\.searches;[\s\S]*addWeb\(settledWeb\)/, 'each leaf batch adds its tally');
 });
 
 // 研究總編輯 P3c: the plan port of research all.
@@ -309,7 +309,7 @@ test('plan: parents only (no leaf to research) are planned once before the first
   const h = harness();
   for (const item of h.nodes) if (['l1', 'l2', 'l3', 'm1'].includes(item.id)) item.researched = true;
   await M.runResearchAll(h.ports, h.controller.signal);
-  assert.deepEqual(h.calls.slice(0, 2), ['plan:|p1,p2,r,q,s', 'integrate:p1']);
+  assert.deepEqual(h.calls.slice(0, 3), ['plan:|p1,p2,r,q,s', 'research:', 'integrate:p1']);
 });
 
 test('plan: one integrating parent alone is not planned and the run is unchanged', async () => {
@@ -370,7 +370,7 @@ test('a lock that appears after the plan still skips the card on the existing pe
 
 test('wiring: research all ends its plan session however the chain ends, and hands the same session to the leaf batch', () => {
   const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
-  assert.match(view, /try \{\s*result = await runResearchAll\(ports, controller\.signal\);\s*\} finally \{\s*session\?\.end\(\);\s*\}/);
+  assert.match(view, /try \{\s*return await runResearchAll\(ports, controller\.signal\);\s*\} finally \{\s*session\?\.end\(\);\s*\}/);
   assert.match(view, /session \? \{ session \} : undefined/);
 });
 
@@ -397,7 +397,7 @@ const S = loadSource(`export * from "./experiences/visual-map/subtree-plan";`);
 test('split: an unmarked root is a knowledge tree (every unresearched card, root first then shallow first); a marked root keeps the chain; roots limits both', () => {
   const nodes = world();
   const asQuestion = id => id === 's';
-  assert.deepEqual(plain(M.splitResearchAll(nodes, [], asQuestion)), { knowledgeIds: ['r', 'p1', 'p2', 'l1', 'l2', 'l3'], questionRoots: ['s'], waits: false });
+  assert.deepEqual(plain(M.splitResearchAll(nodes, [], asQuestion)), { knowledgeIds: ['r', 'p1', 'p2', 'l1', 'l2', 'l3'], questionRoots: ['s'], waiting: [] });
   assert.deepEqual(plain(M.splitResearchAll(nodes, [], asQuestion, ['r'])).questionRoots, []);
   assert.deepEqual(plain(M.splitResearchAll(nodes, [], asQuestion, ['s'])).knowledgeIds, []);
   assert.deepEqual(plain(M.planResearchAll(nodes, [], () => false, ['s'])), { leafIds: ['m1'], parentIds: ['q', 's'] });
@@ -406,11 +406,27 @@ test('split: an unmarked root is a knowledge tree (every unresearched card, root
 test('split: a question tree waits only when its root rests, through subtopics or citations, on a card this run writes', () => {
   const nodes = world();
   const asQuestion = id => id === 's';
-  assert.equal(M.splitResearchAll(nodes, [{ kind: 'supports', from: 'l1', to: 'm1' }], asQuestion).waits, true, 'only a lower card of the question tree cites a queued leaf');
-  assert.equal(M.splitResearchAll(nodes, [{ kind: 'derives_from', from: 's', to: 'r' }], asQuestion).waits, true);
-  assert.equal(M.splitResearchAll(nodes, [], asQuestion).waits, false);
+  assert.deepEqual(plain(M.splitResearchAll(nodes, [{ kind: 'supports', from: 'l1', to: 'm1' }], asQuestion).waiting), ['s'], 'only a lower card of the question tree cites a queued leaf');
+  assert.deepEqual(plain(M.splitResearchAll(nodes, [{ kind: 'derives_from', from: 's', to: 'r' }], asQuestion).waiting), ['s']);
+  assert.deepEqual(plain(M.splitResearchAll(nodes, [], asQuestion).waiting), []);
   const done = world().map(item => ({ ...item, researched: item.id === 'l1' || item.researched }));
-  assert.equal(M.splitResearchAll(done, [{ kind: 'supports', from: 'l1', to: 'm1' }], asQuestion).waits, false, 'a card that is already researched is not waited for');
+  assert.deepEqual(plain(M.splitResearchAll(done, [{ kind: 'supports', from: 'l1', to: 'm1' }], asQuestion).waiting), [], 'a card that is already researched is not waited for');
+});
+test('split: only the question trees that rest on the knowledge trees wait, with the question trees that share a card with them', () => {
+  const card = (id, parentId = null) => ({ id, parentId, title: id, summary: '', researched: false });
+  const nodes = [card('k'), card('k1', 'k'), ...['a', 'b', 'c'].flatMap(id => [card(id), card(`${id}1`, id)])];
+  const waiting = links => plain(M.splitResearchAll(nodes, links.map(([from, to]) => ({ kind: 'derives_from', from, to })), id => 'abc'.includes(id)).waiting);
+  assert.deepEqual(waiting([]), []);
+  assert.deepEqual(waiting([['a', 'k1']]), ['a']);
+  assert.deepEqual(waiting([['a', 'k1'], ['a', 'b1']]), ['a', 'b'], 'a also rests on b');
+  assert.deepEqual(waiting([['a', 'k1'], ['b', 'a1']]), ['a', 'b'], 'b rests on a card of a');
+});
+test('two chains of question trees in one result; one that never started adds nothing beside one that did', () => {
+  const one = { done: 2, skipped: 1, failed: 0, stopped: false, notStarted: false }, off = { done: 0, skipped: 0, failed: 0, stopped: false, notStarted: true };
+  assert.deepEqual(plain(M.joinChains(one, { ...one, failed: 3, stopped: true })), { done: 4, skipped: 2, failed: 3, stopped: true, notStarted: false });
+  assert.deepEqual(plain(M.joinChains(one, off)), one);
+  assert.deepEqual(plain(M.joinChains(off, off)), off);
+  assert.deepEqual(plain(M.joinChains(undefined, off)), off);
 });
 test('knowledge outline: every card with title and summary, this card marked; over the limit the summaries of the farthest cards go first', () => {
   const nodes = [{ id: 'r', parentId: null, title: 'Root', summary: 'ROOT-S', researched: false }, { id: 'a', parentId: 'r', title: 'A', summary: 'A-S', researched: false }, { id: 'b', parentId: 'r', title: 'B', summary: 'B-S', researched: false }, { id: 'b1', parentId: 'b', title: 'B1', summary: 'B1-S', researched: false }];

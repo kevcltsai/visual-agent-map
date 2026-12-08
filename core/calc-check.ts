@@ -266,20 +266,22 @@ export const withoutProvedCalcs = (text: string, held: readonly number[]): strin
 
 /**
  * What the calculations prove, or null when one of them is wrong, is not a calculation, or starts from a number that has no source:
- * every operand is a constant ({@link CALC_CONSTANTS}) or one of `held` (to the digits the operand shows), and at least one is from `held`.
+ * every operand is a constant ({@link CALC_CONSTANTS}), one of `held` (to the digits the operand shows) or what a calculation before it
+ * proves, and at least one is no constant.
  * A sum of bare numbers without a source may leave out the one unit all its numbers share ("15+36=51" for 15萬 and 36萬); it then
  * proves the amounts with the unit.
  */
 export function verifyCalcs(calcs: readonly string[], held: readonly number[]): number[] | null {
   const proved: number[] = [];
   for (const calc of calcs) {
-    let values = proves(calc, held);
+    const known = [...held, ...proved];
+    let values = proves(calc, known);
     const plain = normalized(calc);
     if (!values && BARE_SUM.test(plain))
       for (const unit of ["萬", "億", "k", "M", "billion"])
         values ??= proves(
           plain.replace(new RegExp(NUMBER, "g"), number => number + unit),
-          held
+          known
         );
     if (!values) return null;
     proved.push(...values);

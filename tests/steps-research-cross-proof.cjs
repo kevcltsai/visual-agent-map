@@ -70,6 +70,13 @@ test('a settled figure a proofread took out of a note is lost, by the card that 
 
 test('a settled value is in the note however its numbers are written; a number that is not there is absent', () => {
   const absent = (value, detail, summary = '') => cross.absentFigures([{ value }], { summary, detail }).length > 0;
+  const seat = '每席約 0.36–0.45 坪，中間值約 0.41 坪（1.2–1.5 平方公尺，中間值 1.35）';
+  assert.equal(absent(seat, '每席 0.36–0.45 坪，中間 0.41 坪，即 1.2–1.5 平方公尺。'), false, 'the middle in brackets follows from both ends');
+  assert.equal(absent(seat, '每席 0.36–0.45 坪，中間 0.41 坪，即 1.2 平方公尺起。'), true, 'one end is gone');
+  assert.equal(absent(seat, '每席 0.36–0.45 坪，即 1.2–1.5 平方公尺。'), true, 'the middle of the result itself is gone');
+  assert.equal(absent('每月 5 萬元（1–3 人、2 台機器）', '每月 5 萬元，1–3 人。'), true, 'a middle by chance');
+  assert.equal(absent('每天 1.8–3 次，中間值 2.4 次', '每天 1.8–3 次。'), true, 'not in brackets');
+  assert.equal(absent('每月 20 萬元（低 18 萬、高 23 萬）', '每月 20 萬元，低 18 萬。'), true, 'an end in brackets');
   for (const [value, detail, summary] of [
     ['每月41萬600元', '每月 410,600 元'], ['410,600元', '每月41萬600元'], ['410,600', '４１０，６００ 元'], ['1,240,000', '124萬元'],
     ['41.2萬–52.7萬元', '共 412,000 至 527,000 元'], ['3–4萬元', '30,000 到 40,000 元'], ['3萬7,100–3萬8,200元', '37,100–38,200 元'], ['8,000–1.2萬元', '8,000 元到 12,000 元'],
@@ -326,14 +333,32 @@ test('8: Quick, 13 cards, a batch without a plan and one card make no cross call
   }
 });
 
-test('research all: the parent is integrated from the lower cards as the cross proofread left them', async () => {
+test('research all: the parent is written with the lower cards, and the cross proofread reads it with them', async () => {
   const h = await batch({ make: raHarness, children: 3, reply: says(['Kid2', OLD, NEW]) });
   await h.view.startResearchAll(); await raFinished(h);
   await poll(() => h.asks.some(item => item.title === 'Root'), 'the parent');
   assert.equal(h.sent.length, 1);
-  assert.deepEqual(h.sent[0].input.cards.map(card => card.title), ['Kid1', 'Kid2', 'Kid3']);
-  const read = h.asks.find(item => item.title === 'Root').groups.flatMap(group => group.documents.map(doc => doc.content)).join('\n');
-  assert.match(read, /takes 77/);
+  assert.deepEqual(h.sent[0].input.cards.map(card => card.title), ['Kid1', 'Kid2', 'Kid3', 'Root']);
+  assert.equal(h.asks.filter(item => item.title === 'Root').length, 1, 'written once');
+  assert.match(await h.raw(h.kids[1]), /takes 77/, 'the fix went in');
+});
+
+test('research all on knowledge trees: the cards of each tree, written at the same time without a plan, are compared once, and the fix goes in', async () => {
+  const h = await batch({ make: raHarness, knowledge: true, extraTree: true, children: 3, reply: input => (input.cards.some(card => card.title === 'Kid2') ? says(['Kid2', OLD, NEW])(input) : { issues: [] }) });
+  await h.view.startResearchAll();
+  await poll(() => h.host.expansionBatches.get(`research-all-knowledge:${h.view.path}`)?.status === 'completed', 'the batch ends');
+  assert.equal(h.planCalls.length, 0);
+  assert.deepEqual(h.sent.map(item => item.input.cards.map(card => card.title).sort()).sort(), [['Kid1', 'Kid2', 'Kid3', 'Root'], ['Other', 'OtherKid']], 'one call per tree');
+  assert.deepEqual(plain(h.sent[0].input.figures), []);
+  assert.match(await h.raw(h.kids[1]), /takes 77/, 'the fix went in');
+  assert.match(await h.raw(h.kids[2]), /takes 70/, 'no other card is written');
+});
+
+test('research all says what came of the proofread between the cards of a knowledge tree', async () => {
+  const h = await batch({ make: raHarness, knowledge: true, children: 3, reply: () => { throw Object.assign(new Error('x'), { code: 'timeout' }); } });
+  await h.view.startResearchAll(); await settled();
+  assert.equal(h.sent.length, 1);
+  assert.match(line(), /not proofread/i);
 });
 
 test('the last card saved without its own settled figure: the cross proofread it starts is not given that figure', async () => {

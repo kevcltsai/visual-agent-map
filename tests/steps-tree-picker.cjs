@@ -95,7 +95,7 @@ test('only the ticked trees run: a question tree that rests on an unticked knowl
   const only = R.splitResearchAll(map, rel, id => id === 'Q', ['Q']);
   assert.deepEqual(plain(only.questionRoots), ['Q']);
   assert.deepEqual(plain(only.knowledgeIds), []);
-  assert.equal(only.waits, false);
+  assert.equal(only.waiting.length, 0);
   assert.ok(all.knowledgeIds.length > 0);
   assert.deepEqual(plain(R.splitResearchAll(map, rel, id => id === 'Q', ['K']).questionRoots), []);
 });

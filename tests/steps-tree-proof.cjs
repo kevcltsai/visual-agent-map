@@ -235,6 +235,94 @@ test('a highlighted sentence can be completed or corrected; its marks stay as th
   assert.equal(edit(old, `${old}萬華 970 家。`), 'refused', 'numbers are checked as before');
 });
 
+test('a per cent of the family may be added to a sentence that has none; the sign opens no comment and the number is checked', () => {
+  const others = [{ summary: '外圍', detail: '面積合計占全市約 55%。[^1] 餐飲業稅籍約占全市 25%。另有 1 區與 9 區、36 區的資料。' }];
+  const edit = (old, next, after = '後面。') => {
+    const out = proof.applyTreeEdit({ summary: '重點。', detail: `前面。${old}${after}`, locked: false, readonly: false }, { old, new: next, calc: [] }, { others });
+    return out.reason ?? out.note.detail;
+  };
+  const old = '會高估這些區的相對密度。[^2]', added = ' 外圍三區面積約占全市 55%，餐飲稅籍只約占 25 %，見〈外圍〉。';
+  assert.equal(edit(old, old + added.replace('三區', '各區')), `前面。${old}${added.replace('三區', '各區')}後面。`);
+  assert.equal(edit('約占兩成。', '約占全市 25%。'), '前面。約占全市 25%。後面。');
+  assert.equal(edit(old, `${old} 約占全市 26%。`), 'refused', 'a number that is nowhere');
+  assert.equal(edit(old, `${old} 約占全市 1%。`), 'refused', 'the number is in the family, but not as a per cent');
+  assert.equal(edit(old, `${old} 約占全市 25%%。`), 'refused', 'a comment mark');
+  assert.equal(edit(old, `${old} 約占全市 %25。`), 'refused', 'a sign that is no per cent');
+  assert.ok(proof.applyTreeEdit({ summary: '', detail: old, locked: false, readonly: false }, { old, new: `${old} 約占 75%。`, calc: ['27÷36=75%'] }, { others: [{ summary: '', detail: '27 區，共 36 區。' }] }).note, 'a checked calculation shows it');
+  assert.equal(edit('約占兩成', '約占 25%', '%%我的註解%%'), 'refused', 'it would join the comment after it');
+});
+
+test('an everyday word with a numeral in it is no number; an amount in Chinese numerals still needs a source', () => {
+  const others = [{ summary: '東區', detail: '大安區的兩份舊資料是 62.93 家與 18 家。' }];
+  const edit = added => {
+    const old = '報導沒有列出各區家數。';
+    const out = proof.applyTreeEdit({ summary: '重點。', detail: old, locked: false, readonly: false }, { old, new: old + added, calc: [] }, { others });
+    return out.reason ?? out.note.detail.slice(old.length);
+  };
+  for (const added of ['數字也不一致：兩份舊資料分別是 62.93 家與 18 家。', '各區另有零星的數字。', '這不是唯一的說法。', '要進一步查證，現況一般不明。', '早午餐也是這一區的特色。', '外圍沒有同一口徑的數字。', '所以多半會虧。'])
+    assert.equal(edit(added), added);
+  for (const added of ['約占一半。', '約占一成。', '多了三倍。', '共有三家。', '約十萬家。', '再過一年。', '多了二十一般店家。', '約占零點五。', '每天影響數萬一般民眾。', '約有近萬一般店家。', '每天有上百貨車進出。', '有數百貨櫃進出。', '去年發生一起火災。', '只多一樣產品。', '裝了系統一套。', '收到訂單一筆。', '影響這一萬人。', '每一百人就有店。', '少了這一成。', '簽了合同一份。', '共同一次付清。', '他曾擔任一年店長。', '店內設主任一名。', '他已連任一次。', '這一兆元的市場很大。', '只要這一折的價格。', '這一仟人。', '每一點五公里有一站。', '要等多半年。', '多半小時才有位子。'])
+    assert.equal(edit(added), 'refused', added);
+});
+
+test('an added sentence may say a number of its own note again; a changed sentence may not take one', () => {
+  const detail = '每天 33 位虧 163,596 元。70 位虧 72,021 元。月租 5 萬元[^1]。新約月租 8 萬元。房租 25%。人事很高。';
+  const reason = (old, next) => proof.applyTreeEdit({ summary: '重點。', detail, locked: false, readonly: false }, { old, new: next, calc: [] }, { others: [{ summary: '', detail: '無。' }] }).reason;
+  const old = '70 位虧 72,021 元。';
+  assert.equal(reason(old, `${old}來客較少時虧 163,596 元。`), undefined);
+  assert.equal(reason(old, `${old}來客較少時虧 163,597 元。`), 'refused', 'a number of no note');
+  assert.equal(reason(old, '70 位虧 163,596 元。'), 'refused', 'the sentence itself');
+  for (const [part, next] of [
+    ['70 位虧', '70 位虧 163,596 元，而不是'],
+    ['70 位虧', '70 位虧 163,596 元，33 位虧'],
+    ['新約月租', '新約月租 5 萬元，舊約月租'],
+    ['人事', '人事 25%，']
+  ])
+    assert.equal(reason(part, next), 'refused', `inside a sentence: ${next}`);
+});
+
+test('after the user changes one number, the rows and totals of the same card are worked out again', () => {
+  const rows = ['店長 40,000 元。', '正職 38,750 × 2＝77,500 元。', '合計 117,500 元，一年 1,410,000 元。', '正職是職缺的開價。'];
+  const card = { summary: '正職月薪我改用 45,000 元。', detail: rows.join('\n\n'), locked: false, readonly: false };
+  const others = [{ summary: '', detail: '店租每月 60,000 元。' }];
+  const row = { old: rows[1], new: '正職 45,000 × 2＝90,000 元。', calc: ['45,000元×2=90,000元'] };
+  const total = { old: rows[2], new: '合計 130,000 元，一年 1,560,000 元。', calc: ['40,000元+45,000元×2=130,000元', '130,000元×12=1,560,000元'] };
+  const words = { old: rows[3], new: '正職是自訂的 45,000 元。', calc: [] };
+  const go = (edit, calcs = [row.calc, total.calc]) => proof.applyTreeEdit(card, edit, { others, calcs }).reason;
+  for (const edit of [row, total, words]) assert.equal(go(edit), undefined, edit.new);
+  assert.equal(go(words, [[]]), 'refused', 'no calculation rests on the number');
+  assert.equal(go(words, [['45,000元×2=91,000元']]), 'refused', 'the calculation is wrong');
+  assert.equal(go({ ...words, new: '正職是自訂的 46,000 元。' }, [['46,000元×2=92,000元']]), 'refused', 'a number of no card');
+  assert.equal(go({ ...total, calc: ['40,000元+45,000元×2=131,000元', '131,000元×12=1,572,000元'], new: '合計 131,000 元，一年 1,572,000 元。' }), 'calc', 'a wrong step, and a step that rests on it');
+  for (const [value, calc] of [['100 元', '77,500元÷100=775元'], ['365 元', '60,000元×12÷365=1,973元'], ['30%', '45,000元÷30=1,500元'], ['12 元', '45,000元×12=540,000元'], ['80,000 元', '8萬元×12=96萬元']])
+    assert.equal(go({ ...words, new: `正職是 ${value}。` }, [[calc]]), 'refused', `${value}: a constant or a rounded number of ${calc}`);
+  assert.equal(go({ ...total, calc: ['130,000元×12=1,560,000元'] }), 'calc', 'a step that nothing proves');
+});
+
+test('an added link to a card of the family becomes its name; every other link stays as the reply has it', () => {
+  const cards = ['成本', '營收'].map((title, at) => ({ id: title, title, parentId: at ? '成本' : null, summary: '', detail: '', changed: false, locked: false, readonly: false }));
+  const read = (old, next, language = 'zh-TW') => proof.treeProofStep.parse(JSON.stringify({ edits: [{ card: 'n1', old, new: next, why: '', calc: [], answerChanged: false }], missing: [], lookup: [] }), { ...request, cards, language }).edits[0].new;
+  assert.equal(read('多半會虧。', '多半會虧。來客較少（見 [[營收]]）。'), '多半會虧。來客較少（見〈營收〉）。');
+  assert.equal(read('多半會虧。', '多半會虧，見 [[q-rev|營收]]。'), '多半會虧，見〈營收〉。');
+  assert.equal(read('見 [[營收]]。', '見 [[營收]]。也見 [[營收]]。'), '見 [[營收]]。也見〈營收〉。', 'the old link stays');
+  for (const next of ['見 [[別張]]。', '見 ![[營收]]。']) assert.equal(read('見。', next), next);
+  assert.equal(read('A loss.', 'A loss, see [[營收]].', 'en'), 'A loss, see "營收".');
+});
+
+test('a passage without a source may be rewritten with more in it; one with a source may not, and no rewrite is without end', () => {
+  const others = [{ summary: '內湖', detail: '西湖與港墘有工作型的店。' }];
+  const old = '湖畔與住宅區的店，以及園區外的風格，見〈內湖區〉。';
+  const next = '西湖、港墘周邊另有不限時、有插座的工作型咖啡廳；環山路、康寧路與民權東路則有老宅、露營風、日式與藝文空間，細節見〈內湖區〉。';
+  const reason = (before, after, rest = '') => proof.applyTreeEdit({ summary: '重點。', detail: before + rest, locked: false, readonly: false }, { old: before, new: after, calc: [] }, { others }).reason;
+  assert.equal(reason(old, next), undefined);
+  assert.equal(reason(old, next, '[^2]'), 'refused', 'its source stands after it');
+  assert.equal(reason(`${old}[^2]`, `${next}[^2]`), 'refused', 'its source is in it');
+  for (const rest of ['據報導如此[^2]。', '據報導如此。[^2]', ' 來源：[報導](https://example.com/a)'])
+    assert.equal(reason(old, next, rest), 'refused', `a source later in the line: ${rest}`);
+  assert.equal(reason(old, next, '\n\n別段的來源[^2]。'), undefined, 'a source in another line');
+  assert.equal(reason(old, next + next + next), 'refused', 'too much');
+});
+
 test('a sentence with an outside source stays as it is, and a sentence of its own after it may hold a number of the family', () => {
   const others = [{ summary: '西區', detail: '萬華 969 家。' }];
   const reason = (old, next) => proof.applyTreeEdit({ summary: '重點。', detail: old, locked: false, readonly: false }, { old, new: next, calc: [] }, { others }).reason;

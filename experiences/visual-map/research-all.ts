@@ -46,8 +46,8 @@ export interface ResearchAllSplit {
   knowledgeIds: string[];
   /** The roots of the question trees: they keep the leaves-then-parents chain. */
   questionRoots: string[];
-  /** A question tree rests (through its subtopics, citations or support) on a card of `knowledgeIds`: it starts after them. */
-  waits: boolean;
+  /** The question roots that rest (through their subtopics, citations or support) on a card of `knowledgeIds`, or that such a root rests on: they start after them. */
+  waiting: string[];
 }
 
 /**
@@ -64,8 +64,14 @@ export function splitResearchAll(
   const questionRoots = chosen.filter(node => isQuestionRoot(node.id)).map(node => node.id);
   const knowledgeIds = chosen.filter(node => !isQuestionRoot(node.id)).flatMap(node => knowledgeCards(nodes, node.id));
   const wanted = new Set(knowledgeIds);
-  const waits = questionRoots.some(id => supportOf(nodes, relations, id).some(other => wanted.has(other)));
-  return { knowledgeIds, questionRoots, waits };
+  const support = new Map(questionRoots.map(id => [id, new Set([id, ...supportOf(nodes, relations, id)])]));
+  const waiting = questionRoots.filter(id => [...support.get(id)!].some(other => wanted.has(other)));
+  // Trees that share a card run in one chain, in the order of what rests on what.
+  for (const id of waiting)
+    for (const other of questionRoots)
+      if (!waiting.includes(other) && [...support.get(other)!].some(card => support.get(id)!.has(card)))
+        waiting.push(other);
+  return { knowledgeIds, questionRoots, waiting };
 }
 
 /** A card integrates only when at least one card it rests on (a subtopic or a cited card) has been researched. */
@@ -109,7 +115,15 @@ export class ResearchAllRuns {
 }
 
 export type ResearchAllLeafOutcome =
-  { kind: "not_started" } | { kind: "settled"; succeeded: number; failed: number; stopped: number };
+  | { kind: "not_started" }
+  | {
+      kind: "settled";
+      succeeded: number;
+      failed: number;
+      stopped: number;
+      /** The parents that were written (or failed) with the leaves; they are in the counts. */
+      parents?: readonly string[];
+    };
 
 /** How one parent's integration came out: `written` (the note was rewritten), `failed`, or `none` (nothing written, no error). */
 export type ResearchAllParentOutcome = "written" | "failed" | "none";
@@ -142,8 +156,11 @@ export interface ResearchAllPorts {
    * card or its root). Absent: no check.
    */
   preflight?(cards: { research: string[]; integrate: string[] }, signal: AbortSignal): Promise<ResearchAllPlanOutcome>;
-  /** Researches these leaves through the multi-research batch; resolves when it has ended (or never started). */
-  research(ids: string[], signal: AbortSignal): Promise<ResearchAllLeafOutcome>;
+  /**
+   * Researches these leaves (maybe none) through the multi-research batch; resolves when it has ended (or never started). `parents` may be written
+   * in it too, each after what it rests on; the ones it did not take come one by one after it.
+   */
+  research(ids: string[], signal: AbortSignal, parents: string[]): Promise<ResearchAllLeafOutcome>;
   /** `missing` (gone from the map), `locked` (AI lock), `busy` (an AI run is on it) or `ready`. */
   state(id: string): "missing" | "locked" | "busy" | "ready";
   /** Integrates the node's children; never writes after the signal aborted. Refreshes the view's notes when it returns. */
@@ -159,6 +176,18 @@ export interface ResearchAllResult {
   stopped: boolean;
   /** The leaf batch never started (usage notice refused, a batch already running, aborted before the start). */
   notStarted: boolean;
+}
+
+/** The results of two chains of question trees as one; a chain that never started has nothing to add beside one that did. */
+export function joinChains(first: ResearchAllResult | undefined, second: ResearchAllResult): ResearchAllResult {
+  if (!first) return second;
+  return {
+    done: first.done + second.done,
+    skipped: first.skipped + second.skipped,
+    failed: first.failed + second.failed,
+    stopped: first.stopped || second.stopped,
+    notStarted: first.notStarted && second.notStarted
+  };
 }
 
 /**
@@ -231,8 +260,15 @@ export async function runResearchAll(ports: ResearchAllPorts, signal: AbortSigna
       return result;
     }
   }
-  if (readyLeaves.length) {
-    const outcome = await ports.research(readyLeaves, signal);
+  const taken = new Set<string>();
+  // A card that comes one by one (a final question over cited cards only) is written after the batch: what rests on it too.
+  const later = new Set(plan.parentIds.filter(id => !integrating.includes(id) && ports.state(id) === "ready"));
+  const together = integrating.filter(
+    id => !supportOf(nodesNow, ports.relations?.() ?? [], id).some(other => later.has(other))
+  );
+  // Parents alone (every leaf is written already) are a batch too: cards that do not rest on each other do not queue.
+  if (readyLeaves.length || together.length >= 2) {
+    const outcome = await ports.research(readyLeaves, signal, together);
     if (outcome.kind === "not_started") {
       // A stop pressed before the batch began is a stop, not a failed start.
       if (halted()) result.stopped = true;
@@ -241,7 +277,11 @@ export async function runResearchAll(ports: ResearchAllPorts, signal: AbortSigna
     }
     result.done += outcome.succeeded;
     result.failed += outcome.failed;
-    result.skipped += Math.max(0, readyLeaves.length - outcome.succeeded - outcome.failed - outcome.stopped);
+    for (const id of outcome.parents ?? []) taken.add(id);
+    result.skipped += Math.max(
+      0,
+      readyLeaves.length + taken.size - outcome.succeeded - outcome.failed - outcome.stopped
+    );
     if (halted()) {
       result.stopped = true;
       return result;
@@ -250,6 +290,7 @@ export async function runResearchAll(ports: ResearchAllPorts, signal: AbortSigna
   }
   // The parents of the plan as it stands now (a leaf that failed leaves its parent with fewer researched children).
   for (const id of plan.parentIds) {
+    if (taken.has(id)) continue;
     if (halted()) {
       result.stopped = true;
       return result;

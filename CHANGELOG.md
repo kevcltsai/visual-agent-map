@@ -17,6 +17,14 @@
 - The hover preview comes back after you click a card, and still shows when the map is narrow beside an open note.
 - Researching 2 to 12 related cards together is much faster: they are looked up and written at the same time, share one set of figures, and are checked against each other at the end.
 - Researching cards together no longer hangs when two parent topics cite each other.
+- A parent researched together with a card it cites now waits for it, also while that card is still queued, so its result is saved.
+- A change you make to a map that was never proofread is still marked after you close and open the map, also on the top card.
+- Research all writes an issue tree of up to 12 cards in one go, so one press gives figures that agree; a call that takes too long is sent once more instead of leaving a gap.
+- Research all compares the cards of a knowledge tree with each other after writing them and corrects sentences that contradict another card.
+- After you change a number in a card, Proofread all works out the rows and totals of that card and the cards above it again. It also refuses fewer reasonable changes, such as a sentence with a percentage or a mention of another card.
+- Research all updates cards that do not depend on each other at the same time, also when every lower card is already written.
+- Only the issue trees that use a knowledge tree wait for it in Research all.
+- The changed and affected tags can be read when the map is zoomed far out, and the AI usage notice opens once when two runs start together.
 
 ## [0.37.2] - 2026-12-05
 

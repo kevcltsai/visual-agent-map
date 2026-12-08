@@ -113,10 +113,21 @@ const codeOf = (cards: readonly TreeProofCard[], id: string | null): string => {
   return at < 0 ? "" : `n${at + 1}`;
 };
 
+/** A link the new text adds to a card of the family becomes the card's name ("見 [[營收]]" → "見〈營收〉"): a fix adds no card link. */
+function namedCards(edit: { old: string; new: string }, titles: readonly string[], chinese: boolean): string {
+  const kept: string[] = edit.old.match(/\[\[[^\]\n]*\]\]/g) ?? [];
+  return edit.new.replace(/ ?(?<!!)(\[\[(?:[^\]|\n]*\|)?([^\]|\n]+)\]\])/g, (all, link: string, title: string) => {
+    const at = kept.indexOf(link);
+    if (at >= 0) kept.splice(at, 1);
+    if (at >= 0 || !titles.includes(title)) return all;
+    return chinese ? `〈${title}〉` : `${all.startsWith(" ") ? " " : ""}"${title}"`;
+  });
+}
+
 /** The proofread of one family: one text-only call, no web and no tools. The look-up, when asked for, is the caller's own call. */
 export const treeProofStep: StepDefinition<TreeProofRequest, TreeProofReply> = {
   id: "tree-proof",
-  version: 4,
+  version: 5,
   render: ({ kind, cards, found, language }) =>
     renderTemplate(instructionLanguageOf(language) === "zh" ? promptZh : promptEn, {
       kind,
@@ -150,7 +161,7 @@ export const treeProofStep: StepDefinition<TreeProofRequest, TreeProofReply> = {
     if (request.cards.length < 2) fail("A tree proofread needs two notes");
     overBudget(prompt, TREE_PROOF_SCHEMA);
   },
-  parse: (raw, { cards, found }) => {
+  parse: (raw, { cards, found, language }) => {
     const value = parseJson(raw);
     const rows = (key: string): Array<ReturnType<typeof recordOf>> =>
       arrayOf(value[key], key).map(item => recordOf(item, key));
@@ -166,7 +177,11 @@ export const treeProofStep: StepDefinition<TreeProofRequest, TreeProofReply> = {
               {
                 id,
                 old: str(row, "old"),
-                new: str(row, "new"),
+                new: namedCards(
+                  { old: str(row, "old"), new: str(row, "new") },
+                  cards.map(card => card.title),
+                  instructionLanguageOf(language) === "zh"
+                ),
                 why: str(row, "why"),
                 calc: Array.isArray(row.calc)
                   ? row.calc.filter((item): item is string => typeof item === "string")
@@ -243,7 +258,13 @@ function addsSentences(before: string, edit: Pick<TreeEdit, "old" | "new">, afte
 export function applyTreeEdit(
   card: NoteText & { locked: boolean; readonly: boolean },
   edit: Pick<TreeEdit, "old" | "new" | "calc">,
-  context: { others: readonly NoteText[]; found?: readonly LookupFact[]; figures?: readonly CrossFigure[] }
+  context: {
+    others: readonly NoteText[];
+    found?: readonly LookupFact[];
+    figures?: readonly CrossFigure[];
+    /** The calculations of every edit of this card: the number a checked one rests on may also stand in a sentence without one. */
+    calcs?: ReadonlyArray<readonly string[]>;
+  }
 ): TreeEditResult {
   if (card.locked || card.readonly) return { reason: "locked" };
   const found = context.found ?? [];
@@ -257,18 +278,20 @@ export function applyTreeEdit(
   ]);
   const held = [
     ...amountsIn(edit.old),
+    // The card's own numbers too: a total is worked out again from the rows beside it.
+    ...noteAmounts(`${proofBody(card.summary)}\n${proofBody(card.detail)}`),
     ...familyAmounts,
     ...figures.flatMap(figure => amountsIn(`${figure.value} ${figure.note}`))
   ].map(Number);
   const verified = verifyCalcs(edit.calc, held);
   if (!verified) return { reason: "calc" };
+  const checked = [edit.calc, ...(context.calcs ?? [])].filter(calc => verifyCalcs(calc, held));
   const shown = [card.summary, card.detail].map(proofBody).find(part => part.includes(edit.old)) ?? "";
   const at = shown.indexOf(edit.old);
   const after = shown.slice(at + edit.old.length);
-  if (
-    (EXTERNAL.test(edit.old) || SOURCE_NEXT.test(after)) &&
-    !addsSentences(shown.slice(0, Math.max(at, 0)), edit, after)
-  ) {
+  const line = `${shown.slice(0, Math.max(at, 0)).split("\n").pop()}${edit.old}${after.split("\n")[0]}`;
+  const own = addsSentences(shown.slice(0, Math.max(at, 0)), edit, after);
+  if ((EXTERNAL.test(edit.old) || SOURCE_NEXT.test(after)) && !own) {
     const fresh = amountsIn(foundTexts.join("\n")).map(Number);
     const before = [...noteAmounts(edit.old)].map(Number);
     if (
@@ -281,8 +304,17 @@ export function applyTreeEdit(
   const note = applyCrossIssue(card, edit, {
     figures,
     others: context.others,
-    verified,
+    // Only a number some card shows as it is: never a constant (×12, ÷30) or a rounded operand.
+    verified: [
+      ...verified,
+      ...amountsIn(checked.flat().join("\n"))
+        .map(Number)
+        .filter(value => held.includes(value))
+    ],
     append: true,
+    own,
+    // A line with a source in it may not take in more than that source says.
+    ...(/https?:\/\/|\[\^|\]\(/.test(line) ? {} : { grow: 2.5 }),
     links: found.filter(fact => fact.opened).map(fact => fact.url)
   });
   return note ? { note } : { reason: "refused" };

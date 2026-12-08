@@ -792,3 +792,26 @@ test('B7: a draft holding a picture line or a figure fence keeps it: the model i
     assert.equal(d.split(extra.split('\n')[0]).length - 1, 1, `${extra}: the line is in the chapter once`);
   }
 });
+
+test('M7 footnoteDefinitions: a definition with its indented lines, none inside a fence', () => {
+  assert.deepEqual(plain(compose.footnoteDefinitions('text[^1]\n\n[^1]: first\n    goes on\n\n    and on\n[^b]: second\n\nplain')), ['[^1]: first\n    goes on\n\n    and on', '[^b]: second']);
+  assert.deepEqual(plain(compose.footnoteDefinitions('```\n[^1]: in a fence\n```\n[^2]: out')), ['[^2]: out']);
+});
+
+test('M7 (F8): a footnote definition in a composed section is not lost: it follows at the end, once; a definition in a kept section stays where it is; a multi-line one is whole', async () => {
+  const D1 = '[^1]: https://example.org/anchor', D2 = '[^2]: 第二個來源\n    接著說明';
+  const cases = [
+    ['last section composed, the earlier section kept (ref there)', figDraft().replace('數字本身', '[^1]數字本身') + '\n' + D1 + '\n', [H2], [D1]],
+    ['definition in the middle section, composed', figDraft().replace('通常調得不夠', '通常調得不夠[^1]').replace(`### ${H2}`, `${D1}\n\n### ${H2}`), [H1], [D1]],
+    ['definition after a kept section, multi-line', figDraft().replace('通常調得不夠', '通常調得不夠[^2]').replace('數字本身', '[^1]數字本身').replace(`### ${H2}`, `${D1}\n${D2}\n\n### ${H2}`), [H2], [D1, D2]],
+    ['a definition in the kept section stays in place', figDraft().replace('數字本身', '數字本身[^1]') + '\n' + D1 + '\n', [H1], [D1]]
+  ];
+  for (const [name, draft, composed, defs] of cases) {
+    const r = await figRig({ draft, compose: q => goodBlocks(q).filter(b => composed.includes(b.from)) });
+    await run(r);
+    const d = noRecords(await detailA(r));
+    for (const def of defs) assert.equal(d.split(def).length - 1, 1, `${name}: ${def} is in the chapter once`);
+    assert.equal(fences(d), composed.length, name);
+    onceEach(draft, d, composed.includes(H1) ? ['受試者先看到', '### ' + H1] : ['人會把眼前', '### ' + H2]);
+  }
+});

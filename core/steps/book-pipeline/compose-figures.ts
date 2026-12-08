@@ -352,7 +352,33 @@ export function sectionCaps(sections: readonly DraftSection[], ceiling: number, 
   return lengths.map(n => Math.max(1, Math.ceil((1.2 * ceiling * n) / total)));
 }
 
-/** The assembled chapter: the draft's own heading (when it has one), the figure's marker and the text, section by section in the draft's order; a section with no block keeps its draft text, keeping only the markers of slots no block took; a section with a block keeps, after its text, the markers of the slots in `photos` that no block took. */
+const FOOTNOTE_DEFINITION = /^ {0,3}\[\^[^\]\s]+\]:/;
+
+/** The footnote definitions of a text, each as written: the `[^n]:` line and the indented lines that go on after it (not inside a code fence). */
+export function footnoteDefinitions(text: string): string[] {
+  const lines = text.split("\n");
+  const out: string[] = [];
+  let fence = "";
+  for (let i = 0; i < lines.length; i++) {
+    const open = FENCE.exec(lines[i]);
+    if (open) {
+      if (!fence) fence = open[1][0];
+      else if (open[1][0] === fence) fence = "";
+      continue;
+    }
+    if (fence || !FOOTNOTE_DEFINITION.test(lines[i])) continue;
+    let end = i + 1;
+    for (let j = i + 1; j < lines.length; j++) {
+      if (/^(?: {2,}|\t)\S/.test(lines[j])) end = j + 1;
+      else if (lines[j].trim()) break;
+    }
+    out.push(lines.slice(i, end).join("\n"));
+    i = end - 1;
+  }
+  return out;
+}
+
+/** The assembled chapter: the draft's own heading (when it has one), the figure's marker and the text, section by section in the draft's order; a section with no block keeps its draft text, keeping only the markers of slots no block took; a section with a block keeps, after its text, the markers of the slots in `photos` that no block took. The footnote definitions of a section a block replaced are not lost: they follow at the end (one the chapter already has stays once). */
 export function assembleComposed(
   sections: readonly DraftSection[],
   accepted: readonly AcceptedBlock[],
@@ -372,7 +398,12 @@ export function assembleComposed(
       .filter(Boolean)
       .join("\n\n");
   });
-  return parts.join("\n\n").replace(/\n{3,}/g, "\n\n");
+  const text = parts.join("\n\n");
+  const replaced = new Set(accepted.map(block => block.section));
+  const moved = sections
+    .flatMap((section, at) => (replaced.has(at) ? footnoteDefinitions(section.raw) : []))
+    .filter((definition, i, all) => all.indexOf(definition) === i && !text.includes(definition));
+  return (moved.length ? `${text}\n\n${moved.join("\n")}` : text).replace(/\n{3,}/g, "\n\n");
 }
 
 // ---- the step ------------------------------------------------------------------------------------------------------------------

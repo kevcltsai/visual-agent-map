@@ -351,10 +351,13 @@ test('a passage whose footnote points at a card follows that card, and the call 
 });
 
 test('counterexamples: a footnote with an address, to a note that is no card, or to a namesake elsewhere, or beside an outside one keeps its sentence', async () => {
-  for (const mark of ['[^2]', '[^3]', '[^4]', '[^5]', '[^6]', '[^7]', '[^1][^2]', '[^9]', '[^1]、[^2]', '[^1], [^2]', '[^1]；[^2]', '（[^1]、[^2]）', '[^1]、https://example.com/d', '[^1]、[網頁](https://example.com/d)']) {
+  for (const mark of ['[^2]', '[^3]', '[^4]', '[^5]', '[^6]', '[^7]', '[^1][^2]', '[^9]', '[^1]、[^2]', '[^1], [^2]', '[^1]；[^2]', '（[^1]、[^2]）', '[^1]。 [^2]', '（[^1]）[^2]', '（見 [^1]）。[^2]', '[^1]·[^2]', '（[^1]，來源：[^2]）', '[^1]、https://example.com/d', '[^1]、[網頁](https://example.com/d)']) {
     const w = world(footnoted(`月租約3.2–6.4萬元 ${mark}。`), () => [edit('成本', '月租約3.2–6.4萬元', '月租約3.2–7.4萬元')]);
     assert.deepEqual((await w.go()).notChanged, [{ card: '成本', reason: 'source' }], mark);
   }
+  // A link that belongs to the next clause is not the source of this one.
+  const clause = world(footnoted('月租約3.2–6.4萬元，[591](https://example.com/e) 則較低。'), () => [edit('成本', '月租約3.2–6.4萬元', '月租約3.2–7.4萬元')]);
+  assert.deepEqual((await clause.go()).notChanged, []);
   // The card footnote is in the passage, the outside one right behind it.
   const split = world(footnoted('月租約3.2–6.4萬元 [^1]、[^2]。'), () => [edit('成本', '月租約3.2–6.4萬元 [^1]', '月租約3.2–7.4萬元 [^1]')]);
   assert.deepEqual((await split.go()).notChanged, [{ card: '成本', reason: 'source' }]);

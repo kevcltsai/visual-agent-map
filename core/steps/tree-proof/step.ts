@@ -240,8 +240,9 @@ const WHOLE = /[。！？!?.](?:\s*\[\^[^\]\n]+\])*\s*$/;
 /** The source of the passage stands right after it: a footnote or a link, also behind its full stop or in brackets. */
 const SOURCE_NEXT = /^[。！？!?.]?[^\S\n]*[（(]?(?:\[\^[^\]\n]+\](?!:)|\[[^\]\n]*\]\(|https?:\/\/)/;
 
-/** What stands right after a passage: its full stop, a bracket, then footnotes with separators between them ("[^1]、[^2]"). */
-const MARKS = /^([。！？!?.]?[^\S\n]*[（(]?)((?:[^\S\n]|[、，,;；/&和與与及]|\[\^[^\]\n]+\](?!:))+)/;
+/** What stands after a passage up to the next word: punctuation, brackets, footnotes, and "see" or "source". */
+const MARKS = /^(?:\[\^[^\]\n]+\](?!:)|[見见]|[來来]源|出[處处]|\b(?:see|sources?)\b|[^\p{L}\p{N}\n|[])*/iu;
+const MARK = /\[\^[^\]\n]+\](?!:)/;
 
 /** `new` is `old` as it is and then sentences of their own, where the note has no more of the old sentence (`after`: the text after `old`). */
 function addsSentences(before: string, edit: Pick<TreeEdit, "old" | "new">, after: string): boolean {
@@ -302,12 +303,13 @@ export function applyTreeEdit(
   const line = `${shown.slice(0, Math.max(at, 0)).split("\n").pop()}${edit.old}${after.split("\n")[0]}`;
   const own = addsSentences(shown.slice(0, Math.max(at, 0)), edit, after);
   const outside = (text: string): string => withCardNotes(text, card.cardNotes ?? {}, () => "");
-  // The card footnotes and the separators stand aside, so an outside source behind them still counts.
-  const next = after.replace(
-    MARKS,
-    (_all, start: string, marks: string) => start + (outside(marks).match(/\[\^[^\]\n]+\]/g) ?? []).join("")
-  );
-  if ((EXTERNAL.test(outside(edit.old)) || SOURCE_NEXT.test(next)) && !own) {
+  // Behind a card footnote an outside source still counts, whatever stands between them.
+  const marks = MARKS.exec(after)?.[0] ?? "";
+  const byCard = outside(marks) !== marks || (/\]\s*$/.test(edit.old) && outside(edit.old) !== edit.old);
+  const sourced = byCard
+    ? MARK.test(outside(marks)) || /^(?:\[[^\]\n]*\]\(|https?:\/\/)/.test(after.slice(marks.length))
+    : SOURCE_NEXT.test(after);
+  if ((EXTERNAL.test(outside(edit.old)) || sourced) && !own) {
     const fresh = amountsIn(foundTexts.join("\n")).map(Number);
     const before = [...noteAmounts(edit.old)].map(Number);
     if (

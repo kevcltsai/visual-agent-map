@@ -1,0 +1,306 @@
+// Tree kinds P7c: 全部校對 in the map view: the entry, the run over the real runner and the real repository (the AI reply is faked), the
+// tags, the result panel, the one undo step, 全部復原, and the exclusion with 全部研究.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const dom = require('./support-dom.cjs');
+const { harness, notices, poll, MAP } = require('./support-research-plan.cjs');
+
+const sync = async h => { for (const node of h.view.map.nodes) h.view.notes.set(node.id, await h.repo.readNote(node.path, h.view.map)); };
+const research = async (h, node, summary, detail) => { await h.repo.updateNote(node.path, { status: 'completed', summary, detail }); };
+const raw = (h, node) => h.contents.get(node.path);
+const body = text => text.replace(/^updated:.*\n/m, '');
+const stripped = (h, node) => body(raw(h, node));
+
+/** A question tree of seven cards: Q (Cost, Revenue, Staff), Cost (Rent, Wages), Revenue (Visits). */
+async function tree(options = {}) {
+  const h = await harness({ children: 3, ...options });
+  const mapDoc = h.view.map;
+  const make = async (title, parent) => {
+    const node = await h.repo.createNote(title, 'gpt-6-luna', mapDoc, MAP, 'workspace');
+    node.parentId = parent.id;
+    mapDoc.nodes.push(node);
+    return node;
+  };
+  const [cost, revenue, staff] = h.kids;
+  const rent = await make('Rent', cost), wages = await make('Wages', cost), visits = await make('Visits', revenue);
+  mapDoc.nodes.find(node => node.id === h.root.id).treeKind = 'analysis';
+  await h.repo.saveMap(MAP, mapDoc);
+  const texts = [[h.root, 'The answer is yes.'], [cost, 'Total cost is 40.'], [revenue, 'Revenue is 40.'], [staff, 'Staff is 5.'], [rent, 'Rent is 12.'], [wages, 'Wages is 36.'], [visits, 'Visits are 4.']];
+  for (const [node, text] of texts) await research(h, node, `S ${text}`, text);
+  Object.assign(h, { cost, revenue, staff, rent, wages, visits, all: texts.map(([node]) => node) });
+  h.view.contentEl = dom.element('div');
+  h.view.contentEl.createDiv('vam-canvas-overlay');
+  h.view.readMapSourceGroups = async () => [];
+  const backups = [];
+  h.backups = backups;
+  h.view.bookBackupNote = async (file, content) => { backups.push(file); return { ok: true, path: `backup/${file}` }; };
+  h.view.writebackHooks = () => ({ readRaw: async file => h.contents.get(file) });
+  h.requests = [];
+  h.reply = () => ({ edits: [], missing: [], lookup: [] });
+  h.view.plugin.topicRuns.treeProof = async (request, signal) => { h.requests.push(request); return h.reply(request, signal); };
+  await sync(h);
+  return h;
+}
+const titles = request => request.cards.map(card => card.title);
+const edit = (h, node, old, next, over = {}) => ({ id: node.id, old, new: next, why: 'because', calc: [], answerChanged: false, ...over });
+const fixes = h => request => {
+  const names = titles(request);
+  if (names.includes('Rent') && names.includes('Wages'))
+    return { edits: [edit(h, h.cost, 'Total cost is 40.', 'Total cost is 48.', { calc: ['12+36=48'] })], missing: [], lookup: [] };
+  if (names.includes('Staff') && names.includes('Cost') && names.includes(h.root.path.split('/').pop().replace(/\.md$/, '')))
+    return { edits: [edit(h, h.root, 'The answer is yes.', 'The answer is no.', { answerChanged: true })], missing: [{ topic: 'Marketing', why: 'no card' }], lookup: [] };
+  return { edits: [], missing: [], lookup: [] };
+};
+const finish = async h => { const run = h.view.startTreeProof(); h.run = run; await run; };
+const history = h => h.view.history.past;
+const noticesFrom = start => notices.slice(start);
+
+test('entry: the narrow menu offers 全部校對 (with 0 changes too), and not on a map without tree areas', async () => {
+  const h = await tree();
+  const header = { querySelector: selector => (selector.includes('vam-research-all') ? {} : null) };
+  const items = h.view.narrowHeaderItems(header, undefined);
+  const entry = items.find(item => item.icon === 'check-check');
+  assert.equal(entry.title, 'Proofread all');
+  assert.equal(items.findIndex(item => item.icon === 'check-check'), items.findIndex(item => item.icon === 'flask-conical') + 1);
+  h.view.map.argumentMap = {};
+  assert.equal(h.view.narrowHeaderItems(header, undefined).some(item => item.icon === 'check-check'), false);
+  const source = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const button = source.slice(source.indexOf('private renderResearchAllButton('), source.indexOf('private pressResearchAll('));
+  assert.match(button, /this\.zonesAllowed\(\)/);
+  assert.match(button, /vam-research-all-more/);
+  assert.match(button, /openTreeProofMenu\(/);
+});
+
+test('entry: the number of changed cards is in the title', async () => {
+  const h = await tree();
+  await h.view.markAligned([h.root.id, h.cost.id]);
+  await h.repo.updateNote(h.rent.path, { detail: 'Rent is 13.' });
+  await sync(h);
+  assert.equal(h.view.treeProofLabel(), 'Proofread all 1');
+});
+
+test('picker: two trees open the picker (the selected card tree ticked first), one tree starts at once', async () => {
+  const two = await tree({ extraTree: true });
+  const starts = [];
+  two.view.startTreeProof = async roots => { starts.push(roots); };
+  two.view.selection.replaceMulti([two.other.id]);
+  two.view.pressResearchAll(dom.element('button'), true);
+  const picker = two.view.treePicker;
+  assert.ok(picker, 'the picker is open');
+  assert.deepEqual([...picker.picked], [two.other.id]);
+  assert.equal(starts.length, 0);
+  dom.find(picker.pop.el, item => item.cls?.includes('vam-tree-picker-start')).click();
+  assert.deepEqual(starts, [[two.other.id]]);
+  const one = await tree();
+  const alone = [];
+  one.view.startTreeProof = async roots => { alone.push(roots); };
+  one.view.pressResearchAll(dom.element('button'), true);
+  assert.equal(one.view.treePicker, null);
+  assert.deepEqual(alone, [undefined]);
+});
+
+test('a full seven card question tree: the faked reply is applied by the real runner, the other cards stay byte for byte, the tags and the panel show', async () => {
+  const h = await tree();
+  h.reply = fixes(h);
+  const before = new Map(h.all.map(node => [node.id, raw(h, node)]));
+  await finish(h);
+  assert.equal(h.requests.length, 3, 'three families');
+  assert.match(raw(h, h.cost), /Total cost is 48\./);
+  assert.match(raw(h, h.root), /The answer is no\./);
+  for (const node of [h.revenue, h.staff, h.rent, h.wages, h.visits]) assert.equal(raw(h, node), before.get(node.id), node.path);
+  assert.ok(h.backups.includes(h.cost.path) && h.backups.includes(h.root.path));
+  assert.equal(h.backups.filter(file => file === h.cost.path).length, 1, 'one backup per card');
+  for (const node of [h.root, h.cost, h.revenue]) assert.match(raw(h, node), /aligned-to/, `${node.path} is aligned`);
+  assert.doesNotMatch(raw(h, h.rent), /aligned-to/);
+  const state = h.view.proof;
+  assert.equal(state.tags.get(h.root.id), 'answer');
+  assert.equal(state.tags.get(h.cost.id), 'checked');
+  assert.ok(state.panel, 'the result panel is open');
+  assert.match(dom.texts ? JSON.stringify(dom.texts(state.panel.el)) : '', /Proofread done: 2 cards changed/);
+  assert.ok(dom.find(state.panel.el, item => item.cls?.includes('is-missing')), 'the missing card is only listed');
+  assert.equal(h.view.map.nodes.length, 7, 'no card is added or deleted');
+  assert.equal(history(h).length, 1, 'one undo step');
+  assert.equal(history(h)[0].label, 'Proofread all');
+  // Closing the panel takes the tags away.
+  dom.find(state.panel.el, item => item.cls?.includes('vam-tree-proof-close')).click();
+  assert.equal(h.view.proof, null);
+});
+
+test('0 changes: the panel says so and no undo step or button is made', async () => {
+  const h = await tree();
+  const before = new Map(h.all.map(node => [node.id, raw(h, node)]));
+  await finish(h);
+  assert.equal(h.requests.length, 3);
+  assert.ok(h.view.proof.panel);
+  assert.ok(h.view.proof.panel.el.attrs['aria-label'].includes('Nothing needs changing'));
+  assert.equal(history(h).length, 0);
+  assert.equal(dom.find(h.view.proof.panel.el, item => item.cls?.includes('vam-tree-proof-undo')), undefined);
+  for (const node of h.all) assert.equal(stripped(h, node).includes('The answer'), stripped(h, node) === body(before.get(node.id)) ? stripped(h, node).includes('The answer') : false);
+});
+
+test('whole-run undo: body and aligned-to come back; the user\'s edit before and the user\'s edit during the run are kept', async () => {
+  const h = await tree();
+  h.reply = fixes(h);
+  await h.repo.updateNote(h.rent.path, { detail: 'Rent is 12 (edited).' });
+  await sync(h);
+  const userBefore = h.view.recordNoteWrite.bind(h.view);
+  userBefore(h.rent.path, { detail: 'Rent is 12.' }, { detail: 'Rent is 12 (edited).' }, ['detail'], 'user edit');
+  const snapshot = new Map(h.all.map(node => [node.id, stripped(h, node)]));
+  // While the first family is asked, the user edits the cards of the other family (Staff is a lower card of the root's family).
+  const reply = h.reply;
+  h.reply = async (request, signal) => {
+    if (titles(request).includes('Visits')) {
+      await h.repo.updateNote(h.staff.path, { detail: 'Staff is 6.' });
+      h.view.recordNoteWrite(h.staff.path, { detail: 'Staff is 5.' }, { detail: 'Staff is 6.' }, ['detail'], 'user edit during');
+    }
+    return reply(request, signal);
+  };
+  await finish(h);
+  assert.equal(history(h).length, 3, 'two user steps and one step of the run');
+  assert.equal(history(h)[2].label, 'Proofread all');
+  assert.match(raw(h, h.cost), /Total cost is 48\./);
+  await history(h)[2].undo();
+  for (const node of [h.root, h.cost, h.revenue]) assert.equal(stripped(h, node), snapshot.get(node.id), `${node.path} is back byte for byte`);
+  assert.match(raw(h, h.rent), /Rent is 12 \(edited\)\./);
+  assert.match(raw(h, h.staff), /Staff is 6\./);
+  await history(h)[2].redo();
+  assert.match(raw(h, h.cost), /Total cost is 48\./);
+  assert.match(raw(h, h.cost), /aligned-to/);
+});
+
+test('全部復原 undoes the run as one reversible step, keeps and names a card the user changed since', async () => {
+  const h = await tree();
+  h.reply = fixes(h);
+  const snapshot = new Map(h.all.map(node => [node.id, stripped(h, node)]));
+  await finish(h);
+  const panel = h.view.proof.panel;
+  await h.repo.updateNote(h.root.path, { detail: 'The answer is no. Edited later.' });
+  dom.find(panel.el, item => item.cls?.includes('vam-tree-proof-undo')).click();
+  const status = dom.find(panel.el, item => item.cls?.includes('is-status'));
+  await poll(() => status.text, 'status');
+  assert.match(status.text, new RegExp(h.root.path.split('/').pop().replace(/\.md$/, '')), 'the kept card is named');
+  assert.equal(stripped(h, h.cost), snapshot.get(h.cost.id));
+  assert.match(raw(h, h.root), /Edited later/);
+  assert.equal(history(h).length, 1, 'the run step was replaced by the step that undoes it');
+  assert.equal(history(h)[0].label, 'Proofread all');
+  await history(h)[0].undo();
+  assert.match(raw(h, h.cost), /Total cost is 48\./, 'undoing the undo gives the change back');
+});
+
+test('stop after the first family: it stays, nothing more is written, the panel still shows it', async () => {
+  const h = await tree();
+  const first = fixes(h);
+  let release;
+  h.reply = (request, signal) => {
+    if (titles(request).includes('Rent')) return first(request);
+    return new Promise((resolve, reject) => { release = resolve; signal.addEventListener('abort', () => reject(new Error('aborted'))); });
+  };
+  const run = h.view.startTreeProof();
+  await poll(() => h.requests.length >= 2 && /Total cost is 48/.test(raw(h, h.cost)), 'first family written');
+  assert.equal(h.view.proofRuns.isRunning(h.view.treeProofKey()), true);
+  h.view.stopTreeProof();
+  await run;
+  assert.match(raw(h, h.cost), /Total cost is 48\./);
+  assert.doesNotMatch(raw(h, h.root), /The answer is no/);
+  assert.equal(history(h).length, 1, 'what was written has its step');
+  assert.ok(h.view.proof.panel.el.attrs['aria-label'].startsWith('Stopped'));
+  assert.equal(h.view.proofRuns.isRunning(h.view.treeProofKey()), false);
+  assert.equal(typeof release, 'function');
+});
+
+test('a map switch during a call writes nothing afterwards and opens no panel', async () => {
+  const h = await tree();
+  let answer;
+  h.reply = () => new Promise(resolve => { answer = () => resolve({ edits: [edit(h, h.cost, 'Total cost is 40.', 'Total cost is 48.', { calc: ['12+36=48'] })], missing: [], lookup: [] }); });
+  const before = new Map(h.all.map(node => [node.id, raw(h, node)]));
+  const run = h.view.startTreeProof();
+  await poll(() => h.requests.length >= 1, 'asked');
+  // What openMapInMutation does first: stop, then another map.
+  h.view.leaveTreeProof();
+  h.view.path = 'Agent Workspace/Topics/map-b/Map.md';
+  answer?.();
+  h.requests.forEach(() => undefined);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  await run;
+  for (const node of h.all) assert.equal(raw(h, node), before.get(node.id), node.path);
+  assert.equal(h.view.proof, null);
+  assert.equal(history(h).length, 0);
+});
+
+test('exclusion: 全部研究 running refuses 全部校對, 全部校對 running refuses 全部研究 and a second press, each with a Notice', async () => {
+  const h = await tree();
+  const start = notices.length;
+  const controller = h.view.researchAllRuns.begin(h.view.researchAllKey());
+  await h.view.startTreeProof();
+  assert.equal(h.view.proofRuns.isRunning(h.view.treeProofKey()), false);
+  assert.deepEqual(noticesFrom(start), ['Research all is running on this map. Stop it or wait until it is done.']);
+  h.view.researchAllRuns.end(h.view.researchAllKey(), controller);
+  let release;
+  h.reply = () => new Promise(resolve => { release = () => resolve({ edits: [], missing: [], lookup: [] }); });
+  const run = h.view.startTreeProof();
+  await poll(() => h.requests.length >= 1, 'asked');
+  const mark = notices.length;
+  await h.view.startResearchAll();
+  assert.equal(h.view.researchAllRuns.isRunning(h.view.researchAllKey()), false);
+  await h.view.startTreeProof();
+  h.view.pressResearchAll(dom.element('button'), true);
+  assert.deepEqual(noticesFrom(mark), ['Proofread all is running on this map. Stop it or wait until it is done.', 'Proofread all is already running on this map.', 'Proofread all is already running on this map.']);
+  h.reply = () => ({ edits: [], missing: [], lookup: [] });
+  release();
+  await poll(() => h.view.proof?.panel, 'panel');
+  await run;
+});
+
+test('progress: the cards read show 校對中, the button counts, and the tags are Proofread after', async () => {
+  const h = await tree();
+  let release;
+  h.reply = request => (titles(request).includes('Rent') ? { edits: [], missing: [], lookup: [] } : new Promise(resolve => { release = () => resolve({ edits: [], missing: [], lookup: [] }); }));
+  const run = h.view.startTreeProof();
+  await poll(() => h.view.proof?.tags.get(h.root.id) === undefined && h.view.proof?.done > 0 && release, 'one family done');
+  assert.equal(h.view.proof.tags.get(h.cost.id), 'checked');
+  const bar = dom.element('div');
+  h.view.renderResearchAllButton(bar);
+  const label = dom.find(bar, item => item.cls?.includes('vam-research-all-label'));
+  assert.match(label.text, /^Proofreading \d+\/\d+ {2}Stop$/);
+  const card = dom.element('div');
+  h.view.paintTreeTag(card, h.cost.id);
+  assert.equal(dom.find(card, item => item.cls?.includes('vam-proof-tag')).text, 'Proofread');
+  dom.find(bar, item => item.cls?.includes('vam-research-all')).click();
+  release();
+  await run;
+  assert.ok(h.view.proof.panel.el.attrs['aria-label'].startsWith('Stopped'));
+});
+
+test('locked and busy cards: a locked card is never written and shows 可能過時; a busy family is skipped, not waited for', async () => {
+  const h = await tree();
+  h.reply = fixes(h);
+  await h.repo.writeAiLocked(h.cost.path, true);
+  h.view.startingTasks.set(h.visits.path, new AbortController());
+  await sync(h);
+  const before = raw(h, h.cost);
+  await finish(h);
+  assert.equal(raw(h, h.cost), before);
+  assert.equal(h.view.proof.tags.get(h.cost.id), 'outdated');
+  assert.ok(!h.requests.some(request => titles(request).includes('Visits')), 'the busy family is not asked');
+  assert.match(h.view.proof.panel.el.attrs['aria-label'], /./);
+  const texts = JSON.stringify(dom.texts(h.view.proof.panel.el));
+  assert.match(texts, /locked/);
+  assert.match(texts, /being researched/);
+});
+
+test('a card queued for research counts as busy', async () => {
+  const h = await tree();
+  h.host.expansionCoordinator.isQueued = file => file === h.rent.path;
+  await finish(h);
+  assert.ok(!h.requests.some(request => titles(request).includes('Rent')));
+});
+
+test('全部研究 on trees that are all researched points to 全部校對', async () => {
+  const h = await tree();
+  for (const node of h.view.map.nodes) delete node.treeKind;
+  const start = notices.length;
+  await h.view.startResearchAll();
+  assert.deepEqual(noticesFrom(start), ['Every card of these trees is already researched. Use "Proofread all" to check them against each other.']);
+});

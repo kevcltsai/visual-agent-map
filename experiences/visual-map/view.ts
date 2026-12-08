@@ -16707,14 +16707,12 @@ export class VisualAgentMapView extends ItemView {
                   this.pressResearchAll(header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header)
               }
         );
-    if (header.querySelector(".vam-research-all-more") || header.querySelector(".vam-research-all:not(.is-running)")) {
-      if (this.zonesAllowed() && !this.proofRuns.isRunning(this.treeProofKey()))
-        items.push({
-          title: this.treeProofLabel(),
-          icon: "check-check",
-          action: () => this.pressResearchAll(header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header, true)
-        });
-    }
+    if (header.querySelector(".vam-research-all") && this.zonesAllowed() && !this.proofRuns.isRunning(this.treeProofKey()))
+      items.push({
+        title: this.treeProofLabel(),
+        icon: "check-check",
+        action: () => this.pressResearchAll(header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header, true)
+      });
     const reader = header.querySelector<HTMLButtonElement>(".vam-reader-toggle");
     if (reader)
       items.push({

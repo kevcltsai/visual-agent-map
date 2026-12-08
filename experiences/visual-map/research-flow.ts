@@ -217,11 +217,10 @@ export class ResearchFlow {
         for (const id of ids) this.cross.set(id, cross);
       }
       const before = (id: string): string[] => session.prerequisitesOf(id).filter(other => batch.has(other));
-      // A parent that cites a card of the batch it does not wait for would read it while it is written: the present order.
+      // A parent that cites a card of the batch it does not wait for would read it while it is written.
       const cites = (id: string): boolean =>
         session.modeOf(id) === "integrate" &&
         input.basisOf(id).some(other => batch.has(other) && !before(id).includes(other));
-      if (ids.some(cites)) continue;
       const stages = new ResearchStages({
         plan,
         tree: input.tree,
@@ -249,9 +248,9 @@ export class ResearchFlow {
       for (const id of flow)
         for (const other of session.prerequisitesOf(id))
           if (!batch.has(other) && !session.outcomeOf(other)) session.settle(other, "skipped");
-      // It builds on a card of the batch that is not in the flow: that card must have ended first.
+      // The present order too: it cites such a card, or builds on a card of the batch that is not in the flow and must have ended first.
       for (const id of flow)
-        if (before(id).some(other => !stages.inFlow(other))) {
+        if (cites(id) || before(id).some(other => !stages.inFlow(other))) {
           this.late.add(id);
           stages.done(id, false);
         }

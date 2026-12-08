@@ -311,3 +311,22 @@ test('the look-up also reads the text under the card, the points on its pictures
   assert.match(scope('Kid1'), /Q Kid1[\s\S]*\n\nUser-written text under this topic[^\n]*:\n- USER-TEXT\n\nPoints the user marked[^\n]*:\n- ANCHOR\n\nOlder findings[^\n]*:\nOLD-FINDING$/);
   assert.doesNotMatch(scope('Kid2'), /User-written|Points the user|Older findings/);
 });
+
+test('a parent that cites a card of the batch it does not wait for takes the present order alone; two that cite each other both end', async () => {
+  for (const both of [false, true]) {
+    const h = await fast({ children: 5 });
+    const [kid1, kid2, kid3, kid4, kid5] = h.kids;
+    // Root > Kid1 > Kid2 and Root > Kid3 > Kid4; Kid5 stays a plain child.
+    kid2.parentId = kid1.id; kid4.parentId = kid3.id;
+    h.view.map.topicRelations = [[kid1, kid3], ...(both ? [[kid3, kid1]] : [])].map(([from, to], i) => ({ id: `r${i}`, kind: 'derives_from', from: from.id, to: to.id }));
+    h.host.researchPlan.plan = async request => ({ ...goodPlan(request), figures: [{ name: 'Fig1', owner: kid2.id }], cards: goodPlan(request).cards.map(card => ({ ...card, needs: card.id === kid4.id ? [kid2.id] : [] })) });
+    await h.start(); await h.finished();
+    assert.deepEqual(h.looks.map(item => item.title).sort(), ['Kid2', 'Kid4', 'Kid5'], 'the researched cards take the fast flow');
+    const parts = title => h.asks.filter(item => item.title === title);
+    for (const title of ['Kid2', 'Kid4', 'Kid5']) assert.ok(parts(title).length === 1 && parts(title)[0].lookup, title);
+    assert.deepEqual(parts('Kid1').map(item => !!item.lookup), [false], 'the citing parent is written once, in the present order');
+    assert.equal(h.asks.findIndex(item => item.title === 'Kid1') > h.asks.findIndex(item => item.title === 'Kid2'), true);
+    assert.deepEqual(parts('Kid3').map(item => !!item.lookup), [!both], 'the other parent only when it cites too');
+    assert.equal(h.state().succeeded, 6);
+  }
+});

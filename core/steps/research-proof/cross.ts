@@ -3,7 +3,7 @@ import type { AiCalls } from "../../ai-calls";
 import { numbersIn } from "../../argument-map/source-proof";
 import { applyAiEdits } from "../../book-pipeline/ai-fix";
 import { singleLine } from "../../book-pipeline/text";
-import { roundsTo } from "../../calc-check";
+import { roundsTo, withoutProvedCalcs } from "../../calc-check";
 import { amountsIn, noteAmounts } from "../../evidence-tokens";
 import { stepEffort } from "../../provider-step-runner";
 import { prepareStep, renderTemplate, type StepDefinition } from "../../step-runner";
@@ -213,7 +213,12 @@ export function applyCrossIssue(
     // Only a whole-tree proofread asks for more: a number is also fine when it is one the evidence or a checked calculation shows, to the digits it has.
     if (!known.verified) return null;
     const support = [...amountsIn(evidence).map(Number), ...known.verified];
-    if (amountsIn(written).some(amount => !support.some(value => roundsTo(Number(amount), value)))) return null;
+    if (
+      amountsIn(withoutProvedCalcs(written, support)).some(
+        amount => !support.some(value => roundsTo(Number(amount), value))
+      )
+    )
+      return null;
   }
   if ((written.match(ZH_AMOUNT) ?? []).some(amount => !evidence.includes(amount))) return null;
   // Every occurrence is masked, so a passage that is there twice is still refused.

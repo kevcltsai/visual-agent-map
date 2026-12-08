@@ -204,3 +204,18 @@ test('the kinds have their own rule in the prompt, in both languages, and the se
     assert.doesNotMatch(question, /\{\{/);
   }
 });
+
+test('a loss and a calculation inside the sentence: the program works it out again, with the unit its numbers leave out', () => {
+  const old = '每月營收 54 萬元，成本 45 萬元，每月賺 9 萬元（54 − 45 = 9）。';
+  const card = { summary: '每月虧損。', detail: old, locked: false, readonly: false };
+  const others = [{ summary: '成本', detail: '店租 12 萬元加人事 36 萬元，合計 48 萬元。' }, { summary: '營收', detail: '每月營收 40.5 萬元' }];
+  const reason = (next, calc) => proof.applyTreeEdit(card, { old, new: next, calc }, { others }).reason;
+  const text = inside => `每月營收 40.5 萬元，成本 48 萬元，每月虧 7.5 萬元（${inside}）。`;
+  for (const calc of ['40.5萬-48萬=-7.5萬', '40.5−48=−7.5', '48萬-40.5萬=7.5萬'])
+    for (const inside of ['40.5 − 48 = −7.5', '48 − 40.5 = 7.5', '40.5萬 − 48萬 = −7.5萬', '40.5-48=-7.5'])
+      assert.equal(reason(text(inside), [calc]), undefined, `${calc} | ${inside}`);
+  assert.equal(reason(text('40.5 − 48 = −8.5'), ['40.5萬-48萬=-7.5萬']), 'refused', 'wrong in the sentence');
+  assert.equal(reason(text('41.5 − 49 = −7.5'), ['40.5萬-48萬=-7.5萬']), 'refused', 'numbers of the sentence have no source');
+  assert.equal(reason(text('40.5 − 48 = −7.5').replace('虧 7.5', '虧 8.5'), ['40.5萬-48萬=-7.5萬']), 'refused', 'the number outside the calculation is checked as before');
+  assert.equal(reason(text('40.5 − 48 = −7.5'), ['40.5萬-48萬=-8.5萬']), 'calc');
+});

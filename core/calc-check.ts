@@ -181,8 +181,8 @@ export function checkCalc(calc: string): CheckedCalc {
     return left;
   };
   const factor = (): Span | undefined => {
+    // A sign is not a calculation: "=-7.5萬" is a result.
     if (reader.eat(/^-/)) {
-      reader.ops++;
       const inner = factor();
       return inner && { lo: -inner.hi, hi: -inner.lo, tolLo: inner.tolHi, tolHi: inner.tolLo };
     }
@@ -219,6 +219,8 @@ export function checkCalc(calc: string): CheckedCalc {
     ...new Set(
       sides
         .flatMap(side => [side.lo, side.hi])
+        // A loss of 7.5萬 is written without its sign.
+        .flatMap(value => (value < 0 ? [value, -value] : [value]))
         .flatMap(value => (share && Math.abs(value) <= 10 ? [value, clean(value * 100)] : [value]))
     )
   ];
@@ -240,6 +242,14 @@ function proves(calc: string, held: readonly number[]): number[] | null {
 
 /** A sum of bare numbers: "15+36+10=61", with ranges and brackets, no unit and no product. */
 const BARE_SUM = /^[\d.,+\-=()~–—]+$/;
+
+const IN_TEXT = new RegExp(
+  String.raw`[-−]?${NUMBER}\s*[萬万億亿%]?\s*元?(?:\s*[-−+＋－×÷*/=＝≈]\s*[-−]?${NUMBER}\s*[萬万億亿%]?\s*元?)+`,
+  "g"
+);
+/** The text without the calculations written in it ("54 − 45 = 9") that {@link verifyCalcs} finds right and sourced. */
+export const withoutProvedCalcs = (text: string, held: readonly number[]): string =>
+  text.replace(IN_TEXT, calc => (/[=＝≈]/.test(calc) && verifyCalcs([calc], held) ? " " : calc));
 
 /**
  * What the calculations prove, or null when one of them is wrong, is not a calculation, or starts from a number that has no source:

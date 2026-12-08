@@ -24262,7 +24262,12 @@ export class VisualAgentMapView extends ItemView {
           }
           state.done = event.done;
           state.total = event.total;
-          this.render();
+          try {
+            this.render();
+          } catch (error) {
+            // A paint that fails must not end the run: its undo step is made when it ends.
+            console.error("Visual Agent Map: the proofread progress was not shown", error);
+          }
         }
       },
       { cards, scope },

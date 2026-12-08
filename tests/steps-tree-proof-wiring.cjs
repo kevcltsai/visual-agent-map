@@ -571,3 +571,21 @@ test('R2 L2: Ctrl+Z and redo of a run say which cards were left as they are (one
   await h.view.travel(true);
   assert.match(noticesFrom(next).join('\n'), new RegExp(h.view.notes.get(h.root.id).title), 'redo names the card it left');
 });
+
+test('R2 L3: a paint that fails while the run reports its progress does not end the run: the rest is done, with one undo step', async () => {
+  const h = await tree();
+  h.reply = fixes(h);
+  const render = h.view.render.bind(h.view);
+  let broke = false;
+  h.view.render = () => {
+    if (!broke && h.view.proof && [...h.view.proof.tags.values()].includes('checked')) { broke = true; throw new Error('paint broke'); }
+    return render();
+  };
+  await finish(h);
+  assert.equal(broke, true, 'the failure happened');
+  assert.match(raw(h, h.cost), /Total cost is 48\./, 'the card was written');
+  assert.equal(history(h).length, 1, 'one undo step');
+  assert.equal(h.view.proofRuns.isRunning(h.view.treeProofKey()), false, 'the run is released');
+  await history(h)[0].undo();
+  assert.match(raw(h, h.cost), /Total cost is 40\./);
+});

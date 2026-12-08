@@ -24233,6 +24233,12 @@ export class VisualAgentMapView extends ItemView {
           ? { kind: "failed", cards: ids.length }
           : { kind: "planned" };
       };
+      // The cards this run wrote on the cards below them; they are marked when it ends.
+      const writtenIds = new Set<string>();
+      const settledIds = (outcome: ChatResearchOutcome): string[] =>
+        outcome.kind === "settled"
+          ? (outcome.topics ?? []).filter(topic => topic.status === "succeeded").map(topic => topic.id)
+          : [];
       // The knowledge trees' cards, from one outline taken now; the cards that cannot be written are counted skipped.
       const outline = this.subtreePlanNodes();
       const blockedCards = split.knowledgeIds.filter(id => {
@@ -24273,12 +24279,6 @@ export class VisualAgentMapView extends ItemView {
             );
           })
         : Promise.resolve({ kind: "not_started" });
-      // The cards this run wrote on the cards below them; they are marked when it ends.
-      const writtenIds = new Set<string>();
-      const settledIds = (outcome: ChatResearchOutcome): string[] =>
-        outcome.kind === "settled"
-          ? (outcome.topics ?? []).filter(topic => topic.status === "succeeded").map(topic => topic.id)
-          : [];
       const ports: ResearchAllPorts = {
         roots: split.questionRoots,
         preflight,

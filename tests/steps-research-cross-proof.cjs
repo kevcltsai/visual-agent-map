@@ -83,7 +83,8 @@ test('a settled value is in the note however its numbers are written; a number t
   ]) assert.equal(absent(value, detail, summary), false, `${value} in ${detail}`);
   for (const [value, detail] of [
     ['77', 'Nothing settled here.'], ['41.2萬–52.7萬元', '至少41.2萬元'], ['3萬元', '每天 3 人'], ['30,000元', '3 人\n\n| 低（萬元） |\n|---|\n| 5 |'],
-    ['72.4%', '約 72%'], ['40人為1,100元；50人為1,400元', '40 人為 1,100 元，50 人待補'], ['每月41,000元。條件：時薪190元', '時薪 190 元'], ['77', '[a](https://e.org/77) and [^77]']
+    ['72.4%', '約 72%'], ['40人為1,100元；50人為1,400元', '40 人為 1,100 元，50 人待補'], ['每月41,000元。條件：時薪190元', '時薪 190 元'], ['條件：租金5萬元時，固定成本20萬元', '沒有數字'], ['Conditions: rent 50,000; fixed cost 200,000', 'nothing'],
+    ['租金5萬元（條件：含管理費）；租金8萬元（條件：不含）', '租金 5 萬元'], ['試算如下。條件：低標20萬元', '沒有數字'], ['77', '[a](https://e.org/77) and [^77]']
   ]) assert.equal(absent(value, detail), true, `${value} not in ${detail}`);
 });
 

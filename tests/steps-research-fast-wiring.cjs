@@ -261,7 +261,7 @@ test('undo takes back one note at a time, the parent too', async () => {
 });
 
 test('a card saved without its own settled figure: what builds on it is written again in the present order, with no value of it', async () => {
-  const h = await fast({ ask: entry => (entry.title === 'Kid1' ? { ...answer(entry), detail: 'NEW-Kid1 without the number', figures: [] } : answer(entry)) });
+  const h = await fast({ ask: entry => (entry.title === 'Kid1' ? { ...answer(entry), detail: 'NEW-Kid1 without the number', figures: [{ name: 'Fig1', value: '77', note: 'n' }] } : answer(entry)) });
   await h.start(); await h.finished();
   assert.equal(h.state().succeeded, 3);
   assert.match(await h.raw(h.kids[0]), /NEW-Kid1 without/, 'the note itself is kept');

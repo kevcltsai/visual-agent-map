@@ -324,7 +324,9 @@ export class ResearchFlow {
       saved: note => {
         const stages = this.stages.get(id);
         const own = stages?.settledFigures().filter(figure => figure.card === id) ?? [];
-        stages?.done(id, !absentFigures(own, note).length);
+        const absent = absentFigures(own, note).map(figure => figure.name);
+        stages?.done(id, !absent.length);
+        return absent;
       }
     };
   }

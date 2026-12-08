@@ -178,9 +178,14 @@ export function applyCrossIssue(
 
 const amountsOf = (note: NoteText): Set<string> => noteAmounts(`${note.summary}\n${note.detail}`);
 
-/** The numbers of a settled value; what follows "條件：" is what it was worked out from, and a note may hold only the result of that. */
-const figureAmounts = (figure: Pick<CrossFigure, "value">): string[] =>
-  amountsIn(figure.value.split(/(?:條件|条件|\bconditions?)\s*[:：]/i)[0]);
+/**
+ * The numbers of a settled value. A last sentence "條件：…" after the result is what it was worked out from, and a note may hold only
+ * the result of that; a condition anywhere else is part of the value.
+ */
+const figureAmounts = (figure: Pick<CrossFigure, "value">): string[] => {
+  const result = amountsIn(figure.value.split(/(?<=[。.]\s*)(?:條件|条件|conditions?)\s*[:：]/i)[0]);
+  return result.length ? result : amountsIn(figure.value);
+};
 
 /** The figures with a number that the note does not hold; how the number is written does not matter. */
 export function absentFigures<T extends Pick<CrossFigure, "value">>(figures: readonly T[], note: NoteText): T[] {

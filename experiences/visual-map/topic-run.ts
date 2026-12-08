@@ -267,8 +267,8 @@ export interface StagedResearch {
   maySave(signal: AbortSignal): Promise<boolean>;
   /** Waits until the cards it builds on have ended; the parts of the present request. */
   present(signal: AbortSignal): Promise<Partial<TaskContext>>;
-  /** The note was written; its proofread has not started yet. */
-  saved(note: Note): void;
+  /** The note was written; its proofread has not started yet. Returns the names of its settled figures that it does not hold. */
+  saved(note: Note): string[];
 }
 
 export interface TopicRunPorts {
@@ -2380,7 +2380,8 @@ export class TopicRuns {
           }
           const saved = await repo.readNote(path, options.map);
           // First: the cross proofread that `onWritten` may start must not be given a figure this note does not hold.
-          options.staged?.saved(saved);
+          const absent = options.staged?.saved(saved) ?? [];
+          if (absent.length) result.figures = result.figures?.filter(figure => !absent.includes(figure.name.trim()));
           options.onWritten?.({ before: { ...latest, status: note.status }, after: saved });
           // Only a result that was really written leaves proposals; a failure to keep them never fails the research.
           if (treeRefs && result.treeProposals?.length)

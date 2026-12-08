@@ -368,6 +368,7 @@ import {
   type SlotFigure,
   type SlotOutcome
 } from "../../core/book-pipeline/image-slots";
+import { workKey } from "../../core/book-pipeline/image-quality";
 import { cardPlanPlaceOf, neighbourPosition, planEditCardOf, writePlanEdits } from "../../core/book-pipeline/plan-edit";
 import {
   changesBrief,
@@ -6989,6 +6990,8 @@ export class BookPipelineRuns {
       : undefined;
     const keepMin = owner?.min ?? range.keepMin;
     const keepMax = owner?.max ?? range.keepMax;
+    // A plan of one or two pictures is still an atlas: the fewest usable is the planned count when that is smaller.
+    const fewest = Math.min(profile.fewestUsable, slots.length);
     const log = (result: string, counts: Record<string, number>): void =>
       this.ports.log(
         formatPipelineLog({
@@ -7054,7 +7057,7 @@ export class BookPipelineRuns {
     let looked = false;
     // The plan's order with the file's own description, unless too few were found to look at.
     let describe = false;
-    let why = picks.length < profile.fewestUsable ? "few_found" : "";
+    let why = picks.length < fewest ? "few_found" : "";
     if (!why) {
       describe = true;
       const urls: (string | undefined)[] = [];
@@ -7080,7 +7083,7 @@ export class BookPipelineRuns {
         urls.push(got);
       }
       const shown = picks.flatMap((pick, at) => (urls[at] ? [{ pick, url: urls[at] }] : []));
-      if (shown.length < profile.fewestUsable || !this.ports.contactSheet || !this.ports.arrangePictures) {
+      if (shown.length < fewest || !this.ports.contactSheet || !this.ports.arrangePictures) {
         why = "no_sheet";
       } else {
         try {
@@ -7107,7 +7110,7 @@ export class BookPipelineRuns {
             )
           );
           const list: Kept[] = arranged.pictures.map(one => ({ ...shown[one.n - 1].pick, shows: one.shows }));
-          if (list.length < profile.fewestUsable) why = "kept_few";
+          if (list.length < fewest) why = "kept_few";
           else {
             kept = list;
             looked = true;
@@ -7513,7 +7516,11 @@ export class BookPipelineRuns {
         if (cover)
           found.perSlot.set(
             COVER_INDEX,
-            cover.filter(item => !item.href || !own.has(imageKey(item.href)))
+            cover.filter(item => {
+              if (!item.href) return true;
+              const work = workKey(item.href, item.candidate.author);
+              return !own.has(imageKey(item.href)) && !(work && own.has(work));
+            })
           );
         for (const [index, list] of reserved.perSlot) found.perSlot.set(index, list);
         for (const key of reserved.lookedFit) found.lookedFit.add(key);
@@ -7702,6 +7709,15 @@ export class BookPipelineRuns {
             drive.usedImages.delete(key);
             drive.imageOwner.delete(key);
           }
+        // The works of those pictures too, unless a placed picture is of the same work (only the claims this chapter still holds).
+        const placedWorks = new Set<string>();
+        for (const list of perSlot.values())
+          for (const item of list) {
+            const work = item.href ? workKey(item.href, item.candidate.author) : undefined;
+            if (work && item.href && placedKeys.has(imageKey(item.href))) placedWorks.add(work);
+          }
+        for (const work of reserved.works)
+          if (!placedWorks.has(work) && drive.usedWorks.get(work) === nodeId) drive.usedWorks.delete(work);
       }
       // The owner took the cover over between the re-read and the write: nothing was written for it, so its claim is given back.
       if (coverWrite?.held) {

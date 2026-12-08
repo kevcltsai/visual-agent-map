@@ -707,3 +707,59 @@ test('exit: refind, describeSlots and the slot gate take the extra rate_limited 
   const gate = slotGate([{ planned: slots.length, record: rec }]);
   assert.ok(gate.markerShare <= 1 && gate.marked <= gate.slots, `the marker share stays within 1: ${JSON.stringify(gate)}`);
 });
+
+// Second review, N3: an owner count of 1 or 2 keeps the chapter an atlas (the fewest usable is 3 or the planned count, whichever is smaller).
+const rootWith = (r, over) => { const b = r.ports.readCard; r.ports.readCard = async p => { const c = await b(p); return p === r.nodes[0].path ? { ...c, ...over, settings: { ...c.settings, ...(over.settings ?? {}) } } : c; }; r.runs.ports = r.ports; return r; };
+for (const n of [1, 2, 3]) {
+  test(`N3: an owner count of ${n} keeps the chapter an atlas with ${n} pictures`, async () => {
+    const r = rootWith(await atlasRig({ planSlots: n, wants: { ChapA: [1, 2, 3, 4], ChapB: [5, 6, 7, 8] } }), { readingMinutes: 10, settings: { style: '每章圖片 ' + n + ' 張' } });
+    await run(r);
+    assert.equal(r.inputs.filter(i => i.nodeId === r.nodes[1].id).at(-1).kind, 'atlas');
+    assert.equal(worksIn((await r.note(1)).detail).length, n);
+    assert.ok(r.sheets.length >= 1, 'the pictures were looked at together');
+    assert.ok(parseImageSlots((await r.note(1)).prompt).every(s => /依序|in the given order/.test(s.anchor)), 'the arranged plan is written');
+  });
+}
+test('N3: the default plan of five stays an atlas', async () => {
+  const r = await atlasRig();
+  await run(r);
+  assert.equal(r.inputs.filter(i => i.nodeId === r.nodes[1].id).at(-1).kind, 'atlas');
+});
+test('N3: a chapter that finds fewer than planned is still written as an illustrated chapter (2 planned, 1 found)', async () => {
+  const r = rootWith(await atlasRig({ planSlots: 2, wants: { ChapA: [1], ChapB: [5, 6] } }), { readingMinutes: 10, settings: { style: '每章圖片 2 張' } });
+  await run(r);
+  assert.equal(r.inputs.filter(i => i.nodeId === r.nodes[1].id).at(-1).kind, undefined);
+  assert.deepEqual(worksIn((await r.note(1)).detail), [1]);
+});
+
+// Second review, N6 and L2: the cover and the release go by work, not only by address.
+const { workKey } = S.load('core/book-pipeline/image-quality.ts');
+const byWork = (file, author) => ({ title: 'Panopticon', caption: 'Panopticon plan', url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/' + file + '/1280px-' + file, source: 'https://commons.wikimedia.org/wiki/File:' + file, author });
+test('N6: a cover that is another file of a reserved picture\'s work is dropped, and the picture stays in the chapter', async () => {
+  const one = byWork('Panopticon.jpg', 'Willey Reveley'), two = byWork('Panopticon_cropped.jpg', 'Willey Reveley');
+  assert.equal(workKey(one.url, one.author), workKey(two.url, two.author));
+  const r = await atlasRig({ wants: { ChapA: [], ChapB: [] }, ports: { findImages: async (request, run) => {
+    await run.admission.reserve(); if (!/ChapA/.test(request.chapter)) return found({});
+    return found(Object.fromEntries(request.slots.map(s => [s.index, s.index === 0 ? [two] : s.index === 1 ? [one] : [cand(s.index)]])));
+  } } });
+  const basePlan = r.ports.runPlan;
+  r.ports.runPlan = async (step, request, run) => { const out = await basePlan(step, request, run); return request.card?.title === 'ChapA' ? { ...out, cover: { kind: 'painting', explains: 'Panopticon plan', anchor: 'cover', search: ['Panopticon'] } } : out; };
+  r.runs.ports = r.ports;
+  await run(r);
+  const pictures = ((await r.note(1)).detail.match(/!\[[^\]]*\]\([^)\s]+\)/g) ?? []);
+  assert.equal(pictures.length, 5, pictures.join('\n'));
+  assert.ok(!/images:under/.test(await issueOf(r, 1)), await issueOf(r, 1));
+});
+test('L2: the work of a reserved picture the fill did not place goes back to the book', async () => {
+  const claims = [];
+  const r = await atlasRig({ wants: { ChapA: [], ChapB: [] },
+    ports: { findImages: async (request, run) => { await run.admission.reserve(); if (!/ChapA/.test(request.chapter)) return found({}); return found(Object.fromEntries(request.slots.map(s => [s.index, [byWork('Drawing_of_harbour_' + 'abcdefg'[s.index] + '.jpg', 'Artist ' + 'abcdefg'[s.index])]]))); } },
+    author: (input, n, rr) => writeAuthor(rr, (t, one) => one.slots.slice(0, 3).map(s => mk(s.index, s.explains)).join('\n\n') + '\n\n字字。')(input) });
+  const log = r.runs.ports.log;
+  r.runs.ports.log = line => { if (/"?slots/.test(line) || /event.*slots/.test(line)) claims.push([...r.runs.drives.get(r.mapPath).usedWorks.entries()].filter(([, id]) => id === r.nodes[1].id).length); log(line); };
+  await run(r);
+  const placed = urlsIn((await r.note(1)).detail).length;
+  assert.ok(placed < 5, 'the author left markers out: ' + placed);
+  assert.ok(claims.length > 0, 'the slots log was seen');
+  assert.equal(claims.at(-1), placed, 'only the placed works stay claimed');
+});

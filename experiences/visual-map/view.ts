@@ -868,7 +868,7 @@ import { TopicChatSteers } from "./topic-chat-steer";
 import { TopicChatRun, type TopicChatEntry, type TopicChatRunPorts } from "./topic-chat-run";
 import type { ResearchProgress } from "./research-progress";
 import { supportLinesFor } from "./support-lines";
-import { ResearchFlow, type CardWatch, type CrossPorts, type StagedParent } from "./research-flow";
+import { ResearchFlow, citedWaits, type CardWatch, type CrossPorts, type StagedParent } from "./research-flow";
 import { researchImageLine, researchProofLine } from "./research-proof-lines";
 import type { ResearchImageOutcome } from "../../core/steps/research-image/outcome";
 import type { ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
@@ -25150,7 +25150,14 @@ export class VisualAgentMapView extends ItemView {
         // The fast flow (look up, settle the figures, write at the same time): a planned whole rewrite of 2 to 12 cards without
         // sources, on a host with its calls. Every other batch, and every card outside it, runs in the present order.
         let flow: ResearchFlow | undefined;
+        // A parent also starts after the cards of the batch it cites, whatever the order is.
+        let cited: ReadonlyMap<string, readonly string[]> = new Map();
         const startFlow = (planSignal: AbortSignal): void => {
+          cited = citedWaits(
+            batchIds,
+            id => session?.prerequisitesOf(id) ?? [],
+            id => (session?.modeOf(id) === "integrate" ? this.basisNodes(id).map(node => node.id) : [])
+          );
           const ports = this.plugin.topicRuns.stagePorts();
           if (
             !ports ||
@@ -25169,6 +25176,7 @@ export class VisualAgentMapView extends ItemView {
             batchIds,
             tree: this.subtreePlanNodes(),
             basisOf: id => this.basisNodes(id).map(node => node.id),
+            cited,
             titleOf,
             ports,
             base,
@@ -25250,7 +25258,10 @@ export class VisualAgentMapView extends ItemView {
               ...(session || nodes.length >= 2
                 ? {
                     after: (child: MapNode): string[] =>
-                      (flow?.has(child.id) ? [] : (session?.prerequisitesOf(child.id) ?? [])).flatMap(id => {
+                      (flow?.has(child.id)
+                        ? []
+                        : [...(session?.prerequisitesOf(child.id) ?? []), ...(cited.get(child.id) ?? [])]
+                      ).flatMap(id => {
                         const path = batchPaths.get(id);
                         return path ? [path] : [];
                       }),

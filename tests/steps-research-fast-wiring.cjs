@@ -342,7 +342,8 @@ test('present order: parents that cite each other, one of them also a slow card,
   h.select(allIds(h));
   const run = startRaw(h);
   try {
-    await until(() => slow.hit.length === 1 && h.host.running.has(kid1.path) && h.host.running.has(kid3.path));
+    // Kid1 stays queued behind the cards it cites; Kid3, which Kid1 waits for, goes first.
+    await until(() => slow.hit.length === 1 && asked('Kid3'));
     await settled();
     assert.equal(asked('Kid1'), false, 'a parent still waits for the cards it cites');
     slow.open('Kid5');
@@ -350,6 +351,42 @@ test('present order: parents that cite each other, one of them also a slow card,
   } finally { slow.open(); h.host.expansionCoordinator.stop('multi-research:' + h.view.path); await run; }
   assert.equal(h.state().succeeded, 6);
   for (const title of ['Kid1', 'Kid3']) assert.equal(h.asks.filter(item => item.title === title).length, 1, title);
+});
+
+// Kid1 (a parent over Kid2) cites Kid3, which is still queued behind the slow Kid4 when Kid1 could start.
+for (const [name, links] of [['one way', []], ['both ways', [[3, 1]]], ['a circle of three', [[3, 5], [5, 1]]]])
+  test(`a parent waits for a cited card that is still queued, and its result is saved: ${name}`, async () => {
+    for (const make of [harness, fast]) {
+      const slow = gates();
+      const ask = async (entry, signal) => { if (entry.title === 'Kid4' || entry.title === 'Kid1') await slow.wait(entry.title, signal); return answer(entry); };
+      const h = await make({ children: 8, ask, plan: goodPlan });
+      const [kid1, kid2, kid3, kid4, kid5, kid6, kid7, kid8] = h.kids;
+      kid2.parentId = kid1.id; kid6.parentId = kid3.id; kid7.parentId = kid5.id; kid8.parentId = kid2.id;
+      h.view.map.topicRelations = [[1, 3], ...links].map(([from, to], i) => ({ id: `r${i}`, kind: 'derives_from', from: h.kids[from - 1].id, to: h.kids[to - 1].id }));
+      h.host.researchPlan.plan = async request => ({ ...goodPlan(request), cards: goodPlan(request).cards.map(card => ({ ...card, needs: card.id === kid6.id ? [kid4.id] : [] })) });
+      h.select(allIds(h));
+      const run = startRaw(h);
+      try {
+        await until(() => slow.hit.includes('Kid4')); await settled(); await settled();
+        slow.open('Kid4');
+        await until(() => slow.hit.includes('Kid1') || h.state()?.status !== 'running'); await settled(); await settled();
+        slow.open('Kid1');
+        await until(() => h.state()?.status && h.state().status !== 'running', 'the batch ends');
+      } finally { slow.open(); h.host.expansionCoordinator.stop('multi-research:' + h.view.path); await run; }
+      assert.equal(h.state().failures.join('\n'), '', make.name);
+      assert.equal(h.state().succeeded, 9);
+    }
+  });
+
+test('cited waits: only cards of the batch the plan does not order, and never a circle, also through the plan', () => {
+  const { citedWaits } = load('experiences/visual-map/research-flow.ts');
+  const run = (before, cited) => JSON.parse(JSON.stringify([...citedWaits(['a', 'b', 'c'], id => before[id] ?? [], id => cited[id] ?? [])]));
+  assert.deepEqual(run({}, { a: ['b', 'out'] }), [['a', ['b']]]);
+  assert.deepEqual(run({ a: ['b'] }, { a: ['b'] }), [], 'the plan already orders them');
+  assert.deepEqual(run({}, { a: ['b'], b: ['a'] }), [['a', ['b']]]);
+  assert.deepEqual(run({}, { a: ['b'], b: ['c'], c: ['a'] }), [['a', ['b']], ['b', ['c']]]);
+  assert.deepEqual(run({ b: ['c'], c: ['a'] }, { a: ['b'] }), [], 'b waits for a through the plan');
+  assert.deepEqual(run({}, { a: ['a'] }), []);
 });
 
 test('whenIdle over a circle of three with a chart step and a slow card: only the last one goes on, the others after it', async () => {

@@ -2771,6 +2771,36 @@
       "language": "en",
       "schema": false
     },
+    "tree-proof.knowledge-found.en": {
+      "builder": "core/steps/tree-proof/step.ts treeProofStep (a knowledge tree, second call with the found data)",
+      "language": "en",
+      "schema": true
+    },
+    "tree-proof.knowledge-found.zh": {
+      "builder": "core/steps/tree-proof/step.ts treeProofStep (a knowledge tree, second call with the found data)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "tree-proof.knowledge-found.zh-CN": {
+      "builder": "core/steps/tree-proof/step.ts treeProofStep (a knowledge tree, second call with the found data)",
+      "language": "zh-CN",
+      "schema": true
+    },
+    "tree-proof.question.en": {
+      "builder": "core/steps/tree-proof/step.ts treeProofStep (a question tree, first call)",
+      "language": "en",
+      "schema": true
+    },
+    "tree-proof.question.zh": {
+      "builder": "core/steps/tree-proof/step.ts treeProofStep (a question tree, first call)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "tree-proof.question.zh-CN": {
+      "builder": "core/steps/tree-proof/step.ts treeProofStep (a question tree, first call)",
+      "language": "zh-CN",
+      "schema": true
+    },
     "view.guided-empty-direction.en": {
       "builder": "VisualAgentMapView guided-empty-direction TaskContext through AiTaskService",
       "language": "en",

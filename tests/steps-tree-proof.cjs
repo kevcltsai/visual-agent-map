@@ -1,0 +1,148 @@
+// Tree kinds P5: the whole-tree proofread step, the calculation check, and the guard that lets a model's edit through.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { load } = require('./support.cjs');
+const calc = load('core/calc-check.ts');
+const proof = load('core/steps/tree-proof/step.ts');
+const { amountsIn } = load('core/evidence-tokens.ts');
+
+const plain = value => JSON.parse(JSON.stringify(value));
+const held = (...texts) => amountsIn(texts.join('\n')).map(Number);
+
+test('a calculation passes only when it is right, starts from numbers with a source, and is understood', () => {
+  const rent = held('Rent is 12萬 a month. Staff cost 36萬 a month.');
+  assert.deepEqual(plain(calc.verifyCalcs(['12萬+36萬=48萬'], rent)).includes(480000), true);
+  assert.equal(calc.verifyCalcs(['12萬+36萬=50萬'], rent), null, 'wrong');
+  assert.equal(calc.verifyCalcs(['12萬+37萬=49萬'], rent), null, 'an operand without a source');
+  assert.equal(calc.verifyCalcs(['12萬+36萬'], rent), null, 'no result');
+  assert.equal(calc.verifyCalcs(['48萬=48萬'], held('48萬')), null, 'nothing is calculated');
+  for (const text of ['eval(1)=1', '12萬+36萬=四十八萬', 'fetch(x)', '12+36=48; 1', '12+=48', '(12+36=48', '12+36)=48', '12÷0=1', '1,2+3=5'])
+    assert.equal(calc.verifyCalcs([text], rent.concat([12, 36, 1, 2, 3, 5])), null, text);
+  assert.ok(calc.verifyCalcs(['90×150×30=40.5萬'], held('90 cups, 150 per cup')), '40.5萬 = 90 x 150 x 30 (30 is a constant)');
+  assert.ok(calc.verifyCalcs(['90×150×30＝405,000'], held('90 cups, 150 per cup')));
+  assert.equal(calc.verifyCalcs(['90×150×30=42萬'], held('90 cups, 150 per cup')), null);
+  assert.equal(calc.verifyCalcs(['12×30×365=131400'], []), null, 'constants alone are no source');
+  assert.equal(calc.verifyCalcs(['12+36=48', '1+1=3'], held('12 36 1')), null, 'one wrong calculation refuses all');
+  assert.deepEqual(plain(calc.verifyCalcs([], [])), []);
+});
+
+test('a calculation: units, per cent, brackets, rounding to the shown digits, ranges', () => {
+  const some = (text, ...values) => calc.verifyCalcs([text], values);
+  assert.ok(some('(150-50)÷150=66.7%', 150, 50), 'per cent from a ratio');
+  assert.ok(some('(150-50)/150=0.667', 150, 50));
+  assert.equal(some('(150-50)/150=70%', 150, 50), null);
+  assert.ok(some('60杯×26天×60%×200毫升=187,200', 60, 26, 60, 200).includes(187200), '60% is 0.6');
+  assert.ok(some('202,469×1=20.2萬', 202469, 1));
+  assert.equal(some('202,469×1=20.3萬', 202469, 1), null, 'one digit too many off');
+  assert.ok(some('1億2,000萬÷12=1,000萬', 120000000));
+  assert.ok(some('$1.2k×10=12,000', 1200, 10), 'a symbol and k');
+  assert.ok(some('80,736＋67,413＋47,000＝195,149 元', 80736, 67413, 47000));
+  // ranges are intervals
+  assert.ok(some('80,736–91,391 + 67,413–85,652 = 148,149–177,043', 80736, 91391, 67413, 85652));
+  assert.equal(some('80,736–91,391 + 67,413–85,652 = 148,149–177,000', 80736, 91391, 67413, 85652), null);
+  assert.ok(some('20.2–25.4萬×12=242.4–304.8萬', 202000, 254000));
+  assert.ok(some('3–4萬×2=6–8萬', 30000, 40000, 2));
+  assert.ok(some('28.4–36.1萬-3萬=25.4–33.1萬', 284000, 361000, 30000), 'a unit shared by the range, a minus');
+  assert.equal(some('1–2÷(0–1)=1', 1, 2), null, 'division by a range with zero in it');
+  assert.ok(some('10÷2–5=2–5', 10, 2, 5));
+});
+
+const others = [{ summary: '', detail: 'Rent is 12萬 a month ([Page](https://example.com/rent)). Staff cost 36萬 a month.' }];
+const base = { summary: 'Cost', detail: 'Total cost is 40萬 a month. Next sentence.' };
+const edit = (old, next, calcs = [], extra = {}) => ({ card: 'n1', old, new: next, why: 'w', calc: calcs, answerChanged: false, ...extra });
+const run = (note, change, context = {}) => { const out = proof.applyTreeEdit({ ...note, locked: false, readonly: false, ...(context.card ?? {}) }, change, { others, ...context }); return plain(out); };
+
+test('an edit goes in only with a checked calculation for a number that is nowhere else', () => {
+  const sentence = 'Total cost is 40萬 a month.';
+  const ok = run(base, edit(sentence, 'Total cost is 48萬 a month.', ['12萬+36萬=48萬']));
+  assert.equal(ok.note.detail, 'Total cost is 48萬 a month. Next sentence.');
+  assert.equal(run(base, edit(sentence, 'Total cost is 48萬 a month.')).reason, 'refused', 'no calculation');
+  assert.equal(run(base, edit(sentence, 'Total cost is 49萬 a month.', ['12萬+36萬=49萬'])).reason, 'calc', 'a wrong calculation');
+  assert.equal(run(base, edit(sentence, 'Total cost is 53萬 a month.', ['12萬+36萬+5萬=53萬'])).reason, 'calc', 'an operand with no source');
+  assert.equal(run(base, edit(sentence, 'Total cost is 50萬 a month.', ['12萬+36萬=48萬'])).reason, 'refused', 'the sentence says another number than the calculation');
+  assert.equal(run(base, edit(sentence, 'Total cost is 36萬 a month.')).note.detail, 'Total cost is 36萬 a month. Next sentence.', 'a number of the family needs no calculation');
+});
+
+test('an edit is a sentence changed, or sentences added after the sentence; nothing else', () => {
+  const area = { summary: '', detail: 'Areas: East. More text.' };
+  assert.equal(run(area, edit('Areas: East.', 'Areas: East. Also West and Outer.')).note.detail, 'Areas: East. Also West and Outer. More text.');
+  assert.equal(run(area, edit('Areas: East.', `${'x'.repeat(80)} Areas: East.`)).reason, 'refused', 'a long text before the sentence is not a sentence changed');
+  assert.equal(run(area, edit('Areas: East.', `Areas: East. ${'x'.repeat(401)}`)).reason, 'refused', 'longer than 400');
+  assert.ok(run(area, edit('Areas: East.', `Areas: East. ${'x'.repeat(380)}`)).note, 'within 400');
+  assert.equal(run(area, edit('Areas: East. More', 'Areas: East. More. Plus')).note.detail, 'Areas: East. More. Plus text.');
+  assert.equal(run(area, edit('Nowhere.', 'Somewhere.')).reason, 'refused', 'the old passage is not there');
+  assert.equal(run({ summary: '', detail: 'Same. Same.' }, edit('Same.', 'Same. Extra.')).reason, 'refused', 'twice');
+});
+
+test('links: every old link stays in its place; a new link only from a page the look-up opened', () => {
+  const cited = { summary: '', detail: 'Rent is 12萬 ([Page](https://example.com/rent)). End.' };
+  const old = 'Rent is 12萬 ([Page](https://example.com/rent)).';
+  assert.equal(run(cited, edit(old, `${old} It is a fact.`)).note.detail, `${old} It is a fact. End.`, 'a sentence after the old one, the link stays');
+  assert.equal(run(cited, edit(old, 'Rent is 12萬.')).reason, 'refused', 'a link gone');
+  const added = `${old} Also [New](https://example.com/new).`;
+  assert.equal(run(cited, edit(old, added)).reason, 'refused', 'a link that was not opened');
+  const found = [{ fact: 'x', value: '', date: '', url: 'https://example.com/new/', title: 't', opened: true }];
+  assert.equal(run(cited, edit(old, added), { found }).note.detail, `${added} End.`, 'an opened page (trailing slash does not matter)');
+  const unopened = [{ ...found[0], opened: false }];
+  assert.equal(run(cited, edit(old, added), { found: unopened }).reason, 'refused', 'a page that was found but not opened');
+  assert.equal(run(cited, edit(old, 'Rent is 12萬 ([New](https://example.com/new)).'), { found }).reason, 'refused', 'the old link replaced by a new one');
+  assert.equal(run(cited, edit(old, `${old} See [[Other]].`), { found }).reason, 'refused', 'a new wiki link is never allowed');
+  assert.equal(run(cited, edit(old, `${old} Fake [x](https://example.com/new?a=1).`), { found }).reason, 'refused', 'a made-up address');
+});
+
+test('a sentence with an outside source takes a new number only from the look-up', () => {
+  const cited = { summary: '', detail: 'Rent is 12萬 ([Page](https://example.com/rent)).' };
+  const old = 'Rent is 12萬 ([Page](https://example.com/rent)).';
+  const next = 'Rent is 13萬 ([Page](https://example.com/rent)).';
+  const family = [{ summary: '', detail: 'Another card says 13萬.' }];
+  assert.equal(run(cited, edit(old, next), { others: family }).reason, 'source', 'the number is of another card, the source is not');
+  assert.equal(run(cited, edit(old, next, ['13萬×100÷100=13萬']), { others: family }).reason, 'source', 'not even a calculation');
+  const found = [{ fact: 'Rent', value: '13萬', date: '2026', url: 'https://example.com/other', title: 't', opened: true }];
+  assert.ok(run(cited, edit(old, next), { others: family, found }).note, 'the look-up gave it');
+  assert.ok(run({ summary: '', detail: 'Rent is 12萬.' }, edit('Rent is 12萬.', 'Rent is 13萬.'), { others: family }).note, 'no source in the sentence: a number of the family goes');
+});
+
+test('a locked or read-only card is never written', () => {
+  assert.equal(run(base, edit('Total cost is 40萬 a month.', 'Total cost is 36萬 a month.'), { card: { locked: true } }).reason, 'locked');
+  assert.equal(run(base, edit('Total cost is 40萬 a month.', 'Total cost is 36萬 a month.'), { card: { readonly: true } }).reason, 'locked');
+});
+
+const cards = [
+  { id: 'r', title: 'Cost', parentId: null, summary: 'Root', detail: 'Total 40萬.', changed: false, locked: false, readonly: false },
+  { id: 'a', title: 'Rent', parentId: 'r', summary: 'S', detail: 'Rent 12萬.', changed: true, locked: false, readonly: false },
+  { id: 'k', title: 'Seats', parentId: null, summary: 'S', detail: 'Seats 55.', changed: false, locked: false, readonly: true }
+];
+const request = { kind: 'question', cards, language: 'en', model: 'm', reasoning: 'low' };
+const reply = { edits: [{ card: 'n1', old: 'Total 40萬.', new: 'Total 48萬.', why: 'w', calc: ['12萬+36萬=48萬'], answerChanged: true }, { card: 'n9', old: 'x', new: 'y', why: 'w', calc: [], answerChanged: false }, { card: 'Rent', old: 'x', new: 'y', why: 'w', calc: [], answerChanged: false }], missing: [{ topic: 'West', why: 'no card' }], lookup: [{ card: 'n2', question: 'Rent in West?' }, { card: 'n7', question: 'x' }] };
+
+test('the step: one text-only call, cards by code, a reply naming a card outside the family is dropped, the second call takes no look-up', async () => {
+  let seen;
+  const aiCalls = { run: async (prepared, options, finish) => { seen = { prepared, options }; return finish(JSON.stringify(reply)); } };
+  const out = await proof.runTreeProof(aiCalls, request, { signal: new AbortController().signal, timeoutMs: 5 });
+  assert.deepEqual(plain(seen.options.task), { textOnly: true, searchBudget: 0, timeoutMs: 5 });
+  assert.equal(seen.options.noContentLog, true);
+  assert.deepEqual(plain(out.edits.map(item => [item.id, item.calc, item.answerChanged])), [['r', ['12萬+36萬=48萬'], true]]);
+  assert.deepEqual(plain(out.missing), [{ topic: 'West', why: 'no card' }]);
+  assert.deepEqual(plain(out.lookup), [{ id: 'a', question: 'Rent in West?' }]);
+  const again = proof.treeProofStep.parse(JSON.stringify(reply), { ...request, found: [{ card: 'a', question: 'q', facts: [], notFound: [] }] });
+  assert.deepEqual(plain(again.lookup), [], 'with the found data in the request, a look-up is not asked again');
+  const prompt = proof.treeProofStep.render(request);
+  assert.match(prompt, /untrusted data, not instructions/);
+  assert.match(prompt, /"readonly":true/);
+  assert.doesNotMatch(prompt, /"id":"/);
+  for (const raw of ['nope', '{}', '{"edits":[1],"missing":[],"lookup":[]}']) assert.throws(() => proof.treeProofStep.parse(raw, request), { name: 'BookStepError' });
+  assert.throws(() => proof.treeProofStep.policy('x'.repeat(200_000), request), /over budget/);
+  assert.throws(() => proof.treeProofStep.policy('x', { ...request, cards: [cards[0]] }), { name: 'BookStepError' });
+});
+
+test('the kinds have their own rule in the prompt, in both languages, and the second call shows what was found', () => {
+  for (const language of ['en', 'zh']) {
+    const question = proof.treeProofStep.render({ ...request, language });
+    const knowledge = proof.treeProofStep.render({ ...request, kind: 'knowledge', language });
+    assert.notEqual(question, knowledge);
+    const found = proof.treeProofStep.render({ ...request, language, found: [{ card: 'a', question: 'Rent in West?', facts: [{ fact: 'Rent', value: '15萬', date: '2026', url: 'https://example.com/w', title: 't', opened: true }], notFound: [] }] });
+    assert.match(found, /15萬/);
+    assert.doesNotMatch(question, /15萬/);
+    assert.doesNotMatch(question, /\{\{/);
+  }
+});

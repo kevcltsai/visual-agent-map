@@ -454,4 +454,15 @@ test('collect snapshots: research cross proofread step', () => {
     record(`research-cross-proof.${tag}`, 'core/steps/research-proof/cross.ts crossProofStep (a parent and one card)', language, cross.crossProofStep.render({ cards, figures: [{ card: 'a', name: 'Rent', value: '900', note: 'per month' }], language, model: 'm', reasoning: 'low' }), cross.CROSS_PROOF_SCHEMA);
 });
 
+test('collect snapshots: tree proofread step', () => {
+  // Tree kinds P5: one call without web reads one family of a tree; the second call carries what a look-up found.
+  const treeProof = support.load('core/steps/tree-proof/step.ts', { obsidian: support.obsidian });
+  const cards = [{ id: 'r', title: 'Cost', parentId: null, summary: 'Total 40.', detail: 'Rent and staff.', changed: false, locked: false, readonly: false }, { id: 'a', title: 'Rent', parentId: 'r', summary: 'Rent is 12.', detail: 'The area asks 12.', changed: true, locked: false, readonly: false }];
+  const found = [{ card: 'a', question: 'Rent in the west?', facts: [{ fact: 'Rent', value: '15', date: '2026', url: 'https://example.com/w', title: 'Listing', opened: true }], notFound: [] }];
+  for (const [language, tag] of LANGUAGES) {
+    record(`tree-proof.question.${tag}`, 'core/steps/tree-proof/step.ts treeProofStep (a question tree, first call)', language, treeProof.treeProofStep.render({ kind: 'question', cards, language, model: 'm', reasoning: 'low' }), treeProof.TREE_PROOF_SCHEMA);
+    record(`tree-proof.knowledge-found.${tag}`, 'core/steps/tree-proof/step.ts treeProofStep (a knowledge tree, second call with the found data)', language, treeProof.treeProofStep.render({ kind: 'knowledge', cards, found, language, model: 'm', reasoning: 'low' }), treeProof.TREE_PROOF_SCHEMA);
+  }
+});
+
 compareTest('prompt snapshots match the checked-in files byte for byte');

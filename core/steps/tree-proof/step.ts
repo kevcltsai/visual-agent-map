@@ -1,0 +1,254 @@
+import { instructionLanguageOf } from "../../../i18n";
+import type { AiCalls } from "../../ai-calls";
+import { roundsTo, verifyCalcs } from "../../calc-check";
+import { amountsIn, noteAmounts } from "../../evidence-tokens";
+import { singleLine } from "../../book-pipeline/text";
+import { stepEffort } from "../../provider-step-runner";
+import { prepareStep, renderTemplate, type StepDefinition } from "../../step-runner";
+import {
+  arrayOf,
+  fail,
+  languageInstruction,
+  overBudget,
+  parseJson,
+  recordOf,
+  type BookStepBase
+} from "../book-pipeline/base";
+import { planFailMessage } from "../book-pipeline/run";
+import { applyCrossIssue, type CrossFigure } from "../research-proof/cross";
+import type { LookupFact } from "../research-lookup/step";
+import { proofBody, type NoteRun, type NoteText } from "../research-proof/step";
+import promptEn from "./prompt.en.md";
+import promptZh from "./prompt.zh.md";
+
+/** "question": the lower cards must lead to the answer above; "knowledge": either side may be completed. */
+export type TreeKind = "question" | "knowledge";
+export interface TreeProofCard extends NoteText {
+  id: string;
+  title: string;
+  parentId: string | null;
+  /** The user edited it since the cards above last saw it. */
+  changed: boolean;
+  locked: boolean;
+  /** A source of a relation line (of the other tree, or not a child): only a basis, never written. */
+  readonly: boolean;
+}
+/** What a look-up found for a card (the second call). Web text: untrusted data. */
+export interface TreeFound {
+  card: string;
+  question: string;
+  facts: readonly LookupFact[];
+  notFound: readonly string[];
+}
+export interface TreeProofRequest extends BookStepBase {
+  kind: TreeKind;
+  /** One family: the cards of its head, its lower cards and its relation sources. */
+  cards: readonly TreeProofCard[];
+  /** Present in the second call, which takes no look-up. */
+  found?: readonly TreeFound[];
+}
+export interface TreeEdit {
+  /** The card's id; a reply that names no card of the request is dropped. */
+  id: string;
+  old: string;
+  new: string;
+  why: string;
+  /** Calculations such as "12萬+36萬=48萬"; checked by the program (see `verifyCalcs`). */
+  calc: string[];
+  /** The edit changes the answer at the top of a question tree. */
+  answerChanged: boolean;
+}
+export interface TreeProofReply {
+  edits: TreeEdit[];
+  missing: Array<{ topic: string; why: string }>;
+  lookup: Array<{ id: string; question: string }>;
+}
+
+const text = { type: "string" };
+export const TREE_PROOF_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    edits: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          card: text,
+          old: text,
+          new: text,
+          why: text,
+          calc: { type: "array", items: text },
+          answerChanged: { type: "boolean" }
+        },
+        required: ["card", "old", "new", "why", "calc", "answerChanged"]
+      }
+    },
+    missing: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        properties: { topic: text, why: text },
+        required: ["topic", "why"]
+      }
+    },
+    lookup: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        properties: { card: text, question: text },
+        required: ["card", "question"]
+      }
+    }
+  },
+  required: ["edits", "missing", "lookup"]
+};
+
+/** The code of a card in the prompt and the reply; titles may repeat. */
+const codeOf = (cards: readonly TreeProofCard[], id: string | null): string => {
+  const at = cards.findIndex(card => card.id === id);
+  return at < 0 ? "" : `n${at + 1}`;
+};
+
+/** The proofread of one family: one text-only call, no web and no tools. The look-up, when asked for, is the caller's own call. */
+export const treeProofStep: StepDefinition<TreeProofRequest, TreeProofReply> = {
+  id: "tree-proof",
+  version: 1,
+  render: ({ kind, cards, found, language }) =>
+    renderTemplate(instructionLanguageOf(language) === "zh" ? promptZh : promptEn, {
+      kind,
+      languageInstruction: languageInstruction(
+        language,
+        cards.map(card => `${card.summary}\n${card.detail}`).join("\n")
+      ),
+      found: JSON.stringify(
+        (found ?? []).map(item => ({
+          card: codeOf(cards, item.card),
+          question: singleLine(item.question, 300),
+          facts: item.facts,
+          notFound: item.notFound
+        }))
+      ),
+      cards: JSON.stringify(
+        cards.map(card => ({
+          card: codeOf(cards, card.id),
+          title: singleLine(card.title, 120),
+          parent: codeOf(cards, card.parentId),
+          summary: proofBody(card.summary),
+          detail: proofBody(card.detail),
+          changed: card.changed,
+          locked: card.locked,
+          readonly: card.readonly
+        }))
+      )
+    }),
+  schema: TREE_PROOF_SCHEMA,
+  policy: (prompt, request) => {
+    if (request.cards.length < 2) fail("A tree proofread needs two notes");
+    overBudget(prompt, TREE_PROOF_SCHEMA);
+  },
+  parse: (raw, { cards, found }) => {
+    const value = parseJson(raw);
+    const rows = (key: string): Array<ReturnType<typeof recordOf>> => arrayOf(value[key], key).map(item => recordOf(item, key));
+    const str = (row: Record<string, unknown>, key: string): string => (typeof row[key] === "string" ? row[key] : "");
+    const idOf = (row: Record<string, unknown>): string | undefined =>
+      cards.find(card => codeOf(cards, card.id) === str(row, "card").trim())?.id;
+    return {
+      edits: rows("edits").flatMap(row => {
+        const id = idOf(row);
+        return id === undefined
+          ? []
+          : [
+              {
+                id,
+                old: str(row, "old"),
+                new: str(row, "new"),
+                why: str(row, "why"),
+                calc: Array.isArray(row.calc) ? row.calc.filter((item): item is string => typeof item === "string") : [],
+                answerChanged: row.answerChanged === true
+              }
+            ];
+      }),
+      missing: rows("missing").map(row => ({ topic: str(row, "topic"), why: str(row, "why") })),
+      // The second call (with the found data) takes no look-up.
+      lookup: found
+        ? []
+        : rows("lookup").flatMap(row => {
+            const id = idOf(row);
+            return id === undefined ? [] : [{ id, question: str(row, "question") }];
+          })
+    };
+  }
+};
+
+export async function runTreeProof(aiCalls: AiCalls, request: TreeProofRequest, run: NoteRun): Promise<TreeProofReply> {
+  const prepared = prepareStep(treeProofStep, request);
+  return aiCalls.run(
+    prepared,
+    {
+      model: request.model,
+      effort: stepEffort(request.reasoning),
+      topic: "Tree proofread",
+      taskName: "tree-proof",
+      signal: run.signal,
+      localCodex: true,
+      noContentLog: true,
+      failMessage: planFailMessage,
+      usage: { action: "other", mapPath: request.usageMapPath },
+      ...(run.admission ? { admission: run.admission } : {}),
+      task: { textOnly: true, searchBudget: 0, ...(run.timeoutMs ? { timeoutMs: run.timeoutMs } : {}) }
+    },
+    raw => prepared.parse(raw)
+  );
+}
+
+/** Why an edit was not applied: the card may not be written, the calculation is wrong, the sentence has an outside source the new number is not from, or any other rule. */
+export type TreeRefusal = "locked" | "calc" | "source" | "refused";
+export type TreeEditResult = { note: NoteText; reason?: undefined } | { note?: undefined; reason: TreeRefusal };
+
+const EXTERNAL = /https?:\/\/|\[\^[^\]\n]+\]/;
+
+/**
+ * One edit of a reply against the note as it is now, or the reason it is refused. Nothing is written here.
+ * `others` are the texts of the other cards of the family (as the call read them), `found` what the look-up opened and found.
+ * Beyond the rules of `applyCrossIssue`: the calculations are checked by `verifyCalcs` against the numbers of the old passage, the
+ * family and the found data; a passage with an outside source (a link or a footnote) takes a new number only from the found data.
+ */
+export function applyTreeEdit(
+  card: NoteText & { locked: boolean; readonly: boolean },
+  edit: Pick<TreeEdit, "old" | "new" | "calc">,
+  context: { others: readonly NoteText[]; found?: readonly LookupFact[]; figures?: readonly CrossFigure[] }
+): TreeEditResult {
+  if (card.locked || card.readonly) return { reason: "locked" };
+  const found = context.found ?? [];
+  const foundTexts = found.map(fact => `${fact.fact} ${fact.value} ${fact.date}`);
+  const figures: CrossFigure[] = [
+    ...(context.figures ?? []),
+    ...foundTexts.map(value => ({ card: "", name: "", value, note: "" }))
+  ];
+  const familyAmounts = context.others.flatMap(other => [...noteAmounts(`${proofBody(other.summary)}\n${proofBody(other.detail)}`)]);
+  const held = [
+    ...amountsIn(edit.old),
+    ...familyAmounts,
+    ...figures.flatMap(figure => amountsIn(`${figure.value} ${figure.note}`))
+  ].map(Number);
+  const verified = verifyCalcs(edit.calc, held);
+  if (!verified) return { reason: "calc" };
+  if (EXTERNAL.test(edit.old)) {
+    const fresh = amountsIn(foundTexts.join("\n")).map(Number);
+    const before = [...noteAmounts(edit.old)].map(Number);
+    if ([...noteAmounts(edit.new)].map(Number).some(value => !before.includes(value) && !fresh.some(item => roundsTo(value, item))))
+      return { reason: "source" };
+  }
+  const note = applyCrossIssue(card, edit, {
+    figures,
+    others: context.others,
+    verified,
+    append: true,
+    links: found.filter(fact => fact.opened).map(fact => fact.url)
+  });
+  return note ? { note } : { reason: "refused" };
+}

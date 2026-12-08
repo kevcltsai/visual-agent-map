@@ -1,0 +1,133 @@
+/**
+ * What changed in a map since each card was aligned to the cards it is built on, and the order of a whole-tree proofread. Pure.
+ *
+ * A card keeps what it saw of its basis cards (its children and the cards that point at it by a relation line) as `aligned-to`:
+ * `"<id>:<hash>"` for each researched basis card, the hash of what a proofreader reads of it (`proofBody`), so a picture, a diagram or a
+ * new layout is no change. Nothing stores who changed.
+ */
+import { contentHash } from "../../core/content-hash";
+import { proofBody } from "../../core/steps/research-proof/step";
+
+export interface TreeCard {
+  id: string;
+  parentId: string | null;
+  /** The cards this one is built on: its children and the sources of the relation lines into it, from either tree. */
+  basisIds: readonly string[];
+  /** The card has been researched: it has a note a proofreader may read. */
+  researched: boolean;
+  summary: string;
+  detail: string;
+  /** The stored `aligned-to`; undefined when the card has none (it is not judged). */
+  alignedTo?: readonly string[];
+}
+
+/** What a proofreader reads of a card, as one hash. */
+export const hashOf = (card: { summary: string; detail: string }): string =>
+  contentHash(`${proofBody(card.summary)}\n${proofBody(card.detail)}`);
+
+/** The `aligned-to` of a card that is built on `basis` (the researched ones, as the text they have now), sorted. */
+export const alignmentOf = (basis: ReadonlyArray<{ id: string; summary: string; detail: string }>): string[] =>
+  basis.map(card => `${card.id}:${hashOf(card)}`).sort();
+
+/** The `aligned-to` the card would have if it were aligned now. */
+export function currentAlignment(card: Pick<TreeCard, "basisIds">, byId: ReadonlyMap<string, TreeCard>): string[] {
+  return alignmentOf(card.basisIds.flatMap(id => (byId.get(id)?.researched ? [byId.get(id) as TreeCard] : [])));
+}
+
+interface Judgement {
+  /** Researched cards whose basis is not what they last saw. */
+  behind: Set<string>;
+  changed: Set<string>;
+  /** Who is built on whom: basis id to the ids that use it. */
+  users: Map<string, string[]>;
+}
+
+function judge(cards: readonly TreeCard[]): Judgement {
+  const byId = new Map(cards.map(card => [card.id, card]));
+  const behind = new Set<string>();
+  const changed = new Set<string>();
+  const users = new Map<string, string[]>();
+  for (const card of cards) {
+    for (const id of card.basisIds) users.set(id, [...(users.get(id) ?? []), card.id]);
+    if (!card.researched || !card.alignedTo) continue;
+    const now = currentAlignment(card, byId);
+    const seen = new Set(card.alignedTo);
+    if (now.length === seen.size && now.every(item => seen.has(item))) continue;
+    behind.add(card.id);
+    // A basis card is changed when this card has not seen what it is now (new, or another text).
+    for (const item of now) if (!seen.has(item)) changed.add(item.slice(0, item.lastIndexOf(":")));
+  }
+  return { behind, changed, users };
+}
+
+/** The researched cards that at least one researched card built on them has not caught up with. */
+export const changedCards = (cards: readonly TreeCard[]): Set<string> => judge(cards).changed;
+
+/**
+ * The researched cards that are behind their basis, and every card above them along the tree and the relation lines, up to the top and
+ * across trees. A card that is also changed is not in it.
+ */
+export function affectedCards(cards: readonly TreeCard[]): Set<string> {
+  const { behind, changed, users } = judge(cards);
+  const researched = new Set(cards.filter(card => card.researched).map(card => card.id));
+  const affected = new Set<string>();
+  const queue = [...behind];
+  while (queue.length) {
+    const id = queue.pop() as string;
+    if (affected.has(id)) continue;
+    affected.add(id);
+    queue.push(...(users.get(id) ?? []).filter(user => researched.has(user)));
+  }
+  for (const id of changed) affected.delete(id);
+  return affected;
+}
+
+/** One unit of the proofread: a card with a basis, and its basis cards. The relation sources are read only. */
+export interface Family {
+  head: string;
+  members: Array<{ id: string; readonly: boolean }>;
+}
+
+/**
+ * The families of the researched cards that have a researched basis, in waves: a family waits for the family of each basis card that is
+ * the head of one, and no two families of a wave write one card. A cycle goes on with the first family left. `scope` limits the heads
+ * (a basis outside it is not waited for).
+ */
+export function families(cards: readonly TreeCard[], scope?: ReadonlySet<string>): Family[][] {
+  const byId = new Map(cards.map(card => [card.id, card]));
+  const all: Family[] = [];
+  for (const card of cards) {
+    if (!card.researched || (scope && !scope.has(card.id))) continue;
+    const basis = card.basisIds.filter(id => byId.get(id)?.researched);
+    if (!basis.length) continue;
+    all.push({
+      head: card.id,
+      members: [
+        { id: card.id, readonly: false },
+        ...basis.map(id => ({ id, readonly: byId.get(id)?.parentId !== card.id }))
+      ]
+    });
+  }
+  const heads = new Set(all.map(family => family.head));
+  const waits = new Map(all.map(family => [family.head, new Set(family.members.slice(1).map(member => member.id).filter(id => heads.has(id) && id !== family.head))]));
+  const written = (family: Family): string[] => family.members.filter(member => !member.readonly).map(member => member.id);
+  const waves: Family[][] = [];
+  const done = new Set<string>();
+  let left = all;
+  while (left.length) {
+    let ready = left.filter(family => [...(waits.get(family.head) as Set<string>)].every(id => done.has(id)));
+    // A cycle: the first family goes on.
+    if (!ready.length) ready = [left[0]];
+    const wave: Family[] = [];
+    const taken = new Set<string>();
+    for (const family of ready) {
+      if (written(family).some(id => taken.has(id))) continue;
+      wave.push(family);
+      for (const id of written(family)) taken.add(id);
+    }
+    waves.push(wave);
+    for (const family of wave) done.add(family.head);
+    left = left.filter(family => !done.has(family.head));
+  }
+  return waves;
+}

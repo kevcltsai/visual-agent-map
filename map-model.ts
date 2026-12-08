@@ -713,6 +713,59 @@ export interface HistoryMark {
   dropped: number;
   length: number;
 }
+/** The undo of one card of a run. It throws, writing nothing, when the card changed since. */
+export interface CardUndoItem {
+  name: string;
+  undo: (scope?: Repository) => Promise<void>;
+  redo: (scope?: Repository) => Promise<void>;
+}
+/** Undoes the cards newest first (`redo`: oldest first). A card that changed since is left as it is and named; the others still go. */
+export async function runCardUndo(
+  items: readonly CardUndoItem[],
+  redo = false,
+  scope?: Repository
+): Promise<{ done: CardUndoItem[]; skipped: string[] }> {
+  const done: CardUndoItem[] = [];
+  const skipped: string[] = [];
+  for (const item of redo ? items : [...items].reverse()) {
+    try {
+      await (redo ? item.redo(scope) : item.undo(scope));
+      done.push(item);
+    } catch {
+      skipped.push(item.name);
+    }
+  }
+  return { done, skipped };
+}
+/** The item that does the opposite: the undo of the step that undid `item`. */
+export const reverseCardUndo = (item: CardUndoItem): CardUndoItem => ({
+  name: item.name,
+  undo: item.redo,
+  redo: item.undo
+});
+/**
+ * The per-card undo items of one run as one history step. Its undo and redo skip the cards that changed since (`skipped` names
+ * them after each run) and throw only when no card could go back, so the step is not lost for nothing.
+ */
+export function joinCardUndo(
+  items: readonly CardUndoItem[],
+  label: string
+): {
+  label: string;
+  skipped: string[];
+  undo: (scope?: Repository) => Promise<void>;
+  redo: (scope?: Repository) => Promise<void>;
+} {
+  const step =
+    (redo: boolean) =>
+    async (scope?: Repository): Promise<void> => {
+      const { done, skipped } = await runCardUndo(items, redo, scope);
+      entry.skipped = skipped;
+      if (items.length && !done.length) throw new Error(t("ui.the_topic_changed_the_synthesis_draft_was_not_saved"));
+    };
+  const entry = { label, skipped: [] as string[], undo: step(false), redo: step(true) };
+  return entry;
+}
 export class History<
   T extends {
     undo: (scope?: Repository) => Promise<void>;
@@ -824,6 +877,20 @@ export class History<
     if (this.past[this.past.length - 1] !== entry) return false;
     this.past.pop();
     return true;
+  }
+  /**
+   * Takes `entry` out of the undo (or redo) stack wherever it is, so a step that was undone some other way is not left behind
+   * (a mark taken before the removal may point one step off; marks live only within one operation). False when it is in neither.
+   */
+  remove(entry: T): boolean {
+    for (const stack of [this.past, this.future]) {
+      const index = stack.lastIndexOf(entry);
+      if (index >= 0) {
+        stack.splice(index, 1);
+        return true;
+      }
+    }
+    return false;
   }
   /** Ends the group and returns what it collected, oldest first (empty when nothing was pushed or the history was cleared). */
   closeGroup(): T[] {

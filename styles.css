@@ -2587,3 +2587,15 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-change-tag { position: absolute; right: 8px; top: -18px; font-size: 13px; line-height: 22px; padding: 0 8px; border-radius: 99px; white-space: nowrap; pointer-events: none; background: #7553dc; color: #fff; }
 .vam-change-tag.is-affected { background: var(--vam-hot-tag); color: var(--vam-hot-tag-ink); }
 .vam-edge.vam-edge-hot, .vam-relation.vam-relation-hot { stroke: var(--vam-hot-border); stroke-width: 3; }
+.vam-tree-proof { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; border-left: 1px solid var(--background-modifier-border); background: var(--background-primary); color: var(--text-normal); font-size: var(--font-ui-small); line-height: 1.5; overflow-y: auto; }
+.vam-tree-proof-title { margin: 0; font-size: var(--font-ui-medium); }
+.vam-tree-proof-item { border-top: 1px solid var(--background-modifier-border); padding-top: 10px; }
+.vam-tree-proof-card { display: inline; padding: 0; border: 0; background: none; box-shadow: none; height: auto; color: var(--text-normal); font-weight: 600; cursor: pointer; text-align: left; }
+.vam-tree-proof-flag { margin-left: 8px; font-size: var(--font-ui-smaller); font-weight: 700; color: var(--interactive-accent); }
+.vam-tree-proof-line { display: grid; grid-template-columns: 4em minmax(0, 1fr); overflow-wrap: anywhere; }
+.vam-tree-proof-line.is-before { color: var(--text-error); }
+.vam-tree-proof-note { margin: 0; border-top: 1px solid var(--background-modifier-border); padding-top: 10px; overflow-wrap: anywhere; }
+.vam-tree-proof-note.is-warn { color: var(--text-warning); }
+.vam-tree-proof-note.is-status:empty { display: none; }
+.vam-tree-proof-row { display: flex; gap: 8px; margin-top: auto; padding-top: 4px; }
+.vam-tree-proof button:focus-visible, .vam-tree-proof:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 2px; }

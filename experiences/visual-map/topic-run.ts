@@ -20,6 +20,13 @@ import {
   type CrossProofRequest
 } from "../../core/steps/research-proof/cross";
 import { OVER_BUDGET_MESSAGE } from "../../core/steps/book-pipeline/base";
+import type { LookupFact } from "../../core/steps/research-lookup/step";
+import {
+  runTreeProof,
+  type TreeFound,
+  type TreeProofReply,
+  type TreeProofRequest
+} from "../../core/steps/tree-proof/step";
 import { fetchProofSources } from "../../core/steps/research-proof/sources";
 import {
   applyNoteProof,
@@ -1552,6 +1559,104 @@ export class TopicRuns {
       () => this.isBusy(path) || this.hasTask(path)
     );
     return typeof wrote === "string" ? null : wrote;
+  }
+
+  /**
+   * Writes `next` to a card only while it still holds `read` (what the tree proofread read), through the guarded write of the other
+   * proofreads: the card's lock, a run on it, a note the user changed since, and the preview rule (the preview follows only a
+   * changed summary). "edited": the card is no longer as read. `onWritten` gets the note before and after (the undo step).
+   */
+  async writeTreeCard(input: {
+    path: string;
+    read: { summary: string; detail: string };
+    next: { summary: string; detail: string };
+    map: MapDocument | undefined;
+    origin: unknown;
+    signal: AbortSignal;
+    onWritten: (change: { before: Note; after: Note }) => void;
+  }): Promise<"written" | "edited" | "locked" | "failed"> {
+    const { path, read, next, signal } = input;
+    const repo = this.ports.repository();
+    if (!repo) return "failed";
+    let saved: Note;
+    try {
+      saved = await repo.readNote(path, input.map);
+    } catch {
+      return "failed";
+    }
+    if (saved.aiLocked === true) return "locked";
+    if (saved.summary !== read.summary || saved.detail !== read.detail) return "edited";
+    const wrote = await this.writeNoteGuarded(
+      path,
+      saved,
+      {
+        // A longer preview of the card is left alone when its summary did not change.
+        ...(next.summary === saved.summary ? {} : { summary: neutralizeText(next.summary) }),
+        detail: neutralizeText(next.detail)
+      },
+      { template: undefined, options: { map: input.map, origin: input.origin } },
+      signal,
+      () => "stopped",
+      input.onWritten,
+      () => this.isBusy(path) || this.hasTask(path)
+    );
+    return typeof wrote !== "string"
+      ? "written"
+      : wrote === "locked"
+        ? "locked"
+        : wrote === "edited"
+          ? "edited"
+          : "failed";
+  }
+
+  /**
+   * The one call of the tree proofread (a text-only call, same model, reasoning, language and usage path as the request says).
+   * A request that is too long rejects with the step's own over-budget error, unchanged, because the runner splits on it.
+   */
+  async treeProof(request: TreeProofRequest, signal: AbortSignal): Promise<TreeProofReply> {
+    const ports = this.ports.proof!();
+    const limit = ports.timeoutMs();
+    const own = this.stopWindow({ signal }, limit);
+    try {
+      return await own.watch(runTreeProof(ports.aiCalls(), request, { signal: own.signal, timeoutMs: limit + 2000 }));
+    } catch (error) {
+      throw own.error(error);
+    } finally {
+      own.end();
+    }
+  }
+
+  /**
+   * One web look-up for the questions of a family (the existing look-up call). A fact is `opened` only when the web events of the
+   * call show its page was opened: the model's own claim never counts (the call's text is built from the events).
+   */
+  async lookUpTree(
+    input: {
+      about: ReadonlyArray<{ card: string; question: string }>;
+      title: string;
+      model: string;
+      reasoning: ReasoningLevel | undefined;
+      language: ContentLanguage;
+      usageMapPath?: string;
+    },
+    signal: AbortSignal
+  ): Promise<TreeFound[]> {
+    const ports = this.stagePorts();
+    if (!ports) throw new Error("This host has no look-up call.");
+    const result = await ports.lookUp(
+      {
+        title: input.title,
+        scope: input.about.map(item => item.question).join("\n"),
+        language: input.language,
+        ...(input.usageMapPath ? { usageMapPath: input.usageMapPath } : {})
+      },
+      input.model,
+      input.reasoning,
+      signal,
+      () => undefined,
+      {}
+    );
+    return treeFoundFrom(result.text, input.about);
   }
 
   /** 校對中 on cards no run is on; the returned function takes it away (an entry another run replaced stays). */
@@ -3135,4 +3240,42 @@ export class TopicRuns {
     this.disposed = true;
     this.stopAll();
   }
+}
+
+/**
+ * What a look-up's text holds, as the tree proofread reads it: the facts whose page was opened (with the opened address), the
+ * leads (not opened, no address) and the lines not found. The text is made by `lookupText` from the web events, so a fact is
+ * `opened` only where an event shows it. The facts of one call are shared by its questions: they are on the first one.
+ */
+export function treeFoundFrom(text: string, about: ReadonlyArray<{ card: string; question: string }>): TreeFound[] {
+  const facts: LookupFact[] = [];
+  const notFound: string[] = [];
+  const split = (line: string): [string, string, string] | null => {
+    const match = /^- (.*?): (.*?)(?: \(([^()]*)\))?$/.exec(line);
+    return match ? [match[1], match[2], match[3] ?? ""] : null;
+  };
+  for (const section of text.split("\n\n")) {
+    const [heading, ...lines] = section.split("\n");
+    if (/事實|Checked facts/.test(heading)) {
+      for (const line of lines) {
+        const link = /^(- .*) \[(.*)\]\(<(.+)>\)$/.exec(line);
+        const parts = link && split(link[1]);
+        if (link && parts)
+          facts.push({ fact: parts[0], value: parts[1], date: parts[2], url: link[3], title: link[2], opened: true });
+      }
+    } else if (/線索|Leads/.test(heading)) {
+      for (const line of lines) {
+        const parts = split(line);
+        if (parts) facts.push({ fact: parts[0], value: parts[1], date: parts[2], url: "", title: "", opened: false });
+      }
+    } else if (/沒查到|Not found/.test(heading)) {
+      for (const line of lines) if (line.startsWith("- ")) notFound.push(line.slice(2));
+    }
+  }
+  return about.map((item, index) => ({
+    card: item.card,
+    question: item.question,
+    facts: index === 0 ? facts : [],
+    notFound: index === 0 ? notFound : []
+  }));
 }

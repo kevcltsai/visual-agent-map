@@ -255,7 +255,11 @@ export async function runTreeProofs(
         if (done.note) {
           note = done.note;
           applied.push({ before: edit.old, after: edit.new, why: edit.why, answer: edit.answerChanged });
-        } else notChanged(id, done.reason);
+        } else {
+          notChanged(id, done.reason);
+          // The guard refused: the family's head is known to be out of step, so it must not claim to be aligned.
+          if (done.reason === "calc" || done.reason === "source" || done.reason === "refused") outcome = "unaligned";
+        }
       }
       if (!applied.length) continue;
       if (signal.aborted) return "stopped";

@@ -5,12 +5,7 @@ import {
   type BookRole,
   type BookSettings
 } from "../../book-pipeline/model";
-import {
-  READING_MINUTES_MAX,
-  READING_MINUTES_MIN,
-  WEIGHT_MAX,
-  WEIGHT_MIN
-} from "../../book-pipeline/length-plan";
+import { READING_MINUTES_MAX, READING_MINUTES_MIN, WEIGHT_MAX, WEIGHT_MIN } from "../../book-pipeline/length-plan";
 import type { StructureOp } from "../../book-pipeline/structure-edit";
 import { singleLine } from "../../book-pipeline/text";
 import { estimateTokens } from "../../../ai/context-builder";

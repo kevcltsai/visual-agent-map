@@ -24,6 +24,14 @@ test('a calculation passes only when it is right, starts from numbers with a sou
   assert.equal(calc.verifyCalcs(['12×30×365=131400'], []), null, 'constants alone are no source');
   assert.equal(calc.verifyCalcs(['12+36=48', '1+1=3'], held('12 36 1')), null, 'one wrong calculation refuses all');
   assert.deepEqual(plain(calc.verifyCalcs([], [])), []);
+  // A sum whose numbers all leave out the same unit: the notes say 15 萬, the model writes 15.
+  const wan = held('15 萬、36 萬、10 萬');
+  assert.deepEqual(plain(calc.verifyCalcs(['15+36+10=61'], wan)), [610000], 'proves 61萬, not 61');
+  assert.deepEqual(plain(calc.verifyCalcs(['3.5–4+1=4.5–5'], held('3.5億 4億 1億'))), [450000000, 500000000]);
+  assert.equal(calc.verifyCalcs(['15+36+10=62'], wan), null, 'wrong');
+  assert.equal(calc.verifyCalcs(['15+37=52'], wan), null, 'no source');
+  assert.equal(calc.verifyCalcs(['15+36=51'], held('15萬 36億')), null, 'not the same unit');
+  assert.equal(calc.verifyCalcs(['15×36=540'], wan), null, 'a product has no one unit');
 });
 
 test('a calculation: units, per cent, brackets, rounding to the shown digits, ranges', () => {

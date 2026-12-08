@@ -225,23 +225,41 @@ export function checkCalc(calc: string): CheckedCalc {
   return { ok: true, operands, values };
 }
 
+/** What one calculation proves from `held`, or null. */
+function proves(calc: string, held: readonly number[]): number[] | null {
+  const checked = checkCalc(calc);
+  if (!checked.ok) return null;
+  let sourced = false;
+  for (const operand of checked.operands) {
+    const fromHeld = operand.some(({ n, tol }) => held.some(item => close(n, item, tol)));
+    if (!fromHeld && !operand.some(({ n }) => CALC_CONSTANTS.includes(n))) return null;
+    sourced ||= fromHeld;
+  }
+  return sourced ? checked.values : null;
+}
+
+/** A sum of bare numbers: "15+36+10=61", with ranges and brackets, no unit and no product. */
+const BARE_SUM = /^[\d.,+\-=()~–—]+$/;
+
 /**
  * What the calculations prove, or null when one of them is wrong, is not a calculation, or starts from a number that has no source:
  * every operand is a constant ({@link CALC_CONSTANTS}) or one of `held` (to the digits the operand shows), and at least one is from `held`.
+ * A sum of bare numbers without a source may leave out the one unit all its numbers share ("15+36=51" for 15萬 and 36萬); it then
+ * proves the amounts with the unit.
  */
 export function verifyCalcs(calcs: readonly string[], held: readonly number[]): number[] | null {
   const proved: number[] = [];
   for (const calc of calcs) {
-    const checked = checkCalc(calc);
-    if (!checked.ok) return null;
-    let sourced = false;
-    for (const operand of checked.operands) {
-      const fromHeld = operand.some(({ n, tol }) => held.some(item => close(n, item, tol)));
-      if (!fromHeld && !operand.some(({ n }) => CALC_CONSTANTS.includes(n))) return null;
-      sourced ||= fromHeld;
-    }
-    if (!sourced) return null;
-    proved.push(...checked.values);
+    let values = proves(calc, held);
+    const plain = normalized(calc);
+    if (!values && BARE_SUM.test(plain))
+      for (const unit of ["萬", "億", "k", "M", "billion"])
+        values ??= proves(
+          plain.replace(new RegExp(NUMBER, "g"), number => number + unit),
+          held
+        );
+    if (!values) return null;
+    proved.push(...values);
   }
   return proved;
 }

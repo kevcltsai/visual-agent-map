@@ -13,6 +13,7 @@ import type { AdmissionContext } from "../../core/admission";
 import {
   NO_PICTURE,
   safeHref,
+  isCommonsCandidate,
   convertSourceAnchors,
   unsafeBody,
   expansionUnsafe,

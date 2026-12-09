@@ -119,7 +119,7 @@ export function safeHref(raw: string): string | undefined {
 }
 
 /** A candidate on Wikimedia Commons (its file or its page): it keeps the file-page fit test and is never sent to be looked at. */
-function isCommonsCandidate(candidate: { imageUrl: string; sourceUrl: string }): boolean {
+export function isCommonsCandidate(candidate: { imageUrl: string; sourceUrl: string }): boolean {
   return [candidate.imageUrl, candidate.sourceUrl].some(raw => {
     try {
       const host = new URL(raw).hostname.toLowerCase();

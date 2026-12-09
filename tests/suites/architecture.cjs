@@ -147,3 +147,12 @@ test('map push hints tolerate an unpainted view and return no phantom measuremen
   assert.equal(hints.boxOf('not-rendered'), undefined);
   assert.deepEqual(hints.decorations, []);
 });
+
+test('visual map composition root delegates extracted document and layout helpers', () => {
+  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  assert.match(source, /from ["']\.\/map-document-mutations["']/);
+  assert.match(source, /from ["']\.\/map-push-hints["']/);
+  for (const name of ['applyStagedDelta', 'applyCardSize', 'withoutAimFields', 'pushHintsFor']) {
+    assert.doesNotMatch(source, new RegExp('function\\s+' + name + '\\s*\\('), name + ' must stay in its focused module');
+  }
+});

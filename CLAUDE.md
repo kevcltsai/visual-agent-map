@@ -41,3 +41,6 @@ The affected-test selector intentionally fails closed: missing/stale dependency 
 - For AI behavior, distinguish product/runtime prompts in `core/steps/` and `ai/prompt-presets/` from Claude Code project instructions in `CLAUDE.md` and `.claude/rules/`.
 - Do not make unrelated cleanup/refactors while addressing a feature request.
 - Do not claim tests passed unless they were actually run; report any skipped checks and why.
+
+- Do not create a new file for every helper. A new module must represent a cohesive responsibility, a stable boundary, or independently testable behavior; otherwise keep the implementation with its current owner.
+- Prefer feature-oriented modules over generic `helpers`/`utils` buckets. Avoid duplicate modules that divide one concept by naming or implementation style.

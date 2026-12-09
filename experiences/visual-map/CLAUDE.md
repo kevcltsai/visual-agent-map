@@ -15,3 +15,12 @@ This directory contains the main VAM map experience: view composition, canvas/ma
 - Search for all callers and related tests before changing an exported function or event contract.
 - Read only the relevant translation keys and prompt/spec files. Avoid opening full dictionaries or unrelated AI step prompts.
 - Run the focused test first, then `npm run test:affected` when the change spans modules.
+
+## Module boundaries
+- Treat `view.ts` as the view/lifecycle composition root, not a default home for new feature logic.
+- Create a new module only when the code forms a cohesive responsibility or a stable boundary with a meaningful contract. Do not create a file just to hold one trivial wrapper or to avoid understanding the existing owner.
+- Keep tightly coupled, single-use implementation details with their owning feature. Extract pure domain/data transformations when they can be tested independently and do not need view state.
+- Prefer extending an existing feature module when the responsibility already belongs there; avoid parallel `*-helper`, `*-utils`, or `*-manager` files that split one concept by implementation style.
+- A module should expose the smallest useful API. Keep implementation details private and avoid imports into another module's internals.
+- Current extracted boundaries: `map-document-mutations.ts` owns map-document transformations; `map-push-hints.ts` owns DOM measurement hints consumed by layout.
+- Before extraction, identify every caller and the state/lifecycle it depends on; add regression tests for behavior that crosses the boundary.

@@ -10074,7 +10074,7 @@ integrationTest('map sources review 2: every action that writes a card note refu
   const beforeMove = vaultState(h);
   const oldParent = await h.view.applyChatWrite({ kind: 'move_topic', nodeId: h.ids.c, newParentId: h.ids.b }, { mdHashes: {}, topicHashes: topicBaseline(h), mapSourcePaths: [h.view.map.nodes.find(n => n.id === h.ids.a).path] }, () => true);
   assert.equal(oldParent.status, 'skipped'); assert.equal(h.view.map.nodes.find(n => n.id === h.ids.c).parentId, h.ids.a); assert.equal(vaultState(h), beforeMove, 'nothing written');
-  assert.equal(h.view.chatReadOnlyPaths, null, 'the read-only window closes after the action');
+  assert.equal(h.view.session.guarded, false, 'the read-only window (a session write guard) closes after the action');
 });
 
 integrationTest('map sources review 2: the same actions in a conversation that read the sources (with and without the plan card) never write the source card', async () => {

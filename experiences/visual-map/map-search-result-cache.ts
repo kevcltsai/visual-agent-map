@@ -12,7 +12,8 @@ export class MapSearchResultCache {
   private memo: {
     query: string;
     signature: string;
-    notes: Note[];
+    notes: (Note | undefined)[];
+    content: string[];
     result: MapSearchResult;
   } | null = null;
 
@@ -22,14 +23,19 @@ export class MapSearchResultCache {
     if (!map) return null;
     const direction = layoutOf(map).direction;
     const signature = `${direction}|${mapSignature(map)}`;
-    const loadedNotes = map.nodes.map(node => notes.get(node.id) as Note);
+    const loadedNotes = map.nodes.map(node => notes.get(node.id));
+    // Repository updates may mutate a Note in place without changing its identity.
+    // Capture searchable fields as a snapshot so such edits invalidate the result.
+    const content = loadedNotes.map(note =>
+      note ? JSON.stringify([note.title, note.summary, note.detail]) : ""
+    );
     const memo = this.memo;
     if (
       memo &&
       memo.query === query &&
       memo.signature === signature &&
       memo.notes.length === loadedNotes.length &&
-      memo.notes.every((note, index) => note === loadedNotes[index])
+      memo.notes.every((note, index) => note === loadedNotes[index] && memo.content[index] === content[index])
     )
       return memo.result;
 
@@ -44,7 +50,7 @@ export class MapSearchResultCache {
       ["down", "up"].includes(direction) ? "x" : "y",
       direction === "balanced"
     );
-    this.memo = { query, signature, notes: loadedNotes, result };
+    this.memo = { query, signature, notes: loadedNotes, content, result };
     return result;
   }
 

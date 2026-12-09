@@ -5,7 +5,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync, spawn } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
-const { test, load, root, plain, reapIfOrphaned } = require('../support.cjs');
+const { test, load, root, plain } = require('../support.cjs');
+const { reapIfOrphaned } = require('../support-chrome.cjs');
 const { buildSync, releaseBuild } = require('../build.cjs');
 
 const html = load('experiences/sharing/share-html.ts');
@@ -488,7 +489,7 @@ test('headless Chrome cleanup: when the test process is killed before its finall
   const profile = path.join(directory, 'profile');
   fs.mkdirSync(profile);
   // Stand-ins: a killed test process, and a long-running "Chrome" it started in its own process group.
-  const script = `const { spawn } = require('node:child_process'); const { reapIfOrphaned } = require(${JSON.stringify(path.join(root, 'tests', 'support.cjs'))}); const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', detached: true }); reapIfOrphaned(child, ${JSON.stringify(profile)}); console.log(child.pid); setInterval(() => {}, 1000);`;
+  const script = `const { spawn } = require('node:child_process'); const { reapIfOrphaned } = require(${JSON.stringify(path.join(root, 'tests', 'support-chrome.cjs'))}); const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', detached: true }); reapIfOrphaned(child, ${JSON.stringify(profile)}); console.log(child.pid); setInterval(() => {}, 1000);`;
   const parent = spawn(process.execPath, ['-e', script], { stdio: ['ignore', 'pipe', 'inherit'] });
   const browser = Number(await new Promise(resolve => parent.stdout.once('data', data => resolve(String(data).trim()))));
   const alive = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };

@@ -8,7 +8,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
-const { test, root, load, reapIfOrphaned } = require('../support.cjs');
+const { test, root, load } = require('../support.cjs');
+const { reapIfOrphaned } = require('../support-chrome.cjs');
 
 const tokens = JSON.parse(fs.readFileSync(path.join(root, 'tests/fixtures/color/obsidian-default-tokens.json'), 'utf8'));
 const styles = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');

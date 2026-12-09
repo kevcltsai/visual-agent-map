@@ -86,3 +86,112 @@ test('map card-note rewrites go through the repository vault, so the write-recov
   }
   assert.match(fs.readFileSync(path.join(root, 'main.ts'), 'utf8'), /applyMathRepair\(this\.repo\.app\.vault,/);
 });
+
+// Size ratchet (PR #276). A source file over FILE_LINE_LIMIT is hard for a human or an agent to change locally:
+// it has to be searched and read in pieces, and unrelated work collides in it. Files that were already over the
+// limit are pinned at their current size and may only shrink; lower the pin when a file shrinks, drop it under the limit.
+const FILE_LINE_LIMIT = 1500;
+const OVERSIZED = new Map([
+  ['experiences/visual-map/view.ts', 35214],
+  ['experiences/visual-map/book-pipeline-run.ts', 8993],
+  ['experiences/visual-map/map-chat.ts', 5792],
+  ['main.ts', 3589],
+  ['repository.ts', 3531],
+  ['experiences/visual-map/topic-run.ts', 3295],
+  ['experiences/sharing/viewer/main.ts', 2490],
+  ['ai/note-style-store.ts', 1885],
+  ['experiences/visual-map/argument-run.ts', 1864],
+  ['experiences/visual-map/book-pipeline-ui.ts', 1692],
+  ['core/book-pipeline/note-sections.ts', 1563],
+  ['core/book-pipeline/machine.ts', 1557],
+  ['experiences/sharing/ebook/main.ts', 1516]
+]);
+const sizedSources = () => repoFiles(root, { skipDirectories: ['node_modules', '.git'] }).filter(file => file.endsWith('.ts') && !file.endsWith('.d.ts') && !/\.generated\./.test(file) && !/^(tests|i18n)\//.test(file));
+const lineCount = file => fs.readFileSync(path.join(root, file), 'utf8').split('\n').length - 1;
+
+test('architecture: no source file grows past the line limit, and the pinned oversized files only shrink', () => {
+  const problems = [];
+  for (const file of sizedSources()) {
+    const lines = lineCount(file);
+    const pin = OVERSIZED.get(file);
+    if (pin === undefined && lines > FILE_LINE_LIMIT) problems.push(`${file}: ${lines} lines > ${FILE_LINE_LIMIT}; split it by responsibility`);
+    if (pin !== undefined && lines > pin) problems.push(`${file}: ${lines} lines > pinned ${pin}; move the new code to the module that owns it`);
+  }
+  assert.deepEqual(problems, []);
+});
+
+test('architecture: the oversized pins stay exact, so space freed by an extraction cannot be refilled', () => {
+  const stale = [];
+  for (const [file, pin] of OVERSIZED) {
+    if (!fs.existsSync(path.join(root, file))) { stale.push(`${file}: gone, remove its pin`); continue; }
+    const lines = lineCount(file);
+    if (lines < pin) stale.push(`${file}: ${lines} lines, lower the pin from ${pin} to ${Math.max(lines, FILE_LINE_LIMIT + 1)}${lines <= FILE_LINE_LIMIT ? ' or remove it' : ''}`);
+  }
+  assert.deepEqual(stale, []);
+});
+
+// Runtime import cycles (PR #276). Type-only imports are erased and do not count. The cycles that exist are pinned
+// by their member files; a new cycle, or a new file joining one, fails. Break a cycle by moving the shared piece down.
+function runtimeImportGraph() {
+  const files = sizedSources();
+  const known = new Set(files);
+  const resolve = (from, spec) => {
+    if (!spec.startsWith('.')) return null;
+    const base = path.posix.normalize(path.posix.join(path.posix.dirname(from), spec));
+    return [base, `${base}.ts`, `${base}/index.ts`].find(candidate => known.has(candidate)) ?? null;
+  };
+  const graph = new Map();
+  for (const file of files) {
+    const source = fs.readFileSync(path.join(root, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    const edges = new Set();
+    for (const match of source.matchAll(/^\s*(import|export)\s+(type\s+)?([^;]*?)\s+from\s+["']([^"']+)["']/gm)) {
+      if (match[2]) continue;
+      const named = match[3].match(/^\{([\s\S]*)\}$/);
+      if (named && named[1].split(',').map(part => part.trim()).filter(Boolean).every(part => part.startsWith('type '))) continue;
+      const target = resolve(file, match[4]);
+      if (target) edges.add(target);
+    }
+    for (const match of source.matchAll(/^\s*import\s+["']([^"']+)["']/gm)) { const target = resolve(file, match[1]); if (target) edges.add(target); }
+    for (const match of source.matchAll(/\bimport\(\s*["']([^"']+)["']\s*\)/g)) { const target = resolve(file, match[1]); if (target) edges.add(target); }
+    graph.set(file, edges);
+  }
+  return graph;
+}
+function stronglyConnected(graph) {
+  let index = 0; const indexOf = new Map(), low = new Map(), stack = [], onStack = new Set(), groups = [];
+  const visit = start => {
+    const work = [[start, [...graph.get(start)], 0]];
+    indexOf.set(start, index); low.set(start, index); index++; stack.push(start); onStack.add(start);
+    while (work.length) {
+      const frame = work[work.length - 1];
+      const [node, edges] = frame;
+      if (frame[2] < edges.length) {
+        const next = edges[frame[2]++];
+        if (!indexOf.has(next)) { indexOf.set(next, index); low.set(next, index); index++; stack.push(next); onStack.add(next); work.push([next, [...graph.get(next)], 0]); }
+        else if (onStack.has(next)) low.set(node, Math.min(low.get(node), indexOf.get(next)));
+        continue;
+      }
+      work.pop();
+      if (work.length) { const parent = work[work.length - 1][0]; low.set(parent, Math.min(low.get(parent), low.get(node))); }
+      if (low.get(node) === indexOf.get(node)) {
+        const group = []; let member;
+        do { member = stack.pop(); onStack.delete(member); group.push(member); } while (member !== node);
+        if (group.length > 1) groups.push(group.sort());
+      }
+    }
+  };
+  for (const node of graph.keys()) if (!indexOf.has(node)) visit(node);
+  return groups;
+}
+
+const PINNED_CYCLE_MEMBERS = [
+  'layouts/push.ts', 'map-layout.ts',
+  'core/book-pipeline/book-notes.ts', 'core/book-pipeline/cover.ts', 'core/book-pipeline/image-slots.ts', 'core/book-pipeline/length-plan.ts',
+  'core/book-pipeline/model.ts', 'core/book-pipeline/note-sections.ts', 'core/book-pipeline/plan-text.ts', 'core/book-pipeline/settings.ts'
+];
+
+test('architecture: no new runtime import cycle, and no file joins a pinned one', () => {
+  const pinned = new Set(PINNED_CYCLE_MEMBERS);
+  const extra = stronglyConnected(runtimeImportGraph()).flat().filter(file => !pinned.has(file));
+  assert.deepEqual(extra, [], 'these files are in a runtime import cycle; move the shared piece into a lower module');
+});

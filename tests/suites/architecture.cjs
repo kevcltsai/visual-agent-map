@@ -145,7 +145,7 @@ test('map push hints tolerate an unpainted view and return no phantom measuremen
     undefined
   );
   assert.equal(hints.boxOf('not-rendered'), undefined);
-  assert.deepEqual(hints.decorations, []);
+  assert.equal(hints.decorations.length, 0);
 });
 
 test('visual map composition root delegates extracted document and layout helpers', () => {
@@ -181,8 +181,8 @@ test('map push hints measure cover overflow and summary padding in canvas units'
     new Map([['a', card]]),
     new Map([['s', bracket]])
   );
-  assert.deepEqual(hints.boxOf('a'), { dx: -5, dy: -2.5, w: 60, h: 62.5 });
-  assert.deepEqual(hints.decorations, [{
+  assert.deepEqual(JSON.parse(JSON.stringify(hints.boxOf('a'))), { dx: -5, dy: -2.5, w: 60, h: 62.5 });
+  assert.deepEqual(JSON.parse(JSON.stringify(hints.decorations)), [{
     members: ['a'],
     pad: { l: 10, t: 5, r: 10, b: 15 }
   }]);

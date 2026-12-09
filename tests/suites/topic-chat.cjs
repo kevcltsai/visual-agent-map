@@ -664,7 +664,7 @@ integrationTest('topic chat entries: the empty suggestion panel, the card toolba
   const before = h.view.topicChatOpen; assert.equal(before?.entry.nodeId, undefined, 'no window before the click'); open.click();
   assert.equal(h.view.topicChatOpen?.entry.nodeId, h.ids.c, 'the panel button opens the topic chat');
   // The card toolbar is built by renderNode, which needs the full page; its source is checked instead (the tester sees the real button).
-  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const source = require('../support-view-source.cjs').viewSource();
   const sites = [...source.matchAll(/t\("ui\.(?:ai_explore|card_tool_research)"\)/g)].map(m => source.slice(m.index, m.index + 170));
   // The right-click entry is drawn from the card action list (B07): its research action, named AI explore, runs host.research.
   const list = fs.readFileSync(path.join(root, 'experiences/visual-map/card-actions.ts'), 'utf8');
@@ -1039,7 +1039,7 @@ integrationTest('topic chat counterexample 6: the sidebar switch count and delet
   const res = await turnMapChatRecordsOff({ app, writers: [], ask: async () => { asked++; return true; } });
   assert.deepEqual([res.deleted, res.failed, asked, trashed.length], [0, 0, 0, 0], 'nothing counted, nothing deleted');
   assert.ok(await topicText(h, 'a'), 'the topic chat file is still there');
-  assert.equal(h.view.chatRecords, null, 'the sidebar writer was never made by a topic chat');
+  assert.equal(h.view.chatRecordsCtl.chatRecords, null, 'the sidebar writer was never made by a topic chat');
 });
 
 integrationTest('topic chat counterexample 9: a node id with a slash or dots writes no file, the conversation stays in memory', async () => {
@@ -1167,7 +1167,7 @@ integrationTest('topic chat ask: the request carries only the subtree, no mapNee
   const lines = await topicLines(h, 'a');
   assert.deepEqual([lines[0].kind, lines[1].status, lines[1].text], ['ask', 'done', 'The **body** sleeps.']);
   // The side panel keeps nothing of it.
-  assert.equal(h.view.chatLastRecord ?? null, null);
+  assert.equal(h.view.chatRecordsCtl.chatLastRecord ?? null, null);
   const { restoreTopicChat } = load('core/topic-chat-records.ts');
   const turns = restoreTopicChat(lines);
   assert.equal(turns[0].kind, 'ask'); assert.equal(turns[0].result.text, 'The **body** sleeps.');
@@ -1869,7 +1869,7 @@ integrationTest('topic chat steer: an addition the reply took in is shown, writt
     if (h.requests.length === 1) { onSteer(async text => { sent.push(text); await slow.promise; }); await gate.promise; return answer([{ kind: 'add_child', parentId: h.ids.a, title: 'Light', summary: 'S' }], 'ok'); }
     return answer([], 'second');
   } };
-  h.view.applyMapChatActions = async result => { message = result.message; return []; };
+  h.view.chatApply.applyMapChatActions = async result => { message = result.message; return []; };
   await host.submit('ask', 'q'); await waitFor(() => h.requests.length === 1);
   host.steer('s1'); await tick(); assert.deepEqual(sent, ['s1']);
   assert.deepEqual(plain(entry.session.turns[0].steers), [{ text: 's1', state: 'live' }]);
@@ -2021,7 +2021,7 @@ integrationTest('topic chat steer: a retried attempt (a new handler through the 
     }
     return answer([], 'second');
   } };
-  h.view.applyMapChatActions = async result => { applied++; message = result.message; return []; };
+  h.view.chatApply.applyMapChatActions = async result => { applied++; message = result.message; return []; };
   await host.submit('ask', 'q'); await waitFor(() => h.requests.length === 1);
   host.steer('s1'); host.steer('s2'); await tick(); await tick();
   assert.deepEqual(a1, ['s1', 's2']);

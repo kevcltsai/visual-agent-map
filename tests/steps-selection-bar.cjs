@@ -137,7 +137,7 @@ test('P3 counterexample: the selection ⋯ menu has 5 rows, a separator, then th
 test('P3: clear-selection and selection-help are gone from the action table and its view host', () => {
   const root = path.join(__dirname, '..');
   const actions = fs.readFileSync(path.join(root, 'experiences/visual-map/card-actions.ts'), 'utf8');
-  const view = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const view = require('./support-view-source.cjs').viewSource();
   for (const word of ['clear-selection', 'selection-help', 'clearSelection', 'selectionHelp']) {
     assert.equal(actions.includes(word), false, `card-actions ${word}`);
     assert.equal(view.includes(`${word}:`), false, `view host ${word}`);

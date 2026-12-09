@@ -35,7 +35,7 @@ const legacy = require('./support-legacy-boxes.cjs')(bundle);
 const { OPEN_ISSUES_MARKER } = bundle;
 const ui = bundle, runModule = bundle, model = bundle, bundleStart = bundle;
 const flat = text => text.replace(/\s+/g, ' ');
-const view_ts = flat(fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8'));
+const view_ts = flat(require('./support-view-source.cjs').viewSource());
 const main_ts = fs.readFileSync(path.join(root, 'main.ts'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
 const lang = language => { setUiLanguage(language); };
@@ -1466,19 +1466,19 @@ test('toolbar plan review counterexamples: a refused confirm is a message, not a
 test('chat "continue" while the run waits at the plan review confirms the plan through confirmBookGate1; not while writing', async () => {
   lang('zh-TW');
   const g = await gateRig({ phase: 'gate1', planReview: true });
-  const reply = await g.view.bookGate1FromChat();
+  const reply = await g.view.chatMapActions.bookGate1FromChat();
   assert.equal(reply, tr('ui.book_chat_gate1_confirmed'));
   assert.equal(JSON.stringify(g.entries), JSON.stringify([['confirm', MAP]]));
   assert.equal(g.view.rendered, 1, 'the map is drawn again');
   const refused = await gateRig({ phase: 'gate1', planReview: true });
   refused.plugin.confirmBookGate1 = async () => { throw new Error('nope'); };
-  assert.equal(typeof (await refused.view.bookGate1FromChat()), 'string', 'a refusal is an answer in words, not a throw');
+  assert.equal(typeof (await refused.view.chatMapActions.bookGate1FromChat()), 'string', 'a refusal is an answer in words, not a throw');
   const busy = await gateRig({ phase: 'gate1', planReview: true });
   busy.plugin.getBookPipelineProgress = () => progress({ phase: 'gate1', active: true });
-  assert.equal(busy.view.bookGate1FromChat(), null, 'a driving run is not waiting');
+  assert.equal(busy.view.chatMapActions.bookGate1FromChat(), null, 'a driving run is not waiting');
   const writing = await gateRig({ phase: 'writing' });
   writing.plugin.getBookPipelineProgress = () => progress({ phase: 'writing', active: true });
-  assert.equal(writing.view.bookGate1FromChat(), null);
+  assert.equal(writing.view.chatMapActions.bookGate1FromChat(), null);
   assert.deepEqual(writing.entries, []);
 });
 
@@ -1587,7 +1587,7 @@ test('toolbar words: the plan review and done sentences and buttons read in Engl
 });
 
 test('toolbar source: the panel, its toggle and the finish modal are gone from the view, the plugin and the styles', () => {
-  const view = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const view = require('./support-view-source.cjs').viewSource();
   for (const name of ['bookPanel', 'mountBookPanel', 'bookSideEl', 'paintBookPanel', 'BookFinishModal']) assert.ok(!view.includes(name), name);
   assert.ok(!main_ts.includes('retryBookTrial'));
   assert.ok(!/\.vam-book-panel|\.vam-book-side|\.vam-book-trial|\.vam-book-finish-line/.test(css));
@@ -2050,7 +2050,7 @@ test('P4 words in en and zh-CN; the start dialog line is the card count, time an
   assert.ok(tr('ui.book_card_menu_rerun_sub').includes('衔接句'));
   lang('zh-TW');
   assert.ok(tr('ui.book_card_menu_rerun_sub').includes('只改銜接句'));
-  assert.match(fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8'), /structure: \{\s*chapters: startStructure\.chapters\.length/);
+  assert.match(require('./support-view-source.cjs').viewSource(), /structure: \{\s*chapters: startStructure\.chapters\.length/);
 });
 
 // ---- fix again: the done bar's button, its confirmation card and the running line ----
@@ -2431,7 +2431,7 @@ test('counterexamples: a finished book and a stopped book: nothing blinks, no ti
 
 test('toolbar (live 12-04): the "researched x / y" meter stays hidden whenever the book bar is shown, a finished or stopped book included', async () => {
   lang('zh-TW');
-  const source = fs.readFileSync(path.join(__dirname, '..', 'experiences', 'visual-map', 'view.ts'), 'utf8');
+  const source = require('./support-view-source.cjs').viewSource();
   const call = source.indexOf('this.renderResearchProgress(toolbar)');
   assert.match(source.slice(call - 160, call), /!this\.showsBookBar\(\)/, 'the meter asks the same question as the bar');
   const look = async (opts, progress) => {
@@ -2526,7 +2526,7 @@ test('T5 pages and rerun menu rows: Enter closes the whole menu first, then the 
 
 // T5 focus: paint hands focus back to the card that held it, after the bar took the keyboard; the bar must win.
 test('T5 bar focus survives the repaint: paint drops the card focus target when a book bar just took the keyboard', async () => {
-  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const src = require('./support-view-source.cjs').viewSource();
   assert.match(src, /const bookBarHasFocus = this\.applyBookBarFocus\(\);/);
   assert.match(src, /if \(bookBarHasFocus\) this\.focusNodeId = null;\s*\n\s*if \(this\.focusNodeId\) \{/, 'the card focus restore runs after, and skips when the bar has the keyboard');
   const h = await harness({ book: true, phase: 'done', stages: {} });
@@ -2692,7 +2692,7 @@ test('book kinds: when saving the kind fails the run does not start (no other ki
 });
 
 test('book kinds: every entry that opens the card (toolbar, command, the map chat\'s start with its prefill, a restart) goes through startBookPipelineFromUi and so shows and saves the kind; the chat entry shows reader and time as one line', async () => {
-  const view_ts = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const view_ts = require('./support-view-source.cjs').viewSource();
   assert.equal((view_ts.match(/new BookStartModal\(/g) ?? []).length, 1, 'one place builds the card');
   assert.match(view_ts, /startBook: prefill => void this\.startBookPipelineFromUi\(prefill \? \{ prefill \} : \{\}\)/);
   const h = await harness({ book: false });

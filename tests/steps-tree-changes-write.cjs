@@ -304,7 +304,7 @@ test('painting: only affected cards turn yellow; both renders paint the tag; the
   const css = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
   assert.ok(css.includes('.vam-node[data-tree-change="affected"]:not([data-aim-kind])'));
   assert.ok(!/data-tree-change\]/.test(css) && !/data-tree-change="changed"/.test(css), 'a changed card keeps its own background');
-  const src = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const src = require('./support-view-source.cjs').viewSource();
   assert.equal(src.split('this.paintTreeTag(card,').length - 1, 2);
   assert.ok(src.includes('"vam-edge-hot"') && src.includes('"vam-relation-hot"'));
   for (const lang of ['en', 'zh-TW', 'zh-CN']) {
@@ -327,7 +327,7 @@ test('R2 M4: a paint pass reads the basis once, not once per painted card, and e
   reads = 0;
   if (typeof h.view.withPaintMarks === 'function') h.view.withPaintMarks(paint); else paint();
   assert.ok(reads <= 1, `one pass read the basis ${reads} times for ${ids.length} cards`);
-  const source = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const source = require('./support-view-source.cjs').viewSource();
   assert.match(source, /this\.withPaintMarks\(\(\) => \{\s*for \(const node of shown\) this\.renderNode/);
   assert.match(source, /this\.withPaintMarks\(\(\) => \{\s*for \(const id of ids\) \{/);
   assert.match(source, /this\.withPaintMarks\(\(\) => \{\s*for \(const node of nodes\) this\.refreshCard/);

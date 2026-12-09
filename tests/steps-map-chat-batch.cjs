@@ -266,7 +266,7 @@ test('6 view: rerunChatBatch runs only the pending cards still on the map and co
   const batch = batchOf(6, 2);
   const message = { batch };
   instance.map.nodes = instance.map.nodes.filter(node => node.id !== 'n6');
-  await instance.rerunChatBatch(message);
+  await instance.chatApply.rerunChatBatch(message);
   assert.equal(starts.length, 1);
   assert.deepEqual(starts[0].selected, ['n3', 'n4', 'n5'], 'n6 was deleted from the map and is skipped');
   assert.equal(starts[0].request.requirements, 'picture book voice');
@@ -283,7 +283,7 @@ test('6 view: rerunChatBatch runs only the pending cards still on the map and co
 test('6 view: a rerun that finishes every pending card leaves nothing to summarise', async () => {
   const { instance, starts } = await rig();
   const message = { batch: batchOf(4, 2) };
-  await instance.rerunChatBatch(message);
+  await instance.chatApply.rerunChatBatch(message);
   for (const id of ['n3', 'n4']) starts[0].onTopic({ id, title: id, status: 'succeeded' });
   starts[0].outcome({ kind: 'settled', succeeded: 2, failed: 0, stopped: 0, topics: [] });
   assert.equal(batchCore.summarizeChatBatch(message.batch, false), null);
@@ -291,7 +291,7 @@ test('6 view: a rerun that finishes every pending card leaves nothing to summari
 test('6 view: the one card left of a batch of several is replaced as the batch was; a batch of one card keeps its own way', async () => {
   for (const [size, done, expected] of [[4, 3, true], [1, 0, undefined]]) {
     const { instance, starts } = await rig();
-    await instance.rerunChatBatch({ batch: batchOf(size, done) });
+    await instance.chatApply.rerunChatBatch({ batch: batchOf(size, done) });
     assert.equal(starts[0].selected.length, 1);
     assert.equal(starts[0].request.rewrite, expected);
   }
@@ -302,7 +302,7 @@ test('7 view: a batch already running -> no start, a Notice, nothing changes', a
   const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...S.obsidian, Notice: class { constructor(message) { notices.push(message); } } } });
   const other = Object.assign(Object.create(VisualAgentMapView.prototype), instance);
   const message = { batch: batchOf(4, 1) };
-  await other.rerunChatBatch(message);
+  await other.chatApply.rerunChatBatch(message);
   assert.equal(starts.length, 0);
   assert.equal(notices.length, 1);
   assert.equal(notices[0], t('ui.multi_research_already_running'));
@@ -322,7 +322,7 @@ async function chatRig() {
   r.instance.plugin.settings.mapChatRecords = true;
   r.instance.plugin.topicRuns = { isBusy: () => false, hasTask: () => false };
   const action = { kind: 'run_map_action', action: 'research_standard', nodeIds: ['n1', 'n2', 'n3', 'n6'], direction: 'picture book' };
-  const run = async () => { r.chat.messages.length = 0; r.chat.messages.push(); return r.instance.runChatSelection(action); };
+  const run = async () => { r.chat.messages.length = 0; r.chat.messages.push(); return r.instance.chatSend.runChatSelection(action); };
   return { ...r, writes, run };
 }
 test('chat research: the batch hangs on the answer with the cards that will run, and the record gets the batch lines', async () => {
@@ -355,7 +355,7 @@ test('chat research: a batch that never started leaves no batch and records not_
   const b = await chatRig();
   await b.run();
   const before = b.writes.length;
-  b.instance.chatConversation++;
+  b.instance.chatSend.chatConversation++;
   b.starts[0].onTopic({ id: 'n1', title: 'Topic 1', status: 'succeeded' });
   b.starts[0].outcome({ kind: 'settled', succeeded: 1, failed: 0, stopped: 0, topics: [] });
   assert.equal(b.writes.length, before);
@@ -376,7 +376,7 @@ test('chat research: images the user asked for start the batch with imagesRequir
   instance.plugin.settings.cliModel = 'claude:opus';
   const action = { kind: 'run_map_action', action: 'research_standard', nodeIds: ['n1', 'n2'], direction: 'with pictures', images: true };
   chat.messages.length = 0;
-  await instance.runChatSelection(action);
+  await instance.chatSend.runChatSelection(action);
   assert.equal(starts[0].request.imageSearch, true);
   assert.equal(starts[0].request.imagesRequired, true, 'asked for images: VISUAL_ON, not "auto"');
   assert.equal(starts[0].request.batchModel, 'claude:opus', 'the batch is fixed to the model the chat menu shows when it starts');
@@ -391,7 +391,7 @@ test('chat research: a rerun keeps the batch model and the required images even 
   const { instance, starts } = await rig();
   instance.plugin.settings.cliModel = 'claude:sonnet';
   const message = { batch: batchOf(4, 2, { request: { ...REQUEST, imageSearch: true, batchModel: 'claude:opus' } }) };
-  await instance.rerunChatBatch(message);
+  await instance.chatApply.rerunChatBatch(message);
   assert.equal(starts[0].request.batchModel, 'claude:opus');
   assert.equal(starts[0].request.imagesRequired, true);
 });

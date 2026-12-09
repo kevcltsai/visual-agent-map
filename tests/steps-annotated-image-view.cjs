@@ -1709,7 +1709,7 @@ test('A2a root lines: the root\'s own parent line ends at the box of bar plus pi
 });
 
 test('A2a root lines: the lines lie behind the bar (the edge layer is painted before the cards and neither is lifted)', () => {
-  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const src = require('./support-view-source.cjs').viewSource();
   assert.ok(src.indexOf('this.stageEl.appendChild(this.edgesEl)') < src.indexOf('for (const node of shown) this.renderNode(node, cut)'), 'edges first, cards after');
   const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'styles.css'), 'utf8');
   for (const rule of css.split('\n').filter(line => /^\.vam-edges \{|is-image-root/.test(line))) assert.ok(!/z-index/.test(rule), rule.slice(0, 80));

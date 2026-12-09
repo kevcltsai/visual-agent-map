@@ -74,7 +74,7 @@ test('sharing viewer: every CSS variable the stylesheet uses is defined', () => 
 });
 
 test('sharing viewer: the edge curve is the plugin\'s edgePathData', () => {
-  const view = read('experiences/visual-map/view.ts');
+  const view = require('../support-view-source.cjs').viewSource();
   const plugin = view.match(/function edgePathData\([^)]*\): string \{([\s\S]*?)\n\}/)[1].trim();
   const copy = read('experiences/sharing/viewer/edge-path.ts').match(/function edgePathData\([^)]*\): string \{([\s\S]*?)\n\}/)[1].trim();
   assert.equal(copy, plugin);
@@ -1904,7 +1904,7 @@ test('sharing viewer images: new interface text exists in every language and the
   }
   assert.equal(text.shareViewerUiFor('zh-TW').annotatedImage, '標註圖');
   // The tree-line rules (direction per branch, line kind, depth) live in one module that the map view imports, so the two cannot drift.
-  const view = read('experiences/visual-map/view.ts');
+  const view = require('../support-view-source.cjs').viewSource();
   assert.match(view, /from "\.\/tree-edge-rules"/);
   for (const name of ['branchDirectionResolver', 'lineKind', 'depthOf']) {
     assert.equal(new RegExp(`^function ${name}\\b`, 'm').test(view), false, `${name} is no longer defined in view.ts`);

@@ -469,17 +469,17 @@ test('D2-2 last count: the end notice lists each class that happened; "done" is 
 
 test('D2-2 chat: a run_living_* round where every card was already current says so, not "done"', async () => {
   const h = await harness(TREE);
-  const first = await h.view.runChatSelection({ kind: 'run_map_action', action: 'run_living_all', nodeIds: [] });
+  const first = await h.view.chatSend.runChatSelection({ kind: 'run_map_action', action: 'run_living_all', nodeIds: [] });
   eq(first, { status: 'done' });
   // The planner forces its targets today, so a whole reused round comes from the round's count, stubbed here.
   const counts = { done: 0, failed: 0, blocked: 0, stopped: false, noChange: 0, cancelled: 0, skipped: 0 };
   h.view.runLivingBatch = async () => ({ ...counts, reused: 5 });
   for (const [action, nodeIds] of [['run_living_all', []], ['run_living_card', [h.node('side').id]]]) {
-    const outcome = await h.view.runChatSelection({ kind: 'run_map_action', action, nodeIds });
+    const outcome = await h.view.chatSend.runChatSelection({ kind: 'run_map_action', action, nodeIds });
     eq(outcome, { status: 'skipped', reason: 'already up to date, nothing was run' }, action);
   }
   h.view.runLivingBatch = async () => ({ ...counts, reused: 0 });
-  eq(await h.view.runChatSelection({ kind: 'run_map_action', action: 'run_living_all', nodeIds: [] }), { status: 'skipped', reason: 'There are no Prompt topics to run.' });
+  eq(await h.view.chatSend.runChatSelection({ kind: 'run_map_action', action: 'run_living_all', nodeIds: [] }), { status: 'skipped', reason: 'There are no Prompt topics to run.' });
 });
 
 // ---- menus ------------------------------------------------------------------------------------------------------------
@@ -515,7 +515,7 @@ test('card menu: "Make it an AI card" on an ordinary card, "Edit AI card" on an 
 });
 
 test('the closing abort is in the view source', () => {
-  const src = fs.readFileSync(path.join(S.root, 'experiences/visual-map/view.ts'), 'utf8');
+  const src = require('./support-view-source.cjs').viewSource();
   assert.match(src, /async onClose\(\)[^]*?this\.leavePromptBatches\(\)/);
 });
 

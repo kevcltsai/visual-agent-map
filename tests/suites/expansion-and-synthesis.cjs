@@ -1186,9 +1186,9 @@ integrationTest('an integration without the subtree option (map chat, ask action
 });
 integrationTest('map chat single-topic synthesis goes through the real integrateChildren with merge and no outline', async () => {
   const f = await subtreeFixture();
-  f.view.launchChatTask = async (_model, run) => { let accepted = false; await run(m => assert.fail(m), () => { accepted = true; }); return { status: 'started', accepted }; };
+  f.view.chatSend.launchChatTask = async (_model, run) => { let accepted = false; await run(m => assert.fail(m), () => { accepted = true; }); return { status: 'started', accepted }; };
   f.view.outputLanguageMemory = () => ({});
-  await f.view.chatSynthesize([f.parent.id], 'Integrate');
+  await f.view.chatMapActions.chatSynthesize([f.parent.id], 'Integrate');
   assert.equal(f.contexts.length, 1, 'the model ran once');
   assert.equal(f.contexts[0].updateMode, 'merge');
   assert.equal('subtreeOutline' in f.contexts[0], false);
@@ -2939,7 +2939,7 @@ test('R2 M2: one persistent announcer speaks a stage only when it changes; the s
   store.end('a.md'); view.onResearchProgress('a.md');
   assert.equal(view.announcedStages.size, 0); assert.equal(view.announcer, announcer, 'the same node is kept');
   // The node lives outside contentEl, which render() empties, and the card chip is not a live region.
-  const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const source = require('../support-view-source.cjs').viewSource();
   assert.match(source, /this\.announcer =\s*\(this\.containerEl as HTMLElement \| undefined\)\?\.createDiv/);
   const chip = source.slice(source.indexOf('const stageEl = chip.createSpan'), source.indexOf('const elapsedEl'));
   assert.doesNotMatch(chip, /aria-live|"role"/);
@@ -3382,22 +3382,22 @@ integrationTest('map sources: a batch whose sources need condensing condenses on
   }
 });
 test('map sources: no research-family entry reads the map sources any other way than readMapSourceGroups (the scrubbing exit)', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../../experiences/visual-map/view.ts'), 'utf8');
+  const source = require('../support-view-source.cjs').viewSource();
   assert.equal([...source.matchAll(/\.mapSources\(/g)].length, 0, 'no direct mapSources( call outside the exit');
   assert.equal([...source.matchAll(/readSourceGroups\(/g)].length, 1, 'readSourceGroups is called only by readMapSourceGroups');
 });
 integrationTest('map sources: map chat integration (one card and several cards) sends the map sources', async () => {
   const f = await subtreeFixture();
   f.view.readMapSourceGroups = async () => [mapSourceGroup];
-  f.view.launchChatTask = async (_model, run) => { let accepted = false; await run(m => assert.fail(m), () => { accepted = true; }); return { status: 'started', accepted }; };
+  f.view.chatSend.launchChatTask = async (_model, run) => { let accepted = false; await run(m => assert.fail(m), () => { accepted = true; }); return { status: 'started', accepted }; };
   f.view.outputLanguageMemory = () => ({});
-  await f.view.chatSynthesize([f.parent.id], 'Integrate');
+  await f.view.chatMapActions.chatSynthesize([f.parent.id], 'Integrate');
   assert.equal(f.contexts.length, 1);
   assert.ok(hasMapSource(f.contexts[0].referenceGroups), 'the single-card integration request carries the map sources');
   let seen;
   f.view.startSelectionSynthesis = async (_nodes, options) => { seen = options; };
-  f.view.chatSelect = () => {}; f.view.selectionModel = async () => ({ model: 'model-a' });
-  await f.view.chatSynthesize([f.parent.id, f.child.id], 'Integrate both');
+  f.view.chatMapActions.chatSelect = () => {}; f.view.selectionModel = async () => ({ model: 'model-a' });
+  await f.view.chatMapActions.chatSynthesize([f.parent.id, f.child.id], 'Integrate both');
   assert.deepEqual(plain(seen.referenceGroups), [mapSourceGroup], 'the several-card integration (selection synthesis) carries them too');
 });
 

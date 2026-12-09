@@ -62,7 +62,7 @@ test('parity: no consumer keeps a number of its own; each reads researchCardCall
   assert.match(caseBody, /researchCardCalls\(/);
   assert.doesNotMatch(caseBody, /perTask|mapChatCallsPerTask/, 'a researched card is not counted as writing + chart');
   assert.match(read('experiences/visual-map/subtree-plan.ts'), /researchCardCalls\(/);
-  const view = read('experiences/visual-map/view.ts');
+  const view = require('./support-view-source.cjs').viewSource();
   assert.match(view, /names\.length \* researchCardCalls\(this\.researchCallBasis\(\{\}, this\.selection\.state\.multiSelected\)\)/, 'the multi-select window gets the most it can make');
   assert.match(view, /integrationCalls\(stats, "quick", basis\)/);
   // The ports that used to hand over only the diagrams setting now hand over the whole basis.

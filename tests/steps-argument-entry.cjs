@@ -21,7 +21,8 @@ function fakeView(over = {}) {
   const view = {
     closed: false, path: 'M.vam', app: {},
     map: { id: 'm1', nodes: [], viewport: { x: 0, y: 0, zoom: 1 } },
-    chatHero: () => true,
+    chatPanel: { chatHero: () => true },
+    chatSend: {},
     chat: { clearDraft() { calls.cleared++; } },
     plugin: {
       settings: { cliModel: 'a', experimentalArgumentMap: true },
@@ -31,6 +32,14 @@ function fakeView(over = {}) {
   };
   return { view, calls };
 }
+/** A controller the view creates on first use, made here for the plain fake view. */
+const controller = (view, field) => {
+  for (let proto = VisualAgentMapView.prototype; proto; proto = Object.getPrototypeOf(proto)) {
+    const getter = Object.getOwnPropertyDescriptor(proto, field)?.get;
+    if (getter) return getter.call(view);
+  }
+  throw new Error(`no controller ${field}`);
+};
 const press = (view, claim) => VisualAgentMapView.prototype.startArgumentFromTab.call(view, claim);
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
@@ -54,7 +63,7 @@ test('counterexample: a blank claim starts nothing and keeps the draft', async (
 });
 
 const STALE = {
-  'not on the opening screen': v => { v.chatHero = () => false; },
+  'not on the opening screen': v => { v.chatPanel.chatHero = () => false; },
   'the map got a node': v => { v.map.nodes.push({ id: 'n' }); },
   'the map already has an argument key': v => { v.map.argumentMap = {}; },
   'the map is gone': v => { v.map = null; },
@@ -89,7 +98,7 @@ test('the host hands the tab its start, and the usage line shows the worst case:
   const { WORST_CASE_AI_CALLS } = load('experiences/visual-map/argument-run.ts', overrides);
   assert.equal(WORST_CASE_AI_CALLS, 122);
   const { view } = fakeView();
-  const host = VisualAgentMapView.prototype.chatHost.call(view);
+  const host = controller(view, 'chatMapActions').chatHost();
   assert.equal(host.argumentCalls(), 122);
   const asked = [];
   view.startArgumentFromTab = claim => asked.push(claim);
@@ -149,8 +158,8 @@ test('switch off: the opening screen offers no research tab (host has no startAr
     const { view, calls } = fakeView();
     view.plugin.settings.experimentalArgumentMap = on;
     view.startArgumentFromTab = claim => VisualAgentMapView.prototype.startArgumentFromTab.call(view, claim);
-    view.chatSelectionIds = () => [];
-    const host = VisualAgentMapView.prototype.chatHost.call(view);
+    view.chatSend.chatSelectionIds = () => [];
+    const host = controller(view, 'chatMapActions').chatHost();
     assert.equal(typeof host.startArgumentResearch, on ? 'function' : 'undefined', `host, switch ${on}`);
     press(view, 'claim');
     await settle();
@@ -159,7 +168,7 @@ test('switch off: the opening screen offers no research tab (host has no startAr
 });
 
 test('switch off: the re-run button and the resume buttons are gone, existing cards still render', async () => {
-  const src = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const src = require('./support-view-source.cjs').viewSource();
   assert.match(src, /argumentEnabled\(this\.plugin\) \? argumentView : \{ \.\.\.argumentView, action: undefined, resume: undefined \}/);
   assert.match(src, /view\.action === "resume" && argumentEnabled\(this\.plugin\)/);
   assert.match(src, /if \(!argumentEnabled\(this\.plugin\) \|\| this\.rerunning/);

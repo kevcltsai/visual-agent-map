@@ -126,7 +126,7 @@ test('P5 cut: writes the private format, marks the source cards and names them "
 test('card paint batches share the cut index; standalone card rendering still reads current clipboard state', async () => {
   const h = await harness();
   cutOf(h, ['branch']);
-  const source = require('node:fs').readFileSync(nodePath.join(__dirname, '..', 'experiences', 'visual-map', 'view.ts'), 'utf8');
+  const source = require('./support-view-source.cjs').viewSource();
   const partial = source.slice(source.indexOf('private rebuildLoadedCards('), source.indexOf('private lockWhileLoading('));
   const full = source.slice(source.indexOf('private paint(): void'), source.indexOf('private emptyCanvasState('));
   for (const batch of [partial, full]) {

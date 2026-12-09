@@ -202,7 +202,7 @@ test('menu (D-2026-12-02): no local/web choice: one start entry, or only stop wh
 });
 
 test('wiring: the toolbar button follows Run all (owner 2026-12-03), a narrow header lists it in ⋯, ⋯ no longer has it, and startMultiResearch takes explicit ids last', () => {
-  const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const view = require('./support-view-source.cjs').viewSource();
   assert.match(view, /this\.renderRunAllButton\(headerActions\);\s*headerActions\.querySelector\("\.vam-run-all"\)\?\.addClass\("vam-header-wide"\);\s*this\.renderResearchAllButton\(headerActions\);/);
   const button = view.slice(view.indexOf('private renderResearchAllButton('), view.indexOf('private whenEditing('));
   assert.match(button, /researchAllMenu\(/, 'the button looks at the menu entries on the press');
@@ -238,7 +238,7 @@ test('every unresearched leaf locked or busy: the batch is not started, they are
 });
 
 test('stop: kills the leaf batch under its own research-all key, never the multi-research key; the batch runs under that key', () => {
-  const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const view = require('./support-view-source.cjs').viewSource();
   const stopFn = view.slice(view.indexOf('private stopResearchAll(): void {'), view.indexOf('/** 全部研究 (map level)'));
   assert.match(stopFn, /for \(const key of this\.researchAllBatchKeys\(\)\) this\.plugin\.expansionCoordinator\?\.stop\(key\)/);
   assert.match(view, /return \[this\.researchAllLeafKey\(\), this\.researchAllLeafKey\(true\), this\.researchAllKnowledgeKey\(\)\];/);
@@ -269,7 +269,7 @@ test('coordinator: after launch the external signal no longer reaches the batch;
 });
 
 test('(b) wiring: a multi-research run started with a batch key (research all) posts no notice of its own; onSettled still runs', () => {
-  const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const view = require('./support-view-source.cjs').viewSource();
   const at = view.indexOf('ui.multi_research_stopped');
   assert.ok(at > 0);
   const before = view.slice(Math.max(0, at - 700), at);
@@ -278,7 +278,7 @@ test('(b) wiring: a multi-research run started with a batch key (research all) p
 });
 
 test('research all keeps its one notice and puts the leaf batches\' web lines in it', () => {
-  const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const view = require('./support-view-source.cjs').viewSource();
   const at = view.indexOf('result = joinKnowledge(');
   assert.ok(at > 0);
   const after = view.slice(at, at + 900);
@@ -369,14 +369,14 @@ test('a lock that appears after the plan still skips the card on the existing pe
 });
 
 test('wiring: research all ends its plan session however the chain ends, and hands the same session to the leaf batch', () => {
-  const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const view = require('./support-view-source.cjs').viewSource();
   assert.match(view, /try \{\s*return await runResearchAll\(ports, controller\.signal\);\s*\} finally \{\s*session\?\.end\(\);\s*\}/);
   assert.match(view, /session \? \{ session \} : undefined/);
 });
 
 // 研究總編輯 round 2 (G2).
 test('wiring (R2-3, M-c): a planned parent of research all is written in the card language and settles every card of the plan it did not run before its brief; the multi-selection route does the same', () => {
-  const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const view = require('./support-view-source.cjs').viewSource();
   // The integrate port hands research all's plan run to integrateOne, which the chat roll-up shares (it passes none).
   const from = view.indexOf('private async integrateOne(');
   const integrate = view.slice(from, view.indexOf('/** 全部研究 (map level)', from));
@@ -388,7 +388,7 @@ test('wiring (R2-3, M-c): a planned parent of research all is written in the car
   assert.match(view, /private settleUnran\([^)]*\): void \{\s*for \(const other of session\.prerequisitesOf\(id\)\) if \(!session\.outcomeOf\(other\)\) session\.settle\(other, "skipped"\)/);
 });
 test('wiring (M-d): the plan of a multi-selection batch starts with a comparison with the map the batch began on', () => {
-  const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const view = require('./support-view-source.cjs').viewSource();
   assert.match(view, /prepare: async \(planSignal: AbortSignal\): Promise<void> => \{[^]{0,400}this\.path !== batchMap\.path \|\| this\.map\?\.id !== batchMap\.id\)\s*throw[^;]*;\s*this\.planningBatches\.add\(key\);/);
 });
 

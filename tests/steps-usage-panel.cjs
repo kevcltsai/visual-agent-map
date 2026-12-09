@@ -153,7 +153,7 @@ test('stop unsubscribes from the store and closes the panel', async () => {
 
 test('wiring: the map view builds the control only when the plugin has a usage store, starts it on open and stops it on close; the share viewer has none', () => {
   const root = path.join(__dirname, '..');
-  const view = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const view = require('./support-view-source.cjs').viewSource();
   assert.match(view, /this\.usageControl = this\.plugin\.usage \? new UsageControl\(this\.plugin\.usage, \(\) => this\.path\) : null;\s+this\.usageControl\?\.start\(\);/);
   assert.match(view, /this\.usageControl\?\.mount\(zoom, controls\);\s+\/\/ The hint/);
   assert.match(view, /this\.usageControl\?\.stop\(\);\s+this\.usageControl = null;/);

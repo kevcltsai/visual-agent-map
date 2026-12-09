@@ -381,7 +381,7 @@ test('B19c: no disabled reason on the selection bar, under it, or under a greyed
   assert.ok(texts.length >= 6, `reasons were collected: ${texts.length}`);
   for (const text of texts) assert.doesNotMatch(text, /\{\d+\}/, text);
   // Every view entry that turns an action's reason into text fills its {0}, {1}… from reasonArgs.
-  const view = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const view = require('./support-view-source.cjs').viewSource();
   const calls = view.match(/\bt\((availability|state)\.reasonKey[^)]*\)/g) ?? [];
   assert.ok(calls.length >= 4, `the reason entries were found: ${calls.length}`);
   for (const call of calls) assert.match(call, /reasonArgs/, call);

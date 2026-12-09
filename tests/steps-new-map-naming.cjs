@@ -50,7 +50,7 @@ test('21 chat rename_map: a placeholder-named map is renamed, the reply anchor f
     const renamed = [];
     view.renameMapTo = async name => { renamed.push(name); view.path = `Maps/${name}/Map.md`; };
     const anchor = { path: view.path, id: 'm' };
-    const outcome = await view.chatRenameMap('Phone design', anchor, () => true);
+    const outcome = await view.chatMapActions.chatRenameMap('Phone design', anchor, () => true);
     assert.equal(outcome.status, expected, title);
     if (expected === 'done') { assert.deepEqual(renamed, ['Phone design']); assert.equal(anchor.path, 'Maps/Phone design/Map.md', 'the anchor moved'); }
     else assert.deepEqual(renamed, [], 'no rename of a name the user chose');

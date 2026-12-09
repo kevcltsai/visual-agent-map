@@ -264,7 +264,7 @@ test('a drag that carries no files shows no highlight and is not consumed', asyn
 
 test('renderNode wires the three drag listeners, and the styles exist', () => {
   const root = path.resolve(__dirname, '..');
-  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const source = require('./support-view-source.cjs').viewSource();
   const body = source.match(/private renderNode\([\s\S]*?\n  }\n/)[0];
   for (const name of ['dragover', 'dragleave', 'drop']) assert.match(body, new RegExp(`addEventListener\\("${name}"`));
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');

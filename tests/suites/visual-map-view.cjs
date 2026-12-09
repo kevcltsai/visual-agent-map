@@ -101,7 +101,7 @@ integrationTest('map cards keep the generic map actions; no card exposes an AIM 
   ordinaryResultView.stageEl = makeElement('stage', ordinaryButtonsForResult); ordinaryResultView.map = map([ordinaryResult]); ordinaryResultView.notes = new Map([[ordinaryResult.id, { title: 'Ordinary note', summary: '', status: 'completed' }]]);
   ordinaryResultView.renderNode(ordinaryResult);
   assert.equal(ordinaryButtonsForResult.some(button => button['aria-label'] === 'Generate another question from this research, keeping existing branches'), false, 'ordinary maps do not expose the AIM action');
-  assert.match(fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8'), /private renderMapTools\(tools: HTMLElement\): void \{\s*if \(!this\.map \|\| this\.map\.aim\) return;\s*this\.renderSelectTool\(tools\);/);
+  assert.match(require('../support-view-source.cjs').viewSource(), /private renderMapTools\(tools: HTMLElement\): void \{\s*if \(!this\.map \|\| this\.map\.aim\) return;\s*this\.renderSelectTool\(tools\);/);
 });
 integrationTest('a topic waiting in a research batch shows a scheduled frame and status, and has no aria-label tooltip', () => {
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
@@ -197,7 +197,7 @@ test('VAM notes hide properties in reading and live preview without removing fro
   assert.doesNotMatch(styles, /!important/);
 });
 test('preview cards display only editable preview content', () => {
-  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const source = require('../support-view-source.cjs').viewSource();
   const card = source.slice(source.indexOf('preview.createEl("strong", { text: note.title })'), source.indexOf('const host = workspace.getBoundingClientRect()'));
   assert.match(card, /note.preview/);
   assert.doesNotMatch(card, /note.summary|User Notes|目前結論/);
@@ -656,7 +656,7 @@ integrationTest('choice dialog marks destructive choices and starts on Cancel; m
   choice.onOpen();
   assert.deepEqual(buttons.map(b => [b.text, !!b.destructive]), [['Remove entire branch', true], ['Keep', false]]);
   // Every destructive caller in the map view passes warning: true, including deleting the map.
-  const viewSource = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const viewSource = require('../support-view-source.cjs').viewSource();
   assert.match(viewSource, /buttonLabel: t\("ui\.move_to_trash"\),\s*warning: true/);
   const cancel = find(choice.modalEl, item => item.cls === 'vam-next-actions').children[0];
   assert.equal(cancel.text, 'Cancel'); assert.equal(cancel.focused, true);
@@ -850,7 +850,7 @@ integrationTest('a paint of 1,000 cards sets each aria-level as before without s
   assert.equal(finds, 0, 'no card searches the map');
   const levels = new Map(view.stageEl.children.filter(card => card.attrs.role === 'treeitem').map(card => [card.dataset.nodeId, card.attrs['aria-level']]));
   for (const [id, level] of expected) assert.equal(levels.get(id), level, id);
-  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const source = require('../support-view-source.cjs').viewSource();
   assert.equal(source.match(/this\.paintCardIndex = (?:this\.map \? )?cardIndex\(this\.map\.nodes\)/g)?.length, 2, 'the full paint and the loading batch both build the index once');
 });
 integrationTest('persona 11: Alt+arrow on a focused card reorders it among its siblings; plain arrows still walk, and Alt does nothing in select mode', () => {
@@ -941,7 +941,7 @@ integrationTest('Space on a card with subtopics folds or unfolds it on key-up (f
   view.spaceHeld = false; up(); assert.deepEqual(folded, [], 'dragging a card with Space held: no fold');
   // window blur clears the pending fold
   down('a'); view.onWindowBlur(); up(); assert.deepEqual(folded, [], 'blur then release: no fold'); assert.equal(view.spaceHeld, false);
-  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const source = require('../support-view-source.cjs').viewSource();
   assert.match(source, /"blur", \(\) => this\.onWindowBlur\(\)/, 'the window blur listener runs onWindowBlur');
   assert.match(source, /if \(event\.code === "Space"\) \{\s*this\.spaceHeld = false;\s*this\.onSpaceKeyUp\(\);/, 'the window key-up carries out the fold');
   // no subtopics: no fold and no preventDefault (the key keeps its normal meaning)
@@ -975,7 +975,7 @@ integrationTest('F2 and Enter both start the in-place title edit (Enter no longe
   const expanded = [];
   const walk = item => { if (item.attrs && 'aria-expanded' in item.attrs) expanded.push(item.attrs['aria-expanded']); item.children.forEach(walk); };
   walk(cards.root); assert.deepEqual(expanded, [], 'an expanded branch has no floating collapse button: Collapse is in More; only the folded Expand button reports aria-expanded');
-  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const source = require('../support-view-source.cjs').viewSource();
   assert.match(source, /stageEl\.setAttr\("role", "tree"\)/); assert.match(source, /integrate\.setAttr\("aria-pressed"/);
 });
 integrationTest('outline setActive marks the row in place with aria-current and no re-render', () => {
@@ -1018,7 +1018,7 @@ integrationTest('canvas hint: selecting a card (click or arrow-key focus) and us
   view.selectMapNode(a);
   assert.equal(plugin.settings.canvasHintSeen, true, 'selecting a card marks the hint seen');
   assert.equal(hint.removed, 1); assert.equal(view.hintEl, null); assert.equal(saves, 1);
-  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const source = require('../support-view-source.cjs').viewSource();
   for (const label of ['zoom_out', 'zoom_in', 'show_all'])
     assert.match(source, new RegExp(`t\\("ui\\.${label}"\\), \\(\\) => \\{\\s*this\\.markCanvasHintSeen\\(\\);`), `${label} button marks the hint seen`);
   assert.match(source, /event\.stopPropagation\(\);\s*this\.markCanvasHintSeen\(\);\s*if \(this\.map\) this\.resetZoom\(\);/, 'the percentage button counts');
@@ -1035,7 +1035,7 @@ integrationTest('canvas hint: a solid chip that goes away after the first zoom o
   view.markCanvasHintSeen();
   view.markCanvasHintSeen();
   assert.equal(saves, 1, 'only the first gesture writes settings');
-  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const source = require('../support-view-source.cjs').viewSource();
   assert.match(source, /!this\.selection\.state\.multiSelectMode && !this\.plugin\.settings\.canvasHintSeen\s*\?\s*overlay\.createSpan\(\{\s*cls: "vam-hint vam-canvas-hint"/, 'the normal hint shows only until seen; select mode draws none (the selection bar owns that corner)');
   assert.match(source, /if \(moved\) this\.markCanvasHintSeen\(\);/, 'a pan counts');
   assert.match(source, /event\.preventDefault\(\);\s*\/\/[^\n]*\n\s*this\.markCanvasHintSeen\(\);/, 'a wheel zoom counts');
@@ -1083,7 +1083,7 @@ integrationTest('viewport saves coalesce into one queued write that reads the la
   assert.equal(counts.updateMap, 1); assert.equal(doc.viewport.x, 3, 'the write carries the newest viewport');
   view.map.viewport.x = 9; view.saveViewport(); await plugin.queue;
   assert.equal(queued.length, 2, 'a later save queues a new write'); assert.equal(counts.updateMap, 2);
-  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const source = require('../support-view-source.cjs').viewSource();
   assert.match(source, /async onClose\(\)[\s\S]*persistViewport\(\)/, 'closing flushes a pending viewport save');
 });
 const dragFixture = () => {
@@ -1344,7 +1344,7 @@ integrationTest('header ⋯ menu: View, AI and upkeep groups (no layout, no sele
   view.selection.state.multiSelectMode = true;
   view.openMapActions();
   assert.deepEqual(menus.at(-1).items.map(item => item.title).slice(0, 4), ['Topic outline', 'Focus mode', 'Build issue tree', 'Organize notes and folders'], 'no presentation when it cannot start');
-  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const source = require('../support-view-source.cjs').viewSource();
   const zoomBlock = source.slice(source.indexOf('const zoom = controls.createDiv("vam-zoom-controls")'), source.indexOf('this.stageEl = this.viewportEl.createDiv("vam-stage")'));
   const zoomAt = ['"minus"', '"plus"', '"maximize"', 'renderSelectToggle(zoom)', 'renderLayoutButton(zoom)'].map(needle => zoomBlock.indexOf(needle));
   assert.ok(zoomAt.every(at => at >= 0), 'every floating control is in the zoom block');
@@ -1398,7 +1398,7 @@ integrationTest('focus mode: the view marks itself, the canvas shows one exit bu
   assert.equal(view.focusMode, false, 'Esc leaves focus mode');
   assert.equal(view.selection.state.selected, 'a', 'that Esc does not also clear the selection');
   assert.equal(prevented, 1);
-  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const source = require('../support-view-source.cjs').viewSource();
   assert.match(source, /this\.contentEl\.toggleClass\("is-focus-mode", this\.focusMode && !!this\.map\)/);
   assert.match(source, /if \(this\.focusMode\)\s*this\.iconButton\(canvas, "minimize-2", t\("ui\.exit_focus_mode"\), \(\) => this\.setFocusMode\(false\)\)/);
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
@@ -1487,7 +1487,7 @@ integrationTest('collapse control: sets the flags, fits the map and is a single 
   view.contentEl = { addEventListener() {}, removeEventListener() {} };
   view.autoLayout(); await view.pending;
   assert.equal(saved, writes + 1, 'one write'); assert.equal(at('b').x, at('a').x + 360, 'auto layout re-arranges the map'); assert.notEqual(at('c').y, -9999);
-  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const source = require('../support-view-source.cjs').viewSource();
   // A9：P1.4 局部推開取代整圖重排（決策 A9-UI）。舊：收合鈕在同一次變更 arrangeAll；新：局部 layout 下收合不動卡、展開只推開被覆蓋者，只有整圖 layout（radial／timeline／fishbone／argument）才 arrangeAll。
   assert.match(source, /n\.collapsed = !n\.collapsed;(?:\s*\/\/[^\n]*)*\s*if \(tidy \|\| !this\.placesLocally\(map\)\) this\.arrangeAll\(map\);/, 'the card collapse button re-arranges whole only where the layout is whole-map or the tidy-after-fold switch is on; otherwise it places locally');
 });
@@ -1548,7 +1548,7 @@ integrationTest('outline toggles report aria-expanded and the open topic row rep
   assert.equal(all(view.contentEl).filter(item => item.cls === 'vam-outline-note' && item['aria-current'] === 'true' && item.text !== 'Child').length, 0, 'no other row is');
 });
 test('dead code is gone: no unreachable TaskModal confirmation branches and no AIM status chip block', () => {
-  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const source = require('../support-view-source.cjs').viewSource();
   assert.equal(/confirmed = false/.test(source), false); assert.equal(/if \(!confirmed\)/.test(source), false);
   assert.equal((source.match(/ui\.aim_answered_not_started|vam-aim-question-status"/g) ?? []).length, 0, 'the AIM chip left with AIM');
 });
@@ -1637,7 +1637,7 @@ integrationTest('AIM canvas treats superseded interim results as hidden (behavio
   view.map = doc;
   assert.deepEqual(view.canvasNodes().map(item => item.id), ['Q', 'R', 'C']);
   assert.equal(view.keyboardNeighbor(r, 'ArrowRight').id, 'C', 'keyboard skips hidden nodes');
-  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const source = require('../support-view-source.cjs').viewSource();
   assert.equal((source.match(/visibleNodes\(this\.map/g) ?? []).length, 1, 'only canvasNodes() calls visibleNodes on the map');
   assert.equal((source.match(/arrangeMap\(map\.nodes\)/g) ?? []).length, 0, 'every arrangeMap call passes the hidden set');
 });
@@ -2309,7 +2309,7 @@ integrationTest('hypothesis-evidence: relation-geometry has no offset API (one r
   assert.equal(geo.relationOffsets, undefined);
   assert.equal(geo.relationPathData.length, 2, 'the path takes two cards and no offset');
   assert.equal(geo.relationLabelPoint.length, 2, 'the label point takes two cards and no offset');
-  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/relation-geometry.ts'), 'utf8'), view = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const source = require('../support-view-source.cjs').viewSource();
   assert.doesNotMatch(source, /offset/i, 'the geometry file never mentions an offset');
   assert.doesNotMatch(view, /relationOffset/, 'the view keeps no per-line offset');
   // Goldens taken from the pre-change code at offset 0: a lone line is byte-identical.
@@ -2553,7 +2553,7 @@ integrationTest('hypothesis-evidence: a selected line is is-selected and both en
   assert.equal(view.selection.state.selectedRelation, null, 'a relation that no longer exists cannot stay selected');
 });
 integrationTest('hypothesis-evidence: the Escape key handler and the blank-canvas release clear the line selection (source wiring)', () => {
-  const src = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const src = require('../support-view-source.cjs').viewSource();
   // The module's escape and clickEmpty end the line selection (tests/steps-topic-selection.cjs); the view must call them.
   assert.match(src, /if \(event\.key === "Escape"\) \{[\s\S]{0,260}selection\.escape\(\)/, 'Escape');
   assert.match(src, /if \(!moved && event\.button === 0\) \{[\s\S]{0,400}selection\.clickEmpty\(\)/, 'blank canvas release');
@@ -2940,7 +2940,7 @@ integrationTest('hypothesis-evidence: a note like <img src=x onerror=alert(1)> i
   const { view } = heFixture({ relations: [{ kind: 'supports', from: 'fact', to: 'hyp', description: evil }] });
   const panel = dom.element('panel'); view.renderHypothesisSection(panel, view.map.nodes[0]);
   assert.ok(dom.texts(panel).includes(evil), 'shown verbatim'); assert.equal(dom.findAll(panel, c => c.tag === 'img').length, 0);
-  const src = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const src = require('../support-view-source.cjs').viewSource();
   const editorSrc = fs.readFileSync(path.join(root, 'experiences/visual-map/relation-editor.ts'), 'utf8');
   const panelStart = src.indexOf('private renderHypothesisSection'), panelEnd = src.indexOf('`focus` false leaves the camera');
   const panelSrc = src.slice(panelStart, panelEnd);
@@ -3079,7 +3079,7 @@ integrationTest('hypothesis-evidence: a long note is cut to 60 characters with a
   hits[1].fire('pointerdown', { stopPropagation() {} }); assert.equal(labels[1].children[1].textContent, exact, '60 characters are kept whole');
   hits[2].fire('pointerdown', { stopPropagation() {} }); assert.equal(labels[2].children[1].textContent, html); assert.equal(labels[2].children[1].tag, 'tspan');
   assert.equal(view.edgesEl.kids.some(k => k.tag === 'img'), false);
-  const src = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const src = require('../support-view-source.cjs').viewSource();
   assert.doesNotMatch(src.slice(src.indexOf('private paintRelationLabel'), src.indexOf('private placeRelationLabel')), /innerHTML|insertAdjacentHTML/);
 });
 integrationTest('hypothesis-evidence: relation labels are hidden below 60% zoom (0.59 hidden, 0.6 shown) through an attribute on the stage', () => {
@@ -3572,7 +3572,7 @@ integrationTest('hypothesis-evidence: a merge that drops same-pair relations sho
   assert.deepEqual(none.notices, [], 'nothing dropped: no Notice');
 });
 integrationTest('hypothesis-evidence: every merge path hands the retarget result to the notice, and the same-pair sentence exists in all three languages (decision #37)', () => {
-  const view = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const view = require('../support-view-source.cjs').viewSource();
   assert.equal((view.match(/this\.takeRetargetDrops\(retargetRelationsToTopic\(/g) ?? []).length, 3, 'merge, merge into a target and remove-with-adopter all record both counts');
   assert.doesNotMatch(view, /lastDroppedCycles = retargetTopicRelations/);
   const texts = { en: 'Removed {0} duplicate relation(s) (only one relation is kept for each pair of topics)', 'zh-TW': '已移除 {0} 條重複的關係（同一對議題只保留一條）', 'zh-CN': '已移除 {0} 条重复的关系（同一对议题只保留一条）' };
@@ -4127,7 +4127,7 @@ integrationTest('N2: onOpen after a stale sample state opens the ordinary map, o
   }
 });
 test('N5: the empty state offers "Create a new mind map" and no "View sample" (source level: the real paint needs the Obsidian-only activeDocument global)', () => {
-  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const source = require('../support-view-source.cjs').viewSource();
   const start = source.indexOf('if (!this.map) {\n      const empty = this.contentEl.createDiv("vam-empty-state")');
   assert.ok(start > 0, 'the empty-state block exists');
   const block = source.slice(start, source.indexOf('return;', start));
@@ -4514,7 +4514,7 @@ test('UX-A canvas: zoomed out, the tool row wraps in screen pixels (its own scal
   assert.match(css, /\.vam-node > \.vam-node-tools \{[^}]*scale: max\(1, calc\(1 \/ var\(--vam-zoom, 1\)\)\);[^}]*transform-origin: right bottom;/, 'counter-scale with a fallback of 1; never shrinks at zoom >= 1');
   assert.match(css, /\.vam-node > \.vam-node-tools\.is-align-left \{[^}]*transform-origin: left bottom/);
   assert.match(css, /\.vam-node > \.vam-node-tools \{[^}]*transform: translateY\(4px\)/, 'the reveal animation keeps its own transform');
-  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const source = require('../support-view-source.cjs').viewSource();
   assert.match(source, /this\.stageEl\.style\.setProperty\("--vam-zoom", String\(zoom\)\)/);
 });
 integrationTest('hypothesis-leaning: styles.css dims a disabled choice with not-allowed, and lays the four strengths in one row without touching other choice groups', () => {
@@ -4545,7 +4545,7 @@ test('floating layers: canvasInset, canvasInsets and topsUnderToolbar measure th
   assert.deepEqual([...view.topsUnderToolbar(1)], [], 'a card beside the tool group is not lifted');
   a.x = 20; a.width = 120;
   assert.deepEqual([...view.topsUnderToolbar(1)], [20], 'a card under the tool group is lifted');
-  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const source = require('../support-view-source.cjs').viewSource();
   assert.match(source, /for \(const selector of FLOATING_LAYER_SELECTORS\)/);
 });
 
@@ -4888,7 +4888,7 @@ integrationTest('map sources header button: it stands alone in its wrapper, read
   assert.doesNotMatch(fs.readFileSync(path.join(root, 'styles.css'), 'utf8'), /vam-sources-button-label|vam-map-sources-warning|vam-tools-select-label/, 'the removed label and warning rules are gone');
   const empty = msViewFixture({ nodes: 0 }).draw();
   assert.equal(msButton(empty), undefined, 'an empty map has no data sources button');
-  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const source = require('../support-view-source.cjs').viewSource();
   assert.match(source, /private renderMapTools\(tools: HTMLElement\): void \{\s*if \(!this\.map \|\| this\.map\.aim\) return;/);
   const hidden = source.slice(source.indexOf('private renderHiddenAimMapTools'), source.indexOf('private renderHiddenAimMapTools') + 1500);
   assert.equal(hidden.includes('renderMapSourcesControl'), false, 'the hidden-AIM tools do not draw it');
@@ -4960,7 +4960,7 @@ integrationTest('map sources in the view: deleting a source note repaints the bu
   fx.tree.items.delete('Notes/interview.md'); fx.view.mapSourcesControl.refreshMapSourcesUi();
   assert.equal(msBadge(fx.tools).text, '!'); assert.ok(msBadge(fx.tools).classes.includes('is-bad')); assert.equal(dom.find(fx.tools, c => c.cls === 'vam-map-sources-meta').text, 'Unreadable; tasks skip it');
   assert.ok(dom.find(fx.tools, c => (c.cls ?? '').includes('vam-map-sources-remove')), 'the unreadable row keeps Remove');
-  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const source = require('../support-view-source.cjs').viewSource();
   assert.match(source, /this\.registerEvent\(vault\.on\("delete"[\s\S]*this\.registerEvent\(vault\.on\("rename"/);
 });
 // ---- B17 (P1.7) workspace layout: the header holds the whole-map tools, the reader toggle folds Obsidian's right sidebar ----
@@ -4997,7 +4997,7 @@ integrationTest('B17 reader toggle: folds and unfolds the Obsidian right sidebar
   reader.click(); assert.deepEqual(fx.calls, ['expand', 'collapse']); assert.equal(reader.attrs['aria-pressed'], 'false');
   fx.rightSplit.collapsed = false; fx.view.syncReaderToggle(); assert.equal(reader.attrs['aria-pressed'], 'true', 'a sidebar opened elsewhere is picked up');
   fx.rightSplit.collapsed = true; fx.view.onResize(); assert.equal(reader.attrs['aria-pressed'], 'false', 'onResize syncs it too');
-  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const source = require('../support-view-source.cjs').viewSource();
   assert.match(source, /workspace\.on\("layout-change", \(\) => \{[^}]*this\.syncReaderToggle\(\);/, 'layout-change syncs it');
   assert.equal(b17Header({ popout: true }).reader(), undefined, 'a popout window has no reader toggle');
   const zh = fs.readFileSync(path.join(root, 'i18n/zh-TW.ts'), 'utf8'); assert.match(zh, /"ui\.reader_toggle": "閱讀器"/);
@@ -5040,7 +5040,7 @@ test('B17 styles: the narrow header hides all but title, undo and ⋯; the chat 
   const barZ = Number(pinned[1].match(/z-index: (\d+);/)[1]);
   assert.ok(barZ > zOf(/\.vam-selection-bar \{[^}]*z-index: (\d+)/), 'above the selection bar');
   assert.ok(!/\.vam-zoom-controls \{[^}]*z-index: (\d+)/.test(css) || barZ > zOf(/\.vam-zoom-controls \{[^}]*z-index: (\d+)/), 'above the zoom bar');
-  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const source = require('../support-view-source.cjs').viewSource();
   assert.match(source, /const CHAT_RAIL_WIDTH = 28;/);
 });
 test('map sources: the removed task-dialog picker, its styles and its dead keys are gone', () => {

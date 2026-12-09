@@ -162,7 +162,7 @@ test('Quick (簡要) shows no 校對中 and its result has no proof, so no line'
 
 test('the card and progress views name the stage 校對中 (all three languages)', () => {
   for (const [lang, text] of [['en', 'Proofreading'], ['zh-TW', '校對中'], ['zh-CN', '校对中']]) assert.ok(read(`i18n/${lang === 'en' ? 'en' : lang}.ts`).includes(`"ui.research_stage_proof": "${text}`), lang);
-  assert.match(read('experiences/visual-map/view.ts'), /case "proof":\s*return t\("ui\.research_stage_proof"\)/);
+  assert.match(require('./support-view-source.cjs').viewSource(), /case "proof":\s*return t\("ui\.research_stage_proof"\)/);
   assert.match(read('experiences/visual-map/research-progress.ts'), /"charts" \| "proof"/);
 });
 
@@ -179,7 +179,7 @@ test('multi-select and 全部研究 research: the notice carries the proof line,
 });
 
 test('the consumers print the line: tally, map chat, notices and topic chat', () => {
-  const view = read('experiences/visual-map/view.ts');
+  const view = require('./support-view-source.cjs').viewSource();
   assert.match(view, /proof\?: ResearchProofOutcome\[\]/);
   assert.match(view, /if \(result\.proof\) \(web\.proof \?\?= \[\]\)\.push\(result\.proof\)/);
   const lines = view.slice(view.indexOf('function researchWebLines'), view.indexOf('function researchWebLines') + 700);

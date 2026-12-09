@@ -406,7 +406,7 @@ test('right-click rerun through the view: "same result" lands on the review memo
   next = { unchanged: false };
   await click();
   assert.ok(!h.view.bookReview.unchanged.has(node.id), 'a changed result clears it');
-  const view_ts = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const view_ts = require('./support-view-source.cjs').viewSource();
   assert.match(view_ts, /runTrackedRerun\(this\.bookReview, nodeId,/);
   assert.match(view_ts, /dom\?\.setAttr\("aria-disabled", "true"\)/);
 });

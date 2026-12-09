@@ -112,11 +112,11 @@ async function harness() {
   const view = new VisualAgentMapView({ app }, plugin);
   view.changed = () => {};
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.stageEl = dom.element('div');
-  view.render = () => {}; view.focusNode = () => {}; view.drawEdges = () => {}; view.updateHistoryButtons = () => {}; view.fit = () => {}; view.relocateMapChat = () => {};
+  view.render = () => {}; view.focusNode = () => {}; view.drawEdges = () => {}; view.updateHistoryButtons = () => {}; view.fit = () => {}; view.chatPanel.relocateMapChat = () => {};
   const chat = fakeChat();
   view.chat = chat;
   await view.hydrate();
-  const send = async text => { chat.draft = text; await view.sendMapChat(); };
+  const send = async text => { chat.draft = text; await view.chatSend.sendMapChat(); };
   const file = () => app.vault.read(app.vault.getAbstractFileByPath(MAP));
   const hash = async () => crypto.createHash('sha256').update(await file()).digest('hex');
   return { repo, app, ids, control, view, chat, send, hash, saved: () => repo.readMap(MAP) };

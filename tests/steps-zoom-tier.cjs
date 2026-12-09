@@ -158,7 +158,7 @@ test('a tier change redraws the edges once but a height change it causes is neve
 
 test('stylesheet: tiers show only what the ticket says, the old 60% rules stay', () => {
   const css = read('styles.css');
-  const view = read('experiences/visual-map/view.ts');
+  const view = require('./support-view-source.cjs').viewSource();
   assert.match(css, /\.vam-viewport\.is-zoom-overview[^{]*\{[^}]*visibility:\s*hidden/, 'overview hides the card body without changing its size');
   assert.match(css, /\.vam-viewport\.is-zoom-overview[^{]*\.vam-card-title[^{]*\{[^}]*visibility:\s*visible/, 'the title stays');
   assert.match(css, /\.vam-viewport\.is-zoom-overview[^{]*\.vam-status-error/, 'anomaly labels stay');

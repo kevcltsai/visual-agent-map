@@ -155,7 +155,7 @@ test('item 3: the start card gets the answer as prefill from the offer button; a
   assert.deepEqual(JSON.parse(JSON.stringify(Ask.askPrefill({ reader: '', minutes: 30 }))), { minutes: 30 });
   const src = read('experiences/visual-map/map-chat.ts');
   assert.match(src, /this\.host\.startBook\?\.\(this\.bookAnswer \? askPrefill\(this\.bookAnswer\) : undefined\)/);
-  const view = read('experiences/visual-map/view.ts');
+  const view = require('./support-view-source.cjs').viewSource();
   assert.match(view, /startBook: prefill => void this\.startBookPipelineFromUi\(prefill \? \{ prefill \} : \{\}\)/);
   assert.match(view, /\.\.\.\(options\.prefill \? \{ prefill: options\.prefill \} : \{\}\)/);
   assert.match(view, /hasChapters: \(\) => !!this\.map\?\.nodes\.some\(node => node\.parentId\)/);
@@ -284,7 +284,7 @@ test('item 2: 30 minutes gives clearly fewer cards than 3 hours, by the start ca
 });
 
 test('item 2: the view sends the size only with the outline and an answer', () => {
-  const view = read('experiences/visual-map/view.ts');
+  const view = require('./support-view-source.cjs').viewSource();
   assert.match(view, /chat\.bookLengthAnswer\s*\?\s*\{\s*bookLength: outlineSize\(/);
 });
 

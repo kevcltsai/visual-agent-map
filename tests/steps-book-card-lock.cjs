@@ -32,7 +32,7 @@ const legacy = require('./support-legacy-boxes.cjs')(bundle);
 const { OPEN_ISSUES_MARKER } = bundle;
 const ui = bundle, runModule = bundle, model = bundle, bundleStart = bundle;
 const flat = text => text.replace(/\s+/g, ' ');
-const view_ts = flat(fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8'));
+const view_ts = flat(require('./support-view-source.cjs').viewSource());
 const main_ts = fs.readFileSync(path.join(root, 'main.ts'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
 const lang = language => { setUiLanguage(language); };

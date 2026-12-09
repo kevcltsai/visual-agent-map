@@ -569,7 +569,7 @@ test('owner install guard: only running work in the open Obsidian refuses; a wai
   }
   for (const [file, name] of [['book-pipeline-run', 'drives'], ['book-pipeline-run', 'notesJobs'], ['book-pipeline-notes-apply', 'jobs'], ['book-pipeline-refind-slot', 'jobs'], ['argument-run', 'drives'], ['living-node-coordinator', 'runs'], ['living-node-coordinator', 'background'], ['research-all', 'runs'], ['../markdown-context/annotations/controller', 'runs']])
     assert.match(source(`experiences/visual-map/${file}.ts`), new RegExp(`private readonly ${name} = new (Map|Set)`), `${file}.${name}`);
-  for (const name of ['chatChainRunner', 'mapChatConversation', 'researchAllRuns']) assert.match(source('experiences/visual-map/view.ts'), new RegExp(`private readonly ${name} = new `), name);
+  for (const name of ['chatChainRunner', 'mapChatConversation', 'researchAllRuns']) assert.match(require('./support-view-source.cjs').viewSource(), new RegExp(`private readonly ${name} = new `), name);
 });
 
 test('owner install guard: the child process probe reports busy, idle and unknown', t => {

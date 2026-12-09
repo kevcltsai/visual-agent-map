@@ -142,11 +142,11 @@ test('chat batch: writes while held are read back once at release, other maps no
   const va = await h.open(a.mapPath);
   await h.open(b.mapPath);
   await h.open(c.mapPath);
-  va.holdChatBatch();
+  va.chatApply.holdChatBatch();
   h.reads.clear();
   for (const [i, node] of a.nodes.entries()) await h.plugin.mutate(() => h.repo.updateNote(node.path, { summary: `batch ${i}` }));
   assert.equal([...h.reads.values()].reduce((x, y) => x + y, 0), 0, 'nothing is read while held');
-  await va.releaseChatBatch();
+  await va.chatApply.releaseChatBatch();
   assert.deepEqual(a.nodes.map(node => noteOf(va, node).summary), ['batch 0', 'batch 1']);
   assert.equal(h.reads.get(a.mapPath), 1);
   assert.equal(h.readsUnder(b.folder) + h.readsUnder(c.folder), 0);
@@ -156,14 +156,14 @@ test('chat batch: with two overlapping holds the map is read back when the last 
   const h = harness();
   const a = await h.map('Alpha'), b = await h.map('Beta');
   const va = await h.open(a.mapPath), vb = await h.open(b.mapPath);
-  va.holdChatBatch();
-  vb.holdChatBatch();
+  va.chatApply.holdChatBatch();
+  vb.chatApply.holdChatBatch();
   h.reads.clear();
   await h.plugin.mutate(() => h.repo.updateNote(a.nodes[0].path, { summary: 'overlap' }));
-  await va.releaseChatBatch();
+  await va.chatApply.releaseChatBatch();
   assert.notEqual(noteOf(va, a.nodes[0]).summary, 'overlap', 'still held by the second batch');
   assert.equal(h.reads.get(a.nodes[0].path) ?? 0, 0);
-  await vb.releaseChatBatch();
+  await vb.chatApply.releaseChatBatch();
   assert.equal(noteOf(va, a.nodes[0]).summary, 'overlap');
   assert.equal(h.readsUnder(b.folder), 0);
 });
@@ -173,7 +173,7 @@ test('chat batch: a write already queued before the release reads back what the 
   const a = await h.map('Alpha'), b = await h.map('Beta');
   const va = await h.open(a.mapPath);
   await h.open(b.mapPath);
-  va.holdChatBatch();
+  va.chatApply.holdChatBatch();
   h.reads.clear();
   await h.plugin.mutate(() => h.repo.updateNote(a.nodes[0].path, { summary: 'held write' }));
   const paused = gate();
@@ -181,7 +181,7 @@ test('chat batch: a write already queued before the release reads back what the 
     await paused.promise;
     await h.repo.updateNote(a.nodes[1].path, { summary: 'queued write' });
   });
-  const release = va.releaseChatBatch();
+  const release = va.chatApply.releaseChatBatch();
   paused.open();
   await Promise.all([other, release]);
   assert.equal(noteOf(va, a.nodes[0]).summary, 'held write');
@@ -194,7 +194,7 @@ test('chat batch: a file changed while the release reads back is read by one mor
   const h = harness();
   const a = await h.map('Alpha'), b = await h.map('Beta');
   const va = await h.open(a.mapPath), vb = await h.open(b.mapPath);
-  va.holdChatBatch();
+  va.chatApply.holdChatBatch();
   await h.plugin.mutate(() => h.repo.updateNote(a.nodes[0].path, { summary: 'held write' }));
   let fired = false;
   h.setHook(file => {
@@ -204,7 +204,7 @@ test('chat batch: a file changed while the release reads back is read by one mor
     return null;
   });
   h.reads.clear();
-  await va.releaseChatBatch();
+  await va.chatApply.releaseChatBatch();
   await settleQueue(h.plugin);
   assert.ok(fired);
   assert.equal(noteOf(va, a.nodes[0]).summary, 'held write');
@@ -359,7 +359,7 @@ test('a closed view drops what it collected', async () => {
   const h = harness();
   const a = await h.map('Alpha');
   const va = await h.open(a.mapPath);
-  va.holdChatBatch();
+  va.chatApply.holdChatBatch();
   await h.plugin.mutate(() => h.repo.updateNote(a.nodes[0].path, { summary: 'x' }));
   assert.equal(va.unsynced.isEmpty(), false);
   await va.onClose();

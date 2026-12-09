@@ -93,7 +93,7 @@ test('A4 the clip rules are in the viewer stylesheet; only the content is cut, n
 });
 
 test('R1 the clipped state is measured with the clip class off, since the clipped layout never overflows', () => {
-  const view = fs.readFileSync(path.join(root, 'experiences', 'visual-map', 'view.ts'), 'utf8');
+  const view = require('./support-view-source.cjs').viewSource();
   assert.equal((view.match(/card\.scrollHeight > card\.clientHeight/g) || []).length, 1, 'one measuring helper in the view');
   assert.match(view, /private measureClipped\(card: HTMLElement\): boolean \{\s*card\.toggleClass\("is-clipped", false\);/);
   assert.match(viewerSource(), /classList\.remove\("is-clipped"\);\s*card\.classList\.toggle\("is-clipped", card\.scrollHeight > card\.clientHeight \+ 1\)/);
@@ -249,7 +249,7 @@ test('A5 after a height change the focus goes back to the height handle, after a
   const h = harness({ height: 320 });
   h.key('ArrowDown');
   assert.deepEqual([h.view.focusResizeNodeId, h.view.focusResizeAxis], ['a', 'height']);
-  const source = require('node:fs').readFileSync(path.join(root, 'experiences', 'visual-map', 'view.ts'), 'utf8');
+  const source = require('./support-view-source.cjs').viewSource();
   assert.match(source, /vam-card-resize-y" : "vam-card-resize"/);
   assert.match(source, /button, \.vam-card-resize, \.vam-card-resize-y/);
   assert.equal(/vam-card-resize-corner"[^;]*toolButtons/.test(source), false);
@@ -305,7 +305,7 @@ test('A6 the corner handle is hidden from assistive tech and not a tab stop; the
   const h = harness();
   assert.equal(h.corner.attrs['aria-hidden'], 'true');
   assert.equal(h.corner.attrs.role, undefined);
-  const source = require('node:fs').readFileSync(path.join(root, 'experiences', 'visual-map', 'view.ts'), 'utf8');
+  const source = require('./support-view-source.cjs').viewSource();
   assert.match(source, /!this\.selection\.state\.multiSelectMode && !this\.map\?\.aim && !node\.aimKind && !rootBox\) \{\s*this\.attachResizeHandle\(card, node\);\s*this\.attachHeightHandle\(card, node\);\s*this\.attachCornerHandle\(card, node\);/);
 });
 

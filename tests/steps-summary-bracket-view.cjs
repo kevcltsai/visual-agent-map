@@ -353,10 +353,10 @@ test('A5 wiring: the integration context gets the brackets of that parent only; 
   const h = await harness({ build: ids => [{ id: 's1', kind: 'summary', parentId: ids.root, members: [ids.a, ids.c], text: 'Conclude: postpone' }] });
   assert.deepEqual(plain(h.view.summaryDirections(h.ids.root)), { summaryDirections: '- Alpha; Beta; Gamma\n  Conclude: postpone' });
   assert.deepEqual(plain(h.view.summaryDirections(h.ids.b)), {}, 'another parent gets none');
-  assert.deepEqual(plain(h.view.chatSummaries()), [{ id: 's1', parentId: h.ids.root, members: [h.ids.a, h.ids.b, h.ids.c], text: 'Conclude: postpone' }]);
+  assert.deepEqual(plain(h.view.chatMapActions.chatSummaries()), [{ id: 's1', parentId: h.ids.root, members: [h.ids.a, h.ids.b, h.ids.c], text: 'Conclude: postpone' }]);
   const plainMap = await harness();
   assert.deepEqual(plain(plainMap.view.summaryDirections(plainMap.ids.root)), {}, 'no key at all, so prompts stay byte for byte');
-  assert.equal(plainMap.view.chatSummaries(), undefined);
+  assert.equal(plainMap.view.chatMapActions.chatSummaries(), undefined);
 });
 
 test('entries: right-click on a card offers the bracket for the multi-selection (or that card); presentation gets none', async () => {
@@ -390,7 +390,7 @@ test('entries: right-click on a card offers the bracket for the multi-selection 
 
 test('F1 pan: a pointerdown on the bracket or its text never starts a pan, so a real double-click reaches the text', () => {
   const fs = require('node:fs');
-  const src = fs.readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const src = require('./support-view-source.cjs').viewSource();
   const start = src.indexOf('viewport.addEventListener("pointerdown"');
   assert.ok(start > 0);
   const guard = src.slice(start, src.indexOf('canvasPointerIntent({', start));
@@ -407,7 +407,7 @@ test('F2 fit: the text box of a bracket follows the side transform, and fit coun
   assert.deepEqual(plain(geometry.summaryTextBox('left', at, 200, 40)), { x: -100, y: 180, w: 200, h: 40 });
   assert.deepEqual(plain(geometry.summaryTextBox('down', at, 200, 40)), { x: 0, y: 200, w: 200, h: 40 });
   assert.deepEqual(plain(geometry.summaryTextBox('up', at, 200, 40)), { x: 0, y: 160, w: 200, h: 40 });
-  const view = read('experiences/visual-map/view.ts');
+  const view = require('./support-view-source.cjs').viewSource();
   const fit = view.slice(view.indexOf('private fit(): void'), view.indexOf('private setupPan'));
   assert.ok(fit.includes('summaryTextBox(') && fit.includes('this.summaryEls'));
   const viewer = read('experiences/sharing/viewer/main.ts');

@@ -144,7 +144,7 @@ test('P2: an empty map: S does nothing and is not taken', () => {
 });
 
 test('P2: an empty map draws no Drag | Select switch (the render only calls it when the map has cards)', () => {
-  const source = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const source = require('./support-view-source.cjs').viewSource();
   assert.match(source, /if \(this\.map\.nodes\.length\) this\.renderSelectToggle\(zoom\);\s*this\.renderLayoutButton\(zoom\);/);
 });
 

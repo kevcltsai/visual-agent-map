@@ -190,7 +190,7 @@ test('counterexample 3: releasing covers (redraw or close) disconnects the obser
   view.releaseCovers();
   view.paintCover(card(), 'Topics/n.md');
   assert.equal(observers.length, 2, 'a new observer after a release');
-  const source = read('experiences/visual-map/view.ts');
+  const source = require('./support-view-source.cjs').viewSource();
   const render = source.match(/this\.cardEls\.clear\(\);[\s\S]{0,80}/)[0];
   assert.ok(source.includes('this.releaseCovers();'), 'render and close call releaseCovers');
   assert.ok((source.match(/this\.releaseCovers\(\)/g) ?? []).length >= 2, render);
@@ -211,7 +211,7 @@ test('without IntersectionObserver the image loads at once', () => {
 });
 
 test('renderNode paints the cover before the title; the toolbar model tag and colour calls are untouched', () => {
-  const source = read('experiences/visual-map/view.ts');
+  const source = require('./support-view-source.cjs').viewSource();
   const body = source.match(/private renderNode\([\s\S]*?\n  }\n/)[0];
   assert.match(body, /this\.paintCover\(card, node\.path\)/);
   assert.ok(body.indexOf('this.paintCover(') < body.indexOf('cls: "vam-card-title"'));
@@ -447,7 +447,7 @@ test('P4b: turning it back on removes the key; undo of that restores the none li
 });
 
 test('P4b: the topic panel offers the cover toggle, aria-pressed while the cover is off; the topic menu no longer has it', async () => {
-  const source = read('experiences/visual-map/view.ts');
+  const source = require('./support-view-source.cjs').viewSource();
   const menu = source.match(/private openAddMenu\([\s\S]*?\n  }\n/)[0];
   assert.doesNotMatch(menu, /changeTopicCover|topic_cover/, 'the add menu is for adding topics only');
   // Card settings (2026-11-26): the cover switch sits in the first view of the card window, not in the folded "More" group.
@@ -541,7 +541,7 @@ test('picture position: bottom follows the summary, left and right make a pictur
       assert.ok(c.children.length > 0 && before > 0);
     }
   }
-  const source = read('experiences/visual-map/view.ts');
+  const source = require('./support-view-source.cjs').viewSource();
   const render = source.match(/private renderNode\([\s\S]*?\n  }\n/)[0];
   assert.ok(render.indexOf('this.arrangeCardCover(card)') > render.indexOf('cls: "vam-card-summary"'), 'renderNode places the cover after the text is built');
 });

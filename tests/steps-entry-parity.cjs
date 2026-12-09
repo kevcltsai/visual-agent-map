@@ -227,7 +227,7 @@ test('research depth fast turns charts off only: images and videos still follow 
 });
 
 test('every research entry in the view builds its mode settings through modeOptions; aiModeOptions is called only inside it', () => {
-  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const src = require('./support-view-source.cjs').viewSource();
   const calls = [...src.matchAll(/aiModeOptions\(/g)].map(m => m.index);
   const inside = calls.filter(at => /private modeOptions\(\): AiModeOptions/.test(src.slice(Math.max(0, at - 260), at)));
   assert.equal(calls.length, inside.length, 'aiModeOptions is only called inside modeOptions');
@@ -306,7 +306,7 @@ test('the map chat call limit is set and read through the module; a bad value fa
 });
 
 test('topic chat one-time words behave like the map chat: images/imagesOff/videos/videosOff of the reply win for that run only', () => {
-  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const src = require('./support-view-source.cjs').viewSource();
   // The topic chat reply goes through the same action schema and planFor.
   const run = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/topic-chat-run.ts'), 'utf8');
   assert.match(run, /planFor\(/);
@@ -331,8 +331,7 @@ test('topic chat one-time words behave like the map chat: images/imagesOff/video
 const fs = require('node:fs');
 const path = require('node:path');
 const read = file => fs.readFileSync(path.resolve(__dirname, '..', file), 'utf8');
-const VIEW = read('experiences/visual-map/view.ts');
-const CHAT_IMAGES = read('experiences/visual-map/chat/chat-image-controller.ts');
+const VIEW = require('./support-view-source.cjs').viewSource();
 const MAIN = read('main.ts');
 const RUN = read('experiences/visual-map/topic-run.ts');
 
@@ -356,7 +355,7 @@ const TREE_ENTRIES = [
   ['map chat request', VIEW, /^ {2}private async buildChatRequest\(/m],
   ['map chat: past-card ranking', VIEW, /^ {2}private async rankPastCards\(/m],
   ['map chat: Complete my prompt', VIEW, /^ {2}private async improveChatPrompt\(/m],
-  ['map chat: image notice', CHAT_IMAGES, /^ {2}chatImageNotice\(/m],
+  ['map chat: image notice', VIEW, /^ {2}chatImageNotice\(/m],
   ['map chat: model picker', VIEW, /^ {2}private chatModelChoices\(/m],
   ['outline window: generator', VIEW, /^ {2}private outlineGenerator\(/m],
   ['outline window: model label', VIEW, /^ {2}private async outlineModelLabel\(/m],
@@ -487,7 +486,7 @@ test('the proofread and fix are started only by the shared research run (topic-r
 
 test('the plugin gives the run its proof port, and every card-research entry in the view goes through topicRuns.start(..., "research")', () => {
   assert.match(readSource('main.ts'), /proof: \(\) => \(\{[\s\S]*?aiCalls: \(\) => this\.aiCalls[\s\S]*?timeoutMs: \(\) => this\.settings\.aiTaskTimeoutMinutes \* 60_000/);
-  const view = readSource('experiences/visual-map/view.ts');
+  const view = require('./support-view-source.cjs').viewSource();
   assert.equal([...view.matchAll(/topicRuns\.start\([^,]+, "research"/g)].length, 1, 'one research start in the view (runAgent)');
   assert.match(view, /onProofWritten: /);
   // Nothing else asks the AI for card research in task mode outside the shared run.
@@ -520,7 +519,7 @@ test('the picture search of a researched card is started only by the shared rese
     assert.doesNotMatch(readSource(file), /\.findImage\(|ports\.image\b|onImageWritten\?\./, `${file}`);
   }
   assert.match(readSource('main.ts'), /image: \(\) => \(\{[\s\S]*?search: \(query, model, signal, run\) => this\.searchImages\(query, model, signal, run\)[\s\S]*?timeoutMs: \(\) => this\.settings\.aiTaskTimeoutMinutes \* 60_000/);
-  assert.match(readSource('experiences/visual-map/view.ts'), /onImageWritten: /);
+  assert.match(require('./support-view-source.cjs').viewSource(), /onImageWritten: /);
   // The image search step has two callers: the map chat's finder and this port.
   const callers = sourceFiles('.').filter(file => /\bsearchImages\(/.test(readSource(file)) && !file.startsWith('core/steps/book-pipeline/')).sort();
   assert.deepEqual(callers, ['experiences/visual-map/chat-image-finder.ts', 'experiences/visual-map/view.ts', 'main.ts']);

@@ -54,7 +54,7 @@ test('blocked: true while a conversation chain runs or a multi-research batch is
 });
 
 test('switching maps leaves (unsubscribes from) the old map\'s run (source-level), and an author call with no view of the map is cancelled and stops that map, never a failure', async () => {
-  const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const source = require('./support-view-source.cjs').viewSource();
   const open = source.indexOf('private async openMapInMutation(');
   const head = source.slice(open, open + 1200);
   assert.match(head, /if \(path !== this\.path\) \{\s*this\.closeAiCardPopover\(\);\s*this\.treePicker\?\.pop\.close\(\);\s*this\.leavePromptBatches\(\);\s*\/\/[^\n]*\n\s*if \(this\.path\) void this\.plugin\.bookPipelineRuns\?\.stop\(this\.path\)/);
@@ -75,7 +75,7 @@ test('plugin blocked port: a view of that map that is blocked blocks; another ma
 });
 
 test('closing the view stops that map\'s run: wiring in onClose (source-level, like the other onClose wiring tests)', () => {
-  const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const source = require('./support-view-source.cjs').viewSource();
   const start = source.indexOf('async onClose()');
   const close = source.slice(start, source.indexOf('\n  }\n', start));
   assert.match(close, /if \(this\.path\) void this\.plugin\.bookPipelineRuns\?\.stop\(this\.path\);/);
@@ -185,7 +185,7 @@ test('runBookAuthor: forces the book-chapter template for the run (never the car
   const h = authorView(async (child, signal, accepted, choices, charts, onResult) => onResult({}));
   await proto.runBookAuthor.call(h.view, h.input());
   assert.equal(h.calls[0][8].template, 'book-chapter');
-  const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const source = require('./support-view-source.cjs').viewSource();
   assert.match(source, /detailTemplateFor\(child, choices\.noteStyle, gate, outputLanguage, book\?\.template\)/);
 });
 

@@ -120,7 +120,7 @@ test('View: userTextContext lists only the text under that topic; chatUserTexts 
   assert.equal(h.view.userTextContext(h.root.id), '- line1\n  line2');
   assert.equal(h.view.userTextContext(h.child.id), '- under child');
   assert.equal(h.view.userTextContext('nope'), '');
-  assert.deepEqual(plain(h.view.chatUserTexts().map(t => [t.id, t.parentId])), [['t1', h.root.id], ['t2', h.child.id], ['t3', null]]);
+  assert.deepEqual(plain(h.view.chatSend.chatUserTexts().map(t => [t.id, t.parentId])), [['t1', h.root.id], ['t2', h.child.id], ['t3', null]]);
 });
 
 test('A4 promote: text becomes a card (first line title, full text summary) under the same parent, one undo step back to the text', async () => {

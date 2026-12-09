@@ -181,7 +181,7 @@ export class ChatImageController {
     for (const topic of topics) {
       if (topic.status !== "succeeded") continue;
       const path = this.view.map?.nodes.find(node => node.id === topic.id)?.path;
-      const text = path ? await this.view.chatFileText(path) : null;
+      const text = path ? await this.view.chatMapActions.chatFileText(path) : null;
       if (text !== null && !/!\[\[[^\]]+\]\]|!\[[^\]]*\]\([^)]+\)/.test(text)) missing.push(topic.title);
     }
     if (!missing.length) return null;
@@ -441,7 +441,7 @@ export class ChatImageController {
           // The picture is in the Detail now. A remote link never becomes a card cover (covers read local files only), so the
           // file is also saved beside the note; a failure here leaves the picture in the Detail as it is and says nothing more.
           if (cover) {
-            const coverEntry = await this.view.chatCoverWrite(block, cover, alive).catch(() => null);
+            const coverEntry = await this.view.chatApply.chatCoverWrite(block, cover, alive).catch(() => null);
             if (coverEntry) {
               collected.push(coverEntry);
               outcome.coverWritten = true;

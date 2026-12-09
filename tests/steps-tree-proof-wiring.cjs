@@ -67,7 +67,7 @@ test('entry: the narrow menu offers 全部校對 (with 0 changes too), and not o
   assert.equal(items.findIndex(item => item.icon === 'check-check'), items.findIndex(item => item.icon === 'flask-conical') + 1);
   h.view.map.argumentMap = {};
   assert.equal(h.view.narrowHeaderItems(header, undefined).some(item => item.icon === 'check-check'), false);
-  const source = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const source = require('./support-view-source.cjs').viewSource();
   const button = source.slice(source.indexOf('private renderResearchAllButton('), source.indexOf('private pressResearchAll('));
   assert.match(button, /this\.zonesAllowed\(\)/);
   assert.match(button, /vam-research-all-more/);

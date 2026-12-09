@@ -335,7 +335,7 @@ test('42: the order follows the layout direction: vertical layouts sort siblings
 });
 
 test('42: wiring in view.ts: capture keydown, toolbar button, hover guard, paint order, stale fences; renderNode is untouched', () => {
-  const source = fs.readFileSync(path.join(__dirname, '..', 'experiences', 'visual-map', 'view.ts'), 'utf8');
+  const source = require('./support-view-source.cjs').viewSource();
   const open = source.slice(source.indexOf('async onOpen()'), source.indexOf('private installUndoScope'));
   assert.match(open, /registerDomEvent\(\s*this\.contentEl,\s*"keydown",\s*event => this\.presentationKey\(event\),\s*\{\s*capture: true\s*\}/);
   const paint = source.slice(source.indexOf('private paint(): void'), source.indexOf('/** What the empty canvas says'));

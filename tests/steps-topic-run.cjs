@@ -600,7 +600,7 @@ test('research: the module still imports neither obsidian nor the view and drops
 });
 
 // ---- the view hands its research entry to the module (02b) ----
-const viewSource = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+const viewSource = require('./support-view-source.cjs').viewSource();
 const methodText = name => { const start = viewSource.indexOf(`  private ${name}(`); return viewSource.slice(start, viewSource.indexOf('\n  }\n', start)); };
 
 test('the view research entry holds no registration, progress, model or write code of its own', () => {
@@ -815,7 +815,7 @@ test('proposal: a run once model is resolved through the repository; a started r
 });
 
 test('the view proposal entry no longer touches the running set; it goes through the run module', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const src = require('./support-view-source.cjs').viewSource();
   const body = src.slice(src.indexOf('async proposeChildren('), src.indexOf('private async assertSuggestionOrigin'));
   assert.doesNotMatch(body, /running\.(add|delete)/); assert.match(body, /topicRuns\.start\(parent\.path, "proposeChildren"/);
 });
@@ -967,7 +967,7 @@ test('integrateChildren: a failure marks the topic as error and reports; prepare
 });
 
 test('the view integration entries no longer touch the running set; they go through the run module', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const src = require('./support-view-source.cjs').viewSource();
   const body = src.slice(src.indexOf('private async proposeIntegrationDirections('), src.indexOf('private async startSynthesis('));
   assert.doesNotMatch(body, /running\.(add|delete)/); assert.match(body, /topicRuns\.start\(node\.path, "integrateDirection"/); assert.match(body, /topicRuns\.start\(node\.path, "integrateChildren"/);
 });
@@ -1050,7 +1050,7 @@ test('synthesizeSelection draft: a thrown draftFailed or a failing write reaches
   const h = selectionRuns({ ask: async () => { throw new Error('boom'); } });
   await h.runs.start('M.md', 'synthesizeSelection', h.opts('draft', { draftFailed: error => { throw error; } }));
   assert.equal(h.fails.length, 1); assert.equal(h.fails[0].message, 'boom'); assert.ok(!h.events.includes('finished'));
-  const src = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const src = require('./support-view-source.cjs').viewSource();
   const body = src.slice(src.indexOf('private async startSelectionSynthesis('), src.indexOf('private discardSelectionSynthesis('));
   assert.match(body, /topicRuns\.startSelectionSynthesis\(this,/); assert.doesNotMatch(body, /plugin\.askModel|running\.(add|delete)/);
   const runSrc = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/topic-run.ts'), 'utf8');
@@ -1078,7 +1078,7 @@ test('04c: pending, dropPending and flushPending follow the store the port holds
 });
 
 test('04c: the view never touches the running set, the pending store or topic-run stop registration directly', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const src = require('./support-view-source.cjs').viewSource();
   const rest = src.slice(0, src.indexOf('private async chatExpand(')) + src.slice(src.indexOf('private async chatSynthesize('));
   assert.doesNotMatch(rest, /plugin\.(running|pendingSuggestions)\b/);
   assert.doesNotMatch(rest, /plugin\.activeTasks\??\.(set|delete|get|has)\((?!key|this\.chatTaskKey)/);
@@ -1160,7 +1160,7 @@ test('05 (L33): a thrown startup of an integrate-children run restores the statu
 });
 
 test('05 (L34): the selection error sink is a closure of each call, not a view field', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const src = require('./support-view-source.cjs').viewSource();
   assert.doesNotMatch(src, /synthesisErrorSink/); assert.match(src, /errorSink/);
 });
 

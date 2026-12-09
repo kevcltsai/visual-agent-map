@@ -82,7 +82,7 @@ async function fixtureHarness(dir) {
 }
 const chatApply = (h, actions) => {
   h.view.plugin.views ??= () => [h.view];
-  return h.view.applyMapChatActions({ actions, rejected: [] }, { mdHashes: {}, topicHashes: {} }, () => true);
+  return h.view.chatApply.applyMapChatActions({ actions, rejected: [] }, { mdHashes: {}, topicHashes: {} }, () => true);
 };
 const snapshot = h => new Map(h.view.map.nodes.map(n => [n.id, [n.x, n.y]]));
 const descendants = (nodes, id) => {
@@ -308,7 +308,7 @@ test('Tidy after fold: the Layout menu switch is saved; with it on, a fold or un
   for (const collapsed of [true, false]) {
     const steps = h.view.history.past.length;
     // The repaint after the fold measures the revealed cards: every card turns out shorter than the guess.
-    h.view.flushChatRender = () => { h.view.cardHeightOf = () => (collapsed ? 180 : 60); };
+    h.view.chatPanel.flushChatRender = () => { h.view.cardHeightOf = () => (collapsed ? 180 : 60); };
     h.view.toggleCollapsed(h.named('perf-b2'));
     await h.settled(); await h.settled(); await h.settled();
     assert.equal(h.named('perf-b2').collapsed, collapsed);

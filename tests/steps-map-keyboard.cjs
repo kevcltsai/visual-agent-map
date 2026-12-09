@@ -301,7 +301,7 @@ test('A4: Mod+Z / Mod+Shift+Z live on the view scope, run travel once from any f
 
 test('A4: the old contentEl Mod+Z branch is gone (no double undo with the scope)', async () => {
   const fs = require('node:fs'), path = require('node:path');
-  const source = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const source = require('./support-view-source.cjs').viewSource();
   assert.equal(/key\.toLowerCase\(\) === "z"/.test(source), false);
   assert.equal(source.slice(source.indexOf('async onOpen()'), source.indexOf('private installUndoScope')).includes('installUndoScope'), false, 'onOpen does not replace the scope');
   assert.match(source.slice(source.indexOf('constructor(\n    leaf: WorkspaceLeaf'), source.indexOf('async onOpen()')), /this\.installUndoScope\(\)/, 'the constructor installs the scope once');

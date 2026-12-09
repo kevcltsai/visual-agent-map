@@ -193,7 +193,7 @@ test('entry expand: proposing subtopics, creating them, quick explore and chat e
   let outlineCalls = 0;
   h.host.outlineGeneration = { generate: async () => { outlineCalls++; return { nodes: [], markdown: '' }; } };
   await assert.rejects(h.view.quickOutline(p).generate({ presetId: 'default', requirements: '', language: 'en', byContent: true }, signal()), LOCKED_NOTICE);
-  await h.view.chatExpand(p, '');
+  await h.view.chatMapActions.chatExpand(p, '');
   assert.equal(outlineCalls, 0);
   assert.equal(h.calls.length, 0);
 });
@@ -262,7 +262,7 @@ test('entry structure suggestion: suggestions touching managed topics are droppe
 
 // ---- map chat ----------------------------------------------------------------------------------------------------------
 const chatBaseline = h => ({ mdHashes: {}, topicHashes: Object.fromEntries(h.view.map.nodes.map(n => [n.id, { title: h.view.notes.get(n.id).title, parentId: n.parentId }])) });
-const applyChat = (h, action) => h.view.applyChatWrite(action, chatBaseline(h), () => true);
+const applyChat = (h, action) => h.view.chatApply.applyChatWrite(action, chatBaseline(h), () => true);
 
 test('entry map chat: every write tool on a managed card is skipped as locked and Map.md is untouched; a free card is renamed', async () => {
   const h = await harness();

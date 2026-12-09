@@ -1753,7 +1753,7 @@ export default class VisualAgentMapPlugin extends Plugin {
         checkCallback: checking => {
           const view = this.app.workspace.getActiveViewOfType(VisualAgentMapView);
           if (!view) return false;
-          if (!checking) view.toggleMapChat();
+          if (!checking) view.chatPanel.toggleMapChat();
           return true;
         }
       }),
@@ -3024,7 +3024,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     await this.saveSettings();
     // The side window of every open map shows or hides its "New conversation" button without waiting for a repaint.
     const refreshViews = (): void => {
-      for (const view of this.views()) view.refreshChatRecordsSwitch();
+      for (const view of this.views()) view.chatRecordsCtl.refreshChatRecordsSwitch();
     };
     if (on) {
       for (const writer of this.mapChatRecordWriters) writer.setEnabled(true);
@@ -3461,7 +3461,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     }
     await this.showLeaf(leaf);
     // The map drew while the tab was still being set up; the opening screen's input takes the keyboard now that it is shown.
-    view.focusChatHero();
+    view.chatPanel.focusChatHero();
     return view;
   }
   /** Maps whose new tab is being opened, by leaf: the tab's own default map must not open first (see the view's onOpen). */

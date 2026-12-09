@@ -65,7 +65,7 @@ test('bookOutline: the outline-only research rule is in the prompt only under bo
 });
 
 test('bookOutline: the view skips research_standard under it with a reason line, and sends the flag', () => {
-  const view = read('experiences/visual-map/view.ts');
+  const view = require('./support-view-source.cjs').viewSource();
   assert.match(view, /case "research_standard": \{\s*(\/\/[^\n]*\s*)?if \(this\.chat\?\.bookOutline\) return skipped\("ui\.map_chat_skip_book_outline"\);/);
   assert.match(view, /chat\.bookOutline \? \{ bookOutline: true \}/);
   for (const lang of ['zh-TW', 'zh-CN', 'en']) assert.match(read(`i18n/${lang}.ts`), /"ui\.map_chat_skip_book_outline":/);
@@ -96,7 +96,7 @@ test('refusal reason: the three texts say how to fix it in every language', () =
 });
 
 test('refusal reason: the host returns a reason code', () => {
-  const view = read('experiences/visual-map/view.ts');
+  const view = require('./support-view-source.cjs').viewSource();
   const at = view.indexOf('bookReady: () => {');
   const body = view.slice(at, at + 900);
   for (const code of ['reason: "root"', 'reason: "empty"', 'reason: "exists"', 'ok: true']) assert.ok(body.includes(code), code);

@@ -252,7 +252,7 @@ test('view: the ranking request carries the chat\'s own language, the one the ch
     await h.view.findPastCards(MESSAGE, live(), want);
     assert.equal(ai.calls.sent[0].contentLanguage, want, text);
   }
-  const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const view = require('./support-view-source.cjs').viewSource();
   assert.match(view, /findPastCards\(message, signal, chatLanguage\)/, 'the send passes the language it computed');
   assert.match(view, /contentLanguage: chatLanguage,/, 'and the chat request uses that same value');
 });
@@ -348,10 +348,10 @@ test('view: a found card is read again at send time, marked foundByAi, and sent 
   assert.equal(h.notices.length, 0, 'building the request tells nothing yet');
   const context = {};
   h.view.chatFound.set(context, h.view.foundSent);
-  h.view.markChatTurn({}, { context });
+  h.view.chatSend.markChatTurn({}, { context });
   assert.equal(h.notices.length, 1, 'the request went through: now the user is told');
   assert.match(h.notices[0], /AI found 1/);
-  h.view.markChatTurn({}, { context });
+  h.view.chatSend.markChatTurn({}, { context });
   assert.equal(h.notices.length, 1, 'told once');
   const lost = {};
   h.view.chatFound.set(lost, h.view.foundSent);
@@ -380,7 +380,7 @@ test('view: a long text is sent as an excerpt only, and the notice says it was c
   const context = {}; h.view.chatFound.set(context, h.view.foundSent);
   const lines = []; h.view.markFoundRecorded({ event: (kind, extra) => lines.push(extra.reason) }, { context });
   same(lines, ['cut'], 'the record line (written when the turn starts) says it was cut');
-  h.view.markChatTurn({}, { context });
+  h.view.chatSend.markChatTurn({}, { context });
   assert.match(h.notices[0], /cut down/);
 });
 
@@ -415,7 +415,7 @@ test('view: a note locked for the AI is never found, never sent and never in the
 
 test('view: a card the user added is not found again; a stopped send finds nothing and does not wait for the index; no index means no find', async () => {
   const h = await harness();
-  h.view.addCrossMapCardToChat({ mapId: 'map-other', mapPath: OTHER, nodeId: h.ids.original, title: 'Pricing tiers' });
+  h.view.chatMapActions.addCrossMapCardToChat({ mapId: 'map-other', mapPath: OTHER, nodeId: h.ids.original, title: 'Pricing tiers' });
   same(await h.view.findPastCards(MESSAGE, live()), [], 'already added by the user');
   const slow = await harness();
   slow.plugin.knowledgeIndex = { get: () => new Promise(() => {}) };

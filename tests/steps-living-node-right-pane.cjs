@@ -21,13 +21,13 @@ class Setting { setName() { return this; } setDesc() { return this; } addButton(
 
 // Obsidian's views, as far as the pane uses them: a view is shown only while its leaf is the right dock's active tab.
 class ItemView {
-  constructor(leaf) { this.leaf = leaf; this.app = leaf.app; this.containerEl = { isShown: () => leaf.shown(), toggleClass() {}, getBoundingClientRect: () => ({ top: 0 }) }; this.contentEl = element('div'); }
+  constructor(leaf) { this.leaf = leaf; this.app = leaf.app; this.containerEl = { isShown: () => leaf.shown(), toggleClass() {}, setCssProps() {}, getBoundingClientRect: () => ({ top: 0 }) }; this.contentEl = element('div'); }
   registerEvent() {}
   getState() { return {}; }
   async setState() {}
 }
 class MarkdownView {
-  constructor(leaf) { this.leaf = leaf; this.app = leaf.app; this.file = null; this.containerEl = { isShown: () => leaf.shown(), toggleClass() {}, getBoundingClientRect: () => ({ top: 0 }) }; }
+  constructor(leaf) { this.leaf = leaf; this.app = leaf.app; this.file = null; this.containerEl = { isShown: () => leaf.shown(), toggleClass() {}, setCssProps() {}, getBoundingClientRect: () => ({ top: 0 }) }; }
   addAction() { return { remove() {} }; }
   getViewType() { return 'markdown'; }
   getState() { return this.file ? { file: this.file.path } : {}; }

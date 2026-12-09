@@ -514,9 +514,11 @@ test('setup window is a side panel, not a cover: it sits on the canvas half away
     const parent = element('div');
     const { win } = open({ anchor: () => ({ card: rect(cardLeft, 200), area: rect(0, 1000), controls: null }) });
     win.mount(parent, false);
-    const style = prop => win.el.style.getPropertyValue?.(prop) ?? win.el.style[prop];
-    assert.equal(style(side), '12px', `card at ${cardLeft}: panel on the ${side}`);
-    assert.equal(style(other), 'auto', `card at ${cardLeft}: free on the ${other}`);
-    assert.equal(style('bottom'), 'auto', 'height follows the content');
+    assert.equal(win.el.hasClass('is-left'), side === 'left', `card at ${cardLeft}: panel on the ${side}`);
   }
+  // The placement itself is plain CSS (Obsidian scan: no static inline styles): 12px from the side away from the card,
+  // free on the other side, and never pinned to the bottom so the height follows the content.
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'styles.css'), 'utf8');
+  assert.match(css, /\.vam-ai-card-pop \{[^}]*top: 12px; bottom: auto; left: auto; right: 12px;/);
+  assert.match(css, /\.vam-ai-card-pop\.is-left \{ left: 12px; right: auto; \}/);
 });

@@ -5,6 +5,8 @@
 import { sideFromOffset } from "../../layouts/balanced";
 import { layoutOf } from "../../map-layout";
 import { withTextParents, type MapNode } from "../../map-graph";
+import type { MapDocument } from "../../map-model";
+import { treeTextNodes } from "./canvas-items";
 
 export interface ReadingOrderOptions {
   /** Primary sibling axis: "y" for right/left reading (default), "x" for down/up. */
@@ -98,6 +100,30 @@ export function readingOrder(topics: readonly MapNode[], opts: ReadingOrderOptio
   const cut = nodes.filter((node, index) => position.get(node.id) === index && !reachable.has(node.id));
   for (const node of cut.sort(byPosition)) order.push(node.id);
   return order;
+}
+
+/** Reading order of the cards and attached text actually rendered in the map's presentation. */
+export function visiblePresentationOrder(
+  map: MapDocument,
+  shown: ReadonlySet<string>,
+  shownText: ReadonlySet<string>
+): string[] {
+  const direction = layoutOf(map).direction;
+  return readingOrder(
+    map.nodes.filter(node => shown.has(node.id)),
+    {
+      siblingAxis: ["down", "up"].includes(direction) ? "x" : "y",
+      balanced: direction === "balanced",
+      textNodes: treeTextNodes(
+        map.canvasItems ?? [],
+        map.nodes.map(node => node.id)
+      ).attached.flatMap(text =>
+        text.parentId !== undefined && shown.has(text.parentId) && shownText.has(text.id)
+          ? [{ id: text.id, parentId: text.parentId, x: text.x, y: text.y }]
+          : []
+      )
+    }
+  );
 }
 
 /** The picture book's chapter order of a map: the reading order of every card (hidden ones too), the way the map's layout shows it. */

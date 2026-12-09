@@ -30049,10 +30049,16 @@ export class VisualAgentMapView extends ItemView {
     return chatActionLabel(
       {
         nodeCount: this.map?.nodes.length ?? 0,
-        titleOf: id =>
-          this.notes.get(id)?.title ?? this.map?.nodes.find(node => node.id === id)?.path ?? this.knowledgeRefLabel(id),
-        anchorNoteOf: (imageId, anchorId) =>
-          findAnnotatedImage(this.map?.canvasItems ?? [], imageId)?.anchors.find(anchor => anchor.id === anchorId)?.note,
+        titleOf: id => {
+          const noteTitle = this.notes.get(id)?.title;
+          if (noteTitle !== undefined && noteTitle !== null) return noteTitle;
+          const node = this.map?.nodes.find(node => node.id === id);
+          return node?.path ?? this.knowledgeRefLabel(id);
+        },
+        anchorNoteOf: (imageId, anchorId) => {
+          const image = findAnnotatedImage(this.map?.canvasItems ?? [], imageId);
+          return image?.anchors.find(anchor => anchor.id === anchorId)?.note;
+        },
         modelOf: id => this.notes.get(id)?.model,
         currentModelId: () => this.currentModelId(),
         modelLabel: model => this.plugin.modelLabel(model),

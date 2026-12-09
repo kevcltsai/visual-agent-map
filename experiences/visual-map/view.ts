@@ -393,7 +393,7 @@ import {
   orderSiblings,
   shiftSibling,
   type LayoutKind,
-  type LayoutSpacing,
+  type LayoutSpacing
 } from "../../map-layout";
 import { pushAffected } from "../../layouts/push";
 import {

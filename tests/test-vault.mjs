@@ -11,7 +11,6 @@ import { canonicalVault, restorePreviousInstall, prepareTestVault, updateCurrent
 import { fetchDepsTable, refreshDepsTable } from '../scripts/test-affected.mjs';
 import { typecheckArgs } from '../scripts/build-product.mjs';
 import { viewerCacheEnabled, viewerInputs, viewerCacheKey, viewerCacheHit, readViewerCache, saveViewerCache } from '../scripts/viewer-cache.mjs';
-import { generatedConflictPlan } from '../scripts/resolve-generated-conflicts.mjs';
 import { matchingEvidence, recordDevEvent } from '../scripts/dev-metrics.mjs';
 import { ownerRunningWork, probeRunningWork, profileRunning, recordBusyReasons, runningWorkExpression, waitOwnerIdle } from '../scripts/owner-idle.mjs';
 import { policyAction, applyPolicy, policyExpression, parseFrontApp } from '../scripts/keep-background.mjs';
@@ -627,7 +626,7 @@ test('--owner-idle-confirmed only goes with --update-current; --which-installed 
   assert.match(whichInstalled(vault), /commit: unknown \(main\.js changed after the recorded install\)/);
 });
 
-test('session prep reuses full CI only for the exact clean pushed commit (main or a feature branch) with matching artifacts', t => {
+test('session prep reuses full CI only for the exact clean pushed commit (main or a feature branch)', t => {
   const { folder } = environment(t);
   const { main: checkout } = repoWithWorktree(folder);
   const git = (...args) => execFileSync('git', args, { cwd: checkout, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
@@ -705,15 +704,6 @@ test('build uses the native incremental compiler only locally and clean builds r
     assert.ok(args.includes('-noEmit') && args.includes('-skipLibCheck'));
     assert.ok(!args.includes('--incremental'));
   }
-});
-
-test('generated conflict recovery refuses source conflicts and unrelated unstaged work', () => {
-  const files = ['main.js', 'experiences/sharing/viewer-bundle.generated.ts'];
-  assert.deepEqual(generatedConflictPlan(files, files, []), files);
-  assert.throws(() => generatedConflictPlan([], [], []), /source conflict/);
-  assert.throws(() => generatedConflictPlan(['main.ts', ...files], files, []), /source conflict/);
-  assert.throws(() => generatedConflictPlan(files, ['main.ts'], []), /unstaged/);
-  assert.throws(() => generatedConflictPlan(files, files, ['new.ts']), /unstaged/);
 });
 
 test('development telemetry stores only allowlisted fields and evidence matches the exact candidate', t => {

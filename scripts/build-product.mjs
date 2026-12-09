@@ -19,5 +19,6 @@ export function buildProduct(env = process.env) {
   run("build-viewer", ["scripts/build-viewer.mjs"]);
   run("typecheck", args);
   run("bundle", ["esbuild.config.mjs", "production"]);
+  env.VAM_BUNDLE_BUILT = "1";
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) buildProduct();

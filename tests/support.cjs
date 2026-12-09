@@ -20,6 +20,10 @@ const { buildSync, recordCachedEntry } = require('./build.cjs');
 // Obsidian's own YAML options, so frontmatter in tests round-trips like the real app (not a one-line-per-key stub).
 const YAML = require('yaml');
 const root = path.resolve(__dirname, '..');
+// main.js and the viewer bundle are build outputs, not committed. test:unit / test:integration make them; a bare
+// `node --test <file>` on a fresh checkout needs `node scripts/build-bundle.mjs` first (this helper starts no process).
+const missingBuild = ['main.js', 'experiences/sharing/viewer-bundle.generated.ts'].filter(file => !fs.existsSync(path.join(root, file)));
+if (missingBuild.length) throw new Error(`${missingBuild.join(' and ')} not built: run node scripts/build-bundle.mjs (or npm run build) first.`);
 function load(entry, overrides = {}, windowValues = {}, buildOptions = {}) {
   if (overrides.obsidian && !overrides.obsidian.Component) overrides = { ...overrides, obsidian: { ...overrides.obsidian, Component: class {} } };
   if (overrides.obsidian && !overrides.obsidian.addIcon) overrides = { ...overrides, obsidian: { ...overrides.obsidian, addIcon() {} } };

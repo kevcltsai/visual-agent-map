@@ -6,7 +6,6 @@
   "scripts": {
     "dev": "node esbuild.config.mjs",
     "build": "node scripts/build-product.mjs",
-    "build:resolve-generated": "node scripts/resolve-generated-conflicts.mjs",
     "dev:evidence": "node scripts/dev-metrics.mjs --evidence",
     "check:artifacts": "node scripts/check-artifacts.mjs",
     "release:source": "node scripts/prepare-release-source.mjs",
@@ -28,9 +27,9 @@
     "format": "prettier --write \"**/*.ts\"",
     "format:check": "prettier --check --cache --cache-strategy content \"**/*.ts\"",
     "check:scan": "node scripts/check-scan.mjs",
-    "verify": "npm run lint && npm run format:check && npm run check:i18n && npm test && git diff --exit-code -- main.js experiences/sharing/viewer-bundle.generated.ts && npm run check:artifacts",
-    "verify:push": "npm run lint && node scripts/check-workflows.mjs && npm run format:check && npm run check:i18n && npm run build && git diff --exit-code -- main.js experiences/sharing/viewer-bundle.generated.ts && npm run check:artifacts",
-    "verify:fast": "npm run lint && npm run format:check && npm run check:i18n && npm run test:unit && git diff --exit-code -- main.js experiences/sharing/viewer-bundle.generated.ts && npm run check:artifacts"
+    "verify": "npm run lint && npm run format:check && npm run check:i18n && npm test && npm run check:artifacts",
+    "verify:push": "npm run lint && node scripts/check-workflows.mjs && npm run format:check && npm run check:i18n && npm run build && npm run check:artifacts",
+    "verify:fast": "npm run lint && npm run format:check && npm run check:i18n && npm run test:unit && npm run check:artifacts"
   },
   "devDependencies": {
     "@codemirror/state": "6.5.0",

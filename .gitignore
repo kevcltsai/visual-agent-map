@@ -5,3 +5,7 @@ RELEASE-CHECKLIST*.md
 /spec/
 .impeccable/
 /test-deps.json
+
+# Build outputs, made from source by `npm run build` (tests: scripts/build-bundle.mjs); release.yml builds and attests the release copy.
+main.js
+experiences/sharing/viewer-bundle.generated.ts

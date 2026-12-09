@@ -148,6 +148,22 @@ test('map push hints tolerate an unpainted view and return no phantom measuremen
   assert.equal(hints.decorations.length, 0);
 });
 
+test('visible presentation order uses the drawn card and text membership', () => {
+  const { visiblePresentationOrder } = load('experiences/visual-map/presentation-order.ts');
+  const map = {
+    layout: { direction: 'right' },
+    nodes: [
+      { id: 'root', parentId: null, x: 0, y: 0 },
+      { id: 'a', parentId: 'root', x: 100, y: 10 },
+      { id: 'b', parentId: 'root', x: 100, y: 20 }
+    ],
+    canvasItems: []
+  };
+  assert.deepEqual(Array.from(visiblePresentationOrder(map, new Set(['root', 'b']), new Set())), ['root', 'b']);
+  assert.deepEqual(Array.from(visiblePresentationOrder(map, new Set(['root', 'a', 'b']), new Set())), ['root', 'a', 'b']);
+  assert.deepEqual(Array.from(visiblePresentationOrder(map, new Set(), new Set())), []);
+});
+
 test('visual map composition root delegates extracted document and layout helpers', () => {
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
   assert.match(source, /from ["']\.\/map-document-mutations["']/);

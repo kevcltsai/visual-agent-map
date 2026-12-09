@@ -8470,36 +8470,27 @@ export class VisualAgentMapView extends ItemView {
     cards: PendingCard[] = []
   ): Promise<{ before: MapDocument; after: MapDocument } | null> {
     if (!this.map) return null;
-    const staging = this.session.staging;
-    if (staging?.on && !attachment && !authorize) {
-      const map = this.map;
-      // Another map is open now: the staged cards stay out of it (the flush fails the batch).
-      if (staging.base && (this.path !== staging.path || map.id !== staging.mapId)) throw new Error("changed-target");
-      const snapshot = clone(map);
-      if (!staging.base) {
-        staging.base = snapshot;
-        staging.path = this.path;
-        staging.mapId = snapshot.id;
-        staging.historyAt = this.history.groupSize;
-      }
-      const graph = (doc: MapDocument): string =>
-        JSON.stringify(doc.nodes.map(node => [node.id, node.path, node.parentId]).sort());
-      try {
-        change(map, () => {
-          throw new Error("no attachment in a staged change");
-        });
-        this.pruneSummariesIn(map);
-      } catch (error) {
-        this.adoptSavedMap(snapshot);
-        this.render();
-        throw error;
-      }
-      if (graph(snapshot) !== graph(map)) this.livingGraph = undefined;
-      staging.created.push(...created);
-      staging.cards.push(...cards);
-      this.render();
-      return null;
-    }
+    // A long chat reply stages its card writes in memory (session.staging); the lot is written as one transaction at its end.
+    const staged =
+      !attachment &&
+      !authorize &&
+      this.session.stage(
+        map =>
+          change(map, () => {
+            throw new Error("no attachment in a staged change");
+          }),
+        { created, cards },
+        {
+          tidy: map => this.pruneSummariesIn(map),
+          restore: snapshot => {
+            this.adoptSavedMap(snapshot);
+            this.render();
+          },
+          structureChanged: () => (this.livingGraph = undefined),
+          changed: () => this.render()
+        }
+      );
+    if (staged) return null;
     const tx = this.beginMapTransaction();
     const parkFolder = this.plugin.repo.topicFolder(this.path, "Unassigned");
     for (const path of created) tx.create(path, parkFolder, this.map.id);

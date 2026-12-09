@@ -1,6 +1,6 @@
-import { History, type MapDocument } from "../../../map-model";
+import { clone, History, type MapDocument } from "../../../map-model";
 import type { Note, Repository } from "../../../repository";
-import type { StagedEdit } from "./staged-edit";
+import type { PendingCard, StagedEdit } from "./staged-edit";
 
 /** One undo step of the map view: both directions run inside a map write (with the write's scoped repository, if any). */
 export interface Action {
@@ -38,6 +38,43 @@ export class MapSession {
   get guarded(): boolean {
     return this.writeGuards.size > 0;
   }
+  /**
+   * While a staged edit is on, applies `change` to the open map in memory only and records what it made; false when no staged
+   * edit takes it (the caller writes through a map transaction). The first staged change remembers the map, its file and the
+   * history position the edit goes back to. A change after another map was opened throws "changed-target" (the closing write
+   * then fails the edit); a change that throws puts the map back as it was before it.
+   */
+  stage(
+    change: (map: MapDocument) => void,
+    made: { created: string[]; cards: PendingCard[] },
+    hooks: StageHooks
+  ): boolean {
+    const staging = this.staging,
+      map = this.map;
+    if (!staging?.on || !map) return false;
+    if (staging.base && (this.path !== staging.path || map.id !== staging.mapId)) throw new Error("changed-target");
+    const snapshot = clone(map);
+    if (!staging.base) {
+      staging.base = snapshot;
+      staging.path = this.path;
+      staging.mapId = snapshot.id;
+      staging.historyAt = this.history.groupSize;
+    }
+    const graph = (doc: MapDocument): string =>
+      JSON.stringify(doc.nodes.map(node => [node.id, node.path, node.parentId]).sort());
+    try {
+      change(map);
+      hooks.tidy(map);
+    } catch (error) {
+      hooks.restore(snapshot);
+      throw error;
+    }
+    if (graph(snapshot) !== graph(map)) hooks.structureChanged();
+    staging.created.push(...made.created);
+    staging.cards.push(...made.cards);
+    hooks.changed();
+    return true;
+  }
   /** `map` is now open at `path` (its notes load separately, through hydrate). */
   open(path: string, map: MapDocument): void {
     this.path = path;
@@ -60,4 +97,16 @@ export class MapSession {
     this.map = null;
     this.path = "";
   }
+}
+
+/** What a staged change asks of the features that own derived state (the view supplies them). */
+export interface StageHooks {
+  /** Removes what the change left dangling (summary brackets of removed cards). */
+  tidy(map: MapDocument): void;
+  /** The change threw: the map goes back to `snapshot` (in place) and is repainted. */
+  restore(snapshot: MapDocument): void;
+  /** Cards were added, removed or moved: graph-derived state is stale. */
+  structureChanged(): void;
+  /** The map changed in memory: repaint. */
+  changed(): void;
 }

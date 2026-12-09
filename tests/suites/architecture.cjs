@@ -188,6 +188,37 @@ test('map push hints measure cover overflow and summary padding in canvas units'
   }]);
 });
 
+test('map push hints exclude detached summary members from collision padding', () => {
+  const { pushHintsFor } = load('experiences/visual-map/map-push-hints.ts');
+  const rect = (left, top, right, bottom) => ({
+    left, top, right, bottom, width: right - left, height: bottom - top
+  });
+  const connected = { isConnected: true, getBoundingClientRect: () => rect(100, 100, 200, 200) };
+  const detached = {
+    isConnected: false,
+    getBoundingClientRect: () => {
+      throw new Error('detached cards must not be measured');
+    }
+  };
+  const bracket = {
+    isConnected: true,
+    children: [{ getBoundingClientRect: () => rect(90, 90, 210, 210) }]
+  };
+  const hints = pushHintsFor(
+    {
+      nodes: [{ id: 'a' }, { id: 'b' }],
+      viewport: { x: 0, y: 0, zoom: 2 },
+      canvasItems: [{ kind: 'summary', id: 's', members: ['a', 'b'] }]
+    },
+    new Map([['a', connected], ['b', detached]]),
+    new Map([['s', bracket]])
+  );
+  assert.deepEqual(JSON.parse(JSON.stringify(hints.decorations)), [{
+    members: ['a', 'b'],
+    pad: { l: 5, t: 5, r: 5, b: 5 }
+  }]);
+});
+
 test('map push hints measure each rendered card at most once per layout pass', () => {
   const { pushHintsFor } = load('experiences/visual-map/map-push-hints.ts');
   let measurements = 0;

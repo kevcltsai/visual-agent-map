@@ -24,6 +24,7 @@ export function recordDevEvent(stage, durationMs, outcome, details = {}, { env =
     if (/^\d+$/.test(details.runId || "")) row.runId = String(details.runId);
     if (["full", "files", "none"].includes(details.mode)) row.mode = details.mode;
     if (typeof details.isolatedSuites === "boolean") row.isolatedSuites = details.isolatedSuites;
+    if (["no-changes", "infra-package", "infra-script", "infra-tests", "infra-other", "deps-missing", "deps-stale", "not-in-table", "selector-error", "other"].includes(details.fullReason)) row.fullReason = details.fullReason;
     if (["preview-unverified", "local-affected", "ci-full", "local-full"].includes(details.kind)) row.kind = details.kind;
     // Failing test parts (repo-relative file names) so repeated failures can be told apart from flaky ones.
     if (Array.isArray(details.failed)) row.failed = details.failed.map(String).filter(name => /^[\w./ :-]{1,200}$/.test(name)).slice(0, 20);

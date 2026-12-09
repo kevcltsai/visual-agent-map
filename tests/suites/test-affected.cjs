@@ -278,3 +278,17 @@ test('test-affected: the shared helper tests/support.cjs starts no child process
   const scan = scanTestFile(root, 'tests/support.cjs');
   assert.deepEqual(scan.reasons.filter(reason => /^spawns/.test(reason)), [], 'move process helpers to a separate tests/support-*.cjs that only the suites needing them require');
 });
+
+test('a fall back to the full suite is logged by kind, never as free text', async () => {
+  const { fullReasonKind } = await import('../../scripts/test-affected.mjs');
+  assert.equal(fullReasonKind('package-lock.json changes what every test runs on'), 'infra-package');
+  assert.equal(fullReasonKind('scripts/build-viewer.mjs changes what every test runs on'), 'infra-script');
+  assert.equal(fullReasonKind('tests/support.cjs changes what every test runs on'), 'infra-tests');
+  assert.equal(fullReasonKind('esbuild.config.mjs changes what every test runs on'), 'infra-other');
+  assert.equal(fullReasonKind('dependency table test-deps.json is missing or unreadable'), 'deps-missing');
+  assert.equal(fullReasonKind('dependency table commit 0123abcd is not an ancestor of the base'), 'deps-stale');
+  assert.equal(fullReasonKind('core/new-thing.ts is not in the dependency table'), 'not-in-table');
+  assert.equal(fullReasonKind('test-affected failed: boom'), 'selector-error');
+  assert.equal(fullReasonKind('no changed files'), 'no-changes');
+  assert.equal(fullReasonKind('anything else'), 'other');
+});

@@ -246,6 +246,16 @@ export function parseDeps(text) {
 
 // ---------- selection ----------
 const full = reason => ({ mode: "full", files: [], reasons: [reason] });
+// Why a run fell back to the full suite, as a fixed kind (dev-events keeps no free text): measured before any selector change.
+export function fullReasonKind(reason = "") {
+  if (reason === "no changed files") return "no-changes";
+  if (/changes what every test runs on$/.test(reason)) return /^package(-lock)?\.json /.test(reason) ? "infra-package" : /^scripts\//.test(reason) ? "infra-script" : /^tests\//.test(reason) ? "infra-tests" : "infra-other";
+  if (/dependency table test-deps\.json is missing/.test(reason)) return "deps-missing";
+  if (/is not an ancestor of the base$/.test(reason)) return "deps-stale";
+  if (/is not in the dependency table$/.test(reason)) return "not-in-table";
+  if (/^test-affected failed/.test(reason)) return "selector-error";
+  return "other";
+}
 
 /**
  * changed: repo-relative paths. deps: parsed table or null. testFiles: tests that exist now.
@@ -466,7 +476,7 @@ async function main(argv) {
   } finally {
     const after = before ? timedSync("candidate-evidence", () => candidateEvidence(root)) : null;
     const identity = before && after?.fingerprint === before.fingerprint ? before : {};
-    recordDevEvent("affected-verification", performance.now() - started, outcome, { ...identity, mode: result.mode, isolatedSuites: !!result.isolatedSuites });
+    recordDevEvent("affected-verification", performance.now() - started, outcome, { ...identity, mode: result.mode, isolatedSuites: !!result.isolatedSuites, fullReason: result.mode === "full" ? fullReasonKind(result.reasons?.[0]) : undefined });
   }
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main(process.argv.slice(2));

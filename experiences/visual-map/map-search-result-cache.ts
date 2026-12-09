@@ -2,7 +2,6 @@ import { layoutOf } from "../../map-layout";
 import { supersededAimNodeIds, type MapDocument } from "../../map-model";
 import type { Note } from "../../repository";
 import { searchMap, type MapSearchResult } from "./map-search-bar";
-import { mapSignature } from "./layout-preview";
 
 /**
  * Memoizes a map's current search result. Search results are reused while the query,
@@ -12,8 +11,12 @@ export class MapSearchResultCache {
   private memo: {
     query: string;
     signature: string;
-    notes: (Note | undefined)[];
-    content: string[];
+    notes: {
+      note: Note | undefined;
+      title: string | undefined;
+      summary: string | undefined;
+      detail: string | undefined;
+    }[];
     result: MapSearchResult;
   } | null = null;
 
@@ -22,24 +25,36 @@ export class MapSearchResultCache {
   get(map: MapDocument | null, notes: ReadonlyMap<string, Note>, query: string): MapSearchResult | null {
     if (!map) return null;
     const direction = layoutOf(map).direction;
-    const signature = `${direction}|${mapSignature(map)}`;
+    const skip = supersededAimNodeIds(map);
+    // Only the inputs to search order and filtering belong in this signature.
+    // Canvas decorations and card sizes do not affect matching or traversal.
+    const signature = JSON.stringify([
+      direction,
+      map.nodes.map(node => [node.id, node.parentId, node.x, node.y]),
+      [...skip]
+    ]);
     const loadedNotes = map.nodes.map(node => notes.get(node.id));
-    // Repository updates may mutate a Note in place without changing its identity.
-    // Capture searchable fields as a snapshot so such edits invalidate the result.
-    const content = loadedNotes.map(note => (note ? JSON.stringify([note.title, note.summary, note.detail]) : ""));
     const memo = this.memo;
     if (
       memo &&
       memo.query === query &&
       memo.signature === signature &&
       memo.notes.length === loadedNotes.length &&
-      memo.notes.every((note, index) => note === loadedNotes[index] && memo.content[index] === content[index])
+      memo.notes.every((snapshot, index) => {
+        const note = loadedNotes[index];
+        return (
+          snapshot.note === note &&
+          snapshot.title === note?.title &&
+          snapshot.summary === note?.summary &&
+          snapshot.detail === note?.detail
+        );
+      })
     )
       return memo.result;
 
     const result = searchMap(
       map.nodes,
-      supersededAimNodeIds(map),
+      skip,
       id => {
         const note = notes.get(id);
         return { title: note?.title ?? "", body: this.bodyOf(note) };
@@ -48,7 +63,17 @@ export class MapSearchResultCache {
       ["down", "up"].includes(direction) ? "x" : "y",
       direction === "balanced"
     );
-    this.memo = { query, signature, notes: loadedNotes, content, result };
+    this.memo = {
+      query,
+      signature,
+      notes: loadedNotes.map(note => ({
+        note,
+        title: note?.title,
+        summary: note?.summary,
+        detail: note?.detail
+      })),
+      result
+    };
     return result;
   }
 

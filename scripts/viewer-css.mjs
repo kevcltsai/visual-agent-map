@@ -1,5 +1,5 @@
 // Picks the rules the share viewer needs out of styles.css, verbatim, so the cards, canvas and side panel of a shared
-// map come from the same rules as the plugin. Used by build-viewer.mjs and by tests/suites/sharing-viewer.cjs.
+// map come from the same rules as the plugin. Used by build-viewer.mjs and by tests/support-sharing-viewer.cjs.
 
 /** The first class of a selector must start with one of these (a `.theme-dark ` prefix is allowed). */
 export const ALLOW_PREFIXES = [

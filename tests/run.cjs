@@ -41,6 +41,8 @@ const suites = [
   'research-progress.cjs',
   'sharing.cjs',
   'sharing-viewer.cjs',
+  'sharing-viewer-2.cjs',
+  'sharing-viewer-3.cjs',
   'map-view-color.cjs',
   'mermaid-color.cjs',
   'sharing-export.cjs',
@@ -66,7 +68,7 @@ assert.deepEqual(fs.readdirSync(directory).filter(file => file.endsWith('.cjs'))
 // Unit seconds are each suite run alone (2026-11-26, Apple M1): its headless-Chrome suites used to land on one shard under the integration weights.
 const shard = process.argv.find(value => value.startsWith('--shard='))?.split('=')[1];
 const layerWeights = {
-  unit: { 'sharing-viewer.cjs': 51, 'heavy-lock.cjs': 20, 'map-chat.cjs': 13, 'test-affected.cjs': 5, 'map-view-color.cjs': 4, 'i18n.cjs': 3 },
+  unit: { 'sharing-viewer.cjs': 17, 'sharing-viewer-2.cjs': 17, 'sharing-viewer-3.cjs': 17, 'heavy-lock.cjs': 20, 'map-chat.cjs': 13, 'test-affected.cjs': 5, 'map-view-color.cjs': 4, 'i18n.cjs': 3 },
   integration: { 'map-chat.cjs': 60, 'expansion-and-synthesis.cjs': 16, 'map-ai-dialog.cjs': 11, 'notes-repository.cjs': 11, 'visual-map-view.cjs': 9, 'outline-import.cjs': 6, 'reframing.cjs': 5, 'map-structure.cjs': 5 }
 };
 const weights = layerWeights[process.argv.find(value => value.startsWith('--layer='))?.split('=')[1]] ?? layerWeights.integration;

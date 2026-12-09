@@ -1,5 +1,6 @@
 import { History, type MapDocument } from "../../../map-model";
 import type { Note, Repository } from "../../../repository";
+import type { StagedEdit } from "./staged-edit";
 
 /** One undo step of the map view: both directions run inside a map write (with the write's scoped repository, if any). */
 export interface Action {
@@ -18,6 +19,8 @@ export class MapSession {
   path = "";
   notes = new Map<string, Note>();
   history = new History<Action>();
+  /** An edit staged in memory (a long chat reply), written to Map.md as one transaction when it ends; null when none. */
+  staging: StagedEdit | null = null;
   /** `map` is now open at `path` (its notes load separately, through hydrate). */
   open(path: string, map: MapDocument): void {
     this.path = path;

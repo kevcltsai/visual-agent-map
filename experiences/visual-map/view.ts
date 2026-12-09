@@ -338,6 +338,7 @@ import {
 import { ChoiceModal } from "../../ui/modals/choice-modal";
 import { type DeletedMap, MapFile, type MapFileHost } from "./session/map-file";
 import { type Action, MapSession } from "./session/map-session";
+import { newStagedEdit, type PendingCard, type StagedEdit } from "./session/staged-edit";
 import { MapSwitcherModal } from "../../ui/modals/map-switcher-modal";
 import { KeyboardShortcutsModal, shortcutLabel } from "../../ui/modals/keyboard-shortcuts-modal";
 import {
@@ -939,15 +940,6 @@ const BRANCH_LABEL = {
 } as const;
 export const VIEW_TYPE = "visual-agent-map-view";
 /** What a cross-map cut adds to writeNewBranches: its own transaction, the source map's part of it, and the success step. */
-/** A card shown on the map before its note exists: the transaction that lists it makes the note (see `Transaction.createNote`). */
-interface PendingCard {
-  /** The card as shown; its path is only the one the note is expected to get. */
-  node: MapNode;
-  title: string;
-  model: string;
-  modelSource: ModelSource;
-  initial: NewNoteInitial;
-}
 interface CrossCut {
   /** Reads what must be put back byte for byte if the commit fails; runs before `begin`. */
   snapshot: () => Promise<void>;
@@ -1666,6 +1658,13 @@ export class VisualAgentMapView extends ItemView {
   private set history(value: History<Action>) {
     this.session.history = value;
   }
+  /** The staged edit of a long chat reply (session.staging), under the name tests use. */
+  get chatMapBatch(): StagedEdit | null {
+    return this.session.staging;
+  }
+  set chatMapBatch(value: StagedEdit | null) {
+    this.session.staging = value;
+  }
   private mapFileState?: MapFile;
   /** Rename, delete and restore of the open map's file (session/map-file.ts). */
   private get mapFile(): MapFile {
@@ -1829,7 +1828,7 @@ export class VisualAgentMapView extends ItemView {
       summary,
       prompt
     ) => {
-      const batch = this.chatMapBatch;
+      const batch = this.session.staging;
       return this.addNode(
         parentNode,
         suggestedTitle,
@@ -1983,25 +1982,6 @@ export class VisualAgentMapView extends ItemView {
     return (this.unsyncedPaths ??= new UnsyncedPaths());
   }
   private heldViews: VisualAgentMapView[] = [];
-  /**
-   * While a reply that adds many cards is applied, its card writes (`on`) change the map in memory only; {@link flushChatMapBatch}
-   * then writes the lot to Map.md as one map transaction. `base` is the map as it was before the first staged change.
-   */
-  private chatMapBatch: {
-    on: boolean;
-    base: MapDocument | null;
-    created: string[];
-    /** Cards shown but not yet made: their notes are written by the flush's transaction (see {@link PendingCard}). */
-    cards: PendingCard[];
-    /** Where the batch began: the map it belongs to, and the place in the reply's history group its one entry goes back to. */
-    path: string;
-    mapId: string;
-    historyAt: number;
-    /** The reply stopped waiting for the write: a commit that is still running refuses to write on (see settleStaged). */
-    abandoned: boolean;
-    /** The model each parent note settled for a card of this reply (the parent is read once per reply). */
-    models: Map<string, string>;
-  } | null = null;
   private chatBatchWriteTimeoutMs = CHAT_BATCH_WRITE_TIMEOUT_MS;
   private chatBatchTailTimeoutMs = CHAT_BATCH_TAIL_TIMEOUT_MS;
   /** The hint on an empty canvas, which follows the chat while it builds a map. */
@@ -7627,7 +7607,7 @@ export class VisualAgentMapView extends ItemView {
     rebaseMapNotePaths(this.map, rebase);
     // A reply's staged cards live on this.map; the map they started from follows the same moves, or a card another tab
     // parked in Unassigned/ meanwhile looks changed by the reply when the batch is written.
-    if (this.chatMapBatch?.base) rebaseMapNotePaths(this.chatMapBatch.base, rebase);
+    if (this.session.staging?.base) rebaseMapNotePaths(this.session.staging.base, rebase);
     if (outside) this.history.clear();
   }
   deleted(file: TFile): void {
@@ -8390,7 +8370,7 @@ export class VisualAgentMapView extends ItemView {
    * is written and the map is as it was).
    */
   private async flushChatMapBatch(): Promise<void> {
-    const batch = this.chatMapBatch;
+    const batch = this.session.staging;
     const base = batch?.base;
     if (!batch || !base) return;
     const created = batch.created;
@@ -8455,7 +8435,7 @@ export class VisualAgentMapView extends ItemView {
     const structure = (map: MapDocument): string => JSON.stringify({ ...map, viewport: null });
     // While a reply's cards are only staged, the map on screen is ahead of Map.md by design: what is on disk is compared with
     // the map the batch began from (the flush merges another write in), not with the staged cards.
-    const staged = this.chatMapBatch?.base;
+    const staged = this.session.staging?.base;
     if (structure(disk) === structure(staged ?? this.map)) return false;
     // A view whose re-read is held back by another view's reply batch (holdChatBatch) has not read the batch's own Map.md
     // writes yet: the difference is that owed read, not an outside edit. It takes the stored map now, as its synchronize
@@ -8492,7 +8472,7 @@ export class VisualAgentMapView extends ItemView {
     cards: PendingCard[] = []
   ): Promise<{ before: MapDocument; after: MapDocument } | null> {
     if (!this.map) return null;
-    const staging = this.chatMapBatch;
+    const staging = this.session.staging;
     if (staging?.on && !attachment && !authorize) {
       const map = this.map;
       // Another map is open now: the staged cards stay out of it (the flush fails the batch).
@@ -11095,7 +11075,7 @@ export class VisualAgentMapView extends ItemView {
       !map.aim &&
       map.argumentMap === undefined &&
       // A reply being staged changes the map in memory and its flush compares Map.md with its start: no picture write goes in between.
-      !this.chatMapBatch?.on &&
+      !this.session.staging?.on &&
       !this.bookLock().structure &&
       isManagedMapPath(this.plugin.settings, this.path)
     );
@@ -22253,7 +22233,7 @@ export class VisualAgentMapView extends ItemView {
     // Living card, which is configured first) is a note at once.
     const deferred = !livingConfig && !interactive;
     // A card still waiting for its note has no file to resolve from: the model comes from its nearest card that has one.
-    const waiting = new Set(this.chatMapBatch?.cards.map(card => card.node.path));
+    const waiting = new Set(this.session.staging?.cards.map(card => card.node.path));
     let modelParent = parent;
     while (modelParent && waiting.has(modelParent.path)) {
       const above: string | null = modelParent.parentId;
@@ -22262,11 +22242,11 @@ export class VisualAgentMapView extends ItemView {
     // The cards of one staged reply under the same parent settle the same model: read the parent note once for the reply.
     let model: string;
     if (!modelParent) model = this.plugin.currentModelChoice().model;
-    else if (this.chatMapBatch?.on && this.chatMapBatch.models.has(modelParent.path))
-      model = this.chatMapBatch.models.get(modelParent.path)!;
+    else if (this.session.staging?.on && this.session.staging.models.has(modelParent.path))
+      model = this.session.staging.models.get(modelParent.path)!;
     else {
       model = (await this.plugin.repo.resolveTopicModel(modelParent.path, this.map ?? undefined)).model;
-      this.chatMapBatch?.models.set(modelParent.path, model);
+      this.session.staging?.models.set(modelParent.path, model);
     }
     if (livingConfig && !livingConfig.current()) return undefined;
     if (!isManagedMapPath(this.plugin.settings, this.path)) {
@@ -30654,22 +30634,9 @@ export class VisualAgentMapView extends ItemView {
     const batched = adds === 0 || adds >= MAP_CHAT_AUTO_LAYOUT_MIN_NEW;
     // A reply that adds many cards writes them to Map.md once: the card writes (and the layout after them) are staged in
     // memory and written as one transaction before anything else writes, or at the end.
-    const stage =
-      adds > 0 && batched && !scope
-        ? {
-            on: false,
-            base: null,
-            created: [],
-            cards: [],
-            path: "",
-            mapId: "",
-            historyAt: 0,
-            abandoned: false,
-            models: new Map<string, string>()
-          }
-        : null;
+    const stage = adds > 0 && batched && !scope ? newStagedEdit() : null;
     const staged: { index: number; label: string; ids: string[] }[] = [];
-    this.chatMapBatch = stage;
+    this.session.staging = stage;
     // One write of this reply. It waits for the queue at most the batch limit; past it the reply gives up (`gaveUp`): the write
     // is dropped if it has not started, every later write of the reply fails at once, and the staged cards are taken back.
     let gaveUp = false;
@@ -30689,7 +30656,7 @@ export class VisualAgentMapView extends ItemView {
     const dropStaged = (): void => {
       if (!stage?.base) return;
       this.adoptSavedMap(stage.base);
-      for (const card of stage.cards as PendingCard[]) this.notes.delete(card.node.id);
+      for (const card of stage.cards) this.notes.delete(card.node.id);
       stage.base = null;
       stage.created = [];
       stage.cards = [];
@@ -31004,7 +30971,7 @@ export class VisualAgentMapView extends ItemView {
     } finally {
       // Whatever ended the loop (done, stopped, closed, thrown), the derived data, the held repaint and the re-read happen once.
       await settleStaged();
-      if (this.chatMapBatch === stage) this.chatMapBatch = null;
+      if (this.session.staging === stage) this.session.staging = null;
       await this.settleChatBatch(run);
       // The writes become one undo step of this view. Each was a map transaction (or a guarded file write) like a manual edit,
       // so undo checks the files instead of writing an old snapshot over them. Another view of the same map keeps no entry

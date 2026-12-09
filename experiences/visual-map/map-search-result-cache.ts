@@ -6,7 +6,7 @@ import { mapSignature } from "./layout-preview";
 
 /**
  * Memoizes a map's current search result. Search results are reused while the query,
- * map structure and loaded Note object identities remain unchanged.
+ * map structure, loaded Note identities, and searchable Note fields remain unchanged.
  */
 export class MapSearchResultCache {
   private memo: {
@@ -26,9 +26,7 @@ export class MapSearchResultCache {
     const loadedNotes = map.nodes.map(node => notes.get(node.id));
     // Repository updates may mutate a Note in place without changing its identity.
     // Capture searchable fields as a snapshot so such edits invalidate the result.
-    const content = loadedNotes.map(note =>
-      note ? JSON.stringify([note.title, note.summary, note.detail]) : ""
-    );
+    const content = loadedNotes.map(note => (note ? JSON.stringify([note.title, note.summary, note.detail]) : ""));
     const memo = this.memo;
     if (
       memo &&

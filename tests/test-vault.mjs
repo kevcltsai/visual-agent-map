@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import vm from 'node:vm';
 import { canonicalVault, restorePreviousInstall, prepareTestVault, updateCurrentTestVault, verifyTestVault, sameRepoCleanCandidate, assertContainsOriginMain, root, main, sourceFingerprint, assertSourceUnchanged, prepareObsidianProfile, ensureSessionProfile, selectObsidianRuntime, sessionVault, sessionVaultPrefix, ownerVaultPath, focusAction, whichInstalled, runHarnessCli, greenInstallRun, prepareSessionCandidate, assertSessionOwner, withSessionLock, sessionDisableExpression, reloadSessionVault, reloadPluginExpression, reloadRunningPlugin, ensureTestApp, testAppBundleId, launchArgs } from '../scripts/test-harness.mjs';
 import { fetchDepsTable, refreshDepsTable } from '../scripts/test-affected.mjs';
@@ -1080,4 +1080,32 @@ test('test Obsidian runs from a background-only copy with a mock keychain', { sk
   // stderr (V8 "AndDie" fatals) goes to the test profile; it is an `open` option, so it comes before --args.
   assert.equal(args[args.indexOf('--stderr') + 1], '/private/tmp/vam-e2e-x/.vam-app/stderr.log');
   assert.ok(args.indexOf('--stderr') < args.indexOf('--args'));
+});
+
+test('owner install queue: a queued install goes ahead only as the newest ticket, at its own commit, from a clean worktree', async () => {
+  const { writeTicket, readTicket, queuedInstallBlocked } = await import('../scripts/owner-install-queue.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'vam-queue-'));
+  try {
+    const env = { VAM_HEAVY_LOCK_DIR: dir };
+    const commit = 'a'.repeat(40);
+    const first = writeTicket({ commit, worktree: '/w', env });
+    assert.equal(readTicket(env).token, first.token);
+    const git = (head, status = '') => (...args) => (args[0] === 'rev-parse' ? `${head}\n` : status);
+    assert.equal(queuedInstallBlocked({ token: first.token, commit, ticket: readTicket(env), git: git(commit) }), null);
+    assert.match(queuedInstallBlocked({ token: first.token, commit, ticket: readTicket(env), git: git('b'.repeat(40)) }), /no longer at/);
+    assert.match(queuedInstallBlocked({ token: first.token, commit, ticket: readTicket(env), git: git(commit, ' M main.ts') }), /uncommitted/);
+    const second = writeTicket({ commit, worktree: '/w', env });
+    assert.match(queuedInstallBlocked({ token: first.token, commit, ticket: readTicket(env), git: git(commit) }), /newer install/, 'an older queued install gives up');
+    assert.equal(queuedInstallBlocked({ token: second.token, commit, ticket: readTicket(env), git: git(commit) }), null);
+    assert.match(queuedInstallBlocked({ token: second.token, commit, ticket: null, git: git(commit) }), /newer install/, 'no ticket: nothing to install');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('owner install queue: --queue is only for --update-current and never with --wait-idle; --queued only with --wait-idle', () => {
+  const run = (...args) => spawnSync(process.execPath, [join(root, 'scripts/test-harness.mjs'), ...args], { cwd: root, encoding: 'utf8', env: { ...process.env, VAM_DEV_TELEMETRY: '0' } });
+  for (const args of [['--queue'], ['--update-current', '--queue', '--wait-idle'], ['--update-current', '--queue', '--owner-idle-confirmed'], ['--update-current', `--queued=ab:${'a'.repeat(40)}`]]) {
+    const result = run(...args);
+    assert.notEqual(result.status, 0, args.join(' '));
+    assert.match(result.stderr, /--queue/, args.join(' '));
+  }
 });

@@ -9,7 +9,8 @@ import { enterHeavy, keepProfile, refuseLocalFullRun } from "./heavy-lock.mjs";
 export { focusAction };
 import { createTestVault, ensureSourceSelectionFixture } from "./create-onboarding-test-vault.mjs";
 import { applyProviderGuard, parseLive } from "./provider-guard.mjs";
-import { assertOwnerIdle, recordBusyReasons, waitOwnerIdle } from "./owner-idle.mjs";
+import { assertOwnerIdle, ownerRunningWork, recordBusyReasons, waitOwnerIdle, WAIT_IDLE_TIMEOUT_MS } from "./owner-idle.mjs";
+import { queueOwnerInstall, queuedInstallBlocked } from "./owner-install-queue.mjs";
 import { connectCdp } from "./obsidian-cdp.mjs";
 import { sourceFingerprint } from "./candidate-id.mjs";
 import { recordDevEvent, timedSync, timedAsync } from "./dev-metrics.mjs";
@@ -611,7 +612,7 @@ function assertObsidianClosed() {
 // The name "smoke" stays reserved for a session vault: the old AIM smoke profile used this vault path.
 export const smokeVault = process.platform === "darwin" ? "/private/tmp/vam-e2e-smoke" : join(tmpdir(), "vam-e2e-smoke");
 
-export const usage = `Usage: node scripts/test-harness.mjs [--ui | --prepare [--profile=normal|onboarding|reinstall] | --update-current [--wait-idle | --owner-idle-confirmed] | --session=<name> [--stop | --preview | --full] [--reload] [--profile=...] [--live=<model>] [--unguarded (onboarding vaults and vaults with no data.json yet)] | --which-installed | --help]
+export const usage = `Usage: node scripts/test-harness.mjs [--ui | --prepare [--profile=normal|onboarding|reinstall] | --update-current [--queue | --wait-idle | --owner-idle-confirmed] | --session=<name> [--stop | --preview | --full] [--reload] [--profile=...] [--live=<model>] [--unguarded (onboarding vaults and vaults with no data.json yet)] | --which-installed | --help]
   (no option)        build + unit + integration tests only
   --session=<name>   isolated vault /private/tmp/vam-e2e-<name>, background Obsidian driven over CDP (see scripts/obsidian-cdp.mjs, scripts/run-scenario.mjs)
   --preview          session only: build and install for inspection; verification NOT RUN, not acceptance
@@ -628,7 +629,7 @@ export function main(args = process.argv.slice(2)) {
     if (args.length !== 1) throw new Error("--which-installed takes no other options.");
     return process.stdout.write(`${whichInstalled()}\n`);
   }
-  for (const arg of args) if (!["--ui", "--prepare", "--update-current", "--owner-idle-confirmed", "--wait-idle"].includes(arg) && !/^--profile=(normal|onboarding|reinstall)$/.test(arg) && !arg.startsWith("--live=") && arg !== "--unguarded") throw new Error(`Unknown argument: ${arg}`);
+  for (const arg of args) if (!["--ui", "--prepare", "--update-current", "--owner-idle-confirmed", "--wait-idle", "--queue"].includes(arg) && !/^--queued=[0-9a-f]+:[0-9a-f]{40}$/.test(arg) && !/^--profile=(normal|onboarding|reinstall)$/.test(arg) && !arg.startsWith("--live=") && arg !== "--unguarded") throw new Error(`Unknown argument: ${arg}`);
   const ui = args.includes("--ui"), prepare = ui || args.includes("--prepare");
   const update = args.includes("--update-current");
   if (update && prepare) throw new Error("--update-current cannot be combined with reset/prepare options.");
@@ -636,6 +637,10 @@ export function main(args = process.argv.slice(2)) {
   if (ownerIdleConfirmed && !update) throw new Error("--owner-idle-confirmed applies only to --update-current.");
   const waitIdle = args.includes("--wait-idle");
   if (waitIdle && (!update || ownerIdleConfirmed)) throw new Error("--wait-idle applies only to --update-current without --owner-idle-confirmed.");
+  const queue = args.includes("--queue");
+  if (queue && (!update || ownerIdleConfirmed || waitIdle)) throw new Error("--queue applies only to --update-current, without --wait-idle or --owner-idle-confirmed.");
+  const queued = args.find(arg => arg.startsWith("--queued="))?.slice("--queued=".length).split(":");
+  if (queued && !waitIdle) throw new Error("--queued is set only by the detached install that --queue starts.");
   if (args.some(arg => arg.startsWith("--live=") || arg === "--unguarded")) throw new Error("--live and --unguarded apply only to --session: --prepare, --ui and --update-current handle the owner's testing vault, which is never guarded and never touched by the guard.");
   if (args.some(arg => arg.startsWith("--profile=")) && !prepare) throw new Error("Profile requires --prepare or --ui.");
   for (const name of ["VAM_TEST_TARGET_VERSION", "VAM_TEST_VAULT_PARENT", "VAM_TEST_ARTIFACT_DIR", "VAM_TEST_WORKSPACE_ROOT"]) if (process.env[name]) throw new Error(`${name} is retired in the current-branch harness; unset it to avoid testing a stale target.`);
@@ -643,9 +648,26 @@ export function main(args = process.argv.slice(2)) {
   if (update) {
     assertContainsOriginMain();
     // Checked before the build so a busy owner is not kept waiting, and again right before the files are replaced.
+    if (queue && ownerRunningWork(canonicalVault).length) {
+      // The owner is busy: the same install waits for idle in a detached process, and this run ends at once.
+      const result = queueOwnerInstall({ root });
+      recordDevEvent("owner-install-queued", 0, "ok", { commit: result.commit });
+      process.stdout.write(`${JSON.stringify(result, null, 2)}\nAI work is running in the owner's Obsidian: the install is queued and lands when it is idle (log above).\n`);
+      return;
+    }
     if (ownerIdleConfirmed) process.stdout.write("--owner-idle-confirmed: skipping the owner-idle check (only after the owner said 「可以裝」).\n");
-    else if (waitIdle) waitOwnerIdle(canonicalVault, { sleep: ms => spawnSync("sleep", [String(ms / 1000)]) });
+    else if (waitIdle) waitOwnerIdle(canonicalVault, { sleep: ms => spawnSync("sleep", [String(ms / 1000)]), timeoutMs: Number(process.env.VAM_WAIT_IDLE_TIMEOUT_MS) || WAIT_IDLE_TIMEOUT_MS });
     else assertOwnerIdle(canonicalVault);
+    if (queued) {
+      // A queued install may have waited for hours: it goes ahead only for its own commit, from a clean worktree, while still the newest.
+      const [token, commit] = queued;
+      const blocked = queuedInstallBlocked({ token, commit, git: (...values) => execFileSync("git", values, { cwd: root, encoding: "utf8" }) });
+      if (blocked) {
+        recordDevEvent("owner-install-skipped", 0, "ok", { commit });
+        process.stdout.write(`Queued owner install not done: ${blocked}.\n`);
+        return;
+      }
+    }
     const { fingerprint, verification, artifacts } = timedSync("session-prepare", () => prepareSessionCandidate({ mode: "owner" }));
     const git = (...values) => execFileSync("git", values, { cwd: root, encoding: "utf8" });
     const source = { branch: git("branch", "--show-current").trim(), commit: git("rev-parse", "HEAD").trim(), status: git("status", "--short").trim(), fingerprint };

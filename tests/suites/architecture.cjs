@@ -168,6 +168,19 @@ test('canvas text context is a pure projection of topic relationships', () => {
   assert.equal(canvasSummaryContext(items, nodes), undefined);
 });
 
+test('map graph ancestor traversal handles missing parents and cycles', () => {
+  const { ancestorChain } = load('map-graph.ts');
+  const root = { id: 'root', parentId: null };
+  const middle = { id: 'middle', parentId: 'root' };
+  const leaf = { id: 'leaf', parentId: 'middle' };
+  const nodes = [leaf, middle, root];
+  assert.deepEqual(Array.from(ancestorChain(nodes, leaf), node => node.id), ['root', 'middle']);
+  assert.deepEqual(Array.from(ancestorChain(nodes, root)), []);
+  assert.deepEqual(Array.from(ancestorChain([leaf, middle], leaf), node => node.id), ['middle']);
+  root.parentId = 'leaf';
+  assert.deepEqual(Array.from(ancestorChain(nodes, leaf), node => node.id), ['root', 'middle']);
+});
+
 test('visible presentation order uses the drawn card and text membership', () => {
   const { visiblePresentationOrder } = load('experiences/visual-map/presentation-order.ts');
   const map = {

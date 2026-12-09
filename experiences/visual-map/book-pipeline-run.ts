@@ -18,7 +18,7 @@ import {
   unsafeBody,
   expansionUnsafeRule,
   bodyImageUrls,
-  replaceBodyImages
+  replaceBodyImages,
 } from "./book-pipeline-body-cleanup";
 export {
   convertSourceAnchors,
@@ -27,7 +27,7 @@ export {
   expansionUnsafe,
   expansionUnsafeRule,
   bodyImageUrls,
-  replaceBodyImages
+  replaceBodyImages,
 } from "./book-pipeline-body-cleanup";
 import { carryIssue } from "./book-pipeline-reasons";
 import type { FindImagesRequest, FoundImage, FoundImages } from "../../core/steps/book-pipeline/find-images";

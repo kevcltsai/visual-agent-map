@@ -276,7 +276,7 @@ export function bookBarState(
         }
       : baseCurrent;
   const workLine =
-    placed && structure && nowPlace && baseCurrent && !baseCurrent.fix
+    placed && structure && nowPlace && baseCurrent
       ? workLineOf(structure, order, nowPlace, baseCurrent, stageOf, titleOf)
       : undefined;
   const rerunning = !!progress?.active && !!progress.rerun && order.includes(progress.rerun.nodeId);
@@ -334,23 +334,13 @@ function workLineOf(
   const chapters = structure.chapters.length;
   const id = order[(current.chapter as number) - 1] ?? "";
   const title = titleOf?.(id) ?? "";
-  const proof = current.step === "proof";
+  // A card in its one automatic fix round is being revised, not written for the first time (the line still names it).
+  const verb = current.fix ? "fix" : current.step === "proof" ? "proof" : "write";
   const chapter = place.kind === "section" ? structure.placeOf(place.chapterId ?? "")?.chapter : place.chapter;
   const at =
     place.kind === "preface" || !chapter
-      ? t(proof ? "ui.book_work_proof_preface_0" : "ui.book_work_write_preface_0", chapters)
-      : t(
-          place.kind === "section"
-            ? proof
-              ? "ui.book_work_proof_section_0_1_2"
-              : "ui.book_work_write_section_0_1_2"
-            : proof
-              ? "ui.book_work_proof_chapter_0_1_2"
-              : "ui.book_work_write_chapter_0_1_2",
-          chapter,
-          chapters,
-          title
-        );
+      ? t(`ui.book_work_${verb}_preface_0`, chapters)
+      : t(`ui.book_work_${verb}_${place.kind === "section" ? "section" : "chapter"}_0_1_2`, chapter, chapters, title);
   // A chapter counts once it and every one of its sections are written (proofread).
   const all = (chapterId: string, ok: (stage: PipelineStage | undefined) => boolean): boolean =>
     [chapterId, ...structure.sectionsOf(chapterId)].every(cardId => ok(stageOf(cardId)));

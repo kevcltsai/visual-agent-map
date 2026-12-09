@@ -2730,6 +2730,9 @@ test('work line: while writing, the bar says which chapter of how many is in wor
   stages.r = 'written';
   assert.equal(at('r', 'proof').workLine.at, '正在校對前言（全書共 2 章）');
   assert.equal(at('b', 'plan').workLine, undefined, 'planning keeps its own sentence');
+  // A card in its automatic fix round is still named, as being revised (live check 2026-12-09: the line fell back to the old sentence).
+  const fixing = ui.bookBarState({ ...data, autoFixes: { b: 1 } }, progress({ phase: 'writing', total: 5, current: [{ nodeId: 'b', step: 'write', startedAt: 1 }] }), id => stages[id], undefined, st, id => titles[id]);
+  assert.equal(fixing.workLine.at, '正在修改第 2 章（共 2 章）：〈第二章卡〉');
   assert.equal(ui.bookBarState(data, progress({ phase: 'writing', total: 5, current: [{ nodeId: 'b', step: 'write', startedAt: 1 }] }), id => stages[id]).workLine, undefined, 'no structure: the old line');
   const parent = dom.element('div');
   const bar = ui.renderBookBar(parent, at('b', 'write'), { stop() {} });

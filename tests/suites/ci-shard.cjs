@@ -102,11 +102,13 @@ test('ci gate: the real part lists give a non-empty expected set that the real s
   const { expectedUnits } = await mod('ci-shard-gate.mjs');
   const { shardParts, unitsOf } = await mod('test-integration.mjs');
   const { parts: unitParts, runnable } = await mod('test-unit.mjs');
-  const { parts: integrationParts } = await mod('test-integration.mjs');
-  const expected = expectedUnits();
-  assert.ok(expected.unit.length > 10 && expected.integration.length >= 2);
-  assert.ok(expected.unit.some(unit => unit.startsWith('tests/steps-')));
+  const { partsFor } = await mod('test-integration.mjs');
   for (const n of [1, 2, 3, 4, 5]) {
+    // The shards and the gate build the integration list from the same CI shard count.
+    const expected = expectedUnits(n);
+    const integrationParts = partsFor(n);
+    assert.ok(expected.unit.length > 10 && expected.integration.length >= 2);
+    assert.ok(expected.unit.some(unit => unit.startsWith('tests/steps-')));
     const unit = [], integration = [];
     for (let i = 1; i <= n; i++) {
       unit.push(...shardParts(runnable(unitParts), { index: i, count: n }, { splitNodeTest: true }).flatMap(unitsOf));

@@ -113,23 +113,6 @@ export function parentIdsForNode(node: MapNode): string[] {
   return [...(node.parentId ? [node.parentId] : []), ...convergenceParents.filter(id => id !== node.parentId)];
 }
 
-/** Ancestors in root-to-parent order, stopping at a missing parent or cycle. */
-export function ancestorChain(nodes: readonly MapNode[], node: MapNode): MapNode[] {
-  const byId = new Map<string, MapNode>();
-  for (const item of nodes) if (!byId.has(item.id)) byId.set(item.id, item);
-  const chain: MapNode[] = [];
-  const seen = new Set([node.id]);
-  let parent = node.parentId;
-  while (parent && !seen.has(parent)) {
-    seen.add(parent);
-    const item = byId.get(parent);
-    if (!item) break;
-    chain.push(item);
-    parent = item.parentId;
-  }
-  return chain.reverse();
-}
-
 /** Children of each parent id, in `nodes` order. One pass, so walking a branch never rescans the whole map. */
 export function childIndex(nodes: readonly MapNode[]): Map<string, MapNode[]> {
   const index = new Map<string, MapNode[]>();

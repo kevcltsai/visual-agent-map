@@ -149,7 +149,7 @@ test('map push hints tolerate an unpainted view and return no phantom measuremen
 });
 
 test('canvas text context is a pure projection of topic relationships', () => {
-  const { userTextContextFor, canvasTextContext, canvasSummaryContext } = load('experiences/visual-map/canvas-items.ts');
+  const { userTextContextFor, canvasTextContext, canvasSummaryContext } = load('experiences/visual-map/map-context.ts');
   const nodes = [
     { id: 'root', parentId: null },
     { id: 'child', parentId: 'root', afterTextId: 'first' }
@@ -169,7 +169,7 @@ test('canvas text context is a pure projection of topic relationships', () => {
 });
 
 test('map graph ancestor traversal handles missing parents and cycles', () => {
-  const { ancestorChain } = load('map-graph.ts');
+  const { ancestorChain } = load('experiences/visual-map/map-context.ts');
   const root = { id: 'root', parentId: null };
   const middle = { id: 'middle', parentId: 'root' };
   const leaf = { id: 'leaf', parentId: 'middle' };

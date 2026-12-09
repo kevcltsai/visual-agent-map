@@ -765,51 +765,6 @@ export function treeTextNodes(
   return { attached, orphans };
 }
 
-/** Read-only text written under a topic, including the text block it follows. */
-export function userTextContextFor(items: readonly CanvasItem[], nodes: readonly MapNode[], nodeId: string): string {
-  const { attached } = treeTextNodes(
-    items,
-    nodes.map(node => node.id)
-  );
-  const after = nodes.find(node => node.id === nodeId)?.afterTextId;
-  const first = after ? attached.filter(text => text.id === after) : [];
-  return [...first, ...attached.filter(text => text.parentId === nodeId)]
-    .map(text => `- ${text.text.replace(/\n/g, "\n  ")}`)
-    .join("\n");
-}
-
-/** Read-only projection of text blocks and their topic links, in map order. */
-export function canvasTextContext(items: readonly CanvasItem[], nodes: readonly MapNode[]) {
-  const ids = new Set(nodes.map(node => node.id));
-  const followers = new Map<string, string[]>();
-  for (const node of nodes)
-    if (node.afterTextId) {
-      const list = followers.get(node.afterTextId);
-      if (list) list.push(node.id);
-      else followers.set(node.afterTextId, [node.id]);
-    }
-  return items
-    .filter((item): item is TextItem => item.kind === "text")
-    .map(text => ({
-      id: text.id,
-      parentId: text.parentId && ids.has(text.parentId) ? text.parentId : null,
-      text: text.text,
-      ...(text.links?.length ? { links: text.links } : {}),
-      ...(followers.has(text.id) ? { followedBy: followers.get(text.id) } : {})
-    }));
-}
-
-/** Read-only projection of summary brackets and their effective member ranges. */
-export function canvasSummaryContext(items: readonly CanvasItem[], nodes: readonly MapNode[]) {
-  if (!items.some(item => item.kind === "summary")) return undefined;
-  return items
-    .filter((item): item is SummaryItem => item.kind === "summary")
-    .flatMap(summary => {
-      const members = effectiveSummaryRange(summary, nodes);
-      return members.length ? [{ id: summary.id, parentId: summary.parentId, members, text: summary.text }] : [];
-    });
-}
-
 /**
  * Bounding box of the members that currently have a rect, grown by `pad`. Null when none of them exist.
  * `others` are the rects of cards that are not members: on each side, a neighbour that lies wholly beyond the members'

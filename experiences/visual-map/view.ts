@@ -43,9 +43,6 @@ import {
   TEXT_AUTO_WIDTH_MAX,
   setSummaryText,
   summaryDirectionContext,
-  userTextContextFor,
-  canvasTextContext,
-  canvasSummaryContext,
   treeTextNodes,
   unlinkTextNode,
   updateTextNode,
@@ -72,6 +69,7 @@ import {
   type SummaryRefusal,
   type TextItem
 } from "./canvas-items";
+import { ancestorChain, canvasSummaryContext, canvasTextContext, userTextContextFor } from "./map-context";
 import { AnchorModal, ImageNoteModal, type AnchorTarget } from "./annotated-image-modals";
 import {
   appendKnowledgeRef,
@@ -372,7 +370,6 @@ import {
   visibleNodes
 } from "../../map-model";
 import {
-  ancestorChain,
   CARD_HEIGHT_MAX,
   CARD_HEIGHT_MIN,
   CARD_HEIGHT_STEP,

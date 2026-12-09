@@ -25,3 +25,4 @@ This directory contains the main VAM map experience: view composition, canvas/ma
 - Current extracted boundaries: `map-document-mutations.ts` owns map-document transformations; `map-push-hints.ts` owns DOM measurement hints consumed by layout; `book-pipeline-body-cleanup.ts` owns source-link conversion, image-body normalization, and the related safety checks.
 - Before extraction, identify every caller and the state/lifecycle it depends on; add regression tests for behavior that crosses the boundary.
 - `map-search-result-cache.ts` owns the query/map/note-identity cache for map search; keep result memoization out of the view lifecycle.
+- `map-context.ts` owns plugin-only topic ancestry and canvas context projections. Keep these out of shared viewer graph primitives to preserve the share bundle boundary.

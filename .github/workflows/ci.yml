@@ -90,6 +90,9 @@ jobs:
     if: ${{ !cancelled() && needs.reuse.outputs.run == '' }}
     timeout-minutes: 30
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: write
     steps:
       - uses: actions/checkout@v5
         with:
@@ -114,6 +117,21 @@ jobs:
         run: |
           npm run lint && npm run format:check && npm run check:i18n && npm run build \
             && git diff --exit-code -- main.js experiences/sharing/viewer-bundle.generated.ts && npm run check:artifacts
+      - name: Refresh generated artifacts after a full-build drift
+        if: ${{ failure() && env.MODE == 'full' && github.event_name == 'push' && github.ref != 'refs/heads/main' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add main.js experiences/sharing/viewer-bundle.generated.ts
+          if git diff --cached --quiet; then
+            echo "No generated artifact drift to refresh."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: regenerate generated build artifacts"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+          gh workflow run ci.yml --ref "${GITHUB_REF_NAME}" -f full=true
 
   # Full only: four runners test the committed artifacts/source in parallel with checks.
   # checks performs the one authoritative clean build and rejects any generated-byte drift.

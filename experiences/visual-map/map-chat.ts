@@ -1,7 +1,7 @@
 import { Keymap, setIcon } from "obsidian";
 import { canvasMissedKey, imageCheckWords, placedImage, settledLine } from "./map-chat-action-presentation";
 export { imageCheckWords, placedImage, settledLine } from "./map-chat-action-presentation";
-import { t, type TranslationKey } from "../../i18n";
+import { t } from "../../i18n";
 import type { ImageCandidate } from "../../core/image-candidates";
 import { summarizeBasis, type BasisSummaryEntry, type MapChatBasis, type ReplyBasis } from "../../core/map-chat-basis";
 import { MAP_CHAT_TURN_CHAR_LIMIT, type MapChatContinuationInput, type MapChatTurn } from "../../core/map-chat-context";

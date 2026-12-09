@@ -1,4 +1,6 @@
 import { Keymap, setIcon } from "obsidian";
+import { canvasMissedKey, imageCheckWords, placedImage, settledLine } from "./map-chat-action-presentation";
+export { imageCheckWords, placedImage, settledLine } from "./map-chat-action-presentation";
 import { t, type TranslationKey } from "../../i18n";
 import type { ImageCandidate } from "../../core/image-candidates";
 import { summarizeBasis, type BasisSummaryEntry, type MapChatBasis, type ReplyBasis } from "../../core/map-chat-basis";
@@ -109,59 +111,9 @@ export interface MapChatLine {
   nodeId?: string;
 }
 
-/** A search block that ended with a picture put into its card. */
-export function placedImage(block: MapChatImages): MapChatImageItem | undefined {
-  return block.state === "ready" ? block.items.find(item => item.inserted) : undefined;
-}
-/** A canvas picture that did not come: the search was stopped, so it says so instead of "no picture was found". */
-const canvasMissedKey = (blocks: MapChatImages[]): TranslationKey =>
-  blocks.every(block => block.state === "stopped")
-    ? "ui.map_chat_note_images_stopped"
-    : "ui.map_chat_line_canvas_image_missed";
-/** Why the picture check ended a canvas search without a picture: the words of its code (the number of pictures looked at when it is known). */
-export function imageCheckWords(block: MapChatImages): string | undefined {
-  if (block.code === "check-timeout") return t("ui.map_chat_images_check_timeout");
-  if (block.code === "check-failed") return t("ui.map_chat_images_check_failed");
-  if (block.code === "none-fits")
-    return block.looked ? t("ui.map_chat_images_none_fit_0", block.looked) : t("ui.map_chat_images_none_fit");
-  return undefined;
-}
 /** The picture check ended with an error that a new try may not have: the message gets the retry button. */
 const retryableCheck = (message: MapChatMessage): boolean =>
   !message.stale && !!message.images?.some(block => block.code === "check-timeout" || block.code === "check-failed");
-/** The line as it reads now: a picture-search line follows the blocks of its action (one per card); any other line is itself. */
-export function settledLine(line: MapChatLine): MapChatLine {
-  const blocks = line.imageGroup;
-  if (!blocks) return line;
-  const total = blocks.length;
-  const pending = blocks.filter(block => block.state === "searching").length;
-  // The model(s) the searches run on, when the blocks know them (a block saved before this was added has none: no suffix).
-  const labels = [...new Set(blocks.flatMap(block => (block.modelLabel ? [block.modelLabel] : [])))];
-  const model = labels.length ? t("ui.map_chat_model_suffix_0", labels.join(t("ui.map_chat_model_separator"))) : "";
-  if (pending) {
-    return { ...line, status: "done", text: t("ui.map_chat_line_images_progress_0_1", total - pending, total) + model };
-  }
-  const placed = blocks.filter(block => placedImage(block)).length;
-  const missed = total - placed;
-  // A place_image: one picture on the canvas, not pictures in cards.
-  if (blocks.every(block => block.canvas))
-    return {
-      ...line,
-      status: placed ? "done" : blocks.some(block => block.state === "failed") ? "failed" : "skipped",
-      text:
-        (placed
-          ? t("ui.map_chat_line_canvas_image_done")
-          : (imageCheckWords(blocks[0]) ?? t(canvasMissedKey(blocks)))) + model
-    };
-  return {
-    ...line,
-    status: placed ? "done" : blocks.some(block => block.state === "failed") ? "failed" : "skipped",
-    text:
-      (missed ? t("ui.map_chat_line_images_group_0_1", placed, missed) : t("ui.map_chat_line_images_group_0", placed)) +
-      model
-  };
-}
-
 /**
  * The picture searches of a reply are one result: every find_images action of the reply shares the reply's blocks (the model
  * usually sends one action per card), so a line that stands for the same blocks as an earlier line is left out.

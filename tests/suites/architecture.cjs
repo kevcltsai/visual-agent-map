@@ -386,7 +386,7 @@ test('book pipeline body cleanup owns standalone note-body normalization and val
 
 test('map chat action presentation resolves new references before reading the view and formats results independently', () => {
   const { chatActionLabel, chatRefTitles, chatLine } = load('experiences/visual-map/map-chat-action-presentation.ts');
-  const { t } = load('i18n/index.ts');
+  const { t } = load('i18n.ts');
   const refs = chatRefTitles([{ kind: 'add_child', ref: 'r', title: 'New card' }]);
   let reads = 0;
   const ports = {
@@ -395,7 +395,8 @@ test('map chat action presentation resolves new references before reading the vi
     anchorNoteOf: () => undefined,
     modelOf: id => id === 'existing' ? 'one' : undefined,
     currentModelId: () => 'default',
-    modelLabel: model => model
+    modelLabel: model => model,
+    relationName: kind => kind
   };
   const [ref] = refs.keys();
   assert.equal(chatActionLabel(ports, { kind: 'delete_topic', nodeId: ref }, refs), t('ui.map_chat_do_delete_0', 'New card'));

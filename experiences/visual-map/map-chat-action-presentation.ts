@@ -1,11 +1,11 @@
 /** Presentation of proposed and completed Map Chat actions, without view or mutation ownership. */
-import { t } from "../../i18n";
+import { t, type TranslationKey } from "../../i18n";
+import type { TopicRelationKind } from "../../map-model";
 import type { HypothesisLeaning, HypothesisStrength, TopicKind } from "../../note-values";
 import { MAP_CHAT_ANCHOR_PREFIX, MAP_CHAT_NEW_PREFIX, type MapChatAction } from "../../core/steps/map-chat/step";
 import type { ChatOutcome } from "./chat-action-writer";
 import { LEANING_LABEL, STRENGTH_LABEL } from "./hypothesis-label";
-import { settledLine, type MapChatLine } from "./map-chat";
-import { RELATION_NAME_KEY } from "./relation-editor";
+import type { MapChatImageItem, MapChatImages, MapChatLine } from "./map-chat";
 
 export interface ChatActionLabelPorts {
   nodeCount: number;
@@ -14,6 +14,7 @@ export interface ChatActionLabelPorts {
   modelOf(id: string): string | undefined;
   currentModelId(): string;
   modelLabel(model: string): string;
+  relationName(kind: TopicRelationKind): string;
 }
 
 /** Titles the reply gave to the cards it creates, by `new:<ref>` id, so a later action can name them before they exist. */
@@ -30,9 +31,7 @@ export function chatKindText(kind: TopicKind, strength?: HypothesisStrength, lea
   const name = t(`ui.topic_kind_${kind}`);
   if (kind !== "hypothesis" || (!strength && !leaning)) return name;
   // Only the values the action gives, in the card tag's order and separator: "Hypothesis (Supported · Weak)".
-  const parts = [leaning ? t(LEANING_LABEL[leaning]) : "", strength ? t(STRENGTH_LABEL[strength]) : ""].filter(
-    Boolean
-  );
+  const parts = [leaning ? t(LEANING_LABEL[leaning]) : "", strength ? t(STRENGTH_LABEL[strength]) : ""].filter(Boolean);
   return t("ui.map_chat_kind_with_strength_0_1", name, parts.join(t("ui.map_chat_kind_part_separator")));
 }
 
@@ -131,7 +130,7 @@ export function chatActionLabel(
         "ui.map_chat_do_add_relation_0_1_2",
         title(action.fromId),
         title(action.toId),
-        t(RELATION_NAME_KEY[action.relationKind])
+        ports.relationName(action.relationKind)
       );
     case "remove_relation":
       return t("ui.map_chat_do_remove_relation_0_1", title(action.fromId), title(action.toId));
@@ -151,7 +150,7 @@ export function chatActionLabel(
         "ui.map_chat_do_link_anchor_0_1_2",
         anchorNote,
         title(action.nodeId),
-        t(RELATION_NAME_KEY[action.relationKind])
+        ports.relationName(action.relationKind)
       );
     }
     case "set_appearance":
@@ -165,7 +164,9 @@ export function chatActionLabel(
         case "run_living_all":
           return t("ui.ai_run_all");
         case "research_standard":
-          return t("ui.map_chat_do_research") + chatModelSuffix(ports, chatTargetModels(ports, action.nodeIds, selection));
+          return (
+            t("ui.map_chat_do_research") + chatModelSuffix(ports, chatTargetModels(ports, action.nodeIds, selection))
+          );
         case "expand":
           return (
             t("ui.map_chat_do_expand_0", targets(action.nodeIds)) +
@@ -217,5 +218,55 @@ export function chatLine(label: string, outcome: ChatOutcome): MapChatLine {
       label,
       outcome.reason
     )
+  };
+}
+
+/** A search block that ended with a picture put into its card. */
+export function placedImage(block: MapChatImages): MapChatImageItem | undefined {
+  return block.state === "ready" ? block.items.find(item => item.inserted) : undefined;
+}
+/** A canvas picture that did not come: the search was stopped, so it says so instead of "no picture was found". */
+export const canvasMissedKey = (blocks: MapChatImages[]): TranslationKey =>
+  blocks.every(block => block.state === "stopped")
+    ? "ui.map_chat_note_images_stopped"
+    : "ui.map_chat_line_canvas_image_missed";
+/** Why the picture check ended a canvas search without a picture: the words of its code (the number of pictures looked at when it is known). */
+export function imageCheckWords(block: MapChatImages): string | undefined {
+  if (block.code === "check-timeout") return t("ui.map_chat_images_check_timeout");
+  if (block.code === "check-failed") return t("ui.map_chat_images_check_failed");
+  if (block.code === "none-fits")
+    return block.looked ? t("ui.map_chat_images_none_fit_0", block.looked) : t("ui.map_chat_images_none_fit");
+  return undefined;
+}
+/** The line as it reads now: a picture-search line follows the blocks of its action (one per card); any other line is itself. */
+export function settledLine(line: MapChatLine): MapChatLine {
+  const blocks = line.imageGroup;
+  if (!blocks) return line;
+  const total = blocks.length;
+  const pending = blocks.filter(block => block.state === "searching").length;
+  // The model(s) the searches run on, when the blocks know them (a block saved before this was added has none: no suffix).
+  const labels = [...new Set(blocks.flatMap(block => (block.modelLabel ? [block.modelLabel] : [])))];
+  const model = labels.length ? t("ui.map_chat_model_suffix_0", labels.join(t("ui.map_chat_model_separator"))) : "";
+  if (pending) {
+    return { ...line, status: "done", text: t("ui.map_chat_line_images_progress_0_1", total - pending, total) + model };
+  }
+  const placed = blocks.filter(block => placedImage(block)).length;
+  const missed = total - placed;
+  // A place_image: one picture on the canvas, not pictures in cards.
+  if (blocks.every(block => block.canvas))
+    return {
+      ...line,
+      status: placed ? "done" : blocks.some(block => block.state === "failed") ? "failed" : "skipped",
+      text:
+        (placed
+          ? t("ui.map_chat_line_canvas_image_done")
+          : (imageCheckWords(blocks[0]) ?? t(canvasMissedKey(blocks)))) + model
+    };
+  return {
+    ...line,
+    status: placed ? "done" : blocks.some(block => block.state === "failed") ? "failed" : "skipped",
+    text:
+      (missed ? t("ui.map_chat_line_images_group_0_1", placed, missed) : t("ui.map_chat_line_images_group_0", placed)) +
+      model
   };
 }

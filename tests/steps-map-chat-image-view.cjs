@@ -1011,7 +1011,9 @@ test('place_image: the dispatch goes to chatPlaceCanvasImage and hands the id pr
   assert.doesNotMatch(branch, /skip_unavailable/, 'no placeholder for place_image');
   assert.match(methodOf(VIEW_SRC, 'chatPlaceCanvasImage'), /work\.canvasImage = found\.placed/);
   assert.match(methodOf(VIEW_SRC, 'chatPlaceCanvasImage'), /findCanvas\(/);
-  assert.match(VIEW_SRC, /case "place_image":\s*return t\("ui\.map_chat_do_place_image_0"/);
+  const presentation = fsOf.readFileSync(pathOf.join(__dirname, '..', 'experiences', 'visual-map', 'map-chat-action-presentation.ts'), 'utf8');
+  assert.match(presentation, /case "place_image":\s*return t\("ui\.map_chat_do_place_image_0"/);
+  assert.match(VIEW_SRC, /from "\.\/map-chat-action-presentation"/);
 });
 
 test('place_image: the chain ports carry imageExists and the finder ports carry the canvas seams', () => {

@@ -30055,7 +30055,8 @@ export class VisualAgentMapView extends ItemView {
           findAnnotatedImage(this.map?.canvasItems ?? [], imageId)?.anchors.find(anchor => anchor.id === anchorId)?.note,
         modelOf: id => this.notes.get(id)?.model,
         currentModelId: () => this.currentModelId(),
-        modelLabel: model => this.plugin.modelLabel(model)
+        modelLabel: model => this.plugin.modelLabel(model),
+        relationName: kind => t(RELATION_NAME_KEY[kind])
       },
       action,
       refTitles,
@@ -30402,10 +30403,7 @@ export class VisualAgentMapView extends ItemView {
             continue;
           }
           await settleStaged();
-          lines[index] = chatLine(
-            label,
-            await this.chatPlaceCanvasImage(action.direction, options.work, result.message)
-          );
+          lines[index] = chatLine(label, await this.chatPlaceCanvasImage(action.direction, options.work, result.message));
           continue;
         }
         if (

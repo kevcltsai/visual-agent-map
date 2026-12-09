@@ -435,13 +435,25 @@ export async function reloadSessionVault({ vault, source, artifact = root, conne
 export function prepareSessionCandidate({
   mode = "affected", execute = run, lookup = greenInstallRun, fingerprint = sourceFingerprint,
   artifactHashes = () => buildHashes(root),
-  env = process.env
+  env = process.env,
+  cache = fingerprint === sourceFingerprint ? sessionPrepareCache() : null
 } = {}) {
   if (!["affected", "full", "preview", "owner"].includes(mode)) throw new Error("Unknown session verification mode.");
   const readFingerprint = () => timedSync("source-fingerprint", fingerprint);
   const readArtifacts = () => timedSync("artifact-hashes", artifactHashes);
   const findProof = () => timedSync("ci-proof-lookup", lookup);
   const before = readFingerprint();
+  const cacheable = cache && env.CI !== "true" && env.VAM_CLEAN_BUILD !== "1";
+  const previous = cacheable ? cache.read() : null;
+  if (previous?.fingerprint === before && verificationSatisfies(previous.verification?.kind, mode)) {
+    let current;
+    try { current = readArtifacts(); } catch { /* missing artifacts: prepare normally */ }
+    if (current && JSON.stringify(current) === JSON.stringify(previous.artifacts)) {
+      process.stdout.write(`Vault: source and build unchanged since the last ${previous.verification.kind} preparation; reusing it.\n`);
+      recordDevEvent("session-prepare-reused", 0, "ok", { kind: previous.verification.kind });
+      return { fingerprint: before, verification: previous.verification, artifacts: current };
+    }
+  }
   const canReuse = (mode === "affected" || mode === "owner") && env.CI !== "true" && env.VAM_CLEAN_BUILD !== "1";
   let green = canReuse ? findProof() : null;
   const buildReused = !!green;
@@ -476,7 +488,23 @@ export function prepareSessionCandidate({
   }
   if (readFingerprint() !== before) throw new Error("Source changed during session preparation; rerun the harness before E2E.");
   if (JSON.stringify(readArtifacts()) !== JSON.stringify(built)) throw new Error("Build artifacts changed during session preparation.");
+  if (cacheable) cache.write({ fingerprint: before, verification, artifacts: built });
   return { fingerprint: before, verification, artifacts: built };
+}
+
+// A repeated session start with the same source and build bytes reuses the last successful
+// preparation instead of rebuilding and retesting (32h of session-prepare in 11-25..12-09).
+// A stronger verification satisfies a weaker mode; `full` always means a local full run.
+const verificationRank = { "preview-unverified": 0, "local-affected": 1, "ci-full": 2, "local-full": 3 };
+const modeNeeds = { preview: 0, owner: 0, affected: 1, full: 3 };
+export function verificationSatisfies(kind, mode) {
+  return kind in verificationRank && verificationRank[kind] >= modeNeeds[mode];
+}
+export function sessionPrepareCache(file = join(root, "node_modules", ".cache", "vam", "session-prepare.json")) {
+  return {
+    read() { try { return JSON.parse(readFileSync(file, "utf8")); } catch { return null; } },
+    write(value) { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, JSON.stringify(value)); }
+  };
 }
 
 /** Session vaults are fail-closed on every run (create, update in place, reload); the owner vault is never touched. */

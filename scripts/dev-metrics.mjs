@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { candidateEvidence } from "./candidate-id.mjs";
-const stages = new Set(["owner-install-queued", "owner-install-skipped", "build-viewer", "typecheck", "bundle", "test-unit", "test-integration", "heavy-lock-wait", "owner-idle-wait", "install", "local-vault-test", "ci-reuse-install", "affected-verification", "generated-rebuild", "affected-plan", "deps-fetch", "deps-refresh", "candidate-evidence", "ci-proof-lookup", "source-fingerprint", "artifact-hashes", "session-prepare", "session-reload"]);
+const stages = new Set(["session-prepare-reused", "owner-install-queued", "owner-install-skipped", "build-viewer", "typecheck", "bundle", "test-unit", "test-integration", "heavy-lock-wait", "owner-idle-wait", "install", "local-vault-test", "ci-reuse-install", "affected-verification", "generated-rebuild", "affected-plan", "deps-fetch", "deps-refresh", "candidate-evidence", "ci-proof-lookup", "source-fingerprint", "artifact-hashes", "session-prepare", "session-reload"]);
 const hex = /^[0-9a-f]{64}$/;
 const sha = /^[0-9a-f]{40}$/;
 export function telemetryFile(env = process.env) {
@@ -24,6 +24,9 @@ export function recordDevEvent(stage, durationMs, outcome, details = {}, { env =
     if (/^\d+$/.test(details.runId || "")) row.runId = String(details.runId);
     if (["full", "files", "none"].includes(details.mode)) row.mode = details.mode;
     if (typeof details.isolatedSuites === "boolean") row.isolatedSuites = details.isolatedSuites;
+    if (["preview-unverified", "local-affected", "ci-full", "local-full"].includes(details.kind)) row.kind = details.kind;
+    // Failing test parts (repo-relative file names) so repeated failures can be told apart from flaky ones.
+    if (Array.isArray(details.failed)) row.failed = details.failed.map(String).filter(name => /^[\w./ :-]{1,200}$/.test(name)).slice(0, 20);
     fd = openSync(file, constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | constants.O_NOFOLLOW, 0o600);
     const info = fstatSync(fd);
     if (!info.isFile() || (info.mode & 0o077)) return false;

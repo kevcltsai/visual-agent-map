@@ -52,7 +52,7 @@ async function main() {
   const { runParts, shardParts, parseShard } = await import("./test-integration.mjs");
   const started = performance.now();
   const failed = await runParts(shardParts(runnable(parts), parseShard(), { splitNodeTest: true }), "unit");
-  recordDevEvent("test-unit", performance.now() - started, failed.length ? "error" : "ok");
+  recordDevEvent("test-unit", performance.now() - started, failed.length ? "error" : "ok", { failed });
   if (failed.length) {
     process.stdout.write(`\ntest:unit FAILED in: ${failed.join(", ")}\n`);
     process.exitCode = 1; // not process.exit(1): on a pipe it can cut off the part output still being written

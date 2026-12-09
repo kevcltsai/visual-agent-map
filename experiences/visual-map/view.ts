@@ -580,7 +580,7 @@ import {
   resolveTreeProposals,
   type TreeProposal
 } from "../../core/steps/structure-review/tree-proposals";
-import { placeHoverPreview, previewMetrics, shrinkHoverPreview } from "../../ui/preview-utils";
+import { placeHoverPreview, previewMetrics, shrinkHoverPreview, targetIs } from "../../ui/preview-utils";
 import { fitImageForInput } from "../../ui/fit-image-input";
 import {
   HYPOTHESIS_LEANINGS,
@@ -3056,7 +3056,7 @@ export class VisualAgentMapView extends ItemView {
       if (
         event.code === "Space" &&
         !(
-          event.target instanceof HTMLElement && event.target.closest("input, textarea, select, [contenteditable=true]")
+          targetIs(event.target, HTMLElement) && event.target.closest("input, textarea, select, [contenteditable=true]")
         )
       )
         this.spaceHeld = true;
@@ -3077,7 +3077,7 @@ export class VisualAgentMapView extends ItemView {
     this.registerDomEvent(this.contentEl, "keydown", event => this.presentationKey(event), { capture: true });
     this.registerDomEvent(this.contentEl, "keydown", event => this.onMapKeydown(event));
     this.registerDomEvent(this.contentEl, "focusin", event => this.trackMapFocus(event.target));
-    this.bindPressTracking(this.contentEl.ownerDocument ?? document);
+    this.bindPressTracking(this.contentEl.ownerDocument ?? activeDocument);
     await this.plugin.ready;
     if (this.closed || this.viewEpoch !== epoch) return;
     if (!this.path && !this.mapOpenPending()) {
@@ -17518,12 +17518,12 @@ export class VisualAgentMapView extends ItemView {
       }, 700);
     });
     card.addEventListener("focusout", event => {
-      if (event.relatedTarget instanceof Node && card.contains(event.relatedTarget)) return;
+      if (targetIs(event.relatedTarget, Node) && card.contains(event.relatedTarget)) return;
       aimTopic(false);
       for (const button of toolButtons()) button.tabIndex = -1;
       // A click can open the note beside the map, which takes the focus while the pointer still rests on the card. Focus going
       // to something on the map itself (the style panel, the chat) does close the preview: it would cover it.
-      const onMap = event.relatedTarget instanceof Node && this.contentEl.contains(event.relatedTarget);
+      const onMap = targetIs(event.relatedTarget, Node) && this.contentEl.contains(event.relatedTarget);
       if (onMap || !card.matches(":hover")) this.hideHoverCardSoon();
     });
     // Bottom, left and right need the whole card (the summary, the text column), so the cover is placed once it is built.

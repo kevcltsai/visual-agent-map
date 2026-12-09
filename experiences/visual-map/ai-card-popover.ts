@@ -237,12 +237,7 @@ export class AiCardPopover {
     // cover: it sits on the half of the canvas away from its card, so the card and the map around it stay in view.
     const at = this.host.anchor();
     const cardOnRight = !!at && at.card.left + at.card.width / 2 > at.area.left + at.area.width / 2;
-    this.el.setCssProps({
-      top: "12px",
-      bottom: "auto",
-      left: cardOnRight ? "12px" : "auto",
-      right: cardOnRight ? "auto" : "12px"
-    });
+    this.el.toggleClass("is-left", cardOnRight);
   }
 
   /** A language change: every fixed word is set again; the draft, focus and open choices stay as they are. */

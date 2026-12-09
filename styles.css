@@ -2306,7 +2306,9 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-view .vam-card-ai-lock-label { margin-left: var(--vam-space-1); font-size: var(--font-ui-smaller); color: var(--vam-muted); }
 .vam-view .vam-card-ai-lock.is-hover-only { opacity: 0; }
 .vam-view .vam-node.is-selected .vam-card-ai-lock.is-hover-only, .vam-view .vam-node:focus-within .vam-card-ai-lock.is-hover-only, .vam-view .vam-card-ai-lock.is-hover-only:focus-visible { opacity: 1; }
-.vam-ai-card-pop { gap: 10px; }
+.vam-ai-card-pop { gap: 10px; top: 12px; bottom: auto; left: auto; right: 12px; }
+/* The editor sits on the half of the canvas away from its card. */
+.vam-ai-card-pop.is-left { left: 12px; right: auto; }
 .vam-ai-card-pop-title { font-weight: var(--font-semibold); overflow-wrap: anywhere; }
 .vam-ai-card-pop-name { width: 100%; }
 .vam-ai-card-pop-question { width: 100%; resize: vertical; }

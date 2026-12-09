@@ -1,0 +1,35 @@
+name: Temporary generated bundle sync
+
+on:
+  push:
+    branches:
+      - refactor/architecture-consolidation
+
+permissions:
+  contents: write
+
+jobs:
+  sync-generated:
+    if: github.ref == 'refs/heads/refactor/architecture-consolidation'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: refactor/architecture-consolidation
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Commit generated artifacts
+        run: |
+          if git diff --quiet -- main.js experiences/sharing/viewer-bundle.generated.ts; then
+            echo "Generated artifacts already synchronized."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add main.js experiences/sharing/viewer-bundle.generated.ts
+          git commit -m "build: sync generated product bundle"
+          git push origin HEAD:refactor/architecture-consolidation

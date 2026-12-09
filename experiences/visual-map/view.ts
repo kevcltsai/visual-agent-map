@@ -128,7 +128,7 @@ import {
 } from "./presentation-mode";
 import { bookStructure, type BookStructure } from "../../core/book-pipeline/structure";
 import { isOpenIssuesNote, openIssuesFileName } from "../../core/book-pipeline/open-issues";
-import { alignSiblingsToScreen, bookReadingOrder, bySiblingAxis, readingOrder } from "./presentation-order";
+import { alignSiblingsToScreen, bookReadingOrder, bySiblingAxis, visiblePresentationOrder } from "./presentation-order";
 import { resolveMapTextLanguage, synthesisDefaultName } from "./map-text-language";
 import { MergeDrafts, type ChatReplyStep, type MergeTask } from "./merge-drafts";
 import { MergeDraftModal } from "./merge-draft-modal";
@@ -3658,24 +3658,10 @@ export class VisualAgentMapView extends ItemView {
   }
   private presentationOrder(): string[] {
     if (!this.map) return [];
-    const shown = new Set(this.canvasNodes().map(node => node.id));
-    const direction = layoutOf(this.map).direction;
-    const vertical = ["down", "up"].includes(direction);
-    return readingOrder(
-      this.map.nodes.filter(node => shown.has(node.id)),
-      {
-        siblingAxis: vertical ? "x" : "y",
-        // A balanced map reads its right half, then its left half: the picture book's order (bookReadingOrder).
-        balanced: direction === "balanced",
-        textNodes: treeTextNodes(
-          this.map.canvasItems ?? [],
-          this.map.nodes.map(node => node.id)
-        ).attached.flatMap(text =>
-          text.parentId !== undefined && shown.has(text.parentId) && this.textEls.has(text.id)
-            ? [{ id: text.id, parentId: text.parentId, x: text.x, y: text.y }]
-            : []
-        )
-      }
+    return visiblePresentationOrder(
+      this.map,
+      new Set(this.canvasNodes().map(node => node.id)),
+      new Set(this.textEls.keys())
     );
   }
   /** The start button is on only when there is something to show and the map is not in select mode. */

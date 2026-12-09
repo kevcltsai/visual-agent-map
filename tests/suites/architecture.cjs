@@ -136,3 +136,14 @@ test('map document mutation helpers preserve concurrent edits and isolate AIM co
     assert.equal(Object.hasOwn(legacy, key), true, 'the source card must not be mutated');
   }
 });
+
+test('map push hints tolerate an unpainted view and return no phantom measurements', () => {
+  const { pushHintsFor } = load('experiences/visual-map/map-push-hints.ts');
+  const hints = pushHintsFor(
+    { nodes: [], viewport: { x: 0, y: 0, zoom: 2 }, canvasItems: [] },
+    undefined,
+    undefined
+  );
+  assert.equal(hints.boxOf('not-rendered'), undefined);
+  assert.deepEqual(hints.decorations, []);
+});

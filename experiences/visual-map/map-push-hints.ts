@@ -57,8 +57,11 @@ export function pushHintsFor(
       for (const below of descendants(map.nodes, id)) members.add(below);
     }
     const rects = [...members]
-      .map(id => cards.get(id)?.getBoundingClientRect())
-      .filter((rect): rect is DOMRect => !!rect && rect.width > 0);
+      .map(id => {
+        const card = cards.get(id);
+        return card?.isConnected ? card.getBoundingClientRect() : undefined;
+      })
+      .filter((rect): rect is DOMRect => !!rect && rect.width > 0 && rect.height > 0);
     const parts = Array.from(bracket.children)
       .map(child => child.getBoundingClientRect())
       .filter(rect => rect.width > 0);

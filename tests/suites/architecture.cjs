@@ -250,6 +250,22 @@ test('map search result cache reuses results and invalidates on query or map cha
   assert.notEqual(missing, afterReplacement);
   loaded.set('a', originalNote);
   assert.notEqual(cache.get(changedMap, loaded, 'needle'), missing);
+
+  // A repository can update the same Note object rather than replace it.
+  // Search must not retain results built from its previous searchable fields.
+  const mutable = { title: 'First', summary: 'old summary', detail: 'old detail' };
+  loaded.set('a', mutable);
+  const beforeMutation = cache.get(changedMap, loaded, 'needle');
+  mutable.title = 'Second';
+  const afterTitle = cache.get(changedMap, loaded, 'needle');
+  assert.notEqual(afterTitle, beforeMutation);
+  mutable.summary = 'new summary';
+  const afterSummary = cache.get(changedMap, loaded, 'needle');
+  assert.notEqual(afterSummary, afterTitle);
+  mutable.detail = 'new detail';
+  const afterDetail = cache.get(changedMap, loaded, 'needle');
+  assert.notEqual(afterDetail, afterSummary);
+  assert.equal(cache.get(changedMap, loaded, 'needle'), afterDetail);
 });
 
 test('book pipeline body cleanup owns standalone note-body normalization and validation', () => {

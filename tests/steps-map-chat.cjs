@@ -252,13 +252,15 @@ test('the picture and book-plan sections are sent only with their context field,
   const section = (name, lang) => fs.readFileSync(path.join(__dirname, '..', 'core', 'steps', 'map-chat', `${name}.${lang}.md`), 'utf8').trim();
   for (const [language, lang] of [['en', 'en'], ['zh-TW', 'zh']]) {
     const plain = mapChatStep.render({ ...request(), language });
-    const image = section('selected-image', lang), plan = section('book-plan', lang);
+    const image = section('selected-image', lang), plan = section('book-plan', lang), none = section('no-selected-image', lang);
     assert.ok(!plain.includes(image) && !plain.includes(plan), `${language}: neither without its field`);
+    // Without a selection the rule for that case (ask to click the picture first, no actions) is still sent, on its own.
+    assert.ok(image.endsWith(none) && plain.includes(`\n\n${none}\n\n`), `${language}: the no-selection rule stays`);
     const withBoth = mapChatStep.render({ ...request({ context: { ...context(), selectedImage: { id: 'g1' }, bookPlan: { runId: 'r' } } }), language });
     assert.ok(withBoth.includes(`\n\n${image}\n\n`), `${language}: picture section as its own paragraph`);
     assert.ok(withBoth.includes(`\n\n${plan}\n\n`), `${language}: book-plan section as its own paragraph`);
     assert.ok(withBoth.indexOf(plan) < withBoth.indexOf(language === 'en' ? 'Context (JSON):' : 'Context（JSON）：'), `${language}: book plan before the context`);
-    assert.equal(withBoth.length - plain.length, image.length + plan.length + 4, `${language}: nothing else changes`);
+    assert.equal(withBoth.length - plain.length, image.length - none.length + plan.length + 2, `${language}: nothing else changes`);
   }
 });
 test('step policy refuses an empty message and an over-budget context', () => {

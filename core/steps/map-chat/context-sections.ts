@@ -6,6 +6,8 @@ import bookLengthEn from "./book-length.en.md";
 import bookLengthZh from "./book-length.zh.md";
 import selectedImageEn from "./selected-image.en.md";
 import selectedImageZh from "./selected-image.zh.md";
+import noSelectedImageEn from "./no-selected-image.en.md";
+import noSelectedImageZh from "./no-selected-image.zh.md";
 import bookPlanEn from "./book-plan.en.md";
 import bookPlanZh from "./book-plan.zh.md";
 
@@ -34,7 +36,8 @@ export function contextSections(
     bookOutlineRule: context.bookOutline
       ? bookLengthRule(context.bookLength, zh) + (zh ? bookOutlineZh : bookOutlineEn)
       : "",
-    selectedImageRule: context.selectedImage ? `${(zh ? selectedImageZh : selectedImageEn).trim()}\n\n` : "",
+    // Without a selection only the section's last sentence applies (ask the user to click the picture; no actions).
+    selectedImageRule: `${(context.selectedImage ? (zh ? selectedImageZh : selectedImageEn) : zh ? noSelectedImageZh : noSelectedImageEn).trim()}\n\n`,
     bookPlanRule: context.bookPlan ? `${(zh ? bookPlanZh : bookPlanEn).trim()}\n\n` : ""
   };
 }

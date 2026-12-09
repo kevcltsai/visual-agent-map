@@ -1,3 +1,4 @@
+import { fromPlugin } from '../scripts/obsidian-cdp.mjs';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -1001,10 +1002,15 @@ test('hot reload refuses busy/unknown instances, restores files and record on fa
   for (const name of ['main.js', 'manifest.json', 'styles.css']) copyFileSync(join(root, name), join(artifact, name));
   writeFileSync(join(artifact, 'main.js'), 'new build');
   const connection = results => async () => ({ evaluate: async () => results.shift(), close() {} });
-  const run = options => reloadSessionVault({ vault, source: next, artifact, idle() {}, ...options });
+  const run = options => reloadSessionVault({ vault, source: next, artifact, idle() {}, settleMs: 0, ...options });
   await assert.rejects(run({ connect: connection([{ status: 'busy' }]) }), /busy/);
   assert.deepEqual(readFileSync(join(plugin, 'main.js')), bytes);
   await assert.rejects(run({ connect: connection([{ status: 'disabled' }, false, true, true]) }), /Previous files restored/);
+  assert.deepEqual(readFileSync(join(plugin, 'main.js')), bytes);
+  assert.deepEqual(verifyTestVault(vault).source, old);
+  // A load that throws or logs a plugin error/warning is a failed load: rolled back, never installed.
+  const noisy = results => async () => ({ evaluate: async () => results.shift(), clear() {}, pluginProblems: () => ['console.warn: Visual Agent Map initialization TypeError: x'], close() {} });
+  await assert.rejects(run({ connect: noisy([{ status: 'disabled' }, true, true, true]) }), /logged 1 error\/warning line\(s\)[\s\S]*Visual Agent Map initialization[\s\S]*Previous files restored/);
   assert.deepEqual(readFileSync(join(plugin, 'main.js')), bytes);
   assert.deepEqual(verifyTestVault(vault).source, old);
   const installed = await run({ connect: connection([{ status: 'disabled' }, true]) });
@@ -1015,6 +1021,13 @@ test('hot reload refuses busy/unknown instances, restores files and record on fa
   assert.throws(() => main(['--session=a', '--stop', '--reload']), /Conflicting session options/);
 });
 
+test('plugin problems are told apart from Obsidian\'s own console lines', () => {
+  assert.equal(fromPlugin('anything', 'plugin:visual-agent-map'), true);
+  assert.equal(fromPlugin('Visual Agent Map initialization Error', ''), true);
+  assert.equal(fromPlugin('VAM synthesis write', undefined), true);
+  assert.equal(fromPlugin('[Violation] handler took 80ms', 'app://obsidian.md/app.js'), false);
+  assert.equal(fromPlugin('VAMPIRE', ''), false);
+});
 test('an explicit owned session can reload after completed work', t => {
   const vault = busyVault(t, { ...one([start(1, 4), end(1, 'done', 3)]), exchanges: [{ startedAt: ago(4), completedAt: ago(3) }] });
   assert.deepEqual(recordBusyReasons(vault, { now: NOW }), []);

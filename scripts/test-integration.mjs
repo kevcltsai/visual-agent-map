@@ -108,6 +108,7 @@ async function main() {
   const { enterHeavy, refuseLocalFullRun } = await import("./heavy-lock.mjs");
   refuseLocalFullRun("npm run test:integration", { selected: !!process.env.VAM_AFFECTED_TESTS });
   await enterHeavy("npm run test:integration");
+  (await import("./build-bundle.mjs")).buildBundle();
   const started = performance.now();
   const failed = await runParts(shardParts(parts, parseShard(), { reverse: true }));
   recordDevEvent("test-integration", performance.now() - started, failed.length ? "error" : "ok", { failed });

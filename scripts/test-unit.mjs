@@ -48,6 +48,7 @@ async function main() {
   const { enterHeavy, refuseLocalFullRun } = await import("./heavy-lock.mjs");
   refuseLocalFullRun("npm run test:unit", { selected: !!process.env.VAM_AFFECTED_TESTS });
   await enterHeavy("npm run test:unit");
+  (await import("./build-bundle.mjs")).buildBundle();
   // Imported here so that importing this file (the wiring check does) does not load the runner.
   const { runParts, shardParts, parseShard } = await import("./test-integration.mjs");
   const started = performance.now();

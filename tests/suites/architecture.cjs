@@ -203,6 +203,24 @@ test('map search result cache reuses results and invalidates on query or map cha
     nodes: [{ id: 'a', parentId: null, x: 0, y: 0 }]
   };
   assert.notEqual(cache.get(changedMap, notes, 'needle'), first);
+
+  // The map can keep its structure while the repository replaces a loaded note.
+  // In that case the cache must not reuse a result computed from the old note.
+  const originalNote = { title: 'Original', summary: '', detail: '' };
+  const loaded = new Map([['a', originalNote]]);
+  const withNote = cache.get(changedMap, loaded, 'needle');
+  assert.equal(cache.get(changedMap, loaded, 'needle'), withNote);
+  loaded.set('a', { ...originalNote, title: 'Updated' });
+  const afterReplacement = cache.get(changedMap, loaded, 'needle');
+  assert.notEqual(afterReplacement, withNote);
+  assert.equal(cache.get(changedMap, loaded, 'needle'), afterReplacement);
+
+  // A missing note and a subsequently loaded note are different snapshots.
+  loaded.delete('a');
+  const missing = cache.get(changedMap, loaded, 'needle');
+  assert.notEqual(missing, afterReplacement);
+  loaded.set('a', originalNote);
+  assert.notEqual(cache.get(changedMap, loaded, 'needle'), missing);
 });
 
 test('book pipeline body cleanup owns standalone note-body normalization and validation', () => {

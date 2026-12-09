@@ -23859,26 +23859,6 @@ export class VisualAgentMapView extends ItemView {
         chapterTitles
       ),
       chapterTitles: [...chapterTitles.values()],
-      // The chat beside the fields: one call per sentence, on the plan model the card shows now (the card owns the abort and the timeout).
-      ...(typeof this.plugin.editBookSettings === "function"
-        ? {
-            editSettings: (request, signal) =>
-              this.plugin.editBookSettings(
-                {
-                  mapPath: path,
-                  model: request.model,
-                  message: request.message,
-                  settings: request.settings,
-                  sourceCheck: request.sourceCheck,
-                  tokenLimit: request.tokenLimit,
-                  readingMinutes: request.readingMinutes,
-                  kind: request.kind,
-                  turns: request.turns
-                },
-                signal
-              )
-          }
-        : {}),
       onClose: () => {
         window.clearTimeout(suggestTimer);
         suggesting.abort();
@@ -23901,7 +23881,7 @@ export class VisualAgentMapView extends ItemView {
               modelsChanged = true;
             }
           if (modelsChanged) await this.plugin.saveSettings();
-          // Only the fields the owner changed (or left empty with a suggestion) are written, and only to the root topic.
+          // Only the fields the owner changed are written, and only to the root topic; an empty field is left for the global plan.
           if (root && Object.keys(patch).length) await this.plugin.repo.writeBookSettings(root.path, patch);
           // The source check is stored on the root only when it changed (summary removes the key).
           if (root && sourceCheck !== (rootNote?.bookSourceCheck ?? "summary"))

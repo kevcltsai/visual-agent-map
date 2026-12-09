@@ -636,8 +636,7 @@ const rootPath = h => h.view.map.nodes.find(n => n.id === h.ids.root).path;
 const shown = el => { for (let n = el; n; n = n.parent) if (n.hidden || (n.tag === 'details' && !n.open)) return false; return true; };
 const field = (modal, label) => dom.findAll(modal.modalEl, i => i.tag === 'textarea').find(f => f.attrs['aria-label'] === label);
 
-test('start card without editSettings (the fallback; the folded card with the request box is tests/steps-book-pipeline-start-nl.cjs): opens with the estimate (every step counted, about minutes), the six settings open (no <details>), the four model dropdowns always shown below the estimate (no summary, no change link); nothing starts yet', async () => {
-  // This harness gives the plugin no editBookSettings, so the card has no request box and nothing is folded (V3.3 P5.1a).
+test('start card: opens with the estimate (every step counted, about minutes), the six settings open (no <details>), the four model dropdowns always shown below the estimate (no summary, no change link); nothing starts yet', async () => {
   const h = await harness({ book: false });
   const modal = await openCard(h);
   assert.ok(modal.isOpen);
@@ -646,7 +645,7 @@ test('start card without editSettings (the fallback; the folded card with the re
   assert.ok(all.includes('3 張卡 · 約 33 分鐘 · 約 263 萬 token（已含重試）'), all.join('|'));
   assert.ok(all.includes('AI 會企劃、寫作、找圖、校對每一章；企劃好後停下來讓你看方向。'), 'one intro sentence holds the old promise lines');
   assert.ok(!all.some(x => /只會停一次|重跑那一章|前言 \+/.test(x)), 'no promise lines, no breakdown (the call-limit hint now says the book stops and asks when the limit is used up)');
-  assert.equal(dom.find(modal.modalEl, i => i.tag === 'details'), undefined, 'no collapsed block without editSettings: the settings are always open');
+  assert.equal(dom.find(modal.modalEl, i => i.tag === 'details'), undefined, 'no collapsed block: the settings are always open');
   const areas = dom.findAll(modal.modalEl, i => i.tag === 'textarea');
   assert.equal(areas.length, 6);
   for (const area of areas) assert.ok(shown(area), 'each field is on screen');
@@ -746,7 +745,7 @@ test('suggestions: one call on the picture model\'s entry with only the root tit
     assert.ok(area.hasClass('vam-book-start-suggested'));
     assert.ok(shown(area));
   }
-  assert.ok(!texts(modal.modalEl).includes('AI 正在依主題想建議，好了會自動填進下面的框'), 'the waiting line is gone');
+  assert.ok(!texts(modal.modalEl).includes('AI 正在依主題想建議，好了會以灰字提示在空白的框裡'), 'the waiting line is gone');
   // The grey italic look is real CSS on the placeholder (computed look: checked live).
   assert.match(css, /\.vam-book-start-field\.vam-book-start-suggested::placeholder \{[^}]*font-style: italic[^}]*color: var\(--vam-muted, var\(--text-muted\)\)/);
   modal.close();
@@ -757,10 +756,10 @@ test('suggestions: failure, a timeout (20 s) and a late answer leave the fields 
   let h = await harness({ book: false });
   const failing = pending(); h.ctl.impl = () => failing.promise;
   let modal = await openCard(h);
-  assert.ok(texts(modal.modalEl).includes('AI 正在依主題想建議，好了會自動填進下面的框'));
+  assert.ok(texts(modal.modalEl).includes('AI 正在依主題想建議，好了會以灰字提示在空白的框裡'));
   failing.reject(new Error('boom')); await dom.tick(); await dom.tick();
   assert.equal(field(modal, '讀者').attrs.placeholder, '留空 → 由總編輯決定');
-  assert.ok(!texts(modal.modalEl).includes('AI 正在依主題想建議，好了會自動填進下面的框'));
+  assert.ok(!texts(modal.modalEl).includes('AI 正在依主題想建議，好了會以灰字提示在空白的框裡'));
   cardButton(modal, '開始').click(); await dom.tick(); await dom.tick();
   assert.equal(JSON.stringify(h.entries), JSON.stringify([['start', MAP]]));
   assert.equal((await h.plugin.repo.readNote(rootPath(h))).bookSettings, undefined, 'nothing written');
@@ -791,7 +790,7 @@ test('suggestions: failure, a timeout (20 s) and a late answer leave the fields 
   assert.equal(h.entries.length, 1);
 });
 
-test('suggestions: typed text is never replaced; Start writes a suggestion only into a field that is empty, with typed text as typed, nothing for a field without a suggestion', async () => {
+test('suggestions: typed text is never replaced; Start writes typed text as typed and never a suggestion (owner 2026-12-09: blank = the chief editor decides)', async () => {
   const h = await harness({ book: false });
   await h.plugin.repo.writeBookSettings(rootPath(h), { reader: 'kids' });
   const answer = pending(); h.ctl.impl = () => answer.promise;
@@ -806,7 +805,7 @@ test('suggestions: typed text is never replaced; Start writes a suggestion only 
   assert.equal(field(modal, '讀者').attrs.placeholder, '留空 → 由總編輯決定');
   cardButton(modal, '開始').click(); await dom.tick(); await dom.tick();
   const root = await h.plugin.repo.readNote(rootPath(h));
-  assert.equal(JSON.stringify(root.bookSettings), JSON.stringify({ reader: 'kids', goal: SUGGEST.goal, angle: SUGGEST.angle, tone: '嚴肅 的語氣', length: SUGGEST.length }), 'suggestions for empty fields, the typed tone, no style (no suggestion), reader kept');
+  assert.equal(JSON.stringify(root.bookSettings), JSON.stringify({ reader: 'kids', tone: '嚴肅 的語氣' }), 'the typed tone, reader kept, no suggestion written');
 });
 
 test('suggestions: typed before the answer, then cleared, then Start writes nothing for that field (the owner never saw the suggestion)', async () => {
@@ -821,8 +820,7 @@ test('suggestions: typed before the answer, then cleared, then Start writes noth
   field(modal, '語氣').value = '';
   cardButton(modal, '開始').click(); await dom.tick(); await dom.tick();
   const root = await h.plugin.repo.readNote(rootPath(h));
-  assert.equal(root.bookSettings.tone, undefined, 'no tone written');
-  assert.equal(root.bookSettings.reader, SUGGEST.reader, 'a field that showed its suggestion still takes it');
+  assert.equal(root.bookSettings, undefined, 'nothing written: not the cleared tone, not the reader that only showed its suggestion');
 });
 
 test('suggestions: a root with all six fields filled opens the card with no call and no "thinking" line', async () => {
@@ -831,14 +829,14 @@ test('suggestions: a root with all six fields filled opens the card with no call
   const modal = await openCard(h);
   await dom.tick(); await dom.tick();
   assert.equal(h.ctl.calls.length, 0);
-  assert.equal(texts(modal.modalEl).includes('AI 正在依主題想建議，好了會自動填進下面的框'), false);
+  assert.equal(texts(modal.modalEl).includes('AI 正在依主題想建議，好了會以灰字提示在空白的框裡'), false);
 });
 
-test('suggestions: the patch helper keeps typed text over a suggestion and ignores suggestions for a cleared prefilled field', () => {
+test('suggestions: the patch helper writes typed text, removes a cleared field and leaves an empty field empty', () => {
   const s = bundleStart;
-  assert.equal(JSON.stringify(s.bookSettingsPatch({}, { reader: '', tone: ' x ' }, { reader: 'R', tone: 'T', goal: 'G' })), JSON.stringify({ reader: 'R', tone: 'x' }));
-  assert.equal(JSON.stringify(s.bookSettingsPatch({ tone: 'warm' }, { tone: '' }, { tone: 'T' })), JSON.stringify({ tone: null }));
-  assert.equal(JSON.stringify(s.bookSettingsPatch({}, { reader: '' }, { reader: 'a\nb' })), JSON.stringify({ reader: 'a b' }));
+  assert.equal(JSON.stringify(s.bookSettingsPatch({}, { reader: '', tone: ' x ' })), JSON.stringify({ tone: 'x' }));
+  assert.equal(JSON.stringify(s.bookSettingsPatch({ tone: 'warm' }, { tone: '' })), JSON.stringify({ tone: null }));
+  assert.equal(JSON.stringify(s.bookSettingsPatch({}, { reader: 'a\nb' })), JSON.stringify({ reader: 'a b' }));
 });
 
 test('start card: the estimate counts every step of a chapter (plan, write and its one automatic redo, two picture searches each with a language retry, the author check, the AI proofread with its fix rounds) and the whole-book layer', () => {
@@ -2258,138 +2256,6 @@ test('book review lifecycle: renaming the open map keeps its queued review work'
   assert.deepEqual(calls, [r.ids.a]);
 });
 
-// ---- the start card's chat with the chief editor (2026-11-25) ----
-const chatInput = modal => dom.findAll(modal.modalEl, i => i.tag === 'input' && i.attrs.id === 'vam-book-chat-input')[0];
-const chatSend = modal => dom.findAll(modal.modalEl, i => i.tag === 'button' && (i.cls ?? '').includes('vam-book-chat-send'))[0];
-const byCls = (modal, cls) => dom.findAll(modal.modalEl, i => (i.cls ?? '').split(/\s+/).includes(cls));
-const say = (modal, text) => { chatInput(modal).value = text; chatInput(modal).fire('input'); chatSend(modal).click(); };
-const chatHarness = async (impl, { suggest = true, existing } = {}) => {
-  const h = await harness({ book: false });
-  h.ctl.impl = async () => SUGGEST;
-  h.plugin.editBookSettings = (input, signal) => { h.edits.push({ input, signal }); return impl(input, signal); };
-  h.edits = [];
-  if (existing) await h.plugin.repo.writeBookSettings(rootPath(h), existing);
-  const modal = await openCard(h);
-  if (suggest) { await dom.tick(); await dom.tick(); await dom.tick(); }
-  return { h, modal };
-};
-const CHANGED = { goal: '新的學習目標', tone: '像說書人講懸案' };
-
-test('chat: a sentence sends the shown values (grey suggestion where empty), the plan model and the earlier turns; the changes go into the fields as plain text, marked, no longer grey; a reply with markup stays text', async () => {
-  const EVIL_REPLY = '好 <img src=x onerror=alert(1)> **粗**';
-  const { h, modal } = await chatHarness(async () => ({ reply: EVIL_REPLY, changes: CHANGED }), { existing: { reader: '手打的讀者' } });
-  h.plugin.settings.bookPlanModel = 'claude:opus';
-  say(modal, '讓人覺得很像是真的'); await dom.tick(); await dom.tick();
-  const sent = h.edits[0].input;
-  assert.equal(sent.message, '讓人覺得很像是真的');
-  assert.equal(sent.settings.reader, '手打的讀者');
-  assert.equal(sent.settings.goal, SUGGEST.goal, 'an empty field is sent as its grey suggestion');
-  assert.equal(JSON.stringify(sent.turns), '[]');
-  assert.equal(sent.model, modal.input.models.plan);
-  assert.equal(field(modal, '學習目標').value, CHANGED.goal);
-  assert.ok(!field(modal, '學習目標').hasClass('vam-book-start-suggested'));
-  assert.equal(field(modal, '讀者').value, '手打的讀者');
-  assert.equal(byCls(modal, 'vam-book-start-edited').length, 2);
-  const reply = byCls(modal, 'vam-book-chat-reply')[0];
-  assert.equal(reply.text, EVIL_REPLY);
-  assert.equal(reply.children.length, 0, 'set as text, never parsed');
-  assert.equal(byCls(modal, 'vam-book-chat-me')[0].text, '讓人覺得很像是真的');
-  say(modal, '再短一點'); await dom.tick(); await dom.tick();
-  assert.equal(JSON.stringify(h.edits[1].input.turns), JSON.stringify([{ owner: '讓人覺得很像是真的', editor: EVIL_REPLY }]));
-  assert.equal(h.edits[1].input.settings.goal, CHANGED.goal);
-  // Start writes what the fields hold now (the editor's values included).
-  cardButton(modal, '開始').click(); await dom.tick(); await dom.tick();
-  const written = (await h.plugin.repo.readNote(rootPath(h))).bookSettings;
-  assert.equal(written.goal, CHANGED.goal);
-  assert.equal(written.tone, CHANGED.tone);
-});
-
-test('chat: undo puts back only the fields this turn wrote and that were not hand-edited since (the hand edit is kept); the mark goes with a hand edit', async () => {
-  const { h, modal } = await chatHarness(async () => ({ reply: '改了', changes: CHANGED }));
-  say(modal, '改'); await dom.tick(); await dom.tick();
-  const tone = field(modal, '語氣');
-  tone.value = '我自己改的語氣'; tone.fire('input');
-  assert.equal(byCls(modal, 'vam-book-start-edited').length, 1, 'a hand edit removes that field\'s mark');
-  byCls(modal, 'vam-book-chat-undo')[0].click();
-  assert.equal(field(modal, '學習目標').value, '', 'the untouched field goes back');
-  assert.ok(field(modal, '學習目標').hasClass('vam-book-start-suggested'), 'back to the grey suggestion');
-  assert.equal(tone.value, '我自己改的語氣', 'the hand edit stays');
-  assert.equal(byCls(modal, 'vam-book-start-edited').length, 0);
-  assert.equal(byCls(modal, 'vam-book-chat-undo').length, 0);
-  modal.close();
-});
-
-test('chat: one sentence at a time; the send button waits while the grey suggestions load and while a turn is in flight', async () => {
-  const slowSuggest = pending();
-  const turn = pending();
-  const h = await harness({ book: false });
-  h.ctl.impl = () => slowSuggest.promise;
-  h.plugin.editBookSettings = () => turn.promise;
-  const modal = await openCard(h);
-  chatInput(modal).value = '改'; chatInput(modal).fire('input');
-  assert.equal(chatSend(modal).disabled, true, 'suggestions still loading');
-  chatSend(modal).click(); await dom.tick();
-  assert.equal(byCls(modal, 'vam-book-chat-me').length, 0, 'nothing is sent while loading');
-  slowSuggest.resolve(SUGGEST); await dom.tick(); await dom.tick(); await dom.tick();
-  assert.equal(chatSend(modal).disabled, false);
-  chatSend(modal).click(); await dom.tick();
-  assert.equal(chatSend(modal).disabled, true, 'a turn is in flight');
-  chatInput(modal).value = '又一句'; chatInput(modal).fire('input');
-  assert.equal(chatSend(modal).disabled, true);
-  chatInput(modal).keydown({ key: 'Enter', shiftKey: false, preventDefault() {} });
-  assert.equal(byCls(modal, 'vam-book-chat-me').length, 1, 'Enter does not send a second one either');
-  turn.resolve({ reply: 'ok', changes: {} }); await dom.tick(); await dom.tick();
-  assert.equal(chatSend(modal).disabled, false);
-  modal.close();
-});
-
-test('chat: closing the card or pressing Start aborts the turn and a late answer changes nothing', async () => {
-  for (const how of ['close', 'start']) {
-    const late = pending();
-    const { h, modal } = await chatHarness(() => late.promise);
-    const goal = field(modal, '學習目標');
-    say(modal, '改'); await dom.tick();
-    if (how === 'close') modal.close(); else cardButton(modal, '開始').click();
-    await dom.tick();
-    assert.equal(h.edits[0].signal.aborted, true, how);
-    late.resolve({ reply: '晚到', changes: CHANGED }); await dom.tick(); await dom.tick();
-    assert.equal(goal.value, '', `${how}: the field is unchanged`);
-    assert.equal(byCls(modal, 'vam-book-chat-reply').length, 0, `${how}: no reply line`);
-    if (how === 'start') { const written = (await h.plugin.repo.readNote(rootPath(h))).bookSettings; assert.equal(written.goal, SUGGEST.goal, 'a late change is not written'); assert.equal(written.tone, SUGGEST.tone); }
-  }
-});
-
-test('chat: a failed call (rejected) leaves every field as it was and adds one failure line; the next sentence still works', async () => {
-  let n = 0;
-  const { h, modal } = await chatHarness(async () => { if (!n++) throw new Error('boom'); return { reply: 'ok', changes: CHANGED }; });
-  say(modal, '改'); await dom.tick(); await dom.tick();
-  assert.equal(field(modal, '學習目標').value, '');
-  assert.equal(byCls(modal, 'vam-book-chat-failed')[0].text, '總編輯這次沒回應，設定沒有改。');
-  assert.equal(byCls(modal, 'vam-book-start-edited').length, 0);
-  say(modal, '再試'); await dom.tick(); await dom.tick();
-  assert.equal(field(modal, '學習目標').value, CHANGED.goal);
-  assert.equal(JSON.stringify(h.edits[1].input.turns), '[]', 'a failed turn is not remembered');
-  modal.close();
-});
-
-test('chat: a card without editSettings has no request box (and the fields are not folded)', async () => {
-  const h = await harness({ book: false });
-  h.ctl.impl = async () => SUGGEST;
-  const modal = new bundleStart.BookStartModal({}, { cards: 3, models: { plan: 'a', write: 'b', images: 'c', proof: 'd' }, modelChoice: { options: () => ['a'], label: x => x, onChange() {} }, settings: {}, onStart() {} });
-  modal.open();
-  assert.equal(chatInput(modal), undefined);
-  assert.equal(byCls(modal, 'vam-book-start-ask').length, 0);
-  assert.equal(dom.find(modal.modalEl, i => i.tag === 'details'), undefined);
-  modal.close();
-  // V3.3 P5.1a: the side-by-side chat column is gone; the request box is one column at every width.
-  assert.match(css, /\.vam-book-start-ask \{[^}]*grid-template-columns: minmax\(0, 1fr\)/);
-  assert.doesNotMatch(css, /\.vam-book-start-split/);
-});
-
-test('chat: the plugin calls the step on the plan model the card passes, with the owner\'s text only', () => {
-  assert.match(main_ts, /editBookSettings\([\s\S]{0,400}runEditSettings\(\s*this\.aiCalls,[\s\S]{0,400}model: input\.model/);
-});
-
 // ---- a book made by the retired v2 engine: the old engine never writes to it; the bar offers only "Give up" ----
 const SIDECAR = 'Agent Workspace/Topics/map-bk1/Notes/book-data.json';
 const v2Harness = async ({ sidecar, key }) => {
@@ -2823,25 +2689,18 @@ test('book kinds: when saving the kind fails the run does not start (no other ki
   assert.ok(h.notices.length >= 1);
 });
 
-test('book kinds: every entry that opens the card (toolbar, command, the map chat\'s start with its prefill, a restart) goes through startBookPipelineFromUi and so shows and saves the kind; the settings chat is told the card\'s kind', async () => {
+test('book kinds: every entry that opens the card (toolbar, command, the map chat\'s start with its prefill, a restart) goes through startBookPipelineFromUi and so shows and saves the kind; the chat entry shows reader and time as one line', async () => {
   const view_ts = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
   assert.equal((view_ts.match(/new BookStartModal\(/g) ?? []).length, 1, 'one place builds the card');
   assert.match(view_ts, /startBook: prefill => void this\.startBookPipelineFromUi\(prefill \? \{ prefill \} : \{\}\)/);
   const h = await harness({ book: false });
   await h.plugin.repo.writeBookKind(rootPath(h), 'figures');
-  h.plugin.editBookSettings = async input => { h.edits.push(input); return { reply: 'ok', changes: {} }; };
-  h.edits = [];
   await h.view.startBookPipelineFromUi({ prefill: { reader: '大學生', minutes: 30 } });
   const modal = h.view.bookStartModal;
   assert.equal(checkedKind(modal), 1, 'the chat entry with a prefill keeps the saved kind');
   assert.equal(dom.focusedNow().text, '取消');
-  const box = dom.findAll(modal.modalEl, i => i.tag === 'input' && i.attrs.id === 'vam-book-chat-input')[0];
-  const send = dom.findAll(modal.modalEl, i => i.tag === 'button' && (i.cls ?? '').includes('vam-book-chat-send'))[0];
-  await dom.tick(); await dom.tick(); await dom.tick();
-  pickKindAt(modal, 2);
-  box.value = '寫得活潑一點'; box.fire('input'); send.click();
-  await dom.tick(); await dom.tick();
-  assert.equal(h.edits[0].kind, 'atlas', 'the chat is told the kind the card holds now');
+  assert.equal(dom.findAll(modal.modalEl, i => i.attrs.id === 'vam-book-chat-input').length, 0, 'no "say it in a sentence" box');
+  assert.equal(dom.find(modal.modalEl, i => (i.cls ?? '').includes('vam-book-start-asked-text')).text, '給：大學生・30 分鐘');
 });
 
 test('book kinds: the book settings view shows the run\'s own kind (an older run reads as 插圖書); a map without a run shows no kind row', async () => {

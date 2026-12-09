@@ -217,5 +217,6 @@ test('book pipeline body cleanup owns standalone note-body normalization and val
 
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/book-pipeline-run.ts'), 'utf8');
   assert.match(source, /from ["']\.\/book-pipeline-body-cleanup["']/);
-  assert.doesNotMatch(cleanup.toString(), /book-pipeline-run/);
+  const cleanupSource = fs.readFileSync(path.join(root, 'experiences/visual-map/book-pipeline-body-cleanup.ts'), 'utf8');
+  assert.doesNotMatch(cleanupSource, /from [\"'][^\"']*book-pipeline-run[\"']/);
 });

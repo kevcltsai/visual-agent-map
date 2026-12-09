@@ -29,7 +29,6 @@ export {
   bodyImageUrls,
   replaceBodyImages
 } from "./book-pipeline-body-cleanup";
-export { LOOKS_PER_CHAPTER };
 import { carryIssue } from "./book-pipeline-reasons";
 import type { FindImagesRequest, FoundImage, FoundImages } from "../../core/steps/book-pipeline/find-images";
 import type { ImageFit, ImageFitRequest } from "../../core/steps/book-pipeline/image-fit-check";
@@ -1226,7 +1225,8 @@ function noPicture(language: string, reason: string): string {
   return zh ? `${NO_PICTURE}${text}` : `No picture: ${text}`;
 }
 /** Picture probes of one chapter (at most 36 distinct addresses: {@link MAX_IMAGE_SLOTS} slots of 3 candidates) and probes in flight in the whole run. */
-export const PROBE_PER_CHAPTER = MAX_IMAGE_SLOTS * 3;
+export export { LOOKS_PER_CHAPTER };
+const PROBE_PER_CHAPTER = MAX_IMAGE_SLOTS * 3;
 export const PROBE_PARALLEL = 4;
 const SEARCH_TEXT_MAX = 400;
 /** The chapter's search text: its title, summary and (at most five) `《work》` names from the text, one line with no address in it. */

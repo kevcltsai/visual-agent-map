@@ -23,6 +23,11 @@ const neutralize = (text: string): string =>
     })
     .replace(/<(?=[A-Za-z/!?]|$)(?!!-- visual-agent-map:(?:detail|references|plan):(?:start|end) -->)/g, "&lt;");
 
+/**
+ * A strict source anchor `<a href="https://…">text</a>` (each `<`, `>` and `"` also as its entity, decoded one level only), with
+ * `href` as the only attribute, one line, no tag inside. Anything else (another attribute, a nested or unclosed tag, `javascript:`,
+ * `http:`, a doubled entity) does not match and stays plain text for the cleaning that follows.
+ */
 const ANCHOR =
   /(?:<|&lt;)a[ \t]+href=(?:"|&quot;)([^"<>\n]*?)(?:"|&quot;)[ \t]*(?:>|&gt;)([^<>\n]*?)(?:<|&lt;)\/a[ \t]*(?:>|&gt;)/gi;
 /** The inline code spans of a line (a backtick run to the same run), as start and end. */
@@ -91,6 +96,11 @@ export function convertSourceAnchors(content: string): string {
   );
 }
 
+/**
+ * A public web host only (a front guard: an `<img>` that follows a redirect to an inner address is not stopped here). Refuses IP literals
+ * (WHATWG parsing has already turned decimal / octal / hex forms into dotted IPv4), localhost, hosts ending in local, internal or lan, a one-label host,
+ * credentials and a port other than 443.
+ */
 function isPublicHost(url: URL): boolean {
   if (url.username || url.password || (url.port && url.port !== "443")) return false;
   const host = url.hostname.toLowerCase().replace(/\.$/, "");

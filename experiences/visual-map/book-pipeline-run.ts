@@ -16,7 +16,6 @@ import {
   isCommonsCandidate,
   convertSourceAnchors,
   unsafeBody,
-  expansionUnsafe,
   expansionUnsafeRule,
   bodyImageUrls,
   replaceBodyImages
@@ -1206,11 +1205,6 @@ function holdProofLines(
     restore: cleaned => cleaned.replace(new RegExp(`${token}(\\d+)X`, "g"), (_, i: string) => held[Number(i)])
   };
 }
-/**
- * A strict source anchor `<a href="https://…">text</a>` (each `<`, `>` and `"` also as its entity, decoded one level only), with
- * `href` as the only attribute, one line, no tag inside. Anything else (another attribute, a nested or unclosed tag, `javascript:`,
- * `http:`, a doubled entity) does not match and stays plain text for the cleaning that follows.
- */
 const PICTURE_REASONS: Record<string, [string, string]> = {
   unsafe: ["網址不安全", "unsafe address"],
   load_failed: ["無法載入", "could not load"],
@@ -1246,11 +1240,6 @@ function imageSearchText(card: PipelineCard): string {
 }
 const isHttps = (url: string): boolean => /^https:\/\//i.test(url);
 
-/**
- * A public web host only (a front guard: an `<img>` that follows a redirect to an inner address is not stopped here). Refuses IP literals
- * (WHATWG parsing has already turned decimal / octal / hex forms into dotted IPv4), localhost, hosts ending in local, internal or lan, a one-label host,
- * credentials and a port other than 443.
- */
 /** The neighbour's "join not yet checked" line (a rerun and an applied note both write it). Shown to the reader, so it follows the map language itself (zh-CN stays Simplified), not the Traditional-only note.* text. */
 function seamText(language: ContentLanguage, at: number, revision: number | string): string {
   return translate(language, "ui.book_seam_unchecked", at + 1, String(revision));

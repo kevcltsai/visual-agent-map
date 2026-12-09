@@ -69,7 +69,7 @@ test('withoutFigures: a user paragraph straight after a hand-inserted picture is
 
 // ---- the dialog ----
 
-function harness({ detail = NOTE } = {}) {
+function harness({ detail = NOTE, ...modalOver } = {}) {
   const doc = { activeElement: null };
   const element = (tag, options = {}) => ({
     tag, text: options.text ?? '', cls: options.cls ?? '', type: options.type, checked: false, disabled: false, children: [], listeners: {},
@@ -81,7 +81,7 @@ function harness({ detail = NOTE } = {}) {
   const all = (root, predicate) => [...(predicate(root) ? [root] : []), ...root.children.flatMap(c => all(c, predicate))];
   class Modal { constructor(app) { this.app = app; this.titleEl = element('title'); this.contentEl = element('content'); this.modalEl = element('modal'); this.modalEl.children.push(this.contentEl); } open() { this.onOpen(); } close() { this.onClose(); } }
   class Setting {
-    constructor(parent) { this.row = parent.createDiv('setting'); }
+    constructor(parent) { this.row = parent.createDiv('setting'); this.settingEl = this.row; }
     setName() { return this; } setDesc() { return this; } setDisabled() { return this; }
     addToggle(cb) { const input = { disabled: false }; const toggle = { setValue() { return toggle; }, onChange(fn) { toggle.fn = fn; return toggle; }, setDisabled() { return toggle; }, toggleEl: { setAttribute() {}, querySelector: () => input } }; cb(toggle); this.toggle = toggle; return this; }
     addDropdown() { return this; } setHeading() { return this; }
@@ -90,12 +90,12 @@ function harness({ detail = NOTE } = {}) {
   const calls = { drop: [], assemble: 0 };
   const exporter = {
     async ensureRendered() {}, async ensureImages() {},
-    assemble() { calls.assemble++; return { payload: {}, html: '<html></html>', bytes: 10, counts: { topics: 1, notesWithContent: 1, images: 1 }, leakCategories: [], leakTopics: [], failedImages: 0, mermaidUndrawn: 0, mermaidBlocked: 0 }; },
+    assemble(options) { calls.assemble++; calls.options = plain(options); return { payload: {}, html: '<html></html>', bytes: 10, counts: { topics: 1, notesWithContent: 1, images: 1 }, leakCategories: [], leakTopics: [], failedImages: 0, mermaidUndrawn: 0, mermaidBlocked: 0 }; },
     dropFigures(choice) { calls.drop.push(plain([...choice].map(([id, set]) => [id, [...set]]))); }, dispose() {}
   };
   const notes = new Map([['a', { title: '研磨度', detail }]]);
   const source = { map: { id: 'm', title: 'Book', nodes: [{ id: 'a', title: '研磨度' }] }, notes, mapPath: 'Map.md' };
-  const modal = new mod.ShareModal({}, { source, vamVersion: '1', language: 'zh-TW', createExporter: () => exporter });
+  const modal = new mod.ShareModal({}, { source, vamVersion: '1', language: 'zh-TW', createExporter: () => exporter, ...modalOver });
   const text = () => all(modal.contentEl, i => i.text).map(i => i.text).join(' | ');
   return { modal, calls, text, all, notes, doc, imagesToggle: () => modal.imagesToggle };
 }
@@ -160,4 +160,16 @@ test('i18n: the share picture check strings exist in en, zh-TW and zh-CN', () =>
     for (const key of ['title_0', 'drop_0']) assert.ok(src.includes(`"share.image_check_${key}"`), `${lang} ${key}`);
     for (const key of ['unknown', 'nc', 'nd', 'restricted']) assert.ok(src.includes(`"share.image_chip_${key}"`), `${lang} ${key}`);
   }
+});
+
+test('save as HTML (a finished book, owner 2026-12-09): the full ebook file with pictures, no layout or publish choice, the same save button', async () => {
+  const h = harness({ saveOnly: true, layout: 'ebook' });
+  h.modal.open(); await tick(); await tick();
+  assert.deepEqual(h.calls.options, { includeDetail: true, includeImages: true }, 'a map that is no illustrated book carries no layout');
+  assert.equal(h.modal.titleEl.text, 'Save as HTML');
+  assert.equal(h.modal.layoutSetting, null, 'no layout choice');
+  assert.equal(h.modal.fullSetting.settingEl.hidden, true);
+  assert.equal(h.modal.imagesSetting.settingEl.hidden, true);
+  assert.equal(h.modal.publishEl.hidden, true);
+  assert.ok(h.all(h.modal.modalEl, i => i.tag === 'button' && i.text === 'Save').length || h.all(h.modal.modalEl, i => i.tag === 'button').length >= 2, 'the save and cancel buttons stay');
 });

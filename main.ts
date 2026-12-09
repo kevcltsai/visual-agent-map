@@ -1445,7 +1445,8 @@ export default class VisualAgentMapPlugin extends Plugin {
   }
   /** Opens the share dialog for a map view (the active one by default), or says why this map cannot be shared. */
   private sharePreparing = false;
-  async openShare(source?: VisualAgentMapView): Promise<void> {
+  /** `saveOnly`: a finished book's "Save as HTML" (the ebook file, no layout or translation choice). */
+  async openShare(source?: VisualAgentMapView, saveOnly = false): Promise<void> {
     if (this.sharePreparing) return;
     const view = source ?? this.app.workspace.getActiveViewOfType(VisualAgentMapView) ?? this.views()[0];
     // Covers load first so the ring heights are the real ones; the snapshot is taken after, never before.
@@ -1463,8 +1464,12 @@ export default class VisualAgentMapPlugin extends Plugin {
       vamVersion: this.manifest.version || "0.0.0",
       language: this.settings.language,
       internalFolders: [this.settings.workspaceFolder, this.settings.mindMapsFolder, this.noteStyles.folder()],
-      layout: this.settings.shareOpenMapIds?.includes(snapshot.map.id) ? "map" : "ebook",
-      onLayoutChange: value => void this.rememberShareLayout(snapshot.map.id, value),
+      ...(saveOnly
+        ? { saveOnly: true, layout: "ebook" as const }
+        : {
+            layout: this.settings.shareOpenMapIds?.includes(snapshot.map.id) ? ("map" as const) : ("ebook" as const),
+            onLayoutChange: (value: "map" | "ebook") => void this.rememberShareLayout(snapshot.map.id, value)
+          }),
       translation: {
         service: this.shareTranslate,
         cache: this.shareTranslationCache,

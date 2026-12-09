@@ -879,8 +879,8 @@ test('structure list: nothing shows without changes, outside the plan review, or
   const text = texts(one(draw(capOnly).bar, 'vam-book-structure'));
   assert.ok(text.includes('總編輯提的修改超過上限（每本最多 6 項），這次都沒套用。'));
   assert.ok(!text.some(x => x.includes('全部還原')), 'no undo-all when nothing stands');
-  assert.equal(one(draw(capOnly, { structureAccept: { accepted: false, expanded: false, accept() {}, toggle() {} } }).bar, 'vam-book-structure-head'), undefined, 'cap-only: no head line, the sentence stays visible even when folded');
-  assert.ok(texts(one(draw(capOnly, { structureAccept: { accepted: false, expanded: false, accept() {}, toggle() {} } }).bar, 'vam-book-structure')).includes('總編輯提的修改超過上限（每本最多 6 項），這次都沒套用。'));
+  assert.equal(one(draw(capOnly, { structureFold: { expanded: false, toggle() {} } }).bar, 'vam-book-structure-head'), undefined, 'cap-only: no head line, the sentence stays visible even when folded');
+  assert.ok(texts(one(draw(capOnly, { structureFold: { expanded: false, toggle() {} } }).bar, 'vam-book-structure')).includes('總編輯提的修改超過上限（每本最多 6 項），這次都沒套用。'));
 });
 
 test('structure list: a change that leans on another names it for the undo button; an undone change shows "已還原" and no button', () => {
@@ -936,14 +936,14 @@ test('structure list: the archived-note link opens the parked note; busy disable
   setUiLanguage('zh-TW');
 });
 
-test('structure list: folded it is one head line with a toggle and "accept"; the toggle opens the rows; accepted renders nothing; the key changes when the editor changes something new', () => {
+test('structure list: folded it is one head line with a toggle, no "accept" (owner 2026-12-09: it changed nothing); the toggle opens the rows; the key changes when the editor changes something new', () => {
   setUiLanguage('zh-TW');
   const { data, state, draw } = structureCase();
   const calls = [];
   const click = el => el.listeners?.click?.[0]?.({ stopPropagation() {} });
-  const accept = (accepted, expanded) => ({ accepted, expanded, accept: () => calls.push('accept'), toggle: () => calls.push('toggle') });
-  // Folded: head (sum + toggle + accept), no rows, no list.
-  const folded = draw(state(data()), { undoStructure() {}, structureAccept: accept(false, false) }).bar;
+  const fold = expanded => ({ expanded, toggle: () => calls.push('toggle') });
+  // Folded: head (sum + toggle), no rows, no list, no accept button.
+  const folded = draw(state(data()), { undoStructure() {}, structureFold: fold(false) }).bar;
   const box = one(folded, 'vam-book-structure');
   const head = one(box, 'vam-book-structure-head');
   assert.equal(one(head, 'vam-book-structure-sum').text, '5 處結構調整 ·');
@@ -951,27 +951,20 @@ test('structure list: folded it is one head line with a toggle and "accept"; the
   assert.equal(toggle.text, '檢視 ▸');
   assert.equal(toggle.attrs['aria-expanded'], 'false');
   assert.equal(toggle.attrs['aria-controls'], 'vam-book-structure-list');
-  const button = one(head, 'vam-book-structure-accept');
-  assert.equal(button.text, '接受調整');
+  assert.equal(one(head, 'vam-book-structure-accept'), undefined, 'no accept button');
+  assert.ok(!texts(folded).includes('接受調整'));
   assert.equal(all(box, 'vam-book-structure-row').length, 0, 'no rows while folded');
   assert.equal(one(box, 'vam-book-structure-list'), undefined);
   assert.equal(one(box, 'vam-book-structure-skipped'), undefined, 'the not-applied lines are inside the list too');
   click(toggle);
-  click(button);
-  assert.deepEqual(calls, ['toggle', 'accept']);
+  assert.deepEqual(calls, ['toggle']);
   // Expanded: the rows, the not-applied line and the list container the toggle points at; the toggle reads "hide".
-  const open = one(draw(state(data()), { undoStructure() {}, structureAccept: accept(false, true) }).bar, 'vam-book-structure');
+  const open = one(draw(state(data()), { undoStructure() {}, structureFold: fold(true) }).bar, 'vam-book-structure');
   assert.equal(all(open, 'vam-book-structure-row').length, 5);
   assert.equal(one(open, 'vam-book-structure-list').id, 'vam-book-structure-list');
   assert.equal(one(open, 'vam-book-structure-toggle').text, '收起 ▾');
   assert.equal(one(open, 'vam-book-structure-toggle').attrs['aria-expanded'], 'true');
   assert.ok(texts(open).includes('另有 2 項沒套用：碰到你改過的卡、不符合結構規則。'));
-  // Accepted: the structure block is gone altogether (no reopen).
-  const done = draw(state(data()), { undoStructure() {}, structureAccept: accept(true, false) }).bar;
-  assert.equal(one(done, 'vam-book-structure'), undefined);
-  assert.equal(one(done, 'vam-book-structure-reopen'), undefined);
-  assert.equal(one(done, 'vam-book-structure-head'), undefined);
-  assert.ok(one(done, 'vam-book-confirm'), 'the plan review itself stays');
   const key = state(data()).structureEdit.key;
   assert.notEqual(state(data({ applied: data().structureEdit.applied.slice(0, 2) })).structureEdit.key, key);
   assert.equal(state(data({ undone: ['o5'] })).structureEdit.key, key, 'an undo is not a new set of changes');

@@ -144,6 +144,8 @@ export interface ShareModalOptions {
   layout?: ShareLayout;
   /** Called when the reader picks a layout; the plugin remembers it per book. */
   onLayoutChange?: (value: ShareLayout) => void;
+  /** A finished book's "Save as HTML": the full ebook file with pictures, only its save button (no layout, translation or publish choice). */
+  saveOnly?: boolean;
 }
 
 /**
@@ -216,8 +218,9 @@ export class ShareModal extends Modal {
   }
 
   onOpen(): void {
-    this.titleEl.setText(t("share.title"));
-    this.contentEl.createEl("p", { text: t("share.intro"), cls: "vam-modal-intro" });
+    const saveOnly = this.options.saveOnly === true;
+    this.titleEl.setText(t(saveOnly ? "ui.book_bar_save_html" : "share.title"));
+    if (!saveOnly) this.contentEl.createEl("p", { text: t("share.intro"), cls: "vam-modal-intro" });
     this.fullSetting = new Setting(this.contentEl)
       .setName(t("share.option_full_name"))
       .setDesc(t(this.includeDetail ? "share.option_full_desc_on" : "share.option_full_desc"))
@@ -240,7 +243,11 @@ export class ShareModal extends Modal {
           this.restart();
         });
       });
-    if (isIllustratedBook(this.options.source)) {
+    if (saveOnly) {
+      this.fullSetting.settingEl.hidden = true;
+      this.imagesSetting.settingEl.hidden = true;
+    }
+    if (isIllustratedBook(this.options.source) && !saveOnly) {
       this.layoutSetting = new Setting(this.contentEl)
         .setName(t("share.option_book_open_name"))
         .setDesc(t("share.option_book_open_desc"))
@@ -256,10 +263,11 @@ export class ShareModal extends Modal {
             });
         });
     }
-    if (this.options.translation && this.exporter.translationSource) this.openTranslationSection();
+    if (this.options.translation && this.exporter.translationSource && !saveOnly) this.openTranslationSection();
     this.detailsEl = this.contentEl.createDiv({ cls: "vam-share-preview", attr: { "aria-live": "polite" } });
     this.warningsEl = this.contentEl.createDiv({ cls: "vam-share-warnings" });
     this.publishEl = this.contentEl.createDiv({ cls: "vam-share-publish" });
+    if (saveOnly) this.publishEl.hidden = true;
     const actions = modalActions(this);
     this.statusEl = actionStatus(actions);
     this.cancelButton = actions.createEl("button", { text: t("ui.cancel") });
@@ -412,7 +420,10 @@ export class ShareModal extends Modal {
     return {
       includeDetail: this.includeDetail,
       includeImages: this.includeImages,
-      ...(this.layoutSetting && this.includeDetail ? { layout: this.layout } : {})
+      ...((this.layoutSetting || (this.options.saveOnly && isIllustratedBook(this.options.source))) &&
+      this.includeDetail
+        ? { layout: this.layout }
+        : {})
     };
   }
 

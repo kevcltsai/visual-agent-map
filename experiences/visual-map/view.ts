@@ -17119,6 +17119,9 @@ export class VisualAgentMapView extends ItemView {
         );
         const left = this.bookLeftOut(node.id);
         if (left) renderBookLeftOut(header, left, left.into ? this.notes.get(left.into)?.title : undefined);
+        // The card the run works on right now stands out on the map; a card no longer in the book fades (owner 2026-12-09).
+        if (working) this.cardEls.get(node.id)?.addClass("vam-book-working");
+        if (left) this.cardEls.get(node.id)?.addClass("vam-book-out");
       }
       // A picture-book card at gate 2 or when done: "rerun this card" always shown in the card header (the right-click item stays).
       const rerunWhy = this.selection.state.multiSelectMode ? undefined : this.bookRerunWhy(node, true);
@@ -23247,10 +23250,11 @@ export class VisualAgentMapView extends ItemView {
       },
       openRoot: () => void this.openBookRoot(),
       share: () => void this.plugin.openShare(this),
+      saveHtml: () => void this.plugin.openShare(this, true),
       openIssues: () => void this.openBookOpenIssues(),
       undoStructure: ids => void this.undoBookStructure(path, ids),
       ...(state.length ? { length: this.bookLengthControl() } : {}),
-      ...(state.structureEdit ? { structureAccept: this.bookStructureAccept(map.id, state.structureEdit.key) } : {}),
+      ...(state.structureEdit ? { structureFold: this.bookStructureFold(map.id, state.structureEdit.key) } : {}),
       openArchived: archived => void this.openBookArchived(archived),
       ...(this.bookStructureUndo ? { structureUndo: this.bookStructureUndo } : {}),
       ...(rerunAsk ? { rerunAsk } : {}),
@@ -23615,36 +23619,11 @@ export class VisualAgentMapView extends ItemView {
       new Notice(error instanceof Error ? error.message : String(error));
     }
   }
-  /** The structure line the owner accepted on this device is gone; a new set of changes (another key) shows again, folded. */
-  private bookStructureAccept(
-    mapId: string,
-    key: string
-  ): { accepted: boolean; expanded: boolean; accept: () => void; toggle: () => void } {
-    const storage = this.app as {
-      loadLocalStorage?(key: string): unknown;
-      saveLocalStorage?(key: string, data: unknown): void;
-    };
-    const slot = `vam-book-structure-accepted:${mapId}`;
-    let saved: unknown;
-    try {
-      saved = storage.loadLocalStorage?.(slot);
-    } catch {
-      saved = undefined;
-    }
+  /** The structure list's fold (memory only: every open of the view starts folded). */
+  private bookStructureFold(mapId: string, key: string): { expanded: boolean; toggle: () => void } {
     const id = `${mapId}\n${key}`;
     return {
-      accepted: saved === key || this.bookStructureAcceptedNow === id,
       expanded: this.bookStructureExpanded === id,
-      accept: () => {
-        try {
-          storage.saveLocalStorage?.(slot, key);
-        } catch {
-          // Not saved on this device: the line just shows again on the next open.
-        }
-        this.bookStructureAcceptedNow = id;
-        this.bookBarFocus = "plan-go";
-        if (!this.closed) this.render();
-      },
       toggle: () => {
         this.bookStructureExpanded = this.bookStructureExpanded === id ? null : id;
         this.bookBarFocus = "structure-toggle";
@@ -23717,8 +23696,6 @@ export class VisualAgentMapView extends ItemView {
   }
   /** The structure list opened with "show" (memory only: every open of the view starts folded). */
   private bookStructureExpanded: string | null = null;
-  /** The accept of this session, so the fold holds even where local storage is not available. */
-  private bookStructureAcceptedNow: string | null = null;
   /** The structure list's undo: the buttons wait while it runs; a failure leaves one line (the runner has put the map back as it was). */
   private bookStructureUndo: "busy" | "failed" | undefined;
   private async undoBookStructure(path: string, ids: string[] | "all"): Promise<void> {

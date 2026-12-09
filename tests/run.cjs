@@ -66,10 +66,11 @@ assert.deepEqual(fs.readdirSync(directory).filter(file => file.endsWith('.cjs'))
 // `--shard=i/n` (1-based) registers only the suites assigned to shard i of n, so `scripts/test-integration.mjs` can run the integration layer in parallel processes.
 // Suites share no files or process state (every temp path comes from mkdtemp, and each suite passes alone in a fresh process), so any partition keeps the same tests.
 // The assignment is greedy by approximate seconds in the run's layer (default 2) and deterministic; the shards partition `suites`, so no suite is dropped or repeated.
-// Unit seconds are each suite run alone (2026-11-26, Apple M1): its headless-Chrome suites used to land on one shard under the integration weights.
+// Unit weights are GitHub-runner seconds / 5 from the 2026-12-10 CI shard logs (map-chat ~180 s; each share-viewer part ~50 s;
+// heavy-lock with the small suites ~38 s). The integration weights are the older per-suite measure.
 const shard = process.argv.find(value => value.startsWith('--shard='))?.split('=')[1];
 const layerWeights = {
-  unit: { 'sharing-viewer.cjs': 13, 'sharing-viewer-2.cjs': 13, 'sharing-viewer-3.cjs': 13, 'sharing-viewer-4.cjs': 13, 'heavy-lock.cjs': 20, 'map-chat.cjs': 13, 'test-affected.cjs': 5, 'map-view-color.cjs': 4, 'i18n.cjs': 3 },
+  unit: { 'map-chat.cjs': 36, 'sharing-viewer.cjs': 11, 'sharing-viewer-2.cjs': 11, 'sharing-viewer-3.cjs': 11, 'sharing-viewer-4.cjs': 11, 'heavy-lock.cjs': 3, 'test-affected.cjs': 3, 'map-view-color.cjs': 3, 'i18n.cjs': 2 },
   integration: { 'map-chat.cjs': 60, 'expansion-and-synthesis.cjs': 16, 'map-ai-dialog.cjs': 11, 'notes-repository.cjs': 11, 'visual-map-view.cjs': 9, 'outline-import.cjs': 6, 'reframing.cjs': 5, 'map-structure.cjs': 5 }
 };
 const weights = layerWeights[process.argv.find(value => value.startsWith('--layer='))?.split('=')[1]] ?? layerWeights.integration;

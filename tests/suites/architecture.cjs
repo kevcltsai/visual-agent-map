@@ -331,21 +331,19 @@ test('map search result cache reuses results and invalidates on query or map cha
   loaded.set('a', originalNote);
   assert.notEqual(cache.get(changedMap, loaded, 'needle'), missing);
 
-  // A repository can update the same Note object rather than replace it.
-  // Search must not retain results built from its previous searchable fields.
-  const mutable = { title: 'First', summary: 'old summary', detail: 'old detail' };
-  loaded.set('a', mutable);
-  const beforeMutation = cache.get(changedMap, loaded, 'needle');
-  mutable.title = 'Second';
-  const afterTitle = cache.get(changedMap, loaded, 'needle');
-  assert.notEqual(afterTitle, beforeMutation);
-  mutable.summary = 'new summary';
-  const afterSummary = cache.get(changedMap, loaded, 'needle');
-  assert.notEqual(afterSummary, afterTitle);
-  mutable.detail = 'new detail';
-  const afterDetail = cache.get(changedMap, loaded, 'needle');
-  assert.notEqual(afterDetail, afterSummary);
-  assert.equal(cache.get(changedMap, loaded, 'needle'), afterDetail);
+  // Updates replace the Note snapshot. A cached result must not read its title again.
+  let reads = 0;
+  const replacement = {
+    get title() { reads++; return 'needle'; },
+    summary: '',
+    detail: ''
+  };
+  loaded.set('a', replacement);
+  const matched = cache.get(changedMap, loaded, 'needle');
+  assert.deepEqual(Array.from(matched.matches), ['a']);
+  assert.equal(reads, 1);
+  assert.equal(cache.get(changedMap, loaded, 'needle'), matched);
+  assert.equal(reads, 1);
 });
 
 test('search cache invalidates on AIM visibility but not unrelated layout decorations', () => {

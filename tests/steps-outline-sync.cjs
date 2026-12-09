@@ -229,7 +229,8 @@ test('B15-y: with the reader already open an outline click centres once, as befo
 test('B15-y: while the reader slides in after an outline reveal, each canvas resize re-centres the card; later resizes leave the camera', async () => {
   const { view } = await viewWithMap();
   const leaf = view.map.nodes[2]; leaf.x = 1000; leaf.y = 400;
-  for (const name of ['drawWhenShown', 'syncHeaderNarrow', 'syncReaderToggle', 'syncChatNarrow', 'fitKindShapes']) view[name] = () => {};
+  for (const name of ['drawWhenShown', 'syncHeaderNarrow', 'syncReaderToggle', 'fitKindShapes']) view[name] = () => {};
+  view.chatSend.syncChatNarrow = () => {};
   view.contentEl = { ownerDocument: null, querySelector: () => null }; view.placeMapTools = () => {};
   await view.revealPath('leaf.md');
   view.viewportEl.clientWidth = 500; // the reader took 300px

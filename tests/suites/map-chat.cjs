@@ -1885,7 +1885,7 @@ integrationTest('map chat C3: the batched sync (editing branch) leaves the same 
 async function scheduleFixture() {
   const { h, chat, view } = await syncFixture();
   let painted = 0; view.renderPreservingFocus = () => { painted++; };
-  const run = name => { h.timers.length = 0; view[name](); const fire = h.timers.pop(); assert.ok(fire, 'a repaint was scheduled'); painted = 0; const left = h.timers.length; fire(); return { painted, rescheduled: h.timers.length > left || h.timers.length > 0 }; };
+  const run = name => { h.timers.length = 0; view.researchCtl[name](); const fire = h.timers.pop(); assert.ok(fire, 'a repaint was scheduled'); painted = 0; const left = h.timers.length; fire(); return { painted, rescheduled: h.timers.length > left || h.timers.length > 0 }; };
   return { h, chat, view, run, reset: () => { view.researchRenderTimer = null; } };
 }
 for (const name of ['scheduleResearchRender'])

@@ -592,7 +592,7 @@ integrationTest('expansion suggestions panel uses the shared list, treats the to
   discard2.click(); discard2.click(); await new Promise(resolve => setTimeout(resolve, 0));
   assert.equal(pendingSuggestions.has('P.md'), false); assert.equal(closed, 2);
   // UX B11: with no suggestions the panel is not blank: one line says why, and "AI explore" (the step that makes them) is offered.
-  const explored = []; Object.assign(view, { whenEditing: run => run() }); view.topicChat.openTopicChat = target => explored.push(target.id);
+  const explored = []; Object.assign(view, { whenEditing: run => run(), topicChat: { openTopicChat: target => explored.push(target.id) } });
   const none = element('panel'), host3 = element('modal');
   VisualAgentMapView.prototype.renderPendingProposals.call(view, none, node, { title: 'Parent' }, () => { closed++; }, host3);
   assert.match(find(none, item => item.tag === 'p').text, /no expansion suggestions for this topic yet\. Choose “AI explore”/);
@@ -2309,7 +2309,7 @@ integrationTest('hypothesis-evidence: relation-geometry has no offset API (one r
   assert.equal(geo.relationOffsets, undefined);
   assert.equal(geo.relationPathData.length, 2, 'the path takes two cards and no offset');
   assert.equal(geo.relationLabelPoint.length, 2, 'the label point takes two cards and no offset');
-  const source = require('../support-view-source.cjs').viewSource();
+  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/relation-geometry.ts'), 'utf8'), view = require('../support-view-source.cjs').viewSource();
   assert.doesNotMatch(source, /offset/i, 'the geometry file never mentions an offset');
   assert.doesNotMatch(view, /relationOffset/, 'the view keeps no per-line offset');
   // Goldens taken from the pre-change code at offset 0: a lone line is byte-identical.

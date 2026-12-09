@@ -43,6 +43,9 @@ import {
   TEXT_AUTO_WIDTH_MAX,
   setSummaryText,
   summaryDirectionContext,
+  userTextContextFor,
+  canvasTextContext,
+  canvasSummaryContext,
   treeTextNodes,
   unlinkTextNode,
   updateTextNode,
@@ -11791,17 +11794,7 @@ export class VisualAgentMapView extends ItemView {
   }
   /** The text nodes the user wrote under `nodeId`, as a read-only block for the prompt; empty when there are none (decision #4). */
   private userTextContext(nodeId: string): string {
-    if (!this.map?.canvasItems?.length) return "";
-    const { attached } = treeTextNodes(
-      this.map.canvasItems,
-      this.map.nodes.map(node => node.id)
-    );
-    // A topic that follows a text block reads that block first (read-only context, like the topic's own text blocks).
-    const after = this.map.nodes.find(node => node.id === nodeId)?.afterTextId;
-    const first = after ? attached.filter(text => text.id === after) : [];
-    return [...first, ...attached.filter(text => text.parentId === nodeId)]
-      .map(text => `- ${text.text.replace(/\n/g, "\n  ")}`)
-      .join("\n");
+    return this.map ? userTextContextFor(this.map.canvasItems ?? [], this.map.nodes, nodeId) : "";
   }
   /** The annotated-image anchors that relate to `nodeId` as the read-only prompt block (research and expand only); "" when there are none. */
   private anchorContextText(nodeId: string, language: ContentLanguage): string {
@@ -11823,32 +11816,11 @@ export class VisualAgentMapView extends ItemView {
   }
   /** Every bracket of the map for the chat context: the effective range, so the AI reads what the canvas shows (decision #6). */
   private chatSummaries(): MapChatSummary[] | undefined {
-    const map = this.map;
-    if (!map?.canvasItems?.some(item => item.kind === "summary")) return undefined;
-    return map.canvasItems
-      .filter((item): item is SummaryItem => item.kind === "summary")
-      .flatMap(summary => {
-        const members = effectiveSummaryRange(summary, map.nodes);
-        return members.length ? [{ id: summary.id, parentId: summary.parentId, members, text: summary.text }] : [];
-      });
+    return this.map ? canvasSummaryContext(this.map.canvasItems ?? [], this.map.nodes) : undefined;
   }
   /** Every text node of the map for the chat context; a free one (its topic is gone) goes with `parentId: null` (decision #4). */
   private chatUserTexts(): MapChatUserText[] {
-    const items = this.map?.canvasItems ?? [];
-    const ids = new Set((this.map?.nodes ?? []).map(node => node.id));
-    // The topics that follow each text block, in map order; a map without any adds no field to any text.
-    const followers = new Map<string, string[]>();
-    for (const node of this.map?.nodes ?? [])
-      if (node.afterTextId) followers.set(node.afterTextId, [...(followers.get(node.afterTextId) ?? []), node.id]);
-    return items
-      .filter((item): item is TextItem => item.kind === "text")
-      .map(text => ({
-        id: text.id,
-        parentId: text.parentId && ids.has(text.parentId) ? text.parentId : null,
-        text: text.text,
-        ...(text.links?.length ? { links: text.links } : {}),
-        ...(followers.has(text.id) ? { followedBy: followers.get(text.id) } : {})
-      }));
+    return canvasTextContext(this.map?.canvasItems ?? [], this.map?.nodes ?? []);
   }
   /** Adds a text node under `parent` (or the selected topic) and opens its editor; one undo step. */
   addTextNodeUnder(parent?: MapNode | null): void {

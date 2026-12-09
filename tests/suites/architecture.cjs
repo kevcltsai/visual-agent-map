@@ -315,6 +315,28 @@ test('map search result cache reuses results and invalidates on query or map cha
   assert.equal(cache.get(changedMap, loaded, 'needle'), afterDetail);
 });
 
+test('search cache invalidates on AIM visibility but not unrelated layout decorations', () => {
+  const { MapSearchResultCache } = load('experiences/visual-map/map-search-result-cache.ts');
+  const cache = new MapSearchResultCache();
+  const map = {
+    nodes: [
+      { id: 's', parentId: null, x: 0, y: 0 },
+      { id: 'c', parentId: null, x: 0, y: 100 }
+    ],
+    layout: { direction: 'right' },
+    aim: { branches: [{ results: [{ kind: 'synthesis', nodeId: 's', runId: 'run' }] }] }
+  };
+  const notes = new Map([['s', { title: 'needle', summary: '', detail: '' }]]);
+  const first = cache.get(map, notes, 'needle');
+  assert.deepEqual(Array.from(first.matches), ['s']);
+  map.nodes[0].width = 500;
+  assert.equal(cache.get(map, notes, 'needle'), first, 'card size does not affect search order');
+  map.aim.branches[0].results.push({ kind: 'conclusion', nodeId: 'c', runId: 'run' });
+  const after = cache.get(map, notes, 'needle');
+  assert.notEqual(after, first);
+  assert.deepEqual(Array.from(after.matches), []);
+});
+
 test('book pipeline body cleanup owns standalone note-body normalization and validation', () => {
   const cleanup = load('experiences/visual-map/book-pipeline-body-cleanup.ts');
   const url = 'https://example.com/figure.png';

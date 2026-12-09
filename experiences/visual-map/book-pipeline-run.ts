@@ -1225,7 +1225,7 @@ function noPicture(language: string, reason: string): string {
   return zh ? `${NO_PICTURE}${text}` : `No picture: ${text}`;
 }
 /** Picture probes of one chapter (at most 36 distinct addresses: {@link MAX_IMAGE_SLOTS} slots of 3 candidates) and probes in flight in the whole run. */
-export export { LOOKS_PER_CHAPTER };
+export { LOOKS_PER_CHAPTER };
 const PROBE_PER_CHAPTER = MAX_IMAGE_SLOTS * 3;
 export const PROBE_PARALLEL = 4;
 const SEARCH_TEXT_MAX = 400;

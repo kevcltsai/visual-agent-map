@@ -242,11 +242,13 @@ export function bookBarState(
           ? "writing"
           : phase;
   const baseCurrent = mode === "planning" || mode === "writing" ? currentOf(data, progress, stageOf) : undefined;
-  // A run whose saved trial is not the structure's (an older run) keeps the old chapter wording.
+  // A run whose saved trial is not the structure's (an older run) keeps the old chapter wording. Runs from before 2026-12-09 saved the
+  // preface in front of the trial: that is the structure's trial too.
   const trialIds = structure?.trialOf() ?? [];
+  const rootId = structure && order[0] !== undefined && structure.placeOf(order[0])?.kind === "preface" ? order[0] : undefined;
+  const sameIds = (ids: readonly string[]) => data.trial?.length === ids.length && data.trial.every((id, i) => id === ids[i]);
   const placed =
-    !!structure &&
-    (!data.trial?.length || (data.trial.length === trialIds.length && data.trial.every((id, i) => id === trialIds[i])));
+    !!structure && (!data.trial?.length || sameIds(trialIds) || (!!rootId && trialIds[0] !== rootId && sameIds([rootId, ...trialIds])));
   const ai = aiNumbers(data, order, counts["needs-review"], stageOf, issueOf);
   // The card in work is named by its place in the book ("preface", "chapter 1", a section by name), not by its position in the order.
   const nowPlace =

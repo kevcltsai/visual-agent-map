@@ -1949,7 +1949,7 @@ const structOf = (order = ['r', 'a', 'a1', 'a2', 'b']) => {
   const parents = { a: 'r', b: 'r', a1: 'a', a2: 'a' };
   return bundle.bookStructure(order, id => parents[id], 'r');
 };
-const gateData = (over = {}) => bookData({ phase: 'gate1', status: 'running', order: ['r', 'a', 'a1', 'a2', 'b'], trial: ['r', 'a', 'a1', 'a2'], planReview: true, ...over });
+const gateData = (over = {}) => bookData({ phase: 'gate1', status: 'running', order: ['r', 'a', 'a1', 'a2', 'b'], trial: ['a', 'a1', 'a2'], planReview: true, ...over });
 const drawStruct = (data, prog, structure) => {
   const parent = dom.element('div');
   const state = ui.bookBarState(data, prog, noStage, undefined, structure);
@@ -2006,7 +2006,7 @@ test('P4 gate words: the plan review counts, buttons and progress use the new st
   assert.ok(a.texts.includes('想改就直接跟左邊的總編輯說。'), a.texts.join('|'));
   assert.equal(a.hasTrack, true, 'plan review: the track shows its lit plan lights (approved mockup)');
   const noSections = structOf(['r', 'a', 'b']);
-  const b = drawStruct(gateData({ order: ['r', 'a', 'b'], trial: ['r', 'a'] }), progress({ phase: 'gate1', active: false, total: 3 }), noSections);
+  const b = drawStruct(gateData({ order: ['r', 'a', 'b'], trial: ['a'] }), progress({ phase: 'gate1', active: false, total: 3 }), noSections);
   assert.ok(!b.texts.some(x => x.includes('都企劃好了')));
   assert.deepEqual(b.buttons, ['方向對，開始寫', '停止']);
   // Without a plan review, a gate 1 with a trial is the trial's review (decision 7): no plan sentence, no plan confirm, no old
@@ -2016,8 +2016,10 @@ test('P4 gate words: the plan review counts, buttons and progress use the new st
   assert.ok(!c.buttons.includes('方向對，開始寫') && !c.buttons.includes('打開前言') && !c.buttons.includes('打開第 1 章'), c.buttons.join('|'));
   assert.deepEqual(c.buttons, ['OK，寫其他張', '停止']);
   // Progress lines.
-  const plan = ui.bookProgressText(ui.bookBarState(bookData({ phase: 'planning', planReview: true, order: ['r', 'a', 'a1', 'a2', 'b'], trial: ['r', 'a', 'a1', 'a2'] }), progress({ phase: 'planning', total: 5, current: [{ nodeId: 'a1', step: 'plan', startedAt: 1 }] }), noStage, undefined, st));
+  const plan = ui.bookProgressText(ui.bookBarState(bookData({ phase: 'planning', planReview: true, order: ['r', 'a', 'a1', 'a2', 'b'], trial: ['a', 'a1', 'a2'] }), progress({ phase: 'planning', total: 5, current: [{ nodeId: 'a1', step: 'plan', startedAt: 1 }] }), noStage, undefined, st));
   assert.match(plan, /正在企劃第 3／5 張卡/);
+  // A run from before 2026-12-09 saved the preface in front of the trial: it is still the structure's trial.
+  assert.match(ui.bookProgressText(ui.bookBarState(bookData({ phase: 'planning', planReview: true, order: ['r', 'a', 'a1', 'a2', 'b'], trial: ['r', 'a', 'a1', 'a2'] }), progress({ phase: 'planning', total: 5, current: [{ nodeId: 'a1', step: 'plan', startedAt: 1 }] }), noStage, undefined, st)), /正在企劃第 3／5 張卡/);
   // Old saved trial (first 3 cards, not the structure's): the old wording stays.
   const old = drawStruct(gateData({ trial: ['r', 'a', 'a1'] }), progress({ phase: 'gate1', active: false, total: 5 }), st);
   assert.equal(old.state.structure, undefined);

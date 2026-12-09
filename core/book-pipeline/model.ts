@@ -261,7 +261,7 @@ export interface BookPipelineData {
   inflight?: string[];
   /** Saved by earlier versions (the expand passes of a short chapter, removed: the word count is a ceiling). Still read and kept so an old save opens; nothing writes it now. */
   expandPasses?: Record<string, number>;
-  /** The trial cards (the preface, chapter 1 and its sections, see `bookStructure().trialOf`): only they run before gate 1, which shows their finished result. Absent = an older run: every card is planned before gate 1 as before. */
+  /** The trial cards (chapter 1 and its sections, see `bookStructure().trialOf`): only they run before gate 1, which shows their finished result. Absent = an older run: every card is planned before gate 1 as before. */
   trial?: string[];
   /** True while the run waits (or will wait) at the plan review: every chapter is planned, then gate 1 shows the plan before the trial. Absent = the trial runs (or an older run). */
   planReview?: boolean;

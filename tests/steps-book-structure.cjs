@@ -40,13 +40,13 @@ test('structure: neighbours of the preface, a chapter and a section; only the la
   assert.deepEqual(plain(s.neighboursOf('s3b')), { parent: 'c3', previous: 's3a' }, 'the last chapter has no next chapter');
 });
 
-test('structure: the trial is the preface, chapter 1 and all its sections (third level too), in reading order', () => {
-  assert.deepEqual(plain(build(ORDER, TREE).trialOf()), ['r', 'c1', 's1a', 's1b', 's1c']);
+test('structure: the trial is chapter 1 and all its sections (not the preface) (third level too), in reading order', () => {
+  assert.deepEqual(plain(build(ORDER, TREE).trialOf()), ['c1', 's1a', 's1b', 's1c']);
 });
 
-test('structure: a book of first-level cards only: the trial is the preface and chapter 1 (2 cards), no sections', () => {
+test('structure: a book of first-level cards only: the trial is chapter 1 alone, no sections', () => {
   const s = build(['r', 'a', 'b', 'c'], { a: 'r', b: 'r', c: 'r' });
-  assert.deepEqual(plain(s.trialOf()), ['r', 'a']);
+  assert.deepEqual(plain(s.trialOf()), ['a']);
   assert.deepEqual(plain(s.chapters), ['a', 'b', 'c']);
   assert.deepEqual(plain(s.placeOf('c')), { kind: 'chapter', chapter: 3 });
   assert.deepEqual(plain(s.sectionsOf('a')), []);
@@ -61,7 +61,7 @@ test('structure: a removed chapter leaves the numbers closed up; its sections (s
   // Without the sections too: chapter 2 becomes chapter 1.
   const t = build(['r', 'c2', 's2a', 'c3'], TREE);
   assert.deepEqual(plain(t.placeOf('c2')), { kind: 'chapter', chapter: 1 });
-  assert.deepEqual(plain(t.trialOf()), ['r', 'c2', 's2a']);
+  assert.deepEqual(plain(t.trialOf()), ['c2', 's2a']);
   // A section whose parent section is gone still belongs to its chapter.
   const u = build(['r', 'c1', 's1a', 's1c'], TREE);
   assert.deepEqual(plain(u.placeOf('s1c')), { kind: 'section', chapterId: 'c1', sectionIndex: 2, sectionCount: 2 });
@@ -121,7 +121,7 @@ test('chapter references: "next chapter" inside a section means its own chapter\
 test('trial: a new run takes the trial it is given; without one it is the first two cards; every id must be in the order', () => {
   const s = build(ORDER, TREE);
   const run = machine.newBookPipeline({ runId: 'r1', order: ORDER, now: NOW, trial: s.trialOf() });
-  assert.deepEqual(plain(run.trial), ['r', 'c1', 's1a', 's1b', 's1c']);
+  assert.deepEqual(plain(run.trial), ['c1', 's1a', 's1b', 's1c']);
   assert.equal(model.readBookPipeline({ bookPipeline: plain(run) }).kind, 'usable');
   assert.deepEqual(plain(machine.newBookPipeline({ runId: 'r2', order: ['r', 'a', 'b'], now: NOW }).trial), ['r', 'a']);
   assert.equal(model.TRIAL_SIZE, undefined, 'no fixed trial size any more');
@@ -141,13 +141,13 @@ test('trial: an older run (first three cards, no plan review, no accepted list) 
 test('trial: when every trial card is removed, "carry on as before" picks the trial again with trialOf; it is not asked when one remains', () => {
   const order = ORDER;
   const gate = { ...plain(machine.newBookPipeline({ runId: 'r3', order, now: NOW, trial: build(order, TREE).trialOf() })), phase: 'gate1' };
-  const paused = machine.pauseForMap(gate, { added: [], missing: ['r', 'c1', 's1a', 's1b', 's1c'] });
+  const paused = machine.pauseForMap(gate, { added: [], missing: ['c1', 's1a', 's1b', 's1c'] });
   const remaining = ['c2', 's2a', 'c3', 's3a', 's3b'];
-  const next = machine.acceptMapChange(paused, remaining, 'later', left => build(left, TREE, 'c2').trialOf());
+  const next = machine.acceptMapChange(paused, remaining, 'later', left => build(left, TREE).trialOf());
   assert.deepEqual(plain(next.trial), ['c2', 's2a'], 'the new first chapter with its sections');
   assert.equal(next.phase, 'planning');
   const some = machine.acceptMapChange(machine.pauseForMap(gate, { added: [], missing: ['s1c'] }), ORDER.filter(id => id !== 's1c'), 'later', () => ['zzz']);
-  assert.deepEqual(plain(some.trial), ['r', 'c1', 's1a', 's1b', 's1c']);
+  assert.deepEqual(plain(some.trial), ['c1', 's1a', 's1b', 's1c']);
   assert.equal(some.phase, 'gate1');
 });
 

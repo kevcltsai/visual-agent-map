@@ -34,7 +34,7 @@ export interface BookStructure {
   chapters: readonly string[];
   /** A chapter's sections (ids) in reading order. */
   sectionsOf(chapterId: string): readonly string[];
-  /** The trial: the preface, chapter 1 and all of its sections (reading order). */
+  /** The trial: chapter 1 and all of its sections (reading order); the preface only when there is no chapter. */
   trialOf(): string[];
 }
 
@@ -123,7 +123,8 @@ export function bookStructure(
     },
     trialOf() {
       const first = chapters[0];
-      const keep = new Set<string>([...(hasRoot ? [rootId] : []), ...(first ? [first, ...sectionsOf(first)] : [])]);
+      // Chapter 1 and its sections; the preface only when the book has no chapter.
+      const keep = new Set<string>(first ? [first, ...sectionsOf(first)] : hasRoot ? [rootId] : []);
       return order.filter(id => keep.has(id));
     }
   };

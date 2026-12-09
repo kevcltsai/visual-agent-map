@@ -1741,8 +1741,6 @@ export class VisualAgentMapView extends ItemView {
   private set chatApplying(value: boolean) {
     this.mapChatConversation.applying = value;
   }
-  /** Lower-cased normalised paths of the map's data sources while a chat write action runs; null otherwise. */
-  private chatReadOnlyPaths: ReadonlySet<string> | null = null;
   /** The automatic continuation of the latest message (see MapChatChainRunner); the runner lives and dies with the view. */
   private readonly chatChainRunner = new MapChatChainRunner(this.chatChainPorts());
   /** The plan flow of the chat (plan card, Apply, Cancel) and its state; the module lives and dies with the view. */
@@ -15182,7 +15180,7 @@ export class VisualAgentMapView extends ItemView {
       repo: this.plugin.repo,
       rebuildDerivedData: scoped => this.plugin.rebuildDerivedData(scope, scoped),
       refreshNotes: (paths, scoped) => this.plugin.rebuildDerivedData(paths, scoped),
-      guardPath: path => this.assertChatWritable(path),
+      guardPath: path => this.session.assertWritable(path),
       validateStructure: (before, after) => validateLivingStructure(this.app, this.plugin.repo, before, after),
       onApplied: (mapPath, map) => {
         if (mapPath === this.path) this.adoptSavedMap(map);
@@ -15301,7 +15299,7 @@ export class VisualAgentMapView extends ItemView {
     /** Chat writes: the AI-card refusal (true, content) or only the AI lock ("lock", a rename) is checked on the bytes at the write, not on this view's cached note. */
     rejectAiCard: boolean | "lock" = false
   ): Promise<"written" | "discarded"> {
-    this.assertChatWritable(node.path);
+    this.session.assertWritable(node.path);
     const current = await this.plugin.repo.readNote(node.path, this.map ?? undefined),
       before: NotePatch = {};
     for (const key of Object.keys(patch) as (keyof Note)[]) (before as Record<string, unknown>)[key] = current[key];
@@ -31384,15 +31382,6 @@ export class VisualAgentMapView extends ItemView {
     return !this.closed && this.path === mapPath && this.map ? mapPath : "";
   }
   /**
-   * Throws {@link MapSourceWriteError} when `path` is one of the map's data sources and a chat write action is running. Every
-   * write to a card's note file goes through `noteChange` or a map transaction (both call this), so an action that is added
-   * later is covered without a check of its own, and a refused step writes nothing (a transaction checks as steps are queued).
-   */
-  private assertChatWritable(path: string): void {
-    const guarded = this.chatReadOnlyPaths;
-    if (guarded && guarded.has((normalizeVaultPath(path) ?? path).toLowerCase())) throw new MapSourceWriteError();
-  }
-  /**
    * One write action. Runs inside `plugin.mutate`: it must not queue another one. The map's data sources are read-only for the
    * whole action: a write to one of them (through any card, any descendant of a branch) is refused as "a data source".
    */
@@ -31402,10 +31391,14 @@ export class VisualAgentMapView extends ItemView {
     same: () => boolean,
     run: ChatRun = { refs: new Map(), created: [] }
   ): Promise<ChatOutcome> {
-    const previous = this.chatReadOnlyPaths;
-    this.chatReadOnlyPaths = new Set(
+    // The map's data sources are read-only for the whole action: every note or Map.md write of it checks this guard (noteChange
+    // and each map transaction step call session.assertWritable), so an action added later is covered without a check of its own.
+    const sources = new Set(
       (baseline.mapSourcePaths ?? []).map(path => (normalizeVaultPath(path) ?? path).toLowerCase())
     );
+    const unguard = this.session.addWriteGuard(path => {
+      if (sources.has((normalizeVaultPath(path) ?? path).toLowerCase())) throw new MapSourceWriteError();
+    });
     try {
       return await this.chatWriter.write(action, baseline, same, run);
     } catch (error) {
@@ -31414,7 +31407,7 @@ export class VisualAgentMapView extends ItemView {
       if (error instanceof AiWriterRefusal) return { status: "skipped", reason: error.message };
       throw error;
     } finally {
-      this.chatReadOnlyPaths = previous;
+      unguard();
     }
   }
   /**

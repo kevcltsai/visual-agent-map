@@ -21,6 +21,23 @@ export class MapSession {
   history = new History<Action>();
   /** An edit staged in memory (a long chat reply), written to Map.md as one transaction when it ends; null when none. */
   staging: StagedEdit | null = null;
+  private readonly writeGuards = new Set<(path: string) => void>();
+  /**
+   * Adds a check that every note or Map.md write of this map runs first (noteChange and each map transaction step); it throws
+   * to refuse the write. Returns the function that removes it. A feature adds one for as long as its rule applies.
+   */
+  addWriteGuard(guard: (path: string) => void): () => void {
+    this.writeGuards.add(guard);
+    return () => this.writeGuards.delete(guard);
+  }
+  /** Runs every write guard on `path`; throws what the first refusing guard throws. */
+  assertWritable(path: string): void {
+    for (const guard of this.writeGuards) guard(path);
+  }
+  /** True while some write guard is in place. */
+  get guarded(): boolean {
+    return this.writeGuards.size > 0;
+  }
   /** `map` is now open at `path` (its notes load separately, through hydrate). */
   open(path: string, map: MapDocument): void {
     this.path = path;

@@ -188,6 +188,35 @@ test('map push hints measure cover overflow and summary padding in canvas units'
   }]);
 });
 
+test('map push hints measure each rendered card at most once per layout pass', () => {
+  const { pushHintsFor } = load('experiences/visual-map/map-push-hints.ts');
+  let measurements = 0;
+  const card = {
+    isConnected: true,
+    getBoundingClientRect: () => {
+      measurements++;
+      return { left: 10, top: 20, right: 110, bottom: 80, width: 100, height: 60 };
+    },
+    querySelectorAll: () => []
+  };
+  const hints = pushHintsFor(
+    { nodes: [{ id: 'a' }], viewport: { x: 0, y: 0, zoom: 2 }, canvasItems: [] },
+    new Map([['a', card]]),
+    undefined
+  );
+  const first = hints.boxOf('a');
+  assert.deepEqual(JSON.parse(JSON.stringify(first)), { dx: 0, dy: 0, w: 50, h: 30 });
+  assert.equal(hints.boxOf('a'), first);
+  assert.equal(measurements, 1, 'repeated layout queries must not trigger extra DOM reads');
+  assert.equal(hints.boxOf('missing'), undefined);
+});
+
+test('visual map search result cache remains owned by its focused module', () => {
+  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  assert.match(source, /from ["']\.\/map-search-result-cache["']/);
+  assert.doesNotMatch(source, /class MapSearchResultCache\b/);
+});
+
 test('map search result cache reuses results and invalidates on query or map changes', () => {
   const { MapSearchResultCache } = load('experiences/visual-map/map-search-result-cache.ts');
   const cache = new MapSearchResultCache();

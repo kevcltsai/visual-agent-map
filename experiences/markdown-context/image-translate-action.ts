@@ -4,6 +4,7 @@ import { livingEditorRefusal } from "../../core/living-node-region";
 import { getUiLanguage, OUTPUT_LANGUAGE_CHOICES, SUPPORTED_LANGUAGES, t, type ContentLanguage } from "../../i18n";
 import { prepareStep, type PreparedStep } from "../../core/step-runner";
 import { imageTranslateStep } from "./steps/image-translate/step";
+import { targetIs } from "../../ui/preview-utils";
 
 export interface ImageTranslateOptions {
   model: () => string;
@@ -90,13 +91,13 @@ export class ImageTranslateAction extends Component {
   }
 
   onload(): void {
-    this.registerDomEvent(document, "pointerdown", event => {
-      const inside = event.target instanceof Element && event.target.closest(".vam-image-action");
+    this.registerDomEvent(activeDocument, "pointerdown", event => {
+      const inside = targetIs(event.target, Element) && event.target.closest(".vam-image-action");
       if (!inside) this.hide();
     });
-    this.registerDomEvent(document, "scroll", () => this.hide(), true);
+    this.registerDomEvent(activeDocument, "scroll", () => this.hide(), true);
     this.registerDomEvent(window, "resize", () => this.hide());
-    this.registerDomEvent(document, "keydown", event => {
+    this.registerDomEvent(activeDocument, "keydown", event => {
       if (event.key === "Escape" && (this.pill || this.popover)) this.hide();
     });
   }

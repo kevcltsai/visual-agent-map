@@ -70,7 +70,7 @@ export class MarkdownImageAction extends Component {
 
   onload(): void {
     this.imageAction = this.addChild(new ImageTranslateAction(this.app, this.options));
-    this.registerDomEvent(document, "click", event => {
+    this.registerDomEvent(activeDocument, "click", event => {
       const image = event.target;
       if (!(image instanceof HTMLImageElement) || !this.options.autoOpen()) return;
       if (image.closest(".vam-image-action")) return;

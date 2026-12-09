@@ -66,7 +66,7 @@ export class OutlineView extends ItemView {
     bodies: Map<string, string> = new Map()
   ): void {
     const search = this.contentEl.querySelector<HTMLInputElement>(".vam-outline-search");
-    const restoreFocus = !!search && search === document.activeElement;
+    const restoreFocus = !!search && search === activeDocument.activeElement;
     const selection = restoreFocus ? ([search.selectionStart, search.selectionEnd] as const) : null;
     // Every full map repaint hands the outline its content again; when nothing the outline shows changed, keep the tree
     // (rows, active row, temporary opens) instead of rebuilding it. The label text is included so a language change redraws.

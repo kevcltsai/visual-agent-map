@@ -40,6 +40,7 @@ import {
   type BatchTarget
 } from "./model";
 import type { AnnotationStore } from "./store";
+import { targetIs } from "../../../ui/preview-utils";
 
 /** What a picture re-find did for an annotation: swapped, or why not (`none`: the search found no other fitting picture). */
 export type PictureOutcome = { replaced: true } | { replaced: false; none?: boolean; reason: string };
@@ -193,13 +194,13 @@ export class MarkdownAnnotations extends Component {
     const afterSelection = (): void => {
       window.requestAnimationFrame(() => this.onSelectionDone());
     };
-    this.registerDomEvent(document, "pointerup", afterSelection);
-    this.registerDomEvent(document, "keyup", event => {
+    this.registerDomEvent(activeDocument, "pointerup", afterSelection);
+    this.registerDomEvent(activeDocument, "keyup", event => {
       if (event.shiftKey || event.key === "Shift") afterSelection();
     });
-    this.registerDomEvent(document, "pointermove", event => this.onHover(event));
+    this.registerDomEvent(activeDocument, "pointermove", event => this.onHover(event));
     // A table cell editor opens on a click without changing the note: draw its highlight again.
-    this.registerDomEvent(document, "focusin", () =>
+    this.registerDomEvent(activeDocument, "focusin", () =>
       window.setTimeout(() => {
         for (const cm of this.editors) this.drawCells(cm);
       }, 0)
@@ -317,7 +318,7 @@ export class MarkdownAnnotations extends Component {
     if (!this.alive || this.box || this.card) return;
     const view = this.app.workspace.getActiveViewOfType(MarkdownView);
     if (!view?.file || view.getMode() !== "source" || !this.modes.get(view)) return;
-    if (!view.containerEl.contains(document.activeElement)) return;
+    if (!view.containerEl.contains(activeDocument.activeElement)) return;
     if (!view.editor.somethingSelected()) {
       this.lastPopup = "";
       return;
@@ -353,7 +354,7 @@ export class MarkdownAnnotations extends Component {
   private openBox(view: MarkdownView, path: string, from: number, to: number, rect: DOMRect): void {
     this.box?.close();
     this.card?.close();
-    const el = document.body.createDiv({ cls: "vam-annotation-box" });
+    const el = activeDocument.body.createDiv({ cls: "vam-annotation-box" });
     el.setAttribute("role", "dialog");
     el.setAttribute("aria-label", t("ui.annotation_menu"));
     const input = el.createEl("textarea", { cls: "vam-annotation-input" });
@@ -397,14 +398,14 @@ export class MarkdownAnnotations extends Component {
     });
     save.addEventListener("click", commit);
     const outside = (event: PointerEvent): void => {
-      if (event.target instanceof Node && !el.contains(event.target)) close();
+      if (targetIs(event.target, Node) && !el.contains(event.target)) close();
     };
     const close = (): void => {
-      document.removeEventListener("pointerdown", outside, true);
+      activeDocument.removeEventListener("pointerdown", outside, true);
       el.remove();
       if (this.box?.el === el) this.box = null;
     };
-    document.addEventListener("pointerdown", outside, true);
+    activeDocument.addEventListener("pointerdown", outside, true);
     this.box = { el, close };
     place(el, rect, 320);
     input.focus();
@@ -413,7 +414,7 @@ export class MarkdownAnnotations extends Component {
   // ── hover card ────────────────────────────────────────────────────────
 
   private onHover(event: PointerEvent): void {
-    const target = event.target instanceof Element ? event.target : null;
+    const target = targetIs(event.target, Element) ? event.target : null;
     if (!target) return;
     if (this.card && (this.card.el.contains(target) || this.cardTimer === null)) {
       if (this.card.el.contains(target)) this.cancelCardClose();
@@ -435,7 +436,7 @@ export class MarkdownAnnotations extends Component {
       this.card &&
       !this.card.el.contains(target) &&
       this.cardTimer === null &&
-      !this.card.el.contains(document.activeElement)
+      !this.card.el.contains(activeDocument.activeElement)
     )
       this.cardTimer = window.setTimeout(() => {
         this.cardTimer = null;
@@ -461,7 +462,7 @@ export class MarkdownAnnotations extends Component {
     if (!annotation) return;
     this.card?.close();
     this.cancelCardClose();
-    const el = document.body.createDiv({ cls: "vam-annotation-card" });
+    const el = activeDocument.body.createDiv({ cls: "vam-annotation-card" });
     el.setAttribute("role", "dialog");
     el.setAttribute("aria-label", t("ui.annotation_card"));
     if (annotation.failure) {
@@ -510,14 +511,14 @@ export class MarkdownAnnotations extends Component {
     });
     el.addEventListener("pointerenter", () => this.cancelCardClose());
     const outside = (event: PointerEvent): void => {
-      if (event.target instanceof Node && !el.contains(event.target)) close();
+      if (targetIs(event.target, Node) && !el.contains(event.target)) close();
     };
     const close = (): void => {
-      document.removeEventListener("pointerdown", outside, true);
+      activeDocument.removeEventListener("pointerdown", outside, true);
       el.remove();
       if (this.card?.el === el) this.card = null;
     };
-    document.addEventListener("pointerdown", outside, true);
+    activeDocument.addEventListener("pointerdown", outside, true);
     this.card = { el, id, close };
     place(el, rect, 300);
   }
@@ -1052,7 +1053,7 @@ function place(el: HTMLElement, rect: DOMRect, width: number): void {
 
 /** A DOM range over `text` inside `container` (its whole content when the rendered text differs from the source). */
 function textRange(container: Element, text: string): Range | null {
-  const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+  const walker = activeDocument.createTreeWalker(container, NodeFilter.SHOW_TEXT);
   const nodes: Text[] = [];
   let all = "";
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -1060,7 +1061,7 @@ function textRange(container: Element, text: string): Range | null {
     all += node.textContent ?? "";
   }
   if (!nodes.length) return null;
-  const range = document.createRange();
+  const range = activeDocument.createRange();
   const at = text ? all.indexOf(text) : -1;
   if (at < 0) {
     range.setStart(nodes[0], 0);

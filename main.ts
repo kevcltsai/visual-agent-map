@@ -492,7 +492,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     notice: message => void new Notice(message),
     noticeAction: (message, label, onClick, ms) =>
       showAppliedNotice(
-        document.body,
+        activeDocument.body,
         { set: (run, delay) => window.setTimeout(run, delay), clear: handle => window.clearTimeout(handle as number) },
         message,
         label,
@@ -550,7 +550,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     notice: message => void new Notice(message),
     noticeAction: (message, label, onClick, ms) =>
       showAppliedNotice(
-        document.body,
+        activeDocument.body,
         { set: (run, delay) => window.setTimeout(run, delay), clear: handle => window.clearTimeout(handle as number) },
         message,
         label,
@@ -2668,16 +2668,15 @@ export default class VisualAgentMapPlugin extends Plugin {
       menu.showAtMouseEvent(evt);
     });
     (this.readingActions ??= new Map()).set(view, button);
+    this.applyReadingScale();
   }
   /** The "Aa" button of each VAM note view, kept here so unload can remove them without asking the workspace. */
   private readingActions?: Map<MarkdownView, HTMLElement>;
-  private readingScaleApplied = false;
-  /** The note text size factor lives on the body so every open VAM note (and the styles.css rules) follows it. */
+  /** The note text size factor sits on each VAM note view (read by the styles.css rule), in whichever window it is. */
   private applyReadingScale(): void {
-    // No document means no UI (the unit-test sandbox); a real Obsidian window always has one.
-    if (typeof document === "undefined") return;
-    document.body.setCssProps({ "--vam-read-scale": String(this.settings.readingScale) });
-    this.readingScaleApplied = true;
+    // Set on each VAM note view, not the body, so a note in a popout window follows it too.
+    const scale = String(this.settings.readingScale);
+    for (const view of this.readingActions?.keys() ?? []) view.containerEl.setCssProps({ "--vam-read-scale": scale });
   }
   /** Picture-book pipeline entries (the screen and the commands call these; refusals are thrown as BookPipelineRunError). */
   startBookPipeline(mapPath: string, options: { restart?: boolean } = {}): Promise<void> {
@@ -2777,11 +2776,10 @@ export default class VisualAgentMapPlugin extends Plugin {
   getBookPipelineProgress(mapPath: string): BookPipelineProgress | undefined {
     return this.bookPipelineRuns.getProgress(mapPath);
   }
-  /** Unload: no "Aa" action stays in a header and the body variable is gone. */
+  /** Unload: no "Aa" action stays in a header (the variable is read only by the plugin stylesheet, which unloads too). */
   private releaseReadingSize(): void {
     for (const button of this.readingActions?.values() ?? []) button.remove();
     this.readingActions?.clear();
-    if (this.readingScaleApplied) document.body.setCssProps({ "--vam-read-scale": "" });
   }
   onunload(): void {
     this.releaseReadingSize();

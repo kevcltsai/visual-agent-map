@@ -77,6 +77,12 @@ export default defineConfig([
     rules: { "no-restricted-globals": "off" }
   },
   {
+    // The share viewer and ebook are standalone HTML pages opened in a browser, outside Obsidian: there is one window and
+    // no activeDocument or Node.instanceOf (Obsidian adds those), so the popout-window rules do not apply.
+    files: ["experiences/sharing/viewer/**/*.ts", "experiences/sharing/ebook/**/*.ts"],
+    rules: { "obsidianmd/prefer-active-doc": "off", "obsidianmd/prefer-instanceof": "off" }
+  },
+  {
     ignores: [
       "main.js",
       "visual-agent-map/main.js",

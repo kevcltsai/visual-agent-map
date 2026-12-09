@@ -177,3 +177,18 @@ export function firstMarkdownTable(markdown: string): string[][] {
   }
   return [];
 }
+
+/**
+ * Whether an event target is a node of the given DOM type, in any window. A popout window has its own Node, Element and
+ * HTMLElement classes, so `target instanceof Element` is false there; Obsidian's Node#instanceOf checks across windows.
+ * Outside Obsidian (unit-test sandboxes) the plain check is the only one available.
+ */
+export function targetIs<T extends Node>(
+  target: EventTarget | null | undefined,
+  type: abstract new (...args: never[]) => T
+): target is T {
+  if (!target) return false;
+  const node = target as Partial<Node>;
+  if (typeof node.instanceOf === "function") return node.instanceOf(type as unknown as new () => T);
+  return target instanceof type;
+}

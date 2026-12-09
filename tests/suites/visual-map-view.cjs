@@ -5187,7 +5187,8 @@ integrationTest('Aa reading size: styleNodeLeaf adds one header action to a VAM 
   const { default: Plugin } = load('main.ts', { obsidian: { ...obsidian, MarkdownView, Menu } }, { document: { documentElement: { style: {} }, body: { setCssProps: props => Object.assign(body, props) } } });
   const plugin = Object.create(Plugin.prototype), saves = [];
   const file = { path: `${DEFAULT_SETTINGS.notesFolder}/A.md`, extension: 'md' };
-  const view = Object.assign(new MarkdownView(), { file, containerEl: { toggleClass() {} }, actions: [] });
+  const viewVars = {};
+  const view = Object.assign(new MarkdownView(), { file, containerEl: { toggleClass() {}, setCssProps: props => Object.assign(viewVars, props) }, actions: [] });
   view.addAction = (icon, title, run) => { const el = { icon, title, run, removed: 0, remove() { this.removed++; } }; view.actions.push(el); return el; };
   const leaf = { view, getRoot: () => ({}) };
   Object.assign(plugin, { settings: { ...DEFAULT_SETTINGS, readingScale: 1 }, app: { metadataCache: { getFileCache: () => null }, workspace: { getLeavesOfType: () => [leaf] } }, saveSettings: async () => { saves.push(plugin.settings.readingScale); } });
@@ -5196,7 +5197,8 @@ integrationTest('Aa reading size: styleNodeLeaf adds one header action to a VAM 
   view.actions[0].run({});
   assert.deepEqual(menus[0].items.map(i => [i.title, i.checked]), [['Small', false], ['Standard', true], ['Large', false], ['Extra large', false]]);
   menus[0].items[3].click();
-  assert.equal(body['--vam-read-scale'], '1.3');
+  assert.equal(viewVars['--vam-read-scale'], '1.3', 'the factor sits on the note view, so a popout window follows it');
+  assert.deepEqual(body, {}, 'the main window body is never touched');
   assert.deepEqual(saves, [1.3]);
   view.file = { path: 'Elsewhere/B.md', extension: 'md' };
   plugin.styleNodeLeaf(leaf);
@@ -5205,7 +5207,7 @@ integrationTest('Aa reading size: styleNodeLeaf adds one header action to a VAM 
   assert.equal(view.actions.length, 2, 'back on a VAM note it returns once');
   plugin.releaseReadingSize();
   assert.equal(view.actions[1].removed, 1, 'unload removes it');
-  assert.equal(body['--vam-read-scale'], '', 'unload clears the body variable');
+  assert.deepEqual(body, {}, 'unload leaves the body untouched');
 });
 
 // ---- packet 1-ii: the title suggestion block on a card and the status bar (DOM level) ----

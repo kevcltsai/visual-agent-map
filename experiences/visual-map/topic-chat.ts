@@ -303,8 +303,9 @@ export class TopicChatWindow {
       // The bottom placement keeps its 8px margins; a taller window gives the room back from its log, and stays under the editor.
       let room = areaHeight - 16;
       if (avoid && avoid.bottom > area.top) room = Math.min(room, area.bottom - 8 - (avoid.bottom + GAP));
+      // Side placement leaves an inline left/top; clearing them lets `.is-bottom` give the 8px margins.
       this.el.setCssProps({
-        left: "0px",
+        left: "",
         top: "",
         "--vam-topic-chat-max": areaHeight > 16 ? `${Math.max(room, MIN_BOTTOM_ROOM)}px` : ""
       });

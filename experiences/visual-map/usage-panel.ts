@@ -151,7 +151,8 @@ export class UsageControl {
     if (!this.overlay) return;
     const parts = this.buildPanel(this.overlay);
     const doc =
-      (this.overlay.ownerDocument as Document | undefined) ?? (typeof document === "undefined" ? null : document);
+      (this.overlay.ownerDocument as Document | undefined) ??
+      (typeof activeDocument === "undefined" ? null : activeDocument);
     this.parts = { ...parts, doc };
     doc?.addEventListener("keydown", this.onKey, true);
     doc?.addEventListener("pointerdown", this.onPointer, true);

@@ -129,3 +129,69 @@ test('architecture: the oversized pins stay exact, so space freed by an extracti
   }
   assert.deepEqual(stale, []);
 });
+
+// Runtime import cycles (PR #276). Type-only imports are erased and do not count. The cycles that exist are pinned
+// by their member files; a new cycle, or a new file joining one, fails. Break a cycle by moving the shared piece down.
+function runtimeImportGraph() {
+  const files = sizedSources();
+  const known = new Set(files);
+  const resolve = (from, spec) => {
+    if (!spec.startsWith('.')) return null;
+    const base = path.posix.normalize(path.posix.join(path.posix.dirname(from), spec));
+    return [base, `${base}.ts`, `${base}/index.ts`].find(candidate => known.has(candidate)) ?? null;
+  };
+  const graph = new Map();
+  for (const file of files) {
+    const source = fs.readFileSync(path.join(root, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    const edges = new Set();
+    for (const match of source.matchAll(/^\s*(import|export)\s+(type\s+)?([^;]*?)\s+from\s+["']([^"']+)["']/gm)) {
+      if (match[2]) continue;
+      const named = match[3].match(/^\{([\s\S]*)\}$/);
+      if (named && named[1].split(',').map(part => part.trim()).filter(Boolean).every(part => part.startsWith('type '))) continue;
+      const target = resolve(file, match[4]);
+      if (target) edges.add(target);
+    }
+    for (const match of source.matchAll(/^\s*import\s+["']([^"']+)["']/gm)) { const target = resolve(file, match[1]); if (target) edges.add(target); }
+    for (const match of source.matchAll(/\bimport\(\s*["']([^"']+)["']\s*\)/g)) { const target = resolve(file, match[1]); if (target) edges.add(target); }
+    graph.set(file, edges);
+  }
+  return graph;
+}
+function stronglyConnected(graph) {
+  let index = 0; const indexOf = new Map(), low = new Map(), stack = [], onStack = new Set(), groups = [];
+  const visit = start => {
+    const work = [[start, [...graph.get(start)], 0]];
+    indexOf.set(start, index); low.set(start, index); index++; stack.push(start); onStack.add(start);
+    while (work.length) {
+      const frame = work[work.length - 1];
+      const [node, edges] = frame;
+      if (frame[2] < edges.length) {
+        const next = edges[frame[2]++];
+        if (!indexOf.has(next)) { indexOf.set(next, index); low.set(next, index); index++; stack.push(next); onStack.add(next); work.push([next, [...graph.get(next)], 0]); }
+        else if (onStack.has(next)) low.set(node, Math.min(low.get(node), indexOf.get(next)));
+        continue;
+      }
+      work.pop();
+      if (work.length) { const parent = work[work.length - 1][0]; low.set(parent, Math.min(low.get(parent), low.get(node))); }
+      if (low.get(node) === indexOf.get(node)) {
+        const group = []; let member;
+        do { member = stack.pop(); onStack.delete(member); group.push(member); } while (member !== node);
+        if (group.length > 1) groups.push(group.sort());
+      }
+    }
+  };
+  for (const node of graph.keys()) if (!indexOf.has(node)) visit(node);
+  return groups;
+}
+
+const PINNED_CYCLE_MEMBERS = [
+  'layouts/push.ts', 'map-layout.ts',
+  'core/book-pipeline/book-notes.ts', 'core/book-pipeline/cover.ts', 'core/book-pipeline/image-slots.ts', 'core/book-pipeline/length-plan.ts',
+  'core/book-pipeline/model.ts', 'core/book-pipeline/note-sections.ts', 'core/book-pipeline/plan-text.ts', 'core/book-pipeline/settings.ts'
+];
+
+test('architecture: no new runtime import cycle, and no file joins a pinned one', () => {
+  const pinned = new Set(PINNED_CYCLE_MEMBERS);
+  const extra = stronglyConnected(runtimeImportGraph()).flat().filter(file => !pinned.has(file));
+  assert.deepEqual(extra, [], 'these files are in a runtime import cycle; move the shared piece into a lower module');
+});

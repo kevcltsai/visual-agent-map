@@ -45,25 +45,15 @@ import {
 import { syncModelSelect } from "../../core/model-discovery";
 import { BOOK_POOL } from "./book-pipeline-run";
 import { TOKENS_PER_WAN, bookTokensNumber } from "./book-tokens-text";
-import {
-  EDIT_MESSAGE_CHARS,
-  EDIT_REPLY_CHARS,
-  type EditSettingsResult,
-  type EditSettingsTurn
-} from "../../core/steps/book-pipeline/edit-settings";
 
 /**
- * The card shown when "Picture book" is pressed: with the chief editor, a box on top to say in plain words what book is wanted (it
- * fills the settings the owner left empty); what will happen, about how long and how many AI calls; the model of each step (four
- * dropdowns) and the six whole-book settings (a grey italic suggestion shows in an empty field and is used when the field stays
- * empty), folded into a closed "Advanced settings" with the chief editor and always open without. The only decisions are Start and Cancel.
+ * The card shown when "Picture book" is pressed: what will happen, about how long and how many AI calls; the model of each step (four
+ * dropdowns) and the six whole-book settings (a grey italic suggestion shows in an empty field as a hint only: a field left empty stays
+ * empty and the global plan decides it). The only decisions are Start and Cancel.
  */
 
 /** How long the start card waits for its grey suggestions before it stays blank. */
 export const BOOK_SUGGEST_TIMEOUT_MS = 20_000;
-
-/** How long one turn with the chief editor waits before it is dropped as failed. */
-export const BOOK_EDIT_TIMEOUT_MS = 60_000;
 
 /**
  * One AI call of each step, measured in a live full run (2026-11-20, 15 chapters; the 75th percentile of each step's call time) with the
@@ -334,24 +324,18 @@ export function bookStartEstimateText(estimate: BookStartEstimate): string {
 
 /**
  * What to write to the root topic: a field whose text differs from the current value is written; a field cleared by the owner is
- * removed (null); a field that is empty now and was empty before and has a suggestion takes the suggestion. A field left alone is
- * not in the patch, so nothing the owner did not touch is rewritten, and typed text is never replaced by a suggestion.
+ * removed (null). A field left alone is not in the patch, so nothing the owner did not touch is rewritten; an empty field stays empty
+ * (the grey suggestion is never written: the global plan decides it).
  */
 export function bookSettingsPatch(
   current: BookSettings,
-  typed: Partial<Record<BookSettingField, string>>,
-  suggestions: BookSettings = {}
+  typed: Partial<Record<BookSettingField, string>>
 ): BookSettingsPatch {
   const patch: BookSettingsPatch = {};
   const squash = (value: string): string => value.replace(/\s+/g, " ").trim();
   for (const field of BOOK_SETTING_FIELDS) {
     const raw = typed[field];
     if (raw === undefined) continue;
-    if (!squash(raw) && !current[field] && suggestions[field]) {
-      const suggested = cleanBookSettingsInput({ [field]: suggestions[field] })[field];
-      if (suggested) patch[field] = suggested;
-      continue;
-    }
     if (squash(raw) === (current[field] ?? "")) continue;
     patch[field] = cleanBookSettingsInput({ [field]: raw })[field] ?? null;
   }
@@ -410,27 +394,7 @@ export interface BookStartInput {
   deletedChapterTitles?: readonly string[];
   /** Titles of the chapters still on the map (a mention of one is not a mention of a deleted chapter inside it). */
   chapterTitles?: readonly string[];
-  /**
-   * One turn with the chief editor (the request box on top of the card; no box, and no folded settings, without it). `settings` is what the fields show (typed text, else the grey
-   * suggestion). The call is dropped by `signal` when the card closes, Start is pressed or {@link BOOK_EDIT_TIMEOUT_MS} passes.
-   */
-  editSettings?: (
-    request: {
-      message: string;
-      settings: BookSettings;
-      sourceCheck: BookSourceCheck;
-      /** The limit the card holds now, in tokens; absent = automatic. */
-      tokenLimit?: number;
-      /** The reading time the card holds now, in minutes. */
-      readingMinutes: number;
-      /** The kind the card holds now (read-only context for the editor). */
-      kind: BookKind;
-      turns: EditSettingsTurn[];
-      model: string;
-    },
-    signal: AbortSignal
-  ) => Promise<EditSettingsResult>;
-  /** Called once, after the card closed, with what the owner changed and the suggestions to take (possibly nothing), and the four models picked in the card (saved only now, never by a Cancel). */
+  /** Called once, after the card closed, with what the owner changed (possibly nothing), and the four models picked in the card (saved only now, never by a Cancel). */
   /** `minutes`: the reading time chosen in the card (10-600); the caller saves it on the root before the run starts. */
   /** `tokenLimit`: the tokens the owner left in the field (typed in 10-thousands, held to 1 million..500 million), undefined when it is empty (automatic). */
   onStart: (
@@ -519,8 +483,6 @@ export class BookSettingsViewModal extends Modal {
 
 export interface BookSettingsFields {
   areas: Map<BookSettingField, HTMLTextAreaElement>;
-  /** Each field's label (the start card hangs its "chief editor changed this" mark on it). */
-  labels: Map<BookSettingField, HTMLElement>;
   /** Show these as grey italic suggestions in the fields that are empty; typed text is never touched. */
   suggest: (suggestions: BookSettings) => void;
 }
@@ -563,12 +525,11 @@ export function renderBookSettingsFields(
   parentOf?: (field: BookSettingField) => HTMLElement
 ): BookSettingsFields {
   const areas = new Map<BookSettingField, HTMLTextAreaElement>();
-  const labels = new Map<BookSettingField, HTMLElement>();
   for (const field of BOOK_SETTING_FIELDS) {
     const parent = parentOf?.(field) ?? parentAll;
     const label = t(FIELD_LABEL[field]);
     const id = `vam-book-start-${field}`;
-    labels.set(field, parent.createEl("label", { text: label, attr: { for: id } }));
+    parent.createEl("label", { text: label, attr: { for: id } });
     // The shimmer after the field shows over it while loading and the field is empty (CSS only; typing hides it).
     const wrap = parent.createDiv({ cls: "vam-book-start-field-wrap" });
     const area = wrap.createEl("textarea", {
@@ -603,7 +564,6 @@ export function renderBookSettingsFields(
   }
   return {
     areas,
-    labels,
     suggest: suggestions => {
       for (const [field, area] of areas) {
         const text = suggestions[field];
@@ -667,38 +627,19 @@ export class BookStartModal extends Modal {
   private suggestingEl: HTMLElement | null = null;
   private settingsEl: HTMLElement | null = null;
   private estimateEl: HTMLElement | null = null;
-  /** The chat with the chief editor (only with `editSettings`): the turn in flight, the finished turns, and what each field was set to by the editor. */
-  private pending: AbortController | null = null;
-  private pendingTimer: number | null = null;
-  private turns: EditSettingsTurn[] = [];
-  private marks = new Map<BookSettingField, { written: string; chip: HTMLElement | null }>();
-  private chatLog: HTMLElement | null = null;
-  private chatInput: HTMLInputElement | null = null;
-  private chatSend: HTMLButtonElement | null = null;
-  private chatBusy: HTMLElement | null = null;
-  /** The source check the card shows now, its radios, and the "chief editor changed this" chip (shown while the value is what the editor set). */
+  /** The source check the card shows now. */
   private sourceCheck: BookSourceCheck = "summary";
-  private sourceRadios = new Map<BookSourceCheck, HTMLInputElement>();
-  private sourceLabel: HTMLElement | null = null;
-  private sourceWritten: BookSourceCheck | null = null;
-  private sourceChip: HTMLElement | null = null;
-  /** The token-limit field (empty = automatic), its label and the editor's chip (shown while the field holds what the editor set). */
+  /** The token-limit field (empty = automatic) and the lines under it. */
   private limitInput: HTMLInputElement | null = null;
-  private limitLabel: HTMLElement | null = null;
   private limitHint: HTMLElement | null = null;
   private limitWarn: HTMLElement | null = null;
-  private limitWritten: string | null = null;
-  private limitChip: HTMLElement | null = null;
   /** The kind of book the card holds now (illustrated unless the root saved another or the owner picked one). */
   private kind: BookKind = "illustrated";
-  /** The reading time (always 10-600), its radios, the custom field, the lines under it and the editor's chip. */
+  /** The reading time (always 10-600), its radios and the lines under it. */
   private minutes = DEFAULT_READING_MINUTES;
   private reading: ReadingChoice | null = null;
-  private readingLabel: HTMLElement | null = null;
   private fitEl: HTMLElement | null = null;
   private smallerEl: HTMLElement | null = null;
-  private readingWritten: number | null = null;
-  private readingChip: HTMLElement | null = null;
   constructor(
     app: App,
     private input: BookStartInput
@@ -709,22 +650,19 @@ export class BookStartModal extends Modal {
   get isShown(): boolean {
     return this.opened;
   }
-  /** The suggestion arrived (or did not): the fields show it in grey; a card already started or closed ignores it. */
+  /** The suggestion arrived (or did not): the empty fields show it as a grey hint only; a card already started or closed ignores it. */
   setSuggestions(suggestions: BookSettings | null): void {
     if (!this.opened || this.started) return;
     this.settingsEl?.removeClass("is-loading");
     this.suggestingEl?.remove();
     this.suggestingEl = null;
-    this.refreshSend();
     if (!suggestions) return;
     for (const field of BOOK_SETTING_FIELDS) {
       const text = suggestions[field];
-      // Only a field that really shows the suggestion as its placeholder: a prefilled field or one typed in before the answer is not recorded.
       const typedNow = this.fields?.areas.get(field)?.value.trim();
       if (text && !this.input.settings[field]?.trim() && !typedNow) this.suggested[field] = text;
     }
     this.fields?.suggest(this.suggested);
-    this.refreshSend();
   }
   onOpen(): void {
     this.opened = true;
@@ -735,29 +673,43 @@ export class BookStartModal extends Modal {
       this.input.prefill?.minutes ?? this.input.readingMinutes ?? DEFAULT_READING_MINUTES
     );
     this.kind = bookKindOf(this.input.kind);
-    // The kind of book comes first, then reader and reading time (they decide the book), then the owner's own words.
+    // The kind of book comes first, then reader and reading time (they decide the book).
     const top = contentEl.createDiv({ cls: "vam-book-start-top" });
     renderKindChoice(top, this.kind, kind => {
       this.kind = kind;
       this.refreshReading();
     });
-    const readerBox = top.createDiv({ cls: "vam-book-start-reader" });
-    this.renderReading(top);
-    // With the chief editor: the owner's own words come first and the models and six settings fold into "Advanced settings" (closed);
-    // without it the card stays as it was (everything open).
-    const ask = this.input.editSettings ? contentEl.createDiv({ cls: "vam-book-start-ask" }) : null;
-    if (ask) this.renderChat(ask);
-    contentEl.createEl("p", {
-      cls: "vam-modal-intro",
-      text: t(ask ? "ui.book_start_intro_ask" : "ui.book_start_intro")
-    });
+    // Reader and time already answered in the map chat: one summary line; "Change" opens the two fields.
+    const prefill = this.input.prefill;
+    const asked = prefill ? top.createDiv({ cls: "vam-book-start-asked" }) : null;
+    const askedFields = top.createDiv({ cls: "vam-book-start-asked-fields" });
+    const readerBox = askedFields.createDiv({ cls: "vam-book-start-reader" });
+    this.renderReading(askedFields);
+    if (asked && prefill) {
+      askedFields.hidden = true;
+      asked.createSpan({
+        cls: "vam-book-start-asked-text",
+        text: t(
+          "ui.book_start_asked_0_1",
+          prefill.reader?.trim() || t("ui.book_start_asked_reader_blank"),
+          this.minutes
+        )
+      });
+      const change = asked.createEl("button", {
+        cls: "vam-book-start-asked-change",
+        text: t("ui.book_start_asked_change")
+      });
+      change.addEventListener("click", () => {
+        asked.remove();
+        askedFields.hidden = false;
+        this.fields?.areas.get("reader")?.focus();
+      });
+    }
+    contentEl.createEl("p", { cls: "vam-modal-intro", text: t("ui.book_start_intro") });
     this.estimateEl = contentEl.createEl("p", { cls: "vam-book-start-estimate" });
     this.estimateEl.setAttr("role", "status");
     this.limitWarn = contentEl.createEl("p", { cls: "vam-book-start-limit-over is-empty" });
-    const advanced = ask ? contentEl.createEl("details", { cls: "vam-book-start-advanced" }) : null;
-    advanced?.createEl("summary", { text: t("ui.book_start_advanced") });
-    const body = advanced ?? contentEl;
-    const choice = body.createDiv({ cls: "vam-book-start-model-choice" });
+    const choice = contentEl.createDiv({ cls: "vam-book-start-model-choice" });
     renderBookModelChoice(choice, {
       ...this.input.modelChoice,
       models: this.input.models,
@@ -765,21 +717,20 @@ export class BookStartModal extends Modal {
       onChange: () => this.refreshEstimate()
     });
     this.sourceCheck = this.input.sourceCheck === "open" ? "open" : "summary";
-    this.renderSourceCheck(body);
-    this.renderTokenLimit(body);
-    const settings = body.createDiv({ cls: "vam-book-start-settings" });
+    this.renderSourceCheck(contentEl);
+    this.renderTokenLimit(contentEl);
+    const settings = contentEl.createDiv({ cls: "vam-book-start-settings" });
     settings.setAttr("role", "group");
     settings.setAttr("aria-label", t("ui.book_start_settings"));
     settings.createEl("strong", { text: t("ui.book_start_settings") });
-    // While the suggestions are being made: a spinner beside the line and a shimmer in each empty field (CSS, .is-loading). With the
-    // chief editor the line sits under the request box, where it says why Send waits.
-    this.suggestingEl = (ask ?? settings).createEl("p", { cls: "vam-book-start-suggesting" });
+    // While the suggestions are being made: a spinner beside the line and a shimmer in each empty field (CSS, .is-loading).
+    this.suggestingEl = settings.createEl("p", { cls: "vam-book-start-suggesting" });
     this.suggestingEl.createSpan({ cls: "vam-book-start-spinner", attr: { "aria-hidden": "true" } });
-    this.suggestingEl.createSpan({ text: t(ask ? "ui.book_start_suggesting_ask" : "ui.book_start_suggesting") });
+    this.suggestingEl.createSpan({ text: t("ui.book_start_suggesting") });
     this.suggestingEl.setAttr("role", "status");
     settings.addClass("is-loading");
     this.settingsEl = settings;
-    const prefillReader = this.input.prefill?.reader?.trim();
+    const prefillReader = prefill?.reader?.trim();
     this.fields = renderBookSettingsFields(
       settings,
       prefillReader ? { ...this.input.settings, reader: prefillReader } : this.input.settings,
@@ -787,7 +738,6 @@ export class BookStartModal extends Modal {
       this.input.chapterTitles,
       field => (field === "reader" ? readerBox : settings)
     );
-    for (const [field, area] of this.fields.areas) area.addEventListener("input", () => this.refreshMark(field));
     this.fields.areas.get("length")?.addEventListener("input", () => this.refreshReading());
     this.refreshEstimate();
     const actions = modalActions(this);
@@ -809,20 +759,14 @@ export class BookStartModal extends Modal {
       this.refreshReading();
     });
     this.reading = choice;
-    this.readingLabel = choice.label;
     this.fitEl = choice.group.createEl("p", { cls: "vam-book-start-fit", attr: { role: "status" } });
     this.smallerEl = choice.group.createEl("p", {
       cls: "vam-book-start-hint vam-book-start-length-smaller is-empty"
     });
-    this.setMinutes(this.minutes);
-  }
-  /** Select a reading time: a ready choice's radio, else Custom with the number in its field. `custom` forces Custom (the radio was pressed). */
-  private setMinutes(value: number, custom = false): void {
-    this.minutes = clampReadingMinutes(value);
-    this.reading?.select(this.minutes, custom);
+    this.reading.select(this.minutes);
     this.refreshReading();
   }
-  /** The reading time changed (or the per-chapter ceiling did): what it holds, the "smaller wins" line, the editor's chip, the estimate. */
+  /** The reading time changed (or the per-chapter ceiling did): what it holds, the "smaller wins" line, the estimate. */
   private refreshReading(): void {
     const unit = this.input.unit ?? "字";
     const { total } = bookStartFit(this.minutes, this.input.cards, unit);
@@ -859,34 +803,25 @@ export class BookStartModal extends Modal {
             longer
           )
     );
-    const ceiling = lengthRange(this.fields?.areas.get("length")?.value.trim() || this.suggested.length || "");
+    // Only a length the owner typed is a ceiling: a grey suggestion is a hint, not a setting.
+    const ceiling = lengthRange(this.fields?.areas.get("length")?.value.trim() || "");
     this.smallerEl?.setText(ceiling ? t("ui.book_start_length_smaller") : "");
     this.smallerEl?.toggleClass("is-empty", !ceiling);
-    const on = this.readingWritten !== null && this.readingWritten === this.minutes;
-    if (on && !this.readingChip && this.readingLabel)
-      this.readingChip = this.readingLabel.createSpan({ cls: "vam-book-start-edited", text: t("ui.book_chat_edited") });
-    if (!on && this.readingChip) {
-      this.readingChip.remove();
-      this.readingChip = null;
-    }
     this.refreshEstimate();
   }
   private renderSourceCheck(parent: HTMLElement): void {
     const group = parent.createDiv({ cls: "vam-book-start-source-check", attr: { role: "radiogroup" } });
-    const label = group.createEl("strong", {
+    group.createEl("strong", {
       text: t("ui.book_source_check"),
       attr: { id: "vam-book-source-check-label" }
     });
     group.setAttr("aria-labelledby", "vam-book-source-check-label");
-    this.sourceLabel = label;
     for (const mode of ["summary", "open"] as const) {
       const row = group.createEl("label", { cls: "vam-book-start-source-option" });
       const radio = row.createEl("input", { attr: { type: "radio", name: "vam-book-source-check", value: mode } });
       radio.checked = this.sourceCheck === mode;
       radio.addEventListener("change", () => {
-        if (!radio.checked) return;
-        this.sourceCheck = mode;
-        this.refreshSourceMark();
+        if (radio.checked) this.sourceCheck = mode;
       });
       const text = row.createSpan();
       text.createSpan({ text: t(mode === "open" ? "ui.book_source_check_open" : "ui.book_source_check_summary") });
@@ -894,12 +829,11 @@ export class BookStartModal extends Modal {
         cls: "vam-book-start-source-hint",
         text: t(mode === "open" ? "ui.book_source_check_open_hint" : "ui.book_source_check_summary_hint")
       });
-      this.sourceRadios.set(mode, radio);
     }
   }
   private renderTokenLimit(parent: HTMLElement): void {
     const group = parent.createDiv({ cls: "vam-book-start-call-limit" });
-    this.limitLabel = group.createEl("strong", { text: t("ui.book_token_limit") });
+    group.createEl("strong", { text: t("ui.book_token_limit") });
     const row = group.createDiv({ cls: "vam-book-start-call-limit-row" });
     const input = row.createEl("input", {
       attr: {
@@ -913,10 +847,7 @@ export class BookStartModal extends Modal {
     input.value = this.input.tokenLimit === undefined ? "" : String(Math.round(this.input.tokenLimit / TOKENS_PER_WAN));
     row.createSpan({ text: t("ui.book_token_limit_unit") });
     this.limitHint = group.createEl("small", { cls: "vam-book-start-call-limit-hint" });
-    input.addEventListener("input", () => {
-      this.refreshLimitMark();
-      this.refreshEstimate();
-    });
+    input.addEventListener("input", () => this.refreshEstimate());
     this.limitInput = input;
   }
   /** The field's number (10-thousands) as tokens held to 1 million..500 million; undefined when empty or not a number (automatic). */
@@ -925,247 +856,6 @@ export class BookStartModal extends Modal {
     if (!text) return undefined;
     const value = Number(text);
     return Number.isFinite(value) ? clampBookTokenLimit(value * TOKENS_PER_WAN) : undefined;
-  }
-  private setTokenLimitText(text: string): void {
-    if (this.limitInput) this.limitInput.value = text;
-    this.refreshLimitMark();
-    this.refreshEstimate();
-  }
-  private refreshLimitMark(): void {
-    const on = this.limitWritten !== null && this.limitWritten === this.limitInput?.value;
-    if (on && !this.limitChip && this.limitLabel)
-      this.limitChip = this.limitLabel.createSpan({ cls: "vam-book-start-edited", text: t("ui.book_chat_edited") });
-    if (!on && this.limitChip) {
-      this.limitChip.remove();
-      this.limitChip = null;
-    }
-  }
-  private setSourceCheck(mode: BookSourceCheck): void {
-    this.sourceCheck = mode;
-    for (const [value, radio] of this.sourceRadios) radio.checked = value === mode;
-    this.refreshSourceMark();
-  }
-  private refreshSourceMark(): void {
-    const on = this.sourceWritten !== null && this.sourceWritten === this.sourceCheck;
-    if (on && !this.sourceChip && this.sourceLabel)
-      this.sourceChip = this.sourceLabel.createSpan({ cls: "vam-book-start-edited", text: t("ui.book_chat_edited") });
-    if (!on && this.sourceChip) {
-      this.sourceChip.remove();
-      this.sourceChip = null;
-    }
-  }
-  /** What the fields show now: typed text, else the grey suggestion, else nothing. This is what the chief editor is told. */
-  private visibleSettings(): BookSettings {
-    const out: BookSettings = {};
-    for (const [field, area] of this.fields?.areas ?? []) {
-      const value = area.value.trim() || this.suggested[field] || "";
-      if (value) out[field] = value;
-    }
-    return out;
-  }
-  /** The "chief editor changed this" mark follows the field: it stays while the text is still what the editor wrote and goes with a hand edit or an undo. */
-  private refreshMark(field: BookSettingField): void {
-    const mark = this.marks.get(field);
-    const label = this.fields?.labels.get(field);
-    if (!mark || !label) return;
-    const on = !!mark.written && this.fields?.areas.get(field)?.value === mark.written;
-    if (on && !mark.chip)
-      mark.chip = label.createSpan({ cls: "vam-book-start-edited", text: t("ui.book_chat_edited") });
-    if (!on && mark.chip) {
-      mark.chip.remove();
-      mark.chip = null;
-    }
-  }
-  private renderChat(parent: HTMLElement): void {
-    parent.createEl("label", { text: t("ui.book_chat_label"), attr: { for: "vam-book-chat-input" } });
-    const log = parent.createDiv({ cls: "vam-book-chat-log", attr: { role: "log", "aria-live": "polite" } });
-    this.chatLog = log;
-    this.chatBusy = parent.createEl("p", { cls: "vam-book-chat-busy is-empty", attr: { role: "status" } });
-    const row = parent.createDiv({ cls: "vam-book-chat-row" });
-    const box = row.createEl("input", {
-      cls: "vam-book-chat-input",
-      attr: {
-        id: "vam-book-chat-input",
-        type: "text",
-        maxlength: String(EDIT_MESSAGE_CHARS),
-        placeholder: t("ui.book_chat_placeholder")
-      }
-    });
-    const send = row.createEl("button", { cls: "mod-cta vam-book-chat-send", text: t("ui.book_chat_send") });
-    this.chatInput = box;
-    this.chatSend = send;
-    box.addEventListener("input", () => this.refreshSend());
-    box.addEventListener("keydown", event => {
-      // Enter sends; a key that confirms an IME composition is not a send.
-      if (event.key !== "Enter" || event.isComposing) return;
-      event.preventDefault();
-      this.sendChat();
-    });
-    send.addEventListener("click", () => this.sendChat());
-    this.refreshSend();
-  }
-  /** One sentence at a time: the send button waits while a turn is in flight or the grey suggestions are still loading. */
-  private refreshSend(): void {
-    if (!this.chatSend || !this.chatInput) return;
-    this.chatSend.disabled = !!this.pending || !!this.suggestingEl || !this.chatInput.value.trim();
-  }
-  private sendChat(): void {
-    const edit = this.input.editSettings;
-    const box = this.chatInput;
-    if (!edit || !box || this.pending || this.suggestingEl || this.started || !this.opened) return;
-    const message = box.value.trim().slice(0, EDIT_MESSAGE_CHARS);
-    if (!message) return;
-    box.value = "";
-    this.chatLog?.createDiv({ cls: "vam-book-chat-me", text: message });
-    const run = new AbortController();
-    this.pending = run;
-    this.chatBusy?.setText(t("ui.book_chat_thinking"));
-    this.chatBusy?.removeClass("is-empty");
-    this.refreshSend();
-    this.pendingTimer = window.setTimeout(() => run.abort(), BOOK_EDIT_TIMEOUT_MS);
-    const asked = {
-      message,
-      settings: this.visibleSettings(),
-      sourceCheck: this.sourceCheck,
-      readingMinutes: this.minutes,
-      kind: this.kind,
-      ...(this.currentTokenLimit() !== undefined ? { tokenLimit: this.currentTokenLimit() } : {}),
-      turns: this.turns.slice(),
-      model: this.input.models.plan
-    };
-    let call: Promise<EditSettingsResult>;
-    try {
-      call = edit(asked, run.signal);
-    } catch (error) {
-      call = Promise.reject(error instanceof Error ? error : new Error("edit failed"));
-    }
-    const aborted = new Promise<never>((_, reject) =>
-      run.signal.addEventListener("abort", () => reject(new Error("edit dropped")), { once: true })
-    );
-    Promise.race([call, aborted]).then(
-      result => {
-        // A card that closed, started or moved to another turn ignores a late answer.
-        if (this.pending !== run) return;
-        this.finishTurn();
-        this.applyEdit(message, result);
-      },
-      () => {
-        if (this.pending !== run) return;
-        this.finishTurn();
-        this.chatLog?.createDiv({ cls: "vam-book-chat-failed", text: t("ui.book_chat_failed") });
-      }
-    );
-    call.catch(() => undefined);
-  }
-  private finishTurn(): void {
-    if (this.pendingTimer !== null) window.clearTimeout(this.pendingTimer);
-    this.pendingTimer = null;
-    this.pending = null;
-    this.chatBusy?.setText("");
-    this.chatBusy?.addClass("is-empty");
-    this.refreshSend();
-  }
-  /** Stop any turn in flight: its answer, early or late, is dropped. */
-  private dropPending(): void {
-    const run = this.pending;
-    this.pending = null;
-    if (this.pendingTimer !== null) window.clearTimeout(this.pendingTimer);
-    this.pendingTimer = null;
-    run?.abort();
-  }
-  private applyEdit(message: string, result: EditSettingsResult): void {
-    // `beforeWritten`: what the editor had written in the field before this turn (undo hands the field back to that turn).
-    const undo: { field: BookSettingField; before: string; beforeWritten: string; written: string }[] = [];
-    const kept: string[] = [];
-    for (const field of BOOK_SETTING_FIELDS) {
-      const text = result.changes[field];
-      const area = this.fields?.areas.get(field);
-      if (!text || !area) continue;
-      // Only a field the owner has not filled: an empty one (grey suggestion or none) or one still holding what the editor wrote.
-      // Typed or prefilled text is the owner's and stays; the reply says which were kept.
-      if (area.value.trim() && area.value !== this.marks.get(field)?.written) {
-        kept.push(t(FIELD_LABEL[field]));
-        continue;
-      }
-      undo.push({ field, before: area.value, beforeWritten: this.marks.get(field)?.written ?? "", written: text });
-      area.value = text;
-      area.removeClass("vam-book-start-suggested");
-      this.marks.set(field, { written: text, chip: this.marks.get(field)?.chip ?? null });
-      this.refreshMark(field);
-    }
-    // The source check is a radio, not typed text: the editor's value is applied at once and one undo hands it back.
-    const sourceUndo =
-      result.sourceCheck && result.sourceCheck !== this.sourceCheck
-        ? { before: this.sourceCheck, beforeWritten: this.sourceWritten, written: result.sourceCheck }
-        : null;
-    if (sourceUndo) {
-      this.sourceWritten = sourceUndo.written;
-      this.setSourceCheck(sourceUndo.written);
-    }
-    // The token limit is a number field like the radio: applied at once, one undo hands the old text back. The field counts 10-thousands.
-    const limitNow = this.currentTokenLimit();
-    const wan = (tokens: number): string => String(Math.round(tokens / TOKENS_PER_WAN));
-    const limitText =
-      result.tokenLimit === undefined ? undefined : result.tokenLimit === "auto" ? "" : wan(result.tokenLimit);
-    const limitUndo =
-      limitText !== undefined && limitText !== (limitNow === undefined ? "" : wan(limitNow))
-        ? { before: this.limitInput?.value ?? "", beforeWritten: this.limitWritten, written: limitText }
-        : null;
-    if (limitUndo) {
-      this.limitWritten = limitUndo.written;
-      this.setTokenLimitText(limitUndo.written);
-    }
-    // The reading time is applied at once like the radio; one undo hands the old time back.
-    const readingUndo =
-      result.readingMinutes !== undefined && result.readingMinutes !== this.minutes
-        ? { before: this.minutes, beforeWritten: this.readingWritten, written: result.readingMinutes }
-        : null;
-    if (readingUndo) {
-      this.readingWritten = readingUndo.written;
-      this.setMinutes(readingUndo.written);
-    }
-    const bubble = this.chatLog?.createDiv({ cls: "vam-book-chat-ed" });
-    bubble?.createEl("b", { text: t("ui.book_chat_editor") });
-    bubble?.createSpan({ cls: "vam-book-chat-reply", text: result.reply });
-    if (kept.length)
-      bubble?.createEl("p", {
-        cls: "vam-book-chat-kept",
-        text: t("ui.book_chat_kept_0", kept.join(t("ui.list_separator")))
-      });
-    if (bubble && (undo.length || sourceUndo || limitUndo || readingUndo)) {
-      const button = bubble.createEl("button", { cls: "vam-book-chat-undo", text: t("ui.book_chat_undo") });
-      button.addEventListener("click", () => {
-        // Only a field still holding what this turn wrote goes back; a field edited by hand since keeps the hand edit.
-        for (const item of undo) {
-          const area = this.fields?.areas.get(item.field);
-          if (!area || area.value !== item.written) continue;
-          area.value = item.before;
-          const mark = this.marks.get(item.field);
-          if (mark) mark.written = item.beforeWritten;
-          if (!item.before.trim() && this.suggested[item.field]) area.addClass("vam-book-start-suggested");
-          this.refreshMark(item.field);
-        }
-        if (sourceUndo && this.sourceCheck === sourceUndo.written) {
-          this.sourceWritten = sourceUndo.beforeWritten;
-          this.setSourceCheck(sourceUndo.before);
-        }
-        if (readingUndo && this.minutes === readingUndo.written) {
-          this.readingWritten = readingUndo.beforeWritten;
-          this.setMinutes(readingUndo.before);
-        }
-        if (limitUndo && this.limitInput?.value === limitUndo.written) {
-          this.limitWritten = limitUndo.beforeWritten;
-          this.setTokenLimitText(limitUndo.before);
-        }
-        button.remove();
-      });
-    }
-    // The next turn's history says which fields stayed, so the editor does not believe its change landed (the note is never cut off).
-    const note = kept.length ? t("ui.book_chat_kept_turn_0", kept.join(t("ui.list_separator"))) : "";
-    const editor = note
-      ? `${result.reply.slice(0, Math.max(0, EDIT_REPLY_CHARS - note.length - 1))} ${note}`
-      : result.reply;
-    this.turns.push({ owner: message, editor });
   }
   /** The estimate follows the models in the dropdowns. */
   private refreshEstimate(): void {
@@ -1187,7 +877,6 @@ export class BookStartModal extends Modal {
   }
   onClose(): void {
     this.opened = false;
-    this.dropPending();
     if (this.focusTimer !== null) window.clearTimeout(this.focusTimer);
     this.focusTimer = null;
     this.contentEl.empty();
@@ -1196,10 +885,10 @@ export class BookStartModal extends Modal {
   private start(): void {
     if (this.started) return;
     this.started = true;
-    this.dropPending();
     const typed: Partial<Record<BookSettingField, string>> = {};
     for (const [field, area] of this.fields?.areas ?? []) typed[field] = area.value;
-    const patch = bookSettingsPatch(this.input.settings, typed, this.suggested);
+    // An empty field stays empty: the global plan decides it (the grey suggestion was only a hint).
+    const patch = bookSettingsPatch(this.input.settings, typed);
     this.close();
     this.input.onStart(
       patch,

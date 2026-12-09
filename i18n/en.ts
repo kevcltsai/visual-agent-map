@@ -3749,9 +3749,6 @@ export const en = {
   "ui.book_start_title": "Turn this map into a book with pictures",
   "ui.book_start_intro":
     "The AI plans, writes, finds pictures for and proofreads every chapter; after planning it stops so you can check the direction.",
-  "ui.book_start_intro_ask":
-    "The AI fills in the whole-book settings from what you say here; after planning it stops so you can check the direction.",
-  "ui.book_start_advanced": "Advanced settings (models, tone, most words per chapter…)",
   "ui.book_start_tip_plan":
     "Reads the whole map and decides the book's structure, what each chapter covers and how chapters connect. It needs deep thinking: the strongest model is best.",
   "ui.book_start_tip_write":
@@ -3765,8 +3762,10 @@ export const en = {
   "ui.book_step_ai_proof": "AI proofread (different from the author)",
   "ui.book_start_proof_same_as_author": "Best a different model from the author",
   "ui.book_start_suggesting":
-    "The AI is thinking up suggestions from the subject; they fill the fields below when ready",
-  "ui.book_start_suggesting_ask": "The AI is thinking up suggestions; you can send once they are ready",
+    "The AI is thinking up suggestions from the subject; they show in grey in the empty fields when ready",
+  "ui.book_start_asked_0_1": "For: {0} · {1} min",
+  "ui.book_start_asked_reader_blank": "left to the chief editor",
+  "ui.book_start_asked_change": "Change",
   "ui.book_start_settings": "Whole-book settings (grey text is a suggestion; leave a field empty to use it)",
   "ui.book_start_go": "Start",
   "ui.book_reading_label": "How long should it take to read?",
@@ -3839,14 +3838,6 @@ export const en = {
   "ui.book_counts_0_1_2_3_4": "Proofread {0}/{1} · Written {2} · Planned {3} · Needs a look {4}",
   "ui.book_progress_text_0_1_2_3": "Proofread {0}, written {1}, planned {2}, needs a look {3}",
   "ui.book_stop": "Stop",
-  "ui.book_chat_label": "What kind of book do you want? Say it in a sentence or two",
-  "ui.book_chat_placeholder": 'For example: "for middle-school readers, light, one picture per chapter"',
-  "ui.book_chat_send": "Send",
-  "ui.book_chat_thinking": "The chief editor is thinking…",
-  "ui.book_chat_editor": "Chief editor",
-  "ui.book_chat_undo": "Undo this turn",
-  "ui.book_chat_failed": "The chief editor did not answer, so nothing changed.",
-  "ui.book_chat_edited": "Chief editor changed this",
   "ui.book_token_limit_over": "May go over the limit: it will stop and let you add more.",
   "ui.book_token_limit": "Token limit",
   "ui.book_token_limit_unit": "× 10,000 tokens",
@@ -3863,8 +3854,6 @@ export const en = {
     "Faster. Written from the search summaries; a link the search saw is not marked.",
   "ui.book_source_check_open_hint":
     "Slower. Every cited source is opened and read first; conclusions follow the original page.",
-  "ui.book_chat_kept_0": "Kept what you filled in: {0}. To change them, open Advanced settings",
-  "ui.book_chat_kept_turn_0": "(filled in by the owner, not changed: {0})",
   "ui.book_settings_view": "Book settings",
   "ui.book_settings_view_failed": "Could not read the book settings.",
   "ui.book_settings_view_hint": "To change them, press Stop first, then tell the chief editor.",

@@ -1,7 +1,7 @@
-import { TOKENS_PER_WAN } from "../../core/steps/book-pipeline/edit-settings";
 import { t } from "../../i18n";
 
-export { TOKENS_PER_WAN };
+/** The token-limit field counts in 10-thousands (萬). */
+export const TOKENS_PER_WAN = 10_000;
 
 /**
  * A token count as the number the card writes before its unit: the unit (10 thousand, million) and its decimals come from the

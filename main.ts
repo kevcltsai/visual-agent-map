@@ -68,7 +68,6 @@ import {
 import type { EditorView } from "@codemirror/view";
 import { countNotes } from "./core/book-pipeline/book-notes";
 import { effectiveOrder, readBookPipeline } from "./core/book-pipeline/model";
-import type { BookKind } from "./core/book-pipeline/book-kind";
 import { repairChapterPaths } from "./core/book-pipeline/repair-chapters";
 import { giveUpV2Book } from "./experiences/visual-map/book-v2";
 import { runPlanStep } from "./core/steps/book-pipeline/run";
@@ -89,8 +88,7 @@ import { COMMONS_API } from "./core/book-pipeline/commons-search";
 import { downloadCover, saveCover } from "./core/book-pipeline/cover-download";
 import { withCover } from "./experiences/visual-map/card-cover";
 import { runSuggestSettings } from "./core/steps/book-pipeline/suggest-settings";
-import { runEditSettings, type EditSettingsResult } from "./core/steps/book-pipeline/edit-settings";
-import type { BookSettings, BookSourceCheck } from "./core/book-pipeline/model";
+import type { BookSettings } from "./core/book-pipeline/model";
 import { t, setUiLanguage, translate, languagePromptName, uiLocale, type TranslationKey } from "./i18n";
 import {
   addIcon,
@@ -2717,39 +2715,6 @@ export default class VisualAgentMapPlugin extends Plugin {
         bookTitle: input.title,
         summary: input.summary,
         chapters: input.chapters
-      },
-      { signal }
-    );
-  }
-  /** One turn of the start card's talk with the chief editor: one text-only call on the plan model the card shows now. The caller owns the timeout and the abort. */
-  editBookSettings(
-    input: {
-      mapPath: string;
-      model: string;
-      message: string;
-      settings: BookSettings;
-      sourceCheck?: BookSourceCheck;
-      tokenLimit?: number;
-      readingMinutes?: number;
-      kind?: BookKind;
-      turns: { owner: string; editor: string }[];
-    },
-    signal: AbortSignal
-  ): Promise<EditSettingsResult> {
-    return runEditSettings(
-      this.aiCalls,
-      {
-        usageMapPath: input.mapPath,
-        language: selectionOutputLanguage(this.settings.language, ""),
-        model: input.model,
-        reasoning: this.currentModelChoice().reasoning,
-        message: input.message,
-        settings: input.settings,
-        ...(input.sourceCheck ? { sourceCheck: input.sourceCheck } : {}),
-        ...(input.tokenLimit !== undefined ? { tokenLimit: input.tokenLimit } : {}),
-        ...(input.readingMinutes !== undefined ? { readingMinutes: input.readingMinutes } : {}),
-        ...(input.kind ? { kind: input.kind } : {}),
-        turns: input.turns
       },
       { signal }
     );

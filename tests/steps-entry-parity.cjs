@@ -401,7 +401,6 @@ const CONTENT_ENTRIES = [
   ['selection synthesis model', VIEW, /^ {2}private async selectionModel\(/m],
   ['find_images on a card', MAIN, /^ {2}async searchImages\(/m, 'delegates'],
   ['book: settings suggestion', MAIN, /^ {2}suggestBookSettings\(/m],
-  ['book: settings edit', MAIN, /^ {2}editBookSettings\(/m],
   ['book: auto resume', MAIN, /^ {2}private async autoResumeBooks\(/m, 'delegates']
 ];
 

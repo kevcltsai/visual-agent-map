@@ -788,7 +788,7 @@ async function harness({ aim = false, document = false, empty = false, realRende
   const rawSend = view.sendMapChat.bind(view); view.sendMapChat = (...args) => withTimeout(rawSend(...args));
   const reload = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   view.hydrate = reload;
-  view.chatProbeImages = async (found, signal) => control.probe ? control.probe(found, signal) : found;
+  view.chatImages.chatProbeImages = async (found, signal) => control.probe ? control.probe(found, signal) : found;
   let renders = 0;
   // `realRender` keeps the view's own render() (which can hold a repaint back) and counts the repaints it really makes.
   if (realRender) view.paint = () => { renders++; view.paintCount++; repaint(); };
@@ -5328,7 +5328,7 @@ integrationTest('B3 find_images: closing the view, or opening another map by han
   const close = source.slice(source.indexOf('async onClose()'), source.indexOf('this.dropMapBackground();', source.indexOf('async onClose()')));
   assert.ok(close.includes('this.abortMapChat()'), 'onClose stops the chat\'s searches through abortMapChat');
   const abort = source.slice(source.indexOf('private abortMapChat()'), source.indexOf('private abortMapChat()') + 400);
-  assert.ok(abort.includes('this.abortChatImageSearches()'));
+  assert.ok(abort.includes('this.chatImages.abortChatImageSearches()'));
 });
 integrationTest('B3 find_images: the conversation moved to another map while the search ran (not stopped): the result is dropped with a reason, not written', async () => {
   const { h } = await imageHarness(); const gate = deferred(); let probed = 0; const file = noteFile(h, 'a'); const before = h.contents.get(file);
@@ -5403,18 +5403,18 @@ integrationTest('B3 find_images: a plan is not asked for 16 find_images (or one 
 const pngBytes = () => { const b = new Uint8Array(33); b.set([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]); new DataView(b.buffer).setUint32(16, 400); new DataView(b.buffer).setUint32(20, 200); return b.buffer; };
 integrationTest('R1-7 place: the cover download is outside the write queue - a slow download holds no other card back, ends after its time limit (the picture stays in the note), and ends at once on Stop (nothing written)', async () => {
   const { h } = await imageHarness(); h.control.search = perQuery; const hang = deferred(); h.view.chatHasNoCover = () => true;
-  h.view.chatFetchImage = async url => { if (/Body/.test(decodeURIComponent(url))) await hang.promise; return pngBytes(); };
+  h.view.chatImages.chatFetchImage = async url => { if (/Body/.test(decodeURIComponent(url))) await hang.promise; return pngBytes(); };
   await apply(h, [findAct(h, null, { nodeIds: [h.ids.a, h.ids.b] })]); await withTimeout(until(() => lastImages(h, 1).state === 'ready'));
   assert.equal(lastImages(h, 0).state, 'searching', 'Body is still downloading its cover'); assert.match((await h.note('b')).detail, /!\[Pic espresso Mind\]/, 'Mind was written meanwhile');
   assert.doesNotMatch((await h.note('a')).detail, /!\[/, 'nothing yet for Body'); h.clock.advance(15000); await waitImages(h);
   assert.equal(lastImages(h, 0).state, 'ready', 'after the time limit the picture goes into the note without a cover'); assert.match((await h.note('a')).detail, /!\[Pic espresso Body\]/);
-  const { h: h2 } = await imageHarness(); h2.control.search = perQuery; h2.view.chatHasNoCover = () => true; h2.view.chatFetchImage = () => new Promise(() => {});
+  const { h: h2 } = await imageHarness(); h2.control.search = perQuery; h2.view.chatHasNoCover = () => true; h2.view.chatImages.chatFetchImage = () => new Promise(() => {});
   const file = noteFile(h2, 'a'); const before = h2.contents.get(file); await apply(h2, [findAct(h2, 'a')]); await withTimeout(until(() => h2.control.searches.length === 1)); await tick(); await tick();
   find(h2.view.chat.logEl, i => hasClass(i, 'vam-map-chat-images-stop')).click(); await tick(); await tick();
   assert.equal(lastImages(h2).state, 'stopped'); assert.equal(h2.contents.get(file), before, 'a stop during the download writes nothing'); h2.clock.advance(15000); await tick(); assert.equal(h2.contents.get(file), before);
 });
 integrationTest('R1-6 place: the cover and the note are written inside ONE mutate, and a reply being applied at that moment (its ownWrites, an open group) cannot split them', async () => {
-  const { h } = await imageHarness(); h.control.search = perQuery; h.view.chatHasNoCover = () => true; h.view.chatFetchImage = async () => pngBytes();
+  const { h } = await imageHarness(); h.control.search = perQuery; h.view.chatHasNoCover = () => true; h.view.chatImages.chatFetchImage = async () => pngBytes();
   h.view.chatCoverWrite = async block => ({ undo: async () => {}, redo: async () => {}, label: 'cover' });
   h.view.history.push({ undo: async () => {}, redo: async () => {}, label: 'earlier' }); h.control.mutates = 0;
   h.view.history.openGroup(); const next = deferred();
@@ -9535,7 +9535,7 @@ integrationTest('R2-B1 find_images: an automatic round (a real chain, no researc
 });
 integrationTest('counterexample 9 find_images: a card that already has a cover gets the picture in its note only: no download, no cover write', async () => {
   const { h } = await imageHarness(); h.control.search = perQuery; h.view.chatHasNoCover = () => false;
-  let fetched = 0; h.view.chatFetchImage = async () => { fetched++; return pngBytes(); };
+  let fetched = 0; h.view.chatImages.chatFetchImage = async () => { fetched++; return pngBytes(); };
   const file = noteFile(h, 'a');
   await apply(h, [findAct(h, 'a')]); await waitImages(h);
   assert.match((await h.note('a')).detail, /!\[Pic /, 'the picture is in the note');
@@ -9545,12 +9545,12 @@ integrationTest('counterexample 9 find_images: a card that already has a cover g
 integrationTest('D1 find_images: in multi-select mode (the way to pick several cards) a card without a cover still gets the picture as its cover; a card with one keeps it; a merging or AIM card gets none', async () => {
   const { h } = await imageHarness(); h.control.search = perQuery; coverStub(h); h.view.selection.mode = true;
   // The real chatCoverTarget and chatCoverBytes run; only the download and the transaction of the cover write are stood in for.
-  let downloaded = 0; h.view.chatFetchImage = async () => { downloaded++; return pngBytes(); };
+  let downloaded = 0; h.view.chatImages.chatFetchImage = async () => { downloaded++; return pngBytes(); };
   const written = []; h.view.chatCoverWrite = async (block, cover) => { if (!h.view.chatCoverTarget(block)) return null; written.push(cover.name); return { undo: async () => {}, redo: async () => {}, label: 'cover' }; };
   await apply(h, [findAct(h, 'a')]); await waitImages(h);
   assert.match((await h.note('a')).detail, /!\[Pic /, 'the picture is in the note'); assert.equal(downloaded, 1, 'multi-select does not stop the cover download'); assert.equal(written.length, 1, 'and the cover is written');
   const { h: h2 } = await imageHarness(); h2.control.search = perQuery; h2.view.chatHasNoCover = () => false; h2.view.selection.mode = true;
-  let fetched = 0; h2.view.chatFetchImage = async () => { fetched++; return pngBytes(); }; const file2 = noteFile(h2, 'a');
+  let fetched = 0; h2.view.chatImages.chatFetchImage = async () => { fetched++; return pngBytes(); }; const file2 = noteFile(h2, 'a');
   await apply(h2, [findAct(h2, 'a')]); await waitImages(h2);
   assert.equal(fetched, 0); assert.doesNotMatch(h2.contents.get(file2), /topic-cover/, 'an existing cover is left alone');
   const { h: h3 } = await imageHarness(); h3.view.selection.mode = true;
@@ -9560,7 +9560,7 @@ integrationTest('D1 find_images: in multi-select mode (the way to pick several c
   h3.view.isMerging = () => false; h3.view.map.nodes.find(n => n.id === h3.ids.a).aimKind = 'question';
   assert.equal(h3.view.chatCoverTarget(block)?.id, h3.ids.a, 'an old AIM card takes a cover like any card');
 });
-const coverStub = h => { h.view.chatHasNoCover = () => true; h.view.chatFetchImage = async () => pngBytes(); };
+const coverStub = h => { h.view.chatHasNoCover = () => true; h.view.chatImages.chatFetchImage = async () => pngBytes(); };
 const undoLabels = h => h.view.history.past.map(e => e.label);
 integrationTest('R2-B2 place: another write that lands while the picture waits its turn stays its own undo step, and undoing the picture leaves it alone', async () => {
   const { h } = await imageHarness(); h.control.search = perQuery;

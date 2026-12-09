@@ -1409,7 +1409,7 @@ test('focus and click: an annotated image becomes the chat picture; an ordinary 
   g.view.render();
   g.imageEl().fire('focus'); g.imageEl().click();
   assert.equal(g.view.chatImageId, null, 'a plain image is not sent, so it is not the chat picture');
-  assert.equal(g.view.chatImage(), null);
+  assert.equal(g.view.chatImages.chatImage(), null);
   g.view.chatImageId = 'other'; g.imageEl().fire('focus');
   assert.equal(g.view.chatImageId, null, 'focusing an ordinary image takes the earlier choice off');
 });
@@ -1426,7 +1426,7 @@ test('image exploration (annotated): the menu row makes the image the chat pictu
   row.fn();
   await h.settle();
   assert.equal(h.view.chatImageId, 'img1');
-  assert.deepEqual(plain(h.view.chatImage()), { id: 'img1', kind: 'annotated', note: 'n', name: 'a.png' });
+  assert.deepEqual(plain(h.view.chatImages.chatImage()), { id: 'img1', kind: 'annotated', note: 'n', name: 'a.png' });
   assert.equal(h.modals.length, 0);
   assert.equal(h.fileText(), before);
   assert.equal(h.view.history.past.length, entries);
@@ -1447,7 +1447,7 @@ test('image exploration (plain): it asks first; Convert and explore converts in 
   assert.deepEqual(await h.onDisk(), [annotated({ note: 'Cow scan' })]);
   assert.equal(h.view.history.past.length, entries + 1);
   assert.equal(h.view.chatImageId, 'img1');
-  assert.equal(h.view.chatImage().kind, 'annotated');
+  assert.equal(h.view.chatImages.chatImage().kind, 'annotated');
 });
 
 test('counter-example (cancel): Cancel or closing the image exploration dialog writes nothing and gives the chat no picture', async () => {

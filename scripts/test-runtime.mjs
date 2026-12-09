@@ -54,6 +54,7 @@ async function createDriver() {
     clearDiagnostics: async () => cdp.clear(),
     command: async id => { if (!await cdp.evaluate(`app.commands.executeCommandById(${JSON.stringify(id)})`)) throw new Error(`Command ${id} did not run.`); },
     console: async () => JSON.stringify(cdp.console("error")),
+    pluginProblems: async () => cdp.pluginProblems(),
     workspace: async () => JSON.stringify(await cdp.evaluate("app.workspace.getLayout()")),
     close: () => cdp.close()
   };
@@ -136,7 +137,11 @@ try {
   const pluginLogs = await evaluate(`JSON.stringify(app.plugins.plugins["visual-agent-map"].logs.entries.filter(e=>e.level==="error"||e.message.includes("初始化未完成")))`);
   report.diagnostics.errors = errors;
   report.diagnostics.pluginErrors = pluginLogs;
+  // Plugin console.warn/error lines are failure paths too (the Obsidian console is where an owner first sees them).
+  const pluginConsole = (await driver.pluginProblems?.()) ?? [];
+  report.diagnostics.pluginConsole = pluginConsole;
   check("No captured Obsidian or VAM initialization errors", /^No errors captured\.?$/.test(errors) && pluginLogs.length === 0, JSON.stringify({ errors, pluginErrors: pluginLogs }));
+  check("No VAM console errors or warnings", pluginConsole.length === 0, JSON.stringify(pluginConsole.slice(0, 10)));
 
   report.runtime = { appVersion, activeVaultPath };
   save("passed");

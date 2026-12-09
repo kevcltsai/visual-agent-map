@@ -380,7 +380,7 @@ function sessionEnableExpression(vault, enable) {
   return "(async()=>{if(app.vault.adapter.basePath!==" + JSON.stringify(vault) + ")return false;const id='visual-agent-map';" +
     (enable ? "await app.plugins.enablePlugin(id);return !!app.plugins.plugins[id]&&app.plugins.enabledPlugins.has(id);" : "if(app.plugins.plugins[id])await app.plugins.disablePlugin(id);return !app.plugins.plugins[id];") + "})()";
 }
-export async function reloadSessionVault({ vault, source, artifact = root, connect = connectCdp, idle = assertSessionIdle, checkCandidate = () => {} }) {
+export async function reloadSessionVault({ vault, source, artifact = root, connect = connectCdp, idle = assertSessionIdle, checkCandidate = () => {}, settleMs = 1500 }) {
   const previous = assertSessionOwner(vault);
   idle(vault);
   const runtime = source.obsidianRuntime;
@@ -404,7 +404,12 @@ export async function reloadSessionVault({ vault, source, artifact = root, conne
     disabled = true;
     checkCandidate();
     const record = updateCurrentTestVault({ vault, artifact, source });
+    cdp.clear?.();
     if (await cdp.evaluate(sessionEnableExpression(realVault, true)) !== true) throw new Error("New plugin instance not loaded.");
+    // A healthy load logs nothing: every plugin console.warn/error is a failure path. Give deferred startup work a moment.
+    await new Promise(done => setTimeout(done, settleMs));
+    const problems = cdp.pluginProblems?.() ?? [];
+    if (problems.length) throw new Error(`the new plugin threw or logged ${problems.length} error/warning line(s) while loading:\n${problems.slice(0, 10).join("\n")}`);
     verifyTestVault(vault, artifact);
     checkCandidate();
     return record;

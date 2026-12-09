@@ -147,6 +147,11 @@ export function rendersInBackground(vault, env = process.env) {
   return !(env.VAM_OWNER_VAULT && real === canonicalPath(env.VAM_OWNER_VAULT));
 }
 
+// Plugin code runs from plugin:visual-agent-map (or the installed main.js); its own log lines start with "Visual Agent Map" or "VAM".
+export function fromPlugin(text, url) {
+  return /visual-agent-map/.test(url || "") || /^(Visual Agent Map|VAM)\b/.test(String(text || "").trim());
+}
+
 export async function connectCdp(vault) {
   const page = await pageTarget(vault);
   const socket = new WebSocket(page.webSocketDebuggerUrl);
@@ -155,6 +160,7 @@ export async function connectCdp(vault) {
   const pending = new Map();
   const exceptions = [];
   const consoleMessages = [];
+  const pluginLines = []; // exceptions and console errors/warnings raised from the plugin's own code
   socket.onmessage = event => {
     const message = JSON.parse(event.data);
     if (message.id && pending.has(message.id)) {
@@ -163,10 +169,14 @@ export async function connectCdp(vault) {
       if (message.error) fail(new Error(message.error.message)); else done(message.result);
     } else if (message.method === "Runtime.exceptionThrown") {
       const details = message.params.exceptionDetails;
-      exceptions.push(details.exception?.description ?? details.text);
+      const text = details.exception?.description ?? details.text;
+      exceptions.push(text);
+      if (fromPlugin(text, details.url || details.stackTrace?.callFrames?.[0]?.url)) pluginLines.push(`exception: ${text}`);
     } else if (message.method === "Runtime.consoleAPICalled") {
       const { type, args } = message.params;
-      consoleMessages.push({ level: type, text: args.map(arg => arg.value ?? arg.description ?? "").join(" ") });
+      const text = args.map(arg => arg.value ?? arg.description ?? "").join(" ");
+      consoleMessages.push({ level: type, text });
+      if ((type === "error" || type === "warning") && fromPlugin(text, message.params.stackTrace?.callFrames?.[0]?.url)) pluginLines.push(`console.${type === "warning" ? "warn" : "error"}: ${text}`);
     }
   };
   const send = (method, params = {}) => new Promise((done, fail) => {
@@ -208,8 +218,10 @@ export async function connectCdp(vault) {
       return path;
     },
     errors: () => [...exceptions],
+    // What the plugin itself threw or logged as error/warning since the last clear(); Obsidian's own messages are left out.
+    pluginProblems: () => [...pluginLines],
     console: level => consoleMessages.filter(message => !level || message.level === level),
-    clear() { exceptions.length = 0; consoleMessages.length = 0; },
+    clear() { exceptions.length = 0; consoleMessages.length = 0; pluginLines.length = 0; },
     close: () => socket.close()
   };
 }

@@ -5,18 +5,13 @@ import { searchMap, type MapSearchResult } from "./map-search-bar";
 
 /**
  * Memoizes a map's current search result. Search results are reused while the query,
- * map structure, loaded Note identities, and searchable Note fields remain unchanged.
+ * relevant map structure and loaded Note identities remain unchanged. The view replaces notes when their content changes.
  */
 export class MapSearchResultCache {
   private memo: {
     query: string;
     signature: string;
-    notes: {
-      note: Note | undefined;
-      title: string | undefined;
-      summary: string | undefined;
-      detail: string | undefined;
-    }[];
+    notes: (Note | undefined)[];
     result: MapSearchResult;
   } | null = null;
 
@@ -40,15 +35,7 @@ export class MapSearchResultCache {
       memo.query === query &&
       memo.signature === signature &&
       memo.notes.length === loadedNotes.length &&
-      memo.notes.every((snapshot, index) => {
-        const note = loadedNotes[index];
-        return (
-          snapshot.note === note &&
-          snapshot.title === note?.title &&
-          snapshot.summary === note?.summary &&
-          snapshot.detail === note?.detail
-        );
-      })
+      memo.notes.every((note, index) => note === loadedNotes[index])
     )
       return memo.result;
 
@@ -63,17 +50,7 @@ export class MapSearchResultCache {
       ["down", "up"].includes(direction) ? "x" : "y",
       direction === "balanced"
     );
-    this.memo = {
-      query,
-      signature,
-      notes: loadedNotes.map(note => ({
-        note,
-        title: note?.title,
-        summary: note?.summary,
-        detail: note?.detail
-      })),
-      result
-    };
+    this.memo = { query, signature, notes: loadedNotes, result };
     return result;
   }
 

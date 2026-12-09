@@ -192,7 +192,7 @@ test('the view entries refuse a locked topic before the AI: the topic chat and m
   assert.match(h.notices.at(-1) ?? '', LOCKED_NOTICE, 'the topic chat is not opened');
   assert.equal(h.view.topicChatOpen ?? null, null, 'no topic chat window is open on a locked topic');
   h.view.selection.replaceMulti([a.id, b.id]);
-  await h.view.startMultiResearch({ requirements: '', researchMode: 'local', researchDepth: 'normal', imageSearch: false });
+  await h.view.researchCtl.startMultiResearch({ requirements: '', researchMode: 'local', researchDepth: 'normal', imageSearch: false });
   await until(() => h.view.plugin.expansionBatches.get(`multi-research:${MAP}`)?.status === 'completed');
   assert.deepEqual(h.calls.map(call => call.title), ['B'], 'only the unlocked topic reaches the provider');
   assert.notEqual((await h.repo.readNote(a.path)).summary, 'AI summary');
@@ -1054,7 +1054,7 @@ test('busy: a chat expand while the same parent is still reading its sources for
   h.view.readMapSourceGroups = () => gate.then(() => []);
   let outlineCalls = 0;
   h.host.outlineGeneration = { generate: async () => { outlineCalls++; return { nodes: [], markdown: '' }; } };
-  const batch = h.view.startShallowResearch(p, [k], { ...synthesis, shallowResearch: true });
+  const batch = h.view.researchCtl.startShallowResearch(p, [k], { ...synthesis, shallowResearch: true });
   await dom.tick();
   assert.equal(h.host.quickExpandPending.has(p.path), true, 'the batch has marked the parent');
   const expand = h.view.chatMapActions.chatExpand(p, '');

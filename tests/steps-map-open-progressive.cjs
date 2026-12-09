@@ -580,7 +580,7 @@ test('q (B1): a card rebuilt in place is locked again, and no card action starts
   assert.ok(locks > 0, 'the rebuild re-applies the lock');
   assert.equal(view.rerunStandard, undefined, 'the re-run with Standard entry is gone');
   let multi = 0;
-  view.startMultiResearch = async () => { multi++; };
+  view.researchCtl.startMultiResearch = async () => { multi++; };
   await view.retryWithOtherProvider([h.nodes[0]], 'gpt-6-luna');
   assert.equal(multi, 0);
   assert.equal(view.selection.state.multiSelected.size, 0);

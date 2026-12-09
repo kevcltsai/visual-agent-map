@@ -66,7 +66,7 @@ const ENTRIES = (findImages = true, findVideos = true, depth = 'normal') => ({
   },
   'batch card (research all / multi-select / chat / retry)': async () => {
     const { view, calls } = fixture(findImages, findVideos, depth);
-    await view.researchChild(
+    await view.researchCtl.researchChild(
       NODE,
       new AbortController().signal,
       () => {},
@@ -117,14 +117,14 @@ test('request level: the multi-select dialog and "retry with another provider" c
   const { view } = fixture();
   Object.assign(view, {
     batchRequests: new Map(),
-    multiResearchKey: () => 'multi',
-    startMultiResearch: async request => { sent.push(request); },
     modelChoices: () => [],
     fieldLinks: () => ({}),
     openMapModal: dialog => { view.dialog = dialog; }
   });
+  view.researchCtl.multiResearchKey = () => 'multi';
+  view.researchCtl.startMultiResearch = async request => { sent.push(request); };
   view.selection.replaceMulti(['a']);
-  view.openMultiResearch();
+  view.researchCtl.openMultiResearch();
   view.dialog.submit({ requirements: 'x' });
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(JSON.parse(JSON.stringify(sent[0].referenceGroups)), MAP_GROUPS, 'dialog: map sources');
@@ -192,19 +192,19 @@ test('research all sends no mode of its own: every leaf takes the quality settin
   Object.assign(view, {
     researchAllRuns: { begin: () => new AbortController(), end: () => {}, isRunning: () => false },
     proofRuns: { isRunning: () => false },
-    researchAllKey: () => 'all',
-    researchAllLeafKey: () => 'all-leaf',
     render: () => {},
     hydrate: async () => {},
     currentModelId: () => 'm',
     subtreePlanNodes: () => [
       { id: 'r', parentId: null, title: 'Root', summary: '', researched: true },
       { id: 'a', parentId: 'r', title: 'Topic', summary: '', researched: false }
-    ],
-    startMultiResearch: async (request, _retry, _settled, onOutcome) => { sent.push(request); onOutcome({ kind: 'not_started' }); }
+    ]
   });
+  view.researchCtl.researchAllKey = () => 'all';
+  view.researchCtl.researchAllLeafKey = () => 'all-leaf';
+  view.researchCtl.startMultiResearch = async (request, _retry, _settled, onOutcome) => { sent.push(request); onOutcome({ kind: 'not_started' }); };
   view.topicChat.topicChatBusy = () => false;
-  await view.startResearchAll();
+  await view.researchCtl.startResearchAll();
   const request = sent.at(-1);
   for (const key of ['researchMode', 'researchDepth', 'imageSearch']) assert.equal(key in request, false, `no ${key}: the batch reads the settings`);
   assert.deepEqual(JSON.parse(JSON.stringify(request.referenceGroups)), MAP_GROUPS, 'map sources');

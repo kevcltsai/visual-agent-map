@@ -510,7 +510,7 @@ export class MapChatSend {
       !origin.chain &&
       !continuation &&
       !this.view.chatReadsSources &&
-      !this.view.chatStartedResearch &&
+      !this.view.researchCtl.chatStartedResearch &&
       selectedIds.length === 0 &&
       attached.length === 0 &&
       snippets.length === 0 &&
@@ -589,7 +589,7 @@ export class MapChatSend {
     this.chatResearched.clear();
     this.chatResearchSent.clear();
     this.view.chatOtherCards.clear();
-    this.view.chatStartedResearch = false;
+    this.view.researchCtl.chatStartedResearch = false;
     this.view.chatReadsSources = false;
     this.view.chatSourcesMarkedIn = null;
     this.view.chatSourceCache = null;
@@ -879,7 +879,7 @@ export class MapChatSend {
           return skipped("ui.prompt_run_nothing");
         // Formal Run Card / Run All use the identical planner and per-model usage confirmation.
         if (this.view.promptRunning()) return skipped("ui.prompt_run_already");
-        const outcome = await this.view.runLivingBatch(
+        const outcome = await this.view.livingCtl.runLivingBatch(
           action.action === "run_living_all" ? undefined : ids,
           work?.controller.signal
         );
@@ -900,7 +900,7 @@ export class MapChatSend {
         this.view.chatMapActions.chatSelect(researchTargets);
         if (!this.view.selection.state.multiSelected.size) return skipped("ui.map_chat_skip_unavailable");
         // A batch already running is told in the result, not only by the Notice the research itself shows.
-        if (this.view.plugin.expansionCoordinator.isRunning(this.view.multiResearchKey()))
+        if (this.view.plugin.expansionCoordinator.isRunning(this.view.researchCtl.multiResearchKey()))
           return skipped("ui.map_chat_skip_research_running");
         // The search count comes when the batch ends, long after this turn: it joins this answer's lines if no newer turn began.
         const chat = this.view.chat;
@@ -915,7 +915,7 @@ export class MapChatSend {
           : null;
         const researchIds = [...this.view.selection.state.multiSelected];
         const conversation = this.chatConversation;
-        const key = this.view.multiResearchKey();
+        const key = this.view.researchCtl.multiResearchKey();
         // The map's own source files (as a single research gets them) plus what this turn attached; read before the batch starts.
         const mapSourceGroups = await this.view.readMapSourceGroups(
           work?.controller.signal ?? new AbortController().signal
@@ -925,8 +925,8 @@ export class MapChatSend {
         if (!this.view.selection.state.multiSelectMode) this.view.selection.chatSelect(researchIds);
         // From here on any turn of this conversation may read web text (decision #17): set before the first card is written, and
         // kept in the record so a reopened conversation keeps it.
-        this.view.chatStartedResearch = true;
-        this.view.markResearchRecorded(this.view.chatRecordsCtl.chatLastRecord);
+        this.view.researchCtl.chatStartedResearch = true;
+        this.view.researchCtl.markResearchRecorded(this.view.chatRecordsCtl.chatLastRecord);
         // Told once (see startMultiResearch), whichever way the batch ends or never starts; the conversation remembers what
         // it researched, and the continuation (if any) waits on the same promise.
         // The cards without their own model run on the model the chat menu shows now, in every rerun too (kept in the record).
@@ -968,7 +968,7 @@ export class MapChatSend {
             resolve(result);
           };
           Promise.resolve(
-            this.view.startMultiResearch(
+            this.view.researchCtl.startMultiResearch(
               {
                 ...request,
                 // The chat sets imageSearch only when the user asked for images: they are required.

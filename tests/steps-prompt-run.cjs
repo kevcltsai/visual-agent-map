@@ -473,12 +473,12 @@ test('D2-2 chat: a run_living_* round where every card was already current says 
   eq(first, { status: 'done' });
   // The planner forces its targets today, so a whole reused round comes from the round's count, stubbed here.
   const counts = { done: 0, failed: 0, blocked: 0, stopped: false, noChange: 0, cancelled: 0, skipped: 0 };
-  h.view.runLivingBatch = async () => ({ ...counts, reused: 5 });
+  h.view.livingCtl.runLivingBatch = async () => ({ ...counts, reused: 5 });
   for (const [action, nodeIds] of [['run_living_all', []], ['run_living_card', [h.node('side').id]]]) {
     const outcome = await h.view.chatSend.runChatSelection({ kind: 'run_map_action', action, nodeIds });
     eq(outcome, { status: 'skipped', reason: 'already up to date, nothing was run' }, action);
   }
-  h.view.runLivingBatch = async () => ({ ...counts, reused: 0 });
+  h.view.livingCtl.runLivingBatch = async () => ({ ...counts, reused: 0 });
   eq(await h.view.chatSend.runChatSelection({ kind: 'run_map_action', action: 'run_living_all', nodeIds: [] }), { status: 'skipped', reason: 'There are no Prompt topics to run.' });
 });
 
@@ -745,7 +745,7 @@ test('D2-3 Stop: a locked card was never part of the round, so it is skipped in 
   const h = await harness([...TREE, ['lk', null, { locked: true }]]);
   h.plan.hang.add('leaf1');
   // The toolbar refuses a locked target; a caller that does not (chat tools) puts it in the round as excluded.
-  void h.view.runLivingBatch([h.node('root').id, h.node('lk').id]);
+  void h.view.livingCtl.runLivingBatch([h.node('root').id, h.node('lk').id]);
   // leaf2 and side run beside the hanging leaf1 and finish; leaf1, mid and root are cancelled by Stop.
   await until(() => h.calls.length === 3 && h.view.promptBatch.finished === 2);
   h.view.stopPromptBatch(); await h.done();
@@ -1978,18 +1978,18 @@ test('header count: a card needing a rerun does not count as researched; a valid
   const id = key => h.node(key).id;
   const validity = entries => { h.view.livingValidity = new Map(entries.map(([key, v]) => [id(key), v])); };
   validity(TREE.map(([key]) => [key, 'valid']));
-  assert.equal(h.view.researchedCount(), 5);
+  assert.equal(h.view.researchCtl.researchedCount(), 5);
   validity([['leaf1', 'stale'], ['mid', 'stale'], ['root', 'stale'], ['leaf2', 'valid'], ['side', 'none']]);
-  assert.equal(h.view.researchedCount(), 1, 'stale and empty cards are not researched');
+  assert.equal(h.view.researchCtl.researchedCount(), 1, 'stale and empty cards are not researched');
   const parent = element('div');
-  h.view.renderResearchProgress(parent);
+  h.view.researchCtl.renderResearchProgress(parent);
   const bar = find(parent, i => i.attrs?.role === 'progressbar');
   assert.equal(String(bar.attrs['aria-valuenow']), '1');
   // A damaged card does not count even when its validity says valid; a completed topic card always does.
   h.view.notes.get(id('leaf2')).livingNode = { summary: '', knowledgeRevision: '', outcome: 'ok', damaged: true };
-  assert.equal(h.view.researchedCount(), 0);
+  assert.equal(h.view.researchCtl.researchedCount(), 0);
   h.view.notes.get(id('side')).status = 'completed';
-  assert.equal(h.view.researchedCount(), 1);
+  assert.equal(h.view.researchCtl.researchedCount(), 1);
 });
 
 test('replaced sources: the card lists the links whose note was replaced; none for an intact source', async () => {
@@ -2117,7 +2117,7 @@ test('trial cancel: declining the usage confirmation or pressing Stop shows no f
   const tryButton = h => find(h.pop(), i => i.tag === 'button' && i.text === 'Try prompt');
   const stopButton = h => find(h.pop(), i => i.tag === 'button' && i.text === 'Stop');
   declined.view.openAiCardPopover(declined.node('A'));
-  declined.view.readLivingMapSourceReport = async () => ({ groups: [], unavailable: 0 });
+  declined.view.livingCtl.readLivingMapSourceReport = async () => ({ groups: [], unavailable: 0 });
   const keep = declined.question();
   keep.focus();
   tryButton(declined).click();
@@ -2130,7 +2130,7 @@ test('trial cancel: declining the usage confirmation or pressing Stop shows no f
   const stopped = await popoverHarness([['A', null, { prompt: 'Why?' }]]);
   stopped.plan.hang.add('A');
   stopped.view.openAiCardPopover(stopped.node('A'));
-  stopped.view.readLivingMapSourceReport = async () => ({ groups: [], unavailable: 0 });
+  stopped.view.livingCtl.readLivingMapSourceReport = async () => ({ groups: [], unavailable: 0 });
   tryButton(stopped).click();
   await until(() => stopped.calls.length === 1);
   stopButton(stopped).click();
@@ -2139,7 +2139,7 @@ test('trial cancel: declining the usage confirmation or pressing Stop shows no f
   const failed = await popoverHarness([['A', null, { prompt: 'Why?' }]]);
   failed.view.openAiCardPopover(failed.node('A'));
   failed.plan.fail.add('A');
-  failed.view.readLivingMapSourceReport = async () => ({ groups: [], unavailable: 0 });
+  failed.view.livingCtl.readLivingMapSourceReport = async () => ({ groups: [], unavailable: 0 });
   tryButton(failed).click();
   await until(() => box(failed).hidden === false);
   assert.ok(find(box(failed), i => i.hasClass?.('vam-living-editor-failure-reason')).text, 'a real failure says why');
@@ -2164,7 +2164,7 @@ const trialHarness = async () => {
   h.host.showLivingTrial = async (file, _markdown, owner, isCurrent) => { reader.push(['trial', file?.path, owner]); return isCurrent(); };
   h.host.invalidateLivingTrial = owner => { reader.push(['invalid', owner]); };
   h.host.restoreLivingOfficial = async (file, owner, release) => { reader.push(['official', file?.path, owner, !!release]); };
-  h.view.readLivingMapSourceReport = async () => ({ groups: [], unavailable: 0 });
+  h.view.livingCtl.readLivingMapSourceReport = async () => ({ groups: [], unavailable: 0 });
   const button = text => find(h.pop(), i => i.tag === 'button' && i.text === text);
   const bytes = () => [sha(h.raw('A')), sha(h.raw('N'))];
   const ready = async () => {
@@ -2350,7 +2350,7 @@ const sameNoteButTime = text => String(text)
 
 test('D1-x7 adopt = formal submit: the adopted note has the same frontmatter, summary, status and knowledge revision as a Run Card of the same settings', async () => {
   const formal = await popoverHarness([['A', null, { prompt: 'Why?\nSources: [[N]]' }], ['N', null, { noAi: true }]]);
-  formal.view.readLivingMapSourceReport = async () => ({ groups: [], unavailable: 0 });
+  formal.view.livingCtl.readLivingMapSourceReport = async () => ({ groups: [], unavailable: 0 });
   formal.view.startPromptRun([formal.node('A').id]); await formal.done();
   assert.match(formal.raw('A'), /Result: A/, 'the formal run wrote the result');
   const adopted = await trialHarness();

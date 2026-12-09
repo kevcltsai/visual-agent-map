@@ -184,7 +184,7 @@ test('P2: the Layout button opens the Layout menu and names Tidy map T in its to
 test('P2: the header ⋯ menu has no Layout and no Select several; three groups with separators', () => {
   const view = harness();
   view.researchAllRuns = { isRunning: () => false };
-  view.researchAllKey = () => 'research-all:map';
+  view.researchCtl.researchAllKey = () => 'research-all:map';
   const menu = menuOf(view);
   view.openMapActions();
   const text = rowsText(menu.rows);
@@ -203,14 +203,14 @@ function researchAllView({ running = false } = {}) {
   const view = harness();
   const state = { running, started: [], stopped: 0, shown: [] };
   view.researchAllRuns = { isRunning: () => state.running };
-  view.researchAllKey = () => 'research-all:a.md';
-  view.proofRuns = { isRunning: () => false }; view.treeProofKey = () => 'tree-proof:a.md';
-  view.startResearchAll = async (...args) => { state.started.push(args.filter(a => a !== undefined).length); };
-  view.stopResearchAll = () => { state.stopped++; };
+  view.researchCtl.researchAllKey = () => 'research-all:a.md';
+  view.proofRuns = { isRunning: () => false }; view.treeProofCtl.treeProofKey = () => 'tree-proof:a.md';
+  view.researchCtl.startResearchAll = async (...args) => { state.started.push(args.filter(a => a !== undefined).length); };
+  view.researchCtl.stopResearchAll = () => { state.stopped++; };
   view.showMenuUnder = (menu, event) => { state.shown.push({ menu, event }); };
   const menu = menuOf(view);
   const header = dom.element('div');
-  view.renderResearchAllButton(header);
+  view.researchCtl.renderResearchAllButton(header);
   const button = dom.find(header, i => i.tag === 'button' && (i.cls ?? '').includes('vam-research-all'));
   return { view, state, menu, header, button };
 }

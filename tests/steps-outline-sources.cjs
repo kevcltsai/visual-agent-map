@@ -140,7 +140,8 @@ function viewRig({ groups = [], readError = null } = {}) {
   };
   const { VisualAgentMapView } = load('main.ts');
   const view = Object.create(VisualAgentMapView.prototype);
-  Object.assign(view, { plugin, path: 'Maps/M.md', map: { title: 'M', nodes: [] }, startShallowResearch: async () => { researched.push(1); } });
+  Object.assign(view, { plugin, path: 'Maps/M.md', map: { title: 'M', nodes: [] } });
+  view.researchCtl.startShallowResearch = async () => { researched.push(1); };
   // The real readMapSourceGroups runs over this reader: a failure gives no sources, a stop stays a stop.
   view.taskSourceSettings = () => ({ mapSources: async () => { calls.read++; if (readError) throw readError; return groups; } });
   return { view, sent, condensed, researched, calls };

@@ -359,7 +359,7 @@ export class TopicChatController {
       const nodes = this.view.subtreePlanNodes();
       const stats = subtreeStats(nodes, node.id);
       if (stats.levels > 1) {
-        const basis = this.view.researchCallBasis(oneTimeMediaFrom(text));
+        const basis = this.view.researchCtl.researchCallBasis(oneTimeMediaFrom(text));
         depth = "quick";
         otherWays = {
           levels: stats.levels,
@@ -1010,7 +1010,7 @@ export class TopicChatController {
       notice: t => {
         new Notice(t);
       },
-      researchBasis: () => this.view.researchCallBasis(),
+      researchBasis: () => this.view.researchCtl.researchCallBasis(),
       window: e => (this.view.topicChatOpen?.entry === e ? this.view.topicChatOpen.win : null),
       notify: e => this.notifyTopicChat(e),
       writeLine: (e, l) => this.writeTopicChatLine(e, l),

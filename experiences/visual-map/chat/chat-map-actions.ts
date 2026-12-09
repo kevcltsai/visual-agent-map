@@ -382,7 +382,7 @@ export class MapChatMapActions {
       selectionIds: () => this.view.chatSend.chatSelectionIds(),
       imageExists: id => !!findAnnotatedImage(this.view.map?.canvasItems ?? [], id),
       autoApply: () => this.view.chatApply.chatAutoApply,
-      researchBasis: () => this.view.researchCallBasis(),
+      researchBasis: () => this.view.researchCtl.researchCallBasis(),
       lastRecord: () => this.view.chatRecordsCtl.chatLastRecord,
       stopResearch: key => this.view.plugin.expansionCoordinator.stop(key),
       titleOf: id => this.view.notes.get(id)?.title ?? id,
@@ -482,7 +482,7 @@ export class MapChatMapActions {
       researchSent: () => this.view.chatSend.chatResearchSent,
       autoApply: () => this.view.chatApply.chatAutoApply,
       planOptions: (run, request) => ({
-        ...this.view.researchCallBasis(),
+        ...this.view.researchCtl.researchCallBasis(),
         imageMode: this.view.chatImages.chatImageMode(),
         imageAttached: !!request.imageDataUrl,
         chain: planChainOf(run.state),
@@ -490,7 +490,7 @@ export class MapChatMapActions {
         mapFolder: this.view.path.slice(0, Math.max(0, this.view.path.lastIndexOf("/"))),
         readablePaths: this.view.chatFiles.readablePaths(),
         callsSoFar: run.state.calls,
-        chatStartedResearch: this.view.chatStartedResearch,
+        chatStartedResearch: this.view.researchCtl.chatStartedResearch,
         chatReadSources: this.view.chatReadsSources || request.context.mapSourcesSent === true,
         briefMayApply: this.view.chatSend.chatBriefMayApply.has(request.context),
         trusted: {

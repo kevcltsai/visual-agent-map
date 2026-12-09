@@ -99,12 +99,12 @@ test('view: no mark shows while 全部研究 or a batch runs, though the true se
   await h.view.markAligned([h.root.id]);
   await h.repo.updateNote(h.kids[0].path, { detail: 'D-edited' });
   await sync(h);
-  const controller = h.view.researchAllRuns.begin(h.view.researchAllKey());
+  const controller = h.view.researchAllRuns.begin(h.view.researchCtl.researchAllKey());
   assert.deepEqual(sets(h), none);
   assert.equal(h.view.treeChanges().changed.size, 1);
-  h.view.researchAllRuns.end(h.view.researchAllKey(), controller);
+  h.view.researchAllRuns.end(h.view.researchCtl.researchAllKey(), controller);
   assert.equal(sets(h).changed.length, 1);
-  h.host.expansionBatches.set(h.view.multiResearchKey(), { status: 'running' });
+  h.host.expansionBatches.set(h.view.researchCtl.multiResearchKey(), { status: 'running' });
   assert.deepEqual(sets(h), none);
 });
 

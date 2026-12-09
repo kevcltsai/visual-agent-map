@@ -43,7 +43,7 @@ test('wiring: onunload disposes the runner (start refused afterwards)', async ()
 });
 
 test('blocked: true while a conversation chain runs or a multi-research batch is running, false otherwise', () => {
-  const make = (over = {}) => ({ path: 'M.vam', multiResearchKey: () => 'multi-research:M.vam', chatChainRunner: { current: null }, plugin: { expansionBatches: new Map(), argumentRuns: { isRunning: () => false } }, ...over });
+  const make = (over = {}) => ({ path: 'M.vam', researchCtl: { multiResearchKey: () => 'multi-research:M.vam' }, chatChainRunner: { current: null }, plugin: { expansionBatches: new Map(), argumentRuns: { isRunning: () => false } }, ...over });
   const blocked = view => proto.bookPipelineBlocked.call(view);
   assert.equal(blocked(make()), false);
   assert.equal(blocked(make({ chatChainRunner: { current: {} } })), true);
@@ -127,7 +127,7 @@ function authorView(behaviour) {
   const calls = [];
   const view = {
     map: { nodes: [{ id: 'n1', path: 'N1.md' }] }, bookAuthoring: new Map(),
-    researchChild: async (...args) => { calls.push(args); return behaviour(...args); }
+    researchCtl: { researchChild: async (...args) => { calls.push(args); return behaviour(...args); } }
   };
   const input = (over = {}) => ({
     mapPath: 'M.vam', nodeId: 'n1', path: 'N1.md', settings: { reader: 'kids' }, language: 'zh-TW', model: 'sonnet', reasoning: 'low',

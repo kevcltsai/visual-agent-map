@@ -1189,7 +1189,7 @@ export class MapChatApply {
     const batch = message.batch;
     const chat = this.view.chat;
     if (!batch || !chat || !this.view.map || batch.running) return;
-    const key = this.view.multiResearchKey();
+    const key = this.view.researchCtl.multiResearchKey();
     if (this.view.plugin.expansionCoordinator.isRunning(key)) {
       new Notice(t("ui.multi_research_already_running"));
       return;
@@ -1215,7 +1215,7 @@ export class MapChatApply {
     const watch = this.watchChatBatch(chat, message, batch, conversation, true, pending);
     chat.refreshBatch(message);
     try {
-      await this.view.startMultiResearch(
+      await this.view.researchCtl.startMultiResearch(
         {
           ...batch.request,
           imagesRequired: batch.request.imageSearch,

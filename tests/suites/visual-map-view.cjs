@@ -569,7 +569,7 @@ integrationTest('expansion suggestions panel uses the shared list, treats the to
   const view = {
     map: { nodes: [node] }, render() { rendered++; },
     plugin: attachTopicRuns({ settings: { autoShortResearch: false }, pendingSuggestions, pendingResearchOptions: new Map(), expansionCoordinator: { isRunning: () => false }, mutate: async work => work() }),
-    assertSuggestionOrigin: async () => {}, createChildBatch: async (_parent, items) => { created = items; return []; }, startShallowResearch: async () => {},
+    assertSuggestionOrigin: async () => {}, createChildBatch: async (_parent, items) => { created = items; return []; }, researchCtl: { startShallowResearch: async () => {} },
     // The create button checks the addChild AI lock first (P2); this topic is unlocked, so the lock check returns no reason.
     freshNotesOf: async () => new Map(), aiLockReason: () => null
   };
@@ -5071,7 +5071,7 @@ integrationTest('Living Node A29: chained undo and redo across two runs work wit
       path, expectedContent: before, candidate, base, baseGeneration: livingGeneration(before),
       proposal: { baseRevision: base.revision, operations: [{ kind: 'output', text, evidence: ['e1'] }] }, context: ctx, signal: new AbortController().signal,
       isCurrent: () => true, inspect: async () => ({ ...candidate, locked: false, aborted: false, dependenciesReady: true, alreadyCommitted: false }),
-      onCommit: (p, b, a) => view.recordLivingCommit(p, b, a)
+      onCommit: (p, b, a) => view.livingCtl.recordLivingCommit(p, b, a)
     });
   };
   const bare = content => content.replace(/living-node-generation: \d+\n/, '').replace(/living-node-receipts:\n(  - ".*"\n)+/, '');
@@ -5107,7 +5107,7 @@ integrationTest('Living Node A29: a committed run is one undo step; undo and red
     path, expectedContent: before, candidate: { ...candidate, executionId: id, baseRevision: livingSnapshotRevision(before) }, base, baseGeneration: livingGeneration(before),
     proposal: { baseRevision: base.revision, operations: [{ kind: 'output', text, evidence: ['e1'] }] }, context: ctx, signal: new AbortController().signal,
     isCurrent: () => true, inspect: async () => ({ ...candidate, executionId: id, locked: false, aborted: false, dependenciesReady: true, alreadyCommitted: false }),
-    onCommit: (p, before, after) => view.recordLivingCommit(p, before, after)
+    onCommit: (p, before, after) => view.livingCtl.recordLivingCommit(p, before, after)
   });
   assert.equal(await commit(initial, readLivingMarkdown(initial), 'e1', 'First'), 'written');
   const first = f.contents.get(path);

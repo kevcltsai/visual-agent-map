@@ -144,3 +144,5 @@ export function tallyResearch(web: ResearchWebTally, result: Pick<AiResult, "pro
   if (result?.proof) (web.proof ??= []).push(result.proof);
   if (result?.image) (web.image ??= []).push(result.image);
 }
+
+export const TASK_PROGRESS_PREFIX = "vam-task:";

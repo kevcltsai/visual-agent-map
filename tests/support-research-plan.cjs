@@ -91,7 +91,7 @@ const goodPlan = request => ({
 });
 const reportFig1 = entry => ({ summary: 'S', detail: 'D', visualReferences: [], suggestions: [], ...(entry.names?.includes('Fig1') ? { figures: [{ name: 'Fig1', value: '42', note: 'from kid1' }] } : {}) });
 const allIds = h => [h.root.id, ...h.kids.map(k => k.id)];
-const startRaw = (h, extra = {}) => h.view.startMultiResearch({ requirements: RAW, researchMode: 'local', researchDepth: 'normal', imageSearch: false, ...extra }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { userWords: ['user said https://example.com/page'] });
+const startRaw = (h, extra = {}) => h.view.researchCtl.startMultiResearch({ requirements: RAW, researchMode: 'local', researchDepth: 'normal', imageSearch: false, ...extra }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { userWords: ['user said https://example.com/page'] });
 
 const RA_KEY = `research-all-leaves:${MAP}`;
 const raFinished = h => until(() => h.state2()?.status && h.state2().status !== 'running');
@@ -111,8 +111,8 @@ async function raHarness(options) {
 
 /** Cards researched together replace their old text by default; for the tests that are about the modes that keep it. */
 function keepText(h, research) {
-  const runBatch = h.view.runMultiResearch.bind(h.view);
-  h.view.runMultiResearch = (request, ...rest) => runBatch({ rewrite: false, ...request, ...(research ? { rewrite: false } : {}) }, ...rest);
+  const runBatch = h.view.researchCtl.runMultiResearch.bind(h.view.researchCtl);
+  h.view.researchCtl.runMultiResearch = (request, ...rest) => runBatch({ rewrite: false, ...request, ...(research ? { rewrite: false } : {}) }, ...rest);
   const integrateOne = h.view.integrateOne.bind(h.view);
   h.view.integrateOne = (id, signal, groups, live, planRun) => integrateOne(id, signal, groups, live, planRun && { ...planRun, rewrite: false });
 }
@@ -129,7 +129,7 @@ async function keepHarness({ research = false, detail, reply = 'NEW-ROOT-TEXT', 
   }
   keepText(h, research);
   h.run = async () => {
-    if (research) await h.view.startResearchAll();
+    if (research) await h.view.researchCtl.startResearchAll();
     else { h.select(allIds(h)); await startRaw(h); await h.finished(); }
   };
   return h;

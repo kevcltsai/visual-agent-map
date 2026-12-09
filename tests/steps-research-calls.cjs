@@ -38,7 +38,7 @@ const research = ids => ({ kind: 'run_map_action', action: 'research_standard', 
 test('researchBatchCalls: 2 to 12 cards add 2 each and 2 for the batch; one card, or a batch of more than 12, adds nothing', () => {
   assert.deepEqual([0, 1, 2, 7, 12, 13, 20].map(cards => M.researchBatchCalls(cards, cards * 5)), [0, 5, 16, 51, 86, 65, 100]);
   for (const basis of BASES) assert.equal(M.estimateChatCalls([research(['a'])], { selectedCount: 0 }, basis), M.researchCardCalls(basis), 'one card');
-  for (const [file, use] of [['experiences/visual-map/view.ts', /researchBatchCalls\(\s*names\.length,/], ['core/map-chat-plan.ts', /researchBatchCalls\(cards, cards \* perCard\)/], ['experiences/visual-map/subtree-plan.ts', /researchBatchCalls\(1, /]]) assert.match(read(file), use, file);
+  for (const [file, use] of [['experiences/visual-map/view.ts', /researchBatchCalls\(\s*names\.length,/], ['core/map-chat-plan.ts', /researchBatchCalls\(cards, cards \* perCard\)/], ['experiences/visual-map/subtree-plan.ts', /researchBatchCalls\(1, /]]) assert.match(file === 'experiences/visual-map/view.ts' ? require('./support-view-source.cjs').viewSource() : read(file), use, file);
 });
 
 test('parity: the chat estimate, the plan and the integration depth cards are the function times the cards, for every basis', () => {

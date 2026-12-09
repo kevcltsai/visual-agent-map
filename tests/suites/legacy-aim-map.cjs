@@ -585,7 +585,7 @@ function paintedNotices(doc) {
   view.notes = new Map(doc.nodes.map(item => [item.id, { title: item.id, summary: '', status: 'completed', detail: '' }]));
   view.contentEl = dom.element('div');
   view.leaf = { setViewState: async () => {} };
-  view.renderMultiResearchStatus = () => { throw stop; };
+  view.researchCtl.renderMultiResearchStatus = () => { throw stop; };
   try { view.paint(); } catch (error) { if (error !== stop) throw error; }
   return dom.findAll(view.contentEl, el => el.hasClass?.('vam-aim-attribution')).map(el => ({ text: el.text, role: el.attrs.role }));
 }

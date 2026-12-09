@@ -207,7 +207,7 @@ export class ChatImageController {
     if (!map || !chat) return skipped("ui.map_chat_skip_map_changed");
     const wanted = targets;
     if (!wanted.length) return skipped("ui.map_chat_skip_images_one_card");
-    const readsResearch = this.view.chatStartedResearch || this.view.chatReadsSources || continuation;
+    const readsResearch = this.view.researchCtl.chatStartedResearch || this.view.chatReadsSources || continuation;
     const found = await this.view.chatImageFinder.find(map, chat, wanted, direction, readsResearch, batch);
     if ("skipped" in found) return skipped(found.skipped);
     if ("failed" in found) return { status: "failed", reason: found.failed };

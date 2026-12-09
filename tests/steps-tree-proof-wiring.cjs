@@ -54,7 +54,7 @@ const fixes = h => request => {
     return { edits: [edit(h, h.root, 'The answer is yes.', 'The answer is no.', { answerChanged: true })], missing: [{ topic: 'Marketing', why: 'no card' }], lookup: [] };
   return { edits: [], missing: [], lookup: [] };
 };
-const finish = async h => { const run = h.view.startTreeProof(); h.run = run; await run; };
+const finish = async h => { const run = h.view.treeProofCtl.startTreeProof(); h.run = run; await run; };
 const history = h => h.view.history.past;
 const noticesFrom = start => notices.slice(start);
 
@@ -79,15 +79,15 @@ test('entry: the number of changed cards is in the title', async () => {
   await h.view.markAligned([h.root.id, h.cost.id]);
   await h.repo.updateNote(h.rent.path, { detail: 'Rent is 13.' });
   await sync(h);
-  assert.equal(h.view.treeProofLabel(), 'Proofread all 1');
+  assert.equal(h.view.treeProofCtl.treeProofLabel(), 'Proofread all 1');
 });
 
 test('picker: two trees open the picker (the selected card tree ticked first), one tree starts at once', async () => {
   const two = await tree({ extraTree: true });
   const starts = [];
-  two.view.startTreeProof = async roots => { starts.push(roots); };
+  two.view.treeProofCtl.startTreeProof = async roots => { starts.push(roots); };
   two.view.selection.replaceMulti([two.other.id]);
-  two.view.pressResearchAll(dom.element('button'), true);
+  two.view.researchCtl.pressResearchAll(dom.element('button'), true);
   const picker = two.view.treePicker;
   assert.ok(picker, 'the picker is open');
   assert.deepEqual(Array.from(picker.picked), [two.other.id]);
@@ -96,8 +96,8 @@ test('picker: two trees open the picker (the selected card tree ticked first), o
   assert.deepEqual(starts.map(roots => Array.from(roots)), [[two.other.id]]);
   const one = await tree();
   const alone = [];
-  one.view.startTreeProof = async roots => { alone.push(roots); };
-  one.view.pressResearchAll(dom.element('button'), true);
+  one.view.treeProofCtl.startTreeProof = async roots => { alone.push(roots); };
+  one.view.researchCtl.pressResearchAll(dom.element('button'), true);
   assert.equal(one.view.treePicker, null);
   assert.deepEqual(alone, [undefined]);
 });
@@ -201,16 +201,16 @@ test('stop after the first family: it stays, nothing more is written, the panel 
     if (titles(request).includes('Rent')) return first(request);
     return new Promise((resolve, reject) => { release = resolve; signal.addEventListener('abort', () => reject(new Error('aborted'))); });
   };
-  const run = h.view.startTreeProof();
+  const run = h.view.treeProofCtl.startTreeProof();
   await poll(() => h.requests.length >= 2 && /Total cost is 48/.test(raw(h, h.cost)), 'first family written');
-  assert.equal(h.view.proofRuns.isRunning(h.view.treeProofKey()), true);
-  h.view.stopTreeProof();
+  assert.equal(h.view.proofRuns.isRunning(h.view.treeProofCtl.treeProofKey()), true);
+  h.view.treeProofCtl.stopTreeProof();
   await run;
   assert.match(raw(h, h.cost), /Total cost is 48\./);
   assert.doesNotMatch(raw(h, h.root), /The answer is no/);
   assert.equal(history(h).length, 1, 'what was written has its step');
   assert.ok(h.view.proof.panel.el.attrs['aria-label'].startsWith('Stopped'));
-  assert.equal(h.view.proofRuns.isRunning(h.view.treeProofKey()), false);
+  assert.equal(h.view.proofRuns.isRunning(h.view.treeProofCtl.treeProofKey()), false);
   assert.equal(typeof release, 'function');
   assert.ok(![...h.view.proof.tags.values()].includes('checking'), 'no card is shown as being proofread any more');
 });
@@ -220,10 +220,10 @@ test('a map switch during a call writes nothing afterwards and opens no panel', 
   const answers = [];
   h.reply = () => new Promise(resolve => { answers.push(() => resolve({ edits: [edit(h, h.cost, 'Total cost is 40.', 'Total cost is 48.', { calc: ['12+36=48'] })], missing: [], lookup: [] })); });
   const before = new Map(h.all.map(node => [node.id, raw(h, node)]));
-  const run = h.view.startTreeProof();
+  const run = h.view.treeProofCtl.startTreeProof();
   await poll(() => h.requests.length >= 1, 'asked');
   // What openMapInMutation does first: stop, then another map.
-  h.view.leaveTreeProof();
+  h.view.treeProofCtl.leaveTreeProof();
   h.view.path = 'Agent Workspace/Topics/map-b/Map.md';
   answers.forEach(answer => answer());
   await run;
@@ -235,20 +235,20 @@ test('a map switch during a call writes nothing afterwards and opens no panel', 
 test('exclusion: 全部研究 running refuses 全部校對, 全部校對 running refuses 全部研究 and a second press, each with a Notice', async () => {
   const h = await tree();
   const start = notices.length;
-  const controller = h.view.researchAllRuns.begin(h.view.researchAllKey());
-  await h.view.startTreeProof();
-  assert.equal(h.view.proofRuns.isRunning(h.view.treeProofKey()), false);
+  const controller = h.view.researchAllRuns.begin(h.view.researchCtl.researchAllKey());
+  await h.view.treeProofCtl.startTreeProof();
+  assert.equal(h.view.proofRuns.isRunning(h.view.treeProofCtl.treeProofKey()), false);
   assert.deepEqual(noticesFrom(start), ['Research all is running on this map. Stop it or wait until it is done.']);
-  h.view.researchAllRuns.end(h.view.researchAllKey(), controller);
+  h.view.researchAllRuns.end(h.view.researchCtl.researchAllKey(), controller);
   const releases = [];
   h.reply = () => new Promise(resolve => { releases.push(() => resolve({ edits: [], missing: [], lookup: [] })); });
-  const run = h.view.startTreeProof();
+  const run = h.view.treeProofCtl.startTreeProof();
   await poll(() => h.requests.length >= 1, 'asked');
   const mark = notices.length;
-  await h.view.startResearchAll();
-  assert.equal(h.view.researchAllRuns.isRunning(h.view.researchAllKey()), false);
-  await h.view.startTreeProof();
-  h.view.pressResearchAll(dom.element('button'), true);
+  await h.view.researchCtl.startResearchAll();
+  assert.equal(h.view.researchAllRuns.isRunning(h.view.researchCtl.researchAllKey()), false);
+  await h.view.treeProofCtl.startTreeProof();
+  h.view.researchCtl.pressResearchAll(dom.element('button'), true);
   assert.deepEqual(noticesFrom(mark), ['Proofread all is running on this map. Stop it or wait until it is done.', 'Proofread all is already running on this map.', 'Proofread all is already running on this map.']);
   await poll(() => { releases.splice(0).forEach(release => release()); return h.view.proof?.panel; }, 'panel');
   await run;
@@ -258,11 +258,11 @@ test('progress: the cards read show 校對中, the button counts, and the tags a
   const h = await tree();
   let release;
   h.reply = request => (titles(request).includes('Rent') ? { edits: [], missing: [], lookup: [] } : new Promise(resolve => { release = () => resolve({ edits: [], missing: [], lookup: [] }); }));
-  const run = h.view.startTreeProof();
+  const run = h.view.treeProofCtl.startTreeProof();
   await poll(() => h.view.proof?.tags.get(h.root.id) === undefined && h.view.proof?.done > 0 && release, 'one family done');
   assert.equal(h.view.proof.tags.get(h.cost.id), 'checked');
   const bar = dom.element('div');
-  h.view.renderResearchAllButton(bar);
+  h.view.researchCtl.renderResearchAllButton(bar);
   const label = dom.find(bar, item => item.cls?.includes('vam-research-all-label'));
   assert.match(label.text, /^Proofreading \d+\/\d+ {2}Stop$/);
   const card = dom.element('div');
@@ -302,14 +302,14 @@ test('全部研究 on trees that are all researched points to 全部校對', asy
   const h = await tree();
   for (const node of h.view.map.nodes) delete node.treeKind;
   const start = notices.length;
-  await h.view.startResearchAll();
+  await h.view.researchCtl.startResearchAll();
   assert.deepEqual(noticesFrom(start), ['Every card of these trees is already researched. Use "Proofread all" to check them against each other.']);
 });
 
 /** The runner's result of a run, taken as the view hands it to the panel. */
 const resultOf = h => {
-  const shown = h.view.showTreeProofResult.bind(h.view);
-  h.view.showTreeProofResult = (state, result, ...rest) => { h.result = result; return shown(state, result, ...rest); };
+  const shown = h.view.treeProofCtl.showTreeProofResult.bind(h.view.treeProofCtl);
+  h.view.treeProofCtl.showTreeProofResult = (state, result, ...rest) => { h.result = result; return shown(state, result, ...rest); };
 };
 
 test('writeAligned skipped for a locked head: the family is not reported as a failure, the lock stays', async () => {
@@ -348,12 +348,12 @@ test('AI failure of one family: the others go on, it is listed', async () => {
 test('the user declines the AI usage notice: no run state is left, the button is back, the next press works', async () => {
   const h = await tree();
   h.view.plugin.confirmAiUsage = async () => false;
-  await h.view.startTreeProof();
+  await h.view.treeProofCtl.startTreeProof();
   assert.equal(h.view.proof, null);
-  assert.equal(h.view.proofRuns.isRunning(h.view.treeProofKey()), false);
+  assert.equal(h.view.proofRuns.isRunning(h.view.treeProofCtl.treeProofKey()), false);
   assert.equal(h.requests.length, 0);
   const bar = dom.element('div');
-  h.view.renderResearchAllButton(bar);
+  h.view.researchCtl.renderResearchAllButton(bar);
   assert.doesNotMatch(dom.find(bar, item => item.cls?.includes('vam-research-all-label'))?.text ?? '', /Proofreading/);
   h.view.plugin.confirmAiUsage = async (_model, run) => { await run(); return true; };
   await finish(h);
@@ -366,10 +366,10 @@ test('closing the view during a call: nothing more is written, no panel, no undo
   const answers = [];
   h.reply = () => new Promise(resolve => { answers.push(() => resolve({ edits: [edit(h, h.cost, 'Total cost is 40.', 'Total cost is 48.', { calc: ['12+36=48'] })], missing: [], lookup: [] })); });
   const before = new Map(h.all.map(node => [node.id, raw(h, node)]));
-  const run = h.view.startTreeProof();
+  const run = h.view.treeProofCtl.startTreeProof();
   await poll(() => answers.length >= 1, 'asked');
   h.view.closed = true;
-  h.view.leaveTreeProof();
+  h.view.treeProofCtl.leaveTreeProof();
   answers.forEach(answer => answer());
   await run;
   for (const node of h.all) assert.equal(raw(h, node), before.get(node.id), node.path);
@@ -638,7 +638,7 @@ test('R2 L3: a paint that fails while the run reports its progress does not end 
   assert.equal(broke, true, 'the failure happened');
   assert.match(raw(h, h.cost), /Total cost is 48\./, 'the card was written');
   assert.equal(history(h).length, 1, 'one undo step');
-  assert.equal(h.view.proofRuns.isRunning(h.view.treeProofKey()), false, 'the run is released');
+  assert.equal(h.view.proofRuns.isRunning(h.view.treeProofCtl.treeProofKey()), false, 'the run is released');
   await history(h)[0].undo();
   assert.match(raw(h, h.cost), /Total cost is 40\./);
 });

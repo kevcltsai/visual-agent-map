@@ -174,7 +174,7 @@ test('entry topic chat: refused on a managed topic (the re-run with Standard ent
 test('entry multi research: managed topics are skipped, the free one reaches the provider', async () => {
   const h = await harness();
   h.view.selection.replaceMulti([h.nodes[H].id, h.nodes[N].id, h.nodes[F].id]);
-  await h.view.startMultiResearch({ requirements: '', researchMode: 'local', researchDepth: 'normal', imageSearch: false });
+  await h.view.researchCtl.startMultiResearch({ requirements: '', researchMode: 'local', researchDepth: 'normal', imageSearch: false });
   await until(() => h.view.plugin.expansionBatches.get(`multi-research:${MAP}`)?.status === 'completed');
   assert.deepEqual(h.calls.map(call => call.title), [(await h.repo.readNote(h.nodes[F].path)).title]);
 });

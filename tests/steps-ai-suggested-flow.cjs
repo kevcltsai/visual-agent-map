@@ -630,7 +630,7 @@ const researchOnce = async (h, reply, choices) => {
   const before = h.contexts.length;
   h.view.writebackHooks = () => ({ readRaw: async path => h.repo.app.vault.adapter.read(path), backupNote: async (path, content) => { h.backups.push({ path, content }); return { ok: true, path: `Backups/${h.backups.length}.md` }; } });
   await h.run.queue(reply);
-  await h.view.researchChild(h.view.map.nodes[0], new AbortController().signal, () => {}, { ...research, requirements: '', ...choices }, false);
+  await h.view.researchCtl.researchChild(h.view.map.nodes[0], new AbortController().signal, () => {}, { ...research, requirements: '', ...choices }, false);
   await until(() => h.contexts.length === before + 1 && !h.host.running.has(h.node.path));
   await until(() => true);
 };

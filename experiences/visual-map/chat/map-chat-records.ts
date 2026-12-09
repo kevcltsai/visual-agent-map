@@ -146,7 +146,7 @@ export class MapChatRecords {
     try {
       const record = this.view.chatRecordSession.begin(chat, turn, request, origin, this.view.chatApply.chatAutoApply);
       // Research began while the record was off: the mark goes in with the first turn written after it came back on.
-      this.view.markResearchRecorded(record);
+      this.view.researchCtl.markResearchRecorded(record);
       this.view.markSourcesRecorded(record);
       this.view.markFoundRecorded(record, request);
       this.view.markOwnFilesRecorded(record);
@@ -210,8 +210,8 @@ export class MapChatRecords {
     for (const opening of restored.openings) this.view.chiefOpened.add(opening.key);
     // The file says this conversation started research: its turns keep the allow-list (an older file has no mark: false).
     if (restored.startedResearch) {
-      this.view.chatStartedResearch = true;
-      this.view.chatResearchMarkedIn = restored.id;
+      this.view.researchCtl.chatStartedResearch = true;
+      this.view.researchCtl.chatResearchMarkedIn = restored.id;
     }
     // Likewise for the sources: the restored conversation's turns stay untrusted and its writes behind the plan (an older file: false).
     if (restored.readsSources) {

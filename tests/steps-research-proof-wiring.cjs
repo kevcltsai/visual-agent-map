@@ -389,7 +389,7 @@ test('researchChild returns "written" once the note was written, also when Stop 
   const h = await harness({ read: true, script: { proof: options => forever(options.signal) } });
   const batch = new AbortController();
   const child = h.mapDoc.nodes[0];
-  const running = h.view.researchChild(child, batch.signal, () => {}, { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] }, true);
+  const running = h.view.researchCtl.researchChild(child, batch.signal, () => {}, { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] }, true);
   await until(() => h.log.proof.length === 1);
   batch.abort();
   assert.equal(await running, 'written');

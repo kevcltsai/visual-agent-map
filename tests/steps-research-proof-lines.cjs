@@ -171,7 +171,7 @@ test('multi-select and 全部研究 research: the notice carries the proof line,
   const h = await harness({ script: { proof: () => ({ checks: [{ ...check(), kind: 'fluency' }], prior: [] }), fix: () => ({ edits: [{ id: 'C1', chapter: 2, quote: SENTENCE, replacement: 'The guild built the tower in 1530.' }] }) } });
   h.view.selection = h.view.selection ?? { state: { multiSelected: new Set(), multiSelectMode: false }, exitMultiSelect() {} };
   let web;
-  await h.view.startMultiResearch({ requirements: '', ...h.request, imageSearch: false }, undefined, settled => { web = settled; }, undefined, undefined, undefined, [h.node.id]);
+  await h.view.researchCtl.startMultiResearch({ requirements: '', ...h.request, imageSearch: false }, undefined, settled => { web = settled; }, undefined, undefined, undefined, [h.node.id]);
   await until(() => web);
   assert.deepEqual(JSON.parse(JSON.stringify(web.proof)), [{ fixed: 1, unverified: 0, unreadable: 0, unchanged: 0, noSources: true }]);
   const notice = h.log.notices.join('\n');

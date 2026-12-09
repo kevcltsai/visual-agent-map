@@ -108,7 +108,7 @@ function makeWorld({ existingTitles = [], realRepo = null, setStateFails = false
     };
     view.fit = () => { log.push('fit'); proto.fit.call(view); };
     view.focusNode = (node, persist) => { log.push(`focus:${node.id}`); proto.focusNode.call(view, node, persist); };
-    view.startShallowResearch = async () => { log.push('research'); };
+    view.researchCtl.startShallowResearch = async () => { log.push('research'); };
     // Not under test: widths, shapes, status bar, the stage transform and the write queue (writes records what would have been saved).
     view.chatSend.syncChatNarrow = view.syncHeaderNarrow = view.fitKindShapes = view.syncStatusBarClearance = () => {};
     view.transform = () => { counts.transform++; };
@@ -398,7 +398,7 @@ async function realWorld({ blank = false, focusNewTab = true } = {}) {
   source.view.map = blank ? null : await repo.readMap(sourcePath);
   source.view.render = () => source.view.events.push('render');
   source.view.events = []; source.view.fit = () => source.view.events.push('fit'); source.view.focusNode = n => source.view.events.push(`focus:${n.id}`);
-  source.view.startShallowResearch = async () => { source.view.events.push('research'); };
+  source.view.researchCtl.startShallowResearch = async () => { source.view.events.push('research'); };
   return { w, repo, source };
 }
 
@@ -426,7 +426,7 @@ test('B2 outline import from the blank screen stays in the same tab', async () =
 each('F4 outline import: a new tab whose map did not open starts no research', async ({ focusNewTab }) => {
   const { w, source } = await realWorld({ focusNewTab });
   const ran = [];
-  w.plugin.openMapInNewTab = async () => ({ path: 'Maps/Other/Map.md', closed: false, fit() { ran.push('fit'); }, startShallowResearch: async () => { ran.push('research'); } });
+  w.plugin.openMapInNewTab = async () => ({ path: 'Maps/Other/Map.md', closed: false, fit() { ran.push('fit'); }, researchCtl: { startShallowResearch: async () => { ran.push('research'); } } });
   const nodes = outlineApi.parseOutline('# Root\n## A\n### B').nodes;
   await source.view.importOutline({ nodes, source: null, shallowResearch: true });
   await settle();

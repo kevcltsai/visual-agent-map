@@ -1,4 +1,4 @@
-// Sharing viewer suite, part 2 of 3 (fixtures and helpers: tests/support-sharing-viewer.cjs).
+// Sharing viewer suite, part 2 of 4 (fixtures and helpers: tests/support-sharing-viewer.cjs; parts cut by measured time).
 const {
   assert,
   fs,
@@ -151,546 +151,6 @@ const {
   ATLAS_TOP
 } = require('../support-sharing-viewer.cjs');
 
-
-// topic-links P3: the viewer has its own http(s) check (no plugin import); it must agree with the plugin on the shared cases.
-test('sharing viewer links: viewerLinkHref and normalizeTopicLink accept and refuse the same cases', () => {
-  const cases = JSON.parse(read('tests/fixtures/topic-link-cases.json'));
-  for (const bad of [...cases.rejected, 3, null, undefined, {}, [], ['https://example.com'], true]) {
-    assert.equal(viewerDetail.viewerLinkHref(bad), null, `viewer refuses ${JSON.stringify(bad)?.slice(0, 40)}`);
-    assert.equal(topicLinks.normalizeTopicLink(bad), null);
-  }
-  for (const [input, href] of cases.accepted) {
-    assert.equal(viewerDetail.viewerLinkHref(input), href);
-    assert.equal(topicLinks.normalizeTopicLink(input), href);
-  }
-  assert.deepEqual(plain(viewerDetail.viewerLinksOf(['javascript:x', 'https://a.example/p', 'HTTPS://A.example/p', 'https://b.example:81/'])), [{ href: 'https://a.example/p', host: 'a.example' }, { href: 'https://b.example:81/', host: 'b.example:81' }]);
-  assert.deepEqual(plain(viewerDetail.viewerLinksOf('https://a.example/')), [], 'a non-list reads as nothing');
-  assert.equal(viewerDetail.viewerLinksOf(Array.from({ length: 30 }, (_, i) => `https://e${i}.example/`)).length, 20);
-});
-
-test('sharing viewer links: linkRow builds anchors with rel/referrer, host as text, and nothing for tampered values', () => {
-  const makeEl = tag => ({ tag, attrs: {}, children: [], className: '', textContent: '', setAttribute(k, v) { this.attrs[k] = v; }, append(...c) { this.children.push(...c); } });
-  const doc = { createElement: makeEl };
-  const ui = { linksLabel: 'Links: {0}', linkOpen: 'Open link: {0}' };
-  assert.equal(viewerDetail.linkRow(doc, ['javascript:alert(1)', 'JaVaScRiPt:alert(1)', ' \tjavascript:x', 'data:text/html,x', 3, null, 'https://u:p@h.example/', 'https://x.example/' + 'a'.repeat(2100)], ui), null);
-  assert.equal(viewerDetail.linkRow(doc, undefined, ui), null);
-  const row = viewerDetail.linkRow(doc, ['javascript:x', 'https://a.example/p?q=1', 'http://b.example:8080/'], ui);
-  assert.equal(row.children.length, 2);
-  const [first, second] = row.children;
-  assert.equal(first.tag, 'a');
-  assert.equal(first.attrs.href, 'https://a.example/p?q=1');
-  assert.equal(first.attrs.target, '_blank');
-  assert.equal(first.attrs.rel, 'noopener noreferrer');
-  assert.equal(first.attrs.referrerpolicy, 'no-referrer');
-  assert.equal(first.textContent, 'a.example');
-  assert.equal(second.textContent, 'b.example:8080');
-  assert.equal(row.attrs['aria-label'], 'Links: a.example, b.example:8080');
-  assert.equal(first.attrs['aria-label'], 'Open link: a.example');
-});
-
-test('sharing viewer links: link text exists in every language and the viewer imports no new module', () => {
-  for (const lang of ['en', 'zh-TW', 'zh-CN', 'ja', 'ko', 'es']) {
-    const ui = text.shareViewerUiFor(lang) ?? dictionaries.SHARE_VIEWER_UI_EXTRA[lang];
-    assert.match(ui.linksLabel, /\{0\}/, `${lang}.linksLabel`);
-    assert.match(ui.linkOpen, /\{0\}/, `${lang}.linkOpen`);
-  }
-  assert.equal(text.shareViewerUiFor('zh-TW').linksLabel, '網址：{0}');
-  assert.equal(/from\s+["'][^"']*topic-links["']/.test(read('experiences/sharing/viewer/detail.ts') + read('experiences/sharing/viewer/main.ts')), false, 'the viewer sources do not import topic-links');
-});
-
-test('sharing viewer card-height: a short card keeps its title and loses the summary first, with a cover in between (headless Chrome, flex shrink order)', async t => {
-  const chrome = findChrome();
-  if (!chrome) return t.skip('no Chrome found (set CHROME_BIN)');
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'vam-share-card-height-'));
-  try {
-    const data = payload();
-    data.nodes[0].height = 80;
-    data.nodes[0].title = 'Short title';
-    data.nodes[0].summary = 'A long summary that needs several lines of the card to be shown completely, one two three four five six seven eight nine ten eleven twelve.';
-    const out = path.join(directory, 'height.html');
-    fs.writeFileSync(out, html.renderShareHtml(data, text.shareViewerUiFor('en')));
-    const report = await dumpDomLight(chrome, directory, pathToFileURL(out).href, 60000, async send => {
-      const evaluate = async expression => (await send('Runtime.evaluate', { expression, returnByValue: true })).result.value;
-      return evaluate(`(() => {
-        const card = document.querySelector('[data-node-id="${data.nodes[0].id}"]');
-        const size = el => ({ h: el.offsetHeight, scroll: el.scrollHeight });
-        const before = { title: size(card.querySelector('h3')), summary: size(card.querySelector('p')) };
-        // The plugin draws a cover frame between title and summary; the viewer has none, so stand one in to check the order.
-        const cover = document.createElement('div');
-        cover.className = 'vam-card-cover';
-        cover.style.height = '96px';
-        card.querySelector('h3').after(cover);
-        return { clipped: card.classList.contains('is-clipped'), cardHeight: card.offsetHeight, before, title: size(card.querySelector('h3')), summary: size(card.querySelector('p')), cover: size(cover), fade: getComputedStyle(card.querySelector('.vam-card-fade')).display, more: getComputedStyle(card.querySelector('.vam-card-more')).display };
-      })()`);
-    });
-    assert.equal(report.clipped, true);
-    assert.equal(report.cardHeight, 80);
-    assert.equal(report.before.summary.h, 0, 'the summary is the first to shrink, down to nothing');
-    console.log(JSON.stringify(report)); // At the 80px minimum the header and padding leave about one line, so the title may be partly cut, but it is the last thing to go.
-    assert.ok(report.before.title.h > 0, 'the title is still visible');
-    // A real cover frame is 96px: at 80px the header and the title leave no room for it, so the cover goes to nothing before the title gives up anything.
-    assert.equal(report.cover.h, 0, 'the cover shrinks before the title');
-    assert.ok(report.title.h > 0, 'the title is still visible with a cover present');
-    assert.equal(report.summary.h, 0);
-    assert.notEqual(report.fade, 'none');
-    assert.notEqual(report.more, 'none');
-  } finally {
-    try { fs.rmSync(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch (error) { console.warn(`could not remove temp directory: ${error.message}`); }
-  }
-});
-
-test('sharing viewer text-then-topic: topics after a text block hang from it, clear of it on open, fold and Auto layout (headless Chrome)', async t => {
-  const candidates = [process.env.CHROME_BIN, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium'].filter(Boolean);
-  const chrome = candidates.find(file => fs.existsSync(file));
-  if (!chrome) return t.skip('no Chrome found (set CHROME_BIN)');
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'vam-share-after-'));
-  try {
-    const data = levelOnePayload();
-    // heat has a text block with two topics after it (and a child of the first), plus its two ordinary children.
-    const base = { x: 0, y: 0, collapsed: false, status: 'idea', summary: '' };
-    // A second block on the same topic has no topic after it, but must not be left for the followers to land on.
-    data.textNodes = [
-      { id: 'lead', parentId: 'heat', text: 'A lead-in note that is fairly long for a block', x: 600, y: 80 },
-      { id: 'aside', parentId: 'heat', text: 'An aside that follows no topic', x: 600, y: 140 }
-    ];
-    data.nodes.push(
-      // Folded as saved (the viewer used to fold it by opening at level 1): the test opens it by hand.
-      { ...base, id: 'after1', parentId: 'heat', afterTextId: 'lead', title: 'After one', collapsed: true },
-      { ...base, id: 'after2', parentId: 'heat', afterTextId: 'lead', title: 'After two' },
-      { ...base, id: 'after1kid', parentId: 'after1', title: 'After one child' },
-      // A link to a block on another parent is ignored: this one stays an ordinary child of heat.
-      { ...base, id: 'stray', parentId: 'heat', afterTextId: 'lead-on-water', title: 'Stray' }
-    );
-    const source = path.join(directory, 'payload.json');
-    fs.writeFileSync(source, JSON.stringify(data));
-    const out = path.join(directory, 'after.html');
-    execFileSync(process.execPath, [path.join(root, 'scripts', 'make-share-demo.mjs'), '--out', out, '--lang', 'en', '--payload', source], { cwd: root });
-    const report = await dumpDomLight(chrome, directory, pathToFileURL(out).href, 60000, async send => {
-      const evaluate = async expression => (await send('Runtime.evaluate', { expression, returnByValue: true })).result.value;
-      const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-      const snapshot = `(() => {
-        const box = e => ({ x: e.offsetLeft, y: e.offsetTop, w: e.offsetWidth, h: e.offsetHeight });
-        const cards = Object.fromEntries([...document.querySelectorAll('.vam-node')].map(c => [c.dataset.nodeId, box(c)]));
-        const texts = [...document.querySelectorAll('.vam-text-node')].map(box);
-        const rects = [...Object.entries(cards).map(([id, r]) => ({ id, ...r })), ...texts.map((r, i) => ({ id: 'text' + i, ...r }))];
-        const hits = [];
-        rects.forEach((a, i) => rects.slice(i + 1).forEach(b => { if (a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h) hits.push(a.id + '/' + b.id); }));
-        const edges = [...document.querySelectorAll('.vam-edge')].map(p => p.getAttribute('d'));
-        return { cards, texts, hits, edges };
-      })()`;
-      await wait(600);
-      await evaluate(`document.querySelector('[data-node-id="heat"] .vam-collapse-button')?.click()`);
-      await wait(300);
-      await evaluate(`document.querySelector('[data-node-id="after1"] .vam-collapse-button')?.click()`);
-      await wait(300);
-      const opened = await evaluate(snapshot);
-      await evaluate(`document.querySelector('.vam-layout-button').click()`);
-      await evaluate(`[...document.querySelectorAll('[role="menuitem"]')].find(b => b.textContent === 'Auto layout')?.click()`);
-      await wait(300);
-      const auto = await evaluate(snapshot);
-      await evaluate(`document.querySelector('[data-node-id="heat"] .vam-collapse-button')?.click()`);
-      await wait(300);
-      const folded = await evaluate(snapshot);
-      return { opened, auto, folded };
-    });
-    for (const [name, shot] of [['open', report.opened], ['Auto layout', report.auto]]) {
-      assert.equal(shot.texts.length, 2, `${name}: both blocks are drawn`);
-      const text = shot.texts[0];
-      assert.deepEqual(shot.hits, [], `${name}: nothing overlaps`);
-      for (const id of ['after1', 'after2']) {
-        assert.ok(shot.cards[id].x >= text.x + text.w, `${name}: ${id} sits after the block (x ${shot.cards[id].x} vs block end ${text.x + text.w})`);
-        assert.ok(shot.edges.some(d => d.startsWith(`M ${text.x + text.w} `)), `${name}: a line leaves the block`);
-      }
-      assert.ok(shot.cards.after1kid.x > shot.cards.after1.x, `${name}: the child of a follower is further right`);
-      assert.ok(Math.abs(shot.cards.stray.x - shot.cards.maillard.x) < 1, `${name}: the stray is in the column of heat's other children`);
-    }
-    assert.equal(report.folded.texts.length, 0, 'folding heat hides the block');
-    assert.equal(report.folded.cards.after1, undefined, 'and the topics after it');
-  } finally {
-    try { fs.rmSync(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch (error) { console.warn(`could not remove temp directory: ${error.message}`); }
-  }
-});
-
-test('sharing viewer images: image-data keeps only what a viewer may draw (assets, frame, size, position, anchors, links)', () => {
-  const good = pngDataUri(2, 1, [1, 2, 3]);
-  const assets = { ok: good, web: 'https://example.com/x.png', script: 'javascript:alert(1)', text: 'data:text/html,<b>x</b>', number: 5 };
-  assert.equal(imageData.assetSource(assets, 'ok'), good);
-  for (const key of ['web', 'script', 'text', 'number', 'absent', '__proto__', 'toString', null, 7]) assert.equal(imageData.assetSource(assets, key), undefined, String(key));
-  // Cover: asset must be a data:image entry; a look that is not valid becomes the default look (frame -> whole picture).
-  assert.equal(imageData.readCover({ asset: 'web' }, assets), undefined);
-  assert.equal(imageData.readCover(null, assets), undefined);
-  assert.deepEqual(plain(imageData.readCover({ asset: 'ok' }, assets)), { asset: 'ok', src: good, frame: null, size: 1, position: 'top' });
-  assert.deepEqual(plain(imageData.readCover({ asset: 'ok', frame: [0.1, 0.2, 0.5, 0.6], size: 0.5, position: 'left' }, assets)), { asset: 'ok', src: good, frame: { x: 0.1, y: 0.2, w: 0.5, h: 0.6 }, size: 0.5, position: 'left' });
-  for (const frame of [[2, 2, 5, 5], [0, 0, 0, 1], [0.6, 0, 0.6, 1], [-0.1, 0, 0.5, 0.5], [0, 0, 1], ['0', 0, 1, 1], [null, 0, 1, 1], [NaN, 0, 1, 1], 'x', {}]) assert.equal(imageData.readCover({ asset: 'ok', frame }, assets).frame, null, JSON.stringify(frame));
-  for (const size of [0.1, 1.5, NaN, '0.5', null]) assert.equal(imageData.readCover({ asset: 'ok', size }, assets).size, 1, String(size));
-  for (const position of ['top', 'weird', 5, null]) assert.equal(imageData.readCover({ asset: 'ok', position }, assets).position, 'top', String(position));
-  // Images: bad numbers drop the picture or the anchor, positions are clamped, links need both ends.
-  const topics = new Set(['t1', 't2']);
-  const read = raw => plain(imageData.readImages(raw, topics, assets));
-  assert.deepEqual(read(undefined), []);
-  assert.deepEqual(read({}), []);
-  const base = { id: 'p', x: 1, y: 2, w: 100, h: 50, anchors: [] };
-  assert.equal(read([{ ...base, x: null }, { ...base, w: 0 }, { ...base, h: -5 }, { ...base, y: '2' }, { ...base, id: '' }, { ...base, x: 1e9 }, null, 'x']).length, 0);
-  assert.equal(read([base, base]).length, 1, 'a repeated id is drawn once');
-  const [image] = read([{ ...base, asset: 'web', note: '  <img src=x onerror=1>\n two ', anchors: [
-    { id: 'a1', x: 0.25, y: 0.75, note: 'N' }, { id: 'a2', x: 5, y: -3 }, { id: 'a3', x: null, y: 0.5 }, { id: 'a4', x: 'x', y: 1 }, { id: 'a1', x: 0.1, y: 0.1 }, { id: '', x: 0, y: 0 }
-  ], links: [
-    { anchor: 'a1', topic: 't1', ring: true }, { anchor: 'a1', topic: 't1' }, { anchor: 'a2', topic: 'gone' }, { anchor: 'gone', topic: 't2' }, { anchor: 'a3', topic: 't2' }, { anchor: 'a2', topic: 't2', ring: 'yes' }, 'x'
-  ] }]);
-  assert.equal(image.src, undefined, 'a web address is not a picture');
-  assert.equal(image.note, '<img src=x onerror=1> two', 'the note stays a plain string');
-  assert.deepEqual(image.anchors.map(a => [a.id, a.x, a.y, a.linked]), [['a1', 0.25, 0.75, true], ['a2', 1, 0, true]]);
-  assert.deepEqual(image.links, [{ anchor: 'a1', topic: 't1', ring: true, description: '' }, { anchor: 'a2', topic: 't2', ring: false, description: '' }]);
-  assert.equal(image.free, false, 'an image the file does not mark free is annotated, whatever it holds');
-  assert.equal(read([{ ...base, free: true }])[0].free, true);
-  for (const free of [1, 'true', {}, null]) assert.equal(read([{ ...base, free }])[0].free, false, `free must be exactly true: ${JSON.stringify(free)}`);
-  assert.equal(read([{ ...base, asset: 'web' }])[0].free, false, 'an old picture with no anchors, links or note stays annotated');
-});
-
-test('sharing viewer images: a root topic is kept only when it is a topic of the file, not free, and not already a picture\'s; anything else leaves an ordinary picture', () => {
-  const topics = new Set(['t1', 't2', 'root']);
-  const read = raw => plain(imageData.readImages(raw, topics, {}));
-  const base = { id: 'p', x: 1, y: 2, w: 100, h: 50, anchors: [] };
-  assert.equal(read([{ ...base, topic: 'root' }])[0].topic, 'root', 'a valid root is kept');
-  assert.equal(read([base])[0].topic, undefined, 'an old payload without topic reads as before');
-  for (const topic of ['ghost', '', 7, null, {}, ['root'], true, '__proto__', 'toString']) {
-    const [image] = read([{ ...base, topic }]);
-    assert.equal(image.topic, undefined, `dropped: ${JSON.stringify(topic)}`);
-    assert.equal(image.free, false, 'the picture is shown as an ordinary annotated one (the old bar)');
-    assert.equal(image.id, 'p');
-  }
-  assert.deepEqual(read([{ ...base, id: 'a', topic: 'root' }, { ...base, id: 'b', topic: 'root' }, { ...base, id: 'c', topic: 't1' }]).map(i => [i.id, i.topic]), [['a', 'root'], ['b', undefined], ['c', 't1']], 'a topic names one picture: the first');
-  assert.equal(read([{ ...base, free: true, topic: 'root' }])[0].topic, undefined, 'a free picture has no root');
-  assert.deepEqual(read([{ ...base, id: 'f', free: true, topic: 'root' }, { ...base, id: 'g', topic: 'root' }]).map(i => i.topic), [undefined, 'root'], 'a dropped claim does not take the topic from a later picture');
-  assert.deepEqual(read([{ ...base, id: 'a', topic: 'root' }, { ...base, id: 'a', topic: 't1' }]).map(i => i.topic), ['root'], 'a repeated picture id does not take another topic');
-});
-
-test('sharing viewer image root: the bar is as wide as the picture and stands on its edge; no old bar; lines; fold; note; drag; both colour schemes (headless Chrome)', async t => {
-  await withChrome(t, 'vam-share-imgroot-', async (chrome, directory) => {
-    const report = await dumpDomLight(chrome, directory, await pageOf(directory, rootedPayload()), 60000, async send => {
-      const evaluate = async expression => (await send('Runtime.evaluate', { expression, returnByValue: true })).result.value;
-      const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-      const mouse = async (type, x, y) => send('Input.dispatchMouseEvent', type === 'mouseMoved' ? { type, x, y } : { type, x, y, button: 'left', clickCount: 1 });
-      const result = {};
-      await wait(600);
-      result.opened = await evaluate(ROOTED_STATE);
-      result.light = await evaluate(ROOTED_COLOURS);
-      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
-      await wait(200);
-      result.dark = await evaluate(ROOTED_COLOURS);
-      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
-      // Selecting the root opens its note in the side panel (a press that does not move).
-      const centre = await evaluate(`(() => { const r = document.querySelector('[data-node-id="rt"] .vam-card-title').getBoundingClientRect(); return { x: r.left + 20, y: r.top + r.height / 2 }; })()`);
-      await mouse('mouseMoved', centre.x, centre.y); await mouse('mousePressed', centre.x, centre.y); await mouse('mouseReleased', centre.x, centre.y);
-      await wait(300);
-      result.panel = await evaluate(`({ hidden: document.querySelector('.vam-inspector').hidden, title: document.querySelector('.vam-inspector h3')?.textContent ?? null, selected: document.querySelector('[data-node-id="rt"]').classList.contains('is-selected') })`);
-      // Dragging the bar moves the picture and the parts with it (the panel opening may have moved the view: find the bar again).
-      const grip = await evaluate(`(() => { const r = document.querySelector('[data-node-id="rt"] .vam-card-title').getBoundingClientRect(); return { x: r.left + 20, y: r.top + r.height / 2 }; })()`);
-      await mouse('mouseMoved', grip.x, grip.y); await mouse('mousePressed', grip.x, grip.y);
-      // The first steps stay inside the bar (the card takes the pointer once the press has moved a few pixels), then it goes down.
-      for (const [x, y] of [[10, 0], [30, 0], [60, 0], [60, 30], [60, 60]]) await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: grip.x + x, y: grip.y + y, button: 'left' });
-      await mouse('mouseReleased', grip.x + 60, grip.y + 60);
-      await wait(300);
-      result.dragged = await evaluate(ROOTED_STATE);
-      // Folding the root hides the parts and their lines and keeps the picture.
-      await evaluate(`document.querySelector('[data-node-id="rt"] .vam-collapse-button').click()`);
-      await wait(400);
-      result.folded = await evaluate(`({ nodes: [...document.querySelectorAll('.vam-node')].map(n => n.dataset.nodeId).sort(), picture: !!document.querySelector('.vam-canvas-image'), bar: !!document.querySelector('[data-node-id="rt"]'), dashed: document.querySelectorAll('.vam-image-part-line').length, edges: document.querySelectorAll('.vam-edges path.vam-edge').length, anchorLines: document.querySelectorAll('.vam-anchor-line').length })`);
-      return result;
-    });
-    const { opened } = report;
-    // The bar: as wide as the 720 px picture, 44 px high, flush on its top edge; no old bar.
-    assert.deepEqual(plain({ x: opened.bar.x, w: opened.bar.w, h: opened.bar.h, bottom: opened.bar.y + opened.bar.h }), { x: 500, w: 720, h: 44, bottom: 400 });
-    assert.deepEqual(plain({ x: opened.picture.x, y: opened.picture.y, w: opened.picture.w, h: opened.picture.h }), { x: 500, y: 400, w: 720, h: 480 });
-    assert.match(opened.barClass, /is-image-root/);
-    assert.equal(opened.title, 'Chart root');
-    assert.equal(opened.oldBar, 0, 'the picture has no annotation bar of its own');
-    // Lines: one dashed line (the part without an anchor) from the middle of the lower edge; two anchor lines; one tree line (the root's parent); none for the anchored parts.
-    assert.equal(opened.dashed.length, 1);
-    assert.ok(Math.abs(opened.dashed[0][0] - (500 + 360)) <= 0.5 && Math.abs(opened.dashed[0][1] - (400 + 480)) <= 0.5, `the dashed line starts at the middle of the lower edge: ${opened.dashed[0].slice(0, 2)}`);
-    assert.equal(opened.anchorLines, 2);
-    assert.equal(opened.edges, 2, 'the root\'s parent line and the one dashed line; no tree line to a part that has an anchor');
-    // Both colour schemes keep the bar readable.
-    assert.equal(report.light.dark, false);
-    assert.equal(report.dark.dark, true);
-    for (const scheme of ['light', 'dark']) for (const name of ['title', 'count']) assert.ok(report[scheme][name] >= 4.5, `${scheme} ${name} contrast ${report[scheme][name]} (card ${report[scheme].bg})`);
-    // Selecting the root opens its note.
-    assert.equal(report.panel.hidden, false);
-    assert.equal(report.panel.title, 'Chart root');
-    assert.equal(report.panel.selected, true);
-    // Dragging the bar: the picture and the parts move by the same distance, the bar stays on the picture.
-    const { dragged } = report;
-    const dx = dragged.picture.x - opened.picture.x, dy = dragged.picture.y - opened.picture.y;
-    assert.ok(dx > 20 && dy > 10, `the picture moved (${dx}, ${dy})`);
-    assert.deepEqual(plain([dragged.bar.x - opened.bar.x, dragged.bar.y - opened.bar.y]), [dx, dy], 'the bar moves with the picture');
-    assert.deepEqual(plain([dragged.bar.w, dragged.bar.h, dragged.bar.y + dragged.bar.h]), [720, 44, dragged.picture.y], 'and stays flush on its top edge');
-    for (const id of ['p1', 'p2', 'p3']) assert.deepEqual(plain([dragged.parts[id].x - opened.parts[id].x, dragged.parts[id].y - opened.parts[id].y]), [dx, dy], `${id} moves with the picture`);
-    assert.equal(dragged.dashed.length, 1);
-    assert.ok(Math.abs(dragged.dashed[0][0] - (dragged.picture.x + 360)) <= 0.5, 'the dashed line follows the picture');
-    // Folding the root: parts and their lines go, the picture, the bar and the root's own parent line stay.
-    assert.deepEqual(report.folded.nodes, ['rt', 'up']);
-    assert.equal(report.folded.picture, true);
-    assert.deepEqual(plain([report.folded.dashed, report.folded.anchorLines, report.folded.edges]), [0, 0, 1]);
-  });
-});
-
-test('sharing viewer nested pictures: dragging the outer bar takes the inner picture, its root and parts; a card with the inner root below it moves alone (headless Chrome)', async t => {
-  await withChrome(t, 'vam-share-nested-', async (chrome, directory) => {
-    const report = await dumpDomLight(chrome, directory, await pageOf(directory, nestedPayload()), 60000, async send => {
-      const evaluate = async expression => (await send('Runtime.evaluate', { expression, returnByValue: true })).result.value;
-      const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-      const result = {};
-      const drag = async selector => {
-        const grip = await evaluate(`(() => { const r = document.querySelector('${selector}').getBoundingClientRect(); return { x: r.left + 20, y: r.top + r.height / 2 }; })()`);
-        await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: grip.x, y: grip.y });
-        await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: grip.x, y: grip.y, button: 'left', clickCount: 1 });
-        for (const [x, y] of [[10, 0], [30, 0], [60, 0], [60, 30], [60, 60]]) await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: grip.x + x, y: grip.y + y, button: 'left' });
-        await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: grip.x + 60, y: grip.y + 60, button: 'left', clickCount: 1 });
-        await wait(300);
-      };
-      await wait(600);
-      result.opened = await evaluate(NESTED_STATE);
-      await drag('[data-node-id="rt"] .vam-card-title');
-      result.afterBar = await evaluate(NESTED_STATE);
-      await drag('[data-node-id="p3"] .vam-card-title');
-      result.afterCard = await evaluate(NESTED_STATE);
-      return result;
-    });
-    const { opened, afterBar, afterCard } = report;
-    assert.equal(opened.pics.length, 2);
-    const shift = (a, b) => plain([b[0] - a[0], b[1] - a[1]]);
-    const [dx, dy] = shift(opened.nodes.rt, afterBar.nodes.rt);
-    assert.ok(dx > 20 && dy > 10, `the outer bar moved (${dx}, ${dy})`);
-    for (const id of ['p1', 'p2', 'p3', 'ir', 'q1', 'q2']) assert.deepEqual(shift(opened.nodes[id], afterBar.nodes[id]), [dx, dy], `${id} moves with the outer picture`);
-    for (const i of [0, 1]) assert.deepEqual(shift(opened.pics[i], afterBar.pics[i]), [dx, dy], `picture ${i} moves`);
-    for (const id of ['up', 'side']) assert.deepEqual(afterBar.nodes[id], opened.nodes[id], `${id} stays`);
-    assert.equal(afterBar.dashed.length, opened.dashed.length);
-    assert.equal(afterBar.nan, 0);
-    // A card with the inner root below it moves alone: neither the inner picture nor its root follows.
-    const [cx, cy] = shift(afterBar.nodes.p3, afterCard.nodes.p3);
-    assert.ok(cx > 20 && cy > 10, `the part moved (${cx}, ${cy})`);
-    assert.deepEqual(afterCard.pics, afterBar.pics, 'no picture moves with a plain card');
-    for (const id of ['rt', 'p1', 'p2', 'ir', 'q1', 'q2', 'side', 'up']) assert.deepEqual(afterCard.nodes[id], afterBar.nodes[id], `${id} stays`);
-  });
-});
-
-test('image root bar: the title is not clipped (viewer and map stylesheet, 100% / 63% / 30%), a folded root shows its Expand button, the edge entry stands in the ring margin above the bar (headless Chrome)', async t => {
-  await withChrome(t, 'vam-imgroot-title-', async (chrome, directory) => {
-    const viewer = await dumpDomLight(chrome, directory, await pageOf(directory, rootedPayload()), 60000, async send => {
-      await new Promise(resolve => setTimeout(resolve, 600));
-      return (await send('Runtime.evaluate', { returnByValue: true, expression: TITLE_FIT })).result.value;
-    });
-    // The map's own rules (styles.css) around a card built like the view builds it: .vam-view > .vam-node.is-image-root > h3.vam-card-title.
-    const page = scale => `<!doctype html><meta charset="utf-8"><style>${read('styles.css')}</style><body style="font:15px sans-serif"><div class="vam-view"><div class="vam-viewport ${scale < 0.6 || scale === 0.63 ? 'is-zoom-overview' : ''}" style="--vam-zoom:${scale}"><div class="vam-stage" style="position:absolute;left:0;top:0;transform-origin:0 0;transform:scale(${scale})"><div class="vam-node is-image-root has-fold" data-topic-kind="atomic" style="left:20px;top:60px;width:720px;height:44px"><h3 class="vam-card-title">背部肌肉 gypsy Ägypten</h3><div class="vam-node-header"><button class="vam-collapse-button is-collapsed">Expand 12</button></div><div class="vam-card-edge is-edge-up"><button class="vam-card-edge-button vam-card-edge-add">＋ Topic card</button></div></div></div></div></div>`;
-    const reports = {};
-    for (const scale of [1, 0.63, 0.3]) {
-      const file = path.join(directory, `map-${scale}.html`);
-      fs.writeFileSync(file, page(scale));
-      reports[scale] = await dumpDomLight(chrome, directory, pathToFileURL(file).href, 60000, async send => {
-        await new Promise(resolve => setTimeout(resolve, 300));
-        const evaluate = async expression => (await send('Runtime.evaluate', { returnByValue: true, expression })).result.value;
-        return { ...(await evaluate(TITLE_FIT)), ...(await evaluate(BAR_PARTS(scale))) };
-      });
-    }
-    for (const [name, report] of [['viewer', viewer], ['map 100%', reports[1]], ['map 63% (zoomed-out tier)', reports[0.63]], ['map 30% (zoomed-out tier)', reports[0.3]]]) {
-      assert.ok(report.client >= report.lineHeight, `${name}: ${TITLE_FIT_MESSAGE} (box ${report.client} px, line ${report.lineHeight} px)`);
-      assert.ok(report.inside, `${name}: the title stays inside the bar`);
-      assert.ok(report.scroll <= report.client, `${name}: ${TITLE_FIT_MESSAGE} (content ${report.scroll} px in a box of ${report.client} px)`);
-      assert.equal(report.wrap, 'nowrap', `${name}: one line`);
-      assert.equal(report.ellipsis, 'ellipsis', `${name}: a long title ends in an ellipsis`);
-    }
-    // A folded root keeps its "Expand n" button in the bar at every zoom, including the overview, and the title ends before it.
-    for (const scale of [1, 0.63, 0.3]) {
-      const report = reports[scale];
-      assert.equal(report.foldVisible, 'visible', `zoom ${scale}: the folded sign is shown`);
-      assert.ok(report.foldInside, `zoom ${scale}: the folded sign is inside the bar`);
-      assert.ok(report.titleEndsBeforeFold, `zoom ${scale}: the title does not run under the folded sign`);
-    }
-    // The edge entry stands above the bar, inside the 64 px ring margin (20 px free above the 44 px bar; it reaches 2 px into the bar's top border), centred on the bar (at 100%).
-    const pill = reports[1];
-    assert.ok(pill.pillAbove <= 20.5 && pill.pillIntoBar <= 2.5, `the entry stays inside the margin above the bar (${pill.pillAbove} px above, ${pill.pillIntoBar} px into it, ${pill.pillHeight} px high)`);
-    assert.ok(Math.abs(pill.pillMiddle) <= 1, 'and is centred on the bar');
-    // It keeps its own size when the map is zoomed out (an ordinary entry grows by 1/zoom), so it stays inside the margin at 63% and 30% too.
-    for (const scale of [0.63, 0.3]) assert.ok(reports[scale].pillAbove <= 20.5, `zoom ${scale}: the entry stays inside the margin above the bar (${reports[scale].pillAbove} px above, ${reports[scale].pillHeight} px high)`);
-  });
-});
-
-test('sharing viewer image root: a payload with an unknown root, a missing root or missing parts draws no broken link (headless Chrome)', async t => {
-  await withChrome(t, 'vam-share-imgroot-bad-', async (chrome, directory) => {
-    const variants = {
-      unknown: data => { data.images[0].topic = 'ghost'; },
-      noRoot: data => { data.nodes = data.nodes.filter(node => node.id !== 'rt').map(node => (node.parentId === 'rt' ? { ...node, parentId: null } : node)); },
-      noParts: data => { data.nodes = data.nodes.filter(node => !['p1', 'p2', 'p3'].includes(node.id)); },
-      oldFile: data => { delete data.images[0].topic; }
-    };
-    for (const [name, change] of Object.entries(variants)) {
-      const data = rootedPayload();
-      change(data);
-      const report = await dumpDomLight(chrome, directory, await pageOf(directory, data, name), 60000, async send => {
-        await new Promise(resolve => setTimeout(resolve, 600));
-        return (await send('Runtime.evaluate', { returnByValue: true, expression: `({ oldBar: document.querySelectorAll('.vam-annotated-bar').length, roots: document.querySelectorAll('.is-image-root').length, dashed: document.querySelectorAll('.vam-image-part-line').length, anchorLines: document.querySelectorAll('.vam-anchor-line').length, pictures: document.querySelectorAll('.vam-canvas-image').length, nan: [...document.querySelectorAll('.vam-edges path')].filter(p => /NaN|undefined/.test(p.getAttribute('d'))).length })` })).result.value;
-      });
-      const expected = { unknown: [1, 0, 0, 2], noRoot: [1, 0, 0, 2], noParts: [0, 1, 0, 0], oldFile: [1, 0, 0, 2] }[name];
-      assert.deepEqual([report.oldBar, report.roots, report.dashed, report.anchorLines], expected, name);
-      assert.deepEqual([report.pictures, report.nan], [1, 0], `${name}: the picture is drawn and no line is broken`);
-    }
-  });
-});
-
-test('sharing viewer images: the --vam-* only exception does not let an ordinary .vam-view declaration through', () => {
-  assert.equal(onlyVamCustomProperties('.vam-view, .vam-stage { --vam-space-1: 4px; --vam-surface: var(--background-primary); }'), true);
-  assert.equal(onlyVamCustomProperties('.vam-view, .vam-stage { --vam-space-1: 4px; color: red; }'), false);
-  assert.equal(onlyVamCustomProperties('.vam-view { color: red; }'), false);
-  assert.equal(onlyVamCustomProperties('.vam-view { --other-token: 1px; }'), false);
-});
-
-test('sharing viewer images: only the picture, bar and anchor rules of the map are taken from .vam-view; the viewer stylesheet lets a press pan', async () => {
-  const tools = await cssTools;
-  const styles = read('styles.css');
-  const rules = tools.extractViewerRules(styles).flatMap(item => item.rules);
-  const viewRules = rules.filter(rule => /^(?:\.theme-dark\s+)?\.vam-view\b/.test(rule));
-  assert.ok(viewRules.length >= 10, 'the annotated image, bar and anchor rules are in');
-  for (const rule of viewRules.filter(rule => !onlyVamCustomProperties(rule))) assert.match(rule, /^(?:\.theme-dark\s+)?\.vam-view\s+\.(?:vam-canvas-image|vam-annotated|vam-anchor)/, `an unrelated .vam-view rule was taken: ${rule.slice(0, 80)}`);
-  for (const start of ['.vam-view .vam-canvas-image.is-annotated {', '.vam-view .vam-annotated-bar {', '.vam-view .vam-anchor {', '.vam-view .vam-anchor.is-linked {']) assert.ok(viewRules.some(rule => rule.startsWith(start)), `${start} must be taken`);
-  // No rule that begins with another .vam-view descendant (placing mode, crosshair of the editor) is taken, and every card rule is still the same text.
-  assert.ok(!rules.some(rule => /\.vam-view\s+\.is-placing/.test(rule)));
-  // The one other .vam-view rule is the design-token rule (V3.3 P1.1): its .vam-stage selector is how the viewer gets the tokens.
-  const css = read('experiences/sharing/viewer/viewer.css');
-  assert.match(css, /\.vam-view \.vam-canvas-image \{[^}]*cursor: inherit/);
-  assert.match(css, /\.vam-view \.vam-canvas-image img \{ pointer-events: none/);
-  assert.equal(bundle.SHARE_VIEWER_CSS.includes('vam-anchor-line'), true);
-});
-
-test('sharing viewer images: new interface text exists in every language and the line rules are shared with the map view', () => {
-  for (const lang of ['en', 'zh-TW', 'zh-CN', 'ja', 'ko', 'es']) {
-    const ui = text.shareViewerUiFor(lang) ?? dictionaries.SHARE_VIEWER_UI_EXTRA[lang];
-    const extra = dictionaries.SHARE_VIEWER_UI_EXTRA[lang] ?? ui;
-    for (const source of [ui, extra]) {
-      for (const key of ['annotatedImage', 'annotatedAnchors', 'anchorNamed', 'anchorUnnamed']) assert.ok(typeof source[key] === 'string' && source[key].trim(), `${lang}.${key}`);
-      assert.match(source.annotatedAnchors, /\{0\}/, `${lang}.annotatedAnchors`);
-      assert.match(source.anchorNamed, /\{0\}/, `${lang}.anchorNamed`);
-    }
-  }
-  assert.equal(text.shareViewerUiFor('zh-TW').annotatedImage, '標註圖');
-  // The tree-line rules (direction per branch, line kind, depth) live in one module that the map view imports, so the two cannot drift.
-  const view = read('experiences/visual-map/view.ts');
-  assert.match(view, /from "\.\/tree-edge-rules"/);
-  for (const name of ['branchDirectionResolver', 'lineKind', 'depthOf']) {
-    assert.equal(new RegExp(`^function ${name}\\b`, 'm').test(view), false, `${name} is no longer defined in view.ts`);
-    assert.match(read('experiences/visual-map/tree-edge-rules.ts'), new RegExp(`export function ${name}\\b`));
-  }
-});
-
-test('tree edge depth resolver shares a lazy index and preserves missing, text and cyclic parent rules', () => {
-  const { depthOf, treeDepthResolver } = load('experiences/visual-map/tree-edge-rules.ts');
-  const nodes = [
-    { id: 'root', parentId: null },
-    { id: 'child', parentId: 'root' },
-    { id: 'text-child', parentId: 'child', afterTextId: 'text' },
-    { id: 'orphan', parentId: 'missing' },
-    { id: 'cycle-a', parentId: 'cycle-b' },
-    { id: 'cycle-b', parentId: 'cycle-a', afterTextId: 'text' }
-  ];
-  const ids = [...nodes.map(n => n.id), 'missing'];
-  const expected = ids.map(id => depthOf(nodes, id));
-  const map = nodes.map.bind(nodes);
-  let scans = 0;
-  nodes.map = (...args) => { scans++; return map(...args); };
-  const resolve = treeDepthResolver(nodes);
-  assert.equal(scans, 0);
-  for (let pass = 0; pass < 2; pass++) assert.deepEqual(ids.map(resolve), expected);
-  assert.equal(scans, 1);
-  const indexed = treeDepthResolver(nodes, new Map(nodes.map(n => [n.id, n])));
-  const before = scans;
-  assert.deepEqual(ids.map(indexed), expected);
-  assert.equal(scans, before, 'viewer can reuse its existing node index');
-});
-
-test('sharing viewer images: a file with no pictures, covers or layout draws none of them (headless Chrome)', async t => {
-  await withChrome(t, 'vam-share-noimg-', async (chrome, directory) => {
-    const report = await dumpDomLight(chrome, directory, await pageOf(directory, payload()), 60000, async send => {
-      const evaluate = async expression => (await send('Runtime.evaluate', { expression, returnByValue: true })).result.value;
-      return evaluate(`({ images: document.querySelectorAll('.vam-canvas-image').length, layer: document.querySelectorAll('.vam-canvas-items').length, covers: document.querySelectorAll('.vam-card-cover, .vam-card-side').length, lines: document.querySelectorAll('.vam-anchor-line').length, anchors: document.querySelectorAll('.vam-anchor').length, stage: document.querySelector('.vam-stage').className })`);
-    });
-    assert.deepEqual(report, { images: 0, layer: 0, covers: 0, lines: 0, anchors: 0, stage: 'vam-stage vam-view' });
-  });
-});
-
-test('sharing viewer images: opening keeps every saved place and fold, draws the picture and anchors where the map does, and expanding does not stack cards (headless Chrome)', async t => {
-  await withChrome(t, 'vam-share-ring-', async (chrome, directory) => {
-    const data = ringPayload();
-    const report = await dumpDomLight(chrome, directory, await pageOf(directory, data), 60000, async send => {
-      const evaluate = async expression => (await send('Runtime.evaluate', { expression, returnByValue: true })).result.value;
-      const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-      const result = {};
-      await wait(500);
-      result.opened = await evaluate(BOXES);
-      result.t1 = await evaluate(`document.querySelector('[data-node-id="t1"]').getAttribute('aria-expanded')`);
-      result.picture = await evaluate(`(() => { const el = document.querySelector('.vam-canvas-image'); const v = document.querySelector('.vam-viewport').getBoundingClientRect(); const r = el.getBoundingClientRect(); const bar = el.querySelector('.vam-annotated-bar').getBoundingClientRect(); const img = el.querySelector('img'); return { classes: el.className, role: el.getAttribute('role'), label: el.getAttribute('aria-label'), pill: el.querySelector('.vam-annotated-pill').textContent, note: el.querySelector('.vam-annotated-note').textContent, count: el.querySelector('.vam-annotated-count').textContent, src: img?.src.slice(0, 22), missing: el.classList.contains('is-missing'), inView: r.left >= v.left - 1 && r.right <= v.right + 1 && r.top >= v.top - 1 && r.bottom <= v.bottom + 1, barInView: bar.top >= v.top - 1, overStage: !!el.closest('.vam-stage.vam-view'), layerZ: getComputedStyle(el.parentElement).zIndex }; })()`);
-      result.anchors = await evaluate(`[...document.querySelectorAll('.vam-anchor')].map(a => ({ id: a.dataset.anchorId, left: a.style.left, top: a.style.top, linked: a.classList.contains('is-linked'), label: a.getAttribute('aria-label'), tip: a.querySelector('.vam-anchor-tip-note')?.textContent ?? null, tipChildren: a.querySelector('.vam-anchor-tip-note')?.children.length ?? null, tag: a.tagName }))`);
-      result.lines = await evaluate(`[...document.querySelectorAll('.vam-anchor-line')].map(p => p.getAttribute('d'))`);
-      // A press on the picture pans the canvas (it is not an obstacle); a press on an anchor does not; the picture never moves.
-      const centre = await evaluate(`(() => { const r = document.querySelector('.vam-canvas-image').getBoundingClientRect(); return { x: r.left + r.width * 0.35, y: r.top + r.height * 0.3 }; })()`);
-      const drag = async from => {
-        const before = await evaluate('document.querySelector(".vam-stage").style.transform');
-        await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...from });
-        await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...from, button: 'left', clickCount: 1 });
-        await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: from.x + 40, y: from.y + 25, button: 'left' });
-        await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: from.x + 40, y: from.y + 25, button: 'left', clickCount: 1 });
-        return (await evaluate('document.querySelector(".vam-stage").style.transform')) !== before;
-      };
-      result.panFromPicture = await drag(centre);
-      result.pictureAfterPan = await evaluate(`(() => { const e = document.querySelector('.vam-canvas-image'); return [e.offsetLeft, e.offsetTop]; })()`);
-      const dot = await evaluate(`(() => { const r = document.querySelector('.vam-anchor[data-anchor-id="a4"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
-      result.panFromAnchor = await drag(dot);
-      // Expand the folded topic: the arrangement of the map runs; nothing lands on anything else.
-      await evaluate(`document.querySelector('[data-node-id="t1"] .vam-collapse-button').click()`);
-      await wait(400);
-      result.expanded = await evaluate(BOXES);
-      result.lineCountAfter = await evaluate(`document.querySelectorAll('.vam-anchor-line').length`);
-      return result;
-    });
-    // Opening: nothing was arranged or folded; offsetLeft/Top are the saved x/y.
-    for (const node of data.nodes.filter(node => !['c1', 'c2'].includes(node.id))) assert.deepEqual(plain({ x: report.opened.cards[node.id].x, y: report.opened.cards[node.id].y }), { x: node.x, y: node.y }, `${node.id} stays where it was saved`);
-    assert.deepEqual(Object.keys(report.opened.cards).sort(), ['t1', 't2', 't3'], 'the folded topic keeps its children hidden');
-    assert.equal(report.t1, 'false', 'the saved fold is kept (no expand-to-level-1)');
-    assert.deepEqual(plain({ x: report.opened.pictures.img1.x, y: report.opened.pictures.img1.y, w: report.opened.pictures.img1.w, h: report.opened.pictures.img1.h }), { x: 500, y: 400, w: 400, h: 300 });
-    assert.equal(report.picture.classes, 'vam-canvas-image is-annotated');
-    assert.equal(report.picture.role, 'group');
-    assert.equal(report.picture.label, 'Annotated image: Beef chart');
-    assert.deepEqual([report.picture.pill, report.picture.note, report.picture.count], ['Annotated image', 'Beef chart', '4 anchors']);
-    assert.equal(report.picture.src, 'data:image/png;base64,', 'the picture comes from assets');
-    assert.equal(report.picture.missing, false);
-    assert.equal(report.picture.inView, true, 'the first view includes the picture');
-    assert.equal(report.picture.barInView, true, 'and the bar above it');
-    assert.equal(report.picture.overStage, true);
-    assert.equal(report.picture.layerZ, '-1', 'the picture paints behind the cards');
-    assert.deepEqual(report.anchors.map(a => [a.id, a.left, a.top, a.linked, a.tag]), [['a1', '20%', '50%', true, 'BUTTON'], ['a2', '80%', '50%', true, 'BUTTON'], ['a3', '50%', '10%', true, 'BUTTON'], ['a4', '50%', '90%', false, 'BUTTON']]);
-    assert.equal(report.anchors[3].tip, 'Fat <b>x</b>', 'an anchor note is shown as text');
-    assert.equal(report.anchors[3].tipChildren, 0, 'and creates no element');
-    assert.equal(report.anchors[3].label, 'Anchor: Fat <b>x</b>');
-    assert.equal(report.anchors[0].label, 'Anchor (no note)');
-    // A line per link, straight into the middle of the card's edge that faces the picture (ring card), starting on the picture.
-    assert.equal(report.lines.length, 3);
-    const edgeOf = (id, side) => { const c = report.opened.cards[id]; return side === 'right' ? [c.x + c.w, c.y + c.h / 2] : side === 'left' ? [c.x, c.y + c.h / 2] : [c.x + c.w / 2, c.y + c.h]; };
-    const wanted = [edgeOf('t1', 'right'), edgeOf('t2', 'left'), edgeOf('t3', 'bottom')];
-    report.lines.forEach((d, index) => {
-      const m = d.match(/^M (\S+) (\S+) L (\S+) (\S+)$/);
-      assert.ok(m, `a straight line: ${d}`);
-      assert.deepEqual([Number(m[3]), Number(m[4])], wanted[index], `line ${index} ends on the facing edge`);
-      const img = report.opened.pictures.img1;
-      assert.ok(Number(m[1]) >= img.x - 1 && Number(m[1]) <= img.x + img.w + 1 && Number(m[2]) >= img.y - 1 && Number(m[2]) <= img.y + img.h + 1, `line ${index} starts on the picture`);
-    });
-    assert.equal(report.panFromPicture, true, 'a press on the picture pans the canvas');
-    assert.deepEqual(report.pictureAfterPan, [500, 400], 'the picture cannot be dragged');
-    assert.equal(report.panFromAnchor, false, 'a press on an anchor does not pan');
-    // Expanding: the children are there, and no card stands on another card or on the picture.
-    assert.deepEqual(Object.keys(report.expanded.cards).sort(), ['c1', 'c2', 't1', 't2', 't3']);
-    assert.deepEqual(report.expanded.hits, [], 'expanding does not stack cards');
-    assert.equal(report.lineCountAfter, 3);
-  });
-});
-
 test('sharing viewer layout: the map\'s direction decides the tree lines and "Auto layout", and opening does not arrange (headless Chrome)', async t => {
   await withChrome(t, 'vam-share-direction-', async (chrome, directory) => {
     const data = payload();
@@ -723,7 +183,6 @@ test('sharing viewer layout: the map\'s direction decides the tree lines and "Au
     assert.ok(report.auto.edges[0].endsWith(`${heatAfter.x + heatAfter.w / 2} ${heatAfter.y}`));
   });
 });
-
 test('sharing viewer images: a picture that is not in the file is a grey placeholder with the note, hostile pictures, notes and numbers draw nothing unsafe (headless Chrome)', async t => {
   await withChrome(t, 'vam-share-hostile-', async (chrome, directory) => {
     const data = payload();
@@ -770,7 +229,6 @@ test('sharing viewer images: a picture that is not in the file is a grey placeho
     assert.deepEqual(report.offsets.slice(0, 2), [['hostile', 300, 600], ['absent', 700, 600]]);
   });
 });
-
 test('sharing viewer images: covers follow the map card (position, mask window, size), a bad look becomes the whole picture, an undecodable picture is dropped (headless Chrome)', async t => {
   await withChrome(t, 'vam-share-cover-', async (chrome, directory) => {
     const data = payload();
@@ -832,7 +290,6 @@ test('sharing viewer images: covers follow the map card (position, mask window, 
     assert.equal(report.plain.frame, null);
   });
 });
-
 test('sharing viewer ring: the payload carries the map\'s card height for ring members only, and a map without a ring is unchanged', () => {
   const { ids, map, format, options, ringHeights } = ringFixture();
   const withHeights = format.buildSharePayload(map, {}, options(ringHeights));
@@ -845,7 +302,6 @@ test('sharing viewer ring: the payload carries the map\'s card height for ring m
   const bad = format.buildSharePayload(map, {}, options({ a: Number.NaN, b: -3, c: 1e9, d: 400.4 }));
   assert.deepEqual(bad.nodes.filter(node => 'ringHeight' in node).map(node => [node.id, node.ringHeight]), [['d', 400]]);
 });
-
 test('sharing viewer ring: expanding a ring root and Auto layout land the ring where the map puts it (headless Chrome)', async t => {
   const chrome = findChrome();
   if (!chrome) return t.skip('no Chrome found (set CHROME_BIN)');
@@ -881,7 +337,6 @@ test('sharing viewer ring: expanding a ring root and Auto layout land the ring w
     fs.rmSync(directory, { recursive: true, force: true });
   }
 });
-
 test('sharing viewer ring (real sample): expanding keeps the ring, the shape and the child row; level 1 uses the median row gap (headless Chrome)', async t => {
   const chrome = findChrome();
   if (!chrome) return t.skip('no Chrome found (set CHROME_BIN)');
@@ -889,7 +344,6 @@ test('sharing viewer ring (real sample): expanding keeps the ring, the shape and
   assert.deepEqual([...new Set(data.nodes.map(node => node.ringHeight).filter(Boolean))].sort(), [353, 414, 425, 500]);
   assertRingSample(data, await runRingSample(data, driveRingSample));
 });
-
 test('sharing viewer ring (real sample): with the placeholder heights (271) the same checks fail (headless Chrome)', async t => {
   const chrome = findChrome();
   if (!chrome) return t.skip('no Chrome found (set CHROME_BIN)');
@@ -897,7 +351,6 @@ test('sharing viewer ring (real sample): with the placeholder heights (271) the 
   const report = await runRingSample(data, driveRingSample);
   assert.throws(() => assertRingSample(data, report), /expanded .* did not move/, 'a ring solved at 271 moves the ring');
 });
-
 test('sharing viewer fold R1: the first expand of covered children ends with no overlap once the covers load, and opening does not move cards (headless Chrome)', async t => {
   await withChrome(t, 'vam-share-r1-', async (chrome, directory) => {
     const report = await dumpDomLight(chrome, directory, await pageOf(directory, coverFoldPayload()), 60000, async send => {
@@ -918,7 +371,6 @@ test('sharing viewer fold R1: the first expand of covered children ends with no 
     assert.deepEqual(report.settled.hits, [], 'R1: nothing overlaps after the covers are sized');
   });
 });
-
 test('sharing viewer fold R3: after the reader folds or unfolds, a cover load does not fit the view away (headless Chrome)', async t => {
   await withChrome(t, 'vam-share-r3-', async (chrome, directory) => {
     const report = await dumpDomLight(chrome, directory, await pageOf(directory, coverFoldPayload()), 60000, async send => {
@@ -940,3 +392,462 @@ test('sharing viewer fold R3: after the reader folds or unfolds, a cover load do
     assert.ok(moved <= 1, `the clicked card keeps its place on screen: ${JSON.stringify(report)}`);
   });
 });
+test('sharing viewer fold R2: the first click on a folded topic with text blocks leaves no overlap (headless Chrome)', async t => {
+  await withChrome(t, 'vam-share-r2-', async (chrome, directory) => {
+    const data = levelOnePayload();
+    data.textNodes = [
+      { id: 'lead', parentId: 'heat', text: 'A lead-in note that is fairly long for a block', x: 600, y: 80 },
+      { id: 'aside', parentId: 'heat', text: 'An aside that follows no topic', x: 600, y: 140 }
+    ];
+    data.nodes.push(
+      { ...NODE_BASE, id: 'after1', parentId: 'heat', afterTextId: 'lead', title: 'After one' },
+      { ...NODE_BASE, id: 'after2', parentId: 'heat', afterTextId: 'lead', title: 'After two' }
+    );
+    const report = await dumpDomLight(chrome, directory, await pageOf(directory, data), 60000, async send => {
+      const evaluate = async expression => (await send('Runtime.evaluate', { expression, returnByValue: true })).result.value;
+      await new Promise(resolve => setTimeout(resolve, 600));
+      await evaluate(`document.querySelector('[data-node-id="heat"] .vam-collapse-button').click()`);
+      return evaluate(OVERLAPS);
+    });
+    assert.equal(report.rects.filter(r => r.id.startsWith('text')).length, 2, 'both blocks are drawn');
+    assert.deepEqual(report.hits, [], 'nothing overlaps right after the first click');
+    const block = report.rects.find(r => r.id.startsWith('text'));
+    for (const id of ['after1', 'after2']) assert.ok(report.rects.find(r => r.id === id).x >= block.x + block.w, `${id} sits after the block`);
+  });
+});
+test('sharing viewer fold R2-F1: the clicked card and the selected card keep their place on screen when the covers load (headless Chrome)', async t => {
+  await withChrome(t, 'vam-share-f1-', async (chrome, directory) => {
+    const run = async script => dumpDomLight(chrome, directory, await pageOf(directory, coverFoldPayload()), 60000, async send => {
+      const evaluate = async expression => (await send('Runtime.evaluate', { expression, returnByValue: true })).result.value;
+      const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+      await wait(1000);
+      return script(evaluate, wait);
+    });
+    const clicked = await run(async (evaluate, wait) => {
+      const sync = await evaluate(`(() => { document.querySelector('[data-node-id="a"] .vam-collapse-button').click(); return ${SCREEN_RECT('a')}; })()`);
+      await wait(1500);
+      return { sync, settled: await evaluate(SCREEN_RECT('a')), sized: await evaluate(`[...document.querySelectorAll('.vam-card-cover')].every(c => c.classList.contains('is-sized'))`) };
+    });
+    assert.ok(clicked.sized, 'the covers are sized');
+    assert.ok(drift(clicked.sync, clicked.settled) <= 1, `the clicked card stays put: ${JSON.stringify(clicked)}`);
+    const selected = await run(async (evaluate, wait) => {
+      const sync = await evaluate(`(() => { document.querySelector('[data-node-id="a"]').click(); [...document.querySelectorAll('.vam-subtopics button')].find(b => /A3/.test(b.textContent)).click(); return ${SCREEN_RECT('a3')}; })()`);
+      await wait(1500);
+      return { sync, settled: await evaluate(SCREEN_RECT('a3')), sel: await evaluate(`document.querySelector('.vam-node.is-selected')?.dataset.nodeId`) };
+    });
+    assert.equal(selected.sel, 'a3');
+    assert.ok(drift(selected.sync, selected.settled) <= 1, `the selected card stays put: ${JSON.stringify(selected)}`);
+  });
+});
+test('sharing viewer fold R2-F2: "Expand all" and "Level 3" still show every card after the covers load (headless Chrome; one card unfolded stays with R3)', async t => {
+  await withChrome(t, 'vam-share-f2-', async (chrome, directory) => {
+    for (const [label, item] of [['expand all', 1], ['level 3', 4]]) {
+      const report = await dumpDomLight(chrome, directory, await pageOf(directory, coverFoldPayload(), label.replace(' ', '-')), 60000, async send => {
+        const evaluate = async expression => (await send('Runtime.evaluate', { expression, returnByValue: true })).result.value;
+        await new Promise(resolve => setTimeout(resolve, 1000));
+        await evaluate(MENU_ITEM(item));
+        await new Promise(resolve => setTimeout(resolve, 1500));
+        return evaluate(`(() => { const v = document.querySelector('.vam-viewport').getBoundingClientRect(); return { sized: [...document.querySelectorAll('.vam-card-cover')].every(c => c.classList.contains('is-sized')), cards: [...document.querySelectorAll('.vam-node')].map(c => { const b = c.getBoundingClientRect(); return { id: c.dataset.nodeId, inside: b.left >= v.left - 1 && b.top >= v.top - 1 && b.right <= v.right + 1 && b.bottom <= v.bottom + 1 }; }) }; })()`);
+      });
+      assert.ok(report.sized, `${label}: covers sized`);
+      assert.equal(report.cards.length, 6, `${label}: every card is drawn`);
+      assert.deepEqual(report.cards.filter(c => !c.inside).map(c => c.id), [], `${label}: every card is inside the viewport`);
+    }
+  });
+});
+test('sharing viewer fold R2-F3: opening a file whose expanded covered cards overlap does not arrange them when the covers load (headless Chrome)', async t => {
+  await withChrome(t, 'vam-share-f3-', async (chrome, directory) => {
+    const data = coverFoldPayload();
+    data.nodes.find(n => n.id === 'a').collapsed = false;
+    const report = await dumpDomLight(chrome, directory, await pageOf(directory, data), 60000, async send => {
+      const evaluate = async expression => (await send('Runtime.evaluate', { expression, returnByValue: true })).result.value;
+      const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+      await wait(300);
+      const first = await evaluate(OVERLAPS);
+      await wait(1500);
+      return { first, settled: await evaluate(OVERLAPS), sized: await evaluate(`[...document.querySelectorAll('.vam-card-cover')].every(c => c.classList.contains('is-sized'))`) };
+    });
+    assert.ok(report.sized, 'the covers are sized');
+    const places = shot => JSON.stringify(shot.rects.map(r => [r.id, r.x, r.y]));
+    assert.ok(report.settled.hits.length > 0, 'the saved places overlap, so there is something an arrangement would move');
+    assert.equal(places(report.settled), places(report.first), 'no card moved when the covers loaded');
+  });
+});
+// share-complete P2: types, frames and free pictures in the viewer.
+test('sharing viewer shapes: the copied shape drawing, padding and table equal the map\'s topic-kind-shape.ts for every type', () => {
+  const copy = load('experiences/sharing/viewer/topic-shapes.ts');
+  // A tiny element that records what the two drawings do (the map's version binds to Obsidian's createSvg / addClass).
+  const make = tag => { const el = { tag, attrs: {}, children: [] }; el.setAttribute = (k, v) => { el.attrs[k] = v; }; el.addClass = c => { el.attrs.class = c; }; el.appendChild = child => { el.children.push(child); return child; }; return el; };
+  const strip = el => ({ tag: el.tag, attrs: el.attrs, children: el.children.map(strip) });
+  const doc = { createElementNS: (_ns, tag) => make(tag) };
+  const original = load('experiences/visual-map/topic-kind-shape.ts', {}, { createSvg: tag => make(tag) });
+  {
+    const kinds = Object.keys(original.TOPIC_KIND_SHAPES);
+    assert.deepEqual(plain(Object.fromEntries(kinds.map(kind => [kind, original.TOPIC_KIND_SHAPES[kind].shape]))), plain(copy.TOPIC_KIND_SHAPES), 'kind -> shape table');
+    assert.deepEqual(plain(copy.VIEWER_KINDS), kinds.filter(kind => kind !== 'topic'));
+    for (const kind of kinds) {
+      const shape = original.TOPIC_KIND_SHAPES[kind].shape;
+      const cardA = make('div'), cardB = make('div');
+      const drawn = original.renderShapeBackground(cardA, kind);
+      if (shape === 'rounded') { assert.equal(copy.readViewerShape(shape), undefined, 'rounded is never a viewer shape'); assert.ok(!drawn); continue; }
+      const mine = copy.renderShapeBackground(doc, cardB, shape);
+      assert.deepEqual(plain(strip(cardB)), plain(strip(cardA)), `${kind} drawing`);
+      assert.equal(Boolean(mine), Boolean(drawn), kind);
+      for (const width of [120, 280, 400]) for (const height of [0, 30, 90, 200]) assert.deepEqual(plain(copy.shapeInsets(shape, { width, height })), plain(original.shapeInsets(kind, { width, height })), `${kind} ${width}x${height}`);
+    }
+  }
+});
+test('sharing viewer shapes: only whitelisted words are read; relation and frame readers keep ids that exist and plain text', () => {
+  const copy = load('experiences/sharing/viewer/topic-shapes.ts');
+  for (const bad of ['topic', 'Atomic', '<b>', 'evil" onclick="x', '', 5, null, {}, ['atomic']]) assert.equal(copy.readViewerKind(bad), undefined, String(bad));
+  for (const bad of ['rounded', 'circle', 'RECT', '', 5, null, ['rect']]) assert.equal(copy.readViewerShape(bad), undefined, String(bad));
+  const data = load('experiences/sharing/viewer/relation-data.ts');
+  const ids = new Set(['a', 'b']);
+  assert.deepEqual(plain(data.readFrames([{ id: 'f', members: ['a', 'gone', 5, 'a'], label: ' <b>x</b>\n y ' }, { id: 'g', members: ['gone'] }, { id: 'f', members: ['b'] }, { members: ['a'] }, 'x'], ids)), [{ id: 'f', members: ['a'], label: '<b>x</b> y' }]);
+  assert.deepEqual(plain(data.readFrames({}, ids)), []);
+});
+test('sharing viewer: the new interface text for types, relations and frames exists in all six languages', () => {
+  const everyUi = [...LANGUAGES.map(lang => text.shareViewerUiFor(lang)), ...Object.values(dictionaries.SHARE_VIEWER_UI_EXTRA)];
+  assert.equal(everyUi.length, 6);
+  const kinds = ['action', 'atomic', 'hypothesis', 'evidence', 'conclusion'];
+  const relations = ['supports', 'contradicts', 'verifies', 'derives_from', 'related', 'prerequisite'];
+  for (const ui of everyUi) {
+    assert.match(ui.kindLabel, /\{0\}/, `${ui.lang}.kindLabel`);
+    assert.match(ui.frameNamed, /\{0\}/, `${ui.lang}.frameNamed`);
+    for (const key of ['frameLabel', 'relationsHeading']) assert.ok(String(ui[key]).trim(), `${ui.lang}.${key}`);
+    for (const id of kinds) assert.ok(ui.kindNames[id]?.trim(), `${ui.lang}.kind.${id}`);
+    for (const id of relations) assert.ok(ui.relationNames[id]?.trim(), `${ui.lang}.relation.${id}`);
+  }
+});
+test('sharing viewer types, frames and free pictures: whitelisted kinds draw the map\'s shape, forged ones draw nothing, frames wrap drawn members, a free picture has no bar (headless Chrome)', async t => {
+  const chrome = findChrome();
+  if (!chrome) return t.skip('no Chrome found (set CHROME_BIN)');
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'vam-share-kinds-'));
+  try {
+    const data = payload();
+    const ids = data.nodes.slice(0, 6).map(n => n.id);
+    data.nodes[0].kind = 'hypothesis'; data.nodes[0].shape = 'diamond';
+    data.nodes[1].kind = 'conclusion';
+    data.nodes[2].kind = 'evil" onclick="document.title=1'; data.nodes[2].shape = 'circle';
+    data.nodes[3].kind = 'topic'; data.nodes[3].shape = 'rounded';
+    data.nodes[4].shape = 'rect';
+    data.nodes[5].kind = ['atomic'];
+    data.assets = { ...data.assets, pic: pngDataUri(4, 3, [9, 8, 7]) };
+    data.images = [
+      { id: 'freeok', x: 900, y: 0, w: 120, h: 90, asset: 'pic', free: true, anchors: [] },
+      { id: 'freegone', x: 900, y: 200, w: 120, h: 90, free: true, anchors: [] },
+      { id: 'oldplain', x: 900, y: 400, w: 120, h: 90, asset: 'pic', anchors: [] }
+    ];
+    data.boundaries = [
+      { id: 'f1', members: [ids[0], ids[1], 'not-in-file', 'freeok'], label: '<img src=x onerror="document.title=1">' },
+      { id: 'f2', members: ['not-in-file'], label: 'ghost' },
+      { id: 'f3', members: [ids[4]] },
+      { id: 'f4" onmouseover="x', members: [ids[3]] }
+    ];
+    const out = path.join(directory, 'kinds.html');
+    fs.writeFileSync(out, html.renderShareHtml(data, text.shareViewerUiFor('en')));
+    const report = await dumpDomLight(chrome, directory, pathToFileURL(out).href, 60000, async send => {
+      const evaluate = async expression => (await send('Runtime.evaluate', { expression, returnByValue: true })).result.value;
+      return evaluate(`(() => {
+        const card = id => document.querySelector('[data-node-id="' + id + '"]');
+        const rect = el => { const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
+        const frame = id => document.querySelector('[data-frame-id="' + id + '"]');
+        const f1 = frame('f1');
+        const members = ${JSON.stringify([ids[0], ids[1]])}.map(id => rect(card(id)));
+        return {
+          cards: ${JSON.stringify(ids)}.map(id => { const c = card(id); return { kind: c.dataset.shareKind ?? null, shape: c.dataset.shareShape ?? null, svg: c.querySelectorAll('svg.vam-kind-shape').length, polygons: c.querySelectorAll('svg.vam-kind-shape polygon').length, label: c.getAttribute('aria-label'), kindText: c.querySelector('.vam-card-kind')?.textContent ?? null, padding: c.style.padding }; }),
+          frames: [...document.querySelectorAll('.vam-share-frame')].map(f => f.dataset.frameId),
+          frameLabel: f1 && f1.querySelector('.vam-share-frame-label')?.textContent,
+          frameChildren: f1 ? f1.querySelectorAll('*').length : -1,
+          frameAria: f1 && f1.getAttribute('aria-label'),
+          frameRole: f1 && f1.getAttribute('role'),
+          frameContains: f1 ? members.every(m => { const r = rect(f1); return r.l <= m.l && r.t <= m.t && r.r >= m.r && r.b >= m.b; }) : false,
+          frameBehind: !!document.querySelector('.vam-share-frames') && !!(document.querySelector('.vam-share-frames').compareDocumentPosition(card(${JSON.stringify(ids[0])})) & Node.DOCUMENT_POSITION_FOLLOWING),
+          pics: ['freeok', 'freegone', 'oldplain'].map(id => { const e = document.querySelector('[data-item-id="' + id + '"]'); return { annotated: e.classList.contains('is-annotated'), bar: !!e.querySelector('.vam-annotated-bar'), missing: e.classList.contains('is-missing'), name: e.querySelector('.vam-canvas-image-name')?.textContent ?? null, img: !!e.querySelector('img') }; }),
+          title: document.title, injected: document.querySelectorAll('img[src="x"]').length
+        };
+      })()`);
+    });
+    const [hyp, con, forged, plainTopic, rectOnly, listKind] = report.cards;
+    assert.equal(hyp.kind, 'hypothesis'); assert.equal(hyp.shape, 'diamond'); assert.equal(hyp.svg, 1); assert.equal(hyp.polygons, 1);
+    assert.match(hyp.label, /Type: Hypothesis/); assert.equal(hyp.kindText, 'Hypothesis');
+    assert.ok(hyp.padding, 'the text is fitted inside the shape');
+    assert.equal(con.kind, 'conclusion'); assert.equal(con.shape, 'hexagon', 'a kind without a shape takes the map\'s shape for it'); assert.equal(con.svg, 1);
+    for (const card of [forged, plainTopic, listKind]) { assert.equal(card.kind, null); assert.equal(card.shape, null); assert.equal(card.svg, 0); assert.equal(card.kindText, null); assert.ok(!/Type:/.test(card.label ?? ''), 'no type text'); }
+    assert.equal(rectOnly.shape, 'rect'); assert.equal(rectOnly.kind, null); assert.equal(rectOnly.svg, 0, 'a rectangle is the card\'s own frame');
+    assert.deepEqual(report.frames, ['f1', 'f3', null], 'a frame with no member in the file is not drawn; an id outside the safe charset is drawn without a frame id');
+    assert.equal(report.frameLabel, '<img src=x onerror="document.title=1">', 'a frame name stays text');
+    assert.equal(report.frameChildren, 1); assert.equal(report.frameRole, 'group'); assert.match(report.frameAria, /^Frame: /);
+    assert.equal(report.frameContains, true, 'the frame is drawn outside its members');
+    assert.equal(report.frameBehind, true);
+    assert.deepEqual(plain(report.pics[0]), { annotated: false, bar: false, missing: false, name: null, img: true });
+    assert.equal(report.pics[1].annotated, false); assert.equal(report.pics[1].bar, false); assert.equal(report.pics[1].missing, true); assert.equal(report.pics[1].name, '[image not included]');
+    assert.equal(report.pics[2].annotated, true, 'an old file\'s picture with no anchors stays annotated'); assert.equal(report.pics[2].bar, true);
+    assert.notEqual(report.title, '1'); assert.equal(report.injected, 0);
+  } finally {
+    try { fs.rmSync(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch (error) { console.warn(`could not remove temp directory: ${error.message}`); }
+  }
+});
+test('sharing viewer relations: lines, arrows and names for known kinds only; folded ends draw nothing; the panel lists them as text; note links go only to cards in the file (headless Chrome)', async t => {
+  const candidates = [process.env.CHROME_BIN, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium'].filter(Boolean);
+  const chrome = candidates.find(file => fs.existsSync(file));
+  if (!chrome) return t.skip('no Chrome found (set CHROME_BIN)');
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'vam-share-rel-'));
+  try {
+    const data = payload();
+    data.nodes.find(node => node.id === 'heat').collapsed = true;
+    data.nodes.find(node => node.id === 'root').detailHtml = '<p><a class="vam-node-link" href="#vam-node-ghost">G</a> <a class="vam-node-link" href="#vam-node-water">W</a></p>';
+    data.relations = [
+      { kind: 'supports', from: 'water', to: 'salt', description: '<img src=x onerror="window.__pwned=1">hostile' },
+      { kind: 'contradicts', from: 'salt', to: 'water' },
+      { kind: 'derives_from', from: 'water', to: 'root' },
+      { kind: 'related', from: 'salt', to: 'root' },
+      { kind: 'evil" onload="window.__pwned=1', from: 'water', to: 'salt' },
+      { kind: 'supports', from: 'maillard', to: 'salt' },
+      { kind: 'supports', from: 'water', to: 'nowhere' }
+    ];
+    const source = path.join(directory, 'payload.json');
+    fs.writeFileSync(source, JSON.stringify(data));
+    const out = path.join(directory, 'rel.html');
+    execFileSync(process.execPath, [path.join(root, 'scripts', 'make-share-demo.mjs'), '--out', out, '--lang', 'en', '--payload', source], { cwd: root });
+    const report = await dumpDomLight(chrome, directory, pathToFileURL(out).href, 60000, async send => {
+      const evaluate = async expression => (await send('Runtime.evaluate', { expression, returnByValue: true })).result.value;
+      const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+      await wait(500);
+      const lines = await evaluate(`(() => ({ paths: [...document.querySelectorAll('.vam-edges path.vam-relation')].map(e => e.getAttribute('class')), polygons: document.querySelectorAll('.vam-edges polygon').length, gaps: document.querySelectorAll('.vam-edges .vam-relation-gap').length, labels: [...document.querySelectorAll('.vam-edges text.vam-relation-label')].map(e => e.textContent), evil: !!document.querySelector('[class*="evil"]'), pwned: !!window.__pwned }))()`);
+      await evaluate(`document.querySelector('[data-node-id="water"]').click()`);
+      await wait(200);
+      const panel = await evaluate(`(() => ({ rows: [...document.querySelectorAll('.vam-relation-item')].map(e => e.textContent), imgs: document.querySelectorAll('.vam-relations img').length, pwned: !!window.__pwned }))()`);
+      await evaluate(`document.querySelector('[data-node-id="root"]').click()`);
+      await wait(200);
+      await evaluate(`document.querySelector('a.vam-node-link[href="#vam-node-ghost"]').click()`);
+      const afterGhost = await evaluate(`document.querySelector('.vam-node.is-selected')?.dataset.nodeId`);
+      await evaluate(`document.querySelector('a.vam-node-link[href="#vam-node-water"]').click()`);
+      await wait(200);
+      return { lines, panel, afterGhost, afterWater: await evaluate(`document.querySelector('.vam-node.is-selected')?.dataset.nodeId`), hash: await evaluate('location.hash') };
+    });
+    assert.deepEqual(report.lines.paths.sort(), ['vam-relation vam-relation-contradicts', 'vam-relation vam-relation-derives_from', 'vam-relation vam-relation-related', 'vam-relation vam-relation-supports'], 'forged kind, folded end and unknown end draw nothing');
+    assert.equal(report.lines.polygons, 4, 'supports 1, contradicts head and bar 2, derives 1, related 0');
+    assert.equal(report.lines.gaps, 1);
+    assert.deepEqual(report.lines.labels.sort(), ['Contradicts', 'Derives from', 'Related', 'Supports']);
+    assert.equal(report.lines.evil, false);
+    assert.equal(report.lines.pwned, false);
+    assert.equal(report.panel.rows.length, 3, 'water: supports out, contradicts in, derives_from out');
+    assert.ok(report.panel.rows.some(row => row.includes('hostile') && row.includes('<img')), 'the description is shown as text');
+    assert.equal(report.panel.imgs, 0);
+    assert.equal(report.panel.pwned, false);
+    assert.equal(report.afterGhost, 'root', 'a link to an id that is not in the file does nothing');
+    assert.equal(report.afterWater, 'water');
+    assert.equal(report.hash, '', 'the link never changes the address');
+  } finally {
+    try { fs.rmSync(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch (error) { console.warn(`could not remove temp directory: ${error.message}`); }
+  }
+});
+// ---- share-complete P5: file cards ----
+test('sharing viewer attachments: a card offers an opaque download only for a well-formed octet-stream entry; everything else says not included', () => {
+  const made = [];
+  const makeEl = tag => ({ tag, attrs: {}, children: [], className: '', textContent: '', listeners: {}, setAttribute(k, v) { this.attrs[k] = v; }, append(...c) { this.children.push(...c); }, addEventListener(type, fn) { this.listeners[type] = fn; }, click() { made.push({ href: this.href, download: this.download }); } });
+  const blobs = []; const revoked = []; const timers = [];
+  const doc = { createElement: makeEl, defaultView: { atob: value => Buffer.from(value, 'base64').toString('binary'), Blob: class { constructor(parts, init) { blobs.push({ parts, type: init.type }); } }, URL: { createObjectURL: () => 'blob:x', revokeObjectURL: url => revoked.push(url) }, setTimeout: fn => timers.push(fn) } };
+  const ui = { attachmentDownload: 'Download ({0})', attachmentNotIncluded: 'Not included' };
+  const link = (name, text) => ({ textContent: text, getAttribute: () => `#vam-attachment-${name}` });
+  const texts = card => card.children.map(child => child.textContent);
+  const ok = viewerDetail.attachmentCard(doc, link('file-1', 'page.html'), { 'file-1': 'data:application/octet-stream;base64,QUJD' }, ui);
+  assert.deepEqual(texts(ok), ['HTML', 'page.html', 'Download (3 B)']);
+  ok.children[2].listeners.click();
+  assert.equal(blobs[0].type, 'application/octet-stream', '.html is still an opaque Blob');
+  assert.deepEqual(made, [{ href: 'blob:x', download: 'page.html' }]);
+  assert.equal(revoked.length, 0); timers.forEach(fn => fn()); assert.deepEqual(revoked, ['blob:x'], 'the URL is revoked after the click');
+  const notIncluded = ['data:text/html;base64,QUJD', 'data:image/svg+xml;base64,QUJD', 'data:application/octet-stream;base64,@@@', 'data:application/octet-stream;base64,QUJ', 5, undefined];
+  for (const data of notIncluded) assert.deepEqual(texts(viewerDetail.attachmentCard(doc, link('file-1', 'a.svg'), { 'file-1': data }, ui)), ['SVG', 'a.svg', 'Not included']);
+  assert.deepEqual(texts(viewerDetail.attachmentCard(doc, link('nope', 'a.pdf'), { 'file-1': 'data:application/octet-stream;base64,QUJD' }, ui)).slice(2), ['Not included'], 'an unknown name');
+  assert.deepEqual(texts(viewerDetail.attachmentCard(doc, link('__proto__', 'a.pdf'), {}, ui)).slice(2), ['Not included']);
+  assert.deepEqual(texts(viewerDetail.attachmentCard(doc, link('file-1', 'Private/Dir/archive.tar.gz'), {}, ui)).slice(0, 2), ['GZ', 'archive.tar.gz'], 'a path in the text shows its file name only');
+  assert.equal(viewerDetail.formatFileSize(412 * 1024), '412 KB');
+  assert.equal(viewerDetail.formatFileSize(5 * 1024 * 1024), '5.0 MB');
+  for (const lang of ['en', 'zh-TW', 'zh-CN', 'ja', 'ko', 'es']) { const u = text.shareViewerUiFor(lang); assert.match(u.attachmentDownload, /\{0\}/, lang); assert.ok(u.attachmentNotIncluded, lang); }
+  assert.equal(text.shareViewerUiFor('zh-TW').attachmentNotIncluded, '未附上');
+});
+test('sharing video: only a marked link to a real YouTube video becomes a card; a look-alike host or an author link stays a link', () => {
+  const video = load('experiences/sharing/viewer/video.ts');
+  const ui = text.shareViewerUiFor('en');
+  const { doc, root, links } = videoFixture([['https://www.youtube.com/watch?v=dQw4w9WgXcQ', 'vam-video-link'], ['https://youtube.com.evil.com/watch?v=dQw4w9WgXcQ', 'vam-video-link'], ['https://www.youtube.com/watch?v=dQw4w9WgXcQ', ''], ['https://youtu.be/short', 'vam-video-link'], ['https://youtu.be/dQw4w9WgXcQ"onload=1', 'vam-video-link']]);
+  video.upgradeVideoLinks(root, doc, ui);
+  assert.deepEqual(root.kids.map(kid => kid.localName), ['div', 'a', 'a', 'a', 'a'], 'one card, the other four are untouched');
+  assert.equal(links[1].getAttribute('class'), 'vam-video-link', 'a fake host keeps its link');
+  const card = root.kids[0];
+  assert.equal(card.className, 'vam-video-card');
+  assert.equal(card.all().filter(node => node.localName === 'iframe').length, 0, 'no iframe before the click');
+  assert.equal(card.all().filter(node => node.localName === 'iframe' || node.attrs.src).length, 0, 'nothing that could load');
+  const open = card.kids[2];
+  assert.equal(open, links[0]);
+  assert.equal(open.text, ui.videoOpen, 'the original link stays as the fallback');
+  assert.equal(open.getAttribute('href'), 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+  assert.equal(card.kids[1].text, ui.videoNote);
+  const button = card.kids[0].kids[0];
+  assert.equal(button.localName, 'button'); assert.equal(button.getAttribute('type') ?? button.type, 'button');
+  button.handlers.click();
+  const frames = card.all().filter(node => node.localName === 'iframe');
+  assert.equal(frames.length, 1);
+  assert.deepEqual(plain(frames[0].attrs), {
+    src: 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1',
+    allow: 'autoplay; encrypted-media; picture-in-picture', allowfullscreen: '', referrerpolicy: 'strict-origin-when-cross-origin',
+    sandbox: 'allow-scripts allow-same-origin allow-presentation allow-popups', title: 'Cat video'
+  });
+});
+test('sharing video: the player is never in the file; the viewer drops an iframe that arrives in a note and rebuilds the detail (and so the player) for each card', () => {
+  const detail = read('experiences/sharing/viewer/detail.ts');
+  assert.match(detail, /"script, iframe, frame, object, embed, applet, link, meta, base"/);
+  assert.ok(detail.indexOf('upgradeVideoLinks(target, doc, ui)') > detail.indexOf('root.querySelectorAll("script, iframe'), 'the strip runs before the viewer builds its own player');
+  const main = read('experiences/sharing/viewer/main.ts');
+  assert.match(main, /inspector\.replaceChildren\(\);/);
+  assert.match(main, /const detail = make\("div", "vam-sample-detail"\);/, 'each selection builds a new detail');
+  assert.ok(/if \(\/\^\[A-Za-z0-9_-\]\{1,100\}\$\/\.test\(frame\.id\)\) el\.dataset\.frameId = frame\.id;/.test(main), 'frame ids are written only when safe');
+  assert.ok(!bundle.SHARE_VIEWER_JS.includes('youtube-nocookie.com') || bundle.SHARE_VIEWER_JS.includes('vam-video-card'), 'the bundle carries the player builder');
+  for (const forbidden of [/url\(/, /<\/script/i, /<!--/]) { assert.doesNotMatch(bundle.SHARE_VIEWER_JS, forbidden); assert.doesNotMatch(bundle.SHARE_VIEWER_CSS, forbidden); }
+});
+test('sharing video: the file policy allows only the no-cookie player frame, and every language has the card text', () => {
+  const shell = html.renderShareShell(text.shareViewerUiFor('en'));
+  assert.ok(shell.includes(`content="default-src 'none'; img-src data: https:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-src https://www.youtube-nocookie.com https://www.facebook.com https://www.instagram.com"`), 'exact policy');
+  assert.equal((shell.match(/frame-src/g) ?? []).length, 1);
+  for (const lang of ['en', 'zh-TW', 'zh-CN', 'ja', 'ko', 'es']) {
+    const ui = Object.values(text.shareViewerUiExtras([lang]).uiByLanguage)[0];
+    for (const key of ['videoPlay', 'videoNote', 'videoOpen']) assert.ok(typeof ui[key] === 'string' && ui[key].length > 3, `${lang}.${key}`);
+  }
+  assert.equal(text.shareViewerUiFor('zh-TW').videoNote, '播放時才會連到 YouTube（不記錄 cookie 的版本）');
+  assert.equal(text.shareViewerUiFor('zh-TW').videoOpen, '在 YouTube 開啟');
+  assert.equal(text.shareViewerUiFor('zh-TW').videoPlay, '按一下播放 YouTube 影片');
+});
+test('sharing video: opened from a local file (file://), play opens YouTube in a new tab instead of an embed that YouTube refuses (error 153)', () => {
+  const video = load('experiences/sharing/viewer/video.ts');
+  const ui = text.shareViewerUiFor('en');
+  const { doc, root } = videoFixture([['https://www.youtube.com/watch?v=dQw4w9WgXcQ', 'vam-video-link']]);
+  doc.location = { protocol: 'file:' };
+  video.upgradeVideoLinks(root, doc, ui);
+  const card = root.kids[0];
+  const play = card.kids[0].kids[0];
+  assert.equal(play.localName, 'a', 'a real link, so a click never builds an embed');
+  assert.equal(play.getAttribute('href'), 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+  assert.equal(play.getAttribute('target'), '_blank');
+  assert.equal(play.getAttribute('rel'), 'noopener noreferrer');
+  assert.equal(play.handlers.click, undefined);
+  assert.equal(card.all().filter(node => node.localName === 'iframe').length, 0);
+  assert.equal(card.kids[1].text, ui.videoNoteLocal, 'the note says it plays on YouTube in a new tab');
+  for (const lang of ['zh-TW', 'zh-CN', 'en', 'ja', 'ko', 'es']) assert.ok(text.shareViewerUiFor(lang).videoNoteLocal.length > 3, lang);
+});
+test('sharing video: Facebook and Instagram play in the card both from a file and from a web address, with their official embed', () => {
+  const video = load('experiences/sharing/viewer/video.ts');
+  const ui = text.shareViewerUiFor('en');
+  for (const protocol of ['file:', 'http:']) {
+    const { doc, root } = videoFixture([['https://www.instagram.com/reel/DgF28H6PcXh/', 'vam-video-link'], ['https://www.facebook.com/facebook/videos/1128464476453508/', 'vam-video-link']]);
+    doc.location = { protocol };
+    video.upgradeVideoLinks(root, doc, ui);
+    const [ig, fb] = root.kids;
+    for (const [card, site, src, tall] of [[ig, 'Instagram', 'https://www.instagram.com/reel/DgF28H6PcXh/embed', true], [fb, 'Facebook', 'https://www.facebook.com/plugins/video.php?href=https%3A%2F%2Fwww.facebook.com%2Ffacebook%2Fvideos%2F1128464476453508%2F&show_text=false', false]]) {
+      assert.equal(card.className, 'vam-video-card', `${protocol} ${site}`);
+      assert.equal(card.all().filter(node => node.localName === 'iframe').length, 0, 'nothing loads before the click');
+      const button = card.kids[0].kids[0];
+      assert.equal(button.localName, 'button', `${protocol} ${site}: plays in the card`);
+      assert.equal(button.getAttribute('aria-label'), `${ui.videoPlaySite.replace('{0}', site)}: Cat video`);
+      assert.equal(card.kids[1].text, ui.videoNoteSite.replace('{0}', site));
+      assert.equal(card.kids[2].text, ui.videoOpenSite.replace('{0}', site));
+      button.handlers.click();
+      const frames = card.all().filter(node => node.localName === 'iframe');
+      assert.equal(frames.length, 1);
+      assert.equal(frames[0].attrs.src, src);
+      assert.equal(frames[0].attrs.sandbox, 'allow-scripts allow-same-origin allow-presentation allow-popups');
+      assert.equal(frames[0].attrs.referrerpolicy, 'strict-origin-when-cross-origin');
+      assert.equal((frames[0].className ?? '').includes('vam-video-tall'), tall);
+    }
+  }
+  const shell = html.renderShareShell(ui);
+  assert.ok(shell.includes('frame-src https://www.youtube-nocookie.com https://www.facebook.com https://www.instagram.com"'), 'the policy allows exactly the three player hosts');
+  for (const lang of ['en', 'zh-TW', 'zh-CN', 'ja', 'ko', 'es']) for (const key of ['videoPlaySite', 'videoNoteSite', 'videoOpenSite']) assert.match(text.shareViewerUiFor(lang)[key], /\{0\}/, `${lang}.${key}`);
+  assert.equal(text.shareViewerUiFor('zh-TW').videoOpenSite, '在 {0} 開啟');
+});
+for (const [width, height] of [[375, 640], [320, 640], [1280, 800]]) {
+  const phone = width < 700;
+  test(`sharing viewer map page (not a book) at ${width}x${height}: ${phone ? 'one-line bar, heading scrolls with the text, install and license in the outline foot, Close in the bar' : 'wide DOM and behaviour unchanged'} (headless Chrome)`, async t => {
+    const report = await bookPage(t, 'map-phone', ['--translate', 'ja', '--content-language', 'en', '--default-language', 'en'], width, height, async ({ evaluate, click, key, shot, send }) => {
+      const result = { bar: await evaluate(PHONE_BAR) };
+      await shot('1-bar');
+      if (phone) {
+        await click(TOGGLE);
+        result.drawer = await evaluate(PHONE_BAR);
+        result.drawerState = await evaluate(`(() => { const o = document.querySelector('.vam-outline'); const f = document.querySelector('.vam-outline-footer').getBoundingClientRect(); const r = o.getBoundingClientRect(); return { hidden: o.hidden, footerInside: f.top >= r.top - 1 && f.bottom <= r.bottom + 1, install: document.querySelector('.vam-outline-footer .vam-install').getAttribute('href') }; })()`);
+        await shot('2-drawer');
+        await key('Escape');
+      }
+      await click('[data-node-id="heat"]');
+      await new Promise(resolve => setTimeout(resolve, 300));
+      result.open = await evaluate(PHONE_NOTE);
+      await shot('3-note-top');
+      result.scrolled = [];
+      for (const y of [260, 700]) {
+        await evaluate(`document.querySelector('.vam-inspector').scrollTop = ${y}`);
+        result.scrolled.push(await evaluate(PHONE_NOTE));
+        if (y === 700) await shot('4-note-scrolled');
+      }
+      if (phone) {
+        await evaluate(`document.querySelector('.vam-inspector').scrollTop = 0`);
+        await click('.vam-bar-close');
+        result.closed = await evaluate(`({ hidden: document.querySelector('.vam-inspector').hidden, barClose: document.querySelector('.vam-bar-close').hidden, focusIsCard: document.activeElement === document.querySelector('[data-node-id="heat"]') })`);
+        // The wide DOM comes back when the window grows (rotation): no leftovers of the phone bar.
+        await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+        await new Promise(resolve => setTimeout(resolve, 400));
+        result.grown = await evaluate(PHONE_BAR);
+      }
+      return result;
+    });
+    if (!report) return;
+    const check = (bar, where) => {
+      assert.ok(bar.pageOverflow <= 0, `no sideways scroll ${where}: ${bar.pageOverflow}`);
+      if (phone) {
+        assert.ok(bar.barHeight <= 56, `the fixed top area is one row of at most 56px ${where}: ${bar.barHeight}`);
+        assert.equal(bar.oneRow, true, `every bar item sits inside the one row ${where}: ${bar.items}`);
+        assert.deepEqual(bar.small, [], `controls are at least 44x44 ${where}`);
+        assert.deepEqual(bar.sticky, [], `nothing is sticky ${where}`);
+        assert.equal(bar.sharedInToolbar, false);
+        assert.equal(bar.installInActions, false);
+        assert.deepEqual(bar.footer, ['vam-shared', 'vam-made-with', 'vam-install', 'vam-license-notice'], `the foot holds read-only, install and license ${where}`);
+        assert.equal(bar.licenseIn, 'footer');
+        assert.equal(bar.licensePosition, 'static', 'the license no longer floats over the page');
+      }
+    };
+    if (phone) {
+      check(report.bar, 'at first');
+      assert.deepEqual(report.bar.barClose, { hidden: true, display: 'none' }, 'Close is only in the bar while a topic is open');
+      assert.ok(report.bar.items.includes('vam-language'), 'the language select stays in the bar');
+      assert.equal(report.bar.installVisible, false, 'install is not in the shut drawer');
+      assert.equal(report.drawerState.hidden, false);
+      assert.equal(report.drawerState.footerInside, true, 'the foot is inside the drawer');
+      assert.match(report.drawerState.install, /^https:/);
+      assert.equal(report.drawer.installVisible, true);
+      assert.deepEqual(report.drawer.small, [], 'drawer controls are at least 44x44');
+      assert.equal(report.drawer.pageOverflow <= 0, true);
+      assert.equal(report.open.hidden, false);
+      assert.equal(report.open.barClose, false, 'Close shows in the bar');
+      assert.equal(report.open.headingButton, 'none', 'the panel heading has no Close of its own on a phone');
+      assert.equal(report.open.headingPosition, 'static', 'the heading is not sticky');
+      assert.ok(report.open.imgs > 0, 'the heat note has a picture to cover');
+      for (const state of [report.open, ...report.scrolled]) {
+        assert.ok(state.bar <= 56);
+        assert.ok(state.panelTop >= state.toolbarBottom - 1, `the panel starts below the bar: ${state.panelTop} / ${state.toolbarBottom}`);
+        assert.deepEqual(state.covered, [], `no text or picture is covered at scroll ${state.scrollTop}`);
+        assert.ok(state.pageOverflow <= 0 && state.panelOverflow <= 0, `no sideways scroll at scroll ${state.scrollTop}: ${state.pageOverflow}/${state.panelOverflow}`);
+      }
+      assert.ok(report.scrolled[1].scrollTop > 0 && report.scrolled[1].headingBottom < report.scrolled[1].panelTop, 'the heading scrolled away with the text');
+      assert.equal(report.closed.hidden, true, 'Close shuts the panel');
+      assert.equal(report.closed.barClose, true, 'Close hides itself again');
+      assert.equal(report.closed.focusIsCard, true, 'focus goes back to the card');
+      assert.deepEqual([report.grown.footer, report.grown.barClose, report.grown.sharedInToolbar, report.grown.installInActions, report.grown.licensePosition], [null, null, true, true, 'fixed'], 'growing past the breakpoint puts everything back where the wide page has it');
+    } else {
+      assert.equal(report.bar.sharedInToolbar, true);
+      assert.equal(report.bar.installInActions, true);
+      assert.equal(report.bar.footer, null);
+      assert.equal(report.bar.barClose, null, 'no phone Close on a wide page');
+      assert.equal(report.bar.licensePosition, 'fixed', 'the license stays in its corner');
+      assert.equal(report.open.headingButton, 'flex', 'the heading Close stays (a flex item of the heading row)');
+    }
+  });
+}

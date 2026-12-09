@@ -336,6 +336,8 @@ import {
   type MapChatComparison
 } from "../../core/map-chat-comparison";
 import { ChoiceModal } from "../../ui/modals/choice-modal";
+import { MapFile, type MapFileHost } from "./session/map-file";
+import { type Action, MapSession } from "./session/map-session";
 import { MapSwitcherModal } from "../../ui/modals/map-switcher-modal";
 import { KeyboardShortcutsModal, shortcutLabel } from "../../ui/modals/keyboard-shortcuts-modal";
 import {
@@ -973,11 +975,6 @@ const PROOF_UNDO_FIELDS: (keyof Note)[] = [
   "previewAutoHash",
   "alignedTo"
 ];
-interface Action {
-  undo: (scope?: Repository) => Promise<void>;
-  redo: (scope?: Repository) => Promise<void>;
-  label?: string;
-}
 /** Message of any thrown value, without relying on instanceof Error (errors may cross realms). */
 const EDITABLE_SELECTOR = ["input", "textarea", "select", "[contenteditable]:not([contenteditable=false])"].join(",");
 /** Elements that own their own click: a canvas-level pointer capture must never start from inside one. */
@@ -1640,7 +1637,40 @@ function structureStaleKind(
 const applyingTreeProposals = new Set<TreeProposal>();
 
 export class VisualAgentMapView extends ItemView {
-  private map: MapDocument | null = null;
+  private sessionState?: MapSession;
+  /** The open map's file, document, notes and undo history (session/map-session.ts); the accessors keep the view's reads. */
+  private get session(): MapSession {
+    return (this.sessionState ??= new MapSession());
+  }
+  private get map(): MapDocument | null {
+    return this.session.map;
+  }
+  private set map(value: MapDocument | null) {
+    this.session.map = value;
+  }
+  private get path(): string {
+    return this.session.path;
+  }
+  private set path(value: string) {
+    this.session.path = value;
+  }
+  private get notes(): Map<string, Note> {
+    return this.session.notes;
+  }
+  private set notes(value: Map<string, Note>) {
+    this.session.notes = value;
+  }
+  private get history(): History<Action> {
+    return this.session.history;
+  }
+  private set history(value: History<Action>) {
+    this.session.history = value;
+  }
+  private mapFileState?: MapFile;
+  /** Rename, delete and restore of the open map's file (session/map-file.ts). */
+  private get mapFile(): MapFile {
+    return (this.mapFileState ??= new MapFile(this.mapFileHost()));
+  }
   /** Prerequisite links the last merge or merge-style removal dropped because they would have closed a cycle (read by the notice that reports it). */
   private lastDroppedCycles = 0;
   /** Relations the last merge dropped because the merged topic already had one with the same other topic (one relation per pair, decision 37). */
@@ -1653,8 +1683,6 @@ export class VisualAgentMapView extends ItemView {
   droppedCyclesOfLastMerge(): number {
     return this.lastDroppedCycles;
   }
-  private path = "";
-  private notes = new Map<string, Note>();
   /** The selection rules and state (selected topic, ticked topics, multi-select mode, selected relation line, tab stop). */
   private selection = new TopicSelection();
   /** Cards named by the open structure review; marked with a class, cleared when the review closes. */
@@ -1667,7 +1695,6 @@ export class VisualAgentMapView extends ItemView {
     `vam-map-sources-panel-${++mapSourcesPanelSeq}`,
     this.mapSourcesControlPorts()
   );
-  private history = new History<Action>();
   /** The AI chat window. It lives on the view, so a repaint keeps its messages, draft and chips. */
   private chat: MapChatPanel | null = null;
   /** The map the conversation belongs to; opening another map starts a new conversation. */
@@ -1985,13 +2012,10 @@ export class VisualAgentMapView extends ItemView {
   private chatHeroFocusedFor: string | null = null;
   /** The note the user last had open beside the map; dropped text is assumed to come from it. */
   private lastMarkdownPath: string | null = null;
-  private deletedMap: {
-    path: string;
-    content: string;
-    map: MapDocument;
-    deleted: boolean;
-    deleteAction?: Action;
-  } | null = null;
+  /** The deleted map kept for undo (owned by the map file; read by the trash notice and tests). */
+  get deletedMap() {
+    return this.mapFile.deleted;
+  }
   /** A merge dialog is open or its write is queued; a second Merge press (or the Enter that confirmed) is ignored. */
   private mergeOpen = false;
   private mergeDrafts = new MergeDrafts({
@@ -4848,7 +4872,7 @@ export class VisualAgentMapView extends ItemView {
       const note = read[index];
       if (note) loaded.set(node.id, note);
     });
-    this.notes = loaded;
+    this.session.useNotes(loaded);
     this.takeAlignBaseline(map);
     this.mapSourcesControl?.loadForMap(sources);
     this.livingValidity.clear();
@@ -4970,8 +4994,7 @@ export class VisualAgentMapView extends ItemView {
       this.dropCanvasInteractionModes();
       this.hiddenAnchors.clear();
     }
-    this.path = path;
-    this.map = map;
+    this.session.open(path, map);
     this.selection.exitMultiSelect("openMap");
     this.history.clear();
     this.restoreCrossProxies();
@@ -4979,7 +5002,7 @@ export class VisualAgentMapView extends ItemView {
     let load: NoteLoadState | null = null;
     if (progressive) {
       // Nothing of the map before this one may show or be used while this one is read.
-      this.notes = new Map();
+      this.session.useNotes(new Map());
       this.mapSourcesControl?.reset();
       const state: NoteLoadState = {
         epoch: openEpoch,
@@ -7552,7 +7575,7 @@ export class VisualAgentMapView extends ItemView {
         if (file.path === path) {
           const map = await this.plugin.repo.readMap(path);
           if (!isCurrent()) return;
-          this.map = map;
+          this.session.adopt(map);
           this.history.clear();
           await this.plugin.rebuildDerivedData();
         }
@@ -7573,7 +7596,7 @@ export class VisualAgentMapView extends ItemView {
     if (!next && ![...moved.values()].includes(this.path)) return;
     if (next && next !== this.path) {
       this.followTaskPaths(next);
-      this.path = next;
+      this.session.moveTo(next);
     }
     this.followedFrom = null;
     this.history.clear();
@@ -7587,7 +7610,7 @@ export class VisualAgentMapView extends ItemView {
     if (this.path !== oldPath || newPath === oldPath) return;
     this.followedFrom ??= oldPath;
     this.followTaskPaths(newPath);
-    this.path = newPath;
+    this.session.moveTo(newPath);
   }
   /**
    * A batch of rename events (perf ticket 10), in event order: the open map's note paths follow every move in memory;
@@ -7607,8 +7630,7 @@ export class VisualAgentMapView extends ItemView {
   deleted(file: TFile): void {
     if (file.path === this.path) {
       this.dropMapBackground();
-      this.map = null;
-      this.path = "";
+      this.session.close();
       this.dropBookReviewSession();
       this.dropBookOwnerLength();
       if (this.deletedMap?.path !== file.path) this.history.clear();
@@ -8448,7 +8470,9 @@ export class VisualAgentMapView extends ItemView {
     // A cross-map cut refuses to touch this map while its conflict window is still open.
     this.conflictOpen = true;
     try {
-      this.map = await new Promise<MapDocument>(resolve => new MapConflictModal(this.app, local, disk, resolve).open());
+      this.session.adopt(
+        await new Promise<MapDocument>(resolve => new MapConflictModal(this.app, local, disk, resolve).open())
+      );
     } finally {
       this.conflictOpen = false;
     }
@@ -15190,7 +15214,7 @@ export class VisualAgentMapView extends ItemView {
   private adoptSavedMap(saved: MapDocument): void {
     const next = clone(saved);
     if (!this.map) {
-      this.map = next;
+      this.session.adopt(next);
       return;
     }
     const viewport = this.map.viewport;
@@ -15600,8 +15624,7 @@ export class VisualAgentMapView extends ItemView {
     }
     if (!(this.app.vault.getAbstractFileByPath(this.path) instanceof TFile)) {
       this.dropMapBackground();
-      this.map = null;
-      this.path = "";
+      this.session.close();
       this.dropBookReviewSession();
       this.history.clear();
       this.render();
@@ -15613,7 +15636,7 @@ export class VisualAgentMapView extends ItemView {
     const structureChanged = drawnMapKey(disk) !== drawnMapKey(map);
     if (structureChanged) {
       disk.viewport = map.viewport;
-      this.map = disk;
+      this.session.adopt(disk);
       this.history.clear();
       this.restoreCrossProxies();
     } else if (JSON.stringify(disk.bookPipeline) !== JSON.stringify(map.bookPipeline)) {
@@ -15975,140 +15998,50 @@ export class VisualAgentMapView extends ItemView {
       .then(() => (copy ? this.plugin.openMapInNewTab(copy) : undefined))
       .catch(error => errorNotice(error));
   }
-  /** Renames the open map (Map.md title and folder) as one undo step; shared by the dialog, the title field and the chat. */
-  private async renameMapTo(title: string): Promise<void> {
-    if (!this.map) return;
-    if (!isManagedMapPath(this.plugin.settings, this.path)) {
-      new Notice(t("ui.legacy_map_view_only"));
-      return;
-    }
-    const before = clone(this.map),
-      beforeRoot = this.plugin.repo.topicRoot(this.path);
-    const nextPath = await this.plugin.repo.renameTopic(this.path, title);
-    if (this.path !== nextPath) {
-      this.followTaskPaths(nextPath);
-      this.path = nextPath;
-    }
-    this.followedFrom = null;
-    this.map = await this.plugin.repo.readMap(this.path);
-    const after = clone(this.map),
-      afterRoot = this.plugin.repo.topicRoot(this.path);
-    const restore = async (map: MapDocument, root: string, scope?: Repository): Promise<void> => {
-      const repo = scope ?? this.plugin.repo;
-      const nextPath = await repo.renameTopic(this.path, map.title, root);
-      if (this.path !== nextPath) {
-        this.followTaskPaths(nextPath);
-        this.path = nextPath;
-      }
-      this.followedFrom = null;
-      this.map = clone(map);
-      // One branch shown alone is view-only: Map.md keeps the camera from before the focus.
-      const written = this.branchFocus ? { ...this.map, viewport: { ...this.branchFocus.viewport } } : this.map;
-      await repo.saveMap(this.path, written);
-      await this.plugin.rebuildDerivedData(undefined, repo);
-      this.render();
-    };
-    this.history.push({
-      undo: scope => restore(before, beforeRoot, scope),
-      redo: scope => restore(after, afterRoot, scope)
-    });
-    this.render();
-    this.app.workspace.requestSaveLayout();
+  private renameMapTo(title: string): Promise<void> {
+    return this.mapFile.rename(title);
   }
   private deleteCurrentMap(): void {
-    if (!this.map) return;
-    new ChoiceModal(
-      this.app,
-      t("ui.delete_mind_map"),
-      t("ui.move_only_the_map_file_to_the_vault_trash_keep_all_notes_you"),
-      [
-        {
-          label: t("ui.delete_0", this.map.title),
-          description: t("ui.topic_notes_will_be_kept"),
-          buttonLabel: t("ui.move_to_trash"),
-          warning: true,
-          action: () =>
-            this.enqueue(async () => {
-              if (!this.map) return;
-              if (this.viewportTimer !== null) await this.flushPendingViewport();
-              const path = this.path,
-                file = this.plugin.repo.file(path),
-                content = await this.app.vault.read(file),
-                map = clone(this.map);
-              this.deletedMap = { path, content, map, deleted: true };
-              try {
-                await this.app.fileManager.trashFile(file);
-              } catch (error) {
-                this.deletedMap = null;
-                throw error;
-              }
-              this.dropMapBackground();
-              this.map = null;
-              this.path = "";
-              this.dropBookReviewSession();
-              await this.plugin.rebuildDerivedData();
-              const deleteAction: Action = {
-                label: t("ui.delete_mind_map"),
-                undo: async () => {
-                  await this.restoreDeletedMap();
-                },
-                redo: async () => {
-                  await this.deleteRestoredMap();
-                }
-              };
-              this.deletedMap.deleteAction = deleteAction;
-              this.history.push(deleteAction);
-              this.render();
-            })
+    this.mapFile.confirmDelete();
+  }
+  /** Also called by tests that undo a delete step by step. */
+  restoreDeletedMap(): Promise<void> {
+    return this.mapFile.restore();
+  }
+  private restoreDeletedMapFromUi(): Promise<void> {
+    return this.mapFile.restoreFromUi();
+  }
+  private mapFileHost(): MapFileHost {
+    return {
+      app: this.app,
+      plugin: this.plugin,
+      session: this.session,
+      settlePath: next => {
+        if (this.path !== next) {
+          this.followTaskPaths(next);
+          this.session.moveTo(next);
         }
-      ]
-    ).open();
-  }
-  private async restoreDeletedMap(): Promise<void> {
-    const deleted = this.deletedMap;
-    if (!deleted?.deleted) return;
-    if (this.app.vault.getAbstractFileByPath(deleted.path)) throw new Error(t("ui.restore_path_occupied"));
-    await this.app.vault.create(deleted.path, deleted.content);
-    deleted.deleted = false;
-    this.path = deleted.path;
-    this.map = clone(deleted.map);
-    await this.plugin.rebuildDerivedData();
-    await this.hydrate();
-    this.render();
-    // The restore button that had focus is gone: the selected or first card (else the canvas) takes it.
-    this.restoreMapFocus(this.lastMapFocus, this.firstCardId());
-  }
-  private async deleteRestoredMap(): Promise<void> {
-    const deleted = this.deletedMap;
-    if (!deleted || deleted.deleted) return;
-    const file = this.app.vault.getAbstractFileByPath(deleted.path);
-    if (!(file instanceof TFile) || (await this.app.vault.read(file)) !== deleted.content)
-      throw new Error(t("ui.the_topic_changed_the_synthesis_draft_was_not_saved"));
-    await this.app.fileManager.trashFile(file);
-    deleted.deleted = true;
-    this.dropMapBackground();
-    this.path = "";
-    this.map = null;
-    this.dropBookReviewSession();
-    await this.plugin.rebuildDerivedData();
-    this.render();
-    this.restoreMapFocus(this.lastMapFocus);
-  }
-  private async restoreDeletedMapFromUi(): Promise<void> {
-    if (this.viewportTimer !== null) await this.flushPendingViewport();
-    if (this.history.undoEntry === this.deletedMap?.deleteAction) {
-      await this.travel(false);
-      this.restoreMapFocus(this.lastMapFocus, this.firstCardId());
-    } else {
-      await this.restoreDeletedMap();
-      this.history.clear();
-      this.history.push({
-        label: t("ui.restore_deleted_map"),
-        undo: () => this.deleteRestoredMap(),
-        redo: () => this.restoreDeletedMap()
-      });
-      this.updateHistoryButtons();
-    }
+        this.followedFrom = null;
+      },
+      // One branch shown alone is view-only: Map.md keeps the camera from before the focus.
+      savedForm: map => (this.branchFocus ? { ...map, viewport: { ...this.branchFocus.viewport } } : map),
+      dropOpenMap: () => {
+        this.dropMapBackground();
+        this.session.close();
+        this.dropBookReviewSession();
+      },
+      enqueue: work => this.enqueue(work),
+      flushViewport: async () => {
+        if (this.viewportTimer !== null) await this.flushPendingViewport();
+      },
+      hydrate: async () => {
+        await this.hydrate();
+      },
+      render: () => this.render(),
+      refocus: firstCard => this.restoreMapFocus(this.lastMapFocus, firstCard ? this.firstCardId() : undefined),
+      undoOne: () => this.travel(false),
+      updateHistoryButtons: () => this.updateHistoryButtons()
+    };
   }
   private async openOrganizer(): Promise<void> {
     if (!this.map) return;
@@ -27985,7 +27918,7 @@ export class VisualAgentMapView extends ItemView {
         await this.plugin.rebuildDerivedData();
       } else {
         this.plugin.topicRuns.clearSelection(this);
-        this.map = disk;
+        this.session.adopt(disk);
         Object.assign(
           integrated,
           disk.nodes.find(node => node.id === integrated.id)

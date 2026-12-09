@@ -30,7 +30,8 @@ export class MapSearchResultCache {
       memo.signature === signature &&
       memo.notes.length === loadedNotes.length &&
       memo.notes.every((note, index) => note === loadedNotes[index])
-    ) return memo.result;
+    )
+      return memo.result;
 
     const result = searchMap(
       map.nodes,

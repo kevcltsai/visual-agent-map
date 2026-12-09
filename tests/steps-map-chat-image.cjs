@@ -40,7 +40,7 @@ test('schema and kinds carry add_anchor and link_anchor with the new required fi
   assert.equal(item.properties.y.type, 'number');
   assert.equal(item.properties.imageId.type, 'string');
   assert.ok(item.properties.kind.enum.includes('add_anchor'));
-  assert.equal(mapChatStep.version, 46);
+  assert.equal(mapChatStep.version, 47);
 });
 test('add_anchor and link_anchor are parsed with clamped coordinates, a cleaned one-line note and anchor refs', () => {
   const result = parse(reply(
@@ -285,8 +285,10 @@ test('image root (replaces P6 A14, an intended contract change): both prompts as
   const fs = require('node:fs');
   const path = require('node:path');
   const dir = path.join(__dirname, '..', 'core', 'steps', 'map-chat');
-  const zh = fs.readFileSync(path.join(dir, 'prompt.zh.md'), 'utf8');
-  const en = fs.readFileSync(path.join(dir, 'prompt.en.md'), 'utf8');
+  // The picture section is its own file (sent when the context has selectedImage); read it with the rest of the prompt.
+  const read = lang => ['prompt', 'selected-image'].map(name => fs.readFileSync(path.join(dir, `${name}.${lang}.md`), 'utf8')).join('\n');
+  const zh = read('zh');
+  const en = read('en');
   assert.equal(zh.includes('為圖上每個部位各建一個頂層議題'), false);
   assert.equal(zh.includes('不要另建代表整張圖的議題'), false);
   assert.equal(en.includes('add_child one top-level card (parentId empty, with a ref) for each part'), false);
@@ -326,7 +328,7 @@ test('P6: MAP_CHAT_SCHEMA still has add_child parentId as a string and the same 
   const item = MAP_CHAT_SCHEMA.properties.actions.items;
   assert.equal(item.properties.parentId.type, 'string');
   assert.ok(item.required.includes('parentId'));
-  assert.equal(mapChatStep.version, 46);
+  assert.equal(mapChatStep.version, 47);
 });
 
 // ---- place_image (canvas-image-anchors P1) ----

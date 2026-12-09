@@ -247,6 +247,20 @@ test('context text is data: markdown with prompt-like text stays inside the JSON
   assert.ok(/[\u4e00-\u9fff]/.test(mapChatStep.render({ ...request(), language: 'zh-TW' })));
   assert.ok(!/[\u4e00-\u9fff]/.test(mapChatStep.render(request())));
 });
+test('the picture and book-plan sections are sent only with their context field, word for word and in their old place', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const section = (name, lang) => fs.readFileSync(path.join(__dirname, '..', 'core', 'steps', 'map-chat', `${name}.${lang}.md`), 'utf8').trim();
+  for (const [language, lang] of [['en', 'en'], ['zh-TW', 'zh']]) {
+    const plain = mapChatStep.render({ ...request(), language });
+    const image = section('selected-image', lang), plan = section('book-plan', lang);
+    assert.ok(!plain.includes(image) && !plain.includes(plan), `${language}: neither without its field`);
+    const withBoth = mapChatStep.render({ ...request({ context: { ...context(), selectedImage: { id: 'g1' }, bookPlan: { runId: 'r' } } }), language });
+    assert.ok(withBoth.includes(`\n\n${image}\n\n`), `${language}: picture section as its own paragraph`);
+    assert.ok(withBoth.includes(`\n\n${plan}\n\n`), `${language}: book-plan section as its own paragraph`);
+    assert.ok(withBoth.indexOf(plan) < withBoth.indexOf(language === 'en' ? 'Context (JSON):' : 'Context（JSON）：'), `${language}: book plan before the context`);
+    assert.equal(withBoth.length - plain.length, image.length + plan.length + 4, `${language}: nothing else changes`);
+  }
+});
 test('step policy refuses an empty message and an over-budget context', () => {
   const { prepareStep } = load('core/step-runner.ts');
   assert.throws(() => prepareStep(mapChatStep, request({ message: '  ' })), error => error.code === 'empty');
@@ -561,7 +575,7 @@ test('C1: the prompt forbids counts in "reply" and keeps the one-sentence rule w
   assert.match(mapChatStep.render(request({ language: 'zh-TW' })), /只用一句話說明將要做什麼/);
 });
 test('C1: the style is not part of the action schema, and the step version is 22 (version 22: auditing the whole map researches its main cards, not only the root, and no requested item is announced as skipped; version 21: a batch whose notes are not in the context selects the cards instead of asking the user to, and a title plus a list is one root card with the items as children; version 20: find_images takes several targets and the picture is put in automatically; version 16 added the image anchor actions; the prompt lost the detailed and redo texts, gained the no-count rule, the topic-type and relation text and the change-kind text and the reply-undo text, and the add and remove relation text (chat 06) and the sibling order text (chat 07) and the appearance text (chat 08) and the reorder_topics text (persona 23), and the hypothesis leaning text (leaning, strength none); D-2026-10-231: mode replaces depth)', () => {
-  assert.equal(mapChatStep.version, 46);
+  assert.equal(mapChatStep.version, 47);
   assert.equal(JSON.stringify(MAP_CHAT_SCHEMA).includes('style'), false);
 });
 
@@ -1888,7 +1902,7 @@ test('hypothesis-leaning: S21 both prompts explain leaning (three values) and st
   assert.match(zh, /只走一層/); assert.match(zh, /絕不用標題表達議題類型/);
 });
 test('hypothesis-leaning: S21 the step version is 22 (it was 15 before the image anchors), and a step-13 or step-14 reply without a leaning key still parses', () => {
-  assert.equal(mapChatStep.version, 46);
+  assert.equal(mapChatStep.version, 47);
   const old = item('set_topic_kind', { nodeIds: ['a'], topicKind: 'hypothesis', strength: 'weak' }); delete old.leaning;
   const oldAdd = item('add_child', { parentId: 'a', title: 'Old', topicKind: 'hypothesis' }); delete oldAdd.leaning;
   assert.deepEqual(parse(reply(old, oldAdd)).actions, [
@@ -2221,10 +2235,12 @@ test('book plan: context serialises bookPlan and its note only when given, and k
   assert.equal(JSON.parse(context({ bookPlan: bookPlan({ cards: [], tooLarge: true }) }).json).bookPlan.tooLarge, true);
 });
 test('book plan prompt: no card ids in the reply, and briefs that no longer fit are changed in the same reply without asking', () => {
-  const en = mapChatStep.render(request({ language: 'en' }));
+  // The book-plan section is sent while a plan is under review (context.bookPlan).
+  const planned = { context: context({ bookPlan: bookPlan() }) };
+  const en = mapChatStep.render(request({ language: 'en', ...planned }));
   assert.match(en, /Never show card ids \(such as "b-ch2"\) in "reply"/);
   assert.match(en, /do not ask first: list the changes to those cards as edit_book_plan in the same reply/);
-  const zh = mapChatStep.render(request({ language: 'zh-TW' }));
+  const zh = mapChatStep.render(request({ language: 'zh-TW', ...planned }));
   assert.match(zh, /「reply」裡不要出現卡片 id（例如「b-ch2」）/);
   assert.match(zh, /不要先問要不要改：同一次回覆就用 edit_book_plan/);
 });
@@ -2358,7 +2374,7 @@ test('book plan: an action whose cards are all dropped is dropped', () => {
 test('book plan: the schema lists changes and the prompts say the plan is untrusted', () => {
   assert.ok(MAP_CHAT_ACTION_KINDS.includes('edit_book_plan'));
   assert.ok(MAP_CHAT_SCHEMA.properties.actions.items.required.includes('changes'));
-  const prompt = mapChatStep.render(request());
+  const prompt = mapChatStep.render(request({ context: context({ bookPlan: bookPlan() }) }));
   assert.match(prompt.user ?? prompt, /edit_book_plan/);
 });
 test('book plan: edit_book_plan, edit_book_structure and edit_book_thread are always a plan (also under autoApply) and cost no call', () => {

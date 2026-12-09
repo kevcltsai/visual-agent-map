@@ -39,6 +39,11 @@ import languageZh from "./language.zh.md";
 import steerTemplate from "./steer.en.md";
 import templateEn from "./prompt.en.md";
 import templateZh from "./prompt.zh.md";
+// Sections that only matter when the context has their field: sent only then (the rest of the prompt is unchanged).
+import selectedImageEn from "./selected-image.en.md";
+import selectedImageZh from "./selected-image.zh.md";
+import bookPlanEn from "./book-plan.en.md";
+import bookPlanZh from "./book-plan.zh.md";
 import hiddenAiCardsEn from "./ai-cards-hidden.en.md";
 import hiddenAiCardsZh from "./ai-cards-hidden.zh.md";
 import conciseEn from "./style.concise.en.md";
@@ -1458,7 +1463,7 @@ function bookLengthRule(length: MapChatBookLength | undefined, zh: boolean): str
 /** One conversation turn: the user's message plus the context the panel gathered. The reply is JSON; actions are applied by the view. */
 export const mapChatStep: StepDefinition<MapChatRequest, MapChatResult> = {
   id: "map-chat",
-  version: 46,
+  version: 47,
   render: request => {
     const language = request.contentLanguage ?? request.language;
     const zh = instructionLanguageOf(language) === "zh";
@@ -1468,6 +1473,9 @@ export const mapChatStep: StepDefinition<MapChatRequest, MapChatResult> = {
       : template;
     return renderTemplate(offered, {
       styleInstruction: zh ? conciseZh : conciseEn,
+      // The template keeps the blank line that followed each section, so a turn that has the field gets the same bytes as before.
+      selectedImageRule: request.context.selectedImage ? `${(zh ? selectedImageZh : selectedImageEn).trim()}\n\n` : "",
+      bookPlanRule: request.context.bookPlan ? `${(zh ? bookPlanZh : bookPlanEn).trim()}\n\n` : "",
       finalQuestionRule: request.context.hasFinalQuestion
         ? zh
           ? finalQuestionZh

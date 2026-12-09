@@ -336,7 +336,7 @@ import {
   type MapChatComparison
 } from "../../core/map-chat-comparison";
 import { ChoiceModal } from "../../ui/modals/choice-modal";
-import { MapFile, type MapFileHost } from "./session/map-file";
+import { type DeletedMap, MapFile, type MapFileHost } from "./session/map-file";
 import { type Action, MapSession } from "./session/map-session";
 import { MapSwitcherModal } from "../../ui/modals/map-switcher-modal";
 import { KeyboardShortcutsModal, shortcutLabel } from "../../ui/modals/keyboard-shortcuts-modal";
@@ -2013,8 +2013,11 @@ export class VisualAgentMapView extends ItemView {
   /** The note the user last had open beside the map; dropped text is assumed to come from it. */
   private lastMarkdownPath: string | null = null;
   /** The deleted map kept for undo (owned by the map file; read by the trash notice and tests). */
-  get deletedMap() {
+  get deletedMap(): DeletedMap | null {
     return this.mapFile.deleted;
+  }
+  set deletedMap(value: DeletedMap | null) {
+    this.mapFile.deleted = value;
   }
   /** A merge dialog is open or its write is queued; a second Merge press (or the Enter that confirmed) is ignored. */
   private mergeOpen = false;

@@ -86,3 +86,53 @@ test('map card-note rewrites go through the repository vault, so the write-recov
   }
   assert.match(fs.readFileSync(path.join(root, 'main.ts'), 'utf8'), /applyMathRepair\(this\.repo\.app\.vault,/);
 });
+
+test('map document mutation helpers preserve concurrent edits and isolate AIM compatibility fields', () => {
+  const { applyStagedDelta, applyCardSize, withoutAimFields } = load('experiences/visual-map/map-document-mutations.ts');
+  const makeMap = nodes => ({
+    version: 1,
+    id: 'map',
+    title: 'Map',
+    nodes,
+    viewport: { x: 0, y: 0, zoom: 1 }
+  });
+
+  const base = makeMap([{ id: 'a', title: 'Before', x: 0, y: 0 }]);
+  const target = makeMap([
+    { id: 'a', title: 'Before', x: 50, y: 0 },
+    { id: 'other', title: 'Unrelated', x: 1, y: 2 }
+  ]);
+  const final = makeMap([
+    { id: 'a', title: 'After', x: 10, y: 0 },
+    { id: 'new', title: 'New child', parentId: 'a', x: 20, y: 20 }
+  ]);
+
+  applyStagedDelta(target, base, final);
+  assert.equal(target.nodes[0].title, 'After');
+  assert.equal(target.nodes[0].x, 50, 'a concurrent layout move must be preserved');
+  assert.equal(target.nodes[1].title, 'Unrelated');
+  assert.equal(target.nodes[2].id, 'new');
+
+  const conflict = makeMap([{ id: 'a', title: 'Concurrent edit', x: 0, y: 0 }]);
+  assert.throws(() => applyStagedDelta(conflict, base, final), /changed-target/);
+
+  const sized = { id: 'sized', width: 420, height: 260 };
+  applyCardSize(sized, { width: undefined, height: undefined });
+  assert.equal(Object.hasOwn(sized, 'width'), false);
+  assert.equal(Object.hasOwn(sized, 'height'), false);
+
+  const legacy = {
+    id: 'legacy',
+    title: 'Legacy',
+    aimKind: 'claim',
+    aimQuestion: 'Question',
+    aimConvergesFromNodeIds: ['a'],
+    aimDismissedQuestionRequestIds: ['request']
+  };
+  const clean = withoutAimFields(legacy);
+  assert.equal(clean.title, 'Legacy');
+  for (const key of ['aimKind', 'aimQuestion', 'aimConvergesFromNodeIds', 'aimDismissedQuestionRequestIds']) {
+    assert.equal(Object.hasOwn(clean, key), false);
+    assert.equal(Object.hasOwn(legacy, key), true, 'the source card must not be mutated');
+  }
+});

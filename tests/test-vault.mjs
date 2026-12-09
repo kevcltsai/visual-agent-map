@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import vm from 'node:vm';
-import { canonicalVault, restorePreviousInstall, prepareTestVault, updateCurrentTestVault, verifyTestVault, sameRepoCleanCandidate, assertContainsOriginMain, root, main, sourceFingerprint, assertSourceUnchanged, prepareObsidianProfile, ensureSessionProfile, selectObsidianRuntime, sessionVault, sessionVaultPrefix, ownerVaultPath, focusAction, whichInstalled, runHarnessCli, greenInstallRun, prepareSessionCandidate, assertSessionOwner, withSessionLock, sessionDisableExpression, reloadSessionVault, reloadPluginExpression, reloadRunningPlugin, ensureTestApp, testAppBundleId, launchArgs } from '../scripts/test-harness.mjs';
+import { canonicalVault, restorePreviousInstall, prepareTestVault, updateCurrentTestVault, verifyTestVault, sameRepoCleanCandidate, assertContainsOriginMain, root, main, sourceFingerprint, assertSourceUnchanged, prepareObsidianProfile, ensureSessionProfile, selectObsidianRuntime, sessionVault, sessionVaultPrefix, ownerVaultPath, focusAction, whichInstalled, runHarnessCli, greenInstallRun, prepareSessionCandidate, verificationSatisfies, assertSessionOwner, withSessionLock, sessionDisableExpression, reloadSessionVault, reloadPluginExpression, reloadRunningPlugin, ensureTestApp, testAppBundleId, launchArgs } from '../scripts/test-harness.mjs';
 import { fetchDepsTable, refreshDepsTable } from '../scripts/test-affected.mjs';
 import { typecheckArgs } from '../scripts/build-product.mjs';
 import { viewerCacheEnabled, viewerInputs, viewerCacheKey, viewerCacheHit, readViewerCache, saveViewerCache } from '../scripts/viewer-cache.mjs';
@@ -724,6 +724,8 @@ test('development telemetry stores only allowlisted fields and evidence matches 
   assert.equal(recordDevEvent('affected-verification', 200, 'error', identity, opts), true);
   assert.equal(recordDevEvent('unrecognized', 1, 'ok', {}, opts), false);
   assert.equal(recordDevEvent('test-unit', 1, 'ok', {}, { env: { ...opts.env, CI: 'true' } }), false);
+  assert.equal(recordDevEvent('test-unit', 3, 'error', { failed: ['tests/suites/a.cjs', 'bad\nname', 7] }, opts), true);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8').trim().split('\n').at(-1)).failed, ['tests/suites/a.cjs', '7']);
   assert.doesNotMatch(readFileSync(file, 'utf8'), /SECRET|prompt/);
   assert.equal(matchingEvidence(file, identity).length, 1);
   assert.deepEqual(matchingEvidence(file, { ...identity, fingerprint: 'c'.repeat(64) }), []);
@@ -860,6 +862,34 @@ test('same session bytes skip asset replacement but update preview verification 
   writeFileSync(file, 'tampered');
   updateCurrentTestVault({ vault, source: current });
   assert.deepEqual(readFileSync(file), before, 'tamper forces normal repair');
+});
+test('an unchanged source and build reuses the last successful session preparation; a weaker or failed one does not', () => {
+  let stored = null;
+  const cache = { read: () => stored, write: value => { stored = value; } };
+  let source = 'a', bytes = 'x';
+  const calls = [];
+  const prepare = (mode, fail = false) => prepareSessionCandidate({
+    mode, env: {}, cache, lookup: () => null, fingerprint: () => source, artifactHashes: () => ({ 'main.js': bytes }),
+    execute: (_command, args) => { calls.push(args.join(' ')); if (fail) throw new Error('verification failed'); }
+  });
+  assert.throws(() => prepare('affected', true), /verification failed/);
+  assert.equal(stored, null, 'a failed preparation is never cached');
+  assert.equal(prepare('affected').verification.kind, 'local-affected');
+  calls.length = 0;
+  assert.equal(prepare('affected').verification.kind, 'local-affected');
+  assert.equal(prepare('owner').verification.kind, 'local-affected');
+  assert.deepEqual(calls, [], 'reuse runs no build or test');
+  prepare('full');
+  assert.ok(calls.includes('run test:unit'), 'full is never satisfied by an affected run');
+  calls.length = 0; source = 'b';
+  prepare('affected');
+  assert.ok(calls.includes('run test:affected'), 'changed source prepares again');
+  calls.length = 0; bytes = 'y';
+  prepare('affected');
+  assert.ok(calls.includes('run test:affected'), 'changed build bytes prepare again');
+  assert.equal(verificationSatisfies('ci-full', 'affected'), true);
+  assert.equal(verificationSatisfies('ci-full', 'full'), false);
+  assert.equal(verificationSatisfies('preview-unverified', 'affected'), false);
 });
 test('session full does not inherit selective test or CI shard settings', () => {
   const env = { VAM_AFFECTED_TESTS: 'other', VAM_CI_SHARD: '1/4', VAM_ISOLATED_SUITES: '1' };

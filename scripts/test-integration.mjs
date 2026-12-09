@@ -110,7 +110,7 @@ async function main() {
   await enterHeavy("npm run test:integration");
   const started = performance.now();
   const failed = await runParts(shardParts(parts, parseShard(), { reverse: true }));
-  recordDevEvent("test-integration", performance.now() - started, failed.length ? "error" : "ok");
+  recordDevEvent("test-integration", performance.now() - started, failed.length ? "error" : "ok", { failed });
   process.exitCode = failed.length ? 1 : 0; // not process.exit: it can cut off piped output
 }
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) await main();

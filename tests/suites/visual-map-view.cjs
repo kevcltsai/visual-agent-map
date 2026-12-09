@@ -656,8 +656,8 @@ integrationTest('choice dialog marks destructive choices and starts on Cancel; m
   choice.onOpen();
   assert.deepEqual(buttons.map(b => [b.text, !!b.destructive]), [['Remove entire branch', true], ['Keep', false]]);
   // Every destructive caller in the map view passes warning: true, including deleting the map.
-  const viewSource = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
-  assert.match(viewSource, /buttonLabel: t\("ui\.move_to_trash"\),\s*warning: true/);
+  // Deleting the map is a destructive choice (the dialog lives with the map-file operations).
+  assert.match(fs.readFileSync(path.join(root, 'experiences/visual-map/session/map-file.ts'), 'utf8'), /buttonLabel: t\("ui\.move_to_trash"\),\s*warning: true/);
   const cancel = find(choice.modalEl, item => item.cls === 'vam-next-actions').children[0];
   assert.equal(cancel.text, 'Cancel'); assert.equal(cancel.focused, true);
   buttons[0].click(); assert.equal(ran, 1); assert.equal(choice.closed, true);

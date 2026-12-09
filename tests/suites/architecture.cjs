@@ -92,7 +92,7 @@ test('map card-note rewrites go through the repository vault, so the write-recov
 // limit are pinned at their current size and may only shrink; lower the pin when a file shrinks, drop it under the limit.
 const FILE_LINE_LIMIT = 1500;
 const OVERSIZED = new Map([
-  ['experiences/visual-map/view.ts', 35214],
+  ['experiences/visual-map/view.ts', 35150],
   ['experiences/visual-map/book-pipeline-run.ts', 8993],
   ['experiences/visual-map/map-chat.ts', 5792],
   ['main.ts', 3587],
@@ -194,4 +194,12 @@ test('architecture: no new runtime import cycle, and no file joins a pinned one'
   const pinned = new Set(PINNED_CYCLE_MEMBERS);
   const extra = stronglyConnected(runtimeImportGraph()).flat().filter(file => !pinned.has(file));
   assert.deepEqual(extra, [], 'these files are in a runtime import cycle; move the shared piece into a lower module');
+});
+
+test('the open map state lives in MapSession: view.ts never assigns map, path, notes or history itself', () => {
+  // docs/architecture/map-session.md step 1a: a change of file or document goes through the session (open, adopt,
+  // moveTo, close, useNotes), so later steps can hang events and the write path on those calls.
+  const view = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const direct = view.split('\n').map((line, i) => [i + 1, line]).filter(([, line]) => /\bthis\.(map|path|notes|history)\s*(=(?!=)|\?\?=)/.test(line));
+  assert.deepEqual(direct.map(([n, line]) => `${n}: ${line.trim()}`), []);
 });

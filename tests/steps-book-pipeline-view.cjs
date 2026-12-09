@@ -2624,7 +2624,7 @@ test('length block owner length: a late answer of a replaced read or a dropped c
   await g.settle();
   assert.equal(g.view.bookOwnerLength, null, 'a map that was closed while reading keeps nothing');
   assert.match(view_ts, /if \(this\.path !== path\) \{[^}]*this\.dropBookOwnerLength\(\)/, 'opening another map drops it');
-  assert.match(view_ts, /this\.path = "";[^}]*this\.dropBookOwnerLength\(\)/, 'a deleted map drops it');
+  assert.match(view_ts, /this\.session\.close\(\);[^}]*this\.dropBookOwnerLength\(\)/, 'a deleted map drops it');
 });
 
 

@@ -156,3 +156,34 @@ test('visual map composition root delegates extracted document and layout helper
     assert.doesNotMatch(source, new RegExp('function\\s+' + name + '\\s*\\('), name + ' must stay in its focused module');
   }
 });
+
+test('map push hints measure cover overflow and summary padding in canvas units', () => {
+  const { pushHintsFor } = load('experiences/visual-map/map-push-hints.ts');
+  const rect = (left, top, right, bottom) => ({
+    left, top, right, bottom,
+    width: right - left,
+    height: bottom - top
+  });
+  const cover = { getBoundingClientRect: () => rect(90, 95, 210, 220) };
+  const card = {
+    isConnected: true,
+    getBoundingClientRect: () => rect(100, 100, 200, 200),
+    querySelectorAll: () => [cover]
+  };
+  const bracketPart = { getBoundingClientRect: () => rect(80, 90, 220, 230) };
+  const bracket = { isConnected: true, children: [bracketPart] };
+  const hints = pushHintsFor(
+    {
+      nodes: [{ id: 'a' }],
+      viewport: { x: 0, y: 0, zoom: 2 },
+      canvasItems: [{ kind: 'summary', id: 's', members: ['a'] }]
+    },
+    new Map([['a', card]]),
+    new Map([['s', bracket]])
+  );
+  assert.deepEqual(hints.boxOf('a'), { dx: -5, dy: -2.5, w: 60, h: 62.5 });
+  assert.deepEqual(hints.decorations, [{
+    members: ['a'],
+    pad: { l: 10, t: 5, r: 10, b: 15 }
+  }]);
+});

@@ -210,7 +210,7 @@ test('book pipeline body cleanup owns standalone note-body normalization and val
   const url = 'https://example.com/figure.png';
   const body = `![figure](${url})`;
 
-  assert.deepEqual(cleanup.bodyImageUrls(body), [url]);
+  assert.deepEqual(Array.from(cleanup.bodyImageUrls(body)), [url]);
   assert.equal(cleanup.unsafeBody(body, new Set([url])), false);
   assert.equal(cleanup.unsafeBody(body, new Set()), true);
   assert.equal(cleanup.replaceBodyImages(body, new Map([[url, 'No picture']])), 'No picture');

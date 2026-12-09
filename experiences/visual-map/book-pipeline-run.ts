@@ -18,7 +18,7 @@ import {
   unsafeBody,
   expansionUnsafeRule,
   bodyImageUrls,
-  replaceBodyImages,
+  replaceBodyImages
 } from "./book-pipeline-body-cleanup";
 export {
   convertSourceAnchors,
@@ -27,7 +27,7 @@ export {
   expansionUnsafe,
   expansionUnsafeRule,
   bodyImageUrls,
-  replaceBodyImages,
+  replaceBodyImages
 } from "./book-pipeline-body-cleanup";
 import { carryIssue } from "./book-pipeline-reasons";
 import type { FindImagesRequest, FoundImage, FoundImages } from "../../core/steps/book-pipeline/find-images";
@@ -232,7 +232,7 @@ import {
   dropProcessNotes,
   emptyExpandStats,
   expandChapterDetail,
-  replaceDetailBlock,
+  replaceDetailBlock
 } from "../../core/book-pipeline/note-sections";
 import {
   composeBookPlan,
@@ -1220,8 +1220,7 @@ function noPicture(language: string, reason: string): string {
   return zh ? `${NO_PICTURE}${text}` : `No picture: ${text}`;
 }
 /** Picture probes of one chapter (at most 36 distinct addresses: {@link MAX_IMAGE_SLOTS} slots of 3 candidates) and probes in flight in the whole run. */
-export { LOOKS_PER_CHAPTER };
-const PROBE_PER_CHAPTER = MAX_IMAGE_SLOTS * 3;
+export const PROBE_PER_CHAPTER = MAX_IMAGE_SLOTS * 3;
 export const PROBE_PARALLEL = 4;
 const SEARCH_TEXT_MAX = 400;
 /** The chapter's search text: its title, summary and (at most five) `《work》` names from the text, one line with no address in it. */
@@ -1239,6 +1238,7 @@ function imageSearchText(card: PipelineCard): string {
   );
 }
 const isHttps = (url: string): boolean => /^https:\/\//i.test(url);
+export { LOOKS_PER_CHAPTER };
 
 /** The neighbour's "join not yet checked" line (a rerun and an applied note both write it). Shown to the reader, so it follows the map language itself (zh-CN stays Simplified), not the Traditional-only note.* text. */
 function seamText(language: ContentLanguage, at: number, revision: number | string): string {

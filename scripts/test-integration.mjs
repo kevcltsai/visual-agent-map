@@ -7,11 +7,13 @@ import { fileURLToPath } from "node:url";
 import { recordDevEvent } from "./dev-metrics.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const shards = Math.max(1, Number(process.env.VAM_TEST_SHARDS) || 3);
-export const parts = [
+// In CI the integration suites are cut into as many parts as there are CI shards (each runner gets one); locally into 3.
+// ci-shard-gate.mjs builds the same list from --shards=<n>, so the two always agree.
+export const partsFor = shards => [
   ...Array.from({ length: shards }, (_, i) => ({ name: `run.cjs shard ${i + 1}/${shards}`, args: ["tests/run.cjs", "--layer=integration", `--shard=${i + 1}/${shards}`] })),
   { name: "test-vault.mjs", args: ["--test", "tests/test-vault.mjs"] },
 ];
+export const parts = partsFor(Math.max(1, Number(process.env.VAM_TEST_SHARDS) || parseShard()?.count || 3));
 
 const run = part => new Promise(resolve => {
   const startedAt = Date.now();

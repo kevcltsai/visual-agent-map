@@ -5,20 +5,20 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parts as integrationParts, unitsOf } from "./test-integration.mjs";
+import { partsFor as integrationPartsFor, unitsOf } from "./test-integration.mjs";
 import { parts as unitParts, runnable } from "./test-unit.mjs";
 
 // The units a complete run must report, per layer: the unsharded parts, with the `node --test` glob expanded to files.
-export const expectedUnits = () => ({
+export const expectedUnits = shards => ({
   unit: runnable(unitParts).flatMap(unitsOf),
-  integration: integrationParts.flatMap(unitsOf),
+  integration: integrationPartsFor(shards).flatMap(unitsOf),
 });
 
 const listJson = dir => readdirSync(dir, { withFileTypes: true }).flatMap(entry => (entry.isDirectory() ? listJson(join(dir, entry.name)) : entry.name.endsWith(".json") ? [join(dir, entry.name)] : []));
 export const readReports = dir => listJson(dir).sort().map(file => ({ file, ...JSON.parse(readFileSync(file, "utf8")) }));
 
 // Returns { errors, perShard, total }; errors is empty when the run is complete and green.
-export function checkReports(reports, shards, expected = expectedUnits()) {
+export function checkReports(reports, shards, expected = expectedUnits(shards)) {
   const errors = [];
   const perShard = Object.fromEntries(Array.from({ length: shards }, (_, i) => [i + 1, { unit: 0, integration: 0, seen: { unit: false, integration: false } }]));
   const seen = { unit: new Map(), integration: new Map() };

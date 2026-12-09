@@ -316,9 +316,10 @@ async function chatRig() {
   Object.assign(r.instance, {
     aiLockReason: () => null, chatStartedResearch: false,
     chatRecordSession: { last: { turn: 3 }, writer: { conversationId: 'c1', write: line => writes.push(JSON.parse(JSON.stringify(line))) } },
-    freshNotesOf: async () => new Map(), chatSelectionIds: () => [],
+    freshNotesOf: async () => new Map(),
     map: { aiMode: 'standard', nodes: r.nodes }
   });
+  r.instance.chatSend.chatSelectionIds = () => [];
   r.instance.plugin.settings.mapChatRecords = true;
   r.instance.plugin.topicRuns = { isBusy: () => false, hasTask: () => false };
   const action = { kind: 'run_map_action', action: 'research_standard', nodeIds: ['n1', 'n2', 'n3', 'n6'], direction: 'picture book' };

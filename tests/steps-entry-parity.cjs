@@ -61,7 +61,7 @@ function fixture(findImages = true, findVideos = true, researchDepth = 'normal')
 const ENTRIES = (findImages = true, findVideos = true, depth = 'normal') => ({
   'topic chat / AI 探索': async () => {
     const { view, calls } = fixture(findImages, findVideos, depth);
-    await view.runTopicChatResearch(NODE, NOTE, 'en', '', new AbortController().signal);
+    await view.topicChat.runTopicChatResearch(NODE, NOTE, 'en', '', new AbortController().signal);
     return calls[0];
   },
   'batch card (research all / multi-select / chat / retry)': async () => {
@@ -193,7 +193,6 @@ test('research all sends no mode of its own: every leaf takes the quality settin
     researchAllRuns: { begin: () => new AbortController(), end: () => {}, isRunning: () => false },
     proofRuns: { isRunning: () => false },
     researchAllKey: () => 'all',
-    topicChatBusy: () => false,
     researchAllLeafKey: () => 'all-leaf',
     render: () => {},
     hydrate: async () => {},
@@ -204,6 +203,7 @@ test('research all sends no mode of its own: every leaf takes the quality settin
     ],
     startMultiResearch: async (request, _retry, _settled, onOutcome) => { sent.push(request); onOutcome({ kind: 'not_started' }); }
   });
+  view.topicChat.topicChatBusy = () => false;
   await view.startResearchAll();
   const request = sent.at(-1);
   for (const key of ['researchMode', 'researchDepth', 'imageSearch']) assert.equal(key in request, false, `no ${key}: the batch reads the settings`);

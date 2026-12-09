@@ -164,7 +164,7 @@ test('entry topic chat: refused on a managed topic (the re-run with Standard ent
   assert.equal(h.view.rerunStandard, undefined);
   let pending;
   h.view.enqueue = fn => { pending = fn(); };
-  h.view.openTopicChat(a);
+  h.view.topicChat.openTopicChat(a);
   await pending;
   assert.match(h.notices.at(-1) ?? '', LOCKED_NOTICE);
   assert.equal(h.view.topicChatOpen ?? null, null);

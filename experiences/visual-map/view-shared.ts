@@ -11,6 +11,7 @@ import type { ResearchImageOutcome } from "../../core/steps/research-image/outco
 import type { ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
 import { type MapNode } from "../../map-model";
 import { type ModelSource, type NewNoteInitial } from "../../repository";
+import type { AiResult } from "../../ai/types";
 
 export interface Action {
   undo: (scope?: Repository) => Promise<void>;
@@ -106,4 +107,40 @@ export interface PendingCard {
   model: string;
   modelSource: ModelSource;
   initial: NewNoteInitial;
+}
+
+/** Whether a research looked for images and videos and why: the settings decided unless the chat's one-time words did. The research depth never changes it (it only turns charts off). */
+export function researchMediaLine(
+  choices: Pick<TaskOptions, "visualMode" | "videoMode">,
+  byChat: { images: boolean; videos: boolean }
+): string {
+  const part = (mode: string | undefined, chat: boolean): string[] => [
+    t(mode === "on" ? "ui.research_media_on" : "ui.research_media_off"),
+    t(chat ? "ui.research_media_chat" : "ui.research_media_settings")
+  ];
+  return t(
+    "ui.research_media_line_0_1_2_3",
+    ...part(choices.visualMode, byChat.images),
+    ...part(choices.videoMode, byChat.videos)
+  );
+}
+/** How the steps below the root of a subtree integration ended: `halt` set means the root is not integrated. */
+export interface SubtreeChainOutcome {
+  halt: "stopped" | "failed" | null;
+  /** Why the chain stopped when an AI lock stopped it. */
+  reason?: string;
+  /** Steps that succeeded (research or integration) and the steps planned, the root's included. */
+  done: number;
+  total: number;
+  /** Notes below the root that were rewritten. */
+  rewritten: number;
+  /** Topics below the root the root's integration reads. */
+  read: number;
+  /** What the proofread and picture search of the cards its research steps wrote came to. */
+  web: ResearchWebTally;
+}
+/** Adds what the proofread and the picture search of one researched card came to (nothing for a card that was not written). */
+export function tallyResearch(web: ResearchWebTally, result: Pick<AiResult, "proof" | "image"> | undefined): void {
+  if (result?.proof) (web.proof ??= []).push(result.proof);
+  if (result?.image) (web.image ??= []).push(result.image);
 }

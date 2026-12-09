@@ -25,7 +25,7 @@ integrationTest('node plus adds a child without opening a duplicate right-click 
   view.render = () => {};
   let added = 0, opened = [], details = [], next = [], renders = 0;
   view.addNode = parent => { added += parent.id === topic.id ? 1 : 0; }; view.openAddMenu = () => { throw new Error('the edge + adds right away, with no type menu'); }; view.enqueue = work => work(); view.openNodePanel = (topic, mode) => opened.push([topic.id, mode]);
-  view.openDetails = topic => details.push(topic.id); view.openTopicChat = topic => next.push(topic.id); view.render = () => { renders++; };
+  view.openDetails = topic => details.push(topic.id); view.topicChat.openTopicChat = topic => next.push(topic.id); view.render = () => { renders++; };
   view.renderNode(topic);
   assert.equal(buttons.some(button => button.text === '+'), false, 'the + circle is gone');
   // B08 (P1.8): the toolbar has no Add; the edge "+ Topic card" adds a subtopic right away.
@@ -592,7 +592,7 @@ integrationTest('expansion suggestions panel uses the shared list, treats the to
   discard2.click(); discard2.click(); await new Promise(resolve => setTimeout(resolve, 0));
   assert.equal(pendingSuggestions.has('P.md'), false); assert.equal(closed, 2);
   // UX B11: with no suggestions the panel is not blank: one line says why, and "AI explore" (the step that makes them) is offered.
-  const explored = []; Object.assign(view, { whenEditing: run => run(), openTopicChat: target => explored.push(target.id) });
+  const explored = []; Object.assign(view, { whenEditing: run => run() }); view.topicChat.openTopicChat = target => explored.push(target.id);
   const none = element('panel'), host3 = element('modal');
   VisualAgentMapView.prototype.renderPendingProposals.call(view, none, node, { title: 'Parent' }, () => { closed++; }, host3);
   assert.match(find(none, item => item.tag === 'p').text, /no expansion suggestions for this topic yet\. Choose “AI explore”/);
@@ -4427,7 +4427,7 @@ integrationTest('C5: the map commands apply only to an active map view (topic on
   const calls = [];
   view.enqueue = work => work();
   view.addNode = parent => { calls.push(['add', parent?.id ?? null]); };
-  view.openTopicChat = node => calls.push(['ai', node.id]);
+  view.topicChat.openTopicChat = node => calls.push(['ai', node.id]);
   view.startCardTitleEdit = node => calls.push(['rename', node.id, view.notes.get(node.id).title]);
   view.openDetails = node => calls.push(['details', node.id]);
   view.toggleCollapsed = node => calls.push(['collapse', node.id]);
@@ -4461,7 +4461,7 @@ integrationTest('C5: the map commands write nothing while the notes load or the 
   const calls = [];
   view.enqueue = work => work();
   view.addNode = parent => { calls.push(['add', parent?.id ?? null]); };
-  view.openTopicChat = node => calls.push(['ai', node.id]);
+  view.topicChat.openTopicChat = node => calls.push(['ai', node.id]);
   view.startCardTitleEdit = node => calls.push(['rename', node.id]);
   view.toggleCollapsed = node => calls.push(['collapse', node.id]);
   view.openDetails = node => calls.push(['details', node.id]);

@@ -187,7 +187,7 @@ test('the view entries refuse a locked topic before the AI: the topic chat and m
   assert.equal(h.view.rerunStandard, undefined, 'the re-run with Standard entry is gone');
   let pending;
   h.view.enqueue = fn => { pending = fn(); };
-  h.view.openTopicChat(a);
+  h.view.topicChat.openTopicChat(a);
   await pending;
   assert.match(h.notices.at(-1) ?? '', LOCKED_NOTICE, 'the topic chat is not opened');
   assert.equal(h.view.topicChatOpen ?? null, null, 'no topic chat window is open on a locked topic');

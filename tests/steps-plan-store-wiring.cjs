@@ -279,7 +279,7 @@ test('D2: the map chat researching one card follows the stored plan; two blocks 
   const note = await h.repo.readNote(node.path);
   const calls = h.planCalls.length;
   const before = await blocksOf(h);
-  await h.view.runTopicChatResearch(node, note, 'en', 'do it', new AbortController().signal);
+  await h.view.topicChat.runTopicChatResearch(node, note, 'en', 'do it', new AbortController().signal);
   assert.equal(h.planCalls.length, calls);
   assert.match(h.asks.at(-1).planBrief, /my own point/);
   assert.deepEqual(plain(h.asks.at(-1).names), ['Fig1']);
@@ -287,7 +287,7 @@ test('D2: the map chat researching one card follows the stored plan; two blocks 
   // Nothing stored: no plan fields in the request.
   const bare = await harness({ plan: goodPlan, ask: reportFig1 });
   const bareNode = bare.view.map.nodes.find(item => item.id === bare.kids[0].id);
-  await bare.view.runTopicChatResearch(bareNode, await bare.repo.readNote(bareNode.path), 'en', 'do it', new AbortController().signal);
+  await bare.view.topicChat.runTopicChatResearch(bareNode, await bare.repo.readNote(bareNode.path), 'en', 'do it', new AbortController().signal);
   assert.equal(bare.asks.at(-1).planBrief, undefined);
   assert.equal(bare.asks.at(-1).names, undefined);
   // Two blocks.
@@ -296,7 +296,7 @@ test('D2: the map chat researching one card follows the stored plan; two blocks 
   h.contents.set(h.kids[0].path, h.contents.get(h.kids[0].path) + one + one);
   h.asks.length = 0;
   notices.length = 0;
-  const run = await h.view.runTopicChatResearch(node, await h.repo.readNote(node.path), 'en', 'do it', new AbortController().signal);
+  const run = await h.view.topicChat.runTopicChatResearch(node, await h.repo.readNote(node.path), 'en', 'do it', new AbortController().signal);
   assert.equal(h.asks.length, 0);
   assert.ok(run.failure);
   assert.ok(notices.some(message => /Kid1/.test(message)));
@@ -542,7 +542,7 @@ const ENTRIES = [
   { name: 'retry', ra: false, start: async h => { await h.view.retryWithOtherProvider([...h.kids, h.otherKid], 'gpt-6-luna'); } },
   { name: 'research all', ra: true, start: async h => { await h.view.startResearchAll(); } },
   { name: 'research all (integrate card)', ra: true, integrate: true, start: async h => { await h.view.startResearchAll(); } },
-  { name: 'topic chat single', ra: false, topic: true, start: async h => { const node = h.otherKid; h.topic = await h.view.runTopicChatResearch(node, { title: 'OtherKid', prompt: '' }, 'en', '', new AbortController().signal); } }
+  { name: 'topic chat single', ra: false, topic: true, start: async h => { const node = h.otherKid; h.topic = await h.view.topicChat.runTopicChatResearch(node, { title: 'OtherKid', prompt: '' }, 'en', '', new AbortController().signal); } }
 ];
 for (const entry of ENTRIES) for (const where of ['card', 'root']) {
   test(`R8-1 table: ${entry.name}, two blocks on the ${where}: 0 planning, 0 AI calls, notes unchanged, the card is named`, async () => {

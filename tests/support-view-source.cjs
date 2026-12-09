@@ -1,6 +1,6 @@
 'use strict';
 // Source-level tests read the text of experiences/visual-map/view.ts. PR #276 moves feature code out of that file into
-// controller classes (experiences/visual-map/chat/*.ts and later feature folders). viewSource() gives those tests the code
+// controller classes (experiences/visual-map/**, any file whose class constructor takes the view). viewSource() gives those tests the code
 // that used to be view.ts, in its old shape: view.ts plus each controller's class body, with `this.view.x` and
 // `this.<controller field>.x` written as `this.x`, and the members that were private in the view marked private again.
 // Transitional: a test that is rewritten to read its owning module directly should stop using it.
@@ -8,17 +8,23 @@ const fs = require('node:fs');
 const path = require('node:path');
 const root = path.join(__dirname, '..');
 const VIEW = 'experiences/visual-map/view.ts';
-const CONTROLLER_DIRS = ['experiences/visual-map/chat'];
-// Module-level declarations moved out of view.ts with the controllers (types, constants, helpers both sides use).
 const SHARED = 'experiences/visual-map/view-shared.ts';
 const ORIGINALLY_PRIVATE = new Set(require('./support-view-private.json'));
 
+/** Files under experiences/visual-map/ that hold a controller split out of the view (its constructor takes the view). */
 function controllerFiles() {
-  return CONTROLLER_DIRS.flatMap(dir => {
-    const abs = path.join(root, dir);
-    return fs.existsSync(abs) ? fs.readdirSync(abs).filter(name => name.endsWith('.ts')).sort().map(name => path.join(dir, name)) : [];
-  });
+  const out = [];
+  const walk = dir => {
+    for (const entry of fs.readdirSync(path.join(root, dir), { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const rel = path.posix.join(dir, entry.name);
+      if (entry.isDirectory()) walk(rel);
+      else if (entry.name.endsWith('.ts') && CONTROLLER.test(fs.readFileSync(path.join(root, rel), 'utf8'))) out.push(rel);
+    }
+  };
+  walk('experiences/visual-map');
+  return out;
 }
+const CONTROLLER = /\n {2}constructor\(private readonly view: VisualAgentMapView\) \{\}\n/;
 
 /** The class body of a controller file: everything after `constructor(private readonly view: ...) {}` up to the last `}`. */
 function controllerBody(text) {

@@ -95,12 +95,19 @@ async function harness() {
       view.cardEls.set(node.id, card);
     },
     renderCanvasItems() {}, setupPan() { log.push('setupPan'); }, setupCanvasImageInput() {}, applyInitialViewport() { log.push('applyInitialViewport'); }, transform() { log.push('transform'); }, applyStageTransform() {},
-    syncStatusBarClearance() { log.push('syncStatusBarClearance'); }, releaseCovers() {}, fillEmptyMap() {}, mountMapChat() {}, lockWhileLoading() {}, settleCardHeights() {}, drawEdges() { log.push('drawEdges'); }
+    syncStatusBarClearance() { log.push('syncStatusBarClearance'); }, releaseCovers() {}, fillEmptyMap() {}, lockWhileLoading() {}, settleCardHeights() {}, drawEdges() { log.push('drawEdges'); }
   });
+  view.chatPanel.mountMapChat = () => {};
   for (const name of ['lockWhileLoading', 'settleCardHeights']) view[name] = () => { log.push(name); };
   const proto = VisualAgentMapView.prototype;
+  // A method lives on the view or on one of the controllers split out of it (experiences/visual-map/chat/).
+  const ownerOf = name => {
+    if (typeof proto[name] === 'function') return [view, proto];
+    for (const field of ['chatPanel', 'topicChat']) { const owner = view[field]; const ownerProto = Object.getPrototypeOf(owner); if (typeof ownerProto[name] === 'function') return [owner, ownerProto]; }
+    throw new Error(`no method ${name}`);
+  };
   // Spies call the real method and log it; a restorer it returns logs under its own name when it runs.
-  const spy = (name, label) => { view[name] = function (...args) { log.push(name); const r = proto[name].apply(view, args); return typeof r === 'function' ? () => { log.push(label); return r(); } : r; }; };
+  const spy = (name, label) => { const [owner, ownerProto] = ownerOf(name); owner[name] = function (...args) { log.push(name); const r = ownerProto[name].apply(owner, args); return typeof r === 'function' ? () => { log.push(label); return r(); } : r; }; };
   for (const [name, label] of [['holdMapFocus', 'keepMapFocus'], ['keepArgumentBarFocus', 'restoreArgument'], ['detachMapChat', 'restoreChat'], ['holdMapSearch', 'restoreSearch']]) spy(name, label);
   for (const name of ['detachTopicChat', 'remountTopicChat', 'focusInlineName', 'focusInlineSummary', 'applyPresentationMarks', 'applySearchMarks']) spy(name, name);
   view.anchorDragCancel = arg => { log.push('anchorDragCancel(' + arg + ')'); };

@@ -82,9 +82,9 @@ test('living node writer guard: the scanner binds the flag to the call and sees 
 
 test('living node writer guard: shared writer options and the AI ports keep their flags', () => {
   const read = name => fs.readFileSync(path.join(root, name), 'utf8');
-  // The map view and the feature controllers split out of it (experiences/visual-map/chat/) are one owner here.
+  // The map view and the feature controllers split out of it (tests/support-view-source.cjs finds them) are one owner here.
   const VIEW_FAMILY = 'experiences/visual-map/view.ts';
-  const readView = () => [VIEW_FAMILY, ...repoFiles(root, { from: 'experiences/visual-map/chat' }).filter(n => n.endsWith('.ts'))].map(read).join('\n');
+  const readView = () => [VIEW_FAMILY, ...require('../support-view-source.cjs').controllerFiles()].map(read).join('\n');
   for (const line of read('experiences/visual-map/topic-run.ts').split('\n').filter(l => /const writeOptions\s*=/.test(l)))
     assert.match(line, /newVisualReferences: true/);
   for (const name of ['main.ts', VIEW_FAMILY]) {

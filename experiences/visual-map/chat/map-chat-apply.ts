@@ -301,7 +301,7 @@ export class MapChatApply {
   readonly rollupSources = new WeakMap<AbortSignal, Promise<ReferenceGroup[]>>();
   async chatRollupCard(id: string, signal: AbortSignal): Promise<"written" | "failed" | "none" | "skipped"> {
     const node = this.view.map?.nodes.find(item => item.id === id);
-    if (!node || this.view.aiLockReason("write", [id]) || this.view.topicChatBusy(node)) return "skipped";
+    if (!node || this.view.aiLockReason("write", [id]) || this.view.topicChat.topicChatBusy(node)) return "skipped";
     let sources = this.rollupSources.get(signal);
     if (!sources) {
       sources = this.view.readMapSourceGroups(signal).catch(() => []);

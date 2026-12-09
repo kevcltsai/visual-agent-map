@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -407,7 +408,7 @@ export async function reloadSessionVault({ vault, source, artifact = root, conne
     cdp.clear?.();
     if (await cdp.evaluate(sessionEnableExpression(realVault, true)) !== true) throw new Error("New plugin instance not loaded.");
     // A healthy load logs nothing: every plugin console.warn/error is a failure path. Give deferred startup work a moment.
-    await new Promise(done => setTimeout(done, settleMs));
+    await sleep(settleMs);
     const problems = cdp.pluginProblems?.() ?? [];
     if (problems.length) throw new Error(`the new plugin threw or logged ${problems.length} error/warning line(s) while loading:\n${problems.slice(0, 10).join("\n")}`);
     verifyTestVault(vault, artifact);

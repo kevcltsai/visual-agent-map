@@ -383,3 +383,26 @@ test('book pipeline body cleanup owns standalone note-body normalization and val
   const cleanupSource = fs.readFileSync(path.join(root, 'experiences/visual-map/book-pipeline-body-cleanup.ts'), 'utf8');
   assert.doesNotMatch(cleanupSource, /from [\"'][^\"']*book-pipeline-run[\"']/);
 });
+
+test('map chat action presentation resolves new references before reading the view and formats results independently', () => {
+  const { chatActionLabel, chatRefTitles, chatLine } = load('experiences/visual-map/map-chat-action-presentation.ts');
+  const { t } = load('i18n/index.ts');
+  const refs = chatRefTitles([{ kind: 'add_child', ref: 'r', title: 'New card' }]);
+  let reads = 0;
+  const ports = {
+    nodeCount: 9,
+    titleOf: id => { reads++; return id === 'existing' ? 'Existing card' : undefined; },
+    anchorNoteOf: () => undefined,
+    modelOf: id => id === 'existing' ? 'one' : undefined,
+    currentModelId: () => 'default',
+    modelLabel: model => model
+  };
+  const [ref] = refs.keys();
+  assert.equal(chatActionLabel(ports, { kind: 'delete_topic', nodeId: ref }, refs), t('ui.map_chat_do_delete_0', 'New card'));
+  assert.equal(reads, 0);
+  assert.equal(chatActionLabel(ports, { kind: 'delete_topic', nodeId: 'existing' }), t('ui.map_chat_do_delete_0', 'Existing card'));
+  assert.equal(reads, 1);
+  assert.equal(chatActionLabel(ports, { kind: 'select_topics', all: true, nodeIds: [] }), t('ui.map_chat_do_select_0', 9));
+  assert.equal(chatLine('label', { status: 'done', label: 'actual' }).text, t('ui.map_chat_line_done_0', 'actual'));
+  assert.equal(chatLine('label', { status: 'failed', reason: 'reason' }).text, t('ui.map_chat_line_failed_0_1', 'label', 'reason'));
+});

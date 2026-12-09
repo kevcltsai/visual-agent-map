@@ -26,3 +26,4 @@ This directory contains the main VAM map experience: view composition, canvas/ma
 - Before extraction, identify every caller and the state/lifecycle it depends on; add regression tests for behavior that crosses the boundary.
 - `map-search-result-cache.ts` owns the query/map/note-identity cache for map search; keep result memoization out of the view lifecycle.
 - `map-context.ts` owns plugin-only topic ancestry and canvas context projections. Keep these out of shared viewer graph primitives to preserve the share bundle boundary.
+- `map-chat-action-presentation.ts` owns proposed action labels, resolved reference titles and result-line wording; the view only supplies current context and executes the actions.

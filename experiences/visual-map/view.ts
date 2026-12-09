@@ -685,7 +685,8 @@ import { describeArgumentProgress } from "./argument-progress";
 import { arrangeArgumentMap, arrangeUnarrangedArgumentMap } from "../../core/argument-map/layout";
 import { aiLockBlock, aiLockedError, type AiLockOp, type AiLockReason } from "../../core/ai-lock";
 import { aiWriteGate } from "../../core/ai-write-gate";
-import { MAP_CHAT_ANCHOR_PREFIX, MAP_CHAT_NEW_PREFIX, type MapChatAction } from "../../core/steps/map-chat/step";
+import { MAP_CHAT_NEW_PREFIX, type MapChatAction } from "../../core/steps/map-chat/step";
+import { chatActionLabel, chatKindText, chatLine, chatRefTitles } from "./map-chat-action-presentation";
 import {
   pickLatest,
   restoreConversation,
@@ -29482,7 +29483,7 @@ export class VisualAgentMapView extends ItemView {
         )
           ? t("ui.map_chat_impact_missing")
           : null,
-      refTitles: actions => this.chatRefTitles(actions),
+      refTitles: actions => chatRefTitles(actions),
       actionLabel: (action, refTitles, selection) => this.chatActionLabel(action, refTitles, selection),
       // Read at call time (a wrapped or replaced applyMapChatActions is used).
       applyActions: (...args) => this.applyMapChatActions(...args),
@@ -30039,179 +30040,30 @@ export class VisualAgentMapView extends ItemView {
   private abortChatImageSearches(): void {
     this.chatImageFinder.stopAll();
   }
-  /** Titles the reply gave to the cards it creates, by `new:<ref>` id, so a later action can name them before they exist. */
-  private chatRefTitles(actions: readonly MapChatAction[]): Map<string, string> {
-    const titles = new Map<string, string>();
-    for (const action of actions)
-      if (action.kind === "add_child" && action.ref) titles.set(`${MAP_CHAT_NEW_PREFIX}${action.ref}`, action.title);
-      else if (action.kind === "add_anchor") titles.set(`${MAP_CHAT_ANCHOR_PREFIX}${action.ref}`, action.note);
-    return titles;
-  }
-  /** `selection`: the cards selected when the message was sent; an action that names no card is labelled with these. */
+  /** The view supplies current labels and models; the action presenter owns the wording. */
   private chatActionLabel(
     action: MapChatAction,
     refTitles?: ReadonlyMap<string, string>,
     selection: readonly string[] = []
   ): string {
-    const nodes = this.map?.nodes ?? [];
-    const title = (id: string): string =>
-      refTitles?.get(id) ??
-      this.notes.get(id)?.title ??
-      nodes.find(node => node.id === id)?.path ??
-      this.knowledgeRefLabel(id) ??
-      id;
-    const targets = (ids: string[]): number => (ids.length ? ids.length : selection.length);
-    switch (action.kind) {
-      case "add_child": {
-        // Include the complete executable configuration in the confirmation, not merely the card title.
-        const label = action.parentId
-          ? t("ui.map_chat_do_add_child_0", action.title)
-          : t("ui.map_chat_do_add_root_0", action.title);
-        const withBrief = action.question ? label + "\n" + action.question : label;
-        return action.livingPrompt
-          ? label + "\n" + t("ui.living_node_chat_configure_0", action.title) + "\n" + action.livingPrompt
-          : withBrief;
-      }
-      case "configure_ai_card":
-        return t("ui.living_node_chat_configure_0", title(action.nodeId)) + "\n" + action.content;
-      case "rename_topic":
-        return t("ui.map_chat_do_rename_0", action.title);
-      case "update_summary":
-        return t("ui.map_chat_do_summary_0", title(action.nodeId));
-      case "edit_topic_note":
-        return t("ui.map_chat_do_note_0", title(action.nodeId));
-      case "move_topic":
-        return action.beforeId
-          ? t("ui.map_chat_do_move_before_0_1", title(action.nodeId), title(action.beforeId))
-          : t("ui.map_chat_do_move_0_1", title(action.nodeId), title(action.newParentId));
-      case "reorder_topics":
-        return t("ui.map_chat_do_reorder_0_1", title(action.parentId), action.nodeIds.length);
-      case "delete_topic":
-        return t("ui.map_chat_do_delete_0", title(action.nodeId));
-      case "edit_md_file":
-        return t("ui.map_chat_do_edit_md_0", action.path);
-      case "create_md_file":
-        return t("ui.map_chat_do_create_md_0", action.path);
-      case "read_md_file":
-        return action.path;
-      case "place_image":
-        return t("ui.map_chat_do_place_image_0", action.direction || "…");
-      case "edit_book_plan":
-        return t("ui.map_chat_do_edit_book_plan_0", action.changes.length);
-      case "edit_book_structure":
-        return t("ui.map_chat_do_edit_book_structure_0", action.items.length);
-      case "edit_book_thread":
-        return t("ui.map_chat_do_edit_book_thread");
-      case "select_topics":
-        return t("ui.map_chat_do_select_0", action.all ? nodes.length : action.nodeIds.length);
-      case "create_map":
-        return t("ui.map_chat_do_create_map_0", action.title);
-      case "open_map":
-        return t("ui.map_chat_do_open_map_0", action.title);
-      case "rename_map":
-        return t("ui.map_chat_do_rename_map_0", action.title);
-      case "collapse_topic":
-        return t("ui.map_chat_do_collapse_0", title(action.nodeId));
-      case "expand_topic":
-        return t("ui.map_chat_do_expand_topic_0", title(action.nodeId));
-      case "auto_layout":
-        return t("ui.map_chat_do_auto_layout");
-      case "focus_topic":
-        return t("ui.map_chat_do_focus_0", title(action.nodeId));
-      case "set_topic_kind": {
-        const kind = this.chatKindText(action.topicKind, action.strength, action.leaning);
-        const text =
-          action.nodeIds.length === 1
-            ? t("ui.map_chat_do_set_kind_0_1", title(action.nodeIds[0]), kind)
-            : t("ui.map_chat_do_set_kind_many_0_1", action.nodeIds.length, kind);
-        return action.question ? text + "\n" + action.question : text;
-      }
-      case "ask_topic_kind":
-        return t("ui.map_chat_do_ask_kind_0", this.chatKindText(action.topicKind));
-      case "add_relation":
-        return t(
-          "ui.map_chat_do_add_relation_0_1_2",
-          title(action.fromId),
-          title(action.toId),
-          t(RELATION_NAME_KEY[action.relationKind])
-        );
-      case "remove_relation":
-        return t("ui.map_chat_do_remove_relation_0_1", title(action.fromId), title(action.toId));
-      case "add_anchor":
-        return action.note ? t("ui.map_chat_do_add_anchor_0", action.note) : t("ui.map_chat_do_add_anchor_empty");
-      case "move_anchor":
-        return t(
-          "ui.map_chat_do_move_anchor_0",
-          findAnnotatedImage(this.map?.canvasItems ?? [], action.imageId)?.anchors.find(
-            anchor => anchor.id === action.anchorId
-          )?.note || t("ui.map_chat_anchor_unnamed")
-        );
-      case "link_anchor": {
-        const anchorNote =
-          refTitles?.get(action.anchorId) ||
-          findAnnotatedImage(this.map?.canvasItems ?? [], action.imageId)?.anchors.find(
-            anchor => anchor.id === action.anchorId
-          )?.note ||
-          t("ui.map_chat_anchor_unnamed");
-        return t(
-          "ui.map_chat_do_link_anchor_0_1_2",
-          anchorNote,
-          title(action.nodeId),
-          t(RELATION_NAME_KEY[action.relationKind])
-        );
-      }
-      case "set_appearance":
-        return action.nodeIds.length === 1
-          ? t("ui.map_chat_do_appearance_0", title(action.nodeIds[0]))
-          : t("ui.map_chat_do_appearance_many_0", action.nodeIds.length);
-      case "run_map_action":
-        switch (action.action) {
-          case "run_living_card":
-            return t("ui.living_node_run_card") + ": " + action.nodeIds.map(title).join(", ");
-          case "run_living_all":
-            return t("ui.ai_run_all");
-          case "research_standard":
-            return (
-              t("ui.map_chat_do_research") + this.chatModelSuffix(this.chatTargetModels(action.nodeIds, selection))
-            );
-          case "expand":
-            return (
-              t("ui.map_chat_do_expand_0", targets(action.nodeIds)) +
-              this.chatModelSuffix(this.chatTargetModels(action.nodeIds, selection))
-            );
-          case "synthesize": {
-            const ids = action.nodeIds.length ? action.nodeIds : [...selection];
-            const models = this.chatTargetModels(ids, selection);
-            return (
-              t("ui.map_chat_do_synthesize") +
-              // Several cards run on the one shared override, else the current model (see selectionModel).
-              this.chatModelSuffix(ids.length > 1 && models.length > 1 ? [this.currentModelId()] : models)
-            );
-          }
-          case "merge":
-            return t("ui.map_chat_do_merge_0", action.title);
-          case "find_images": {
-            const ids = action.nodeIds.length ? action.nodeIds : [...selection];
-            return (
-              t("ui.map_chat_do_find_images_0", ids.length === 1 ? title(ids[0]) : action.direction || "…") +
-              this.chatModelSuffix(this.chatTargetModels(ids, selection))
-            );
-          }
-        }
-    }
+    return chatActionLabel(
+      {
+        nodeCount: this.map?.nodes.length ?? 0,
+        titleOf: id =>
+          this.notes.get(id)?.title ?? this.map?.nodes.find(node => node.id === id)?.path ?? this.knowledgeRefLabel(id),
+        anchorNoteOf: (imageId, anchorId) =>
+          findAnnotatedImage(this.map?.canvasItems ?? [], imageId)?.anchors.find(anchor => anchor.id === anchorId)?.note,
+        modelOf: id => this.notes.get(id)?.model,
+        currentModelId: () => this.currentModelId(),
+        modelLabel: model => this.plugin.modelLabel(model)
+      },
+      action,
+      refTitles,
+      selection
+    );
   }
   private currentModelId(): string {
     return this.plugin.settings.cliModel?.trim() || FALLBACK_MODEL;
-  }
-  /** "Hypothesis" or "Hypothesis (Strong)" in the language of the UI. */
-  private chatKindText(kind: TopicKind, strength?: HypothesisStrength, leaning?: HypothesisLeaning): string {
-    const name = t(`ui.topic_kind_${kind}`);
-    if (kind !== "hypothesis" || (!strength && !leaning)) return name;
-    // Only the values the action gives, in the card tag's order and separator: "Hypothesis (Supported · Weak)".
-    const parts = [leaning ? t(LEANING_LABEL[leaning]) : "", strength ? t(STRENGTH_LABEL[strength]) : ""].filter(
-      Boolean
-    );
-    return t("ui.map_chat_kind_with_strength_0_1", name, parts.join(t("ui.map_chat_kind_part_separator")));
   }
   /**
    * An ask_topic_kind of a reply: the three ways to read it are offered under the answer and nothing happens until one is
@@ -30221,7 +30073,7 @@ export class VisualAgentMapView extends ItemView {
   private offerChatKindChoices(ids: string[], kind: TopicKind): void {
     const chat = this.chat;
     if (!chat || !ids.length) return;
-    const kindText = this.chatKindText(kind);
+    const kindText = chatKindText(kind);
     const titles = (): string =>
       ids.map(id => `“${this.chatTopicState(id)?.title ?? id}”`).join(t("ui.map_chat_kind_choice_topics_separator"));
     const follow = (key: TranslationKey): void => {
@@ -30262,45 +30114,6 @@ export class VisualAgentMapView extends ItemView {
       this.chatApplying = false;
     }
     if (!this.closed) this.flushSteers(true);
-  }
-  /** The models the named cards (else the selection sent with the message) run on, each once, from the cards the view already holds. */
-  private chatTargetModels(ids: string[], selection: readonly string[]): string[] {
-    const list = ids.length ? ids : selection;
-    const models = list.map(id => this.notes.get(id)?.model || this.currentModelId());
-    return [...new Set(models.length ? models : [this.currentModelId()])];
-  }
-  /** "（label）" after a result row: the model(s) the task really runs on. */
-  private chatModelSuffix(models: string[]): string {
-    return t(
-      "ui.map_chat_model_suffix_0",
-      models.map(model => this.plugin.modelLabel(model)).join(t("ui.map_chat_model_separator"))
-    );
-  }
-  private chatLine(label: string, outcome: ChatOutcome): MapChatLine {
-    // The picture searches of the action: the line follows their blocks from then on (settledLine).
-    if (outcome.status === "done" && outcome.images) {
-      const line: MapChatLine = { status: "done", text: "", imageGroup: outcome.images };
-      return { ...line, text: settledLine(line).text };
-    }
-    if (outcome.status === "done")
-      return {
-        status: "done",
-        ...(outcome.basis ? { basis: outcome.basis } : {}),
-        ...(outcome.loud ? { loud: true } : {}),
-        text:
-          t("ui.map_chat_line_done_0", outcome.label ?? label) +
-          (outcome.note ?? "") +
-          (outcome.skippedCards ? t("ui.map_chat_line_cards_skipped_hidden_0", outcome.skippedCards) : "")
-      };
-    return {
-      status: outcome.status,
-      ...(outcome.noticed ? { noticed: true } : {}),
-      text: t(
-        outcome.status === "skipped" ? "ui.map_chat_line_skipped_0_1" : "ui.map_chat_line_failed_0_1",
-        label,
-        outcome.reason
-      )
-    };
   }
   /**
    * Holds back every repaint of this view and every re-read of the plugin's views while a long reply is applied: each write
@@ -30460,7 +30273,7 @@ export class VisualAgentMapView extends ItemView {
     const resized = new Set<string>();
     // True once the reply stopped before its end (the user's Stop, or the view going away).
     let stopped = false;
-    const refTitles = this.chatRefTitles(result.actions);
+    const refTitles = chatRefTitles(result.actions);
     // The cards selected when the message was sent: an action that names no card works on these (a select_topics of the reply
     // replaces them). Never the selection of now: the user may have clicked other cards while the reply or its plan waited.
     const selection = { ids: [...(baseline.selectedIds ?? [])] };
@@ -30552,7 +30365,7 @@ export class VisualAgentMapView extends ItemView {
       } catch (error) {
         // All or nothing: the cards of the batch were not written, so their lines say so and the run forgets them.
         for (const item of staged) {
-          lines[item.index] = this.chatLine(item.label, { status: "failed", reason: chatFailureReason(error) });
+          lines[item.index] = chatLine(item.label, { status: "failed", reason: chatFailureReason(error) });
           for (const id of item.ids) {
             const at = run.created.indexOf(id);
             if (at >= 0) run.created.splice(at, 1);
@@ -30574,7 +30387,7 @@ export class VisualAgentMapView extends ItemView {
           continue;
         }
         if (verdicts && verdicts[index] !== "ok") {
-          lines[index] = this.chatLine(
+          lines[index] = chatLine(
             this.chatActionLabel(action, refTitles, selection.ids),
             skipped(verdicts[index] === "out" ? "ui.topic_chat_out_of_scope" : "ui.map_chat_skip_unavailable")
           );
@@ -30585,11 +30398,11 @@ export class VisualAgentMapView extends ItemView {
           const label = this.chatActionLabel(action, refTitles, selection.ids);
           if (!same()) {
             stopped = true;
-            lines[index] = this.chatLine(label, lost());
+            lines[index] = chatLine(label, lost());
             continue;
           }
           await settleStaged();
-          lines[index] = this.chatLine(
+          lines[index] = chatLine(
             label,
             await this.chatPlaceCanvasImage(action.direction, options.work, result.message)
           );
@@ -30607,15 +30420,15 @@ export class VisualAgentMapView extends ItemView {
         const label = this.chatActionLabel(action, refTitles, selection.ids);
         if (!same()) {
           stopped = true;
-          lines[index] = this.chatLine(label, lost());
+          lines[index] = chatLine(label, lost());
           continue;
         }
         if (noNewMap) {
-          lines[index] = this.chatLine(label, skipped(noNewMapReason));
+          lines[index] = chatLine(label, skipped(noNewMapReason));
           continue;
         }
         if (gaveUp) {
-          lines[index] = this.chatLine(label, {
+          lines[index] = chatLine(label, {
             status: "failed",
             reason: chatFailureReason(new Error("batch-timeout"))
           });
@@ -30633,7 +30446,7 @@ export class VisualAgentMapView extends ItemView {
             const toRoot = this.plugin.repo.topicRoot(anchor.path);
             if (toRoot !== fromRoot) movedRoot = { from: fromRoot, to: toRoot };
           }
-          lines[index] = this.chatLine(label, outcome);
+          lines[index] = chatLine(label, outcome);
           continue;
         }
         if (action.kind === "create_map") {
@@ -30652,7 +30465,7 @@ export class VisualAgentMapView extends ItemView {
             noNewMap = true;
             if ("created" in outcome && outcome.created) noNewMapReason = "ui.map_chat_skip_map_not_opened";
           }
-          lines[index] = this.chatLine(label, outcome);
+          lines[index] = chatLine(label, outcome);
           continue;
         }
         // A file the reply names under the map's folder from before its own rename_map goes to the folder the map moved to.
@@ -30698,7 +30511,7 @@ export class VisualAgentMapView extends ItemView {
           laidOutCount = run.created.length;
           layoutDone = true;
         }
-        lines[index] = this.chatTargetLine(this.chatLine(label, box.outcome), action, run, made);
+        lines[index] = this.chatTargetLine(chatLine(label, box.outcome), action, run, made);
         if (heldBack) staged.push({ index, label, ids: run.created.slice(made) });
       }
       // Many cards at once land in a rough spot: one layout for the lot, then the view goes to the new branch.
@@ -30973,7 +30786,7 @@ export class VisualAgentMapView extends ItemView {
           outcome = { status: "failed", reason: chatFailureReason(error) };
         }
       }
-      lines[index] = this.chatTargetLine(this.chatLine(label, outcome), action, run, run.created.length);
+      lines[index] = this.chatTargetLine(chatLine(label, outcome), action, run, run.created.length);
       if (outcome.status === "done" && outcome.web)
         webLines.push(...outcome.web.map(text => ({ status: "done" as const, text, tally: true })));
     }

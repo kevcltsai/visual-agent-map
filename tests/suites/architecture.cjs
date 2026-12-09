@@ -148,6 +148,26 @@ test('map push hints tolerate an unpainted view and return no phantom measuremen
   assert.equal(hints.decorations.length, 0);
 });
 
+test('canvas text context is a pure projection of topic relationships', () => {
+  const { userTextContextFor, canvasTextContext, canvasSummaryContext } = load('experiences/visual-map/canvas-items.ts');
+  const nodes = [
+    { id: 'root', parentId: null },
+    { id: 'child', parentId: 'root', afterTextId: 'first' }
+  ];
+  const items = [
+    { id: 'first', kind: 'text', parentId: 'root', text: 'First\nline', x: 0, y: 0 },
+    { id: 'second', kind: 'text', parentId: 'child', text: 'Second', x: 0, y: 0, links: ['root'] },
+    { id: 'orphan', kind: 'text', parentId: 'missing', text: 'Free', x: 0, y: 0 }
+  ];
+  assert.equal(userTextContextFor(items, nodes, 'child'), '- First\n  line\n- Second');
+  assert.deepEqual(JSON.parse(JSON.stringify(canvasTextContext(items, nodes))), [
+    { id: 'first', parentId: 'root', text: 'First\nline', followedBy: ['child'] },
+    { id: 'second', parentId: 'child', text: 'Second', links: ['root'] },
+    { id: 'orphan', parentId: null, text: 'Free' }
+  ]);
+  assert.equal(canvasSummaryContext(items, nodes), undefined);
+});
+
 test('visible presentation order uses the drawn card and text membership', () => {
   const { visiblePresentationOrder } = load('experiences/visual-map/presentation-order.ts');
   const map = {

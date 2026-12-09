@@ -91,12 +91,12 @@ test('P5.7 render: with the switch off the argument cards and arrows still rende
   const h = await legacyMap();
   const { view, edges } = await viewOn(h, { ...support.DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna' });
   assert.equal(view.plugin.settings.experimentalArgumentMap, false);
-  assert.equal(view.argumentCtl.argumentCardView(h.id('H')).role, 'hypothesis', 'the managed card is still recognised');
+  assert.equal(view.argumentCardView(h.id('H')).role, 'hypothesis', 'the managed card is still recognised');
   view.drawEdges();
   assert.equal(edges.children.filter(c => c.classes.includes('vam-argument-tip')).length, 3, 'the argument arrowheads are drawn');
   // What renderNode hands to renderArgumentCardBody with the switch off (view.ts: argumentEnabled(...) ? argumentView : { ...argumentView, action: undefined, resume: undefined }).
   for (const title of ['P', 'C', 'V', 'H']) {
-    const argumentView = view.argumentCtl.argumentCardView(h.id(title));
+    const argumentView = view.argumentCardView(h.id(title));
     const body = el('div');
     card.renderArgumentCardBody(body, { ...argumentView, action: undefined, resume: undefined }, () => assert.fail('re-run'), () => assert.fail('resume'));
     const flat = flatten(body);
@@ -106,7 +106,7 @@ test('P5.7 render: with the switch off the argument cards and arrows still rende
   }
   // Control: the same card with an action does draw a button, so the check above can see one.
   const withAction = el('div');
-  card.renderArgumentCardBody(withAction, { ...view.argumentCtl.argumentCardView(h.id('C')), action: { label: 'Re-run', ariaLabel: 'Re-run' } }, () => {}, () => {});
+  card.renderArgumentCardBody(withAction, { ...view.argumentCardView(h.id('C')), action: { label: 'Re-run', ariaLabel: 'Re-run' } }, () => {}, () => {});
   assert.equal(flatten(withAction).filter(n => n.tag === 'button').length, 1);
 });
 
@@ -195,8 +195,8 @@ test('P5.7 counter-check: with the switch on, the map chat host offers the resea
   const h = await legacyMap();
   const flag = async on => {
     const { view, VisualAgentMapView } = await viewOn(h, { ...support.DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna', experimentalArgumentMap: on });
-    view.chatSend.chatSelectionIds = () => [];
-    return typeof (() => { for (let proto = VisualAgentMapView.prototype; proto; proto = Object.getPrototypeOf(proto)) { const getter = Object.getOwnPropertyDescriptor(proto, 'chatMapActions')?.get; if (getter) return getter.call(view); } })().chatHost().startArgumentResearch;
+    view.chatSelectionIds = () => [];
+    return typeof VisualAgentMapView.prototype.chatHost.call(view).startArgumentResearch;
   };
   assert.equal(await flag(true), 'function', 'on: the entry exists');
   assert.equal(await flag(false), 'undefined', 'off: the entry is gone');

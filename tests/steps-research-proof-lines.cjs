@@ -162,7 +162,7 @@ test('Quick (簡要) shows no 校對中 and its result has no proof, so no line'
 
 test('the card and progress views name the stage 校對中 (all three languages)', () => {
   for (const [lang, text] of [['en', 'Proofreading'], ['zh-TW', '校對中'], ['zh-CN', '校对中']]) assert.ok(read(`i18n/${lang === 'en' ? 'en' : lang}.ts`).includes(`"ui.research_stage_proof": "${text}`), lang);
-  assert.match(require('./support-view-source.cjs').viewSource(), /case "proof":\s*return t\("ui\.research_stage_proof"\)/);
+  assert.match(read('experiences/visual-map/view.ts'), /case "proof":\s*return t\("ui\.research_stage_proof"\)/);
   assert.match(read('experiences/visual-map/research-progress.ts'), /"charts" \| "proof"/);
 });
 
@@ -171,7 +171,7 @@ test('multi-select and 全部研究 research: the notice carries the proof line,
   const h = await harness({ script: { proof: () => ({ checks: [{ ...check(), kind: 'fluency' }], prior: [] }), fix: () => ({ edits: [{ id: 'C1', chapter: 2, quote: SENTENCE, replacement: 'The guild built the tower in 1530.' }] }) } });
   h.view.selection = h.view.selection ?? { state: { multiSelected: new Set(), multiSelectMode: false }, exitMultiSelect() {} };
   let web;
-  await h.view.researchCtl.startMultiResearch({ requirements: '', ...h.request, imageSearch: false }, undefined, settled => { web = settled; }, undefined, undefined, undefined, [h.node.id]);
+  await h.view.startMultiResearch({ requirements: '', ...h.request, imageSearch: false }, undefined, settled => { web = settled; }, undefined, undefined, undefined, [h.node.id]);
   await until(() => web);
   assert.deepEqual(JSON.parse(JSON.stringify(web.proof)), [{ fixed: 1, unverified: 0, unreadable: 0, unchanged: 0, noSources: true }]);
   const notice = h.log.notices.join('\n');
@@ -179,7 +179,7 @@ test('multi-select and 全部研究 research: the notice carries the proof line,
 });
 
 test('the consumers print the line: tally, map chat, notices and topic chat', () => {
-  const view = require('./support-view-source.cjs').viewSource();
+  const view = read('experiences/visual-map/view.ts');
   assert.match(view, /proof\?: ResearchProofOutcome\[\]/);
   assert.match(view, /if \(result\.proof\) \(web\.proof \?\?= \[\]\)\.push\(result\.proof\)/);
   const lines = view.slice(view.indexOf('function researchWebLines'), view.indexOf('function researchWebLines') + 700);

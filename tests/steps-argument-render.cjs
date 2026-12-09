@@ -76,20 +76,20 @@ test('arrowheads: an unusable argumentMap key draws none', async () => {
 
 test('card view: managed cards get a view, free cards and ordinary maps do not; the heading never reads the note body', async () => {
   const h = await harness({ argument: true });
-  assert.equal(h.view.argumentCtl.argumentCardView(h.id('H')).role, 'hypothesis');
-  assert.equal(h.view.argumentCtl.argumentCardView('free'), null);
-  const conclusion = h.view.argumentCtl.argumentCardView(h.id('C'));
+  assert.equal(h.view.argumentCardView(h.id('H')).role, 'hypothesis');
+  assert.equal(h.view.argumentCardView('free'), null);
+  const conclusion = h.view.argumentCardView(h.id('C'));
   assert.equal(conclusion.titleFrom, 'text');
   const note = { title: 'Note title', summary: 'SECRET ANSWER', detail: 'SECRET BODY' };
-  assert.doesNotMatch(h.view.argumentCtl.argumentTitleOf(conclusion, note), /SECRET/, 'in progress shows the derived text');
-  assert.equal(h.view.argumentCtl.argumentTitleOf({ titleFrom: 'summary' }, note), 'SECRET ANSWER', 'a concluded card shows the summary');
-  assert.equal(h.view.argumentCtl.argumentTitleOf({ titleFrom: 'note' }, note), 'Note title');
+  assert.doesNotMatch(h.view.argumentTitleOf(conclusion, note), /SECRET/, 'in progress shows the derived text');
+  assert.equal(h.view.argumentTitleOf({ titleFrom: 'summary' }, note), 'SECRET ANSWER', 'a concluded card shows the summary');
+  assert.equal(h.view.argumentTitleOf({ titleFrom: 'note' }, note), 'Note title');
   const plain = await harness({ argument: false });
-  assert.equal(plain.view.argumentCtl.argumentCardView(plain.id('H')), null);
+  assert.equal(plain.view.argumentCardView(plain.id('H')), null);
 });
 
 test('renderNode and refreshCard: managed cards skip the summary, the add-summary hint and the type tag (source)', () => {
-  const view = require('./support-view-source.cjs').viewSource();
+  const view = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
   assert.match(view, /if \(argumentView\)\s+renderArgumentCardBody\(\s*card,\s*argumentEnabled\(this\.plugin\) \? argumentView : \{[^}]*\},\s*\(\) => void this\.rerunFromDefinitions\(node\.id\),\s*button => \{[\s\S]*?requestArgumentResume\(this\.plugin, this\.path, button[\s\S]*?\}\s*\);\n\s+else if \(textEditable/);
   assert.match(view, /!argumentView &&\n\s+textEditable &&/);
   assert.match(view, /if \(argumentView\) \{\n\s+summary\?\.remove\(\);\n\s+addLine\?\.remove\(\);/);
@@ -106,8 +106,7 @@ test('renderNode and refreshCard: managed cards skip the summary, the add-summar
   // The roll-up of a final question checks the lock before each card it integrates (chatRollupCard; same guard): 26 + 1.
   // Stored research plan: the lock check before a plan block is written to a card's note (planBlockPorts, one more call site, on top of the roll-up's): 27 + 1.
   // 全部校對 (tree proof): the knowledge cards it will write are counted before the run, and a locked one is skipped (blockedCards; same guard, no new AI entry): 28 + 1.
-  // PR #276: counted as call sites, not lines (moving code reflows lines). The 29 lines held 30 calls: one line had two.
-  assert.equal(view.split('aiLockReason(').length - 1, 30);
+  assert.equal(view.split('\n').filter(line => line.includes('aiLockReason(')).length, 29);
   // requirement change D-2026-12-02: the "Re-run with Standard" card action (one aiLockReason call site) was removed with the web/no-web choice: 23 - 1.
   const runtime = fs.readFileSync(path.join(root, 'experiences/visual-map/living-node-markdown.ts'), 'utf8');
   assert.match(runtime, /!readAiCard\(fm\)\s*\|\|\s*readAiLocked\(fm\)/);
@@ -159,7 +158,7 @@ test('setAiLock: managed nodes are filtered out and nothing is written; an ordin
 });
 
 test('multi-select lock menu item excludes managed nodes (source)', () => {
-  const view = require('./support-view-source.cjs').viewSource();
+  const view = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
   assert.match(view, /!!node && !this\.isArgumentCard\(node\.id\) && !!this\.notes\.get\(node\.id\)/);
 });
 

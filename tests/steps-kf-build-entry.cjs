@@ -202,7 +202,7 @@ test('KF23: the labels exist in all three locales and differ from each other', (
 
 // ---- the entry points and the view's host --------------------------------------------------------------------------------
 test('entry: a command and the map ⋯ menu both open the window (first level)', () => {
-  const view = require('./support-view-source.cjs').viewSource();
+  const view = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
   const main = fs.readFileSync(path.join(root, 'main.ts'), 'utf8');
   assert.match(view, /add\(t\("ui\.analysis_build_title"\), "network", \(\) => this\.openAnalysisBuild\(\)\)/);
   assert.match(main, /addLocalizedCommand\("build-analysis-tree", "ui\.command_build_analysis_tree"/);

@@ -302,7 +302,7 @@ for (const when of ['while the cards still run', 'after the runs'])
     await poll(() => h.sent.length === 1); await allSaved(h);
     if (when === 'after the runs') await poll(() => h.live.size === 3 && !h.state().runningPaths.length);
     const before = await h.files();
-    h.view.researchCtl.stopMultiResearch();
+    h.view.stopMultiResearch();
     await run; await h.done();
     assert.ok(h.sent[0].options.signal.aborted);
     h.cross.open(); h.own.open(); await settled();
@@ -335,7 +335,7 @@ test('8: Quick, 13 cards, a batch without a plan and one card make no cross call
 
 test('research all: the parent is written with the lower cards, and the cross proofread reads it with them', async () => {
   const h = await batch({ make: raHarness, children: 3, reply: says(['Kid2', OLD, NEW]) });
-  await h.view.researchCtl.startResearchAll(); await raFinished(h);
+  await h.view.startResearchAll(); await raFinished(h);
   await poll(() => h.asks.some(item => item.title === 'Root'), 'the parent');
   assert.equal(h.sent.length, 1);
   assert.deepEqual(h.sent[0].input.cards.map(card => card.title), ['Kid1', 'Kid2', 'Kid3', 'Root']);
@@ -345,7 +345,7 @@ test('research all: the parent is written with the lower cards, and the cross pr
 
 test('research all on knowledge trees: the cards of each tree, written at the same time without a plan, are compared once, and the fix goes in', async () => {
   const h = await batch({ make: raHarness, knowledge: true, extraTree: true, children: 3, reply: input => (input.cards.some(card => card.title === 'Kid2') ? says(['Kid2', OLD, NEW])(input) : { issues: [] }) });
-  await h.view.researchCtl.startResearchAll();
+  await h.view.startResearchAll();
   await poll(() => h.host.expansionBatches.get(`research-all-knowledge:${h.view.path}`)?.status === 'completed', 'the batch ends');
   assert.equal(h.planCalls.length, 0);
   assert.deepEqual(h.sent.map(item => item.input.cards.map(card => card.title).sort()).sort(), [['Kid1', 'Kid2', 'Kid3', 'Root'], ['Other', 'OtherKid']], 'one call per tree');
@@ -356,7 +356,7 @@ test('research all on knowledge trees: the cards of each tree, written at the sa
 
 test('research all says what came of the proofread between the cards of a knowledge tree', async () => {
   const h = await batch({ make: raHarness, knowledge: true, children: 3, reply: () => { throw Object.assign(new Error('x'), { code: 'timeout' }); } });
-  await h.view.researchCtl.startResearchAll(); await settled();
+  await h.view.startResearchAll(); await settled();
   assert.equal(h.sent.length, 1);
   assert.match(line(), /not proofread/i);
 });

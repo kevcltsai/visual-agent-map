@@ -167,7 +167,7 @@ test('#18: the focus that was skipped comes back when the map window is focused 
     h.view.onMapWindowFocus();
     assert.equal(h.inMap(), false, 'nothing pending: a plain window focus takes no focus');
   } finally { delete globalWin.activeWindow; }
-  const source = require('./support-view-source.cjs').viewSource();
+  const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
   assert.match(source, /registerDomEvent\([^\n]*"focus", \(\) => this\.onMapWindowFocus\(\)\)/, 'onOpen wires the window focus event');
 });
 
@@ -199,7 +199,7 @@ test('#18: the repaint restorers for the chat field and the search field keep st
     const search = h.contentEl.add('input', { cls: 'vam-map-search-input' }); search.setSelectionRange = () => {}; search.selectionStart = 0; search.selectionEnd = 0;
     h.view.mapSearch = { query: '' }; h.view.mapSearchBar = { input: search };
     h.view.mountMapSearch = () => { h.view.mapSearchBar = { input: search }; }; h.view.applySearchMarks = () => {};
-    for (const [name, element, hold] of [['chat', input, () => h.view.chatPanel.detachMapChat()], ['search', search, () => h.view.holdMapSearch()]]) {
+    for (const [name, element, hold] of [['chat', input, () => h.view.detachMapChat()], ['search', search, () => h.view.holdMapSearch()]]) {
       // The repaint: hold, the page is rebuilt (focus drops to the body), then the restorer runs.
       h.view.render = () => { const restore = hold(); h.doc.activeElement = h.doc.body; restore(); };
       element.focus();
@@ -224,7 +224,7 @@ test('C-#14: the map\'s own repaint (chat reply) restores the chat input althoug
     try {
       const input = h.contentEl.add('textarea', { cls: 'vam-map-chat-input' });
       h.view.chat = { isInput: e => e === input, captureFocus: () => () => input.focus(), detach() {}, relabel() {} };
-      h.view.render = () => { const restore = h.view.chatPanel.detachMapChat(); h.doc.activeElement = h.doc.body; restore(); };
+      h.view.render = () => { const restore = h.view.detachMapChat(); h.doc.activeElement = h.doc.body; restore(); };
       input.focus();
       globalWin.activeWindow = w.other; // the pop-out stays the active window even after clicks in the map window
       h.view.renderPreservingFocus();
@@ -356,7 +356,7 @@ test('#17: the outline import window puts the cursor in its text box when it ope
 
 test('wiring: paint holds and restores the map focus, onOpen tracks focusin, and every dialog opened from the map goes through openMapModal', () => {
   const fs = require('node:fs'), path = require('node:path');
-  const source = require('./support-view-source.cjs').viewSource();
+  const source = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
   const paint = source.slice(source.indexOf('private paint(): void'), source.indexOf('/** What the empty canvas says'));
   assert.match(paint, /const keepMapFocus = this\.holdMapFocus\(\);/);
   assert.ok(paint.indexOf('keepMapFocus();') > paint.indexOf('this.contentEl.empty();'), 'restored after the rebuild');
@@ -388,7 +388,7 @@ test('#11 real order: the menu is already closed (onHide fired, .menu gone) when
 
 test('#11 real order for other menus: every menu goes through newMenu', () => {
   const fs = require('node:fs'), path = require('node:path');
-  const source = require('./support-view-source.cjs').viewSource();
+  const source = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
   assert.equal((source.match(/new Menu\(\)/g) ?? []).length, 1, 'only newMenu itself builds a Menu');
   assert.equal((source.match(/= this\.newMenu\(/g) ?? []).length, 16, 'the other sixteen menus use it (the 全部研究 arrow menu with 全部校對 goes through newMenu; D-2026-12-02 removed the toolbar Research all choice menu; the knowledge reference card right-click menu; the header title ▾ menu added for switching and managing maps; the card toolbar More button menu; ticket 07 removed the new-map menu with AIM; anchor right-click menu added; v3.3 P1.10b removed the relevance tag menu; V3.3 B11 removed the card settings type menu)');
   const card = source.slice(source.indexOf('private onCanvasContextMenu'), source.indexOf('private openCanvasImagePicker'));
@@ -460,7 +460,7 @@ const MENU_OPENERS = {
     h.view.map.canvasItems = [{ id: 't1', kind: 'text', text: 'Hi', x: 0, y: 0, links: [h.ids.leaf] }];
     h.view.openUnlinkMenu('t1', h.card('leaf'));
   },
-  openExportMenu: h => h.view.shareCtl.openExportMenu({}),
+  openExportMenu: h => h.view.openExportMenu({}),
   openMapActions: h => h.view.openMapActions({}),
   openLayoutMenu: h => h.view.openLayoutMenu({}),
   onCanvasContextMenu_card: h => h.view.onCanvasContextMenu({ target: h.card('leaf'), clientX: 5, clientY: 5, preventDefault() {} }),

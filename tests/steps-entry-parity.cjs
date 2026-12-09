@@ -61,12 +61,12 @@ function fixture(findImages = true, findVideos = true, researchDepth = 'normal')
 const ENTRIES = (findImages = true, findVideos = true, depth = 'normal') => ({
   'topic chat / AI 探索': async () => {
     const { view, calls } = fixture(findImages, findVideos, depth);
-    await view.topicChat.runTopicChatResearch(NODE, NOTE, 'en', '', new AbortController().signal);
+    await view.runTopicChatResearch(NODE, NOTE, 'en', '', new AbortController().signal);
     return calls[0];
   },
   'batch card (research all / multi-select / chat / retry)': async () => {
     const { view, calls } = fixture(findImages, findVideos, depth);
-    await view.researchCtl.researchChild(
+    await view.researchChild(
       NODE,
       new AbortController().signal,
       () => {},
@@ -117,14 +117,14 @@ test('request level: the multi-select dialog and "retry with another provider" c
   const { view } = fixture();
   Object.assign(view, {
     batchRequests: new Map(),
+    multiResearchKey: () => 'multi',
+    startMultiResearch: async request => { sent.push(request); },
     modelChoices: () => [],
     fieldLinks: () => ({}),
     openMapModal: dialog => { view.dialog = dialog; }
   });
-  view.researchCtl.multiResearchKey = () => 'multi';
-  view.researchCtl.startMultiResearch = async request => { sent.push(request); };
   view.selection.replaceMulti(['a']);
-  view.researchCtl.openMultiResearch();
+  view.openMultiResearch();
   view.dialog.submit({ requirements: 'x' });
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(JSON.parse(JSON.stringify(sent[0].referenceGroups)), MAP_GROUPS, 'dialog: map sources');
@@ -158,10 +158,10 @@ test('merge retry keeps the chat merge reply step, turn sources and failure line
   const seen = [];
   Object.assign(view, {
     mergeDrafts: { failedDraft: task, has: () => false },
-      });
-  view.synthesisCtl.mergeOpen = false;
-  view.synthesisCtl.startMergeDraft = (_title, _snapshot, _started, _signal, options) => { seen.push(options); return Promise.resolve(true); };
-  view.synthesisCtl.retryFailedMerge(task, null);
+    mergeOpen: false,
+    startMergeDraft: (_title, _snapshot, _started, _signal, options) => { seen.push(options); return Promise.resolve(true); }
+  });
+  view.retryFailedMerge(task, null);
   assert.equal(seen[0].keepTitle, true);
   assert.equal(seen[0].replyStep, task.replyStep);
   assert.equal(seen[0].failedLine, task.failedLine);
@@ -192,19 +192,19 @@ test('research all sends no mode of its own: every leaf takes the quality settin
   Object.assign(view, {
     researchAllRuns: { begin: () => new AbortController(), end: () => {}, isRunning: () => false },
     proofRuns: { isRunning: () => false },
+    researchAllKey: () => 'all',
+    topicChatBusy: () => false,
+    researchAllLeafKey: () => 'all-leaf',
     render: () => {},
     hydrate: async () => {},
     currentModelId: () => 'm',
     subtreePlanNodes: () => [
       { id: 'r', parentId: null, title: 'Root', summary: '', researched: true },
       { id: 'a', parentId: 'r', title: 'Topic', summary: '', researched: false }
-    ]
+    ],
+    startMultiResearch: async (request, _retry, _settled, onOutcome) => { sent.push(request); onOutcome({ kind: 'not_started' }); }
   });
-  view.researchCtl.researchAllKey = () => 'all';
-  view.researchCtl.researchAllLeafKey = () => 'all-leaf';
-  view.researchCtl.startMultiResearch = async (request, _retry, _settled, onOutcome) => { sent.push(request); onOutcome({ kind: 'not_started' }); };
-  view.topicChat.topicChatBusy = () => false;
-  await view.researchCtl.startResearchAll();
+  await view.startResearchAll();
   const request = sent.at(-1);
   for (const key of ['researchMode', 'researchDepth', 'imageSearch']) assert.equal(key in request, false, `no ${key}: the batch reads the settings`);
   assert.deepEqual(JSON.parse(JSON.stringify(request.referenceGroups)), MAP_GROUPS, 'map sources');
@@ -227,7 +227,7 @@ test('research depth fast turns charts off only: images and videos still follow 
 });
 
 test('every research entry in the view builds its mode settings through modeOptions; aiModeOptions is called only inside it', () => {
-  const src = require('./support-view-source.cjs').viewSource();
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
   const calls = [...src.matchAll(/aiModeOptions\(/g)].map(m => m.index);
   const inside = calls.filter(at => /private modeOptions\(\): AiModeOptions/.test(src.slice(Math.max(0, at - 260), at)));
   assert.equal(calls.length, inside.length, 'aiModeOptions is only called inside modeOptions');
@@ -306,7 +306,7 @@ test('the map chat call limit is set and read through the module; a bad value fa
 });
 
 test('topic chat one-time words behave like the map chat: images/imagesOff/videos/videosOff of the reply win for that run only', () => {
-  const src = require('./support-view-source.cjs').viewSource();
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
   // The topic chat reply goes through the same action schema and planFor.
   const run = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/topic-chat-run.ts'), 'utf8');
   assert.match(run, /planFor\(/);
@@ -331,7 +331,7 @@ test('topic chat one-time words behave like the map chat: images/imagesOff/video
 const fs = require('node:fs');
 const path = require('node:path');
 const read = file => fs.readFileSync(path.resolve(__dirname, '..', file), 'utf8');
-const VIEW = require('./support-view-source.cjs').viewSource();
+const VIEW = read('experiences/visual-map/view.ts');
 const MAIN = read('main.ts');
 const RUN = read('experiences/visual-map/topic-run.ts');
 
@@ -486,7 +486,7 @@ test('the proofread and fix are started only by the shared research run (topic-r
 
 test('the plugin gives the run its proof port, and every card-research entry in the view goes through topicRuns.start(..., "research")', () => {
   assert.match(readSource('main.ts'), /proof: \(\) => \(\{[\s\S]*?aiCalls: \(\) => this\.aiCalls[\s\S]*?timeoutMs: \(\) => this\.settings\.aiTaskTimeoutMinutes \* 60_000/);
-  const view = require('./support-view-source.cjs').viewSource();
+  const view = readSource('experiences/visual-map/view.ts');
   assert.equal([...view.matchAll(/topicRuns\.start\([^,]+, "research"/g)].length, 1, 'one research start in the view (runAgent)');
   assert.match(view, /onProofWritten: /);
   // Nothing else asks the AI for card research in task mode outside the shared run.
@@ -519,7 +519,7 @@ test('the picture search of a researched card is started only by the shared rese
     assert.doesNotMatch(readSource(file), /\.findImage\(|ports\.image\b|onImageWritten\?\./, `${file}`);
   }
   assert.match(readSource('main.ts'), /image: \(\) => \(\{[\s\S]*?search: \(query, model, signal, run\) => this\.searchImages\(query, model, signal, run\)[\s\S]*?timeoutMs: \(\) => this\.settings\.aiTaskTimeoutMinutes \* 60_000/);
-  assert.match(require('./support-view-source.cjs').viewSource(), /onImageWritten: /);
+  assert.match(readSource('experiences/visual-map/view.ts'), /onImageWritten: /);
   // The image search step has two callers: the map chat's finder and this port.
   const callers = sourceFiles('.').filter(file => /\bsearchImages\(/.test(readSource(file)) && !file.startsWith('core/steps/book-pipeline/')).sort();
   assert.deepEqual(callers, ['experiences/visual-map/chat-image-finder.ts', 'experiences/visual-map/view.ts', 'main.ts']);

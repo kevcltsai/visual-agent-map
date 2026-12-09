@@ -99,12 +99,12 @@ test('view: no mark shows while 全部研究 or a batch runs, though the true se
   await h.view.markAligned([h.root.id]);
   await h.repo.updateNote(h.kids[0].path, { detail: 'D-edited' });
   await sync(h);
-  const controller = h.view.researchAllRuns.begin(h.view.researchCtl.researchAllKey());
+  const controller = h.view.researchAllRuns.begin(h.view.researchAllKey());
   assert.deepEqual(sets(h), none);
   assert.equal(h.view.treeChanges().changed.size, 1);
-  h.view.researchAllRuns.end(h.view.researchCtl.researchAllKey(), controller);
+  h.view.researchAllRuns.end(h.view.researchAllKey(), controller);
   assert.equal(sets(h).changed.length, 1);
-  h.host.expansionBatches.set(h.view.researchCtl.multiResearchKey(), { status: 'running' });
+  h.host.expansionBatches.set(h.view.multiResearchKey(), { status: 'running' });
   assert.deepEqual(sets(h), none);
 });
 
@@ -304,7 +304,7 @@ test('painting: only affected cards turn yellow; both renders paint the tag; the
   const css = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
   assert.ok(css.includes('.vam-node[data-tree-change="affected"]:not([data-aim-kind])'));
   assert.ok(!/data-tree-change\]/.test(css) && !/data-tree-change="changed"/.test(css), 'a changed card keeps its own background');
-  const src = require('./support-view-source.cjs').viewSource();
+  const src = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
   assert.equal(src.split('this.paintTreeTag(card,').length - 1, 2);
   assert.ok(src.includes('"vam-edge-hot"') && src.includes('"vam-relation-hot"'));
   for (const lang of ['en', 'zh-TW', 'zh-CN']) {
@@ -327,7 +327,7 @@ test('R2 M4: a paint pass reads the basis once, not once per painted card, and e
   reads = 0;
   if (typeof h.view.withPaintMarks === 'function') h.view.withPaintMarks(paint); else paint();
   assert.ok(reads <= 1, `one pass read the basis ${reads} times for ${ids.length} cards`);
-  const source = require('./support-view-source.cjs').viewSource();
+  const source = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
   assert.match(source, /this\.withPaintMarks\(\(\) => \{\s*for \(const node of shown\) this\.renderNode/);
   assert.match(source, /this\.withPaintMarks\(\(\) => \{\s*for \(const id of ids\) \{/);
   assert.match(source, /this\.withPaintMarks\(\(\) => \{\s*for \(const node of nodes\) this\.refreshCard/);

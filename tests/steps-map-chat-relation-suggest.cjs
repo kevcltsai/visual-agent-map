@@ -112,11 +112,11 @@ async function harness() {
   const view = new VisualAgentMapView({ app }, plugin);
   view.changed = () => {};
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.stageEl = dom.element('div');
-  view.render = () => {}; view.focusNode = () => {}; view.drawEdges = () => {}; view.updateHistoryButtons = () => {}; view.fit = () => {}; view.chatPanel.relocateMapChat = () => {};
+  view.render = () => {}; view.focusNode = () => {}; view.drawEdges = () => {}; view.updateHistoryButtons = () => {}; view.fit = () => {}; view.relocateMapChat = () => {};
   const chat = fakeChat();
   view.chat = chat;
   await view.hydrate();
-  const send = async text => { chat.draft = text; await view.chatSend.sendMapChat(); };
+  const send = async text => { chat.draft = text; await view.sendMapChat(); };
   const file = () => app.vault.read(app.vault.getAbstractFileByPath(MAP));
   const hash = async () => crypto.createHash('sha256').update(await file()).digest('hex');
   return { repo, app, ids, control, view, chat, send, hash, saved: () => repo.readMap(MAP) };
@@ -222,11 +222,11 @@ test('F07a-x merge gate: Adopt greys (with the reason) the moment a merge starts
   h.view.plugin.mutate = async work => work();
   for (const key of ['a', 'b']) await h.repo.updateNote(h.view.map.nodes.find(n => n.id === h.ids[key]).path, { summary: `${key} summary`, detail: 'Source detail', status: 'completed' });
   await h.view.hydrate();
-  h.view.synthesisCtl.mergeOpen = false;
+  h.view.mergeOpen = false;
   h.view.render = () => {};
   h.chat.painted = null;
   const sources = [h.ids.a, h.ids.b].map(id => ({ id, path: h.view.map.nodes.find(n => n.id === id).path }));
-  assert.equal(await h.view.synthesisCtl.startMergeDraft('M', { path: MAP, mapId: h.view.map.id, parentId: null, targetId: null, sources }, () => {}, new AbortController().signal), true);
+  assert.equal(await h.view.startMergeDraft('M', { path: MAP, mapId: h.view.map.id, parentId: null, targetId: null, sources }, () => {}, new AbortController().signal), true);
   assert.deepEqual(plain(h.chat.painted?.[0]), ['Merging; try again when it finishes', 'Merging; try again when it finishes', null], 'rows touching a merging card are greyed with the reason, painted at merge start');
   h.view.mergeDrafts.stop(h.view.mergeDrafts.tasks.get(MAP));
   assert.deepEqual(plain(h.chat.painted?.[0]), [null, null, null], 'wakes when the merge ends');

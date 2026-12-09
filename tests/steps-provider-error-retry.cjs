@@ -64,11 +64,11 @@ function fixture({ notes, available = ['gpt-5.6-luna', 'claude:sonnet'], current
     closed: true,
     batchRequests: new Map(),
     readMapSourceGroups: async () => [{ id: 'map-source' }],
+    multiResearchKey: () => 'multi',
+    startMultiResearch: async (request, key) => { started.push({ request, key, selected: [...view.selection.state.multiSelected] }); },
     buttons: [],
     button(parent, text, onClick) { view.buttons.push({ text, onClick }); return { addClass() {}, setAttr() {} }; }
   });
-  view.researchCtl.multiResearchKey = () => 'multi';
-  view.researchCtl.startMultiResearch = async (request, key) => { started.push({ request, key, selected: [...view.selection.state.multiSelected] }); };
   return { view, nodes, started };
 }
 const failed = (model, lastError) => ({ title: 'T', status: 'error', model, lastError });

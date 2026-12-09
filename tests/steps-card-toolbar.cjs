@@ -276,15 +276,15 @@ test('B08 style popover: "apply to the whole branch" styles the card and its sub
 
 test('B08 toolbar (B19b-x, decision #62: the structure lock covers parent and order only): Style stays under the picture-book structure lock; the AI lock hides AI explore, Run and Settings', async () => {
   const h = await harness([['a', null, { noAi: true }], ['b', null]]);
-  h.view.bookCtl.bookLock = () => ({ ai: false, structure: true });
+  h.view.bookLock = () => ({ ai: false, structure: true });
   assert.deepEqual(kinds(paint(h, 'a')), ['vam-ai-explore', 'vam-card-tool-style', 'vam-detail-button', 'vam-card-tool-more']);
-  h.view.bookCtl.bookLock = () => ({ ai: true, structure: false });
+  h.view.bookLock = () => ({ ai: true, structure: false });
   assert.deepEqual(kinds(paint(h, 'b')), ['vam-card-tool-ai-lock', 'vam-detail-button', 'vam-card-tool-more']);
 });
 
 test('B19b-x style popover under both picture-book locks: every choice writes (colour only topic-color, the rest only topic-style, the whole branch too); Map.md unchanged', async () => {
   const h = await harness([['a', null, { noAi: true }], ['kid', 'a', { noAi: true }], ['other', null, { noAi: true }]]);
-  h.view.bookCtl.bookLock = () => ({ ai: true, structure: true });
+  h.view.bookLock = () => ({ ai: true, structure: true });
   const map = () => h.contents.get(MAP);
   const before = { a: h.raw('a'), kid: h.raw('kid'), other: h.raw('other'), map: map() };
   const lines = s => s.split('\n');

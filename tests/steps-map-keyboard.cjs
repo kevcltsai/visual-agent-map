@@ -301,7 +301,7 @@ test('A4: Mod+Z / Mod+Shift+Z live on the view scope, run travel once from any f
 
 test('A4: the old contentEl Mod+Z branch is gone (no double undo with the scope)', async () => {
   const fs = require('node:fs'), path = require('node:path');
-  const source = require('./support-view-source.cjs').viewSource();
+  const source = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
   assert.equal(/key\.toLowerCase\(\) === "z"/.test(source), false);
   assert.equal(source.slice(source.indexOf('async onOpen()'), source.indexOf('private installUndoScope')).includes('installUndoScope'), false, 'onOpen does not replace the scope');
   assert.match(source.slice(source.indexOf('constructor(\n    leaf: WorkspaceLeaf'), source.indexOf('async onOpen()')), /this\.installUndoScope\(\)/, 'the constructor installs the scope once');
@@ -692,9 +692,9 @@ test('B10: a key whose card action cannot run now runs nothing and leaves the ev
   h.view.noteLoad = {}; none('notes loading'); h.view.noteLoad = null;
   h.view.presentation = { order: [], currentId: 'x' }; none('presenting'); h.view.presentation = null;
   // Picture-book structure lock: adding and removing stop; rename and fold still run.
-  h.view.bookCtl.bookLock = () => ({ ai: false, structure: true });
+  h.view.bookLock = () => ({ ai: false, structure: true });
   for (const [key, init] of [['Enter', { ctrlKey: true }], ['Enter', { shiftKey: true }], ['Delete', {}]]) assert.equal(send(h, 'leaf', key, init).defaultPrevented, false, `book lock: ${key}`);
-  assert.deepEqual(rec.calls, [], 'book lock: nothing added or removed'); delete h.view.bookCtl.bookLock;
+  assert.deepEqual(rec.calls, [], 'book lock: nothing added or removed'); delete h.view.bookLock;
   assert.deepEqual(rec.ids, [], 'book lock: Mod/Shift+Enter do not fall through to Rename'); assert.equal(h.view.inlineName, null, 'book lock: no title field opened');
   // Not offered at all: Alt+arrow on a root, Space on a leaf, F2 / Enter on a card without a read note.
   assert.equal(send(h, 'root', 'ArrowDown', { altKey: true }).defaultPrevented, false, 'a root has no sibling order to change');

@@ -90,7 +90,7 @@ async function harness({ items, caps = { imageInput: { maxEdgePx: 1568, maxBytes
     if (original) app.vault[name] = async (file, ...rest) => { const result = await original(file, ...rest); if (!plugin.writing) view.changed(file); return result; };
   }
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.stageEl = dom.element('div');
-  view.render = () => {}; view.focusNode = () => {}; view.drawEdges = () => {}; view.updateHistoryButtons = () => {}; view.fit = () => {}; view.chatPanel.relocateMapChat = () => {};
+  view.render = () => {}; view.focusNode = () => {}; view.drawEdges = () => {}; view.updateHistoryButtons = () => {}; view.fit = () => {}; view.relocateMapChat = () => {};
   const chat = fakeChat(control);
   view.chat = chat;
   await view.hydrate();
@@ -98,9 +98,9 @@ async function harness({ items, caps = { imageInput: { maxEdgePx: 1568, maxBytes
   /** Changes the canvas items on disk and in the view (an edit made outside the chat, before it applies). */
   const edit = async change => { const next = await repo.readMap(MAP); next.canvasItems = change(next.canvasItems); await repo.saveMap(MAP, next); view.map = await repo.readMap(MAP); };
   const image = async (id = 'img1') => (await saved()).canvasItems.find(i => i.id === id);
-  const apply = async actions => (await view.chatApply.applyMapChatActions({ actions, rejected: [] }, { mdHashes: {}, topicHashes: {} }));
+  const apply = async actions => (await view.applyMapChatActions({ actions, rejected: [] }, { mdHashes: {}, topicHashes: {} }));
   const select = id => { view.chatImageId = id; };
-  const send = async text => { chat.draft = text; await view.chatSend.sendMapChat(); };
+  const send = async text => { chat.draft = text; await view.sendMapChat(); };
   return { repo, app, contents, files, doc, ids, control, view, chat, plugin, notices, saved, edit, image, apply, select, send };
 }
 
@@ -141,7 +141,7 @@ test('A5 undo: the whole reply is one step labelled "AI chat reply"; undo remove
   await h.apply([addAnchor('p1', 0.2, 0.3, 'A'), addAnchor('p2', 0.4, 0.4, 'B'), { kind: 'add_child', parentId: h.ids.root, title: 'Marbling', ref: 'n1' }, link('anchor:p1', 'new:n1'), link('anchor:p2', h.ids.a)]);
   const after = plain(await h.saved());
   assert.equal(h.view.history.undoEntry.label, 'AI chat reply');
-  assert.equal(h.view.isNewestUndoStep(h.view.chatRecordsCtl.chatReplyEntry()), true, 'the reply step is the newest undo step');
+  assert.equal(h.view.isNewestUndoStep(h.view.chatReplyEntry()), true, 'the reply step is the newest undo step');
   // Reopen: what is on disk parses back with the anchors and relations (parseMap and sanitize keep them).
   const reopened = await h.repo.readMap(MAP);
   assert.equal(reopened.canvasItems.find(i => i.id === 'img1').anchors.length, 3);
@@ -278,20 +278,20 @@ test('send D5: a picture that cannot be read abandons the turn with a Notice: no
 
 test('send (G05): a runtime without image input says so at selection time and refuses to send: nothing read, no AI call, no Notice, the draft stays', async () => {
   const h = await harness({ caps: {} });
-  assert.equal(h.view.chatImages.chatImageNotice(), null, 'no picture chosen: nothing to say');
+  assert.equal(h.view.chatImageNotice(), null, 'no picture chosen: nothing to say');
   h.select('img1');
-  assert.equal(h.view.chatImages.chatImageNotice(), 'This model cannot read pictures. Pick another model or select no picture. Nothing was sent.');
+  assert.equal(h.view.chatImageNotice(), 'This model cannot read pictures. Pick another model or select no picture. Nothing was sent.');
   await h.send('place anchors');
   assert.deepEqual(asked(h), []); assert.equal(h.control.requests.length, 0); assert.equal(h.control.reads, 0); assert.equal(h.chat.draft, 'place anchors');
   assert.deepEqual(plain(h.notices), [], 'the explanation is on screen already, no late Notice');
   h.select('img2');
-  assert.equal(h.view.chatImages.chatImageNotice(), null, 'an ordinary picture is never sent, so the model does not matter');
+  assert.equal(h.view.chatImageNotice(), null, 'an ordinary picture is never sent, so the model does not matter');
 });
 
 test('send (G05): with image input there is no explanation and the picture goes', async () => {
   const h = await harness();
   h.select('img1');
-  assert.equal(h.view.chatImages.chatImageNotice(), null);
+  assert.equal(h.view.chatImageNotice(), null);
   await h.send('place anchors');
   assert.equal(h.control.requests.length, 1);
 });
@@ -301,9 +301,9 @@ test('send: Stop while the picture is being prepared abandons the turn: no AI ca
   h.select('img1');
   const gate = deferred(); h.control.readGate = gate.promise;
   h.chat.draft = 'place anchors';
-  const sending = h.view.chatSend.sendMapChat();
+  const sending = h.view.sendMapChat();
   await until(() => h.control.reads === 1);
-  h.view.chatSend.stopMapChat();
+  h.view.stopMapChat();
   assert.equal(h.chat.draft, 'place anchors', 'taken back at once');
   gate.resolve();
   await sending;
@@ -317,9 +317,9 @@ test('send: a reply that arrives after Stop writes nothing', async () => {
   h.select('img1');
   const reply = deferred(); h.control.reply = () => reply.promise;
   h.chat.draft = 'place anchors';
-  const sending = h.view.chatSend.sendMapChat();
+  const sending = h.view.sendMapChat();
   await until(() => h.control.requests.length === 1);
-  h.view.chatSend.stopMapChat();
+  h.view.stopMapChat();
   reply.resolve({ reply: 'done', actions: anchorAction, rejected: [] });
   await sending;
   assert.equal((await h.image()).anchors.length, 1, 'no anchor was written');
@@ -334,11 +334,11 @@ test('send (M9): Stop, then a second message at once, then the first reply comes
     const replies = [deferred(), deferred()];
     h.control.reply = () => replies[h.control.requests.length - 1].promise;
     h.chat.draft = 'first';
-    const first = h.view.chatSend.sendMapChat();
+    const first = h.view.sendMapChat();
     await until(() => h.control.requests.length === 1);
-    h.view.chatSend.stopMapChat();
+    h.view.stopMapChat();
     h.chat.draft = 'second';
-    const second = h.view.chatSend.sendMapChat();
+    const second = h.view.sendMapChat();
     await until(() => h.control.requests.length === 2);
     replies[0].resolve({ reply: 'late', actions: [...anchorAction, link('anchor:p1', h.ids.a)], rejected: [] });
     await first;
@@ -358,7 +358,7 @@ test('send: a retry reads the picture again (origin carries only the id)', async
   await h.send('place anchors');
   const origin = h.chat.transcriptList[0].origin;
   h.view.chatImageId = null; // the selection moved on; the retry is about the same picture
-  await h.view.chatSend.sendMapChat(origin);
+  await h.view.sendMapChat(origin);
   assert.equal(h.control.reads, 2);
   assert.match(h.control.requests[1].imageDataUrl, /^data:image\//);
 });
@@ -369,7 +369,7 @@ test('send (G05): a retry after switching to a model without image input is stil
   await h.send('place anchors');
   const origin = h.chat.transcriptList[0].origin;
   h.control.caps = {};
-  await h.view.chatSend.sendMapChat(origin);
+  await h.view.sendMapChat(origin);
   assert.equal(h.control.reads, 1, 'only the first send read the picture');
   assert.equal(h.control.requests.length, 1, 'the retry made no AI call');
   assert.deepEqual(plain(h.notices), ['This model cannot read pictures. Pick another model or select no picture. Nothing was sent.']);
@@ -396,7 +396,7 @@ test('plan: "show me first" offers a plan for anchors and writes nothing; Apply 
 
 test('plan: "apply at once" writes at once when the reply only places anchors', async () => {
   const h = await harness();
-  h.select('img1'); h.view.chatImages.chatImageMode = () => 'direct';
+  h.select('img1'); h.view.chatImageMode = () => 'direct';
   h.control.reply = async () => ({ reply: 'Placed', actions: anchorAction, rejected: [] });
   await h.send('place anchors');
   assert.equal(h.chat.plans.length, 0);
@@ -407,7 +407,7 @@ test('plan: "apply at once" writes at once when the reply only places anchors', 
 test('plan A4 (counter-example): a turn that sent a picture and also asks for delete_topic or edit_md_file gets a plan even in "apply at once"; a turn without a picture does not', async () => {
   for (const [action, reason] of [[{ kind: 'delete_topic', nodeId: 'x', branch: false }, 'image_other_actions'], [{ kind: 'rename_topic', nodeId: 'x', title: 'No' }, 'image_other_actions']]) {
     const h = await harness();
-    h.select('img1'); h.view.chatImages.chatImageMode = () => 'direct';
+    h.select('img1'); h.view.chatImageMode = () => 'direct';
     h.control.reply = async () => ({ reply: 'r', actions: [{ ...action, nodeId: h.ids.a }], rejected: [] });
     await h.send('go');
     assert.equal(h.chat.plans.length, 1, action.kind);
@@ -415,7 +415,7 @@ test('plan A4 (counter-example): a turn that sent a picture and also asks for de
     assert.equal((await h.saved()).nodes.find(n => n.id === h.ids.a) !== undefined, true, 'nothing was changed');
   }
   const h = await harness();
-  h.view.chatImages.chatImageMode = () => 'direct';
+  h.view.chatImageMode = () => 'direct';
   h.control.reply = async () => ({ reply: 'r', actions: [{ kind: 'rename_topic', nodeId: h.ids.a, title: 'Rib' }], rejected: [] });
   await h.send('go');
   assert.equal(h.chat.plans.length, 0, 'no picture sent: the rule of today (applied at once)');
@@ -439,22 +439,22 @@ test('plan: a picture deleted while the plan waits skips its anchors on Apply, t
 
 test('D7 selection: chatImage() names the selected picture; a card choice, Esc, a delete and a map switch clear it; a listener hears each change', async () => {
   const h = await harness();
-  const heard = []; const stop = h.view.chatImages.watchChatImage(() => heard.push(h.view.chatImages.chatImage()?.id ?? null));
-  h.view.chatImages.setChatImage('img1');
-  assert.deepEqual(plain(h.view.chatImages.chatImage()), { id: 'img1', kind: 'annotated', note: 'Cow cuts', name: 'a.png' });
-  h.view.chatImages.setChatImage('img2');
-  assert.deepEqual(plain(h.view.chatImages.chatImage()), { id: 'img2', kind: 'plain', note: '', name: 'b.png' });
+  const heard = []; const stop = h.view.watchChatImage(() => heard.push(h.view.chatImage()?.id ?? null));
+  h.view.setChatImage('img1');
+  assert.deepEqual(plain(h.view.chatImage()), { id: 'img1', kind: 'annotated', note: 'Cow cuts', name: 'a.png' });
+  h.view.setChatImage('img2');
+  assert.deepEqual(plain(h.view.chatImage()), { id: 'img2', kind: 'plain', note: '', name: 'b.png' });
   h.view.applySelectionChange({ touched: [h.ids.a], multiSelectModeChanged: false, relationChanged: false });
-  assert.equal(h.view.chatImages.chatImage(), null, 'choosing a card clears it');
-  h.view.chatImages.setChatImage('img1'); h.view.chatImages.clearChatImage();
-  assert.equal(h.view.chatImages.chatImage(), null);
-  h.view.chatImages.setChatImage('img2');
+  assert.equal(h.view.chatImage(), null, 'choosing a card clears it');
+  h.view.setChatImage('img1'); h.view.clearChatImage();
+  assert.equal(h.view.chatImage(), null);
+  h.view.setChatImage('img2');
   await h.view.removeCanvasItem('img2');
-  assert.equal(h.view.chatImages.chatImage(), null, 'deleting the picture clears it');
-  h.view.chatImages.setChatImage('img1');
+  assert.equal(h.view.chatImage(), null, 'deleting the picture clears it');
+  h.view.setChatImage('img1');
   await h.edit(items => items.filter(i => i.id !== 'img1'));
-  assert.equal(h.view.chatImages.chatImage(), null, 'a picture that is gone from the map is not selected');
-  stop(); h.view.chatImages.setChatImage('img1'); h.view.chatImages.clearChatImage();
+  assert.equal(h.view.chatImage(), null, 'a picture that is gone from the map is not selected');
+  stop(); h.view.setChatImage('img1'); h.view.clearChatImage();
   assert.deepEqual(plain(heard), ['img1', 'img2', null, 'img1', null, 'img2', null, 'img1'].slice(0, heard.length));
   assert.ok(heard.length >= 6);
 });
@@ -473,7 +473,7 @@ const placeAnchor = [addAnchor('p1', 0.6, 0.6, 'Brisket')];
 test('P4a mode: chatImageMode reads the setting (preview unless "direct"); the host switch remembers it at once', async () => {
   const h = await harness();
   let saves = 0; h.plugin.saveSettings = async () => { saves++; };
-  const host = h.view.chatMapActions.chatHost();
+  const host = h.view.chatHost();
   assert.equal(host.imageMode(), 'preview');
   host.setImageMode('direct');
   assert.equal(h.plugin.settings.mapChatImageMode, 'direct'); assert.equal(saves, 1, 'saved right after the switch');
@@ -492,7 +492,7 @@ test('P4a seen: only a turn that really sent a picture is marked "seen", with th
   await h.send('look again');
   assert.deepEqual(plain(h.chat.marks.at(-1)), { seenImage: { note: 'a.png' } });
   h.select('img2'); await h.send('ordinary'); // an ordinary picture is never sent as a picture
-  h.view.chatImages.clearChatImage(); await h.send('no picture');
+  h.view.clearChatImage(); await h.send('no picture');
   assert.equal(h.chat.marks.length, 2, 'ordinary picture and no picture: no seen line');
 });
 
@@ -503,7 +503,7 @@ test('P4a undo: "apply at once" gives the turn the undo step of its reply; "show
   await h.send('place');
   const mark = h.chat.marks.at(-1);
   assert.equal(mark.replyUndo.token, h.view.history.undoEntry, 'the token is the reply step');
-  assert.equal(h.view.chatMapActions.chatHost().replyUndoState(mark.replyUndo.token), 'top');
+  assert.equal(h.view.chatHost().replyUndoState(mark.replyUndo.token), 'top');
   h.control.reply = async () => ({ reply: 'Nothing to do', actions: [], rejected: [] });
   await h.send('again');
   assert.equal(h.chat.marks.at(-1).replyUndo, undefined, 'a reply that wrote nothing has no button');
@@ -519,7 +519,7 @@ test('P4a undo (counter-example): the button undoes one step only while the repl
   h.plugin.settings.mapChatImageMode = 'direct'; h.select('img1');
   h.control.reply = async () => ({ reply: 'Placed', actions: placeAnchor, rejected: [] });
   await h.send('place');
-  const host = h.view.chatMapActions.chatHost(); const token = h.chat.marks.at(-1).replyUndo.token;
+  const host = h.view.chatHost(); const token = h.chat.marks.at(-1).replyUndo.token;
   const placed = plain(await h.saved());
   h.view.history.push({ undo: async () => {}, redo: async () => {}, label: 'later edit' });
   assert.equal(host.replyUndoState(token), 'other');
@@ -544,7 +544,7 @@ test('F-a B2 undo button goes through the write queue: the save raises no outsid
   h.plugin.settings.mapChatImageMode = 'direct'; h.select('img1');
   h.control.reply = async () => ({ reply: 'Placed', actions: placeAnchor, rejected: [] });
   await h.send('place');
-  const host = h.view.chatMapActions.chatHost(); const token = h.chat.marks.at(-1).replyUndo.token;
+  const host = h.view.chatHost(); const token = h.chat.marks.at(-1).replyUndo.token;
   h.control.outsideEdits.length = 0;
   assert.equal(await host.undoReply(token), 'undone');
   assert.equal((await h.image()).anchors.length, 1, 'the anchor of the reply is gone');
@@ -561,7 +561,7 @@ test('F-a B2 the top-of-stack check runs inside the queue: a step pushed while t
   h.plugin.settings.mapChatImageMode = 'direct'; h.select('img1');
   h.control.reply = async () => ({ reply: 'Placed', actions: placeAnchor, rejected: [] });
   await h.send('place');
-  const host = h.view.chatMapActions.chatHost(); const token = h.chat.marks.at(-1).replyUndo.token;
+  const host = h.view.chatHost(); const token = h.chat.marks.at(-1).replyUndo.token;
   const gate = deferred();
   const busy = h.plugin.mutate(() => gate.promise);
   const pressed = host.undoReply(token);
@@ -652,25 +652,25 @@ test('P4b preview (counter-example): Apply, Cancel, the next message, abort, a p
   await o.h.send('and then?');
   assert.equal(dots(o.el()).length, 0, 'superseded');
   // Abort (view closing).
-  o = await planned(); o.h.view.chatSend.abortMapChat();
+  o = await planned(); o.h.view.abortMapChat();
   assert.equal(dots(o.el()).length, 0, 'aborted');
   // Another picture is chosen: the plan card can still be applied, so its dots stay (F-b M2); Apply then takes them away.
-  o = await planned(); o.h.view.chatImages.setChatImage('img2');
+  o = await planned(); o.h.view.setChatImage('img2');
   assert.equal(dots(o.el()).length, 3, 'picture changed: the plan is still pending, the dots stay');
   o.card.apply(); await until(() => o.h.chat.calls.filter(c => c[0] === 'settle').length >= 2);
   assert.equal(dots(o.el()).length, 0, 'applied after a picture change');
   assert.equal((await o.h.image()).anchors.length, 4);
   // Map switch: the chat of another map starts empty.
   o = await planned();
-  o.h.view.map = { ...o.h.view.map, id: 'map-b' }; o.h.view.chatPanel.placeChatPanel = () => {}; o.h.view.chatSend.syncChatNarrow = () => {};
-  o.h.view.chatPanel.mountMapChat(dom.element('div'), dom.element('div'));
+  o.h.view.map = { ...o.h.view.map, id: 'map-b' }; o.h.view.placeChatPanel = () => {}; o.h.view.syncChatNarrow = () => {};
+  o.h.view.mountMapChat(dom.element('div'), dom.element('div'));
   assert.equal(dots(o.el()).length, 0, 'map switched');
   assert.equal(o.h.view.chatPreview, null, 'no orphan state');
 });
 
 test('P4b preview (counter-example): the plan has priority over the dots: a stale preview whose plan is gone is never drawn', async () => {
   const { h, el } = await planned();
-  h.view.chatSend.chatPlanToken++;
+  h.view.chatPlanToken++;
   h.view.stageEl = dom.element('div'); h.view.renderCanvasItems();
   assert.equal(dots(dom.find(h.view.stageEl, i => i.hasClass('is-annotated'))).length, 0);
   void el;
@@ -684,7 +684,7 @@ test('P4b preview whitelist (counter-example): a note of <img onerror> is no ele
   for (const node of all) { if (node.hasClass('is-preview') || node.hasClass('vam-anchor-preview-note')) { assert.equal(JSON.stringify([node.text, node.attrs, node.style.left, node.style.top]).includes('onerror'), false); } }
   assert.equal(JSON.stringify([el().attrs, countText(el())]).includes('onerror'), false);
   // Extreme or broken numbers still stay inside the picture; non-numbers are not drawn.
-  h.view.chatPreview = { token: h.view.chatSend.chatPlanToken, anchors: [{ imageId: 'img1', x: 5, y: -3, note: '' }, { imageId: 'img1', x: Number.NaN, y: 0.5, note: '' }, { imageId: 'img1', x: Infinity, y: 0, note: '' }] };
+  h.view.chatPreview = { token: h.view.chatPlanToken, anchors: [{ imageId: 'img1', x: 5, y: -3, note: '' }, { imageId: 'img1', x: Number.NaN, y: 0.5, note: '' }, { imageId: 'img1', x: Infinity, y: 0, note: '' }] };
   h.view.syncAnchorPreview();
   assert.equal(dots(el()).length, 1, 'only the finite one is drawn');
   assert.deepEqual(plain([dots(el())[0].style.left, dots(el())[0].style.top]), ['100%', '0%'], 'clamped to 0-100%');
@@ -695,11 +695,11 @@ test('F-b B4 (counter-example): clicking a card that is already selected still e
   const h = await harness();
   const node = h.view.map.nodes.find(n => n.id === h.ids.a);
   h.view.applySelectionChange(h.view.selection.selectIfChanged(node.id));
-  h.view.chatImages.setChatImage('img1');
+  h.view.setChatImage('img1');
   // Root cause: choosing the card that is already chosen touches nothing, so the old `if (touched.length)` never fired.
   assert.equal(h.view.selection.selectIfChanged(node.id).touched.length, 0);
   h.view.selectMapNode(node);
-  assert.equal(h.view.chatImages.chatImage(), null, 'the click cleared the picture');
+  assert.equal(h.view.chatImage(), null, 'the click cleared the picture');
   h.control.reply = async () => ({ reply: 'ok', actions: [], rejected: [] });
   await h.send('hello');
   assert.equal(h.control.requests[0].imageDataUrl, undefined);
@@ -710,7 +710,7 @@ test('F-b F2 (counter-example): pressing the title of a card that is already sel
   const h = await harness();
   const node = h.view.map.nodes.find(n => n.id === h.ids.a);
   h.view.applySelectionChange(h.view.selection.selectIfChanged(node.id));
-  h.view.chatImages.setChatImage('img1');
+  h.view.setChatImage('img1');
   const events = new Map();
   const titleEl = { closest: () => null };
   const card = { style: {}, offsetLeft: 0, offsetTop: 0, offsetWidth: 300, offsetHeight: 100, setPointerCapture() {}, addEventListener: (name, fn) => events.set(name, fn), removeEventListener: name => events.delete(name) };
@@ -718,7 +718,7 @@ test('F-b F2 (counter-example): pressing the title of a card that is already sel
   h.chat.setDropHighlight = () => {}; h.chat.hitTest = () => false;
   const edits = [];
   // The editor's repaint can hand focus back to the picture that had it, which selects the picture again (its focus listener).
-  h.view.startCardTitleEdit = (n, at) => { edits.push([n.id, at]); h.view.chatImages.setChatImage('img1'); };
+  h.view.startCardTitleEdit = (n, at) => { edits.push([n.id, at]); h.view.setChatImage('img1'); };
   h.view.cardTextEditable = () => true; h.view.notes.set(node.id, h.view.notes.get(node.id) ?? { title: 'Ribeye' });
   card.querySelector = sel => sel === '.vam-card-title' ? { isConnected: true, contains: () => false, getBoundingClientRect: () => ({ left: 0, right: 300, top: 0, bottom: 100 }) } : null;
   h.view.caretOffsetAt = () => 0;
@@ -726,7 +726,7 @@ test('F-b F2 (counter-example): pressing the title of a card that is already sel
   events.get('pointerdown')({ target: titleEl, button: 0, pointerId: 1, clientX: 5, clientY: 5 });
   events.get('pointerup')({ type: 'pointerup', target: titleEl, clientX: 5, clientY: 5 });
   assert.equal(edits.length, 0, 'a single click on the title no longer opens the title field (double-click, Enter or F2 do)');
-  assert.equal(h.view.chatImages.chatImage(), null, 'the press on the selected card cleared the picture');
+  assert.equal(h.view.chatImage(), null, 'the press on the selected card cleared the picture');
 });
 
 test('F-b Esc (counter-example): Esc on a focused picture clears the chip and moves focus to the map, so no focus ring is left; Esc elsewhere leaves focus alone', async () => {
@@ -736,10 +736,10 @@ test('F-b Esc (counter-example): Esc on a focused picture clears the chip and mo
   h.view.contentEl.focus = opts => { focused.push(opts); doc.activeElement = h.view.contentEl; };
   const pic = { tagName: 'DIV', getAttribute: () => null, classList: { contains: c => c === 'vam-canvas-image', item: () => null }, closest: () => null, isConnected: true };
   doc.activeElement = pic;
-  h.view.chatImages.setChatImage('img1');
+  h.view.setChatImage('img1');
   const esc = target => { let stopped = 0; h.view.onMapKeydown({ key: 'Escape', target, defaultPrevented: false, preventDefault() {}, stopPropagation() { stopped++; } }); return stopped; };
   assert.equal(esc(pic), 1);
-  assert.equal(h.view.chatImages.chatImage(), null, 'the chip is gone');
+  assert.equal(h.view.chatImage(), null, 'the chip is gone');
   assert.equal(focused.length, 1, 'focus moved off the picture to the map');
   assert.equal(doc.activeElement, h.view.contentEl);
   // Another focused element (a card) keeps its focus: only a picture without a chip must lose its ring.
@@ -753,26 +753,26 @@ test('F-b M7: clicking or focusing a picture selects it again after Esc cleared 
   const h = await harness(); const el = canvas(h);
   const fire = (target, name) => { for (const fn of target.listeners[name] ?? []) fn({ target }); };
   fire(el(), 'focus');
-  assert.equal(h.view.chatImages.chatImage()?.id, 'img1'); assert.ok(el().hasClass('is-selected'));
-  h.view.chatImages.clearChatImage();
-  assert.equal(h.view.chatImages.chatImage(), null); assert.equal(el().hasClass('is-selected'), false, 'no chip, no outline');
+  assert.equal(h.view.chatImage()?.id, 'img1'); assert.ok(el().hasClass('is-selected'));
+  h.view.clearChatImage();
+  assert.equal(h.view.chatImage(), null); assert.equal(el().hasClass('is-selected'), false, 'no chip, no outline');
   fire(el(), 'click');
-  assert.equal(h.view.chatImages.chatImage()?.id, 'img1', 'the same picture, still focused, comes back with a click');
+  assert.equal(h.view.chatImage()?.id, 'img1', 'the same picture, still focused, comes back with a click');
   assert.ok(el().hasClass('is-selected'));
-  h.view.chatImages.setChatImage('img2');
+  h.view.setChatImage('img2');
   assert.equal(el().hasClass('is-selected'), false, 'another picture: the first one loses the outline');
   // A full redraw keeps the outline where the chip is.
-  h.view.chatImages.setChatImage('img1'); h.view.stageEl = dom.element('div'); h.view.renderCanvasItems();
+  h.view.setChatImage('img1'); h.view.stageEl = dom.element('div'); h.view.renderCanvasItems();
   assert.ok(dom.find(h.view.stageEl, i => i.dataset?.itemId === 'img1').hasClass('is-selected'));
   assert.equal(dom.find(h.view.stageEl, i => i.dataset?.itemId === 'img2').hasClass('is-selected'), false);
 });
 
 test('F-b M2 (counter-example): a pending plan keeps its dots when the picture selection changes, Esc, an empty-canvas press or a card choice; only the plan ends them', async () => {
   const o = await planned(); const v = o.h.view;
-  v.chatImages.setChatImage('img2'); assert.equal(dots(o.el()).length, 3, 'picture change');
-  v.chatImages.clearChatImage(); assert.equal(dots(o.el()).length, 3, 'cleared');
+  v.setChatImage('img2'); assert.equal(dots(o.el()).length, 3, 'picture change');
+  v.clearChatImage(); assert.equal(dots(o.el()).length, 3, 'cleared');
   const node = v.map.nodes.find(n => n.id === o.h.ids.a);
-  v.chatImages.setChatImage('img1'); v.selectMapNode(node); assert.equal(dots(o.el()).length, 3, 'card chosen');
+  v.setChatImage('img1'); v.selectMapNode(node); assert.equal(dots(o.el()).length, 3, 'card chosen');
   assert.ok(v.chatPreview, 'the preview state is still there');
   o.card.cancel(); assert.equal(dots(o.el()).length, 0, 'cancelling ends them');
 });
@@ -875,7 +875,7 @@ test('P5 (counter-example): Stop between add_child and link_anchor: linked cards
   const before = new Set(h.view.map.nodes.map(n => n.id));
   const old = plain(h.view.map.nodes.map(n => [n.id, n.x, n.y]));
   const alive = () => ((h.view.map.canvasItems.find(i => i.id === 'img1').relations ?? []).filter(r => r.ring === true).length < 3);
-  const lines = await h.view.chatApply.applyMapChatActions({ actions: manyActions(6), rejected: [] }, { mdHashes: {}, topicHashes: {} }, alive);
+  const lines = await h.view.applyMapChatActions({ actions: manyActions(6), rejected: [] }, { mdHashes: {}, topicHashes: {} }, alive);
   assert.ok(lines.some(l => l.status === 'skipped'), 'the rest is skipped');
   const made = fresh(h, before);
   assert.equal(made.length, 6, 'every card written before the stop is kept');
@@ -895,7 +895,7 @@ test('DX-orphan: a reply that adds many cards stages nothing until startup adopt
   h.view.plugin.orphansAdopted = new Promise(resolve => { release = resolve; });
   const before = h.view.map.nodes.length, filesBefore = h.files.size;
   const actions = Array.from({ length: 5 }, (_, i) => topChild(`t${i}`, `Part ${i}`));
-  const run = h.view.chatApply.applyMapChatActions({ actions, rejected: [] }, { mdHashes: {}, topicHashes: {} }, () => true);
+  const run = h.view.applyMapChatActions({ actions, rejected: [] }, { mdHashes: {}, topicHashes: {} }, () => true);
   for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve));
   assert.equal(h.view.chatMapBatch, null, 'no batch is staging while adoption is pending');
   assert.equal((await h.saved()).nodes.length, before, 'Map.md lists no new card yet');
@@ -994,7 +994,7 @@ test('R2/M1 style: the anchor lines are heavier and in the accent colour; a quie
 
 // place_image (canvas picture): source-level checks of the view wiring, and the wording of the line and the result block.
 const fsOf = require('node:fs'), pathOf = require('node:path');
-const VIEW_SRC = require('./support-view-source.cjs').viewSource();
+const VIEW_SRC = fsOf.readFileSync(pathOf.join(__dirname, '..', 'experiences', 'visual-map', 'view.ts'), 'utf8');
 const CHAT_SRC = fsOf.readFileSync(pathOf.join(__dirname, '..', 'experiences', 'visual-map', 'map-chat.ts'), 'utf8');
 /** The text of one method of the view: from its signature line to the next method at the same indent. */
 const methodOf = (src, name) => {
@@ -1016,8 +1016,8 @@ test('place_image: the dispatch goes to chatPlaceCanvasImage and hands the id pr
 
 test('place_image: the chain ports carry imageExists and the finder ports carry the canvas seams', () => {
   assert.match(methodOf(VIEW_SRC, 'chatChainPorts'), /imageExists: id => !!findAnnotatedImage\(this\.map\?\.canvasItems \?\? \[\], id\)/);
-  assert.match(VIEW_SRC, /canvasPreflight: \(block, model\) =>\s*this\.chatCanvasImageRefusal\(block\)/);
-  assert.match(VIEW_SRC, /writeCanvas: \(block, _candidate, file, alive\) =>\s*this\.chatCanvasImageWrite\(block, file, alive\)/);
+  assert.match(VIEW_SRC, /canvasPreflight: \(block, model\) => this\.chatCanvasImageRefusal\(block\)/);
+  assert.match(VIEW_SRC, /writeCanvas: \(block, _candidate, file, alive\) => this\.chatCanvasImageWrite\(block, file, alive\)/);
 });
 
 test('place_image: the canvas write is one plugin.mutate, one pushSolo, with the web note, and is fenced before and inside the write', () => {
@@ -1067,12 +1067,12 @@ test('place_image write (behaviour): one transaction adds an annotated image wit
   h.view.history.push({ undo: async () => {}, redo: async () => {}, label: 'earlier' });
   const block = { query: 'red barn', nodeId: '', nodeTitle: '', canvas: true, mapPath: MAP, mapId: 'map-a', state: 'searching', items: [] };
   const file = { name: 'barn.png', data: PNG.buffer.slice(0) };
-  const stale = await h.view.chatImages.chatCanvasImageWrite({ ...block, mapId: 'other' }, file, () => true);
+  const stale = await h.view.chatCanvasImageWrite({ ...block, mapId: 'other' }, file, () => true);
   assert.equal(stale.ok, false);
-  const dead = await h.view.chatImages.chatCanvasImageWrite(block, file, () => false);
+  const dead = await h.view.chatCanvasImageWrite(block, file, () => false);
   assert.equal(dead.ok, false);
   assert.deepEqual(plain(await h.saved()), before, 'a refused write leaves the map as it was');
-  const written = await h.view.chatImages.chatCanvasImageWrite(block, file, () => true);
+  const written = await h.view.chatCanvasImageWrite(block, file, () => true);
   assert.equal(written.ok, true);
   const added = (await h.saved()).canvasItems.find(i => i.id === written.id);
   assert.equal(added.kind, 'annotated-image');
@@ -1095,11 +1095,11 @@ for (const [name, flag] of [['paired region with the flag', true], ['converted p
     const before = h.contents.get(node.path);
     const block = { query: 'q', nodeId: node.id, nodeTitle: node.title, canvas: false, mapPath: MAP, mapId: 'map-a', state: 'searching', items: [] };
     const candidate = { url: 'https://example.org/a.png', title: 'A', source: 'https://example.org' };
-    const noCover = await h.view.chatImages.chatPlaceImageNow(block, candidate, () => true, null);
+    const noCover = await h.view.chatPlaceImageNow(block, candidate, () => true, null);
     assert.equal(noCover.ok, false);
     assert.equal(h.contents.get(node.path), before, 'the detail write is refused');
     // The cover embed is a second write path of the same placement; it must refuse on its own bytes too.
-    const entry = await h.view.chatApply.chatCoverWrite(block, { name: 'a.png', data: PNG.buffer.slice(0) }, () => true).catch(() => null);
+    const entry = await h.view.chatCoverWrite(block, { name: 'a.png', data: PNG.buffer.slice(0) }, () => true).catch(() => null);
     assert.equal(entry, null);
     assert.equal(h.contents.get(node.path), before, 'the cover embed is refused');
   });
@@ -1140,7 +1140,7 @@ test('G06a: Cancel on a suggested move writes nothing', async () => {
 test('G06a (counter-example): move_anchor is never applied directly: "apply at once" and auto-apply both still wait for confirmation', async () => {
   for (const mode of ['direct', 'auto']) {
     const h = await harness(); h.select('img1');
-    if (mode === 'direct') h.view.chatImages.chatImageMode = () => 'direct'; else h.view.chatApply.chatAutoApply = true;
+    if (mode === 'direct') h.view.chatImageMode = () => 'direct'; else h.view.chatAutoApply = true;
     h.control.reply = async () => ({ reply: 'r', actions: [moveAnchor('old1', 0.6, 0.7)], rejected: [] });
     await h.send('x');
     assert.equal(h.chat.plans.length, 1, mode);
@@ -1257,13 +1257,13 @@ test('G06b (counter-example): Cancel, the next message, abort and a map switch c
   o.h.control.reply = async () => ({ reply: 'No change', actions: [], rejected: [] });
   await o.h.send('and then?');
   assert.equal(moveTargets(o.el()).length + moveLinks(o.el()).length, 0, 'next message'); assert.equal(o.h.contents.get(MAP), file); assert.equal(o.h.view.history.undoEntry, undefined);
-  o = await movePlanned(); file = o.h.contents.get(MAP); o.h.view.chatSend.abortMapChat();
+  o = await movePlanned(); file = o.h.contents.get(MAP); o.h.view.abortMapChat();
   assert.equal(moveTargets(o.el()).length + moveLinks(o.el()).length, 0, 'aborted'); assert.equal(o.h.contents.get(MAP), file);
   o = await movePlanned(); file = o.h.contents.get(MAP);
-  o.h.view.map = { ...o.h.view.map, id: 'map-b' }; o.h.view.chatPanel.placeChatPanel = () => {}; o.h.view.chatSend.syncChatNarrow = () => {};
-  o.h.view.chatPanel.mountMapChat(dom.element('div'), dom.element('div'));
+  o.h.view.map = { ...o.h.view.map, id: 'map-b' }; o.h.view.placeChatPanel = () => {}; o.h.view.syncChatNarrow = () => {};
+  o.h.view.mountMapChat(dom.element('div'), dom.element('div'));
   assert.equal(moveTargets(o.el()).length + moveLinks(o.el()).length, 0, 'map switched'); assert.equal(o.h.view.chatPreview, null); assert.equal(o.h.contents.get(MAP), file);
-  o = await movePlanned(); o.h.view.chatImages.setChatImage('img2');
+  o = await movePlanned(); o.h.view.setChatImage('img2');
   assert.equal(moveTargets(o.el()).length, 1, 'picture change: the plan is still pending');
 });
 
@@ -1285,11 +1285,11 @@ test('G06b (counter-example): the preview is a drawing only: the map, file, shar
   const has = value => /0\.6123|is-move-target|vam-anchor-move-link/.test(JSON.stringify(value ?? null));
   assert.equal(has(h.view.map), false, 'map');
   await h.view.persist(); assert.equal(has([...h.contents.values()]), false, 'files on disk');
-  const snapshot = h.view.shareCtl.shareSnapshot();
+  const snapshot = h.view.shareSnapshot();
   assert.equal(has({ map: snapshot.map, notes: [...snapshot.notes.values()].map(n => n.title) }), false, 'share');
-  const source = h.view.shareCtl.mapExportSource();
+  const source = h.view.mapExportSource();
   assert.equal(has([...source.texts()].map(t => dom.texts(t))), false, 'export');
-  h.view.chatPreview = { token: h.view.chatSend.chatPlanToken, anchors: [], moves: [{ imageId: 'img1', anchorId: 'old1', x: 9, y: -4 }, { imageId: 'img1', anchorId: 'old1', x: Number.NaN, y: 0 }] };
+  h.view.chatPreview = { token: h.view.chatPlanToken, anchors: [], moves: [{ imageId: 'img1', anchorId: 'old1', x: 9, y: -4 }, { imageId: 'img1', anchorId: 'old1', x: Number.NaN, y: 0 }] };
   h.view.syncAnchorPreview();
   assert.equal(moveTargets(el()).length, 1, 'only the finite one is drawn');
   assert.deepEqual(plain([moveTargets(el())[0].style.left, moveTargets(el())[0].style.top]), ['100%', '0%']);
@@ -1312,10 +1312,10 @@ test('A4 port: the view looks at a picture with the user message as the request,
   h.plugin.checkImageSuitability = async (request, run) => { asked.push({ request, run }); return { fits: true }; };
   const findArgs = [];
   h.view.chatImageFinder.findCanvas = async (...args) => { findArgs.push(args); return { skipped: 'ui.map_chat_skip_unavailable' }; };
-  await h.view.chatImages.chatPlaceCanvasImage('back muscles anatomy', undefined, 'show the back muscles so I can name each one');
+  await h.view.chatPlaceCanvasImage('back muscles anatomy', undefined, 'show the back muscles so I can name each one');
   assert.equal(findArgs[0][5], 'show the back muscles so I can name each one', 'this search carries its own message through findCanvas');
   const signal = new AbortController().signal;
-  const verdict = await h.view.chatImages.chatLookAtCanvasImage({ query: 'back muscles anatomy', request: 'show the back muscles so I can name each one', model: 'claude:confirmed', mime: 'image/png', data: PNG.buffer.slice(0), signal });
+  const verdict = await h.view.chatLookAtCanvasImage({ query: 'back muscles anatomy', request: 'show the back muscles so I can name each one', model: 'claude:confirmed', mime: 'image/png', data: PNG.buffer.slice(0), signal });
   assert.deepEqual(plain(verdict), { fits: true });
   assert.equal(asked.length, 1);
   assert.equal(asked[0].request.query, 'back muscles anatomy');
@@ -1324,7 +1324,7 @@ test('A4 port: the view looks at a picture with the user message as the request,
   assert.match(asked[0].request.imageDataUrl, /^data:image\/png;base64,/);
   assert.equal(asked[0].run.signal, signal);
   h.plugin.checkImageSuitability = async () => { throw new Error('provider down'); };
-  await assert.rejects(() => h.view.chatImages.chatLookAtCanvasImage({ query: 'q', request: 'q', model: 'claude:confirmed', mime: 'image/png', data: PNG.buffer.slice(0), signal }), /provider down/);
+  await assert.rejects(() => h.view.chatLookAtCanvasImage({ query: 'q', request: 'q', model: 'claude:confirmed', mime: 'image/png', data: PNG.buffer.slice(0), signal }), /provider down/);
   assert.doesNotMatch(methodOf(VIEW_SRC, 'chatLookAtCanvasImage'), /(?<!Array)Buffer/);
 });
 
@@ -1332,7 +1332,7 @@ test('L3: a downloaded picture that cannot be decoded is unreadable (the next on
   const h = await harness();
   let asked = 0;
   h.plugin.checkImageSuitability = async () => { asked++; return { fits: true }; };
-  const look = signal => h.view.chatImages.chatLookAtCanvasImage({ query: 'q', request: 'q', model: 'claude:confirmed', mime: 'image/png', data: PNG.buffer.slice(0), signal });
+  const look = signal => h.view.chatLookAtCanvasImage({ query: 'q', request: 'q', model: 'claude:confirmed', mime: 'image/png', data: PNG.buffer.slice(0), signal });
   h.control.imageBroken = true;
   assert.deepEqual(plain(await look(new AbortController().signal)), { unreadable: true });
   assert.equal(asked, 0, 'no call is made for a picture that cannot be read');
@@ -1348,13 +1348,13 @@ test('A4 port: a model that cannot read pictures is told so before the search, w
   const h = await harness({ caps: { imageInput: undefined } });
   let calls = 0;
   h.plugin.checkImageSuitability = async () => { calls++; return { fits: true }; };
-  const refusal = h.view.chatMapActions.chatCanvasLookRefusal('claude:confirmed');
+  const refusal = h.view.chatCanvasLookRefusal('claude:confirmed');
   assert.equal(refusal, require('./support.cjs').load('i18n.ts').t('ui.map_chat_image_look_unsupported'));
   assert.equal(h.view.chatImageFinder.ports.canvasPreflight({ mapPath: MAP, mapId: 'map-a' }, 'claude:confirmed'), refusal, 'the finder preflight (before the search) carries it');
-  await assert.rejects(() => h.view.chatImages.chatLookAtCanvasImage({ query: 'q', request: 'q', model: 'claude:confirmed', mime: 'image/png', data: PNG.buffer.slice(0), signal: new AbortController().signal }));
+  await assert.rejects(() => h.view.chatLookAtCanvasImage({ query: 'q', request: 'q', model: 'claude:confirmed', mime: 'image/png', data: PNG.buffer.slice(0), signal: new AbortController().signal }));
   assert.equal(calls, 0);
   const capable = await harness();
-  assert.equal(capable.view.chatMapActions.chatCanvasLookRefusal('claude:confirmed'), null);
+  assert.equal(capable.view.chatCanvasLookRefusal('claude:confirmed'), null);
 });
 
 test('A4 model: a look and the preflight use the model that was confirmed, not the one the chat shows now', async () => {
@@ -1364,11 +1364,11 @@ test('A4 model: a look and the preflight use the model that was confirmed, not t
   h.plugin.settings.cliModel = 'claude:changed-later';
   h.control.capModels.length = 0;
   const signal = new AbortController().signal;
-  await h.view.chatImages.chatLookAtCanvasImage({ query: 'q', request: 'r', model: 'claude:confirmed', mime: 'image/png', data: PNG.buffer.slice(0), signal });
+  await h.view.chatLookAtCanvasImage({ query: 'q', request: 'r', model: 'claude:confirmed', mime: 'image/png', data: PNG.buffer.slice(0), signal });
   assert.equal(asked[0].model, 'claude:confirmed');
   assert.deepEqual(h.control.capModels, ['claude:confirmed'], 'the capability lookup is for the confirmed model too');
   h.control.capModels.length = 0;
-  h.view.chatMapActions.chatCanvasLookRefusal('claude:confirmed');
+  h.view.chatCanvasLookRefusal('claude:confirmed');
   assert.deepEqual(h.control.capModels, ['claude:confirmed']);
 });
 
@@ -1421,7 +1421,7 @@ const rootActions = (extra = {}, count = 3) => [
   link('anchor:p1', 'new:t1'), link('anchor:p2', 'new:t2')
 ];
 const PURPOSE = 'Teach me the back muscles for rowing';
-const applyRoot = (h, actions = rootActions(), message = PURPOSE) => h.view.chatApply.applyMapChatActions({ actions, rejected: [], message }, { mdHashes: {}, topicHashes: {} });
+const applyRoot = (h, actions = rootActions(), message = PURPOSE) => h.view.applyMapChatActions({ actions, rejected: [], message }, { mdHashes: {}, topicHashes: {} });
 
 test('image root: a reply with the picture card, three parts (one without an anchor), anchors and links makes one root with the parts as children, the purpose on the root, docked and a clean ring', async () => {
   const h = await harness();

@@ -381,7 +381,7 @@ test('card actions: shortcut hints come from MAP_KEYBOARD_SHORTCUTS, and the rig
     assert.ok(row, item.id);
     eq(shortcutKeysFor(item), row.keys);
   }
-  const view = require('./support-view-source.cjs').viewSource();
+  const view = read('experiences/visual-map/view.ts');
   // The ⋯ and right-click rows (addCardActions) show the first key of the action's own row.
   assert.match(view, /const keys = shortcutKeysFor\(action\);[\s\S]{0,200}else if \(keys\?\.length\) this\.menuHint\(item, shortcutLabel\(keys\[0\]\)\)/);
   eq(shortcutKeysFor(action('add-child')), ['Mod+Enter']);
@@ -500,7 +500,7 @@ test('card actions: F01 Copy as reference / Paste reference join the card list (
 });
 
 test('card actions: the view builds the context next to mapCommand; the palette, the card ⋯, the right-click and the selection bar read the registry', () => {
-  const view = require('./support-view-source.cjs').viewSource();
+  const view = read('experiences/visual-map/view.ts');
   const at = view.indexOf('  cardActionContext(');
   assert.ok(at > view.indexOf('  mapCommand(action: MapCommandAction'), 'cardActionContext follows mapCommand');
   assert.ok(at < view.indexOf('  openKeyboardShortcuts(): void'));
@@ -576,7 +576,7 @@ test('card actions: the edge "+ Topic card" (V3.3 A6) as paintCardEdgeEntries an
   edge.run({ ...ctxFor('a', 'normal'), host, surface: 'edge' });
   eq(calls.map(([name, node]) => [name, node.id]), [['addTopicFromEdge', 'a']]);
   // The source gates the registry mirrors: cardTextEditable, the structure lock, a managed map, a card with a note.
-  const view = require('./support-view-source.cjs').viewSource();
+  const view = read('experiences/visual-map/view.ts');
   assert.match(view, /private paintCardEdgeEntries[\s\S]{0,200}!this\.cardTextEditable\(\) \|\|\s*this\.bookLock\(\)\.structure \|\|\s*!this\.plugin\.settings \|\|\s*!isManagedMapPath\(this\.plugin\.settings, this\.path\)/);
   assert.match(view, /if \(note\) this\.paintCardEdgeEntries\(card, node\);/);
   assert.match(view, /private addTopicFromEdge\(node: MapNode\): void \{\s*if \(this\.edgeAddPending \|\| this\.inlineName\?\.created\) return;\s*this\.whenEditing\(/);
@@ -596,7 +596,7 @@ test('card actions: Run all Stop (V3.3 A5) only on the AI card Run all is workin
   action('stop-run-all').run({ ...ctxFor('ai', 'normal', working), host, surface: 'toolbar' });
   eq(calls.map(call => [call[0], call[1]?.id]), [['stopRunAll', 'ai']], 'the Stop names its card, so only that round stops');
   // B08: the toolbar draws it from the list; paintPromptState repaints the first button; a Stop and Note skip whenEditing.
-  const view = require('./support-view-source.cjs').viewSource();
+  const view = read('experiences/visual-map/view.ts');
   assert.match(view, /const tools = cardToolbars\.get\(card\);\s*if \(tools\) this\.repaintRunTool\(tools, node, toolbarContext\);/);
   assert.match(view, /const plain = stop \|\| action\.id === "open-note";/);
 });
@@ -650,7 +650,7 @@ test('card actions: the A7 AI entries, edge "✦ AI card" and empty-canvas "✦ 
   eq(run('edge-ai-card', 'a', 'edge'), [['setupAiCard', 'a']]);
   eq(run('ai-root', null, 'canvas', { emptyCanvas: true }), [['setupAiCard', null]]);
   // The source gates the registry mirrors.
-  const view = require('./support-view-source.cjs').viewSource();
+  const view = read('experiences/visual-map/view.ts');
   assert.match(view, /if \(!aiCardsHidden\(\) && !this\.bookLock\(\)\.ai\)\s*entries\.push\(\{\s*kind: "ai",[\s\S]{0,160}onClick: \(\) => this\.whenEditing\(\(\) => this\.openAiCardPopover\(null, node\)\)/);
   assert.match(view, /if \(\s*!aiCardsHidden\(\) &&\s*this\.cardTextEditable\(\) &&\s*!this\.bookLock\(\)\.ai &&\s*isManagedMapPath\(this\.plugin\.settings, this\.path\)\s*\) \{\s*const ai = box\.createEl\("button", \{ cls: "vam-empty-add-ai"[\s\S]{0,200}this\.whenEditing\(\(\) => this\.openAiCardPopover\(null, null\)\)/);
 });

@@ -27,10 +27,9 @@ function harness({ nodes = messy(), aim = false } = {}) {
   Object.assign(view, {
     map: { id: 'm', title: 'M', version: 1, nodes, viewport: { x: 0, y: 0, zoom: 1 }, ...(aim ? { aim: true } : {}) },
     path: 'a.md', closed: false, mapOpenEpoch: 0, presentation: false, history: new History(), selection: new TopicSelection(),
-    notes: new Map(), notesLoading: () => false, canPresent: () => true,  showMenuUnder() {},
+    notes: new Map(), notesLoading: () => false, canPresent: () => true, argumentLive: () => false, showMenuUnder() {},
     plugin: { settings: { autoTidyOnFold: false } }
   });
-  view.argumentCtl.argumentLive = () => false;
   view.writes = 0; view.queue = []; view.selectionCalls = 0;
   view.enqueue = work => { view.queue.push(work()); };
   view.travel = async () => {};
@@ -145,7 +144,7 @@ test('P2: an empty map: S does nothing and is not taken', () => {
 });
 
 test('P2: an empty map draws no Drag | Select switch (the render only calls it when the map has cards)', () => {
-  const source = require('./support-view-source.cjs').viewSource();
+  const source = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
   assert.match(source, /if \(this\.map\.nodes\.length\) this\.renderSelectToggle\(zoom\);\s*this\.renderLayoutButton\(zoom\);/);
 });
 
@@ -185,7 +184,7 @@ test('P2: the Layout button opens the Layout menu and names Tidy map T in its to
 test('P2: the header ⋯ menu has no Layout and no Select several; three groups with separators', () => {
   const view = harness();
   view.researchAllRuns = { isRunning: () => false };
-  view.researchCtl.researchAllKey = () => 'research-all:map';
+  view.researchAllKey = () => 'research-all:map';
   const menu = menuOf(view);
   view.openMapActions();
   const text = rowsText(menu.rows);
@@ -204,14 +203,14 @@ function researchAllView({ running = false } = {}) {
   const view = harness();
   const state = { running, started: [], stopped: 0, shown: [] };
   view.researchAllRuns = { isRunning: () => state.running };
-  view.researchCtl.researchAllKey = () => 'research-all:a.md';
-  view.proofRuns = { isRunning: () => false }; view.treeProofCtl.treeProofKey = () => 'tree-proof:a.md';
-  view.researchCtl.startResearchAll = async (...args) => { state.started.push(args.filter(a => a !== undefined).length); };
-  view.researchCtl.stopResearchAll = () => { state.stopped++; };
+  view.researchAllKey = () => 'research-all:a.md';
+  view.proofRuns = { isRunning: () => false }; view.treeProofKey = () => 'tree-proof:a.md';
+  view.startResearchAll = async (...args) => { state.started.push(args.filter(a => a !== undefined).length); };
+  view.stopResearchAll = () => { state.stopped++; };
   view.showMenuUnder = (menu, event) => { state.shown.push({ menu, event }); };
   const menu = menuOf(view);
   const header = dom.element('div');
-  view.researchCtl.renderResearchAllButton(header);
+  view.renderResearchAllButton(header);
   const button = dom.find(header, i => i.tag === 'button' && (i.cls ?? '').includes('vam-research-all'));
   return { view, state, menu, header, button };
 }
@@ -246,7 +245,7 @@ test('toolbar Research all: while it runs the button reads "Stop research all" w
 test('narrow header ⋯: the one Research all entry comes straight after Run all (no second menu); stop while running', () => {
   const items = opts => {
     const { view, header } = researchAllView(opts);
-    view.openMapSearch = () => {}; view.bookCtl.startBookPipelineFromUi = () => {}; view.shareCtl.openExportMenu = () => {};
+    view.openMapSearch = () => {}; view.startBookPipelineFromUi = () => {}; view.openExportMenu = () => {};
     return [...view.narrowHeaderItems(header, {})].map(i => i.title);
   };
   assert.deepEqual(items(), [en('ui.command_map_search'), en('ui.redo'), en('ui.book_button'), en('ui.export_or_share_map'), en('ui.research_all'), en('ui.tree_proof_all')]);

@@ -52,7 +52,7 @@ test('counterexample 1: multi-topic research with a picked model leaves every to
   const before = h.nodes.map(node => modelLines(h.raw(node)));
   const whole = h.nodes.map(node => h.raw(node).match(/^model-source:.*$/m)?.[0]);
   h.view.selection.replaceMulti(h.nodes.map(node => node.id));
-  await h.view.researchCtl.startMultiResearch({ requirements: '', model: 'claude:sonnet', researchMode: 'local', researchDepth: 'normal', imageSearch: false });
+  await h.view.startMultiResearch({ requirements: '', model: 'claude:sonnet', researchMode: 'local', researchDepth: 'normal', imageSearch: false });
   await until(() => h.calls.length === 3);
   assert.deepEqual(h.calls.map(call => call.model), ['claude:sonnet', 'claude:sonnet', 'claude:sonnet'], 'overridden topics use it too (D4)');
   assert.deepEqual(h.confirms, ['claude:sonnet'], 'the usage notice asks only about the picked model');
@@ -64,7 +64,7 @@ test('counterexample 1: multi-topic research with a picked model leaves every to
 test('multi-topic research without a picked model keeps each topic on its own model', async () => {
   const h = await harness([['A', 'gpt-6-luna', 'workspace'], ['B', 'model-b', 'manual', 'high']]);
   h.view.selection.replaceMulti(h.nodes.map(node => node.id));
-  await h.view.researchCtl.startMultiResearch({ requirements: '', researchMode: 'local', researchDepth: 'normal', imageSearch: false });
+  await h.view.startMultiResearch({ requirements: '', researchMode: 'local', researchDepth: 'normal', imageSearch: false });
   await until(() => h.calls.length === 2);
   assert.deepEqual(h.calls.map(call => [call.model, call.reasoning]).sort(), [['gpt-6-luna', 'low'], ['model-b', 'high']]);
 });
@@ -102,7 +102,7 @@ test('the synthesis directions step asks the run-once model', async () => {
   const child = await h.repo.createNote('Kid', 'gpt-6-luna', h.view.map, MAP, 'workspace');
   child.parentId = h.nodes[0].id; h.view.map.nodes.push(child); await h.repo.saveMap(MAP, h.view.map);
   const failures = [];
-  await h.view.synthesisCtl.startSynthesis(h.nodes[0], { ...research, runOnce: { model: 'claude:sonnet', reasoning: 'medium' } }, null, message => failures.push(message), () => {});
+  await h.view.startSynthesis(h.nodes[0], { ...research, runOnce: { model: 'claude:sonnet', reasoning: 'medium' } }, null, message => failures.push(message), () => {});
   assert.deepEqual(failures, []);
   assert.deepEqual(h.calls.map(call => [call.mode, call.model, call.reasoning]), [['synthesize', 'claude:sonnet', 'medium']]);
 });
@@ -192,7 +192,7 @@ test('the host default label: the tree model unless the target topic resolves to
 test('merging with no upper topic uses the current model choice, not a direct read of the settings', async () => {
   const h = await harness([['Root', 'gpt-6-luna', 'workspace']]);
   h.host.currentModelChoice = () => ({ model: 'cur-x', reasoning: 'high' });
-  assert.deepEqual({ ...await h.view.synthesisCtl.mergeModel(null) }, { model: 'cur-x', reasoning: 'high' });
+  assert.deepEqual({ ...await h.view.mergeModel(null) }, { model: 'cur-x', reasoning: 'high' });
 });
 
 // Find images is one setting (mapChatFindImages): every research entry's Standard research runs with visualMode on when it is on and off when
@@ -205,7 +205,7 @@ async function visualModesOf(findImages, request, topics = [['A', 'gpt-6-luna', 
   });
   h.view.plugin.settings.mapChatFindImages = findImages;
   h.view.selection.replaceMulti(h.nodes.map(node => node.id));
-  await h.view.researchCtl.startMultiResearch({ requirements: '', ...request });
+  await h.view.startMultiResearch({ requirements: '', ...request });
   await until(() => h.view.plugin.expansionBatches.get(`multi-research:${MAP}`)?.status === 'completed');
   return seen;
 }
@@ -234,7 +234,7 @@ async function modesOf(settings, request, topics = [['A', 'gpt-6-luna', 'workspa
   Object.assign(h.view.plugin.settings, settings);
   const before = JSON.stringify(h.view.plugin.settings);
   h.view.selection.replaceMulti(h.nodes.map(node => node.id));
-  await h.view.researchCtl.startMultiResearch({ requirements: '', ...request });
+  await h.view.startMultiResearch({ requirements: '', ...request });
   await until(() => h.view.plugin.expansionBatches.get(`multi-research:${MAP}`)?.status === 'completed');
   assert.equal(JSON.stringify(h.view.plugin.settings), before, 'a one-time word never changes a setting');
   return seen;
@@ -264,7 +264,7 @@ test('map chat research completion line: default settings say (settings); the us
     h.view.selection.replaceMulti(h.nodes.map(node => node.id));
     let media;
     const request = chatResearchRequest({ ...action, ...fields }, () => ({ researchMode: 'research', researchDepth: 'normal' }));
-    await h.view.researchCtl.startMultiResearch({ ...request, imagesRequired: request.imageSearch, requirements: '' }, undefined, settled => { media = settled.media; });
+    await h.view.startMultiResearch({ ...request, imagesRequired: request.imageSearch, requirements: '' }, undefined, settled => { media = settled.media; });
     await until(() => h.view.plugin.expansionBatches.get(`multi-research:${MAP}`)?.status === 'completed');
     return media;
   };
@@ -282,7 +282,7 @@ test('research depth: the setting is gone (an old saved value is ignored, every 
     const h = await harness([['A', 'gpt-6-luna', 'workspace']], { askModel: async (context, _m, _r, _s, _e, accepted) => { seen.push([context.researchDepth, context.addCharts === true]); accepted?.(); return reply; } });
     Object.assign(h.view.plugin.settings, settings);
     h.view.selection.replaceMulti(h.nodes.map(node => node.id));
-    await h.view.researchCtl.startMultiResearch({ requirements: '', ...request });
+    await h.view.startMultiResearch({ requirements: '', ...request });
     await until(() => h.view.plugin.expansionBatches.get(`multi-research:${MAP}`)?.status === 'completed');
     return seen.slice();
   };
@@ -331,7 +331,7 @@ test('a batch keeps the model it started with when the current model changes whi
   });
   host = h.host;
   h.view.selection.replaceMulti(h.nodes.map(node => node.id));
-  await h.view.researchCtl.startMultiResearch({ requirements: '', researchMode: 'local', researchDepth: 'normal', imageSearch: false });
+  await h.view.startMultiResearch({ requirements: '', researchMode: 'local', researchDepth: 'normal', imageSearch: false });
   await until(() => h.view.plugin.expansionBatches.get(`multi-research:${MAP}`)?.status === 'completed');
   assert.deepEqual(used.map(([model]) => model).sort(), ['gpt-6-luna', 'gpt-6-luna', 'gpt-6-luna', 'model-b']);
   assert.deepEqual(used.find(([model]) => model === 'model-b'), ['model-b', 'high'], 'a topic own model keeps its own reasoning');

@@ -158,7 +158,7 @@ test('a tier change redraws the edges once but a height change it causes is neve
 
 test('stylesheet: tiers show only what the ticket says, the old 60% rules stay', () => {
   const css = read('styles.css');
-  const view = require('./support-view-source.cjs').viewSource();
+  const view = read('experiences/visual-map/view.ts');
   assert.match(css, /\.vam-viewport\.is-zoom-overview[^{]*\{[^}]*visibility:\s*hidden/, 'overview hides the card body without changing its size');
   assert.match(css, /\.vam-viewport\.is-zoom-overview[^{]*\.vam-card-title[^{]*\{[^}]*visibility:\s*visible/, 'the title stays');
   assert.match(css, /\.vam-viewport\.is-zoom-overview[^{]*\.vam-status-error/, 'anomaly labels stay');
@@ -219,7 +219,7 @@ test('B12 share: ringHeights in detail equal the normal ones, and none are writt
     view.map.canvasItems = [{ id: 'img', kind: 'annotated-image', path: 'img.png', x: 0, y: 300, w: 400, h: 300,
       anchors: ids.map((id, i) => ({ id: `an${id}`, at: { kind: 'image-2d', x: 0.2 + i * 0.4, y: 0.5 } })),
       relations: ids.map(id => ({ kind: 'related', from: `an${id}`, to: id, ring: true })) }];
-    const snap = view.shareCtl.shareSnapshot();
+    const snap = view.shareSnapshot();
     return snap === 'none' || snap === 'empty' ? snap : snap.ringHeights;
   };
   const normal = ringOf('normal');

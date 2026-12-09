@@ -54,7 +54,7 @@ async function harness(build, opts = {}) {
   });
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.stageEl = element('div');
-  view.focusNode = () => {}; view.openDetails = () => {}; view.synthesisCtl.mergeUnlocked = () => true;
+  view.focusNode = () => {}; view.openDetails = () => {}; view.mergeUnlocked = () => true;
   view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.hydrate();
   // Cards are 300 x 180. A text block's size is computed from its body text and inline width AT READ TIME (also for the hidden
@@ -331,7 +331,7 @@ test('Bug5: text followers keep their group and places when a topic moves in; an
   await h.view.moveTopic(h.node('B'), h.view.map.nodes.find(n => n.id === h.child.id));
   await h.settle();
   await h.view.hydrate();
-  const ok = await h.view.chatMapActions.chatMoveBefore(h.node('X'), root, h.node('A'));
+  const ok = await h.view.chatMoveBefore(h.node('X'), root, h.node('A'));
   await h.settle();
   await h.view.hydrate();
   assert.equal(ok, true);
@@ -405,7 +405,7 @@ test('edges: a follower line starts at the text block (key T,C); without the blo
 test('AI context: a follower reads the block first; the block lists what follows it; a map without followers is unchanged', async () => {
   const h = await harness(({ root }) => [txt({ parentId: root.id, text: 'lead in' }), txt({ id: 't2', parentId: root.id, text: 'second', x: 1, y: 2 })]);
   const beforeContext = h.view.userTextContext(h.root.id);
-  const beforeChat = JSON.stringify(h.view.chatSend.chatUserTexts());
+  const beforeChat = JSON.stringify(h.view.chatUserTexts());
   assert.equal(beforeContext, '- lead in\n- second');
   assert.equal(beforeChat.includes('followedBy'), false);
   await h.view.addNode(h.view.map.nodes[0], 'C1', true, false, 'topic', false, {}, 't2');
@@ -415,7 +415,7 @@ test('AI context: a follower reads the block first; the block lists what follows
   const child = h.view.userTextContext(h.child.id);
   assert.equal(child, '', 'other topics are unchanged');
   assert.equal(h.view.userTextContext(h.root.id), beforeContext, 'the topic itself reads its blocks as before');
-  const texts = h.view.chatSend.chatUserTexts();
+  const texts = h.view.chatUserTexts();
   assert.deepEqual(plain(texts.find(t => t.id === 't2').followedBy), [c1.id]);
   assert.equal('followedBy' in texts.find(t => t.id === 't1'), false);
 });
@@ -583,7 +583,7 @@ test('chat: reorder_topics with a follower and a direct child, or a move_topic b
   await h.addFollower('C1');
   await h.addFollower('C2');
   const [c1, c2] = [h.node('C1'), h.node('C2')];
-  const apply = action => h.view.chatApply.applyChatWrite(action, { mdHashes: {}, topicHashes: {} }, () => true);
+  const apply = action => h.view.applyChatWrite(action, { mdHashes: {}, topicHashes: {} }, () => true);
   const before = h.state();
   const mixed = await apply({ kind: 'reorder_topics', parentId: h.root.id, nodeIds: [c1.id, h.child.id] });
   assert.equal(mixed.status, 'skipped', 'a follower and a direct child are not siblings');

@@ -170,7 +170,7 @@ test('P3 manual merge JSON: a syntax slip gets a Chinese JSON message; the parse
 test('P3 manual merge: a merge by hand says it is done and can be undone, like the AI merge', async () => {
   takeNotices();
   const h = await manualMergeHarness(['Budget', 'Pricing']);
-  await h.view.synthesisCtl.mergeSelected('Budget', snapshot(h, h.nodes));
+  await h.view.mergeSelected('Budget', snapshot(h, h.nodes));
   const notices = takeNotices();
   assert.ok(notices.some(text => text.includes('Merged into “Budget”') && text.includes('undo')), `notices: ${JSON.stringify(notices)}`);
 });
@@ -182,7 +182,7 @@ test('P3 manual merge into a parent: the same done notice with the undo, as the 
   child.parentId = parent.id;
   await h.repo.saveMap(MAP, h.view.map);
   await h.view.hydrate();
-  await h.view.synthesisCtl.mergeSelected('Budget', snapshot(h, h.nodes, parent.id));
+  await h.view.mergeSelected('Budget', snapshot(h, h.nodes, parent.id));
   const notices = takeNotices();
   assert.ok(notices.some(text => text.includes('Merged into “Budget”') && text.includes('undo')), `notices: ${JSON.stringify(notices)}`);
 });

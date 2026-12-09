@@ -318,7 +318,7 @@ integrationTest('importOutline creates the map, opens it, and starts shallow res
   view.enqueue = work => work();
   view.openMapInMutation = async path => { opened.push(path); view.path = path; view.map = await repo.readMap(path); };
   plugin.openMapInNewTab = async path => { await view.openMapInMutation(path); return view; }; // a map is already open from the earlier import: the new one opens in a new tab (here the same stub view)
-  view.researchCtl.startShallowResearch = async (parent, children, options) => { researched.push({ parent: parent.id, children: children.length, options }); };
+  view.startShallowResearch = async (parent, children, options) => { researched.push({ parent: parent.id, children: children.length, options }); };
   const nodes = api.parseOutline('# R\n## A\n### B').nodes;
   await view.importOutline({ nodes, source: null, shallowResearch: false });
   assert.equal(opened.length, 1); assert.equal(researched.length, 0);
@@ -341,7 +341,7 @@ integrationTest('importOutline with research: a model equal to cliModel stays wo
   const view = new VisualAgentMapView({ app }, plugin); view.render = () => {}; view.fit = () => {}; view.enqueue = work => work();
   view.openMapInMutation = async path => { opened.push(path); view.path = path; view.map = await repo.readMap(path); };
   plugin.openMapInNewTab = async path => { await view.openMapInMutation(path); return view; }; // a map is already open from the earlier import: the new one opens in a new tab (here the same stub view)
-  view.researchCtl.startShallowResearch = async () => {};
+  view.startShallowResearch = async () => {};
   const nodes = api.parseOutline('# R\n## A\n### B').nodes;
   const notesOf = async path => { const map = await repo.readMap(path); return Promise.all(map.nodes.map(async item => ({ parentId: item.parentId, note: await repo.readNote(item.path, map) }))); };
   await view.importOutline({ nodes, source: null, shallowResearch: true, model: 'gpt-5.6-luna' });
@@ -376,7 +376,7 @@ integrationTest('importOutline reports a partial creation and does not start res
   const plugin = { repo, settings: { ...require('../support.cjs').DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna' }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, activeTasks: new Map(), rebuildDerivedData: async () => {}, mutate: async work => work(), releaseOutline() {}, currentModelChoice() { return { model: this.settings.cliModel, reasoning: 'auto' }; }, confirmAiUsage: async (_m, run) => { await run(); return true; } };
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: class { constructor(m) { notices.push(m); } } } });
   const view = new VisualAgentMapView({ app }, plugin); view.render = () => {}; view.fit = () => {}; view.enqueue = work => work();
-  view.openMapInMutation = async () => {}; view.researchCtl.startShallowResearch = async () => { researched.push(1); };
+  view.openMapInMutation = async () => {}; view.startShallowResearch = async () => { researched.push(1); };
   await view.importOutline({ nodes: api.parseOutline('# R\n## A').nodes, source: null, shallowResearch: true });
   assert.deepEqual(notices, ['Created 1 of 2 topics: disk full']); assert.equal(researched.length, 0);
 });
@@ -442,7 +442,7 @@ function importHarness(overrides = {}) {
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: NoticeClass } });
   const view = new VisualAgentMapView({ app }, plugin); view.render = () => {}; view.fit = () => {}; view.enqueue = work => work();
   view.openMapInMutation = async () => { calls.opened++; };
-  view.researchCtl.startShallowResearch = async () => { calls.researched++; };
+  view.startShallowResearch = async () => { calls.researched++; };
   return { repo, view, notices, calls, plugin };
 }
 
@@ -457,7 +457,7 @@ integrationTest('importOutline: an open failure still completes (one Notice from
 integrationTest('importOutline: a shallow-research start failure only shows a Notice, and the import no longer waits for the research', async () => {
   // Owner decision 2026-10-19: the import window closes once the topics exist; the research runs in the background.
   const h = importHarness();
-  h.view.researchCtl.startShallowResearch = async () => { throw new Error('no cli'); };
+  h.view.startShallowResearch = async () => { throw new Error('no cli'); };
   await h.view.importOutline({ nodes: api.parseOutline('# R\n## A').nodes, source: null, shallowResearch: true });
   await until(() => h.notices.length === 1);
   assert.deepEqual(h.notices, ['no cli']);
@@ -467,7 +467,7 @@ integrationTest('importOutline: a shallow-research start failure only shows a No
   assert.deepEqual(g.notices, ['confirm broke']);
   // A research batch that runs for a long time does not hold the import (and so its window) open.
   let finishResearch; const slow = importHarness();
-  slow.view.researchCtl.startShallowResearch = () => new Promise(resolve => { finishResearch = resolve; });
+  slow.view.startShallowResearch = () => new Promise(resolve => { finishResearch = resolve; });
   let imported = false;
   await slow.view.importOutline({ nodes: api.parseOutline('# R\n## A').nodes, source: null, shallowResearch: true }).then(() => { imported = true; });
   assert.equal(imported, true, 'importOutline resolved while the research is still running');
@@ -525,7 +525,7 @@ integrationTest('importOutline: a chosen style shapes the root note\'s sections 
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: class {} } });
   const view = new VisualAgentMapView({ app }, plugin); view.render = () => {}; view.fit = () => {}; view.enqueue = work => work();
   const paths = []; view.openMapInMutation = async path => { paths.push(path); };
-  const researched = []; view.researchCtl.startShallowResearch = async (_parent, _children, options) => { researched.push(options); };
+  const researched = []; view.startShallowResearch = async (_parent, _children, options) => { researched.push(options); };
   const nodes = api.parseOutline('# R\n## A').nodes;
   await view.importOutline({ nodes, source: null, shallowResearch: true, noteStyle: 'builtin:textbook' });
   const map = await repo.readMap(paths[0]);
@@ -620,7 +620,7 @@ async function placementHarness(settingsOverrides = {}, obsidianOverrides = {}, 
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: class { constructor(m) { notices.push(m); } }, ...obsidianOverrides } }, globals);
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = mapPath; view.map = await repo.readMap(mapPath); view.contentEl = { querySelector: () => null }; view.render = () => {}; view.hydrate = async () => {};
-  view.researchCtl.startShallowResearch = async (parent, children, options) => { researched.push({ parent: parent.id, children: children.map(child => child.id), options }); };
+  view.startShallowResearch = async (parent, children, options) => { researched.push({ parent: parent.id, children: children.map(child => child.id), options }); };
   const titleOf = async id => (await repo.readNote((await repo.readMap(mapPath)).nodes.find(item => item.id === id).path)).title;
   const notesInFolder = () => app.vault.getMarkdownFiles().filter(file => file.path.startsWith('Agent Workspace/Topics/map-a/Notes/')).map(file => file.path).sort();
   return { repo, app, view, plugin, notices, researched, confirms, mapPath, oldRoot, oldChild, titleOf, notesInFolder };
@@ -1082,7 +1082,7 @@ integrationTest('importOutline: a chosen style never becomes a map default, with
   const view = new VisualAgentMapView({ app }, plugin); view.render = () => {}; view.fit = () => {}; view.enqueue = work => work();
   view.openMapInMutation = async path => { opened.push(path); view.path = path; view.map = await repo.readMap(path); };
   plugin.openMapInNewTab = async path => { await view.openMapInMutation(path); return view; }; // a map is already open from the earlier import: the new one opens in a new tab (here the same stub view)
-  view.researchCtl.startShallowResearch = async () => {};
+  view.startShallowResearch = async () => {};
   const nodes = api.parseOutline('# R\n## A').nodes;
   for (const request of [{ shallowResearch: true, noteStyle: 'builtin:textbook' }, { shallowResearch: true, noteStyle: 'builtin:atomic' }, { shallowResearch: false }]) {
     await view.importOutline({ nodes, source: null, ...request });

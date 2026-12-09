@@ -323,8 +323,8 @@ async function heHarness() {
   const relations = async () => plain((await saved()).topicRelations ?? null);
   const mergeKeys = async keys => {
     view.selection.replaceMulti(keys.map(k => ids[k]));
-    const check = view.synthesisCtl.mergeCheck(); assert.equal(check.ok, true, JSON.stringify(check));
-    await view.synthesisCtl.mergeSelected('Merged', { path, mapId: mapDoc.id, targetId: check.targetId, sources: check.sources.map(n => ({ id: n.id, path: n.path })) });
+    const check = view.mergeCheck(); assert.equal(check.ok, true, JSON.stringify(check));
+    await view.mergeSelected('Merged', { path, mapId: mapDoc.id, targetId: check.targetId, sources: check.sources.map(n => ({ id: n.id, path: n.path })) });
     return check;
   };
   await view.hydrate();
@@ -396,7 +396,7 @@ integrationTest('hypothesis-evidence: a prerequisite that becomes a self link af
   await h.relate([heRel('prerequisite', h.ids.f1, h.ids.f2)]);
   await h.mergeKeys(['f1', 'f2']);
   assert.equal((await h.saved()).topicRelations, undefined);
-  assert.equal(h.view.synthesisCtl.droppedCyclesOfLastMerge(), 0, 'a self link is not a dropped cycle');
+  assert.equal(h.view.droppedCyclesOfLastMerge(), 0, 'a self link is not a dropped cycle');
   await h.view.travel(false);
   assert.deepEqual(await h.relations(), [heRel('prerequisite', h.ids.f1, h.ids.f2)]);
 });
@@ -407,7 +407,7 @@ integrationTest('hypothesis-evidence: a merge that would close a prerequisite cy
   await h.mergeKeys(['f1', 'f2']);
   const merged = await h.mergedId();
   assert.deepEqual(await h.relations(), [heRel('prerequisite', merged, h.ids.x), heRel('prerequisite', h.ids.x, h.ids.hyp)], 'hyp -> merged would close a loop; a loop through two topics would be one pair twice, so the cycle needs three');
-  assert.equal(h.view.synthesisCtl.droppedCyclesOfLastMerge(), 1);
+  assert.equal(h.view.droppedCyclesOfLastMerge(), 1);
   await h.view.travel(false);
   assert.deepEqual(await h.relations(), original);
 });
@@ -443,7 +443,7 @@ integrationTest('hypothesis-evidence: mergeSelected with two hypotheses merges t
   await h.repo.writeHypothesisStrength(h.notes.hyp.path, 'strong');
   await h.view.hydrate();
   const original = await h.relations();
-  assert.equal(h.view.synthesisCtl.mergeCheck([h.ids.hyp, h.ids.hyp2]).ok, true);
+  assert.equal(h.view.mergeCheck([h.ids.hyp, h.ids.hyp2]).ok, true);
   await h.mergeKeys(['hyp', 'hyp2']);
   const merged = await h.mergedId(), note = await h.repo.readNote((await h.saved()).nodes.find(n => n.id === merged).path, await h.saved());
   assert.equal(h.notices.length, 1, 'only the done notice of the merge by hand');
@@ -552,7 +552,7 @@ integrationTest('hypothesis-evidence: a derives-from merge that closes a cycle d
   await h.mergeKeys(['f1', 'f2']);
   const merged = await h.mergedId();
   assert.deepEqual(await h.relations(), [heRel('derives_from', merged, h.ids.x), heRel('derives_from', h.ids.x, h.ids.hyp), heRel('prerequisite', merged, h.ids.hyp2), heRel('prerequisite', h.ids.hyp2, h.ids.root)]);
-  assert.equal(h.view.synthesisCtl.droppedCyclesOfLastMerge(), 2);
+  assert.equal(h.view.droppedCyclesOfLastMerge(), 2);
   assert.deepEqual(h.notices.filter(text => text.startsWith('Removed')), ['Removed 2 derives-from or prerequisite link(s) that would form a cycle']);
   await h.view.travel(false);
   assert.deepEqual(await h.relations(), original);

@@ -751,7 +751,7 @@ test('map chat starts no run of its own: its research goes through view.runAgent
   const read = file => fs.readFileSync(require('node:path').join(S.root, file), 'utf8');
   const chat = read('experiences/visual-map/map-chat.ts');
   assert.doesNotMatch(chat, /topicRuns|updateNote|note-writeback/, 'map-chat.ts does not write a note or start a run');
-  const view = require('./support-view-source.cjs').viewSource();
+  const view = read('experiences/visual-map/view.ts');
   assert.equal(view.match(/topicRuns\.start\([^)]*"research"/g)?.length, 1, 'one place starts a research run: runAgent');
   // The request a map-chat or dialog research gives runAgent carries a task and a language, never an update mode; the topic decides.
   const w = await wiring({ reply: hypothesisReply });
@@ -906,7 +906,7 @@ test('F1 entries: proposeChildren, proposeIntegrationDirections and a selection 
   const second = await selection.repo.createNote('第二', 'model-a', selection.view.map, MAP_PATH, 'workspace');
   selection.view.map.nodes.push(second);
   await selection.repo.updateNote(second.path, { detail: '二的內容', summary: '二', status: 'completed' });
-  await selection.view.synthesisCtl.startSelectionSynthesis([selection.node, second], { ...proposalOptions, researchDepth: 'normal', synthesisTitle: 'S' }, null, message => assert.fail(message), () => {});
+  await selection.view.startSelectionSynthesis([selection.node, second], { ...proposalOptions, researchDepth: 'normal', synthesisTitle: 'S' }, null, message => assert.fail(message), () => {});
   await new Promise(resolve => setTimeout(resolve, 50));
   assert.equal(selection.calls.asks.length, 1);
   assert.match(selection.calls.asks[0].toneText ?? '', /pirate/, 'startSelectionSynthesis');
@@ -920,7 +920,7 @@ test('F1 entries: an AI merge reads a style file that was not loaded yet (its re
   w.view.notes = new Map(await Promise.all(w.view.map.nodes.map(async item => [item.id, await w.repo.readNote(item.path, w.view.map)])));
   w.host.confirmAiUsage = async (_model, run) => { await run(); return true; };
   w.host.currentModelChoice = () => ({ model: 'model-a' });
-  const began = await w.view.synthesisCtl.startMergeDraft('合併', { path: MAP_PATH, mapId: 'map-a', parentId: null, sources: [a, b].map(item => ({ id: item.id, path: item.path })) }, () => {}, new AbortController().signal);
+  const began = await w.view.startMergeDraft('合併', { path: MAP_PATH, mapId: 'map-a', parentId: null, sources: [a, b].map(item => ({ id: item.id, path: item.path })) }, () => {}, new AbortController().signal);
   await w.view.mergeDrafts.tasks.get(MAP_PATH)?.run;
   assert.equal(began, true);
   assert.deepEqual(plain(w.calls.asks[0].detailTemplate.sections.map(section => section.name)), ['Mine A', 'Mine B']);
@@ -929,7 +929,7 @@ test('F1 entries: an AI merge reads a style file that was not loaded yet (its re
 test('F1 entries: every mapStyle and proposalTone call site in the view awaits it; the dialogs read the styles again first (#38)', () => {
   const fs = require('node:fs');
   const path = require('node:path');
-  const source = require('./support-view-source.cjs').viewSource();
+  const source = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
   assert.deepEqual([...source.matchAll(/(.)this\.(?:mapStyle|proposalTone)\(/g)].filter(match => !/[ (]/.test(match[1]) ).map(match => match[0]), []);
   for (const match of source.matchAll(/(await )?this\.(mapStyle|proposalTone)\(/g)) assert.ok(match[1], `${match[2]} is awaited`);
   // #38 (T6 P2): the selection synthesis dialog reads the styles again before it shows its default.

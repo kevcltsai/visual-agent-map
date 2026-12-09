@@ -150,7 +150,7 @@ test('counter-example 4: a label with HTML is shown as text and never parsed', a
   assert.equal(find(f, i => i.tag === 'img'), undefined);
   assert.equal(find(f, i => i.tag === 'b'), undefined);
   assert.equal(f.attrs['aria-label'], `Frame: ${label}`);
-  const source = require('./support-view-source.cjs').viewSource();
+  const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '../experiences/visual-map/view.ts'), 'utf8');
   const body = source.slice(source.indexOf('private renderBoundaries'), source.indexOf('private enableCanvasItemDrag'));
   assert.ok(body.length > 200 && !/innerHTML|outerHTML|insertAdjacentHTML/.test(body));
 });

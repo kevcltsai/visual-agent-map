@@ -264,7 +264,7 @@ test('a drag that carries no files shows no highlight and is not consumed', asyn
 
 test('renderNode wires the three drag listeners, and the styles exist', () => {
   const root = path.resolve(__dirname, '..');
-  const source = require('./support-view-source.cjs').viewSource();
+  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
   const body = source.match(/private renderNode\([\s\S]*?\n  }\n/)[0];
   for (const name of ['dragover', 'dragleave', 'drop']) assert.match(body, new RegExp(`addEventListener\\("${name}"`));
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
@@ -287,7 +287,7 @@ test('a clipboard with text next to the picture is not taken by the card (the ou
 const pick = { url: 'https://example.org/a.png', title: 'A picture', source: 'https://example.org/page' };
 const chatPick = async (h, fetchImage = async () => png()) => {
   h.view.plugin.topicRuns = { isBusy: () => false, hasTask: () => false, stopTask() {}, dropPending() {}, flushPending: async () => {} };
-  h.view.chatImages.chatFetchImage = fetchImage;
+  h.view.chatFetchImage = fetchImage;
   const result = await h.view.chatImageFinder.place({ mapPath: MAP, mapId: h.view.map.id, nodeId: h.node.id }, pick, () => true);
   await h.settle();
   return result;

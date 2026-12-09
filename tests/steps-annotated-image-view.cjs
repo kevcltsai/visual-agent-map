@@ -1409,7 +1409,7 @@ test('focus and click: an annotated image becomes the chat picture; an ordinary 
   g.view.render();
   g.imageEl().fire('focus'); g.imageEl().click();
   assert.equal(g.view.chatImageId, null, 'a plain image is not sent, so it is not the chat picture');
-  assert.equal(g.view.chatImages.chatImage(), null);
+  assert.equal(g.view.chatImage(), null);
   g.view.chatImageId = 'other'; g.imageEl().fire('focus');
   assert.equal(g.view.chatImageId, null, 'focusing an ordinary image takes the earlier choice off');
 });
@@ -1426,7 +1426,7 @@ test('image exploration (annotated): the menu row makes the image the chat pictu
   row.fn();
   await h.settle();
   assert.equal(h.view.chatImageId, 'img1');
-  assert.deepEqual(plain(h.view.chatImages.chatImage()), { id: 'img1', kind: 'annotated', note: 'n', name: 'a.png' });
+  assert.deepEqual(plain(h.view.chatImage()), { id: 'img1', kind: 'annotated', note: 'n', name: 'a.png' });
   assert.equal(h.modals.length, 0);
   assert.equal(h.fileText(), before);
   assert.equal(h.view.history.past.length, entries);
@@ -1447,7 +1447,7 @@ test('image exploration (plain): it asks first; Convert and explore converts in 
   assert.deepEqual(await h.onDisk(), [annotated({ note: 'Cow scan' })]);
   assert.equal(h.view.history.past.length, entries + 1);
   assert.equal(h.view.chatImageId, 'img1');
-  assert.equal(h.view.chatImages.chatImage().kind, 'annotated');
+  assert.equal(h.view.chatImage().kind, 'annotated');
 });
 
 test('counter-example (cancel): Cancel or closing the image exploration dialog writes nothing and gives the chat no picture', async () => {
@@ -1709,7 +1709,7 @@ test('A2a root lines: the root\'s own parent line ends at the box of bar plus pi
 });
 
 test('A2a root lines: the lines lie behind the bar (the edge layer is painted before the cards and neither is lifted)', () => {
-  const src = require('./support-view-source.cjs').viewSource();
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
   assert.ok(src.indexOf('this.stageEl.appendChild(this.edgesEl)') < src.indexOf('for (const node of shown) this.renderNode(node, cut)'), 'edges first, cards after');
   const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'styles.css'), 'utf8');
   for (const rule of css.split('\n').filter(line => /^\.vam-edges \{|is-image-root/.test(line))) assert.ok(!/z-index/.test(rule), rule.slice(0, 80));
@@ -2192,7 +2192,7 @@ test('A2b 3: the menu offers it when the picture can convert, and not on maps or
   assert.ok(yes.row && !yes.row.disabled && yes.row.fn, 'convertible: offered and live');
   assert.equal(yes.row.icon, 'network');
   assert.ok((await offers(null, 'a')).row, 'parentless ring parts: offered too');
-  const no = { 'AIM map': h => { h.view.map.aim = { kind: 'aim' }; }, 'argument map': h => { h.view.map.argumentMap = {}; }, 'structure-locked book map': h => { h.view.bookCtl.bookLock = () => ({ structure: true }); }, 'a map outside the managed folder': h => { h.view.path = 'Elsewhere/Map.md'; } };
+  const no = { 'AIM map': h => { h.view.map.aim = { kind: 'aim' }; }, 'argument map': h => { h.view.map.argumentMap = {}; }, 'structure-locked book map': h => { h.view.bookLock = () => ({ structure: true }); }, 'a map outside the managed folder': h => { h.view.path = 'Elsewhere/Map.md'; } };
   for (const [label, setup] of Object.entries(no)) { const r = await offers(setup); assert.ok(r.menu, label); assert.equal(r.row, null, label); }
   const shown = await offers(h => { h.view.presentation = {}; });
   assert.equal(shown.menu, null, 'presented map: no menu at all');

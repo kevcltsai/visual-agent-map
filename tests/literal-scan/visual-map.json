@@ -54,7 +54,7 @@
       "reason": "English stop-word list the card search drops before comparing words; matching data of the search, never sent to a model and never shown to the owner"
     },
     {
-      "file": "experiences/visual-map/research/tree-proof-controller.ts",
+      "file": "experiences/visual-map/view.ts",
       "text": "Visual Agent Map: the proofread progress was not shown",
       "reason": "developer console.error diagnostic written when repainting the proofread progress fails; never sent to a model and never shown to the owner"
     }

@@ -53,7 +53,7 @@ test('two notes with the same title are two files: the second never overwrites t
 });
 
 test('view wiring: the writer checks the session, availability and approval; rechecks and cancellation come before the first note; no map sources', () => {
-  const src = require('./support-view-source.cjs').viewSource();
+  const src = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
   const start = src.indexOf('private async writeAnalysisTreeHere(');
   const end = src.indexOf('private focusAnalysisRoot(', start);
   assert.ok(start > 0 && end > start);

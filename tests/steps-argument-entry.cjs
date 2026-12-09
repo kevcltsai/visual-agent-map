@@ -14,34 +14,24 @@ class Notice { constructor(message) { notices.push(message); } }
 const overrides = { obsidian: { ...obsidian, Notice } };
 const MODULES = load('main.ts', overrides, { createFragment: dom.createFragment });
 const { VisualAgentMapView } = MODULES;
-const { installControllers } = require('./support-view-controllers.cjs');
 const Plugin = MODULES.default;
 
 function fakeView(over = {}) {
   const calls = { starts: [], cleared: 0 };
-  const view = installControllers(VisualAgentMapView, {
+  const view = {
     closed: false, path: 'M.vam', app: {},
     map: { id: 'm1', nodes: [], viewport: { x: 0, y: 0, zoom: 1 } },
-    chatPanel: { chatHero: () => true },
-    chatSend: {},
+    chatHero: () => true,
     chat: { clearDraft() { calls.cleared++; } },
     plugin: {
       settings: { cliModel: 'a', experimentalArgumentMap: true },
       argumentRuns: { isRunning: () => false, start(mapPath, claim) { calls.starts.push([mapPath, claim]); return Promise.resolve(); } }
     },
     ...over
-  });
+  };
   return { view, calls };
 }
-/** A controller the view creates on first use, made here for the plain fake view. */
-const controller = (view, field) => {
-  for (let proto = VisualAgentMapView.prototype; proto; proto = Object.getPrototypeOf(proto)) {
-    const getter = Object.getOwnPropertyDescriptor(proto, field)?.get;
-    if (getter) return getter.call(view);
-  }
-  throw new Error(`no controller ${field}`);
-};
-const press = (view, claim) => view.argumentCtl.startArgumentFromTab.call(view.argumentCtl, claim);
+const press = (view, claim) => VisualAgentMapView.prototype.startArgumentFromTab.call(view, claim);
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
 test('sending from the research tab starts the run at once with the trimmed claim, clears the draft, and remembers the map for the card focus', async () => {
@@ -50,7 +40,7 @@ test('sending from the research tab starts the run at once with the trimmed clai
   await settle();
   assert.deepEqual(calls.starts, [['M.vam', 'claim']]);
   assert.equal(calls.cleared, 1, 'the draft is cleared');
-  assert.equal(view.argumentCtl.argumentFocusMapId, 'm1');
+  assert.equal(view.argumentFocusMapId, 'm1');
 });
 
 test('counterexample: a blank claim starts nothing and keeps the draft', async () => {
@@ -64,7 +54,7 @@ test('counterexample: a blank claim starts nothing and keeps the draft', async (
 });
 
 const STALE = {
-  'not on the opening screen': v => { v.chatPanel.chatHero = () => false; },
+  'not on the opening screen': v => { v.chatHero = () => false; },
   'the map got a node': v => { v.map.nodes.push({ id: 'n' }); },
   'the map already has an argument key': v => { v.map.argumentMap = {}; },
   'the map is gone': v => { v.map = null; },
@@ -92,17 +82,17 @@ test('a refused start shows a notice and releases the card focus; the run is not
   await settle();
   assert.deepEqual(notices, ['Could not start hypothesis research on this mind map.']);
   assert.equal(calls.cleared, 1);
-  assert.equal(view.argumentCtl.argumentFocusMapId, null);
+  assert.equal(view.argumentFocusMapId, null);
 });
 
 test('the host hands the tab its start, and the usage line shows the worst case: 122 AI calls', () => {
   const { WORST_CASE_AI_CALLS } = load('experiences/visual-map/argument-run.ts', overrides);
   assert.equal(WORST_CASE_AI_CALLS, 122);
   const { view } = fakeView();
-  const host = controller(view, 'chatMapActions').chatHost();
+  const host = VisualAgentMapView.prototype.chatHost.call(view);
   assert.equal(host.argumentCalls(), 122);
   const asked = [];
-  view.argumentCtl.startArgumentFromTab = claim => asked.push(claim);
+  view.startArgumentFromTab = claim => asked.push(claim);
   host.startArgumentResearch('x');
   assert.deepEqual(asked, ['x']);
 });
@@ -130,19 +120,19 @@ test('the proposition card takes the keyboard focus once, not just the camera, w
   const cardFocus = card.focus.bind(card);
   card.focus = options => { card.focusOptions = options; cardFocus(); };
   const panned = [];
-  const view = installControllers(VisualAgentMapView, {
+  const view = {
     argumentFocusMapId: 'm1',
     map: { id: 'm1', nodes: [{ id: 'p' }, { id: 's' }, { id: 'c' }, { id: 'v' }, { id: 'e' }], argumentMap: machine.newArgumentMap(roles, 'run') },
     cardEls: new Map([['p', card]]),
     focusNode: node => panned.push(node.id)
-  });
-  view.argumentCtl.focusArgumentRootOnce();
+  };
+  VisualAgentMapView.prototype.focusArgumentRootOnce.call(view);
   assert.deepEqual(panned, ['p']);
   assert.equal(doc.activeElement, card, 'the card, not the composer, holds the focus');
   assert.equal(card.focusOptions.preventScroll, true);
-  assert.equal(view.argumentCtl.argumentFocusMapId, null);
+  assert.equal(view.argumentFocusMapId, null);
   composer.focus();
-  view.argumentCtl.focusArgumentRootOnce();
+  VisualAgentMapView.prototype.focusArgumentRootOnce.call(view);
   assert.equal(doc.activeElement, composer, 'only once: a later sync does not steal focus again');
 });
 
@@ -158,8 +148,9 @@ test('switch off: the opening screen offers no research tab (host has no startAr
   for (const on of [false, true]) {
     const { view, calls } = fakeView();
     view.plugin.settings.experimentalArgumentMap = on;
-    view.chatSend.chatSelectionIds = () => [];
-    const host = controller(view, 'chatMapActions').chatHost();
+    view.startArgumentFromTab = claim => VisualAgentMapView.prototype.startArgumentFromTab.call(view, claim);
+    view.chatSelectionIds = () => [];
+    const host = VisualAgentMapView.prototype.chatHost.call(view);
     assert.equal(typeof host.startArgumentResearch, on ? 'function' : 'undefined', `host, switch ${on}`);
     press(view, 'claim');
     await settle();
@@ -168,7 +159,7 @@ test('switch off: the opening screen offers no research tab (host has no startAr
 });
 
 test('switch off: the re-run button and the resume buttons are gone, existing cards still render', async () => {
-  const src = require('./support-view-source.cjs').viewSource();
+  const src = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
   assert.match(src, /argumentEnabled\(this\.plugin\) \? argumentView : \{ \.\.\.argumentView, action: undefined, resume: undefined \}/);
   assert.match(src, /view\.action === "resume" && argumentEnabled\(this\.plugin\)/);
   assert.match(src, /if \(!argumentEnabled\(this\.plugin\) \|\| this\.rerunning/);

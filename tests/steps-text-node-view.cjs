@@ -418,7 +418,7 @@ test('closing the view clears canvas mode listeners and callbacks without restor
 
 test('map switching and full repaint wire cleanup before replacing the old map or DOM', () => {
   const fs = require('node:fs'), path = require('node:path');
-  const source = require('./support-view-source.cjs').viewSource();
+  const source = fs.readFileSync(path.join(__dirname, '..', 'experiences', 'visual-map', 'view.ts'), 'utf8');
   const open = source.slice(source.indexOf('private async openMapInMutation('), source.indexOf('this.path = path;', source.indexOf('private async openMapInMutation(')));
   assert.match(open, /this\.dropCanvasInteractionModes\(\)/);
   const paint = source.slice(source.indexOf('private paint(): void'), source.indexOf('this.contentEl.empty();', source.indexOf('private paint(): void')));
@@ -544,7 +544,7 @@ test('canvas-text-node: no layout direction moves a free block', async () => {
 
 test('canvas-text-node: chatUserTexts carries links for the map chat context', async () => {
   const h = await harness(({ root }) => [free({ links: [root.id] }), txt({ parentId: root.id })]);
-  const out = plain(h.view.chatSend.chatUserTexts());
+  const out = plain(h.view.chatUserTexts());
   assert.deepEqual(out.find(t => t.id === 'f1').links, [h.root.id]);
   assert.equal('links' in out.find(t => t.id === 't1'), false);
 });

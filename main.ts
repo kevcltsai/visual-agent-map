@@ -1090,7 +1090,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       ),
     author: async input => {
       const view = this.views().find(item => item.mapPath === input.mapPath);
-      if (view) return view.bookCtl.runBookAuthor(input);
+      if (view) return view.runBookAuthor(input);
       // No view of this map (it was switched away or closed): not a failure; the run ends for this map.
       void this.bookPipelineRuns.stop(input.mapPath).catch(() => undefined);
       return { outcome: "cancelled" };
@@ -1129,7 +1129,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       },
       write: (path, transform) => this.bookNoteWriter(path, transform)
     },
-    blocked: path => this.views().some(view => view.mapPath === path && view.bookCtl.bookPipelineBlocked()),
+    blocked: path => this.views().some(view => view.mapPath === path && view.bookPipelineBlocked()),
     config: () => ({
       planModel: this.settings.bookPlanModel,
       authorModel: this.settings.bookWriteModel,
@@ -1146,7 +1146,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     progressed: mapPath => {
       this.views()
         .find(view => view.mapPath === mapPath)
-        ?.bookCtl.refreshBookProgress();
+        ?.refreshBookProgress();
       this.bookNotes.paint();
     },
     callouts: {
@@ -1391,7 +1391,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   rerunBookChapterFromNote(notePath: string): void {
     let why: string | undefined;
     for (const view of this.views()) {
-      const result = view.bookCtl.rerunBookChapterFromNote(notePath);
+      const result = view.rerunBookChapterFromNote(notePath);
       if (result === null) continue;
       if (result === "") {
         void this.app.workspace.revealLeaf(view.leaf);
@@ -1450,11 +1450,11 @@ export default class VisualAgentMapPlugin extends Plugin {
     // Covers load first so the ring heights are the real ones; the snapshot is taken after, never before.
     this.sharePreparing = true;
     try {
-      await view?.shareCtl.prepareShare();
+      await view?.prepareShare();
     } finally {
       this.sharePreparing = false;
     }
-    const snapshot = view?.shareCtl.shareSnapshot();
+    const snapshot = view?.shareSnapshot();
     if (!snapshot || snapshot === "none") return void new Notice(t("share.unavailable_no_map"));
     if (snapshot === "empty") return void new Notice(t("share.unavailable_empty"));
     new ShareModal(this.app, {
@@ -1590,7 +1590,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     });
     this.addLocalizedCommand("book-pipeline", "ui.command_book_pipeline", () => {
       const view = this.app.workspace.getActiveViewOfType(VisualAgentMapView) ?? this.views()[0];
-      if (view) void view.bookCtl.startBookPipelineFromUi();
+      if (view) void view.startBookPipelineFromUi();
       else new Notice(t("ui.book_no_map"));
     });
     this.addLocalizedCommand("preview-full-prompt", "ui.command_preview_prompt", () => this.openPromptPreview());
@@ -1753,7 +1753,7 @@ export default class VisualAgentMapPlugin extends Plugin {
         checkCallback: checking => {
           const view = this.app.workspace.getActiveViewOfType(VisualAgentMapView);
           if (!view) return false;
-          if (!checking) view.chatPanel.toggleMapChat();
+          if (!checking) view.toggleMapChat();
           return true;
         }
       }),
@@ -3024,7 +3024,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     await this.saveSettings();
     // The side window of every open map shows or hides its "New conversation" button without waiting for a repaint.
     const refreshViews = (): void => {
-      for (const view of this.views()) view.chatRecordsCtl.refreshChatRecordsSwitch();
+      for (const view of this.views()) view.refreshChatRecordsSwitch();
     };
     if (on) {
       for (const writer of this.mapChatRecordWriters) writer.setEnabled(true);
@@ -3461,7 +3461,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     }
     await this.showLeaf(leaf);
     // The map drew while the tab was still being set up; the opening screen's input takes the keyboard now that it is shown.
-    view.chatPanel.focusChatHero();
+    view.focusChatHero();
     return view;
   }
   /** Maps whose new tab is being opened, by leaf: the tab's own default map must not open first (see the view's onOpen). */

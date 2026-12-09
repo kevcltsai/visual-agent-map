@@ -10,7 +10,7 @@ const hash = load('core/detail-ai-hash.ts');
 const BLOCK_RE = /<!-- visual-agent-map:plan:start -->[\s\S]*?<!-- visual-agent-map:plan:end -->/;
 const blockText = (h, node) => BLOCK_RE.exec(h.contents.get(node.path))?.[0];
 const linesOf = async (h, node) => plain(await h.repo.readPlanBlock(node.path));
-const startPlain = (h, extra = {}) => h.view.researchCtl.startMultiResearch({ requirements: '', researchMode: 'local', researchDepth: 'normal', imageSearch: false, ...extra }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { userWords: [] });
+const startPlain = (h, extra = {}) => h.view.startMultiResearch({ requirements: '', researchMode: 'local', researchDepth: 'normal', imageSearch: false, ...extra }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { userWords: [] });
 const edit = (h, node, change) => h.repo.updatePlanBlock(node.path, lines => lines.map(change));
 const snapshot = h => new Map([...h.contents].map(([path, text]) => [path, text]));
 const LIVING = '\n<!-- vam-living-node:begin v1 -->\n<!-- vam-living-node:end v1 -->\n';
@@ -61,13 +61,13 @@ test('F15-style reuse over the real Repository: the edited assumption and point 
 
 test('research all reuses a stored plan too: one plan in all, none the second time', async () => {
   const h = await raHarness({ plan: goodPlan, ask: reportFig1 });
-  await h.view.researchCtl.startResearchAll();
+  await h.view.startResearchAll();
   assert.equal(h.planCalls.length, 1);
   assert.ok(blockText(h, h.root) && blockText(h, h.kids[0]), 'the plan is stored');
   await edit(h, h.root, line => (line === '> - Rate: 5%' ? '> - Rate: 9%' : line));
   for (const note of h.view.notes.values()) note.status = 'idea';
   h.asks.length = 0;
-  await h.view.researchCtl.startResearchAll();
+  await h.view.startResearchAll();
   assert.equal(h.planCalls.length, 1, 'no second planning call');
   assert.ok(h.asks.length >= 3);
   assert.match(h.asks.find(entry => entry.title === 'Kid1').planBrief, /9%/);
@@ -279,7 +279,7 @@ test('D2: the map chat researching one card follows the stored plan; two blocks 
   const note = await h.repo.readNote(node.path);
   const calls = h.planCalls.length;
   const before = await blocksOf(h);
-  await h.view.topicChat.runTopicChatResearch(node, note, 'en', 'do it', new AbortController().signal);
+  await h.view.runTopicChatResearch(node, note, 'en', 'do it', new AbortController().signal);
   assert.equal(h.planCalls.length, calls);
   assert.match(h.asks.at(-1).planBrief, /my own point/);
   assert.deepEqual(plain(h.asks.at(-1).names), ['Fig1']);
@@ -287,7 +287,7 @@ test('D2: the map chat researching one card follows the stored plan; two blocks 
   // Nothing stored: no plan fields in the request.
   const bare = await harness({ plan: goodPlan, ask: reportFig1 });
   const bareNode = bare.view.map.nodes.find(item => item.id === bare.kids[0].id);
-  await bare.view.topicChat.runTopicChatResearch(bareNode, await bare.repo.readNote(bareNode.path), 'en', 'do it', new AbortController().signal);
+  await bare.view.runTopicChatResearch(bareNode, await bare.repo.readNote(bareNode.path), 'en', 'do it', new AbortController().signal);
   assert.equal(bare.asks.at(-1).planBrief, undefined);
   assert.equal(bare.asks.at(-1).names, undefined);
   // Two blocks.
@@ -296,7 +296,7 @@ test('D2: the map chat researching one card follows the stored plan; two blocks 
   h.contents.set(h.kids[0].path, h.contents.get(h.kids[0].path) + one + one);
   h.asks.length = 0;
   notices.length = 0;
-  const run = await h.view.topicChat.runTopicChatResearch(node, await h.repo.readNote(node.path), 'en', 'do it', new AbortController().signal);
+  const run = await h.view.runTopicChatResearch(node, await h.repo.readNote(node.path), 'en', 'do it', new AbortController().signal);
   assert.equal(h.asks.length, 0);
   assert.ok(run.failure);
   assert.ok(notices.some(message => /Kid1/.test(message)));
@@ -434,7 +434,7 @@ test('B1 (guard): research all: a tree with one card left follows its stored pla
     await h.repo.updatePlanBlock(h.root.path, () => LONE_LINES);
     if (doubled) h.contents.set(h.otherKid.path, h.contents.get(h.otherKid.path) + TWO('a'));
     notices.length = 0;
-    await h.view.researchCtl.startResearchAll();
+    await h.view.startResearchAll();
     return h;
   };
   const h = await run(false);
@@ -504,7 +504,7 @@ const lone = nodes => nodes.map(n => n.id);
 test('R8-1: research all, a lone root whose children are researched, with a stored plan: its request holds the edited assumption and point', async () => {
   const h = await loneIntegrate();
   await h.repo.updatePlanBlock(h.other.path, () => SEATS);
-  await h.view.researchCtl.startResearchAll();
+  await h.view.startResearchAll();
   const ask = h.asks.find(a => a.title === 'Other');
   assert.ok(ask, 'the lone root integrated');
   assert.match(ask.planBrief ?? '', /777/);
@@ -516,7 +516,7 @@ test('R8-1: research all, that root has two blocks and another tree is planned: 
   h.contents.set(h.other.path, h.contents.get(h.other.path) + TWO('a') + TWO('b'));
   const before = snapshot(h);
   notices.length = 0;
-  await h.view.researchCtl.startResearchAll();
+  await h.view.startResearchAll();
   assert.equal(h.planCalls.length, 0);
   assert.equal(h.asks.length, 0);
   for (const [path, text] of before) assert.equal(h.contents.get(path), text, `${path} unchanged`);
@@ -529,7 +529,7 @@ test('R8-1: research all, only that root is left to integrate and it has two blo
   h.contents.set(h.root.path, h.contents.get(h.root.path) + TWO('a') + TWO('b'));
   const before = snapshot(h);
   notices.length = 0;
-  await h.view.researchCtl.startResearchAll();
+  await h.view.startResearchAll();
   assert.equal(h.planCalls.length, 0);
   assert.equal(h.asks.length, 0);
   for (const [path, text] of before) assert.equal(h.contents.get(path), text, `${path} unchanged`);
@@ -540,9 +540,9 @@ const ENTRIES = [
   { name: 'multi-select', ra: false, start: async h => { h.select([...h.kids.map(k => k.id), h.otherKid.id]); await startPlain(h); } },
   { name: 'chat batch', ra: false, start: async h => { h.select([...h.kids.map(k => k.id), h.otherKid.id]); await startRaw(h); } },
   { name: 'retry', ra: false, start: async h => { await h.view.retryWithOtherProvider([...h.kids, h.otherKid], 'gpt-6-luna'); } },
-  { name: 'research all', ra: true, start: async h => { await h.view.researchCtl.startResearchAll(); } },
-  { name: 'research all (integrate card)', ra: true, integrate: true, start: async h => { await h.view.researchCtl.startResearchAll(); } },
-  { name: 'topic chat single', ra: false, topic: true, start: async h => { const node = h.otherKid; h.topic = await h.view.topicChat.runTopicChatResearch(node, { title: 'OtherKid', prompt: '' }, 'en', '', new AbortController().signal); } }
+  { name: 'research all', ra: true, start: async h => { await h.view.startResearchAll(); } },
+  { name: 'research all (integrate card)', ra: true, integrate: true, start: async h => { await h.view.startResearchAll(); } },
+  { name: 'topic chat single', ra: false, topic: true, start: async h => { const node = h.otherKid; h.topic = await h.view.runTopicChatResearch(node, { title: 'OtherKid', prompt: '' }, 'en', '', new AbortController().signal); } }
 ];
 for (const entry of ENTRIES) for (const where of ['card', 'root']) {
   test(`R8-1 table: ${entry.name}, two blocks on the ${where}: 0 planning, 0 AI calls, notes unchanged, the card is named`, async () => {
@@ -566,7 +566,7 @@ for (const entry of ENTRIES) for (const where of ['card', 'root']) {
 
 test('R8-1: nothing stored: the lone integrate request carries no brief and keeps research all\'s fresh mode', async () => {
   const h = await loneIntegrate();
-  await h.view.researchCtl.startResearchAll();
+  await h.view.startResearchAll();
   const ask = h.asks.find(a => a.title === 'Other');
   assert.equal(ask.planBrief, undefined);
   assert.equal(ask.updateMode, 'fresh');
@@ -579,7 +579,7 @@ test('R8-1 handwriting, in a mode that keeps the text: a lone integrate card who
   keepText(h, true);
   await h.repo.updateNote(h.other.path, { summary: 'HAND-S', detail: HAND.join('\n\n') });
   await h.repo.updatePlanBlock(h.other.path, () => SEATS);
-  await h.view.researchCtl.startResearchAll();
+  await h.view.startResearchAll();
   const ask = h.asks.find(a => a.title === 'Other');
   assert.match(ask.planBrief ?? '', /777/);
   assert.notEqual(ask.updateMode, 'fresh');
@@ -609,7 +609,7 @@ test('R9-1: a request that changes a stored setting: one notice before the first
   seen.length = 0;
   notices.length = 0;
   h.select(allIds(h));
-  await h.view.researchCtl.startMultiResearch({ requirements: 'Rate goes to 9% please', researchMode: 'local', researchDepth: 'normal', imageSearch: false }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { userWords: [] });
+  await h.view.startMultiResearch({ requirements: 'Rate goes to 9% please', researchMode: 'local', researchDepth: 'normal', imageSearch: false }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { userWords: [] });
   await h.finished();
   assert.equal(h.planCalls.length, 2);
   assert.ok(seen.length >= 3);
@@ -618,7 +618,7 @@ test('R9-1: a request that changes a stored setting: one notice before the first
   assert.equal(notices.filter(message => message === SETTING_CHANGED).length, 1, 'shown once');
   for (const entry of h.asks) assert.match(entry.planBrief, /9%/, entry.title);
   assert.equal(h.asks.some(entry => /5%/.test(entry.planBrief)), false);
-  assert.match(require('./support-view-source.cjs').viewSource(), /new Notice\(lines\.join\("\\n"\), 15000\)/, 'the notice stays 15 seconds');
+  assert.match(require('fs').readFileSync(require('path').join(__dirname, '..', 'experiences', 'visual-map', 'view.ts'), 'utf8'), /new Notice\(lines\.join\("\\n"\), 15000\)/, 'the notice stays 15 seconds');
 });
 
 test('R9-1: a refused change (no quote of this request) is shown too, the run goes on with the stored value, and a run without a wanted change shows nothing', async () => {
@@ -627,7 +627,7 @@ test('R9-1: a refused change (no quote of this request) is shown too, the run go
   await h.repo.updatePlanBlock(h.root.path, () => ['> [!note]- Plan', '> **Shared assumptions**', '> - Rate: 5%']);
   notices.length = 0;
   h.select(allIds(h));
-  await h.view.researchCtl.startMultiResearch({ requirements: 'something else', researchMode: 'local', researchDepth: 'normal', imageSearch: false }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { userWords: [] });
+  await h.view.startMultiResearch({ requirements: 'something else', researchMode: 'local', researchDepth: 'normal', imageSearch: false }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { userWords: [] });
   await h.finished();
   assert.ok(seen.length >= 3, 'the batch ran');
   for (const entry of seen) assert.deepEqual(entry.notices.filter(message => /Rate/.test(message)), [SETTING_KEPT], entry.title);
@@ -637,7 +637,7 @@ test('R9-1: a refused change (no quote of this request) is shown too, the run go
   wanted = '5%';
   notices.length = 0;
   h.select(allIds(h));
-  await h.view.researchCtl.startMultiResearch({ requirements: 'more words', researchMode: 'local', researchDepth: 'normal', imageSearch: false }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { userWords: [] });
+  await h.view.startMultiResearch({ requirements: 'more words', researchMode: 'local', researchDepth: 'normal', imageSearch: false }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { userWords: [] });
   await h.finished();
   assert.deepEqual(notices.filter(message => /Rate/.test(message)), []);
 });
@@ -646,7 +646,7 @@ test('R9-1: research all shows a refused change before its first card starts', a
   const { h, seen } = await withNoticeLog(request => ({ ...goodPlan(request), assumptions: [{ name: 'Rate', value: '9%', from: 'user', quote: '9%' }] }), { research: true });
   await h.repo.updatePlanBlock(h.root.path, () => ['> [!note]- Plan', '> **Shared assumptions**', '> - Rate: 5%']);
   notices.length = 0;
-  await h.view.researchCtl.startResearchAll();
+  await h.view.startResearchAll();
   assert.equal(h.planCalls.length, 1);
   assert.ok(seen.length >= 3);
   for (const entry of seen) assert.deepEqual(entry.notices.filter(message => /Rate/.test(message)), [SETTING_KEPT], entry.title);
@@ -668,7 +668,7 @@ const rateRun = async (line, name, { stop = false, stopBefore = false, quote = '
   }
   notices.length = 0;
   h.select(allIds(h));
-  await h.view.researchCtl.startMultiResearch({ requirements: 'Rate goes to 9% please', researchMode: 'local', researchDepth: 'normal', imageSearch: false }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { userWords: [] });
+  await h.view.startMultiResearch({ requirements: 'Rate goes to 9% please', researchMode: 'local', researchDepth: 'normal', imageSearch: false }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { userWords: [] });
   await new Promise(resolve => setTimeout(resolve, 200));
   return { h, seen, root: (await h.repo.readPlanBlock(h.root.path)).lines.filter(line => /%/.test(line)) };
 };

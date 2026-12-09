@@ -140,8 +140,7 @@ function viewRig({ groups = [], readError = null } = {}) {
   };
   const { VisualAgentMapView } = load('main.ts');
   const view = Object.create(VisualAgentMapView.prototype);
-  Object.assign(view, { plugin, path: 'Maps/M.md', map: { title: 'M', nodes: [] } });
-  view.researchCtl.startShallowResearch = async () => { researched.push(1); };
+  Object.assign(view, { plugin, path: 'Maps/M.md', map: { title: 'M', nodes: [] }, startShallowResearch: async () => { researched.push(1); } });
   // The real readMapSourceGroups runs over this reader: a failure gives no sources, a stop stays a stop.
   view.taskSourceSettings = () => ({ mapSources: async () => { calls.read++; if (readError) throw readError; return groups; } });
   return { view, sent, condensed, researched, calls };
@@ -174,7 +173,7 @@ test('view: no sources leaves the request untouched; a read failure means no sou
 
 test('view: the dialog expand entry and the import window both pass the request through withOutlineSources; expand starts no shallow research', () => {
   const fs = require('node:fs');
-  const src = require('./support-view-source.cjs').viewSource();
+  const src = fs.readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
   const chatExpand = src.slice(src.indexOf('private async chatExpand('), src.indexOf('private async chatSynthesize('));
   assert.ok(chatExpand.includes('this.quickOutline(parent)'), 'chat and map-chat expand both run through quickOutline');
   assert.ok(!/shallowResearch:\s*true/.test(chatExpand), 'chat expand never asks for shallow research');

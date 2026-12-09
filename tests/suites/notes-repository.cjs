@@ -1161,7 +1161,7 @@ const mergeHarness = async ({ details = ['Alpha detail', '', 'Gamma detail'], pa
   await view.hydrate();
   const fm = file => { const text = contents.get(file) ?? ''; const get = key => text.match(new RegExp('^' + key + ': (.*)$', 'm'))?.[1]?.trim(); return { state: get('topic-state'), mapId: get('agent-map-id'), status: get('status') }; };
   const shape = async () => { const m = await repo.readMap(path); return { nodes: m.nodes.map(n => [n.id, n.path, n.parentId]), files: Object.fromEntries(m.nodes.map(n => [n.path, fm(n.path)])), unassigned: (await repo.collectionFiles(path,'Unassigned')).map(f => f.path).sort() }; };
-  const merge = async title => { view.selection.replaceMulti(sources.map(n => n.id)); const sel = view.synthesisCtl.mergeCheck(); assert.equal(sel.ok, true); await view.synthesisCtl.mergeSelected(title, { path, mapId: mapDoc.id, sources: sel.sources.map(n => ({ id: n.id, path: n.path })) }); };
+  const merge = async title => { view.selection.replaceMulti(sources.map(n => n.id)); const sel = view.mergeCheck(); assert.equal(sel.ok, true); await view.mergeSelected(title, { path, mapId: mapDoc.id, sources: sel.sources.map(n => ({ id: n.id, path: n.path })) }); };
   return {repo,app,contents,path,mapDoc,parent,sources,kid,view,plugin,fm,shape,merge};
 };
 integrationTest('merging sibling topics builds the new note, moves sources to Unassigned and re-parents their children', async () => {
@@ -1234,8 +1234,8 @@ integrationTest('merge is refused while a selected topic has an AI task running,
   const h = await mergeHarness(); const original = await h.shape();
   h.plugin.running.add(h.sources[1].path);
   h.view.selection.replaceMulti(h.sources.map(n => n.id));
-  assert.deepEqual(plain(h.view.synthesisCtl.mergeCheck()), { ok: false, reason: 'ui.merge_busy' });
-  await h.view.synthesisCtl.mergeSelected('Merged', { path: h.path, mapId: h.mapDoc.id, sources: h.sources.map(n => ({ id: n.id, path: n.path })) });
+  assert.deepEqual(plain(h.view.mergeCheck()), { ok: false, reason: 'ui.merge_busy' });
+  await h.view.mergeSelected('Merged', { path: h.path, mapId: h.mapDoc.id, sources: h.sources.map(n => ({ id: n.id, path: n.path })) });
   assert.deepEqual(await h.shape(), original); assert.equal(h.view.history.canUndo, false);
 });
 // Merge topics, AI merge: a stubbed model, a real repository, the real view code.
@@ -1254,9 +1254,9 @@ const aiMergeHarness = async (options = {}) => {
   h.snapshot = () => ({ id: h.mapDoc.id, parentId: h.parent.id, path: h.path, mapId: h.mapDoc.id, sources: h.sources.map(n => ({ id: n.id, path: n.path })) });
   h.begin = async (title = 'AI merged', signal = new AbortController().signal) => {
     h.view.selection.replaceMulti(h.sources.map(n => n.id));
-    const check = h.view.synthesisCtl.mergeCheck(); assert.equal(check.ok, true);
+    const check = h.view.mergeCheck(); assert.equal(check.ok, true);
     const snapshot = { path: h.path, mapId: h.mapDoc.id, parentId: check.parentId, sources: check.sources.map(n => ({ id: n.id, path: n.path })) };
-    const began = await h.view.synthesisCtl.startMergeDraft(title, snapshot, () => { h.started++; }, signal);
+    const began = await h.view.startMergeDraft(title, snapshot, () => { h.started++; }, signal);
     return { began, task: h.view.mergeDrafts.tasks.get(h.path), snapshot };
   };
   h.untilSettled = async task => { await task.run; };
@@ -1371,8 +1371,8 @@ integrationTest('AI merge with map sources: a map source that changes while eith
 });
 integrationTest('AI merge with map sources: a map source that changes after the supplement but before the write is caught by the write fence', async () => {
   const h = await aiMergeHarness(); let content = 'v1'; h.view.readMapSourceGroups = async () => [mapSourceGroup(content)];
-  const original = await h.shape(); const confirm = h.view.synthesisCtl.confirmMergeDraft.bind(h.view.synthesisCtl);
-  h.view.synthesisCtl.confirmMergeDraft = (...args) => { content = 'v2'; return confirm(...args); };
+  const original = await h.shape(); const confirm = h.view.confirmMergeDraft.bind(h.view);
+  h.view.confirmMergeDraft = (...args) => { content = 'v2'; return confirm(...args); };
   await h.untilSettled((await h.begin()).task);
   assert.deepEqual(await h.shape(), original); assert.equal(await h.mergedNode('AI merged'), undefined);
 });
@@ -1558,7 +1558,7 @@ integrationTest('AI merge check: View draft opens a read-only copyable draft; cl
 integrationTest('AI merge check: the failure Notice lists only the kinds found and cuts a long list after five items', async () => {
   const many = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7'];
   for (const [name, check] of [['missing', { ok: false, missing: ['42'], added: [] }], ['added', { ok: false, missing: [], added: ['99'] }], ['long', { ok: false, missing: many, added: [] }]]) {
-    const h = await aiMergeHarness({ details: checkedDetails }); h.view.synthesisCtl.checkMergeResult = async () => check;
+    const h = await aiMergeHarness({ details: checkedDetails }); h.view.checkMergeResult = async () => check;
     const { task } = await h.begin(); await h.untilSettled(task);
     const [message] = warnings(h); assert.ok(message, name);
     if (name === 'missing') { assert.match(message, /Missing from the draft:\n- 42/); assert.doesNotMatch(message, /Not in any source/); }
@@ -1612,7 +1612,7 @@ integrationTest('AI merge check: a Retry that does not start (usage declined, or
   for (const scenario of ['declined', 'merging']) {
     const h = await aiMergeHarness({ details: checkedDetails }); h.answer = async () => lossy;
     const { task } = await h.begin(); await h.untilSettled(task);
-    if (scenario === 'declined') h.decline = true; else h.view.synthesisCtl.mergeOpen = true;
+    if (scenario === 'declined') h.decline = true; else h.view.mergeOpen = true;
     const pressed = pressFailure(h, 'Retry'); await settle();
     assert.equal(h.asks.length, 2, `${scenario}: nothing more is asked`); assert.equal(h.view.mergeDrafts.failedDraft, task, `${scenario}: the draft is kept`);
     assertFailureShownAgain(h, pressed, scenario);
@@ -1695,10 +1695,10 @@ const parentOf = async (h, withOrigin = true) => {
 };
 const parentSnapshot = (h, kids = [h.sources[0], h.sources[2]]) => {
   h.view.selection.replaceMulti([h.parent.id, ...kids.map(n => n.id)]);
-  const check = h.view.synthesisCtl.mergeCheck(); assert.equal(check.ok, true); assert.equal(check.targetId, h.parent.id); assert.equal(check.sources[0].id, h.parent.id);
+  const check = h.view.mergeCheck(); assert.equal(check.ok, true); assert.equal(check.targetId, h.parent.id); assert.equal(check.sources[0].id, h.parent.id);
   return { path: h.path, mapId: h.mapDoc.id, parentId: check.parentId, targetId: check.targetId, sources: check.sources.map(n => ({ id: n.id, path: n.path })) };
 };
-const parentMerge = (h, title, kids) => h.view.synthesisCtl.mergeSelected(title, parentSnapshot(h, kids));
+const parentMerge = (h, title, kids) => h.view.mergeSelected(title, parentSnapshot(h, kids));
 integrationTest('parent merge (structure): the parent keeps its card, id, path, place, Prompt and Origin; subtopics go to Unassigned and their children move up', async () => {
   const h = await mergeHarness({ origin: 'SECRET' }); await parentOf(h);
   const original = await h.shape(); const originalMap = (await h.repo.readMap(h.path)).nodes;
@@ -1778,8 +1778,8 @@ integrationTest('parent merge: busy on the parent or a subtopic is refused and w
   const h = await mergeHarness(); await parentOf(h); const original = await h.shape(); const text = h.contents.get(h.parent.path);
   h.plugin.running.add(h.parent.path);
   h.view.selection.replaceMulti([h.parent.id, h.sources[0].id]);
-  assert.deepEqual(plain(h.view.synthesisCtl.mergeCheck()), { ok: false, reason: 'ui.merge_busy' });
-  await h.view.synthesisCtl.mergeSelected('Parent', { path: h.path, mapId: h.mapDoc.id, targetId: h.parent.id, sources: [h.parent, h.sources[0]].map(n => ({ id: n.id, path: n.path })) });
+  assert.deepEqual(plain(h.view.mergeCheck()), { ok: false, reason: 'ui.merge_busy' });
+  await h.view.mergeSelected('Parent', { path: h.path, mapId: h.mapDoc.id, targetId: h.parent.id, sources: [h.parent, h.sources[0]].map(n => ({ id: n.id, path: n.path })) });
   assert.deepEqual(await h.shape(), original); assert.equal(h.contents.get(h.parent.path), text); assert.equal(h.view.history.canUndo, false);
 });
 // MapTransaction 04, Packet 2: both merge modes run through the transaction (undo/redo refuse stale, restore rebuild failures, keep the viewport).
@@ -1944,7 +1944,7 @@ integrationTest('V11: a guard refusal carries kind "guard" and the merged-topic 
 });
 const parentBegin = async (h, title) => {
   const snapshot = parentSnapshot(h);
-  const began = await h.view.synthesisCtl.startMergeDraft(title, snapshot, () => { h.started++; }, new AbortController().signal);
+  const began = await h.view.startMergeDraft(title, snapshot, () => { h.started++; }, new AbortController().signal);
   return { began, task: h.view.mergeDrafts.tasks.get(h.path), snapshot };
 };
 integrationTest('parent merge (AI): one request with the parent first and no Thinking Origin; the result replaces Summary and Detail only, applied directly; undo restores the text', async () => {
@@ -2080,8 +2080,8 @@ integrationTest('AI merge: a second Merge press while the merge runs only report
   h.answer = () => new Promise(resolve => { release = () => resolve({ summary: 's', detail: 'd', visualReferences: [], formatIssues: [], suggestions: [] }); });
   const { task } = await h.begin(); await new Promise(r => setImmediate(r));
   h.view.selection.replaceMulti(h.sources.map(n => n.id));
-  h.view.synthesisCtl.openMerge(); assert.deepEqual(h.notices.slice(-1), ['Merging; try again when it finishes'], 'the merge-specific Notice, not “AI running…”');
-  assert.deepEqual(plain(h.view.synthesisCtl.mergeCheck()), { ok: false, reason: 'ui.merge_busy' }, 'the sources stay locked while it runs');
+  h.view.openMerge(); assert.deepEqual(h.notices.slice(-1), ['Merging; try again when it finishes'], 'the merge-specific Notice, not “AI running…”');
+  assert.deepEqual(plain(h.view.mergeCheck()), { ok: false, reason: 'ui.merge_busy' }, 'the sources stay locked while it runs');
   release(); await h.untilSettled(task);
   assert.equal(h.view.mergeDrafts.tasks.size, 0);
 });
@@ -2168,7 +2168,7 @@ integrationTest('AI merge lock at the door: Delete, Remove selected, Move to, Co
   await seen('Remove selected', () => h.view.confirmRemoveSelected());
   await seen('Move to', () => h.view.chooseSelectedParent(false));
   await seen('Copy to', () => h.view.chooseSelectedParent(true));
-  await seen('Merge again', () => { h.view.selection.replaceMulti(h.sources.map(n => n.id)); h.view.synthesisCtl.openMerge(); });
+  await seen('Merge again', () => { h.view.selection.replaceMulti(h.sources.map(n => n.id)); h.view.openMerge(); });
   await assert.rejects(() => h.view.applyStructureSuggestion({ kind: 'reduce', targetId: alpha.id }, '', () => null), /Merging/);
   assert.equal(opened, 0, 'a structure suggestion opens no dialog'); assert.ok(h.notices.filter(m => m === locked).length > 6);
   // A card outside the merge still opens its delete dialog.
@@ -2185,7 +2185,7 @@ integrationTest('AI merge lock: the shared check refuses only merging cards and 
   const { task } = await h.begin(); const before = JSON.stringify((await h.repo.readMap(h.path)).nodes);
   const view = h.view; const unlocked = [h.sources[0].id, h.parent.id].filter(id => view.isMerging(id));
   assert.deepEqual(unlocked, [h.sources[0].id]);
-  assert.equal(view.synthesisCtl.mergeUnlocked([h.sources[0].id, h.parent.id]), false); assert.equal(view.synthesisCtl.mergeUnlocked([h.kid.id, h.parent.id]), true);
+  assert.equal(view.mergeUnlocked([h.sources[0].id, h.parent.id]), false); assert.equal(view.mergeUnlocked([h.kid.id, h.parent.id]), true);
   assert.equal(h.notices.filter(m => m === 'Merging; try again when it finishes').length, 1, 'only the refused check shows the Notice');
   assert.equal(JSON.stringify((await h.repo.readMap(h.path)).nodes), before);
   release(); await h.untilSettled(task);
@@ -3566,7 +3566,7 @@ integrationTest('AI merge with a preview, parent mode: the parent card gets the 
   const h = await aiMergeHarness(); await parentOf(h);
   const answer = h.answer; h.answer = async (...args) => ({ ...(await answer(...args)), preview: MERGE_PREVIEW });
   const snapshot = parentSnapshot(h);
-  assert.equal(await h.view.synthesisCtl.startMergeDraft('Parent', snapshot, () => {}, new AbortController().signal), true);
+  assert.equal(await h.view.startMergeDraft('Parent', snapshot, () => {}, new AbortController().signal), true);
   await h.untilSettled(h.view.mergeDrafts.tasks.get(h.path));
   const note = await h.repo.readNote(h.parent.path);
   assert.equal(note.summary, 'Merged one-liner'); assert.equal(note.preview, MERGE_PREVIEW);
@@ -3655,9 +3655,9 @@ integrationTest('M5: an AI merge whose preview has a number no source has keeps 
 });
 integrationTest('L3: an edited merge draft carries no AI preview; the unedited one carries it', async () => {
   for (const [summary, expected] of [['Merged one-liner', MERGE_PREVIEW], ['Edited by the user', null]]) {
-    const h = await aiMergeHarness(); const answer = h.answer; const confirm = h.view.synthesisCtl.confirmMergeDraft.bind(h.view.synthesisCtl);
+    const h = await aiMergeHarness(); const answer = h.answer; const confirm = h.view.confirmMergeDraft.bind(h.view);
     h.answer = async (...args) => ({ ...(await answer(...args)), preview: MERGE_PREVIEW });
-    h.view.synthesisCtl.confirmMergeDraft = (t, _summary, detail) => confirm(t, summary, detail);
+    h.view.confirmMergeDraft = (t, _summary, detail) => confirm(t, summary, detail);
     const { task } = await h.begin(); await h.untilSettled(task);
     const note = await h.repo.readNote((await h.mergedNode('AI merged')).path);
     assert.equal(note.summary, summary);

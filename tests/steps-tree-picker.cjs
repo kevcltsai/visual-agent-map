@@ -101,7 +101,7 @@ test('only the ticked trees run: a question tree that rests on an unticked knowl
 });
 
 test('wiring: the button and the narrow ⋯ open the picker for two trees or more and start at once for one; close with the map', () => {
-  const view = require('./support-view-source.cjs').viewSource();
+  const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
   const button = view.slice(view.indexOf('private renderResearchAllButton('), view.indexOf('private whenEditing('));
   assert.match(button, /this\.pressResearchAll\(/);
   const narrow = view.slice(view.indexOf('private narrowHeaderItems('), view.indexOf('private renderHiddenAimMapTools('));

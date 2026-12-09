@@ -276,11 +276,11 @@ integrationTest('MS-04: merge model and reasoning follow the upper topic resolut
   const plugin = { repo, settings: { ...support.DEFAULT_SETTINGS, cliModel: 'cur-model', cliReasoning: 'low' }, currentModelChoice() { return { model: this.settings.cliModel, reasoning: support.normalizeReasoningLevel(this.settings.cliReasoning) }; } };
   const { VisualAgentMapView } = support.load('experiences/visual-map/view.ts', { obsidian: support.obsidian });
   const view = new VisualAgentMapView({ app: {} }, plugin); view.map = map;
-  assert.deepEqual(plain(await view.synthesisCtl.mergeModel(root.id)), { model: 'cur-model', reasoning: 'low' });
+  assert.deepEqual(plain(await view.mergeModel(root.id)), { model: 'cur-model', reasoning: 'low' });
   await repo.updateNote(root.path, { model: 'anc', modelSource: 'manual', reasoning: 'high' });
-  assert.deepEqual(plain(await view.synthesisCtl.mergeModel(root.id)), { model: 'anc', reasoning: 'high' });
-  assert.deepEqual(plain(await view.synthesisCtl.mergeModel(child.id)), { model: 'anc', reasoning: 'high' });
-  assert.deepEqual(plain(await view.synthesisCtl.mergeModel(null)), { model: 'cur-model', reasoning: 'low' });
+  assert.deepEqual(plain(await view.mergeModel(root.id)), { model: 'anc', reasoning: 'high' });
+  assert.deepEqual(plain(await view.mergeModel(child.id)), { model: 'anc', reasoning: 'high' });
+  assert.deepEqual(plain(await view.mergeModel(null)), { model: 'cur-model', reasoning: 'low' });
 });
 
 /** The rows of a definitions tree, groups and pages opened (the order a person reads them). */

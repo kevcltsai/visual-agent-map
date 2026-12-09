@@ -64,7 +64,7 @@ test('B19a: a selection with an AI-locked card refuses Move to and Merge as a wh
   assert.equal(buttonOf(bar, 'Research').attrs['aria-disabled'], undefined, 'Research is not a batch change');
   const why = bar.children.filter(child => child.cls.includes('vam-selection-why'));
   assert.equal(why.length, 1); assert.equal(why[0].text, reason, 'one reason line, said once for both buttons');
-  let opened = 0; h.view.synthesisCtl.openMerge = () => { opened++; }; h.view.chooseSelectedParent = () => { opened++; };
+  let opened = 0; h.view.openMerge = () => { opened++; }; h.view.chooseSelectedParent = () => { opened++; };
   buttonOf(bar, 'Move to…').fire('click'); buttonOf(bar, 'Merge').fire('click');
   await h.settled();
   assert.equal(opened, 0, 'neither the move dialog nor the merge opens');
@@ -201,7 +201,7 @@ test('B19b (parent ruling: the picture-book structure lock covers parent and ord
   const h = await harness(SPEC);
   h.select(['A', 'C']);
   const before = h.files();
-  h.view.bookCtl.bookLock = () => ({ ai: true, structure: true });
+  h.view.bookLock = () => ({ ai: true, structure: true });
   const { bar, button, pop } = openColor(h);
   assert.equal(button.attrs['aria-disabled'], undefined, 'neither hidden nor off'); assert.ok(pop);
   assert.equal(buttonOf(bar, 'Move to…'), undefined, 'control: Move to still leaves the bar under the structure lock');
@@ -321,7 +321,7 @@ test('B19c: an old AIM map has no Size button and its write entry writes nothing
   assert.deepEqual(h.files(), before);
   delete h.view.map.aim;
   // A size changes neither parent, order nor another card's place: the structure lock (decision #62) leaves it on.
-  h.view.bookCtl.bookLock = () => ({ ai: true, structure: true });
+  h.view.bookLock = () => ({ ai: true, structure: true });
   const { button, pop } = openSize(h);
   assert.equal(button.attrs['aria-disabled'], undefined); assert.ok(pop);
   type(inputs(pop)[0], '320');
@@ -381,7 +381,7 @@ test('B19c: no disabled reason on the selection bar, under it, or under a greyed
   assert.ok(texts.length >= 6, `reasons were collected: ${texts.length}`);
   for (const text of texts) assert.doesNotMatch(text, /\{\d+\}/, text);
   // Every view entry that turns an action's reason into text fills its {0}, {1}… from reasonArgs.
-  const view = require('./support-view-source.cjs').viewSource();
+  const view = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
   const calls = view.match(/\bt\((availability|state)\.reasonKey[^)]*\)/g) ?? [];
   assert.ok(calls.length >= 4, `the reason entries were found: ${calls.length}`);
   for (const call of calls) assert.match(call, /reasonArgs/, call);
@@ -396,7 +396,7 @@ const notesOf = files => [...files].filter(([path]) => path !== MAP);
 
 test('B19c structure lock: the selection ⋯ keeps Add frame and Add summary on; a frame writes only Map.md canvasItems', async () => {
   const h = await harness(SPEC);
-  h.view.bookCtl.bookLock = () => ({ ai: true, structure: true });
+  h.view.bookLock = () => ({ ai: true, structure: true });
   h.select(['A', 'B']);
   const entries = [];
   h.view.newMenu = () => { const m = { addItem(build) { const it = {}; const chain = { setTitle(v) { it.text = v; return chain; }, setIcon() { return chain; }, setWarning() { return chain; }, setDisabled(v) { it.disabled = !!v; return chain; }, onClick() { return chain; } }; build(chain); entries.push(it); return m; }, addSeparator() { return m; }, showAtMouseEvent() {} }; return m; };
@@ -416,7 +416,7 @@ test('B19c structure lock: the selection ⋯ keeps Add frame and Add summary on;
 
 test('B19c structure lock: a summary bracket is a canvas item, not a card: it writes only canvasItems', async () => {
   const h = await harness(SPEC);
-  h.view.bookCtl.bookLock = () => ({ ai: true, structure: true });
+  h.view.bookLock = () => ({ ai: true, structure: true });
   h.select(['A', 'B']);
   const before = h.files(), nodes = await mapNodes(h);
   h.view.addSummaryOver([h.named('A').id, h.named('B').id]);
@@ -431,7 +431,7 @@ test('B19c structure lock: a summary bracket is a canvas item, not a card: it wr
 
 test('B19c structure lock: Tidy this branch moves cards only: parents, paths and order stay, notes are not written', async () => {
   const h = await harness(SPEC);
-  h.view.bookCtl.bookLock = () => ({ ai: true, structure: true });
+  h.view.bookLock = () => ({ ai: true, structure: true });
   const before = h.files(), nodes = await mapNodes(h);
   const history = h.view.history.past.length;
   h.view.runTidy(h.named('Root').id);

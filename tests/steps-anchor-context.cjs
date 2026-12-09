@@ -218,7 +218,7 @@ test('P5b: expand (proposeChildren) carries anchorContext in the content languag
 test('P5b: integration and synthesis do not carry anchorContext', async () => {
   const h = await harness([]);
   h.view.map.canvasItems = [imageFor(h.nodes[0].id)];
-  await h.view.synthesisCtl.startSynthesis(h.nodes[0], research, null, message => assert.fail(message), () => {});
+  await h.view.startSynthesis(h.nodes[0], research, null, message => assert.fail(message), () => {});
   assert.ok(h.contexts.length >= 1);
   for (const context of h.contexts) assert.ok(!('anchorContext' in context), context.mode);
   const before = h.contexts.length;

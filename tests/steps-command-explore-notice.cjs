@@ -43,7 +43,7 @@ async function run({ pinned, ready }) {
   view.notes = new Map(doc.nodes.map(item => [item.id, { title: item.id, summary: '', status: 'completed' }]));
   view.enqueue = work => work();
   // The chat window itself is not under test: opening it records the card it opened for.
-  view.topicChat.openTopicChat = node => { view.topicChatOpen = { entry: { nodeId: node.id } }; };
+  view.openTopicChat = node => { view.topicChatOpen = { entry: { nodeId: node.id } }; };
   view.selection.setSelected('a');
   setActive(view);
   const command = commands.find(item => item.id === 'map-ai-explore-selected');

@@ -483,7 +483,7 @@ test('Bug bash E #35 (round 2): the header title refresh (same file, map switche
   const again = { history: true };
   await view.setState({ file: 'Map.md' }, again);
   assert.equal(again.layout, undefined, 'only the refresh asked for, so no loop');
-  const src = require('./support-view-source.cjs').viewSource();
+  const src = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
   assert.match(src, /this\.titleRefresh = true;\s*void this\.leaf\.setViewState/, 'paint() raises the flag right before the refresh');
 });
 
@@ -533,7 +533,7 @@ test('the selection bar joins names with the localized list separator and reads 
   const titles = new Map([['a', { title: 'Alpha' }], ['b', { title: 'שלום' }], ['c', { title: 'C' }]]);
   const view = bareView({ expansionBatches: new Map(), settings: { ...DEFAULT_SETTINGS, language: 'en' } }, { notes: titles, map: { nodes: [] }, path: 'Map.md' });
   view.selection.replaceMulti(['a', 'b', 'c']);
-  view.synthesisCtl.mergeCheck = () => ({ ok: true }); view.researchCtl.multiResearchKey = () => 'k';
+  view.mergeCheck = () => ({ ok: true }); view.multiResearchKey = () => 'k';
   const bar = view.renderSelectionBar(fakeEl());
   const names = bar.children[0];
   // B09: the bar reads "3 selected"; the names moved to the aria-label.
@@ -547,7 +547,7 @@ test('the selection bar joins names with the localized list separator and reads 
 
 
 test('card title, map title, outline rows and parent-picker rows carry dir="auto"; rows align to the start edge', () => {
-  const view = require('./support-view-source.cjs').viewSource();
+  const view = read('experiences/visual-map/view.ts');
   assert.match(view, /title\.setAttr\("dir", "auto"\)/);
   assert.match(view, /cls: "vam-map-title", attr: \{ dir: "auto" \}/);
   assert.match(read('ui/outline-view.ts'), /button\.setAttr\("dir", "auto"\)/);
@@ -571,7 +571,7 @@ test('the topic tree rows get dir="auto" when built', () => {
 
 
 test('render prunes multiSelected to existing nodes and leaves selecting mode on an empty map before the toolbar is built', () => {
-  const view = require('./support-view-source.cjs').viewSource();
+  const view = read('experiences/visual-map/view.ts');
   assert.match(view, /this\.selection\.prune\(new Set\(shown\.map\(node => node\.id\)\)\)/);
   const reset = view.indexOf('if (!this.map.nodes.length) {\n      this.selection.exitMultiSelect("emptyMap");');
   const toolbar = view.indexOf('const tools = createDiv("vam-map-tools");');
@@ -590,14 +590,14 @@ test('the selection bar is a narrow strip along the canvas bottom, count ellipsi
   assert.ok(bar && /bottom: 0; left: 0; right: 0/.test(bar) && /min-height: 44px/.test(bar), 'full width along the bottom');
   const names = css.split('\n').find(line => line.startsWith('.vam-selection-bar > span'));
   assert.match(names, /text-overflow: ellipsis/);
-  const source = require('./support-view-source.cjs').viewSource();
+  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
   assert.match(source, /!this\.selection\.state\.multiSelectMode && !this\.plugin\.settings\.canvasHintSeen/, 'no hint while selecting topics');
 });
 
 
 test('bar children keep the same order and fixed labels at counts 1-3 (count span first); no card picked draws nothing', () => {
   const view = bareView({ expansionBatches: new Map(), settings: { ...DEFAULT_SETTINGS, language: 'en' } }, { notes: new Map([['a', { title: 'A very long title '.repeat(8) }], ['b', { title: 'B' }], ['c', { title: 'C' }]]), map: { nodes: [] }, path: 'Map.md' });
-  view.synthesisCtl.mergeCheck = () => ({ ok: true }); view.researchCtl.multiResearchKey = () => 'k';
+  view.mergeCheck = () => ({ ok: true }); view.multiResearchKey = () => 'k';
   const shapes = [];
   setSelection(view, false, []);
   assert.equal(view.renderSelectionBar(fakeEl()).children.length, 0);
@@ -681,8 +681,8 @@ test('applyInitialViewport lifts a saved viewport only on the first paint of a m
 });
 
 test('render order: toolbar overlay before the viewport, zoom controls in a second overlay after it', () => {
-  const source = require('./support-view-source.cjs').viewSource();
-  const render = source.slice(source.search(/  (?:private )?render\(\): void \{/));
+  const source = read('experiences/visual-map/view.ts');
+  const render = source.slice(source.indexOf('  private render(): void {'));
   const at = text => render.indexOf(text);
   assert.ok(at('const overlay = canvas.createDiv("vam-canvas-overlay");') > at('this.viewportEl = canvas.createDiv("vam-viewport");'));
   assert.ok(at('canvas.insertBefore(overlay, this.viewportEl);') > at('const overlay = canvas.createDiv("vam-canvas-overlay");'));
@@ -791,7 +791,7 @@ test('the percentage reset keeps the selected card and brings it into view when 
 });
 
 test('the zoom buttons anchor on the selection and the reset is wired to resetZoom', () => {
-  const render = require('./support-view-source.cjs').viewSource();
+  const render = read('experiences/visual-map/view.ts');
   assert.match(render, /this\.zoomBy\(1 \/ 1\.2, this\.selectionAnchor\(\) \?\? undefined\)/);
   assert.match(render, /this\.zoomBy\(1\.2, this\.selectionAnchor\(\) \?\? undefined\)/);
   assert.match(render, /if \(this\.map\) this\.resetZoom\(\);/);
@@ -816,7 +816,7 @@ test('the zoom controls, canvas hint, selection bar add the status bar clearance
   assert.match(css, /^\.vam-canvas-overlay > \.vam-canvas-hint \{ bottom: calc\(12px \+ var\(--vam-status-clearance, 0px\)\); \}$/m);
   assert.match(css, /^\.vam-selection-bar \{ bottom: var\(--vam-status-clearance, 0px\); \}$/m);
   assert.match(read('experiences/sharing/viewer/viewer.css'), /--vam-status-clearance: 0px;/);
-  const view = require('./support-view-source.cjs').viewSource();
+  const view = read('experiences/visual-map/view.ts');
   assert.match(view, /private syncStatusBarClearance\(\): void/);
   assert.match(view, /onResize\(\): void \{[^}]*this\.syncStatusBarClearance\(\);/);
   assert.match(view, /this\.statusBarObserver\?\.disconnect\(\);/);
@@ -938,7 +938,7 @@ test('chooseCardToolsSpot: a card above the bottom-right zoom controls pans up, 
 // A full repaint hands focus back to the selected card, whose focusin measures the tool row. On a stage without its transform the
 // card reads at scale 1 with no pan, so the row "needed" a pan of thousands of pixels and the whole map left the canvas (owner, 2026-11-06).
 test('a repaint gives the new stage its viewport before any card is drawn or focused', () => {
-  const view = require('./support-view-source.cjs').viewSource();
+  const view = read('experiences/visual-map/view.ts');
   const paint = view.slice(view.indexOf('private paint(): void {'), view.indexOf('private renderMapTools('));
   const stage = paint.indexOf('this.stageEl = this.viewportEl.createDiv("vam-stage")');
   const applied = paint.indexOf('this.applyStageTransform()');
@@ -951,7 +951,7 @@ test('a repaint gives the new stage its viewport before any card is drawn or foc
   assert.match(view, /private applyStageTransform\(\): void \{[\s\S]*?--vam-zoom/, 'the tool row counter-scale is measured right too');
 });
 test('card tools: labelled buttons from the card action list (AI explore, Style, Note, More) in the selected card toolbar; no Add, no icon-only hover tools, no + circle', () => {
-  const view = require('./support-view-source.cjs').viewSource();
+  const view = read('experiences/visual-map/view.ts');
   // B08: the toolbar is drawn from the action list (CARD_TOOLBAR), each button's class from CARD_TOOL_CLASSES.
   assert.match(view, /private paintCardToolbar\(tools: HTMLElement, node: MapNode\): CardActionContext \{[\s\S]*?actionsFor\("toolbar", ctx\)/);
   assert.match(view, /private openCardMoreMenu\(button: HTMLElement, node: MapNode\)/, 'the toolbar More menu');
@@ -982,7 +982,7 @@ test('card tools: labelled buttons from the card action list (AI explore, Style,
 });
 test('selection bar: nothing before the first card is picked; then a narrow bottom bar whose main button follows the count', () => {
   const view = bareView({ expansionBatches: new Map(), settings: { ...DEFAULT_SETTINGS, language: 'en' } }, { notes: new Map([['a', { title: 'A' }], ['b', { title: 'B' }]]), map: { nodes: [] }, path: 'Map.md' });
-  view.synthesisCtl.mergeCheck = () => ({ ok: true }); view.researchCtl.multiResearchKey = () => 'k';
+  view.mergeCheck = () => ({ ok: true }); view.multiResearchKey = () => 'k';
   const host = () => { const el = fakeEl(); el.toggleClass = (name, on) => (on ? el.classes.add(name) : el.classes.delete(name)); return el; };
   setSelection(view, true, []);
   const none = host(); const empty = view.renderSelectionBar(none);
@@ -1011,11 +1011,11 @@ test('selection bar: nothing before the first card is picked; then a narrow bott
 test('selection bar (B09): an action that cannot run keeps its button (aria-disabled, never natively disabled) and the reason is one line under the row; "Selected N" reads in every language', () => {
   const notices = [], RealNotice = obsidian.Notice; obsidian.Notice = class { constructor(m) { notices.push(m); } };
   const view = bareView({ expansionBatches: new Map(), settings: { ...DEFAULT_SETTINGS, language: 'en' } }, { notes: new Map([['a', { title: 'A' }], ['b', { title: 'B' }]]), map: { nodes: [] }, path: 'Map.md' });
-  obsidian.Notice = RealNotice; let merges = 0; view.synthesisCtl.openMerge = () => { merges++; };
-  view.researchCtl.multiResearchKey = () => 'k';
+  obsidian.Notice = RealNotice; let merges = 0; view.openMerge = () => { merges++; };
+  view.multiResearchKey = () => 'k';
   const host = () => { const el = fakeEl(); el.toggleClass = (name, on) => (on ? el.classes.add(name) : el.classes.delete(name)); return el; };
   const { translate } = load('i18n.ts');
-  view.synthesisCtl.mergeCheck = () => ({ ok: false, reason: 'ui.merge_needs_two' });
+  view.mergeCheck = () => ({ ok: false, reason: 'ui.merge_needs_two' });
   setSelection(view, true, ['a']);
   const workspace = host(); const off = view.renderSelectionBar(workspace);
   const merge = off.children.find(c => c.text === 'Merge');
@@ -1024,7 +1024,7 @@ test('selection bar (B09): an action that cannot run keeps its button (aria-disa
   assert.equal(why.length, 1); assert.equal(why[0].text, translate('en', 'ui.merge_needs_two'));
   merge.handlers.get('click')({ stopPropagation() {} }); assert.equal(merges, 0, 'a click on the aria-disabled Merge never opens the merge'); assert.deepEqual(notices, [translate('en', 'ui.merge_needs_two')], 'and says why');
   assert.equal(off.children.at(-1), why[0], 'the reason line is below the row'); assert.ok(off.classes.has('has-why')); assert.ok(workspace.classes.has('has-selection-why'));
-  view.synthesisCtl.mergeCheck = () => ({ ok: true });
+  view.mergeCheck = () => ({ ok: true });
   setSelection(view, true, ['a', 'b']);
   const okWorkspace = host(); const on = view.renderSelectionBar(okWorkspace);
   assert.equal(on.children.filter(c => c.tag === 'span' && c.attrs['aria-hidden'] !== 'true').length, 1, 'only the count span (and the group dividers): no reason line'); assert.equal(okWorkspace.classes.has('has-selection-why'), false);
@@ -1120,7 +1120,7 @@ test('card tool rows: stay clickable below 60% zoom, and with several cards sele
 });
 
 test('card tool rows: a full repaint keeps the several-selected class on the new viewport', () => {
-  const src = require('./support-view-source.cjs').viewSource();
+  const src = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
   const made = src.indexOf('this.viewportEl = canvas.createDiv("vam-viewport");');
   assert.ok(made > 0, 'render makes the viewport');
   const next = src.slice(made, src.indexOf('const overlay = canvas.createDiv', made));

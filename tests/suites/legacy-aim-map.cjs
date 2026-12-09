@@ -341,7 +341,7 @@ test('legacy-aim-map: E1 an old AIM map is edited like any map (no edit lock)', 
   const view = viewOf(doc);
   for (const name of ['relationsEnabled', 'canEditSummary']) assert.equal(view[name](), true, `${name} is open`);
   assert.equal(view.clipboardReadOnly(), false, 'the map can be pasted into');
-  assert.notEqual(view.shareCtl.shareSnapshot(), 'aim', 'the map can be shared');
+  assert.notEqual(view.shareSnapshot(), 'aim', 'the map can be shared');
 });
 
 test('legacy-aim-map: E1 the card of an AIM node has the generic tools and none of the AIM actions', () => {
@@ -424,7 +424,7 @@ test('legacy-aim-map: D11 the share snapshot of an old AIM map has no aim block,
     { nodeId: conclusion.id, notePath: conclusion.path, version: 1, kind: 'conclusion', runId: 'run-1' }
   ];
   const view = viewOf(doc);
-  const snapshot = view.shareCtl.shareSnapshot();
+  const snapshot = view.shareSnapshot();
   assert.notEqual(typeof snapshot, 'string');
   assert.equal(snapshot.map.aim, undefined);
   assert.equal(snapshot.map.nodes.some(item => item.id === interim.id), false, 'the superseded interim result is not shared');
@@ -585,7 +585,7 @@ function paintedNotices(doc) {
   view.notes = new Map(doc.nodes.map(item => [item.id, { title: item.id, summary: '', status: 'completed', detail: '' }]));
   view.contentEl = dom.element('div');
   view.leaf = { setViewState: async () => {} };
-  view.researchCtl.renderMultiResearchStatus = () => { throw stop; };
+  view.renderMultiResearchStatus = () => { throw stop; };
   try { view.paint(); } catch (error) { if (error !== stop) throw error; }
   return dom.findAll(view.contentEl, el => el.hasClass?.('vam-aim-attribution')).map(el => ({ text: el.text, role: el.attrs.role }));
 }

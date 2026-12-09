@@ -314,7 +314,7 @@ test('d: while reading, the edit switches are off and edit keys, menus, details 
   view.onCanvasContextMenu({ target: { closest: sel => (sel === '.vam-node' ? card : null) }, preventDefault() {}, clientX: 1, clientY: 1 });
   let draftRead = false;
   view.chat = { isBusy: false, refreshPlan() {}, get draft() { draftRead = true; return 'hello'; } };
-  await view.chatSend.sendMapChat();
+  await view.sendMapChat();
   assert.equal(draftRead, false, 'the chat message is not even read');
   assert.equal(view.searchKey({ isComposing: false, defaultPrevented: false }), false, 'Mod+F is swallowed');
   assert.equal(view.mapSearch, null);
@@ -487,7 +487,7 @@ test('l: the previous map\'s sources are gone before the first frame', async () 
 });
 
 test('m: wiring: the outline waits, settle returns first, the open clears its state in finally, onClose cancels it', () => {
-  const source = require('./support-view-source.cjs').viewSource();
+  const source = fs.readFileSync(nodePath.join(__dirname, '..', 'experiences', 'visual-map', 'view.ts'), 'utf8');
   assert.match(source, /if \(!this\.noteLoad\) this\.plugin\.syncOutline\(this\.map, this\.notes, this\);/);
   const settle = source.slice(source.indexOf('private settleCardHeights('));
   assert.ok(settle.indexOf('if (this.noteLoad) return;') > 0 && settle.indexOf('if (this.noteLoad) return;') < settle.indexOf('const now = new Map'));
@@ -563,7 +563,7 @@ const loadingHarness = async () => {
   return { h, done, finish: async () => { h.release(0, 1, 2); await done; } };
 };
 const guardSource = name => {
-  const source = require('./support-view-source.cjs').viewSource();
+  const source = fs.readFileSync(nodePath.join(__dirname, '..', 'experiences', 'visual-map', 'view.ts'), 'utf8');
   const at = source.search(new RegExp(`\\n  (private )?(async )?${name}\\(`));
   assert.ok(at > 0, name);
   return source.slice(at, at + 400);
@@ -580,7 +580,7 @@ test('q (B1): a card rebuilt in place is locked again, and no card action starts
   assert.ok(locks > 0, 'the rebuild re-applies the lock');
   assert.equal(view.rerunStandard, undefined, 'the re-run with Standard entry is gone');
   let multi = 0;
-  view.researchCtl.startMultiResearch = async () => { multi++; };
+  view.startMultiResearch = async () => { multi++; };
   await view.retryWithOtherProvider([h.nodes[0]], 'gpt-6-luna');
   assert.equal(multi, 0);
   assert.equal(view.selection.state.multiSelected.size, 0);
@@ -620,10 +620,10 @@ test('s (B3): copy, cut and paste do nothing while reading', async () => {
 
 test('t (M1): the share snapshot is "none" while reading', async () => {
   const { h, finish } = await loadingHarness();
-  assert.equal(h.view.shareCtl.shareSnapshot(), 'none');
-  await h.view.shareCtl.prepareShare();
+  assert.equal(h.view.shareSnapshot(), 'none');
+  await h.view.prepareShare();
   await finish();
-  assert.notEqual(h.view.shareCtl.shareSnapshot(), 'none');
+  assert.notEqual(h.view.shareSnapshot(), 'none');
 });
 
 test('u (M2): the toolbar clearing waits for the final render, so the viewport equals a non-progressive open', async () => {
@@ -692,7 +692,7 @@ test('x (D1): the progress line is lifted above the zoom controls only when they
 });
 
 test('y (P1): the research progress in the header is not drawn while reading', async () => {
-  const source = require('./support-view-source.cjs').viewSource();
+  const source = fs.readFileSync(nodePath.join(__dirname, '..', 'experiences', 'visual-map', 'view.ts'), 'utf8');
   const call = source.indexOf('this.renderResearchProgress(toolbar)');
   assert.ok(call > 0);
   assert.match(source.slice(call - 160, call), /!this\.notesLoading\(\)/);
@@ -749,7 +749,7 @@ test('AI highlight: old callbacks cannot clear a newer highlight or its timer', 
   assert.equal(view.highlightFadeTimer, next);
   assert.equal(fades, 0);
   const late = clock.timers[0].fn;
-  view.chatSend.clearChatHighlight();
+  view.clearChatHighlight();
   assert.equal(view.aiTargets, null);
   assert.equal(view.highlightFadeTimer, null);
   assert.equal(clock.timers.length, 0);

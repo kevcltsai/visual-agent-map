@@ -186,7 +186,7 @@ test('two pure AI cards merged into one by the user: the merged Detail is no lon
   await h.run();
   const [kid1, kid2] = h.kids;
   for (const kid of h.kids) typeIn(h, kid, old => `${old}\n\nUSER same line.`);
-  await h.view.synthesisCtl.mergeIntoParent('Kid1', [h.view.map.nodes.find(n => n.id === kid1.id), h.view.map.nodes.find(n => n.id === kid2.id)], undefined, structuredClone(h.view.map));
+  await h.view.mergeIntoParent('Kid1', [h.view.map.nodes.find(n => n.id === kid1.id), h.view.map.nodes.find(n => n.id === kid2.id)], undefined, structuredClone(h.view.map));
   const merged = await detailOf(h, kid1);
   assert.equal(merged.split('USER same line.').length - 1, 2, merged);
   for (const name of ['AI-ONE', 'AI-TWO']) {

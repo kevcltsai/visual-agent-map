@@ -187,3 +187,20 @@ test('map push hints measure cover overflow and summary padding in canvas units'
     pad: { l: 10, t: 5, r: 10, b: 15 }
   }]);
 });
+
+test('map search result cache reuses results and invalidates on query or map changes', () => {
+  const { MapSearchResultCache } = load('experiences/visual-map/map-search-result-cache.ts');
+  const cache = new MapSearchResultCache();
+  const notes = new Map();
+  const map = { nodes: [], layout: { direction: 'right' } };
+
+  const first = cache.get(map, notes, 'needle');
+  assert.equal(cache.get(map, notes, 'needle'), first);
+  assert.notEqual(cache.get(map, notes, 'different'), first);
+
+  const changedMap = {
+    ...map,
+    nodes: [{ id: 'a', parentId: null, x: 0, y: 0 }]
+  };
+  assert.notEqual(cache.get(changedMap, notes, 'needle'), first);
+});

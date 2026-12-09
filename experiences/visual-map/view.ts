@@ -115,7 +115,8 @@ import {
 import { runCardRank } from "../../core/card-rank-service";
 import { runPromptImprove, type PromptImproveResult } from "../../core/prompt-improve-service";
 import { estimateCondenseCalls } from "../../core/source-gateway";
-import { buildMapSearchBar, searchMap, stepSearch, type MapSearchBar, type MapSearchResult } from "./map-search-bar";
+import { buildMapSearchBar, stepSearch, type MapSearchBar, type MapSearchResult } from "./map-search-bar";
+import { MapSearchResultCache } from "./map-search-result-cache";
 import { collapsedAncestors } from "./map-search";
 import {
   classifyPresentationKey,
@@ -3226,46 +3227,11 @@ export class VisualAgentMapView extends ItemView {
       if (start !== null && end !== null) input.setSelectionRange(start, end);
     };
   }
-  /** The last result: one keystroke asks for it several times (marks, count, announcement, step) but computes it once. */
-  private mapSearchMemo: { query: string; signature: string; notes: Note[]; result: MapSearchResult } | null = null;
-  /** Summary and Detail joined once per loaded note, so the same string is folded only once. */
-  private searchBodies = new WeakMap<Note, { summary: string; detail: string; body: string }>();
-  private searchBodyOf(note: Note | undefined): string {
-    if (!note) return "";
-    const kept = this.searchBodies.get(note);
-    if (kept && kept.summary === note.summary && kept.detail === note.detail) return kept.body;
-    const body = `${note.summary}\n${note.detail}`;
-    this.searchBodies.set(note, { summary: note.summary, detail: note.detail, body });
-    return body;
-  }
+  private readonly mapSearchResults = new MapSearchResultCache();
+
   private mapSearchResult(): MapSearchResult | null {
-    if (!this.map || !this.mapSearch) return null;
-    const direction = layoutOf(this.map).direction;
-    const query = this.mapSearch.query;
-    const signature = `${direction}|${mapSignature(this.map)}`;
-    const notes = this.map.nodes.map(node => this.notes.get(node.id) as Note);
-    const memo = this.mapSearchMemo;
-    if (
-      memo &&
-      memo.query === query &&
-      memo.signature === signature &&
-      memo.notes.length === notes.length &&
-      memo.notes.every((note, i) => note === notes[i])
-    )
-      return memo.result;
-    const result = searchMap(
-      this.map.nodes,
-      supersededAimNodeIds(this.map),
-      id => {
-        const note = this.notes.get(id);
-        return { title: note?.title ?? "", body: this.searchBodyOf(note) };
-      },
-      query,
-      ["down", "up"].includes(direction) ? "x" : "y",
-      direction === "balanced"
-    );
-    this.mapSearchMemo = { query, signature, notes, result };
-    return result;
+    if (!this.mapSearch) return null;
+    return this.mapSearchResults.get(this.map, this.notes, this.mapSearch.query);
   }
   private mapSearchCountText(): string {
     const search = this.mapSearch;

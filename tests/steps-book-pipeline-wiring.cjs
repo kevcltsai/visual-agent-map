@@ -22,6 +22,7 @@ const MODULES = load('main.ts', { obsidian }, windowValues);
 const { VisualAgentMapView } = MODULES;
 const Plugin = MODULES.default;
 const proto = VisualAgentMapView.prototype;
+const { installControllers } = require('./support-view-controllers.cjs');
 const same = (actual, expected) => assert.equal(JSON.stringify(actual), JSON.stringify(expected));
 
 test('wiring: the plugin owns BookPipelineRuns with the public entries; dispose refuses further starts', async () => {
@@ -44,7 +45,7 @@ test('wiring: onunload disposes the runner (start refused afterwards)', async ()
 
 test('blocked: true while a conversation chain runs or a multi-research batch is running, false otherwise', () => {
   const make = (over = {}) => ({ path: 'M.vam', researchCtl: { multiResearchKey: () => 'multi-research:M.vam' }, chatChainRunner: { current: null }, plugin: { expansionBatches: new Map(), argumentRuns: { isRunning: () => false } }, ...over });
-  const blocked = view => proto.bookPipelineBlocked.call(view);
+  const blocked = view => installControllers(VisualAgentMapView, view).bookCtl.bookPipelineBlocked();
   assert.equal(blocked(make()), false);
   assert.equal(blocked(make({ chatChainRunner: { current: {} } })), true);
   assert.equal(blocked(make({ bookPlanApplying: true })), true, 'the chief editor writing the plan blocks "direction is right"');
@@ -69,7 +70,7 @@ test('switching maps leaves (unsubscribes from) the old map\'s run (source-level
 
 test('plugin blocked port: a view of that map that is blocked blocks; another map does not', () => {
   const plugin = new Plugin({}, { id: 'vam', version: '0.0.0' });
-  plugin.views = () => [{ mapPath: 'A.vam', bookPipelineBlocked: () => true }, { mapPath: 'B.vam', bookPipelineBlocked: () => false }];
+  plugin.views = () => [{ mapPath: 'A.vam', bookCtl: { bookPipelineBlocked: () => true } }, { mapPath: 'B.vam', bookCtl: { bookPipelineBlocked: () => false } }];
   // The ports object is private to the runner; observe it through start's refusal.
   return assert.rejects(plugin.startBookPipeline('A.vam'), error => error.code === 'blocked');
 });
@@ -139,7 +140,7 @@ function authorView(behaviour) {
 test('runBookAuthor: calls researchChild as a rewrite without charts, with admission, no content log and the pipeline guard; written on done', async () => {
   const h = authorView(async (child, signal, accepted, choices, charts, onResult) => onResult({}));
   const input = h.input();
-  same(await proto.runBookAuthor.call(h.view, input), { outcome: 'written' });
+  same(await installControllers(VisualAgentMapView, h.view).bookCtl.runBookAuthor(input), { outcome: 'written' });
   const [child, signal, , choices, charts, , , , book] = h.calls[0];
   assert.equal(child.id, 'n1'); assert.equal(signal, input.signal); assert.equal(charts, false);
   assert.equal(choices.rewrite, true); assert.equal(choices.researchMode, 'research');
@@ -151,39 +152,39 @@ test('runBookAuthor: calls researchChild as a rewrite without charts, with admis
 
 test('runBookAuthor: keepSummary and whole requirements (the expansion) reach researchChild; a normal write has neither', async () => {
   const h = authorView(async (child, signal, accepted, choices, charts, onResult) => onResult({}));
-  await proto.runBookAuthor.call(h.view, h.input({ keepSummary: true, requirements: 'EXPAND' }));
-  await proto.runBookAuthor.call(h.view, h.input());
+  await installControllers(VisualAgentMapView, h.view).bookCtl.runBookAuthor(h.input({ keepSummary: true, requirements: 'EXPAND' }));
+  await installControllers(VisualAgentMapView, h.view).bookCtl.runBookAuthor(h.input());
   assert.equal(h.calls[0][8].pipeline.keepSummary, true); assert.equal(h.calls[0][3].requirements, 'EXPAND');
   assert.equal('keepSummary' in h.calls[1][8].pipeline, false);
 });
 
 test('runBookAuthor: inPlace (a fix or expansion of a chapter that has its text, live v6 Y) asks with searchOptional and keeps the status on failure; a first draft has neither', async () => {
   const h = authorView(async (child, signal, accepted, choices, charts, onResult) => onResult({}));
-  await proto.runBookAuthor.call(h.view, h.input({ inPlace: true, keepSummary: true, requirements: 'EXPAND' }));
-  await proto.runBookAuthor.call(h.view, h.input());
+  await installControllers(VisualAgentMapView, h.view).bookCtl.runBookAuthor(h.input({ inPlace: true, keepSummary: true, requirements: 'EXPAND' }));
+  await installControllers(VisualAgentMapView, h.view).bookCtl.runBookAuthor(h.input());
   assert.equal(h.calls[0][8].request.searchOptional, true); assert.equal(h.calls[0][8].pipeline.keepStatusOnFailure, true);
   assert.equal('searchOptional' in h.calls[1][8].request, false); assert.equal('keepStatusOnFailure' in h.calls[1][8].pipeline, false);
 });
 
 test('runBookAuthor: every author call (first draft and inPlace) carries bookPictures so the generic picture restore does not run', async () => {
   const h = authorView(async (child, signal, accepted, choices, charts, onResult) => onResult({}));
-  await proto.runBookAuthor.call(h.view, h.input({ inPlace: true }));
-  await proto.runBookAuthor.call(h.view, h.input());
+  await installControllers(VisualAgentMapView, h.view).bookCtl.runBookAuthor(h.input({ inPlace: true }));
+  await installControllers(VisualAgentMapView, h.view).bookCtl.runBookAuthor(h.input());
   assert.equal(h.calls[0][8].request.bookPictures, true); assert.equal(h.calls[1][8].request.bookPictures, true);
 });
 
 test('runBookAuthor: the card\'s image slots reach the author requirements; no slots (or an input without the field) gives the rules and no plan block', async () => {
   const h = authorView(async (child, signal, accepted, choices, charts, onResult) => onResult({}));
-  await proto.runBookAuthor.call(h.view, h.input({ slots: [{ index: 1, kind: 'map', explains: 'the route', anchor: 'after paragraph 1' }] }));
+  await installControllers(VisualAgentMapView, h.view).bookCtl.runBookAuthor(h.input({ slots: [{ index: 1, kind: 'map', explains: 'the route', anchor: 'after paragraph 1' }] }));
   assert.match(h.calls[0][3].requirements, /Image slots: when an image plan is given/); assert.match(h.calls[0][3].requirements, /- slot 1: kind "map", explains "the route"/);
-  await proto.runBookAuthor.call(h.view, h.input({ slots: [] }));
-  await proto.runBookAuthor.call(h.view, h.input());
+  await installControllers(VisualAgentMapView, h.view).bookCtl.runBookAuthor(h.input({ slots: [] }));
+  await installControllers(VisualAgentMapView, h.view).bookCtl.runBookAuthor(h.input());
   assert.ok(!/Image plan for this chapter/.test(h.calls[1][3].requirements)); assert.equal(h.calls[2][3].requirements, h.calls[1][3].requirements);
 });
 
 test('runBookAuthor: forces the book-chapter template for the run (never the card\'s own template); researchChild hands it to detailTemplateFor', async () => {
   const h = authorView(async (child, signal, accepted, choices, charts, onResult) => onResult({}));
-  await proto.runBookAuthor.call(h.view, h.input());
+  await installControllers(VisualAgentMapView, h.view).bookCtl.runBookAuthor(h.input());
   assert.equal(h.calls[0][8].template, 'book-chapter');
   const source = require('./support-view-source.cjs').viewSource();
   assert.match(source, /detailTemplateFor\(child, choices\.noteStyle, gate, outputLanguage, book\?\.template\)/);
@@ -191,42 +192,42 @@ test('runBookAuthor: forces the book-chapter template for the run (never the car
 
 test('runBookAuthor: budget exhaustion is its own outcome (not failed, no thrown error)', async () => {
   const h = authorView(async (...args) => args[8].pipeline.onBudgetExhausted());
-  same(await proto.runBookAuthor.call(h.view, h.input()), { outcome: 'budget-exhausted' });
+  same(await installControllers(VisualAgentMapView, h.view).bookCtl.runBookAuthor(h.input()), { outcome: 'budget-exhausted' });
 });
 
 test('runBookAuthor: aborted -> cancelled; stale message -> discarded; other error -> failed (code only); unknown card -> failed', async () => {
   const controller = new AbortController();
   let h = authorView(async () => { controller.abort(); throw new Error('stopped'); });
-  same(await proto.runBookAuthor.call(h.view, h.input({ signal: controller.signal })), { outcome: 'cancelled' });
+  same(await installControllers(VisualAgentMapView, h.view).bookCtl.runBookAuthor(h.input({ signal: controller.signal })), { outcome: 'cancelled' });
   h = authorView(async () => { throw new Error('boom secret text'); });
-  same(await proto.runBookAuthor.call(h.view, h.input()), { outcome: 'failed', reason: 'author_failed' });
+  same(await installControllers(VisualAgentMapView, h.view).bookCtl.runBookAuthor(h.input()), { outcome: 'failed', reason: 'author_failed' });
   h = authorView(async () => {});
-  assert.equal((await proto.runBookAuthor.call(h.view, h.input({ nodeId: 'zz' }))).outcome, 'failed');
+  assert.equal((await installControllers(VisualAgentMapView, h.view).bookCtl.runBookAuthor(h.input({ nodeId: 'zz' }))).outcome, 'failed');
 });
 
 test('runBookAuthor: discarded comes from the onDiscarded callback, never from the message text', async () => {
   let h = authorView(async (...args) => { args[8].pipeline.onDiscarded(); throw new Error('any wording at all'); });
-  same(await proto.runBookAuthor.call(h.view, h.input()), { outcome: 'discarded' });
+  same(await installControllers(VisualAgentMapView, h.view).bookCtl.runBookAuthor(h.input()), { outcome: 'discarded' });
   const { t } = load('i18n.ts');
   h = authorView(async () => { throw new Error(t('ui.the_topic_changed_so_the_outdated_ai_result_was_not_saved')); });
-  same(await proto.runBookAuthor.call(h.view, h.input()), { outcome: 'failed', reason: 'author_failed' });
+  same(await installControllers(VisualAgentMapView, h.view).bookCtl.runBookAuthor(h.input()), { outcome: 'failed', reason: 'author_failed' });
 });
 
 test('bookBackupNote: wraps writebackHooks().backupNote; a missing hook is not ok', async () => {
   const seen = [];
   const view = { writebackHooks: () => ({ backupNote: async (p, c) => { seen.push([p, c]); return { ok: true, path: 'Backups/N1.md' }; } }) };
-  same(await proto.bookBackupNote.call(view, 'N1.md', 'text'), { ok: true, path: 'Backups/N1.md' });
+  same(await installControllers(VisualAgentMapView, view).bookCtl.bookBackupNote('N1.md', 'text'), { ok: true, path: 'Backups/N1.md' });
   same(seen, [['N1.md', 'text']]);
-  same(await proto.bookBackupNote.call({ writebackHooks: () => ({}) }, 'N1.md', 'x'), { ok: false });
+  same(await installControllers(VisualAgentMapView, { writebackHooks: () => ({}) }).bookCtl.bookBackupNote( 'N1.md', 'x'), { ok: false });
 });
 
 test('runBookAuthor: open source check appends the open-pages rule to the requirements (also a whole-requirements expansion) and every call asks with sourceCheck; summary keeps today\'s requirements', async () => {
   const { BOOK_OPEN_SOURCES_RULE, bookAuthorRequirements } = require('./support.cjs').load('core/book-pipeline/settings.ts');
   const h = authorView(async (child, signal, accepted, choices, charts, onResult) => onResult({}));
-  await proto.runBookAuthor.call(h.view, h.input());
-  await proto.runBookAuthor.call(h.view, h.input({ sourceCheck: 'summary' }));
-  await proto.runBookAuthor.call(h.view, h.input({ sourceCheck: 'open' }));
-  await proto.runBookAuthor.call(h.view, h.input({ sourceCheck: 'open', requirements: 'EXPAND' }));
+  await installControllers(VisualAgentMapView, h.view).bookCtl.runBookAuthor(h.input());
+  await installControllers(VisualAgentMapView, h.view).bookCtl.runBookAuthor(h.input({ sourceCheck: 'summary' }));
+  await installControllers(VisualAgentMapView, h.view).bookCtl.runBookAuthor(h.input({ sourceCheck: 'open' }));
+  await installControllers(VisualAgentMapView, h.view).bookCtl.runBookAuthor(h.input({ sourceCheck: 'open', requirements: 'EXPAND' }));
   const plain = bookAuthorRequirements({ reader: 'kids' }, undefined, undefined);
   assert.equal(h.calls[0][3].requirements, plain); assert.equal(h.calls[1][3].requirements, plain);
   assert.equal(h.calls[2][3].requirements, `${plain}\n\n${BOOK_OPEN_SOURCES_RULE}`);

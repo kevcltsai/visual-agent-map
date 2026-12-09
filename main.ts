@@ -1090,7 +1090,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       ),
     author: async input => {
       const view = this.views().find(item => item.mapPath === input.mapPath);
-      if (view) return view.runBookAuthor(input);
+      if (view) return view.bookCtl.runBookAuthor(input);
       // No view of this map (it was switched away or closed): not a failure; the run ends for this map.
       void this.bookPipelineRuns.stop(input.mapPath).catch(() => undefined);
       return { outcome: "cancelled" };
@@ -1129,7 +1129,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       },
       write: (path, transform) => this.bookNoteWriter(path, transform)
     },
-    blocked: path => this.views().some(view => view.mapPath === path && view.bookPipelineBlocked()),
+    blocked: path => this.views().some(view => view.mapPath === path && view.bookCtl.bookPipelineBlocked()),
     config: () => ({
       planModel: this.settings.bookPlanModel,
       authorModel: this.settings.bookWriteModel,
@@ -1146,7 +1146,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     progressed: mapPath => {
       this.views()
         .find(view => view.mapPath === mapPath)
-        ?.refreshBookProgress();
+        ?.bookCtl.refreshBookProgress();
       this.bookNotes.paint();
     },
     callouts: {
@@ -1391,7 +1391,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   rerunBookChapterFromNote(notePath: string): void {
     let why: string | undefined;
     for (const view of this.views()) {
-      const result = view.rerunBookChapterFromNote(notePath);
+      const result = view.bookCtl.rerunBookChapterFromNote(notePath);
       if (result === null) continue;
       if (result === "") {
         void this.app.workspace.revealLeaf(view.leaf);
@@ -1450,11 +1450,11 @@ export default class VisualAgentMapPlugin extends Plugin {
     // Covers load first so the ring heights are the real ones; the snapshot is taken after, never before.
     this.sharePreparing = true;
     try {
-      await view?.prepareShare();
+      await view?.shareCtl.prepareShare();
     } finally {
       this.sharePreparing = false;
     }
-    const snapshot = view?.shareSnapshot();
+    const snapshot = view?.shareCtl.shareSnapshot();
     if (!snapshot || snapshot === "none") return void new Notice(t("share.unavailable_no_map"));
     if (snapshot === "empty") return void new Notice(t("share.unavailable_empty"));
     new ShareModal(this.app, {
@@ -1590,7 +1590,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     });
     this.addLocalizedCommand("book-pipeline", "ui.command_book_pipeline", () => {
       const view = this.app.workspace.getActiveViewOfType(VisualAgentMapView) ?? this.views()[0];
-      if (view) void view.startBookPipelineFromUi();
+      if (view) void view.bookCtl.startBookPipelineFromUi();
       else new Notice(t("ui.book_no_map"));
     });
     this.addLocalizedCommand("preview-full-prompt", "ui.command_preview_prompt", () => this.openPromptPreview());

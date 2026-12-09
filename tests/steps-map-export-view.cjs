@@ -119,7 +119,7 @@ const created = h => [...h.files.values()].filter(f => f.path !== MAP && /\.(svg
 
 test('the scene reads cards, every edge path (spine included) and computed colours, topic colour among them', async () => {
   const h = await harness();
-  const got = await h.view.collectExportScene(() => true);
+  const got = await h.view.shareCtl.collectExportScene(() => true);
   const svg = ex.buildMapSvg(got.scene);
   assert.equal(got.refuse, undefined);
   assert.match(svg, />Root</);
@@ -138,7 +138,7 @@ test('the scene reads cards, every edge path (spine included) and computed colou
 
 test('the drawing area is the cards plus a margin, and nothing else is written to the SVG', async () => {
   const h = await harness();
-  const { scene } = await h.view.collectExportScene(() => true);
+  const { scene } = await h.view.shareCtl.collectExportScene(() => true);
   assert.equal(scene.x, 100 - 24);
   assert.equal(scene.y, 50 - 24);
   assert.equal(scene.width, 780 - 100 + 48);
@@ -155,7 +155,7 @@ test('a cover and a free canvas image become data URIs read with readBinary; a f
     { id: 'i2', kind: 'image', path: `${MEDIA}/fake.png`, x: 10, y: 450, w: 30, h: 30 },
     { id: 'i3', kind: 'image', path: `${MEDIA}/gone.png`, x: 10, y: 500, w: 30, h: 30 }
   ];
-  const { scene } = await h.view.collectExportScene(() => true);
+  const { scene } = await h.view.shareCtl.collectExportScene(() => true);
   const svg = ex.buildMapSvg(scene);
   assert.ok(scene.cards.some(c => c.cover?.fit === 'contain'), 'the scene asks for the whole picture');
   assert.equal([...svg.matchAll(/<image /g)].length, 2, 'cover + the one real free image');
@@ -176,12 +176,12 @@ test('a framed cover exports the same region: the whole picture placed so the wi
   // F3 counter-example: a framed cover that is not yet sized (lazy 96 px placeholder) is never stretched to the window: whole picture, meet.
   const frameCache = f => (f.path === h.root.path ? { frontmatter: { 'topic-cover': '[[Media/c.png]]', 'topic-cover-frame': '0.25 0.5 0.5 0.25' } } : { frontmatter: {} });
   cacheOf.getFileCache = frameCache;
-  const unsized = (await h.view.collectExportScene(() => true)).scene.cards.find(c => c.cover).cover;
+  const unsized = (await h.view.shareCtl.collectExportScene(() => true)).scene.cards.find(c => c.cover).cover;
   assert.equal(unsized.fit, 'contain', 'not sized: proportional, not fill');
   assert.ok(!('window' in unsized));
   frameEl.addClass('is-sized');
   cacheOf.getFileCache = f => (f.path === h.root.path ? { frontmatter: { 'topic-cover': '[[Media/c.png]]', 'topic-cover-frame': '0.25 0.5 0.5 0.25' } } : { frontmatter: {} });
-  const { scene } = await h.view.collectExportScene(() => true);
+  const { scene } = await h.view.shareCtl.collectExportScene(() => true);
   const cover = scene.cards.find(c => c.cover).cover;
   // Image rectangle: the window is 0.5 x 0.25 of the picture -> picture 560 x 384; its top-left sits 0.25 / 0.5 of that left and above the window.
   assert.equal(cover.w, 560);
@@ -194,7 +194,7 @@ test('a framed cover exports the same region: the whole picture placed so the wi
   assert.ok(svg.includes('viewBox="100 58 280 96"'));
   // Counter-example: an invalid frame exports the whole picture exactly as before.
   cacheOf.getFileCache = f => (f.path === h.root.path ? { frontmatter: { 'topic-cover': '[[Media/c.png]]', 'topic-cover-frame': '0.9 0 0.5 1' } } : { frontmatter: {} });
-  const whole = (await h.view.collectExportScene(() => true)).scene.cards.find(c => c.cover).cover;
+  const whole = (await h.view.shareCtl.collectExportScene(() => true)).scene.cards.find(c => c.cover).cover;
   assert.equal(whole.fit, 'contain');
   assert.ok(!('window' in whole));
 });
@@ -206,7 +206,7 @@ test('card-style: a styled card and a thick line carry size, weight, border and 
   rootEl.computed = style({ backgroundColor: 'rgb(255, 255, 255)', borderTopColor: 'rgb(204, 204, 204)', borderTopWidth: '3px' });
   rootEl.children.find(c => c.classes.includes('vam-card-title')).computed = style({ color: 'rgb(34, 34, 34)', fontSize: '18px' });
   h.view.edgesEl.children.push(h.path('M 10 10 L 20 20', { stroke: 'rgb(100, 100, 100)', display: 'inline', strokeWidth: '4px' }, { 'data-line-thick': '' }));
-  const { scene } = await h.view.collectExportScene(() => true);
+  const { scene } = await h.view.shareCtl.collectExportScene(() => true);
   const styled = scene.cards.find(c => c.title.join ? c.title.join('').includes('Root') : String(c.title).includes('Root'));
   const plainCard = scene.cards.find(c => c !== styled && !(c.title.join ? c.title.join('') : String(c.title)).includes('Root'));
   assert.equal(styled.titleSize, Math.round((18 * 13) / 15));
@@ -221,14 +221,14 @@ test('card-style: a styled card and a thick line carry size, weight, border and 
 test('counterexample 1: no http text from the scene ever reaches the SVG', async () => {
   const h = await harness();
   h.view.map.canvasItems = [{ id: 'i2', kind: 'image', path: 'http://evil.example/a.png', x: 0, y: 0, w: 30, h: 30 }];
-  const { scene } = await h.view.collectExportScene(() => true);
+  const { scene } = await h.view.shareCtl.collectExportScene(() => true);
   assert.doesNotMatch(ex.buildMapSvg(scene).replace('xmlns="http://www.w3.org/2000/svg"', ''), /http|evil/);
 });
 
 test('saving to the Vault asks for the attachment path of Map.md, writes one file and adds no undo step', async () => {
   const h = await harness();
   const before = h.contents.get(MAP);
-  await h.view.exportMap('svg', 'vault');
+  await h.view.shareCtl.exportMap('svg', 'vault');
   await h.settle();
   assert.deepEqual(h.asked, [['Export- Map-.svg', MAP]]);
   assert.equal(h.counts.createBinary, 1);
@@ -244,7 +244,7 @@ test('downloading makes a blob URL, clicks an anchor, and revokes the URL afterw
   let anchor = null;
   const create = h.view.contentEl.createEl.bind(h.view.contentEl);
   h.view.contentEl.createEl = (tag, options) => { const el = create(tag, options); if (tag === 'a') { anchor = el; el.click = () => { h.clicks.push([el.attrs.href, el.attrs.download]); }; } return el; };
-  await h.view.exportMap('svg', 'download');
+  await h.view.shareCtl.exportMap('svg', 'download');
   assert.equal(h.urls.created.length, 1);
   assert.deepEqual(h.clicks, [['blob:1', 'Export- Map-.svg']]);
   assert.equal(h.counts.createBinary, 0, 'a download writes nothing to the Vault');
@@ -257,7 +257,7 @@ test('downloading makes a blob URL, clicks an anchor, and revokes the URL afterw
 test('Markdown is the whole outline, collapsed branches included, saved as .md', async () => {
   const h = await harness();
   h.view.map.nodes[0].collapsed = true;
-  await h.view.exportMap('md', 'vault');
+  await h.view.shareCtl.exportMap('md', 'vault');
   await h.settle();
   assert.deepEqual(created(h), [`${MEDIA}/Export- Map-.md`]);
   assert.equal(new TextDecoder().decode(h.contents.get(`${MEDIA}/Export- Map-.md`)), '# Root\n## Child <b>\n');
@@ -273,7 +273,7 @@ test('persona 15: Markdown carries summaries, follows the on-screen order, and i
   h.view.notes.set(third.id, { ...h.view.notes.get(second.id), title: 'Above', summary: '' });
   second.y = 500;
   h.view.map.nodes.push(third);
-  await h.view.exportMap('md', 'vault');
+  await h.view.shareCtl.exportMap('md', 'vault');
   await h.settle();
   const text = new TextDecoder().decode(h.contents.get(`${MEDIA}/Export- Map-.md`));
   assert.ok(text.includes('> Why this map') && text.includes('> The child summary'), text);
@@ -287,7 +287,7 @@ test('PNG goes through the injected canvas at the limit-approved scale', async (
   const h = await harness();
   const calls = [];
   h.view.pngBlob = async (svg, w, hh, scale) => { calls.push([w, hh, scale]); return new Blob(['png'], { type: 'image/png' }); };
-  await h.view.exportMap('png', 'vault');
+  await h.view.shareCtl.exportMap('png', 'vault');
   await h.settle();
   assert.equal(calls.length, 1);
   assert.equal(calls[0][2], 2, 'a small map is drawn at 2x');
@@ -299,7 +299,7 @@ test('counterexample 2: over the limits no canvas is made, nothing is written, o
   Object.assign(h.view.cardEls.get(h.root.id), { offsetWidth: 20000, offsetHeight: 20000 });
   let canvases = 0;
   h.view.pngBlob = async () => { canvases++; return new Blob(['x']); };
-  for (const format of ['png', 'svg']) for (const target of ['vault', 'download']) await h.view.exportMap(format, target);
+  for (const format of ['png', 'svg']) for (const target of ['vault', 'download']) await h.view.shareCtl.exportMap(format, target);
   await h.settle();
   assert.equal(canvases, 0);
   assert.equal(h.counts.createBinary, 0);
@@ -316,7 +316,7 @@ test('too many embedded bytes is refused before anything is encoded or written',
   await h.app.vault.createBinary(`${MEDIA}/big.png`, big.buffer);
   h.counts.createBinary = 0;
   h.view.map.canvasItems = Array.from({ length: 192 }, (_, i) => ({ id: `b${i}`, kind: 'image', path: `${MEDIA}/big.png`, x: i * 10, y: 400, w: 30, h: 30 }));
-  await h.view.exportMap('svg', 'vault');
+  await h.view.shareCtl.exportMap('svg', 'vault');
   await h.settle();
   assert.equal(h.counts.createBinary, 0);
   assert.ok(h.notices.some(n => /50 MB/.test(String(n))));
@@ -327,7 +327,7 @@ test('a long map is scaled down to 8192 and the user is told', async () => {
   Object.assign(h.view.cardEls.get(h.child.id), { offsetLeft: 12000 });
   const calls = [];
   h.view.pngBlob = async (svg, w, hh, scale) => { calls.push([w, hh, scale]); return new Blob(['p']); };
-  await h.view.exportMap('png', 'download');
+  await h.view.shareCtl.exportMap('png', 'download');
   assert.equal(calls.length, 1);
   assert.ok(calls[0][0] * calls[0][2] <= 8192 + 1);
   assert.ok(calls[0][2] < 1);
@@ -340,7 +340,7 @@ test('counterexample 3: a view closed or switched mid-export writes and download
       const h = await harness();
       const gate = deferred();
       h.app.vault.readBinary = async f => { await gate.promise; return h.contents.get(f.path); };
-      const run = h.view.exportMap('svg', target);
+      const run = h.view.shareCtl.exportMap('svg', target);
       await dom.tick();
       if (stale === 'closed') h.view.closed = true;
       else if (stale === 'epoch') h.view.mapOpenEpoch++;
@@ -359,7 +359,7 @@ test('PNG results that arrive after the view closed are dropped', async () => {
   const h = await harness();
   const gate = deferred();
   h.view.pngBlob = async () => { await gate.promise; return new Blob(['p']); };
-  const run = h.view.exportMap('png', 'vault');
+  const run = h.view.shareCtl.exportMap('png', 'vault');
   await dom.tick();
   h.view.closed = true;
   gate.resolve();
@@ -382,13 +382,13 @@ test('svgToPngBlob draws once at the scaled size and releases the decode, and fa
 test('AIM and integration mode can all export', async () => {
   for (const mode of [{ aim: true }]) {
     const h = await harness(mode);
-    await h.view.exportMap('svg', 'vault');
+    await h.view.shareCtl.exportMap('svg', 'vault');
     await h.settle();
     assert.equal(h.counts.createBinary, 1, JSON.stringify(mode));
   }
   const h = await harness();
   h.view.selection.toggleMultiSelect();
-  await h.view.exportMap('svg', 'vault');
+  await h.view.shareCtl.exportMap('svg', 'vault');
   await h.settle();
   assert.equal(h.counts.createBinary, 1, 'integration');
 });
@@ -399,12 +399,12 @@ test('C6: Share is one labelled header button; its menu lists four formats, then
   h.view.app.loadLocalStorage = key => stored.get(key) ?? null;
   h.view.app.saveLocalStorage = (key, value) => stored.set(key, value);
   const ran = [];
-  h.view.exportMap = async (format, target) => { ran.push([format, target]); };
+  h.view.shareCtl.exportMap = async (format, target) => { ran.push([format, target]); };
   const shared = [];
   h.view.plugin.openShare = view => shared.push(view);
-  const open = () => { h.menuTitles.length = 0; Menu.last = null; h.view.addExportButton(element('div')).click(); return h.Menu.last; };
+  const open = () => { h.menuTitles.length = 0; Menu.last = null; h.view.shareCtl.addExportButton(element('div')).click(); return h.Menu.last; };
   const { Menu } = h;
-  const button = h.view.addExportButton(element('div'));
+  const button = h.view.shareCtl.addExportButton(element('div'));
   assert.equal(button.text ?? button.textContent, 'Share');
   assert.equal(button.attrs['aria-label'], 'Export or share map');
   let menu = open();
@@ -447,7 +447,7 @@ test('frames (ticket 43) are exported as drawn: measured from the cards, label a
     { id: 'f1', kind: 'boundary', members: [h.root.id, h.child.id], label: '<b>Team</b>' },
     { id: 'f2', kind: 'boundary', members: ['gone'] }
   ];
-  const { scene } = await h.view.collectExportScene(() => true);
+  const { scene } = await h.view.shareCtl.collectExportScene(() => true);
   assert.equal(scene.boundaries.length, 1);
   assert.deepEqual([scene.boundaries[0].x, scene.boundaries[0].y, scene.boundaries[0].w, scene.boundaries[0].h], [84, 34, 712, 342]);
   assert.equal(scene.x, 84 - 24, 'the drawing area grows to hold the frame');
@@ -466,7 +466,7 @@ test('tree-text-node: a text node is exported as plain text with its text escape
   body.text = 'note <script>alert(1)</script> <img src=x onerror=alert(1)>';
   body.computed = style({ color: 'rgb(34, 34, 34)' });
   h.view.textEls = new Map([['t1', el]]);
-  const got = await h.view.collectExportScene(() => true);
+  const got = await h.view.shareCtl.collectExportScene(() => true);
   const svg = ex.buildMapSvg(got.scene);
   assert.match(svg, /note &lt;script&gt;/);
   assert.doesNotMatch(svg, /<script|<img/);
@@ -484,14 +484,14 @@ test('text-node-width: a fitted one-line text block exports its whole text (real
   body.text = 'hello~~';
   body.computed = style({ color: 'rgb(34, 34, 34)' });
   h.view.textEls = new Map([['t1', el]]);
-  const got = await h.view.collectExportScene(() => true);
+  const got = await h.view.shareCtl.collectExportScene(() => true);
   const card = got.scene.cards.find(c => c.plain === true);
   assert.equal(card.title.length === 1 && card.title[0], 'hello~~', 'one line, nothing wrapped away');
   assert.match(ex.buildMapSvg(got.scene), />hello~~</);
   // A taller block (two lines on screen) may wrap, but never to more lines than the screen shows.
   body.text = 'hello world again and again';
   Object.assign(el, { offsetWidth: 90, offsetHeight: 28 + 19 });
-  const two = (await h.view.collectExportScene(() => true)).scene.cards.find(c => c.plain === true);
+  const two = (await h.view.shareCtl.collectExportScene(() => true)).scene.cards.find(c => c.plain === true);
   assert.ok(two.title.length <= 2, two.title.join('|'));
   assert.equal(two.title.join('').replace(/\s/g, ''), 'helloworldagainandagain', 'no text lost');
 });
@@ -510,7 +510,7 @@ test('Bug bash E #22: a selected card and a selected text block export the strok
   const body = el.createDiv('vam-text-node-body');
   body.text = 'note'; body.computed = style({ color: 'rgb(34, 34, 34)' });
   h.view.textEls = new Map([['t1', el]]);
-  const got = await h.view.collectExportScene(() => true);
+  const got = await h.view.shareCtl.collectExportScene(() => true);
   const boxed = got.scene.cards.filter(c => !c.plain);
   assert.equal(boxed.map(c => c.stroke).join('|'), [SAVED, SAVED].join('|'), 'the selected card and the plain card carry the saved stroke');
   assert.equal(got.scene.cards.filter(c => c.plain).length, 1, 'the selected text block is exported as plain text (no box, so no stroke to pick)');
@@ -537,7 +537,7 @@ test('Bug bash E #22 (round 2): the border is read with transitions off, so a ca
   const body = el.createDiv('vam-text-node-body');
   body.text = 'note'; body.computed = style({ color: 'rgb(34, 34, 34)' });
   h.view.textEls = new Map([['t1', el]]);
-  const got = await h.view.collectExportScene(() => true);
+  const got = await h.view.shareCtl.collectExportScene(() => true);
   const strokes = got.scene.cards.map(c => c.stroke);
   assert.equal(strokes[0], SAVED, 'selected card');
   assert.equal(got.scene.cards[2].plain, true, 'the selected text block is plain text: no box, no stroke');
@@ -549,7 +549,7 @@ test('Bug bash E #22 (round 2): the border is read with transitions off, so a ca
 test('canvas-text-node: a free text link path is exported as a dashed edge, other edges stay solid', async () => {
   const h = await harness();
   h.view.edgesEl.children.push(h.path('M 10 10 L 90 90', { stroke: 'rgb(100, 100, 100)', display: 'inline' }, { class: 'vam-text-link' }));
-  const got = await h.view.collectExportScene(() => true);
+  const got = await h.view.shareCtl.collectExportScene(() => true);
   const svg = ex.buildMapSvg(got.scene);
   assert.match(svg, /<path d="M 10 10 L 90 90"[^>]*stroke-dasharray="5 4"/);
   assert.doesNotMatch(svg.match(/<path d="M 380 120[^>]*>/)[0], /dasharray/);
@@ -558,7 +558,7 @@ test('canvas-text-node: a free text link path is exported as a dashed edge, othe
 test('card-height: the scene marks clipped:true only for a fixed-height card the view shows as clipped', async () => {
   const h = await harness();
   const titleOf = c => (c.title.join ? c.title.join('') : String(c.title));
-  const sceneCards = async () => { const { scene } = await h.view.collectExportScene(() => true); return { root: scene.cards.find(c => titleOf(c).includes('Root')), child: scene.cards.find(c => titleOf(c).includes('Child')) }; };
+  const sceneCards = async () => { const { scene } = await h.view.shareCtl.collectExportScene(() => true); return { root: scene.cards.find(c => titleOf(c).includes('Root')), child: scene.cards.find(c => titleOf(c).includes('Child')) }; };
   let cards = await sceneCards();
   assert.ok(!('clipped' in cards.root) && !('clipped' in cards.child), 'no heights: no clipped key');
   h.view.map.nodes.find(n => n.id === h.root.id).height = 100;
@@ -587,7 +587,7 @@ test('Bug bash E #22 (follow-up): a not-yet-researched (idea) card keeps its dar
   const plain = h.view.cardEls.get(h.child.id);
   follow(plain);
   card.addClass('is-selected');
-  const got = await h.view.collectExportScene(() => true);
+  const got = await h.view.shareCtl.collectExportScene(() => true);
   const strokes = got.scene.cards.map(c => c.stroke).sort();
   assert.equal(strokes.join('|'), [IDEA, PLAIN].sort().join('|'), 'the idea card exports its own saved stroke, the plain card the ordinary one');
   assert.equal(card.hasClass('is-selected'), true);
@@ -598,15 +598,15 @@ test('card editor 03: a card with its picture at the bottom or beside the text e
   const rootEl = h.view.cardEls.get(h.root.id);
   const titleEl = rootEl.children.find(c => c.classes.includes('vam-card-title'));
   Object.assign(titleEl, { offsetLeft: 140, offsetTop: 8, offsetWidth: 126 });
-  const top = (await h.view.collectExportScene(() => true)).scene.cards.find(c => c.cover);
+  const top = (await h.view.shareCtl.collectExportScene(() => true)).scene.cards.find(c => c.cover);
   assert.ok(!('titleAt' in top), 'top: the scene is as before');
   rootEl.addClass('has-cover-left');
-  const side = (await h.view.collectExportScene(() => true)).scene.cards.find(c => c.cover);
+  const side = (await h.view.shareCtl.collectExportScene(() => true)).scene.cards.find(c => c.cover);
   assert.deepEqual(JSON.parse(JSON.stringify(side.titleAt)), { x: 100 + 140, y: 50 + 8 });
-  assert.ok(ex.buildMapSvg((await h.view.collectExportScene(() => true)).scene).includes('<text x="240" y="72"'), 'drawn in the text column');
+  assert.ok(ex.buildMapSvg((await h.view.shareCtl.collectExportScene(() => true)).scene).includes('<text x="240" y="72"'), 'drawn in the text column');
   rootEl.removeClass('has-cover-left');
   rootEl.addClass('has-cover-bottom');
-  const bottom = (await h.view.collectExportScene(() => true)).scene.cards.find(c => c.cover);
+  const bottom = (await h.view.shareCtl.collectExportScene(() => true)).scene.cards.find(c => c.cover);
   assert.equal(bottom.titleAt.y, 58, 'bottom: the title above the picture');
 });
 
@@ -617,7 +617,7 @@ test('persona 32: a card that shows a summary exports it (lines clamped like the
   summary.text = 'First summary sentence that keeps going well past one line of the card width here';
   Object.assign(summary, { offsetLeft: 14, offsetTop: 60, offsetWidth: 140 });
   summary.computed = style({ color: 'rgb(90, 90, 90)', fontSize: '12px', '-webkit-line-clamp': '3' });
-  const scene = (await h.view.collectExportScene(() => true)).scene;
+  const scene = (await h.view.shareCtl.collectExportScene(() => true)).scene;
   const rootCard = scene.cards.find(c => c.x === 100);
   assert.ok(rootCard.summary, 'the summary is in the scene');
   assert.equal(rootCard.summary.lines.length, 3, 'clamped to the screen line count');
@@ -641,7 +641,7 @@ test('annotated image (P3a): exported as a plain picture, with no title bar, pil
   h.view.map.canvasItems = [
     { id: 'ai1', kind: 'annotated-image', path: `${MEDIA}/free.png`, x: 10, y: 400, w: 30, h: 30, note: 'SECRET-NOTE', anchors: [{ id: 'a1', at: { kind: 'image-2d', x: 0.5, y: 0.5 }, note: 'SECRET-ANCHOR' }] }
   ];
-  const { scene } = await h.view.collectExportScene(() => true);
+  const { scene } = await h.view.shareCtl.collectExportScene(() => true);
   assert.equal(scene.images.length, 1);
   assert.deepEqual(Object.keys(scene.images[0]).sort(), ['fit', 'h', 'href', 'w', 'x', 'y']);
   const svg = ex.buildMapSvg(scene);
@@ -658,7 +658,7 @@ test('image root (finding 11): a very long bar title stays on one line inside th
   const titleEl = root.children.find(c => c.classes.includes('vam-card-title'));
   titleEl.text = LONG; titleEl.textContent = LONG;
   const titleOf = (scene, id) => scene.cards.find(c => c.x === 500 && c.y === 356);
-  let { scene } = await h.view.collectExportScene(() => true);
+  let { scene } = await h.view.shareCtl.collectExportScene(() => true);
   let bar = titleOf(scene);
   assert.equal(bar.title.length, 1, 'one line');
   assert.ok(String(bar.title[0]).endsWith('…'), `ends in an ellipsis: ${bar.title[0]}`);
@@ -667,7 +667,7 @@ test('image root (finding 11): a very long bar title stays on one line inside th
   const svg = ex.buildMapSvg(scene);
   assert.equal((svg.match(/<text[^>]*>A very long title/g) ?? []).length, 1, 'one text line in the SVG');
   titleEl.text = 'Short'; titleEl.textContent = 'Short';
-  ({ scene } = await h.view.collectExportScene(() => true));
+  ({ scene } = await h.view.shareCtl.collectExportScene(() => true));
   assert.deepEqual(JSON.parse(JSON.stringify(titleOf(scene).title)), ['Short']);
   assert.deepEqual(JSON.parse(JSON.stringify(ex.oneLineTitle('中文標題很長很長很長很長', 80))), ['中文標題很…'].map(x => x), 'wide characters count 13');
   assert.ok(ex.wrapText(LONG, 272).length > 1, 'the same title wraps on an ordinary card');
@@ -685,7 +685,7 @@ test('image root: the bar at the picture\'s full width, the picture and the dash
   dashed.getAttribute = n => dashed.attrs[n] ?? null; dashed.computed = style({ stroke: 'rgb(100, 100, 100)', display: 'inline' });
   dashed.getBBox = () => ({ x: 840, y: 880, width: 20, height: 120 });
   h.view.edgesEl.children.push(dashed);
-  const { scene } = await h.view.collectExportScene(() => true);
+  const { scene } = await h.view.shareCtl.collectExportScene(() => true);
   const inside = (x, y) => x >= scene.x && x <= scene.x + scene.width && y >= scene.y && y <= scene.y + scene.height;
   const bar = scene.cards.find(c => c.title.join('') === 'Root');
   assert.deepEqual([bar.x, bar.w, bar.h, bar.y + bar.h], [500, 720, 44, 400], 'the bar is as wide as the picture and stands on its top edge');
@@ -701,9 +701,9 @@ test('image root: the bar at the picture\'s full width, the picture and the dash
 test('default attachment setting (vault root): saving to the Vault writes into the map folder\'s Attachments, a second save gets " 1"', async () => {
   const h = await harness({ attachmentSetting: '' });
   const folder = `${TOPICS}/map-x/Attachments`;
-  await h.view.exportMap('svg', 'vault');
+  await h.view.shareCtl.exportMap('svg', 'vault');
   await h.settle();
-  await h.view.exportMap('svg', 'vault');
+  await h.view.shareCtl.exportMap('svg', 'vault');
   await h.settle();
   assert.deepEqual(h.asked, [], 'Obsidian is not asked for the vault root');
   assert.equal(h.counts.createBinary, 2);

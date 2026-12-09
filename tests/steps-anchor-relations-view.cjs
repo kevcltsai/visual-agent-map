@@ -450,7 +450,7 @@ test('export: PNG/SVG scene has no anchor line, label or hit path; the topic rel
   assert.ok(h.lines().length === 3);
   // Give every drawn path a colour like the stylesheet would, so only the exclusion decides what the scene gets.
   for (const el of h.view.edgesEl.children) if (el.tagName === 'path') el.computed = style({ stroke: 'rgb(34, 34, 34)', display: 'inline' });
-  const got = await h.view.collectExportScene(() => true);
+  const got = await h.view.shareCtl.collectExportScene(() => true);
   assert.equal(got.refuse, undefined);
   const ds = got.scene.edges.map(e => e.d);
   const topicD = h.pathOf(`a${SEP}b${SEP}related`).attrs.d;

@@ -27,9 +27,10 @@ function harness({ nodes = messy(), aim = false } = {}) {
   Object.assign(view, {
     map: { id: 'm', title: 'M', version: 1, nodes, viewport: { x: 0, y: 0, zoom: 1 }, ...(aim ? { aim: true } : {}) },
     path: 'a.md', closed: false, mapOpenEpoch: 0, presentation: false, history: new History(), selection: new TopicSelection(),
-    notes: new Map(), notesLoading: () => false, canPresent: () => true, argumentLive: () => false, showMenuUnder() {},
+    notes: new Map(), notesLoading: () => false, canPresent: () => true,  showMenuUnder() {},
     plugin: { settings: { autoTidyOnFold: false } }
   });
+  view.argumentCtl.argumentLive = () => false;
   view.writes = 0; view.queue = []; view.selectionCalls = 0;
   view.enqueue = work => { view.queue.push(work()); };
   view.travel = async () => {};
@@ -245,7 +246,7 @@ test('toolbar Research all: while it runs the button reads "Stop research all" w
 test('narrow header ⋯: the one Research all entry comes straight after Run all (no second menu); stop while running', () => {
   const items = opts => {
     const { view, header } = researchAllView(opts);
-    view.openMapSearch = () => {}; view.startBookPipelineFromUi = () => {}; view.openExportMenu = () => {};
+    view.openMapSearch = () => {}; view.bookCtl.startBookPipelineFromUi = () => {}; view.shareCtl.openExportMenu = () => {};
     return [...view.narrowHeaderItems(header, {})].map(i => i.title);
   };
   assert.deepEqual(items(), [en('ui.command_map_search'), en('ui.redo'), en('ui.book_button'), en('ui.export_or_share_map'), en('ui.research_all'), en('ui.tree_proof_all')]);

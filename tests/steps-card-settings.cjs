@@ -37,7 +37,7 @@ async function harness(spec) {
   view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.hydrate();
   view.cardHeightOf = () => 180;
-  view.mergeUnlocked = () => true;
+  view.synthesisCtl.mergeUnlocked = () => true;
   view.enqueue = fn => fn();
   const node = title => view.map.nodes.find(n => view.notes.get(n.id)?.title === title);
   let closed = 0;

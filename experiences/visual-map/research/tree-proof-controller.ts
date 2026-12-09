@@ -195,7 +195,7 @@ export class TreeProofController {
           if (!node) return false;
           try {
             const raw = await this.view.writebackHooks().readRaw!(node.path);
-            return (await this.view.bookBackupNote(node.path, raw)).ok;
+            return (await this.view.bookCtl.bookBackupNote(node.path, raw)).ok;
           } catch {
             return false;
           }

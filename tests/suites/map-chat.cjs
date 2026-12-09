@@ -1488,9 +1488,9 @@ integrationTest('map chat: control - the same nested mutate really does hang whe
 
 integrationTest('map chat: synthesize of several cards starts the selection integration without a dialog; merge starts its own task', async () => {
   const h = await harness(); await h.view.hydrate();
-  const opened = []; h.view.openSelectionSynthesis = pending => opened.push(pending);
-  const starts = []; h.view.startSelectionSynthesis = async (nodes, options, direction, failed, accepted) => { starts.push({ ids: nodes.map(n => n.id).sort(), options, direction, failed: typeof failed, depth: h.control.depth }); accepted(); };
-  const merges = []; h.view.mergeSelected = async (title, snapshot) => { merges.push([title, snapshot.sources.map(s => s.id).sort(), h.control.depth]); };
+  const opened = []; h.view.synthesisCtl.openSelectionSynthesis = pending => opened.push(pending);
+  const starts = []; h.view.synthesisCtl.startSelectionSynthesis = async (nodes, options, direction, failed, accepted) => { starts.push({ ids: nodes.map(n => n.id).sort(), options, direction, failed: typeof failed, depth: h.control.depth }); accepted(); };
+  const merges = []; h.view.synthesisCtl.mergeSelected = async (title, snapshot) => { merges.push([title, snapshot.sources.map(s => s.id).sort(), h.control.depth]); };
   const lines = await withTimeout(h.view.chatApply.applyMapChatActions({ message: 'Compare them', rejected: [], actions: [
     { kind: 'run_map_action', action: 'synthesize', nodeIds: [h.ids.a, h.ids.b], title: '', goal: '', direction: '' },
     { kind: 'run_map_action', action: 'merge', nodeIds: [h.ids.a, h.ids.b], title: 'Body and mind', goal: '', direction: '' }
@@ -1503,7 +1503,7 @@ integrationTest('map chat: synthesize of several cards starts the selection inte
 
 integrationTest('map chat: run actions are skipped, not guessed, when the map cannot take them', async () => {
   const plain = await harness(); await plain.view.hydrate();
-  plain.view.openSelectionSynthesis = () => { throw new Error('must not open'); };
+  plain.view.synthesisCtl.openSelectionSynthesis = () => { throw new Error('must not open'); };
   const result = await apply(plain, [
     { kind: 'run_map_action', action: 'synthesize', nodeIds: [plain.ids.b], title: '', goal: '', direction: '' },
     { kind: 'run_map_action', action: 'merge', nodeIds: [], title: '', goal: '', direction: '' },
@@ -5094,7 +5094,7 @@ integrationTest('map chat merge: a merge that fails its content check adds a fai
   const appended = []; const chat = { transcript: () => [], appendLines: lines => appended.push(...lines) };
   // Every other chat method the view calls (render, undo refresh) is a no-op here.
   h.view.chat = new Proxy(chat, { get: (target, key) => (key in target ? target[key] : () => {}) });
-  h.view.checkMergeResult = async () => ({ ok: false, missing: ['42', 'https://example.org/a'], added: [] });
+  h.view.synthesisCtl.checkMergeResult = async () => ({ ok: false, missing: ['42', 'https://example.org/a'], added: [] });
   await mergeReply(h);
   eq((await h.saved()).map(n => n.id).sort(), before, 'both source cards stay on the map');
   assert.equal(h.view.mergeDrafts.tasks.size, 0, 'the merge lock is released'); assert.ok(h.view.mergeDrafts.failedDraft, 'the draft is kept');
@@ -5160,7 +5160,7 @@ integrationTest('B2 merge: a merge still locked by an AI merge is skipped with t
 });
 integrationTest('B2 synthesize: the plan card keeps the user\'s message as the integration direction', async () => {
   const h = await harness(); await h.view.hydrate(); const chat = h.open();
-  const calls = []; h.view.startSynthesis = async (node, options, direction, failed, accepted) => { calls.push({ id: node.id, direction, options }); accepted(); };
+  const calls = []; h.view.synthesisCtl.startSynthesis = async (node, options, direction, failed, accepted) => { calls.push({ id: node.id, direction, options }); accepted(); };
   h.control.reply = async () => ({ reply: 'plan', actions: [...Array.from({ length: 15 }, (_, i) => ({ kind: 'add_child', parentId: h.ids.root, title: `Card ${i}`, summary: '' })), { kind: 'run_map_action', action: 'synthesize', nodeIds: [h.ids.a], title: '', goal: '', direction: 'ignored model words', mode: '', images: false }], rejected: [] });
   h.type('Integrate Body around sleep debt'); await h.view.chatSend.sendMapChat();
   assert.equal(chat.pendingPlan().state, 'pending'); assert.equal(calls.length, 0);
@@ -6219,7 +6219,7 @@ integrationTest('MS-03: the picture search runs through the card\'s own override
 integrationTest('MS-03: a single-card synthesis from the chat asks its notice for the card\'s model', async () => {
   const h = await harness(); await h.view.hydrate();
   await ms03Override(h, 'a', 'gpt-x'); // Body has the child REM
-  h.view.startSynthesis = async (_node, _options, _direction, _failed, accepted) => { accepted(); };
+  h.view.synthesisCtl.startSynthesis = async (_node, _options, _direction, _failed, accepted) => { accepted(); };
   await apply(h, [ms03Act('synthesize', [h.ids.a])]); await tick();
   eq(h.control.models, ['gpt-x']);
 });
@@ -6247,12 +6247,12 @@ integrationTest('MS-03: the selection integration run (directions step) sends th
   h.plugin.startTaskProgress = undefined; h.view.startTaskProgress = () => ({ end() {}, observer: undefined });
   await ms03Override(h, 'a', 'gpt-x', 'high'); await ms03Override(h, 'b', 'gpt-x', 'high');
   const failures = [];
-  await h.view.startSelectionSynthesis([h.node('a'), h.node('b')], { ...ms03Options }, null, message => failures.push(message), () => {});
+  await h.view.synthesisCtl.startSelectionSynthesis([h.node('a'), h.node('b')], { ...ms03Options }, null, message => failures.push(message), () => {});
   assert.equal(calls.length, 1); assert.equal(calls[0].model, 'gpt-x'); assert.equal(calls[0].reasoning, 'high');
   assert.equal(h.view.plugin.topicRuns.syntheses(h.view).selection.model, 'gpt-x'); assert.equal(h.view.plugin.topicRuns.syntheses(h.view).selection.reasoning, 'high'); assert.equal(h.view.plugin.topicRuns.syntheses(h.view).selection.state, 'failed');
   const task = h.view.plugin.topicRuns.syntheses(h.view).selection; h.control.models.length = 0;
-  h.view.startSelectionSynthesis = async () => {};
-  h.view.retrySelectionSynthesis(task); await withTimeout(until(() => h.control.models.length === 1));
+  h.view.synthesisCtl.startSelectionSynthesis = async () => {};
+  h.view.synthesisCtl.retrySelectionSynthesis(task); await withTimeout(until(() => h.control.models.length === 1));
   eq(h.control.models, ['gpt-x'], 'the retry notice is for the task\'s model, not the current one');
 });
 
@@ -6260,13 +6260,13 @@ integrationTest('MS-03 counter-example: a selection integration with only one ov
   const h = await harness(); await h.view.hydrate(); const calls = ms03Provider(h);
   h.view.startTaskProgress = () => ({ end() {}, observer: undefined });
   await ms03Override(h, 'a', 'gpt-x');
-  await h.view.startSelectionSynthesis([h.node('a'), h.node('b')], { ...ms03Options }, null, () => {}, () => {});
+  await h.view.synthesisCtl.startSelectionSynthesis([h.node('a'), h.node('b')], { ...ms03Options }, null, () => {}, () => {});
   assert.equal(calls[0].model, 'claude:sonnet'); assert.equal(h.view.plugin.topicRuns.syntheses(h.view).selection.model, 'claude:sonnet');
 });
 
 integrationTest('MS-03: a chat synthesis of several cards asks its usage notice for the resolved model (shared override, else current)', async () => {
   const h = await harness(); await h.view.hydrate();
-  h.view.startSelectionSynthesis = async (_nodes, _options, _direction, _failed, accepted) => { accepted(); };
+  h.view.synthesisCtl.startSelectionSynthesis = async (_nodes, _options, _direction, _failed, accepted) => { accepted(); };
   await apply(h, [ms03Act('synthesize', [h.ids.a, h.ids.b])]); await tick();
   eq(h.control.models, ['claude:sonnet']);
   await ms03Override(h, 'a', 'gpt-x'); await ms03Override(h, 'b', 'gpt-x'); h.control.models.length = 0;
@@ -9114,7 +9114,7 @@ integrationTest('R3 B4: round 2 is refused (usage notice) or stopped while it is
 });
 integrationTest('R3 M6: a round that starts an integration ends the chain when more was to come, and says so (other_background_work)', async () => {
   const h = await harness(); await h.view.hydrate(); const chat = h.open(); const spy = chainSpy(chat);
-  h.view.startSynthesis = async (_node, _options, _direction, _failed, accepted) => { accepted(); };
+  h.view.synthesisCtl.startSynthesis = async (_node, _options, _direction, _failed, accepted) => { accepted(); };
   await h.repo.updateNote(h.node('a').path, { detail: 'x' }); await h.view.hydrate();
   chainReplies(h, say('Integrating Body.', [ms03Act('synthesize', [h.ids.a])], 'Then rate the cards'));
   h.type('integrate and go on'); await h.view.chatSend.sendMapChat(); await chainEnded(spy);
@@ -9903,15 +9903,15 @@ async function envelopeTurn(kind, { chip = true } = {}) {
     return { material: requests[0].sourceMaterial ?? '' };
   }
   if (kind === 'synthesize') {
-    h.view.startSynthesis = async (_node, options, _message, _failed, accepted) => { groups = options.referenceGroups; accepted(); };
+    h.view.synthesisCtl.startSynthesis = async (_node, options, _message, _failed, accepted) => { groups = options.referenceGroups; accepted(); };
     await send('integrate a', { action: 'synthesize', nodeIds: [h.ids.a] });
     await withTimeout(until(() => groups), 4000);
     return { groups };
   }
   const asks = [];
   h.plugin.askModel = async context => { asks.push(context); return { summary: 'S', detail: 'Detail of a. Detail of b.', suggestions: [], visualReferences: [] }; };
-  h.view.checkMergeResult = async () => ({ ok: true, missing: [], added: [] });
-  h.view.writeMergeDraft = async () => {};
+  h.view.synthesisCtl.checkMergeResult = async () => ({ ok: true, missing: [], added: [] });
+  h.view.synthesisCtl.writeMergeDraft = async () => {};
   await send('merge a and b', { action: 'merge', nodeIds: [h.ids.a, h.ids.b], title: 'Both' });
   await withTimeout(until(() => asks.length === 2), 4000);
   return { groups: asks[1].referenceGroups, cards: asks[0].referenceGroups };
@@ -11361,11 +11361,11 @@ integrationTest('book plan chat: while the chief editor writes the plan the book
   const seen = [];
   // The harness plugin has no argument-map runs or batches; the other two reasons to block are off.
   h.view.plugin.argumentRuns ??= { isRunning: () => false }; h.view.plugin.expansionBatches ??= new Map();
-  h.view.chatMapActions.bookPlanChatDeps = () => ({ readMap: async () => { seen.push(h.view.bookPipelineBlocked()); throw new Error('boom'); } });
-  assert.equal(h.view.bookPipelineBlocked(), false);
+  h.view.chatMapActions.bookPlanChatDeps = () => ({ readMap: async () => { seen.push(h.view.bookCtl.bookPipelineBlocked()); throw new Error('boom'); } });
+  assert.equal(h.view.bookCtl.bookPipelineBlocked(), false);
   await assert.rejects(h.view.chatWriter.ports.applyBookPlanEdit({ kind: 'edit_book_plan', changes: [] }, { bookPlan: { runId: 'run-1', unlocked: [], prompts: {} } }), /boom/);
   eq(seen, [true], 'blocked during the write');
-  assert.equal(h.view.bookPipelineBlocked(), false, 'free again after');
+  assert.equal(h.view.bookCtl.bookPipelineBlocked(), false, 'free again after');
 });
 
 // The real path: a chat turn on a plan-review map captures the plan (bookPlan) in its context, the reply's card holds it, Apply writes with it.
@@ -11431,15 +11431,15 @@ integrationTest('book plan chat: a structure apply is not blocked by its own cha
   const { h, chat } = await planReviewHarness();
   h.view.plugin.argumentRuns ??= { isRunning: () => false }; h.view.plugin.expansionBatches ??= new Map();
   const seen = [];
-  h.plugin.editBookStructureAtReview = async (path, ops) => { seen.push(h.view.bookPipelineBlocked()); return { applied: ops.map(op => op.id), refused: [], affected: 1 }; };
+  h.plugin.editBookStructureAtReview = async (path, ops) => { seen.push(h.view.bookCtl.bookPipelineBlocked()); return { applied: ops.map(op => op.id), refused: [], affected: 1 }; };
   h.control.reply = async () => ({ reply: 'Rename b.', actions: [{ kind: 'edit_book_structure', items: [{ kind: 'rename', nodeId: h.ids.b, title: 'Renamed B' }] }], rejected: [] });
   h.type('rename b'); await h.view.chatSend.sendMapChat();
   planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.chatApply.chatApplying);
   eq(seen, [false], 'the runner finds the map free for its own apply');
-  assert.equal(h.view.bookPlanApplying, false);
+  assert.equal(h.view.bookCtl.bookPlanApplying, false);
   // A chain still holds the map for every other entry (the start button).
   h.view.chatChainRunner.current = { id: 'chain' };
-  assert.equal(h.view.bookPipelineBlocked(), true);
+  assert.equal(h.view.bookCtl.bookPipelineBlocked(), true);
   h.view.chatChainRunner.current = null;
 });
 
@@ -11953,7 +11953,7 @@ integrationTest('pass-2: the "new message replaces the plan" line stays on the p
 // the final-question facts) is the view's own.
 const finalFlow = h => {
   const synth = [];
-  h.view.startSynthesis = async (node, options, _direction, _failed, accepted, observer) => {
+  h.view.synthesisCtl.startSynthesis = async (node, options, _direction, _failed, accepted, observer) => {
     accepted();
     const note = h.view.notes.get(node.id);
     synth.push({ id: node.id, title: note.title, prompt: note.prompt, premise: await h.view.ancestorContext(node, 'en'), options });
@@ -12052,8 +12052,8 @@ integrationTest('final question (research once): every reply after the research 
 });
 integrationTest('final question (research once): the answer is still "To check" after the roll-up and the check round plans the same cards again: not researched again, in the first message and in a later one', async () => {
   const { h, chat, spy, runs, synth, ids, leaves, settleLeaves } = await onceWorld(ids => [() => say('Nothing more.', [], ''), againReply(ids)]);
-  const integrate = h.view.startSynthesis;
-  h.view.startSynthesis = async (node, ...rest) => {
+  const integrate = h.view.synthesisCtl.startSynthesis;
+  h.view.synthesisCtl.startSynthesis = async (node, ...rest) => {
     await integrate(node, ...rest);
     if (node.id === ids['Which district should the cafe open in?']) await h.repo.updateNote(node.path, { summary: 'To check: the footfall.' });
   };

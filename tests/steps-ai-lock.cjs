@@ -332,7 +332,7 @@ test('03 bulk: nothing selected has no menu row; a selection with no lockable ca
   const h = await harness(['A']);
   assert.equal(selectionButton(h), undefined, 'no card picked: the More menu has no rows');
   h.view.selection.replaceMulti([h.nodes[0].id]);
-  h.view.isArgumentCard = () => true;
+  h.view.argumentCtl.isArgumentCard = () => true;
   const reasons = [];
   h.view.newMenu = () => { const m = { addItem(build) { const it = {}; const chain = { setTitle(t) { it.text = t; return chain; }, setIcon() { return chain; }, setWarning() { return chain; }, setDisabled(v) { it.disabled = !!v; return chain; }, onClick() { return chain; } }; chain.dom = { setAttr() {}, createDiv(v) { reasons.push(v.text); return {}; } }; build(chain); if (it.disabled) it.reason = reasons.at(-1); (m.entries ??= []).push(it); return m; }, addSeparator() { return m; }, showAtMouseEvent() {} }; return m; };
   const menu = h.view.newMenu(); h.view.newMenu = () => menu;
@@ -470,7 +470,7 @@ test('04 integrate selection: a locked source refuses the synthesis before any A
   const sources = [h.raw(a), h.raw(b)];
   const failures = [];
   const callsBefore = h.calls.length;
-  await h.view.startSelectionSynthesis([a, b], { ...synthesis, synthesisTitle: 'Synth' }, 'Compare them', message => failures.push(message), () => {});
+  await h.view.synthesisCtl.startSelectionSynthesis([a, b], { ...synthesis, synthesisTitle: 'Synth' }, 'Compare them', message => failures.push(message), () => {});
   assert.match(failures.join('\n'), LOCKED_NOTICE, 'the refusal says why');
   assert.equal(h.calls.length, callsBefore, 'no AI call');
   assert.equal(h.view.map.nodes.length, 2, 'no new topic');
@@ -482,7 +482,7 @@ async function mergeHarness(titles = ['A', 'B', 'C']) {
   const h = await harness(titles);
   for (const node of h.nodes) await h.repo.updateNote(node.path, { summary: `${node.path} summary`, detail: 'Source detail', status: 'completed' });
   await h.view.hydrate();
-  h.view.mergeOpen = false;
+  h.view.synthesisCtl.mergeOpen = false;
   return h;
 }
 const snapshotOf = (h, nodes, targetId = null) => ({ path: MAP, mapId: h.view.map.id, parentId: null, targetId, sources: nodes.map(n => ({ id: n.id, path: n.path })) });
@@ -493,7 +493,7 @@ test('05 merge: an AI merge with one locked source is refused before the AI and 
   const [a, b] = h.nodes;
   await h.view.setAiLock([a], true);
   const before = [h.raw(a), h.raw(b)], mapBefore = h.contents.get(MAP);
-  const began = await h.view.startMergeDraft('M', snapshotOf(h, [a, b]), () => assert.fail('not started'), signal());
+  const began = await h.view.synthesisCtl.startMergeDraft('M', snapshotOf(h, [a, b]), () => assert.fail('not started'), signal());
   assert.equal(began, false);
   assert.equal(h.calls.length, 0, 'provider calls: 0');
   assert.match(h.notices.join('\n'), LOCKED_NOTICE);
@@ -506,14 +506,14 @@ test('05 merge: opening Merge on a selection with a locked topic shows the notic
   const [a, b] = h.nodes;
   await h.view.setAiLock([b], true);
   h.view.selection.replaceMulti([a.id, b.id]);
-  h.view.openMerge();
+  h.view.synthesisCtl.openMerge();
   assert.match(h.notices.join('\n'), LOCKED_NOTICE);
   const modal = h.modals.at(-1);
   assert.ok(modal, 'the dialog still opens for a merge by hand');
   assert.equal(modal.ai, undefined, 'no AI merge is offered');
-  h.view.mergeOpen = false;
+  h.view.synthesisCtl.mergeOpen = false;
   h.view.selection.replaceMulti([a.id, h.nodes[2].id]);
-  h.view.openMerge();
+  h.view.synthesisCtl.openMerge();
   assert.ok(h.modals.at(-1).ai, 'nothing locked: the AI merge is offered as before');
 });
 
@@ -524,8 +524,8 @@ test('05 merge: an AI merge of a topic related to a locked topic, or under a loc
   x.parentId = p.id; y.parentId = p.id;
   await h.repo.saveMap(MAP, h.view.map);
   await h.view.setAiLock([c, p], true);
-  assert.equal(await h.view.startMergeDraft('M', snapshotOf(h, [a, b]), () => assert.fail('related'), signal()), false);
-  assert.equal(await h.view.startMergeDraft('M', { ...snapshotOf(h, [x, y]), parentId: p.id }, () => assert.fail('locked parent'), signal()), false);
+  assert.equal(await h.view.synthesisCtl.startMergeDraft('M', snapshotOf(h, [a, b]), () => assert.fail('related'), signal()), false);
+  assert.equal(await h.view.synthesisCtl.startMergeDraft('M', { ...snapshotOf(h, [x, y]), parentId: p.id }, () => assert.fail('locked parent'), signal()), false);
   assert.equal(h.calls.length, 0);
 });
 
@@ -535,7 +535,7 @@ test('05 merge: merging into a locked parent topic is refused', async () => {
   c1.parentId = p.id; c2.parentId = p.id;
   await h.repo.saveMap(MAP, h.view.map);
   await h.view.setAiLock([p], true);
-  assert.equal(await h.view.startMergeDraft('M', snapshotOf(h, [p, c1, c2], p.id), () => assert.fail('started'), signal()), false);
+  assert.equal(await h.view.synthesisCtl.startMergeDraft('M', snapshotOf(h, [p, c1, c2], p.id), () => assert.fail('started'), signal()), false);
   assert.equal(h.calls.length, 0);
 });
 
@@ -544,7 +544,7 @@ test('05 merge: late fence: a source locked while the AI merges gets no merge wr
   const [a, b] = h.nodes;
   const gate = h.hold();
   const before = h.raw(b), nodes = h.view.map.nodes.length;
-  assert.equal(await h.view.startMergeDraft('M', snapshotOf(h, [a, b]), () => {}, signal()), true);
+  assert.equal(await h.view.synthesisCtl.startMergeDraft('M', snapshotOf(h, [a, b]), () => {}, signal()), true);
   await until(() => gate.length === 1);
   await h.repo.writeAiLocked(a.path, true);
   gate[0]();
@@ -560,7 +560,7 @@ test('05 merge: a merge by hand (no AI) of locked topics still works', async () 
   const h = await mergeHarness();
   const [a, b] = h.nodes;
   await h.view.setAiLock([a], true);
-  await h.view.mergeSelected('Merged by hand', snapshotOf(h, [a, b]));
+  await h.view.synthesisCtl.mergeSelected('Merged by hand', snapshotOf(h, [a, b]));
   assert.equal(h.view.map.nodes.some(node => node.id === a.id), false, 'the user merge went through');
 });
 
@@ -568,7 +568,7 @@ test('05 merge: a merge by hand keeps the AI lock when any source is locked, and
   const h = await mergeHarness();
   const [a, b] = h.nodes;
   await h.view.setAiLock([b], true);
-  await h.view.mergeSelected('Merged locked', snapshotOf(h, [a, b]));
+  await h.view.synthesisCtl.mergeSelected('Merged locked', snapshotOf(h, [a, b]));
   const mergedLocked = h.view.map.nodes.find(node => ![a.id, b.id].includes(node.id) && node.parentId === (a.parentId ?? null) && node.path.includes('Merged locked'));
   assert.ok(mergedLocked, 'the merged topic exists');
   assert.equal((await h.repo.readNote(mergedLocked.path)).aiLocked, true, 'one locked source: the merged topic is locked');
@@ -577,7 +577,7 @@ test('05 merge: a merge by hand keeps the AI lock when any source is locked, and
 test('05 merge: a merge by hand of unlocked topics produces an unlocked topic', async () => {
   const h = await mergeHarness();
   const [a, b] = h.nodes;
-  await h.view.mergeSelected('Merged plain', snapshotOf(h, [a, b]));
+  await h.view.synthesisCtl.mergeSelected('Merged plain', snapshotOf(h, [a, b]));
   const merged = h.view.map.nodes.find(node => ![a.id, b.id].includes(node.id) && node.path.includes('Merged plain'));
   assert.ok(merged);
   assert.equal((await h.repo.readNote(merged.path)).aiLocked, undefined);

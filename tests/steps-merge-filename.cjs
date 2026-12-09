@@ -40,7 +40,7 @@ const names = h => [...h.files.keys()].filter(p => p.endsWith('.md') && p.includ
 
 test('same-level merge: the merged note is named after its title, not "Budget 2.md"', async () => {
   const h = await harness(['Budget', 'Pricing']);
-  await h.view.mergeSelected('Budget', snapshot(h, h.nodes));
+  await h.view.synthesisCtl.mergeSelected('Budget', snapshot(h, h.nodes));
   const merged = h.view.map.nodes.find(n => !h.nodes.some(s => s.id === n.id));
   assert.equal(merged.path, `${NOTES}/Budget.md`, 'file name equals the title');
   assert.equal((await h.repo.readNote(merged.path)).title, 'Budget');
@@ -49,7 +49,7 @@ test('same-level merge: the merged note is named after its title, not "Budget 2.
 
 test('same-level merge: undo parks the merged note and redo puts it back under the same final name', async () => {
   const h = await harness(['Budget', 'Pricing']);
-  await h.view.mergeSelected('Budget', snapshot(h, h.nodes));
+  await h.view.synthesisCtl.mergeSelected('Budget', snapshot(h, h.nodes));
   const entry = h.view.history.undoEntry;
   assert.ok(entry, 'one history step');
   await entry.undo();
@@ -63,7 +63,7 @@ test('same-level merge: undo parks the merged note and redo puts it back under t
 
 test('same-level merge: a name that is really taken by another note keeps the numbered name', async () => {
   const h = await harness(['A', 'B', 'Budget']);
-  await h.view.mergeSelected('Budget', snapshot(h, h.nodes.slice(0, 2)));
+  await h.view.synthesisCtl.mergeSelected('Budget', snapshot(h, h.nodes.slice(0, 2)));
   const merged = h.view.map.nodes.find(n => !h.nodes.some(s => s.id === n.id));
   assert.equal(merged.path, `${NOTES}/Budget 2.md`, 'the real "Budget" stays untouched');
   assert.equal(h.files.has(`${NOTES}/Budget.md`), true);
@@ -75,7 +75,7 @@ test('merge into a parent: a new name changes only the title; the parent keeps i
   k1.parentId = parent.id; k2.parentId = parent.id;
   await h.repo.saveMap(MAP, h.view.map);
   await h.view.hydrate();
-  await h.view.mergeSelected('Customers', snapshot(h, [parent, k1, k2], parent.id));
+  await h.view.synthesisCtl.mergeSelected('Customers', snapshot(h, [parent, k1, k2], parent.id));
   const node = h.view.map.nodes.find(n => n.id === parent.id);
   assert.equal(node.path, `${NOTES}/Users.md`);
   assert.equal((await h.repo.readNote(node.path)).title, 'Customers');
@@ -106,7 +106,7 @@ test('book map, merge into a parent: links rewritten at commit leave the merged 
   await h.repo.updateNote(k1.path, { detail: 'Kid1 text, see [[Kid2]] for more.' });
   await h.repo.saveMap(MAP, h.view.map);
   await h.view.hydrate();
-  await h.view.mergeSelected('Users', snapshot(h, [parent, k1, k2], parent.id));
+  await h.view.synthesisCtl.mergeSelected('Users', snapshot(h, [parent, k1, k2], parent.id));
   const text = h.contents.get(`${NOTES}/Users.md`);
   assert.match(text, /\[\[[^\]]*Unassigned\/Kid2\]\]/, 'the link was rewritten by the commit');
   assert.equal(bodyStateRaw(text), 'clean');
@@ -123,7 +123,7 @@ test('book map, same-level merge: links rewritten at commit leave the new chapte
   const h = await bookHarness(['Budget', 'Pricing']);
   await h.repo.updateNote(h.nodes[0].path, { detail: 'Budget text, see [[Pricing]].' });
   await h.view.hydrate();
-  await h.view.mergeSelected('Budget', snapshot(h, h.nodes));
+  await h.view.synthesisCtl.mergeSelected('Budget', snapshot(h, h.nodes));
   const merged = h.view.map.nodes.find(n => !h.nodes.some(s => s.id === n.id));
   const text = h.contents.get(merged.path);
   assert.match(text, /\[\[[^\]]*Unassigned\/Pricing\]\]/, 'the link was rewritten by the commit');

@@ -518,7 +518,7 @@ integrationTest('structure panel: choosing a parent moves the topic at once and 
     map: { nodes }, notes: new Map([['a', { title: 'Heat' }], ['b', { title: 'Water' }], ['c', { title: 'Pan', sourcePaths: [] }]]),
     app: { vault: { getAbstractFileByPath: () => null } }, referenceSourcePaths: () => [],
     button(parent, text, click) { const b = parent.createEl('button', { text }); b.click = click; return b; },
-    mergeUnlocked: () => true, confirmRemoveNode() { removed++; }, enqueue(work) { work(); }, mapChange(change) { const copy = { nodes: nodes.map(n => ({ ...n })) }; change(copy); changes.push(copy.nodes.find(n => n.id === 'c').parentId); }
+    synthesisCtl: { mergeUnlocked: () => true }, confirmRemoveNode() { removed++; }, enqueue(work) { work(); }, mapChange(change) { const copy = { nodes: nodes.map(n => ({ ...n })) }; change(copy); changes.push(copy.nodes.find(n => n.id === 'c').parentId); }
   };
   const content = element('content'), host = element('modal');
   VisualAgentMapView.prototype.renderInspector.call(view, content, nodes[2], 'structure', () => { closed++; }, host);
@@ -1792,18 +1792,18 @@ integrationTest('merge dialog: Enter confirms once and is consumed; a second Mer
   view.app = {}; const queued = []; view.enqueue = work => queued.push(work);
   view.selection.toggleMultiSelect(); fixture.build();
   view.selection.replaceMulti([]);
-  view.openMerge(); assert.equal(opened.length, 0, 'empty selection is a no-op');
+  view.synthesisCtl.openMerge(); assert.equal(opened.length, 0, 'empty selection is a no-op');
   view.selection.replaceMulti(['a', 'b']);
-  view.openMerge(); view.openMerge(); assert.equal(opened.length, 1, 'a second press while the dialog is open is ignored');
+  view.synthesisCtl.openMerge(); view.synthesisCtl.openMerge(); assert.equal(opened.length, 1, 'a second press while the dialog is open is ignored');
   const modal = opened[0]; const input = modal.contentEl.children.find(c => c.tag === 'input');
   let prevented = 0, run = 0;
   input.handlers.get('keydown')({ key: 'Enter', isComposing: false, preventDefault() { prevented++; } });
   assert.equal(prevented, 1, 'the Enter is consumed so it cannot click the button that regains focus');
   assert.equal(queued.length, 1); assert.equal(modal.closed, 1);
-  view.openMerge(); assert.equal(opened.length, 1, 'still ignored while the merge write is queued');
+  view.synthesisCtl.openMerge(); assert.equal(opened.length, 1, 'still ignored while the merge write is queued');
   // A cancelled dialog frees the button again.
-  queued.length = 0; view.mergeOpen = false; view.openMerge(); assert.equal(opened.length, 2);
-  opened[1].close(); view.openMerge(); assert.equal(opened.length, 3);
+  queued.length = 0; view.synthesisCtl.mergeOpen = false; view.synthesisCtl.openMerge(); assert.equal(opened.length, 2);
+  opened[1].close(); view.synthesisCtl.openMerge(); assert.equal(opened.length, 3);
 });
 integrationTest('merge dialog offers AI only when a selected card has Detail, and an AI merge in progress blocks a second dialog', () => {
   const make = selectionDom(); const opened = [];
@@ -1812,14 +1812,14 @@ integrationTest('merge dialog offers AI only when a selected card has Detail, an
   view.app = {}; view.enqueue = () => {}; view.selection.toggleMultiSelect(); fixture.build();
   const checkbox = modal => modal.contentEl.children.flatMap(function walk(c) { return [c, ...c.children.flatMap(walk)]; }).find(c => c.type === 'checkbox');
   view.selection.replaceMulti(['a', 'b']);
-  view.openMerge(); assert.equal(checkbox(opened[0]), undefined, 'no content: the plain structure merge');
+  view.synthesisCtl.openMerge(); assert.equal(checkbox(opened[0]), undefined, 'no content: the plain structure merge');
   opened[0].close();
   view.notes.get('b').detail = 'Has content';
-  view.openMerge(); assert.ok(checkbox(opened[1]), 'content: the AI merge with its skip option');
+  view.synthesisCtl.openMerge(); assert.ok(checkbox(opened[1]), 'content: the AI merge with its skip option');
   opened[1].close();
   // A running merge on this map only reports itself; its sources stay locked after it fails or finishes a draft.
   view.mergeDrafts.tasks.set(view.path, { mapPath: view.path, state: 'running', sources: [{ id: 'a', path: 'a' }, { id: 'b', path: 'b' }], controller: new AbortController() });
-  view.openMerge(); assert.equal(opened.length, 2, 'no second dialog while a merge is running');
+  view.synthesisCtl.openMerge(); assert.equal(opened.length, 2, 'no second dialog while a merge is running');
 });
 
 // ---- AI mode Quick / Standard ----------------------------------------------------------------------------------------
@@ -3279,7 +3279,7 @@ const csParentDialog = ({ parents = {}, locked = false } = {}) => {
   const fx = heFixture({ topics, notes: heNotes(topics.map(n => [n.id, {}])) });
   const { view } = fx;
   view.map.nodes.forEach(n => { n.parentId = parents[n.id] ?? null; });
-  view.referenceSourcePaths = () => []; view.enqueue = work => work(); view.mergeUnlocked = () => !locked;
+  view.referenceSourcePaths = () => []; view.enqueue = work => work(); view.synthesisCtl.mergeUnlocked = () => !locked;
   // The parent pick goes through moveBranches, which repaints the map after the write.
   const moves = []; view.mapChange = async () => { moves.push(1); }; view.render = () => {};
   const content = dom.element('content'), host = dom.element('modal');
@@ -3558,10 +3558,10 @@ const heMergeNotices = (relations, mergeIds, target) => {
 integrationTest('hypothesis-evidence: a merge that drops same-pair relations shows the count in a Notice, alone and next to the cycle notice (decision #37)', () => {
   const same = heMergeNotices([{ kind: 'supports', from: 'f1', to: 'x' }, { kind: 'related', from: 'f2', to: 'x' }, { kind: 'contradicts', from: 'x', to: 'hyp' }], ['f1', 'f2'], 'f1');
   assert.deepEqual(plain(same.result), { droppedCycles: 0, droppedSamePair: 1 });
-  assert.equal(same.view.droppedSamePairOfLastMerge(), 1);
+  assert.equal(same.view.synthesisCtl.droppedSamePairOfLastMerge(), 1);
   assert.deepEqual(same.notices, ['Removed 1 duplicate relation(s) (only one relation is kept for each pair of topics)'], 'the same-pair sentence alone');
   const two = heMergeNotices([{ kind: 'supports', from: 'f1', to: 'x' }, { kind: 'supports', from: 'f2', to: 'x' }, { kind: 'related', from: 'x', to: 'f1' }, { kind: 'verifies', from: 'f2', to: 'hyp' }], ['f1', 'f2'], 'f1');
-  assert.equal(two.view.droppedSamePairOfLastMerge(), 2);
+  assert.equal(two.view.synthesisCtl.droppedSamePairOfLastMerge(), 2);
   assert.deepEqual(two.notices, ['Removed 2 duplicate relation(s) (only one relation is kept for each pair of topics)']);
   const both = heMergeNotices([{ kind: 'prerequisite', from: 'f1', to: 'x' }, { kind: 'prerequisite', from: 'x', to: 'hyp' }, { kind: 'prerequisite', from: 'hyp', to: 'f2' }, { kind: 'supports', from: 'f1', to: 'hyp' }], ['f1', 'f2'], 'f1');
   assert.deepEqual(plain(both.result), { droppedCycles: 1, droppedSamePair: 1 });
@@ -4478,10 +4478,10 @@ integrationTest('C5: the map commands write nothing while the notes load or the 
   assert.deepEqual(calls, [], 'nothing ran while the notes load');
   for (const action of ['open-details', 'zoom-fit', 'shortcuts']) assert.equal(view.mapCommand(action, true), true, `notes loading: ${action} stays`);
   view.noteLoad = null;
-  view.bookLock = () => ({ ai: true, structure: false });
+  view.bookCtl.bookLock = () => ({ ai: true, structure: false });
   assert.equal(view.mapCommand('ai-explore', true), false, 'book AI lock: no AI explore');
   assert.equal(view.mapCommand('add-subtopic', true), true, 'book AI lock: adding stays');
-  view.bookLock = () => ({ ai: false, structure: true });
+  view.bookCtl.bookLock = () => ({ ai: false, structure: true });
   for (const action of ['add-topic', 'add-subtopic', 'add-sibling']) assert.equal(view.mapCommand(action, true), false, `book structure lock: ${action}`);
   assert.equal(view.mapCommand('ai-explore', true), true, 'book structure lock: AI explore stays');
 });

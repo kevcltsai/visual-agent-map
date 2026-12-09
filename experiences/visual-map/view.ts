@@ -5,11 +5,9 @@ import {
   cardOutputLanguage,
   existingNoteLanguage,
   outputLanguageForMap,
-  rememberedOutputLanguage,
-  selectionOutputLanguage
+  rememberedOutputLanguage
 } from "../../core/content-language";
-import { unitForLanguage } from "../../core/book-pipeline/length-plan";
-import { lengthSummary, type LengthSummary } from "../../core/book-pipeline/length-summary";
+
 import {
   addFreeTextNode,
   addImage,
@@ -89,10 +87,10 @@ import {
   type BracketRect,
   type BracketResult
 } from "./summary-bracket-geometry";
-import { attachmentPath, isLinked } from "./attachment-store";
+import { isLinked } from "./attachment-store";
 import { acceptImage, imageFilesFrom, imageSize, safeImageName, IMAGE_MAX_BYTES } from "./image-input";
-import { browserPngEnv, svgToPngBlob, wrapText, type MapScene } from "./map-export";
-import { collectExportScene, exportMap, type MapExportPorts } from "./map-export-run";
+import { browserPngEnv, svgToPngBlob, wrapText } from "./map-export";
+
 import { describeFocus, focusIsLost, resolveFocus, type MapFocusAnchor } from "./map-focus";
 import { CrossMapSearch } from "./cross-map-search";
 import { renderCrossMapResults } from "./cross-map-results";
@@ -119,12 +117,12 @@ import {
   type PresentationAction,
   type PresentationState
 } from "./presentation-mode";
-import { bookStructure, type BookStructure } from "../../core/book-pipeline/structure";
-import { isOpenIssuesNote, openIssuesFileName } from "../../core/book-pipeline/open-issues";
-import { alignSiblingsToScreen, bookReadingOrder, bySiblingAxis, readingOrder } from "./presentation-order";
-import { resolveMapTextLanguage, synthesisDefaultName } from "./map-text-language";
-import { MergeDrafts, type ChatReplyStep, type MergeTask } from "./merge-drafts";
-import { MergeDraftModal } from "./merge-draft-modal";
+import { type BookStructure } from "../../core/book-pipeline/structure";
+
+import { alignSiblingsToScreen, bySiblingAxis, readingOrder } from "./presentation-order";
+
+import { MergeDrafts, type MergeTask } from "./merge-drafts";
+
 import {
   begin as beginTransaction,
   isTransactionError,
@@ -380,21 +378,13 @@ import { ZONE_PAD, zoneNeighbours, zoneRects, zoneTrees, type Zone, type ZoneTre
 import { inLanguage, NONE } from "../../core/steps/_shared/fragments";
 import { anchorContextFor } from "./anchor-context";
 import { anchorHiddenTopicIds, anchorTopicIds } from "./anchor-hide";
-import {
-  checkMergePreservation,
-  withoutPlainCounts,
-  findingList,
-  withSourceSupplement,
-  type MergeCheckResult,
-  withoutLogSections
-} from "../../core/steps/task/merge-check";
+import { withoutLogSections } from "../../core/steps/task/merge-check";
 import {
   expansionTask,
   labelCurrentSummary,
   labelFullKnowledge,
   labelOldFindings,
   labelVisualReferences,
-  mergeGoalTask,
   noSummaryYet,
   synthesisDirectionsTask,
   synthesisGoalTask,
@@ -411,8 +401,7 @@ import {
   type NotePatch,
   type Repository,
   type TopicInfo,
-  isPlaceholder,
-  type TopicAppearanceChange
+  isPlaceholder
 } from "../../repository";
 import { canonicalDetail, visualReferencesMarkdown } from "../../ai/result-utils";
 import { guardInlineHtmlLinks } from "../../ai/markdown-blocks";
@@ -430,53 +419,22 @@ import {
   type SelectionSynthesisTask,
   type WritebackHooks
 } from "./topic-run";
-import { BookPipelineRunError, type AuthorInput, type AuthorOutcome } from "./book-pipeline-run";
+
 import { applyBookPlanEdit, applyBookStructureEdit, applyBookThreadEdit, reviewRun } from "./book-plan-chat";
-import { BOOK_OPEN_SOURCES_RULE, bookAuthorRequirements, effectiveSettings } from "../../core/book-pipeline/settings";
-import { parseBookPlanDecisions } from "../../core/book-pipeline/plan-text";
+
+import { readBookPipeline, readPipelineStage } from "../../core/book-pipeline/model";
+
+import type { BookProgressModel } from "../../core/book-pipeline/progress";
+
 import {
-  BOOK_SETTING_FIELDS,
-  bookCardLock,
-  bookKindOf,
-  effectiveOrder,
-  isV2Book,
-  type BookRole,
-  type PipelinePhase,
-  type BookSettings,
-  readBookPipeline,
-  readPipelineStage,
-  type BookLeftOut,
-  type BookPipelineData,
-  v2BookSidecarPath
-} from "../../core/book-pipeline/model";
-import { integrityFp, integrityFpRaw, mayRewriteRaw } from "../../core/book-pipeline/body-integrity";
-import type { BookProgressModel, CardLights } from "../../core/book-pipeline/progress";
-import { renderBookV2Bar } from "./book-v2";
-import {
-  type BookBarActions,
-  bookBarState,
   bookCardView,
-  bookProgressOf,
   bookRefusalText,
-  renderBookBar,
   renderBookCardLabels,
   renderBookLeftOut,
-  runBookEntry,
   drawnMapKey
 } from "./book-pipeline-ui";
 import { hasProgramCallouts } from "./book-pipeline-callouts";
-import {
-  BookReviewMemory,
-  isReviewResolved,
-  isRewriteAsked,
-  proofIsStale,
-  readReviewState,
-  reviewEntries,
-  runTrackedRerun,
-  type Gate2Card,
-  type ReviewProblem,
-  type ReviewState
-} from "./book-pipeline-review";
+import { proofIsStale } from "./book-pipeline-review";
 import {
   bottomUpOrder,
   buildCardTree,
@@ -559,20 +517,14 @@ import { normalizeVaultPath } from "../../core/map-chat-guard";
 import { MapChatFiles } from "../../core/map-chat-files";
 
 import { cardRevision } from "../../core/book-pipeline/machine";
-import { chapterInconsistencies } from "../../core/book-pipeline/consistency";
-import { GateError, applyPause } from "../../core/argument-map/machine";
-import { effectiveVerdict, managedNodeIds, readArgumentMap } from "../../core/argument-map/model";
-import {
-  describeArgumentCard,
-  renderArgumentCardBody,
-  renderArgumentKind,
-  type ArgumentCardView
-} from "./argument-card";
+
+import { managedNodeIds, readArgumentMap } from "../../core/argument-map/model";
+import { renderArgumentCardBody, renderArgumentKind } from "./argument-card";
 import { ArgumentRunError } from "./argument-run";
 import { rerunWithAssumptions } from "./argument-rerun";
-import { describeArgumentProgress } from "./argument-progress";
+
 import { arrangeArgumentMap, arrangeUnarrangedArgumentMap } from "../../core/argument-map/layout";
-import { aiLockBlock, aiLockedError, type AiLockOp, type AiLockReason } from "../../core/ai-lock";
+import { aiLockBlock, type AiLockOp, type AiLockReason } from "../../core/ai-lock";
 import { aiWriteGate } from "../../core/ai-write-gate";
 import { MAP_CHAT_NEW_PREFIX, type MapChatAction } from "../../core/steps/map-chat/step";
 
@@ -619,7 +571,7 @@ import {
   type OutlineImportTarget,
   type OutlinePlacement
 } from "./outline-import-modal";
-import { exportMapWithNotice } from "./outline-exchange-io";
+
 import {
   AnalysisDraftModal,
   type AnalysisBuildHost,
@@ -675,14 +627,8 @@ import {
   type CardActionRunOptions,
   type CardAvailability
 } from "./card-actions";
-import {
-  BOOK_SUGGEST_TIMEOUT_MS,
-  BookSettingsViewModal,
-  BookStartModal,
-  deletedChapterTitles,
-  type BookModelChoiceInput
-} from "./book-pipeline-start-modal";
-import { bookRerunMenuReason, chapterPagesOf, chapterPagesPlan } from "./book-pipeline-rerun";
+import { BookStartModal } from "./book-pipeline-start-modal";
+
 import { type ResearchRequestWithReferences } from "./chat-research-sources";
 import type { ResearchPlanRequest } from "../../core/steps/research-plan/step";
 import {
@@ -734,18 +680,7 @@ import { type CardWatch, type CrossPorts, type StagedParent } from "./research-f
 import type { ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
 import { type ExpansionBatchState } from "./expansion-batch";
 import { canvasPointerIntent } from "./canvas-gestures";
-import {
-  hasMergeContent,
-  mergedAiLocked,
-  sharedMergeAppearance,
-  mergedDetail,
-  bookMergeStampRaw,
-  mergedStatus,
-  mergeEligibility,
-  MergeTopicsModal,
-  resolveMergeModel,
-  type MergeEligibility
-} from "./merge-topics";
+import { mergeEligibility } from "./merge-topics";
 
 import {
   TaskOptions,
@@ -754,7 +689,6 @@ import {
   PartialChildBatchError,
   AgentTaskHandle,
   TaskSourceSettings,
-  NextStepModal,
   type OutputLanguageMemory,
   type BackgroundHooks,
   type QuickOutline,
@@ -782,6 +716,13 @@ import { ResearchController } from "./research/research-controller";
 import { TASK_PROGRESS_PREFIX } from "./view-shared";
 import { TreeProofController } from "./research/tree-proof-controller";
 import { LivingNodeViewController } from "./research/living-node-controller";
+import { SynthesisController } from "./synthesis/synthesis-controller";
+import { MERGE_DONE_NOTICE_MS } from "./view-shared";
+import { BookViewController } from "./book/book-view-controller";
+import { ArgumentViewController } from "./argument/argument-view-controller";
+import { requestArgumentResume } from "./view-shared";
+import { ShareController } from "./sharing/share-controller";
+import { cardCovers, BOUNDARY_PAD, boxOf, CardBox } from "./view-shared";
 export { chatSynthesisOptions } from "./view-shared";
 
 const BRANCH_DIRECTIONS: BranchDirection[] = ["right", "left", "down", "up"];
@@ -837,14 +778,6 @@ function applyCardSize(node: MapNode, change: BatchSizeChange): void {
     else node.height = height;
   }
 }
-function withoutAimFields(node: MapNode): MapNode {
-  const copy = { ...node };
-  delete copy.aimKind;
-  delete copy.aimQuestion;
-  delete copy.aimConvergesFromNodeIds;
-  delete copy.aimDismissedQuestionRequestIds;
-  return copy;
-}
 /** Progress keys for runs that have no card (multi-select synthesis, AI merge); Obsidian file names cannot contain ":". */
 /** Alt+arrow: how far a card trades places with its siblings (Up/Left earlier, Down/Right later). */
 const ARROW_OFFSETS = new Map<string, -1 | 1>([
@@ -859,14 +792,8 @@ const DOC_DRAG_ENDS = ["pointerup", "pointercancel", "lostpointercapture"] as co
 const CLICK_PAN_SLOP = 8;
 /** Zoom below which a card's tool row is hidden (its counter-scaled size would cover the neighbouring cards). */
 const TOOLS_MIN_ZOOM = 0.6;
-/** This device's last Share destination for Markdown, PNG and SVG (Obsidian local storage, per vault). */
-const EXPORT_TARGET_SLOT = "vam-export-target";
-/** How long the "merged, can undo" Notice stays, so its Undo button can be used. */
-const MERGE_DONE_NOTICE_MS = 15000;
 /** The "tidied" Notice (with Undo) stays about 4 seconds. */
 const TIDY_DONE_NOTICE_MS = 4000;
-/** How many found items the failed merge's Notice and chat line list (View draft lists them all). */
-const MERGE_FINDINGS_NOTICE_LIMIT = 5;
 /** How long a new AI editor waits for the previous one to give the pane and side panels back before it takes them anyway. */
 const AI_CARD_CLOSE_TIMEOUT_MS = 3000;
 /**
@@ -884,9 +811,6 @@ let cardLabelSequence = 0;
 const cardLabels = new WeakMap<HTMLElement, HTMLElement>();
 /** The extra accessible-name part of a card that is waiting to be moved by a paste ("cut"). */
 const cardCutLabels = new WeakMap<HTMLElement, HTMLElement>();
-/** The model tag drawn in a card header, so a redraw replaces exactly it. */
-/** The cover frame and image drawn on each card, so a redraw can remove them without searching the card. */
-const cardCovers = new WeakMap<HTMLElement, { frame: HTMLElement; img: HTMLImageElement; position: CoverPosition }>();
 /** A card's "picture not found" placeholder (a declared cover that is missing, or a picture that failed to load). */
 const missingCovers = new WeakMap<HTMLElement, HTMLElement>();
 /** The dashed placeholder with the same height as a cover frame; the file name says what is missing. Nothing is written. */
@@ -1019,7 +943,6 @@ function argumentTipPath(x: number, y: number): SVGPathElement {
 let relationMarkerSequence = 0;
 /** The structure dialog lists the types in the order of spec section 2 (not TOPIC_KINDS order, which the menus keep). */
 const KIND_PICKER_ORDER: readonly TopicKind[] = ["topic", "atomic", "hypothesis", "evidence", "conclusion", "action"];
-type CardBox = RelationBox;
 /** Below this zoom the relation names are hidden; at it they show. */
 const RELATION_LABEL_MIN_ZOOM = 0.6;
 /** A note shown under an expanded label is cut to this many characters. */
@@ -1063,15 +986,8 @@ interface AnchorLine {
   /** The picture when the line belongs to a ring card (straight line, map units); absent for a curved line. */
   image?: RingRect;
 }
-const BOUNDARY_PAD = 16;
 /** A 0-1 position clamped and rounded to the nearest 0.001 (anchor place mode and anchor drag). */
 const unitStep = (v: number): number => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
-const boxOf = (card: HTMLElement): CardBox => ({
-  x: card.offsetLeft,
-  y: card.offsetTop,
-  width: card.offsetWidth,
-  height: card.offsetHeight
-});
 /**
  * The update mode of an integration: a note style that does not set one (the kind's built-in default, or an old topic's implicit
  * style) integrates as a whole rewrite, so the old Detail is not carried forward; a style the user chose runs as it says.
@@ -1122,29 +1038,6 @@ interface NoteLoadState {
   frameTimer: number | null;
   raf: number | null;
   isCurrent: () => boolean;
-}
-/** The one resume action, shared by the progress bar's button and the paused card's button. */
-function requestArgumentResume(
-  plugin: VisualAgentMapPlugin,
-  path: string,
-  button: HTMLElement,
-  onFailed: () => void
-): void {
-  (button as HTMLButtonElement).disabled = true;
-  plugin.argumentRuns.resume(path).catch((error: unknown) => {
-    onFailed();
-    (button as HTMLButtonElement).disabled = false;
-    if (!(error instanceof ArgumentRunError) || error.code === "busy") return;
-    new Notice(
-      t(
-        error.code === "finished"
-          ? "ui.argument_resume_refused_finished"
-          : error.code === "legacy"
-            ? "ui.argument_resume_refused_legacy"
-            : "ui.argument_resume_refused"
-      )
-    );
-  });
 }
 
 /** The Prompt chips painted into each card header, so a repaint can remove exactly them. */
@@ -1283,6 +1176,26 @@ function structureStaleKind(
 const applyingTreeProposals = new Set<TreeProposal>();
 
 export class VisualAgentMapView extends ItemView {
+  private _shareCtl?: ShareController;
+  /** Created on first use, so a view made without its constructor (tests) has it too. */
+  get shareCtl(): ShareController {
+    return (this._shareCtl ??= new ShareController(this));
+  }
+  private _argumentCtl?: ArgumentViewController;
+  /** Created on first use, so a view made without its constructor (tests) has it too. */
+  get argumentCtl(): ArgumentViewController {
+    return (this._argumentCtl ??= new ArgumentViewController(this));
+  }
+  private _bookCtl?: BookViewController;
+  /** Created on first use, so a view made without its constructor (tests) has it too. */
+  get bookCtl(): BookViewController {
+    return (this._bookCtl ??= new BookViewController(this));
+  }
+  private _synthesisCtl?: SynthesisController;
+  /** Created on first use, so a view made without its constructor (tests) has it too. */
+  get synthesisCtl(): SynthesisController {
+    return (this._synthesisCtl ??= new SynthesisController(this));
+  }
   private _livingCtl?: LivingNodeViewController;
   /** Created on first use, so a view made without its constructor (tests) has it too. */
   get livingCtl(): LivingNodeViewController {
@@ -1335,17 +1248,9 @@ export class VisualAgentMapView extends ItemView {
   }
   map: MapDocument | null = null;
   /** Prerequisite links the last merge or merge-style removal dropped because they would have closed a cycle (read by the notice that reports it). */
-  private lastDroppedCycles = 0;
+  lastDroppedCycles = 0;
   /** Relations the last merge dropped because the merged topic already had one with the same other topic (one relation per pair, decision 37). */
-  private lastDroppedSamePair = 0;
-  /** How many same-pair relations the latest merge dropped (0 when none). */
-  droppedSamePairOfLastMerge(): number {
-    return this.lastDroppedSamePair;
-  }
-  /** How many prerequisite links the latest merge dropped to avoid a cycle (0 when none); P4 reports it. */
-  droppedCyclesOfLastMerge(): number {
-    return this.lastDroppedCycles;
-  }
+  lastDroppedSamePair = 0;
   path = "";
   notes = new Map<string, Note>();
   /** The selection rules and state (selected topic, ticked topics, multi-select mode, selected relation line, tab stop). */
@@ -1499,43 +1404,26 @@ export class VisualAgentMapView extends ItemView {
       return file instanceof TFile ? file : null;
     },
     applyBookPlanEdit: (action, baseline) =>
-      this.applyingBookPlan(() => applyBookPlanEdit(this.chatMapActions.bookPlanChatDeps(), action, baseline)),
+      this.bookCtl.applyingBookPlan(() => applyBookPlanEdit(this.chatMapActions.bookPlanChatDeps(), action, baseline)),
     applyBookThreadEdit: (action, baseline) =>
-      this.applyingBookPlan(() => applyBookThreadEdit(this.chatMapActions.bookPlanChatDeps(), action, baseline)),
+      this.bookCtl.applyingBookPlan(() =>
+        applyBookThreadEdit(this.chatMapActions.bookPlanChatDeps(), action, baseline)
+      ),
     applyBookStructureEdit: async (action, baseline) => {
       // The runner's own gate entry asks bookPipelineBlocked: this chat turn's apply is not a reason to refuse itself
       // (another entry meanwhile gets "busy" from the runner's drive slot).
       this.bookStructureOwn = true;
       try {
         const outcome = await applyBookStructureEdit(this.chatMapActions.bookPlanChatDeps(), action, baseline);
-        if (outcome.status === "done") await this.rereadBookRun();
+        if (outcome.status === "done") await this.bookCtl.rereadBookRun();
         return outcome;
       } finally {
         this.bookStructureOwn = false;
       }
     }
   });
-  /** The run goes to planning while the cards are planned again in the background: the bar reads the saved run now, as the undo path's repaint does. */
-  private async rereadBookRun(): Promise<void> {
-    if (this.closed || !this.map || !this.path) return;
-    const saved = await this.plugin.repo.readMap(this.path).catch(() => null);
-    if (!saved || this.closed || !this.map || saved.id !== this.map.id) return;
-    this.map.bookPipeline = saved.bookPipeline;
-    this.render();
-  }
   /** True while the chat's own structure apply runs: the chat turn does not block the runner then (bookPipelineBlocked). */
-  private bookStructureOwn = false;
-  /** True while the chat writes a plan edit to the cards: the book run does not start writing meanwhile. */
-  private bookPlanApplying = false;
-  /** The book run's own "direction is right" is blocked while the plan is being written (bookPipelineBlocked). */
-  private async applyingBookPlan<T>(work: () => Promise<T>): Promise<T> {
-    this.bookPlanApplying = true;
-    try {
-      return await work();
-    } finally {
-      this.bookPlanApplying = false;
-    }
-  }
+  bookStructureOwn = false;
   /** Picture searches the chat started; the view owns them, so closing it or leaving the map stops them. */
   chatImageFinder = new ChatImageFinder({
     where: () => ({ closed: this.closed, chat: this.chat, path: this.path, mapId: this.map?.id }),
@@ -1612,8 +1500,6 @@ export class VisualAgentMapView extends ItemView {
     deleted: boolean;
     deleteAction?: Action;
   } | null = null;
-  /** A merge dialog is open or its write is queued; a second Merge press (or the Enter that confirmed) is ignored. */
-  private mergeOpen = false;
   mergeDrafts = new MergeDrafts({
     path: () => this.path,
     closed: () => this.closed,
@@ -1627,18 +1513,18 @@ export class VisualAgentMapView extends ItemView {
     progress: task => {
       return this.startTaskProgress(this.taskProgressKey("merge", task.mapPath), task.model);
     },
-    snapshot: (sources, signal) => this.mergeSourceSnapshot(sources, signal),
+    snapshot: (sources, signal) => this.synthesisCtl.mergeSourceSnapshot(sources, signal),
     ask: (context, model, reasoning, signal, observer) =>
       // Each request is its own attempt of one entry: the repair request clears the first request's preview.
       this.plugin.askModel(context, model, reasoning, signal, undefined, undefined, undefined, observer),
-    check: (task, result) => this.checkMergeResult(task, result),
+    check: (task, result) => this.synthesisCtl.checkMergeResult(task, result),
     recordFailure: (label, error) => this.plugin.recordFailure(label, error),
     notice: message => new Notice(message),
-    write: (task, result) => this.writeMergeDraft(task, result),
-    failed: task => this.mergeDraftFailed(task)
+    write: (task, result) => this.synthesisCtl.writeMergeDraft(task, result),
+    failed: task => this.synthesisCtl.mergeDraftFailed(task)
   });
   /** The Notice of the last merge whose content check failed (it stays until dismissed); hidden when its draft goes. */
-  private mergeFailureNotice: Notice | undefined;
+  mergeFailureNotice: Notice | undefined;
   /**
    * Conversation records (the settings switch "save map AI conversations"). The writer exists only after the switch was on at a use
    * (send, open); with the switch off nothing here runs.
@@ -1716,7 +1602,7 @@ export class VisualAgentMapView extends ItemView {
   private quickOutlineSummaries = new Map<string, OutlineSummaryBank>();
   viewportEl: HTMLElement | null = null;
   stageEl: HTMLElement | null = null;
-  private edgesEl: SVGSVGElement | null = null;
+  edgesEl: SVGSVGElement | null = null;
   /** The tinted areas behind the trees (one group per tree), drawn under the lines; by root id. */
   private zonesEl: SVGSVGElement | null = null;
   private zoneEls = new Map<string, { rect: SVGRectElement; label: SVGTextElement }>();
@@ -1741,9 +1627,9 @@ export class VisualAgentMapView extends ItemView {
   researchElapsed = new Map<HTMLElement, number>();
   researchTick: number | null = null;
   /** Cards the picture-book author step is writing right now (path to start time); in memory only, never written to a card. */
-  private bookAuthoring = new Map<string, number>();
+  bookAuthoring = new Map<string, number>();
   /** The picture-book start card while it is open (closed with the view). */
-  private bookStartModal: BookStartModal | null = null;
+  bookStartModal: BookStartModal | null = null;
   researchRenderTimer: number | null = null;
   /** Persistent, visually hidden live region for research stage changes; outside contentEl so a render never rebuilds it. */
   private announcer: HTMLElement | null = null;
@@ -1885,7 +1771,7 @@ export class VisualAgentMapView extends ItemView {
     return this.zoomTier === "overview" || this.zoomTier === "detail";
   }
   /** A drawn card's height for layout and share: at overview / detail zoom the cards are taller on purpose, so the last normal-zoom height counts. */
-  private layoutCardHeightOf(id: string): number | undefined {
+  layoutCardHeightOf(id: string): number | undefined {
     if (this.inZoomTier()) return this.heightsSeenMap === this.map?.id ? this.heightsSeen.get(id) : undefined;
     return this.cardEls.get(id)?.offsetHeight;
   }
@@ -1933,7 +1819,7 @@ export class VisualAgentMapView extends ItemView {
     }
   }
   /** Text node element per id (tree-attached and free), rebuilt on every render. */
-  private textEls = new Map<string, HTMLElement>();
+  textEls = new Map<string, HTMLElement>();
   /** What the references on this map resolved to the last time they were read (memory only; never saved). */
   refResolved = new Map<string, RefResolution>();
   private refLayerEl: HTMLElement | null = null;
@@ -1943,7 +1829,6 @@ export class VisualAgentMapView extends ItemView {
   private readonly refCardEls = new Map<string, { el: HTMLElement; parentId: string }>();
   private readonly refConnectorEls = new Map<string, SVGPathElement>();
   private refResolveSeq = 0;
-  private shareRefTitles = new Map<string, string | null>();
   private refResolveTimer: number | null = null;
   /** After a text block's width changed (the canvas repaints), its handle takes the keyboard focus back. */
   private focusTextResizeId: string | null = null;
@@ -2249,7 +2134,7 @@ export class VisualAgentMapView extends ItemView {
   /** The book structure computed once for a whole paint (every card asks for its place); null outside a paint. */
   private paintBookStructure: { value: BookStructure | undefined } | null = null;
   /** The book's progress model for the paint in progress (built once, not once per card); null outside a paint. */
-  private paintBookModel: { value: BookProgressModel | undefined } | null = null;
+  paintBookModel: { value: BookProgressModel | undefined } | null = null;
   /** The map node with this id: from the paint's index while a paint draws its cards, else a search of the map. */
   mapNodeById(id: string | undefined): MapNode | undefined {
     if (id === undefined) return undefined;
@@ -2282,9 +2167,9 @@ export class VisualAgentMapView extends ItemView {
   } | null = null;
   private presentationBarEl: HTMLElement | null = null;
   /** Lazy-loads card cover images; owned by this view, disconnected on every redraw and on close. */
-  private coverObserver: IntersectionObserver | null = null;
+  coverObserver: IntersectionObserver | null = null;
   private coverGeneration = 0;
-  private coverPending = new WeakSet<HTMLImageElement>();
+  coverPending = new WeakSet<HTMLImageElement>();
   private selectionBarEl: HTMLElement | null = null;
   private hintEl: HTMLElement | null = null;
   /** The canvas corner (zoom controls) of the last render: the "added N cards" hint is drawn there. */
@@ -2324,10 +2209,6 @@ export class VisualAgentMapView extends ItemView {
   /** The map a state change is opening: a new tab's default map must not race it (see onOpen). */
   private requestedFile: string | null = null;
   private viewEpoch = 0;
-  /** Whether `map` is a usable argument map: its arrangement is fixed by the flow, so the layout controls are off (like AIM's). */
-  private argumentLive(map: MapDocument | null | undefined = this.map): boolean {
-    return !!map && map.argumentMap !== undefined && readArgumentMap(map).kind === "usable";
-  }
   private mapOpenEpoch = 0;
   /**
    * Set while opening a map reads its notes one by one: the cards are drawn from the map file alone, a card whose note is not
@@ -2394,8 +2275,8 @@ export class VisualAgentMapView extends ItemView {
     this.paintCardIndex = cardIndex(this.map.nodes);
     this.paintAnalysisRoles = analysisRoles(this.map.nodes);
     this.paintRoots = this.rootsOf(this.map);
-    this.paintBookStructure = { value: this.bookStructureNow() };
-    this.paintBookModel = { value: this.bookModel() };
+    this.paintBookStructure = { value: this.bookCtl.bookStructureNow() };
+    this.paintBookModel = { value: this.bookCtl.bookModel() };
     this.pendingCardFits = fits;
     try {
       const cut = this.cutIds();
@@ -2596,7 +2477,7 @@ export class VisualAgentMapView extends ItemView {
       this.registerEvent(
         vault.on("modify", file => {
           this.invalidateKnowledgeRefs(file.path);
-          this.onBookNoteModified(file.path);
+          this.bookCtl.onBookNoteModified(file.path);
           // A target card of the waiting chat plan: Apply greys now (E3-z).
           this.mapChatConversation.noteModified(file.path);
         })
@@ -2801,7 +2682,7 @@ export class VisualAgentMapView extends ItemView {
       (sibling: boolean) =>
       (event: KeyboardEvent): boolean => {
         if (this.closed || event.isComposing || event.defaultPrevented) return true;
-        if (this.presentation || this.notesLoading() || this.bookLock().structure) return false;
+        if (this.presentation || this.notesLoading() || this.bookCtl.bookLock().structure) return false;
         if (this.selection.state.multiSelectMode) return true;
         const active = this.contentEl.ownerDocument?.activeElement;
         const entry = active ? [...this.cardEls.entries()].find(([, card]) => card === active) : undefined;
@@ -4042,7 +3923,7 @@ export class VisualAgentMapView extends ItemView {
     this.closed = true;
     this.bookStartModal?.close();
     this.bookStartModal = null;
-    this.dropBookReviewSession();
+    this.bookCtl.dropBookReviewSession();
     this.chatSourceCache = null;
     this.unsyncedPaths = null;
     this.topicChat.closeTopicChatWindow();
@@ -4314,7 +4195,7 @@ export class VisualAgentMapView extends ItemView {
       this.render();
     });
   }
-  private enqueue(work: () => Promise<void>): void {
+  enqueue(work: () => Promise<void>): void {
     void this.plugin.mutate(work).catch(() => {});
   }
   /** Captures this open of a map, not a mutable map object that can be refreshed in place. */
@@ -4530,9 +4411,9 @@ export class VisualAgentMapView extends ItemView {
     if (this.path !== path) this.plugin.closeStaleDetails();
     if (this.path !== path) this.dropMapBackground();
     if (this.path !== path) {
-      this.dropFailedMergeDraft();
-      this.dropBookReviewSession();
-      this.dropBookOwnerLength();
+      this.synthesisCtl.dropFailedMergeDraft();
+      this.bookCtl.dropBookReviewSession();
+      this.bookCtl.dropBookOwnerLength();
       this.cancelPendingRefresh();
       this.dropCanvasInteractionModes();
       this.hiddenAnchors.clear();
@@ -4588,11 +4469,11 @@ export class VisualAgentMapView extends ItemView {
       if (!isCurrent()) return;
       await this.recoverInterruptedNotes(isCurrent);
       if (!isCurrent()) return;
-      await this.recoverArgumentRun(isCurrent);
+      await this.argumentCtl.recoverArgumentRun(isCurrent);
       if (!isCurrent()) return;
       this.endNoteLoad(load);
       this.render();
-      void this.reconcileBookNotes(path, isCurrent);
+      void this.bookCtl.reconcileBookNotes(path, isCurrent);
       this.app.workspace.requestSaveLayout();
     } catch (error) {
       // A read that fails half way must not leave the map looking half read.
@@ -4627,31 +4508,6 @@ export class VisualAgentMapView extends ItemView {
       }
     }
   }
-  /**
-   * A hypothesis-research run left `running` by a reload has no owner: it is paused in this same mutation (items back to pending, no
-   * provider call), like an interrupted note. A map without the `argumentMap` key never reaches the write.
-   */
-  private async recoverArgumentRun(isCurrent: () => boolean): Promise<void> {
-    const map = this.map;
-    if (!map || map.argumentMap === undefined) return;
-    const read = readArgumentMap(map);
-    if (read.kind !== "usable" || read.data.run.status !== "running" || this.plugin.argumentRuns.isRunning(this.path))
-      return;
-    try {
-      const updated = await this.plugin.repo.updateMap(this.path, doc => {
-        const current = readArgumentMap(doc);
-        if (current.kind !== "usable" || current.data.run.status !== "running") return;
-        try {
-          doc.argumentMap = applyPause(current.data, "interrupted");
-        } catch (error) {
-          if (!(error instanceof GateError)) throw error; // a finished run is left as it is
-        }
-      });
-      if (isCurrent() && this.map === map) map.argumentMap = updated.argumentMap;
-    } catch (error) {
-      console.warn("Visual Agent Map argument run recovery", error);
-    }
-  }
   modelChoices(): ModelChoices {
     return {
       list: () => this.plugin.availableModels().map(id => ({ id, label: this.plugin.modelLabel(id) })),
@@ -4667,7 +4523,7 @@ export class VisualAgentMapView extends ItemView {
    * `{ toneText }` for a proposal run (new subtopics, selection synthesis), or nothing when the tone is academic. Only the
    * tones the run, the topic and the map name are asked: no template level, so a proposal still takes no tone from a style.
    */
-  private async proposalTone(
+  async proposalTone(
     note: Pick<Note, "toneId" | "noteStyle" | "topicKind"> | undefined,
     options?: Pick<TaskOptions, "noteStyle" | "outputLanguage">
   ): Promise<{ toneText: string } | Record<string, never>> {
@@ -4681,7 +4537,7 @@ export class VisualAgentMapView extends ItemView {
     return toneText ? { toneText } : {};
   }
   /** Reads the style blocks and files again so an entry sees edits made since the last run; a failure keeps the cached styles. */
-  private async refreshNoteStyles(): Promise<void> {
+  async refreshNoteStyles(): Promise<void> {
     try {
       await this.noteStyles.refresh();
     } catch (error) {
@@ -5069,84 +4925,7 @@ export class VisualAgentMapView extends ItemView {
   }
   /** The status bars for background AI work on the open map: structure review and AI outline generation. */
   /** Which button of the progress bar was pressed last, on which map: the focus waits for the other button to appear (see keepArgumentBarFocus). */
-  private argumentBarPressed: { path: string; action: "stop" | "resume" } | null = null;
-  /**
-   * The hypothesis research progress bar, derived on every paint from the saved run state and whether this session drives the run
-   * (nothing else is stored). A map without a usable argument key gets no element at all. Only fixed words and counts the program
-   * computes are shown, never text from the model.
-   */
-  private renderArgumentRunBar(parent: HTMLElement): void {
-    const map = this.map;
-    if (!map || map.argumentMap === undefined) return;
-    const read = readArgumentMap(map);
-    if (read.kind !== "usable") return;
-    const path = this.path;
-    const view = describeArgumentProgress(read.data, this.plugin.argumentRuns.isRunning(path), t);
-    const bar = parent.createDiv({
-      cls: "vam-argument-bar",
-      attr: {
-        role: "region",
-        "aria-label": t("ui.argument_bar_label"),
-        "data-state": view.tone,
-        tabindex: "-1"
-      }
-    });
-    const status = bar.createSpan({
-      cls: "vam-argument-bar-status",
-      attr: { role: "status", "aria-live": "polite" }
-    });
-    status.createEl("b", { text: view.title });
-    if (view.detail) status.createSpan({ text: view.detail });
-    if (view.count) bar.createSpan({ cls: "vam-argument-bar-count", text: view.count });
-    bar.createSpan({ cls: "vam-argument-bar-spacer" });
-    if (view.action === "stop") {
-      const stop = bar.createEl("button", { text: t("ui.argument_bar_stop"), attr: { type: "button" } });
-      stop.addEventListener("click", () => {
-        stop.disabled = true;
-        this.argumentBarPressed = { path, action: "stop" };
-        void this.plugin.argumentRuns.stop(path);
-      });
-    } else if (view.action === "resume" && argumentEnabled(this.plugin)) {
-      const resume = bar.createEl("button", {
-        text: t("ui.argument_bar_resume"),
-        cls: "mod-cta",
-        attr: { type: "button" }
-      });
-      resume.addEventListener("click", () => {
-        this.argumentBarPressed = { path, action: "resume" };
-        requestArgumentResume(this.plugin, path, resume, () => (this.argumentBarPressed = null));
-      });
-    }
-    this.argumentBarShown = view.action;
-    // A press on another map is forgotten; the focus itself is moved by keepArgumentBarFocus, which sees where it was before the repaint.
-    if (this.argumentBarPressed && this.argumentBarPressed.path !== path) this.argumentBarPressed = null;
-  }
-  /** The action the last painted bar offered, so the focus code can tell when a pressed button has been swapped for the other one. */
-  private argumentBarShown: "stop" | "resume" | null = null;
-  /**
-   * Call before a repaint; call the returned function after it. The repaint empties the content, so the focus is read before it:
-   * - it was on the bar (or on the pressed button that fell to the page): it goes to the new bar's button, else to the bar;
-   * - it is parked on the page after a press and the bar now offers the other button: it goes to that button;
-   * - it was anywhere else: it is left alone, and the pending press is forgotten.
-   */
-  private keepArgumentBarFocus(): () => void {
-    const doc = this.contentEl?.ownerDocument;
-    const active = doc?.activeElement ?? null;
-    const bar = this.contentEl?.querySelector?.<HTMLElement>(".vam-argument-bar");
-    const inBar = !!bar && !!active && !!bar.contains?.(active);
-    const onPage = !active || active === doc?.body || active.isConnected === false;
-    if (this.argumentBarPressed && (this.argumentBarPressed.path !== this.path || (!inBar && !onPage)))
-      this.argumentBarPressed = null;
-    const pressed = this.argumentBarPressed;
-    if (!inBar && !pressed) return () => {};
-    return () => {
-      const next = this.contentEl?.querySelector?.<HTMLElement>(".vam-argument-bar");
-      if (!next) return;
-      const swapped = !!pressed && this.argumentBarShown !== pressed.action;
-      if (swapped && this.argumentBarPressed === pressed) this.argumentBarPressed = null;
-      if (inBar || swapped) (next.querySelector?.<HTMLElement>("button") ?? next).focus();
-    };
-  }
+  argumentBarPressed: { path: string; action: "stop" | "resume" } | null = null;
   private renderBackgroundBars(parent: HTMLElement): void {
     const review = this.structureReviewTask;
     if (review && review.mapPath === this.path) {
@@ -5824,7 +5603,7 @@ export class VisualAgentMapView extends ItemView {
           hasNote: () => true,
           busy: () => false
         });
-        return !eligible.ok || !!this.mergeLockReason(ids, eligible.targetId);
+        return !eligible.ok || !!this.synthesisCtl.mergeLockReason(ids, eligible.targetId);
       }
       default:
         return !!this.aiLockReason("addChild", [targetId]);
@@ -5852,9 +5631,9 @@ export class VisualAgentMapView extends ItemView {
   }
   /** Why a proposal may not be applied now (book structure lock, a running card, AI lock), or null; asked again at the write. */
   private treeProposalLock(proposal: TreeProposal, fresh?: ReadonlyMap<string, Note>): string | null {
-    if (this.bookLock().structure) return t("ui.tree_proposal_book_locked");
+    if (this.bookCtl.bookLock().structure) return t("ui.tree_proposal_book_locked");
     const ids = [proposal.targetId, proposal.newParentId, proposal.mergeIntoId].filter((id): id is string => !!id);
-    if (ids.some(id => this.map?.nodes.some(node => node.id === id && this.mergeBusy(node))))
+    if (ids.some(id => this.map?.nodes.some(node => node.id === id && this.synthesisCtl.mergeBusy(node))))
       return t("ui.tree_proposal_busy");
     // A split adds children under its card, which is what the structure review's add checks.
     const locked = this.structureLockReason(
@@ -5953,7 +5732,7 @@ export class VisualAgentMapView extends ItemView {
     try {
       if (proposal.kind === "merge") {
         const merged = await new Promise<boolean>(resolve =>
-          this.openMerge(new Set([proposal.targetId, proposal.mergeIntoId ?? ""]), resolve)
+          this.synthesisCtl.openMerge(new Set([proposal.targetId, proposal.mergeIntoId ?? ""]), resolve)
         );
         if (!merged) return false;
       } else if (proposal.kind === "split") {
@@ -6015,7 +5794,7 @@ export class VisualAgentMapView extends ItemView {
   }
   /** Moves one topic and its branch under a new parent, in one undo step. */
   private async moveTopic(node: MapNode, parent: MapNode): Promise<void> {
-    if (!this.mergeUnlocked([node.id, parent.id])) return;
+    if (!this.synthesisCtl.mergeUnlocked([node.id, parent.id])) return;
     await this.mapChange(map => {
       if (!canParent(map.nodes, node.id, parent.id)) throw new Error(t("ui.circular_links_are_not_allowed"));
       // The siblings first take the order on screen, so the moved topic's place among them in the map's order is what is seen.
@@ -6206,7 +5985,7 @@ export class VisualAgentMapView extends ItemView {
     if (!map || !node.parentId || map.aim) return;
     const aligned = this.onScreenSiblingOrder(map);
     if (shiftSibling(aligned, node.id, offset) === aligned) return;
-    if (!this.mergeUnlocked([node.id, node.parentId])) return;
+    if (!this.synthesisCtl.mergeUnlocked([node.id, node.parentId])) return;
     const parentId = node.parentId;
     if (focusCard) this.focusNodeId = node.id;
     try {
@@ -6227,7 +6006,7 @@ export class VisualAgentMapView extends ItemView {
    * it; Enter takes the first row, "Topic". Esc closes the list and adds nothing.
    */
   private openAddMenu(event: MouseEvent, parent: MapNode | null, afterTextId?: string): void {
-    if (this.presentation || this.bookLock().structure) return;
+    if (this.presentation || this.bookCtl.bookLock().structure) return;
     const menu = this.newMenu();
     this.drawInDom(menu);
     this.fillAddMenu(menu, parent, afterTextId);
@@ -6253,7 +6032,7 @@ export class VisualAgentMapView extends ItemView {
           )
       );
     menu.addSeparator();
-    if (!aiCardsHidden() && !this.bookLock().ai)
+    if (!aiCardsHidden() && !this.bookCtl.bookLock().ai)
       menu.addItem(item => {
         item
           .setTitle(t("ui.ai_card"))
@@ -6345,7 +6124,7 @@ export class VisualAgentMapView extends ItemView {
     return entry;
   }
   /** The topic's cover picture (resource path) and its valid frame; null when it has no picture or the cover is off. */
-  private coverPictureOf(
+  coverPictureOf(
     node: MapNode
   ): { src: string; path: string; frame: CoverFrame | null; size: number; position: CoverPosition } | null {
     try {
@@ -6553,7 +6332,7 @@ export class VisualAgentMapView extends ItemView {
    */
   private setLayout(patch: { direction?: LayoutKind; spacing?: LayoutSpacing }): void {
     this.enqueue(async () => {
-      if (!this.map || this.argumentLive()) return;
+      if (!this.map || this.argumentCtl.argumentLive()) return;
       const before = layoutOf(this.map);
       const direction = patch.direction ?? before.direction;
       const spacing = patch.spacing ?? before.spacing ?? "standard";
@@ -6608,7 +6387,7 @@ export class VisualAgentMapView extends ItemView {
     );
     menu.addSeparator();
     // An AIM map always grows to the right, and so does an argument map.
-    if (this.map && !this.map.aim && !this.argumentLive()) {
+    if (this.map && !this.map.aim && !this.argumentCtl.argumentLive()) {
       const current = layoutOf(this.map);
       const directions: { direction: LayoutKind; title: string; icon: string }[] = [
         { direction: "right", title: t("ui.layout_direction_right"), icon: "arrow-right" },
@@ -6674,20 +6453,11 @@ export class VisualAgentMapView extends ItemView {
         item
           .setTitle(t(key))
           .setIcon("file-output")
-          .onClick(() => this.exportExchange(format))
+          .onClick(() => this.shareCtl.exportExchange(format))
       );
   }
-  /** Writes the open map as OPML or FreeMind next to its Map.md. */
-  private exportExchange(format: "opml" | "freemind"): void {
-    const map = this.map;
-    if (!map || !this.path) return;
-    const mapPath = this.path;
-    void this.referenceOutlineOf(map).then(references =>
-      exportMapWithNotice(this.app.vault, { mapPath, map, notes: this.notes, format, references })
-    );
-  }
   /** The reference lines an outline export adds, titles read now; nothing is written back to the map. */
-  private async referenceOutlineOf(map: MapDocument): Promise<ReferenceOutline> {
+  async referenceOutlineOf(map: MapDocument): Promise<ReferenceOutline> {
     const refs = visibleKnowledgeRefs(map);
     const titles = new Map<string, string | null>();
     if (refs.length) {
@@ -7116,8 +6886,8 @@ export class VisualAgentMapView extends ItemView {
       this.dropMapBackground();
       this.map = null;
       this.path = "";
-      this.dropBookReviewSession();
-      this.dropBookOwnerLength();
+      this.bookCtl.dropBookReviewSession();
+      this.bookCtl.dropBookOwnerLength();
       if (this.deletedMap?.path !== file.path) this.history.clear();
       this.render();
     } else this.changed(file);
@@ -7210,7 +6980,7 @@ export class VisualAgentMapView extends ItemView {
    * task key. The entry belongs to the caller: `end()` runs when the answer arrives (before anything is written), and again
    * in the caller's finally. A key that already has an entry (a chart step of that note) is left alone.
    */
-  private startTaskProgress(key: string, model: string): { observer?: ResearchObserver; end: () => void } {
+  startTaskProgress(key: string, model: string): { observer?: ResearchObserver; end: () => void } {
     const progress = this.plugin.researchProgress;
     if (!progress || progress.get(key)) return { end: () => {} };
     let attempt = "starting";
@@ -7743,7 +7513,7 @@ export class VisualAgentMapView extends ItemView {
     if (!this.map?.nodes.some(item => item.id === node.id)) return;
     const before = clone(this.map),
       ids = branch ? new Set([node.id, ...descendants(before.nodes, node.id)]) : new Set([node.id]);
-    if (!this.mergeUnlocked(adopterId ? [...ids, adopterId] : ids)) return;
+    if (!this.synthesisCtl.mergeUnlocked(adopterId ? [...ids, adopterId] : ids)) return;
     const consumers = await livingRemovalConsumers(this.app, this.plugin.repo, before, ids);
     const removed = before.nodes.filter(item => ids.has(item.id)),
       parkFolder = this.plugin.repo.topicFolder(this.path, "Unassigned");
@@ -7784,18 +7554,6 @@ export class VisualAgentMapView extends ItemView {
     this.livingCtl.noticeLivingRemoval(consumers);
     return entry;
   }
-  private mergeBusy(node: MapNode, except?: MergeTask): boolean {
-    const batch = this.plugin.expansionBatches?.get(this.researchCtl.multiResearchKey()),
-      task = this.plugin.topicRuns.syntheses(this).selection;
-    return !!(
-      this.plugin.topicRuns.isBusy(node.path) ||
-      this.plugin.quickExpandPending?.has(node.path) ||
-      this.plugin.topicRuns.hasTask(node.path) ||
-      (batch?.status === "running" && (batch.currentPath === node.path || batch.queuedPaths.includes(node.path))) ||
-      (task?.state === "running" && task.mapPath === this.path && task.sources.some(source => source.id === node.id)) ||
-      this.isMerging(node.id, except)
-    );
-  }
   /** True while an AI merge on this map still holds the card (running or being written): the card is locked. */
   isMerging(nodeId: string, except?: MergeTask): boolean {
     return this.mergeDrafts?.isMerging(nodeId, except) ?? false;
@@ -7804,366 +7562,8 @@ export class VisualAgentMapView extends ItemView {
   private branchIds(id: string): string[] {
     return [id, ...(this.map ? descendants(this.map.nodes, id) : [])];
   }
-  /** Refuses a change to merging cards with a Notice; true when `ids` hold none. */
-  mergeUnlocked(ids: Iterable<string>): boolean {
-    for (const id of ids)
-      if (this.isMerging(id)) {
-        new Notice(t("ui.merge_locked"));
-        return false;
-      }
-    return true;
-  }
-  mergeCheck(ids: Iterable<string> = this.selection.state.multiSelected, except?: MergeTask): MergeEligibility {
-    return mergeEligibility({
-      ids,
-      nodes: this.map?.nodes ?? [],
-      hasNote: id => this.notes.has(id),
-      busy: node => this.mergeBusy(node, except),
-      livingNode: node => this.notes.get(node.id)?.aiCard === true
-    });
-  }
-  /** Asks for the merged topic's name, then merges in the write queue (which checks everything again). */
-  private openMerge(
-    ids: ReadonlySet<string> = this.selection.state.multiSelected,
-    /** The tree proposal's merge: told once, true only when the merge really happened (not cancelled, not handed to the AI). */
-    settled?: (merged: boolean) => void
-  ): void {
-    if (!this.map || this.mergeOpen || !ids.size) {
-      settled?.(false);
-      return;
-    }
-    // One AI merge per map: a running one is only reported.
-    if (this.mergeDrafts.has(this.path)) {
-      new Notice(t("ui.merge_locked"));
-      settled?.(false);
-      return;
-    }
-    const check = this.mergeCheck(ids);
-    if (!check.ok) {
-      new Notice(t(check.reason));
-      settled?.(false);
-      return;
-    }
-    const snapshot = {
-      path: this.path,
-      mapId: this.map.id,
-      parentId: check.parentId,
-      targetId: check.targetId,
-      sources: check.sources.map(source => ({ id: source.id, path: source.path }))
-    };
-    // AI lock: a merge by hand stays possible, but the dialog offers no AI merge.
-    const locked = !!this.mergeLockReason(
-      check.sources.map(source => source.id),
-      check.targetId
-    );
-    if (locked) new Notice(t("ui.ai_locked_notice"));
-    const withContent =
-      !locked &&
-      hasMergeContent(
-        check.sources.map(source => this.notes.get(source.id)),
-        isPlaceholder
-      );
-    this.mergeOpen = true;
-    new MergeTopicsModal(
-      this.app,
-      snapshot.sources.length,
-      this.notes.get((check.sources.find(source => this.notes.get(source.id)?.aiLocked) ?? check.sources[0]).id)
-        ?.title ?? "",
-      title =>
-        this.enqueue(async () => {
-          let merged = false;
-          try {
-            await this.mergeSelected(title, snapshot);
-            merged = snapshot.sources.every(
-              source => source.id === check.targetId || !this.map?.nodes.some(node => node.id === source.id)
-            );
-          } finally {
-            this.mergeOpen = false;
-            settled?.(merged);
-          }
-        }),
-      () => {
-        this.mergeOpen = false;
-        settled?.(false);
-      },
-      withContent
-        ? {
-            start: (title, started, signal) =>
-              this.startMergeDraft(
-                title,
-                snapshot,
-                () => {
-                  started();
-                  settled?.(false);
-                },
-                signal
-              )
-          }
-        : undefined,
-      check.targetId ? (this.notes.get(check.targetId)?.title ?? "") : undefined
-    ).open();
-  }
-  /**
-   * The model of a merged topic: the common parent's model like a new subtopic, else the workspace model. In parent mode
-   * the parent topic itself is the one whose model counts.
-   */
-  private async mergeModel(parentId: string | null): Promise<ModelChoice> {
-    const parent = parentId ? this.map?.nodes.find(node => node.id === parentId) : undefined;
-    const current: ModelChoice = this.plugin.currentModelChoice();
-    if (!parent) return current;
-    const resolved = await this.plugin.repo.resolveTopicModel(parent.path, this.map ?? undefined);
-    return {
-      model: resolveMergeModel(resolved.model, current.model),
-      reasoning: resolved.reasoning
-    };
-  }
-  /**
-   * Starts the AI merge from the dialog. The usage notice comes first (declining leaves the dialog open and starts
-   * nothing); once accepted, `started` hides the dialog and the task lives on the cards and the status bar until the
-   * merged result is written (no draft review). Resolves false when AI did not start.
-   */
-  async startMergeDraft(
-    title: string,
-    snapshot: {
-      path: string;
-      mapId: string;
-      parentId: string | null;
-      targetId?: string | null;
-      sources: { id: string; path: string }[];
-    },
-    started: () => void,
-    signal: AbortSignal,
-    options: {
-      keepTitle?: boolean;
-      replyStep?: ChatReplyStep;
-      appearance?: TopicAppearanceChange;
-      failedLine?: (text: string) => void;
-      referenceGroups?: ReferenceGroup[];
-      /** The chat's stop signal: aborting it also stops the merge once it runs (the dialog stops through its own Stop). */
-      stopWith?: AbortSignal;
-    } = {}
-  ): Promise<boolean> {
-    const stillValid = (): boolean => {
-      const check = this.mergeCheck(snapshot.sources.map(source => source.id));
-      return (
-        !this.closed &&
-        !!this.map &&
-        this.path === snapshot.path &&
-        this.map.id === snapshot.mapId &&
-        check.ok &&
-        check.targetId === (snapshot.targetId ?? null) &&
-        check.sources.every(node => snapshot.sources.find(source => source.id === node.id)?.path === node.path)
-      );
-    };
-    const fresh = await this.freshNotes();
-    if (snapshot.sources.some(source => fresh.get(source.id)?.aiCard === true)) {
-      new Notice(t("ui.merge_living_node_convert"));
-      return false;
-    }
-    if (
-      this.mergeLockReason(
-        snapshot.sources.map(source => source.id),
-        snapshot.targetId,
-        fresh
-      )
-    ) {
-      new Notice(t("ui.ai_locked_notice"));
-      return false;
-    }
-    // The run below and its content check read the styles from this one refresh (no await inside the run, so its timing stays).
-    await this.refreshNoteStyles();
-    if (!stillValid()) {
-      new Notice(t("ui.merge_draft_stale"));
-      return false;
-    }
-    const { model, reasoning } = await this.mergeModel(snapshot.targetId ?? snapshot.parentId);
-    let began = false;
-    const accepted = await this.plugin.confirmAiUsage(model, async () => {
-      if (signal.aborted || !stillValid()) return;
-      began = true;
-      const task: MergeTask = {
-        mapPath: snapshot.path,
-        mapId: snapshot.mapId,
-        mapTitle: this.map?.title ?? "",
-        title,
-        ...(options.keepTitle ? { keepTitle: true } : {}),
-        ...(options.replyStep ? { replyStep: options.replyStep } : {}),
-        ...(options.appearance ? { appearance: options.appearance } : {}),
-        ...(options.failedLine ? { failedLine: options.failedLine } : {}),
-        ...(options.referenceGroups?.length ? { referenceGroups: options.referenceGroups } : {}),
-        sources: snapshot.sources,
-        parentId: snapshot.parentId,
-        targetId: snapshot.targetId ?? null,
-        model,
-        reasoning,
-        sourceContent: "",
-        controller: new AbortController(),
-        state: "running"
-      };
-      options.stopWith?.addEventListener("abort", () => task.controller.abort(), { once: true });
-      this.mergeDrafts.start(task, () => {
-        this.mergeOpen = false;
-        started();
-        this.render();
-        this.chat?.refreshPlan();
-      });
-      if (!this.mergeDrafts.failedDraft) {
-        this.mergeFailureNotice?.hide();
-        this.mergeFailureNotice = undefined;
-      }
-    });
-    if (accepted && !began && !signal.aborted) new Notice(t("ui.merge_draft_stale"));
-    return began;
-  }
-  /** The merged result is written (History, the chat reply's step, Undo Notice); the run itself lives in MergeDrafts. */
-  private async writeMergeDraft(task: MergeTask, result: AiResult): Promise<void> {
-    const previous = this.history.undoEntry;
-    await this.confirmMergeDraft(task, result.summary, result.detail);
-    let entry = this.history.undoEntry;
-    // A merge the chat reply started joins that reply's step when the reply is still the newest one: one undo, one redo.
-    let folded = false;
-    const step = task.replyStep;
-    if (step && entry && entry !== previous && previous === step.entry && this.history.dropTop(entry)) {
-      await step.absorb(entry);
-      entry = step.entry;
-      folded = true;
-    }
-    const done = t("ui.merge_done_0", task.title);
-    // The Undo button only while this merge is still the newest history step.
-    if (entry && (entry !== previous || folded))
-      backgroundResultNotice(
-        done,
-        {
-          label: t("ui.undo"),
-          open: () => {
-            if (this.history.undoEntry === entry && !this.closed) this.enqueue(() => this.travel(false));
-          }
-        },
-        MERGE_DONE_NOTICE_MS
-      );
-    else new Notice(done, MERGE_DONE_NOTICE_MS);
-  }
-  /** What the content check found, as lists (the same lists the repair request gets). */
-  private mergeFindings(check: MergeCheckResult, limit?: number): string {
-    const none = "";
-    return [
-      ...(check.missing.length ? [`${t("ui.merge_check_missing")}\n${findingList(check.missing, none, limit)}`] : []),
-      ...(check.added.length ? [`${t("ui.merge_check_added")}\n${findingList(check.added, none, limit)}`] : [])
-    ].join("\n");
-  }
-  /**
-   * The content check still failed after the one repair: nothing was written and the cards are free again. The Notice (it
-   * stays until dismissed) and the chat reply's result line say what is missing; Retry and View draft sit in the Notice.
-   */
-  private mergeDraftFailed(task: MergeTask): void {
-    const check = task.check;
-    if (!check) return;
-    this.plugin.recordFailure(
-      t("log.merge_check_warning"),
-      `${task.title}: missing ${JSON.stringify(check.missing)}; added ${JSON.stringify(check.added)}`
-    );
-    // Where the focus was when the merge ended: View draft puts it back there when its window closes.
-    const back = this.contentEl?.ownerDocument?.activeElement;
-    const found = String(check.missing.length + check.added.length);
-    this.showMergeFailure(task, back);
-    const items = [...check.missing, ...check.added];
-    const shown =
-      items.slice(0, MERGE_FINDINGS_NOTICE_LIMIT).join(t("ui.list_separator")) +
-      (items.length > MERGE_FINDINGS_NOTICE_LIMIT ? "…" : "");
-    task.failedLine?.(t("ui.merge_check_failed_chat_0_1_2", task.title, found, shown));
-  }
-  /**
-   * The failure Notice of the kept draft (it stays until dismissed). Pressing either button hides it, so it is shown again
-   * when View draft closes or a Retry ends without starting, while that draft is still kept.
-   */
-  private showMergeFailure(task: MergeTask, back: Element | null | undefined): void {
-    const check = task.check;
-    if (!check || this.closed || this.mergeDrafts.failedDraft !== task) return;
-    const found = String(check.missing.length + check.added.length);
-    this.mergeFailureNotice?.hide();
-    this.mergeFailureNotice = backgroundResultNotice(
-      `${t("ui.merge_check_failed_0_1", task.title, found)}\n${this.mergeFindings(check, MERGE_FINDINGS_NOTICE_LIMIT)}`,
-      [
-        { label: t("ui.merge_retry"), open: () => this.retryFailedMerge(task, back) },
-        { label: t("ui.merge_view_draft"), open: () => this.viewFailedMergeDraft(task, back) }
-      ],
-      0
-    );
-  }
-  /** The kept draft of a failed merge goes (the map is switched); its Notice goes with it. */
-  private dropFailedMergeDraft(): void {
-    this.mergeDrafts.dropFailed();
-    this.mergeFailureNotice?.hide();
-    this.mergeFailureNotice = undefined;
-  }
-  /** Retry of a failed merge: the user's press only; it starts the merge again through the usage notice, as the dialog does. */
-  private retryFailedMerge(task: MergeTask, back: Element | null | undefined): void {
-    if (this.closed || this.mergeDrafts.failedDraft !== task || this.path !== task.mapPath) {
-      new Notice(t("ui.merge_draft_gone"));
-      return;
-    }
-    if (this.mergeOpen || this.mergeDrafts.has(this.path)) {
-      new Notice(t("ui.merge_locked"));
-      this.showMergeFailure(task, back);
-      return;
-    }
-    // A retry that did not start (usage declined, refused) leaves the draft kept: its Notice comes back. One that started
-    // dropped the draft (same cards), so nothing stale is shown.
-    const again = (): void => this.showMergeFailure(task, back);
-    this.startMergeDraft(
-      task.title,
-      {
-        path: task.mapPath,
-        mapId: task.mapId,
-        parentId: task.parentId,
-        targetId: task.targetId,
-        sources: task.sources
-      },
-      () => {},
-      new AbortController().signal,
-      {
-        ...(task.keepTitle ? { keepTitle: true } : {}),
-        ...(task.appearance ? { appearance: task.appearance } : {}),
-        // The chat's merge keeps what it was started with: the turn's sources, the reply step and the failure line.
-        ...(task.referenceGroups?.length ? { referenceGroups: task.referenceGroups } : {}),
-        ...(task.replyStep ? { replyStep: task.replyStep } : {}),
-        ...(task.failedLine ? { failedLine: task.failedLine } : {})
-      }
-    ).then(
-      began => {
-        if (!began) again();
-      },
-      error => {
-        new Notice(this.plugin.recordFailure(t("log.merge_failed"), error));
-        again();
-      }
-    );
-  }
-  /** The draft of a failed merge, read only and copyable; nothing can be applied from it. */
-  private viewFailedMergeDraft(task: MergeTask, back: Element | null | undefined): void {
-    const draft = task.draft,
-      check = task.check;
-    if (this.closed || this.mergeDrafts.failedDraft !== task || !draft || !check) {
-      new Notice(t("ui.merge_draft_gone"));
-      return;
-    }
-    new MergeDraftModal(
-      this.app,
-      {
-        title: task.title,
-        findings: `${t("ui.merge_check_failed_0_1", task.title, String(check.missing.length + check.added.length))}\n${this.mergeFindings(check)}`,
-        text: `${draft.summary}\n\n${draft.detail}`.trim()
-      },
-      () => {
-        const earlier = back as HTMLElement | null | undefined;
-        const target = earlier?.isConnected && earlier !== earlier.ownerDocument.body ? earlier : this.contentEl;
-        target.focus();
-        this.showMergeFailure(task, back);
-      }
-    ).open();
-  }
   /** A done Notice with Undo while the write is still the newest history step (the merge pattern). */
-  private undoNotice(message: string, previous: Action | undefined): void {
+  undoNotice(message: string, previous: Action | undefined): void {
     const entry = this.history.undoEntry;
     if (entry && entry !== previous)
       backgroundResultNotice(
@@ -8218,475 +7618,15 @@ export class VisualAgentMapView extends ItemView {
     );
     this.removalRun = { notice, entries, titles, until: Date.now() + MERGE_DONE_NOTICE_MS };
   }
-  /** The merged cards as one reference group, and the map's data sources, with the key that tells whether either changed. */
-  private async mergeSourceSnapshot(
-    sources: { id: string; path: string }[],
-    signal: AbortSignal
-  ): Promise<{ group: ReferenceGroup; mapGroups: ReferenceGroup[]; content: string }> {
-    const group = await this.topicReferenceGroup(sources, "strong", { origin: false });
-    const mapGroups = await this.readMapSourceGroups(signal);
-    const content = mapGroups.length
-      ? `${documentsSnapshot(group.documents)}\n${JSON.stringify(mapGroups.map(item => item.documents))}`
-      : documentsSnapshot(group.documents);
-    return { group, mapGroups, content };
-  }
-  /** Compares the merged summary and Detail with what the sources hold (numbers, links, embeds; no invented numbers). */
-  private async checkMergeResult(task: MergeTask, result: AiResult): Promise<MergeCheckResult> {
-    const notes = await Promise.all(
-      task.sources.map(source => this.plugin.repo.readNote(source.path, this.map ?? undefined))
-    );
-    const sourceTexts = notes.flatMap(note => [note.summary, note.detail, note.newFindings]);
-    const allowedTexts = task.sources.map(source => source.path);
-    const logHeadings = this.mapStyleCached(this.plugin.settings.language)
-      .template.sections.filter(section => section.role === "log")
-      .flatMap(section => [section.name, ...section.aliases]);
-    // The preview is not part of the preserved text: a number in it that no source has drops the preview, never the merge.
-    // Ordinary counts (a bare 0 to 10) are not compared here; percentages, amounts and multiples are.
-    if (
-      result.preview &&
-      checkMergePreservation({
-        sourceTexts,
-        allowedTexts,
-        logHeadings,
-        mergedTexts: [withoutPlainCounts(result.preview)]
-      }).added.length
-    )
-      result.preview = undefined;
-    return checkMergePreservation({
-      sourceTexts,
-      sourceLinkTexts: notes.map(note => note.visualReferences),
-      allowedTexts,
-      logHeadings,
-      mergedTexts: [result.summary, result.detail],
-      mergedLinkTexts: result.visualReferences.map(reference => `${reference.imageUrl} ${reference.sourceUrl}`)
-    });
-  }
-  /** Writes the AI merge result through the write queue, which checks the snapshot and the sources again. */
-  private confirmMergeDraft(task: MergeTask, summary: string, detail: string): Promise<void> {
-    const draft = task.draft;
-    if (!draft) return Promise.reject(new Error(t("ui.merge_draft_stale")));
-    return this.plugin.mutate(() =>
-      this.mergeSelected(
-        task.title,
-        { path: task.mapPath, mapId: task.mapId, targetId: task.targetId, sources: task.sources },
-        {
-          summary,
-          detail,
-          ...(draft.preview && summary === draft.summary && detail === draft.detail ? { preview: draft.preview } : {}),
-          visualReferences: draft.visualReferences,
-          formatIssues: draft.formatIssues,
-          sourceContent: task.sourceContent,
-          supplement: task.supplementFailed ? null : (task.supplement ?? ""),
-          task
-        },
-        task.appearance
-      )
-    );
-  }
-  /**
-   * Replaces the selected sibling topics with one new topic: their Details become sections of the new Detail, their
-   * notes go to Unassigned, their subtopics move under the new topic. One history step; a failure puts everything back.
-   */
-  async mergeSelected(
-    title: string,
-    snapshot: { path: string; mapId: string; targetId?: string | null; sources: { id: string; path: string }[] },
-    content?: {
-      summary: string;
-      detail: string;
-      /** The AI's own preview for this summary and Detail (absent when the text was edited or none came). */
-      preview?: string;
-      visualReferences: AiResult["visualReferences"];
-      formatIssues: AiResult["formatIssues"];
-      sourceContent: string;
-      /** The data-source block: its text, "" for none, null when the request failed. */
-      supplement?: string | null;
-      task: MergeTask;
-    },
-    /** What the chat reply asked for the merged card (colour, markers, styles); written on top of what the sources share. */
-    asked?: TopicAppearanceChange
-  ): Promise<void> {
-    // An AI result that no longer fits fails loudly and writes nothing (the caller forgets the task); the plain merge
-    // just does nothing.
-    const stale = (): never => {
-      throw new Error(t("ui.merge_draft_stale"));
-    };
-    if (this.closed || !this.map || this.path !== snapshot.path || this.map.id !== snapshot.mapId) {
-      if (content) stale();
-      return;
-    }
-    if (content && (this.mergeDrafts.tasks.get(snapshot.path) !== content.task || content.task.state !== "applying"))
-      stale();
-    const check = this.mergeCheck(
-      snapshot.sources.map(source => source.id),
-      content?.task
-    );
-    if (!check.ok) {
-      if (content) stale();
-      new Notice(t(check.reason));
-      return;
-    }
-    if (
-      (snapshot.targetId ?? null) !== check.targetId ||
-      check.sources.some(node => snapshot.sources.find(source => source.id === node.id)?.path !== node.path)
-    ) {
-      if (content) stale();
-      new Notice(t("ui.merge_missing_note"));
-      return;
-    }
-    const fresh = await this.freshNotes();
-    if (check.sources.some(source => fresh.get(source.id)?.aiCard === true)) {
-      if (content) throw new Error(t("ui.merge_living_node_convert"));
-      new Notice(t("ui.merge_living_node_convert"));
-      return;
-    }
-    // The late-result fence of the AI merge: a topic locked while the AI ran stops the write.
-    if (
-      content &&
-      this.mergeLockReason(
-        check.sources.map(source => source.id),
-        check.targetId,
-        fresh
-      )
-    )
-      throw aiLockedError();
-    const sources = check.sources,
-      mapPath = this.path,
-      repo = this.plugin.repo,
-      before = clone(this.map),
-      language = this.plugin.settings.language;
-    // The sources must still be what the model was given (the shared AI write gate, version part). Compared here so a
-    // changed source writes nothing at all, and again inside the commit, right before its first write, so an edit made
-    // while the merge is being prepared abandons it too.
-    const sourcesUnchanged = async (): Promise<void> => {
-      if (!content) return;
-      let latest = "";
-      try {
-        latest = (await this.mergeSourceSnapshot(sources, new AbortController().signal)).content;
-      } catch {
-        /* An unreadable source is a changed source. */
-        latest = "\u0000unreadable";
-      }
-      if (aiWriteGate({ owned: true, version: { read: content.sourceContent, now: latest } }).length) stale();
-    };
-    await sourcesUnchanged();
-    const beforeWrite = content ? sourcesUnchanged : undefined;
-    if (check.targetId) return this.mergeIntoParent(title, check.sources, content, before, asked, beforeWrite);
-    let detail = "";
-    const sourceNotes: Note[] = [];
-    for (const source of sources) sourceNotes.push(await repo.readNote(source.path, before));
-    if (sourceNotes.some(note => note.aiCard === true)) throw new Error(t("ui.merge_living_node_convert"));
-    if (!content)
-      detail = mergedDetail(
-        sources.map((_, index) => ({ title: sourceNotes[index].title, detail: sourceNotes[index].detail }))
-      );
-    // The new topic keeps the colour, markers and styles all sources share (a chat's "merge and make it red" colours the
-    // sources first, as the merged card does not exist yet).
-    const appearance = sharedMergeAppearance(sourceNotes);
-    const model = content?.task.model ?? (await this.mergeModel(check.parentId)).model;
-    // The new topic keeps the type (and a hypothesis its strength) of the first source in reading order.
-    const firstNote = this.notes.get(sources[0].id),
-      firstKind = firstNote?.topicKind,
-      firstHypothesis = firstNote?.topicKind === "hypothesis" ? firstNote : undefined;
-    const mergeTemplate = content ? (await this.mapStyle(language)).template : undefined;
-    // One write with the finished content (F06-z): a crash can never leave an empty shell for startup adoption to list.
-    const created = await repo.createNote(
-      sanitizeGeneratedTitle(title),
-      model,
-      before,
-      mapPath,
-      check.parentId ? "inherited" : "workspace",
-      {
-        ...(content ? {} : { detail }),
-        ...(firstKind ? { topicKind: firstKind } : {}),
-        // A leaning on a non-hypothesis is not carried over.
-        ...(firstHypothesis?.hypothesisLeaning ? { hypothesisLeaning: firstHypothesis.hypothesisLeaning } : {}),
-        ...(firstHypothesis?.hypothesisStrength ? { hypothesisStrength: firstHypothesis.hypothesisStrength } : {}),
-        complete:
-          content && mergeTemplate
-            ? {
-                patch: {
-                  summary: content.summary,
-                  ...(content.preview ? { autoPreview: content.preview } : {}),
-                  // A new note: only an image repeated inside the merged Detail is dropped.
-                  detail: dedupeImageEmbeds(
-                    withSourceSupplement(
-                      canonicalDetail(guardInlineHtmlLinks(content.detail), noteLanguageOf(language), mergeTemplate),
-                      content.supplement,
-                      mergeTemplate,
-                      noteLanguageOf(language)
-                    )
-                  ),
-                  visualReferences: visualReferencesMarkdown(content.visualReferences, noteLanguageOf(language)),
-                  prompt: mergeGoalTask(language),
-                  sourcePaths: sources.map(source => source.path),
-                  status: "completed",
-                  ...formatIssuesPatch(content.formatIssues, language)
-                },
-                options: { detailTemplate: mergeTemplate, newVisualReferences: true }
-              }
-            : {
-                patch: { sourcePaths: sources.map(source => source.path), status: mergedStatus(detail) }
-              }
-      }
-    );
-    const parkFolder = repo.topicFolder(mapPath, "Unassigned"),
-      viewport = clone(this.map?.viewport ?? before.viewport);
-    let entry: TransactionEntry;
-    try {
-      if (appearance) await repo.writeTopicAppearance(created.path, appearance);
-      if (asked) await repo.writeTopicAppearance(created.path, asked);
-      if (mergedAiLocked(sourceNotes)) await repo.writeAiLocked(created.path, true);
-      if (this.hasBookPipeline()) await this.plugin.repo.app.vault.process(repo.file(created.path), bookMergeStampRaw);
-      // The sources may hold the title's file name until they are parked: the merged note takes it once they are.
-      const tx = this.beginMapTransaction().create(created.path, parkFolder, before.id, sanitizeGeneratedTitle(title));
-      for (const source of sources) tx.park(source.path, parkFolder, before.id, "unassigned");
-      entry = await tx
-        .editMap(mapPath, (map, resolve) => {
-          // Map.md on disk may hold an older viewport: the edit starts from the one on screen.
-          map.viewport = clone(viewport);
-          const ids = new Set(sources.map(source => source.id)),
-            first = map.nodes.find(item => item.id === sources[0].id);
-          if (!first || sources.some(source => !map.nodes.some(item => item.id === source.id)))
-            throw new Error(t("ui.merge_missing_note"));
-          const merged: MapNode = {
-              ...created,
-              path: resolve(created.path),
-              parentId: check.parentId,
-              x: first.x,
-              y: first.y,
-              collapsed: false
-            },
-            adopted = new Set<string>();
-          for (const item of map.nodes)
-            if (item.parentId !== null && ids.has(item.parentId)) {
-              item.parentId = merged.id;
-              adopted.add(item.id);
-              for (const id of descendants(map.nodes, item.id)) adopted.add(id);
-            }
-          map.nodes = map.nodes.flatMap(item => (item.id === first.id ? [merged] : ids.has(item.id) ? [] : [item]));
-          this.takeRetargetDrops(retargetRelationsToTopic(map, ids, merged.id));
-          if (adopted.size) this.arrangeBranch(map, merged.id, adopted, undefined);
-        })
-        .commit({ label: t("ui.merge_topics_history"), ...(beforeWrite ? { beforeWrite } : {}) });
-    } catch (error) {
-      this.render();
-      // The new note is created outside the transaction: park it (never delete it) and rebuild.
-      try {
-        if (this.app.vault.getAbstractFileByPath(created.path)) {
-          const parked = await repo.moveUnique(created.path, parkFolder);
-          await repo.setLifecycle(parked, before.id, "", "unassigned");
-          await this.plugin.rebuildDerivedData();
-        }
-      } catch (parkError) {
-        const earlier: unknown[] = isTransactionError(error, "rollback-failed")
-          ? ((error as Partial<AggregateError>).errors ?? [error])
-          : [error];
-        throw Object.assign(new AggregateError([...earlier, parkError], t("error.merge_rollback_failed")), {
-          kind: "rollback-failed" as const
-        });
-      }
-      throw this.mergeError(error);
-    }
-    // Parking the sources rewrote the links to them in the merged text: the program's fingerprint is taken again from the text as
-    // committed, at the note's path now (it may have taken the title's file name). Undo parks the note and never compares its text.
-    if (this.hasBookPipeline())
-      try {
-        const path = (await repo.readMap(mapPath)).nodes.find(item => item.id === created.id)?.path;
-        if (path) await this.plugin.repo.app.vault.process(repo.file(path), bookMergeStampRaw);
-      } catch {
-        // the merge itself is done; without the new fingerprint the chapter only counts as hand-edited
-      }
-    if (content) this.mergeDrafts.forget(mapPath, content.task);
-    const mergeStep = this.mergeEntry(entry);
-    this.history.push(mergeStep);
-    this.selection.afterMerge(created.id);
-    // A merge by hand has no result notice of its own (the AI merge shows one): say it is done and offer the undo.
-    if (!content)
-      backgroundResultNotice(
-        t("ui.merge_done_0", sanitizeGeneratedTitle(title)),
-        {
-          label: t("ui.undo"),
-          open: () => {
-            if (this.history.undoEntry === mergeStep && !this.closed) this.enqueue(() => this.travel(false));
-          }
-        },
-        MERGE_DONE_NOTICE_MS
-      );
-    await this.finishMerge(created.id);
-  }
-  /**
-   * Merge into a parent topic (`sources[0]`): the parent keeps its card, id, path, place and other properties; its
-   * Summary and Detail become the merged content (its own content is a source too), the selected subtopics go to
-   * Unassigned and their subtopics move under the parent. One history step; a failure puts everything back, including
-   * the parent's exact text.
-   */
-  private async mergeIntoParent(
-    title: string,
-    sources: MapNode[],
-    content:
-      | {
-          summary: string;
-          detail: string;
-          preview?: string;
-          visualReferences: AiResult["visualReferences"];
-          formatIssues: AiResult["formatIssues"];
-          supplement?: string | null;
-          task: MergeTask;
-        }
-      | undefined,
-    before: MapDocument,
-    asked?: TopicAppearanceChange,
-    /** The AI merge's last look at its sources, inside the commit (see mergeSelected). */
-    beforeWrite?: () => Promise<void>
-  ): Promise<void> {
-    const [target, ...children] = sources,
-      mapPath = this.path,
-      repo = this.plugin.repo,
-      language = this.plugin.settings.language,
-      detailTemplate = (await this.mapStyle(language)).template;
-    const sourceNotes: Note[] = [];
-    for (const source of sources) sourceNotes.push(await repo.readNote(source.path, before));
-    if (sourceNotes.some(note => note.aiCard === true)) throw new Error(t("ui.merge_living_node_convert"));
-    const name = title.trim(),
-      sourcePaths = [...new Set([...sourceNotes[0].sourcePaths, ...children.map(child => child.path)])];
-    let patch: NotePatch;
-    if (content) {
-      const references = visualReferencesMarkdown(content.visualReferences, noteLanguageOf(language));
-      patch = {
-        summary: content.summary,
-        ...(content.preview ? { autoPreview: content.preview } : {}),
-        // The merge rewrites the target's Detail in full: only an image repeated inside the new Detail is dropped.
-        detail: dedupeImageEmbeds(
-          withSourceSupplement(
-            canonicalDetail(guardInlineHtmlLinks(content.detail), noteLanguageOf(language), detailTemplate),
-            content.supplement,
-            detailTemplate,
-            noteLanguageOf(language)
-          )
-        ),
-        status: "completed",
-        sourcePaths,
-        ...(references.trim() ? { visualReferences: references } : {}),
-        ...formatIssuesPatch(content.formatIssues, language)
-      };
-    } else {
-      const detail = mergedDetail(sourceNotes.map(note => ({ title: note.title, detail: note.detail })));
-      patch = { detail, status: mergedStatus(detail), sourcePaths };
-    }
-    if (name && name !== sourceNotes[0].title) patch.title = name;
-    const book = this.hasBookPipeline();
-    const parkFolder = repo.topicFolder(mapPath, "Unassigned"),
-      viewport = clone(this.map?.viewport ?? before.viewport);
-    let entry: TransactionEntry;
-    try {
-      const tx = this.beginMapTransaction().rewriteNote(
-        target.path,
-        async (path, _attachment, scoped) => {
-          await scoped.updateNote(path, patch, { detailTemplate, newVisualReferences: true });
-          if (book) await scoped.app.vault.process(scoped.file(path), bookMergeStampRaw);
-          if (mergedAiLocked(sourceNotes)) await scoped.writeAiLocked(path, true);
-          if (asked) await scoped.writeTopicAppearance(path, asked);
-        },
-        // Parking the children rewrites the links to them in the merged text: the program's fingerprint is taken again from the
-        // text as committed (before the step records it, so undo still recognises it; redo does it again).
-        book
-          ? async (path, scoped) => {
-              await scoped.app.vault.process(scoped.file(path), bookMergeStampRaw);
-            }
-          : undefined
-      );
-      for (const child of children) tx.park(child.path, parkFolder, before.id, "unassigned");
-      entry = await tx
-        .editMap(mapPath, map => {
-          // Map.md on disk may hold an older viewport: the edit starts from the one on screen.
-          map.viewport = clone(viewport);
-          const ids = new Set(children.map(child => child.id));
-          if (
-            !map.nodes.some(item => item.id === target.id) ||
-            children.some(child => !map.nodes.some(item => item.id === child.id))
-          )
-            throw new Error(t("ui.merge_missing_note"));
-          const adopted = new Set<string>();
-          for (const item of map.nodes)
-            if (item.parentId !== null && ids.has(item.parentId)) {
-              item.parentId = target.id;
-              adopted.add(item.id);
-              for (const id of descendants(map.nodes, item.id)) adopted.add(id);
-            }
-          map.nodes = map.nodes.filter(item => !ids.has(item.id));
-          this.takeRetargetDrops(retargetRelationsToTopic(map, ids, target.id));
-          if (adopted.size) this.arrangeBranch(map, target.id, adopted, undefined);
-        })
-        .commit({ label: t("ui.merge_topics_history"), ...(beforeWrite ? { beforeWrite } : {}) });
-    } catch (error) {
-      this.render();
-      throw this.mergeError(error);
-    }
-    if (content) this.mergeDrafts.forget(mapPath, content.task);
-    const mergeStep = this.mergeEntry(entry);
-    this.history.push(mergeStep);
-    this.selection.afterMerge(target.id);
-    // Same as the plain merge: a merge by hand says it is done and offers the undo.
-    if (!content)
-      backgroundResultNotice(
-        t("ui.merge_done_0", sanitizeGeneratedTitle(name || sourceNotes[0].title)),
-        {
-          label: t("ui.undo"),
-          open: () => {
-            if (this.history.undoEntry === mergeStep && !this.closed) this.enqueue(() => this.travel(false));
-          }
-        },
-        MERGE_DONE_NOTICE_MS
-      );
-    await this.finishMerge(target.id);
-  }
   /** Keeps what a merge's relation retargeting dropped, for the notice that follows the save. */
-  private takeRetargetDrops(result: { droppedCycles: number; droppedSamePair: number }): void {
+  takeRetargetDrops(result: { droppedCycles: number; droppedSamePair: number }): void {
     this.lastDroppedCycles = result.droppedCycles;
     this.lastDroppedSamePair = result.droppedSamePair;
   }
   /** Tells the user how many links the last merge removed: duplicates of a pair, and links that would have formed a cycle (both sentences when both happened). */
-  private noticeDroppedCycles(): void {
+  noticeDroppedCycles(): void {
     if (this.lastDroppedSamePair > 0) new Notice(t("ui.merge_dropped_same_pair_0", String(this.lastDroppedSamePair)));
     if (this.lastDroppedCycles > 0) new Notice(t("ui.merge_dropped_cycles_0", String(this.lastDroppedCycles)));
-  }
-  /** The merge is saved and in history; a failing reload must not look like the merge failed. */
-  private async finishMerge(id: string): Promise<void> {
-    this.noticeDroppedCycles();
-    try {
-      await this.hydrate();
-      this.render();
-      const merged = this.map?.nodes.find(item => item.id === id);
-      if (merged) this.focusNode(merged);
-    } catch {
-      this.render();
-      new Notice(t("ui.merge_saved_refresh_failed"));
-    }
-  }
-  /** What the user is told when the transaction refuses or cannot restore; other errors pass through unchanged. */
-  private mergeError(error: unknown): unknown {
-    if (isTransactionError(error, "guard"))
-      return Object.assign(new Error(t("ui.merge_target_changed")), { kind: "guard" as const });
-    if (isTransactionError(error, "rollback-failed"))
-      return Object.assign(
-        new AggregateError((error as Partial<AggregateError>).errors ?? [error], t("error.merge_rollback_failed")),
-        { kind: "rollback-failed" as const }
-      );
-    return error;
-  }
-  /** One history step for a merge: the commit's entry, plus the selection clean-up and the merge's own error messages. */
-  private mergeEntry(entry: TransactionEntry): TransactionEntry {
-    const travel =
-      (work: (scope?: Repository) => Promise<void>) =>
-      async (scope?: Repository): Promise<void> => {
-        try {
-          await work(scope);
-        } catch (error) {
-          throw this.mergeError(error);
-        }
-        this.selection.pruneSelectedOnly(new Set((this.map?.nodes ?? []).map(item => item.id)));
-      };
-    return { ...entry, undo: travel(entry.undo), redo: travel(entry.redo) };
   }
   private selectedRoots(): MapNode[] {
     if (!this.map) return [];
@@ -8700,7 +7640,7 @@ export class VisualAgentMapView extends ItemView {
     );
   }
   private confirmRemoveSelected(): void {
-    if (!this.mergeUnlocked(this.selectedRoots().flatMap(root => this.branchIds(root.id)))) return;
+    if (!this.synthesisCtl.mergeUnlocked(this.selectedRoots().flatMap(root => this.branchIds(root.id)))) return;
     new ChoiceModal(
       this.app,
       t("ui.remove_selected_topics"),
@@ -8719,7 +7659,7 @@ export class VisualAgentMapView extends ItemView {
       this.confirmRemoveNode(node);
       return;
     }
-    if (!this.mergeUnlocked([node.id])) return;
+    if (!this.synthesisCtl.mergeUnlocked([node.id])) return;
     const title = this.notes.get(node.id)?.title ?? node.path;
     // Focus moves to the next sibling, else the previous one, else the parent, so the keyboard user stays in the tree.
     const siblings = map.nodes.filter(item => (item.parentId ?? null) === (node.parentId ?? null));
@@ -8742,7 +7682,7 @@ export class VisualAgentMapView extends ItemView {
     hooks: { run?: (work: () => Promise<void>) => void; dismissed?: () => void } = {}
   ): void {
     // Refused at the door: the dialog does not open for a card that is merging (or has merging cards in its branch).
-    if (!this.mergeUnlocked(this.branchIds(node.id))) {
+    if (!this.synthesisCtl.mergeUnlocked(this.branchIds(node.id))) {
       hooks.dismissed?.();
       return;
     }
@@ -8967,7 +7907,7 @@ export class VisualAgentMapView extends ItemView {
   private async moveKnowledgeRefBy(id: string, dx: number, dy: number): Promise<void> {
     const map = this.map;
     const ref = map ? readKnowledgeRefs(map).find(item => item.id === id) : undefined;
-    if (!map || !ref || !this.canEditKnowledgeRefs() || !this.mergeUnlocked([ref.parentId])) return;
+    if (!map || !ref || !this.canEditKnowledgeRefs() || !this.synthesisCtl.mergeUnlocked([ref.parentId])) return;
     await this.mapChange(change => {
       const current = readKnowledgeRefs(change).find(item => item.id === id);
       if (current) moveKnowledgeRef(change, id, current.x + dx, current.y + dy);
@@ -8982,7 +7922,7 @@ export class VisualAgentMapView extends ItemView {
   private async removeKnowledgeRefById(id: string): Promise<void> {
     const map = this.map;
     const ref = map ? readKnowledgeRefs(map).find(item => item.id === id) : undefined;
-    if (!map || !ref || !this.canEditKnowledgeRefs() || !this.mergeUnlocked([ref.parentId])) return;
+    if (!map || !ref || !this.canEditKnowledgeRefs() || !this.synthesisCtl.mergeUnlocked([ref.parentId])) return;
     const paths = this.knownRefPaths();
     await this.mapChange(change => {
       if (removeKnowledgeRef(change, id)) refreshPathHints(change, paths);
@@ -9032,7 +7972,7 @@ export class VisualAgentMapView extends ItemView {
       return;
     }
     if (!this.canEditKnowledgeRefs()) return;
-    if (!this.mergeUnlocked([parentId])) return;
+    if (!this.synthesisCtl.mergeUnlocked([parentId])) return;
     const check = checkAddKnowledgeRef(map, { mapId: target.mapId, nodeId: target.nodeId, parentId });
     if (check === "self") {
       new Notice(t("ui.knowledge_ref_self"));
@@ -10220,7 +9160,7 @@ export class VisualAgentMapView extends ItemView {
       map.argumentMap === undefined &&
       // A reply being staged changes the map in memory and its flush compares Map.md with its start: no picture write goes in between.
       !this.chatMapBatch?.on &&
-      !this.bookLock().structure &&
+      !this.bookCtl.bookLock().structure &&
       isManagedMapPath(this.plugin.settings, this.path)
     );
   }
@@ -10380,7 +9320,7 @@ export class VisualAgentMapView extends ItemView {
   }
   /** A new text block changes the map's structure: refused while a picture-book run locks it (decision #35); existing blocks stay editable. */
   textAddLocked(): boolean {
-    return this.bookLock().structure;
+    return this.bookCtl.bookLock().structure;
   }
   private canAddText(): boolean {
     return this.canEditText() && !this.textAddLocked();
@@ -11090,7 +10030,7 @@ export class VisualAgentMapView extends ItemView {
     if (!title) return;
     // The topics after the block become the new card's children: none of them may be a card that is mid-merge.
     const followerIds = this.map.nodes.filter(node => node.afterTextId === id).map(node => node.id);
-    if (followerIds.length && !this.mergeUnlocked(followerIds)) return;
+    if (followerIds.length && !this.synthesisCtl.mergeUnlocked(followerIds)) return;
     const historyMark = this.history.mark();
     try {
       const before = new Set(this.map.nodes.map(node => node.id));
@@ -11201,7 +10141,7 @@ export class VisualAgentMapView extends ItemView {
     });
   }
   /** Rects of the drawn cards that are not in `members`: a frame keeps its padding off them (ticket 31). */
-  private otherCardRects(members: readonly string[]): { x: number; y: number; w: number; h: number }[] {
+  otherCardRects(members: readonly string[]): { x: number; y: number; w: number; h: number }[] {
     const own = new Set(members);
     const rects: { x: number; y: number; w: number; h: number }[] = [];
     for (const [id, card] of this.cardEls) {
@@ -11299,7 +10239,7 @@ export class VisualAgentMapView extends ItemView {
     return !!this.map && !this.notesLoading() && !this.presentation;
   }
   /** The rectangles of the cards drawn for a run of siblings and everything shown under them; null when none is drawn (folded away). */
-  private summaryGeometry(parentId: string, range: readonly string[], text?: string): BracketResult | null {
+  summaryGeometry(parentId: string, range: readonly string[], text?: string): BracketResult | null {
     if (!this.map || !range.length) return null;
     const nodes = this.map.nodes,
       children = new Map<string, string[]>();
@@ -12272,7 +11212,7 @@ export class VisualAgentMapView extends ItemView {
       let queued = false;
       this.whenEditing(() => {
         const live = this.mapNodeById(id);
-        if (!live || !this.mergeUnlocked(branch ? this.branchIds(id) : [id])) return;
+        if (!live || !this.synthesisCtl.mergeUnlocked(branch ? this.branchIds(id) : [id])) return;
         queued = true;
         this.enqueue(async () => {
           await change(live);
@@ -12338,7 +11278,7 @@ export class VisualAgentMapView extends ItemView {
   private paintCardEdgeEntries(card: HTMLElement, node: MapNode): void {
     if (
       !this.cardTextEditable() ||
-      this.bookLock().structure ||
+      this.bookCtl.bookLock().structure ||
       !this.plugin.settings ||
       !isManagedMapPath(this.plugin.settings, this.path)
     )
@@ -12352,7 +11292,7 @@ export class VisualAgentMapView extends ItemView {
       }
     ];
     // The AI card entry opens the usual setup popover; the card is made only when it is saved (V3.3 A7).
-    if (!aiCardsHidden() && !this.bookLock().ai)
+    if (!aiCardsHidden() && !this.bookCtl.bookLock().ai)
       entries.push({
         kind: "ai",
         label: t("ui.card_edge_ai"),
@@ -12458,383 +11398,6 @@ export class VisualAgentMapView extends ItemView {
       // The other topic types fill its submenu (or this menu, where submenus are not drawn); choosing one adds the topic.
       if (action.id === "add-other" && availability.ok) action.run(ctx, { menu: sub ?? menu });
     }
-  }
-  /** "Picture book ▸": rewrite this chapter and the chapter role, only for a card that is a chapter of this map's book. */
-  private addBookMenu(menu: Menu, node: MapNode): void {
-    const why = this.bookRerunWhy(node);
-    const choices = this.bookRoleChoices(node);
-    if (why === undefined && !choices) return;
-    menu.addSeparator();
-    let sub: Menu | undefined;
-    menu.addItem(item => {
-      item.setTitle(t("ui.book_card_menu")).setIcon("book-open");
-      sub = (item as unknown as { setSubmenu?: () => Menu }).setSubmenu?.();
-      if (sub) keepSubmenuBeside(sub, menu);
-    });
-    const target = sub ?? menu;
-    this.addBookRerunMenuItem(target, node, why, menu);
-    this.addBookPagesMenuItem(target, node, menu);
-    this.addBookRoleMenuItem(target, node, choices);
-  }
-  /** The book root's chapter pages (chapters that have sections), or undefined when this card is not the root of a usable book at gate 2 or done. */
-  private bookPagesOf(node: MapNode): { id: string; number: number; path: string }[] | undefined {
-    const path = this.path;
-    const map = this.map;
-    const root = map?.nodes.find(item => !item.parentId);
-    if (!path || !map || !root || node.id !== root.id || !this.hasBookPipeline()) return undefined;
-    const read = readBookPipeline(map);
-    if (read.kind !== "usable") return undefined;
-    const phase = this.plugin.getBookPipelineProgress(path)?.phase ?? read.data.phase;
-    if (phase !== "gate2" && phase !== "done") return undefined;
-    const structure = this.bookStructureOf(effectiveOrder(read.data));
-    if (!structure) return undefined;
-    const found = chapterPagesOf(structure).flatMap(page => {
-      const card = map.nodes.find(item => item.id === page.id);
-      return card ? [{ ...page, path: card.path }] : [];
-    });
-    return found.length ? found : undefined;
-  }
-  /** Closes the whole menu, then runs the action: a bar that takes the keyboard while the menu is still open loses it back to the card when the menu hides. */
-  private afterBookMenuClosed(root: Menu | undefined, action: () => void): void {
-    root?.hide();
-    window.setTimeout(action, 0);
-  }
-  /** "Rewrite chapter pages (keep sections)": only on the root card; greyed with the reason while the book or another rerun is busy. */
-  private addBookPagesMenuItem(menu: Menu, node: MapNode, root?: Menu): void {
-    const pages = this.bookPagesOf(node);
-    const path = this.path;
-    if (!pages || !path) return;
-    const progress = this.plugin.getBookPipelineProgress(path);
-    const reason = bookRerunMenuReason({
-      nodeId: node.id,
-      rerunNodeId: progress?.rerun?.nodeId,
-      active: !!progress?.active || !!this.bookPagesRun,
-      busyCards: progress?.busyCards ?? [],
-      blocked: this.bookPipelineBlocked()
-    });
-    const why =
-      reason === "ok"
-        ? ""
-        : reason === "running"
-          ? t("ui.book_pages_why_running")
-          : reason === "blocked"
-            ? t("ui.book_card_menu_why_blocked")
-            : t("ui.book_card_menu_why_other");
-    menu.addSeparator();
-    menu.addItem(item =>
-      item
-        .setTitle(t("ui.book_pages_menu"))
-        .setIcon("refresh-cw")
-        .setDisabled(why !== "")
-        .onClick(() => this.afterBookMenuClosed(root, () => this.askBookPages(node)))
-    );
-    menu.addItem(item => {
-      item.setTitle(why || t("ui.book_pages_menu_sub", pages.length));
-      const dom = (item as unknown as { dom?: HTMLElement }).dom;
-      dom?.addClass("vam-book-menu-note");
-      dom?.setAttr("aria-disabled", "true");
-    });
-    menu.addSeparator();
-  }
-  /** The confirmation of "rewrite chapter pages only", bound to the text of each page it counted (a changed page voids it). */
-  private bookPagesAsk: {
-    path: string;
-    rewrite: { id: string; fp: string; number: number }[];
-    skipped: number[];
-    calls: number;
-  } | null = null;
-  /** In memory only: a chapter-pages rewrite is running (page index of the total); the bar shows it with Stop. */
-  private bookPagesRun: { path: string; index: number; total: number } | null = null;
-  private askBookPages(node: MapNode): void {
-    const path = this.path;
-    const pages = this.bookPagesOf(node);
-    if (!path || !pages) return;
-    void this.bookEntry(async () => {
-      const read = await Promise.all(
-        pages.map(async page => {
-          const file = this.app.vault.getAbstractFileByPath(page.path);
-          const raw = file instanceof TFile ? await this.app.vault.read(file).catch(() => null) : null;
-          return { ...page, raw };
-        })
-      );
-      // A page that cannot be read is left out (it is not rewritten blind).
-      const readable = read.flatMap(page => (page.raw === null ? [] : [{ ...page, raw: page.raw }]));
-      const plan = chapterPagesPlan(readable, raw => mayRewriteRaw(raw, { rerun: true }));
-      this.bookPagesAsk = {
-        path,
-        rewrite: plan.rewrite.map(page => ({ id: page.id, fp: integrityFpRaw(page.raw), number: page.number })),
-        skipped: plan.skipped.map(page => page.number),
-        calls: plan.calls
-      };
-      this.bookBarFocus = "pages-go";
-    });
-  }
-  private bookPagesLabels(numbers: readonly number[]): string {
-    return numbers.map(number => t("ui.book_pages_label", number)).join(t("ui.book_pages_sep"));
-  }
-  /** The bar's pieces for this feature: the question (or the running line). An ask of another map is dropped. */
-  private bookPagesBar(path: string): Pick<BookBarActions, "pagesAsk" | "pagesRun"> {
-    const run = this.bookPagesRun;
-    if (run && run.path === path)
-      return {
-        pagesRun: {
-          text: t("ui.book_pages_progress", run.index, run.total),
-          stop: () => void this.bookEntry(() => this.plugin.stopBookPipeline(path, { saved: true }))
-        }
-      };
-    const ask = this.bookPagesAsk;
-    if (!ask) return {};
-    if (ask.path !== path) {
-      this.bookPagesAsk = null;
-      return {};
-    }
-    const close = (): void => {
-      this.bookPagesAsk = null;
-      if (!this.closed) this.render();
-    };
-    const skipText = ask.skipped.length ? t("ui.book_pages_ask_skip", this.bookPagesLabels(ask.skipped)) : "";
-    if (!ask.rewrite.length)
-      return { pagesAsk: { text: t("ui.book_pages_none"), none: true, cancel: close, confirm: close, focus: true } };
-    const numbers = ask.rewrite.map(page => page.number);
-    return {
-      pagesAsk: {
-        text:
-          t("ui.book_pages_ask", ask.rewrite.length, this.bookPagesLabels(numbers), ask.calls) +
-          (skipText ? " " + skipText : ""),
-        none: false,
-        cancel: close,
-        confirm: () => {
-          this.bookPagesAsk = null;
-          this.runBookPages(path, ask.rewrite, ask.skipped);
-        },
-        focus: this.bookBarFocus === "pages-go"
-      }
-    };
-  }
-  /** Rewrites the chapter pages one by one (each page: the usual rerun with backup, then its read-through); a page whose text changed since the question is dropped. */
-  private runBookPages(path: string, rewrite: readonly { id: string; fp: string }[], skipped: readonly number[]): void {
-    void this.bookEntry(async () => {
-      const ids: string[] = [];
-      for (const page of rewrite) {
-        const node = this.map?.nodes.find(item => item.id === page.id);
-        const file = node ? this.app.vault.getAbstractFileByPath(node.path) : null;
-        const raw = file instanceof TFile ? await this.app.vault.read(file).catch(() => null) : null;
-        // The text changed since the question: it expires, nothing is rewritten.
-        if (raw === null || integrityFpRaw(raw) !== page.fp) {
-          new Notice(t("ui.book_pages_changed"));
-          return;
-        }
-        ids.push(page.id);
-      }
-      const current = this.bookReviewSession();
-      this.bookPagesRun = { path, index: 1, total: ids.length };
-      this.render();
-      try {
-        const result = await this.plugin.rewriteBookChapterPages(path, ids, index => {
-          if (this.bookPagesRun) this.bookPagesRun.index = index;
-          if (!this.closed) this.render();
-        });
-        const skipText = skipped.length ? t("ui.book_pages_done_skip", this.bookPagesLabels(skipped)) : "";
-        new Notice(
-          result.stopped ? t("ui.book_pages_stopped", result.done) : t("ui.book_pages_done", result.done) + skipText
-        );
-      } finally {
-        this.bookPagesRun = null;
-        if (current()) {
-          for (const id of ids) await this.rereadBookCard(id);
-        }
-      }
-    });
-  }
-  /** Why this card's "rerun this card" (menu item and card button) cannot be used now: "" when it can; undefined when the map offers no rerun. */
-  private bookRerunWhy(node: MapNode, gate2Only = false): string | undefined {
-    const path = this.path;
-    if (!this.map || !path || !this.hasBookPipeline()) return undefined;
-    const read = readBookPipeline(this.map);
-    if (read.kind !== "usable") return undefined;
-    // A card the owner added later is not in the book's order; the rerun would only fail with "missing".
-    if (!effectiveOrder(read.data).includes(node.id)) return undefined;
-    const progress = this.plugin.getBookPipelineProgress(path);
-    const phase = progress?.phase ?? read.data.phase;
-    // The card button is only for gate 2: once the owner accepted the book it goes away (the right-click item stays).
-    // A book stopped in the writing phase (not a map pause) may also rerun one chapter.
-    const stoppedWriting =
-      phase === "writing" && !progress?.active && read.data.status === "stopped" && read.data.pauseReason !== "map";
-    if (gate2Only ? phase !== "gate2" : phase !== "gate2" && phase !== "done" && !stoppedWriting) return undefined;
-    // Why it cannot be used right now, in words (it was a grey line with no reason).
-    const reason = bookRerunMenuReason({
-      nodeId: node.id,
-      rerunNodeId: progress?.rerun?.nodeId,
-      active: !!progress?.active || !!this.bookPagesRun,
-      busyCards: progress?.busyCards ?? [],
-      blocked: this.bookPipelineBlocked()
-    });
-    return reason === "this"
-      ? t("ui.book_card_menu_why_this")
-      : reason === "other"
-        ? t("ui.book_card_menu_why_other")
-        : reason === "running"
-          ? t("ui.book_card_menu_why_running")
-          : reason === "blocked"
-            ? t("ui.book_card_menu_why_blocked")
-            : "";
-  }
-  /**
-   * The "rerun this chapter" button in a chapter's note: the same rerun (and hand-edit question) as the card entry.
-   * null: this map has no such chapter; "": the rerun started; otherwise the plain reason it cannot run now.
-   */
-  rerunBookChapterFromNote(notePath: string): string | null {
-    const node = this.map?.nodes.find(item => item.path === notePath);
-    if (!node) return null;
-    const why = this.bookRerunWhy(node);
-    if (why !== "") return why || t("ui.book_note_attention_cannot_now");
-    this.runBookCardRerun(node);
-    return "";
-  }
-  /** The rerun both entries share. The same "same result" mark as the panel's button: the old one goes first, a new one only if nothing changed. */
-  private runBookCardRerun(node: MapNode): void {
-    const path = this.path;
-    if (!path) return;
-    void this.bookEntry(async () => {
-      // A chapter the reader's hand has been on is not overwritten without a question (decision G): the bar asks once, bound to this text.
-      const file = this.app.vault.getAbstractFileByPath(node.path);
-      const raw = file instanceof TFile ? await this.app.vault.read(file).catch(() => null) : null;
-      if (raw !== null) {
-        // A kept text the program wrote itself ("accept as it is") holds no edits: the rerun is the reader's ask, no question.
-        if (!mayRewriteRaw(raw, { rerun: true })) {
-          this.bookRerunAsk = { path, nodeId: node.id, fp: integrityFpRaw(raw) };
-          this.bookBarFocus = "rerun-go";
-          return;
-        }
-      }
-      await this.runBookCardRerunNow(path, node.id);
-    });
-  }
-  private async runBookCardRerunNow(
-    path: string,
-    nodeId: string,
-    overwrite?: { operation: string; fingerprint: string }
-  ): Promise<void> {
-    const current = this.bookReviewSession();
-    try {
-      await runTrackedRerun(this.bookReview, nodeId, () =>
-        this.plugin.rerunBookCard(path, nodeId, overwrite ? { overwrite } : {})
-      );
-    } finally {
-      if (current()) {
-        await this.rereadBookCard(nodeId);
-        if (current()) this.render();
-      }
-    }
-  }
-  /** The chapter whose card rerun is waiting for "overwrite your edits?"; bound to the text (integrity fingerprint) it asked about. */
-  private bookRerunAsk: { path: string; nodeId: string; fp: string } | null = null;
-  /** The bar's question for it; an ask whose text has changed (or whose map is not this one) is dropped, never answered. */
-  private bookRerunAskFor(path: string): BookBarActions["rerunAsk"] {
-    const ask = this.bookRerunAsk;
-    if (!ask) return undefined;
-    const note = this.notes.get(ask.nodeId);
-    if (ask.path !== path || (note && integrityFp(note.detail) !== ask.fp)) {
-      this.bookRerunAsk = null;
-      return undefined;
-    }
-    return {
-      cancel: () => {
-        this.bookRerunAsk = null;
-        this.bookBarFocus = "rerun-opener";
-        if (!this.closed) this.render();
-      },
-      confirm: () => {
-        this.bookRerunAsk = null;
-        void this.bookEntry(async () => {
-          const node = this.map?.nodes.find(item => item.id === ask.nodeId);
-          const file = node ? this.app.vault.getAbstractFileByPath(node.path) : null;
-          const raw = file instanceof TFile ? await this.app.vault.read(file).catch(() => null) : null;
-          // The text changed since the question: it expires, nothing is rewritten.
-          if (raw === null || integrityFpRaw(raw) !== ask.fp) return;
-          await this.runBookCardRerunNow(path, ask.nodeId, { operation: crypto.randomUUID(), fingerprint: ask.fp });
-        });
-      },
-      ...(this.bookBarFocus === "rerun-go" ? { focus: "go" as const } : {})
-    };
-  }
-  /** "Rewrite this chapter" (plan, write, proof): only on a map with `bookPipeline` at gate 1, gate 2 or done. */
-  private addBookRerunMenuItem(menu: Menu, node: MapNode, why = this.bookRerunWhy(node), root?: Menu): void {
-    if (why === undefined) return;
-    menu.addItem(item =>
-      item
-        .setTitle(t("ui.book_card_menu_rerun"))
-        .setIcon("refresh-cw")
-        .setDisabled(why !== "")
-        .onClick(() => this.afterBookMenuClosed(root, () => this.runBookCardRerun(node)))
-    );
-    // The second line is a note, not a command: the reason when the item is unavailable, else what the rerun does.
-    menu.addItem(item => {
-      item.setTitle(why || t("ui.book_card_menu_rerun_sub"));
-      const dom = (item as unknown as { dom?: HTMLElement }).dom;
-      dom?.addClass("vam-book-menu-note");
-      dom?.setAttr("aria-disabled", "true");
-    });
-  }
-  /** The role choices of a chapter card's menu, or undefined when the card is not a chapter of a usable book. */
-  bookRoleChoices(node: MapNode): { choice: BookRole | "ai"; label: string; checked: boolean }[] | undefined {
-    const map = this.map;
-    if (!map || !this.hasBookPipeline()) return undefined;
-    const read = readBookPipeline(map);
-    if (read.kind !== "usable" || !effectiveOrder(read.data).includes(node.id)) return undefined;
-    const note = this.notes.get(node.id);
-    // The owner's when recorded, or a hand edit of older data (book-role differs from the pipeline's record).
-    const owner =
-      note?.bookRoleBy === "owner" || (!!note?.pipelineRole && !!note.bookRole && note.bookRole !== note.pipelineRole);
-    const labels: Record<BookRole, string> = {
-      body: t("ui.book_role_body"),
-      intro: t("ui.book_role_intro"),
-      gallery: t("ui.book_role_gallery"),
-      closing: t("ui.book_role_closing")
-    };
-    return [
-      ...(["body", "intro", "gallery", "closing"] as const satisfies readonly BookRole[]).map(role => ({
-        choice: role,
-        label: labels[role],
-        checked: owner && note?.bookRole === role
-      })),
-      { choice: "ai" as const, label: t("ui.book_role_ai"), checked: !owner }
-    ];
-  }
-  /** "Picture book: chapter role": a submenu where the menu has one, else a heading and the same items (all reachable by keyboard). */
-  private addBookRoleMenuItem(menu: Menu, node: MapNode, choices = this.bookRoleChoices(node)): void {
-    if (!choices) return;
-    const fill = (target: Menu): void => {
-      for (const { choice, label, checked } of choices)
-        target.addItem(item => {
-          item.setTitle(label).onClick(() => void this.chooseBookRole(node, choice));
-          (item as unknown as { setChecked?: (value: boolean) => void }).setChecked?.(checked);
-        });
-    };
-    let sub: Menu | undefined;
-    menu.addItem(item => {
-      item.setTitle(t("ui.book_role_menu")).setIcon("book-open");
-      sub = (item as unknown as { setSubmenu?: () => Menu }).setSubmenu?.();
-      if (sub) keepSubmenuBeside(sub, menu);
-    });
-    if (sub) fill(sub);
-    else fill(menu);
-  }
-  /** Writes the choice (works with no run; a running book takes it from its next load, which the notice says). */
-  private async chooseBookRole(node: MapNode, choice: BookRole | "ai"): Promise<void> {
-    const path = this.path;
-    try {
-      const outcome = await this.plugin.repo.writeBookRoleChoice(node.path, choice);
-      if (outcome === "discarded") throw new Error("discarded");
-      const running = !!path && !!this.plugin.getBookPipelineProgress(path)?.active;
-      const first =
-        choice === "ai" ? t("ui.book_role_ai_set") : t("ui.book_role_set_0", t(`ui.book_role_${choice}` as const));
-      new Notice(running ? `${first}\n${t("ui.book_role_running_suffix")}` : first);
-    } catch {
-      new Notice(t("ui.book_role_failed"));
-    }
-    await this.rereadBookCard(node.id);
-    if (!this.closed) this.render();
   }
   /** Opens the topic note in a new main-area tab (the details sidebar is the other way to read it). */
   private openNoteInTab(node: MapNode): void {
@@ -13176,7 +11739,7 @@ export class VisualAgentMapView extends ItemView {
       const branchIds = new Set([root.id, ...descendants(before.nodes, root.id)]);
       for (const id of branchIds) ids.add(id);
     }
-    if (!this.mergeUnlocked(ids)) return;
+    if (!this.synthesisCtl.mergeUnlocked(ids)) return;
     const consumers = await livingRemovalConsumers(this.app, this.plugin.repo, before, ids);
     const removed = before.nodes.filter(node => ids.has(node.id)),
       parkFolder = this.plugin.repo.topicFolder(this.path, "Unassigned"),
@@ -13214,7 +11777,7 @@ export class VisualAgentMapView extends ItemView {
   private chooseSelectedParent(copyNodes: boolean): void {
     if (!this.map) return;
     const roots = this.selectedRoots();
-    if (!this.mergeUnlocked(roots.flatMap(root => this.branchIds(root.id)))) return;
+    if (!this.synthesisCtl.mergeUnlocked(roots.flatMap(root => this.branchIds(root.id)))) return;
     new TopicTreeModal(
       this.app,
       copyNodes ? t("ui.copy_to") : t("ui.move_to"),
@@ -13238,7 +11801,7 @@ export class VisualAgentMapView extends ItemView {
     before?: MapNode
   ): Promise<void> {
     if (!this.map) return;
-    if (!this.mergeUnlocked([...(target ? [target.id] : []), ...roots.map(root => root.id)])) return;
+    if (!this.synthesisCtl.mergeUnlocked([...(target ? [target.id] : []), ...roots.map(root => root.id)])) return;
     await this.mapChange(map => {
       const moved = new Set<string>();
       const branchOf = new Map<string, Set<string>>();
@@ -13347,7 +11910,7 @@ export class VisualAgentMapView extends ItemView {
     const map = this.map;
     const node = map?.nodes.find(item => item.id === id);
     if (!map || !node) return null;
-    if (this.presentation || this.notesLoading() || this.bookLock().structure || map.aim)
+    if (this.presentation || this.notesLoading() || this.bookCtl.bookLock().structure || map.aim)
       return t("ui.outline_move_readonly");
     const merging = (ids: string[]): string | null =>
       ids.some(item => this.isMerging(item)) ? t("ui.merge_locked") : null;
@@ -13464,7 +12027,7 @@ export class VisualAgentMapView extends ItemView {
     if (!this.map) return [];
     const before = clone(this.map);
     if (
-      !this.mergeUnlocked([
+      !this.synthesisCtl.mergeUnlocked([
         ...(target ? [target.id] : []),
         ...roots.flatMap(root => [root.id, ...descendants(before.nodes, root.id)])
       ])
@@ -13969,7 +12532,7 @@ export class VisualAgentMapView extends ItemView {
   ): Promise<MapNode[]> {
     if (!this.map) return [];
     const before = clone(this.map);
-    if (!this.mergeUnlocked(target ? [target.id] : [])) return [];
+    if (!this.synthesisCtl.mergeUnlocked(target ? [target.id] : [])) return [];
     const repo = this.plugin.repo,
       replacement = new Map<string, string>(),
       rootOf = new Map<string, MapNode>();
@@ -14640,7 +13203,7 @@ export class VisualAgentMapView extends ItemView {
       this.dropMapBackground();
       this.map = null;
       this.path = "";
-      this.dropBookReviewSession();
+      this.bookCtl.dropBookReviewSession();
       this.history.clear();
       this.render();
       return;
@@ -14681,142 +13244,10 @@ export class VisualAgentMapView extends ItemView {
         this.drawEdges();
       }
     }
-    this.focusArgumentRootOnce();
+    this.argumentCtl.focusArgumentRootOnce();
   }
-  /** The header's export and share button (AIM and integration mode included, decision D11; sharing is not offered for AIM). */
-  private addExportButton(parent: HTMLElement): HTMLButtonElement {
-    const button = parent.createEl("button", { cls: "vam-share-button", text: t("ui.share") });
-    button.setAttr("aria-label", t("ui.export_or_share_map"));
-    button.setAttr("aria-haspopup", "menu");
-    button.addEventListener("click", event => {
-      event.stopPropagation();
-      this.openExportMenu(event);
-    });
-    return button;
-  }
-  /** Where Markdown, PNG and SVG go: the last choice on this device (vault by default). */
-  private exportTarget(): "vault" | "download" {
-    try {
-      return (this.app as { loadLocalStorage?(key: string): unknown }).loadLocalStorage?.(EXPORT_TARGET_SLOT) ===
-        "download"
-        ? "download"
-        : "vault";
-    } catch {
-      return "vault";
-    }
-  }
-  private setExportTarget(target: "vault" | "download"): void {
-    try {
-      (this.app as { saveLocalStorage?(key: string, data: unknown): void }).saveLocalStorage?.(
-        EXPORT_TARGET_SLOT,
-        target
-      );
-    } catch {
-      // Not saved on this device: the menu just shows the default again next time.
-    }
-  }
-  /** Share: four formats, then the one remembered destination (vault or download) for the file formats. */
-  private openExportMenu(event: MouseEvent): void {
-    const menu = this.newMenu();
-    const target = this.exportTarget();
-    const add = (title: string, icon: string, format: "png" | "svg" | "md"): void => {
-      menu.addItem(item =>
-        item
-          .setTitle(title)
-          .setIcon(icon)
-          .onClick(() => void this.exportMap(format, this.exportTarget()))
-      );
-    };
-    add(t("ui.share_markdown"), "file-text", "md");
-    add(t("ui.share_png"), "image", "png");
-    add(t("ui.share_svg"), "pen-tool", "svg");
-    // The one place for export and sharing (the command palette's "Share map as HTML" opens the same dialog).
-    if (this.map)
-      menu.addItem(item =>
-        item
-          .setTitle(t("ui.share_html"))
-          .setIcon("globe")
-          .onClick(() => void this.plugin.openShare(this))
-      );
-    menu.addSeparator();
-    for (const [choice, label, icon] of [
-      ["vault", t("ui.share_to_vault"), "vault"],
-      ["download", t("ui.share_to_download"), "download"]
-    ] as const)
-      menu.addItem(item => {
-        item
-          .setTitle(label)
-          .setIcon(icon)
-          .onClick(() => this.setExportTarget(choice));
-        item.setChecked(target === choice);
-        (item as unknown as { dom?: HTMLElement }).dom?.addClass?.("vam-share-target");
-      });
-    this.showMenuUnder(menu, event);
-  }
-  /** The cover image file of a topic, resolved from the metadata cache exactly as the card resolves it. */
-  private exportCoverPath(notePath: string): { path: string; frame: CoverFrame | null } | null {
-    const file = this.app.vault.getAbstractFileByPath(notePath);
-    if (!(file instanceof TFile)) return null;
-    const cover = resolveCoverWithFrame(this.app.metadataCache.getFileCache(file), link =>
-      this.app.metadataCache.getFirstLinkpathDest(link, notePath)
-    );
-    return cover && "path" in cover ? cover : null;
-  }
-  /** Not private: only the tests call this wrapper, which the compiler would flag as unused. */
-  collectExportScene(
-    isCurrent: () => boolean
-  ): Promise<{ scene: MapScene; refuse?: undefined } | { scene?: undefined; refuse: "embedded" | "empty" } | null> {
-    return collectExportScene(this.mapExportSource(), isCurrent);
-  }
-  private async pngBlob(svg: string, width: number, height: number, scale: number): Promise<Blob> {
+  async pngBlob(svg: string, width: number, height: number, scale: number): Promise<Blob> {
     return svgToPngBlob(svg, width, height, scale, browserPngEnv(window.URL));
-  }
-  private exportMap(format: "png" | "svg" | "md", target: "vault" | "download"): Promise<void> {
-    return exportMap(this.mapExportSource(), format, target);
-  }
-  private mapExportSource(): MapExportPorts {
-    return {
-      map: () => this.map,
-      noteTitle: id => this.notes.get(id)?.title,
-      cards: () => this.cardEls,
-      layoutHeight: id => this.layoutCardHeightOf(id),
-      texts: () => this.textEls.values(),
-      edges: () => Array.from(this.edgesEl?.children ?? []),
-      styleRoot: () => this.viewportEl ?? this.contentEl,
-      frameBox: members =>
-        boundaryBounds(
-          members,
-          id => {
-            const card = this.cardEls.get(id);
-            if (!card) return null;
-            const b = boxOf(card);
-            return { x: b.x, y: b.y, w: b.width, h: b.height };
-          },
-          BOUNDARY_PAD,
-          this.otherCardRects(members)
-        ),
-      summaryGeometry: (parentId, range, text) => this.summaryGeometry(parentId, range, text),
-      coverOf: notePath => this.exportCoverPath(notePath),
-      imageReader: path => {
-        const file = this.app.vault.getAbstractFileByPath(path);
-        return file instanceof TFile ? () => this.app.vault.readBinary(file) : null;
-      },
-      path: () => this.path,
-      fence: () => this.captureMapSession(),
-      outlineNodes: map => this.onScreenSiblingOrder(map),
-      referenceOutline: map => this.referenceOutlineOf(map),
-      outlineSummary: id => {
-        const summary = this.notes.get(id)?.summary ?? "";
-        return isPlaceholder(summary) ? "" : summary;
-      },
-      png: (svg, width, height, scale) => this.pngBlob(svg, width, height, scale),
-      host: () => this.contentEl,
-      attachmentPath: (name, mapPath) => attachmentPath(this.app, name, mapPath),
-      createBinary: (path, data) => this.app.vault.createBinary(path, data),
-      notice: text => {
-        new Notice(text);
-      }
-    };
   }
   /**
    * The map commands of the command palette (they can take a hotkey; main.ts registers CARD_COMMANDS): `checking` answers
@@ -14865,7 +13296,7 @@ export class VisualAgentMapView extends ItemView {
       tidyBranch: card => this.runTidy(card.id),
       noteStyle: card => void this.chooseTopicStyle(card),
       fillAddMenu: (menu, card) => this.fillAddMenu(menu, card),
-      fillBookMenu: (menu, card) => this.addBookMenu(menu, card),
+      fillBookMenu: (menu, card) => this.bookCtl.addBookMenu(menu, card),
       toggleCollapse: (card, byKey) => (byKey ? this.collapseByKey(card) : this.toggleCollapsed(card)),
       reorderSibling: (card, offset) => this.enqueue(() => this.shiftSiblingByKey(card, offset)),
       remove: card => this.removeByKey(card),
@@ -14882,7 +13313,7 @@ export class VisualAgentMapView extends ItemView {
       shortcuts: () => this.openKeyboardShortcuts(),
       openBatchColor: opener => this.openBatchColor(opener),
       openBatchSize: opener => this.openBatchSize(opener),
-      merge: () => this.openMerge(),
+      merge: () => this.synthesisCtl.openMerge(),
       multiResearch: () => this.researchCtl.openMultiResearch(),
       chooseParent: copy => this.chooseSelectedParent(copy),
       synthesize: () => this.integrateSelected(),
@@ -14899,7 +13330,7 @@ export class VisualAgentMapView extends ItemView {
       presentation: !!this.presentation,
       readOnly: this.notesLoading(),
       multiSelect: this.selection.state.multiSelectMode,
-      bookLock: this.bookLock(),
+      bookLock: this.bookCtl.bookLock(),
       hasViewport: !!this.viewportEl,
       managedMap: !!this.plugin.settings && isManagedMapPath(this.plugin.settings, this.path),
       emptyCanvas: !!this.map && !this.map.nodes.length && this.emptyCanvasState() === "idle",
@@ -14916,7 +13347,7 @@ export class VisualAgentMapView extends ItemView {
       note: id => this.notes.get(id),
       isMerging: id => this.isMerging(id),
       titles: ids => ids.map(id => this.notes.get(id)?.title ?? id).join(t("ui.list_separator")),
-      isArgumentCard: id => this.isArgumentCard(id),
+      isArgumentCard: id => this.argumentCtl.isArgumentCard(id),
       stylesEditable: !!node && this.markersEditable(node),
       aimMap: !!this.map?.aim,
       aiRunning: id => this.aiStatusOf(id) === "running",
@@ -14925,16 +13356,16 @@ export class VisualAgentMapView extends ItemView {
         return (
           !!node &&
           !!note &&
-          !this.argumentCardView(node.id) &&
+          !this.argumentCtl.argumentCardView(node.id) &&
           this.cardTextEditable() &&
           !this.plugin.researchProgress?.get(node.path)?.preview?.summary &&
           this.inlineSummary?.id !== node.id &&
           isPlaceholder(note.summary)
         );
       },
-      bookMenu: () => !!node && (this.bookRerunWhy(node) !== undefined || !!this.bookRoleChoices(node)),
+      bookMenu: () => !!node && (this.bookCtl.bookRerunWhy(node) !== undefined || !!this.bookCtl.bookRoleChoices(node)),
       mergeBlock: () => {
-        const check = this.mergeCheck();
+        const check = this.synthesisCtl.mergeCheck();
         return check.ok ? null : check.reason;
       },
       multiResearchRunning: () =>
@@ -14984,7 +13415,7 @@ export class VisualAgentMapView extends ItemView {
     this.showMenuUnder(menu, event);
   }
   /** A header button's menu opens under the button (also from the keyboard, whose click has no pointer position). */
-  private showMenuUnder(menu: Menu, event?: MouseEvent): void {
+  showMenuUnder(menu: Menu, event?: MouseEvent): void {
     const anchor = (event?.currentTarget ?? null) as HTMLElement | null;
     const box = typeof anchor?.getBoundingClientRect === "function" ? anchor.getBoundingClientRect() : null;
     if (box) menu.showAtPosition({ x: box.left, y: box.bottom });
@@ -15084,7 +13515,7 @@ export class VisualAgentMapView extends ItemView {
               this.dropMapBackground();
               this.map = null;
               this.path = "";
-              this.dropBookReviewSession();
+              this.bookCtl.dropBookReviewSession();
               await this.plugin.rebuildDerivedData();
               const deleteAction: Action = {
                 label: t("ui.delete_mind_map"),
@@ -15128,7 +13559,7 @@ export class VisualAgentMapView extends ItemView {
     this.dropMapBackground();
     this.path = "";
     this.map = null;
-    this.dropBookReviewSession();
+    this.bookCtl.dropBookReviewSession();
     await this.plugin.rebuildDerivedData();
     this.render();
     this.restoreMapFocus(this.lastMapFocus);
@@ -15292,7 +13723,7 @@ export class VisualAgentMapView extends ItemView {
       } else this.focusNodeId ??= focusedCard.dataset.nodeId ?? null;
     }
     const keepMapFocus = this.holdMapFocus();
-    const restoreArgumentFocus = this.keepArgumentBarFocus();
+    const restoreArgumentFocus = this.argumentCtl.keepArgumentBarFocus();
     const restoreChatFocus = this.chatPanel.detachMapChat();
     const topicChatHeld = this.topicChat.detachTopicChat();
     const aiCardHeld = this.detachAiCardPopover();
@@ -15349,11 +13780,11 @@ export class VisualAgentMapView extends ItemView {
     }
     this.renderNewMapButton(toolbar);
     // A picture book shows its own progress bar (running, stopped or done): the "researched x / y" meter is hidden while it is there.
-    if (this.map && this.map.nodes.length && !this.notesLoading() && !this.showsBookBar())
+    if (this.map && this.map.nodes.length && !this.notesLoading() && !this.bookCtl.showsBookBar())
       this.researchCtl.renderResearchProgress(toolbar);
     const headerActions = toolbar.createDiv("vam-toolbar-actions");
     if (this.map) this.renderHeaderActions(headerActions);
-    this.renderBookPipelineBar(toolbar);
+    this.bookCtl.renderBookPipelineBar(toolbar);
     // Focus mode hides the header; a running book's bar (with its Stop) is the one thing it keeps.
     toolbar.toggleClass("is-focus-empty", this.focusMode && !toolbar.querySelector(".vam-book-bar"));
     // The one line an old AIM map shows: AIM was removed, the map is an ordinary map now (no button, nothing to resume).
@@ -15416,12 +13847,12 @@ export class VisualAgentMapView extends ItemView {
       if (task.state === "running")
         this.button(state, t("ui.stop_research"), () => this.plugin.topicRuns.stopSelection(this));
       if (task.state === "directions")
-        this.button(state, t("ui.choose_synthesis_direction"), () => this.openSelectionSynthesis(task)).addClass(
-          "vam-badge-new"
-        );
+        this.button(state, t("ui.choose_synthesis_direction"), () =>
+          this.synthesisCtl.openSelectionSynthesis(task)
+        ).addClass("vam-badge-new");
       if (task.state === "failed" || task.state === "cancelled") {
-        this.button(state, t("ui.try_again"), () => this.retrySelectionSynthesis(task));
-        this.button(state, t("ui.discard_synthesis"), () => this.discardSelectionSynthesis());
+        this.button(state, t("ui.try_again"), () => this.synthesisCtl.retrySelectionSynthesis(task));
+        this.button(state, t("ui.discard_synthesis"), () => this.synthesisCtl.discardSelectionSynthesis());
       }
     }
     if (!this.map) {
@@ -15448,7 +13879,7 @@ export class VisualAgentMapView extends ItemView {
     }
     this.researchCtl.renderMultiResearchStatus(this.contentEl);
     this.renderBackgroundBars(this.contentEl);
-    this.renderArgumentRunBar(this.contentEl);
+    this.argumentCtl.renderArgumentRunBar(this.contentEl);
     // An empty map has nothing to select: leave topic selection (undo can empty a map while the bar is open).
     if (!this.map.nodes.length) {
       this.selection.exitMultiSelect("emptyMap");
@@ -15471,7 +13902,7 @@ export class VisualAgentMapView extends ItemView {
     if (tools.childElementCount) overlay.appendChild(tools);
     else tools.remove();
     this.chatPanel.mountMapChat(workspace, overlay);
-    const bookBarHasFocus = this.applyBookBarFocus();
+    const bookBarHasFocus = this.bookCtl.applyBookBarFocus();
     // The gesture hint goes away once the user has panned or zoomed; select mode keeps its gesture hint inside the selection bar, never over the canvas.
     // In select mode the selection bar (bottom-left) owns that space, so no hint is drawn there.
     // An empty map shows no gesture hint either: there is nothing to pan to or open yet.
@@ -15555,8 +13986,8 @@ export class VisualAgentMapView extends ItemView {
     this.paintCardIndex = this.map ? cardIndex(this.map.nodes) : null;
     this.paintAnalysisRoles = this.map ? analysisRoles(this.map.nodes) : null;
     this.paintRoots = this.rootsOf(this.map);
-    this.paintBookStructure = { value: this.bookStructureNow() };
-    this.paintBookModel = { value: this.bookModel() };
+    this.paintBookStructure = { value: this.bookCtl.bookStructureNow() };
+    this.paintBookModel = { value: this.bookCtl.bookModel() };
     const fits: Array<() => void> = [];
     this.pendingCardFits = fits;
     try {
@@ -15671,7 +14102,7 @@ export class VisualAgentMapView extends ItemView {
     if (
       !aiCardsHidden() &&
       this.cardTextEditable() &&
-      !this.bookLock().ai &&
+      !this.bookCtl.bookLock().ai &&
       isManagedMapPath(this.plugin.settings, this.path)
     ) {
       const ai = box.createEl("button", { cls: "vam-empty-add-ai", text: t("ui.empty_add_ai_root") });
@@ -15732,8 +14163,8 @@ export class VisualAgentMapView extends ItemView {
     const bookButton = headerActions.createEl("button", { cls: "mod-cta vam-book-button", text: t("ui.book_button") });
     bookButton.addClass("vam-header-wide");
     bookButton.setAttr("title", t("ui.book_button_title"));
-    bookButton.addEventListener("click", () => void this.startBookPipelineFromUi());
-    this.addExportButton(headerActions).addClass("vam-header-wide");
+    bookButton.addEventListener("click", () => void this.bookCtl.startBookPipelineFromUi());
+    this.shareCtl.addExportButton(headerActions).addClass("vam-header-wide");
     this.renderRunAllButton(headerActions);
     headerActions.querySelector(".vam-run-all")?.addClass("vam-header-wide");
     this.researchCtl.renderResearchAllButton(headerActions);
@@ -15787,8 +14218,16 @@ export class VisualAgentMapView extends ItemView {
       disabled: !this.history.canRedo,
       action: () => this.enqueue(() => this.travel(true))
     });
-    items.push({ title: t("ui.book_button"), icon: "book-open", action: () => void this.startBookPipelineFromUi() });
-    items.push({ title: t("ui.export_or_share_map"), icon: "share-2", action: () => this.openExportMenu(event) });
+    items.push({
+      title: t("ui.book_button"),
+      icon: "book-open",
+      action: () => void this.bookCtl.startBookPipelineFromUi()
+    });
+    items.push({
+      title: t("ui.export_or_share_map"),
+      icon: "share-2",
+      action: () => this.shareCtl.openExportMenu(event)
+    });
     const runAll = header.querySelector<HTMLButtonElement>(".vam-run-all");
     if (runAll) {
       const running = runAll.hasClass("is-running");
@@ -16015,7 +14454,7 @@ export class VisualAgentMapView extends ItemView {
     card.addEventListener("drop", event => this.onCardDrop(event, card, node));
     const header = card.createDiv("vam-node-header");
     // An argument map's managed card says what the flow's state says (never the note body); any other card is null here.
-    const argumentView = loading ? null : this.argumentCardView(node.id);
+    const argumentView = loading ? null : this.argumentCtl.argumentCardView(node.id);
     this.labelCard(card, loading ? this.preReadTitle(node) : (note?.title ?? t("ui.note_missing")));
     if (this.selection.state.multiSelectMode) {
       const select = header.createEl("input", { type: "checkbox" });
@@ -16054,14 +14493,14 @@ export class VisualAgentMapView extends ItemView {
     // Once the owner accepted the book (phase done) the proof marks go away; same phase source as bookRerunWhy.
     const bookDone =
       !!note &&
-      this.hasBookPipeline() &&
+      this.bookCtl.hasBookPipeline() &&
       (() => {
         const read = this.map ? readBookPipeline(this.map) : undefined;
         if (read?.kind !== "usable") return false;
         return (this.plugin.getBookPipelineProgress(this.path ?? "")?.phase ?? read.data.phase) === "done";
       })();
     const bookStale = (() => {
-      const read = note && this.map && this.hasBookPipeline() ? readBookPipeline(this.map) : undefined;
+      const read = note && this.map && this.bookCtl.hasBookPipeline() ? readBookPipeline(this.map) : undefined;
       if (read?.kind !== "usable") return false;
       return proofIsStale(
         note ?? { prompt: "", detail: "" },
@@ -16072,19 +14511,19 @@ export class VisualAgentMapView extends ItemView {
       );
     })();
     const bookPlace =
-      note && this.hasBookPipeline()
-        ? (this.paintBookStructure ? this.paintBookStructure.value : this.bookStructureNow())?.placeOf(node.id)
+      note && this.bookCtl.hasBookPipeline()
+        ? (this.paintBookStructure ? this.paintBookStructure.value : this.bookCtl.bookStructureNow())?.placeOf(node.id)
         : undefined;
     const bookRerunning =
       !!note &&
       !!this.path &&
-      this.hasBookPipeline() &&
+      this.bookCtl.hasBookPipeline() &&
       this.plugin.getBookPipelineProgress(this.path)?.rerun?.nodeId === node.id;
     const bookCard = bookCardView(
       note ?? {},
       bookDone,
       bookStale,
-      this.isBookCardResolved(node.id),
+      this.bookCtl.isBookCardResolved(node.id),
       bookPlace,
       bookRerunning
     );
@@ -16128,10 +14567,10 @@ export class VisualAgentMapView extends ItemView {
         if (active) chip.setAttr("role", "status");
       }
       // Picture-book labels: only on a map that has a usable `bookPipeline`; any other map draws nothing new.
-      if (note && this.hasBookPipeline()) {
+      if (note && this.bookCtl.hasBookPipeline()) {
         // The step this card is in right now (memory only): the label says it, the clock runs from when the step began.
-        const working = this.bookWorkingStep(node.id, node.path);
-        const lights = this.bookLightsOf(node.id);
+        const working = this.bookCtl.bookWorkingStep(node.id, node.path);
+        const lights = this.bookCtl.bookLightsOf(node.id);
         // An author call this view runs itself is not in the runner's record: its writing light blinks too (the runner's own jobs
         // are in the model already, and only while a drive runs).
         const card =
@@ -16161,16 +14600,16 @@ export class VisualAgentMapView extends ItemView {
               }
             : undefined
         );
-        const left = this.bookLeftOut(node.id);
+        const left = this.bookCtl.bookLeftOut(node.id);
         if (left) renderBookLeftOut(header, left, left.into ? this.notes.get(left.into)?.title : undefined);
         // The card the run works on right now stands out on the map; a card no longer in the book fades (owner 2026-12-09).
         if (working) this.cardEls.get(node.id)?.addClass("vam-book-working");
         if (left) this.cardEls.get(node.id)?.addClass("vam-book-out");
       }
       // A picture-book card at gate 2 or when done: "rerun this card" always shown in the card header (the right-click item stays).
-      const rerunWhy = this.selection.state.multiSelectMode ? undefined : this.bookRerunWhy(node, true);
+      const rerunWhy = this.selection.state.multiSelectMode ? undefined : this.bookCtl.bookRerunWhy(node, true);
       if (rerunWhy !== undefined) {
-        const rerun = this.button(header, "", () => this.runBookCardRerun(node));
+        const rerun = this.button(header, "", () => this.bookCtl.runBookCardRerun(node));
         rerun.addClass("vam-node-rerun");
         setIcon(rerun.createSpan({ cls: "vam-node-rerun-icon" }), "refresh-cw");
         rerun.createSpan({ text: t("ui.book_panel_rerun_card") });
@@ -16194,7 +14633,10 @@ export class VisualAgentMapView extends ItemView {
       // The flow's cards carry their own role and kind line, not a type tag, so no type shape or colour rule matches them.
       card.dataset.argumentRole = argumentView.role;
       renderArgumentKind(header, argumentView);
-      this.labelCard(card, t("ui.topic_card_label_0_1", this.argumentTitleOf(argumentView, note), argumentView.label));
+      this.labelCard(
+        card,
+        t("ui.topic_card_label_0_1", this.argumentCtl.argumentTitleOf(argumentView, note), argumentView.label)
+      );
     } else if (kind !== "topic") {
       card.dataset.topicKind = kind;
       const strength = this.hypothesisStrengthOf(node.id),
@@ -16332,8 +14774,8 @@ export class VisualAgentMapView extends ItemView {
           text: synthesis.state === "cancelled" ? t("ui.ai_task_cancelled") : t("ui.failed"),
           attr: { title: synthesis.progress }
         });
-        this.button(tools, t("ui.try_again"), () => this.retrySynthesis(node));
-        this.button(tools, t("ui.discard_synthesis"), () => this.discardSynthesis(node));
+        this.button(tools, t("ui.try_again"), () => this.synthesisCtl.retrySynthesis(node));
+        this.button(tools, t("ui.discard_synthesis"), () => this.synthesisCtl.discardSynthesis(node));
       }
     }
     // The link count and model name close the toolbar (after every action button above).
@@ -16357,7 +14799,7 @@ export class VisualAgentMapView extends ItemView {
     const shownTitle = loading
       ? this.preReadTitle(node)
       : argumentView
-        ? this.argumentTitleOf(argumentView, note)
+        ? this.argumentCtl.argumentTitleOf(argumentView, note)
         : (note?.title ?? node.path);
     const title = card.createEl("h3", { text: shownTitle, cls: "vam-card-title" });
     title.setAttr("title", shownTitle);
@@ -16420,7 +14862,7 @@ export class VisualAgentMapView extends ItemView {
       bars.setAttr("aria-hidden", "true");
       bars.createSpan({ cls: "vam-loading-bar" });
       bars.createSpan({ cls: "vam-loading-bar" });
-    } else if (note && bookCard.points && this.hasBookPipeline()) {
+    } else if (note && bookCard.points && this.bookCtl.hasBookPipeline()) {
       // A planned card shows its content headings instead of the summary (the note keeps both).
       const list = card.createEl("ul", { cls: "vam-card-summary vam-book-points" });
       for (const point of bookCard.points) list.createEl("li", { text: point });
@@ -16440,13 +14882,13 @@ export class VisualAgentMapView extends ItemView {
       });
       if (textEditable) summaryText.addClass("is-inline-editable");
       // Screen-only prefix ("this chapter will cover" / "what it covers"); the note's summary is not changed.
-      if (note && bookCard.summaryPrefix && this.hasBookPipeline())
+      if (note && bookCard.summaryPrefix && this.bookCtl.hasBookPipeline())
         summaryText.insertBefore(
           summaryText.createSpan({ cls: "vam-book-summary-prefix", text: bookCard.summaryPrefix }),
           summaryText.firstChild
         );
     }
-    if (note && bookCard.issueText && this.hasBookPipeline())
+    if (note && bookCard.issueText && this.bookCtl.hasBookPipeline())
       card.createEl("p", { cls: "vam-card-book-issue", text: bookCard.issueText });
     // Shown (by the stylesheet) only while the card is selected.
     if (
@@ -17232,18 +15674,6 @@ export class VisualAgentMapView extends ItemView {
     if (!this.relationsEnabled() || !node) return "topic";
     return this.notes.get(id)?.topicKind ?? "topic";
   }
-  /** True for a card the argument flow owns on a map whose `argumentMap` key is usable (those cards are plain rectangles). */
-  private isArgumentCard(id: string): boolean {
-    if (!this.map || this.map.argumentMap === undefined || readArgumentMap(this.map).kind !== "usable") return false;
-    return managedNodeIds(this.map).has(id);
-  }
-  /** What the flow says on a managed card of a usable argument map, or null (an ordinary card, or a map without the key). */
-  private argumentCardView(id: string): ArgumentCardView | null {
-    if (!this.map || this.map.argumentMap === undefined) return null;
-    const read = readArgumentMap(this.map);
-    if (read.kind !== "usable" || !managedNodeIds(this.map).has(id)) return null;
-    return describeArgumentCard(read.data, id, t);
-  }
   /**
    * The definitions card's "re-run" button: reads the table of the card's note (the owner may have edited it), and starts a NEW map with
    * those items; an unreadable table only shows a notice. The map on screen is never written. There is no confirm window (decision 46).
@@ -17289,28 +15719,15 @@ export class VisualAgentMapView extends ItemView {
       this.rerunning = false;
     }
   }
-  /** The heading of a managed card: its note's title, the note's summary (a concluded conclusion only), or the flow's own text. */
-  private argumentTitleOf(view: ArgumentCardView, note: Note | undefined): string {
-    if (view.titleFrom === "text") return view.title ?? "";
-    if (view.titleFrom === "summary")
-      return note?.summary && !isPlaceholder(note.summary) ? note.summary : (note?.title ?? "");
-    return note?.title ?? "";
-  }
   /** The kind whose shape the card is drawn with: the type's own, except an argument map's cards, which are all rectangles. */
   private shapeKindOf(id: string): TopicKind {
-    return shapeKindFor(this.topicKindOf(id), this.isArgumentCard(id));
+    return shapeKindFor(this.topicKindOf(id), this.argumentCtl.isArgumentCard(id));
   }
   /** The strength to show on a card: only a hypothesis on an ordinary map has one. */
   hypothesisStrengthOf(id: string): HypothesisStrength | undefined {
     const node = this.map?.nodes.find(item => item.id === id);
     if (!this.relationsEnabled() || !node || !this.isHypothesis(id)) return undefined;
     return this.notes.get(id)?.hypothesisStrength ?? "none";
-  }
-  /** The verdict of a hypothesis of an argument map (the user's, else the AI's, else undecided); undefined on any other map. */
-  private argumentVerdictOf(id: string): HypothesisLeaning | undefined {
-    const read = this.map ? readArgumentMap(this.map) : null;
-    const entry = read?.kind === "usable" ? read.data.hypotheses.find(item => item.id === id) : undefined;
-    return entry ? effectiveVerdict(entry) : undefined;
   }
   /** The leaning to show on a card: only a hypothesis on an ordinary map has one. */
   hypothesisLeaningOf(id: string): HypothesisLeaning | undefined {
@@ -17802,121 +16219,6 @@ export class VisualAgentMapView extends ItemView {
       if (view instanceof VisualAgentMapView && view !== this) view.paintCutMarks();
     }
   }
-  /**
-   * Before a share snapshot: ring members' covers are lazy placeholders (96 px) until they scroll into view, so a height read now
-   * is wrong. Loads them (waits for load, error or about 3 seconds), then waits for the write queue so a tidy the loading caused
-   * is on the map before it is copied. Never throws; shareSnapshot leaves out ring heights that are still unmeasured.
-   */
-  async prepareShare(timeoutMs = 3000): Promise<void> {
-    if (!this.map || this.notesLoading()) return;
-    // The titles of the references are read now (share time) and only the titles; nothing is written back to the map.
-    this.shareRefTitles = new Map();
-    const shareRefs = visibleKnowledgeRefs(this.map);
-    if (shareRefs.length) {
-      try {
-        const found = await resolveKnowledgeRefs(shareRefs, this.plugin.repo.knowledgeRefIO());
-        for (const ref of shareRefs) this.shareRefTitles.set(ref.id, referenceTitle(found.get(ref.id)));
-      } catch {
-        for (const ref of shareRefs) this.shareRefTitles.set(ref.id, null);
-      }
-    }
-    const waits: Promise<void>[] = [];
-    const finish: Array<() => void> = [];
-    for (const id of ringMemberIds(this.map.nodes, this.map.canvasItems ?? [])) {
-      const card = this.cardEls.get(id);
-      const cover = card ? cardCovers.get(card) : undefined;
-      if (!cover || cover.frame.classList.contains("is-sized")) continue;
-      const img = cover.img;
-      this.coverPending.delete(img);
-      this.coverObserver?.unobserve(img);
-      waits.push(
-        new Promise<void>(resolve => {
-          const done = () => {
-            img.removeEventListener("load", done);
-            img.removeEventListener("error", done);
-            resolve();
-          };
-          finish.push(done);
-          img.addEventListener("load", done);
-          img.addEventListener("error", done);
-          // A lazy image off screen never loads, whatever its src: without this the wait always runs out.
-          img.loading = "eager";
-          const real = img.getAttribute("data-src");
-          if (real && !img.getAttribute("src")) img.setAttribute("src", real);
-          else if (img.complete && img.naturalWidth) done();
-        })
-      );
-    }
-    if (waits.length) {
-      let timer: number | undefined;
-      await Promise.race([
-        Promise.all(waits),
-        new Promise<void>(resolve => {
-          timer = window.setTimeout(resolve, timeoutMs);
-        })
-      ]);
-      window.clearTimeout(timer);
-      // A timed-out image may never emit another event. Release every wait listener even then.
-      for (const done of finish) done();
-    }
-    try {
-      await this.plugin.mutate(async () => undefined, { sync: false });
-    } catch {
-      // The queue logs its own failures; the snapshot is still taken.
-    }
-  }
-  /** What the share dialog may read: a snapshot of the open map, or the reason it cannot be shared. */
-  shareSnapshot():
-    | {
-        map: MapDocument;
-        notes: Map<string, Note>;
-        covers: Map<string, string>;
-        coverLooks: Map<string, { frame: CoverFrame | null; size: number; position: CoverPosition }>;
-        ringHeights?: Map<string, number>;
-        refTitles?: Map<string, string | null>;
-        mapPath: string;
-      }
-    | "none"
-    | "empty" {
-    if (!this.map || !this.path || this.notesLoading()) return "none";
-    if (!this.map.nodes.length) return "empty";
-    const copy = JSON.parse(JSON.stringify(this.map)) as MapDocument;
-    if (copy.aim) {
-      // An old AIM map shares like any map (AIM was removed): without its interim results and without any AIM data.
-      const superseded = supersededAimNodeIds(copy);
-      delete copy.aim;
-      copy.nodes = copy.nodes.filter(node => !superseded.has(node.id)).map(node => withoutAimFields(node));
-    }
-    const covers = new Map<string, string>();
-    const coverLooks = new Map<string, { frame: CoverFrame | null; size: number; position: CoverPosition }>();
-    for (const node of copy.nodes) {
-      const cover = this.coverPictureOf(node);
-      if (!cover) continue;
-      covers.set(node.id, cover.path);
-      coverLooks.set(node.id, { frame: cover.frame, size: cover.size, position: cover.position });
-    }
-    // Ring members' rendered heights: the viewer solves the ring with the sizes the map saw.
-    // A member whose cover has no size yet (still a placeholder) would give a wrong height: then no height is written at all.
-    const ringHeights = new Map<string, number>();
-    let ringMeasured = true;
-    for (const id of ringMemberIds(copy.nodes, copy.canvasItems ?? [])) {
-      const card = this.cardEls.get(id);
-      const cover = card ? cardCovers.get(card) : undefined;
-      if (cover && !cover.frame.classList.contains("is-sized")) ringMeasured = false;
-      const height = this.layoutCardHeightOf(id);
-      if (height) ringHeights.set(id, height);
-    }
-    if (!ringMeasured) ringHeights.clear();
-    return {
-      map: copy,
-      notes: new Map(this.notes),
-      covers,
-      coverLooks,
-      ...(ringHeights.size ? { ringHeights } : {}),
-      ...(this.shareRefTitles?.size ? { refTitles: new Map(this.shareRefTitles) } : {}),
-      mapPath: this.path
-    };
-  }
   hasPath(path: string): boolean {
     return !!this.map?.nodes.some(item => item.path === path);
   }
@@ -18053,8 +16355,8 @@ export class VisualAgentMapView extends ItemView {
     if (!card || !note) return;
     const title = card.querySelector<HTMLElement>(".vam-card-title");
     // A managed argument card keeps what renderNode drew: its heading and body come from the flow's state, not the note's summary.
-    const argumentView = this.argumentCardView(node.id);
-    const shownTitle = argumentView ? this.argumentTitleOf(argumentView, note) : note.title;
+    const argumentView = this.argumentCtl.argumentCardView(node.id);
+    const shownTitle = argumentView ? this.argumentCtl.argumentTitleOf(argumentView, note) : note.title;
     title?.setAttr("title", shownTitle);
     title?.setText(shownTitle);
     // Same summary rule as renderNode: a placeholder summary is not shown.
@@ -18145,7 +16447,7 @@ export class VisualAgentMapView extends ItemView {
     return { vaultBase: adapter instanceof FileSystemAdapter ? adapter.getBasePath() : undefined };
   }
   /** The map's saved sources, read from the map the dialog opened on (not the one open when the task starts). */
-  private taskSourceSettings(): TaskSourceSettings {
+  taskSourceSettings(): TaskSourceSettings {
     const mapPath = this.path;
     const mapId = this.map?.id;
     return {
@@ -18320,7 +16622,14 @@ export class VisualAgentMapView extends ItemView {
   }
   /** Keep editing in the center; the right-hand leaf is for reading only. */
   private openAiCardPopover(node: MapNode | null, parent: MapNode | null = null, afterTextId?: string): void {
-    if (aiCardsHidden() || this.closed || !this.map || this.notesLoading() || this.presentation || this.bookLock().ai)
+    if (
+      aiCardsHidden() ||
+      this.closed ||
+      !this.map ||
+      this.notesLoading() ||
+      this.presentation ||
+      this.bookCtl.bookLock().ai
+    )
       return;
     if (node ? this.aiLockReason("write", [node.id]) : false) {
       new Notice(t("ui.ai_locked_notice"));
@@ -18967,7 +17276,7 @@ export class VisualAgentMapView extends ItemView {
           tallyResearch(outcome.web, done.result);
         } else {
           let written = false;
-          await this.startSynthesis(
+          await this.synthesisCtl.startSynthesis(
             target,
             {
               ...chatSynthesisOptions({
@@ -19010,7 +17319,7 @@ export class VisualAgentMapView extends ItemView {
     }
     return outcome;
   }
-  private selectionTaskKey(): string {
+  selectionTaskKey(): string {
     return `selection:${this.path}`;
   }
   /** Card settings or expansion suggestions; not while presenting or loading notes, when the map is read-only (P1.2). */
@@ -19155,7 +17464,7 @@ export class VisualAgentMapView extends ItemView {
         return;
       }
       // A merging card keeps its parent: the field goes back to the one it has.
-      if (!this.mergeUnlocked(parentId ? [node.id, parentId] : [node.id])) {
+      if (!this.synthesisCtl.mergeUnlocked(parentId ? [node.id, parentId] : [node.id])) {
         parentField.setValue(parentLabel());
         return;
       }
@@ -19539,7 +17848,7 @@ export class VisualAgentMapView extends ItemView {
   /** The directions this branch may take of its own: those the parse keeps (never the one opposite its parent's). */
   private branchLayoutChoices(node: MapNode): BranchDirection[] {
     const map = this.map;
-    if (!map || this.argumentLive(map) || !node.parentId) return [];
+    if (!map || this.argumentCtl.argumentLive(map) || !node.parentId) return [];
     const mapDirection = layoutOf(map).direction;
     if (!allowsBranchLayout(mapDirection)) return [];
     // Offer only what `cleanBranchLayouts` keeps: a value it would delete on parse must never be written.
@@ -19554,7 +17863,7 @@ export class VisualAgentMapView extends ItemView {
   }
   /** One undo step: sets or clears this branch's own arrangement (null follows the map), then re-arranges. */
   private async changeBranchLayout(node: MapNode, direction: BranchDirection | null): Promise<void> {
-    if (!this.map || this.argumentLive()) return;
+    if (!this.map || this.argumentCtl.argumentLive()) return;
     const latest = this.map.nodes.find(item => item.id === node.id);
     if (!latest) return;
     if (direction && !this.branchLayoutChoices(latest).includes(direction)) return;
@@ -19833,20 +18142,6 @@ export class VisualAgentMapView extends ItemView {
       options
     );
   }
-  /**
-   * Why the AI may not merge these topics (AI lock), or null: the sources leave the map (their subtree, their parent's
-   * child list and their semantic relations count), and in parent mode the parent topic is rewritten.
-   */
-  mergeLockReason(
-    ids: readonly string[],
-    targetId: string | null | undefined,
-    fresh?: ReadonlyMap<string, Note>
-  ): AiLockReason | null {
-    const removed = ids.filter(id => id !== targetId);
-    return (
-      (targetId ? this.aiLockReason("write", [targetId], fresh) : null) ?? this.aiLockReason("remove", removed, fresh)
-    );
-  }
   /** The notes of these cards read again from disk (a missing card or note is left out). */
   async freshNotesOf(ids: readonly string[]): Promise<Map<string, Note>> {
     const fresh = new Map<string, Note>();
@@ -19890,7 +18185,7 @@ export class VisualAgentMapView extends ItemView {
     // The flow's managed cards are locked by the flow itself; the user's switch never touches them.
     const targets = nodes.filter(
       node =>
-        !this.isArgumentCard(node.id) &&
+        !this.argumentCtl.isArgumentCard(node.id) &&
         !!this.notes.get(node.id) &&
         (this.notes.get(node.id)?.aiLocked === true) !== locked
     );
@@ -19918,7 +18213,7 @@ export class VisualAgentMapView extends ItemView {
   private renderAiLockSection(panel: HTMLElement, node: MapNode, heading: HTMLElement): void {
     if (!this.map || this.selection.state.multiSelectMode) return;
     const pill = heading.createSpan({ cls: "vam-card-lock-pill", attr: { role: "status", "aria-live": "polite" } });
-    if (this.isArgumentCard(node.id)) {
+    if (this.argumentCtl.isArgumentCard(node.id)) {
       pill.createSpan({ text: t("ui.card_settings_locked_managed") });
       return;
     }
@@ -19964,7 +18259,7 @@ export class VisualAgentMapView extends ItemView {
       cardAiLockButtons.delete(card);
       delete card.dataset.aiLocked;
     }
-    const managed = this.isArgumentCard(node.id);
+    const managed = this.argumentCtl.isArgumentCard(node.id);
     const locked = managed || this.notes.get(node.id)?.aiLocked === true;
     // An AI card carries the lock button always (shown on hover or focus); any other card only while it is locked.
     const aiCard = !aiCardsHidden() && !managed && isAiCard(this.notes.get(node.id));
@@ -20169,7 +18464,8 @@ export class VisualAgentMapView extends ItemView {
       }
       if (currentKind === "hypothesis" && (part === "all" || part === "strength")) {
         const current = this.notes.get(node.id)?.hypothesisStrength ?? "none",
-          currentLeaning = this.argumentVerdictOf(node.id) ?? this.notes.get(node.id)?.hypothesisLeaning ?? "undecided";
+          currentLeaning =
+            this.argumentCtl.argumentVerdictOf(node.id) ?? this.notes.get(node.id)?.hypothesisLeaning ?? "undecided";
         body.createEl("strong", {
           text: t("ui.hypothesis_leaning"),
           cls: "vam-topic-tree-heading vam-section-heading"
@@ -20924,898 +19220,20 @@ export class VisualAgentMapView extends ItemView {
     const { mapChatFindImages, findVideos } = this.plugin.settings;
     return aiModeOptions(mapChatFindImages, findVideos);
   }
-  private bookPipelineSeen: { map: unknown; usable: boolean; phase?: PipelinePhase } | null = null;
-  /** True when this map carries a usable `bookPipeline` (memoized per map object: the cards ask once each). */
-  private hasBookPipeline(): boolean {
-    if (this.bookPipelineSeen?.map !== this.map) {
-      const read = this.map ? readBookPipeline(this.map) : undefined;
-      this.bookPipelineSeen = {
-        map: this.map,
-        usable: read?.kind === "usable",
-        ...(read?.kind === "usable" ? { phase: read.data.phase } : {})
-      };
-    }
-    return this.bookPipelineSeen.usable;
-  }
-  private bookLeftOutSeen: { raw: unknown; left: unknown; out?: BookLeftOut } | null = null;
-  /** The book mark of a card that left the book (memoized per `bookPipeline` value: the cards ask once each, no scan). */
-  private bookLeftOut(id: string): { into?: string } | undefined {
-    const raw = this.map?.bookPipeline;
-    const left = (raw as { leftOut?: unknown } | undefined)?.leftOut;
-    let seen = this.bookLeftOutSeen;
-    if (!seen || seen.raw !== raw || seen.left !== left) {
-      const read = this.map ? readBookPipeline(this.map) : undefined;
-      seen = this.bookLeftOutSeen = {
-        raw,
-        left,
-        ...(read?.kind === "usable" && read.data.leftOut ? { out: read.data.leftOut } : {})
-      };
-    }
-    return seen.out?.[id];
-  }
-  /** The one check every card AI and structure entry asks: what a picture-book run that owns this map takes away now (bookCardLock). */
-  bookLock(): { ai: boolean; structure: boolean } {
-    if (!this.hasBookPipeline()) return bookCardLock(undefined);
-    const live = this.path ? this.plugin.getBookPipelineProgress(this.path)?.phase : undefined;
-    return bookCardLock(live ?? this.bookPipelineSeen?.phase);
-  }
-  /** The toolbar draws a picture-book bar (renderBookPipelineBar): a v2 book, or a usable book in any phase, done or stopped included. */
-  private showsBookBar(): boolean {
-    if (!this.map || !this.path) return false;
-    return this.isV2BookMap() || readBookPipeline(this.map).kind === "usable";
-  }
-  /** The book's one progress model, with the inputs the bar reads; undefined without a usable (old-engine) book. */
-  bookModel(): BookProgressModel | undefined {
-    if (!this.map || !this.path || this.isV2BookMap()) return undefined;
-    const read = readBookPipeline(this.map);
-    if (read.kind !== "usable") return undefined;
-    return bookProgressOf(
-      read.data,
-      this.plugin.getBookPipelineProgress(this.path),
-      id => readPipelineStage(this.notes.get(id)?.pipelineStage),
-      id => this.notes.get(id)?.pipelineIssue,
-      id => this.isBookCardResolved(id)
-    );
-  }
-  /** A card's three lights from the one progress model (the bar reads the same model); undefined for a card outside the run. */
-  private bookLightsOf(nodeId: string): CardLights | undefined {
-    return (this.paintBookModel ? this.paintBookModel.value : this.bookModel())?.cards.find(
-      card => card.nodeId === nodeId
-    );
-  }
-  /** What a card is doing now: the runner's sub-step (planning, writing, finding pictures, proofreading) or the author call this view runs. */
-  private bookWorkingStep(
-    nodeId: string,
-    path: string
-  ): { step: "plan" | "write" | "images" | "proof"; startedAt: number; rerun?: boolean } | undefined {
-    const authoring = this.bookAuthoring.get(path);
-    const progress = this.path ? this.plugin.getBookPipelineProgress(this.path) : undefined;
-    // The whole-book plan is recorded under the name "global": it is never a card.
-    const current = progress?.current?.find(item => item.nodeId === nodeId && item.nodeId !== "global");
-    // A single-card rerun: the label says so (no clock).
-    if (progress?.rerun?.nodeId === nodeId)
-      return {
-        step: authoring !== undefined ? "write" : (current?.step ?? "plan"),
-        startedAt: progress.rerun.startedAt,
-        rerun: true
-      };
-    if (authoring !== undefined) return { step: "write", startedAt: authoring };
-    return current ? { step: current.step, startedAt: current.startedAt } : undefined;
-  }
-  /** The runner says a card changed sub-step without a saved change (it now finds pictures): repaint the map. */
-  refreshBookProgress(): void {
-    if (!this.closed && this.hasBookPipeline()) this.render();
-  }
-  /** The map's picture-book bar: only for a map that has `bookPipeline` (even an unreadable one is not drawn: the entries refuse it). */
-  private renderBookPipelineBar(toolbar: HTMLElement): void {
-    if (!this.map || !this.path) return;
-    if (this.isV2BookMap()) {
-      const path = this.path;
-      renderBookV2Bar(
-        toolbar,
-        () =>
-          void this.bookEntry(async () => {
-            await this.plugin.giveUpV2Book(path);
-            // this.map may be stale: read the saved key so the bar goes at once, not at the next vault modify.
-            await this.rereadBookRun();
-          })
-      );
-      return;
-    }
-    const read = readBookPipeline(this.map);
-    if (read.kind !== "usable") return;
-    const path = this.path;
-    const map = this.map;
-    const length = this.bookLengthSummaryFor(read.data);
-    const state = bookBarState(
-      read.data,
-      this.plugin.getBookPipelineProgress(path),
-      id => readPipelineStage(this.notes.get(id)?.pipelineStage),
-      // A run paused for a map change, a gate or a finished book counts the map as it is now, the way the runner reads it.
-      bookReadingOrder(map),
-      this.bookStructureOf(effectiveOrder(read.data)),
-      id => this.notes.get(id)?.title,
-      id => this.notes.get(id)?.pipelineIssue,
-      id => this.isBookCardResolved(id),
-      length
-    );
-    this.syncChiefEditor();
-    // The map-changed choice takes the keyboard once when it appears (the same way the inline asks do).
-    if (state.mode !== "changed") this.bookMapFocusedRun = null;
-    else if (this.bookMapFocusedRun !== read.data.runId) {
-      this.bookMapFocusedRun = read.data.runId;
-      this.bookBarFocus = "map-go";
-    }
-    // A card left open while the book stopped being fixable (or a round started) does not come back by itself later.
-    if (this.bookFixAgainAsking === path && !state.fixAgain) this.bookFixAgainAsking = null;
-    const rerunAsk = this.bookRerunAskFor(path);
-    renderBookBar(toolbar, state, {
-      stop: () => void this.bookEntry(() => this.plugin.stopBookPipeline(path, { saved: true })),
-      showSettings: () => void this.showBookSettings(),
-      resume: () => void this.bookEntry(() => this.plugin.resumeBookPipeline(path)),
-      restart: () => void this.startBookPipelineFromUi({ restart: true }),
-      mapChanged: {
-        replan: () => void this.startBookPipelineFromUi({ restart: true }),
-        keep: () => void this.bookEntry(() => this.plugin.keepBookMap(path))
-      },
-      abandon: {
-        asking: this.bookAbandonAsking === path,
-        ask: () => this.askBookAbandon(path, true),
-        cancel: () => this.askBookAbandon(path, false),
-        confirm: () => {
-          this.bookAbandonAsking = null;
-          void this.bookEntry(async () => {
-            await this.plugin.abandonBookPipeline(path);
-            new Notice(t("ui.book_abandoned"));
-          });
-        }
-      },
-      fixAgain: {
-        asking: this.bookFixAgainAsking === path,
-        ask: () => this.askBookFixAgain(path, true),
-        cancel: () => this.askBookFixAgain(path, false),
-        confirm: () => {
-          // A second press on the same card (before the repaint takes it away) starts nothing.
-          if (this.bookFixAgainAsking !== path) return;
-          this.bookFixAgainAsking = null;
-          void this.bookEntry(() => this.plugin.fixBookAgain(path));
-          if (!this.closed) this.render();
-        }
-      },
-      addBudget: extra => void this.bookEntry(() => this.plugin.resumeBookPipeline(path, { addTokens: extra })),
-      confirmGate1: () => void this.bookEntry(() => this.plugin.confirmBookGate1(path)),
-      startTrial: () => void this.bookEntry(() => this.plugin.startBookTrial(path)),
-      backToPlan: () => void this.bookEntry(() => this.plugin.backBookToPlan(path)),
-      trackClock: (element, startedAt) => {
-        element.setText(this.researchCtl.researchElapsedText(startedAt));
-        this.researchCtl.trackResearchElapsed(element, startedAt);
-      },
-      openRoot: () => void this.openBookRoot(),
-      share: () => void this.plugin.openShare(this),
-      saveHtml: () => void this.plugin.openShare(this, true),
-      openIssues: () => void this.openBookOpenIssues(),
-      undoStructure: ids => void this.undoBookStructure(path, ids),
-      ...(state.length ? { length: this.bookLengthControl() } : {}),
-      ...(state.structureEdit ? { structureFold: this.bookStructureFold(map.id, state.structureEdit.key) } : {}),
-      openArchived: archived => void this.openBookArchived(archived),
-      ...(this.bookStructureUndo ? { structureUndo: this.bookStructureUndo } : {}),
-      ...(rerunAsk ? { rerunAsk } : {}),
-      ...this.bookPagesBar(path)
-    });
-  }
-  /** The bar's "Book settings": the root topic's six settings as the run reads them (its own value, else the plan's decision), read-only. */
-  private async showBookSettings(): Promise<void> {
-    const root = this.map?.nodes.find(node => !node.parentId);
-    const run = this.map ? readBookPipeline(this.map) : undefined;
-    try {
-      if (!root) throw new Error("missing");
-      const card = await this.plugin.readBookCardForChat(root.path);
-      this.openMapModal(
-        new BookSettingsViewModal(
-          this.app,
-          effectiveSettings(card.settings, parseBookPlanDecisions(card.raw)),
-          card.sourceCheck ?? "summary",
-          card.tokenLimit ?? null,
-          // The run's own reading time (an older run has none: nothing is shown, and the old hint stays).
-          run?.kind === "usable" ? run.data.lengthPlan?.minutes : undefined,
-          // The run's own copy of the kind (an older run has none and reads as illustrated); no run, nothing shown.
-          run?.kind === "usable" ? bookKindOf(run.data.kind) : undefined
-        )
-      );
-    } catch {
-      new Notice(t("ui.book_settings_view_failed"));
-    }
-  }
-  /** What the bar and the card reruns remember in memory (the repaint rebuilds the DOM). */
-  private bookReview = new BookReviewMemory();
-  /** The book's structure over the cards the run works on (the root is the preface); undefined without a single root. */
-  /** The structure of the current run's cards, or undefined (no book run, an unreadable one, or no single root). */
-  private bookStructureNow(): BookStructure | undefined {
-    if (!this.map || !this.hasBookPipeline()) return undefined;
-    const read = readBookPipeline(this.map);
-    return read.kind === "usable" ? this.bookStructureOf(effectiveOrder(read.data)) : undefined;
-  }
-  private bookStructureOf(order: readonly string[]): BookStructure | undefined {
-    const map = this.map;
-    const root = map?.nodes.find(node => !node.parentId);
-    if (!map || !root) return undefined;
-    const parents = new Map(map.nodes.map(node => [node.id, node.parentId]));
-    return bookStructure(order, id => parents.get(id), root.id);
-  }
-  /** Where the keyboard goes after the next paint of the bar (the repaint rebuilds the buttons). */
-  private bookBarFocus:
-    | "rerun-go"
-    | "pages-go"
-    | "rerun-opener"
-    | "map-go"
-    | "structure-undo"
-    | "structure-toggle"
-    | "plan-go"
-    | "again-cancel"
-    | "again-opener"
-    | "length-toggle"
-    | null = null;
-  /** After an undo: which of the remaining undo buttons takes the keyboard (the one at the place of the pressed row); -1 means "start writing". */
-  private bookStructureFocusAt = -1;
-  /** The run whose map-changed choice already took the keyboard. */
-  private bookMapFocusedRun: string | null = null;
-  private applyBookBarFocus(): boolean {
-    const focus = this.bookBarFocus;
-    this.bookBarFocus = null;
-    if (!focus || this.closed) return false;
-    if (focus === "structure-undo") {
-      const undos = Array.from(this.contentEl.querySelectorAll<HTMLElement>(".vam-book-structure-undo"));
-      const next = undos[Math.min(this.bookStructureFocusAt, undos.length - 1)];
-      (this.bookStructureFocusAt >= 0 && next
-        ? next
-        : this.contentEl.querySelector<HTMLElement>(".vam-book-confirm")
-      )?.focus();
-      return true;
-    }
-    const selector = {
-      "rerun-go": ".vam-book-rerun-ask .vam-book-ask-go",
-      "pages-go": ".vam-book-pages-ask .vam-book-ask-go",
-      "rerun-opener": ".vam-node-rerun",
-      "map-go": ".vam-book-map-replan",
-      "structure-toggle": ".vam-book-structure-toggle",
-      "plan-go": ".vam-book-confirm",
-      "again-cancel": ".vam-book-fix-again-cancel",
-      "again-opener": ".vam-book-fix-again",
-      "length-toggle": ".vam-book-length-toggle"
-    }[focus];
-    const target = this.contentEl.querySelector<HTMLElement>(selector);
-    target?.focus();
-    return !!target;
-  }
-  /**
-   * The chapters that still need a look at gate 2, in reading order: the count in the bar and the cycle of "next chapter to check".
-   * The one place the bar decides this; today it is the proofreading rules over the loaded notes.
-   */
-  private bookReviewCards(data: BookPipelineData): Gate2Card[] {
-    const map = this.map;
-    if (!map) return [];
-    return reviewEntries({
-      proofContext: { runId: data.runId, revisionOf: id => cardRevision(data, id) },
-      order: effectiveOrder(data),
-      inconsistencies: id => chapterInconsistencies(data, id),
-      titleOf: id => this.notes.get(id)?.title ?? map.nodes.find(node => node.id === id)?.path ?? id,
-      noteOf: id => this.notes.get(id)
-    })
-      .filter(entry => this.bookResolved.get(entry.card.id) !== entry.fp)
-      .map(entry => entry.card);
-  }
-  /** Chapters whose review box is ticked for the attention they have now (fingerprint they were ticked for); the bar does not count them. */
-  private readonly bookResolved = new Map<string, string>();
-  /** Whether the chapter's box is ticked for the attention it has now (its card then looks done on the map). */
-  private isBookCardResolved(id: string): boolean {
-    const ticked = this.bookResolved.get(id);
-    const read = ticked && this.map && this.hasBookPipeline() ? readBookPipeline(this.map) : undefined;
-    if (read?.kind !== "usable" || !this.notes.get(id)) return false;
-    const data = read.data;
-    return reviewEntries({
-      proofContext: { runId: data.runId, revisionOf: card => cardRevision(data, card) },
-      order: [id],
-      inconsistencies: card => chapterInconsistencies(data, card),
-      titleOf: () => id,
-      noteOf: card => this.notes.get(card)
-    }).some(entry => entry.fp === ticked);
-  }
-  /** Resolutions run one after another (each reads the note and may write it). */
-  private bookNoteChain: Promise<void> = Promise.resolve();
-  private bookReviewEpoch = 0;
-
-  /** The review's logical map session; ordinary paints and read-backs do not replace it. */
-  private bookReviewSession(): () => boolean {
-    const epoch = this.bookReviewEpoch;
-    const mapId = this.map?.id;
-    // No path check: renaming or moving the open map keeps its review (a switch or delete already bumps the epoch).
-    return () => !this.closed && this.bookReviewEpoch === epoch && this.map?.id === mapId;
-  }
-
-  private dropBookReviewSession(): void {
-    this.bookReviewEpoch++;
-    for (const id of [...this.bookFoldTimers.keys()]) this.cancelBookFold(id);
-    this.bookFoldDue.clear();
-    this.bookResolved.clear();
-    this.bookReview = new BookReviewMemory();
-  }
-
-  private queueBookResolve(id: string): Promise<void> {
-    const current = this.bookReviewSession();
-    this.bookNoteChain = this.bookNoteChain
-      .then(async () => {
-        if (current()) await this.resolveBookNote(id);
-      })
-      .catch(() => undefined);
-    return this.bookNoteChain;
-  }
-  /**
-   * Reads one chapter's note and its box: a ticked box for the attention it has now resolves the chapter (the box folds at once; a
-   * chapter whose only problem was the join with a neighbour confirms that join); otherwise the resolution is dropped.
-   */
-  private async resolveBookNote(id: string): Promise<void> {
-    const map = this.map;
-    const mapPath = this.path;
-    const current = this.bookReviewSession();
-    if (!current() || !map || !mapPath) return;
-    const read = readBookPipeline(map);
-    if (read.kind !== "usable" || read.data.phase !== "gate2" || !effectiveOrder(read.data).includes(id)) return;
-    const node = map.nodes.find(item => item.id === id);
-    const file = node ? this.app.vault.getAbstractFileByPath(node.path) : null;
-    if (!node || !(file instanceof TFile)) return;
-    const text = await this.app.vault.read(file).catch(() => null);
-    if (!current()) return;
-    const note = await this.plugin.repo.readNote(node.path).catch(() => null);
-    if (!current() || this.map !== map || text === null || !note) return;
-    const entry = reviewEntries({
-      proofContext: { runId: read.data.runId, revisionOf: other => cardRevision(read.data, other) },
-      order: [id],
-      inconsistencies: other => chapterInconsistencies(read.data, other),
-      titleOf: () => note.title,
-      noteOf: () => note
-    })[0];
-    const state = readReviewState(text);
-    this.notes.set(id, note);
-    // A hand-edited chapter's "rewrite" tick is a one-time command, not a resolution: it runs now, or waits in the box behind a running book.
-    if (isRewriteAsked(state))
-      void this.plugin.bookHandEdits.tick(mapPath, id).then(async () => {
-        if (!current()) return;
-        await this.rereadBookCard(id);
-        if (current() && this.map === map) this.render();
-      });
-    if (!entry || !isReviewResolved(state, entry.fp)) {
-      this.bookResolved.delete(id);
-      this.cancelBookFold(id);
-      // Unticked: the box asks its question again (it was titled "handled" or folded when it was ticked).
-      if (entry && state && state.fp === entry.fp && (state.collapsed || state.handled))
-        await this.plugin.bookCallouts.reopen(node.path);
-      // Answered for an attention the chapter no longer has (a kept text edited since, say): the box is written again and asks.
-      else if (entry && state && state.fp !== entry.fp && (state.collapsed || state.handled))
-        await this.plugin.bookCallouts.reconcile(mapPath, this.bookMayCarryCallouts);
-    } else if (state && !state.collapsed && !this.bookFoldDue.delete(id)) {
-      // Just ticked: the count drops now, the box says "handled" and folds three seconds later (mockup ⑦-3), in either view mode.
-      this.bookResolved.set(id, entry.fp);
-      // "Keep my version" is recorded once, at the tick (the box still asks its question): a later save of the note never moves the kept
-      // record to the new text.
-      // The note writes are scoped to the note, not the view: a confirmed answer is written through even if the view moves on.
-      if (state.accept && !state.handled) await this.keepBookAnswer(node.path, state, entry.problems);
-      await this.plugin.bookCallouts.markHandled(node.path);
-      if (current()) this.scheduleBookFold(id);
-    } else {
-      this.bookResolved.set(id, entry.fp);
-      // "Keep my version" ticked while no view was there to see it (the box still asks its question): recorded now, once.
-      if (state?.accept && !state.handled) await this.keepBookAnswer(node.path, state, entry.problems);
-      if (state && !state.collapsed) await this.plugin.bookCallouts.collapse(node.path);
-      if (entry.problems.every(problem => problem.kind === "seam")) {
-        await this.plugin.confirmBookSeam(mapPath, id).catch(() => undefined);
-        await this.plugin.bookCallouts.reconcile(mapPath, this.bookMayCarryCallouts);
-        if (current()) await this.rereadBookCard(id);
-      }
-    }
-    if (current() && this.map === map) this.render();
-  }
-  /**
-   * The first answer of a box: "keep my version" records the text as kept; "accept as it is" (Primary decision, principle C3: the
-   * reader's answer stands) records the program's own text the same way, so a whole-book rerun no longer rewrites it. A box that only
-   * asks about a join is a join to confirm, not a text to keep.
-   */
-  private async keepBookAnswer(path: string, state: ReviewState, problems: readonly ReviewProblem[]): Promise<void> {
-    if (state.op) await this.plugin.bookHandEdits.keep(path);
-    else if (!problems.every(problem => problem.kind === "seam")) await this.plugin.bookHandEdits.keep(path, true);
-  }
-  /** How long a ticked review box stays open under its "handled" title before it folds (mockup ⑦-3; tests shorten it). */
-  private bookFoldDelayMs = 3000;
-  /** Ticked boxes waiting to fold, by card id. */
-  private readonly bookFoldTimers = new Map<string, () => void>();
-  /** Cards whose wait is over: their next resolution folds the box (and confirms a join). */
-  private readonly bookFoldDue = new Set<string>();
-  private scheduleBookFold(id: string): void {
-    if (this.bookFoldTimers.has(id)) return;
-    const current = this.bookReviewSession();
-    const timerWindow = this.contentEl.ownerDocument?.defaultView ?? window;
-    const cancel = (): void => timerWindow.clearTimeout(handle);
-    const handle = timerWindow.setTimeout(() => {
-      if (this.bookFoldTimers.get(id) !== cancel) return;
-      this.bookFoldTimers.delete(id);
-      if (!current()) return;
-      this.bookFoldDue.add(id);
-      void this.queueBookResolve(id);
-    }, this.bookFoldDelayMs);
-    this.bookFoldTimers.set(id, cancel);
-  }
-  private cancelBookFold(id: string): void {
-    const cancel = this.bookFoldTimers.get(id);
-    this.bookFoldTimers.delete(id);
-    cancel?.();
-    this.bookFoldDue.delete(id);
-  }
-  /** A save of a chapter note of the open book: its box may have been ticked or unticked. */
-  private onBookNoteModified(path: string): void {
-    this.refreshBookOwnerLength(path);
-    const read = this.map ? readBookPipeline(this.map) : null;
-    if (!read || read.kind !== "usable" || read.data.phase !== "gate2") return;
-    const id = this.map?.nodes.find(node => node.path === path)?.id;
-    if (id && effectiveOrder(read.data).includes(id)) void this.queueBookResolve(id);
-  }
   /**
    * Whether a note of this map may carry a program callout, from the note text this view already holds (the callouts sit in the
    * Detail, which is in memory): a note with none is not read again on a map open. A note not loaded is unknown (read it).
    */
-  private readonly bookMayCarryCallouts = (id: string): boolean | undefined => {
+  readonly bookMayCarryCallouts = (id: string): boolean | undefined => {
     const note = this.notes.get(id);
     return note ? hasProgramCallouts(note.detail) : undefined;
   };
-  /** After a map opens: its notes are aligned with its run (stale boxes of an earlier run removed, old runs drawn), then ticked boxes are read. */
-  private async reconcileBookNotes(path: string, isCurrent: () => boolean): Promise<void> {
-    try {
-      // A finished book whose rerun was cut short (the plugin was unloaded) is closed first, so the boxes below follow the repaired state.
-      await this.plugin.bookPipelineRuns?.repairFinished(path).catch(() => undefined);
-      await this.plugin.bookPipelineRuns?.migrateCovers(path).catch(() => undefined);
-      await this.plugin.bookCallouts.reconcile(path, this.bookMayCarryCallouts);
-      if (this.closed || !isCurrent() || !this.map) return;
-      const read = readBookPipeline(this.map);
-      if (read.kind !== "usable" || read.data.phase !== "gate2") return;
-      // A rewrite queued in a box before the map was closed runs now when nothing is running.
-      void this.plugin.bookHandEdits.drain(path);
-      for (const card of this.bookReviewCards(read.data)) {
-        if (!isCurrent() || this.closed) return;
-        await this.queueBookResolve(card.id);
-      }
-    } catch {
-      // Fire and forget from the map opening: the aligner logs its own failures, and nothing here may break the map.
-    }
-  }
-  /** The map whose bar shows the "give up this book" confirmation card (in-page; never window.confirm). */
-  private bookAbandonAsking: string | null = null;
-  private askBookAbandon(path: string, asking: boolean): void {
-    this.bookAbandonAsking = asking ? path : null;
-    // The two in-bar cards are never open together.
-    if (asking) this.bookFixAgainAsking = null;
-    if (!this.closed) this.render();
-  }
-  /** The map whose bar shows the "fix again" confirmation card. Cancel and Escape hand the keyboard back to the button that opened it. */
-  private bookFixAgainAsking: string | null = null;
-  private askBookFixAgain(path: string, asking: boolean): void {
-    this.bookFixAgainAsking = asking ? path : null;
-    if (asking) this.bookAbandonAsking = null;
-    this.bookBarFocus = asking ? "again-cancel" : "again-opener";
-    if (!this.closed) this.render();
-  }
-  /** The lists, labels and save of the four model dropdowns (the start card and the trial screen share them with the settings page). */
-  private bookModelChoice(): Omit<BookModelChoiceInput, "models"> {
-    return {
-      options: () => this.plugin.availableModels(),
-      label: model => this.plugin.modelLabel(model),
-      // The picks are the same settings as the settings page; they apply from this run on.
-      onChange: (key, model) => {
-        this.plugin.settings[key] = model;
-        void this.plugin.saveSettings();
-      }
-    };
-  }
-  /** "Read this book": opens the root note (the preface) in a tab. */
-  private async openBookRoot(): Promise<void> {
-    const root = this.map?.nodes.find(node => !node.parentId);
-    const file = root ? this.app.vault.getAbstractFileByPath(root.path) : null;
-    if (!(file instanceof TFile)) {
-      new Notice(t("ui.the_file_was_moved_or_deleted_you_can_remove_this_node_from"));
-      return;
-    }
-    try {
-      await this.app.workspace.getLeaf("tab").openFile(file);
-    } catch (error) {
-      new Notice(error instanceof Error ? error.message : String(error));
-    }
-  }
-  /** "See what is still open": opens the book's closing page (the marked file named "Still open" in the book's folder). */
-  private async openBookOpenIssues(): Promise<void> {
-    const root = this.map?.nodes.find(node => !node.parentId);
-    const folder = root?.path.includes("/") ? root.path.slice(0, root.path.lastIndexOf("/")) : "";
-    for (let copy = 1; copy <= 20; copy++) {
-      for (const language of ["zh-TW", "en"] as const) {
-        const name = openIssuesFileName(language, copy);
-        const file = this.app.vault.getAbstractFileByPath(folder ? `${folder}/${name}` : name);
-        if (!(file instanceof TFile)) continue;
-        const text = await this.app.vault.read(file).catch(() => "");
-        if (!isOpenIssuesNote(text)) continue;
-        try {
-          await this.app.workspace.getLeaf("tab").openFile(file);
-        } catch (error) {
-          new Notice(error instanceof Error ? error.message : String(error));
-        }
-        return;
-      }
-    }
-    new Notice(t("ui.book_bar_open_issues_missing"));
-  }
-  /** A parked (archived) note opens in a tab. */
-  private async openBookArchived(path: string): Promise<void> {
-    const file = this.app.vault.getAbstractFileByPath(path);
-    if (!(file instanceof TFile)) {
-      new Notice(t("ui.the_file_was_moved_or_deleted_you_can_remove_this_node_from"));
-      return;
-    }
-    try {
-      await this.app.workspace.getLeaf("tab").openFile(file);
-    } catch (error) {
-      new Notice(error instanceof Error ? error.message : String(error));
-    }
-  }
-  /** The structure list's fold (memory only: every open of the view starts folded). */
-  private bookStructureFold(mapId: string, key: string): { expanded: boolean; toggle: () => void } {
-    const id = `${mapId}\n${key}`;
-    return {
-      expanded: this.bookStructureExpanded === id,
-      toggle: () => {
-        this.bookStructureExpanded = this.bookStructureExpanded === id ? null : id;
-        this.bookBarFocus = "structure-toggle";
-        if (!this.closed) this.render();
-      }
-    };
-  }
-  /**
-   * The plan gate's length numbers: `lengthSummary` of the saved run with the map's parents and the owner's own chapter length (read from
-   * the root note once per run and round; until it is read the block is not drawn, so a number is never shown that the run would not use).
-   */
-  private bookLengthSummaryFor(data: BookPipelineData): LengthSummary | undefined {
-    const map = this.map;
-    const root = map?.nodes.find(node => !node.parentId);
-    if (!map || !root || !data.lengthPlan || data.phase !== "gate1" || !data.planReview) return undefined;
-    const key = `${this.path}|${root.path}|${data.runId}|${data.lengthPlan.round}`;
-    if (this.bookOwnerLength?.key !== key) {
-      if (this.bookOwnerLengthLoading !== key) this.loadBookOwnerLength(key, root.path);
-      return undefined;
-    }
-    const parents = new Map(map.nodes.map(node => [node.id, node.parentId]));
-    return lengthSummary(data, id => parents.get(id), this.bookOwnerLength.value);
-  }
-  /**
-   * Reads the owner's chapter length from the root note and draws again when it arrives. A failed read still lets the block be drawn
-   * (without the owner's limit). A newer read (`bookOwnerLengthGen`) or a dropped cache makes an older answer void.
-   */
-  private loadBookOwnerLength(key: string, rootPath: string): void {
-    const gen = ++this.bookOwnerLengthGen;
-    this.bookOwnerLengthLoading = key;
-    const settle = (value: string | undefined): void => {
-      if (gen === this.bookOwnerLengthGen) this.bookOwnerLength = { key, value };
-    };
-    void this.plugin
-      .readBookCardForChat(rootPath)
-      .then(card => settle(effectiveSettings(card.settings, parseBookPlanDecisions(card.raw)).length))
-      .catch(() => settle(undefined))
-      .finally(() => {
-        if (gen !== this.bookOwnerLengthGen) return;
-        this.bookOwnerLengthLoading = null;
-        if (!this.closed) this.render();
-      });
-  }
-  /** The map or the run it was read for is gone: the next draw reads again. */
-  private dropBookOwnerLength(): void {
-    this.bookOwnerLengthGen++;
-    this.bookOwnerLength = null;
-    this.bookOwnerLengthLoading = null;
-  }
-  /** The root note was saved: the owner's chapter length may have changed. The old number stays on screen until the new one is read. */
-  private refreshBookOwnerLength(path: string): void {
-    const key = this.bookOwnerLengthLoading ?? this.bookOwnerLength?.key;
-    const root = this.map?.nodes.find(node => !node.parentId);
-    if (key !== undefined && root?.path === path) this.loadBookOwnerLength(key, path);
-  }
-  private bookOwnerLength: { key: string; value: string | undefined } | null = null;
-  private bookOwnerLengthLoading: string | null = null;
-  private bookOwnerLengthGen = 0;
-  /** The length block's fold (memory only: every open starts folded). */
-  private bookLengthExpanded = false;
-  private bookLengthControl(): NonNullable<BookBarActions["length"]> {
-    return {
-      expanded: this.bookLengthExpanded,
-      toggle: () => {
-        this.bookLengthExpanded = !this.bookLengthExpanded;
-        this.bookBarFocus = "length-toggle";
-        if (!this.closed) this.render();
-      }
-    };
-  }
-  /** The structure list opened with "show" (memory only: every open of the view starts folded). */
-  private bookStructureExpanded: string | null = null;
-  /** The structure list's undo: the buttons wait while it runs; a failure leaves one line (the runner has put the map back as it was). */
-  private bookStructureUndo: "busy" | "failed" | undefined;
-  private async undoBookStructure(path: string, ids: string[] | "all"): Promise<void> {
-    if (this.bookStructureUndo === "busy") return;
-    const buttons = Array.from(
-      this.contentEl.querySelectorAll<HTMLElement>(".vam-book-structure-row, .vam-book-length-row")
-    );
-    // The keyboard goes to the undo button now at the pressed row's place (the next one), or to "start writing" when none is left.
-    this.bookStructureFocusAt =
-      ids === "all"
-        ? -1
-        : buttons.filter(r => !r.classList.contains("is-undone")).findIndex(r => ids.includes(r.dataset.op ?? ""));
-    this.bookStructureUndo = "busy";
-    this.render();
-    let failed = false;
-    try {
-      await this.plugin.undoBookStructure(path, ids);
-    } catch (error) {
-      failed = true;
-      new Notice(this.structureUndoRefusalText(error));
-    }
-    this.bookStructureUndo = failed ? "failed" : undefined;
-    if (!this.closed) {
-      this.bookBarFocus = "structure-undo";
-      this.render();
-    }
-  }
   /** An undo that was refused or failed: a plain sentence (nothing was changed). */
-  private structureUndoRefusalText(error: unknown): string {
+  structureUndoRefusalText(error: unknown): string {
     const code = (error as { code?: unknown } | null)?.code;
     if (code === "missing") return t("ui.book_struct_refused_missing");
     if (code === "stale") return t("ui.book_struct_refused_stale");
     return bookRefusalText(error);
-  }
-  /** After a replan or rerun: this card's note is read again so the panel shows the new plan without waiting for the repaint. */
-  private async rereadBookCard(id: string): Promise<void> {
-    const current = this.bookReviewSession();
-    const node = this.map?.nodes.find(item => item.id === id);
-    if (!node || !current()) return;
-    const note = await this.plugin.repo.readNote(node.path).catch(() => null);
-    if (note && current() && this.map?.nodes.find(item => item.id === id)?.path === node.path) this.notes.set(id, note);
-  }
-  /** Runs a runner entry (these resolve when the drive ends, except confirmGate1: once writing has begun); a refusal becomes a notice, and the map repaints either way. */
-  private bookEntry(entry: () => Promise<void>): Promise<void> {
-    return runBookEntry(entry, message => new Notice(message)).finally(() => {
-      if (!this.closed) this.render();
-    });
-  }
-  /** A book made by the retired v2 engine (isV2Book): the old engine never writes to it until it is given up (every start goes through startBookPipelineFromUi). */
-  private isV2BookMap(): boolean {
-    return (
-      !!this.map &&
-      !!this.path &&
-      isV2Book(this.map, !!this.app.vault?.getAbstractFileByPath(v2BookSidecarPath(this.path)))
-    );
-  }
-  /** The toolbar button and the command: start a picture-book run on this map. */
-  async startBookPipelineFromUi(
-    options: { restart?: boolean; prefill?: { reader?: string; minutes: number } } = {}
-  ): Promise<void> {
-    const map = this.map;
-    if (!this.path || !map) return;
-    if (this.isV2BookMap()) {
-      new Notice(t("ui.book_v2_notice"));
-      return;
-    }
-    const path = this.path;
-    const roots = map.nodes.filter(node => !node.parentId);
-    // A map with a run still going (or one that cannot be read) has nothing to confirm: the entry answers with its own sentence.
-    // So does a map without exactly one root topic: the card would only lead to the same refusal.
-    const existing = readBookPipeline(map);
-    // A restart is only for a run that is stopped (any phase before done): the card opens, and confirming replaces that run.
-    const restart = options.restart === true && existing.kind === "usable" && existing.data.status === "stopped";
-    const startable =
-      existing.kind === "absent" || (existing.kind === "usable" && existing.data.phase === "done") || restart;
-    // A root alone (no chapter cards) gets the runner's plain refusal instead of a card that could only lead to it.
-    if (!startable || roots.length !== 1 || map.nodes.length < 2)
-      return this.bookEntry(() => this.plugin.startBookPipeline(path));
-    if (this.bookStartModal?.isShown) return;
-    const root = roots.length === 1 ? roots[0] : undefined;
-    const rootNote = root ? await this.plugin.repo.readNote(root.path).catch(() => null) : null;
-    if (this.closed || this.bookStartModal?.isShown) return;
-    const settings = this.plugin.settings;
-    // The grey suggestions: one call on the picture model, dropped when the card closes (Start, Cancel, view closed) or after 20 s.
-    const suggesting = new AbortController();
-    const suggestTimer = window.setTimeout(() => suggesting.abort(), BOOK_SUGGEST_TIMEOUT_MS);
-    // A chapter not loaded into the view is named by its file name, so a deleted chapter of the same name is not reported as gone.
-    const chapterTitles = new Map(
-      map.nodes.map(node => [
-        node.id,
-        this.notes.get(node.id)?.title ?? (node.path.split("/").pop() ?? "").replace(/\.md$/, "")
-      ])
-    );
-    const startOrder = bookReadingOrder(map);
-    const parentIds = new Map(map.nodes.map(node => [node.id, node.parentId]));
-    const startStructure = bookStructure(startOrder, id => parentIds.get(id), root?.id ?? "");
-    const modal = new BookStartModal(this.app, {
-      cards: startOrder.length,
-      trialCards: startStructure.trialOf().length,
-      structure: {
-        chapters: startStructure.chapters.length,
-        sections: startStructure.chapters.reduce((sum, id) => sum + startStructure.sectionsOf(id).length, 0)
-      },
-      models: {
-        plan: settings.bookPlanModel,
-        write: settings.bookWriteModel,
-        images: settings.bookImageModel,
-        proof: settings.bookProofModel
-      },
-      // Nothing is saved while the card is open: Start saves the picks (see onStart).
-      modelChoice: { ...this.bookModelChoice(), onChange: () => undefined },
-      settings: rootNote?.bookSettings ?? {},
-      sourceCheck: rootNote?.bookSourceCheck ?? "summary",
-      tokenLimit: rootNote?.bookTokenLimit,
-      ...(rootNote?.bookReadingMinutes !== undefined ? { readingMinutes: rootNote.bookReadingMinutes } : {}),
-      ...(rootNote?.bookKind ? { kind: rootNote.bookKind } : {}),
-      ...(options.prefill ? { prefill: options.prefill } : {}),
-      unit: unitForLanguage(selectionOutputLanguage(settings.language, "")),
-      deletedChapterTitles: deletedChapterTitles(
-        existing.kind === "usable" ? existing.data.chapters : undefined,
-        chapterTitles
-      ),
-      chapterTitles: [...chapterTitles.values()],
-      onClose: () => {
-        window.clearTimeout(suggestTimer);
-        suggesting.abort();
-      },
-      onStart: (patch, picked, sourceCheck, tokenLimit, minutes, kind) => {
-        void this.bookEntry(async () => {
-          // A chat chain holding the map refuses before anything is written.
-          if (this.bookPipelineBlocked()) throw new BookPipelineRunError("blocked");
-          // The models picked in the card are saved only now (a Cancel leaves the settings as they were).
-          const keys = {
-            plan: "bookPlanModel",
-            write: "bookWriteModel",
-            images: "bookImageModel",
-            proof: "bookProofModel"
-          } as const;
-          let modelsChanged = false;
-          for (const step of Object.keys(keys) as (keyof typeof keys)[])
-            if (picked[step] && this.plugin.settings[keys[step]] !== picked[step]) {
-              this.plugin.settings[keys[step]] = picked[step];
-              modelsChanged = true;
-            }
-          if (modelsChanged) await this.plugin.saveSettings();
-          // Only the fields the owner changed are written, and only to the root topic; an empty field is left for the global plan.
-          if (root && Object.keys(patch).length) await this.plugin.repo.writeBookSettings(root.path, patch);
-          // The source check is stored on the root only when it changed (summary removes the key).
-          if (root && sourceCheck !== (rootNote?.bookSourceCheck ?? "summary"))
-            await this.plugin.repo.writeBookSourceCheck(root.path, sourceCheck);
-          // The token limit is stored on the root only when it changed (automatic removes the key).
-          if (root && tokenLimit !== rootNote?.bookTokenLimit)
-            await this.plugin.repo.writeBookTokenLimit(root.path, tokenLimit);
-          // The reading time is saved before the run starts: the runner reads it from the root and keeps it with the run. A failed write
-          // throws here, so the run never starts with another length.
-          if (root && minutes !== rootNote?.bookReadingMinutes)
-            await this.plugin.repo.writeBookReadingMinutes(root.path, minutes);
-          // The kind of book is saved the same way (illustrated removes the key), still before the run reads it.
-          if (root && kind !== bookKindOf(rootNote?.bookKind)) await this.plugin.repo.writeBookKind(root.path, kind);
-          await this.plugin.startBookPipeline(path, restart ? { restart: true } : undefined);
-        });
-      }
-    });
-    const suggestCall = !!root && BOOK_SETTING_FIELDS.some(field => !rootNote?.bookSettings?.[field]?.trim());
-    if (root && suggestCall) {
-      const children = map.nodes.filter(node => node.parentId === root.id).slice(0, 40);
-      const request = (async (): Promise<BookSettings> => {
-        const chapters = (
-          await Promise.all(
-            children.map(node =>
-              this.plugin.repo.readNote(node.path).then(
-                note => note.title,
-                () => ""
-              )
-            )
-          )
-        ).filter(Boolean);
-        return this.plugin.suggestBookSettings(
-          { mapPath: path, title: rootNote?.title ?? "", summary: rootNote?.summary ?? "", chapters },
-          suggesting.signal
-        );
-      })();
-      const dropped = new Promise<never>((_, reject) =>
-        suggesting.signal.addEventListener("abort", () => reject(new Error("suggestion dropped")), { once: true })
-      );
-      // Failed, timed out or late: the fields stay blank and the card starts as usual.
-      void Promise.race([request, dropped]).then(
-        found => modal.setSuggestions(found),
-        () => modal.setSuggestions(null)
-      );
-      request.catch(() => undefined);
-    }
-    this.bookStartModal = modal;
-    this.openMapModal(modal);
-    // No call is made (every field filled, or no root): the "thinking up suggestions" line must not stay.
-    if (!suggestCall) modal.setSuggestions(null);
-  }
-  /** True while a conversation chain or a multi-select research holds this map: a picture-book run must not start or write then. */
-  bookPipelineBlocked(): boolean {
-    return (
-      (!!this.chatChainRunner?.current && !this.bookStructureOwn) ||
-      this.bookPlanApplying ||
-      this.plugin.expansionBatches.get(this.researchCtl.multiResearchKey())?.status === "running" ||
-      (!!this.path && this.plugin.argumentRuns.isRunning(this.path))
-    );
-  }
-  /** The picture-book author step: one card's single-card research (rewrite, no charts), mapped to the runner's outcomes. */
-  async runBookAuthor(input: AuthorInput): Promise<AuthorOutcome> {
-    const node = this.map?.nodes.find(item => item.id === input.nodeId);
-    if (!node || node.path !== input.path) return { outcome: "failed", reason: "missing" };
-    let written = false;
-    let exhausted = false;
-    let discarded = false;
-    const choices: TaskOptions = {
-      rewrite: true,
-      runOnce: { model: input.model, reasoning: input.reasoning },
-      researchMode: "research",
-      researchDepth: "normal",
-      visualMode: "off",
-      requirements:
-        (input.requirements ??
-          (input.instruction
-            ? `${bookAuthorRequirements(input.settings, input.slots, input.chapters, input.group, input.kind)}\n\n${input.instruction}`
-            : bookAuthorRequirements(input.settings, input.slots, input.chapters, input.group, input.kind))) +
-        (input.sourceCheck === "open" ? `\n\n${BOOK_OPEN_SOURCES_RULE}` : ""),
-      outputLanguage: input.language
-    };
-    this.bookAuthoring.set(node.path, Date.now());
-    try {
-      await this.researchCtl.researchChild(
-        node,
-        input.signal,
-        () => undefined,
-        choices,
-        false,
-        () => {
-          written = true;
-        },
-        undefined,
-        undefined,
-        {
-          pipeline: {
-            authorize: input.authorize,
-            finalize: input.finalize,
-            ...(input.refusal ? { refusal: input.refusal } : {}),
-            ...(input.keepSummary ? { keepSummary: true } : {}),
-            ...(input.inPlace ? { keepStatusOnFailure: true } : {}),
-            onBudgetExhausted: () => {
-              exhausted = true;
-            },
-            onDiscarded: () => {
-              discarded = true;
-            }
-          },
-          request: {
-            admission: input.admission,
-            noContentLog: true,
-            sourceCheck: input.sourceCheck ?? "summary",
-            bookPictures: true,
-            ...(input.inPlace ? { searchOptional: true } : {})
-          },
-          template: "book-chapter"
-        }
-      );
-    } catch {
-      // The outcome comes from the flags above and the signal; the error text is never inspected.
-    } finally {
-      this.bookAuthoring.delete(node.path);
-    }
-    if (exhausted) return { outcome: "budget-exhausted" };
-    if (written) return { outcome: "written" };
-    if (input.signal.aborted) return { outcome: "cancelled" };
-    if (discarded) return { outcome: "discarded" };
-    return { outcome: "failed", reason: "author_failed" };
-  }
-  /** Byte-exact backup of a card's text before the pipeline rewrites it (never overwrites an earlier backup). */
-  async bookBackupNote(path: string, content: string): Promise<{ ok: true; path: string } | { ok: false }> {
-    return (await this.writebackHooks().backupNote?.(path, content)) ?? { ok: false };
   }
   readonly researchAllRuns = new ResearchAllRuns();
   /** What each batch was started with (by coordinator key), so "retry with another provider" can repeat it with another model. */
@@ -22413,7 +19831,7 @@ export class VisualAgentMapView extends ItemView {
     );
     const context = this.cardActionContext([...this.selection.state.multiSelected]);
     // A picture-book run that owns the map takes the AI actions away, and while it plans or writes also Move to (bookLock).
-    const entries = actionsFor("toolbar", context).filter(entry => !this.offForBook(entry.availability));
+    const entries = actionsFor("toolbar", context).filter(entry => !this.bookCtl.offForBook(entry.availability));
     const reasons: string[] = [];
     const addMore = (): void => {
       const more = this.button(selection, t("ui.selection_more"), () => {});
@@ -22463,18 +19881,16 @@ export class VisualAgentMapView extends ItemView {
     }
     return selection;
   }
-  /** The action is off because a picture-book run owns the map: the bar and its More leave such an action out. */
-  private offForBook(availability: CardAvailability): boolean {
-    return !availability.ok && availability.reasonKey === CARD_ACTION_REASONS.bookLock;
-  }
   /** What the narrow selection bar has no room for: Synthesize, Copy to…, frame, summary bracket, AI lock, then Remove (a warning row, last). */
   private openSelectionMoreMenu(event: MouseEvent, count: number): void {
     const menu = this.newMenu();
     const context = this.cardActionContext([...this.selection.state.multiSelected]);
-    const entries = actionsFor("more", context).filter(entry => !this.offForBook(entry.availability));
+    const entries = actionsFor("more", context).filter(entry => !this.bookCtl.offForBook(entry.availability));
     const lockable = [...this.selection.state.multiSelected]
       .map(id => this.map?.nodes.find(node => node.id === id))
-      .filter((node): node is MapNode => !!node && !this.isArgumentCard(node.id) && !!this.notes.get(node.id));
+      .filter(
+        (node): node is MapNode => !!node && !this.argumentCtl.isArgumentCard(node.id) && !!this.notes.get(node.id)
+      );
     const locked = lockable.filter(node => this.notes.get(node.id)?.aiLocked === true).length;
     entries.forEach(({ action, availability }, index) => {
       if (index && entries[index - 1].action.group !== action.group) menu.addSeparator();
@@ -22572,7 +19988,7 @@ export class VisualAgentMapView extends ItemView {
     });
     return [...new Set(paths)];
   }
-  private async proposeIntegrationDirections(
+  async proposeIntegrationDirections(
     node: MapNode,
     options: TaskOptions,
     found: (items: Suggestion[]) => void,
@@ -22941,7 +20357,7 @@ export class VisualAgentMapView extends ItemView {
     if (extra.planBrief) this.planBriefs.set(node.path, extra.planBrief);
     if (extra.planUserText) this.planUserTexts.set(node.path, extra.planUserText);
     try {
-      await this.startSynthesis(
+      await this.synthesisCtl.startSynthesis(
         node,
         {
           ...chatSynthesisOptions({
@@ -22987,7 +20403,7 @@ export class VisualAgentMapView extends ItemView {
         ? { outcome: "failed", ...(message ? { message } : {}) }
         : { outcome: "none" };
   }
-  private async integrateChildren(
+  async integrateChildren(
     node: MapNode,
     options?: TaskOptions,
     direction = "",
@@ -23219,7 +20635,7 @@ export class VisualAgentMapView extends ItemView {
     return (
       !!this.map &&
       !this.notesLoading() &&
-      !this.bookLock().ai &&
+      !this.bookCtl.bookLock().ai &&
       this.map.nodes.some(node => isAiCard(this.promptNoteOf(node.id)) && !this.promptNoteOf(node.id)?.aiLocked)
     );
   }
@@ -23242,7 +20658,7 @@ export class VisualAgentMapView extends ItemView {
   /** Both explicit commands share the same round, dependency plan and write fence. */
   startPromptRun(requested?: readonly string[]): void {
     const map = this.map;
-    if (!map || !this.path || this.notesLoading() || this.bookLock().ai || this.presentation) return;
+    if (!map || !this.path || this.notesLoading() || this.bookCtl.bookLock().ai || this.presentation) return;
     // Run All waits for this view's batch; a Run Card starts beside it unless it needs the same cards (runLivingBatch).
     if (!requested && this.promptRunning()) {
       new Notice(t("ui.prompt_run_already"));
@@ -23448,60 +20864,6 @@ export class VisualAgentMapView extends ItemView {
     const state = names.join(", ");
     if (named && !named.endsWith(state)) this.labelCard(card, t("ui.topic_card_label_0_1", named, state));
   }
-  async startSynthesis(
-    node: MapNode,
-    options: TaskOptions,
-    direction: string | null,
-    failed: (message: string) => void,
-    accepted: () => void,
-    observer?: SynthesisObserver & { onWritten?: () => void }
-  ): Promise<void> {
-    if (!this.map) {
-      failed(t("ui.no_mind_map_is_available"));
-      return;
-    }
-    await this.plugin.topicRuns.startTopicSynthesis(this, node.path, {
-      mapPath: this.path,
-      mapId: this.map.id,
-      options,
-      direction,
-      failed,
-      accepted,
-      observer,
-      changed: () => this.render(),
-      directions: (runOptions, found, fail, markAccepted) =>
-        this.proposeIntegrationDirections(node, runOptions, found, fail, markAccepted),
-      draft: (runOptions, chosen, drafted, fail, markAccepted) =>
-        this.integrateChildren(node, runOptions, chosen, drafted, fail, markAccepted),
-      undoMark: () => this.history.undoEntry,
-      written: previous =>
-        this.undoNotice(
-          t("ui.synthesis_written_0", this.notes.get(node.id)?.title ?? ""),
-          previous as Action | undefined
-        )
-    });
-  }
-  private discardSynthesis(node: MapNode): void {
-    if (this.notesLoading()) return;
-    if (!this.plugin.topicRuns.discardSynthesis(this, node.path)) return;
-    this.render();
-  }
-  private retrySynthesis(node: MapNode): void {
-    if (this.notesLoading()) return;
-    const task = this.plugin.topicRuns.syntheses(this).topics.get(node.path);
-    if (!task || (task.state !== "failed" && task.state !== "cancelled")) return;
-    void this.plugin.repo.readNote(node.path, this.map ?? undefined).then(note =>
-      this.plugin.confirmAiUsage(task.options.runOnce?.model || note.model, async () => {
-        await this.startSynthesis(
-          node,
-          { ...task.options, continuesDirections: task.step === "draft" },
-          task.step === "directions" ? null : task.direction,
-          message => new Notice(message),
-          () => {}
-        );
-      })
-    );
-  }
   /** Multi-select synthesis: the same dialog and flow as a single topic's, over the selected topics. */
   private integrateSelected(): void {
     if (!this.map || this.selection.state.multiSelected.size < 2) {
@@ -23514,65 +20876,7 @@ export class VisualAgentMapView extends ItemView {
       new Notice(t("ui.ai_running_ai"));
       return;
     }
-    this.openSelectionSynthesis(task?.state === "directions" ? task : null);
-  }
-  /** Opens the synthesis dialog for the selected topics, or for the waiting task's topics with its directions. */
-  private openSelectionSynthesis(pending: SelectionSynthesisTask | null): void {
-    if (this.notesLoading()) return;
-    if (!this.map) return;
-    const nodes =
-      pending?.sources ??
-      [...this.selection.state.multiSelected]
-        .map(id => this.map!.nodes.find(node => node.id === id))
-        .filter((node): node is MapNode => !!node);
-    const cardNames = nodes.map(node => this.notes.get(node.id)?.title ?? node.path);
-    const sources = this.taskSourceSettings();
-    const settings = this.plugin.settings;
-    // The styles are read again first (#38), so the line shows a style file made since the last run.
-    this.enqueue(async () => {
-      const current = await this.mapStyle(settings.language, { kind: "topic" });
-      // The read-only references hanging on the selected cards are synthesized too (P4.6). They are read once here: the
-      // dialog names exactly the ones the run sends (an unnamed one is not sent). An original with an empty title is still
-      // listed, by its note name, so the set sent matches what the save check reads again.
-      const refs = this.recombinedRefs(nodes);
-      const found = refs.length
-        ? await resolveKnowledgeRefs(refs, this.plugin.repo.knowledgeRefIO()).catch(
-            () => new Map<string, RefResolution>()
-          )
-        : new Map<string, RefResolution>();
-      const listed = new Map<string, RefResolution>();
-      const refNames = refs.flatMap(ref => {
-        const resolution = found.get(ref.id);
-        if (!resolution?.ok) return [];
-        const title = referenceTitle(resolution) ?? resolution.notePath.split("/").at(-1)?.replace(/\.md$/, "");
-        listed.set(ref.id, resolution);
-        return [`${t("ui.knowledge_ref_export_prefix")} ${title}`];
-      });
-      const names = [...cardNames, ...refNames];
-      const dialog = new NextStepModal(
-        this.app,
-        this.plugin,
-        (options, direction, failed, accepted, observer) =>
-          this.startSelectionSynthesis(nodes, options, direction, failed, accepted, observer, undefined, listed),
-        {
-          names,
-          initialTitle:
-            pending?.title ??
-            synthesisDefaultName(resolveMapTextLanguage(this.map, this.plugin.settings.language), cardNames),
-          defaultDirection: t("ui.identify_shared_conclusions_key_differences_tradeoffs_and_ne"),
-          background: this.backgroundHooks(this.selectionTaskKey()),
-          fields: {
-            sources,
-            currentStyle: current.recipe.name,
-            ...this.outputLanguageMemory()
-          },
-          ...(pending
-            ? { pending: { directions: pending.directions, discard: () => this.discardSelectionSynthesis() } }
-            : {})
-        }
-      );
-      this.openMapModal(dialog);
-    });
+    this.synthesisCtl.openSelectionSynthesis(task?.state === "directions" ? task : null);
   }
   /** Thin entry for one synthesis draft (kept from before the run module): the work runs through startSelectionSynthesis and TopicRuns; a failure is thrown to the caller. */
   async createIntegratedNode(
@@ -23597,7 +20901,7 @@ export class VisualAgentMapView extends ItemView {
       failure = error;
       failed = true;
     };
-    await this.startSelectionSynthesis(
+    await this.synthesisCtl.startSelectionSynthesis(
       sources,
       {
         researchMode: "local",
@@ -23621,167 +20925,6 @@ export class VisualAgentMapView extends ItemView {
     if (failed) throw failure;
   }
   /**
-   * One step of multi-select synthesis: the AI's suggested directions (`direction === null`), then the draft. Both
-   * report to the open dialog through `observer`; once it is closed the run carries on and the selection bar shows it.
-   */
-  async startSelectionSynthesis(
-    sources: MapNode[],
-    options: TaskOptions,
-    direction: string | null,
-    failed: (message: string) => void,
-    accepted: () => void,
-    observer?: SynthesisObserver,
-    errorSink?: (error: unknown) => void,
-    /** The references the dialog named, as it read them; only these are sent. Without it they are read at run time. */
-    listedRefs?: ReadonlyMap<string, RefResolution>
-  ): Promise<void> {
-    if (!this.map || sources.length < 2) {
-      failed(t("ui.select_at_least_two_topics"));
-      return;
-    }
-    // AI lock: a locked source refuses the synthesis before any AI call (synchronous, so the starting guard below still holds).
-    if (sources.some(node => this.aiLockReason("write", [node.id]))) {
-      failed(t("ui.ai_locked_notice"));
-      return;
-    }
-    // The result is written as a new card, so a read-only map or a source an AI merge holds refuses it before any AI call.
-    // Read-only is what the card actions call it: a presentation, or notes still loading.
-    if (this.presentation || this.notesLoading()) {
-      failed(t("ui.synthesis_readonly"));
-      return;
-    }
-    if (sources.some(node => this.isMerging(node.id))) {
-      failed(t("ui.merge_locked"));
-      return;
-    }
-    const refs = this.recombinedRefs(sources);
-    const mapId = this.map.id;
-    let draftContext: TaskContext | undefined;
-    await this.plugin.topicRuns.startSelectionSynthesis(this, {
-      sources,
-      options,
-      direction,
-      failed,
-      accepted,
-      observer,
-      errorSink,
-      mapPath: this.path,
-      mapId,
-      changed: () => this.render(),
-      model: () => this.selectionModel(sources),
-      readSources: (mode, language) => this.recombinationGroup(sources, refs, mode, language, listedRefs),
-      startProgress: model => {
-        return this.startTaskProgress(this.taskProgressKey("integration"), model);
-      },
-      buildContext: async (group, task, runOptions, progress) => {
-        const language = this.plugin.settings.language;
-        const title = task.title;
-        if (direction === null)
-          return {
-            title,
-            summary: translateNote(runOptions.outputLanguage ?? language, "note.no_conclusion_yet"),
-            rules: "",
-            detail: "",
-            task: [synthesisDirectionsTask(runOptions.outputLanguage ?? language), runOptions.requirements]
-              .filter(Boolean)
-              .join("\n\n"),
-            ancestors: "",
-            referenceGroups: [...(runOptions.referenceGroups ?? []), group],
-            // Within budget the sources go in as written (one request); only over-budget sources are extracted first.
-            referenceDelivery: "direct",
-            onProgress: runOptions.onProgress,
-            outputLanguage: runOptions.outputLanguage,
-            ...(await this.proposalTone(undefined, runOptions)),
-            mode: "synthesize",
-            ...this.usageMapField(),
-            researchMode: runOptions.researchMode,
-            researchDepth: runOptions.researchDepth,
-            visualMode: "off"
-          } satisfies TaskContext;
-        await this.noteStyles.refresh();
-        const integrationStyle = await this.mapStyle(runOptions.outputLanguage ?? language, {
-          style: runOptions.noteStyle,
-          kind: "topic",
-          notify: true
-        });
-        draftContext = {
-          title,
-          summary: translateNote(runOptions.outputLanguage ?? language, "note.no_conclusion_yet"),
-          rules: "",
-          detail: "",
-          task: [direction ?? "", runOptions.requirements].filter(Boolean).join("\n\n"),
-          ancestors: "",
-          referenceGroups: [...(runOptions.referenceGroups ?? []), group],
-          // Within budget the sources go in as written (one request); only over-budget sources are extracted first.
-          referenceDelivery: "direct",
-          onProgress: progress,
-          outputLanguage: runOptions.outputLanguage,
-          ...(integrationStyle.toneText ? { toneText: integrationStyle.toneText } : {}),
-          mode: "synthesize",
-          ...this.usageMapField(),
-          researchMode: runOptions.researchMode ?? "local",
-          researchDepth: runOptions.researchDepth ?? "normal",
-          visualMode: runOptions.visualMode ?? "auto",
-          detailTemplate: integrationStyle.template,
-          ...integrationStyle.contextFields,
-          addCharts: true,
-          notePreview: true
-        };
-        return draftContext;
-      },
-      mapChanged: (mapPath, id) => this.path !== mapPath || this.map?.id !== id,
-      offerDirections: waiting =>
-        backgroundResultNotice(t("ui.background_synthesis_directions_ready"), {
-          label: t("ui.choose_synthesis_direction"),
-          open: () => {
-            if (this.plugin.topicRuns.syntheses(this).selection === waiting && waiting.state === "directions")
-              this.openSelectionSynthesis(waiting);
-          }
-        }),
-      closed: () => this.closed,
-      undoMark: () => this.history.undoEntry,
-      write: (result, task, model) => {
-        const language = task.options.outputLanguage ?? this.plugin.settings.language;
-        return this.saveIntegratedNode(
-          task.title,
-          sources,
-          direction ?? "",
-          "",
-          model,
-          result,
-          language,
-          task,
-          draftContext!
-        );
-      },
-      written: (previous, task) =>
-        this.undoNotice(t("ui.synthesis_new_topic_0", task.title), previous as Action | undefined)
-    });
-  }
-  private discardSelectionSynthesis(): void {
-    if (!this.plugin.topicRuns.discardSelection(this)) return;
-    this.render();
-  }
-  private retrySelectionSynthesis(task: SelectionSynthesisTask): void {
-    if (this.notesLoading()) return;
-    if (task.state !== "failed" && task.state !== "cancelled") return;
-    // The stored options may carry the stopped run's aborted signal; a retry must start with its own.
-    const { signal: _staleSignal, onProgress: _staleProgress, ...retained } = task.options;
-    void this.selectionModel(task.sources)
-      .then(chosen =>
-        this.plugin.confirmAiUsage(chosen.model, async () => {
-          await this.startSelectionSynthesis(
-            task.sources,
-            { ...retained, synthesisTitle: task.title, continuesDirections: task.directions.length > 0 },
-            task.step === "directions" ? null : task.goal,
-            message => new Notice(message),
-            () => {}
-          );
-        })
-      )
-      .catch(error => errorNotice(error));
-  }
-  /**
    * The model for a run over several cards: when every card has the same manual model (its own or an ancestor's) that
    * model, else the current model. The reasoning follows the override only when all of them agree on it too.
    */
@@ -23802,7 +20945,7 @@ export class VisualAgentMapView extends ItemView {
       reasoning: resolved.every(item => item.reasoning === first.reasoning) ? first.reasoning : current.reasoning
     };
   }
-  private async topicReferenceGroup(
+  async topicReferenceGroup(
     sources: Pick<MapNode, "path">[],
     mode: "strong" | "summary" = "strong",
     /** `origin: false` leaves each note's Thinking Origin out (an AI merge never sends it). */
@@ -23874,7 +21017,7 @@ export class VisualAgentMapView extends ItemView {
     };
   }
   /** The visible read-only references hanging on the given cards (P4.6: they are synthesized with them). */
-  private recombinedRefs(sources: readonly Pick<MapNode, "id">[]): KnowledgeRef[] {
+  recombinedRefs(sources: readonly Pick<MapNode, "id">[]): KnowledgeRef[] {
     if (!this.map) return [];
     const ids = new Set(sources.map(node => node.id));
     return visibleKnowledgeRefs(this.map).filter(ref => ids.has(ref.parentId));
@@ -23884,7 +21027,7 @@ export class VisualAgentMapView extends ItemView {
    * now (an original that cannot be used is left out). Each document carries its card id and its note's revision, so the new
    * card cites every original by id, path and revision. Reads only.
    */
-  private async recombinationGroup(
+  async recombinationGroup(
     sources: MapNode[],
     refs: readonly KnowledgeRef[],
     mode: "strong" | "summary",
@@ -23918,7 +21061,7 @@ export class VisualAgentMapView extends ItemView {
     );
     return { ...group, documents };
   }
-  private async saveIntegratedNode(
+  async saveIntegratedNode(
     title: string,
     sources: MapNode[],
     goal: string,
@@ -24781,44 +21924,6 @@ export class VisualAgentMapView extends ItemView {
     this.render();
     // The pressed button is gone; the keyboard goes to the empty canvas's "Add first topic" (the one way to add a topic by hand).
     this.contentEl.querySelector<HTMLElement>(".vam-empty .vam-empty-add")?.focus();
-  }
-  /**
-   * The opening screen's "Hypothesis research…": the start window. Nothing runs until its start button, and by then the map may have
-   * changed (a card added, another map in this tab, the view closed, a run already going), so the press is checked again.
-   */
-  private argumentFocusMapId: string | null = null;
-  /** After a run was started from the opening screen: the keyboard goes to the proposition card once, when the argument map first shows. */
-  private focusArgumentRootOnce(): void {
-    const map = this.map;
-    if (this.argumentFocusMapId === null || !map || map.id !== this.argumentFocusMapId || map.argumentMap === undefined)
-      return;
-    const read = readArgumentMap(map);
-    if (read.kind !== "usable") return;
-    const root = map.nodes.find(node => node.id === read.data.roles.proposition);
-    if (!root) return;
-    this.argumentFocusMapId = null;
-    // focusNode only centres the camera: the keyboard is still in the opening screen's composer until the card takes it.
-    this.focusNode(root);
-    this.cardEls.get(root.id)?.focus?.({ preventScroll: true });
-  }
-  /**
-   * Sending from the opening screen's "Hypothesis research" tab: the run starts at once with the claim. Nothing starts when the
-   * opening screen is gone, the map got cards or a research key, or a run is already going on this map.
-   */
-  startArgumentFromTab(claim: string): void {
-    const map = this.map;
-    const text = claim.trim();
-    if (!argumentEnabled(this.plugin) || this.closed || !map || !this.chatPanel.chatHero() || !text) return;
-    const path = this.path;
-    if (map.argumentMap !== undefined || map.nodes.length > 0 || this.plugin.argumentRuns.isRunning(path)) return;
-    this.chat?.clearDraft();
-    this.argumentFocusMapId = map.id;
-    // The run is not awaited: its first checkpoint replaces the opening screen with the argument map. The model is the
-    // current model: picking it in the composer's menu already set it.
-    void this.plugin.argumentRuns.start(path, text).catch((error: unknown) => {
-      this.argumentFocusMapId = null;
-      if (error instanceof ArgumentRunError) new Notice(t("ui.argument_start_refused"));
-    });
   }
   /**
    * The note a chat message goes with: only a note that is on screen beside the map right now (the shown tab of its tab group,
@@ -25735,7 +22840,7 @@ export class VisualAgentMapView extends ItemView {
         hoverEl = el;
       };
       const targetAt = (e: PointerEvent): { node: MapNode; invalid: boolean } | null => {
-        if (!this.canSelectTopics() || !this.map || this.bookLock().structure) return null;
+        if (!this.canSelectTopics() || !this.map || this.bookCtl.bookLock().structure) return null;
         const self = this.map.nodes.find(item => item.id === node.id);
         const roots = group ? this.selectedRoots() : self ? [self] : [];
         const z = this.map.viewport.zoom;
@@ -26395,7 +23500,7 @@ export class VisualAgentMapView extends ItemView {
   }
   /** Question and knowledge trees get an area only on an ordinary mind map (not an argument map, AIM or a book). */
   zonesAllowed(): boolean {
-    return !!this.map && this.map.argumentMap === undefined && !this.map.aim && !this.hasBookPipeline();
+    return !!this.map && this.map.argumentMap === undefined && !this.map.aim && !this.bookCtl.hasBookPipeline();
   }
   /** The trees that get an area now, or none. */
   private zoneTreesNow(): ZoneTree[] {
@@ -27299,7 +24404,7 @@ export class VisualAgentMapView extends ItemView {
    * The note style for content that has no topic choice of its own (new integrated topics, child contributions); a dialog
    * choice comes first. A style file that does not parse stops the run; `notify` shows a template block problem once per `gate`.
    */
-  private async mapStyle(
+  async mapStyle(
     language: ContentLanguage,
     options: { style?: string; notify?: boolean; gate?: { shown: boolean }; kind?: TopicKind } = {}
   ): Promise<RunStyle> {
@@ -27307,7 +24412,7 @@ export class VisualAgentMapView extends ItemView {
     return this.mapStyleCached(language, options);
   }
   /** `mapStyle` without the refresh, for the two merge call sites that resolve the style after the notes were read (`detailTemplate` and `logHeadings`). */
-  private mapStyleCached(
+  mapStyleCached(
     language: ContentLanguage,
     options: { style?: string; notify?: boolean; gate?: { shown: boolean }; kind?: TopicKind } = {}
   ): RunStyle {

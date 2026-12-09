@@ -906,7 +906,7 @@ test('F1 entries: proposeChildren, proposeIntegrationDirections and a selection 
   const second = await selection.repo.createNote('第二', 'model-a', selection.view.map, MAP_PATH, 'workspace');
   selection.view.map.nodes.push(second);
   await selection.repo.updateNote(second.path, { detail: '二的內容', summary: '二', status: 'completed' });
-  await selection.view.startSelectionSynthesis([selection.node, second], { ...proposalOptions, researchDepth: 'normal', synthesisTitle: 'S' }, null, message => assert.fail(message), () => {});
+  await selection.view.synthesisCtl.startSelectionSynthesis([selection.node, second], { ...proposalOptions, researchDepth: 'normal', synthesisTitle: 'S' }, null, message => assert.fail(message), () => {});
   await new Promise(resolve => setTimeout(resolve, 50));
   assert.equal(selection.calls.asks.length, 1);
   assert.match(selection.calls.asks[0].toneText ?? '', /pirate/, 'startSelectionSynthesis');
@@ -920,7 +920,7 @@ test('F1 entries: an AI merge reads a style file that was not loaded yet (its re
   w.view.notes = new Map(await Promise.all(w.view.map.nodes.map(async item => [item.id, await w.repo.readNote(item.path, w.view.map)])));
   w.host.confirmAiUsage = async (_model, run) => { await run(); return true; };
   w.host.currentModelChoice = () => ({ model: 'model-a' });
-  const began = await w.view.startMergeDraft('合併', { path: MAP_PATH, mapId: 'map-a', parentId: null, sources: [a, b].map(item => ({ id: item.id, path: item.path })) }, () => {}, new AbortController().signal);
+  const began = await w.view.synthesisCtl.startMergeDraft('合併', { path: MAP_PATH, mapId: 'map-a', parentId: null, sources: [a, b].map(item => ({ id: item.id, path: item.path })) }, () => {}, new AbortController().signal);
   await w.view.mergeDrafts.tasks.get(MAP_PATH)?.run;
   assert.equal(began, true);
   assert.deepEqual(plain(w.calls.asks[0].detailTemplate.sections.map(section => section.name)), ['Mine A', 'Mine B']);

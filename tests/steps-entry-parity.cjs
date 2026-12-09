@@ -158,10 +158,10 @@ test('merge retry keeps the chat merge reply step, turn sources and failure line
   const seen = [];
   Object.assign(view, {
     mergeDrafts: { failedDraft: task, has: () => false },
-    mergeOpen: false,
-    startMergeDraft: (_title, _snapshot, _started, _signal, options) => { seen.push(options); return Promise.resolve(true); }
-  });
-  view.retryFailedMerge(task, null);
+      });
+  view.synthesisCtl.mergeOpen = false;
+  view.synthesisCtl.startMergeDraft = (_title, _snapshot, _started, _signal, options) => { seen.push(options); return Promise.resolve(true); };
+  view.synthesisCtl.retryFailedMerge(task, null);
   assert.equal(seen[0].keepTitle, true);
   assert.equal(seen[0].replyStep, task.replyStep);
   assert.equal(seen[0].failedLine, task.failedLine);

@@ -223,7 +223,7 @@ test('entry consolidate selection: a managed source refuses the synthesis; nothi
   const h = await harness();
   const [a, b] = [h.nodes[H], h.nodes[F]];
   const failures = [];
-  await h.view.startSelectionSynthesis([a, b], { ...synthesis, synthesisTitle: 'Synth' }, 'Compare', m => failures.push(m), () => {});
+  await h.view.synthesisCtl.startSelectionSynthesis([a, b], { ...synthesis, synthesisTitle: 'Synth' }, 'Compare', m => failures.push(m), () => {});
   assert.match(failures.join('\n'), LOCKED_NOTICE);
   assert.equal(h.calls.length, 0);
   assert.equal(h.view.map.nodes.length, 8);
@@ -232,11 +232,11 @@ test('entry consolidate selection: a managed source refuses the synthesis; nothi
 test('entry merge: an AI merge with a managed source is refused before the AI and writes nothing', async () => {
   const h = await harness();
   await h.view.hydrate();
-  h.view.mergeOpen = false;
+  h.view.synthesisCtl.mergeOpen = false;
   const [a, b] = [h.nodes[H], h.nodes[F]];
   const before = [h.raw(a), h.raw(b)], mapBefore = h.contents.get(MAP);
   const snap = { path: MAP, mapId: h.view.map.id, parentId: null, targetId: null, sources: [a, b].map(n => ({ id: n.id, path: n.path })) };
-  const began = await h.view.startMergeDraft('M', snap, () => assert.fail('not started'), signal());
+  const began = await h.view.synthesisCtl.startMergeDraft('M', snap, () => assert.fail('not started'), signal());
   assert.equal(began, false);
   assert.equal(h.calls.length, 0);
   assert.match(h.notices.join('\n'), LOCKED_NOTICE);
@@ -350,7 +350,7 @@ test('verdict: the Inspector setter writes hypothesis-leaning and userVerdict in
   assert.equal(entry.userVerdict, 'supported');
   assert.equal(entry.aiVerdict, 'refuted');
   assert.equal((await h.repo.readNote(hy.path)).hypothesisLeaning, 'supported');
-  assert.equal(h.view.argumentVerdictOf(hy.id), 'supported');
+  assert.equal(h.view.argumentCtl.argumentVerdictOf(hy.id), 'supported');
   assert.equal(model.isVerified(entry), false, 'needs still pending: not verified although the user chose supported');
   assert.equal(model.displayVerdict(entry), 'verifying');
   assert.equal((await h.repo.readNote(hy.path)).hypothesisStrength, 'weak', 'the existing setter lifts none to weak, exactly as on any map');
@@ -361,9 +361,9 @@ test('verdict: with every need found the user value wins over the AI value; no v
   const hy = h.nodes[H];
   const entry = h.view.map.argumentMap.hypotheses[0];
   entry.needs[0].state = 'found';
-  assert.equal(h.view.argumentVerdictOf(hy.id), 'undecided');
+  assert.equal(h.view.argumentCtl.argumentVerdictOf(hy.id), 'undecided');
   entry.aiVerdict = 'supported';
-  assert.equal(h.view.argumentVerdictOf(hy.id), 'supported');
+  assert.equal(h.view.argumentCtl.argumentVerdictOf(hy.id), 'supported');
   await h.repo.saveMap(MAP, h.view.map);
   await h.view.changeHypothesisLeaning(hy, 'refuted');
   const saved = core.parseMap(h.contents.get(MAP)).argumentMap.hypotheses[0];
@@ -373,7 +373,7 @@ test('verdict: with every need found the user value wins over the AI value; no v
   Object.assign(plain.view, { history: { push() {} }, refreshAfterSavedChange: async () => {}, relationsEnabled: () => true, isHypothesis: () => true });
   await plain.view.changeHypothesisLeaning(plain.nodes[H], 'supported');
   assert.equal(core.parseMap(plain.contents.get(MAP)).argumentMap, undefined);
-  assert.equal(plain.view.argumentVerdictOf(plain.nodes[H].id), undefined);
+  assert.equal(plain.view.argumentCtl.argumentVerdictOf(plain.nodes[H].id), undefined);
 });
 
 test('V1 boost: managedNodeIds also lists facet card ids and the assumption card id, tolerantly', () => {

@@ -151,7 +151,7 @@ export class TopicChatController {
       !this.view.map ||
       this.view.notesLoading() ||
       this.view.presentation ||
-      this.view.bookLock().ai
+      this.view.bookCtl.bookLock().ai
     )
       return;
     if (this.view.aiLockReason("write", [node.id])) {
@@ -637,7 +637,7 @@ export class TopicChatController {
       }
       let written = false;
       let failure: string | undefined;
-      await this.view.startSynthesis(
+      await this.view.synthesisCtl.startSynthesis(
         node,
         {
           ...chatSynthesisOptions({
@@ -956,7 +956,7 @@ export class TopicChatController {
         }
       } else if (action.action === "synthesize") {
         let written = false;
-        await this.view.startSynthesis(
+        await this.view.synthesisCtl.startSynthesis(
           target,
           {
             ...chatSynthesisOptions({

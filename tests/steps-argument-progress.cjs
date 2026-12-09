@@ -12,6 +12,7 @@ const notices = [];
 class Notice { constructor(message) { notices.push(message); } }
 const MODULES = S.load('main.ts', { obsidian: { ...S.obsidian, Notice } }, { createFragment: dom.createFragment });
 const { VisualAgentMapView } = MODULES;
+const { installControllers } = require('./support-view-controllers.cjs');
 const Plugin = MODULES.default;
 
 const t = (key, ...values) => translate('en', key, ...values);
@@ -83,16 +84,16 @@ test('counterexample: finished, concluded, stopped_mismatch and stopped_limit ar
 // ---- the bar in the view -----------------------------------------------------------------------------------------------
 function fakeView(state, { owned = false, argumentMap = state } = {}) {
   const calls = { stop: [], resume: [] };
-  const view = {
+  const view = installControllers(VisualAgentMapView, {
     path: 'M.vam',
     contentEl: dom.element('div'),
     map: { id: 'm1', nodes: [{ id: 'p' }, { id: 's' }, { id: 'c' }, { id: 'v' }, { id: 'e' }], ...(argumentMap === undefined ? {} : { argumentMap }) },
     plugin: { settings: { experimentalArgumentMap: true }, argumentRuns: { isRunning: () => owned, stop: path => { calls.stop.push(path); return Promise.resolve(); }, resume: path => { calls.resume.push(path); return view.resumeResult(path); } } },
     resumeResult: () => Promise.resolve()
-  };
+  });
   return { view, calls };
 }
-const render = view => { const parent = dom.element('div'); parent.root = view.contentEl.root; Object.defineProperty(parent, 'ownerDocument', { get: () => parent.root }); view.contentEl = parent; VisualAgentMapView.prototype.renderArgumentRunBar.call(view, parent); return parent; };
+const render = view => { const parent = dom.element('div'); parent.root = view.contentEl.root; Object.defineProperty(parent, 'ownerDocument', { get: () => parent.root }); view.contentEl = parent; view.argumentCtl.renderArgumentRunBar.call(view.argumentCtl, parent); return parent; };
 const bars = parent => dom.findAll(parent, i => i.cls.split(/\s+/).includes('vam-argument-bar'));
 const buttons = parent => dom.findAll(parent, i => i.tag === 'button');
 
@@ -173,7 +174,7 @@ test('counterexample: ordinary maps, version 2 keys and unusable keys get no bar
 // ---- keyboard focus survives the repaint (paint() empties contentEl) -----------------------------------------------------
 const withDocument = view => { view.contentEl.root = { activeElement: null, body: { tag: 'body' } }; Object.defineProperty(view.contentEl, 'ownerDocument', { get: () => view.contentEl.root }); return view; };
 const repaint = view => {
-  const restore = VisualAgentMapView.prototype.keepArgumentBarFocus.call(view);
+  const restore = view.argumentCtl.keepArgumentBarFocus.call(view.argumentCtl);
   const doc = view.contentEl.root;
   doc.activeElement = doc.body; // the old bar is gone: focus fell to the page
   const parent = render(view);
@@ -234,7 +235,7 @@ test('counterexample: a repaint does not take focus when the keyboard was not in
   const other = dom.element('input');
   other.focus = () => { view.contentEl.root.activeElement = other; };
   other.focus();
-  const restore = VisualAgentMapView.prototype.keepArgumentBarFocus.call(view);
+  const restore = view.argumentCtl.keepArgumentBarFocus.call(view.argumentCtl);
   const parent = render(view);
   restore();
   assert.equal(view.contentEl.root.activeElement, other);

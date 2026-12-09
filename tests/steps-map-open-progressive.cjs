@@ -620,10 +620,10 @@ test('s (B3): copy, cut and paste do nothing while reading', async () => {
 
 test('t (M1): the share snapshot is "none" while reading', async () => {
   const { h, finish } = await loadingHarness();
-  assert.equal(h.view.shareSnapshot(), 'none');
-  await h.view.prepareShare();
+  assert.equal(h.view.shareCtl.shareSnapshot(), 'none');
+  await h.view.shareCtl.prepareShare();
   await finish();
-  assert.notEqual(h.view.shareSnapshot(), 'none');
+  assert.notEqual(h.view.shareCtl.shareSnapshot(), 'none');
 });
 
 test('u (M2): the toolbar clearing waits for the final render, so the viewport equals a non-progressive open', async () => {

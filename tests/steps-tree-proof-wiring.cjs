@@ -36,7 +36,7 @@ async function tree(options = {}) {
   h.view.readMapSourceGroups = async () => [];
   const backups = [];
   h.backups = backups;
-  h.view.bookBackupNote = async (file, content) => { backups.push(file); return { ok: true, path: `backup/${file}` }; };
+  h.view.bookCtl.bookBackupNote = async (file, content) => { backups.push(file); return { ok: true, path: `backup/${file}` }; };
   h.view.writebackHooks = () => ({ readRaw: async file => h.contents.get(file) });
   h.requests = [];
   h.reply = () => ({ edits: [], missing: [], lookup: [] });
@@ -559,7 +559,7 @@ test('R3 N2: a write refused because the user had just changed the card: the nex
   await research(h, h.cost, 'A short summary.', 'Total cost is 40. Staff are paid monthly.');
   await sync(h);
   const saved = [];
-  h.view.bookBackupNote = async (path, raw) => {
+  h.view.bookCtl.bookBackupNote = async (path, raw) => {
     if (path === h.cost.path) {
       saved.push(raw);
       if (saved.length === 1) await h.repo.updateNote(path, { detail: 'Total cost is 40. Staff are paid monthly.\n\nUser paragraph.' });

@@ -65,9 +65,10 @@ function harness() {
       const view = new VisualAgentMapView({ app: {} }, plugin);
       Object.assign(view, { app, path: mapPath, map: await repo.readMap(mapPath), closed: false, dragging: false });
       Object.assign(view, {
-        render() {}, typingInField: () => false, refreshCard() {}, drawEdges() {}, restoreCrossProxies() {}, focusArgumentRootOnce() {},
+        render() {}, typingInField: () => false, refreshCard() {}, drawEdges() {}, restoreCrossProxies() {}, 
         updateHistoryButtons() {}, hydrateFailedReportTargets: async () => {}
       });
+      view.argumentCtl.focusArgumentRootOnce = function () {};
       await view.hydrate();
       views.push(view);
       return view;

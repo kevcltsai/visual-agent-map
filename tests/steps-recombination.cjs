@@ -59,7 +59,7 @@ async function harness({ reply } = {}) {
   const snapshot = () => new Map([...contents.entries()].filter(([path]) => path.endsWith('.md') && path !== HOST));
   return { repo, app, contents, view, plugin, nodes, original, asks, notices, sources, snapshot, hold: () => { gate = []; return gate; } };
 }
-const run = (h, failures = []) => h.view.startSelectionSynthesis(h.sources(), { ...options }, 'Combine across domains', message => failures.push(message), () => {});
+const run = (h, failures = []) => h.view.synthesisCtl.startSelectionSynthesis(h.sources(), { ...options }, 'Combine across domains', message => failures.push(message), () => {});
 const underived = text => text.replace(/^agent-map-references:\n(?:  - .*\n)*/m, '').replace(/<!-- visual-agent-map:references:start -->[\s\S]*<!-- visual-agent-map:references:end -->/, '');
 const refDocument = context => context.referenceGroups.flatMap(group => group.documents).find(doc => /Original card/.test(doc.path));
 
@@ -175,7 +175,7 @@ test('P4.6 every reference sent to the AI is named in the synthesis dialog', asy
   let dialog = null;
   h.view.openMapModal = modal => { dialog = modal; return modal; };
   h.view.selection.replaceMulti(h.nodes.map(n => n.id));
-  h.view.openSelectionSynthesis(null);
+  h.view.synthesisCtl.openSelectionSynthesis(null);
   await until(() => dialog);
   const names = dialog.selectionFlow.names;
   const failures = [];
@@ -200,7 +200,7 @@ test('P4.6 a reference whose original has an empty title is listed, sent and the
   let dialog = null;
   h.view.openMapModal = modal => { dialog = modal; return modal; };
   h.view.selection.replaceMulti(h.nodes.map(n => n.id));
-  h.view.openSelectionSynthesis(null);
+  h.view.synthesisCtl.openSelectionSynthesis(null);
   await until(() => dialog);
   const names = dialog.selectionFlow.names;
   const failures = [];

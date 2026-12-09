@@ -599,7 +599,8 @@ test('V1 switching maps A → B → A in one tab: A keeps its own viewport, B ke
   const { view } = w.makeView(pathA);
   view.map = await repo.readMap(pathA);
   const open = w.VisualAgentMapView.prototype.openMapInMutation;
-  Object.assign(view, { hydrate: async () => {}, render: () => {}, reconcileBookNotes: async () => {} });
+  Object.assign(view, { hydrate: async () => {}, render: () => {} });
+  view.bookCtl.reconcileBookNotes = async () => {};
   w.plugin.closeStaleDetails = () => {};
   w.workspace.requestSaveLayout = () => {};
   // A pan on A that is still waiting for its 250 ms save when the switch starts.

@@ -860,7 +860,7 @@ export class MapChatSend {
       case "run_living_all": {
         if (work?.controller.signal.aborted) return skipped("ui.map_chat_skip_stopped");
         if (this.view.promptRunning()) return skipped("ui.prompt_run_already");
-        if (this.view.notesLoading() || this.view.bookLock().ai || this.view.presentation)
+        if (this.view.notesLoading() || this.view.bookCtl.bookLock().ai || this.view.presentation)
           return skipped("ui.map_chat_skip_unavailable");
         const fresh = await this.view.freshNotesOf(
           action.action === "run_living_all" ? map.nodes.map(node => node.id) : targets
@@ -1120,11 +1120,11 @@ export class MapChatSend {
         const title = action.title.trim();
         if (!title) return skipped("ui.map_chat_skip_unavailable");
         if (this.view.mergeDrafts.has(this.view.path)) return skipped("ui.map_chat_skip_merge_locked");
-        const check = this.view.mergeCheck();
+        const check = this.view.synthesisCtl.mergeCheck();
         if (!check.ok) return skipped("ui.map_chat_skip_unavailable");
         // AI lock: the chat's merge is AI-initiated, so locked topics, their parents and relations refuse it.
         if (
-          this.view.mergeLockReason(
+          this.view.synthesisCtl.mergeLockReason(
             check.sources.map(source => source.id),
             check.targetId,
             await this.view.freshNotes()
@@ -1149,7 +1149,7 @@ export class MapChatSend {
           const mergeTurns = mergeChat?.transcript().length ?? 0;
           const mergeRecord = this.view.chatRecordsCtl.chatLastRecord;
           const stop = work?.controller.signal ?? new AbortController().signal;
-          const began = await this.view.startMergeDraft(title, snapshot, () => {}, stop, {
+          const began = await this.view.synthesisCtl.startMergeDraft(title, snapshot, () => {}, stop, {
             stopWith: stop,
             keepTitle: true,
             // The same sources as a research this turn starts: this turn's attachments join the map's in the supplement request.
@@ -1170,7 +1170,7 @@ export class MapChatSend {
           });
           return began ? { status: "done" } : skipped("ui.map_chat_skip_unavailable");
         }
-        await this.view.plugin.mutate(() => this.view.mergeSelected(title, snapshot, undefined, held));
+        await this.view.plugin.mutate(() => this.view.synthesisCtl.mergeSelected(title, snapshot, undefined, held));
         return { status: "done" };
       }
       case "find_images":

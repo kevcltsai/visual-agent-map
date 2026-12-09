@@ -698,7 +698,7 @@ integrationTest('topic chat counterexample 1 (requirement change D-2026-12-02): 
   const h = await harness(); h.flatten(); const seen = []; await researched(h);
   const mapGroup = { id: 'map-source', name: 'Map sources', location: 'Sources', documents: [{ path: 'Sources/a.md', content: 'map source text' }] };
   h.view.readMapSourceGroups = async () => [mapGroup];
-  h.view.startSynthesis = async (node, options, direction, failed, accepted, observer) => { seen.push({ id: node.id, options, direction, observer }); accepted(); };
+  h.view.synthesisCtl.startSynthesis = async (node, options, direction, failed, accepted, observer) => { seen.push({ id: node.id, options, direction, observer }); accepted(); };
   const host = h.host('root');
   assert.equal(await host.submit('synthesize', 'Integrate sleep'), true);
   await waitFor(() => !h.entry('root').session.running);
@@ -721,7 +721,7 @@ integrationTest('topic chat counterexample 1 (requirement change D-2026-12-02): 
 
 integrationTest('topic chat integration: a written result reaches the window even though the observer says closed; a topic without subtopics answers at once without a usage question', async () => {
   const h = await harness(); h.flatten(); await researched(h);
-  h.view.startSynthesis = async (node, options, direction, failed, accepted, observer) => { accepted(); observer.onWritten(); };
+  h.view.synthesisCtl.startSynthesis = async (node, options, direction, failed, accepted, observer) => { accepted(); observer.onWritten(); };
   const host = h.host('root');
   await host.submit('synthesize', 'x'); await waitFor(() => !h.entry('root').session.running);
   assert.equal(h.entry('root').session.turns.at(-1).text, t('ui.topic_chat_synthesis_done_0', 2));
@@ -959,7 +959,7 @@ integrationTest('topic chat busy topic: submit is refused with a Notice and noth
 integrationTest('topic chat counterexample 8: a declined usage question starts nothing and the typed text stays in the window', async () => {
   const h = await harness(); const calls = stubResearch(h); let generated = 0; let synthesized = 0;
   h.plugin.outlineGeneration = { generate: async () => { generated++; return outlineOf('# Body\n## X'); } };
-  h.view.startSynthesis = async () => { synthesized++; };
+  h.view.synthesisCtl.startSynthesis = async () => { synthesized++; };
   h.control.decline = true;
   const host = h.host('a');
   for (const kind of ['research', 'expand', 'synthesize']) assert.equal(await host.submit(kind, 'go'), false, kind);
@@ -1103,7 +1103,7 @@ integrationTest('topic chat record writer: a cut file gets a line break first, a
 
 integrationTest('topic chat synthesize researches only idea or error subtopics first (same mode), then integrates; the sentence says so', async () => {
   const h = await harness(); h.flatten(); const calls = stubResearch(h); const seen = [];
-  h.view.startSynthesis = async (node, options, direction, failed, accepted, observer) => { seen.push(node.id); accepted(); observer.onWritten(); };
+  h.view.synthesisCtl.startSynthesis = async (node, options, direction, failed, accepted, observer) => { seen.push(node.id); accepted(); observer.onWritten(); };
   const statuses = { a: 'completed', b: 'error' }; const load0 = h.view.hydrate;
   h.view.hydrate = async () => { await load0(); for (const [k, v] of Object.entries(statuses)) h.view.notes.get(h.ids[k]).status = v; };
   await h.view.hydrate();
@@ -1124,7 +1124,7 @@ integrationTest('topic chat synthesize researches only idea or error subtopics f
 
 integrationTest('topic chat synthesize: when every subtopic research fails the integration does not start and one sentence says so', async () => {
   const h = await harness(); h.flatten(); const calls = stubResearch(h); let synthesized = 0;
-  h.view.startSynthesis = async () => { synthesized++; };
+  h.view.synthesisCtl.startSynthesis = async () => { synthesized++; };
   const host = h.host('root');
   await host.submit('synthesize', 'all');
   for (let i = 0; i < 2; i++) { await waitFor(() => calls.length === i + 1); calls[i].failed('boom'); calls[i].gate.resolve(); }
@@ -1313,7 +1313,7 @@ integrationTest('topic chat ask: a declined usage question sends nothing; stop s
 
 integrationTest('topic chat synthesize: aborting while the unresearched subtopics are researched does not start the integration', async () => {
   const h = await harness(); h.flatten(); const calls = stubResearch(h); let synthesized = 0;
-  h.view.startSynthesis = async () => { synthesized++; };
+  h.view.synthesisCtl.startSynthesis = async () => { synthesized++; };
   await h.host('root').submit('synthesize', 'all');
   await waitFor(() => calls.length === 1);
   h.view.startingTasks.get(h.node('root').path).abort();
@@ -1338,8 +1338,8 @@ integrationTest('topic chat integration: the integration is written into the par
   };
   const options = { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] };
   const fail = message => assert.fail(message);
-  await h.view.startSynthesis(h.node('root'), options, null, fail, () => {});
-  await h.view.startSynthesis(h.node('root'), options, 'Find shared constraints', fail, () => {});
+  await h.view.synthesisCtl.startSynthesis(h.node('root'), options, null, fail, () => {});
+  await h.view.synthesisCtl.startSynthesis(h.node('root'), options, 'Find shared constraints', fail, () => {});
   assert.equal((await h.repo.readNote(rootNote.path)).summary, 'Draft summary', 'the result is written into the parent');
   const undo = h.Notice.all.flatMap(n => n.actions).find(b => b.text === t('ui.undo'));
   assert.ok(undo, 'the done Notice has an Undo button');
@@ -1416,7 +1416,7 @@ integrationTest('topic chat B1: a rename in the middle of a task keeps the resul
 integrationTest('topic chat B2 (requirement change D-2026-12-02): a declined usage question starts and writes nothing; a confirmed research or expand does not remember any mode on the map', async () => {
   const h = await harness(); const calls = stubResearch(h);
   h.plugin.outlineGeneration = { generate: async () => outlineOf('# Body\n## Light') };
-  h.view.startSynthesis = async (node, options, direction, failed, accepted, observer) => { accepted(); observer.onWritten(); };
+  h.view.synthesisCtl.startSynthesis = async (node, options, direction, failed, accepted, observer) => { accepted(); observer.onWritten(); };
   mockChat(h, answer([], 'hi')); await researched(h);
   assert.equal(h.view.map.aiMode, undefined);
   const host = h.host('a');
@@ -1936,17 +1936,17 @@ integrationTest('topic chat steer: startSynthesis hands the steer to the run of 
   h.plugin.topicRuns.start = async (_path, kind, options) => { seen.push([kind, options.steer]); return null; };
   const node = h.node('root'); const path = node.path;
   h.view.plugin.topicRuns.syntheses(h.view).topics.set(path, { mapPath: h.view.path, mapId: h.view.map.id, state: 'directions', step: 'directions', controller: new AbortController(), progress: '', options: { requirements: 'r' }, directions: [{ id: 'd' }], direction: '' });
-  await h.view.startSynthesis(node, { steer, continuesDirections: true, onProgress() {} }, 'go', () => {}, () => {});
+  await h.view.synthesisCtl.startSynthesis(node, { steer, continuesDirections: true, onProgress() {} }, 'go', () => {}, () => {});
   assert.deepEqual(seen.map(x => x[0]), ['integrateChildren']); assert.equal(seen[0][1], steer, 'a task kept from the first step still gets the steer');
   assert.equal(h.view.plugin.topicRuns.syntheses(h.view).topics.get(path).options.steer, undefined);
   h.view.plugin.topicRuns.syntheses(h.view).topics.delete(path);
-  await h.view.startSynthesis(node, { steer, onProgress() {} }, 'go', () => {}, () => {});
+  await h.view.synthesisCtl.startSynthesis(node, { steer, onProgress() {} }, 'go', () => {}, () => {});
   assert.equal(seen[1][1], steer); assert.equal(h.view.plugin.topicRuns.syntheses(h.view).topics.get(path).options.steer, undefined, 'the stored options carry no steer (a retry must not)');
 });
 
 integrationTest('topic chat steer: an addition typed while the subtopics are researched first rides in the integration text once, shows as taken in, and is written', async () => {
   const h = await harness(); h.flatten(); const calls = stubResearch(h); const seen = [];
-  h.view.startSynthesis = async (node, options, direction, failed, accepted, observer) => { seen.push({ direction, steer: options.steer }); accepted(); observer.onWritten(); };
+  h.view.synthesisCtl.startSynthesis = async (node, options, direction, failed, accepted, observer) => { seen.push({ direction, steer: options.steer }); accepted(); observer.onWritten(); };
   const statuses = { a: 'completed', b: 'error' }; const load0 = h.view.hydrate;
   h.view.hydrate = async () => { await load0(); for (const [k, v] of Object.entries(statuses)) h.view.notes.get(h.ids[k]).status = v; };
   await h.view.hydrate();
@@ -1973,7 +1973,7 @@ integrationTest('topic chat steer: research and expand hand the steer on; a synt
   assert.equal(got.research, got.research && entry0().steers && got.research); assert.ok(got.research && typeof got.research.bind === 'function' && typeof got.research.live === 'function');
   assert.ok(got.expand && typeof got.expand.bind === 'function');
   h.flatten(); await researched(h); let option;
-  h.view.startSynthesis = async (node, options, direction, failed, accepted, observer) => { option = options; accepted(); observer.onWritten(); };
+  h.view.synthesisCtl.startSynthesis = async (node, options, direction, failed, accepted, observer) => { option = options; accepted(); observer.onWritten(); };
   await h.host('root').submit('synthesize', 'go'); await waitFor(() => !h.entry('root').session.running);
   assert.equal(option.steer, h.entry('root').steers);
 });
@@ -2146,7 +2146,7 @@ const nameOf = (h, id) => Object.entries(h.ids).find(([, v]) => v === id)?.[0];
 /** Records each integration step; `on(key, call)` may return false to make that step write nothing. */
 const stubChain = (h, on = () => true) => {
   const steps = []; const research = [];
-  h.view.startSynthesis = async (node, options, direction, failed, accepted, observer) => {
+  h.view.synthesisCtl.startSynthesis = async (node, options, direction, failed, accepted, observer) => {
     const key = nameOf(h, node.id); steps.push({ key, options, direction });
     accepted(); if ((await on(key, steps.at(-1))) !== false) observer.onWritten();
   };
@@ -2158,12 +2158,13 @@ const stubChain = (h, on = () => true) => {
 // run is made harmless here (nothing recorded by the chain stubs) so each test sees only the way it picked.
 const openOtherWay = async (h, depth, { text = 'all' } = {}) => {
   const host = h.host('root');
-  const keep = { synth: h.view.startSynthesis, agent: h.view.runAgent };
-  h.view.startSynthesis = async (_n, _o, _d, _f, accepted, observer) => { accepted(); observer.onWritten(); };
+  const keep = { synth: h.view.synthesisCtl.startSynthesis, agent: h.view.runAgent };
+  h.view.synthesisCtl.startSynthesis = async (_n, _o, _d, _f, accepted, observer) => { accepted(); observer.onWritten(); };
   h.view.runAgent = async (_n, done, _f, _r, accepted) => { accepted?.(); done({ summary: 'S', detail: 'D' }); return { finished: Promise.resolve() }; };
   assert.equal(await host.submit('synthesize', text), true);
   await waitFor(() => !h.entry('root').session.running);
-  Object.assign(h.view, { startSynthesis: keep.synth, runAgent: keep.agent });
+  Object.assign(h.view, {  runAgent: keep.agent });
+  h.view.synthesisCtl.startSynthesis = keep.synth;
   host.showOtherWays(); host.chooseDepth(depth);
   return host;
 };
@@ -2278,7 +2279,7 @@ integrationTest('topic chat bottom-up: deepest parent first, the root last, no r
 integrationTest('topic chat synthesize: "這次不要找圖" also turns images off for the subtopic research done first; without it the setting applies', async () => {
   for (const [text, expected] of [['整合，這次不要找圖', 'off'], ['整合', 'on']]) {
     const h = await harness(); h.flatten(); const calls = stubResearch(h); h.plugin.settings.mapChatFindImages = true;
-    h.view.startSynthesis = async (node, options, direction, failed, accepted, observer) => { accepted(); observer.onWritten(); };
+    h.view.synthesisCtl.startSynthesis = async (node, options, direction, failed, accepted, observer) => { accepted(); observer.onWritten(); };
     const load0 = h.view.hydrate;
     h.view.hydrate = async () => { await load0(); h.view.notes.get(h.ids.a).status = 'completed'; h.view.notes.get(h.ids.b).status = 'error'; };
     await h.view.hydrate();
@@ -2302,7 +2303,7 @@ const proofText = t('ui.proof_prefix_0', t('ui.proof_clean')), imageText = t('ui
 integrationTest('topic chat batch research shows the proofread and picture lines: research-first children, plan steps and research_standard', async () => {
   // Research-first children of a synthesis.
   const h = await harness(); h.flatten(); const calls = stubResearch(h);
-  h.view.startSynthesis = async (node, options, direction, failed, accepted, observer) => { accepted(); observer.onWritten(); };
+  h.view.synthesisCtl.startSynthesis = async (node, options, direction, failed, accepted, observer) => { accepted(); observer.onWritten(); };
   const load0 = h.view.hydrate;
   h.view.hydrate = async () => { await load0(); h.view.notes.get(h.ids.a).status = 'completed'; h.view.notes.get(h.ids.b).status = 'error'; };
   await h.view.hydrate();

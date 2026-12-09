@@ -87,7 +87,7 @@ export class MapChatMapActions {
    * False (nothing written) when `before` is no longer a child of `parent` on the map being edited.
    */
   async chatMoveBefore(node: MapNode, parent: MapNode, before: MapNode): Promise<boolean> {
-    if (!this.view.mergeUnlocked([node.id, parent.id])) return false;
+    if (!this.view.synthesisCtl.mergeUnlocked([node.id, parent.id])) return false;
     const box = { placed: false };
     await this.view.mapChange(map => {
       const moving = map.nodes.find(item => item.id === node.id);
@@ -205,7 +205,7 @@ export class MapChatMapActions {
   /** The chat's answer when asked how far the book is; null on a map without a book (the message then goes to the AI). */
   bookProgressFromChat(): string | null {
     if (this.view.notesLoading()) return null;
-    const model = this.view.bookModel();
+    const model = this.view.bookCtl.bookModel();
     return model ? bookProgressAnswerText(model) : null;
   }
   /** The chat's "continue" while the run waits at gate 1: confirms the plan. null when this map is not waiting there. */
@@ -228,7 +228,7 @@ export class MapChatMapActions {
   chatHost(): MapChatHost {
     return {
       createEmptyMap: () => this.view.startBlankMap(),
-      startBook: prefill => void this.view.startBookPipelineFromUi(prefill ? { prefill } : {}),
+      startBook: prefill => void this.view.bookCtl.startBookPipelineFromUi(prefill ? { prefill } : {}),
       hasChapters: () => !!this.view.map?.nodes.some(node => node.parentId),
       sendUpgrade: text => {
         const chat = this.view.chat;
@@ -246,7 +246,7 @@ export class MapChatMapActions {
         return { ok: true };
       },
       ...(argumentEnabled(this.view.plugin)
-        ? { startArgumentResearch: (claim: string) => this.view.startArgumentFromTab(claim) }
+        ? { startArgumentResearch: (claim: string) => this.view.argumentCtl.startArgumentFromTab(claim) }
         : {}),
       argumentCalls: () => WORST_CASE_AI_CALLS,
       topicTitle: id => this.chatTopicTitle(id),
@@ -797,7 +797,7 @@ export class MapChatMapActions {
         referenceGroups: [...(await this.view.readMapSourceGroups(new AbortController().signal)), ...turnGroups]
       });
       return this.view.chatSend.launchChatTask(note.model, (failed, accepted) =>
-        this.view.startSynthesis(node, options, message, failed, accepted)
+        this.view.synthesisCtl.startSynthesis(node, options, message, failed, accepted)
       );
     }
     const synthesisState = this.view.plugin.topicRuns.syntheses(this.view);
@@ -814,7 +814,7 @@ export class MapChatMapActions {
     this.chatSelect(nodes.map(node => node.id));
     const chosen = await this.view.selectionModel(nodes);
     return this.view.chatSend.launchChatTask(chosen.model, (failed, accepted) =>
-      this.view.startSelectionSynthesis(nodes, options, message, failed, accepted)
+      this.view.synthesisCtl.startSelectionSynthesis(nodes, options, message, failed, accepted)
     );
   }
   /** The research's canonical Detail step for a card's own style (no Notice, nothing written); identity for "AI suggested". */

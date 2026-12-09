@@ -460,7 +460,7 @@ const MENU_OPENERS = {
     h.view.map.canvasItems = [{ id: 't1', kind: 'text', text: 'Hi', x: 0, y: 0, links: [h.ids.leaf] }];
     h.view.openUnlinkMenu('t1', h.card('leaf'));
   },
-  openExportMenu: h => h.view.openExportMenu({}),
+  openExportMenu: h => h.view.shareCtl.openExportMenu({}),
   openMapActions: h => h.view.openMapActions({}),
   openLayoutMenu: h => h.view.openLayoutMenu({}),
   onCanvasContextMenu_card: h => h.view.onCanvasContextMenu({ target: h.card('leaf'), clientX: 5, clientY: 5, preventDefault() {} }),

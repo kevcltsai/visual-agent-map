@@ -102,7 +102,7 @@ test('the synthesis directions step asks the run-once model', async () => {
   const child = await h.repo.createNote('Kid', 'gpt-6-luna', h.view.map, MAP, 'workspace');
   child.parentId = h.nodes[0].id; h.view.map.nodes.push(child); await h.repo.saveMap(MAP, h.view.map);
   const failures = [];
-  await h.view.startSynthesis(h.nodes[0], { ...research, runOnce: { model: 'claude:sonnet', reasoning: 'medium' } }, null, message => failures.push(message), () => {});
+  await h.view.synthesisCtl.startSynthesis(h.nodes[0], { ...research, runOnce: { model: 'claude:sonnet', reasoning: 'medium' } }, null, message => failures.push(message), () => {});
   assert.deepEqual(failures, []);
   assert.deepEqual(h.calls.map(call => [call.mode, call.model, call.reasoning]), [['synthesize', 'claude:sonnet', 'medium']]);
 });
@@ -192,7 +192,7 @@ test('the host default label: the tree model unless the target topic resolves to
 test('merging with no upper topic uses the current model choice, not a direct read of the settings', async () => {
   const h = await harness([['Root', 'gpt-6-luna', 'workspace']]);
   h.host.currentModelChoice = () => ({ model: 'cur-x', reasoning: 'high' });
-  assert.deepEqual({ ...await h.view.mergeModel(null) }, { model: 'cur-x', reasoning: 'high' });
+  assert.deepEqual({ ...await h.view.synthesisCtl.mergeModel(null) }, { model: 'cur-x', reasoning: 'high' });
 });
 
 // Find images is one setting (mapChatFindImages): every research entry's Standard research runs with visualMode on when it is on and off when

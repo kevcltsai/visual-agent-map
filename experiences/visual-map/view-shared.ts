@@ -12,6 +12,10 @@ import type { ResearchProofOutcome } from "../../core/steps/research-proof/outco
 import { type MapNode } from "../../map-model";
 import { type ModelSource, type NewNoteInitial } from "../../repository";
 import type { AiResult } from "../../ai/types";
+import { Notice } from "obsidian";
+import { ArgumentRunError } from "./argument-run";
+import { type RelationBox } from "./relation-geometry";
+import { type CoverPosition } from "./card-cover";
 
 export interface Action {
   undo: (scope?: Repository) => Promise<void>;
@@ -146,3 +150,45 @@ export function tallyResearch(web: ResearchWebTally, result: Pick<AiResult, "pro
 }
 
 export const TASK_PROGRESS_PREFIX = "vam-task:";
+
+/** How long the "merged, can undo" Notice stays, so its Undo button can be used. */
+export const MERGE_DONE_NOTICE_MS = 15000;
+
+/** The one resume action, shared by the progress bar's button and the paused card's button. */
+export function requestArgumentResume(
+  plugin: VisualAgentMapPlugin,
+  path: string,
+  button: HTMLElement,
+  onFailed: () => void
+): void {
+  (button as HTMLButtonElement).disabled = true;
+  plugin.argumentRuns.resume(path).catch((error: unknown) => {
+    onFailed();
+    (button as HTMLButtonElement).disabled = false;
+    if (!(error instanceof ArgumentRunError) || error.code === "busy") return;
+    new Notice(
+      t(
+        error.code === "finished"
+          ? "ui.argument_resume_refused_finished"
+          : error.code === "legacy"
+            ? "ui.argument_resume_refused_legacy"
+            : "ui.argument_resume_refused"
+      )
+    );
+  });
+}
+
+/** The model tag drawn in a card header, so a redraw replaces exactly it. */
+/** The cover frame and image drawn on each card, so a redraw can remove them without searching the card. */
+export const cardCovers = new WeakMap<
+  HTMLElement,
+  { frame: HTMLElement; img: HTMLImageElement; position: CoverPosition }
+>();
+export type CardBox = RelationBox;
+export const BOUNDARY_PAD = 16;
+export const boxOf = (card: HTMLElement): CardBox => ({
+  x: card.offsetLeft,
+  y: card.offsetTop,
+  width: card.offsetWidth,
+  height: card.offsetHeight
+});

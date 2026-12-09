@@ -219,7 +219,7 @@ test('B12 share: ringHeights in detail equal the normal ones, and none are writt
     view.map.canvasItems = [{ id: 'img', kind: 'annotated-image', path: 'img.png', x: 0, y: 300, w: 400, h: 300,
       anchors: ids.map((id, i) => ({ id: `an${id}`, at: { kind: 'image-2d', x: 0.2 + i * 0.4, y: 0.5 } })),
       relations: ids.map(id => ({ kind: 'related', from: `an${id}`, to: id, ring: true })) }];
-    const snap = view.shareSnapshot();
+    const snap = view.shareCtl.shareSnapshot();
     return snap === 'none' || snap === 'empty' ? snap : snap.ringHeights;
   };
   const normal = ringOf('normal');

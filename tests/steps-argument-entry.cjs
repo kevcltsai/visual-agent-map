@@ -14,11 +14,12 @@ class Notice { constructor(message) { notices.push(message); } }
 const overrides = { obsidian: { ...obsidian, Notice } };
 const MODULES = load('main.ts', overrides, { createFragment: dom.createFragment });
 const { VisualAgentMapView } = MODULES;
+const { installControllers } = require('./support-view-controllers.cjs');
 const Plugin = MODULES.default;
 
 function fakeView(over = {}) {
   const calls = { starts: [], cleared: 0 };
-  const view = {
+  const view = installControllers(VisualAgentMapView, {
     closed: false, path: 'M.vam', app: {},
     map: { id: 'm1', nodes: [], viewport: { x: 0, y: 0, zoom: 1 } },
     chatPanel: { chatHero: () => true },
@@ -29,7 +30,7 @@ function fakeView(over = {}) {
       argumentRuns: { isRunning: () => false, start(mapPath, claim) { calls.starts.push([mapPath, claim]); return Promise.resolve(); } }
     },
     ...over
-  };
+  });
   return { view, calls };
 }
 /** A controller the view creates on first use, made here for the plain fake view. */
@@ -40,7 +41,7 @@ const controller = (view, field) => {
   }
   throw new Error(`no controller ${field}`);
 };
-const press = (view, claim) => VisualAgentMapView.prototype.startArgumentFromTab.call(view, claim);
+const press = (view, claim) => view.argumentCtl.startArgumentFromTab.call(view.argumentCtl, claim);
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
 test('sending from the research tab starts the run at once with the trimmed claim, clears the draft, and remembers the map for the card focus', async () => {
@@ -49,7 +50,7 @@ test('sending from the research tab starts the run at once with the trimmed clai
   await settle();
   assert.deepEqual(calls.starts, [['M.vam', 'claim']]);
   assert.equal(calls.cleared, 1, 'the draft is cleared');
-  assert.equal(view.argumentFocusMapId, 'm1');
+  assert.equal(view.argumentCtl.argumentFocusMapId, 'm1');
 });
 
 test('counterexample: a blank claim starts nothing and keeps the draft', async () => {
@@ -91,7 +92,7 @@ test('a refused start shows a notice and releases the card focus; the run is not
   await settle();
   assert.deepEqual(notices, ['Could not start hypothesis research on this mind map.']);
   assert.equal(calls.cleared, 1);
-  assert.equal(view.argumentFocusMapId, null);
+  assert.equal(view.argumentCtl.argumentFocusMapId, null);
 });
 
 test('the host hands the tab its start, and the usage line shows the worst case: 122 AI calls', () => {
@@ -101,7 +102,7 @@ test('the host hands the tab its start, and the usage line shows the worst case:
   const host = controller(view, 'chatMapActions').chatHost();
   assert.equal(host.argumentCalls(), 122);
   const asked = [];
-  view.startArgumentFromTab = claim => asked.push(claim);
+  view.argumentCtl.startArgumentFromTab = claim => asked.push(claim);
   host.startArgumentResearch('x');
   assert.deepEqual(asked, ['x']);
 });
@@ -129,19 +130,19 @@ test('the proposition card takes the keyboard focus once, not just the camera, w
   const cardFocus = card.focus.bind(card);
   card.focus = options => { card.focusOptions = options; cardFocus(); };
   const panned = [];
-  const view = {
+  const view = installControllers(VisualAgentMapView, {
     argumentFocusMapId: 'm1',
     map: { id: 'm1', nodes: [{ id: 'p' }, { id: 's' }, { id: 'c' }, { id: 'v' }, { id: 'e' }], argumentMap: machine.newArgumentMap(roles, 'run') },
     cardEls: new Map([['p', card]]),
     focusNode: node => panned.push(node.id)
-  };
-  VisualAgentMapView.prototype.focusArgumentRootOnce.call(view);
+  });
+  view.argumentCtl.focusArgumentRootOnce();
   assert.deepEqual(panned, ['p']);
   assert.equal(doc.activeElement, card, 'the card, not the composer, holds the focus');
   assert.equal(card.focusOptions.preventScroll, true);
-  assert.equal(view.argumentFocusMapId, null);
+  assert.equal(view.argumentCtl.argumentFocusMapId, null);
   composer.focus();
-  VisualAgentMapView.prototype.focusArgumentRootOnce.call(view);
+  view.argumentCtl.focusArgumentRootOnce();
   assert.equal(doc.activeElement, composer, 'only once: a later sync does not steal focus again');
 });
 
@@ -157,7 +158,6 @@ test('switch off: the opening screen offers no research tab (host has no startAr
   for (const on of [false, true]) {
     const { view, calls } = fakeView();
     view.plugin.settings.experimentalArgumentMap = on;
-    view.startArgumentFromTab = claim => VisualAgentMapView.prototype.startArgumentFromTab.call(view, claim);
     view.chatSend.chatSelectionIds = () => [];
     const host = controller(view, 'chatMapActions').chatHost();
     assert.equal(typeof host.startArgumentResearch, on ? 'function' : 'undefined', `host, switch ${on}`);

@@ -52,7 +52,7 @@ export class LivingNodeViewController {
     payload: ClipboardPayload,
     record: ClipRecord
   ): Promise<MapNode[]> {
-    if (!this.view.map || !this.view.mergeUnlocked(target ? [target.id] : [])) return [];
+    if (!this.view.map || !this.view.synthesisCtl.mergeUnlocked(target ? [target.id] : [])) return [];
     const destination = clone(this.view.map);
     const graph = (map: MapDocument): string =>
       JSON.stringify(map.nodes.map(node => [node.id, node.path, node.parentId]));

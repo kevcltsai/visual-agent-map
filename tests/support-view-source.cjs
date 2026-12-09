@@ -81,7 +81,7 @@ function viewSource() {
   const ordered = parts.map((part, index) => ({ part, index })).sort((a, b) => rank(a.part.name) - rank(b.part.name) || a.index - b.index).map(({ part }) => part.lines.join('\n'));
   let text = view.slice(0, bodyStart) + ordered.join('\n') + '\n' + view.slice(bodyEnd);
   if (fs.existsSync(path.join(root, SHARED))) text += '\n' + fs.readFileSync(path.join(root, SHARED), 'utf8').replace(/^import [^\n]*\n/gm, '');
-  text = text.replace(/\bthis\.view\./g, 'this.');
+  text = text.replace(/\bthis\.view\./g, 'this.').replace(/\bthis\.view\b(?![\w$])/g, 'this');
   if (fields.length) text = text.replace(new RegExp(`\\bthis\\.(?:${fields.join('|')})\\.`, 'g'), 'this.');
   text = text.replace(/^( {2})((?:static |async |readonly |get |set |override )*)([A-Za-z_#]\w*)(?=\s*[(<:=!?])/gm, (all, indent, mods, name) =>
     ORIGINALLY_PRIVATE.has(name) && !/^private /.test(mods) ? `${indent}private ${mods}${name}` : all);

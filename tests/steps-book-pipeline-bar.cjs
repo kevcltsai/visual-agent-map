@@ -2,6 +2,7 @@
 // BookPipelineRuns (fake AI ports, real repository fixture) to gate 2; part B runs the view's own methods on the stand-in DOM.
 // Real Obsidian look, focus ring and the 400px pane are UI evidence for the tester.
 const { test } = require('node:test');
+const { installControllers } = require('./support-view-controllers.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -386,7 +387,7 @@ test('right-click: the rerun item and its disabled sub line show at gate 2 and d
   assert.equal(h.menu(node).some(i => i.title === '重寫這一章'), false, 'not while planning or writing');
   h.progress(h.prog('gate2'));
   let reread = 0;
-  h.view.rereadBookCard = async () => { reread++; };
+  h.view.bookCtl.rereadBookCard = async () => { reread++; };
   h.menu(node).find(i => i.title === '重寫這一章').click();
   await settle();
   assert.deepEqual(h.calls, [['rerun', MAP, node.id]]);
@@ -397,15 +398,15 @@ test('right-click rerun through the view: "same result" lands on the review memo
   const h = await viewRig();
   const node = h.view.map.nodes[1];
   h.progress(h.prog('gate2'));
-  h.view.rereadBookCard = async () => {};
+  h.view.bookCtl.rereadBookCard = async () => {};
     let next = { unchanged: true };
   h.plugin.rerunBookCard = async () => next;
   const click = async () => { h.menu(node).find(i => i.title === '重寫這一章').click(); await settle(); };
   await click();
-  assert.ok(h.view.bookReview.unchanged.has(node.id), 'the same result is remembered');
+  assert.ok(h.view.bookCtl.bookReview.unchanged.has(node.id), 'the same result is remembered');
   next = { unchanged: false };
   await click();
-  assert.ok(!h.view.bookReview.unchanged.has(node.id), 'a changed result clears it');
+  assert.ok(!h.view.bookCtl.bookReview.unchanged.has(node.id), 'a changed result clears it');
   const view_ts = require('./support-view-source.cjs').viewSource();
   assert.match(view_ts, /runTrackedRerun\(this\.bookReview, nodeId,/);
   assert.match(view_ts, /dom\?\.setAttr\("aria-disabled", "true"\)/);
@@ -466,7 +467,7 @@ test('T14 menu: a chapter card of a usable book has the role item with five choi
   const h = await viewRig();
   const node = h.view.map.nodes[1];
   await h.view.plugin.repo.writePipelineFields(node.path, { bookRole: 'body', pipelineRole: 'body' });
-  await h.view.rereadBookCard(node.id);
+  await h.view.bookCtl.rereadBookCard(node.id);
   for (const mode of ['sub', 'flat']) {
     const m = roleMenu(h, node, mode);
     assert.ok(m.at >= 0, mode);
@@ -486,7 +487,7 @@ test('T14 menu: absent on a non-chapter card (not in the book order) and on a ma
   const h = await viewRig();
   const node = h.view.map.nodes[1];
   h.view.map.bookPipeline.order = [h.view.map.nodes[0].id];
-  h.view.bookPipelineSeen = null;
+  h.view.bookCtl.bookPipelineSeen = null;
   assert.equal(roleMenu(h, node).at, -1);
   const plain = await viewRig({ book: false });
   assert.equal(roleMenu(plain, plain.view.map.nodes[1]).at, -1);
@@ -506,11 +507,11 @@ test('T14 menu: a choice with no run writes book-role and book-role-by owner at 
   assert.ok(notices.some(n => n.includes('導讀') && !n.includes('正在執行')), 'no run: no deferral sentence');
   assert.deepEqual(roleMenu(h, node).choices.map(c => !!c.checked), [false, true, false, false, false]);
   // a reopen: a fresh view reads the same file
-  h.view.notes.delete(node.id); await h.view.rereadBookCard(node.id);
+  h.view.notes.delete(node.id); await h.view.bookCtl.rereadBookCard(node.id);
   assert.deepEqual(roleMenu(h, node).choices.map(c => !!c.checked), [false, true, false, false, false]);
   // the same value again still records the owner (a pipeline-written role chosen as is)
   await h.view.plugin.repo.writePipelineFields(node.path, { bookRole: 'body', pipelineRole: 'body', bookRoleBy: null });
-  await h.view.rereadBookCard(node.id);
+  await h.view.bookCtl.rereadBookCard(node.id);
   roleMenu(h, node).choices[0].click();
   await settle();
   note = await noteOf(h, node);
@@ -522,9 +523,9 @@ test('T14 menu: handing the card to AI writes book-role-by ai and pipeline-role 
   const h = await viewRig({ phase: 'writing' });
   const node = h.view.map.nodes[1];
   await h.view.plugin.repo.writeBookRoleChoice(node.path, 'gallery');
-  await h.view.rereadBookCard(node.id);
+  await h.view.bookCtl.rereadBookCard(node.id);
   h.progress({ runId: 'r1', phase: 'writing', status: 'running', active: true, total: 2, counts: { pending: 0, planned: 0, written: 0, checked: 2, 'needs-review': 0 }, budget: { used: 1, limit: 300 }, startedAt: 'x', phaseStartedAt: 'x' });
-  h.view.bookPipelineSeen = null;
+  h.view.bookCtl.bookPipelineSeen = null;
   notices.length = 0;
   roleMenu(h, node).choices[4].click();
   await settle();
@@ -977,17 +978,17 @@ test('structure undo: the keyboard goes to the next remaining undo button, else 
   const el = name => ({ focus: () => focused.push(name) });
   const world = { undos: [el('u1'), el('u2')], confirm: el('go') };
   const fake = (at, focus) => ({ closed: false, bookBarFocus: focus, bookStructureFocusAt: at, contentEl: { querySelectorAll: () => world.undos, querySelector: sel => (sel === '.vam-book-confirm' ? world.confirm : null) } });
-  proto.applyBookBarFocus.call(fake(0, 'structure-undo'));
-  proto.applyBookBarFocus.call(fake(5, 'structure-undo'));
-  proto.applyBookBarFocus.call(fake(-1, 'structure-undo'));
+  installControllers(bundle.VisualAgentMapView, fake(0, 'structure-undo')).bookCtl.applyBookBarFocus();
+  installControllers(bundle.VisualAgentMapView, fake(5, 'structure-undo')).bookCtl.applyBookBarFocus();
+  installControllers(bundle.VisualAgentMapView, fake(-1, 'structure-undo')).bookCtl.applyBookBarFocus();
   world.undos = [];
-  proto.applyBookBarFocus.call(fake(0, 'structure-undo'));
+  installControllers(bundle.VisualAgentMapView, fake(0, 'structure-undo')).bookCtl.applyBookBarFocus();
   assert.equal(JSON.stringify(focused), JSON.stringify(['u1', 'u2', 'go', 'go']));
   // The fold toggle and the accepted plan review have their own targets.
   const asked = [];
   const sel = focus => ({ closed: false, bookBarFocus: focus, contentEl: { querySelector: s => ({ focus: () => asked.push(s) }) } });
-  proto.applyBookBarFocus.call(sel('structure-toggle'));
-  proto.applyBookBarFocus.call(sel('plan-go'));
+  installControllers(bundle.VisualAgentMapView, sel('structure-toggle')).bookCtl.applyBookBarFocus();
+  installControllers(bundle.VisualAgentMapView, sel('plan-go')).bookCtl.applyBookBarFocus();
   assert.deepEqual(asked, ['.vam-book-structure-toggle', '.vam-book-confirm']);
   const text = code => proto.structureUndoRefusalText.call({}, new bundle.BookPipelineRunError(code));
   assert.equal(text('missing'), '找不到封存的筆記，沒有還原任何東西。');
@@ -1003,17 +1004,17 @@ test('fix again focus: opening the card puts the keyboard on Cancel, closing it 
   const proto = bundle.VisualAgentMapView.prototype;
   const asked = [];
   const fake = focus => ({ closed: false, bookBarFocus: focus, contentEl: { querySelector: sel => ({ focus: () => asked.push(sel) }) } });
-  proto.applyBookBarFocus.call(fake('again-cancel'));
-  proto.applyBookBarFocus.call(fake('again-opener'));
+  installControllers(bundle.VisualAgentMapView, fake('again-cancel')).bookCtl.applyBookBarFocus();
+  installControllers(bundle.VisualAgentMapView, fake('again-opener')).bookCtl.applyBookBarFocus();
   assert.deepEqual(asked, ['.vam-book-fix-again-cancel', '.vam-book-fix-again']);
   const gone = { closed: false, bookBarFocus: 'again-opener', contentEl: { querySelector: () => null } };
-  proto.applyBookBarFocus.call(gone);
+  installControllers(bundle.VisualAgentMapView, gone).bookCtl.applyBookBarFocus();
   assert.equal(gone.bookBarFocus, null, 'the request is used up');
   const proto2 = bundle.VisualAgentMapView.prototype;
   const asking = { bookAbandonAsking: 'p', bookFixAgainAsking: null, closed: true };
-  proto2.askBookFixAgain.call(asking, 'p', true);
+  installControllers(bundle.VisualAgentMapView, asking).bookCtl.askBookFixAgain( 'p', true);
   assert.deepEqual([asking.bookAbandonAsking, asking.bookFixAgainAsking], [null, 'p'], 'asking one clears the other');
-  proto2.askBookAbandon.call(asking, 'p', true);
+  installControllers(bundle.VisualAgentMapView, asking).bookCtl.askBookAbandon( 'p', true);
   assert.deepEqual([asking.bookAbandonAsking, asking.bookFixAgainAsking], ['p', null]);
 });
 
@@ -1104,11 +1105,11 @@ test('book settings: the view reads the root card and opens the modal with the e
   const opened = [];
   const view = (readBookCardForChat, nodes) => ({ map: { nodes }, app: {}, plugin: { readBookCardForChat }, openMapModal: m => { opened.push(m); return m; } });
   const before = notices.length;
-  await proto.showBookSettings.call(view(async () => ({ settings: { reader: 'own' }, raw: '' }), [{ id: 'k', path: 'k.md', parentId: 'r' }, { id: 'r', path: 'r.md' }]));
+  await installControllers(bundle.VisualAgentMapView, view(async () => ({ settings: { reader: 'own' }, raw: '' }), [{ id: 'k', path: 'k.md', parentId: 'r' }, { id: 'r', path: 'r.md' }])).bookCtl.showBookSettings();
   assert.equal(opened.length, 1);
   assert.equal(opened[0].values.reader, 'own');
-  await proto.showBookSettings.call(view(async () => { throw new Error('gone'); }, [{ id: 'r', path: 'r.md' }]));
-  await proto.showBookSettings.call(view(async () => ({ settings: {}, raw: '' }), []));
+  await installControllers(bundle.VisualAgentMapView, view(async () => { throw new Error('gone'); }, [{ id: 'r', path: 'r.md' }])).bookCtl.showBookSettings();
+  await installControllers(bundle.VisualAgentMapView, view(async () => ({ settings: {}, raw: '' }), [])).bookCtl.showBookSettings();
   assert.equal(opened.length, 1, 'no modal for a failed read or a map without a root');
   assert.equal(notices.length - before, 2);
 });

@@ -1285,9 +1285,9 @@ test('G06b (counter-example): the preview is a drawing only: the map, file, shar
   const has = value => /0\.6123|is-move-target|vam-anchor-move-link/.test(JSON.stringify(value ?? null));
   assert.equal(has(h.view.map), false, 'map');
   await h.view.persist(); assert.equal(has([...h.contents.values()]), false, 'files on disk');
-  const snapshot = h.view.shareSnapshot();
+  const snapshot = h.view.shareCtl.shareSnapshot();
   assert.equal(has({ map: snapshot.map, notes: [...snapshot.notes.values()].map(n => n.title) }), false, 'share');
-  const source = h.view.mapExportSource();
+  const source = h.view.shareCtl.mapExportSource();
   assert.equal(has([...source.texts()].map(t => dom.texts(t))), false, 'export');
   h.view.chatPreview = { token: h.view.chatSend.chatPlanToken, anchors: [], moves: [{ imageId: 'img1', anchorId: 'old1', x: 9, y: -4 }, { imageId: 'img1', anchorId: 'old1', x: Number.NaN, y: 0 }] };
   h.view.syncAnchorPreview();

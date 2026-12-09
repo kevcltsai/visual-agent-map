@@ -158,7 +158,7 @@ test('E3 preview relations (counter-example): planned relations are dashed lines
   assert.ok(lines().every(line => ghostLayer(h).children.includes(line)), 'in the preview layer');
   assert.equal(JSON.stringify(h.view.map).includes('RelNew'), false, 'map');
   assert.equal(h.writes, 0, 'no relation is written while the plan waits');
-  const source = h.view.mapExportSource();
+  const source = h.view.shareCtl.mapExportSource();
   assert.equal(source.edges().some(e => e.hasClass?.('vam-plan-ghost-edge')), false, 'export edge layer');
   assert.equal(lines().some(line => (h.view.edgesEl?.children ?? []).includes(line)), false, 'not in the edge layer');
   h.view.mapSearch = { query: 'RelNew', currentId: null };
@@ -217,11 +217,11 @@ test('E3 leaks (counter-example): while the preview is drawn, map.nodes, the sav
   assert.deepEqual(plain(h.view.mapSearchResult()?.matches ?? []), [], 'map-search');
   h.view.mapSearch = null;
   // Export reads the cards, texts and edge layer: none is a preview.
-  const source = h.view.mapExportSource();
+  const source = h.view.shareCtl.mapExportSource();
   assert.equal([...source.cards().keys()].length <= 3, true); assert.equal(has([...source.texts()].map(t => dom.texts(t))), false);
   assert.equal(source.edges().some(e => e.hasClass?.('vam-plan-ghost-edge')), false, 'map-export');
   // Share snapshot.
-  const snapshot = h.view.shareSnapshot();
+  const snapshot = h.view.shareCtl.shareSnapshot();
   assert.equal(has(typeof snapshot === 'object' ? { map: snapshot.map, notes: [...snapshot.notes.values()].map(n => n.title) } : snapshot), false, 'share-exporter');
   // The plan record gets the state and the result lines only.
   const calls = []; h.view.chatRecordSession.plans.set(card, { plan: (...args) => calls.push(args) });

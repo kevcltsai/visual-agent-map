@@ -272,3 +272,9 @@ test('pre-push: a push to main with only an affected green run still runs the fu
     assert.match(hook([], 'refs/heads/feature').stdout, /npm run verify:push/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('test-affected: the shared helper tests/support.cjs starts no child process, so requiring it does not make a test always run', async () => {
+  const { scanTestFile } = await affected();
+  const scan = scanTestFile(root, 'tests/support.cjs');
+  assert.deepEqual(scan.reasons.filter(reason => /^spawns/.test(reason)), [], 'move process helpers to a separate tests/support-*.cjs that only the suites needing them require');
+});

@@ -204,3 +204,18 @@ test('map search result cache reuses results and invalidates on query or map cha
   };
   assert.notEqual(cache.get(changedMap, notes, 'needle'), first);
 });
+
+test('book pipeline body cleanup owns standalone note-body normalization and validation', () => {
+  const cleanup = load('experiences/visual-map/book-pipeline-body-cleanup.ts');
+  const url = 'https://example.com/figure.png';
+  const body = `![figure](${url})`;
+
+  assert.deepEqual(cleanup.bodyImageUrls(body), [url]);
+  assert.equal(cleanup.unsafeBody(body, new Set([url])), false);
+  assert.equal(cleanup.unsafeBody(body, new Set()), true);
+  assert.equal(cleanup.replaceBodyImages(body, new Map([[url, 'No picture']])), 'No picture');
+
+  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/book-pipeline-run.ts'), 'utf8');
+  assert.match(source, /from ["']\.\/book-pipeline-body-cleanup["']/);
+  assert.doesNotMatch(cleanup.toString(), /book-pipeline-run/);
+});

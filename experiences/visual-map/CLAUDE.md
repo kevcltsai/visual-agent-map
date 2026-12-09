@@ -22,6 +22,6 @@ This directory contains the main VAM map experience: view composition, canvas/ma
 - Keep tightly coupled, single-use implementation details with their owning feature. Extract pure domain/data transformations when they can be tested independently and do not need view state.
 - Prefer extending an existing feature module when the responsibility already belongs there; avoid parallel `*-helper`, `*-utils`, or `*-manager` files that split one concept by implementation style.
 - A module should expose the smallest useful API. Keep implementation details private and avoid imports into another module's internals.
-- Current extracted boundaries: `map-document-mutations.ts` owns map-document transformations; `map-push-hints.ts` owns DOM measurement hints consumed by layout.
+- Current extracted boundaries: `map-document-mutations.ts` owns map-document transformations; `map-push-hints.ts` owns DOM measurement hints consumed by layout; `book-pipeline-body-cleanup.ts` owns source-link conversion, image-body normalization, and the related safety checks.
 - Before extraction, identify every caller and the state/lifecycle it depends on; add regression tests for behavior that crosses the boundary.
 - `map-search-result-cache.ts` owns the query/map/note-identity cache for map search; keep result memoization out of the view lifecycle.

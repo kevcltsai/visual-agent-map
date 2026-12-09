@@ -5302,8 +5302,6 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .vam-node[data-argument-role="assumptions"] .vam-argument-definitions dt { color: var(--text-muted); font-weight: 600; }
 .vam-node[data-argument-role="assumptions"] .vam-argument-definitions dd { margin: 0; overflow-wrap: anywhere; }
 .vam-toolbar-actions .vam-book-button { margin-right: 6px; white-space: nowrap; }
-.vam-node.vam-book-working { box-shadow: 0 0 0 3px var(--background-primary), 0 0 0 6px var(--interactive-accent); }
-.vam-node.vam-book-out { opacity: 0.55; border-style: dashed; }
 .vam-card-book-issue { margin: 6px 0 0; font-size: var(--font-ui-smaller); line-height: 1.45; color: color-mix(in srgb, var(--color-orange) 75%, var(--text-normal)); overflow-wrap: anywhere; }
 .vam-node-header > .vam-node-rerun { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .vam-node-header > .vam-node-rerun .svg-icon { width: 12px; height: 12px; }

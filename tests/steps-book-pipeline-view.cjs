@@ -2757,8 +2757,8 @@ test('view: the card in work is marked on the map; a card no longer in the book 
   h.view.map.bookPipeline = { ...h.view.map.bookPipeline, leftOut: { [h.ids.b]: {} } };
   assert.equal(marked('vam-book-out').length, 1);
   const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'styles.css'), 'utf8');
-  assert.match(css, /\.vam-node\.vam-book-working \{/);
-  assert.match(css, /\.vam-node\.vam-book-out \{/);
+  assert.match(css, /\.vam-view \.vam-node\.vam-book-working \{/);
+  assert.match(css, /\.vam-view \.vam-node\.vam-book-out \{/);
 });
 
 test('done bar: 存成 HTML calls its own action, apart from 分享', () => {

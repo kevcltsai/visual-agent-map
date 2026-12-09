@@ -372,6 +372,7 @@ import {
   visibleNodes
 } from "../../map-model";
 import {
+  ancestorChain,
   CARD_HEIGHT_MAX,
   CARD_HEIGHT_MIN,
   CARD_HEIGHT_STEP,
@@ -25750,17 +25751,7 @@ export class VisualAgentMapView extends ItemView {
     }
   }
   private ancestorChain(node: MapNode): MapNode[] {
-    const chain: MapNode[] = [],
-      seen = new Set([node.id]);
-    let parent = node.parentId;
-    while (parent && !seen.has(parent)) {
-      seen.add(parent);
-      const n = this.map?.nodes.find(item => item.id === parent);
-      if (!n) break;
-      chain.unshift(n);
-      parent = n.parentId;
-    }
-    return chain;
+    return ancestorChain(this.map?.nodes ?? [], node);
   }
   /** The root and path titles (no summaries): the part of the ancestors the context builder never cuts. */
   private async ancestorPathContext(node: MapNode): Promise<string> {

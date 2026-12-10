@@ -19,12 +19,11 @@ import { SOURCE_LINE, stripImageLines } from "../../book-pipeline/image-slots";
 import { safeHref } from "../../book-pipeline/proof";
 import { singleLine } from "../../book-pipeline/text";
 import { withoutFullText } from "../../full-text";
-import { stepEffort } from "../../provider-step-runner";
 import { prepareStep, renderTemplate, type StepDefinition } from "../../step-runner";
 import { AI_BOOK_PROOF_SCHEMA, parseAiProof } from "../book-pipeline/ai-proof";
 import { parseAiFix } from "../book-pipeline/ai-fix";
 import { fail, languageInstruction, overBudget, type BookStepBase } from "../book-pipeline/base";
-import { planFailMessage } from "../book-pipeline/run";
+import { textOnlyCall } from "../book-pipeline/run";
 import { DEFINITION, sourcesOf, type NoteCitations } from "./citations";
 import type { ProofSource } from "./sources";
 import fixEn from "./fix.en.md";
@@ -230,19 +229,11 @@ export async function runNoteProof(aiCalls: AiCalls, request: NoteProofRequest, 
   const prepared = prepareStep(noteProofStep, request);
   return aiCalls.run(
     prepared,
-    {
-      model: request.model,
-      effort: stepEffort(request.reasoning),
+    textOnlyCall(request, run, {
       topic: "Card research proofread",
       taskName: "research-proof",
-      signal: run.signal,
-      localCodex: true,
-      noContentLog: true,
-      failMessage: planFailMessage,
-      usage: { action: "other", mapPath: request.usageMapPath },
-      ...(run.admission ? { admission: run.admission } : {}),
-      task: { textOnly: true, searchBudget: 0, ...(run.timeoutMs ? { timeoutMs: run.timeoutMs } : {}) }
-    },
+      task: { ...(run.timeoutMs ? { timeoutMs: run.timeoutMs } : {}) }
+    }),
     raw => reviewNoteProof(prepared.parse(raw), request.parts, request.sources, request.citations)
   );
 }
@@ -304,19 +295,11 @@ export async function runNoteFix(aiCalls: AiCalls, request: NoteFixRequest, run:
   const prepared = prepareStep(noteFixStep, request);
   return aiCalls.run(
     prepared,
-    {
-      model: request.model,
-      effort: stepEffort(request.reasoning),
+    textOnlyCall(request, run, {
       topic: "Card research proofread fix",
       taskName: "research-proof",
-      signal: run.signal,
-      localCodex: true,
-      noContentLog: true,
-      failMessage: planFailMessage,
-      usage: { action: "other", mapPath: request.usageMapPath },
-      ...(run.admission ? { admission: run.admission } : {}),
-      task: { textOnly: true, searchBudget: 0, ...(run.timeoutMs ? { timeoutMs: run.timeoutMs } : {}) }
-    },
+      task: { ...(run.timeoutMs ? { timeoutMs: run.timeoutMs } : {}) }
+    }),
     raw => prepared.parse(raw)
   );
 }

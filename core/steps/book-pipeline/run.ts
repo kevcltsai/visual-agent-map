@@ -1,5 +1,5 @@
 import type { AdmissionContext } from "../../admission";
-import type { AiCalls } from "../../ai-calls";
+import type { AiCallOptions, AiCalls } from "../../ai-calls";
 import { stepEffort } from "../../provider-step-runner";
 import { prepareStep, type StepDefinition } from "../../step-runner";
 import { isBadRequest, isProviderError, providerErrorText } from "../../../ai/bad-request";
@@ -21,6 +21,35 @@ export const planFailMessage = (error: unknown): string =>
   isBookStepError(error) ? "invalid_reply" : providerFailMessage(error);
 
 /**
+ * The options of one text-only book or proofread call: no tools, no web, the budget reserved before the provider is asked
+ * (`run.admission`), and nothing of the prompt or reply in the exchange log. `call.task` adds to the runtime controls.
+ */
+export function textOnlyCall(
+  request: BookStepBase,
+  run: { signal: AbortSignal; admission?: AdmissionContext },
+  call: {
+    topic: string;
+    taskName: string;
+    failMessage?: (error: unknown) => string;
+    task?: Omit<NonNullable<AiCallOptions["task"]>, "textOnly" | "searchBudget">;
+  }
+): AiCallOptions {
+  return {
+    model: request.model,
+    effort: stepEffort(request.reasoning),
+    topic: call.topic,
+    taskName: call.taskName,
+    signal: run.signal,
+    localCodex: true,
+    noContentLog: true,
+    failMessage: call.failMessage ?? planFailMessage,
+    usage: { action: "other", mapPath: request.usageMapPath },
+    ...(run.admission ? { admission: run.admission } : {}),
+    task: { textOnly: true, searchBudget: 0, ...call.task }
+  };
+}
+
+/**
  * One text-only plan call (whole-book plan or one card's brief): no tools, no web, the budget reserved before the provider is
  * asked, and nothing of the prompt or reply in the exchange log (`noContentLog`). The caller's retry loop owns attempts.
  */
@@ -33,19 +62,7 @@ export async function runPlanStep<Request extends BookStepBase, Output>(
   const prepared = prepareStep(step, request);
   return aiCalls.run(
     prepared,
-    {
-      model: request.model,
-      effort: stepEffort(request.reasoning),
-      topic: run.topic ?? "Book pipeline plan",
-      taskName: "book-pipeline-plan",
-      signal: run.signal,
-      localCodex: true,
-      noContentLog: true,
-      failMessage: planFailMessage,
-      usage: { action: "other", mapPath: request.usageMapPath },
-      ...(run.admission ? { admission: run.admission } : {}),
-      task: { textOnly: true, searchBudget: 0 }
-    },
+    textOnlyCall(request, run, { topic: run.topic ?? "Book pipeline plan", taskName: "book-pipeline-plan" }),
     raw => prepared.parse(raw)
   );
 }

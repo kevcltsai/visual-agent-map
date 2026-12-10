@@ -1,6 +1,6 @@
 import type { AdmissionContext } from "../../admission";
 import type { AiCalls } from "../../ai-calls";
-import { stepEffort } from "../../provider-step-runner";
+import { textOnlyCall } from "./run";
 import { prepareStep, renderTemplate, type StepDefinition } from "../../step-runner";
 import { languageInstruction, type BookStepBase } from "./base";
 import template from "./arrange-pictures.md";
@@ -126,19 +126,12 @@ export async function runArrangePictures(
   const prepared = prepareStep(arrangePicturesStep, request);
   return aiCalls.run(
     prepared,
-    {
-      model: request.model,
-      effort: stepEffort(request.reasoning),
+    textOnlyCall(request, run, {
       topic: "Book pipeline picture arrangement",
       taskName: "book-pipeline-arrange-pictures",
-      signal: run.signal,
-      localCodex: true,
-      noContentLog: true,
       failMessage: () => "failed",
-      usage: { action: "other", mapPath: request.usageMapPath },
-      ...(run.admission ? { admission: run.admission } : {}),
-      task: { textOnly: true, searchBudget: 0, imageDataUrl: request.imageDataUrl, timeoutMs: 120 * 1000 }
-    },
+      task: { imageDataUrl: request.imageDataUrl, timeoutMs: 120 * 1000 }
+    }),
     raw => prepared.parse(raw)
   );
 }

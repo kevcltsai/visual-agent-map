@@ -10243,9 +10243,10 @@ export class VisualAgentMapView extends ItemView {
         dot.focus({ preventScroll: true });
         this.enqueue(() => this.changeCanvasItems(image.id, items => updateAnchor(items, image.id, anchorId, { at })));
       };
-      this.anchorDragCancel = cancelRef;
       dot.setPointerCapture?.(event.pointerId);
       const stop = followPointerDrag(dot, { move, release, cancel: () => dropped(dot.isConnected !== false) });
+      // Set only once stop exists: an outside cancel (a repaint, another dot's drag) calls it.
+      this.anchorDragCancel = cancelRef;
       doc?.addEventListener("keydown", esc, true);
     });
   }

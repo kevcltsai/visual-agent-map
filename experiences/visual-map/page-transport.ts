@@ -1,5 +1,5 @@
 import { request as httpsRequest } from "node:https";
-import { isIP, type LookupFunction } from "node:net";
+import { isIP } from "node:net";
 import {
   allowedUrl,
   FETCH_TIMEOUT_MS,
@@ -7,11 +7,10 @@ import {
   type FetchPage,
   type FetchResponse
 } from "../../core/argument-map/source-proof";
-import { createSafeLookup, isPrivateAddress } from "./picture-transport";
+import { createSafeLookup, isPrivateAddress, type Request, safeHop } from "./picture-transport";
 
 /** The Node https transport for pages a proofread reads (desktop only; the manifest says isDesktopOnly). Kept out of core/, which stays platform-free. */
 export const PAGE_MAX_REDIRECTS = 4;
-const REDIRECT_STATUS = new Set([301, 302, 303, 307, 308]);
 
 /**
  * The page's text in its own charset: the Content-Type header's, else the HTML meta tag's (read in the first 2 KB), else UTF-8.
@@ -31,81 +30,6 @@ function pageText(bytes: Uint8Array, headers: Record<string, string>): string {
   const broken = text.split("\uFFFD").length - 1;
   const nonAscii = text.match(/\P{ASCII}/gu)?.length ?? 0;
   return broken > nonAscii * 0.05 ? "" : text;
-}
-
-type Request = typeof httpsRequest;
-/** One hop's answer: where to go next, or the page. */
-type Hop = { redirect: string } | { status: number; headers: Record<string, string>; bytes: Uint8Array };
-
-function hop(
-  url: URL,
-  request: Request,
-  lookup: ReturnType<typeof createSafeLookup>,
-  signal: AbortSignal
-): Promise<Hop> {
-  return new Promise<Hop>((resolve, reject) => {
-    let finish = (settle: () => void): void => settle();
-    const fail = (message: string, req?: { destroy(): void }): void =>
-      finish(() => {
-        req?.destroy();
-        reject(new Error(message));
-      });
-    const req = request(
-      url,
-      {
-        method: "GET",
-        lookup: lookup as unknown as LookupFunction,
-        // No cookie, no Authorization, no stored credentials: only these headers are sent.
-        headers: {
-          Accept: "text/html,text/plain",
-          "Accept-Encoding": "identity",
-          "User-Agent": "VisualAgentMap-Obsidian-plugin"
-        }
-      },
-      res => {
-        const status = res.statusCode ?? 0;
-        const location = res.headers.location;
-        if (REDIRECT_STATUS.has(status) && typeof location === "string") {
-          // The body of a redirect is never read.
-          finish(() => resolve({ redirect: location }));
-          req.destroy();
-          return;
-        }
-        const length = Number(res.headers["content-length"]);
-        if (Number.isFinite(length) && length > MAX_PAGE_BYTES) return fail("size", req);
-        const chunks: Uint8Array[] = [];
-        let total = 0;
-        res.on("data", (chunk: Uint8Array) => {
-          total += chunk.length;
-          if (total > MAX_PAGE_BYTES) return fail("size", req);
-          chunks.push(chunk);
-        });
-        res.on("end", () => {
-          const bytes = new Uint8Array(total);
-          let at = 0;
-          for (const chunk of chunks) {
-            bytes.set(chunk, at);
-            at += chunk.length;
-          }
-          const headers: Record<string, string> = {};
-          for (const [name, value] of Object.entries(res.headers)) if (typeof value === "string") headers[name] = value;
-          finish(() => resolve({ status, headers, bytes }));
-        });
-        res.on("error", () => fail("failed", req));
-        res.on("aborted", () => fail("failed", req));
-      }
-    );
-    const onAbort = (): void => fail("aborted", req);
-    finish = settle => {
-      signal.removeEventListener("abort", onAbort);
-      finish = () => undefined;
-      settle();
-    };
-    req.on("error", (error: Error) => fail(error.message));
-    if (signal.aborted) return onAbort();
-    signal.addEventListener("abort", onAbort, { once: true });
-    req.end();
-  });
 }
 
 /**
@@ -137,7 +61,17 @@ export function createPageFetch(
         const host = url.hostname.replace(/^\[|\]$/g, "");
         if (url.protocol !== "https:" || !allowedUrl(url.href) || (isIP(host) && isPrivateAddress(host)))
           throw new Error("url");
-        const result = await hop(url, request, lookup, stop.signal);
+        const result = await safeHop(url, request, lookup, stop.signal, {
+          headers: {
+            Accept: "text/html,text/plain",
+            "Accept-Encoding": "identity",
+            "User-Agent": "VisualAgentMap-Obsidian-plugin"
+          },
+          maxBytes: MAX_PAGE_BYTES,
+          lengthOnAnyStatus: true,
+          failure: reason => new Error(reason),
+          networkFailure: error => new Error(error.message)
+        });
         if (!("redirect" in result)) {
           const text = pageText(result.bytes, result.headers);
           return {

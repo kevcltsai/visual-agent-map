@@ -52,13 +52,37 @@ export function checkReports(reports, shards, expected = expectedUnits(shards)) 
   return { errors, perShard, total };
 }
 
+// Parts within a layer run in parallel, layers run in series. This estimate excludes
+// setup, bundle building, artifact upload and gate time; missing durations mean unknown.
+export function summarizePartTiming(reports, shards) {
+  const times = [];
+  for (let i = 1; i <= shards; i++) {
+    const layers = {};
+    for (const layer of ["unit", "integration"]) {
+      const parts = reports.filter(report => report.layer === layer && report.shard === `${i}/${shards}`);
+      if (!parts.length || parts.some(part => !Number.isFinite(part.durationMs) || part.durationMs < 0)) return null;
+      layers[layer] = Math.max(...parts.map(part => part.durationMs));
+    }
+    times.push({ shard: i, unitMs: layers.unit, integrationMs: layers.integration, totalMs: layers.unit + layers.integration });
+  }
+  return { shards: times, criticalPathMs: Math.max(...times.map(shard => shard.totalMs)) };
+}
+
 export function main(argv) {
   const dir = argv.find(arg => !arg.startsWith("--"));
   const shards = Number(argv.find(arg => arg.startsWith("--shards="))?.split("=")[1]);
   if (!dir || !Number.isInteger(shards) || shards < 1) { console.error("usage: ci-shard-gate.mjs <reportDir> --shards=<n>"); return 1; }
-  const { errors, perShard, total } = checkReports(readReports(dir), shards);
+  const reports = readReports(dir);
+  const { errors, perShard, total } = checkReports(reports, shards);
   for (const [index, entry] of Object.entries(perShard)) process.stdout.write(`shard ${index}/${shards}: unit ${entry.unit}, integration ${entry.integration}, subtotal ${entry.unit + entry.integration}\n`);
   process.stdout.write(`total tests: ${total}\n`);
+  const timing = errors.length ? null : summarizePartTiming(reports, shards);
+  if (timing) {
+    for (const shard of timing.shards) {
+      process.stdout.write(`shard ${shard.shard}/${shards}: unit ${(shard.unitMs / 1000).toFixed(1)} s, integration ${(shard.integrationMs / 1000).toFixed(1)} s, estimated serial layers ${(shard.totalMs / 1000).toFixed(1)} s\n`);
+    }
+    process.stdout.write(`test-layer critical path (estimate; excludes setup and artifacts): ${(timing.criticalPathMs / 1000).toFixed(1)} s\n`);
+  }
   if (errors.length) { console.error(`ci-shard-gate FAILED:\n${errors.map(line => `  ${line}`).join("\n")}`); return 1; }
   process.stdout.write("ci-shard-gate: every unit ran exactly once and passed.\n");
   return 0;

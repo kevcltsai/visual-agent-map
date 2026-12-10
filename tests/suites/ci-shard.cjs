@@ -100,7 +100,7 @@ test('ci gate: a shard without a report for either layer fails', async () => {
 });
 test('ci gate: the real part lists give a non-empty expected set that the real shards cover once', async () => {
   const { expectedUnits } = await mod('ci-shard-gate.mjs');
-  const { shardParts, unitsOf } = await mod('test-integration.mjs');
+  const { shardParts, integrationShardParts, unitsOf } = await mod('test-integration.mjs');
   const { parts: unitParts, runnable } = await mod('test-unit.mjs');
   const { partsFor } = await mod('test-integration.mjs');
   for (const n of [1, 2, 3, 4, 5]) {
@@ -112,7 +112,7 @@ test('ci gate: the real part lists give a non-empty expected set that the real s
     const unit = [], integration = [];
     for (let i = 1; i <= n; i++) {
       unit.push(...shardParts(runnable(unitParts), { index: i, count: n }, { splitNodeTest: true }).flatMap(unitsOf));
-      integration.push(...shardParts(integrationParts, { index: i, count: n }, { reverse: true }).flatMap(unitsOf));
+      integration.push(...integrationShardParts(integrationParts, { index: i, count: n }).flatMap(unitsOf));
     }
     assert.deepEqual(unit.sort(), expected.unit.slice().sort(), `n=${n} unit`);
     assert.deepEqual(integration.sort(), expected.integration.slice().sort(), `n=${n} integration`);
@@ -262,4 +262,44 @@ test('CI failure summary fails open for unknown diagnostics, and retains incompl
   assert.match(summary, /error: details/);
   assert.match(summary, /not ok 2 - parent/);
   assert.match(summary, /# fail 2/);
+});
+
+test('CI integration pairing exchanges the two lighter-numbered runners without losing any part', async () => {
+  const { integrationShardParts, shardParts, partsFor, unitsOf } = await mod('test-integration.mjs');
+  const list = partsFor(4);
+  const assigned = Array.from({ length: 4 }, (_, i) => integrationShardParts(list, { index: i + 1, count: 4 }).flatMap(unitsOf));
+  assert.deepEqual(assigned, [
+    ['run.cjs --layer=integration --shard=3/4'],
+    ['run.cjs --layer=integration --shard=4/4'],
+    ['run.cjs --layer=integration --shard=2/4'],
+    ['run.cjs --layer=integration --shard=1/4', 'tests/test-vault.mjs']
+  ]);
+  assert.deepEqual(assigned.flat().sort(), list.flatMap(unitsOf).sort());
+  assert.equal(integrationShardParts(list, null), list);
+  for (const n of [1, 2, 3, 5]) {
+    const other = partsFor(n);
+    for (let i = 1; i <= n; i++) {
+      const shard = { index: i, count: n };
+      assert.deepEqual(integrationShardParts(other, shard), shardParts(other, shard, { reverse: true }));
+    }
+  }
+});
+
+test('CI timing uses maximum parallel part time per layer and sums the sequential layers', async () => {
+  const { summarizePartTiming } = await mod('ci-shard-gate.mjs');
+  const report = (shard, layer, durationMs) => ({ shard, layer, durationMs });
+  const reports = [
+    report('1/2', 'unit', 20), report('1/2', 'unit', 30), report('1/2', 'integration', 10),
+    report('2/2', 'unit', 15), report('2/2', 'integration', 50)
+  ];
+  const timing = summarizePartTiming(reports, 2);
+  assert.deepEqual(timing.shards, [
+    { shard: 1, unitMs: 30, integrationMs: 10, totalMs: 40 },
+    { shard: 2, unitMs: 15, integrationMs: 50, totalMs: 65 }
+  ]);
+  assert.equal(timing.criticalPathMs, 65);
+  assert.equal(summarizePartTiming(reports.slice(0, -1), 2), null);
+  for (const invalid of [undefined, null, -1, Infinity, '20']) {
+    assert.equal(summarizePartTiming([{ ...reports[0], durationMs: invalid }, ...reports.slice(1)], 2), null);
+  }
 });

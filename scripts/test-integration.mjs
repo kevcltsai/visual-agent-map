@@ -68,7 +68,7 @@ export function splitFiles(files, count, sizeOf) {
   }
   return loads.map(load => load.files);
 }
-// `reverse` deals whole parts from the last shard down: integration does this so its heaviest part (run.cjs 1/3, map-chat) does not land on shard 1, which already has the slowest unit load.
+// `reverse` deals whole parts from the last shard down. The integration-specific four-runner pairing is below.
 export function shardParts(list, shard, { splitNodeTest = false, reverse = false, sizeOf = file => statSync(`${root}${file}`).size } = {}) {
   if (!shard) return list;
   const { index, count } = shard;
@@ -82,6 +82,16 @@ export function shardParts(list, shard, { splitNodeTest = false, reverse = false
     const target = (position - 1) % count + 1;
     return (reverse ? count + 1 - target : target) === index ? [part] : [];
   });
+}
+// Keep the four-runner integration partition intact, but pair its longer parts with
+// lighter unit runners. The 2026-12-10 main and green PR #305 timings favor exchanging
+// runner 1 and 2 (unit + integration critical path: 197.2 -> 175.6 s on the PR sample).
+// This is a measured scheduling heuristic, not a timing guarantee.
+export function integrationShardParts(list, shard) {
+  if (shard?.count === 4 && shard.index <= 2) {
+    return shardParts(list, { ...shard, index: 3 - shard.index }, { reverse: true });
+  }
+  return shardParts(list, shard, { reverse: true });
 }
 // What a part runs, as the names the gate counts: a `node --test` part lists its files, a tests/run.cjs part is one unit.
 export const unitsOf = part => (part.args[0] === "--test" ? part.args.slice(1) : [part.args.map(arg => arg.replace(/^tests\//, "")).join(" ")]);
@@ -145,7 +155,7 @@ async function main() {
   await enterHeavy("npm run test:integration");
   (await import("./build-bundle.mjs")).buildBundle();
   const started = performance.now();
-  const failed = await runParts(shardParts(parts, parseShard(), { reverse: true }));
+  const failed = await runParts(integrationShardParts(parts, parseShard()));
   recordDevEvent("test-integration", performance.now() - started, failed.length ? "error" : "ok", { failed });
   process.exitCode = failed.length ? 1 : 0; // not process.exit: it can cut off piped output
 }

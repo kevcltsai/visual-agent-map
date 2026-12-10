@@ -100,6 +100,7 @@ jobs:
           cache: npm
       - run: npm ci
       # Affected runs read the dependency table of the latest full run (cache key test-deps-<sha>); a miss makes test:affected run everything.
+      - run: node scripts/check-workflows.mjs
       - if: env.MODE == 'affected'
         uses: actions/cache/restore@v4
         with:

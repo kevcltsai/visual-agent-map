@@ -196,3 +196,44 @@ test('ci.yml: shard builds once, preserves both test layers and fails on bundle 
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   }
 });
+
+test('pre-push: feature branches only check workflow syntax, main and tags keep fail-closed full verification', () => {
+  const os = require('node:os');
+  const { spawnSync } = require('node:child_process');
+  const hook = path.join(root, '.githooks', 'pre-push');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vam-push-policy-'));
+  try {
+    fs.mkdirSync(path.join(dir, 'bin'));
+    fs.mkdirSync(path.join(dir, 'scripts'));
+    const stub = (name, code) => fs.writeFileSync(path.join(dir, 'bin', name), '#!/bin/sh\n' + code + '\n', { mode: 0o755 });
+    stub('node', 'echo "node $*" >> calls; exit "${NODE_STATUS:-0}"');
+    stub('npm', 'echo "npm $* full=${VAM_LOCAL_FULL_TEST:-0}" >> calls; exit 0');
+    stub('git', 'echo aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
+    fs.writeFileSync(path.join(dir, 'scripts', 'find-green-ci-run.sh'), 'if [ "$GREEN" = 1 ]; then echo 123; else exit 1; fi\n');
+    const refLine = remote => 'refs/heads/topic aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ' + remote + ' bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n';
+    const cases = [
+      { refs: ['refs/heads/topic'], green: '0', expected: ['node scripts/check-workflows.mjs'], status: 0 },
+      { refs: ['refs/heads/topic'], green: '0', expected: ['node scripts/check-workflows.mjs'], nodeStatus: '2', status: 2 },
+      { refs: ['refs/heads/main'], green: '0', expected: ['npm run verify full=1'], status: 0 },
+      { refs: ['refs/tags/v1'], green: '0', expected: ['npm run verify full=1'], status: 0 },
+      { refs: ['refs/heads/topic', 'refs/heads/main'], green: '0', expected: ['npm run verify full=1'], status: 0 },
+      { refs: ['refs/heads/main', 'refs/tags/v1'], green: '1', expected: [], status: 0 }
+    ];
+    for (const item of cases) {
+      const callFile = path.join(dir, 'calls');
+      fs.writeFileSync(callFile, '');
+      const result = spawnSync('sh', [hook], { cwd: dir, input: item.refs.map(refLine).join(''), encoding: 'utf8', env: { ...process.env, PATH: path.join(dir, 'bin') + path.delimiter + process.env.PATH, GREEN: item.green, NODE_STATUS: item.nodeStatus ?? '0', VAM_LOCAL_FULL_TEST: '0' } });
+      assert.equal(result.status, item.status, result.stdout + result.stderr);
+      assert.deepEqual(fs.readFileSync(callFile, 'utf8').trim().split('\n').filter(Boolean), item.expected);
+    }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('ci.yml: full and affected checks both validate workflow syntax before their verification commands', () => {
+  const workflow = YAML.parse(fs.readFileSync(path.join(root, '.github', 'workflows', 'ci.yml'), 'utf8'));
+  const steps = workflow.jobs.checks.steps;
+  const syntax = steps.findIndex(step => step.run === 'node scripts/check-workflows.mjs' && !step.if);
+  const verification = steps.filter(step => typeof step.run === 'string' && step.run.includes('npm run lint'));
+  assert.equal(verification.length, 2);
+  assert.ok(syntax >= 0 && verification.every(step => steps.indexOf(step) > syntax));
+});

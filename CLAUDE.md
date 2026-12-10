@@ -32,6 +32,7 @@ Keep changes local and the working context small. Do not explore the whole repos
 - `npm run build`: regenerates production bundles and type-checks.
 - `npm run verify:fast`: lint, formatting, i18n, unit tests, and generated-artifact checks.
 - `npm run verify`: broader verification including the full test suite.
+- `npm run verify:push`: optional local diagnosis of lint, format, i18n, typecheck, build and artifacts. Feature pre-push only checks workflow syntax; full CI remains the merge gate. Main/tag pushes without matching green full CI still run local full verification.
 
 The affected-test selector intentionally fails closed: missing/stale dependency data, unknown changed files, infrastructure/fixture/tooling changes, or selector errors can select the full suite. Do not weaken this behavior just to reduce test time. The local `test-deps.json` is ignored and may be fetched by the runner.
 

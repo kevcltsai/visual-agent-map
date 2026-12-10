@@ -2,8 +2,8 @@
 # Git exports GIT_DIR (and friends) to hooks. Tests that create throwaway repos would otherwise act on this
 # repository: `git init` there rewrote the shared config to core.bare=true. Let every nested git find its repo from cwd.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
-# Feature branches run `verify:push` (lint, format, i18n, build-artifact diff, artifacts; no tests): CI runs the full
-# `npm run verify` on every push (feature branches included); agents-spec WORKFLOW requires a green FULL CI run before merging to main.
+# Feature branches check workflow syntax locally; the full CI checks and test shards own the verification verdict.
+# `npm run verify:push` remains available for optional local diagnosis. A green FULL CI run is required before merging to main.
 # Pushes to main or a tag run the full `npm run verify` (same set as CI), unless every pushed commit already has a
 # successful FULL ci.yml run (find-green-ci-run.sh ignores affected runs). Missing/unauthenticated gh or a failed query runs the full verify (fail-closed).
 full=0
@@ -31,7 +31,7 @@ if [ "$full" = 1 ]; then
   export VAM_LOCAL_FULL_TEST=1
   exec npm run verify
 fi
-# lint and format:check use content caches (node_modules/.cache): a type change in one file can leave a cached lint result of another
-# file stale, so a local pass may miss a cross-file type-aware lint error. CI has no cache and lints every file; CI decides.
-echo "pre-push: npm run verify:push (feature branch; tests run in CI)"
-exec npm run verify:push
+# Reject broken workflow YAML before push: otherwise GitHub may never start the full verification.
+# Do not duplicate the clean CI lint, format, i18n, typecheck or build on every feature push.
+echo "pre-push: workflow syntax only (feature branch; full checks and tests run in CI)"
+exec node scripts/check-workflows.mjs

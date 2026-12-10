@@ -9,7 +9,7 @@
 ## Efficient test selection
 1. Search for the closest existing test by symbol, behavior, assertion text, or suite name.
 2. Run the narrowest supported test command for the changed behavior.
-3. For normal source changes on a branch, prefer `npm run test:affected`; it selects mapped unit/integration tests.
+3. For normal source changes on a branch, prefer `npm run test:affected`; it selects mapped unit/integration tests. Its default report is bounded; use `-- --reasons` to print every reason, or `node scripts/test-affected.mjs --json` for the complete read-only plan.
 4. Use `npm run test:unit` or `npm run test:integration` when the whole layer is relevant. Use `npm test` for full-suite verification when justified.
 5. Runtime checks via `npm run test:runtime` require the managed/prepared Obsidian test vault; do not run them as a substitute for unit/integration tests.
 

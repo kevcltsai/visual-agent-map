@@ -360,3 +360,49 @@ test('dependency ownership: shared suite callbacks keep their registered owner a
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('test-affected: dependency table rejects invalid entry shapes and source indices rather than losing readers', async () => {
+  const { parseDeps } = await affected();
+  const valid = await table();
+  assert.deepEqual(parseDeps(JSON.stringify(valid)), valid);
+  const key = 'tests/suites/map-model.cjs';
+  for (const patch of [
+    { sources: [valid.paths.length] }, { sources: [-1] }, { sources: [0.5] },
+    { sources: ['0'] }, { sources: null }, { prefixes: [null] },
+    { prefixes: '' }, { always: true }, { always: '' }
+  ]) {
+    const bad = { ...valid, tests: { ...valid.tests, [key]: { ...valid.tests[key], ...patch } } };
+    assert.throws(() => parseDeps(JSON.stringify(bad)), /unexpected shape/);
+  }
+  assert.throws(() => parseDeps(JSON.stringify({ ...valid, paths: [null] })), /unexpected shape/);
+  assert.throws(() => parseDeps(JSON.stringify({ ...valid, tests: [] })), /unexpected shape/);
+});
+
+test('test-affected: default large plan is bounded without changing selection; explicit full reasons and JSON preserve it', async () => {
+  const { formatSelectionReport } = await affected();
+  const files = Array.from({ length: 300 }, (_, i) => `tests/steps-${i}.cjs`);
+  const reasons = files.flatMap(file => [`${file}: uses core/a.ts`, `${file}: uses core/b.ts`]);
+  const result = { mode: 'files', files, reasons };
+  const compact = formatSelectionReport(result);
+  assert.match(compact, /files \(300 test files\)/);
+  assert.match(compact, /588 more selection reasons/);
+  assert.match(compact, /All 300 selected test files remain selected/);
+  assert.equal(compact.split('\n').filter(line => line.includes(': uses ')).length, 12);
+  assert.ok(compact.length < formatSelectionReport(result, { allReasons: true }).length / 10);
+  assert.deepEqual(JSON.parse(formatSelectionReport(result, { json: true })), result);
+  const verbose = formatSelectionReport(result, { allReasons: true });
+  assert.ok(reasons.every(reason => verbose.includes(reason)));
+  assert.deepEqual(result.files, files);
+  assert.deepEqual(result.reasons, reasons);
+});
+
+test('test-affected: small plans and fail-closed reasons are shown in full by default', async () => {
+  const { formatSelectionReport } = await affected();
+  const small = { mode: 'files', files: ['tests/a.cjs'], reasons: ['tests/a.cjs: uses a.ts'], isolatedSuites: true };
+  assert.match(formatSelectionReport(small), /1 test files, isolated suites/);
+  assert.match(formatSelectionReport(small), /tests\/a\.cjs: uses a\.ts/);
+  for (const mode of ['full', 'none']) {
+    const result = { mode, files: [], reasons: ['the explicit fallback reason'] };
+    assert.match(formatSelectionReport(result), /the explicit fallback reason/);
+  }
+});

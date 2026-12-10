@@ -248,7 +248,17 @@ export function buildDeps({ testFiles, records, bundles = {}, scans, sha, genera
 /** Parses and validates a table; anything else throws. */
 export function parseDeps(text) {
   const deps = JSON.parse(text);
-  if (!deps || deps.version !== DEPS_VERSION || typeof deps.sha !== "string" || !/^[0-9a-f]{7,40}$/.test(deps.sha) || !Array.isArray(deps.paths) || !deps.tests || typeof deps.tests !== "object") throw new Error("test-deps.json has an unexpected shape");
+  const bad = () => { throw new Error("test-deps.json has an unexpected shape"); };
+  if (!deps || deps.version !== DEPS_VERSION || typeof deps.sha !== "string" || !/^[0-9a-f]{7,40}$/.test(deps.sha) || !Array.isArray(deps.paths) || !deps.tests || typeof deps.tests !== "object" || Array.isArray(deps.tests)) bad();
+  const pathString = value => typeof value === "string" && value.length > 0;
+  if (!deps.paths.every(pathString)) bad();
+  // An invalid index must not silently lose a reader of a changed source.
+  for (const [file, entry] of Object.entries(deps.tests)) {
+    if (!pathString(file) || !entry || typeof entry !== "object" || Array.isArray(entry) ||
+        !Array.isArray(entry.sources) || !entry.sources.every(index => Number.isInteger(index) && index >= 0 && index < deps.paths.length) ||
+        !Array.isArray(entry.prefixes) || !entry.prefixes.every(pathString) ||
+        (entry.always !== undefined && (typeof entry.always !== "string" || !entry.always.length))) bad();
+  }
   return deps;
 }
 
@@ -384,10 +394,20 @@ export function writeDeps(root, recordDir, sha) {
   return deps;
 }
 
-function report(result, json) {
-  if (json) return process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
-  process.stdout.write(`test-affected: ${result.mode}${result.mode === "files" ? ` (${result.files.length} test files${result.isolatedSuites ? ", isolated suites" : ""})` : ""}\n`);
-  for (const reason of result.reasons) process.stdout.write(`  ${reason}\n`);
+// Bound the default human/agent output, never the selected tests. JSON and
+// --reasons keep the complete decision for debugging and reproducibility.
+export function formatSelectionReport(result, { json = false, allReasons = false } = {}) {
+  if (json) return `${JSON.stringify(result, null, 2)}\n`;
+  const heading = `test-affected: ${result.mode}${result.mode === "files" ? ` (${result.files.length} test files${result.isolatedSuites ? ", isolated suites" : ""})` : ""}\n`;
+  const limit = allReasons || result.mode !== "files" ? result.reasons.length : 12;
+  const shown = result.reasons.slice(0, limit);
+  const omitted = result.reasons.length - shown.length;
+  return heading + shown.map(reason => `  ${reason}\n`).join("") +
+    (omitted ? `  ... ${omitted} more selection reasons; use --reasons or --json for the complete plan. All ${result.files.length} selected test files remain selected.\n` : "");
+}
+
+function report(result, argv) {
+  process.stdout.write(formatSelectionReport(result, { json: argv.includes("--json"), allReasons: argv.includes("--reasons") }));
 }
 
 /** Best effort: fetch the dependency table test:affected needs from the latest green full CI run on main. Any failure leaves it missing, which means the full suite. */
@@ -476,7 +496,7 @@ async function main(argv) {
   let result = planLocal();
   if (execute && timedSync("deps-refresh", () => refreshDepsTable(root, base, result))) result = planLocal();
   if (!argv.includes("--run") || result.mode === "none") {
-    report(result, argv.includes("--json"));
+    report(result, argv);
     return;
   }
   const { enterHeavy, refuseLocalFullRun } = await import("./heavy-lock.mjs");
@@ -487,7 +507,7 @@ async function main(argv) {
   // A queued run may see different sources when it finally owns the lock.
   result = planLocal();
   if (result.mode !== "none" && !small(result)) refuseLocalFullRun("npm run test:affected", { reentrant: () => false });
-  report(result, argv.includes("--json"));
+  report(result, argv);
   if (result.mode === "none") return;
   const env = { ...process.env };
   // A full fallback must not inherit an earlier selective run's filter.

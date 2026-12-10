@@ -131,6 +131,7 @@ test('card paint batches share the cut index; standalone card rendering still re
   const full = source.slice(source.indexOf('private paint(): void'), source.indexOf('private emptyCanvasState('));
   for (const batch of [partial, full]) {
     assert.match(batch, /this\.drawCards\(cut =>/);
+    assert.equal((batch.match(/this\.cutIds\(\)/g) || []).length, 0, 'no card of the batch reads the cut index itself');
     assert.match(batch, /this\.renderNode\(node, cut\)/);
   }
   const shared = source.slice(source.indexOf('private drawCards('), source.indexOf('private rebuildLoadedCards('));

@@ -1,4 +1,4 @@
-import type { MapDocument, MapNode } from "../../../map-model";
+import { clone, type MapDocument, type MapNode } from "../../../map-model";
 import type { ModelSource, NewNoteInitial } from "../../../repository";
 
 /** A card shown on the map before its note exists: the transaction that lists it makes the note (see `Transaction.createNote`). */
@@ -45,4 +45,54 @@ export function newStagedEdit(): StagedEdit {
     abandoned: false,
     models: new Map()
   };
+}
+
+/**
+ * Puts what a reply's staged card changes did (`base` to `final`) on `target`, a map that others have changed since `base`:
+ * new cards are added (a missing parent fails it), and a field a staged change moved is set where the card still has the
+ * value it had in `base`. What the others changed stays; a card this reply did not touch that another tab removed stays removed.
+ */
+export function applyStagedDelta(target: MapDocument, base: MapDocument, final: MapDocument): void {
+  const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+  const baseNodes = new Map(base.nodes.map(node => [node.id, node]));
+  const nodes = new Map(target.nodes.map(node => [node.id, node]));
+  for (const node of final.nodes) {
+    const was = baseNodes.get(node.id);
+    const now = nodes.get(node.id);
+    if (!was) {
+      if (now) continue;
+      if (node.parentId && !nodes.has(node.parentId)) throw new Error("changed-target");
+      const added = clone(node);
+      target.nodes.push(added);
+      nodes.set(added.id, added);
+      continue;
+    }
+    if (!now) {
+      // A card the layout only pushed (x/y) was not touched by the reply.
+      if (same({ ...was, x: 0, y: 0 }, { ...node, x: 0, y: 0 })) continue;
+      throw new Error("changed-target");
+    }
+    const fields = now as unknown as Record<string, unknown>;
+    const from = was as unknown as Record<string, unknown>;
+    const to = node as unknown as Record<string, unknown>;
+    for (const key of new Set([...Object.keys(from), ...Object.keys(to)])) {
+      if (same(from[key], to[key])) continue;
+      if (!same(fields[key], from[key])) {
+        // Layout is not content: a position another tab changed stays, the reply's push does not overwrite it.
+        if (key === "x" || key === "y") continue;
+        throw new Error("changed-target");
+      }
+      if (key in to) fields[key] = clone(to[key]);
+      else delete fields[key];
+    }
+  }
+  const fields = target as unknown as Record<string, unknown>;
+  const from = base as unknown as Record<string, unknown>;
+  const to = final as unknown as Record<string, unknown>;
+  for (const key of new Set([...Object.keys(from), ...Object.keys(to)])) {
+    if (key === "nodes" || key === "viewport" || same(from[key], to[key])) continue;
+    if (!same(fields[key], from[key])) throw new Error("changed-target");
+    if (key in to) fields[key] = clone(to[key]);
+    else delete fields[key];
+  }
 }

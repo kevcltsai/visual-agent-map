@@ -9,7 +9,7 @@ const dom = require('./support-dom.cjs');
 function harness() {
   const frames = [], notes = [];
   const windowValues = { setTimeout: run => { run(); return 1; }, clearTimeout() {}, requestAnimationFrame: run => { frames.push(run); return frames.length; }, cancelAnimationFrame() {} };
-  const { VisualAgentMapView } = support.load('main.ts', { obsidian: { ...support.obsidian, Notice: dom.makeNotice(notes) } }, windowValues);
+  const { VisualAgentMapView } = support.load('experiences/visual-map/view.ts', { obsidian: { ...support.obsidian, Notice: dom.makeNotice(notes) } }, windowValues);
   const spec = [['root', null, 0, 0], ['a', 'root', 400, 0], ['c', 'a', 800, 0]];
   const nodes = spec.map(([id, parentId, x, y]) => Object.assign(support.node(id, parentId), { x, y }));
   const view = new VisualAgentMapView({ app: {} }, { settings: { ...support.DEFAULT_SETTINGS }, pendingSuggestions: new Map(), expansionBatches: new Map(), detailsShown: () => false, setOutlineActive() {} });

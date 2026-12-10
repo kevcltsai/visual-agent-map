@@ -122,7 +122,7 @@ test('balanced new branches retain sibling order and keep existing cards fixed',
 // ---- View: the width handle (A5, unit level) -------------------------------------------------------------------------
 const support = require('./support.cjs');
 const viewHarness = (width) => {
-  const { VisualAgentMapView } = support.load('main.ts', { obsidian: support.obsidian });
+  const { VisualAgentMapView } = support.load('experiences/visual-map/view.ts', { obsidian: support.obsidian });
   const nodes = [Object.assign(support.node('a', null), width ? { width } : {})];
   const doc = support.map(nodes);
   const view = new VisualAgentMapView({ app: {} }, { settings: { ...support.DEFAULT_SETTINGS }, pendingSuggestions: new Map(), expansionBatches: new Map(), detailsShown: () => false, setOutlineActive() {} });

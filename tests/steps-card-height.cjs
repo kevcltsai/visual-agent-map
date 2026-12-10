@@ -102,7 +102,7 @@ test('R1 the clipped state is measured with the clip class off, since the clippe
 // ---- View: heights of cards not drawn yet (A3) ---------------------------------------------------------------------------
 const support = require('./support.cjs');
 const layout = load('map-layout.ts');
-const { VisualAgentMapView } = support.load('main.ts', { obsidian: support.obsidian });
+const { VisualAgentMapView } = support.load('experiences/visual-map/view.ts', { obsidian: support.obsidian });
 const newView = nodes => {
   const view = new VisualAgentMapView({ app: {} }, { settings: { ...support.DEFAULT_SETTINGS }, pendingSuggestions: new Map(), expansionBatches: new Map(), detailsShown: () => false, setOutlineActive() {} });
   view.map = support.map(nodes);
@@ -383,7 +383,7 @@ test('cover frame export: a framed cover is drawn as the same region in a nested
 // ---- P6: shrink order of a clipped card, handles built during a presentation ---------------------------------------------
 const { obsidian } = support;
 const renderedSpans = (setup) => {
-  const { VisualAgentMapView: View } = support.load('main.ts', { obsidian }, { requestAnimationFrame: run => { run(); return 1; }, cancelAnimationFrame() {} });
+  const { VisualAgentMapView: View } = support.load('experiences/visual-map/view.ts', { obsidian }, { requestAnimationFrame: run => { run(); return 1; }, cancelAnimationFrame() {} });
   const spans = [];
   const element = tag => ({ tag, children: [], dataset: {}, style: {},
     createDiv(options) { const child = element('div'); child.cls = options?.cls ?? options; this.children.push(child); return child; },

@@ -312,7 +312,7 @@ test('folder rename follows the folder only; default folder name follows the lan
 // ---- note-style-settings-redesign P2: opening 0.29.0 data changes nothing (decisions #2) ----
 test('P2 old fixture: a 0.29.0 data.json with four-key style files and 0.28.0 implicit-style topics opens without any write; files and setting keys stay byte for byte; the four-key styles stay "set apart"', async () => {
   const S = require('./support.cjs');
-  const Main = S.load('main.ts', { obsidian: S.obsidian });
+  const Main = S.load('settings-from-saved.ts');
   const saved = {
     noteStylesFolder: 'WS/S',
     noteStyleByKind: { atomic: 'file:Mine', hypothesis: 'file:Mine' },

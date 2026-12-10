@@ -26,7 +26,7 @@ async function harness(spec) {
   await app.vault.create(MAP, support.core.serializeMap(mapDoc));
   await repo.rebuildDerivedData();
   const notices = [];
-  const { VisualAgentMapView } = support.load('main.ts', { obsidian: { ...support.obsidian, Notice: dom.makeNotice(notices) } }, { createFragment: dom.createFragment, createSvg: dom.createSvg });
+  const { VisualAgentMapView } = support.load('experiences/visual-map/view.ts', { obsidian: { ...support.obsidian, Notice: dom.makeNotice(notices) } }, { createFragment: dom.createFragment, createSvg: dom.createSvg });
   const plugin = support.withExpansionCoordinator({
     repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), pendingSuggestions: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false,
     mutate: work => Promise.resolve().then(work)

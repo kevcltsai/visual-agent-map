@@ -178,8 +178,16 @@ export function scanTestFile(root, rel, text = readFileSync(join(root, rel), "ut
     if (value.exact) addAbs(abs, true);
     else if (inRepo(abs) && existsSync(abs) && statSync(abs).isDirectory()) addAbs(abs);
   }
+  // Only the shared helper's instrumented lazy loader has per-consumer evidence on cache hits.
+  // Its entry literal is not an unconditional static dependency: buildDeps expands it for consumers
+  // lacking records. Leave every other reference (including a separate read of the same path) intact.
+  const trackedLoads = /\bloadCached\(\s*(['"])([^'"]+)\1\s*,/g;
+  const observedCachedLoads = rel === "tests/support.cjs" ? [...text.matchAll(trackedLoads)].map(match => match[2]) : [];
+  const pathText = rel === "tests/support.cjs"
+    ? text.replace(trackedLoads, (_call, quote) => "loadCached(" + quote + quote + ",")
+    : text;
   // Any text that looks like a repo path, quoted or not, so a comment or a template literal the quote scan mis-pairs cannot hide one.
-  for (const match of text.matchAll(/[\w.@-]+(?:\/[\w.@-]+)+\/?|[\w@-]+\.(?:ts|md|json|css|js|mjs|cjs|html|svg|txt|yml|yaml|png)\b/g)) {
+  for (const match of pathText.matchAll(/[\w.@-]+(?:\/[\w.@-]+)+\/?|[\w@-]+\.(?:ts|md|json|css|js|mjs|cjs|html|svg|txt|yml|yaml|png)\b/g)) {
     const bare = match[0].replace(/^(?:\.{1,2}\/)+/, "").replace(/\/$/, "");
     if (!bare || bare.length > 200) continue;
     for (const base of [root, join(root, "tests"), join(root, "tests/suites"), dir]) {
@@ -188,7 +196,7 @@ export function scanTestFile(root, rel, text = readFileSync(join(root, rel), "ut
     }
   }
   // Any string that names a repo file or directory (load('core/x.ts'), a JSON path, a fixture directory).
-  for (const match of text.matchAll(LITERAL)) {
+  for (const match of pathText.matchAll(LITERAL)) {
     const value = match[1] ?? match[2] ?? match[3];
     if (!value || value.length > 200 || /\s/.test(value) || !(FILE_LIKE.test(value) || value.includes("/"))) continue;
     const bare = value.replace(/^(?:\.{1,2}\/)+/, "").replace(/\/$/, "");
@@ -200,7 +208,6 @@ export function scanTestFile(root, rel, text = readFileSync(join(root, rel), "ut
   }
   // A helper that keeps a loaded module in a variable (`X ??= load('a.ts')`) loads it once per process, so only the first caller is recorded: its entry files are listed here and expanded to their bundles.
   const cachedLoads = [...text.matchAll(/(?:\?\?=|\|\|=)\s*[^;\n]*?\bload\(\s*(['"])([^'"]+)\1/g), ...text.matchAll(/if\s*\(\s*!\s*[\w$.]+\s*\)\s*[\w$.]+\s*=\s*[^;\n]*?\bload\(\s*(['"])([^'"]+)\1/g)].map(match => match[2]);
-  const observedCachedLoads = [...text.matchAll(/\bloadCached\(\s*(['"])([^'"]+)\1/g)].map(match => match[2]);
   return { sources: [...sources].sort(), prefixes: [...prefixes].sort(), requires: [...requires].sort(), reasons: [...new Set(reasons)], cachedLoads: [...new Set(cachedLoads)].sort(), ...(observedCachedLoads.length ? { observedCachedLoads: [...new Set(observedCachedLoads)].sort() } : {}) };
 }
 

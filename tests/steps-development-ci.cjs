@@ -132,3 +132,26 @@ test('affected test layers build once and reject failures or bundle drift', asyn
   let current = 'before';
   assert.throws(() => runTestLayers({}, { build() {}, spawn() { current = 'after'; return { status: 0 }; }, hashes: () => current }), /changed generated bundles: test:unit/);
 });
+
+
+test('instrumented helper entry literals are scoped to observed consumers, but independent references stay conservative', async () => {
+  const { scanTestFile, buildDeps } = await import(pathToFileURL(path.join(root, 'scripts/test-affected.mjs')).href);
+  const helper = 'tests/support.cjs';
+  const used = 'tests/used.cjs', other = 'tests/other.cjs', unknown = 'tests/unrecorded.cjs';
+  const source = "const repo = () => loadCached('repository.ts', cached);";
+  const scan = scanTestFile(root, helper, source);
+  assert.deepEqual(scan.observedCachedLoads, ['repository.ts']);
+  assert.ok(!scan.sources.includes('repository.ts'));
+  assert.ok(scanTestFile(root, helper, source + "\nfs.readFileSync('repository.ts');").sources.includes('repository.ts'));
+  assert.ok(scanTestFile(root, 'tests/another-helper.cjs', source).sources.includes('repository.ts'));
+  const consumers = [used, other, unknown];
+  const scans = { [helper]: scan, ...Object.fromEntries(consumers.map(file => [file, { requires: [helper], sources: [], prefixes: [], reasons: [] }])) };
+  const deps = buildDeps({ testFiles: consumers, records: { [used]: ['repository.ts', 'core/example.ts'], [other]: ['map-model.ts'] }, bundles: { 'repository.ts': ['core/example.ts'] }, scans, sha: 'a'.repeat(40) });
+  const sources = file => deps.tests[file].sources.map(i => deps.paths[i]);
+  assert.ok(sources(used).includes('repository.ts'));
+  assert.ok(sources(used).includes('core/example.ts'));
+  assert.ok(!sources(other).includes('repository.ts'));
+  assert.ok(!sources(other).includes('core/example.ts'));
+  assert.ok(sources(unknown).includes('repository.ts'));
+  assert.ok(sources(unknown).includes('core/example.ts'));
+});

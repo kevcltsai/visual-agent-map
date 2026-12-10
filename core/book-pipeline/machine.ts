@@ -982,14 +982,7 @@ export function retryTrial(data: BookPipelineData, now: string): BookPipelineDat
   next.phaseStartedAt = now;
   clearPlanEdit(next);
   next.pendingReset = [...new Set([...(next.pendingReset ?? []), ...trial])];
-  for (const id of trial) {
-    next.attempts[id] = emptyAttempts();
-    next.revisions[id] = cardRevision(next, id) + 1;
-    if (next.autoFixes) delete next.autoFixes[id];
-    if (next.lengthOnlyFixes) next.lengthOnlyFixes = next.lengthOnlyFixes.filter(other => other !== id);
-    if (next.expandPasses) delete next.expandPasses[id];
-    if (next.aiProof) delete next.aiProof[id];
-  }
+  for (const id of trial) startCardOver(next, id);
   next.revision++;
   return next;
 }
@@ -1017,18 +1010,21 @@ export function undoStructure(
 }
 
 /** The cards a structure change touched start over (attempts, revision, pendingReset); ones not on the run are ignored. */
+/** A card starts over: no attempts, a new revision, and none of its fixes, expand passes or proofread left. */
+function startCardOver(next: BookPipelineData, id: string): void {
+  next.attempts[id] = emptyAttempts();
+  next.revisions[id] = cardRevision(next, id) + 1;
+  if (next.autoFixes) delete next.autoFixes[id];
+  if (next.lengthOnlyFixes) next.lengthOnlyFixes = next.lengthOnlyFixes.filter(other => other !== id);
+  if (next.expandPasses) delete next.expandPasses[id];
+  if (next.aiProof) delete next.aiProof[id];
+}
+
 function resetAffected(next: BookPipelineData, affected: readonly string[]): void {
   const live = effectiveOrder(next);
   const cards = [...new Set(affected)].filter(id => live.includes(id));
   next.pendingReset = [...new Set([...(next.pendingReset ?? []), ...cards])];
-  for (const id of cards) {
-    next.attempts[id] = emptyAttempts();
-    next.revisions[id] = cardRevision(next, id) + 1;
-    if (next.autoFixes) delete next.autoFixes[id];
-    if (next.lengthOnlyFixes) next.lengthOnlyFixes = next.lengthOnlyFixes.filter(other => other !== id);
-    if (next.expandPasses) delete next.expandPasses[id];
-    if (next.aiProof) delete next.aiProof[id];
-  }
+  for (const id of cards) startCardOver(next, id);
   next.revision++;
 }
 
@@ -1088,14 +1084,7 @@ export function backToPlan(data: BookPipelineData, now: string): BookPipelineDat
   next.planReview = true;
   next.phaseStartedAt = now;
   clearPlanEdit(next);
-  for (const id of data.trial) {
-    next.attempts[id] = emptyAttempts();
-    next.revisions[id] = cardRevision(next, id) + 1;
-    if (next.autoFixes) delete next.autoFixes[id];
-    if (next.lengthOnlyFixes) next.lengthOnlyFixes = next.lengthOnlyFixes.filter(other => other !== id);
-    if (next.expandPasses) delete next.expandPasses[id];
-    if (next.aiProof) delete next.aiProof[id];
-  }
+  for (const id of data.trial) startCardOver(next, id);
   next.revision++;
   return next;
 }

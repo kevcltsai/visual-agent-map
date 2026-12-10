@@ -6,7 +6,7 @@ const { pathToFileURL } = require('node:url');
 const YAML = require('yaml');
 const root = path.join(__dirname, '..');
 
-test('full CI builds once while all four test shards verify committed artifacts in parallel', () => {
+test('full CI builds once in checks and once per shard, keeping both test layers parallel with checks', () => {
   const workflow = YAML.parse(fs.readFileSync(path.join(root, '.github', 'workflows', 'ci.yml'), 'utf8'));
   const { checks, test: shards, gate } = workflow.jobs;
   const full = checks.steps.find(step => step.if === "env.MODE == 'full'" && step.run?.includes('npm run build'));
@@ -14,9 +14,20 @@ test('full CI builds once while all four test shards verify committed artifacts 
   assert.ok(full.run.includes('git diff --exit-code -- main.js experiences/sharing/viewer-bundle.generated.ts && npm run check:artifacts'));
   assert.equal(shards.needs, 'reuse');
   assert.deepEqual(shards.strategy.matrix.shard, [1, 2, 3, 4]);
-  assert.equal(shards.steps.filter(step => step.run === 'npm run test:unit && npm run test:integration').length, 1);
+  const shardSteps = shards.steps.map(step => step.run ?? '').join('\n');
+  const build = 'VAM_BUNDLE_BUILT=0 node scripts/build-bundle.mjs';
+  const reuse = 'export VAM_BUNDLE_BUILT=1';
+  const unit = 'npm run test:unit';
+  const integration = 'npm run test:integration';
+  for (const command of [build, reuse, unit, integration]) {
+    assert.equal(shardSteps.split(command).length - 1, 1, command);
+  }
+  assert.ok(shardSteps.indexOf(build) < shardSteps.indexOf(reuse));
+  assert.ok(shardSteps.indexOf(reuse) < shardSteps.indexOf(unit));
+  assert.ok(shardSteps.indexOf(unit) < shardSteps.indexOf(integration));
+  assert.match(shardSteps, /git hash-object -- main\.js experiences\/sharing\/viewer-bundle\.generated\.ts/);
+  assert.match(shardSteps, /npm run test:unit\s+check_bundles\s+npm run test:integration\s+check_bundles/);
   assert.ok(!shards.steps.some(step => step.run?.includes('npm test') || step.run?.includes('npm run build')));
-  assert.ok(shards.steps.some(step => step.run === 'git diff --exit-code -- main.js experiences/sharing/viewer-bundle.generated.ts'));
   assert.ok(gate.needs.includes('checks') && gate.needs.includes('test'));
 });
 

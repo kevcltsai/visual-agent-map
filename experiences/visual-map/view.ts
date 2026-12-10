@@ -1,6 +1,6 @@
 import { oneTimeMediaFrom } from "../../core/one-time-media";
 import { errorMessage } from "../../core/error-message";
-import { isLivingNodeNote, livingEditorRefusal } from "../../core/living-node-region";
+import { isLivingNodeNote } from "../../core/living-node-region";
 import { frontmatter } from "../../core/repository-frontmatter";
 import {
   cardOutputLanguage,
@@ -240,7 +240,6 @@ import {
   Modal,
   MarkdownView,
   Notice,
-  parseYaml,
   Platform,
   Scope,
   TFile,
@@ -248,7 +247,6 @@ import {
   type EventRef,
   type KeymapContext,
   WorkspaceLeaf,
-  requestUrl,
   setIcon
 } from "obsidian";
 import { documentsSnapshot, sourceNodeId, sourceRevision, type ReferenceGroup } from "../../ai/reference-materials";
@@ -336,6 +334,7 @@ import {
   type MapChatComparison
 } from "../../core/map-chat-comparison";
 import { ChoiceModal } from "../../ui/modals/choice-modal";
+import { ChatImageWrites, pictureObstacles } from "./chat-image-writes";
 import { type DeletedMap, MapFile, type MapFileHost } from "./session/map-file";
 import { type Action, MapSession } from "./session/map-session";
 import { newStagedEdit, type PendingCard, type StagedEdit } from "./session/staged-edit";
@@ -411,7 +410,7 @@ import {
   solveRings,
   type TextWidthOf
 } from "../../map-layout-text";
-import { canvasImageSpot, placeNewMember, ringMembers, ringSide, type Rect as RingRect } from "./image-ring";
+import { placeNewMember, ringMembers, ringSide, type Rect as RingRect } from "./image-ring";
 import {
   applyImageRootConversion,
   dockImageRoots,
@@ -472,7 +471,7 @@ import {
 import { canonicalDetail, visualReferencesMarkdown } from "../../ai/result-utils";
 import { guardInlineHtmlLinks } from "../../ai/markdown-blocks";
 import { detailAiHash, plannedUpdateMode, summaryAiHash, writtenBy } from "../../core/detail-ai-hash";
-import { dedupeImageEmbeds, imageKeysIn } from "../../core/image-keys";
+import { dedupeImageEmbeds } from "../../core/image-keys";
 import type { DetailTemplate } from "../../ai/detail-templates";
 import { emptyNoteStyleStore, type NoteStyleStore, type RunStyle } from "../../ai/note-style-store";
 import { DEFAULT_OUTLINE_PRESET_ID, listPresets, resolvePreset } from "../../ai/prompt-presets";
@@ -627,7 +626,6 @@ import {
   settledLine,
   expandFailureLine
 } from "./map-chat";
-import { imageMarkdown, type ImageCandidate } from "../../core/image-candidates";
 import {
   researchBatchCalls,
   researchCardCalls,
@@ -640,9 +638,7 @@ import {
   type TranscriptRef,
   type TranscriptTurn
 } from "../../core/map-chat-transcript";
-import { loadableImages } from "../../ui/image-candidates";
-import { ChatImageFinder, cleanImageTitle, newChatImageBatch, type ChatImageBatch } from "./chat-image-finder";
-import type { ImageLook } from "../../core/steps/image-suitability/step";
+import { ChatImageFinder, newChatImageBatch, type ChatImageBatch } from "./chat-image-finder";
 import { planChainOf, type MapChatChainInterrupt } from "../../core/map-chat-chain";
 import {
   chatBasisFor,
@@ -1935,26 +1931,50 @@ export class VisualAgentMapView extends ItemView {
       editStructure: (ops, expect, opening) => this.plugin.editBookStructureAtReview(this.path, ops, expect, opening)
     };
   }
+  private chatImagesState?: ChatImageWrites;
+  /** The writes behind the chat's picture actions (chat-image-writes.ts). */
+  private get chatImages(): ChatImageWrites {
+    return (this.chatImagesState ??= new ChatImageWrites({
+      app: this.app,
+      plugin: this.plugin,
+      session: this.session,
+      closed: () => this.closed,
+      beginMapTransaction: () => this.beginMapTransaction(),
+      changeNote: (node, patch, sink) => this.noteChange(node, patch, sink, true),
+      refreshAfterSavedChange: () => this.refreshAfterSavedChange(),
+      updateHistoryButtons: () => this.updateHistoryButtons(),
+      isMerging: nodeId => this.isMerging(nodeId),
+      usageMapField: () => this.usageMapField(),
+      canvas: {
+        canEditItems: () => this.canEditCanvasItems(),
+        obstacles: map => {
+          const roots = this.rootsOf(map);
+          return pictureObstacles(map, node => this.topicBox(node, DEFAULT_CARD_HEIGHT, map, roots));
+        },
+        centre: () => this.stagePoint(null)
+      }
+    }));
+  }
   /** Picture searches the chat started; the view owns them, so closing it or leaving the map stops them. */
   private chatImageFinder = new ChatImageFinder({
     where: () => ({ closed: this.closed, chat: this.chat, path: this.path, mapId: this.map?.id }),
     readNote: (path, map) => this.plugin.repo.readNote(path, map),
     modelLabel: model => this.plugin.modelLabel(model),
-    preflight: block => this.chatImagePreflight(block),
+    preflight: block => this.chatImages.preflight(block),
     confirmUsage: model => this.plugin.confirmAiUsage(model, async () => undefined),
     searchImages: (query, model, signal) => this.plugin.searchImages(query, model, signal),
-    probe: (found, signal, minEdge) => this.chatProbeImages(found, signal, minEdge),
-    usedImageKeys: () => this.imageKeysOfMap(),
+    probe: (found, signal, minEdge) => this.chatImages.probe(found, signal, minEdge),
+    usedImageKeys: () => this.chatImages.keysOfMap(),
     coverWanted: block => {
-      const node = this.chatCoverTarget(block);
-      return !!node && this.chatHasNoCover(node);
+      const node = this.chatImages.coverTarget(block);
+      return !!node && this.chatImages.hasNoCover(node);
     },
-    fetchBytes: url => this.chatFetchImage(url),
-    write: (block, candidate, alive, cover) => this.chatPlaceImageNow(block, candidate, alive, cover),
+    fetchBytes: url => this.chatImages.fetchImage(url),
+    write: (block, candidate, alive, cover) => this.chatImages.placeNow(block, candidate, alive, cover),
     canvasModel: () => this.plugin.treeModelChoice().model,
-    canvasPreflight: (block, model) => this.chatCanvasImageRefusal(block) ?? this.chatCanvasLookRefusal(model),
-    writeCanvas: (block, _candidate, file, alive) => this.chatCanvasImageWrite(block, file, alive),
-    lookAtCanvasImage: look => this.chatLookAtCanvasImage(look),
+    canvasPreflight: (block, model) => this.chatImages.canvasRefusal(block) ?? this.chatImages.lookRefusal(model),
+    writeCanvas: (block, _candidate, file, alive) => this.chatImages.writeCanvas(block, file, alive),
+    lookAtCanvasImage: look => this.chatImages.look(look),
     added: (chat, blocks) => {
       for (const block of blocks) {
         chat.addImages(block);
@@ -32172,7 +32192,7 @@ export class VisualAgentMapView extends ItemView {
   }
   /**
    * find_images: the cards and the search words come from the chat; {@link ChatImageFinder} runs the searches and puts the
-   * pictures in (the note and cover write stays here, see {@link chatPlaceImageNow}). The outcome is "done" once the searches
+   * pictures in (the note and cover write stays here, see ChatImageWrites.placeNow). The outcome is "done" once the searches
    * are set up; their blocks change later.
    */
   private async chatFindImages(
@@ -32195,7 +32215,7 @@ export class VisualAgentMapView extends ItemView {
   }
   /**
    * place_image: searches like find_images, but the picture goes on the canvas as an annotated image. The outcome is "done" once the
-   * search is set up; the image arrives later (see {@link chatCanvasImageWrite}), and `work.canvasImage` settles with its id.
+   * search is set up; the image arrives later (see ChatImageWrites.writeCanvas), and `work.canvasImage` settles with its id.
    */
   private async chatPlaceCanvasImage(
     direction: string,
@@ -32217,298 +32237,6 @@ export class VisualAgentMapView extends ItemView {
     if ("failed" in found) return { status: "failed", reason: found.failed };
     if (work) work.canvasImage = found.placed;
     return { status: "done", images: [found.block] };
-  }
-  /** Why a canvas picture cannot be checked at all (the model cannot read pictures), or null. Told before the search: no call was made. */
-  private chatCanvasLookRefusal(model: string): string | null {
-    return this.plugin.aiCalls.capabilitiesFor(model).imageInput ? null : t("ui.map_chat_image_look_unsupported");
-  }
-  /** One look at a downloaded picture by the model of the chat (see {@link ChatImagePorts.lookAtCanvasImage}); the data URL is built without Buffer. A provider error rejects. */
-  private async chatLookAtCanvasImage(look: {
-    query: string;
-    request: string;
-    model: string;
-    mime: string;
-    data: ArrayBuffer;
-    signal: AbortSignal;
-  }): Promise<ImageLook> {
-    const model = look.model;
-    const limits = this.plugin.aiCalls.capabilitiesFor(model).imageInput;
-    if (!limits) throw new Error(t("ui.map_chat_image_look_unsupported"));
-    let imageDataUrl: string;
-    try {
-      imageDataUrl = await fitImageForInput(toDataUri(look.mime, look.data), limits, look.signal);
-    } catch (error) {
-      // One picture that cannot be decoded or shrunk is only unusable: the next candidate is tried. A Stop still aborts.
-      if (!look.signal.aborted && error instanceof Error && error.message === t("ui.context_ai_image_unavailable"))
-        return { unreadable: true };
-      throw error;
-    }
-    return this.plugin.checkImageSuitability(
-      {
-        ...this.usageMapField(),
-        query: look.query,
-        request: look.request || look.query,
-        imageDataUrl,
-        model,
-        reasoning: normalizeReasoningLevel(this.plugin.settings.cliReasoning)
-      },
-      { signal: look.signal }
-    );
-  }
-  /** Why a canvas picture cannot be put on the map of `block` now, or null. */
-  private chatCanvasImageRefusal(block: MapChatImages): string | null {
-    if (this.closed || !this.map || this.path !== block.mapPath || this.map.id !== block.mapId)
-      return t("ui.map_chat_images_stale_map");
-    return this.canEditCanvasItems() ? null : t("ui.map_chat_skip_unavailable");
-  }
-  /**
-   * Writes the picture of a place_image: the attachment, the image and its conversion to an annotated image (with the note
-   * "web picture: <words>") in one transaction inside one write, so one undo step takes it all back. The spot is free space beside the
-   * topics (the viewport centre on an empty map); no topic moves. Checked again inside the write, where nothing else can change the map.
-   */
-  private async chatCanvasImageWrite(
-    block: MapChatImages,
-    file: { name: string; data: ArrayBuffer },
-    alive: () => boolean
-  ): Promise<{ ok: true; id: string } | { ok: false; reason: string }> {
-    const stale = (): string | null =>
-      alive() ? this.chatCanvasImageRefusal(block) : t("ui.map_chat_images_stale_map");
-    const first = stale();
-    if (first) return { ok: false, reason: first };
-    const outcome: { result: { ok: true; id: string } | { ok: false; reason: string } } = {
-      result: { ok: false, reason: t("ui.map_chat_images_stale_map") }
-    };
-    try {
-      await this.plugin.mutate(async () => {
-        const again = stale();
-        const map = this.map;
-        if (again || !map) {
-          outcome.result = { ok: false, reason: again ?? t("ui.map_chat_images_stale_map") };
-          return;
-        }
-        const historyMark = this.history.mark();
-        const natural = imageSize(file.data) ?? { width: 240, height: 160 },
-          scale = Math.min(1, 320 / Math.max(natural.width, natural.height)),
-          w = Math.max(IMAGE_MIN_SIZE, Math.round(natural.width * scale)),
-          h = Math.max(IMAGE_MIN_SIZE, Math.round(natural.height * scale)),
-          id = `img-${randomUUID().slice(0, 8)}`;
-        const roots = this.rootsOf(map);
-        const obstacles: RingRect[] = visibleNodes(map.nodes).map(node =>
-          this.topicBox(node, DEFAULT_CARD_HEIGHT, map, roots)
-        );
-        for (const item of map.canvasItems ?? []) {
-          if (item.kind !== "image" && item.kind !== "annotated-image") continue;
-          const box = item as ImageItem | AnnotatedImageItem;
-          obstacles.push({ x: box.x, y: box.y, w: box.w, h: box.h });
-        }
-        const spot = canvasImageSpot({ w, h }, obstacles, this.stagePoint(null) ?? { x: 0, y: 0 });
-        const note = t("ui.canvas_image_web_note_0", block.query);
-        const viewport = clone(map.viewport);
-        try {
-          const entry = await this.beginMapTransaction()
-            .createAttachment("image", { ...file, sourcePath: this.path })
-            .editMap(this.path, (target, _resolve, attachment) => {
-              target.viewport = clone(viewport);
-              const added = addImage(target.canvasItems ?? [], {
-                id,
-                path: attachment("image"),
-                x: spot.x,
-                y: spot.y,
-                w,
-                h
-              });
-              target.canvasItems = convertToAnnotatedImage(added, id, note);
-            })
-            .commit({ deferRebuild: true, label: t("ui.map_chat_canvas_image_undo_label") });
-          // A step of its own: the reply's group or another job's collapse never takes it. Not into another map's history.
-          if (!this.closed && this.history.mark().epoch === historyMark.epoch && this.path === block.mapPath) {
-            this.history.pushSolo(entry);
-            this.updateHistoryButtons();
-          }
-          outcome.result = { ok: true, id };
-        } catch (error) {
-          outcome.result = { ok: false, reason: t("ui.map_chat_images_insert_failed_0", errorMessage(error)) };
-        }
-      });
-    } catch (error) {
-      return { ok: false, reason: t("ui.map_chat_images_insert_failed_0", errorMessage(error)) };
-    }
-    if (outcome.result.ok) await this.refreshAfterSavedChange();
-    return outcome.result;
-  }
-  /** The thumbnail check of a search (a seam: it loads images, which only a real page can). */
-  private chatProbeImages(found: ImageCandidate[], signal: AbortSignal, minEdge?: number): Promise<ImageCandidate[]> {
-    return loadableImages(found, signal, minEdge);
-  }
-  /** The image keys (see imageKey) of every picture in the Detail of this map's cards, as the view last read them. */
-  private imageKeysOfMap(): Set<string> {
-    const keys = new Set<string>();
-    for (const node of this.map?.nodes ?? [])
-      for (const key of imageKeysIn(this.notes.get(node.id)?.detail ?? "")) keys.add(key);
-    return keys;
-  }
-  /** Whether a picture can go into the card of `block` now: the card, or the reason in words. */
-  private chatImageFence(block: MapChatImages): { reason: TranslationKey } | { node: MapNode } {
-    if (this.closed || !this.map || this.path !== block.mapPath || this.map.id !== block.mapId)
-      return { reason: "ui.map_chat_images_stale_map" };
-    const node = this.map.nodes.find(candidate => candidate.id === block.nodeId);
-    if (!node) return { reason: "ui.map_chat_images_stale_gone" };
-    if (this.isMerging(node.id)) return { reason: "ui.map_chat_images_stale_merging" };
-    if (this.plugin.topicRuns.isBusy(node.path) || this.plugin.topicRuns.hasTask(node.path))
-      return { reason: "ui.map_chat_images_stale_running" };
-    return { node };
-  }
-  /** Why no search may start for the card of `block` (map switched, AI lock, being merged, an AI task on it), or null. No AI call is spent. */
-  private async chatImagePreflight(block: MapChatImages): Promise<string | null> {
-    const fence = this.chatImageFence(block);
-    if ("reason" in fence) return t(fence.reason);
-    const note = await this.plugin.repo.readNote(fence.node.path, this.map ?? undefined);
-    return note.aiLocked ? t("ui.ai_locked_notice") : null;
-  }
-  private async chatPlaceImageNow(
-    block: MapChatImages,
-    candidate: ImageCandidate,
-    alive: () => boolean,
-    cover: { name: string; data: ArrayBuffer } | null
-  ): Promise<{ ok: true } | { ok: false; reason: string }> {
-    type Result = { ok: true } | { ok: false; reason: string };
-    const fence = (): { reason: TranslationKey } | { node: MapNode } =>
-      alive() ? this.chatImageFence(block) : { reason: "ui.map_chat_images_stale_map" };
-    const first = fence();
-    if ("reason" in first) return { ok: false, reason: t(first.reason) };
-    const outcome: { result: Result; coverWritten: boolean } = {
-      result: { ok: false, reason: t("ui.map_chat_images_stale_map") },
-      coverWritten: false
-    };
-    // The undo entries of this write are collected here, not in the history. Inside the mutate they are folded into one entry
-    // and pushed as a step of its own (see below); nothing replaces or intercepts the real history's push.
-    const collected = new History<Action>();
-    const startMark = collected.mark();
-    try {
-      await this.plugin.mutate(async () => {
-        // Taken inside the write queue: a clear() or a map switch after this point keeps the step out of the history.
-        const historyMark = this.history.mark();
-        try {
-          const again = fence();
-          if ("reason" in again) {
-            outcome.result = { ok: false, reason: t(again.reason) };
-            return;
-          }
-          // A failure is carried out as a result, not thrown: mutate() would show its own Notice for a throw, and this is the second.
-          try {
-            const note = await this.plugin.repo.readNote(again.node.path, this.map ?? undefined);
-            // AI lock: the picture is not put into a locked card.
-            if (note.aiLocked) {
-              outcome.result = { ok: false, reason: t("ui.ai_locked_notice") };
-              return;
-            }
-            const before = note.detail.replace(/\s+$/, "");
-            // The title is a whitelist (see cleanImageTitle): nothing the search result says becomes Markdown the reader acts on.
-            // An append: the old Detail stays, so an image it already has is not embedded again (its source link still is).
-            const addition = dedupeImageEmbeds(
-              imageMarkdown({
-                ...candidate,
-                title:
-                  cleanImageTitle(candidate.title) || cleanImageTitle(block.nodeTitle) || t("ui.map_chat_image_alt")
-              }),
-              { seen: imageKeysIn(note.detail) }
-            );
-            await this.noteChange(
-              again.node,
-              { detail: before ? `${before}\n\n${addition}` : addition },
-              entry => collected.push(entry),
-              true
-            );
-            outcome.result = { ok: true };
-          } catch (error) {
-            outcome.result = { ok: false, reason: t("ui.map_chat_images_insert_failed_0", errorMessage(error)) };
-            return;
-          }
-          // The picture is in the Detail now. A remote link never becomes a card cover (covers read local files only), so the
-          // file is also saved beside the note; a failure here leaves the picture in the Detail as it is and says nothing more.
-          if (cover) {
-            const coverEntry = await this.chatCoverWrite(block, cover, alive).catch(() => null);
-            if (coverEntry) {
-              collected.push(coverEntry);
-              outcome.coverWritten = true;
-            }
-          }
-        } finally {
-          // Whatever was written reaches the history, also when a later step threw: the note and the cover are one step to undo,
-          // and a solo one, so a reply's group or another job's collapse never takes it. Not into another map's history.
-          collected.collapseSince(startMark, t("ui.map_chat_images_undo_label"));
-          const entry = collected.undoEntry;
-          const sameHistory =
-            !this.closed &&
-            this.history.mark().epoch === historyMark.epoch &&
-            this.path === block.mapPath &&
-            this.map?.id === block.mapId;
-          if (entry && sameHistory) {
-            this.history.pushSolo(entry);
-            this.updateHistoryButtons();
-          }
-        }
-      });
-    } catch (error) {
-      return { ok: false, reason: t("ui.map_chat_images_insert_failed_0", errorMessage(error)) };
-    }
-    if (outcome.coverWritten) await this.refreshAfterSavedChange();
-    return outcome.result;
-  }
-  /** The bytes of a picked picture (a seam: it needs the network). */
-  private async chatFetchImage(url: string): Promise<ArrayBuffer> {
-    return (await requestUrl({ url, method: "GET", throw: true })).arrayBuffer;
-  }
-  /** The card of `block` when it may take a cover picture now (same map, not locked by AIM, not merging), else null. */
-  private chatCoverTarget(block: MapChatImages): MapNode | null {
-    if (this.closed || !this.map || this.path !== block.mapPath || this.map.id !== block.mapId) return null;
-    const node = this.map.nodes.find(item => item.id === block.nodeId);
-    // Not cardAcceptsImages: that is the drop/panel UI check and is false in multi-select mode, the way to pick several cards.
-    return node && !this.isMerging(node.id) ? node : null;
-  }
-  /** A cover set by hand (or `topic-cover: none`, or a link that does not resolve now) is the owner's and stays. */
-  private chatHasNoCover(node: MapNode): boolean {
-    const file = this.app.vault.getAbstractFileByPath(node.path);
-    if (!(file instanceof TFile)) return false;
-    const cache = this.app.metadataCache.getFileCache(file);
-    const declared: unknown = cache?.frontmatter?.["topic-cover"];
-    if (declared !== undefined && declared !== null) return false;
-    return resolveCoverWithFrame(cache, link => this.app.metadataCache.getFirstLinkpathDest(link, node.path)) === null;
-  }
-  /**
-   * Makes the downloaded picture the card's cover: stored beside the note, embedded in `## User Notes` and set as `topic-cover`
-   * (one transaction). Runs inside the write of the picture; the card is checked again here, its AI lock too.
-   */
-  private async chatCoverWrite(
-    block: MapChatImages,
-    cover: { name: string; data: ArrayBuffer },
-    alive: () => boolean
-  ): Promise<Action | null> {
-    const node = this.chatCoverTarget(block);
-    if (!node || !this.map || !alive() || !this.chatHasNoCover(node)) return null;
-    // AI lock: a locked card gets no new file either.
-    if ((await this.plugin.repo.readNote(node.path, this.map)).aiLocked) return null;
-    // A Living Node (or damaged markers) gets no embed: checked on the bytes first, and again inside the write below.
-    const target = this.app.vault.getAbstractFileByPath(node.path);
-    if (!(target instanceof TFile) || livingEditorRefusal(await this.app.vault.read(target), parseYaml)) return null;
-    const viewport = clone(this.map.viewport);
-    const entry = await this.beginMapTransaction()
-      .createAttachment("image", { name: cover.name, data: cover.data, sourcePath: node.path })
-      .rewriteNote(node.path, async (path, attachment, scoped) => {
-        const note = this.app.vault.getAbstractFileByPath(path);
-        if (!(note instanceof TFile)) throw new Error(path);
-        const link = attachment("image");
-        await scoped.app.vault.process(note, content => {
-          if (livingEditorRefusal(content, parseYaml)) throw new Error(t("ui.living_node_use_run_card"));
-          return withCover(appendImageEmbed(content, link), link);
-        });
-      })
-      .editMap(this.path, map => {
-        map.viewport = clone(viewport);
-      })
-      .commit({ deferRebuild: true, label: t("ui.topic_cover") });
-    // The caller folds it with the note's entry and pushes the one step.
-    return entry;
   }
   /** What the chat window gets of a saved turn: the vault paths of the cards and notes it named, and the picture candidates. */
   private chatTranscriptTurn(turn: MapChatSavedTurn): TranscriptTurn {

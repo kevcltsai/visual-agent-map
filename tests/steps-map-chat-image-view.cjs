@@ -1016,20 +1016,25 @@ test('place_image: the dispatch goes to chatPlaceCanvasImage and hands the id pr
 
 test('place_image: the chain ports carry imageExists and the finder ports carry the canvas seams', () => {
   assert.match(methodOf(VIEW_SRC, 'chatChainPorts'), /imageExists: id => !!findAnnotatedImage\(this\.map\?\.canvasItems \?\? \[\], id\)/);
-  assert.match(VIEW_SRC, /canvasPreflight: \(block, model\) => this\.chatCanvasImageRefusal\(block\)/);
-  assert.match(VIEW_SRC, /writeCanvas: \(block, _candidate, file, alive\) => this\.chatCanvasImageWrite\(block, file, alive\)/);
+  assert.match(VIEW_SRC, /canvasPreflight: \(block, model\) => this\.chatImages\.canvasRefusal\(block\)/);
+  assert.match(VIEW_SRC, /writeCanvas: \(block, _candidate, file, alive\) => this\.chatImages\.writeCanvas\(block, file, alive\)/);
 });
 
+// The picture writes live in chat-image-writes.ts: one write frame (soloStep) for the canvas picture and the card picture.
+const WRITES_SRC = fsOf.readFileSync(pathOf.join(__dirname, '..', 'experiences', 'visual-map', 'chat-image-writes.ts'), 'utf8');
 test('place_image: the canvas write is one plugin.mutate, one pushSolo, with the web note, and is fenced before and inside the write', () => {
-  const write = methodOf(VIEW_SRC, 'chatCanvasImageWrite');
-  assert.equal((write.match(/this\.plugin\.mutate\(/g) ?? []).length, 1);
-  assert.equal((write.match(/\.pushSolo\(/g) ?? []).length, 1);
+  const write = methodOf(WRITES_SRC, 'writeCanvas');
+  const frame = methodOf(WRITES_SRC, 'soloStep');
+  assert.equal((write.match(/this\.soloStep\(/g) ?? []).length, 1, 'one write frame');
+  assert.equal((frame.match(/\.mutate\(/g) ?? []).length, 1);
+  assert.equal((frame.match(/\.pushSolo\(/g) ?? []).length, 1);
   assert.equal((write.match(/\.commit\(/g) ?? []).length, 1);
   assert.match(write, /t\("ui\.canvas_image_web_note_0", block\.query\)/);
   assert.match(write, /convertToAnnotatedImage\(/);
   assert.equal((write.match(/stale\(\)/g) ?? []).length >= 2, true, 'checked before and inside the write');
   assert.match(write, /canvasImageSpot\(/);
-  assert.match(methodOf(VIEW_SRC, 'chatCanvasImageRefusal'), /canEditCanvasItems\(\)/);
+  assert.match(methodOf(WRITES_SRC, 'canvasRefusal'), /canEditItems\(\)/);
+  assert.match(VIEW_SRC, /canEditItems: \(\) => this\.canEditCanvasItems\(\)/);
 });
 
 test('place_image: settledLine words a canvas block as the canvas picture, not as cards', () => {
@@ -1067,12 +1072,12 @@ test('place_image write (behaviour): one transaction adds an annotated image wit
   h.view.history.push({ undo: async () => {}, redo: async () => {}, label: 'earlier' });
   const block = { query: 'red barn', nodeId: '', nodeTitle: '', canvas: true, mapPath: MAP, mapId: 'map-a', state: 'searching', items: [] };
   const file = { name: 'barn.png', data: PNG.buffer.slice(0) };
-  const stale = await h.view.chatCanvasImageWrite({ ...block, mapId: 'other' }, file, () => true);
+  const stale = await h.view.chatImages.writeCanvas({ ...block, mapId: 'other' }, file, () => true);
   assert.equal(stale.ok, false);
-  const dead = await h.view.chatCanvasImageWrite(block, file, () => false);
+  const dead = await h.view.chatImages.writeCanvas(block, file, () => false);
   assert.equal(dead.ok, false);
   assert.deepEqual(plain(await h.saved()), before, 'a refused write leaves the map as it was');
-  const written = await h.view.chatCanvasImageWrite(block, file, () => true);
+  const written = await h.view.chatImages.writeCanvas(block, file, () => true);
   assert.equal(written.ok, true);
   const added = (await h.saved()).canvasItems.find(i => i.id === written.id);
   assert.equal(added.kind, 'annotated-image');
@@ -1095,11 +1100,11 @@ for (const [name, flag] of [['paired region with the flag', true], ['converted p
     const before = h.contents.get(node.path);
     const block = { query: 'q', nodeId: node.id, nodeTitle: node.title, canvas: false, mapPath: MAP, mapId: 'map-a', state: 'searching', items: [] };
     const candidate = { url: 'https://example.org/a.png', title: 'A', source: 'https://example.org' };
-    const noCover = await h.view.chatPlaceImageNow(block, candidate, () => true, null);
+    const noCover = await h.view.chatImages.placeNow(block, candidate, () => true, null);
     assert.equal(noCover.ok, false);
     assert.equal(h.contents.get(node.path), before, 'the detail write is refused');
     // The cover embed is a second write path of the same placement; it must refuse on its own bytes too.
-    const entry = await h.view.chatCoverWrite(block, { name: 'a.png', data: PNG.buffer.slice(0) }, () => true).catch(() => null);
+    const entry = await h.view.chatImages.coverWrite(block, { name: 'a.png', data: PNG.buffer.slice(0) }, () => true).catch(() => null);
     assert.equal(entry, null);
     assert.equal(h.contents.get(node.path), before, 'the cover embed is refused');
   });
@@ -1315,7 +1320,7 @@ test('A4 port: the view looks at a picture with the user message as the request,
   await h.view.chatPlaceCanvasImage('back muscles anatomy', undefined, 'show the back muscles so I can name each one');
   assert.equal(findArgs[0][5], 'show the back muscles so I can name each one', 'this search carries its own message through findCanvas');
   const signal = new AbortController().signal;
-  const verdict = await h.view.chatLookAtCanvasImage({ query: 'back muscles anatomy', request: 'show the back muscles so I can name each one', model: 'claude:confirmed', mime: 'image/png', data: PNG.buffer.slice(0), signal });
+  const verdict = await h.view.chatImages.look({ query: 'back muscles anatomy', request: 'show the back muscles so I can name each one', model: 'claude:confirmed', mime: 'image/png', data: PNG.buffer.slice(0), signal });
   assert.deepEqual(plain(verdict), { fits: true });
   assert.equal(asked.length, 1);
   assert.equal(asked[0].request.query, 'back muscles anatomy');
@@ -1324,15 +1329,15 @@ test('A4 port: the view looks at a picture with the user message as the request,
   assert.match(asked[0].request.imageDataUrl, /^data:image\/png;base64,/);
   assert.equal(asked[0].run.signal, signal);
   h.plugin.checkImageSuitability = async () => { throw new Error('provider down'); };
-  await assert.rejects(() => h.view.chatLookAtCanvasImage({ query: 'q', request: 'q', model: 'claude:confirmed', mime: 'image/png', data: PNG.buffer.slice(0), signal }), /provider down/);
-  assert.doesNotMatch(methodOf(VIEW_SRC, 'chatLookAtCanvasImage'), /(?<!Array)Buffer/);
+  await assert.rejects(() => h.view.chatImages.look({ query: 'q', request: 'q', model: 'claude:confirmed', mime: 'image/png', data: PNG.buffer.slice(0), signal }), /provider down/);
+  assert.doesNotMatch(methodOf(WRITES_SRC, 'look'), /(?<!Array)Buffer/);
 });
 
 test('L3: a downloaded picture that cannot be decoded is unreadable (the next one is tried); a Stop still rejects and a provider error still rejects', async () => {
   const h = await harness();
   let asked = 0;
   h.plugin.checkImageSuitability = async () => { asked++; return { fits: true }; };
-  const look = signal => h.view.chatLookAtCanvasImage({ query: 'q', request: 'q', model: 'claude:confirmed', mime: 'image/png', data: PNG.buffer.slice(0), signal });
+  const look = signal => h.view.chatImages.look({ query: 'q', request: 'q', model: 'claude:confirmed', mime: 'image/png', data: PNG.buffer.slice(0), signal });
   h.control.imageBroken = true;
   assert.deepEqual(plain(await look(new AbortController().signal)), { unreadable: true });
   assert.equal(asked, 0, 'no call is made for a picture that cannot be read');
@@ -1348,13 +1353,13 @@ test('A4 port: a model that cannot read pictures is told so before the search, w
   const h = await harness({ caps: { imageInput: undefined } });
   let calls = 0;
   h.plugin.checkImageSuitability = async () => { calls++; return { fits: true }; };
-  const refusal = h.view.chatCanvasLookRefusal('claude:confirmed');
+  const refusal = h.view.chatImages.lookRefusal('claude:confirmed');
   assert.equal(refusal, require('./support.cjs').load('i18n.ts').t('ui.map_chat_image_look_unsupported'));
   assert.equal(h.view.chatImageFinder.ports.canvasPreflight({ mapPath: MAP, mapId: 'map-a' }, 'claude:confirmed'), refusal, 'the finder preflight (before the search) carries it');
-  await assert.rejects(() => h.view.chatLookAtCanvasImage({ query: 'q', request: 'q', model: 'claude:confirmed', mime: 'image/png', data: PNG.buffer.slice(0), signal: new AbortController().signal }));
+  await assert.rejects(() => h.view.chatImages.look({ query: 'q', request: 'q', model: 'claude:confirmed', mime: 'image/png', data: PNG.buffer.slice(0), signal: new AbortController().signal }));
   assert.equal(calls, 0);
   const capable = await harness();
-  assert.equal(capable.view.chatCanvasLookRefusal('claude:confirmed'), null);
+  assert.equal(capable.view.chatImages.lookRefusal('claude:confirmed'), null);
 });
 
 test('A4 model: a look and the preflight use the model that was confirmed, not the one the chat shows now', async () => {
@@ -1364,11 +1369,11 @@ test('A4 model: a look and the preflight use the model that was confirmed, not t
   h.plugin.settings.cliModel = 'claude:changed-later';
   h.control.capModels.length = 0;
   const signal = new AbortController().signal;
-  await h.view.chatLookAtCanvasImage({ query: 'q', request: 'r', model: 'claude:confirmed', mime: 'image/png', data: PNG.buffer.slice(0), signal });
+  await h.view.chatImages.look({ query: 'q', request: 'r', model: 'claude:confirmed', mime: 'image/png', data: PNG.buffer.slice(0), signal });
   assert.equal(asked[0].model, 'claude:confirmed');
   assert.deepEqual(h.control.capModels, ['claude:confirmed'], 'the capability lookup is for the confirmed model too');
   h.control.capModels.length = 0;
-  h.view.chatCanvasLookRefusal('claude:confirmed');
+  h.view.chatImages.lookRefusal('claude:confirmed');
   assert.deepEqual(h.control.capModels, ['claude:confirmed']);
 });
 

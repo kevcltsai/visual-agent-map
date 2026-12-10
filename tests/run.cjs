@@ -6,6 +6,7 @@ const path = require('node:path');
 const suites = [
   'map-model.cjs',
   'settings-and-models.cjs',
+  'settings-policy.cjs',
   'architecture.cjs',
   'samples-and-workspace.cjs',
   'logging.cjs',

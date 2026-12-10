@@ -73,3 +73,19 @@ test('safeImageName keeps safe characters and takes the extension from the sniff
   assert.equal(inp.safeImageName('x.png', 'image/svg+xml'), null);
   assert.ok(inp.safeImageName('a'.repeat(500), 'image/png').length <= 90);
 });
+
+test('readImageFile: too large, unreadable, refused, a switched map and a taken file', async () => {
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]).buffer;
+  const file = (over = {}) => ({ name: 'a.png', type: 'image/png', size: 12, arrayBuffer: async () => png, ...over });
+  const told = [];
+  const tell = (reason, label) => told.push(`${reason}:${label}`);
+  assert.equal(await inp.readImageFile(file({ size: inp.IMAGE_MAX_BYTES + 1 }), () => true, tell), null);
+  assert.equal(await inp.readImageFile(file({ arrayBuffer: async () => { throw new Error('x'); } }), () => true, tell), null);
+  assert.equal(await inp.readImageFile(file({ arrayBuffer: async () => { throw new Error('x'); } }), () => false, tell), null, 'a failed read after the map changed is silent');
+  assert.equal(await inp.readImageFile(file({ type: 'image/svg+xml', name: 'b.svg' }), () => true, tell), null);
+  assert.equal(await inp.readImageFile(file(), () => false, tell), 'stop');
+  const taken = await inp.readImageFile(file(), () => true, tell);
+  assert.equal(taken.mime, 'image/png');
+  assert.ok(taken.name.endsWith('.png'));
+  assert.deepEqual(told, ['too-large:a.png', 'unreadable:a.png', 'refused:b.svg']);
+});

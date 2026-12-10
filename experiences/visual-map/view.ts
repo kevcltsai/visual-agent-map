@@ -94,7 +94,7 @@ import {
   type BracketResult
 } from "./summary-bracket-geometry";
 import { attachmentPath, isLinked } from "./attachment-store";
-import { acceptImage, imageFilesFrom, imageSize, safeImageName, sniffImage, IMAGE_MAX_BYTES } from "./image-input";
+import { imageFilesFrom, imageSize, readImageFile, sniffImage, type ImageFileRefusal } from "./image-input";
 import { browserPngEnv, svgToPngBlob, toDataUri, wrapText, type MapScene } from "./map-export";
 import { collectExportScene, exportMap, type MapExportPorts } from "./map-export-run";
 import { describeFocus, focusIsLost, resolveFocus, type MapFocusAnchor } from "./map-focus";
@@ -1619,6 +1619,12 @@ function structureStaleKind(
   return "structure";
 }
 
+/** The Notice of a picture file that was not taken. */
+const IMAGE_REFUSAL_KEY = {
+  "too-large": "ui.canvas_image_too_large",
+  unreadable: "ui.canvas_image_unreadable",
+  refused: "ui.canvas_image_refused"
+} as const satisfies Record<ImageFileRefusal, TranslationKey>;
 /** Tree proposals being applied now, across windows on any view: one proposal is applied once. */
 const applyingTreeProposals = new Set<TreeProposal>();
 
@@ -12966,26 +12972,14 @@ export class VisualAgentMapView extends ItemView {
     const isCurrent = this.captureMapSession();
     let first = true;
     for (const file of files) {
-      const label = file.name || "?";
-      let data: ArrayBuffer;
-      try {
-        if (file.size > IMAGE_MAX_BYTES) {
-          new Notice(t("ui.canvas_image_too_large", label));
-          continue;
-        }
-        data = await file.arrayBuffer();
-      } catch {
-        if (isCurrent()) new Notice(t("ui.canvas_image_unreadable", label));
-        continue;
-      }
-      if (!isCurrent()) return;
-      const accepted = acceptImage({ mime: file.type, size: file.size, bytes: data });
-      if (!accepted.ok) {
-        new Notice(t(accepted.reason === "too-large" ? "ui.canvas_image_too_large" : "ui.canvas_image_refused", label));
-        continue;
-      }
-      const name = safeImageName(file.name, accepted.mime);
-      if (!name) continue;
+      const read = await readImageFile(
+        file,
+        isCurrent,
+        (reason, label) => new Notice(t(IMAGE_REFUSAL_KEY[reason], label))
+      );
+      if (read === "stop") return;
+      if (!read) continue;
+      const { data, name } = read;
       const setCover = first;
       try {
         // Last check before anything is written: from here the transaction owns the file and its rollback.
@@ -13955,26 +13949,14 @@ export class VisualAgentMapView extends ItemView {
     const isCurrent = this.captureMapSession();
     let offset = 0;
     for (const file of files) {
-      const label = file.name || "?";
-      let data: ArrayBuffer;
-      try {
-        if (file.size > IMAGE_MAX_BYTES) {
-          new Notice(t("ui.canvas_image_too_large", label));
-          continue;
-        }
-        data = await file.arrayBuffer();
-      } catch {
-        if (isCurrent()) new Notice(t("ui.canvas_image_unreadable", label));
-        continue;
-      }
-      if (!isCurrent()) return;
-      const accepted = acceptImage({ mime: file.type, size: file.size, bytes: data });
-      if (!accepted.ok) {
-        new Notice(t(accepted.reason === "too-large" ? "ui.canvas_image_too_large" : "ui.canvas_image_refused", label));
-        continue;
-      }
-      const name = safeImageName(file.name, accepted.mime);
-      if (!name) continue;
+      const read = await readImageFile(
+        file,
+        isCurrent,
+        (reason, label) => new Notice(t(IMAGE_REFUSAL_KEY[reason], label))
+      );
+      if (read === "stop") return;
+      if (!read) continue;
+      const { data, name } = read;
       const natural = imageSize(data) ?? { width: 240, height: 160 },
         scale = Math.min(1, 320 / Math.max(natural.width, natural.height)),
         w = Math.max(IMAGE_MIN_SIZE, Math.round(natural.width * scale)),

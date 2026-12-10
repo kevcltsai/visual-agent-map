@@ -154,3 +154,45 @@ test('ci.yml: the gate step fails unless checks and, in full mode, every test sh
     assert.equal(result.status, expected, `MODE=${MODE} checks=${CHECKS_RESULT} test=${TEST_RESULT}: ${result.stdout}${result.stderr}`);
   }
 });
+
+test('ci.yml: shard builds once, preserves both test layers and fails on bundle drift', () => {
+  const { spawnSync } = require('node:child_process');
+  const os = require('node:os');
+  const workflow = YAML.parse(fs.readFileSync(path.join(root, '.github', 'workflows', 'ci.yml'), 'utf8'));
+  const step = workflow.jobs.test.steps.find(item => item.name === 'Build once and run both test layers');
+  assert.ok(step && step.run);
+  const stub = [
+    'node() {',
+    '  [ "$1" = scripts/build-bundle.mjs ] && [ "$VAM_BUNDLE_BUILT" = 0 ] || return 9',
+    '  echo build >> calls',
+    '  [ "$CASE" != build-failure ] || return 8',
+    '  mkdir -p experiences/sharing',
+    '  printf main > main.js',
+    '  printf viewer > experiences/sharing/viewer-bundle.generated.ts',
+    '}',
+    'npm() {',
+    '  [ "$1" = run ] && [ "$VAM_BUNDLE_BUILT" = 1 ] || return 9',
+    '  echo "$2" >> calls',
+    '  if [ "$CASE" = unit-failure ] && [ "$2" = test:unit ]; then return 7; fi',
+    '  if [ "$CASE" = unit-drift ] && [ "$2" = test:unit ]; then printf drift >> main.js; fi',
+    '  if [ "$CASE" = integration-drift ] && [ "$2" = test:integration ]; then printf drift >> experiences/sharing/viewer-bundle.generated.ts; fi',
+    '  if [ "$CASE" = missing-bundle ] && [ "$2" = test:integration ]; then rm main.js; fi',
+    '}',
+    ''
+  ].join('\n');
+  for (const [mode, expected, calls] of [
+    ['ok', 0, ['build', 'test:unit', 'test:integration']],
+    ['build-failure', 8, ['build']],
+    ['unit-failure', 7, ['build', 'test:unit']],
+    ['unit-drift', 1, ['build', 'test:unit']],
+    ['integration-drift', 1, ['build', 'test:unit', 'test:integration']],
+    ['missing-bundle', 1, ['build', 'test:unit', 'test:integration']]
+  ]) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vam-ci-bundle-'));
+    try {
+      const result = spawnSync('bash', ['-e', '-c', stub + step.run], { cwd: dir, env: { ...process.env, CASE: mode }, encoding: 'utf8' });
+      assert.equal(result.status, expected, `CASE=${mode}: ${result.stdout}${result.stderr}`);
+      assert.deepEqual(fs.readFileSync(path.join(dir, 'calls'), 'utf8').trim().split('\n'), calls);
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  }
+});

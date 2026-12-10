@@ -336,7 +336,10 @@ export class ChatImageWrites {
     // A Living Node (or damaged markers) gets no embed: checked on the bytes first, and again inside the write below.
     const target = app.vault.getAbstractFileByPath(node.path);
     if (!(target instanceof TFile) || livingEditorRefusal(await app.vault.read(target), parseYaml)) return null;
-    const viewport = clone(map.viewport);
+    // The map on screen now (a re-read during the awaits above replaces the object): its viewport is the one kept.
+    const current = session.map;
+    if (!current) return null;
+    const viewport = clone(current.viewport);
     // The caller folds it with the note's entry and pushes the one step.
     return this.host
       .beginMapTransaction()

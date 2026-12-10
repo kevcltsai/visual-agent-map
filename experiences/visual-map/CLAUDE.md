@@ -12,6 +12,6 @@ This directory contains the main VAM map experience: view composition, canvas/ma
 ## Change discipline
 - Keep rendering, interaction, persistence, and AI workflow responsibilities in their existing layers.
 - Before moving code, identify event wiring, lifecycle ownership, and shared state dependencies; do not perform mechanical line-based splits.
-- Search for all callers and related tests before changing an exported function or event contract.
+- Search for all callers and related tests before changing a function or event contract, including private view methods called or stubbed by wiring tests. Keep the thin view port when it is a wiring seam.
 - Read only the relevant translation keys and prompt/spec files. Avoid opening full dictionaries or unrelated AI step prompts.
 - Run the focused test first, then `npm run test:affected` when the change spans modules.

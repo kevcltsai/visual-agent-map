@@ -19,7 +19,7 @@ Keep changes local and the working context small. Do not explore the whole repos
 2. Search for the exact command, label, function, error text, or data field. Inspect imports/callers to confirm the path; do not guess from filenames alone. Use `rg -l -F -- 'symbol' core experiences ai ui` to list matching files first, then `rg -n -F -- 'symbol' path/to/owner.ts` and read only the necessary range. Include root files or `i18n/` when relevant.
 3. Read the smallest relevant source ranges. For large files (especially `experiences/visual-map/view.ts`, `map-chat.ts`, and `book-pipeline-run.ts`), search for symbols first and fetch only the surrounding sections.
 4. Check the nearest existing test and its setup. Reuse established patterns; avoid scanning all suites or fixtures.
-5. Put the change in the module that owns the behavior, then run the narrowest meaningful test. Expand verification only when the change crosses module boundaries or the targeted test cannot cover it.
+5. Put the change in the module that owns the behavior, then run the narrowest meaningful test. Expand verification only when the change crosses module boundaries or the targeted test cannot cover it. Before removing a view method, search its name in both production and tests (including test stubs); preserve a thin port if callers replace or invoke it.
 6. If the owner is one of the oversized files pinned in `tests/suites/architecture.cjs` (for example `view.ts`), do not add the new logic there: first move the related existing code into its own feature module, then change it there. The size test fails when a pinned file grows.
 
 ## Commands

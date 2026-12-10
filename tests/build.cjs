@@ -34,6 +34,7 @@ const currentDependencyOwner = () => dependencyOwner.getStore();
 const withDependencyOwner = (owner, work) => depsDir && owner ? dependencyOwner.run(owner, work) : work();
 const bundleSources = new Map(); // cache key -> repo-relative source files of that bundle
 const recorded = new Map(); // test or helper file under tests/ -> Set of source files
+const creditedLists = new WeakMap(); // immutable per-build input arrays -> callers already credited
 const bundles = new Map(); // entry point -> Set of source files, for helpers that cache a load in a module variable
 // The test file that asked for the bundle. support.cjs's `load` (a pass-through every suite calls) is skipped. A load made by a helper under
 // tests/support* is credited to the test file that called the helper, because most helpers are only called by the suites that need them;
@@ -41,13 +42,7 @@ const bundles = new Map(); // entry point -> Set of source files, for helpers th
 // A process started on one test file (node --test) is also credited to it.
 const isHelper = file => /^support[^/\\]*$/.test(path.basename(file)) && path.dirname(file) === path.join(repoRoot, 'tests');
 function callerFiles() {
-  const limit = Error.stackTraceLimit; Error.stackTraceLimit = Infinity;
-  const frames = new Error().stack.split('\n').slice(1);
-  Error.stackTraceLimit = limit;
   const testsDir = path.join(repoRoot, 'tests') + path.sep;
-  const files = new Set();
-  const owner = currentDependencyOwner();
-  if (owner) files.add(path.resolve(repoRoot, owner));
   const entry = process.argv[1] && path.resolve(process.argv[1]);
   // Node's per-file test process owns every bundle it executes, including nested helper callbacks.
   // Do not broadcast those dependencies to every consumer of a shared helper. The multi-suite runner
@@ -55,6 +50,16 @@ function callerFiles() {
   if (entry?.startsWith(testsDir) && !isHelper(entry) && !['run.cjs', 'build.cjs'].includes(path.basename(entry)) && /\.(?:cjs|mjs)$/.test(entry)) {
     return [path.relative(repoRoot, entry).split(path.sep).join('/')];
   }
+  // Only the multi-suite runner needs the expensive stack walk.
+  const limit = Error.stackTraceLimit;
+  let frames;
+  try {
+    Error.stackTraceLimit = Infinity;
+    frames = new Error().stack.split('\n').slice(1);
+  } finally { Error.stackTraceLimit = limit; }
+  const files = new Set();
+  const owner = currentDependencyOwner();
+  if (owner) files.add(path.resolve(repoRoot, owner));
   if (entry) files.add(entry);
   let helperFrame = null;
   for (const frame of frames) {
@@ -90,9 +95,17 @@ function recordSources(sources, fallback) {
   // An unattributed cached access must remain conservative, not silently disappear.
   if (!callers.length && fallback) callers.push(fallback);
   for (const caller of callers) {
+    // Arrays from bundleSources are immutable; entry-level Sets may acquire more inputs later.
+    let credited;
+    if (Array.isArray(sources)) {
+      credited = creditedLists.get(sources);
+      if (!credited) creditedLists.set(sources, credited = new Set());
+      if (credited.has(caller)) continue;
+    }
     let set = recorded.get(caller);
     if (!set) recorded.set(caller, set = new Set());
     for (const source of sources) set.add(source);
+    credited?.add(caller);
   }
 }
 // Helpers that cache the evaluated module (rather than only the bundle) must credit

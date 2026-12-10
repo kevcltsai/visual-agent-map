@@ -301,7 +301,6 @@ import {
 import {
   basisIds,
   citedOutlineText,
-  isFinalQuestion,
   rollupOrder,
   supportOf,
   withRootFallback,
@@ -25625,7 +25624,7 @@ export class VisualAgentMapView extends ItemView {
             task: [task, options?.requirements].filter(Boolean).join("\n\n"),
             ancestors: await this.ancestorContext(node, promptLanguage),
             ancestorPath: await this.ancestorPathContext(node),
-            userTexts: userTextContext(this.map, node.id),
+            userTexts: this.userTextContext(node.id),
             ...this.summaryDirections(node.id),
             workingFindings: note.newFindings,
             referenceGroups: [...selectedSources, childSources],
@@ -25651,6 +25650,16 @@ export class VisualAgentMapView extends ItemView {
         this.render();
       }
     });
+  }
+  // Keep these view ports: research wiring and view-level tests call or replace them.
+  private userTextContext(nodeId: string): string {
+    return userTextContext(this.map, nodeId);
+  }
+  private chatSummaries(): ReturnType<typeof chatSummaries> {
+    return chatSummaries(this.map);
+  }
+  private chatUserTexts(): ReturnType<typeof chatUserTexts> {
+    return chatUserTexts(this.map);
   }
   /** Whether this card is the map's final-question card (see question-plan.ts `isFinalQuestion`). */
   private isFinalQuestionId(id: string): boolean {
@@ -26285,7 +26294,7 @@ export class VisualAgentMapView extends ItemView {
             task: [task, options?.requirements].filter(Boolean).join("\n\n"),
             ancestors: await this.ancestorContext(node, options?.outputLanguage ?? language),
             ancestorPath: await this.ancestorPathContext(node),
-            userTexts: userTextContext(this.map, node.id),
+            userTexts: this.userTextContext(node.id),
             ...this.summaryDirections(node.id),
             workingFindings: note.newFindings,
             onWorkingFindingsSent: sent => {
@@ -29020,8 +29029,8 @@ export class VisualAgentMapView extends ItemView {
       snippets,
       files,
       ...(ownFiles.length ? { ownFiles } : {}),
-      userTexts: chatUserTexts(this.map),
-      summaries: chatSummaries(this.map),
+      userTexts: this.chatUserTexts(),
+      summaries: this.chatSummaries(),
       aim: !this.relationsEnabled(),
       relations: this.relationsEnabled() ? (map.topicRelations ?? []) : [],
       ...(this.relationsEnabled() ? { finalQuestions: this.chatFinalQuestions() } : {}),
@@ -29057,7 +29066,7 @@ export class VisualAgentMapView extends ItemView {
     if (
       outline.length === 0 &&
       chat.earlierEntries() === 0 &&
-      chatUserTexts(this.map).length === 0 &&
+      this.chatUserTexts().length === 0 &&
       (map.canvasItems ?? []).length === 0 &&
       !origin.chain &&
       !continuation &&
@@ -33919,7 +33928,7 @@ export class VisualAgentMapView extends ItemView {
       ancestorPath: () => this.ancestorPathContext(node),
       mapTree: instruction => buildCardTree((shown = this.subtreePlanNodes()), node.id, instruction),
       onTreeProposals: (drafts, refs) => this.keepTreeProposals(drafts, refs, shown, startMapId),
-      userTexts: () => userTextContext(this.map, node.id),
+      userTexts: () => this.userTextContext(node.id),
       anchorContext: language => this.anchorContextText(node.id, language),
       onStarted: async () => {
         await this.hydrate();

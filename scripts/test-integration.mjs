@@ -1,5 +1,5 @@
 // Runs the integration layer as parallel shards of tests/run.cjs plus tests/test-vault.mjs, then fails if any part failed.
-// A passing part prints one summary line, a failing part its whole output (VAM_TEST_VERBOSE=1: every part whole), so logs do not interleave. VAM_TEST_SHARDS sets the shard count (default 3).
+// A passing part prints one summary line; CI failures print diagnostics and retain full logs as artifacts. VAM_TEST_VERBOSE=1 prints every part whole. VAM_TEST_SHARDS defaults to 3.
 import { spawn } from "node:child_process";
 import { mkdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -27,6 +27,27 @@ const run = part => new Promise(resolve => {
 
 // Reads the totals node:test prints at the end of a part ("# tests 12", "# pass 12", "# fail 0").
 const total = (output, key) => output.match(new RegExp(`^(?:# |ℹ )${key} (\\d+)`, "m"))?.[1] ?? "?";
+
+// Keep TAP failures with their diagnostic blocks and final totals; unknown formats stay fully visible.
+// The caller only uses this when the full output has already been saved.
+export function failureSummary(output) {
+  const lines = output.split(/\r?\n/);
+  const failures = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (!/^\s*not ok\b/.test(lines[i])) continue;
+    const block = [lines[i]];
+    for (let j = i + 1; j < lines.length; j++) {
+      const line = lines[j];
+      if (/^\s*(?:# Subtest:|(?:not )?ok\s+\d+\b|# tests\s+\d+)/.test(line)) break;
+      block.push(line);
+      if (/^\s*\.\.\.\s*$/.test(line)) break;
+    }
+    failures.push(block.join("\n"));
+  }
+  if (!failures.length) return output;
+  const totals = lines.filter(line => /^# (?:tests|suites|pass|fail|cancelled|skipped|todo|duration_ms)\s/.test(line));
+  return [...failures, ...totals].join("\n") + "\n";
+}
 
 // CI only: VAM_CI_SHARD=i/n makes one runner run its share of the parts (scripts/ci-shard-gate.mjs checks the shares add up to the whole). Unset: nothing changes.
 // A whole part (tests/run.cjs shard, test-vault.mjs) goes to runner ((position - 1) mod n) + 1; with splitFiles, the files of the `node --test` part are
@@ -71,7 +92,11 @@ function writeReport(result, layer, shard) {
   const num = key => { const value = total(result.output, key); return value === "?" ? null : Number(value); };
   mkdirSync(dir, { recursive: true });
   const slug = `${layer}-${shard ? `${shard.index}of${shard.count}-` : ""}${result.name}`.replace(/[^\w.-]+/g, "_");
-  writeFileSync(join(dir, `${slug}.json`), JSON.stringify({ layer, shard: shard ? `${shard.index}/${shard.count}` : null, part: result.name, units: unitsOf(result), tests: num("tests"), pass: num("pass"), fail: num("fail"), code: result.code }));
+  writeFileSync(join(dir, `${slug}.json`), JSON.stringify({ layer, shard: shard ? `${shard.index}/${shard.count}` : null, part: result.name, units: unitsOf(result), tests: num("tests"), pass: num("pass"), fail: num("fail"), code: result.code, durationMs: result.durationMs }));
+  if (result.code === 0) return null;
+  const filename = `${slug}.log`;
+  writeFileSync(join(dir, filename), result.output, "utf8");
+  return filename;
 }
 
 // With VAM_AFFECTED_TESTS (set by scripts/test-affected.mjs), a `node --test` part keeps only the listed files and is dropped when none is left.
@@ -90,17 +115,19 @@ export function applyAffected(list, env = process.env) {
 }
 
 // Runs every part at once and returns the names of the parts that exited non-zero.
-// A passing part prints one summary line; a failing part prints its whole output; VAM_TEST_VERBOSE=1 prints every part whole.
+// A passing part prints one summary line; CI failures retain full logs and print focused diagnostics; VAM_TEST_VERBOSE=1 prints every part whole.
 export async function runParts(list, layer = "integration", shard = parseShard()) {
   const failed = [];
   const verbose = process.env.VAM_TEST_VERBOSE === "1";
   await Promise.all(applyAffected(list).map(part => run(part).then(result => {
+    const fullLog = writeReport(result, layer, shard);
     if (result.code === 0 && !verbose) {
       process.stdout.write(`${result.name}: tests ${total(result.output, "tests")}, pass ${total(result.output, "pass")}, fail ${total(result.output, "fail")}, ${(result.durationMs / 1000).toFixed(1)} s\n`);
     } else {
-      process.stdout.write(`\n=== ${result.name} (exit ${result.code}) ===\n${result.output}`);
+      const output = fullLog && !verbose ? failureSummary(result.output) : result.output;
+      process.stdout.write(`\n=== ${result.name} (exit ${result.code}) ===\n${output}`);
+      if (fullLog && !verbose) process.stdout.write(`\nComplete output: ${fullLog} in the ci-reports artifact.\n`);
     }
-    writeReport(result, layer, shard);
     if (result.code !== 0) failed.push(result.name);
   })));
   return failed;

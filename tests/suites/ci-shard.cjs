@@ -237,3 +237,29 @@ test('ci.yml: full and affected checks both validate workflow syntax before thei
   assert.equal(verification.length, 2);
   assert.ok(syntax >= 0 && verification.every(step => steps.indexOf(step) > syntax));
 });
+
+test('CI failure summary keeps every TAP failure and diagnostics but skips passing cases and routine logs', async () => {
+  const { failureSummary } = await mod('test-integration.mjs');
+  const raw = [
+    'TAP version 13', '# Subtest: passed', 'ok 1 - passed', '# noise from passing case',
+    '# Subtest: first failure', 'not ok 2 - first failure', '  ---', '  location: a.cjs:7', '  error: |-', '    expected 1', '  ...',
+    '# Subtest: another passing case', 'ok 3 - passed', '# Subtest: second failure',
+    'not ok 4 - second failure', '  ---', '  stack: |-', '    at second (b.cjs:8)', '  ...',
+    '# tests 4', '# pass 2', '# fail 2', '# duration_ms 10'
+  ].join('\n');
+  const summary = failureSummary(raw);
+  for (const expected of ['not ok 2 - first failure', 'location: a.cjs:7', 'expected 1', 'not ok 4 - second failure', 'at second (b.cjs:8)', '# tests 4', '# pass 2', '# fail 2']) assert.ok(summary.includes(expected), expected);
+  assert.doesNotMatch(summary, /noise from passing|ok 1 - passed|ok 3 - passed/);
+});
+
+test('CI failure summary fails open for unknown diagnostics, and retains incomplete and nested TAP failures', async () => {
+  const { failureSummary } = await mod('test-integration.mjs');
+  const crash = 'Error: cannot start runner\nstack trace\n';
+  assert.equal(failureSummary(crash), crash);
+  const raw = '    not ok 1 - nested\n      error: details\nnot ok 2 - parent\n  ---\n  ...\n# fail 2\n';
+  const summary = failureSummary(raw);
+  assert.match(summary, /not ok 1 - nested/);
+  assert.match(summary, /error: details/);
+  assert.match(summary, /not ok 2 - parent/);
+  assert.match(summary, /# fail 2/);
+});

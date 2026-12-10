@@ -297,7 +297,7 @@ for (const where of ['cell', 'attribute name', 'unit', 'card title']) {
         attributes: [{ name: where === 'attribute name' ? bad : 'Fee', ...(where === 'unit' ? { unit: bad } : {}) }],
         rows: [row(h.ids.a, { value: where === 'cell' ? bad : 'NT$290', ...(where === 'unit' ? { unit: bad } : {}) }), row(h.ids.b, '5')]
       };
-      const result = await h.view.saveComparison(cmp, anchorOf(h));
+      const result = await h.view.comparisons.save(cmp, anchorOf(h));
       assert.equal(result.ok, true, `saved: ${bad}`);
       const made = (await h.saved()).nodes.find(n => n.id === result.nodeId);
       const text = await h.app.vault.read(h.app.vault.getAbstractFileByPath(made.path));
@@ -331,7 +331,7 @@ test('F08b save: one click makes exactly one new top-level card with the table a
   await h.view.hydrate();
   const mapBefore = await h.saved();
   const before = await otherFileHashes(h, [MAP]);
-  const result = await h.view.saveComparison(cmpFor(h), anchorOf(h));
+  const result = await h.view.comparisons.save(cmpFor(h), anchorOf(h));
   assert.equal(result.ok, true);
   const after = await h.saved();
   assert.equal(after.nodes.length, mapBefore.nodes.length + 1, 'exactly one new card');
@@ -369,7 +369,7 @@ test('F08b save: the originals notes are byte-identical before and after (with a
   await h.view.hydrate();
   const orig = {};
   for (const key of ['root', 'a', 'b', 'c']) orig[key] = await noteOf(h, key);
-  await h.view.saveComparison(cmpFor(h), anchorOf(h));
+  await h.view.comparisons.save(cmpFor(h), anchorOf(h));
   for (const key of Object.keys(orig)) assert.equal(await noteOf(h, key), orig[key], `${key} note unchanged`);
   await h.view.travel(false);
   for (const key of Object.keys(orig)) assert.equal(await noteOf(h, key), orig[key], `${key} note unchanged after undo`);
@@ -378,12 +378,12 @@ test('F08b save: the originals notes are byte-identical before and after (with a
 test('F08b save (counter-example): a click while one is saving or twice in a row creates at most one card per click-through (no duplicates)', async () => {
   const h = await harness();
   await h.view.hydrate();
-  const first = h.view.saveComparison(cmpFor(h), anchorOf(h));
-  const second = h.view.saveComparison(cmpFor(h), anchorOf(h));
+  const first = h.view.comparisons.save(cmpFor(h), anchorOf(h));
+  const second = h.view.comparisons.save(cmpFor(h), anchorOf(h));
   const [r1, r2] = await Promise.all([first, second]);
   assert.equal([r1, r2].filter(r => r.ok).length, 1, 'only one of two simultaneous calls writes');
   assert.equal((await h.saved()).nodes.length, 5);
-  assert.equal((await h.view.saveComparison(cmpFor(h), anchorOf(h))).ok, true, 'a later, separate press (the panel allows it only after a failure) is its own card');
+  assert.equal((await h.view.comparisons.save(cmpFor(h), anchorOf(h))).ok, true, 'a later, separate press (the panel allows it only after a failure) is its own card');
   assert.equal((await h.saved()).nodes.length, 6);
 });
 
@@ -392,35 +392,35 @@ test('F08b gate (counter-example): read-only (presenting, notes loading), mergin
   await h.view.hydrate();
   const before = await h.hash();
   const cmp = cmpFor(h);
-  const tries = async () => h.view.saveComparison(cmp, anchorOf(h));
+  const tries = async () => h.view.comparisons.save(cmp, anchorOf(h));
   h.view.presentation = { order: [], currentId: null };
-  assert.ok(h.view.comparisonSaveBlock(cmp, anchorOf(h)), 'presenting is blocked with a reason');
+  assert.ok(h.view.comparisons.block(cmp, anchorOf(h)), 'presenting is blocked with a reason');
   assert.equal((await tries()).ok, false);
   h.view.presentation = null;
   const loading = h.view.notesLoading; h.view.notesLoading = () => true;
-  assert.ok(h.view.comparisonSaveBlock(cmp, anchorOf(h)));
+  assert.ok(h.view.comparisons.block(cmp, anchorOf(h)));
   assert.equal((await tries()).ok, false);
   h.view.notesLoading = loading;
   h.view.isMerging = id => id === h.ids.b;
-  assert.equal(h.view.comparisonSaveBlock(cmp, anchorOf(h)), 'Merging; try again when it finishes');
+  assert.equal(h.view.comparisons.block(cmp, anchorOf(h)), 'Merging; try again when it finishes');
   assert.equal((await tries()).ok, false);
   h.view.isMerging = () => false;
-  assert.equal(h.view.comparisonSaveBlock(cmp, anchorOf(h)), null, 'free again');
+  assert.equal(h.view.comparisons.block(cmp, anchorOf(h)), null, 'free again');
   h.view.map.aim = { kind: 'research' };
-  assert.match(h.view.comparisonSaveBlock(cmp, anchorOf(h)), /AIM/);
+  assert.match(h.view.comparisons.block(cmp, anchorOf(h)), /AIM/);
   assert.equal((await tries()).ok, false);
   delete h.view.map.aim;
-  assert.ok(h.view.comparisonSaveBlock(cmp, { path: MAP, id: 'another-map' }), 'a comparison of another map');
+  assert.ok(h.view.comparisons.block(cmp, { path: MAP, id: 'another-map' }), 'a comparison of another map');
   assert.equal(await h.hash(), before, 'nothing was written by any of them');
   assert.equal(h.view.history.undoEntry, undefined);
-  assert.equal((await h.view.saveComparison(cmp, anchorOf(h))).ok, true, 'and it works once the block is gone');
+  assert.equal((await h.view.comparisons.save(cmp, anchorOf(h))).ok, true, 'and it works once the block is gone');
 });
 
 test('F08b save: a comparison whose cards are gone from the map still saves its table; the gone row has no link', async () => {
   const h = await harness();
   await h.view.hydrate();
   const cmp = { attributes: [{ name: 'Fee' }], rows: [row(h.ids.a, '1'), row('gone-id', '2')] };
-  const result = await h.view.saveComparison(cmp, anchorOf(h));
+  const result = await h.view.comparisons.save(cmp, anchorOf(h));
   assert.equal(result.ok, true);
   const made = (await h.saved()).nodes.find(n => n.id === result.nodeId);
   const text = await h.app.vault.read(h.app.vault.getAbstractFileByPath(made.path));
@@ -433,7 +433,7 @@ test('F08b save: it never calls the AI', async () => {
   await h.view.hydrate();
   let calls = 0; h.control.reply = async () => { calls++; return { reply: '', actions: [], rejected: [] }; };
   h.view.plugin.askModel = async () => { calls++; throw new Error('no AI'); };
-  await h.view.saveComparison(cmpFor(h), anchorOf(h));
+  await h.view.comparisons.save(cmpFor(h), anchorOf(h));
   assert.equal(calls, 0);
 });
 
@@ -470,7 +470,7 @@ test('F06-z a crash right after the comparison note is created leaves a complete
   const h = await harness();
   await h.view.hydrate();
   const crash = crashAfterNoteCreate(h.app, MAP);
-  await h.view.saveComparison(cmpFor(h), anchorOf(h)).catch(() => undefined);
+  await h.view.comparisons.save(cmpFor(h), anchorOf(h)).catch(() => undefined);
   assert.equal(crash.created.length, 1);
   crash.dead = false;
   assert.equal(await h.repo.adoptOrphanNodeNotes(), 1);
@@ -529,7 +529,7 @@ test('F08b save (P4.5 originals): old-format source notes are byte-identical aft
   await h.view.hydrate();
   const orig = await oldFormatOriginals(h);
   const mapBefore = await h.saved();
-  const result = await h.view.saveComparison(cmpFor(h), anchorOf(h));
+  const result = await h.view.comparisons.save(cmpFor(h), anchorOf(h));
   assert.equal(result.ok, true);
   for (const key of Object.keys(orig)) assert.equal(await noteOf(h, key), orig[key], `${key} note unchanged`);
   const after = await h.saved();

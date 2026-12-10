@@ -335,6 +335,7 @@ import {
 } from "../../core/map-chat-comparison";
 import { ChoiceModal } from "../../ui/modals/choice-modal";
 import { ChatImageWrites, pictureObstacles } from "./chat-image-writes";
+import { followPointerDrag } from "./pointer-drag";
 import { type DeletedMap, MapFile, type MapFileHost } from "./session/map-file";
 import { type Action, MapSession } from "./session/map-session";
 import { newStagedEdit, type PendingCard, type StagedEdit } from "./session/staged-edit";
@@ -9766,8 +9767,7 @@ export class VisualAgentMapView extends ItemView {
         from = { left: el.style.left, top: el.style.top };
       const origin = { x: parseFloat(from.left), y: parseFloat(from.top) };
       let dx = 0,
-        dy = 0,
-        done = false;
+        dy = 0;
       el.setPointerCapture?.(event.pointerId);
       const move = (e: PointerEvent): void => {
         dx = (e.clientX - start.x) / zoom;
@@ -9776,33 +9776,21 @@ export class VisualAgentMapView extends ItemView {
         el.style.top = `${origin.y + dy}px`;
         this.placeRefConnector(ref.id);
       };
-      const settle = (): void => {
-        done = true;
-        el.removeEventListener("pointermove", move);
-        el.removeEventListener("pointerup", up);
-        el.removeEventListener("pointercancel", cancel);
-        el.removeEventListener("lostpointercapture", cancel);
-      };
-      const up = (): void => {
-        if (done) return;
-        settle();
-        if (Math.hypot(dx, dy) < 1) return;
-        event.stopPropagation();
-        el.addClass("is-dragged"); // the click that follows a drag must not open it
-        window.setTimeout(() => el.removeClass("is-dragged"), 0);
-        this.enqueue(() => this.moveKnowledgeRefBy(ref.id, Math.round(dx), Math.round(dy)));
-      };
-      const cancel = (): void => {
-        if (done) return;
-        settle();
-        el.style.left = from.left;
-        el.style.top = from.top;
-        this.placeRefConnector(ref.id);
-      };
-      el.addEventListener("pointermove", move);
-      el.addEventListener("pointerup", up);
-      el.addEventListener("pointercancel", cancel);
-      el.addEventListener("lostpointercapture", cancel);
+      followPointerDrag(el, {
+        move,
+        release: (): void => {
+          if (Math.hypot(dx, dy) < 1) return;
+          event.stopPropagation();
+          el.addClass("is-dragged"); // the click that follows a drag must not open it
+          window.setTimeout(() => el.removeClass("is-dragged"), 0);
+          this.enqueue(() => this.moveKnowledgeRefBy(ref.id, Math.round(dx), Math.round(dy)));
+        },
+        cancel: (): void => {
+          el.style.left = from.left;
+          el.style.top = from.top;
+          this.placeRefConnector(ref.id);
+        }
+      });
     });
     el.addEventListener(
       "click",
@@ -11429,8 +11417,7 @@ export class VisualAgentMapView extends ItemView {
         zoom = this.map.viewport.zoom || 1,
         from = shownWidth(),
         before = storedWidth();
-      let width = from,
-        done = false;
+      let width = from;
       handle.setPointerCapture?.(event.pointerId);
       const move = (e: PointerEvent): void => {
         width = clampTextWidth(from + (e.clientX - startX) / zoom) ?? from;
@@ -11441,13 +11428,6 @@ export class VisualAgentMapView extends ItemView {
         sync(width);
         this.drawEdges();
       };
-      const settle = (): void => {
-        done = true;
-        handle.removeEventListener("pointermove", move);
-        handle.removeEventListener("pointerup", up);
-        handle.removeEventListener("pointercancel", cancel);
-        handle.removeEventListener("lostpointercapture", cancel);
-      };
       const restore = (): void => {
         if (before === undefined) {
           el.style.removeProperty("width");
@@ -11457,22 +11437,17 @@ export class VisualAgentMapView extends ItemView {
         sync(from);
         this.drawEdges();
       };
-      const up = (): void => {
-        if (done) return;
-        settle();
-        if (width === from) return restore();
-        this.suppressClickUntil = Date.now() + 250;
-        commit(width, from);
-      };
-      const cancel = (): void => {
-        if (done) return;
-        settle();
-        restore();
-      };
-      handle.addEventListener("pointermove", move);
-      handle.addEventListener("pointerup", up);
-      handle.addEventListener("pointercancel", cancel);
-      handle.addEventListener("lostpointercapture", cancel);
+      followPointerDrag(handle, {
+        move,
+        release: (): void => {
+          if (width === from) return restore();
+          this.suppressClickUntil = Date.now() + 250;
+          commit(width, from);
+        },
+        cancel: (): void => {
+          restore();
+        }
+      });
     });
     handle.addEventListener("click", event => event.stopPropagation());
     handle.addEventListener("dblclick", event => {
@@ -11623,8 +11598,7 @@ export class VisualAgentMapView extends ItemView {
       const start = { x: event.clientX, y: event.clientY },
         zoom = this.map.viewport.zoom || 1;
       let dx = 0,
-        dy = 0,
-        done = false;
+        dy = 0;
       el.setPointerCapture?.(event.pointerId);
       const move = (e: PointerEvent): void => {
         dx = (e.clientX - start.x) / zoom;
@@ -11632,36 +11606,24 @@ export class VisualAgentMapView extends ItemView {
         el.style.left = `${text.x + dx}px`;
         el.style.top = `${text.y + dy}px`;
       };
-      const settle = (): void => {
-        done = true;
-        el.removeEventListener("pointermove", move);
-        el.removeEventListener("pointerup", up);
-        el.removeEventListener("pointercancel", cancel);
-        el.removeEventListener("lostpointercapture", cancel);
-      };
       const restore = (): void => {
         el.style.left = `${text.x}px`;
         el.style.top = `${text.y}px`;
       };
-      const up = (): void => {
-        if (done) return;
-        settle();
-        if (Math.hypot(dx, dy) >= 3) {
-          this.focusItemId = text.id;
-          this.enqueue(() =>
-            this.changeCanvasItems(text.id, items => moveTextNode(items, text.id, Math.round(dx), Math.round(dy)))
-          );
-        } else restore();
-      };
-      const cancel = (): void => {
-        if (done) return;
-        settle();
-        restore();
-      };
-      el.addEventListener("pointermove", move);
-      el.addEventListener("pointerup", up);
-      el.addEventListener("pointercancel", cancel);
-      el.addEventListener("lostpointercapture", cancel);
+      followPointerDrag(el, {
+        move,
+        release: (): void => {
+          if (Math.hypot(dx, dy) >= 3) {
+            this.focusItemId = text.id;
+            this.enqueue(() =>
+              this.changeCanvasItems(text.id, items => moveTextNode(items, text.id, Math.round(dx), Math.round(dy)))
+            );
+          } else restore();
+        },
+        cancel: (): void => {
+          restore();
+        }
+      });
     });
   }
   /** Enters link mode for a free block (decision #5): the next card clicked, or confirmed with Enter, is connected; Esc cancels. */
@@ -12622,8 +12584,7 @@ export class VisualAgentMapView extends ItemView {
         from = { x: image.x, y: image.y, w: image.w, h: image.h };
       let dx = 0,
         dy = 0,
-        width = from.w,
-        done = false;
+        width = from.w;
       // A picture with a ring takes its cards, branches, text blocks and lines along on screen.
       const ring = !resize && isAnnotatedImage(image) ? this.ringDragPreview({ images: [image.id] }) : null;
       // The root's bar is as wide as the picture, also while the picture is being resized.
@@ -12657,13 +12618,6 @@ export class VisualAgentMapView extends ItemView {
           ring?.update(dx, dy);
         }
       };
-      const settle = (): void => {
-        done = true;
-        el.removeEventListener("pointermove", move);
-        el.removeEventListener("pointerup", up);
-        el.removeEventListener("pointercancel", cancel);
-        el.removeEventListener("lostpointercapture", cancel);
-      };
       const restore = (): void => {
         el.style.left = `${from.x}px`;
         el.style.top = `${from.y}px`;
@@ -12675,24 +12629,19 @@ export class VisualAgentMapView extends ItemView {
         ring?.update(0, 0);
         if (ring) this.syncDependencyHighlight();
       };
-      const up = (): void => {
-        if (done) return;
-        settle();
-        this.focusItemId = image.id;
-        if (resize && Math.abs(width - from.w) >= 1) this.enqueue(() => this.resizeCanvasItem(image.id, width));
-        else if (!resize && Math.hypot(dx, dy) >= 1)
-          this.enqueue(() => this.moveCanvasItem(image.id, Math.round(dx), Math.round(dy)));
-        else restore();
-      };
-      const cancel = (): void => {
-        if (done) return;
-        settle();
-        restore();
-      };
-      el.addEventListener("pointermove", move);
-      el.addEventListener("pointerup", up);
-      el.addEventListener("pointercancel", cancel);
-      el.addEventListener("lostpointercapture", cancel);
+      followPointerDrag(el, {
+        move,
+        release: (): void => {
+          this.focusItemId = image.id;
+          if (resize && Math.abs(width - from.w) >= 1) this.enqueue(() => this.resizeCanvasItem(image.id, width));
+          else if (!resize && Math.hypot(dx, dy) >= 1)
+            this.enqueue(() => this.moveCanvasItem(image.id, Math.round(dx), Math.round(dy)));
+          else restore();
+        },
+        cancel: (): void => {
+          restore();
+        }
+      });
     };
     el.addEventListener("pointerdown", event => {
       if (event.target === handle) return;
@@ -32588,42 +32537,29 @@ export class VisualAgentMapView extends ItemView {
       const startX = event.clientX,
         zoom = this.map.viewport.zoom || 1,
         from = widthOf();
-      let width = from,
-        done = false;
+      let width = from;
       handle.setPointerCapture?.(event.pointerId);
       const move = (e: PointerEvent): void => {
         width = clampCardWidth(from + (e.clientX - startX) / zoom) ?? from;
         card.style.width = `${width}px`;
         sync(width);
       };
-      const settle = (): void => {
-        done = true;
-        handle.removeEventListener("pointermove", move);
-        handle.removeEventListener("pointerup", up);
-        handle.removeEventListener("pointercancel", cancel);
-        handle.removeEventListener("lostpointercapture", cancel);
-      };
       const restore = (): void => {
         if (from === CARD_WIDTH) card.style.removeProperty("width");
         else card.style.width = `${from}px`;
         sync(from);
       };
-      const up = (): void => {
-        if (done) return;
-        settle();
-        if (width === from) return restore();
-        this.suppressClickUntil = Date.now() + 250;
-        commit(width === CARD_WIDTH ? undefined : width);
-      };
-      const cancel = (): void => {
-        if (done) return;
-        settle();
-        restore();
-      };
-      handle.addEventListener("pointermove", move);
-      handle.addEventListener("pointerup", up);
-      handle.addEventListener("pointercancel", cancel);
-      handle.addEventListener("lostpointercapture", cancel);
+      followPointerDrag(handle, {
+        move,
+        release: (): void => {
+          if (width === from) return restore();
+          this.suppressClickUntil = Date.now() + 250;
+          commit(width === CARD_WIDTH ? undefined : width);
+        },
+        cancel: (): void => {
+          restore();
+        }
+      });
     });
     handle.addEventListener("click", event => event.stopPropagation());
     handle.addEventListener("dblclick", event => {
@@ -32730,8 +32666,7 @@ export class VisualAgentMapView extends ItemView {
         zoom = this.map.viewport.zoom || 1,
         before = setHeight(),
         from = heightOf();
-      let height = from,
-        done = false;
+      let height = from;
       handle.setPointerCapture?.(event.pointerId);
       const show = (): void => {
         if (height === from && before === undefined) card.style.removeProperty("height");
@@ -32746,13 +32681,6 @@ export class VisualAgentMapView extends ItemView {
         height = clampCardHeight(from + (e.clientY - startY) / zoom) ?? from;
         show();
       };
-      const settle = (): void => {
-        done = true;
-        handle.removeEventListener("pointermove", move);
-        handle.removeEventListener("pointerup", up);
-        handle.removeEventListener("pointercancel", cancel);
-        handle.removeEventListener("lostpointercapture", cancel);
-      };
       const restore = (): void => {
         height = from;
         if (before === undefined) card.style.removeProperty("height");
@@ -32760,22 +32688,17 @@ export class VisualAgentMapView extends ItemView {
         this.markClipped(card, before !== undefined);
         sync(from);
       };
-      const up = (): void => {
-        if (done) return;
-        settle();
-        if (height === from) return restore();
-        this.suppressClickUntil = Date.now() + 250;
-        commit(height);
-      };
-      const cancel = (): void => {
-        if (done) return;
-        settle();
-        restore();
-      };
-      handle.addEventListener("pointermove", move);
-      handle.addEventListener("pointerup", up);
-      handle.addEventListener("pointercancel", cancel);
-      handle.addEventListener("lostpointercapture", cancel);
+      followPointerDrag(handle, {
+        move,
+        release: (): void => {
+          if (height === from) return restore();
+          this.suppressClickUntil = Date.now() + 250;
+          commit(height);
+        },
+        cancel: (): void => {
+          restore();
+        }
+      });
     });
     handle.addEventListener("click", event => event.stopPropagation());
     handle.addEventListener("dblclick", event => {
@@ -32828,8 +32751,7 @@ export class VisualAgentMapView extends ItemView {
         fromWidth = beforeWidth ?? CARD_WIDTH,
         fromHeight = beforeHeight ?? clampCardHeight(card.offsetHeight) ?? CARD_HEIGHT_MIN;
       let width = fromWidth,
-        height = fromHeight,
-        done = false;
+        height = fromHeight;
       handle.setPointerCapture?.(event.pointerId);
       const paint = (): void => {
         if (width === fromWidth && beforeWidth === undefined) card.style.removeProperty("width");
@@ -32846,38 +32768,26 @@ export class VisualAgentMapView extends ItemView {
         height = clampCardHeight(fromHeight + (e.clientY - startY) / zoom) ?? fromHeight;
         paint();
       };
-      const settle = (): void => {
-        done = true;
-        handle.removeEventListener("pointermove", move);
-        handle.removeEventListener("pointerup", up);
-        handle.removeEventListener("pointercancel", cancel);
-        handle.removeEventListener("lostpointercapture", cancel);
-      };
       const restore = (): void => {
         width = fromWidth;
         height = fromHeight;
         paint();
       };
-      const up = (): void => {
-        if (done) return;
-        settle();
-        const change: { width?: number | undefined; height?: number | undefined } = {};
-        if (width !== fromWidth) change.width = width === CARD_WIDTH ? undefined : width;
-        if (height !== fromHeight) change.height = height;
-        if (!("width" in change) && !("height" in change)) return restore();
-        this.suppressClickUntil = Date.now() + 250;
-        this.focusResizeNodeId = null;
-        this.enqueue(() => this.resizeCard(node.id, change));
-      };
-      const cancel = (): void => {
-        if (done) return;
-        settle();
-        restore();
-      };
-      handle.addEventListener("pointermove", move);
-      handle.addEventListener("pointerup", up);
-      handle.addEventListener("pointercancel", cancel);
-      handle.addEventListener("lostpointercapture", cancel);
+      followPointerDrag(handle, {
+        move,
+        release: (): void => {
+          const change: { width?: number | undefined; height?: number | undefined } = {};
+          if (width !== fromWidth) change.width = width === CARD_WIDTH ? undefined : width;
+          if (height !== fromHeight) change.height = height;
+          if (!("width" in change) && !("height" in change)) return restore();
+          this.suppressClickUntil = Date.now() + 250;
+          this.focusResizeNodeId = null;
+          this.enqueue(() => this.resizeCard(node.id, change));
+        },
+        cancel: (): void => {
+          restore();
+        }
+      });
     });
     handle.addEventListener("click", event => event.stopPropagation());
     handle.addEventListener("dblclick", event => {

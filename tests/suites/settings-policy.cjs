@@ -1,6 +1,7 @@
 // Settings and model-policy unit tests use their owning modules, not the plugin shell.
 const assert = require('node:assert/strict');
-const { test, load, plain, DEFAULT_SETTINGS } = require('../support.cjs');
+const { test, load, plain } = require('../support.cjs');
+const { DEFAULT_SETTINGS } = load('core/repository-settings.ts');
 
 const modelResolution = load('ai/model-resolution.ts');
 const resolveInput = (extra = {}) => ({ current: { model: 'cur', reasoning: 'low' }, ...extra });

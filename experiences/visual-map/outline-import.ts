@@ -1,6 +1,8 @@
 import { sanitizeModelTitle, titleProblem } from "../../core/title-safety";
 import type { MapDocument, MapNode } from "../../map-model";
-import { isPlaceholder, safeName, type Repository } from "../../repository";
+import type { Repository } from "../../repository";
+import { isPlaceholder } from "../../core/note-placeholder";
+import { safeName } from "../../core/repository-names";
 import { arrangeMap } from "../../map-layout";
 import { canonicalDetail } from "../../ai/result-utils";
 import { standardTemplate, type DetailTemplate } from "../../ai/detail-templates";

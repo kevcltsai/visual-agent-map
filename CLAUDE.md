@@ -16,7 +16,7 @@ Keep changes local and the working context small. Do not explore the whole repos
 
 ## How to navigate a task
 1. Identify the user-visible behavior and likely owning experience/service.
-2. Search for the exact command, label, function, error text, or data field. Inspect imports/callers to confirm the path; do not guess from filenames alone.
+2. Search for the exact command, label, function, error text, or data field. Inspect imports/callers to confirm the path; do not guess from filenames alone. Use `rg -l -F -- 'symbol' core experiences ai ui` to list matching files first, then `rg -n -F -- 'symbol' path/to/owner.ts` and read only the necessary range. Include root files or `i18n/` when relevant.
 3. Read the smallest relevant source ranges. For large files (especially `experiences/visual-map/view.ts`, `map-chat.ts`, and `book-pipeline-run.ts`), search for symbols first and fetch only the surrounding sections.
 4. Check the nearest existing test and its setup. Reuse established patterns; avoid scanning all suites or fixtures.
 5. Put the change in the module that owns the behavior, then run the narrowest meaningful test. Expand verification only when the change crosses module boundaries or the targeted test cannot cover it.
@@ -37,6 +37,7 @@ Keep changes local and the working context small. Do not explore the whole repos
 The affected-test selector intentionally fails closed: missing/stale dependency data, unknown changed files, infrastructure/fixture/tooling changes, or selector errors can select the full suite. Do not weaken this behavior just to reduce test time. The local `test-deps.json` is ignored and may be fetched by the runner.
 
 ## Context and change discipline
+- `.rgignore` excludes test snapshots, fixtures and agent worktrees from default ripgrep discovery (not from Git, builds or tests). For intentional fixture inspection use `rg --no-ignore -n -F -- 'key' tests/fixtures/exact-path`; do not globally disable ignores. `git grep` does not honor `.rgignore`: use explicit paths or `git grep -n -F -- 'symbol' -- . ':!tests/snapshots/**' ':!tests/fixtures/**'`.
 - Do not read generated bundles, snapshots, large fixtures, complete translation dictionaries, or unrelated prompt collections unless the task specifically requires them.
 - Do not edit generated files by hand. Change their source and use the documented build command.
 - For translations, search the specific key and update only the required locales.

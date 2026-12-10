@@ -1,0 +1,5 @@
+# Search scope only: regression data remains tracked and available to tests.
+/tests/snapshots/
+/tests/fixtures/
+# Agent worktrees duplicate the source tree and are not the current checkout.
+/.claude/worktrees/

@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
-const vm = require('node:vm');
+const { runBundle } = require('./support-vm.cjs');
 const path = require('node:path');
 const { test: nodeTest } = require('node:test');
 const directSuite = process.argv[1] && path.dirname(path.resolve(process.argv[1])) === path.join(__dirname, 'suites');
@@ -30,9 +30,9 @@ function load(entry, overrides = {}, windowValues = {}, buildOptions = {}) {
   if (overrides.obsidian && !overrides.obsidian.Component) overrides = { ...overrides, obsidian: { ...overrides.obsidian, Component: class {} } };
   if (overrides.obsidian && !overrides.obsidian.addIcon) overrides = { ...overrides, obsidian: { ...overrides.obsidian, addIcon() {} } };
   if (overrides.obsidian && !overrides.obsidian.MarkdownRenderChild) overrides = { ...overrides, obsidian: { ...overrides.obsidian, MarkdownRenderChild: class {} } };
-  const code = buildSync({ entryPoints: [path.join(root, entry)], external: ['obsidian', 'node:*'], ...buildOptions }).outputFiles[0].text;
+  const bundle = buildSync({ entryPoints: [path.join(root, entry)], external: ['obsidian', 'node:*'], ...buildOptions }).outputFiles[0];
   const module = { exports: {} };
-  vm.runInNewContext(code, { get activeWindow() { return windowValues.activeWindow; }, get activeDocument() { return windowValues.activeDocument ?? windowValues.document; }, module, exports: module.exports, require: name => overrides[name] || require(name), console, TextDecoder, TextEncoder, btoa, Blob, URL, Event, crypto: require('node:crypto').webcrypto, process, AbortController, navigator: windowValues.navigator, CSS: windowValues.CSS, Node: windowValues.Node, document: windowValues.document, createSvg: windowValues.createSvg, createEl: windowValues.createEl, createDiv: windowValues.createDiv, createSpan: windowValues.createSpan, Option: class { constructor(text, value) { this.tag = 'option'; this.text = text; this.value = value; this.cls = ''; this.children = []; this.attrs = {}; } }, HTMLInputElement: class {}, HTMLTextAreaElement: class {}, HTMLSelectElement: class {}, window: { setTimeout, clearTimeout, ...windowValues } });
+  runBundle(bundle, { get activeWindow() { return windowValues.activeWindow; }, get activeDocument() { return windowValues.activeDocument ?? windowValues.document; }, module, exports: module.exports, require: name => overrides[name] || require(name), console, TextDecoder, TextEncoder, btoa, Blob, URL, Event, crypto: require('node:crypto').webcrypto, process, AbortController, navigator: windowValues.navigator, CSS: windowValues.CSS, Node: windowValues.Node, document: windowValues.document, createSvg: windowValues.createSvg, createEl: windowValues.createEl, createDiv: windowValues.createDiv, createSpan: windowValues.createSpan, Option: class { constructor(text, value) { this.tag = 'option'; this.text = text; this.value = value; this.cls = ''; this.children = []; this.attrs = {}; } }, HTMLInputElement: class {}, HTMLTextAreaElement: class {}, HTMLSelectElement: class {}, window: { setTimeout, clearTimeout, ...windowValues } });
   // The view reaches the running set, stop registry and pending suggestions only through plugin.topicRuns (04c): a plugin double gets a TopicRuns over its own fields.
   if (typeof module.exports.VisualAgentMapView === 'function') {
     const View = module.exports.VisualAgentMapView;

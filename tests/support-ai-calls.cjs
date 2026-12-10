@@ -3,7 +3,7 @@
 // the AiCalls it uses must come from the same one.
 const crypto = require('node:crypto');
 const path = require('node:path');
-const vm = require('node:vm');
+const { runBundle } = require('./support-vm.cjs');
 const { buildSync } = require('./build.cjs');
 
 const root = path.resolve(__dirname, '..');
@@ -21,9 +21,9 @@ function loadWithAiCalls(entry, overrides = {}, globals = {}) {
     'export { CLAUDE_CAPABILITIES, CODEX_CAPABILITIES } from "./core/ai-runtime";',
     'export const makeError = (message: string): Error => new Error(message);'
   ].join('\n');
-  const code = buildSync({ stdin: { contents, resolveDir: root, loader: 'ts', sourcefile: 'support-ai-calls-entry.ts' }, external: ['obsidian', 'node:*'] }).outputFiles[0].text;
+  const bundle = buildSync({ stdin: { contents, resolveDir: root, loader: 'ts', sourcefile: 'support-ai-calls-entry.ts' }, external: ['obsidian', 'node:*'] }).outputFiles[0];
   const module = { exports: {} };
-  vm.runInNewContext(code, { module, exports: module.exports, require: name => overrides[name] || require(name), console: Object.assign(Object.create(console), { debug() {} }), TextDecoder, URL, crypto: crypto.webcrypto, process, AbortController, DOMException, setTimeout, clearTimeout, ...globals });
+  runBundle(bundle, { module, exports: module.exports, require: name => overrides[name] || require(name), console: Object.assign(Object.create(console), { debug() {} }), TextDecoder, URL, crypto: crypto.webcrypto, process, AbortController, DOMException, setTimeout, clearTimeout, ...globals });
   return module.exports;
 }
 

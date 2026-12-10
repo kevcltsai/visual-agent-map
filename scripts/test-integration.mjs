@@ -95,8 +95,14 @@ function writeReport(result, layer, shard) {
   writeFileSync(join(dir, `${slug}.json`), JSON.stringify({ layer, shard: shard ? `${shard.index}/${shard.count}` : null, part: result.name, units: unitsOf(result), tests: num("tests"), pass: num("pass"), fail: num("fail"), code: result.code, durationMs: result.durationMs }));
   if (result.code === 0) return null;
   const filename = `${slug}.log`;
-  writeFileSync(join(dir, filename), result.output, "utf8");
-  return filename;
+  try {
+    writeFileSync(join(dir, filename), result.output, "utf8");
+    return filename;
+  } catch (error) {
+    // A missing diagnostic artifact must never suppress the complete failure output.
+    process.stderr.write(`Could not save full test output: ${String(error)}\n`);
+    return null;
+  }
 }
 
 // With VAM_AFFECTED_TESTS (set by scripts/test-affected.mjs), a `node --test` part keeps only the listed files and is dropped when none is left.

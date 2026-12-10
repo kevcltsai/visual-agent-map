@@ -6,8 +6,7 @@ export function chatTargetLine(line: MapChatLine, action: MapChatAction, run: Ch
   let raw: string | undefined;
   if (action.kind === "add_child") raw = run.created[made];
   else if ("nodeId" in action && typeof action.nodeId === "string") raw = action.nodeId;
-  else if ("nodeIds" in action && Array.isArray(action.nodeIds) && action.nodeIds.length === 1)
-    raw = action.nodeIds[0];
+  else if ("nodeIds" in action && Array.isArray(action.nodeIds) && action.nodeIds.length === 1) raw = action.nodeIds[0];
   const id = raw?.startsWith(MAP_CHAT_NEW_PREFIX) ? run.refs.get(raw.slice(MAP_CHAT_NEW_PREFIX.length)) : raw;
   return id ? { ...line, nodeId: id } : line;
 }

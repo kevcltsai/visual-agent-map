@@ -2815,39 +2815,25 @@ export class VisualAgentMapView extends ItemView {
       this.rebuildLoadedCards(load);
     });
   }
-  /** Redraws only the cards whose notes arrived since the last batch, in place, then the lines once. */
-  private rebuildLoadedCards(load: NoteLoadState): void {
-    const ids = [...load.pending];
-    load.pending.clear();
-    if (!this.map || !ids.length) return;
-    const shown = new Map(this.canvasNodes().map(node => [node.id, node]));
+  /**
+   * Draws cards with the paint-wide lookups computed once (every card shows its branch size, its index, its analysis role, the
+   * book's structure and model), then runs the size fits the cards asked for once they are all in place.
+   */
+  private drawCards(draw: (cut: ReturnType<VisualAgentMapView["cutIds"]>) => void): void {
+    const map = this.map;
     const fits: Array<() => void> = [];
     this.renderingCard = true;
-    this.paintChildren = childIndex(this.map.nodes);
-    this.paintBranchSize = branchSizeResolver(this.paintChildren);
-    this.paintCardIndex = cardIndex(this.map.nodes);
-    this.paintAnalysisRoles = analysisRoles(this.map.nodes);
-    this.paintRoots = this.rootsOf(this.map);
+    this.paintChildren = map ? childIndex(map.nodes) : null;
+    this.paintBranchSize = this.paintChildren ? branchSizeResolver(this.paintChildren) : null;
+    this.paintCardIndex = map ? cardIndex(map.nodes) : null;
+    this.paintAnalysisRoles = map ? analysisRoles(map.nodes) : null;
+    this.paintRoots = this.rootsOf(map);
     this.paintBookStructure = { value: this.bookStructureNow() };
     this.paintBookModel = { value: this.bookModel() };
     this.pendingCardFits = fits;
     try {
       const cut = this.cutIds();
-      this.withPaintMarks(() => {
-        for (const id of ids) {
-          const node = shown.get(id),
-            old = this.cardEls.get(id);
-          if (!node || !old?.isConnected) continue;
-          const hadFocus = activeDocument.activeElement === old;
-          this.renderNode(node, cut);
-          const fresh = this.cardEls.get(id);
-          if (fresh && fresh !== old) {
-            this.releaseCardCover(old);
-            old.replaceWith(fresh);
-            if (hadFocus) fresh.focus({ preventScroll: true });
-          }
-        }
-      });
+      this.withPaintMarks(() => draw(cut));
     } finally {
       this.renderingCard = false;
       this.paintBranchSize = null;
@@ -2860,6 +2846,28 @@ export class VisualAgentMapView extends ItemView {
       this.pendingCardFits = null;
     }
     for (const fit of fits) fit();
+  }
+  /** Redraws only the cards whose notes arrived since the last batch, in place, then the lines once. */
+  private rebuildLoadedCards(load: NoteLoadState): void {
+    const ids = [...load.pending];
+    load.pending.clear();
+    if (!this.map || !ids.length) return;
+    const shown = new Map(this.canvasNodes().map(node => [node.id, node]));
+    this.drawCards(cut => {
+      for (const id of ids) {
+        const node = shown.get(id),
+          old = this.cardEls.get(id);
+        if (!node || !old?.isConnected) continue;
+        const hadFocus = activeDocument.activeElement === old;
+        this.renderNode(node, cut);
+        const fresh = this.cardEls.get(id);
+        if (fresh && fresh !== old) {
+          this.releaseCardCover(old);
+          old.replaceWith(fresh);
+          if (hadFocus) fresh.focus({ preventScroll: true });
+        }
+      }
+    });
     this.drawEdges();
     // The rebuilt cards come with live buttons: lock them like the first frame's.
     this.lockWhileLoading();
@@ -16372,34 +16380,9 @@ export class VisualAgentMapView extends ItemView {
     this.selection.prune(new Set(shown.map(node => node.id)));
     if (this.selection.state.multiSelectMode) this.selectionBarEl = this.renderSelectionBar(canvas);
     this.selection.resetTabStop(shown.map(node => ({ id: node.id, parentId: node.parentId ?? null })));
-    this.renderingCard = true;
-    // Every card shows its branch size: count all branches once for this paint.
-    this.paintChildren = this.map ? childIndex(this.map.nodes) : null;
-    this.paintBranchSize = this.paintChildren ? branchSizeResolver(this.paintChildren) : null;
-    this.paintCardIndex = this.map ? cardIndex(this.map.nodes) : null;
-    this.paintAnalysisRoles = this.map ? analysisRoles(this.map.nodes) : null;
-    this.paintRoots = this.rootsOf(this.map);
-    this.paintBookStructure = { value: this.bookStructureNow() };
-    this.paintBookModel = { value: this.bookModel() };
-    const fits: Array<() => void> = [];
-    this.pendingCardFits = fits;
-    try {
-      const cut = this.cutIds();
-      this.withPaintMarks(() => {
-        for (const node of shown) this.renderNode(node, cut);
-      });
-    } finally {
-      this.renderingCard = false;
-      this.paintBranchSize = null;
-      this.paintChildren = null;
-      this.paintCardIndex = null;
-      this.paintAnalysisRoles = null;
-      this.paintRoots = null;
-      this.paintBookStructure = null;
-      this.paintBookModel = null;
-      this.pendingCardFits = null;
-    }
-    for (const fit of fits) fit();
+    this.drawCards(cut => {
+      for (const node of shown) this.renderNode(node, cut);
+    });
     this.renderCanvasItems();
     this.paintKnowledgeRefs();
     this.paintPlanGhosts();

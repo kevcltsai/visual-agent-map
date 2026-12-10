@@ -851,7 +851,8 @@ integrationTest('a paint of 1,000 cards sets each aria-level as before without s
   const levels = new Map(view.stageEl.children.filter(card => card.attrs.role === 'treeitem').map(card => [card.dataset.nodeId, card.attrs['aria-level']]));
   for (const [id, level] of expected) assert.equal(levels.get(id), level, id);
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
-  assert.equal(source.match(/this\.paintCardIndex = (?:this\.map \? )?cardIndex\(this\.map\.nodes\)/g)?.length, 2, 'the full paint and the loading batch both build the index once');
+  assert.equal(source.match(/this\.paintCardIndex = map \? cardIndex\(map\.nodes\)/g)?.length, 1, 'the shared card paint builds the index once');
+  assert.equal(source.match(/this\.drawCards\(cut =>/g)?.length, 2, 'the full paint and the loading batch both draw through it');
 });
 integrationTest('persona 11: Alt+arrow on a focused card reorders it among its siblings; plain arrows still walk, and Alt does nothing in select mode', () => {
   const fixture = selectionView(load); const { view } = fixture; fixture.build(); let cards = fixture.cards();

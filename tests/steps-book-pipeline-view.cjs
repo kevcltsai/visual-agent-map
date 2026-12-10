@@ -202,9 +202,10 @@ test('write failed: author_failed has its own plain sentence that says the card 
 
 test('paint: the partial repaint of loaded cards computes the book structure once for the batch, like the full paint', () => {
   const at = view_ts.indexOf('private rebuildLoadedCards(');
-  const body = view_ts.slice(at, view_ts.indexOf('this.drawEdges()', at));
-  assert.match(body, /this\.paintBookStructure = \{ value: this\.bookStructureNow\(\) \}/);
-  assert.match(body, /this\.paintBookStructure = null/);
+  assert.match(view_ts.slice(at, view_ts.indexOf('this.drawEdges()', at)), /this\.drawCards\(cut =>/, 'the batch draws through the shared paint set-up');
+  const shared = view_ts.slice(view_ts.indexOf('private drawCards('), at);
+  assert.match(shared, /this\.paintBookStructure = \{ value: this\.bookStructureNow\(\) \}/);
+  assert.match(shared, /this\.paintBookStructure = null/);
 });
 
 test('refusal text: every refusal code has a Chinese sentence in all three languages; unknown errors get the generic line; nothing throws', async () => {

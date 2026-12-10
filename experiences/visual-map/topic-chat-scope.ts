@@ -1,3 +1,4 @@
+import { subtreeIds } from "../../core/subtree-ids";
 import { normalizeVaultPath } from "../../core/map-chat-guard";
 import { MAP_CHAT_NEW_PREFIX, type MapChatAction } from "../../core/steps/map-chat/step";
 
@@ -12,16 +13,7 @@ interface ScopeNode {
 
 /** The topic and everything under it. */
 export function topicSubtreeIds(nodes: readonly ScopeNode[], rootId: string): Set<string> {
-  const scope = new Set<string>([rootId]);
-  for (let grew = true; grew;) {
-    grew = false;
-    for (const node of nodes)
-      if (node.parentId && scope.has(node.parentId) && !scope.has(node.id)) {
-        scope.add(node.id);
-        grew = true;
-      }
-  }
-  return scope;
+  return subtreeIds(nodes, [rootId]);
 }
 
 const RUNS_HERE: readonly string[] = ["research_standard", "expand", "synthesize"];

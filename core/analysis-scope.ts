@@ -1,3 +1,4 @@
+import { subtreeIds } from "./subtree-ids";
 import { contentHash } from "./content-hash";
 
 /**
@@ -103,15 +104,7 @@ export function defaultScope(map: ScopeMap, selectedId?: string | null): Default
 /** The nodes of the subtree under `rootId` (itself included), in map order. Cycles in a corrupt map cannot loop. */
 function subtree(map: ScopeMap, rootId: string): ScopeMapNode[] {
   if (!map.nodes.some(node => node.id === rootId)) throw new ScopeError("scope_root_missing");
-  const inside = new Set([rootId]);
-  for (let grew = true; grew;) {
-    grew = false;
-    for (const node of map.nodes)
-      if (!inside.has(node.id) && node.parentId !== null && inside.has(node.parentId)) {
-        inside.add(node.id);
-        grew = true;
-      }
-  }
+  const inside = subtreeIds(map.nodes, [rootId]);
   return map.nodes.filter(node => inside.has(node.id));
 }
 

@@ -312,14 +312,14 @@ test('harness stops at the first failing layer', t => {
   const { folder } = environment(t);
   const bin = join(folder, 'bin'); mkdirSync(bin);
   const log = join(folder, 'commands');
-  writeFileSync(join(bin, 'npm'), '#!/bin/sh\nprintf "%s\\n" "$*" >> "$VAM_TEST_COMMAND_LOG"\n[ "$2" != "$VAM_FAIL_STAGE" ]\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'npm'), '#!/bin/sh\nprintf "%s:%s\\n" "$*" "${VAM_BUNDLE_BUILT:-0}" >> "$VAM_TEST_COMMAND_LOG"\n[ "$2" != "$VAM_FAIL_STAGE" ]\n', { mode: 0o755 });
   const stages = ['build', 'test:unit', 'test:integration'];
   for (const [index, stage] of stages.entries()) {
     writeFileSync(log, '');
     assert.throws(() => execFileSync(process.execPath, [join(root, 'scripts/test-harness.mjs')], {
-      stdio: 'pipe', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, VAM_TEST_COMMAND_LOG: log, VAM_FAIL_STAGE: stage }
+      stdio: 'pipe', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, VAM_TEST_COMMAND_LOG: log, VAM_FAIL_STAGE: stage, VAM_BUNDLE_BUILT: '0' }
     }));
-    assert.deepEqual(readFileSync(log, 'utf8').trim().split('\n'), stages.slice(0, index + 1).map(value => `run ${value}`));
+    assert.deepEqual(readFileSync(log, 'utf8').trim().split('\n'), stages.slice(0, index + 1).map((value, i) => `run ${value}:${i ? 1 : 0}`));
   }
 });
 

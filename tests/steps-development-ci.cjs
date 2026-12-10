@@ -89,7 +89,9 @@ test('lazy shared module loads remain visible to the existing conservative depen
     [helper]: scanTestFile(root, helper),
     [consumer]: { sources: [], prefixes: [], requires: [helper], reasons: [], cachedLoads: [] }
   };
-  for (const entry of ['map-model.ts', 'map-layout.ts', 'log-manager.ts', 'repository.ts', 'core/repository-settings.ts', 'ai/task-policy.ts']) assert.ok(scans[helper].observedCachedLoads.includes(entry), entry);
+  for (const entry of ['map-model.ts', 'map-layout.ts', 'log-manager.ts', 'repository.ts', 'core/repository-settings.ts', 'ai/task-policy.ts', 'ai/model-resolution.ts', 'ai/providers/provider.ts']) assert.ok(scans[helper].observedCachedLoads.includes(entry), entry);
+  assert.ok(!scans[helper].cachedLoads.includes('ai/model-resolution.ts'), 'model resolution is tracked per consumer, not shared untracked cache');
+  assert.ok(!scans[helper].sources.includes('ai/model-resolution.ts'));
   const deps = buildDeps({ testFiles: [consumer], records: {}, scans, bundles: { 'repository.ts': ['core/example.ts'] }, sha: 'a'.repeat(40) });
   assert.ok(deps.tests[consumer].sources.map(i => deps.paths[i]).includes('core/example.ts'));
 });

@@ -36,6 +36,8 @@ Keep changes local and the working context small. Do not explore the whole repos
 
 The affected-test selector intentionally fails closed: missing/stale dependency data, unknown changed files, infrastructure/fixture/tooling changes, or selector errors can select the full suite. Do not weaken this behavior just to reduce test time. The local `test-deps.json` is ignored and may be fetched by the runner.
 
+For development-efficiency comparisons, use `VAM_TEST_DEPS_FILE=/path/to/recorded/test-deps.json node scripts/test-affected.mjs --audit-deps` on both full-CI dependency tables. Compare the same input paths; file counts are a proxy, not elapsed time. `node scripts/dev-metrics.mjs --summary` reports local recorded stage timings, not end-to-end task duration or agent tokens. Compare matched development tasks with actual agent usage and elapsed time before claiming savings; retain failed or retried attempts in the cost.
+
 ## Context and change discipline
 - `.rgignore` excludes test snapshots, fixtures and agent worktrees from default ripgrep discovery (not from Git, builds or tests). For intentional fixture inspection use `rg --no-ignore -n -F -- 'key' tests/fixtures/exact-path`; do not globally disable ignores. `git grep` does not honor `.rgignore`: use explicit paths or `git grep -n -F -- 'symbol' -- . ':!tests/snapshots/**' ':!tests/fixtures/**'`.
 - Do not read generated bundles, snapshots, large fixtures, complete translation dictionaries, or unrelated prompt collections unless the task specifically requires them.

@@ -91,7 +91,7 @@ function withExpansionCoordinator(plugin) {
   // The real plugin resolves the current model one way (ADR-021); a double over settings answers the same.
   plugin.currentModelChoice ??= () => ({ model: plugin.settings.cliModel, reasoning: taskPolicyModule().normalizeReasoningLevel(plugin.settings.cliReasoning) });
   // The tree model (drawing the tree and chatting) resolves one way too: a double answers with the real resolver over its settings; the fast model is always available.
-  plugin.treeModelChoice ??= () => load('ai/model-resolution.ts').resolveTreeModel({ content: plugin.currentModelChoice(), provider: load('ai/providers/provider.ts').providerForModel(plugin.currentModelChoice().model), model: plugin.settings.treeModel ?? '', reasoning: taskPolicyModule().normalizeReasoningLevel(plugin.settings.treeReasoning), fastAvailable: () => true });
+  plugin.treeModelChoice ??= () => treeModelModule().resolveTreeModel({ content: plugin.currentModelChoice(), provider: providerModule().providerForModel(plugin.currentModelChoice().model), model: plugin.settings.treeModel ?? '', reasoning: taskPolicyModule().normalizeReasoningLevel(plugin.settings.treeReasoning), fastAvailable: () => true });
   plugin.treeModelListeners ??= new Set();
   plugin.subscribeTreeModel ??= listener => { plugin.treeModelListeners.add(listener); return () => plugin.treeModelListeners.delete(listener); };
   plugin.setTreeModel ??= async model => { plugin.settings.treeModel = model.trim(); for (const listener of [...plugin.treeModelListeners]) listener(plugin.settings.treeModel); };
@@ -117,10 +117,12 @@ const obsidian = { Platform: { isMacOS: false }, setIcon: (parent, name) => { pa
   stringifyYaml: obj => YAML.stringify(obj, null, { nullStr: '', lineWidth: 0, aliasDuplicateObjects: false })
 };
 // Preserve shared module identity without evaluating unused product modules for basic helpers.
-let repository, settings, taskPolicy;
+let repository, settings, taskPolicy, treeModel, provider;
 const repositoryModule = () => (repository = loadCached('repository.ts', repository, { obsidian }));
 const settingsModule = () => (settings = loadCached('core/repository-settings.ts', settings));
 const taskPolicyModule = () => (taskPolicy = loadCached('ai/task-policy.ts', taskPolicy));
+const treeModelModule = () => (treeModel = loadCached('ai/model-resolution.ts', treeModel));
+const providerModule = () => (provider = loadCached('ai/providers/provider.ts', provider));
 function fixture(language = 'zh-TW', options = {}) {
   const Repository = options.Repository ?? repositoryModule().Repository;
   const { DEFAULT_SETTINGS } = settingsModule();

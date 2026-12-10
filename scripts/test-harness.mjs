@@ -14,6 +14,7 @@ import { assertOwnerIdle, ownerRunningWork, recordBusyReasons, waitOwnerIdle, WA
 import { queueOwnerInstall, queuedInstallBlocked } from "./owner-install-queue.mjs";
 import { connectCdp } from "./obsidian-cdp.mjs";
 import { sourceFingerprint } from "./candidate-id.mjs";
+import { runTestLayers } from "./build-bundle.mjs";
 import { recordDevEvent, timedSync, timedAsync } from "./dev-metrics.mjs";
 export { sourceFingerprint };
 
@@ -724,8 +725,7 @@ export function main(args = process.argv.slice(2)) {
     // Shared by npm test, CI and E2E: a failing layer never starts the next one.
     run("npm", ["run", "build"]);
     const builtHashes = prepare ? hashes(root) : null;
-    run("npm", ["run", "test:unit"]);
-    run("npm", ["run", "test:integration"]);
+    if (runTestLayers({ ...process.env, VAM_BUNDLE_BUILT: "1" }) !== 0) throw new Error("Unit or integration verification failed.");
     if (!prepare) return;
     assertObsidianClosed();
     const git = (...values) => execFileSync("git", values, { cwd: root, encoding: "utf8" }).trim();

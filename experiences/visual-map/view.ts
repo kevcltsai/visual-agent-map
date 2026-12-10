@@ -885,8 +885,16 @@ import {
   type CrossPorts,
   type StagedParent
 } from "./research-flow";
-import { researchImageLine, researchProofLine } from "./research-proof-lines";
-import type { ResearchImageOutcome } from "../../core/steps/research-image/outcome";
+import {
+  researchImageLine,
+  researchProofLine,
+  researchMediaLine,
+  researchWebLines,
+  tallyResearch,
+  type ResearchWebTally
+} from "./research-proof-lines";
+import { chatSynthesisOptions, integrationUpdateMode } from "../../core/integration-content";
+export { chatSynthesisOptions, integrationUpdateMode } from "../../core/integration-content";
 import type { ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
 import { MAX_BATCH_CONCURRENCY, type CardRun, type ExpansionBatchState } from "./expansion-batch";
 import { canvasPointerIntent } from "./canvas-gestures";
@@ -1253,63 +1261,6 @@ const boxOf = (card: HTMLElement): CardBox => ({
   height: card.offsetHeight
 });
 
-/**
- * The options a chat integration runs with: what the integration dialog hands over when its fields are left as they come up
- * (no web search or images, the full content of the subtopics, no template or tone chosen, no extra requirements). An
- * integration is always Quick (no web search; D-2026-10-229). The user picks no sources in the chat; the map's own data
- * sources (`referenceGroups`, read by the caller) go in as they do for a research (the owner overturned the old rule that
- * an integration reads none). `synthesisTitle` is the new topic's name and only a multi-select integration has one. Pure,
- * so a test can hold it against the real dialog.
- */
-export function chatSynthesisOptions(input: {
-  outputLanguage: ContentLanguage;
-  synthesisTitle?: string;
-  referenceGroups?: ReferenceGroup[];
-}): TaskOptions {
-  return {
-    synthesisContent: "full",
-    referenceGroups: input.referenceGroups ?? [],
-    outputLanguage: input.outputLanguage,
-    requirements: "",
-    researchMode: "local",
-    researchDepth: "normal",
-    visualMode: "off",
-    ...(input.synthesisTitle !== undefined ? { synthesisTitle: input.synthesisTitle } : {})
-  };
-}
-/**
- * The update mode of an integration: a note style that does not set one (the kind's built-in default, or an old topic's implicit
- * style) integrates as a whole rewrite, so the old Detail is not carried forward; a style the user chose runs as it says.
- */
-export function integrationUpdateMode(run: Pick<RunStyle, "updateMode" | "recipe">): UpdateMode {
-  const unset = run.recipe.implicit === true || (run.recipe.source === "kind" && run.recipe.ref.startsWith("builtin:"));
-  return run.updateMode === "merge" && unset ? "fresh" : run.updateMode;
-}
-/** Web activity of the topics a research batch finished: the searches made. */
-interface ResearchWebTally {
-  searches: number;
-  /** The one line that says whether the run looked for images and videos, and why (settings or this chat request). */
-  media?: string;
-  /** What the proofread of each Standard or In-depth card came to; nothing for a card that was never proofread. */
-  proof?: ResearchProofOutcome[];
-  /** What the picture search of each researched card without a picture came to; nothing for a card that was not searched or allowed a search. */
-  image?: ResearchImageOutcome[];
-}
-/** Whether a research looked for images and videos and why: the settings decided unless the chat's one-time words did. The research depth never changes it (it only turns charts off). */
-function researchMediaLine(
-  choices: Pick<TaskOptions, "visualMode" | "videoMode">,
-  byChat: { images: boolean; videos: boolean }
-): string {
-  const part = (mode: string | undefined, chat: boolean): string[] => [
-    t(mode === "on" ? "ui.research_media_on" : "ui.research_media_off"),
-    t(chat ? "ui.research_media_chat" : "ui.research_media_settings")
-  ];
-  return t(
-    "ui.research_media_line_0_1_2_3",
-    ...part(choices.visualMode, byChat.images),
-    ...part(choices.videoMode, byChat.videos)
-  );
-}
 /** How the steps below the root of a subtree integration ended: `halt` set means the root is not integrated. */
 interface SubtreeChainOutcome {
   halt: "stopped" | "failed" | null;
@@ -1341,22 +1292,6 @@ interface ChatApplyOptions {
     rootId: string;
     run?: (action: Extract<MapChatAction, { kind: "run_map_action" }>, targets: string[]) => Promise<ChatOutcome>;
   };
-}
-/** Adds what the proofread and the picture search of one researched card came to (nothing for a card that was not written). */
-function tallyResearch(web: ResearchWebTally, result: Pick<AiResult, "proof" | "image"> | undefined): void {
-  if (result?.proof) (web.proof ??= []).push(result.proof);
-  if (result?.image) (web.image ??= []).push(result.image);
-}
-/** The line that says how many web searches a research batch made (none when the AI made no search). */
-function researchWebLines(web: ResearchWebTally): MapChatLine[] {
-  const proof = researchProofLine(web.proof ?? []);
-  const image = researchImageLine(web.image ?? []);
-  return [
-    ...(web.searches ? [{ status: "done" as const, text: t("ui.multi_research_searches_0", web.searches) }] : []),
-    ...(web.media ? [{ status: "done" as const, text: web.media }] : []),
-    ...(proof ? [{ status: "done" as const, text: proof }] : []),
-    ...(image ? [{ status: "done" as const, text: image }] : [])
-  ];
 }
 /** The narrow edge the laid-over chat window leaves in place, and the gap the tool group keeps from the window. */
 const CHAT_RAIL_WIDTH = 28;

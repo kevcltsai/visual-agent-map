@@ -6,7 +6,7 @@ const S = require('./support.cjs');
 const { core, fixture, DEFAULT_SETTINGS, obsidian, withExpansionCoordinator, attachTopicRuns, startResearch, until } = S;
 
 const { loadSource } = require('./support-replay.cjs');
-const { researchProofLine, setUiLanguage } = loadSource('export { researchProofLine } from "./experiences/visual-map/research-proof-lines"; export { setUiLanguage } from "./i18n";');
+const { researchProofLine, researchMediaLine, researchWebLines, tallyResearch, setUiLanguage } = loadSource('export { researchProofLine, researchMediaLine, researchWebLines, tallyResearch } from "./experiences/visual-map/research-proof-lines"; export { setUiLanguage } from "./i18n";');
 const { ResearchProgressStore } = S.load('experiences/visual-map/research-progress.ts');
 const read = file => fs.readFileSync(require('node:path').join(__dirname, '..', file), 'utf8');
 
@@ -180,12 +180,13 @@ test('multi-select and 全部研究 research: the notice carries the proof line,
 
 test('the consumers print the line: tally, map chat, notices and topic chat', () => {
   const view = read('experiences/visual-map/view.ts');
-  assert.match(view, /proof\?: ResearchProofOutcome\[\]/);
-  assert.match(view, /if \(result\.proof\) \(web\.proof \?\?= \[\]\)\.push\(result\.proof\)/);
-  const lines = view.slice(view.indexOf('function researchWebLines'), view.indexOf('function researchWebLines') + 700);
+  const reporting = read('experiences/visual-map/research-proof-lines.ts');
+  assert.match(reporting, /proof\?: ResearchProofOutcome\[\]/);
+  assert.match(reporting, /if \(result\?\.proof\) \(web\.proof \?\?= \[\]\)\.push\(result\.proof\)/);
+  const lines = reporting.slice(reporting.indexOf('function researchWebLines'), reporting.indexOf('function researchWebLines') + 700);
   assert.match(lines, /researchProofLine\(web\.proof \?\? \[\]\)/);
   assert.equal((view.match(/researchWebLines\(web\)/g) ?? []).length, 5, 'selection notice, research-all notice, the map chat line, and topic chat\'s research_standard and synthesis all go through researchWebLines');
-  assert.equal((view.match(/tallyResearch\(/g) ?? []).length, 4, 'topic chat research_standard, research-first children and chain steps fill the tally (plus its definition)');
+  assert.equal((view.match(/tallyResearch\(/g) ?? []).length, 3, 'topic chat research_standard, research-first children and chain steps fill the tally');
   assert.match(view, /researchProofLine\(result\.proof \? \[result\.proof\] : \[\]\)/);
 });
 
@@ -195,4 +196,20 @@ test('the settings text names the proofread and the shared time limit; the resea
   assert.ok(en.includes('the proofread and fix together get the same amount again'));
   assert.ok(cn.includes('校对和修正合起来另有同样长的时间'));
   for (const text of [tw, en, cn]) assert.ok(!text.includes('ui.settings_research_depth'));
+});
+
+test('research batch reporting combines only recorded outcomes and preserves their order', () => {
+  setUiLanguage('en');
+  const web = { searches: 0 };
+  tallyResearch(web, undefined);
+  assert.deepEqual(JSON.parse(JSON.stringify(researchWebLines(web))), []);
+  web.searches = 2;
+  web.media = researchMediaLine({ visualMode: 'on', videoMode: 'off' }, { images: true, videos: false });
+  tallyResearch(web, { proof: o({ fixed: 1 }), image: { added: true } });
+  const lines = JSON.parse(JSON.stringify(researchWebLines(web)));
+  assert.equal(lines.length, 4);
+  assert.ok(lines.every(line => line.status === 'done'));
+  assert.equal(lines[1].text, web.media);
+  assert.equal(lines[2].text, researchProofLine(web.proof));
+  assert.equal(web.image.length, 1);
 });

@@ -1150,7 +1150,7 @@ async function subtreeFixture(parentStyle, ask) {
   return { ...f, grand, child };
 }
 test('integrationUpdateMode: only an unset merge becomes fresh; a chosen style, top and an explicit fresh run as they say', () => {
-  const { integrationUpdateMode } = load('experiences/visual-map/view.ts', { obsidian });
+  const { integrationUpdateMode } = load('core/integration-content.ts');
   const run = (updateMode, recipe) => ({ updateMode, recipe });
   assert.equal(integrationUpdateMode(run('merge', { source: 'kind', ref: 'builtin:general' })), 'fresh');
   assert.equal(integrationUpdateMode(run('merge', { source: 'topic', ref: 'legacy', implicit: true })), 'fresh');

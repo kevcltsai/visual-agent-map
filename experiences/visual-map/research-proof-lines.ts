@@ -1,3 +1,6 @@
+import type { AiResult } from "../../ai/types";
+import type { TaskOptions } from "./modals";
+import type { MapChatLine } from "./map-chat";
 import { t } from "../../i18n";
 import type { ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
 import type { ResearchImageOutcome } from "../../core/steps/research-image/outcome";
@@ -65,4 +68,47 @@ export function researchImageLine(outcomes: readonly ResearchImageOutcome[]): st
     ...(notSearched ? [t("ui.image_batch_skipped_0", notSearched)] : [])
   ];
   return t("ui.image_prefix_0", parts.join(t("ui.proof_join")));
+}
+
+/** Web activity of the topics a research batch finished: the searches made. */
+export interface ResearchWebTally {
+  searches: number;
+  /** The one line that says whether the run looked for images and videos, and why (settings or this chat request). */
+  media?: string;
+  /** What the proofread of each Standard or In-depth card came to; nothing for a card that was never proofread. */
+  proof?: ResearchProofOutcome[];
+  /** What the picture search of each researched card without a picture came to; nothing for a card that was not searched or allowed a search. */
+  image?: ResearchImageOutcome[];
+}
+/** Whether a research looked for images and videos and why: the settings decided unless the chat's one-time words did. The research depth never changes it (it only turns charts off). */
+export function researchMediaLine(
+  choices: Pick<TaskOptions, "visualMode" | "videoMode">,
+  byChat: { images: boolean; videos: boolean }
+): string {
+  const part = (mode: string | undefined, chat: boolean): string[] => [
+    t(mode === "on" ? "ui.research_media_on" : "ui.research_media_off"),
+    t(chat ? "ui.research_media_chat" : "ui.research_media_settings")
+  ];
+  return t(
+    "ui.research_media_line_0_1_2_3",
+    ...part(choices.visualMode, byChat.images),
+    ...part(choices.videoMode, byChat.videos)
+  );
+}
+
+/** Adds what the proofread and the picture search of one researched card came to (nothing for a card that was not written). */
+export function tallyResearch(web: ResearchWebTally, result: Pick<AiResult, "proof" | "image"> | undefined): void {
+  if (result?.proof) (web.proof ??= []).push(result.proof);
+  if (result?.image) (web.image ??= []).push(result.image);
+}
+/** The line that says how many web searches a research batch made (none when the AI made no search). */
+export function researchWebLines(web: ResearchWebTally): MapChatLine[] {
+  const proof = researchProofLine(web.proof ?? []);
+  const image = researchImageLine(web.image ?? []);
+  return [
+    ...(web.searches ? [{ status: "done" as const, text: t("ui.multi_research_searches_0", web.searches) }] : []),
+    ...(web.media ? [{ status: "done" as const, text: web.media }] : []),
+    ...(proof ? [{ status: "done" as const, text: proof }] : []),
+    ...(image ? [{ status: "done" as const, text: image }] : [])
+  ];
 }

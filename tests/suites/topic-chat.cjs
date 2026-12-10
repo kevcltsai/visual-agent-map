@@ -520,7 +520,7 @@ test('topic chat destroy releases every listener and the host subscription', () 
 
 const MAP = 'Agent Workspace/Topics/map-a/Map.md';
 const outlineApi = load('experiences/visual-map/outline-import.ts', { obsidian });
-const { chatSynthesisOptions } = load('experiences/visual-map/view.ts', { obsidian: { ...obsidian, MarkdownView: class {} } });
+const { chatSynthesisOptions } = load('core/integration-content.ts');
 class MarkdownView {}
 
 function page() {

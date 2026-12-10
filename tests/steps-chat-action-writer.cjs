@@ -1168,3 +1168,16 @@ test('chat media guard: the brief of a final question (a new card, and set_topic
   assert.equal(outcome.status, 'done', JSON.stringify(outcome));
   assert.equal(made.only('addNode')[0][9], safe);
 });
+
+test('topic appearance policy returns only changed keys without loading the repository', () => {
+  const { topicAppearanceValues } = load('core/topic-appearance.ts');
+  assert.deepEqual(plain(topicAppearanceValues({ 'topic-color': 'red', 'topic-markers': ['done'], 'topic-style': ['bold'] }, { color: 'red', addMarkers: ['done'], addStyles: ['bold'] })), {});
+  assert.deepEqual(plain(topicAppearanceValues({ 'topic-color': 'red', 'topic-markers': ['done'], 'topic-style': ['bold'] }, { color: null, removeMarkers: ['all'], removeStyles: ['all'] })), { 'topic-color': null, 'topic-markers': null, 'topic-style': null });
+});
+test('failure reason policy stays independent of repository and preserves Unicode truncation', () => {
+  const { failureReason, LAST_ERROR_LIMIT } = load('core/error-message.ts');
+  assert.equal(failureReason({ message: ' x\n  y ' }), 'x y');
+  const text = failureReason('😀'.repeat(LAST_ERROR_LIMIT + 1));
+  assert.equal([...text].length, LAST_ERROR_LIMIT);
+  assert.ok(text.endsWith('…'));
+});

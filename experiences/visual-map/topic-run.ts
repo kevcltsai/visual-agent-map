@@ -78,7 +78,8 @@ import {
 import { LABEL_FINDINGS } from "../../core/steps/task/fragments";
 import type { ResearchFiguresRequest, SettledFigure } from "../../core/steps/research-figures/step";
 import type { ResearchLookupRequest } from "../../core/steps/research-lookup/step";
-import { failureReason, type Note, type NotePatch } from "../../repository";
+import { failureReason } from "../../core/error-message";
+import type { Note, NotePatch } from "../../core/repository-note-types";
 import type { RunStyle } from "../../ai/note-style-store";
 import type { UpdateMode } from "../../ai/note-style-recipe";
 import {
@@ -99,7 +100,6 @@ import { neutralizeText } from "../../core/book-pipeline/note-sections";
 import { readBookPipeline } from "../../core/book-pipeline/model";
 import { titleSuggestionToStore } from "../../core/title-suggestion";
 import { formatIssuesPatch, originBaseline, summaryForPrompt } from "./note-write-helpers";
-
 /** Which note the run read: another note at the same path (a different map or topic id) is not the run's topic. */
 const noteIdentity = (note: Note): string => `${note.mapId}\n${note.topicId}`;
 

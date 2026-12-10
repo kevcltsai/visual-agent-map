@@ -1,4 +1,5 @@
 import { sourceRevision } from "./ai/reference-materials";
+import { topicAppearanceValues, type TopicAppearanceChange } from "./core/topic-appearance";
 import { parentPath, baseName } from "./core/repository-paths";
 import {
   moveTopicsWithRollback,
@@ -96,7 +97,6 @@ import { isPlaceholder } from "./core/note-placeholder";
 import { resolveMapOutputLanguage } from "./core/content-language";
 import { resolveMapTextLanguage, textLanguageOf } from "./experiences/visual-map/map-text-language";
 import {
-  changeTopicStyles,
   readTopicColor,
   readTopicStyle,
   setTopicStyle,
@@ -105,7 +105,7 @@ import {
   type TopicStyle
 } from "./topic-colors";
 import { addTopicLink, readTopicLinks, removeTopicLink, type AddTopicLinkResult } from "./topic-links";
-import { changeTopicMarkers, readTopicMarkers, toggleTopicMarker, type TopicMarker } from "./topic-markers";
+import { readTopicMarkers, toggleTopicMarker, type TopicMarker } from "./topic-markers";
 import {
   contentLocale,
   noteHeadingsOf,
@@ -187,6 +187,8 @@ import {
 } from "./core/book-pipeline/model";
 export type { ReasoningLevel, ResearchDepth, ResearchMode, VideoMode, VisualMode, VisualReference } from "./ai/types";
 export { normalizeReasoningLevel } from "./ai/task-policy";
+export { failureReason, LAST_ERROR_LIMIT } from "./core/error-message";
+export { topicAppearanceValues, type TopicAppearanceChange } from "./core/topic-appearance";
 export { linkAlias, safeName } from "./core/repository-names";
 export { noteHeadingLanguage, localizeHeadings } from "./core/repository-note-body";
 export { setFrontmatterKeys } from "./core/repository-frontmatter";
@@ -252,17 +254,8 @@ function readAlignedTo(value: unknown): Pick<Note, "alignedTo"> {
     : {};
 }
 
-/** Longest `last-error` stored in a note. */
-export const LAST_ERROR_LIMIT = 300;
 /** The shared AI writer gate refused the bytes being replaced (a Living Node, damaged markers): nothing was written. */
 export class AiWriterRefusal extends Error {}
-/** The failure reason kept on a note: the raw error message, whitespace collapsed, cut to {@link LAST_ERROR_LIMIT}. */
-export function failureReason(error: unknown): string {
-  const raw = (error as { message?: unknown } | null | undefined)?.message;
-  const message = (typeof raw === "string" ? raw : String(error)).replace(/\s+/g, " ").trim();
-  const characters = [...message];
-  return characters.length > LAST_ERROR_LIMIT ? `${characters.slice(0, LAST_ERROR_LIMIT - 1).join("")}…` : message;
-}
 function text(value: unknown, fallback = ""): string {
   return typeof value === "string" ? value : fallback;
 }
@@ -280,35 +273,6 @@ function ensureNoteCssClass(fm: Record<string, unknown>): boolean {
 /** Folder name of a map, used as the link alias when the map title has nothing usable in it. */
 function aliasFallback(mapPath: string): string {
   return parentPath(mapPath).split("/").at(-1) || mapPath;
-}
-
-/** What a map chat reply changes in a topic's appearance; see {@link Repository.writeTopicAppearance}. */
-export interface TopicAppearanceChange {
-  /** A colour, null to remove it; absent keeps it. */
-  color?: TopicColor | null;
-  addMarkers?: readonly TopicMarker[];
-  removeMarkers?: readonly (TopicMarker | "all")[];
-  addStyles?: readonly TopicStyle[];
-  removeStyles?: readonly (TopicStyle | "all")[];
-}
-/** The frontmatter keys an appearance change writes: only those whose value really changes (null removes a key). */
-export function topicAppearanceValues(
-  fm: Record<string, unknown>,
-  change: TopicAppearanceChange
-): Record<string, string | string[] | null> {
-  const values: Record<string, string | string[] | null> = {};
-  const same = (next: unknown, raw: unknown): boolean =>
-    JSON.stringify(next) === JSON.stringify(raw === undefined ? null : raw);
-  if (change.color !== undefined && (readTopicColor(fm) ?? null) !== change.color) values["topic-color"] = change.color;
-  if (change.addMarkers?.length || change.removeMarkers?.length) {
-    const next = changeTopicMarkers(fm["topic-markers"], change.addMarkers ?? [], change.removeMarkers ?? []);
-    if (!same(next, fm["topic-markers"])) values["topic-markers"] = next;
-  }
-  if (change.addStyles?.length || change.removeStyles?.length) {
-    const next = changeTopicStyles(fm["topic-style"], change.addStyles ?? [], change.removeStyles ?? []);
-    if (!same(next, fm["topic-style"])) values["topic-style"] = next;
-  }
-  return values;
 }
 
 /** Everything one read of Map.md gives: the document and its frontmatter values. */
@@ -2068,7 +2032,7 @@ export class Repository {
   /**
    * The appearance change of a map chat reply, in one `vault.process` call that reads the current values: `color` (null
    * removes it, absent keeps it), markers and styles turned on or off with the same rules as the topic panel
-   * ({@link changeTopicMarkers}, {@link changeTopicStyles}). Only keys whose value changes are written, values this version
+   * (see the topic appearance policy). Only keys whose value changes are written, values this version
    * does not know are kept, `updated` is not bumped, and a note that would not change is returned byte for byte.
    */
   async writeTopicAppearance(path: string, change: TopicAppearanceChange): Promise<void> {

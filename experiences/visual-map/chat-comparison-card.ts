@@ -8,7 +8,7 @@ import { sanitizeGeneratedTitle } from "../../core/title-safety";
 import { t } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
 import { clone, type MapDocument, type MapNode } from "../../map-model";
-import { isManagedMapPath } from "../../repository";
+import { isManagedMapPath } from "../../core/repository-settings";
 import { chatFailureReason } from "./chat-action-writer";
 import type { MapSession } from "./session/map-session";
 

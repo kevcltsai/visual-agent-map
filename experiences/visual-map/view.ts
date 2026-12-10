@@ -1,3 +1,4 @@
+import { subtreeIds } from "../../core/subtree-ids";
 import { oneTimeMediaFrom } from "../../core/one-time-media";
 import { errorMessage } from "../../core/error-message";
 import { isLivingNodeNote } from "../../core/living-node-region";
@@ -5196,18 +5197,7 @@ export class VisualAgentMapView extends ItemView {
   private analysisBuildHost(initialRootId: string | null): AnalysisBuildHost {
     const session = this.captureBackgroundSession();
     const titleOf = (id: string, path: string): string => this.notes.get(id)?.title || path;
-    const countBelow = (rootId: string): number => {
-      const inside = new Set([rootId]);
-      for (let grew = true; grew;) {
-        grew = false;
-        for (const node of this.map?.nodes ?? [])
-          if (!inside.has(node.id) && node.parentId !== null && inside.has(node.parentId)) {
-            inside.add(node.id);
-            grew = true;
-          }
-      }
-      return inside.size;
-    };
+    const countBelow = (rootId: string): number => subtreeIds(this.map?.nodes ?? [], [rootId]).size;
     // The snapshot of the latest build: the create step rechecks the source against it (spec section 6.1).
     let snapshot: ScopeSnapshot | null = null;
     let sourceMapPath: string | null = null;
@@ -30298,6 +30288,8 @@ export class VisualAgentMapView extends ItemView {
     // True once the reply stopped before its end (the user's Stop, or the view going away).
     let stopped = false;
     const refTitles = chatRefTitles(result.actions);
+    /** The reply moves the view to a card itself: the "N cards added" hint and the ring fit leave the view alone. */
+    const focuses = result.actions.some(action => action.kind === "focus_topic");
     // The cards selected when the message was sent: an action that names no card works on these (a select_topics of the reply
     // replaces them). Never the selection of now: the user may have clicked other cards while the reply or its plan waited.
     const selection = { ids: [...(baseline.selectedIds ?? [])] };
@@ -30343,6 +30335,18 @@ export class VisualAgentMapView extends ItemView {
         // A card write already running goes on in the background: it must not write what its line says was not kept.
         if (stage) stage.abandoned = true;
         throw new Error("batch-timeout");
+      }
+    };
+    /** A tidy-up after the writes (a layout, a ring): one more write of the reply, staged like them. A failure only leaves the cards
+     * where they landed: they are written already, and the user can lay the map out by hand. */
+    const tidy = async (work: () => Promise<void>): Promise<void> => {
+      try {
+        if (stage) stage.on = true;
+        await queued(() => this.history.ownWrites(work));
+      } catch {
+        // Nothing to undo: see above.
+      } finally {
+        if (stage) stage.on = false;
       }
     };
     const dropStaged = (): void => {
@@ -30538,26 +30542,17 @@ export class VisualAgentMapView extends ItemView {
         !run.ringImages?.size &&
         !result.actions.some(action => action.kind === "auto_layout")
       ) {
-        try {
-          if (stage) stage.on = true;
-          await queued(() =>
-            this.history.ownWrites(async () => {
-              if (!same() || !this.map) return;
-              // The layout measures the cards, so the held repaint comes first.
-              this.flushChatRender();
-              await this.mapChange(map => {
-                this.arrangeAll(map);
-              }, false);
-              // The view keeps its frame (P2.4): a corner hint says how many cards came and goes to them on request.
-              if (!result.actions.some(action => action.kind === "focus_topic")) this.showChatAddedHint(run.created);
-              arranged = true;
-            })
-          );
-        } catch {
-          // The cards are written already; only the tidy-up failed, and the user can lay the map out by hand.
-        } finally {
-          if (stage) stage.on = false;
-        }
+        await tidy(async () => {
+          if (!same() || !this.map) return;
+          // The layout measures the cards, so the held repaint comes first.
+          this.flushChatRender();
+          await this.mapChange(map => {
+            this.arrangeAll(map);
+          }, false);
+          // The view keeps its frame (P2.4): a corner hint says how many cards came and goes to them on request.
+          if (!focuses) this.showChatAddedHint(run.created);
+          arranged = true;
+        });
       }
       // A card that grew (a summary, a longer title) can now cover the one below it: lay out again, only when that happened.
       if (!scope && resized.size && !arranged && !noNewMap && same() && this.map) {
@@ -30568,21 +30563,12 @@ export class VisualAgentMapView extends ItemView {
           cardsOverlapAny(this.map.nodes, resized, this.cardHeightOf, this.cardWidthOf) ||
           this.ringTidyNeeded(resized)
         ) {
-          try {
-            if (stage) stage.on = true;
-            await queued(() =>
-              this.history.ownWrites(async () => {
-                if (!same() || !this.map) return;
-                await this.mapChange(map => {
-                  this.tidyAfterResize(map, resized);
-                }, false);
-              })
-            );
-          } catch {
-            // The writes are done already; only the tidy-up failed, and the user can lay the map out by hand.
-          } finally {
-            if (stage) stage.on = false;
-          }
+          await tidy(async () => {
+            if (!same() || !this.map) return;
+            await this.mapChange(map => {
+              this.tidyAfterResize(map, resized);
+            }, false);
+          });
         }
       }
       if (arranged) lines.push({ status: "done", text: t("ui.map_chat_auto_layout_added") });
@@ -30604,60 +30590,43 @@ export class VisualAgentMapView extends ItemView {
           ? run.created.slice(laidOutCount)
           : [];
       if ((rough.length || ringed) && !this.closed && this.path === anchor.path && this.map?.id === anchor.id) {
-        try {
-          if (stage) stage.on = true;
-          await queued(() =>
-            this.history.ownWrites(async () => {
-              if (this.closed || this.path !== anchor.path || this.map?.id !== anchor.id) return;
-              this.flushChatRender();
-              await this.mapChange(map => {
-                // The ring first: every other new card is then placed beside it.
-                if (ringed) {
-                  // A picture whose ring existed before the reply keeps its cards (some may have been dragged): only the new
-                  // members are placed, one by one. A picture getting its first ring is solved whole.
-                  const fresh = new Set<string>();
-                  for (const imageId of ringed) {
-                    const added = run.ringAdded?.get(imageId);
-                    if (added?.hadRing) {
-                      const pending = new Set(added.topicIds);
-                      for (const topicId of added.topicIds) {
-                        pending.delete(topicId);
-                        this.placeRingMember(map, imageId, topicId, new Set(pending));
-                      }
-                    } else fresh.add(imageId);
+        await tidy(async () => {
+          if (this.closed || this.path !== anchor.path || this.map?.id !== anchor.id) return;
+          this.flushChatRender();
+          await this.mapChange(map => {
+            // The ring first: every other new card is then placed beside it.
+            if (ringed) {
+              // A picture whose ring existed before the reply keeps its cards (some may have been dragged): only the new
+              // members are placed, one by one. A picture getting its first ring is solved whole.
+              const fresh = new Set<string>();
+              for (const imageId of ringed) {
+                const added = run.ringAdded?.get(imageId);
+                if (added?.hadRing) {
+                  const pending = new Set(added.topicIds);
+                  for (const topicId of added.topicIds) {
+                    pending.delete(topicId);
+                    this.placeRingMember(map, imageId, topicId, new Set(pending));
                   }
-                  if (fresh.size) this.solveRingsIn(map, { imageIds: fresh, enlarge: true });
-                }
-                if (rough.length) map.nodes = this.placeChatCards(map.nodes, new Set(rough), map.canvasItems ?? []);
-              }, false);
-              if (ringed && !stopped && this.map && !result.actions.some(action => action.kind === "focus_topic")) {
-                const rings = new Set(ringed);
-                const members = new Set(
-                  ringMembers(this.map.canvasItems ?? [], this.map.nodes)
-                    .filter(member => rings.has(member.imageId))
-                    .map(member => member.topicId)
-                );
-                // The whole ring: its cards and what grew from them.
-                for (let grew = true; grew;) {
-                  grew = false;
-                  for (const node of this.map.nodes)
-                    if (node.parentId && members.has(node.parentId) && !members.has(node.id)) {
-                      members.add(node.id);
-                      grew = true;
-                    }
-                }
-                this.fitCards(members);
+                } else fresh.add(imageId);
               }
-              // The view keeps its frame here too; the corner hint points to the batch.
-              if (local && !stopped && !ringed && !result.actions.some(action => action.kind === "focus_topic"))
-                this.showChatAddedHint(run.created);
-            })
-          );
-        } catch {
-          // The cards are written already; only the tidy-up failed, and the user can lay the map out by hand.
-        } finally {
-          if (stage) stage.on = false;
-        }
+              if (fresh.size) this.solveRingsIn(map, { imageIds: fresh, enlarge: true });
+            }
+            if (rough.length) map.nodes = this.placeChatCards(map.nodes, new Set(rough), map.canvasItems ?? []);
+          }, false);
+          if (ringed && !stopped && this.map && !focuses) {
+            // The whole ring: its cards and what grew from them.
+            this.fitCards(
+              subtreeIds(
+                this.map.nodes,
+                ringMembers(this.map.canvasItems ?? [], this.map.nodes)
+                  .filter(member => ringed.has(member.imageId))
+                  .map(member => member.topicId)
+              )
+            );
+          }
+          // The view keeps its frame here too; the corner hint points to the batch.
+          if (local && !stopped && !ringed && !focuses) this.showChatAddedHint(run.created);
+        });
       }
       await settleStaged();
     } finally {
@@ -30856,18 +30825,7 @@ export class VisualAgentMapView extends ItemView {
     fresh: Set<string>,
     items: CanvasItem[] = this.map?.canvasItems ?? []
   ): MapNode[] {
-    const subtree = (rootId: string): Set<string> => {
-      const ids = new Set([rootId]);
-      for (let grew = true; grew;) {
-        grew = false;
-        for (const node of nodes)
-          if (fresh.has(node.id) && node.parentId && ids.has(node.parentId) && !ids.has(node.id)) {
-            ids.add(node.id);
-            grew = true;
-          }
-      }
-      return ids;
-    };
+    const subtree = (rootId: string): Set<string> => subtreeIds(nodes, [rootId], id => fresh.has(id));
     let placed = nodes;
     const ringIds = ringMemberIds(nodes, items);
     // A picture's root stays on its picture.

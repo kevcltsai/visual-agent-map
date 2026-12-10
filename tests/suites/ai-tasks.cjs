@@ -1175,3 +1175,14 @@ test('live sources: completed web events of the running attempt reach observer.o
     ['source', { kind: 'search', query: 'synthetic query' }], ['source', { kind: 'page', url: 'https://example.org/page' }]
   ]);
 });
+
+test('subtreeIds: the roots and everything below them, limited by within, and a cycle cannot loop', () => {
+  const { subtreeIds } = load('core/subtree-ids.ts');
+  const nodes = [{ id: 'a', parentId: null }, { id: 'b', parentId: 'a' }, { id: 'c', parentId: 'b' }, { id: 'd', parentId: 'a' }, { id: 'e', parentId: null }];
+  assert.deepEqual([...subtreeIds(nodes, ['a'])].sort(), ['a', 'b', 'c', 'd']);
+  assert.deepEqual([...subtreeIds(nodes, ['b', 'e'])].sort(), ['b', 'c', 'e']);
+  assert.deepEqual([...subtreeIds(nodes, ['a'], id => id !== 'b')].sort(), ['a', 'd'], 'a rejected child takes its own children out with it');
+  assert.deepEqual([...subtreeIds(nodes, ['gone'])], ['gone'], 'a root not on the map is still in the set');
+  const cycle = [{ id: 'x', parentId: 'y' }, { id: 'y', parentId: 'x' }];
+  assert.deepEqual([...subtreeIds(cycle, ['x'])].sort(), ['x', 'y']);
+});

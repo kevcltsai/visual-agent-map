@@ -1,3 +1,4 @@
+import { subtreeIds } from "./subtree-ids";
 import type { MapNode } from "../map-graph";
 import type { TopicRelation } from "../map-model";
 
@@ -59,15 +60,7 @@ export function aiLockBlock(
       continue;
     }
     // remove: the whole subtree leaves the map with it.
-    const subtree = new Set([id]);
-    for (let grew = true; grew;) {
-      grew = false;
-      for (const node of nodes)
-        if (node.parentId && subtree.has(node.parentId) && !subtree.has(node.id)) {
-          subtree.add(node.id);
-          grew = true;
-        }
-    }
+    const subtree = subtreeIds(nodes, [id]);
     for (const member of subtree) if (member !== id && isAiLocked(notes, member)) return "lockedDescendant";
     for (const relation of map?.topicRelations ?? []) {
       const other = subtree.has(relation.from) ? relation.to : subtree.has(relation.to) ? relation.from : null;

@@ -103,7 +103,7 @@ const OVERSIZED = new Map([
   ['experiences/visual-map/argument-run.ts', 1864],
   ['experiences/visual-map/book-pipeline-ui.ts', 1692],
   ['core/book-pipeline/note-sections.ts', 1563],
-  ['core/book-pipeline/machine.ts', 1557],
+  ['core/book-pipeline/machine.ts', 1546],
   ['experiences/sharing/ebook/main.ts', 1516]
 ]);
 const sizedSources = () => repoFiles(root, { skipDirectories: ['node_modules', '.git'] }).filter(file => file.endsWith('.ts') && !file.endsWith('.d.ts') && !/\.generated\./.test(file) && !/^(tests|i18n)\//.test(file));

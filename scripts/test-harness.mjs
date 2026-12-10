@@ -474,6 +474,8 @@ export function prepareSessionCandidate({
   if (!green && canReuse && JSON.stringify(beforeBuild) !== JSON.stringify(built)) green = findProof();
   const testEnv = { ...env };
   for (const key of ["VAM_AFFECTED_TESTS", "VAM_ISOLATED_SUITES", "VAM_ISOLATED_TEST_LAYER", "VAM_CI_SHARD", "VAM_CI_REPORT_DIR"]) delete testEnv[key];
+  // The candidate has just been built or matched to a green proof; both test layers reuse its bytes.
+  testEnv.VAM_BUNDLE_BUILT = "1";
   testEnv.VAM_LOCAL_FULL_TEST = "1"; // backend verification before acceptance is a required step, not a habit run (heavy-lock.mjs localFullRunRefusal)
   let verification;
   if (green) {

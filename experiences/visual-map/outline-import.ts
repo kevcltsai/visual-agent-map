@@ -1,373 +1,14 @@
-import { sanitizeModelTitle, titleProblem } from "../../core/title-safety";
 import type { MapDocument, MapNode } from "../../map-model";
 import type { Repository } from "../../repository";
-import { isPlaceholder } from "../../core/note-placeholder";
-import { safeName } from "../../core/repository-names";
 import { arrangeMap } from "../../map-layout";
 import { canonicalDetail } from "../../ai/result-utils";
 import { standardTemplate, type DetailTemplate } from "../../ai/detail-templates";
 import { noteLanguageOf, translate, translateNote, type ContentLanguage } from "../../i18n";
 
-export const OUTLINE_NODE_LIMIT = 100;
-export const OUTLINE_TITLE_LIMIT = 200;
+import { cleanOutlineSummary, type OutlineNode, type OutlineSource } from "./outline-parser";
+import { errorMessage } from "../../core/error-message";
 
-export interface OutlineNode {
-  index: number;
-  title: string;
-  level: number;
-  parent: number | null;
-  line: number;
-  /** Note text that came with the node (an OPML / FreeMind file); becomes the topic's Detail. */
-  body?: string;
-  /** One-sentence summary written by the AI for this heading; becomes the new card's summary. Absent: the card keeps the placeholder. */
-  summary?: string;
-}
-/** Where an outline came from: a vault note (shown as a link), a file by name (plain text only), or nothing. */
-export type OutlineSource = string | { file: string } | null;
-export type OutlineIssueKey =
-  | "ui.outline_error_no_headings"
-  | "ui.outline_error_empty_title"
-  | "ui.outline_error_multiple_roots"
-  | "ui.outline_error_too_many_nodes"
-  | "ui.outline_error_title_too_long"
-  | "ui.outline_error_title_fence"
-  | "ui.outline_error_title_brackets"
-  | "ui.outline_error_vam_note"
-  | "ui.outline_warning_skipped_level"
-  | "ui.outline_warning_duplicate_title"
-  | "ui.outline_warning_filename_collision"
-  | "ui.outline_warning_ignored_lines";
-export interface OutlineIssue {
-  line: number;
-  key: OutlineIssueKey;
-  values: (string | number)[];
-}
-export interface OutlineParse {
-  nodes: OutlineNode[];
-  errors: OutlineIssue[];
-  warnings: OutlineIssue[];
-  totalLines: number;
-  headingLines: number;
-  ignoredLines: number;
-  blankLines: number;
-  skippedLines: number;
-}
-
-const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?[ \t]*$/;
-const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})(.*)$/;
-const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
-const MARKDOWN_FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*(markdown|md)?[ \t]*$/i;
-
-/** Heading text as plain text: Markdown emphasis, code and link syntax removed, escapes resolved. */
-export function outlineTitle(raw: string): string {
-  // The sentinel is a private-use character absent from the input, so restoring can only match our own markers.
-  let code = 0xe000;
-  while (raw.includes(String.fromCharCode(code))) code++;
-  const mark = String.fromCharCode(code);
-  const kept: string[] = [];
-  // One left-to-right pass: backslash escapes and code spans are literal text that no later rule may touch.
-  // A code span is a backtick run closed by a run of the same length (CommonMark), so an unmatched run such as a```b stays text.
-  const protectedText = raw.replace(
-    /\\([!-/:-@[-`{-~])|(?<!`)(`+)(?!`)([\s\S]*?[^`])\2(?!`)/g,
-    (_match, character: string | undefined, _ticks: string | undefined, content: string | undefined) => {
-      kept.push(character ?? content ?? "");
-      return `${mark}${kept.length - 1}${mark}`;
-    }
-  );
-  const plain = protectedText
-    .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, "$2")
-    .replace(/\[\[([^\]]+)\]\]/g, "$1")
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g, "$1")
-    .replace(/(^|[^\p{L}\p{N}_])__(?=\S)(.+?)(?<=\S)__(?![\p{L}\p{N}_])/gu, "$1$2")
-    .replace(/\*(?=\S)(.+?)(?<=\S)\*/g, "$1")
-    .replace(/(^|[^\p{L}\p{N}_])_(?=\S)(.+?)(?<=\S)_(?![\p{L}\p{N}_])/gu, "$1$2");
-  return plain.replace(new RegExp(`${mark}(\\d+)${mark}`, "g"), (_match, index: string) => kept[Number(index)]).trim();
-}
-
-/**
- * Unwraps an outline the AI returned inside a single fence holding headings. Only a fence labelled markdown / md,
- * or a bare fence that is the first non-blank line, qualifies; any other fenced block stays code.
- */
-function unwrapFencedOutline(lines: string[]): string[] {
-  const firstContent = lines.findIndex(line => line.trim() !== "");
-  let index = 0;
-  while (index < lines.length) {
-    const open = FENCE_OPEN.exec(lines[index]);
-    if (!open || (open[1][0] === "`" && open[2].includes("`"))) {
-      index++;
-      continue;
-    }
-    const marker = open[1];
-    const labelled = MARKDOWN_FENCE.exec(lines[index]);
-    const qualifies = !!labelled && (!!labelled[2] || index === firstContent);
-    let close = -1;
-    for (let next = index + 1; next < lines.length; next++) {
-      const candidate = FENCE_CLOSE.exec(lines[next]);
-      if (candidate && candidate[1][0] === marker[0] && candidate[1].length >= marker.length) {
-        close = next;
-        break;
-      }
-    }
-    if (close < 0) return lines;
-    if (!qualifies) {
-      index = close + 1;
-      continue;
-    }
-    const inner = lines.slice(index + 1, close);
-    // A bare fence has no label vouching for it, so it must hold nothing but headings (a bash block does not).
-    if (!labelled[2] && inner.some(line => line.trim() !== "" && !HEADING.test(line))) return lines;
-    const outside = [...lines.slice(0, index), ...lines.slice(close + 1)];
-    if (!inner.some(line => HEADING.test(line)) || outside.some(line => HEADING.test(line))) return lines;
-    // Keep line numbers stable: the fence lines become blank.
-    return lines.map((line, position) => (position === index || position === close ? "" : line));
-  }
-  return lines;
-}
-
-/**
- * Cleans the headings of an AI-written outline draft before it is put in the outline box, where the user sees and can
- * edit it. Only headings whose title would break a note change; everything else is kept exactly.
- */
-export function sanitizeOutlineDraft(markdown: string): string {
-  return markdown
-    .split("\n")
-    .map(line => {
-      const heading = HEADING.exec(line);
-      if (!heading) return line;
-      const title = outlineTitle((heading[2] ?? "").replace(/(^|[ \t]+)#+[ \t]*$/, ""));
-      let safe = sanitizeModelTitle(title);
-      if (safe === title) return line;
-      // The box is parsed again, which resolves escapes once more (`\\!\\[x]` is `\!\[x]`, then `![x]`): a rewritten title must read
-      // back as itself, so it is cleaned again until it does (each round drops a backslash, so this ends).
-      for (let round = 0; round <= title.length && outlineTitle(safe) !== safe; round++)
-        safe = sanitizeModelTitle(outlineTitle(safe));
-      return `${heading[1]} ${safe}`;
-    })
-    .join("\n");
-}
-
-export function parseOutline(input: string): OutlineParse {
-  const lines = unwrapFencedOutline(
-    (input.charCodeAt(0) === 0xfeff ? input.slice(1) : input).replace(/\r\n?/g, "\n").split("\n")
-  );
-  const nodes: OutlineNode[] = [];
-  const errors: OutlineIssue[] = [];
-  const warnings: OutlineIssue[] = [];
-  let headingLines = 0,
-    ignoredLines = 0,
-    blankLines = 0,
-    skippedLines = 0;
-  let fence: string | null = null;
-  let block: "html" | "obsidian" | "math" | null = null;
-  let start = 0;
-  let vamNote = false;
-  if (lines[0]?.trim() === "---") {
-    const end = lines.findIndex((line, index) => index > 0 && line.trim() === "---");
-    if (end > 0) {
-      start = end + 1;
-      skippedLines += start;
-      vamNote = lines
-        .slice(1, end)
-        .some(line =>
-          /(?:^|[\s{,])["']?(?:visual-agent-map|agent-map-node|ai-card|living-node-[\w-]+)["']?[ \t]*:/.test(line)
-        );
-    }
-  }
-  const stack: OutlineNode[] = [];
-  const seenTitles = new Map<string, number>();
-  const seenFiles = new Map<string, string>();
-  let rootLevel = 0;
-  for (let index = start; index < lines.length; index++) {
-    const line = lines[index];
-    const lineNumber = index + 1;
-    if (line.includes("<!-- visual-agent-map:") || /<!--\s*vam-living-node:/i.test(line)) vamNote = true;
-    if (fence) {
-      skippedLines++;
-      const close = FENCE_CLOSE.exec(line);
-      if (close && close[1][0] === fence[0] && close[1].length >= fence.length) fence = null;
-      continue;
-    }
-    if (block) {
-      skippedLines++;
-      const end = block === "html" ? "-->" : block === "obsidian" ? "%%" : "$$";
-      if (line.includes(end)) block = null;
-      continue;
-    }
-    const open = FENCE_OPEN.exec(line);
-    if (open && !(open[1][0] === "`" && open[2].includes("`"))) {
-      skippedLines++;
-      fence = open[1];
-      continue;
-    }
-    const trimmed = line.trim();
-    if (trimmed.startsWith("<!--")) {
-      skippedLines++;
-      if (!trimmed.includes("-->", 4)) block = "html";
-      continue;
-    }
-    if (trimmed.startsWith("%%")) {
-      skippedLines++;
-      if (!trimmed.slice(2).includes("%%")) block = "obsidian";
-      continue;
-    }
-    if (trimmed.startsWith("$$")) {
-      skippedLines++;
-      if (!trimmed.slice(2).includes("$$")) block = "math";
-      continue;
-    }
-    if (!trimmed) {
-      blankLines++;
-      continue;
-    }
-    const heading = HEADING.exec(line);
-    if (!heading) {
-      ignoredLines++;
-      continue;
-    }
-    headingLines++;
-    const level = heading[1].length;
-    const text = heading[2] ?? "";
-    const raw = text.replace(/(^|[ \t]+)#+[ \t]*$/, "");
-    const title = outlineTitle(raw);
-    if (!title) {
-      errors.push({ line: lineNumber, key: "ui.outline_error_empty_title", values: [lineNumber] });
-      continue;
-    }
-    if ([...title].length > OUTLINE_TITLE_LIMIT)
-      errors.push({
-        line: lineNumber,
-        key: "ui.outline_error_title_too_long",
-        values: [lineNumber, OUTLINE_TITLE_LIMIT]
-      });
-    // The user's text is never rewritten: a title that would break the note is refused with the reason (D-2026-10-95).
-    const problem = titleProblem(title);
-    if (problem) errors.push({ line: lineNumber, key: `ui.outline_error_title_${problem}`, values: [lineNumber] });
-    if (!nodes.length) rootLevel = level;
-    else if (level <= rootLevel) {
-      errors.push({ line: lineNumber, key: "ui.outline_error_multiple_roots", values: [lineNumber] });
-      continue;
-    }
-    while (stack.length && stack[stack.length - 1].level >= level) stack.pop();
-    const parent = stack[stack.length - 1] ?? null;
-    if (parent && level > parent.level + 1)
-      warnings.push({ line: lineNumber, key: "ui.outline_warning_skipped_level", values: [lineNumber] });
-    const node: OutlineNode = {
-      index: nodes.length,
-      title,
-      level,
-      parent: parent ? parent.index : null,
-      line: lineNumber
-    };
-    nodes.push(node);
-    stack.push(node);
-    if (seenTitles.has(title))
-      warnings.push({ line: lineNumber, key: "ui.outline_warning_duplicate_title", values: [lineNumber, title] });
-    else {
-      seenTitles.set(title, lineNumber);
-      const file = safeName(title).toLocaleLowerCase();
-      const other = seenFiles.get(file);
-      if (other !== undefined && other !== title)
-        warnings.push({ line: lineNumber, key: "ui.outline_warning_filename_collision", values: [lineNumber, title] });
-      else seenFiles.set(file, title);
-    }
-  }
-  if (vamNote) errors.unshift({ line: 1, key: "ui.outline_error_vam_note", values: [] });
-  if (!nodes.length && !errors.length) errors.push({ line: 0, key: "ui.outline_error_no_headings", values: [] });
-  if (nodes.length > OUTLINE_NODE_LIMIT)
-    errors.push({ line: 0, key: "ui.outline_error_too_many_nodes", values: [nodes.length, OUTLINE_NODE_LIMIT] });
-  if (ignoredLines) warnings.push({ line: 0, key: "ui.outline_warning_ignored_lines", values: [ignoredLines] });
-  return {
-    nodes,
-    errors,
-    warnings,
-    totalLines: lines.length,
-    headingLines,
-    ignoredLines,
-    blankLines,
-    skippedLines
-  };
-}
-
-/** A summary as it may be written to a note: one line, no fence, no wikilink brackets; empty when nothing usable is left. */
-export function cleanOutlineSummary(summary: string | undefined): string {
-  if (!summary) return "";
-  const text = sanitizeModelTitle(summary.replace(/\s+/g, " ").trim());
-  return isPlaceholder(text) ? "" : text.trim();
-}
-
-/** The title path of each node (its ancestors' titles, then its own) as a key; `null` for a dropped single root. */
-function outlinePathKeys(nodes: OutlineNode[], dropSingleRoot: boolean): (string | null)[] {
-  const drop = dropSingleRoot && nodes.filter(node => node.parent === null).length === 1;
-  const paths: string[][] = [];
-  return nodes.map(node => {
-    const parent = node.parent === null ? undefined : paths[node.parent];
-    if (node.parent !== null && !parent) return null;
-    paths[node.index] = [...(parent ?? []), node.title];
-    if (drop && node.parent === null) {
-      paths[node.index] = [];
-      return null;
-    }
-    return JSON.stringify(paths[node.index]);
-  });
-}
-/** Summaries by heading path (a list per path, for same-title siblings) and by title (`t:` keys, for renamed ancestors). */
-export type OutlineSummaryBank = Map<string, string[]>;
-const TITLE_KEY = "t:";
-const PATH_KEY = "p:";
-/**
- * The AI's summaries by title path, so they can find their headings again after the outline went through a text box or a
- * review list that only keeps titles. A path that no longer matches (an ancestor was renamed) falls back to the title,
- * only when that title is unique in the generated outline. `dropSingleRoot`: the outline's own root is not created
- * (quick explore), so paths start below it.
- */
-export function outlineSummaryBank(nodes: OutlineNode[], dropSingleRoot = false): OutlineSummaryBank {
-  const bank: OutlineSummaryBank = new Map();
-  const add = (key: string, summary: string) => bank.set(key, [...(bank.get(key) ?? []), summary]);
-  const keys = outlinePathKeys(nodes, dropSingleRoot);
-  nodes.forEach((node, index) => {
-    const key = keys[index];
-    if (key === null || !node.summary) return;
-    add(PATH_KEY + key, node.summary);
-    add(TITLE_KEY + node.title, node.summary);
-  });
-  return bank;
-}
-/**
- * The nodes with the banked summary of their title path (same-path siblings take theirs in order); when the path has
- * none, the summary of the same title if that title is unique in the generated outline. A heading the user typed or
- * renamed has none and stays empty.
- */
-export function applyOutlineSummaries(nodes: OutlineNode[], bank: ReadonlyMap<string, string[]>): OutlineNode[] {
-  if (!bank.size) return nodes;
-  const keys = outlinePathKeys(nodes, false);
-  const taken = new Map<string, number>();
-  const titlesUsed = new Set<string>();
-  const summaries = nodes.map(node => node.summary);
-  // Paths first, across the whole outline: a heading still at its own path keeps its summary wherever a copy of its title sits.
-  nodes.forEach((node, index) => {
-    const key = keys[index];
-    if (summaries[index] || key === null) return;
-    const list = bank.get(PATH_KEY + key);
-    if (!list) return;
-    const at = taken.get(key) ?? 0;
-    taken.set(key, at + 1);
-    summaries[index] = list[at];
-    if (list[at]) titlesUsed.add(node.title);
-  });
-  nodes.forEach((node, index) => {
-    const key = keys[index];
-    if (summaries[index] || key === null || bank.has(PATH_KEY + key) || titlesUsed.has(node.title)) return;
-    const byTitle = bank.get(TITLE_KEY + node.title);
-    if (byTitle?.length !== 1) return;
-    summaries[index] = byTitle[0];
-    titlesUsed.add(node.title);
-  });
-  return nodes.map((node, index) => {
-    const summary = summaries[index];
-    return summary ? { ...node, summary } : node;
-  });
-}
+export * from "./outline-parser";
 
 export interface OutlineCreateResult {
   mapPath: string;
@@ -375,11 +16,6 @@ export interface OutlineCreateResult {
   created: number;
   total: number;
   failure?: string;
-}
-
-function errorText(error: unknown): string {
-  const message = (error as { message?: unknown } | null)?.message;
-  return typeof message === "string" ? message : String(error);
 }
 
 function localDate(now: Date): string {
@@ -451,7 +87,7 @@ async function createOutlineNotes(
       const summary = cleanOutlineSummary(node.summary);
       if (summary) await repository.updateNote(note.path, { summary });
     } catch (error) {
-      return { created, failure: errorText(error) };
+      return { created, failure: errorMessage(error) };
     }
   }
   return { created };
@@ -476,7 +112,7 @@ export async function createOutlineMap(
     map = await repository.readMap(mapPath);
   } catch (error) {
     // The map folder exists already; callers must not offer a retry that would create a second map.
-    throw Object.assign(new Error(errorText(error)), { mapCreated: true });
+    throw Object.assign(new Error(errorMessage(error)), { mapCreated: true });
   }
   const snapshot = JSON.stringify({ ...map, viewport: null });
   const rootDetail = outlineRootDetail(language, detailTemplate, source, now);
@@ -500,7 +136,7 @@ export async function createOutlineMap(
       preserveViewport: true
     });
   } catch (error) {
-    const message = errorText(error);
+    const message = errorMessage(error);
     // The map folder and notes exist now; callers must not offer a retry that would create a second map.
     throw Object.assign(
       new Error(

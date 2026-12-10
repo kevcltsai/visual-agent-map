@@ -6,7 +6,7 @@ import {
   type OutlineIssue,
   type OutlineNode,
   type OutlineSource
-} from "./outline-import";
+} from "./outline-parser";
 import type { TaskOptions } from "./modals";
 import { modelField, styleChoiceField, type FieldLinks, type ModelChoices } from "./research-fields";
 import { actionStatus, armDiscard, modalActions } from "../../ui/modals/action-bar";

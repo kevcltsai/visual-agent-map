@@ -1,5 +1,5 @@
 import { titleProblem } from "../../core/title-safety";
-import { OUTLINE_TITLE_LIMIT, type OutlineNode } from "./outline-import";
+import { OUTLINE_TITLE_LIMIT, type OutlineNode } from "./outline-parser";
 
 /**
  * Pure conversion between a map and two outline interchange formats: OPML 2.0 and FreeMind 1.0.1 (.mm). A file is

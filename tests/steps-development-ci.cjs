@@ -99,3 +99,30 @@ test('new development stage timings use existing event summaries and preserve as
   const failure = new Error('reload failed');
   await assert.rejects(timedAsync('session-reload', async () => { throw failure; }), error => error === failure);
 });
+
+
+test('affected test layers build once and reject failures or bundle drift', async () => {
+  const { runTestLayers } = await import(pathToFileURL(path.join(root, 'scripts/build-bundle.mjs')).href);
+  for (const [mode, expected, scripts] of [
+    ['ok', 0, ['test:unit', 'test:integration']],
+    ['unit-failure', 7, ['test:unit']],
+    ['integration-failure', 8, ['test:unit', 'test:integration']]
+  ]) {
+    const env = { VAM_AFFECTED_TESTS: 'tests/suites/example.cjs' };
+    const calls = [];
+    let builds = 0;
+    const result = runTestLayers(env, {
+      build(actual) { builds++; assert.equal(actual, env); actual.VAM_BUNDLE_BUILT = '1'; },
+      spawn(command, args, options) {
+        assert.equal(command, 'npm'); assert.equal(options.env.VAM_BUNDLE_BUILT, '1');
+        assert.equal(options.env.VAM_AFFECTED_TESTS, env.VAM_AFFECTED_TESTS);
+        calls.push(args[1]);
+        return { status: mode === 'unit-failure' && args[1] === 'test:unit' ? 7 : mode === 'integration-failure' && args[1] === 'test:integration' ? 8 : 0 };
+      },
+      hashes: () => 'same'
+    });
+    assert.equal(result, expected); assert.equal(builds, 1); assert.deepEqual(calls, scripts);
+  }
+  let current = 'before';
+  assert.throws(() => runTestLayers({}, { build() {}, spawn() { current = 'after'; return { status: 0 }; }, hashes: () => current }), /changed generated bundles: test:unit/);
+});

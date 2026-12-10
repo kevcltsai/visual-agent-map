@@ -109,7 +109,7 @@ jobs:
           restore-keys: test-deps-
       - if: env.MODE == 'affected'
         run: |
-          npm run lint && npm run format:check && npm run check:i18n && npm run build && npm run test:affected \
+          npm run lint && npm run format:check && npm run check:i18n && npm run build && VAM_BUNDLE_BUILT=1 npm run test:affected \
             && git diff --exit-code -- main.js experiences/sharing/viewer-bundle.generated.ts && npm run check:artifacts
       - if: env.MODE == 'full'
         run: |

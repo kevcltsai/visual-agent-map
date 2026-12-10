@@ -3,12 +3,13 @@
 //   node scripts/test-affected.mjs --run [<base>]      runs the planned unit and integration tests (npm run test:affected)
 //   node scripts/test-affected.mjs --write-deps <dir>  merges the records tests/build.cjs wrote into <dir> (VAM_TEST_DEPS_DIR) with a static scan into test-deps.json
 // Every doubt is answered with the full suite: a missing or stale table, an unknown changed file, or any error here.
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { candidateEvidence } from "./candidate-id.mjs";
+import { runTestLayers } from "./build-bundle.mjs";
 import { recordDevEvent, telemetryFile, timedSync } from "./dev-metrics.mjs";
 
 const defaultRoot = fileURLToPath(new URL("..", import.meta.url));
@@ -468,10 +469,8 @@ async function main(argv) {
   const started = performance.now();
   let outcome = "error";
   try {
-    for (const script of ["test:unit", "test:integration"]) {
-      const run = spawnSync("npm", ["run", script], { cwd: root, stdio: "inherit", env });
-      if (run.status !== 0) { process.exitCode = run.status ?? 1; return; }
-    }
+    const status = runTestLayers(env);
+    if (status !== 0) { process.exitCode = status; return; }
     outcome = "ok";
   } finally {
     const after = before ? timedSync("candidate-evidence", () => candidateEvidence(root)) : null;

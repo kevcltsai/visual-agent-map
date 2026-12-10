@@ -1,7 +1,7 @@
 // Outline parsing and prompt policy; no View or plugin shell.
 const assert = require('node:assert/strict');
 const { test, load, plain, obsidian } = require('../support.cjs');
-const rawApi = load('experiences/visual-map/outline-import.ts', { obsidian });
+const rawApi = load('experiences/visual-map/outline-parser.ts');
 const api = { ...rawApi, parseOutline: input => plain(rawApi.parseOutline(input)) };
 const titles = parse => parse.nodes.map(node => `${'>'.repeat(node.level)}${node.title}@${node.parent ?? '-'}`);
 const keys = issues => issues.map(issue => `${issue.key}:${issue.line}`);

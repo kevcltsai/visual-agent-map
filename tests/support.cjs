@@ -38,7 +38,7 @@ function load(entry, overrides = {}, windowValues = {}, buildOptions = {}) {
   }
   return module.exports;
 }
-/** The shipped build: AIM was removed, so this is `load` (tests/suites/legacy-aim-map.cjs keeps its name for what it loads). */
+/** The shipped build: AIM was removed, so this is an alias for the ordinary loader. */
 const loadHidden = (entry, overrides = {}, windowValues = {}) => load(entry, overrides, windowValues);
 // Cache evaluated modules without attributing their entire dependency graph to
 // every test that imports this helper. Credit the actual consumer on each hit.

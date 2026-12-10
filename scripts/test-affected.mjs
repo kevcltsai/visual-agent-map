@@ -294,6 +294,24 @@ export function selectTests({ changed, deps, testFiles, shaIsAncestor = true, is
   return { mode: "files", files: selected, reasons: selected.flatMap(test => picked.get(test).map(reason => `${test}: ${reason}`)) };
 }
 
+/** Read-only measurement of single-file test selection on a recorded dependency table.
+ * This deliberately uses the production selector, including always-run and unknown-file fallbacks.
+ * It is a snapshot of this table, not evidence that another checkout can safely use it.
+ */
+export function auditDependencyScope(deps, sources) {
+  const testFiles = Object.keys(deps.tests);
+  return {
+    sha: deps.sha,
+    totalTests: testFiles.length,
+    alwaysRun: testFiles.filter(file => deps.tests[file].always).length,
+    rows: sources.map(file => {
+      const result = selectTests({ changed: [file], deps, testFiles });
+      const selected = result.mode === "full" ? testFiles.length : result.files.length;
+      return { file, mode: result.mode, selected, total: testFiles.length, ...(result.mode === "full" ? { reason: result.reasons[0] } : {}) };
+    })
+  };
+}
+
 // ---------- git ----------
 const git = (root, ...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024 });
 // --no-renames: a rename lists both the old and the new path, so the readers of the old path are not lost.
@@ -434,6 +452,12 @@ async function main(argv) {
     const deps = writeDeps(root, resolve(argv[1]), sha);
     const always = Object.entries(deps.tests).filter(([, entry]) => entry.always);
     process.stdout.write(`test-deps.json: ${Object.keys(deps.tests).length} test files at ${sha.slice(0, 9)}, ${always.length} always run\n`);
+    return;
+  }
+  if (argv.includes("--audit-deps")) {
+    const sources = args.length ? args : ["main.ts", "repository.ts", "experiences/visual-map/view.ts", "core/title-safety.ts", "ai/model-resolution.ts", "experiences/visual-map/outline-import.ts", "ai-exchange-log.ts", "log-manager.ts", "settings-from-saved.ts", "core/repository-settings.ts"];
+    const deps = parseDeps(readFileSync(depsPath(root), "utf8"));
+    process.stdout.write(JSON.stringify(auditDependencyScope(deps, sources), null, 2) + "\n");
     return;
   }
   // A fresh worktree has no ignored test-deps.json. Fetch the same CI table the harness used to fetch,

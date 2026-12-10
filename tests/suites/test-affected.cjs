@@ -296,3 +296,40 @@ test('a fall back to the full suite is logged by kind, never as free text', asyn
   assert.equal(fullReasonKind('no changed files'), 'no-changes');
   assert.equal(fullReasonKind('anything else'), 'other');
 });
+
+
+test('dependency ownership: a direct test process credits nested helper work only to its test file', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vam-deps-owner-'));
+  const helper = `support-deps-owner-${process.pid}.cjs`;
+  const owner = `deps-owner-${process.pid}.cjs`;
+  try {
+    fs.writeFileSync(path.join(root, 'tests', helper), "const { buildSync } = require('./build.cjs'); module.exports = () => buildSync({ entryPoints: ['map-model.ts'], external: ['obsidian'] });");
+    fs.writeFileSync(path.join(root, 'tests', owner), `require('./${helper}')();`);
+    const result = spawnSync(process.execPath, [path.join(root, 'tests', owner)], { cwd: root, env: { ...process.env, VAM_TEST_DEPS_DIR: dir }, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    const [record] = fs.readdirSync(dir).map(name => JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')));
+    assert.deepEqual(Object.keys(record.callers), [`tests/${owner}`]);
+    assert.deepEqual(record.callers[`tests/${owner}`], record.bundles['map-model.ts']);
+  } finally {
+    for (const file of [helper, owner]) fs.rmSync(path.join(root, 'tests', file), { force: true });
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('shared test loader does not declare unrelated shell or legacy-suite dependencies in its static scan', async () => {
+  const { scanTestFile } = await affected();
+  const loader = scanTestFile(root, 'tests/build.cjs');
+  const support = scanTestFile(root, 'tests/support.cjs');
+  assert.ok(!loader.sources.includes('main.ts'));
+  assert.ok(!support.sources.includes('tests/suites/legacy-aim-map.cjs'));
+});
+
+test('dependency audit reports actual selection, including always-run and full-suite fallback', async () => {
+  const { auditDependencyScope } = await affected();
+  const deps = await table();
+  const report = auditDependencyScope(deps, ['map-model.ts', 'unknown.ts']);
+  assert.equal(report.sha, deps.sha);
+  assert.equal(report.totalTests, 3);
+  assert.equal(report.alwaysRun, 1);
+  assert.deepEqual(report.rows.map(({ mode, selected }) => [mode, selected]), [['files', 2], ['full', 3]]);
+});

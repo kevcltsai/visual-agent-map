@@ -1,9 +1,9 @@
 // The one esbuild configuration every test uses to bundle product TypeScript into a CommonJS string.
 // Prompt templates are Markdown imports, so the `.md` text loader is always on (matching esbuild.config.mjs).
-// Bundles are cached per process by their options: suites load the same entry (main.ts alone ~185 times) and
+// Bundles are cached per process by their options: suites load the same plugin entry hundreds of times and
 // re-bundling each call dominated test CPU. Callers only read the result, and every load still evaluates the code
 // in a fresh vm context, so module state stays isolated. Set VAM_TEST_BUILD_CACHE=0 to bundle on every call.
-// Dependency recording (scripts/test-affected.mjs): with VAM_TEST_DEPS_DIR set, every call, cache hits included, notes which source
+// Dependency recording: with VAM_TEST_DEPS_DIR set, every call, cache hits included, notes which source
 // files the bundle holds and which test files are on the call stack; the process writes that map to the directory when it exits.
 const esbuild = require('esbuild');
 const fs = require('node:fs');
@@ -42,6 +42,12 @@ function callerFiles() {
   const testsDir = path.join(repoRoot, 'tests') + path.sep;
   const files = new Set();
   const entry = process.argv[1] && path.resolve(process.argv[1]);
+  // Node's per-file test process owns every bundle it executes, including nested helper callbacks.
+  // Do not broadcast those dependencies to every consumer of a shared helper. The multi-suite runner
+  // has no single owner, so it retains the conservative stack-based attribution below.
+  if (entry?.startsWith(testsDir) && !isHelper(entry) && !['run.cjs', 'build.cjs'].includes(path.basename(entry)) && /\.(?:cjs|mjs)$/.test(entry)) {
+    return [path.relative(repoRoot, entry).split(path.sep).join('/')];
+  }
   if (entry) files.add(entry);
   let helperFrame = null;
   for (const frame of frames) {

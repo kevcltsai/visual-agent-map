@@ -30134,7 +30134,6 @@ export class VisualAgentMapView extends ItemView {
   private abortChatImageSearches(): void {
     this.chatImageFinder.stopAll();
   }
-  /** Titles the reply gave to the cards it creates, by `new:<ref>` id, so a later action can name them before they exist. */
   /** What a chat action's label reads from the open map (see chat-action-label.ts). */
   private get chatLabelMap(): ChatLabelMap {
     return {

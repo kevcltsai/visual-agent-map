@@ -3,7 +3,7 @@ import type { AiCalls } from "../../ai-calls";
 import { chapterLength, type LengthUnit } from "../../book-pipeline/settings";
 import { noteNumbers, numberTokens, linksOf } from "../../evidence-tokens";
 import { neutralizeAiMarkdown } from "../../../ai/markdown-neutralize";
-import { stepEffort } from "../../provider-step-runner";
+import { textOnlyCall } from "./run";
 import { prepareStep, renderTemplate, type StepDefinition } from "../../step-runner";
 import type { FigureCode } from "../../book-pipeline/figure-spec";
 import { parseFigure } from "../../book-pipeline/figure-spec";
@@ -564,19 +564,13 @@ export function runComposeFigures(
   const prepared = prepareStep(composeFiguresStep, request);
   return aiCalls.run(
     prepared,
-    {
-      model: request.model,
-      effort: stepEffort("low"),
+    textOnlyCall(request, run, {
       topic: "Book pipeline figure composition",
       taskName: "book-pipeline-compose-figures",
-      signal: run.signal,
-      localCodex: true,
-      noContentLog: true,
       failMessage: () => "failed",
-      usage: { action: "other", mapPath: request.usageMapPath },
-      ...(run.admission ? { admission: run.admission } : {}),
-      task: { textOnly: true, searchBudget: 0, timeoutMs: 3 * 60 * 1000 }
-    },
+      reasoning: "low",
+      task: { timeoutMs: 3 * 60 * 1000 }
+    }),
     raw => prepared.parse(raw)
   );
 }

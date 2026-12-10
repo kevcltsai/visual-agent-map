@@ -2,7 +2,7 @@ import type { AdmissionContext } from "../../admission";
 import type { AiCalls } from "../../ai-calls";
 import { neutralizeUnsafeMermaid } from "../../../ai/mermaid-safety";
 import { MAX_IMAGE_SLOTS } from "../../book-pipeline/image-slots";
-import { stepEffort } from "../../provider-step-runner";
+import { textOnlyCall } from "./run";
 import { prepareStep, renderTemplate, type StepDefinition } from "../../step-runner";
 import { checkFigure, parseFigure, type FigureCode } from "../../book-pipeline/figure-spec";
 import { noteNumbers, numberTokens } from "../../evidence-tokens";
@@ -189,19 +189,13 @@ export function runDrawDiagrams(
   const prepared = prepareStep(step, request);
   return aiCalls.run(
     prepared,
-    {
-      model: request.model,
-      effort: stepEffort("low"),
+    textOnlyCall(request, run, {
       topic: "Book pipeline diagrams",
       taskName: "book-pipeline-diagrams",
-      signal: run.signal,
-      localCodex: true,
-      noContentLog: true,
       failMessage: () => "failed",
-      usage: { action: "other", mapPath: request.usageMapPath },
-      ...(run.admission ? { admission: run.admission } : {}),
-      task: { textOnly: true, searchBudget: 0, timeoutMs: 2 * 60 * 1000 }
-    },
+      reasoning: "low",
+      task: { timeoutMs: 2 * 60 * 1000 }
+    }),
     raw => prepared.parse(raw)
   );
 }

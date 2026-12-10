@@ -31,12 +31,14 @@ export function textOnlyCall(
     topic: string;
     taskName: string;
     failMessage?: (error: unknown) => string;
+    /** A fixed effort for this call (else the request's reasoning level). */
+    reasoning?: BookStepBase["reasoning"];
     task?: Omit<NonNullable<AiCallOptions["task"]>, "textOnly" | "searchBudget">;
   }
 ): AiCallOptions {
   return {
     model: request.model,
-    effort: stepEffort(request.reasoning),
+    effort: stepEffort(call.reasoning ?? request.reasoning),
     topic: call.topic,
     taskName: call.taskName,
     signal: run.signal,

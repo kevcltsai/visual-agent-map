@@ -36,7 +36,8 @@ export interface ChatImageWritesHost {
   readonly session: MapSession;
   closed(): boolean;
   beginMapTransaction(): Transaction;
-  noteChange(node: MapNode, patch: NotePatch, sink: (entry: Action) => void, rejectAiCard: boolean): Promise<unknown>;
+  /** A chat write to a card note: always with the AI-card refusal (checked on the bytes at the write). */
+  changeNote(node: MapNode, patch: NotePatch, sink: (entry: Action) => void): Promise<unknown>;
   refreshAfterSavedChange(): Promise<void>;
   updateHistoryButtons(): void;
   isMerging(nodeId: string): boolean;
@@ -271,12 +272,7 @@ export class ChatImageWrites {
             }),
             { seen: imageKeysIn(note.detail) }
           );
-          await this.host.noteChange(
-            again.node,
-            { detail: before ? `${before}\n\n${addition}` : addition },
-            push,
-            true
-          );
+          await this.host.changeNote(again.node, { detail: before ? `${before}\n\n${addition}` : addition }, push);
           result = { ok: true };
         } catch (error) {
           result = { ok: false, reason: t("ui.map_chat_images_insert_failed_0", errorMessage(error)) };

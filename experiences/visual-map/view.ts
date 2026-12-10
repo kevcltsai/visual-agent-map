@@ -1940,7 +1940,7 @@ export class VisualAgentMapView extends ItemView {
       session: this.session,
       closed: () => this.closed,
       beginMapTransaction: () => this.beginMapTransaction(),
-      noteChange: (node, patch, sink, rejectAiCard) => this.noteChange(node, patch, sink, rejectAiCard),
+      changeNote: (node, patch, sink) => this.noteChange(node, patch, sink, true),
       refreshAfterSavedChange: () => this.refreshAfterSavedChange(),
       updateHistoryButtons: () => this.updateHistoryButtons(),
       isMerging: nodeId => this.isMerging(nodeId),

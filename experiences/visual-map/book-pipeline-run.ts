@@ -3075,52 +3075,87 @@ export class BookPipelineRuns {
    * cancel, a dispose or a replaced run is never written.
    */
   async applyNotes(mapPath: string, nodeId: string, options: { signal?: AbortSignal } = {}): Promise<NotesApplyResult> {
+    return this.inNotesSlot(
+      mapPath,
+      nodeId,
+      options.signal,
+      (job, runId) => this.runNotes(mapPath, nodeId, job, runId),
+      result => ({
+        event: "notes_applied",
+        result: "ok",
+        counts: { applied: result.applied, skipped: result.skipped }
+      }),
+      "notes_failed"
+    );
+  }
+
+  /**
+   * One job in the notes slot of a map (the reader's notes, "Find another picture"): refused while a drive or another such job holds
+   * the map; the caller's signal cancels it; one log line when it ends (`logged` for a result, `failedEvent` with the error's code).
+   */
+  private async inNotesSlot<T>(
+    mapPath: string,
+    nodeId: string,
+    signal: AbortSignal | undefined,
+    run: (job: AbortController, runId: { value: string }) => Promise<T>,
+    logged: (result: T) => { event: string; result: string; counts?: Record<string, number> },
+    failedEvent: string
+  ): Promise<T> {
     if (this.disposed) throw new BookPipelineRunError("disposed");
     if (this.drives.has(mapPath)) throw new BookPipelineRunError("drive_running");
     if (this.notesJobs.has(mapPath)) throw new BookPipelineRunError("notes_busy");
     const job = new AbortController();
     this.notesJobs.set(mapPath, job);
     const onAbort = (): void => job.abort();
-    if (options.signal?.aborted) job.abort();
-    else options.signal?.addEventListener("abort", onAbort, { once: true });
+    if (signal?.aborted) job.abort();
+    else signal?.addEventListener("abort", onAbort, { once: true });
     const started = Date.now();
     const runId = { value: "-" };
-    const line = (event: string, result: string, counts?: Record<string, number>): void =>
+    const line = (entry: { event: string; result: string; counts?: Record<string, number> }): void =>
       this.ports.log(
         formatPipelineLog({
-          event,
+          event: entry.event,
           runId: runId.value,
           card: nodeId,
           step: "write",
           attempt: 0,
-          result,
+          result: entry.result,
           ms: Date.now() - started,
-          ...(counts ? { counts } : {})
+          ...(entry.counts ? { counts: entry.counts } : {})
         })
       );
     try {
-      const result = await this.runNotes(mapPath, nodeId, job, runId);
-      line("notes_applied", "ok", { applied: result.applied, skipped: result.skipped });
+      const result = await run(job, runId);
+      line(logged(result));
       return result;
     } catch (error) {
-      line("notes_failed", error instanceof BookPipelineRunError ? error.code : internalCode(error));
+      line({ event: failedEvent, result: error instanceof BookPipelineRunError ? error.code : internalCode(error) });
       throw error;
     } finally {
-      options.signal?.removeEventListener("abort", onAbort);
+      signal?.removeEventListener("abort", onAbort);
       this.notesJobs.delete(mapPath);
     }
   }
 
-  private async runNotes(
+  /**
+   * The start of a notes-slot job: the map and its book read, the chapter found in the book's order and one budget unit reserved.
+   * `refuseIfGone` throws once the job is cancelled or the run disposed.
+   */
+  private async openChapterJob(
     mapPath: string,
     nodeId: string,
     job: AbortController,
     runIdOut: { value: string }
-  ): Promise<NotesApplyResult> {
-    const signal = job.signal;
-    const gone = (): boolean => signal.aborted || this.disposed;
+  ): Promise<{
+    notes: NonNullable<BookPipelinePorts["notes"]>;
+    map: MapDocument;
+    state: BookPipelineData;
+    order: string[];
+    node: MapNode;
+    refuseIfGone: () => void;
+  }> {
     const refuseIfGone = (): void => {
-      if (gone()) throw new BookPipelineRunError(this.disposed ? "disposed" : "cancelled");
+      if (job.signal.aborted || this.disposed) throw new BookPipelineRunError(this.disposed ? "disposed" : "cancelled");
     };
     refuseIfGone();
     const notes = this.ports.notes;
@@ -3133,9 +3168,41 @@ export class BookPipelineRuns {
     if (read.kind === "unusable") throw new BookPipelineRunError("unusable");
     const state = read.data;
     runIdOut.value = state.runId;
+    const order = effectiveOrder(state);
     const node = map.nodes.find(item => item.id === nodeId);
-    if (!node || !effectiveOrder(state).includes(nodeId)) throw new BookPipelineRunError("missing");
+    if (!node || !order.includes(nodeId)) throw new BookPipelineRunError("missing");
     if (!reserveBudget(state.budget)) throw new BookPipelineRunError("budget");
+    return { notes, map, state, order, node, refuseIfGone };
+  }
+
+  /** A notes-slot job's budget: every model call is one unit, saved through the map guard (same run only) before the provider is asked. */
+  private chapterJobStore(mapPath: string, state: BookPipelineData, refuseIfGone: () => void): PipelineStore {
+    return new PipelineStore(state, next =>
+      this.ports.mutate(async () => {
+        refuseIfGone();
+        await this.ports.updateMap(mapPath, doc => {
+          refuseIfGone();
+          const found = readBookPipeline(doc);
+          if (found.kind !== "usable" || found.data.runId !== state.runId) throw new BookPipelineRunError("stale");
+          doc.bookPipeline = {
+            ...found.data,
+            budget: mergeBudget(found.data.budget, next.budget),
+            revision: found.data.revision + 1
+          };
+        });
+      })
+    );
+  }
+
+  private async runNotes(
+    mapPath: string,
+    nodeId: string,
+    job: AbortController,
+    runIdOut: { value: string }
+  ): Promise<NotesApplyResult> {
+    const { notes, map, state, node, refuseIfGone } = await this.openChapterJob(mapPath, nodeId, job, runIdOut);
+    const signal = job.signal;
+    const gone = (): boolean => signal.aborted || this.disposed;
     refuseIfGone();
     const path = node.path;
     let raw: string;
@@ -3170,22 +3237,8 @@ export class BookPipelineRuns {
       plan: card.prompt,
       items: sent
     };
-    // One call is one unit, saved through the map guard before the provider is asked; nothing else of the saved state changes.
-    const store = new PipelineStore(state, next =>
-      this.ports.mutate(async () => {
-        refuseIfGone();
-        await this.ports.updateMap(mapPath, doc => {
-          refuseIfGone();
-          const found = readBookPipeline(doc);
-          if (found.kind !== "usable" || found.data.runId !== state.runId) throw new BookPipelineRunError("stale");
-          doc.bookPipeline = {
-            ...found.data,
-            budget: mergeBudget(found.data.budget, next.budget),
-            revision: found.data.revision + 1
-          };
-        });
-      })
-    );
+    // One call is one unit; nothing else of the saved state changes.
+    const store = this.chapterJobStore(mapPath, state, refuseIfGone);
     const admission = createBudgetAdmission(createStoreBudgetPort(store));
     let replies: { id: string; text: string }[];
     let refused: { id: string; reason: string }[];
@@ -3253,39 +3306,17 @@ export class BookPipelineRuns {
     url: string,
     options: { signal?: AbortSignal; direction?: RefindDirection } = {}
   ): Promise<RefindResult> {
-    if (this.disposed) throw new BookPipelineRunError("disposed");
-    if (this.drives.has(mapPath)) throw new BookPipelineRunError("drive_running");
-    if (this.notesJobs.has(mapPath)) throw new BookPipelineRunError("notes_busy");
-    const job = new AbortController();
-    this.notesJobs.set(mapPath, job);
-    const onAbort = (): void => job.abort();
-    if (options.signal?.aborted) job.abort();
-    else options.signal?.addEventListener("abort", onAbort, { once: true });
-    const started = Date.now();
-    const runId = { value: "-" };
-    const line = (result: string): void =>
-      this.ports.log(
-        formatPipelineLog({
-          event: "refind_slot",
-          runId: runId.value,
-          card: nodeId,
-          step: "write",
-          attempt: 0,
-          result,
-          ms: Date.now() - started
-        })
-      );
-    try {
-      const result = await this.runRefind(mapPath, nodeId, url, job, runId, options.direction);
-      line(result.kind === "replaced" ? "ok" : result.kind === "failed" ? result.reason : "none");
-      return result;
-    } catch (error) {
-      line(error instanceof BookPipelineRunError ? error.code : internalCode(error));
-      throw error;
-    } finally {
-      options.signal?.removeEventListener("abort", onAbort);
-      this.notesJobs.delete(mapPath);
-    }
+    return this.inNotesSlot(
+      mapPath,
+      nodeId,
+      options.signal,
+      (job, runId) => this.runRefind(mapPath, nodeId, url, job, runId, options.direction),
+      result => ({
+        event: "refind_slot",
+        result: result.kind === "replaced" ? "ok" : result.kind === "failed" ? result.reason : "none"
+      }),
+      "refind_slot"
+    );
   }
 
   private async runRefind(
@@ -3296,26 +3327,9 @@ export class BookPipelineRuns {
     runIdOut: { value: string },
     direction?: RefindDirection
   ): Promise<RefindResult> {
+    const { notes, map, state, order, node, refuseIfGone } = await this.openChapterJob(mapPath, nodeId, job, runIdOut);
     const signal = job.signal;
     const gone = (): boolean => signal.aborted || this.disposed;
-    const refuseIfGone = (): void => {
-      if (gone()) throw new BookPipelineRunError(this.disposed ? "disposed" : "cancelled");
-    };
-    refuseIfGone();
-    const notes = this.ports.notes;
-    if (!notes) throw new BookPipelineRunError("unreadable");
-    if (this.ports.blocked(mapPath)) throw new BookPipelineRunError("blocked");
-    const map = await this.ports.readMap(mapPath);
-    refuseIfGone();
-    const read = readBookPipeline(map);
-    if (read.kind === "absent") throw new BookPipelineRunError("missing");
-    if (read.kind === "unusable") throw new BookPipelineRunError("unusable");
-    const state = read.data;
-    runIdOut.value = state.runId;
-    const order = effectiveOrder(state);
-    const node = map.nodes.find(item => item.id === nodeId);
-    if (!node || !order.includes(nodeId)) throw new BookPipelineRunError("missing");
-    if (!reserveBudget(state.budget)) throw new BookPipelineRunError("budget");
     const path = node.path;
     let raw: string;
     let card: PipelineCard;
@@ -3362,22 +3376,7 @@ export class BookPipelineRuns {
       if (cover) avoid.add(cover);
     }
     refuseIfGone();
-    // Every model call is one unit, saved through the map guard before the provider is asked (as the notes job's).
-    const store = new PipelineStore(state, next =>
-      this.ports.mutate(async () => {
-        refuseIfGone();
-        await this.ports.updateMap(mapPath, doc => {
-          refuseIfGone();
-          const found = readBookPipeline(doc);
-          if (found.kind !== "usable" || found.data.runId !== state.runId) throw new BookPipelineRunError("stale");
-          doc.bookPipeline = {
-            ...found.data,
-            budget: mergeBudget(found.data.budget, next.budget),
-            revision: found.data.revision + 1
-          };
-        });
-      })
-    );
+    const store = this.chapterJobStore(mapPath, state, refuseIfGone);
     const pictures: PictureJob = {
       mapPath,
       controller: job,

@@ -52,11 +52,17 @@ test('shared test helpers load no unused bundles and retain module identity', ()
   assert.equal(h.core, h.core);
   assert.equal(h.layout, h.layout);
   assert.equal(h.logging, h.logging);
-  assert.equal(h.Repository, h.Repository);
   assert.equal(h.DEFAULT_SETTINGS, h.DEFAULT_SETTINGS);
   assert.equal(h.normalizeReasoningLevel('low'), 'low');
+  assert.equal(h.normalizeReasoningLevel, h.normalizeReasoningLevel);
+  class StubRepository { constructor(app, settings) { this.app = app; this.settings = settings; } }
+  const custom = h.fixture('en', { Repository: StubRepository });
+  assert.ok(custom.repo instanceof StubRepository);
+  assert.equal(custom.repo.settings.language, 'en');
+  assert.deepEqual(calls, ['map-model.ts', 'map-layout.ts', 'log-manager.ts', 'repository-settings.ts', 'task-policy.ts']);
+  assert.equal(h.Repository, h.Repository);
   assert.ok(h.fixture().repo instanceof h.Repository);
-  assert.deepEqual(calls, ['map-model.ts', 'map-layout.ts', 'log-manager.ts', 'repository.ts']);
+  assert.deepEqual(calls, ['map-model.ts', 'map-layout.ts', 'log-manager.ts', 'repository-settings.ts', 'task-policy.ts', 'repository.ts']);
 });
 
 test('development timing summary separates modes and outcomes without exposing event identifiers', async () => {
@@ -83,7 +89,7 @@ test('lazy shared module loads remain visible to the existing conservative depen
     [helper]: scanTestFile(root, helper),
     [consumer]: { sources: [], prefixes: [], requires: [helper], reasons: [], cachedLoads: [] }
   };
-  for (const entry of ['map-model.ts', 'map-layout.ts', 'log-manager.ts', 'repository.ts']) assert.ok(scans[helper].observedCachedLoads.includes(entry), entry);
+  for (const entry of ['map-model.ts', 'map-layout.ts', 'log-manager.ts', 'repository.ts', 'core/repository-settings.ts', 'ai/task-policy.ts']) assert.ok(scans[helper].observedCachedLoads.includes(entry), entry);
   const deps = buildDeps({ testFiles: [consumer], records: {}, scans, bundles: { 'repository.ts': ['core/example.ts'] }, sha: 'a'.repeat(40) });
   assert.ok(deps.tests[consumer].sources.map(i => deps.paths[i]).includes('core/example.ts'));
 });

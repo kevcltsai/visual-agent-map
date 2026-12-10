@@ -89,9 +89,9 @@ function withExpansionCoordinator(plugin) {
   plugin.expansionCoordinator = new ShallowExpansionCoordinator(plugin.activeTasks, plugin.expansionBatches);
   attachTopicRuns(plugin);
   // The real plugin resolves the current model one way (ADR-021); a double over settings answers the same.
-  plugin.currentModelChoice ??= () => ({ model: plugin.settings.cliModel, reasoning: repositoryModule().normalizeReasoningLevel(plugin.settings.cliReasoning) });
+  plugin.currentModelChoice ??= () => ({ model: plugin.settings.cliModel, reasoning: taskPolicyModule().normalizeReasoningLevel(plugin.settings.cliReasoning) });
   // The tree model (drawing the tree and chatting) resolves one way too: a double answers with the real resolver over its settings; the fast model is always available.
-  plugin.treeModelChoice ??= () => load('ai/model-resolution.ts').resolveTreeModel({ content: plugin.currentModelChoice(), provider: load('ai/providers/provider.ts').providerForModel(plugin.currentModelChoice().model), model: plugin.settings.treeModel ?? '', reasoning: repositoryModule().normalizeReasoningLevel(plugin.settings.treeReasoning), fastAvailable: () => true });
+  plugin.treeModelChoice ??= () => load('ai/model-resolution.ts').resolveTreeModel({ content: plugin.currentModelChoice(), provider: load('ai/providers/provider.ts').providerForModel(plugin.currentModelChoice().model), model: plugin.settings.treeModel ?? '', reasoning: taskPolicyModule().normalizeReasoningLevel(plugin.settings.treeReasoning), fastAvailable: () => true });
   plugin.treeModelListeners ??= new Set();
   plugin.subscribeTreeModel ??= listener => { plugin.treeModelListeners.add(listener); return () => plugin.treeModelListeners.delete(listener); };
   plugin.setTreeModel ??= async model => { plugin.settings.treeModel = model.trim(); for (const listener of [...plugin.treeModelListeners]) listener(plugin.settings.treeModel); };
@@ -117,10 +117,13 @@ const obsidian = { Platform: { isMacOS: false }, setIcon: (parent, name) => { pa
   stringifyYaml: obj => YAML.stringify(obj, null, { nullStr: '', lineWidth: 0, aliasDuplicateObjects: false })
 };
 // Preserve shared module identity without evaluating unused product modules for basic helpers.
-let repository;
+let repository, settings, taskPolicy;
 const repositoryModule = () => (repository = loadCached('repository.ts', repository, { obsidian }));
+const settingsModule = () => (settings = loadCached('core/repository-settings.ts', settings));
+const taskPolicyModule = () => (taskPolicy = loadCached('ai/task-policy.ts', taskPolicy));
 function fixture(language = 'zh-TW', options = {}) {
-  const { Repository, DEFAULT_SETTINGS } = repositoryModule();
+  const Repository = options.Repository ?? repositoryModule().Repository;
+  const { DEFAULT_SETTINGS } = settingsModule();
   const files = new Map(), contents = new Map(), trashed = [];
   const attach = item => { const folderPath = item.path.split('/').slice(0, -1).join('/'); item.parent = files.get(folderPath) || null; // Obsidian's vault tree hides dot-files and dot-folders; the adapter (disk) listing below still reports them.
     if (item.parent instanceof TFolder && !item.name.startsWith('.') && !item.parent.children.includes(item)) item.parent.children.push(item); };
@@ -151,7 +154,7 @@ function fixture(language = 'zh-TW', options = {}) {
   }, metadataCache: { getFileCache: file => { const text = contents.get(file.path) || ''; const block = text.match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1]; return { frontmatter: block ? obsidian.parseYaml(block) : {} }; }, getFirstLinkpathDest: link => { const key = link.replace(/\.md$/, ''); return Array.from(files.values()).find(file => file instanceof TFile && (file.basename === key || file.path.replace(/\.md$/, '') === key)) || null; } }, fileManager: { renameFile: async (item, target) => renameTree(item.path, target), trashFile: async item => { trashed.push(item.path); } } };
   // Opt-in link index: resolvedLinks is computed from the current text (frontmatter and body wikilinks), like Obsidian's.
   if (options.linkIndex) Object.defineProperty(app.metadataCache, 'resolvedLinks', { configurable: true, get: () => { const index = {}; for (const [path, text] of contents) { if (!(files.get(path) instanceof TFile) || !path.endsWith('.md')) continue; for (const match of String(text).matchAll(/!?\[\[([^\]|#\n]+)/g)) { const dest = app.metadataCache.getFirstLinkpathDest(match[1].trim()); if (!dest) continue; index[path] ||= {}; index[path][dest.path] = (index[path][dest.path] || 0) + 1; } } return index; } });
-  return { app, contents, files, trashed, repo: new (options.Repository ?? Repository)(app, { ...DEFAULT_SETTINGS, language }) };
+  return { app, contents, files, trashed, repo: new Repository(app, { ...DEFAULT_SETTINGS, language }) };
 }
 async function topicNote(repo, title = '題目', model = 'model-a', id = 'map-a') {
   const mapDoc = { id, title: id, version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
@@ -164,4 +167,4 @@ const until = async predicate => { for (let i = 0; i < 100; i++) { if (predicate
 const languageIds = () => load('i18n/languages.ts').LANGUAGES.map(item => item.id);
 /** Dictionary text of the i18n facade plus every registered language file, for tests that scan translation keys and values. */
 const i18nSource = (language) => [language ? [] : ['i18n.ts', ...languageIds().map(id => `i18n/${id}.ts`)], language ? [`i18n/${language}.ts`] : []].flat().map(file => require('node:fs').readFileSync(path.join(root, file), 'utf8')).join('\n');
-module.exports = { loadHidden, startResearch, researchSeam, attachTopicRuns, i18nSource, languageIds, test, integrationTest, root, load, get core() { return core = loadCached('map-model.ts', core); }, get layout() { return layout = loadCached('map-layout.ts', layout); }, get logging() { return logging = loadCached('log-manager.ts', logging); }, node, map, plain, tree, withExpansionCoordinator, TFolder, TFile, obsidian, get Repository() { return repositoryModule().Repository; }, get DEFAULT_SETTINGS() { return repositoryModule().DEFAULT_SETTINGS; }, get normalizeReasoningLevel() { return repositoryModule().normalizeReasoningLevel; }, fixture, topicNote, deferred, until };
+module.exports = { loadHidden, startResearch, researchSeam, attachTopicRuns, i18nSource, languageIds, test, integrationTest, root, load, get core() { return core = loadCached('map-model.ts', core); }, get layout() { return layout = loadCached('map-layout.ts', layout); }, get logging() { return logging = loadCached('log-manager.ts', logging); }, node, map, plain, tree, withExpansionCoordinator, TFolder, TFile, obsidian, get Repository() { return repositoryModule().Repository; }, get DEFAULT_SETTINGS() { return settingsModule().DEFAULT_SETTINGS; }, get normalizeReasoningLevel() { return taskPolicyModule().normalizeReasoningLevel; }, fixture, topicNote, deferred, until };

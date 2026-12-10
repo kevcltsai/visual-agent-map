@@ -12,12 +12,11 @@ import type { NoteWriteResult } from "./book-pipeline-callouts";
 export const NOTES_TIMEOUT_MS = 3 * 60_000;
 export const UNDO_NOTICE_MS = 10_000;
 
-export interface NotesApplyPorts {
-  /** Runs the runner's job (throws a refusal or a failure). */
-  run(path: string, signal: AbortSignal): Promise<NotesApplyResult>;
+/** What a chapter job (the reader's notes, "Find another picture") needs from the plugin besides its own run. */
+export interface ChapterJobPorts {
   /** The runner's cancel of this chapter's map. */
   cancel(path: string): void;
-  /** Why the chapter's map cannot take a job now: a drive is running, or another notes job holds it. */
+  /** Why the chapter's map cannot take a job now: a drive is running, or another notes or picture job holds it. */
   mapBusy(path: string): "drive" | "notes" | null;
   /** The code of a runner refusal, undefined for any other error. */
   codeOf(error: unknown): string | undefined;
@@ -28,17 +27,22 @@ export interface NotesApplyPorts {
   notice(message: string): void;
   /** A notice with one clickable word; `hide` closes it. */
   noticeAction(message: string, label: string, onClick: () => void, ms: number): { hide(): void };
+  /** The header action, the menu item and the command must repaint (state changed). */
+  changed(): void;
+  setTimer(run: () => void, ms: number): unknown;
+  clearTimer(handle: unknown): void;
+}
+
+export interface NotesApplyPorts extends ChapterJobPorts {
+  /** Runs the runner's job (throws a refusal or a failure). */
+  run(path: string, signal: AbortSignal): Promise<NotesApplyResult>;
   highlight(path: string, ranges: readonly { from: number; to: number }[], afters: readonly string[]): void;
   releaseHighlight(): void;
   /** Saves the open editor of this chapter to its file: the callouts are read from the file, so the undone text must be there first. */
   flush(path: string): Promise<void>;
   /** A chapter's text went back to an earlier state (undo): the map's boxes must be aligned again. */
   undone(path: string): void;
-  /** The header action and menu must repaint (state changed). */
-  changed(): void;
   now(): number;
-  setTimer(run: () => void, ms: number): unknown;
-  clearTimer(handle: unknown): void;
   setTick(run: () => void, ms: number): unknown;
   clearTick(handle: unknown): void;
 }

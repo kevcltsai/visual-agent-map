@@ -51,7 +51,7 @@ import {
   type NotesEditor,
   type NotesLeaf
 } from "./experiences/visual-map/book-pipeline-notes-ui";
-import { BookNotesApply } from "./experiences/visual-map/book-pipeline-notes-apply";
+import { BookNotesApply, type ChapterJobPorts } from "./experiences/visual-map/book-pipeline-notes-apply";
 import { BookRefindSlot } from "./experiences/visual-map/book-pipeline-refind-slot";
 import { dedupeFiguresStamped, figureUrlAt, nearestFigureUrl, readFigure } from "./core/book-pipeline/refind-slot";
 import { locateAppliedShown } from "./core/book-pipeline/notes-apply";
@@ -472,33 +472,46 @@ export default class VisualAgentMapPlugin extends Plugin {
   private bookNotesTimer: number | null = null;
   /** Chapter note path to its map path, filled when the chapters are looked up (the header action needs the map synchronously). */
   private readonly bookChapterMaps = new Map<string, string>();
+  /** What both chapter jobs (the reader's notes, "Find another picture") take from the plugin: the chapter's map, texts, writer, Notices. */
+  private chapterJobPorts(): ChapterJobPorts {
+    const mapOf = (path: string): string | undefined => this.bookChapterMaps.get(path);
+    return {
+      cancel: path => {
+        const map = mapOf(path);
+        if (map) this.bookPipelineRuns.cancelNotes(map);
+      },
+      mapBusy: path => {
+        const map = mapOf(path);
+        if (!map) return null;
+        if (this.bookPipelineRuns.isRunning(map)) return "drive";
+        return this.bookPipelineRuns.isApplyingNotes(map) ? "notes" : null;
+      },
+      codeOf: error => (error instanceof BookPipelineRunError ? error.code : undefined),
+      refusalText: error => bookRefusalText(error),
+      reasonText: error => bookErrorReason(error),
+      write: (path, transform) => this.bookNoteWriter(path, transform),
+      notice: message => void new Notice(message),
+      noticeAction: (message, label, onClick, ms) =>
+        showAppliedNotice(
+          activeDocument.body,
+          {
+            set: (run, delay) => window.setTimeout(run, delay),
+            clear: handle => window.clearTimeout(handle as number)
+          },
+          message,
+          label,
+          onClick,
+          ms
+        ),
+      changed: () => this.bookNotes.paint(),
+      setTimer: (run, ms) => window.setTimeout(run, ms),
+      clearTimer: handle => window.clearTimeout(handle as number)
+    };
+  }
   /** The apply job of a chapter (clock, cancel, messages) and the undo of the last apply. */
   private readonly bookNotesApply = new BookNotesApply({
+    ...this.chapterJobPorts(),
     run: (path, signal) => this.runBookNotes(path, signal),
-    cancel: path => {
-      const map = this.bookChapterMaps.get(path);
-      if (map) this.bookPipelineRuns.cancelNotes(map);
-    },
-    mapBusy: path => {
-      const map = this.bookChapterMaps.get(path);
-      if (!map) return null;
-      if (this.bookPipelineRuns.isRunning(map)) return "drive";
-      return this.bookPipelineRuns.isApplyingNotes(map) ? "notes" : null;
-    },
-    codeOf: error => (error instanceof BookPipelineRunError ? error.code : undefined),
-    refusalText: error => bookRefusalText(error),
-    reasonText: error => bookErrorReason(error),
-    write: (path, transform) => this.bookNoteWriter(path, transform),
-    notice: message => void new Notice(message),
-    noticeAction: (message, label, onClick, ms) =>
-      showAppliedNotice(
-        activeDocument.body,
-        { set: (run, delay) => window.setTimeout(run, delay), clear: handle => window.clearTimeout(handle as number) },
-        message,
-        label,
-        onClick,
-        ms
-      ),
     highlight: (path, ranges, afters) => void this.showBookHighlight(path, ranges, afters),
     releaseHighlight: () => {
       this.bookHighlights.release();
@@ -523,43 +536,14 @@ export default class VisualAgentMapPlugin extends Plugin {
       const map = this.bookChapterMaps.get(path);
       if (map) void this.bookCallouts.reconcile(map);
     },
-    changed: () => this.bookNotes.paint(),
     now: () => Date.now(),
-    setTimer: (run, ms) => window.setTimeout(run, ms),
-    clearTimer: handle => window.clearTimeout(handle as number),
     setTick: (run, ms) => window.setInterval(run, ms),
     clearTick: handle => window.clearInterval(handle as number)
   });
   /** "Find another picture" for one picture of a chapter (V3.3 P5.1b): the job, cancel, messages and the undo of the last swap. */
   private readonly bookRefindSlot = new BookRefindSlot({
-    run: (path, url, signal, direction) => this.runBookRefind(path, url, signal, direction),
-    cancel: path => {
-      const map = this.bookChapterMaps.get(path);
-      if (map) this.bookPipelineRuns.cancelNotes(map);
-    },
-    mapBusy: path => {
-      const map = this.bookChapterMaps.get(path);
-      if (!map) return null;
-      if (this.bookPipelineRuns.isRunning(map)) return "drive";
-      return this.bookPipelineRuns.isApplyingNotes(map) ? "notes" : null;
-    },
-    codeOf: error => (error instanceof BookPipelineRunError ? error.code : undefined),
-    refusalText: error => bookRefusalText(error),
-    reasonText: error => bookErrorReason(error),
-    write: (path, transform) => this.bookNoteWriter(path, transform),
-    notice: message => void new Notice(message),
-    noticeAction: (message, label, onClick, ms) =>
-      showAppliedNotice(
-        activeDocument.body,
-        { set: (run, delay) => window.setTimeout(run, delay), clear: handle => window.clearTimeout(handle as number) },
-        message,
-        label,
-        onClick,
-        ms
-      ),
-    changed: () => this.bookNotes.paint(),
-    setTimer: (run, ms) => window.setTimeout(run, ms),
-    clearTimer: handle => window.clearTimeout(handle as number)
+    ...this.chapterJobPorts(),
+    run: (path, url, signal, direction) => this.runBookRefind(path, url, signal, direction)
   });
   /** The light-green mark on the paragraphs just rewritten, in every open editor of the note (10 s). */
   private readonly bookHighlights = new AppliedHighlights({

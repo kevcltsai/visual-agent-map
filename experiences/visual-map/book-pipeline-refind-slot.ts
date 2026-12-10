@@ -1,3 +1,4 @@
+import type { ChapterJobPorts } from "./book-pipeline-notes-apply";
 import { t } from "../../i18n";
 import { reverseSwap, swapFigureStamped } from "../../core/book-pipeline/refind-slot";
 import type { RefindDirection, RefindResult } from "./book-pipeline-run";
@@ -12,26 +13,9 @@ import type { NoteWriteResult } from "./book-pipeline-callouts";
 export const REFIND_TIMEOUT_MS = 3 * 60_000;
 export const REFIND_UNDO_MS = 10_000;
 
-export interface RefindSlotPorts {
+export interface RefindSlotPorts extends ChapterJobPorts {
   /** Runs the runner's job for the picture at `url` (throws a refusal or a failure). */
   run(path: string, url: string, signal: AbortSignal, direction?: RefindDirection): Promise<RefindResult>;
-  /** The runner's cancel of this chapter's map. */
-  cancel(path: string): void;
-  /** Why the chapter's map cannot take a job now: a drive is running, or another notes or picture job holds it. */
-  mapBusy(path: string): "drive" | "notes" | null;
-  /** The code of a runner refusal, undefined for any other error. */
-  codeOf(error: unknown): string | undefined;
-  refusalText(error: unknown): string;
-  /** A plain localized reason for a failure that is not a refusal (never the raw error message). */
-  reasonText(error: unknown): string;
-  write(path: string, transform: (text: string) => string): Promise<NoteWriteResult>;
-  notice(message: string): void;
-  /** A notice with one clickable word; `hide` closes it. */
-  noticeAction(message: string, label: string, onClick: () => void, ms: number): { hide(): void };
-  /** The menu item and the command must repaint (state changed). */
-  changed(): void;
-  setTimer(run: () => void, ms: number): unknown;
-  clearTimer(handle: unknown): void;
 }
 
 interface Job {

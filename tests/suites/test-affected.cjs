@@ -333,3 +333,30 @@ test('dependency audit reports actual selection, including always-run and full-s
   assert.equal(report.alwaysRun, 1);
   assert.deepEqual(report.rows.map(({ mode, selected }) => [mode, selected]), [['files', 2], ['full', 3]]);
 });
+
+
+test('dependency ownership: shared suite callbacks keep their registered owner after awaits', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vam-suite-owner-'));
+  const suffix = process.pid;
+  const helper = `support-owner-${suffix}.cjs`;
+  const a = `owner-a-${suffix}.cjs`;
+  const b = `owner-b-${suffix}.cjs`;
+  try {
+    fs.writeFileSync(path.join(root, 'tests', helper), "const { buildSync } = require('./build.cjs'); exports.later = async () => { await Promise.resolve(); buildSync({ entryPoints: ['map-model.ts'], external: ['obsidian'] }); };");
+    fs.writeFileSync(path.join(root, 'tests', a), `const { test } = require('./support.cjs'); const { later } = require('./${helper}'); test('owned async load', later);`);
+    fs.writeFileSync(path.join(root, 'tests', b), "const { test } = require('./support.cjs'); test('unrelated suite', () => {});");
+    const script = "const { withDependencyOwner } = require('./tests/build.cjs'); " + [a, b].map(file => `withDependencyOwner(${JSON.stringify('tests/' + file)}, () => require(${JSON.stringify('./tests/' + file)}));`).join(' ');
+    const run = spawnSync(process.execPath, ['-e', script], { cwd: root, env: { ...process.env, VAM_TEST_DEPS_DIR: dir }, encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr + run.stdout);
+    const records = fs.readdirSync(dir).map(name => JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')));
+    const record = records.find(item => item.callers['tests/' + a]);
+    assert.ok(record, 'async dependency recorded');
+    assert.ok(record.callers['tests/' + a].includes('map-model.ts'));
+    assert.equal(record.callers['tests/' + helper], undefined);
+    assert.equal(record.callers['tests/support.cjs'], undefined);
+    assert.equal(record.callers['tests/' + b], undefined);
+  } finally {
+    for (const file of [helper, a, b]) fs.rmSync(path.join(root, 'tests', file), { force: true });
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

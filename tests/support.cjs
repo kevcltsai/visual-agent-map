@@ -11,12 +11,14 @@ if (layer && !['unit', 'integration'].includes(layer)) throw new Error('Unknown 
 // A test that never settles fails after this long instead of hanging the run; VAM_TEST_TIMEOUT_MS overrides it (the timeout test uses a tiny value), and options a test passes itself win.
 const testTimeout = Number(process.env.VAM_TEST_TIMEOUT_MS) || 60000;
 const register = (name, optionsOrFn, maybeFn) => {
-  if (typeof optionsOrFn === 'function') nodeTest(name, { timeout: testTimeout }, optionsOrFn);
-  else nodeTest(name, { timeout: testTimeout, ...optionsOrFn }, maybeFn);
+  const owner = currentDependencyOwner();
+  const owned = fn => owner && typeof fn === 'function' ? (...args) => withDependencyOwner(owner, () => fn(...args)) : fn;
+  if (typeof optionsOrFn === 'function') nodeTest(name, { timeout: testTimeout }, owned(optionsOrFn));
+  else nodeTest(name, { timeout: testTimeout, ...optionsOrFn }, owned(maybeFn));
 };
 const test = (name, optionsOrFn, maybeFn) => { if (!layer || layer === 'unit') register(name, optionsOrFn, maybeFn); };
 const integrationTest = (name, optionsOrFn, maybeFn) => { if (!layer || layer === 'integration') register(name, optionsOrFn, maybeFn); };
-const { buildSync, recordCachedEntry } = require('./build.cjs');
+const { buildSync, recordCachedEntry, currentDependencyOwner, withDependencyOwner } = require('./build.cjs');
 // Obsidian's own YAML options, so frontmatter in tests round-trips like the real app (not a one-line-per-key stub).
 const YAML = require('yaml');
 const root = path.resolve(__dirname, '..');

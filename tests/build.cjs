@@ -6,6 +6,7 @@
 // Dependency recording: with VAM_TEST_DEPS_DIR set, every call, cache hits included, notes which source
 // files the bundle holds and which test files are on the call stack; the process writes that map to the directory when it exits.
 const esbuild = require('esbuild');
+const { AsyncLocalStorage } = require('node:async_hooks');
 const fs = require('node:fs');
 const path = require('node:path');
 const { fileURLToPath } = require('node:url');
@@ -27,6 +28,10 @@ const cacheEnabled = process.env.VAM_TEST_BUILD_CACHE !== '0';
 
 const depsDir = process.env.VAM_TEST_DEPS_DIR;
 const repoRoot = path.resolve(__dirname, '..');
+const dependencyOwner = new AsyncLocalStorage();
+// Explicit suite ownership survives callbacks and awaits. Outside recording runs this is a no-op.
+const currentDependencyOwner = () => dependencyOwner.getStore();
+const withDependencyOwner = (owner, work) => depsDir && owner ? dependencyOwner.run(owner, work) : work();
 const bundleSources = new Map(); // cache key -> repo-relative source files of that bundle
 const recorded = new Map(); // test or helper file under tests/ -> Set of source files
 const bundles = new Map(); // entry point -> Set of source files, for helpers that cache a load in a module variable
@@ -41,6 +46,8 @@ function callerFiles() {
   Error.stackTraceLimit = limit;
   const testsDir = path.join(repoRoot, 'tests') + path.sep;
   const files = new Set();
+  const owner = currentDependencyOwner();
+  if (owner) files.add(path.resolve(repoRoot, owner));
   const entry = process.argv[1] && path.resolve(process.argv[1]);
   // Node's per-file test process owns every bundle it executes, including nested helper callbacks.
   // Do not broadcast those dependencies to every consumer of a shared helper. The multi-suite runner
@@ -61,11 +68,12 @@ function callerFiles() {
       helperFrame ??= file;
       continue;
     }
+    if (owner) { helperFrame = null; break; }
     files.add(file);
     helperFrame = null;
     break;
   }
-  if (helperFrame) files.add(helperFrame);
+  if (helperFrame && !owner) files.add(helperFrame);
   return [...files].filter(file => file.startsWith(testsDir) && path.basename(file) !== 'run.cjs').map(file => path.relative(repoRoot, file).split(path.sep).join('/'));
 }
 function record(key, result, options) {
@@ -116,4 +124,4 @@ function buildSync(options) {
   return result;
 }
 
-module.exports = { buildSync, recordCachedEntry, releaseBuild };
+module.exports = { buildSync, recordCachedEntry, releaseBuild, currentDependencyOwner, withDependencyOwner };

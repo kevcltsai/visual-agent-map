@@ -110,5 +110,6 @@ if (process.env.VAM_ISOLATED_SUITES === '1' && process.env.VAM_AFFECTED_TESTS &&
   if (result.error) throw result.error;
   process.exitCode = result.status ?? 1;
 } else {
-  for (const suite of selected) require(path.join(directory, suite));
+  const { withDependencyOwner } = require('./build.cjs');
+  for (const suite of selected) withDependencyOwner(`tests/suites/${suite}`, () => require(path.join(directory, suite)));
 }

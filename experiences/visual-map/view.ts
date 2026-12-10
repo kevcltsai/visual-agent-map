@@ -10177,7 +10177,6 @@ export class VisualAgentMapView extends ItemView {
       const start = { x: event.clientX, y: event.clientY },
         doc = this.contentEl?.ownerDocument;
       let active = false,
-        done = false,
         to = { x: origin.x, y: origin.y };
       const lines = (): [string, AnchorLine][] =>
         [...this.anchorLinks].filter(([, line]) => line.imageId === image.id && line.anchorId === anchorId);
@@ -10195,7 +10194,6 @@ export class VisualAgentMapView extends ItemView {
         }
       };
       const move = (e: PointerEvent): void => {
-        if (done) return;
         if (!active && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 3) return;
         const rect = el.getBoundingClientRect();
         if (!(rect.width > 0 && rect.height > 0)) return;
@@ -10211,31 +10209,26 @@ export class VisualAgentMapView extends ItemView {
         paint(to);
       };
       const settle = (): void => {
-        done = true;
         if (this.anchorDragCancel === cancelRef) this.anchorDragCancel = null;
-        dot.removeEventListener("pointermove", move);
-        dot.removeEventListener("pointerup", up);
-        dot.removeEventListener("pointercancel", cancel);
-        dot.removeEventListener("lostpointercapture", cancel);
         doc?.removeEventListener("keydown", esc, true);
         dot.removeClass("is-dragging");
       };
-      const cancelRef = (restore: boolean): void => {
-        if (done) return;
+      const dropped = (restore: boolean): void => {
         settle();
         if (restore && active) paint(origin);
         // The repaint that dropped this drag must not inherit its line emphasis.
         if (!restore && this.hoverAnchor === ref) this.hoverAnchor = null;
       };
-      const cancel = (): void => cancelRef(dot.isConnected !== false);
+      const cancelRef = (restore: boolean): void => {
+        if (stop()) dropped(restore);
+      };
       const esc = (e: KeyboardEvent): void => {
         if (e.key !== "Escape" || !active) return;
         e.preventDefault();
         e.stopPropagation();
         cancelRef(true);
       };
-      const up = (): void => {
-        if (done) return;
+      const release = (): void => {
         const at = { x: unitStep(to.x), y: unitStep(to.y) };
         const write =
           active && dot.isConnected !== false && this.canEditCanvasItems() && (at.x !== origin.x || at.y !== origin.y);
@@ -10250,12 +10243,10 @@ export class VisualAgentMapView extends ItemView {
         dot.focus({ preventScroll: true });
         this.enqueue(() => this.changeCanvasItems(image.id, items => updateAnchor(items, image.id, anchorId, { at })));
       };
-      this.anchorDragCancel = cancelRef;
       dot.setPointerCapture?.(event.pointerId);
-      dot.addEventListener("pointermove", move);
-      dot.addEventListener("pointerup", up);
-      dot.addEventListener("pointercancel", cancel);
-      dot.addEventListener("lostpointercapture", cancel);
+      const stop = followPointerDrag(dot, { move, release, cancel: () => dropped(dot.isConnected !== false) });
+      // Set only once stop exists: an outside cancel (a repaint, another dot's drag) calls it.
+      this.anchorDragCancel = cancelRef;
       doc?.addEventListener("keydown", esc, true);
     });
   }

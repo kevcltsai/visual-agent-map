@@ -5313,3 +5313,23 @@ integrationTest('1-ii status bar: closing hides it only for the suggestions wait
   t1.view.notes.set('fact', { ...t1.view.notes.get('fact'), titleSuggestion: { title: 'A newer title', reason: 'Another reason.', for: 'FACT' } });
   assert.ok(tsReview(t1.bar()), 'a new suggestion for the same card brings the bar back');
 });
+
+test('followPointerDrag: moves until exactly one of release or cancel, and stop ends it silently', () => {
+  const { followPointerDrag } = load('experiences/visual-map/pointer-drag.ts');
+  const make = () => {
+    const on = new Map();
+    return { on, addEventListener: (t, f) => on.set(t, f), removeEventListener: (t, f) => { if (on.get(t) === f) on.delete(t); }, fire: t => on.get(t)?.({ type: t }) };
+  };
+  const el = make(), log = [];
+  followPointerDrag(el, { move: () => log.push('move'), release: () => log.push('release'), cancel: () => log.push('cancel') });
+  el.fire('pointermove'); el.fire('pointerup'); el.fire('lostpointercapture'); el.fire('pointermove');
+  assert.deepEqual(log, ['move', 'release'], 'the lost capture after pointer up is no cancel');
+  assert.equal(el.on.size, 0, 'every listener is removed');
+  const other = make(), log2 = [];
+  const stop = followPointerDrag(other, { move: () => {}, release: () => log2.push('release'), cancel: () => log2.push('cancel') });
+  assert.equal(stop(), true);
+  other.fire('pointercancel');
+  assert.equal(stop(), false, 'a second stop finds the drag ended');
+  assert.deepEqual(log2, []);
+  assert.equal(other.on.size, 0);
+});

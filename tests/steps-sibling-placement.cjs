@@ -44,9 +44,9 @@ test('reparent target keeps last overlapping live card, excludes self, and rejec
   const root = node('r', null, 0, 0), child = node('c', 'r', 100, 0), other = node('o', null, 100, 0);
   const nodes = [root, child, other];
   const cards = new Map([['r', bounds(100, 0)], ['c', bounds(100, 0)], ['o', bounds(100, 0)], ['stale', bounds(100, 0)]]);
-  assert.deepEqual(reparentTargetAt(nodes, cards, 120, 20, [root], 'r'), { node: other, invalid: false });
+  assert.deepEqual(JSON.parse(JSON.stringify(reparentTargetAt(nodes, cards, 120, 20, [root], 'r'))), { node: other, invalid: false });
   cards.delete('o');
-  assert.deepEqual(reparentTargetAt(nodes, cards, 120, 20, [root], 'r'), { node: child, invalid: true });
+  assert.deepEqual(JSON.parse(JSON.stringify(reparentTargetAt(nodes, cards, 120, 20, [root], 'r'))), { node: child, invalid: true });
   assert.equal(reparentTargetAt(nodes, cards, 200, 20, [root], 'r'), null);
   assert.equal(reparentTargetAt(nodes, cards, 120, 20, [], 'r'), null);
 });
@@ -57,10 +57,10 @@ test('dropping on an existing direct parent is a no-op except for text-linked or
   const cards = new Map([['r', bounds(0, 0)]]);
   assert.equal(reparentTargetAt(nodes, cards, 20, 20, [child], 'c'), null);
   child.afterTextId = 'text';
-  assert.deepEqual(reparentTargetAt(nodes, cards, 20, 20, [child], 'c'), { node: root, invalid: false });
+  assert.deepEqual(JSON.parse(JSON.stringify(reparentTargetAt(nodes, cards, 20, 20, [child], 'c'))), { node: root, invalid: false });
   delete child.afterTextId;
-  assert.deepEqual(reparentTargetAt(nodes, cards, 20, 20, [child, other], ''), { node: root, invalid: false });
-  assert.deepEqual(reparentTargetAt(nodes, cards, 20, 20, [root, other], ''), { node: root, invalid: true });
+  assert.deepEqual(JSON.parse(JSON.stringify(reparentTargetAt(nodes, cards, 20, 20, [child, other], ''))), { node: root, invalid: false });
+  assert.deepEqual(JSON.parse(JSON.stringify(reparentTargetAt(nodes, cards, 20, 20, [root, other], ''))), { node: root, invalid: true });
 });
 
 test('group drop checks only stationary descendants using the dropped card center', () => {

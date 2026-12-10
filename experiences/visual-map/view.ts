@@ -129,6 +129,9 @@ import { isOpenIssuesNote, openIssuesFileName } from "../../core/book-pipeline/o
 import { bookReadingOrder, bySiblingAxis, readingOrder } from "./presentation-order";
 import { droppedAmongSiblings, onScreenSiblingOrder, reorderDroppedByRow } from "./sibling-placement";
 import { groupDroppedInsideOwnBranch, reparentTargetAt } from "./drop-target";
+import { ancestorChain, chatSummaries, chatUserTexts, followersOf, userTextContext } from "./map-context-readers";
+import { isFinalQuestionOf, planNodesOf, promptNoteOf } from "./research-plan-input";
+import { chatResolveTargets, chatTargetLine } from "./chat-action-targets";
 import { resolveMapTextLanguage, synthesisDefaultName } from "./map-text-language";
 import { MergeDrafts, type ChatReplyStep, type MergeTask } from "./merge-drafts";
 import { MergeDraftModal } from "./merge-draft-modal";
@@ -653,8 +656,6 @@ import {
   MAP_CHAT_OTHER_CARDS_LIMIT,
   type MapChatFinalQuestion,
   type MapChatResearchNote,
-  type MapChatSummary,
-  type MapChatUserText,
   type MapChatContext,
   type MapChatOutlineNode,
   type MapChatTurn,
@@ -797,7 +798,6 @@ import {
   splitPrompt,
   type AiCardStatus,
   type PromptBatchState,
-  type PromptNoteRef,
   type PromptOutcome,
   type PromptRunEntry
 } from "./prompt-run";
@@ -2519,15 +2519,6 @@ export class VisualAgentMapView extends ItemView {
    * The topics that follow text block `textId` and everything below them, or an empty set when none follow it. Laid out again
    * after the block's width, text or place changed, so the topics after it keep clear of it.
    */
-  private followersOf(map: MapDocument, textId: string): Set<string> {
-    const ids = new Set<string>();
-    for (const node of map.nodes)
-      if (node.afterTextId === textId) {
-        ids.add(node.id);
-        for (const below of descendants(map.nodes, node.id)) ids.add(below);
-      }
-    return ids;
-  }
   /**
    * The block's own edit (its width or its text), for a block that has followers: the edge facing its topic stays (right: x;
    * left: the right edge; down: centre and top; up: centre and bottom), and the followers are laid out against the block at
@@ -2542,7 +2533,7 @@ export class VisualAgentMapView extends ItemView {
   ): void {
     const items = map.canvasItems ?? [];
     const text = items.find((item): item is TextItem => item.kind === "text" && item.id === textId);
-    const followers = this.followersOf(map, textId);
+    const followers = followersOf(map, textId);
     if (!text?.parentId || !followers.size) return;
     const upward =
       branchDirectionResolver(
@@ -5619,7 +5610,7 @@ export class VisualAgentMapView extends ItemView {
   private outlinePlace(node: MapNode): { path?: string[]; siblings?: string[]; finalQuestion?: string } {
     const nodes = this.map?.nodes ?? [];
     const titleOf = (item: MapNode): string => this.notes.get(item.id)?.title ?? "";
-    const path = this.ancestorChain(node).map(titleOf).filter(Boolean);
+    const path = ancestorChain(this.map, node).map(titleOf).filter(Boolean);
     const siblings = nodes
       .filter(item => item.parentId === node.parentId && item.id !== node.id)
       .map(titleOf)
@@ -7971,7 +7962,7 @@ export class VisualAgentMapView extends ItemView {
     }
     setIcon(button.createSpan("vam-run-all-icon"), "play");
     button.createSpan({ text: t("ui.ai_run_all") });
-    const hasCard = !!this.map && !this.notesLoading() && hasAiCard(this.map.nodes, id => this.promptNoteOf(id));
+    const hasCard = !!this.map && !this.notesLoading() && hasAiCard(this.map.nodes, id => promptNoteOf(this.notes, id));
     if (!this.canRunPrompts()) {
       button.disabled = true;
       button.setAttr("aria-disabled", "true");
@@ -11328,7 +11319,7 @@ export class VisualAgentMapView extends ItemView {
     // Nothing to measure with (no text layer): the drawn block's fitted width, as before.
     const to = width ?? after?.width ?? (el ? fittedTextWidth(el) : from);
     const x = this.textAnchoredX(id, from, to);
-    const follows = this.followersOf(this.map!, id).size > 0;
+    const follows = followersOf(this.map!, id).size > 0;
     await this.changeCanvasItems(
       id,
       items =>
@@ -11667,7 +11658,7 @@ export class VisualAgentMapView extends ItemView {
         // The topics after it are laid out again against the new size in the same step; a block with none keeps its facing edge alone.
         map => {
           if (!before || !after) return;
-          if (this.followersOf(map, id).size) {
+          if (followersOf(map, id).size) {
             this.relayoutFollowers(map, id, before, after);
             return;
           }
@@ -11697,7 +11688,7 @@ export class VisualAgentMapView extends ItemView {
     const followers = map.nodes.filter(node => node.afterTextId === textId);
     if (!followers.length) return;
     const parentId = followers[0].parentId;
-    const brought = this.followersOf(map, textId);
+    const brought = followersOf(map, textId);
     for (const node of followers) delete node.afterTextId;
     if (parentId && map.nodes.some(node => node.id === parentId)) this.arrangeBranch(map, parentId, brought);
   }
@@ -11758,19 +11749,6 @@ export class VisualAgentMapView extends ItemView {
     }
   }
   /** The text nodes the user wrote under `nodeId`, as a read-only block for the prompt; empty when there are none (decision #4). */
-  private userTextContext(nodeId: string): string {
-    if (!this.map?.canvasItems?.length) return "";
-    const { attached } = treeTextNodes(
-      this.map.canvasItems,
-      this.map.nodes.map(node => node.id)
-    );
-    // A topic that follows a text block reads that block first (read-only context, like the topic's own text blocks).
-    const after = this.map.nodes.find(node => node.id === nodeId)?.afterTextId;
-    const first = after ? attached.filter(text => text.id === after) : [];
-    return [...first, ...attached.filter(text => text.parentId === nodeId)]
-      .map(text => `- ${text.text.replace(/\n/g, "\n  ")}`)
-      .join("\n");
-  }
   /** The annotated-image anchors that relate to `nodeId` as the read-only prompt block (research and expand only); "" when there are none. */
   private anchorContextText(nodeId: string, language: ContentLanguage): string {
     const items = this.map?.canvasItems;
@@ -11790,34 +11768,7 @@ export class VisualAgentMapView extends ItemView {
     return text ? { summaryDirections: text } : {};
   }
   /** Every bracket of the map for the chat context: the effective range, so the AI reads what the canvas shows (decision #6). */
-  private chatSummaries(): MapChatSummary[] | undefined {
-    const map = this.map;
-    if (!map?.canvasItems?.some(item => item.kind === "summary")) return undefined;
-    return map.canvasItems
-      .filter((item): item is SummaryItem => item.kind === "summary")
-      .flatMap(summary => {
-        const members = effectiveSummaryRange(summary, map.nodes);
-        return members.length ? [{ id: summary.id, parentId: summary.parentId, members, text: summary.text }] : [];
-      });
-  }
   /** Every text node of the map for the chat context; a free one (its topic is gone) goes with `parentId: null` (decision #4). */
-  private chatUserTexts(): MapChatUserText[] {
-    const items = this.map?.canvasItems ?? [];
-    const ids = new Set((this.map?.nodes ?? []).map(node => node.id));
-    // The topics that follow each text block, in map order; a map without any adds no field to any text.
-    const followers = new Map<string, string[]>();
-    for (const node of this.map?.nodes ?? [])
-      if (node.afterTextId) followers.set(node.afterTextId, [...(followers.get(node.afterTextId) ?? []), node.id]);
-    return items
-      .filter((item): item is TextItem => item.kind === "text")
-      .map(text => ({
-        id: text.id,
-        parentId: text.parentId && ids.has(text.parentId) ? text.parentId : null,
-        text: text.text,
-        ...(text.links?.length ? { links: text.links } : {}),
-        ...(followers.has(text.id) ? { followedBy: followers.get(text.id) } : {})
-      }));
-  }
   /** Adds a text node under `parent` (or the selected topic) and opens its editor; one undo step. */
   addTextNodeUnder(parent?: MapNode | null): void {
     this.enqueue(async () => {
@@ -25592,30 +25543,17 @@ export class VisualAgentMapView extends ItemView {
       throw new PartialChildBatchError(`${partial.message} ${detail}`);
     }
   }
-  private ancestorChain(node: MapNode): MapNode[] {
-    const chain: MapNode[] = [],
-      seen = new Set([node.id]);
-    let parent = node.parentId;
-    while (parent && !seen.has(parent)) {
-      seen.add(parent);
-      const n = this.map?.nodes.find(item => item.id === parent);
-      if (!n) break;
-      chain.unshift(n);
-      parent = n.parentId;
-    }
-    return chain;
-  }
   /** The root and path titles (no summaries): the part of the ancestors the context builder never cuts. */
   private async ancestorPathContext(node: MapNode): Promise<string> {
     const lines: string[] = [];
-    for (const n of this.ancestorChain(node))
+    for (const n of ancestorChain(this.map, node))
       lines.push(`- ${(await this.plugin.repo.readNote(n.path, this.map ?? undefined)).title}`);
     const premise = this.finalPremiseLine(node);
     if (premise) lines.push(premise);
     return lines.join("\n");
   }
   private async ancestorContext(node: MapNode, language: ContentLanguage): Promise<string> {
-    const chain = this.ancestorChain(node);
+    const chain = ancestorChain(this.map, node);
     const ancestors: string[] = [];
     for (const n of chain) {
       const info = await this.plugin.repo.readNote(n.path, this.map ?? undefined);
@@ -25687,7 +25625,7 @@ export class VisualAgentMapView extends ItemView {
             task: [task, options?.requirements].filter(Boolean).join("\n\n"),
             ancestors: await this.ancestorContext(node, promptLanguage),
             ancestorPath: await this.ancestorPathContext(node),
-            userTexts: this.userTextContext(node.id),
+            userTexts: userTextContext(this.map, node.id),
             ...this.summaryDirections(node.id),
             workingFindings: note.newFindings,
             referenceGroups: [...selectedSources, childSources],
@@ -25716,16 +25654,7 @@ export class VisualAgentMapView extends ItemView {
   }
   /** Whether this card is the map's final-question card (see question-plan.ts `isFinalQuestion`). */
   private isFinalQuestionId(id: string): boolean {
-    return this.isFinalQuestionOf(this.map, this.notes, id);
-  }
-  private isFinalQuestionOf(map: MapDocument | null, notes: ReadonlyMap<string, Note>, id: string): boolean {
-    const note = notes.get(id);
-    return (
-      !!map &&
-      map.bookPipeline === undefined &&
-      isFinalQuestion(note && { ...note, aiCard: isAiCard(note) }, false) &&
-      map.nodes.some(node => node.id === id && node.parentId === null)
-    );
+    return isFinalQuestionOf(this.map, this.notes, id);
   }
   /** The map's links plus, for a final question with nothing linked to it, a link to the root of every other tree. */
   private basisRelations(): BasisLink[] {
@@ -25741,7 +25670,7 @@ export class VisualAgentMapView extends ItemView {
   }
   /** The nearest picture root above this card that has a purpose, or undefined. */
   private imagePurposeAbove(node: MapNode): Note | undefined {
-    for (const item of this.ancestorChain(node).reverse()) {
+    for (const item of ancestorChain(this.map, node).reverse()) {
       if (!this.isImageRootId(item.id)) continue;
       const note = this.notes.get(item.id);
       if (note?.prompt.trim()) return note;
@@ -26108,10 +26037,10 @@ export class VisualAgentMapView extends ItemView {
         const note = await repo.readNote(node.path, map).catch(() => undefined);
         if (note) notes.set(node.id, { ...note, ...this.textOfRun(ids, node.id, node.path, note) });
       }
-      const nodes = this.planNodesOf(map, notes);
+      const nodes = planNodesOf(map, notes);
       let relations: BasisLink[] = [...(map.topicRelations ?? [])];
       for (const node of map.nodes)
-        if (this.isFinalQuestionOf(map, notes, node.id)) relations = withRootFallback(nodes, relations, node.id);
+        if (isFinalQuestionOf(map, notes, node.id)) relations = withRootFallback(nodes, relations, node.id);
       const cards = treeCardsOf(nodes, relations, notes);
       for (const id of new Set(ids)) {
         const node = map.nodes.find(item => item.id === id);
@@ -26126,20 +26055,7 @@ export class VisualAgentMapView extends ItemView {
     }
   }
   private subtreePlanNodes(): PlanNode[] {
-    return this.planNodesOf(this.map, this.notes);
-  }
-  private planNodesOf(map: MapDocument | null, notes: ReadonlyMap<string, Note>): PlanNode[] {
-    return (map?.nodes ?? []).map(item => {
-      const note = notes.get(item.id);
-      return {
-        id: item.id,
-        parentId: item.parentId ?? null,
-        title: note?.title ?? item.path,
-        summary: note?.summary ?? "",
-        researched: !!note && note.status !== "idea" && note.status !== "error",
-        ...(note?.researchOverview ? { overview: true } : {})
-      };
-    });
+    return planNodesOf(this.map, this.notes);
   }
   /**
    * Integrates a card from its subtree through the synthesis task, as research all and a planned batch do. `written` only when a
@@ -26369,7 +26285,7 @@ export class VisualAgentMapView extends ItemView {
             task: [task, options?.requirements].filter(Boolean).join("\n\n"),
             ancestors: await this.ancestorContext(node, options?.outputLanguage ?? language),
             ancestorPath: await this.ancestorPathContext(node),
-            userTexts: this.userTextContext(node.id),
+            userTexts: userTextContext(this.map, node.id),
             ...this.summaryDirections(node.id),
             workingFindings: note.newFindings,
             onWorkingFindingsSent: sent => {
@@ -26449,16 +26365,6 @@ export class VisualAgentMapView extends ItemView {
     });
   }
   // ---- AI cards and "run all" ------------------------------------------------------------------------------------------
-  private promptNoteOf(id: string): PromptNoteRef | undefined {
-    const note = this.notes.get(id);
-    return note
-      ? {
-          prompt: note.prompt,
-          ...(note.aiCard ? { aiCard: true } : {}),
-          ...(note.aiLocked ? { aiLocked: true } : {})
-        }
-      : undefined;
-  }
   /** The run state of an AI card as this view knows it; undefined for a card not run or queued here. */
   private promptEntryOf(id: string): PromptRunEntry | undefined {
     return this.promptRuns.get(this.path)?.get(id);
@@ -26469,7 +26375,7 @@ export class VisualAgentMapView extends ItemView {
       !!this.map &&
       !this.notesLoading() &&
       !this.bookLock().ai &&
-      this.map.nodes.some(node => isAiCard(this.promptNoteOf(node.id)) && !this.promptNoteOf(node.id)?.aiLocked)
+      this.map.nodes.some(node => isAiCard(promptNoteOf(this.notes, node.id)) && !promptNoteOf(this.notes, node.id)?.aiLocked)
     );
   }
   private promptRunning(): boolean {
@@ -29114,8 +29020,8 @@ export class VisualAgentMapView extends ItemView {
       snippets,
       files,
       ...(ownFiles.length ? { ownFiles } : {}),
-      userTexts: this.chatUserTexts(),
-      summaries: this.chatSummaries(),
+      userTexts: chatUserTexts(this.map),
+      summaries: chatSummaries(this.map),
       aim: !this.relationsEnabled(),
       relations: this.relationsEnabled() ? (map.topicRelations ?? []) : [],
       ...(this.relationsEnabled() ? { finalQuestions: this.chatFinalQuestions() } : {}),
@@ -29151,7 +29057,7 @@ export class VisualAgentMapView extends ItemView {
     if (
       outline.length === 0 &&
       chat.earlierEntries() === 0 &&
-      this.chatUserTexts().length === 0 &&
+      chatUserTexts(this.map).length === 0 &&
       (map.canvasItems ?? []).length === 0 &&
       !origin.chain &&
       !continuation &&
@@ -30289,7 +30195,7 @@ export class VisualAgentMapView extends ItemView {
           laidOutCount = run.created.length;
           layoutDone = true;
         }
-        lines[index] = this.chatTargetLine(this.chatLine(label, box.outcome), action, run, made);
+        lines[index] = chatTargetLine(this.chatLine(label, box.outcome), action, run, made);
         if (heldBack) staged.push({ index, label, ids: run.created.slice(made) });
       }
       // Many cards at once land in a rough spot: one layout for the lot, then the view goes to the new branch.
@@ -30448,7 +30354,7 @@ export class VisualAgentMapView extends ItemView {
         try {
           if (scope && action.kind === "run_map_action") {
             // `new:<ref>` names a card this reply made: swap in its real id (a card that was never made is skipped).
-            const resolved = this.chatResolveTargets(action, run);
+            const resolved = chatResolveTargets(action, run);
             const ids = resolved?.action.nodeIds ?? [];
             const targets = ids.length ? ids : [scope.rootId];
             outcome = !resolved
@@ -30471,7 +30377,7 @@ export class VisualAgentMapView extends ItemView {
               outcome = { status: "done" };
             }
           } else {
-            const resolved = this.chatResolveTargets(
+            const resolved = chatResolveTargets(
               action as Extract<MapChatAction, { kind: "select_topics" | "run_map_action" }>,
               run
             );
@@ -30529,7 +30435,7 @@ export class VisualAgentMapView extends ItemView {
           outcome = { status: "failed", reason: chatFailureReason(error) };
         }
       }
-      lines[index] = this.chatTargetLine(this.chatLine(label, outcome), action, run, run.created.length);
+      lines[index] = chatTargetLine(this.chatLine(label, outcome), action, run, run.created.length);
       if (outcome.status === "done" && outcome.web)
         webLines.push(...outcome.web.map(text => ({ status: "done" as const, text, tally: true })));
     }
@@ -30567,15 +30473,6 @@ export class VisualAgentMapView extends ItemView {
    * gained from `made` on), else the action's nodeId or its only nodeIds entry, a `new:` ref resolved to the card this reply made.
    * Kept in memory only: the record does not save it.
    */
-  private chatTargetLine(line: MapChatLine, action: MapChatAction, run: ChatRun, made: number): MapChatLine {
-    let raw: string | undefined;
-    if (action.kind === "add_child") raw = run.created[made];
-    else if ("nodeId" in action && typeof action.nodeId === "string") raw = action.nodeId;
-    else if ("nodeIds" in action && Array.isArray(action.nodeIds) && action.nodeIds.length === 1)
-      raw = action.nodeIds[0];
-    const id = raw?.startsWith(MAP_CHAT_NEW_PREFIX) ? run.refs.get(raw.slice(MAP_CHAT_NEW_PREFIX.length)) : raw;
-    return id ? { ...line, nodeId: id } : line;
-  }
   /** The root of the branch a reply made: its first card without a parent, else the first card it made. */
   private chatBranchRoot(run: ChatRun): MapNode | undefined {
     const nodes = this.map?.nodes ?? [];
@@ -30624,20 +30521,6 @@ export class VisualAgentMapView extends ItemView {
   /**
    * Swaps `new:<ref>` target ids for the cards they became; null when every target was a card that was never created.
    */
-  private chatResolveTargets(
-    action: Extract<MapChatAction, { kind: "select_topics" | "run_map_action" }>,
-    run: ChatRun
-  ): { action: Extract<MapChatAction, { kind: "select_topics" | "run_map_action" }> } | null {
-    if (action.kind === "select_topics" && action.all) return { action };
-    const ids = action.nodeIds
-      .map(id => (id.startsWith(MAP_CHAT_NEW_PREFIX) ? run.refs.get(id.slice(MAP_CHAT_NEW_PREFIX.length)) : id))
-      .filter((id): id is string => !!id);
-    // A target list that lost all its entries must not turn into "the current selection".
-    if (action.nodeIds.length && !ids.length) return null;
-    if (action.kind === "run_map_action" && action.action === "run_living_card" && ids.length !== action.nodeIds.length)
-      return null;
-    return { action: { ...action, nodeIds: ids } };
-  }
   /** create_map: makes the map, opens it (the conversation goes along) and moves the anchor to it. */
   private async chatCreateMap(
     title: string,
@@ -33226,7 +33109,7 @@ export class VisualAgentMapView extends ItemView {
           !this.map.aim &&
           !afterText &&
           parentId === node.parentId &&
-          isPromptEdge(id => this.promptNoteOf(id), parentId)
+          isPromptEdge(id => promptNoteOf(this.notes, id), parentId)
         ) {
           path.addClass("vam-edge-prompt");
           path.setAttribute("marker-start", `url(#${this.relationMarkerId}-prompt)`);
@@ -34036,7 +33919,7 @@ export class VisualAgentMapView extends ItemView {
       ancestorPath: () => this.ancestorPathContext(node),
       mapTree: instruction => buildCardTree((shown = this.subtreePlanNodes()), node.id, instruction),
       onTreeProposals: (drafts, refs) => this.keepTreeProposals(drafts, refs, shown, startMapId),
-      userTexts: () => this.userTextContext(node.id),
+      userTexts: () => userTextContext(this.map, node.id),
       anchorContext: language => this.anchorContextText(node.id, language),
       onStarted: async () => {
         await this.hydrate();

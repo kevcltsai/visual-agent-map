@@ -5,7 +5,6 @@ import {
   isPicturePublicUrl,
   PictureFetchError,
   pictureFailureOf,
-  type PictureFailure,
   type PictureFetch
 } from "../../core/steps/book-pipeline/image-fit-check";
 
@@ -97,48 +96,56 @@ export function createSafeLookup(resolve: Resolver = dnsLookup) {
   };
 }
 
-type Request = typeof httpsRequest;
-/** What one hop returns: the picture's answer, or the place to go next. */
-type Hop = { redirect: string } | { status: number; headers: Record<string, string>; bytes: ArrayBuffer };
+export type Request = typeof httpsRequest;
+/** What one hop returns: the answer, or the place to go next. */
+export type Hop = { redirect: string } | { status: number; headers: Record<string, string>; bytes: Uint8Array };
 
-function hop(
+/**
+ * One GET hop over Node https for a page or a picture from the web, shared by both transports: no automatic redirect (a redirect's
+ * body is never read: the connection ends at once, since a server may send an endless one), the safe lookup, only the given headers
+ * (no cookie, no Authorization, no stored credentials), and the size cap enforced while the body streams (the request is destroyed at
+ * the first byte over it). `failure` makes the error of a refusal; `networkFailure` the error of a failed connection.
+ */
+export function safeHop(
   url: URL,
   request: Request,
   lookup: ReturnType<typeof createSafeLookup>,
   signal: AbortSignal,
-  maxBytes: number,
-  userAgent: string
+  options: {
+    headers: Record<string, string>;
+    maxBytes: number;
+    /** Checks a declared length over the cap on any status (else only on a 200). */
+    lengthOnAnyStatus?: boolean;
+    failure: (reason: "size" | "failed" | "aborted") => Error;
+    networkFailure: (error: Error) => Error;
+  }
 ): Promise<Hop> {
   return new Promise<Hop>((resolve, reject) => {
     let finish = (settle: () => void): void => settle();
-    const fail = (reason: PictureFailure, req?: { destroy(): void }): void =>
+    const fail = (error: Error, req?: { destroy(): void }): void =>
       finish(() => {
         req?.destroy();
-        reject(new PictureFetchError(reason));
+        reject(error);
       });
     const req = request(
       url,
-      {
-        method: "GET",
-        lookup: lookup as unknown as LookupFunction,
-        headers: { Accept: "image/*", "Accept-Encoding": "identity", "User-Agent": userAgent }
-      },
+      { method: "GET", lookup: lookup as unknown as LookupFunction, headers: options.headers },
       res => {
         const status = res.statusCode ?? 0;
         const location = res.headers.location;
         if (REDIRECT_STATUS.has(status) && typeof location === "string") {
-          // The body of a redirect is never read: the connection is ended at once (a server may send an endless one).
           finish(() => resolve({ redirect: location }));
           req.destroy();
           return;
         }
         const length = Number(res.headers["content-length"]);
-        if (status === 200 && Number.isFinite(length) && length > maxBytes) return fail("size", req);
+        if ((options.lengthOnAnyStatus || status === 200) && Number.isFinite(length) && length > options.maxBytes)
+          return fail(options.failure("size"), req);
         const chunks: Uint8Array[] = [];
         let total = 0;
         res.on("data", (chunk: Uint8Array) => {
           total += chunk.length;
-          if (total > maxBytes) return fail("size", req);
+          if (total > options.maxBytes) return fail(options.failure("size"), req);
           chunks.push(chunk);
         });
         res.on("end", () => {
@@ -150,19 +157,19 @@ function hop(
           }
           const headers: Record<string, string> = {};
           for (const [name, value] of Object.entries(res.headers)) if (typeof value === "string") headers[name] = value;
-          finish(() => resolve({ status, headers, bytes: bytes.buffer }));
+          finish(() => resolve({ status, headers, bytes }));
         });
-        res.on("error", () => fail("failed", req));
-        res.on("aborted", () => fail("failed", req));
+        res.on("error", () => fail(options.failure("failed"), req));
+        res.on("aborted", () => fail(options.failure("failed"), req));
       }
     );
-    const onAbort = (): void => fail("aborted", req);
+    const onAbort = (): void => fail(options.failure("aborted"), req);
     finish = settle => {
       signal.removeEventListener("abort", onAbort);
       finish = () => undefined;
       settle();
     };
-    req.on("error", (error: Error) => fail(pictureFailureOf(error)));
+    req.on("error", (error: Error) => fail(options.networkFailure(error)));
     if (signal.aborted) return onAbort();
     signal.addEventListener("abort", onAbort, { once: true });
     req.end();
@@ -185,7 +192,13 @@ export function createPictureFetch(
     let url = new URL(address);
     for (let redirects = 0; ; redirects++) {
       if (!isPicturePublicUrl(url)) throw new PictureFetchError("url");
-      const result = await hop(url, request, lookup, signal, maxBytes, userAgent);
+      const answer = await safeHop(url, request, lookup, signal, {
+        headers: { Accept: "image/*", "Accept-Encoding": "identity", "User-Agent": userAgent },
+        maxBytes,
+        failure: reason => new PictureFetchError(reason),
+        networkFailure: error => new PictureFetchError(pictureFailureOf(error))
+      });
+      const result = "redirect" in answer ? answer : { ...answer, bytes: answer.bytes.buffer as ArrayBuffer };
       if (!("redirect" in result)) return result;
       if (redirects >= PICTURE_MAX_REDIRECTS) throw new PictureFetchError("url");
       try {

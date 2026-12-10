@@ -1,6 +1,6 @@
 import type { AdmissionContext } from "../../admission";
 import type { AiCalls } from "../../ai-calls";
-import { stepEffort } from "../../provider-step-runner";
+import { textOnlyCall } from "./run";
 import { prepareStep, renderTemplate, type StepDefinition } from "../../step-runner";
 import { languageInstruction, type BookStepBase } from "./base";
 import { sniffImageMime } from "../../book-pipeline/cover";
@@ -69,19 +69,12 @@ export async function runImageFitCheck(
   const prepared = prepareStep(imageFitCheckStep, request);
   return aiCalls.run(
     prepared,
-    {
-      model: request.model,
-      effort: stepEffort(request.reasoning),
+    textOnlyCall(request, run, {
       topic: "Book pipeline image check",
       taskName: "book-pipeline-image-fit",
-      signal: run.signal,
-      localCodex: true,
-      noContentLog: true,
       failMessage: () => "failed",
-      usage: { action: "other", mapPath: request.usageMapPath },
-      ...(run.admission ? { admission: run.admission } : {}),
-      task: { textOnly: true, searchBudget: 0, imageDataUrl: request.imageDataUrl, timeoutMs: 90 * 1000 }
-    },
+      task: { imageDataUrl: request.imageDataUrl, timeoutMs: 90 * 1000 }
+    }),
     raw => prepared.parse(raw)
   );
 }

@@ -3,7 +3,6 @@ import type { AiCalls } from "../../ai-calls";
 import { roundsTo, verifyCalcs } from "../../calc-check";
 import { amountsIn, noteAmounts } from "../../evidence-tokens";
 import { singleLine } from "../../book-pipeline/text";
-import { stepEffort } from "../../provider-step-runner";
 import { prepareStep, renderTemplate, type StepDefinition } from "../../step-runner";
 import {
   arrayOf,
@@ -14,7 +13,7 @@ import {
   recordOf,
   type BookStepBase
 } from "../book-pipeline/base";
-import { planFailMessage } from "../book-pipeline/run";
+import { textOnlyCall } from "../book-pipeline/run";
 import { applyCrossIssue, type CrossFigure } from "../research-proof/cross";
 import type { LookupFact } from "../research-lookup/step";
 import { proofBody, type NoteRun, type NoteText } from "../research-proof/step";
@@ -214,19 +213,11 @@ export async function runTreeProof(aiCalls: AiCalls, request: TreeProofRequest, 
   const prepared = prepareStep(treeProofStep, request);
   return aiCalls.run(
     prepared,
-    {
-      model: request.model,
-      effort: stepEffort(request.reasoning),
+    textOnlyCall(request, run, {
       topic: "Tree proofread",
       taskName: "tree-proof",
-      signal: run.signal,
-      localCodex: true,
-      noContentLog: true,
-      failMessage: planFailMessage,
-      usage: { action: "other", mapPath: request.usageMapPath },
-      ...(run.admission ? { admission: run.admission } : {}),
-      task: { textOnly: true, searchBudget: 0, ...(run.timeoutMs ? { timeoutMs: run.timeoutMs } : {}) }
-    },
+      task: { ...(run.timeoutMs ? { timeoutMs: run.timeoutMs } : {}) }
+    }),
     raw => prepared.parse(raw)
   );
 }

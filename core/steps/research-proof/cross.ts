@@ -5,7 +5,6 @@ import { applyAiEdits } from "../../book-pipeline/ai-fix";
 import { singleLine } from "../../book-pipeline/text";
 import { roundsTo, withoutProvedCalcs } from "../../calc-check";
 import { amountsIn, noteAmounts } from "../../evidence-tokens";
-import { stepEffort } from "../../provider-step-runner";
 import { prepareStep, renderTemplate, type StepDefinition } from "../../step-runner";
 import {
   arrayOf,
@@ -16,7 +15,7 @@ import {
   recordOf,
   type BookStepBase
 } from "../book-pipeline/base";
-import { planFailMessage } from "../book-pipeline/run";
+import { textOnlyCall } from "../book-pipeline/run";
 import { webUrlKey } from "../../web-sources";
 import type { SettledFigure } from "../research-figures/step";
 import { proofBody, type NoteRun, type NoteText } from "./step";
@@ -111,19 +110,11 @@ export async function runCrossProof(aiCalls: AiCalls, request: CrossProofRequest
   const prepared = prepareStep(crossProofStep, request);
   return aiCalls.run(
     prepared,
-    {
-      model: request.model,
-      effort: stepEffort(request.reasoning),
+    textOnlyCall(request, run, {
       topic: "Card research cross proofread",
       taskName: "research-proof",
-      signal: run.signal,
-      localCodex: true,
-      noContentLog: true,
-      failMessage: planFailMessage,
-      usage: { action: "other", mapPath: request.usageMapPath },
-      ...(run.admission ? { admission: run.admission } : {}),
-      task: { textOnly: true, searchBudget: 0, ...(run.timeoutMs ? { timeoutMs: run.timeoutMs } : {}) }
-    },
+      task: { ...(run.timeoutMs ? { timeoutMs: run.timeoutMs } : {}) }
+    }),
     raw => prepared.parse(raw)
   );
 }

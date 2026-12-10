@@ -144,3 +144,38 @@ export function imageSize(bytes: ArrayBuffer | Uint8Array): { width: number; hei
       return null;
   }
 }
+
+/** Why a dropped or pasted picture file was not taken. */
+export type ImageFileRefusal = "too-large" | "unreadable" | "refused";
+
+/**
+ * A dropped or pasted picture file, read and checked before anything is written: its bytes, type and safe name. null: this file is
+ * not taken (`tell` says why, a failed read only while the map is still current; a name that cannot be made safe is skipped
+ * silently). "stop": the map changed while the file was read, so this file and the rest are dropped unwritten.
+ */
+export async function readImageFile(
+  file: File,
+  isCurrent: () => boolean,
+  tell: (reason: ImageFileRefusal, label: string) => void
+): Promise<{ data: ArrayBuffer; mime: ImageMime; name: string } | null | "stop"> {
+  const label = file.name || "?";
+  let data: ArrayBuffer;
+  try {
+    if (file.size > IMAGE_MAX_BYTES) {
+      tell("too-large", label);
+      return null;
+    }
+    data = await file.arrayBuffer();
+  } catch {
+    if (isCurrent()) tell("unreadable", label);
+    return null;
+  }
+  if (!isCurrent()) return "stop";
+  const accepted = acceptImage({ mime: file.type, size: file.size, bytes: data });
+  if (!accepted.ok) {
+    tell(accepted.reason === "too-large" ? "too-large" : "refused", label);
+    return null;
+  }
+  const name = safeImageName(file.name, accepted.mime);
+  return name ? { data, mime: accepted.mime, name } : null;
+}

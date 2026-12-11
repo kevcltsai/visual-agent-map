@@ -6,7 +6,7 @@ const { pathToFileURL } = require('node:url');
 const YAML = require('yaml');
 const root = path.join(__dirname, '..');
 
-test('full CI builds once while all four test shards verify committed artifacts in parallel', () => {
+test('full CI retains authoritative build and runs every layer/shard independently', () => {
   const workflow = YAML.parse(fs.readFileSync(path.join(root, '.github', 'workflows', 'ci.yml'), 'utf8'));
   const { checks, test: shards, gate } = workflow.jobs;
   const full = checks.steps.find(step => step.if === "env.MODE == 'full'" && step.run?.includes('npm run build'));
@@ -14,7 +14,32 @@ test('full CI builds once while all four test shards verify committed artifacts 
   assert.ok(full.run.includes('git diff --exit-code -- main.js experiences/sharing/viewer-bundle.generated.ts && npm run check:artifacts'));
   assert.equal(shards.needs, 'reuse');
   assert.deepEqual(shards.strategy.matrix.shard, [1, 2, 3, 4]);
-  assert.equal(shards.steps.filter(step => step.run === 'npm run test:unit && npm run test:integration').length, 1);
+  assert.deepEqual(shards.strategy.matrix.layer, ['unit', 'integration']);
+  assert.equal(shards.env.VAM_CI_LAYER, '${{ matrix.layer }}');
+  const dispatch = shards.steps.find(step => step.run?.includes('case "$VAM_CI_LAYER"'));
+  assert.ok(dispatch);
+  const { spawnSync } = require('node:child_process');
+  const os = require('node:os');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vam-ci-layer-'));
+  try {
+    const npm = path.join(dir, 'npm');
+    const calls = path.join(dir, 'calls');
+    fs.writeFileSync(npm, '#!/bin/sh\nprintf "%s\\n" "$*" >> "$CALLS"\nexit "$NPM_RESULT"\n', { mode: 0o700 });
+    for (const layer of ['unit', 'integration', 'bad', '']) {
+      for (const rc of [0, 7]) {
+        fs.writeFileSync(calls, '');
+        const result = spawnSync('bash', ['-e', '-c', dispatch.run], {
+          env: { ...process.env, PATH: dir + path.delimiter + process.env.PATH, VAM_CI_LAYER: layer, CALLS: calls, NPM_RESULT: String(rc) }, encoding: 'utf8'
+        });
+        const valid = layer === 'unit' || layer === 'integration';
+        assert.equal(result.status, valid ? rc : 1);
+        assert.equal(fs.readFileSync(calls, 'utf8'), valid ? 'run test:' + layer + '\n' : '');
+      }
+    }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  for (const prefix of ['ci-reports', 'test-deps-records']) {
+    assert.ok(shards.steps.some(step => step.with?.name === prefix + '-${{ matrix.layer }}-${{ matrix.shard }}'));
+  }
   assert.ok(!shards.steps.some(step => step.run?.includes('npm test') || step.run?.includes('npm run build')));
   assert.ok(shards.steps.some(step => step.run === 'git diff --exit-code -- main.js experiences/sharing/viewer-bundle.generated.ts'));
   assert.ok(gate.needs.includes('checks') && gate.needs.includes('test'));

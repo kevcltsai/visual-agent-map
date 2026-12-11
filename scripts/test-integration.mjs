@@ -17,7 +17,14 @@ export const parts = partsFor(Math.max(1, Number(process.env.VAM_TEST_SHARDS) ||
 
 const run = part => new Promise(resolve => {
   const startedAt = Date.now();
-  const child = spawn(process.execPath, part.args, { cwd: root, stdio: ["ignore", "pipe", "pipe"] });
+  // Experiment only: retain TAP on stdout and write per-file timing beside the existing CI report.
+  let args = part.args;
+  if (part.args[0] === "--test" && process.env.VAM_CI_REPORT_DIR) {
+    mkdirSync(process.env.VAM_CI_REPORT_DIR, { recursive: true });
+    const timing = join(process.env.VAM_CI_REPORT_DIR, `timings-${process.pid}-${part.name.replace(/[^\w.-]+/g, "_")}.jsonl`);
+    args = [part.args[0], "--test-reporter=tap", "--test-reporter-destination=stdout", `--test-reporter=${join(root, "scripts/experiment-file-timing.mjs")}`, `--test-reporter-destination=${timing}`, ...part.args.slice(1)];
+  }
+  const child = spawn(process.execPath, args, { cwd: root, stdio: ["ignore", "pipe", "pipe"] });
   const chunks = [];
   child.stdout.on("data", chunk => chunks.push(chunk));
   child.stderr.on("data", chunk => chunks.push(chunk));

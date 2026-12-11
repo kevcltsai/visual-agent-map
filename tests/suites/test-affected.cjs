@@ -292,3 +292,20 @@ test('a fall back to the full suite is logged by kind, never as free text', asyn
   assert.equal(fullReasonKind('no changed files'), 'no-changes');
   assert.equal(fullReasonKind('anything else'), 'other');
 });
+
+test('test-affected: execution summary keeps the selection, JSON and fallback diagnostics', async () => {
+  const { report } = await affected();
+  const result = { mode: 'files', files: ['tests/suites/a.cjs', 'tests/suites/b.cjs'], isolatedSuites: true, reasons: ['a: uses source.ts', 'b: always runs'] };
+  const snapshot = JSON.stringify(result);
+  const render = (value, json = false, summary = false) => { const chunks = []; report(value, json, summary, text => chunks.push(text)); return chunks.join(''); };
+  const verbose = 'test-affected: files (2 test files, isolated suites)\n  a: uses source.ts\n  b: always runs\n';
+  assert.equal(render(result), verbose);
+  assert.equal(render(result, false, true), 'test-affected: files (2 test files, isolated suites)\n  2 selection reasons; --json retains complete plan details.\n');
+  assert.equal(render(result, true, true), JSON.stringify(result, null, 2) + '\n');
+  assert.equal(JSON.stringify(result), snapshot);
+  for (const mode of ['full', 'none']) {
+    const value = { mode, files: [], reasons: ['diagnostic reason'] };
+    assert.equal(render(value, false, true), render(value));
+    assert.match(render(value, false, true), /diagnostic reason/);
+  }
+});

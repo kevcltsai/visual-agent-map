@@ -358,10 +358,14 @@ export function writeDeps(root, recordDir, sha) {
   return deps;
 }
 
-function report(result, json) {
-  if (json) return process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
-  process.stdout.write(`test-affected: ${result.mode}${result.mode === "files" ? ` (${result.files.length} test files${result.isolatedSuites ? ", isolated suites" : ""})` : ""}\n`);
-  for (const reason of result.reasons) process.stdout.write(`  ${reason}\n`);
+export function report(result, json, summary = false, write = text => process.stdout.write(text)) {
+  if (json) return write(`${JSON.stringify(result, null, 2)}\n`);
+  write(`test-affected: ${result.mode}${result.mode === "files" ? ` (${result.files.length} test files${result.isolatedSuites ? ", isolated suites" : ""})` : ""}\n`);
+  if (summary && result.mode === "files") {
+    write(`  ${result.reasons.length} selection reasons; --json retains complete plan details.\n`);
+    return;
+  }
+  for (const reason of result.reasons) write(`  ${reason}\n`);
 }
 
 /** Best effort: fetch the dependency table test:affected needs from the latest green full CI run on main. Any failure leaves it missing, which means the full suite. */
@@ -455,7 +459,7 @@ async function main(argv) {
   // A queued run may see different sources when it finally owns the lock.
   result = planLocal();
   if (result.mode !== "none" && !small(result)) refuseLocalFullRun("npm run test:affected", { reentrant: () => false });
-  report(result, argv.includes("--json"));
+  report(result, argv.includes("--json"), execute);
   if (result.mode === "none") return;
   const env = { ...process.env };
   // A full fallback must not inherit an earlier selective run's filter.

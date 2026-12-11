@@ -42,6 +42,18 @@ test('ci shard: whole parts go round robin by position, also the single-file nod
   const reversed = i => shardParts(list, { index: i, count: 4 }, { sizeOf, reverse: true }).map(part => part.name);
   assert.deepEqual([1, 2, 3, 4].map(reversed), [['vault'], ['run 3'], ['run 2'], ['run 1']]);
 });
+test('ci shard: four integration runners use the measured pairing, other counts retain original routing', async () => {
+  const { shardParts, partsFor } = await mod('test-integration.mjs');
+  const assignment = n => Array.from({ length: n }, (_, i) => shardParts(partsFor(n), { index: i + 1, count: n }, { reverse: true }).map(part => part.name));
+  assert.deepEqual(assignment(4), [
+    ['run.cjs shard 4/4'],
+    ['run.cjs shard 2/4'],
+    ['run.cjs shard 1/4'],
+    ['run.cjs shard 3/4', 'test-vault.mjs']
+  ]);
+  assert.deepEqual(assignment(3), [['run.cjs shard 3/3'], ['run.cjs shard 2/3'], ['run.cjs shard 1/3', 'test-vault.mjs']]);
+});
+
 test('ci shard: file split is deterministic, balanced to within one file and orders ties by path', async () => {
   const { splitFiles } = await mod('test-integration.mjs');
   const a = splitFiles(FILES, 4, sizeOf), b = splitFiles(FILES.slice().reverse(), 4, sizeOf);

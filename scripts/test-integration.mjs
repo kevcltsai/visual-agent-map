@@ -9,8 +9,11 @@ import { recordDevEvent } from "./dev-metrics.mjs";
 const root = fileURLToPath(new URL("..", import.meta.url));
 // In CI the integration suites are cut into as many parts as there are CI shards (each runner gets one); locally into 3.
 // ci-shard-gate.mjs builds the same list from --shards=<n>, so the two always agree.
+// Four CI runners: pair the measured heavier integration parts with the lighter unit runners.
+// Other shard counts retain the original ordering. The coverage set is unchanged.
+const integrationOrder = shards => shards === 4 ? [3, 1, 2, 4] : Array.from({ length: shards }, (_, i) => i + 1);
 export const partsFor = shards => [
-  ...Array.from({ length: shards }, (_, i) => ({ name: `run.cjs shard ${i + 1}/${shards}`, args: ["tests/run.cjs", "--layer=integration", `--shard=${i + 1}/${shards}`] })),
+  ...integrationOrder(shards).map(i => ({ name: `run.cjs shard ${i}/${shards}`, args: ["tests/run.cjs", "--layer=integration", `--shard=${i}/${shards}`] })),
   { name: "test-vault.mjs", args: ["--test", "tests/test-vault.mjs"] },
 ];
 export const parts = partsFor(Math.max(1, Number(process.env.VAM_TEST_SHARDS) || parseShard()?.count || 3));
@@ -47,7 +50,7 @@ export function splitFiles(files, count, sizeOf) {
   }
   return loads.map(load => load.files);
 }
-// `reverse` deals whole parts from the last shard down: integration does this so its heaviest part (run.cjs 1/3, map-chat) does not land on shard 1, which already has the slowest unit load.
+// `reverse` deals whole parts from the last shard down. Integration orders its four CI parts to balance measured unit and integration costs.
 export function shardParts(list, shard, { splitNodeTest = false, reverse = false, sizeOf = file => statSync(`${root}${file}`).size } = {}) {
   if (!shard) return list;
   const { index, count } = shard;

@@ -11,15 +11,19 @@ export interface FigureUse {
 
 const flat = (text: string): string => text.replace(/\s+/g, " ").trim();
 /** Whether the text holds the value itself, not as a part of a longer number (42 is not in 142, 1.42 or 420). */
-const holds = (text: string, value: string): boolean =>
-  text
-    .split(value)
-    .some(
-      (_, at, parts) =>
-        at > 0 &&
-        !(/^\d/.test(value) && /\d[.,]?$/.test(parts[at - 1])) &&
-        !(/\d$/.test(value) && /^[.,]?\d/.test(parts[at]))
-    );
+const holds = (text: string, value: string): boolean => {
+  if (!value) return false;
+  const startsWithDigit = /^\d/.test(value);
+  const endsWithDigit = /\d$/.test(value);
+  // Inspect neighbours in the original text: split(value) removes adjacent
+  // occurrences, making 4242 (or a backup timestamp 104242) look like 42.
+  for (let at = text.indexOf(value); at >= 0; at = text.indexOf(value, at + 1)) {
+    if (startsWithDigit && /\d[.,]?$/.test(text.slice(Math.max(0, at - 2), at))) continue;
+    if (endsWithDigit && /^[.,]?\d/.test(text.slice(at + value.length, at + value.length + 2))) continue;
+    return true;
+  }
+  return false;
+};
 
 /**
  * The `supports` lines (A -> B) a finished batch adds. A line is added when B needs a figure A owns, both were written, B's saved

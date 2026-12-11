@@ -119,6 +119,10 @@ test('support lines: only when the saved note holds the value, never between a c
   assert.deepEqual(call([use('a', 'b')], { b: 'rent  is\n42 a month' }), [{ kind: 'supports', from: 'a', to: 'b', description: 'uses Fig' }]);
   assert.deepEqual(call([use('a', 'b')], { b: 'rent is 41' }), [], 'the value is not in the note');
   assert.deepEqual(call([use('a', 'b')], { b: 'rent is 142, 1.42, 1,42 or 420' }), [], 'part of another number is not the value');
+  for (const detail of ['4242', '42.42', '42,42', 'Backup/Kid2 2026-12-11 104242.md']) {
+    assert.deepEqual(call([use('a', 'b')], { b: detail }), [], 'adjacent matches in another number are not the value: ' + detail);
+  }
+  assert.equal(call([use('a', 'b')], { b: 'Backup/Kid2 2026-12-11 104242.md\nRent is 42 per ping.' }).length, 1, 'a genuine later occurrence still qualifies');
   assert.deepEqual(call([use('a', 'b')], {}), [], 'no saved note');
   assert.deepEqual(call([use('a', 'c')], { c: '42' }), [], 'c is below a');
   assert.deepEqual(call([use('c', 'a')], { a: '42' }), [], 'a is above c');

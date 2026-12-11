@@ -292,3 +292,37 @@ test('a fall back to the full suite is logged by kind, never as free text', asyn
   assert.equal(fullReasonKind('no changed files'), 'no-changes');
   assert.equal(fullReasonKind('anything else'), 'other');
 });
+
+
+test('test-affected: compact successful execution and exact failed selection preserve status and order', async () => {
+  const { report, runAffectedLayers } = await affected();
+  const plan = { mode: 'files', files: ['tests/a.cjs', 'tests/b.cjs'], reasons: ['a: uses source.ts', 'b: always runs'], isolatedSuites: true };
+  const render = (p, json = false) => { const out = []; report(p, json, false, s => out.push(s)); return out.join(''); };
+  const full = render(plan), json = render(plan, true), snapshot = JSON.stringify(plan);
+  const env = { VAM_AFFECTED_TESTS: plan.files.join(','), VAM_ISOLATED_SUITES: '1' };
+  for (const statuses of [[0, 0], [7], [0, 9], [null]]) {
+    for (const asJson of [false, true]) {
+      const calls = [], out = [];
+      const result = runAffectedLayers(plan, env, asJson, (cmd, args, options) => {
+        assert.equal(cmd, 'npm'); assert.equal(options.env, env); assert.equal(options.stdio, 'inherit');
+        calls.push(args[1]); return { status: statuses[calls.length - 1] };
+      }, s => out.push(s), root);
+      assert.equal(result, statuses.at(-1) ?? 1);
+      assert.deepEqual(calls, ['test:unit', 'test:integration'].slice(0, statuses.length));
+      assert.equal(JSON.stringify(plan), snapshot);
+      const text = out.join('');
+      if (asJson) assert.equal(text, json);
+      else if (result === 0) { assert.match(text, /2 selection reasons/); assert.doesNotMatch(text, /uses source.ts|always runs/); }
+      else assert.ok(text.endsWith(full), 'exact executed selection is restored on failure');
+    }
+  }
+  const out = [];
+  assert.throws(() => runAffectedLayers(plan, env, false, () => { throw new Error('spawn failed'); }, s => out.push(s), root), /spawn failed/);
+  assert.ok(out.join('').endsWith(full));
+  for (const mode of ['full', 'none']) {
+    const p = { mode, files: [], reasons: ['diagnostic reason'] };
+    const chunks = [];
+    report(p, false, true, s => chunks.push(s));
+    assert.equal(chunks.join(''), render(p));
+  }
+});

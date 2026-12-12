@@ -443,7 +443,7 @@ async function viewWorld(settingsPatch, note) {
   const w = await world(settingsPatch);
   const updates = [];
   const view = Object.create(VisualAgentMapView.prototype);
-  Object.defineProperty(view, 'noteStyles', { value: w.store });
+  Object.defineProperty(view.cardContext, 'noteStyles', { value: w.store });
   Object.assign(view, {
     map: { detailTemplateId: undefined, toneId: undefined },
     plugin: { settings: w.settings, repo: { updateNote: async (path, patch) => { updates.push(patch); }, readNote: async () => note } }

@@ -10122,10 +10122,10 @@ integrationTest('map sources 05: sources too large to condense are refused with 
   const pending = h.view.chatMapSources(new AbortController().signal, { model: 'claude:sonnet', reasoning: 'low' }); h.view.resetChatResearch(); gate.resolve();
   assert.equal(await pending, undefined, 'the conversation changed: dropped'); assert.equal(h.view.chatSourceCache, null, 'and not cached');
   // abort
-  h.view.taskSourceSettings = () => ({ mapSources: async () => { throw Object.assign(new Error('x'), { name: 'AbortError' }); } }); delete h.view.readMapSourceGroups;
+  h.view.cardContext.taskSourceSettings = () => ({ mapSources: async () => { throw Object.assign(new Error('x'), { name: 'AbortError' }); } }); delete h.view.readMapSourceGroups;
   await assert.rejects(h.view.chatMapSources(new AbortController().signal, { model: 'claude:sonnet', reasoning: 'low' }), error => error.name === 'AbortError');
   // read failure: no sources, the chat goes on
-  h.view.taskSourceSettings = () => ({ mapSources: async () => { throw new Error('unreadable'); } }); h.control.requests.length = 0;
+  h.view.cardContext.taskSourceSettings = () => ({ mapSources: async () => { throw new Error('unreadable'); } }); h.control.requests.length = 0;
   h.type('again'); await h.view.sendMapChat(); assert.equal(h.control.requests.length, 1); assert.equal(sentSources(h.control.requests[0]), undefined); assert.equal(h.view.chatReadsSources, false);
 });
 

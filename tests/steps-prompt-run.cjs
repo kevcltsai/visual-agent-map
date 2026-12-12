@@ -2117,7 +2117,7 @@ test('trial cancel: declining the usage confirmation or pressing Stop shows no f
   const tryButton = h => find(h.pop(), i => i.tag === 'button' && i.text === 'Try prompt');
   const stopButton = h => find(h.pop(), i => i.tag === 'button' && i.text === 'Stop');
   declined.view.openAiCardPopover(declined.node('A'));
-  declined.view.readLivingMapSourceReport = async () => ({ groups: [], unavailable: 0 });
+  declined.view.cardContext.readLivingMapSourceReport = async () => ({ groups: [], unavailable: 0 });
   const keep = declined.question();
   keep.focus();
   tryButton(declined).click();
@@ -2130,7 +2130,7 @@ test('trial cancel: declining the usage confirmation or pressing Stop shows no f
   const stopped = await popoverHarness([['A', null, { prompt: 'Why?' }]]);
   stopped.plan.hang.add('A');
   stopped.view.openAiCardPopover(stopped.node('A'));
-  stopped.view.readLivingMapSourceReport = async () => ({ groups: [], unavailable: 0 });
+  stopped.view.cardContext.readLivingMapSourceReport = async () => ({ groups: [], unavailable: 0 });
   tryButton(stopped).click();
   await until(() => stopped.calls.length === 1);
   stopButton(stopped).click();
@@ -2139,7 +2139,7 @@ test('trial cancel: declining the usage confirmation or pressing Stop shows no f
   const failed = await popoverHarness([['A', null, { prompt: 'Why?' }]]);
   failed.view.openAiCardPopover(failed.node('A'));
   failed.plan.fail.add('A');
-  failed.view.readLivingMapSourceReport = async () => ({ groups: [], unavailable: 0 });
+  failed.view.cardContext.readLivingMapSourceReport = async () => ({ groups: [], unavailable: 0 });
   tryButton(failed).click();
   await until(() => box(failed).hidden === false);
   assert.ok(find(box(failed), i => i.hasClass?.('vam-living-editor-failure-reason')).text, 'a real failure says why');
@@ -2164,7 +2164,7 @@ const trialHarness = async () => {
   h.host.showLivingTrial = async (file, _markdown, owner, isCurrent) => { reader.push(['trial', file?.path, owner]); return isCurrent(); };
   h.host.invalidateLivingTrial = owner => { reader.push(['invalid', owner]); };
   h.host.restoreLivingOfficial = async (file, owner, release) => { reader.push(['official', file?.path, owner, !!release]); };
-  h.view.readLivingMapSourceReport = async () => ({ groups: [], unavailable: 0 });
+  h.view.cardContext.readLivingMapSourceReport = async () => ({ groups: [], unavailable: 0 });
   const button = text => find(h.pop(), i => i.tag === 'button' && i.text === text);
   const bytes = () => [sha(h.raw('A')), sha(h.raw('N'))];
   const ready = async () => {
@@ -2350,7 +2350,7 @@ const sameNoteButTime = text => String(text)
 
 test('D1-x7 adopt = formal submit: the adopted note has the same frontmatter, summary, status and knowledge revision as a Run Card of the same settings', async () => {
   const formal = await popoverHarness([['A', null, { prompt: 'Why?\nSources: [[N]]' }], ['N', null, { noAi: true }]]);
-  formal.view.readLivingMapSourceReport = async () => ({ groups: [], unavailable: 0 });
+  formal.view.cardContext.readLivingMapSourceReport = async () => ({ groups: [], unavailable: 0 });
   formal.view.startPromptRun([formal.node('A').id]); await formal.done();
   assert.match(formal.raw('A'), /Result: A/, 'the formal run wrote the result');
   const adopted = await trialHarness();

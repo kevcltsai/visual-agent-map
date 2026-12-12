@@ -182,7 +182,7 @@ async function world({ vault, width = 1024 } = {}) {
   view.viewportEl = element('div');
   view.viewportEl.getBoundingClientRect = () => ({ left: 0, top: 0, right: 800, bottom: 600, width: 800, height: 600 });
   view.readMapSourceGroups = async () => [];
-  view.readLivingMapSourceReport = async () => ({ groups: [], unavailable: 0 });
+  view.cardContext.readLivingMapSourceReport = async () => ({ groups: [], unavailable: 0 });
   const overlay = element('div', { cls: 'vam-canvas-overlay' });
   overlay.ownerDocument = element('div');
   Object.defineProperty(overlay, 'clientWidth', { get: () => ws.central() });

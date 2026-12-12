@@ -193,7 +193,7 @@ test('research all sends no mode of its own: every leaf takes the quality settin
     researchAllRuns: { begin: () => new AbortController(), end: () => {}, isRunning: () => false },
     proofRuns: { isRunning: () => false },
     researchAllKey: () => 'all',
-    topicChatBusy: () => false,
+    cardRuns: { holds: () => false },
     researchAllLeafKey: () => 'all-leaf',
     render: () => {},
     hydrate: async () => {},

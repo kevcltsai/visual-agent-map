@@ -266,14 +266,14 @@ each('N3 switcher: running work opens a new tab; idle swaps in place; a target a
 
 each('N4 activateView(path): the first tab with running work keeps its map; an already open target is not opened twice', async ({ focusNewTab }) => {
   let w = makeWorld({ focusNewTab }), a = w.makeView('Maps/A/Map.md');
-  a.view.startingExpand.add('n1');
+  a.view.cardRuns.startingExpand.add('n1');
   await w.plugin.activateView('Maps/B/Map.md');
   assert.deepEqual(w.getLeafCalls, ['tab']); assert.equal(w.viewStates[0].state.file, 'Maps/B/Map.md');
   assert.equal(a.view.path, 'Maps/A/Map.md');
   assert.equal(w.activeLeaf(), w.leaves[w.leaves.length - 1], 'B1: the new tab is the active leaf'); assert.deepEqual(w.defaultOpens, []);
 
   w = makeWorld({ focusNewTab }); a = w.makeView('Maps/A/Map.md'); const b = w.makeView('Maps/B/Map.md');
-  a.view.startingExpand.add('n1');
+  a.view.cardRuns.startingExpand.add('n1');
   await w.plugin.activateView('Maps/B/Map.md');
   assert.deepEqual(w.getLeafCalls, []); assert.deepEqual(w.viewStates, []); assert.deepEqual(w.revealed, [b.leaf]);
   assert.equal(w.activeLeaf(), b.leaf, 'B1: the tab jumped to is the active leaf'); assert.deepEqual(plain(w.active.at(-1)[1]), { focus: true });
@@ -299,8 +299,8 @@ test('N5 hasRunningWork: false when idle, true for each kind of work', () => {
     chatPrepAbandon: v => { v.chatPrepAbandon = () => {}; },
     chatImageSearches: v => { v.chatImageFinder.searches.set(1, new AbortController()); },
     synthesisRunning: v => { v.plugin.topicRuns.syntheses(v).topics.set('k', { state: 'running', controller: new AbortController() }); },
-    startingTasks: v => { v.startingTasks.set('k', new AbortController()); },
-    startingExpand: v => { v.startingExpand.add('k'); },
+    startingTasks: v => { v.cardRuns.startingTasks.set('k', new AbortController()); },
+    startingExpand: v => { v.cardRuns.startingExpand.add('k'); },
     mergeTasks: v => { v.mergeDrafts.tasks.set('k', { controller: new AbortController() }); },
     structureReviewTask: v => { v.structureReviewTask = { controller: new AbortController() }; },
     outlineDraftTask: v => { v.outlineDraftTask = { controller: new AbortController() }; },
@@ -361,7 +361,7 @@ each('F4/M4 a setState that fails (Obsidian swallows it) is not a success: openM
 each('M4 activateView(path): a new tab whose map failed to open is closed, not left blank, and the Notice stays', async ({ focusNewTab }) => {
   const notices = [];
   const w = makeWorld({ setStateFails: true, focusNewTab, notices }); const a = w.makeView('Maps/A/Map.md');
-  a.view.startingExpand.add('n1');
+  a.view.cardRuns.startingExpand.add('n1');
   await w.plugin.activateView('Maps/B/Map.md');
   assert.deepEqual(w.getLeafCalls, ['tab']); assert.equal(w.detached.length, 1); assert.deepEqual(w.leaves, [a.leaf]);
   assert.deepEqual(w.revealed, []);
@@ -684,14 +684,14 @@ const inTurn = view => { view.chatApplying = true; view.chatController = new Abo
 each('N9 chat open_map inside its own turn: other running work opens the map in a new tab and the chat stays on this map', async ({ focusNewTab }) => {
   const w = makeWorld({ focusNewTab }); const a = w.makeView('Maps/A/Map.md'); trackNewTab(w);
   w.plugin.repo.topics = async () => [coffee, { title: 'Tea', mapPath: 'Maps/Tea/Map.md' }];
-  inTurn(a.view); a.view.startingExpand.add('n1');
+  inTurn(a.view); a.view.cardRuns.startingExpand.add('n1');
   const anchor = { path: 'Maps/A/Map.md', id: 'id-A' };
   const outcome = await withTimeout(a.view.chatOpenMap('coffee', anchor, () => true));
   assert.equal(outcome.status, 'done'); assert.equal(outcome.label, 'This map still has AI running; opened “Coffee” in a new tab');
   assert.deepEqual(w.getLeafCalls, ['tab']); assert.deepEqual(a.calls.openInPlace, []); assert.deepEqual(w.order, ['tab(depth 0)']);
   assert.equal(w.viewStates.at(-1).state.file, coffee.mapPath);
   assert.equal(a.view.path, 'Maps/A/Map.md'); assert.deepEqual(anchor, { path: 'Maps/A/Map.md', id: 'id-A' }, 'the conversation stays with this map');
-  assert.equal(a.view.startingExpand.has('n1'), true); assert.equal(a.view.chatController.signal.aborted, false);
+  assert.equal(a.view.cardRuns.startingExpand.has('n1'), true); assert.equal(a.view.chatController.signal.aborted, false);
 });
 
 test('N9 chat open_map inside its own turn with no other work stays in the same tab (the turn itself is not running work here)', async () => {

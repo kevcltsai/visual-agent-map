@@ -69,9 +69,9 @@ test('rendered card: proposeChildren run and quick-expand pending both show Stop
   const { view, topic, plugin } = cardView();
   const handle = plugin.topicRuns.begin(topic.path, 'proposeChildren');
   plugin.topicRuns.controllers?.get?.(topic.path);
-  view.startingTasks.set(topic.path, new AbortController());
+  view.cardRuns.startingTasks.set(topic.path, new AbortController());
   assert.deepEqual(stopButtons(view, topic), ['Stop expanding']);
-  handle.release(); view.startingTasks.clear();
+  handle.release(); view.cardRuns.startingTasks.clear();
   plugin.quickExpandPending.add(topic.path);
   assert.deepEqual(stopButtons(view, topic), ['Stop expanding']);
 });

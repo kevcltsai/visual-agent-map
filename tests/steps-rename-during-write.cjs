@@ -171,7 +171,7 @@ test('renaming or moving the open map keeps its AI background tasks alive and th
   Object.assign(view, {
     path: 'M/Map.md', closed: false, backgroundEpoch: 0, map: { id: 'map-1', nodes: [] },
     history: { clear() {} }, outlineDraftTask: outline, structureReviewTask: review,
-    startingTasks: new Map([['k', starting]]), render() {}
+    cardRuns: { startingTasks: new Map([['k', starting]]) }, render() {}
   });
   const session = view.captureBackgroundSession();
   view.followPath('M/Map.md', 'N/Map.md');
@@ -184,7 +184,7 @@ test('renaming or moving the open map keeps its AI background tasks alive and th
   assert.equal(view.structureReviewTask, review);
   assert.equal(outline.mapPath, 'R/Map.md');
   assert.equal(review.mapPath, 'R/Map.md');
-  assert.equal(view.startingTasks.size, 1);
+  assert.equal(view.cardRuns.startingTasks.size, 1);
   view.stopStructureReview(review);
   assert.equal(review.controller.signal.aborted, true, 'Stop still works after the rename');
   assert.equal(view.structureReviewTask, null);

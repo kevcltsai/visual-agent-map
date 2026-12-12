@@ -278,7 +278,7 @@ test('locked and busy cards: a locked card is never written and shows 可能過�
   const h = await tree();
   h.reply = fixes(h);
   await h.repo.writeAiLocked(h.cost.path, true);
-  h.view.startingTasks.set(h.visits.path, new AbortController());
+  h.view.cardRuns.startingTasks.set(h.visits.path, new AbortController());
   await sync(h);
   const before = raw(h, h.cost);
   await finish(h);

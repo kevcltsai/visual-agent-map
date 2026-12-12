@@ -92,7 +92,7 @@ test('map card-note rewrites go through the repository vault, so the write-recov
 // limit are pinned at their current size and may only shrink; lower the pin when a file shrinks, drop it under the limit.
 const FILE_LINE_LIMIT = 1500;
 const OVERSIZED = new Map([
-  ['experiences/visual-map/view.ts', 34064],
+  ['experiences/visual-map/view.ts', 33726],
   ['experiences/visual-map/book-pipeline-run.ts', 8612],
   ['experiences/visual-map/map-chat.ts', 5792],
   ['main.ts', 3571],
@@ -204,10 +204,12 @@ test('the open map state lives in MapSession: view.ts never assigns map, path, n
   assert.deepEqual(direct.map(([n, line]) => `${n}: ${line.trim()}`), []);
 });
 
-test('a feature moved out of view.ts takes its state with it: no import of the view, a short host, view.ts reaches no private part', () => {
+test('a feature moved out of view.ts takes its state with it: no import of the view, a short host', () => {
   // docs/architecture/map-session.md, rules 1 and 4: extraction without its own state only moves the coupling (PR #276).
-  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/book-chapter-review.ts'), 'utf8');
-  assert.doesNotMatch(source, /from ["']\.\/view["']/);
-  const host = source.match(/export interface BookChapterReviewHost \{([\s\S]*?)\n\}/)[1];
-  assert.ok((host.match(/^  \w+[(:]/gm) ?? []).length <= 15, 'the host is the module\'s whole reach into the view');
+  for (const [file, name] of [['book-chapter-review', 'BookChapterReviewHost'], ['book-chapter-rewrite', 'BookChapterRewriteHost']]) {
+    const source = fs.readFileSync(path.join(root, `experiences/visual-map/${file}.ts`), 'utf8');
+    assert.doesNotMatch(source, /from ["']\.\/view["']/, file);
+    const host = source.match(new RegExp(`export interface ${name} \\{([\\s\\S]*?)\\n\\}`))[1];
+    assert.ok((host.match(/^  \w+[(:]/gm) ?? []).length <= 15, `${file}: the host is the module's whole reach into the view`);
+  }
 });

@@ -184,7 +184,7 @@ export interface CardActionContext {
   aimMap: boolean;
   /** The AI works on this card now (aiStatusOf "running": a batch, a single run, research, a merge…). */
   aiRunning(id: string): boolean;
-  /** The card is a chapter of this map's picture book (addBookMenu has rows). */
+  /** The card is a chapter of this map's picture book (chapterRewrite.addMenu has rows). */
   bookMenu(): boolean;
   /** Why the selection cannot be merged (mergeCheck), or null. */
   mergeBlock(): TranslationKey | null;

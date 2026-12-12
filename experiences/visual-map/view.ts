@@ -501,7 +501,6 @@ import {
   bookKindOf,
   effectiveOrder,
   isV2Book,
-  type BookRole,
   type PipelinePhase,
   type BookSettings,
   readBookPipeline,
@@ -510,7 +509,6 @@ import {
   type BookPipelineData,
   v2BookSidecarPath
 } from "../../core/book-pipeline/model";
-import { integrityFp, integrityFpRaw, mayRewriteRaw } from "../../core/book-pipeline/body-integrity";
 import type { BookProgressModel, CardLights } from "../../core/book-pipeline/progress";
 import { renderBookV2Bar } from "./book-v2";
 import {
@@ -529,6 +527,7 @@ import {
 } from "./book-pipeline-ui";
 import { proofIsStale } from "./book-pipeline-review";
 import { BookChapterReview } from "./book-chapter-review";
+import { BookChapterRewrite } from "./book-chapter-rewrite";
 import {
   INTEGRATION_DEPTHS,
   bottomUpOrder,
@@ -810,7 +809,6 @@ import {
   deletedChapterTitles,
   type BookModelChoiceInput
 } from "./book-pipeline-start-modal";
-import { bookRerunMenuReason, chapterPagesOf, chapterPagesPlan } from "./book-pipeline-rerun";
 import { chatResearchReferenceGroups, type ResearchRequestWithReferences } from "./chat-research-sources";
 import type { ResearchPlanRequest } from "../../core/steps/research-plan/step";
 import {
@@ -13237,7 +13235,7 @@ export class VisualAgentMapView extends ItemView {
       const next = toolbar.includes(action.id) ? "toolbar" : action.group;
       if (section !== null && next !== section) menu.addSeparator();
       section = next;
-      // The picture book draws its own row and submenu (addBookMenu); greyed, it is a plain row with the reason.
+      // The picture book draws its own row and submenu (book-chapter-rewrite.ts); greyed, it is a plain row with the reason.
       if (action.id === "book" && availability.ok) {
         action.run(ctx, { menu });
         continue;
@@ -13271,365 +13269,28 @@ export class VisualAgentMapView extends ItemView {
       if (action.id === "add-other" && availability.ok) action.run(ctx, { menu: sub ?? menu });
     }
   }
-  /** "Picture book ▸": rewrite this chapter and the chapter role, only for a card that is a chapter of this map's book. */
-  private addBookMenu(menu: Menu, node: MapNode): void {
-    const why = this.bookRerunWhy(node);
-    const choices = this.bookRoleChoices(node);
-    if (why === undefined && !choices) return;
-    menu.addSeparator();
-    let sub: Menu | undefined;
-    menu.addItem(item => {
-      item.setTitle(t("ui.book_card_menu")).setIcon("book-open");
-      sub = (item as unknown as { setSubmenu?: () => Menu }).setSubmenu?.();
-      if (sub) keepSubmenuBeside(sub, menu);
-    });
-    const target = sub ?? menu;
-    this.addBookRerunMenuItem(target, node, why, menu);
-    this.addBookPagesMenuItem(target, node, menu);
-    this.addBookRoleMenuItem(target, node, choices);
+  private chapterRewriteState?: BookChapterRewrite;
+  /** Rewrite one chapter or the chapter pages, and pick a chapter's role: the card menu and the bar's questions (book-chapter-rewrite.ts). */
+  private get chapterRewrite(): BookChapterRewrite {
+    return (this.chapterRewriteState ??= new BookChapterRewrite({
+      app: this.app,
+      plugin: this.plugin,
+      session: this.session,
+      review: this.chapterReview,
+      closed: () => this.closed,
+      render: () => this.render(),
+      hasBookPipeline: () => this.hasBookPipeline(),
+      structureOf: order => this.bookStructureOf(order),
+      blocked: () => this.bookPipelineBlocked(),
+      entry: run => this.bookEntry(run),
+      rereadCard: id => this.rereadBookCard(id),
+      barFocus: () => this.bookBarFocus,
+      focusBar: key => (this.bookBarFocus = key)
+    }));
   }
-  /** The book root's chapter pages (chapters that have sections), or undefined when this card is not the root of a usable book at gate 2 or done. */
-  private bookPagesOf(node: MapNode): { id: string; number: number; path: string }[] | undefined {
-    const path = this.path;
-    const map = this.map;
-    const root = map?.nodes.find(item => !item.parentId);
-    if (!path || !map || !root || node.id !== root.id || !this.hasBookPipeline()) return undefined;
-    const read = readBookPipeline(map);
-    if (read.kind !== "usable") return undefined;
-    const phase = this.plugin.getBookPipelineProgress(path)?.phase ?? read.data.phase;
-    if (phase !== "gate2" && phase !== "done") return undefined;
-    const structure = this.bookStructureOf(effectiveOrder(read.data));
-    if (!structure) return undefined;
-    const found = chapterPagesOf(structure).flatMap(page => {
-      const card = map.nodes.find(item => item.id === page.id);
-      return card ? [{ ...page, path: card.path }] : [];
-    });
-    return found.length ? found : undefined;
-  }
-  /** Closes the whole menu, then runs the action: a bar that takes the keyboard while the menu is still open loses it back to the card when the menu hides. */
-  private afterBookMenuClosed(root: Menu | undefined, action: () => void): void {
-    root?.hide();
-    window.setTimeout(action, 0);
-  }
-  /** "Rewrite chapter pages (keep sections)": only on the root card; greyed with the reason while the book or another rerun is busy. */
-  private addBookPagesMenuItem(menu: Menu, node: MapNode, root?: Menu): void {
-    const pages = this.bookPagesOf(node);
-    const path = this.path;
-    if (!pages || !path) return;
-    const progress = this.plugin.getBookPipelineProgress(path);
-    const reason = bookRerunMenuReason({
-      nodeId: node.id,
-      rerunNodeId: progress?.rerun?.nodeId,
-      active: !!progress?.active || !!this.bookPagesRun,
-      busyCards: progress?.busyCards ?? [],
-      blocked: this.bookPipelineBlocked()
-    });
-    const why =
-      reason === "ok"
-        ? ""
-        : reason === "running"
-          ? t("ui.book_pages_why_running")
-          : reason === "blocked"
-            ? t("ui.book_card_menu_why_blocked")
-            : t("ui.book_card_menu_why_other");
-    menu.addSeparator();
-    menu.addItem(item =>
-      item
-        .setTitle(t("ui.book_pages_menu"))
-        .setIcon("refresh-cw")
-        .setDisabled(why !== "")
-        .onClick(() => this.afterBookMenuClosed(root, () => this.askBookPages(node)))
-    );
-    menu.addItem(item => {
-      item.setTitle(why || t("ui.book_pages_menu_sub", pages.length));
-      const dom = (item as unknown as { dom?: HTMLElement }).dom;
-      dom?.addClass("vam-book-menu-note");
-      dom?.setAttr("aria-disabled", "true");
-    });
-    menu.addSeparator();
-  }
-  /** The confirmation of "rewrite chapter pages only", bound to the text of each page it counted (a changed page voids it). */
-  private bookPagesAsk: {
-    path: string;
-    rewrite: { id: string; fp: string; number: number }[];
-    skipped: number[];
-    calls: number;
-  } | null = null;
-  /** In memory only: a chapter-pages rewrite is running (page index of the total); the bar shows it with Stop. */
-  private bookPagesRun: { path: string; index: number; total: number } | null = null;
-  private askBookPages(node: MapNode): void {
-    const path = this.path;
-    const pages = this.bookPagesOf(node);
-    if (!path || !pages) return;
-    void this.bookEntry(async () => {
-      const read = await Promise.all(
-        pages.map(async page => {
-          const file = this.app.vault.getAbstractFileByPath(page.path);
-          const raw = file instanceof TFile ? await this.app.vault.read(file).catch(() => null) : null;
-          return { ...page, raw };
-        })
-      );
-      // A page that cannot be read is left out (it is not rewritten blind).
-      const readable = read.flatMap(page => (page.raw === null ? [] : [{ ...page, raw: page.raw }]));
-      const plan = chapterPagesPlan(readable, raw => mayRewriteRaw(raw, { rerun: true }));
-      this.bookPagesAsk = {
-        path,
-        rewrite: plan.rewrite.map(page => ({ id: page.id, fp: integrityFpRaw(page.raw), number: page.number })),
-        skipped: plan.skipped.map(page => page.number),
-        calls: plan.calls
-      };
-      this.bookBarFocus = "pages-go";
-    });
-  }
-  private bookPagesLabels(numbers: readonly number[]): string {
-    return numbers.map(number => t("ui.book_pages_label", number)).join(t("ui.book_pages_sep"));
-  }
-  /** The bar's pieces for this feature: the question (or the running line). An ask of another map is dropped. */
-  private bookPagesBar(path: string): Pick<BookBarActions, "pagesAsk" | "pagesRun"> {
-    const run = this.bookPagesRun;
-    if (run && run.path === path)
-      return {
-        pagesRun: {
-          text: t("ui.book_pages_progress", run.index, run.total),
-          stop: () => void this.bookEntry(() => this.plugin.stopBookPipeline(path, { saved: true }))
-        }
-      };
-    const ask = this.bookPagesAsk;
-    if (!ask) return {};
-    if (ask.path !== path) {
-      this.bookPagesAsk = null;
-      return {};
-    }
-    const close = (): void => {
-      this.bookPagesAsk = null;
-      if (!this.closed) this.render();
-    };
-    const skipText = ask.skipped.length ? t("ui.book_pages_ask_skip", this.bookPagesLabels(ask.skipped)) : "";
-    if (!ask.rewrite.length)
-      return { pagesAsk: { text: t("ui.book_pages_none"), none: true, cancel: close, confirm: close, focus: true } };
-    const numbers = ask.rewrite.map(page => page.number);
-    return {
-      pagesAsk: {
-        text:
-          t("ui.book_pages_ask", ask.rewrite.length, this.bookPagesLabels(numbers), ask.calls) +
-          (skipText ? " " + skipText : ""),
-        none: false,
-        cancel: close,
-        confirm: () => {
-          this.bookPagesAsk = null;
-          this.runBookPages(path, ask.rewrite, ask.skipped);
-        },
-        focus: this.bookBarFocus === "pages-go"
-      }
-    };
-  }
-  /** Rewrites the chapter pages one by one (each page: the usual rerun with backup, then its read-through); a page whose text changed since the question is dropped. */
-  private runBookPages(path: string, rewrite: readonly { id: string; fp: string }[], skipped: readonly number[]): void {
-    void this.bookEntry(async () => {
-      const ids: string[] = [];
-      for (const page of rewrite) {
-        const node = this.map?.nodes.find(item => item.id === page.id);
-        const file = node ? this.app.vault.getAbstractFileByPath(node.path) : null;
-        const raw = file instanceof TFile ? await this.app.vault.read(file).catch(() => null) : null;
-        // The text changed since the question: it expires, nothing is rewritten.
-        if (raw === null || integrityFpRaw(raw) !== page.fp) {
-          new Notice(t("ui.book_pages_changed"));
-          return;
-        }
-        ids.push(page.id);
-      }
-      const current = this.chapterReview.session();
-      this.bookPagesRun = { path, index: 1, total: ids.length };
-      this.render();
-      try {
-        const result = await this.plugin.rewriteBookChapterPages(path, ids, index => {
-          if (this.bookPagesRun) this.bookPagesRun.index = index;
-          if (!this.closed) this.render();
-        });
-        const skipText = skipped.length ? t("ui.book_pages_done_skip", this.bookPagesLabels(skipped)) : "";
-        new Notice(
-          result.stopped ? t("ui.book_pages_stopped", result.done) : t("ui.book_pages_done", result.done) + skipText
-        );
-      } finally {
-        this.bookPagesRun = null;
-        if (current()) {
-          for (const id of ids) await this.rereadBookCard(id);
-        }
-      }
-    });
-  }
-  /** Why this card's "rerun this card" (menu item and card button) cannot be used now: "" when it can; undefined when the map offers no rerun. */
-  private bookRerunWhy(node: MapNode, gate2Only = false): string | undefined {
-    const path = this.path;
-    if (!this.map || !path || !this.hasBookPipeline()) return undefined;
-    const read = readBookPipeline(this.map);
-    if (read.kind !== "usable") return undefined;
-    // A card the owner added later is not in the book's order; the rerun would only fail with "missing".
-    if (!effectiveOrder(read.data).includes(node.id)) return undefined;
-    const progress = this.plugin.getBookPipelineProgress(path);
-    const phase = progress?.phase ?? read.data.phase;
-    // The card button is only for gate 2: once the owner accepted the book it goes away (the right-click item stays).
-    // A book stopped in the writing phase (not a map pause) may also rerun one chapter.
-    const stoppedWriting =
-      phase === "writing" && !progress?.active && read.data.status === "stopped" && read.data.pauseReason !== "map";
-    if (gate2Only ? phase !== "gate2" : phase !== "gate2" && phase !== "done" && !stoppedWriting) return undefined;
-    // Why it cannot be used right now, in words (it was a grey line with no reason).
-    const reason = bookRerunMenuReason({
-      nodeId: node.id,
-      rerunNodeId: progress?.rerun?.nodeId,
-      active: !!progress?.active || !!this.bookPagesRun,
-      busyCards: progress?.busyCards ?? [],
-      blocked: this.bookPipelineBlocked()
-    });
-    return reason === "this"
-      ? t("ui.book_card_menu_why_this")
-      : reason === "other"
-        ? t("ui.book_card_menu_why_other")
-        : reason === "running"
-          ? t("ui.book_card_menu_why_running")
-          : reason === "blocked"
-            ? t("ui.book_card_menu_why_blocked")
-            : "";
-  }
-  /**
-   * The "rerun this chapter" button in a chapter's note: the same rerun (and hand-edit question) as the card entry.
-   * null: this map has no such chapter; "": the rerun started; otherwise the plain reason it cannot run now.
-   */
+  /** The "rewrite this chapter" button in a chapter's note; see BookChapterRewrite.rerunFromNote. */
   rerunBookChapterFromNote(notePath: string): string | null {
-    const node = this.map?.nodes.find(item => item.path === notePath);
-    if (!node) return null;
-    const why = this.bookRerunWhy(node);
-    if (why !== "") return why || t("ui.book_note_attention_cannot_now");
-    this.runBookCardRerun(node);
-    return "";
-  }
-  /** The rerun both entries share. The same "same result" mark as the panel's button: the old one goes first, a new one only if nothing changed. */
-  private runBookCardRerun(node: MapNode): void {
-    const path = this.path;
-    if (!path) return;
-    void this.bookEntry(async () => {
-      // A chapter the reader's hand has been on is not overwritten without a question (decision G): the bar asks once, bound to this text.
-      const file = this.app.vault.getAbstractFileByPath(node.path);
-      const raw = file instanceof TFile ? await this.app.vault.read(file).catch(() => null) : null;
-      if (raw !== null) {
-        // A kept text the program wrote itself ("accept as it is") holds no edits: the rerun is the reader's ask, no question.
-        if (!mayRewriteRaw(raw, { rerun: true })) {
-          this.bookRerunAsk = { path, nodeId: node.id, fp: integrityFpRaw(raw) };
-          this.bookBarFocus = "rerun-go";
-          return;
-        }
-      }
-      await this.chapterReview.rerun(path, node.id);
-    });
-  }
-  /** The chapter whose card rerun is waiting for "overwrite your edits?"; bound to the text (integrity fingerprint) it asked about. */
-  private bookRerunAsk: { path: string; nodeId: string; fp: string } | null = null;
-  /** The bar's question for it; an ask whose text has changed (or whose map is not this one) is dropped, never answered. */
-  private bookRerunAskFor(path: string): BookBarActions["rerunAsk"] {
-    const ask = this.bookRerunAsk;
-    if (!ask) return undefined;
-    const note = this.notes.get(ask.nodeId);
-    if (ask.path !== path || (note && integrityFp(note.detail) !== ask.fp)) {
-      this.bookRerunAsk = null;
-      return undefined;
-    }
-    return {
-      cancel: () => {
-        this.bookRerunAsk = null;
-        this.bookBarFocus = "rerun-opener";
-        if (!this.closed) this.render();
-      },
-      confirm: () => {
-        this.bookRerunAsk = null;
-        void this.bookEntry(async () => {
-          const node = this.map?.nodes.find(item => item.id === ask.nodeId);
-          const file = node ? this.app.vault.getAbstractFileByPath(node.path) : null;
-          const raw = file instanceof TFile ? await this.app.vault.read(file).catch(() => null) : null;
-          // The text changed since the question: it expires, nothing is rewritten.
-          if (raw === null || integrityFpRaw(raw) !== ask.fp) return;
-          await this.chapterReview.rerun(path, ask.nodeId, { operation: crypto.randomUUID(), fingerprint: ask.fp });
-        });
-      },
-      ...(this.bookBarFocus === "rerun-go" ? { focus: "go" as const } : {})
-    };
-  }
-  /** "Rewrite this chapter" (plan, write, proof): only on a map with `bookPipeline` at gate 1, gate 2 or done. */
-  private addBookRerunMenuItem(menu: Menu, node: MapNode, why = this.bookRerunWhy(node), root?: Menu): void {
-    if (why === undefined) return;
-    menu.addItem(item =>
-      item
-        .setTitle(t("ui.book_card_menu_rerun"))
-        .setIcon("refresh-cw")
-        .setDisabled(why !== "")
-        .onClick(() => this.afterBookMenuClosed(root, () => this.runBookCardRerun(node)))
-    );
-    // The second line is a note, not a command: the reason when the item is unavailable, else what the rerun does.
-    menu.addItem(item => {
-      item.setTitle(why || t("ui.book_card_menu_rerun_sub"));
-      const dom = (item as unknown as { dom?: HTMLElement }).dom;
-      dom?.addClass("vam-book-menu-note");
-      dom?.setAttr("aria-disabled", "true");
-    });
-  }
-  /** The role choices of a chapter card's menu, or undefined when the card is not a chapter of a usable book. */
-  bookRoleChoices(node: MapNode): { choice: BookRole | "ai"; label: string; checked: boolean }[] | undefined {
-    const map = this.map;
-    if (!map || !this.hasBookPipeline()) return undefined;
-    const read = readBookPipeline(map);
-    if (read.kind !== "usable" || !effectiveOrder(read.data).includes(node.id)) return undefined;
-    const note = this.notes.get(node.id);
-    // The owner's when recorded, or a hand edit of older data (book-role differs from the pipeline's record).
-    const owner =
-      note?.bookRoleBy === "owner" || (!!note?.pipelineRole && !!note.bookRole && note.bookRole !== note.pipelineRole);
-    const labels: Record<BookRole, string> = {
-      body: t("ui.book_role_body"),
-      intro: t("ui.book_role_intro"),
-      gallery: t("ui.book_role_gallery"),
-      closing: t("ui.book_role_closing")
-    };
-    return [
-      ...(["body", "intro", "gallery", "closing"] as const satisfies readonly BookRole[]).map(role => ({
-        choice: role,
-        label: labels[role],
-        checked: owner && note?.bookRole === role
-      })),
-      { choice: "ai" as const, label: t("ui.book_role_ai"), checked: !owner }
-    ];
-  }
-  /** "Picture book: chapter role": a submenu where the menu has one, else a heading and the same items (all reachable by keyboard). */
-  private addBookRoleMenuItem(menu: Menu, node: MapNode, choices = this.bookRoleChoices(node)): void {
-    if (!choices) return;
-    const fill = (target: Menu): void => {
-      for (const { choice, label, checked } of choices)
-        target.addItem(item => {
-          item.setTitle(label).onClick(() => void this.chooseBookRole(node, choice));
-          (item as unknown as { setChecked?: (value: boolean) => void }).setChecked?.(checked);
-        });
-    };
-    let sub: Menu | undefined;
-    menu.addItem(item => {
-      item.setTitle(t("ui.book_role_menu")).setIcon("book-open");
-      sub = (item as unknown as { setSubmenu?: () => Menu }).setSubmenu?.();
-      if (sub) keepSubmenuBeside(sub, menu);
-    });
-    if (sub) fill(sub);
-    else fill(menu);
-  }
-  /** Writes the choice (works with no run; a running book takes it from its next load, which the notice says). */
-  private async chooseBookRole(node: MapNode, choice: BookRole | "ai"): Promise<void> {
-    const path = this.path;
-    try {
-      const outcome = await this.plugin.repo.writeBookRoleChoice(node.path, choice);
-      if (outcome === "discarded") throw new Error("discarded");
-      const running = !!path && !!this.plugin.getBookPipelineProgress(path)?.active;
-      const first =
-        choice === "ai" ? t("ui.book_role_ai_set") : t("ui.book_role_set_0", t(`ui.book_role_${choice}` as const));
-      new Notice(running ? `${first}\n${t("ui.book_role_running_suffix")}` : first);
-    } catch {
-      new Notice(t("ui.book_role_failed"));
-    }
-    await this.rereadBookCard(node.id);
-    if (!this.closed) this.render();
+    return this.chapterRewrite.rerunFromNote(notePath);
   }
   /** Opens the topic note in a new main-area tab (the details sidebar is the other way to read it). */
   private openNoteInTab(node: MapNode): void {
@@ -15675,7 +15336,7 @@ export class VisualAgentMapView extends ItemView {
       tidyBranch: card => this.runTidy(card.id),
       noteStyle: card => void this.chooseTopicStyle(card),
       fillAddMenu: (menu, card) => this.fillAddMenu(menu, card),
-      fillBookMenu: (menu, card) => this.addBookMenu(menu, card),
+      fillBookMenu: (menu, card) => this.chapterRewrite.addMenu(menu, card),
       toggleCollapse: (card, byKey) => (byKey ? this.collapseByKey(card) : this.toggleCollapsed(card)),
       reorderSibling: (card, offset) => this.enqueue(() => this.shiftSiblingByKey(card, offset)),
       remove: card => this.removeByKey(card),
@@ -15742,7 +15403,8 @@ export class VisualAgentMapView extends ItemView {
           isPlaceholder(note.summary)
         );
       },
-      bookMenu: () => !!node && (this.bookRerunWhy(node) !== undefined || !!this.bookRoleChoices(node)),
+      bookMenu: () =>
+        !!node && (this.chapterRewrite.why(node) !== undefined || !!this.chapterRewrite.roleChoices(node)),
       mergeBlock: () => {
         const check = this.mergeCheck();
         return check.ok ? null : check.reason;
@@ -16740,7 +16402,7 @@ export class VisualAgentMapView extends ItemView {
       this.plugin.topicRuns.isBusy(node.path) ||
       this.plugin.quickExpandPending?.has(node.path) ||
       this.startingTasks.has(node.path);
-    // Once the owner accepted the book (phase done) the proof marks go away; same phase source as bookRerunWhy.
+    // Once the owner accepted the book (phase done) the proof marks go away; same phase source as BookChapterRewrite.why.
     const bookDone =
       !!note &&
       this.hasBookPipeline() &&
@@ -16857,9 +16519,9 @@ export class VisualAgentMapView extends ItemView {
         if (left) this.cardEls.get(node.id)?.addClass("vam-book-out");
       }
       // A picture-book card at gate 2 or when done: "rerun this card" always shown in the card header (the right-click item stays).
-      const rerunWhy = this.selection.state.multiSelectMode ? undefined : this.bookRerunWhy(node, true);
+      const rerunWhy = this.selection.state.multiSelectMode ? undefined : this.chapterRewrite.why(node, true);
       if (rerunWhy !== undefined) {
-        const rerun = this.button(header, "", () => this.runBookCardRerun(node));
+        const rerun = this.button(header, "", () => this.chapterRewrite.rerun(node));
         rerun.addClass("vam-node-rerun");
         setIcon(rerun.createSpan({ cls: "vam-node-rerun-icon" }), "refresh-cw");
         rerun.createSpan({ text: t("ui.book_panel_rerun_card") });
@@ -22939,7 +22601,7 @@ export class VisualAgentMapView extends ItemView {
     }
     // A card left open while the book stopped being fixable (or a round started) does not come back by itself later.
     if (this.bookFixAgainAsking === path && !state.fixAgain) this.bookFixAgainAsking = null;
-    const rerunAsk = this.bookRerunAskFor(path);
+    const rerunAsk = this.chapterRewrite.rerunAskFor(path);
     renderBookBar(toolbar, state, {
       stop: () => void this.bookEntry(() => this.plugin.stopBookPipeline(path, { saved: true })),
       showSettings: () => void this.showBookSettings(),
@@ -22991,7 +22653,7 @@ export class VisualAgentMapView extends ItemView {
       openArchived: archived => void this.openBookArchived(archived),
       ...(this.bookStructureUndo ? { structureUndo: this.bookStructureUndo } : {}),
       ...(rerunAsk ? { rerunAsk } : {}),
-      ...this.bookPagesBar(path)
+      ...this.chapterRewrite.pagesBar(path)
     });
   }
   /** The bar's "Book settings": the root topic's six settings as the run reads them (its own value, else the plan's decision), read-only. */

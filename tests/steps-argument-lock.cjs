@@ -87,13 +87,13 @@ test('shapeKindOf: the flow\'s cards are rectangles on an argument map; a free c
   const [p, , , , , hy, , free] = h.nodes;
   for (const id of [p.id, hy.id]) h.view.notes.get(id).topicKind = 'hypothesis';
   h.view.notes.get(free.id).topicKind = 'hypothesis';
-  assert.equal(h.view.shapeKindOf(hy.id), 'action');
-  assert.equal(h.view.shapeKindOf(p.id), 'action');
-  assert.equal(h.view.shapeKindOf(free.id), 'hypothesis');
+  assert.equal(h.view.cardContext.shapeKindOf(hy.id), 'action');
+  assert.equal(h.view.cardContext.shapeKindOf(p.id), 'action');
+  assert.equal(h.view.cardContext.shapeKindOf(free.id), 'hypothesis');
   const plain = await harness(undefined, {}, false);
   for (const node of plain.nodes) {
     plain.view.notes.get(node.id).topicKind = 'hypothesis';
-    assert.equal(plain.view.shapeKindOf(node.id), 'hypothesis');
+    assert.equal(plain.view.cardContext.shapeKindOf(node.id), 'hypothesis');
   }
 });
 
@@ -336,7 +336,8 @@ async function verdictHarness() {
   const h = await harness();
   await h.repo.updateNote(h.nodes[H].path, {});
   await h.repo.writeTopicKind(h.nodes[H].path, 'hypothesis');
-  Object.assign(h.view, { history: { push() {} }, refreshAfterSavedChange: async () => {}, relationsEnabled: () => true, isHypothesis: () => true });
+  Object.assign(h.view, { history: { push() {} }, refreshAfterSavedChange: async () => {}, relationsEnabled: () => true });
+  h.view.cardContext.isHypothesis = () => true;
   return h;
 }
 
@@ -371,7 +372,8 @@ test('verdict: with every need found the user value wins over the AI value; no v
   assert.equal(saved.userVerdict, 'refuted');
   assert.equal(model.isVerified(saved), false);
   const plain = await harness(undefined, {}, false);
-  Object.assign(plain.view, { history: { push() {} }, refreshAfterSavedChange: async () => {}, relationsEnabled: () => true, isHypothesis: () => true });
+  Object.assign(plain.view, { history: { push() {} }, refreshAfterSavedChange: async () => {}, relationsEnabled: () => true });
+  plain.view.cardContext.isHypothesis = () => true;
   await plain.view.changeHypothesisLeaning(plain.nodes[H], 'supported');
   assert.equal(core.parseMap(plain.contents.get(MAP)).argumentMap, undefined);
   assert.equal(plain.view.argumentVerdictOf(plain.nodes[H].id), undefined);

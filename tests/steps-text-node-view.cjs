@@ -544,7 +544,7 @@ test('canvas-text-node: no layout direction moves a free block', async () => {
 
 test('canvas-text-node: chatUserTexts carries links for the map chat context', async () => {
   const h = await harness(({ root }) => [free({ links: [root.id] }), txt({ parentId: root.id })]);
-  const out = plain(h.view.chatUserTexts());
+  const out = plain(h.view.chatRequest.chatUserTexts());
   assert.deepEqual(out.find(t => t.id === 'f1').links, [h.root.id]);
   assert.equal('links' in out.find(t => t.id === 't1'), false);
 });

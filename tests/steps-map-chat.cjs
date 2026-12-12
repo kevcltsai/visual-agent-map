@@ -186,7 +186,7 @@ test('ticket 02: the context carries the map folder, the prompt sends a bare cre
   assert.equal(verdict.ok, true);
   assert.equal(normalizeVaultPath('Summary.md'), 'Summary.md');
   // Both map chat contexts of the view (map chat and topic chat) pass the map folder.
-  const view = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences', 'visual-map', 'view.ts'), 'utf8');
+  const view = ['view.ts', 'chat-request.ts'].map(f => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences', 'visual-map', f), 'utf8')).join('\n');
   const calls = view.split('buildMapChatContext({').slice(1);
   assert.equal(calls.length, 2);
   for (const call of calls) assert.match(call.slice(0, 200), /mapFolder: this\.plugin\.repo\.topicRoot\(this\.path\)/);
@@ -1459,7 +1459,7 @@ test('final question path: briefMayApply never serializes into the context, and 
 test('final question path: the view computes briefMayApply once from the request (empty map, no earlier turn, first round, nothing attached or included); the topic chat never passes it', () => {
   const fs = require('node:fs'), path = require('node:path');
   const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
-  const view = read('experiences/visual-map/view.ts');
+  const view = `${read('experiences/visual-map/view.ts')}\n${read('experiences/visual-map/chat-request.ts')}`;
   assert.match(view, /briefMayApply: this\.chatTurn\.chatBriefMayApply\.has\(request\.context\)/);
   const at = view.indexOf('this.chatTurn.chatBriefMayApply.add(context)');
   assert.ok(at > 0);

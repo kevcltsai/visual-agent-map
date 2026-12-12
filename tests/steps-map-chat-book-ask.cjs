@@ -284,7 +284,7 @@ test('item 2: 30 minutes gives clearly fewer cards than 3 hours, by the start ca
 });
 
 test('item 2: the view sends the size only with the outline and an answer', () => {
-  const view = read('experiences/visual-map/view.ts');
+  const view = read('experiences/visual-map/chat-request.ts');
   assert.match(view, /chat\.bookLengthAnswer\s*\?\s*\{\s*bookLength: outlineSize\(/);
 });
 

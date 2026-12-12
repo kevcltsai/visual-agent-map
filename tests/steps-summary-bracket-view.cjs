@@ -353,10 +353,10 @@ test('A5 wiring: the integration context gets the brackets of that parent only; 
   const h = await harness({ build: ids => [{ id: 's1', kind: 'summary', parentId: ids.root, members: [ids.a, ids.c], text: 'Conclude: postpone' }] });
   assert.deepEqual(plain(h.view.cardContext.summaryDirections(h.ids.root)), { summaryDirections: '- Alpha; Beta; Gamma\n  Conclude: postpone' });
   assert.deepEqual(plain(h.view.cardContext.summaryDirections(h.ids.b)), {}, 'another parent gets none');
-  assert.deepEqual(plain(h.view.chatSummaries()), [{ id: 's1', parentId: h.ids.root, members: [h.ids.a, h.ids.b, h.ids.c], text: 'Conclude: postpone' }]);
+  assert.deepEqual(plain(h.view.chatRequest.chatSummaries()), [{ id: 's1', parentId: h.ids.root, members: [h.ids.a, h.ids.b, h.ids.c], text: 'Conclude: postpone' }]);
   const plainMap = await harness();
   assert.deepEqual(plain(plainMap.view.cardContext.summaryDirections(plainMap.ids.root)), {}, 'no key at all, so prompts stay byte for byte');
-  assert.equal(plainMap.view.chatSummaries(), undefined);
+  assert.equal(plainMap.view.chatRequest.chatSummaries(), undefined);
 });
 
 test('entries: right-click on a card offers the bracket for the multi-selection (or that card); presentation gets none', async () => {

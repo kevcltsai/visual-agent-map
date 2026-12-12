@@ -2959,7 +2959,7 @@ test('R2 M3: a stage or query change in a running research patches the card chip
     view.plugin = { researchProgress: store, settings: { ...DEFAULT_SETTINGS, language: 'en' }, modelLabel: m => m };
     view.map = { nodes: [{ id: 'n1', path: 'a.md' }] }; view.notes = new Map([['n1', { title: 'Topic A', summary: 'S' }]]);
     view.announcer = { setText() {} }; view.announcedStages = new Map(); view.closed = false; view.stageEl = {};
-    view.paintHoverResearch = () => {}; view.paintCardPreview = () => {}; view.topicKindOf = () => 'topic';
+    view.paintHoverResearch = () => {}; view.paintCardPreview = () => {}; view.cardContext.topicKindOf = () => 'topic';
     const card = new El('vam-card'); view.cardEls = new Map(drawn ? [['n1', card]] : []);
     const log = { renders: 0, edges: 0, settles: 0, fits: 0 }; let growTo = null;
     view.scheduleResearchRender = () => { log.renders++; };

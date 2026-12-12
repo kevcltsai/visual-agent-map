@@ -1,3 +1,5 @@
+import { managedNodeIds, readArgumentMap } from "../../core/argument-map/model";
+import { shapeKindFor } from "./topic-kind-shape";
 import {
   cardOutputLanguage,
   existingNoteLanguage,
@@ -38,7 +40,7 @@ import { emptyNoteStyleStore, type NoteStyleStore, type RunStyle } from "../../a
 import { UNRESEARCHED_MARK, type PlanNode } from "./subtree-plan";
 import { actionNotice, styleIssueText } from "./note-style-picker";
 import type { ReasoningLevel } from "../../ai/types";
-import { type TopicKind } from "../../note-values";
+import { type TopicKind, type HypothesisLeaning, type HypothesisStrength } from "../../note-values";
 import { isAiCard } from "./prompt-run";
 import type { ResearchPlanRequest } from "../../core/steps/research-plan/step";
 import { staleSourceNote, type CardOutcome } from "../../core/research-plan";
@@ -76,6 +78,8 @@ export interface CardTaskHost {
   externalScope(): ExternalScope;
   imagePurposeAbove(node: MapNode): Note | undefined;
   chooseTopicStyle(node: MapNode): Promise<void>;
+  /** The card of this id; during a paint it reads the paint's index. */
+  nodeById(id: string): MapNode | undefined;
 }
 
 /**
@@ -498,6 +502,39 @@ export class CardTaskContext {
   /** Hypothesis and evidence features exist on ordinary maps only: not AIM. */
   relationsEnabled(): boolean {
     return !!this.map;
+  }
+  /** The type to show: only a topic on an ordinary map has one other than "topic" (AIM shows none). */
+  topicKindOf(id: string): TopicKind {
+    const node = this.host.nodeById(id);
+    if (!this.relationsEnabled() || !node) return "topic";
+    return this.notes.get(id)?.topicKind ?? "topic";
+  }
+  /** The strength to show on a card: only a hypothesis on an ordinary map has one. */
+  hypothesisStrengthOf(id: string): HypothesisStrength | undefined {
+    const node = this.map?.nodes.find(item => item.id === id);
+    if (!this.relationsEnabled() || !node || !this.isHypothesis(id)) return undefined;
+    return this.notes.get(id)?.hypothesisStrength ?? "none";
+  }
+  /** The leaning to show on a card: only a hypothesis on an ordinary map has one. */
+  hypothesisLeaningOf(id: string): HypothesisLeaning | undefined {
+    const node = this.map?.nodes.find(item => item.id === id);
+    if (!this.relationsEnabled() || !node || !this.isHypothesis(id)) return undefined;
+    return this.notes.get(id)?.hypothesisLeaning ?? "undecided";
+  }
+  isHypothesis(id: string): boolean {
+    return this.notes.get(id)?.topicKind === "hypothesis";
+  }
+  /** The kind whose shape the card is drawn with: the type's own, except an argument map's cards, which are all rectangles. */
+  shapeKindOf(id: string): TopicKind {
+    return shapeKindFor(this.topicKindOf(id), this.isArgumentCard(id));
+  }
+  /** True for a card the argument flow owns on a map whose `argumentMap` key is usable (those cards are plain rectangles). */
+  isArgumentCard(id: string): boolean {
+    if (!this.map || this.map.argumentMap === undefined || readArgumentMap(this.map).kind !== "usable") return false;
+    return managedNodeIds(this.map).has(id);
+  }
+  describeForReview(id: string): { title: string; summary: string; status: string } | undefined {
+    return describeCard(this.map, this.notes, id);
   }
   /** Whether this card stands for a picture (see image-root.ts); its note's prompt is then the purpose the picture was opened for. */
   isImageRootId(id: string): boolean {

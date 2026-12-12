@@ -10494,7 +10494,7 @@ integrationTest('map chat: DX-fix2 - note-write, collapsed and living-commit ent
   assert.equal(composite.label, 'composite');
   const other = h.view.map.nodes.find(n => n.id === h.ids.b).path, otherFile = () => h.app.vault.getAbstractFileByPath(other);
   const rawBefore = await h.app.vault.read(otherFile()); await h.app.vault.process(otherFile(), c => c.replace(/\n*$/, '\n\nLiving line.\n'));
-  h.view.recordLivingCommit(other, rawBefore, await h.app.vault.read(otherFile()));
+  h.view.livingRun.recordLivingCommit(other, rawBefore, await h.app.vault.read(otherFile()));
   const living = history.undo();
   assert.match(await h.app.vault.read(otherFile()), /Living line/);
   // inside a reply group these entries run with History.owning > 0 and are undone by the group's step, which passes the scope

@@ -5074,7 +5074,7 @@ integrationTest('Living Node A29: chained undo and redo across two runs work wit
       path, expectedContent: before, candidate, base, baseGeneration: livingGeneration(before),
       proposal: { baseRevision: base.revision, operations: [{ kind: 'output', text, evidence: ['e1'] }] }, context: ctx, signal: new AbortController().signal,
       isCurrent: () => true, inspect: async () => ({ ...candidate, locked: false, aborted: false, dependenciesReady: true, alreadyCommitted: false }),
-      onCommit: (p, b, a) => view.recordLivingCommit(p, b, a)
+      onCommit: (p, b, a) => view.livingRun.recordLivingCommit(p, b, a)
     });
   };
   const bare = content => content.replace(/living-node-generation: \d+\n/, '').replace(/living-node-receipts:\n(  - ".*"\n)+/, '');
@@ -5110,7 +5110,7 @@ integrationTest('Living Node A29: a committed run is one undo step; undo and red
     path, expectedContent: before, candidate: { ...candidate, executionId: id, baseRevision: livingSnapshotRevision(before) }, base, baseGeneration: livingGeneration(before),
     proposal: { baseRevision: base.revision, operations: [{ kind: 'output', text, evidence: ['e1'] }] }, context: ctx, signal: new AbortController().signal,
     isCurrent: () => true, inspect: async () => ({ ...candidate, executionId: id, locked: false, aborted: false, dependenciesReady: true, alreadyCommitted: false }),
-    onCommit: (p, before, after) => view.recordLivingCommit(p, before, after)
+    onCommit: (p, before, after) => view.livingRun.recordLivingCommit(p, before, after)
   });
   assert.equal(await commit(initial, readLivingMarkdown(initial), 'e1', 'First'), 'written');
   const first = f.contents.get(path);

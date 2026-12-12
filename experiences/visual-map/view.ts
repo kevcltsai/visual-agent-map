@@ -650,6 +650,7 @@ import type { ResearchSteer } from "../../ai/research-observer";
 import { TopicChatSteers } from "./topic-chat-steer";
 import { TopicChatRun, type TopicChatEntry, type TopicChatRunPorts } from "./topic-chat-run";
 import type { ResearchProgress } from "./research-progress";
+import { ResearchStageClock } from "./research-stage-clock";
 import {
   KnowledgeChecks,
   ResearchFlow,
@@ -1645,18 +1646,11 @@ export class VisualAgentMapView extends ItemView {
   /** The unsaved-answer block of the open hover card, repainted as the preview grows. */
   private hoverResearch: { path: string; block: HTMLElement; summary: HTMLElement; detail: HTMLElement } | null = null;
   private unsubscribeResearch: (() => void) | null = null;
-  /** What each card last showed of its research progress; a different signature means the card must be redrawn. */
-  private researchSigs = new Map<string, string>();
-  private researchElapsed = new Map<HTMLElement, number>();
-  private researchTick: number | null = null;
   /** Cards the picture-book author step is writing right now (path to start time); in memory only, never written to a card. */
   private bookAuthoring = new Map<string, number>();
   /** The picture-book start card while it is open (closed with the view). */
   private bookStartModal: BookStartModal | null = null;
   private researchRenderTimer: number | null = null;
-  private announcedStages = new Map<string, string>();
-  /** The unsaved-summary line of each synthesis/merge status bar (a plain element outside every live region). */
-  private taskPreviewEls = new Map<string, HTMLElement>();
   private dragging = false;
   // A repaint asked for mid-drag waits here; the drag's settle runs it once.
   private renderAfterDrag = false;
@@ -2574,7 +2568,7 @@ export class VisualAgentMapView extends ItemView {
     this.mapCanvas.announcer?.setAttr("role", "status");
     this.mapCanvas.announcer?.setAttr("aria-live", "polite");
     this.mapCanvas.announcer?.setAttr("aria-atomic", "true");
-    this.announcedStages.clear();
+    this.researchStageClock.announcedStages.clear();
     this.unsubscribeResearch?.();
     this.unsubscribeResearch = this.plugin.researchProgress?.subscribe(path => this.onResearchProgress(path)) ?? null;
     this.usageControl?.stop();
@@ -3515,18 +3509,15 @@ export class VisualAgentMapView extends ItemView {
     this.renderAfterDrag = false;
     this.mapCanvas.announcer?.remove();
     this.mapCanvas.announcer = null;
-    this.announcedStages.clear();
+    this.researchStageClock.announcedStages.clear();
     this.unsubscribeResearch?.();
     this.unsubscribeResearch = null;
     this.usageControl?.stop();
     this.usageControl = null;
-    if (this.researchTick !== null) window.clearInterval(this.researchTick);
+    this.researchStageClock.stop();
     if (this.researchRenderTimer !== null) window.clearTimeout(this.researchRenderTimer);
-    this.researchTick = this.researchRenderTimer = null;
-    this.researchElapsed.clear();
+    this.researchRenderTimer = null;
     this.bookAuthoring.clear();
-    this.researchSigs.clear();
-    this.taskPreviewEls.clear();
     this.hoverResearch = null;
     this.plugin.releaseOutline(this);
     // The conversation is memory-only (DATA_CONTRACTS): tell the user before it is dropped, unless it was saved as a note
@@ -4254,7 +4245,11 @@ export class VisualAgentMapView extends ItemView {
               onStop: () => this.mergeFlow.mergeDrafts.stop(merge),
               stopLabel: t("ui.merge_stop"),
               detail: bar =>
-                this.renderTaskProgress(bar, parent, this.noteRecord.taskProgressKey("merge", merge.mapPath))
+                this.researchStageClock.renderTaskProgress(
+                  bar,
+                  parent,
+                  this.noteRecord.taskProgressKey("merge", merge.mapPath)
+                )
             }
           : {})
       });
@@ -5709,120 +5704,6 @@ export class VisualAgentMapView extends ItemView {
     }
     this.showMenuUnder(menu, event);
   }
-  /** Speaks a stage (or the slow notice) once, when it changes. The streaming preview never goes through here. */
-  private announceResearchStage(path: string): void {
-    const node = this.map?.nodes.find(item => item.path === path);
-    this.announceStage(path, (node && this.notes.get(node.id)?.title) ?? path);
-  }
-  private announceStage(key: string, title: string): void {
-    const progress = this.plugin.researchProgress?.get(key);
-    if (!progress) {
-      this.announcedStages.delete(key);
-      return;
-    }
-    const signature = `${progress.stage}|${progress.slow ? 1 : 0}`;
-    if (this.announcedStages.get(key) === signature) return;
-    this.announcedStages.set(key, signature);
-    this.mapCanvas.announcer?.setText(
-      t(
-        "ui.research_announcement_0_1",
-        title,
-        progress.slow ? t("ui.research_slow_waiting") : this.researchStageText(progress)
-      )
-    );
-  }
-  private researchSig(progress: ResearchProgress | undefined): string {
-    return progress
-      ? [progress.stage, progress.query ?? "", progress.slow ? 1 : 0, progress.resend ? 1 : 0].join("|")
-      : "";
-  }
-  private researchStageText(progress: ResearchProgress, withQuery = true): string {
-    const stage = this.researchStageName(progress, withQuery);
-    const withModel = progress.model
-      ? t("ui.progress_stage_with_model_0_1", stage, this.plugin.modelLabel(progress.model))
-      : stage;
-    return progress.style ? `${withModel} · ${progress.style}` : withModel;
-  }
-  private researchStageName(progress: ResearchProgress, withQuery = true): string {
-    switch (progress.stage) {
-      case "searching":
-        return progress.query && withQuery
-          ? t("ui.research_stage_searching_0", progress.query)
-          : t("ui.research_stage_searching");
-      case "reading":
-        return t("ui.research_stage_reading");
-      case "writing":
-        return t("ui.research_stage_writing");
-      case "charts":
-        return t("ui.research_stage_charts");
-      case "proof":
-        return t("ui.research_stage_proof");
-      case "image":
-        return t("ui.research_stage_image");
-      default:
-        return t("ui.research_stage_waiting");
-    }
-  }
-  private researchElapsedText(startedAt: number): string {
-    const seconds = Math.max(0, Math.round((Date.now() - startedAt) / 1000));
-    const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-    // The stage is a separate element (the screen-reader announcement), so only the separator and the clock are here.
-    return t("ui.aim_stage_with_elapsed_0_1", "", clock);
-  }
-  private trackResearchElapsed(element: HTMLElement, startedAt: number): void {
-    this.researchElapsed.set(element, startedAt);
-    if (this.researchTick === null) this.researchTick = window.setInterval(() => this.tickResearch(), 1000);
-  }
-  /** One-second tick: rewrite only the elapsed texts, never the cards; stops when none is left on screen. */
-  private tickResearch(): void {
-    for (const [element, startedAt] of [...this.researchElapsed]) {
-      if (this.closed || !element.isConnected) this.researchElapsed.delete(element);
-      else element.setText(this.researchElapsedText(startedAt));
-    }
-    if (!this.researchElapsed.size && this.researchTick !== null) {
-      window.clearInterval(this.researchTick);
-      this.researchTick = null;
-    }
-  }
-  /** Stage text, seconds and the preview line under a synthesis or merge status bar. */
-  private renderTaskProgress(bar: HTMLElement, parent: HTMLElement, key: string): void {
-    const progress = this.plugin.researchProgress?.get(key);
-    if (!progress) {
-      this.researchSigs.delete(key);
-      this.taskPreviewEls.delete(key);
-      return;
-    }
-    this.researchSigs.set(key, this.researchSig(progress));
-    // Both are hidden from screen readers: the stage is spoken by the view's announcer, and the seconds tick every second.
-    const stageEl = bar.createSpan({ cls: "vam-research-stage", text: this.researchStageText(progress) });
-    stageEl.setAttr("aria-hidden", "true");
-    const elapsedEl = bar.createSpan({
-      cls: "vam-research-elapsed",
-      text: this.researchElapsedText(progress.startedAt)
-    });
-    elapsedEl.setAttr("aria-hidden", "true");
-    this.trackResearchElapsed(elapsedEl, progress.startedAt);
-    // A sibling of the bar, not inside it: the live region never reads the streaming text.
-    const preview = parent.createDiv({ cls: "vam-task-preview" });
-    this.taskPreviewEls.set(key, preview);
-    this.paintTaskPreview(key);
-  }
-  /** Plain text only (never Markdown) and no render: the summary being written, which nothing has saved yet. */
-  private paintTaskPreview(key: string): void {
-    const element = this.taskPreviewEls.get(key);
-    if (!element) return;
-    const text = this.plugin.researchProgress?.get(key)?.preview?.summary;
-    element.hidden = !text;
-    if (!text) {
-      if (element.hasClass("is-preview")) {
-        element.removeClass("is-preview");
-        element.empty();
-      }
-      return;
-    }
-    if (!element.hasClass("is-preview")) this.fillCardPreview(element, text);
-    else element.querySelector<HTMLElement>(".vam-card-preview-text")?.setText(text);
-  }
   private onResearchProgress(path: string): void {
     if (this.closed || !this.map || !this.mapCanvas.stageEl) return;
     if (path.startsWith(TASK_PROGRESS_PREFIX)) {
@@ -5833,13 +5714,16 @@ export class VisualAgentMapView extends ItemView {
             ? "merge"
             : null;
       if (!kind) return;
-      this.paintTaskPreview(path);
+      this.researchStageClock.paintTaskPreview(path);
       // The labels end in punctuation ("Merging:", "…") that the "{0}: {1}" announcement would double.
-      this.announceStage(
+      this.researchStageClock.announceStage(
         path,
         t(kind === "integration" ? "ui.integration_running" : "ui.merge_bar_title").replace(/\s*[:：…]+\s*$/u, "")
       );
-      if (this.researchSig(this.plugin.researchProgress.get(path)) !== (this.researchSigs.get(path) ?? ""))
+      if (
+        this.researchStageClock.researchSig(this.plugin.researchProgress.get(path)) !==
+        (this.researchStageClock.researchSigs.get(path) ?? "")
+      )
         this.scheduleResearchRender();
       return;
     }
@@ -5847,10 +5731,10 @@ export class VisualAgentMapView extends ItemView {
     this.paintHoverResearch();
     this.paintCardPreview(path);
     this.paintCardSources(path);
-    this.announceResearchStage(path);
+    this.researchStageClock.announceResearchStage(path);
     const progress = this.plugin.researchProgress.get(path);
-    const sig = this.researchSig(progress);
-    const drawn = this.researchSigs.get(path) ?? "";
+    const sig = this.researchStageClock.researchSig(progress);
+    const drawn = this.researchStageClock.researchSigs.get(path) ?? "";
     if (sig !== drawn && !this.paintCardStage(path, progress, drawn, sig)) this.scheduleResearchRender();
   }
   /**
@@ -5872,7 +5756,7 @@ export class VisualAgentMapView extends ItemView {
     const oldText = stageEl.textContent ?? "";
     const before = card.offsetHeight; // before the chip text changes: the header may wrap to another height
     // A card that lists its searches shows the query there, not in the chip.
-    const text = this.researchStageText(progress, !card.querySelector(".vam-card-sources"));
+    const text = this.researchStageClock.researchStageText(progress, !card.querySelector(".vam-card-sources"));
     stageEl.setText(text);
     stageEl.setAttr("title", text);
     const label = cardLabels.get(card);
@@ -5886,7 +5770,7 @@ export class VisualAgentMapView extends ItemView {
       this.drawEdges();
       this.settleCardHeights();
     }
-    this.researchSigs.set(path, sig);
+    this.researchStageClock.researchSigs.set(path, sig);
     return true;
   }
   private scheduleResearchRender(): void {
@@ -12351,7 +12235,11 @@ export class VisualAgentMapView extends ItemView {
                   : t("ui.research_stopped_existing_content_was_preserved")
       });
       if (task.state === "running")
-        this.renderTaskProgress(state, this.contentEl, this.noteRecord.taskProgressKey("integration", task.mapPath));
+        this.researchStageClock.renderTaskProgress(
+          state,
+          this.contentEl,
+          this.noteRecord.taskProgressKey("integration", task.mapPath)
+        );
       if (task.state === "running")
         this.button(state, t("ui.stop_research"), () => this.plugin.topicRuns.stopSelection(this));
       if (task.state === "directions")
@@ -12945,8 +12833,8 @@ export class VisualAgentMapView extends ItemView {
     // The context the toolbar was drawn from also draws the AI card's first button below (paintPromptState), in this render.
     const toolbarContext = this.selection.state.multiSelectMode ? undefined : this.paintCardToolbar(tools, node);
     if (note) this.paintCardEdgeEntries(card, node);
-    if (research) this.researchSigs.set(node.path, this.researchSig(research));
-    else this.researchSigs.delete(node.path);
+    if (research) this.researchStageClock.researchSigs.set(node.path, this.researchStageClock.researchSig(research));
+    else this.researchStageClock.researchSigs.delete(node.path);
     // Once the owner accepted the book (phase done) the proof marks go away; same phase source as BookChapterRewrite.why.
     const bookDone =
       !!note &&
@@ -12986,7 +12874,7 @@ export class VisualAgentMapView extends ItemView {
     );
     if (!loading) {
       const statusText = research
-        ? this.researchStageText(research, !this.cardShowsSources(research, note))
+        ? this.researchStageClock.researchStageText(research, !this.cardShowsSources(research, note))
         : merging
           ? t("ui.merging")
           : active
@@ -13010,10 +12898,10 @@ export class VisualAgentMapView extends ItemView {
         stageEl.setAttr("title", statusText);
         const elapsedEl = chip.createSpan({
           cls: "vam-research-elapsed",
-          text: this.researchElapsedText(research.startedAt)
+          text: this.researchStageClock.researchElapsedText(research.startedAt)
         });
         elapsedEl.setAttr("aria-hidden", "true");
-        this.trackResearchElapsed(elapsedEl, research.startedAt);
+        this.researchStageClock.trackResearchElapsed(elapsedEl, research.startedAt);
         if (research.slow)
           header.createSpan({ cls: "vam-status vam-research-slow", text: t("ui.research_slow_waiting") });
       } else if (!note || (note.status !== "idea" && note.status !== "completed") || active || queued) {
@@ -13042,8 +12930,8 @@ export class VisualAgentMapView extends ItemView {
                 step: working.step,
                 ...(working.rerun ? { rerun: true } : {}),
                 track: element => {
-                  element.setText(this.researchElapsedText(working.startedAt));
-                  this.trackResearchElapsed(element, working.startedAt);
+                  element.setText(this.researchStageClock.researchElapsedText(working.startedAt));
+                  this.researchStageClock.trackResearchElapsed(element, working.startedAt);
                 }
               }
             : undefined,
@@ -13051,8 +12939,8 @@ export class VisualAgentMapView extends ItemView {
             ? {
                 card,
                 track: (element, startedAt) => {
-                  element.setText(this.researchElapsedText(startedAt));
-                  this.trackResearchElapsed(element, startedAt);
+                  element.setText(this.researchStageClock.researchElapsedText(startedAt));
+                  this.researchStageClock.trackResearchElapsed(element, startedAt);
                 }
               }
             : undefined
@@ -18313,8 +18201,8 @@ export class VisualAgentMapView extends ItemView {
       startTrial: () => void this.bookEntry(() => this.plugin.startBookTrial(path)),
       backToPlan: () => void this.bookEntry(() => this.plugin.backBookToPlan(path)),
       trackClock: (element, startedAt) => {
-        element.setText(this.researchElapsedText(startedAt));
-        this.trackResearchElapsed(element, startedAt);
+        element.setText(this.researchStageClock.researchElapsedText(startedAt));
+        this.researchStageClock.trackResearchElapsed(element, startedAt);
       },
       openRoot: () => void this.openBookRoot(),
       share: () => void this.plugin.openShare(this),
@@ -20968,7 +20856,7 @@ export class VisualAgentMapView extends ItemView {
   private aiStatusTip(node: MapNode, note: Note, status: AiCardStatus): string {
     if (status === "running") {
       const progress = this.plugin.researchProgress?.get(node.path);
-      return progress ? this.researchStageText(progress) : t("ui.ai_running");
+      return progress ? this.researchStageClock.researchStageText(progress) : t("ui.ai_running");
     }
     const lines = [t(`ui.ai_card_status_${status}`)];
     if (note.livingNode?.lastSuccessfulCheck)
@@ -24879,6 +24767,17 @@ export class VisualAgentMapView extends ItemView {
       cardContext: () => this.cardContext,
       runAvailability: () => this.runAvailability,
       closed: () => this.closed
+    }));
+  }
+  private researchStageClockState?: ResearchStageClock;
+  /** A running research's stage text, announcement, elapsed seconds and task preview (research-stage-clock.ts). */
+  private get researchStageClock(): ResearchStageClock {
+    return (this.researchStageClockState ??= new ResearchStageClock({
+      session: () => this.session,
+      plugin: () => this.plugin,
+      mapCanvas: () => this.mapCanvas,
+      closed: () => this.closed,
+      fillCardPreview: (summary, text) => this.fillCardPreview(summary, text)
     }));
   }
   private mapCanvasState?: MapCanvas;

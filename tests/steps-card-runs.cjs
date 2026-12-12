@@ -35,7 +35,7 @@ function fixture() {
   view.notes = new Map([[topic.id, { title: 'Goal', summary: '', status: 'idea' }]]);
   view.render = () => {};
   view.cardContext.basisNodes = () => [topic];
-  view.trackResearchElapsed = () => {};
+  view.researchStageClock.trackResearchElapsed = () => {};
   return { view, topic, plugin, controller, aborted, path: topic.path, runs: plugin.topicRuns };
 }
 const batch = over => ({ status: 'running', queuedPaths: [], failedPaths: [], failures: [], completed: 0, total: 1, ...over });

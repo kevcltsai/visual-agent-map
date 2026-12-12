@@ -2648,11 +2648,11 @@ test('S4: card helpers show the stage text, tick the seconds as text only and th
   let interval = null; const cleared = [];
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian }, { setInterval: fn => { interval = fn; return 7; }, clearInterval: id => cleared.push(id) });
   const view = new VisualAgentMapView({ app: {} }, attachTopicRuns({ settings: { ...DEFAULT_SETTINGS, language: 'en' } }));
-  assert.equal(view.researchStageText({ stage: 'searching', query: 'synthetic query' }), 'Searching: synthetic query');
-  assert.equal(view.researchStageText({ stage: 'searching' }), 'Searching');
-  assert.deepEqual(['waiting', 'reading', 'writing', 'charts'].map(stage => view.researchStageText({ stage })), ['Waiting for the model', 'Reading sources', 'Writing', 'Adding diagrams']);
+  assert.equal(view.researchStageClock.researchStageText({ stage: 'searching', query: 'synthetic query' }), 'Searching: synthetic query');
+  assert.equal(view.researchStageClock.researchStageText({ stage: 'searching' }), 'Searching');
+  assert.deepEqual(['waiting', 'reading', 'writing', 'charts'].map(stage => view.researchStageClock.researchStageText({ stage })), ['Waiting for the model', 'Reading sources', 'Writing', 'Adding diagrams']);
   const el = { isConnected: true, text: '', setText(value) { this.text = value; } };
-  view.trackResearchElapsed(el, Date.now() - 65_000);
+  view.researchStageClock.trackResearchElapsed(el, Date.now() - 65_000);
   interval(); assert.match(el.text, /1:0[4-6]/);
   el.isConnected = false; interval();
   assert.deepEqual(cleared, [7], 'the tick stops when no seconds are left on screen');
@@ -2885,7 +2885,7 @@ test('W2b: the synthesis and merge status bars show stage and seconds in hidden 
   const walk = e => [e, ...e.kids.flatMap(walk)];
   const view = new VisualAgentMapView({ app: {} }, attachTopicRuns({ settings: { ...DEFAULT_SETTINGS, language: 'en' } }));
   const store = new ResearchProgressStore();
-  const spoken = []; view.mapCanvas.announcer = { setText: text => spoken.push(text) }; view.announcedStages = new Map();
+  const spoken = []; view.mapCanvas.announcer = { setText: text => spoken.push(text) }; view.researchStageClock.announcedStages = new Map();
   view.plugin = { researchProgress: store, settings: { ...DEFAULT_SETTINGS, language: 'en' } };
   view.path = 'Map.md'; view.map = { nodes: [] }; view.notes = new Map(); view.closed = false; view.mapCanvas.stageEl = {};
   let renders = 0; view.scheduleResearchRender = () => { renders++; };
@@ -2893,7 +2893,7 @@ test('W2b: the synthesis and merge status bars show stage and seconds in hidden 
   store.begin(key, 'x', Date.now()); view.onResearchProgress(key);
   assert.equal(renders, 1, 'a new entry redraws the bar once');
   const parent = new El('root'); const bar = parent.createDiv({ cls: 'vam-aim-statusbar', attr: { 'aria-live': 'polite' } });
-  view.renderTaskProgress(bar, parent, key);
+  view.researchStageClock.renderTaskProgress(bar, parent, key);
   const stage = bar.querySelector('.vam-research-stage'), elapsed = bar.querySelector('.vam-research-elapsed');
   assert.equal(stage.text, 'Waiting for the model'); assert.equal(stage.attrs['aria-hidden'], 'true'); assert.equal(elapsed.attrs['aria-hidden'], 'true');
   const preview = parent.querySelector('.vam-task-preview');
@@ -2901,16 +2901,16 @@ test('W2b: the synthesis and merge status bars show stage and seconds in hidden 
   assert.equal(walk(preview).some(e => e.attrs['aria-live'] || e.attrs.role), false); assert.equal(preview.hidden, true);
   store.stage(key, 'x', 'writing', Date.now()); view.onResearchProgress(key);
   assert.deepEqual(spoken, ['Merging: Waiting for the model', 'Merging: Writing'], 'the announcer speaks the stage');
-  view.renderTaskProgress(new El('bar'), new El('root'), key); // the redraw the stage change asked for
+  view.researchStageClock.renderTaskProgress(new El('bar'), new El('root'), key); // the redraw the stage change asked for
   const rendersBefore = renders;
   for (let i = 1; i <= 5; i++) { store.preview(key, 'x', { summary: 'word '.repeat(i) }); view.onResearchProgress(key); }
   assert.equal(spoken.length, 2, 'the streaming text is never announced'); assert.equal(renders, rendersBefore, 'the streaming preview redraws nothing');
-  store.end(key); store.begin(key, 'y', Date.now()); store.preview(key, 'y', { summary: '**raw** summary' }); view.renderTaskProgress(bar, parent, key);
+  store.end(key); store.begin(key, 'y', Date.now()); store.preview(key, 'y', { summary: '**raw** summary' }); view.researchStageClock.renderTaskProgress(bar, parent, key);
   const second = parent.kids.filter(k => k.cls.has('vam-task-preview')).at(-1);
   assert.equal(second.hidden, false); assert.equal(second.querySelector('.vam-card-preview-text').text, '**raw** summary', 'plain text, not rendered');
-  store.preview(key, 'y', { summary: 'longer **raw** summary' }); view.paintTaskPreview(key);
+  store.preview(key, 'y', { summary: 'longer **raw** summary' }); view.researchStageClock.paintTaskPreview(key);
   assert.equal(second.querySelector('.vam-card-preview-text').text, 'longer **raw** summary'); assert.equal(second.hidden, false);
-  store.end(key); view.paintTaskPreview(key);
+  store.end(key); view.researchStageClock.paintTaskPreview(key);
   assert.equal(second.hidden, true, 'the preview disappears with the entry');
   const settled = renders;
   store.begin('vam-task:merge:Other.md', 'z', Date.now()); view.onResearchProgress('vam-task:merge:Other.md'); view.onResearchProgress('vam-task:integration:Other.md');
@@ -2924,7 +2924,7 @@ test('R2 M2: one persistent announcer speaks a stage only when it changes; the s
   view.plugin = { researchProgress: store, settings: { ...DEFAULT_SETTINGS, language: 'en' } };
   view.map = { nodes: [{ id: 'n1', path: 'a.md' }] }; view.notes = new Map([['n1', { title: 'Topic A', summary: 'S' }]]); view.mapCanvas.cardEls = new Map();
   const spoken = []; const announcer = { setText: text => spoken.push(text) };
-  view.mapCanvas.announcer = announcer; view.announcedStages = new Map();
+  view.mapCanvas.announcer = announcer; view.researchStageClock.announcedStages = new Map();
   view.closed = false; view.mapCanvas.stageEl = {}; view.paintHoverResearch = () => {}; view.scheduleResearchRender = () => {};
   store.begin('a.md', 'x', 1);
   view.onResearchProgress('a.md'); view.onResearchProgress('a.md');
@@ -2937,7 +2937,7 @@ test('R2 M2: one persistent announcer speaks a stage only when it changes; the s
   store.markSlow('a.md', 'x', true, () => {}); view.onResearchProgress('a.md');
   assert.equal(spoken.at(-1), 'Topic A: Responding slowly, still waiting');
   store.end('a.md'); view.onResearchProgress('a.md');
-  assert.equal(view.announcedStages.size, 0); assert.equal(view.mapCanvas.announcer, announcer, 'the same node is kept');
+  assert.equal(view.researchStageClock.announcedStages.size, 0); assert.equal(view.mapCanvas.announcer, announcer, 'the same node is kept');
   // The node lives outside contentEl, which render() empties, and the card chip is not a live region.
   const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', '..', 'experiences/visual-map/view.ts'), 'utf8');
   assert.match(source, /this\.mapCanvas\.announcer =\s*\(this\.containerEl as HTMLElement \| undefined\)\?\.createDiv/);
@@ -2958,7 +2958,7 @@ test('R2 M3: a stage or query change in a running research patches the card chip
     const store = new ResearchProgressStore();
     view.plugin = { researchProgress: store, settings: { ...DEFAULT_SETTINGS, language: 'en' }, modelLabel: m => m };
     view.map = { nodes: [{ id: 'n1', path: 'a.md' }] }; view.notes = new Map([['n1', { title: 'Topic A', summary: 'S' }]]);
-    view.mapCanvas.announcer = { setText() {} }; view.announcedStages = new Map(); view.closed = false; view.mapCanvas.stageEl = {};
+    view.mapCanvas.announcer = { setText() {} }; view.researchStageClock.announcedStages = new Map(); view.closed = false; view.mapCanvas.stageEl = {};
     view.paintHoverResearch = () => {}; view.paintCardPreview = () => {}; view.cardContext.topicKindOf = () => 'topic';
     const card = new El('vam-card'); view.mapCanvas.cardEls = new Map(drawn ? [['n1', card]] : []);
     const log = { renders: 0, edges: 0, settles: 0, fits: 0 }; let growTo = null;
@@ -2971,7 +2971,7 @@ test('R2 M3: a stage or query change in a running research patches the card chip
     // The height follows the chip text (a wrapping header), so it changes at setText time, before any fitKindShape.
     Object.defineProperty(card, 'offsetHeight', { get: () => (growTo !== null && stage && stage.textContent !== 'Waiting for the model' ? growTo : 100) });
     if (label) view.labelCard(card, 'Topic A: Waiting for the model, Researched');
-    view.researchSigs.set('a.md', view.researchSig(store.get('a.md')));
+    view.researchStageClock.researchSigs.set('a.md', view.researchStageClock.researchSig(store.get('a.md')));
     return { view, store, card, stage, log, grow: h => { growTo = h; } };
   };
   const label = c => c.querySelector('.vam-card-label').textContent;
@@ -2985,7 +2985,7 @@ test('R2 M3: a stage or query change in a running research patches the card chip
     assert.equal(h.log.renders, 0, `${name}: no full redraw`);
     assert.equal(h.stage.textContent, text, `${name}: chip text`); assert.equal(h.stage.attrs.title, text, `${name}: chip title`);
     assert.equal(label(h.card), `Topic A: ${text}, Researched`, `${name}: label`);
-    assert.equal(h.view.researchSigs.get('a.md'), h.view.researchSig(h.store.get('a.md')), `${name}: stored signature`);
+    assert.equal(h.view.researchStageClock.researchSigs.get('a.md'), h.view.researchStageClock.researchSig(h.store.get('a.md')), `${name}: stored signature`);
     assert.equal(h.log.edges, 0, `${name}: height unchanged leaves the edges`); assert.equal(h.log.settles, 0);
   }
   { // a query with a pipe, then a second change: the flags are still read from the end
@@ -3006,19 +3006,19 @@ test('R2 M3: a stage or query change in a running research patches the card chip
     const h = make(); apply(h.store); h.view.onResearchProgress('a.md');
     assert.equal(h.log.renders, 1, `${name}: still a full redraw`); assert.equal(h.stage.textContent, 'Waiting for the model', `${name}: chip untouched`);
   }
-  { const h = make(); h.store.stage('a.md', 'x', 'charts', 2); h.view.researchSigs.set('a.md', h.view.researchSig(h.store.get('a.md')));
+  { const h = make(); h.store.stage('a.md', 'x', 'charts', 2); h.view.researchStageClock.researchSigs.set('a.md', h.view.researchStageClock.researchSig(h.store.get('a.md')));
     h.store.stage('a.md', 'x', 'writing', 3); h.view.onResearchProgress('a.md'); assert.equal(h.log.renders, 1, 'leaving charts redraws'); }
   { // begin: nothing drawn yet
-    const h = make(); h.view.researchSigs.delete('a.md'); h.view.onResearchProgress('a.md'); assert.equal(h.log.renders, 1, 'begin redraws'); }
+    const h = make(); h.view.researchStageClock.researchSigs.delete('a.md'); h.view.onResearchProgress('a.md'); assert.equal(h.log.renders, 1, 'begin redraws'); }
   { // resend
-    const h = make(); h.store.stage('a.md', 'x', 'reading', 2); h.view.researchSigs.set('a.md', 'reading||0|1'); h.view.onResearchProgress('a.md');
+    const h = make(); h.store.stage('a.md', 'x', 'reading', 2); h.view.researchStageClock.researchSigs.set('a.md', 'reading||0|1'); h.view.onResearchProgress('a.md');
     assert.equal(h.log.renders, 1, 'a resend flag change redraws'); }
   { // card not drawn: no redraw, no throw, signature untouched
     const h = make({ drawn: false }); h.store.stage('a.md', 'x', 'reading', 2); assert.doesNotThrow(() => h.view.onResearchProgress('a.md'));
     assert.equal(h.log.renders, 0); assert.equal(h.log.fits, 0); }
   { // chip missing: fall back to the scheduled redraw
     const h = make({ chip: false }); h.store.stage('a.md', 'x', 'reading', 2); h.view.onResearchProgress('a.md');
-    assert.equal(h.log.renders, 1); assert.equal(h.view.researchSigs.get('a.md'), 'waiting||0|0'); }
+    assert.equal(h.log.renders, 1); assert.equal(h.view.researchStageClock.researchSigs.get('a.md'), 'waiting||0|0'); }
   { // view closed: nothing happens
     const h = make(); h.view.closed = true; h.store.stage('a.md', 'x', 'reading', 2); h.view.onResearchProgress('a.md');
     assert.equal(h.log.renders, 0); assert.equal(h.stage.textContent, 'Waiting for the model'); }
@@ -3415,7 +3415,7 @@ test('live sources on the card: searches then pages, three lines at most, gone o
   assert.equal(view.cardShowsSources(store.get('a.md'), idea), false, 'nothing to list while waiting');
   store.stage('a.md', 'x', 'searching', 1, 'first query');
   assert.equal(view.cardShowsSources(store.get('a.md'), idea), true);
-  assert.equal(view.researchStageText(store.get('a.md'), false), 'Searching', 'the chip leaves the query to the list');
+  assert.equal(view.researchStageClock.researchStageText(store.get('a.md'), false), 'Searching', 'the chip leaves the query to the list');
   let list = el('ul'); view.fillCardSources(list, store.get('a.md'));
   assert.deepEqual(lines(list), [['vam-card-source is-search is-current', 'first query']]);
   store.source('a.md', 'x', { kind: 'search', query: 'first query' });

@@ -91,10 +91,10 @@ async function makeView({ repo, app, contents, mapDoc, MAP }) {
   const { inspectLivingValidity } = S.load('experiences/visual-map/living-node-runtime.ts', { obsidian });
   view.hydrate = async () => {
     await hydrate();
-    view.livingValidity = await inspectLivingValidity({ app, repo, calls: host.aiCalls, mapPath: MAP, viewSession: 'test-validity', signal: new AbortController().signal, current: () => true, language: () => 'English', mapSources: async () => [], onDependencies: graph => { view.livingGraph = graph; } });
+    view.livingRun.livingValidity = await inspectLivingValidity({ app, repo, calls: host.aiCalls, mapPath: MAP, viewSession: 'test-validity', signal: new AbortController().signal, current: () => true, language: () => 'English', mapSources: async () => [], onDependencies: graph => { view.livingRun.livingGraph = graph; } });
   };
-  const done = () => until(() => view.promptBatch?.outcome);
-  const runAll = async () => { view.promptBatch = undefined; view.startPromptRun(); await done(); return view.promptBatch.outcome; };
+  const done = () => until(() => view.livingRun.promptBatch?.outcome);
+  const runAll = async () => { view.livingRun.promptBatch = undefined; view.livingRun.startPromptRun(); await done(); return view.livingRun.promptBatch.outcome; };
   return { view, host, calls, usage, plan, runAll, notices };
 }
 
@@ -114,7 +114,7 @@ test('creating the map starts no run and makes plain topics: no AI Card mark, no
 test('Run All on a generated map has no AI card to run: no provider call, no note written, and the notes stay byte-identical', async () => {
   const h = await harness();
   const before = new Map(NODES.map(n => [n.title, h.raw(n.title)]));
-  h.view.startPromptRun();
+  h.view.livingRun.startPromptRun();
   await new Promise(resolve => setTimeout(resolve, 20));
   assert.equal(h.calls.length, 0);
   assert.equal(h.usage.length, 0);
@@ -142,7 +142,7 @@ test('KF24: a generated plain-topic map leaves a legacy mixed map untouched, and
   const view = await makeView({ repo, app, contents, mapDoc, MAP: LEGACY });
   // A generated map made and run in the same vault does not touch the legacy files.
   const h = await harness({ vault: { repo, app, contents } });
-  h.view.startPromptRun();
+  h.view.livingRun.startPromptRun();
   await new Promise(resolve => setTimeout(resolve, 20));
   assert.equal(h.calls.length, 0, 'a generated map has no AI card, so nothing runs');
   assert.deepEqual([...legacyBytes()], [...before], 'creating and running a generated map changed nothing of the legacy map');

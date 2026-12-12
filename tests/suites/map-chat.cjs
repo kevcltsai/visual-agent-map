@@ -12241,7 +12241,7 @@ integrationTest('final question N4: a brief that turns an existing root card int
   assert.equal(h.view.isFinalQuestionId(h.ids.root), false, 'an ordinary root card to begin with');
   const run = () => ({ aiSelection: [], researched: new Set(), createdIds: new Set(), rollupAllowed: new Set() });
   const research = researchAct({ nodeIds: [h.ids.c] });
-  const listed = actions => h.view.chatRollupRewrites(run(), actions).map(card => card.id);
+  const listed = actions => h.view.chatRollup.rewrites(run(), actions).map(card => card.id);
   assert.ok(listed([{ kind: 'set_topic_kind', nodeIds: [h.ids.root], topicKind: 'conclusion', question: 'Which sleep habit?' }, research]).includes(h.ids.root), 'the new final question is listed');
   eq(listed([research]), [], 'no brief: still an ordinary root, nothing to list');
   eq(listed([{ kind: 'set_topic_kind', nodeIds: [h.ids.a], topicKind: 'conclusion', question: 'Q?' }, research]), [], 'a card under a parent is never a final question');
@@ -12361,7 +12361,7 @@ integrationTest('brief fallback conditions: the typed message is the brief only 
 // ---- the final question's facts, as the view tells the chain ----
 integrationTest('final facts: a changed brief makes the final card part of the chain; research outside its support, or nothing, does not', async () => {
   const w = await rollupWorld(); const view = w.h.view;
-  const facts = (extra = {}) => view.chatFinalFacts({ researched: new Set(), briefChanged: new Set(), created: [], asked: false, ...extra });
+  const facts = (extra = {}) => view.chatRollup.finalFacts({ researched: new Set(), briefChanged: new Set(), created: [], asked: false, ...extra });
   assert.equal(facts(), null, 'nothing touches it');
   assert.equal(facts({ researched: new Set(['not-on-the-map']) }), null, 'research of a card it does not rest on');
   const changed = facts({ briefChanged: new Set([w.h.ids.root]) });
@@ -12375,7 +12375,7 @@ integrationTest('final facts: the chain re-checks only the finals its roll-up wr
   const w = await rollupWorld(); const view = w.h.view;
   const open = ids => view.chatChainPorts().finalOpen(ids);
   await w.h.repo.updateNote(view.map.nodes.find(n => n.id === w.h.ids.root).path, { summary: 'To check: the rent.', status: 'completed' }); await view.hydrate();
-  assert.equal(view.chatFinalQuestions().find(q => q.id === w.h.ids.root).open, true);
+  assert.equal(view.chatRollup.finalQuestions().find(q => q.id === w.h.ids.root).open, true);
   assert.equal(open([w.h.ids.root]), true, 'the written final is still open');
   assert.equal(open([]), false, 'a final the roll-up did not write never asks for another round');
   assert.equal(open([w.h.ids.a]), false, 'a card that is not a final question');

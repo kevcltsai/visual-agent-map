@@ -7434,7 +7434,7 @@ const imageHostFixture = (start = { id: 'i1', kind: 'annotated', note: 'Cow cuts
   const set = image => { state.image = image; state.listeners.forEach(fn => fn()); };
   const group = () => find(f.panel.bodyEl, i => i.attrs?.role === 'group' && hasClass(i, 'vam-map-chat-image-mode-group'));
   const buttons = () => group() ? findAll(group(), i => i.tag === 'button') : [];
-  return { ...f, state, token, set, group, buttons, modeEl: () => f.panel.imageModeEl };
+  return { ...f, state, token, set, group, buttons, modeEl: () => f.panel.runSettings.imageModeEl };
 };
 
 test('P4a settings: mapChatImageMode is "preview" by default, takes only "preview" or "direct", and an old data file gets the default', () => {

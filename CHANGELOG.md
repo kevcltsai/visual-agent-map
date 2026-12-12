@@ -30,6 +30,7 @@
 - Research all updates cards that do not depend on each other at the same time, also when every lower card is already written.
 - Only the issue trees that use a knowledge tree wait for it in Research all.
 - The changed and affected tags can be read when the map is zoomed far out, and the AI usage notice opens once when two runs start together.
+- Undoing a research now also takes back its "count not met" notes on the card, not only the text.
 
 ## [0.37.2] - 2026-12-05
 

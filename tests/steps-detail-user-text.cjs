@@ -249,7 +249,7 @@ test('empty or placeholder-only Detail is pure AI; anything else needs a matchin
 // ---- runs without a plan, top and rewrite ----
 /** One unplanned run of the parent (integration) or of a card (its own research), in the given update mode. */
 const unplanned = async (h, node, updateMode) => {
-  if (node === h.root) return h.view.integrateSubtree(h.root, new AbortController().signal, [], { keepUpdateMode: true, ...(updateMode === 'fresh' ? { rewrite: true } : {}) });
+  if (node === h.root) return h.view.topicIntegration.integrateSubtree(h.root, new AbortController().signal, [], { keepUpdateMode: true, ...(updateMode === 'fresh' ? { rewrite: true } : {}) });
   h.select([node.id]);
   await startRaw(h, updateMode === 'fresh' ? { rewrite: true } : {});
   await h.finished();

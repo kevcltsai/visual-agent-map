@@ -34,7 +34,7 @@ function fixture() {
   view.map = map([topic]);
   view.notes = new Map([[topic.id, { title: 'Goal', summary: '', status: 'idea' }]]);
   view.render = () => {};
-  view.basisNodes = () => [topic];
+  view.cardContext.basisNodes = () => [topic];
   view.trackResearchElapsed = () => {};
   return { view, topic, plugin, controller, aborted, path: topic.path, runs: plugin.topicRuns };
 }

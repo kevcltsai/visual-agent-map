@@ -351,11 +351,11 @@ test('T6 P3 entries (counterexample 15, D4/D10): Note style… only for one regu
 
 test('A5 wiring: the integration context gets the brackets of that parent only; the chat gets every bracket as the effective range', async () => {
   const h = await harness({ build: ids => [{ id: 's1', kind: 'summary', parentId: ids.root, members: [ids.a, ids.c], text: 'Conclude: postpone' }] });
-  assert.deepEqual(plain(h.view.summaryDirections(h.ids.root)), { summaryDirections: '- Alpha; Beta; Gamma\n  Conclude: postpone' });
-  assert.deepEqual(plain(h.view.summaryDirections(h.ids.b)), {}, 'another parent gets none');
+  assert.deepEqual(plain(h.view.cardContext.summaryDirections(h.ids.root)), { summaryDirections: '- Alpha; Beta; Gamma\n  Conclude: postpone' });
+  assert.deepEqual(plain(h.view.cardContext.summaryDirections(h.ids.b)), {}, 'another parent gets none');
   assert.deepEqual(plain(h.view.chatSummaries()), [{ id: 's1', parentId: h.ids.root, members: [h.ids.a, h.ids.b, h.ids.c], text: 'Conclude: postpone' }]);
   const plainMap = await harness();
-  assert.deepEqual(plain(plainMap.view.summaryDirections(plainMap.ids.root)), {}, 'no key at all, so prompts stay byte for byte');
+  assert.deepEqual(plain(plainMap.view.cardContext.summaryDirections(plainMap.ids.root)), {}, 'no key at all, so prompts stay byte for byte');
   assert.equal(plainMap.view.chatSummaries(), undefined);
 });
 

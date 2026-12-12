@@ -350,7 +350,7 @@ test('the figures call is given what the notes outside the batch already say: on
 
 test('the look-up also reads the text under the card, the points on its pictures and its older findings, in that order and labelled', async () => {
   const h = await fast();
-  h.view.userTextContext = id => (id === h.kids[0].id ? '- USER-TEXT' : '');
+  h.view.cardContext.userTextContext = id => (id === h.kids[0].id ? '- USER-TEXT' : '');
   h.view.anchorContextText = id => (id === h.kids[0].id ? '- ANCHOR' : '');
   await h.repo.updateNote(h.kids[0].path, { newFindings: 'OLD-FINDING' });
   await h.start(); await h.finished();
@@ -442,7 +442,7 @@ test('an integration that waits for a card below and is stopped ends at once, wi
   for (const node of h.view.map.nodes) h.view.notes.set(node.id, await h.repo.readNote(node.path, h.view.map));
   const below = h.host.topicRuns.begin(h.kids[0].path, 'research');
   const failed = [];
-  const run = h.view.integrateChildren(h.root, {}, '', undefined, message => failed.push(message));
+  const run = h.view.topicIntegration.integrateChildren(h.root, {}, '', undefined, message => failed.push(message));
   await until(() => h.host.running.has(h.root.path)); await settled();
   h.host.topicRuns.stop(h.root.path);
   await run;

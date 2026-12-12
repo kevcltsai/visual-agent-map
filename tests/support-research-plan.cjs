@@ -113,8 +113,8 @@ async function raHarness(options) {
 function keepText(h, research) {
   const runBatch = h.view.runMultiResearch.bind(h.view);
   h.view.runMultiResearch = (request, ...rest) => runBatch({ rewrite: false, ...request, ...(research ? { rewrite: false } : {}) }, ...rest);
-  const integrateOne = h.view.integrateOne.bind(h.view);
-  h.view.integrateOne = (id, signal, groups, live, planRun) => integrateOne(id, signal, groups, live, planRun && { ...planRun, rewrite: false });
+  const integrateOne = h.view.topicIntegration.integrateOne.bind(h.view.topicIntegration);
+  h.view.topicIntegration.integrateOne = (id, signal, groups, live, planRun) => integrateOne(id, signal, groups, live, planRun && { ...planRun, rewrite: false });
 }
 
 /** Root's first state: `detail` as the user's own text (no hash, as an older note). The next reply of the parent is `h.reply`, of a card `h.kidReply(entry)`. */
@@ -124,8 +124,8 @@ async function keepHarness({ research = false, detail, reply = 'NEW-ROOT-TEXT', 
   h.kidReply = entry => `NEW-${entry.title}`;
   await h.repo.updateNote(h.root.path, { summary: 'HAND-S', detail });
   if (style) {
-    const original = h.view.detailTemplateFor.bind(h.view);
-    h.view.detailTemplateFor = async (...args) => ({ ...(await original(...args)), ...style });
+    const original = h.view.cardContext.detailTemplateFor.bind(h.view.cardContext);
+    h.view.cardContext.detailTemplateFor = async (...args) => ({ ...(await original(...args)), ...style });
   }
   keepText(h, research);
   h.run = async () => {

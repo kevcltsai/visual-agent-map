@@ -209,12 +209,12 @@ test('entry consolidate: integrating into a managed parent is refused before the
   await h.repo.saveMap(MAP, h.view.map);
   await h.view.hydrate();
   const before = h.raw(p), failures = [];
-  await h.view.integrateChildren(p, synthesis, '', undefined, m => failures.push(m));
+  await h.view.topicIntegration.integrateChildren(p, synthesis, '', undefined, m => failures.push(m));
   assert.equal(h.calls.length, 0);
   assert.equal(h.raw(p), before);
   assert.match(failures.join('\n'), LOCKED_NOTICE);
   failures.length = 0;
-  await h.view.proposeIntegrationDirections(p, synthesis, () => assert.fail('no directions'), m => failures.push(m));
+  await h.view.topicIntegration.proposeIntegrationDirections(p, synthesis, () => assert.fail('no directions'), m => failures.push(m));
   assert.equal(h.calls.length, 0);
   assert.match(failures.join('\n'), LOCKED_NOTICE);
 });

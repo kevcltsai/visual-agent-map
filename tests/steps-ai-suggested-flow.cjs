@@ -202,18 +202,18 @@ test('flow: the path table, entries that resolve the style without a note read g
   assert.equal('aiSections' in mapStyle.contextFields, false);
   assert.deepEqual(plain(mapStyle.template.sections.map(section => section.name)), plain(standardTemplate('en').sections.map(section => section.name)));
   // A topic run reads the note: empty is decide, a note with sections is follow.
-  let resolved = await h.view.detailTemplateFor(h.node);
+  let resolved = await h.view.cardContext.detailTemplateFor(h.node);
   assert.equal(resolved.aiSections.mode, 'decide');
   await h.repo.updateNote(h.node.path, { detail: FIRST });
-  resolved = await h.view.detailTemplateFor(h.node);
+  resolved = await h.view.cardContext.detailTemplateFor(h.node);
   assert.equal(resolved.aiSections.mode, 'follow');
   assert.equal(resolved.contextFields.aiSections, 'follow');
   // Integration (synthesize): follow keeps the sections; a note that cannot be followed shows one Notice.
   h.notices.length = 0;
   await h.repo.updateNote(h.node.path, { detail: 'plain' });
   const gate = { shown: false };
-  await h.view.detailTemplateFor(h.node, undefined, gate);
-  await h.view.detailTemplateFor(h.node, undefined, gate);
+  await h.view.cardContext.detailTemplateFor(h.node, undefined, gate);
+  await h.view.cardContext.detailTemplateFor(h.node, undefined, gate);
   assert.equal(h.notices.filter(message => message === noticeText('ui.note_style_note_sections_unusable')).length, 1);
 });
 

@@ -466,12 +466,12 @@ test('kind level (view): a missing kind structure raises the kind Notice once pe
   const note = { path: 'T.md', topicKind: 'hypothesis' };
   const { view, updates } = await viewWorld({ noteStyleByKind: { hypothesis: 'file:Nope' } }, note);
   const gate = { shown: false };
-  const style = await view.detailTemplateFor({ path: 'T.md' }, undefined, gate);
+  const style = await view.cardContext.detailTemplateFor({ path: 'T.md' }, undefined, gate);
   assert.deepEqual(plainOf(style.issues.missing), ['file:Nope']);
   assert.equal(notices.length, 1);
   assert.match(notices[0], /Nope/);
   assert.match(notices[0], /Hypothesis|假設/);
-  await view.detailTemplateFor({ path: 'T.md' }, undefined, gate);
+  await view.cardContext.detailTemplateFor({ path: 'T.md' }, undefined, gate);
   assert.equal(notices.length, 1, 'the same gate tells once');
   assert.deepEqual(updates, [], 'the topic frontmatter is not written');
 });
@@ -479,7 +479,7 @@ test('kind level (view): a missing kind structure raises the kind Notice once pe
 test('kind level (view): when the topic\'s own missing structure is the one named by the kind, only the topic\'s Notice shows', async () => {
   const note = { path: 'T.md', topicKind: 'hypothesis', detailTemplateId: 'file:Nope' };
   const { view } = await viewWorld({ noteStyleByKind: { hypothesis: 'file:Nope' } }, note);
-  await view.detailTemplateFor({ path: 'T.md' });
+  await view.cardContext.detailTemplateFor({ path: 'T.md' });
   assert.equal(notices.length, 1);
   assert.match(notices[0], /Nope/);
   assert.equal(/topics, "Nope"|議題類型/.test(notices[0]), false, 'the topic Notice, not the kind Notice');
@@ -497,7 +497,7 @@ test('kind level (view): mapStyle with notify and a kind shows the kind Notice f
 test('decision 18: keep current (no explicit choice) writes no detail-template to the topic, even when the kind level applies', async () => {
   const note = { path: 'T.md', topicKind: 'hypothesis' };
   const { view, updates } = await viewWorld({ noteStyleByKind: { hypothesis: 'builtin:hypothesis' } }, note);
-  const style = await view.detailTemplateFor({ path: 'T.md' });
+  const style = await view.cardContext.detailTemplateFor({ path: 'T.md' });
   assert.equal(style.template.id, 'hypothesis');
   assert.deepEqual(updates, []);
 });
@@ -505,11 +505,11 @@ test('decision 18: keep current (no explicit choice) writes no detail-template t
 test('counterexample 14: a topic detail-template that no longer exists shows its Notice, is not cleared, and a dialog choice of a style writes nothing', async () => {
   const note = { path: 'T.md', detailTemplateId: 'gone-id', toneId: 'gone-tone' };
   const { view, updates } = await viewWorld({}, note);
-  await view.detailTemplateFor({ path: 'T.md' });
+  await view.cardContext.detailTemplateFor({ path: 'T.md' });
   assert.equal(notices.length, 1, 'the missing template is told');
   assert.deepEqual(updates, [], 'detail-template is not cleared');
-  await view.detailTemplateFor({ path: 'T.md' }, 'builtin:textbook');
-  await view.detailTemplateFor({ path: 'T.md' }, 'file:Mine');
+  await view.cardContext.detailTemplateFor({ path: 'T.md' }, 'builtin:textbook');
+  await view.cardContext.detailTemplateFor({ path: 'T.md' }, 'file:Mine');
   assert.deepEqual(updates, [], 'a choice in the dialog holds for this run only');
 });
 

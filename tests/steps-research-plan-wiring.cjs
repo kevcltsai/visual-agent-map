@@ -94,7 +94,7 @@ test('the integration that writes nothing is a failed card, not a success', asyn
   const kept = h.host.topicRuns.syntheses(h.view).topics.get(h.root.path);
   assert.ok(kept, 'the failed integration is kept for a retry');
   assert.equal('planBrief' in kept.options, false, 'the options kept for a retry have no brief');
-  assert.equal(h.view.planBriefs.size, 0, 'the brief is dropped when the run ends');
+  assert.equal(h.view.topicIntegration.planBriefs.size, 0, 'the brief is dropped when the run ends');
 });
 
 test('rewrite writes the parent whole; with it turned off the parent keeps the update mode the user set (never turned into fresh); the brief is not kept in the task options', async () => {
@@ -183,8 +183,8 @@ test('the log sections leave a source text; a code block and the footnotes below
 test('a parent of a batch runs the update mode the user chose (top), and rewrite still writes it whole', async () => {
   for (const rewrite of [false, true]) {
     const h = await harness({ plan: goodPlan });
-    const original = h.view.detailTemplateFor.bind(h.view);
-    h.view.detailTemplateFor = async (...args) => ({ ...(await original(...args)), updateMode: 'top' });
+    const original = h.view.cardContext.detailTemplateFor.bind(h.view.cardContext);
+    h.view.cardContext.detailTemplateFor = async (...args) => ({ ...(await original(...args)), updateMode: 'top' });
     h.select(allIds(h));
     await startRaw(h, { rewrite });
     await h.finished();
@@ -519,7 +519,7 @@ for (const how of ['swap', 'close']) {
     assert.match(h.state().failures[0], new RegExp(`^${h.root.path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}: .*map`), 'the reason names the map change');
     assert.equal(topics.find(t => t.title === 'Root').status, 'failed');
     assert.match(topics.find(t => t.title === 'Root').error, /map/);
-    assert.equal(h.view.integrationScopes.size, 0);
+    assert.equal(h.view.topicIntegration.integrationScopes.size, 0);
   });
 }
 
@@ -530,7 +530,7 @@ test('B1: the screen changes to another map right as the parent integration star
   const second = await h.repo.readMap(MAP_B);
   const busy = h.host.topicRuns.isBusy.bind(h.host.topicRuns);
   // The change lands inside the integration's own start, where only the second fence can see it.
-  h.host.topicRuns.isBusy = path => { if (path === h.root.path && h.view.integrationScopes.has(path)) Object.assign(h.view, { path: MAP_B, map: second }); return busy(path); };
+  h.host.topicRuns.isBusy = path => { if (path === h.root.path && h.view.topicIntegration.integrationScopes.has(path)) Object.assign(h.view, { path: MAP_B, map: second }); return busy(path); };
   h.select(allIds(h));
   await startRaw(h, { referenceGroups: [SRC] });
   await h.finished();
@@ -750,7 +750,7 @@ test('M2 (research all): the parent reads the full text of the cards this run wr
 
 test('M2: an integration with no plan reads every sub-card in full, as before', async () => {
   const h = await olderNotes();
-  await h.view.integrateSubtree(h.root, new AbortController().signal, [], {});
+  await h.view.topicIntegration.integrateSubtree(h.root, new AbortController().signal, [], {});
   assert.ok(synthOf(h), 'asked');
   assert.ok(docOf(h, h.kids[2]).content.includes('OLD-DETAIL-3'), 'full text of an older note');
   assert.ok(docOf(h, h.kids[3]).content.includes('OLD-DETAIL-4'));
@@ -848,7 +848,7 @@ test('R2-3: an integration with no plan keeps the interface language, as before'
   const h = await harness({ children: 1, plan: goodPlan, ask: reportFig1 });
   h.host.settings.language = 'ja';
   h.view.map.outputLanguage = 'zh-TW';
-  await h.view.integrateSubtree(h.root, new AbortController().signal, [], {});
+  await h.view.topicIntegration.integrateSubtree(h.root, new AbortController().signal, [], {});
   assert.equal(synthOf(h).context.outputLanguage, 'ja');
 });
 
@@ -990,7 +990,7 @@ test('H2 g: top mode, explicit rewrite and unplanned writes give the Detail they
   const cases = [
     { name: 'top', make: () => keepHarness({ detail: HAND.join('\n\n'), style: { updateMode: 'top' } }), run: async h => h.run() },
     { name: 'rewrite', make: () => keepHarness({ detail: HAND.join('\n\n') }), run: async h => { h.select(allIds(h)); await startRaw(h, { rewrite: true }); await h.finished(); } },
-    { name: 'unplanned', make: () => keepHarness({ detail: HAND.join('\n\n') }), run: async h => { await h.view.integrateSubtree(h.root, new AbortController().signal, [], {}); } }
+    { name: 'unplanned', make: () => keepHarness({ detail: HAND.join('\n\n') }), run: async h => { await h.view.topicIntegration.integrateSubtree(h.root, new AbortController().signal, [], {}); } }
   ];
   for (const item of cases) {
     const h = await item.make();
@@ -1064,7 +1064,7 @@ test('D14 b: a planned parent write carries the links of its old sources, not th
   assert.equal(detail.includes('revenue was 42M'), false, detail);
   assert.equal(detail.includes('revenue 42M'), false, detail);
   const unplanned = await keepHarness({ detail: OLD_WITH_FIGURES });
-  await unplanned.view.integrateSubtree(unplanned.root, new AbortController().signal, [], { keepUpdateMode: true });
+  await unplanned.view.topicIntegration.integrateSubtree(unplanned.root, new AbortController().signal, [], { keepUpdateMode: true });
   const before = await rootDetail(unplanned);
   assert.match(before, /revenue was 42M last year \[Report A\]/, 'the unplanned write carries the sentence as before');
   assert.match(before, /Annual report, revenue 42M/);
@@ -1073,8 +1073,8 @@ test('D14 b: a planned "AI suggested" research puts back the links it dropped, n
   const detail = '### Findings\n\nOld sentence: revenue was 42M last year [Report A](https://old.example/a).\n\n### Sources\n\n- https://old.example/a';
   const h = await keepHarness({ detail: '' });
   await aiDetail(h, h.kids[0], detail);
-  const original = h.view.detailTemplateFor.bind(h.view);
-  h.view.detailTemplateFor = async (...args) => {
+  const original = h.view.cardContext.detailTemplateFor.bind(h.view.cardContext);
+  h.view.cardContext.detailTemplateFor = async (...args) => {
     const style = await original(...args);
     return { ...style, contextFields: { ...style.contextFields, aiSections: 'general' } };
   };

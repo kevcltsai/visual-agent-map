@@ -92,7 +92,7 @@ test('map card-note rewrites go through the repository vault, so the write-recov
 // limit are pinned at their current size and may only shrink; lower the pin when a file shrinks, drop it under the limit.
 const FILE_LINE_LIMIT = 1500;
 const OVERSIZED = new Map([
-  ['experiences/visual-map/view.ts', 29098],
+  ['experiences/visual-map/view.ts', 28544],
   // ---
   ['experiences/visual-map/book-pipeline-run.ts', 6272],
   // ---
@@ -218,7 +218,7 @@ test('the open map state lives in MapSession: view.ts never assigns map, path, n
 
 test('a feature moved out of view.ts takes its state with it: no import of the view, a short host', () => {
   // docs/architecture/map-session.md, rules 1 and 4: extraction without its own state only moves the coupling (PR #276).
-  for (const [file, name] of [['book-chapter-review', 'BookChapterReviewHost'], ['book-chapter-rewrite', 'BookChapterRewriteHost'], ['chat-map-switch', 'ChatMapSwitchHost'], ['chat-rollup', 'ChatRollupHost'], ['chat-plan-overlay', 'PlanPreviewHost'], ['chat-write-gate', 'ChatWriteGateHost'], ['chat-write-batch', 'ChatWriteBatchHost'], ['ai-card-editor', 'AiCardEditorHost'], ['outline-ai-draft', 'OutlineAiDraftHost'], ['map-search-control', 'MapSearchHost'], ['map-clipboard', 'MapClipboardHost'], ['analysis-tree-build', 'AnalysisTreeHost'], ['chat-picture', 'ChatPictureHost'], ['chat-records', 'ChatRecordsHost'], ['structure-review-control', 'StructureReviewHost'], ['merge-flow', 'MergeHost'], ['card-task-context', 'CardTaskHost'], ['tree-alignment', 'TreeAlignmentHost']]) {
+  for (const [file, name] of [['book-chapter-review', 'BookChapterReviewHost'], ['book-chapter-rewrite', 'BookChapterRewriteHost'], ['chat-map-switch', 'ChatMapSwitchHost'], ['chat-rollup', 'ChatRollupHost'], ['chat-plan-overlay', 'PlanPreviewHost'], ['chat-write-gate', 'ChatWriteGateHost'], ['chat-write-batch', 'ChatWriteBatchHost'], ['ai-card-editor', 'AiCardEditorHost'], ['outline-ai-draft', 'OutlineAiDraftHost'], ['map-search-control', 'MapSearchHost'], ['map-clipboard', 'MapClipboardHost'], ['analysis-tree-build', 'AnalysisTreeHost'], ['chat-picture', 'ChatPictureHost'], ['chat-records', 'ChatRecordsHost'], ['structure-review-control', 'StructureReviewHost'], ['merge-flow', 'MergeHost'], ['card-task-context', 'CardTaskHost'], ['tree-alignment', 'TreeAlignmentHost'], ['topic-integration', 'TopicIntegrationHost']]) {
     const source = fs.readFileSync(path.join(root, `experiences/visual-map/${file}.ts`), 'utf8');
     assert.doesNotMatch(source, /from ["']\.\/view["']/, file);
     const host = source.match(new RegExp(`export interface ${name} \\{([\\s\\S]*?)\\n\\}`))[1];

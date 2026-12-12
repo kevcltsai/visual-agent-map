@@ -23,8 +23,8 @@ const picture = (relations, over = {}) => ({
 /** A view that only has what the layout methods read. */
 function bare(map, heights = {}) {
   const view = Object.assign(Object.create(VisualAgentMapView.prototype), { map });
-  view.cardHeightOf = id => heights[id] ?? 120;
-  view.textWidthOf = () => undefined;
+  view.mapLayout.cardHeightOf = id => heights[id] ?? 120;
+  view.mapLayout.textWidthOf = () => undefined;
   return view;
 }
 const doc = (nodes, canvasItems, direction = 'right') => ({ id: 'm', title: 'M', version: 1, nodes, viewport: { x: 0, y: 0, zoom: 1 }, canvasItems, ...(direction === 'right' ? {} : { layout: { direction } }) });
@@ -47,9 +47,9 @@ const treeOnly = (map) => map.nodes.filter(n => !ringIds.includes(n.id));
 test('arrange all: every arrangement keeps the ring out of the tree and the tree as it would be alone', () => {
   for (const kind of KINDS) {
     const map = withRing(kind);
-    bare(map).arrangeAll(map);
+    bare(map).mapLayout.arrangeAll(map);
     const alone = doc(tree(), undefined, kind);
-    bare(alone).arrangeAll(alone);
+    bare(alone).mapLayout.arrangeAll(alone);
     assert.deepEqual(plain(treeOnly(map)), plain(alone.nodes), `${kind}: the tree is laid out as if the ring was not there`);
     for (const id of ringIds) assert.equal(map.nodes.find(n => n.id === id).parentId, null, `${kind}: ${id} stays a top-level topic`);
     const others = treeOnly(map).map(n => rect(n));
@@ -61,9 +61,9 @@ test('arrange all: every arrangement keeps the ring out of the tree and the tree
 test('arrange all: a ring that lands on the tree moves off it, picture and cards together; the tree does not move', () => {
   const map = doc(tree(), [picture(RING, { x: 80, y: 80 })]);
   map.nodes.push(...ringIds.map(id => node(id, null, 0, 0)));
-  bare(map).arrangeAll(map);
+  bare(map).mapLayout.arrangeAll(map);
   const alone = doc(tree());
-  bare(alone).arrangeAll(alone);
+  bare(alone).mapLayout.arrangeAll(alone);
   assert.deepEqual(plain(treeOnly(map)), plain(alone.nodes));
   const footprint = ring.ringBounds(imageOf(map), ringStates(map, ringIds));
   assert.ok(!treeOnly(map).some(n => hit(rect(n), footprint)), 'ring clear of every tree card');
@@ -73,7 +73,7 @@ test('arrange all: a ring that lands on the tree moves off it, picture and cards
 test('arrange all: a map with only a ring (no root) does not throw and solves the ring', () => {
   for (const kind of KINDS) {
     const map = doc(ringIds.map(id => node(id, null, 7, 7)), [picture(RING)], kind);
-    bare(map).arrangeAll(map);
+    bare(map).mapLayout.arrangeAll(map);
     assert.deepEqual(plain(ring.ringViolations(imageOf(map), ringStates(map, ringIds), { memberCount: 5 })), [], kind);
   }
 });
@@ -84,8 +84,8 @@ test('arrange all: a map without ring relations is exactly what arrangeMap gives
   for (const kind of KINDS) {
     const map = withRing(kind);
     map.canvasItems = [plainPicture];
-    const expected = layout.arrangeMap(map.nodes, new Set(), bare(map).cardHeightOf, kind === 'right' ? 'right' : kind, { treeAreas: true });
-    bare(map).arrangeAll(map);
+    const expected = layout.arrangeMap(map.nodes, new Set(), bare(map).mapLayout.cardHeightOf, kind === 'right' ? 'right' : kind, { treeAreas: true });
+    bare(map).mapLayout.arrangeAll(map);
     assert.deepEqual(plain(map.nodes), plain(expected), kind);
     assert.deepEqual(plain(map.canvasItems), plain([plainPicture]));
   }
@@ -96,7 +96,7 @@ test('arrange all: text blocks under a ring card and its branch follow them; a f
   nodes.find(n => n.id === 't3').collapsed = true;
   const items = [picture(RING), { id: 'tx1', kind: 'text', text: 'x', parentId: 't1', x: 9500, y: 9500 }, { id: 'tx2', kind: 'text', text: 'y', parentId: 'k', x: 9500, y: 9800 }, { id: 'tx3', kind: 'text', text: 'z', parentId: 'hid', x: 9500, y: 9900 }];
   const map = doc(nodes, items);
-  bare(map).arrangeAll(map);
+  bare(map).mapLayout.arrangeAll(map);
   const at = id => map.nodes.find(n => n.id === id);
   const text = id => map.canvasItems.find(i => i.id === id);
   assert.ok(Math.abs(text('tx1').x - at('t1').x) < 1000 && Math.abs(text('tx1').y - at('t1').y) < 400, 'text stays beside its card');
@@ -111,17 +111,17 @@ test('arrange all: text blocks under a ring card and its branch follow them; a f
 test('new branch: no arrangement folds a ring into the tree, and the tree grows as it would alone', () => {
   for (const kind of KINDS) {
     const map = withRing(kind);
-    bare(map).arrangeAll(map);
+    bare(map).mapLayout.arrangeAll(map);
     const before = plain(map.nodes.filter(n => ringIds.includes(n.id)));
     const imageBefore = plain(imageOf(map));
     map.nodes.push(node('new', 'c2', 0, 0));
-    bare(map).arrangeBranch(map, 'c2', new Set(['new']));
+    bare(map).mapLayout.arrangeBranch(map, 'c2', new Set(['new']));
     assert.deepEqual(plain(map.nodes.filter(n => ringIds.includes(n.id))), before, `${kind}: ring cards did not move`);
     assert.deepEqual(plain(imageOf(map)), imageBefore, `${kind}: the picture did not move`);
     const alone = doc(tree(), undefined, kind);
-    bare(alone).arrangeAll(alone);
+    bare(alone).mapLayout.arrangeAll(alone);
     alone.nodes.push(node('new', 'c2', 0, 0));
-    bare(alone).arrangeBranch(alone, 'c2', new Set(['new']));
+    bare(alone).mapLayout.arrangeBranch(alone, 'c2', new Set(['new']));
     const mine = map.nodes.find(n => n.id === 'new');
     assert.ok(Number.isFinite(mine.x) && Number.isFinite(mine.y), kind);
     if (!['radial', 'timeline', 'fishbone'].includes(kind)) assert.equal(mine.parentId, 'c2');
@@ -136,14 +136,14 @@ test('new branch: no arrangement folds a ring into the tree, and the tree grows 
 test('new branch under a ring card grows away from the picture, in every arrangement, and not onto the picture', () => {
   for (const kind of ['right', 'left', 'down', 'up', 'balanced', 'radial', 'timeline', 'fishbone']) {
     const map = withRing(kind);
-    bare(map).arrangeAll(map);
+    bare(map).mapLayout.arrangeAll(map);
     const image = imageOf(map);
     for (const id of ringIds) {
       const card = map.nodes.find(n => n.id === id);
       const side = ring.ringSide(image, rect(card));
       const child = node(`${id}-k`, id, 0, 0);
       map.nodes.push(child);
-      bare(map).arrangeBranch(map, id, new Set([child.id]));
+      bare(map).mapLayout.arrangeBranch(map, id, new Set([child.id]));
       const kid = rect(map.nodes.find(n => n.id === child.id));
       const parent = rect(card);
       if (side === 'top') assert.ok(kid.y + kid.h <= parent.y + 1e-6, `${kind} ${id}: above its card`);
@@ -159,7 +159,7 @@ test('new branch under a ring card grows away from the picture, in every arrange
 test('A7: expanded cards on all four sides have their branch outside the card, the direction helper agrees', () => {
   const four = [['a1', 't1', [0.5, 0.02]], ['a2', 't2', [0.5, 0.98]], ['a3', 't3', [0.02, 0.5]], ['a4', 't4', [0.98, 0.5]]];
   const map = doc([...tree(), ...four.map(r => node(r[1], null, 5000, 5000))], [picture(four)]);
-  bare(map).arrangeAll(map);
+  bare(map).mapLayout.arrangeAll(map);
   const image = imageOf(map);
   const view = bare(map);
   const seen = new Set();
@@ -167,33 +167,33 @@ test('A7: expanded cards on all four sides have their branch outside the card, t
     const side = ring.ringSide(image, rect(map.nodes.find(n => n.id === id)));
     const expected = { top: 'up', bottom: 'down', left: 'left', right: 'right' }[side];
     seen.add(side);
-    assert.equal(view.directionOf(map, id), expected, `${id} ${side}`);
+    assert.equal(view.mapLayout.directionOf(map, id), expected, `${id} ${side}`);
     map.nodes.push(node(`${id}-k`, id, 0, 0), node(`${id}-g`, `${id}-k`, 0, 0));
-    assert.equal(view.directionOf(map, `${id}-g`), expected, `grandchild of ${id}`);
+    assert.equal(view.mapLayout.directionOf(map, `${id}-g`), expected, `grandchild of ${id}`);
   }
   assert.equal(seen.size, 4, 'the four-card ring uses all four sides');
-  assert.equal(view.directionOf(map, 'c1'), 'right', 'a tree card keeps the map direction');
+  assert.equal(view.mapLayout.directionOf(map, 'c1'), 'right', 'a tree card keeps the map direction');
 });
 
 test('radial map: adding a branch to the tree leaves the ring and picture exactly where they were', () => {
   const map = withRing('radial');
-  bare(map).arrangeAll(map);
+  bare(map).mapLayout.arrangeAll(map);
   const before = plain({ ring: map.nodes.filter(n => ringIds.includes(n.id)), image: imageOf(map) });
   map.nodes.push(node('n1', 'r', 0, 0));
-  bare(map).arrangeBranch(map, 'r', new Set(['n1']));
+  bare(map).mapLayout.arrangeBranch(map, 'r', new Set(['n1']));
   assert.deepEqual(plain({ ring: map.nodes.filter(n => ringIds.includes(n.id)), image: imageOf(map) }), before);
 });
 
 test('dropped card: a ring card is never "among siblings" (the drop only moves it), a tree root still can be', () => {
   const map = withRing('right', [node('r2', null, 90, 400)]);
-  bare(map).arrangeAll(map);
+  bare(map).mapLayout.arrangeAll(map);
   const view = bare(map);
   for (const id of ringIds) assert.equal(view.droppedAmongSiblings(map, map.nodes.find(n => n.id === id)), false, id);
 });
 
 test('P1.10a: canvasNodes shows the map in its own order, with every ring card and branch at its stored coordinates', () => {
   const map = withRing('right');
-  bare(map).arrangeAll(map);
+  bare(map).mapLayout.arrangeAll(map);
   map.nodes.push(node('t1-k', 't1', 123, 456));
   const view = bare(map);
   view.notes = new Map();
@@ -208,7 +208,7 @@ test('P1.10a: canvasNodes shows the map in its own order, with every ring card a
 
 test('tidy after resize: a hand-dragged ring card that grows is left alone; a card that really gets in the way re-solves its ring', () => {
   const map = doc([node('t1', null, 0, 0), node('t2', null, 0, 0)], [picture([['a1', 't1', [0.5, 0.1]], ['a2', 't2', [0.5, 0.9]]])]);
-  bare(map).arrangeAll(map);
+  bare(map).mapLayout.arrangeAll(map);
   const image = imageOf(map);
   const centreX = image.x + image.w / 2;
   // Swap the two cards onto the far sides, in line with their anchors: only the "pairing" check says it is not the tidiest.
@@ -221,14 +221,14 @@ test('tidy after resize: a hand-dragged ring card that grows is left alone; a ca
   const heights = { t1: 300 };
   const view = bare(map, heights);
   const moved = plain(map.nodes);
-  assert.equal(view.ringTidyNeeded(new Set(['t1'])), false);
-  assert.equal(view.tidyAfterResize(map, new Set(['t1'])), false, 't1 grew downward, away from the picture: nothing to fix');
+  assert.equal(view.mapLayout.ringTidyNeeded(new Set(['t1'])), false);
+  assert.equal(view.mapLayout.tidyAfterResize(map, new Set(['t1'])), false, 't1 grew downward, away from the picture: nothing to fix');
   assert.deepEqual(plain(map.nodes), moved, 'the dragged cards stay where the user put them');
   assert.ok(states().length);
   // t2 sits above the picture: growing makes it cover the picture.
   heights.t2 = 400;
-  assert.equal(view.ringTidyNeeded(new Set(['t2'])), true);
-  assert.equal(view.tidyAfterResize(map, new Set(['t2'])), true);
+  assert.equal(view.mapLayout.ringTidyNeeded(new Set(['t2'])), true);
+  assert.equal(view.mapLayout.tidyAfterResize(map, new Set(['t2'])), true);
   const after = ringStates(map, ['t1', 't2'], heights);
   assert.deepEqual(plain(ring.ringViolations(imageOf(map), after, { memberCount: 2 })), [], 'solved against the new heights');
 });
@@ -236,9 +236,9 @@ test('tidy after resize: a hand-dragged ring card that grows is left alone; a ca
 test('tidy after resize: without rings it is the old rule (overlap only), with a plain overlap it arranges the whole map', () => {
   const map = doc([node('r', null, 80, 80), node('a', 'r', 400, 80), node('b', 'r', 400, 200)], undefined);
   const view = bare(map, { a: 300 });
-  assert.equal(view.tidyAfterResize(map, new Set(['a'])), true);
+  assert.equal(view.mapLayout.tidyAfterResize(map, new Set(['a'])), true);
   const calm = doc([node('r', null, 80, 80), node('a', 'r', 400, 80), node('b', 'r', 400, 600)], undefined);
-  assert.equal(bare(calm, {}).tidyAfterResize(calm, new Set(['a'])), false);
+  assert.equal(bare(calm, {}).mapLayout.tidyAfterResize(calm, new Set(['a'])), false);
 });
 
 // ---- P3: arrow keys around a picture ---------------------------------------------------------------------------------------
@@ -254,7 +254,7 @@ test('keys around a picture: from any card the forward key reaches every ring ca
   for (const kind of ['right', 'down']) {
     const ids = MANY.map(r => r[1]);
     const map = withRingOf(MANY, kind, [node('r2', null, 90, 900)]);
-    bare(map).arrangeAll(map);
+    bare(map).mapLayout.arrangeAll(map);
     const view = keyView(map);
     const image = imageOf(map);
     const sideOf = id => ring.ringSide(image, rect(map.nodes.find(n => n.id === id)));
@@ -284,7 +284,7 @@ test('keys around a picture: from any card the forward key reaches every ring ca
 
 test('keys around a picture: the arrow points the way it moves on the screen (right on the top row, left on the bottom row, down on the right column, up on the left column)', () => {
   const map = withRingOf(MANY, 'right');
-  bare(map).arrangeAll(map);
+  bare(map).mapLayout.arrangeAll(map);
   const view = keyView(map);
   const image = imageOf(map);
   const at = id => map.nodes.find(n => n.id === id);
@@ -303,14 +303,14 @@ test('keys around a picture: the arrow points the way it moves on the screen (ri
 
 test('keys: a ring card goes to its child with the outward arrow; other top-level topics do not walk into the ring; without a picture nothing changes', () => {
   const map = withRing('right', [node('r2', null, 90, 400)]);
-  bare(map).arrangeAll(map);
+  bare(map).mapLayout.arrangeAll(map);
   const view = keyView(map);
   const image = imageOf(map);
   const outward = { top: 'ArrowUp', bottom: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' };
   for (const id of ringIds) {
     const card = map.nodes.find(n => n.id === id);
     map.nodes.push(node(`${id}-k`, id, 0, 0));
-    bare(map).arrangeBranch(map, id, new Set([`${id}-k`]));
+    bare(map).mapLayout.arrangeBranch(map, id, new Set([`${id}-k`]));
     const side = ring.ringSide(image, rect(card));
     assert.equal(view.displayedNeighbor(card, outward[side])?.id, `${id}-k`, `${id} ${side}`);
     assert.equal(view.displayedNeighbor(map.nodes.find(n => n.id === `${id}-k`), BACK[outward[side]])?.id, id, 'and back to the card');
@@ -367,7 +367,7 @@ test('R1 (L2 shape): existing cards above the picture with lines to it: no ring 
   }
   const map = doc([node('e1', null, 420, 40), node('e2', null, 760, 40), ...rows.map(r => node(r[1], null, 5000, 5000))], [pic]);
   // The way a reply with a new ring does it: only the ring is solved, the cards that were there stay.
-  bare(map).solveRingsIn(map, { enlarge: true });
+  bare(map).mapLayout.solveRingsIn(map, { enlarge: true });
   const at = id => map.nodes.find(n => n.id === id);
   const image = imageOf(map);
   const fixed = fixedRows.map(([, topic, a]) => ring.ringLine(image, a[0], a[1], rect(at(topic))));
@@ -385,7 +385,7 @@ test('M2: ring cards that each have 2 or 3 sub-topics (4 or 12 cards) overlap no
     const nodes = rows.map(r => node(r[1], null, 0, 0));
     for (const r of rows) for (let c = 0; c < children; c++) nodes.push(node(`${r[1]}_${c}`, r[1], 0, 0));
     const map = doc(nodes, [picture(rows, { x: 400, y: 300, w: 720, h: 533 })]);
-    bare(map).arrangeAll(map);
+    bare(map).mapLayout.arrangeAll(map);
     const rects = map.nodes.map(n => ({ id: n.id, ...rect(n) }));
     const pairs = [];
     for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) if (hit(rects[i], rects[j])) pairs.push(`${rects[i].id}|${rects[j].id}`);
@@ -400,7 +400,7 @@ test('branch order: on each side of the picture the sub-topics of the cards foll
     const nodes = rows.map(r => node(r[1], null, 0, 0));
     for (const r of rows) for (let c = 0; c < children; c++) nodes.push(node(`${r[1]}_${c}`, r[1], 0, 0));
     const map = doc(nodes, [picture(rows, { x: 400, y: 300, w: 720, h: 533 })]);
-    bare(map).arrangeAll(map);
+    bare(map).mapLayout.arrangeAll(map);
     const rects = map.nodes.map(n => ({ id: n.id, ...rect(n) }));
     for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) assert.equal(hit(rects[i], rects[j]), false, `${rects[i].id}|${rects[j].id}`);
     const img = imageOf(map), mid = r => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
@@ -429,12 +429,12 @@ test('R1: one more ring member (placed alone, the others stay) is not put on or 
   }
   const map = doc([node('e1', null, 420, 40), node('e2', null, 760, 40), ...rows.map(r => node(r[1], null, 5000, 5000))], [pic]);
   const view = bare(map);
-  view.solveRingsIn(map, { enlarge: true });
+  view.mapLayout.solveRingsIn(map, { enlarge: true });
   // The new member's anchor lies between the two lines, where its best slots are on them.
   map.nodes.push(node('t9', null, 5000, 5000));
   imageOf(map).anchors.push({ id: 'a9', at: { kind: 'image-2d', x: 0.5, y: 0.1 } });
   imageOf(map).relations.push({ kind: 'related', from: 'a9', to: 't9', ring: true });
-  view.placeRingMember(map, 'img', 't9');
+  view.mapLayout.placeRingMember(map, 'img', 't9');
   const at = id => map.nodes.find(n => n.id === id);
   const image = imageOf(map);
   const fixed = fixedRows.map(([, topic, a]) => ring.ringLine(image, a[0], a[1], rect(at(topic))));
@@ -459,7 +459,7 @@ test('B1: with two existing topics linked to the picture, solving the ring again
     pic.relations.push({ kind: 'related', from: rows[k][0], to: topic });
   }
   const map = doc([node('e1', null, 0, 0), node('e2', null, 360, 0), ...ringRows.map(r => node(r[1], null, 5000, 5000))], [pic]);
-  bare(map).solveRingsIn(map, { enlarge: false });
+  bare(map).mapLayout.solveRingsIn(map, { enlarge: false });
   const rects = map.nodes.map(n => ({ id: n.id, ...rect(n) }));
   for (let a = 0; a < rects.length; a++) for (let b = a + 1; b < rects.length; b++) assert.equal(hit(rects[a], rects[b]), false, `${rects[a].id}|${rects[b].id}`);
   for (const r of rects) assert.equal(hit(r, imageOf(map)), false, `${r.id} is clear of the picture`);
@@ -470,16 +470,16 @@ test('image root: a root topic is the bar of its picture for every box taken (72
   for (const w of [720, 200]) {
     const map = doc([node('r', null, 0, 0), node('root', 'r', 9, 9, { width: 560 }), node('p1', 'root', 900, 40)], [picture([['a1', 'p1', [0.5, 0.5]]], { topicId: 'root', x: 400, y: 300, w })]);
     const view = bare(map, { root: 999, p1: 120 });
-    assert.deepEqual(plain(view.topicBox(map.nodes[1])), { x: 400, y: 256, w, h: 44 }, `${w}: stored position, width and measured height do not count`);
-    assert.deepEqual(plain(view.topicBox(map.nodes[2])), { x: 900, y: 40, w: 280, h: 120 });
-    assert.equal(view.imageRootBox('p1'), undefined);
+    assert.deepEqual(plain(view.mapLayout.topicBox(map.nodes[1])), { x: 400, y: 256, w, h: 44 }, `${w}: stored position, width and measured height do not count`);
+    assert.deepEqual(plain(view.mapLayout.topicBox(map.nodes[2])), { x: 900, y: 40, w: 280, h: 120 });
+    assert.equal(view.mapLayout.imageRootBox('p1'), undefined);
   }
 });
 
 test('image root: a map without topicId gives every card its stored box, as before', () => {
   const map = doc(tree(), [picture(RING)]);
   const view = bare(map);
-  for (const n of map.nodes) assert.deepEqual(plain(view.topicBox(n)), { x: n.x, y: n.y, w: 280, h: 120 });
+  for (const n of map.nodes) assert.deepEqual(plain(view.mapLayout.topicBox(n)), { x: n.x, y: n.y, w: 280, h: 120 });
 });
 
 test('image root: a pass over every card looks the roots up once, not once per card', () => {
@@ -488,9 +488,9 @@ test('image root: a pass over every card looks the roots up once, not once per c
   const map = doc(nodes, [picture([['a1', 'n0', [0.5, 0.5]]], { topicId: 'root' })]);
   const view = bare(map);
   let lookups = 0;
-  const rootsOf = view.rootsOf.bind(view);
-  view.rootsOf = (...args) => { lookups++; return rootsOf(...args); };
-  const obstacles = view.ringObstacles(map, 'img', new Set());
+  const rootsOf = view.mapLayout.rootsOf.bind(view.mapLayout);
+  view.mapLayout.rootsOf = (...args) => { lookups++; return rootsOf(...args); };
+  const obstacles = view.mapLayout.ringObstacles(map, 'img', new Set());
   assert.equal(obstacles.length, 42);
   assert.ok(obstacles.some(o => o.h === 44 && o.w === 720), 'the bar is an obstacle at its own size');
   assert.equal(lookups, 1);
@@ -501,7 +501,7 @@ test('image root keys: the parts (every child of the root, with or without an an
   // 'loose' is a child of the root with no anchor of its own (a part on the picture's virtual anchor); 'm0-k' hangs under a part, so it is no part.
   const map = doc([node('r', null, 80, 80), node('root', 'r', 400, 80), node('loose', 'root', 5000, 5000), ...anchored.map(id => node(id, 'root', 5000, 5000)), node('m0-k', 'm0', 5000, 5000)],
     [picture(rows, { topicId: 'root' })]);
-  bare(map).arrangeAll(map);
+  bare(map).mapLayout.arrangeAll(map);
   const view = keyView(map);
   const image = imageOf(map);
   const at = id => map.nodes.find(n => n.id === id);
@@ -530,7 +530,7 @@ test('image root keys: the parts (every child of the root, with or without an an
 test('image root keys (finding 5): from the bar each arrow goes to the part on that side of the picture, nearest the middle of that side; the usual walk leaves the ring only when no part lies there', () => {
   const map = doc([node('r', null, 80, 80), node('root', 'r', 400, 80), node('r2', null, 90, 900), ...MANY.map(row => node(row[1], 'root', 5000, 5000))],
     [picture(MANY, { topicId: 'root' })]);
-  bare(map).arrangeAll(map);
+  bare(map).mapLayout.arrangeAll(map);
   map.nodes.push(node('other-bar', null, 0, 0));
   const view = keyView(map);
   const image = imageOf(map);
@@ -561,8 +561,8 @@ test('image root edge entry (finding b): it keeps its size at every zoom, so it 
   const scaleAt = zoom => (own ? Number(own[1]) : Math.max(1, 1 / zoom));
   for (const w of [720, 200]) {
     const map = doc([node('r', null, 80, 80), node('root', 'r', 400, 80), ...MANY.map(r => node(r[1], 'root', 5000, 5000))], [picture(MANY, { topicId: 'root', w })]);
-    bare(map).arrangeAll(map);
-    const bar = bare(map).imageRootBox('root');
+    bare(map).mapLayout.arrangeAll(map);
+    const bar = bare(map).mapLayout.imageRootBox('root');
     for (const zoom of [1, 0.63, 0.25]) {
       const k = scaleAt(zoom);
       // Centred on the bar, bottom 2 px into its top border; the scale grows it right and up from its bottom-left corner.
@@ -577,10 +577,10 @@ test('image root edge entry: it sits above the bar (the ring margin), so it cove
   const PILL = { w: 140, up: 20, down: 2 };
   for (const w of [720, 200]) {
     const map = doc([node('r', null, 80, 80), node('root', 'r', 400, 80), ...MANY.map(r => node(r[1], 'root', 5000, 5000))], [picture(MANY, { topicId: 'root', w })]);
-    bare(map).arrangeAll(map);
+    bare(map).mapLayout.arrangeAll(map);
     const view = bare(map);
     assert.equal(view.edgeSideOf(map.nodes[1]), 'up', `${w}: the root's entry is above the bar`);
-    const bar = view.imageRootBox('root');
+    const bar = view.mapLayout.imageRootBox('root');
     // The entry is centred on the bar and reaches 20 px above it (the 64 px ring margin less the 44 px bar) and 2 px into its top border.
     const pill = { x: bar.x + bar.w / 2 - PILL.w / 2, y: bar.y - PILL.up, w: PILL.w, h: PILL.up + PILL.down };
     for (const n of map.nodes.filter(item => item.parentId === 'root')) assert.equal(hit(pill, rect(n)), false, `${w}: the entry covers ${n.id}`);
@@ -601,9 +601,9 @@ test('image root keys (smoke B1): on a 720x459 picture with 12 parts on all four
   const map = doc([node('r', null, 80, 80), node('root', 'r', 400, 80), ...REAL.map(row => node(row[1], 'root', 5000, 5000, { width: 200 }))],
     [picture(REAL, { topicId: 'root', h: 459 })]);
   const heights = Object.fromEntries(REAL.map(r => [r[1], 96]));
-  bare(map, heights).arrangeAll(map);
+  bare(map, heights).mapLayout.arrangeAll(map);
   const view = keyView(map);
-  Object.assign(view, { cardHeightOf: id => heights[id] ?? 120 });
+  Object.assign(view.mapLayout, { cardHeightOf: id => heights[id] ?? 120 });
   const image = imageOf(map);
   const at = id => map.nodes.find(n => n.id === id);
   const sideOf = id => ring.ringSide(image, rect(at(id), 96));

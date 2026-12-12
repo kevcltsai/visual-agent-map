@@ -283,7 +283,7 @@ const arrangedHarness = async (direction, build = () => []) => {
   await h.view.addNode(h.view.map.nodes.find(n => n.id === h.child.id), 'X', true, false, 'topic', false, {});
   for (const title of ['A', 'B']) await h.view.addNode(h.view.map.nodes[0], title, true, false, 'topic', false, {});
   await h.view.hydrate();
-  await h.view.mapChange(m => h.view.arrangeAll(m), false);
+  await h.view.mapChange(m => h.view.mapLayout.arrangeAll(m), false);
   await h.view.hydrate();
   return h;
 };
@@ -307,7 +307,7 @@ for (const direction of ['right', 'balanced', 'radial', 'timeline', 'fishbone'])
     assert.equal(h.node('X').parentId, root.id, 'redo');
     assert.equal(kids().at(-1), x.id, 'redo: still last');
     assert.deepEqual(bookOrder(h), moved, 'redo restores the moved book order');
-    await h.view.mapChange(m => h.view.arrangeAll(m), false);
+    await h.view.mapChange(m => h.view.mapLayout.arrangeAll(m), false);
     await h.view.hydrate();
     assert.deepEqual(bookOrder(h), moved, `the book order equals the map order after Auto layout (${direction})`);
   });
@@ -349,7 +349,7 @@ test('Bug5: dragging or "Move to..." (moveBranches) places the topic last among 
   const kids = h.view.map.nodes.filter(n => n.parentId === root.id && !n.afterTextId).map(n => h.view.notes.get(n.id)?.title);
   assert.equal(kids.at(-1), 'X');
   const moved = bookReadingOrder(h.view.map);
-  await h.view.mapChange(m => h.view.arrangeAll(m), false);
+  await h.view.mapChange(m => h.view.mapLayout.arrangeAll(m), false);
   assert.deepEqual(plain(bookReadingOrder(h.view.map)), plain(moved), 'Auto layout keeps the book order');
 });
 
@@ -369,7 +369,7 @@ test('resize and edit: a text block with followers lays them out again in the sa
   const h = await harness(({ root }) => [txt({ parentId: root.id, x: 420, y: 300, text: 'short' })]);
   await h.addFollower('C1');
   const t = () => h.view.map.canvasItems[0];
-  const gap = () => h.node('C1').x - (t().x + (h.view.textWidthOf('t1') ?? 60));
+  const gap = () => h.node('C1').x - (t().x + (h.view.mapLayout.textWidthOf('t1') ?? 60));
   assert.ok(gap() >= 0, 'clear before');
   const past = h.view.history.past.length;
   await h.view.resizeText('t1', 560, 60);
@@ -651,7 +651,7 @@ for (const direction of ['right', 'left', 'balanced', 'down', 'up']) {
     await h.settle();
     const at = () => { const t = h.view.map.canvasItems.find(i => i.id === 't1'); return [t.x, t.y]; };
     const before = at();
-    const from = h.view.textWidthOf('t1') ?? 60;
+    const from = h.view.mapLayout.textWidthOf('t1') ?? 60;
     // Widening itself may anchor the block's far edge (textAnchoredX, existing behaviour); the layout adds no move of its own.
     const anchored = [h.view.textAnchoredX('t1', from, 560), before[1]];
     await h.view.resizeText('t1', 560, from);
@@ -723,7 +723,7 @@ function againstBlock(h, only) {
   return snapOf(h, out.nodes, out.items);
 }
 async function auto(h) {
-  await h.view.mapChange(m => h.view.arrangeAll(m));
+  await h.view.mapChange(m => h.view.mapLayout.arrangeAll(m));
   await h.settle();
   await h.view.hydrate();
   h.view.render();
@@ -856,7 +856,7 @@ for (const width of [61, 120, 280, 400])
 for (const text of ['hi', 'hello~~'])
   test(`placement: balanced: left half, block "${text}": followers added with + share the column, and widening keeps them there`, async () => {
     const h = await begin('right', { text, followers: ['C1'] });
-    await h.view.mapChange(m => { m.layout = { direction: 'balanced' }; h.view.arrangeAll(m, { reset: true }); }, false);
+    await h.view.mapChange(m => { m.layout = { direction: 'balanced' }; h.view.mapLayout.arrangeAll(m, { reset: true }); }, false);
     await done(h);
     const start = snap(h), w = boxOf(h).w;
     assert.ok(start.C1.x < start.Root.x, 'the deal puts this block and its follower on the left half');
@@ -875,7 +875,7 @@ for (const text of ['hi', 'hello~~'])
 for (const text of ['hi', 'hello~~'])
   test(`placement: balanced: left half, block "${text}" with no followers: longer text keeps its right edge, and + stays on the left`, async () => {
     const h = await begin('right', { text, followers: [] });
-    await h.view.mapChange(m => { m.layout = { direction: 'balanced' }; h.view.arrangeAll(m, { reset: true }); }, false);
+    await h.view.mapChange(m => { m.layout = { direction: 'balanced' }; h.view.mapLayout.arrangeAll(m, { reset: true }); }, false);
     await done(h);
     const box = boxOf(h), start = snap(h);
     assert.ok(start.t1.x + box.w <= start.Root.x, 'the deal puts this block on the left half');
@@ -1019,7 +1019,7 @@ for (const how of ['keyboard', 'drag'])
     const t0 = snap(h).t1, bottom = t0.y + auto0.h;
     const bottomNow = () => { const t = h.view.map.canvasItems.find(i => i.id === 't1'); return t.y + textBox(t.text, t.width).h; };
     for (let cycle = 0; cycle < 3; cycle++) {
-      const from = h.view.textBoxOf('t1').width;
+      const from = h.view.mapLayout.textBoxOf('t1').width;
       assert.equal(from, auto0.w, `cycle ${cycle}: starts from automatic`);
       if (how === 'drag') { const el = h.view.mapCanvas.textEls.get('t1'); el.style.width = '120px'; el.addClass('has-width'); }
       await h.view.resizeText('t1', 120, from);
@@ -1039,17 +1039,17 @@ test('measure: textBoxOf reads the drawn block, a hypothetical text or width, an
   const h = await begin('right', { text: 'hello', followers: [] });
   const layer = find(h.view.mapCanvas.stageEl, i => dom.hasCls(i, 'vam-text-nodes'));
   const count = layer.children.length;
-  assert.deepEqual(plain(h.view.textBoxOf('t1')), { width: 49, height: 27 }, 'drawn');
-  assert.deepEqual(plain(h.view.textBoxOf('t1', { text: LONG })), { width: 300, height: textBox(LONG).h }, 'as: new text');
-  assert.deepEqual(plain(h.view.textBoxOf('t1', { width: 80 })), { width: 80, height: textBox('hello', 80).h }, 'as: new width');
-  assert.deepEqual(plain(h.view.textBoxOf('t1', { text: LONG, width: 80 })), { width: 80, height: textBox(LONG, 80).h }, 'as: both');
+  assert.deepEqual(plain(h.view.mapLayout.textBoxOf('t1')), { width: 49, height: 27 }, 'drawn');
+  assert.deepEqual(plain(h.view.mapLayout.textBoxOf('t1', { text: LONG })), { width: 300, height: textBox(LONG).h }, 'as: new text');
+  assert.deepEqual(plain(h.view.mapLayout.textBoxOf('t1', { width: 80 })), { width: 80, height: textBox('hello', 80).h }, 'as: new width');
+  assert.deepEqual(plain(h.view.mapLayout.textBoxOf('t1', { text: LONG, width: 80 })), { width: 80, height: textBox(LONG, 80).h }, 'as: both');
   h.view.mapCanvas.textEls.get('t1').style.width = '300px'; // a drag in progress: as.width still wins, and so does as: width null (automatic)
-  assert.equal(h.view.textBoxOf('t1', { width: 80 }).width, 80);
-  assert.equal(h.view.textBoxOf('t1', { width: null }).width, 49, 'as: automatic');
+  assert.equal(h.view.mapLayout.textBoxOf('t1', { width: 80 }).width, 80);
+  assert.equal(h.view.mapLayout.textBoxOf('t1', { width: null }).width, 49, 'as: automatic');
   h.view.mapCanvas.textEls.delete('t1');
-  assert.deepEqual(plain(h.view.textBoxOf('t1')), { width: 49, height: 27 }, 'not drawn: measured hidden');
-  assert.equal(h.view.cardHeightOf('t1'), 27);
-  assert.equal(h.view.textWidthOf('t1'), 49);
+  assert.deepEqual(plain(h.view.mapLayout.textBoxOf('t1')), { width: 49, height: 27 }, 'not drawn: measured hidden');
+  assert.equal(h.view.mapLayout.cardHeightOf('t1'), 27);
+  assert.equal(h.view.mapLayout.textWidthOf('t1'), 49);
   assert.equal(layer.children.length, count, 'no measuring block is left in the layer');
 });
 

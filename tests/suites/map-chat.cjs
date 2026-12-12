@@ -4865,7 +4865,7 @@ integrationTest('E2-tx P2.2-b counter-check: Map.md edited outside VAM before a 
 const measuredHeights = (h, height = 500) => {
   let measured = new Set(); const flush = h.view.flushChatRender.bind(h.view);
   h.view.flushChatRender = () => { measured = new Set(h.view.map.nodes.map(n => n.id)); return flush(); };
-  h.view.cardHeightOf = id => (measured.has(id) ? height : undefined);
+  h.view.mapLayout.cardHeightOf = id => (measured.has(id) ? height : undefined);
 };
 const overlaps = (nodes, height = 500) => {
   const found = [];
@@ -6945,7 +6945,7 @@ integrationTest('chat 07 / B2: "move Mind to the front" after a drag gives the s
 });
 integrationTest('chat 07: in a timeline map a first-level topic is reordered along the axis, and Undo takes it back', async () => {
   const h = await harness(); await h.view.hydrate(); const ids = await fiveUnderRoot(h);
-  await h.plugin.mutate(() => h.view.mapChange(map => { map.layout = { direction: 'timeline' }; h.view.arrangeAll(map); }, false));
+  await h.plugin.mutate(() => h.view.mapChange(map => { map.layout = { direction: 'timeline' }; h.view.mapLayout.arrangeAll(map); }, false));
   h.view.history.clear(); const before = h.contents.get(MAP);
   await apply(h, [{ kind: 'move_topic', nodeId: ids.Dusk, newParentId: h.ids.root, beforeId: ids.Mind }]);
   eq(await kidsOf(h, h.ids.root), ['Body', 'Dusk', 'Mind', 'Dawn', 'Noon']);
@@ -7193,7 +7193,7 @@ const coverAny = (nodes, heightOf) => {
 };
 integrationTest('persona 12: a summary that makes a card taller does not leave it covering the card below; with no overlap nothing moves', async () => {
   const h = await harness(); await h.view.hydrate();
-  const heights = { default: 180 }; h.view.cardHeightOf = id => heights[id] ?? heights.default;
+  const heights = { default: 180 }; h.view.mapLayout.cardHeightOf = id => heights[id] ?? heights.default;
   const before = JSON.stringify(h.view.map.nodes.map(n => [n.id, n.x, n.y]));
   const quiet = await apply(h, [{ kind: 'update_summary', nodeId: h.ids.a, summary: 'short' }]);
   eq(quiet.map(l => l.status), ['done']);
@@ -7207,7 +7207,7 @@ integrationTest('persona 12: a summary that makes a card taller does not leave i
 });
 integrationTest('persona 12: moving a card to another branch closes the place it left, in the old branch only', async () => {
   const h = await harness(); await h.view.hydrate();
-  h.view.cardHeightOf = () => 180;
+  h.view.mapLayout.cardHeightOf = () => 180;
   await apply(h, [{ kind: 'add_child', parentId: h.ids.a, title: 'Second', summary: '' }, { kind: 'add_child', parentId: h.ids.a, title: 'Third', summary: '' }]);
   const kids = () => h.view.map.nodes.filter(n => n.parentId === h.ids.a).sort((x, y) => x.y - y.y);
   eq(kids().length, 3);
@@ -7396,7 +7396,7 @@ test('F07a card: the heading, one row per suggestion with "Reason: â€¦ Source: â
 // ---- persona G12: a move_topic without beforeId leaves no hole in the old branch (real Lane L coordinates: parent above, old parent below) ----
 integrationTest('persona G12: moving a card with its own branch up under another parent pulls the old parent\'s other children up to it, no big hole', async () => {
   const h = await harness(); await h.view.hydrate();
-  h.view.cardHeightOf = () => 145;
+  h.view.mapLayout.cardHeightOf = () => 145;
   // Mind (old parent) gets four children, the second with a branch of its own; Body (new parent, above Mind) has one child.
   await apply(h, ['Cold', 'Food safety', 'Hot', 'Dry'].map(title => ({ kind: 'add_child', parentId: h.ids.b, title, summary: '' })));
   const title = n => n.path.split('/').pop().replace(/\.md$/, '');

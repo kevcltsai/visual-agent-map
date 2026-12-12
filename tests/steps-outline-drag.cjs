@@ -17,7 +17,7 @@ function mapView() {
   view.map = doc; view.notes = new Map(doc.nodes.map(item => [item.id, { title: item.id, summary: '', status: 'completed' }]));
   view.enqueue = work => { void work(); };
   const calls = { moveBranches: [], shift: [], mapChange: 0 };
-  view.render = () => {}; view.arrangeBranch = () => {}; view.arrangeTree = () => {};
+  view.render = () => {}; view.mapLayout.arrangeBranch = () => {}; view.arrangeTree = () => {};
   view.mapChange = async change => { calls.mapChange++; change(view.map); };
   return { view, doc, calls, spy() {
     view.moveBranches = async (...args) => { calls.moveBranches.push(args); };
@@ -89,7 +89,7 @@ test('B18: one drop is one map change; the real moveBranches puts the topic befo
 
 test('B18 batch UI: Alt+Arrow from the outline does not hand the focus to the canvas card (the outline keeps it)', async () => {
   const f = mapView();
-  f.view.onScreenSiblingOrder = doc => doc.nodes;
+  f.view.mapLayout.onScreenSiblingOrder = doc => doc.nodes;
   f.view.runAvailability.mergeUnlocked = () => true;
   let focusDuringWrite = 'unset';
   f.view.mapChange = async change => { focusDuringWrite = f.view.mapCanvas.focusNodeId; change(f.view.map); };

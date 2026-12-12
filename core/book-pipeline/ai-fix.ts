@@ -64,6 +64,20 @@ export const bookFixGuard = (kind: string | undefined): AiFixGuard => ({
 });
 
 const bare = (text: string): string => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+/** Whether `text` says `name`: a Latin name only as whole words ("gardenersworld" is "Gardeners' World", "time" is not in "sometimes"). */
+function says(text: string, name: string): boolean {
+  if (!/^[a-z0-9]+$/.test(name)) return bare(text).includes(name);
+  const words: string[] =
+    text
+      .toLowerCase()
+      .replace(/['’]/g, "")
+      .match(/[a-z0-9]+/g) ?? [];
+  return words.some((_, from) => {
+    let run = "";
+    for (let at = from; at < words.length && run.length < name.length; at++) run += words[at];
+    return run === name;
+  });
+}
 /** The names a listed source goes by: its title, the site named at the end of the title, and the site's own word in the address. */
 function sourceNames(text: string): string[] {
   return chapterSources(text).flatMap(({ title, url }) => {
@@ -171,10 +185,7 @@ function tryEdit(text: string, edit: RawAiEdit, guard: AiFixGuard): { text: stri
   if (guard.atlas && atlasPicturesBroken(text, next)) return { reason: "fix_refused_picture" };
   if (tokens(withoutPictures(next), LINKS) !== tokens(withoutPictures(text), LINKS))
     return { reason: "fix_forbidden_syntax" };
-  if (
-    guard.noSourceNames &&
-    sourceNames(text).some(name => bare(edit.replacement).includes(name) && !bare(quote).includes(name))
-  )
+  if (guard.noSourceNames && sourceNames(text).some(name => says(edit.replacement, name) && !says(quote, name)))
     return { reason: "fix_forbidden_syntax" };
   const before = measure(text, guard);
   const after = measure(next, guard);

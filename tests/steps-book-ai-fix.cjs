@@ -58,6 +58,8 @@ test('noSourceNames: a new sentence that writes a listed source\'s name is refus
     assert.equal(tried(bad), 0, bad);
   assert.equal(tried('先看要不要分株，再看光、土、盆。[1]'), 1);
   assert.equal(tried('就得依 Almanac 文章的順序看。[1]', {}), 1);
+  const timed = `${quote}\n\n### 來源\n\n1. [Seasons](https://time.com/x)\n`;
+  assert.equal(tried('It sometimes rains in spring.[1]', { noSourceNames: true }, quote, timed), 1);
   const named = 'Almanac 是一本老年鑑。';
   assert.equal(tried('Almanac 是一本很老的年鑑。', { noSourceNames: true }, named, text.replace(quote, named)), 1);
 });

@@ -452,7 +452,7 @@ test('T3 card button: gate 2 and done book cards carry "重跑這張" in the too
   h.plugin.rerunBookCard = async (p, id) => { calls2.push([p, id]); return {}; };
   h.view.rereadBookCard = async () => {};
   const rerunButtons = stage => dom.findAll(stage, i => i.tag === 'button' && i.cls.includes('vam-node-rerun'));
-  const withProgress = over => { h.plugin.getBookPipelineProgress = () => progress({ phase: 'gate2', active: false, ...over }); h.view.bookPipelineSeen = null; };
+  const withProgress = over => { h.plugin.getBookPipelineProgress = () => progress({ phase: 'gate2', active: false, ...over }); h.view.runAvailability.bookPipelineSeen = null; };
   withProgress({});
   const stage = h.paint();
   const buttons = rerunButtons(stage);
@@ -496,7 +496,7 @@ test('T3 card button: gate 2 and done book cards carry "重跑這張" in the too
 test('T3 view close: no rerun clock is left on a one-second timer (the card chip of a rerun starts none)', async () => {
   const h = await harness({ book: true, stages: { a: 'checked' } });
   h.plugin.getBookPipelineProgress = () => progress({ phase: 'gate2', active: true, current: [{ nodeId: h.ids.a, step: 'write', startedAt: 5 }], rerun: { nodeId: h.ids.a, startedAt: 5 } });
-  h.view.bookPipelineSeen = null;
+  h.view.runAvailability.bookPipelineSeen = null;
   const stage = h.paint();
   const chip = dom.find(stage, i => i.cls.includes('is-rerun'));
   assert.equal(chip.children[0].text, '處理中');
@@ -1107,7 +1107,7 @@ test('view: a card the runner is finding pictures for shows "找圖中" from the
   stage = h.paint();
   assert.deepEqual(running(stage).map(r => r[0]), ['vam-book-light is-write is-run', 'vam-book-light is-proof is-run'], 'the author call of this view is the same writing light, not a second one');
   void noteB;
-  assert.match(view_ts, /refreshBookProgress\(\): void \{ if \(!this\.closed && this\.hasBookPipeline\(\)\) this\.render\(\);/);
+  assert.match(view_ts, /refreshBookProgress\(\): void \{ if \(!this\.closed && this\.runAvailability\.hasBookPipeline\(\)\) this\.render\(\);/);
   assert.match(main_ts, /progressed: mapPath =>[\s\S]*?refreshBookProgress\(\)/);
 });
 
@@ -1932,7 +1932,7 @@ test('T14 hint: the start card of a finished book with a snapshot shows the line
   const root = h.view.map.nodes.find(n => !n.parentId);
   await h.plugin.repo.writeBookSettings(root.path, { angle: '想看研磨的角度' });
   h.view.map.bookPipeline.chapters = { [h.ids.a]: { title: 'a', path: 'x' }, gone: { title: '研磨', path: 'y' } };
-  h.view.bookPipelineSeen = null;
+  h.view.runAvailability.bookPipelineSeen = null;
   await h.view.startBookPipelineFromUi();
   const modal = h.view.bookStartModal;
   const shown = dom.findAll(modal.modalEl, i => i.cls.includes('vam-book-start-hint') && !i.cls.includes('is-empty'));
@@ -1990,7 +1990,7 @@ test('P4 headings: a planned card with 內容標題 shows them; written/checked 
   const rerunning = ui.bookCardView({ pipelineStage: 'planned', prompt }, false, false, false, undefined, true);
   assert.equal(rerunning.points, undefined);
   assert.equal(rerunning.summaryPrefix, ui.bookCardView({ pipelineStage: 'written', prompt }).summaryPrefix);
-  assert.match(view_ts, /bookCard\.points && this\.hasBookPipeline\(\)/);
+  assert.match(view_ts, /bookCard\.points && this\.runAvailability\.hasBookPipeline\(\)/);
   assert.match(view_ts, /bookCardView\(\s*note \?\? \{\},\s*bookDone,\s*bookStale,\s*this\.chapterReview\.isResolved\(node\.id\),\s*bookPlace,\s*bookRerunning\s*\)/);
   assert.match(view_ts, /getBookPipelineProgress\(this\.path\)\?\.rerun\?\.nodeId === node\.id/);
   assert.match(css, /\.vam-book-points \{/);
@@ -2329,7 +2329,7 @@ test('consistency: 7 cards running at once: the stage-row counts equal the blink
   const current = [['c', 'write'], ['d', 'images'], ['e', 'write'], ['f', 'write'], ['root', 'proof'], ['a', 'proof'], ['b', 'proof']]
     .map(([key, step], i) => ({ nodeId: h.ids[key], step, startedAt: now - (i + 1) * 1000 }));
   h.plugin.getBookPipelineProgress = () => progress({ total: 7, current });
-  h.view.bookPipelineSeen = null;
+  h.view.runAvailability.bookPipelineSeen = null;
   const cards = h.paint();
   const bar = barOf(h);
   assert.equal(lightsIn(cards, 'write', 'run'), 4);
@@ -2357,7 +2357,7 @@ test('consistency: a whole-book job (the chief editor, the whole-book proofread)
   for (const [phase, nodeId, step, code] of [['planning', '#plan-edit', 'plan', 'chief'], ['gate2', '#book-proof', 'proof', 'book_proof']]) {
     const h = await harness({ book: true, keys: SEVEN, phase, stages: Object.fromEntries(SEVEN.map(k => [k, phase === 'planning' ? 'planned' : 'checked'])) });
     h.plugin.getBookPipelineProgress = () => progress({ phase, total: 7, current: [{ nodeId, step, startedAt: Date.now() - 70_000 }] });
-    h.view.bookPipelineSeen = null;
+    h.view.runAvailability.bookPipelineSeen = null;
     const cards = h.paint();
     const bar = barOf(h);
     const say = dom.find(bar, i => (i.cls ?? '').startsWith('vam-book-say') && i.dataset?.code);
@@ -2374,7 +2374,7 @@ test('consistency: a reload at either gate (confirm the direction, review the tr
     const h = await harness({ book: true, phase: 'gate1', stages: { root: planReview ? 'planned' : 'checked', a: planReview ? 'planned' : 'checked', b: 'planned' } });
     Object.assign(h.view.map.bookPipeline, { trial: [h.ids.root, h.ids.a] }, planReview ? { planReview: true } : {});
     h.plugin.getBookPipelineProgress = () => undefined; // a reload: the runner knows nothing
-    h.view.bookPipelineSeen = null;
+    h.view.runAvailability.bookPipelineSeen = null;
     h.paint();
     const bar = barOf(h);
     assert.equal(bar.dataset.mode, 'gate1', `planReview ${planReview}`);
@@ -2392,7 +2392,7 @@ test('counterexamples: an archived (removed) card has no lights and is not count
   const h = await harness({ book: true, stages: { root: 'checked', a: 'written', b: 'checked' } });
   h.view.map.bookPipeline.removed = [h.ids.b];
   h.plugin.getBookPipelineProgress = () => progress({ total: 2, current: [{ nodeId: h.ids.b, step: 'write', startedAt: Date.now() }] });
-  h.view.bookPipelineSeen = null;
+  h.view.runAvailability.bookPipelineSeen = null;
   const cards = h.paint();
   assert.equal(cardLights(cards).length, 2, 'only the two cards still in the book have lights');
   assert.equal(dom.findAll(cards, i => /is-run$/.test(i.cls ?? '')).length, 0, 'a stale job on the archived card does not blink');
@@ -2408,7 +2408,7 @@ test('counterexamples: an archived (removed) card has no lights and is not count
 test('counterexamples: a finished book and a stopped book: nothing blinks, no time left, no explanation clock; a finished book with an orange card asks for a look', async () => {
   const done = await harness({ book: true, phase: 'done', stages: { root: 'checked', a: 'checked', b: 'needs-review' }, issue: 'proof unmet: C1' });
   done.plugin.getBookPipelineProgress = () => undefined;
-  done.view.bookPipelineSeen = null;
+  done.view.runAvailability.bookPipelineSeen = null;
   let cards = done.paint();
   let bar = barOf(done);
   assert.equal(dom.find(bar, i => i.dataset?.code && (i.cls ?? '').startsWith('vam-book-say')).dataset.code, 'done_review');
@@ -2419,7 +2419,7 @@ test('counterexamples: a finished book and a stopped book: nothing blinks, no ti
   const stopped = await harness({ book: true, stages: { root: 'checked', a: 'written', b: 'planned' } });
   // The runner's last record still lists a job, but nothing drives the run any more.
   stopped.plugin.getBookPipelineProgress = () => progress({ status: 'stopped', active: false, etaSeconds: 300, current: [{ nodeId: stopped.ids.b, step: 'write', startedAt: Date.now() }] });
-  stopped.view.bookPipelineSeen = null;
+  stopped.view.runAvailability.bookPipelineSeen = null;
   cards = stopped.paint();
   bar = barOf(stopped);
   assert.equal(bar.dataset.mode, 'stopped');
@@ -2755,7 +2755,7 @@ test('view: the card in work is marked on the map; a card no longer in the book 
   const marked = cls => dom.findAll(h.paint(), i => i.classes?.includes(cls));
   assert.equal(marked('vam-book-working').length, 0, 'nothing runs: nothing marked');
   h.plugin.getBookPipelineProgress = () => progress({ phase: 'writing', active: true, current: [{ nodeId: h.ids.a, step: 'write', startedAt: 5 }] });
-  h.view.bookPipelineSeen = null;
+  h.view.runAvailability.bookPipelineSeen = null;
   const working = marked('vam-book-working');
   assert.equal(working.length, 1);
   assert.ok(working[0].classes.includes('vam-node'), 'the card itself');

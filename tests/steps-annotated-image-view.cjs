@@ -2192,7 +2192,7 @@ test('A2b 3: the menu offers it when the picture can convert, and not on maps or
   assert.ok(yes.row && !yes.row.disabled && yes.row.fn, 'convertible: offered and live');
   assert.equal(yes.row.icon, 'network');
   assert.ok((await offers(null, 'a')).row, 'parentless ring parts: offered too');
-  const no = { 'AIM map': h => { h.view.map.aim = { kind: 'aim' }; }, 'argument map': h => { h.view.map.argumentMap = {}; }, 'structure-locked book map': h => { h.view.bookLock = () => ({ structure: true }); }, 'a map outside the managed folder': h => { h.view.path = 'Elsewhere/Map.md'; } };
+  const no = { 'AIM map': h => { h.view.map.aim = { kind: 'aim' }; }, 'argument map': h => { h.view.map.argumentMap = {}; }, 'structure-locked book map': h => { h.view.runAvailability.bookLock = () => ({ structure: true }); }, 'a map outside the managed folder': h => { h.view.path = 'Elsewhere/Map.md'; } };
   for (const [label, setup] of Object.entries(no)) { const r = await offers(setup); assert.ok(r.menu, label); assert.equal(r.row, null, label); }
   const shown = await offers(h => { h.view.presentation = {}; });
   assert.equal(shown.menu, null, 'presented map: no menu at all');

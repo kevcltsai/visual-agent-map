@@ -188,7 +188,7 @@ test('F07a gate (counter-example): on a read-only map (presented, notes loading)
   card.suggestions[0].adopt(); await tick();
   assert.equal(await h.hash(), before, 'notes loading');
   h.view.notesLoading = loading;
-  h.view.isMerging = id => id === h.ids.a;
+  h.view.runAvailability.isMerging = id => id === h.ids.a;
   assert.equal(card.suggestions[0].blocked(), 'Merging; try again when it finishes');
   card.suggestions[0].adopt(); await tick();
   assert.equal(await h.hash(), before, 'merging');

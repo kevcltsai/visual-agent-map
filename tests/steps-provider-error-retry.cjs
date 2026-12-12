@@ -77,7 +77,7 @@ test('a quota failure on Codex offers claude:sonnet; pressing it runs this batch
   const notes = { a: failed('gpt-5.6-luna', CODEX_QUOTA) };
   const { view, nodes, started } = fixture({ notes });
   const before = JSON.stringify([...view.notes]);
-  assert.equal(view.otherProviderTarget(nodes), 'claude:sonnet');
+  assert.equal(view.runAvailability.otherProviderTarget(nodes), 'claude:sonnet');
   view.renderOtherProviderButton({}, nodes, 'key');
   assert.equal(view.buttons.length, 1);
   assert.match(view.buttons[0].text, /L:claude:sonnet/);
@@ -95,7 +95,7 @@ test('a quota failure on Codex offers claude:sonnet; pressing it runs this batch
 test('counterexample: a timeout or format error gets no button', () => {
   for (const reason of ['The AI call timed out', 'not valid JSON']) {
     const { view, nodes } = fixture({ notes: { a: failed('gpt-5.6-luna', reason) } });
-    assert.equal(view.otherProviderTarget(nodes), null);
+    assert.equal(view.runAvailability.otherProviderTarget(nodes), null);
     view.renderOtherProviderButton({}, nodes);
     assert.equal(view.buttons.length, 0);
   }
@@ -103,26 +103,26 @@ test('counterexample: a timeout or format error gets no button', () => {
 
 test('counterexample: Claude failed and no Codex model is available -> no button', () => {
   const { view, nodes } = fixture({ notes: { a: failed('claude:sonnet', 'Claude usage limit reached') }, available: ['claude:sonnet', 'claude:opus'], current: 'claude:sonnet' });
-  assert.equal(view.otherProviderTarget(nodes), null);
+  assert.equal(view.runAvailability.otherProviderTarget(nodes), null);
 });
 
 test('counterexample: Codex failed and Claude is not available -> no button', () => {
   const { view, nodes } = fixture({ notes: { a: failed('gpt-5.6-luna', CODEX_QUOTA) }, available: ['gpt-5.6-luna'] });
-  assert.equal(view.otherProviderTarget(nodes), null);
+  assert.equal(view.runAvailability.otherProviderTarget(nodes), null);
 });
 
 test('counterexample: a batch whose failures belong to two providers shows no button; a uniform one does', () => {
   const mixed = fixture({ notes: { a: failed('gpt-5.6-luna', CODEX_QUOTA), b: failed('claude:sonnet', 'Claude usage limit reached') } });
-  assert.equal(mixed.view.otherProviderTarget(mixed.nodes), null);
+  assert.equal(mixed.view.runAvailability.otherProviderTarget(mixed.nodes), null);
   const same = fixture({ notes: { a: failed('gpt-5.6-luna', CODEX_QUOTA), b: failed('gpt-5.6-luna', "You've hit your usage limit") } });
-  assert.equal(same.view.otherProviderTarget(same.nodes), 'claude:sonnet');
+  assert.equal(same.view.runAvailability.otherProviderTarget(same.nodes), 'claude:sonnet');
   const oneOther = fixture({ notes: { a: failed('gpt-5.6-luna', CODEX_QUOTA), b: failed('gpt-5.6-luna', 'timed out') } });
-  assert.equal(oneOther.view.otherProviderTarget(oneOther.nodes), null, 'a failure that is not a provider error blocks the batch button');
+  assert.equal(oneOther.view.runAvailability.otherProviderTarget(oneOther.nodes), null, 'a failure that is not a provider error blocks the batch button');
 });
 
 test('counterexample: a topic that is not in error state gets no button', () => {
   const { view, nodes } = fixture({ notes: { a: { title: 'T', status: 'completed', model: 'gpt-5.6-luna', lastError: CODEX_QUOTA } } });
-  assert.equal(view.otherProviderTarget(nodes), null);
+  assert.equal(view.runAvailability.otherProviderTarget(nodes), null);
 });
 
 test('D4: retry with another provider keeps the batch requirements, sources, note style and rewrite flag; only the model changes', async () => {

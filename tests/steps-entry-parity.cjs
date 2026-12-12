@@ -70,7 +70,7 @@ const ENTRIES = (findImages = true, findVideos = true, depth = 'normal') => ({
       NODE,
       new AbortController().signal,
       () => {},
-      { referenceGroups: MAP_GROUPS, ...view.modeOptions() },
+      { referenceGroups: MAP_GROUPS, ...view.runAvailability.modeOptions() },
       true
     );
     return calls[0];
@@ -85,7 +85,7 @@ test(`every research entry is standard whatever depth an old data.json saved (${
     assert.equal(options.addCharts, true, `${name}: charts are left to the diagrams setting`);
     assert.equal(options.researchMode, 'research', `${name}: the web is always available`);
   }
-  assert.equal(fixture(true, true, depth).view.modeOptions().researchDepth, 'normal', 'modeOptions');
+  assert.equal(fixture(true, true, depth).view.runAvailability.modeOptions().researchDepth, 'normal', 'modeOptions');
 });
 
 for (const [findImages, findVideos] of [[true, true], [false, false], [true, false], [false, true]])
@@ -208,7 +208,7 @@ test('research all sends no mode of its own: every leaf takes the quality settin
   const request = sent.at(-1);
   for (const key of ['researchMode', 'researchDepth', 'imageSearch']) assert.equal(key in request, false, `no ${key}: the batch reads the settings`);
   assert.deepEqual(JSON.parse(JSON.stringify(request.referenceGroups)), MAP_GROUPS, 'map sources');
-  assert.equal(view.modeOptions().researchDepth, 'normal', 'the saved depth is ignored');
+  assert.equal(view.runAvailability.modeOptions().researchDepth, 'normal', 'the saved depth is ignored');
 });
 
 test('images and videos follow the find-images / find-videos settings on every research (no Quick exception); both default to on', () => {
@@ -227,12 +227,12 @@ test('research depth fast turns charts off only: images and videos still follow 
 });
 
 test('every research entry in the view builds its mode settings through modeOptions; aiModeOptions is called only inside it', () => {
-  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const src = ['view.ts', 'run-availability.ts'].map(file => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map', file), 'utf8')).join('\n');
   const calls = [...src.matchAll(/aiModeOptions\(/g)].map(m => m.index);
-  const inside = calls.filter(at => /private modeOptions\(\): AiModeOptions/.test(src.slice(Math.max(0, at - 260), at)));
+  const inside = calls.filter(at => / modeOptions\(\): AiModeOptions/.test(src.slice(Math.max(0, at - 260), at)));
   assert.equal(calls.length, inside.length, 'aiModeOptions is only called inside modeOptions');
   assert.equal(inside.length, 1);
-  const uses = [...src.matchAll(/this\.modeOptions\(/g)].length;
+  const uses = [...src.matchAll(/this\.(runAvailability\.)?modeOptions\(/g)].length;
   // topic chat, outline import (new map, into a map), expand new subtopics, batch choices, chat builder.
   assert.ok(uses >= 6, `modeOptions is used by every research entry (found ${uses})`);
   // The setting is read in one place only.
@@ -315,7 +315,7 @@ test('topic chat one-time words behave like the map chat: images/imagesOff/video
   assert.match(body, /action\.images \? \{ visualMode: "on" as const \} : action\.imagesOff \? \{ visualMode: "off" as const \}/);
   assert.match(body, /action\.videos \? \{ videoMode: "on" as const \} : action\.videosOff \? \{ videoMode: "off" as const \}/);
   // The override is spread after the settings (so it wins) and never written to settings.
-  assert.match(src, /\.\.\.this\.modeOptions\(\),\s*\.\.\.once,/);
+  assert.match(src, /\.\.\.this\.runAvailability\.modeOptions\(\),\s*\.\.\.once,/);
   assert.doesNotMatch(body, /settings\.(mapChatFindImages|findVideos)\s*=/);
   // The map chat batch applies the same words with the same precedence (required wins over off).
   assert.match(src, /request\.imagesOff && !request\.imagesRequired \? \{ visualMode: "off" as const \}/);
@@ -339,6 +339,7 @@ const CHAT_PICTURE = read('experiences/visual-map/chat-picture.ts');
 const STRUCTURE_REVIEW = read('experiences/visual-map/structure-review-control.ts');
 const MERGE_FLOW = read('experiences/visual-map/merge-flow.ts');
 const CARD_CONTEXT = read('experiences/visual-map/card-task-context.ts');
+const RUN_AVAILABILITY = read('experiences/visual-map/run-availability.ts');
 
 /** The text of one class member: from its header line to the class's next closing line `  }` (members sit at two spaces). */
 function member(source, header) {
@@ -367,7 +368,7 @@ const TREE_ENTRIES = [
   ['quickOutline', OUTLINE_AI, /^ {2}quickOutline\(/m],
   ['structure review', STRUCTURE_REVIEW, /^ {2}openStructureReview\(/m],
   ['tree model for a run (AI explore, chat expand)', CARD_CONTEXT, /^ {2}async modelFor\(/m],
-  ['usage notice of an expansion', VIEW, /^ {2}private treeModelIdFor\(/m],
+  ['usage notice of an expansion', RUN_AVAILABILITY, /^ {2}treeModelIdFor\(/m],
   ['proposeChildren', RUN, /^ {2}private async runProposal\(/m]
 ];
 
@@ -442,7 +443,7 @@ test('parity: topic chat asks the usage notice of the content model for a questi
   const ask = VIEW.indexOf('// A question runs on the content model; an expansion draws the tree.');
   assert.ok(ask > 0);
   const call = VIEW.slice(ask, ask + 260);
-  assert.match(call, /kind === "expand" \? this\.treeModelIdFor\(note\) : note\.model/, 'expansion: tree; question: content');
+  assert.match(call, /kind === "expand" \? this\.runAvailability\.treeModelIdFor\(note\) : note\.model/, 'expansion: tree; question: content');
 });
 
 test('parity: topic chat sends its question on the content setting', () => {
@@ -463,7 +464,7 @@ test('parity: topic chat expands through the tree entry (chatExpand -> proposeCh
 });
 
 test('parity: a chat-started expansion asks the tree model\'s usage notice (map chat reply, expand batch)', () => {
-  assert.ok((VIEW.match(/confirmAiUsage\(\s*this\.treeModelIdFor\(note\)/g) ?? []).length >= 2, 'both chat-started expansion paths');
+  assert.ok((VIEW.match(/confirmAiUsage\(\s*this\.runAvailability\.treeModelIdFor\(note\)/g) ?? []).length >= 2, 'both chat-started expansion paths');
 });
 
 // ---- the proofread of card research has one place (packet 4a) ----

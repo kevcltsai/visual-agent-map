@@ -278,7 +278,7 @@ test('more than 12 cards that wait: all run, never more than 12 at once', async 
 
 test('a card locked for the AI is left out and never asked', async () => {
   const h = await harness({ plan: goodPlan, ask: reportFig1 });
-  h.view.aiLockReason = (_kind, ids) => (ids.includes(h.kids[1].id) ? 'locked' : undefined);
+  h.view.runAvailability.aiLockReason = (_kind, ids) => (ids.includes(h.kids[1].id) ? 'locked' : undefined);
   h.select(allIds(h));
   await startRaw(h);
   await h.finished();

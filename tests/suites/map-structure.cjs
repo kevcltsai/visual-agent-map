@@ -894,7 +894,7 @@ async function treeHarness(kinds) {
   h.open = () => { h.view.reviewControl.openTreeProposals(); const modal = h.opened.at(-1); const rows = () => findAll(modal.contentEl, i => hasCls(i, 'vam-proposal')); return { modal, rows, click: (index, label) => button(rows()[index], label).click(), note: index => find(rows()[index], i => hasCls(i, 'vam-structure-note')).text, title: index => find(rows()[index], i => hasCls(i, 'vam-tree-proposal-title')).text }; };
   h.snapshot = async () => JSON.stringify((await h.saved()).map(n => [n.id, n.parentId]));
   h.noteText = async id => (await h.app.vault.adapter.read(h.view.map.nodes.find(n => n.id === id).path)).split('\n').filter(line => !line.includes('Child topics')).join('\n'); // the program's own Child topics links follow the new cards
-  h.view.bookLock = () => ({ ai: false, structure: false });
+  h.view.runAvailability.bookLock = () => ({ ai: false, structure: false });
   return h;
 }
 const settle = async () => { for (let i = 0; i < 8; i++) await tick(); };
@@ -982,7 +982,7 @@ integrationTest('tree proposals: staleness and each lock are checked again at Ap
     'moved elsewhere': [h => { h.view.map.nodes.find(n => n.id === h.ids.c).parentId = h.ids.e; }, /^Out of date: /],
     'AI lock': [h => { h.view.notes.get(h.ids.c).aiLocked = true; }, /locked/],
     'AI lock on the new parent': [h => { h.view.notes.get(h.ids.b).aiLocked = true; }, /locked/],
-    'book structure lock': [h => { h.view.bookLock = () => ({ ai: true, structure: true }); }, /book is being written/],
+    'book structure lock': [h => { h.view.runAvailability.bookLock = () => ({ ai: true, structure: true }); }, /book is being written/],
     'a card that is running': [h => { h.view.cardRuns.holds = (_card, question) => question === 'merge'; }, /being worked on/]
   };
   for (const kind of ['move', 'split', 'add']) for (const [name, [change, message]] of Object.entries(cases)) {

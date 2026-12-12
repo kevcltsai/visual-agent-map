@@ -652,7 +652,7 @@ test('P3-7: a waiting question tree reads the notes again first: a final questio
 test('P3-8: a knowledge batch that never started says why: locked cards are skipped, a stop is a stop', async () => {
   const all = await knowledge({ children: 2, holds: [] });
   notices.length = 0;
-  all.view.aiLockReason = () => 'locked';
+  all.view.runAvailability.aiLockReason = () => 'locked';
   await all.view.startResearchAll(); await settled();
   assert.equal(all.asks.length, 0);
   assert.ok(notices.some(text => /0.*3.*0/.test(String(text))), `three skipped: ${notices.join(' | ')}`);

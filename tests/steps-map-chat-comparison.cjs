@@ -401,10 +401,10 @@ test('F08b gate (counter-example): read-only (presenting, notes loading), mergin
   assert.ok(h.view.comparisons.block(cmp, anchorOf(h)));
   assert.equal((await tries()).ok, false);
   h.view.notesLoading = loading;
-  h.view.isMerging = id => id === h.ids.b;
+  h.view.runAvailability.isMerging = id => id === h.ids.b;
   assert.equal(h.view.comparisons.block(cmp, anchorOf(h)), 'Merging; try again when it finishes');
   assert.equal((await tries()).ok, false);
-  h.view.isMerging = () => false;
+  h.view.runAvailability.isMerging = () => false;
   assert.equal(h.view.comparisons.block(cmp, anchorOf(h)), null, 'free again');
   h.view.map.aim = { kind: 'research' };
   assert.match(h.view.comparisons.block(cmp, anchorOf(h)), /AIM/);

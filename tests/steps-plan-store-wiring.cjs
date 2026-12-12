@@ -129,7 +129,7 @@ test('F17: two plan blocks in one note: no AI call, every note unchanged, the no
 
 test('F18: a root that is locked, an AI card, or busy with AI keeps its bytes, its stored plan is still used, the run goes on and one notice names it', async () => {
   const cases = {
-    locked: h => { h.view.aiLockReason = (_op, ids) => (ids.includes(h.root.id) ? 'locked' : undefined); },
+    locked: h => { h.view.runAvailability.aiLockReason = (_op, ids) => (ids.includes(h.root.id) ? 'locked' : undefined); },
     aiCard: h => h.contents.set(h.root.path, h.contents.get(h.root.path) + LIVING),
     busy: h => h.host.quickExpandPending.add(h.root.path)
   };

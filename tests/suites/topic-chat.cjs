@@ -1890,7 +1890,7 @@ integrationTest('topic chat steer: an addition the reply took in is shown, writt
 
 const outcomes = [
   ['declined usage question', { hook: h => { h.control.decline = true; }, notice: true }],
-  ['AI lock', { hook: h => { h.view.aiLockReason = () => ({}); }, notice: true }],
+  ['AI lock', { hook: h => { h.view.runAvailability.aiLockReason = () => ({}); }, notice: true }],
   ['busy card', { hook: h => { h.plugin.quickExpandPending.add(h.node('a').path); }, notice: true }],
   ['presentation', { hook: h => { h.view.presentation = {}; }, notice: true }],
   ['deleted card', { hook: h => { h.view.map.nodes = h.view.map.nodes.filter(n => n.id !== h.ids.a); }, notice: true }],

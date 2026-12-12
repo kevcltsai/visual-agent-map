@@ -224,7 +224,7 @@ test('entry consolidate selection: a managed source refuses the synthesis; nothi
   const h = await harness();
   const [a, b] = [h.nodes[H], h.nodes[F]];
   const failures = [];
-  await h.view.startSelectionSynthesis([a, b], { ...synthesis, synthesisTitle: 'Synth' }, 'Compare', m => failures.push(m), () => {});
+  await h.view.selectionSynthesis.startSelectionSynthesis([a, b], { ...synthesis, synthesisTitle: 'Synth' }, 'Compare', m => failures.push(m), () => {});
   assert.match(failures.join('\n'), LOCKED_NOTICE);
   assert.equal(h.calls.length, 0);
   assert.equal(h.view.map.nodes.length, 8);

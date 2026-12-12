@@ -563,7 +563,7 @@ const loadingHarness = async () => {
   return { h, done, finish: async () => { h.release(0, 1, 2); await done; } };
 };
 const guardSource = name => {
-  const source = fs.readFileSync(nodePath.join(__dirname, '..', 'experiences', 'visual-map', 'view.ts'), 'utf8');
+  const source = ['view.ts', 'selection-synthesis.ts'].map(f => fs.readFileSync(nodePath.join(__dirname, '..', 'experiences', 'visual-map', f), 'utf8')).join('\n');
   const at = source.search(new RegExp(`\\n  (private )?(async )?${name}\\(`));
   assert.ok(at > 0, name);
   return source.slice(at, at + 400);

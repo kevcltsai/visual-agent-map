@@ -1489,7 +1489,7 @@ integrationTest('map chat: control - the same nested mutate really does hang whe
 integrationTest('map chat: synthesize of several cards starts the selection integration without a dialog; merge starts its own task', async () => {
   const h = await harness(); await h.view.hydrate();
   const opened = []; h.view.openSelectionSynthesis = pending => opened.push(pending);
-  const starts = []; h.view.startSelectionSynthesis = async (nodes, options, direction, failed, accepted) => { starts.push({ ids: nodes.map(n => n.id).sort(), options, direction, failed: typeof failed, depth: h.control.depth }); accepted(); };
+  const starts = []; h.view.selectionSynthesis.startSelectionSynthesis = async (nodes, options, direction, failed, accepted) => { starts.push({ ids: nodes.map(n => n.id).sort(), options, direction, failed: typeof failed, depth: h.control.depth }); accepted(); };
   const merges = []; h.view.mergeFlow.mergeSelected = async (title, snapshot) => { merges.push([title, snapshot.sources.map(s => s.id).sort(), h.control.depth]); };
   const lines = await withTimeout(h.view.applyMapChatActions({ message: 'Compare them', rejected: [], actions: [
     { kind: 'run_map_action', action: 'synthesize', nodeIds: [h.ids.a, h.ids.b], title: '', goal: '', direction: '' },
@@ -6247,12 +6247,12 @@ integrationTest('MS-03: the selection integration run (directions step) sends th
   h.plugin.startTaskProgress = undefined; h.view.noteRecord.startTaskProgress = () => ({ end() {}, observer: undefined });
   await ms03Override(h, 'a', 'gpt-x', 'high'); await ms03Override(h, 'b', 'gpt-x', 'high');
   const failures = [];
-  await h.view.startSelectionSynthesis([h.node('a'), h.node('b')], { ...ms03Options }, null, message => failures.push(message), () => {});
+  await h.view.selectionSynthesis.startSelectionSynthesis([h.node('a'), h.node('b')], { ...ms03Options }, null, message => failures.push(message), () => {});
   assert.equal(calls.length, 1); assert.equal(calls[0].model, 'gpt-x'); assert.equal(calls[0].reasoning, 'high');
   assert.equal(h.view.plugin.topicRuns.syntheses(h.view).selection.model, 'gpt-x'); assert.equal(h.view.plugin.topicRuns.syntheses(h.view).selection.reasoning, 'high'); assert.equal(h.view.plugin.topicRuns.syntheses(h.view).selection.state, 'failed');
   const task = h.view.plugin.topicRuns.syntheses(h.view).selection; h.control.models.length = 0;
-  h.view.startSelectionSynthesis = async () => {};
-  h.view.retrySelectionSynthesis(task); await withTimeout(until(() => h.control.models.length === 1));
+  h.view.selectionSynthesis.startSelectionSynthesis = async () => {};
+  h.view.selectionSynthesis.retrySelectionSynthesis(task); await withTimeout(until(() => h.control.models.length === 1));
   eq(h.control.models, ['gpt-x'], 'the retry notice is for the task\'s model, not the current one');
 });
 
@@ -6260,13 +6260,13 @@ integrationTest('MS-03 counter-example: a selection integration with only one ov
   const h = await harness(); await h.view.hydrate(); const calls = ms03Provider(h);
   h.view.noteRecord.startTaskProgress = () => ({ end() {}, observer: undefined });
   await ms03Override(h, 'a', 'gpt-x');
-  await h.view.startSelectionSynthesis([h.node('a'), h.node('b')], { ...ms03Options }, null, () => {}, () => {});
+  await h.view.selectionSynthesis.startSelectionSynthesis([h.node('a'), h.node('b')], { ...ms03Options }, null, () => {}, () => {});
   assert.equal(calls[0].model, 'claude:sonnet'); assert.equal(h.view.plugin.topicRuns.syntheses(h.view).selection.model, 'claude:sonnet');
 });
 
 integrationTest('MS-03: a chat synthesis of several cards asks its usage notice for the resolved model (shared override, else current)', async () => {
   const h = await harness(); await h.view.hydrate();
-  h.view.startSelectionSynthesis = async (_nodes, _options, _direction, _failed, accepted) => { accepted(); };
+  h.view.selectionSynthesis.startSelectionSynthesis = async (_nodes, _options, _direction, _failed, accepted) => { accepted(); };
   await apply(h, [ms03Act('synthesize', [h.ids.a, h.ids.b])]); await tick();
   eq(h.control.models, ['claude:sonnet']);
   await ms03Override(h, 'a', 'gpt-x'); await ms03Override(h, 'b', 'gpt-x'); h.control.models.length = 0;

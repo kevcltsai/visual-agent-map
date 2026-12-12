@@ -612,7 +612,7 @@ integrationTest('creating an integrated topic runs AI with full sources and keep
     return { summary: 'Integrated answer', detail: 'Integrated detail', suggestions: [] };
   } };
   const view = new VisualAgentMapView({ app }, plugin); view.path = mapPath; view.map = mapDoc; view.render = () => {};
-  await view.createIntegratedNode('Personal Burger', [first, second], 'Find the best approach', 'Use tables');
+  await view.selectionSynthesis.createIntegratedNode('Personal Burger', [first, second], 'Find the best approach', 'Use tables');
   const savedMap = await repo.readMap(mapPath); assert.equal(savedMap.nodes.length, 3);
   const integrated = await repo.readNote(savedMap.nodes[2].path);
   assert.match(integrated.detail, /### Core conclusions/);
@@ -628,7 +628,7 @@ integrationTest('failed multi-select integration creates no empty root or note',
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, askModel: async () => { throw new Error('provider unavailable'); } };
   const view = new VisualAgentMapView({ app }, plugin); view.path = mapPath; view.map = mapDoc; view.render = () => {};
-  await assert.rejects(() => view.createIntegratedNode('Should not exist', [first, second], 'Combine', ''), /provider unavailable/);
+  await assert.rejects(() => view.selectionSynthesis.createIntegratedNode('Should not exist', [first, second], 'Combine', ''), /provider unavailable/);
   assert.equal((await repo.readMap(mapPath)).nodes.length, 2);
   assert.equal(app.vault.getAbstractFileByPath('Agent Workspace/Topics/map-a/Notes/Should not exist.md'), undefined);
 });
@@ -640,7 +640,7 @@ integrationTest('saved integration is not offered for retry when derived-data re
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const plugin = { abortChartJobs: () => {}, addChartsAfterWrite: () => {}, repo, settings: { ...DEFAULT_SETTINGS }, rebuildDerivedData: async paths => { if (!paths) throw new Error('refresh unavailable'); }, askModel: async () => ({ summary: 'Combined', detail: 'Combined knowledge', suggestions: [] }) };
   const view = new VisualAgentMapView({ app }, plugin); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.focusNode = () => {};
-  await view.createIntegratedNode('Combined', [first, second], 'Compare', '');
+  await view.selectionSynthesis.createIntegratedNode('Combined', [first, second], 'Compare', '');
   assert.equal((await repo.readMap(mapPath)).nodes.length, 3);
   assert.equal(view.plugin.topicRuns.syntheses(view).selection, null);
 });
@@ -912,7 +912,7 @@ integrationTest('dragging synthesized roots persists coordinates and removal pre
   let pending=Promise.resolve();
   const plugin={abortChartJobs:()=>{},addChartsAfterWrite:()=>{},repo,settings:{...DEFAULT_SETTINGS},rebuildDerivedData:(_scope,scoped)=>(scoped??repo).rebuildDerivedData(),askModel:async()=>({summary:'Merged',detail:'Knowledge',visualReferences:[],suggestions:[]}),mutate(work){pending=pending.then(work);return pending}};
   const {VisualAgentMapView}=load('experiences/visual-map/view.ts',{obsidian},{requestAnimationFrame:run=>{run();return 1},cancelAnimationFrame(){}}); const view=new VisualAgentMapView({app},plugin);view.path=path;view.map=mapDoc;view.selection.toggleMultiSelect();view.render=()=>{};view.focusNode=()=>{};view.drawEdges=()=>{};view.updateHistoryButtons=()=>{};
-  await view.createIntegratedNode('Combined',[first,second],'Combine','');
+  await view.selectionSynthesis.createIntegratedNode('Combined',[first,second],'Combine','');
   const root=view.map.nodes.find(n=>n.id!==first.id&&n.id!==second.id); assert.equal(root.parentId,null);assert.equal(view.selection.state.multiSelectMode,false);
   const origin={x:root.x,y:root.y}; const events=new Map(),card={style:{},setPointerCapture(){},addEventListener(name,fn){events.set(name,fn)},removeEventListener(name){events.delete(name)}};
   view.enableDrag(card,root);events.get('pointerdown')({target:{closest(){return null}},button:0,clientX:10,clientY:10,pointerId:1});assert.equal(view.dragging,true);

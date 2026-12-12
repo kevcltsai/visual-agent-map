@@ -318,7 +318,7 @@ async function synthesisHarness({ language = 'en' } = {}) {
   await view.hydrate();
   const hold = () => { const gate = deferred(); gates.push(gate); return gate; };
   const note = async () => repo.readNote(parent.path);
-  const openSelection = async () => { const before = modals.length; view.selection.chatSelect(kids.map(k => k.id)); view.integrateSelected(); await until(() => modals.length === before + 1); return modals.at(-1); };
+  const openSelection = async () => { const before = modals.length; view.selection.chatSelect(kids.map(k => k.id)); view.selectionSynthesis.integrateSelected(); await until(() => modals.length === before + 1); return modals.at(-1); };
   return { openSelection, repo, app, view, plugin, doc, parent, kids, calls, notices, Notice, knobs, modals, hold, note, mapPath };
 }
 const untilAsync = async predicate => { for (let i = 0; i < 200; i++) { if (await predicate()) return; await new Promise(r => setImmediate(r)); } throw new Error('condition not reached'); };
@@ -465,7 +465,7 @@ integrationTest('multi-select synthesis: Stop on the bar writes nothing and show
   assert.equal((await h.repo.readMap(h.mapPath)).nodes.length, notesBefore);
   assert.equal(actionNotices(h).length, 0); assert.equal(h.view.cardRuns.startingTasks.size, 0);
   gate.resolve();
-  h.view.discardSelectionSynthesis();
+  h.view.selectionSynthesis.discardSelectionSynthesis();
   // The draft arriving while the dialog is hidden waits on the selection bar and its Notice, never in the dialog.
   const second = await h.openSelection();
   const draftGate = h.hold();
@@ -501,7 +501,7 @@ integrationTest('multi-select synthesis: Stop before the provider accepts sends 
   h.knobs.readGate.resolve(); h.knobs.readGate = null;
   await until(() => !h.view.cardRuns.startingTasks.has(h.view.selectionTaskKey())); await tick(); await tick();
   assert.equal(h.calls.length, 0, 'no provider request was sent'); assert.equal(actionNotices(h).length, 0);
-  h.view.discardSelectionSynthesis();
+  h.view.selectionSynthesis.discardSelectionSynthesis();
   const second = await h.openSelection();
   h.knobs.ignoreAbort = true;
   const gate = h.hold();
@@ -518,8 +518,8 @@ integrationTest('multi-select synthesis: a request needs a name and two requests
   const options = { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [], synthesisTitle: 'T' };
   const failures = []; const gate = h.hold();
   const nodes = h.kids;
-  const first = h.view.startSelectionSynthesis(nodes, options, null, m => failures.push(m), () => {});
-  const second = h.view.startSelectionSynthesis(nodes, options, null, m => failures.push(m), () => {});
+  const first = h.view.selectionSynthesis.startSelectionSynthesis(nodes, options, null, m => failures.push(m), () => {});
+  const second = h.view.selectionSynthesis.startSelectionSynthesis(nodes, options, null, m => failures.push(m), () => {});
   await second; assert.equal(failures.length, 1); assert.match(failures[0], /running/i);
   await until(() => h.calls.length === 1); gate.resolve(); await first;
   assert.equal(h.calls.length, 1); assert.equal(h.view.plugin.topicRuns.syntheses(h.view).selection.state, 'directions');
@@ -532,11 +532,11 @@ integrationTest('05c: a selection synthesis refused by the run registry frees th
   h.view.plugin.topicRuns.start = (path, kind, o) => { if (refuseNext) { refuseNext = false; o.refused(); return Promise.resolve(); } return real(path, kind, o); };
   const listeners = new Set(); const modalSignal = { aborted: false, addEventListener: (_n, f) => listeners.add(f), removeEventListener: (_n, f) => listeners.delete(f) };
   const failures = [];
-  await h.view.startSelectionSynthesis(h.kids, { ...options, signal: modalSignal }, null, m => failures.push(m), () => {});
+  await h.view.selectionSynthesis.startSelectionSynthesis(h.kids, { ...options, signal: modalSignal }, null, m => failures.push(m), () => {});
   assert.equal(failures.length, 1); assert.equal(h.view.plugin.topicRuns.syntheses(h.view).selectionStarting, false, 'a refused start does not keep the view blocked');
   assert.equal(listeners.size, 0, 'the modal abort listener is removed');
   const gate = h.hold();
-  const again = h.view.startSelectionSynthesis(h.kids, options, null, m => failures.push(m), () => {});
+  const again = h.view.selectionSynthesis.startSelectionSynthesis(h.kids, options, null, m => failures.push(m), () => {});
   await until(() => h.calls.length === 1); gate.resolve(); await again;
   assert.equal(failures.length, 1, 'the same view starts again after the refusal'); assert.equal(h.view.plugin.topicRuns.syntheses(h.view).selection.state, 'directions');
 });
@@ -547,7 +547,7 @@ integrationTest('multi-select synthesis: Stop during the draft then Try again ru
   visibleBar(modal, 'Skip suggestions and synthesize now').click(); await until(() => h.calls.length === 1); await tick();
   h.view.plugin.topicRuns.syntheses(h.view).selection.controller.abort(); await until(() => h.calls[0].signal.aborted); await tick(); await tick();
   assert.equal(h.view.plugin.topicRuns.syntheses(h.view).selection.state, 'cancelled'); gate.resolve();
-  h.view.retrySelectionSynthesis(h.view.plugin.topicRuns.syntheses(h.view).selection);
+  h.view.selectionSynthesis.retrySelectionSynthesis(h.view.plugin.topicRuns.syntheses(h.view).selection);
   await until(() => h.calls.length === 2); await tick();
   assert.equal(h.calls[1].signal.aborted, false, 'the retry does not inherit the stopped run signal');
   assert.notEqual(h.view.plugin.topicRuns.syntheses(h.view).selection?.state, 'cancelled');
@@ -629,7 +629,7 @@ integrationTest('outline import dialog: the line says "Follow the topic type"; t
 const NOT_UNDOABLE_TEXT = 'Undo takes back this reply’s changes, but not the AI work it started (research, expand, integrate, rating, merge, picture search); that work records its own undo step when it finishes. Once it writes to these cards, this reply can no longer be undone.';
 const chatApply = async (h, actions, message, baseline = {}) => (await h.view.applyMapChatActions({ actions, rejected: [], message }, { mdHashes: {}, topicHashes: baseline, selectedIds: h.view.chatSelectionIds() })).filter(l => l.text !== NOT_UNDOABLE_TEXT);
 const synth = (nodeIds, extra = {}) => ({ kind: 'run_map_action', action: 'synthesize', nodeIds, title: '', goal: '', direction: 'model words', mode: '', images: false, ...extra });
-const spyOptions = h => { const seen = []; for (const name of ['startSynthesis', 'startSelectionSynthesis']) { const original = h.view[name].bind(h.view); h.view[name] = (target, options, ...rest) => { const { signal, onProgress, ...kept } = options; seen.push({ name, options: JSON.parse(JSON.stringify(kept)), direction: rest[0], hadSignal: !!signal }); return original(target, options, ...rest); }; } return seen; };
+const spyOptions = h => { const seen = []; for (const name of ['startSynthesis', 'startSelectionSynthesis']) { const at = name === 'startSynthesis' ? h.view : h.view.selectionSynthesis; const original = at[name].bind(at); at[name] = (target, options, ...rest) => { const { signal, onProgress, ...kept } = options; seen.push({ name, options: JSON.parse(JSON.stringify(kept)), direction: rest[0], hadSignal: !!signal }); return original(target, options, ...rest); }; } return seen; };
 
 integrationTest('B2 synthesize (chat): one card with subtopics is integrated into itself with no dialog; the message is the direction; the parent note is written', async () => {
   const h = await synthesisHarness();

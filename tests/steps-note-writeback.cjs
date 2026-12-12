@@ -906,7 +906,7 @@ test('F1 entries: proposeChildren, proposeIntegrationDirections and a selection 
   const second = await selection.repo.createNote('第二', 'model-a', selection.view.map, MAP_PATH, 'workspace');
   selection.view.map.nodes.push(second);
   await selection.repo.updateNote(second.path, { detail: '二的內容', summary: '二', status: 'completed' });
-  await selection.view.startSelectionSynthesis([selection.node, second], { ...proposalOptions, researchDepth: 'normal', synthesisTitle: 'S' }, null, message => assert.fail(message), () => {});
+  await selection.view.selectionSynthesis.startSelectionSynthesis([selection.node, second], { ...proposalOptions, researchDepth: 'normal', synthesisTitle: 'S' }, null, message => assert.fail(message), () => {});
   await new Promise(resolve => setTimeout(resolve, 50));
   assert.equal(selection.calls.asks.length, 1);
   assert.match(selection.calls.asks[0].toneText ?? '', /pirate/, 'startSelectionSynthesis');

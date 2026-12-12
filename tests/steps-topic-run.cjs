@@ -1050,9 +1050,9 @@ test('synthesizeSelection draft: a thrown draftFailed or a failing write reaches
   const h = selectionRuns({ ask: async () => { throw new Error('boom'); } });
   await h.runs.start('M.md', 'synthesizeSelection', h.opts('draft', { draftFailed: error => { throw error; } }));
   assert.equal(h.fails.length, 1); assert.equal(h.fails[0].message, 'boom'); assert.ok(!h.events.includes('finished'));
-  const src = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
-  const body = src.slice(src.indexOf('private async startSelectionSynthesis('), src.indexOf('private discardSelectionSynthesis('));
-  assert.match(body, /topicRuns\.startSelectionSynthesis\(this,/); assert.doesNotMatch(body, /plugin\.askModel|running\.(add|delete)/);
+  const src = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/selection-synthesis.ts'), 'utf8');
+  const body = src.slice(src.indexOf('async startSelectionSynthesis('), src.indexOf('discardSelectionSynthesis(): void {'));
+  assert.match(body, /topicRuns\.startSelectionSynthesis\(this\.host\.owner\(\),/); assert.doesNotMatch(body, /plugin\.askModel|running\.(add|delete)/);
   const runSrc = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/topic-run.ts'), 'utf8');
   assert.match(runSrc, /this\.start\(mapPath, "synthesizeSelection"/);
 });
@@ -1160,7 +1160,7 @@ test('05 (L33): a thrown startup of an integrate-children run restores the statu
 });
 
 test('05 (L34): the selection error sink is a closure of each call, not a view field', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const src = ['view.ts', 'selection-synthesis.ts'].map(f => fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map', f), 'utf8')).join('\n');
   assert.doesNotMatch(src, /synthesisErrorSink/); assert.match(src, /errorSink/);
 });
 

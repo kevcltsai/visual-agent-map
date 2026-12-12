@@ -106,7 +106,7 @@ test('renderNode and refreshCard: managed cards skip the summary, the add-summar
   // The roll-up of a final question checks the lock before each card it integrates (chatRollupCard; same guard): 26 + 1.
   // Stored research plan: the lock check before a plan block is written to a card's note (planBlockPorts, one more call site, on top of the roll-up's): 27 + 1.
   // 全部校對 (tree proof): the knowledge cards it will write are counted before the run, and a locked one is skipped (blockedCards; same guard, no new AI entry): 28 + 1.
-  assert.equal(`${view}\n${fs.readFileSync(path.join(root, 'experiences/visual-map/run-availability.ts'), 'utf8')}`.split('\n').filter(line => line.includes('aiLockReason(')).length, 29);
+  assert.equal(`${view}\n${fs.readFileSync(path.join(root, 'experiences/visual-map/run-availability.ts'), 'utf8')}\n${fs.readFileSync(path.join(root, 'experiences/visual-map/selection-synthesis.ts'), 'utf8')}`.split('\n').filter(line => line.includes('aiLockReason(')).length, 29);
   // requirement change D-2026-12-02: the "Re-run with Standard" card action (one aiLockReason call site) was removed with the web/no-web choice: 23 - 1.
   const runtime = fs.readFileSync(path.join(root, 'experiences/visual-map/living-node-markdown.ts'), 'utf8');
   assert.match(runtime, /!readAiCard\(fm\)\s*\|\|\s*readAiLocked\(fm\)/);

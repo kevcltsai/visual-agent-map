@@ -395,7 +395,7 @@ test('output languages: no existing prompt snapshot changed (the new languages a
 });
 
 test('output languages: the single-card task line and the selection AI use the resolved output language and the selected text (D-2026-10-94)', () => {
-  const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const view = ['view.ts', 'selection-synthesis.ts'].map(f => fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map', f), 'utf8')).join('\n');
   // Single card (B2): the dialog's language, else the map's, never the interface language (the batch path reads the same way).
   assert.equal(view.includes('rerunStandard'), false, 'the re-run with Standard path (the single-card research task line) is gone');
   assert.equal(view.includes('researchTopicTask(this.plugin.settings.language'), false);

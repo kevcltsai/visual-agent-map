@@ -1404,14 +1404,14 @@ test('focus and click: an annotated image becomes the chat picture; an ordinary 
   const h = await harness([annotated({ note: 'n' })]);
   h.view.render();
   h.imageEl().fire('focus');
-  assert.equal(h.view.chatImageId, 'img1');
+  assert.equal(h.view.chatPicture.chatImageId, 'img1');
   const g = await harness([image()]);
   g.view.render();
   g.imageEl().fire('focus'); g.imageEl().click();
-  assert.equal(g.view.chatImageId, null, 'a plain image is not sent, so it is not the chat picture');
-  assert.equal(g.view.chatImage(), null);
-  g.view.chatImageId = 'other'; g.imageEl().fire('focus');
-  assert.equal(g.view.chatImageId, null, 'focusing an ordinary image takes the earlier choice off');
+  assert.equal(g.view.chatPicture.chatImageId, null, 'a plain image is not sent, so it is not the chat picture');
+  assert.equal(g.view.chatPicture.chatImage(), null);
+  g.view.chatPicture.chatImageId = 'other'; g.imageEl().fire('focus');
+  assert.equal(g.view.chatPicture.chatImageId, null, 'focusing an ordinary image takes the earlier choice off');
 });
 
 // V3.3 G04 / P5.3: "Image exploration" is the image right-click's first row, drawn from the card action list (image-explore).
@@ -1425,8 +1425,8 @@ test('image exploration (annotated): the menu row makes the image the chat pictu
   assert.equal(row.disabled, false);
   row.fn();
   await h.settle();
-  assert.equal(h.view.chatImageId, 'img1');
-  assert.deepEqual(plain(h.view.chatImage()), { id: 'img1', kind: 'annotated', note: 'n', name: 'a.png' });
+  assert.equal(h.view.chatPicture.chatImageId, 'img1');
+  assert.deepEqual(plain(h.view.chatPicture.chatImage()), { id: 'img1', kind: 'annotated', note: 'n', name: 'a.png' });
   assert.equal(h.modals.length, 0);
   assert.equal(h.fileText(), before);
   assert.equal(h.view.history.past.length, entries);
@@ -1440,14 +1440,14 @@ test('image exploration (plain): it asks first; Convert and explore converts in 
   const modal = h.modals.at(-1);
   assert.equal(modal.titleEl.text, 'Convert to an annotated image and let the AI see it?');
   assert.deepEqual(dom.buttons(modal.modalEl), ['Cancel', 'Convert and explore']);
-  assert.equal(h.view.chatImageId, null, 'nothing goes to the chat before the user agrees');
+  assert.equal(h.view.chatPicture.chatImageId, null, 'nothing goes to the chat before the user agrees');
   find(modal.modalEl, i => i.tag === 'input').value = 'Cow scan';
   dom.button(modal.modalEl, 'Convert and explore').click();
   await h.settle();
   assert.deepEqual(await h.onDisk(), [annotated({ note: 'Cow scan' })]);
   assert.equal(h.view.history.past.length, entries + 1);
-  assert.equal(h.view.chatImageId, 'img1');
-  assert.equal(h.view.chatImage().kind, 'annotated');
+  assert.equal(h.view.chatPicture.chatImageId, 'img1');
+  assert.equal(h.view.chatPicture.chatImage().kind, 'annotated');
 });
 
 test('counter-example (cancel): Cancel or closing the image exploration dialog writes nothing and gives the chat no picture', async () => {
@@ -1462,7 +1462,7 @@ test('counter-example (cancel): Cancel or closing the image exploration dialog w
   await h.settle();
   assert.equal(h.fileText(), before);
   assert.equal(h.view.history.past.length, entries);
-  assert.equal(h.view.chatImageId, null);
+  assert.equal(h.view.chatPicture.chatImageId, null);
 });
 
 test('counter-example (stale menu): a row clicked after the map turned read-only, selection mode or a presentation does nothing', async () => {
@@ -1478,7 +1478,7 @@ test('counter-example (stale menu): a row clicked after the map turned read-only
       row.fn();
       await h.settle();
       assert.equal(h.modals.length, 0, mode);
-      assert.equal(h.view.chatImageId, null, mode);
+      assert.equal(h.view.chatPicture.chatImageId, null, mode);
       assert.equal(h.fileText(), before, mode);
     }
 });
@@ -1509,7 +1509,7 @@ for (const [mode, reason] of [['loading', 'Notes are still loading'], ['selectio
       menu.items.find(row => h.titleOf(row) === 'Open original file')?.fn();
       await h.settle();
       assert.equal(h.modals.length, 0, mode);
-      assert.equal(h.view.chatImageId, null, mode);
+      assert.equal(h.view.chatPicture.chatImageId, null, mode);
       assert.equal(h.view.placing ?? null, null, mode);
       assert.equal(h.fileText(), before, mode);
       assert.equal(h.view.history.past.length, entries, mode);

@@ -113,6 +113,7 @@ import { runPromptImprove, type PromptImproveResult } from "../../core/prompt-im
 import { estimateCondenseCalls } from "../../core/source-gateway";
 import { MapSearchControl } from "./map-search-control";
 import { MapClipboard } from "./map-clipboard";
+import { AnalysisTreeBuild } from "./analysis-tree-build";
 import { collapsedAncestors } from "./map-search";
 import {
   classifyPresentationKey,
@@ -291,7 +292,7 @@ import { externalScrubRoots, loadExternalSources, scrubExternalPaths, type Exter
 import { cardFailure, plainFailure, rawErrorText } from "../../ai/plain-error";
 import { classifyProviderError, otherProviderModel, providerOfFailure } from "../../ai/provider-error";
 import { UsageControl } from "./usage-panel";
-import { FALLBACK_MODEL, resolveTaskModel, type ModelChoice } from "../../ai/model-resolution";
+import { FALLBACK_MODEL, type ModelChoice } from "../../ai/model-resolution";
 import type { OutlineMove } from "../../ui/outline-view";
 import { NameModal } from "../../ui/modals/name-modal";
 import {
@@ -706,32 +707,6 @@ import {
   type OutlinePlacement
 } from "./outline-import-modal";
 import { exportMapWithNotice } from "./outline-exchange-io";
-import {
-  AnalysisDraftModal,
-  type AnalysisBuildHost,
-  type AnalysisBuildInput,
-  type AnalysisBuildMemo,
-  type AnalysisScopeChoice
-} from "./analysis-draft-modal";
-import {
-  buildScopeSnapshot,
-  defaultScope,
-  recheckReadSet,
-  ScopeError,
-  ScopeOverBudgetError,
-  type ReadSetCheck,
-  type ScopeReader,
-  type ScopeSnapshot
-} from "../../core/analysis-scope";
-import { approvalCurrent, compileDraft, type Draft, type DraftApproval } from "../../core/analysis-draft";
-import {
-  CommitCancelledError,
-  CommitRejectedError,
-  CommitStaleError,
-  commitAnalysisTree
-} from "../../core/analysis-commit";
-import { addAnalysisTree, analysisTreeNode } from "../../core/analysis-commit-here";
-import { AnalysisDraftError } from "../../core/analysis-draft-service";
 import { MultiResearchModal } from "./multi-research-modal";
 import {
   hasAiCard,
@@ -4812,167 +4787,28 @@ export class VisualAgentMapView extends ItemView {
   private stylePicker(): StylePicker | undefined {
     return stylePickerFor(this.app, this.plugin);
   }
-  /** Scope budget of a Build: nodes and characters of titles plus saved summaries. Over it the user narrows the scope; nothing is cut. */
-  static readonly ANALYSIS_SCOPE_BUDGET = { maxNodes: 100, maxChars: 40_000 };
-  /**
-   * Build Analysis Tree (map level): opens the Build window on the selected topic's subtree, else the map's only root; with several
-   * roots and no selection the window asks the user to choose. Nothing is written until a later review creates the map.
-   */
+  private analysisTreeState?: AnalysisTreeBuild;
+  private get analysisTree(): AnalysisTreeBuild {
+    return (this.analysisTreeState ??= new AnalysisTreeBuild({
+      app: () => this.app,
+      plugin: () => this.plugin,
+      map: () => this.map,
+      path: () => this.path,
+      notes: () => this.notes,
+      selection: () => this.selection,
+      captureSession: () => this.captureBackgroundSession(),
+      usageMapField: () => this.usageMapField(),
+      writeNewBranches: (before, create, placeTree) =>
+        this.writeNewBranches(before, null, copies => create(copies), undefined, placeTree),
+      contentLanguage: (map, goal) => outputLanguageForMap(map, this.plugin.settings.language, goal),
+      cardHeightOf: () => this.cardHeightOf,
+      openInNewTab: async path => (await this.plugin.openMapInNewTab(path))?.path === path,
+      render: () => this.render(),
+      focusNode: node => this.focusNode(node, false)
+    }));
+  }
   openAnalysisBuild(): void {
-    const map = this.map;
-    if (!map) {
-      new Notice(t("ui.analysis_build_no_topics"));
-      return;
-    }
-    // An empty map still opens the window: only the goal-only mode is available there.
-    const picked = map.nodes.length ? defaultScope(map, this.selection.state.selected) : { kind: "choose" as const };
-    new AnalysisDraftModal(this.app, this.analysisBuildHost(picked.kind === "choose" ? null : picked.rootId)).open();
-  }
-  /** The Build window's inputs when it was closed without creating (this view's memory only; created or reloaded: empty). */
-  private analysisBuildMemo: AnalysisBuildMemo | null = null;
-  /**
-   * "This map, a new tree" needs a map that is managed, ordinary and in a direction that lets one tree go down on its own: not an
-   * AIM or argument map, and not radial, timeline or fishbone (they take no branch arrangement).
-   */
-  private analysisHereAvailable(): boolean {
-    const map = this.map;
-    if (!map || !isManagedMapPath(this.plugin.settings, this.path)) return false;
-    if (map.aim || map.argumentMap !== undefined) return false;
-    return allowsBranchLayout(layoutOf(map).direction);
-  }
-  private analysisBuildHost(initialRootId: string | null): AnalysisBuildHost {
-    const session = this.captureBackgroundSession();
-    const titleOf = (id: string, path: string): string => this.notes.get(id)?.title || path;
-    const countBelow = (rootId: string): number => subtreeIds(this.map?.nodes ?? [], [rootId]).size;
-    // The snapshot of the latest build: the create step rechecks the source against it (spec section 6.1).
-    let snapshot: ScopeSnapshot | null = null;
-    let sourceMapPath: string | null = null;
-    const readerFor = (map: MapDocument): ScopeReader => ({
-      readNote: async path => {
-        const note = await this.plugin.repo.readNote(path, map);
-        return { title: note.title, summary: note.summary, ...(isAiCard(note) ? { aiCard: true as const } : {}) };
-      }
-    });
-    const getMemo = (): AnalysisBuildMemo | null => this.analysisBuildMemo;
-    const recheck = async (): Promise<ReadSetCheck> => {
-      // Goal-only build: there is no source scope to recheck.
-      if (!snapshot)
-        return { ok: true, scopeInvalid: false, changed: [], missing: [], added: [], permissionChanged: [] };
-      const map = this.map;
-      if (!map || !session() || this.path !== sourceMapPath)
-        return { ok: false, scopeInvalid: true, changed: [], missing: [], added: [], permissionChanged: [] };
-      return recheckReadSet(readerFor(map), map, snapshot);
-    };
-    return {
-      initialRootId,
-      hereAvailable: () => this.analysisHereAvailable(),
-      get remembered() {
-        return getMemo();
-      },
-      remember: next => {
-        this.analysisBuildMemo = next;
-      },
-      review: {
-        unavailable: () => (this.plugin.kfOperations ? null : t("ui.analysis_review_unavailable")),
-        create: async (request, isCancelled) => {
-          if (request.placement === "here")
-            return this.writeAnalysisTreeHere(request, { isCancelled, recheck, session });
-          const store = this.plugin.kfOperations;
-          if (!store) throw new Error(t("ui.analysis_review_unavailable"));
-          const { model } = resolveTaskModel({
-            runOnce: null,
-            override: null,
-            current: this.plugin.currentModelChoice()
-          });
-          const result = await commitAnalysisTree(
-            { ...request, model, modelSource: "workspace" },
-            {
-              repo: this.plugin.repo,
-              store,
-              recheck,
-              isCancelled
-            }
-          );
-          // The commit wrote notes and Map.md directly; derive their Reference Links. Never after a partial write (that throws above).
-          await this.plugin.mutate(() => this.plugin.rebuildDerivedData()).catch(() => undefined);
-          return result;
-        },
-        open: async (path, focusNodeId) => {
-          if (focusNodeId && path === this.path) return this.focusAnalysisRoot(focusNodeId);
-          const view = await this.plugin.openMapInNewTab(path);
-          if (!view || view.path !== path) throw new Error(t("ui.analysis_review_open_failed"));
-        },
-        notify: message => void new Notice(message)
-      },
-      choices: () => {
-        const nodes = this.map?.nodes ?? [];
-        const children = new Map<string | null, typeof nodes>();
-        for (const node of nodes) children.set(node.parentId, [...(children.get(node.parentId) ?? []), node]);
-        const out: AnalysisScopeChoice[] = [];
-        const seen = new Set<string>();
-        const walk = (parent: string | null, depth: number): void => {
-          for (const node of children.get(parent) ?? []) {
-            if (seen.has(node.id)) continue;
-            seen.add(node.id);
-            out.push({ id: node.id, title: titleOf(node.id, node.path), depth });
-            walk(node.id, depth + 1);
-          }
-        };
-        walk(null, 0);
-        return out;
-      },
-      describe: rootId => {
-        const node = this.map?.nodes.find(item => item.id === rootId);
-        return node ? { title: titleOf(node.id, node.path), nodes: countBelow(rootId) } : null;
-      },
-      generate: async (input: AnalysisBuildInput, signal) => {
-        const map = this.map;
-        if (!session() || !map || signal.aborted) throw new Error(t("ui.analysis_build_not_started"));
-        const settings = this.plugin.settings;
-        const { model, reasoning } = resolveTaskModel({
-          runOnce: null,
-          override: null,
-          current: this.plugin.currentModelChoice()
-        });
-        let result: Awaited<ReturnType<AnalysisBuildHost["generate"]>> = null;
-        try {
-          const ran = await this.plugin.confirmAiUsage(model, async () => {
-            if (!session() || signal.aborted) return;
-            let scope: ScopeSnapshot | undefined;
-            if (input.rootId !== null) {
-              scope = await buildScopeSnapshot(
-                readerFor(map),
-                map,
-                input.rootId,
-                VisualAgentMapView.ANALYSIS_SCOPE_BUDGET
-              );
-              if (!session() || signal.aborted) return;
-            }
-            snapshot = scope ?? null;
-            sourceMapPath = scope ? this.path : null;
-            result = await this.plugin.analysisDraft.generate(
-              {
-                goal: input.goal,
-                ...(input.framework.length ? { userFramework: input.framework } : {}),
-                ...(scope ? { scope } : {}),
-                language: settings.language,
-                contentLanguage: outputLanguageForMap(map, settings.language, input.goal),
-                model,
-                reasoning,
-                ...this.usageMapField()
-              },
-              signal
-            );
-          });
-          return ran ? result : null;
-        } catch (error) {
-          if (error instanceof AnalysisDraftError) throw error;
-          if (error instanceof ScopeOverBudgetError) throw new Error(t("error.analysis_draft_over_budget"));
-          if (error instanceof ScopeError) throw new Error(t("ui.analysis_build_scope_gone"));
-          throw new Error(plainFailure(t("error.plain_analysis_context"), error));
-        }
-      }
-    };
+    this.analysisTree.open();
   }
   /** Adds an outline to the open map: under the selected topic, else as a new tree. A new map starts from + New mind map. */
   openOutlineImport(prefill?: OutlineDraftPrefill, summaries?: ReadonlyMap<string, string[]>): void {
@@ -13090,72 +12926,6 @@ export class VisualAgentMapView extends ItemView {
   }
   private async copySelected(target: MapNode): Promise<void> {
     await this.copyBranches(this.selectedRoots(), target, {});
-  }
-  /**
-   * Build Analysis Tree, "this map, a new tree": writes the approved outline as a new top-level tree of the open map, to the right of
-   * every existing card, in one transaction and one history step (Cmd+Z removes the whole tree). Nothing is written when the window
-   * closed, the source changed or the map is not the one the window was opened on; a failure midway parks the notes in Unassigned
-   * and leaves the map as it was. No map sources are written (the material is this map's own cards; sources are not undoable).
-   */
-  private async writeAnalysisTreeHere(
-    request: { draft: Draft; approval: DraftApproval },
-    ports: { isCancelled(): boolean; recheck(): Promise<ReadSetCheck>; session(): boolean }
-  ): Promise<{ mapPath: string; focusNodeId: string }> {
-    if (!approvalCurrent(request.draft, request.approval)) throw new CommitRejectedError("stale_approval");
-    let outcome: { rootId: string } | { error: unknown } | undefined;
-    // Failures are returned to the window (plain words in its banner), not announced a second time by the write queue.
-    await this.plugin.mutate(async () => {
-      try {
-        const map = this.map;
-        if (!map || !ports.session() || !this.analysisHereAvailable())
-          throw new Error(t("ui.analysis_placement_here_off"));
-        const { model } = resolveTaskModel({
-          runOnce: null,
-          override: null,
-          current: this.plugin.currentModelChoice()
-        });
-        const before = clone(map);
-        const tops = await this.writeNewBranches(
-          before,
-          null,
-          async copies => {
-            const check = await ports.recheck();
-            if (!check.ok) throw new CommitStaleError(check);
-            if (ports.isCancelled()) throw new CommitCancelledError();
-            const compiled = compileDraft(request.draft, () => crypto.randomUUID());
-            for (const item of compiled) {
-              const note = await this.plugin.repo.createNote(item.title, model, before, this.path, "workspace", {
-                nodeId: item.id
-              });
-              copies.push(analysisTreeNode(item, note));
-            }
-          },
-          undefined,
-          (nodes, copies, current) =>
-            addAnalysisTree(
-              nodes.filter(node => !copies.some(copy => copy.id === node.id)),
-              copies,
-              this.cardHeightOf,
-              layoutOf(current)
-            )
-        );
-        const root = tops[0];
-        if (!root) throw new Error(t("ui.analysis_review_cancelled"));
-        outcome = { rootId: root.id };
-      } catch (error) {
-        outcome = { error };
-      }
-    });
-    if (!outcome || "error" in outcome) throw outcome ? outcome.error : new Error(t("ui.analysis_review_cancelled"));
-    return { mapPath: this.path, focusNodeId: outcome.rootId };
-  }
-  /** After "this map, a new tree": the new root card is chosen, in view and holds the keyboard focus. */
-  private focusAnalysisRoot(id: string): void {
-    const node = this.map?.nodes.find(item => item.id === id);
-    if (!node) return;
-    this.selection.setSelected(id);
-    this.render();
-    this.focusNode(node, false);
   }
   /**
    * Duplicates the branches under `roots` below `target` (null = as new top-level trees), as one transaction. Copy to…

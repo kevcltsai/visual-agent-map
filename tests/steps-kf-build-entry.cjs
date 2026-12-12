@@ -232,7 +232,8 @@ function fakeView(over = {}) {
     },
     ...over
   };
-  return { view, calls, host: (id = 'r') => VisualAgentMapView.prototype.analysisBuildHost.call(view, id) };
+  const tree = () => Reflect.get(VisualAgentMapView.prototype, 'analysisTree', view);
+  return { view, calls, tree, host: (id = 'r') => tree().buildHost(id) };
 }
 const live = () => new AbortController().signal;
 
@@ -252,9 +253,9 @@ test('openAnalysisBuild: selection beats root; one root is the default; several 
   const picks = [];
   const run = (map, selected) => {
     picks.length = 0;
-    const { view } = fakeView({ map, selection: { state: { selected } }, app: {} });
-    view.analysisBuildHost = id => { picks.push(id); return { initialRootId: id, choices: () => [], describe: () => null }; };
-    VisualAgentMapView.prototype.openAnalysisBuild.call(view);
+    const { tree } = fakeView({ map, selection: { state: { selected } }, app: {} });
+    tree().buildHost = id => { picks.push(id); return { initialRootId: id, choices: () => [], describe: () => null }; };
+    tree().open();
     return picks[0];
   };
   assert.equal(run(MAP, 'b'), 'b');

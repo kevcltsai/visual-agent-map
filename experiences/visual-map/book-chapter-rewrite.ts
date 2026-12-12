@@ -15,7 +15,10 @@ export type BookRewriteFocus = "pages-go" | "rerun-go" | "rerun-opener";
 
 export interface BookChapterRewriteHost {
   app: App;
-  plugin: VisualAgentMapPlugin;
+  plugin: Pick<
+    VisualAgentMapPlugin,
+    "repo" | "getBookPipelineProgress" | "stopBookPipeline" | "rewriteBookChapterPages"
+  >;
   session: MapSession;
   review: BookChapterReview;
   closed(): boolean;

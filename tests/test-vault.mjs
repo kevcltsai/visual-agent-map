@@ -567,8 +567,10 @@ test('owner install guard: only running work in the open Obsidian refuses; a wai
     assert.ok(runningWorkExpression.includes(`p.${name}`));
     assert.match(source('main.ts'), new RegExp(`^  (private |readonly |get )*${name}\\b`, 'm'), name);
   }
-  for (const [file, name] of [['book-pipeline-run', 'drives'], ['book-pipeline-run', 'notesJobs'], ['book-pipeline-notes-apply', 'jobs'], ['book-pipeline-refind-slot', 'jobs'], ['argument-run', 'drives'], ['living-node-coordinator', 'runs'], ['living-node-coordinator', 'background'], ['research-all', 'runs'], ['../markdown-context/annotations/controller', 'runs']])
+  for (const [file, name] of [['book-pipeline-run', 'drives'], ['book-note-jobs', 'notesJobs'], ['book-pipeline-notes-apply', 'jobs'], ['book-pipeline-refind-slot', 'jobs'], ['argument-run', 'drives'], ['living-node-coordinator', 'runs'], ['living-node-coordinator', 'background'], ['research-all', 'runs'], ['../markdown-context/annotations/controller', 'runs']])
     assert.match(source(`experiences/visual-map/${file}.ts`), new RegExp(`private readonly ${name} = new (Map|Set)`), `${file}.${name}`);
+  // The probe reads the notes jobs through the run.
+  assert.match(source('experiences/visual-map/book-pipeline-run.ts'), /^  get notesJobs\(\)/m);
   for (const name of ['chatChainRunner', 'mapChatConversation', 'researchAllRuns']) assert.match(source('experiences/visual-map/view.ts'), new RegExp(`private readonly ${name} = new `), name);
 });
 

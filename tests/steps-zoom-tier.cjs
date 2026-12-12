@@ -50,7 +50,7 @@ function makeView(zoom = 1) {
   const toggles = [];
   const classes = new Set();
   const calls = { render: 0, arrange: 0, edges: 0, mutate: 0 };
-  Object.assign(view, { settleLater: new Set(), heightsKnown: new Map(), map: { nodes: [{ id: 'a', path: 'a.md', parentId: null, x: 0, y: 0 }], viewport: { x: 40, y: 40, zoom } }, zoomLabel: { setText(text) { this.text = text; }, setAttr(k, v) { this[k] = v; } }, selection: { state: { selected: null } }, plugin: { mutate: async () => { calls.mutate++; } }, render() { calls.render++; }, paint() { calls.render++; }, drawEdges() { calls.edges++; }, saveViewport() {}, topicChatOpen: null });
+  Object.assign(view, { settleLater: new Set(), heightsKnown: new Map(), map: { nodes: [{ id: 'a', path: 'a.md', parentId: null, x: 0, y: 0 }], viewport: { x: 40, y: 40, zoom } }, zoomLabel: { setText(text) { this.text = text; }, setAttr(k, v) { this[k] = v; } }, selection: { state: { selected: null } }, plugin: { mutate: async () => { calls.mutate++; } }, render() { calls.render++; }, paint() { calls.render++; }, drawEdges() { calls.edges++; }, saveViewport() {}, topicChatRequestState: { topicChatOpen: null } });
   Object.assign(view.mapCanvas ??= {}, { viewportEl: {
       clientWidth: 1000, clientHeight: 600,
       toggleClass(name, on) { toggles.push([name, on]); on ? classes.add(name) : classes.delete(name); }

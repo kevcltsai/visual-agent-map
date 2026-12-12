@@ -321,7 +321,7 @@ async function chatRig() {
   r.instance.plugin.settings.mapChatRecords = true;
   r.instance.plugin.topicRuns = { isBusy: () => false, hasTask: () => false };
   const action = { kind: 'run_map_action', action: 'research_standard', nodeIds: ['n1', 'n2', 'n3', 'n6'], direction: 'picture book' };
-  const run = async () => { r.chat.messages.length = 0; r.chat.messages.push(); return r.instance.runChatSelection(action); };
+  const run = async () => { r.chat.messages.length = 0; r.chat.messages.push(); return r.instance.chatActions.runChatSelection(action); };
   return { ...r, writes, run };
 }
 test('chat research: the batch hangs on the answer with the cards that will run, and the record gets the batch lines', async () => {
@@ -375,7 +375,7 @@ test('chat research: images the user asked for start the batch with imagesRequir
   instance.plugin.settings.cliModel = 'claude:opus';
   const action = { kind: 'run_map_action', action: 'research_standard', nodeIds: ['n1', 'n2'], direction: 'with pictures', images: true };
   chat.messages.length = 0;
-  await instance.runChatSelection(action);
+  await instance.chatActions.runChatSelection(action);
   assert.equal(starts[0].request.imageSearch, true);
   assert.equal(starts[0].request.imagesRequired, true, 'asked for images: VISUAL_ON, not "auto"');
   assert.equal(starts[0].request.batchModel, 'claude:opus', 'the batch is fixed to the model the chat menu shows when it starts');

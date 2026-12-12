@@ -1148,7 +1148,7 @@ integrationTest('map chat: F4 - a chat-started expand asks the confirmation of t
   const readNote = h.repo.readNote.bind(h.repo); h.repo.readNote = async (...args) => ({ ...(await readNote(...args)), model: 'claude:opus', modelOverride: true }); // a card with its own model
   const models = []; let proposed = 0;
   h.plugin.confirmAiUsage = async (model, run) => { models.push(model); h.control.calls.push('confirm'); if (h.control.decline) return false; await run(); return true; };
-  h.view.chatExpand = async () => { proposed++; };
+  h.view.chatExpander.chatExpand = async () => { proposed++; };
   const act = [{ kind: 'run_map_action', action: 'expand', nodeIds: [h.ids.a], title: '', goal: '', direction: '' }];
   h.control.decline = true;
   const declined = await apply(h, act); eq(declined.map(l => l.status), ['done']);
@@ -6201,7 +6201,7 @@ integrationTest('MS-03: when every notice is accepted a two-model research asks 
 
 integrationTest('MS-03: the expand notice and the picture search use the card\'s model; Claude when it has none', async () => {
   const h = await harness(); await h.view.hydrate();
-  h.view.chatExpand = async () => {};
+  h.view.chatExpander.chatExpand = async () => {};
   await apply(h, [ms03Act('expand', [h.ids.a])]); for (let i = 0; i < 10; i++) await tick();
   eq(h.control.models, ['claude:sonnet']);
   await ms03Override(h, 'b', 'gpt-x'); h.control.models.length = 0;
@@ -6227,19 +6227,19 @@ integrationTest('MS-03: a single-card synthesis from the chat asks its notice fo
 integrationTest('MS-03: selectionModel - the same override on every card is used (model and the cards\' common reasoning); a single override among others is not', async () => {
   const h = await harness(); await h.view.hydrate(); h.plugin.settings.cliReasoning = 'low';
   const nodes = keys => keys.map(k => h.node(k));
-  eq(await h.view.selectionModel(nodes(['a', 'b'])), { model: 'claude:sonnet', reasoning: 'low' }, 'no override: the current model');
+  eq(await h.view.cardContext.selectionModel(nodes(['a', 'b'])), { model: 'claude:sonnet', reasoning: 'low' }, 'no override: the current model');
   await ms03Override(h, 'a', 'gpt-x', 'high');
-  eq(await h.view.selectionModel(nodes(['a', 'b'])), { model: 'claude:sonnet', reasoning: 'low' }, 'counter-example: only one card overrides, so the current model');
+  eq(await h.view.cardContext.selectionModel(nodes(['a', 'b'])), { model: 'claude:sonnet', reasoning: 'low' }, 'counter-example: only one card overrides, so the current model');
   await ms03Override(h, 'b', 'gpt-x', 'high');
-  eq(await h.view.selectionModel(nodes(['a', 'b'])), { model: 'gpt-x', reasoning: 'high' }, 'every card has gpt-x and the same reasoning');
+  eq(await h.view.cardContext.selectionModel(nodes(['a', 'b'])), { model: 'gpt-x', reasoning: 'high' }, 'every card has gpt-x and the same reasoning');
   await ms03Override(h, 'b', 'gpt-y', 'high');
-  eq(await h.view.selectionModel(nodes(['a', 'b'])), { model: 'claude:sonnet', reasoning: 'low' }, 'two different overrides: the current model');
+  eq(await h.view.cardContext.selectionModel(nodes(['a', 'b'])), { model: 'claude:sonnet', reasoning: 'low' }, 'two different overrides: the current model');
 });
 
 integrationTest('MS-03 counter-example: the same override with different reasoning keeps the override model and uses the current reasoning', async () => {
   const h = await harness(); await h.view.hydrate(); h.plugin.settings.cliReasoning = 'low';
   await ms03Override(h, 'a', 'gpt-x', 'high'); await ms03Override(h, 'b', 'gpt-x', 'medium');
-  eq(await h.view.selectionModel([h.node('a'), h.node('b')]), { model: 'gpt-x', reasoning: 'low' });
+  eq(await h.view.cardContext.selectionModel([h.node('a'), h.node('b')]), { model: 'gpt-x', reasoning: 'low' });
 });
 
 integrationTest('MS-03: the selection integration run (directions step) sends the resolved model, stores it on the task, and the retry asks its notice for the same one', async () => {
@@ -8534,7 +8534,7 @@ integrationTest('P3 A4: Stop during a round and Stop while waiting both end the 
   w.view.stopMapChat(); await chainEnded(wspy); eq(wspy.reasons(), ['stopped']); assert.equal(runs[0].signal.aborted, true, 'the research that was not started yet is told to stop'); eq(stops, [`multi-research:${MAP}`]);
   settleRun(runs[0]); await tick(); await tick(); assert.equal(w.control.requests.length, 1); eq(wspy.reasons(), ['stopped'], 'the late outcome changes nothing');
   const x = await harness(); await x.view.hydrate(); const xchat = x.open(); const xspy = chainSpy(xchat); let expandSignal = null;
-  x.view.chatExpand = (parent, _d, signal) => { expandSignal = signal; return new Promise(resolve => signal.addEventListener('abort', () => resolve({ status: 'stopped' }), { once: true })); };
+  x.view.chatExpander.chatExpand = (parent, _d, signal) => { expandSignal = signal; return new Promise(resolve => signal.addEventListener('abort', () => resolve({ status: 'stopped' }), { once: true })); };
   chainReplies(x, say('Expanding.', [{ kind: 'run_map_action', action: 'expand', nodeIds: [x.ids.a], title: '', goal: '', direction: '', mode: '', images: false }], 'More'));
   x.type('expand'); await x.view.sendMapChat(); await until(() => expandSignal); x.view.stopMapChat(); await chainEnded(xspy); eq(xspy.reasons(), ['stopped']); assert.equal(expandSignal.aborted, true, 'Stop reaches the expansion the chain started');
 });
@@ -8666,19 +8666,19 @@ integrationTest('P3 expand: a chat expansion that fails (including note_too_long
   const h = await harness(); await h.view.hydrate(); const chat = h.open(); const spy = chainSpy(chat);
   await h.repo.updateNote(h.node('a').path, { detail: 'The note of Body.' }); await h.view.hydrate();
   const expandAct = key => ({ kind: 'run_map_action', action: 'expand', nodeIds: [h.ids[key]], title: '', goal: '', direction: '', mode: '', images: false });
-  h.view.chatExpand = async () => ({ status: 'failed', reason: 'The topic and preset are too long to send; shorten them.' });
+  h.view.chatExpander.chatExpand = async () => ({ status: 'failed', reason: 'The topic and preset are too long to send; shorten them.' });
   chainReplies(h, say('Expanding.', [expandAct('a')], 'Then the rest'));
   h.type('expand body'); await h.view.sendMapChat(); await chainEnded(spy); eq(spy.reasons(), ['no_progress']);
   const lines = chat.transcript().at(-1).lines.filter(l => l.text !== NOT_UNDOABLE); eq(lines.map(l => l.status), ['failed']); assert.match(lines[0].text, /Failed: .*Body.*too long/); // R3: with no expansion left the failure takes the place of the start line (P6 F1), so there is no basis either
   assert.equal(lines[0].basis, undefined);
   const ok = await harness(); await ok.view.hydrate(); const ochat = ok.open(); const ospy = chainSpy(ochat);
-  ok.view.chatExpand = async () => ({ status: 'succeeded' }); chainReplies(ok, say('Expanding.', [{ kind: 'run_map_action', action: 'expand', nodeIds: [ok.ids.c], title: '', goal: '', direction: '', mode: '', images: false }], 'Then more'), say('Done.', [], ''));
+  ok.view.chatExpander.chatExpand = async () => ({ status: 'succeeded' }); chainReplies(ok, say('Expanding.', [{ kind: 'run_map_action', action: 'expand', nodeIds: [ok.ids.c], title: '', goal: '', direction: '', mode: '', images: false }], 'Then more'), say('Done.', [], ''));
   ok.type('expand rem'); await ok.view.sendMapChat(); await until(() => ok.control.requests.length === 2 && ok.view.chatChain === null); eq(ospy.rounds(), [2]); eq(ochat.transcript()[1].lines[0].basis, { kind: 'outline_only', alsoRead: [], existingChildren: 0 });
   const t = await harness(); await t.view.hydrate(); t.open(); const { OutlineGenerateError } = load('core/steps/outline-generate/step.ts', { obsidian }); await t.repo.updateNote(t.node('a').path, { detail: 'x' });
-  t.view.quickOutline = () => ({ generate: async () => { throw new OutlineGenerateError('note_too_long', 'too long to send'); }, create: async () => { throw new Error('not reached'); } });
-  const result = await t.view.chatExpand(t.node('a'), ''); eq(result, { status: 'failed', reason: 'too long to send' });
-  t.view.quickOutline = () => ({ generate: async (_r, signal) => { await new Promise(resolve => signal.addEventListener('abort', resolve, { once: true })); return []; }, create: async () => {} });
-  const stopper = new AbortController(); const running = t.view.chatExpand(t.node('a'), '', stopper.signal); await tick(); t.plugin.activeTasks.get(t.node('a').path).abort(); eq(await running, { status: 'stopped' });
+  t.view.outlineAi.quickOutline = () => ({ generate: async () => { throw new OutlineGenerateError('note_too_long', 'too long to send'); }, create: async () => { throw new Error('not reached'); } });
+  const result = await t.view.chatExpander.chatExpand(t.node('a'), ''); eq(result, { status: 'failed', reason: 'too long to send' });
+  t.view.outlineAi.quickOutline = () => ({ generate: async (_r, signal) => { await new Promise(resolve => signal.addEventListener('abort', resolve, { once: true })); return []; }, create: async () => {} });
+  const stopper = new AbortController(); const running = t.view.chatExpander.chatExpand(t.node('a'), '', stopper.signal); await tick(); t.plugin.activeTasks.get(t.node('a').path).abort(); eq(await running, { status: 'stopped' });
 });
 integrationTest('P3 records: an automatic round is written with auto and its round, lines keep their basis, an unfinished chain writes its end as an event, and reopening restores only finished turns and no chain', async () => {
   const h = await harness({ records: true }); await h.view.hydrate(); const { chat, runs } = await researchChain(h, { remaining: 'Add the subtopics' });
@@ -9159,7 +9159,7 @@ integrationTest('R3 M2: retrying an old failed automatic round while another cha
 integrationTest('R3 M3: an expansion that fails after the reply is saved in the record too: restoring the conversation shows the same lines as the screen', async () => {
   const h = await harness({ records: true }); await h.view.hydrate(); const chat = h.open();
   await h.repo.updateNote(h.node('a').path, { detail: 'The note of Body.' }); await h.view.hydrate();
-  h.view.chatExpand = async parent => parent.id === h.ids.a ? { status: 'failed', reason: 'The topic and preset are too long to send; shorten them.' } : { status: 'succeeded' };
+  h.view.chatExpander.chatExpand = async parent => parent.id === h.ids.a ? { status: 'failed', reason: 'The topic and preset are too long to send; shorten them.' } : { status: 'succeeded' };
   const expandAct = key => ({ kind: 'run_map_action', action: 'expand', nodeIds: [h.ids[key]], title: '', goal: '', direction: '', mode: '', images: false });
   chainReplies(h, say('Expanding.', [expandAct('a')], ''));
   h.type('expand body'); await h.view.sendMapChat(); await until(() => chat.transcript().at(-1).lines.some(l => l.status === 'failed')); await recordIdle(h);
@@ -9216,7 +9216,7 @@ integrationTest('R4 B1: no successful research in the conversation: a first-roun
 integrationTest('R4 M1: the expansion fails while a later action of the reply is still starting: screen, turn_end and restore show the failure once, no lines record before turn_end', async () => {
   const h = await harness({ records: true }); await h.view.hydrate(); const chat = h.open();
   await h.repo.updateNote(h.node('a').path, { detail: 'N' }); await h.view.hydrate();
-  h.view.chatExpand = async () => ({ status: 'failed', reason: 'too long' });
+  h.view.chatExpander.chatExpand = async () => ({ status: 'failed', reason: 'too long' });
   h.view.startMultiResearch = async () => { await new Promise(r => setImmediate(r)); };
   const act = { kind: 'run_map_action', action: 'expand', nodeIds: [h.ids.a], title: '', goal: '', direction: '', mode: '', images: false };
   chainReplies(h, say('Expanding.', [addRoot('n1', 'N1'), act, researchAct({ nodeIds: [h.ids.c] })], ''));
@@ -9320,7 +9320,7 @@ integrationTest('R5: research that failed or was stopped still starts the conver
 integrationTest('R5 M-1: an expansion fails while an applied plan is still being applied: the screen, the record and the restored conversation show the same lines', async () => {
   const h = await harness({ records: true }); await h.view.hydrate(); const chat = h.open();
   await h.repo.updateNote(h.node('a').path, { detail: 'N' }); await h.view.hydrate();
-  h.view.chatExpand = async () => ({ status: 'failed', reason: 'too long' });
+  h.view.chatExpander.chatExpand = async () => ({ status: 'failed', reason: 'too long' });
   h.view.startMultiResearch = async () => { await new Promise(r => setImmediate(r)); };
   const act = { kind: 'run_map_action', action: 'expand', nodeIds: [h.ids.a], title: '', goal: '', direction: '', mode: '', images: false };
   chainReplies(h, say('Expanding.', [{ kind: 'rename_topic', nodeId: h.ids.c, title: 'X' }, ...Array.from({ length: 17 }, (_, i) => addRoot('n' + i, 'N' + i)), act, researchAct({ nodeIds: [h.ids.c] })], ''));
@@ -9470,7 +9470,7 @@ integrationTest('R7 F1: the first turn stopped with a chain_end: nothing is push
 integrationTest('R6 B-2: an expansion fails after the plan was applied: the restored lines are the screen (the result once, no old start line), and the plan card has no Apply / Cancel', async () => {
   const h = await harness({ records: true }); await h.view.hydrate(); const chat = h.open();
   await h.repo.updateNote(h.node('a').path, { detail: 'N' }); await h.view.hydrate();
-  const gate = deferred(); h.view.chatExpand = async () => { await gate.promise; return { status: 'failed', reason: 'too long' }; };
+  const gate = deferred(); h.view.chatExpander.chatExpand = async () => { await gate.promise; return { status: 'failed', reason: 'too long' }; };
   const act = { kind: 'run_map_action', action: 'expand', nodeIds: [h.ids.a], title: '', goal: '', direction: '', mode: '', images: false };
   chainReplies(h, say('Expanding.', [...Array.from({ length: 16 }, (_, i) => addRoot('n' + i, 'N' + i)), act], ''));
   h.type('expand'); await h.view.sendMapChat(); await r5Wait(); assert.ok(chat.pendingPlan(), 'plan');
@@ -10791,7 +10791,7 @@ integrationTest('P3 review M2: set_appearance on an existing card backs up its n
 });
 const expandWait = async (h, ids) => {
   const chat = h.open(); const spy = chainSpy(chat); const open = new Map();
-  h.view.chatExpand = (parent, _d, signal) => new Promise(resolve => { open.set(parent.id, resolve); signal.addEventListener('abort', () => resolve({ status: 'stopped' }), { once: true }); });
+  h.view.chatExpander.chatExpand = (parent, _d, signal) => new Promise(resolve => { open.set(parent.id, resolve); signal.addEventListener('abort', () => resolve({ status: 'stopped' }), { once: true }); });
   chainReplies(h, say('Expanding.', [{ kind: 'run_map_action', action: 'expand', nodeIds: ids, title: '', goal: '', direction: '', mode: '', images: false }], 'Then more'));
   h.type('expand'); await h.view.sendMapChat(); await until(() => open.size === ids.length); assert.equal(h.view.chatChain.state.phase, 'waiting');
   return { spy, finish: id => open.get(id)({ status: 'succeeded', titles: [] }) };

@@ -995,6 +995,7 @@ test('R2/M1 style: the anchor lines are heavier and in the accent colour; a quie
 // place_image (canvas picture): source-level checks of the view wiring, and the wording of the line and the result block.
 const fsOf = require('node:fs'), pathOf = require('node:path');
 const VIEW_SRC = fsOf.readFileSync(pathOf.join(__dirname, '..', 'experiences', 'visual-map', 'view.ts'), 'utf8');
+const IMAGE_START_SRC = fsOf.readFileSync(pathOf.join(__dirname, '..', 'experiences', 'visual-map', 'chat-images-start.ts'), 'utf8');
 const CHAT_SRC = fsOf.readFileSync(pathOf.join(__dirname, '..', 'experiences', 'visual-map', 'map-chat.ts'), 'utf8');
 /** The text of one method of the view: from its signature line to the next method at the same indent. */
 const methodOf = (src, name) => {
@@ -1007,10 +1008,10 @@ const methodOf = (src, name) => {
 test('place_image: the dispatch goes to chatPlaceCanvasImage and hands the id promise to work.canvasImage; no placeholder is left', () => {
   const dispatch = VIEW_SRC.slice(VIEW_SRC.indexOf('if (action.kind === "place_image")'));
   const branch = dispatch.slice(0, dispatch.indexOf('continue;', dispatch.indexOf('chatPlaceCanvasImage')) + 10);
-  assert.match(branch, /await this\.chatPlaceCanvasImage\(\s*action\.direction,\s*options\.work,\s*result\.message\s*\)/);
+  assert.match(branch, /await this\.chatImageStart\.chatPlaceCanvasImage\(\s*action\.direction,\s*options\.work,\s*result\.message\s*\)/);
   assert.doesNotMatch(branch, /skip_unavailable/, 'no placeholder for place_image');
-  assert.match(methodOf(VIEW_SRC, 'chatPlaceCanvasImage'), /work\.canvasImage = found\.placed/);
-  assert.match(methodOf(VIEW_SRC, 'chatPlaceCanvasImage'), /findCanvas\(/);
+  assert.match(methodOf(IMAGE_START_SRC, 'chatPlaceCanvasImage'), /work\.canvasImage = found\.placed/);
+  assert.match(methodOf(IMAGE_START_SRC, 'chatPlaceCanvasImage'), /findCanvas\(/);
   const labels = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences', 'visual-map', 'chat-action-label.ts'), 'utf8');
   assert.match(labels, /case "place_image":\s*return t\("ui\.map_chat_do_place_image_0"/);
 });
@@ -1318,7 +1319,7 @@ test('A4 port: the view looks at a picture with the user message as the request,
   h.plugin.checkImageSuitability = async (request, run) => { asked.push({ request, run }); return { fits: true }; };
   const findArgs = [];
   h.view.chatImageFinder.findCanvas = async (...args) => { findArgs.push(args); return { skipped: 'ui.map_chat_skip_unavailable' }; };
-  await h.view.chatPlaceCanvasImage('back muscles anatomy', undefined, 'show the back muscles so I can name each one');
+  await h.view.chatImageStart.chatPlaceCanvasImage('back muscles anatomy', undefined, 'show the back muscles so I can name each one');
   assert.equal(findArgs[0][5], 'show the back muscles so I can name each one', 'this search carries its own message through findCanvas');
   const signal = new AbortController().signal;
   const verdict = await h.view.chatImages.look({ query: 'back muscles anatomy', request: 'show the back muscles so I can name each one', model: 'claude:confirmed', mime: 'image/png', data: PNG.buffer.slice(0), signal });

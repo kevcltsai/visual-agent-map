@@ -590,7 +590,7 @@ test('05 merge: the map chat merge of a locked topic is skipped and writes nothi
   await h.view.setAiLock([a], true);
   h.view.canSelectTopics = () => true;
   const before = h.contents.get(MAP);
-  const outcome = await h.view.runChatSelection({ kind: 'run_map_action', action: 'merge', title: 'Merged', nodeIds: [a.id, b.id] });
+  const outcome = await h.view.chatActions.runChatSelection({ kind: 'run_map_action', action: 'merge', title: 'Merged', nodeIds: [a.id, b.id] });
   assert.equal(outcome.status, 'skipped');
   assert.match(outcome.reason, LOCKED_NOTICE);
   assert.equal(h.contents.get(MAP), before);
@@ -624,8 +624,8 @@ test('06 expand: quick explore and the chat expand refuse a locked topic before 
   await h.view.setAiLock([p], true);
   let outlineCalls = 0;
   h.host.outlineGeneration = { generate: async () => { outlineCalls++; return { nodes: [], markdown: '' }; } };
-  await assert.rejects(h.view.quickOutline(p).generate({ presetId: 'default', requirements: '', language: 'en', byContent: true }, signal()), LOCKED_NOTICE);
-  await h.view.chatExpand(p, '');
+  await assert.rejects(h.view.outlineAi.quickOutline(p).generate({ presetId: 'default', requirements: '', language: 'en', byContent: true }, signal()), LOCKED_NOTICE);
+  await h.view.chatExpander.chatExpand(p, '');
   assert.equal(outlineCalls, 0, 'provider calls: 0');
   assert.match(h.notices.join('\n'), LOCKED_NOTICE);
   assert.equal(h.host.running.has(p.path), false, 'the chat expand does not stay running');
@@ -802,7 +802,7 @@ test('07 chat: a picture is not inserted into a locked card; run_map_action on l
   assert.equal(h.raw(a), before);
   h.view.canSelectTopics = () => true;
   for (const action of ['expand', 'research_standard', 'find_images']) {
-    const outcome = await h.view.runChatSelection({ kind: 'run_map_action', action, nodeIds: [a.id], direction: '' });
+    const outcome = await h.view.chatActions.runChatSelection({ kind: 'run_map_action', action, nodeIds: [a.id], direction: '' });
     assert.equal(outcome.status, 'skipped', action);
     assert.match(outcome.reason, LOCKED_NOTICE, action);
   }
@@ -1024,7 +1024,7 @@ test('busy: a synthesis waiting on a chat-expanded child wakes when the expand e
   const [p] = h.nodes;
   let release; const gate = new Promise(resolve => { release = resolve; });
   h.host.outlineGeneration = { generate: async () => { await gate; return { nodes: [], markdown: '' }; } };
-  const expanding = h.view.chatExpand(p, '');
+  const expanding = h.view.chatExpander.chatExpand(p, '');
   await dom.tick();
   assert.equal(h.host.running.has(p.path), true, 'the expand shows running');
   const idle = h.host.topicRuns.whenIdle([p.path]);
@@ -1039,7 +1039,7 @@ test('busy: Stop on a chat expand reaches it through the topic runs and clears e
   const [p] = h.nodes;
   let seen;
   h.host.outlineGeneration = { generate: (_request, sig) => { seen = sig; return new Promise((_, reject) => sig.addEventListener('abort', () => reject(new Error('aborted')))); } };
-  const expanding = h.view.chatExpand(p, '');
+  const expanding = h.view.chatExpander.chatExpand(p, '');
   await dom.tick();
   assert.equal(h.host.topicRuns.hasTask(p.path), true);
   h.host.topicRuns.stopTask(p.path);
@@ -1058,7 +1058,7 @@ test('busy: a chat expand while the same parent is still reading its sources for
   const batch = h.view.startShallowResearch(p, [k], { ...synthesis, shallowResearch: true });
   await dom.tick();
   assert.equal(h.host.quickExpandPending.has(p.path), true, 'the batch has marked the parent');
-  const expand = h.view.chatExpand(p, '');
+  const expand = h.view.chatExpander.chatExpand(p, '');
   await Promise.race([expand, new Promise(resolve => setTimeout(resolve, 300))]);
   releaseSources([]);
   await Promise.race([expand, new Promise(resolve => setTimeout(resolve, 500))]);

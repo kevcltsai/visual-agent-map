@@ -716,7 +716,7 @@ integrationTest('quick explore (requirement change D-2026-12-02): the real creat
   const nodes = [{ index: 0, title: 'Food', level: 1, parent: null }, { index: 1, title: 'Breakfast', level: 2, parent: 0 }];
   const group = { id: 'group-1', label: 'Sources', documents: [{ path: 'Inbox/source.md', content: 'x' }] };
   const signal = new AbortController().signal;
-  await h.view.quickOutline(h.oldRoot).create(nodes, {
+  await h.view.outlineAi.quickOutline(h.oldRoot).create(nodes, {
     referenceGroups: [group], outputLanguage: 'zh-TW',
     noteStyle: 'builtin:textbook', requirements: 'Keep it short', shallowResearch: true, signal, onProgress: () => {}
   });
@@ -737,7 +737,7 @@ integrationTest('quick explore (requirement change D-2026-12-02): the real creat
   for (const item of [food, breakfast]) { const note = await h.repo.readNote(item.path); assert.equal(note.detailTemplateId, undefined, 'the chosen style is not recorded on a subtopic'); assert.equal(note.noteStyle, undefined); }
   // Without shallow research nothing is researched.
   const g = await placementHarness();
-  await g.view.quickOutline(g.oldRoot).create(nodes, { researchMode: 'local', researchDepth: 'fast', visualMode: 'off', shallowResearch: false });
+  await g.view.outlineAi.quickOutline(g.oldRoot).create(nodes, { researchMode: 'local', researchDepth: 'fast', visualMode: 'off', shallowResearch: false });
   assert.equal(g.researched.length, 0);
 });
 
@@ -833,7 +833,7 @@ integrationTest('quick outline create from the expansion panel: a Map.md save fa
   const files = h.notesInFolder();
   h.repo.saveMap = async () => { throw new Error('locked'); };
   const nodes = api.parseOutline('# Old root\n## A\n## B').nodes;
-  await assert.rejects(h.view.quickOutline(h.oldRoot).create(nodes, { researchMode: 'local', researchDepth: 'fast', visualMode: 'off', shallowResearch: false }), /locked/);
+  await assert.rejects(h.view.outlineAi.quickOutline(h.oldRoot).create(nodes, { researchMode: 'local', researchDepth: 'fast', visualMode: 'off', shallowResearch: false }), /locked/);
   assert.deepEqual(h.notesInFolder(), files);
 });
 test('outline modal: a create failure keeps the dialog open with the reason beside the button', async () => {
@@ -854,7 +854,7 @@ integrationTest('quick explore from the view: the generator gets the topic, pres
   const h = await placementHarness({ promptPresets: [{ id: 'mine', kind: 'outline', name: 'Mine', text: 'Tree for {research topic}' }] });
   const generated = [];
   h.plugin.outlineGeneration = { generate: async (request, signal) => { generated.push({ request, signal }); return { markdown: '# Old root\n## A\n## B\n', nodes: api.parseOutline('# Old root\n## A\n## B').nodes }; } };
-  const quick = h.view.quickOutline(h.oldRoot);
+  const quick = h.view.outlineAi.quickOutline(h.oldRoot);
   assert.deepEqual(plain(quick.presets.map(p => p.id)), ['knowledge-tree', 'mine']);
   const signal = new AbortController().signal;
   const nodes = await quick.generate({ presetId: 'mine', requirements: 'Focus on habits', language: 'en' }, signal);
@@ -1201,7 +1201,7 @@ integrationTest('view: a renamed ancestor in the outline box or the review list 
   assert.deepEqual([...sent[0].map(node => node.summary)], [undefined, 'a', 'ax', 'ay', 'b'], 'text box: only the root renamed');
   view.outlineAi.summaries.set('p1', api.outlineSummaryBank(generated, true));
   view.map = { id: 'm1', nodes: [{ id: 'p1', path: 'x.md' }] }; // create() only imports under a card still on the open map
-  const quick = view.quickOutline({ id: 'p1', path: 'x.md' });
+  const quick = view.outlineAi.quickOutline({ id: 'p1', path: 'x.md' });
   await quick.create([{ index: 0, title: 'A2', level: 1, parent: null, line: 0 }, { index: 1, title: 'X', level: 2, parent: 0, line: 0 }, { index: 2, title: 'Y', level: 2, parent: 0, line: 0 }], {});
   assert.deepEqual([...sent[1].map(node => node.summary)], [undefined, 'ax', 'ay'], 'review list: ancestor renamed');
 });
@@ -1224,7 +1224,7 @@ integrationTest('view: the outline box and the quick-explore review hand the AI 
   assert.equal(sent[1][0].summary, undefined, 'a window without a draft adds nothing');
   view.outlineAi.summaries.set('p1', api.outlineSummaryBank(generated, true));
   view.map = { id: 'm1', nodes: [{ id: 'p1', path: 'x.md' }] }; // create() only imports under a card still on the open map
-  const quick = view.quickOutline({ id: 'p1', path: 'x.md' });
+  const quick = view.outlineAi.quickOutline({ id: 'p1', path: 'x.md' });
   await quick.create([{ index: 0, title: 'A', level: 1, parent: null, line: 0 }, { index: 1, title: 'X', level: 2, parent: 0, line: 0 }, { index: 2, title: 'Renamed', level: 1, parent: null, line: 0 }], {});
   assert.deepEqual([...sent[2].map(node => node.summary)], ['a', 'ax', undefined]);
 });
@@ -1263,7 +1263,7 @@ integrationTest('outline preparation: Stop while sources are read prevents the p
 
 integrationTest('quick outline: a result from a departed session cannot repopulate the summary cache', async () => {
   const h = await draftHarness();
-  const quick = h.view.quickOutline(h.oldRoot);
+  const quick = h.view.outlineAi.quickOutline(h.oldRoot);
   const run = quick.generate({ presetId: 'knowledge-tree', language: 'en' }, new AbortController().signal);
   const rejected = assert.rejects(run, /did not start/);
   await until(() => h.gates.length);

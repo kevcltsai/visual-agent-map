@@ -1125,7 +1125,7 @@ integrationTest('AI merge shows on the cards ("Merging…" chip, running frame) 
   const chips = card => { const all = el => [el, ...el.children.flatMap(all)]; return all(card).filter(e => e.classes?.has('vam-status')).map(e => e.text); };
   fixture.build(); let cards = fixture.cards();
   assert.deepEqual(chips(cards.a), [], 'a researched card carries no success chip (DELIVERY_V3_3 7 P1.2)'); assert.notEqual(cards.a.dataset.status, 'running');
-  view.mergeDrafts.tasks.set(view.path, task); fixture.build(); cards = fixture.cards();
+  view.mergeFlow.mergeDrafts.tasks.set(view.path, task); fixture.build(); cards = fixture.cards();
   for (const id of ['a', 'b']) { assert.deepEqual(chips(cards[id]), ['Merging…'], `${id} is marked`); assert.equal(cards[id].dataset.status, 'running'); }
   for (const id of ['root', 'c']) { assert.equal(chips(cards[id]).includes('Merging…'), false, `${id} is not`); assert.notEqual(cards[id].dataset.status, 'running'); }
   const make = selectionDom(); const bar = () => { const parent = make('div'); view.renderBackgroundBars(parent); return parent; };
@@ -1135,13 +1135,13 @@ integrationTest('AI merge shows on the cards ("Merging…" chip, running frame) 
   task.state = 'applying'; texts = all(bar()).map(e => e.text).filter(Boolean);
   assert.ok(texts.includes('Merging:')); assert.equal(texts.includes('Stop merge'), false, 'no Stop once the result is being written');
   const stop = (task.state = 'running', all(bar()).find(e => e.tag === 'button' && e.text === 'Stop merge')); stop.handlers.get('click')();
-  assert.equal(view.mergeDrafts.tasks.size, 0); assert.equal(task.controller.signal.aborted, true);
+  assert.equal(view.mergeFlow.mergeDrafts.tasks.size, 0); assert.equal(task.controller.signal.aborted, true);
   fixture.build(); assert.deepEqual(chips(fixture.cards().a), []); assert.equal(texts.length > 0 && all(bar()).some(e => e.text === 'Merging:'), false, 'the bar is gone');
 });
 integrationTest('AI merge lock: a merging card cannot be dragged; other cards still can', () => {
   for (const [merging, expected] of [[true, 0], [false, 1]]) {
     const { view, b, events, down, frames } = dragFixture();
-    if (merging) view.mergeDrafts.tasks.set(view.path, { mapPath: view.path, sources: [{ id: b.id, path: b.path }], controller: new AbortController(), state: 'running' });
+    if (merging) view.mergeFlow.mergeDrafts.tasks.set(view.path, { mapPath: view.path, sources: [{ id: b.id, path: b.path }], controller: new AbortController(), state: 'running' });
     const changes = []; view.mapChange = async change => { changes.push(change); };
     down(); events.get('pointermove')({ clientX: 50, clientY: 20 });
     assert.equal(frames.length, expected, merging ? 'the card does not follow the pointer' : 'the card moves');
@@ -1793,18 +1793,18 @@ integrationTest('merge dialog: Enter confirms once and is consumed; a second Mer
   view.app = {}; const queued = []; view.enqueue = work => queued.push(work);
   view.selection.toggleMultiSelect(); fixture.build();
   view.selection.replaceMulti([]);
-  view.openMerge(); assert.equal(opened.length, 0, 'empty selection is a no-op');
+  view.mergeFlow.openMerge(); assert.equal(opened.length, 0, 'empty selection is a no-op');
   view.selection.replaceMulti(['a', 'b']);
-  view.openMerge(); view.openMerge(); assert.equal(opened.length, 1, 'a second press while the dialog is open is ignored');
+  view.mergeFlow.openMerge(); view.mergeFlow.openMerge(); assert.equal(opened.length, 1, 'a second press while the dialog is open is ignored');
   const modal = opened[0]; const input = modal.contentEl.children.find(c => c.tag === 'input');
   let prevented = 0, run = 0;
   input.handlers.get('keydown')({ key: 'Enter', isComposing: false, preventDefault() { prevented++; } });
   assert.equal(prevented, 1, 'the Enter is consumed so it cannot click the button that regains focus');
   assert.equal(queued.length, 1); assert.equal(modal.closed, 1);
-  view.openMerge(); assert.equal(opened.length, 1, 'still ignored while the merge write is queued');
+  view.mergeFlow.openMerge(); assert.equal(opened.length, 1, 'still ignored while the merge write is queued');
   // A cancelled dialog frees the button again.
-  queued.length = 0; view.mergeOpen = false; view.openMerge(); assert.equal(opened.length, 2);
-  opened[1].close(); view.openMerge(); assert.equal(opened.length, 3);
+  queued.length = 0; view.mergeFlow.mergeOpen = false; view.mergeFlow.openMerge(); assert.equal(opened.length, 2);
+  opened[1].close(); view.mergeFlow.openMerge(); assert.equal(opened.length, 3);
 });
 integrationTest('merge dialog offers AI only when a selected card has Detail, and an AI merge in progress blocks a second dialog', () => {
   const make = selectionDom(); const opened = [];
@@ -1813,14 +1813,14 @@ integrationTest('merge dialog offers AI only when a selected card has Detail, an
   view.app = {}; view.enqueue = () => {}; view.selection.toggleMultiSelect(); fixture.build();
   const checkbox = modal => modal.contentEl.children.flatMap(function walk(c) { return [c, ...c.children.flatMap(walk)]; }).find(c => c.type === 'checkbox');
   view.selection.replaceMulti(['a', 'b']);
-  view.openMerge(); assert.equal(checkbox(opened[0]), undefined, 'no content: the plain structure merge');
+  view.mergeFlow.openMerge(); assert.equal(checkbox(opened[0]), undefined, 'no content: the plain structure merge');
   opened[0].close();
   view.notes.get('b').detail = 'Has content';
-  view.openMerge(); assert.ok(checkbox(opened[1]), 'content: the AI merge with its skip option');
+  view.mergeFlow.openMerge(); assert.ok(checkbox(opened[1]), 'content: the AI merge with its skip option');
   opened[1].close();
   // A running merge on this map only reports itself; its sources stay locked after it fails or finishes a draft.
-  view.mergeDrafts.tasks.set(view.path, { mapPath: view.path, state: 'running', sources: [{ id: 'a', path: 'a' }, { id: 'b', path: 'b' }], controller: new AbortController() });
-  view.openMerge(); assert.equal(opened.length, 2, 'no second dialog while a merge is running');
+  view.mergeFlow.mergeDrafts.tasks.set(view.path, { mapPath: view.path, state: 'running', sources: [{ id: 'a', path: 'a' }, { id: 'b', path: 'b' }], controller: new AbortController() });
+  view.mergeFlow.openMerge(); assert.equal(opened.length, 2, 'no second dialog while a merge is running');
 });
 
 // ---- AI mode Quick / Standard ----------------------------------------------------------------------------------------
@@ -3552,17 +3552,17 @@ integrationTest('hypothesis-evidence: every P20 dialog rule is invisible to the 
 const heMergeNotices = (relations, mergeIds, target) => {
   const fx = heFixture({ topics: [node('f1'), node('f2'), node('x'), node('hyp')], relations });
   const result = core.retargetTopicRelations(fx.doc, mergeIds, target);
-  fx.view.takeRetargetDrops(result);
-  fx.view.noticeDroppedCycles();
+  fx.view.mergeFlow.takeRetargetDrops(result);
+  fx.view.mergeFlow.noticeDroppedCycles();
   return { ...fx, result };
 };
 integrationTest('hypothesis-evidence: a merge that drops same-pair relations shows the count in a Notice, alone and next to the cycle notice (decision #37)', () => {
   const same = heMergeNotices([{ kind: 'supports', from: 'f1', to: 'x' }, { kind: 'related', from: 'f2', to: 'x' }, { kind: 'contradicts', from: 'x', to: 'hyp' }], ['f1', 'f2'], 'f1');
   assert.deepEqual(plain(same.result), { droppedCycles: 0, droppedSamePair: 1 });
-  assert.equal(same.view.droppedSamePairOfLastMerge(), 1);
+  assert.equal(same.view.mergeFlow.droppedSamePairOfLastMerge(), 1);
   assert.deepEqual(same.notices, ['Removed 1 duplicate relation(s) (only one relation is kept for each pair of topics)'], 'the same-pair sentence alone');
   const two = heMergeNotices([{ kind: 'supports', from: 'f1', to: 'x' }, { kind: 'supports', from: 'f2', to: 'x' }, { kind: 'related', from: 'x', to: 'f1' }, { kind: 'verifies', from: 'f2', to: 'hyp' }], ['f1', 'f2'], 'f1');
-  assert.equal(two.view.droppedSamePairOfLastMerge(), 2);
+  assert.equal(two.view.mergeFlow.droppedSamePairOfLastMerge(), 2);
   assert.deepEqual(two.notices, ['Removed 2 duplicate relation(s) (only one relation is kept for each pair of topics)']);
   const both = heMergeNotices([{ kind: 'prerequisite', from: 'f1', to: 'x' }, { kind: 'prerequisite', from: 'x', to: 'hyp' }, { kind: 'prerequisite', from: 'hyp', to: 'f2' }, { kind: 'supports', from: 'f1', to: 'hyp' }], ['f1', 'f2'], 'f1');
   assert.deepEqual(plain(both.result), { droppedCycles: 1, droppedSamePair: 1 });
@@ -3573,7 +3573,7 @@ integrationTest('hypothesis-evidence: a merge that drops same-pair relations sho
   assert.deepEqual(none.notices, [], 'nothing dropped: no Notice');
 });
 integrationTest('hypothesis-evidence: every merge path hands the retarget result to the notice, and the same-pair sentence exists in all three languages (decision #37)', () => {
-  const view = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const view = ['view', 'merge-flow'].map(name => fs.readFileSync(path.join(root, `experiences/visual-map/${name}.ts`), 'utf8')).join('\n');
   assert.equal((view.match(/this\.takeRetargetDrops\(retargetRelationsToTopic\(/g) ?? []).length, 3, 'merge, merge into a target and remove-with-adopter all record both counts');
   assert.doesNotMatch(view, /lastDroppedCycles = retargetTopicRelations/);
   const texts = { en: 'Removed {0} duplicate relation(s) (only one relation is kept for each pair of topics)', 'zh-TW': '已移除 {0} 條重複的關係（同一對議題只保留一條）', 'zh-CN': '已移除 {0} 条重复的关系（同一对议题只保留一条）' };

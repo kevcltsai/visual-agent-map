@@ -419,11 +419,11 @@ test('E3-y merge: a card of the plan is merging: Apply is greyed with the reason
   const { h, card } = await planned();
   let writes = 0; const real = h.view.applyMapChatActions.bind(h.view);
   h.view.applyMapChatActions = (...args) => { writes++; return real(...args); };
-  h.view.mergeDrafts.tasks.set(h.view.path, { mapPath: h.view.path, sources: [{ id: h.ids.a }, { id: h.ids.b }] });
+  h.view.mergeFlow.mergeDrafts.tasks.set(h.view.path, { mapPath: h.view.path, sources: [{ id: h.ids.a }, { id: h.ids.b }] });
   assert.equal(card.blocked(), 'Merging; try again when it finishes');
   card.apply(); await new Promise(r => setTimeout(r, 30));
   assert.equal(writes, 0); assert.equal(card.state, 'pending'); assert.equal((await h.saved()).nodes.length, 3);
-  h.view.mergeDrafts.tasks.clear();
+  h.view.mergeFlow.mergeDrafts.tasks.clear();
   assert.equal(card.blocked(), null);
   card.apply();
   await until(() => h.chat.calls.filter(c => c[0] === 'settle').length >= 2);
@@ -433,7 +433,7 @@ test('E3-y merge: a card of the plan is merging: Apply is greyed with the reason
 
 test('E3-y merge (counter-example): a merge of cards the plan does not name leaves Apply on', async () => {
   const { h, card } = await planned();
-  h.view.mergeDrafts.tasks.set(h.view.path, { mapPath: h.view.path, sources: [{ id: 'unrelated' }] });
+  h.view.mergeFlow.mergeDrafts.tasks.set(h.view.path, { mapPath: h.view.path, sources: [{ id: 'unrelated' }] });
   assert.equal(card.blocked(), null);
 });
 

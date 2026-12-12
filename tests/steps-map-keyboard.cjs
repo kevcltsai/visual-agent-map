@@ -176,7 +176,7 @@ test('A4: Delete on a card with subtopics opens the existing confirmation and re
 
 test('A4: a merging card is refused with the merge Notice and nothing is removed', async () => {
   const h = await harness();
-  h.view.mergeDrafts.tasks.set(MAP, { mapPath: MAP, sources: [{ id: h.ids.leaf }], controller: new AbortController() });
+  h.view.mergeFlow.mergeDrafts.tasks.set(MAP, { mapPath: MAP, sources: [{ id: h.ids.leaf }], controller: new AbortController() });
   send(h, 'leaf', 'Delete'); await tick(); await tick();
   assert.equal(h.map().nodes.some(n => n.id === h.ids.leaf), true);
   assert.equal(String(h.Notice.all.at(-1).message), 'Merging; try again when it finishes');
@@ -707,7 +707,7 @@ test('B10: a key whose card action cannot run now runs nothing and leaves the ev
 test('B10: a merging card refuses Delete and Alt+arrow without taking the key; one merge Notice per press', async () => {
   const h = await harness();
   const rec = recordHost(h);
-  h.view.mergeDrafts.tasks.set(MAP, { mapPath: MAP, sources: [{ id: h.ids.leaf }], controller: new AbortController() });
+  h.view.mergeFlow.mergeDrafts.tasks.set(MAP, { mapPath: MAP, sources: [{ id: h.ids.leaf }], controller: new AbortController() });
   const before = h.Notice.all.length;
   assert.equal(send(h, 'leaf', 'Delete').defaultPrevented, false);
   assert.equal(send(h, 'leaf', 'Delete', { repeat: true }).defaultPrevented, false);

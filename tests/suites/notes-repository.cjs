@@ -1161,7 +1161,7 @@ const mergeHarness = async ({ details = ['Alpha detail', '', 'Gamma detail'], pa
   await view.hydrate();
   const fm = file => { const text = contents.get(file) ?? ''; const get = key => text.match(new RegExp('^' + key + ': (.*)$', 'm'))?.[1]?.trim(); return { state: get('topic-state'), mapId: get('agent-map-id'), status: get('status') }; };
   const shape = async () => { const m = await repo.readMap(path); return { nodes: m.nodes.map(n => [n.id, n.path, n.parentId]), files: Object.fromEntries(m.nodes.map(n => [n.path, fm(n.path)])), unassigned: (await repo.collectionFiles(path,'Unassigned')).map(f => f.path).sort() }; };
-  const merge = async title => { view.selection.replaceMulti(sources.map(n => n.id)); const sel = view.mergeCheck(); assert.equal(sel.ok, true); await view.mergeSelected(title, { path, mapId: mapDoc.id, sources: sel.sources.map(n => ({ id: n.id, path: n.path })) }); };
+  const merge = async title => { view.selection.replaceMulti(sources.map(n => n.id)); const sel = view.mergeFlow.mergeCheck(); assert.equal(sel.ok, true); await view.mergeFlow.mergeSelected(title, { path, mapId: mapDoc.id, sources: sel.sources.map(n => ({ id: n.id, path: n.path })) }); };
   return {repo,app,contents,path,mapDoc,parent,sources,kid,view,plugin,fm,shape,merge};
 };
 integrationTest('merging sibling topics builds the new note, moves sources to Unassigned and re-parents their children', async () => {
@@ -1234,8 +1234,8 @@ integrationTest('merge is refused while a selected topic has an AI task running,
   const h = await mergeHarness(); const original = await h.shape();
   h.plugin.running.add(h.sources[1].path);
   h.view.selection.replaceMulti(h.sources.map(n => n.id));
-  assert.deepEqual(plain(h.view.mergeCheck()), { ok: false, reason: 'ui.merge_busy' });
-  await h.view.mergeSelected('Merged', { path: h.path, mapId: h.mapDoc.id, sources: h.sources.map(n => ({ id: n.id, path: n.path })) });
+  assert.deepEqual(plain(h.view.mergeFlow.mergeCheck()), { ok: false, reason: 'ui.merge_busy' });
+  await h.view.mergeFlow.mergeSelected('Merged', { path: h.path, mapId: h.mapDoc.id, sources: h.sources.map(n => ({ id: n.id, path: n.path })) });
   assert.deepEqual(await h.shape(), original); assert.equal(h.view.history.canUndo, false);
 });
 // Merge topics, AI merge: a stubbed model, a real repository, the real view code.
@@ -1254,10 +1254,10 @@ const aiMergeHarness = async (options = {}) => {
   h.snapshot = () => ({ id: h.mapDoc.id, parentId: h.parent.id, path: h.path, mapId: h.mapDoc.id, sources: h.sources.map(n => ({ id: n.id, path: n.path })) });
   h.begin = async (title = 'AI merged', signal = new AbortController().signal) => {
     h.view.selection.replaceMulti(h.sources.map(n => n.id));
-    const check = h.view.mergeCheck(); assert.equal(check.ok, true);
+    const check = h.view.mergeFlow.mergeCheck(); assert.equal(check.ok, true);
     const snapshot = { path: h.path, mapId: h.mapDoc.id, parentId: check.parentId, sources: check.sources.map(n => ({ id: n.id, path: n.path })) };
-    const began = await h.view.startMergeDraft(title, snapshot, () => { h.started++; }, signal);
-    return { began, task: h.view.mergeDrafts.tasks.get(h.path), snapshot };
+    const began = await h.view.mergeFlow.startMergeDraft(title, snapshot, () => { h.started++; }, signal);
+    return { began, task: h.view.mergeFlow.mergeDrafts.tasks.get(h.path), snapshot };
   };
   h.untilSettled = async task => { await task.run; };
   // The merge is applied by the run itself (no draft step): these read what it left behind.
@@ -1278,7 +1278,7 @@ integrationTest('AI merge: usage notice first, a locked "merging" task while the
   for (const other of [h.parent, h.kid]) assert.equal(h.view.isMerging(other.id), false, 'other cards are not');
   assert.deepEqual(h.files(), files, 'nothing is written while the model runs'); assert.deepEqual(await h.shape(), original);
   release(); await h.untilSettled(live);
-  assert.equal(h.view.mergeDrafts.tasks.size, 0, 'the task is gone once the result is written');
+  assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0, 'the task is gone once the result is written');
   for (const source of h.sources) assert.equal(h.view.isMerging(source.id), false);
   const merged = await h.mergedNode('AI merged'); assert.ok(merged, 'the AI result was applied without any review');
   assert.equal((await h.repo.readNote(merged.path)).summary, 'Merged one-liner');
@@ -1371,8 +1371,8 @@ integrationTest('AI merge with map sources: a map source that changes while eith
 });
 integrationTest('AI merge with map sources: a map source that changes after the supplement but before the write is caught by the write fence', async () => {
   const h = await aiMergeHarness(); let content = 'v1'; h.view.readMapSourceGroups = async () => [mapSourceGroup(content)];
-  const original = await h.shape(); const confirm = h.view.confirmMergeDraft.bind(h.view);
-  h.view.confirmMergeDraft = (...args) => { content = 'v2'; return confirm(...args); };
+  const original = await h.shape(); const confirm = h.view.mergeFlow.confirmMergeDraft.bind(h.view.mergeFlow);
+  h.view.mergeFlow.confirmMergeDraft = (...args) => { content = 'v2'; return confirm(...args); };
   await h.untilSettled((await h.begin()).task);
   assert.deepEqual(await h.shape(), original); assert.equal(await h.mergedNode('AI merged'), undefined);
 });
@@ -1398,7 +1398,7 @@ integrationTest('AI merge: the result is written through the structure merge in 
   const unassigned = (await h.repo.collectionFiles(h.path, 'Unassigned')).map(f => f.path);
   assert.equal(unassigned.length, 3); assert.deepEqual([...note.sourcePaths].sort(), unassigned.slice().sort());
   for (const file of unassigned) assert.equal(h.fm(file).state, 'unassigned');
-  assert.equal(h.view.mergeDrafts.tasks.size, 0, 'the task ends with the write'); assert.equal(h.view.history.undoEntry.label, 'Merge topics');
+  assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0, 'the task ends with the write'); assert.equal(h.view.history.undoEntry.label, 'Merge topics');
   const done = await h.shape();
   await h.view.travel(false); assert.deepEqual((await h.shape()).nodes, original.nodes);
   await h.view.travel(true); assert.deepEqual(await h.shape(), done);
@@ -1487,7 +1487,7 @@ integrationTest('W2b merge: Stop while a preview shows clears it and writes noth
   for (const scenario of ['stop', 'fail']) {
     const h = await mergeProgress({}, async ({ h: harness, observer }) => {
       observer.onAttempt('m1', 1); observer.onPreview('m1', { summary: 'Unsaved' });
-      if (scenario === 'stop') { harness.view.mergeDrafts.stop(harness.view.mergeDrafts.tasks.get(harness.path)); throw Object.assign(new Error('aborted'), { name: 'AbortError' }); }
+      if (scenario === 'stop') { harness.view.mergeFlow.mergeDrafts.stop(harness.view.mergeFlow.mergeDrafts.tasks.get(harness.path)); throw Object.assign(new Error('aborted'), { name: 'AbortError' }); }
       throw new Error('provider down');
     });
     const files = h.files(); const original = await h.shape();
@@ -1503,8 +1503,8 @@ integrationTest('AI merge check: still failing after the repair writes nothing (
   assert.equal(await h.mergedNode('AI merged'), undefined, 'nothing is merged');
   assert.deepEqual(h.files(), files, 'the original notes and Map.md are byte-identical'); assert.deepEqual(await h.shape(), original);
   assert.equal(h.view.history.canUndo, false, 'no history step');
-  assert.equal(h.view.mergeDrafts.tasks.size, 0, 'the merge lock is released'); for (const source of h.sources) assert.equal(h.view.isMerging(source.id), false);
-  assert.equal(task.state, 'draft-failed'); assert.equal(h.view.mergeDrafts.failedDraft, task, 'the draft is kept in memory');
+  assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0, 'the merge lock is released'); for (const source of h.sources) assert.equal(h.view.isMerging(source.id), false);
+  assert.equal(task.state, 'draft-failed'); assert.equal(h.view.mergeFlow.mergeDrafts.failedDraft, task, 'the draft is kept in memory');
   assert.deepEqual(h.failures, ['AI merge check: source content not preserved']);
   const listed = warnings(h); assert.equal(listed.length, 1);
   assert.match(listed[0], /^Nothing was merged into “AI merged”: 3 item\(s\)/); assert.match(listed[0], /The original cards are unchanged\./);
@@ -1519,7 +1519,7 @@ integrationTest('AI merge check: a repair that fails or makes it worse writes no
     h.answer = async () => { if (++calls === 1) return lossy; if (second === 'throw') throw new Error('provider down'); return second; };
     const { task } = await h.begin(); await h.untilSettled(task);
     assert.equal(h.asks.length, 2); assert.equal(await h.mergedNode('AI merged'), undefined); assert.deepEqual(h.files(), files);
-    assert.match(h.view.mergeDrafts.failedDraft.draft.detail, /99 invented/, 'the draft is the first result, not the worse repair');
+    assert.match(h.view.mergeFlow.mergeDrafts.failedDraft.draft.detail, /99 invented/, 'the draft is the first result, not the worse repair');
     assert.equal(warnings(h).length, 1);
   }
 });
@@ -1532,10 +1532,10 @@ integrationTest('AI merge check: Retry is user-triggered, goes through the usage
   assert.equal(h.asks.length, 2, 'nothing more is asked until the user presses Retry'); assert.equal(h.usage.length, 1);
   const notice = h.shim.Notice.all.find(n => String(n.message).startsWith('Nothing was merged into'));
   notice.actions.find(a => a.text === 'Retry').click();
-  for (let i = 0; i < 50 && !h.view.mergeDrafts.tasks.get(h.path); i++) await new Promise(resolve => setImmediate(resolve));
-  const retry = h.view.mergeDrafts.tasks.get(h.path); assert.ok(retry && retry !== task, 'a new merge runs');
+  for (let i = 0; i < 50 && !h.view.mergeFlow.mergeDrafts.tasks.get(h.path); i++) await new Promise(resolve => setImmediate(resolve));
+  const retry = h.view.mergeFlow.mergeDrafts.tasks.get(h.path); assert.ok(retry && retry !== task, 'a new merge runs');
   assert.equal(h.usage.length, 2, 'the usage notice is asked again');
-  assert.equal(h.view.mergeDrafts.failedDraft, undefined, 'merging the same cards again drops the draft');
+  assert.equal(h.view.mergeFlow.mergeDrafts.failedDraft, undefined, 'merging the same cards again drops the draft');
   release(); await h.untilSettled(retry);
   assert.equal(h.asks.length, 3, 'one request: the retry passed the check'); assert.ok(await h.mergedNode('AI merged'));
 });
@@ -1558,7 +1558,7 @@ integrationTest('AI merge check: View draft opens a read-only copyable draft; cl
 integrationTest('AI merge check: the failure Notice lists only the kinds found and cuts a long list after five items', async () => {
   const many = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7'];
   for (const [name, check] of [['missing', { ok: false, missing: ['42'], added: [] }], ['added', { ok: false, missing: [], added: ['99'] }], ['long', { ok: false, missing: many, added: [] }]]) {
-    const h = await aiMergeHarness({ details: checkedDetails }); h.view.checkMergeResult = async () => check;
+    const h = await aiMergeHarness({ details: checkedDetails }); h.view.mergeFlow.checkMergeResult = async () => check;
     const { task } = await h.begin(); await h.untilSettled(task);
     const [message] = warnings(h); assert.ok(message, name);
     if (name === 'missing') { assert.match(message, /Missing from the draft:\n- 42/); assert.doesNotMatch(message, /Not in any source/); }
@@ -1571,10 +1571,10 @@ integrationTest('AI merge check: Retry or View draft after the draft was dropped
     const h = await aiMergeHarness({ details: checkedDetails }); h.answer = async () => lossy;
     const { task } = await h.begin(); await h.untilSettled(task);
     const notice = h.shim.Notice.all.find(n => String(n.message).startsWith('Nothing was merged into'));
-    h.view.mergeDrafts.dropFailed();
+    h.view.mergeFlow.mergeDrafts.dropFailed();
     notice.actions.find(a => a.text === action).click(); await new Promise(resolve => setImmediate(resolve));
     assert.equal(h.notices.at(-1), 'This draft is no longer kept. Merge the cards again.', action);
-    assert.equal(h.usage.length, 1, `${action}: no new merge`); assert.equal(h.view.mergeDrafts.tasks.size, 0, action);
+    assert.equal(h.usage.length, 1, `${action}: no new merge`); assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0, action);
   }
 });
 integrationTest('AI merge check: Retry declined at the usage notice keeps the draft and asks nothing', async () => {
@@ -1584,7 +1584,7 @@ integrationTest('AI merge check: Retry declined at the usage notice keeps the dr
   h.shim.Notice.all.find(n => String(n.message).startsWith('Nothing was merged into')).actions.find(a => a.text === 'Retry').click();
   for (let i = 0; i < 50 && h.usage.length < 2; i++) await new Promise(resolve => setImmediate(resolve));
   assert.equal(h.usage.length, 2, 'the usage notice is asked'); assert.equal(h.asks.length, 2, 'nothing more is asked');
-  assert.equal(h.view.mergeDrafts.failedDraft, task, 'the draft is kept'); assert.equal(h.view.mergeDrafts.tasks.size, 0);
+  assert.equal(h.view.mergeFlow.mergeDrafts.failedDraft, task, 'the draft is kept'); assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0);
 });
 // The failure Notice as the user sees it: pressing an action hides that Notice (backgroundResultNotice), so only a shown one can be pressed.
 const shownFailures = h => h.shim.Notice.all.filter(n => !n.hidden && String(n.message).startsWith('Nothing was merged into'));
@@ -1612,9 +1612,9 @@ integrationTest('AI merge check: a Retry that does not start (usage declined, or
   for (const scenario of ['declined', 'merging']) {
     const h = await aiMergeHarness({ details: checkedDetails }); h.answer = async () => lossy;
     const { task } = await h.begin(); await h.untilSettled(task);
-    if (scenario === 'declined') h.decline = true; else h.view.mergeOpen = true;
+    if (scenario === 'declined') h.decline = true; else h.view.mergeFlow.mergeOpen = true;
     const pressed = pressFailure(h, 'Retry'); await settle();
-    assert.equal(h.asks.length, 2, `${scenario}: nothing more is asked`); assert.equal(h.view.mergeDrafts.failedDraft, task, `${scenario}: the draft is kept`);
+    assert.equal(h.asks.length, 2, `${scenario}: nothing more is asked`); assert.equal(h.view.mergeFlow.mergeDrafts.failedDraft, task, `${scenario}: the draft is kept`);
     assertFailureShownAgain(h, pressed, scenario);
   }
 });
@@ -1624,7 +1624,7 @@ integrationTest('AI merge check: a Retry that starts shows no stale failure Noti
   h.answer = async () => (++calls <= 2 ? lossy : (await gate, good));
   const { task } = await h.begin(); await h.untilSettled(task);
   pressFailure(h, 'Retry'); await settle();
-  const retry = h.view.mergeDrafts.tasks.get(h.path); assert.ok(retry && retry !== task, 'the retry runs');
+  const retry = h.view.mergeFlow.mergeDrafts.tasks.get(h.path); assert.ok(retry && retry !== task, 'the retry runs');
   assert.equal(shownFailures(h).length, 0, 'no failure Notice while the retry runs');
   release(); await h.untilSettled(retry); await settle();
   assert.ok(await h.mergedNode('AI merged')); assert.equal(shownFailures(h).length, 0, 'none after it merged');
@@ -1634,7 +1634,7 @@ integrationTest('AI merge check: merging the same cards again drops the draft an
   const { task } = await h.begin(); await h.untilSettled(task);
   const [first] = shownFailures(h); assert.ok(first);
   h.answer = async () => good; const { task: again } = await h.begin();
-  assert.equal(h.view.mergeDrafts.failedDraft, undefined, 'the draft is dropped'); assert.equal(first.hidden, true, 'its Notice goes with it');
+  assert.equal(h.view.mergeFlow.mergeDrafts.failedDraft, undefined, 'the draft is dropped'); assert.equal(first.hidden, true, 'its Notice goes with it');
   await h.untilSettled(again); assert.equal(shownFailures(h).length, 0);
 });
 integrationTest('AI merge: a source edit after the source comparison and before the commit abandons the merge (plain and parent mode)', async () => {
@@ -1667,10 +1667,10 @@ integrationTest('AI merge check: Stop, closing the view or a source edit during 
       return abortable(signal);
     };
     const { task } = await h.begin(); await reached;
-    if (scenario === 'stop') h.view.mergeDrafts.stop(task);
-    if (scenario === 'close') { h.view.closed = true; for (const t of h.view.mergeDrafts.tasks.values()) t.controller.abort(); }
+    if (scenario === 'stop') h.view.mergeFlow.mergeDrafts.stop(task);
+    if (scenario === 'close') { h.view.closed = true; for (const t of h.view.mergeFlow.mergeDrafts.tasks.values()) t.controller.abort(); }
     await h.untilSettled(task);
-    assert.equal(h.view.mergeDrafts.tasks.size, 0, scenario); assert.equal(h.view.history.canUndo, false, scenario); assert.deepEqual((await h.shape()).nodes, original.nodes, scenario);
+    assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0, scenario); assert.equal(h.view.history.canUndo, false, scenario); assert.deepEqual((await h.shape()).nodes, original.nodes, scenario);
     if (scenario === 'stale') { assert.deepEqual(h.notices.filter(m => /nothing was merged/.test(m)), ['A source topic changed or left the map, so nothing was merged']); assert.notDeepEqual(h.files(), files); }
     else { assert.deepEqual(h.files(), files, scenario); assert.equal(h.notices.length, 0, scenario); }
     assert.equal(h.asks.length, 2, scenario);
@@ -1685,7 +1685,7 @@ integrationTest('AI merge check, parent mode: a check still failing after the re
   assert.equal(h.contents.get(h.parent.path), text, 'the parent note is byte-identical'); assert.doesNotMatch((await h.repo.readNote(h.parent.path)).detail, /99 invented/);
   assert.deepEqual(h.files(), files); assert.deepEqual(await h.shape(), original);
   assert.equal(h.view.history.canUndo, false, 'no undo step');
-  assert.equal(h.view.mergeDrafts.failedDraft, task, 'the draft is kept'); assert.match(task.draft.detail, /99 invented/);
+  assert.equal(h.view.mergeFlow.mergeDrafts.failedDraft, task, 'the draft is kept'); assert.match(task.draft.detail, /99 invented/);
 });
 // Merge into a parent topic: the parent keeps its card; the selected direct subtopics are merged into its note.
 const parentOf = async (h, withOrigin = true) => {
@@ -1695,10 +1695,10 @@ const parentOf = async (h, withOrigin = true) => {
 };
 const parentSnapshot = (h, kids = [h.sources[0], h.sources[2]]) => {
   h.view.selection.replaceMulti([h.parent.id, ...kids.map(n => n.id)]);
-  const check = h.view.mergeCheck(); assert.equal(check.ok, true); assert.equal(check.targetId, h.parent.id); assert.equal(check.sources[0].id, h.parent.id);
+  const check = h.view.mergeFlow.mergeCheck(); assert.equal(check.ok, true); assert.equal(check.targetId, h.parent.id); assert.equal(check.sources[0].id, h.parent.id);
   return { path: h.path, mapId: h.mapDoc.id, parentId: check.parentId, targetId: check.targetId, sources: check.sources.map(n => ({ id: n.id, path: n.path })) };
 };
-const parentMerge = (h, title, kids) => h.view.mergeSelected(title, parentSnapshot(h, kids));
+const parentMerge = (h, title, kids) => h.view.mergeFlow.mergeSelected(title, parentSnapshot(h, kids));
 integrationTest('parent merge (structure): the parent keeps its card, id, path, place, Prompt and Origin; subtopics go to Unassigned and their children move up', async () => {
   const h = await mergeHarness({ origin: 'SECRET' }); await parentOf(h);
   const original = await h.shape(); const originalMap = (await h.repo.readMap(h.path)).nodes;
@@ -1778,8 +1778,8 @@ integrationTest('parent merge: busy on the parent or a subtopic is refused and w
   const h = await mergeHarness(); await parentOf(h); const original = await h.shape(); const text = h.contents.get(h.parent.path);
   h.plugin.running.add(h.parent.path);
   h.view.selection.replaceMulti([h.parent.id, h.sources[0].id]);
-  assert.deepEqual(plain(h.view.mergeCheck()), { ok: false, reason: 'ui.merge_busy' });
-  await h.view.mergeSelected('Parent', { path: h.path, mapId: h.mapDoc.id, targetId: h.parent.id, sources: [h.parent, h.sources[0]].map(n => ({ id: n.id, path: n.path })) });
+  assert.deepEqual(plain(h.view.mergeFlow.mergeCheck()), { ok: false, reason: 'ui.merge_busy' });
+  await h.view.mergeFlow.mergeSelected('Parent', { path: h.path, mapId: h.mapDoc.id, targetId: h.parent.id, sources: [h.parent, h.sources[0]].map(n => ({ id: n.id, path: n.path })) });
   assert.deepEqual(await h.shape(), original); assert.equal(h.contents.get(h.parent.path), text); assert.equal(h.view.history.canUndo, false);
 });
 // MapTransaction 04, Packet 2: both merge modes run through the transaction (undo/redo refuse stale, restore rebuild failures, keep the viewport).
@@ -1944,8 +1944,8 @@ integrationTest('V11: a guard refusal carries kind "guard" and the merged-topic 
 });
 const parentBegin = async (h, title) => {
   const snapshot = parentSnapshot(h);
-  const began = await h.view.startMergeDraft(title, snapshot, () => { h.started++; }, new AbortController().signal);
-  return { began, task: h.view.mergeDrafts.tasks.get(h.path), snapshot };
+  const began = await h.view.mergeFlow.startMergeDraft(title, snapshot, () => { h.started++; }, new AbortController().signal);
+  return { began, task: h.view.mergeFlow.mergeDrafts.tasks.get(h.path), snapshot };
 };
 integrationTest('parent merge (AI): one request with the parent first and no Thinking Origin; the result replaces Summary and Detail only, applied directly; undo restores the text', async () => {
   const h = await aiMergeHarness({ origin: 'SECRET-ORIGIN-TEXT', parentModel: 'claude:haiku', parentSource: 'manual' }); await parentOf(h);
@@ -1959,7 +1959,7 @@ integrationTest('parent merge (AI): one request with the parent first and no Thi
   const note = await h.repo.readNote(h.parent.path);
   assert.equal(note.summary, 'Merged one-liner'); assert.match(note.detail, /Parent detail and Gamma detail/); assert.equal(note.title, 'Parent'); assert.equal(h.fm(h.parent.path).status, 'completed');
   assert.equal(note.prompt, 'Parent prompt', 'the parent’s own Prompt is kept'); assert.equal(note.thinkingOrigin, 'PARENT-ORIGIN'); assert.equal(note.model, 'claude:haiku');
-  assert.equal(h.view.mergeDrafts.tasks.size, 0); assert.equal((await h.repo.readMap(h.path)).nodes.find(n => n.id === h.parent.id).path, h.parent.path);
+  assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0); assert.equal((await h.repo.readMap(h.path)).nodes.find(n => n.id === h.parent.id).path, h.parent.path);
   assert.equal((await h.repo.collectionFiles(h.path, 'Unassigned')).length, 2);
   const done = await h.shape();
   await h.view.travel(false); assert.equal(h.contents.get(h.parent.path), text); assert.deepEqual(await h.shape(), original);
@@ -1981,7 +1981,7 @@ integrationTest('parent merge (AI): editing the parent while the AI runs makes t
     let release; const gate = new Promise(resolve => { release = resolve; });
     h.answer = async () => { await gate; return { summary: 'S', detail: 'D', visualReferences: [], formatIssues: [], suggestions: [] }; };
     const { task } = await parentBegin(h, 'Parent'); await edit(h); const edited = h.files(); release(); await h.untilSettled(task);
-    assert.equal(h.view.mergeDrafts.tasks.size, 0, 'the task is cleared'); assert.ok(h.notices.includes('A source topic changed or left the map, so nothing was merged')); assert.deepEqual(h.files(), edited); assert.notDeepEqual(edited, before); assert.deepEqual((await h.shape()).nodes, original.nodes); assert.equal(h.view.history.canUndo, false);
+    assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0, 'the task is cleared'); assert.ok(h.notices.includes('A source topic changed or left the map, so nothing was merged')); assert.deepEqual(h.files(), edited); assert.notDeepEqual(edited, before); assert.deepEqual((await h.shape()).nodes, original.nodes); assert.equal(h.view.history.canUndo, false);
   }
 });
 integrationTest('AI merge: a missing, blank or over-long AI name falls back to the first source title', async () => {
@@ -2020,10 +2020,10 @@ integrationTest('structure merge also takes the parent-resolved model (manual pa
 integrationTest('AI merge: declining the usage notice, or closing before it is answered, starts nothing', async () => {
   const h = await aiMergeHarness(); const files = h.files(); h.decline = true;
   const out = await h.begin();
-  assert.equal(out.began, false); assert.equal(h.started, 0); assert.equal(h.asks.length, 0); assert.equal(h.view.mergeDrafts.tasks.size, 0); assert.deepEqual(h.files(), files);
+  assert.equal(out.began, false); assert.equal(h.started, 0); assert.equal(h.asks.length, 0); assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0); assert.deepEqual(h.files(), files);
   h.decline = false; const gone = new AbortController(); gone.abort();
   const closed = await h.begin('x', gone.signal);
-  assert.equal(closed.began, false); assert.equal(h.asks.length, 0); assert.equal(h.view.mergeDrafts.tasks.size, 0);
+  assert.equal(closed.began, false); assert.equal(h.asks.length, 0); assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0);
 });
 integrationTest('AI merge: Stop before or after the request, an AI failure and closing the view leave every file and the map untouched and clear the merging state', async () => {
   for (const scenario of ['stop', 'fail', 'close']) {
@@ -2031,11 +2031,11 @@ integrationTest('AI merge: Stop before or after the request, an AI failure and c
     h.answer = signal => scenario === 'fail' ? Promise.reject(new Error('provider down')) : abortable(signal);
     const { task } = await h.begin();
     assert.equal(task.state, 'running');
-    if (scenario === 'stop') h.view.mergeDrafts.stop(task);
-    if (scenario === 'close') { while (!h.asks.length) await new Promise(r => setImmediate(r)); h.view.closed = true; for (const t of h.view.mergeDrafts.tasks.values()) t.controller.abort(); }
+    if (scenario === 'stop') h.view.mergeFlow.mergeDrafts.stop(task);
+    if (scenario === 'close') { while (!h.asks.length) await new Promise(r => setImmediate(r)); h.view.closed = true; for (const t of h.view.mergeFlow.mergeDrafts.tasks.values()) t.controller.abort(); }
     await h.untilSettled(task);
     assert.deepEqual(h.files(), files, scenario); assert.deepEqual(await h.shape(), original, scenario); assert.equal(h.view.history.canUndo, false, scenario);
-    assert.equal(h.view.mergeDrafts.tasks.size, 0, `${scenario}: the merging state is cleared`);
+    assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0, `${scenario}: the merging state is cleared`);
     for (const source of h.sources) assert.equal(h.view.isMerging(source.id), false, `${scenario}: cards are free again`);
     if (scenario === 'fail') { assert.deepEqual(h.failures, ['AI merge failed']); assert.ok(h.notices.some(m => /AI merge failed: provider down/.test(m))); }
     else assert.equal(h.notices.some(m => /Merged into|AI merge failed/.test(m)), false, `${scenario}: no Notice`);
@@ -2045,14 +2045,14 @@ integrationTest('AI merge: a result that arrives after Stop is dropped (no task,
   const h = await aiMergeHarness(); const files = h.files(); let release;
   h.answer = () => new Promise(resolve => { release = () => resolve({ summary: 'late', detail: 'late', visualReferences: [], formatIssues: [], suggestions: [] }); });
   const { task } = await h.begin(); await new Promise(r => setImmediate(r));
-  h.view.mergeDrafts.stop(task); release(); await h.untilSettled(task);
-  assert.equal(h.view.mergeDrafts.tasks.size, 0); assert.equal(task.state, 'running'); assert.equal(h.notices.length, 0); assert.deepEqual(h.files(), files);
+  h.view.mergeFlow.mergeDrafts.stop(task); release(); await h.untilSettled(task);
+  assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0); assert.equal(task.state, 'running'); assert.equal(h.notices.length, 0); assert.deepEqual(h.files(), files);
 });
 integrationTest('AI merge: a source that changes while the model runs fails with the stale message, writes nothing and clears the task', async () => {
   const h = await aiMergeHarness(); const files = h.files();
   h.answer = async () => { await h.repo.updateNote(h.sources[0].path, { detail: 'Changed meanwhile' }); return { summary: 's', detail: 'd', visualReferences: [], formatIssues: [], suggestions: [] }; };
   const { task } = await h.begin(); await h.untilSettled(task);
-  assert.equal(h.view.mergeDrafts.tasks.size, 0); assert.deepEqual(h.notices.filter(m => /nothing was merged/.test(m)), ['A source topic changed or left the map, so nothing was merged']);
+  assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0); assert.deepEqual(h.notices.filter(m => /nothing was merged/.test(m)), ['A source topic changed or left the map, so nothing was merged']);
   assert.equal(h.notices.some(m => /Merged into/.test(m)), false);
   assert.equal(h.view.history.canUndo, false); assert.equal((await h.repo.readMap(h.path)).nodes.length, 5);
   assert.notDeepEqual(h.files(), files, 'only the test edit changed a file');
@@ -2070,7 +2070,7 @@ integrationTest('AI merge: when the sources or the map change during the run (so
     const { task } = await h.begin();
     await h.untilSettled(task);
     assert.deepEqual(h.files(), files, `${name}: no file created or moved`); assert.equal(JSON.stringify(h.view.map.nodes), nodes, name);
-    assert.equal(h.view.mergeDrafts.tasks.size, 0, name); assert.equal(h.view.history.canUndo, false, name);
+    assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0, name); assert.equal(h.view.history.canUndo, false, name);
     assert.deepEqual(h.notices.filter(m => /nothing was merged/.test(m)), ['A source topic changed or left the map, so nothing was merged'], name);
     assert.equal((await h.repo.readMap(h.path)).nodes.length, 5, name);
   }
@@ -2080,10 +2080,10 @@ integrationTest('AI merge: a second Merge press while the merge runs only report
   h.answer = () => new Promise(resolve => { release = () => resolve({ summary: 's', detail: 'd', visualReferences: [], formatIssues: [], suggestions: [] }); });
   const { task } = await h.begin(); await new Promise(r => setImmediate(r));
   h.view.selection.replaceMulti(h.sources.map(n => n.id));
-  h.view.openMerge(); assert.deepEqual(h.notices.slice(-1), ['Merging; try again when it finishes'], 'the merge-specific Notice, not “AI running…”');
-  assert.deepEqual(plain(h.view.mergeCheck()), { ok: false, reason: 'ui.merge_busy' }, 'the sources stay locked while it runs');
+  h.view.mergeFlow.openMerge(); assert.deepEqual(h.notices.slice(-1), ['Merging; try again when it finishes'], 'the merge-specific Notice, not “AI running…”');
+  assert.deepEqual(plain(h.view.mergeFlow.mergeCheck()), { ok: false, reason: 'ui.merge_busy' }, 'the sources stay locked while it runs');
   release(); await h.untilSettled(task);
-  assert.equal(h.view.mergeDrafts.tasks.size, 0);
+  assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0);
 });
 integrationTest('AI merge: reference progress messages repaint nothing; the run still ends written, or with its failure shown', async () => {
   for (const outcome of ['done', 'failed']) {
@@ -2100,7 +2100,7 @@ integrationTest('AI merge: reference progress messages repaint nothing; the run 
     const { task } = await h.begin(); const rendersAtStart = renders; await h.untilSettled(task);
     assert.equal(during, 0, `${outcome}: progress messages trigger no whole-view render`);
     assert.ok(renders > rendersAtStart, `${outcome}: the end of the run still repaints`);
-    assert.equal(h.view.mergeDrafts.tasks.size, 0, `${outcome}: the task is cleared`);
+    assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0, `${outcome}: the task is cleared`);
     if (outcome === 'done') { assert.ok(await h.mergedNode('AI merged')); assert.deepEqual(h.notices.filter(m => /Merged into/.test(m)), ['Merged into “AI merged”. You can undo.']); }
     else { assert.deepEqual(h.failures, ['AI merge failed']); assert.ok(h.notices.some(m => /AI merge failed: model down/.test(m))); assert.equal(await h.mergedNode('AI merged'), undefined); }
   }
@@ -2115,7 +2115,7 @@ integrationTest('AI merge: a failure while moving a source rolls everything back
   assert.equal(JSON.stringify((await h.repo.readMap(h.path)).nodes), nodes); assert.deepEqual(after.nodes, original.nodes);
   for (const source of h.sources) { assert.ok(h.app.vault.getAbstractFileByPath(source.path)); assert.equal(h.fm(source.path).state, 'active'); }
   assert.equal(after.unassigned.length, 1, 'the new note is parked, not deleted'); assert.equal(h.view.history.canUndo, false);
-  assert.equal(h.view.mergeDrafts.tasks.size, 0, 'no draft state is left to retry'); assert.deepEqual(h.failures, ['AI merge failed']); assert.ok(h.notices.some(m => /AI merge failed: disk full/.test(m)));
+  assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0, 'no draft state is left to retry'); assert.deepEqual(h.failures, ['AI merge failed']); assert.ok(h.notices.some(m => /AI merge failed: disk full/.test(m)));
   assert.equal(h.notices.some(m => /Merged into/.test(m)), false);
   for (const source of h.sources) assert.equal(h.view.isMerging(source.id), false, 'the next merge is not blocked');
   const again = await h.begin('Second try'); await h.untilSettled(again.task);
@@ -2152,7 +2152,7 @@ integrationTest('AI merge lock: while merging, delete, remove, move, copy and st
   assert.notDeepEqual(await state(), before);
   release(); await h.untilSettled(task);
   assert.ok(await h.mergedNode('AI merged'));
-  assert.equal(h.view.mergeDrafts.tasks.size, 0);
+  assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0);
   h.notices.length = 0; await h.view.removeToUnassigned(h.kid, false);
   assert.equal(h.notices.includes(locked), false, 'after the merge the lock is gone');
 });
@@ -2168,7 +2168,7 @@ integrationTest('AI merge lock at the door: Delete, Remove selected, Move to, Co
   await seen('Remove selected', () => h.view.confirmRemoveSelected());
   await seen('Move to', () => h.view.chooseSelectedParent(false));
   await seen('Copy to', () => h.view.chooseSelectedParent(true));
-  await seen('Merge again', () => { h.view.selection.replaceMulti(h.sources.map(n => n.id)); h.view.openMerge(); });
+  await seen('Merge again', () => { h.view.selection.replaceMulti(h.sources.map(n => n.id)); h.view.mergeFlow.openMerge(); });
   await assert.rejects(() => h.view.reviewControl.applyStructureSuggestion({ kind: 'reduce', targetId: alpha.id }, '', () => null), /Merging/);
   assert.equal(opened, 0, 'a structure suggestion opens no dialog'); assert.ok(h.notices.filter(m => m === locked).length > 6);
   // A card outside the merge still opens its delete dialog.
@@ -3566,8 +3566,8 @@ integrationTest('AI merge with a preview, parent mode: the parent card gets the 
   const h = await aiMergeHarness(); await parentOf(h);
   const answer = h.answer; h.answer = async (...args) => ({ ...(await answer(...args)), preview: MERGE_PREVIEW });
   const snapshot = parentSnapshot(h);
-  assert.equal(await h.view.startMergeDraft('Parent', snapshot, () => {}, new AbortController().signal), true);
-  await h.untilSettled(h.view.mergeDrafts.tasks.get(h.path));
+  assert.equal(await h.view.mergeFlow.startMergeDraft('Parent', snapshot, () => {}, new AbortController().signal), true);
+  await h.untilSettled(h.view.mergeFlow.mergeDrafts.tasks.get(h.path));
   const note = await h.repo.readNote(h.parent.path);
   assert.equal(note.summary, 'Merged one-liner'); assert.equal(note.preview, MERGE_PREVIEW);
 });
@@ -3655,9 +3655,9 @@ integrationTest('M5: an AI merge whose preview has a number no source has keeps 
 });
 integrationTest('L3: an edited merge draft carries no AI preview; the unedited one carries it', async () => {
   for (const [summary, expected] of [['Merged one-liner', MERGE_PREVIEW], ['Edited by the user', null]]) {
-    const h = await aiMergeHarness(); const answer = h.answer; const confirm = h.view.confirmMergeDraft.bind(h.view);
+    const h = await aiMergeHarness(); const answer = h.answer; const confirm = h.view.mergeFlow.confirmMergeDraft.bind(h.view.mergeFlow);
     h.answer = async (...args) => ({ ...(await answer(...args)), preview: MERGE_PREVIEW });
-    h.view.confirmMergeDraft = (t, _summary, detail) => confirm(t, summary, detail);
+    h.view.mergeFlow.confirmMergeDraft = (t, _summary, detail) => confirm(t, summary, detail);
     const { task } = await h.begin(); await h.untilSettled(task);
     const note = await h.repo.readNote((await h.mergedNode('AI merged')).path);
     assert.equal(note.summary, summary);

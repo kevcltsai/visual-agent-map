@@ -71,7 +71,7 @@ test('B18: self, descendant, read-only and merging drops give the reason and wri
   f.view.map.aim = {};
   assert.equal(await f.view.outlineMove('b', { target: 'a', place: 'into' }), readOnly, 'an AIM map');
   delete f.view.map.aim;
-  f.view.mergeDrafts = { isMerging: id => id === 'a', has: () => false };
+  f.view.mergeFlow.mergeDrafts = { isMerging: id => id === 'a', has: () => false };
   assert.equal(await f.view.outlineMove('b', { target: 'a', place: 'into' }), t('ui.merge_locked'));
   assert.equal(await f.view.outlineMove('a', { shift: 1 }), t('ui.merge_locked'));
   assert.equal(f.calls.moveBranches.length + f.calls.shift.length + f.calls.mapChange, 0);

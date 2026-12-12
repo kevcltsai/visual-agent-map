@@ -222,13 +222,13 @@ test('F07a-x merge gate: Adopt greys (with the reason) the moment a merge starts
   h.view.plugin.mutate = async work => work();
   for (const key of ['a', 'b']) await h.repo.updateNote(h.view.map.nodes.find(n => n.id === h.ids[key]).path, { summary: `${key} summary`, detail: 'Source detail', status: 'completed' });
   await h.view.hydrate();
-  h.view.mergeOpen = false;
+  h.view.mergeFlow.mergeOpen = false;
   h.view.render = () => {};
   h.chat.painted = null;
   const sources = [h.ids.a, h.ids.b].map(id => ({ id, path: h.view.map.nodes.find(n => n.id === id).path }));
-  assert.equal(await h.view.startMergeDraft('M', { path: MAP, mapId: h.view.map.id, parentId: null, targetId: null, sources }, () => {}, new AbortController().signal), true);
+  assert.equal(await h.view.mergeFlow.startMergeDraft('M', { path: MAP, mapId: h.view.map.id, parentId: null, targetId: null, sources }, () => {}, new AbortController().signal), true);
   assert.deepEqual(plain(h.chat.painted?.[0]), ['Merging; try again when it finishes', 'Merging; try again when it finishes', null], 'rows touching a merging card are greyed with the reason, painted at merge start');
-  h.view.mergeDrafts.stop(h.view.mergeDrafts.tasks.get(MAP));
+  h.view.mergeFlow.mergeDrafts.stop(h.view.mergeFlow.mergeDrafts.tasks.get(MAP));
   assert.deepEqual(plain(h.chat.painted?.[0]), [null, null, null], 'wakes when the merge ends');
   assert.equal(card.state, 'pending');
 });

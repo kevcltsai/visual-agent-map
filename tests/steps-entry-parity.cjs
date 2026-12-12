@@ -156,12 +156,12 @@ test('merge retry keeps the chat merge reply step, turn sources and failure line
     sources: [{ id: 'a', path: 'a.md' }], referenceGroups: [{ id: 'turn' }], replyStep: { step: 1 }, failedLine: () => {}
   };
   const seen = [];
-  Object.assign(view, {
+  Object.assign(view.mergeFlow, {
     mergeDrafts: { failedDraft: task, has: () => false },
     mergeOpen: false,
     startMergeDraft: (_title, _snapshot, _started, _signal, options) => { seen.push(options); return Promise.resolve(true); }
   });
-  view.retryFailedMerge(task, null);
+  view.mergeFlow.retryFailedMerge(task, null);
   assert.equal(seen[0].keepTitle, true);
   assert.equal(seen[0].replyStep, task.replyStep);
   assert.equal(seen[0].failedLine, task.failedLine);
@@ -337,6 +337,7 @@ const RUN = read('experiences/visual-map/topic-run.ts');
 const OUTLINE_AI = read('experiences/visual-map/outline-ai-draft.ts');
 const CHAT_PICTURE = read('experiences/visual-map/chat-picture.ts');
 const STRUCTURE_REVIEW = read('experiences/visual-map/structure-review-control.ts');
+const MERGE_FLOW = read('experiences/visual-map/merge-flow.ts');
 
 /** The text of one class member: from its header line to the class's next closing line `  }` (members sit at two spaces). */
 function member(source, header) {
@@ -400,7 +401,7 @@ const CONTENT_ENTRIES = [
   ['research: shallow', VIEW, /^ {2}private async startShallowResearch\(/m],
   ['research: all', VIEW, /^ {2}private async startResearchAll\(/m],
   ['research: several cards (also from a chat)', VIEW, /^ {2}private async runMultiResearch\(/m],
-  ['merge model', VIEW, /^ {2}private async mergeModel\(/m],
+  ['merge model', MERGE_FLOW, /^ {2}private async mergeModel\(/m],
   ['selection synthesis model', VIEW, /^ {2}private async selectionModel\(/m],
   ['find_images on a card', MAIN, /^ {2}async searchImages\(/m, 'delegates'],
   ['book: settings suggestion', MAIN, /^ {2}suggestBookSettings\(/m],

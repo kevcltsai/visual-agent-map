@@ -301,7 +301,7 @@ test('N5 hasRunningWork: false when idle, true for each kind of work', () => {
     synthesisRunning: v => { v.plugin.topicRuns.syntheses(v).topics.set('k', { state: 'running', controller: new AbortController() }); },
     startingTasks: v => { v.cardRuns.startingTasks.set('k', new AbortController()); },
     startingExpand: v => { v.cardRuns.startingExpand.add('k'); },
-    mergeTasks: v => { v.mergeDrafts.tasks.set('k', { controller: new AbortController() }); },
+    mergeTasks: v => { v.mergeFlow.mergeDrafts.tasks.set('k', { controller: new AbortController() }); },
     structureReviewTask: v => { v.reviewControl.structureReviewTask = { controller: new AbortController() }; },
     outlineDraftTask: v => { v.outlineAi.task = { controller: new AbortController() }; },
     topicRunsBusy: v => { v.map.nodes.push({ id: 'n', path: 'Maps/A/Notes/n.md' }); v.plugin.topicRuns.isBusy = p => p === 'Maps/A/Notes/n.md'; },

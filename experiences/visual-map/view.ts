@@ -333,6 +333,7 @@ import { chatActionLabel, chatKindText, type ChatLabelMap, chatRefTitles } from 
 import { ComparisonCard } from "./chat-comparison-card";
 import { ChatImageWrites, pictureObstacles } from "./chat-image-writes";
 import { ChatMapSwitch } from "./chat-map-switch";
+import { PlanPreview } from "./chat-plan-overlay";
 import { ChatRollup } from "./chat-rollup";
 import { followPointerDrag } from "./pointer-drag";
 import { type DeletedMap, MapFile, type MapFileHost } from "./session/map-file";
@@ -724,7 +725,6 @@ import { PASTE_TEXT_MAX_CHARS, parseIndentedText, type IndentedTextRejection } f
 import { sessionFor, type ClipRecord } from "./clipboard-session";
 import { cutSourceProblem, ledgerFor, sameApartFromStamps } from "./cross-map-history";
 import { computeTidy, mapSignature, overlayPositions } from "./layout-preview";
-import { planGhostLayout, type PlanGhostEdge, type PlanGhostRelation, type PlanGhostSpec } from "./chat-plan-preview";
 import {
   OutlineImportModal,
   type OutlineDraftInputs,
@@ -1679,17 +1679,6 @@ export class VisualAgentMapView extends ItemView {
   private set chatPlanToken(value: number) {
     this.mapChatConversation.planToken = value;
   }
-  /**
-   * The anchors the pending plan would place, drawn as dashed dots, and (`cards`, absent = none) the cards it would make, drawn as
-   * dashed cards; it only counts while its token is the plan's current one. Drawn only: never in map.nodes, the file or the history.
-   */
-  private chatPreview: {
-    token: number;
-    anchors: { imageId: string; x: number; y: number; note: string }[];
-    cards?: PlanGhostSpec[];
-    relations?: PlanGhostRelation[];
-    moves?: { imageId: string; anchorId: string; x: number; y: number; imageRef?: string }[];
-  } | null = null;
   /**
    * The canvas image the next chat message is about: the last one focused or clicked (D7). Cleared by choosing a card, a click on
    * the empty canvas, Esc, deleting the image and opening another map. Only the id is kept; the picture is read when a message is sent.
@@ -9944,7 +9933,7 @@ export class VisualAgentMapView extends ItemView {
         annotated = isAnnotatedImage(image) ? image : null,
         name = image.path.split("/").pop() ?? image.path,
         // The note and the file name are untrusted: they only ever go in through setText and setAttr.
-        label = annotated ? this.annotatedLabel(annotated, name) : t("ui.canvas_image_label", name),
+        label = annotated ? this.planPreview.label(annotated, name) : t("ui.canvas_image_label", name),
         el = layer.createDiv(annotated ? "vam-canvas-image is-annotated" : "vam-canvas-image");
       el.dataset.itemId = image.id;
       this.canvasImageEls.set(image.id, el);
@@ -10101,7 +10090,7 @@ export class VisualAgentMapView extends ItemView {
         }
       });
     }
-    this.paintAnchorPreview(el, image, image.note || (image.path.split("/").pop() ?? image.path));
+    this.planPreview.paintImage(el, image, image.note || (image.path.split("/").pop() ?? image.path));
   }
   /**
    * Drags an existing anchor with the mouse. The dot and the lines that leave it follow the pointer on screen only; Map.md is
@@ -10200,184 +10189,6 @@ export class VisualAgentMapView extends ItemView {
       this.anchorDragCancel = cancelRef;
       doc?.addEventListener("keydown", esc, true);
     });
-  }
-  /** The anchors the pending plan would place on this image (none once the plan is settled or replaced). */
-  private previewAnchorsOf(imageId: string): { x: number; y: number; note: string }[] {
-    const preview = this.chatPreview;
-    if (!preview || preview.token !== this.chatPlanToken) return [];
-    return preview.anchors.filter(a => a.imageId === imageId && Number.isFinite(a.x) && Number.isFinite(a.y));
-  }
-  /**
-   * The anchors the pending plan would move on this image: only those still on the picture with a 2D position (an anchor deleted
-   * since is not drawn), each with where it is now.
-   */
-  private previewMovesOf(image: AnnotatedImageItem): { x: number; y: number; from: { x: number; y: number } }[] {
-    const preview = this.chatPreview;
-    if (!preview?.moves || preview.token !== this.chatPlanToken) return [];
-    return preview.moves.flatMap(move => {
-      if (move.imageId !== image.id || !Number.isFinite(move.x) || !Number.isFinite(move.y)) return [];
-      // The same check Apply makes: another file under the same id is stale, so nothing is drawn.
-      if (move.imageRef !== undefined && move.imageRef !== image.path) return [];
-      const anchor = image.anchors.find(entry => entry.id === move.anchorId);
-      return anchor && isImage2dAnchor(anchor)
-        ? [{ x: move.x, y: move.y, from: { x: anchor.at.x, y: anchor.at.y } }]
-        : [];
-    });
-  }
-  private annotatedLabel(image: AnnotatedImageItem, name: string): string {
-    const previewed = this.previewAnchorsOf(image.id).length;
-    const moved = this.previewMovesOf(image).length;
-    let label = t("ui.annotated_image_label", image.note || name);
-    if (previewed) label = t("ui.annotated_image_label_preview_0_1", label, previewed);
-    return moved ? t("ui.annotated_image_label_move_0_1", label, moved) : label;
-  }
-  private annotatedCountText(image: AnnotatedImageItem): string {
-    const previewed = this.previewAnchorsOf(image.id).length;
-    return previewed
-      ? t("ui.annotated_image_anchor_count_preview_0_1", image.anchors.length, previewed)
-      : t("ui.annotated_image_anchor_count", image.anchors.length);
-  }
-  /**
-   * Draws the plan's anchors as dashed dots on one annotated image, replacing what was drawn before. The dots are fixed spans
-   * placed by numbers only; the note is untrusted and never reaches the page (the plan card shows it as text).
-   */
-  private paintAnchorPreview(el: HTMLElement, image: AnnotatedImageItem, name: string): void {
-    for (const old of Array.from(el.querySelectorAll(".is-preview"))) old.remove();
-    for (const old of Array.from(el.querySelectorAll(".vam-anchor-preview-note"))) old.remove();
-    for (const old of Array.from(el.querySelectorAll(".vam-anchor-move-link"))) old.remove();
-    const preview = this.previewAnchorsOf(image.id);
-    const moves = this.previewMovesOf(image);
-    el.querySelector(".vam-annotated-count")?.setText(this.annotatedCountText(image));
-    // An image root's card carries the count instead of the old bar.
-    const rootId = this.map ? imageRoots(this.map.canvasItems ?? [], this.map.nodes).get(image.id) : undefined;
-    if (rootId !== undefined)
-      this.cardEls.get(rootId)?.querySelector(".vam-annotated-count")?.setText(this.annotatedCountText(image));
-    el.setAttr("aria-label", this.annotatedLabel(image, name));
-    if (!preview.length && !moves.length) return;
-    // Numbers only, clamped to the picture.
-    const pct = (value: number): number => Math.round(Math.min(1, Math.max(0, value)) * 1e6) / 1e4;
-    for (const point of preview) {
-      const dot = el.createSpan("vam-anchor is-preview");
-      dot.setAttr("aria-hidden", "true");
-      dot.style.left = `${pct(point.x)}%`;
-      dot.style.top = `${pct(point.y)}%`;
-    }
-    for (const move of moves) {
-      // A light line from where the anchor is (it stays there) to the dashed dot; the picture's own box is its 0-100 space.
-      const link = el.createSpan("vam-anchor-move-link");
-      link.setAttr("aria-hidden", "true");
-      const svg = createSvg("svg");
-      svg.setAttribute("viewBox", "0 0 100 100");
-      svg.setAttribute("preserveAspectRatio", "none");
-      const line = createSvg("line");
-      line.setAttribute("x1", String(pct(move.from.x)));
-      line.setAttribute("y1", String(pct(move.from.y)));
-      line.setAttribute("x2", String(pct(move.x)));
-      line.setAttribute("y2", String(pct(move.y)));
-      svg.appendChild(line);
-      link.appendChild(svg);
-      const dot = el.createSpan("vam-anchor is-preview is-move-target");
-      dot.setAttr("aria-hidden", "true");
-      dot.style.left = `${pct(move.x)}%`;
-      dot.style.top = `${pct(move.y)}%`;
-    }
-    const note = el.createDiv("vam-anchor-preview-note");
-    note.setAttr("aria-hidden", "true");
-    note.setText(
-      [
-        preview.length ? t("ui.annotated_image_preview_note") : "",
-        moves.length ? t("ui.annotated_image_move_note") : ""
-      ]
-        .filter(Boolean)
-        .join(" ")
-    );
-  }
-  /** Brings the dashed dots on the canvas in line with the pending plan, without a full render (so the focus stays put). */
-  private syncAnchorPreview(): void {
-    for (const [id, el] of this.canvasImageEls) {
-      const image = findAnnotatedImage(this.map?.canvasItems ?? [], id);
-      if (image) this.paintAnchorPreview(el, image, image.path.split("/").pop() ?? image.path);
-    }
-  }
-  /** Forgets the plan's preview (the plan was applied, cancelled, replaced or its map left) and takes the dots and dashed cards off the canvas. */
-  private clearChatPreview(): void {
-    if (!this.chatPreview) return;
-    this.chatPreview = null;
-    this.syncAnchorPreview();
-    this.paintPlanGhosts();
-  }
-  /**
-   * Draws the cards the pending plan would make as dashed cards in their own layer of the stage (V3.3 E3), replacing what was drawn
-   * before. The layer is not a card, an edge or a canvas item: the export, the search, the drag and the keyboard never see it, and it
-   * takes no pointer. Titles are untrusted and go in as text.
-   */
-  private paintPlanGhosts(): void {
-    const stage = this.stageEl;
-    if (!stage) return;
-    for (const old of Array.from(stage.querySelectorAll(".vam-plan-ghosts"))) old.remove();
-    const preview = this.chatPreview;
-    if ((!preview?.cards?.length && !preview?.relations?.length) || preview.token !== this.chatPlanToken || !this.map)
-      return;
-    const shown = this.canvasNodes();
-    const boxes = new Map(
-      shown.map(node => {
-        const el = this.cardEls.get(node.id);
-        return [
-          node.id,
-          {
-            x: node.x,
-            y: node.y,
-            width: el?.offsetWidth || node.width || CARD_WIDTH,
-            height: el?.offsetHeight || node.height || CARD_HEIGHT_MIN
-          }
-        ] as const;
-      })
-    );
-    // The dashed cards keep clear of the cards and of each other the way new cards do (A9 local push); no card moves.
-    const hints = pushHintsFor(this.map, this.cardEls, this.summaryEls);
-    const layout = planGhostLayout(
-      preview.cards ?? [],
-      boxes,
-      parentId => shown.flatMap(node => (node.parentId === parentId ? [boxes.get(node.id)!] : [])),
-      preview.relations ?? [],
-      {
-        nodes: shown,
-        boxOf: id => {
-          const box = boxes.get(id);
-          return hints.boxOf?.(id) ?? (box ? { dx: 0, dy: 0, w: box.width, h: box.height } : undefined);
-        },
-        decorations: hints.decorations ?? [],
-        direction: layoutOf(this.map).direction,
-        gap: resolveLayout(layoutOf(this.map)).gap
-      }
-    );
-    if (!layout.cards.length && !layout.relations.length) return;
-    const layer = stage.createDiv("vam-plan-ghosts");
-    layer.setAttr("aria-hidden", "true");
-    // Each line is a dashed rule turned from one end to the other (plain boxes: nothing the edge layer reads).
-    const rule = (edge: PlanGhostEdge, cls: string): void => {
-      const dx = edge.to.x - edge.from.x,
-        dy = edge.to.y - edge.from.y;
-      const line = layer.createDiv(cls);
-      line.style.left = `${edge.from.x}px`;
-      line.style.top = `${edge.from.y}px`;
-      line.style.width = `${Math.round(Math.hypot(dx, dy))}px`;
-      line.style.transform = `rotate(${Math.round((Math.atan2(dy, dx) * 180 * 100) / Math.PI) / 100}deg)`;
-    };
-    for (const edge of layout.edges) rule(edge, "vam-plan-ghost-edge");
-    for (const edge of layout.relations) rule(edge, "vam-plan-ghost-edge is-relation");
-    for (const card of layout.cards) {
-      const el = layer.createDiv(card.more ? "vam-plan-ghost is-more" : "vam-plan-ghost");
-      el.style.left = `${card.x}px`;
-      el.style.top = `${card.y}px`;
-      el.style.width = `${card.width}px`;
-      el.style.height = `${card.height}px`;
-      el.createEl("small", { cls: "vam-plan-ghost-label", text: t("ui.map_chat_ghost_label") });
-      el.createDiv({
-        cls: "vam-plan-ghost-title",
-        text: card.more ? t("ui.map_chat_ghost_more_0", card.more) : card.title
-      });
-    }
   }
   /** Deletes an anchor with its relations as one undo step; the focus returns to the image. */
   private async deleteAnchor(imageId: string, anchorId: string): Promise<void> {
@@ -10817,7 +10628,7 @@ export class VisualAgentMapView extends ItemView {
     setIcon(pill.createSpan("vam-annotated-pill-icon"), "map-pin");
     pill.createSpan({ text: t("ui.annotated_image_pill") });
     bar.createSpan({ text: image.note || name, cls: "vam-annotated-note" });
-    bar.createSpan({ text: this.annotatedCountText(image), cls: "vam-annotated-count" });
+    bar.createSpan({ text: this.planPreview.countText(image), cls: "vam-annotated-count" });
     this.renderShowAllAnchors(bar, image);
   }
   /** The "show all" button of a picture whose anchors are hidden, in its title bar (the old bar, or the root card's). */
@@ -13231,6 +13042,19 @@ export class VisualAgentMapView extends ItemView {
       // The other topic types fill its submenu (or this menu, where submenus are not drawn); choosing one adds the topic.
       if (action.id === "add-other" && availability.ok) action.run(ctx, { menu: sub ?? menu });
     }
+  }
+  private planPreviewState?: PlanPreview;
+  /** The dashed preview of the chat plan waiting for a yes (chat-plan-overlay.ts). */
+  private get planPreview(): PlanPreview {
+    return (this.planPreviewState ??= new PlanPreview({
+      session: this.session,
+      planToken: () => this.chatPlanToken,
+      stage: () => this.stageEl,
+      cardEls: () => this.cardEls,
+      imageEls: () => this.canvasImageEls,
+      shownCards: () => this.canvasNodes(),
+      pushHints: map => pushHintsFor(map, this.cardEls, this.summaryEls)
+    }));
   }
   private chatRollupState?: ChatRollup;
   /** The chat's roll-up of final questions (chat-rollup.ts). */
@@ -15934,7 +15758,7 @@ export class VisualAgentMapView extends ItemView {
     });
     this.renderCanvasItems();
     this.paintKnowledgeRefs();
-    this.paintPlanGhosts();
+    this.planPreview.paintGhosts();
     // A book bar that just took the keyboard keeps it: the card that held it before this repaint must not take it back.
     if (bookBarHasFocus) this.focusNodeId = null;
     if (this.focusNodeId) {
@@ -16679,7 +16503,7 @@ export class VisualAgentMapView extends ItemView {
     title.setAttr("dir", "auto");
     // The picture's anchor count (and the "show all" button of hidden anchors) close the one-line bar.
     if (rootImage) {
-      card.createSpan({ text: this.annotatedCountText(rootImage), cls: "vam-annotated-count" });
+      card.createSpan({ text: this.planPreview.countText(rootImage), cls: "vam-annotated-count" });
       this.renderShowAllAnchors(card, rootImage);
     }
     // An AI card's star, question line and glyph hang on the title, so they are painted once it exists.
@@ -27548,7 +27372,7 @@ export class VisualAgentMapView extends ItemView {
     if (this.mapSwitch.mapId !== this.map.id) {
       // The picture the chat was about belongs to the map it was on.
       this.clearChatImage();
-      this.clearChatPreview();
+      this.planPreview.clear();
       if (this.mapSwitch.carrying) {
         // The conversation opened this map itself (create_map, open_map): it goes along and its running turn goes on.
         this.mapSwitch.mapId = this.map.id;
@@ -27557,7 +27381,7 @@ export class VisualAgentMapView extends ItemView {
         this.endChatRecord("aborted", { reason: "map_switch" });
         this.abortMapChat();
         this.chatPlanToken++;
-        this.clearChatPreview();
+        this.planPreview.clear();
         // The first map of the view has no conversation to leave: a switch turned on before the window was built stays on.
         const keepAutoApply = this.mapSwitch.mapId === "" && this.chatAutoApply;
         this.chat.reset();
@@ -28618,21 +28442,8 @@ export class VisualAgentMapView extends ItemView {
       map: () => this.map,
       chain: () => this.chatChainRunner,
       plans: () => this.chatRecordSession.plans,
-      showPreview: (token, anchors, cards, relations = [], moves = []) => {
-        this.chatPreview =
-          anchors.length || cards.length || relations.length || moves.length
-            ? {
-                token,
-                anchors,
-                ...(cards.length ? { cards } : {}),
-                ...(relations.length ? { relations } : {}),
-                ...(moves.length ? { moves } : {})
-              }
-            : null;
-        this.syncAnchorPreview();
-        this.paintPlanGhosts();
-      },
-      clearPreview: () => this.clearChatPreview(),
+      showPreview: (...args) => this.planPreview.show(...args),
+      clearPreview: () => this.planPreview.clear(),
       applyBlock: anchor => this.chatPlanBlock(anchor),
       mergeBlock: ids => (ids.some(id => this.isMerging(id)) ? t("ui.merge_locked") : null),
       targetStamps: async ids => {
@@ -29096,7 +28907,7 @@ export class VisualAgentMapView extends ItemView {
     // The continuation ends; the research and expansions it started go on (a map switch or a close is not a Stop).
     this.interruptChain(this.chatChain, "map_changed");
     this.chatPlanToken++;
-    this.clearChatPreview();
+    this.planPreview.clear();
     const controller = this.chatController;
     this.releaseChatTask();
     controller?.abort();

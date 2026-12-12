@@ -28,6 +28,7 @@ export { bookStructure } from "./core/book-pipeline/structure";
 export { OPEN_ISSUES_MARKER } from "./core/book-pipeline/open-issues";
 export { reviewEntries, putProgramCallout, collapseReviewCallouts, markReviewHandled } from "./experiences/visual-map/book-pipeline-review";
 export { VisualAgentMapView } from "./experiences/visual-map/view";
+export { BookBar } from "./experiences/visual-map/book-bar";
 export { setUiLanguage, t } from "./i18n";
 `, { obsidian: { ...support.obsidian, Modal: dom.makeModal(), Notice: dom.makeNotice(notices), Component: class {}, MarkdownRenderChild: class {} } }, { createFragment: dom.createFragment, requestAnimationFrame: () => 1, cancelAnimationFrame() {}, Option: OptionStub, window: { setTimeout: (fn, ms) => (ms === 20000 && timers.hold ? (timers.held.push(fn), 99) : setTimeout(fn, ms)), clearTimeout, setInterval, clearInterval } });
 const { setUiLanguage, t: tr } = bundle;
@@ -35,7 +36,7 @@ const legacy = require('./support-legacy-boxes.cjs')(bundle);
 const { OPEN_ISSUES_MARKER } = bundle;
 const ui = bundle, runModule = bundle, model = bundle, bundleStart = bundle;
 const flat = text => text.replace(/\s+/g, ' ');
-const view_ts = flat(fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8'));
+const view_ts = flat(['view.ts', 'book-bar.ts'].map(name => fs.readFileSync(path.join(root, 'experiences/visual-map', name), 'utf8')).join('\n'));
 const main_ts = fs.readFileSync(path.join(root, 'main.ts'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
 const lang = language => { setUiLanguage(language); };
@@ -408,7 +409,7 @@ test('view: a map without bookPipeline draws no new element on any card, even wh
   assert.equal(dom.findAll(h.view.mapCanvas.stageEl, i => (i.text ?? '').includes('實際講了')).length, 0);
   assert.equal(dom.find(h.view.mapCanvas.stageEl, i => i.cls.includes('vam-card-book-issue')), undefined);
   const toolbar = dom.element('div');
-  h.view.renderBookPipelineBar(toolbar);
+  h.view.bookBar.renderBookPipelineBar(toolbar);
   assert.equal(toolbar.children.length, 0);
 });
 
@@ -433,7 +434,7 @@ test('view: a bookPipeline map shows the stage and role labels, the summary pref
 test('view: a card the author step is writing shows "writing" and a ticking clock, and the entry is cleaned up with the view', async () => {
   const h = await harness({ book: true, stages: { a: 'planned' } });
   const path = h.view.map.nodes.find(n => n.id === h.ids.a).path;
-  h.view.bookAuthoring.set(path, Date.now() - 42_000);
+  h.view.bookBar.bookAuthoring.set(path, Date.now() - 42_000);
   const stage = h.paint();
   const light = dom.find(stage, i => (i.cls ?? '') === 'vam-book-light is-write is-run');
   assert.ok(light, 'the writing light blinks');
@@ -442,15 +443,15 @@ test('view: a card the author step is writing shows "writing" and a ticking cloc
   assert.match(clock.text, /0:4\d/);
   assert.ok(h.view.researchStageClock.researchElapsed.has(clock), 'the existing one-second tick owns the clock');
   assert.equal(dom.findAll(stage, i => (i.cls ?? '').includes('is-run')).length, 1, 'only that card blinks');
-  assert.match(view_ts, /this\.bookAuthoring\.clear\(\);/);
-  assert.match(view_ts, /finally \{ this\.bookAuthoring\.delete\(node\.path\);/);
+  assert.match(view_ts, /this\.bookBar\.bookAuthoring\.clear\(\);/);
+  assert.match(view_ts, /finally \{ this\.bookBar\.bookAuthoring\.delete\(node\.path\);/);
 });
 
 test('T3 card button: gate 2 and done book cards carry "重跑這張" in the tool row; it runs the rerun, is disabled with the reason while another card, the whole book or a chat is busy; none at gate 1, while writing, or on a plain map', async () => {
   const h = await harness({ book: true, stages: { a: 'checked', b: 'needs-review' }, issue: 'write failed: invalid_reply' });
   const calls2 = [];
   h.plugin.rerunBookCard = async (p, id) => { calls2.push([p, id]); return {}; };
-  h.view.rereadBookCard = async () => {};
+  h.view.bookBar.rereadBookCard = async () => {};
   const rerunButtons = stage => dom.findAll(stage, i => i.tag === 'button' && i.cls.includes('vam-node-rerun'));
   const withProgress = over => { h.plugin.getBookPipelineProgress = () => progress({ phase: 'gate2', active: false, ...over }); h.view.runAvailability.bookPipelineSeen = null; };
   withProgress({});
@@ -509,7 +510,7 @@ test('view: the bar draws for a book map from getBookPipelineProgress and its bu
   h.view.map.bookPipeline.planReview = true;
   h.plugin.getBookPipelineProgress = p => (p === MAP ? progress({ phase: 'gate1', active: false }) : undefined);
   const toolbar = dom.element('div');
-  h.view.renderBookPipelineBar(toolbar);
+  h.view.bookBar.renderBookPipelineBar(toolbar);
   const bar = toolbar.children[0];
   assert.equal(bar.cls, 'vam-book-bar');
   const confirm = buttonsOf(bar).find(b => b.text === '方向對，開始寫');
@@ -519,7 +520,7 @@ test('view: the bar draws for a book map from getBookPipelineProgress and its bu
   assert.equal(h.view.rendered, 1, 'the map repaints after the entry');
   h.plugin.getBookPipelineProgress = () => progress({ status: 'stopped', active: false, pauseReason: 'budget' });
   const second = dom.element('div');
-  h.view.renderBookPipelineBar(second);
+  h.view.bookBar.renderBookPipelineBar(second);
   buttonsOf(second.children[0]).find(b => /^加額度繼續/.test(b.text)).click();
   await dom.tick();
   assert.equal(JSON.stringify(h.entries[1]), JSON.stringify(['resume', MAP, { addTokens: 1510000 }]));
@@ -529,7 +530,7 @@ test('view: an unreadable bookPipeline key draws no bar and no labels (the entri
   const h = await harness({ book: true, stages: { a: 'checked' } });
   h.view.map = { ...h.view.map, bookPipeline: { v: 99 } };
   const toolbar = dom.element('div');
-  h.view.renderBookPipelineBar(toolbar);
+  h.view.bookBar.renderBookPipelineBar(toolbar);
   assert.equal(toolbar.children.length, 0);
   assert.equal(dom.find(h.paint(), i => i.cls.includes('vam-book-state')), undefined);
 });
@@ -1103,7 +1104,7 @@ test('view: a card the runner is finding pictures for shows "找圖中" from the
   assert.deepEqual(running(stage).map(r => r[0]), ['vam-book-light is-write is-run', 'vam-book-light is-proof is-run']);
   assert.match(running(stage)[0][1], /0:1\d/, 'the clock runs from the runner\'s start of the sub-step');
   assert.match(running(stage)[1][1], /0:0\d/);
-  h.view.bookAuthoring.set(noteA.path, Date.now() - 3_000);
+  h.view.bookBar.bookAuthoring.set(noteA.path, Date.now() - 3_000);
   stage = h.paint();
   assert.deepEqual(running(stage).map(r => r[0]), ['vam-book-light is-write is-run', 'vam-book-light is-proof is-run'], 'the author call of this view is the same writing light, not a second one');
   void noteB;
@@ -1321,7 +1322,7 @@ test('abandon (view): asking shows the card; Cancel clears it without an entry; 
   const h = await harness({ book: true, phase: 'writing' });
   h.view.map.bookPipeline.status = 'stopped';
   h.plugin.getBookPipelineProgress = () => progress({ status: 'stopped', active: false });
-  const draw1 = () => { const t = dom.element('div'); h.view.renderBookPipelineBar(t); return t.children[0]; };
+  const draw1 = () => { const t = dom.element('div'); h.view.bookBar.renderBookPipelineBar(t); return t.children[0]; };
   buttonsOf(draw1()).find(b => b.text === '放棄這本').click();
   assert.equal(h.view.rendered, 1);
   assert.ok(dom.find(draw1(), i => i.cls.includes('vam-book-abandon-card')));
@@ -1399,7 +1400,7 @@ async function gateRig({ phase, stages = {}, trialNotes = [], planReview = false
     const file = vault.getAbstractFileByPath(h.view.map.nodes.find(n => n.id === h.ids[key]).path);
     await vault.process(file, () => text);
   }
-  const drawBar = () => { const t = dom.element('div'); h.view.renderBookPipelineBar(t); return t.children[0]; };
+  const drawBar = () => { const t = dom.element('div'); h.view.bookBar.renderBookPipelineBar(t); return t.children[0]; };
   const click = (bar, text) => buttonsOf(bar).find(b => b.text === text).click();
   const labels = bar => buttonsOf(bar).map(b => b.text);
   return { ...h, drawBar, click, labels };
@@ -1542,7 +1543,7 @@ test('toolbar done: the sentence has the chapters, what the AI fixed and what is
   for (const cls of ['vam-book-panel', 'vam-book-finish', 'vam-book-confirm', 'vam-book-gate1-ask']) assert.equal(dom.find(bar, i => i.cls.includes(cls)), undefined, cls);
   const plain = await harness({ book: false });
   const t = dom.element('div');
-  plain.view.renderBookPipelineBar(t);
+  plain.view.bookBar.renderBookPipelineBar(t);
   assert.equal(t.children.length, 0);
   assert.equal(dom.find(plain.paint(), i => i.cls.includes('vam-book-bar')), undefined);
 });
@@ -1605,7 +1606,7 @@ markHandled: async path => { calls.handled.push(path); await g.view.app.vault.pr
   // The fold waits three seconds in the product; here it waits for the next timer turn (see `folded`).
   g.view.chapterReview.foldDelayMs = 0;
   g.plugin.confirmBookSeam = async (path, id) => { calls.seam.push([path, id]); };
-  g.view.rereadBookCard = async () => {};
+  g.view.bookBar.rereadBookCard = async () => {};
   const node = g.view.map.nodes.find(n => n.id === g.ids.a);
   await g.plugin.repo.writePipelineFields(node.path, { pipelineStage: stage, bookRole: 'body', ...(stage === 'needs-review' ? { pipelineIssue: 'x' } : {}), ...(seam ? { pipelineSeam: seam } : {}) });
   const fresh = async () => { const n = await g.plugin.repo.readNote(node.path); return bundle.reviewEntries({ order: [g.ids.a], titleOf: () => n.title, noteOf: () => n })[0]; };
@@ -1619,7 +1620,7 @@ markHandled: async path => { calls.handled.push(path); await g.view.app.vault.pr
     return e;
   };
   g.view.render = () => { calls.renders++; };
-  const modified = async () => { g.view.onBookNoteModified(node.path); await g.view.chapterReview.noteChain; };
+  const modified = async () => { g.view.bookBar.onBookNoteModified(node.path); await g.view.chapterReview.noteChain; };
   const folded = async () => { await new Promise(resolve => setTimeout(resolve, 5)); await g.view.chapterReview.noteChain; };
   const attention = () => Array.from(g.view.chapterReview.cards(g.view.map.bookPipeline), c => c.id).filter(id => id === g.ids.a);
   return { ...g, calls, node, fresh, writeBox, modified, folded, attention };
@@ -1723,7 +1724,7 @@ async function askRig({ edited = true } = {}) {
   const g = await gateRig({ phase: 'done' });
   const calls = [];
   g.plugin.rerunBookCard = async (p, id, options) => { calls.push([p, id, options]); return {}; };
-  g.view.rereadBookCard = async () => {};
+  g.view.bookBar.rereadBookCard = async () => {};
   const node = g.view.map.nodes.find(n => n.id === g.ids.a);
   const text = (word = '第二段') => stampDetail('第一段。\n\n第二段。').replace('第二段', word);
   const type = async detail => { await g.plugin.repo.updateNote(node.path, { detail }); g.view.notes.set(g.ids.a, await g.plugin.repo.readNote(node.path)); };
@@ -1835,7 +1836,7 @@ test('review box: a chapter whose only problem was the join confirms the join wh
 test('review box: only a chapter of the open book at gate 2 is looked at; after the view closes nothing runs', async () => {
   const r = await boxRig();
   await r.writeBox({ ticked: true });
-  r.view.onBookNoteModified('Some/Other.md');
+  r.view.bookBar.onBookNoteModified('Some/Other.md');
   await r.view.chapterReview.noteChain;
   assert.equal(r.view.chapterReview.resolved.size, 0, 'a note outside the order is ignored');
   r.view.map.bookPipeline = bookData({ phase: 'writing', order: [r.ids.root, r.ids.a, r.ids.b] });
@@ -2173,10 +2174,10 @@ test('fix again (view): the button opens the card and moves the keyboard to Canc
   h.view.map.bookPipeline = againData({ [h.ids.a]: slot({ open: [item('1')] }) });
   h.view.map.bookPipeline.order = ids;
   h.plugin.getBookPipelineProgress = () => progress({ phase: 'done', active: false });
-  const draw1 = () => { const tb = dom.element('div'); h.view.renderBookPipelineBar(tb); return tb.children[0]; };
+  const draw1 = () => { const tb = dom.element('div'); h.view.bookBar.renderBookPipelineBar(tb); return tb.children[0]; };
   assert.ok(buttonsOf(draw1()).some(b => b.text === '再修一輪'));
   buttonsOf(draw1()).find(b => b.text === '再修一輪').click();
-  assert.equal(h.view.bookBarFocus, 'again-cancel');
+  assert.equal(h.view.bookBar.bookBarFocus, 'again-cancel');
   assert.ok(classOf(draw1(), 'vam-book-fix-again-card'));
   // opening the abandon card closes this one, and the reverse
   buttonsOf(draw1()).find(b => b.text === '改回一般心智圖').click();
@@ -2188,7 +2189,7 @@ test('fix again (view): the button opens the card and moves the keyboard to Canc
   // Cancel closes without an entry and returns the keyboard to the opener
   dom.find(draw1(), i => i.cls.includes('vam-book-fix-again-cancel')).click();
   assert.equal(classOf(draw1(), 'vam-book-fix-again-card'), undefined);
-  assert.equal(h.view.bookBarFocus, 'again-opener');
+  assert.equal(h.view.bookBar.bookBarFocus, 'again-opener');
   assert.equal(h.entries.length, 0);
   // confirm twice on the same card: one call
   buttonsOf(draw1()).find(b => b.text === '再修一輪').click();
@@ -2235,10 +2236,10 @@ test('book review lifecycle: queued ID cannot resolve in a replacement map with 
 test('book review lifecycle: a late note read cannot overwrite the replacement session', async () => {
   const r = await boxRig();
   // boxRig stubs the reader for other tests; exercise the product implementation here.
-  r.view.rereadBookCard = bundle.VisualAgentMapView.prototype.rereadBookCard;
+  r.view.bookBar.rereadBookCard = bundle.BookBar.prototype.rereadBookCard;
   let resolve;
   r.plugin.repo.readNote = () => new Promise(done => { resolve = done; });
-  const pending = r.view.rereadBookCard(r.ids.a);
+  const pending = r.view.bookBar.rereadBookCard(r.ids.a);
   const current = r.view.notes.get(r.ids.a);
   r.view.chapterReview.drop();
   resolve({ title: 'stale result' });
@@ -2276,7 +2277,7 @@ for (const [name, opts] of v2Cases) {
     assert.ok(notices.includes(tr('ui.book_v2_notice')), JSON.stringify(notices));
     assert.ok(!h.view.bookStartModal, 'no start card');
     const toolbar = dom.element('div');
-    h.view.renderBookPipelineBar(toolbar);
+    h.view.bookBar.renderBookPipelineBar(toolbar);
     const bar = dom.find(toolbar, i => i.attrs['data-mode'] === 'v2' || i.dataset?.mode === 'v2');
     assert.ok(bar, 'v2 bar drawn');
     assert.ok(texts(bar).includes(tr('ui.book_v2_notice')));
@@ -2301,18 +2302,18 @@ test('v2 book: after Give up resolves the bar is gone at once (the view re-reads
     now: () => new Date('2026-12-04T00:00:00Z')
   }, path);
   const toolbar = dom.element('div');
-  h.view.renderBookPipelineBar(toolbar);
+  h.view.bookBar.renderBookPipelineBar(toolbar);
   buttonsOf(toolbar)[0].click();
   for (let i = 0; i < 10; i++) await dom.tick();
   assert.equal(h.view.map.bookPipeline, undefined, 'stale v2 key dropped from the view map');
   const again = dom.element('div');
-  h.view.renderBookPipelineBar(again);
+  h.view.bookBar.renderBookPipelineBar(again);
   assert.equal(again.children.length, 0, 'v2 bar no longer drawn');
 });
 
 // ---- cross-surface consistency: the stage row, the card lights and the track read one model (2026-12-04 progress lights) ----
 const SEVEN = ['root', 'a', 'b', 'c', 'd', 'e', 'f'];
-const barOf = h => { const toolbar = dom.element('div'); h.view.renderBookPipelineBar(toolbar); return dom.find(toolbar, i => (i.cls ?? '').split(/\s+/).includes('vam-book-bar')); };
+const barOf = h => { const toolbar = dom.element('div'); h.view.bookBar.renderBookPipelineBar(toolbar); return dom.find(toolbar, i => (i.cls ?? '').split(/\s+/).includes('vam-book-bar')); };
 const stageCell = (bar, key) => dom.find(bar, i => (i.cls ?? '') === `vam-book-stage is-${key}`);
 const cellNumbers = cell => {
   const text = dom.find(cell, i => i.cls === 'vam-book-stage-count')?.text ?? '';
@@ -2434,13 +2435,13 @@ test('toolbar (live 12-04): the "researched x / y" meter stays hidden whenever t
   lang('zh-TW');
   const source = fs.readFileSync(path.join(__dirname, '..', 'experiences', 'visual-map', 'view.ts'), 'utf8');
   const call = source.indexOf('this.renderResearchProgress(toolbar)');
-  assert.match(source.slice(call - 160, call), /!this\.showsBookBar\(\)/, 'the meter asks the same question as the bar');
+  assert.match(source.slice(call - 160, call), /!this\.bookBar\.showsBookBar\(\)/, 'the meter asks the same question as the bar');
   const look = async (opts, progress) => {
     const h = await harness(opts);
     if (progress) h.plugin.getBookPipelineProgress = () => progress;
     const toolbar = dom.element('div');
-    h.view.renderBookPipelineBar(toolbar);
-    return { hidesMeter: h.view.showsBookBar(), bar: !!dom.find(toolbar, i => (i.cls ?? '').split(/\s+/).includes('vam-book-bar')) };
+    h.view.bookBar.renderBookPipelineBar(toolbar);
+    return { hidesMeter: h.view.bookBar.showsBookBar(), bar: !!dom.find(toolbar, i => (i.cls ?? '').split(/\s+/).includes('vam-book-bar')) };
   };
   for (const phase of ['done', 'writing', 'gate1']) assert.deepEqual(await look({ book: true, phase }), { hidesMeter: true, bar: true }, phase);
   assert.deepEqual(await look({ book: true, phase: 'writing' }, { phase: 'done', status: 'done' }), { hidesMeter: true, bar: true }, 'the runner says done');
@@ -2497,7 +2498,7 @@ test('T5 pages i18n: the keys exist in zh-TW, zh-CN and en with the same placeho
 test('T5 pages and rerun menu rows: Enter closes the whole menu first, then the action runs (so the bar keeps the keyboard)', async () => {
   lang('zh-TW');
   const g = await gateRig({ phase: 'done' });
-  g.view.rereadBookCard = async () => {};
+  g.view.bookBar.rereadBookCard = async () => {};
   const root = g.view.map.nodes.find(n => n.id === g.ids.root);
   const log = [];
   const fakeMenu = name => {
@@ -2529,17 +2530,17 @@ test('T5 pages and rerun menu rows: Enter closes the whole menu first, then the 
 // T5 focus: paint hands focus back to the card that held it, after the bar took the keyboard; the bar must win.
 test('T5 bar focus survives the repaint: paint drops the card focus target when a book bar just took the keyboard', async () => {
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
-  assert.match(src, /const bookBarHasFocus = this\.applyBookBarFocus\(\);/);
+  assert.match(src, /const bookBarHasFocus = this\.bookBar\.applyBookBarFocus\(\);/);
   assert.match(src, /if \(bookBarHasFocus\) this\.mapCanvas\.focusNodeId = null;\s*\n\s*if \(this\.mapCanvas\.focusNodeId\) \{/, 'the card focus restore runs after, and skips when the bar has the keyboard');
   const h = await harness({ book: true, phase: 'done', stages: {} });
   const go = { focused: 0, focus() { this.focused++; } };
   h.view.contentEl.querySelector = () => go;
-  h.view.bookBarFocus = 'pages-go';
-  assert.equal(h.view.applyBookBarFocus(), true);
+  h.view.bookBar.bookBarFocus = 'pages-go';
+  assert.equal(h.view.bookBar.applyBookBarFocus(), true);
   assert.equal(go.focused, 1);
   h.view.contentEl.querySelector = () => null;
-  h.view.bookBarFocus = 'pages-go';
-  assert.equal(h.view.applyBookBarFocus(), false, 'no button, no claim on the keyboard');
+  h.view.bookBar.bookBarFocus = 'pages-go';
+  assert.equal(h.view.bookBar.applyBookBarFocus(), false, 'no button, no claim on the keyboard');
 });
 
 // ---- plan gate length block: the owner's own chapter length is read once per run and round (book length first, packet 6b) ----
@@ -2594,9 +2595,9 @@ test('length block owner length: the owner limit caps the numbers; saving the ro
   g.reads[0].resolve(g.card());
   await g.settle();
   const free = g.summary().kept[1].minutes;
-  g.view.onBookNoteModified(g.view.map.nodes.find(n => n.id === g.ids.a).path);
+  g.view.bookBar.onBookNoteModified(g.view.map.nodes.find(n => n.id === g.ids.a).path);
   assert.equal(g.reads.length, 1, 'a chapter note is not the root');
-  g.view.onBookNoteModified(g.view.map.nodes.find(n => !n.parentId).path);
+  g.view.bookBar.onBookNoteModified(g.view.map.nodes.find(n => !n.parentId).path);
   assert.equal(g.reads.length, 2, 'the root note was saved');
   assert.ok(g.summary(), 'the old block stays while it reads');
   assert.equal(g.reads.length, 2, 'drawing meanwhile does not read a third time');

@@ -11437,7 +11437,7 @@ integrationTest('book plan chat: a structure apply is not blocked by its own cha
   h.type('rename b'); await h.view.chatControl.sendMapChat();
   planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.mapChatConversation.applying);
   eq(seen, [false], 'the runner finds the map free for its own apply');
-  assert.equal(h.view.bookPlanApplying, false);
+  assert.equal(h.view.bookBar.bookPlanApplying, false);
   // A chain still holds the map for every other entry (the start button).
   h.view.chatChainRunner.current = { id: 'chain' };
   assert.equal(h.view.bookPipelineBlocked(), true);

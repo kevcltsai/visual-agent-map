@@ -178,9 +178,10 @@ test('view: the dialog expand entry and the import window both pass the request 
   assert.ok(chatExpand.includes('this.quickOutline(parent)'), 'chat and map-chat expand both run through quickOutline');
   assert.ok(!/shallowResearch:\s*true/.test(chatExpand), 'chat expand never asks for shallow research');
   assert.ok(chatExpand.includes('researchMode: "local"'));
-  const quick = src.slice(src.indexOf('private quickOutline('), src.indexOf('create: (nodes, options)'));
-  assert.ok(quick.includes('await this.withOutlineSources('), 'expand reads the sources');
-  const generator = src.slice(src.indexOf('private outlineGenerator('), src.indexOf('private reopenOutlineDraft('));
-  assert.ok(generator.includes('await this.withOutlineSources('), 'import AI generation reads the sources');
+  const ai = fs.readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/outline-ai-draft.ts'), 'utf8');
+  const quick = ai.slice(ai.indexOf('quickOutline(node: MapNode)'), ai.indexOf('create: (nodes, options)'));
+  assert.ok(quick.includes('await this.host.withSources('), 'expand reads the sources');
+  const generator = ai.slice(ai.indexOf('outlineGenerator(initialTopic'), ai.indexOf('private reopenOutlineDraft('));
+  assert.ok(generator.includes('await this.host.withSources('), 'import AI generation reads the sources');
   assert.ok(!/startShallowResearch|referenceGroups/.test(quick + generator.slice(0, generator.indexOf('forService'))), 'no research started from the generators');
 });

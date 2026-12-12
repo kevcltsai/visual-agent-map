@@ -2003,7 +2003,7 @@ integrationTest('V3.3 P1.2: type, AI card, colour, cover and size changes keep t
   await view.changeTopicKind(card(), 'evidence');
   assert.ok(split(contents.get(created.path)).fm.some(line => /^topic-kind:\s*"?evidence/.test(line)));
   keepsBody('type');
-  const aiSaved = await view.saveAiCard(card(), null, undefined, { question: 'What changed?', sources: [] }, undefined, undefined, () => true);
+  const aiSaved = await view.aiCards.save(card(), null, undefined, { question: 'What changed?', sources: [] }, undefined, undefined, () => true);
   assert.ok(aiSaved, 'the AI card was saved');
   assert.ok(contents.get(created.path).includes('What changed?'), 'the question was written');
   keepsBody('AI card', withoutPrompt);

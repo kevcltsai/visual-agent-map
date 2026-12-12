@@ -303,7 +303,7 @@ test('N5 hasRunningWork: false when idle, true for each kind of work', () => {
     startingExpand: v => { v.cardRuns.startingExpand.add('k'); },
     mergeTasks: v => { v.mergeDrafts.tasks.set('k', { controller: new AbortController() }); },
     structureReviewTask: v => { v.structureReviewTask = { controller: new AbortController() }; },
-    outlineDraftTask: v => { v.outlineDraftTask = { controller: new AbortController() }; },
+    outlineDraftTask: v => { v.outlineAi.task = { controller: new AbortController() }; },
     topicRunsBusy: v => { v.map.nodes.push({ id: 'n', path: 'Maps/A/Notes/n.md' }); v.plugin.topicRuns.isBusy = p => p === 'Maps/A/Notes/n.md'; },
     expansionRunning: v => { v.map.nodes.push({ id: 'n', path: 'Maps/A/Notes/n.md' }); v.plugin.expansionCoordinator.isRunning = p => p === 'Maps/A/Notes/n.md'; },
     expansionQueued: v => { v.map.nodes.push({ id: 'n', path: 'Maps/A/Notes/n.md' }); v.plugin.expansionCoordinator.isQueued = p => p === 'Maps/A/Notes/n.md'; },
@@ -706,11 +706,11 @@ test('N9 chat open_map inside its own turn with no other work stays in the same 
 each('N9 chat open_map picked from several matches: other running work opens it in a new tab with the same line', async ({ focusNewTab }) => {
   const w = makeWorld({ focusNewTab }); const a = w.makeView('Maps/A/Map.md');
   const lines = []; a.view.chat = { isBusy: false, takeQueued: () => [], appendLines: l => lines.push(...l) };
-  a.view.outlineDraftTask = { controller: new AbortController() };
+  a.view.outlineAi.task = { controller: new AbortController() };
   await withTimeout(a.view.mapSwitch.pick(coffee)); await w.flush();
   assert.deepEqual(w.getLeafCalls, ['tab']); assert.deepEqual(a.calls.openInPlace, []); assert.equal(a.view.path, 'Maps/A/Map.md');
   assert.deepEqual(lines.map(l => l.status), ['done']); assert.match(lines[0].text, /opened “Coffee” in a new tab/);
-  assert.equal(a.view.chatApplying, false); assert.equal(a.view.outlineDraftTask.controller.signal.aborted, false);
+  assert.equal(a.view.chatApplying, false); assert.equal(a.view.outlineAi.task.controller.signal.aborted, false);
 
   const idle = makeWorld({ focusNewTab }); const b = idle.makeView('Maps/A/Map.md'); b.view.chat = { isBusy: false, takeQueued: () => [], appendLines() {} }; b.view.chatRecords = null;
   await withTimeout(b.view.mapSwitch.pick(coffee));

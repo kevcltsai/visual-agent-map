@@ -138,7 +138,7 @@ async function world(vault) {
     view.onCardClick({ target: { closest: () => null }, metaKey: false, ctrlKey: false }, stage.children.find(c => c.dataset.nodeId === ids[key]), node(key));
     await settle();
   };
-  const popover = () => view.aiCardOpen?.win.el;
+  const popover = () => view.aiCards.current?.win.el;
   return { vault, app, host, view, node, file, settle, click, popover, ws: app.workspace };
 }
 

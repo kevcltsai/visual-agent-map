@@ -334,6 +334,7 @@ const read = file => fs.readFileSync(path.resolve(__dirname, '..', file), 'utf8'
 const VIEW = read('experiences/visual-map/view.ts');
 const MAIN = read('main.ts');
 const RUN = read('experiences/visual-map/topic-run.ts');
+const OUTLINE_AI = read('experiences/visual-map/outline-ai-draft.ts');
 
 /** The text of one class member: from its header line to the class's next closing line `  }` (members sit at two spaces). */
 function member(source, header) {
@@ -345,7 +346,7 @@ function member(source, header) {
 }
 
 // What a tree entry may use / what only a content entry may use.
-const TREE_READ = /treeModelChoice\(\)|treeModelIdFor\(|this\.modelFor\(|ports\.treeModel\(\)|settings\.treeModel/;
+const TREE_READ = /treeModelChoice\(\)|treeModelIdFor\(|this\.modelFor\(|this\.host\.modelFor\(|ports\.treeModel\(\)|settings\.treeModel/;
 // The topic's own model (`note.model`, an override) is read by both kinds; only the settings and the current-model resolution tell them apart.
 const CONTENT_SETTING = /currentModelChoice\(\)|currentModelId\(\)|settings\.cliModel|settings\.cliReasoning/;
 const CONTENT_READ = /currentModelChoice\(\)|currentModelId\(\)|settings\.cliModel|settings\.cliReasoning|note\.model\b|note\.reasoning\b/;
@@ -357,9 +358,9 @@ const TREE_ENTRIES = [
   ['map chat: Complete my prompt', VIEW, /^ {2}private async improveChatPrompt\(/m],
   ['map chat: image notice', VIEW, /^ {2}chatImageNotice\(/m],
   ['map chat: model picker', VIEW, /^ {2}private chatModelChoices\(/m],
-  ['outline window: generator', VIEW, /^ {2}private outlineGenerator\(/m],
+  ['outline window: generator', OUTLINE_AI, /^ {2}outlineGenerator\(/m],
   ['outline window: model label', VIEW, /^ {2}private async outlineModelLabel\(/m],
-  ['quickOutline', VIEW, /^ {2}private quickOutline\(/m],
+  ['quickOutline', OUTLINE_AI, /^ {2}quickOutline\(/m],
   ['structure review', VIEW, /^ {2}openStructureReview\(/m],
   ['tree model for a run (AI explore, chat expand)', VIEW, /^ {2}private async modelFor\(/m],
   ['usage notice of an expansion', VIEW, /^ {2}private treeModelIdFor\(/m],

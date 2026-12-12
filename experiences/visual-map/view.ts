@@ -217,7 +217,6 @@ import {
   shapeKindFor,
   showsToResearch
 } from "./topic-kind-shape";
-import { capEditorDrafts, editorDraftKey, pruneEditorDrafts } from "../../core/living-editor-drafts";
 import { randomUUID } from "node:crypto";
 import type VisualAgentMapPlugin from "../../main";
 import {
@@ -242,8 +241,6 @@ import {
   Platform,
   Scope,
   TFile,
-  type App,
-  type EventRef,
   type KeymapContext,
   WorkspaceLeaf,
   setIcon
@@ -254,25 +251,16 @@ import { addLivingCharts } from "./living-node-charts";
 import {
   inspectLivingValidity,
   livingCoordinator,
-  prepareLivingTrial,
   runLivingRound,
   saveLivingConfig,
   validateLivingStructure,
   livingRemovalConsumers,
-  livingNoteCandidates,
-  livingReplacedSources,
   livingCrossCut,
   type LivingConfigSave
 } from "./living-node-runtime";
 import { livingShownValidity, type LivingValidity } from "./living-node-freshness";
 import { livingHighlight, type LivingDependencyGraph } from "./living-node-map";
-import { LivingTrial, type LivingAdoptionCheck } from "./living-node-trial";
-import {
-  livingNoteForModel,
-  livingRestoreSnapshot,
-  livingWithoutFence,
-  renderLivingPreview
-} from "./living-node-markdown";
+import { livingNoteForModel, livingRestoreSnapshot, livingWithoutFence } from "./living-node-markdown";
 import { livingCardState, livingReasonKey, livingRoundStats } from "./living-node-state";
 import type { LivingSettlement } from "./living-node-execution";
 import { resolveMapSources, type MapSource } from "./map-sources";
@@ -302,8 +290,6 @@ import {
 import { knowledgeBrief, premiseLine } from "../../core/steps/task/fragments";
 import { MapSourcesControl, type MapSourcesControlPorts } from "./map-sources-control";
 import { externalScrubRoots, loadExternalSources, scrubExternalPaths, type ExternalScope } from "./external-sources";
-import { SidePanelRoom, type SideDock } from "./living-editor-room";
-import { livingSaveReason, livingTrialReason } from "./living-node-trial-reason";
 import { cardFailure, plainFailure, rawErrorText } from "../../ai/plain-error";
 import { classifyProviderError, otherProviderModel, providerOfFailure } from "../../ai/provider-error";
 import { UsageControl } from "./usage-panel";
@@ -474,7 +460,7 @@ import { detailAiHash, plannedUpdateMode, summaryAiHash, writtenBy } from "../..
 import { dedupeImageEmbeds } from "../../core/image-keys";
 import type { DetailTemplate } from "../../ai/detail-templates";
 import { emptyNoteStyleStore, type NoteStyleStore, type RunStyle } from "../../ai/note-style-store";
-import { DEFAULT_OUTLINE_PRESET_ID, listPresets, resolvePreset } from "../../ai/prompt-presets";
+import { DEFAULT_OUTLINE_PRESET_ID } from "../../ai/prompt-presets";
 import type { UpdateMode } from "../../ai/note-style-recipe";
 import { backupNoteFile } from "./note-backup";
 import { type QueuedCharts, type ResearchStart, type SelectionSynthesisTask, type WritebackHooks } from "./topic-run";
@@ -705,10 +691,7 @@ import {
   cleanOutlineSummary,
   createOutlineMap,
   OUTLINE_NODE_LIMIT,
-  type OutlineSummaryBank,
-  OUTLINE_TITLE_LIMIT,
-  outlineSummaryBank,
-  type OutlineNode
+  OUTLINE_TITLE_LIMIT
 } from "./outline-import";
 import {
   buildClipboardPayload,
@@ -761,12 +744,10 @@ import { addAnalysisTree, analysisTreeNode } from "../../core/analysis-commit-he
 import { AnalysisDraftError } from "../../core/analysis-draft-service";
 import { MultiResearchModal } from "./multi-research-modal";
 import {
-  aiCardTitle,
   hasAiCard,
   isPromptEdge,
   aiCardsHidden,
   isAiCard,
-  joinPrompt,
   splitPrompt,
   type AiCardStatus,
   type PromptBatchState,
@@ -827,7 +808,8 @@ import { ancestorTrail, createCardSearchField, type CardSearchSource } from "../
 import { TopicTreeModal } from "../../ui/modals/topic-tree-modal";
 import type { FieldLinks, ModelChoices } from "./research-fields";
 import { aiModeOptions, type AiModeOptions } from "./ai-mode";
-import { AiCardPopover, type AiCardPopoverValues } from "./ai-card-popover";
+import { AiCardEditor } from "./ai-card-editor";
+import { OutlineAiDraft } from "./outline-ai-draft";
 import { openStylePopover, type StylePopover, type StylePopoverState } from "./style-popover";
 import { openTreePicker, pickedFirst, pickableTrees, type TreePicker } from "./tree-picker";
 import { openTreeProofPanel, type TreeProofPanel } from "./tree-proof-panel";
@@ -838,7 +820,6 @@ import {
   type BatchColorPopover,
   type BatchSizeChange
 } from "./batch-popover";
-import { MapSourcePickerModal } from "../../ui/map-sources-panel";
 import {
   TopicChatWindow,
   type TopicChatChoice,
@@ -1055,8 +1036,6 @@ const CHAT_ADDED_HINT_MS = 8000;
 const CHAT_LOCATE_FLASH_MS = 1200;
 /** How many found items the failed merge's Notice and chat line list (View draft lists them all). */
 const MERGE_FINDINGS_NOTICE_LIMIT = 5;
-/** How long a new AI editor waits for the previous one to give the pane and side panels back before it takes them anyway. */
-const AI_CARD_CLOSE_TIMEOUT_MS = 3000;
 /**
  * Writes an AI synthesis result into the parent topic. `save` re-checks the map, sources and parent note and throws
  * (writing nothing) when anything changed; the caller decides whether the run may still write before calling it.
@@ -1442,22 +1421,6 @@ function requestArgumentResume(
 
 /** The Prompt chips painted into each card header, so a repaint can remove exactly them. */
 const promptChips = new WeakMap<HTMLElement, HTMLElement[]>();
-
-/** The note list of the AI card window: Markdown notes only; `closed` runs after the choice has been handed over. */
-class AiCardNotePicker extends MapSourcePickerModal<TFile> {
-  constructor(
-    app: App,
-    files: TFile[],
-    choose: (file: TFile) => void,
-    private readonly closed: () => void
-  ) {
-    super(app, files, file => file.path, t("ui.ai_card_pick_placeholder"), t("ui.ai_card_pick_empty"), choose);
-  }
-  onClose(): void {
-    super.onClose();
-    window.setTimeout(this.closed, 0);
-  }
-}
 
 /**
  * What the push needs from the screen (A9): each drawn card's box including its cover and other children, and each summary
@@ -2064,23 +2027,6 @@ export class VisualAgentMapView extends ItemView {
   private batchColorPop: BatchColorPopover | null = null;
   /** The selection bar's Size popover (B19c), closed the same way. */
   private batchSizePop: BatchColorPopover | null = null;
-  /** The AI card setup window: `nodeId` is the card it edits, or null while it makes a new one under `parentId` (not made until 「存好」). */
-  private aiCardOpen: {
-    nodeId: string | null;
-    parentId: string | null;
-    afterTextId?: string;
-    mapId: string;
-    win: AiCardPopover;
-    trial: LivingTrial;
-    controller: AbortController;
-    viewSession: string;
-    adoption?: LivingAdoptionCheck;
-    /** The room this editor makes among the side panels, given back when it closes (null until the previous editor's close finished). */
-    room: SidePanelRoom | null;
-  } | null = null;
-  /** The closing editor's pane and side panels, still being given back: the next editor starts on the state after it. */
-  private aiCardClosing: Promise<void> | null = null;
-  private aiCardCloseTimeoutMs = AI_CARD_CLOSE_TIMEOUT_MS;
   private readonly topicChatRun = new TopicChatRun(this.topicChatRunPorts());
   private disclosureSeq = 0;
   private backgroundEpoch = 0;
@@ -2088,7 +2034,6 @@ export class VisualAgentMapView extends ItemView {
   private treeProposalsWindow: TreeProposalsModal | null = null;
   /** Per map: the suggestions that were waiting when its title-suggestion bar was closed in this session. A new one brings the bar back, and so does a reload (the bar is derived from the notes). */
   private titleSuggestionBarClosed = new Map<string, Set<string>>();
-  private outlineStarting: AbortController | null = null;
   /** The AI structure review that hid its window. The view owns it: Stop, the result and the highlights. */
   private structureReviewTask: {
     mapPath: string;
@@ -2100,19 +2045,6 @@ export class VisualAgentMapView extends ItemView {
     /** Reopens the window with the result (staleness and apply still check the map as it is then). */
     reopen: (result: StructureReviewResult) => void;
   } | null = null;
-  /** The AI outline generation that hid the import window, with the window's inputs so it can be reopened. */
-  private outlineDraftTask: {
-    mapPath: string;
-    controller: AbortController;
-    state: "running" | "done" | "failed" | "stopped";
-    inputs: OutlineDraftInputs;
-    markdown?: string;
-    /** The AI's summaries by heading path: the outline box only keeps headings, so the import finds them again here. */
-    summaries?: OutlineSummaryBank;
-    message?: string;
-  } | null = null;
-  /** The summaries of each parent's latest quick outline (by heading path below its root), used when the reviewed list is created. */
-  private quickOutlineSummaries = new Map<string, OutlineSummaryBank>();
   private viewportEl: HTMLElement | null = null;
   private stageEl: HTMLElement | null = null;
   private edgesEl: SVGSVGElement | null = null;
@@ -2945,7 +2877,7 @@ export class VisualAgentMapView extends ItemView {
     if (this.chatImageFinder.isRunning()) return true;
     for (const task of this.plugin.topicRuns.syntheses(this).topics.values()) if (task.state === "running") return true;
     if (this.cardRuns.hasStarting() || this.mergeDrafts.isRunning()) return true;
-    if (this.structureReviewTask || this.outlineDraftTask) return true;
+    if (this.structureReviewTask || this.outlineAi.task) return true;
     const runs = this.plugin.topicRuns,
       batches = this.plugin.expansionCoordinator;
     return (this.map?.nodes ?? []).some(
@@ -3004,7 +2936,7 @@ export class VisualAgentMapView extends ItemView {
       workspace.on("resize", () => {
         this.chat?.refreshNote();
         this.syncReaderToggle();
-        this.makeRoomForAiCard();
+        this.aiCards.makeRoom();
       })
     );
     // A deleted or renamed source note, folder or map changes what the data-sources button and panel say.
@@ -3252,7 +3184,7 @@ export class VisualAgentMapView extends ItemView {
     scope.register(null, null, (event: KeyboardEvent, context: KeymapContext) => {
       if (context.modifiers !== (Platform.isMacOS ? "Meta" : "Ctrl") || context.key?.toLowerCase() !== "w")
         return undefined;
-      const open = this.aiCardOpen;
+      const open = this.aiCards.current;
       if (this.closed || event.isComposing || !open?.win.hasDraft()) return undefined;
       open.win.requestClose();
       return false;
@@ -4567,7 +4499,7 @@ export class VisualAgentMapView extends ItemView {
     await this.hydrate();
     // A language change: the chat window's fixed words are set again (the panel itself is kept, with its draft and messages).
     this.chat?.relabel();
-    this.aiCardOpen?.win.relabel();
+    this.aiCards.current?.win.relabel();
     // Only this repaint (a change made in another window) is held back from taking focus; the map's own repaints are not.
     this.externalRefresh = true;
     try {
@@ -4762,6 +4694,68 @@ export class VisualAgentMapView extends ItemView {
     void this.plugin.mutate(work).catch(() => {});
   }
   /** Captures this open of a map, not a mutable map object that can be refreshed in place. */
+  private aiCardsState?: AiCardEditor;
+  /** The AI card setup window (ai-card-editor.ts). */
+  private get aiCards(): AiCardEditor {
+    return (this.aiCardsState ??= new AiCardEditor({
+      view: this,
+      plugin: this.plugin,
+      session: this.session,
+      cardEl: id => this.cardEls.get(id),
+      closed: () => this.closed,
+      hidden: () => this.hiddenTab(),
+      captureSession: () => this.captureMapSession(),
+      transaction: () => this.beginMapTransaction(),
+      refresh: () => this.refreshAfterSavedChange(),
+      createCard: (parent, name, afterTextId, living) =>
+        this.createNode(parent, name, true, true, "topic", false, {}, afterTextId, living),
+      language: (map, note) => cardOutputLanguage(map, this.plugin.settings.language, note.title),
+      mapSources: signal => this.readLivingMapSourceReport(signal),
+      recordCommit: (path, before, after) => this.recordLivingCommit(path, before, after),
+      restoreFocus: id => this.restoreMapFocusSoon(id),
+      chatReposition: () => this.topicChatOpen?.win.reposition()
+    }));
+  }
+  /** Keep editing in the center; the right-hand leaf is for reading only. */
+  private openAiCardPopover(node: MapNode | null, parent: MapNode | null = null, afterTextId?: string): void {
+    if (aiCardsHidden() || this.closed || !this.map || this.notesLoading() || this.presentation || this.bookLock().ai)
+      return;
+    if (node ? this.aiLockReason("write", [node.id]) : false) {
+      new Notice(t("ui.ai_locked_notice"));
+      return;
+    }
+    this.aiCards.open(node, parent, afterTextId);
+  }
+  private closeAiCardPopover(): void {
+    this.aiCards.close();
+  }
+  private outlineAiState?: OutlineAiDraft;
+  /** The AI outlines of the open map: the import window's run and the quick outline (outline-ai-draft.ts). */
+  private get outlineAi(): OutlineAiDraft {
+    return (this.outlineAiState ??= new OutlineAiDraft({
+      plugin: this.plugin,
+      session: this.session,
+      closed: () => this.closed,
+      captureSession: () => this.captureBackgroundSession(),
+      render: () => this.render(),
+      openImport: (prefill, summaries) => this.openOutlineImport(prefill, summaries),
+      lockedParent: (id, note) => !!this.aiLockReason("addChild", [id], new Map([[id, note]])),
+      usageMapField: () => this.usageMapField(),
+      contentLanguage: (settings, request) => outputLanguageForMap(this.map, settings.language, request.topic),
+      withSources: (request, signal, extra) => this.withOutlineSources(request, signal, extra),
+      modelFor: (note, path, runOnce) => this.modelFor(note, path, runOnce),
+      place: node => this.outlinePlace(node),
+      importOutline: request => this.importOutline(request)
+    }));
+  }
+  /** The import window's AI outline generator (OutlineAiDraft). */
+  private outlineGenerator(initialTopic?: string, prefill?: OutlineDraftPrefill): OutlineGenerator {
+    return this.outlineAi.outlineGenerator(initialTopic, prefill);
+  }
+  /** Quick explore in the Next Step dialog, and the chat's expand. */
+  private quickOutline(node: MapNode): QuickOutline {
+    return this.outlineAi.quickOutline(node);
+  }
   private captureMapSession(): () => boolean {
     const path = this.path,
       epoch = this.mapOpenEpoch;
@@ -4898,29 +4892,23 @@ export class VisualAgentMapView extends ItemView {
   }
   /** A rename or move keeps the open map's background work: the view-owned tasks follow the new path. */
   private followTaskPaths(next: string): void {
-    if (this.outlineDraftTask) this.outlineDraftTask.mapPath = next;
+    this.outlineAi.followPath(next);
     if (this.structureReviewTask) this.structureReviewTask.mapPath = next;
   }
   /** Background AI work that belongs to the open map, not accepted plugin-owned topic runs. */
   private dropMapBackground(): void {
     this.backgroundEpoch++;
     this.clearChatHighlight();
-    this.quickOutlineSummaries.clear();
     const review = this.structureReviewTask;
-    const draft = this.outlineDraftTask;
     const reviewWindow = this.structureReviewWindow;
     const proposalsWindow = this.treeProposalsWindow;
-    const preparing = this.outlineStarting;
     this.structureReviewTask = null;
-    this.outlineDraftTask = null;
     this.structureReviewWindow = null;
     this.treeProposalsWindow = null;
-    this.outlineStarting = null;
     const starting = this.cardRuns.takeStarting();
-    preparing?.abort();
+    this.outlineAi.drop();
     for (const controller of starting) controller.abort();
     review?.controller.abort();
-    draft?.controller.abort();
     reviewWindow?.close();
     proposalsWindow?.close();
     this.highlightStructure([]);
@@ -5355,148 +5343,6 @@ export class VisualAgentMapView extends ItemView {
       ? { map: "editable", selected: { id: node.id, title: this.notes.get(node.id)?.title ?? node.path } }
       : { map: "editable" };
   }
-  /**
-   * The AI outline generator for the import window: workspace model, after the usual AI usage check. Once AI starts
-   * the window hides itself and this view owns the run (status bar with Stop); the result waits there for review.
-   */
-  private outlineGenerator(initialTopic?: string, prefill?: OutlineDraftPrefill): OutlineGenerator {
-    const session = this.captureBackgroundSession();
-    return {
-      presets: this.plugin,
-      initialTopic,
-      ...(prefill ? { prefill } : {}),
-      generate: async (request, signal, started) => {
-        if (!session() || signal.aborted) throw new Error(t("ui.outline_ai_not_started"));
-        if (this.outlineStarting || this.outlineDraftTask?.state === "running") throw new Error(t("ui.ai_running_ai"));
-        const controller = new AbortController();
-        this.outlineStarting = controller;
-        const forward = (): void => controller.abort();
-        const detach = (): void => {
-          signal.removeEventListener("abort", forward);
-          controller.signal.removeEventListener("abort", detach);
-          if (this.outlineStarting === controller) this.outlineStarting = null;
-        };
-        signal.addEventListener("abort", forward, { once: true });
-        controller.signal.addEventListener("abort", detach, { once: true });
-        const preparing = (): boolean =>
-          session() && this.outlineStarting === controller && !controller.signal.aborted && !signal.aborted;
-        const checkPreparing = (): void => {
-          if (!preparing()) throw new Error(t("ui.outline_ai_not_started"));
-        };
-        try {
-          const settings = this.plugin.settings;
-          // The model menu's pick is for this generation only; drawing the tree uses the tree model (and its reasoning).
-          const current = this.plugin.treeModelChoice();
-          // Under a topic the default follows that topic's manual model (as the window's default entry says), with the
-          // reasoning the topic stored or else the tree's. A new tree or a parent with no manual model uses the tree model.
-          const parent =
-            request.placement?.kind === "under"
-              ? this.map?.nodes.find(node => node.id === (request.placement as { parentId: string }).parentId)
-              : undefined;
-          // AI lock: no outline for a locked parent, read fresh so a lock set meanwhile counts; refused before any AI.
-          const map = this.map ?? undefined;
-          const parentNote = parent ? await this.plugin.repo.readNote(parent.path, map) : undefined;
-          checkPreparing();
-          if (parent && parentNote && this.aiLockReason("addChild", [parent.id], new Map([[parent.id, parentNote]]))) {
-            new Notice(t("ui.ai_locked_notice"));
-            throw new Error(t("ui.ai_locked_notice"));
-          }
-          const inherited = parent
-            ? await this.plugin.repo.resolveTopicModel(parent.path, map, undefined, current)
-            : null;
-          checkPreparing();
-          const { model, reasoning } = resolveTaskModel({
-            runOnce: request.model ? { model: request.model } : null,
-            override:
-              inherited?.origin === "override" ? { model: inherited.model, reasoning: inherited.reasoning } : null,
-            current
-          });
-          const { placement: _placement, ...forService } = request;
-          void _placement;
-          // Under a card whose own title is the topic (the user did not change it): the new subtopics follow the card's note and do not
-          // repeat its current subtopics (quoted as data). A changed topic is a different subject, so nothing of the card is carried.
-          const carry =
-            parent && parentNote && request.topic.trim() === parentNote.title.trim()
-              ? {
-                  noteDetail: parentNote.detail,
-                  existingChildren: (this.map?.nodes ?? [])
-                    .filter(item => item.parentId === parent.id)
-                    .map(item => this.notes.get(item.id)?.title ?? "")
-                }
-              : {};
-          const run: { task?: NonNullable<VisualAgentMapView["outlineDraftTask"]> } = {};
-          const ran = await this.plugin.confirmAiUsage(model, async () => {
-            if (!preparing()) return;
-            // Unlink the modal signal before hiding it, but hold the reservation until the task is registered.
-            signal.removeEventListener("abort", forward);
-            const inputs = started();
-            if (!session() || controller.signal.aborted || this.outlineStarting !== controller) return;
-            const own: NonNullable<VisualAgentMapView["outlineDraftTask"]> = {
-              mapPath: this.path,
-              controller,
-              state: "running",
-              inputs
-            };
-            run.task = own;
-            this.outlineDraftTask = own;
-            detach();
-            try {
-              this.render();
-              if (!session() || controller.signal.aborted || this.outlineDraftTask !== own) return;
-              const requestWithSources = await this.withOutlineSources(
-                {
-                  ...forService,
-                  ...carry,
-                  ...this.usageMapField(),
-                  language: settings.language,
-                  contentLanguage: outputLanguageForMap(this.map, settings.language, request.topic),
-                  model,
-                  reasoning
-                },
-                controller.signal
-              );
-              if (!session() || controller.signal.aborted || this.outlineDraftTask !== own) return;
-              const result = await this.plugin.outlineGeneration.generate(requestWithSources, controller.signal);
-              // Stopped, replaced or the view closed meanwhile: the late result is dropped.
-              if (!session() || controller.signal.aborted || this.outlineDraftTask !== own) return;
-              own.state = "done";
-              own.markdown = result.markdown;
-              own.summaries = outlineSummaryBank(result.nodes);
-              backgroundResultNotice(t("ui.outline_ai_ready"), {
-                label: t("ui.background_review"),
-                open: () => this.reopenOutlineDraft(own)
-              });
-            } catch (error) {
-              if (!session() || controller.signal.aborted || this.outlineDraftTask !== own) return;
-              own.state = "failed";
-              own.message = plainFailure(t("error.plain_outline_context"), error);
-              new Notice(own.message);
-            }
-            if (session() && this.outlineDraftTask === own) this.render();
-          });
-          if (!ran || !run.task) throw new Error(t("ui.outline_ai_not_started"));
-          return run.task.markdown ?? "";
-        } finally {
-          detach();
-        }
-      }
-    };
-  }
-  /** Reopens the import window from a finished, failed or stopped AI outline; the waiting task is consumed. */
-  private reopenOutlineDraft(task: NonNullable<VisualAgentMapView["outlineDraftTask"]>): void {
-    if (this.outlineDraftTask !== task || task.mapPath !== this.path || task.state === "running" || this.closed) return;
-    this.outlineDraftTask = null;
-    this.render();
-    this.openOutlineImport(
-      {
-        inputs: task.inputs,
-        ...(task.state === "done" && task.markdown !== undefined
-          ? { markdown: task.markdown }
-          : { message: task.message ?? t("ui.outline_ai_stopped") })
-      },
-      task.summaries
-    );
-  }
   /** The status bars for background AI work on the open map: structure review and AI outline generation. */
   /** Which button of the progress bar was pressed last, on which map: the focus waits for the other button to appear (see keepArgumentBarFocus). */
   private argumentBarPressed: { path: string; action: "stop" | "resume" } | null = null;
@@ -5614,35 +5460,7 @@ export class VisualAgentMapView extends ItemView {
         running: false,
         review: { label: t("ui.tree_proposals_view"), open: () => this.openTreeProposals() }
       });
-    const draft = this.outlineDraftTask;
-    if (draft && draft.mapPath === this.path) {
-      const running = draft.state === "running";
-      renderBackgroundStatus(parent, {
-        title: t("ui.outline_ai_generate"),
-        value: running
-          ? t("ui.outline_ai_running")
-          : draft.state === "done"
-            ? t("ui.outline_ai_bar_ready")
-            : (draft.message ?? t("ui.outline_ai_stopped")),
-        running,
-        ...(running
-          ? {
-              onStop: () => {
-                if (this.closed || this.outlineDraftTask !== draft || draft.mapPath !== this.path) return;
-                if (draft.state !== "running") return;
-                draft.state = "stopped";
-                draft.controller.abort();
-                this.render();
-              }
-            }
-          : { review: { label: t("ui.background_review"), open: () => this.reopenOutlineDraft(draft) } }),
-        onDismiss: () => {
-          if (this.closed || this.outlineDraftTask !== draft || draft.mapPath !== this.path) return;
-          this.outlineDraftTask = null;
-          this.render();
-        }
-      });
-    }
+    this.outlineAi.renderBar(parent);
     // Derived from the notes, so it returns after a reload; not while Research All holds the map or in a presentation.
     const waitingCards = this.titleSuggestionCards();
     const waiting = waitingCards.length;
@@ -5867,74 +5685,6 @@ export class VisualAgentMapView extends ItemView {
       if (this.structureReviewWindow === modal) this.structureReviewWindow = null;
       throw error;
     }
-  }
-  /** Quick explore in the Next Step dialog: the same generator, reviewed in the dialog, then added under the topic. */
-  private quickOutline(node: MapNode): QuickOutline {
-    const session = this.captureBackgroundSession();
-    const current = (): boolean => session() && !!this.map?.nodes.some(item => item.id === node.id);
-    const check = (signal?: AbortSignal): void => {
-      if (!current() || signal?.aborted) throw new Error(t("ui.outline_ai_not_started"));
-    };
-    const settings = this.plugin.settings;
-    return {
-      presets: listPresets(settings.promptPresets, "outline", settings.language).map(({ id, name }) => ({ id, name })),
-      generate: async (request, signal, steer): Promise<OutlineNode[]> => {
-        check(signal);
-        const note = await this.plugin.repo.readNote(node.path, this.map ?? undefined);
-        check(signal);
-        if (note.aiLocked) throw new Error(t("ui.ai_locked_notice"));
-        const { preset } = resolvePreset(settings.promptPresets, "outline", request.presetId, request.language);
-        const used = await this.modelFor(note, node.path, request.runOnce);
-        check(signal);
-        const requestWithSources = await this.withOutlineSources(
-          {
-            ...this.usageMapField(),
-            topic: note.title,
-            presetText: request.requirements ? `${preset.text}\n\n${request.requirements}` : preset.text,
-            language: request.language,
-            model: used.model,
-            reasoning: used.reasoning,
-            ...(request.byContent ? { byContent: true as const } : {}),
-            // The card's own note and its current subtopics, so the new subtopics follow the note and do not repeat (quoted as data).
-            noteDetail: note.detail,
-            existingChildren: (this.map?.nodes ?? [])
-              .filter(item => item.parentId === node.id)
-              .map(item => this.notes.get(item.id)?.title ?? ""),
-            ...this.outlinePlace(node)
-          },
-          signal,
-          request.chatSources
-        );
-        check(signal);
-        const result = await this.plugin.outlineGeneration.generate(requestWithSources, signal, steer);
-        check(signal);
-        this.quickOutlineSummaries.set(node.id, outlineSummaryBank(result.nodes, true));
-        return result.nodes;
-      },
-      create: (nodes, options) => {
-        check();
-        return this.importOutline({
-          nodes: applyOutlineSummaries(nodes, this.quickOutlineSummaries.get(node.id) ?? new Map()),
-          placement: { kind: "under", parentId: node.id },
-          source: null,
-          aiGenerated: true,
-          shallowResearch: !!options.shallowResearch,
-          researchEveryTopic: true,
-          // The research of the new topics is the short overview (the web is available, the AI decides).
-          ...(options.shallowResearch
-            ? {
-                researchOptions: {
-                  referenceGroups: options.referenceGroups ?? [],
-                  ...(options.outputLanguage ? { outputLanguage: options.outputLanguage } : {}),
-                  ...(options.noteStyle ? { noteStyle: options.noteStyle } : {}),
-                  ...(options.requirements ? { requirements: options.requirements } : {})
-                }
-              }
-            : {}),
-          ...(options.noteStyle ? { noteStyle: options.noteStyle } : {})
-        });
-      }
-    };
   }
   /** The AI sees each card's title, summary and status only; never a note body. */
   private describeForReview(id: string): { title: string; summary: string; status: string } | undefined {
@@ -15504,7 +15254,7 @@ export class VisualAgentMapView extends ItemView {
     const restoreArgumentFocus = this.keepArgumentBarFocus();
     const restoreChatFocus = this.detachMapChat();
     const topicChatHeld = this.detachTopicChat();
-    const aiCardHeld = this.detachAiCardPopover();
+    const aiCardHeld = this.aiCards.detach();
     const styleHeld = this.detachStylePopover();
     const pickerHeld = this.detachTreePicker();
     const restoreSearch = this.holdMapSearch();
@@ -15804,7 +15554,7 @@ export class VisualAgentMapView extends ItemView {
     restoreArgumentFocus();
     restoreChatFocus();
     this.remountTopicChat(topicChatHeld);
-    this.remountAiCardPopover(aiCardHeld);
+    this.aiCards.remount(aiCardHeld);
     this.remountStylePopover(styleHeld);
     this.remountTreePicker(pickerHeld);
     keepMapFocus();
@@ -18652,574 +18402,7 @@ export class VisualAgentMapView extends ItemView {
     this.topicChatOpen = { entry, win };
     win.mount(overlay);
   }
-  /** Keep editing in the center; the right-hand leaf is for reading only. */
-  private openAiCardPopover(node: MapNode | null, parent: MapNode | null = null, afterTextId?: string): void {
-    if (aiCardsHidden() || this.closed || !this.map || this.notesLoading() || this.presentation || this.bookLock().ai)
-      return;
-    if (node ? this.aiLockReason("write", [node.id]) : false) {
-      new Notice(t("ui.ai_locked_notice"));
-      return;
-    }
-    const overlay = this.contentEl?.querySelector?.<HTMLElement>(".vam-canvas-overlay");
-    if (!overlay) return;
-    if (this.aiCardOpen) {
-      this.aiCardOpen.win.requestClose();
-      if (this.aiCardOpen) return;
-    }
-    const note = node ? this.notes.get(node.id) : undefined;
-    if (node && !note) return;
-    const split = note?.prompt.trim() ? splitPrompt(note.prompt) : { question: "", sources: [] as string[] };
-    let expectedPrompt = note?.prompt;
-    let expectedConfigRevision = note?.livingNode?.configRevision;
-    const mapId = this.map.id;
-    const mapPath = this.path;
-    const mapSession = this.captureMapSession();
-    const controller = new AbortController();
-    const trial = new LivingTrial(livingCoordinator(this.plugin));
-    const viewSession = randomUUID();
-    const current = (): boolean => !controller.signal.aborted && mapSession() && !this.plugin.repo.isDisposed();
-    let activeTrial: AbortController | undefined;
-    // A ready preview listens for changes to its card and sources until it is discarded or the editor closes.
-    let unwatch = (): void => {};
-    let saving: Promise<unknown> = Promise.resolve();
-    controller.signal.addEventListener(
-      "abort",
-      () => {
-        activeTrial?.abort();
-        unwatch();
-      },
-      { once: true }
-    );
-    const invalidateTrial = (): void => {
-      unwatch();
-      activeTrial?.abort();
-      activeTrial = undefined;
-      trial.invalidate();
-      this.plugin.invalidateLivingTrial(viewSession);
-    };
-    const promptOf = (values: AiCardPopoverValues): string =>
-      joinPrompt(values.question, values.sources, t("ui.ai_sources_label"), t("ui.ai_sources_separator"));
-    /** A change to the card or a source turns the preview invalid at once; an accepted identical save does not. */
-    const watchTrial = (prepared: Awaited<ReturnType<typeof prepareLivingTrial>>): void => {
-      unwatch();
-      const paths = new Set(prepared.watched);
-      const ref: EventRef = this.app.vault.on("modify", file => {
-        if (paths.has(file.path)) void check();
-      });
-      // Also released with the view, should the plugin unload without closing it.
-      this.registerEvent(ref);
-      let watching: EventRef | undefined = ref;
-      unwatch = () => {
-        if (!watching) return;
-        this.app.vault.offref(watching);
-        watching = undefined;
-      };
-      const check = async (): Promise<void> => {
-        for (;;) {
-          const pending = saving;
-          await pending.catch(() => undefined);
-          if (watching !== ref || trial.state !== "ready") return;
-          let still = false;
-          try {
-            const content = await prepared.adoption.readSavedContent?.();
-            still = content !== undefined && trial.matchesTarget(content) && (await prepared.inputsCurrent());
-          } catch {
-            still = false;
-          }
-          // A save started during the reads: judge the preview by that save's outcome, not by its half-done bytes.
-          if (saving !== pending) continue;
-          if (still || watching !== ref || trial.state !== "ready") return;
-          invalidateTrial();
-          win.trialInvalidated();
-          return;
-        }
-      };
-      // A change between the last input check and this listener is not missed.
-      void check();
-    };
-    // An unsaved draft kept from an earlier close of this card's editor (data.json), offered back by the editor.
-    const drafts = (this.plugin.settings.livingEditorDrafts ??= {});
-    if (node && pruneEditorDrafts(drafts, mapId, new Set(this.map.nodes.map(item => item.id))))
-      void this.plugin.saveSettings();
-    const draftKey = node ? editorDraftKey(mapId, node.id) : null;
-    const win = new AiCardPopover(
-      {
-        cardTitle: node ? (note?.title ?? node.path) : null,
-        initial: { question: split.question, sources: split.sources, keepOld: true },
-        restored: draftKey ? drafts[draftKey] : undefined,
-        persist: draft => {
-          if (!draftKey) return;
-          if (!draft) {
-            if (!drafts[draftKey]) return;
-            delete drafts[draftKey];
-          } else {
-            drafts[draftKey] = {
-              title: draft.values.title,
-              question: draft.values.question,
-              sources: draft.values.sources,
-              reconfirm: draft.values.reconfirm ?? [],
-              base: draft.base,
-              at: Date.now()
-            };
-            capEditorDrafts(drafts);
-          }
-          void this.plugin.saveSettings();
-        },
-        anchor: () => {
-          const area = this.contentEl?.querySelector?.<HTMLElement>(".vam-canvas-overlay")?.getBoundingClientRect?.();
-          // The card being set up (or the one it is added under): the editor opens on the other side of it.
-          const anchorId = node?.id ?? parent?.id;
-          const card = (anchorId ? this.cardEls.get(anchorId) : undefined)?.getBoundingClientRect?.() ?? area;
-          return area && card ? { card, area, controls: null } : null;
-        },
-        pickNote: (done, closed) => this.pickAiCardNote(node?.path ?? parent?.path ?? "", done, closed),
-        save: values => {
-          const run = (async () => {
-            const saved = await this.saveAiCard(
-              node,
-              parent,
-              afterTextId,
-              values,
-              expectedPrompt,
-              expectedConfigRevision,
-              current
-            );
-            if (!saved) return false;
-            if (node) {
-              expectedPrompt = promptOf(values);
-              expectedConfigRevision = saved.configRevision;
-              trial.acceptSave(saved.before, saved.after);
-            }
-            return true;
-          })();
-          saving = run;
-          return run;
-        },
-        trial: async values => {
-          invalidateTrial();
-          // A card in a formal run cannot be tried out; the run reads and writes it. An unsaved card has no formal state.
-          if (
-            node &&
-            (livingCoordinator(this.plugin).runsOf(mapPath).length ||
-              livingCoordinator(this.plugin).formalBusy(node.path))
-          ) {
-            new Notice(t("ui.living_node_trial_formal_busy"));
-            return false;
-          }
-          // An unsaved new card is tried from memory: no file, no configuration, nothing written.
-          const draft = node
-            ? undefined
-            : {
-                path: this.plugin.repo.topicFolder(mapPath, "Notes") + "/" + viewSession + ".md",
-                title: values.title || aiCardTitle(values.question),
-                parentId: parent?.id ?? null,
-                model: parent
-                  ? (await this.plugin.repo.resolveTopicModel(parent.path, this.map ?? undefined)).model
-                  : this.plugin.currentModelChoice().model
-              };
-          const targetId = node?.id ?? viewSession;
-          const targetPath = node?.path ?? draft!.path;
-          const attempt = new AbortController();
-          activeTrial = attempt;
-          const currentTrial = (): boolean =>
-            current() && activeTrial === attempt && !attempt.signal.aborted && this.aiCardOpen?.trial === trial;
-          try {
-            const prepared = await prepareLivingTrial(
-              {
-                app: this.app,
-                repo: this.plugin.repo,
-                calls: this.plugin.aiCalls,
-                mapPath,
-                viewSession,
-                signal: attempt.signal,
-                current: currentTrial,
-                language: (map, note) => cardOutputLanguage(map, this.plugin.settings.language, note.title),
-                mapSources: signal => this.readLivingMapSourceReport(signal)
-              },
-              targetId,
-              promptOf(values),
-              draft
-            );
-            let ready = false;
-            let started = false;
-            win.setTrialWaiting(true);
-            try {
-              await this.plugin.confirmAiUsage(prepared.model, async () => {
-                win.setTrialWaiting(false);
-                if (!currentTrial()) return;
-                started = true;
-                ready = await trial.run(prepared.request);
-              });
-            } finally {
-              win.setTrialWaiting(false);
-            }
-            if (!currentTrial() || !ready || !trial.result || this.aiCardOpen?.trial !== trial) {
-              // A try that never started (the user declined the usage question) or was stopped is a cancel, not a failure.
-              if (currentTrial() && started) {
-                invalidateTrial();
-                new Notice(t("ui.living_node_trial_invalid"));
-                const failed = livingTrialReason(trial.failure ?? trial.failureCode ?? "");
-                win.showTrialFailure(failed.key, failed.code);
-              }
-              return false;
-            }
-            this.aiCardOpen.adoption = prepared.adoption;
-            const warnings = prepared.warnings.map(warning =>
-              warning.startsWith("suppressed-dropped:")
-                ? t("ui.living_node_suppressed_dropped_0", Number(warning.slice(19)))
-                : t(
-                    warning === "upstream-stale"
-                      ? "ui.living_node_trial_stale_sources"
-                      : warning === "frozen-source"
-                        ? "ui.living_node_trial_frozen_sources"
-                        : warning === "omitted-edits-skipped"
-                          ? "ui.living_node_omitted_edits_skipped"
-                          : warning === "ai-latest-user-edited"
-                            ? "ui.living_node_ai_latest_user_edited"
-                            : warning === "ai-latest-deleted"
-                              ? "ui.living_node_ai_latest_deleted"
-                              : "ui.living_node_optional_source_unavailable"
-                  )
-            );
-            const shown = await this.plugin.showLivingTrial(
-              this.plugin.repo.file(node ? targetPath : mapPath),
-              renderLivingPreview(trial.result),
-              viewSession,
-              currentTrial,
-              warnings,
-              trial.changes,
-              !node
-            );
-            if (!shown && currentTrial()) invalidateTrial();
-            if (shown && currentTrial()) watchTrial(prepared);
-            return shown && currentTrial();
-          } catch (error) {
-            if (currentTrial()) {
-              invalidateTrial();
-              const reason = this.plugin.recordFailure(t("ui.living_node_trial"), error);
-              new Notice(reason);
-              const failed = livingTrialReason(error);
-              win.showTrialFailure(failed.key, failed.code);
-            }
-            return false;
-          }
-        },
-        stopTrial: invalidateTrial,
-        adopt: node
-          ? async () => {
-              const check = this.aiCardOpen?.trial === trial ? this.aiCardOpen.adoption : undefined;
-              if (!check || !current()) return false;
-              // Adoption makes its own exact check and writes the card: its write is not a change of the preview.
-              unwatch();
-              const outcome = await trial.adopt(this.plugin.repo, {
-                ...check,
-                onCommit: (path, before, after) => this.recordLivingCommit(path, before, after)
-              });
-              if (outcome !== "written") {
-                new Notice(t("ui.living_node_trial_invalid"));
-                this.plugin.invalidateLivingTrial(viewSession);
-                return false;
-              }
-              if (current()) {
-                await this.plugin.restoreLivingOfficial(this.plugin.repo.file(node.path), viewSession);
-                await this.refreshAfterSavedChange();
-              }
-              return true;
-            }
-          : undefined,
-        convert:
-          node && note?.aiCard
-            ? async () => {
-                try {
-                  await this.plugin.mutate(async () => {
-                    if (!current()) return;
-                    const entry = await this.beginMapTransaction()
-                      .rewriteNote(node.path, (path, _attachment, scoped) => scoped.writeAiCard(path, false))
-                      .commit({ deferRebuild: true, label: t("ui.living_node_convert") });
-                    this.history.push(entry);
-                    await this.refreshAfterSavedChange();
-                  });
-                  this.closeAiCardPopover();
-                  return true;
-                } catch (error) {
-                  new Notice(this.plugin.recordFailure(t("ui.living_node_convert"), error));
-                  return false;
-                }
-              }
-            : undefined,
-        changed: invalidateTrial,
-        cancel: () => this.closeAiCardPopover()
-      },
-      overlay
-    );
-    this.aiCardOpen = {
-      nodeId: node?.id ?? null,
-      parentId: parent?.id ?? null,
-      afterTextId,
-      mapId,
-      win,
-      trial,
-      controller,
-      viewSession,
-      room: null
-    };
-    const open = this.aiCardOpen;
-    win.mount(overlay);
-    this.topicChatOpen?.win.reposition();
-    // The room and the pane start from the side panels and pane as the previous editor left them, once it gave them back.
-    const start = (): void => {
-      if (this.aiCardOpen !== open || !current()) return;
-      open.room = new SidePanelRoom(this.sideDocks());
-      // While the editor is open its room is the only part of VAM that folds or unfolds a side panel (the trial preview too).
-      this.plugin.useSidePanelRoom?.(open.room);
-      this.makeRoomForAiCard();
-      if (node) {
-        void this.plugin
-          .openDetails(this.plugin.repo.file(node.path), viewSession, "editor", note?.aiCard)
-          .then(() => {
-            // The reader took width in the right panel: the room is measured again.
-            if (current() && this.aiCardOpen) this.makeRoomForAiCard();
-          })
-          .catch(error => {
-            if (current()) new Notice(error instanceof Error ? error.message : String(error));
-          });
-      }
-    };
-    if (this.aiCardClosing) void this.aiCardClosing.then(start);
-    else start();
-    if (node)
-      void livingReplacedSources(this.app, this.plugin.repo, this.map, node.id)
-        .then(names => {
-          if (current() && names.length) win.markReplaced(names);
-        })
-        .catch(() => undefined);
-  }
-  private closeAiCardPopover(): void {
-    const open = this.aiCardOpen;
-    this.aiCardOpen = null;
-    if (!open) return;
-    open.controller.abort();
-    open.trial.close();
-    open.win.destroy();
-    this.topicChatOpen?.win.reposition();
-    if (!this.closed) this.restoreMapFocusSoon(open.nodeId ?? undefined);
-    const node = open.nodeId ? this.mapNodeById(open.nodeId) : undefined;
-    const target =
-      node && !this.closed && !this.plugin.repo.isDisposed()
-        ? this.app.vault.getAbstractFileByPath(node.path)
-        : undefined;
-    const aiCard = node ? this.notes.get(node.id)?.aiCard : undefined;
-    // The pane is given back first (it never unfolds a side panel), then the side panels.
-    const released = (async () =>
-      this.plugin.restoreLivingOfficial(
-        target instanceof TFile ? target : undefined,
-        open.viewSession,
-        true,
-        aiCard
-      ))().then(
-      () => true,
-      () => false
-    );
-    // Not the raw error: what the user can do. The 「筆記」 entry reopens the pane; the side panels unfold by hand.
-    const failed = (): void => void new Notice(t("ui.living_node_close_restore_failed"));
-    const room = open.room;
-    // Closed before its room started: the previous editor's close, still running, gives the side panels back.
-    if (!room) {
-      void released.then(ok => ok || failed());
-      return;
-    }
-    // Given back once: when the pane is released, or when that takes too long (the next editor must not wait on it).
-    const closing = new Promise<void>(resolve => {
-      let done = false;
-      const giveBack = (ok: boolean): void => {
-        if (done) return;
-        done = true;
-        window.clearTimeout(timer);
-        try {
-          room.restore();
-        } catch {
-          ok = false;
-        }
-        this.plugin.useSidePanelRoom?.(null, room);
-        if (this.aiCardClosing === closing) this.aiCardClosing = null;
-        if (!ok) failed();
-        resolve();
-      };
-      const timer = window.setTimeout(() => giveBack(false), this.aiCardCloseTimeoutMs);
-      void released.then(giveBack);
-    });
-    this.aiCardClosing = closing;
-  }
-  /** The note picker of the setup window: Markdown notes only; hands back the link name that resolves from the card. */
-  private pickAiCardNote(fromPath: string, done: (name: string) => void, closed: () => void): void {
-    const files = livingNoteCandidates(this.app, this.app.vault.getMarkdownFiles());
-    const modal = new AiCardNotePicker(
-      this.app,
-      files,
-      file => done(this.app.metadataCache.fileToLinktext(file, fromPath, true)),
-      closed
-    );
-    modal.open();
-  }
-  /** Configuration saves do not execute AI. An existing editor remains open for adoption. */
-  private async saveAiCard(
-    node: MapNode | null,
-    parent: MapNode | null,
-    afterTextId: string | undefined,
-    values: AiCardPopoverValues,
-    expectedPrompt: string | undefined,
-    expectedConfigRevision: string | undefined,
-    editorCurrent: () => boolean
-  ): Promise<LivingConfigSave | undefined> {
-    if (!this.map || !values.question.trim() || !editorCurrent()) return undefined;
-    const mapCurrent = this.captureMapSession();
-    const current = (): boolean => mapCurrent() && editorCurrent();
-    let saved: LivingConfigSave | undefined;
-    // A refusal is reported once, below, in plain words: it is kept out of mutate(), whose own notice would show the raw code first.
-    let refused: Error | undefined;
-    try {
-      await this.plugin.mutate(async () => {
-        try {
-          if (!current()) return;
-          if (!node) {
-            const name = values.title || aiCardTitle(values.question);
-            const found = parent ? this.mapNodeById(parent.id) : null;
-            if (parent && !found) throw new Error("changed-target-identity");
-            await this.createNode(found ?? null, name, true, true, "topic", false, {}, afterTextId, {
-              prompt: joinPrompt(
-                values.question,
-                values.sources,
-                t("ui.ai_sources_label"),
-                t("ui.ai_sources_separator")
-              ),
-              current,
-              onSaved: result => {
-                saved = result;
-              }
-            });
-            return;
-          }
-          const target = this.mapNodeById(node.id);
-          if (!target || !current()) return;
-          saved = await this.writeAiCard(target, values, expectedPrompt, expectedConfigRevision, current);
-        } catch (error) {
-          refused = error instanceof Error ? error : new Error(String(error));
-        }
-      });
-      if (refused) throw refused;
-      if (saved && !node && current()) this.closeAiCardPopover();
-      return saved;
-    } catch (error) {
-      if (current()) {
-        const failure = this.plugin.recordFailure(t("ui.ai_card"), error);
-        const reason = livingSaveReason(error);
-        new Notice(reason ? t("ui.living_node_save_failed_0", t(reason)) : failure);
-      }
-      return undefined;
-    }
-  }
 
-  private async writeAiCard(
-    node: MapNode,
-    values: AiCardPopoverValues,
-    expectedPrompt: string | undefined,
-    expectedConfigRevision: string | undefined,
-    current: () => boolean
-  ): Promise<LivingConfigSave | undefined> {
-    if (!this.map || !current()) return undefined;
-    const viewport = clone(this.map.viewport);
-    const mapPath = this.path;
-    const mapId = this.map.id;
-    const nodeId = node.id;
-    const nodePath = node.path;
-    const parentId = node.parentId;
-    let firstCommit = true;
-    const stillCurrent = (): boolean => {
-      if (!firstCommit) return true; // redo has its own transaction preimage guard
-      const live = this.map?.nodes.find(item => item.id === nodeId);
-      return (
-        current() &&
-        this.path === mapPath &&
-        this.map?.id === mapId &&
-        live?.path === nodePath &&
-        live?.parentId === parentId
-      );
-    };
-    let saved: LivingConfigSave | undefined;
-    const entry = await this.beginMapTransaction()
-      .rewriteNote(nodePath, async (path, _attachment, scoped) => {
-        if (!stillCurrent()) throw new Error("changed-target");
-        const liveMap = await scoped.readMap(mapPath);
-        const live = liveMap.nodes.find(item => item.id === nodeId);
-        if (liveMap.id !== mapId || live?.path !== path || live.parentId !== parentId)
-          throw new Error("changed-target-identity");
-        saved = await saveLivingConfig(
-          this.app,
-          scoped,
-          liveMap,
-          nodeId,
-          joinPrompt(values.question, values.sources, t("ui.ai_sources_label"), t("ui.ai_sources_separator")),
-          expectedPrompt,
-          expectedConfigRevision,
-          stillCurrent,
-          undefined,
-          firstCommit ? undefined : saved?.sourceRevision,
-          values.reconfirm,
-          firstCommit
-        );
-      })
-      .editMap(mapPath, map => {
-        map.viewport = clone(viewport);
-      })
-      .commit({ deferRebuild: true, label: t("ui.ai_card") });
-    firstCommit = false;
-    // The user's explicit re-confirmation is recorded only once the whole step committed.
-    if (saved?.confirm) saved = { ...saved, sourceRevision: saved.confirm(), confirm: undefined };
-    if (this.path === mapPath && this.map?.id === mapId && !this.closed) {
-      this.history.push(entry);
-      await this.refreshAfterSavedChange();
-    }
-    return saved;
-  }
-  /** A narrow window with both side panels open leaves the central editor a few dozen pixels: fold a side panel until it fits. */
-  private makeRoomForAiCard(): void {
-    if (!this.aiCardOpen || this.hiddenTab()) return;
-    const overlay = this.contentEl?.querySelector?.<HTMLElement>(".vam-canvas-overlay");
-    if (!overlay) return;
-    const width = overlay.clientWidth ?? 0;
-    this.aiCardOpen.room?.fit(width);
-    this.topicChatOpen?.win.reposition();
-  }
-  private sideDock(side: "left" | "right"): SideDock | undefined {
-    const workspace = this.app.workspace as { leftSplit?: SideDock; rightSplit?: SideDock } | undefined;
-    return side === "left" ? workspace?.leftSplit : workspace?.rightSplit;
-  }
-  /** Obsidian's side panels, the left one first. */
-  private sideDocks(): SideDock[] {
-    return [this.sideDock("left"), this.sideDock("right")].filter((dock): dock is SideDock => !!dock);
-  }
-  /** Before a repaint: takes the setup window out of the page; true when it held the focus. */
-  private detachAiCardPopover(): boolean {
-    const open = this.aiCardOpen;
-    if (!open) return false;
-    const active = this.contentEl?.ownerDocument?.activeElement ?? null;
-    const held = !!active && !!open.win.el.contains?.(active);
-    open.win.el.remove();
-    return held;
-  }
-  /** After a repaint: puts the setup window back next to its card, or closes it when its card or map is gone. */
-  private remountAiCardPopover(held: boolean): void {
-    const open = this.aiCardOpen;
-    if (!open) return;
-    const map = this.map;
-    const anchor = open.nodeId ?? open.parentId;
-    if (!map || map.id !== open.mapId || (anchor && !map.nodes.some(n => n.id === anchor))) {
-      this.closeAiCardPopover();
-      return;
-    }
-    const overlay = this.contentEl?.querySelector?.<HTMLElement>(".vam-canvas-overlay");
-    if (overlay) open.win.mount(overlay, held);
-  }
   private closeTopicChatWindow(): void {
     const open = this.topicChatOpen;
     this.topicChatOpen = null;
@@ -19258,7 +18441,7 @@ export class VisualAgentMapView extends ItemView {
         const controls =
           this.contentEl?.querySelector?.<HTMLElement>(".vam-zoom-controls")?.getBoundingClientRect?.() ?? null;
         // The open AI card editor sits in the same overlay: the chat keeps clear of where it really is.
-        const avoid = this.aiCardOpen?.win.el.getBoundingClientRect?.() ?? null;
+        const avoid = this.aiCards.current?.win.el.getBoundingClientRect?.() ?? null;
         return { card: card.getBoundingClientRect(), area: overlay.getBoundingClientRect(), controls, avoid };
       },
       session: () => entry.session,

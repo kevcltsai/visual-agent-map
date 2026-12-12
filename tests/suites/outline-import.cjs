@@ -959,14 +959,14 @@ async function draftHarness() {
 integrationTest('outline AI in the background: the status bar shows running and Stop; Stop aborts the provider and nothing arrives later (b, f)', async () => {
   const h = await draftHarness();
   const { run, startedCalls } = await h.start();
-  assert.equal(startedCalls(), 1); assert.equal(h.view.outlineDraftTask.state, 'running');
+  assert.equal(startedCalls(), 1); assert.equal(h.view.outlineAi.task.state, 'running');
   assert.equal(dom.find(h.bar(), i => i.tag === 'span' && i.text === 'AI is writing the outline…') !== undefined, true);
   h.ignoreAbort.value = true; // a provider that ignores Stop and still answers
   dom.button(h.bar(), 'Stop research').click();
   assert.equal(h.calls[0].signal.aborted, true, 'Stop aborts the provider call');
-  assert.equal(h.view.outlineDraftTask.state, 'stopped');
+  assert.equal(h.view.outlineAi.task.state, 'stopped');
   h.gates[0].resolve('# T\n## Late\n'); await run;
-  assert.equal(h.view.outlineDraftTask.markdown, undefined, 'a result that arrives after Stop is dropped');
+  assert.equal(h.view.outlineAi.task.markdown, undefined, 'a result that arrives after Stop is dropped');
   assert.equal(h.Notice.all.length, 0, 'no Notice for a stopped run');
   assert.equal(h.modals.length, 0);
 });
@@ -974,7 +974,7 @@ integrationTest('outline AI in the background: completion is one Notice with a R
   const h = await draftHarness();
   const { run } = await h.start();
   h.gates[0].resolve('# T\n## A\n'); await run;
-  assert.equal(h.view.outlineDraftTask.state, 'done');
+  assert.equal(h.view.outlineAi.task.state, 'done');
   assert.equal(h.Notice.all.filter(n => n.actions.length).length, 1); assert.match(h.log[0], /AI outline is ready/);
   assert.equal(h.modals.length, 0, 'the import window is never reopened automatically');
   assert.ok(dom.button(h.bar(), 'Review'), 'the status bar keeps a Review entry');
@@ -987,7 +987,7 @@ integrationTest('outline AI in the background: Review reopens the window with ev
   h.gates[0].resolve('# T\n## A\n### A1\n'); await run;
   h.press('Review');
   const modal = h.modals.at(-1);
-  assert.equal(h.view.outlineDraftTask, null, 'reopening consumes the waiting result');
+  assert.equal(h.view.outlineAi.task, null, 'reopening consumes the waiting result');
   const text = dom.find(modal.contentEl, i => dom.hasCls(i, 'vam-outline-text'));
   assert.equal(text.value, '# T\n## A\n### A1', 'the AI result is in the outline box');
   assert.equal(dom.byLabel(modal.contentEl, 'Research topic').value, 'Balcony herbs');
@@ -1003,7 +1003,7 @@ integrationTest('outline AI in the background: a failure is a Notice plus a fail
   const h = await draftHarness();
   const { run } = await h.start(draftInputs({ topic: 'Keep me', presetText: 'edit' }));
   h.gates[0].reject(new Error('The provider failed')); await run;
-  assert.equal(h.view.outlineDraftTask.state, 'failed'); assert.ok(h.log.some(m => /provider failed/.test(m)));
+  assert.equal(h.view.outlineAi.task.state, 'failed'); assert.ok(h.log.some(m => /provider failed/.test(m)));
   assert.equal(h.modals.length, 0);
   dom.button(h.bar(), 'Review').click();
   const modal = h.modals.at(-1);
@@ -1032,13 +1032,13 @@ integrationTest('outline AI in the background: view close or another map aborts 
   const h = await draftHarness();
   const { run } = await h.start();
   await h.view.onClose();
-  assert.equal(h.calls[0].signal.aborted, true); assert.equal(h.view.outlineDraftTask, null);
+  assert.equal(h.calls[0].signal.aborted, true); assert.equal(h.view.outlineAi.task, null);
   h.gates[0].resolve('# T\n## Late\n'); await run;
   assert.equal(h.Notice.all.length, 0, 'a result after the view closed is dropped');
   const other = await draftHarness();
   const second = await other.start();
   other.view.dropMapBackground();
-  assert.equal(other.calls[0].signal.aborted, true); assert.equal(other.view.outlineDraftTask, null);
+  assert.equal(other.calls[0].signal.aborted, true); assert.equal(other.view.outlineAi.task, null);
   second.run.catch(() => {});
 });
 
@@ -1199,7 +1199,7 @@ integrationTest('view: a renamed ancestor in the outline box or the review list 
   view.openOutlineImport(undefined, api.outlineSummaryBank(generated));
   await modal.create({ nodes: api.parseOutline('# Renamed\n## A\n### X\n### Y\n## B').nodes, source: null, shallowResearch: false });
   assert.deepEqual([...sent[0].map(node => node.summary)], [undefined, 'a', 'ax', 'ay', 'b'], 'text box: only the root renamed');
-  view.quickOutlineSummaries.set('p1', api.outlineSummaryBank(generated, true));
+  view.outlineAi.summaries.set('p1', api.outlineSummaryBank(generated, true));
   view.map = { id: 'm1', nodes: [{ id: 'p1', path: 'x.md' }] }; // create() only imports under a card still on the open map
   const quick = view.quickOutline({ id: 'p1', path: 'x.md' });
   await quick.create([{ index: 0, title: 'A2', level: 1, parent: null, line: 0 }, { index: 1, title: 'X', level: 2, parent: 0, line: 0 }, { index: 2, title: 'Y', level: 2, parent: 0, line: 0 }], {});
@@ -1222,7 +1222,7 @@ integrationTest('view: the outline box and the quick-explore review hand the AI 
   view.openOutlineImport();
   await modal.create({ nodes: api.parseOutline('# R').nodes, source: null, shallowResearch: false });
   assert.equal(sent[1][0].summary, undefined, 'a window without a draft adds nothing');
-  view.quickOutlineSummaries.set('p1', api.outlineSummaryBank(generated, true));
+  view.outlineAi.summaries.set('p1', api.outlineSummaryBank(generated, true));
   view.map = { id: 'm1', nodes: [{ id: 'p1', path: 'x.md' }] }; // create() only imports under a card still on the open map
   const quick = view.quickOutline({ id: 'p1', path: 'x.md' });
   await quick.create([{ index: 0, title: 'A', level: 1, parent: null, line: 0 }, { index: 1, title: 'X', level: 2, parent: 0, line: 0 }, { index: 2, title: 'Renamed', level: 1, parent: null, line: 0 }], {});
@@ -1243,8 +1243,8 @@ integrationTest('outline preparation: a pending usage prompt reserves the slot a
   await release();
   await rejected;
   assert.equal(h.calls.length, 0);
-  assert.equal(h.view.outlineStarting, null);
-  assert.equal(h.view.outlineDraftTask, null);
+  assert.equal(h.view.outlineAi.starting, null);
+  assert.equal(h.view.outlineAi.task, null);
 });
 
 integrationTest('outline preparation: Stop while sources are read prevents the provider call', async () => {
@@ -1257,8 +1257,8 @@ integrationTest('outline preparation: Stop while sources are read prevents the p
   release();
   await run;
   assert.equal(h.calls.length, 0);
-  assert.equal(h.view.outlineDraftTask.state, 'stopped');
-  assert.equal(h.view.outlineStarting, null);
+  assert.equal(h.view.outlineAi.task.state, 'stopped');
+  assert.equal(h.view.outlineAi.starting, null);
 });
 
 integrationTest('quick outline: a result from a departed session cannot repopulate the summary cache', async () => {
@@ -1270,7 +1270,7 @@ integrationTest('quick outline: a result from a departed session cannot repopula
   h.view.dropMapBackground();
   h.gates[0].resolve('# T\n## Late\n');
   await rejected;
-  assert.equal(h.view.quickOutlineSummaries.size, 0);
+  assert.equal(h.view.outlineAi.summaries.size, 0);
 });
 
 

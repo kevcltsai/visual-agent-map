@@ -184,7 +184,7 @@ const withPopover = h => {
   const overlay = element('div', { cls: 'vam-canvas-overlay' });
   overlay.ownerDocument = element('div');
   h.view.contentEl.appendChild(overlay);
-  const pop = () => h.view.aiCardOpen?.win.el;
+  const pop = () => h.view.aiCards.current?.win.el;
   const question = () => findAllDom(pop(), i => i.tag === 'textarea')[0];
   const saveButton = () => findAllDom(pop(), i => i.tag === 'button' && i.cls?.includes('mod-cta'))[0];
   return { pop, question, saveButton };
@@ -226,7 +226,7 @@ test('A7: clicking the AI card entry opens the setup popover for a new card unde
   assert.ok(p.pop(), 'popover is open');
   assert.equal(snapshot(h).notes, before.notes, 'opening makes no note');
   p.pop().keydown({ key: 'Escape' });
-  assert.equal(h.view.aiCardOpen, null, 'closed');
+  assert.equal(h.view.aiCards.current, null, 'closed');
   await tick(); await tick();
   assert.deepEqual(snapshot(h), before, 'Map.md, notes, files, history and node count are unchanged');
   assert.equal(h.view.history.canRedo, false);
@@ -237,7 +237,7 @@ test('A7: an empty question cannot be saved (button disabled, nothing written); 
   const before = snapshot(h);
   click(aiBtn(h, 'leaf'));
   assert.equal(p.saveButton().disabled, true, 'save disabled while empty');
-  assert.equal(await h.view.saveAiCard(null, h.view.map.nodes.find(n => n.id === h.ids.leaf), undefined, { title: '', question: '   ', sources: [], keepOld: true }, undefined, undefined, () => true), undefined, 'saveAiCard refuses a blank question');
+  assert.equal(await h.view.aiCards.save(null, h.view.map.nodes.find(n => n.id === h.ids.leaf), undefined, { title: '', question: '   ', sources: [], keepOld: true }, undefined, undefined, () => true), undefined, 'saveAiCard refuses a blank question');
   await tick();
   assert.deepEqual(snapshot(h), before, 'blank question wrote nothing');
   p.question().value = 'What is next?'; p.question().input();
@@ -271,7 +271,7 @@ test('A7: the empty canvas shows "+ Add first topic" and "✦ AI root" side by s
   root.handlers.get('click')({ stopPropagation() {} });
   assert.deepEqual(opened, [[null, null]]); assert.ok(p.pop());
   p.pop().keydown({ key: 'Escape' }); await tick(); await tick();
-  assert.equal(h.view.aiCardOpen, null);
+  assert.equal(h.view.aiCards.current, null);
   assert.deepEqual(snapshot(h), before, 'cancel wrote nothing');
   const zh = await harness({ language: 'zh-TW' }); zh.view.map.nodes = [];
   const zbox = make('div'); zh.view.fillEmptyMap(zbox);

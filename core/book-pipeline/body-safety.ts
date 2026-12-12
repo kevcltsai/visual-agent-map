@@ -143,11 +143,11 @@ export function noPicture(language: string, reason: string): string {
   return zh ? `${NO_PICTURE}${text}` : `No picture: ${text}`;
 }
 /**
- * A public web host only (a front guard: an `<img>` that follows a redirect to an inner address is not stopped here). Refuses IP literals
+ * The one name rule for a public web host, for body images and picture requests alike (a front guard: an `<img>` that follows a redirect to an inner address is not stopped here). Refuses IP literals
  * (WHATWG parsing has already turned decimal / octal / hex forms into dotted IPv4), localhost, hosts ending in local, internal or lan, a one-label host,
  * credentials and a port other than 443.
  */
-function isPublicHost(url: URL): boolean {
+export function isPublicHost(url: URL): boolean {
   if (url.username || url.password || (url.port && url.port !== "443")) return false;
   const host = url.hostname.toLowerCase().replace(/\.$/, "");
   if (!host || host.includes("@") || host.startsWith("[") || /^[\d.]+$/.test(host) || !host.includes(".")) return false;

@@ -911,10 +911,8 @@ integrationTest('renaming an open map folder in the file explorer keeps the map 
   const plugin = new Plugin();
   Object.assign(plugin, { app, repo, settings: repo.settings, registerEvent: () => {} });
   // The real view's relocate/renamed/synchronize with drawing stubbed out.
-  const view = Object.assign(Object.create(VisualAgentMapView.prototype), {
-    app, plugin, path: mapPath, map: await repo.readMap(mapPath), notes: new Map(), closed: false, syncHold: 0, dragging: false,
-    history: { clear() {} }, render() {}, hydrate: async () => {}, restoreCrossProxies() {}, typingInField: () => false
-  });
+  const view = Object.assign(Object.create(VisualAgentMapView.prototype), { app, plugin, path: mapPath, map: await repo.readMap(mapPath), notes: new Map(), closed: false, syncHold: 0, dragging: false, history: { clear() {} }, render() {}, hydrate: async () => {}, restoreCrossProxies() {} });
+  Object.assign(view.mapCanvas, { typingInField: () => false });
   plugin.views = () => [view];
   plugin.registerVaultEvents();
   const root = 'Agent Workspace/Mind Maps/Golf', moved = 'Agent Workspace/Mind Maps/Golf swing';

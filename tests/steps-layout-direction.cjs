@@ -280,7 +280,7 @@ async function harness(spec, extra = {}) {
     mutate: work => (pending = Promise.resolve().then(work))
   });
   const view = new VisualAgentMapView({ app }, plugin);
-  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.stageEl = dom.element('div');
+  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.mapCanvas.stageEl = dom.element('div');
   let fits = 0;
   view.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {}; view.fit = () => { fits++; };
   view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
@@ -340,16 +340,16 @@ test('V2: in a left map the parent line leaves the parent\'s left edge for the c
   for (const [extra, expected] of [[LEFT_MAP, 'M 1000 170 C 820 170, 820 90, 640 90'], [{}, 'M 1300 170 C 1330 170, 1330 90, 1360 90']]) {
     const h = await harness(tree4.slice(0, 2), extra);
     const root = h.named('Root'), a = h.named('A');
-    h.view.edgesEl = edgeHost(); h.view.relationsLayerEl = edgeHost();
-    h.view.cardEls.set(root.id, card(1000, 80)); h.view.cardEls.set(a.id, card(extra.layout ? 340 : 1360, 0));
+    h.view.mapCanvas.edgesEl = edgeHost(); h.view.relationsLayerEl = edgeHost();
+    h.view.mapCanvas.cardEls.set(root.id, card(1000, 80)); h.view.mapCanvas.cardEls.set(a.id, card(extra.layout ? 340 : 1360, 0));
     h.view.drawEdges();
-    const path = h.view.edgesEl.children[0];
+    const path = h.view.mapCanvas.edgesEl.children[0];
     assert.equal(path.attrs.d, expected);
     if (extra.layout) {
-      assert.ok(path.attrs.d.startsWith(`M ${h.view.cardEls.get(root.id).offsetLeft} `), 'starts at the parent\'s offsetLeft');
+      assert.ok(path.attrs.d.startsWith(`M ${h.view.mapCanvas.cardEls.get(root.id).offsetLeft} `), 'starts at the parent\'s offsetLeft');
       const drag = h.view.dragEdges(root.id, { offsetWidth: 300, offsetHeight: 180 });
       drag.update(1100, 80);
-      assert.equal(h.view.edgeEls.get(`${root.id}\u0000${a.id}`).attrs.d, 'M 1100 170 C 870 170, 870 90, 640 90', 'dragging the parent keeps the left geometry');
+      assert.equal(h.view.mapCanvas.edgeEls.get(`${root.id}\u0000${a.id}`).attrs.d, 'M 1100 170 C 870 170, 870 90, 640 90', 'dragging the parent keeps the left geometry');
     }
   }
 });

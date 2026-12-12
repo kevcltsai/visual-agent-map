@@ -64,14 +64,14 @@ async function harness({ language = 'en' } = {}) {
   });
   const view = new VisualAgentMapView({ app }, plugin);
   const stage = make('div');
-  view.path = MAP; view.map = await repo.readMap(MAP); view.stageEl = stage; view.contentEl = element('div');
+  view.path = MAP; view.map = await repo.readMap(MAP); view.mapCanvas.stageEl = stage; view.contentEl = element('div');
   view.focusNode = () => {}; view.openDetails = () => {};
   const reload = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   let renders = 0;
   view.hydrate = reload;
   // Like the real render's tail: the live field takes focus once the cards are drawn.
   view.render = () => { renders++; view.suspendInlineName?.(); view.suspendInlineSummary?.(); build(); view.focusInlineName(); view.focusInlineSummary(); };
-  const build = () => { view.cardEls.clear(); stage.children = []; view.selection.resetTabStop(view.map.nodes.map(n => ({ id: n.id, parentId: n.parentId ?? null }))); for (const n of view.map.nodes) view.renderNode(n); };
+  const build = () => { view.mapCanvas.cardEls.clear(); stage.children = []; view.selection.resetTabStop(view.map.nodes.map(n => ({ id: n.id, parentId: n.parentId ?? null }))); for (const n of view.map.nodes) view.renderNode(n); };
   await reload(); build();
   const added = [];
   view.addNode = async (parent, title) => { added.push(parent ? parent.id : null); };

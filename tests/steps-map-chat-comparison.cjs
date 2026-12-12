@@ -193,7 +193,7 @@ async function harness() {
   });
   const view = new VisualAgentMapView({ app }, plugin);
   view.changed = () => {};
-  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.stageEl = dom.element('div');
+  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.mapCanvas.stageEl = dom.element('div');
   view.render = () => {}; view.focusNode = () => {}; view.drawEdges = () => {}; view.updateHistoryButtons = () => {}; view.fit = () => {}; view.chatWindow.relocateMapChat = () => {};
   const chat = fakeChat();
   view.chat = chat;

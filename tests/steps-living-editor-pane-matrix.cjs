@@ -178,9 +178,9 @@ async function world({ vault, width = 1024 } = {}) {
   view.chatHighlight.armHighlightFade = () => {};
   view.registerEvent = () => {};
   const stage = make('div');
-  view.path = MAP; view.map = await repo.readMap(MAP); view.stageEl = stage; view.contentEl = element('div');
-  view.viewportEl = element('div');
-  view.viewportEl.getBoundingClientRect = () => ({ left: 0, top: 0, right: 800, bottom: 600, width: 800, height: 600 });
+  view.path = MAP; view.map = await repo.readMap(MAP); view.mapCanvas.stageEl = stage; view.contentEl = element('div');
+  view.mapCanvas.viewportEl = element('div');
+  view.mapCanvas.viewportEl.getBoundingClientRect = () => ({ left: 0, top: 0, right: 800, bottom: 600, width: 800, height: 600 });
   view.readMapSourceGroups = async () => [];
   view.cardContext.readLivingMapSourceReport = async () => ({ groups: [], unavailable: 0 });
   const overlay = element('div', { cls: 'vam-canvas-overlay' });

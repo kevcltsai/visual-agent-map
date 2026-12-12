@@ -465,7 +465,7 @@ test('focus: when a repaint replaced the card that had it, closing the panel use
   await finish(h);
   card.isConnected = false;
   const restored = [];
-  h.view.restoreMapFocus = anchor => restored.push(anchor);
+  h.view.mapCanvas.restoreMapFocus = anchor => restored.push(anchor);
   h.view.proof.panel.el.keydown({ key: 'Escape' });
   assert.equal(restored.length, 1);
 });

@@ -122,11 +122,12 @@ async function harness(spec, { confirm = true, bareWindow = false } = {}) {
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
   view.chatHighlight.armHighlightFade = () => {};
   const hydrate = async () => { view.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };
-  Object.assign(view, { path: MAP, map: mapDoc, contentEl: element('div'), stageEl: element('div'), render() {}, hydrate, ancestorContext: async () => '', focusNode() {}, openDetails() {} });
+  Object.assign(view, { path: MAP, map: mapDoc, contentEl: element('div'), render() {}, hydrate, ancestorContext: async () => '', focusNode() {}, openDetails() {} });
+  Object.assign(view.mapCanvas ??= {}, { stageEl: element('div') });
   view.noteRecord.queueCharts = () => {};
-  view.viewportEl = element('div');
-  view.viewportEl.getBoundingClientRect = () => ({ left: 10, top: 5, right: 810, bottom: 605, width: 800, height: 600 });
-  view.viewportEl.clientWidth = 800; view.viewportEl.clientHeight = 600;
+  view.mapCanvas.viewportEl = element('div');
+  view.mapCanvas.viewportEl.getBoundingClientRect = () => ({ left: 10, top: 5, right: 810, bottom: 605, width: 800, height: 600 });
+  view.mapCanvas.viewportEl.clientWidth = 800; view.mapCanvas.viewportEl.clientHeight = 600;
   await hydrate();
   // Exercise the production execution path through the real Repository. Only the provider transport is stubbed.
   const plan = { fail: new Set(), errors: new Map(), reply: new Map(), hang: new Set(), pause: new Set(), waiters: [], go() { this.waiters.splice(0).forEach(resolve => resolve()); } };
@@ -159,9 +160,10 @@ async function harness(spec, { confirm = true, bareWindow = false } = {}) {
   const otherView = async () => {
     const v = new VisualAgentMapView({ app }, attachTopicRuns(host));
     v.chatHighlight.armHighlightFade = () => {};
-    Object.assign(v, { path: MAP, map: mapDoc, contentEl: element('div'), stageEl: element('div'), render() {}, ancestorContext: async () => '', focusNode() {}, openDetails() {} });
+    Object.assign(v, { path: MAP, map: mapDoc, contentEl: element('div'), render() {}, ancestorContext: async () => '', focusNode() {}, openDetails() {} });
+  Object.assign(v.mapCanvas ??= {}, { stageEl: element('div') });
     v.noteRecord.queueCharts = () => {};
-    v.viewportEl = view.viewportEl;
+    v.mapCanvas.viewportEl = view.mapCanvas.viewportEl;
     v.readMapSourceGroups = async () => [];
     v.hydrate = async () => { v.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };
     await v.hydrate();
@@ -525,17 +527,17 @@ test('the closing abort is in the view source', () => {
 test('arrows: a line whose parent is an AI card gets a marker-start arrow and a thin line, no status class; other lines are unchanged', async () => {
   const h = await harness([['root', null, { prompt: '' }], ['pa', 'root'], ['ordinary', 'pa', { prompt: '' }], ['deep', 'ordinary']]);
   const { view } = h;
-  view.cardEls = new Map(h.mapDoc.nodes.map((n, i) => [n.id, Object.assign(element('div'), { offsetLeft: i * 400, offsetTop: 0, offsetWidth: 100, offsetHeight: 50 })]));
-  view.edgesEl = { children: [], replaceChildren() { this.children = []; }, appendChild(c) { this.children.push(c); } };
+  view.mapCanvas.cardEls = new Map(h.mapDoc.nodes.map((n, i) => [n.id, Object.assign(element('div'), { offsetLeft: i * 400, offsetTop: 0, offsetWidth: 100, offsetHeight: 50 })]));
+  view.mapCanvas.edgesEl = { children: [], replaceChildren() { this.children = []; }, appendChild(c) { this.children.push(c); } };
   view.relationsLayerEl = { children: [], replaceChildren() {}, appendChild() {} };
   view.promptRuns.set(MAP, new Map([[h.node('pa').id, { status: 'running' }]]));
   view.drawEdges();
-  const edge = (p, c) => view.edgeEls.get(`${h.node(p).id}\u0000${h.node(c).id}`);
+  const edge = (p, c) => view.mapCanvas.edgeEls.get(`${h.node(p).id}\u0000${h.node(c).id}`);
   const arrow = edge('pa', 'ordinary');
   assert.ok(arrow.classes.includes('vam-edge-prompt'));
   assert.equal(arrow.classes.some(n => n.startsWith('vam-edge-prompt-')), false, 'no status class');
   assert.equal(arrow.getAttribute('marker-start'), `url(#${view.relationMarkerId}-prompt)`);
-  const defs = view.edgesEl.children.find(c => c.tag === 'defs');
+  const defs = view.mapCanvas.edgesEl.children.find(c => c.tag === 'defs');
   const marker = defs.children[0];
   assert.equal(marker.getAttribute('id'), `${view.relationMarkerId}-prompt`);
   assert.equal(marker.getAttribute('orient'), 'auto-start-reverse');
@@ -546,11 +548,11 @@ test('arrows: a line whose parent is an AI card gets a marker-start arrow and a 
   }
   assert.equal(edge('pa', 'ordinary').classes.includes('vam-edge'), true);
   const g = await harness([['root', null, { prompt: '' }], ['k', 'root', { prompt: '' }]]);
-  g.view.cardEls = new Map(g.mapDoc.nodes.map((n, i) => [n.id, Object.assign(element('div'), { offsetLeft: i * 400, offsetTop: 0, offsetWidth: 100, offsetHeight: 50 })]));
-  g.view.edgesEl = { children: [], replaceChildren() { this.children = []; }, appendChild(c) { this.children.push(c); } };
+  g.view.mapCanvas.cardEls = new Map(g.mapDoc.nodes.map((n, i) => [n.id, Object.assign(element('div'), { offsetLeft: i * 400, offsetTop: 0, offsetWidth: 100, offsetHeight: 50 })]));
+  g.view.mapCanvas.edgesEl = { children: [], replaceChildren() { this.children = []; }, appendChild(c) { this.children.push(c); } };
   g.view.relationsLayerEl = { children: [], replaceChildren() {}, appendChild() {} };
   g.view.drawEdges();
-  assert.equal(g.view.edgesEl.children.some(c => c.tag === 'defs' && c.children.length), false);
+  assert.equal(g.view.mapCanvas.edgesEl.children.some(c => c.tag === 'defs' && c.children.length), false);
 });
 
 test('D2-4 dependency highlight: selecting an AI card marks the planner edges in place; semantic lines never; no selection leaves the DOM as without a graph', async () => {
@@ -567,10 +569,10 @@ test('D2-4 dependency highlight: selecting an AI card marks the planner edges in
   h.mapDoc.topicRelations = [{ kind: 'supports', from: id('A'), to: id('F') }, { kind: 'related', from: id('A'), to: id('C') }];
   await view.hydrate();
   assert.ok(view.livingGraph, 'the graph comes with the validity pass');
-  view.cardEls = new Map(h.mapDoc.nodes.map((n, i) => [n.id, Object.assign(element('div'), { offsetLeft: i * 400, offsetTop: 0, offsetWidth: 100, offsetHeight: 50 })]));
-  view.edgesEl = dom.createSvg('svg');
+  view.mapCanvas.cardEls = new Map(h.mapDoc.nodes.map((n, i) => [n.id, Object.assign(element('div'), { offsetLeft: i * 400, offsetTop: 0, offsetWidth: 100, offsetHeight: 50 })]));
+  view.mapCanvas.edgesEl = dom.createSvg('svg');
   view.relationsLayerEl = { children: [], replaceChildren() {}, appendChild() {} };
-  const snap = () => JSON.stringify(view.edgesEl.children);
+  const snap = () => JSON.stringify(view.mapCanvas.edgesEl.children);
   const graph = view.livingGraph;
   view.livingGraph = undefined;
   view.drawEdges();
@@ -582,8 +584,8 @@ test('D2-4 dependency highlight: selecting an AI card marks the planner edges in
   let draws = 0;
   const draw = view.drawEdges;
   view.drawEdges = function () { draws++; return draw.call(this); };
-  const marked = cls => view.edgesEl.children.filter(c => c.classes?.includes(cls));
-  const pair = c => c.getAttribute('data-dep') ?? [...view.edgeEls].find(([, p]) => p === c)?.[0];
+  const marked = cls => view.mapCanvas.edgesEl.children.filter(c => c.classes?.includes(cls));
+  const pair = c => c.getAttribute('data-dep') ?? [...view.mapCanvas.edgeEls].find(([, p]) => p === c)?.[0];
   const keyName = new Map(h.mapDoc.nodes.map(n => [n.id, [...h.byKey].find(([, v]) => v.id === n.id)[0]]));
   const label = list => list.map(c => pair(c).split('\u0000').map(x => keyName.get(x)).join('>')).sort();
   view.applySelectionChange(view.selection.click(id('A')));
@@ -592,7 +594,7 @@ test('D2-4 dependency highlight: selecting an AI card marks the planner edges in
   const overlays = marked('vam-edge-dep-overlay');
   assert.deepEqual(label(overlays), ['A>C', 'A>E', 'B>D'], 'pairs without a drawn tree line get an overlay');
   assert.ok(overlays.every(o => o.getAttribute('d')), 'each overlay has a path');
-  assert.equal(view.edgesEl.children.at(-1), overlays.at(-1), 'overlays sit on top');
+  assert.equal(view.mapCanvas.edgesEl.children.at(-1), overlays.at(-1), 'overlays sit on top');
   for (const path of view.relationEls.values()) assert.equal(path.classes.some(c => c.startsWith('is-dep')), false, 'semantic lines never');
   view.applySelectionChange(view.selection.click(id('O')));
   assert.equal(marked('is-dep-run').length + marked('is-dep-read').length, 0, 'an ordinary card highlights nothing');
@@ -610,12 +612,12 @@ test('D2-4 dependency highlight: a structural change drops the stale graph (no h
   assert.ok(view.livingGraph);
   view.render = () => {};
   const setup = () => {
-    view.cardEls = new Map(view.map.nodes.map((n, i) => [n.id, Object.assign(element('div'), { offsetLeft: i * 400, offsetTop: 0, offsetWidth: 100, offsetHeight: 50 })]));
-    view.edgesEl = dom.createSvg('svg');
+    view.mapCanvas.cardEls = new Map(view.map.nodes.map((n, i) => [n.id, Object.assign(element('div'), { offsetLeft: i * 400, offsetTop: 0, offsetWidth: 100, offsetHeight: 50 })]));
+    view.mapCanvas.edgesEl = dom.createSvg('svg');
     view.relationsLayerEl = { children: [], replaceChildren() {}, appendChild() {} };
     view.drawEdges();
   };
-  const marks = () => view.edgesEl.children.filter(c => c.classes?.some(cls => cls.startsWith('is-dep') || cls === 'vam-edge-dep-overlay'));
+  const marks = () => view.mapCanvas.edgesEl.children.filter(c => c.classes?.some(cls => cls.startsWith('is-dep') || cls === 'vam-edge-dep-overlay'));
   // Position only (and the sibling order, as a drop among siblings rewrites it): the planner sees the same cards.
   await view.mapChange(map => {
     map.nodes.find(n => n.id === id('B')).x += 40;
@@ -640,14 +642,14 @@ test('D2-4 dependency highlight: an AI child reading its ordinary parent marks t
   const file = h.app.vault.getAbstractFileByPath(h.node('C').path);
   await h.app.vault.process(file, text => text.replace(/^---\n/, '---\nliving-node-refs:\n' + `  - "card:${h.node('P').id}"\n`));
   await view.hydrate();
-  view.cardEls = new Map(h.mapDoc.nodes.map((n, i) => [n.id, Object.assign(element('div'), { offsetLeft: i * 400, offsetTop: 0, offsetWidth: 100, offsetHeight: 50 })]));
-  view.edgesEl = dom.createSvg('svg');
+  view.mapCanvas.cardEls = new Map(h.mapDoc.nodes.map((n, i) => [n.id, Object.assign(element('div'), { offsetLeft: i * 400, offsetTop: 0, offsetWidth: 100, offsetHeight: 50 })]));
+  view.mapCanvas.edgesEl = dom.createSvg('svg');
   view.relationsLayerEl = { children: [], replaceChildren() {}, appendChild() {} };
   view.drawEdges();
   view.applySelectionChange(view.selection.click(h.node('C').id));
-  const tree = view.edgeEls.get(`${h.node('P').id}\u0000${h.node('C').id}`);
+  const tree = view.mapCanvas.edgeEls.get(`${h.node('P').id}\u0000${h.node('C').id}`);
   assert.ok(tree.classes.includes('is-dep-read'));
-  assert.equal(view.edgesEl.children.filter(c => c.classes?.includes('vam-edge-dep-overlay')).length, 0);
+  assert.equal(view.mapCanvas.edgesEl.children.filter(c => c.classes?.includes('vam-edge-dep-overlay')).length, 0);
 });
 
 test('card face: a star and one state glyph by the name, the question line under it; done has no glyph, locked has none', async () => {
@@ -805,7 +807,7 @@ test('V3.3 P1.2: a running AI card of Run all offers Stop in its toolbar (shown 
   const paint = status => {
     h.view.aiStatusMemo.set(node.id, status);
     h.view.renderNode(node);
-    const card = h.view.cardEls.get(node.id);
+    const card = h.view.mapCanvas.cardEls.get(node.id);
     const header = find(card, i => i.cls?.includes('vam-node-header')), tools = find(card, i => i.cls?.includes('vam-node-tools'));
     return { card, header, tools };
   };

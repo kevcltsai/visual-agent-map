@@ -347,7 +347,7 @@ test('legacy-aim-map: E1 an old AIM map is edited like any map (no edit lock)', 
 test('legacy-aim-map: E1 the card of an AIM node has the generic tools and none of the AIM actions', () => {
   const { doc, conclusion } = aimDoc();
   const buttons = [], view = viewOf(doc);
-  view.stageEl = element('stage', buttons);
+  view.mapCanvas.stageEl = element('stage', buttons);
   view.notes = new Map(doc.nodes.map(item => [item.id, { title: item.id, summary: '', status: 'completed', detail: '' }]));
   view.renderNode(conclusion);
   // The selected card's toolbar (B08): AI explore | Style | Note | More, all labelled (the More button is named by aria-label).
@@ -445,7 +445,7 @@ test('legacy-aim-map: E3 the canvas leaves out the interim results supersededAim
 test('legacy-aim-map: M1 an AIM card paints its colour and style choices', () => {
   const { doc, conclusion } = aimDoc();
   const calls = [], view = viewOf(doc);
-  view.stageEl = element('stage', []);
+  view.mapCanvas.stageEl = element('stage', []);
   view.notes = new Map(doc.nodes.map(item => [item.id, { title: item.id, summary: '', status: 'completed', detail: '', color: 'red', style: ['bold'] }]));
   for (const name of ['paintCardColor', 'paintCardStyle']) { const original = view[name].bind(view); view[name] = (card, note) => { calls.push([name, card]); return original(card, note); }; }
   view.renderNode(conclusion);
@@ -462,10 +462,10 @@ test('legacy-aim-map: M2 a question card shows no AIM status chip, whatever its 
     if (state === 'completed') doc.aim.branches.push({ ...doc.aim.branches[0], id: 'q', questionNodeId: question.id, parentBranchId: 'branch' });
     const view = viewOf(doc);
     if (state === 'running') view.aimActiveQuestionNodeId = question.id;
-    view.stageEl = element('stage', []);
+    view.mapCanvas.stageEl = element('stage', []);
     view.notes = new Map(doc.nodes.map(item => [item.id, { title: item.id, summary: '', status: 'completed', detail: '' }]));
     const found = [];
-    for (const target of [question, topic]) { view.stageEl.children.length = 0; view.renderNode(target); found.push(...spans(view.stageEl).filter(item => /vam-aim-question-status/.test(item.cls ?? ''))); }
+    for (const target of [question, topic]) { view.mapCanvas.stageEl.children.length = 0; view.renderNode(target); found.push(...spans(view.mapCanvas.stageEl).filter(item => /vam-aim-question-status/.test(item.cls ?? ''))); }
     assert.equal(found.length, 0, `${state}: no chip`);
   }
 });
@@ -476,10 +476,10 @@ test('legacy-aim-map: P1 the topic status pill rule (idea and researched show no
     const { doc } = aimDoc();
     const research = node('research', 'topic'); research.aimKind = 'research'; doc.nodes.push(research);
     const view = viewOf(doc);
-    view.stageEl = element('stage', []);
+    view.mapCanvas.stageEl = element('stage', []);
     view.notes = new Map(doc.nodes.map(item => [item.id, { title: item.id, summary: '', status: item.id === research.id ? status : 'completed', detail: '' }]));
     view.renderNode(research);
-    return spans(view.stageEl).filter(item => /vam-status\b/.test(item.cls ?? '')).length;
+    return spans(view.mapCanvas.stageEl).filter(item => /vam-status\b/.test(item.cls ?? '')).length;
   };
   assert.equal(pills('idea'), 0, 'idea: no pill, like any plain topic');
   assert.equal(pills('completed'), 0, 'researched: no pill, like any plain topic');
@@ -488,9 +488,9 @@ test('legacy-aim-map: P1 the topic status pill rule (idea and researched show no
 test('legacy-aim-map: R3 an AIM card carries the vam-aim-hidden marker class', () => {
   const classesOf = pick => {
     const { doc, ...nodes } = aimDoc(), view = viewOf(doc), added = [];
-    view.stageEl = element('stage', []);
+    view.mapCanvas.stageEl = element('stage', []);
     const make = parent => { const create = parent.createDiv.bind(parent); parent.createDiv = options => { const child = create(options); const addClass = child.addClass; child.addClass = name => { added.push(name); addClass.call(child, name); }; make(child); return child; }; };
-    make(view.stageEl);
+    make(view.mapCanvas.stageEl);
     view.notes = new Map(doc.nodes.map(item => [item.id, { title: item.id, summary: '', status: 'completed', detail: '' }]));
     view.renderNode(nodes[pick]);
     return added;

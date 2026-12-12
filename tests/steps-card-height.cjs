@@ -116,12 +116,12 @@ test('A3 cardHeightOf: a drawn card reports its height, an undrawn one with a he
   const view = newView(nodes);
   assert.equal(view.cardHeightOf('a'), 320, 'undrawn with height');
   assert.equal(view.cardHeightOf('b'), undefined, 'nothing drawn and no height: undefined');
-  view.cardEls = new Map([['b', { offsetHeight: 140 }], ['c', { offsetHeight: 100 }]]);
+  view.mapCanvas.cardEls = new Map([['b', { offsetHeight: 140 }], ['c', { offsetHeight: 100 }]]);
   assert.equal(view.cardHeightOf('b'), 140, 'drawn');
   assert.equal(view.cardHeightOf('a'), 320, 'undrawn with height beats the median');
-  view.cardEls.set('a', { offsetHeight: 200 });
+  view.mapCanvas.cardEls.set('a', { offsetHeight: 200 });
   assert.equal(view.cardHeightOf('a'), 200, 'drawn wins over the field');
-  view.cardEls.delete('a');
+  view.mapCanvas.cardEls.delete('a');
   nodes.push(support.node('d', 'a'));
   assert.ok(view.cardHeightOf('d') > 0, 'neither: the median of the drawn cards');
 });
@@ -130,7 +130,7 @@ test('A3 arrangeMap and arrangeNewBranch leave room for a set height', () => {
   const mk = height => [support.node('r', null), Object.assign(support.node('a', 'r'), height ? { height } : {}), support.node('b', 'r')];
   const gapOf = height => { const view = newView(mk(height)); const placed = Object.fromEntries(layout.arrangeMap(view.map.nodes, undefined, view.cardHeightOf, 'right').map(n => [n.id, n])); return Math.abs(placed.b.y - placed.a.y); };
   assert.ok(gapOf(640) > gapOf(undefined), 'a tall card pushes its sibling away');
-  const base = height => { const view = newView(mk(height)); view.cardEls = new Map([['r', { offsetHeight: 100 }], ['b', { offsetHeight: 100 }]]); return Object.fromEntries(layout.arrangeNewBranch(view.map.nodes, 'r', new Set(['a', 'b']), view.cardHeightOf, undefined, 'right').map(n => [n.id, n])); };
+  const base = height => { const view = newView(mk(height)); view.mapCanvas.cardEls = new Map([['r', { offsetHeight: 100 }], ['b', { offsetHeight: 100 }]]); return Object.fromEntries(layout.arrangeNewBranch(view.map.nodes, 'r', new Set(['a', 'b']), view.cardHeightOf, undefined, 'right').map(n => [n.id, n])); };
   const tall = base(640), plain = base(undefined);
   assert.ok(Math.abs(tall.b.y - tall.a.y) > Math.abs(plain.b.y - plain.a.y));
 });
@@ -248,7 +248,7 @@ test('A5 keyboard: Up/Down are one change per press from the real height; Home/E
 test('A5 after a height change the focus goes back to the height handle, after a width change to the width handle', () => {
   const h = harness({ height: 320 });
   h.key('ArrowDown');
-  assert.deepEqual([h.view.focusResizeNodeId, h.view.focusResizeAxis], ['a', 'height']);
+  assert.deepEqual([h.view.mapCanvas.focusResizeNodeId, h.view.mapCanvas.focusResizeAxis], ['a', 'height']);
   const source = require('node:fs').readFileSync(path.join(root, 'experiences', 'visual-map', 'view.ts'), 'utf8');
   assert.match(source, /vam-card-resize-y" : "vam-card-resize"/);
   assert.match(source, /button, \.vam-card-resize, \.vam-card-resize-y/);
@@ -394,7 +394,7 @@ const renderedSpans = (setup) => {
   });
   const topic = support.node('parent');
   const view = new View({ app: {} }, support.attachTopicRuns({ running: new Set(), activeTasks: new Map(), pendingSuggestions: new Map(), expansionBatches: new Map(), detailsShown: () => false, setOutlineActive() {} }));
-  view.stageEl = element('stage'); view.map = support.map([topic]);
+  view.mapCanvas.stageEl = element('stage'); view.map = support.map([topic]);
   view.notes = new Map([[topic.id, { title: 'Parent', summary: '', status: 'completed' }]]);
   view.render = () => {};
   setup(view);

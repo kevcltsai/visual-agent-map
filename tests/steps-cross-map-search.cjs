@@ -235,9 +235,9 @@ async function harness({ busy = false, openLeaf = false } = {}) {
     openMapInNewTab: async p => { calls.newTab.push(p); const v = Object.create(VisualAgentMapView.prototype); v.revealPath = async n => { calls.revealed.push(['tab', n]); return true; }; return v; }
   });
   const view = new VisualAgentMapView({ app }, plugin);
-  view.path = HOST; view.map = await repo.readMap(HOST); view.stageEl = element('div'); view.contentEl = element('div');
+  view.path = HOST; view.map = await repo.readMap(HOST); view.mapCanvas.stageEl = element('div'); view.contentEl = element('div');
   view.contentEl.createDiv('vam-canvas-overlay');
-  view.focusNode = () => {}; view.openDetails = () => {}; view.announcer = element('div');
+  view.focusNode = () => {}; view.openDetails = () => {}; view.mapCanvas.announcer = element('div');
   view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   view.render = () => { const restore = view.holdMapSearch(); restore(); };
   view.hasRunningWork = () => busy;

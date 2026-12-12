@@ -333,7 +333,7 @@ async function harness({ detail = 'Starter and Team', locked = false, many = 0, 
     ...(aiCalls ? { aiCalls } : {})
   });
   const view = new VisualAgentMapView({ app }, plugin);
-  view.path = HOST; view.map = await repo.readMap(HOST); view.stageEl = element('div'); view.contentEl = element('div');
+  view.path = HOST; view.map = await repo.readMap(HOST); view.mapCanvas.stageEl = element('div'); view.contentEl = element('div');
   return { view, plugin, repo, app, notices, ids: { original: original.id }, notePath: original.path, variants };
 }
 const live = () => new AbortController().signal;

@@ -79,8 +79,8 @@ async function harness({ aim = false, attachmentSetting = MEDIA } = {}) {
     mutate: work => (pending = Promise.resolve().then(work))
   });
   const view = new VisualAgentMapView({ app }, plugin);
-  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.stageEl = element('div');
-  view.viewportEl = element('div'); view.viewportEl.computed = style(THEME);
+  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.mapCanvas.stageEl = element('div');
+  view.mapCanvas.viewportEl = element('div'); view.mapCanvas.viewportEl.computed = style(THEME);
   if (aim) view.map.aim = { version: 1 };
   view.selection.exitMultiSelect('emptyMap');
   view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
@@ -96,12 +96,12 @@ async function harness({ aim = false, attachmentSetting = MEDIA } = {}) {
     return c;
   };
   const path = (d, computed, attrs = {}) => { const p = element('path'); p.tagName = 'path'; p.attrs = { d, ...attrs }; p.getAttribute = n => p.attrs[n] ?? null; p.computed = style(computed); return p; };
-  view.cardEls = new Map();
-  view.cardEls.set(root.id, card('Root', { x: 100, y: 50, w: 280, h: 140 }, { backgroundColor: 'color(srgb 0.98 0.9 0.9)', borderTopColor: 'rgb(204, 204, 204)' }, { topic: 'red', pseudo: { backgroundColor: 'rgb(180, 40, 40)' }, cover: true }));
-  view.cardEls.set(child.id, card('Child <b>', { x: 500, y: 300, w: 280, h: 60 }, { backgroundColor: 'rgb(255, 255, 255)', borderTopColor: 'rgb(204, 204, 204)' }));
-  view.edgesEl = element('svg');
+  view.mapCanvas.cardEls = new Map();
+  view.mapCanvas.cardEls.set(root.id, card('Root', { x: 100, y: 50, w: 280, h: 140 }, { backgroundColor: 'color(srgb 0.98 0.9 0.9)', borderTopColor: 'rgb(204, 204, 204)' }, { topic: 'red', pseudo: { backgroundColor: 'rgb(180, 40, 40)' }, cover: true }));
+  view.mapCanvas.cardEls.set(child.id, card('Child <b>', { x: 500, y: 300, w: 280, h: 60 }, { backgroundColor: 'rgb(255, 255, 255)', borderTopColor: 'rgb(204, 204, 204)' }));
+  view.mapCanvas.edgesEl = element('svg');
   const edgeStyle = { stroke: 'rgb(100, 100, 100)', display: 'inline' };
-  view.edgesEl.children.push(
+  view.mapCanvas.edgesEl.children.push(
     path('M 380 120 C 440 120, 440 330, 500 330', edgeStyle, { class: 'vam-edge' }),
     path('M 20 120 L 100 120', edgeStyle, { 'data-spine': '' }),
     path('M 1 1 L 2 2 http://evil.example', edgeStyle),
@@ -168,7 +168,7 @@ test('a cover and a free canvas image become data URIs read with readBinary; a f
 test('a framed cover exports the same region: the whole picture placed so the window shows only the frame, still the original file', async () => {
   const h = await harness();
   const cacheOf = h.view.app.metadataCache;
-  const rootEl = h.view.cardEls.get(h.root.id);
+  const rootEl = h.view.mapCanvas.cardEls.get(h.root.id);
   const frameEl = rootEl.children.find(c => c.classes.includes('vam-card-cover'));
   // The window as the stylesheet lays it out: the region fills the frame (x 0, 8 from the card top, 280 x 96).
   const win = frameEl.createDiv('vam-card-cover-window');
@@ -201,11 +201,11 @@ test('a framed cover exports the same region: the whole picture placed so the wi
 
 test('card-style: a styled card and a thick line carry size, weight, border and edge width into the scene; an unstyled card has none', async () => {
   const h = await harness();
-  const rootEl = h.view.cardEls.get(h.root.id);
+  const rootEl = h.view.mapCanvas.cardEls.get(h.root.id);
   Object.assign(rootEl.dataset, { topicStyleBold: 'true', topicStyleSize: 'large', topicStyleBorder: 'thick' });
   rootEl.computed = style({ backgroundColor: 'rgb(255, 255, 255)', borderTopColor: 'rgb(204, 204, 204)', borderTopWidth: '3px' });
   rootEl.children.find(c => c.classes.includes('vam-card-title')).computed = style({ color: 'rgb(34, 34, 34)', fontSize: '18px' });
-  h.view.edgesEl.children.push(h.path('M 10 10 L 20 20', { stroke: 'rgb(100, 100, 100)', display: 'inline', strokeWidth: '4px' }, { 'data-line-thick': '' }));
+  h.view.mapCanvas.edgesEl.children.push(h.path('M 10 10 L 20 20', { stroke: 'rgb(100, 100, 100)', display: 'inline', strokeWidth: '4px' }, { 'data-line-thick': '' }));
   const { scene } = await h.view.collectExportScene(() => true);
   const styled = scene.cards.find(c => c.title.join ? c.title.join('').includes('Root') : String(c.title).includes('Root'));
   const plainCard = scene.cards.find(c => c !== styled && !(c.title.join ? c.title.join('') : String(c.title)).includes('Root'));
@@ -296,7 +296,7 @@ test('PNG goes through the injected canvas at the limit-approved scale', async (
 
 test('counterexample 2: over the limits no canvas is made, nothing is written, only a Notice', async () => {
   const h = await harness();
-  Object.assign(h.view.cardEls.get(h.root.id), { offsetWidth: 20000, offsetHeight: 20000 });
+  Object.assign(h.view.mapCanvas.cardEls.get(h.root.id), { offsetWidth: 20000, offsetHeight: 20000 });
   let canvases = 0;
   h.view.pngBlob = async () => { canvases++; return new Blob(['x']); };
   for (const format of ['png', 'svg']) for (const target of ['vault', 'download']) await h.view.exportMap(format, target);
@@ -324,7 +324,7 @@ test('too many embedded bytes is refused before anything is encoded or written',
 
 test('a long map is scaled down to 8192 and the user is told', async () => {
   const h = await harness();
-  Object.assign(h.view.cardEls.get(h.child.id), { offsetLeft: 12000 });
+  Object.assign(h.view.mapCanvas.cardEls.get(h.child.id), { offsetLeft: 12000 });
   const calls = [];
   h.view.pngBlob = async (svg, w, hh, scale) => { calls.push([w, hh, scale]); return new Blob(['p']); };
   await h.view.exportMap('png', 'download');
@@ -465,7 +465,7 @@ test('tree-text-node: a text node is exported as plain text with its text escape
   const body = el.createDiv('vam-text-node-body');
   body.text = 'note <script>alert(1)</script> <img src=x onerror=alert(1)>';
   body.computed = style({ color: 'rgb(34, 34, 34)' });
-  h.view.textEls = new Map([['t1', el]]);
+  h.view.mapCanvas.textEls = new Map([['t1', el]]);
   const got = await h.view.collectExportScene(() => true);
   const svg = ex.buildMapSvg(got.scene);
   assert.match(svg, /note &lt;script&gt;/);
@@ -483,7 +483,7 @@ test('text-node-width: a fitted one-line text block exports its whole text (real
   const body = el.createDiv('vam-text-node-body');
   body.text = 'hello~~';
   body.computed = style({ color: 'rgb(34, 34, 34)' });
-  h.view.textEls = new Map([['t1', el]]);
+  h.view.mapCanvas.textEls = new Map([['t1', el]]);
   const got = await h.view.collectExportScene(() => true);
   const card = got.scene.cards.find(c => c.plain === true);
   assert.equal(card.title.length === 1 && card.title[0], 'hello~~', 'one line, nothing wrapped away');
@@ -501,7 +501,7 @@ test('Bug bash E #22: a selected card and a selected text block export the strok
   const SELECTED = 'rgb(152, 115, 247)', SAVED = 'rgb(204, 204, 204)';
   // the computed border follows the class like styles.css: .is-selected switches border-color to the accent
   const follow = (el, fill) => Object.defineProperty(el, 'computed', { configurable: true, get: () => style({ backgroundColor: fill, borderTopColor: el.hasClass('is-selected') ? SELECTED : SAVED }) });
-  const rootCard = h.view.cardEls.get(h.root.id);
+  const rootCard = h.view.mapCanvas.cardEls.get(h.root.id);
   follow(rootCard, 'rgb(255, 255, 255)');
   rootCard.addClass('is-selected');
   const el = element('div', 'vam-text-node is-selected');
@@ -509,7 +509,7 @@ test('Bug bash E #22: a selected card and a selected text block export the strok
   follow(el, 'rgb(255, 255, 255)');
   const body = el.createDiv('vam-text-node-body');
   body.text = 'note'; body.computed = style({ color: 'rgb(34, 34, 34)' });
-  h.view.textEls = new Map([['t1', el]]);
+  h.view.mapCanvas.textEls = new Map([['t1', el]]);
   const got = await h.view.collectExportScene(() => true);
   const boxed = got.scene.cards.filter(c => !c.plain);
   assert.equal(boxed.map(c => c.stroke).join('|'), [SAVED, SAVED].join('|'), 'the selected card and the plain card carry the saved stroke');
@@ -528,7 +528,7 @@ test('Bug bash E #22 (round 2): the border is read with transitions off, so a ca
   };
   const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'styles.css'), 'utf8');
   assert.match(css, /^\.vam-view \.vam-node\.vam-export-measure, \.vam-view \.vam-text-node\.vam-export-measure \{ transition: none; \}/m, 'the measuring class switches the transition off');
-  const card = h.view.cardEls.get(h.root.id);
+  const card = h.view.mapCanvas.cardEls.get(h.root.id);
   animated(card);
   card.addClass('is-selected');
   const el = element('div', 'vam-text-node is-selected');
@@ -536,7 +536,7 @@ test('Bug bash E #22 (round 2): the border is read with transitions off, so a ca
   animated(el);
   const body = el.createDiv('vam-text-node-body');
   body.text = 'note'; body.computed = style({ color: 'rgb(34, 34, 34)' });
-  h.view.textEls = new Map([['t1', el]]);
+  h.view.mapCanvas.textEls = new Map([['t1', el]]);
   const got = await h.view.collectExportScene(() => true);
   const strokes = got.scene.cards.map(c => c.stroke);
   assert.equal(strokes[0], SAVED, 'selected card');
@@ -548,7 +548,7 @@ test('Bug bash E #22 (round 2): the border is read with transitions off, so a ca
 
 test('canvas-text-node: a free text link path is exported as a dashed edge, other edges stay solid', async () => {
   const h = await harness();
-  h.view.edgesEl.children.push(h.path('M 10 10 L 90 90', { stroke: 'rgb(100, 100, 100)', display: 'inline' }, { class: 'vam-text-link' }));
+  h.view.mapCanvas.edgesEl.children.push(h.path('M 10 10 L 90 90', { stroke: 'rgb(100, 100, 100)', display: 'inline' }, { class: 'vam-text-link' }));
   const got = await h.view.collectExportScene(() => true);
   const svg = ex.buildMapSvg(got.scene);
   assert.match(svg, /<path d="M 10 10 L 90 90"[^>]*stroke-dasharray="5 4"/);
@@ -564,10 +564,10 @@ test('card-height: the scene marks clipped:true only for a fixed-height card the
   h.view.map.nodes.find(n => n.id === h.root.id).height = 100;
   cards = await sceneCards();
   assert.ok(!('clipped' in cards.root), 'a fixed height whose content fits is not clipped');
-  h.view.cardEls.get(h.child.id).addClass('is-clipped');
+  h.view.mapCanvas.cardEls.get(h.child.id).addClass('is-clipped');
   cards = await sceneCards();
   assert.ok(!('clipped' in cards.child), 'the class without a stored height is ignored');
-  h.view.cardEls.get(h.root.id).addClass('is-clipped');
+  h.view.mapCanvas.cardEls.get(h.root.id).addClass('is-clipped');
   cards = await sceneCards();
   assert.equal(cards.root.clipped, true, 'fixed height and clipped');
   assert.ok(!('clipped' in cards.child));
@@ -581,10 +581,10 @@ test('Bug bash E #22 (follow-up): a not-yet-researched (idea) card keeps its dar
   assert.match(css, /^\.vam-node:not\(\[data-aim-kind\]\)\[data-status="idea"\] \{ border-style: dashed; border-color: var\(--background-modifier-border-hover\);/m);
   assert.match(css, /^:where\(\[data-node-id\]\)\.vam-node:where\(:not\(\[data-aim-kind\]\)\) \{ border-color: color-mix\(in srgb, var\(--text-muted\) 45%, var\(--background-modifier-border-hover\)\); \}/m);
   const follow = el => Object.defineProperty(el, 'computed', { configurable: true, get: () => style({ backgroundColor: 'rgb(255, 255, 255)', borderTopColor: el.hasClass('is-selected') ? SELECTED : el.dataset?.status === 'idea' ? IDEA : PLAIN }) });
-  const card = h.view.cardEls.get(h.root.id);
+  const card = h.view.mapCanvas.cardEls.get(h.root.id);
   card.dataset = { ...(card.dataset || {}), status: 'idea' };
   follow(card);
-  const plain = h.view.cardEls.get(h.child.id);
+  const plain = h.view.mapCanvas.cardEls.get(h.child.id);
   follow(plain);
   card.addClass('is-selected');
   const got = await h.view.collectExportScene(() => true);
@@ -595,7 +595,7 @@ test('Bug bash E #22 (follow-up): a not-yet-researched (idea) card keeps its dar
 
 test('card editor 03: a card with its picture at the bottom or beside the text exports the title where the card draws it; a top cover is unchanged', async () => {
   const h = await harness();
-  const rootEl = h.view.cardEls.get(h.root.id);
+  const rootEl = h.view.mapCanvas.cardEls.get(h.root.id);
   const titleEl = rootEl.children.find(c => c.classes.includes('vam-card-title'));
   Object.assign(titleEl, { offsetLeft: 140, offsetTop: 8, offsetWidth: 126 });
   const top = (await h.view.collectExportScene(() => true)).scene.cards.find(c => c.cover);
@@ -612,7 +612,7 @@ test('card editor 03: a card with its picture at the bottom or beside the text e
 
 test('persona 32: a card that shows a summary exports it (lines clamped like the screen); a card without one draws none', async () => {
   const h = await harness();
-  const rootEl = h.view.cardEls.get(h.root.id);
+  const rootEl = h.view.mapCanvas.cardEls.get(h.root.id);
   const summary = rootEl.createDiv('vam-card-summary');
   summary.text = 'First summary sentence that keeps going well past one line of the card width here';
   Object.assign(summary, { offsetLeft: 14, offsetTop: 60, offsetWidth: 140 });
@@ -652,7 +652,7 @@ test('annotated image (P3a): exported as a plain picture, with no title bar, pil
 test('image root (finding 11): a very long bar title stays on one line inside the 44 px bar and ends in an ellipsis; a short one and an ordinary card are unchanged', async () => {
   const h = await harness();
   const LONG = 'A very long title for the picture\'s root topic that goes on and on well past the width of the bar and then some more words';
-  const root = h.view.cardEls.get(h.root.id);
+  const root = h.view.mapCanvas.cardEls.get(h.root.id);
   Object.assign(root, { offsetLeft: 500, offsetTop: 356, offsetWidth: 300, offsetHeight: 44 });
   root.addClass('is-image-root');
   const titleEl = root.children.find(c => c.classes.includes('vam-card-title'));
@@ -675,16 +675,16 @@ test('image root (finding 11): a very long bar title stays on one line inside th
 
 test('image root: the bar at the picture\'s full width, the picture and the dashed line to a part lie inside the exported area, and the part line is drawn dashed', async () => {
   const h = await harness();
-  const root = h.view.cardEls.get(h.root.id);
+  const root = h.view.mapCanvas.cardEls.get(h.root.id);
   Object.assign(root, { offsetLeft: 500, offsetTop: 356, offsetWidth: 720, offsetHeight: 44 });
-  const part = h.view.cardEls.get(h.child.id);
+  const part = h.view.mapCanvas.cardEls.get(h.child.id);
   Object.assign(part, { offsetLeft: 700, offsetTop: 1000, offsetWidth: 280, offsetHeight: 60 });
   h.view.map.canvasItems = [{ id: 'ai1', kind: 'annotated-image', path: `${MEDIA}/free.png`, x: 500, y: 400, w: 720, h: 480, topicId: h.root.id, anchors: [] }];
   const dashed = element('path');
   dashed.tagName = 'path'; dashed.attrs = { d: 'M 860 880 L 840 1000', class: 'vam-edge vam-image-part-line' };
   dashed.getAttribute = n => dashed.attrs[n] ?? null; dashed.computed = style({ stroke: 'rgb(100, 100, 100)', display: 'inline' });
   dashed.getBBox = () => ({ x: 840, y: 880, width: 20, height: 120 });
-  h.view.edgesEl.children.push(dashed);
+  h.view.mapCanvas.edgesEl.children.push(dashed);
   const { scene } = await h.view.collectExportScene(() => true);
   const inside = (x, y) => x >= scene.x && x <= scene.x + scene.width && y >= scene.y && y <= scene.y + scene.height;
   const bar = scene.cards.find(c => c.title.join('') === 'Root');

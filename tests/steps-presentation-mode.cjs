@@ -54,11 +54,11 @@ async function harness() {
   const view = new VisualAgentMapView({ app }, plugin);
   const doc = { activeElement: null };
   const stage = make('div');
-  view.path = MAP; view.map = await repo.readMap(MAP); view.stageEl = stage; view.contentEl = element('div');
+  view.path = MAP; view.map = await repo.readMap(MAP); view.mapCanvas.stageEl = stage; view.contentEl = element('div');
   view.contentEl.root = doc; view.contentEl.ownerDocument = doc; view.contentEl.focus = () => { doc.activeElement = view.contentEl; };
   const contains = view.contentEl.contains; view.contentEl.contains = other => contains.call(view.contentEl, other) || other?.nodeId !== undefined;
-  view.viewportEl = { toggleClass() {}, clientWidth: 800, clientHeight: 600, getBoundingClientRect: () => ({ left: 0, top: 0, right: 800, bottom: 600, width: 800, height: 600 }) };
-  view.announcer = element('div');
+  view.mapCanvas.viewportEl = { toggleClass() {}, clientWidth: 800, clientHeight: 600, getBoundingClientRect: () => ({ left: 0, top: 0, right: 800, bottom: 600, width: 800, height: 600 }) };
+  view.mapCanvas.announcer = element('div');
   view.openDetails = () => {};
   const centred = [];
   view.focusNode = (node, persist) => { centred.push({ id: node.id, persist }); view.map.viewport = { x: view.map.viewport.x + 100, y: view.map.viewport.y, zoom: 2 }; };
@@ -67,16 +67,16 @@ async function harness() {
   const visible = () => view.map.nodes.filter(n => { for (let p = n.parentId; p;) { const a = view.map.nodes.find(x => x.id === p); if (!a) break; if (a.collapsed) return false; p = a.parentId; } return true; });
   const build = () => {
     view.contentEl.empty(); view.contentEl.createDiv('vam-canvas-overlay');
-    view.cardEls.clear(); stage.children = []; view.selection.moveTabStop(view.defaultTabStop(view.map.nodes));
+    view.mapCanvas.cardEls.clear(); stage.children = []; view.selection.moveTabStop(view.defaultTabStop(view.map.nodes));
     for (const n of visible()) view.renderNode(n);
-    for (const [id, card] of view.cardEls) { card.focus = () => { doc.activeElement = card; }; card.contains = other => other === card; card.nodeId = id; }
+    for (const [id, card] of view.mapCanvas.cardEls) { card.focus = () => { doc.activeElement = card; }; card.contains = other => other === card; card.nodeId = id; }
   };
   let renders = 0;
   view.render = () => { renders++; const restore = view.holdMapSearch(); build(); view.applyPresentationMarks(); restore(); };
   await reload(); build();
-  const card = key => view.cardEls.get(ids[key]);
+  const card = key => view.mapCanvas.cardEls.get(ids[key]);
   const spied = [];
-  const spyKeys = () => { for (const [id, c] of view.cardEls) { const original = c.handlers.get('keydown'); c.handlers.set('keydown', e => { spied.push({ id, key: e.key }); return original?.(e); }); } };
+  const spyKeys = () => { for (const [id, c] of view.mapCanvas.cardEls) { const original = c.handlers.get('keydown'); c.handlers.set('keydown', e => { spied.push({ id, key: e.key }); return original?.(e); }); } };
   spyKeys();
   const press = (key, init = {}, target) => {
     const t = target ?? doc.activeElement ?? view.contentEl;
@@ -87,7 +87,7 @@ async function harness() {
   };
   const settle = async () => { for (let i = 0; i < 20; i++) await dom.tick(); };
   const current = () => view.presentation?.currentId ?? null;
-  const spoken = () => view.announcer.text;
+  const spoken = () => view.mapCanvas.announcer.text;
   const barText = () => { const bar = view.contentEl.children.flatMap(c => c.children).find(c => c.hasClass('vam-presentation-bar')); return bar; };
   return { Node, hoverTimers, modals, recordModalsOnly: () => { recordOnly = true; }, repo, app, contents, view, plugin, ids, doc, stage, card, press, settle, centred, build, notices, current, spoken, barText, spied, spyKeys, renders: () => renders, saved: () => repo.readMap(MAP) };
 }
@@ -426,14 +426,14 @@ test('bug bash #05: when the current card\'s title changes during a presentation
   h.view.selection.setSelected(h.ids.root);
   h.view.startPresentation();
   assert.match(h.spoken(), /Root/, 'starting speaks the current title');
-  h.view.announcer.setText('sentinel');
+  h.view.mapCanvas.announcer.setText('sentinel');
   h.view.render();
   assert.equal(h.spoken(), 'sentinel', 'a repaint with the same title speaks nothing');
   h.view.notes.get(h.ids.root).title = 'Renamed by AI';
   h.view.render();
   assert.match(h.spoken(), /Renamed by AI/, 'the new title is read');
   assert.match(h.spoken(), /1\/4/, 'with the position');
-  h.view.announcer.setText('sentinel');
+  h.view.mapCanvas.announcer.setText('sentinel');
   h.view.render();
   assert.equal(h.spoken(), 'sentinel', 'and only once');
   h.view.notes.get(h.ids.alpha).title = 'Other card renamed';
@@ -447,7 +447,7 @@ test('bug bash #04: the preview a keyboard focus opens clears the card and its t
   const canvas = h.view.contentEl.createDiv('vam-canvas');
   canvas.getBoundingClientRect = () => ({ left: 0, top: 0, right: 400, bottom: 900, width: 400, height: 900 });
   canvas.createDiv = cls => { const el = dom.element('div', { cls }); el.style = { setProperty() {} }; canvas.children.push(el); return el; };
-  for (const el of h.view.cardEls.values()) el.classList = { contains: name => el.classes.has(name) };
+  for (const el of h.view.mapCanvas.cardEls.values()) el.classList = { contains: name => el.classes.has(name) };
   const card = h.card('root'), rect = { left: 100, top: 700, right: 300, bottom: 760 }, tools = { left: 40, top: 670, right: 300, bottom: 706 };
   card.getBoundingClientRect = () => rect;
   card.querySelector = selector => (selector === '.vam-node-tools' ? { getBoundingClientRect: () => ({ ...tools, width: 260, height: 36 }) } : null);

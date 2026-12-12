@@ -32,7 +32,7 @@ async function harness(spec, language = 'en') {
     mutate: work => (pending = Promise.resolve().then(work))
   });
   const view = new VisualAgentMapView({ app }, plugin);
-  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.stageEl = dom.element('div');
+  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.mapCanvas.stageEl = dom.element('div');
   view.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {}; view.fit = () => {};
   view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.hydrate();
@@ -458,8 +458,8 @@ function drawnCards(h, natural = {}, { realHeights = false } = {}) {
     if (node.height) style.height = `${node.height}px`;
     return { style, dataset: { nodeId: id }, get offsetHeight() { return parseFloat(style.height) || natural[id] || 80; }, get offsetWidth() { return parseFloat(style.width) || 280; } };
   };
-  view.render = () => { view.cardEls = new Map(view.map.nodes.map(n => [n.id, cardOf(n.id)])); view.settleCardHeights(); };
-  if (!realHeights) view.cardHeightOf = id => view.cardEls.get(id)?.offsetHeight || 80;
+  view.render = () => { view.mapCanvas.cardEls = new Map(view.map.nodes.map(n => [n.id, cardOf(n.id)])); view.settleCardHeights(); };
+  if (!realHeights) view.cardHeightOf = id => view.mapCanvas.cardEls.get(id)?.offsetHeight || 80;
   view.render();
   const writes = { n: 0 };
   const begin = view.beginMapTransaction.bind(view);
@@ -529,15 +529,17 @@ test('settle: a card folded away keeps its last drawn height for the next layout
   drawnCards(h, { [a1]: 260 });
   // A view with the real height lookup (the harness stubs it) and the heights this one has seen.
   const probe = new h.view.constructor({ app: h.view.app }, h.view.plugin);
-  Object.assign(probe, { map: h.view.map, heightsSeenMap: h.view.heightsSeenMap, heightsKnown: h.view.heightsKnown, cardEls: new Map(h.view.cardEls) });
-  probe.cardEls.delete(a1);
+  Object.assign(probe, { map: h.view.map, heightsSeenMap: h.view.heightsSeenMap, heightsKnown: h.view.heightsKnown });
+  Object.assign(probe.mapCanvas ??= {}, { cardEls: new Map(h.view.mapCanvas.cardEls) });
+  probe.mapCanvas.cardEls.delete(a1);
   assert.equal(probe.cardHeightOf(a1), 260);
 });
 test('tidy after fold: the toggled card is laid out at its height in its new state, so a re-unfold is one layout write', async () => {
   const h = await harness(SPEC);
   // The real height lookup (the harness stubs it): a fresh view's, re-bound to this one's state through the same fields.
   const probe = new h.view.constructor({ app: h.view.app }, h.view.plugin);
-  h.view.cardHeightOf = id => { Object.assign(probe, { map: h.view.map, cardEls: h.view.cardEls, heightsSeenMap: h.view.heightsSeenMap, heightsKnown: h.view.heightsKnown, heightPin: h.view.heightPin, zoomTier: h.view.zoomTier }); return probe.cardHeightOf(id); };
+  h.view.cardHeightOf = id => { Object.assign(probe, { map: h.view.map, heightsSeenMap: h.view.heightsSeenMap, heightsKnown: h.view.heightsKnown, heightPin: h.view.heightPin });
+  Object.assign(probe.mapCanvas ??= {}, { cardEls: h.view.mapCanvas.cardEls, zoomTier: h.view.mapCanvas.zoomTier }); return probe.cardHeightOf(id); };
   h.view.plugin.settings.autoTidyOnFold = true;
   const a = h.named('A').id;
   // A folded card shows a badge: taller folded than open.
@@ -556,5 +558,5 @@ test('tidy after fold: the toggled card is laid out at its height in its new sta
 });
 test('B19c-x: a height handle drag (the card is drawn at its new height before the write) is one Map.md write and one undo step too', async () => {
   const h = await harness(SPEC);
-  await tallerCovers(h, () => { h.view.cardEls.get(h.named('A').id).style.height = '400px'; return h.view.resizeCard(h.named('A').id, { height: 400 }); });
+  await tallerCovers(h, () => { h.view.mapCanvas.cardEls.get(h.named('A').id).style.height = '400px'; return h.view.resizeCard(h.named('A').id, { height: 400 }); });
 });

@@ -111,7 +111,7 @@ async function harness() {
   });
   const view = new VisualAgentMapView({ app }, plugin);
   view.changed = () => {};
-  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.stageEl = dom.element('div');
+  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.mapCanvas.stageEl = dom.element('div');
   view.render = () => {}; view.focusNode = () => {}; view.drawEdges = () => {}; view.updateHistoryButtons = () => {}; view.fit = () => {}; view.chatWindow.relocateMapChat = () => {};
   const chat = fakeChat();
   view.chat = chat;
@@ -131,7 +131,7 @@ async function suggested(h0) {
   assert.equal(h.chat.plans.length, 1, 'the suggestions wait on a plan card');
   return { h, card: h.chat.plans[0] };
 }
-const relationLines = h => dom.findAll(h.view.stageEl, i => i.hasClass('vam-plan-ghost-edge') && i.hasClass('is-relation'));
+const relationLines = h => dom.findAll(h.view.mapCanvas.stageEl, i => i.hasClass('vam-plan-ghost-edge') && i.hasClass('is-relation'));
 const tick = () => new Promise(r => setTimeout(r, 20));
 
 test('F07a card: each suggestion is a row with its link, reason and source and its own Adopt; the canvas draws them dashed; the card has no Apply', async () => {

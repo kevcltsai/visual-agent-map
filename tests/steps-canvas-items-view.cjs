@@ -37,12 +37,12 @@ async function harness(items) {
     mutate: work => (pending = Promise.resolve().then(work))
   });
   const view = new VisualAgentMapView({ app }, plugin);
-  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.stageEl = element('div');
+  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.mapCanvas.stageEl = element('div');
   view.focusNode = () => {}; view.openDetails = () => {};
   view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.hydrate();
   // The real render rebuilds the whole canvas; the stand-in repaints only the image layer.
-  view.render = () => { view.stageEl.children = []; view.stageEl.child('div', 'vam-node'); view.renderCanvasItems(); };
+  view.render = () => { view.mapCanvas.stageEl.children = []; view.mapCanvas.stageEl.child('div', 'vam-node'); view.renderCanvasItems(); };
   const settle = async () => { await pending; await dom.tick(); await pending; };
   const fileText = () => contents.get(MAP);
   const onDisk = async () => { const items = (await repo.readMap(MAP)).canvasItems; return items === undefined ? undefined : plain(items); };
@@ -83,7 +83,7 @@ test('counter-example 2: every arrangement direction leaves canvasItems deep-equ
 test('renderCanvasItems: accessible name, tab stop, placed after the cards, missing file keeps a named placeholder', async () => {
   const h = await harness([image(), image({ id: 'gone', path: 'attachments/lost.png', x: 5, y: 6, w: 80, h: 40 })]);
   h.view.render();
-  const stage = h.view.stageEl;
+  const stage = h.view.mapCanvas.stageEl;
   const layer = find(stage, i => i.hasClass('vam-canvas-items'));
   assert.ok(stage.children.indexOf(layer) > stage.children.findIndex(c => c.hasClass('vam-node')), 'layer comes after the cards');
   const [found, lost] = findAll(stage, i => i.hasClass('vam-canvas-image'));
@@ -114,7 +114,7 @@ test('moveCanvasItem writes one undo step; undo and redo restore the position', 
 test('pointer gesture: one write on pointerup, none while moving; a cancel puts the image back', async () => {
   const h = await harness([image()]);
   h.view.render();
-  const el = () => find(h.view.stageEl, i => i.hasClass('vam-canvas-image'));
+  const el = () => find(h.view.mapCanvas.stageEl, i => i.hasClass('vam-canvas-image'));
   const entries = h.view.history.past.length;
   const down = { button: 0, clientX: 10, clientY: 10, pointerId: 1 };
   el().fire('pointerdown', down);
@@ -139,7 +139,7 @@ test('counter-example 4: corner resize keeps the ratio within 1% and is one undo
   const items = [image({ w: 333, h: 111 })];
   const h = await harness(items);
   h.view.render();
-  const el = () => find(h.view.stageEl, i => i.hasClass('vam-canvas-image'));
+  const el = () => find(h.view.mapCanvas.stageEl, i => i.hasClass('vam-canvas-image'));
   const handle = find(el(), i => i.hasClass('vam-canvas-image-handle'));
   const entries = h.view.history.past.length;
   handle.fire('pointerdown', { button: 0, clientX: 0, clientY: 0, pointerId: 2 });
@@ -158,7 +158,7 @@ test('counter-example 4: corner resize keeps the ratio within 1% and is one undo
 test('counter-example 3: Delete removes the reference only; undo brings it back and no file is trashed', async () => {
   const h = await harness([image()]);
   h.view.render();
-  const el = find(h.view.stageEl, i => i.hasClass('vam-canvas-image'));
+  const el = find(h.view.mapCanvas.stageEl, i => i.hasClass('vam-canvas-image'));
   let prevented = false;
   el.fire('keydown', { key: 'Delete', preventDefault() { prevented = true; } });
   assert.ok(prevented);
@@ -176,7 +176,7 @@ test('images cannot be changed on selection mode', async () => {
     const h = await harness([image()]);
     h.view.selection.toggleMultiSelect();
     h.view.render();
-    const el = find(h.view.stageEl, i => i.hasClass('vam-canvas-image'));
+    const el = find(h.view.mapCanvas.stageEl, i => i.hasClass('vam-canvas-image'));
     assert.equal(find(el, i => i.hasClass('vam-canvas-image-handle')), undefined, mode);
     const before = h.fileText();
     await h.view.moveCanvasItem('img1', 5, 5);

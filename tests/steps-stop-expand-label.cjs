@@ -37,8 +37,8 @@ const element = tag => ({ tag, children: [], dataset: {}, style: {},
 });
 const all = (root, pred) => [...(pred(root) ? [root] : []), ...root.children.flatMap(c => all(c, pred))];
 function stopButtons(view, topic) {
-  view.stageEl = element('stage'); view.renderNode(topic);
-  return all(view.stageEl, e => e.tag === 'button' && /^Stop/.test(e.text ?? '')).map(e => e.text);
+  view.mapCanvas.stageEl = element('stage'); view.renderNode(topic);
+  return all(view.mapCanvas.stageEl, e => e.tag === 'button' && /^Stop/.test(e.text ?? '')).map(e => e.text);
 }
 function cardView() {
   const { VisualAgentMapView } = load('main.ts', { obsidian });

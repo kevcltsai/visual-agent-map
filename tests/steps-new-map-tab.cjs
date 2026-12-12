@@ -104,7 +104,7 @@ function makeWorld({ existingTitles = [], realRepo = null, setStateFails = false
     view.render = () => { log.push('render'); proto.render.call(view); };
     view.paint = () => {
       try { proto.paint.call(view); } catch (error) { if (error !== STOP) throw error; }
-      view.viewportEl ??= { get clientWidth() { return leaf.shown ? 800 : 0; }, get clientHeight() { return leaf.shown ? 600 : 0; } };
+      view.mapCanvas.viewportEl ??= { get clientWidth() { return leaf.shown ? 800 : 0; }, get clientHeight() { return leaf.shown ? 600 : 0; } };
     };
     view.fit = () => { log.push('fit'); proto.fit.call(view); };
     view.focusNode = (node, persist) => { log.push(`focus:${node.id}`); proto.focusNode.call(view, node, persist); };
@@ -112,7 +112,7 @@ function makeWorld({ existingTitles = [], realRepo = null, setStateFails = false
     // Not under test: widths, shapes, status bar, the stage transform and the write queue (writes records what would have been saved).
     view.chatWindow.syncChatNarrow = view.syncHeaderNarrow = view.fitKindShapes = view.syncStatusBarClearance = () => {};
     view.transform = () => { counts.transform++; };
-    view.queueViewportWrite = () => { writes.push({ ...view.map.viewport, width: view.viewportEl.clientWidth }); };
+    view.queueViewportWrite = () => { writes.push({ ...view.map.viewport, width: view.mapCanvas.viewportEl.clientWidth }); };
     // A stand-in for the pane's element and Obsidian's event helpers: onOpen itself is the real one.
     const noop = () => new Proxy(function () {}, { get: (_t, key) => (key === 'isShown' ? undefined : noop()), apply: () => noop() });
     const pane = { isShown: () => leaf.shown, ownerDocument: undefined, clientWidth: 0, contains: () => false };
@@ -440,7 +440,7 @@ each('B3 import into a new tab: fit takes effect on the new map (the shown canva
   await source.view.importOutline({ nodes, source: null, shallowResearch: false });
   await w.flush();
   const target = w.newViews[0];
-  assert.ok(target.viewportEl, 'the tab drew its canvas even though it was not shown while its map opened');
+  assert.ok(target.mapCanvas.viewportEl, 'the tab drew its canvas even though it was not shown while its map opened');
   assert.ok(w.writes.length >= 1 && w.writes.every(item => item.width > 0), `a viewport computed from a measured pane was saved: ${JSON.stringify(w.writes)}`);
   assert.ok(target.map.viewport.zoom > 0 && target.map.viewport.zoom !== 1 || target.map.viewport.x !== 0 || target.map.viewport.y !== 0, JSON.stringify(target.map.viewport));
 });
@@ -511,7 +511,7 @@ test('M3 a camera request for a map the tab has since left is dropped', async ()
 
 test('a hidden tab records no card heights', async () => {
   const w = makeWorld({ focusNewTab: false }); const { view } = await w.hiddenTab();
-  view.cardEls = new Map([['n', { offsetHeight: 0 }]]); view.heightsSeen = new Map();
+  view.mapCanvas.cardEls = new Map([['n', { offsetHeight: 0 }]]); view.heightsSeen = new Map();
   view.settleCardHeights();
   assert.equal(view.heightsSeen.size, 0, 'no height 0 recorded');
 });

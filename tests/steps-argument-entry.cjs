@@ -120,12 +120,7 @@ test('the proposition card takes the keyboard focus once, not just the camera, w
   const cardFocus = card.focus.bind(card);
   card.focus = options => { card.focusOptions = options; cardFocus(); };
   const panned = [];
-  const view = {
-    argumentFocusMapId: 'm1',
-    map: { id: 'm1', nodes: [{ id: 'p' }, { id: 's' }, { id: 'c' }, { id: 'v' }, { id: 'e' }], argumentMap: machine.newArgumentMap(roles, 'run') },
-    cardEls: new Map([['p', card]]),
-    focusNode: node => panned.push(node.id)
-  };
+  const view = { argumentFocusMapId: 'm1', map: { id: 'm1', nodes: [{ id: 'p' }, { id: 's' }, { id: 'c' }, { id: 'v' }, { id: 'e' }], argumentMap: machine.newArgumentMap(roles, 'run') }, focusNode: node => panned.push(node.id), mapCanvas: { cardEls: new Map([['p', card]]) } };
   VisualAgentMapView.prototype.focusArgumentRootOnce.call(view);
   assert.deepEqual(panned, ['p']);
   assert.equal(doc.activeElement, card, 'the card, not the composer, holds the focus');

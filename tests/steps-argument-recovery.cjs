@@ -47,7 +47,8 @@ async function harness({ withKey = true, running = true, phase, stacked = false 
   });
   plugin.isNoteTaskBusy = p => Plugin.prototype.isNoteTaskBusy.call(plugin, p);
   const view = new VisualAgentMapView({ app }, plugin);
-  Object.assign(view, { contentEl: dom.element('div'), stageEl: dom.element('div') });
+  Object.assign(view, { contentEl: dom.element('div') });
+  Object.assign(view.mapCanvas ??= {}, { stageEl: dom.element('div') });
   view.app.workspace = { requestSaveLayout() {} };
   view.render = () => {};
   const text = () => app.vault.read(app.vault.getAbstractFileByPath(mapPath));

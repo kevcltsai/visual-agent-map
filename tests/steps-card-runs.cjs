@@ -64,9 +64,9 @@ const KINDS = {
 };
 
 const painted = f => {
-  f.view.stageEl = element('div');
+  f.view.mapCanvas.stageEl = element('div');
   f.view.renderNode(f.topic);
-  return f.view.stageEl;
+  return f.view.mapCanvas.stageEl;
 };
 /** Each question, asked the way its caller asks it. */
 const QUESTIONS = {

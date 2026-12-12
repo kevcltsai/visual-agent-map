@@ -1,0 +1,669 @@
+import { outputLanguageForMap, selectionOutputLanguage, mapChatLanguageSources } from "../../core/content-language";
+import { unitForLanguage } from "../../core/book-pipeline/length-plan";
+import { effectiveSummaryRange, type SummaryItem, type TextItem } from "./canvas-items";
+import { resolveKnowledgeRefs, visibleKnowledgeRefs, type RefResolution } from "./knowledge-refs";
+import type { CorpusCard } from "./cross-map-corpus";
+import { readAiLocked } from "../../note-values";
+import {
+  excerptOf,
+  findCards,
+  pickRanked,
+  raceAbort,
+  RETRIEVAL_CANDIDATE_LIMIT,
+  RETRIEVAL_RESULT_LIMIT,
+  turnAdmission
+} from "./knowledge-retrieval";
+import { runCardRank } from "../../core/card-rank-service";
+import { estimateCondenseCalls } from "../../core/source-gateway";
+import { t, type ContentLanguage } from "../../i18n";
+import { type Editor, Notice, TFile } from "obsidian";
+import { livingNoteForModel } from "./living-node-markdown";
+import { type ModelChoice } from "../../ai/model-resolution";
+import { PLACEHOLDER_MAP_NAMES, isPlaceholderMapTitle } from "../../core/default-names";
+import { type MapDocument, type MapNode } from "../../map-model";
+import { isManagedMapPath, type Note, isPlaceholder } from "../../repository";
+import { bookPlanChatInput, type BookPlanChatDeps } from "./book-plan-chat";
+import { MapChatPanel, type MapChatChip, type MapChatOrigin } from "./map-chat";
+import {
+  buildMapChatContext,
+  MAP_CHAT_OTHER_CARDS_LIMIT,
+  type MapChatResearchNote,
+  type MapChatSummary,
+  type MapChatUserText,
+  type MapChatOutlineNode,
+  type MapChatTopicRef
+} from "../../core/map-chat-context";
+import { mapChatSourceMaterial } from "../../core/map-chat-sources";
+import { normalizeVaultPath } from "../../core/map-chat-guard";
+import { outlineSize } from "./map-chat-book-ask";
+import type { MapChatRequest } from "../../core/map-chat-service";
+import { chatResearchReferenceGroups } from "./chat-research-sources";
+import type VisualAgentMapPlugin from "../../main";
+import type { MapSession } from "./session/map-session";
+import type { CardTaskContext } from "./card-task-context";
+import type { RunAvailability } from "./run-availability";
+import type { ChatTurnState } from "./chat-turn-state";
+import type { ChatRecords } from "./chat-records";
+import type { ChatPicture } from "./chat-picture";
+import type { ChatRollup } from "./chat-rollup";
+import type { MapChatFiles } from "../../core/map-chat-files";
+
+/** What building a map chat request needs from the map view. */
+export interface ChatRequestHost {
+  plugin(): VisualAgentMapPlugin;
+  session(): MapSession;
+  chatTurn(): ChatTurnState;
+  runAvailability(): RunAvailability;
+  cards(): CardTaskContext;
+  chatFiles(): MapChatFiles;
+  chatLog(): ChatRecords;
+  chatPicture(): ChatPicture;
+  chatRollup(): ChatRollup;
+  closed(): boolean;
+  refResolved(): ReadonlyMap<string, RefResolution>;
+  onScreenSiblingOrder(map: MapDocument): MapNode[];
+  bookPlanChatDeps(): BookPlanChatDeps;
+  locateCrossMapCard(card: CorpusCard): Promise<void>;
+  readChatFile(path: string): Promise<{ file: TFile; text: string; editor: Editor | null } | null>;
+}
+
+/** Builds what one map chat message sends, and keeps the reading of files, past cards and map sources it needs. */
+export class ChatRequest {
+  constructor(private readonly host: ChatRequestHost) {}
+  private get plugin(): VisualAgentMapPlugin {
+    return this.host.plugin();
+  }
+  private get map(): MapDocument | null {
+    return this.host.session().map;
+  }
+  private get path(): string {
+    return this.host.session().path;
+  }
+  private get notes(): Map<string, Note> {
+    return this.host.session().notes;
+  }
+  private get chatTurn(): ChatTurnState {
+    return this.host.chatTurn();
+  }
+  private get runAvailability(): RunAvailability {
+    return this.host.runAvailability();
+  }
+  private get cardContext(): CardTaskContext {
+    return this.host.cards();
+  }
+  private get chatFiles(): MapChatFiles {
+    return this.host.chatFiles();
+  }
+  private get chatLog(): ChatRecords {
+    return this.host.chatLog();
+  }
+  private get chatPicture(): ChatPicture {
+    return this.host.chatPicture();
+  }
+  private get chatRollup(): ChatRollup {
+    return this.host.chatRollup();
+  }
+  private get closed(): boolean {
+    return this.host.closed();
+  }
+  addCrossMapCardToChat(card: Pick<CorpusCard, "mapId" | "mapPath" | "nodeId" | "title">): void {
+    const key = `${card.mapId}\u0000${card.nodeId}`;
+    if (this.chatTurn.chatOtherCards.has(key)) {
+      new Notice(t("ui.map_search_chat_already"));
+      return;
+    }
+    if (this.chatTurn.chatOtherCards.size >= MAP_CHAT_OTHER_CARDS_LIMIT) {
+      new Notice(t("ui.map_search_chat_full_0", MAP_CHAT_OTHER_CARDS_LIMIT));
+      return;
+    }
+    this.chatTurn.chatOtherCards.set(key, { mapId: card.mapId, nodeId: card.nodeId, mapPath: card.mapPath });
+    new Notice(t("ui.map_search_chat_added_0", card.title));
+  }
+  /**
+   * Past cards of other maps whose words match the message (P4.1): the in-memory index, never this map's own cards and never one the
+   * user already added. A failure to read leaves the message as it was.
+   */
+  private async findPastCards(
+    message: string,
+    signal: AbortSignal,
+    contentLanguage?: ContentLanguage
+  ): Promise<CorpusCard[]> {
+    const map = this.map;
+    this.chatTurn.foundByWords = false;
+    if (!map || !this.plugin.knowledgeIndex) return [];
+    try {
+      const cards = await raceAbort(this.plugin.knowledgeIndex.get(), signal, []);
+      if (signal.aborted) return [];
+      const candidates = findCards(
+        cards,
+        message,
+        {
+          mapId: map.id,
+          keys: new Set([...this.chatTurn.chatOtherCards.values()].map(card => `${card.mapId}\u0000${card.nodeId}`))
+        },
+        RETRIEVAL_CANDIDATE_LIMIT
+      );
+      return await this.rankPastCards(candidates, message, signal, contentLanguage);
+    } catch {
+      this.chatTurn.foundByWords = false;
+      return [];
+    }
+  }
+  /**
+   * More candidates than the chat takes: they are read again under the reference rules (a card that is gone, archived, unreadable or
+   * AI-locked now is dropped before anything is sent), and one AI call, counted against this turn's call budget, orders them by meaning
+   * from their titles and short excerpts. A refused budget, a failed call or a stop keeps the order of the exact step.
+   */
+  private async rankPastCards(
+    candidates: CorpusCard[],
+    message: string,
+    signal: AbortSignal,
+    contentLanguage?: ContentLanguage
+  ): Promise<CorpusCard[]> {
+    this.chatTurn.foundByWords = false;
+    if (candidates.length <= RETRIEVAL_RESULT_LIMIT) return candidates;
+    const resolved = await resolveKnowledgeRefs(
+      candidates.map((card, index) => ({
+        id: String(index),
+        mapId: card.mapId,
+        nodeId: card.nodeId,
+        pathHint: card.mapPath
+      })),
+      this.plugin.repo.knowledgeRefIO(),
+      { withBody: true }
+    );
+    const usable: { id: string; card: CorpusCard; excerpt: string }[] = [];
+    for (const [index, card] of candidates.entries()) {
+      const read = resolved.get(String(index));
+      if (!read?.ok || signal.aborted) continue;
+      const fm = await Promise.resolve(this.plugin.repo.knowledgeRefIO().noteFrontmatter(read.notePath)).catch(
+        () => null
+      );
+      if (!fm || readAiLocked(fm)) continue;
+      const part = excerptOf(read.summary ?? "", read.detail ?? "", message);
+      usable.push({ id: `c${usable.length + 1}`, card, excerpt: `${part.summary}\n${part.detail}` });
+    }
+    if (signal.aborted) return [];
+    const settings = this.plugin.settings;
+    const picked = await pickRanked(
+      usable,
+      item => item.id,
+      () =>
+        runCardRank(
+          this.plugin.aiCalls,
+          {
+            ...this.cardContext.usageMapField(),
+            message,
+            cards: usable.map(item => ({ id: item.id, title: item.card.title, excerpt: item.excerpt })),
+            language: settings.language,
+            ...(contentLanguage ? { contentLanguage } : {}),
+            ...(this.chatTurn.chatTurnChoice ?? this.plugin.treeModelChoice())
+          },
+          { signal, admission: turnAdmission(this.chatTurn.chatTurnCalls) }
+        )
+    );
+    if (signal.aborted) return [];
+    this.chatTurn.foundByWords = picked.byWords;
+    return picked.cards.map(item => item.card);
+  }
+  /**
+   * The waiting cards for this message (the ones the user added first, then `found` ones), read again now under the reference rules
+   * (a card that is gone, archived or unreadable is dropped), then forgotten. The found ones carry `foundByAi` and are named in a
+   * notice that can locate each.
+   */
+  private async takeOtherMapCards(
+    found: readonly CorpusCard[] = [],
+    message = ""
+  ): Promise<NonNullable<Parameters<typeof buildMapChatContext>[0]["otherMapCards"]>> {
+    const added = [...this.chatTurn.chatOtherCards.values()].map(card => ({
+      ...card,
+      foundBy: undefined as CorpusCard | undefined
+    }));
+    this.chatTurn.chatOtherCards.clear();
+    const picked = [
+      ...added,
+      ...found.map(card => ({ mapId: card.mapId, nodeId: card.nodeId, mapPath: card.mapPath, foundBy: card }))
+    ].slice(0, MAP_CHAT_OTHER_CARDS_LIMIT);
+    if (!picked.length) return [];
+    const resolved = await resolveKnowledgeRefs(
+      picked.map((card, index) => ({
+        id: String(index),
+        mapId: card.mapId,
+        nodeId: card.nodeId,
+        pathHint: card.mapPath
+      })),
+      this.plugin.repo.knowledgeRefIO(),
+      { withBody: true }
+    );
+    const sentFound: CorpusCard[] = [];
+    let cut = false;
+    const cards: NonNullable<Parameters<typeof buildMapChatContext>[0]["otherMapCards"]> = [];
+    for (const [index, pick] of picked.entries()) {
+      const card = resolved.get(String(index));
+      if (!card?.ok) continue;
+      let summary = card.summary ?? "";
+      let detail = card.detail ?? "";
+      if (pick.foundBy) {
+        // An automatic find is held to more than a card the user added: a note locked for the AI since it was indexed stays out, and only
+        // an excerpt (never the whole text) is sent.
+        const fm = await Promise.resolve(this.plugin.repo.knowledgeRefIO().noteFrontmatter(card.notePath)).catch(
+          () => null
+        );
+        if (!fm || readAiLocked(fm)) continue;
+        const part = excerptOf(summary, detail, message);
+        ({ summary, detail } = part);
+        cut ||= part.cut;
+        sentFound.push(pick.foundBy);
+      }
+      cards.push({
+        mapTitle: card.mapTitle,
+        title: card.title,
+        summary,
+        detail,
+        notePath: card.notePath,
+        ...(pick.foundBy ? { foundByAi: true } : {})
+      });
+    }
+    this.chatTurn.foundSent = { cards: sentFound, cut, byWords: this.chatTurn.foundByWords };
+    return cards;
+  }
+  /** "AI found N past cards", each a link that locates it, so a reply that names a card can be followed. */
+  noticeFoundCards(found: { cards: readonly CorpusCard[]; cut: boolean }): void {
+    const make = (window as { createFragment?: typeof createFragment }).createFragment;
+    const text = `${t("ui.map_chat_found_0", found.cards.length)}${found.cut ? ` ${t("ui.map_chat_found_cut")}` : ""}`;
+    new Notice(
+      make
+        ? make(frag => {
+            frag.createSpan({ text });
+            for (const card of found.cards)
+              frag
+                .createEl("a", { text: `${card.mapTitle}: ${card.title}`, href: "#" })
+                .addEventListener("click", event => {
+                  event.preventDefault();
+                  void this.host.locateCrossMapCard(card);
+                });
+          })
+        : text,
+      8000
+    );
+  }
+  /** Every bracket of the map for the chat context: the effective range, so the AI reads what the canvas shows (decision #6). */
+  private chatSummaries(): MapChatSummary[] | undefined {
+    const map = this.map;
+    if (!map?.canvasItems?.some(item => item.kind === "summary")) return undefined;
+    return map.canvasItems
+      .filter((item): item is SummaryItem => item.kind === "summary")
+      .flatMap(summary => {
+        const members = effectiveSummaryRange(summary, map.nodes);
+        return members.length ? [{ id: summary.id, parentId: summary.parentId, members, text: summary.text }] : [];
+      });
+  }
+  /** Every text node of the map for the chat context; a free one (its topic is gone) goes with `parentId: null` (decision #4). */
+  private chatUserTexts(): MapChatUserText[] {
+    const items = this.map?.canvasItems ?? [];
+    const ids = new Set((this.map?.nodes ?? []).map(node => node.id));
+    // The topics that follow each text block, in map order; a map without any adds no field to any text.
+    const followers = new Map<string, string[]>();
+    for (const node of this.map?.nodes ?? [])
+      if (node.afterTextId) followers.set(node.afterTextId, [...(followers.get(node.afterTextId) ?? []), node.id]);
+    return items
+      .filter((item): item is TextItem => item.kind === "text")
+      .map(text => ({
+        id: text.id,
+        parentId: text.parentId && ids.has(text.parentId) ? text.parentId : null,
+        text: text.text,
+        ...(text.links?.length ? { links: text.links } : {}),
+        ...(followers.has(text.id) ? { followedBy: followers.get(text.id) } : {})
+      }));
+  }
+  /**
+   * The map's sources for one chat turn (map chat and topic chat), read-only and untrusted: the documents as they are within the
+   * per-turn limit, else their findings (condensed once, reused while the sources are unchanged). A stop is rethrown; a failed read
+   * gives no sources. A result that arrives after the map changed or the view closed is dropped (nothing is cached or sent).
+   */
+  async chatMapSources(
+    signal: AbortSignal,
+    used: ModelChoice
+  ): Promise<{ text: string; paths: string[]; documents: string[] } | undefined> {
+    const mapPath = this.path;
+    const mapId = this.map?.id;
+    const conversation = this.chatTurn.chatConversation;
+    const current = (): boolean =>
+      !this.closed &&
+      this.path === mapPath &&
+      this.map?.id === mapId &&
+      this.chatTurn.chatConversation === conversation;
+    this.chatTurn.chatTurnCalls = 0;
+    const groups = await this.cardContext.readMapSourceGroups(signal);
+    const material = await mapChatSourceMaterial({
+      groups,
+      mapPath,
+      cache: this.chatTurn.chatSourceCache,
+      condense: () => {
+        // Condensing is not reserved call by call here: this turn's budget counts its worst case.
+        this.chatTurn.chatTurnCalls = estimateCondenseCalls(groups);
+        return this.plugin.aiTasks.condenseReferences(
+          {
+            title: this.map?.title ?? "",
+            summary: "",
+            rules: "",
+            detail: "",
+            task: "",
+            ancestors: "",
+            referenceGroups: groups,
+            mode: "task",
+            researchMode: "local",
+            researchDepth: "fast",
+            visualMode: "off",
+            ...this.cardContext.usageMapField()
+          },
+          used.model,
+          used.reasoning,
+          signal
+        );
+      },
+      refuse: () => new Error(t("ui.source_context_exceeds_budget"))
+    });
+    if (signal.aborted) throw new DOMException("Aborted", "AbortError");
+    if (!current()) return undefined;
+    this.chatTurn.chatSourceCache = material.cache;
+    // The documents as read go along for the picture guard only: `material.text` may be findings a model condensed.
+    return material.text
+      ? {
+          text: material.text,
+          paths: material.paths,
+          documents: groups.flatMap(group => group.documents.map(document => document.content))
+        }
+      : undefined;
+  }
+  /** What a chat turn sees of a card right now: the values the turn's baseline hashes are compared with. */
+  chatTopicState(
+    id: string,
+    fresh?: Note
+  ): { title: string; summary: string; detail: string; parentId: string | null } | null {
+    const node = this.map?.nodes.find(item => item.id === id);
+    if (!node) return null;
+    const note = fresh ?? this.notes.get(id);
+    const summary = note?.summary ?? "";
+    return {
+      title: note?.title ?? node.path,
+      summary: isPlaceholder(summary) ? "" : summary,
+      detail: note?.detail ?? "",
+      parentId: node.parentId
+    };
+  }
+  async buildChatRequest(
+    message: string,
+    chat: MapChatPanel,
+    origin: MapChatOrigin,
+    signal: AbortSignal = new AbortController().signal,
+    /** The model of this turn, resolved once by the conversation (after its usage notice): every AI call of the build uses it. */
+    choice: ModelChoice = this.plugin.treeModelChoice()
+  ): Promise<MapChatRequest> {
+    this.chatTurn.chatTurnChoice = choice;
+    const continuation = origin.chain?.continuation;
+    const map = this.map!;
+    const settings = this.plugin.settings;
+    const byId = new Map(map.nodes.map(node => [node.id, node]));
+    const summaryOf = (id: string): string => this.chatTopicState(id)?.summary ?? "";
+    const titleOf = (node: MapNode): string => this.chatTopicState(node.id)?.title ?? node.path;
+    const depthOf = (node: MapNode): number => {
+      const seen = new Set<string>([node.id]);
+      let depth = 0;
+      for (let at = node.parentId; at && !seen.has(at); at = byId.get(at)?.parentId ?? null) {
+        seen.add(at);
+        depth++;
+      }
+      return depth;
+    };
+    const failureOf = (id: string): { status?: "error"; error?: string; retryWith?: string } => {
+      const note = this.notes.get(id);
+      if (note?.status !== "error") return {};
+      // A provider error with another provider to offer carries that model's label (the card's own button uses the same rule).
+      const node = byId.get(id);
+      const target = node ? this.runAvailability.otherProviderTarget([node]) : null;
+      return {
+        status: "error",
+        ...(note.lastError ? { error: note.lastError } : {}),
+        ...(target ? { retryWith: this.plugin.modelLabel(target) } : {})
+      };
+    };
+    // Type and strength come from the same readers the cards use, so an AIM map (and an AIM card) reads as an ordinary topic.
+    const outline: MapChatOutlineNode[] = this.host.onScreenSiblingOrder(map).map(node => {
+      const strength = this.cardContext.hypothesisStrengthOf(node.id),
+        leaning = this.cardContext.hypothesisLeaningOf(node.id);
+      return {
+        id: node.id,
+        title: titleOf(node),
+        summary: summaryOf(node.id),
+        parentId: node.parentId,
+        depth: depthOf(node),
+        kind: this.cardContext.topicKindOf(node.id),
+        ...(leaning ? { leaning } : {}),
+        ...(strength ? { strength } : {}),
+        // The appearance the card shows (whitelisted values only).
+        color: this.notes.get(node.id)?.color,
+        markers: this.notes.get(node.id)?.markers,
+        styles: this.notes.get(node.id)?.style,
+        ...(this.notes.get(node.id)?.aiLocked ? { aiLocked: true } : {}),
+        ...(this.notes.get(node.id)?.aiCard ? { aiCard: true } : {}),
+        ...failureOf(node.id)
+      };
+    });
+    // The whole text of the research this conversation ran, as the notes are now (never `this.notes`: a card may have been written
+    // since), so a message after the research (or the next round of a continuation) builds on what it found.
+    const researchNotes: MapChatResearchNote[] = [];
+    // A researched card that is also selected is sent from the same fresh read (the view's own copy may not have caught up with the
+    // research that just wrote it), so its text is never lost to a stale empty one.
+    const freshDetail = new Map<string, string>();
+    for (const [id, info] of this.chatTurn.chatResearched) {
+      const node = info.status === "succeeded" ? byId.get(id) : undefined;
+      if (!node) continue;
+      try {
+        const note = await this.plugin.repo.readNote(node.path, map);
+        freshDetail.set(id, note.detail);
+        researchNotes.push({
+          id,
+          title: titleOf(node),
+          path: node.path,
+          detail: note.detail,
+          sentBefore: this.chatTurn.chatResearchSent.has(id)
+        });
+      } catch {
+        // The note cannot be read now: it is left out like a card that is gone.
+      }
+    }
+    const ref = (id: string): MapChatTopicRef | null => {
+      const node = byId.get(id);
+      return node
+        ? {
+            id,
+            title: titleOf(node),
+            summary: summaryOf(id),
+            detail: freshDetail.get(id) ?? this.notes.get(id)?.detail ?? "",
+            ...(this.notes.get(id)?.aiCard
+              ? {
+                  livingPrompt: this.notes.get(id)?.prompt,
+                  livingConfigRevision: this.notes.get(id)?.livingNode?.configRevision
+                }
+              : {}),
+            path: node.path,
+            ...failureOf(id)
+          }
+        : null;
+    };
+    const notNull = <T>(value: T | null): value is T => value !== null;
+    const selectedIds = origin.selectedIds;
+    const attached = origin.chips;
+    const snippets: NonNullable<Parameters<typeof buildMapChatContext>[0]["snippets"]> = [];
+    const files: NonNullable<Parameters<typeof buildMapChatContext>[0]["files"]> = [];
+    for (const chip of attached) {
+      if (chip.kind === "snippet") {
+        const source = chip.path ? await this.host.readChatFile(chip.path) : null;
+        snippets.push({
+          path: chip.path,
+          text: chip.text,
+          pathGuessed: chip.pathGuessed,
+          ...(source ? { fileContent: source.text } : {})
+        });
+      } else if (chip.kind === "file") {
+        const source = await this.host.readChatFile(chip.path);
+        if (source) {
+          files.push({ path: source.file.path, content: source.text });
+          if (this.chatFiles.noteAttached(source.file.path, source.text))
+            this.chatLog.markOwnFilesRecorded(this.chatTurn.chatLastRecord);
+        }
+      }
+    }
+    const chipPaths = new Set(files.flatMap(file => normalizeVaultPath(file.path) ?? []));
+    // Only the note the chip shows is sent; with the chip taken off nothing is, so no edit of it has a baseline.
+    const activePath = chat.currentNote();
+    const activeSource = activePath ? await this.host.readChatFile(activePath) : null;
+    // A research this turn starts gets the same attachments (read once, here); a later turn replaces them.
+    this.chatTurn.chatTurnReferences = chatResearchReferenceGroups({
+      files,
+      activeFile: activeSource ? { path: activeSource.file.path, content: activeSource.text } : null,
+      snippets
+    });
+    // Titles let the model tell "make a new map" from "go to that one"; a failure to list them only leaves the list empty.
+    const mapTitles = await Promise.resolve()
+      .then(() => this.plugin.repo.topics())
+      .then(topics => topics.map(topic => topic.title))
+      .catch(() => [] as string[]);
+    // The selected picture: its words go into the context; the picture itself (an annotated one only) travels beside it, once.
+    const picture = this.chatPicture.chatSelectedImage(origin.imageId);
+    let imageDataUrl: string | undefined;
+    if (picture?.selected.kind === "annotated") {
+      imageDataUrl = await this.chatPicture.readChatImage(picture.path, choice.model, signal);
+      picture.selected.imageAttached = true;
+    }
+    const mapSources = await this.chatMapSources(signal, choice);
+    // The chat's own language, worked out once: the past-card ranking and the request below use the same value.
+    const chatLanguage = outputLanguageForMap(map, settings.language, ...mapChatLanguageSources(message));
+    const otherMapCards = await this.takeOtherMapCards(
+      await this.findPastCards(message, signal, chatLanguage),
+      message
+    );
+    const foundNow = this.chatTurn.foundSent;
+    // Files this conversation made that hold what it wrote: sent whole so edit_md_file can update them. A file already sent as a
+    // chip, the open note or a map source goes in that part, not twice.
+    const sentPaths = new Set<string>();
+    for (const item of [
+      ...files,
+      ...(activeSource ? [{ path: activeSource.file.path }] : []),
+      ...snippets,
+      ...(mapSources?.paths ?? []).map(path => ({ path }))
+    ]) {
+      const key = normalizeVaultPath(item.path);
+      if (key) sentPaths.add(key);
+    }
+    const ownFiles = await this.chatFiles.carry(sentPaths);
+    // The chief editor's turn: only while the plan waits for the author (gate1, plan review, running); everything else is as always.
+    const bookPlan = await bookPlanChatInput(this.host.bookPlanChatDeps()).catch(() => undefined);
+    const context = buildMapChatContext({
+      noteForModel: livingNoteForModel,
+      message,
+      mapTitle: map.title,
+      mapFolder: this.plugin.repo.topicRoot(this.path),
+      mapTitles,
+      noEditableMap: !isManagedMapPath(settings, this.path),
+      mapNeedsName: isPlaceholderMapTitle(map.title, PLACEHOLDER_MAP_NAMES),
+      outline,
+      selected: selectedIds.map(ref).filter(notNull),
+      references: attached
+        .filter((chip): chip is Extract<MapChatChip, { kind: "topic" }> => chip.kind === "topic")
+        .map(chip => ref(chip.id))
+        .filter(notNull)
+        .filter(item => !selectedIds.includes(item.id)),
+      snippets,
+      files,
+      ...(ownFiles.length ? { ownFiles } : {}),
+      userTexts: this.chatUserTexts(),
+      summaries: this.chatSummaries(),
+      aim: !this.cardContext.relationsEnabled(),
+      relations: this.cardContext.relationsEnabled() ? (map.topicRelations ?? []) : [],
+      ...(this.cardContext.relationsEnabled() ? { finalQuestions: this.chatRollup.finalQuestions() } : {}),
+      // This map's own references (V3.3 P4.4): a relation may end at one; the title only when it is already resolved.
+      knowledgeRefs: this.cardContext.relationsEnabled()
+        ? visibleKnowledgeRefs(map).map(ref => {
+            const found = this.host.refResolved().get(ref.id);
+            return { id: ref.id, ...(found?.ok ? { title: found.title } : {}) };
+          })
+        : [],
+      activeFile: activeSource ? { path: activeSource.file.path, content: activeSource.text } : null,
+      history: chat.turns(),
+      ...(picture ? { selectedImage: picture.selected } : {}),
+      ...(chat.bookOutline ? { bookOutline: true } : {}),
+      ...(chat.bookLengthAnswer
+        ? {
+            bookLength: outlineSize(
+              chat.bookLengthAnswer,
+              unitForLanguage(selectionOutputLanguage(this.plugin.settings.language, ""))
+            )
+          }
+        : {}),
+      ...(researchNotes.length ? { researchNotes } : {}),
+      ...(mapSources ? { mapSources } : {}),
+      ...(otherMapCards.length ? { otherMapCards } : {}),
+      ...(bookPlan ? { bookPlan } : {}),
+      ...(continuation ? { continuation } : {})
+    });
+    // From this turn on the conversation holds source text (and what the model made of it): its writes need the user's yes.
+    if (context.mapSourcesSent) this.chatTurn.chatReadsSources = true;
+    this.chatTurn.chatChipPaths.set(context, chipPaths);
+    // A brief applies without a plan only on an empty map (no cards, text boxes or canvas items), with no earlier entry (failed ones too), as the first round, with nothing attached or included.
+    if (
+      outline.length === 0 &&
+      chat.earlierEntries() === 0 &&
+      this.chatUserTexts().length === 0 &&
+      (map.canvasItems ?? []).length === 0 &&
+      !origin.chain &&
+      !continuation &&
+      !this.chatTurn.chatReadsSources &&
+      !this.chatTurn.chatStartedResearch &&
+      selectedIds.length === 0 &&
+      attached.length === 0 &&
+      snippets.length === 0 &&
+      files.length === 0 &&
+      ownFiles.length === 0 &&
+      !activeSource &&
+      !picture &&
+      !imageDataUrl &&
+      researchNotes.length === 0 &&
+      !mapSources &&
+      otherMapCards.length === 0 &&
+      !bookPlan &&
+      visibleKnowledgeRefs(map).length === 0
+    )
+      this.chatTurn.chatBriefMayApply.add(context);
+    // The user's own typed message may become the brief of a final-question card the reply creates without one: a first round on a map
+    // with no final question (not AIM, not a book), with nothing read from research, files, images or the continuation.
+    if (
+      message.trim() &&
+      !origin.chain &&
+      !continuation &&
+      !map.bookPipeline &&
+      !context.aim &&
+      attached.length === 0 &&
+      snippets.length === 0 &&
+      files.length === 0 &&
+      ownFiles.length === 0 &&
+      !picture &&
+      !imageDataUrl &&
+      researchNotes.length === 0 &&
+      !mapSources &&
+      otherMapCards.length === 0 &&
+      this.chatRollup.finalQuestions().length === 0
+    )
+      this.chatTurn.chatBriefFallback.set(context, message);
+    if (foundNow.cards.length) this.chatTurn.chatFound.set(context, foundNow);
+    return {
+      message,
+      context,
+      ...(imageDataUrl ? { imageDataUrl } : {}),
+      language: settings.language,
+      contentLanguage: chatLanguage,
+      ...choice
+    };
+  }
+}

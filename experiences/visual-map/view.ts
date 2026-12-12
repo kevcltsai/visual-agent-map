@@ -94,19 +94,7 @@ import { browserPngEnv, svgToPngBlob, wrapText, type MapScene } from "./map-expo
 import { collectExportScene, exportMap, type MapExportPorts } from "./map-export-run";
 import { describeFocus, focusIsLost, resolveFocus, type MapFocusAnchor } from "./map-focus";
 import type { CorpusCard } from "./cross-map-corpus";
-import { readAiLocked } from "../../note-values";
-import {
-  excerptOf,
-  findCards,
-  pickRanked,
-  raceAbort,
-  RETRIEVAL_CANDIDATE_LIMIT,
-  RETRIEVAL_RESULT_LIMIT,
-  turnAdmission
-} from "./knowledge-retrieval";
-import { runCardRank } from "../../core/card-rank-service";
 import { runPromptImprove, type PromptImproveResult } from "../../core/prompt-improve-service";
-import { estimateCondenseCalls } from "../../core/source-gateway";
 import { MapSearchControl } from "./map-search-control";
 import { MapClipboard } from "./map-clipboard";
 import { AnalysisTreeBuild } from "./analysis-tree-build";
@@ -114,8 +102,9 @@ import { ChatPicture } from "./chat-picture";
 import { ChatRecords } from "./chat-records";
 import { StructureReviewControl } from "./structure-review-control";
 import { MERGE_DONE_NOTICE_MS, MergeFlow } from "./merge-flow";
-import { CardTaskContext, describeCard } from "./card-task-context";
+import { CardTaskContext } from "./card-task-context";
 import { TreeAlignment } from "./tree-alignment";
+import { ChatRequest } from "./chat-request";
 import { ChatTurnState } from "./chat-turn-state";
 import { SelectionSynthesisRun } from "./selection-synthesis";
 import { NoteWriteRecord, TASK_PROGRESS_PREFIX } from "./note-write-record";
@@ -220,7 +209,6 @@ import {
   kindIconId,
   renderShapeBackground,
   shapeInsets,
-  shapeKindFor,
   showsToResearch
 } from "./topic-kind-shape";
 import { randomUUID } from "node:crypto";
@@ -265,7 +253,7 @@ import {
 } from "./living-node-runtime";
 import { livingShownValidity, type LivingValidity } from "./living-node-freshness";
 import { livingHighlight, type LivingDependencyGraph } from "./living-node-map";
-import { livingNoteForModel, livingRestoreSnapshot, livingWithoutFence } from "./living-node-markdown";
+import { livingRestoreSnapshot, livingWithoutFence } from "./living-node-markdown";
 import { livingCardState, livingReasonKey, livingRoundStats } from "./living-node-state";
 import type { LivingSettlement } from "./living-node-execution";
 import { type MapSource } from "./map-sources";
@@ -289,7 +277,6 @@ import { MapSourcesControl, type MapSourcesControlPorts } from "./map-sources-co
 import { type ExternalScope } from "./external-sources";
 import { cardFailure, plainFailure, rawErrorText } from "../../ai/plain-error";
 import { UsageControl } from "./usage-panel";
-import { type ModelChoice } from "../../ai/model-resolution";
 import type { OutlineMove } from "../../ui/outline-view";
 import { NameModal } from "../../ui/modals/name-modal";
 import { sharedSourceFindings, withMapSources } from "../../core/source-gateway";
@@ -298,7 +285,7 @@ import type { OutlineGenerateRequest } from "../../core/outline-generation-servi
 import { createNoteReadContext } from "../../core/note-read-context";
 import { needsReadBack, UnsyncedPaths } from "../../core/sync-scope";
 import { chainRebase, type RenamePair } from "../../core/rename-batch";
-import { PLACEHOLDER_MAP_NAMES, isPlaceholderMapTitle, uniqueDefaultName } from "../../core/default-names";
+import { uniqueDefaultName } from "../../core/default-names";
 import { titleProblemText } from "../../ui/modals/title-check";
 import { sanitizeGeneratedTitle, sanitizeModelTitle } from "../../core/title-safety";
 import { activeTitleSuggestion, type StoredTitleSuggestion } from "../../core/title-suggestion";
@@ -436,7 +423,6 @@ import {
   applyBookPlanEdit,
   applyBookStructureEdit,
   applyBookThreadEdit,
-  bookPlanChatInput,
   replanRun,
   reviewRun,
   type BookPlanChatDeps
@@ -528,7 +514,6 @@ import {
 } from "./viewport-inset";
 import {
   MapChatPanel,
-  type MapChatChip,
   type MapChatHost,
   type MapChatImages,
   type MapChatLine,
@@ -544,19 +529,12 @@ import { chatBasisFor, createdParentsOf, expandBasisOf, type MapChatBasis } from
 import {
   buildMapChatContext,
   contentHash,
-  MAP_CHAT_OTHER_CARDS_LIMIT,
-  type MapChatResearchNote,
-  type MapChatSummary,
-  type MapChatUserText,
   type MapChatContext,
   type MapChatOutlineNode,
-  type MapChatTurn,
-  type MapChatTopicRef
+  type MapChatTurn
 } from "../../core/map-chat-context";
-import { mapChatSourceMaterial } from "../../core/map-chat-sources";
 import { normalizeVaultPath } from "../../core/map-chat-guard";
 import { MapChatFiles } from "../../core/map-chat-files";
-import { outlineSize } from "./map-chat-book-ask";
 import type { MapChatRequest, MapChatResult } from "../../core/map-chat-service";
 import { cardRevision } from "../../core/book-pipeline/machine";
 import { GateError, applyPause } from "../../core/argument-map/machine";
@@ -661,7 +639,7 @@ import {
   deletedChapterTitles,
   type BookModelChoiceInput
 } from "./book-pipeline-start-modal";
-import { chatResearchReferenceGroups, type ResearchRequestWithReferences } from "./chat-research-sources";
+import { type ResearchRequestWithReferences } from "./chat-research-sources";
 import {
   batchPlanModes,
   groupByRoot,
@@ -1421,9 +1399,9 @@ export class VisualAgentMapView extends ItemView {
     history: () => this.history,
     isMerging: nodeId => this.runAvailability.isMerging(nodeId),
     relationsEnabled: () => this.relationsEnabled(),
-    topicKindOf: id => this.topicKindOf(id),
-    hypothesisLeaningOf: id => this.hypothesisLeaningOf(id),
-    hypothesisStrengthOf: id => this.hypothesisStrengthOf(id),
+    topicKindOf: id => this.cardContext.topicKindOf(id),
+    hypothesisLeaningOf: id => this.cardContext.hypothesisLeaningOf(id),
+    hypothesisStrengthOf: id => this.cardContext.hypothesisStrengthOf(id),
     mapChange: (change, rebuildDerivedData) => this.mapChange(change, rebuildDerivedData),
     beginMapTransaction: () => this.beginMapTransaction(),
     app: () => this.app,
@@ -1431,7 +1409,7 @@ export class VisualAgentMapView extends ItemView {
     canonicalDetailOf: node => this.chatCanonicalDetailOf(node),
     freshNotes: () => this.runAvailability.freshNotes(),
     freshNotesOf: ids => this.runAvailability.freshNotesOf(ids),
-    topicState: (id, fresh) => this.chatTopicState(id, fresh),
+    topicState: (id, fresh) => this.chatRequest.chatTopicState(id, fresh),
     addNode: (
       parentNode,
       suggestedTitle,
@@ -1797,7 +1775,7 @@ export class VisualAgentMapView extends ItemView {
       map: () => this.map,
       path: () => this.path,
       closed: () => this.closed,
-      describe: id => this.describeForReview(id),
+      describe: id => this.cardContext.describeForReview(id),
       freshNotes: () => this.runAvailability.freshNotes(),
       render: () => this.render(),
       card: id => this.cardEls.get(id),
@@ -2391,7 +2369,7 @@ export class VisualAgentMapView extends ItemView {
       cross: {
         locate: card => void this.locateCrossMapCard(card),
         cite: card => this.citeCrossMapCard(card),
-        toChat: card => this.addCrossMapCardToChat(card)
+        toChat: card => this.chatRequest.addCrossMapCardToChat(card)
       }
     }));
   }
@@ -3053,187 +3031,6 @@ export class VisualAgentMapView extends ItemView {
     }
     const target = { mapId: card.mapId, nodeId: card.nodeId, mapPath: card.mapPath };
     this.enqueue(() => this.addKnowledgeRef(target, parentId));
-  }
-  addCrossMapCardToChat(card: Pick<CorpusCard, "mapId" | "mapPath" | "nodeId" | "title">): void {
-    const key = `${card.mapId}\u0000${card.nodeId}`;
-    if (this.chatTurn.chatOtherCards.has(key)) {
-      new Notice(t("ui.map_search_chat_already"));
-      return;
-    }
-    if (this.chatTurn.chatOtherCards.size >= MAP_CHAT_OTHER_CARDS_LIMIT) {
-      new Notice(t("ui.map_search_chat_full_0", MAP_CHAT_OTHER_CARDS_LIMIT));
-      return;
-    }
-    this.chatTurn.chatOtherCards.set(key, { mapId: card.mapId, nodeId: card.nodeId, mapPath: card.mapPath });
-    new Notice(t("ui.map_search_chat_added_0", card.title));
-  }
-  /**
-   * Past cards of other maps whose words match the message (P4.1): the in-memory index, never this map's own cards and never one the
-   * user already added. A failure to read leaves the message as it was.
-   */
-  private async findPastCards(
-    message: string,
-    signal: AbortSignal,
-    contentLanguage?: ContentLanguage
-  ): Promise<CorpusCard[]> {
-    const map = this.map;
-    this.chatTurn.foundByWords = false;
-    if (!map || !this.plugin.knowledgeIndex) return [];
-    try {
-      const cards = await raceAbort(this.plugin.knowledgeIndex.get(), signal, []);
-      if (signal.aborted) return [];
-      const candidates = findCards(
-        cards,
-        message,
-        {
-          mapId: map.id,
-          keys: new Set([...this.chatTurn.chatOtherCards.values()].map(card => `${card.mapId}\u0000${card.nodeId}`))
-        },
-        RETRIEVAL_CANDIDATE_LIMIT
-      );
-      return await this.rankPastCards(candidates, message, signal, contentLanguage);
-    } catch {
-      this.chatTurn.foundByWords = false;
-      return [];
-    }
-  }
-  /**
-   * More candidates than the chat takes: they are read again under the reference rules (a card that is gone, archived, unreadable or
-   * AI-locked now is dropped before anything is sent), and one AI call, counted against this turn's call budget, orders them by meaning
-   * from their titles and short excerpts. A refused budget, a failed call or a stop keeps the order of the exact step.
-   */
-  private async rankPastCards(
-    candidates: CorpusCard[],
-    message: string,
-    signal: AbortSignal,
-    contentLanguage?: ContentLanguage
-  ): Promise<CorpusCard[]> {
-    this.chatTurn.foundByWords = false;
-    if (candidates.length <= RETRIEVAL_RESULT_LIMIT) return candidates;
-    const resolved = await resolveKnowledgeRefs(
-      candidates.map((card, index) => ({
-        id: String(index),
-        mapId: card.mapId,
-        nodeId: card.nodeId,
-        pathHint: card.mapPath
-      })),
-      this.plugin.repo.knowledgeRefIO(),
-      { withBody: true }
-    );
-    const usable: { id: string; card: CorpusCard; excerpt: string }[] = [];
-    for (const [index, card] of candidates.entries()) {
-      const read = resolved.get(String(index));
-      if (!read?.ok || signal.aborted) continue;
-      const fm = await Promise.resolve(this.plugin.repo.knowledgeRefIO().noteFrontmatter(read.notePath)).catch(
-        () => null
-      );
-      if (!fm || readAiLocked(fm)) continue;
-      const part = excerptOf(read.summary ?? "", read.detail ?? "", message);
-      usable.push({ id: `c${usable.length + 1}`, card, excerpt: `${part.summary}\n${part.detail}` });
-    }
-    if (signal.aborted) return [];
-    const settings = this.plugin.settings;
-    const picked = await pickRanked(
-      usable,
-      item => item.id,
-      () =>
-        runCardRank(
-          this.plugin.aiCalls,
-          {
-            ...this.usageMapField(),
-            message,
-            cards: usable.map(item => ({ id: item.id, title: item.card.title, excerpt: item.excerpt })),
-            language: settings.language,
-            ...(contentLanguage ? { contentLanguage } : {}),
-            ...(this.chatTurn.chatTurnChoice ?? this.plugin.treeModelChoice())
-          },
-          { signal, admission: turnAdmission(this.chatTurn.chatTurnCalls) }
-        )
-    );
-    if (signal.aborted) return [];
-    this.chatTurn.foundByWords = picked.byWords;
-    return picked.cards.map(item => item.card);
-  }
-  /**
-   * The waiting cards for this message (the ones the user added first, then `found` ones), read again now under the reference rules
-   * (a card that is gone, archived or unreadable is dropped), then forgotten. The found ones carry `foundByAi` and are named in a
-   * notice that can locate each.
-   */
-  async takeOtherMapCards(
-    found: readonly CorpusCard[] = [],
-    message = ""
-  ): Promise<NonNullable<Parameters<typeof buildMapChatContext>[0]["otherMapCards"]>> {
-    const added = [...this.chatTurn.chatOtherCards.values()].map(card => ({
-      ...card,
-      foundBy: undefined as CorpusCard | undefined
-    }));
-    this.chatTurn.chatOtherCards.clear();
-    const picked = [
-      ...added,
-      ...found.map(card => ({ mapId: card.mapId, nodeId: card.nodeId, mapPath: card.mapPath, foundBy: card }))
-    ].slice(0, MAP_CHAT_OTHER_CARDS_LIMIT);
-    if (!picked.length) return [];
-    const resolved = await resolveKnowledgeRefs(
-      picked.map((card, index) => ({
-        id: String(index),
-        mapId: card.mapId,
-        nodeId: card.nodeId,
-        pathHint: card.mapPath
-      })),
-      this.plugin.repo.knowledgeRefIO(),
-      { withBody: true }
-    );
-    const sentFound: CorpusCard[] = [];
-    let cut = false;
-    const cards: NonNullable<Parameters<typeof buildMapChatContext>[0]["otherMapCards"]> = [];
-    for (const [index, pick] of picked.entries()) {
-      const card = resolved.get(String(index));
-      if (!card?.ok) continue;
-      let summary = card.summary ?? "";
-      let detail = card.detail ?? "";
-      if (pick.foundBy) {
-        // An automatic find is held to more than a card the user added: a note locked for the AI since it was indexed stays out, and only
-        // an excerpt (never the whole text) is sent.
-        const fm = await Promise.resolve(this.plugin.repo.knowledgeRefIO().noteFrontmatter(card.notePath)).catch(
-          () => null
-        );
-        if (!fm || readAiLocked(fm)) continue;
-        const part = excerptOf(summary, detail, message);
-        ({ summary, detail } = part);
-        cut ||= part.cut;
-        sentFound.push(pick.foundBy);
-      }
-      cards.push({
-        mapTitle: card.mapTitle,
-        title: card.title,
-        summary,
-        detail,
-        notePath: card.notePath,
-        ...(pick.foundBy ? { foundByAi: true } : {})
-      });
-    }
-    this.chatTurn.foundSent = { cards: sentFound, cut, byWords: this.chatTurn.foundByWords };
-    return cards;
-  }
-  /** "AI found N past cards", each a link that locates it, so a reply that names a card can be followed. */
-  private noticeFoundCards(found: { cards: readonly CorpusCard[]; cut: boolean }): void {
-    const make = (window as { createFragment?: typeof createFragment }).createFragment;
-    const text = `${t("ui.map_chat_found_0", found.cards.length)}${found.cut ? ` ${t("ui.map_chat_found_cut")}` : ""}`;
-    new Notice(
-      make
-        ? make(frag => {
-            frag.createSpan({ text });
-            for (const card of found.cards)
-              frag
-                .createEl("a", { text: `${card.mapTitle}: ${card.title}`, href: "#" })
-                .addEventListener("click", event => {
-                  event.preventDefault();
-                  void this.locateCrossMapCard(card);
-                });
-          })
-        : text,
-      8000
-    );
   }
   /** The topics a presentation visits: the reading order of what is drawn (folded branches are one stop, not their descendants). */
   /** The selection a presentation session keeps (the presentation state stores a plain array). */
@@ -4979,10 +4776,6 @@ export class VisualAgentMapView extends ItemView {
       throw error;
     }
   }
-  /** The AI sees each card's title, summary and status only; never a note body. */
-  private describeForReview(id: string): { title: string; summary: string; status: string } | undefined {
-    return describeCard(this.map, this.notes, id);
-  }
   private treeProposalBlocked(proposal: TreeProposal): boolean {
     const { targetId } = proposal;
     switch (proposal.kind) {
@@ -6444,7 +6237,7 @@ export class VisualAgentMapView extends ItemView {
       const at = named.lastIndexOf(oldText);
       if (at >= 0) this.labelCard(card, named.slice(0, at) + text + named.slice(at + oldText.length));
     }
-    this.fitKindShape(card, this.topicKindOf(node.id));
+    this.fitKindShape(card, this.cardContext.topicKindOf(node.id));
     if (card.offsetHeight !== before) {
       this.drawEdges();
       this.settleCardHeights();
@@ -6528,7 +6321,7 @@ export class VisualAgentMapView extends ItemView {
     if (!this.cardShowsSources(progress, this.notes.get(node.id))) {
       if (!list) return;
       list.remove();
-      this.fitKindShape(card, this.shapeKindOf(node.id));
+      this.fitKindShape(card, this.cardContext.shapeKindOf(node.id));
       return;
     }
     if (!list) {
@@ -6539,7 +6332,7 @@ export class VisualAgentMapView extends ItemView {
       (card.querySelector(".vam-ai-question") ?? title).after(list);
     }
     this.fillCardSources(list, progress);
-    this.fitKindShape(card, this.shapeKindOf(node.id));
+    this.fitKindShape(card, this.cardContext.shapeKindOf(node.id));
   }
   private paintCardPreview(path: string): void {
     const node = this.map?.nodes.find(item => item.path === path);
@@ -6561,7 +6354,7 @@ export class VisualAgentMapView extends ItemView {
         summary.querySelector<HTMLElement>(".vam-card-preview-text")?.setText(text);
         summary.title = text;
       }
-      this.fitKindShape(card, this.shapeKindOf(node.id));
+      this.fitKindShape(card, this.cardContext.shapeKindOf(node.id));
       return;
     }
     this.paintPreviewLabel(card, false);
@@ -6573,7 +6366,7 @@ export class VisualAgentMapView extends ItemView {
       summary.setText(note.summary);
       summary.title = note.summary;
     }
-    this.fitKindShape(card, this.shapeKindOf(node.id));
+    this.fitKindShape(card, this.cardContext.shapeKindOf(node.id));
   }
   /** The header's grey "Preview · not saved yet" label while a card streams an unsaved summary (V3.3 P1.2). */
   private paintPreviewLabel(card: HTMLElement, on: boolean): void {
@@ -9429,35 +9222,6 @@ export class VisualAgentMapView extends ItemView {
   private anchorContextField(nodeId: string, language: ContentLanguage): { anchorContext?: string } {
     const text = this.anchorContextText(nodeId, language);
     return text ? { anchorContext: text } : {};
-  }
-  /** Every bracket of the map for the chat context: the effective range, so the AI reads what the canvas shows (decision #6). */
-  private chatSummaries(): MapChatSummary[] | undefined {
-    const map = this.map;
-    if (!map?.canvasItems?.some(item => item.kind === "summary")) return undefined;
-    return map.canvasItems
-      .filter((item): item is SummaryItem => item.kind === "summary")
-      .flatMap(summary => {
-        const members = effectiveSummaryRange(summary, map.nodes);
-        return members.length ? [{ id: summary.id, parentId: summary.parentId, members, text: summary.text }] : [];
-      });
-  }
-  /** Every text node of the map for the chat context; a free one (its topic is gone) goes with `parentId: null` (decision #4). */
-  private chatUserTexts(): MapChatUserText[] {
-    const items = this.map?.canvasItems ?? [];
-    const ids = new Set((this.map?.nodes ?? []).map(node => node.id));
-    // The topics that follow each text block, in map order; a map without any adds no field to any text.
-    const followers = new Map<string, string[]>();
-    for (const node of this.map?.nodes ?? [])
-      if (node.afterTextId) followers.set(node.afterTextId, [...(followers.get(node.afterTextId) ?? []), node.id]);
-    return items
-      .filter((item): item is TextItem => item.kind === "text")
-      .map(text => ({
-        id: text.id,
-        parentId: text.parentId && ids.has(text.parentId) ? text.parentId : null,
-        text: text.text,
-        ...(text.links?.length ? { links: text.links } : {}),
-        ...(followers.has(text.id) ? { followedBy: followers.get(text.id) } : {})
-      }));
   }
   /** Adds a text node under `parent` (or the selected topic) and opens its editor; one undo step. */
   addTextNodeUnder(parent?: MapNode | null): void {
@@ -12609,7 +12373,7 @@ export class VisualAgentMapView extends ItemView {
       note: id => this.notes.get(id),
       isMerging: id => this.runAvailability.isMerging(id),
       titles: ids => ids.map(id => this.notes.get(id)?.title ?? id).join(t("ui.list_separator")),
-      isArgumentCard: id => this.isArgumentCard(id),
+      isArgumentCard: id => this.cardContext.isArgumentCard(id),
       stylesEditable: !!node && this.markersEditable(node),
       aimMap: !!this.map?.aim,
       aiRunning: id => this.aiStatusOf(id) === "running",
@@ -13554,8 +13318,8 @@ export class VisualAgentMapView extends ItemView {
       card.appendChild(background);
     }
     // The type's SVG shape goes behind the text (an AIM card has none: its kind is always an ordinary topic).
-    const kind = this.topicKindOf(node.id);
-    renderShapeBackground(card, this.shapeKindOf(node.id));
+    const kind = this.cardContext.topicKindOf(node.id);
+    renderShapeBackground(card, this.cardContext.shapeKindOf(node.id));
     card.dataset.nodeId = node.id;
     // Research state drives the card's frame: frontier (idea), running, concluded, or failed.
     const queued = this.isResearchQueued(node);
@@ -13762,8 +13526,8 @@ export class VisualAgentMapView extends ItemView {
       this.labelCard(card, t("ui.topic_card_label_0_1", this.argumentTitleOf(argumentView, note), argumentView.label));
     } else if (kind !== "topic") {
       card.dataset.topicKind = kind;
-      const strength = this.hypothesisStrengthOf(node.id),
-        leaning = this.hypothesisLeaningOf(node.id);
+      const strength = this.cardContext.hypothesisStrengthOf(node.id),
+        leaning = this.cardContext.hypothesisLeaningOf(node.id);
       const kindText =
         strength && leaning ? hypothesisTagText(leaning, strength, t) : t(TOPIC_KIND_SHAPES[kind].labelKey);
       if (strength && leaning) renderHypothesisTag(header, leaning, strength, kindText);
@@ -14118,7 +13882,7 @@ export class VisualAgentMapView extends ItemView {
     if (shownNode.height && !typingSummary && !rootBox) this.ensureClipParts(card);
     // During a paint every card is built first and measured afterwards: measuring each card as it is added would make the
     // browser lay out the whole stage once per card.
-    const shapeKind = this.shapeKindOf(node.id);
+    const shapeKind = this.cardContext.shapeKindOf(node.id);
     if (this.pendingCardFits) this.pendingCardFits.push(() => this.fitKindShape(card, shapeKind));
     else this.fitKindShape(card, shapeKind);
   }
@@ -14291,7 +14055,7 @@ export class VisualAgentMapView extends ItemView {
     if (!this.stageEl) return;
     for (const node of this.map?.nodes ?? []) {
       const card = this.cardEls.get(node.id);
-      if (card) this.fitKindShape(card, this.shapeKindOf(node.id));
+      if (card) this.fitKindShape(card, this.cardContext.shapeKindOf(node.id));
     }
   }
   /** What the canvas draws: visible nodes minus interim AIM results already superseded by their run's conclusion. */
@@ -14766,20 +14530,6 @@ export class VisualAgentMapView extends ItemView {
   private isResearchQueued(node: MapNode): boolean {
     return !this.plugin.topicRuns.isBusy(node.path) && !!this.plugin.expansionCoordinator?.isQueued(node.path);
   }
-  private isHypothesis(id: string): boolean {
-    return this.notes.get(id)?.topicKind === "hypothesis";
-  }
-  /** The type to show: only a topic on an ordinary map has one other than "topic" (AIM shows none). */
-  private topicKindOf(id: string): TopicKind {
-    const node = this.mapNodeById(id);
-    if (!this.relationsEnabled() || !node) return "topic";
-    return this.notes.get(id)?.topicKind ?? "topic";
-  }
-  /** True for a card the argument flow owns on a map whose `argumentMap` key is usable (those cards are plain rectangles). */
-  private isArgumentCard(id: string): boolean {
-    if (!this.map || this.map.argumentMap === undefined || readArgumentMap(this.map).kind !== "usable") return false;
-    return managedNodeIds(this.map).has(id);
-  }
   /** What the flow says on a managed card of a usable argument map, or null (an ordinary card, or a map without the key). */
   private argumentCardView(id: string): ArgumentCardView | null {
     if (!this.map || this.map.argumentMap === undefined) return null;
@@ -14839,27 +14589,11 @@ export class VisualAgentMapView extends ItemView {
       return note?.summary && !isPlaceholder(note.summary) ? note.summary : (note?.title ?? "");
     return note?.title ?? "";
   }
-  /** The kind whose shape the card is drawn with: the type's own, except an argument map's cards, which are all rectangles. */
-  private shapeKindOf(id: string): TopicKind {
-    return shapeKindFor(this.topicKindOf(id), this.isArgumentCard(id));
-  }
-  /** The strength to show on a card: only a hypothesis on an ordinary map has one. */
-  private hypothesisStrengthOf(id: string): HypothesisStrength | undefined {
-    const node = this.map?.nodes.find(item => item.id === id);
-    if (!this.relationsEnabled() || !node || !this.isHypothesis(id)) return undefined;
-    return this.notes.get(id)?.hypothesisStrength ?? "none";
-  }
   /** The verdict of a hypothesis of an argument map (the user's, else the AI's, else undecided); undefined on any other map. */
   private argumentVerdictOf(id: string): HypothesisLeaning | undefined {
     const read = this.map ? readArgumentMap(this.map) : null;
     const entry = read?.kind === "usable" ? read.data.hypotheses.find(item => item.id === id) : undefined;
     return entry ? effectiveVerdict(entry) : undefined;
-  }
-  /** The leaning to show on a card: only a hypothesis on an ordinary map has one. */
-  private hypothesisLeaningOf(id: string): HypothesisLeaning | undefined {
-    const node = this.map?.nodes.find(item => item.id === id);
-    if (!this.relationsEnabled() || !node || !this.isHypothesis(id)) return undefined;
-    return this.notes.get(id)?.hypothesisLeaning ?? "undecided";
   }
   /** The markers to show for a topic: only whitelisted ids, in the fixed order (an AIM card shows them too). */
   private markersOf(id: string): TopicMarker[] {
@@ -14876,7 +14610,7 @@ export class VisualAgentMapView extends ItemView {
   private afterCoverSized(card: HTMLElement): void {
     const id = card.dataset?.nodeId;
     if (!id || !this.map) return;
-    this.fitKindShape(card, this.shapeKindOf(id));
+    this.fitKindShape(card, this.cardContext.shapeKindOf(id));
     this.drawEdges();
     // A picture that was still on its way at the map's first look is part of opening: its height is recorded, nothing moves.
     if (this.openingCovers?.delete(id) && this.heightsSeenMap === this.map.id)
@@ -15624,7 +15358,7 @@ export class VisualAgentMapView extends ItemView {
       const label =
         note.status === "completed" ? t("ui.researched") : topicStatusLabel(note.status, this.plugin.settings.language);
       card.dataset.status = note.status;
-      if (showsToResearch(this.topicKindOf(node.id), note.status))
+      if (showsToResearch(this.cardContext.topicKindOf(node.id), note.status))
         this.labelCard(card, t("ui.topic_card_label_0_1", note.title, label));
       else this.labelCard(card, note.title);
       if (note.status === "idea" || note.status === "completed" || isAiCard(note)) status?.remove();
@@ -15637,12 +15371,12 @@ export class VisualAgentMapView extends ItemView {
       }
     }
     // The label above was rewritten from the title and status; a typed topic keeps its type (a hypothesis its strength) in the accessible name.
-    const kind = this.topicKindOf(node.id);
+    const kind = this.cardContext.topicKindOf(node.id);
     if (argumentView) {
       this.labelCard(card, t("ui.topic_card_label_0_1", shownTitle, argumentView.label));
     } else if (kind !== "topic") {
-      const strength = this.hypothesisStrengthOf(node.id),
-        leaning = this.hypothesisLeaningOf(node.id);
+      const strength = this.cardContext.hypothesisStrengthOf(node.id),
+        leaning = this.cardContext.hypothesisLeaningOf(node.id);
       const kindText =
           strength && leaning ? hypothesisTagText(leaning, strength, t) : t(TOPIC_KIND_SHAPES[kind].labelKey),
         named = cardLabels.get(card)?.textContent;
@@ -15663,7 +15397,7 @@ export class VisualAgentMapView extends ItemView {
     this.paintCardStyle(card, note);
     if (header) this.paintAiLock(card, header, node);
     // A new title or summary changes the text's height, and the shape's padding follows it.
-    this.fitKindShape(card, this.shapeKindOf(node.id));
+    this.fitKindShape(card, this.cardContext.shapeKindOf(node.id));
     if (redrawEdges) this.drawEdges();
   }
   /** Where an outside folder is judged from: this vault's real location (absent on a vault the plugin cannot locate). */
@@ -15712,66 +15446,6 @@ export class VisualAgentMapView extends ItemView {
     });
     check();
     return sourceMaterial ? { ...request, sourceMaterial } : request;
-  }
-  /**
-   * The map's sources for one chat turn (map chat and topic chat), read-only and untrusted: the documents as they are within the
-   * per-turn limit, else their findings (condensed once, reused while the sources are unchanged). A stop is rethrown; a failed read
-   * gives no sources. A result that arrives after the map changed or the view closed is dropped (nothing is cached or sent).
-   */
-  private async chatMapSources(
-    signal: AbortSignal,
-    used: ModelChoice
-  ): Promise<{ text: string; paths: string[]; documents: string[] } | undefined> {
-    const mapPath = this.path;
-    const mapId = this.map?.id;
-    const conversation = this.chatTurn.chatConversation;
-    const current = (): boolean =>
-      !this.closed &&
-      this.path === mapPath &&
-      this.map?.id === mapId &&
-      this.chatTurn.chatConversation === conversation;
-    this.chatTurn.chatTurnCalls = 0;
-    const groups = await this.readMapSourceGroups(signal);
-    const material = await mapChatSourceMaterial({
-      groups,
-      mapPath,
-      cache: this.chatTurn.chatSourceCache,
-      condense: () => {
-        // Condensing is not reserved call by call here: this turn's budget counts its worst case.
-        this.chatTurn.chatTurnCalls = estimateCondenseCalls(groups);
-        return this.plugin.aiTasks.condenseReferences(
-          {
-            title: this.map?.title ?? "",
-            summary: "",
-            rules: "",
-            detail: "",
-            task: "",
-            ancestors: "",
-            referenceGroups: groups,
-            mode: "task",
-            researchMode: "local",
-            researchDepth: "fast",
-            visualMode: "off",
-            ...this.usageMapField()
-          },
-          used.model,
-          used.reasoning,
-          signal
-        );
-      },
-      refuse: () => new Error(t("ui.source_context_exceeds_budget"))
-    });
-    if (signal.aborted) throw new DOMException("Aborted", "AbortError");
-    if (!current()) return undefined;
-    this.chatTurn.chatSourceCache = material.cache;
-    // The documents as read go along for the picture guard only: `material.text` may be findings a model condensed.
-    return material.text
-      ? {
-          text: material.text,
-          paths: material.paths,
-          documents: groups.flatMap(group => group.documents.map(document => document.content))
-        }
-      : undefined;
   }
   /**
    * The sources a batch of research children shares: the map's own sources are read once. When they are too large for one request
@@ -16688,7 +16362,7 @@ export class VisualAgentMapView extends ItemView {
     const twoBlocks = await this.twoBlocksStop([node.id], signal);
     if (twoBlocks)
       return {
-        failure: t("ui.research_plan_two_blocks_0", this.describeForReview(twoBlocks)?.title ?? twoBlocks),
+        failure: t("ui.research_plan_two_blocks_0", this.cardContext.describeForReview(twoBlocks)?.title ?? twoBlocks),
         media
       };
     const stored = (await this.topicIntegration.storedBriefsFor([node], async () => language, signal)).get(node.id);
@@ -16737,8 +16411,8 @@ export class VisualAgentMapView extends ItemView {
     const settings = this.plugin.settings;
     const scope = topicSubtreeIds(map.nodes, node.id);
     const byId = new Map(map.nodes.map(item => [item.id, item]));
-    const summaryOf = (id: string): string => this.chatTopicState(id)?.summary ?? "";
-    const titleOf = (item: MapNode): string => this.chatTopicState(item.id)?.title ?? item.path;
+    const summaryOf = (id: string): string => this.chatRequest.chatTopicState(id)?.summary ?? "";
+    const titleOf = (item: MapNode): string => this.chatRequest.chatTopicState(item.id)?.title ?? item.path;
     const depthOf = (item: MapNode): number => {
       let depth = 0;
       for (let at: MapNode | undefined = item; at && at.id !== node.id && depth < 200; depth++)
@@ -16748,8 +16422,8 @@ export class VisualAgentMapView extends ItemView {
     const outline: MapChatOutlineNode[] = this.onScreenSiblingOrder(map)
       .filter(item => scope.has(item.id))
       .map(item => {
-        const strength = this.hypothesisStrengthOf(item.id),
-          leaning = this.hypothesisLeaningOf(item.id);
+        const strength = this.cardContext.hypothesisStrengthOf(item.id),
+          leaning = this.cardContext.hypothesisLeaningOf(item.id);
         return {
           id: item.id,
           title: titleOf(item),
@@ -16757,7 +16431,7 @@ export class VisualAgentMapView extends ItemView {
           // The topic is the root of what the model sees: its own parent is outside and is not named.
           parentId: item.id === node.id ? null : item.parentId,
           depth: depthOf(item),
-          kind: this.topicKindOf(item.id),
+          kind: this.cardContext.topicKindOf(item.id),
           ...(leaning ? { leaning } : {}),
           ...(strength ? { strength } : {}),
           ...(this.notes.get(item.id)?.aiLocked ? { aiLocked: true } : {})
@@ -16787,7 +16461,7 @@ export class VisualAgentMapView extends ItemView {
     )
       throw new Error(t("ui.ai_task_cancelled"));
     if (signal.aborted) throw new Error(t("ui.ai_task_cancelled"));
-    const mapSources = await this.chatMapSources(signal, choice);
+    const mapSources = await this.chatRequest.chatMapSources(signal, choice);
     const context = buildMapChatContext({
       mapTitle: map.title,
       mapFolder: this.plugin.repo.topicRoot(this.path),
@@ -17328,7 +17002,7 @@ export class VisualAgentMapView extends ItemView {
   }
   /** Sets a hypothesis's strength: the note's frontmatter and Map.md in one undoable step (undo writes the old note text back). */
   private async changeHypothesisStrength(node: MapNode, strength: HypothesisStrength): Promise<void> {
-    if (!this.map || !this.relationsEnabled() || !this.isHypothesis(node.id)) return;
+    if (!this.map || !this.relationsEnabled() || !this.cardContext.isHypothesis(node.id)) return;
     const viewport = clone(this.map.viewport);
     const entry = await this.beginMapTransaction()
       .rewriteNote(node.path, (path, _attachment, scoped) => scoped.writeHypothesisStrength(path, strength))
@@ -17341,7 +17015,7 @@ export class VisualAgentMapView extends ItemView {
   }
   /** Sets a hypothesis's leaning: the note's frontmatter (plus a weak strength when a none must lift) and Map.md in one undoable step. */
   private async changeHypothesisLeaning(node: MapNode, leaning: HypothesisLeaning): Promise<void> {
-    if (!this.map || !this.relationsEnabled() || !this.isHypothesis(node.id)) return;
+    if (!this.map || !this.relationsEnabled() || !this.cardContext.isHypothesis(node.id)) return;
     const viewport = clone(this.map.viewport);
     const entry = await this.beginMapTransaction()
       .rewriteNote(node.path, (path, _attachment, scoped) => scoped.writeHypothesisLeaning(path, leaning))
@@ -17358,7 +17032,7 @@ export class VisualAgentMapView extends ItemView {
   }
   /** Sets a topic's type: the note's `topic-kind` and Map.md (viewport only) in one undoable step. Id, parent and relations are not touched. */
   private async changeTopicKind(node: MapNode, kind: TopicKind): Promise<void> {
-    if (!this.map || !this.relationsEnabled() || this.topicKindOf(node.id) === kind) return;
+    if (!this.map || !this.relationsEnabled() || this.cardContext.topicKindOf(node.id) === kind) return;
     const viewport = clone(this.map.viewport);
     const entry = await this.beginMapTransaction()
       .rewriteNote(node.path, (path, _attachment, scoped) => scoped.writeTopicKind(path, kind))
@@ -17775,7 +17449,7 @@ export class VisualAgentMapView extends ItemView {
     // The flow's managed cards are locked by the flow itself; the user's switch never touches them.
     const targets = nodes.filter(
       node =>
-        !this.isArgumentCard(node.id) &&
+        !this.cardContext.isArgumentCard(node.id) &&
         !!this.notes.get(node.id) &&
         (this.notes.get(node.id)?.aiLocked === true) !== locked
     );
@@ -17803,7 +17477,7 @@ export class VisualAgentMapView extends ItemView {
   private renderAiLockSection(panel: HTMLElement, node: MapNode, heading: HTMLElement): void {
     if (!this.map || this.selection.state.multiSelectMode) return;
     const pill = heading.createSpan({ cls: "vam-card-lock-pill", attr: { role: "status", "aria-live": "polite" } });
-    if (this.isArgumentCard(node.id)) {
+    if (this.cardContext.isArgumentCard(node.id)) {
       pill.createSpan({ text: t("ui.card_settings_locked_managed") });
       return;
     }
@@ -17849,7 +17523,7 @@ export class VisualAgentMapView extends ItemView {
       cardAiLockButtons.delete(card);
       delete card.dataset.aiLocked;
     }
-    const managed = this.isArgumentCard(node.id);
+    const managed = this.cardContext.isArgumentCard(node.id);
     const locked = managed || this.notes.get(node.id)?.aiLocked === true;
     // An AI card carries the lock button always (shown on hover or focus); any other card only while it is locked.
     const aiCard = !aiCardsHidden() && !managed && isAiCard(this.notes.get(node.id));
@@ -18021,7 +17695,7 @@ export class VisualAgentMapView extends ItemView {
       focusLeaning?: HypothesisLeaning
     ): void => {
       body.empty();
-      const currentKind = this.topicKindOf(node.id);
+      const currentKind = this.cardContext.topicKindOf(node.id);
       section.hidden = part === "strength" && currentKind !== "hypothesis";
       if (fold) {
         const count =
@@ -19937,7 +19611,8 @@ export class VisualAgentMapView extends ItemView {
     const byId = new Map((this.map?.nodes ?? []).map(node => [node.id, node]));
     const stem = (path: string): string => path.replace(/\.md$/i, "");
     const baseOf = (path: string): string => stem(path).split("/").pop() ?? path;
-    const titleOf = (id: string): string => this.describeForReview(id)?.title ?? baseOf(byId.get(id)?.path ?? id);
+    const titleOf = (id: string): string =>
+      this.cardContext.describeForReview(id)?.title ?? baseOf(byId.get(id)?.path ?? id);
     return {
       names: {
         link: id => {
@@ -19984,7 +19659,7 @@ export class VisualAgentMapView extends ItemView {
   private noticePlanUnsaved(session: ResearchPlanSession): void {
     this.noticePlanSettings(session.settings);
     if (!session.unsaved.length) return;
-    const titles = [...new Set(session.unsaved)].map(id => this.describeForReview(id)?.title ?? id);
+    const titles = [...new Set(session.unsaved)].map(id => this.cardContext.describeForReview(id)?.title ?? id);
     new Notice(t("ui.research_plan_not_saved_0", titles.join(", ")));
   }
   /** Every added, replaced or refused setting, one line each, as plain text (the values are AI text). */
@@ -20009,7 +19684,7 @@ export class VisualAgentMapView extends ItemView {
     if (code === "stopped" || signal.aborted) return void (written && this.noticePlanSettings(written));
     if (code === "ambiguous") {
       const id = (error as { detail?: string }).detail ?? "";
-      return void new Notice(t("ui.research_plan_two_blocks_0", this.describeForReview(id)?.title ?? id));
+      return void new Notice(t("ui.research_plan_two_blocks_0", this.cardContext.describeForReview(id)?.title ?? id));
     }
     new Notice(
       code === "over_budget" ? t("ui.research_plan_too_large") : t("ui.research_plan_failed_0", errorMessage(error))
@@ -20176,7 +19851,7 @@ export class VisualAgentMapView extends ItemView {
                   this.plugin.researchPlan,
                   {
                     nodes: tree,
-                    describe: id => this.describeForReview(id),
+                    describe: id => this.cardContext.describeForReview(id),
                     modes: batchPlanModes(
                       tree,
                       ids,
@@ -20737,7 +20412,7 @@ export class VisualAgentMapView extends ItemView {
                     this.plugin.researchPlan,
                     {
                       nodes: tree,
-                      describe: id => this.describeForReview(id),
+                      describe: id => this.cardContext.describeForReview(id),
                       modes: batchPlanModes(
                         tree,
                         batchIds,
@@ -21312,7 +20987,9 @@ export class VisualAgentMapView extends ItemView {
     const entries = actionsFor("more", context).filter(entry => !this.offForBook(entry.availability));
     const lockable = [...this.selection.state.multiSelected]
       .map(id => this.map?.nodes.find(node => node.id === id))
-      .filter((node): node is MapNode => !!node && !this.isArgumentCard(node.id) && !!this.notes.get(node.id));
+      .filter(
+        (node): node is MapNode => !!node && !this.cardContext.isArgumentCard(node.id) && !!this.notes.get(node.id)
+      );
     const locked = lockable.filter(node => this.notes.get(node.id)?.aiLocked === true).length;
     entries.forEach(({ action, availability }, index) => {
       if (index && entries[index - 1].action.group !== action.group) menu.addSeparator();
@@ -23335,22 +23012,6 @@ export class VisualAgentMapView extends ItemView {
     const editor = this.openMarkdownEditor(file.path);
     return { file, editor, text: editor ? editor.getValue() : await this.app.vault.read(file) };
   }
-  /** What a chat turn sees of a card right now: the values the turn's baseline hashes are compared with. */
-  private chatTopicState(
-    id: string,
-    fresh?: Note
-  ): { title: string; summary: string; detail: string; parentId: string | null } | null {
-    const node = this.map?.nodes.find(item => item.id === id);
-    if (!node) return null;
-    const note = fresh ?? this.notes.get(id);
-    const summary = note?.summary ?? "";
-    return {
-      title: note?.title ?? node.path,
-      summary: isPlaceholder(summary) ? "" : summary,
-      detail: note?.detail ?? "",
-      parentId: node.parentId
-    };
-  }
   /** The undo step of the reply applied last (undefined when it wrote nothing): the chat's "undo this reply" button acts on it. */
   chatReplyEntry(): TransactionEntry | undefined {
     return this.chatTurn.chatReplyStep?.entry;
@@ -23394,7 +23055,7 @@ export class VisualAgentMapView extends ItemView {
     const found = request.context ? this.chatTurn.chatFound.get(request.context) : undefined;
     if (found && request.context) {
       this.chatTurn.chatFound.delete(request.context);
-      this.noticeFoundCards(found);
+      this.chatRequest.noticeFoundCards(found);
     }
     if (!request.imageDataUrl) return;
     const picture = this.chatPicture.chatSelectedImage(origin.imageId);
@@ -23405,280 +23066,6 @@ export class VisualAgentMapView extends ItemView {
       seenImage: { note: note || name },
       ...(entry ? { replyUndo: { token: entry } } : {})
     });
-  }
-  private async buildChatRequest(
-    message: string,
-    chat: MapChatPanel,
-    origin: MapChatOrigin,
-    signal: AbortSignal = new AbortController().signal,
-    /** The model of this turn, resolved once by the conversation (after its usage notice): every AI call of the build uses it. */
-    choice: ModelChoice = this.plugin.treeModelChoice()
-  ): Promise<MapChatRequest> {
-    this.chatTurn.chatTurnChoice = choice;
-    const continuation = origin.chain?.continuation;
-    const map = this.map!;
-    const settings = this.plugin.settings;
-    const byId = new Map(map.nodes.map(node => [node.id, node]));
-    const summaryOf = (id: string): string => this.chatTopicState(id)?.summary ?? "";
-    const titleOf = (node: MapNode): string => this.chatTopicState(node.id)?.title ?? node.path;
-    const depthOf = (node: MapNode): number => {
-      const seen = new Set<string>([node.id]);
-      let depth = 0;
-      for (let at = node.parentId; at && !seen.has(at); at = byId.get(at)?.parentId ?? null) {
-        seen.add(at);
-        depth++;
-      }
-      return depth;
-    };
-    const failureOf = (id: string): { status?: "error"; error?: string; retryWith?: string } => {
-      const note = this.notes.get(id);
-      if (note?.status !== "error") return {};
-      // A provider error with another provider to offer carries that model's label (the card's own button uses the same rule).
-      const node = byId.get(id);
-      const target = node ? this.runAvailability.otherProviderTarget([node]) : null;
-      return {
-        status: "error",
-        ...(note.lastError ? { error: note.lastError } : {}),
-        ...(target ? { retryWith: this.plugin.modelLabel(target) } : {})
-      };
-    };
-    // Type and strength come from the same readers the cards use, so an AIM map (and an AIM card) reads as an ordinary topic.
-    const outline: MapChatOutlineNode[] = this.onScreenSiblingOrder(map).map(node => {
-      const strength = this.hypothesisStrengthOf(node.id),
-        leaning = this.hypothesisLeaningOf(node.id);
-      return {
-        id: node.id,
-        title: titleOf(node),
-        summary: summaryOf(node.id),
-        parentId: node.parentId,
-        depth: depthOf(node),
-        kind: this.topicKindOf(node.id),
-        ...(leaning ? { leaning } : {}),
-        ...(strength ? { strength } : {}),
-        // The appearance the card shows (whitelisted values only).
-        color: this.notes.get(node.id)?.color,
-        markers: this.notes.get(node.id)?.markers,
-        styles: this.notes.get(node.id)?.style,
-        ...(this.notes.get(node.id)?.aiLocked ? { aiLocked: true } : {}),
-        ...(this.notes.get(node.id)?.aiCard ? { aiCard: true } : {}),
-        ...failureOf(node.id)
-      };
-    });
-    // The whole text of the research this conversation ran, as the notes are now (never `this.notes`: a card may have been written
-    // since), so a message after the research (or the next round of a continuation) builds on what it found.
-    const researchNotes: MapChatResearchNote[] = [];
-    // A researched card that is also selected is sent from the same fresh read (the view's own copy may not have caught up with the
-    // research that just wrote it), so its text is never lost to a stale empty one.
-    const freshDetail = new Map<string, string>();
-    for (const [id, info] of this.chatTurn.chatResearched) {
-      const node = info.status === "succeeded" ? byId.get(id) : undefined;
-      if (!node) continue;
-      try {
-        const note = await this.plugin.repo.readNote(node.path, map);
-        freshDetail.set(id, note.detail);
-        researchNotes.push({
-          id,
-          title: titleOf(node),
-          path: node.path,
-          detail: note.detail,
-          sentBefore: this.chatTurn.chatResearchSent.has(id)
-        });
-      } catch {
-        // The note cannot be read now: it is left out like a card that is gone.
-      }
-    }
-    const ref = (id: string): MapChatTopicRef | null => {
-      const node = byId.get(id);
-      return node
-        ? {
-            id,
-            title: titleOf(node),
-            summary: summaryOf(id),
-            detail: freshDetail.get(id) ?? this.notes.get(id)?.detail ?? "",
-            ...(this.notes.get(id)?.aiCard
-              ? {
-                  livingPrompt: this.notes.get(id)?.prompt,
-                  livingConfigRevision: this.notes.get(id)?.livingNode?.configRevision
-                }
-              : {}),
-            path: node.path,
-            ...failureOf(id)
-          }
-        : null;
-    };
-    const notNull = <T>(value: T | null): value is T => value !== null;
-    const selectedIds = origin.selectedIds;
-    const attached = origin.chips;
-    const snippets: NonNullable<Parameters<typeof buildMapChatContext>[0]["snippets"]> = [];
-    const files: NonNullable<Parameters<typeof buildMapChatContext>[0]["files"]> = [];
-    for (const chip of attached) {
-      if (chip.kind === "snippet") {
-        const source = chip.path ? await this.readChatFile(chip.path) : null;
-        snippets.push({
-          path: chip.path,
-          text: chip.text,
-          pathGuessed: chip.pathGuessed,
-          ...(source ? { fileContent: source.text } : {})
-        });
-      } else if (chip.kind === "file") {
-        const source = await this.readChatFile(chip.path);
-        if (source) {
-          files.push({ path: source.file.path, content: source.text });
-          if (this.chatFiles.noteAttached(source.file.path, source.text))
-            this.chatLog.markOwnFilesRecorded(this.chatTurn.chatLastRecord);
-        }
-      }
-    }
-    const chipPaths = new Set(files.flatMap(file => normalizeVaultPath(file.path) ?? []));
-    // Only the note the chip shows is sent; with the chip taken off nothing is, so no edit of it has a baseline.
-    const activePath = chat.currentNote();
-    const activeSource = activePath ? await this.readChatFile(activePath) : null;
-    // A research this turn starts gets the same attachments (read once, here); a later turn replaces them.
-    this.chatTurn.chatTurnReferences = chatResearchReferenceGroups({
-      files,
-      activeFile: activeSource ? { path: activeSource.file.path, content: activeSource.text } : null,
-      snippets
-    });
-    // Titles let the model tell "make a new map" from "go to that one"; a failure to list them only leaves the list empty.
-    const mapTitles = await Promise.resolve()
-      .then(() => this.plugin.repo.topics())
-      .then(topics => topics.map(topic => topic.title))
-      .catch(() => [] as string[]);
-    // The selected picture: its words go into the context; the picture itself (an annotated one only) travels beside it, once.
-    const picture = this.chatPicture.chatSelectedImage(origin.imageId);
-    let imageDataUrl: string | undefined;
-    if (picture?.selected.kind === "annotated") {
-      imageDataUrl = await this.chatPicture.readChatImage(picture.path, choice.model, signal);
-      picture.selected.imageAttached = true;
-    }
-    const mapSources = await this.chatMapSources(signal, choice);
-    // The chat's own language, worked out once: the past-card ranking and the request below use the same value.
-    const chatLanguage = outputLanguageForMap(map, settings.language, ...mapChatLanguageSources(message));
-    const otherMapCards = await this.takeOtherMapCards(
-      await this.findPastCards(message, signal, chatLanguage),
-      message
-    );
-    const foundNow = this.chatTurn.foundSent;
-    // Files this conversation made that hold what it wrote: sent whole so edit_md_file can update them. A file already sent as a
-    // chip, the open note or a map source goes in that part, not twice.
-    const sentPaths = new Set<string>();
-    for (const item of [
-      ...files,
-      ...(activeSource ? [{ path: activeSource.file.path }] : []),
-      ...snippets,
-      ...(mapSources?.paths ?? []).map(path => ({ path }))
-    ]) {
-      const key = normalizeVaultPath(item.path);
-      if (key) sentPaths.add(key);
-    }
-    const ownFiles = await this.chatFiles.carry(sentPaths);
-    // The chief editor's turn: only while the plan waits for the author (gate1, plan review, running); everything else is as always.
-    const bookPlan = await bookPlanChatInput(this.bookPlanChatDeps()).catch(() => undefined);
-    const context = buildMapChatContext({
-      noteForModel: livingNoteForModel,
-      message,
-      mapTitle: map.title,
-      mapFolder: this.plugin.repo.topicRoot(this.path),
-      mapTitles,
-      noEditableMap: !isManagedMapPath(settings, this.path),
-      mapNeedsName: isPlaceholderMapTitle(map.title, PLACEHOLDER_MAP_NAMES),
-      outline,
-      selected: selectedIds.map(ref).filter(notNull),
-      references: attached
-        .filter((chip): chip is Extract<MapChatChip, { kind: "topic" }> => chip.kind === "topic")
-        .map(chip => ref(chip.id))
-        .filter(notNull)
-        .filter(item => !selectedIds.includes(item.id)),
-      snippets,
-      files,
-      ...(ownFiles.length ? { ownFiles } : {}),
-      userTexts: this.chatUserTexts(),
-      summaries: this.chatSummaries(),
-      aim: !this.relationsEnabled(),
-      relations: this.relationsEnabled() ? (map.topicRelations ?? []) : [],
-      ...(this.relationsEnabled() ? { finalQuestions: this.chatRollup.finalQuestions() } : {}),
-      // This map's own references (V3.3 P4.4): a relation may end at one; the title only when it is already resolved.
-      knowledgeRefs: this.relationsEnabled()
-        ? visibleKnowledgeRefs(map).map(ref => {
-            const found = this.refResolved.get(ref.id);
-            return { id: ref.id, ...(found?.ok ? { title: found.title } : {}) };
-          })
-        : [],
-      activeFile: activeSource ? { path: activeSource.file.path, content: activeSource.text } : null,
-      history: chat.turns(),
-      ...(picture ? { selectedImage: picture.selected } : {}),
-      ...(chat.bookOutline ? { bookOutline: true } : {}),
-      ...(chat.bookLengthAnswer
-        ? {
-            bookLength: outlineSize(
-              chat.bookLengthAnswer,
-              unitForLanguage(selectionOutputLanguage(this.plugin.settings.language, ""))
-            )
-          }
-        : {}),
-      ...(researchNotes.length ? { researchNotes } : {}),
-      ...(mapSources ? { mapSources } : {}),
-      ...(otherMapCards.length ? { otherMapCards } : {}),
-      ...(bookPlan ? { bookPlan } : {}),
-      ...(continuation ? { continuation } : {})
-    });
-    // From this turn on the conversation holds source text (and what the model made of it): its writes need the user's yes.
-    if (context.mapSourcesSent) this.chatTurn.chatReadsSources = true;
-    this.chatTurn.chatChipPaths.set(context, chipPaths);
-    // A brief applies without a plan only on an empty map (no cards, text boxes or canvas items), with no earlier entry (failed ones too), as the first round, with nothing attached or included.
-    if (
-      outline.length === 0 &&
-      chat.earlierEntries() === 0 &&
-      this.chatUserTexts().length === 0 &&
-      (map.canvasItems ?? []).length === 0 &&
-      !origin.chain &&
-      !continuation &&
-      !this.chatTurn.chatReadsSources &&
-      !this.chatTurn.chatStartedResearch &&
-      selectedIds.length === 0 &&
-      attached.length === 0 &&
-      snippets.length === 0 &&
-      files.length === 0 &&
-      ownFiles.length === 0 &&
-      !activeSource &&
-      !picture &&
-      !imageDataUrl &&
-      researchNotes.length === 0 &&
-      !mapSources &&
-      otherMapCards.length === 0 &&
-      !bookPlan &&
-      visibleKnowledgeRefs(map).length === 0
-    )
-      this.chatTurn.chatBriefMayApply.add(context);
-    // The user's own typed message may become the brief of a final-question card the reply creates without one: a first round on a map
-    // with no final question (not AIM, not a book), with nothing read from research, files, images or the continuation.
-    if (
-      message.trim() &&
-      !origin.chain &&
-      !continuation &&
-      !map.bookPipeline &&
-      !context.aim &&
-      attached.length === 0 &&
-      snippets.length === 0 &&
-      files.length === 0 &&
-      ownFiles.length === 0 &&
-      !picture &&
-      !imageDataUrl &&
-      researchNotes.length === 0 &&
-      !mapSources &&
-      otherMapCards.length === 0 &&
-      this.chatRollup.finalQuestions().length === 0
-    )
-      this.chatTurn.chatBriefFallback.set(context, message);
-    if (foundNow.cards.length) this.chatTurn.chatFound.set(context, foundNow);
-    return {
-      message,
-      context,
-      ...(imageDataUrl ? { imageDataUrl } : {}),
-      language: settings.language,
-      contentLanguage: chatLanguage,
-      ...choice
-    };
   }
   /** The text of a failed turn; `wrapped` when it already says that the chat failed (so a reader is not told twice). */
   private chatErrorText(error: unknown): { text: string; wrapped: boolean; technical?: string } {
@@ -23808,7 +23195,7 @@ export class VisualAgentMapView extends ItemView {
       modelChoice: () => this.plugin.treeModelChoice(),
       usageNoticePending: model => this.plugin.usageNoticePending?.(model) ?? false,
       buildRequest: async (message, origin, signal, choice) => ({
-        ...(await this.buildChatRequest(message, this.chat!, origin, signal, choice)),
+        ...(await this.chatRequest.buildChatRequest(message, this.chat!, origin, signal, choice)),
         ...this.usageMapField()
       }),
       confirmAiUsage: (model, run, hooks) => this.plugin.confirmAiUsage(model, run, hooks),
@@ -24042,7 +23429,9 @@ export class VisualAgentMapView extends ItemView {
     if (!chat || !ids.length) return;
     const kindText = chatKindText(kind);
     const titles = (): string =>
-      ids.map(id => `“${this.chatTopicState(id)?.title ?? id}”`).join(t("ui.map_chat_kind_choice_topics_separator"));
+      ids
+        .map(id => `“${this.chatRequest.chatTopicState(id)?.title ?? id}”`)
+        .join(t("ui.map_chat_kind_choice_topics_separator"));
     const follow = (key: TranslationKey): void => {
       if (!this.chat || this.chat !== chat || chat.isBusy || this.chatApplying || this.closed) return;
       const known = ids.filter(id => this.map?.nodes.some(node => node.id === id));
@@ -25829,7 +25218,7 @@ export class VisualAgentMapView extends ItemView {
       applyCardSize(next, change);
       card.style.width = next.width ? `${next.width}px` : "";
       if (this.inlineSummary?.id !== id) card.style.height = next.height ? `${next.height}px` : "";
-      this.fitKindShapeBody(card, this.shapeKindOf(id));
+      this.fitKindShapeBody(card, this.cardContext.shapeKindOf(id));
       if (card.offsetHeight > before) grew.add(id);
     }
     return grew;
@@ -27660,6 +27049,27 @@ export class VisualAgentMapView extends ItemView {
       chatFiles: () => this.chatFiles
     }));
   }
+  private chatRequestState?: ChatRequest;
+  /** What one map chat message sends: the outline, the attachments, past cards and map sources (chat-request.ts). */
+  private get chatRequest(): ChatRequest {
+    return (this.chatRequestState ??= new ChatRequest({
+      plugin: () => this.plugin,
+      session: () => this.session,
+      chatTurn: () => this.chatTurn,
+      runAvailability: () => this.runAvailability,
+      cards: () => this.cardContext,
+      chatFiles: () => this.chatFiles,
+      chatLog: () => this.chatLog,
+      chatPicture: () => this.chatPicture,
+      chatRollup: () => this.chatRollup,
+      closed: () => this.closed,
+      refResolved: () => this.refResolved,
+      onScreenSiblingOrder: map => this.onScreenSiblingOrder(map),
+      bookPlanChatDeps: () => this.bookPlanChatDeps(),
+      locateCrossMapCard: card => this.locateCrossMapCard(card),
+      readChatFile: path => this.readChatFile(path)
+    }));
+  }
   private treeAlignmentState?: TreeAlignment;
   /** Which cards changed since the cards above them were written, and the supports-lines a research run adds (tree-alignment.ts). */
   private get treeAlignment(): TreeAlignment {
@@ -27692,7 +27102,8 @@ export class VisualAgentMapView extends ItemView {
       mapChange: (change, rebuildDerivedData) => this.mapChange(change, rebuildDerivedData),
       externalScope: () => this.externalScope(),
       imagePurposeAbove: node => this.imagePurposeAbove(node),
-      chooseTopicStyle: node => this.chooseTopicStyle(node)
+      chooseTopicStyle: node => this.chooseTopicStyle(node),
+      nodeById: id => this.mapNodeById(id)
     }));
   }
   private ancestorContext(...args: Parameters<CardTaskContext["ancestorContext"]>) {

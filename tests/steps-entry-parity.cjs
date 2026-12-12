@@ -340,6 +340,7 @@ const STRUCTURE_REVIEW = read('experiences/visual-map/structure-review-control.t
 const MERGE_FLOW = read('experiences/visual-map/merge-flow.ts');
 const CARD_CONTEXT = read('experiences/visual-map/card-task-context.ts');
 const RUN_AVAILABILITY = read('experiences/visual-map/run-availability.ts');
+const CHAT_REQUEST = read('experiences/visual-map/chat-request.ts');
 
 /** The text of one class member: from its header line to the class's next closing line `  }` (members sit at two spaces). */
 function member(source, header) {
@@ -358,8 +359,8 @@ const CONTENT_READ = /currentModelChoice\(\)|currentModelId\(\)|settings\.cliMod
 const TREE_NAMES = /treeModel|treeReasoning|treeModelIdFor|this\.modelFor\(/;
 
 const TREE_ENTRIES = [
-  ['map chat request', VIEW, /^ {2}private async buildChatRequest\(/m],
-  ['map chat: past-card ranking', VIEW, /^ {2}private async rankPastCards\(/m],
+  ['map chat request', CHAT_REQUEST, /^ {2}async buildChatRequest\(/m],
+  ['map chat: past-card ranking', CHAT_REQUEST, /^ {2}private async rankPastCards\(/m],
   ['map chat: Complete my prompt', VIEW, /^ {2}private async improveChatPrompt\(/m],
   ['map chat: image notice', CHAT_PICTURE, /^ {2}chatImageNotice\(/m],
   ['map chat: model picker', VIEW, /^ {2}private chatModelChoices\(/m],

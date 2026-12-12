@@ -333,7 +333,7 @@ test('03 bulk: nothing selected has no menu row; a selection with no lockable ca
   const h = await harness(['A']);
   assert.equal(selectionButton(h), undefined, 'no card picked: the More menu has no rows');
   h.view.selection.replaceMulti([h.nodes[0].id]);
-  h.view.isArgumentCard = () => true;
+  h.view.cardContext.isArgumentCard = () => true;
   const reasons = [];
   h.view.newMenu = () => { const m = { addItem(build) { const it = {}; const chain = { setTitle(t) { it.text = t; return chain; }, setIcon() { return chain; }, setWarning() { return chain; }, setDisabled(v) { it.disabled = !!v; return chain; }, onClick() { return chain; } }; chain.dom = { setAttr() {}, createDiv(v) { reasons.push(v.text); return {}; } }; build(chain); if (it.disabled) it.reason = reasons.at(-1); (m.entries ??= []).push(it); return m; }, addSeparator() { return m; }, showAtMouseEvent() {} }; return m; };
   const menu = h.view.newMenu(); h.view.newMenu = () => menu;

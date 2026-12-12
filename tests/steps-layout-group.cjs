@@ -1203,7 +1203,7 @@ async function harness(spec, extra = {}, layouts = {}) {
     mutate: work => (pending = Promise.resolve().then(work))
   });
   const view = new VisualAgentMapView({ app }, plugin);
-  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.stageEl = dom.element('div');
+  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.mapCanvas.stageEl = dom.element('div');
   let fits = 0;
   view.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {}; view.fit = () => { fits++; };
   view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
@@ -1301,33 +1301,33 @@ test('V3: in a down map ArrowDown goes to the child, ArrowUp to the parent, Arro
 test('V4: in a down map the parent line leaves the parent\'s bottom edge for the child\'s top edge, also while dragging; a fishbone passes the depth', async () => {
   const h = await harness(tree4.slice(0, 2), { layout: { direction: 'down' } });
   const root = h.named('Root'), a = h.named('A');
-  h.view.edgesEl = edgeHost(); h.view.relationsLayerEl = edgeHost();
-  h.view.cardEls.set(root.id, card(1000, 80)); h.view.cardEls.set(a.id, card(1000, 420));
+  h.view.mapCanvas.edgesEl = edgeHost(); h.view.relationsLayerEl = edgeHost();
+  h.view.mapCanvas.cardEls.set(root.id, card(1000, 80)); h.view.mapCanvas.cardEls.set(a.id, card(1000, 420));
   h.view.drawEdges();
-  assert.equal(h.view.edgesEl.children[0].attrs.d, 'M 1150 260 C 1150 340, 1150 340, 1150 420');
+  assert.equal(h.view.mapCanvas.edgesEl.children[0].attrs.d, 'M 1150 260 C 1150 340, 1150 340, 1150 420');
   const drag = h.view.dragEdges(a.id, { offsetWidth: 300, offsetHeight: 180 });
   drag.update(1200, 500);
-  assert.equal(h.view.edgeEls.get(`${root.id}\u0000${a.id}`).attrs.d, 'M 1150 260 C 1150 380, 1350 380, 1350 500', 'dragging the child keeps the down geometry');
+  assert.equal(h.view.mapCanvas.edgeEls.get(`${root.id}\u0000${a.id}`).attrs.d, 'M 1150 260 C 1150 380, 1350 380, 1350 500', 'dragging the child keeps the down geometry');
   const f = await harness([['Root', null, 1000, 80], ['A', 'Root', 600, 0], ['A1', 'A', 300, 0]], { layout: { direction: 'fishbone' } });
   const geometry2 = load('experiences/visual-map/relation-geometry.ts');
-  f.view.edgesEl = edgeHost(); f.view.relationsLayerEl = edgeHost();
+  f.view.mapCanvas.edgesEl = edgeHost(); f.view.relationsLayerEl = edgeHost();
   const ids = ['Root', 'A', 'A1'].map(title => f.named(title).id);
   const boxes = [card(1000, 80), card(600, 0), card(300, 0)];
-  ids.forEach((id, i) => f.view.cardEls.set(id, boxes[i]));
+  ids.forEach((id, i) => f.view.mapCanvas.cardEls.set(id, boxes[i]));
   f.view.drawEdges();
   const box = c => ({ x: c.offsetLeft, y: c.offsetTop, width: c.offsetWidth, height: c.offsetHeight });
-  assert.equal(f.view.edgeEls.get(`${ids[0]}\u0000${ids[1]}`).attrs.d, geometry2.treeEdgePathData(box(boxes[0]), box(boxes[1]), 'fishbone', 1), 'depth 1 is the diagonal bone');
-  assert.equal(f.view.edgeEls.get(`${ids[1]}\u0000${ids[2]}`).attrs.d, geometry2.treeEdgePathData(box(boxes[1]), box(boxes[2]), 'fishbone', 2), 'depth 2 is the rib');
+  assert.equal(f.view.mapCanvas.edgeEls.get(`${ids[0]}\u0000${ids[1]}`).attrs.d, geometry2.treeEdgePathData(box(boxes[0]), box(boxes[1]), 'fishbone', 1), 'depth 1 is the diagonal bone');
+  assert.equal(f.view.mapCanvas.edgeEls.get(`${ids[1]}\u0000${ids[2]}`).attrs.d, geometry2.treeEdgePathData(box(boxes[1]), box(boxes[2]), 'fishbone', 2), 'depth 2 is the rib');
 });
 
 test('V4b: a branch with its own direction draws its edges by the parent card\'s direction; right maps keep the old curve text', async () => {
   const h = await harness(tree4, { layout: { direction: 'right' } });
   h.view.map.nodes.find(n => n.id === h.named('A').id).layout = { direction: 'down' };
-  h.view.edgesEl = edgeHost(); h.view.relationsLayerEl = edgeHost();
+  h.view.mapCanvas.edgesEl = edgeHost(); h.view.relationsLayerEl = edgeHost();
   const root = h.named('Root'), a = h.named('A'), a1 = h.named('A1'), b = h.named('B');
-  h.view.cardEls.set(root.id, card(1000, 80)); h.view.cardEls.set(a.id, card(1360, 0)); h.view.cardEls.set(b.id, card(1360, 300)); h.view.cardEls.set(a1.id, card(1360, 300));
+  h.view.mapCanvas.cardEls.set(root.id, card(1000, 80)); h.view.mapCanvas.cardEls.set(a.id, card(1360, 0)); h.view.mapCanvas.cardEls.set(b.id, card(1360, 300)); h.view.mapCanvas.cardEls.set(a1.id, card(1360, 300));
   h.view.drawEdges();
-  const d = (p, c) => h.view.edgeEls.get(`${p.id}\u0000${c.id}`).attrs.d;
+  const d = (p, c) => h.view.mapCanvas.edgeEls.get(`${p.id}\u0000${c.id}`).attrs.d;
   assert.equal(d(root, a), 'M 1300 170 C 1330 170, 1330 90, 1360 90', 'into the branch: the parent (right map) decides');
   assert.equal(d(a, a1), 'M 1510 180 C 1510 240, 1510 240, 1510 300', 'inside the branch: down');
 });

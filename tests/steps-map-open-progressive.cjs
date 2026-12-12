@@ -97,11 +97,12 @@ async function harness({ count = 3, running = [], gate = true, heights = 100 } =
   plugin.isNoteTaskBusy = p => Plugin.prototype.isNoteTaskBusy.call(plugin, p);
   const view = new VisualAgentMapView({ app }, plugin);
   const stage = wrapReplace(make('div'));
-  Object.assign(view, { contentEl: dom.element('div'), stageEl: stage });
+  Object.assign(view, { contentEl: dom.element('div') });
+  Object.assign(view.mapCanvas ??= {}, { stageEl: stage });
   view.app.workspace = { requestSaveLayout() {} };
   const wrapDiv = el => { const base = el.createEl.bind(el); el.createEl = (name, value) => wrapReplace(base(name, value)); return el; };
   wrapDiv(stage);
-  view.hiddenTab = () => false;
+  view.mapCanvas.hiddenTab = () => false;
   view.cardHeightOf = () => 180;
   let edgeDraws = 0, opened = 0, menus = 0;
   view.drawEdges = () => { edgeDraws++; };
@@ -114,7 +115,7 @@ async function harness({ count = 3, running = [], gate = true, heights = 100 } =
   const setHeights = value => { heightNow = value; for (const c of cards()) c.offsetHeight = value; };
   view.render = () => {
     view.paintCount++;
-    stage.children = []; view.cardEls.clear();
+    stage.children = []; view.mapCanvas.cardEls.clear();
     const shown = view.canvasNodes();
     view.selection.resetTabStop(shown.map(node => ({ id: node.id, parentId: node.parentId ?? null })));
     for (const node of shown) view.renderNode(node);
@@ -134,15 +135,8 @@ function refreshFixture() {
   resetClock();
   const view = Object.create(VisualAgentMapView.prototype);
   const queue = [], calls = { hydrate: 0, render: 0, history: 0, rebuild: 0 };
-  Object.assign(view, {
-    path: MAP, map: { nodes: [{ path: 'Note.md' }], title: 'Original' },
-    mapOpenEpoch: 1, closed: false, dragging: false, refreshTimer: null,
-    typingInField: () => false, enqueue: work => queue.push(work),
-    history: { clear: () => calls.history++ },
-    plugin: { repo: { readMap: async () => ({ nodes: [], title: 'Read' }) }, rebuildDerivedData: async () => { calls.rebuild++; } },
-    hydrate: async current => { assert.ok(current()); calls.hydrate++; },
-    render: () => calls.render++
-  });
+  Object.assign(view, { path: MAP, map: { nodes: [{ path: 'Note.md' }], title: 'Original' }, mapOpenEpoch: 1, closed: false, dragging: false, refreshTimer: null, enqueue: work => queue.push(work), history: { clear: () => calls.history++ }, plugin: { repo: { readMap: async () => ({ nodes: [], title: 'Read' }) }, rebuildDerivedData: async () => { calls.rebuild++; } }, hydrate: async current => { assert.ok(current()); calls.hydrate++; }, render: () => calls.render++ });
+  Object.assign(view.mapCanvas ??= {}, { typingInField: () => false });
   const fire = () => {
     const timer = clock.timers.find(t => t.ms === 400);
     assert.ok(timer);

@@ -55,14 +55,14 @@ async function harness(items, lang = 'en') {
     mutate: work => (pending = Promise.resolve().then(work))
   });
   const view = new VisualAgentMapView({ app }, plugin);
-  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.stageEl = element('div');
+  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.mapCanvas.stageEl = element('div');
   view.focusNode = () => {}; view.openDetails = () => {};
   view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.hydrate();
-  view.render = () => { view.stageEl.children = []; view.stageEl.child('div', 'vam-node'); view.renderCanvasItems(); };
+  view.render = () => { view.mapCanvas.stageEl.children = []; view.mapCanvas.stageEl.child('div', 'vam-node'); view.renderCanvasItems(); };
   const settle = async () => { await pending; await dom.tick(); await pending; await dom.tick(); };
   const onDisk = async () => { const got = (await repo.readMap(MAP)).canvasItems; return got === undefined ? undefined : plain(got); };
-  const imageEl = () => find(view.stageEl, i => i.hasClass('vam-canvas-image'));
+  const imageEl = () => find(view.mapCanvas.stageEl, i => i.hasClass('vam-canvas-image'));
   /** A right-click (or, with `keyboard`, the Menu key at (0, 0)) on the image; returns the menu it opened, if any. */
   const contextMenu = (keyboard = false) => {
     const el = imageEl(), before = menus.length;
@@ -313,7 +313,7 @@ test('counter-example (read-only): selection mode draws the look but give no men
     const h = await harness([annotated({ note: 'n' }), image({ id: 'img2', x: 400 })]);
     if (mode === 'selection') h.view.selection.toggleMultiSelect();
     h.view.render();
-    const els = findAll(h.view.stageEl, i => i.hasClass('vam-canvas-image'));
+    const els = findAll(h.view.mapCanvas.stageEl, i => i.hasClass('vam-canvas-image'));
     assert.ok(els[0].hasClass('is-annotated'), mode);
     assert.ok(bar(els[0]), mode);
     for (const el of els) {
@@ -336,7 +336,7 @@ const anchorsOf = el => findAll(el, i => i.hasClass('vam-anchor'));
 const at = (id, x, y, note) => ({ id, at: { kind: 'image-2d', x, y }, ...(note ? { note } : {}) });
 const key = (el, k, extra = {}) => { let prevented = false; el.fire('keydown', { key: k, preventDefault() { prevented = true; }, ...extra }); return prevented; };
 /** Press a key where the focus is on the image (the place mode listens on the stage). */
-const stageKey = (h, k, extra = {}) => { let prevented = false; h.view.stageEl.fire('keydown', { key: k, target: h.imageEl(), preventDefault() { prevented = true; }, ...extra }); return prevented; };
+const stageKey = (h, k, extra = {}) => { let prevented = false; h.view.mapCanvas.stageEl.fire('keydown', { key: k, target: h.imageEl(), preventDefault() { prevented = true; }, ...extra }); return prevented; };
 const crosshair = h => find(h.imageEl(), i => i.hasClass('vam-anchor-crosshair'));
 const hint = h => find(h.view.contentEl, i => i.hasClass('vam-place-hint'));
 
@@ -362,7 +362,7 @@ test('anchors: 2D anchors are buttons at their percentages in DOM order after th
   assert.equal(tip.attrs.role, 'tooltip');
   assert.deepEqual(findAll(tip, i => i.tag === 'span' && i.text).map(i => i.text), ['cow back', 'Linked to 1 topic(s) · click to hide them']);
   assert.deepEqual(findAll(find(list[1], i => i.hasClass('vam-anchor-tip')), i => i.text).map(i => i.text), ['Not linked to any topic']);
-  assert.equal(findAll(h.view.stageEl, i => i.hasClass('vam-anchor')).length, 2, 'exported scene never sees them: they live only in the item element');
+  assert.equal(findAll(h.view.mapCanvas.stageEl, i => i.hasClass('vam-anchor')).length, 2, 'exported scene never sees them: they live only in the item element');
 });
 
 test('counter-example (security): hostile anchor notes are plain text in the label and the tooltip, style is numbers only', async () => {
@@ -445,7 +445,7 @@ test('place mode: a mouse click on the image places at the pointer (clamped); a 
   h.view.render();
   h.imageEl().getBoundingClientRect = () => ({ left: 100, top: 50, width: 200, height: 100 });
   h.view.startPlacingAnchor('img1');
-  h.view.stageEl.fire('click', { target: h.imageEl(), clientX: 150, clientY: 125 });
+  h.view.mapCanvas.stageEl.fire('click', { target: h.imageEl(), clientX: 150, clientY: 125 });
   const modal = h.modals.at(-1);
   assert.equal(modal.titleEl.text, 'New anchor');
   assert.equal(hint(h), undefined);
@@ -455,7 +455,7 @@ test('place mode: a mouse click on the image places at the pointer (clamped); a 
   assert.deepEqual(plain(a.at), { kind: 'image-2d', x: 0.25, y: 0.75 });
   h.view.render();
   h.view.startPlacingAnchor('img1');
-  h.view.stageEl.fire('click', { target: element('div') });
+  h.view.mapCanvas.stageEl.fire('click', { target: element('div') });
   assert.equal(hint(h), undefined);
   assert.equal(h.modals.length, 1, 'a click away cancels without a dialog');
 });
@@ -821,9 +821,9 @@ function previewParts(h) {
   const card = (n, w = 280, hh = 120) => Object.assign(element('div', 'vam-node'), { offsetLeft: n.x, offsetTop: n.y, offsetWidth: w, offsetHeight: hh });
   const path = () => ({ d: '', setAttribute(k, v) { this[k] = v; } });
   const map = h.view.map;
-  h.view.cardEls = new Map(map.nodes.map(n => [n.id, card(n)]));
-  h.view.textEls = new Map();
-  h.view.edgeEls = new Map([[`${h.ids.t1}\u0000${h.ids.kid}`, path()], [`${h.ids.root}\u0000${h.ids.far}`, path()]]);
+  h.view.mapCanvas.cardEls = new Map(map.nodes.map(n => [n.id, card(n)]));
+  h.view.mapCanvas.textEls = new Map();
+  h.view.mapCanvas.edgeEls = new Map([[`${h.ids.t1}\u0000${h.ids.kid}`, path()], [`${h.ids.root}\u0000${h.ids.far}`, path()]]);
   h.view.relationEls = new Map();
   h.view.anchorLinks = new Map();
   const pic = map.canvasItems.find(i => i.id === 'img1');
@@ -836,7 +836,7 @@ function previewParts(h) {
     h.view.placeAnchorLine(key, h.view.anchorLinks.get(key), { x: n.x, y: n.y, width: 280, height: 120 });
   }
   const textEl = Object.assign(element('div', 'vam-text-node'), { offsetLeft: 950, offsetTop: 560 });
-  h.view.textEls.set('tx-t2', textEl);
+  h.view.mapCanvas.textEls.set('tx-t2', textEl);
   return { path };
 }
 
@@ -847,16 +847,16 @@ test('drag preview: the cards, the tree edge, the text and the anchor lines foll
   const first = lines();
   h.view.render();
   const el = h.imageEl();
-  const cardOf = id => h.view.cardEls.get(id);
-  const edge = h.view.edgeEls.get(`${h.ids.t1}\u0000${h.ids.kid}`);
-  const other = h.view.edgeEls.get(`${h.ids.root}\u0000${h.ids.far}`);
+  const cardOf = id => h.view.mapCanvas.cardEls.get(id);
+  const edge = h.view.mapCanvas.edgeEls.get(`${h.ids.t1}\u0000${h.ids.kid}`);
+  const other = h.view.mapCanvas.edgeEls.get(`${h.ids.root}\u0000${h.ids.far}`);
   const farBefore = cardOf(h.ids.far).style.left;
   el.fire('pointerdown', { button: 0, clientX: 0, clientY: 0, pointerId: 1 });
   el.fire('pointermove', { clientX: 40, clientY: 25 });
   assert.equal(cardOf(h.ids.t2).style.left, '940px');
   assert.equal(cardOf(h.ids.t2).style.top, '525px');
   assert.equal(cardOf(h.ids.t1).style.left, '440px');
-  assert.equal(h.view.textEls.get('tx-t2').style.left, '990px');
+  assert.equal(h.view.mapCanvas.textEls.get('tx-t2').style.left, '990px');
   assert.equal(cardOf(h.ids.far).style.left, farBefore, 'a card that is not part of the ring stays');
   assert.notEqual(edge.d, '', 'the tree edge below a ring card follows');
   assert.equal(other.d, '', 'an edge of another tree is not touched');
@@ -869,7 +869,7 @@ test('drag preview: the cards, the tree edge, the text and the anchor lines foll
   el.fire('pointercancel', {});
   assert.equal(cardOf(h.ids.t2).style.left, '900px');
   assert.equal(cardOf(h.ids.t2).style.top, '500px');
-  assert.equal(h.view.textEls.get('tx-t2').style.left, '950px');
+  assert.equal(h.view.mapCanvas.textEls.get('tx-t2').style.left, '950px');
   assert.deepEqual(lines(), first, 'every anchor line is where it was');
   assert.equal(el.style.left, '1000px');
   assert.equal((await h.repo.readMap(MAP)).canvasItems[0].x, 1000, 'nothing written');
@@ -891,12 +891,12 @@ test('drag preview: releasing writes the move once; a picture without a ring pre
 
   const p = await harness([image({ id: 'p1', x: 10, y: 10 })]);
   p.view.render();
-  p.view.cardEls = new Map([[p.view.map.nodes[0].id, Object.assign(element('div'), { offsetLeft: 5, offsetTop: 5, offsetWidth: 5, offsetHeight: 5 })]]);
+  p.view.mapCanvas.cardEls = new Map([[p.view.map.nodes[0].id, Object.assign(element('div'), { offsetLeft: 5, offsetTop: 5, offsetWidth: 5, offsetHeight: 5 })]]);
   const pe = p.imageEl();
   pe.fire('pointerdown', { button: 0, clientX: 0, clientY: 0, pointerId: 1 });
   pe.fire('pointermove', { clientX: 40, clientY: 25 });
   assert.equal(pe.style.left, '50px');
-  assert.equal(p.view.cardEls.get(p.view.map.nodes[0].id).style.left, undefined, 'a card is not previewed');
+  assert.equal(p.view.mapCanvas.cardEls.get(p.view.map.nodes[0].id).style.left, undefined, 'a card is not previewed');
   pe.fire('pointercancel', {});
   assert.equal(pe.style.left, '10px');
 });
@@ -999,7 +999,7 @@ test('counter-example (card height not measured yet): the first place uses the d
 // Anchor menu: right-click on a real anchor button offers edit / delete-only-this-anchor.
 const anchorMenu = (h, { keyboard = false, anchorId = 'a1', preview = false } = {}) => {
   const el = h.imageEl(), before = h.menus.length;
-  const dot = find(h.view.stageEl, i => i.dataset && i.dataset.anchorId === anchorId) ?? { dataset: { anchorId } };
+  const dot = find(h.view.mapCanvas.stageEl, i => i.dataset && i.dataset.anchorId === anchorId) ?? { dataset: { anchorId } };
   dot.getBoundingClientRect = () => ({ left: 11, bottom: 33 });
   let prevented = false;
   const closest = sel => (sel === '.vam-canvas-image' ? el : sel === '.vam-anchor[data-anchor-id]' && !preview ? dot : null);
@@ -1159,8 +1159,8 @@ test('anchor drag: the lines of the dragged anchor are redrawn with the live poi
   const h = await dragHarness({}, root => [annotated({ anchors: [at('a1', 0.5, 0.5), at('a2', 0.1, 0.1)], relations: [{ kind: 'supports', from: root, to: 'a1' }] })]);
   const rootId = h.view.map.nodes[0].id;
   const path = () => ({ d: '', setAttribute(k, v) { this[k] = v; }, toggleClass() {} });
-  h.view.cardEls = new Map([[rootId, Object.assign(element('div'), { offsetLeft: 900, offsetTop: 700, offsetWidth: 100, offsetHeight: 50 })]]);
-  h.view.textEls = new Map();
+  h.view.mapCanvas.cardEls = new Map([[rootId, Object.assign(element('div'), { offsetLeft: 900, offsetTop: 700, offsetWidth: 100, offsetHeight: 50 })]]);
+  h.view.mapCanvas.textEls = new Map();
   const key = `anchor:img1:a1:${rootId}`, other = `anchor:img1:a2:${rootId}`;
   h.view.anchorLinks = new Map([[key, { imageId: 'img1', anchorId: 'a1', topicId: rootId, point: { x: 200, y: 100 }, fromAnchor: false, anchorNote: '' }], [other, { imageId: 'img1', anchorId: 'a2', topicId: rootId, point: { x: 120, y: 60 }, fromAnchor: false, anchorNote: '' }]]);
   h.view.relationEls = new Map([[key, path()], [other, path()]]);
@@ -1174,7 +1174,7 @@ test('anchor drag: the lines of the dragged anchor are redrawn with the live poi
   assert.notEqual(moved, first, 'the line follows');
   assert.equal(h.view.relationEls.get(other).d, '', 'another anchor line is not touched');
   assert.equal(h.view.hoverAnchor, `img1\u0000a1`, 'the lines get the emphasis');
-  const card = h.view.cardEls.get(rootId), nodeBefore = [h.view.map.nodes[0].x, h.view.map.nodes[0].y];
+  const card = h.view.mapCanvas.cardEls.get(rootId), nodeBefore = [h.view.map.nodes[0].x, h.view.map.nodes[0].y];
   assert.equal(card.style.left, undefined, 'the linked card is not moved');
   assert.deepEqual([h.view.map.nodes[0].x, h.view.map.nodes[0].y], nodeBefore);
   assert.equal(h.imageEl().style.left, imageLeft, 'the picture is not moved');
@@ -1545,9 +1545,9 @@ test('image exploration: the plain image row in Traditional Chinese (the annotat
 /** Binds a fresh viewport like a render does, then right-clicks the image on it; returns the menu it opened, if any. */
 const boundRightClick = h => {
   const el = h.imageEl(), before = h.menus.length;
-  h.view.viewportEl = element('div');
+  h.view.mapCanvas.viewportEl = element('div');
   h.view.setupCanvasImageInput();
-  h.view.viewportEl.fire('contextmenu', { target: { closest: sel => (sel === '.vam-canvas-image' ? el : null) }, clientX: 5, clientY: 5 });
+  h.view.mapCanvas.viewportEl.fire('contextmenu', { target: { closest: sel => (sel === '.vam-canvas-image' ? el : null) }, clientX: 5, clientY: 5 });
   return h.menus.length > before ? h.menus.at(-1) : null;
 };
 const G04Y_ITEMS = [
@@ -1596,12 +1596,12 @@ test('G04-y counter-example: without edit rights the binding answers only the im
   h.view.selection.toggleMultiSelect();
   h.view.render();
   const before = h.menus.length;
-  h.view.viewportEl = element('div');
+  h.view.mapCanvas.viewportEl = element('div');
   h.view.setupCanvasImageInput();
-  h.view.viewportEl.fire('contextmenu', { target: { closest: () => null }, clientX: 5, clientY: 5 });
+  h.view.mapCanvas.viewportEl.fire('contextmenu', { target: { closest: () => null }, clientX: 5, clientY: 5 });
   assert.equal(h.menus.length, before);
   for (const name of ['dragover', 'dragleave', 'drop', 'dragstart', 'dragend', 'pointerdown', 'pointermove'])
-    assert.equal(h.view.viewportEl.listeners[name], undefined, name);
+    assert.equal(h.view.mapCanvas.viewportEl.listeners[name], undefined, name);
 });
 
 // ---- Image root (A2a): the picture's topic is a 44 px title bar on its top edge; the parts are its children ----------------
@@ -1627,23 +1627,24 @@ async function rootHarness({ w = 720, rooted = true, hidden, nested = false } = 
     more = { ir2: ir2.id, pb: pb.id, pc: pc.id, solo: solo.id };
   }
   await reload(h);
-  Object.assign(h.view, { cardEls: new Map(), textEls: new Map(), edgeEls: new Map(), relationEls: new Map(), relationHitEls: new Map(), relationGapEls: new Map(), anchorLinks: new Map(), stageEl: element('div'), contentEl: element('div'), labelCard() {}, alignCardTools() {} });
+  Object.assign(h.view, { relationEls: new Map(), relationHitEls: new Map(), relationGapEls: new Map(), anchorLinks: new Map(), contentEl: element('div'), labelCard() {}, alignCardTools() {} });
+  Object.assign(h.view.mapCanvas ??= {}, { cardEls: new Map(), textEls: new Map(), edgeEls: new Map(), stageEl: element('div') });
   if (hidden) h.view.hiddenAnchors = hidden;
   const ids = { top: top.id, ir: ir.id, pa: pa.id, pn: pn.id, kid: kid.id, ...more };
   const paint = () => {
-    h.view.stageEl = element('div'); h.view.cardEls.clear();
-    h.view.edgesEl = dom.createSvg('svg');
+    h.view.mapCanvas.stageEl = element('div'); h.view.mapCanvas.cardEls.clear();
+    h.view.mapCanvas.edgesEl = dom.createSvg('svg');
     h.view.relationsLayerEl = dom.createSvg('svg');
     h.view.renderCanvasItems();
     for (const n of h.view.canvasNodes()) h.view.renderNode(n);
-    for (const [id, el] of h.view.cardEls) {
+    for (const [id, el] of h.view.mapCanvas.cardEls) {
       const n = nodeIn(h.view.map, id);
       Object.assign(el, { setPointerCapture() {}, offsetLeft: parseFloat(el.style.left ?? n.x), offsetTop: parseFloat(el.style.top ?? n.y), offsetWidth: parseFloat(el.style.width) || 280, offsetHeight: parseFloat(el.style.height) || 100 });
     }
     h.view.drawEdges();
   };
   paint();
-  return Object.assign(h, { ids, paint, card: id => h.view.cardEls.get(id) });
+  return Object.assign(h, { ids, paint, card: id => h.view.mapCanvas.cardEls.get(id) });
 }
 
 test('A2a root bar: the root card is the picture wide and 44 high on its top edge, for a 720 and for a 200 wide picture; it gets is-image-root', async () => {
@@ -1667,10 +1668,10 @@ test('A2a root bar: without a root the old title bar is drawn on the picture; wi
 
 test('A2a root bar: a picture without topicId is rendered exactly as before (same elements, no image-root class, no part line)', async () => {
   const h = await rootHarness({ rooted: false });
-  assert.equal([...h.view.cardEls.values()].some(c => c.hasClass('is-image-root')), false);
-  assert.equal(h.view.partLineEls.size, 0);
-  assert.ok(h.view.edgeEls.has(`${h.ids.ir}\u0000${h.ids.pa}`), 'the tree line to every child is drawn as before');
-  assert.ok(h.view.edgeEls.has(`${h.ids.ir}\u0000${h.ids.pn}`));
+  assert.equal([...h.view.mapCanvas.cardEls.values()].some(c => c.hasClass('is-image-root')), false);
+  assert.equal(h.view.mapCanvas.partLineEls.size, 0);
+  assert.ok(h.view.mapCanvas.edgeEls.has(`${h.ids.ir}\u0000${h.ids.pa}`), 'the tree line to every child is drawn as before');
+  assert.ok(h.view.mapCanvas.edgeEls.has(`${h.ids.ir}\u0000${h.ids.pn}`));
   assert.ok(!h.card(h.ids.ir).style.width, 'no width is forced on the card');
   assert.equal(findAll(h.imageEl(), i => i.hasClass('vam-annotated-count'))[0].text, '1 anchor(s)');
 });
@@ -1687,19 +1688,19 @@ test('A2a root bar: the anchor count sits in the root card and follows the ancho
 });
 
 const num = d => d.match(/-?\d+(\.\d+)?/g).map(Number);
-const edgeD = (h, a, b) => h.view.edgeEls.get(`${a}\u0000${b}`)?.attrs.d;
+const edgeD = (h, a, b) => h.view.mapCanvas.edgeEls.get(`${a}\u0000${b}`)?.attrs.d;
 const down = (el, x = 0, y = 0, id = 1) => el.fire('pointerdown', { target: { closest: () => null }, button: 0, clientX: x, clientY: y, pointerId: id });
 
 test('A2a root lines: no tree line for a part with an anchor; a part without one gets a dashed line from the exact middle of the bottom edge', async () => {
   const h = await rootHarness();
   const { ir, pa, pn, kid } = h.ids;
-  assert.equal(h.view.edgeEls.has(`${ir}\u0000${pa}`), false, 'the part with an anchor: its line is the anchor line');
-  assert.equal(h.view.edgeEls.has(`${ir}\u0000${pn}`), false, 'the part without one has no tree line either');
-  const dashed = h.view.partLineEls.get(pn);
+  assert.equal(h.view.mapCanvas.edgeEls.has(`${ir}\u0000${pa}`), false, 'the part with an anchor: its line is the anchor line');
+  assert.equal(h.view.mapCanvas.edgeEls.has(`${ir}\u0000${pn}`), false, 'the part without one has no tree line either');
+  const dashed = h.view.mapCanvas.partLineEls.get(pn);
   assert.ok(dashed.path.classes.includes('vam-image-part-line'));
   assert.deepEqual(num(dashed.path.attrs.d).slice(0, 2), [760, 660], 'picture at 400,300, 720 x 360: middle of the bottom edge');
-  assert.ok(h.view.edgeEls.has(`${pa}\u0000${kid}`), 'below a part the tree line is as before');
-  assert.equal(h.view.partLineEls.has(pa), false);
+  assert.ok(h.view.mapCanvas.edgeEls.has(`${pa}\u0000${kid}`), 'below a part the tree line is as before');
+  assert.equal(h.view.mapCanvas.partLineEls.has(pa), false);
 });
 
 test('A2a root lines: the root\'s own parent line ends at the box of bar plus picture', async () => {
@@ -1710,7 +1711,7 @@ test('A2a root lines: the root\'s own parent line ends at the box of bar plus pi
 
 test('A2a root lines: the lines lie behind the bar (the edge layer is painted before the cards and neither is lifted)', () => {
   const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
-  assert.ok(src.indexOf('this.stageEl.appendChild(this.edgesEl)') < src.indexOf('for (const node of shown) this.renderNode(node, cut)'), 'edges first, cards after');
+  assert.ok(src.indexOf('this.mapCanvas.stageEl.appendChild(this.mapCanvas.edgesEl)') < src.indexOf('for (const node of shown) this.renderNode(node, cut)'), 'edges first, cards after');
   const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'styles.css'), 'utf8');
   for (const rule of css.split('\n').filter(line => /^\.vam-edges \{|is-image-root/.test(line))) assert.ok(!/z-index/.test(rule), rule.slice(0, 80));
 });
@@ -1719,18 +1720,18 @@ test('A2a root drag: dragging the picture moves the bar, parts, their branch, li
   const h = await rootHarness();
   const { top, ir, pa, pn, kid } = h.ids;
   const before = plain(h.view.map.nodes);
-  const first = { dashed: h.view.partLineEls.get(pn).path.attrs.d, root: edgeD(h, top, ir), kid: edgeD(h, pa, kid) };
+  const first = { dashed: h.view.mapCanvas.partLineEls.get(pn).path.attrs.d, root: edgeD(h, top, ir), kid: edgeD(h, pa, kid) };
   const el = h.imageEl();
   down(el); el.fire('pointermove', { clientX: 40, clientY: 25 });
   assert.deepEqual([h.card(ir).style.left, h.card(ir).style.top, h.card(ir).style.width], ['440px', '281px', '720px'], 'the bar moves with the picture');
   assert.deepEqual([h.card(pa).style.left, h.card(pn).style.top, h.card(kid).style.left], ['1340px', '425px', '1740px'], 'parts and their branch');
-  assert.deepEqual(num(h.view.partLineEls.get(pn).path.attrs.d).slice(0, 2), [800, 685], 'the dashed line starts at the moved picture');
+  assert.deepEqual(num(h.view.mapCanvas.partLineEls.get(pn).path.attrs.d).slice(0, 2), [800, 685], 'the dashed line starts at the moved picture');
   assert.deepEqual(num(edgeD(h, top, ir)).slice(-2), [440, 483], 'the root line ends at bar + picture (281 .. 685), not at the bar (281 .. 325)');
   assert.deepEqual(num(edgeD(h, pa, kid)), num(first.kid).map((v, i) => v + (i % 2 ? 25 : 40)), 'the tree line below a part moved');
   assert.equal(h.card(top).style.left, '0px', 'the topic above stays');
   el.fire('pointercancel', {});
   assert.deepEqual([h.card(ir).style.left, h.card(ir).style.top, h.card(pa).style.left], ['400px', '256px', '1300px']);
-  assert.deepEqual({ dashed: h.view.partLineEls.get(pn).path.attrs.d, root: edgeD(h, top, ir), kid: edgeD(h, pa, kid) }, first, 'every line is where it was');
+  assert.deepEqual({ dashed: h.view.mapCanvas.partLineEls.get(pn).path.attrs.d, root: edgeD(h, top, ir), kid: edgeD(h, pa, kid) }, first, 'every line is where it was');
   assert.deepEqual(plain(h.view.map.nodes), before, 'nothing written');
   assert.equal(h.view.history.past.length, 0);
   down(el); el.fire('pointermove', { clientX: 40, clientY: 25 }); el.fire('pointerup', {});
@@ -1757,7 +1758,7 @@ test('A2a root drag: dragging the bar moves the same things as dragging the pict
   assert.deepEqual([h.imageEl().style.left, h.imageEl().style.top], ['440px', '325px'], 'the picture follows the bar');
   assert.deepEqual([h.card(pa).style.left, h.card(kid).style.left], ['1340px', '1740px']);
   assert.deepEqual(num(edgeD(h, top, ir)).slice(-2), [440, 483], 'the root line ends at bar + picture also when the bar is dragged');
-  assert.deepEqual(num(h.view.partLineEls.get(pn).path.attrs.d).slice(0, 2), [800, 685]);
+  assert.deepEqual(num(h.view.mapCanvas.partLineEls.get(pn).path.attrs.d).slice(0, 2), [800, 685]);
   bar.fire('pointerup', {});
   await h.settle();
   assert.equal(h.view.history.past.length, 1, 'one undo step');
@@ -1785,9 +1786,9 @@ const expectMoved = (h, before, nodeKeys, picIds, dx, dy) => {
   return { wanted, pics };
 };
 const snap = h => ({ nodes: pos(h.view.map, nestedOf(h)), pics: picPos(h.view.map) });
-const picEl = (h, id) => h.view.canvasImageEls.get(id);
+const picEl = (h, id) => h.view.mapCanvas.canvasImageEls.get(id);
 const liveLeftTop = (h, id) => [picEl(h, id).style.left, picEl(h, id).style.top];
-const lineStarts = h => Object.fromEntries([...h.view.partLineEls].map(([id, { path }]) => [id, num(path.attrs.d).slice(0, 2)]));
+const lineStarts = h => Object.fromEntries([...h.view.mapCanvas.partLineEls].map(([id, { path }]) => [id, num(path.attrs.d).slice(0, 2)]));
 const anchorDs = h => Object.fromEntries([...h.view.anchorLinks.keys()].map(k => [k, h.view.relationEls.get(k)?.attrs.d]));
 const OUTER = ['ir', 'pa', 'pn', 'kid', 'ir2', 'pb', 'pc'];
 
@@ -1932,7 +1933,7 @@ test('counter-example (no topicId): picked cards of a map whose pictures have no
   const el = h.card(pa);
   down(el); el.fire('pointermove', { clientX: 40, clientY: 25 });
   assert.equal(h.card(ir).style.left, '400px', 'an unpicked card stays');
-  assert.equal(h.view.canvasImageEls.get('img1').style.left, '400px', 'the picture stays');
+  assert.equal(h.view.mapCanvas.canvasImageEls.get('img1').style.left, '400px', 'the picture stays');
   el.fire('pointerup', {});
   await h.settle();
   const after = await h.repo.readMap(MAP);
@@ -1945,18 +1946,18 @@ test('counter-example (no topicId): picked cards of a map whose pictures have no
 test('A2a root resize: the bar stays as wide as the picture during the gesture and after cancel; the root line and the dashed line follow live', async () => {
   const h = await rootHarness();
   const { top, ir, pn } = h.ids;
-  const dashed0 = h.view.partLineEls.get(pn).path.attrs.d, root0 = edgeD(h, top, ir);
+  const dashed0 = h.view.mapCanvas.partLineEls.get(pn).path.attrs.d, root0 = edgeD(h, top, ir);
   const el = h.imageEl();
   find(el, i => i.hasClass('vam-canvas-image-handle')).fire('pointerdown', { button: 0, clientX: 0, clientY: 0, pointerId: 2 });
   el.fire('pointermove', { clientX: 80, clientY: 0 });
   assert.equal(el.style.width, '800px');
   assert.equal(h.card(ir).style.width, '800px', 'the bar is as wide as the picture during the gesture');
   assert.deepEqual(num(edgeD(h, top, ir)).slice(-2), [400, 256 + (44 + 400) / 2], 'the root line ends at the middle of bar + the grown picture');
-  assert.deepEqual(num(h.view.partLineEls.get(pn).path.attrs.d).slice(0, 2), [800, 700], 'the dashed line starts at the middle of the lower edge of the grown picture');
+  assert.deepEqual(num(h.view.mapCanvas.partLineEls.get(pn).path.attrs.d).slice(0, 2), [800, 700], 'the dashed line starts at the middle of the lower edge of the grown picture');
   el.fire('pointercancel', {});
   assert.equal(h.card(ir).style.width, '720px', 'after cancel');
   assert.equal(el.style.width, '720px');
-  assert.deepEqual([edgeD(h, top, ir), h.view.partLineEls.get(pn).path.attrs.d], [root0, dashed0], 'the lines are back');
+  assert.deepEqual([edgeD(h, top, ir), h.view.mapCanvas.partLineEls.get(pn).path.attrs.d], [root0, dashed0], 'the lines are back');
   find(el, i => i.hasClass('vam-canvas-image-handle')).fire('pointerdown', { button: 0, clientX: 0, clientY: 0, pointerId: 3 });
   el.fire('pointermove', { clientX: 80, clientY: 0 });
   el.fire('pointerup', {});
@@ -2021,12 +2022,12 @@ test('A2a resize (finding 6): the anchor lines follow the live width of the pict
 test('A2a root collapse: collapsing the root hides the parts with their tree and anchor lines; the picture and the bar stay', async () => {
   const h = await rootHarness();
   const { ir, pa, pn, kid } = h.ids;
-  assert.ok(h.view.cardEls.has(pa) && h.view.partLineEls.size === 1);
+  assert.ok(h.view.mapCanvas.cardEls.has(pa) && h.view.mapCanvas.partLineEls.size === 1);
   nodeIn(h.view.map, ir).collapsed = true;
   h.paint();
-  for (const id of [pa, pn, kid]) assert.equal(h.view.cardEls.has(id), false, id);
-  assert.equal(h.view.partLineEls.size, 0, 'no dashed line');
-  assert.equal([...h.view.edgeEls.keys()].filter(k => k.includes(pa) || k.includes(pn) || k.includes(kid)).length, 0, 'no tree line');
+  for (const id of [pa, pn, kid]) assert.equal(h.view.mapCanvas.cardEls.has(id), false, id);
+  assert.equal(h.view.mapCanvas.partLineEls.size, 0, 'no dashed line');
+  assert.equal([...h.view.mapCanvas.edgeEls.keys()].filter(k => k.includes(pa) || k.includes(pn) || k.includes(kid)).length, 0, 'no tree line');
   assert.equal([...h.view.relationEls.keys()].filter(k => k.startsWith('anchor:')).length, 0, 'no anchor line');
   assert.ok(h.imageEl(), 'the picture stays');
   assert.ok(h.card(ir).hasClass('is-image-root'), 'and so does the bar');
@@ -2154,7 +2155,8 @@ test('A2b 2 (c, finding 7): an adopted ring is brought into view with fitCards w
   const framed = async (viewport, size) => {
     const h = await convHarness('c', { w: 200 });
     const calls = [];
-    Object.assign(h.view, { viewportEl: { clientWidth: size[0], clientHeight: size[1] }, fitCards: ids => calls.push(new Set(ids)) });
+    Object.assign(h.view, { fitCards: ids => calls.push(new Set(ids)) });
+  Object.assign(h.view.mapCanvas ??= {}, { viewportEl: { clientWidth: size[0], clientHeight: size[1] } });
     h.view.map.viewport = viewport;
     await h.view.makeImageRoot('img1');
     return { h, calls, disk: await h.disk() };
@@ -2165,7 +2167,8 @@ test('A2b 2 (c, finding 7): an adopted ring is brought into view with fitCards w
   assert.deepEqual([...small.calls[0]].sort(), [root, ...small.disk.nodes.filter(n => n.parentId === root).map(n => n.id)].sort(), 'the bar and its parts are framed (the picture comes with them)');
   const wide = await framed({ x: 4000, y: 4000, zoom: 1 }, [20000, 20000]);
   assert.equal(wide.calls.length, 0, 'everything already visible: the view does not move');
-  const created = await (async () => { const h = await convHarness('a'); const calls = []; Object.assign(h.view, { viewportEl: { clientWidth: 100, clientHeight: 100 }, fitCards: ids => calls.push(ids) }); await h.view.makeImageRoot('img1'); return calls; })();
+  const created = await (async () => { const h = await convHarness('a'); const calls = []; Object.assign(h.view, { fitCards: ids => calls.push(ids) });
+  Object.assign(h.view.mapCanvas ??= {}, { viewportEl: { clientWidth: 100, clientHeight: 100 } }); await h.view.makeImageRoot('img1'); return calls; })();
   assert.equal(created.length, 0, 'a new root card (no part moved) leaves the view alone');
 });
 
@@ -2202,7 +2205,7 @@ test('A2b 3: the menu offers it when the picture can convert, and not on maps or
   assert.equal(bare0.pick(bare0.contextMenu(), MAKE), undefined, 'a picture with nothing linked');
   const rooted = await rootHarness();
   rooted.view.map.nodes.find(n => n.id === rooted.ids.ir).collapsed = false;
-  const stage = rooted.view.stageEl; void stage;
+  const stage = rooted.view.mapCanvas.stageEl; void stage;
   assert.equal(rooted.view.canMakeImageRoot('img1'), false, 'a picture that already has a root');
   const staging = await offers(h => { h.view.chatMapBatch = { on: true, base: null, created: [], cards: [], path: h.view.path, mapId: 'map-a', historyAt: 0, abandoned: false, models: new Map() }; });
   assert.equal(staging.row, null, 'while a reply is being staged');

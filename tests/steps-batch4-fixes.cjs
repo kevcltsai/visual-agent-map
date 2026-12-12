@@ -50,7 +50,7 @@ async function layoutHarness(spec, extra = {}, layouts = {}) {
     mutate: work => (pending = Promise.resolve().then(work))
   });
   const view = new VisualAgentMapView({ app }, plugin);
-  view.path = LMAP; view.map = await repo.readMap(LMAP); view.contentEl = dom.element('div'); view.stageEl = dom.element('div');
+  view.path = LMAP; view.map = await repo.readMap(LMAP); view.contentEl = dom.element('div'); view.mapCanvas.stageEl = dom.element('div');
   let fits = 0;
   view.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {}; view.fit = () => { fits++; };
   view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
@@ -120,10 +120,10 @@ async function clipHarness({ aim = false } = {}) {
   // The "inside" flag stands for Element.contains: a card, the content element itself, or a control inside the view.
   const content = element('div');
   content.contains = node => !!node?.inside;
-  view.path = MAP; view.map = await repo.readMap(MAP); view.stageEl = stage; view.contentEl = content;
+  view.path = MAP; view.map = await repo.readMap(MAP); view.mapCanvas.stageEl = stage; view.contentEl = content;
   view.focusNode = () => {}; view.openDetails = () => {};
   view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  view.render = () => { view.cardEls.clear(); stage.children = []; view.selection.moveTabStop(view.defaultTabStop(view.map.nodes)); for (const n of view.map.nodes) view.renderNode(n); };
+  view.render = () => { view.mapCanvas.cardEls.clear(); stage.children = []; view.selection.moveTabStop(view.defaultTabStop(view.map.nodes)); for (const n of view.map.nodes) view.renderNode(n); };
   await view.hydrate(); view.render();
   return { repo, app, contents, view, plugin, sessionFor: bundle.sessionFor, ids, notices, map: () => view.map, saved: () => repo.readMap(MAP), notes: () => view.notes, history: () => view.history.past.length };
 }
@@ -189,11 +189,11 @@ test('F-1 counter-example: the first level of a timeline stays on the axis (righ
 
 test('F-1 timeline in the view: the drawn edges and the edges re-drawn while dragging a detail follow the same geometry', async () => {
   const h = await layoutHarness([['Root', null, 80, 0], ['T1', 'Root', 440, 0], ['T1a', 'T1', 440, 300], ['T2', 'Root', 800, 0], ['T2a', 'T2', 800, -300]], { layout: { direction: 'timeline' } });
-  h.view.edgesEl = edgeHost(); h.view.relationsLayerEl = edgeHost();
+  h.view.mapCanvas.edgesEl = edgeHost(); h.view.relationsLayerEl = edgeHost();
   const place = { Root: box(80, 0), T1: box(440, 0), T1a: box(440, 300), T2: box(800, 0), T2a: box(800, -300) };
-  for (const [title, el] of Object.entries(place)) h.view.cardEls.set(h.named(title).id, el);
+  for (const [title, el] of Object.entries(place)) h.view.mapCanvas.cardEls.set(h.named(title).id, el);
   h.view.drawEdges();
-  const d = (p, c) => h.view.edgeEls.get(`${h.named(p).id}\u0000${h.named(c).id}`).attrs.d;
+  const d = (p, c) => h.view.mapCanvas.edgeEls.get(`${h.named(p).id}\u0000${h.named(c).id}`).attrs.d;
   const r = el => ({ x: el.offsetLeft, y: el.offsetTop, width: el.offsetWidth, height: el.offsetHeight });
   assert.equal(d('Root', 'T1'), geometry.treeEdgePathData(r(place.Root), r(place.T1), 'right'), 'first level: along the axis');
   assert.equal(d('T1', 'T1a'), geometry.treeEdgePathData(r(place.T1), r(place.T1a), 'down'), 'detail below');
@@ -242,17 +242,17 @@ test('F-2 counter-example: pressing the option that is already selected adds no 
 // ---- F-4: a cut mark clears in every window ----
 
 const asCut = (el) => el.classes.has('is-cut');
-const cutMarked = view => [...view.cardEls.entries()].filter(([, el]) => asCut(el)).map(([id]) => id).sort();
-const labelsOf = view => [...view.cardEls.values()].filter(el => String(el.attrs['aria-labelledby'] ?? '').includes(' ')).length;
+const cutMarked = view => [...view.mapCanvas.cardEls.entries()].filter(([, el]) => asCut(el)).map(([id]) => id).sort();
+const labelsOf = view => [...view.mapCanvas.cardEls.values()].filter(el => String(el.attrs['aria-labelledby'] ?? '').includes(' ')).length;
 /** A second view of the same map, as a popout window would show it, listed by the workspace like any other leaf. */
 async function popoutOf(h) {
   const other = new h.view.constructor({ app: h.app }, h.plugin);
   const stage = make('div'), content = element('div');
   content.contains = node => !!node?.inside;
-  other.path = MAP; other.map = await h.repo.readMap(MAP); other.stageEl = stage; other.contentEl = content;
+  other.path = MAP; other.map = await h.repo.readMap(MAP); other.mapCanvas.stageEl = stage; other.contentEl = content;
   other.focusNode = () => {}; other.openDetails = () => {};
   other.hydrate = async () => { other.notes = new Map(await Promise.all(other.map.nodes.map(async n => [n.id, await h.repo.readNote(n.path)]))); };
-  other.render = () => { other.cardEls.clear(); stage.children = []; other.selection.moveTabStop(other.defaultTabStop(other.map.nodes)); for (const n of other.map.nodes) other.renderNode(n); };
+  other.render = () => { other.mapCanvas.cardEls.clear(); stage.children = []; other.selection.moveTabStop(other.defaultTabStop(other.map.nodes)); for (const n of other.map.nodes) other.renderNode(n); };
   await other.hydrate(); other.render();
   h.app.workspace = { getLeavesOfType: () => [{ view: h.view }, { view: other }] };
   return other;
@@ -276,7 +276,7 @@ test('F-4 a cut made in a popout window is cleared there when another view copie
   assert.deepEqual(cutMarked(pop), [], 'no is-cut left in the popout');
   assert.equal(labelsOf(pop), 0, 'and no "Cut" part in the accessible name');
   assert.deepEqual(cutMarked(h.view), []);
-  assert.deepEqual(pop.cardEls.get(h.ids.branch).attrs['aria-labelledby'].split(' ').length, 1);
+  assert.deepEqual(pop.mapCanvas.cardEls.get(h.ids.branch).attrs['aria-labelledby'].split(' ').length, 1);
 });
 
 test('F-4 a cut shows in every window that shows the map, and goes away everywhere when the paste mismatches', async () => {

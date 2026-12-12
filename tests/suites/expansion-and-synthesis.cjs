@@ -2438,7 +2438,7 @@ integrationTest('topic style chooser: refuses presentation mode, and re-reads th
 });
 integrationTest('topic style chooser (counterexample 16, keyboard): the focus goes back to the topic card after Cancel and after a choice is written', async () => {
   const h = await chooserHarness();
-  let focused = 0; h.view.cardEls = new Map([[h.topic.id, { focus: () => focused++ }]]);
+  let focused = 0; h.view.mapCanvas.cardEls = new Map([[h.topic.id, { focus: () => focused++ }]]);
   const modal = await h.open();
   modal.close(); assert.equal(focused, 1, 'Cancel / Escape');
   await h.choose(modal, 'Textbook'); assert.equal(focused, 2, 'after the write');
@@ -2690,8 +2690,8 @@ test('S5: the card itself shows the unsaved summary preview as plain text, never
   view.plugin = { researchProgress: store, settings: { ...DEFAULT_SETTINGS, language: 'en' } };
   const card = new El('vam-node'); const header = card.createEl('div', { cls: 'vam-node-header' }); const title = card.createEl('h3', { cls: 'vam-card-title', text: 'T' });
   const stored = card.createEl('p', { cls: 'vam-card-summary', text: 'Stored summary' });
-  view.map = { nodes: [{ id: 'n1', path: 'a.md' }] }; view.cardEls = new Map([['n1', card]]); view.notes = new Map([['n1', { summary: 'Stored summary' }]]);
-  let renders = 0; view.render = () => { renders++; }; view.renderPreservingFocus = () => { renders++; };
+  view.map = { nodes: [{ id: 'n1', path: 'a.md' }] }; view.mapCanvas.cardEls = new Map([['n1', card]]); view.notes = new Map([['n1', { summary: 'Stored summary' }]]);
+  let renders = 0; view.render = () => { renders++; }; view.mapCanvas.renderPreservingFocus = () => { renders++; };
   store.begin('a.md', 'x1', 1);
   store.preview('a.md', 'x1', { summary: '**raw** streaming' });
   view.paintCardPreview('a.md');
@@ -2715,7 +2715,7 @@ test('S5: the card itself shows the unsaved summary preview as plain text, never
   assert.equal(header.querySelector('.vam-status-preview'), null, 'the header label goes with the preview');
   // a card without a stored summary (placeholder) gets one only while previewing
   view.notes = new Map([['n1', { summary: 'No conclusion yet' }]]);
-  const bare = new El('vam-node'); bare.createEl('h3', { cls: 'vam-card-title', text: 'T' }); view.cardEls = new Map([['n1', bare]]);
+  const bare = new El('vam-node'); bare.createEl('h3', { cls: 'vam-card-title', text: 'T' }); view.mapCanvas.cardEls = new Map([['n1', bare]]);
   store.preview('a.md', 'x1', { summary: 'Live' }); view.paintCardPreview('a.md');
   assert.equal(bare.querySelector('.vam-card-preview-text').text, 'Live');
   store.end('a.md'); view.paintCardPreview('a.md');
@@ -2731,7 +2731,7 @@ test('S5: the card preview is not a live region and the throttle keeps updates t
   const store = new ResearchProgressStore({ now: () => now, setTimeout: (f, ms) => { timers.push({ f, ms }); return timers.length; }, clearTimeout: () => {} });
   view.plugin = { researchProgress: store, settings: { ...DEFAULT_SETTINGS, language: 'en' } };
   const card = new El('vam-node'); card.createEl('h3', { cls: 'vam-card-title', text: 'T' }); card.createEl('p', { cls: 'vam-card-summary', text: 'S' });
-  view.map = { nodes: [{ id: 'n1', path: 'a.md' }] }; view.cardEls = new Map([['n1', card]]); view.notes = new Map([['n1', { summary: 'S' }]]);
+  view.map = { nodes: [{ id: 'n1', path: 'a.md' }] }; view.mapCanvas.cardEls = new Map([['n1', card]]); view.notes = new Map([['n1', { summary: 'S' }]]);
   let notified = 0; store.subscribe(() => notified++);
   store.begin('a.md', 'x1', 0); notified = 0;
   for (let i = 0; i < 20; i++) { now += 10; store.preview('a.md', 'x1', { summary: 'word '.repeat(i + 1) }); }
@@ -2885,9 +2885,9 @@ test('W2b: the synthesis and merge status bars show stage and seconds in hidden 
   const walk = e => [e, ...e.kids.flatMap(walk)];
   const view = new VisualAgentMapView({ app: {} }, attachTopicRuns({ settings: { ...DEFAULT_SETTINGS, language: 'en' } }));
   const store = new ResearchProgressStore();
-  const spoken = []; view.announcer = { setText: text => spoken.push(text) }; view.announcedStages = new Map();
+  const spoken = []; view.mapCanvas.announcer = { setText: text => spoken.push(text) }; view.announcedStages = new Map();
   view.plugin = { researchProgress: store, settings: { ...DEFAULT_SETTINGS, language: 'en' } };
-  view.path = 'Map.md'; view.map = { nodes: [] }; view.notes = new Map(); view.closed = false; view.stageEl = {};
+  view.path = 'Map.md'; view.map = { nodes: [] }; view.notes = new Map(); view.closed = false; view.mapCanvas.stageEl = {};
   let renders = 0; view.scheduleResearchRender = () => { renders++; };
   const key = view.noteRecord.taskProgressKey('merge'); assert.equal(key, 'vam-task:merge:Map.md'); assert.ok(key.includes(':'), 'cannot collide with a Vault path');
   store.begin(key, 'x', Date.now()); view.onResearchProgress(key);
@@ -2922,10 +2922,10 @@ test('R2 M2: one persistent announcer speaks a stage only when it changes; the s
   const view = new VisualAgentMapView({ app: {} }, attachTopicRuns({ settings: { ...DEFAULT_SETTINGS, language: 'en' } }));
   const store = new ResearchProgressStore();
   view.plugin = { researchProgress: store, settings: { ...DEFAULT_SETTINGS, language: 'en' } };
-  view.map = { nodes: [{ id: 'n1', path: 'a.md' }] }; view.notes = new Map([['n1', { title: 'Topic A', summary: 'S' }]]); view.cardEls = new Map();
+  view.map = { nodes: [{ id: 'n1', path: 'a.md' }] }; view.notes = new Map([['n1', { title: 'Topic A', summary: 'S' }]]); view.mapCanvas.cardEls = new Map();
   const spoken = []; const announcer = { setText: text => spoken.push(text) };
-  view.announcer = announcer; view.announcedStages = new Map();
-  view.closed = false; view.stageEl = {}; view.paintHoverResearch = () => {}; view.scheduleResearchRender = () => {};
+  view.mapCanvas.announcer = announcer; view.announcedStages = new Map();
+  view.closed = false; view.mapCanvas.stageEl = {}; view.paintHoverResearch = () => {}; view.scheduleResearchRender = () => {};
   store.begin('a.md', 'x', 1);
   view.onResearchProgress('a.md'); view.onResearchProgress('a.md');
   assert.deepEqual(spoken, ['Topic A: Waiting for the model'], 'repeated notifications of the same stage speak once');
@@ -2937,10 +2937,10 @@ test('R2 M2: one persistent announcer speaks a stage only when it changes; the s
   store.markSlow('a.md', 'x', true, () => {}); view.onResearchProgress('a.md');
   assert.equal(spoken.at(-1), 'Topic A: Responding slowly, still waiting');
   store.end('a.md'); view.onResearchProgress('a.md');
-  assert.equal(view.announcedStages.size, 0); assert.equal(view.announcer, announcer, 'the same node is kept');
+  assert.equal(view.announcedStages.size, 0); assert.equal(view.mapCanvas.announcer, announcer, 'the same node is kept');
   // The node lives outside contentEl, which render() empties, and the card chip is not a live region.
   const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', '..', 'experiences/visual-map/view.ts'), 'utf8');
-  assert.match(source, /this\.announcer =\s*\(this\.containerEl as HTMLElement \| undefined\)\?\.createDiv/);
+  assert.match(source, /this\.mapCanvas\.announcer =\s*\(this\.containerEl as HTMLElement \| undefined\)\?\.createDiv/);
   const chip = source.slice(source.indexOf('const stageEl = chip.createSpan'), source.indexOf('const elapsedEl'));
   assert.doesNotMatch(chip, /aria-live|"role"/);
 });
@@ -2958,9 +2958,9 @@ test('R2 M3: a stage or query change in a running research patches the card chip
     const store = new ResearchProgressStore();
     view.plugin = { researchProgress: store, settings: { ...DEFAULT_SETTINGS, language: 'en' }, modelLabel: m => m };
     view.map = { nodes: [{ id: 'n1', path: 'a.md' }] }; view.notes = new Map([['n1', { title: 'Topic A', summary: 'S' }]]);
-    view.announcer = { setText() {} }; view.announcedStages = new Map(); view.closed = false; view.stageEl = {};
+    view.mapCanvas.announcer = { setText() {} }; view.announcedStages = new Map(); view.closed = false; view.mapCanvas.stageEl = {};
     view.paintHoverResearch = () => {}; view.paintCardPreview = () => {}; view.cardContext.topicKindOf = () => 'topic';
-    const card = new El('vam-card'); view.cardEls = new Map(drawn ? [['n1', card]] : []);
+    const card = new El('vam-card'); view.mapCanvas.cardEls = new Map(drawn ? [['n1', card]] : []);
     const log = { renders: 0, edges: 0, settles: 0, fits: 0 }; let growTo = null;
     view.scheduleResearchRender = () => { log.renders++; };
     view.drawEdges = () => { log.edges++; }; view.settleCardHeights = () => { log.settles++; };

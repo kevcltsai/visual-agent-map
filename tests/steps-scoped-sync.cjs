@@ -64,10 +64,8 @@ function harness() {
     async open(mapPath) {
       const view = new VisualAgentMapView({ app: {} }, plugin);
       Object.assign(view, { app, path: mapPath, map: await repo.readMap(mapPath), closed: false, dragging: false });
-      Object.assign(view, {
-        render() {}, typingInField: () => false, refreshCard() {}, drawEdges() {}, restoreCrossProxies() {}, focusArgumentRootOnce() {},
-        updateHistoryButtons() {}, hydrateFailedReportTargets: async () => {}
-      });
+      Object.assign(view, { render() {}, refreshCard() {}, drawEdges() {}, restoreCrossProxies() {}, focusArgumentRootOnce() {}, updateHistoryButtons() {}, hydrateFailedReportTargets: async () => {} });
+  Object.assign(view.mapCanvas ??= {}, { typingInField: () => false });
       await view.hydrate();
       views.push(view);
       return view;

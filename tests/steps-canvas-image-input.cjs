@@ -61,16 +61,16 @@ async function harness({ integration = false, attachmentSetting = MEDIA } = {}) 
     mutate: work => (pending = Promise.resolve().then(work))
   });
   const view = new VisualAgentMapView({ app }, plugin);
-  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.stageEl = element('div');
+  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.mapCanvas.stageEl = element('div');
   view.contentEl.contains = node => !!node?.inside;
-  view.viewportEl = element('div');
-  view.viewportEl.getBoundingClientRect = () => ({ left: 10, top: 5, right: 810, bottom: 605, width: 800, height: 600 });
-  view.viewportEl.clientWidth = 800; view.viewportEl.clientHeight = 600;
+  view.mapCanvas.viewportEl = element('div');
+  view.mapCanvas.viewportEl.getBoundingClientRect = () => ({ left: 10, top: 5, right: 810, bottom: 605, width: 800, height: 600 });
+  view.mapCanvas.viewportEl.clientWidth = 800; view.mapCanvas.viewportEl.clientHeight = 600;
   if (integration) view.selection.toggleMultiSelect();
   view.focusNode = () => {}; view.openDetails = () => {};
   view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.hydrate();
-  view.render = () => { view.stageEl.children = []; view.stageEl.child('div', 'vam-node'); view.renderCanvasItems(); };
+  view.render = () => { view.mapCanvas.stageEl.children = []; view.mapCanvas.stageEl.child('div', 'vam-node'); view.renderCanvasItems(); };
   const settle = async () => { await pending; await dom.tick(); await pending; await dom.tick(); };
   const fileText = () => contents.get(MAP);
   const onDisk = async () => { const items = (await repo.readMap(MAP)).canvasItems; return items === undefined ? undefined : plain(items); };
@@ -210,7 +210,7 @@ test('a drop lands at the pointer in map units and keeps the picture ratio; undo
   assert.ok(Math.abs(item.w / item.h - 2) < 0.01, 'ratio of the picture');
   assert.ok(item.w <= 320 && item.w >= 24);
   assert.equal(h.view.history.past.length, entries + 1, 'one undo step');
-  assert.equal(find(h.view.stageEl, i => i.hasClass('vam-canvas-image')) !== undefined, true, 'drawn');
+  assert.equal(find(h.view.mapCanvas.stageEl, i => i.hasClass('vam-canvas-image')) !== undefined, true, 'drawn');
   await h.view.history.undoEntry.undo();
   assert.equal(await h.onDisk(), undefined, 'the item is gone and no empty field is written');
   assert.equal(h.counts.trashFile, 0, 'undo never trashes the file');
@@ -232,7 +232,7 @@ test('D11: topic selection mode registers only the right-click (greyed image men
     const h = await harness(options);
     h.view.setupCanvasImageInput();
     // V3.3 G04-y: the image's own menu (greyed rows) is the one entry still bound; drop, drag and paste stay unregistered.
-    assert.deepEqual(Object.keys(h.view.viewportEl.listeners), ['contextmenu'], name);
+    assert.deepEqual(Object.keys(h.view.mapCanvas.viewportEl.listeners), ['contextmenu'], name);
     const event = dropEvent([file(png())]);
     h.view.onCanvasDrop(event);
     await h.settle();
@@ -244,7 +244,7 @@ test('D11: topic selection mode registers only the right-click (greyed image men
   }
   const h = await harness();
   h.view.setupCanvasImageInput();
-  for (const name of ['dragover', 'drop', 'contextmenu']) assert.ok(h.view.viewportEl.listeners[name]?.length, name);
+  for (const name of ['dragover', 'drop', 'contextmenu']) assert.ok(h.view.mapCanvas.viewportEl.listeners[name]?.length, name);
 });
 
 test('context menu on the empty canvas offers Insert image; on a card it does not', async () => {

@@ -381,14 +381,14 @@ async function harness({ book, stages = {}, issue, phase, keys = ['root', 'a', '
   });
   support.attachTopicRuns(plugin);
   const view = new VisualAgentMapView({ app }, plugin);
-  view.path = MAP; view.map = await repo.readMap(MAP); view.stageEl = dom.element('div'); view.contentEl = dom.element('div');
+  view.path = MAP; view.map = await repo.readMap(MAP); view.mapCanvas.stageEl = dom.element('div'); view.contentEl = dom.element('div');
   view.focusNode = () => {}; view.openDetails = () => {}; view.labelCard = () => {};
   view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.hydrate();
   for (const [key, stage] of Object.entries(stages)) Object.assign(view.notes.get(ids[key]), { pipelineStage: stage, bookRole: key === 'root' ? 'intro' : 'body', ...(stage === 'needs-review' ? { pipelineIssue: issue } : {}) });
   view.render = () => { view.rendered = (view.rendered ?? 0) + 1; };
   view.selection.moveTabStop(view.defaultTabStop(view.map.nodes));
-  const paint = () => { view.stageEl = dom.element('div'); view.cardEls.clear(); for (const n of view.map.nodes) view.renderNode(n); return view.stageEl; };
+  const paint = () => { view.mapCanvas.stageEl = dom.element('div'); view.mapCanvas.cardEls.clear(); for (const n of view.map.nodes) view.renderNode(n); return view.mapCanvas.stageEl; };
   return { view, ids, paint, entries, notices, plugin, ctl };
 }
 /** The toolbar entry opens the start card; pressing its Start button runs the entry. */
@@ -405,8 +405,8 @@ test('view: a map without bookPipeline draws no new element on any card, even wh
   const h = await harness({ book: false, stages: { a: 'checked', b: 'needs-review' }, issue: 'write failed: failed' });
   const classes = cardClasses(h.paint());
   for (const name of classes) assert.ok(!/book/.test(name), name);
-  assert.equal(dom.findAll(h.view.stageEl, i => (i.text ?? '').includes('實際講了')).length, 0);
-  assert.equal(dom.find(h.view.stageEl, i => i.cls.includes('vam-card-book-issue')), undefined);
+  assert.equal(dom.findAll(h.view.mapCanvas.stageEl, i => (i.text ?? '').includes('實際講了')).length, 0);
+  assert.equal(dom.find(h.view.mapCanvas.stageEl, i => i.cls.includes('vam-card-book-issue')), undefined);
   const toolbar = dom.element('div');
   h.view.renderBookPipelineBar(toolbar);
   assert.equal(toolbar.children.length, 0);
@@ -2530,7 +2530,7 @@ test('T5 pages and rerun menu rows: Enter closes the whole menu first, then the 
 test('T5 bar focus survives the repaint: paint drops the card focus target when a book bar just took the keyboard', async () => {
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
   assert.match(src, /const bookBarHasFocus = this\.applyBookBarFocus\(\);/);
-  assert.match(src, /if \(bookBarHasFocus\) this\.focusNodeId = null;\s*\n\s*if \(this\.focusNodeId\) \{/, 'the card focus restore runs after, and skips when the bar has the keyboard');
+  assert.match(src, /if \(bookBarHasFocus\) this\.mapCanvas\.focusNodeId = null;\s*\n\s*if \(this\.mapCanvas\.focusNodeId\) \{/, 'the card focus restore runs after, and skips when the bar has the keyboard');
   const h = await harness({ book: true, phase: 'done', stages: {} });
   const go = { focused: 0, focus() { this.focused++; } };
   h.view.contentEl.querySelector = () => go;

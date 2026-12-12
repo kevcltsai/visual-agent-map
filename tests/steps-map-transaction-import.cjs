@@ -40,7 +40,7 @@ async function harness() {
     mutate: async work => { await work(); }, confirmAiUsage: async (model, run) => { await run(); return true; }
   });
   const view = new VisualAgentMapView({ app }, plugin);
-  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.stageEl = element('div');
+  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.mapCanvas.stageEl = element('div');
   view.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {};
   view.outlineImportTarget = () => ({ map: 'editable' });
   view.startShallowResearch = async (parent, children) => { researched.push({ parent: parent.id, children: children.map(child => child.id) }); };

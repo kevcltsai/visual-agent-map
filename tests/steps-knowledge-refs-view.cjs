@@ -42,16 +42,16 @@ async function harness({ aim = false } = {}) {
     mutate: async work => { await work(); await view.hydrate(); }
   });
   const view = new VisualAgentMapView({ app }, plugin);
-  view.path = HOST; view.map = await repo.readMap(HOST); view.stageEl = element('div'); view.contentEl = element('div');
+  view.path = HOST; view.map = await repo.readMap(HOST); view.mapCanvas.stageEl = element('div'); view.contentEl = element('div');
   view.focusNode = () => {}; view.openDetails = () => {};
   view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   view.render = () => { view.paintKnowledgeRefs(); };
   await view.hydrate(); view.render();
-  const viewOf = async (path, nodeKey) => { const v = new VisualAgentMapView({ app }, plugin); v.path = path; v.map = await repo.readMap(path); v.stageEl = element('div'); v.contentEl = element('div'); return v; };
+  const viewOf = async (path, nodeKey) => { const v = new VisualAgentMapView({ app }, plugin); v.path = path; v.map = await repo.readMap(path); v.mapCanvas.stageEl = element('div'); v.contentEl = element('div'); return v; };
   const settle = async () => { for (let i = 0; i < 8; i++) await new Promise(r => setTimeout(r, 0)); };
   return { viewOf, repo, app, contents, files, view, plugin, notices, menus, ids: { root: root.id, kid: kid.id, original: original.id }, settle, saved: () => repo.readMap(HOST), otherCard: original };
 }
-const refEls = h => h.view.stageEl.querySelectorAll('.vam-knowledge-ref');
+const refEls = h => h.view.mapCanvas.stageEl.querySelectorAll('.vam-knowledge-ref');
 const cardMenu = (h, nodeId) => { const node = h.view.map.nodes.find(n => n.id === nodeId); h.view.addCardMenuActions(new (h.view.newMenu().constructor)(), node); return h.menus.at(-1).items.map(i => i.title); };
 
 test('the reference card is drawn as a read-only card with the source map title, from the vault now', async () => {
@@ -175,7 +175,7 @@ function pointerRig(h) {
   viewport.setPointerCapture = () => { captor = viewport; };
   viewport.getBoundingClientRect = () => ({ left: 0, top: 0, right: 800, bottom: 600 });
   viewport.stageAncestor = true;
-  h.view.viewportEl = viewport;
+  h.view.mapCanvas.viewportEl = viewport;
   h.view.transform = () => {}; h.view.saveViewport = () => {}; h.view.markCanvasHintSeen = () => {};
   h.view.setupPan();
   const el = refEls(h)[0];
@@ -280,9 +280,9 @@ const connectorHarness = async ({ parent = true } = {}) => {
   const h = await harness();
   await h.settle();
   const host = { children: [], replaceChildren() { this.children = []; }, appendChild(child) { this.children.push(child); } };
-  h.view.edgesEl = host; h.view.relationsLayerEl = { children: [], replaceChildren() {}, appendChild() {} };
+  h.view.mapCanvas.edgesEl = host; h.view.relationsLayerEl = { children: [], replaceChildren() {}, appendChild() {} };
   const box = (el, left, top, w, hh) => Object.assign(el, { offsetLeft: left, offsetTop: top, offsetWidth: w, offsetHeight: hh });
-  for (const n of h.view.map.nodes) h.view.cardEls.set(n.id, box({}, n.x, n.y, 200, 60));
+  for (const n of h.view.map.nodes) h.view.mapCanvas.cardEls.set(n.id, box({}, n.x, n.y, 200, 60));
   if (!parent) h.view.map.knowledgeRefs[0].parentId = 'gone';
   h.view.paintKnowledgeRefs();
   const ref = h.view.refCardEls.get('ref-a');

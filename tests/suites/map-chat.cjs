@@ -10482,7 +10482,7 @@ integrationTest('map chat: DX-fix2 - note-write, collapsed and living-commit ent
   const h = await harness(); await h.view.hydrate();
   const path = h.view.map.nodes.find(n => n.id === h.ids.a).path, history = h.view.history;
   const read = () => h.repo.readNote(path), raw = () => h.app.vault.read(h.app.vault.getAbstractFileByPath(path));
-  const write = async (field, value, label) => { const before = await read(); await h.repo.updateNote(path, { [field]: value }); h.view.recordNoteWrite(path, before, await read(), [field], label); };
+  const write = async (field, value, label) => { const before = await read(); await h.repo.updateNote(path, { [field]: value }); h.view.recordNoteWrite(path, before, await read(), label); };
   const first = await read();
   await write('summary', 'Scoped summary', 'note write');
   const noteEntry = history.undo();

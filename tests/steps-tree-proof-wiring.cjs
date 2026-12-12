@@ -157,7 +157,7 @@ test('whole-run undo: body and aligned-to come back; the user\'s edit before and
   h.reply = async (request, signal) => {
     if (titles(request).includes('Visits')) {
       await h.repo.updateNote(h.staff.path, { detail: 'Staff is 6.' });
-      h.view.recordNoteWrite(h.staff.path, { detail: 'Staff is 5.' }, { detail: 'Staff is 6.' }, ['detail'], 'user edit during');
+      h.view.recordNoteWrite(h.staff.path, { detail: 'Staff is 5.' }, { detail: 'Staff is 6.' }, 'user edit during');
     }
     return reply(request, signal);
   };

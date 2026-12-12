@@ -168,8 +168,8 @@ test('E3 preview relations (counter-example): planned relations are dashed lines
   assert.equal(ghostLayer(h), undefined, 'cancel takes the lines too');
   assert.equal(lines().length, 0);
   // A preview of only relations between cards on the canvas still draws them (no planned card needed).
-  h.view.chatPreview = { token: h.view.chatPlanToken, anchors: [], relations: [{ fromId: h.ids.a, toId: h.ids.b }] };
-  h.view.paintPlanGhosts();
+  h.view.planPreview.current = { token: h.view.chatPlanToken, anchors: [], relations: [{ fromId: h.ids.a, toId: h.ids.b }] };
+  h.view.planPreview.paintGhosts();
   assert.equal(lines().length, 1, 'a relations-only preview draws its line');
   assert.equal(ghosts(h).length, 0);
 });
@@ -210,7 +210,7 @@ test('E3 leaks (counter-example): while the preview is drawn, map.nodes, the sav
   assert.equal(h.view.history.undoEntry, undefined, 'history');
   let replyEntries = 0; const push = h.view.pushChatReplyEntry.bind(h.view);
   h.view.pushChatReplyEntry = (...args) => { replyEntries++; return push(...args); };
-  h.view.paintPlanGhosts();
+  h.view.planPreview.paintGhosts();
   assert.equal(replyEntries, 0, 'pushChatReplyEntry');
   // Search matches only map cards.
   h.view.mapSearch = { query: 'GhostA1', currentId: null };
@@ -231,7 +231,7 @@ test('E3 leaks (counter-example): while the preview is drawn, map.nodes, the sav
 
 test('E3 cleanup (counter-example): Cancel, Apply, the next message, a map switch and closing the view each leave no preview DOM and no preview state', async () => {
   let o = await planned(); o.card.cancel();
-  assert.equal(ghostLayer(o.h), undefined, 'cancelled'); assert.equal(o.h.view.chatPreview, null);
+  assert.equal(ghostLayer(o.h), undefined, 'cancelled'); assert.equal(o.h.view.planPreview.current, null);
   o = await planned(); o.card.apply(); await until(() => o.h.chat.calls.filter(c => c[0] === 'settle').length >= 2);
   assert.equal(ghostLayer(o.h), undefined, 'applied');
   o = await planned(); o.h.control.reply = async () => ({ reply: 'No change', actions: [], rejected: [] });
@@ -240,19 +240,19 @@ test('E3 cleanup (counter-example): Cancel, Apply, the next message, a map switc
   o = await planned();
   o.h.view.map = { ...o.h.view.map, id: 'map-b' }; o.h.view.placeChatPanel = () => {}; o.h.view.syncChatNarrow = () => {};
   o.h.view.mountMapChat(dom.element('div'), dom.element('div'));
-  assert.equal(ghostLayer(o.h), undefined, 'map switched'); assert.equal(o.h.view.chatPreview, null);
+  assert.equal(ghostLayer(o.h), undefined, 'map switched'); assert.equal(o.h.view.planPreview.current, null);
   o = await planned(); o.h.view.abortMapChat();
   assert.equal(ghostLayer(o.h), undefined, 'view closing (onClose aborts the chat)');
   // A full repaint after the plan is gone draws nothing again.
-  o.h.view.paintPlanGhosts(); assert.equal(ghostLayer(o.h), undefined);
+  o.h.view.planPreview.paintGhosts(); assert.equal(ghostLayer(o.h), undefined);
 });
 
 test('E3 #14 (counter-example): a plan with cards but no anchors keeps the anchors-only shape legal and draws no dots; clearing takes dots and cards together', async () => {
   const { h, card } = await planned();
-  assert.deepEqual(plain(h.view.chatPreview.anchors), []); assert.equal(h.view.chatPreview.cards.length, 18);
+  assert.deepEqual(plain(h.view.planPreview.current.anchors), []); assert.equal(h.view.planPreview.current.cards.length, 18);
   assert.equal(dom.findAll(h.view.stageEl, i => i.hasClass('is-preview')).length, 0, 'no dashed dots');
-  h.view.chatPreview = { token: h.view.chatPlanToken, anchors: [] };
-  h.view.paintPlanGhosts();
+  h.view.planPreview.current = { token: h.view.chatPlanToken, anchors: [] };
+  h.view.planPreview.paintGhosts();
   assert.equal(ghostLayer(h), undefined, 'an anchors-only preview draws no cards');
   void card;
 });
@@ -312,7 +312,7 @@ test('E3 small actions (counter-example): a reply that needs no confirming is wr
   assert.equal(h.chat.plans.length, 0, 'no plan card');
   assert.equal(ghostLayer(h), undefined, 'no preview');
   await until(async () => (await h.saved()).nodes.length === 4);
-  assert.equal(h.view.chatPreview, null);
+  assert.equal(h.view.planPreview.current, null);
 });
 
 test('E4a question only: the same one card the user did not ask for waits as a plan labelled "You did not ask for changes", drawn dashed; Map.md untouched until Apply', async () => {
@@ -342,7 +342,7 @@ test('E3-x layout (counter-example): two parents previewed at once at 25% zoom: 
   h.repo.saveMap = (...args) => { writes++; return realSave(...args); };
   const file = await h.file();
   const before = JSON.stringify(map.nodes);
-  h.view.paintPlanGhosts();
+  h.view.planPreview.paintGhosts();
   const px = v => Number(String(v).replace('px', ''));
   const rect = el => {
     const l = px(el.style.left), t = px(el.style.top);

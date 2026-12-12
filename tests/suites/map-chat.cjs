@@ -3318,13 +3318,13 @@ integrationTest('B16 map: open_map in its own turn with no other work switches t
 integrationTest('B16 map: open_map while other AI work runs on this map opens it in a new tab after the write queue; the chat stays here', async () => {
   const h = await harness(); await h.view.hydrate(); const chat = h.open();
   const coffee = await h.repo.createMap('Coffee industry');
-  h.view.startingExpand.add(h.ids.a);
+  h.view.cardRuns.startingExpand.add(h.ids.a);
   // Like the real one: the new tab opens its map through mutate, so a call made inside a write would never finish.
   const newTabs = []; h.plugin.openMapInNewTab = async path => { newTabs.push([path, h.control.depth]); await h.plugin.mutate(async () => {}); return {}; };
   h.control.reply = async () => ({ reply: 'Opening it.', actions: [{ kind: 'open_map', title: 'coffee' }], rejected: [] });
   h.type('go to coffee'); await h.view.sendMapChat();
   eq(newTabs, [[coffee, 0]], 'one new tab, outside the write queue'); assert.equal(h.view.path, MAP, 'this tab keeps its map');
-  assert.equal(h.view.startingExpand.has(h.ids.a), true, 'the running work is not dropped');
+  assert.equal(h.view.cardRuns.startingExpand.has(h.ids.a), true, 'the running work is not dropped');
   assert.equal(chat.transcript().at(-1).text, 'Opening it.');
   const line = chat.transcript().at(-1).lines[0];
   assert.equal(line.status, 'done'); assert.match(line.text, /This map still has AI running; opened “Coffee industry” in a new tab/);

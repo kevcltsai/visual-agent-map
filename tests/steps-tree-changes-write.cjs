@@ -231,9 +231,9 @@ test('view: writeAlignedTo skips locked, busy and AI cards and an unchanged valu
   assert.equal(await h.view.writeAlignedTo(h.root.id, list), 'written');
   assert.equal(await h.view.writeAlignedTo(h.root.id, list), 'same');
   assert.equal(h.view.notes.get(h.root.id).alignedTo[0], list[0]);
-  h.view.startingTasks.set(h.kids[0].path, new AbortController());
+  h.view.cardRuns.startingTasks.set(h.kids[0].path, new AbortController());
   assert.equal(await h.view.writeAlignedTo(h.kids[0].id, list), 'skipped');
-  h.view.startingTasks.delete(h.kids[0].path);
+  h.view.cardRuns.startingTasks.delete(h.kids[0].path);
   await h.repo.writeAiLocked(h.kids[1].path, true);
   await sync(h);
   assert.equal(await h.view.writeAlignedTo(h.kids[1].id, list), 'skipped');

@@ -337,10 +337,10 @@ integrationTest('selection synthesis: view close aborts a dialog run that is sti
   const modal = await h.openSelection();
   h.knobs.readGate = deferred();
   visibleBar(modal, 'Get synthesis suggestions first').click();
-  await until(() => h.view.startingTasks.size === 1);
-  const controller = [...h.view.startingTasks.values()][0];
+  await until(() => h.view.cardRuns.startingTasks.size === 1);
+  const controller = [...h.view.cardRuns.startingTasks.values()][0];
   await h.view.onClose();
-  assert.equal(controller.signal.aborted, true); assert.equal(h.view.startingTasks.size, 0);
+  assert.equal(controller.signal.aborted, true); assert.equal(h.view.cardRuns.startingTasks.size, 0);
   h.knobs.readGate.resolve(); h.knobs.readGate = null; await tick(); await tick();
   assert.equal(h.calls.length, 0);
 });
@@ -463,7 +463,7 @@ integrationTest('multi-select synthesis: Stop on the bar writes nothing and show
   h.view.plugin.topicRuns.syntheses(h.view).selection.controller.abort(); await until(() => h.calls[0].signal.aborted); await tick(); await tick();
   assert.equal(h.view.plugin.topicRuns.syntheses(h.view).selection.state, 'cancelled', 'a stopped request shows the cancelled bar with Try again / Discard');
   assert.equal((await h.repo.readMap(h.mapPath)).nodes.length, notesBefore);
-  assert.equal(actionNotices(h).length, 0); assert.equal(h.view.startingTasks.size, 0);
+  assert.equal(actionNotices(h).length, 0); assert.equal(h.view.cardRuns.startingTasks.size, 0);
   gate.resolve();
   h.view.discardSelectionSynthesis();
   // The draft arriving while the dialog is hidden waits on the selection bar and its Notice, never in the dialog.
@@ -495,11 +495,11 @@ integrationTest('multi-select synthesis: Stop before the provider accepts sends 
   const modal = await h.openSelection();
   h.knobs.readGate = deferred();
   visibleBar(modal, 'Get synthesis suggestions first').click();
-  await until(() => h.view.startingTasks.has(h.view.selectionTaskKey()));
+  await until(() => h.view.cardRuns.startingTasks.has(h.view.selectionTaskKey()));
   assert.equal(modal.closeCount, 1);
-  h.view.startingTasks.get(h.view.selectionTaskKey()).abort();
+  h.view.cardRuns.startingTasks.get(h.view.selectionTaskKey()).abort();
   h.knobs.readGate.resolve(); h.knobs.readGate = null;
-  await until(() => !h.view.startingTasks.has(h.view.selectionTaskKey())); await tick(); await tick();
+  await until(() => !h.view.cardRuns.startingTasks.has(h.view.selectionTaskKey())); await tick(); await tick();
   assert.equal(h.calls.length, 0, 'no provider request was sent'); assert.equal(actionNotices(h).length, 0);
   h.view.discardSelectionSynthesis();
   const second = await h.openSelection();

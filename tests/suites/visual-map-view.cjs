@@ -5254,7 +5254,7 @@ integrationTest('1-ii card: the block is hidden in multi-select, when AI-locked,
   assert.equal(tsCard({ notes: { fact: { aiLocked: true } } }).block, undefined, 'AI-locked');
   assert.equal(tsCard({ setup: view => { view.plugin.topicRuns.isBusy = path => path === 'fact.md'; } }).block, undefined, 'a run on the card');
   assert.equal(tsCard({ setup: view => { view.plugin.topicRuns.isBusy = path => path === 'fact.md'; }, id: 'hyp' }).block !== undefined, true, 'a run on another card does not hide it');
-  assert.equal(tsCard({ setup: view => { view.startingTasks.set('fact.md', new AbortController()); } }).block, undefined, 'a run starting on the card');
+  assert.equal(tsCard({ setup: view => { view.cardRuns.startingTasks.set('fact.md', new AbortController()); } }).block, undefined, 'a run starting on the card');
   assert.equal(tsCard({ setup: view => { view.researchAllRuns.isRunning = () => true; } }).block, undefined, 'Research All');
   assert.equal(tsCard({ setup: view => { view.presentation = {}; } }).block, undefined, 'a presentation');
 });

@@ -851,14 +851,14 @@ integrationTest('background registration: replacing and leaving the map release 
   next.begin(b, 'expand');
   assert.equal(a.signal.aborted, true);
   old.end();
-  assert.equal(h.view.startingTasks.get(node.path), b);
-  assert.equal(h.view.startingExpand.has(node.path), true);
+  assert.equal(h.view.cardRuns.startingTasks.get(node.path), b);
+  assert.equal(h.view.cardRuns.startingExpand.has(node.path), true);
   h.view.dropMapBackground();
   assert.equal(b.signal.aborted, true);
   next.begin(late, 'research');
   assert.equal(late.signal.aborted, true);
-  assert.equal(h.view.startingTasks.size, 0);
-  assert.equal(h.view.startingExpand.size, 0);
+  assert.equal(h.view.cardRuns.startingTasks.size, 0);
+  assert.equal(h.view.cardRuns.startingExpand.size, 0);
 });
 
 integrationTest('background progress: an old observer cannot claim or remove a replacement progress entry', async () => {
@@ -983,7 +983,7 @@ integrationTest('tree proposals: staleness and each lock are checked again at Ap
     'AI lock': [h => { h.view.notes.get(h.ids.c).aiLocked = true; }, /locked/],
     'AI lock on the new parent': [h => { h.view.notes.get(h.ids.b).aiLocked = true; }, /locked/],
     'book structure lock': [h => { h.view.bookLock = () => ({ ai: true, structure: true }); }, /book is being written/],
-    'a card that is running': [h => { h.view.mergeBusy = () => true; }, /being worked on/]
+    'a card that is running': [h => { h.view.cardRuns.holds = (_card, question) => question === 'merge'; }, /being worked on/]
   };
   for (const kind of ['move', 'split', 'add']) for (const [name, [change, message]] of Object.entries(cases)) {
     const h = await treeHarness([kind]);

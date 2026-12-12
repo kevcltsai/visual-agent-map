@@ -949,9 +949,9 @@ integrationTest('topic chat busy topic: submit is refused with a Notice and noth
   const h = await harness(); const calls = stubResearch(h);
   h.plugin.quickExpandPending.add(h.node('a').path);
   assert.equal(await h.host('a').submit('research', 'x'), false);
-  h.plugin.quickExpandPending.clear(); h.view.startingTasks.set(h.node('a').path, new AbortController());
+  h.plugin.quickExpandPending.clear(); h.view.cardRuns.startingTasks.set(h.node('a').path, new AbortController());
   assert.equal(await h.host('a').submit('research', 'x'), false);
-  h.view.startingTasks.clear(); h.view.plugin.topicRuns.syntheses(h.view).topics.set(h.node('a').path, { state: 'running' });
+  h.view.cardRuns.startingTasks.clear(); h.view.plugin.topicRuns.syntheses(h.view).topics.set(h.node('a').path, { state: 'running' });
   assert.equal(await h.host('a').submit('research', 'x'), false);
   assert.equal(calls.length, 0); assert.equal(h.control.usageAsks, 0); assert.equal(h.notices.at(-1), t('ui.ai_running_ai'));
 });
@@ -1306,7 +1306,7 @@ integrationTest('topic chat ask: a declined usage question sends nothing; stop s
   h.control.decline = false; const gate = deferred(); let signal;
   mockChat(h, async (_r, s) => { signal = s; await gate.promise; if (s.aborted) throw new Error('aborted'); return answer([{ kind: 'rename_topic', nodeId: h.ids.a, title: 'Late' }]); });
   await h.host('a').submit('ask', 'slow'); await waitFor(() => signal);
-  h.view.startingTasks.get(h.node('a').path).abort(); gate.resolve(); await finished(h);
+  h.view.cardRuns.startingTasks.get(h.node('a').path).abort(); gate.resolve(); await finished(h);
   assert.equal(h.entry('a').session.turns.at(-1).text, t('ui.topic_chat_stopped'));
   assert.equal((await h.repo.readNote(h.node('a').path)).title, 'Body');
 });
@@ -1316,7 +1316,7 @@ integrationTest('topic chat synthesize: aborting while the unresearched subtopic
   h.view.startSynthesis = async () => { synthesized++; };
   await h.host('root').submit('synthesize', 'all');
   await waitFor(() => calls.length === 1);
-  h.view.startingTasks.get(h.node('root').path).abort();
+  h.view.cardRuns.startingTasks.get(h.node('root').path).abort();
   calls[0].done({ summary: 'S', detail: 'D' }); calls[0].gate.resolve();
   await finished(h).catch(() => {}); await waitFor(() => !h.entry('root').session.running);
   assert.equal(synthesized, 0, 'no integration after the stop');

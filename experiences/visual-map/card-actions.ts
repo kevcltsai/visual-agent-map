@@ -96,7 +96,7 @@ export interface CardActionHost {
   research(node: MapNode, opener?: HTMLElement): void;
   /** The Style popover (style-popover.ts) under the card's toolbar Style button (`opener`). */
   openStyle(node: MapNode, opener?: HTMLElement): void;
-  /** Stops every AI run on the card (stopAiOn), as its header Stop does. */
+  /** Stops every AI run on the card (CardRuns.stop), as its header Stop does. */
   stopAi(node: MapNode): void;
   rename(node: MapNode): void;
   openNote(node: MapNode, newTab: boolean): void;

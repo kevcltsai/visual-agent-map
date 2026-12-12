@@ -565,7 +565,7 @@ integrationTest('map topic sources retain every selected summary and working fin
   await repo.updateNote(first.path, { summary: 'Use more onion', newFindings: '### 暫存結論\n\nOnion adds sweetness.' });
   await repo.updateNote(second.path, { summary: 'Toast the buns' });
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian }); const view = new VisualAgentMapView({ app }, { repo });
-  const group = await view.topicReferenceGroup([first, second]);
+  const group = await view.cardContext.topicReferenceGroup([first, second]);
   assert.deepEqual(group.documents.map(document => document.path), [first.path, second.path]);
   assert.match(group.documents[0].content, /Use more onion/);
   assert.match(group.documents[0].content, /Onion adds sweetness/);
@@ -577,7 +577,7 @@ test('source identity (topic sources): a research, integration or merge citing a
   await repo.updateNote(first.path, { summary: 'Use more onion', detail: 'Caramelize slowly.' });
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian }); const view = new VisualAgentMapView({ app }, { repo });
   const refs = load('ai/reference-materials.ts', { obsidian });
-  const group = await view.topicReferenceGroup([first]);
+  const group = await view.cardContext.topicReferenceGroup([first]);
   const file = contents.get(first.path);
   assert.equal(refs.sourceNodeId(file), first.id);
   const name = first.path.split('/').pop().replace(/\.md$/, '');
@@ -1313,9 +1313,9 @@ integrationTest('AI merge: the Notice has no working Undo once another step came
 integrationTest('AI merge: the model sees the sources but no Thinking Origin, with the merge task and local synthesize settings', async () => {
   const h = await aiMergeHarness({ origin: 'SECRET-ORIGIN-TEXT' });
   // Integration still sends the Origin (the option defaults on).
-  const group = await h.view.topicReferenceGroup(h.sources, 'strong');
+  const group = await h.view.cardContext.topicReferenceGroup(h.sources, 'strong');
   assert.match(JSON.stringify(group.documents), /SECRET-ORIGIN-TEXT/);
-  assert.deepEqual(await h.view.topicReferenceGroup(h.sources, 'strong', { origin: true }), group);
+  assert.deepEqual(await h.view.cardContext.topicReferenceGroup(h.sources, 'strong', { origin: true }), group);
   const { task } = await h.begin(); await h.untilSettled(task);
   const { context } = h.asks[0]; assert.equal(h.asks.length, 1);
   const text = JSON.stringify(context.referenceGroups);

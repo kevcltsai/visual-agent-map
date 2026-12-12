@@ -53,6 +53,18 @@ import {
 import type { App } from "obsidian";
 import type VisualAgentMapPlugin from "../../main";
 
+/** A card of a map as a review lists it: its title (else the file path), summary and status. */
+export function describeCard(
+  map: MapDocument | null,
+  notes: ReadonlyMap<string, Note>,
+  id: string
+): { title: string; summary: string; status: string } | undefined {
+  const node = map?.nodes.find(item => item.id === id);
+  if (!node) return undefined;
+  const note = notes.get(id);
+  return { title: note?.title ?? node.path, summary: note?.summary ?? "", status: note?.status ?? "idea" };
+}
+
 /** What the card task context needs from the map view. */
 export interface CardTaskHost {
   app(): App;

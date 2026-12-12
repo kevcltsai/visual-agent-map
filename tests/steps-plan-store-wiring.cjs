@@ -260,7 +260,7 @@ test('D1: two plan blocks in the card or its root: 0 AI calls, no note changed, 
 test('D1: a single card with nothing stored sends the request it sent before the feature', async () => {
   const run = async off => {
     const h = await harness({ plan: goodPlan, ask: reportFig1 });
-    if (off) h.view.storedBriefOf = async () => undefined;
+    if (off) h.view.topicIntegration.storedBriefOf = async () => undefined;
     h.select([h.kids[0].id]);
     await startRaw(h);
     await h.finished();

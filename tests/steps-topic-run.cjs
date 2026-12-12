@@ -967,8 +967,8 @@ test('integrateChildren: a failure marks the topic as error and reports; prepare
 });
 
 test('the view integration entries no longer touch the running set; they go through the run module', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
-  const body = src.slice(src.indexOf('private async proposeIntegrationDirections('), src.indexOf('private async startSynthesis('));
+  const src = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/topic-integration.ts'), 'utf8');
+  const body = src.slice(src.indexOf('async proposeIntegrationDirections('));
   assert.doesNotMatch(body, /running\.(add|delete)/); assert.match(body, /topicRuns\.start\(node\.path, "integrateDirection"/); assert.match(body, /topicRuns\.start\(node\.path, "integrateChildren"/);
 });
 

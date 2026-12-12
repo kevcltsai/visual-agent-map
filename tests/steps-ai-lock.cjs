@@ -359,12 +359,12 @@ test('04 integrate: integrating into a locked parent is refused before the AI an
   const h = await parentHarness();
   await h.view.setAiLock([h.p], true);
   const before = h.raw(h.p), failures = [];
-  await h.view.integrateChildren(h.p, synthesis, '', undefined, message => failures.push(message));
+  await h.view.topicIntegration.integrateChildren(h.p, synthesis, '', undefined, message => failures.push(message));
   assert.equal(h.calls.length, 0, 'provider calls: 0');
   assert.equal(h.raw(h.p), before);
   assert.match(failures.join('\n'), LOCKED_NOTICE);
   failures.length = 0;
-  await h.view.proposeIntegrationDirections(h.p, synthesis, () => assert.fail('no directions'), message => failures.push(message));
+  await h.view.topicIntegration.proposeIntegrationDirections(h.p, synthesis, () => assert.fail('no directions'), message => failures.push(message));
   assert.equal(h.calls.length, 0, 'the synthesis directions are refused too');
   assert.match(failures.join('\n'), LOCKED_NOTICE);
 });
@@ -373,7 +373,7 @@ test('04 integrate: locked children are read as sources; the unlocked parent is 
   const h = await parentHarness();
   await h.view.setAiLock([h.c1], true);
   const child = h.raw(h.c1);
-  await h.view.integrateChildren(h.p, synthesis, '', undefined, message => assert.fail(message));
+  await h.view.topicIntegration.integrateChildren(h.p, synthesis, '', undefined, message => assert.fail(message));
   assert.equal(h.calls.length, 1);
   assert.equal((await h.repo.readNote(h.p.path)).summary, 'AI summary');
   assert.equal(h.raw(h.c1), child, 'the locked child is not touched');
@@ -382,7 +382,7 @@ test('04 integrate: locked children are read as sources; the unlocked parent is 
 test('04 integrate: late fence: a parent locked while the AI runs gets no write and does not stay running', async () => {
   const h = await parentHarness();
   const gate = h.hold(), failures = [];
-  const run = h.view.integrateChildren(h.p, synthesis, '', undefined, message => failures.push(message));
+  const run = h.view.topicIntegration.integrateChildren(h.p, synthesis, '', undefined, message => failures.push(message));
   await until(() => gate.length === 1);
   await h.repo.writeAiLocked(h.p.path, true);
   gate[0]();

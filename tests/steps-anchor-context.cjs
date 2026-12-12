@@ -222,7 +222,7 @@ test('P5b: integration and synthesis do not carry anchorContext', async () => {
   assert.ok(h.contexts.length >= 1);
   for (const context of h.contexts) assert.ok(!('anchorContext' in context), context.mode);
   const before = h.contexts.length;
-  await h.view.proposeIntegrationDirections(h.nodes[0], research, () => {}, message => assert.fail(message));
+  await h.view.topicIntegration.proposeIntegrationDirections(h.nodes[0], research, () => {}, message => assert.fail(message));
   for (const context of h.contexts.slice(before)) assert.ok(!('anchorContext' in context), context.mode);
 });
 

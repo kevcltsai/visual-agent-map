@@ -312,7 +312,7 @@ async function synthesisHarness({ language = 'en' } = {}) {
   const Notice = dom.makeNotice(notices);
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian: { ...obsidian, Modal, Component, MarkdownRenderer, setIcon: () => {}, Notice } }, { createFragment: dom.createFragment });
   view = new VisualAgentMapView({ app }, plugin);
-  view.path = mapPath; view.map = doc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.ancestorContext = async () => ''; view.focusNode = () => {};
+  view.path = mapPath; view.map = doc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.cardContext.ancestorContext = async () => ''; view.focusNode = () => {};
   view.enqueue = work => work();
   view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.hydrate();

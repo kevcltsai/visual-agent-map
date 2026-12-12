@@ -116,8 +116,10 @@ import { ChatPicture } from "./chat-picture";
 import { ChatRecords } from "./chat-records";
 import { StructureReviewControl } from "./structure-review-control";
 import { MERGE_DONE_NOTICE_MS, MergeFlow } from "./merge-flow";
-import { CardTaskContext } from "./card-task-context";
+import { CardTaskContext, describeCard } from "./card-task-context";
 import { TreeAlignment } from "./tree-alignment";
+import { chatSynthesisOptions, integrationUpdateMode, TopicIntegration } from "./topic-integration";
+export { chatSynthesisOptions, integrationUpdateMode };
 import { collapsedAncestors } from "./map-search";
 import {
   classifyPresentationKey,
@@ -276,7 +278,6 @@ import {
   researchAllMenu,
   runResearchAll,
   type ResearchAllLeafOutcome,
-  type ResearchAllParentOutcome,
   type ResearchAllPlanOutcome,
   type ResearchAllPorts,
   type ResearchAllResult
@@ -406,13 +407,7 @@ import { ZONE_PAD, zoneNeighbours, zoneRects, zoneTrees, type Zone, type ZoneTre
 import { inLanguage, NONE } from "../../core/steps/_shared/fragments";
 import { anchorContextFor } from "./anchor-context";
 import { anchorHiddenTopicIds, anchorTopicIds } from "./anchor-hide";
-import {
-  expansionTask,
-  noSummaryYet,
-  researchTopicTask,
-  synthesisDirectionsTask,
-  synthesisGoalTask
-} from "./steps/fragments";
+import { expansionTask, noSummaryYet, researchTopicTask, synthesisDirectionsTask } from "./steps/fragments";
 import {
   isManagedMapPath,
   moveNotePath,
@@ -431,7 +426,7 @@ import {
 } from "../../repository";
 import { canonicalDetail, visualReferencesMarkdown } from "../../ai/result-utils";
 import { guardInlineHtmlLinks } from "../../ai/markdown-blocks";
-import { detailAiHash, plannedUpdateMode, summaryAiHash, writtenBy } from "../../core/detail-ai-hash";
+import { detailAiHash, summaryAiHash, writtenBy } from "../../core/detail-ai-hash";
 import { dedupeImageEmbeds } from "../../core/image-keys";
 import type { DetailTemplate } from "../../ai/detail-templates";
 import { type NoteStyleStore, type RunStyle } from "../../ai/note-style-store";
@@ -489,10 +484,8 @@ import {
   bottomUpOrder,
   buildCardTree,
   buildKnowledgeOutline,
-  buildSubtreeOutline,
   integrationCalls,
   quickOrder,
-  subtreeOutlineText,
   subtreeStats,
   unresearchedLeaves,
   unresearchedList,
@@ -686,14 +679,11 @@ import {
   plannedCardCount,
   settingTaken,
   type PlanSetting,
-  singleCardBrief,
-  type CardOutcome,
   type PlanBlockPorts,
   type ResearchPlanSession
 } from "../../core/research-plan";
 import { noteLink } from "../../core/repository-note-references";
 import { linkAlias } from "../../core/repository-names";
-import { childContribution } from "../../core/integration-content";
 import { StructureReviewModal } from "./structure-review-modal";
 import { type StructureReviewResult, type StructureSuggestion } from "../../core/structure-review-service";
 import { ancestorTrail, createCardSearchField, type CardSearchSource } from "../../ui/card-search-field";
@@ -903,16 +893,6 @@ const TIDY_DONE_NOTICE_MS = 4000;
 const CHAT_ADDED_HINT_MS = 8000;
 /** How long a located card flashes (Locate on a chat result, resume item or the corner hint). */
 const CHAT_LOCATE_FLASH_MS = 1200;
-/**
- * Writes an AI synthesis result into the parent topic. `save` re-checks the map, sources and parent note and throws
- * (writing nothing) when anything changed; the caller decides whether the run may still write before calling it.
- */
-type SynthesisWrite = (
-  result: AiResult,
-  save: (summary: string, detail: string) => Promise<void>,
-  summary: string,
-  detail: string
-) => void | Promise<void>;
 /** Unique ids for the hidden card labels; any view may render a card. */
 let cardLabelSequence = 0;
 const cardLabels = new WeakMap<HTMLElement, HTMLElement>();
@@ -1107,38 +1087,6 @@ const boxOf = (card: HTMLElement): CardBox => ({
   height: card.offsetHeight
 });
 
-/**
- * The options a chat integration runs with: what the integration dialog hands over when its fields are left as they come up
- * (no web search or images, the full content of the subtopics, no template or tone chosen, no extra requirements). An
- * integration is always Quick (no web search; D-2026-10-229). The user picks no sources in the chat; the map's own data
- * sources (`referenceGroups`, read by the caller) go in as they do for a research (the owner overturned the old rule that
- * an integration reads none). `synthesisTitle` is the new topic's name and only a multi-select integration has one. Pure,
- * so a test can hold it against the real dialog.
- */
-export function chatSynthesisOptions(input: {
-  outputLanguage: ContentLanguage;
-  synthesisTitle?: string;
-  referenceGroups?: ReferenceGroup[];
-}): TaskOptions {
-  return {
-    synthesisContent: "full",
-    referenceGroups: input.referenceGroups ?? [],
-    outputLanguage: input.outputLanguage,
-    requirements: "",
-    researchMode: "local",
-    researchDepth: "normal",
-    visualMode: "off",
-    ...(input.synthesisTitle !== undefined ? { synthesisTitle: input.synthesisTitle } : {})
-  };
-}
-/**
- * The update mode of an integration: a note style that does not set one (the kind's built-in default, or an old topic's implicit
- * style) integrates as a whole rewrite, so the old Detail is not carried forward; a style the user chose runs as it says.
- */
-export function integrationUpdateMode(run: Pick<RunStyle, "updateMode" | "recipe">): UpdateMode {
-  const unset = run.recipe.implicit === true || (run.recipe.source === "kind" && run.recipe.ref.startsWith("builtin:"));
-  return run.updateMode === "merge" && unset ? "fresh" : run.updateMode;
-}
 /** Web activity of the topics a research batch finished: the searches made. */
 interface ResearchWebTally {
   searches: number;
@@ -1369,22 +1317,6 @@ function pushHintsFor(
     });
   }
   return { boxOf, decorations };
-}
-
-/** The fence of one planned parent's integration (research editor): see {@link VisualAgentMapView}'s integrationScopeOf. */
-interface IntegrationScope {
-  /** The map the batch started on: the integration asks and writes only while this map is still the one on screen. */
-  map: { path: string; id: string };
-  /** Direct children whose full text goes in: the ones this run wrote. The others give their summary. */
-  fullPaths: ReadonlySet<string>;
-  /** Direct children not updated in this run, with how they came out: their document says its text is old. */
-  stale: ReadonlyMap<string, Exclude<CardOutcome, "written">>;
-  /** Hears how many older notes (with a full text) went in as summaries only. */
-  onSummaryOnly: (count: number) => void;
-  /** The fast flow: written from the look-ups of the batch cards below while those are written; only the other cards are read. */
-  staged?: StagedParent;
-  /** A planned batch with a cross proofread: hears the saved note. */
-  onSaved?: (note: Note) => void;
 }
 
 /** The Notice of a picture file that was not taken. */
@@ -5109,10 +5041,7 @@ export class VisualAgentMapView extends ItemView {
   }
   /** The AI sees each card's title, summary and status only; never a note body. */
   private describeForReview(id: string): { title: string; summary: string; status: string } | undefined {
-    const node = this.map?.nodes.find(item => item.id === id);
-    if (!node) return undefined;
-    const note = this.notes.get(id);
-    return { title: note?.title ?? node.path, summary: note?.summary ?? "", status: note?.status ?? "idea" };
+    return describeCard(this.map, this.notes, id);
   }
   private treeProposalBlocked(proposal: TreeProposal): boolean {
     const { targetId } = proposal;
@@ -10949,7 +10878,7 @@ export class VisualAgentMapView extends ItemView {
       isFinalQuestion: id => this.isFinalQuestionId(id),
       locked: id => !!this.aiLockReason("write", [id]),
       readSources: signal => this.readMapSourceGroups(signal),
-      integrate: (id, signal, groups, alive) => this.integrateOne(id, signal, groups, alive)
+      integrate: (id, signal, groups, alive) => this.topicIntegration.integrateOne(id, signal, groups, alive)
     }));
   }
   private mapSwitchState?: ChatMapSwitch;
@@ -16957,7 +16886,7 @@ export class VisualAgentMapView extends ItemView {
         failure: t("ui.research_plan_two_blocks_0", this.describeForReview(twoBlocks)?.title ?? twoBlocks),
         media
       };
-    const stored = (await this.storedBriefsFor([node], async () => language, signal)).get(node.id);
+    const stored = (await this.topicIntegration.storedBriefsFor([node], async () => language, signal)).get(node.id);
     const runStyle = await this.detailTemplateFor(node, undefined, undefined, language);
     const handle = await this.runAgent(
       node,
@@ -20015,39 +19944,6 @@ export class VisualAgentMapView extends ItemView {
   private readonly batchRequests = new Map<string, ResearchRequestWithReferences & { userWords?: readonly string[] }>();
   /** The coordinator keys of the batches whose research plan is being made now (the status bar says so; closing the view stops them). */
   private readonly planningBatches = new Set<string>();
-  /**
-   * The division-of-labour text of the card an integration is about to write, by note path: set just before the run and dropped
-   * after it. It is not part of the task options, which are kept for a retry (a brief of one run must not outlive it).
-   */
-  private readonly planBriefs = new Map<string, string>();
-  private readonly planUserTexts = new Map<string, string>();
-  /** What a planned parent's integration is fenced to while it runs (kept per card like the brief, dropped when it ends). */
-  private readonly integrationScopes = new Map<string, IntegrationScope>();
-  /** A card of the shared plan this run never ran (busy, locked, gone, or left out by research all) counts as skipped, so the brief names it and its document is marked old. */
-  private settleUnran(session: ResearchPlanSession, id: string): void {
-    for (const other of session.prerequisitesOf(id)) if (!session.outcomeOf(other)) session.settle(other, "skipped");
-  }
-  /** The fence of one planned parent: the map the batch started on, which children give their full text, which were not updated this run. */
-  private integrationScopeOf(
-    session: ResearchPlanSession,
-    node: MapNode,
-    map: { path: string; id: string },
-    onSummaryOnly: (count: number) => void
-  ): IntegrationScope {
-    // The cards it reads: its subtopics and, for a final question, the cards it cites.
-    const children = this.basisNodes(node.id);
-    return {
-      map,
-      fullPaths: new Set(children.filter(child => session.outcomeOf(child.id) === "written").map(child => child.path)),
-      stale: new Map(
-        children.flatMap(child => {
-          const outcome = session.outcomeOf(child.id);
-          return outcome && outcome !== "written" ? [[child.path, outcome] as const] : [];
-        })
-      ),
-      onSummaryOnly
-    };
-  }
   private readonly proofRuns = new ResearchAllRuns();
   /** 全部校對 on this map, in memory only: the progress, the tags on the cards and the result panel. Null: none. */
   private proof: {
@@ -20439,58 +20335,6 @@ export class VisualAgentMapView extends ItemView {
     );
   }
   /**
-   * A card without a plan of this run follows the plan stored in the notes (its own outline, the root's shared part): no planning
-   * call, no block written. `undefined` when nothing is stored; "ambiguous" only when the shared preflight ({@link twoBlocksStop})
-   * was skipped.
-   */
-  private async storedBriefOf(
-    node: MapNode,
-    language: ContentLanguage,
-    signal: AbortSignal
-  ): Promise<{ text: string; figureNames: readonly string[] } | "ambiguous" | undefined> {
-    const tree = this.subtreePlanNodes();
-    const rootId = [...groupByRoot(tree, [node.id]).keys()][0] ?? node.id;
-    const inTree = new Set(
-      groupByRoot(
-        tree,
-        tree.map(item => item.id)
-      ).get(rootId) ?? [node.id]
-    );
-    inTree.add(rootId);
-    const ports = this.planBlockPorts(signal);
-    const own = await ports.read(node.id);
-    const root = rootId === node.id ? own : await ports.read(rootId);
-    const found = singleCardBrief({
-      cardId: node.id,
-      rootId,
-      own,
-      root,
-      names: ports.names,
-      titleOf: id => this.describeForReview(id)?.title ?? this.map?.nodes.find(item => item.id === id)?.path ?? id,
-      language,
-      inTree: id => inTree.has(id)
-    });
-    if (found.kind === "ambiguous") return "ambiguous";
-    return found.kind === "brief" ? { text: found.text, figureNames: found.figureNames } : undefined;
-  }
-  /**
-   * The shared stored-plan brief of every entry: the brief of each of these cards that has no plan in this session (research and
-   * integrate alike). Cards with nothing stored are not in the result. Throws "ambiguous" (no notice: run {@link twoBlocksStop} first).
-   */
-  private async storedBriefsFor(
-    nodes: readonly MapNode[],
-    languageOf: (node: MapNode) => Promise<ContentLanguage>,
-    signal: AbortSignal
-  ): Promise<Map<string, { text: string; figureNames: readonly string[] }>> {
-    const briefs = new Map<string, { text: string; figureNames: readonly string[] }>();
-    for (const node of nodes) {
-      const found = await this.storedBriefOf(node, await languageOf(node), signal);
-      if (found === "ambiguous") throw Object.assign(new Error("ambiguous"), { code: "ambiguous", detail: node.id });
-      if (found) briefs.set(node.id, found);
-    }
-    return briefs;
-  }
-  /**
    * The shared preflight of every entry: two plan blocks in any card of the run, or in its tree's root, stop it before any planning
    * or AI call, with the notice naming the card. The id of the note holding them when the run must not start.
    */
@@ -20524,70 +20368,6 @@ export class VisualAgentMapView extends ItemView {
   private isQuestionRootId(id: string): boolean {
     if (!this.zonesAllowed()) return true;
     return !!this.map && (treeKindOf(this.map.nodes, id) === "analysis" || this.isFinalQuestionId(id));
-  }
-  /** Integrates one card from its basis, written into it only while the signal holds and `live()` (全部研究 and the chat roll-up). */
-  private async integrateOne(
-    id: string,
-    signal: AbortSignal,
-    referenceGroups: ReferenceGroup[],
-    live: () => boolean,
-    /** 全部研究 passes its plan run; the roll-up passes none and follows the plan stored in the notes. */
-    planRun?: {
-      session?: ResearchPlanSession;
-      languageSource: ReturnType<VisualAgentMapView["batchLanguageSource"]>;
-      map: { path: string; id: string };
-      onSummaryOnly: (count: number) => void;
-      rewrite: boolean;
-    }
-  ): Promise<ResearchAllParentOutcome> {
-    const node = this.map?.nodes.find(item => item.id === id);
-    if (!node) return "none";
-    const session = planRun?.session;
-    const languageSource = planRun ? planRun.languageSource : this.batchLanguageSource();
-    // A planned parent gets its brief now, when it starts: the cards under it have reported by this point.
-    let planBrief = "";
-    let outputLanguage: ContentLanguage | undefined;
-    const planned = session?.modeOf(id) === "integrate";
-    if (session && planned) {
-      const note = await this.plugin.repo.readNote(node.path, this.map ?? undefined);
-      outputLanguage = this.batchCardLanguage(languageSource, note);
-      this.settleUnran(session, id);
-      planBrief = session.brief(
-        id,
-        cardId => this.notes.get(cardId)?.title ?? this.map?.nodes.find(item => item.id === cardId)?.path ?? cardId,
-        outputLanguage
-      );
-    } else if (!session?.has(id)) {
-      // A parent with no plan in this run follows the plan stored in its notes, as a planned one gets its brief.
-      const note = await this.plugin.repo.readNote(node.path, this.map ?? undefined);
-      const language = this.batchCardLanguage(languageSource, note);
-      const stored = (await this.storedBriefsFor([node], async () => language, signal)).get(id);
-      if (stored) {
-        planBrief = stored.text;
-        outputLanguage = language;
-      }
-    }
-    const rewrite = planRun?.rewrite ? { rewrite: true } : {};
-    const done = await this.integrateSubtree(
-      node,
-      signal,
-      referenceGroups,
-      planBrief
-        ? {
-            ...rewrite,
-            planBrief,
-            outputLanguage,
-            scope:
-              planned && planRun
-                ? this.integrationScopeOf(session, node, planRun.map, planRun.onSummaryOnly)
-                : undefined,
-            keepUpdateMode: true
-          }
-        : rewrite
-    );
-    if (planned) session?.settle(id, done.outcome === "written" ? "written" : "failed");
-    if (live()) await this.hydrate();
-    return done.outcome;
   }
   /** 全部研究 (map level): unresearched leaves of every tree through multi-research, then each parent bottom-up, each root last. */
   private async startResearchAll(roots?: readonly string[]): Promise<void> {
@@ -20833,7 +20613,7 @@ export class VisualAgentMapView extends ItemView {
             return this.cardRuns.holds(node, "chat") ? "busy" : "ready";
           },
           integrate: async (id, signal) => {
-            const outcome = await this.integrateOne(id, signal, referenceGroups, live, {
+            const outcome = await this.topicIntegration.integrateOne(id, signal, referenceGroups, live, {
               session,
               languageSource,
               map: { path: mapPath, id: mapId },
@@ -21164,7 +20944,7 @@ export class VisualAgentMapView extends ItemView {
         // A card alone in its tree is never planned: it follows the plan stored in its notes (decided per tree, not per batch).
         const singles = new Map<string, { text: string; figureNames: readonly string[] }>();
         const fillSingles = async (ids: readonly string[], planSignal: AbortSignal): Promise<void> => {
-          const found = await this.storedBriefsFor(
+          const found = await this.topicIntegration.storedBriefsFor(
             nodes.filter(node => ids.includes(node.id)),
             async node =>
               choicesFor().outputLanguage ??
@@ -21354,7 +21134,7 @@ export class VisualAgentMapView extends ItemView {
                 const outputLanguage = choices.outputLanguage ?? this.batchCardLanguage(languageSource, note);
                 // Called when the cards this one waits for have ended: only then have they reported.
                 const presentBrief = (): string => {
-                  if (planned) this.settleUnran(session!, child.id);
+                  if (planned) this.topicIntegration.settleUnran(session!, child.id);
                   return planned ? session!.brief(child.id, titleOf, outputLanguage) : "";
                 };
                 // A card of the fast flow starts before them and gets its brief from its stages.
@@ -21367,8 +21147,8 @@ export class VisualAgentMapView extends ItemView {
                   const integrate = (
                     planBrief: string,
                     staged?: StagedParent
-                  ): ReturnType<typeof this.integrateSubtree> =>
-                    this.integrateSubtree(child, batchSignal, sources.groups, {
+                  ): ReturnType<typeof this.topicIntegration.integrateSubtree> =>
+                    this.topicIntegration.integrateSubtree(child, batchSignal, sources.groups, {
                       planBrief,
                       planUserText,
                       outputLanguage,
@@ -21377,7 +21157,12 @@ export class VisualAgentMapView extends ItemView {
                       ...(request.noteStyle ? { noteStyle: request.noteStyle } : {}),
                       ...(choices.runOnce ? { runOnce: choices.runOnce } : {}),
                       scope: {
-                        ...this.integrationScopeOf(session!, child, batchMap, count => (summaryOnly += count)),
+                        ...this.topicIntegration.integrationScopeOf(
+                          session!,
+                          child,
+                          batchMap,
+                          count => (summaryOnly += count)
+                        ),
                         ...(staged ? { staged } : {}),
                         onSaved: saved => flow?.watch(child.id)?.saved(saved)
                       }
@@ -21930,74 +21715,6 @@ export class VisualAgentMapView extends ItemView {
     });
     return [...new Set(paths)];
   }
-  private async proposeIntegrationDirections(
-    node: MapNode,
-    options: TaskOptions,
-    found: (items: Suggestion[]) => void,
-    failed: (message: string) => void,
-    accepted?: () => void
-  ): Promise<void> {
-    if (!this.map) {
-      failed(t("ui.no_mind_map_is_available"));
-      return;
-    }
-    const children = this.basisNodes(node.id);
-    await this.plugin.topicRuns.start(node.path, "integrateDirection", {
-      map: () => this.map ?? undefined,
-      runOnce: options.runOnce,
-      signal: options.signal,
-      precheck: () =>
-        !children.length && !options.referenceGroups?.some(group => group.documents.length)
-          ? t("ui.choose_another_note_source_first")
-          : undefined,
-      onStarted: () => this.render(),
-      buildContext: async note => {
-        const childSources = await this.topicReferenceGroup(
-          children,
-          options?.synthesisContent === "summary" ? "summary" : "strong"
-        );
-        const selectedSources = options.referenceGroups ?? [];
-        if (!children.length && !selectedSources.some(group => group.documents.length))
-          return t("ui.the_selected_sources_contain_no_markdown_content_to_synthesi");
-        // Task text, placeholders and ancestor labels follow the output note language, as in the other task paths.
-        const promptLanguage = options.outputLanguage ?? this.plugin.settings.language;
-        const task = synthesisDirectionsTask(promptLanguage);
-        return withThinkingOrigin(
-          {
-            title: note.title,
-            summary: summaryForPrompt(note.summary, promptLanguage),
-            rules: "",
-            detail: note.detail,
-            task: [task, options?.requirements].filter(Boolean).join("\n\n"),
-            ancestors: await this.ancestorContext(node, promptLanguage),
-            ancestorPath: await this.ancestorPathContext(node),
-            userTexts: this.userTextContext(node.id),
-            ...this.summaryDirections(node.id),
-            workingFindings: note.newFindings,
-            referenceGroups: [...selectedSources, childSources],
-            // Within budget the sources go in as written (one request); only over-budget sources are extracted first.
-            referenceDelivery: "direct",
-            onProgress: options.onProgress,
-            outputLanguage: options.outputLanguage,
-            ...(await this.proposalTone(note, options)),
-            mode: "synthesize",
-            ...this.usageMapField(),
-            researchMode: options.researchMode,
-            researchDepth: options.researchDepth,
-            visualMode: "off"
-          },
-          note
-        );
-      },
-      accepted,
-      found,
-      failed,
-      onSettled: async () => {
-        await this.hydrate();
-        this.render();
-      }
-    });
-  }
   /** The nearest picture root above this card that has a purpose, or undefined. */
   private imagePurposeAbove(node: MapNode): Note | undefined {
     for (const item of this.ancestorChain(node).reverse()) {
@@ -22018,292 +21735,6 @@ export class VisualAgentMapView extends ItemView {
   /** What the map shows: the true sets, empty while 全部研究 or a batch runs. */
   shownChanges(): { changed: Set<string>; affected: Set<string> } {
     return this.treeRunActive() ? { changed: new Set(), affected: new Set() } : this.treeAlignment.treeChanges();
-  }
-  /**
-   * Integrates a card from its subtree through the synthesis task, as research all and a planned batch do. `written` only when a
-   * note was really written; a failed run carries its message. The plan's brief goes in beside the options (never into them: the
-   * options are kept for a retry) and is dropped when the run ends. `rewrite` writes the card whole; otherwise the update mode
-   * is the one integration picks itself.
-   */
-  private async integrateSubtree(
-    node: MapNode,
-    signal: AbortSignal,
-    referenceGroups: ReferenceGroup[],
-    extra: {
-      planBrief?: string;
-      /** The planned card's own share of the requirements (see {@link trustedPlanText}); kept like the brief and dropped when the run ends. */
-      planUserText?: string;
-      rewrite?: boolean;
-      /** A planned batch's parent: no rewrite means the user's own update mode, never the fresh that research all's integration picks. */
-      keepUpdateMode?: boolean;
-      noteStyle?: TaskOptions["noteStyle"];
-      runOnce?: TaskOptions["runOnce"];
-      /** A planned parent: the language its cards are written in (the same as its division-of-labour text). */
-      outputLanguage?: ContentLanguage;
-      /** A planned parent: the map must still be the batch's, and some direct child must have content, else nothing is asked or written. */
-      scope?: IntegrationScope;
-    } = {}
-  ): Promise<{ outcome: "written" | "failed" | "none"; message?: string }> {
-    let written = false;
-    let failedRun = false;
-    let message: string | undefined;
-    if (extra.scope) {
-      const { map, fullPaths } = extra.scope;
-      if (this.closed || this.path !== map.path || this.map?.id !== map.id)
-        return { outcome: "failed", message: t("ui.research_plan_map_changed") };
-      // Re-read now: the children may all have failed, and a card that never had research has nothing to integrate.
-      const children = this.basisNodes(node.id);
-      const notes = await Promise.all(
-        children.map(child => this.plugin.repo.readNote(child.path, this.map ?? undefined))
-      );
-      if (
-        !extra.scope.staged &&
-        !notes.some((note, index) => childContribution(note, fullPaths.has(children[index].path)) !== "none")
-      )
-        return { outcome: "failed", message: t("ui.research_plan_no_child_content") };
-      if (this.closed || this.path !== map.path || this.map?.id !== map.id)
-        return { outcome: "failed", message: t("ui.research_plan_map_changed") };
-      this.integrationScopes.set(node.path, extra.scope);
-    }
-    if (extra.planBrief) this.planBriefs.set(node.path, extra.planBrief);
-    if (extra.planUserText) this.planUserTexts.set(node.path, extra.planUserText);
-    try {
-      await this.startSynthesis(
-        node,
-        {
-          ...chatSynthesisOptions({
-            outputLanguage: extra.outputLanguage ?? this.plugin.settings.language,
-            referenceGroups
-          }),
-          researchMode: "local",
-          subtreeIntegration: true,
-          skipCharts: true,
-          signal,
-          onProgress: () => {},
-          ...(extra.rewrite ? { updateMode: "fresh" as const } : {}),
-          ...(extra.keepUpdateMode ? { keepUpdateMode: true } : {}),
-          ...(extra.noteStyle ? { noteStyle: extra.noteStyle } : {}),
-          ...(extra.runOnce ? { runOnce: extra.runOnce } : {})
-        },
-        "",
-        failure => {
-          failedRun = true;
-          message = failure;
-        },
-        () => {},
-        {
-          isOpen: () => false,
-          accepted: cancel => signal.addEventListener("abort", cancel, { once: true }),
-          onWritten: () => {
-            written = true;
-            extra.scope?.staged?.saved();
-          }
-        }
-      );
-    } catch (error) {
-      failedRun = true;
-      message = errorMessage(error);
-    } finally {
-      this.planBriefs.delete(node.path);
-      this.planUserTexts.delete(node.path);
-      this.integrationScopes.delete(node.path);
-    }
-    return written
-      ? { outcome: "written" }
-      : failedRun
-        ? { outcome: "failed", ...(message ? { message } : {}) }
-        : { outcome: "none" };
-  }
-  private async integrateChildren(
-    node: MapNode,
-    options?: TaskOptions,
-    direction = "",
-    drafted?: SynthesisWrite,
-    failed?: (message: string) => void,
-    accepted?: () => void
-  ): Promise<void> {
-    if (!this.map || this.plugin.topicRuns.isBusy(node.path)) {
-      failed?.(t("ui.ai_running_ai"));
-      return;
-    }
-    const map = this.map;
-    const mapPath = this.path,
-      mapId = map.id;
-    const children = this.basisNodes(node.id);
-    const childIds = (): string =>
-      this.basisNodes(node.id)
-        .map(item => item.id)
-        .sort()
-        .join("|");
-    const startIds = children
-      .map(child => child.id)
-      .sort()
-      .join("|");
-    const scope = this.integrationScopes.get(node.path);
-    if (scope && (this.path !== scope.map.path || map.id !== scope.map.id)) {
-      failed?.(t("ui.research_plan_map_changed"));
-      return;
-    }
-    const staged = scope?.staged;
-    // The fast flow writes the batch cards below at the same time: only the other cards are read, waited for and compared.
-    const read = staged ? children.filter(child => !staged.below.has(child.id)) : children;
-    // `count`: the first read tells how many older notes went in as summaries only (the check read after it does not count again).
-    const readSources = (count = false): Promise<ReferenceGroup> =>
-      this.topicReferenceGroup(read, options?.synthesisContent === "summary" ? "summary" : "strong", {
-        language: options?.outputLanguage,
-        // On a map with a final question the integration must see which cards were never researched.
-        markUnresearched: this.chatRollup.finalQuestions().length > 0,
-        ...(scope
-          ? {
-              fullPaths: scope.fullPaths,
-              stale: scope.stale,
-              ...(count ? { onSummaryOnly: scope.onSummaryOnly } : {})
-            }
-          : {})
-      });
-    const selectedSources = options?.referenceGroups ?? [];
-    let findingsSent = false;
-    let synthesisRun: Awaited<ReturnType<VisualAgentMapView["detailTemplateFor"]>> | undefined;
-    let updateMode: UpdateMode | undefined;
-    let task = "";
-    let childSources: ReferenceGroup | undefined;
-    let wrote = false;
-    await this.plugin.topicRuns.start(node.path, "integrateChildren", {
-      ...this.writebackHooks(),
-      map: () => this.map ?? undefined,
-      runOnce: options?.runOnce,
-      signal: options?.signal,
-      outputLanguage: options?.outputLanguage,
-      steer: options?.steer,
-      ...(scope ? { sendAgain: true } : {}),
-      prepare: async (note, runSignal) => {
-        if (!children.length && !selectedSources.some(group => group.documents.length))
-          return t("ui.choose_another_note_source_first");
-        // Children still being researched write back after this read and would fail the sources check: wait for them.
-        await this.plugin.topicRuns.whenIdle(
-          read.map(child => child.path),
-          runSignal,
-          node.path
-        );
-        if (runSignal.aborted) return t("ui.research_stopped_existing_content_was_preserved");
-        childSources = await readSources(true);
-        const sourceSnapshot = documentsSnapshot(childSources.documents);
-        if (!children.length && !selectedSources.some(group => group.documents.length))
-          return t("ui.the_selected_sources_contain_no_markdown_content_to_synthesi");
-        const language = this.plugin.settings.language;
-        task = direction || (this.isFinalQuestionId(node.id) ? note.prompt : "") || synthesisGoalTask(language);
-        // The screen always sends a direction, so a picture's purpose goes in front of it, not instead of it.
-        if (this.isImageRootId(node.id) && note.prompt.trim()) task = `${note.prompt.trim()}\n\n${task}`;
-        const run = await this.detailTemplateFor(
-          node,
-          options?.noteStyle,
-          undefined,
-          options?.outputLanguage ?? language
-        );
-        const detailTemplate = run.template;
-        synthesisRun = run;
-        updateMode = plannedUpdateMode(
-          options?.updateMode ??
-            (options?.subtreeIntegration && !options.keepUpdateMode ? integrationUpdateMode(run) : run.updateMode),
-          this.planBriefs.has(node.path),
-          note
-        );
-        return {
-          detailTemplate,
-          updateMode,
-          viewChanged: () =>
-            options?.signal?.aborted === true ||
-            this.closed ||
-            this.path !== mapPath ||
-            this.map?.id !== mapId ||
-            childIds() !== startIds,
-          sourcesChanged: async () => documentsSnapshot((await readSources()).documents) !== sourceSnapshot
-        };
-      },
-      onStarted: async () => {
-        await this.hydrate();
-        this.render();
-      },
-      buildContext: async note => {
-        const language = this.plugin.settings.language;
-        const run = synthesisRun!;
-        const synthesisStyle = {
-          tone: run.toneText ? { toneText: run.toneText } : {},
-          style: run.contextFields
-        };
-        const outlineText = [
-          options?.subtreeIntegration ? subtreeOutlineText(buildSubtreeOutline(this.subtreePlanNodes(), node.id)) : "",
-          ...this.citedTreeOutlines(node.id)
-        ]
-          .filter(Boolean)
-          .join("\n\n");
-        return withThinkingOrigin(
-          {
-            title: note.title,
-            summary: summaryForPrompt(note.summary, options?.outputLanguage ?? language),
-            rules: "",
-            // A planned parent that is written anew is made from its subtopics: its own old text would bring the old figures back.
-            detail: updateMode === "fresh" && this.planBriefs.has(node.path) ? "" : note.detail,
-            task: [task, options?.requirements].filter(Boolean).join("\n\n"),
-            ancestors: await this.ancestorContext(node, options?.outputLanguage ?? language),
-            ancestorPath: await this.ancestorPathContext(node),
-            userTexts: this.userTextContext(node.id),
-            ...this.summaryDirections(node.id),
-            workingFindings: note.newFindings,
-            onWorkingFindingsSent: sent => {
-              findingsSent = sent === note.newFindings;
-            },
-            referenceGroups: [...selectedSources, ...(staged && !read.length ? [] : [childSources!])],
-            ...(staged?.lookup ? { lookup: staged.lookup } : {}),
-            // Within budget the sources go in as written (one request); only over-budget sources are extracted first.
-            referenceDelivery: "direct",
-            onProgress: options?.onProgress,
-            outputLanguage: options?.outputLanguage,
-            ...synthesisStyle.tone,
-            mode: "synthesize",
-            ...this.usageMapField(),
-            researchMode: options?.researchMode ?? "local",
-            researchDepth: options?.researchDepth ?? "normal",
-            visualMode: options?.visualMode ?? note.visualMode,
-            detailTemplate: run.template,
-            ...synthesisStyle.style,
-            updateMode: updateMode ?? run.updateMode,
-            ...(outlineText ? { subtreeOutline: outlineText } : {}),
-            ...(this.planBriefs.get(node.path) ? { planBrief: this.planBriefs.get(node.path) } : {}),
-            ...(this.planUserTexts.get(node.path) ? { planUserText: this.planUserTexts.get(node.path) } : {}),
-            addCharts: true,
-            notePreview: true
-          },
-          note
-        );
-      },
-      findingsSent: () => findingsSent,
-      accepted,
-      ...(staged ? { around: staged.around } : {}),
-      drafted:
-        drafted ??
-        (async (_result, write, summary, detail, note) => {
-          const previous = this.history.undoEntry;
-          await write(summary, detail);
-          this.undoNotice(t("ui.synthesis_written_0", note.title), previous);
-        }),
-      onWritten: async ({ before, after }) => {
-        this.recordNoteWrite(node.path, before, after, t("ui.synthesize_subtopics"), true);
-        scope?.onSaved?.(after);
-        wrote = true;
-        await this.hydrate();
-        this.render();
-      },
-      ...(options?.skipCharts ? {} : { queueCharts: job => this.queueCharts(job) }),
-      failed,
-      notify: message => new Notice(message),
-      onSettled: async () => {
-        await this.hydrate();
-        // The run has freed the card now: it has seen its basis (a batch or 全部研究 marks its own cards when it ends).
-        if (wrote && !this.treeRunActive()) await this.treeAlignment.markAligned([node.id]);
-        this.render();
-      }
-    });
   }
   // ---- AI cards and "run all" ------------------------------------------------------------------------------------------
   private promptNoteOf(id: string): PromptNoteRef | undefined {
@@ -22881,9 +22312,9 @@ export class VisualAgentMapView extends ItemView {
       observer,
       changed: () => this.render(),
       directions: (runOptions, found, fail, markAccepted) =>
-        this.proposeIntegrationDirections(node, runOptions, found, fail, markAccepted),
+        this.topicIntegration.proposeIntegrationDirections(node, runOptions, found, fail, markAccepted),
       draft: (runOptions, chosen, drafted, fail, markAccepted) =>
-        this.integrateChildren(node, runOptions, chosen, drafted, fail, markAccepted),
+        this.topicIntegration.integrateChildren(node, runOptions, chosen, drafted, fail, markAccepted),
       undoMark: () => this.history.undoEntry,
       written: previous =>
         this.undoNotice(
@@ -28777,6 +28208,27 @@ export class VisualAgentMapView extends ItemView {
     if (style.aiSections) return detail => detail;
     return detail => canonicalDetail(detail, noteLanguageOf(language), style.template);
   }
+  private topicIntegrationState?: TopicIntegration;
+  /** Integrating the cards under a card: the plan, the directions, the runs and their results (topic-integration.ts). */
+  private get topicIntegration(): TopicIntegration {
+    return (this.topicIntegrationState ??= new TopicIntegration({
+      plugin: () => this.plugin,
+      session: () => this.session,
+      closed: () => this.closed,
+      cards: () => this.cardContext,
+      alignment: () => this.treeAlignment,
+      chatRollup: () => this.chatRollup,
+      render: () => this.render(),
+      hydrate: () => this.hydrate(),
+      treeRunActive: () => this.treeRunActive(),
+      undoNotice: (message, previous) => this.undoNotice(message, previous),
+      recordNoteWrite: (...args) => this.recordNoteWrite(...args),
+      queueCharts: job => this.queueCharts(job),
+      writebackHooks: () => this.writebackHooks(),
+      planBlockPorts: signal => this.planBlockPorts(signal),
+      startSynthesis: (...args) => this.startSynthesis(...args)
+    }));
+  }
   private treeAlignmentState?: TreeAlignment;
   /** Which cards changed since the cards above them were written, and the supports-lines a research run adds (tree-alignment.ts). */
   private get treeAlignment(): TreeAlignment {
@@ -28824,9 +28276,6 @@ export class VisualAgentMapView extends ItemView {
   private userTextContext(...args: Parameters<CardTaskContext["userTextContext"]>) {
     return this.cardContext.userTextContext(...args);
   }
-  private summaryDirections(...args: Parameters<CardTaskContext["summaryDirections"]>) {
-    return this.cardContext.summaryDirections(...args);
-  }
   private proposalTone(...args: Parameters<CardTaskContext["proposalTone"]>) {
     return this.cardContext.proposalTone(...args);
   }
@@ -28847,9 +28296,6 @@ export class VisualAgentMapView extends ItemView {
   }
   private topicReferenceGroup(...args: Parameters<CardTaskContext["topicReferenceGroup"]>) {
     return this.cardContext.topicReferenceGroup(...args);
-  }
-  private citedTreeOutlines(...args: Parameters<CardTaskContext["citedTreeOutlines"]>) {
-    return this.cardContext.citedTreeOutlines(...args);
   }
   private outputLanguageMemory(...args: Parameters<CardTaskContext["outputLanguageMemory"]>) {
     return this.cardContext.outputLanguageMemory(...args);

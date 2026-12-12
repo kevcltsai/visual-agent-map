@@ -616,7 +616,7 @@ const stubResearch = h => {
     calls.push(call); accepted?.();
     return { finished: call.gate.promise };
   };
-  h.view.detailTemplateFor = async () => undefined;
+  h.view.cardContext.detailTemplateFor = async () => undefined;
   return calls;
 };
 
@@ -1966,7 +1966,7 @@ integrationTest('topic chat steer: an addition typed while the subtopics are res
 integrationTest('topic chat steer: research and expand hand the steer on; a synthesis without researching first passes the same one', async () => {
   const h = await harness(); const entry0 = () => h.entry('a'); const got = {};
   h.view.runAgent = async (node, done, failed, request, accepted, runOnce, steer) => { got.research = steer; accepted?.(); done({ summary: 'S', detail: 'D' }); return { finished: Promise.resolve() }; };
-  h.view.detailTemplateFor = async () => undefined;
+  h.view.cardContext.detailTemplateFor = async () => undefined;
   h.plugin.outlineGeneration = { generate: async (_r, _s, steer) => { got.expand = steer; return outlineOf('# Body\n## Light'); } };
   await h.host('a').submit('research', 'x'); await finished(h);
   await h.host('a').submit('expand', 'x'); await finished(h);
@@ -2151,7 +2151,7 @@ const stubChain = (h, on = () => true) => {
     accepted(); if ((await on(key, steps.at(-1))) !== false) observer.onWritten();
   };
   h.view.runAgent = async (node, done, failed, request, accepted) => { research.push({ key: nameOf(h, node.id), mode: request.researchMode, addCharts: request.addCharts }); accepted?.(); done({ summary: 'S', detail: 'D' }); return { finished: Promise.resolve() }; };
-  h.view.detailTemplateFor = async () => undefined;
+  h.view.cardContext.detailTemplateFor = async () => undefined;
   return { steps, research };
 };
 // The quick way runs at once on submit; the other depths come through "Other ways to integrate". For those, the quick

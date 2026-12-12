@@ -846,7 +846,7 @@ const popoverHarness = async (spec, options) => {
   const overlay = element('div', { cls: 'vam-canvas-overlay' });
   overlay.ownerDocument = element('div');
   h.view.contentEl.appendChild(overlay);
-  const pop = () => h.view.aiCardOpen?.win.el;
+  const pop = () => h.view.aiCards.current?.win.el;
   const question = () => find(pop(), i => i.tag === 'textarea');
   const saveButton = () => find(pop(), i => i.tag === 'button' && i.cls?.includes('mod-cta'));
   return { ...h, overlay, pop, question, saveButton };
@@ -869,7 +869,7 @@ test('popover room (D1-x10): a pane squeezed under 320px by Obsidian side panels
   narrow.overlay.clientWidth = 42;
   narrow.view.openAiCardPopover(narrow.node('A'));
   assert.deepEqual([left.collapsed, right.collapsed], [true, false], 'opening folds the left panel first');
-  narrow.view.makeRoomForAiCard();
+  narrow.view.aiCards.makeRoom();
   assert.deepEqual([left.collapsed, right.collapsed], [true, true], 'still narrow after the layout settled: the right panel folds too');
   const wide = await popoverHarness([['A', null, { prompt: 'Why?' }]]);
   const l2 = dock(), r2 = dock();
@@ -886,12 +886,12 @@ test('popover room (D1-x10b): a panel the user opens again while the editor is o
   h.view.app.workspace = { ...h.view.app.workspace, leftSplit: left, rightSplit: right };
   h.overlay.clientWidth = 42;
   h.view.openAiCardPopover(h.node('A'));
-  h.view.makeRoomForAiCard();
+  h.view.aiCards.makeRoom();
   assert.deepEqual([left.collapsed, right.collapsed], [true, true], 'both panels folded once to make room');
   left.expand();
   right.expand();
-  h.view.makeRoomForAiCard();
-  h.view.makeRoomForAiCard();
+  h.view.aiCards.makeRoom();
+  h.view.aiCards.makeRoom();
   assert.deepEqual([left.collapsed, right.collapsed], [false, false], 'the user reopened both: the next resizes leave them open');
 });
 
@@ -904,7 +904,7 @@ test('popover room (D1-x10b): closing the editor reopens only the panel it folde
   h.view.openAiCardPopover(h.node('A'));
   assert.deepEqual([left.collapsed, right.collapsed], [true, true], 'the user had folded the left; the editor folds the right');
   h.pop().keydown({ key: 'Escape' });
-  assert.equal(h.view.aiCardOpen, null);
+  assert.equal(h.view.aiCards.current, null);
   await new Promise(resolve => setTimeout(resolve, 0)); // the panels go back once the official note is back in the reader
   assert.deepEqual([left.collapsed, right.collapsed], [true, false], 'closing reopens the right only; the user\'s left fold stays');
 });
@@ -989,13 +989,13 @@ for (const leftFolded of [false, true])
           const centre = () => Math.max(0, width - (left.collapsed ? 0 : 300) - (right.collapsed ? 0 : 300));
           Object.defineProperty(h.overlay, 'clientWidth', { get: centre, configurable: true });
           // The card is in the reader of an open right panel; a folded one the user folded before the editor opened.
-          const sidebar = await realPane(h, right, () => h.view.makeRoomForAiCard());
+          const sidebar = await realPane(h, right, () => h.view.aiCards.makeRoom());
           right.collapsed = false;
           await sidebar.openDetails(h.app.vault.getAbstractFileByPath(h.node('A').path), undefined, 'user', true);
           right.collapsed = rightFolded;
           h.view.openAiCardPopover(h.node('A'));
           await new Promise(resolve => setTimeout(resolve, 0));
-          h.view.makeRoomForAiCard();
+          h.view.aiCards.makeRoom();
           assert.ok(centre() >= 320, `the editor has room while open: ${centre()}px`);
           const expected = { left: leftFolded, right: rightFolded };
           if (user !== 'none') {
@@ -1003,12 +1003,12 @@ for (const leftFolded of [false, true])
             if (touched.collapsed) touched.expand();
             else touched.collapse();
             expected[user] = touched.collapsed;
-            h.view.makeRoomForAiCard(); // the resize the user's toggle causes
-            h.view.makeRoomForAiCard();
+            h.view.aiCards.makeRoom(); // the resize the user's toggle causes
+            h.view.aiCards.makeRoom();
             assert.equal(touched.collapsed, expected[user], 'the panel the user changed is not changed back while the editor is open');
           }
           h.pop().keydown({ key: 'Escape' });
-          assert.equal(h.view.aiCardOpen, null);
+          assert.equal(h.view.aiCards.current, null);
           await new Promise(resolve => setTimeout(resolve, 0));
           assert.deepEqual(
             { left: left.collapsed, right: right.collapsed },
@@ -1023,7 +1023,7 @@ test('popover close: Esc, Close or discard returns focus to the card it was open
   h.view.restoreMapFocusSoon = id => restored.push(id);
   h.view.openAiCardPopover(h.node('A'));
   h.pop().keydown({ key: 'Escape' });
-  assert.equal(h.view.aiCardOpen, null);
+  assert.equal(h.view.aiCards.current, null);
   eq(restored, [h.node('A').id]);
   // P3.3: back on the canvas, the viewport and the selection are what they were before the editor opened, also after "discard".
   const g = await popoverHarness([['A', null, { prompt: 'Why?' }]]);
@@ -1035,13 +1035,13 @@ test('popover close: Esc, Close or discard returns focus to the card it was open
   g.view.openAiCardPopover(g.node('A'));
   g.pop().keydown({ key: 'Escape' });
   eq(canvasState(g), before);
-  assert.equal(g.view.aiCardOpen, null);
+  assert.equal(g.view.aiCards.current, null);
   g.view.openAiCardPopover(g.node('A'));
   g.question().value = 'Changed?'; g.question().input();
   g.pop().keydown({ key: 'Escape' });
-  assert.ok(g.view.aiCardOpen, 'unsaved changes: the choices come first');
+  assert.ok(g.view.aiCards.current, 'unsaved changes: the choices come first');
   find(g.pop(), i => i.tag === 'button' && i.text === 'Discard').click();
-  assert.equal(g.view.aiCardOpen, null);
+  assert.equal(g.view.aiCards.current, null);
   eq(canvasState(g), before);
   eq(back, [g.node('A').id, g.node('A').id]);
 });
@@ -1065,7 +1065,7 @@ test('P3.3 save and close: one history step, the viewport stays, the editor clos
   h.pop().keydown({ key: 'Escape' });
   assert.equal(choices(h).hidden, false);
   choice(h, 'Save').click();
-  await until(() => h.view.aiCardOpen === null);
+  await until(() => h.view.aiCards.current === null);
   assert.equal(h.view.history.past.length, past + 1);
   assert.match(h.raw('A'), /New question/);
   eq(canvasState(h), before);
@@ -1079,7 +1079,7 @@ test('P3.3 return: the editor stays open, the draft is kept and the focus is on 
   assert.equal(choices(h).hidden, false);
   choice(h, 'Return').click();
   assert.equal(choices(h).hidden, true);
-  assert.ok(h.view.aiCardOpen);
+  assert.ok(h.view.aiCards.current);
   assert.equal(h.question().value, 'Draft');
   assert.equal(dom.focusedNow(), h.question());
   assert.match(h.raw('A'), /Old/);
@@ -1104,12 +1104,12 @@ test('P3.3 Meta+W with an unsaved draft asks Save / Discard / Return and keeps t
   type(h, 'Draft');
   assert.equal(await metaW(h), false, 'the key is claimed, the tab is not closed');
   assert.equal(h.view.closed, false, 'the view stays open');
-  assert.ok(h.view.aiCardOpen, 'the editor stays open');
+  assert.ok(h.view.aiCards.current, 'the editor stays open');
   assert.equal(choices(h).hidden, false, 'Save / Discard / Return are shown');
   assert.deepEqual(findAll(choices(h), i => i.tag === 'button').map(i => i.text), ['Save', 'Discard', 'Return']);
   assert.match(h.raw('A'), /Old/, 'nothing written yet');
   choice(h, 'Return').click();
-  assert.ok(h.view.aiCardOpen);
+  assert.ok(h.view.aiCards.current);
   assert.equal(h.question().value, 'Draft', 'Return keeps the draft');
   assert.match(h.raw('A'), /Old/);
 });
@@ -1128,7 +1128,7 @@ test('P3.3 Meta+W then Save writes the draft before the editor closes; then Meta
   type(h, 'New question');
   assert.equal(await metaW(h), false);
   choice(h, 'Save').click();
-  await until(() => h.view.aiCardOpen === null);
+  await until(() => h.view.aiCards.current === null);
   assert.match(h.raw('A'), /New question/);
   assert.equal(await metaW(h), true, 'no draft left: Obsidian closes the tab');
   assert.equal(h.view.closed, true);
@@ -1140,14 +1140,14 @@ test('P3.3 Meta+W then Discard writes nothing and closes the editor; with no dra
   type(h, 'Draft');
   assert.equal(await metaW(h), false);
   choice(h, 'Discard').click();
-  assert.equal(h.view.aiCardOpen, null);
+  assert.equal(h.view.aiCards.current, null);
   assert.match(h.raw('A'), /Old/);
   assert.equal(h.view.closed, false);
   const g = await popoverHarness([['A', null, { prompt: 'Old' }]]);
   g.view.openAiCardPopover(g.node('A'));
   assert.equal(await metaW(g), true, 'an untouched editor: the key passes through');
   assert.equal(g.view.closed, true);
-  assert.equal(g.view.aiCardOpen, null);
+  assert.equal(g.view.aiCards.current, null);
   const k = await popoverHarness([['A', null, { prompt: 'Old' }]]);
   assert.equal(await metaW(k), true, 'no editor open: the key passes through');
   assert.equal(k.view.closed, true);
@@ -1164,7 +1164,7 @@ test('P3.3 draft kept: closing the view by any route (onClose) keeps the draft, 
   h.view.openAiCardPopover(h.node('A'));
   type(h, 'Draft kept');
   await h.view.onClose();
-  assert.equal(h.view.aiCardOpen, null);
+  assert.equal(h.view.aiCards.current, null);
   const key = Object.keys(drafts(h));
   assert.equal(key.length, 1, 'one draft is kept');
   assert.equal(drafts(h)[key[0]].question, 'Draft kept');
@@ -1196,7 +1196,7 @@ test('P3.3 draft kept: a window without addEventListener still opens the editor 
   const h = await popoverHarness([['A', null, { prompt: 'Old' }]], { bareWindow: true });
   assert.equal(typeof h.windowListeners.push, 'function');
   assert.doesNotThrow(() => h.view.openAiCardPopover(h.node('A')), 'opening must not throw on a window lacking addEventListener');
-  assert.ok(h.view.aiCardOpen, 'the editor is open');
+  assert.ok(h.view.aiCards.current, 'the editor is open');
   type(h, 'Typed on a bare window');
   assert.equal(Object.keys(drafts(h)).length, 0, 'the debounce has not run yet');
   for (const fn of h.timers.splice(0)) fn();
@@ -1227,7 +1227,7 @@ test('P3.3 draft: Save and Discard clear the kept draft; Return keeps it', async
   choice(h, 'Return').click();
   assert.equal(Object.keys(drafts(h)).length, 1, 'Return keeps the draft');
   choice(h, 'Save').click();
-  await until(() => h.view.aiCardOpen === null);
+  await until(() => h.view.aiCards.current === null);
   assert.match(h.raw('A'), /One/);
   assert.deepEqual(drafts(h), {}, 'Save clears it');
   h.view.openAiCardPopover(h.node('A'));
@@ -1235,7 +1235,7 @@ test('P3.3 draft: Save and Discard clear the kept draft; Return keeps it', async
   await h.view.onClose();
   reopen(h);
   choice(h, 'Discard').click();
-  assert.equal(h.view.aiCardOpen, null);
+  assert.equal(h.view.aiCards.current, null);
   assert.deepEqual(drafts(h), {}, 'Discard clears it');
   assert.match(h.raw('A'), /One/, 'Discard writes nothing');
 });
@@ -1252,7 +1252,7 @@ test('P3.3 draft: typing is kept after a pause, and typing back to the saved tex
   await new Promise(r => setTimeout(r, 800));
   assert.equal(Object.keys(drafts(h)).length, 0, 'removed when it equals the saved text');
   h.pop().keydown({ key: 'Escape' });
-  assert.equal(h.view.aiCardOpen, null, 'back to the saved text: closes without asking');
+  assert.equal(h.view.aiCards.current, null, 'back to the saved text: closes without asking');
 });
 
 test('P3.3 draft: a card changed since the draft was kept shows a warning and is not overwritten', async () => {
@@ -1285,10 +1285,10 @@ test('P3.3 another card with unsaved changes: the editor stays on the original c
   const h = await popoverHarness([['A', null, { prompt: 'Old' }], ['B', null, { prompt: 'Other' }]]);
   h.view.openAiCardPopover(h.node('A'));
   type(h, 'Draft');
-  const win = h.view.aiCardOpen.win;
+  const win = h.view.aiCards.current.win;
   h.view.openAiCardPopover(h.node('B'));
-  assert.equal(h.view.aiCardOpen.win, win);
-  assert.equal(h.view.aiCardOpen.nodeId, h.node('A').id);
+  assert.equal(h.view.aiCards.current.win, win);
+  assert.equal(h.view.aiCards.current.nodeId, h.node('A').id);
   assert.equal(choices(h).hidden, false);
   assert.equal(h.question().value, 'Draft');
 });
@@ -1320,7 +1320,7 @@ for (const [name, change] of [
   await until(() => h.notices.length > 0);
   await dom.tick(); await dom.tick();
   assert.match(h.notices.join('\n'), /changed elsewhere/i, 'says why: changed elsewhere, draft kept');
-  assert.ok(h.view.aiCardOpen, 'the editor stays open');
+  assert.ok(h.view.aiCards.current, 'the editor stays open');
   assert.equal(h.question().value, 'My draft');
   assert.equal(h.raw('A'), outside, 'nothing was written');
   assert.equal(h.view.history.past.length, past);
@@ -1336,7 +1336,7 @@ test('P3.3 a refused save says why in plain words, not a raw code', async () => 
   await until(() => h.notices.length > 0);
   assert.equal(/self-reference/.test(h.notices.join('\n')), false, h.notices.join('\n'));
   assert.match(h.notices.join('\n'), /itself/i);
-  assert.ok(h.view.aiCardOpen);
+  assert.ok(h.view.aiCards.current);
 });
 
 test('P3.3 batch UI: a refused save shows one notice, not a raw code first and the plain reason second', async () => {
@@ -1384,7 +1384,7 @@ test('save path: existing AI card is one undoable configuration edit; source IDs
   const h = await popoverHarness([['A', null, { prompt: 'Old' }], ['N', null, { noAi: true }]]);
   const before = h.raw('A');
   const past = h.view.history.past.length;
-  await h.view.writeAiCard(h.node('A'), { title: '', question: 'New Q', sources: ['N'], keepOld: true }, 'Old', undefined, () => true);
+  await h.view.aiCards.write(h.node('A'), { title: '', question: 'New Q', sources: ['N'], keepOld: true }, 'Old', undefined, () => true);
   assert.equal(h.view.history.past.length, past + 1);
   assert.match(h.raw('A'), /^ai-card: true$/m);
   assert.ok(h.raw('A').includes('card:' + h.node('N').id));
@@ -1397,7 +1397,7 @@ test('save path: existing AI card is one undoable configuration edit; source IDs
 test('save path: blank prompt is refused; explicit conversion retains configuration and knowledge', async () => {
   const h = await popoverHarness([['A', null, { prompt: 'Old question' }]]);
   const before = h.raw('A');
-  await assert.rejects(() => h.view.writeAiCard(h.node('A'), { title: '', question: '', sources: [], keepOld: true }, 'Old question', undefined, () => true), /empty-prompt/);
+  await assert.rejects(() => h.view.aiCards.write(h.node('A'), { title: '', question: '', sources: [], keepOld: true }, 'Old question', undefined, () => true), /empty-prompt/);
   assert.equal(h.raw('A'), before);
   await h.repo.writeAiCard(h.node('A').path, false);
   assert.match(h.raw('A'), /Old question/);
@@ -1414,7 +1414,7 @@ test('save path: a new card is made only on save; the popover blocks an empty qu
   await dom.tick(); await dom.tick();
   assert.equal(h.mapDoc.nodes.length, count, 'an empty question does not save');
   h.pop().keydown({ key: 'Escape' });
-  assert.equal(h.view.aiCardOpen, null, 'Esc closes');
+  assert.equal(h.view.aiCards.current, null, 'Esc closes');
   await dom.tick(); await dom.tick();
   assert.equal(h.mapDoc.nodes.length, count, 'cancel makes no card');
   assert.equal(h.view.history.past.length, past, 'cancel writes nothing');
@@ -1444,7 +1444,7 @@ test('P3.2 cancelling a new AI card (switch map, close view, Esc) leaves nothing
       const choices = find(h.pop(), i => i.cls?.includes('vam-living-editor-close-choices'));
       h.pop().keydown({ key: 'Escape' });
       assert.equal(choices.hidden, false, 'Esc on a draft asks first');
-      assert.equal(h.view.aiCardOpen === null, false, 'the editor is still open');
+      assert.equal(h.view.aiCards.current === null, false, 'the editor is still open');
       assert.equal(h.mapDoc.nodes.length, 1, 'and nothing was made yet');
       find(choices, i => i.tag === 'button' && i.text === 'Discard').click();
     }]
@@ -1460,7 +1460,7 @@ test('P3.2 cancelling a new AI card (switch map, close view, Esc) leaves nothing
     assert.equal(h.saveButton().disabled, false, `${name}: the draft is ready to save`);
     await leave(h);
     await dom.tick(); await dom.tick();
-    assert.equal(h.view.aiCardOpen, null, `${name}: the editor is closed`);
+    assert.equal(h.view.aiCards.current, null, `${name}: the editor is closed`);
     assert.equal(findAll(h.overlay, i => i.cls?.includes('vam-living-editor')).length, 0, `${name}: no .vam-living-editor left`);
     assert.equal(snapshot(h), before, `${name}: Map.md and every note byte for byte`);
     assert.equal(h.mapDoc.nodes.length, count, `${name}: no card`);
@@ -2102,10 +2102,10 @@ test('reconfirm through the card editor: a transaction that fails or reverts lea
   const values = { title: '', question: 'Find facts again', sources: ['Ref'], keepOld: true, reconfirm: ['Ref'] };
   const saveMap = h.repo.saveMap;
   h.repo.saveMap = async () => { throw new Error('map changed meanwhile'); };
-  await assert.rejects(h.view.writeAiCard(h.node('solo'), values, prompt, undefined, () => true), /map changed meanwhile/);
+  await assert.rejects(h.view.aiCards.write(h.node('solo'), values, prompt, undefined, () => true), /map changed meanwhile/);
   h.repo.saveMap = saveMap;
   assert.equal(store.at('Notes/Ref.md').state, 'dangling', 'a reverted transaction did not record the confirmation');
-  const saved = await h.view.writeAiCard(h.node('solo'), values, prompt, undefined, () => true);
+  const saved = await h.view.aiCards.write(h.node('solo'), values, prompt, undefined, () => true);
   assert.ok(saved);
   assert.equal(store.at('Notes/Ref.md').state, 'resolved', 'the committed save confirms it');
   assert.ok(saved.sourceRevision, 'the revision under the confirmed identity is kept for redo');
@@ -2170,7 +2170,7 @@ const trialHarness = async () => {
   const ready = async () => {
     h.view.openAiCardPopover(h.node('A'));
     button('Try prompt').click();
-    await until(() => h.view.aiCardOpen?.trial.state === 'ready' && reader.some(r => r[0] === 'trial'));
+    await until(() => h.view.aiCards.current?.trial.state === 'ready' && reader.some(r => r[0] === 'trial'));
     await dom.tick(); await dom.tick();
     assert.equal(button('Adopt trial').disabled, false, 'the preview is ready to adopt');
   };
@@ -2183,11 +2183,11 @@ for (const [name, leave] of [
 ]) test(`P3.4 ${name} discards a ready trial: the editor is gone, a retained adoption check writes nothing, the reader shows the formal note`, async () => {
   const h = await trialHarness();
   await h.ready();
-  const { trial, adoption, viewSession } = h.view.aiCardOpen;
+  const { trial, adoption, viewSession } = h.view.aiCards.current;
   const before = h.bytes();
   const calls = h.calls.length;
   const leaving = leave(h);
-  assert.equal(h.view.aiCardOpen, null, 'the editor closes before anything else');
+  assert.equal(h.view.aiCards.current, null, 'the editor closes before anything else');
   await leaving;
   assert.equal(trial.state, 'none');
   assert.equal(trial.result, undefined);
@@ -2207,7 +2207,7 @@ test('P3.4 trial, preview, stop or close: the card and its source keep their byt
   assert.equal(h.calls.length, 1, 'one AI call for the trial');
   eq(h.bytes(), before, 'a ready preview wrote nothing');
   h.pop().keydown({ key: 'Escape' });
-  assert.equal(h.view.aiCardOpen, null);
+  assert.equal(h.view.aiCards.current, null);
   eq(h.bytes(), before, 'closing wrote nothing');
   // Stop while it runs.
   h.plan.hang.add('A');
@@ -2215,7 +2215,7 @@ test('P3.4 trial, preview, stop or close: the card and its source keep their byt
   h.button('Try prompt').click();
   await until(() => h.calls.length === 2);
   h.button('Stop').click();
-  await until(() => h.view.aiCardOpen?.trial.state !== 'running');
+  await until(() => h.view.aiCards.current?.trial.state !== 'running');
   await dom.tick(); await dom.tick();
   assert.equal(h.calls.length, 2, 'one more call for the second trial, none for stopping');
   eq(h.bytes(), before, 'stopping wrote nothing');
@@ -2232,7 +2232,7 @@ test('P3.4 trial, preview, stop or close: the card and its source keep their byt
 test('P3.4 a change to a source of a ready preview turns it invalid at once: the label says so, Adopt is off, the preview stays readable', async () => {
   const h = await trialHarness();
   await h.ready();
-  const { viewSession, trial } = h.view.aiCardOpen;
+  const { viewSession, trial } = h.view.aiCards.current;
   const calls = h.calls.length;
   const seen = h.reader.length;
   await h.repo.updateNote(h.node('N').path, { summary: 'The source changed' });
@@ -2249,7 +2249,7 @@ test('P3.4 a change to a source of a ready preview turns it invalid at once: the
 test('P3.4 the target card changed elsewhere turns the preview invalid; saving the same configuration keeps it adoptable', async () => {
   const h = await trialHarness();
   await h.ready();
-  const { viewSession, trial } = h.view.aiCardOpen;
+  const { viewSession, trial } = h.view.aiCards.current;
   const seen = h.reader.length;
   h.saveButton().click();
   await until(() => h.view.history.past.length > 0);
@@ -2263,7 +2263,7 @@ test('P3.4 the target card changed elsewhere turns the preview invalid; saving t
   assert.equal(h.calls.length, calls, 'adopting makes no AI call');
   await h.ready();
   await h.repo.updateNote(h.node('A').path, { summary: 'The owner edited the card' });
-  await until(() => h.view.aiCardOpen.trial.state === 'invalid');
+  await until(() => h.view.aiCards.current.trial.state === 'invalid');
   await dom.tick();
   assert.equal(h.button('Adopt trial').disabled, true);
 });
@@ -2271,7 +2271,7 @@ test('P3.4 the target card changed elsewhere turns the preview invalid; saving t
 test('P3.4 an identical save pressed while a source check is reading does not invalidate the preview', async () => {
   const h = await trialHarness();
   await h.ready();
-  const { trial } = h.view.aiCardOpen;
+  const { trial } = h.view.aiCards.current;
   const target = h.node('A').path;
   // The next read of the card waits; the card is written while it waits, and the save then pauses before it returns.
   let release;
@@ -2468,9 +2468,9 @@ test('D1-x7 an unsaved new Living card can be tried (A23): it runs the draft, wr
   h.question().value = 'What is new?'; h.question().input();
   assert.equal(button('Try prompt').disabled, false, 'a non-empty unsaved draft may be tried');
   button('Try prompt').click();
-  await until(() => ['ready', 'error', 'invalid'].includes(h.view.aiCardOpen?.trial.state)).catch(() => {});
+  await until(() => ['ready', 'error', 'invalid'].includes(h.view.aiCards.current?.trial.state)).catch(() => {});
   for (let i = 0; i < 10; i++) await dom.tick();
-  assert.equal(h.view.aiCardOpen.trial.state, 'ready', 'the source watcher does not drop a draft preview');
+  assert.equal(h.view.aiCards.current.trial.state, 'ready', 'the source watcher does not drop a draft preview');
   assert.equal(h.calls.length, 1, 'one AI call');
   assert.ok(h.reader.some(r => r[0] === 'trial'), 'the preview is shown');
   assert.equal(vault(), before, 'vault bytes unchanged: no note, no map write');

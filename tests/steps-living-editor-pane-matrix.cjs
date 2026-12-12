@@ -204,7 +204,7 @@ async function world({ vault, width = 1024 } = {}) {
     view.onCardClick({ target: { closest: () => null }, metaKey: false, ctrlKey: false }, stage.children.find(c => c.dataset.nodeId === ids[key]), node(key));
     await settle();
   };
-  const popover = () => view.aiCardOpen?.win.el;
+  const popover = () => view.aiCards.current?.win.el;
   const button = text => findAll(popover(), i => i.tag === 'button' && i.text === text)[0];
   return { vault, app, host, view, node, file, settle, click, popover, button, ws, log };
 }
@@ -237,8 +237,8 @@ const closeAiEditor = async w => { if (w.popover()) { w.popover().keydown({ key:
 const runTrial = async w => {
   await openAiEditor(w);
   w.button('Try prompt').click();
-  for (let i = 0; i < 200 && !(w.view.aiCardOpen?.trial.state === 'ready' && content(w).startsWith('trial:')); i++) await w.settle();
-  assert.equal(w.view.aiCardOpen?.trial.state, 'ready', 'the trial is ready');
+  for (let i = 0; i < 200 && !(w.view.aiCards.current?.trial.state === 'ready' && content(w).startsWith('trial:')); i++) await w.settle();
+  assert.equal(w.view.aiCards.current?.trial.state, 'ready', 'the trial is ready');
 };
 const adoptTrial = async w => {
   await runTrial(w);
@@ -311,11 +311,11 @@ for (const width of WIDTHS)
               if (split.collapsed) split.expand(); else split.collapse();
               userSet[user] = split.collapsed;
               await w.settle();
-              await w.view.makeRoomForAiCard();
+              await w.view.aiCards.makeRoom();
             }
 
             await closeAiEditor(w);
-            if (w.view.aiCardOpen !== null) failures.push('the editor did not close');
+            if (w.view.aiCards.current !== null) failures.push('the editor did not close');
             // I3: each panel as when the editor opened, or as the user last set it.
             const expected = { left: userSet.left ?? before.left, right: userSet.right ?? before.right };
             const after = { left: left.collapsed, right: right.collapsed };
@@ -361,7 +361,7 @@ for (const width of [600, 700, 1024])
 
           w.view.openAiCardPopover(w.node('B'));
           await w.settle(); await w.settle();
-          if (w.view.aiCardOpen?.nodeId !== w.node('B').id) failures.push('B did not open');
+          if (w.view.aiCards.current?.nodeId !== w.node('B').id) failures.push('B did not open');
           // I5 while B is open.
           if (width >= 650 && w.ws.central() < 320) failures.push(`B open: central pane ${w.ws.central()}px`);
           // B's reader (an open pane: behind a panel the room folded at most); a hidden or closed pane stays so (I2).
@@ -370,7 +370,7 @@ for (const width of [600, 700, 1024])
           if (rightStart === 'pane closed' && content(w) !== 'none') failures.push(`B open: the closed pane holds ${pane(w)} (A's trial leaf left)`);
 
           await closeAiEditor(w);
-          if (w.view.aiCardOpen !== null) failures.push('B did not close');
+          if (w.view.aiCards.current !== null) failures.push('B did not close');
           const after = { left: left.collapsed, right: right.collapsed };
           if (JSON.stringify(after) !== JSON.stringify(before)) failures.push(`B closed: panels ${JSON.stringify(after)}, expected ${JSON.stringify(before)}`);
           const settled = w.log.changes.length;
@@ -396,15 +396,15 @@ const closeAThenOpenB = async (w, breakA) => {
   const onRejection = reason => rejected.push(String(reason?.message ?? reason));
   process.on('unhandledRejection', onRejection);
   try {
-    w.view.aiCardCloseTimeoutMs = 40;
+    w.view.aiCards.closeTimeoutMs = 40;
     await openAiEditor(w);
-    const roomA = w.view.aiCardOpen.room;
+    const roomA = w.view.aiCards.current.room;
     assert.ok(roomA, 'A has its room');
     const late = breakA(plugin, roomA, real);
     notices.length = 0;
     w.view.openAiCardPopover(w.node('B'));
     await w.settle();
-    for (let i = 0; i < 40 && !w.view.aiCardOpen?.room; i++) { await new Promise(resolve => setTimeout(resolve, 10)); await w.settle(); }
+    for (let i = 0; i < 40 && !w.view.aiCards.current?.room; i++) { await new Promise(resolve => setTimeout(resolve, 10)); await w.settle(); }
     plugin.restoreLivingOfficial = real;
     return { roomA, late, rejected, stop: () => process.off('unhandledRejection', onRejection) };
   } catch (error) { process.off('unhandledRejection', onRejection); throw error; }
@@ -420,7 +420,7 @@ for (const width of [600, 700])
     const run = await closeAThenOpenB(w, plugin => { plugin.restoreLivingOfficial = () => new Promise(resolve => { finish = resolve; }); return () => finish(); });
     try {
       const failures = [];
-      const open = w.view.aiCardOpen;
+      const open = w.view.aiCards.current;
       if (open?.nodeId !== w.node('B').id) failures.push('B did not open');
       if (!open?.room) failures.push('B never got its room (the hung close blocked it)');
       if (w.host.sidePanelRoom !== open?.room) failures.push('B\'s room is not the registered one');
@@ -462,7 +462,7 @@ for (const [label, breakA] of Object.entries(breaks))
     try {
       await new Promise(resolve => setTimeout(resolve, 60)); await w.settle();
       const failures = [];
-      const open = w.view.aiCardOpen;
+      const open = w.view.aiCards.current;
       if (open?.nodeId !== w.node('B').id) failures.push('B did not open');
       if (!open?.room) failures.push('B never got its room');
       if (w.host.sidePanelRoom !== open?.room) failures.push('B\'s room is not the registered one');
@@ -471,7 +471,7 @@ for (const [label, breakA] of Object.entries(breaks))
       if (notices.some(n => n.includes('broke'))) failures.push('the raw error text was shown');
       if (run.rejected.length) failures.push(`unhandled rejection: ${run.rejected}`);
       await closeAiEditor(w);
-      if (w.view.aiCardOpen !== null) failures.push('B did not close');
+      if (w.view.aiCards.current !== null) failures.push('B did not close');
       assert.deepEqual(failures, []);
     } finally { run.stop(); }
   });
@@ -486,7 +486,7 @@ const states = {
   blank: async w => { await pressOpenInEditor(w); w.ws.closeActive(); await w.settle(); },
   'hidden by the user': async w => { w.ws.rightSplit.collapse(); await w.settle(); },
   // 600px with both panels open: the editor folds the left, then the right, to keep its room.
-  'hidden by the room': async w => { await openAiEditor(w); await w.view.makeRoomForAiCard(); await w.settle(); }
+  'hidden by the room': async w => { await openAiEditor(w); await w.view.aiCards.makeRoom(); await w.settle(); }
 };
 const entered = { reader: 'reader:A', 'native editor': 'editor:A', 'AI editor open': 'reader:A', 'AI editor over native editor': 'reader:A', blank: 'none', 'hidden by the user': 'hidden reader:A', 'hidden by the room': 'hidden reader:A' };
 const events = {

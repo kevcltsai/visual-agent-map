@@ -81,7 +81,7 @@ async function harness(spec, { confirm = true } = {}) {
   const { inspectLivingValidity } = S.load('experiences/visual-map/living-node-runtime.ts', { obsidian });
   view.hydrate = async () => {
     await hydrate();
-    view.livingValidity = await inspectLivingValidity({
+    view.livingRun.livingValidity = await inspectLivingValidity({
       app, repo, calls: host.aiCalls, mapPath: MAP, viewSession: 'test-validity',
       signal: new AbortController().signal, current: () => true,
       language: () => 'English', mapSources: async () => []
@@ -115,9 +115,9 @@ async function harness(spec, { confirm = true } = {}) {
   };
   const raw = key => contents.get(byKey.get(key).path);
   const node = key => byKey.get(key);
-  const status = key => view.promptRuns.get(MAP)?.get(node(key).id)?.status;
-  const done = () => until(() => view.promptBatch?.outcome);
-  const runAll = async () => { view.startPromptRun(); };
+  const status = key => view.livingRun.promptRuns.get(MAP)?.get(node(key).id)?.status;
+  const done = () => until(() => view.livingRun.promptBatch?.outcome);
+  const runAll = async () => { view.livingRun.startPromptRun(); };
   return { hold: () => (gate = []), repo, app, contents, view, host, calls, notices, menus, modals, usage, plan, raw, node, status, done, runAll, hydrate, mapDoc, byKey, otherView, roundPort, runtime, setViewIdentityStore, viewCoordinator };
 }
 
@@ -153,7 +153,7 @@ test('B08 toolbar: an AI card shows Run | Lock | AI explore | Settings | Note | 
   assert.deepEqual(kinds(paint(h, 'idle')), ['vam-card-tool-run', 'vam-card-tool-ai-lock', 'vam-ai-explore', 'vam-card-tool-ai-settings', 'vam-detail-button', 'vam-card-tool-more']);
   const lock = buttons(paint(h, 'idle')).find(b => has(b, 'vam-card-tool-ai-lock'));
   assert.equal(lock.attrs['aria-pressed'], 'false');
-  h.view.promptRuns.set(MAP, new Map([[h.node('busy').id, { status: 'running' }]]));
+  h.view.livingRun.promptRuns.set(MAP, new Map([[h.node('busy').id, { status: 'running' }]]));
   const busy = kinds(paint(h, 'busy'));
   assert.equal(busy[0], 'vam-card-tool-stop', 'running: Stop comes first');
   assert.ok(!busy.includes('vam-card-tool-run'), 'running: no Run');

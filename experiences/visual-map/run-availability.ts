@@ -10,7 +10,6 @@ import { bookCardLock, type PipelinePhase, readBookPipeline } from "../../core/b
 import { styleMayRepairCounts, type ResearchCallBasis } from "../../core/research-calls";
 import { managedNodeIds } from "../../core/argument-map/model";
 import { aiLockBlock, type AiLockOp, type AiLockReason } from "../../core/ai-lock";
-import { type PromptBatchState } from "./prompt-run";
 import type { ModelChoices } from "./research-fields";
 import { aiModeOptions, type AiModeOptions } from "./ai-mode";
 import { TaskOptions } from "./modals";
@@ -18,6 +17,7 @@ import type VisualAgentMapPlugin from "../../main";
 import type { MapSession } from "./session/map-session";
 import type { CardTaskContext } from "./card-task-context";
 import type { MergeFlow } from "./merge-flow";
+import type { LivingRunControl } from "./living-run";
 
 /** What deciding whether AI may run, and on which model, needs from the map view. */
 export interface RunAvailabilityHost {
@@ -26,8 +26,7 @@ export interface RunAvailabilityHost {
   cards(): CardTaskContext;
   mergeFlow(): MergeFlow;
   researchAllRuns(): ResearchAllRuns;
-  promptBatch(): PromptBatchState | null;
-  livingBatches(): ReadonlyMap<PromptBatchState, unknown>;
+  livingRun(): LivingRunControl;
 }
 
 /** Whether a card or the map may run AI now, what holds it (locks, merges, book run, running batches) and which model runs. */
@@ -46,11 +45,8 @@ export class RunAvailability {
   private get notes(): Map<string, Note> {
     return this.host.session().notes;
   }
-  private get promptBatch(): PromptBatchState | null {
-    return this.host.promptBatch();
-  }
-  private get livingBatches(): ReadonlyMap<PromptBatchState, unknown> {
-    return this.host.livingBatches();
+  private get livingRun(): LivingRunControl {
+    return this.host.livingRun();
   }
   modelChoices(): ModelChoices {
     return {
@@ -233,7 +229,8 @@ export class RunAvailability {
   }
   promptRunning(): boolean {
     return (
-      (!!this.promptBatch && !this.promptBatch.outcome) || [...this.livingBatches.keys()].some(state => !state.outcome)
+      (!!this.livingRun.promptBatch && !this.livingRun.promptBatch.outcome) ||
+      [...this.livingRun.livingBatches.keys()].some(state => !state.outcome)
     );
   }
   currentModelId(): string {

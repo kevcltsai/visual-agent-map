@@ -5,7 +5,8 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const S = require('./support.cjs');
 const { load: loadReplay } = require('./support-replay.cjs');
-const { BookPipelineRuns, BookPipelineRunError, bodyImageUrls, replaceBodyImages, unsafeBody } = S.load('experiences/visual-map/book-pipeline-run.ts');
+const { BookPipelineRuns, BookPipelineRunError } = S.load('experiences/visual-map/book-pipeline-run.ts');
+const { bodyImageUrls, replaceBodyImages, unsafeBody } = S.load('core/book-pipeline/body-safety.ts');
 const { imageKey } = S.load('core/book-pipeline/image-dedupe.ts');
 const { BudgetExhaustedError } = S.load('core/admission.ts');
 const { readBookPipeline } = S.load('core/book-pipeline/model.ts');
@@ -812,7 +813,7 @@ test('source line: an unsafe page address gets no source line; author and licens
   assert.ok(!line.includes('\n') && !/<[A-Za-z]|〔圖位|\[!vam-book/.test(line));
   assert.ok(!/(^|[^\\])\[x\]\(/.test(line) && !/(^|[^\\])!\[/.test(line), 'no live link or image from the text');
   assert.ok(line.length < 400);
-  const unsafe = S.load('experiences/visual-map/book-pipeline-run.ts').unsafeBody;
+  const unsafe = S.load('core/book-pipeline/body-safety.ts').unsafeBody;
   assert.equal(unsafe(done.added.join('\n'), new Set(['https://a.example/x.jpg'])), false, 'the exit check accepts the written lines');
   const paren = fillSourced({ ...srcBase, sourceUrl: 'https://b.example/a_(b)' }).fig.source.line;
   assert.ok(paren.endsWith('(https://b.example/a_%28b%29)）'));

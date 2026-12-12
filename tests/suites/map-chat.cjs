@@ -12412,7 +12412,7 @@ integrationTest('M3: "continue the unfinished" after a stop follows the stored p
   await r5Wait();
   await until(() => chat.messages.at(-1)?.batch?.ended === true);
   const message = chat.messages.at(-1), before = sent.runs.length;
-  await h.view.rerunChatBatch(message);
+  await h.view.chatResearch.rerunChatBatch(message);
   await until(() => sent.runs.length > before);
   assert.equal(plans.length, 1, 'the stored plan is complete and nothing new was asked: no second planning call');
   const next = sent.runs[before], stored = await h.repo.readPlanBlock(h.view.map.nodes.find(node => node.id === next.id).path);

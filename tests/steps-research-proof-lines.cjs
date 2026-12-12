@@ -180,7 +180,7 @@ test('multi-select and 全部研究 research: the notice carries the proof line,
 });
 
 test('the consumers print the line: tally, map chat, notices and topic chat', () => {
-  const view = read('experiences/visual-map/view.ts');
+  const view = `${read('experiences/visual-map/view.ts')}\n${read('experiences/visual-map/chat-research-run.ts')}`;
   assert.match(view, /proof\?: ResearchProofOutcome\[\]/);
   assert.match(view, /if \(result\.proof\) \(web\.proof \?\?= \[\]\)\.push\(result\.proof\)/);
   const lines = view.slice(view.indexOf('function researchWebLines'), view.indexOf('function researchWebLines') + 700);

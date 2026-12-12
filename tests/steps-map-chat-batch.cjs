@@ -134,7 +134,7 @@ function makePanel() {
   const panel = Object.create(MapChatPanel.prototype);
   Object.assign(panel, {
     built: true, busy: false, logEl: dom.element('div'), liveEl: dom.element('div'), messages: [], openings: [], rows: new WeakMap(), messageEls: [], bodyEls: [],
-    spokenLater: [], stage: null, chainWaitingState: null, chainWaitingLeft: '', host: { rerunBatch: message => calls.push(message), activeElement: () => null },
+    spokenLater: [], stage: null, chainWaitingState: null, chainWaitingLeft: '', runSettings: { flow: null, switchOff() {} }, host: { rerunBatch: message => calls.push(message), activeElement: () => null },
     paintScope: new MapChatPaintScope(), cancelFrame() {}, atEnd: () => true, renderGuide() {}, refreshSave() {}, scrollToEnd() {}, markUnread() {}, renderBusy() {}
   });
   Object.defineProperty(panel, 'working', { get: () => false });

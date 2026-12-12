@@ -533,7 +533,7 @@ test('the selection bar joins names with the localized list separator and reads 
   const titles = new Map([['a', { title: 'Alpha' }], ['b', { title: 'שלום' }], ['c', { title: 'C' }]]);
   const view = bareView({ expansionBatches: new Map(), settings: { ...DEFAULT_SETTINGS, language: 'en' } }, { notes: titles, map: { nodes: [] }, path: 'Map.md' });
   view.selection.replaceMulti(['a', 'b', 'c']);
-  view.mergeCheck = () => ({ ok: true }); view.multiResearchKey = () => 'k';
+  view.mergeFlow.mergeCheck = () => ({ ok: true }); view.multiResearchKey = () => 'k';
   const bar = view.renderSelectionBar(fakeEl());
   const names = bar.children[0];
   // B09: the bar reads "3 selected"; the names moved to the aria-label.
@@ -597,7 +597,7 @@ test('the selection bar is a narrow strip along the canvas bottom, count ellipsi
 
 test('bar children keep the same order and fixed labels at counts 1-3 (count span first); no card picked draws nothing', () => {
   const view = bareView({ expansionBatches: new Map(), settings: { ...DEFAULT_SETTINGS, language: 'en' } }, { notes: new Map([['a', { title: 'A very long title '.repeat(8) }], ['b', { title: 'B' }], ['c', { title: 'C' }]]), map: { nodes: [] }, path: 'Map.md' });
-  view.mergeCheck = () => ({ ok: true }); view.multiResearchKey = () => 'k';
+  view.mergeFlow.mergeCheck = () => ({ ok: true }); view.multiResearchKey = () => 'k';
   const shapes = [];
   setSelection(view, false, []);
   assert.equal(view.renderSelectionBar(fakeEl()).children.length, 0);
@@ -982,7 +982,7 @@ test('card tools: labelled buttons from the card action list (AI explore, Style,
 });
 test('selection bar: nothing before the first card is picked; then a narrow bottom bar whose main button follows the count', () => {
   const view = bareView({ expansionBatches: new Map(), settings: { ...DEFAULT_SETTINGS, language: 'en' } }, { notes: new Map([['a', { title: 'A' }], ['b', { title: 'B' }]]), map: { nodes: [] }, path: 'Map.md' });
-  view.mergeCheck = () => ({ ok: true }); view.multiResearchKey = () => 'k';
+  view.mergeFlow.mergeCheck = () => ({ ok: true }); view.multiResearchKey = () => 'k';
   const host = () => { const el = fakeEl(); el.toggleClass = (name, on) => (on ? el.classes.add(name) : el.classes.delete(name)); return el; };
   setSelection(view, true, []);
   const none = host(); const empty = view.renderSelectionBar(none);
@@ -1011,11 +1011,11 @@ test('selection bar: nothing before the first card is picked; then a narrow bott
 test('selection bar (B09): an action that cannot run keeps its button (aria-disabled, never natively disabled) and the reason is one line under the row; "Selected N" reads in every language', () => {
   const notices = [], RealNotice = obsidian.Notice; obsidian.Notice = class { constructor(m) { notices.push(m); } };
   const view = bareView({ expansionBatches: new Map(), settings: { ...DEFAULT_SETTINGS, language: 'en' } }, { notes: new Map([['a', { title: 'A' }], ['b', { title: 'B' }]]), map: { nodes: [] }, path: 'Map.md' });
-  obsidian.Notice = RealNotice; let merges = 0; view.openMerge = () => { merges++; };
+  obsidian.Notice = RealNotice; let merges = 0; view.mergeFlow.openMerge = () => { merges++; };
   view.multiResearchKey = () => 'k';
   const host = () => { const el = fakeEl(); el.toggleClass = (name, on) => (on ? el.classes.add(name) : el.classes.delete(name)); return el; };
   const { translate } = load('i18n.ts');
-  view.mergeCheck = () => ({ ok: false, reason: 'ui.merge_needs_two' });
+  view.mergeFlow.mergeCheck = () => ({ ok: false, reason: 'ui.merge_needs_two' });
   setSelection(view, true, ['a']);
   const workspace = host(); const off = view.renderSelectionBar(workspace);
   const merge = off.children.find(c => c.text === 'Merge');
@@ -1024,7 +1024,7 @@ test('selection bar (B09): an action that cannot run keeps its button (aria-disa
   assert.equal(why.length, 1); assert.equal(why[0].text, translate('en', 'ui.merge_needs_two'));
   merge.handlers.get('click')({ stopPropagation() {} }); assert.equal(merges, 0, 'a click on the aria-disabled Merge never opens the merge'); assert.deepEqual(notices, [translate('en', 'ui.merge_needs_two')], 'and says why');
   assert.equal(off.children.at(-1), why[0], 'the reason line is below the row'); assert.ok(off.classes.has('has-why')); assert.ok(workspace.classes.has('has-selection-why'));
-  view.mergeCheck = () => ({ ok: true });
+  view.mergeFlow.mergeCheck = () => ({ ok: true });
   setSelection(view, true, ['a', 'b']);
   const okWorkspace = host(); const on = view.renderSelectionBar(okWorkspace);
   assert.equal(on.children.filter(c => c.tag === 'span' && c.attrs['aria-hidden'] !== 'true').length, 1, 'only the count span (and the group dividers): no reason line'); assert.equal(okWorkspace.classes.has('has-selection-why'), false);

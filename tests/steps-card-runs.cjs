@@ -59,7 +59,7 @@ const KINDS = {
   synthesisElsewhere: f => synthesis(f, { mapPath: 'Other/Map.md' }),
   directions: f => synthesis(f, { state: 'directions' }),
   synthesisSource: f => { f.runs.syntheses(f.view).selection = { state: 'running', mapPath: f.view.path, sources: [{ id: f.topic.id }] }; },
-  merge: f => { f.view.mergeDrafts.isMerging = id => id === f.topic.id; },
+  merge: f => { f.view.mergeFlow.mergeDrafts.isMerging = id => id === f.topic.id; },
   prompt: f => f.view.promptRuns.set(f.view.path, new Map([[f.topic.id, { status: 'running' }]]))
 };
 

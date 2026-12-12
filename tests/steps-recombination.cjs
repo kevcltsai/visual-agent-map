@@ -161,7 +161,7 @@ test('P4.6 a read-only map or a merging card refuses before any AI call', async 
   assert.equal(l.view.map.nodes.length, 2);
 
   const m = await harness();
-  m.view.mergeDrafts = { isMerging: id => id === m.nodes[0].id };
+  m.view.mergeFlow.mergeDrafts = { isMerging: id => id === m.nodes[0].id };
   const merging = [];
   await run(m, merging);
   assert.equal(m.asks.length, 0, 'no AI call while a source is being merged');

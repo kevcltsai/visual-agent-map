@@ -232,11 +232,11 @@ test('entry consolidate selection: a managed source refuses the synthesis; nothi
 test('entry merge: an AI merge with a managed source is refused before the AI and writes nothing', async () => {
   const h = await harness();
   await h.view.hydrate();
-  h.view.mergeOpen = false;
+  h.view.mergeFlow.mergeOpen = false;
   const [a, b] = [h.nodes[H], h.nodes[F]];
   const before = [h.raw(a), h.raw(b)], mapBefore = h.contents.get(MAP);
   const snap = { path: MAP, mapId: h.view.map.id, parentId: null, targetId: null, sources: [a, b].map(n => ({ id: n.id, path: n.path })) };
-  const began = await h.view.startMergeDraft('M', snap, () => assert.fail('not started'), signal());
+  const began = await h.view.mergeFlow.startMergeDraft('M', snap, () => assert.fail('not started'), signal());
   assert.equal(began, false);
   assert.equal(h.calls.length, 0);
   assert.match(h.notices.join('\n'), LOCKED_NOTICE);

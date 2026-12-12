@@ -371,9 +371,9 @@ async function viewScenario() {
   const select = () => { view.selection.replaceMulti(sources.map(note => note.id)); };
   const merge = async () => {
     select();
-    const check = view.mergeCheck();
+    const check = view.mergeFlow.mergeCheck();
     assert.equal(check.ok, true);
-    await view.mergeSelected('Merged', { path: mapPath, mapId: doc.id, sources: check.sources.map(note => ({ id: note.id, path: note.path })) });
+    await view.mergeFlow.mergeSelected('Merged', { path: mapPath, mapId: doc.id, sources: check.sources.map(note => ({ id: note.id, path: note.path })) });
   };
   return { ...data, calls, mapPath, doc, parent, sources, view, plugin, watched, original, select, merge };
 }

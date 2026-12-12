@@ -1490,7 +1490,7 @@ integrationTest('map chat: synthesize of several cards starts the selection inte
   const h = await harness(); await h.view.hydrate();
   const opened = []; h.view.openSelectionSynthesis = pending => opened.push(pending);
   const starts = []; h.view.startSelectionSynthesis = async (nodes, options, direction, failed, accepted) => { starts.push({ ids: nodes.map(n => n.id).sort(), options, direction, failed: typeof failed, depth: h.control.depth }); accepted(); };
-  const merges = []; h.view.mergeSelected = async (title, snapshot) => { merges.push([title, snapshot.sources.map(s => s.id).sort(), h.control.depth]); };
+  const merges = []; h.view.mergeFlow.mergeSelected = async (title, snapshot) => { merges.push([title, snapshot.sources.map(s => s.id).sort(), h.control.depth]); };
   const lines = await withTimeout(h.view.applyMapChatActions({ message: 'Compare them', rejected: [], actions: [
     { kind: 'run_map_action', action: 'synthesize', nodeIds: [h.ids.a, h.ids.b], title: '', goal: '', direction: '' },
     { kind: 'run_map_action', action: 'merge', nodeIds: [h.ids.a, h.ids.b], title: 'Body and mind', goal: '', direction: '' }
@@ -1800,7 +1800,7 @@ integrationTest('map chat: a click on a card (no drag) is still a click and adds
 
 integrationTest('map chat: a merging card dropped on the panel is a reference too, and cancelling the drag leaves nothing highlighted', async () => {
   const d = await dragHarness();
-  d.view.mergeDrafts.tasks.set(d.view.path, { mapPath: d.view.path, sources: [{ id: d.ids.a, path: d.node('a').path }], controller: new AbortController(), state: 'running' });
+  d.view.mergeFlow.mergeDrafts.tasks.set(d.view.path, { mapPath: d.view.path, sources: [{ id: d.ids.a, path: d.node('a').path }], controller: new AbortController(), state: 'running' });
   d.down(); d.move(100, 400); d.up(); assert.equal(d.chat.attachments().length, 1);
   const c = await dragHarness(); c.down(); c.move(100, 400); c.events.get('pointercancel')({ type: 'pointercancel' });
   assert.ok(!hasClass(c.chat.el, 'is-drop')); assert.equal(c.chat.attachments().length, 0); assert.equal(c.changes.length, 0);
@@ -5033,7 +5033,7 @@ integrationTest('B2 merge: two merges in one reply are both completed; the secon
   const titles = []; for (const n of await h.saved()) titles.push((await h.repo.readNote(n.path)).title);
   assert.ok(titles.includes('First merged') && titles.includes('Second merged'), titles.join('|'));
   assert.ok(!titles.some(t2 => /^Merge p\d$/.test(t2)), 'the four sources are gone from the map');
-  assert.equal(h.view.mergeDrafts.tasks.size, 0); assert.equal(h.control.nested, 0);
+  assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0); assert.equal(h.control.nested, 0);
 });
 // Jobs-sim #6 (2026-11-05): "merge X and Y into one card called Z, and make it red". Cards with a summary are content: the
 // chat starts the AI merge (as the merge button does), keeps the name the user gave, and the merged card keeps the colour
@@ -5051,7 +5051,7 @@ integrationTest('map chat merge: summary-only cards run the AI merge under the c
     { kind: 'run_map_action', action: 'merge', nodeIds: [h.ids.a, h.ids.b], title: 'Nothing to Fear', goal: '', direction: '', mode: '', images: false }
   ]);
   eq(lines.map(l => l.status), ['done', 'done'], JSON.stringify(lines));
-  await h.view.mergeDrafts.tasks.get(h.view.path)?.run; await tick();
+  await h.view.mergeFlow.mergeDrafts.tasks.get(h.view.path)?.run; await tick();
   eq(asks, ['merge'], 'the AI merge ran once');
   const merged = [];
   for (const n of await h.saved()) { const note = await h.repo.readNote(n.path); if (note.title === 'Nothing to Fear') merged.push(note); }
@@ -5072,7 +5072,7 @@ const mergeReply = async h => {
     lookAct([h.ids.a, h.ids.b, h.ids.c], { color: 'red' }),
     { kind: 'run_map_action', action: 'merge', nodeIds: [h.ids.a, h.ids.b], title: 'Nothing to Fear', goal: '', direction: '', mode: '', images: false }
   ]);
-  await h.view.mergeDrafts.tasks.get(h.view.path)?.run; await tick();
+  await h.view.mergeFlow.mergeDrafts.tasks.get(h.view.path)?.run; await tick();
 };
 integrationTest('persona 17: a chat reply that recolours and then AI-merges is one undo step and one redo step', async () => {
   const h = await harness({ viaSync: false }); await h.view.hydrate();
@@ -5094,10 +5094,10 @@ integrationTest('map chat merge: a merge that fails its content check adds a fai
   const appended = []; const chat = { transcript: () => [], appendLines: lines => appended.push(...lines) };
   // Every other chat method the view calls (render, undo refresh) is a no-op here.
   h.view.chat = new Proxy(chat, { get: (target, key) => (key in target ? target[key] : () => {}) });
-  h.view.checkMergeResult = async () => ({ ok: false, missing: ['42', 'https://example.org/a'], added: [] });
+  h.view.mergeFlow.checkMergeResult = async () => ({ ok: false, missing: ['42', 'https://example.org/a'], added: [] });
   await mergeReply(h);
   eq((await h.saved()).map(n => n.id).sort(), before, 'both source cards stay on the map');
-  assert.equal(h.view.mergeDrafts.tasks.size, 0, 'the merge lock is released'); assert.ok(h.view.mergeDrafts.failedDraft, 'the draft is kept');
+  assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0, 'the merge lock is released'); assert.ok(h.view.mergeFlow.mergeDrafts.failedDraft, 'the draft is kept');
   eq(appended.map(l => l.status), ['failed']); assert.match(appended[0].text, /“Nothing to Fear”/); assert.match(appended[0].text, /42/); assert.match(appended[0].text, /example\.org\/a/);
   assert.equal(h.view.history.past.filter(e => e.label === 'AI chat reply').length, 1);
   await h.view.travel(false);
@@ -5112,7 +5112,7 @@ integrationTest('persona 17: when another step was pushed before the merge lands
   h.plugin.currentModelChoice = () => ({ model: 'claude:sonnet' });
   h.plugin.askModel = async () => { h.view.history.push(foreignEntry('later edit', log)); return { summary: 'S.', detail: 'D.', visualReferences: [], suggestions: [] }; };
   await apply(h, [lookAct([h.ids.a, h.ids.b, h.ids.c], { color: 'red' }), { kind: 'run_map_action', action: 'merge', nodeIds: [h.ids.a, h.ids.b], title: 'Nothing to Fear', goal: '', direction: '', mode: '', images: false }]);
-  await h.view.mergeDrafts.tasks.get(h.view.path)?.run; await tick();
+  await h.view.mergeFlow.mergeDrafts.tasks.get(h.view.path)?.run; await tick();
   assert.equal(h.view.history.past.filter(e => e.label === 'AI chat reply').length, 1, 'the reply keeps its own step');
   assert.ok(h.view.history.past.length >= 3, 'the merge is a separate step above the reply and the other edit');
 });
@@ -5133,7 +5133,7 @@ integrationTest('map chat merge: a colour asked for one source in the same reply
   ]);
   eq(lines.map(l => l.status), ['done', 'done'], JSON.stringify(lines));
   eq((await h.note('a')).color ?? null, null, 'the source that goes to Unassigned is not coloured');
-  await h.view.mergeDrafts.tasks.get(h.view.path)?.run; await tick();
+  await h.view.mergeFlow.mergeDrafts.tasks.get(h.view.path)?.run; await tick();
   const merged = [], parked = [];
   for (const n of await h.saved()) { const note = await h.repo.readNote(n.path); if (note.title === 'Nothing to Fear') merged.push(note); }
   assert.equal(merged.length, 1);
@@ -5154,7 +5154,7 @@ integrationTest('map chat merge: when the merge is skipped, the cards named for 
 });
 integrationTest('B2 merge: a merge still locked by an AI merge is skipped with the locked reason', async () => {
   const h = await harness(); await h.view.hydrate();
-  h.view.mergeDrafts.tasks.set(h.view.path, { mapPath: h.view.path, sources: [{ id: h.ids.a, path: h.node('a').path }], controller: new AbortController(), state: 'running' });
+  h.view.mergeFlow.mergeDrafts.tasks.set(h.view.path, { mapPath: h.view.path, sources: [{ id: h.ids.a, path: h.node('a').path }], controller: new AbortController(), state: 'running' });
   const lines = await apply(h, [{ kind: 'run_map_action', action: 'merge', nodeIds: [h.ids.a, h.ids.b], title: 'X', goal: '', direction: '', mode: '', images: false }]);
   eq(lines.map(l => l.status), ['skipped']); assert.match(lines[0].text, /being merged/);
 });
@@ -5360,7 +5360,7 @@ integrationTest('B3 find_images: an AI-locked card gets no search and no picture
 });
 integrationTest('B3 find_images: a card that is merging or has an AI task running gets no search (no AI call) and says why; a card put under an AI task during the search is refused at the write', async () => {
   const { h } = await imageHarness(); h.control.search = perQuery;
-  h.view.mergeDrafts.tasks.set(h.view.path, { mapPath: h.view.path, sources: [{ id: h.ids.a, path: h.node('a').path }], controller: new AbortController(), state: 'running' });
+  h.view.mergeFlow.mergeDrafts.tasks.set(h.view.path, { mapPath: h.view.path, sources: [{ id: h.ids.a, path: h.node('a').path }], controller: new AbortController(), state: 'running' });
   h.plugin.running.add(h.node('b').path);
   await apply(h, [findAct(h, null, { nodeIds: [h.ids.a, h.ids.b, h.ids.c] })]); await waitImages(h);
   assert.equal(h.control.searches.length, 1, 'only REM is searched'); assert.match(lastImages(h, 0).reason, /being merged/); assert.match(lastImages(h, 1).reason, /AI is working on the card/);
@@ -5546,7 +5546,7 @@ const spoilCases = [
   ['another map', h => { h.view.map = { ...h.view.map, id: 'map-x' }; }, /The map was switched/],
   ['another path', h => { h.view.path = 'Agent Workspace/Topics/other/Map.md'; }, /The map was switched/],
   ['card gone', h => { h.view.map.nodes = h.view.map.nodes.filter(n => n.id !== h.ids.a); }, /no longer on the map/],
-  ['merging', h => { h.view.mergeDrafts.tasks.set(h.view.path, { mapPath: h.view.path, sources: [{ id: h.ids.a, path: h.node('a').path }], controller: new AbortController(), state: 'running' }); }, /being merged/],
+  ['merging', h => { h.view.mergeFlow.mergeDrafts.tasks.set(h.view.path, { mapPath: h.view.path, sources: [{ id: h.ids.a, path: h.node('a').path }], controller: new AbortController(), state: 'running' }); }, /being merged/],
   ['AI running (activeTasks)', h => { h.plugin.activeTasks.set(h.node('a').path, new AbortController()); }, /AI is working on the card/],
   ['AI running (running)', h => { h.plugin.running.add(h.node('a').path); }, /AI is working on the card/]
 ];
@@ -7168,7 +7168,7 @@ integrationTest('hypothesis-leaning: S19 add_child writes topicKind, leaning and
 });
 integrationTest('hypothesis-leaning: S20 set_topic_kind with a leaning skips a card being merged, and writes nothing', async () => {
   const h = await harness(); await hypNote(h, 'a');
-  h.view.mergeDrafts.tasks.set(h.view.path, { mapPath: h.view.path, sources: [{ id: h.ids.a, path: h.node('a').path }], controller: new AbortController(), state: 'running' });
+  h.view.mergeFlow.mergeDrafts.tasks.set(h.view.path, { mapPath: h.view.path, sources: [{ id: h.ids.a, path: h.node('a').path }], controller: new AbortController(), state: 'running' });
   const before = h.contents.get(h.node('a').path);
   const lines = await apply(h, [setKind([h.ids.a], { leaning: 'refuted' })]);
   eq(lines.map(l => l.status), ['skipped']); assert.equal(h.contents.get(h.node('a').path), before);
@@ -9910,8 +9910,8 @@ async function envelopeTurn(kind, { chip = true } = {}) {
   }
   const asks = [];
   h.plugin.askModel = async context => { asks.push(context); return { summary: 'S', detail: 'Detail of a. Detail of b.', suggestions: [], visualReferences: [] }; };
-  h.view.checkMergeResult = async () => ({ ok: true, missing: [], added: [] });
-  h.view.writeMergeDraft = async () => {};
+  h.view.mergeFlow.checkMergeResult = async () => ({ ok: true, missing: [], added: [] });
+  h.view.mergeFlow.writeMergeDraft = async () => {};
   await send('merge a and b', { action: 'merge', nodeIds: [h.ids.a, h.ids.b], title: 'Both' });
   await withTimeout(until(() => asks.length === 2), 4000);
   return { groups: asks[1].referenceGroups, cards: asks[0].referenceGroups };

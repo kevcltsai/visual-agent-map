@@ -64,7 +64,7 @@ test('B19a: a selection with an AI-locked card refuses Move to and Merge as a wh
   assert.equal(buttonOf(bar, 'Research').attrs['aria-disabled'], undefined, 'Research is not a batch change');
   const why = bar.children.filter(child => child.cls.includes('vam-selection-why'));
   assert.equal(why.length, 1); assert.equal(why[0].text, reason, 'one reason line, said once for both buttons');
-  let opened = 0; h.view.openMerge = () => { opened++; }; h.view.chooseSelectedParent = () => { opened++; };
+  let opened = 0; h.view.mergeFlow.openMerge = () => { opened++; }; h.view.chooseSelectedParent = () => { opened++; };
   buttonOf(bar, 'Move to…').fire('click'); buttonOf(bar, 'Merge').fire('click');
   await h.settled();
   assert.equal(opened, 0, 'neither the move dialog nor the merge opens');

@@ -33,7 +33,7 @@ test('AI write gate: the AI write paths call it; it holds no structure rule and 
   const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
   const gate = read('core/ai-write-gate.ts');
   assert.doesNotMatch(gate, /canParent\(|mergeEligibility\(|^import /m, 'pure and structure-free');
-  for (const file of ['repository.ts', 'experiences/visual-map/topic-run.ts', 'experiences/visual-map/chat-action-writer.ts', 'experiences/visual-map/view.ts'])
+  for (const file of ['repository.ts', 'experiences/visual-map/topic-run.ts', 'experiences/visual-map/chat-action-writer.ts', 'experiences/visual-map/merge-flow.ts'])
     assert.match(read(file), /aiWriteGate\(/, file);
   // The repository runs it only for an AI writer: the manual branch keeps the plain content and authorize checks.
   assert.match(read('repository.ts'), /rejectAiCard\s*\?\s*this\.aiWriteBlocked\(/);

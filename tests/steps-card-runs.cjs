@@ -60,7 +60,7 @@ const KINDS = {
   directions: f => synthesis(f, { state: 'directions' }),
   synthesisSource: f => { f.runs.syntheses(f.view).selection = { state: 'running', mapPath: f.view.path, sources: [{ id: f.topic.id }] }; },
   merge: f => { f.view.mergeFlow.mergeDrafts.isMerging = id => id === f.topic.id; },
-  prompt: f => f.view.promptRuns.set(f.view.path, new Map([[f.topic.id, { status: 'running' }]]))
+  prompt: f => f.view.livingRun.promptRuns.set(f.view.path, new Map([[f.topic.id, { status: 'running' }]]))
 };
 
 const painted = f => {

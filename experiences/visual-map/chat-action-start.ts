@@ -5,7 +5,7 @@ import { type TopicAppearanceChange } from "../../repository";
 import { MapChatPanel } from "./map-chat";
 import { type MapChatAction } from "../../core/steps/map-chat/step";
 import { type ChatRoundWork } from "./map-chat-chain-run";
-import { isAiCard, type PromptBatchState, type PromptOutcome } from "./prompt-run";
+import { isAiCard, type PromptOutcome } from "./prompt-run";
 import { newChatImageBatch, type ChatImageBatch } from "./chat-image-finder";
 import type { MapSession } from "./session/map-session";
 import type { RunAvailability } from "./run-availability";
@@ -14,6 +14,7 @@ import type { ChatExpander } from "./chat-expand";
 import type { ChatCombine } from "./chat-combine";
 import type { ChatImagesStart } from "./chat-images-start";
 import type { ChatResearchRun } from "./chat-research-run";
+import type { LivingRunControl } from "./living-run";
 
 /** The last count of a Run All / Run Card round: only the classes that happened; "done" is changed + no-change only. */
 export function livingRunSummary(outcome: PromptOutcome): string {
@@ -45,7 +46,7 @@ export interface ChatActionStartHost {
   chat(): MapChatPanel | null;
   notesLoading(): boolean;
   presentation(): object | null;
-  runLivingBatch(requested?: readonly string[], stop?: AbortSignal): Promise<PromptBatchState["outcome"]>;
+  livingRun(): LivingRunControl;
   canSelectTopics(): boolean;
 }
 
@@ -169,10 +170,9 @@ export class ChatActionStart {
     if (!ids.some(id => isAiCard(fresh.get(id)) && !fresh.get(id)?.aiLocked)) return skipped("ui.prompt_run_nothing");
     // Formal Run Card / Run All use the identical planner and per-model usage confirmation.
     if (this.runAvailability.promptRunning()) return skipped("ui.prompt_run_already");
-    const outcome = await this.host.runLivingBatch(
-      action.action === "run_living_all" ? undefined : ids,
-      work?.controller.signal
-    );
+    const outcome = await this.host
+      .livingRun()
+      .runLivingBatch(action.action === "run_living_all" ? undefined : ids, work?.controller.signal);
     if (!outcome || outcome.stopped) return skipped("ui.map_chat_skip_stopped");
     if (outcome.failed || outcome.blocked) return { status: "failed", reason: livingRunSummary(outcome) };
     if (outcome.done) return { status: "done" };

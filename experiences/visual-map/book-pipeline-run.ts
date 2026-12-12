@@ -11,7 +11,7 @@
  */
 import type { AdmissionContext } from "../../core/admission";
 import { carryIssue } from "./book-pipeline-reasons";
-import type { FindImagesRequest, FoundImage, FoundImages } from "../../core/steps/book-pipeline/find-images";
+import type { FindImagesRequest, FoundImages } from "../../core/steps/book-pipeline/find-images";
 import type { ImageFit, ImageFitRequest } from "../../core/steps/book-pipeline/image-fit-check";
 import type {
   AiBookChapter,
@@ -61,28 +61,11 @@ import {
   holdProofLines,
   noPicture,
   replaceBodyImages,
-  safeHref,
   unsafeBody
 } from "../../core/book-pipeline/body-safety";
 import { imageKey } from "../../core/book-pipeline/image-dedupe";
 import { formatPipelineLog } from "../../core/book-pipeline/log";
-import {
-  commonsQueue,
-  commonsFileNameOf,
-  commonsInfoFor,
-  lookupCommonsFiles,
-  commonsRendering,
-  needsRendering,
-  searchCommons,
-  slotCanBeChecked,
-  unfitSlot,
-  type CommonsFetch,
-  type CommonsQueue,
-  type CommonsRejection,
-  type CommonsSlot,
-  type CommonsRunBudget
-} from "../../core/book-pipeline/commons-search";
-import { askWords, wordHits } from "../../core/book-pipeline/file-fit";
+import { type CommonsFetch, type CommonsQueue } from "../../core/book-pipeline/commons-search";
 import {
   dedupeFigures,
   figureLines,
@@ -217,8 +200,6 @@ import {
   replaceProofSection,
   replaceResearchRecord,
   chapterBody,
-  chapterTextIsOneBlock,
-  replaceChapterBody,
   readerCallouts,
   detailBlockOf,
   dropProcessNotes,
@@ -235,9 +216,7 @@ import {
   parseCardPoints,
   parseCardPrompt,
   parseChecklist,
-  parseCardCover,
   parseImageSlots,
-  replaceImageSlots,
   dropEntryLine,
   dropParentLine,
   dropEntryNaming,
@@ -273,18 +252,10 @@ import {
   type LengthIgnored,
   type LengthReason
 } from "../../core/book-pipeline/settings";
-import { escapeMarkdownText, unescapeMarkdownText } from "../../core/book-pipeline/text";
-import {
-  COVER_INDEX,
-  captionIsFileName,
-  coverAsSlot,
-  coverCandidates,
-  coverFolderName,
-  coverOffToken
-} from "../../core/book-pipeline/cover";
+import { escapeMarkdownText } from "../../core/book-pipeline/text";
+import { coverOffToken } from "../../core/book-pipeline/cover";
 import type { CoverDownload, CoverSaved } from "../../core/book-pipeline/cover-download";
 import {
-  commonsFilePage,
   coverDeclaredTarget,
   coverIsOff,
   coverLinkOf,
@@ -293,14 +264,10 @@ import {
   migrateLegacyCover,
   placeCover,
   putCoverBlock,
-  readCoverRecord,
-  removeCoverCredit,
   stripCoverBlock,
-  trustedCoverBlock,
-  type CoverRecordValue
+  trustedCoverBlock
 } from "../../core/book-pipeline/cover-block";
 import { isBadRequest } from "../../ai/bad-request";
-import { neutralizeAiMarkdown } from "../../ai/markdown-neutralize";
 import type { ReasoningLevel } from "../../ai/types";
 import { translate, type ContentLanguage } from "../../i18n";
 import { LOOKS_PER_CHAPTER, bookAutoTokenLimit, bookCallCap } from "../../core/book-pipeline/estimate";
@@ -322,48 +289,15 @@ import {
 } from "../../core/repository-note-body";
 import type { NotePatch } from "../../repository";
 import { isBookStepError, type BookStepBase } from "../../core/steps/book-pipeline/base";
-import { parseFigure, stripFigureFences } from "../../core/book-pipeline/figure-spec";
-import { checkFigurePhoneLimits, checkMermaidPhoneLimits } from "../../core/book-pipeline/figure-limits";
-import {
-  checkDiagram,
-  checkFigureDraft,
-  type DiagramDraft,
-  type DrawDiagramsRequest
-} from "../../core/steps/book-pipeline/draw-diagrams";
-import { isDiagramKind } from "../../core/steps/book-pipeline/find-images";
-import { probeAddresses } from "../../core/image-candidates";
-import {
-  pictureLabel,
-  type ArrangePicturesRequest,
-  type ArrangedPictures
-} from "../../core/steps/book-pipeline/arrange-pictures";
-import {
-  assembleComposed,
-  checkComposedBlocks,
-  sectionCaps,
-  sectionTargets,
-  splitDraft,
-  composableSections,
-  type AcceptedBlock,
-  type ComposedBlock,
-  type ComposeRejectCode,
-  type ComposeFiguresRequest,
-  type RejectedBlock
-} from "../../core/steps/book-pipeline/compose-figures";
-import {
-  decideBlocks,
-  type CheckFiguresRequest,
-  type FigureVerdict
-} from "../../core/steps/book-pipeline/check-figures";
+import { type DiagramDraft, type DrawDiagramsRequest } from "../../core/steps/book-pipeline/draw-diagrams";
+import { type ArrangePicturesRequest, type ArrangedPictures } from "../../core/steps/book-pipeline/arrange-pictures";
+import { type ComposedBlock, type ComposeFiguresRequest } from "../../core/steps/book-pipeline/compose-figures";
+import { type CheckFiguresRequest, type FigureVerdict } from "../../core/steps/book-pipeline/check-figures";
 import type { MermaidSyntaxCheck } from "../../ai/mermaid-safety";
 import {
   checkImageText,
   choosePictures,
-  cleanSlotText,
   composeImageTextLine,
-  diagramCaption,
-  diagramTitle,
-  composeSlotsRecord,
   imageIssueTokens,
   latestSlotsRecord,
   shortHash,
@@ -375,20 +309,10 @@ import {
   PICTURE_ORDER_TOKEN,
   placedOrderWrong,
   stripImageLines,
-  fillSlotMarkers,
-  residualMarkerLines,
   markerPlaceLines,
-  scanSlotMarkers,
-  verifyFill,
-  MAX_IMAGE_SLOTS,
-  type FillResult,
   type ImageSlot,
-  type ProbedCandidate,
-  type SlotDiagram,
-  type SlotFigure,
-  type SlotOutcome
+  type SlotDiagram
 } from "../../core/book-pipeline/image-slots";
-import { workKey } from "../../core/book-pipeline/image-quality";
 import { cardPlanPlaceOf, neighbourPosition, planEditCardOf, writePlanEdits } from "../../core/book-pipeline/plan-edit";
 import {
   changesBrief,
@@ -520,6 +444,17 @@ import {
   readerSummaryRaw,
   stampRaw
 } from "../../core/book-pipeline/body-integrity";
+import { type AtlasReservation, ChapterPictures, shortAtlasCard } from "./book-chapter-pictures";
+import {
+  PROBE_PARALLEL,
+  PROBE_PER_CHAPTER,
+  type PictureJob,
+  type PictureSearch,
+  PictureSearcher,
+  bookStepBase,
+  offText
+} from "./book-picture-search";
+import { composeChapterFigures } from "./book-figure-compose";
 
 /** The replacement texts of the edits whose ids were written. */
 const replacementsOf = (edits: readonly { id: string; replacement: string }[], ids: readonly string[]): string[] =>
@@ -578,89 +513,6 @@ export type BookRunRefusal =
   | "unsafe"
   /** Refind: the picture is not one the fill placed and recorded (the reader's own, moved or doubled): it is not searched for again. */
   | "not_slot";
-/**
- * An atlas chapter's pictures before it is written: the slots as arranged (numbered 1..n, `explains` = what is visible), the candidate of
- * each (its caption already the visible line), and the address and work keys the chapter claimed for them.
- */
-interface AtlasReservation {
-  slots: ImageSlot[];
-  perSlot: Map<number, ProbedCandidate[]>;
-  /** `${slot}|${url}` of the pictures the sheet looked at: they fit their line, so none is recorded as off its text. */
-  lookedFit: Set<string>;
-  keys: string[];
-  works: string[];
-  /** The Prompt's image plan this was made from: a reservation is reused only while the card still has this plan. */
-  source: ImageSlot[];
-  /** Original slot indexes Commons' request limit kept from being searched. */
-  cut: number[];
-  /** Fewer pictures were found than an atlas needs: the chapter is written as an illustrated chapter with the pictures that were found. */
-  plain: boolean;
-}
-/** A written atlas chapter that was not arranged (too few pictures found): its slot record exists but its Prompt still has the planner's lines, not the arranged "in the given order" ones. */
-const shortAtlasCard = (card: Pick<PipelineCard, "prompt" | "detail">): boolean => {
-  const slots = parseImageSlots(card.prompt);
-  return (
-    !!slots?.length &&
-    !!latestSlotsRecord(card.detail) &&
-    !slots.every(slot => slot.anchor === "依序" || slot.anchor === "in the given order")
-  );
-};
-/** The same image plan (slot by slot, every field). */
-const sameSlots = (a: readonly ImageSlot[] | undefined, b: readonly ImageSlot[] | undefined): boolean =>
-  JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
-/** The parts of a drive the picture search uses (see `searchPictures`): a refind of one slot builds its own. */
-type PictureJob = Pick<Drive, "mapPath" | "controller" | "admission" | "config" | "commonsBudget" | "probeGate">;
-/** What the picture search of one chapter found, and its counts for the log. */
-interface PictureSearch {
-  perSlot: Map<number, ProbedCandidate[]>;
-  hints: Map<number, { subject?: string; search?: string }>;
-  /** `${slot}|${url}` of the finder's unfit pictures offered as the last resort. */
-  unfitKeys: Set<string>;
-  /** `${slot}|${url}` of the pictures the look step said fit. */
-  lookedFit: Set<string>;
-  drawnDiagrams: Map<number, SlotDiagram>;
-  commonsCut: Set<number>;
-  commonsAsked: number;
-  /**
-   * Search calls asked (the finder's and Commons' requests) and how many of them answered: none of several answered is a provider that
-   * failed (sign-in, connection), not a search that found nothing. Only the refind reads it; the fill keeps its own handling.
-   */
-  searchesAsked: number;
-  searchesAnswered: number;
-  /** The finder's own calls (a web search each; the Commons requests are not in these): asked, and how many answered. */
-  finderAsked: number;
-  finderAnswered: number;
-  commonsLimited: boolean;
-  commonsNoHint: number;
-  commonsRejected: Partial<Record<CommonsRejection, number>>;
-  rounds: (FoundImages | undefined)[];
-  finderUnfit: number;
-  finderUnchecked: number;
-  finderLookups: number;
-  looks: number;
-  looksUnfit: number;
-  looksDropped: number;
-  looksUnchecked: Set<string>;
-  diagramStats: { asked: number; drawn: number; rejected: Record<string, number> };
-}
-/**
- * Why a placed picture is recorded as off its text: the finder's unfit picture taken as the last resort, or a file whose title and
- * description (the finder's caption for its own pictures) name none of the words its slot asks for and that no look said fits.
- */
-function offText(
-  slot: ImageSlot,
-  figure: SlotFigure,
-  found: Pick<PictureSearch, "perSlot" | "hints" | "unfitKeys" | "lookedFit">
-): "unfit" | "words" | undefined {
-  const placed = (found.perSlot.get(slot.index) ?? []).find(item => item.href === figure.href)?.candidate;
-  if (!placed) return undefined;
-  if (found.unfitKeys.has(`${slot.index}|${placed.imageUrl}`)) return "unfit";
-  const about = `${placed.title} ${placed.description ?? placed.caption}`;
-  const words = askWords({ explains: slot.explains, terms: slot.search, ...found.hints.get(slot.index) });
-  return words.length && !wordHits(words, about) && !found.lookedFit.has(`${slot.index}|${placed.imageUrl}`)
-    ? "words"
-    : undefined;
-}
 /** The ids a needs-review proof names: its unmet fact points, else its unmet structure points, else the empty text. */
 function unmetIds(items: readonly { id: string; type: string; status: string }[]): string {
   const unmet = items.filter(item => item.status === "unmet");
@@ -785,14 +637,6 @@ export type GuardOptions = {
 
 const DETAIL_START = "<!-- visual-agent-map:detail:start -->";
 const DETAIL_END = "<!-- visual-agent-map:detail:end -->";
-
-/** What one fill writes for the card's cover: its record, `topic-cover`'s link and its Sources entry; `held` is set when the owner took the cover over meanwhile. */
-interface CoverWrite {
-  record: CoverRecordValue;
-  link?: string;
-  source?: { href: string; entry: string };
-  held?: boolean;
-}
 
 /** Everything the runner touches. `mutate` is the plugin's serialized write queue; the others are repository/model/network seams. */
 export interface BookPipelinePorts {
@@ -1116,22 +960,8 @@ interface Drive {
   fatal?: unknown;
   /** A neutral code of why the run ended by itself (see failRun). */
   failure?: string;
-  /** Keys (see imageKey) of the pictures this run already embedded: one picture is used once in a book. */
-  usedImages: Set<string>;
-  /** The 429 waits this run spent on Wikimedia Commons, all chapters together (see COMMONS_RUN_BACKOFF_MS). */
-  commonsBudget: CommonsRunBudget;
-  /** Work keys (see workKey) this run placed, by the card that placed them: one work is shown once in a book, even under another file name. */
-  usedWorks: Map<string, string>;
-  /** Atlas chapters whose pictures were too few to be arranged: they are made and checked as illustrated chapters (see {@link leafKindOf}). */
-  shortPictures: Set<string>;
-  /** The one gate of the contact sheet's downloads: one picture at a time in the whole run (each waiter chains on the one before). */
-  pictureFetchChain: Promise<void>;
-  /** Address keys an atlas reservation claimed, by the card that holds the reservation (only that card may give them back). */
-  imageOwner: Map<string, string>;
-  /** In memory only: an atlas chapter's pictures searched, chosen, claimed and arranged for its next write (see {@link AtlasReservation}); a retry in the same run reuses it, a reload searches again. */
-  reserved: Map<string, AtlasReservation>;
-  /** The drive-wide gate of picture probes in flight (see {@link PROBE_PARALLEL}). */
-  probeGate: { active: number; waiters: Array<() => void> };
+  /** The pictures of this drive's chapters, with their claims (one picture is used once in a book). */
+  pictures: ChapterPictures;
   /** True while the editor's structure change is being written: the map differs from the accepted set on purpose, so no pause for a map change. */
   structureBusy?: boolean;
   done: Promise<void>;
@@ -1165,38 +995,9 @@ const PROOF_COVERS_MAX = 160;
 const singleLineText = (value: string, max: number): string =>
   Array.from(value.replace(/\s+/g, " ").trim()).slice(0, max).join("");
 
-/** Picture probes of one chapter (at most 36 distinct addresses: {@link MAX_IMAGE_SLOTS} slots of 3 candidates) and probes in flight in the whole run. */
-export const PROBE_PER_CHAPTER = MAX_IMAGE_SLOTS * 3;
-export const PROBE_PARALLEL = 4;
-const SEARCH_TEXT_MAX = 400;
-/** The chapter's search text: its title, summary and (at most five) `《work》` names from the text, one line with no address in it. */
-function imageSearchText(card: PipelineCard): string {
-  const works = [...new Set([...chapterBody(card.detail).matchAll(/《([^《》\n]{1,40})》/g)].map(m => m[1]))].slice(
-    0,
-    5
-  );
-  return singleLineText(
-    [card.title, card.summary, ...works.map(work => `《${work}》`)]
-      .filter(Boolean)
-      .join(" / ")
-      .replace(/\S*:\/\/\S*/g, " "),
-    SEARCH_TEXT_MAX
-  );
-}
 const isHttps = (url: string): boolean => /^https:\/\//i.test(url);
 
-export { LOOKS_PER_CHAPTER };
-/** A candidate on Wikimedia Commons (its file or its page): it keeps the file-page fit test and is never sent to be looked at. */
-function isCommonsCandidate(candidate: { imageUrl: string; sourceUrl: string }): boolean {
-  return [candidate.imageUrl, candidate.sourceUrl].some(raw => {
-    try {
-      const host = new URL(raw).hostname.toLowerCase();
-      return host === "upload.wikimedia.org" || host === "commons.wikimedia.org";
-    } catch {
-      return false;
-    }
-  });
-}
+export { LOOKS_PER_CHAPTER, PROBE_PARALLEL, PROBE_PER_CHAPTER };
 
 /** The neighbour's "join not yet checked" line (a rerun and an applied note both write it). Shown to the reader, so it follows the map language itself (zh-CN stays Simplified), not the Traditional-only note.* text. */
 function seamText(language: ContentLanguage, at: number, revision: number | string): string {
@@ -1573,7 +1374,7 @@ export class BookPipelineRuns {
         for (const id of drive.store.state.trial ?? []) {
           const own = drive.cards.get(id);
           const current = own ? await this.ports.readCard(own.path).catch(() => undefined) : undefined;
-          if (current) this.releasePictures(drive, current);
+          if (current) drive.pictures.claims.releaseCard(current);
         }
         this.log(drive, "gate1", "-", "plan", "trial_retry");
       },
@@ -1619,7 +1420,7 @@ export class BookPipelineRuns {
         const own = drive.cards.get(id);
         if (!own || drive.stages.get(id) === undefined) continue;
         const current = await this.ports.readCard(own.path).catch(() => undefined);
-        if (current) this.releasePictures(drive, current);
+        if (current) drive.pictures.claims.releaseCard(current);
         drive.stages.set(id, "planned");
         await this.writeFields(drive, id, { pipelineStage: "planned", pipelineIssue: null });
       }
@@ -3010,11 +2811,12 @@ export class BookPipelineRuns {
       commonsBudget: { waited: 0, spent: false },
       probeGate: { active: 0, waiters: [] }
     };
+    const searcher = new PictureSearcher(this.ports, (cleaned, allowed) => this.exitCheck(cleaned, allowed));
     const taken = (key: string): boolean => avoid.has(key);
     let found: PictureSearch;
     try {
       refuseIfGone();
-      found = await this.searchPictures(
+      found = await searcher.searchPictures(
         pictures,
         card,
         [slot],
@@ -3269,16 +3071,14 @@ export class BookPipelineRuns {
       stopRequested: false,
       disposed: false,
       rootId: "",
-      usedImages: new Set<string>(),
-      commonsBudget: { waited: 0, spent: false },
-      usedWorks: new Map<string, string>(),
-      imageOwner: new Map<string, string>(),
-      shortPictures: new Set<string>(),
-      pictureFetchChain: Promise.resolve(),
-      reserved: new Map<string, AtlasReservation>(),
-      probeGate: { active: 0, waiters: [] },
       done: Promise.resolve()
     } as unknown as Drive;
+    drive.pictures = new ChapterPictures(
+      this.ports,
+      drive,
+      (cleaned, allowed) => this.exitCheck(cleaned, allowed),
+      nodeId => this.stillOnMap(drive, nodeId)
+    );
     this.drives.set(mapPath, drive);
     this.ports.driving?.add(mapPath);
     let ready: () => void = () => undefined;
@@ -3355,7 +3155,7 @@ export class BookPipelineRuns {
    */
   private leafKindOf(drive: Drive, nodeId: string): StoredBookKind | undefined {
     const kind = this.structuralKindOf(drive, nodeId);
-    return kind === "atlas" && drive.shortPictures.has(nodeId) ? undefined : kind;
+    return kind === "atlas" && drive.pictures.isShort(nodeId) ? undefined : kind;
   }
   /** The kind the book's structure gives a card (what the planner and the picture search are asked for), whatever its pictures turned out to be. */
   private structuralKindOf(drive: Drive, nodeId: string): StoredBookKind | undefined {
@@ -3552,7 +3352,7 @@ export class BookPipelineRuns {
           role: card.fields.bookRole ?? drive.missingRoles.get(id) ?? "body"
         });
         // An atlas chapter written with too few pictures kept its own plan (an arranged one has the "in the given order" lines): it stays an illustrated chapter after a reload.
-        if (shortAtlasCard(card)) drive.shortPictures.add(id);
+        if (shortAtlasCard(card)) drive.pictures.markShort(id);
         drive.stages.set(id, card.fields.pipelineStage);
       } catch {
         throw new BookPipelineRunError("unreadable");
@@ -3912,7 +3712,7 @@ export class BookPipelineRuns {
         );
     }
     const request: PlanEditRequest = {
-      ...this.base(drive, drive.config.planModel),
+      ...bookStepBase(drive, drive.config.planModel),
       bookTitle: root.title,
       thread: book.thread,
       settings: effectiveSettings(root.settings, parseBookPlanDecisions(root.raw)),
@@ -4012,12 +3812,8 @@ export class BookPipelineRuns {
       // An atlas chapter's reserved pictures: kept for a retry of the same run; given back when the card is stopped, paused or fails for good.
       const settleReserved = (release: boolean): void => {
         if (action.type !== "card_write" || !nodeId) return;
-        if (release) this.releaseReserved(drive, nodeId);
-        else {
-          for (const key of drive.reserved.get(nodeId)?.keys ?? [])
-            if (drive.imageOwner.get(key) === nodeId) drive.imageOwner.delete(key);
-          drive.reserved.delete(nodeId);
-        }
+        if (release) drive.pictures.claims.releaseReservation(nodeId);
+        else drive.pictures.claims.settleReservation(nodeId);
       };
       if (outcome.kind === "ok") {
         settleReserved(false);
@@ -4182,7 +3978,7 @@ export class BookPipelineRuns {
           signal,
           this.ports.aiProof(
             {
-              ...this.base(drive, drive.config.proofModel),
+              ...bookStepBase(drive, drive.config.proofModel),
               title: card.title,
               body,
               sources: chapterSources(card.detail),
@@ -4225,7 +4021,7 @@ export class BookPipelineRuns {
         signal,
         this.ports.aiFix(
           {
-            ...this.base(drive, drive.config.authorModel),
+            ...bookStepBase(drive, drive.config.authorModel),
             chapters: [{ number: 1, title: card.title, text: body }],
             targets
           },
@@ -4439,7 +4235,7 @@ export class BookPipelineRuns {
           signal,
           this.ports.aiBookProof(
             {
-              ...this.base(drive, drive.config.proofModel),
+              ...bookStepBase(drive, drive.config.proofModel),
               chapters: compactChapters(shown.map(at => ({ title: chapters[at].title, text: chapters[at].text }))).map(
                 (chapter, at) => ({
                   ...chapter,
@@ -4494,7 +4290,7 @@ export class BookPipelineRuns {
             signal,
             this.ports.aiFix(
               {
-                ...this.base(drive, drive.config.authorModel),
+                ...bookStepBase(drive, drive.config.authorModel),
                 chapters: shown.map(at => ({ number: at + 1, title: chapters[at].title, text: chapters[at].text })),
                 targets
               },
@@ -4660,7 +4456,7 @@ export class BookPipelineRuns {
         await untilAborted(
           signal,
           this.ports.chapterRead(
-            { ...this.base(drive, drive.config.authorModel), cards: shown.map(each => each.card) },
+            { ...bookStepBase(drive, drive.config.authorModel), cards: shown.map(each => each.card) },
             { signal, admission: drive.admission }
           )
         )
@@ -4944,9 +4740,6 @@ export class BookPipelineRuns {
     const map = await this.ports.readMap(mapPath).catch(() => undefined);
     if (map && !this.dead(drive)) drive.members = new Set(map.nodes.map(node => node.id));
   }
-  private base(drive: Pick<Drive, "config" | "mapPath">, model: string): BookStepBase {
-    return { language: drive.config.language, model, reasoning: drive.config.reasoning, usageMapPath: drive.mapPath };
-  }
   /** The card's current path when it is still on the map, else undefined (checked after the call, before any write). */
   private async stillOnMap(drive: Drive, nodeId: string): Promise<string | undefined> {
     const map = await this.ports.readMap(drive.mapPath);
@@ -5067,7 +4860,7 @@ export class BookPipelineRuns {
       // The rewrite may pick this card's own pictures again (an expansion keeps them).
       const own = drive.cards.get(nodeId);
       const current = own ? await this.ports.readCard(own.path).catch(() => undefined) : undefined;
-      if (current && !drive.expand.has(nodeId)) this.releasePictures(drive, current);
+      if (current && !drive.expand.has(nodeId)) drive.pictures.claims.releaseCard(current);
       drive.extra.set(nodeId, instruction);
       drive.avoid.add(nodeId);
       drive.reasons.delete(nodeId);
@@ -5156,7 +4949,7 @@ export class BookPipelineRuns {
     const locked = await this.lockedCards(drive, order);
     const lengthPlan = drive.store.state.lengthPlan;
     const request: GlobalPlanRequest = {
-      ...this.base(drive, drive.config.planModel),
+      ...bookStepBase(drive, drive.config.planModel),
       bookTitle: before.title,
       settings: before.settings,
       cards: order.map(id => {
@@ -5971,7 +5764,7 @@ export class BookPipelineRuns {
           )
         : [];
     const request: CardPlanRequest = {
-      ...this.base(drive, drive.config.planModel),
+      ...bookStepBase(drive, drive.config.planModel),
       thread: book.thread,
       settings,
       materials: book.materials,
@@ -6149,31 +5942,13 @@ export class BookPipelineRuns {
     const expanding = drive.avoid.has(nodeId) && drive.expand.has(nodeId);
     // An atlas chapter: the pictures are found, looked at together and put in order first; the author then writes for exactly that list.
     // Too few pictures to arrange make it an illustrated chapter, before the ceiling, the author and the checks are chosen.
-    let atlas: AtlasReservation | undefined = drive.reserved.get(nodeId);
+    const pictureStep = { runId: token.runId, attempt: attemptsOf(drive.store.state, nodeId).write };
+    let atlas: AtlasReservation | undefined;
     if (!expanding && structuralKind === "atlas" && slots?.length) {
-      // A retry in the same run reuses the reservation only while it is still this card's: the same plan, and every claim still its own.
-      if (
-        atlas &&
-        !(
-          sameSlots(atlas.source, slots) &&
-          atlas.keys.every(key => drive.imageOwner.get(key) === nodeId) &&
-          atlas.works.every(key => drive.usedWorks.get(key) === nodeId)
-        )
-      ) {
-        this.releaseReserved(drive, nodeId);
-        atlas = undefined;
-      }
-      if (!atlas) {
-        const made = await this.arrangeAtlas(drive, token, nodeId, card, slots);
-        if ("outcome" in made) return made.outcome;
-        atlas = made.atlas;
-      }
-      if (atlas.plain) drive.shortPictures.add(nodeId);
-      else drive.shortPictures.delete(nodeId);
-    } else {
-      this.releaseReserved(drive, nodeId);
-      atlas = undefined;
-    }
+      const made = await drive.pictures.reserveAtlas(pictureStep, nodeId, card, slots);
+      if ("outcome" in made) return made.outcome;
+      atlas = made.atlas;
+    } else drive.pictures.claims.releaseReservation(nodeId);
     const leafKind = this.leafKindOf(drive, nodeId);
     // A figure book's author, its length check and its in-place redo hold the whole ceiling (a chapter that kept draft sections is a complete draft); only the compose step holds the share.
     const lengthSetting = this.lengthSettingOf(drive, nodeId, ownerSettings.length, page, undefined, true);
@@ -6503,9 +6278,11 @@ export class BookPipelineRuns {
     // A figure book: the researched draft becomes blocks of one figure and a short text (program-checked), before the fill.
     let composedFigures: Map<number, SlotDiagram> | undefined;
     if (!expanding && leafKind === "figures" && slots?.length && this.ports.composeFigures && this.ports.checkFigures) {
-      const composed = await this.composeFigures(
+      const composed = await composeChapterFigures(
+        this.ports,
+        (cleaned, allowed) => this.exitCheck(cleaned, allowed),
         drive,
-        token,
+        pictureStep,
         nodeId,
         path,
         card,
@@ -6528,18 +6305,19 @@ export class BookPipelineRuns {
     drive.sub.set(nodeId, { step: "images", startedAt: Date.parse(this.ports.now()) });
     this.ports.progressed?.(drive.mapPath);
     // An expansion keeps the chapter's pictures and their record: no new search, only a stray marker line goes.
-    const filled = expanding
-      ? await this.settleStrayMarkers(path, authorize)
-      : await this.fillSlots(
-          drive,
-          token,
-          nodeId,
-          path,
-          atlas ? atlas.slots : slots,
-          authorize,
-          atlas,
-          composedFigures
-        );
+    const filled =
+      expanding || !slots
+        ? await drive.pictures.settleStrayMarkers(path, authorize)
+        : await drive.pictures.fill(
+            pictureStep,
+            nodeId,
+            path,
+            atlas ? atlas.slots : slots,
+            authorize,
+            this.leafKindOf(drive, nodeId) === "figures",
+            atlas,
+            composedFigures
+          );
     if (filled) return filled;
     drive.imagesDone.add(nodeId);
     return {
@@ -6568,528 +6346,6 @@ export class BookPipelineRuns {
     }
   }
 
-  /** Runs one download behind the drive's gate (see {@link Drive.pictureFetchChain}); the gate is passed on when the work ends or a stop ends the wait. */
-  private async fetchGated<T>(drive: Drive, signal: AbortSignal, work: () => Promise<T>): Promise<T> {
-    const before = drive.pictureFetchChain;
-    let pass!: () => void;
-    drive.pictureFetchChain = new Promise<void>(resolve => (pass = resolve));
-    let held = false;
-    try {
-      await untilAborted(signal, before);
-      held = true;
-      return await work();
-    } finally {
-      if (held) pass();
-      else void before.then(pass);
-    }
-  }
-
-  /** An atlas chapter's reserved pictures go back (stopped, paused, failed for good): their claims are released so another chapter may use them. */
-  private releaseReserved(drive: Drive, nodeId: string): void {
-    const held = drive.reserved.get(nodeId);
-    if (!held) return;
-    for (const key of held.keys)
-      if (drive.imageOwner.get(key) === nodeId) {
-        drive.usedImages.delete(key);
-        drive.imageOwner.delete(key);
-      }
-    for (const key of held.works) if (drive.usedWorks.get(key) === nodeId) drive.usedWorks.delete(key);
-    drive.reserved.delete(nodeId);
-  }
-
-  /** What the other chapters already show (address keys of their pictures and covers); not this card's own (a rerun may pick again). A card deleted meanwhile is skipped. */
-  private async otherPictureKeys(drive: Drive, path: string): Promise<Set<string>> {
-    const others = new Set<string>();
-    for (const info of drive.cards.values())
-      if (info.path !== path) {
-        const other = await this.ports.readCard(info.path).catch(() => undefined);
-        if (other) {
-          for (const url of bodyImageUrls(other.detail)) others.add(imageKey(url));
-          const cover = coverSourceKey(other.raw);
-          if (cover) others.add(cover);
-        }
-      }
-    return others;
-  }
-
-  /**
-   * An atlas chapter, before the author: search the planned slots (no drawing), choose and claim the pictures in one synchronous turn, look at
-   * them together on one numbered contact sheet and keep the ones the model puts in order. Every failure keeps the chapter going in the plan's
-   * order: a sheet or call that fails, fewer than the fewest usable kept (while that many were found) and a download that fails each fall back
-   * to the plan order with the file's own description; fewer than the fewest found writes the chapter with what was found when every search call answered (never pads); when one failed it is the step's failure (`images_search_failed`, nothing claimed).
-   * The result is reserved on the drive (a retry in the same run reuses it); the Prompt is rewritten only in the fill's own write.
-   */
-  private async arrangeAtlas(
-    drive: Drive,
-    token: StepToken,
-    nodeId: string,
-    card: PipelineCard,
-    slots: ImageSlot[]
-  ): Promise<{ atlas: AtlasReservation } | { outcome: Outcome }> {
-    const signal = drive.controller.signal;
-    const language = drive.config.language;
-    const attempt = attemptsOf(drive.store.state, nodeId).write;
-    const profile = bookKindProfile("atlas");
-    const range = profile.pictures as { keepMin: number; keepMax: number };
-    const rootInfo = drive.cards.get(drive.rootId);
-    const root = rootInfo ? await this.ports.readCard(rootInfo.path) : undefined;
-    const owner = root
-      ? imageCountRange(effectiveSettings(root.settings, parseBookPlanDecisions(root.raw)))
-      : undefined;
-    const keepMin = owner?.min ?? range.keepMin;
-    const keepMax = owner?.max ?? range.keepMax;
-    // A plan of one or two pictures is still an atlas: the fewest usable is the planned count when that is smaller.
-    const fewest = Math.min(profile.fewestUsable, slots.length);
-    const log = (result: string, counts: Record<string, number>): void =>
-      this.ports.log(
-        formatPipelineLog({
-          event: "atlas_arranged",
-          runId: token.runId,
-          card: nodeId,
-          step: "write",
-          attempt,
-          result,
-          ms: 0,
-          counts
-        })
-      );
-    const others = await this.otherPictureKeys(drive, card.path);
-    const exclude = [...new Set([...drive.usedImages, ...others])];
-    const taken = (key: string): boolean =>
-      drive.usedImages.has(key) || others.has(key) || (drive.usedWorks.get(key) ?? nodeId) !== nodeId;
-    let found: PictureSearch;
-    try {
-      found = await this.searchPictures(
-        drive,
-        card,
-        slots,
-        new Map(slots.map(slot => [slot.index, 0])),
-        undefined,
-        exclude,
-        taken,
-        { draw: false }
-      );
-    } catch (error) {
-      if (isBudgetExhausted(error)) return { outcome: { kind: "budget" } };
-      throw error;
-    }
-    if (!(await this.stillOnMap(drive, nodeId))) return { outcome: { kind: "failed", reason: "card_removed" } };
-    // Choose and claim in the same synchronous turn: chapters run side by side, so the exclude list alone cannot stop a repeat.
-    const outcomes = choosePictures(slots, found.perSlot, taken, language);
-    const picks: { slot: ImageSlot; item: ProbedCandidate; work?: string }[] = [];
-    for (const slot of slots) {
-      const outcome = outcomes.get(slot.index);
-      if (!outcome || !("figure" in outcome)) continue;
-      const item = (found.perSlot.get(slot.index) ?? []).find(one => one.href === outcome.figure.href);
-      if (item) picks.push({ slot, item, ...(outcome.figure.work ? { work: outcome.figure.work } : {}) });
-    }
-    // Too few found and a finder call failed (a timeout, an error): the search is tried again with the step's own retry, and its third
-    // failure is the card's needs-review notice. Nothing is claimed yet, so a failure leaves no picture or work behind. When every call
-    // answered (little exists) the chapter becomes an illustrated one below.
-    if (picks.length < fewest && found.finderAsked > found.finderAnswered)
-      return { outcome: { kind: "failed", reason: "images_search_failed" } };
-    const keyOf = (pick: { item: ProbedCandidate }): string => imageKey(pick.item.href as string);
-    const held: AtlasReservation = {
-      slots: [],
-      perSlot: new Map(),
-      lookedFit: new Set(),
-      keys: picks.map(keyOf),
-      works: picks.flatMap(pick => (pick.work && !drive.usedWorks.has(pick.work) ? [pick.work] : [])),
-      source: slots,
-      cut: [...found.commonsCut],
-      plain: false
-    };
-    for (const key of held.keys) {
-      drive.usedImages.add(key);
-      drive.imageOwner.set(key, nodeId);
-    }
-    for (const key of held.works) drive.usedWorks.set(key, nodeId);
-    drive.reserved.set(nodeId, held);
-    type Kept = { slot: ImageSlot; item: ProbedCandidate; work?: string; shows?: string };
-    let kept: Kept[] = picks;
-    let looked = false;
-    // The plan's order with the file's own description, unless too few were found to look at.
-    let describe = false;
-    let why = picks.length < fewest ? "few_found" : "";
-    if (!why) {
-      describe = true;
-      const urls: (string | undefined)[] = [];
-      // One download at a time, all chapters together (the host is shared); a stop leaves the gate to the next in line only when its holder is done.
-      for (const pick of picks) {
-        // A Wikimedia original the transport refuses (an SVG) or fails on (over the size cap) is looked at through its scaled rendering.
-        const href = pick.item.href as string;
-        const rendering = commonsRendering(href);
-        const tries = rendering ? (needsRendering(href) ? [rendering] : [href, rendering]) : [href];
-        let got: string | undefined;
-        for (const url of tries) {
-          got = await this.fetchGated(drive, signal, () =>
-            untilAborted(
-              signal,
-              this.ports.fetchPicture?.(url, drive.config.imageModel, signal) ?? Promise.resolve(undefined)
-            ).catch((error: unknown) => {
-              if (signal.aborted) throw error;
-              return undefined;
-            })
-          );
-          if (got) break;
-        }
-        urls.push(got);
-      }
-      const shown = picks.flatMap((pick, at) => (urls[at] ? [{ pick, url: urls[at] }] : []));
-      if (shown.length < fewest || !this.ports.contactSheet || !this.ports.arrangePictures) {
-        why = "no_sheet";
-      } else {
-        try {
-          const sheet = await untilAborted(
-            signal,
-            this.ports.contactSheet(
-              shown.map(one => one.url),
-              signal
-            )
-          );
-          const arranged = await untilAborted(
-            signal,
-            this.ports.arrangePictures(
-              {
-                ...this.base(drive, drive.config.imageModel),
-                chapter: imageSearchText(card),
-                points: parseCardPoints(card.prompt) ?? [],
-                count: shown.length,
-                titles: shown.map(one => pictureLabel(one.pick.item.candidate.title, one.pick.item.candidate.imageUrl)),
-                keepMin,
-                keepMax,
-                imageDataUrl: sheet
-              },
-              { signal, admission: drive.admission }
-            )
-          );
-          const list: Kept[] = arranged.pictures.map(one => ({ ...shown[one.n - 1].pick, shows: one.shows }));
-          if (!arranged.pictures.length) {
-            // Every picture was looked at and none fits: none is used, and the chapter is written as an illustrated one.
-            why = "none_fit";
-            kept = [];
-          } else if (list.length < fewest) why = "kept_few";
-          else {
-            kept = list;
-            looked = true;
-            describe = false;
-          }
-        } catch (error) {
-          if (isBudgetExhausted(error)) return { outcome: { kind: "budget" } };
-          if (signal.aborted) throw error;
-          why = "sheet_failed";
-        }
-      }
-    }
-    // The fallback keeps the plan's order, and no more pictures than the chapter may have.
-    if (describe) kept = kept.slice(0, keepMax);
-    // The pictures not kept go back to the book.
-    const keptKeys = new Set(kept.map(keyOf));
-    const keptWorks = new Set(kept.flatMap(pick => (pick.work ? [pick.work] : [])));
-    for (const key of held.keys)
-      if (!keptKeys.has(key)) {
-        drive.usedImages.delete(key);
-        drive.imageOwner.delete(key);
-      }
-    for (const key of held.works) if (!keptWorks.has(key)) drive.usedWorks.delete(key);
-    held.keys = held.keys.filter(key => keptKeys.has(key));
-    held.works = held.works.filter(key => keptWorks.has(key));
-    // One plain line, no marker brackets or markup that could read as a link or fence (it is escaped again when written into a note).
-    const plain = (value: string): string =>
-      value
-        .replace(/[〔〕<>[\]`|]/g, " ")
-        .replace(/\s+/g, " ")
-        .trim()
-        .slice(0, 200);
-    const inOrder = /^zh/i.test(language) ? "依序" : "in the given order";
-    // Too few to arrange: the chapter is written and checked as an illustrated chapter (the pictures found, in the plan's order).
-    held.plain = why === "few_found" || why === "none_fit";
-    // Too few pictures: the owner's whole image plan stays (every slot, its own number and line); a slot without a picture shows the same notice as in an illustrated book.
-    if (held.plain) {
-      held.slots = [...slots];
-      for (const pick of kept) held.perSlot.set(pick.slot.index, [pick.item]);
-      kept = [];
-    }
-    kept.forEach((pick, at) => {
-      const index = at + 1;
-      const own = pick.shows ?? (describe ? plain(pick.item.candidate.caption || pick.item.candidate.title) : "");
-      const explains = own || pick.slot.explains;
-      held.slots.push({ ...pick.slot, index, explains, anchor: inOrder });
-      held.perSlot.set(index, [
-        pick.shows ? { ...pick.item, candidate: { ...pick.item.candidate, caption: pick.shows } } : pick.item
-      ]);
-      if (looked) held.lookedFit.add(`${index}|${pick.item.candidate.imageUrl}`);
-    });
-    log(why || "ok", { found: picks.length, kept: why === "few_found" ? picks.length : kept.length });
-    return { atlas: held };
-  }
-
-  /**
-   * A figure book's chapter after the author's write: one call turns the draft into blocks (a figure and a short text each), the program
-   * checks every block, one more call asks again for the sections that failed, and a section still without a block keeps its draft text.
-   * No block at all keeps the draft as the chapter. The chapter body is then replaced in one guarded write (the rest of the note stays);
-   * a stop before it leaves the draft, a stop after it leaves the composed text with its markers and the stage not "written", so a resume writes the chapter again.
-   * Returns the figures to place (by slot; a map, empty when none was accepted, whenever the compose ran, so the fill draws nothing for this chapter),
-   * no map when the compose did not run (an unsafe draft shape: the chapter is drawn the illustrated way), or the outcome that ends the step.
-   */
-  private async composeFigures(
-    drive: Drive,
-    token: StepToken,
-    nodeId: string,
-    path: string,
-    card: PipelineCard,
-    slots: readonly ImageSlot[],
-    lengthSetting: string | undefined,
-    authorizeWriteFor: (baseRaw: string) => (current?: string) => boolean
-  ): Promise<{ drawn?: Map<number, SlotDiagram> } | { outcome: Outcome }> {
-    const signal = drive.controller.signal;
-    const language = drive.config.language;
-    const attempt = attemptsOf(drive.store.state, nodeId).write;
-    const log = (result: string, counts: Record<string, number>): void =>
-      this.ports.log(
-        formatPipelineLog({
-          event: "figures_composed",
-          runId: token.runId,
-          card: nodeId,
-          step: "write",
-          attempt,
-          result,
-          ms: 0,
-          counts
-        })
-      );
-    const written = await this.ports.readCard(path);
-    // The draft is what the author's intake left in the note (cleaned, https pictures only), never the raw reply.
-    const whole = chapterBody(written.detail);
-    const body = stripFigureFences(stripImageLines(whole));
-    // A draft the code cannot place safely stays: a system heading or hidden callout inside the text, or picture lines or figure fences the compose would drop.
-    // (The strip also folds runs of blank lines; the draft is compared after the same folding, so a draft with two blank lines in a row is still one block.)
-    if (body !== whole.replace(/\n{3,}/g, "\n\n") || !chapterTextIsOneBlock(written.detail)) {
-      log("unsafe_shape", { sections: 0 });
-      return {};
-    }
-    const sections = splitDraft(body);
-    if (!sections.some(section => section.text.trim())) {
-      log("no_draft", { sections: 0 });
-      return {};
-    }
-    // Only the sections a block may replace whole go to the model; the others keep the draft as it is.
-    const composable = composableSections(sections);
-    if (!composable.size) {
-      log("none_composable", { sections: sections.length });
-      return {};
-    }
-    const draft = body.replace(/〔圖位[^〕]*〕/g, "");
-    const range = lengthRange(lengthSetting);
-    const unit = range?.unit ?? unitForLanguage(language);
-    const ceiling = range?.max ?? Math.max(50, Math.floor(chapterLength(draft, unit) / 2));
-    const caps = sectionCaps(sections, ceiling, unit);
-    const slotNumbers = slots.map(slot => slot.index);
-    const points = parseCardPoints(card.prompt) ?? [];
-    const targets = sectionTargets(sections, ceiling, unit);
-    // What the proofread will look for: a block keeps what its own section states of it, so no repair round has to bring it back.
-    const mustKeep = parseChecklist(card.prompt).map(item => item.text);
-    const accepted: AcceptedBlock[] = [];
-    const asked = (from?: readonly string[], problems?: readonly RejectedBlock[]): Promise<ComposedBlock[]> =>
-      untilAborted(
-        signal,
-        this.ports.composeFigures!(
-          {
-            ...this.base(drive, drive.config.authorModel),
-            chapter: `${written.title}`,
-            sections: sections.flatMap((section, at) =>
-              composable.has(at) ? [{ ...section, length: targets[at] }] : []
-            ),
-            points,
-            mustKeep,
-            slots: slots.map(({ index, kind, explains }) => ({ index, kind, explains })),
-            ceiling,
-            unit,
-            ...(from && problems ? { again: { from, problems } } : {})
-          },
-          { signal, admission: drive.admission }
-        )
-      );
-    // The program's checks of the blocks one ask returned; a chart the parser or the exit check refuses is dropped alone.
-    const judge = async (blocks: ComposedBlock[], open: ReadonlySet<number>): Promise<RejectedBlock[]> => {
-      const result = checkComposedBlocks(blocks, {
-        sections,
-        draft,
-        slots: slotNumbers,
-        caps,
-        unit,
-        open,
-        taken: new Set(accepted.map(block => block.slot))
-      });
-      const rejected = [...result.rejected];
-      const passed: AcceptedBlock[] = [];
-      for (const block of result.accepted) {
-        const slot = slots.find(item => item.index === block.slot);
-        const title = diagramTitle(block.title, slot?.explains ?? "", language);
-        const lines = [
-          "```" + (block.fence ?? "mermaid"),
-          block.body,
-          "```",
-          "",
-          diagramCaption(title, language, true),
-          "",
-          block.text
-        ].join("\n");
-        let code: ComposeRejectCode | "" = this.exitCheck(lines, new Set()) ? "unsafe" : "";
-        // A Mermaid chart is never written without the parser's verdict: no parser port refuses it (the program's own figures need none).
-        if (!code && !block.fence)
-          code =
-            !this.ports.mermaidSyntax ||
-            (await untilAborted(signal, this.ports.mermaidSyntax(block.body))) === "invalid"
-              ? "syntax"
-              : "";
-        if (code) rejected.push({ from: sections[block.section].heading, code });
-        else passed.push({ ...block, title });
-      }
-      return [...rejected, ...(await verify(passed))];
-    };
-    // The proof model's check of every block that passed the program's checks, against the draft section it was made from. A block is accepted only on a
-    // clean verdict: a failed call, an answer that cannot be read or one that does not name the block leaves it unchecked, and so refused. The reasons are
-    // untrusted text: they only go into the one re-ask (cut short, as data), never into a note or the log.
-    const verify = async (passed: readonly AcceptedBlock[]): Promise<RejectedBlock[]> => {
-      if (!passed.length) return [];
-      checks++;
-      let verdicts: FigureVerdict[] = [];
-      try {
-        verdicts = await untilAborted(
-          signal,
-          this.ports.checkFigures!(
-            {
-              ...this.base(drive, drive.config.proofModel),
-              chapter: `${written.title}`,
-              mustKeep,
-              blocks: passed.map((block, at) => ({
-                id: at + 1,
-                draft: sections[block.section].text,
-                title: block.title,
-                body: block.body,
-                ...(block.fence ? { fence: block.fence } : {}),
-                text: block.text
-              }))
-            },
-            { signal, admission: drive.admission }
-          )
-        );
-      } catch (error) {
-        if (isBudgetExhausted(error) || signal.aborted) throw error;
-      }
-      const decided = decideBlocks(
-        verdicts,
-        passed.map((_, at) => at + 1),
-        mustKeep.length
-      );
-      const refused: RejectedBlock[] = [];
-      passed.forEach((block, at) => {
-        const decision = decided.get(at + 1);
-        if (decision?.ok) accepted.push(block);
-        else
-          refused.push({
-            from: sections[block.section].heading,
-            code: decision?.ok === false ? decision.code : "unchecked",
-            ...(decision?.ok === false && decision.reason ? { reason: decision.reason } : {})
-          });
-      });
-      return refused;
-    };
-    const failures = (rejected: readonly RejectedBlock[]): RejectedBlock[] =>
-      sections.flatMap((section, at) => {
-        if (!composable.has(at) || accepted.some(block => block.section === at)) return [];
-        // A draft of one section takes a block under any `from`: that refusal is the section's reason, asked again under the section's own heading.
-        const found =
-          rejected.find(item => item.from === section.heading) ?? (sections.length === 1 ? rejected[0] : undefined);
-        return [{ ...(found ?? { code: "no_block" as const }), from: section.heading }];
-      });
-    let asks = 0;
-    let checks = 0;
-    let rejected: RejectedBlock[] = [];
-    try {
-      asks++;
-      let blocks: ComposedBlock[] = [];
-      try {
-        blocks = await asked();
-      } catch (error) {
-        if (isBudgetExhausted(error) || signal.aborted) throw error;
-        rejected = [{ from: "", code: "call_failed" }];
-      }
-      rejected = [...rejected, ...(await judge(blocks, composable))];
-      const pending = failures(rejected);
-      if (pending.length) {
-        asks++;
-        const open = new Set(
-          sections.flatMap((section, at) => (pending.some(item => item.from === section.heading) ? [at] : []))
-        );
-        let again: ComposedBlock[] = [];
-        try {
-          again = await asked(
-            pending.map(item => item.from),
-            pending
-          );
-        } catch (error) {
-          if (isBudgetExhausted(error) || signal.aborted) throw error;
-        }
-        rejected = [...rejected, ...(await judge(again, open))];
-      }
-    } catch (error) {
-      if (isBudgetExhausted(error)) return { outcome: { kind: "budget" } };
-      throw error;
-    }
-    const counts = {
-      sections: sections.length,
-      blocks: accepted.length,
-      kept: failures(rejected).length,
-      asks,
-      checks
-    };
-    if (!accepted.length) {
-      log("whole_draft", counts);
-      return { drawn: new Map() };
-    }
-    // The assembled marker is bare (`〔圖位 n〕`); the fill reads only the full form `〔圖位 n：what it shows〕`, so each gets its slot's own words.
-    const assembled = assembleComposed(
-      sections,
-      accepted,
-      new Set(slots.filter(slot => !isDiagramKind(slot.kind)).map(slot => slot.index))
-    ).replace(/^〔圖位 (\d+)〕$/gm, (bare, n: string) => {
-      // The slot's words are raw plan text: made inert like the plan's own line (the fill reads the number, never these words).
-      const explains = slots.find(slot => slot.index === Number(n))?.explains;
-      const words =
-        explains === undefined ? "" : neutralizeAiMarkdown(escapeMarkdownText(cleanSlotText(explains, 200), 200));
-      return words ? `〔圖位 ${n}：${words}〕` : bare;
-    });
-    // Whatever is not a line of the draft as it stood in the note is checked once more as a whole: the shared guard must leave it as it is.
-    const had = new Set(body.split(/\r?\n/));
-    const added = assembled
-      .split("\n")
-      .filter(line => !had.has(line))
-      .join("\n");
-    if (neutralizeAiMarkdown(added) !== added) {
-      log("unsafe_assembled", { sections: sections.length });
-      return { drawn: new Map() };
-    }
-    const next = replaceChapterBody(written.detail, assembled);
-    const outcome = await this.ports.updateNoteGuarded(
-      path,
-      { detail: programStamp(written.detail, next) },
-      { expectedContent: written.raw, authorize: authorizeWriteFor(written.raw) }
-    );
-    if (outcome === "discarded") return { outcome: { kind: "failed", reason: "discarded" } };
-    log(counts.kept ? "blocks_kept_draft" : "ok", counts);
-    const drawn = new Map<number, SlotDiagram>();
-    for (const block of accepted)
-      drawn.set(block.slot, {
-        title: block.title,
-        mermaid: block.body,
-        composed: true,
-        ...(block.fence ? { fence: block.fence } : {})
-      });
-    return { drawn };
-  }
-
   /**
    * The picture plan of a card's Prompt, or undefined when the "find images" setting is off: the chapter is then written and
    * checked like one with no picture plan (no marker asked, no search or record, only a stray marker line goes).
@@ -7097,1103 +6353,6 @@ export class BookPipelineRuns {
   private plannedSlots(prompt: string, always = false): ImageSlot[] | undefined {
     // An atlas always finds pictures: the kind beats the global switch for its book.
     return !always && this.ports.findImagesOn?.() === false ? undefined : parseImageSlots(prompt);
-  }
-
-  /** A card's own pictures are free to be picked again: its body pictures and its cover (see {@link coverSourceKey}). */
-  private releasePictures(drive: Drive, card: Pick<PipelineCard, "detail" | "raw">): void {
-    for (const url of bodyImageUrls(card.detail)) drive.usedImages.delete(imageKey(url));
-    const cover = coverSourceKey(card.raw);
-    if (cover) drive.usedImages.delete(cover);
-  }
-
-  /**
-   * The picture slots of one written card. No picture plan in the Prompt (`slots` undefined, #12): no search, no record, only a stray
-   * marker line is deleted. With a plan: scan the markers, one search call for the slots that have a marker (an optional gain: a
-   * failed or empty search leaves those slots `not_found`), probe the candidates (at most {@link PROBE_PER_CHAPTER} a chapter, at most
-   * {@link PROBE_PARALLEL} in flight in the run), re-read the card, choose and claim the pictures in one synchronous turn, swap the
-   * markers, verify, and write the text and the `book-slots:v1` record in one guarded write. Returns an outcome only when the step
-   * ends (budget, a refused or discarded write); undefined means the markers are settled and the card may advance to written.
-   */
-  private async fillSlots(
-    drive: Drive,
-    token: StepToken,
-    nodeId: string,
-    path: string,
-    slots: ImageSlot[] | undefined,
-    authorize: () => boolean,
-    reserved?: AtlasReservation,
-    /**
-     * A figure book's figures, already drawn and checked: these slots are not searched. A map at all (even an empty one) means the compose ran for
-     * this chapter: the fill then draws no diagram for it, and a diagram position no accepted block took goes with its marker (counted as missing).
-     */
-    composed?: ReadonlyMap<number, SlotDiagram>
-  ): Promise<Outcome | undefined> {
-    const language = drive.config.language;
-    const attempt = attemptsOf(drive.store.state, nodeId).write;
-    if (!slots) return this.settleStrayMarkers(path, authorize);
-    const first = await this.ports.readCard(path);
-    const marked = slots.length ? scanSlotMarkers(first.detail, slots).found : new Map<number, number>();
-    // The cover ask (plan 2026-11-21-book-cover-image): only a card whose Prompt has the cover line (an older book has none), and only
-    // while the cover is not the owner's (a replaced, switched-off or edited cover is never searched for again).
-    const coverPlan = parseCardCover(first.prompt);
-    const coverHeld = !!coverPlan && coverOwnership(first.raw) === "owner";
-    const coverSlot = coverPlan && !coverHeld ? coverAsSlot(coverPlan) : undefined;
-    if (coverHeld)
-      this.ports.log(
-        formatPipelineLog({
-          event: "cover_owner_kept",
-          runId: token.runId,
-          card: nodeId,
-          step: "write",
-          attempt,
-          result: "ok",
-          ms: 0
-        })
-      );
-    // What the other chapters already show (not this card's own old pictures: a rerun may pick again).
-    const others = slots.length || coverSlot ? await this.otherPictureKeys(drive, path) : new Set<string>();
-    const exclude = [...new Set([...drive.usedImages, ...others])];
-    // The pictures an atlas chapter reserved are this chapter's own, though claimed.
-    const own = new Set([...(reserved?.keys ?? []), ...(reserved?.works ?? [])]);
-    // A work key another chapter of this run claimed is taken; this chapter's own (a rerun) is not.
-    const taken = (key: string): boolean =>
-      !own.has(key) &&
-      (drive.usedImages.has(key) || others.has(key) || (drive.usedWorks.get(key) ?? nodeId) !== nodeId);
-    let unfitPlaced = 0;
-    // A figure book's drawn figures and charts must be readable on a phone, whichever way a slot is drawn.
-    const figuresKind = this.leafKindOf(drive, nodeId) === "figures";
-    let found: PictureSearch;
-    try {
-      // An atlas chapter's pictures are already found: only its cover is searched now.
-      found = await this.searchPictures(
-        drive,
-        first,
-        reserved ? [] : composed ? slots.filter(slot => !composed.has(slot.index) && !isDiagramKind(slot.kind)) : slots,
-        marked,
-        coverSlot,
-        exclude,
-        taken,
-        { phone: figuresKind, ...(composed ? { draw: false } : {}) }
-      );
-      if (composed) for (const [index, diagram] of composed) found.drawnDiagrams.set(index, diagram);
-      if (reserved) {
-        // The cover never takes one of the chapter's own reserved pictures.
-        // A plain atlas chapter keeps its whole plan: the slots Commons' limit kept from being searched are among them.
-        if (reserved.plain) for (const index of reserved.cut) found.commonsCut.add(index);
-        const cover = found.perSlot.get(COVER_INDEX);
-        if (cover)
-          found.perSlot.set(
-            COVER_INDEX,
-            cover.filter(item => {
-              if (!item.href) return true;
-              const work = workKey(item.href, item.candidate.author);
-              return !own.has(imageKey(item.href)) && !(work && own.has(work));
-            })
-          );
-        for (const [index, list] of reserved.perSlot) found.perSlot.set(index, list);
-        for (const key of reserved.lookedFit) found.lookedFit.add(key);
-      }
-    } catch (error) {
-      if (isBudgetExhausted(error)) return { kind: "budget" };
-      throw error;
-    }
-    const {
-      perSlot,
-      hints,
-      drawnDiagrams,
-      commonsCut,
-      commonsAsked,
-      commonsLimited,
-      commonsNoHint,
-      commonsRejected,
-      rounds,
-      finderUnfit,
-      finderUnchecked,
-      finderLookups,
-      looks,
-      looksUnfit,
-      looksDropped,
-      looksUnchecked,
-      diagramStats
-    } = found;
-    // Re-read the latest text: the search and the probes took time, and the owner may have edited the card.
-    let latest = await this.ports.readCard(path);
-    // The card may have left the map while the search and the probes ran: nothing is claimed or written for it.
-    if (!(await this.stillOnMap(drive, nodeId))) return { kind: "failed", reason: "card_removed" };
-    // Addresses or works refused because this book already shows them (counted for the log).
-    const refusedTaken = new Set<string>();
-    // The cover is slot 0 and decided first, so it takes its picture before any body slot can; its key is claimed with the rest.
-    const outcomes = choosePictures(
-      coverSlot ? [coverSlot, ...slots] : slots,
-      perSlot,
-      key => {
-        const used = taken(key);
-        if (used) refusedTaken.add(key);
-        return used;
-      },
-      language
-    );
-    // A slot still without a picture gets the diagram path once (skipped when the search already made its one diagram call: a fill
-    // never asks twice, so the estimate holds); a slot
-    // that gets nothing either way is dropped with its marker by the fill (no empty frame). Neither outcome is an issue.
-    try {
-      const lacking =
-        diagramStats.asked || composed
-          ? []
-          : slots.filter(slot => {
-              const outcome = outcomes.get(slot.index);
-              return (
-                marked.has(slot.index) &&
-                !commonsCut.has(slot.index) &&
-                !drawnDiagrams.has(slot.index) &&
-                !!outcome &&
-                "reasonCode" in outcome &&
-                outcome.reasonCode === "not_found"
-              );
-            });
-      for (const [index, diagram] of await this.drawFallbackDiagrams(drive, first, lacking, figuresKind))
-        drawnDiagrams.set(index, diagram);
-    } catch (error) {
-      if (isBudgetExhausted(error)) return { kind: "budget" };
-      throw error;
-    }
-    // A slot still not found whose chart passed the checks is filled by the chart (the guarded write refuses a card edited meanwhile).
-    for (const [index, diagram] of drawnDiagrams) {
-      const outcome = outcomes.get(index);
-      if (outcome && "reasonCode" in outcome && outcome.reasonCode === "not_found") outcomes.set(index, { diagram });
-    }
-    // A slot Commons' request limit kept from being searched says so (the shortfall reason then names the limit), not "not found".
-    for (const index of commonsCut) {
-      const outcome = outcomes.get(index);
-      if (outcome && "reasonCode" in outcome && outcome.reasonCode === "not_found")
-        outcomes.set(index, { reasonCode: "rate_limited" });
-    }
-    // Claim in the same synchronous turn as the choice: chapters run side by side, so the exclude list alone cannot stop a repeat.
-    const claimed = [...outcomes.values()].flatMap(outcome =>
-      "figure" in outcome ? [imageKey(outcome.figure.href)] : []
-    );
-    for (const key of claimed) drive.usedImages.add(key);
-    const works = [...outcomes.values()].flatMap(outcome =>
-      "figure" in outcome && outcome.figure.work && !drive.usedWorks.has(outcome.figure.work)
-        ? [outcome.figure.work]
-        : []
-    );
-    for (const key of works) drive.usedWorks.set(key, nodeId);
-    // A placed file whose title and description (the finder's caption for its own pictures) name none of the words its slot asks
-    // for is recorded as off its text: the proof then reports it as a mismatch without asking a model.
-    const off = new Set<number>();
-    for (const slot of slots) {
-      const outcome = outcomes.get(slot.index);
-      if (!outcome || !("figure" in outcome)) continue;
-      const why = offText(slot, outcome.figure, found);
-      if (why) off.add(slot.index);
-      if (why === "unfit") unfitPlaced++;
-    }
-    // A chapter's reserved pictures stay claimed through a failed fill (its retry places them); they go back only with the reservation.
-    const release = (): void => {
-      for (const key of claimed) if (!own.has(key)) drive.usedImages.delete(key);
-      for (const key of works) if (!own.has(key)) drive.usedWorks.delete(key);
-    };
-    // The cover: download and save its file, then re-read the card (the download took time) before the one write that carries it.
-    const coverOutcome = coverSlot ? outcomes.get(COVER_INDEX) : undefined;
-    const coverFigure = coverOutcome && "figure" in coverOutcome ? coverOutcome.figure : undefined;
-    const coverKey = coverFigure ? imageKey(coverFigure.href) : undefined;
-    // A cover claim that ends up on no card is given back so another card may use that picture.
-    const releaseCover = (): void => {
-      if (coverKey) drive.usedImages.delete(coverKey);
-      if (coverFigure?.work && works.includes(coverFigure.work)) drive.usedWorks.delete(coverFigure.work);
-    };
-    let coverWrite: CoverWrite | undefined;
-    let coverResult: "placed" | "missing" | "download_failed" | "owner_kept" | undefined;
-    if (coverSlot) {
-      try {
-        const placed = coverFigure
-          ? (perSlot.get(COVER_INDEX) ?? []).find(item => item.href === coverFigure.href)?.candidate
-          : undefined;
-        const words = askWords({ explains: coverSlot.explains, terms: coverSlot.search, ...hints.get(COVER_INDEX) });
-        const coverOff =
-          !!placed && words.length > 0 && !wordHits(words, `${placed.title} ${placed.description ?? placed.caption}`);
-        const prepared = await this.prepareCover(drive, latest.title, coverFigure, coverOff);
-        if (!(await this.stillOnMap(drive, nodeId))) {
-          release();
-          return { kind: "failed", reason: "card_removed" };
-        }
-        latest = await this.ports.readCard(path);
-        const ownership = coverOwnership(latest.raw);
-        if (ownership === "owner") {
-          coverResult = "owner_kept";
-          releaseCover();
-        } else if (prepared.kind === "placed") {
-          coverResult = "placed";
-          coverWrite = { record: prepared.record, link: prepared.link, source: prepared.source };
-        } else {
-          coverResult = prepared.kind === "failed" ? "download_failed" : "missing";
-          releaseCover();
-          // A cover the program placed earlier stays when this run finds none (a flaky search must not take a good cover away).
-          if (ownership === "none") coverWrite = { record: { missing: 1 } };
-        }
-      } catch (error) {
-        release();
-        throw error;
-      }
-    }
-    try {
-      // An atlas chapter's Prompt gets the arranged plan in this same write, from the Prompt as it is now; a plan the owner changed meanwhile is never overwritten.
-      let prompt: string | undefined;
-      if (reserved) {
-        const next = sameSlots(parseImageSlots(latest.prompt), reserved.source)
-          ? replaceImageSlots(latest.prompt, reserved.slots)
-          : undefined;
-        if (next === undefined) {
-          release();
-          releaseCover();
-          return { kind: "failed", reason: "discarded" };
-        }
-        if (next !== latest.prompt && !reserved.plain) prompt = next;
-      }
-      const bodyOutcomes = new Map([...outcomes].filter(([index]) => index !== COVER_INDEX));
-      const result = await this.writeFilled(
-        latest,
-        slots,
-        bodyOutcomes,
-        language,
-        authorize,
-        off,
-        coverWrite,
-        prompt,
-        // The slots Commons' request limit kept the atlas search from asking are not in the arranged plan: the record still says so (the notice is images:limited).
-        reserved && !reserved.plain ? reserved.cut.map((_, at) => slots.length + at + 1) : undefined
-      );
-      if (typeof result === "string") {
-        release();
-        releaseCover();
-        return { kind: "failed", reason: result };
-      }
-      // The reserved pictures the fill did not place (a marker the author left out) go back to the book.
-      if (reserved) {
-        const placedKeys = new Set(result.placed.map(item => imageKey(item.href)));
-        for (const key of reserved.keys)
-          if (!placedKeys.has(key) && drive.imageOwner.get(key) === nodeId) {
-            drive.usedImages.delete(key);
-            drive.imageOwner.delete(key);
-          }
-        // The works of those pictures too, unless a placed picture is of the same work (only the claims this chapter still holds).
-        const placedWorks = new Set<string>();
-        for (const list of perSlot.values())
-          for (const item of list) {
-            const work = item.href ? workKey(item.href, item.candidate.author) : undefined;
-            if (work && item.href && placedKeys.has(imageKey(item.href))) placedWorks.add(work);
-          }
-        for (const work of reserved.works)
-          if (!placedWorks.has(work) && drive.usedWorks.get(work) === nodeId) drive.usedWorks.delete(work);
-      }
-      // The owner took the cover over between the re-read and the write: nothing was written for it, so its claim is given back.
-      if (coverWrite?.held) {
-        coverResult = "owner_kept";
-        releaseCover();
-      }
-      if (coverResult)
-        this.ports.log(
-          formatPipelineLog({
-            event: `cover_${coverResult}`,
-            runId: token.runId,
-            card: nodeId,
-            step: "write",
-            attempt,
-            result: "ok",
-            ms: 0
-          })
-        );
-      this.ports.log(
-        formatPipelineLog({
-          event: "slots",
-          runId: token.runId,
-          card: nodeId,
-          step: "write",
-          attempt,
-          result: "ok",
-          ms: 0,
-          counts: {
-            placed: result.placed.length,
-            missing: result.missing.length,
-            ...(commonsAsked ? { commons: commonsAsked } : {}),
-            ...(commonsLimited ? { commons_limited: 1 } : {}),
-            ...(commonsNoHint ? { commons_nohint: commonsNoHint } : {}),
-            ...(finderLookups ? { finder_lookup: finderLookups } : {}),
-            ...(finderUnfit ? { finder_unfit: finderUnfit } : {}),
-            ...(unfitPlaced ? { finder_unfit_placed: unfitPlaced } : {}),
-            ...(finderUnchecked ? { finder_unchecked: finderUnchecked } : {}),
-            ...(looks ? { look: looks } : {}),
-            ...(looksUnfit ? { look_unfit: looksUnfit } : {}),
-            ...(looksDropped ? { look_dropped: looksDropped } : {}),
-            ...(looksUnchecked.size ? { look_unchecked: looksUnchecked.size } : {}),
-            ...Object.fromEntries(
-              rounds.flatMap((round, i) =>
-                round
-                  ? [
-                      [`r${i + 1}_found`, round.found],
-                      [`r${i + 1}_offTopic`, round.offTopic]
-                    ]
-                  : []
-              )
-            ),
-            ...(refusedTaken.size ? { taken: refusedTaken.size } : {}),
-            ...(diagramStats.asked
-              ? {
-                  diagram_asked: diagramStats.asked,
-                  diagram_drawn: result.diagrams?.length ?? 0,
-                  diagram_declined:
-                    diagramStats.asked -
-                    drawnDiagrams.size -
-                    Object.values(diagramStats.rejected).reduce((a, b) => a + b, 0)
-                }
-              : {}),
-            ...Object.fromEntries(Object.entries(diagramStats.rejected).map(([code, n]) => [`diagram_rej_${code}`, n])),
-            ...Object.fromEntries(Object.entries(commonsRejected).map(([rule, n]) => [`commons_rej_${rule}`, n]))
-          },
-          hosts: { name: "reason", list: [...new Set(result.missing.map(item => item.reasonCode))] }
-        })
-      );
-      return undefined;
-    } catch (error) {
-      release();
-      throw error;
-    }
-  }
-
-  /**
-   * The fill's picture fallback: one diagram call for the slots that found no picture (the same call, checks and limits as the diagram
-   * step of {@link searchPictures}, which only asks for diagram-kind slots). A failed or declined call draws nothing; a budget or Stop
-   * error is thrown.
-   */
-  private async drawFallbackDiagrams(
-    drive: PictureJob,
-    first: PipelineCard,
-    want: readonly ImageSlot[],
-    phone = false
-  ): Promise<Map<number, SlotDiagram>> {
-    const drawn = new Map<number, SlotDiagram>();
-    if (!want.length || !this.ports.drawDiagrams || !(this.ports.diagramsOn?.() ?? true)) return drawn;
-    const signal = drive.controller.signal;
-    const language = drive.config.language;
-    const text = stripImageLines(chapterBody(first.detail));
-    const checkText = stripFigureFences(text);
-    let drafts: DiagramDraft[] = [];
-    try {
-      drafts = await untilAborted(
-        signal,
-        this.ports.drawDiagrams(
-          {
-            ...this.base(drive, drive.config.authorModel),
-            chapter: text,
-            slots: want.map(({ index, kind, explains }) => ({ index, kind, explains }))
-          },
-          { signal, admission: drive.admission }
-        )
-      );
-    } catch (error) {
-      if (isBudgetExhausted(error) || signal.aborted) throw error;
-    }
-    for (const draft of drafts) {
-      const slot = want.find(item => item.index === draft.slot);
-      if (!slot || draft.mermaid === undefined) continue;
-      const checked = checkDiagram(draft, checkText);
-      if (!checked.ok) continue;
-      if (phone && !checkMermaidPhoneLimits(checked.mermaid).ok) continue;
-      const title = diagramTitle(draft.title, slot.explains, language);
-      const lines = ["```mermaid", checked.mermaid, "```", "", diagramCaption(title, language)].join("\n");
-      if (this.exitCheck(lines, new Set())) continue;
-      if (
-        this.ports.mermaidSyntax &&
-        (await untilAborted(signal, this.ports.mermaidSyntax(checked.mermaid))) === "invalid"
-      )
-        continue;
-      drawn.set(slot.index, { title, mermaid: checked.mermaid });
-    }
-    return drawn;
-  }
-
-  /**
-   * The picture search of one chapter's slots (the fill's, and a refind's of one slot): the finder search (a second one for the slots
-   * still lacking), the fit test of its Commons files, the probes, the look at its other pictures, the program's Commons search and the
-   * last resort, then the diagram call (off with `draw: false`). Nothing is claimed or written here; a budget or Stop error is thrown.
-   * `again` sends the first finder search as a repeat (a refind asks for another picture than the one shown).
-   */
-  private async searchPictures(
-    drive: PictureJob,
-    first: PipelineCard,
-    slots: ImageSlot[],
-    marked: ReadonlyMap<number, number>,
-    coverSlot: ImageSlot | undefined,
-    exclude: string[],
-    taken: (key: string) => boolean,
-    options: { again?: boolean; draw?: boolean; phone?: boolean } = {}
-  ): Promise<PictureSearch> {
-    const signal = drive.controller.signal;
-    const language = drive.config.language;
-    const wanted = slots.filter(slot => marked.has(slot.index));
-    // The cover rides in the first search (after the body slots, so the probe limit never takes a body picture's place); it is never asked again.
-    const asked = coverSlot ? [...wanted, coverSlot] : wanted;
-    // Only Wikimedia upload addresses can be a cover (they are the only ones downloaded): the rest is dropped before anything is probed or chosen.
-    const coverOnly = (from: FoundImages | undefined): FoundImages | undefined =>
-      from && coverSlot
-        ? {
-            ...from,
-            bySlot: new Map(
-              [...from.bySlot].map(([index, list]) => [index, index === COVER_INDEX ? coverCandidates(list) : list])
-            )
-          }
-        : from;
-    // One search call for `list`; a failed or timed-out call is an optional gain lost (undefined), never a failure of the chapter.
-    const search = async (
-      list: ImageSlot[],
-      again: boolean,
-      avoid: readonly string[]
-    ): Promise<FoundImages | undefined> => {
-      if (!list.length || !this.ports.findImages) return undefined;
-      searchesAsked++;
-      finderAsked++;
-      try {
-        const answer = await untilAborted(
-          signal,
-          this.ports.findImages(
-            {
-              ...this.base(drive, drive.config.imageModel),
-              chapter: imageSearchText(first),
-              slots: list.map(({ index, kind, explains }) => ({ index, kind, explains })),
-              exclude: [...avoid],
-              ...(again ? { again: true } : {})
-            },
-            { signal, admission: drive.admission }
-          )
-        );
-        if (answer) {
-          searchesAnswered++;
-          finderAnswered++;
-        }
-        return answer;
-      } catch (error) {
-        if (isBudgetExhausted(error)) throw error;
-        if (signal.aborted) throw error;
-        return undefined;
-      }
-    };
-    // Probe each distinct safe address once (the first PROBE_PER_CHAPTER in slot order, the limit covers both searches); the gate limits how many run at once.
-    // A small Wikimedia thumbnail is tried as its 1280px picture, then the original file, then as given; the first that loads is the candidate's address.
-    const probes = new Map<string, Promise<string | undefined>>();
-    const loadedHref = new Map<string, string | undefined>();
-    const probeFound = async (
-      list: ImageSlot[],
-      from: FoundImages | undefined
-    ): Promise<Map<number, ProbedCandidate[]>> => {
-      const listed = list.map(slot => ({
-        index: slot.index,
-        items: (from?.bySlot.get(slot.index) ?? []).map(candidate => {
-          const href = safeHref(candidate.url);
-          if (href && !probes.has(href) && probes.size < PROBE_PER_CHAPTER)
-            probes.set(href, this.probeFirst(drive, href));
-          return { candidate, href };
-        })
-      }));
-      await Promise.all(
-        [...probes]
-          .filter(([href]) => !loadedHref.has(href))
-          .map(async ([href, work]) => loadedHref.set(href, await work))
-      );
-      return new Map(
-        listed.map(({ index, items }) => [
-          index,
-          items.map(({ candidate, href }) => ({
-            candidate: {
-              imageUrl: candidate.url,
-              sourceUrl: candidate.source,
-              title: candidate.title,
-              caption: candidate.caption,
-              ...(candidate.description !== undefined ? { description: candidate.description } : {}),
-              ...(candidate.author ? { author: candidate.author } : {}),
-              ...(candidate.license ? { license: candidate.license } : {})
-            },
-            href: href ? (loadedHref.get(href) ?? href) : href,
-            loaded: href ? loadedHref.get(href) !== undefined : false,
-            ...(href && !loadedHref.has(href) ? { skipped: true } : {})
-          }))
-        ])
-      );
-    };
-    const perSlot = new Map<number, ProbedCandidate[]>();
-    const hints = new Map<number, { subject?: string; search?: string }>();
-    const keepHints = (from: FoundImages | undefined): void => {
-      for (const [index, hint] of from?.hints ?? []) hints.set(index, { ...hints.get(index), ...hint });
-    };
-    let commonsAsked = 0;
-    let searchesAsked = 0;
-    let searchesAnswered = 0;
-    let finderAsked = 0;
-    let finderAnswered = 0;
-    let commonsLimited = false;
-    const commonsCut = new Set<number>();
-    let commonsNoHint = 0;
-    let commonsRejected: Partial<Record<CommonsRejection, number>> = {};
-    const rounds: (FoundImages | undefined)[] = [];
-    let finderUnfit = 0;
-    let finderUnchecked = 0;
-    let finderLookups = 0;
-    const unfitKeys = new Set<string>();
-    // The finder's body-slot pictures go through the same fit test as the program's own Commons search, on the file page's title,
-    // description and categories (one request per chapter and search). An unfit one is not dropped (word matching also refuses correct
-    // pictures): it is held back here, so its slot still counts as lacking for the second search and the Commons search, and it is placed
-    // only when nothing else turned up, recorded as off its text. What cannot be checked is kept as it was. The cover is not touched.
-    const heldUnfit = new Map<number, FoundImage[]>();
-    // A diagram-kind slot's picture the look step refused stays held (so the searches skip it) but is not the last resort while the
-    // diagram step will be asked for the slot: it stays not found and the step draws it. If no drawing will happen it is placed, off. Keys are `${slot}|${url}`.
-    const noLastResort = new Set<string>();
-    const drawnDiagrams = new Map<number, SlotDiagram>();
-    const diagramStats = { asked: 0, drawn: 0, rejected: {} as Record<string, number> };
-    const fitFound = async (from: FoundImages | undefined): Promise<FoundImages | undefined> => {
-      const fetchCommons = this.ports.fetchCommons;
-      if (!from || !fetchCommons) return from;
-      const slotOf = (index: number): CommonsSlot | undefined => {
-        const slot = slots.find(item => item.index === index);
-        return slot
-          ? {
-              index,
-              kind: slot.kind,
-              explains: slot.explains,
-              ...(slot.search?.length ? { terms: slot.search } : {}),
-              ...hints.get(index)
-            }
-          : undefined;
-      };
-      const names = [...from.bySlot]
-        .filter(([index]) => index !== COVER_INDEX)
-        .flatMap(([index, list]) => (slotOf(index) && slotCanBeChecked(slotOf(index)!) ? list : []))
-        .flatMap(item => commonsFileNameOf(item.source) ?? []);
-      const found = await lookupCommonsFiles(names, fetchCommons, {
-        signal,
-        run: drive.commonsBudget,
-        now: () => Date.parse(this.ports.now()),
-        ...(this.ports.commonsQueue ? { queue: this.ports.commonsQueue } : {})
-      });
-      finderLookups += found.requests;
-      const bySlot = new Map<number, FoundImage[]>();
-      for (const [index, list] of from.bySlot) {
-        const slot = index === COVER_INDEX ? undefined : slotOf(index);
-        const kept: FoundImage[] = [];
-        for (const item of list) {
-          const name = commonsFileNameOf(item.source);
-          const page = slot && slotCanBeChecked(slot) && name ? commonsInfoFor(found.info, name) : undefined;
-          if (!page) {
-            if (slot) finderUnchecked++;
-            kept.push(item);
-          } else {
-            const checked = {
-              ...item,
-              description: [page.description, page.categories].filter(Boolean).join(" · ").slice(0, 300)
-            };
-            if (!unfitSlot(slot!, `${page.title} ${page.description} ${page.categories}`)) kept.push(checked);
-            else {
-              finderUnfit++;
-              const held = heldUnfit.get(index) ?? [];
-              if (!held.some(have => have.url === checked.url)) heldUnfit.set(index, [...held, checked]);
-            }
-          }
-        }
-        bySlot.set(index, kept);
-      }
-      return { ...from, bySlot };
-    };
-    // Each loadable non-Commons body candidate (at most LOOKS_PER_CHAPTER a chapter, over both searches) is downloaded by the program (never saved)
-    // and looked at by one AI call: it fits (its caption becomes what the call saw) or it is held back like an unfit Commons file. A picture that
-    // cannot be fetched is dropped without a call; a call that fails leaves the candidate unlooked. Beyond the limit a candidate stays unchecked.
-    const lookedAt = new Set<string>();
-    const lookedFit = new Set<string>();
-    let looks = 0;
-    let looksUnfit = 0;
-    let looksDropped = 0;
-    const looksUnchecked = new Set<string>();
-    // A slot that already has its pick (a Commons picture ahead, or a candidate the AI said fits) stays settled in later rounds: nothing after it is looked at.
-    const settledSlots = new Set<number>();
-    const lookRound = async (): Promise<void> => {
-      const ports = this.ports;
-      if (!ports.lookAtImage || !ports.fetchPicture) return;
-      for (const slot of slots) {
-        const list = perSlot.get(slot.index);
-        if (!list) continue;
-        const kept: ProbedCandidate[] = [];
-        let settled = settledSlots.has(slot.index);
-        for (const item of list) {
-          const { candidate, href } = item;
-          if (settled || !href || !item.loaded || lookedAt.has(href) || taken(imageKey(href))) {
-            kept.push(item);
-            continue;
-          }
-          if (isCommonsCandidate(candidate)) {
-            // A Commons picture ahead of the others is the slot's pick: nothing after it is looked at.
-            settled = true;
-            settledSlots.add(slot.index);
-            kept.push(item);
-            continue;
-          }
-          if (looks >= LOOKS_PER_CHAPTER) {
-            looksUnchecked.add(href);
-            kept.push(item);
-            continue;
-          }
-          lookedAt.add(href);
-          const dataUrl = await untilAborted(signal, ports.fetchPicture(href, drive.config.imageModel, signal)).catch(
-            (error: unknown) => {
-              if (signal.aborted) throw error;
-              return undefined;
-            }
-          );
-          if (signal.aborted) throw new Error("aborted");
-          if (!dataUrl) {
-            looksDropped++;
-            continue;
-          }
-          looks++;
-          let fit: ImageFit | undefined;
-          try {
-            fit = await untilAborted(
-              signal,
-              ports.lookAtImage(
-                {
-                  ...this.base(drive, drive.config.imageModel),
-                  chapter: imageSearchText(first),
-                  kind: slot.kind,
-                  explains: slot.explains,
-                  imageDataUrl: dataUrl
-                },
-                { signal, admission: drive.admission }
-              )
-            );
-          } catch (error) {
-            if (isBudgetExhausted(error) || signal.aborted) throw error;
-          }
-          if (signal.aborted) throw new Error("aborted");
-          if (!fit) {
-            looksUnchecked.add(href);
-            kept.push(item);
-          } else if (fit.fits) {
-            settled = true;
-            settledSlots.add(slot.index);
-            lookedFit.add(`${slot.index}|${candidate.imageUrl}`);
-            kept.push(fit.caption ? { ...item, candidate: { ...candidate, caption: fit.caption } } : item);
-          } else {
-            looksUnfit++;
-            if (isDiagramKind(slot.kind)) noLastResort.add(`${slot.index}|${candidate.imageUrl}`);
-            const held = heldUnfit.get(slot.index) ?? [];
-            if (!held.some(have => have.url === candidate.imageUrl))
-              heldUnfit.set(slot.index, [
-                ...held,
-                {
-                  url: candidate.imageUrl,
-                  source: candidate.sourceUrl,
-                  title: candidate.title,
-                  caption: candidate.caption,
-                  ...(candidate.description !== undefined ? { description: candidate.description } : {}),
-                  ...(candidate.author ? { author: candidate.author } : {}),
-                  ...(candidate.license ? { license: candidate.license } : {})
-                }
-              ]);
-          }
-        }
-        perSlot.set(slot.index, kept);
-      }
-    };
-    const round1 = await search(asked, options.again ?? false, exclude);
-    rounds.push(round1);
-    keepHints(round1);
-    const fit1 = await fitFound(round1);
-    for (const [index, list] of await probeFound(asked, coverOnly(fit1))) perSlot.set(index, list);
-    await lookRound();
-    // A second search (once) for the slots the first one left without a usable picture: another direction, the tried addresses excluded.
-    if (round1) {
-      const provisional = choosePictures(slots, perSlot, taken, language);
-      const lacking = wanted.filter(slot => !("figure" in (provisional.get(slot.index) ?? {})));
-      const tried = [
-        ...new Set([
-          ...[...perSlot.values()].flatMap(list => list.map(item => imageKey(item.candidate.imageUrl))),
-          ...[...heldUnfit.values()].flatMap(list => list.map(item => imageKey(item.url)))
-        ])
-      ];
-      const second = await search(lacking, true, [...tried, ...exclude]);
-      rounds.push(second);
-      keepHints(second);
-      if (second) {
-        for (const [index, list] of await probeFound(lacking, await fitFound(second)))
-          perSlot.set(index, [...(perSlot.get(index) ?? []), ...list]);
-        await lookRound();
-      }
-    }
-    // The program's own search (no model call) for the slots still without a usable picture: Wikimedia Commons, bounded per slot and
-    // per chapter; its candidates are probed, deduped and chosen like the finder's.
-    if (this.ports.fetchCommons) {
-      const provisional = choosePictures(coverSlot ? [coverSlot, ...slots] : slots, perSlot, taken, language);
-      // The cover is the last one asked of Commons, so it never takes a body picture's share of the chapter's requests.
-      const lacking = asked.filter(slot => !("figure" in (provisional.get(slot.index) ?? {})));
-      if (lacking.length) {
-        const seen = new Set([
-          ...exclude,
-          ...[...perSlot.values()].flatMap(list => list.map(item => imageKey(item.candidate.imageUrl))),
-          ...[...heldUnfit.values()].flatMap(list => list.map(item => imageKey(item.url)))
-        ]);
-        const commons = await searchCommons(
-          lacking.map(slot => ({
-            index: slot.index,
-            kind: slot.kind,
-            explains: slot.explains,
-            ...(slot.search?.length ? { terms: slot.search } : {}),
-            ...hints.get(slot.index)
-          })),
-          this.ports.fetchCommons,
-          {
-            signal,
-            skip: url => seen.has(imageKey(url)) || taken(imageKey(url)),
-            run: drive.commonsBudget,
-            // The run's clock (a test's fake clock too): the chapter deadline and a Retry-After date are judged on it.
-            now: () => Date.parse(this.ports.now()),
-            ...(this.ports.commonsQueue ? { queue: this.ports.commonsQueue } : {})
-          }
-        );
-        commonsAsked = commons.requests;
-        searchesAsked += commons.requests;
-        searchesAnswered += commons.answered;
-        commonsLimited = commons.limited;
-        commonsRejected = commons.rejected;
-        for (const index of commons.cut) commonsCut.add(index);
-        // Slots with no English search words (none planned, none from the finder): their Commons queries are the slot line, which rarely matches a file.
-        commonsNoHint = lacking.filter(slot => !slot.search?.length && !hints.get(slot.index)?.search).length;
-        if (signal.aborted) throw new Error("aborted");
-        const asFound: FoundImages = {
-          bySlot: commons.bySlot,
-          found: [...commons.bySlot.values()].reduce((n, list) => n + list.length, 0),
-          offTopic: 0
-        };
-        for (const [index, list] of await probeFound(lacking, coverOnly(asFound) ?? asFound))
-          perSlot.set(index, [...(perSlot.get(index) ?? []), ...list]);
-      }
-    }
-    // Last resort: a slot still without a usable picture takes the finder's unfit one (probed now, placed last, recorded off).
-    const canDraw = options.draw !== false && !!this.ports.drawDiagrams && (this.ports.diagramsOn?.() ?? true);
-    if (heldUnfit.size) {
-      const provisional = choosePictures(slots, perSlot, taken, language);
-      const usable = new Map<number, FoundImage[]>();
-      for (const [index, list] of heldUnfit) {
-        // Held back from the last resort only when the diagram step will really be asked for this slot; otherwise it is placed, off.
-        const willDraw = canDraw && marked.has(index) && !commonsCut.has(index);
-        const kept = willDraw ? list.filter(item => !noLastResort.has(`${index}|${item.url}`)) : list;
-        if (kept.length) usable.set(index, kept);
-      }
-      const last = slots.filter(slot => usable.has(slot.index) && !("figure" in (provisional.get(slot.index) ?? {})));
-      const asHeld: FoundImages = { bySlot: usable, found: 0, offTopic: 0 };
-      for (const [index, list] of await probeFound(last, asHeld)) {
-        for (const item of usable.get(index) ?? []) unfitKeys.add(`${index}|${item.url}`);
-        perSlot.set(index, [...(perSlot.get(index) ?? []), ...list]);
-      }
-    }
-    // Diagram-kind slots still without a picture get one extra call (a chart drawn from the chapter text), never one per slot.
-    if (this.ports.drawDiagrams && canDraw) {
-      const provisional = choosePictures(slots, perSlot, taken, language);
-      const want = slots.filter(slot => {
-        const outcome = provisional.get(slot.index);
-        return (
-          marked.has(slot.index) &&
-          !commonsCut.has(slot.index) &&
-          isDiagramKind(slot.kind) &&
-          !!outcome &&
-          "reasonCode" in outcome &&
-          outcome.reasonCode === "not_found"
-        );
-      });
-      if (want.length) {
-        diagramStats.asked = want.length;
-        const text = stripImageLines(chapterBody(first.detail));
-        // A figure already in the chapter (maybe hand-edited) is not a source of numbers for the checks.
-        const checkText = stripFigureFences(text);
-        let drafts: DiagramDraft[] = [];
-        try {
-          drafts = await untilAborted(
-            signal,
-            this.ports.drawDiagrams(
-              {
-                ...this.base(drive, drive.config.authorModel),
-                chapter: text,
-                slots: want.map(({ index, kind, explains }) => ({ index, kind, explains }))
-              },
-              { signal, admission: drive.admission }
-            )
-          );
-        } catch (error) {
-          if (isBudgetExhausted(error) || signal.aborted) throw error;
-        }
-        for (const draft of drafts) {
-          const slot = want.find(item => item.index === draft.slot);
-          if (!slot) continue;
-          if (draft.mermaid === undefined) {
-            const figure = checkFigureDraft(draft, checkText);
-            let figureCode: string | undefined = figure.ok ? undefined : figure.code;
-            if (figure.ok && options.phone) {
-              const parsed = parseFigure(draft.figure);
-              if (parsed.ok && !checkFigurePhoneLimits(parsed.spec).ok) figureCode = "phone_limit";
-            }
-            const figureTitle = diagramTitle(draft.title, slot.explains, language);
-            if (
-              figure.ok &&
-              this.exitCheck(
-                ["```vam-figure", figure.body, "```", "", diagramCaption(figureTitle, language)].join("\n"),
-                new Set()
-              )
-            )
-              figureCode = "unsafe";
-            if (figureCode || !figure.ok) {
-              diagramStats.rejected[figureCode ?? "unsafe"] = (diagramStats.rejected[figureCode ?? "unsafe"] ?? 0) + 1;
-              continue;
-            }
-            drawnDiagrams.set(slot.index, { title: figureTitle, mermaid: figure.body, fence: "vam-figure" });
-            continue;
-          }
-          const checked = checkDiagram(draft, checkText);
-          let code: string | undefined = checked.ok ? undefined : checked.code;
-          if (checked.ok && options.phone && !checkMermaidPhoneLimits(checked.mermaid).ok) code = "phone_limit";
-          let title = "";
-          if (checked.ok) {
-            title = diagramTitle(draft.title, slot.explains, language);
-            const lines = ["```mermaid", checked.mermaid, "```", "", diagramCaption(title, language)].join("\n");
-            // The fill's exit check refuses a whole chapter for one such line, so a chart it would refuse is dropped alone here.
-            if (this.exitCheck(lines, new Set())) code = "unsafe";
-            else if (this.ports.mermaidSyntax) {
-              const verdict = await untilAborted(signal, this.ports.mermaidSyntax(checked.mermaid));
-              if (verdict === "invalid") code = "syntax";
-            }
-          }
-          if (code || !checked.ok) {
-            diagramStats.rejected[code ?? "unsafe"] = (diagramStats.rejected[code ?? "unsafe"] ?? 0) + 1;
-            continue;
-          }
-          drawnDiagrams.set(slot.index, { title, mermaid: checked.mermaid });
-        }
-        diagramStats.drawn = drawnDiagrams.size;
-      }
-    }
-    return {
-      perSlot,
-      hints,
-      unfitKeys,
-      lookedFit,
-      drawnDiagrams,
-      commonsCut,
-      commonsAsked,
-      searchesAsked,
-      searchesAnswered,
-      finderAsked,
-      finderAnswered,
-      commonsLimited,
-      commonsNoHint,
-      commonsRejected,
-      rounds,
-      finderUnfit,
-      finderUnchecked,
-      finderLookups,
-      looks,
-      looksUnfit,
-      looksDropped,
-      looksUnchecked,
-      diagramStats
-    };
-  }
-
-  /**
-   * Downloads the chosen cover (one at a time through the Commons queue, so Wikimedia sees one request a second at most), saves its file in
-   * the book's cover folder and builds its record and credit. `missing`: nothing was chosen; `failed`: the picture could not be downloaded or saved;
-   * a stop or timeout of the run throws like any other step. Nothing is written to the note here.
-   */
-  private async prepareCover(
-    drive: Drive,
-    title: string,
-    figure: SlotFigure | undefined,
-    off: boolean
-  ): Promise<
-    | { kind: "placed"; record: CoverRecordValue; link: string; source: { href: string; entry: string } }
-    | { kind: "missing" }
-    | { kind: "failed" }
-  > {
-    if (!figure) return { kind: "missing" };
-    const signal = drive.controller.signal;
-    const ports = this.ports;
-    if (!ports.fetchCoverImage || !ports.saveCover) return { kind: "failed" };
-    const queue = this.ports.commonsQueue ?? commonsQueue;
-    const download = await untilAborted(
-      signal,
-      queue.turn(
-        () => signal.aborted,
-        async () => ports.fetchCoverImage?.(figure.href, signal)
-      )
-    ).catch((error: unknown) => {
-      if (signal.aborted) throw error;
-      return undefined;
-    });
-    if (signal.aborted || (download && !download.ok && download.reason === "aborted")) throw new Error("aborted");
-    if (!download?.ok) return { kind: "failed" };
-    const root = drive.cards.get(drive.rootId);
-    const book = root && root.path.includes("/") ? root.path.slice(0, root.path.lastIndexOf("/")) : "";
-    const folder = [book, coverFolderName(drive.config.language)].filter(Boolean).join("/");
-    const saved = await untilAborted(
-      signal,
-      ports.saveCover?.(folder, title, figure.href, download, signal) ?? Promise.resolve(undefined)
-    ).catch((error: unknown) => {
-      if (signal.aborted) throw error;
-      return undefined;
-    });
-    if (signal.aborted || (saved && !saved.ok && saved.reason === "aborted")) throw new Error("aborted");
-    if (!saved?.ok) return { kind: "failed" };
-    // The caption is the finder's own plain sentence: one that only names the file, or is in another script than the book, is left out.
-    let caption = unescapeMarkdownText(figure.caption);
-    const wrongScript = /^zh/i.test(drive.config.language) && !/[\u3400-\u9fff]/.test(caption);
-    if (
-      wrongScript ||
-      captionIsFileName(caption, figure.href) ||
-      captionLatinIssue(`![](x)\n${caption}`, drive.config.language)
-    )
-      caption = "";
-    // Only a Commons file page can be the cover's credit; a picture without one is treated as not found.
-    const href = commonsFilePage(figure.source?.href ?? "");
-    const entry = figure.source?.coverEntry;
-    const file = coverLinkOf(saved.path);
-    if (!href || !entry || !file) return { kind: "missing" };
-    return {
-      kind: "placed",
-      record: {
-        file,
-        key: imageKey(figure.href),
-        ...(caption ? { caption: caption.slice(0, 200) } : {}),
-        source: href,
-        ...(off ? { off: 1 } : {})
-      },
-      link: file,
-      source: { href, entry }
-    };
-  }
-
-  /** The first of the addresses worth trying for `href` that loads (one probe unless it is a small Wikimedia thumbnail), or undefined. */
-  private async probeFirst(drive: Pick<Drive, "controller" | "probeGate">, href: string): Promise<string | undefined> {
-    for (const address of probeAddresses(href)) {
-      const safe = address === href ? href : safeHref(address);
-      if (safe && (await this.probeGated(drive, safe))) return safe;
-    }
-    return undefined;
-  }
-
-  /** One probe through the run-wide gate: true when the picture loads. A probe that throws (not a Stop) counts as not loaded. */
-  private async probeGated(drive: Pick<Drive, "controller" | "probeGate">, href: string): Promise<boolean> {
-    const signal = drive.controller.signal;
-    const gate = drive.probeGate;
-    if (signal.aborted) throw new Error("aborted");
-    if (gate.active < PROBE_PARALLEL) gate.active++;
-    else
-      await new Promise<void>((resolve, reject) => {
-        const grant = (): void => {
-          signal.removeEventListener("abort", onAbort);
-          resolve();
-        };
-        const onAbort = (): void => {
-          const at = gate.waiters.indexOf(grant);
-          if (at >= 0) gate.waiters.splice(at, 1);
-          reject(new Error("aborted"));
-        };
-        signal.addEventListener("abort", onAbort, { once: true });
-        gate.waiters.push(grant);
-      });
-    try {
-      const probed = await untilAborted(signal, this.ports.probeImage(href, signal)).catch((error: unknown) => {
-        if (signal.aborted) throw error;
-        return { ok: false as const };
-      });
-      return probed.ok;
-    } finally {
-      const next = gate.waiters.shift();
-      if (next) next();
-      else gate.active--;
-    }
-  }
-
-  /**
-   * Swaps the markers of `latest` for the chosen pictures and writes text plus record in one guarded write (the write is refused when
-   * the card changed since `latest`, or a marker is left outside fences and quotes). Returns the fill result, or a failure reason
-   * (nothing was written): the three checks, the exit check, or a discarded write.
-   */
-  private async writeFilled(
-    latest: PipelineCard,
-    slots: readonly ImageSlot[],
-    outcomes: ReadonlyMap<number, SlotOutcome>,
-    language: string,
-    authorize: () => boolean,
-    off?: ReadonlySet<number>,
-    cover?: CoverWrite,
-    /** An atlas chapter's arranged image plan, written with the fill. */
-    prompt?: string,
-    /** Slot numbers (beyond the plan) recorded as missing for the request limit. */
-    limitedExtra?: readonly number[]
-  ): Promise<FillResult | string> {
-    const result = fillSlotMarkers(latest.detail, slots, outcomes, language);
-    const bad = verifyFill(latest.detail, result, slots);
-    if (bad) return `slots_${bad}`;
-    // The exit check: nothing but the placed addresses may be an image in what this write adds.
-    if (this.exitCheck(result.added.join("\n"), new Set(result.placed.map(item => item.href)))) return "slots_unsafe";
-    // A new cover replaces the credit line of the one it replaces (the card's cover has one credit).
-    const oldSource = cover?.source ? readCoverRecord(latest.raw)?.source : undefined;
-    const withSources = addPictureSources(
-      oldSource && oldSource !== cover?.source?.href
-        ? removeCoverCredit(result.text, oldSource, language)
-        : result.text,
-      cover?.source ? [...result.sources, cover.source] : result.sources,
-      language
-    );
-    const recorded = limitedExtra?.length
-      ? {
-          ...result,
-          missing: [...result.missing, ...limitedExtra.map(index => ({ index, reasonCode: "rate_limited" as const }))]
-        }
-      : result;
-    const slotted =
-      slots.length || limitedExtra?.length
-        ? replaceResearchRecord(withSources, composeSlotsRecord(recorded, off))
-        : withSources;
-    // The slot fill is the program's own change of the text: its fingerprint follows only if the text it started from still had it.
-    const detail = programStamp(latest.detail, slotted);
-    if (detail === latest.detail && !cover && prompt === undefined) return result;
-    const outside = residualMarkerLines(latest.raw).length - residualMarkerLines(latest.detail).length;
-    const outcome = await this.ports.updateNoteGuarded(
-      latest.path,
-      { detail, ...(prompt !== undefined ? { prompt } : {}) },
-      {
-        expectedContent: latest.raw,
-        authorize,
-        finalize: content => {
-          if (residualMarkerLines(content).length > Math.max(0, outside)) return null;
-          // The cover record, its credit and `topic-cover` go in the same write; a cover the owner took over meanwhile is left alone.
-          if (!cover) return content;
-          if (coverOwnership(content) === "owner") {
-            cover.held = true;
-            return content;
-          }
-          const placed = placeCover(content, cover.record);
-          // `topic-cover` that already links this file is left as it is, so the owner's frame, size and position settings are kept.
-          return cover.link && coverDeclaredTarget(placed) !== cover.link && this.ports.setCoverLink
-            ? this.ports.setCoverLink(placed, cover.link)
-            : placed;
-        }
-      }
-    );
-    return outcome === "discarded" ? "discarded" : result;
-  }
-
-  /** An old Prompt has no picture plan: nothing is searched or recorded; a marker line the author left anyway is deleted (the card's own pictures stay). */
-  private async settleStrayMarkers(path: string, authorize: () => boolean): Promise<Outcome | undefined> {
-    const latest = await this.ports.readCard(path);
-    if (!residualMarkerLines(latest.detail).length) return undefined;
-    const result = await this.writeFilled(latest, [], new Map(), "", authorize);
-    return typeof result === "string" ? { kind: "failed", reason: result } : undefined;
   }
 
   /** The independent exit check of an author result (a method so a test can force it to fail). */
@@ -8264,7 +6423,7 @@ export class BookPipelineRuns {
       const call = this.ports
         .runProofread(
           {
-            ...this.base(drive, drive.config.authorModel),
+            ...bookStepBase(drive, drive.config.authorModel),
             body,
             checklist: [
               ...checklist,

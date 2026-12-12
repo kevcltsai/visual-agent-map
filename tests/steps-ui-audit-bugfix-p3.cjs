@@ -221,7 +221,8 @@ async function manualMergeHarness(titles) {
   const { VisualAgentMapView } = loadIn('main.ts', 'en', { obsidian: { ...obsidian, Notice: NoticeStub, Modal: class { constructor(app) { this.app = app; } open() {} close() {} } } });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
   const hydrate = async () => { view.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };
-  Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, hydrate, ancestorContext: async () => '', queueCharts() {}, focusNode() {} });
+  Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, hydrate, ancestorContext: async () => '', focusNode() {} });
+  view.noteRecord.queueCharts = () => {};
   await hydrate();
   return { repo, app, view, nodes };
 }

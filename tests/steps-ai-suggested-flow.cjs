@@ -628,7 +628,7 @@ test('keepDroppedContent: a heading the new draft repeats is not a kept line, so
 const DROPPED = ['### Swing plane', 'The plane is about 59 degrees.', '', '### Common faults', '- Over the top.', '', '### Drills', 'Use drill A.', '', '### Sources', '[S2] https://example.com/other', ''].join('\n');
 const researchOnce = async (h, reply, choices) => {
   const before = h.contexts.length;
-  h.view.writebackHooks = () => ({ readRaw: async path => h.repo.app.vault.adapter.read(path), backupNote: async (path, content) => { h.backups.push({ path, content }); return { ok: true, path: `Backups/${h.backups.length}.md` }; } });
+  h.view.noteRecord.writebackHooks = () => ({ readRaw: async path => h.repo.app.vault.adapter.read(path), backupNote: async (path, content) => { h.backups.push({ path, content }); return { ok: true, path: `Backups/${h.backups.length}.md` }; } });
   await h.run.queue(reply);
   await h.view.researchChild(h.view.map.nodes[0], new AbortController().signal, () => {}, { ...research, requirements: '', ...choices }, false);
   await until(() => h.contexts.length === before + 1 && !h.host.running.has(h.node.path));

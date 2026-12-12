@@ -301,8 +301,8 @@ for (const linked of [false, true])
 test('undo takes back one note at a time, the parent too', async () => {
   const h = await fast();
   const steps = [];
-  const record = h.view.recordNoteWrite.bind(h.view);
-  h.view.recordNoteWrite = (path, ...rest) => { steps.push(path); return record(path, ...rest); };
+  const record = h.view.noteRecord.recordNoteWrite.bind(h.view.noteRecord);
+  h.view.noteRecord.recordNoteWrite = (path, ...rest) => { steps.push(path); return record(path, ...rest); };
   await h.start(); await h.finished();
   assert.deepEqual(steps, [h.kids[0].path, h.kids[1].path, h.root.path]);
 });

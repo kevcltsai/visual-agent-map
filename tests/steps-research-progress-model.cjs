@@ -69,7 +69,7 @@ test('counterexample: the chart step shows "Adding diagrams" with the model of t
 
 test('startTaskProgress takes the task model and every call site passes the model that runs the task', () => {
   const source = read('experiences/visual-map/view.ts');
-  const sites = [...source.matchAll(/this\.startTaskProgress\(([^;]*)\);/g)].map(m => m[1]);
+  const sites = [...source.matchAll(/this\.noteRecord\.startTaskProgress\(([^;]*)\);/g)].map(m => m[1]);
   // The selection synthesis moved into the run module (04b): the view site forwards the model the module passes (chosen.model).
   assert.equal(sites.length, 2);
   for (const site of sites) assert.match(site, /, (task\.model|note\.model|chosen\.model|used\.model|model)$/, site);
@@ -82,7 +82,7 @@ test('startTaskProgress takes the task model and every call site passes the mode
   const progress = view();
   const store = new ResearchProgressStore(clock);
   progress.plugin.researchProgress = store;
-  const started = progress.startTaskProgress('task:merge:M.md', 'm2');
+  const started = progress.noteRecord.startTaskProgress('task:merge:M.md', 'm2');
   assert.equal(store.get('task:merge:M.md').model, 'm2');
   started.end();
   assert.equal(store.get('task:merge:M.md'), undefined);

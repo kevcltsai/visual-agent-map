@@ -1,8 +1,6 @@
 import { subtreeIds } from "../../core/subtree-ids";
 import { oneTimeMediaFrom } from "../../core/one-time-media";
 import { errorMessage } from "../../core/error-message";
-import { isLivingNodeNote } from "../../core/living-node-region";
-import { frontmatter } from "../../core/repository-frontmatter";
 import {
   cardOutputLanguage,
   defaultOutputLanguage,
@@ -118,6 +116,7 @@ import { StructureReviewControl } from "./structure-review-control";
 import { MERGE_DONE_NOTICE_MS, MergeFlow } from "./merge-flow";
 import { CardTaskContext, describeCard } from "./card-task-context";
 import { TreeAlignment } from "./tree-alignment";
+import { NoteWriteRecord, TASK_PROGRESS_PREFIX } from "./note-write-record";
 import { RunAvailability } from "./run-availability";
 import { chatSynthesisOptions, integrationUpdateMode, TopicIntegration } from "./topic-integration";
 export { chatSynthesisOptions, integrationUpdateMode };
@@ -428,12 +427,9 @@ import { canonicalDetail, visualReferencesMarkdown } from "../../ai/result-utils
 import { guardInlineHtmlLinks } from "../../ai/markdown-blocks";
 import { detailAiHash, summaryAiHash, writtenBy } from "../../core/detail-ai-hash";
 import { dedupeImageEmbeds } from "../../core/image-keys";
-import type { DetailTemplate } from "../../ai/detail-templates";
 import { type NoteStyleStore, type RunStyle } from "../../ai/note-style-store";
 import { DEFAULT_OUTLINE_PRESET_ID } from "../../ai/prompt-presets";
-import type { UpdateMode } from "../../ai/note-style-recipe";
-import { backupNoteFile } from "./note-backup";
-import { type QueuedCharts, type ResearchStart, type SelectionSynthesisTask, type WritebackHooks } from "./topic-run";
+import { type ResearchStart, type SelectionSynthesisTask } from "./topic-run";
 import { BookPipelineRunError, type AuthorInput, type AuthorOutcome } from "./book-pipeline-run";
 import {
   applyBookPlanEdit,
@@ -701,7 +697,7 @@ import {
   type TopicChatKind,
   type TopicChatTurn
 } from "./topic-chat";
-import type { ResearchObserver, ResearchSteer } from "../../ai/research-observer";
+import type { ResearchSteer } from "../../ai/research-observer";
 import { TopicChatSteers } from "./topic-chat-steer";
 import { TopicChatRun, type TopicChatEntry, type TopicChatRunPorts } from "./topic-chat-run";
 import type { ResearchProgress } from "./research-progress";
@@ -876,7 +872,6 @@ const DOC_DRAG_ENDS = ["pointerup", "pointercancel", "lostpointercapture"] as co
 const CLICK_PAN_SLOP = 8;
 /** Zoom below which a card's tool row is hidden (its counter-scaled size would cover the neighbouring cards). */
 const TOOLS_MIN_ZOOM = 0.6;
-const TASK_PROGRESS_PREFIX = "vam-task:";
 /** This device's last Share destination for Markdown, PNG and SVG (Obsidian local storage, per vault). */
 const EXPORT_TARGET_SLOT = "vam-export-target";
 /** The "tidied" Notice (with Undo) stays about 4 seconds. */
@@ -1599,7 +1594,7 @@ export class VisualAgentMapView extends ItemView {
       writer: this.chatWriter,
       map: () => this.map,
       path: () => this.path,
-      writebackHooks: () => this.writebackHooks()
+      writebackHooks: () => this.noteRecord.writebackHooks()
     }));
   }
   private comparisonsState?: ComparisonCard;
@@ -1731,7 +1726,7 @@ export class VisualAgentMapView extends ItemView {
         focus: node => this.focusNode(node),
         contentEl: () => this.contentEl,
         progress: task => {
-          return this.startTaskProgress(this.taskProgressKey("merge", task.mapPath), task.model);
+          return this.noteRecord.startTaskProgress(this.noteRecord.taskProgressKey("merge", task.mapPath), task.model);
         }
       },
       style: {
@@ -4834,7 +4829,8 @@ export class VisualAgentMapView extends ItemView {
           ? {
               onStop: () => this.mergeFlow.mergeDrafts.stop(merge),
               stopLabel: t("ui.merge_stop"),
-              detail: bar => this.renderTaskProgress(bar, parent, this.taskProgressKey("merge", merge.mapPath))
+              detail: bar =>
+                this.renderTaskProgress(bar, parent, this.noteRecord.taskProgressKey("merge", merge.mapPath))
             }
           : {})
       });
@@ -6396,44 +6392,6 @@ export class VisualAgentMapView extends ItemView {
     // Declined (or no AI for the model): the suggestion closes without a word.
     return result;
   }
-  /** The progress key of this map's multi-select synthesis or AI merge (a name no Vault path can have). */
-  private taskProgressKey(kind: "integration" | "merge", mapPath = this.path): string {
-    return `${TASK_PROGRESS_PREFIX}${kind}:${mapPath}`;
-  }
-  /**
-   * Stage, seconds and the unsaved preview of one synthesis or merge request. `key` is the note path (child synthesis) or a
-   * task key. The entry belongs to the caller: `end()` runs when the answer arrives (before anything is written), and again
-   * in the caller's finally. A key that already has an entry (a chart step of that note) is left alone.
-   */
-  private startTaskProgress(key: string, model: string): { observer?: ResearchObserver; end: () => void } {
-    const progress = this.plugin.researchProgress;
-    if (!progress || progress.get(key)) return { end: () => {} };
-    let attempt = "starting";
-    progress.begin(key, attempt, Date.now(), model);
-    const entry = progress.get(key);
-    let ended = false;
-    const current = (): boolean => !ended && !!entry && progress.get(key) === entry;
-    return {
-      observer: {
-        onAttempt: id => {
-          if (!current()) return;
-          attempt = id;
-          progress.newAttempt(key, id, Date.now());
-        },
-        onStage: (id, stage, query) => {
-          if (current()) progress.stage(key, id, stage, Date.now(), query);
-        },
-        onPreview: (id, fields) => {
-          if (current()) progress.preview(key, id, fields ?? {});
-        }
-      },
-      end: () => {
-        if (!current()) return;
-        ended = true;
-        progress.end(key, attempt);
-      }
-    };
-  }
   /** Stage text, seconds and the preview line under a synthesis or merge status bar. */
   private renderTaskProgress(bar: HTMLElement, parent: HTMLElement, key: string): void {
     const progress = this.plugin.researchProgress?.get(key);
@@ -6477,9 +6435,9 @@ export class VisualAgentMapView extends ItemView {
     if (this.closed || !this.map || !this.stageEl) return;
     if (path.startsWith(TASK_PROGRESS_PREFIX)) {
       const kind =
-        path === this.taskProgressKey("integration")
+        path === this.noteRecord.taskProgressKey("integration")
           ? "integration"
-          : path === this.taskProgressKey("merge")
+          : path === this.noteRecord.taskProgressKey("merge")
             ? "merge"
             : null;
       if (!kind) return;
@@ -7231,22 +7189,6 @@ export class VisualAgentMapView extends ItemView {
   /** A card and everything below it. */
   private branchIds(id: string): string[] {
     return [id, ...(this.map ? descendants(this.map.nodes, id) : [])];
-  }
-  /** A done Notice with Undo while the write is still the newest history step (the merge pattern). */
-  private undoNotice(message: string, previous: Action | undefined): void {
-    const entry = this.history.undoEntry;
-    if (entry && entry !== previous)
-      backgroundResultNotice(
-        message,
-        {
-          label: t("ui.undo"),
-          open: () => {
-            if (this.history.undoEntry === entry && !this.closed) this.enqueue(() => this.travel(false));
-          }
-        },
-        MERGE_DONE_NOTICE_MS
-      );
-    else new Notice(message, MERGE_DONE_NOTICE_MS);
   }
   /** The run of key removals the showing Notice reports; a removal inside it replaces that Notice. */
   private removalRun: { notice: Notice; entries: Action[]; titles: string[]; until: number } | null = null;
@@ -12333,90 +12275,6 @@ export class VisualAgentMapView extends ItemView {
     this.render();
     return "written";
   }
-  /** What "the note is still as written" means for the background diagram step: every field a user or run can change. */
-  private chartSnapshot(note: Note): string {
-    return JSON.stringify([
-      note.title,
-      note.summary,
-      note.detail,
-      note.prompt,
-      note.rules,
-      note.visualReferences,
-      note.newFindings,
-      note.model,
-      note.reasoning,
-      note.researchMode,
-      note.visualMode,
-      note.status,
-      note.sourcePaths,
-      note.referencePaths,
-      note.thinkingOrigin
-    ]);
-  }
-  /**
-   * Starts the diagram step in the background for a note that was just written and returns at once. The diagrams are
-   * applied (as their own undoable entry) only when the note still equals what was written and no run is active on
-   * it; otherwise they are dropped and the note stays as written.
-   */
-  private queueCharts(job: {
-    path: string;
-    saved: Note;
-    context: TaskContext;
-    detail: string;
-    formatIssues?: AiResult["formatIssues"];
-    model: string;
-    language: ContentLanguage;
-    template?: DetailTemplate;
-    updateMode?: UpdateMode;
-    preserve?: (charted: string) => boolean;
-  }): void {
-    const path = job.path;
-    // AI lock: no diagrams are asked for a locked topic, and a result that lands after a lock is not written.
-    if (job.saved.aiLocked || job.saved.aiCard) return;
-    const snapshot = this.chartSnapshot(job.saved);
-    const map = this.map ?? undefined;
-    this.plugin.addChartsAfterWrite({
-      path,
-      context: job.context,
-      detail: job.detail,
-      countIssues: job.formatIssues,
-      model: job.model,
-      apply: async charted => {
-        if (this.plugin.topicRuns.isBusy(path)) return false;
-        const { note: latest, content: expectedContent } = await this.plugin.repo.readNoteSnapshot(path, map);
-        if (latest.aiLocked || latest.aiCard || this.chartSnapshot(latest) !== snapshot) return false;
-        // A Living Node note (a managed region kept after the flag was cleared, or its metadata) refuses this writer at
-        // commit; the write is guarded on these same bytes, so the refusal is a stale chart, not an error (living-node §5.4).
-        if (isLivingNodeNote(expectedContent, frontmatter(expectedContent))) return false;
-        // "Add new findings on top": the diagrams may only touch the new text. The whole Detail is not normalized (that
-        // would move the old text); the diagrammed text must still hold every old piece, or the diagrams are dropped.
-        const top = job.updateMode === "top";
-        if (top && !job.preserve?.(charted)) return false;
-        const outcome = await this.plugin.repo.updateNoteGuarded(
-          path,
-          {
-            detail: top
-              ? charted
-              : canonicalDetail(guardInlineHtmlLinks(charted), noteLanguageOf(job.language), job.template),
-            aiDetail: "follow-up"
-          },
-          { detailTemplate: job.template, expectedContent, rejectAiCard: true }
-        );
-        if (outcome !== "written") return false;
-        const after = await this.plugin.repo.readNote(path, map);
-        if (!this.closed) this.recordNoteWrite(path, latest, after, t("ui.add_charts_history"));
-        for (const view of this.plugin.views()) if (view !== this) view.history.clear();
-        return true;
-      }
-    });
-  }
-  /** The text an AI run last wrote to each note: what {@link markAligned} counts as seen, so a change the user made since still shows. */
-  private readonly runTexts = new Map<string, { summary: string; detail: string }>();
-  private recordNoteWrite(path: string, before: Note, after: Note, label: string, followsAligned = false): void {
-    this.runTexts.set(path, { summary: after.summary, detail: after.detail });
-    this.history.push(noteUndoStep({ repo: this.plugin.repo, path, before, after, label, followsAligned }));
-    this.updateHistoryButtons();
-  }
   /** Shows the card in the right pane: the user's request, or (`follow`) a selection the pane follows when it is shown. */
   private openDetails(node: MapNode, intent: "user" | "follow" = "user"): void {
     void this.plugin
@@ -13207,7 +13065,7 @@ export class VisualAgentMapView extends ItemView {
                   : t("ui.research_stopped_existing_content_was_preserved")
       });
       if (task.state === "running")
-        this.renderTaskProgress(state, this.contentEl, this.taskProgressKey("integration", task.mapPath));
+        this.renderTaskProgress(state, this.contentEl, this.noteRecord.taskProgressKey("integration", task.mapPath));
       if (task.state === "running")
         this.button(state, t("ui.stop_research"), () => this.plugin.topicRuns.stopSelection(this));
       if (task.state === "directions")
@@ -19819,10 +19677,6 @@ export class VisualAgentMapView extends ItemView {
     if (discarded) return { outcome: "discarded" };
     return { outcome: "failed", reason: "author_failed" };
   }
-  /** Byte-exact backup of a card's text before the pipeline rewrites it (never overwrites an earlier backup). */
-  async bookBackupNote(path: string, content: string): Promise<{ ok: true; path: string } | { ok: false }> {
-    return (await this.writebackHooks().backupNote?.(path, content)) ?? { ok: false };
-  }
   private readonly researchAllRuns = new ResearchAllRuns();
   /** What each batch was started with (by coordinator key), so "retry with another provider" can repeat it with another model. */
   private readonly batchRequests = new Map<string, ResearchRequestWithReferences & { userWords?: readonly string[] }>();
@@ -19990,8 +19844,8 @@ export class VisualAgentMapView extends ItemView {
           const node = nodeOf(id);
           if (!node) return false;
           try {
-            const raw = await this.writebackHooks().readRaw!(node.path);
-            return (await this.bookBackupNote(node.path, raw)).ok;
+            const raw = await this.noteRecord.writebackHooks().readRaw!(node.path);
+            return (await this.noteRecord.bookBackupNote(node.path, raw)).ok;
           } catch {
             return false;
           }
@@ -22154,7 +22008,7 @@ export class VisualAgentMapView extends ItemView {
         this.topicIntegration.integrateChildren(node, runOptions, chosen, drafted, fail, markAccepted),
       undoMark: () => this.history.undoEntry,
       written: previous =>
-        this.undoNotice(
+        this.noteRecord.undoNotice(
           t("ui.synthesis_written_0", this.notes.get(node.id)?.title ?? ""),
           previous as Action | undefined
         )
@@ -22350,7 +22204,7 @@ export class VisualAgentMapView extends ItemView {
       model: () => this.selectionModel(sources),
       readSources: (mode, language) => this.recombinationGroup(sources, refs, mode, language, listedRefs),
       startProgress: model => {
-        return this.startTaskProgress(this.taskProgressKey("integration"), model);
+        return this.noteRecord.startTaskProgress(this.noteRecord.taskProgressKey("integration"), model);
       },
       buildContext: async (group, task, runOptions, progress) => {
         const language = this.plugin.settings.language;
@@ -22434,7 +22288,7 @@ export class VisualAgentMapView extends ItemView {
         );
       },
       written: (previous, task) =>
-        this.undoNotice(t("ui.synthesis_new_topic_0", task.title), previous as Action | undefined)
+        this.noteRecord.undoNotice(t("ui.synthesis_new_topic_0", task.title), previous as Action | undefined)
     });
   }
   private discardSelectionSynthesis(): void {
@@ -22613,7 +22467,7 @@ export class VisualAgentMapView extends ItemView {
       try {
         // Best effort: a note that was written is never put at risk by the diagram step.
         const savedNote = await this.plugin.repo.readNote(integrated.path, this.map ?? undefined);
-        this.queueCharts({
+        this.noteRecord.queueCharts({
           path: integrated.path,
           saved: savedNote,
           context,
@@ -28060,10 +27914,10 @@ export class VisualAgentMapView extends ItemView {
       render: () => this.render(),
       hydrate: () => this.hydrate(),
       treeRunActive: () => this.runAvailability.treeRunActive(),
-      undoNotice: (message, previous) => this.undoNotice(message, previous),
-      recordNoteWrite: (...args) => this.recordNoteWrite(...args),
-      queueCharts: job => this.queueCharts(job),
-      writebackHooks: () => this.writebackHooks(),
+      undoNotice: (message, previous) => this.noteRecord.undoNotice(message, previous),
+      recordNoteWrite: (...args) => this.noteRecord.recordNoteWrite(...args),
+      queueCharts: job => this.noteRecord.queueCharts(job),
+      writebackHooks: () => this.noteRecord.writebackHooks(),
       planBlockPorts: signal => this.planBlockPorts(signal),
       startSynthesis: (...args) => this.startSynthesis(...args)
     }));
@@ -28081,6 +27935,23 @@ export class VisualAgentMapView extends ItemView {
       livingBatches: () => this.livingBatches
     }));
   }
+  private noteRecordState?: NoteWriteRecord;
+  /** What follows a note write of this map: the undo step, the notice, the diagrams and the progress line (note-write-record.ts). */
+  private get noteRecord(): NoteWriteRecord {
+    return (this.noteRecordState ??= new NoteWriteRecord({
+      app: () => this.app,
+      plugin: () => this.plugin,
+      session: () => this.session,
+      cards: () => this.cardContext,
+      closed: () => this.closed,
+      updateHistoryButtons: () => this.updateHistoryButtons(),
+      enqueue: work => this.enqueue(work),
+      travel: forward => this.travel(forward),
+      clearOtherViewHistories: () => {
+        for (const view of this.plugin.views()) if (view !== this) view.history.clear();
+      }
+    }));
+  }
   private treeAlignmentState?: TreeAlignment;
   /** Which cards changed since the cards above them were written, and the supports-lines a research run adds (tree-alignment.ts). */
   private get treeAlignment(): TreeAlignment {
@@ -28094,7 +27965,7 @@ export class VisualAgentMapView extends ItemView {
       mapChange: change => this.mapChange(change, false),
       writeHeld: node => this.cardRuns.holds(node, "write"),
       render: () => this.render(),
-      runText: path => this.runTexts.get(path),
+      runText: path => this.noteRecord.runTexts.get(path),
       subtreePlanNodes: () => this.subtreePlanNodes(),
       basisRelations: () => this.basisRelations(),
       planNodesOf: (map, notes) => this.cardContext.planNodesOf(map, notes),
@@ -28235,28 +28106,6 @@ export class VisualAgentMapView extends ItemView {
     });
   }
   /**
-   * What the "only the new content" write-back needs from the vault: the whole text of the note file and a byte-exact backup
-   * of it under `<style folder>/<Backups>/<Notes>/`. Each folder level is the first spelling that already exists. The
-   * folders are created only when a backup is made.
-   */
-  private writebackHooks(): WritebackHooks {
-    const vault = this.app.vault;
-    return {
-      readRaw: async path => {
-        const file = vault.getAbstractFileByPath(path);
-        if (!(file instanceof TFile)) throw new Error(path);
-        return vault.read(file);
-      },
-      backupNote: (path, content) =>
-        backupNoteFile(vault, {
-          styleFolder: this.noteStyles.folder(),
-          language: this.plugin.settings.language,
-          path,
-          content
-        })
-    };
-  }
-  /**
    * Starts a research on one topic through the plugin's run module. The module owns registration, progress, the stale
    * check and the write; this supplies what only the view knows: the map, the ancestors, the style notices, the redraw
    * and the undo step.
@@ -28278,7 +28127,7 @@ export class VisualAgentMapView extends ItemView {
     let shown: PlanNode[] = [];
     const startMapId = this.map?.id;
     return this.plugin.topicRuns.start(node.path, "research", {
-      ...this.writebackHooks(),
+      ...this.noteRecord.writebackHooks(),
       ...(steer ? { steer } : {}),
       ...(pipeline ? { pipeline } : {}),
       ...(staged ? { staged } : {}),
@@ -28304,25 +28153,24 @@ export class VisualAgentMapView extends ItemView {
         this.render();
       },
       onWritten: ({ before, after }) => {
-        this.recordNoteWrite(node.path, before, after, t("ui.research_task"), true);
+        this.noteRecord.recordNoteWrite(node.path, before, after, t("ui.research_task"), true);
         watch?.saved(after);
       },
       onProofWritten: ({ before, after }) => {
-        this.recordProofFix(node.path, before, after);
+        this.noteRecord.recordProofFix(node.path, before, after);
         watch?.changed(after);
       },
       onImageWritten: ({ before, after }) => {
-        this.recordNoteWrite(node.path, before, after, t("ui.research_image_undo"));
+        this.noteRecord.recordNoteWrite(node.path, before, after, t("ui.research_image_undo"));
         watch?.changed(after);
       },
       queueCharts: job =>
         watch
-          ? watch.holdCharts((saved, signal) => this.startHeldCharts({ ...job, saved, detail: saved.detail }, signal))
-          : this.queueCharts(job)
+          ? watch.holdCharts((saved, signal) =>
+              this.noteRecord.startHeldCharts({ ...job, saved, detail: saved.detail }, signal)
+            )
+          : this.noteRecord.queueCharts(job)
     });
-  }
-  private recordProofFix(path: string, before: Note, after: Note): void {
-    this.recordNoteWrite(path, before, after, t("ui.proof_fix"));
   }
   /** The proofread between the notes of a planned batch, over the run module; each fix is its own undo step. */
   private crossPorts(
@@ -28344,7 +28192,7 @@ export class VisualAgentMapView extends ItemView {
           map,
           origin: this,
           signal,
-          onWritten: ({ before, after }) => this.recordProofFix(path, before, after)
+          onWritten: ({ before, after }) => this.noteRecord.recordProofFix(path, before, after)
         });
       },
       show: ids =>
@@ -28354,12 +28202,6 @@ export class VisualAgentMapView extends ItemView {
         ),
       report
     };
-  }
-  /** Charts that waited for the rest of the batch: none are asked for a note that changed, was locked or has another run on it since. */
-  private async startHeldCharts(job: QueuedCharts, signal: AbortSignal): Promise<void> {
-    const latest = await this.plugin.repo.readNote(job.path, this.map ?? undefined);
-    if (signal.aborted || latest.aiLocked || this.plugin.topicRuns.isBusy(job.path)) return;
-    if (this.chartSnapshot(latest) === this.chartSnapshot(job.saved)) this.queueCharts(job);
   }
 }
 

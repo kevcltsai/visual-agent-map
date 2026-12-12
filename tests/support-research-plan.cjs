@@ -71,7 +71,8 @@ async function harness({ children = 2, extraTree = false, plan, ask, language = 
   repo.settings = host.settings;
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: class { constructor(message) { notices.push(message); } } } });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
-  Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, hydrate: async () => {}, ancestorContext: async () => '', queueCharts() {} });
+  Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, hydrate: async () => {}, ancestorContext: async () => '' });
+  view.noteRecord.queueCharts = () => {};
   view.notes = new Map(mapDoc.nodes.map(node => [node.id, { title: node.path.split('/').pop().replace(/\.md$/, ''), summary: '', status: 'idea', detail: '' }]));
   const state = () => host.expansionBatches.get(KEY);
   const finished = () => until(() => state()?.status && state().status !== 'running');

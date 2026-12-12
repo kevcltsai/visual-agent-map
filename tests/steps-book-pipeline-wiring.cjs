@@ -22,6 +22,7 @@ const MODULES = load('main.ts', { obsidian }, windowValues);
 const { VisualAgentMapView } = MODULES;
 const Plugin = MODULES.default;
 const proto = VisualAgentMapView.prototype;
+const records = load('experiences/visual-map/note-write-record.ts', { obsidian }, windowValues).NoteWriteRecord.prototype;
 const same = (actual, expected) => assert.equal(JSON.stringify(actual), JSON.stringify(expected));
 
 test('wiring: the plugin owns BookPipelineRuns with the public entries; dispose refuses further starts', async () => {
@@ -215,9 +216,9 @@ test('runBookAuthor: discarded comes from the onDiscarded callback, never from t
 test('bookBackupNote: wraps writebackHooks().backupNote; a missing hook is not ok', async () => {
   const seen = [];
   const view = { writebackHooks: () => ({ backupNote: async (p, c) => { seen.push([p, c]); return { ok: true, path: 'Backups/N1.md' }; } }) };
-  same(await proto.bookBackupNote.call(view, 'N1.md', 'text'), { ok: true, path: 'Backups/N1.md' });
+  same(await records.bookBackupNote.call(view, 'N1.md', 'text'), { ok: true, path: 'Backups/N1.md' });
   same(seen, [['N1.md', 'text']]);
-  same(await proto.bookBackupNote.call({ writebackHooks: () => ({}) }, 'N1.md', 'x'), { ok: false });
+  same(await records.bookBackupNote.call({ writebackHooks: () => ({}) }, 'N1.md', 'x'), { ok: false });
 });
 
 test('runBookAuthor: open source check appends the open-pages rule to the requirements (also a whole-requirements expansion) and every call asks with sourceCheck; summary keeps today\'s requirements', async () => {

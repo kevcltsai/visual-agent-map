@@ -1116,9 +1116,9 @@ test('H3: a Detail the real chart write re-formats is still the AI\'s; undo and 
   await aiDetail(h, h.root, `AI text.\n\n${line}`);
   const saved = await h.repo.readNote(h.root.path), jobs = [];
   h.host.addChartsAfterWrite = job => jobs.push(job);
-  delete h.view.queueCharts;
-  h.view.queueCharts({ path: h.root.path, saved, context: { title: 'Root' }, detail: saved.detail, model: 'gpt-6-luna', language: 'en' });
-  h.view.queueCharts = () => {};
+  delete h.view.noteRecord.queueCharts;
+  h.view.noteRecord.queueCharts({ path: h.root.path, saved, context: { title: 'Root' }, detail: saved.detail, model: 'gpt-6-luna', language: 'en' });
+  h.view.noteRecord.queueCharts = () => {};
   assert.equal(await jobs[0].apply(saved.detail.replace('AI text.', 'AI text.\n\n```mermaid\nflowchart LR\n  A --> B\n```')), true);
   const charted = await h.repo.readNote(h.root.path);
   assert.ok(charted.detail.includes('A --> B') && charted.detail.includes(guardInlineHtmlLinks(line)), charted.detail);

@@ -1363,8 +1363,8 @@ integrationTest('a one-level subtree sends no outline; the direct subtopics trav
 });
 integrationTest('fresh integration whose file cannot be read for the backup calls no AI and writes nothing (the guard holds on the new default)', async () => {
   const f = await subtreeFixture();
-  const hooks = f.view.writebackHooks.bind(f.view);
-  f.view.writebackHooks = () => ({ ...hooks(), readRaw: async () => { throw new Error('no file'); } });
+  const hooks = f.view.noteRecord.writebackHooks.bind(f.view.noteRecord);
+  f.view.noteRecord.writebackHooks = () => ({ ...hooks(), readRaw: async () => { throw new Error('no file'); } });
   const failures = [];
   await f.view.topicIntegration.integrateChildren(f.parent, { ...f.options(), subtreeIntegration: true }, 'Integrate', () => assert.fail('wrote'), m => failures.push(m));
   assert.equal(f.contexts.length, 0, 'no model call');
@@ -2889,7 +2889,7 @@ test('W2b: the synthesis and merge status bars show stage and seconds in hidden 
   view.plugin = { researchProgress: store, settings: { ...DEFAULT_SETTINGS, language: 'en' } };
   view.path = 'Map.md'; view.map = { nodes: [] }; view.notes = new Map(); view.closed = false; view.stageEl = {};
   let renders = 0; view.scheduleResearchRender = () => { renders++; };
-  const key = view.taskProgressKey('merge'); assert.equal(key, 'vam-task:merge:Map.md'); assert.ok(key.includes(':'), 'cannot collide with a Vault path');
+  const key = view.noteRecord.taskProgressKey('merge'); assert.equal(key, 'vam-task:merge:Map.md'); assert.ok(key.includes(':'), 'cannot collide with a Vault path');
   store.begin(key, 'x', Date.now()); view.onResearchProgress(key);
   assert.equal(renders, 1, 'a new entry redraws the bar once');
   const parent = new El('root'); const bar = parent.createDiv({ cls: 'vam-aim-statusbar', attr: { 'aria-live': 'polite' } });

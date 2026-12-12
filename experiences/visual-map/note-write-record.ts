@@ -1,0 +1,229 @@
+import { isLivingNodeNote } from "../../core/living-node-region";
+import { frontmatter } from "../../core/repository-frontmatter";
+import { MERGE_DONE_NOTICE_MS } from "./merge-flow";
+import { backgroundResultNotice } from "../../ui/background-run";
+import { noteLanguageOf, t, type ContentLanguage } from "../../i18n";
+import { Notice, TFile } from "obsidian";
+import { noteUndoStep } from "./note-undo";
+import { History, type MapDocument } from "../../map-model";
+import { type Note } from "../../repository";
+import { canonicalDetail } from "../../ai/result-utils";
+import { guardInlineHtmlLinks } from "../../ai/markdown-blocks";
+import type { DetailTemplate } from "../../ai/detail-templates";
+import type { UpdateMode } from "../../ai/note-style-recipe";
+import { backupNoteFile } from "./note-backup";
+import { type QueuedCharts, type WritebackHooks } from "./topic-run";
+import type { AiResult, TaskContext } from "../../ai/types";
+import type { ResearchObserver } from "../../ai/research-observer";
+import type { App } from "obsidian";
+import type VisualAgentMapPlugin from "../../main";
+import type { MapSession, Action } from "./session/map-session";
+import type { CardTaskContext } from "./card-task-context";
+
+export const TASK_PROGRESS_PREFIX = "vam-task:";
+
+/** What recording a note write needs from the map view. */
+export interface NoteWriteRecordHost {
+  app(): App;
+  plugin(): VisualAgentMapPlugin;
+  session(): MapSession;
+  cards(): CardTaskContext;
+  closed(): boolean;
+  updateHistoryButtons(): void;
+  enqueue(work: () => Promise<void>): void;
+  travel(redo: boolean): Promise<void>;
+  clearOtherViewHistories(): void;
+}
+
+/** What follows a note write of the open map: its undo step and notice, the diagrams added later and the progress line. */
+export class NoteWriteRecord {
+  /** The text an AI run last wrote to each note: what {@link markAligned} counts as seen, so a change the user made since still shows. */
+  readonly runTexts = new Map<string, { summary: string; detail: string }>();
+  constructor(private readonly host: NoteWriteRecordHost) {}
+  private get plugin(): VisualAgentMapPlugin {
+    return this.host.plugin();
+  }
+  private get map(): MapDocument | null {
+    return this.host.session().map;
+  }
+  private get path(): string {
+    return this.host.session().path;
+  }
+  private get history(): History<Action> {
+    return this.host.session().history;
+  }
+  private get closed(): boolean {
+    return this.host.closed();
+  }
+  /** The progress key of this map's multi-select synthesis or AI merge (a name no Vault path can have). */
+  taskProgressKey(kind: "integration" | "merge", mapPath = this.path): string {
+    return `${TASK_PROGRESS_PREFIX}${kind}:${mapPath}`;
+  }
+  /**
+   * Stage, seconds and the unsaved preview of one synthesis or merge request. `key` is the note path (child synthesis) or a
+   * task key. The entry belongs to the caller: `end()` runs when the answer arrives (before anything is written), and again
+   * in the caller's finally. A key that already has an entry (a chart step of that note) is left alone.
+   */
+  startTaskProgress(key: string, model: string): { observer?: ResearchObserver; end: () => void } {
+    const progress = this.plugin.researchProgress;
+    if (!progress || progress.get(key)) return { end: () => {} };
+    let attempt = "starting";
+    progress.begin(key, attempt, Date.now(), model);
+    const entry = progress.get(key);
+    let ended = false;
+    const current = (): boolean => !ended && !!entry && progress.get(key) === entry;
+    return {
+      observer: {
+        onAttempt: id => {
+          if (!current()) return;
+          attempt = id;
+          progress.newAttempt(key, id, Date.now());
+        },
+        onStage: (id, stage, query) => {
+          if (current()) progress.stage(key, id, stage, Date.now(), query);
+        },
+        onPreview: (id, fields) => {
+          if (current()) progress.preview(key, id, fields ?? {});
+        }
+      },
+      end: () => {
+        if (!current()) return;
+        ended = true;
+        progress.end(key, attempt);
+      }
+    };
+  }
+  /** A done Notice with Undo while the write is still the newest history step (the merge pattern). */
+  undoNotice(message: string, previous: Action | undefined): void {
+    const entry = this.history.undoEntry;
+    if (entry && entry !== previous)
+      backgroundResultNotice(
+        message,
+        {
+          label: t("ui.undo"),
+          open: () => {
+            if (this.history.undoEntry === entry && !this.closed) this.host.enqueue(() => this.host.travel(false));
+          }
+        },
+        MERGE_DONE_NOTICE_MS
+      );
+    else new Notice(message, MERGE_DONE_NOTICE_MS);
+  }
+  /** What "the note is still as written" means for the background diagram step: every field a user or run can change. */
+  private chartSnapshot(note: Note): string {
+    return JSON.stringify([
+      note.title,
+      note.summary,
+      note.detail,
+      note.prompt,
+      note.rules,
+      note.visualReferences,
+      note.newFindings,
+      note.model,
+      note.reasoning,
+      note.researchMode,
+      note.visualMode,
+      note.status,
+      note.sourcePaths,
+      note.referencePaths,
+      note.thinkingOrigin
+    ]);
+  }
+  /**
+   * Starts the diagram step in the background for a note that was just written and returns at once. The diagrams are
+   * applied (as their own undoable entry) only when the note still equals what was written and no run is active on
+   * it; otherwise they are dropped and the note stays as written.
+   */
+  queueCharts(job: {
+    path: string;
+    saved: Note;
+    context: TaskContext;
+    detail: string;
+    formatIssues?: AiResult["formatIssues"];
+    model: string;
+    language: ContentLanguage;
+    template?: DetailTemplate;
+    updateMode?: UpdateMode;
+    preserve?: (charted: string) => boolean;
+  }): void {
+    const path = job.path;
+    // AI lock: no diagrams are asked for a locked topic, and a result that lands after a lock is not written.
+    if (job.saved.aiLocked || job.saved.aiCard) return;
+    const snapshot = this.chartSnapshot(job.saved);
+    const map = this.map ?? undefined;
+    this.plugin.addChartsAfterWrite({
+      path,
+      context: job.context,
+      detail: job.detail,
+      countIssues: job.formatIssues,
+      model: job.model,
+      apply: async charted => {
+        if (this.plugin.topicRuns.isBusy(path)) return false;
+        const { note: latest, content: expectedContent } = await this.plugin.repo.readNoteSnapshot(path, map);
+        if (latest.aiLocked || latest.aiCard || this.chartSnapshot(latest) !== snapshot) return false;
+        // A Living Node note (a managed region kept after the flag was cleared, or its metadata) refuses this writer at
+        // commit; the write is guarded on these same bytes, so the refusal is a stale chart, not an error (living-node §5.4).
+        if (isLivingNodeNote(expectedContent, frontmatter(expectedContent))) return false;
+        // "Add new findings on top": the diagrams may only touch the new text. The whole Detail is not normalized (that
+        // would move the old text); the diagrammed text must still hold every old piece, or the diagrams are dropped.
+        const top = job.updateMode === "top";
+        if (top && !job.preserve?.(charted)) return false;
+        const outcome = await this.plugin.repo.updateNoteGuarded(
+          path,
+          {
+            detail: top
+              ? charted
+              : canonicalDetail(guardInlineHtmlLinks(charted), noteLanguageOf(job.language), job.template),
+            aiDetail: "follow-up"
+          },
+          { detailTemplate: job.template, expectedContent, rejectAiCard: true }
+        );
+        if (outcome !== "written") return false;
+        const after = await this.plugin.repo.readNote(path, map);
+        if (!this.closed) this.recordNoteWrite(path, latest, after, t("ui.add_charts_history"));
+        this.host.clearOtherViewHistories();
+        return true;
+      }
+    });
+  }
+  recordNoteWrite(path: string, before: Note, after: Note, label: string, followsAligned = false): void {
+    this.runTexts.set(path, { summary: after.summary, detail: after.detail });
+    this.history.push(noteUndoStep({ repo: this.plugin.repo, path, before, after, label, followsAligned }));
+    this.host.updateHistoryButtons();
+  }
+  /** Byte-exact backup of a card's text before the pipeline rewrites it (never overwrites an earlier backup). */
+  async bookBackupNote(path: string, content: string): Promise<{ ok: true; path: string } | { ok: false }> {
+    return (await this.writebackHooks().backupNote?.(path, content)) ?? { ok: false };
+  }
+  /**
+   * What the "only the new content" write-back needs from the vault: the whole text of the note file and a byte-exact backup
+   * of it under `<style folder>/<Backups>/<Notes>/`. Each folder level is the first spelling that already exists. The
+   * folders are created only when a backup is made.
+   */
+  writebackHooks(): WritebackHooks {
+    const vault = this.host.app().vault;
+    return {
+      readRaw: async path => {
+        const file = vault.getAbstractFileByPath(path);
+        if (!(file instanceof TFile)) throw new Error(path);
+        return vault.read(file);
+      },
+      backupNote: (path, content) =>
+        backupNoteFile(vault, {
+          styleFolder: this.host.cards().noteStyles.folder(),
+          language: this.plugin.settings.language,
+          path,
+          content
+        })
+    };
+  }
+  recordProofFix(path: string, before: Note, after: Note): void {
+    this.recordNoteWrite(path, before, after, t("ui.proof_fix"));
+  }
+  /** Charts that waited for the rest of the batch: none are asked for a note that changed, was locked or has another run on it since. */
+  async startHeldCharts(job: QueuedCharts, signal: AbortSignal): Promise<void> {
+    const latest = await this.plugin.repo.readNote(job.path, this.map ?? undefined);
+    if (signal.aborted || latest.aiLocked || this.plugin.topicRuns.isBusy(job.path)) return;
+    if (this.chartSnapshot(latest) === this.chartSnapshot(job.saved)) this.queueCharts(job);
+  }
+}

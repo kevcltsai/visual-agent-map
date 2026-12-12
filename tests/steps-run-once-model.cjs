@@ -41,7 +41,8 @@ async function harness(topics, plugin = {}) {
   repo.settings = host.settings;
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: class {} } });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
-  Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, hydrate: async () => {}, ancestorContext: async () => '', queueCharts() {} });
+  Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, hydrate: async () => {}, ancestorContext: async () => '' });
+  view.noteRecord.queueCharts = () => {};
   const raw = node => contents.get(node.path);
   return { repo, view, host, nodes, calls, confirms, progress, raw };
 }

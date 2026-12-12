@@ -93,17 +93,29 @@ test('map card-note rewrites go through the repository vault, so the write-recov
 const FILE_LINE_LIMIT = 1500;
 const OVERSIZED = new Map([
   ['experiences/visual-map/view.ts', 33128],
+  // ---
   ['experiences/visual-map/book-pipeline-run.ts', 6771],
+  // ---
   ['experiences/visual-map/map-chat.ts', 5792],
+  // ---
   ['main.ts', 3571],
+  // ---
   ['repository.ts', 3531],
+  // ---
   ['experiences/visual-map/topic-run.ts', 3295],
+  // ---
   ['experiences/sharing/viewer/main.ts', 2490],
+  // ---
   ['ai/note-style-store.ts', 1885],
+  // ---
   ['experiences/visual-map/argument-run.ts', 1864],
+  // ---
   ['experiences/visual-map/book-pipeline-ui.ts', 1692],
+  // ---
   ['core/book-pipeline/note-sections.ts', 1563],
+  // ---
   ['core/book-pipeline/machine.ts', 1546],
+  // ---
   ['experiences/sharing/ebook/main.ts', 1516]
 ]);
 const sizedSources = () => repoFiles(root, { skipDirectories: ['node_modules', '.git'] }).filter(file => file.endsWith('.ts') && !file.endsWith('.d.ts') && !/\.generated\./.test(file) && !/^(tests|i18n)\//.test(file));

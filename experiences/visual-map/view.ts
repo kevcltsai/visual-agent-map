@@ -117,6 +117,7 @@ import { ChatRecords } from "./chat-records";
 import { StructureReviewControl } from "./structure-review-control";
 import { MERGE_DONE_NOTICE_MS, MergeFlow } from "./merge-flow";
 import { CardTaskContext } from "./card-task-context";
+import { TreeAlignment } from "./tree-alignment";
 import { collapsedAncestors } from "./map-search";
 import {
   classifyPresentationKey,
@@ -280,7 +281,7 @@ import {
   type ResearchAllPorts,
   type ResearchAllResult
 } from "./research-all";
-import { basisIds, supportOf, withRootFallback, type BasisLink } from "./question-plan";
+import { supportOf } from "./question-plan";
 import { knowledgeBrief } from "../../core/steps/task/fragments";
 import { MapSourcesControl, type MapSourcesControlPorts } from "./map-sources-control";
 import { type ExternalScope } from "./external-sources";
@@ -498,17 +499,6 @@ import {
   type IntegrationDepth,
   type PlanNode
 } from "./subtree-plan";
-import {
-  affectedCards,
-  alignmentOf,
-  baselineOf,
-  changedCards,
-  fullAlignment,
-  joinBaseline,
-  savedBaseline,
-  topCards,
-  treeCardsOf
-} from "./tree-changes";
 import {
   errorNotice,
   actionNotice,
@@ -733,7 +723,6 @@ import type { ResearchObserver, ResearchSteer } from "../../ai/research-observer
 import { TopicChatSteers } from "./topic-chat-steer";
 import { TopicChatRun, type TopicChatEntry, type TopicChatRunPorts } from "./topic-chat-run";
 import type { ResearchProgress } from "./research-progress";
-import { supportLinesFor } from "./support-lines";
 import {
   KnowledgeChecks,
   ResearchFlow,
@@ -1498,11 +1487,6 @@ export class VisualAgentMapView extends ItemView {
   }
   /** "Apply this whole conversation automatically" is on: the next chain the user starts (or resumes) is an auto-apply chain. */
   private chatAutoApply = false;
-  /** What an old map's cards (no `aligned-to` stored) looked like when the map was first opened on this device; no note is written. Taken once per map open. */
-  private alignBaseline: { key: string; of: Map<string, string[]> } | null = null;
-  private treeChangeCache: { key: string; value: { changed: Set<string>; affected: Set<string> } } | null = null;
-  private readonly noteSerials = new WeakMap<Note, number>();
-  private noteSerialNext = 0;
   /** Cards this conversation researched (a `research_standard` that really started) and how each came out; reset with the conversation. */
   private chatResearched = new Map<string, { title: string; status: "succeeded" | "failed" | "stopped" }>();
   /**
@@ -4449,7 +4433,7 @@ export class VisualAgentMapView extends ItemView {
       if (note) loaded.set(node.id, note);
     });
     this.session.useNotes(loaded);
-    this.takeAlignBaseline(map);
+    this.treeAlignment.takeAlignBaseline(map);
     this.mapSourcesControl?.loadForMap(sources);
     this.livingValidity.clear();
     this.livingGraph = undefined;
@@ -20077,7 +20061,7 @@ export class VisualAgentMapView extends ItemView {
     return `tree-proof:${this.path}`;
   }
   private treeProofLabel(): string {
-    const count = this.treeChanges().changed.size;
+    const count = this.treeAlignment.treeChanges().changed.size;
     return count ? t("ui.tree_proof_all_0", count) : t("ui.tree_proof_all");
   }
   /** The arrow beside 全部研究: a menu with 全部校對 (it can be pressed with nothing changed). */
@@ -20169,7 +20153,7 @@ export class VisualAgentMapView extends ItemView {
       for (let steps = map.nodes.length; parents.get(at) && steps > 0; steps--) at = parents.get(at)!;
       return at;
     };
-    const cards: ProofCard[] = this.treeCardList().map(card => ({
+    const cards: ProofCard[] = this.treeAlignment.treeCardList().map(card => ({
       ...card,
       title: titleOf(card.id),
       path: nodeOf(card.id)?.path,
@@ -20259,7 +20243,7 @@ export class VisualAgentMapView extends ItemView {
           if (own && (own.aiLocked || isAiCard(own))) return "skipped";
           const before = await repo.readNote(node.path, map);
           // The view's own write (it skips a card another run holds); the run is told when the value did not go in.
-          const outcome = await this.writeAlignedTo(id, alignedTo);
+          const outcome = await this.treeAlignment.writeAlignedTo(id, alignedTo);
           if (outcome === "skipped") throw new Error("aligned-to was not written");
           if (outcome === "written")
             record(id, node.path, before, { ...before, alignedTo: alignedTo.length ? [...alignedTo] : undefined });
@@ -20903,9 +20887,9 @@ export class VisualAgentMapView extends ItemView {
       if (live()) {
         await this.hydrate();
         // The run is over (it marks nothing while it runs): the cards it wrote have now seen what is below them.
-        if (writtenIds.size) await this.markAligned([...writtenIds]);
+        if (writtenIds.size) await this.treeAlignment.markAligned([...writtenIds]);
         this.render();
-      } else if (writtenIds.size) await this.markAligned([...writtenIds], { path: mapPath, id: mapId });
+      } else if (writtenIds.size) await this.treeAlignment.markAligned([...writtenIds], { path: mapPath, id: mapId });
     };
     try {
       const plan = planResearchAll(
@@ -21451,7 +21435,7 @@ export class VisualAgentMapView extends ItemView {
             () => {
               const state = this.plugin.expansionBatches.get(key);
               if (state && state.status !== "running" && !reported)
-                this.queueSupportLines(session, batchMap, batchPaths);
+                this.treeAlignment.queueSupportLines(session, batchMap, batchPaths);
               if (state && state.status !== "running") endSession();
               if (state && state.status !== "running" && !reported) {
                 reported = true;
@@ -21494,7 +21478,7 @@ export class VisualAgentMapView extends ItemView {
                 // 全部研究 (it passes a batch key) marks its own cards when it ends.
                 const shown = !this.closed && this.map?.id === batchMap.id;
                 if (!batchKey && !(shown && this.treeRunActive()))
-                  void this.markAligned(
+                  void this.treeAlignment.markAligned(
                     [...topics.values()].filter(topic => topic.status === "succeeded").map(topic => topic.id),
                     batchMap
                   );
@@ -21521,51 +21505,6 @@ export class VisualAgentMapView extends ItemView {
     } catch (error) {
       errorNotice(error);
     }
-  }
-  /** The support lines still being added after a planned batch. */
-  private supportLinesPending = new Set<Promise<void>>();
-  /**
-   * After a planned batch: a `supports` line (A -> B, "uses the figure X") for every figure B needed from A that B's saved note really
-   * holds (see support-lines.ts). One map change, so one undo step for the batch. No AI call; a tree without a plan adds none.
-   * The session is read now, before it ends; the notes are read after.
-   */
-  private queueSupportLines(
-    session: ResearchPlanSession | undefined,
-    batchMap: { path: string; id: string },
-    paths: ReadonlyMap<string, string>
-  ): void {
-    const uses = session?.neededFigures() ?? [];
-    if (!uses.length) return;
-    const work = (async () => {
-      const texts = new Map<string, string | undefined>();
-      for (const id of new Set(uses.map(use => use.to))) {
-        const path = paths.get(id);
-        const note = path
-          ? await this.plugin.repo.readNote(path, this.map ?? undefined).catch(() => undefined)
-          : undefined;
-        texts.set(id, note && [note.summary, note.detailLead ?? "", note.detail].join("\n"));
-      }
-      // Another map is on the screen now: nothing is added to it.
-      if (this.closed || !this.map || this.path !== batchMap.path || this.map.id !== batchMap.id) return;
-      const present = new Set(this.map.nodes.map(node => node.id));
-      const parents = new Map(this.map.nodes.map(node => [node.id, node.parentId ?? null]));
-      const lines = supportLinesFor({
-        uses: uses.filter(use => present.has(use.from) && present.has(use.to)),
-        savedText: id => texts.get(id),
-        parentOf: id => parents.get(id) ?? null,
-        relations: this.map.topicRelations ?? [],
-        describe: name => t("ui.support_uses_figure_0", name)
-      });
-      if (!lines.length) return;
-      await this.mapChange(map => {
-        const list = [...(map.topicRelations ?? [])];
-        for (const line of lines) if (relationAllowed(list, line)) list.push(line);
-        setTopicRelations(map, list);
-      }, false);
-    })().catch(error => console.error("Visual Agent Map support lines", error));
-    // markAligned waits for the lines: a card's basis includes the cards the lines point from.
-    this.supportLinesPending.add(work);
-    void work.finally(() => this.supportLinesPending.delete(work));
   }
   /** Counts that cannot be misread: succeeded of total, failures, optional current topic and stopped marker. */
   private batchProgressLabel(counts: string, batch: ExpansionBatchState, current?: string): string {
@@ -22068,67 +22007,6 @@ export class VisualAgentMapView extends ItemView {
     }
     return undefined;
   }
-  /** The map's nodes as the subtree plan reads them (title and summary from the note; a note not loaded counts as not researched). */
-  /**
-   * Once per map open: the `aligned-to` an old map's cards would store now. No note is written; it is kept on this device, so an edit
-   * is still known after the map is closed and opened again.
-   */
-  private takeAlignBaseline(map: MapDocument | null): void {
-    const key = `${this.path}|${map?.id}`;
-    if (!map || this.alignBaseline?.key === key) return;
-    this.alignBaseline = { key, of: new Map() };
-    const cards = this.treeCardList();
-    const storage = this.app as {
-      loadLocalStorage?(key: string): unknown;
-      saveLocalStorage?(key: string, data: unknown): void;
-    };
-    const slot = `vam-align-baseline:${map.id}`;
-    const fresh = baselineOf(cards);
-    // An AI card takes no `aligned-to`, so a mark that comes from its list could never go away.
-    for (const id of [...fresh.keys()]) if (isAiCard(this.notes.get(id))) fresh.delete(id);
-    this.alignBaseline.of = fresh;
-    try {
-      const saved = savedBaseline(storage.loadLocalStorage?.(slot));
-      const of = joinBaseline(saved, fresh);
-      this.alignBaseline.of = of;
-      const next = cards.flatMap(card => {
-        // A note that could not be read now: what was saved stays as it is, and nothing is saved that was taken without it.
-        const partly = [card.id, ...card.basisIds].some(id => !this.notes.has(id));
-        const list = (partly ? saved : of).get(card.id);
-        return list ? [[card.id, list] as const] : [];
-      });
-      if (JSON.stringify(next) !== JSON.stringify([...saved]))
-        storage.saveLocalStorage?.(slot, next.length ? Object.fromEntries(next) : null);
-    } catch {
-      // Not kept on this device: the marks last until the map is closed.
-    }
-  }
-  private treeCardList(): ReturnType<typeof treeCardsOf> {
-    return treeCardsOf(this.subtreePlanNodes(), this.basisRelations(), this.notes, this.alignBaseline?.of);
-  }
-  /** The cards that changed and the cards affected (never both), from the stored `aligned-to`; the true sets, whether or not a run is going. */
-  treeChanges(): { changed: Set<string>; affected: Set<string> } {
-    const relations = this.basisRelations();
-    const serial = (note: Note | undefined): number => {
-      if (!note) return -1;
-      let n = this.noteSerials.get(note);
-      if (n === undefined) this.noteSerials.set(note, (n = this.noteSerialNext++));
-      return n;
-    };
-    const key = [
-      this.alignBaseline?.key ?? "",
-      JSON.stringify(relations),
-      ...(this.map?.nodes ?? []).map(node => `${node.id}|${node.parentId ?? ""}|${serial(this.notes.get(node.id))}`)
-    ].join("\n");
-    if (this.treeChangeCache?.key === key) return this.treeChangeCache.value;
-    const cards = this.treeCardList();
-    const changed = changedCards(cards);
-    const affected = affectedCards(cards);
-    for (const id of changed) affected.delete(id);
-    const value = { changed, affected };
-    this.treeChangeCache = { key, value };
-    return value;
-  }
   /** A whole-map or batch research is going: no mark shows while it writes (see {@link treeChanges} for the true sets). */
   private treeRunActive(): boolean {
     const batches = this.plugin.expansionBatches;
@@ -22139,94 +22017,7 @@ export class VisualAgentMapView extends ItemView {
   }
   /** What the map shows: the true sets, empty while 全部研究 or a batch runs. */
   shownChanges(): { changed: Set<string>; affected: Set<string> } {
-    return this.treeRunActive() ? { changed: new Set(), affected: new Set() } : this.treeChanges();
-  }
-  /**
-   * Stores `aligned-to` on one card: only that key (the body and `updated` stay, no undo step), and never on an AI card, a
-   * locked card or a card a run holds. Does not render.
-   */
-  async writeAlignedTo(id: string, alignedTo: readonly string[]): Promise<"written" | "same" | "skipped"> {
-    const map = this.map;
-    const node = map?.nodes.find(item => item.id === id);
-    const note = this.notes.get(id);
-    if (!map || !node || !note || isAiCard(note) || note.aiLocked || this.cardRuns.holds(node, "write"))
-      return "skipped";
-    const outcome = await this.plugin.repo.writeAlignedTo(node.path, alignedTo, {
-      authorize: () => !this.closed && this.map === map && !this.cardRuns.holds(node, "write")
-    });
-    const current = this.notes.get(id);
-    if (outcome === "written" && current && this.map === map)
-      this.notes.set(id, { ...current, alignedTo: alignedTo.length ? [...alignedTo] : undefined });
-    return outcome;
-  }
-  /**
-   * These cards were just integrated or researched on the cards below them: they have now seen what those are. Reads the basis
-   * cards from the notes, skips a card with no basis, and renders once at the end. Never throws (it runs inside a batch's callback).
-   * `at`: the map the cards are of, when the view may show another one or be closed by now.
-   */
-  async markAligned(ids: readonly string[], at?: { path: string; id: string }): Promise<void> {
-    await Promise.all([...this.supportLinesPending]);
-    if (at && (this.closed || this.map?.id !== at.id)) return this.markAlignedAway(ids, at);
-    const map = this.map;
-    if (!map || this.closed) return;
-    try {
-      let wrote = false;
-      for (const id of new Set(ids)) {
-        const own = map.nodes.find(item => item.id === id);
-        if (!own) continue;
-        const basis = basisIds(this.subtreePlanNodes(), this.basisRelations(), id);
-        if (!basis.length) continue;
-        const seen: Array<{ id: string; summary: string; detail: string }> = [];
-        for (const basisId of basis) {
-          const node = map.nodes.find(item => item.id === basisId);
-          const note = node ? await this.plugin.repo.readNote(node.path, map) : undefined;
-          if (note && note.status !== "idea" && note.status !== "error")
-            seen.push({ id: basisId, ...this.textOfRun(ids, basisId, node!.path, note) });
-        }
-        const aligned = alignmentOf(seen);
-        if (seen.length && topCards(this.treeCardList()).has(id)) {
-          const note = await this.plugin.repo.readNote(own.path, map);
-          aligned.push(...alignmentOf([{ id, ...this.textOfRun(ids, id, own.path, note) }]));
-        }
-        if ((await this.writeAlignedTo(id, aligned)) === "written") wrote = true;
-      }
-      if (wrote && !this.closed && this.map === map) this.render();
-    } catch {
-      // A mark that could not be stored shows as it was; it never touches the run that asked.
-    }
-  }
-  /** What the run wrote of a card it wrote (`ids`); any other card as it is. */
-  private textOfRun(ids: readonly string[], id: string, path: string, note: Note): { summary: string; detail: string } {
-    const { summary, detail } = (ids.includes(id) && this.runTexts.get(path)) || note;
-    return { summary, detail };
-  }
-  /** {@link markAligned} for a map this view no longer shows: from the files and what the run wrote. */
-  private async markAlignedAway(ids: readonly string[], at: { path: string; id: string }): Promise<void> {
-    const repo = this.plugin.repo;
-    try {
-      const map = await repo.readMap(at.path);
-      if (map.id !== at.id) return;
-      const notes = new Map<string, Note>();
-      for (const node of map.nodes) {
-        const note = await repo.readNote(node.path, map).catch(() => undefined);
-        if (note) notes.set(node.id, { ...note, ...this.textOfRun(ids, node.id, node.path, note) });
-      }
-      const nodes = this.planNodesOf(map, notes);
-      let relations: BasisLink[] = [...(map.topicRelations ?? [])];
-      for (const node of map.nodes)
-        if (this.isFinalQuestionOf(map, notes, node.id)) relations = withRootFallback(nodes, relations, node.id);
-      const cards = treeCardsOf(nodes, relations, notes);
-      for (const id of new Set(ids)) {
-        const node = map.nodes.find(item => item.id === id);
-        const note = notes.get(id);
-        const aligned = fullAlignment(cards, id);
-        const readable = cards.find(card => card.id === id)?.basisIds.every(basis => notes.has(basis));
-        if (node && note && readable && aligned.length && !isAiCard(note))
-          await repo.writeAlignedTo(node.path, aligned, { authorize: () => !this.cardRuns.holds(node, "write") });
-      }
-    } catch {
-      // As in markAligned: the cards show as they were.
-    }
+    return this.treeRunActive() ? { changed: new Set(), affected: new Set() } : this.treeAlignment.treeChanges();
   }
   /**
    * Integrates a card from its subtree through the synthesis task, as research all and a planned batch do. `written` only when a
@@ -22509,7 +22300,7 @@ export class VisualAgentMapView extends ItemView {
       onSettled: async () => {
         await this.hydrate();
         // The run has freed the card now: it has seen its basis (a batch or 全部研究 marks its own cards when it ends).
-        if (wrote && !this.treeRunActive()) await this.markAligned([node.id]);
+        if (wrote && !this.treeRunActive()) await this.treeAlignment.markAligned([node.id]);
         this.render();
       }
     });
@@ -28986,6 +28777,26 @@ export class VisualAgentMapView extends ItemView {
     if (style.aiSections) return detail => detail;
     return detail => canonicalDetail(detail, noteLanguageOf(language), style.template);
   }
+  private treeAlignmentState?: TreeAlignment;
+  /** Which cards changed since the cards above them were written, and the supports-lines a research run adds (tree-alignment.ts). */
+  private get treeAlignment(): TreeAlignment {
+    return (this.treeAlignmentState ??= new TreeAlignment({
+      app: () => this.app,
+      plugin: () => this.plugin,
+      map: () => this.map,
+      notes: () => this.notes,
+      path: () => this.path,
+      closed: () => this.closed,
+      mapChange: change => this.mapChange(change, false),
+      writeHeld: node => this.cardRuns.holds(node, "write"),
+      render: () => this.render(),
+      runText: path => this.runTexts.get(path),
+      subtreePlanNodes: () => this.subtreePlanNodes(),
+      basisRelations: () => this.basisRelations(),
+      planNodesOf: (map, notes) => this.cardContext.planNodesOf(map, notes),
+      isFinalQuestionOf: (map, notes, id) => this.cardContext.isFinalQuestionOf(map, notes, id)
+    }));
+  }
   private cardContextState?: CardTaskContext;
   /** What a card's AI task reads about it: its ancestors, style, language, sources and premises (card-task-context.ts). */
   private get cardContext(): CardTaskContext {
@@ -29079,14 +28890,8 @@ export class VisualAgentMapView extends ItemView {
   private basisRelations(...args: Parameters<CardTaskContext["basisRelations"]>) {
     return this.cardContext.basisRelations(...args);
   }
-  private planNodesOf(...args: Parameters<CardTaskContext["planNodesOf"]>) {
-    return this.cardContext.planNodesOf(...args);
-  }
   private isFinalQuestionId(...args: Parameters<CardTaskContext["isFinalQuestionId"]>) {
     return this.cardContext.isFinalQuestionId(...args);
-  }
-  private isFinalQuestionOf(...args: Parameters<CardTaskContext["isFinalQuestionOf"]>) {
-    return this.cardContext.isFinalQuestionOf(...args);
   }
   private relationsEnabled(...args: Parameters<CardTaskContext["relationsEnabled"]>) {
     return this.cardContext.relationsEnabled(...args);

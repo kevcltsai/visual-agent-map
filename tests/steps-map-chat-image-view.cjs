@@ -141,7 +141,7 @@ test('A5 undo: the whole reply is one step labelled "AI chat reply"; undo remove
   await h.apply([addAnchor('p1', 0.2, 0.3, 'A'), addAnchor('p2', 0.4, 0.4, 'B'), { kind: 'add_child', parentId: h.ids.root, title: 'Marbling', ref: 'n1' }, link('anchor:p1', 'new:n1'), link('anchor:p2', h.ids.a)]);
   const after = plain(await h.saved());
   assert.equal(h.view.history.undoEntry.label, 'AI chat reply');
-  assert.equal(h.view.isNewestUndoStep(h.view.chatReplyEntry()), true, 'the reply step is the newest undo step');
+  assert.equal(h.view.chatUndo.isNewestUndoStep(h.view.chatUndo.chatReplyEntry()), true, 'the reply step is the newest undo step');
   // Reopen: what is on disk parses back with the anchors and relations (parseMap and sanitize keep them).
   const reopened = await h.repo.readMap(MAP);
   assert.equal(reopened.canvasItems.find(i => i.id === 'img1').anchors.length, 3);

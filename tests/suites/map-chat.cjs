@@ -1284,7 +1284,7 @@ integrationTest('map chat: a card the user clicks after the AI picked cards does
   const started = [];
   h.view.startMultiResearch = async request => { started.push({ request, selected: [...h.view.selection.state.multiSelected] }); };
   const [a, b, c] = Object.values(h.ids);
-  h.view.chatSelect([a, b]);
+  h.view.chatHighlight.chatSelect([a, b]);
   h.view.selection.click(c);
   assert.equal(h.view.selection.state.multiSelectMode, false);
   const lines = await apply(h, [{ kind: 'run_map_action', action: 'research_standard', nodeIds: [], title: '', goal: '', direction: '' }]);
@@ -1297,7 +1297,7 @@ integrationTest('map chat: in a manual selection mode an action that names no ca
   const started = [];
   h.view.startMultiResearch = async request => { started.push({ request, selected: [...h.view.selection.state.multiSelected] }); };
   const [a, b, c] = Object.values(h.ids);
-  h.view.chatSelect([a]);
+  h.view.chatHighlight.chatSelect([a]);
   h.view.selection.selectSubtopics([b, c]);
   const lines = await apply(h, [{ kind: 'run_map_action', action: 'research_standard', nodeIds: [], title: '', goal: '', direction: '' }]);
   eq(lines.map(l => l.status), ['done']); await tick();
@@ -3353,7 +3353,7 @@ integrationTest('P2.4: after a reply adds five cards the corner says so (role=st
   find(hint(five)[0], i => hasClass(i, 'vam-chat-added-locate')).click();
   eq(five.focused, [root.id], 'Locate goes to the first new card'); eq(five.fits, []); assert.equal(hint(five).length, 0, 'and the hint is gone');
   const late = await withCorner(); await apply(late, tree(5)); late.clock.advance(8000); assert.equal(hint(late).length, 0, 'it goes away by itself');
-  const moved = await withCorner(); await apply(moved, tree(5)); moved.view.clearChatHighlight(); assert.equal(hint(moved).length, 0, 'leaving the map clears it');
+  const moved = await withCorner(); await apply(moved, tree(5)); moved.view.chatHighlight.clearChatHighlight(); assert.equal(hint(moved).length, 0, 'leaving the map clears it');
 });
 integrationTest('P2.4a: each result line names the one card it is about (the card an add_child made, a new: ref, a single nodeIds), none for many cards', async () => {
   const h = await harness(); await h.view.hydrate();
@@ -4939,7 +4939,7 @@ integrationTest('D-2026-12-02: the real startMultiResearch override path runs th
   const runs = [];
   h.view.researchChild = async (child, _signal, accepted, choices, charts, done) => { runs.push({ id: child.id, mode: choices.researchMode, depth: choices.researchDepth, visual: choices.visualMode, mapAiMode: choices.mapAiMode, charts }); accepted(); done?.({ retrievals: 2 }); };
   for (const [mode, expected] of [['quick', { mode: 'research', depth: 'normal', visual: 'on', mapAiMode: 'standard', charts: true }], ['standard', { mode: 'research', depth: 'normal', visual: 'on', mapAiMode: 'standard', charts: true }]]) {
-    runs.length = 0; h.view.chatSelect([h.ids.a]);
+    runs.length = 0; h.view.chatHighlight.chatSelect([h.ids.a]);
     const request = chatResearchRequest({ ...researchAct({ nodeIds: [h.ids.a] }), mode }, () => aiModeOptions());
     await h.view.startMultiResearch(request); await withTimeout(until(() => runs.length === 1), 3000);
     eq(runs, [{ id: h.ids.a, ...expected }]);
@@ -6773,7 +6773,7 @@ integrationTest('chat 05 / M3: an entry that fails part-way through the reply\'s
   const h = await harness(); await h.view.hydrate(); const log = [];
   const first = { undo: async () => { log.push('first.undo'); throw new Error('boom'); }, redo: async () => { log.push('first.redo'); } };
   const second = { undo: async () => { log.push('second.undo'); }, redo: async () => { log.push('second.redo'); } };
-  await h.view.pushChatReplyEntry([first, second], h.view.path, new Set(), new Set());
+  await h.view.chatUndo.pushChatReplyEntry([first, second], h.view.path, new Set(), new Set());
   await assert.rejects(() => h.view.history.undoEntry.undo(), /boom/);
   eq(log, ['second.undo', 'first.undo', 'second.redo'], 'newest first; the one that ran is run back');
 });
@@ -8487,7 +8487,7 @@ integrationTest('P3 e2e: one message builds a root and researches it, the resear
   const rootId = runs[0].ids[0]; assert.equal((await textOf(h, rootId)).title, 'Pstack');
   await h.repo.updateNote(h.view.map.nodes.find(n => n.id === rootId).path, { detail: 'RESEARCH TEXT: the pstack list is alpha, beta, gamma.' });
   chainReplies(h, say('Added the subtopics.', [{ kind: 'add_child', parentId: rootId, title: 'Alpha', summary: 'a' }, { kind: 'add_child', parentId: rootId, title: 'Beta', summary: 'b' }], ''));
-  h.view.chatSelect([h.ids.a]); // the research target is no longer selected, so its text comes in the research list
+  h.view.chatHighlight.chatSelect([h.ids.a]); // the research target is no longer selected, so its text comes in the research list
   settleRun(runs[0]); await until(() => h.view.chatChain === null && h.control.requests.length === 2);
   const second = contextOf(h.control.requests[1]);
   eq(second.researchNotes.map(n => [n.id, n.detail]), [[rootId, 'RESEARCH TEXT: the pstack list is alpha, beta, gamma.']]);
@@ -8550,7 +8550,7 @@ integrationTest('P3 race: the research ends and the user sends a message in the 
   const h = await harness(); await h.view.hydrate(); const { chat, spy, runs } = await researchChain(h);
   await h.repo.updateNote(h.view.map.nodes.find(n => n.id === runs[0].ids[0]).path, { detail: 'FOUND: alpha.' });
   chainReplies(h, say('Answering the new question.', [], ''));
-  h.view.chatSelect([h.ids.a]); settleRun(runs[0]); h.type('actually, only the first one'); await h.view.sendMapChat(); await tick();
+  h.view.chatHighlight.chatSelect([h.ids.a]); settleRun(runs[0]); h.type('actually, only the first one'); await h.view.sendMapChat(); await tick();
   eq(spy.reasons(), ['user_took_over']); eq(spy.ends()[0][1], 'Add the subtopics from the research'); assert.equal(h.control.requests.length, 2); eq(spy.rounds(), []);
   const asked = h.control.requests[1]; assert.equal(asked.message, 'actually, only the first one'); const context = contextOf(asked); assert.equal(context.continuation, undefined, 'a new message is round 1 again');
   eq(context.researchNotes.map(n => n.detail), ['FOUND: alpha.']); eq(chat.transcript().map(m => !!m.auto), [false, false, false, false]);
@@ -8598,7 +8598,7 @@ integrationTest('P3 startMultiResearch tells exactly one outcome on every path, 
   const told = async (setup, { select = ['a', 'b'], signal } = {}) => {
     const h = await harness(); await h.view.hydrate(); const ran = [];
     h.view.researchChild = async (child, batchSignal, accepted, choices, charts, done) => { ran.push(child.id); if (h.view.research?.hold) await h.view.research.hold(batchSignal, child); accepted(); done?.({ retrievals: 1 }); };
-    setup?.(h, ran); h.view.chatSelect(select.map(k => h.ids[k]));
+    setup?.(h, ran); h.view.chatHighlight.chatSelect(select.map(k => h.ids[k]));
     const outcomes = []; await h.view.startMultiResearch({ requirements: '', researchMode: 'research', researchDepth: 'normal', imageSearch: false }, undefined, undefined, o => outcomes.push(o), signal);
     await until(() => outcomes.length > 0 || h.plugin.expansionCoordinator.isRunning(h.view.runAvailability.multiResearchKey())); for (let i = 0; i < 20; i++) await tick();
     return { h, outcomes, ran };
@@ -8612,7 +8612,7 @@ integrationTest('P3 startMultiResearch tells exactly one outcome on every path, 
   const stopped = new AbortController(); stopped.abort(); r = await told(null, { signal: stopped.signal }); eq(r.outcomes, [{ kind: 'not_started' }], 'stopped before the start'); assert.equal(r.ran.length, 0);
   r = await told(h => { h.view.research = { hold: (signal) => new Promise((_, reject) => { signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true }); h.view.researchStarted = () => h.view.stopMultiResearch(); setImmediate(() => h.view.stopMultiResearch()); }) }; });
   eq(r.outcomes.map(o => [o.kind, o.succeeded, o.failed]), [['settled', 0, 0]]); assert.equal(r.outcomes[0].stopped >= 1, true); eq(new Set(r.outcomes[0].topics.map(t => t.status)), new Set(['stopped']));
-  const h = await harness(); await h.view.hydrate(); h.view.chatSelect([h.ids.a]); h.view.researchChild = async (child, _s, accepted) => { accepted(); };
+  const h = await harness(); await h.view.hydrate(); h.view.chatHighlight.chatSelect([h.ids.a]); h.view.researchChild = async (child, _s, accepted) => { accepted(); };
   await h.view.startMultiResearch({ requirements: '', researchMode: 'local', researchDepth: 'normal', imageSearch: false }); // no callback: the call is as it was
 });
 integrationTest('P3 A9: from round 2 a reply of only safe actions is applied without a card however long, one with a delete asks first (Apply carries on, Cancel ends), and research counted over the rounds asks at 10', async () => {
@@ -10303,7 +10303,7 @@ integrationTest('rewrite: the real startMultiResearch hands rewrite to every top
   const runs = [];
   h.view.researchChild = async (child, _signal, accepted, choices, charts, done) => { runs.push({ id: child.id, rewrite: choices.rewrite }); accepted(); done?.({ retrievals: 0 }); };
   for (const [nodeIds, fields, expected] of [[[h.ids.a, h.ids.b], { rewrite: true }, true], [[h.ids.a, h.ids.b], {}, true], [[h.ids.a], { rewrite: true }, true], [[h.ids.a], {}, undefined]]) {
-    runs.length = 0; h.view.chatSelect(nodeIds);
+    runs.length = 0; h.view.chatHighlight.chatSelect(nodeIds);
     const request = chatResearchRequest(researchAct({ nodeIds, mode: 'quick', ...fields }), () => aiModeOptions());
     await h.view.startMultiResearch(request); await withTimeout(until(() => runs.length === nodeIds.length && !h.view.plugin.expansionCoordinator.isRunning(h.view.runAvailability.multiResearchKey())), 3000);
     eq(runs.map(run => run.rewrite), nodeIds.map(() => expected));
@@ -10428,14 +10428,14 @@ integrationTest('resume: the cards the AI selected stay with the chain - a clear
     h.type('go'); await h.view.sendMapChat(); return { h, chat, runs };
   };
   { const { h, runs } = await selectChain(x => [x.ids.a, x.ids.b]); assert.equal(h.view.chatChain.state.phase, 'waiting');
-    h.view.chatSelect([h.ids.c]); settleRun(runs[0]); await until(() => h.control.requests.length === 2 && !h.chat?.isBusy);
+    h.view.chatHighlight.chatSelect([h.ids.c]); settleRun(runs[0]); await until(() => h.control.requests.length === 2 && !h.chat?.isBusy);
     eq(contextOf(h.control.requests[1]).selected.map(item => item.id), [h.ids.a, h.ids.b], 'round 2 reads what the AI selected'); }
-  { const { h, runs } = await selectChain(x => [x.ids.a, x.ids.c]); h.view.chatSelect([h.ids.b]);
+  { const { h, runs } = await selectChain(x => [x.ids.a, x.ids.c]); h.view.chatHighlight.chatSelect([h.ids.b]);
     h.view.map.nodes = h.view.map.nodes.filter(n => n.id !== h.ids.c); settleRun(runs[0]); await until(() => h.control.requests.length === 2);
     eq(contextOf(h.control.requests[1]).selected.map(item => item.id), [h.ids.a], 'a card that is gone is skipped'); }
   { const h = await harness(); await h.view.hydrate(); const chat = h.open(); const runs = researchStub(h);
     chainReplies(h, say('Researching.', [{ kind: 'select_topics', nodeIds: [h.ids.a], all: false }].slice(0, 0).concat([addRoot('r', 'Pstack'), researchAct({ nodeIds: ['new:r'] })]), 'More'), say('Built.', [], ''));
-    h.type('go'); await h.view.sendMapChat(); await until(() => h.view.chatChain?.state.phase === 'waiting'); h.view.chatSelect([h.ids.b]); settleRun(runs[0]); await until(() => h.control.requests.length === 2 && !chat.isBusy);
+    h.type('go'); await h.view.sendMapChat(); await until(() => h.view.chatChain?.state.phase === 'waiting'); h.view.chatHighlight.chatSelect([h.ids.b]); settleRun(runs[0]); await until(() => h.control.requests.length === 2 && !chat.isBusy);
     eq(contextOf(h.control.requests[1]).selected.map(item => item.id), [h.ids.b], 'never selected by the AI: the selection of the moment, as before'); }
 });
 
@@ -10497,7 +10497,7 @@ integrationTest('map chat: DX-fix2 - note-write, collapsed and living-commit ent
   const living = history.undo();
   assert.match(await h.app.vault.read(otherFile()), /Living line/);
   // inside a reply group these entries run with History.owning > 0 and are undone by the group's step, which passes the scope
-  const step = await h.view.pushChatReplyEntry([noteEntry, composite, living], MAP, new Set([h.ids.a, h.ids.b]), new Set());
+  const step = await h.view.chatUndo.pushChatReplyEntry([noteEntry, composite, living], MAP, new Set([h.ids.a, h.ids.b]), new Set());
   assert.ok(step, 'the group step exists');
   await history.undo().undo();
   assert.doesNotMatch(await h.app.vault.read(otherFile()), /Living line/, 'the living-commit entry went back through the scope');

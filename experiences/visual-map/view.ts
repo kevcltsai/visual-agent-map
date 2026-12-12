@@ -104,6 +104,8 @@ import { StructureReviewControl } from "./structure-review-control";
 import { MERGE_DONE_NOTICE_MS, MergeFlow } from "./merge-flow";
 import { CardTaskContext } from "./card-task-context";
 import { TreeAlignment } from "./tree-alignment";
+import { ChatUndo } from "./chat-undo";
+import { ChatHighlight } from "./chat-highlight";
 import { ChatRequest } from "./chat-request";
 import { ChatTurnState } from "./chat-turn-state";
 import { SelectionSynthesisRun } from "./selection-synthesis";
@@ -125,11 +127,10 @@ import { isOpenIssuesNote, openIssuesFileName } from "../../core/book-pipeline/o
 import { alignSiblingsToScreen, bookReadingOrder, bySiblingAxis, readingOrder } from "./presentation-order";
 import { resolveMapTextLanguage, synthesisDefaultName } from "./map-text-language";
 import { CardRuns } from "./card-runs";
-import { type ChatReplyStep, type MergeTask } from "./merge-drafts";
+import { type MergeTask } from "./merge-drafts";
 import {
   begin as beginTransaction,
   isTransactionError,
-  withVerifiedNoteHistory,
   type AttachmentPath,
   type NewCard,
   type Transaction,
@@ -572,7 +573,6 @@ import {
   isSafeTopicNodeId,
   type TopicChatLineInput
 } from "../../core/topic-chat-records";
-import { MapChatTurnRecord } from "./map-chat-turn-record";
 import { MAP_CHAT_AUTO_LAYOUT_MIN_NEW, chatResearchRequest, type MapChatImageMode } from "../../core/map-chat-plan";
 import {
   markChatBatchTopic,
@@ -855,8 +855,6 @@ const TOOLS_MIN_ZOOM = 0.6;
 const EXPORT_TARGET_SLOT = "vam-export-target";
 /** The "tidied" Notice (with Undo) stays about 4 seconds. */
 const TIDY_DONE_NOTICE_MS = 4000;
-/** How long the "added N cards" corner hint stays after a reply's batch. */
-const CHAT_ADDED_HINT_MS = 8000;
 /** How long a located card flashes (Locate on a chat result, resume item or the corner hint). */
 const CHAT_LOCATE_FLASH_MS = 1200;
 /** Unique ids for the hidden card labels; any view may render a card. */
@@ -1467,8 +1465,8 @@ export class VisualAgentMapView extends ItemView {
     focusNode: target => this.focusNode(target),
     flushChatRender: () => this.flushChatRender(),
     readChatFile: path => this.readChatFile(path),
-    chatFileText: path => this.chatFileText(path),
-    chatUndoRefusal: () => this.chatUndoRefusal(),
+    chatFileText: path => this.chatUndo.chatFileText(path),
+    chatUndoRefusal: () => this.chatUndo.chatUndoRefusal(),
     chatReadableNow: key => this.chatFiles.readableNow(key),
     attachedReadOnly: (key, baseline) =>
       this.chatFiles.isAttached(key) &&
@@ -2419,9 +2417,6 @@ export class VisualAgentMapView extends ItemView {
   private hintEl: HTMLElement | null = null;
   /** The canvas corner (zoom controls) of the last render: the "added N cards" hint is drawn there. */
   private canvasControlsEl: HTMLElement | null = null;
-  /** After a reply added many cards: how many, and the first one Locate goes to. Kept across renders until it times out. */
-  private chatAddedHint: { mapId: string; count: number; nodeId: string } | null = null;
-  private chatAddedHintTimer: number | null = null;
   private statusBarObserver: ResizeObserver | null = null;
   private statusBarObserved: Element | null = null;
   /** While a card renders, its buttons stay out of the tab order until that card is focused. */
@@ -2430,8 +2425,6 @@ export class VisualAgentMapView extends ItemView {
   private restoringFocus = false;
   /** True only while a repaint opens a card title/summary field or hands focus back from one: the tool row must not pan the canvas then. */
   private keepCanvasOnFieldRestore = false;
-  /** True only while a chat reply selects its new branch root: the tool row must not pan the canvas then. */
-  private keepCanvasOnSelect = false;
   private onMapWindowFocus(): void {
     if (!this.focusRestorePending) return;
     this.focusRestorePending = false;
@@ -4155,7 +4148,7 @@ export class VisualAgentMapView extends ItemView {
   /** Background AI work that belongs to the open map, not accepted plugin-owned topic runs. */
   private dropMapBackground(): void {
     this.backgroundEpoch++;
-    this.clearChatHighlight();
+    this.chatHighlight.clearChatHighlight();
     const review = this.reviewControl.structureReviewTask;
     const reviewWindow = this.reviewControl.structureReviewWindow;
     const proposalsWindow = this.reviewControl.treeProposalsWindow;
@@ -12856,7 +12849,7 @@ export class VisualAgentMapView extends ItemView {
         : null;
     const controls = canvas.createDiv("vam-canvas-overlay vam-canvas-controls");
     this.canvasControlsEl = controls;
-    this.renderChatAddedHint();
+    this.chatHighlight.renderChatAddedHint();
     const zoom = controls.createDiv("vam-zoom-controls");
     // Far left of the zoom controls; absent when the usage store could not be created.
     this.usageControl?.mount(zoom, controls);
@@ -14344,7 +14337,7 @@ export class VisualAgentMapView extends ItemView {
       this.dragging ||
       this.framingViewport ||
       this.keepCanvasOnFieldRestore ||
-      this.keepCanvasOnSelect
+      this.chatHighlight.keepCanvasOnSelect
     );
   }
   /**
@@ -22913,8 +22906,8 @@ export class VisualAgentMapView extends ItemView {
       findImages: () => this.plugin.settings.mapChatFindImages,
       openFindImagesSettings: () => this.plugin.openSettingsTab(),
       improvePrompt: (draft, signal) => this.improveChatPrompt(draft, signal),
-      replyUndoState: token => this.chatReplyUndoState(token as TransactionEntry),
-      undoReply: token => this.undoChatReply(token as TransactionEntry),
+      replyUndoState: token => this.chatUndo.chatReplyUndoState(token as TransactionEntry),
+      undoReply: token => this.chatUndo.undoChatReply(token as TransactionEntry),
       setWidth: (width, commit) => {
         if (!commit) return;
         this.plugin.settings.mapChatWidth = clampMapChatWidth(width);
@@ -23012,60 +23005,9 @@ export class VisualAgentMapView extends ItemView {
     const editor = this.openMarkdownEditor(file.path);
     return { file, editor, text: editor ? editor.getValue() : await this.app.vault.read(file) };
   }
-  /** The undo step of the reply applied last (undefined when it wrote nothing): the chat's "undo this reply" button acts on it. */
-  chatReplyEntry(): TransactionEntry | undefined {
-    return this.chatTurn.chatReplyStep?.entry;
-  }
-  /** True when `entry` is the newest undo step of this view, so one undo takes back exactly that reply and nothing else. */
-  isNewestUndoStep(entry: TransactionEntry): boolean {
-    return (this.history.undoEntry as unknown) === entry;
-  }
   /** "AI changes to a picture: show me first" or "apply at once": the chat panel's switch, remembered in the settings. */
   private chatImageMode(): MapChatImageMode {
     return normalizeMapChatImageMode(this.plugin.settings.mapChatImageMode);
-  }
-  /** Where the undo step of a written reply is now (see the chat's "Undo this reply" button). */
-  private chatReplyUndoState(entry: TransactionEntry): "top" | "undone" | "other" {
-    if (this.isNewestUndoStep(entry)) return "top";
-    return (this.history.redoEntry as unknown) === entry ? "undone" : "other";
-  }
-  /** Undoes exactly the reply when it is the newest undo step; otherwise nothing changes and the Notice says how to undo in order. */
-  private async undoChatReply(entry: TransactionEntry): Promise<"undone" | "later"> {
-    const later = (): "later" => {
-      if (this.chatReplyUndoState(entry) !== "undone") new Notice(t("ui.map_chat_undo_reply_later"));
-      return "later";
-    };
-    if (this.chatApplying || !this.isNewestUndoStep(entry)) return later();
-    // Through the write queue like Mod+Z: an undo outside it saves Map.md as an outside edit, and changed() clears the history.
-    let undone = false;
-    await this.plugin.mutate(async () => {
-      if (this.chatApplying || !this.isNewestUndoStep(entry)) return;
-      await this.travel(false);
-      undone = true;
-    });
-    return undone ? "undone" : later();
-  }
-  /** What the finished turn tells the panel: the picture it sent ("AI looked at this picture") and, when applied directly, the undo step. */
-  private markChatTurn(
-    origin: MapChatOrigin,
-    request: { imageDataUrl?: string; context?: object },
-    written?: TransactionEntry
-  ): void {
-    // The cards VAM found are named only now that the request went through (a failed or stopped one tells nothing).
-    const found = request.context ? this.chatTurn.chatFound.get(request.context) : undefined;
-    if (found && request.context) {
-      this.chatTurn.chatFound.delete(request.context);
-      this.chatRequest.noticeFoundCards(found);
-    }
-    if (!request.imageDataUrl) return;
-    const picture = this.chatPicture.chatSelectedImage(origin.imageId);
-    const note = picture?.selected.kind === "annotated" ? (picture.selected.note ?? "").trim() : "";
-    const name = picture ? (picture.path.split("/").pop() ?? picture.path) : "";
-    const entry = this.chatImageMode() === "direct" ? written : undefined;
-    this.chat?.markTurn({
-      seenImage: { note: note || name },
-      ...(entry ? { replyUndo: { token: entry } } : {})
-    });
   }
   /** The text of a failed turn; `wrapped` when it already says that the chat failed (so a reader is not told twice). */
   private chatErrorText(error: unknown): { text: string; wrapped: boolean; technical?: string } {
@@ -23172,7 +23114,7 @@ export class VisualAgentMapView extends ItemView {
         for (const id of ids) {
           const node = this.map?.nodes.find(item => item.id === id);
           if (!node) continue;
-          const text = await this.chatFileText(node.path).catch(() => "unreadable");
+          const text = await this.chatUndo.chatFileText(node.path).catch(() => "unreadable");
           stamps[id] = `${node.parentId ?? ""}|${text === null ? "missing" : contentHash(text)}`;
         }
         return stamps;
@@ -23232,8 +23174,8 @@ export class VisualAgentMapView extends ItemView {
           )
         }
       }),
-      replyEntry: () => this.chatReplyEntry(),
-      markTurn: (origin, request, entry) => this.markChatTurn(origin, request, entry),
+      replyEntry: () => this.chatUndo.chatReplyEntry(),
+      markTurn: (origin, request, entry) => this.chatUndo.markChatTurn(origin, request, entry),
       errorText: error => this.chatErrorText(error),
       notice: text => {
         new Notice(text);
@@ -23848,7 +23790,7 @@ export class VisualAgentMapView extends ItemView {
             this.arrangeAll(map);
           }, false);
           // The view keeps its frame (P2.4): a corner hint says how many cards came and goes to them on request.
-          if (!focuses) this.showChatAddedHint(run.created);
+          if (!focuses) this.chatHighlight.showChatAddedHint(run.created);
           arranged = true;
         });
       }
@@ -23923,7 +23865,7 @@ export class VisualAgentMapView extends ItemView {
             );
           }
           // The view keeps its frame here too; the corner hint points to the batch.
-          if (local && !stopped && !ringed && !focuses) this.showChatAddedHint(run.created);
+          if (local && !stopped && !ringed && !focuses) this.chatHighlight.showChatAddedHint(run.created);
         });
       }
       await settleStaged();
@@ -23932,47 +23874,13 @@ export class VisualAgentMapView extends ItemView {
       await settleStaged();
       if (this.session.staging === stage) this.session.staging = null;
       await this.chatBatch.settle(run);
-      // The writes become one undo step of this view. Each was a map transaction (or a guarded file write) like a manual edit,
-      // so undo checks the files instead of writing an old snapshot over them. Another view of the same map keeps no entry
-      // that would not know about these writes: its history is cleared, as for any change made outside it.
-      const entries = this.history.closeGroup();
-      if (!scope) this.chatTurn.chatReplyStep = undefined;
+      await this.chatUndo.closeReply(run, anchor.path, touched, record, !scope, wrote);
       if (wrote) {
-        try {
-          if (!this.closed && this.path === anchor.path) {
-            const step = await this.pushChatReplyEntry(
-              entries,
-              anchor.path,
-              run.notes ?? new Set(),
-              run.files ?? new Set(),
-              run.parked ?? new Set(),
-              record
-            );
-            if (!scope) this.chatTurn.chatReplyStep = step;
-          }
-        } catch {
-          // The check could not be read: the writes stay, without an undo step (never a half one).
-        }
         for (const view of this.plugin.views()) if (view !== this && touched.has(view.path)) view.history.clear();
         this.updateHistoryButtons();
       }
     }
-    // addNode selects each card it makes, which leaves the last one selected; the reply's new branch root is the better start. Done before the later actions so a select_topics or run_map_action of the same reply keeps its selection.
-    // A reply that made a ring selects nothing: a selected card would dim every other line of the picture on first sight.
-    const branchRoot = run.ringImages?.size || scope ? undefined : this.chatBranchRoot(run);
-    if (scope) {
-      // A topic chat does not move the user's selection.
-    } else if (run.ringImages?.size) {
-      if (same() && !this.closed) this.applySelectionChange(this.selection.clickEmpty());
-    } else if (branchRoot && same() && !this.closed) {
-      // Selecting the reply's branch root must not pan the view to fit its tool row (#56: a finished reply never moves the picture).
-      this.keepCanvasOnSelect = true;
-      try {
-        this.applySelectionChange(this.selection.setSelected(branchRoot.id));
-      } finally {
-        this.keepCanvasOnSelect = false;
-      }
-    }
+    if (!scope) this.chatHighlight.selectReply(run, same);
     for (const index of later) {
       const action = result.actions[index];
       const label = this.chatActionLabel(action, refTitles, selection.ids);
@@ -24111,12 +24019,6 @@ export class VisualAgentMapView extends ItemView {
     const id = raw?.startsWith(MAP_CHAT_NEW_PREFIX) ? run.refs.get(raw.slice(MAP_CHAT_NEW_PREFIX.length)) : raw;
     return id ? { ...line, nodeId: id } : line;
   }
-  /** The root of the branch a reply made: its first card without a parent, else the first card it made. */
-  private chatBranchRoot(run: ChatRun): MapNode | undefined {
-    const nodes = this.map?.nodes ?? [];
-    const fresh = run.created.map(id => nodes.find(node => node.id === id)).filter((n): n is MapNode => !!n);
-    return fresh.find(node => !node.parentId) ?? fresh[0];
-  }
   /** Places the cards a reply made (and only those): each new branch beside its parent, a new tree below the others. */
   private placeChatCards(
     nodes: MapNode[],
@@ -24173,195 +24075,6 @@ export class VisualAgentMapView extends ItemView {
       return null;
     return { action: { ...action, nodeIds: ids } };
   }
-  /** The text of a Markdown file as the user sees it (an open editor first), or null when there is no such file. */
-  private async chatFileText(path: string): Promise<string | null> {
-    return (await this.readChatFile(path))?.text ?? null;
-  }
-  private chatUndoRefusal(): Error {
-    return Object.assign(new Error(t("ui.map_chat_undo_files_changed")), { kind: "stale" as const });
-  }
-  /**
-   * What a reply's undo step checks before it touches anything: the structure of Map.md (positions and viewport are layout,
-   * as in every map transaction), the whole text of every note the reply wrote, and of every Markdown file it edited or created.
-   */
-  private async chatReplyFingerprint(
-    mapPath: string,
-    noteIds: ReadonlySet<string>,
-    files: ReadonlySet<string>,
-    parked: ReadonlySet<string> = new Set(),
-    snapshots?: Map<TFile, string>
-  ): Promise<string> {
-    const map = await this.plugin.repo.readMap(mapPath);
-    const notes: [string, string | null][] = [];
-    for (const node of map.nodes)
-      if (noteIds.has(node.id)) {
-        const file = this.app.vault.getAbstractFileByPath(node.path);
-        const text = file instanceof TFile ? await this.app.vault.read(file) : null;
-        notes.push([node.id, text]);
-        if (file instanceof TFile && text !== null) snapshots?.set(file, text);
-      }
-    const texts: [string, string | null][] = [];
-    for (const path of files) texts.push([path, await this.chatFileText(path)]);
-    // Cards the reply deleted are not in the map any more; their notes, where they were parked, count like the others.
-    for (const path of parked) {
-      const file = this.app.vault.getAbstractFileByPath(path);
-      const text = await this.chatFileText(path);
-      texts.push([path, text]);
-      if (file instanceof TFile && text !== null) snapshots?.set(file, text);
-    }
-    return JSON.stringify({
-      map: { ...map, viewport: null, nodes: map.nodes.map(node => ({ ...node, x: null, y: null })) },
-      notes,
-      texts
-    });
-  }
-  /**
-   * Turns the entries a reply pushed into one undo step labelled as the AI chat's. Undo and redo first compare every file the
-   * reply touched with what it left (or what the last undo left): any difference refuses the whole step and nothing is
-   * touched. Then the entries run like one (newest first for undo); a failure part-way puts back what already ran.
-   */
-  private async pushChatReplyEntry(
-    entries: TransactionEntry[],
-    mapPath: string,
-    noteIds: ReadonlySet<string>,
-    files: ReadonlySet<string>,
-    parked: ReadonlySet<string> = new Set(),
-    /** The turn's conversation record (switch on): undo, redo and a refused undo are written to it. */
-    record: MapChatTurnRecord | null = null
-  ): Promise<ChatReplyStep | undefined> {
-    if (!entries.length) return undefined;
-    // Where the map is now: a reply that renamed the map moves it, and its undo or redo moves it back.
-    let at = mapPath;
-    const fingerprint = (snapshots?: Map<TFile, string>): Promise<string> =>
-      this.chatReplyFingerprint(at, noteIds, files, parked, snapshots);
-    let expected = await fingerprint();
-    const run = async (redo: boolean): Promise<void> => {
-      const snapshots = new Map<TFile, string>();
-      if ((await fingerprint(snapshots)) !== expected) {
-        record?.event("undo_refused");
-        throw this.chatUndoRefusal();
-      }
-      const list = redo ? entries : [...entries].reverse();
-      await withVerifiedNoteHistory(this.plugin.repo, snapshots, async scoped => {
-        const done: TransactionEntry[] = [];
-        try {
-          for (const entry of list) {
-            await (redo ? entry.redo(scoped) : entry.undo(scoped));
-            done.push(entry);
-          }
-        } catch (error) {
-          try {
-            for (const entry of done.reverse()) await (redo ? entry.undo(scoped) : entry.redo(scoped));
-          } catch {
-            // best effort; the original error is what the user sees
-          }
-          throw error;
-        }
-      });
-      at = this.path;
-      expected = await fingerprint();
-      record?.event(redo ? "redo" : "undo");
-    };
-    // Solo: a job that began before the reply ended (an expand) must not fold the reply into its own step.
-    const step: TransactionEntry = {
-      undo: () => run(false),
-      redo: () => run(true),
-      label: t("ui.map_chat_undo_label")
-    };
-    this.history.pushSolo(step);
-    return {
-      entry: step,
-      absorb: async (entry: TransactionEntry): Promise<void> => {
-        entries.push(entry);
-        expected = await fingerprint();
-      }
-    };
-  }
-  private chatSelect(ids: string[]): void {
-    if (this.closed || !this.map) return;
-    this.selection.chatSelect(ids);
-    this.chatTurn.aiTargets = ids;
-    if (!this.closed) this.render();
-    this.armHighlightFade();
-  }
-  /** `selection`: the cards selected when the message was sent (see applyMapChatActions), never the selection of now. */
-  private chatTargetIds(selection: readonly string[]): string[] {
-    const known = (ids: readonly string[]): string[] => ids.filter(id => this.map?.nodes.some(node => node.id === id));
-    if (this.selection.state.multiSelectMode) return known(selection);
-    const ids = known(this.chatTurn.aiTargets ?? []);
-    return ids.length ? ids : known(selection);
-  }
-  private highlightFadeTimer: number | null = null;
-  /** Forgets the departing map's AI targets and cancels its pending fade. */
-  private clearChatHighlight(): void {
-    if (this.highlightFadeTimer !== null) window.clearTimeout(this.highlightFadeTimer);
-    this.highlightFadeTimer = null;
-    this.chatTurn.aiTargets = null;
-    this.hideChatAddedHint();
-  }
-  /** Shows "Added N cards · Locate ›" in the canvas corner for a while; the view itself does not move. */
-  private showChatAddedHint(created: readonly string[]): void {
-    const nodeId = created.find(id => this.map?.nodes.some(node => node.id === id));
-    if (!this.map || !nodeId) return;
-    if (this.chatAddedHintTimer !== null) window.clearTimeout(this.chatAddedHintTimer);
-    this.chatAddedHint = { mapId: this.map.id, count: created.length, nodeId };
-    const timer = window.setTimeout(() => {
-      if (this.chatAddedHintTimer === timer) this.hideChatAddedHint();
-    }, CHAT_ADDED_HINT_MS);
-    this.chatAddedHintTimer = timer;
-    this.renderChatAddedHint();
-  }
-  private hideChatAddedHint(): void {
-    if (this.chatAddedHintTimer !== null) window.clearTimeout(this.chatAddedHintTimer);
-    this.chatAddedHintTimer = null;
-    this.chatAddedHint = null;
-    this.renderChatAddedHint();
-  }
-  /** (Re)draws the hint in the corner of the last render, above the zoom controls; nothing when there is none or the map changed. */
-  private renderChatAddedHint(): void {
-    const controls = this.canvasControlsEl;
-    if (!controls) return;
-    controls.querySelector(".vam-chat-added-hint")?.remove();
-    const hint = this.chatAddedHint;
-    if (!hint || this.map?.id !== hint.mapId) return;
-    const el = controls.createDiv({ cls: "vam-chat-added-hint", attr: { role: "status" } });
-    // Shown only after a batch (MAP_CHAT_AUTO_LAYOUT_MIN_NEW or more), so the count is never one.
-    el.createSpan({ text: t("ui.map_chat_added_cards", String(hint.count)) });
-    const locate = el.createEl("button", { text: t("ui.map_chat_locate"), cls: "vam-chat-added-locate" });
-    locate.setAttr("type", "button");
-    locate.addEventListener("click", event => {
-      event.stopPropagation();
-      this.hideChatAddedHint();
-      this.locateChatTopic(hint.nodeId);
-    });
-  }
-  /** The AI's highlight (no selection mode) fades 5 s after its work ends; while a chat chain or batch runs it waits. */
-  private armHighlightFade(idleSince: number | null = null): void {
-    if (this.closed || !this.map) return;
-    if (this.highlightFadeTimer !== null) window.clearTimeout(this.highlightFadeTimer);
-    const mapId = this.map.id;
-    const timer = window.setTimeout(() => {
-      if (this.highlightFadeTimer !== timer) return;
-      this.highlightFadeTimer = null;
-      if (this.closed || !this.map || this.map.id !== mapId) return;
-      if (this.selection.state.multiSelectMode || !this.selection.state.multiSelected.size) return;
-      // The user took over (a Cmd-click, a marquee): what is selected is theirs now and stays.
-      if (!this.selection.isPureHighlight()) {
-        this.chatTurn.aiTargets = null;
-        return;
-      }
-      if (
-        this.chatChainRunner?.current ||
-        this.plugin.expansionCoordinator?.isRunning(this.runAvailability.multiResearchKey())
-      )
-        return this.armHighlightFade(null);
-      const since = idleSince ?? Date.now();
-      if (Date.now() - since < 5000) return this.armHighlightFade(since);
-      this.chatTurn.aiTargets = null;
-      this.applySelectionChange(this.selection.clearMulti());
-    }, 1000);
-    this.highlightFadeTimer = timer;
-  }
   /** The chat remembers what it researched; a card researched again moves to the end, and a later failure does not undo a success. */
   /** The user asked for images: the researched topics whose note still has no image, named in one line (failed ones are in the batch box). */
   private async chatNoImageLine(topics: ChatWorkTopic[]): Promise<MapChatLine | null> {
@@ -24369,7 +24082,7 @@ export class VisualAgentMapView extends ItemView {
     for (const topic of topics) {
       if (topic.status !== "succeeded") continue;
       const path = this.map?.nodes.find(node => node.id === topic.id)?.path;
-      const text = path ? await this.chatFileText(path) : null;
+      const text = path ? await this.chatUndo.chatFileText(path) : null;
       if (text !== null && !/!\[\[[^\]]+\]\]|!\[[^\]]*\]\([^)]+\)/.test(text)) missing.push(topic.title);
     }
     if (!missing.length) return null;
@@ -24477,7 +24190,7 @@ export class VisualAgentMapView extends ItemView {
     const conversation = this.chatTurn.chatConversation;
     const sourceGroups = await this.readMapSourceGroups(new AbortController().signal);
     if (conversation !== this.chatTurn.chatConversation || batch.running) return;
-    this.chatSelect(pending.map(topic => topic.id));
+    this.chatHighlight.chatSelect(pending.map(topic => topic.id));
     batch.running = true;
     batch.ended = false;
     batch.restored = false;
@@ -24533,7 +24246,7 @@ export class VisualAgentMapView extends ItemView {
       if (!this.canSelectTopics()) return skipped("ui.map_chat_skip_unavailable");
       const ids = action.all ? map.nodes.map(node => node.id) : known(action.nodeIds);
       if (!ids.length) return skipped("ui.map_chat_skip_topic_gone");
-      this.chatSelect(ids);
+      this.chatHighlight.chatSelect(ids);
       selection.ids = ids;
       if (work) work.selected = ids;
       return { status: "done" };
@@ -24550,7 +24263,7 @@ export class VisualAgentMapView extends ItemView {
     };
     const writesTargets =
       action.action === "research_standard" || action.action === "expand" || action.action === "find_images";
-    const lockIds = targets.length ? targets : this.chatTargetIds(selection.ids);
+    const lockIds = targets.length ? targets : this.chatHighlight.chatTargetIds(selection.ids);
     if ((writesTargets || (action.action === "synthesize" && lockIds.length === 1)) && (await lockedOnly(lockIds)))
       return skipped("ui.ai_locked_notice");
     switch (action.action) {
@@ -24590,11 +24303,11 @@ export class VisualAgentMapView extends ItemView {
         // A picture book was asked for: this turn builds the outline only; the sources are looked up when the book is written.
         if (this.chat?.bookOutline) return skipped("ui.map_chat_skip_book_outline");
         // The final question is worked out from what the research finds, never looked up itself (the program integrates it last).
-        const researchTargets = (targets.length ? targets : this.chatTargetIds(selection.ids)).filter(
+        const researchTargets = (targets.length ? targets : this.chatHighlight.chatTargetIds(selection.ids)).filter(
           id => !this.isFinalQuestionId(id)
         );
         if (!researchTargets.length) return skipped("ui.map_chat_skip_unavailable");
-        this.chatSelect(researchTargets);
+        this.chatHighlight.chatSelect(researchTargets);
         if (!this.selection.state.multiSelected.size) return skipped("ui.map_chat_skip_unavailable");
         // A batch already running is told in the result, not only by the Notice the research itself shows.
         if (this.plugin.expansionCoordinator.isRunning(this.runAvailability.multiResearchKey()))
@@ -24696,7 +24409,7 @@ export class VisualAgentMapView extends ItemView {
         return { status: "done" };
       }
       case "expand": {
-        const ids = targets.length ? targets : this.chatTargetIds(selection.ids);
+        const ids = targets.length ? targets : this.chatHighlight.chatTargetIds(selection.ids);
         const parents = known(ids)
           .map(id => this.map?.nodes.find(node => node.id === id))
           .filter((node): node is MapNode => !!node && !this.runAvailability.aiLockReason("addChild", [node.id]));
@@ -24782,7 +24495,7 @@ export class VisualAgentMapView extends ItemView {
         return { status: "done", ...(allBasis ? { basis: allBasis } : {}) };
       }
       case "synthesize": {
-        const ids = targets.length ? targets : this.chatTargetIds(selection.ids);
+        const ids = targets.length ? targets : this.chatHighlight.chatTargetIds(selection.ids);
         // The final question alone: the chain integrates it, and what it rests on, when its work is done (it is waited for).
         if (work && ids.length === 1 && this.isFinalQuestionId(ids[0])) {
           if (
@@ -24795,9 +24508,9 @@ export class VisualAgentMapView extends ItemView {
         return this.chatSynthesize(ids, message);
       }
       case "merge": {
-        const mergeIds = targets.length ? targets : this.chatTargetIds(selection.ids);
+        const mergeIds = targets.length ? targets : this.chatHighlight.chatTargetIds(selection.ids);
         if (!mergeIds.length) return skipped("ui.map_chat_skip_unavailable");
-        this.chatSelect(mergeIds);
+        this.chatHighlight.chatSelect(mergeIds);
         const title = action.title.trim();
         if (!title) return skipped("ui.map_chat_skip_unavailable");
         if (this.mergeFlow.mergeDrafts.has(this.path)) return skipped("ui.map_chat_skip_merge_locked");
@@ -24852,7 +24565,7 @@ export class VisualAgentMapView extends ItemView {
       case "find_images":
         return this.chatFindImages(
           action.direction,
-          targets.length ? targets : this.chatTargetIds(selection.ids),
+          targets.length ? targets : this.chatHighlight.chatTargetIds(selection.ids),
           batch,
           continuation
         );
@@ -25046,7 +24759,7 @@ export class VisualAgentMapView extends ItemView {
       referenceGroups: [...(await this.readMapSourceGroups(new AbortController().signal)), ...turnGroups]
     });
     // The run lives on the selection bar, so the sources are the selection while it runs.
-    this.chatSelect(nodes.map(node => node.id));
+    this.chatHighlight.chatSelect(nodes.map(node => node.id));
     const chosen = await this.selectionModel(nodes);
     return this.launchChatTask(chosen.model, (failed, accepted) =>
       this.selectionSynthesis.startSelectionSynthesis(nodes, options, message, failed, accepted)
@@ -27068,6 +26781,41 @@ export class VisualAgentMapView extends ItemView {
       bookPlanChatDeps: () => this.bookPlanChatDeps(),
       locateCrossMapCard: card => this.locateCrossMapCard(card),
       readChatFile: path => this.readChatFile(path)
+    }));
+  }
+  private chatUndoState?: ChatUndo;
+  /** A written reply as one undo step, its "Undo this reply" button, and what the turn is told it wrote (chat-undo.ts). */
+  private get chatUndo(): ChatUndo {
+    return (this.chatUndoState ??= new ChatUndo({
+      app: () => this.app,
+      plugin: () => this.plugin,
+      session: () => this.session,
+      chatTurn: () => this.chatTurn,
+      chatPicture: () => this.chatPicture,
+      chatRequest: () => this.chatRequest,
+      chat: () => this.chat,
+      applying: () => this.chatApplying,
+      travel: forward => this.travel(forward),
+      imageMode: () => this.chatImageMode(),
+      closed: () => this.closed,
+      readChatFile: path => this.readChatFile(path)
+    }));
+  }
+  private chatHighlightState?: ChatHighlight;
+  /** What the chat marks on the canvas: the cards it works on, the "added N cards" hint and a reply's new branch (chat-highlight.ts). */
+  private get chatHighlight(): ChatHighlight {
+    return (this.chatHighlightState ??= new ChatHighlight({
+      plugin: () => this.plugin,
+      session: () => this.session,
+      selection: () => this.selection,
+      chatTurn: () => this.chatTurn,
+      runAvailability: () => this.runAvailability,
+      chatChainRunner: () => this.chatChainRunner,
+      closed: () => this.closed,
+      render: () => this.render(),
+      canvasControlsEl: () => this.canvasControlsEl,
+      locateChatTopic: id => this.locateChatTopic(id),
+      applySelectionChange: change => this.applySelectionChange(change)
     }));
   }
   private treeAlignmentState?: TreeAlignment;

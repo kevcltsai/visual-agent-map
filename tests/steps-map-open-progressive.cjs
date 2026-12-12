@@ -741,18 +741,18 @@ test('AI highlight: old callbacks cannot clear a newer highlight or its timer', 
     plugin: {}, applySelectionChange: () => { fades++; }
   });
   view.chatTurn.aiTargets = ['a'];
-  const arm = () => view.armHighlightFade(Date.now() - 6000);
+  const arm = () => view.chatHighlight.armHighlightFade(Date.now() - 6000);
   arm();
   const old = clock.timers[0].fn;
   arm();
-  const next = view.highlightFadeTimer;
+  const next = view.chatHighlight.highlightFadeTimer;
   old();
-  assert.equal(view.highlightFadeTimer, next);
+  assert.equal(view.chatHighlight.highlightFadeTimer, next);
   assert.equal(fades, 0);
   const late = clock.timers[0].fn;
-  view.clearChatHighlight();
+  view.chatHighlight.clearChatHighlight();
   assert.equal(view.chatTurn.aiTargets, null);
-  assert.equal(view.highlightFadeTimer, null);
+  assert.equal(view.chatHighlight.highlightFadeTimer, null);
   assert.equal(clock.timers.length, 0);
   view.map = { id: 'b' }; view.chatTurn.aiTargets = ['b'];
   late();
@@ -763,6 +763,6 @@ test('AI highlight: old callbacks cannot clear a newer highlight or its timer', 
   due.fn();
   assert.equal(fades, 1);
   view.closed = true;
-  view.armHighlightFade();
+  view.chatHighlight.armHighlightFade();
   assert.equal(clock.timers.length, 0);
 });

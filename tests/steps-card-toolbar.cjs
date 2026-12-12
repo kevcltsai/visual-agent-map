@@ -52,7 +52,7 @@ async function harness(spec, { confirm = true } = {}) {
   const Modal = dom.makeModal();
   const { VisualAgentMapView, setLivingIdentityStore: setViewIdentityStore, livingCoordinator: viewCoordinator } = S.load('tests/support-view-identity-entry.ts', { obsidian: { ...obsidian, Notice: dom.makeNotice(notices), Modal, Menu } }, { createFragment: dom.createFragment, CSS: { escape: v => v }, createSvg: dom.createSvg, createEl: (tag, value) => element(tag, value), createSpan: value => element('span', typeof value === 'string' ? { cls: value } : value), requestAnimationFrame: () => 1, cancelAnimationFrame() {} });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
-  view.armHighlightFade = () => {};
+  view.chatHighlight.armHighlightFade = () => {};
   const hydrate = async () => { view.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };
   Object.assign(view, { path: MAP, map: mapDoc, contentEl: element('div'), stageEl: element('div'), render() {}, hydrate, ancestorContext: async () => '', focusNode() {}, openDetails() {} });
   view.noteRecord.queueCharts = () => {};
@@ -89,7 +89,7 @@ async function harness(spec, { confirm = true } = {}) {
   // A second view of the same map on the same plugin (another pane or window).
   const otherView = async () => {
     const v = new VisualAgentMapView({ app }, attachTopicRuns(host));
-    v.armHighlightFade = () => {};
+    v.chatHighlight.armHighlightFade = () => {};
     Object.assign(v, { path: MAP, map: mapDoc, contentEl: element('div'), stageEl: element('div'), render() {}, ancestorContext: async () => '', focusNode() {}, openDetails() {} });
     v.noteRecord.queueCharts = () => {};
     v.viewportEl = view.viewportEl;

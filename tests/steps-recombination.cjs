@@ -51,7 +51,7 @@ async function harness({ reply } = {}) {
   });
   const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...obsidian, Notice: class { constructor(message) { notices.push(message); } }, Modal: class { open() {} close() {} } } });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin));
-  view.armHighlightFade = () => {};
+  view.chatHighlight.armHighlightFade = () => {};
   const hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path, view.map)]))); };
   Object.assign(view, { path: HOST, map: await repo.readMap(HOST), contentEl: { querySelector: () => null }, render() {}, hydrate, ancestorContext: async () => '', focusNode() {} });
   view.noteRecord.queueCharts = () => {};

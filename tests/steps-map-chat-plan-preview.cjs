@@ -208,8 +208,8 @@ test('E3 leaks (counter-example): while the preview is drawn, map.nodes, the sav
   assert.equal((await h.saved()).nodes.length, 3);
   // History and the reply's undo step.
   assert.equal(h.view.history.undoEntry, undefined, 'history');
-  let replyEntries = 0; const push = h.view.pushChatReplyEntry.bind(h.view);
-  h.view.pushChatReplyEntry = (...args) => { replyEntries++; return push(...args); };
+  let replyEntries = 0; const push = h.view.chatUndo.pushChatReplyEntry.bind(h.view.chatUndo);
+  h.view.chatUndo.pushChatReplyEntry = (...args) => { replyEntries++; return push(...args); };
   h.view.planPreview.paintGhosts();
   assert.equal(replyEntries, 0, 'pushChatReplyEntry');
   // Search matches only map cards.
@@ -489,8 +489,8 @@ test('E3-z stale early (counter-example): a note the plan does not name, or no p
   const { h, card } = await planned([]);
   await new Promise(r => setTimeout(r, 20));
   const vault = listenToVault(h);
-  let reads = 0; const real = h.view.chatFileText.bind(h.view);
-  h.view.chatFileText = path => { reads++; return real(path); };
+  let reads = 0; const real = h.view.chatUndo.chatFileText.bind(h.view.chatUndo);
+  h.view.chatUndo.chatFileText = path => { reads++; return real(path); };
   const draws = h.chat.calls.filter(c => c[0] === 'refreshPlan').length;
   const other = await h.repo.createNote('Elsewhere', 'gpt-6-luna', h.view.map, MAP, 'inherited');
   h.view.map.nodes.push(other);

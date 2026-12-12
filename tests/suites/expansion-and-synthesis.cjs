@@ -3396,7 +3396,7 @@ integrationTest('map sources: map chat integration (one card and several cards) 
   assert.ok(hasMapSource(f.contexts[0].referenceGroups), 'the single-card integration request carries the map sources');
   let seen;
   f.view.selectionSynthesis.startSelectionSynthesis = async (_nodes, options) => { seen = options; };
-  f.view.chatSelect = () => {}; f.view.selectionModel = async () => ({ model: 'model-a' });
+  f.view.chatHighlight.chatSelect = () => {}; f.view.selectionModel = async () => ({ model: 'model-a' });
   await f.view.chatSynthesize([f.parent.id, f.child.id], 'Integrate both');
   assert.deepEqual(plain(seen.referenceGroups), [mapSourceGroup], 'the several-card integration (selection synthesis) carries them too');
 });

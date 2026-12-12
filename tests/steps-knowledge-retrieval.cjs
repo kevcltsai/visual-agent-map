@@ -348,10 +348,10 @@ test('view: a found card is read again at send time, marked foundByAi, and sent 
   assert.equal(h.notices.length, 0, 'building the request tells nothing yet');
   const context = {};
   h.view.chatTurn.chatFound.set(context, h.view.chatTurn.foundSent);
-  h.view.markChatTurn({}, { context });
+  h.view.chatUndo.markChatTurn({}, { context });
   assert.equal(h.notices.length, 1, 'the request went through: now the user is told');
   assert.match(h.notices[0], /AI found 1/);
-  h.view.markChatTurn({}, { context });
+  h.view.chatUndo.markChatTurn({}, { context });
   assert.equal(h.notices.length, 1, 'told once');
   const lost = {};
   h.view.chatTurn.chatFound.set(lost, h.view.chatTurn.foundSent);
@@ -380,7 +380,7 @@ test('view: a long text is sent as an excerpt only, and the notice says it was c
   const context = {}; h.view.chatTurn.chatFound.set(context, h.view.chatTurn.foundSent);
   const lines = []; h.view.chatLog.markFoundRecorded({ event: (kind, extra) => lines.push(extra.reason) }, { context });
   same(lines, ['cut'], 'the record line (written when the turn starts) says it was cut');
-  h.view.markChatTurn({}, { context });
+  h.view.chatUndo.markChatTurn({}, { context });
   assert.match(h.notices[0], /cut down/);
 });
 

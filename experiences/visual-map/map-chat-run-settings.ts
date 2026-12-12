@@ -1,0 +1,325 @@
+/**
+ * The rows of the chat's ⚙ popover that follow the view's state: the "apply automatically" switch (and its warning outside the
+ * popover), the picture mode, the whole-flow block and the "find images" status. Owns their elements and their open/closed state;
+ * the panel owns the popover itself.
+ */
+import { t } from "../../i18n";
+import { mapChatAutoMaxCalls } from "../../core/map-chat-chain";
+import type { MapChatFlow, MapChatHost } from "./map-chat";
+
+export interface MapChatRunSettingsPorts {
+  host: Pick<
+    MapChatHost,
+    "autoApply" | "setAutoApply" | "findImages" | "openFindImagesSettings" | "image" | "imageMode" | "setImageMode"
+  >;
+  /** The prefix of the panel's element ids. */
+  idBase: string;
+  /** The panel's elements exist. */
+  built(): boolean;
+  /** The panel stands as the opening screen. */
+  hero(): boolean;
+}
+
+/** The separator of an automatic round: an auto-apply chain counts AI calls (its limit is calls), the plain one counts rounds of 8. */
+export function autoRoundLabel(info: { round: number; maxRounds: number; calls?: number }): string {
+  return info.calls === undefined
+    ? t("ui.map_chat_auto_round_0_1", info.round, info.maxRounds)
+    : t("ui.map_chat_auto_round_calls_0_1_2", info.round, info.calls, mapChatAutoMaxCalls());
+}
+
+export class MapChatRunSettings {
+  private imageModeEl!: HTMLElement;
+  private imageModeButtons: Record<"preview" | "direct", HTMLButtonElement> | null = null;
+  /** "Apply this conversation automatically": the row, its Off/On buttons (built on first use) and the warning shown while it is on. */
+  private autoApplyEl!: HTMLElement;
+  private autoApplyButtons: { off: HTMLButtonElement; on: HTMLButtonElement } | null = null;
+  private autoWarnEl!: HTMLElement;
+  /** The one-line warning beside the switch ("Edits notes directly" and Details) and whether its full text is open. */
+  private autoNoteEl: HTMLElement | null = null;
+  private autoMoreEl: HTMLButtonElement | null = null;
+  private autoWarnOpen = false;
+  /** What Off and On do, always under the switch (owner 2026-12-03). */
+  private autoExplainEl: HTMLElement | null = null;
+  /** The compact "Auto" word beside the ⚙ key (the panel places and relabels it). */
+  private autoLabelEl!: HTMLElement;
+  /** "Find images while researching" [Off | On]: its row (after a separator from the switch above), built on first use. */
+  private findImagesEl!: HTMLElement;
+  private findImagesSepEl!: HTMLElement;
+  private findImagesParts: { status: HTMLElement; link: HTMLButtonElement } | null = null;
+  /** Whether the whole-flow block shows its step list (closed by default, closed again by a new conversation). */
+  private flowOpen = false;
+  /** The whole-flow block: the steps of the instruction and where it stands (in memory only). */
+  private flowEl!: HTMLElement;
+  private flowHeadEl: HTMLButtonElement | null = null;
+  private current: MapChatFlow | null = null;
+
+  constructor(private readonly ports: MapChatRunSettingsPorts) {}
+
+  /** The whole instruction as the view last told it. */
+  get flow(): MapChatFlow | null {
+    return this.current;
+  }
+
+  /** The warning of the switch: it stays in view outside the popover. */
+  buildWarning(parent: HTMLElement): void {
+    this.autoWarnEl = parent.createDiv({ cls: "vam-map-chat-auto-apply-warning" });
+    this.autoWarnEl.hidden = true;
+  }
+
+  /** The rows of the popover `menu`, hidden until painted; `label` is the "Auto" word beside its key. */
+  build(menu: HTMLElement, label: HTMLElement): void {
+    this.autoLabelEl = label;
+    this.autoApplyEl = menu.createDiv({ cls: "vam-map-chat-auto-apply" });
+    this.autoApplyEl.hidden = true;
+    this.imageModeEl = menu.createDiv({ cls: "vam-map-chat-image-mode" });
+    this.imageModeEl.hidden = true;
+    this.flowEl = menu.createDiv({
+      cls: "vam-map-chat-flow",
+      attr: { role: "group", "aria-label": t("ui.map_chat_flow_aria") }
+    });
+    this.flowEl.hidden = true;
+    this.findImagesSepEl = menu.createEl("hr", { attr: { role: "separator" } });
+    this.findImagesSepEl.hidden = true;
+    this.findImagesEl = menu.createDiv({ cls: "vam-map-chat-find-images" });
+    this.findImagesEl.hidden = true;
+  }
+
+  /** The keys of these rows that can be reached now, in reading order. */
+  keys(): HTMLElement[] {
+    const keys: HTMLElement[] = [];
+    if (!this.autoApplyEl.hidden && this.autoApplyButtons) {
+      keys.push(this.autoApplyButtons.off, this.autoApplyButtons.on);
+      if (this.autoMoreEl && !this.autoMoreEl.hidden) keys.push(this.autoMoreEl);
+    }
+    if (!this.imageModeEl.hidden && this.imageModeButtons)
+      keys.push(this.imageModeButtons.preview, this.imageModeButtons.direct);
+    if (!this.flowEl.hidden && this.flowHeadEl) keys.push(this.flowHeadEl);
+    if (!this.findImagesEl.hidden && this.findImagesParts) keys.push(this.findImagesParts.link);
+    return keys;
+  }
+
+  /** The view tells how far the whole instruction is (an auto-apply chain with two steps or more shows it). */
+  setFlow(flow: MapChatFlow | null): void {
+    this.current = flow;
+    this.renderFlow();
+  }
+
+  /** Back to off when the conversation is replaced (reset, restore): the host is told only when it was on. */
+  switchOff(): void {
+    this.current = null;
+    this.flowOpen = false;
+    this.autoWarnOpen = false;
+    if (this.ports.host.autoApply?.()) this.ports.host.setAutoApply?.(false);
+    this.render();
+  }
+
+  /**
+   * "Apply this conversation automatically" [Off | On]: in the ⚙ popover, what Off and On do under it, and the warning while it is
+   * on. Not on the opening screen (owner 2026-12-03: there is no conversation to apply yet).
+   */
+  render(): void {
+    if (!this.ports.built()) return;
+    const shown = !!this.ports.host.autoApply && !!this.ports.host.setAutoApply && !this.ports.hero();
+    this.autoApplyEl.hidden = !shown;
+    this.autoLabelEl.hidden = !shown || !this.ports.host.autoApply?.();
+    if (!shown) {
+      this.autoWarnEl.hidden = true;
+      this.renderFlow();
+      this.renderFindImages();
+      return;
+    }
+    if (!this.autoApplyButtons) {
+      this.autoApplyEl.createSpan({ cls: "vam-map-chat-auto-apply-label", text: t("ui.map_chat_auto_apply_label") });
+      const group = this.autoApplyEl.createSpan({
+        cls: "vam-map-chat-auto-apply-group",
+        attr: { role: "group", "aria-label": t("ui.map_chat_auto_apply_label") }
+      });
+      const make = (wantOn: boolean): HTMLButtonElement => {
+        const button = group.createEl("button", {
+          cls: "vam-map-chat-image-mode-button",
+          text: t(wantOn ? "ui.map_chat_auto_apply_on" : "ui.map_chat_auto_apply_off"),
+          attr: { type: "button", "aria-pressed": "false" }
+        });
+        button.addEventListener("click", () => {
+          if (!!this.ports.host.autoApply?.() === wantOn) return;
+          this.ports.host.setAutoApply?.(wantOn);
+          this.render();
+        });
+        return button;
+      };
+      this.autoApplyButtons = { off: make(false), on: make(true) };
+      this.autoNoteEl = this.autoApplyEl.createSpan({ cls: "vam-map-chat-auto-apply-note" });
+      this.autoNoteEl.createSpan({ text: `⚠ ${t("ui.map_chat_auto_apply_note")}` });
+      this.autoMoreEl = this.autoNoteEl.createEl("button", {
+        cls: "vam-map-chat-auto-apply-more",
+        attr: { type: "button", "aria-expanded": "false", "aria-controls": `${this.ports.idBase}-auto-warning` }
+      });
+      this.autoMoreEl.addEventListener("click", () => {
+        this.autoWarnOpen = !this.autoWarnOpen;
+        this.render();
+      });
+      this.autoWarnEl.id = `${this.ports.idBase}-auto-warning`;
+      this.autoWarnEl.setText(t("ui.map_chat_auto_apply_warning"));
+      this.autoExplainEl = this.autoApplyEl.createDiv({ cls: "vam-map-chat-settings-explain" });
+    }
+    this.autoExplainEl?.empty();
+    for (const [lead, text] of [
+      ["ui.map_chat_auto_apply_off_lead", "ui.map_chat_auto_apply_off_explain"],
+      ["ui.map_chat_auto_apply_on_lead", "ui.map_chat_auto_apply_on_explain"]
+    ] as const) {
+      const line = this.autoExplainEl?.createDiv();
+      line?.createEl("b", { text: t(lead) });
+      line?.createSpan({ text: t(text) });
+    }
+    const on = !!this.ports.host.autoApply?.();
+    for (const [button, pressed] of [
+      [this.autoApplyButtons.off, !on],
+      [this.autoApplyButtons.on, on]
+    ] as const) {
+      button.setAttr("aria-pressed", String(pressed));
+      button.toggleClass("is-active", pressed);
+    }
+    if (!on) this.autoWarnOpen = false;
+    if (this.autoNoteEl) this.autoNoteEl.hidden = !on;
+    if (this.autoMoreEl) {
+      this.autoMoreEl.hidden = !on;
+      this.autoMoreEl.setText(t(this.autoWarnOpen ? "ui.map_chat_auto_apply_less" : "ui.map_chat_auto_apply_more"));
+      this.autoMoreEl.setAttr("aria-expanded", String(this.autoWarnOpen));
+    }
+    this.autoWarnEl.hidden = !on || !this.autoWarnOpen;
+    this.renderFlow();
+    this.renderFindImages();
+  }
+
+  /** "Find images: On/Off" status line with a link to the plugin setting that decides it (on the opening screen and in a conversation). */
+  renderFindImages(): void {
+    if (!this.ports.built()) return;
+    const shown = !!this.ports.host.findImages && !!this.ports.host.openFindImagesSettings;
+    this.findImagesEl.hidden = !shown;
+    this.findImagesSepEl.hidden = !shown || this.autoApplyEl.hidden;
+    if (!shown) return;
+    if (!this.findImagesParts) {
+      const status = this.findImagesEl.createSpan({ cls: "vam-map-chat-find-images-label" });
+      const link = this.findImagesEl.createEl("button", {
+        cls: "vam-map-chat-find-images-link",
+        attr: { type: "button" }
+      });
+      link.addEventListener("click", () => this.ports.host.openFindImagesSettings?.());
+      this.findImagesParts = { status, link };
+    }
+    const { status, link } = this.findImagesParts;
+    status.setText(
+      t(this.ports.host.findImages?.() ? "ui.map_chat_find_images_status_on" : "ui.map_chat_find_images_status_off")
+    );
+    link.setText(t("ui.map_chat_find_images_open_settings"));
+  }
+
+  /** "Before AI edits the picture" [Show me first | Apply directly]: only while a picture is chosen. */
+  renderImageMode(): void {
+    if (!this.ports.built()) return;
+    const shown = !!this.ports.host.image?.() && !!this.ports.host.setImageMode;
+    this.imageModeEl.hidden = !shown;
+    if (!shown) return;
+    if (!this.imageModeButtons) {
+      this.imageModeEl.createSpan({ cls: "vam-map-chat-image-mode-label", text: t("ui.map_chat_image_mode_label") });
+      const group = this.imageModeEl.createSpan({
+        cls: "vam-map-chat-image-mode-group",
+        attr: { role: "group", "aria-label": t("ui.map_chat_image_mode_label") }
+      });
+      const make = (mode: "preview" | "direct"): HTMLButtonElement => {
+        const button = group.createEl("button", {
+          cls: "vam-map-chat-image-mode-button",
+          text: t(`ui.map_chat_image_mode_${mode}`),
+          attr: { type: "button", "aria-pressed": "false" }
+        });
+        button.addEventListener("click", () => {
+          if ((this.ports.host.imageMode?.() ?? "preview") === mode) return;
+          this.ports.host.setImageMode?.(mode);
+          this.renderImageMode();
+        });
+        return button;
+      };
+      this.imageModeButtons = { preview: make("preview"), direct: make("direct") };
+    }
+    const current = this.ports.host.imageMode?.() ?? "preview";
+    for (const mode of ["preview", "direct"] as const) {
+      const button = this.imageModeButtons[mode];
+      button.setAttr("aria-pressed", String(mode === current));
+      button.toggleClass("is-active", mode === current);
+    }
+  }
+
+  /**
+   * The whole-flow block: one line (steps done or the step in work with its name, the round, a thin bar like the research bar)
+   * that opens the AI calls and one line per step. Names are plain text. Shown only while the switch is on and the instruction has two steps or more.
+   */
+  private renderFlow(): void {
+    if (!this.ports.built()) return;
+    const flow = this.current;
+    const shown = !!flow && flow.steps.length >= 2 && !!this.ports.host.autoApply?.();
+    this.flowEl.hidden = !shown;
+    this.flowEl.empty();
+    this.flowHeadEl = null;
+    if (!flow || !shown) return;
+    const total = flow.steps.length;
+    const done = flow.steps.filter(step => step.status === "done").length;
+    const currentIndex = Math.max(
+      0,
+      flow.steps.findIndex(step => step.status !== "done")
+    );
+    // One line by default: a button with the step in work (or done), the round and the bar; it opens the AI calls and the steps.
+    const head = this.flowEl.createEl("button", {
+      cls: "vam-map-chat-flow-head",
+      attr: {
+        type: "button",
+        "aria-expanded": String(this.flowOpen),
+        "aria-controls": `${this.ports.idBase}-flow-steps`
+      }
+    });
+    this.flowHeadEl = head;
+    head.addEventListener("click", () => {
+      this.flowOpen = !this.flowOpen;
+      this.renderFlow();
+    });
+    head.createSpan({
+      cls: "vam-map-chat-flow-caret",
+      text: this.flowOpen ? "▾" : "▸",
+      attr: { "aria-hidden": "true" }
+    });
+    head.createEl("b", { text: t("ui.map_chat_flow_label") });
+    head.createSpan({
+      cls: "vam-map-chat-flow-now",
+      text:
+        done === total
+          ? t("ui.map_chat_flow_done_0_1_2", done, total, flow.round)
+          : t("ui.map_chat_flow_step_0_1_2_3", currentIndex + 1, total, flow.round, flow.steps[currentIndex].name)
+    });
+    const track = head.createSpan({
+      cls: "vam-research-progress-track",
+      attr: {
+        role: "progressbar",
+        "aria-valuemin": "0",
+        "aria-valuemax": String(total),
+        "aria-valuenow": String(done),
+        "aria-valuetext": t("ui.map_chat_flow_value_0_1", done, total)
+      }
+    });
+    track.createSpan({ cls: "vam-research-progress-fill" }).style.width = `${(done / total) * 100}%`;
+    const calls = this.flowEl.createDiv({ text: t("ui.map_chat_flow_calls_0_1", flow.calls, flow.maxCalls) });
+    calls.hidden = !this.flowOpen;
+    const list = this.flowEl.createEl("ul", {
+      cls: "vam-map-chat-flow-steps",
+      attr: { id: `${this.ports.idBase}-flow-steps` }
+    });
+    list.hidden = !this.flowOpen;
+    flow.steps.forEach((step, index) => {
+      const item = list.createEl("li", { cls: `vam-map-chat-flow-step is-${step.status}` });
+      item.createSpan({
+        cls: "vam-map-chat-flow-icon",
+        text: step.status === "done" ? "✓" : step.status === "current" ? "●" : "○",
+        attr: { role: "img", "aria-label": t(`ui.map_chat_flow_status_${step.status}`) }
+      });
+      item.createSpan({ text: `${index + 1}. ${step.name}` });
+    });
+  }
+}

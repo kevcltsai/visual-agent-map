@@ -440,7 +440,7 @@ test('view: a card the author step is writing shows "writing" and a ticking cloc
   assert.equal(light.attrs['aria-label'], '寫作：進行中');
   const clock = dom.find(light, i => (i.cls ?? '') === 'vam-book-light-clock');
   assert.match(clock.text, /0:4\d/);
-  assert.ok(h.view.researchElapsed.has(clock), 'the existing one-second tick owns the clock');
+  assert.ok(h.view.researchStageClock.researchElapsed.has(clock), 'the existing one-second tick owns the clock');
   assert.equal(dom.findAll(stage, i => (i.cls ?? '').includes('is-run')).length, 1, 'only that card blinks');
   assert.match(view_ts, /this\.bookAuthoring\.clear\(\);/);
   assert.match(view_ts, /finally \{ this\.bookAuthoring\.delete\(node\.path\);/);
@@ -500,8 +500,8 @@ test('T3 view close: no rerun clock is left on a one-second timer (the card chip
   const stage = h.paint();
   const chip = dom.find(stage, i => i.cls.includes('is-rerun'));
   assert.equal(chip.children[0].text, '處理中');
-  assert.equal(h.view.researchElapsed.size, 0);
-  assert.equal(h.view.researchTick, null, 'no interval was created');
+  assert.equal(h.view.researchStageClock.researchElapsed.size, 0);
+  assert.equal(h.view.researchStageClock.researchTick, null, 'no interval was created');
 });
 
 test('view: the bar draws for a book map from getBookPipelineProgress and its buttons call the plugin entries with this map', async () => {
@@ -2364,7 +2364,7 @@ test('consistency: a whole-book job (the chief editor, the whole-book proofread)
     assert.equal(say.dataset.code, code, phase);
     const clock = dom.find(say, i => i.cls === 'vam-book-say-clock');
     assert.match(clock.text, /1:1\d/, `${code}: the clock runs from the job's start`);
-    assert.ok(h.view.researchElapsed.has(clock), 'the one-second tick owns it');
+    assert.ok(h.view.researchStageClock.researchElapsed.has(clock), 'the one-second tick owns it');
     assert.equal(dom.findAll(cards, i => /is-run$/.test(i.cls ?? '')).length, 0, `${code}: no card blinks for a whole-book job`);
   }
 });

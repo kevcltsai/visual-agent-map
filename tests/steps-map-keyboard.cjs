@@ -586,7 +586,7 @@ test('36 R1 F1: the structure review "strengthen" apply adds the card without ta
   const h = await harness(); realAdd(h);
   const last = make.last;
   const leaf = h.card('leaf'); h.view.contentEl.ownerDocument = { activeElement: leaf };
-  const ok = await h.view.applyStructureSuggestion({ kind: 'strengthen', targetId: h.ids.leaf, title: 'Reinforce', reason: 'Thin.', basis: {} }, 'Reinforce', () => null);
+  const ok = await h.view.reviewControl.applyStructureSuggestion({ kind: 'strengthen', targetId: h.ids.leaf, title: 'Reinforce', reason: 'Thin.', basis: {} }, 'Reinforce', () => null);
   await tick(); await tick();
   assert.equal(ok, true); assert.equal(h.map().nodes.length, 5, 'the card was added');
   assert.equal(make.last, last, 'no card took DOM focus');

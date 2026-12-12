@@ -336,6 +336,7 @@ const MAIN = read('main.ts');
 const RUN = read('experiences/visual-map/topic-run.ts');
 const OUTLINE_AI = read('experiences/visual-map/outline-ai-draft.ts');
 const CHAT_PICTURE = read('experiences/visual-map/chat-picture.ts');
+const STRUCTURE_REVIEW = read('experiences/visual-map/structure-review-control.ts');
 
 /** The text of one class member: from its header line to the class's next closing line `  }` (members sit at two spaces). */
 function member(source, header) {
@@ -362,7 +363,7 @@ const TREE_ENTRIES = [
   ['outline window: generator', OUTLINE_AI, /^ {2}outlineGenerator\(/m],
   ['outline window: model label', VIEW, /^ {2}private async outlineModelLabel\(/m],
   ['quickOutline', OUTLINE_AI, /^ {2}quickOutline\(/m],
-  ['structure review', VIEW, /^ {2}openStructureReview\(/m],
+  ['structure review', STRUCTURE_REVIEW, /^ {2}openStructureReview\(/m],
   ['tree model for a run (AI explore, chat expand)', VIEW, /^ {2}private async modelFor\(/m],
   ['usage notice of an expansion', VIEW, /^ {2}private treeModelIdFor\(/m],
   ['proposeChildren', RUN, /^ {2}private async runProposal\(/m]

@@ -651,12 +651,12 @@ test('06 structure: suggestions touching a locked topic are dropped and counted;
     { kind: 'strengthen', targetId: a.id, basis }, { kind: 'move', targetId: b.id, newParentId: a.id, basis },
     { kind: 'reduce', targetId: c.id, basis }, { kind: 'merge', targetId: b.id, mergeIntoId: c.id, basis }
   ], rejected: [] };
-  const { kept, skipped } = h.view.dropAiLockedSuggestions(result);
+  const { kept, skipped } = h.view.reviewControl.dropAiLockedSuggestions(result);
   assert.equal(skipped, 2);
   assert.deepEqual(kept.suggestions.map(s => s.kind), ['reduce', 'merge']);
   await h.repo.writeAiLocked(c.path, true); // locked after the review
   const count = h.view.map.nodes.length;
-  await assert.rejects(h.view.applyStructureSuggestion({ kind: 'strengthen', targetId: c.id, basis }, 'New', () => null), LOCKED_NOTICE);
+  await assert.rejects(h.view.reviewControl.applyStructureSuggestion({ kind: 'strengthen', targetId: c.id, basis }, 'New', () => null), LOCKED_NOTICE);
   assert.equal(h.view.map.nodes.length, count);
 });
 
@@ -675,13 +675,13 @@ test('V3.3 #02 structure: a card changed on disk after the review abandons the s
   // The real mutate() shows a failed write's message as a notice (errorNotice); the stub does not, so mirror it here.
   h.view.plugin.mutate = work => work().catch(error => { h.notices.push(error.message); throw error; });
   for (const suggestion of [{ kind: 'strengthen', targetId: a.id, basis }, { kind: 'move', targetId: b.id, newParentId: a.id, basis }]) {
-    await assert.rejects(h.view.applyStructureSuggestion(suggestion, 'New', () => null, id => seen.get(id)), error => error.message === stale, suggestion.kind);
+    await assert.rejects(h.view.reviewControl.applyStructureSuggestion(suggestion, 'New', () => null, id => seen.get(id)), error => error.message === stale, suggestion.kind);
     assert.equal(h.view.map.nodes.length, count, suggestion.kind);
     assert.equal(JSON.stringify([...h.contents]), files, `${suggestion.kind}: every file byte for byte as before`);
   }
   assert.equal(h.notices.filter(message => message === stale).length, 2, 'one notice per stale apply, not two');
   // Unchanged since the review: applied as before.
-  await h.view.applyStructureSuggestion({ kind: 'strengthen', targetId: b.id, basis }, 'New', () => null, id => seen.get(id));
+  await h.view.reviewControl.applyStructureSuggestion({ kind: 'strengthen', targetId: b.id, basis }, 'New', () => null, id => seen.get(id));
   assert.equal(h.view.map.nodes.length, count + 1);
 });
 
@@ -1226,7 +1226,7 @@ test('1-ii real wiring: the view opens the rename window; Apply renames one card
   assert.equal(buttonOf(rows[0], 'vam-structure-apply').disabled, true); assert.equal(buttonOf(rows[1], 'vam-structure-keep').disabled, true);
   assert.equal(buttonOf(rows[2], 'vam-structure-apply').disabled, false);
   modal.close();
-  assert.equal(h.view.structureReviewWindow, null, 'closing the window releases it');
+  assert.equal(h.view.reviewControl.structureReviewWindow, null, 'closing the window releases it');
 });
 
 test('1-ii real wiring: the card Apply and Keep buttons write the note through the view (no stub between the click and the write)', async () => {

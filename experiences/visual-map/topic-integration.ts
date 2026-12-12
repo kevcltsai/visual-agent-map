@@ -1,5 +1,6 @@
 import { type RunStyle } from "../../ai/note-style-store";
 import type { AiResult } from "../../ai/types";
+import type { PlanBlocks } from "./plan-blocks";
 import { type StagedParent } from "./research-flow";
 import { errorMessage } from "../../core/error-message";
 import { withThinkingOrigin } from "./thinking-origin";
@@ -16,13 +17,7 @@ import type { UpdateMode } from "../../ai/note-style-recipe";
 import { type WritebackHooks, type QueuedCharts } from "./topic-run";
 import { buildSubtreeOutline, subtreeOutlineText } from "./subtree-plan";
 import type { Suggestion } from "../../ai/types";
-import {
-  groupByRoot,
-  singleCardBrief,
-  type PlanBlockPorts,
-  type ResearchPlanSession,
-  type CardOutcome
-} from "../../core/research-plan";
+import { groupByRoot, singleCardBrief, type ResearchPlanSession, type CardOutcome } from "../../core/research-plan";
 import { childContribution } from "../../core/integration-content";
 import { TaskOptions, type SynthesisObserver } from "./modals";
 import type VisualAgentMapPlugin from "../../main";
@@ -104,7 +99,7 @@ export interface TopicIntegrationHost {
   recordNoteWrite(path: string, before: Note, after: Note, label: string, followsAligned?: boolean): void;
   queueCharts(job: QueuedCharts): void;
   writebackHooks(): WritebackHooks;
-  planBlockPorts(signal: AbortSignal): PlanBlockPorts;
+  planBlocks(): PlanBlocks;
   startSynthesis(
     node: MapNode,
     options: TaskOptions,
@@ -188,7 +183,7 @@ export class TopicIntegration {
       ).get(rootId) ?? [node.id]
     );
     inTree.add(rootId);
-    const ports = this.host.planBlockPorts(signal);
+    const ports = this.host.planBlocks().planBlockPorts(signal);
     const own = await ports.read(node.id);
     const root = rootId === node.id ? own : await ports.read(rootId);
     const found = singleCardBrief({

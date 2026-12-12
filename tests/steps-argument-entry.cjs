@@ -149,7 +149,7 @@ test('switch off: the opening screen offers no research tab (host has no startAr
     const { view, calls } = fakeView();
     view.plugin.settings.experimentalArgumentMap = on;
     view.startArgumentFromTab = claim => VisualAgentMapView.prototype.startArgumentFromTab.call(view, claim);
-    view.chatSelectionIds = () => [];
+    view.chatControl = { chatSelectionIds: () => [] };
     const host = VisualAgentMapView.prototype.chatHost.call(view);
     assert.equal(typeof host.startArgumentResearch, on ? 'function' : 'undefined', `host, switch ${on}`);
     press(view, 'claim');

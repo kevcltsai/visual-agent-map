@@ -100,7 +100,7 @@ async function harness({ items, caps = { imageInput: { maxEdgePx: 1568, maxBytes
   const image = async (id = 'img1') => (await saved()).canvasItems.find(i => i.id === id);
   const apply = async actions => (await view.chatReplyLoop.applyMapChatActions({ actions, rejected: [] }, { mdHashes: {}, topicHashes: {} }));
   const select = id => { view.chatPicture.chatImageId = id; };
-  const send = async text => { chat.draft = text; await view.sendMapChat(); };
+  const send = async text => { chat.draft = text; await view.chatControl.sendMapChat(); };
   return { repo, app, contents, files, doc, ids, control, view, chat, plugin, notices, saved, edit, image, apply, select, send };
 }
 
@@ -301,7 +301,7 @@ test('send: Stop while the picture is being prepared abandons the turn: no AI ca
   h.select('img1');
   const gate = deferred(); h.control.readGate = gate.promise;
   h.chat.draft = 'place anchors';
-  const sending = h.view.sendMapChat();
+  const sending = h.view.chatControl.sendMapChat();
   await until(() => h.control.reads === 1);
   h.view.stopMapChat();
   assert.equal(h.chat.draft, 'place anchors', 'taken back at once');
@@ -317,7 +317,7 @@ test('send: a reply that arrives after Stop writes nothing', async () => {
   h.select('img1');
   const reply = deferred(); h.control.reply = () => reply.promise;
   h.chat.draft = 'place anchors';
-  const sending = h.view.sendMapChat();
+  const sending = h.view.chatControl.sendMapChat();
   await until(() => h.control.requests.length === 1);
   h.view.stopMapChat();
   reply.resolve({ reply: 'done', actions: anchorAction, rejected: [] });
@@ -334,11 +334,11 @@ test('send (M9): Stop, then a second message at once, then the first reply comes
     const replies = [deferred(), deferred()];
     h.control.reply = () => replies[h.control.requests.length - 1].promise;
     h.chat.draft = 'first';
-    const first = h.view.sendMapChat();
+    const first = h.view.chatControl.sendMapChat();
     await until(() => h.control.requests.length === 1);
     h.view.stopMapChat();
     h.chat.draft = 'second';
-    const second = h.view.sendMapChat();
+    const second = h.view.chatControl.sendMapChat();
     await until(() => h.control.requests.length === 2);
     replies[0].resolve({ reply: 'late', actions: [...anchorAction, link('anchor:p1', h.ids.a)], rejected: [] });
     await first;
@@ -358,7 +358,7 @@ test('send: a retry reads the picture again (origin carries only the id)', async
   await h.send('place anchors');
   const origin = h.chat.transcriptList[0].origin;
   h.view.chatPicture.chatImageId = null; // the selection moved on; the retry is about the same picture
-  await h.view.sendMapChat(origin);
+  await h.view.chatControl.sendMapChat(origin);
   assert.equal(h.control.reads, 2);
   assert.match(h.control.requests[1].imageDataUrl, /^data:image\//);
 });
@@ -369,7 +369,7 @@ test('send (G05): a retry after switching to a model without image input is stil
   await h.send('place anchors');
   const origin = h.chat.transcriptList[0].origin;
   h.control.caps = {};
-  await h.view.sendMapChat(origin);
+  await h.view.chatControl.sendMapChat(origin);
   assert.equal(h.control.reads, 1, 'only the first send read the picture');
   assert.equal(h.control.requests.length, 1, 'the retry made no AI call');
   assert.deepEqual(plain(h.notices), ['This model cannot read pictures. Pick another model or select no picture. Nothing was sent.']);
@@ -396,7 +396,7 @@ test('plan: "show me first" offers a plan for anchors and writes nothing; Apply 
 
 test('plan: "apply at once" writes at once when the reply only places anchors', async () => {
   const h = await harness();
-  h.select('img1'); h.view.chatImageMode = () => 'direct';
+  h.select('img1'); h.view.chatControl.chatImageMode = () => 'direct';
   h.control.reply = async () => ({ reply: 'Placed', actions: anchorAction, rejected: [] });
   await h.send('place anchors');
   assert.equal(h.chat.plans.length, 0);
@@ -407,7 +407,7 @@ test('plan: "apply at once" writes at once when the reply only places anchors', 
 test('plan A4 (counter-example): a turn that sent a picture and also asks for delete_topic or edit_md_file gets a plan even in "apply at once"; a turn without a picture does not', async () => {
   for (const [action, reason] of [[{ kind: 'delete_topic', nodeId: 'x', branch: false }, 'image_other_actions'], [{ kind: 'rename_topic', nodeId: 'x', title: 'No' }, 'image_other_actions']]) {
     const h = await harness();
-    h.select('img1'); h.view.chatImageMode = () => 'direct';
+    h.select('img1'); h.view.chatControl.chatImageMode = () => 'direct';
     h.control.reply = async () => ({ reply: 'r', actions: [{ ...action, nodeId: h.ids.a }], rejected: [] });
     await h.send('go');
     assert.equal(h.chat.plans.length, 1, action.kind);
@@ -415,7 +415,7 @@ test('plan A4 (counter-example): a turn that sent a picture and also asks for de
     assert.equal((await h.saved()).nodes.find(n => n.id === h.ids.a) !== undefined, true, 'nothing was changed');
   }
   const h = await harness();
-  h.view.chatImageMode = () => 'direct';
+  h.view.chatControl.chatImageMode = () => 'direct';
   h.control.reply = async () => ({ reply: 'r', actions: [{ kind: 'rename_topic', nodeId: h.ids.a, title: 'Rib' }], rejected: [] });
   await h.send('go');
   assert.equal(h.chat.plans.length, 0, 'no picture sent: the rule of today (applied at once)');
@@ -652,7 +652,7 @@ test('P4b preview (counter-example): Apply, Cancel, the next message, abort, a p
   await o.h.send('and then?');
   assert.equal(dots(o.el()).length, 0, 'superseded');
   // Abort (view closing).
-  o = await planned(); o.h.view.abortMapChat();
+  o = await planned(); o.h.view.chatControl.abortMapChat();
   assert.equal(dots(o.el()).length, 0, 'aborted');
   // Another picture is chosen: the plan card can still be applied, so its dots stay (F-b M2); Apply then takes them away.
   o = await planned(); o.h.view.chatPicture.setChatImage('img2');
@@ -997,6 +997,7 @@ const fsOf = require('node:fs'), pathOf = require('node:path');
 const VIEW_SRC = fsOf.readFileSync(pathOf.join(__dirname, '..', 'experiences', 'visual-map', 'view.ts'), 'utf8');
 const IMAGE_START_SRC = fsOf.readFileSync(pathOf.join(__dirname, '..', 'experiences', 'visual-map', 'chat-images-start.ts'), 'utf8');
 const REPLY_LOOP_SRC = fsOf.readFileSync(pathOf.join(__dirname, '..', 'experiences', 'visual-map', 'chat-reply-loop.ts'), 'utf8');
+const CONTROL_SRC = fsOf.readFileSync(pathOf.join(__dirname, '..', 'experiences', 'visual-map', 'chat-controller.ts'), 'utf8');
 const CHAT_SRC = fsOf.readFileSync(pathOf.join(__dirname, '..', 'experiences', 'visual-map', 'map-chat.ts'), 'utf8');
 /** The text of one method of the view: from its signature line to the next method at the same indent. */
 const methodOf = (src, name) => {
@@ -1148,7 +1149,7 @@ test('G06a: Cancel on a suggested move writes nothing', async () => {
 test('G06a (counter-example): move_anchor is never applied directly: "apply at once" and auto-apply both still wait for confirmation', async () => {
   for (const mode of ['direct', 'auto']) {
     const h = await harness(); h.select('img1');
-    if (mode === 'direct') h.view.chatImageMode = () => 'direct'; else h.view.chatTurn.chatAutoApply = true;
+    if (mode === 'direct') h.view.chatControl.chatImageMode = () => 'direct'; else h.view.chatTurn.chatAutoApply = true;
     h.control.reply = async () => ({ reply: 'r', actions: [moveAnchor('old1', 0.6, 0.7)], rejected: [] });
     await h.send('x');
     assert.equal(h.chat.plans.length, 1, mode);
@@ -1265,7 +1266,7 @@ test('G06b (counter-example): Cancel, the next message, abort and a map switch c
   o.h.control.reply = async () => ({ reply: 'No change', actions: [], rejected: [] });
   await o.h.send('and then?');
   assert.equal(moveTargets(o.el()).length + moveLinks(o.el()).length, 0, 'next message'); assert.equal(o.h.contents.get(MAP), file); assert.equal(o.h.view.history.undoEntry, undefined);
-  o = await movePlanned(); file = o.h.contents.get(MAP); o.h.view.abortMapChat();
+  o = await movePlanned(); file = o.h.contents.get(MAP); o.h.view.chatControl.abortMapChat();
   assert.equal(moveTargets(o.el()).length + moveLinks(o.el()).length, 0, 'aborted'); assert.equal(o.h.contents.get(MAP), file);
   o = await movePlanned(); file = o.h.contents.get(MAP);
   o.h.view.map = { ...o.h.view.map, id: 'map-b' }; o.h.view.placeChatPanel = () => {}; o.h.view.syncChatNarrow = () => {};
@@ -1408,7 +1409,7 @@ test('A4 wording: each code of a canvas search has its own sentence, in the line
   assert.match(methodOf(CHAT_SRC, 'buildImageResult'), /current\.looking\s*\?\s*t\("ui\.map_chat_images_looking"\)/);
   assert.match(methodOf(CHAT_SRC, 'settleImages'), /"code"/);
   assert.match(fsOf.readFileSync(pathOf.join(__dirname, '..', 'experiences', 'visual-map', 'map-chat-turn-record.ts'), 'utf8'), /imageCheckWords\(block\)/);
-  assert.match(methodOf(VIEW_SRC, 'settleChatImages'), /"code"/);
+  assert.match(methodOf(CONTROL_SRC, 'settleChatImages'), /"code"/);
 });
 
 test('A4 retry: the two retryable codes give the message the existing retry button; none-fits and a restored (stale) message do not', () => {

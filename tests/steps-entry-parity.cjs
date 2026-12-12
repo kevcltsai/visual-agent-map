@@ -361,7 +361,7 @@ const TREE_NAMES = /treeModel|treeReasoning|treeModelIdFor|this\.modelFor\(/;
 const TREE_ENTRIES = [
   ['map chat request', CHAT_REQUEST, /^ {2}async buildChatRequest\(/m],
   ['map chat: past-card ranking', CHAT_REQUEST, /^ {2}private async rankPastCards\(/m],
-  ['map chat: Complete my prompt', VIEW, /^ {2}private async improveChatPrompt\(/m],
+  ['map chat: Complete my prompt', read('experiences/visual-map/chat-controller.ts'), /^ {2}async improveChatPrompt\(/m],
   ['map chat: image notice', CHAT_PICTURE, /^ {2}chatImageNotice\(/m],
   ['map chat: model picker', VIEW, /^ {2}private chatModelChoices\(/m],
   ['outline window: generator', OUTLINE_AI, /^ {2}outlineGenerator\(/m],

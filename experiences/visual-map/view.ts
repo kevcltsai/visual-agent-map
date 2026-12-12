@@ -460,7 +460,7 @@ import { detailAiHash, plannedUpdateMode, summaryAiHash, writtenBy } from "../..
 import { dedupeImageEmbeds } from "../../core/image-keys";
 import type { DetailTemplate } from "../../ai/detail-templates";
 import { emptyNoteStyleStore, type NoteStyleStore, type RunStyle } from "../../ai/note-style-store";
-import { DEFAULT_OUTLINE_PRESET_ID, listPresets, resolvePreset } from "../../ai/prompt-presets";
+import { DEFAULT_OUTLINE_PRESET_ID } from "../../ai/prompt-presets";
 import type { UpdateMode } from "../../ai/note-style-recipe";
 import { backupNoteFile } from "./note-backup";
 import { type QueuedCharts, type ResearchStart, type SelectionSynthesisTask, type WritebackHooks } from "./topic-run";
@@ -691,10 +691,7 @@ import {
   cleanOutlineSummary,
   createOutlineMap,
   OUTLINE_NODE_LIMIT,
-  type OutlineSummaryBank,
-  OUTLINE_TITLE_LIMIT,
-  outlineSummaryBank,
-  type OutlineNode
+  OUTLINE_TITLE_LIMIT
 } from "./outline-import";
 import {
   buildClipboardPayload,
@@ -812,6 +809,7 @@ import { TopicTreeModal } from "../../ui/modals/topic-tree-modal";
 import type { FieldLinks, ModelChoices } from "./research-fields";
 import { aiModeOptions, type AiModeOptions } from "./ai-mode";
 import { AiCardEditor } from "./ai-card-editor";
+import { OutlineAiDraft } from "./outline-ai-draft";
 import { openStylePopover, type StylePopover, type StylePopoverState } from "./style-popover";
 import { openTreePicker, pickedFirst, pickableTrees, type TreePicker } from "./tree-picker";
 import { openTreeProofPanel, type TreeProofPanel } from "./tree-proof-panel";
@@ -2036,7 +2034,6 @@ export class VisualAgentMapView extends ItemView {
   private treeProposalsWindow: TreeProposalsModal | null = null;
   /** Per map: the suggestions that were waiting when its title-suggestion bar was closed in this session. A new one brings the bar back, and so does a reload (the bar is derived from the notes). */
   private titleSuggestionBarClosed = new Map<string, Set<string>>();
-  private outlineStarting: AbortController | null = null;
   /** The AI structure review that hid its window. The view owns it: Stop, the result and the highlights. */
   private structureReviewTask: {
     mapPath: string;
@@ -2048,19 +2045,6 @@ export class VisualAgentMapView extends ItemView {
     /** Reopens the window with the result (staleness and apply still check the map as it is then). */
     reopen: (result: StructureReviewResult) => void;
   } | null = null;
-  /** The AI outline generation that hid the import window, with the window's inputs so it can be reopened. */
-  private outlineDraftTask: {
-    mapPath: string;
-    controller: AbortController;
-    state: "running" | "done" | "failed" | "stopped";
-    inputs: OutlineDraftInputs;
-    markdown?: string;
-    /** The AI's summaries by heading path: the outline box only keeps headings, so the import finds them again here. */
-    summaries?: OutlineSummaryBank;
-    message?: string;
-  } | null = null;
-  /** The summaries of each parent's latest quick outline (by heading path below its root), used when the reviewed list is created. */
-  private quickOutlineSummaries = new Map<string, OutlineSummaryBank>();
   private viewportEl: HTMLElement | null = null;
   private stageEl: HTMLElement | null = null;
   private edgesEl: SVGSVGElement | null = null;
@@ -2893,7 +2877,7 @@ export class VisualAgentMapView extends ItemView {
     if (this.chatImageFinder.isRunning()) return true;
     for (const task of this.plugin.topicRuns.syntheses(this).topics.values()) if (task.state === "running") return true;
     if (this.cardRuns.hasStarting() || this.mergeDrafts.isRunning()) return true;
-    if (this.structureReviewTask || this.outlineDraftTask) return true;
+    if (this.structureReviewTask || this.outlineAi.task) return true;
     const runs = this.plugin.topicRuns,
       batches = this.plugin.expansionCoordinator;
     return (this.map?.nodes ?? []).some(
@@ -4745,6 +4729,33 @@ export class VisualAgentMapView extends ItemView {
   private closeAiCardPopover(): void {
     this.aiCards.close();
   }
+  private outlineAiState?: OutlineAiDraft;
+  /** The AI outlines of the open map: the import window's run and the quick outline (outline-ai-draft.ts). */
+  private get outlineAi(): OutlineAiDraft {
+    return (this.outlineAiState ??= new OutlineAiDraft({
+      plugin: this.plugin,
+      session: this.session,
+      closed: () => this.closed,
+      captureSession: () => this.captureBackgroundSession(),
+      render: () => this.render(),
+      openImport: (prefill, summaries) => this.openOutlineImport(prefill, summaries),
+      lockedParent: (id, note) => !!this.aiLockReason("addChild", [id], new Map([[id, note]])),
+      usageMapField: () => this.usageMapField(),
+      contentLanguage: (settings, request) => outputLanguageForMap(this.map, settings.language, request.topic),
+      withSources: (request, signal, extra) => this.withOutlineSources(request, signal, extra),
+      modelFor: (note, path, runOnce) => this.modelFor(note, path, runOnce),
+      place: node => this.outlinePlace(node),
+      importOutline: request => this.importOutline(request)
+    }));
+  }
+  /** The import window's AI outline generator (OutlineAiDraft). */
+  private outlineGenerator(initialTopic?: string, prefill?: OutlineDraftPrefill): OutlineGenerator {
+    return this.outlineAi.outlineGenerator(initialTopic, prefill);
+  }
+  /** Quick explore in the Next Step dialog, and the chat's expand. */
+  private quickOutline(node: MapNode): QuickOutline {
+    return this.outlineAi.quickOutline(node);
+  }
   private captureMapSession(): () => boolean {
     const path = this.path,
       epoch = this.mapOpenEpoch;
@@ -4881,29 +4892,23 @@ export class VisualAgentMapView extends ItemView {
   }
   /** A rename or move keeps the open map's background work: the view-owned tasks follow the new path. */
   private followTaskPaths(next: string): void {
-    if (this.outlineDraftTask) this.outlineDraftTask.mapPath = next;
+    this.outlineAi.followPath(next);
     if (this.structureReviewTask) this.structureReviewTask.mapPath = next;
   }
   /** Background AI work that belongs to the open map, not accepted plugin-owned topic runs. */
   private dropMapBackground(): void {
     this.backgroundEpoch++;
     this.clearChatHighlight();
-    this.quickOutlineSummaries.clear();
     const review = this.structureReviewTask;
-    const draft = this.outlineDraftTask;
     const reviewWindow = this.structureReviewWindow;
     const proposalsWindow = this.treeProposalsWindow;
-    const preparing = this.outlineStarting;
     this.structureReviewTask = null;
-    this.outlineDraftTask = null;
     this.structureReviewWindow = null;
     this.treeProposalsWindow = null;
-    this.outlineStarting = null;
     const starting = this.cardRuns.takeStarting();
-    preparing?.abort();
+    this.outlineAi.drop();
     for (const controller of starting) controller.abort();
     review?.controller.abort();
-    draft?.controller.abort();
     reviewWindow?.close();
     proposalsWindow?.close();
     this.highlightStructure([]);
@@ -5338,148 +5343,6 @@ export class VisualAgentMapView extends ItemView {
       ? { map: "editable", selected: { id: node.id, title: this.notes.get(node.id)?.title ?? node.path } }
       : { map: "editable" };
   }
-  /**
-   * The AI outline generator for the import window: workspace model, after the usual AI usage check. Once AI starts
-   * the window hides itself and this view owns the run (status bar with Stop); the result waits there for review.
-   */
-  private outlineGenerator(initialTopic?: string, prefill?: OutlineDraftPrefill): OutlineGenerator {
-    const session = this.captureBackgroundSession();
-    return {
-      presets: this.plugin,
-      initialTopic,
-      ...(prefill ? { prefill } : {}),
-      generate: async (request, signal, started) => {
-        if (!session() || signal.aborted) throw new Error(t("ui.outline_ai_not_started"));
-        if (this.outlineStarting || this.outlineDraftTask?.state === "running") throw new Error(t("ui.ai_running_ai"));
-        const controller = new AbortController();
-        this.outlineStarting = controller;
-        const forward = (): void => controller.abort();
-        const detach = (): void => {
-          signal.removeEventListener("abort", forward);
-          controller.signal.removeEventListener("abort", detach);
-          if (this.outlineStarting === controller) this.outlineStarting = null;
-        };
-        signal.addEventListener("abort", forward, { once: true });
-        controller.signal.addEventListener("abort", detach, { once: true });
-        const preparing = (): boolean =>
-          session() && this.outlineStarting === controller && !controller.signal.aborted && !signal.aborted;
-        const checkPreparing = (): void => {
-          if (!preparing()) throw new Error(t("ui.outline_ai_not_started"));
-        };
-        try {
-          const settings = this.plugin.settings;
-          // The model menu's pick is for this generation only; drawing the tree uses the tree model (and its reasoning).
-          const current = this.plugin.treeModelChoice();
-          // Under a topic the default follows that topic's manual model (as the window's default entry says), with the
-          // reasoning the topic stored or else the tree's. A new tree or a parent with no manual model uses the tree model.
-          const parent =
-            request.placement?.kind === "under"
-              ? this.map?.nodes.find(node => node.id === (request.placement as { parentId: string }).parentId)
-              : undefined;
-          // AI lock: no outline for a locked parent, read fresh so a lock set meanwhile counts; refused before any AI.
-          const map = this.map ?? undefined;
-          const parentNote = parent ? await this.plugin.repo.readNote(parent.path, map) : undefined;
-          checkPreparing();
-          if (parent && parentNote && this.aiLockReason("addChild", [parent.id], new Map([[parent.id, parentNote]]))) {
-            new Notice(t("ui.ai_locked_notice"));
-            throw new Error(t("ui.ai_locked_notice"));
-          }
-          const inherited = parent
-            ? await this.plugin.repo.resolveTopicModel(parent.path, map, undefined, current)
-            : null;
-          checkPreparing();
-          const { model, reasoning } = resolveTaskModel({
-            runOnce: request.model ? { model: request.model } : null,
-            override:
-              inherited?.origin === "override" ? { model: inherited.model, reasoning: inherited.reasoning } : null,
-            current
-          });
-          const { placement: _placement, ...forService } = request;
-          void _placement;
-          // Under a card whose own title is the topic (the user did not change it): the new subtopics follow the card's note and do not
-          // repeat its current subtopics (quoted as data). A changed topic is a different subject, so nothing of the card is carried.
-          const carry =
-            parent && parentNote && request.topic.trim() === parentNote.title.trim()
-              ? {
-                  noteDetail: parentNote.detail,
-                  existingChildren: (this.map?.nodes ?? [])
-                    .filter(item => item.parentId === parent.id)
-                    .map(item => this.notes.get(item.id)?.title ?? "")
-                }
-              : {};
-          const run: { task?: NonNullable<VisualAgentMapView["outlineDraftTask"]> } = {};
-          const ran = await this.plugin.confirmAiUsage(model, async () => {
-            if (!preparing()) return;
-            // Unlink the modal signal before hiding it, but hold the reservation until the task is registered.
-            signal.removeEventListener("abort", forward);
-            const inputs = started();
-            if (!session() || controller.signal.aborted || this.outlineStarting !== controller) return;
-            const own: NonNullable<VisualAgentMapView["outlineDraftTask"]> = {
-              mapPath: this.path,
-              controller,
-              state: "running",
-              inputs
-            };
-            run.task = own;
-            this.outlineDraftTask = own;
-            detach();
-            try {
-              this.render();
-              if (!session() || controller.signal.aborted || this.outlineDraftTask !== own) return;
-              const requestWithSources = await this.withOutlineSources(
-                {
-                  ...forService,
-                  ...carry,
-                  ...this.usageMapField(),
-                  language: settings.language,
-                  contentLanguage: outputLanguageForMap(this.map, settings.language, request.topic),
-                  model,
-                  reasoning
-                },
-                controller.signal
-              );
-              if (!session() || controller.signal.aborted || this.outlineDraftTask !== own) return;
-              const result = await this.plugin.outlineGeneration.generate(requestWithSources, controller.signal);
-              // Stopped, replaced or the view closed meanwhile: the late result is dropped.
-              if (!session() || controller.signal.aborted || this.outlineDraftTask !== own) return;
-              own.state = "done";
-              own.markdown = result.markdown;
-              own.summaries = outlineSummaryBank(result.nodes);
-              backgroundResultNotice(t("ui.outline_ai_ready"), {
-                label: t("ui.background_review"),
-                open: () => this.reopenOutlineDraft(own)
-              });
-            } catch (error) {
-              if (!session() || controller.signal.aborted || this.outlineDraftTask !== own) return;
-              own.state = "failed";
-              own.message = plainFailure(t("error.plain_outline_context"), error);
-              new Notice(own.message);
-            }
-            if (session() && this.outlineDraftTask === own) this.render();
-          });
-          if (!ran || !run.task) throw new Error(t("ui.outline_ai_not_started"));
-          return run.task.markdown ?? "";
-        } finally {
-          detach();
-        }
-      }
-    };
-  }
-  /** Reopens the import window from a finished, failed or stopped AI outline; the waiting task is consumed. */
-  private reopenOutlineDraft(task: NonNullable<VisualAgentMapView["outlineDraftTask"]>): void {
-    if (this.outlineDraftTask !== task || task.mapPath !== this.path || task.state === "running" || this.closed) return;
-    this.outlineDraftTask = null;
-    this.render();
-    this.openOutlineImport(
-      {
-        inputs: task.inputs,
-        ...(task.state === "done" && task.markdown !== undefined
-          ? { markdown: task.markdown }
-          : { message: task.message ?? t("ui.outline_ai_stopped") })
-      },
-      task.summaries
-    );
-  }
   /** The status bars for background AI work on the open map: structure review and AI outline generation. */
   /** Which button of the progress bar was pressed last, on which map: the focus waits for the other button to appear (see keepArgumentBarFocus). */
   private argumentBarPressed: { path: string; action: "stop" | "resume" } | null = null;
@@ -5597,35 +5460,7 @@ export class VisualAgentMapView extends ItemView {
         running: false,
         review: { label: t("ui.tree_proposals_view"), open: () => this.openTreeProposals() }
       });
-    const draft = this.outlineDraftTask;
-    if (draft && draft.mapPath === this.path) {
-      const running = draft.state === "running";
-      renderBackgroundStatus(parent, {
-        title: t("ui.outline_ai_generate"),
-        value: running
-          ? t("ui.outline_ai_running")
-          : draft.state === "done"
-            ? t("ui.outline_ai_bar_ready")
-            : (draft.message ?? t("ui.outline_ai_stopped")),
-        running,
-        ...(running
-          ? {
-              onStop: () => {
-                if (this.closed || this.outlineDraftTask !== draft || draft.mapPath !== this.path) return;
-                if (draft.state !== "running") return;
-                draft.state = "stopped";
-                draft.controller.abort();
-                this.render();
-              }
-            }
-          : { review: { label: t("ui.background_review"), open: () => this.reopenOutlineDraft(draft) } }),
-        onDismiss: () => {
-          if (this.closed || this.outlineDraftTask !== draft || draft.mapPath !== this.path) return;
-          this.outlineDraftTask = null;
-          this.render();
-        }
-      });
-    }
+    this.outlineAi.renderBar(parent);
     // Derived from the notes, so it returns after a reload; not while Research All holds the map or in a presentation.
     const waitingCards = this.titleSuggestionCards();
     const waiting = waitingCards.length;
@@ -5850,74 +5685,6 @@ export class VisualAgentMapView extends ItemView {
       if (this.structureReviewWindow === modal) this.structureReviewWindow = null;
       throw error;
     }
-  }
-  /** Quick explore in the Next Step dialog: the same generator, reviewed in the dialog, then added under the topic. */
-  private quickOutline(node: MapNode): QuickOutline {
-    const session = this.captureBackgroundSession();
-    const current = (): boolean => session() && !!this.map?.nodes.some(item => item.id === node.id);
-    const check = (signal?: AbortSignal): void => {
-      if (!current() || signal?.aborted) throw new Error(t("ui.outline_ai_not_started"));
-    };
-    const settings = this.plugin.settings;
-    return {
-      presets: listPresets(settings.promptPresets, "outline", settings.language).map(({ id, name }) => ({ id, name })),
-      generate: async (request, signal, steer): Promise<OutlineNode[]> => {
-        check(signal);
-        const note = await this.plugin.repo.readNote(node.path, this.map ?? undefined);
-        check(signal);
-        if (note.aiLocked) throw new Error(t("ui.ai_locked_notice"));
-        const { preset } = resolvePreset(settings.promptPresets, "outline", request.presetId, request.language);
-        const used = await this.modelFor(note, node.path, request.runOnce);
-        check(signal);
-        const requestWithSources = await this.withOutlineSources(
-          {
-            ...this.usageMapField(),
-            topic: note.title,
-            presetText: request.requirements ? `${preset.text}\n\n${request.requirements}` : preset.text,
-            language: request.language,
-            model: used.model,
-            reasoning: used.reasoning,
-            ...(request.byContent ? { byContent: true as const } : {}),
-            // The card's own note and its current subtopics, so the new subtopics follow the note and do not repeat (quoted as data).
-            noteDetail: note.detail,
-            existingChildren: (this.map?.nodes ?? [])
-              .filter(item => item.parentId === node.id)
-              .map(item => this.notes.get(item.id)?.title ?? ""),
-            ...this.outlinePlace(node)
-          },
-          signal,
-          request.chatSources
-        );
-        check(signal);
-        const result = await this.plugin.outlineGeneration.generate(requestWithSources, signal, steer);
-        check(signal);
-        this.quickOutlineSummaries.set(node.id, outlineSummaryBank(result.nodes, true));
-        return result.nodes;
-      },
-      create: (nodes, options) => {
-        check();
-        return this.importOutline({
-          nodes: applyOutlineSummaries(nodes, this.quickOutlineSummaries.get(node.id) ?? new Map()),
-          placement: { kind: "under", parentId: node.id },
-          source: null,
-          aiGenerated: true,
-          shallowResearch: !!options.shallowResearch,
-          researchEveryTopic: true,
-          // The research of the new topics is the short overview (the web is available, the AI decides).
-          ...(options.shallowResearch
-            ? {
-                researchOptions: {
-                  referenceGroups: options.referenceGroups ?? [],
-                  ...(options.outputLanguage ? { outputLanguage: options.outputLanguage } : {}),
-                  ...(options.noteStyle ? { noteStyle: options.noteStyle } : {}),
-                  ...(options.requirements ? { requirements: options.requirements } : {})
-                }
-              }
-            : {}),
-          ...(options.noteStyle ? { noteStyle: options.noteStyle } : {})
-        });
-      }
-    };
   }
   /** The AI sees each card's title, summary and status only; never a note body. */
   private describeForReview(id: string): { title: string; summary: string; status: string } | undefined {

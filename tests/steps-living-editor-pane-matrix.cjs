@@ -175,7 +175,7 @@ async function world({ vault, width = 1024 } = {}) {
     return finish(JSON.stringify({ baseRevision: input.base.revision, requiresWeb: false, operations: [{ kind: 'output', text: `Result: ${title}`, evidence: [] }] }), { signal: options.signal, parsed() {} });
   } };
   const view = new VisualAgentMapView({ app }, plugin);
-  view.armHighlightFade = () => {};
+  view.chatHighlight.armHighlightFade = () => {};
   view.registerEvent = () => {};
   const stage = make('div');
   view.path = MAP; view.map = await repo.readMap(MAP); view.stageEl = stage; view.contentEl = element('div');

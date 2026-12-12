@@ -62,7 +62,7 @@ async function harness({ proof = false, detail = `${SENTENCE}${proof ? ` [a](${R
   repo.settings = host.settings;
   const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...obsidian, Notice: class { constructor(message) { log.notices.push(message); } } } });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
-  view.armHighlightFade = () => {};
+  view.chatHighlight.armHighlightFade = () => {};
   const hydrate = async () => { view.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };
   Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, hydrate, ancestorContext: async () => '' });
   view.noteRecord.queueCharts = job => { log.charts.push({ job, at: [...log.order] }); };

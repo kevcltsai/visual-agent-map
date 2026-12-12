@@ -1,0 +1,247 @@
+import { type ChatReplyStep } from "./merge-drafts";
+import { withVerifiedNoteHistory, type TransactionEntry } from "./map-transaction";
+import { type ChatRun } from "./chat-action-writer";
+import { t } from "../../i18n";
+import { type App, type Editor, Notice, TFile } from "obsidian";
+import { MapChatPanel, type MapChatOrigin } from "./map-chat";
+import { MapChatTurnRecord } from "./map-chat-turn-record";
+import { type MapChatImageMode } from "../../core/map-chat-plan";
+import type VisualAgentMapPlugin from "../../main";
+import type { MapSession } from "./session/map-session";
+import type { ChatTurnState } from "./chat-turn-state";
+import type { ChatPicture } from "./chat-picture";
+import type { ChatRequest } from "./chat-request";
+
+/** What undoing a chat reply needs from the map view. */
+export interface ChatUndoHost {
+  app(): App;
+  plugin(): VisualAgentMapPlugin;
+  session(): MapSession;
+  chatTurn(): ChatTurnState;
+  chatPicture(): ChatPicture;
+  chatRequest(): ChatRequest;
+  chat(): MapChatPanel | null;
+  applying(): boolean;
+  travel(redo: boolean): Promise<void>;
+  imageMode(): MapChatImageMode;
+  closed(): boolean;
+  readChatFile(path: string): Promise<{ file: TFile; text: string; editor: Editor | null } | null>;
+}
+
+/** A written reply becomes one undo step of the view; this keeps that step and reports on it. */
+export class ChatUndo {
+  constructor(private readonly host: ChatUndoHost) {}
+  private get plugin(): VisualAgentMapPlugin {
+    return this.host.plugin();
+  }
+  private get chatTurn(): ChatTurnState {
+    return this.host.chatTurn();
+  }
+  private get closed(): boolean {
+    return this.host.closed();
+  }
+  private get app(): App {
+    return this.host.app();
+  }
+  private get path(): string {
+    return this.host.session().path;
+  }
+  private get history(): MapSession["history"] {
+    return this.host.session().history;
+  }
+  private get chatPicture(): ChatPicture {
+    return this.host.chatPicture();
+  }
+  private get chatRequest(): ChatRequest {
+    return this.host.chatRequest();
+  }
+  /** The undo step of the reply applied last (undefined when it wrote nothing): the chat's "undo this reply" button acts on it. */
+  chatReplyEntry(): TransactionEntry | undefined {
+    return this.chatTurn.chatReplyStep?.entry;
+  }
+  /** True when `entry` is the newest undo step of this view, so one undo takes back exactly that reply and nothing else. */
+  private isNewestUndoStep(entry: TransactionEntry): boolean {
+    return (this.history.undoEntry as unknown) === entry;
+  }
+  /** Where the undo step of a written reply is now (see the chat's "Undo this reply" button). */
+  chatReplyUndoState(entry: TransactionEntry): "top" | "undone" | "other" {
+    if (this.isNewestUndoStep(entry)) return "top";
+    return (this.history.redoEntry as unknown) === entry ? "undone" : "other";
+  }
+  /** Undoes exactly the reply when it is the newest undo step; otherwise nothing changes and the Notice says how to undo in order. */
+  async undoChatReply(entry: TransactionEntry): Promise<"undone" | "later"> {
+    const later = (): "later" => {
+      if (this.chatReplyUndoState(entry) !== "undone") new Notice(t("ui.map_chat_undo_reply_later"));
+      return "later";
+    };
+    if (this.host.applying() || !this.isNewestUndoStep(entry)) return later();
+    // Through the write queue like Mod+Z: an undo outside it saves Map.md as an outside edit, and changed() clears the history.
+    let undone = false;
+    await this.plugin.mutate(async () => {
+      if (this.host.applying() || !this.isNewestUndoStep(entry)) return;
+      await this.host.travel(false);
+      undone = true;
+    });
+    return undone ? "undone" : later();
+  }
+  /** What the finished turn tells the panel: the picture it sent ("AI looked at this picture") and, when applied directly, the undo step. */
+  markChatTurn(
+    origin: MapChatOrigin,
+    request: { imageDataUrl?: string; context?: object },
+    written?: TransactionEntry
+  ): void {
+    // The cards VAM found are named only now that the request went through (a failed or stopped one tells nothing).
+    const found = request.context ? this.chatTurn.chatFound.get(request.context) : undefined;
+    if (found && request.context) {
+      this.chatTurn.chatFound.delete(request.context);
+      this.chatRequest.noticeFoundCards(found);
+    }
+    if (!request.imageDataUrl) return;
+    const picture = this.chatPicture.chatSelectedImage(origin.imageId);
+    const note = picture?.selected.kind === "annotated" ? (picture.selected.note ?? "").trim() : "";
+    const name = picture ? (picture.path.split("/").pop() ?? picture.path) : "";
+    const entry = this.host.imageMode() === "direct" ? written : undefined;
+    this.host.chat()?.markTurn({
+      seenImage: { note: note || name },
+      ...(entry ? { replyUndo: { token: entry } } : {})
+    });
+  }
+  /** The text of a Markdown file as the user sees it (an open editor first), or null when there is no such file. */
+  async chatFileText(path: string): Promise<string | null> {
+    return (await this.host.readChatFile(path))?.text ?? null;
+  }
+  chatUndoRefusal(): Error {
+    return Object.assign(new Error(t("ui.map_chat_undo_files_changed")), { kind: "stale" as const });
+  }
+  /**
+   * What a reply's undo step checks before it touches anything: the structure of Map.md (positions and viewport are layout,
+   * as in every map transaction), the whole text of every note the reply wrote, and of every Markdown file it edited or created.
+   */
+  private async chatReplyFingerprint(
+    mapPath: string,
+    noteIds: ReadonlySet<string>,
+    files: ReadonlySet<string>,
+    parked: ReadonlySet<string> = new Set(),
+    snapshots?: Map<TFile, string>
+  ): Promise<string> {
+    const map = await this.plugin.repo.readMap(mapPath);
+    const notes: [string, string | null][] = [];
+    for (const node of map.nodes)
+      if (noteIds.has(node.id)) {
+        const file = this.app.vault.getAbstractFileByPath(node.path);
+        const text = file instanceof TFile ? await this.app.vault.read(file) : null;
+        notes.push([node.id, text]);
+        if (file instanceof TFile && text !== null) snapshots?.set(file, text);
+      }
+    const texts: [string, string | null][] = [];
+    for (const path of files) texts.push([path, await this.chatFileText(path)]);
+    // Cards the reply deleted are not in the map any more; their notes, where they were parked, count like the others.
+    for (const path of parked) {
+      const file = this.app.vault.getAbstractFileByPath(path);
+      const text = await this.chatFileText(path);
+      texts.push([path, text]);
+      if (file instanceof TFile && text !== null) snapshots?.set(file, text);
+    }
+    return JSON.stringify({
+      map: { ...map, viewport: null, nodes: map.nodes.map(node => ({ ...node, x: null, y: null })) },
+      notes,
+      texts
+    });
+  }
+  /**
+   * Turns the entries a reply pushed into one undo step labelled as the AI chat's. Undo and redo first compare every file the
+   * reply touched with what it left (or what the last undo left): any difference refuses the whole step and nothing is
+   * touched. Then the entries run like one (newest first for undo); a failure part-way puts back what already ran.
+   */
+  private async pushChatReplyEntry(
+    entries: TransactionEntry[],
+    mapPath: string,
+    noteIds: ReadonlySet<string>,
+    files: ReadonlySet<string>,
+    parked: ReadonlySet<string> = new Set(),
+    /** The turn's conversation record (switch on): undo, redo and a refused undo are written to it. */
+    record: MapChatTurnRecord | null = null
+  ): Promise<ChatReplyStep | undefined> {
+    if (!entries.length) return undefined;
+    // Where the map is now: a reply that renamed the map moves it, and its undo or redo moves it back.
+    let at = mapPath;
+    const fingerprint = (snapshots?: Map<TFile, string>): Promise<string> =>
+      this.chatReplyFingerprint(at, noteIds, files, parked, snapshots);
+    let expected = await fingerprint();
+    const run = async (redo: boolean): Promise<void> => {
+      const snapshots = new Map<TFile, string>();
+      if ((await fingerprint(snapshots)) !== expected) {
+        record?.event("undo_refused");
+        throw this.chatUndoRefusal();
+      }
+      const list = redo ? entries : [...entries].reverse();
+      await withVerifiedNoteHistory(this.plugin.repo, snapshots, async scoped => {
+        const done: TransactionEntry[] = [];
+        try {
+          for (const entry of list) {
+            await (redo ? entry.redo(scoped) : entry.undo(scoped));
+            done.push(entry);
+          }
+        } catch (error) {
+          try {
+            for (const entry of done.reverse()) await (redo ? entry.undo(scoped) : entry.redo(scoped));
+          } catch {
+            // best effort; the original error is what the user sees
+          }
+          throw error;
+        }
+      });
+      at = this.path;
+      expected = await fingerprint();
+      record?.event(redo ? "redo" : "undo");
+    };
+    // Solo: a job that began before the reply ended (an expand) must not fold the reply into its own step.
+    const step: TransactionEntry = {
+      undo: () => run(false),
+      redo: () => run(true),
+      label: t("ui.map_chat_undo_label")
+    };
+    this.history.pushSolo(step);
+    return {
+      entry: step,
+      absorb: async (entry: TransactionEntry): Promise<void> => {
+        entries.push(entry);
+        expected = await fingerprint();
+      }
+    };
+  }
+  /**
+   * The writes of one reply become one undo step of this view. Each was a map transaction (or a guarded file write) like a manual edit,
+   * so undo checks the files instead of writing an old snapshot over them. Another view of the same map keeps no entry
+   * that would not know about these writes: its history is cleared, as for any change made outside it.
+   * `ownsReply`: the reply is the map chat's own (a topic chat's is not the one "Undo this reply" points at).
+   */
+  async closeReply(
+    run: ChatRun,
+    anchorPath: string,
+    touched: ReadonlySet<string>,
+    record: MapChatTurnRecord | null,
+    ownsReply: boolean,
+    wrote: boolean
+  ): Promise<void> {
+    const entries = this.history.closeGroup();
+    if (ownsReply) this.chatTurn.chatReplyStep = undefined;
+    if (wrote) {
+      try {
+        if (!this.closed && this.path === anchorPath) {
+          const step = await this.pushChatReplyEntry(
+            entries,
+            anchorPath,
+            run.notes ?? new Set(),
+            run.files ?? new Set(),
+            run.parked ?? new Set(),
+            record
+          );
+          if (ownsReply) this.chatTurn.chatReplyStep = step;
+        }
+      } catch {
+        // The check could not be read: the writes stay, without an undo step (never a half one).
+      }
+    }
+  }
+}

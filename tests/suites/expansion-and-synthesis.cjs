@@ -988,7 +988,7 @@ integrationTest('multi-select synthesis honors content choice and leaves unselec
       throw new Error('Stop before any write');
     } };
     const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.map = map([a, b, excluded]); view.render = () => {};
-    await assert.rejects(view.createIntegratedNode('Draft', [a, b], 'Compare', '', { synthesisContent: choice, requirements: 'This run only', referenceGroups: [extra] }), /Stop before any write/);
+    await assert.rejects(view.selectionSynthesis.createIntegratedNode('Draft', [a, b], 'Compare', '', { synthesisContent: choice, requirements: 'This run only', referenceGroups: [extra] }), /Stop before any write/);
     assert.deepEqual(new Map(contents), before);
   }
 });
@@ -1015,7 +1015,7 @@ integrationTest('explicit full Markdown wins over overlapping automatic summarie
   await view.topicIntegration.proposeIntegrationDirections(parent, options, () => {}, message => assert.fail(message));
   await draft('Compare');
   view.saveIntegratedNode = async () => {};
-  await view.createIntegratedNode('Combined', [a, b], 'Compare', '', options);
+  await view.selectionSynthesis.createIntegratedNode('Combined', [a, b], 'Compare', '', options);
   assert.equal(calls, 3);
   assert.equal(await app.vault.read(repo.file(a.path)), full);
 });
@@ -1464,7 +1464,7 @@ integrationTest('multi-select synthesis: Stop while the sources are re-read afte
   const controller = new AbortController();
   const original = view.cardContext.topicReferenceGroup.bind(view.cardContext); let reads = 0;
   view.cardContext.topicReferenceGroup = async (...args) => { const group = await original(...args); if (++reads === 2) controller.abort(); return group; };
-  await view.createIntegratedNode('Combined', [a, b], 'Compare', '', { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] }, { controller });
+  await view.selectionSynthesis.createIntegratedNode('Combined', [a, b], 'Compare', '', { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] }, { controller });
   assert.equal(reads, 2);
   assert.equal((await repo.readMap(mapPath)).nodes.length, 2, 'no topic was created');
   assert.equal(view.history.undoEntry, undefined);
@@ -1960,7 +1960,7 @@ integrationTest('FB1 F1: one runAgent, one synthesis and one integration each ra
   assert.equal(blockNotices(h.notices).length, 1, 'runAgent');
   assert.match(String(h.notices[0]), /line 3/);
   h.notices.length = 0;
-  await h.view.createIntegratedNode('Combined', [h.topic, other], 'Compare', '');
+  await h.view.selectionSynthesis.createIntegratedNode('Combined', [h.topic, other], 'Compare', '');
   assert.equal(blockNotices(h.notices).length, 1, 'one integration (start and write-back together)');
   h.notices.length = 0;
   const child = await h.repo.createNote('Child', 'model-a', h.doc, h.mapPath, 'workspace'); child.parentId = h.topic.id; h.doc.nodes.push(child); await h.repo.saveMap(h.mapPath, h.doc);
@@ -2120,7 +2120,7 @@ integrationTest('synthesis, integrated topics and contributions save with the te
   assert.ok(parent.detail.indexOf('### First part') < parent.detail.indexOf('### Second part'), parent.detail);
   assert.ok(!/### Core conclusions/.test(parent.detail), parent.detail);
   const other = await h.repo.createNote('Other', 'model-a', h.doc, h.mapPath, 'workspace'); h.doc.nodes.push(other); await h.repo.saveMap(h.mapPath, h.doc);
-  await h.view.createIntegratedNode('Combined', [h.topic, other], 'Compare', '');
+  await h.view.selectionSynthesis.createIntegratedNode('Combined', [h.topic, other], 'Compare', '');
   assert.equal(h.contexts.at(-1).detailTemplate.id, 'file:Custom');
   const saved = await h.repo.readMap(h.mapPath);
   const integrated = await h.repo.readNote(saved.nodes.at(-1).path);
@@ -2188,10 +2188,10 @@ integrationTest('tone: expansion, synthesis directions, draft and integrated top
   assert.equal(h.contexts.at(-1).mode, 'decompose');
   assert.equal(h.contexts.at(-1).toneText, tones.summary, 'expand');
   const other = await h.repo.createNote('Other', 'model-a', h.doc, h.mapPath, 'workspace'); h.doc.nodes.push(other); await h.repo.saveMap(h.mapPath, h.doc);
-  await h.view.createIntegratedNode('Combined', [h.topic, other], 'Compare', '');
+  await h.view.selectionSynthesis.createIntegratedNode('Combined', [h.topic, other], 'Compare', '');
   assert.equal(h.contexts.at(-1).toneText, tones.summary, 'multi-select integration uses the topic type voice, not the map tone');
   delete h.plugin.settings.noteStyleByKind.topic;
-  await h.view.createIntegratedNode('Plain', [h.topic, other], 'Compare', '');
+  await h.view.selectionSynthesis.createIntegratedNode('Plain', [h.topic, other], 'Compare', '');
   assert.equal('toneText' in h.contexts.at(-1), false);
 });
 integrationTest('W1: all four synthesize call sites ask for direct reference delivery; plain research does not', async () => {
@@ -2207,10 +2207,10 @@ integrationTest('W1: all four synthesize call sites ask for direct reference del
   assert.equal(h.contexts.at(-1).mode, 'synthesize'); assert.equal(h.contexts.at(-1).referenceDelivery, 'direct', 'child synthesis directions');
   await h.view.startSynthesis(h.topic, options(), 'Compare them', message => assert.fail(message), () => {});
   assert.equal(h.contexts.at(-1).referenceDelivery, 'direct', 'child synthesis draft');
-  await h.view.startSelectionSynthesis([h.topic, other], options(), null, message => assert.fail(message), () => {});
+  await h.view.selectionSynthesis.startSelectionSynthesis([h.topic, other], options(), null, message => assert.fail(message), () => {});
   assert.equal(h.contexts.at(-1).mode, 'synthesize'); assert.equal(h.contexts.at(-1).referenceDelivery, 'direct', 'multi-select directions');
   h.view.plugin.topicRuns.syntheses(h.view).selection = null;
-  await h.view.createIntegratedNode('Combined', [h.topic, other], 'Compare', '');
+  await h.view.selectionSynthesis.createIntegratedNode('Combined', [h.topic, other], 'Compare', '');
   assert.equal(h.contexts.at(-1).referenceDelivery, 'direct', 'multi-select draft');
   await h.view.researchChild(h.topic, new AbortController().signal, () => {}, options());
   await until(() => !h.plugin.running.size);
@@ -2242,7 +2242,7 @@ integrationTest('synthesis stores the result format issues and clears the old ma
 integrationTest('integrated topic stores the result format issues', async () => {
   const h = await templateHarness({ language: 'en', settings: { detailTemplates: [countedTemplate()] }, mapTemplate: 'K', reply: () => unmetDraft });
   const other = await h.repo.createNote('Other', 'model-a', h.doc, h.mapPath, 'workspace'); h.doc.nodes.push(other); await h.repo.saveMap(h.mapPath, h.doc);
-  await h.view.createIntegratedNode('Combined', [h.topic, other], 'Compare', '');
+  await h.view.selectionSynthesis.createIntegratedNode('Combined', [h.topic, other], 'Compare', '');
   const saved = await h.repo.readMap(h.mapPath);
   const integrated = await h.repo.readNote(saved.nodes.at(-1).path);
   assert.equal(integrated.title, 'Combined');
@@ -2549,7 +2549,7 @@ integrationTest('S2: child synthesis and multi-topic synthesis queue the chart s
   assert.equal(await h.chartJobs[0].apply(parentDetail + CHART_BLOCK), true);
   assert.match((await h.repo.readNote(h.topic.path)).detail, /```mermaid/);
   const other = await h.repo.createNote('Other', 'model-a', h.doc, h.mapPath, 'workspace'); h.doc.nodes.push(other); await h.repo.saveMap(h.mapPath, h.doc);
-  await h.view.createIntegratedNode('Combined', [h.topic, other], 'Compare', '');
+  await h.view.selectionSynthesis.createIntegratedNode('Combined', [h.topic, other], 'Compare', '');
   assert.equal(h.chartJobs.length, 2);
   const saved = await h.repo.readMap(h.mapPath), integrated = saved.nodes.at(-1);
   assert.equal(h.chartJobs[1].path, integrated.path); assert.equal(h.chartJobs[1].context.mode, 'synthesize');
@@ -2845,11 +2845,11 @@ integrationTest('W2b: multi-select synthesis (directions and draft) uses a task 
     return calls === 1 ? DIRECTIONS : SYNTH;
   });
   const nodesBefore = await h.mapShape();
-  await h.view.startSelectionSynthesis([h.topic, h.other], h.options(), null, message => assert.fail(message), () => {});
+  await h.view.selectionSynthesis.startSelectionSynthesis([h.topic, h.other], h.options(), null, message => assert.fail(message), () => {});
   assert.equal(seen[0].entry.stage, 'writing'); assert.equal(seen[0].entry.preview.summary, 'Unsaved 1'); assert.equal(seen[0].nodes, nodesBefore);
   assert.equal(h.store.get(h.key), undefined, 'directions: entry gone');
   h.view.plugin.topicRuns.syntheses(h.view).selection = null;
-  await h.view.startSelectionSynthesis([h.topic, h.other], { ...h.options(), synthesisTitle: 'Combined' }, 'Compare', message => assert.fail(message), () => {});
+  await h.view.selectionSynthesis.startSelectionSynthesis([h.topic, h.other], { ...h.options(), synthesisTitle: 'Combined' }, 'Compare', message => assert.fail(message), () => {});
   assert.equal(seen[1].entry.preview.summary, 'Unsaved 2'); assert.equal(seen[1].nodes, nodesBefore, 'no node before the result');
   assert.equal(h.store.get(h.key), undefined);
   assert.equal(h.atWrite.length > 0 && h.atWrite.every(write => write.integration === undefined), true, 'ended before the write');
@@ -2864,7 +2864,7 @@ integrationTest('W2b: multi-select synthesis Stop and a failed request clear the
     });
     const nodesBefore = await h.mapShape();
     const warn = console.error; console.error = () => {};
-    try { await h.view.createIntegratedNode('Combined', [h.topic, h.other], 'Compare', '').catch(() => {}); } finally { console.error = warn; }
+    try { await h.view.selectionSynthesis.createIntegratedNode('Combined', [h.topic, h.other], 'Compare', '').catch(() => {}); } finally { console.error = warn; }
     assert.equal(h.store.get(h.key), undefined, `${scenario}: cleared`);
     assert.equal(await h.mapShape(), nodesBefore, `${scenario}: no topic added`);
   }
@@ -3301,7 +3301,7 @@ integrationTest('a topic added by hand or by an expansion without subtopic resea
 integrationTest('map transaction C5: synthesis topic undo parks the note, and redo after an unrecorded Map.md write refuses and keeps it', async () => {
   const h = await templateHarness({ language: 'en' });
   const other = await h.repo.createNote('Other', 'model-a', h.doc, h.mapPath, 'workspace'); h.doc.nodes.push(other); await h.repo.saveMap(h.mapPath, h.doc);
-  await h.view.createIntegratedNode('Combined', [h.topic, other], 'Compare', '');
+  await h.view.selectionSynthesis.createIntegratedNode('Combined', [h.topic, other], 'Compare', '');
   const integrated = h.view.map.nodes.at(-1);
   assert.equal((await h.repo.readNote(integrated.path)).title, 'Combined');
   assert.equal(h.view.history.undoEntry.label, 'Create synthesis topic');
@@ -3395,7 +3395,7 @@ integrationTest('map sources: map chat integration (one card and several cards) 
   assert.equal(f.contexts.length, 1);
   assert.ok(hasMapSource(f.contexts[0].referenceGroups), 'the single-card integration request carries the map sources');
   let seen;
-  f.view.startSelectionSynthesis = async (_nodes, options) => { seen = options; };
+  f.view.selectionSynthesis.startSelectionSynthesis = async (_nodes, options) => { seen = options; };
   f.view.chatSelect = () => {}; f.view.selectionModel = async () => ({ model: 'model-a' });
   await f.view.chatSynthesize([f.parent.id, f.child.id], 'Integrate both');
   assert.deepEqual(plain(seen.referenceGroups), [mapSourceGroup], 'the several-card integration (selection synthesis) carries them too');
@@ -3464,7 +3464,7 @@ integrationTest('synthesis draft review: an edited summary or draft carries no A
 integrationTest('multi-select synthesis with a preview: the draft request asks for it, saveIntegratedNode stores it with the new note, and undo and redo follow', async () => {
   const h = await templateHarness({ language: 'en', reply: () => ({ summary: 'Synth', detail: '### Core conclusions\n\nTwo', visualReferences: [], suggestions: [], preview: SYN_PREVIEW }) });
   const other = await h.repo.createNote('Other', 'model-a', h.doc, h.mapPath, 'workspace'); h.doc.nodes.push(other); await h.repo.saveMap(h.mapPath, h.doc);
-  await h.view.createIntegratedNode('Combined', [h.topic, other], 'Compare', '');
+  await h.view.selectionSynthesis.createIntegratedNode('Combined', [h.topic, other], 'Compare', '');
   assert.ok(h.contexts.length >= 1 && h.contexts.every(context => context.notePreview === true), 'every call of the integration draft asks for a preview');
   const made = h.view.map.nodes.find(node => ![h.topic.id, other.id].includes(node.id));
   assert.ok(made, 'the synthesis topic is saved');

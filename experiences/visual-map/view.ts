@@ -116,6 +116,7 @@ import { StructureReviewControl } from "./structure-review-control";
 import { MERGE_DONE_NOTICE_MS, MergeFlow } from "./merge-flow";
 import { CardTaskContext, describeCard } from "./card-task-context";
 import { TreeAlignment } from "./tree-alignment";
+import { SelectionSynthesisRun } from "./selection-synthesis";
 import { NoteWriteRecord, TASK_PROGRESS_PREFIX } from "./note-write-record";
 import { RunAvailability } from "./run-availability";
 import { chatSynthesisOptions, integrationUpdateMode, TopicIntegration } from "./topic-integration";
@@ -228,7 +229,6 @@ import {
   noteLanguageOf,
   t,
   topicStatusLabel,
-  translateNote,
   type TranslationKey,
   type ContentLanguage
 } from "../../i18n";
@@ -249,7 +249,7 @@ import {
   WorkspaceLeaf,
   setIcon
 } from "obsidian";
-import { documentsSnapshot, sourceRevision, type ReferenceGroup } from "../../ai/reference-materials";
+import { documentsSnapshot, type ReferenceGroup } from "../../ai/reference-materials";
 import { LivingBusyError, type LivingRun, type LivingRunEvent } from "./living-node-coordinator";
 import { addLivingCharts } from "./living-node-charts";
 import {
@@ -406,7 +406,7 @@ import { ZONE_PAD, zoneNeighbours, zoneRects, zoneTrees, type Zone, type ZoneTre
 import { inLanguage, NONE } from "../../core/steps/_shared/fragments";
 import { anchorContextFor } from "./anchor-context";
 import { anchorHiddenTopicIds, anchorTopicIds } from "./anchor-hide";
-import { expansionTask, noSummaryYet, researchTopicTask, synthesisDirectionsTask } from "./steps/fragments";
+import { expansionTask, noSummaryYet, researchTopicTask } from "./steps/fragments";
 import {
   isManagedMapPath,
   moveNotePath,
@@ -12623,7 +12623,7 @@ export class VisualAgentMapView extends ItemView {
       merge: () => this.mergeFlow.openMerge(),
       multiResearch: () => this.openMultiResearch(),
       chooseParent: copy => this.chooseSelectedParent(copy),
-      synthesize: () => this.integrateSelected(),
+      synthesize: () => this.selectionSynthesis.integrateSelected(),
       addFrame: () => this.openAddBoundary(),
       setAiLock: (nodes, locked) => this.enqueue(() => this.setAiLock(nodes, locked)),
       removeSelected: () => this.confirmRemoveSelected(),
@@ -13073,8 +13073,8 @@ export class VisualAgentMapView extends ItemView {
           "vam-badge-new"
         );
       if (task.state === "failed" || task.state === "cancelled") {
-        this.button(state, t("ui.try_again"), () => this.retrySelectionSynthesis(task));
-        this.button(state, t("ui.discard_synthesis"), () => this.discardSelectionSynthesis());
+        this.button(state, t("ui.try_again"), () => this.selectionSynthesis.retrySelectionSynthesis(task));
+        this.button(state, t("ui.discard_synthesis"), () => this.selectionSynthesis.discardSelectionSynthesis());
       }
     }
     if (!this.map) {
@@ -22035,20 +22035,6 @@ export class VisualAgentMapView extends ItemView {
       })
     );
   }
-  /** Multi-select synthesis: the same dialog and flow as a single topic's, over the selected topics. */
-  private integrateSelected(): void {
-    if (!this.map || this.selection.state.multiSelected.size < 2) {
-      new Notice(t("ui.select_at_least_two_topics"));
-      return;
-    }
-    const selection = this.plugin.topicRuns.syntheses(this).selection;
-    const task = selection && selection.mapPath === this.path ? selection : null;
-    if (task?.state === "running") {
-      new Notice(t("ui.ai_running_ai"));
-      return;
-    }
-    this.openSelectionSynthesis(task?.state === "directions" ? task : null);
-  }
   /** Opens the synthesis dialog for the selected topics, or for the waiting task's topics with its directions. */
   private openSelectionSynthesis(pending: SelectionSynthesisTask | null): void {
     if (this.notesLoading()) return;
@@ -22067,7 +22053,7 @@ export class VisualAgentMapView extends ItemView {
       // The read-only references hanging on the selected cards are synthesized too (P4.6). They are read once here: the
       // dialog names exactly the ones the run sends (an unnamed one is not sent). An original with an empty title is still
       // listed, by its note name, so the set sent matches what the save check reads again.
-      const refs = this.recombinedRefs(nodes);
+      const refs = this.selectionSynthesis.recombinedRefs(nodes);
       const found = refs.length
         ? await resolveKnowledgeRefs(refs, this.plugin.repo.knowledgeRefIO()).catch(
             () => new Map<string, RefResolution>()
@@ -22086,7 +22072,16 @@ export class VisualAgentMapView extends ItemView {
         this.app,
         this.plugin,
         (options, direction, failed, accepted, observer) =>
-          this.startSelectionSynthesis(nodes, options, direction, failed, accepted, observer, undefined, listed),
+          this.selectionSynthesis.startSelectionSynthesis(
+            nodes,
+            options,
+            direction,
+            failed,
+            accepted,
+            observer,
+            undefined,
+            listed
+          ),
         {
           names,
           initialTitle:
@@ -22100,264 +22095,17 @@ export class VisualAgentMapView extends ItemView {
             ...this.outputLanguageMemory()
           },
           ...(pending
-            ? { pending: { directions: pending.directions, discard: () => this.discardSelectionSynthesis() } }
+            ? {
+                pending: {
+                  directions: pending.directions,
+                  discard: () => this.selectionSynthesis.discardSelectionSynthesis()
+                }
+              }
             : {})
         }
       );
       this.openMapModal(dialog);
     });
-  }
-  /** Thin entry for one synthesis draft (kept from before the run module): the work runs through startSelectionSynthesis and TopicRuns; a failure is thrown to the caller. */
-  async createIntegratedNode(
-    title: string,
-    sources: MapNode[],
-    goal: string,
-    _rules: string,
-    options?: TaskOptions,
-    flow?: {
-      observer?: SynthesisObserver;
-      accepted?: () => void;
-      controller?: AbortController;
-      directions?: Suggestion[];
-      model?: ModelChoice;
-    }
-  ): Promise<void> {
-    if (!this.map || sources.length < 2) return;
-    let failure: unknown;
-    let failed = false;
-    // This call's own sink (not a view field), so a second call that is refused cannot clear it.
-    const errorSink = (error: unknown): void => {
-      failure = error;
-      failed = true;
-    };
-    await this.startSelectionSynthesis(
-      sources,
-      {
-        researchMode: "local",
-        researchDepth: "normal",
-        visualMode: "off",
-        ...options,
-        synthesisTitle: title,
-        signal: flow?.controller?.signal ?? options?.signal
-      },
-      goal,
-      message => {
-        if (!failed) {
-          failure = new Error(message);
-          failed = true;
-        }
-      },
-      () => flow?.accepted?.(),
-      flow?.observer,
-      errorSink
-    );
-    if (failed) throw failure;
-  }
-  /**
-   * One step of multi-select synthesis: the AI's suggested directions (`direction === null`), then the draft. Both
-   * report to the open dialog through `observer`; once it is closed the run carries on and the selection bar shows it.
-   */
-  private async startSelectionSynthesis(
-    sources: MapNode[],
-    options: TaskOptions,
-    direction: string | null,
-    failed: (message: string) => void,
-    accepted: () => void,
-    observer?: SynthesisObserver,
-    errorSink?: (error: unknown) => void,
-    /** The references the dialog named, as it read them; only these are sent. Without it they are read at run time. */
-    listedRefs?: ReadonlyMap<string, RefResolution>
-  ): Promise<void> {
-    if (!this.map || sources.length < 2) {
-      failed(t("ui.select_at_least_two_topics"));
-      return;
-    }
-    // AI lock: a locked source refuses the synthesis before any AI call (synchronous, so the starting guard below still holds).
-    if (sources.some(node => this.runAvailability.aiLockReason("write", [node.id]))) {
-      failed(t("ui.ai_locked_notice"));
-      return;
-    }
-    // The result is written as a new card, so a read-only map or a source an AI merge holds refuses it before any AI call.
-    // Read-only is what the card actions call it: a presentation, or notes still loading.
-    if (this.presentation || this.notesLoading()) {
-      failed(t("ui.synthesis_readonly"));
-      return;
-    }
-    if (sources.some(node => this.runAvailability.isMerging(node.id))) {
-      failed(t("ui.merge_locked"));
-      return;
-    }
-    const refs = this.recombinedRefs(sources);
-    const mapId = this.map.id;
-    let draftContext: TaskContext | undefined;
-    await this.plugin.topicRuns.startSelectionSynthesis(this, {
-      sources,
-      options,
-      direction,
-      failed,
-      accepted,
-      observer,
-      errorSink,
-      mapPath: this.path,
-      mapId,
-      changed: () => this.render(),
-      model: () => this.selectionModel(sources),
-      readSources: (mode, language) => this.recombinationGroup(sources, refs, mode, language, listedRefs),
-      startProgress: model => {
-        return this.noteRecord.startTaskProgress(this.noteRecord.taskProgressKey("integration"), model);
-      },
-      buildContext: async (group, task, runOptions, progress) => {
-        const language = this.plugin.settings.language;
-        const title = task.title;
-        if (direction === null)
-          return {
-            title,
-            summary: translateNote(runOptions.outputLanguage ?? language, "note.no_conclusion_yet"),
-            rules: "",
-            detail: "",
-            task: [synthesisDirectionsTask(runOptions.outputLanguage ?? language), runOptions.requirements]
-              .filter(Boolean)
-              .join("\n\n"),
-            ancestors: "",
-            referenceGroups: [...(runOptions.referenceGroups ?? []), group],
-            // Within budget the sources go in as written (one request); only over-budget sources are extracted first.
-            referenceDelivery: "direct",
-            onProgress: runOptions.onProgress,
-            outputLanguage: runOptions.outputLanguage,
-            ...(await this.proposalTone(undefined, runOptions)),
-            mode: "synthesize",
-            ...this.usageMapField(),
-            researchMode: runOptions.researchMode,
-            researchDepth: runOptions.researchDepth,
-            visualMode: "off"
-          } satisfies TaskContext;
-        await this.noteStyles.refresh();
-        const integrationStyle = await this.mapStyle(runOptions.outputLanguage ?? language, {
-          style: runOptions.noteStyle,
-          kind: "topic",
-          notify: true
-        });
-        draftContext = {
-          title,
-          summary: translateNote(runOptions.outputLanguage ?? language, "note.no_conclusion_yet"),
-          rules: "",
-          detail: "",
-          task: [direction ?? "", runOptions.requirements].filter(Boolean).join("\n\n"),
-          ancestors: "",
-          referenceGroups: [...(runOptions.referenceGroups ?? []), group],
-          // Within budget the sources go in as written (one request); only over-budget sources are extracted first.
-          referenceDelivery: "direct",
-          onProgress: progress,
-          outputLanguage: runOptions.outputLanguage,
-          ...(integrationStyle.toneText ? { toneText: integrationStyle.toneText } : {}),
-          mode: "synthesize",
-          ...this.usageMapField(),
-          researchMode: runOptions.researchMode ?? "local",
-          researchDepth: runOptions.researchDepth ?? "normal",
-          visualMode: runOptions.visualMode ?? "auto",
-          detailTemplate: integrationStyle.template,
-          ...integrationStyle.contextFields,
-          addCharts: true,
-          notePreview: true
-        };
-        return draftContext;
-      },
-      mapChanged: (mapPath, id) => this.path !== mapPath || this.map?.id !== id,
-      offerDirections: waiting =>
-        backgroundResultNotice(t("ui.background_synthesis_directions_ready"), {
-          label: t("ui.choose_synthesis_direction"),
-          open: () => {
-            if (this.plugin.topicRuns.syntheses(this).selection === waiting && waiting.state === "directions")
-              this.openSelectionSynthesis(waiting);
-          }
-        }),
-      closed: () => this.closed,
-      undoMark: () => this.history.undoEntry,
-      write: (result, task, model) => {
-        const language = task.options.outputLanguage ?? this.plugin.settings.language;
-        return this.saveIntegratedNode(
-          task.title,
-          sources,
-          direction ?? "",
-          "",
-          model,
-          result,
-          language,
-          task,
-          draftContext!
-        );
-      },
-      written: (previous, task) =>
-        this.noteRecord.undoNotice(t("ui.synthesis_new_topic_0", task.title), previous as Action | undefined)
-    });
-  }
-  private discardSelectionSynthesis(): void {
-    if (!this.plugin.topicRuns.discardSelection(this)) return;
-    this.render();
-  }
-  private retrySelectionSynthesis(task: SelectionSynthesisTask): void {
-    if (this.notesLoading()) return;
-    if (task.state !== "failed" && task.state !== "cancelled") return;
-    // The stored options may carry the stopped run's aborted signal; a retry must start with its own.
-    const { signal: _staleSignal, onProgress: _staleProgress, ...retained } = task.options;
-    void this.selectionModel(task.sources)
-      .then(chosen =>
-        this.plugin.confirmAiUsage(chosen.model, async () => {
-          await this.startSelectionSynthesis(
-            task.sources,
-            { ...retained, synthesisTitle: task.title, continuesDirections: task.directions.length > 0 },
-            task.step === "directions" ? null : task.goal,
-            message => new Notice(message),
-            () => {}
-          );
-        })
-      )
-      .catch(error => errorNotice(error));
-  }
-  /** The visible read-only references hanging on the given cards (P4.6: they are synthesized with them). */
-  private recombinedRefs(sources: readonly Pick<MapNode, "id">[]): KnowledgeRef[] {
-    if (!this.map) return [];
-    const ids = new Set(sources.map(node => node.id));
-    return visibleKnowledgeRefs(this.map).filter(ref => ids.has(ref.parentId));
-  }
-  /**
-   * What a selection synthesis reads (P4.6): the selected cards, then the originals of their references, read from the vault
-   * now (an original that cannot be used is left out). Each document carries its card id and its note's revision, so the new
-   * card cites every original by id, path and revision. Reads only.
-   */
-  private async recombinationGroup(
-    sources: MapNode[],
-    refs: readonly KnowledgeRef[],
-    mode: "strong" | "summary",
-    language?: ContentLanguage,
-    resolved?: ReadonlyMap<string, RefResolution>
-  ): Promise<ReferenceGroup> {
-    const found =
-      resolved ??
-      (refs.length
-        ? await resolveKnowledgeRefs(refs, this.plugin.repo.knowledgeRefIO())
-        : new Map<string, RefResolution>());
-    const cited: { id: string; path: string }[] = sources.map(node => ({ id: node.id, path: node.path }));
-    for (const ref of refs) {
-      const resolved = found.get(ref.id);
-      if (resolved?.ok && !cited.some(item => item.path === resolved.notePath))
-        cited.push({ id: ref.nodeId, path: resolved.notePath });
-    }
-    const group = await this.topicReferenceGroup(cited, mode, { language });
-    const vault = this.app.vault;
-    const documents = await Promise.all(
-      group.documents.map(async (document, index) => {
-        const file = vault.getAbstractFileByPath(document.path);
-        if (!(file instanceof TFile)) throw new Error(t("ui.the_topic_changed_the_synthesis_draft_was_not_saved"));
-        // The revision of the note as the model view (the same read topicReferenceGroup does), so a later comparison agrees.
-        return {
-          ...document,
-          nodeId: cited[index].id,
-          rev: sourceRevision(livingNoteForModel(await vault.read(file)))
-        };
-      })
-    );
-    return { ...group, documents };
   }
   private async saveIntegratedNode(
     title: string,
@@ -22381,9 +22129,9 @@ export class VisualAgentMapView extends ItemView {
     )
       throw new Error(t("ui.the_topic_changed_the_synthesis_draft_was_not_saved"));
     // The references are taken again: one added or removed since the run started changes the sources, so nothing is saved.
-    const latest = await this.recombinationGroup(
+    const latest = await this.selectionSynthesis.recombinationGroup(
       sources,
-      this.recombinedRefs(sources),
+      this.selectionSynthesis.recombinedRefs(sources),
       task.options.synthesisContent === "summary" ? "summary" : "strong",
       task.options.outputLanguage
     );
@@ -25980,7 +25728,7 @@ export class VisualAgentMapView extends ItemView {
     this.chatSelect(nodes.map(node => node.id));
     const chosen = await this.selectionModel(nodes);
     return this.launchChatTask(chosen.model, (failed, accepted) =>
-      this.startSelectionSynthesis(nodes, options, message, failed, accepted)
+      this.selectionSynthesis.startSelectionSynthesis(nodes, options, message, failed, accepted)
     );
   }
   /**
@@ -27950,6 +27698,26 @@ export class VisualAgentMapView extends ItemView {
       clearOtherViewHistories: () => {
         for (const view of this.plugin.views()) if (view !== this) view.history.clear();
       }
+    }));
+  }
+  private selectionSynthesisState?: SelectionSynthesisRun;
+  /** One synthesis of several selected topics, up to the write (selection-synthesis.ts); saveIntegratedNode writes it here. */
+  private get selectionSynthesis(): SelectionSynthesisRun {
+    return (this.selectionSynthesisState ??= new SelectionSynthesisRun({
+      app: () => this.app,
+      plugin: () => this.plugin,
+      session: () => this.session,
+      selection: () => this.selection,
+      cards: () => this.cardContext,
+      runAvailability: () => this.runAvailability,
+      noteRecord: () => this.noteRecord,
+      owner: () => this,
+      presentation: () => !!this.presentation,
+      notesLoading: () => this.notesLoading(),
+      closed: () => this.closed,
+      render: () => this.render(),
+      openSelectionSynthesis: pending => this.openSelectionSynthesis(pending),
+      saveIntegratedNode: (...args) => this.saveIntegratedNode(...args)
     }));
   }
   private treeAlignmentState?: TreeAlignment;

@@ -471,7 +471,7 @@ test('04 integrate selection: a locked source refuses the synthesis before any A
   const sources = [h.raw(a), h.raw(b)];
   const failures = [];
   const callsBefore = h.calls.length;
-  await h.view.startSelectionSynthesis([a, b], { ...synthesis, synthesisTitle: 'Synth' }, 'Compare them', message => failures.push(message), () => {});
+  await h.view.selectionSynthesis.startSelectionSynthesis([a, b], { ...synthesis, synthesisTitle: 'Synth' }, 'Compare them', message => failures.push(message), () => {});
   assert.match(failures.join('\n'), LOCKED_NOTICE, 'the refusal says why');
   assert.equal(h.calls.length, callsBefore, 'no AI call');
   assert.equal(h.view.map.nodes.length, 2, 'no new topic');

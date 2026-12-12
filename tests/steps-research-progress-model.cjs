@@ -68,7 +68,7 @@ test('counterexample: the chart step shows "Adding diagrams" with the model of t
 });
 
 test('startTaskProgress takes the task model and every call site passes the model that runs the task', () => {
-  const source = read('experiences/visual-map/view.ts');
+  const source = `${read('experiences/visual-map/view.ts')}\n${read('experiences/visual-map/selection-synthesis.ts')}`;
   const sites = [...source.matchAll(/this\.noteRecord\.startTaskProgress\(([^;]*)\);/g)].map(m => m[1]);
   // The selection synthesis moved into the run module (04b): the view site forwards the model the module passes (chosen.model).
   assert.equal(sites.length, 2);

@@ -338,6 +338,7 @@ const OUTLINE_AI = read('experiences/visual-map/outline-ai-draft.ts');
 const CHAT_PICTURE = read('experiences/visual-map/chat-picture.ts');
 const STRUCTURE_REVIEW = read('experiences/visual-map/structure-review-control.ts');
 const MERGE_FLOW = read('experiences/visual-map/merge-flow.ts');
+const CARD_CONTEXT = read('experiences/visual-map/card-task-context.ts');
 
 /** The text of one class member: from its header line to the class's next closing line `  }` (members sit at two spaces). */
 function member(source, header) {
@@ -365,7 +366,7 @@ const TREE_ENTRIES = [
   ['outline window: model label', VIEW, /^ {2}private async outlineModelLabel\(/m],
   ['quickOutline', OUTLINE_AI, /^ {2}quickOutline\(/m],
   ['structure review', STRUCTURE_REVIEW, /^ {2}openStructureReview\(/m],
-  ['tree model for a run (AI explore, chat expand)', VIEW, /^ {2}private async modelFor\(/m],
+  ['tree model for a run (AI explore, chat expand)', CARD_CONTEXT, /^ {2}async modelFor\(/m],
   ['usage notice of an expansion', VIEW, /^ {2}private treeModelIdFor\(/m],
   ['proposeChildren', RUN, /^ {2}private async runProposal\(/m]
 ];
@@ -402,7 +403,7 @@ const CONTENT_ENTRIES = [
   ['research: all', VIEW, /^ {2}private async startResearchAll\(/m],
   ['research: several cards (also from a chat)', VIEW, /^ {2}private async runMultiResearch\(/m],
   ['merge model', MERGE_FLOW, /^ {2}private async mergeModel\(/m],
-  ['selection synthesis model', VIEW, /^ {2}private async selectionModel\(/m],
+  ['selection synthesis model', CARD_CONTEXT, /^ {2}async selectionModel\(/m],
   ['find_images on a card', MAIN, /^ {2}async searchImages\(/m, 'delegates'],
   ['book: settings suggestion', MAIN, /^ {2}suggestBookSettings\(/m],
   ['book: auto resume', MAIN, /^ {2}private async autoResumeBooks\(/m, 'delegates']

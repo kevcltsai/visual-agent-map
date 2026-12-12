@@ -318,8 +318,8 @@ test('R2 M4: a paint pass reads the basis once, not once per painted card, and e
   const dom = require('./support-dom.cjs');
   const ids = h.view.map.nodes.map(node => node.id);
   let reads = 0;
-  const basis = h.view.basisRelations.bind(h.view);
-  h.view.basisRelations = () => { reads++; return basis(); };
+  const basis = h.view.cardContext.basisRelations.bind(h.view.cardContext);
+  h.view.cardContext.basisRelations = () => { reads++; return basis(); };
   const paint = () => { for (const id of ids) h.view.paintTreeTag(dom.element('div'), id); };
   paint();
   const alone = reads;

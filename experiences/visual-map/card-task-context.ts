@@ -1,0 +1,584 @@
+import {
+  cardOutputLanguage,
+  existingNoteLanguage,
+  outputLanguageForMap,
+  rememberedOutputLanguage
+} from "../../core/content-language";
+import { summaryDirectionContext, treeTextNodes } from "./canvas-items";
+import { summaryForPrompt } from "./note-write-helpers";
+import { noteLanguageOf, t, translateNote, type ContentLanguage } from "../../i18n";
+import { Notice, TFile } from "obsidian";
+import { sourceNodeId, sourceRevision, type ReferenceGroup } from "../../ai/reference-materials";
+import { livingNoteForModel } from "./living-node-markdown";
+import { resolveMapSources } from "./map-sources";
+import {
+  basisIds,
+  citedOutlineText,
+  isFinalQuestion,
+  supportOf,
+  withRootFallback,
+  type BasisLink
+} from "./question-plan";
+import { premiseLine } from "../../core/steps/task/fragments";
+import { externalScrubRoots, loadExternalSources, scrubExternalPaths, type ExternalScope } from "./external-sources";
+import { FALLBACK_MODEL, type ModelChoice } from "../../ai/model-resolution";
+import { readSourceGroups, scrubReferenceGroups } from "../../core/source-gateway";
+import { type MapDocument, type MapNode } from "../../map-model";
+import { imageOfRoot } from "./image-root";
+import { withoutLogSections } from "../../core/steps/task/merge-check";
+import {
+  labelCurrentSummary,
+  labelFullKnowledge,
+  labelOldFindings,
+  labelVisualReferences,
+  thinkingOriginDocumentBlock
+} from "./steps/fragments";
+import { normalizeReasoningLevel, type Note } from "../../repository";
+import { emptyNoteStyleStore, type NoteStyleStore, type RunStyle } from "../../ai/note-style-store";
+import { UNRESEARCHED_MARK, type PlanNode } from "./subtree-plan";
+import { actionNotice, styleIssueText } from "./note-style-picker";
+import type { ReasoningLevel } from "../../ai/types";
+import { type TopicKind } from "../../note-values";
+import { isAiCard } from "./prompt-run";
+import type { ResearchPlanRequest } from "../../core/steps/research-plan/step";
+import { staleSourceNote, type CardOutcome } from "../../core/research-plan";
+import { childContribution } from "../../core/integration-content";
+import {
+  TaskOptions,
+  type RunOnceModel,
+  imageReferencesFromMarkdown,
+  TaskSourceSettings,
+  type OutputLanguageMemory
+} from "./modals";
+import type { App } from "obsidian";
+import type VisualAgentMapPlugin from "../../main";
+
+/** What the card task context needs from the map view. */
+export interface CardTaskHost {
+  app(): App;
+  plugin(): VisualAgentMapPlugin;
+  map(): MapDocument | null;
+  notes(): Map<string, Note>;
+  path(): string;
+  mapChange(change: (map: MapDocument) => void, rebuildDerivedData?: boolean): Promise<void>;
+  externalScope(): ExternalScope;
+  imagePurposeAbove(node: MapNode): Note | undefined;
+  chooseTopicStyle(node: MapNode): Promise<void>;
+}
+
+/**
+ * What a card's AI task reads about it: the cards above it, its writing style and language, the map's sources and the
+ * final question's premise. Read-only for the map except the remembered output language.
+ */
+export class CardTaskContext {
+  private noStyleFiles?: NoteStyleStore;
+  constructor(private readonly host: CardTaskHost) {}
+  private get app(): App {
+    return this.host.app();
+  }
+  private get plugin(): VisualAgentMapPlugin {
+    return this.host.plugin();
+  }
+  private get map(): MapDocument | null {
+    return this.host.map();
+  }
+  private get notes(): Map<string, Note> {
+    return this.host.notes();
+  }
+  private get path(): string {
+    return this.host.path();
+  }
+  async ancestorContext(node: MapNode, language: ContentLanguage): Promise<string> {
+    const chain = this.ancestorChain(node);
+    const ancestors: string[] = [];
+    for (const n of chain) {
+      const info = await this.plugin.repo.readNote(n.path, this.map ?? undefined);
+      ancestors.push(
+        `- ${info.title}\n  ${labelCurrentSummary(language)}: ${summaryForPrompt(info.summary, language)}`
+      );
+    }
+    const premise = this.finalPremiseLine(node);
+    if (premise) ancestors.push(premise);
+    return ancestors.join("\n");
+  }
+  /** The root and path titles (no summaries): the part of the ancestors the context builder never cuts. */
+  async ancestorPathContext(node: MapNode): Promise<string> {
+    const lines: string[] = [];
+    for (const n of this.ancestorChain(node))
+      lines.push(`- ${(await this.plugin.repo.readNote(n.path, this.map ?? undefined)).title}`);
+    const premise = this.finalPremiseLine(node);
+    if (premise) lines.push(premise);
+    return lines.join("\n");
+  }
+  ancestorChain(node: MapNode): MapNode[] {
+    const chain: MapNode[] = [],
+      seen = new Set([node.id]);
+    let parent = node.parentId;
+    while (parent && !seen.has(parent)) {
+      seen.add(parent);
+      const n = this.map?.nodes.find(item => item.id === parent);
+      if (!n) break;
+      chain.unshift(n);
+      parent = n.parentId;
+    }
+    return chain;
+  }
+  /** The text nodes the user wrote under `nodeId`, as a read-only block for the prompt; empty when there are none (decision #4). */
+  userTextContext(nodeId: string): string {
+    if (!this.map?.canvasItems?.length) return "";
+    const { attached } = treeTextNodes(
+      this.map.canvasItems,
+      this.map.nodes.map(node => node.id)
+    );
+    // A topic that follows a text block reads that block first (read-only context, like the topic's own text blocks).
+    const after = this.map.nodes.find(node => node.id === nodeId)?.afterTextId;
+    const first = after ? attached.filter(text => text.id === after) : [];
+    return [...first, ...attached.filter(text => text.parentId === nodeId)]
+      .map(text => `- ${text.text.replace(/\n/g, "\n  ")}`)
+      .join("\n");
+  }
+  /** The brackets under `nodeId` as the "direction from the user" block of an integration prompt; nothing at all when it has none (decision #6). */
+  summaryDirections(nodeId: string): { summaryDirections?: string } {
+    const items = this.map?.canvasItems;
+    if (!items?.some(item => item.kind === "summary") || !this.map) return {};
+    const titles = new Map(this.map.nodes.map(node => [node.id, this.notes.get(node.id)?.title ?? ""]));
+    const text = summaryDirectionContext(items, this.map.nodes, nodeId, id => titles.get(id) ?? "");
+    return text ? { summaryDirections: text } : {};
+  }
+  /**
+   * `{ toneText }` for a proposal run (new subtopics, selection synthesis), or nothing when the tone is academic. Only the
+   * tones the run, the topic and the map name are asked: no template level, so a proposal still takes no tone from a style.
+   */
+  async proposalTone(
+    note: Pick<Note, "toneId" | "noteStyle" | "topicKind"> | undefined,
+    options?: Pick<TaskOptions, "noteStyle" | "outputLanguage">
+  ): Promise<{ toneText: string } | Record<string, never>> {
+    await this.refreshNoteStyles();
+    const { toneText } = this.noteStyles.runStyle({
+      choice: { style: options?.noteStyle },
+      topic: { style: note?.noteStyle, tone: note?.toneId },
+      kind: note?.topicKind ?? "topic",
+      outputLanguage: options?.outputLanguage ?? this.plugin.settings.language
+    });
+    return toneText ? { toneText } : {};
+  }
+  /**
+   * Content template for an AI update of this topic: this run's choice, then the topic, then the topic type's style.
+   * Nothing is written to the topic: a dialog choice holds for this run only, and a topic template that no longer exists
+   * is only reported.
+   */
+  async detailTemplateFor(
+    node: MapNode,
+    chosenStyle?: string,
+    gate?: { shown: boolean },
+    outputLanguage: ContentLanguage = this.plugin.settings.language,
+    forceTemplate?: string
+  ): Promise<RunStyle> {
+    const note = await this.plugin.repo.readNote(node.path, this.map ?? undefined);
+    await this.noteStyles.refresh();
+    const resolved = this.topicStyle(note, chosenStyle, outputLanguage, forceTemplate);
+    const { missing } = resolved.issues;
+    this.noticeBlockIssues(resolved.issues, gate);
+    this.noticeKindMissing(resolved.issues, note.topicKind ?? "topic", note.detailTemplateId, gate);
+    this.noticeNoteSectionsUnusable(resolved, gate);
+    this.noticeTopicStyleMissing(node, note, missing);
+    return resolved;
+  }
+  /**
+   * The note style for content that has no topic choice of its own (new integrated topics, child contributions); a dialog
+   * choice comes first. A style file that does not parse stops the run; `notify` shows a template block problem once per `gate`.
+   */
+  async mapStyle(
+    language: ContentLanguage,
+    options: { style?: string; notify?: boolean; gate?: { shown: boolean }; kind?: TopicKind } = {}
+  ): Promise<RunStyle> {
+    await this.refreshNoteStyles();
+    return this.mapStyleCached(language, options);
+  }
+  /** `mapStyle` without the refresh, for the two merge call sites that resolve the style after the notes were read (`detailTemplate` and `logHeadings`). */
+  mapStyleCached(
+    language: ContentLanguage,
+    options: { style?: string; notify?: boolean; gate?: { shown: boolean }; kind?: TopicKind } = {}
+  ): RunStyle {
+    const result = this.noteStyles.runStyle({
+      choice: { style: options.style },
+      kind: options.kind ?? "topic",
+      outputLanguage: language
+    });
+    if (options.notify) {
+      this.noticeBlockIssues(result.issues, options.gate);
+      if (options.kind) this.noticeKindMissing(result.issues, options.kind, undefined, options.gate);
+    }
+    return result;
+  }
+  /** Reads the style blocks and files again so an entry sees edits made since the last run; a failure keeps the cached styles. */
+  async refreshNoteStyles(): Promise<void> {
+    try {
+      await this.noteStyles.refresh();
+    } catch (error) {
+      console.warn("Visual Agent Map note styles refresh", error);
+    }
+  }
+  /**
+   * The note style of a topic run without notifying or writing anything (see detailTemplateFor). A style file that does
+   * not parse stops the run with a message naming file and line; a template block that does not parse only shows a Notice
+   * at the entry of a run and the built-in template stands in.
+   */
+  topicStyle(
+    note: Note,
+    chosenStyle?: string,
+    outputLanguage: ContentLanguage = this.plugin.settings.language,
+    forceTemplate?: string
+  ): RunStyle {
+    return this.noteStyles.runStyle({
+      choice: { style: chosenStyle },
+      // A book chapter is always written on the book-chapter template (the card's own style and template are not used or changed).
+      topic: forceTemplate
+        ? { template: forceTemplate, tone: note.toneId }
+        : { style: note.noteStyle, template: note.detailTemplateId, tone: note.toneId },
+      kind: note.topicKind ?? "topic",
+      outputLanguage,
+      detail: note.detail
+    });
+  }
+  async topicReferenceGroup(
+    sources: Pick<MapNode, "path">[],
+    mode: "strong" | "summary" = "strong",
+    /** `origin: false` leaves each note's Thinking Origin out (an AI merge never sends it). */
+    options: {
+      origin?: boolean;
+      language?: ContentLanguage;
+      /** On a map with a final question: a card never researched says so in its document. */
+      markUnresearched?: boolean;
+      /** A planned parent's integration: only these cards give their full text, the others the summary. */
+      fullPaths?: ReadonlySet<string>;
+      /** Cards not updated in this run: their document says so. */
+      stale?: ReadonlyMap<string, Exclude<CardOutcome, "written">>;
+      /** Tells how many notes with a full text went in as summaries only. */
+      onSummaryOnly?: (count: number) => void;
+    } = {}
+  ): Promise<ReferenceGroup> {
+    const language = options.language ?? this.plugin.settings?.language ?? "zh-TW";
+    let summaryOnly = 0;
+    const notes = await Promise.all(
+      sources.map(source => this.plugin.repo.readNote(source.path, this.map ?? undefined))
+    );
+    // The file as the other source paths read it, so a citation of this topic carries its node id and file revision, not those of the text below.
+    const files = await Promise.all(
+      sources.map(async source => {
+        const file = this.app.vault.getAbstractFileByPath(source.path);
+        return file instanceof TFile ? livingNoteForModel(await this.app.vault.read(file)) : undefined;
+      })
+    );
+    const documents = sources.map((source, index) => {
+      const note = notes[index];
+      const finding = note.newFindings.trim();
+      const visuals = [note.visualReferences.trim(), imageReferencesFromMarkdown(note.detail)]
+        .filter(Boolean)
+        .join("\n\n");
+      // A planned parent's integration (fullPaths): the one rule of childContribution; otherwise every note in full.
+      const given =
+        options.fullPaths && mode === "strong"
+          ? childContribution(note, options.fullPaths.has(source.path))
+          : undefined;
+      const full = given ? given === "full" || given === "detail" : mode === "strong";
+      if (given === "summary" && note.detail.trim()) summaryOnly++;
+      const staleOutcome = options.stale?.get(source.path);
+      // The update log keeps the conclusions of earlier runs: a planned parent must not read them as the card's current ones.
+      const detail = (options.fullPaths ? withoutLogSections(note.detail) : note.detail).trim();
+      const content = [
+        staleOutcome ? staleSourceNote(staleOutcome, language) : "",
+        `${labelCurrentSummary(language)}: ${summaryForPrompt(note.summary, language) || translateNote(noteLanguageOf(language), "detail.no_conclusion_yet")}`,
+        options.markUnresearched && (note.status === "idea" || note.status === "error") && !note.detail.trim()
+          ? `${UNRESEARCHED_MARK} placeholder summary, not researched`
+          : "",
+        visuals ? `${labelVisualReferences(language)}\n${visuals}` : "",
+        full && detail ? `${labelFullKnowledge(language)}\n${detail}` : "",
+        finding ? `${labelOldFindings(language)} ${finding}` : "",
+        note.thinkingOrigin && options.origin !== false ? thinkingOriginDocumentBlock(note.thinkingOrigin) : ""
+      ]
+        .filter(Boolean)
+        .join("\n\n");
+      const file = files[index];
+      return file === undefined
+        ? { path: source.path, content }
+        : { path: source.path, content, nodeId: sourceNodeId(file), rev: sourceRevision(file) };
+    });
+    options.onSummaryOnly?.(summaryOnly);
+    return {
+      id: `mind-map:${this.map?.id ?? "selected"}`,
+      name: t("ui.selected_mind_map_notes"),
+      location: this.path,
+      documents
+    };
+  }
+  /** The outline of everything a final question cites, as one outline under the one limit (see citedOutlineText). */
+  citedTreeOutlines(id: string): string[] {
+    if (!this.isFinalQuestionId(id)) return [];
+    const text = citedOutlineText(this.subtreePlanNodes(), this.basisRelations(), id);
+    return text ? [text] : [];
+  }
+  /** What the next-step dialogs need to preselect and record this map's output language (D-2026-10-88). */
+  outputLanguageMemory(): OutputLanguageMemory {
+    const remembered = rememberedOutputLanguage(this.map);
+    return {
+      ...(remembered ? { outputLanguage: remembered } : {}),
+      ...(this.map?.title ? { mapTitle: this.map.title } : {}),
+      rememberOutputLanguage: language =>
+        this.plugin.mutate(() =>
+          this.host.mapChange(map => {
+            map.outputLanguage = language;
+          }, false)
+        )
+    };
+  }
+  /** The map's saved sources, read from the map the dialog opened on (not the one open when the task starts). */
+  taskSourceSettings(): TaskSourceSettings {
+    const mapPath = this.path;
+    const mapId = this.map?.id;
+    return {
+      mapSources: async signal => (await this.readLivingMapSourceReport(signal, mapPath, mapId)).groups
+    };
+  }
+  /** The map a request's token usage is counted under (this view's map file). */
+  usageMapField(): { usageMapPath?: string } {
+    return this.path ? { usageMapPath: this.path } : {};
+  }
+  /** The fields every plan request of this map shares. */
+  planRequestBase(
+    model: string,
+    languageSource: ReturnType<CardTaskContext["batchLanguageSource"]>
+  ): Pick<ResearchPlanRequest, "usageMapPath" | "language" | "contentLanguage" | "model" | "reasoning"> {
+    return {
+      ...this.usageMapField(),
+      language: this.plugin.settings.language,
+      contentLanguage: outputLanguageForMap(
+        languageSource ?? this.map,
+        this.plugin.settings.language,
+        this.map?.title ?? ""
+      ),
+      model,
+      reasoning: this.plugin.currentModelChoice().reasoning
+    };
+  }
+  /** The map's language inputs as they are when a batch starts: a copy, so a later map switch cannot change the batch. */
+  batchLanguageSource(): Pick<MapDocument, "title" | "outputLanguage"> | undefined {
+    return this.map ? { title: this.map.title, outputLanguage: this.map.outputLanguage } : undefined;
+  }
+  /** The language a batch card is written in: the batch's own map snapshot decides, not the map on screen now. */
+  batchCardLanguage(
+    languageSource: Pick<MapDocument, "title" | "outputLanguage"> | undefined,
+    note: { title: string } & Parameters<typeof existingNoteLanguage>[0]
+  ): ContentLanguage {
+    return cardOutputLanguage(
+      languageSource ?? this.map,
+      this.plugin.settings.language,
+      note.title,
+      existingNoteLanguage(note)
+    );
+  }
+  /**
+   * The model and reasoning a tree entry really uses: a run-once choice first (never written to the topic), then the
+   * topic's own model, otherwise the tree model.
+   */
+  async modelFor(
+    note: Pick<Note, "modelOverride">,
+    path: string,
+    runOnce?: RunOnceModel
+  ): Promise<{ model: string; reasoning: ReasoningLevel }> {
+    const tree = this.plugin.treeModelChoice();
+    if (!runOnce?.model.trim() && !note.modelOverride) return tree;
+    return this.plugin.repo.resolveTopicModel(path, this.map ?? undefined, runOnce, tree);
+  }
+  /**
+   * The model for a run over several cards: when every card has the same manual model (its own or an ancestor's) that
+   * model, else the current model. The reasoning follows the override only when all of them agree on it too.
+   */
+  async selectionModel(nodes: MapNode[]): Promise<ModelChoice> {
+    const settings = this.plugin.settings;
+    const current: ModelChoice = {
+      model: settings.cliModel?.trim() || FALLBACK_MODEL,
+      reasoning: normalizeReasoningLevel(settings.cliReasoning)
+    };
+    if (!nodes.length) return current;
+    const resolved = await Promise.all(
+      nodes.map(node => this.plugin.repo.resolveTopicModel(node.path, this.map ?? undefined))
+    );
+    const first = resolved[0];
+    if (!resolved.every(item => item.origin === "override" && item.model === first.model)) return current;
+    return {
+      model: first.model,
+      reasoning: resolved.every(item => item.reasoning === first.reasoning) ? first.reasoning : current.reasoning
+    };
+  }
+  /** The map's sources for an AI request: a stop (AbortError) is rethrown so nothing is sent; any other read failure gives no sources. */
+  readMapSourceGroups(signal: AbortSignal): Promise<ReferenceGroup[]> {
+    return readSourceGroups(this.taskSourceSettings().mapSources, signal);
+  }
+  /** Same authorization and scrubbing as the existing task-source exit, with
+   * optional failures retained for Living Node rather than hidden from users. */
+  async readLivingMapSourceReport(
+    signal: AbortSignal,
+    mapPath = this.path,
+    mapId = this.map?.id
+  ): Promise<{ groups: ReferenceGroup[]; unavailable: number }> {
+    const sources = await this.plugin.repo.readMapSources(mapPath);
+    const external = { sources: loadExternalSources(this.app, mapId), scope: this.host.externalScope() };
+    if (!sources.length && !external.sources.length) return { groups: [], unavailable: 0 };
+    const { groups, unreadable, externalUnreadable } = await resolveMapSources(
+      { app: this.app, readMap: path => this.plugin.repo.readMap(path), external },
+      sources,
+      mapPath,
+      signal
+    );
+    const roots = await externalScrubRoots(external.sources);
+    return {
+      groups: roots.length ? scrubReferenceGroups(groups, text => scrubExternalPaths(text, roots)) : groups,
+      unavailable: unreadable.length + externalUnreadable.length
+    };
+  }
+  subtreePlanNodes(): PlanNode[] {
+    return this.planNodesOf(this.map, this.notes);
+  }
+  /** The cards an integration of this card reads: its subtopics and the cards it derives from or that support it. */
+  basisNodes(id: string): MapNode[] {
+    const live = this.map;
+    if (!live) return [];
+    return basisIds(this.subtreePlanNodes(), this.basisRelations(), id).flatMap(other => {
+      const found = live.nodes.find(item => item.id === other);
+      return found ? [found] : [];
+    });
+  }
+  /** The map's links plus, for a final question with nothing linked to it, a link to the root of every other tree. */
+  basisRelations(): BasisLink[] {
+    const nodes = this.subtreePlanNodes();
+    let relations: BasisLink[] = [...(this.map?.topicRelations ?? [])];
+    for (const node of this.map?.nodes ?? [])
+      if (this.isFinalQuestionId(node.id)) relations = withRootFallback(nodes, relations, node.id);
+    return relations;
+  }
+  planNodesOf(map: MapDocument | null, notes: ReadonlyMap<string, Note>): PlanNode[] {
+    return (map?.nodes ?? []).map(item => {
+      const note = notes.get(item.id);
+      return {
+        id: item.id,
+        parentId: item.parentId ?? null,
+        title: note?.title ?? item.path,
+        summary: note?.summary ?? "",
+        researched: !!note && note.status !== "idea" && note.status !== "error",
+        ...(note?.researchOverview ? { overview: true } : {})
+      };
+    });
+  }
+  /** Whether this card is the map's final-question card (see question-plan.ts `isFinalQuestion`). */
+  isFinalQuestionId(id: string): boolean {
+    return this.isFinalQuestionOf(this.map, this.notes, id);
+  }
+  isFinalQuestionOf(map: MapDocument | null, notes: ReadonlyMap<string, Note>, id: string): boolean {
+    const note = notes.get(id);
+    return (
+      !!map &&
+      map.bookPipeline === undefined &&
+      isFinalQuestion(note && { ...note, aiCard: isAiCard(note) }, false) &&
+      map.nodes.some(node => node.id === id && node.parentId === null)
+    );
+  }
+  /** Hypothesis and evidence features exist on ordinary maps only: not AIM. */
+  relationsEnabled(): boolean {
+    return !!this.map;
+  }
+  /** Whether this card stands for a picture (see image-root.ts); its note's prompt is then the purpose the picture was opened for. */
+  isImageRootId(id: string): boolean {
+    return !!this.map && !!imageOfRoot(this.map.canvasItems ?? [], this.map.nodes, id);
+  }
+  /** The plugin's note style store. A plugin without one (a test double) has no style folder: nothing changes then. */
+  get noteStyles(): NoteStyleStore {
+    return (
+      (this.plugin as { noteStyles?: NoteStyleStore }).noteStyles ??
+      (this.noStyleFiles ??= emptyNoteStyleStore(() => this.plugin.settings))
+    );
+  }
+  /**
+   * A template block that cannot be read does not stop the run: the built-in template stands in, and the user is told.
+   * Only the entry of a run calls this (resolving for a label, a dialog or a write-back never does). `gate` makes a
+   * group of runs (a batch) tell the user once.
+   */
+  noticeBlockIssues(issues: RunStyle["issues"], gate?: { shown: boolean }): void {
+    const issue = issues.blockIssues[0];
+    if (!issue || gate?.shown) return;
+    if (gate) gate.shown = true;
+    new Notice(t("ui.preview_issue_0_1_2", issue.fileName ?? issue.id, issue.line, styleIssueText(issue)));
+  }
+  /**
+   * The structure set for a topic type was not found: say so, once per `gate`. The topic's own missing structure is told by
+   * its own Notice, so it is skipped here. Nothing is written to the topic.
+   */
+  private noticeKindMissing(
+    issues: RunStyle["issues"],
+    kind: TopicKind,
+    topicTemplateId: string | undefined,
+    gate?: { shown: boolean }
+  ): void {
+    const ref = this.plugin.settings.noteStyleByKind?.[kind];
+    if (!ref || ref === topicTemplateId || !issues.missing.includes(ref) || gate?.shown) return;
+    if (gate) gate.shown = true;
+    new Notice(t("ui.note_style_kind_missing_0_1", t(`ui.topic_kind_${kind}`), ref.replace(/^(?:builtin|file):/, "")));
+  }
+  /** "AI suggested" on a note whose sections cannot be followed: the run uses the general research sections; say so, once per `gate`. */
+  private noticeNoteSectionsUnusable(style: RunStyle, gate?: { shown: boolean }): void {
+    if (style.aiSections?.mode !== "note-unusable" || gate?.shown) return;
+    if (gate) gate.shown = true;
+    new Notice(t("ui.note_style_note_sections_unusable"));
+  }
+  /**
+   * The topic's own `note-style`, `detail-template` or `tone` could not be read: one Notice with a button that opens the
+   * topic's style chooser. Only the entry of a run calls this, and the topic file is never rewritten.
+   */
+  private noticeTopicStyleMissing(node: MapNode, note: Note, missing: readonly string[]): void {
+    const messages: string[] = [];
+    const named = (ref: string): string => `${ref.replace(/^(?:builtin|file|style):/, "")}.md`;
+    const isFile = (ref: string): boolean => ref.startsWith("style:") || ref.startsWith("file:");
+    if (note.noteStyle && missing.includes(note.noteStyle))
+      messages.push(
+        isFile(note.noteStyle)
+          ? t("ui.note_style_file_missing_0", named(note.noteStyle))
+          : t("ui.detail_template_missing_0", note.noteStyle)
+      );
+    // An old template or tone is only read when the topic has no readable `note-style` of its own.
+    if (note.detailTemplateId && missing.includes(note.detailTemplateId))
+      messages.push(
+        isFile(note.detailTemplateId)
+          ? t("ui.note_style_file_missing_0", named(note.detailTemplateId))
+          : t("ui.detail_template_missing_0", note.detailTemplateId)
+      );
+    if (note.toneId && missing.includes(note.toneId)) messages.push(t("ui.note_style_tone_missing_0", note.toneId));
+    if (messages.length)
+      actionNotice(messages.join(" "), t("ui.note_style_switch"), () => void this.host.chooseTopicStyle(node));
+  }
+  /** One line (title and brief, 600 characters at most) of the final question this card is part of the support of, else of the picture root above it; "" for none. */
+  private finalPremiseLine(node: MapNode): string {
+    if (!this.map || this.map.bookPipeline !== undefined) return "";
+    // Data, not instructions: the brief goes in as a quoted value, cut so title and brief together are 600 characters at most.
+    const line = (note: Note): string => {
+      const title = note.title.replace(/\s+/g, " ").trim();
+      const brief = [...note.prompt.replace(/\s+/g, " ").trim()]
+        .slice(0, Math.max(0, 600 - [...title].length))
+        .join("");
+      return premiseLine(title, brief);
+    };
+    const picture = this.host.imagePurposeAbove(node);
+    const otherwise = picture ? line(picture) : "";
+    const roots = this.map.nodes.filter(
+      item => item.parentId === null && item.id !== node.id && this.isFinalQuestionId(item.id)
+    );
+    if (!roots.length) return otherwise;
+    const nodes = this.subtreePlanNodes();
+    const relations = this.basisRelations();
+    for (const root of roots) {
+      const note = this.notes.get(root.id);
+      if (!note || !supportOf(nodes, relations, root.id).includes(node.id)) continue;
+      return line(note);
+    }
+    return otherwise;
+  }
+}

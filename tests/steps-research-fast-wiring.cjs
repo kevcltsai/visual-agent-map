@@ -636,12 +636,12 @@ test('P3-7: a waiting question tree reads the notes again first: a final questio
   // The question has no card below it: it rests on the knowledge root alone.
   h.view.map.nodes = h.view.map.nodes.filter(item => item.id !== h.otherKid.id);
   h.view.map.topicRelations = [{ kind: 'derives_from', from: h.other.id, to: h.root.id }];
-  h.view.isFinalQuestionId = id => id === h.other.id;
+  h.view.cardContext.isFinalQuestionId = id => id === h.other.id;
   h.view.notes.get(h.root.id).status = 'running';
   let failed = false;
   const run = h.view.startMultiResearch.bind(h.view);
   h.view.startMultiResearch = (...args) => { failed = true; return run(...args); };
-  h.view.subtreePlanNodes = () => h.view.map.nodes.map(node => ({ id: node.id, parentId: node.parentId ?? null, title: h.view.notes.get(node.id).title, summary: '', researched: ['completed', 'running'].includes(h.view.notes.get(node.id).status) && !(node.id === h.root.id && !failed) }));
+  h.view.cardContext.subtreePlanNodes = () => h.view.map.nodes.map(node => ({ id: node.id, parentId: node.parentId ?? null, title: h.view.notes.get(node.id).title, summary: '', researched: ['completed', 'running'].includes(h.view.notes.get(node.id).status) && !(node.id === h.root.id && !failed) }));
   h.view.hydrate = async () => { if (failed) h.view.notes.get(h.root.id).status = 'failed'; };
   h.view.notes.get(h.kids[0].id).status = h.view.notes.get(h.kids[1].id).status = 'completed';
   await h.view.startResearchAll(); await settled();

@@ -1297,7 +1297,7 @@ integrationTest('final question: a card in its support gets one premise line (ti
   for (const text of await both(f.cited)) assert.match(text, /final question/, 'the question uses every other root when nothing is linked');
   map.nodes = map.nodes.filter(item => item.id !== f.cited.id);
   await reload(); f.view.notes.get(f.parent.id).topicKind = 'conclusion';
-  assert.equal(f.view.finalPremiseLine(f.parent), '');
+  assert.equal(f.view.cardContext.finalPremiseLine(f.parent), '');
 });
 // Image root: a picture's root topic keeps the purpose the picture was opened for; the cards below it work within it.
 async function imageRootFixture(purpose = 'Teach me the back muscles for rowing') {
@@ -1332,9 +1332,9 @@ integrationTest('image root: with a final question that covers the card, its pre
   await f.repo.updateNote(question.path, { prompt: 'Budget 1M.' });
   f.view.notes = new Map(await Promise.all(map.nodes.map(async item => [item.id, await f.repo.readNote(item.path)])));
   f.view.notes.get(question.id).topicKind = 'conclusion';
-  const line = f.view.finalPremiseLine(f.grand);
+  const line = f.view.cardContext.finalPremiseLine(f.grand);
   assert.match(line, /Budget 1M\./); assert.doesNotMatch(line, /Teach me/);
-  assert.match(f.view.finalPremiseLine(f.elsewhere), /Budget 1M\./, 'a card outside the picture still gets the question as before');
+  assert.match(f.view.cardContext.finalPremiseLine(f.elsewhere), /Budget 1M\./, 'a card outside the picture still gets the question as before');
 });
 integrationTest('image root: an outline request of a part carries the purpose as the final question; a map with bookPipeline does not', async () => {
   const f = await imageRootFixture();
@@ -3382,7 +3382,7 @@ integrationTest('map sources: a batch whose sources need condensing condenses on
   }
 });
 test('map sources: no research-family entry reads the map sources any other way than readMapSourceGroups (the scrubbing exit)', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../../experiences/visual-map/view.ts'), 'utf8');
+  const source = ['view', 'card-task-context'].map(name => fs.readFileSync(path.join(__dirname, `../../experiences/visual-map/${name}.ts`), 'utf8')).join('\n');
   assert.equal([...source.matchAll(/\.mapSources\(/g)].length, 0, 'no direct mapSources( call outside the exit');
   assert.equal([...source.matchAll(/readSourceGroups\(/g)].length, 1, 'readSourceGroups is called only by readMapSourceGroups');
 });

@@ -204,7 +204,7 @@ test('paint: the partial repaint of loaded cards computes the book structure onc
   const at = view_ts.indexOf('private rebuildLoadedCards(');
   assert.match(view_ts.slice(at, view_ts.indexOf('this.drawEdges()', at)), /this\.drawCards\(cut =>/, 'the batch draws through the shared paint set-up');
   const shared = view_ts.slice(view_ts.indexOf('private drawCards('), at);
-  assert.match(shared, /this\.paintBookStructure = \{ value: this\.bookStructureNow\(\) \}/);
+  assert.match(shared, /this\.paintBookStructure = \{ value: this\.bookStructurePanel\.bookStructureNow\(\) \}/);
   assert.match(shared, /this\.paintBookStructure = null/);
 });
 
@@ -2551,7 +2551,7 @@ async function lengthRig() {
   const reads = [];
   h.plugin.readBookCardForChat = path => new Promise((resolve, reject) => reads.push({ path, resolve, reject }));
   const data = () => h.view.map.bookPipeline;
-  const summary = () => h.view.bookLengthSummaryFor(data());
+  const summary = () => h.view.bookStructurePanel.bookLengthSummaryFor(data());
   const card = length => ({ settings: length ? { length } : {}, raw: '' });
   const settle = async () => { for (let i = 0; i < 10; i++) await dom.tick(); };
   return { ...h, reads, summary, card, settle, setRound };
@@ -2583,7 +2583,7 @@ test('length block owner length: a failed read, a read that gives nothing usable
     await g.settle();
     assert.equal(g.view.rendered, before + 1, 'one render, not a loop');
     assert.ok(g.summary(), 'the block is still drawn');
-    assert.equal(g.view.bookOwnerLength.value, undefined, 'without the owner limit');
+    assert.equal(g.view.bookStructurePanel.bookOwnerLength.value, undefined, 'without the owner limit');
     assert.equal(g.reads.length, 1);
   }
 });
@@ -2613,20 +2613,20 @@ test('length block owner length: a late answer of a replaced read or a dropped c
   assert.equal(g.reads.length, 2);
   g.reads[0].resolve(g.card('10-20字'));
   await g.settle();
-  assert.equal(g.view.bookOwnerLength, null, 'the older answer is not kept');
+  assert.equal(g.view.bookStructurePanel.bookOwnerLength, null, 'the older answer is not kept');
   g.reads[1].resolve(g.card());
   await g.settle();
-  assert.equal(g.view.bookOwnerLength.key.endsWith('|1'), true);
-  g.view.dropBookOwnerLength();
-  assert.equal(g.view.bookOwnerLength, null);
+  assert.equal(g.view.bookStructurePanel.bookOwnerLength.key.endsWith('|1'), true);
+  g.view.bookStructurePanel.dropBookOwnerLength();
+  assert.equal(g.view.bookStructurePanel.bookOwnerLength, null);
   g.summary();
   assert.equal(g.reads.length, 3, 'read again after the drop');
   g.view.deleted({ path: g.view.path });
   g.reads[2].resolve(g.card());
   await g.settle();
-  assert.equal(g.view.bookOwnerLength, null, 'a map that was closed while reading keeps nothing');
-  assert.match(view_ts, /if \(this\.path !== path\) \{[^}]*this\.dropBookOwnerLength\(\)/, 'opening another map drops it');
-  assert.match(view_ts, /this\.session\.close\(\);[^}]*this\.dropBookOwnerLength\(\)/, 'a deleted map drops it');
+  assert.equal(g.view.bookStructurePanel.bookOwnerLength, null, 'a map that was closed while reading keeps nothing');
+  assert.match(view_ts, /if \(this\.path !== path\) \{[^}]*this\.bookStructurePanel\.dropBookOwnerLength\(\)/, 'opening another map drops it');
+  assert.match(view_ts, /this\.session\.close\(\);[^}]*this\.bookStructurePanel\.dropBookOwnerLength\(\)/, 'a deleted map drops it');
 });
 
 

@@ -115,6 +115,7 @@ import { MapSearchControl } from "./map-search-control";
 import { MapClipboard } from "./map-clipboard";
 import { AnalysisTreeBuild } from "./analysis-tree-build";
 import { ChatPicture } from "./chat-picture";
+import { ChatRecords } from "./chat-records";
 import { collapsedAncestors } from "./map-search";
 import {
   classifyPresentationKey,
@@ -588,8 +589,6 @@ import {
   type MapChatLine,
   type MapChatMessage,
   type MapChatOrigin,
-  type MapChatSavedTurn,
-  type MapChatTurnHandle,
   settledLine,
   expandFailureLine
 } from "./map-chat";
@@ -599,21 +598,9 @@ import {
   styleMayRepairCounts,
   type ResearchCallBasis
 } from "../../core/research-calls";
-import {
-  chatNoteName,
-  transcriptMarkdown,
-  type TranscriptRef,
-  type TranscriptTurn
-} from "../../core/map-chat-transcript";
 import { ChatImageFinder, newChatImageBatch, type ChatImageBatch } from "./chat-image-finder";
 import { planChainOf, type MapChatChainInterrupt } from "../../core/map-chat-chain";
-import {
-  chatBasisFor,
-  createdParentsOf,
-  basisSummary,
-  expandBasisOf,
-  type MapChatBasis
-} from "../../core/map-chat-basis";
+import { chatBasisFor, createdParentsOf, expandBasisOf, type MapChatBasis } from "../../core/map-chat-basis";
 import {
   buildMapChatContext,
   contentHash,
@@ -647,17 +634,10 @@ import { arrangeArgumentMap, arrangeUnarrangedArgumentMap } from "../../core/arg
 import { aiLockBlock, aiLockedError, type AiLockOp, type AiLockReason } from "../../core/ai-lock";
 import { aiWriteGate } from "../../core/ai-write-gate";
 import { MAP_CHAT_NEW_PREFIX, type MapChatAction } from "../../core/steps/map-chat/step";
-import {
-  pickLatest,
-  restoreConversation,
-  type RecordEventKind,
-  type RecordTurnStatus
-} from "../../core/map-chat-records";
-import { buildResumeSummary, type ResumeSummary } from "../../core/map-chat-resume";
+import { type RecordEventKind } from "../../core/map-chat-records";
 import { buildImpact } from "../../core/map-impact";
-import { MapChatRecordWriter, type MapChatRecordTarget } from "./map-chat-record-writer";
+import { MapChatRecordWriter } from "./map-chat-record-writer";
 import { MapChatConversation, type MapChatConversationPorts } from "./map-chat-conversation";
-import { MapChatRecordSession, type MapChatRecordSessionPorts } from "./map-chat-record-session";
 import {
   MapChatChainRunner,
   type ChatChainRun,
@@ -675,7 +655,7 @@ import {
   isSafeTopicNodeId,
   type TopicChatLineInput
 } from "../../core/topic-chat-records";
-import { MapChatTurnRecord, type TurnEndFields } from "./map-chat-turn-record";
+import { MapChatTurnRecord } from "./map-chat-turn-record";
 import { MAP_CHAT_AUTO_LAYOUT_MIN_NEW, chatResearchRequest, type MapChatImageMode } from "../../core/map-chat-plan";
 import {
   markChatBatchTopic,
@@ -1626,10 +1606,6 @@ export class VisualAgentMapView extends ItemView {
   private chatReadsSources = false;
   /** The findings of the last condensing of oversized sources (map chat and topic chat share it); cleared with the conversation and on close. */
   private chatSourceCache: MapChatSourceCache | null = null;
-  /** The record conversation whose file already carries the `research_started` mark (kept apart from the flag: the record may have been off when research began). */
-  private chatResearchMarkedIn: string | null = null;
-  /** The record conversation whose file already carries the `sources_read` mark. */
-  private chatSourcesMarkedIn: string | null = null;
   /** The files the chips of the message being sent carry (their text is sent whole this round, whatever the folder). */
   /** The files dragged in as chips of the message a context was built for: an old plan's apply uses its own round's value, not the latest message's. */
   private chatChipPaths = new WeakMap<object, Set<string>>();
@@ -1732,7 +1708,7 @@ export class VisualAgentMapView extends ItemView {
     attachedReadOnly: (key, baseline) =>
       this.chatFiles.isAttached(key) && !this.chatChipPaths.get(baseline)?.has(key) && !this.insideChatMapFolder(key),
     noteChatOwnFile: (path, text, created) => {
-      if (this.chatFiles.noteWrite(path, text, created)) this.markOwnFilesRecorded(this.chatLastRecord);
+      if (this.chatFiles.noteWrite(path, text, created)) this.chatLog.markOwnFilesRecorded(this.chatLastRecord);
     },
     fileOf: path => {
       const file = this.app.vault.getAbstractFileByPath(path);
@@ -1879,11 +1855,11 @@ export class VisualAgentMapView extends ItemView {
     added: (chat, blocks) => {
       for (const block of blocks) {
         chat.addImages(block);
-        if (this.chatLastRecord) this.chatRecordSession.images.set(block, this.chatLastRecord);
+        if (this.chatLastRecord) this.chatLog.session.images.set(block, this.chatLastRecord);
       }
       // The cards that could not start are settled now (their record line is written with the others).
       for (const block of blocks)
-        if (block.state !== "searching") this.chatRecordSession.images.get(block)?.images(block);
+        if (block.state !== "searching") this.chatLog.session.images.get(block)?.images(block);
     },
     running: (chat, block) => chat.markImagesRunning(block),
     settle: (chat, block, patch) => this.settleChatImages(chat, block, patch)
@@ -1944,24 +1920,46 @@ export class VisualAgentMapView extends ItemView {
   private mergeFailureNotice: Notice | undefined;
   /** The step of the reply that is applying or just applied; the chat's merge hands it to its task. */
   private chatReplyStep: ChatReplyStep | undefined;
-  /**
-   * Conversation records (the settings switch "save map AI conversations"). The writer exists only after the switch was on at a use
-   * (send, open); with the switch off nothing here runs.
-   */
-  private readonly chatRecordSession = new MapChatRecordSession(this.chatRecordPorts());
   private topicChatRecords: TopicChatRecordWriter | null = null;
+  private chatLogState?: ChatRecords;
+  /** The conversation record files and what is marked in them (chat-records.ts). */
+  private get chatLog(): ChatRecords {
+    return (this.chatLogState ??= new ChatRecords({
+      app: () => this.app,
+      plugin: () => this.plugin,
+      map: () => this.map,
+      path: () => this.path,
+      closed: () => this.closed,
+      chat: () => this.chat,
+      notes: () => this.notes,
+      files: () => this.chatFiles,
+      autoApply: () => this.chatAutoApply,
+      found: context => this.chatFound.get(context),
+      flags: {
+        startedResearch: () => this.chatStartedResearch,
+        readsSources: () => this.chatReadsSources,
+        restore: flag => {
+          if (flag === "startedResearch") this.chatStartedResearch = true;
+          else this.chatReadsSources = true;
+        }
+      },
+      applying: () => this.chatApplying,
+      shownMapId: () => this.mapSwitch.mapId,
+      relocate: () => this.relocateMapChat()
+    }));
+  }
   // The session's writer and newest turn record, under their old names (the `?.` is for fixtures that never ran the constructor).
   private get chatRecords(): MapChatRecordWriter | null {
-    return this.chatRecordSession?.writer ?? null;
+    return this.chatLog.session?.writer ?? null;
   }
   private set chatRecords(writer: MapChatRecordWriter | null) {
-    this.chatRecordSession.writer = writer;
+    this.chatLog.session.writer = writer;
   }
   private get chatLastRecord(): MapChatTurnRecord | null {
-    return this.chatRecordSession?.last ?? null;
+    return this.chatLog.session?.last ?? null;
   }
   private set chatLastRecord(record: MapChatTurnRecord | null) {
-    this.chatRecordSession.last = record;
+    this.chatLog.session.last = record;
   }
 
   /**
@@ -4134,9 +4132,9 @@ export class VisualAgentMapView extends ItemView {
     this.plugin.releaseOutline(this);
     // The conversation is memory-only (DATA_CONTRACTS): tell the user before it is dropped, unless it was saved as a note
     // or the conversation record has it (switch on, file written, no failed write).
-    if (this.chat?.hasUnsavedTurns && !this.chatRecordSaved()) new Notice(t("ui.map_chat_unsaved_on_close"));
-    this.endChatRecord("aborted", { reason: "view_closed" });
-    this.closeChatRecords();
+    if (this.chat?.hasUnsavedTurns && !this.chatLog.saved()) new Notice(t("ui.map_chat_unsaved_on_close"));
+    this.chatLog.end("aborted", { reason: "view_closed" });
+    this.chatLog.close();
     this.abortMapChat();
     this.chat?.dispose();
     this.mapSourcesControl?.dispose();
@@ -12361,7 +12359,7 @@ export class VisualAgentMapView extends ItemView {
       openMapInMutation: path => this.openMapInMutation(path),
       renameMapTo: title => this.renameMapTo(title),
       records: () => this.chatRecords,
-      recordTarget: () => this.chatRecordTarget(),
+      recordTarget: () => this.chatLog.target(),
       flushSteers: send => this.flushSteers(send)
     }));
   }
@@ -20841,7 +20839,7 @@ export class VisualAgentMapView extends ItemView {
       id => this.chapterReview.isResolved(id),
       length
     );
-    this.syncChiefEditor();
+    this.chatLog.syncChiefEditor();
     // The map-changed choice takes the keyboard once when it appears (the same way the inline asks do).
     if (state.mode !== "changed") this.bookMapFocusedRun = null;
     else if (this.bookMapFocusedRun !== read.data.runId) {
@@ -25864,7 +25862,7 @@ export class VisualAgentMapView extends ItemView {
         this.mapSwitch.mapId = this.map.id;
       } else {
         // Another map opened some other way: the conversation belongs to the one it was about.
-        this.endChatRecord("aborted", { reason: "map_switch" });
+        this.chatLog.end("aborted", { reason: "map_switch" });
         this.abortMapChat();
         this.chatPlanToken++;
         this.planPreview.clear();
@@ -25877,11 +25875,11 @@ export class VisualAgentMapView extends ItemView {
           this.chat.refreshAutoApply();
         }
         this.mapSwitch.mapId = this.map.id;
-        this.startChatRecords();
+        this.chatLog.start();
       }
     }
     // The map's folder may have been renamed or moved: a record not written yet goes where the map is now.
-    this.chatRecords?.setTarget(this.chatRecordTarget());
+    this.chatRecords?.setTarget(this.chatLog.target());
     this.syncChatNarrow();
     this.placeChatPanel();
     // A press on the canvas puts a window that was laid over it back to the edge.
@@ -26286,12 +26284,12 @@ export class VisualAgentMapView extends ItemView {
         this.syncChatNarrow();
       },
       canSave: () => (!this.map ? { ok: false, reason: t("ui.map_chat_save_unavailable") } : { ok: true }),
-      saveTranscript: turns => this.saveChatTranscript(turns),
+      saveTranscript: turns => this.chatLog.saveTranscript(turns),
       recordsEnabled: () => this.plugin.settings.mapChatRecords === true,
       autoApply: () => this.chatAutoApply,
       setAutoApply: on => this.setChatAutoApply(on),
       newConversation: () => this.newChatConversation(),
-      resumeSummary: () => this.chatResumeSummary(),
+      resumeSummary: () => this.chatLog.resumeSummary(),
       locateTopic: id => this.locateChatTopic(id)
     };
   }
@@ -26565,7 +26563,7 @@ export class VisualAgentMapView extends ItemView {
         if (source) {
           files.push({ path: source.file.path, content: source.text });
           if (this.chatFiles.noteAttached(source.file.path, source.text))
-            this.markOwnFilesRecorded(this.chatLastRecord);
+            this.chatLog.markOwnFilesRecorded(this.chatLastRecord);
         }
       }
     }
@@ -26819,7 +26817,7 @@ export class VisualAgentMapView extends ItemView {
       path: () => this.path,
       map: () => this.map,
       chain: () => this.chatChainRunner,
-      plans: () => this.chatRecordSession.plans,
+      plans: () => this.chatLog.session.plans,
       showPreview: (...args) => this.planPreview.show(...args),
       clearPreview: () => this.planPreview.clear(),
       applyBlock: anchor => this.chatPlanBlock(anchor),
@@ -26859,9 +26857,9 @@ export class VisualAgentMapView extends ItemView {
       rollupRewrites: (run, actions) => this.chatRollup.rewrites(run, actions),
       briefFallback: request => this.chatBriefFallback.get(request.context) ?? "",
       briefAnyCard: request => this.chatBriefMayApply.has(request.context),
-      beginRecord: (turn, request, origin) => this.beginChatRecord(this.chat!, turn, request, origin),
-      endRecord: (status, fields) => this.endChatRecord(status, fields),
-      markLogged: answer => this.chatRecordSession.markLogged(answer),
+      beginRecord: (turn, request, origin) => this.chatLog.begin(this.chat!, turn, request, origin),
+      endRecord: (status, fields) => this.chatLog.end(status, fields),
+      markLogged: answer => this.chatLog.session.markLogged(answer),
       taskKey: () => `map-chat-view:${++mapChatTaskSequence}`,
       registerTask: (key, controller) => this.plugin.activeTasks?.set(key, controller),
       unregisterTask: key => this.plugin.activeTasks?.delete(key),
@@ -26902,14 +26900,6 @@ export class VisualAgentMapView extends ItemView {
   }
   // ---- conversation records (the settings switch "save map AI conversations") -----------------------------------------
 
-  private chatRecordTarget(): MapChatRecordTarget {
-    const managed = isManagedMapPath(this.plugin.settings, this.path);
-    return {
-      root: managed ? this.plugin.repo.topicRoot(this.path) : null,
-      mapPath: this.path,
-      mapId: this.map?.id ?? ""
-    };
-  }
   /** The relation text of a reference end: "<card title> · ↗ Reference from “<map>”", or the unavailable text. Resolved data only. */
   private knowledgeRefLabel(id: string): string | null {
     // Any stored entry counts, shown or not (a hidden or malformed one still never reaches the user as its id).
@@ -26946,126 +26936,13 @@ export class VisualAgentMapView extends ItemView {
       openAnchorRelationEditor: (ref, onChanged, onClosed) => this.openAnchorRelationEditor(ref, onChanged, onClosed)
     };
   }
-  /** What the record session reads from this view and the plugin (all lazily: the view's app may not exist yet when it is built). */
-  private chatRecordPorts(): MapChatRecordSessionPorts {
-    const adapter = () => this.plugin.repo.app.vault.adapter;
-    const app = () => this.app;
-    return {
-      enabled: () => this.plugin.settings.mapChatRecords === true,
-      closed: () => this.closed,
-      createWriter: () => {
-        const writer = new MapChatRecordWriter({
-          app: this.plugin.repo.app,
-          log: (level, message) => this.plugin.logs.appendLog(level, message),
-          disposed: () => this.plugin.repo.isDisposed(),
-          // The writer calls this once per conversation; the chat itself goes on.
-          onFailure: () => {
-            new Notice(t("ui.map_chat_record_failed"));
-          },
-          pluginVersion: this.plugin.manifest?.version ?? "0.0.0",
-          configDir: this.app.vault.configDir
-        });
-        return writer;
-      },
-      register: writer => this.plugin.registerMapChatRecordWriter(writer),
-      disposed: () => this.plugin.repo.isDisposed(),
-      target: () => this.chatRecordTarget(),
-      log: message => this.plugin.logs.appendLog("error", `Map chat record: ${message}`),
-      files: {
-        exists: path => adapter().exists(path),
-        list: dir => adapter().list(dir),
-        read: path => adapter().read(path)
-      },
-      get configDir() {
-        return app().vault.configDir;
-      }
-    };
-  }
   /** The settings switch for conversation records was flipped: the panel shows or hides what depends on it. */
   refreshChatRecordsSwitch(): void {
     this.chat?.refreshNewButton();
   }
-  /** Closing the view loses nothing: the switch is on, no write failed, and the record has every finished turn. */
-  private chatRecordSaved(): boolean {
-    return this.chatRecordSession.saved(this.chat?.completedTurns());
-  }
-  /** The view closes: the writer takes no new line (what is queued still runs), or none at all once the plugin is unloading. */
-  private closeChatRecords(): void {
-    this.chatRecordSession.close();
-  }
-  /** Ends the running turn's record (a no-op when there is none or it already ended). */
-  private endChatRecord(status: RecordTurnStatus, fields?: TurnEndFields): void {
-    this.chatRecordSession.end(status, fields);
-  }
-  /**
-   * The request went out: writes the turn's start (and, for a conversation that began while the switch was off, its finished
-   * turns first). Returns the turn's record, or null with the switch off.
-   */
-  private beginChatRecord(
-    chat: MapChatPanel,
-    turn: MapChatTurnHandle,
-    request: MapChatRequest,
-    origin: MapChatOrigin
-  ): MapChatTurnRecord | null {
-    if (!this.chatRecordSession.ensure()) return null;
-    try {
-      const record = this.chatRecordSession.begin(chat, turn, request, origin, this.chatAutoApply);
-      // Research began while the record was off: the mark goes in with the first turn written after it came back on.
-      this.markResearchRecorded(record);
-      this.markSourcesRecorded(record);
-      this.markFoundRecorded(record, request);
-      this.markOwnFilesRecorded(record);
-      return record;
-    } catch (error) {
-      this.plugin.logs.appendLog("error", `Map chat record: ${errorMessage(error)}`);
-      return null;
-    }
-  }
-  /** Writes a `cards_found` line: the cards (title and map) VAM found and sent with this message, and that they were shortened. */
-  private markFoundRecorded(record: MapChatTurnRecord | null, request: { context: object }): void {
-    const found = this.chatFound.get(request.context);
-    if (!record || !found) return;
-    record.event("cards_found", {
-      topics: found.cards.map(card => ({ id: card.mapTitle, title: card.title })),
-      ...(found.cut || found.byWords
-        ? { reason: [found.cut ? "cut" : "", found.byWords ? "ranked by words" : ""].filter(Boolean).join(", ") }
-        : {})
-    });
-  }
-  /** Writes the `sources_read` mark once per record conversation (the sources were sent: a reopened conversation keeps its writes behind the plan). */
-  private markSourcesRecorded(record: MapChatTurnRecord | null): void {
-    const writer = this.chatRecords;
-    if (!this.chatReadsSources || !record || !writer || this.plugin.settings.mapChatRecords !== true) return;
-    if (writer.conversationId !== record.conversationId || this.chatSourcesMarkedIn === record.conversationId) return;
-    this.chatSourcesMarkedIn = record.conversationId;
-    record.event("sources_read");
-  }
-  /** Writes a `file_written` line for each version of an own file the record does not hold yet (the record may have been off, or new). */
-  private markOwnFilesRecorded(record: MapChatTurnRecord | null): void {
-    const writer = this.chatRecords;
-    if (!record || !writer || this.plugin.settings.mapChatRecords !== true) return;
-    if (writer.conversationId !== record.conversationId) return;
-    for (const mark of this.chatFiles.marksFor(record.conversationId))
-      record.event(mark.kind, { path: mark.path, hash: mark.hash });
-  }
   private insideChatMapFolder(key: string): boolean {
     const root = normalizeVaultPath(this.plugin.repo.topicRoot(this.path));
     return root !== null && key.startsWith(`${root}/`);
-  }
-  /** A `read_md_file` of the chat: the file ledger decides (see {@link MapChatFiles.acceptRead}); the record gets the `file_read` line. */
-  private async acceptChatRead(path: string, record: MapChatTurnRecord | null): Promise<boolean> {
-    const accepted = await this.chatFiles.acceptRead(path);
-    if (!accepted) return false;
-    record?.event("file_read", { path: accepted.path, chars: accepted.chars });
-    return true;
-  }
-  /** Writes the `research_started` mark once per record conversation, and only while the record is on (otherwise the next turn writes it). */
-  private markResearchRecorded(record: MapChatTurnRecord | null): void {
-    const writer = this.chatRecords;
-    if (!this.chatStartedResearch || !record || !writer || this.plugin.settings.mapChatRecords !== true) return;
-    if (writer.conversationId !== record.conversationId || this.chatResearchMarkedIn === record.conversationId) return;
-    this.chatResearchMarkedIn = record.conversationId;
-    record.event("research_started");
   }
   /** A new conversation (another map, "New conversation"): the research of the old one is no longer this one's, and results still to come are not recorded. */
   private resetChatResearch(): void {
@@ -27077,63 +26954,9 @@ export class VisualAgentMapView extends ItemView {
     this.chatOtherCards.clear();
     this.chatStartedResearch = false;
     this.chatReadsSources = false;
-    this.chatSourcesMarkedIn = null;
+    this.chatLog.sourcesMarkedIn = null;
     this.chatSourceCache = null;
     this.chatFiles.reset();
-  }
-  /** The conversation left its map (or the view just opened): a new record conversation, and the map's latest one comes back. */
-  private startChatRecords(): void {
-    this.chatRecordSession.restart();
-    this.chiefOpened.clear();
-    const seq = ++this.chatRestoreSeq;
-    if (this.plugin.settings.mapChatRecords !== true) {
-      this.syncChiefEditor();
-      return;
-    }
-    // The opening waits until the record is back: a restore only runs on an empty conversation, and it knows the openings already said.
-    this.chatRestoring = true;
-    void this.restoreChatRecords().finally(() => {
-      if (seq !== this.chatRestoreSeq) return;
-      this.chatRestoring = false;
-      this.syncChiefEditor();
-    });
-  }
-  /** The plans (`runId:phaseStartedAt` of the gate) whose chief editor opening this conversation has; in memory, for a conversation with no record. */
-  private readonly chiefOpened = new Set<string>();
-  private chatRestoring = false;
-  private chatRestoreSeq = 0;
-  /**
-   * The chat speaks as the chief editor while the plan waits for the author, and says the opening once per conversation and plan.
-   * `phaseStartedAt` (set each time the run enters gate 1) is the plan's stable mark. The opening is the model's `planOpening`, or a fixed line.
-   */
-  private syncChiefEditor(): void {
-    const chat = this.chat;
-    if (!chat) return;
-    // The toolbar renders before the chat mounts for a new map: until then this conversation is still the old map's.
-    if (this.mapSwitch.mapId !== this.map?.id) return;
-    chat.refreshSpeaker();
-    const data = reviewRun(this.map);
-    if (!data || this.chatRestoring) return;
-    const key = `${data.runId}:${data.phaseStartedAt}`;
-    if (this.chiefOpened.has(key)) return;
-    this.chiefOpened.add(key);
-    const text = data.planOpening ?? t("ui.book_editor_opening_fallback");
-    chat.addOpening(text);
-    if (this.plugin.settings.mapChatRecords === true && isManagedMapPath(this.plugin.settings, this.path))
-      this.chatRecordSession.openingSaid(key, text);
-  }
-  /** "Resume summary": built from this map's saved records only; nothing is written, no provider is called. */
-  private async chatResumeSummary(): Promise<ResumeSummary> {
-    const map = this.map;
-    if (!map || this.plugin.settings.mapChatRecords !== true || !isManagedMapPath(this.plugin.settings, this.path))
-      return { state: "empty", items: [] };
-    try {
-      const files = await this.chatRecordSession.readAll(this.plugin.repo.topicRoot(this.path));
-      return buildResumeSummary(files, map.id);
-    } catch (error) {
-      this.plugin.logs.appendLog("error", `Map chat resume: ${errorMessage(error)}`);
-      return { state: "empty", items: [] };
-    }
   }
   /**
    * "Locate" on a resume item, a result line or the corner hint: centres the card at the same zoom (the camera moves in memory
@@ -27191,60 +27014,7 @@ export class VisualAgentMapView extends ItemView {
     this.resetChatResearch();
     this.chat?.refreshAutoApply();
     this.chatPlanToken++;
-    this.chatRecordSession.restart();
-    this.chiefOpened.clear();
-    this.syncChiefEditor();
-  }
-  /**
-   * Shows the map's latest saved conversation again and goes on writing to its file. Nothing happens when the file's version is
-   * unknown (the next send opens a new file and this one is left as it is), or when the conversation moved on while the files were read.
-   */
-  private async restoreChatRecords(): Promise<void> {
-    const chat = this.chat;
-    const map = this.map;
-    if (!chat || !map || !isManagedMapPath(this.plugin.settings, this.path)) return;
-    if (!this.chatRecordSession.ensure()) return;
-    const epoch = this.chatRecordSession.epoch;
-    const mapPath = this.path;
-    let latest: ReturnType<typeof pickLatest>;
-    try {
-      latest = await this.chatRecordSession.readLatest(this.plugin.repo.topicRoot(mapPath));
-    } catch (error) {
-      this.plugin.logs.appendLog("error", `Map chat record: ${errorMessage(error)}`);
-      return;
-    }
-    if (
-      !latest ||
-      latest.parsed.unrecoverable ||
-      this.closed ||
-      epoch !== this.chatRecordSession.epoch ||
-      chat !== this.chat ||
-      chat.hasMessages ||
-      chat.isBusy ||
-      this.chatApplying ||
-      this.path !== mapPath ||
-      this.map?.id !== map.id
-    )
-      return;
-    const restored = restoreConversation(latest.id, latest.parsed.lines);
-    chat.restore(restored);
-    if (chat.conversationId !== restored.id) return;
-    for (const opening of restored.openings) this.chiefOpened.add(opening.key);
-    // The file says this conversation started research: its turns keep the allow-list (an older file has no mark: false).
-    if (restored.startedResearch) {
-      this.chatStartedResearch = true;
-      this.chatResearchMarkedIn = restored.id;
-    }
-    // Likewise for the sources: the restored conversation's turns stay untrusted and its writes behind the plan (an older file: false).
-    if (restored.readsSources) {
-      this.chatReadsSources = true;
-      this.chatSourcesMarkedIn = restored.id;
-    }
-    const handle = this.plugin.repo.app.vault.getAbstractFileByPath(latest.path ?? "");
-    this.chatRecordSession.resume(latest, restored, handle instanceof TFile ? handle : (latest.path ?? ""));
-    this.chatFiles.restore(restored.id, restored.ownFiles, restored.attachedFiles);
-    for (const item of chat.completedTurns()) this.chatRecordSession.markLogged(item.answer);
-    this.relocateMapChat();
+    this.chatLog.newFile();
   }
   private settleChatImages(
     chat: MapChatPanel,
@@ -27252,7 +27022,7 @@ export class VisualAgentMapView extends ItemView {
     patch: Partial<Pick<MapChatImages, "state" | "reason" | "items" | "code">>
   ): void {
     chat.settleImages(block, patch);
-    const record = this.chatRecordSession.images.get(block);
+    const record = this.chatLog.session.images.get(block);
     record?.images(block);
     // The result line of the turn (progress, then the count) follows the blocks.
     record?.relines();
@@ -27594,7 +27364,8 @@ export class VisualAgentMapView extends ItemView {
         // A read has no result line (decision #2): the next round's context carries the file, and the record notes the read.
         if (action.kind === "read_md_file") {
           hidden.add(index);
-          if (!scope && same() && (await this.acceptChatRead(action.path, record))) options.work?.reads.add(index);
+          if (!scope && same() && (await this.chatLog.acceptChatRead(action.path, record)))
+            options.work?.reads.add(index);
           continue;
         }
         if (verdicts && verdicts[index] !== "ok") {
@@ -28525,7 +28296,7 @@ export class VisualAgentMapView extends ItemView {
         // From here on any turn of this conversation may read web text (decision #17): set before the first card is written, and
         // kept in the record so a reopened conversation keeps it.
         this.chatStartedResearch = true;
-        this.markResearchRecorded(this.chatLastRecord);
+        this.chatLog.markResearchRecorded(this.chatLastRecord);
         // Told once (see startMultiResearch), whichever way the batch ends or never starts; the conversation remembers what
         // it researched, and the continuation (if any) waits on the same promise.
         // The cards without their own model run on the model the chat menu shows now, in every rerun too (kept in the record).
@@ -28809,119 +28580,6 @@ export class VisualAgentMapView extends ItemView {
     if ("failed" in found) return { status: "failed", reason: found.failed };
     if (work) work.canvasImage = found.placed;
     return { status: "done", images: [found.block] };
-  }
-  /** What the chat window gets of a saved turn: the vault paths of the cards and notes it named, and the picture candidates. */
-  private chatTranscriptTurn(turn: MapChatSavedTurn): TranscriptTurn {
-    const { question, answer } = turn;
-    const refs: TranscriptRef[] = [];
-    const seen = new Set<string>();
-    const topic = (id: string): void => {
-      if (seen.has(id)) return;
-      seen.add(id);
-      const node = this.map?.nodes.find(item => item.id === id);
-      if (node) refs.push({ kind: "topic", path: node.path, title: this.notes.get(id)?.title ?? node.path });
-    };
-    for (const chip of question.origin?.chips ?? []) {
-      if (chip.kind === "topic") topic(chip.id);
-      else if (chip.kind === "file") refs.push({ kind: "file", path: chip.path, title: "" });
-      else refs.push({ kind: "snippet", path: chip.path, title: "", text: chip.text });
-    }
-    for (const id of question.origin?.selectedIds ?? []) topic(id);
-    // What the cards of the turn were built from: one plain line per distinct basis (escaped when the note is written).
-    const basisLabels = {
-      research: t("ui.map_chat_note_basis_research_0", "{0}"),
-      note: t("ui.map_chat_note_basis_note_0", "{0}"),
-      outline: t("ui.map_chat_note_basis_outline")
-    };
-    const basis = [
-      ...new Set(answer.lines.flatMap(line => (line.basis ? [basisSummary(line.basis, basisLabels)] : [])))
-    ];
-    return {
-      question: question.text,
-      ...(question.auto ? { auto: true } : {}),
-      ...(basis.length ? { basis } : {}),
-      steers: (question.steers ?? []).filter(steer => steer.state === "live").map(steer => steer.text),
-      refs,
-      answer: answer.text,
-      lines: answer.lines.map(line => settledLine(line).text),
-      ...(answer.plan ? { plan: answer.plan.state } : {}),
-      images: (answer.images ?? []).map(block => ({
-        nodeTitle: block.nodeTitle,
-        query: block.query,
-        state: block.state,
-        ...(block.reason ? { reason: block.reason } : {}),
-        items: block.items.map(entry => ({
-          title: entry.candidate.title,
-          source: entry.candidate.source,
-          ...(entry.inserted ? { inserted: entry.inserted } : {})
-        }))
-      }))
-    };
-  }
-  /**
-   * "Save as a note": writes the finished turns to `<map folder>/Chats/<date> <first sentence>.md`, a new file every time
-   * (the repository's unique name adds " 2", " 3"; `vault.create` never overwrites). The folder is the one of the map in view
-   * when the button is pressed. The note is built by {@link transcriptMarkdown} from a whitelist, never from the raw text.
-   */
-  private async saveChatTranscript(
-    turns: MapChatSavedTurn[]
-  ): Promise<{ ok: true; path: string } | { ok: false; reason: string }> {
-    const map = this.map;
-    if (this.closed || !map || !turns.length) return { ok: false, reason: t("ui.map_chat_save_unavailable") };
-    const mapPath = this.path;
-    const savedAt = new Date();
-    const first = turns[0].question;
-    const name = chatNoteName(first.origin?.text ?? first.text, savedAt, t("ui.map_chat_save_default_name"));
-    const markdown = transcriptMarkdown({
-      mapTitle: map.title,
-      mapPath,
-      savedAt,
-      labels: {
-        title: t("ui.map_chat_note_title"),
-        map: t("ui.map_chat_note_map"),
-        saved: t("ui.map_chat_note_saved"),
-        you: t("ui.map_chat_role_you"),
-        auto: t("ui.map_chat_role_auto"),
-        steer: t("ui.map_chat_note_steer"),
-        ai: t("ui.map_chat_role_ai"),
-        references: t("ui.map_chat_note_references"),
-        results: t("ui.map_chat_note_results"),
-        planPending: t("ui.map_chat_note_plan_pending"),
-        planApplied: t("ui.map_chat_note_plan_applied"),
-        planCancelled: t("ui.map_chat_note_plan_cancelled"),
-        images: t("ui.map_chat_note_images_0", "{0}"),
-        imagesSearching: t("ui.map_chat_note_images_searching_0", "{0}"),
-        imagesNone: t("ui.map_chat_note_images_none"),
-        imagesFailed: t("ui.map_chat_note_images_failed_0", "{0}"),
-        imagesStopped: t("ui.map_chat_note_images_stopped"),
-        inserted: t("ui.map_chat_note_inserted_0", "{0}")
-      },
-      turns: turns.map(turn => this.chatTranscriptTurn(turn))
-    });
-    const written: { path: string; error?: unknown } = { path: "" };
-    try {
-      await this.plugin.mutate(async () => {
-        // A failure is carried out as a result, not thrown: mutate() would show its own Notice for a throw, and this is the second.
-        try {
-          const folder = `${this.plugin.repo.topicRoot(mapPath)}/Chats`;
-          await this.plugin.repo.folder(folder);
-          const path = this.plugin.repo.unique(folder, name);
-          await this.app.vault.create(path, markdown);
-          written.path = path;
-        } catch (error) {
-          written.error = error;
-        }
-      });
-    } catch (error) {
-      written.error = error;
-    }
-    if (written.error !== undefined) {
-      const reason = t("ui.map_chat_save_failed_0", errorMessage(written.error));
-      new Notice(reason);
-      return { ok: false, reason };
-    }
-    new Notice(t("ui.map_chat_saved_0", written.path));
-    return { ok: true, path: written.path };
   }
   /**
    * Expand from the chat: the multi-level outline expansion (the same generator and the same writer as the expansion),

@@ -224,7 +224,7 @@ test('E3 leaks (counter-example): while the preview is drawn, map.nodes, the sav
   const snapshot = h.view.shareSnapshot();
   assert.equal(has(typeof snapshot === 'object' ? { map: snapshot.map, notes: [...snapshot.notes.values()].map(n => n.title) } : snapshot), false, 'share-exporter');
   // The plan record gets the state and the result lines only.
-  const calls = []; h.view.chatRecordSession.plans.set(card, { plan: (...args) => calls.push(args) });
+  const calls = []; h.view.chatLog.session.plans.set(card, { plan: (...args) => calls.push(args) });
   card.cancel();
   assert.deepEqual(plain(calls), [['cancelled']], 'map-chat-records');
 });

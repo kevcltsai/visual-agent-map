@@ -6244,7 +6244,7 @@ integrationTest('MS-03 counter-example: the same override with different reasoni
 
 integrationTest('MS-03: the selection integration run (directions step) sends the resolved model, stores it on the task, and the retry asks its notice for the same one', async () => {
   const h = await harness(); await h.view.hydrate(); const calls = ms03Provider(h);
-  h.plugin.startTaskProgress = undefined; h.view.startTaskProgress = () => ({ end() {}, observer: undefined });
+  h.plugin.startTaskProgress = undefined; h.view.noteRecord.startTaskProgress = () => ({ end() {}, observer: undefined });
   await ms03Override(h, 'a', 'gpt-x', 'high'); await ms03Override(h, 'b', 'gpt-x', 'high');
   const failures = [];
   await h.view.startSelectionSynthesis([h.node('a'), h.node('b')], { ...ms03Options }, null, message => failures.push(message), () => {});
@@ -6258,7 +6258,7 @@ integrationTest('MS-03: the selection integration run (directions step) sends th
 
 integrationTest('MS-03 counter-example: a selection integration with only one overriding card runs on the current model', async () => {
   const h = await harness(); await h.view.hydrate(); const calls = ms03Provider(h);
-  h.view.startTaskProgress = () => ({ end() {}, observer: undefined });
+  h.view.noteRecord.startTaskProgress = () => ({ end() {}, observer: undefined });
   await ms03Override(h, 'a', 'gpt-x');
   await h.view.startSelectionSynthesis([h.node('a'), h.node('b')], { ...ms03Options }, null, () => {}, () => {});
   assert.equal(calls[0].model, 'claude:sonnet'); assert.equal(h.view.plugin.topicRuns.syntheses(h.view).selection.model, 'claude:sonnet');
@@ -6280,7 +6280,7 @@ integrationTest('MS-03: a chat synthesis of several cards asks its usage notice 
 
 integrationTest('MS-03 counter-example: a declined usage notice of a chat synthesis sends no AI request', async () => {
   const h = await harness(); await h.view.hydrate(); const calls = ms03Provider(h);
-  h.view.startTaskProgress = () => ({ end() {}, observer: undefined });
+  h.view.noteRecord.startTaskProgress = () => ({ end() {}, observer: undefined });
   h.control.decline = true;
   const lines = await apply(h, [ms03Act('synthesize', [h.ids.a, h.ids.b])]);
   eq(lines.map(l => l.status), ['skipped']); assert.equal(calls.length, 0);
@@ -10482,7 +10482,7 @@ integrationTest('map chat: DX-fix2 - note-write, collapsed and living-commit ent
   const h = await harness(); await h.view.hydrate();
   const path = h.view.map.nodes.find(n => n.id === h.ids.a).path, history = h.view.history;
   const read = () => h.repo.readNote(path), raw = () => h.app.vault.read(h.app.vault.getAbstractFileByPath(path));
-  const write = async (field, value, label) => { const before = await read(); await h.repo.updateNote(path, { [field]: value }); h.view.recordNoteWrite(path, before, await read(), label); };
+  const write = async (field, value, label) => { const before = await read(); await h.repo.updateNote(path, { [field]: value }); h.view.noteRecord.recordNoteWrite(path, before, await read(), label); };
   const first = await read();
   await write('summary', 'Scoped summary', 'note write');
   const noteEntry = history.undo();
@@ -10701,7 +10701,7 @@ integrationTest('map chat read_md_file: a plan card never lists the read (decisi
 // ---- auto-apply chains: backup before the first write, one retry of a failed round, idle wait (packet P3) -------------------
 // An auto-apply chain is started through the view's internal `setChatAutoApply(true)` (no visible control yet); a chain without it must not change.
 const backupSpy = (h, { ok = true } = {}) => {
-  const calls = []; h.view.writebackHooks = () => ({ backupNote: async (file, content) => { calls.push([file, content]); return ok ? { ok: true, path: `Backups/${calls.length}.md` } : { ok: false }; } });
+  const calls = []; h.view.noteRecord.writebackHooks = () => ({ backupNote: async (file, content) => { calls.push([file, content]); return ok ? { ok: true, path: `Backups/${calls.length}.md` } : { ok: false }; } });
   return calls;
 };
 const autoRun = (h, on = true) => { h.view.setChatAutoApply(on); return h.view.chatChainRunner.chainForRound(undefined, { path: MAP, id: 'map-a' }, 'go'); };
@@ -10937,7 +10937,7 @@ integrationTest('P2 (backup gap): in an auto chain Map.md is backed up once, bef
   eq(calls.map(c => c[0]), [MAP, h.view.map.nodes.find(n => n.id === h.ids.root).path], 'Map.md once for both writes, then the parent card note of the new child (its derived Child lines)'); assert.equal(calls[0][1].includes('map-a'), true, 'a copy of Map.md as it was');
   await applyIn(h, run, [addRoot('m', 'More', h.ids.root), { kind: 'remove_relation', fromId: h.ids.a, toId: h.ids.b }]); eq(calls.map(c => c[0]), [MAP, h.view.map.nodes.find(n => n.id === h.ids.root).path], 'a second reply backs nothing up again');
   const f = await harness(); await f.view.hydrate(); const fcalls = backupSpy(f); const frun = autoRun(f); const before = f.contents.get(MAP);
-  const { writebackHooks } = f.view; f.view.writebackHooks = () => ({ backupNote: async () => ({ ok: false }) }); const out = await applyIn(f, frun, [addRoot('n', 'New', f.ids.root)]); void writebackHooks; void fcalls;
+  const { writebackHooks } = f.view; f.view.noteRecord.writebackHooks = () => ({ backupNote: async () => ({ ok: false }) }); const out = await applyIn(f, frun, [addRoot('n', 'New', f.ids.root)]); void writebackHooks; void fcalls;
   assert.equal(out[0].status, 'skipped', 'a failed backup of Map.md skips the write'); assert.equal(f.contents.get(MAP), before);
   const n = await harness(); await n.view.hydrate(); const ncalls = backupSpy(n); const nrun = autoRun(n, false); await applyIn(n, nrun, [addRoot('n', 'New', n.ids.root)]); eq(ncalls, []);
 });

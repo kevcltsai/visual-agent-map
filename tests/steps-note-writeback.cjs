@@ -673,8 +673,8 @@ test('fresh: missing backup or read hooks count as a failed backup and write not
   const rawBefore = w.raw();
   const runStyle = await fresh(w);
   for (const missing of [['backupNote'], ['readRaw'], ['backupNote', 'readRaw']]) {
-    const original = Object.getPrototypeOf(w.view).writebackHooks;
-    w.view.writebackHooks = function () { const hooks = original.call(this); for (const key of missing) delete hooks[key]; return hooks; };
+    const original = Object.getPrototypeOf(w.view.noteRecord).writebackHooks;
+    w.view.noteRecord.writebackHooks = function () { const hooks = original.call(this); for (const key of missing) delete hooks[key]; return hooks; };
     await w.run({ runStyle });
     assert.equal(stable(w.raw()), stable(rawBefore), missing.join('+'));
     assert.ok(MSG.backupFailed.includes(w.calls.failed.at(-1)), missing.join('+'));
@@ -813,7 +813,7 @@ test('integrate children: a failed top invariant or a failed backup writes nothi
   const frRaw = fr.raw();
   const original = fr.view.cardContext.detailTemplateFor;
   fr.view.cardContext.detailTemplateFor = async (...args) => ({ ...(await original.apply(fr.view.cardContext, args)), updateMode: 'fresh' });
-  fr.view.writebackHooks = () => ({});
+  fr.view.noteRecord.writebackHooks = () => ({});
   await run(fr);
   assert.equal(stable(fr.raw()), stable(frRaw));
   assert.ok(fr.calls.failed.some(message => MSG.backupFailed.some(text => message.includes(text))), fr.calls.failed.join('|'));
@@ -940,8 +940,8 @@ test('F1 entries: every mapStyle and proposalTone call site in the view awaits i
 test('F1 fresh: the note file differing from the run start is reported as outdated before any backup is made', async () => {
   const w = await wiring({ kind: 'topic', reply: () => { w.answered = true; return reply(`### ${names.core}\n\n全新結論 F1`); } });
   const rawBefore = w.raw();
-  const original = Object.getPrototypeOf(w.view).writebackHooks;
-  w.view.writebackHooks = function () {
+  const original = Object.getPrototypeOf(w.view.noteRecord).writebackHooks;
+  w.view.noteRecord.writebackHooks = function () {
     const hooks = original.call(this);
     const read = hooks.readRaw;
     return { ...hooks, readRaw: async path => { const text = await read(path); return w.answered ? `${text}\nedited elsewhere` : text; } };
@@ -957,8 +957,8 @@ test('F1 fresh: the note file differing from the run start is reported as outdat
 test('F1 fresh: a note file that cannot be read stops the run before any AI call (research and synthesis)', async () => {
   const research = await wiring({ kind: 'topic', reply: () => reply(`### ${names.core}\n\n全新`) });
   const rawBefore = research.raw();
-  const original = Object.getPrototypeOf(research.view).writebackHooks;
-  research.view.writebackHooks = function () { return { ...original.call(this), readRaw: async () => { throw new Error('gone'); } }; };
+  const original = Object.getPrototypeOf(research.view.noteRecord).writebackHooks;
+  research.view.noteRecord.writebackHooks = function () { return { ...original.call(this), readRaw: async () => { throw new Error('gone'); } }; };
   const handle = await research.run({ runStyle: await fresh(research) });
   assert.equal(research.calls.asks.length, 0, 'research: no AI call');
   assert.equal(stable(research.raw()), stable(rawBefore));
@@ -968,8 +968,8 @@ test('F1 fresh: a note file that cannot be read stops the run before any AI call
 
   const integrate = await wiring({ kind: 'topic', reply: () => reply(`### ${names.core}\n\n全新`) });
   const raw2 = integrate.raw();
-  const original2 = Object.getPrototypeOf(integrate.view).writebackHooks;
-  integrate.view.writebackHooks = function () { return { ...original2.call(this), readRaw: async () => { throw new Error('gone'); } }; };
+  const original2 = Object.getPrototypeOf(integrate.view.noteRecord).writebackHooks;
+  integrate.view.noteRecord.writebackHooks = function () { return { ...original2.call(this), readRaw: async () => { throw new Error('gone'); } }; };
   const template = integrate.view.cardContext.detailTemplateFor;
   integrate.view.cardContext.detailTemplateFor = async (...args) => ({ ...(await template.apply(integrate.view.cardContext, args)), updateMode: 'fresh' });
   await integrate.view.topicIntegration.integrateChildren(integrate.node, { referenceGroups: [{ id: 'g', name: 'G', location: 'x', documents: [{ path: 'S.md', content: 'x' }] }], outputLanguage: 'zh-TW', researchMode: 'local' }, '', async (_r, write, summary, detail) => { await write(summary, detail); }, message => integrate.calls.failed.push(message));

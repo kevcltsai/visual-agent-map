@@ -36,8 +36,8 @@ async function tree(options = {}) {
   h.view.readMapSourceGroups = async () => [];
   const backups = [];
   h.backups = backups;
-  h.view.bookBackupNote = async (file, content) => { backups.push(file); return { ok: true, path: `backup/${file}` }; };
-  h.view.writebackHooks = () => ({ readRaw: async file => h.contents.get(file) });
+  h.view.noteRecord.bookBackupNote = async (file, content) => { backups.push(file); return { ok: true, path: `backup/${file}` }; };
+  h.view.noteRecord.writebackHooks = () => ({ readRaw: async file => h.contents.get(file) });
   h.requests = [];
   h.reply = () => ({ edits: [], missing: [], lookup: [] });
   h.view.plugin.topicRuns.treeProof = async (request, signal) => { h.requests.push(request); return h.reply(request, signal); };
@@ -149,7 +149,7 @@ test('whole-run undo: body and aligned-to come back; the user\'s edit before and
   h.reply = fixes(h);
   await h.repo.updateNote(h.rent.path, { detail: 'Rent is 12 (edited).' });
   await sync(h);
-  const userBefore = h.view.recordNoteWrite.bind(h.view);
+  const userBefore = h.view.noteRecord.recordNoteWrite.bind(h.view.noteRecord);
   userBefore(h.rent.path, { detail: 'Rent is 12.' }, { detail: 'Rent is 12 (edited).' }, ['detail'], 'user edit');
   const snapshot = new Map(h.all.map(node => [node.id, stripped(h, node)]));
   // While the first family is asked, the user edits the cards of the other family (Staff is a lower card of the root's family).
@@ -157,7 +157,7 @@ test('whole-run undo: body and aligned-to come back; the user\'s edit before and
   h.reply = async (request, signal) => {
     if (titles(request).includes('Visits')) {
       await h.repo.updateNote(h.staff.path, { detail: 'Staff is 6.' });
-      h.view.recordNoteWrite(h.staff.path, { detail: 'Staff is 5.' }, { detail: 'Staff is 6.' }, 'user edit during');
+      h.view.noteRecord.recordNoteWrite(h.staff.path, { detail: 'Staff is 5.' }, { detail: 'Staff is 6.' }, 'user edit during');
     }
     return reply(request, signal);
   };
@@ -559,7 +559,7 @@ test('R3 N2: a write refused because the user had just changed the card: the nex
   await research(h, h.cost, 'A short summary.', 'Total cost is 40. Staff are paid monthly.');
   await sync(h);
   const saved = [];
-  h.view.bookBackupNote = async (path, raw) => {
+  h.view.noteRecord.bookBackupNote = async (path, raw) => {
     if (path === h.cost.path) {
       saved.push(raw);
       if (saved.length === 1) await h.repo.updateNote(path, { detail: 'Total cost is 40. Staff are paid monthly.\n\nUser paragraph.' });

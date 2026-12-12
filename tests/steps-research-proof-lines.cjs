@@ -117,7 +117,8 @@ async function harness({ script = {}, depth = 'normal' } = {}) {
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
   view.armHighlightFade = () => {};
   const hydrate = async () => { view.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };
-  Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, hydrate, ancestorContext: async () => '', queueCharts() {} });
+  Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, hydrate, ancestorContext: async () => '' });
+  view.noteRecord.queueCharts = () => {};
   await hydrate();
   const request = { researchMode: 'local', researchDepth: depth, visualMode: 'off', referenceGroups: [] };
   const start = () => startResearch(host, node, { map: mapDoc, request: { task: 'go', ...request }, done: r => log.done.push(r), notify() {} });

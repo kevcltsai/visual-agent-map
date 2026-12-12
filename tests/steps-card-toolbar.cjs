@@ -54,7 +54,8 @@ async function harness(spec, { confirm = true } = {}) {
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
   view.armHighlightFade = () => {};
   const hydrate = async () => { view.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };
-  Object.assign(view, { path: MAP, map: mapDoc, contentEl: element('div'), stageEl: element('div'), render() {}, hydrate, ancestorContext: async () => '', queueCharts() {}, focusNode() {}, openDetails() {} });
+  Object.assign(view, { path: MAP, map: mapDoc, contentEl: element('div'), stageEl: element('div'), render() {}, hydrate, ancestorContext: async () => '', focusNode() {}, openDetails() {} });
+  view.noteRecord.queueCharts = () => {};
   view.viewportEl = element('div');
   view.viewportEl.getBoundingClientRect = () => ({ left: 10, top: 5, right: 810, bottom: 605, width: 800, height: 600 });
   view.viewportEl.clientWidth = 800; view.viewportEl.clientHeight = 600;
@@ -89,7 +90,8 @@ async function harness(spec, { confirm = true } = {}) {
   const otherView = async () => {
     const v = new VisualAgentMapView({ app }, attachTopicRuns(host));
     v.armHighlightFade = () => {};
-    Object.assign(v, { path: MAP, map: mapDoc, contentEl: element('div'), stageEl: element('div'), render() {}, ancestorContext: async () => '', queueCharts() {}, focusNode() {}, openDetails() {} });
+    Object.assign(v, { path: MAP, map: mapDoc, contentEl: element('div'), stageEl: element('div'), render() {}, ancestorContext: async () => '', focusNode() {}, openDetails() {} });
+    v.noteRecord.queueCharts = () => {};
     v.viewportEl = view.viewportEl;
     v.readMapSourceGroups = async () => [];
     v.hydrate = async () => { v.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };

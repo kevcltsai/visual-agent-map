@@ -96,7 +96,8 @@ async function harness(titles = ['A', 'B'], plugin = {}, modalBase = null) {
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
   view.armHighlightFade = () => {}; // the 5 s fade is not under test here
   const hydrate = async () => { view.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };
-  Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, hydrate, ancestorContext: async () => '', queueCharts() {} });
+  Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, hydrate, ancestorContext: async () => '' });
+  view.noteRecord.queueCharts = () => {};
   await hydrate();
   const raw = node => contents.get(node.path);
   return { repo, app, contents, view, host, nodes, calls, notices, raw, modals, reply, hold: () => { gate = []; return gate; } };
@@ -399,9 +400,9 @@ test('04 charts: a chart result for a topic locked meanwhile is not written; loc
   const jobs = [], aborted = [];
   h.host.addChartsAfterWrite = job => jobs.push(job);
   h.host.abortChartJobs = path => aborted.push(path);
-  delete h.view.queueCharts; // the harness stubs it out; this test drives the real one
+  delete h.view.noteRecord.queueCharts; // the harness stubs it out; this test drives the real one
   const saved = await h.repo.readNote(a.path);
-  h.view.queueCharts({ path: a.path, saved, context: { title: 'A' }, detail: saved.detail, model: 'gpt-6-luna', language: 'zh-TW' });
+  h.view.noteRecord.queueCharts({ path: a.path, saved, context: { title: 'A' }, detail: saved.detail, model: 'gpt-6-luna', language: 'zh-TW' });
   assert.equal(jobs.length, 1);
   await h.view.setAiLock([a], true);
   assert.ok(aborted.includes(a.path), 'locking stops the chart job of the topic');
@@ -409,7 +410,7 @@ test('04 charts: a chart result for a topic locked meanwhile is not written; loc
   assert.equal(await jobs[0].apply('Detail with a chart'), false);
   assert.equal(h.raw(a), before, 'no chart is written to a locked topic');
   jobs.length = 0;
-  h.view.queueCharts({ path: a.path, saved: await h.repo.readNote(a.path), context: { title: 'A' }, detail: saved.detail, model: 'gpt-6-luna', language: 'zh-TW' });
+  h.view.noteRecord.queueCharts({ path: a.path, saved: await h.repo.readNote(a.path), context: { title: 'A' }, detail: saved.detail, model: 'gpt-6-luna', language: 'zh-TW' });
   assert.equal(jobs.length, 0, 'a locked topic gets no chart job at all');
 });
 
@@ -444,11 +445,11 @@ for (const [name, becomeAi] of [
   };
   const applied = [];
   h.host.addChartsAfterWrite = job => h.host.topicRuns.addChartsAfterWrite({ ...job, apply: async charted => { const ok = await job.apply(charted); applied.push(ok); return ok; } });
-  delete h.view.queueCharts; // the harness stubs it out; this test drives the real one
+  delete h.view.noteRecord.queueCharts; // the harness stubs it out; this test drives the real one
   await h.repo.updateNote(a.path, { detail: 'Written detail' });
   const saved = await h.repo.readNote(a.path);
   assert.ok(!saved.aiCard, 'the card is ordinary when the chart is queued');
-  h.view.queueCharts({ path: a.path, saved, context: { title: 'A' }, detail: saved.detail, model: 'gpt-6-luna', language: 'zh-TW' });
+  h.view.noteRecord.queueCharts({ path: a.path, saved, context: { title: 'A' }, detail: saved.detail, model: 'gpt-6-luna', language: 'zh-TW' });
   await until(() => release.length === 1);
   await becomeAi(h, a);
   const before = h.raw(a);

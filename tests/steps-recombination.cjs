@@ -53,7 +53,8 @@ async function harness({ reply } = {}) {
   const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin));
   view.armHighlightFade = () => {};
   const hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path, view.map)]))); };
-  Object.assign(view, { path: HOST, map: await repo.readMap(HOST), contentEl: { querySelector: () => null }, render() {}, hydrate, ancestorContext: async () => '', queueCharts() {}, focusNode() {} });
+  Object.assign(view, { path: HOST, map: await repo.readMap(HOST), contentEl: { querySelector: () => null }, render() {}, hydrate, ancestorContext: async () => '', focusNode() {} });
+  view.noteRecord.queueCharts = () => {};
   await hydrate();
   const sources = () => view.map.nodes.filter(n => nodes.some(item => item.id === n.id));
   const snapshot = () => new Map([...contents.entries()].filter(([path]) => path.endsWith('.md') && path !== HOST));

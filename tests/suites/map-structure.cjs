@@ -865,10 +865,10 @@ integrationTest('background progress: an old observer cannot claim or remove a r
   const h = await viewHarness(fullReply, { fragments: true });
   const { ResearchProgressStore } = load('experiences/visual-map/research-progress.ts');
   const progress = h.plugin.researchProgress = new ResearchProgressStore();
-  const a = h.view.startTaskProgress('key', 'model');
+  const a = h.view.noteRecord.startTaskProgress('key', 'model');
   a.observer.onAttempt('a', 1);
   a.end();
-  const b = h.view.startTaskProgress('key', 'model');
+  const b = h.view.noteRecord.startTaskProgress('key', 'model');
   b.observer.onAttempt('b', 1);
   a.observer.onAttempt('obsolete', 2);
   a.end();

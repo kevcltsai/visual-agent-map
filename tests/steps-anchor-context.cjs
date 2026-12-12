@@ -164,7 +164,8 @@ async function harness(canvasItems) {
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: class {} } });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
   view.notes = new Map(nodes.map((created, index) => [created.id, { title: ['Ribeye', 'Steak method'][index] }]));
-  Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, hydrate: async () => {}, ancestorContext: async () => '', queueCharts() {} });
+  Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, hydrate: async () => {}, ancestorContext: async () => '' });
+  view.noteRecord.queueCharts = () => {};
   return { view, host, nodes, contexts };
 }
 const research = { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] };

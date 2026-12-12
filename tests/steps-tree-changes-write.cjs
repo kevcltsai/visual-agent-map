@@ -176,8 +176,8 @@ test('view: the map is closed, or another one opened, when the last card of a ba
     await open();
     h.select([h.root.id, ...h.kids.map(kid => kid.id)]);
     h.view.hydrate = async () => { if (h.view.map.id !== 'other') await sync(h); };
-    const { path: at, map } = h.view, write = h.view.recordNoteWrite.bind(h.view);
-    h.view.recordNoteWrite = (...args) => { const out = write(...args); if (args[0] === h.root.path) setImmediate(() => leave(h)); return out; };
+    const { path: at, map } = h.view, write = h.view.noteRecord.recordNoteWrite.bind(h.view.noteRecord);
+    h.view.noteRecord.recordNoteWrite = (...args) => { const out = write(...args); if (args[0] === h.root.path) setImmediate(() => leave(h)); return out; };
     const run = startRaw(h);
     const { poll } = require('./support-research-plan.cjs');
     await poll(() => h.view.closed || h.view.path !== at, 'the view was left');

@@ -87,11 +87,11 @@ const copyOf = (h, ids, target = card) => {
   h.view.selection.setSelected(null); h.view.selection.replaceMulti([]);
   if (ids.length === 1) h.view.selection.setSelected(h.ids[ids[0]]); else for (const key of ids) h.view.selection.replaceMulti([...h.view.selection.state.multiSelected, h.ids[key]]);
   const event = clipboardEvent(target);
-  h.view.onClipboardEvent('copy', event);
+  h.view.mapClipboard.onClipboardEvent('copy', event);
   h.lastRaw = event.clipboardData.store.get(MIME);
   return event;
 };
-const pasteOf = (h, data, target = card) => { const event = clipboardEvent(target, data); h.view.onClipboardEvent('paste', event); return event; };
+const pasteOf = (h, data, target = card) => { const event = clipboardEvent(target, data); h.view.mapClipboard.onClipboardEvent('paste', event); return event; };
 const clipboardModule = load('experiences/visual-map/clipboard.ts', { obsidian });
 const parse = text => JSON.parse(JSON.stringify(clipboardModule.parseClipboard(text)));
 const files = h => [...h.contents.keys()].filter(p => p.endsWith('.md')).sort();
@@ -99,7 +99,7 @@ const cutOf = (h, ids, target = card) => {
   h.view.selection.setSelected(null); h.view.selection.replaceMulti([]);
   if (ids.length === 1) h.view.selection.setSelected(h.ids[ids[0]]); else for (const key of ids) h.view.selection.replaceMulti([...h.view.selection.state.multiSelected, h.ids[key]]);
   const event = clipboardEvent(target);
-  h.view.onClipboardEvent('cut', event);
+  h.view.mapClipboard.onClipboardEvent('cut', event);
   h.lastRaw = event.clipboardData.store.get(MIME);
   return event;
 };
@@ -199,7 +199,7 @@ test('P5 cut, then a copy elsewhere in the window (outside the view), cancels th
   cutOf(h, ['leaf']);
   h.view.render();
   assert.deepEqual(marked(h), ['leaf']);
-  const outside = clipboardEvent(body); h.view.onClipboardEvent('copy', outside);
+  const outside = clipboardEvent(body); h.view.mapClipboard.onClipboardEvent('copy', outside);
   assert.deepEqual(marked(h), []);
   h.view.selection.setSelected(h.ids.other);
   pasteOf(h, { [MIME]: h.lastRaw });

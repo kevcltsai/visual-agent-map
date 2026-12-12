@@ -104,13 +104,13 @@ test('copying a branch tells about skipped reference cards only when some were s
   const event = () => ({ target: { inside: true, closest: () => null }, preventDefault() {}, clipboardData: { getData: () => '', setData() {} } });
   h.view.contentEl.contains = n => !!n?.inside;
   h.view.selection.setSelected(h.ids.root);
-  h.view.onClipboardEvent('copy', event());
+  h.view.mapClipboard.onClipboardEvent('copy', event());
   assert.ok(h.notices.some(n => /1 reference cards were skipped/.test(n)), 'the branch holds a reference');
   const clean = await harness();
   clean.view.map.knowledgeRefs = undefined; delete clean.view.map.knowledgeRefs;
   clean.view.contentEl.contains = n => !!n?.inside;
   clean.view.selection.setSelected(clean.ids.root);
-  clean.view.onClipboardEvent('copy', event());
+  clean.view.mapClipboard.onClipboardEvent('copy', event());
   assert.equal(clean.notices.filter(n => /reference/i.test(n)).length, 0, 'no reference, no extra Notice');
 });
 

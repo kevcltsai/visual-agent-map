@@ -72,7 +72,6 @@ import { AnchorModal, ImageNoteModal, type AnchorTarget } from "./annotated-imag
 import {
   appendKnowledgeRef,
   checkAddKnowledgeRef,
-  knowledgeRefsUnder,
   moveKnowledgeRef,
   readKnowledgeRefs,
   refreshPathHints,
@@ -113,6 +112,7 @@ import { runCardRank } from "../../core/card-rank-service";
 import { runPromptImprove, type PromptImproveResult } from "../../core/prompt-improve-service";
 import { estimateCondenseCalls } from "../../core/source-gateway";
 import { MapSearchControl } from "./map-search-control";
+import { MapClipboard } from "./map-clipboard";
 import { collapsedAncestors } from "./map-search";
 import {
   classifyPresentationKey,
@@ -688,19 +688,10 @@ import {
   applyOutlineSummaries,
   cleanOutlineSummary,
   createOutlineMap,
-  OUTLINE_NODE_LIMIT,
-  OUTLINE_TITLE_LIMIT
+  OUTLINE_NODE_LIMIT
 } from "./outline-import";
-import {
-  buildClipboardPayload,
-  clipboardOutline,
-  parseClipboard,
-  serializeClipboard,
-  type ClipboardPayload
-} from "./clipboard";
-import { inClipboardScope, readClipboardData, writeClipboardData } from "./clipboard-io";
+import { type ClipboardPayload } from "./clipboard";
 import { canPasteCut, planPaste, resolveCrossSource } from "./clipboard-paste";
-import { PASTE_TEXT_MAX_CHARS, parseIndentedText, type IndentedTextRejection } from "./clipboard-text";
 import { sessionFor, type ClipRecord } from "./clipboard-session";
 import { isEditableTarget } from "./editable-target";
 import { cutSourceProblem, ledgerFor, sameApartFromStamps } from "./cross-map-history";
@@ -3044,9 +3035,9 @@ export class VisualAgentMapView extends ItemView {
     this.registerDomEvent(this.contentEl.win ?? window, "blur", () => this.onWindowBlur());
     this.registerDomEvent(this.contentEl.ownerDocument?.defaultView ?? window, "focus", () => this.onMapWindowFocus());
     // Copy and paste of branches: on the document, popout windows included (decision #29, evidence/clipboard-mime.md).
-    this.bindClipboard();
+    this.mapClipboard.bindClipboard();
     // The listener belongs to the element (it goes away with it); a move to another window binds the new document.
-    this.contentEl.onWindowMigrated?.(() => this.bindClipboard());
+    this.contentEl.onWindowMigrated?.(() => this.mapClipboard.bindClipboard());
     // Presentation keys are taken in the capture phase, before any card or tree key handler can see them.
     this.registerDomEvent(this.contentEl, "keydown", event => this.presentationKey(event), { capture: true });
     this.registerDomEvent(this.contentEl, "keydown", event => this.onMapKeydown(event));
@@ -4137,8 +4128,8 @@ export class VisualAgentMapView extends ItemView {
     this.pendingSummary = null;
     this.summaryEditDraft = null;
     this.releaseCovers();
-    this.unbindClipboard?.();
-    this.unbindClipboard = null;
+    this.mapClipboard.unbindClipboard?.();
+    this.mapClipboard.unbindClipboard = null;
     this.statusBarObserver?.disconnect();
     this.statusBarObserver = null;
     this.toolPlacementObserver?.disconnect();
@@ -13333,171 +13324,31 @@ export class VisualAgentMapView extends ItemView {
     return copies.filter(copy => copy.parentId === (target?.id ?? null));
   }
   // ---- Clipboard: copy and paste of branches inside one map (decisions #25, #29) -----------------------------------
-  /** Listeners are on the document (a card without focus sends the event with `body` as target), one per window. */
-  private unbindClipboard: (() => void) | null = null;
-  private bindClipboard(): void {
-    this.unbindClipboard?.();
-    const doc: Document | undefined = this.contentEl.doc ?? this.contentEl.ownerDocument;
-    if (!doc?.addEventListener) return;
-    const copy = (event: Event): void => this.onClipboardEvent("copy", event as ClipboardEvent);
-    const cut = (event: Event): void => this.onClipboardEvent("cut", event as ClipboardEvent);
-    const paste = (event: Event): void => this.onClipboardEvent("paste", event as ClipboardEvent);
-    doc.addEventListener("copy", copy);
-    doc.addEventListener("cut", cut);
-    doc.addEventListener("paste", paste);
-    this.unbindClipboard = () => {
-      doc.removeEventListener("copy", copy);
-      doc.removeEventListener("cut", cut);
-      doc.removeEventListener("paste", paste);
-    };
-  }
-  private onClipboardEvent(kind: "copy" | "cut" | "paste", event: ClipboardEvent): void {
-    if (this.closed || event.defaultPrevented) return;
-    // Any copy or cut in this window, wherever it happens, drops a pending cut: the clipboard no longer holds it.
-    if (kind !== "paste") {
-      sessionFor(this.plugin).cancelCut();
-      this.refreshCutMarks();
-    }
-    if (!this.map || !event.clipboardData || this.notesLoading()) return;
-    if (!inClipboardScope(event.target, this.contentEl) && !(kind === "paste" && this.ownsUnfocusedPaste(event.target)))
-      return;
-    if (kind === "paste") this.pasteFromClipboard(event);
-    else this.copyToClipboard(event, kind);
-  }
-  /**
-   * A paste with no element focused (target is body: the map was just opened, or its window was switched back to
-   * without a click) belongs to this map when it is the active view; nothing else could take it.
-   */
-  private ownsUnfocusedPaste(target: EventTarget | null): boolean {
-    const body = this.contentEl.ownerDocument?.body;
-    return !!body && target === body && this.app.workspace?.getActiveViewOfType?.(VisualAgentMapView) === this;
+  private mapClipboardState?: MapClipboard;
+  private get mapClipboard(): MapClipboard {
+    return (this.mapClipboardState ??= new MapClipboard({
+      view: () => this,
+      plugin: () => this.plugin,
+      map: () => this.map,
+      path: () => this.path,
+      closed: () => this.closed,
+      loading: () => this.notesLoading(),
+      readOnly: () => this.clipboardReadOnly(),
+      isActiveView: () => this.app.workspace?.getActiveViewOfType?.(VisualAgentMapView) === this,
+      selection: () => this.selection,
+      notes: () => this.notes,
+      refreshCutMarks: () => this.refreshCutMarks(),
+      enqueue: work => this.enqueue(work),
+      paste: {
+        images: event => this.pasteCanvasImages(event),
+        outline: (request, placement) => this.importOutlineIntoMap(request, placement),
+        branches: (payload, raw) => this.pasteBranches(payload, raw)
+      }
+    }));
   }
   /** True when branches cannot be changed here: integration mode, AIM, or no saved map. */
   private clipboardReadOnly(): boolean {
     return this.notesLoading() || this.selection.state.multiSelectMode || this.outlineImportTarget().map !== "editable";
-  }
-  private copyToClipboard(event: ClipboardEvent, mode: "copy" | "cut"): void {
-    const map = this.map;
-    const ids = this.selection.state.multiSelected.size
-      ? [...this.selection.state.multiSelected]
-      : this.selection.state.selected
-        ? [this.selection.state.selected]
-        : [];
-    if (!map || !ids.length || !event.clipboardData) return;
-    if (mode === "cut" && this.clipboardReadOnly()) {
-      new Notice(t("ui.clipboard_cut_readonly"));
-      return;
-    }
-    // Selected text (for example in a preview) is copied as text, not as a branch.
-    const selection = this.contentEl.ownerDocument?.getSelection?.();
-    if (selection && !selection.isCollapsed && selection.anchorNode && this.contentEl.contains(selection.anchorNode))
-      return;
-    const visited: string[] = [];
-    const built = buildClipboardPayload({
-      nodes: map.nodes,
-      order: [...map.nodes].sort((a, b) => a.y - b.y || a.x - b.x).map(node => node.id),
-      selectedIds: ids,
-      noteOf: id => {
-        visited.push(id);
-        const note = this.notes.get(id);
-        const node = map.nodes.find(item => item.id === id);
-        return {
-          title: note?.title ?? node?.path.replace(/^.*\//, "").replace(/\.md$/, "") ?? "",
-          body: [note?.detail, note?.livingNode?.shareMarkdown].filter(value => value?.trim()).join("\n\n"),
-          kind: note?.topicKind ?? "topic",
-          ...(note?.hypothesisStrength !== undefined ? { strength: note.hypothesisStrength } : {}),
-          ...(note?.hypothesisLeaning !== undefined ? { leaning: note.hypothesisLeaning } : {})
-        };
-      },
-      relations: map.topicRelations ?? [],
-      clipId: crypto.randomUUID()
-    });
-    if (!built.ok || !visited.length) {
-      new Notice(t("ui.clipboard_copy_failed"));
-      return;
-    }
-    const serialized = serializeClipboard(built.payload);
-    writeClipboardData(event.clipboardData, serialized, clipboardOutline(built.payload));
-    event.preventDefault();
-    sessionFor(this.plugin).record({
-      clipId: built.payload.clipId,
-      serialized,
-      mode,
-      sourceMapPath: this.path,
-      sourceMapId: map.id,
-      nodeIds: visited,
-      notePaths: visited.map(id => map.nodes.find(node => node.id === id)?.path ?? "")
-    });
-    this.refreshCutMarks();
-    // References hang on cards of this map only: a branch copy leaves them behind, and says so only when some were left.
-    const skipped = knowledgeRefsUnder(map, visited);
-    if (skipped) new Notice(t("ui.knowledge_ref_skipped_0", skipped));
-  }
-  private pasteFromClipboard(event: ClipboardEvent): void {
-    const { vam, text } = readClipboardData(event.clipboardData);
-    // A clipboard that is not exactly what this plugin wrote means the cut was overtaken: its mark goes away.
-    if (!sessionFor(this.plugin).match(vam)) {
-      if (sessionFor(this.plugin).cancelCut()) this.refreshCutMarks();
-    }
-    // Without the private format: a picture file (with nothing selected) is a free image, else plain text is an outline.
-    if (!vam) {
-      if (this.pasteCanvasImages(event)) return;
-      this.pasteText(event, text);
-      return;
-    }
-    event.preventDefault();
-    if (this.clipboardReadOnly()) {
-      new Notice(t("ui.clipboard_paste_readonly"));
-      return;
-    }
-    const parsed = parseClipboard(vam);
-    if (!parsed.ok) {
-      // A private payload that cannot be read falls back to the plain text beside it; with no usable text, say so.
-      if (text.trim()) this.pasteText(event, text);
-      else new Notice(t("ui.clipboard_paste_invalid"));
-      return;
-    }
-    this.enqueue(() => this.pasteBranches(parsed.payload, vam));
-  }
-  /** Plain text pasted onto the map: indentation makes the levels. Empty text is left alone; a refusal says why. */
-  private pasteText(event: ClipboardEvent, text: string): void {
-    if (!text.trim()) return;
-    event.preventDefault();
-    if (this.clipboardReadOnly()) {
-      new Notice(t("ui.clipboard_paste_readonly"));
-      return;
-    }
-    const parsed = parseIndentedText(text);
-    if (!parsed.ok) {
-      new Notice(this.pasteTextRefusal(parsed.reason, parsed.line));
-      return;
-    }
-    if (!parsed.nodes.length) return;
-    const target = this.map?.nodes.find(node => node.id === this.selection.state.selected) ?? null;
-    // importOutlineIntoMap queues its own write, so it is not wrapped in enqueue.
-    void this.importOutlineIntoMap(
-      { nodes: parsed.nodes, source: null, shallowResearch: false },
-      target ? { kind: "under", parentId: target.id } : { kind: "tree" }
-    ).catch(error => errorNotice(error));
-  }
-  private pasteTextRefusal(reason: IndentedTextRejection, line?: number): string {
-    const at = line ?? 0;
-    switch (reason) {
-      case "too-long":
-        return t("ui.clipboard_text_too_long", PASTE_TEXT_MAX_CHARS);
-      case "too-many-nodes":
-        return t("ui.clipboard_text_too_many", at, OUTLINE_NODE_LIMIT);
-      case "empty-title":
-        return t("ui.clipboard_text_empty_title", at);
-      case "title-too-long":
-        return t("ui.clipboard_text_title_too_long", at, OUTLINE_TITLE_LIMIT);
-      case "vam-note":
-        return t("ui.clipboard_text_vam_note");
-      case "outline":
-        return line ? t("ui.clipboard_text_outline_line", line) : t("ui.clipboard_text_outline");
-      default:
-        return t("ui.clipboard_text_bad_title", at);
-    }
   }
   /**
    * Pastes under the selected topic (or as new top-level trees). When the clipboard string is exactly what this plugin

@@ -238,7 +238,7 @@ test('D11: topic selection mode registers only the right-click (greyed image men
     await h.settle();
     assert.equal(h.counts.createBinary, 0, `${name}: even a direct call writes nothing`);
     const pasted = clipboardEvent({}, [file(png())]);
-    h.view.onClipboardEvent('paste', pasted);
+    h.view.mapClipboard.onClipboardEvent('paste', pasted);
     await h.settle();
     assert.equal(h.counts.createBinary, 0, `${name}: paste writes nothing`);
   }
@@ -276,7 +276,7 @@ test('D6 counter-example 5: a clipboard with the private format goes to the clip
   h.view.pasteBranches = async (payload, raw) => { calls.push(raw); };
   const payload = JSON.stringify({ v: 1 });
   const event = clipboardEvent({ [MIME]: payload, 'text/plain': 'Root' }, [file(png())]);
-  h.view.onClipboardEvent('paste', event);
+  h.view.mapClipboard.onClipboardEvent('paste', event);
   await h.settle();
   assert.equal(h.counts.createBinary, 0, 'no canvas image');
   assert.equal(await h.onDisk(), undefined);
@@ -288,7 +288,7 @@ test('D6: image file without a selected topic becomes a canvas image at the last
   h.view.selection.setSelected(null);
   // No pointer seen yet: viewport centre (400,300) in viewport pixels -> ((400-50)/2, (300-20)/2) = (175,140)
   const first = clipboardEvent({}, [file(png(300, 150), { name: 'a.png' })]);
-  h.view.onClipboardEvent('paste', first);
+  h.view.mapClipboard.onClipboardEvent('paste', first);
   await h.settle();
   assert.equal(first.defaultPrevented, true);
   let items = await h.onDisk();
@@ -296,7 +296,7 @@ test('D6: image file without a selected topic becomes a canvas image at the last
   // After the pointer moved over the canvas: client (110,45) -> (25,10)
   h.view.onCanvasPointerMove({ clientX: 110, clientY: 45 });
   const second = clipboardEvent({}, [file(png(300, 150, 4), { name: 'b.png' })]);
-  h.view.onClipboardEvent('paste', second);
+  h.view.mapClipboard.onClipboardEvent('paste', second);
   await h.settle();
   items = await h.onDisk();
   assert.deepEqual([items[1].x, items[1].y], [25, 10]);
@@ -310,19 +310,19 @@ test('paste with no focused element (focus on body) reaches the map only when th
   h.view.contentEl.ownerDocument = { body };
   h.view.app.workspace = { ...(h.view.app.workspace ?? {}), getActiveViewOfType: () => null };
   const elsewhere = clipboardEvent({}, [file(png(300, 150), { name: 'a.png' })], body);
-  h.view.onClipboardEvent('paste', elsewhere);
+  h.view.mapClipboard.onClipboardEvent('paste', elsewhere);
   await h.settle();
   assert.equal(elsewhere.defaultPrevented, false, 'another view is active: not ours');
   assert.equal(h.counts.createBinary, 0);
   h.view.app.workspace.getActiveViewOfType = () => h.view;
   const here = clipboardEvent({}, [file(png(300, 150), { name: 'b.png' })], body);
-  h.view.onClipboardEvent('paste', here);
+  h.view.mapClipboard.onClipboardEvent('paste', here);
   await h.settle();
   assert.equal(here.defaultPrevented, true, 'the active map takes the picture');
   assert.equal((await h.onDisk()).length, 1, 'a free image is on the canvas');
   const field = { tagName: 'TEXTAREA', closest: () => ({}) };
   const typed = clipboardEvent({}, [file(png(300, 150), { name: 'c.png' })], field);
-  h.view.onClipboardEvent('paste', typed);
+  h.view.mapClipboard.onClipboardEvent('paste', typed);
   await h.settle();
   assert.equal(typed.defaultPrevented, false, 'a text field outside the map keeps its paste');
 });
@@ -331,15 +331,15 @@ test('D6: image file with a selected topic goes to the card (P5), not the canvas
   const h = await harness();
   h.view.selection.setSelected(h.root.id);
   const imageOnly = clipboardEvent({}, [file(png())]);
-  h.view.onClipboardEvent('paste', imageOnly);
+  h.view.mapClipboard.onClipboardEvent('paste', imageOnly);
   await h.settle();
   assert.equal(h.counts.createBinary, 1, 'the picture is stored once, for the card');
   assert.equal(await h.onDisk(), undefined, 'no canvas image is made');
   assert.match(h.contents.get(h.root.path), /!\[\[Media\/pic\.png\]\]/);
   const stored = h.counts.createBinary;
   const texts = [];
-  h.view.pasteText = (event, text) => texts.push(text);
-  h.view.onClipboardEvent('paste', clipboardEvent({ 'text/plain': 'Alpha\n  Beta' }, [file(png())]));
+  h.view.mapClipboard.pasteText = (event, text) => texts.push(text);
+  h.view.mapClipboard.onClipboardEvent('paste', clipboardEvent({ 'text/plain': 'Alpha\n  Beta' }, [file(png())]));
   assert.deepEqual(texts, ['Alpha\n  Beta'], 'the clipboard group keeps plain text');
   await h.settle();
   assert.equal(h.counts.createBinary, stored, 'text plus picture writes no file');
@@ -348,8 +348,8 @@ test('D6: image file with a selected topic goes to the card (P5), not the canvas
 test('D6: text only goes to the clipboard group', async () => {
   const h = await harness();
   const texts = [];
-  h.view.pasteText = (event, text) => texts.push(text);
-  h.view.onClipboardEvent('paste', clipboardEvent({ 'text/plain': 'Alpha' }));
+  h.view.mapClipboard.pasteText = (event, text) => texts.push(text);
+  h.view.mapClipboard.onClipboardEvent('paste', clipboardEvent({ 'text/plain': 'Alpha' }));
   assert.deepEqual(texts, ['Alpha']);
   assert.equal(h.counts.createBinary, 0);
 });

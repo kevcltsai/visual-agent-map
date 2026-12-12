@@ -332,17 +332,17 @@ test('view: Add to chat remembers only the identity; at send time the card is re
   const h = await harness();
   const card = { mapId: 'map-other', mapPath: OTHER, mapTitle: 'Other map', nodeId: h.ids.original, notePath: h.notes.originalPath, title: 'Pricing in other' };
   h.view.addCrossMapCardToChat(card); h.view.addCrossMapCardToChat(card);
-  assert.equal(h.view.chatOtherCards.size, 1, 'the same card is added once');
-  same(Object.keys([...h.view.chatOtherCards.values()][0]).sort(), ['mapId', 'mapPath', 'nodeId']);
+  assert.equal(h.view.chatTurn.chatOtherCards.size, 1, 'the same card is added once');
+  same(Object.keys([...h.view.chatTurn.chatOtherCards.values()][0]).sort(), ['mapId', 'mapPath', 'nodeId']);
   const sent = await h.view.takeOtherMapCards();
   assert.equal(sent.length, 1); assert.equal(sent[0].detail, 'ORIGINAL BODY'); assert.equal(sent[0].mapTitle, 'Other map'); assert.equal(sent[0].notePath, h.notes.originalPath);
-  assert.equal(h.view.chatOtherCards.size, 0, 'sent once, then cleared');
+  assert.equal(h.view.chatTurn.chatOtherCards.size, 0, 'sent once, then cleared');
   h.view.addCrossMapCardToChat(card);
   h.app.metadataCache.getFileCache = () => ({ frontmatter: { 'agent-map-node': true, 'topic-state': 'archived' } });
   same(await h.view.takeOtherMapCards(), [], 'an archived card is not sent');
   h.view.addCrossMapCardToChat(card);
   for (let i = 0; i < 9; i++) h.view.addCrossMapCardToChat({ ...card, nodeId: `n${i}` });
-  assert.ok(h.view.chatOtherCards.size <= 5, 'at most five cards wait for a message');
+  assert.ok(h.view.chatTurn.chatOtherCards.size <= 5, 'at most five cards wait for a message');
 });
 
 test('wiring: the new code stays out of map-search.ts and out of the files that must not know references', () => {

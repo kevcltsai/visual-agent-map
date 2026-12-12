@@ -736,10 +736,11 @@ test('AI highlight: old callbacks cannot clear a newer highlight or its timer', 
   const view = Object.create(VisualAgentMapView.prototype);
   let fades = 0;
   Object.assign(view, {
-    closed: false, map: { id: 'a' }, highlightFadeTimer: null, aiTargets: ['a'],
+    closed: false, map: { id: 'a' }, highlightFadeTimer: null,
     selection: { state: { multiSelectMode: false, multiSelected: new Set(['a']) }, isPureHighlight: () => true, clearMulti() {} },
     plugin: {}, applySelectionChange: () => { fades++; }
   });
+  view.chatTurn.aiTargets = ['a'];
   const arm = () => view.armHighlightFade(Date.now() - 6000);
   arm();
   const old = clock.timers[0].fn;
@@ -750,13 +751,13 @@ test('AI highlight: old callbacks cannot clear a newer highlight or its timer', 
   assert.equal(fades, 0);
   const late = clock.timers[0].fn;
   view.clearChatHighlight();
-  assert.equal(view.aiTargets, null);
+  assert.equal(view.chatTurn.aiTargets, null);
   assert.equal(view.highlightFadeTimer, null);
   assert.equal(clock.timers.length, 0);
-  view.map = { id: 'b' }; view.aiTargets = ['b'];
+  view.map = { id: 'b' }; view.chatTurn.aiTargets = ['b'];
   late();
   assert.equal(fades, 0);
-  assert.deepEqual(view.aiTargets, ['b']);
+  assert.deepEqual(view.chatTurn.aiTargets, ['b']);
   arm();
   const due = clock.timers.shift();
   due.fn();

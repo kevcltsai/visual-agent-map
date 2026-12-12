@@ -665,7 +665,7 @@ test('P4b preview (counter-example): Apply, Cancel, the next message, abort, a p
   o.h.view.map = { ...o.h.view.map, id: 'map-b' }; o.h.view.placeChatPanel = () => {}; o.h.view.syncChatNarrow = () => {};
   o.h.view.mountMapChat(dom.element('div'), dom.element('div'));
   assert.equal(dots(o.el()).length, 0, 'map switched');
-  assert.equal(o.h.view.chatPreview, null, 'no orphan state');
+  assert.equal(o.h.view.planPreview.current, null, 'no orphan state');
 });
 
 test('P4b preview (counter-example): the plan has priority over the dots: a stale preview whose plan is gone is never drawn', async () => {
@@ -684,8 +684,8 @@ test('P4b preview whitelist (counter-example): a note of <img onerror> is no ele
   for (const node of all) { if (node.hasClass('is-preview') || node.hasClass('vam-anchor-preview-note')) { assert.equal(JSON.stringify([node.text, node.attrs, node.style.left, node.style.top]).includes('onerror'), false); } }
   assert.equal(JSON.stringify([el().attrs, countText(el())]).includes('onerror'), false);
   // Extreme or broken numbers still stay inside the picture; non-numbers are not drawn.
-  h.view.chatPreview = { token: h.view.chatPlanToken, anchors: [{ imageId: 'img1', x: 5, y: -3, note: '' }, { imageId: 'img1', x: Number.NaN, y: 0.5, note: '' }, { imageId: 'img1', x: Infinity, y: 0, note: '' }] };
-  h.view.syncAnchorPreview();
+  h.view.planPreview.current = { token: h.view.chatPlanToken, anchors: [{ imageId: 'img1', x: 5, y: -3, note: '' }, { imageId: 'img1', x: Number.NaN, y: 0.5, note: '' }, { imageId: 'img1', x: Infinity, y: 0, note: '' }] };
+  h.view.planPreview.syncImages();
   assert.equal(dots(el()).length, 1, 'only the finite one is drawn');
   assert.deepEqual(plain([dots(el())[0].style.left, dots(el())[0].style.top]), ['100%', '0%'], 'clamped to 0-100%');
 });
@@ -773,7 +773,7 @@ test('F-b M2 (counter-example): a pending plan keeps its dots when the picture s
   v.clearChatImage(); assert.equal(dots(o.el()).length, 3, 'cleared');
   const node = v.map.nodes.find(n => n.id === o.h.ids.a);
   v.setChatImage('img1'); v.selectMapNode(node); assert.equal(dots(o.el()).length, 3, 'card chosen');
-  assert.ok(v.chatPreview, 'the preview state is still there');
+  assert.ok(v.planPreview.current, 'the preview state is still there');
   o.card.cancel(); assert.equal(dots(o.el()).length, 0, 'cancelling ends them');
 });
 
@@ -1247,7 +1247,7 @@ test('G06b apply: Apply takes the preview away and moves the anchor once; one un
   h.view.history.push({ undo: async () => {}, redo: async () => {}, label: 'earlier' });
   const before = plain(await h.saved());
   card.apply(); await settled(h);
-  assert.equal(moveTargets(el()).length, 0); assert.equal(moveLinks(el()).length, 0); assert.equal(h.view.chatPreview, null);
+  assert.equal(moveTargets(el()).length, 0); assert.equal(moveLinks(el()).length, 0); assert.equal(h.view.planPreview.current, null);
   assert.deepEqual(await posOf(h), { kind: 'image-2d', x: 0.6123, y: 0.7 });
   assert.equal(el().attrs['aria-label'], 'Annotated image: Cow cuts');
   await h.view.travel(false);
@@ -1268,7 +1268,7 @@ test('G06b (counter-example): Cancel, the next message, abort and a map switch c
   o = await movePlanned(); file = o.h.contents.get(MAP);
   o.h.view.map = { ...o.h.view.map, id: 'map-b' }; o.h.view.placeChatPanel = () => {}; o.h.view.syncChatNarrow = () => {};
   o.h.view.mountMapChat(dom.element('div'), dom.element('div'));
-  assert.equal(moveTargets(o.el()).length + moveLinks(o.el()).length, 0, 'map switched'); assert.equal(o.h.view.chatPreview, null); assert.equal(o.h.contents.get(MAP), file);
+  assert.equal(moveTargets(o.el()).length + moveLinks(o.el()).length, 0, 'map switched'); assert.equal(o.h.view.planPreview.current, null); assert.equal(o.h.contents.get(MAP), file);
   o = await movePlanned(); o.h.view.setChatImage('img2');
   assert.equal(moveTargets(o.el()).length, 1, 'picture change: the plan is still pending');
 });
@@ -1276,14 +1276,14 @@ test('G06b (counter-example): Cancel, the next message, abort and a map switch c
 test('G06b (counter-example): the anchor deleted while the preview is up: no marker, no link, nothing throws; Apply is skipped and writes nothing', async () => {
   const { h, el, card } = await movePlanned();
   await h.edit(items => items.map(i => i.id === 'img1' ? { ...i, anchors: [] } : i));
-  h.view.stageEl = dom.element('div'); h.view.renderCanvasItems(); h.view.syncAnchorPreview();
+  h.view.stageEl = dom.element('div'); h.view.renderCanvasItems(); h.view.planPreview.syncImages();
   const again = dom.find(h.view.stageEl, i => i.hasClass?.('is-annotated'));
   assert.equal(moveTargets(again).length, 0); assert.equal(moveLinks(again).length, 0);
   assert.equal(again.attrs['aria-label'], 'Annotated image: Cow cuts', 'no phantom move in the text');
   const file = h.contents.get(MAP);
   card.apply(); await settled(h);
   assert.equal(h.contents.get(MAP), file); assert.equal(h.view.history.undoEntry, undefined);
-  assert.equal(h.view.chatPreview, null); void el;
+  assert.equal(h.view.planPreview.current, null); void el;
 });
 
 test('G06b (counter-example): the preview is a drawing only: the map, file, share snapshot and export hold no marker, link or suggested position; a hostile coordinate stays a clamped number', async () => {
@@ -1295,8 +1295,8 @@ test('G06b (counter-example): the preview is a drawing only: the map, file, shar
   assert.equal(has({ map: snapshot.map, notes: [...snapshot.notes.values()].map(n => n.title) }), false, 'share');
   const source = h.view.mapExportSource();
   assert.equal(has([...source.texts()].map(t => dom.texts(t))), false, 'export');
-  h.view.chatPreview = { token: h.view.chatPlanToken, anchors: [], moves: [{ imageId: 'img1', anchorId: 'old1', x: 9, y: -4 }, { imageId: 'img1', anchorId: 'old1', x: Number.NaN, y: 0 }] };
-  h.view.syncAnchorPreview();
+  h.view.planPreview.current = { token: h.view.chatPlanToken, anchors: [], moves: [{ imageId: 'img1', anchorId: 'old1', x: 9, y: -4 }, { imageId: 'img1', anchorId: 'old1', x: Number.NaN, y: 0 }] };
+  h.view.planPreview.syncImages();
   assert.equal(moveTargets(el()).length, 1, 'only the finite one is drawn');
   assert.deepEqual(plain([moveTargets(el())[0].style.left, moveTargets(el())[0].style.top]), ['100%', '0%']);
 });

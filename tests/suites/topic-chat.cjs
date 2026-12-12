@@ -1869,7 +1869,7 @@ integrationTest('topic chat steer: an addition the reply took in is shown, writt
     if (h.requests.length === 1) { onSteer(async text => { sent.push(text); await slow.promise; }); await gate.promise; return answer([{ kind: 'add_child', parentId: h.ids.a, title: 'Light', summary: 'S' }], 'ok'); }
     return answer([], 'second');
   } };
-  h.view.applyMapChatActions = async result => { message = result.message; return []; };
+  h.view.chatReplyLoop.applyMapChatActions = async result => { message = result.message; return []; };
   await host.submit('ask', 'q'); await waitFor(() => h.requests.length === 1);
   host.steer('s1'); await tick(); assert.deepEqual(sent, ['s1']);
   assert.deepEqual(plain(entry.session.turns[0].steers), [{ text: 's1', state: 'live' }]);
@@ -2021,7 +2021,7 @@ integrationTest('topic chat steer: a retried attempt (a new handler through the 
     }
     return answer([], 'second');
   } };
-  h.view.applyMapChatActions = async result => { applied++; message = result.message; return []; };
+  h.view.chatReplyLoop.applyMapChatActions = async result => { applied++; message = result.message; return []; };
   await host.submit('ask', 'q'); await waitFor(() => h.requests.length === 1);
   host.steer('s1'); host.steer('s2'); await tick(); await tick();
   assert.deepEqual(a1, ['s1', 's2']);

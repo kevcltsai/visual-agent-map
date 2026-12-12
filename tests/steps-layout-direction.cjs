@@ -422,7 +422,7 @@ test('V5: an AIM map offers no direction in the Layout menu', async () => {
 // ---- P3: the map chat's new cards follow the map's direction. ----
 const chatApply = (h, actions) => {
   h.view.plugin.views ??= () => [h.view];
-  return h.view.applyMapChatActions({ actions, rejected: [] }, { mdHashes: {}, topicHashes: {} }, () => true);
+  return h.view.chatReplyLoop.applyMapChatActions({ actions, rejected: [] }, { mdHashes: {}, topicHashes: {} }, () => true);
 };
 const chatChildren = (h, parentId) => h.view.map.nodes.filter(n => n.parentId === parentId);
 
@@ -693,7 +693,7 @@ const unlistedOf = async (h, before) => { const listed = new Set((await h.saved(
 const withSummary = (actions, on) => (on ? actions.map(a => ({ ...a, summary: `S ${a.title}` })) : actions);
 const chatApplyWhile = (h, actions, same) => {
   h.view.plugin.views ??= () => [h.view];
-  return h.view.applyMapChatActions({ actions, rejected: [] }, { mdHashes: {}, topicHashes: {} }, same);
+  return h.view.chatReplyLoop.applyMapChatActions({ actions, rejected: [] }, { mdHashes: {}, topicHashes: {} }, same);
 };
 const countNoteWrites = h => {
   const vault = h.view.app.vault, seen = { paths: [] };
@@ -792,7 +792,7 @@ test('E2-tx: a refused batch with summaries leaves no undo step that updates a n
   const actions = [...withSummary(kidsOf(h, 6).map(x => ({ ...x, parentId: parent })), true), { kind: 'move_topic', nodeId: a1.id, newParentId: h.named('Root').id }];
   h.view.plugin.views ??= () => [h.view];
   const seen = { mdHashes: {}, topicHashes: { [a1.id]: { title: 'A1', parentId: a1.parentId } } };
-  const lines = await h.view.applyMapChatActions({ actions, rejected: [] }, seen, () => true);
+  const lines = await h.view.chatReplyLoop.applyMapChatActions({ actions, rejected: [] }, seen, () => true);
   assert.equal(lines.at(-1).status, 'done', 'the later write still happens');
   assert.deepEqual(liveNotes(h), before);
   await h.view.travel(false);
@@ -985,8 +985,8 @@ test('E2-tx M1: the write limit of a reply that stages no card says only that th
   const b = await harness(tree4);
   serialQueue(b);
   b.view.chatBatch.writeTimeoutMs = 150; b.view.chatBatch.tailTimeoutMs = 150;
-  const flush = b.view.flushChatMapBatch.bind(b.view);
-  b.view.flushChatMapBatch = async () => { await flush(); void b.view.plugin.mutate(() => new Promise(() => {})); };
+  const flush = b.view.chatReplyBatch.flushChatMapBatch.bind(b.view.chatReplyBatch);
+  b.view.chatReplyBatch.flushChatMapBatch = async () => { await flush(); void b.view.plugin.mutate(() => new Promise(() => {})); };
   const mixed = await within(chatApply(b, [...kidsOf(b, 6), { kind: 'rename_topic', nodeId: b.named('A').id, title: 'Renamed' }]), 3000, 'the mixed reply ends');
   assert.equal(mixed.filter(line => line.status === 'done').length, 6, 'the six cards were written and stay');
   assert.equal(failedLines(mixed).length, 1);

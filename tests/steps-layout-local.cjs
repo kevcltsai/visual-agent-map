@@ -82,7 +82,7 @@ async function fixtureHarness(dir) {
 }
 const chatApply = (h, actions) => {
   h.view.plugin.views ??= () => [h.view];
-  return h.view.applyMapChatActions({ actions, rejected: [] }, { mdHashes: {}, topicHashes: {} }, () => true);
+  return h.view.chatReplyLoop.applyMapChatActions({ actions, rejected: [] }, { mdHashes: {}, topicHashes: {} }, () => true);
 };
 const snapshot = h => new Map(h.view.map.nodes.map(n => [n.id, [n.x, n.y]]));
 const descendants = (nodes, id) => {

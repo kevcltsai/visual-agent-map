@@ -98,7 +98,7 @@ async function harness({ items, caps = { imageInput: { maxEdgePx: 1568, maxBytes
   /** Changes the canvas items on disk and in the view (an edit made outside the chat, before it applies). */
   const edit = async change => { const next = await repo.readMap(MAP); next.canvasItems = change(next.canvasItems); await repo.saveMap(MAP, next); view.map = await repo.readMap(MAP); };
   const image = async (id = 'img1') => (await saved()).canvasItems.find(i => i.id === id);
-  const apply = async actions => (await view.applyMapChatActions({ actions, rejected: [] }, { mdHashes: {}, topicHashes: {} }));
+  const apply = async actions => (await view.chatReplyLoop.applyMapChatActions({ actions, rejected: [] }, { mdHashes: {}, topicHashes: {} }));
   const select = id => { view.chatPicture.chatImageId = id; };
   const send = async text => { chat.draft = text; await view.sendMapChat(); };
   return { repo, app, contents, files, doc, ids, control, view, chat, plugin, notices, saved, edit, image, apply, select, send };
@@ -875,7 +875,7 @@ test('P5 (counter-example): Stop between add_child and link_anchor: linked cards
   const before = new Set(h.view.map.nodes.map(n => n.id));
   const old = plain(h.view.map.nodes.map(n => [n.id, n.x, n.y]));
   const alive = () => ((h.view.map.canvasItems.find(i => i.id === 'img1').relations ?? []).filter(r => r.ring === true).length < 3);
-  const lines = await h.view.applyMapChatActions({ actions: manyActions(6), rejected: [] }, { mdHashes: {}, topicHashes: {} }, alive);
+  const lines = await h.view.chatReplyLoop.applyMapChatActions({ actions: manyActions(6), rejected: [] }, { mdHashes: {}, topicHashes: {} }, alive);
   assert.ok(lines.some(l => l.status === 'skipped'), 'the rest is skipped');
   const made = fresh(h, before);
   assert.equal(made.length, 6, 'every card written before the stop is kept');
@@ -895,7 +895,7 @@ test('DX-orphan: a reply that adds many cards stages nothing until startup adopt
   h.view.plugin.orphansAdopted = new Promise(resolve => { release = resolve; });
   const before = h.view.map.nodes.length, filesBefore = h.files.size;
   const actions = Array.from({ length: 5 }, (_, i) => topChild(`t${i}`, `Part ${i}`));
-  const run = h.view.applyMapChatActions({ actions, rejected: [] }, { mdHashes: {}, topicHashes: {} }, () => true);
+  const run = h.view.chatReplyLoop.applyMapChatActions({ actions, rejected: [] }, { mdHashes: {}, topicHashes: {} }, () => true);
   for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve));
   assert.equal(h.view.chatMapBatch, null, 'no batch is staging while adoption is pending');
   assert.equal((await h.saved()).nodes.length, before, 'Map.md lists no new card yet');
@@ -996,6 +996,7 @@ test('R2/M1 style: the anchor lines are heavier and in the accent colour; a quie
 const fsOf = require('node:fs'), pathOf = require('node:path');
 const VIEW_SRC = fsOf.readFileSync(pathOf.join(__dirname, '..', 'experiences', 'visual-map', 'view.ts'), 'utf8');
 const IMAGE_START_SRC = fsOf.readFileSync(pathOf.join(__dirname, '..', 'experiences', 'visual-map', 'chat-images-start.ts'), 'utf8');
+const REPLY_LOOP_SRC = fsOf.readFileSync(pathOf.join(__dirname, '..', 'experiences', 'visual-map', 'chat-reply-loop.ts'), 'utf8');
 const CHAT_SRC = fsOf.readFileSync(pathOf.join(__dirname, '..', 'experiences', 'visual-map', 'map-chat.ts'), 'utf8');
 /** The text of one method of the view: from its signature line to the next method at the same indent. */
 const methodOf = (src, name) => {
@@ -1006,7 +1007,7 @@ const methodOf = (src, name) => {
 };
 
 test('place_image: the dispatch goes to chatPlaceCanvasImage and hands the id promise to work.canvasImage; no placeholder is left', () => {
-  const dispatch = VIEW_SRC.slice(VIEW_SRC.indexOf('if (action.kind === "place_image")'));
+  const dispatch = REPLY_LOOP_SRC.slice(REPLY_LOOP_SRC.indexOf('if (action.kind === "place_image")'));
   const branch = dispatch.slice(0, dispatch.indexOf('continue;', dispatch.indexOf('chatPlaceCanvasImage')) + 10);
   assert.match(branch, /await this\.chatImageStart\.chatPlaceCanvasImage\(\s*action\.direction,\s*options\.work,\s*result\.message\s*\)/);
   assert.doesNotMatch(branch, /skip_unavailable/, 'no placeholder for place_image');
@@ -1428,7 +1429,7 @@ const rootActions = (extra = {}, count = 3) => [
   link('anchor:p1', 'new:t1'), link('anchor:p2', 'new:t2')
 ];
 const PURPOSE = 'Teach me the back muscles for rowing';
-const applyRoot = (h, actions = rootActions(), message = PURPOSE) => h.view.applyMapChatActions({ actions, rejected: [], message }, { mdHashes: {}, topicHashes: {} });
+const applyRoot = (h, actions = rootActions(), message = PURPOSE) => h.view.chatReplyLoop.applyMapChatActions({ actions, rejected: [], message }, { mdHashes: {}, topicHashes: {} });
 
 test('image root: a reply with the picture card, three parts (one without an anchor), anchors and links makes one root with the parts as children, the purpose on the root, docked and a clean ring', async () => {
   const h = await harness();

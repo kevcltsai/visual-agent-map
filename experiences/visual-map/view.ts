@@ -102,6 +102,7 @@ import { StructureReviewControl } from "./structure-review-control";
 import { MERGE_DONE_NOTICE_MS, MergeFlow } from "./merge-flow";
 import { CardTaskContext } from "./card-task-context";
 import { TreeAlignment } from "./tree-alignment";
+import { ChatWindow } from "./chat-window";
 import { ChatControl } from "./chat-controller";
 import { ChatReplyLoop } from "./chat-reply-loop";
 import { ChatReplyBatch } from "./chat-reply-batch";
@@ -558,7 +559,7 @@ import {
   isSafeTopicNodeId,
   type TopicChatLineInput
 } from "../../core/topic-chat-records";
-import { chatDockedWidth, chatOverlayWidth, clampMapChatWidth, isChatNarrow } from "../../core/map-chat-layout";
+import { clampMapChatWidth } from "../../core/map-chat-layout";
 import { addOutlineToMap, applyOutlineSummaries, cleanOutlineSummary, createOutlineMap } from "./outline-import";
 import { type ClipboardPayload } from "./clipboard";
 import { canPasteCut, planPaste, resolveCrossSource } from "./clipboard-paste";
@@ -1204,29 +1205,11 @@ export class VisualAgentMapView extends ItemView {
   );
   /** The AI chat window. It lives on the view, so a repaint keeps its messages, draft and chips. */
   private chat: MapChatPanel | null = null;
-  private get chatController(): AbortController | null {
-    return this.mapChatConversation?.controller ?? null;
-  }
-  private set chatController(value: AbortController | null) {
-    this.mapChatConversation.controller = value;
-  }
   private get chatPrepAbandon(): (() => void) | null {
     return this.mapChatConversation?.prepAbandon ?? null;
   }
   private set chatPrepAbandon(value: (() => void) | null) {
     this.mapChatConversation.prepAbandon = value;
-  }
-  private get chatPlanToken(): number {
-    return this.mapChatConversation?.planToken ?? 0;
-  }
-  private set chatPlanToken(value: number) {
-    this.mapChatConversation.planToken = value;
-  }
-  private get chatApplying(): boolean {
-    return this.mapChatConversation?.applying ?? false;
-  }
-  private set chatApplying(value: boolean) {
-    this.mapChatConversation.applying = value;
   }
   /** The automatic continuation of the latest message (see MapChatChainRunner); the runner lives and dies with the view. */
   private readonly chatChainRunner = new MapChatChainRunner(this.chatChainPorts());
@@ -1506,10 +1489,6 @@ export class VisualAgentMapView extends ItemView {
   }
   /** The hint on an empty canvas, which follows the chat while it builds a map. */
   private emptyMapEl: HTMLElement | null = null;
-  private chatWorkspaceEl: HTMLElement | null = null;
-  private chatOverlayEl: HTMLElement | null = null;
-  /** The map whose opening screen has already taken the keyboard once. */
-  private chatHeroFocusedFor: string | null = null;
   /** The note the user last had open beside the map; dropped text is assumed to come from it. */
   private lastMarkdownPath: string | null = null;
   /** The deleted map kept for undo (owned by the map file; read by the trash notice and tests). */
@@ -1586,9 +1565,9 @@ export class VisualAgentMapView extends ItemView {
           else this.chatTurn.chatReadsSources = true;
         }
       },
-      applying: () => this.chatApplying,
+      applying: () => this.mapChatConversation.applying,
       shownMapId: () => this.mapSwitch.mapId,
-      relocate: () => this.relocateMapChat()
+      relocate: () => this.chatWindow.relocateMapChat()
     }));
   }
   // The session's writer and newest turn record, under their old names (the `?.` is for fixtures that never ran the constructor).
@@ -2518,7 +2497,7 @@ export class VisualAgentMapView extends ItemView {
    * {@link dropMapBackground}, abortMapChat and the map-change branch of the chat mount).
    */
   hasRunningWork(): boolean {
-    if (this.chatController || this.chatApplying) return true;
+    if (this.mapChatConversation?.controller || this.mapChatConversation?.applying) return true;
     // The chat's preparing stage (before its controller exists) is stopped by a map change too.
     if (this.chat?.isBusy || this.chatPrepAbandon) return true;
     return this.hasRunningWorkBesideChatTurn();
@@ -10267,7 +10246,7 @@ export class VisualAgentMapView extends ItemView {
   private get planPreview(): PlanPreview {
     return (this.planPreviewState ??= new PlanPreview({
       session: this.session,
-      planToken: () => this.chatPlanToken,
+      planToken: () => this.mapChatConversation.planToken,
       stage: () => this.stageEl,
       cardEls: () => this.cardEls,
       imageEls: () => this.canvasImageEls,
@@ -10300,8 +10279,8 @@ export class VisualAgentMapView extends ItemView {
       session: this.session,
       closed: () => this.closed,
       chat: () => this.chat,
-      applying: () => this.chatApplying,
-      setApplying: on => (this.chatApplying = on),
+      applying: () => this.mapChatConversation.applying,
+      setApplying: on => (this.mapChatConversation.applying = on),
       runningWorkBesideTurn: () => this.hasRunningWorkBesideChatTurn(),
       openMapInMutation: path => this.openMapInMutation(path),
       renameMapTo: title => this.renameMapTo(title),
@@ -12429,7 +12408,7 @@ export class VisualAgentMapView extends ItemView {
     }
     const keepMapFocus = this.holdMapFocus();
     const restoreArgumentFocus = this.keepArgumentBarFocus();
-    const restoreChatFocus = this.detachMapChat();
+    const restoreChatFocus = this.chatWindow.detachMapChat();
     const topicChatHeld = this.detachTopicChat();
     const aiCardHeld = this.aiCards.detach();
     const styleHeld = this.detachStylePopover();
@@ -12754,7 +12733,7 @@ export class VisualAgentMapView extends ItemView {
         this.plugin.usageNoticePending?.(this.plugin.treeModelChoice().model))
     )
       return "consent";
-    if (chat.isBusy || this.chatApplying) return "building";
+    if (chat.isBusy || this.mapChatConversation.applying) return "building";
     return chat.pendingPlan() ? "plan" : "idle";
   }
   private fillEmptyMap(box: HTMLElement): void {
@@ -22234,25 +22213,13 @@ export class VisualAgentMapView extends ItemView {
     });
   }
   // ---- AI chat window -------------------------------------------------------------------------------------------
-  /** Before a repaint: takes the chat window out of the page and returns what gives its controls focus back after it. */
-  private detachMapChat(): () => void {
-    const active = this.contentEl?.ownerDocument?.activeElement ?? null;
-    const held = !!active && (!!this.chat?.isInput(active) || !!this.chat?.holdsFocus?.(active));
-    const restore = this.chat?.captureFocus() ?? ((): void => {});
-    this.chat?.detach();
-    if (!held) return restore;
-    return () => {
-      if (this.mapWindowIsActive()) restore();
-    };
-  }
   /**
    * Puts the chat window into this repaint. Normally it is the first child of `workspace`, the window left of the canvas. On an
    * empty map with no conversation yet it is the opening screen instead, in the middle of the canvas. The window itself
    * (messages, draft, chips) lives on the view.
    */
   private mountMapChat(workspace: HTMLElement, overlay: HTMLElement): void {
-    this.chatWorkspaceEl = workspace;
-    this.chatOverlayEl = overlay;
+    this.chatWindow.attach(workspace, overlay);
     if (!this.map) return;
     if (!this.chat) {
       this.chat = new MapChatPanel(this.chatHost());
@@ -22269,7 +22236,7 @@ export class VisualAgentMapView extends ItemView {
         // Another map opened some other way: the conversation belongs to the one it was about.
         this.chatLog.end("aborted", { reason: "map_switch" });
         this.chatControl.abortMapChat();
-        this.chatPlanToken++;
+        this.mapChatConversation.planToken++;
         this.planPreview.clear();
         // The first map of the view has no conversation to leave: a switch turned on before the window was built stays on.
         const keepAutoApply = this.mapSwitch.mapId === "" && this.chatTurn.chatAutoApply;
@@ -22285,119 +22252,16 @@ export class VisualAgentMapView extends ItemView {
     }
     // The map's folder may have been renamed or moved: a record not written yet goes where the map is now.
     this.chatRecords?.setTarget(this.chatLog.target());
-    this.syncChatNarrow();
-    this.placeChatPanel();
+    this.chatWindow.syncChatNarrow();
+    this.chatWindow.placeChatPanel();
     // A press on the canvas puts a window that was laid over it back to the edge.
     this.viewportEl?.addEventListener("pointerdown", () => this.chat?.collapseOverlay());
     workspace.toggleClass("has-map-chat-open", this.chat.isOpen);
-    this.focusChatHeroOnce();
-  }
-  /**
-   * Whether the opening screen is showing: nothing said yet, and an empty map (not an AIM one) the user did not ask to start
-   * blank. A map with a picture or a text block on it is not empty: the opening screen would cover them and block their menu.
-   */
-  private chatHero(): boolean {
-    if (!this.chat || this.chat.hasMessages || !this.map || this.blankMapPaths.has(this.path)) return false;
-    if (this.map.nodes.length) return false;
-    // Only what the canvas draws counts: a frame whose topics are gone stays in the file until the next canvas write, and draws nothing.
-    return !this.map.canvasItems?.some(item => item.kind === "image" || item.kind === "text" || isAnnotatedImage(item));
-  }
-  /** Mounts the panel where it belongs now: the opening screen's place, or the first child of the workspace. */
-  private placeChatPanel(): void {
-    const chat = this.chat;
-    const workspace = this.chatWorkspaceEl;
-    const overlay = this.chatOverlayEl;
-    if (!chat || !workspace || !overlay) return;
-    if (!this.chatHero()) {
-      chat.mount(workspace, "side");
-      return;
-    }
-    // An empty map has the whole canvas.
-    const slot = overlay.createDiv("vam-chat-hero-slot");
-    chat.mount(slot, "hero");
-    this.viewportEl?.toggleClass("has-chat-hero", true);
-  }
-  /** True while the first message forces the window open: that is not the user's choice, so it is not saved. */
-  private chatForcedOpen = false;
-  /** The first message was sent (or a conversation ended): the panel moves between the opening screen and the window. */
-  private relocateMapChat(): void {
-    const chat = this.chat;
-    if (!chat || this.closed) return;
-    const hero = chat.isHero;
-    if (hero === this.chatHero()) return;
-    const restore = this.detachMapChat();
-    this.contentEl.querySelectorAll<HTMLElement>(".vam-chat-hero-slot").forEach(slot => slot.remove());
-    this.viewportEl?.removeClass("has-chat-hero");
-    this.placeChatPanel();
-    // The window the first message moves into is shown even when it was folded or closed: the conversation just began in it.
-    // This is not the user's choice, so it is not remembered (see layoutChanged).
-    this.chatForcedOpen = true;
-    try {
-      if (!chat.isOpen) chat.setOpen(true, true);
-    } finally {
-      this.chatForcedOpen = false;
-    }
-    this.chatWorkspaceEl?.toggleClass("has-map-chat-open", chat.isOpen);
-    restore();
-    this.placeMapTools();
+    this.chatWindow.focusChatHeroOnce();
   }
   /** Opening screen: the keyboard starts in the message field, once per map, unless it is in another pane. */
   focusChatHero(): void {
-    this.focusChatHeroOnce();
-  }
-  private focusChatHeroOnce(): void {
-    const chat = this.chat;
-    if (!chat || !this.map) return;
-    // A map that opened with content on it uses the once up: emptying it later must leave the keyboard on the map, so Cmd+Z undoes.
-    if (!chat.isHero && (this.map.nodes.length || this.map.canvasItems?.length)) this.chatHeroFocusedFor = this.map.id;
-    if (!chat.isHero || this.chatHeroFocusedFor === this.map.id) return;
-    // A tab that is not shown yet cannot take focus: the once is kept for when it is.
-    if (this.hiddenTab()) return;
-    const doc = this.contentEl.ownerDocument;
-    const active = doc?.activeElement ?? null;
-    // Focus in another pane the user can see is theirs to keep. Focus left in a hidden pane (the tab just switched away from) is not.
-    const heldElsewhere =
-      active &&
-      active !== doc?.body &&
-      !this.contentEl.contains(active) &&
-      (active as { isShown?: () => boolean }).isShown?.() !== false;
-    if (heldElsewhere) {
-      // Focus in a visible pane stays theirs: the once is used up, so a later repaint cannot take it when the focus falls to BODY.
-      this.chatHeroFocusedFor = this.map.id;
-      return;
-    }
-    chat.focusInput();
-    // The once is used up only when the keyboard really moved into the pane.
-    const now = doc?.activeElement ?? null;
-    if (now && this.contentEl.contains(now)) this.chatHeroFocusedFor = this.map.id;
-  }
-  /** The pane's width and what the topic panel takes of it; null while the pane has no size yet (not shown, or a test). */
-  private chatPaneWidths(): { pane: number; inspector: number } | null {
-    const pane = this.contentEl?.clientWidth;
-    if (!pane) return null;
-    const inspector = this.contentEl.querySelector<HTMLElement>(".vam-inspector");
-    return { pane, inspector: inspector?.offsetWidth ?? 0 };
-  }
-  /** What the pane gives the window for a set width: docked beside the canvas, or laid over a narrow pane. */
-  private chatWidths(setWidth: number): { docked: number; overlay: number } | null {
-    const measured = this.chatPaneWidths();
-    if (!measured) return null;
-    return {
-      docked: chatDockedWidth(measured.pane, setWidth, measured.inspector),
-      overlay: chatOverlayWidth(measured.pane, setWidth)
-    };
-  }
-  /**
-   * The window folds to a narrow edge only when even its narrowest form would leave the canvas under 360px; wider than that it
-   * docks and gives way in width (see chatDockedWidth). A pane on the limit keeps its state until it is a little wider.
-   */
-  private syncChatNarrow(): void {
-    const measured = this.chatPaneWidths();
-    if (!this.chat || !measured) return;
-    const widths = this.chatWidths(this.chatWidth());
-    if (!widths) return;
-    this.chat.setNarrow(isChatNarrow(measured.pane, measured.inspector, this.chat.isNarrow), widths);
-    this.placeMapTools();
+    this.chatWindow.focusChatHeroOnce();
   }
   /**
    * The tool group sits at the top left of the canvas. While the window is laid over a narrow pane it would be under the window,
@@ -22483,7 +22347,7 @@ export class VisualAgentMapView extends ItemView {
     this.drawWhenShown();
     this.syncHeaderNarrow();
     this.syncReaderToggle();
-    this.syncChatNarrow();
+    this.chatWindow.syncChatNarrow();
     this.fitKindShapes();
     this.syncStatusBarClearance();
     this.topicChatOpen?.win.reposition();
@@ -22525,9 +22389,6 @@ export class VisualAgentMapView extends ItemView {
     const revealed = reveal && Date.now() < reveal.until ? this.mapNodeById(reveal.id) : undefined;
     if (revealed) this.focusNode(revealed, false, true);
     else this.revealResize = null;
-  }
-  private chatWidth(): number {
-    return clampMapChatWidth(this.plugin.settings.mapChatWidth);
   }
   /** The command that opens or closes the chat window and leaves the keyboard in its message field. */
   toggleMapChat(): void {
@@ -22572,7 +22433,7 @@ export class VisualAgentMapView extends ItemView {
   private startArgumentFromTab(claim: string): void {
     const map = this.map;
     const text = claim.trim();
-    if (!argumentEnabled(this.plugin) || this.closed || !map || !this.chatHero() || !text) return;
+    if (!argumentEnabled(this.plugin) || this.closed || !map || !this.chatWindow.chatHero() || !text) return;
     const path = this.path;
     if (map.argumentMap !== undefined || map.nodes.length > 0 || this.plugin.argumentRuns.isRunning(path)) return;
     this.chat?.clearDraft();
@@ -22591,7 +22452,7 @@ export class VisualAgentMapView extends ItemView {
       hasChapters: () => !!this.map?.nodes.some(node => node.parentId),
       sendUpgrade: text => {
         const chat = this.chat;
-        if (!chat || chat.isBusy || this.chatApplying || this.closed) return;
+        if (!chat || chat.isBusy || this.mapChatConversation.applying || this.closed) return;
         this.chatTurn.aiTargets = null;
         void this.chatControl.sendMapChat({ text, chips: [], selectedIds: [] });
       },
@@ -22654,18 +22515,9 @@ export class VisualAgentMapView extends ItemView {
         void this.app.workspace.openLinkText(href, this.path, newLeaf);
       },
       activeElement: () => this.contentEl.ownerDocument?.activeElement ?? null,
-      layoutChanged: () => {
-        const chat = this.chat;
-        this.chatWorkspaceEl?.toggleClass("has-map-chat-open", !!chat?.isOpen);
-        this.placeMapTools();
-        // Only what the user chose is remembered, not the fold a narrow pane forces on the window.
-        if (chat && !chat.isHero && !this.chatForcedOpen && this.plugin.settings.mapChatOpen !== chat.wantsOpen) {
-          this.plugin.settings.mapChatOpen = chat.wantsOpen;
-          void this.plugin.saveSettings();
-        }
-      },
-      width: () => this.chatWidth(),
-      widths: setWidth => this.chatWidths(setWidth),
+      layoutChanged: () => this.chatWindow.layoutChanged(),
+      width: () => this.chatWindow.chatWidth(),
+      widths: setWidth => this.chatWindow.chatWidths(setWidth),
       stateChanged: () => this.refreshEmptyMap(),
       image: () => this.chatPicture.chatImage(),
       imageNotice: () => this.chatPicture.chatImageNotice(),
@@ -22686,7 +22538,7 @@ export class VisualAgentMapView extends ItemView {
         this.plugin.settings.mapChatWidth = clampMapChatWidth(width);
         void this.plugin.saveSettings();
         // The width decides whether the pane has room for the window beside the canvas.
-        this.syncChatNarrow();
+        this.chatWindow.syncChatNarrow();
       },
       canSave: () => (!this.map ? { ok: false, reason: t("ui.map_chat_save_unavailable") } : { ok: true }),
       saveTranscript: turns => this.chatLog.saveTranscript(turns),
@@ -22788,7 +22640,7 @@ export class VisualAgentMapView extends ItemView {
     return {
       panel: () => this.chat,
       closed: () => this.closed,
-      applying: () => this.chatApplying,
+      applying: () => this.mapChatConversation.applying,
       notesLoading: () => this.notesLoading(),
       path: () => this.path,
       map: () => this.map,
@@ -22889,7 +22741,7 @@ export class VisualAgentMapView extends ItemView {
       taskKey: () => `map-chat-view:${++mapChatTaskSequence}`,
       registerTask: (key, controller) => this.plugin.activeTasks?.set(key, controller),
       unregisterTask: key => this.plugin.activeTasks?.delete(key),
-      relocate: () => this.relocateMapChat(),
+      relocate: () => this.chatWindow.relocateMapChat(),
       modelLabel: model => this.plugin.modelLabel(model),
       requestChat: (...args) => this.plugin.mapChat.chat(...args),
       researchSent: () => this.chatTurn.chatResearchSent,
@@ -23041,8 +22893,8 @@ export class VisualAgentMapView extends ItemView {
   /** "Only the type" of an ask_topic_kind: one set_topic_kind, applied like any reply, its result lines added to the answer. */
   private async chatPickKind(ids: string[], kind: TopicKind): Promise<void> {
     const chat = this.chat;
-    if (!chat || this.closed || chat.isBusy || this.chatApplying || !this.map) return;
-    this.chatApplying = true;
+    if (!chat || this.closed || chat.isBusy || this.mapChatConversation.applying || !this.map) return;
+    this.mapChatConversation.applying = true;
     try {
       const lines = await this.chatReplyLoop.applyMapChatActions(
         { actions: [{ kind: "set_topic_kind", nodeIds: ids, topicKind: kind }], rejected: [] },
@@ -23052,7 +22904,7 @@ export class VisualAgentMapView extends ItemView {
     } catch (error) {
       if (this.chat === chat) chat.appendLines([{ status: "failed", text: errorMessage(error) }]);
     } finally {
-      this.chatApplying = false;
+      this.mapChatConversation.applying = false;
     }
     if (!this.closed) this.flushSteers(true);
   }
@@ -25063,7 +24915,7 @@ export class VisualAgentMapView extends ItemView {
       chatPicture: () => this.chatPicture,
       chatRequest: () => this.chatRequest,
       chat: () => this.chat,
-      applying: () => this.chatApplying,
+      applying: () => this.mapChatConversation.applying,
       travel: forward => this.travel(forward),
       imageMode: () => this.chatControl.chatImageMode(),
       closed: () => this.closed,
@@ -25255,7 +25107,7 @@ export class VisualAgentMapView extends ItemView {
       chatRequest: () => this.chatRequest,
       runAvailability: () => this.runAvailability,
       closed: () => this.closed,
-      chatApplying: () => this.chatApplying,
+      chatApplying: () => this.mapChatConversation.applying,
       sendMapChat: (...args) => this.chatControl.sendMapChat(...args),
       chatPickKind: (...args) => this.chatPickKind(...args),
       knowledgeRefLabel: (...args) => this.knowledgeRefLabel(...args)
@@ -25276,6 +25128,23 @@ export class VisualAgentMapView extends ItemView {
       planPreview: () => this.planPreview,
       selection: () => this.selection,
       cardContext: () => this.cardContext
+    }));
+  }
+  private chatWindowState?: ChatWindow;
+  /** Where the map chat window is (chat-window.ts). */
+  private get chatWindow(): ChatWindow {
+    return (this.chatWindowState ??= new ChatWindow({
+      plugin: () => this.plugin,
+      chat: () => this.chat,
+      map: () => this.map,
+      path: () => this.path,
+      blankMapPaths: () => this.blankMapPaths,
+      contentEl: () => this.contentEl,
+      viewportEl: () => this.viewportEl,
+      closed: () => this.closed,
+      hiddenTab: () => this.hiddenTab(),
+      mapWindowIsActive: () => this.mapWindowIsActive(),
+      placeMapTools: () => this.placeMapTools()
     }));
   }
   private treeAlignmentState?: TreeAlignment;

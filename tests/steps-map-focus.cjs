@@ -199,7 +199,7 @@ test('#18: the repaint restorers for the chat field and the search field keep st
     const search = h.contentEl.add('input', { cls: 'vam-map-search-input' }); search.setSelectionRange = () => {}; search.selectionStart = 0; search.selectionEnd = 0;
     h.view.mapFind.mapSearch = { query: '' }; h.view.mapFind.mapSearchBar = { input: search };
     h.view.mapFind.mountMapSearch = () => { h.view.mapFind.mapSearchBar = { input: search }; }; h.view.mapFind.applySearchMarks = () => {};
-    for (const [name, element, hold] of [['chat', input, () => h.view.detachMapChat()], ['search', search, () => h.view.holdMapSearch()]]) {
+    for (const [name, element, hold] of [['chat', input, () => h.view.chatWindow.detachMapChat()], ['search', search, () => h.view.holdMapSearch()]]) {
       // The repaint: hold, the page is rebuilt (focus drops to the body), then the restorer runs.
       h.view.render = () => { const restore = hold(); h.doc.activeElement = h.doc.body; restore(); };
       element.focus();
@@ -224,7 +224,7 @@ test('C-#14: the map\'s own repaint (chat reply) restores the chat input althoug
     try {
       const input = h.contentEl.add('textarea', { cls: 'vam-map-chat-input' });
       h.view.chat = { isInput: e => e === input, captureFocus: () => () => input.focus(), detach() {}, relabel() {} };
-      h.view.render = () => { const restore = h.view.detachMapChat(); h.doc.activeElement = h.doc.body; restore(); };
+      h.view.render = () => { const restore = h.view.chatWindow.detachMapChat(); h.doc.activeElement = h.doc.body; restore(); };
       input.focus();
       globalWin.activeWindow = w.other; // the pop-out stays the active window even after clicks in the map window
       h.view.renderPreservingFocus();

@@ -21,7 +21,7 @@ function fakeView(over = {}) {
   const view = {
     closed: false, path: 'M.vam', app: {},
     map: { id: 'm1', nodes: [], viewport: { x: 0, y: 0, zoom: 1 } },
-    chatHero: () => true,
+    chatWindow: { chatHero: () => true },
     chat: { clearDraft() { calls.cleared++; } },
     plugin: {
       settings: { cliModel: 'a', experimentalArgumentMap: true },
@@ -54,7 +54,7 @@ test('counterexample: a blank claim starts nothing and keeps the draft', async (
 });
 
 const STALE = {
-  'not on the opening screen': v => { v.chatHero = () => false; },
+  'not on the opening screen': v => { v.chatWindow.chatHero = () => false; },
   'the map got a node': v => { v.map.nodes.push({ id: 'n' }); },
   'the map already has an argument key': v => { v.map.argumentMap = {}; },
   'the map is gone': v => { v.map = null; },

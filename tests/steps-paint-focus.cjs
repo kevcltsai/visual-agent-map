@@ -101,7 +101,9 @@ async function harness() {
   const proto = VisualAgentMapView.prototype;
   // Spies call the real method and log it; a restorer it returns logs under its own name when it runs.
   const spy = (name, label) => { view[name] = function (...args) { log.push(name); const r = proto[name].apply(view, args); return typeof r === 'function' ? () => { log.push(label); return r(); } : r; }; };
-  for (const [name, label] of [['holdMapFocus', 'keepMapFocus'], ['keepArgumentBarFocus', 'restoreArgument'], ['detachMapChat', 'restoreChat'], ['holdMapSearch', 'restoreSearch']]) spy(name, label);
+  for (const [name, label] of [['holdMapFocus', 'keepMapFocus'], ['keepArgumentBarFocus', 'restoreArgument'], ['holdMapSearch', 'restoreSearch']]) spy(name, label);
+  const chatWindow = view.chatWindow, detach = chatWindow.detachMapChat.bind(chatWindow);
+  chatWindow.detachMapChat = () => { log.push('detachMapChat'); const restore = detach(); return () => { log.push('restoreChat'); return restore(); }; };
   for (const name of ['detachTopicChat', 'remountTopicChat', 'focusInlineName', 'focusInlineSummary', 'applyPresentationMarks']) spy(name, name);
   const search = view.mapFind, marks = search.applySearchMarks.bind(search);
   search.applySearchMarks = () => { log.push('applySearchMarks'); return marks(); };

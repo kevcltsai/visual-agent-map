@@ -90,7 +90,7 @@ async function harness({ items, caps = { imageInput: { maxEdgePx: 1568, maxBytes
     if (original) app.vault[name] = async (file, ...rest) => { const result = await original(file, ...rest); if (!plugin.writing) view.changed(file); return result; };
   }
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.stageEl = dom.element('div');
-  view.render = () => {}; view.focusNode = () => {}; view.drawEdges = () => {}; view.updateHistoryButtons = () => {}; view.fit = () => {}; view.relocateMapChat = () => {};
+  view.render = () => {}; view.focusNode = () => {}; view.drawEdges = () => {}; view.updateHistoryButtons = () => {}; view.fit = () => {}; view.chatWindow.relocateMapChat = () => {};
   const chat = fakeChat(control);
   view.chat = chat;
   await view.hydrate();
@@ -662,7 +662,7 @@ test('P4b preview (counter-example): Apply, Cancel, the next message, abort, a p
   assert.equal((await o.h.image()).anchors.length, 4);
   // Map switch: the chat of another map starts empty.
   o = await planned();
-  o.h.view.map = { ...o.h.view.map, id: 'map-b' }; o.h.view.placeChatPanel = () => {}; o.h.view.syncChatNarrow = () => {};
+  o.h.view.map = { ...o.h.view.map, id: 'map-b' }; o.h.view.chatWindow.placeChatPanel = () => {}; o.h.view.chatWindow.syncChatNarrow = () => {};
   o.h.view.mountMapChat(dom.element('div'), dom.element('div'));
   assert.equal(dots(o.el()).length, 0, 'map switched');
   assert.equal(o.h.view.planPreview.current, null, 'no orphan state');
@@ -670,7 +670,7 @@ test('P4b preview (counter-example): Apply, Cancel, the next message, abort, a p
 
 test('P4b preview (counter-example): the plan has priority over the dots: a stale preview whose plan is gone is never drawn', async () => {
   const { h, el } = await planned();
-  h.view.chatPlanToken++;
+  h.view.mapChatConversation.planToken++;
   h.view.stageEl = dom.element('div'); h.view.renderCanvasItems();
   assert.equal(dots(dom.find(h.view.stageEl, i => i.hasClass('is-annotated'))).length, 0);
   void el;
@@ -684,7 +684,7 @@ test('P4b preview whitelist (counter-example): a note of <img onerror> is no ele
   for (const node of all) { if (node.hasClass('is-preview') || node.hasClass('vam-anchor-preview-note')) { assert.equal(JSON.stringify([node.text, node.attrs, node.style.left, node.style.top]).includes('onerror'), false); } }
   assert.equal(JSON.stringify([el().attrs, countText(el())]).includes('onerror'), false);
   // Extreme or broken numbers still stay inside the picture; non-numbers are not drawn.
-  h.view.planPreview.current = { token: h.view.chatPlanToken, anchors: [{ imageId: 'img1', x: 5, y: -3, note: '' }, { imageId: 'img1', x: Number.NaN, y: 0.5, note: '' }, { imageId: 'img1', x: Infinity, y: 0, note: '' }] };
+  h.view.planPreview.current = { token: h.view.mapChatConversation.planToken, anchors: [{ imageId: 'img1', x: 5, y: -3, note: '' }, { imageId: 'img1', x: Number.NaN, y: 0.5, note: '' }, { imageId: 'img1', x: Infinity, y: 0, note: '' }] };
   h.view.planPreview.syncImages();
   assert.equal(dots(el()).length, 1, 'only the finite one is drawn');
   assert.deepEqual(plain([dots(el())[0].style.left, dots(el())[0].style.top]), ['100%', '0%'], 'clamped to 0-100%');
@@ -1269,7 +1269,7 @@ test('G06b (counter-example): Cancel, the next message, abort and a map switch c
   o = await movePlanned(); file = o.h.contents.get(MAP); o.h.view.chatControl.abortMapChat();
   assert.equal(moveTargets(o.el()).length + moveLinks(o.el()).length, 0, 'aborted'); assert.equal(o.h.contents.get(MAP), file);
   o = await movePlanned(); file = o.h.contents.get(MAP);
-  o.h.view.map = { ...o.h.view.map, id: 'map-b' }; o.h.view.placeChatPanel = () => {}; o.h.view.syncChatNarrow = () => {};
+  o.h.view.map = { ...o.h.view.map, id: 'map-b' }; o.h.view.chatWindow.placeChatPanel = () => {}; o.h.view.chatWindow.syncChatNarrow = () => {};
   o.h.view.mountMapChat(dom.element('div'), dom.element('div'));
   assert.equal(moveTargets(o.el()).length + moveLinks(o.el()).length, 0, 'map switched'); assert.equal(o.h.view.planPreview.current, null); assert.equal(o.h.contents.get(MAP), file);
   o = await movePlanned(); o.h.view.chatPicture.setChatImage('img2');
@@ -1298,7 +1298,7 @@ test('G06b (counter-example): the preview is a drawing only: the map, file, shar
   assert.equal(has({ map: snapshot.map, notes: [...snapshot.notes.values()].map(n => n.title) }), false, 'share');
   const source = h.view.mapExportSource();
   assert.equal(has([...source.texts()].map(t => dom.texts(t))), false, 'export');
-  h.view.planPreview.current = { token: h.view.chatPlanToken, anchors: [], moves: [{ imageId: 'img1', anchorId: 'old1', x: 9, y: -4 }, { imageId: 'img1', anchorId: 'old1', x: Number.NaN, y: 0 }] };
+  h.view.planPreview.current = { token: h.view.mapChatConversation.planToken, anchors: [], moves: [{ imageId: 'img1', anchorId: 'old1', x: 9, y: -4 }, { imageId: 'img1', anchorId: 'old1', x: Number.NaN, y: 0 }] };
   h.view.planPreview.syncImages();
   assert.equal(moveTargets(el()).length, 1, 'only the finite one is drawn');
   assert.deepEqual(plain([moveTargets(el())[0].style.left, moveTargets(el())[0].style.top]), ['100%', '0%']);

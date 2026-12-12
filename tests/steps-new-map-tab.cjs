@@ -110,7 +110,7 @@ function makeWorld({ existingTitles = [], realRepo = null, setStateFails = false
     view.focusNode = (node, persist) => { log.push(`focus:${node.id}`); proto.focusNode.call(view, node, persist); };
     view.startShallowResearch = async () => { log.push('research'); };
     // Not under test: widths, shapes, status bar, the stage transform and the write queue (writes records what would have been saved).
-    view.syncChatNarrow = view.syncHeaderNarrow = view.fitKindShapes = view.syncStatusBarClearance = () => {};
+    view.chatWindow.syncChatNarrow = view.syncHeaderNarrow = view.fitKindShapes = view.syncStatusBarClearance = () => {};
     view.transform = () => { counts.transform++; };
     view.queueViewportWrite = () => { writes.push({ ...view.map.viewport, width: view.viewportEl.clientWidth }); };
     // A stand-in for the pane's element and Obsidian's event helpers: onOpen itself is the real one.
@@ -155,7 +155,7 @@ function makeWorld({ existingTitles = [], realRepo = null, setStateFails = false
     const calls = { openInPlace: [] };
     view.synchronize = async () => {};
     view.openMapInMutation = async p => { calls.openInPlace.push(p); };
-    view.syncChatNarrow = view.fitKindShapes = view.syncStatusBarClearance = () => {};
+    view.chatWindow.syncChatNarrow = view.fitKindShapes = view.syncStatusBarClearance = () => {};
     view.map = { id: `id-${path}`, title: 'Cur', nodes: [] }; view.path = path;
     if (leaf) leaves.push(l);
     return { view, leaf: l, calls };
@@ -183,12 +183,12 @@ each('N1 new map: opens in one new tab; the current view is not re-pointed and i
   const w = makeWorld({ focusNewTab });
   const { view, calls } = w.makeView('Maps/A/Map.md');
   const chat = new AbortController();
-  view.chatController = chat;
+  view.mapChatConversation.controller = chat;
   view.openNewMindMapModal(); await settle();
   assert.deepEqual(w.getLeafCalls, ['tab']);
   assert.deepEqual(calls.openInPlace, [], 'the current view did not open the new map');
   assert.equal(chat.signal.aborted, false);
-  assert.equal(view.chatController, chat);
+  assert.equal(view.mapChatConversation.controller, chat);
   assert.equal(w.viewStates[0].state.file, 'Maps/Untitled mind map/Map.md');
   assert.equal(w.viewStates[0].active, true);
   assert.equal(w.revealed.length, 1);
@@ -244,7 +244,7 @@ async function pickInSwitcher(view, mapPath) {
 
 each('N3 switcher: running work opens a new tab; idle swaps in place; a target already open is revealed', async ({ focusNewTab }) => {
   let w = makeWorld({ focusNewTab }), a = w.makeView('Maps/A/Map.md');
-  a.view.chatController = new AbortController();
+  a.view.mapChatConversation.controller = new AbortController();
   await pickInSwitcher(a.view, 'Maps/B/Map.md');
   assert.deepEqual(w.getLeafCalls, ['tab']); assert.deepEqual(a.calls.openInPlace, []);
 
@@ -254,7 +254,7 @@ each('N3 switcher: running work opens a new tab; idle swaps in place; a target a
 
   for (const busy of [false, true]) {
     w = makeWorld({ focusNewTab }); a = w.makeView('Maps/A/Map.md'); const b = w.makeView('Maps/B/Map.md');
-    if (busy) a.view.chatController = new AbortController();
+    if (busy) a.view.mapChatConversation.controller = new AbortController();
     await pickInSwitcher(a.view, 'Maps/B/Map.md');
     // The reveal of an open pane is deferred with setTimeout(0) (P2: the switcher closes first); let that timer run.
     await new Promise(resolve => setTimeout(resolve, 5));
@@ -293,8 +293,8 @@ test('N5 hasRunningWork: false when idle, true for each kind of work', () => {
   const idle = () => makeWorld().makeView('Maps/A/Map.md');
   assert.equal(idle().view.hasRunningWork(), false);
   const cases = {
-    chatController: v => { v.chatController = new AbortController(); },
-    chatApplying: v => { v.chatApplying = true; },
+    chatController: v => { v.mapChatConversation.controller = new AbortController(); },
+    chatApplying: v => { v.mapChatConversation.applying = true; },
     chatPreparing: v => { v.chat = { isBusy: true }; },
     chatPrepAbandon: v => { v.chatPrepAbandon = () => {}; },
     chatImageSearches: v => { v.chatImageFinder.searches.set(1, new AbortController()); },
@@ -543,7 +543,7 @@ function heroView({ shown = true, active = null, moves = true } = {}) {
 
 test('M5 the opening screen keeps its once while the tab is hidden, and takes the keyboard when it is shown', () => {
   const h = heroView({ shown: false });
-  h.view.focusChatHero(); assert.equal(h.stats.focused, 0); assert.notEqual(h.view.chatHeroFocusedFor, h.view.map.id);
+  h.view.focusChatHero(); assert.equal(h.stats.focused, 0); assert.notEqual(h.view.chatWindow.chatHeroFocusedFor, h.view.map.id);
   h.setShown(true); h.view.focusChatHero(); assert.equal(h.stats.focused, 1);
 });
 
@@ -555,14 +555,14 @@ test('M5 focus left in a hidden pane (the tab just switched away from) does not 
 
 test('M5 focus held in a visible pane is not stolen, now or by a later repaint when the focus falls to BODY', () => {
   const h = heroView({ active: { inside: false, isShown: () => true } });
-  h.view.focusChatHero(); assert.equal(h.stats.focused, 0); assert.equal(h.view.chatHeroFocusedFor, h.view.map.id, 'the once is used up');
+  h.view.focusChatHero(); assert.equal(h.stats.focused, 0); assert.equal(h.view.chatWindow.chatHeroFocusedFor, h.view.map.id, 'the once is used up');
   h.doc.activeElement = h.doc.body; h.view.focusChatHero(); assert.equal(h.stats.focused, 0, 'the delayed repaint does not steal the focus');
 });
 
 test('M5 the once is not used up when focusInput did not move the keyboard', () => {
   const h = heroView({ moves: false });
   h.view.focusChatHero(); h.view.focusChatHero();
-  assert.equal(h.stats.focused, 2); assert.notEqual(h.view.chatHeroFocusedFor, h.view.map.id);
+  assert.equal(h.stats.focused, 2); assert.notEqual(h.view.chatWindow.chatHeroFocusedFor, h.view.map.id);
 });
 
 test('a hidden first paint does not use up the toolbar clearing of the map; the paint that can see the pane does it', async () => {
@@ -616,14 +616,14 @@ test('V1 switching maps A → B → A in one tab: A keeps its own viewport, B ke
 
 // P1.7a: the other entries that would swap this tab's map follow the switcher's rule (running work: a new tab; idle: in place).
 const B = 'Maps/B/Map.md';
-const busyChat = view => { const chat = new AbortController(); view.chatController = chat; return chat; };
+const busyChat = view => { const chat = new AbortController(); view.mapChatConversation.controller = chat; return chat; };
 
 each('N7 setState to another map: running work opens it in a new tab; the tab keeps its map and its work', async ({ focusNewTab }) => {
   const w = makeWorld({ focusNewTab }); const a = w.makeView('Maps/A/Map.md');
   const chat = busyChat(a.view);
   await withTimeout(a.view.setState({ file: B }, { history: false })); await w.flush();
   assert.deepEqual(w.getLeafCalls, ['tab']); assert.deepEqual(a.calls.openInPlace, []);
-  assert.equal(a.view.path, 'Maps/A/Map.md'); assert.equal(chat.signal.aborted, false); assert.equal(a.view.chatController, chat);
+  assert.equal(a.view.path, 'Maps/A/Map.md'); assert.equal(chat.signal.aborted, false); assert.equal(a.view.mapChatConversation.controller, chat);
   assert.equal(w.viewStates.at(-1).state.file, B); assert.equal(w.activeLeaf(), w.leaves.at(-1), 'the new tab is the active leaf');
 });
 
@@ -679,7 +679,7 @@ test('N8 repair rebuild / relink with no running work open the repaired map in p
 });
 
 const coffee = { title: 'Coffee', mapPath: 'Maps/Coffee/Map.md' };
-const inTurn = view => { view.chatApplying = true; view.chatController = new AbortController(); };
+const inTurn = view => { view.mapChatConversation.applying = true; view.mapChatConversation.controller = new AbortController(); };
 
 each('N9 chat open_map inside its own turn: other running work opens the map in a new tab and the chat stays on this map', async ({ focusNewTab }) => {
   const w = makeWorld({ focusNewTab }); const a = w.makeView('Maps/A/Map.md'); trackNewTab(w);
@@ -691,7 +691,7 @@ each('N9 chat open_map inside its own turn: other running work opens the map in 
   assert.deepEqual(w.getLeafCalls, ['tab']); assert.deepEqual(a.calls.openInPlace, []); assert.deepEqual(w.order, ['tab(depth 0)']);
   assert.equal(w.viewStates.at(-1).state.file, coffee.mapPath);
   assert.equal(a.view.path, 'Maps/A/Map.md'); assert.deepEqual(anchor, { path: 'Maps/A/Map.md', id: 'id-A' }, 'the conversation stays with this map');
-  assert.equal(a.view.cardRuns.startingExpand.has('n1'), true); assert.equal(a.view.chatController.signal.aborted, false);
+  assert.equal(a.view.cardRuns.startingExpand.has('n1'), true); assert.equal(a.view.mapChatConversation.controller.signal.aborted, false);
 });
 
 test('N9 chat open_map inside its own turn with no other work stays in the same tab (the turn itself is not running work here)', async () => {
@@ -710,7 +710,7 @@ each('N9 chat open_map picked from several matches: other running work opens it 
   await withTimeout(a.view.mapSwitch.pick(coffee)); await w.flush();
   assert.deepEqual(w.getLeafCalls, ['tab']); assert.deepEqual(a.calls.openInPlace, []); assert.equal(a.view.path, 'Maps/A/Map.md');
   assert.deepEqual(lines.map(l => l.status), ['done']); assert.match(lines[0].text, /opened “Coffee” in a new tab/);
-  assert.equal(a.view.chatApplying, false); assert.equal(a.view.outlineAi.task.controller.signal.aborted, false);
+  assert.equal(a.view.mapChatConversation.applying, false); assert.equal(a.view.outlineAi.task.controller.signal.aborted, false);
 
   const idle = makeWorld({ focusNewTab }); const b = idle.makeView('Maps/A/Map.md'); b.view.chat = { isBusy: false, takeQueued: () => [], appendLines() {} }; b.view.chatRecords = null;
   await withTimeout(b.view.mapSwitch.pick(coffee));

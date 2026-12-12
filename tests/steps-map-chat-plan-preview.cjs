@@ -66,7 +66,7 @@ async function harness() {
   const view = new VisualAgentMapView({ app }, plugin);
   view.changed = () => {};
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.stageEl = dom.element('div');
-  view.render = () => {}; view.focusNode = () => {}; view.drawEdges = () => {}; view.updateHistoryButtons = () => {}; view.fit = () => {}; view.relocateMapChat = () => {};
+  view.render = () => {}; view.focusNode = () => {}; view.drawEdges = () => {}; view.updateHistoryButtons = () => {}; view.fit = () => {}; view.chatWindow.relocateMapChat = () => {};
   const chat = fakeChat();
   view.chat = chat;
   await view.hydrate();
@@ -168,7 +168,7 @@ test('E3 preview relations (counter-example): planned relations are dashed lines
   assert.equal(ghostLayer(h), undefined, 'cancel takes the lines too');
   assert.equal(lines().length, 0);
   // A preview of only relations between cards on the canvas still draws them (no planned card needed).
-  h.view.planPreview.current = { token: h.view.chatPlanToken, anchors: [], relations: [{ fromId: h.ids.a, toId: h.ids.b }] };
+  h.view.planPreview.current = { token: h.view.mapChatConversation.planToken, anchors: [], relations: [{ fromId: h.ids.a, toId: h.ids.b }] };
   h.view.planPreview.paintGhosts();
   assert.equal(lines().length, 1, 'a relations-only preview draws its line');
   assert.equal(ghosts(h).length, 0);
@@ -238,7 +238,7 @@ test('E3 cleanup (counter-example): Cancel, Apply, the next message, a map switc
   await o.h.send('and then?');
   assert.equal(ghostLayer(o.h), undefined, 'superseded by a new message');
   o = await planned();
-  o.h.view.map = { ...o.h.view.map, id: 'map-b' }; o.h.view.placeChatPanel = () => {}; o.h.view.syncChatNarrow = () => {};
+  o.h.view.map = { ...o.h.view.map, id: 'map-b' }; o.h.view.chatWindow.placeChatPanel = () => {}; o.h.view.chatWindow.syncChatNarrow = () => {};
   o.h.view.mountMapChat(dom.element('div'), dom.element('div'));
   assert.equal(ghostLayer(o.h), undefined, 'map switched'); assert.equal(o.h.view.planPreview.current, null);
   o = await planned(); o.h.view.chatControl.abortMapChat();
@@ -251,7 +251,7 @@ test('E3 #14 (counter-example): a plan with cards but no anchors keeps the ancho
   const { h, card } = await planned();
   assert.deepEqual(plain(h.view.planPreview.current.anchors), []); assert.equal(h.view.planPreview.current.cards.length, 18);
   assert.equal(dom.findAll(h.view.stageEl, i => i.hasClass('is-preview')).length, 0, 'no dashed dots');
-  h.view.planPreview.current = { token: h.view.chatPlanToken, anchors: [] };
+  h.view.planPreview.current = { token: h.view.mapChatConversation.planToken, anchors: [] };
   h.view.planPreview.paintGhosts();
   assert.equal(ghostLayer(h), undefined, 'an anchors-only preview draws no cards');
   void card;

@@ -796,7 +796,7 @@ async function harness({ aim = false, document = false, empty = false, realRende
   // What render() does around the chat: detach first, mount into the new overlay last, then give focus back.
   let workspaceEl = null;
   const repaint = () => {
-    const restore = view.detachMapChat(); p.doc.activeElement = null;
+    const restore = view.chatWindow.detachMapChat(); p.doc.activeElement = null;
     rootEl.empty(); workspaceEl = rootEl.createDiv('vam-workspace'); const overlay = p.attach(workspaceEl.createDiv('vam-canvas-overlay'));
     view.mountMapChat(workspaceEl, overlay); restore();
   };
@@ -1314,7 +1314,7 @@ integrationTest('map chat: a plan card applied after the user picked other cards
   h.type('add and research'); await h.view.chatControl.sendMapChat();
   assert.equal(chat.pendingPlan().state, 'pending');
   h.view.selection.selectSubtopics([c]);
-  planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.chatApplying); await tick();
+  planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.mapChatConversation.applying); await tick();
   assert.equal(started.length, 1); eq(started[0].selected.sort(), [a, b].sort(), 'the selection fixed at send, not the card picked while the plan waited');
 });
 
@@ -1929,7 +1929,7 @@ integrationTest('map chat: keys inside the chat field are not taken by the view 
 test('map chat: render() detaches the panel before it clears the page and mounts it into the new overlay', () => {
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
   const render = source.slice(source.indexOf('  private render(): void {'), source.indexOf('  /** `shownNode` may be a display copy'));
-  const order = ['this.detachMapChat()', 'this.contentEl.empty()', 'this.mountMapChat(workspace, overlay)', 'restoreChatFocus()'].map(part => render.indexOf(part));
+  const order = ['this.chatWindow.detachMapChat()', 'this.contentEl.empty()', 'this.mountMapChat(workspace, overlay)', 'restoreChatFocus()'].map(part => render.indexOf(part));
   assert.ok(order.every(at => at > 0), `render() mentions all four: ${order}`);
   eq([...order].sort((a, b) => a - b), order, 'in that order');
 });
@@ -3059,7 +3059,7 @@ integrationTest('E4a question only: a reply with a write and changeRequested fal
     assert.match(planReasons(h), new RegExp(NOT_ASKED));
     assert.equal(h.control.mutates, 0, 'no write was queued'); assert.equal(vaultState(h), before, 'the vault is byte for byte as it was');
     assert.equal(h.view.map.relations?.length ?? 0, 0, 'no relation on the map');
-    planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.chatApplying);
+    planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.mapChatConversation.applying);
     assert.notEqual(vaultState(h), before, 'Apply writes it');
   }
 });
@@ -3081,7 +3081,7 @@ integrationTest('E4a question only: select and focus go on at once; the same rep
   assert.equal(planCard(h).length, 0, 'read-only actions need no plan'); assert.equal(vaultState(h), before);
   const g = await harness(); await g.view.hydrate(); const gchat = g.open();
   g.control.reply = async () => say('I will link them.', [contradiction(g)], '');
-  g.type('mark them as contradicting'); await g.view.chatControl.sendMapChat(); await until(() => !gchat.isBusy && !g.view.chatApplying);
+  g.type('mark them as contradicting'); await g.view.chatControl.sendMapChat(); await until(() => !gchat.isBusy && !g.view.mapChatConversation.applying);
   assert.equal(planCard(g).length, 0, 'asked for: no plan'); assert.equal(gchat.pendingPlan(), null);
 });
 integrationTest('E4a question only (counter-example): layout and collapse write Map.md, so with changeRequested false they wait as a plan labelled "You did not ask for changes"; the vault is byte for byte the same', async () => {
@@ -3107,7 +3107,7 @@ integrationTest('E4a auto-apply (counter-example, row 8): with the switch on, a 
 integrationTest('E4a chain: an automatic round goes on from the round the user asked for, even when its own reply says changeRequested false', async () => {
   const h = await harness(); await h.view.hydrate(); const chat = h.open();
   chainReplies(h, say('One.', [addRoot('x', 'X')], 'Then more'), say('Two.', [addRoot('y', 'Y')], '', false));
-  h.type('build two roots'); await h.view.chatControl.sendMapChat(); await until(() => h.control.requests.length === 2 && !chat.isBusy && !h.view.chatApplying);
+  h.type('build two roots'); await h.view.chatControl.sendMapChat(); await until(() => h.control.requests.length === 2 && !chat.isBusy && !h.view.mapChatConversation.applying);
   await tick(); await tick();
   assert.equal(planCard(h).length, 0, 'no plan in the automatic round');
   assert.ok(await savedTitles(h).then(t => t.includes('Y')), 'the second round wrote its card');
@@ -3127,7 +3127,7 @@ integrationTest('E4a chain: once the user applies a "not asked" plan, the later 
   h.type('what is missing?'); await h.view.chatControl.sendMapChat();
   assert.equal(chat.pendingPlan().state, 'pending'); assert.match(planReasons(h), new RegExp(NOT_ASKED));
   planButton(h, 'apply').click();
-  await until(() => h.control.requests.length === 2 && !chat.isBusy && !h.view.chatApplying); await tick(); await tick();
+  await until(() => h.control.requests.length === 2 && !chat.isBusy && !h.view.mapChatConversation.applying); await tick(); await tick();
   assert.equal(chat.pendingPlan(), null, 'no plan in the automatic round');
   assert.ok(await savedTitles(h).then(t => t.includes('Y')), 'the second round wrote its card');
 });
@@ -3142,7 +3142,7 @@ integrationTest('B1 plan: 16 actions wait for Apply; until then the map, the not
   assert.match(visibleText(planCard(h)[0]), /Add or create \(16\)/); openDetails(h.view.chat.logEl); assert.match(visibleText(planCard(h)[0]), /16 actions/); assert.match(visibleText(planCard(h)[0]), /No extra AI calls/);
   assert.equal(findAll(planCard(h)[0], i => i.tag === 'li' && /Add subtopic/.test(visibleText(i))).length, 16, 'every action is listed');
   assert.equal(planButton(h, 'apply').attrs.type, 'button'); assert.equal(planButton(h, 'cancel').attrs.type, 'button');
-  planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.chatApplying);
+  planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.mapChatConversation.applying);
   assert.equal(children(h, h.ids.root).length, 18); assert.notEqual(vaultState(h), before);
   const lines = chat.transcript().at(-1).lines; assert.equal(lines.filter(l => l.status === 'done').length >= 16, true);
 });
@@ -3241,7 +3241,7 @@ integrationTest('B1 plan (E3-y): a plan that waited while a target card changed 
   const nodes = JSON.stringify(await h.saved());
   await h.view.noteChange(h.node('a'), { title: 'Edited by the user meanwhile' });
   planButton(h, 'apply').click(); await new Promise(r => setTimeout(r, 30));
-  assert.equal(h.view.chatApplying, false);
+  assert.equal(h.view.mapChatConversation.applying, false);
   assert.equal((await h.note('a')).title, 'Edited by the user meanwhile', 'the user\'s edit stays');
   assert.equal(JSON.stringify(await h.saved()), nodes, 'nothing was written');
   assert.notEqual(chat.pendingPlan(), null, 'the plan stays unapplied');
@@ -3257,7 +3257,7 @@ integrationTest('B1 map: create_map waits for Apply, then opens the new map, bui
   h.type('new map on quantum'); await h.view.chatControl.sendMapChat();
   assert.equal((await h.repo.topics()).length, topicsBefore, 'no map was made before Apply'); assert.equal(h.view.path, oldPath);
   openDetails(h.view.chat.logEl); assert.match(visibleText(planCard(h)[0]), /new map/);
-  planButton(h, 'apply').click(); await until(() => !h.view.chatApplying && chat.pendingPlan() === null && chat.transcript().at(-1).lines.length > 0);
+  planButton(h, 'apply').click(); await until(() => !h.view.mapChatConversation.applying && chat.pendingPlan() === null && chat.transcript().at(-1).lines.length > 0);
   assert.notEqual(h.view.path, oldPath); assert.equal(h.view.map.title, 'Quantum computing'); assert.equal((await h.repo.topics()).length, topicsBefore + 1);
   assert.equal(h.view.map.nodes.length, 3); const root = h.view.map.nodes.find(n => !n.parentId); assert.equal(children(h, root.id).length, 2);
   assert.equal(JSON.stringify((await h.repo.readMap(oldPath)).nodes), oldNodes, 'the old map is unchanged');
@@ -3272,7 +3272,7 @@ integrationTest('B1 map: if the new map cannot be made nothing else is written t
   const original = h.repo.createMap.bind(h.repo); h.repo.createMap = async () => { throw new Error('disk full'); };
   h.control.reply = async () => ({ reply: 'plan', actions: [{ kind: 'create_map', title: 'Quantum' }, addRoot('r', 'Quantum'), addRoot('q', 'Qubits', 'new:r')], rejected: [] });
   const nodes = JSON.stringify(await h.saved());
-  h.type('new map'); await h.view.chatControl.sendMapChat(); planButton(h, 'apply').click(); await until(() => !h.view.chatApplying && chat.transcript().at(-1).lines.length > 0);
+  h.type('new map'); await h.view.chatControl.sendMapChat(); planButton(h, 'apply').click(); await until(() => !h.view.mapChatConversation.applying && chat.transcript().at(-1).lines.length > 0);
   h.repo.createMap = original;
   const lines = chat.transcript().at(-1).lines;
   assert.equal(lines[0].status, 'failed'); assert.match(lines[0].text, /disk full/); eq(lines.slice(1, 3).map(l => l.status), ['skipped', 'skipped']); assert.match(lines[1].text, /new map was not created/);
@@ -3297,7 +3297,7 @@ integrationTest('B1 map: open_map with several matches lists them and opens noth
   assert.equal(h.view.path, MAP, 'nothing opened yet'); const buttons = findAll(chat.logEl, i => i.tag === 'button' && hasClass(i, 'vam-map-chat-choice'));
   eq(buttons.map(i => i.text).sort(), ['Coffee brewing', 'Coffee industry']);
   assert.equal(chat.transcript().at(-1).lines[0].status, 'skipped'); assert.match(chat.transcript().at(-1).lines[0].text, /several maps match/);
-  buttons.find(i => i.text === 'Coffee brewing').click(); await until(() => h.view.path !== MAP && !h.view.chatApplying);
+  buttons.find(i => i.text === 'Coffee brewing').click(); await until(() => h.view.path !== MAP && !h.view.mapChatConversation.applying);
   assert.equal(h.view.path, b); assert.notEqual(h.view.path, a); assert.equal(chat.transcript().at(0).text, 'open coffee', 'the conversation went along');
   assert.ok(chat.transcript().at(-1).lines.some(l => l.status === 'done' && /Opened/.test(l.text)));
   h.control.reply = async () => ({ reply: 'None', actions: [{ kind: 'open_map', title: 'Wine cellar' }], rejected: [] });
@@ -4099,14 +4099,14 @@ integrationTest('B1 ui: the plan card has a one-sentence description, actions gr
   assert.equal(planButton(h, 'apply').tag, 'button'); assert.equal(planButton(h, 'cancel').tag, 'button'); assert.equal(planButton(h, 'apply').disabled, false);
   // Apply is a plain button click, so Enter and Space (the browser turns both into click) work; the keyboard returns to the field.
   h.page.doc.activeElement = planButton(h, 'apply'); planButton(h, 'apply').click(); assert.equal(h.page.doc.activeElement, chat.inputEl, 'focus back in the field, not lost with the button');
-  await until(() => chat.pendingPlan() === null && !h.view.chatApplying);
+  await until(() => chat.pendingPlan() === null && !h.view.mapChatConversation.applying);
 });
 
 integrationTest('persona-07 ui: an applied plan no longer says it needs confirmation', async () => {
   const h = await harness(); await h.view.hydrate(); h.open();
   h.control.reply = async () => ({ reply: 'plan', actions: Array.from({ length: 16 }, (_, i) => ({ kind: 'add_child', parentId: h.ids.root, title: `Card ${i}`, summary: '' })), rejected: [] });
   h.type('many'); await h.view.chatControl.sendMapChat(); planButton(h, 'apply').click();
-  await until(() => h.view.chat.pendingPlan() === null && !h.view.chatApplying);
+  await until(() => h.view.chat.pendingPlan() === null && !h.view.mapChatConversation.applying);
   openDetails(h.view.chat.logEl); const text = visibleText(planCard(h)[0]); assert.doesNotMatch(text, /needs your confirmation/); assert.match(text, /Plan applied/);
 });
 
@@ -4197,7 +4197,7 @@ test('B1 ui: single sources stay single: one typingInField (4 mentions: the defi
   const sources = files.map(file => fs.readFileSync(path.join(root, file), 'utf8'));
   const total = pattern => sources.reduce((sum, text) => sum + (text.match(new RegExp(pattern, 'g')) ?? []).length, 0);
   assert.equal(total('typingInField'), 4, 'typingInField'); assert.equal(total('active\\?\\.matches\\("input, textarea, select"\\)'), 1, 'the typing check is written once'); assert.equal(total('renderChatMarkdown'), 7, 'renderChatMarkdown');
-  assert.equal(total('captureFocus\\(\\): \\(\\) => void \\{'), 1, 'one capture'); assert.equal(total('private detachMapChat\\(\\)'), 1, 'one detach');
+  assert.equal(total('captureFocus\\(\\): \\(\\) => void \\{'), 1, 'one capture'); assert.equal(total('detachMapChat\\(\\): \\(\\) => void \\{'), 1, 'one detach');
 });
 
 test('B1 ui: the stylesheet takes colours and sizes from Obsidian variables only, has no floating-window rules left, and keeps the toolbar and zoom rules', () => {
@@ -4272,7 +4272,7 @@ integrationTest('B1 fix 3: while a plan is applied the window says so and offers
   planButton(h, 'apply').click(); await until(() => calls === 3);
   assert.equal(chat.stopEl.hidden, false, 'Stop is offered'); assert.equal(chat.sendEl.hidden, true); assert.equal(chat.statusEl.text, 'Applying the plan…'); assert.ok(chat.el.hasClass('is-busy'));
   const requests = h.control.requests.length; h.type('another'); await h.view.chatControl.sendMapChat(); assert.equal(h.control.requests.length, requests, 'no second request while the plan is applied');
-  chat.stopEl.click(); gate.resolve(); await until(() => !h.view.chatApplying);
+  chat.stopEl.click(); gate.resolve(); await until(() => !h.view.mapChatConversation.applying);
   const lines = chat.transcript().at(-1).lines; assert.equal(lines.filter(l => l.status === 'done').length, 2, JSON.stringify(lines.slice(0, 4)));
   assert.ok(lines.some(l => l.status === 'skipped' && /you stopped it/.test(l.text)), JSON.stringify(lines.slice(-3)));
   assert.equal(chat.stopEl.hidden, true); assert.equal(chat.sendEl.hidden, false); assert.equal(chat.statusEl.text, '');
@@ -4330,7 +4330,7 @@ integrationTest('B1 fix 12: a blank map outside the managed folders, from the op
   h.control.reply = async () => ({ reply: 'I will make a map.', actions, rejected: [] });
   const topicsBefore = (await h.repo.topics()).length; h.type('Coffee map'); await h.view.chatControl.sendMapChat();
   assert.equal(h.control.requests[0].context.noEditableMap, true); assert.equal(planCard(h).length, 1, 'a new map waits for the yes'); assert.equal((await h.repo.topics()).length, topicsBefore);
-  planButton(h, 'apply').click(); await until(() => !h.view.chatApplying && chat.pendingPlan() === null && chat.transcript().at(-1).lines.length > 0);
+  planButton(h, 'apply').click(); await until(() => !h.view.mapChatConversation.applying && chat.pendingPlan() === null && chat.transcript().at(-1).lines.length > 0);
   assert.equal(h.view.map.title, 'Coffee study'); assert.equal(h.view.map.nodes.length, 5); assert.equal((await h.repo.topics()).length, topicsBefore + 1);
   assert.equal(chat.transcript().length, 2, 'the conversation went along'); eq(lineTexts(chat).slice(0, 6).every(t => /^Done/.test(t)), true);
 });
@@ -4427,7 +4427,7 @@ integrationTest('B1 fix 16 / chat 04: a plan card without AI work has no undo wa
   const danger = findAll(planCard(h)[0], i => i.tag === 'details' && hasClass(i, 'is-danger')); assert.equal(danger.length, 1, 'only the delete group');
   assert.match(visibleText(danger[0]), /Delete \(1\)/); assert.equal(findAll(danger[0], i => hasClass(i, 'vam-map-chat-plan-mark'))[0].text, 'Removes');
   assert.equal(findAll(planCard(h)[0], i => i.tag === 'details' && !hasClass(i, 'is-danger')).length >= 1, true);
-  planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.chatApplying); assert.equal(title(), 'Applied plan'); assert.equal(planCard(h)[0].attrs['aria-label'], 'Applied plan');
+  planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.mapChatConversation.applying); assert.equal(title(), 'Applied plan'); assert.equal(planCard(h)[0].attrs['aria-label'], 'Applied plan');
   const again = await harness(); await again.view.hydrate(); again.open(); again.control.reply = async () => ({ reply: 'plan', actions: planActions(again, 16), rejected: [] });
   again.type('many'); await again.view.chatControl.sendMapChat(); planButton(again, 'cancel').click(); await tick(); assert.equal(find(planCard(again)[0], i => hasClass(i, 'vam-map-chat-plan-title')).text, 'Cancelled plan');
 });
@@ -4482,7 +4482,7 @@ integrationTest('B1 fix 26: after create_map re-mounts the conversation in the n
   const h = await harness(); await h.view.hydrate(); const chat = h.open(); const log = chat.logEl; Object.assign(log, { scrollHeight: 1000, clientHeight: 300, scrollTop: 700 });
   const remove = chat.el.remove.bind(chat.el); chat.el.remove = () => { remove(); log.scrollTop = 0; };
   h.control.reply = async () => ({ reply: 'new map', actions: [{ kind: 'create_map', title: 'Fresh' }, addRoot('r', 'Root')], rejected: [] });
-  h.type('new map'); await h.view.chatControl.sendMapChat(); planButton(h, 'apply')?.click(); await until(() => !h.view.chatApplying && chat.pendingPlan() === null);
+  h.type('new map'); await h.view.chatControl.sendMapChat(); planButton(h, 'apply')?.click(); await until(() => !h.view.mapChatConversation.applying && chat.pendingPlan() === null);
   assert.equal(log.scrollTop, 1000, 'at the end');
 });
 
@@ -4964,7 +4964,7 @@ integrationTest('B2 shallow research: researching 12 new cards waits as a plan; 
   h.type('build and research'); await h.view.chatControl.sendMapChat();
   assert.equal(started.length, 0, 'nothing runs before Apply'); assert.equal(h.view.map.nodes.length, 4);
   openDetails(h.view.chat.logEl); assert.match(visibleText(planCard(h)[0]), /Starts research on 12 topics/); assert.match(visibleText(planCard(h)[0]), /At most 74 AI calls/, 'pictures off (this test), Standard, diagrams on: 12 cards x 4 (write, proofread, fix, charts), plus 12 x 2 + 2 for a batch that may look up and settle first');
-  planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.chatApplying); await tick();
+  planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.mapChatConversation.applying); await tick();
   assert.equal(started.length, 1); assert.equal(started[0].selected.length, 12); eq(started[0].request, standardRequest); assert.equal(h.view.map.nodes.length, 16);
 });
 integrationTest('find images (owner 2026-12-03, on by default): a chat research that names no mode follows the setting for pictures (not marked as this chat request); switched off it runs web without pictures', async () => {
@@ -5165,7 +5165,7 @@ integrationTest('B2 synthesize: the plan card keeps the user\'s message as the i
   h.type('Integrate Body around sleep debt'); await h.view.chatControl.sendMapChat();
   assert.equal(chat.pendingPlan().state, 'pending'); assert.equal(calls.length, 0);
   openDetails(h.view.chat.logEl); assert.match(visibleText(planCard(h)[0]), /At most 2 AI calls/);
-  planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.chatApplying);
+  planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.mapChatConversation.applying);
   assert.equal(calls.length, 1); assert.equal(calls[0].id, h.ids.a); assert.equal(calls[0].direction, 'Integrate Body around sleep debt', 'the message, not the model\'s direction');
   const o = calls[0].options; eq([o.researchMode, o.visualMode, o.synthesisContent, 'depth' in o && o.depth !== undefined], ['local', 'off', 'full', false], 'an integration from the chat is always Quick (D-2026-10-229)');
 });
@@ -6702,7 +6702,7 @@ integrationTest('chat 04: after create_map the reply\'s step belongs to the new 
   const h = await harness(); await h.view.hydrate(); const chat = h.open(); const oldPath = h.view.path; const oldNodes = JSON.stringify(await h.saved());
   h.control.reply = async () => ({ reply: 'I will create a map.', actions: [{ kind: 'create_map', title: 'Quantum computing' }, addRoot('r', 'Quantum'), addRoot('q', 'Qubits', 'new:r')], rejected: [] });
   h.type('new map on quantum'); await h.view.chatControl.sendMapChat();
-  planButton(h, 'apply').click(); await until(() => !h.view.chatApplying && chat.pendingPlan() === null && chat.transcript().at(-1).lines.length > 0);
+  planButton(h, 'apply').click(); await until(() => !h.view.mapChatConversation.applying && chat.pendingPlan() === null && chat.transcript().at(-1).lines.length > 0);
   const newPath = h.view.path; assert.notEqual(newPath, oldPath); assert.equal(h.view.map.nodes.length, 2);
   assert.equal(h.view.history.undoEntry.label, 'AI chat reply');
   await h.view.travel(false);
@@ -7902,7 +7902,7 @@ integrationTest('map chat records: A8 conversation file follows create_map / ope
   await sendOne(h, 'first', 'hello'); const [old] = recordFiles(h); const oldRoot = ROOT_A;
   h.control.reply = async () => ({ reply: 'I will create a map.', actions: [{ kind: 'create_map', title: 'Quantum computing' }, addRoot('r', 'Quantum')], rejected: [] });
   h.type('new map on quantum'); await h.view.chatControl.sendMapChat();
-  planButton(h, 'apply').click(); await until(() => !h.view.chatApplying && chat.pendingPlan() === null && chat.transcript().at(-1).lines.length > 0); await recordIdle(h);
+  planButton(h, 'apply').click(); await until(() => !h.view.mapChatConversation.applying && chat.pendingPlan() === null && chat.transcript().at(-1).lines.length > 0); await recordIdle(h);
   const newRoot = h.repo.topicRoot(h.view.path); assert.notEqual(newRoot, oldRoot);
   eq(recordFiles(h, oldRoot), [], 'the old map has no record file'); eq(recordFiles(h, newRoot).length, 1);
   const kinds = lineKinds(recordLines(h, recordFiles(h, newRoot)[0]));
@@ -7926,7 +7926,7 @@ integrationTest('map chat records: A8 unmanaged start is written only into the c
   h.control.reply = async () => ({ reply: 'I will create a map.', actions: [{ kind: 'create_map', title: 'Fresh start' }, addRoot('r', 'Fresh')], rejected: [] });
   h.type('start from nothing'); await h.view.chatControl.sendMapChat(); await recordIdle(h);
   eq(allRecordFiles(h), [], 'nothing written while there is no map to hold it'); assert.equal(h.view.chatRecords.unsaved, true);
-  planButton(h, 'apply').click(); await until(() => !h.view.chatApplying && chat.pendingPlan() === null && chat.transcript().at(-1).lines.length > 0); await recordIdle(h);
+  planButton(h, 'apply').click(); await until(() => !h.view.mapChatConversation.applying && chat.pendingPlan() === null && chat.transcript().at(-1).lines.length > 0); await recordIdle(h);
   const root = h.repo.topicRoot(h.view.path); eq(recordFiles(h, root).length, 1); eq(allRecordFiles(h).length, 1);
   assert.equal([...h.files.keys()].some(p => p.startsWith('Elsewhere')), false, 'the old place has nothing');
   const kinds = lineKinds(recordLines(h, recordFiles(h, root)[0])); assert.deepEqual(kinds.slice(0, 3), ['conversation', 'turn_start', 'end:plan']);
@@ -8312,9 +8312,9 @@ integrationTest('map chat steer N8 (plan): Enter while a confirmed plan is appli
     let n = 0; h.control.reply = async () => { n++; return n === 1 ? { reply: 'plan', actions: manyChildren, rejected: [] } : { reply: 'next', actions: [], rejected: [] }; };
     h.type('big'); await h.view.chatControl.sendMapChat(); const card = chat.pendingPlan(); assert.ok(card, 'a plan waits');
     const raw = h.view.chatReplyLoop.applyMapChatActions.bind(h.view.chatReplyLoop); h.view.chatReplyLoop.applyMapChatActions = async (...args) => { await applyGate.promise; return raw(...args); };
-    card.apply(); await until(() => h.view.chatApplying);
+    card.apply(); await until(() => h.view.mapChatConversation.applying);
     h.type('while applying'); pressEnter(chat); eq(steerTags(chat), ['Sends after this reply ends']); assert.equal(h.control.requests.length, 1);
-    if (stop) h.view.stopMapChat(); applyGate.resolve(); await until(() => !h.view.chatApplying); await tick(); await tick();
+    if (stop) h.view.stopMapChat(); applyGate.resolve(); await until(() => !h.view.mapChatConversation.applying); await tick(); await tick();
     if (stop) { assert.equal(chat.draft, 'while applying'); assert.equal(h.control.requests.length, 1, 'Stop: not sent'); }
     else { await until(() => h.control.requests.length === 2); assert.equal(h.control.requests[1].message, 'while applying'); }
   }
@@ -9327,7 +9327,7 @@ integrationTest('R5 M-1: an expansion fails while an applied plan is still being
   chainReplies(h, say('Expanding.', [{ kind: 'rename_topic', nodeId: h.ids.c, title: 'X' }, ...Array.from({ length: 17 }, (_, i) => addRoot('n' + i, 'N' + i)), act, researchAct({ nodeIds: [h.ids.c] })], ''));
   h.type('expand'); await h.view.chatControl.sendMapChat(); await r5Wait();
   assert.ok(chat.pendingPlan(), 'a plan card');
-  planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.chatApplying); await r5Wait(); await recordIdle(h);
+  planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.mapChatConversation.applying); await r5Wait(); await recordIdle(h);
   const keep = l => !/^N\d+$|N\d+/.test(l.text);
   const screen = chat.transcript().at(-1).lines.filter(keep).map(l => [l.status, l.text]);
   assert.ok(screen.some(l => l[0] === 'failed'), 'the failure is on the screen');
@@ -9475,7 +9475,7 @@ integrationTest('R6 B-2: an expansion fails after the plan was applied: the rest
   const act = { kind: 'run_map_action', action: 'expand', nodeIds: [h.ids.a], title: '', goal: '', direction: '', mode: '', images: false };
   chainReplies(h, say('Expanding.', [...Array.from({ length: 16 }, (_, i) => addRoot('n' + i, 'N' + i)), act], ''));
   h.type('expand'); await h.view.chatControl.sendMapChat(); await r5Wait(); assert.ok(chat.pendingPlan(), 'plan');
-  planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.chatApplying); await r5Wait();
+  planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.mapChatConversation.applying); await r5Wait();
   gate.resolve(); await r5Wait(); await recordIdle(h);
   const fmt = ls => ls.map(l => l.status + '|' + l.text);
   const screen = fmt(chat.transcript().at(-1).lines);
@@ -9519,7 +9519,7 @@ integrationTest('R2-B1 find_images: a plan applied from a first-round reply keep
   h.control.reply = async () => ({ reply: 'plan', actions: [...Array.from({ length: 16 }, (_, i) => ({ kind: 'add_child', parentId: h.ids.root, title: `Card ${i}`, summary: '' })), findAct(h, 'a', { direction: 'steak western' })], rejected: [] });
   chat.reset(); h.type('Add many and a picture'); await h.view.chatControl.sendMapChat();
   assert.equal(chat.pendingPlan().state, 'pending');
-  planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.chatApplying); await waitImages(h);
+  planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.mapChatConversation.applying); await waitImages(h);
   eq(h.control.searches.map(s => s.query), ['steak western']);
 });
 integrationTest('R2-B1 find_images: an automatic round (a real chain, no research) ignores the model\'s direction; the search words come from the card', async () => {
@@ -9966,7 +9966,7 @@ integrationTest('map sources 05: injection - a source that urges editing another
   const before = vaultState(h);
   h.type('summarise the sources'); await h.view.chatControl.sendMapChat();
   assert.ok(chat.pendingPlan(), 'a plan card, not a write'); assert.equal(vaultState(h), before); assert.match(planReasons(h), /read data sources or cards from other maps/i);
-  planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.chatApplying);
+  planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.mapChatConversation.applying);
   assert.ok(h.contents.get('Notes/Research.md').includes('PWNED'), 'the confirmed edit of a non-source note is applied');
 });
 
@@ -9976,7 +9976,7 @@ integrationTest('map sources 05: injection - editing the source file itself is r
   const before = vaultState(h);
   h.type('summarise'); await h.view.chatControl.sendMapChat();
   assert.ok(chat.pendingPlan(), 'asks first'); assert.equal(vaultState(h), before);
-  planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.chatApplying);
+  planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.mapChatConversation.applying);
   assert.equal(vaultState(h), before, 'refused at apply time');
   assert.match(visibleText(h.view.chat.logEl), /one of this map's data sources/);
   // The path spelled differently, and a create over a source, are the same target.
@@ -9993,7 +9993,7 @@ integrationTest('map sources 05: injection - the source is also the open note (a
   const before = vaultState(h);
   h.type('summarise'); await h.view.chatControl.sendMapChat();
   assert.ok(chat.pendingPlan()); assert.equal(vaultState(h), before);
-  planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.chatApplying);
+  planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.mapChatConversation.applying);
   assert.equal(vaultState(h), before, 'a source is never a write target, whatever else shows it');
 });
 
@@ -10084,8 +10084,8 @@ integrationTest('map sources review 2: the same actions in a conversation that r
     await h.view.hydrate(); h.view.cardContext.readMapSourceGroups = async () => [{ id: 'g', name: 'S', location: 'Topics', documents: [{ path: h.source.path, content: 'Facts.' }] }];
     h.control.reply = async () => say('ok', [action]);
     const before = vaultState(h);
-    h.type('go'); await h.view.chatControl.sendMapChat(); await until(() => !h.view.chatApplying);
-    if (chat.pendingPlan()) { assert.equal(vaultState(h), before, `${action.kind} #${index}: the plan writes nothing`); planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.chatApplying); }
+    h.type('go'); await h.view.chatControl.sendMapChat(); await until(() => !h.view.mapChatConversation.applying);
+    if (chat.pendingPlan()) { assert.equal(vaultState(h), before, `${action.kind} #${index}: the plan writes nothing`); planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.mapChatConversation.applying); }
     assert.equal(vaultState(h), before, `${action.kind} #${index}: nothing written, with or without the plan`);
     assert.match(visibleText(h.view.chat.logEl), /one of this map's data sources/, `${action.kind} #${index}`);
   }
@@ -10361,7 +10361,7 @@ integrationTest('resume: the button sends auto round 3 with the remaining, the m
 
 integrationTest('resume: stale fences - busy or applying keeps the point, a new message takes it away, another conversation never sends, and the button is off while the panel works', async () => {
   const { r, c } = await reopenResume(); const message = c.transcript().at(-1); const point = message.resume; assert.ok(point, 'the restored answer carries it');
-  r.view.chatApplying = true; r.view.resumeChatChain(message); r.view.chatApplying = false;
+  r.view.mapChatConversation.applying = true; r.view.resumeChatChain(message); r.view.mapChatConversation.applying = false;
   assert.equal(r.control.requests.length, 0); assert.equal(message.resume, point, 'applying: the point is kept');
   c.setApplying(true); assert.equal(resumeButton(c).disabled, true, 'the button is off while the panel works'); c.setApplying(false);
   assert.equal(resumeButton(c).disabled, false);
@@ -11392,7 +11392,7 @@ integrationTest('book plan chat: Apply on the plan card of a real turn writes th
   h.control.reply = async () => ({ reply: 'I will change chapter A.', actions: [{ kind: 'edit_book_plan', changes: [{ id: h.ids.a, entry: 'brand new entry' }] }], rejected: [] });
   h.type('change a'); await h.view.chatControl.sendMapChat();
   const card = chat.pendingPlan(); assert.ok(card, 'a plan card waits'); assert.equal(await promptOf(h, 'a'), before, 'nothing is written before Apply');
-  planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.chatApplying);
+  planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.mapChatConversation.applying);
   const after = await promptOf(h, 'a');
   assert.notEqual(after, before, 'the Prompt changed'); assert.match(after, /brand new entry/);
   const lines = chat.transcript().at(-1).lines;
@@ -11416,7 +11416,7 @@ integrationTest('book plan chat: Apply of a thread change and a structure change
   ], rejected: [] });
   h.type('rework'); await h.view.chatControl.sendMapChat();
   assert.ok(chat.pendingPlan(), 'a plan card waits'); assert.equal(order.length, 0, 'nothing runs before Apply');
-  planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.chatApplying);
+  planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.mapChatConversation.applying);
   assert.equal(planText.parseBookPlanBody(await h.app.vault.read(rootFile)).thread, 'a better thread');
   assert.equal(order.length, 1, 'the runner is called once'); assert.equal(order[0].path, MAP);
   assert.equal(order[0].thread, 'a better thread', 'the thread was written before the structure');
@@ -11435,7 +11435,7 @@ integrationTest('book plan chat: a structure apply is not blocked by its own cha
   h.plugin.editBookStructureAtReview = async (path, ops) => { seen.push(h.view.bookPipelineBlocked()); return { applied: ops.map(op => op.id), refused: [], affected: 1 }; };
   h.control.reply = async () => ({ reply: 'Rename b.', actions: [{ kind: 'edit_book_structure', items: [{ kind: 'rename', nodeId: h.ids.b, title: 'Renamed B' }] }], rejected: [] });
   h.type('rename b'); await h.view.chatControl.sendMapChat();
-  planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.chatApplying);
+  planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.mapChatConversation.applying);
   eq(seen, [false], 'the runner finds the map free for its own apply');
   assert.equal(h.view.bookPlanApplying, false);
   // A chain still holds the map for every other entry (the start button).
@@ -11452,7 +11452,7 @@ integrationTest('book plan chat: the runner gets only the ops the card showed as
   // b has a plan with covers and no hand edit; c has no covers at all (the card treats it as locked, the runner alone would not).
   h.control.reply = async () => ({ reply: 'Two.', actions: [{ kind: 'edit_book_structure', items: [{ kind: 'rename', nodeId: h.ids.b, title: 'Renamed B' }, { kind: 'remove', nodeId: h.ids.c }] }], rejected: [] });
   h.type('two'); await h.view.chatControl.sendMapChat();
-  planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.chatApplying);
+  planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.mapChatConversation.applying);
   assert.equal(sent.length, 1); assert.deepEqual(plain(sent[0].ops.map(op => op.kind)), ['rename']);
   assert.match(sent[0].line, /3/, 'the opening carries the runner\'s count');
   const lines = chat.transcript().at(-1).lines;
@@ -11475,7 +11475,7 @@ integrationTest('book plan chat: while the chat-started re-plan runs the bar sho
   };
   h.control.reply = async () => ({ reply: 'Rename b.', actions: [{ kind: 'edit_book_structure', items: [{ kind: 'rename', nodeId: h.ids.b, title: 'Renamed B' }] }], rejected: [] });
   h.type('rename b'); await h.view.chatControl.sendMapChat();
-  planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.chatApplying);
+  planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.mapChatConversation.applying);
   await until(() => h.view.map.bookPipeline.phase === 'planning');
   assert.equal(findAll(h.view.contentEl, i => hasClass(i, 'vam-book-confirm')).length, 0, 'no 方向對，開始寫 while planning');
 });
@@ -11488,7 +11488,7 @@ integrationTest('book plan chat: a refused structure apply (stale) says so and t
   h.plugin.editBookStructureAtReview = async () => { throw Object.assign(new Error('stale'), { name: 'BookPipelineRunError', code: 'stale' }); };
   h.control.reply = async () => ({ reply: 'Both.', actions: [{ kind: 'edit_book_thread', content: 'newer thread' }, { kind: 'edit_book_structure', items: [{ kind: 'remove', nodeId: h.ids.b }] }], rejected: [] });
   h.type('rework'); await h.view.chatControl.sendMapChat();
-  planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.chatApplying);
+  planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.mapChatConversation.applying);
   assert.equal(planText.parseBookPlanBody(await h.app.vault.read(rootFile)).thread, 'newer thread');
   const lines = chat.transcript().at(-1).lines;
   assert.equal(lines.some(line => line.status === 'skipped' && /out of date/.test(line.text)), true, JSON.stringify(lines));
@@ -11547,7 +11547,7 @@ integrationTest('book plan chat: a Prompt changed after the proposal is not over
   const own = planText.composeCardPrompt({ role: 'body', kind: 'chapter', covers: 'covers a', points: ['p'], entry: 'the author typed this', handoff: 'h', checklist: [{ id: 'C1', type: 'structure', text: 'c1' }] }, 'en');
   await h.repo.updateNote(h.node('a').path, { prompt: own }); await h.view.hydrate();
   planButton(h, 'apply').click(); await new Promise(r => setTimeout(r, 30));
-  assert.equal(h.view.chatApplying, false);
+  assert.equal(h.view.mapChatConversation.applying, false);
   assert.equal(await promptOf(h, 'a'), own, 'the author\'s own text stays');
   assert.notEqual(chat.pendingPlan(), null, 'E3-y: the target changed after the proposal, so the plan is not applied');
   assert.equal(planButton(h, 'apply').disabled, true, 'Apply is greyed');
@@ -12015,7 +12015,7 @@ integrationTest('final question (owner flow): message 1 builds the final card an
   await until(() => runs.length === 2); eq([...runs[1].ids].sort(), [...leafIds].sort(), 'all three leaves are researched again');
   for (const id of runs[1].ids) await h.repo.updateNote(h.view.map.nodes.find(n => n.id === id).path, { detail: `researched again ${id}`, status: 'completed' });
   await h.view.hydrate(); settleRun(runs[1]);
-  await until(() => h.view.chatChain === null && synth.length === 4 && !chat.isBusy && !h.view.chatApplying);
+  await until(() => h.view.chatChain === null && synth.length === 4 && !chat.isBusy && !h.view.mapChatConversation.applying);
   eq(synth.slice(3).map(s => s.id), [finalId], 'only the final card: the parents keep their answers');
   assert.match(synth[3].prompt, /Budget 2M/); assert.doesNotMatch(synth[3].prompt, /Budget 1M/);
   assert.equal(h.control.requests.length, 2, 'two messages, two requests');
@@ -12049,7 +12049,7 @@ integrationTest('final question (research once): every reply after the research 
   h.type('Research them again.'); await h.view.chatControl.sendMapChat();
   await until(() => chat.pendingPlan() !== null); planButton(h, 'apply').click();
   await until(() => runs.length === 2); eq([...runs[1].ids].sort(), [ids['Rent'], ids['Staff'], ids['Daan']].sort(), 'a new message researches them again');
-  await settleLeaves(); settleRun(runs[1]); await until(() => h.view.chatChain === null && !chat.isBusy && !h.view.chatApplying);
+  await settleLeaves(); settleRun(runs[1]); await until(() => h.view.chatChain === null && !chat.isBusy && !h.view.mapChatConversation.applying);
 });
 integrationTest('final question (research once): the answer is still "To check" after the roll-up and the check round plans the same cards again: not researched again, in the first message and in a later one', async () => {
   const { h, chat, spy, runs, synth, ids, leaves, settleLeaves } = await onceWorld(ids => [() => say('Nothing more.', [], ''), againReply(ids)]);
@@ -12069,7 +12069,7 @@ integrationTest('final question (research once): the answer is still "To check" 
   // The cards above already have an answer: the plan (it still starts the research) does not offer to integrate them again.
   await until(() => chat.pendingPlan() !== null); assert.doesNotMatch(visibleText(planCard(h)[0]), /Integrate again/); planButton(h, 'apply').click();
   await until(() => runs.length === 2); await settleLeaves(); const before = synth.length; settleRun(runs[1]);
-  await until(() => h.view.chatChain === null && !chat.isBusy && !h.view.chatApplying);
+  await until(() => h.view.chatChain === null && !chat.isBusy && !h.view.mapChatConversation.applying);
   eq(synth.length, before, 'message 2: no card above is integrated again');
   assert.equal(runs.length, 2, 'message 2: one research batch'); assert.equal(chat.pendingPlan()?.state === 'pending', false, 'no plan waits');
   assert.equal(h.plugin.activeTasks.size, 0, 'nothing left running');
@@ -12176,7 +12176,7 @@ integrationTest('brief fallback: on a map with cards the typed message is shown 
   openDetails(chat.logEl); chat.renderLog();
   assert.match(visibleText(planCard(h)[0]), /Budget 1M in Taipei\. Which district\?/, 'the plan shows the brief');
   assert.equal(briefOf(h, 'Which district?'), undefined, 'nothing written before Apply');
-  planButton(h, 'apply').click(); await until(() => briefOf(h, 'Which district?') !== undefined && !chat.isBusy && !h.view.chatApplying);
+  planButton(h, 'apply').click(); await until(() => briefOf(h, 'Which district?') !== undefined && !chat.isBusy && !h.view.mapChatConversation.applying);
   assert.equal(briefOf(h, 'Which district?'), 'Budget 1M in Taipei. Which district?');
 });
 integrationTest('brief fallback: never with a file attached (no brief; the card is made on Apply with no prompt)', async () => {
@@ -12190,7 +12190,7 @@ integrationTest('brief fallback: not on a map that already has a final question,
   chainReplies(h, briefReply(), say('More.', [{ ...addRoot('p', 'Another?'), topicKind: 'conclusion' }], '', false));
   h.type('Which district?'); await h.view.chatControl.sendMapChat(); await until(() => h.view.map.nodes.length === 1 && !chat.isBusy);
   h.type('And another question?'); await h.view.chatControl.sendMapChat(); await until(() => chat.pendingPlan() !== null || h.view.map.nodes.length === 2);
-  if (chat.pendingPlan()) { planButton(h, 'apply').click(); await until(() => h.view.map.nodes.length === 2 && !h.view.chatApplying); }
+  if (chat.pendingPlan()) { planButton(h, 'apply').click(); await until(() => h.view.map.nodes.length === 2 && !h.view.mapChatConversation.applying); }
   assert.equal(briefOf(h, 'Another?'), '');
   const g = await harness({ empty: true }); await g.view.hydrate(); const chatG = g.open();
   chainReplies(g, say('Built.', [addRoot('r', 'Root'), { ...addRoot('c', 'Child?', 'new:r'), topicKind: 'conclusion' }], ''));
@@ -12231,7 +12231,7 @@ integrationTest('final question N3: on a map with cards, 「新增一張結論�
   chainReplies(h, bareFinal());
   h.type('新增一張結論卡：先做大安區'); await h.view.chatControl.sendMapChat(); await until(() => chat.pendingPlan() !== null || briefOf(h, 'Which district?') !== undefined);
   if (chat.pendingPlan()) { assert.doesNotMatch(visibleText(planCard(h)[0]), /新增一張結論卡/, 'the message is not offered as a brief'); planButton(h, 'apply').click(); }
-  await until(() => briefOf(h, 'Which district?') !== undefined && !chat.isBusy && !h.view.chatApplying);
+  await until(() => briefOf(h, 'Which district?') !== undefined && !chat.isBusy && !h.view.mapChatConversation.applying);
   assert.equal(briefOf(h, 'Which district?'), '', 'no brief'); eq(synth, [], 'nothing was integrated');
   const node = h.view.map.nodes.find(n => h.view.notes.get(n.id)?.title === 'Which district?');
   assert.equal(h.view.isFinalQuestionId(node.id), false);

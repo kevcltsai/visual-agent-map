@@ -495,13 +495,13 @@ async function viewHarness(reply, { fragments = false } = {}) {
   // Owner decision 2026-10-19: Start hides the window and the review runs in the view; the finished result is read
   // by reopening from the status bar / Notice, which `start` plays.
   const start = async scope => {
-    view.openStructureReview(scope);
+    view.reviewControl.openStructureReview(scope);
     const first = opened.at(-1);
     button(first.modalEl, 'Start review').click();
-    await until(() => view.structureReviewTask && view.structureReviewTask.state !== 'running');
-    const task = view.structureReviewTask;
+    await until(() => view.reviewControl.structureReviewTask && view.reviewControl.structureReviewTask.state !== 'running');
+    const task = view.reviewControl.structureReviewTask;
     assert.equal(first.closeCount, 1, 'the window hid itself once the review started');
-    view.reopenStructureReview(task);
+    view.reviewControl.reopenStructureReview(task);
     const modal = opened.at(-1);
     const rows = () => findAll(modal.contentEl, i => hasCls(i, 'vam-proposal'));
     const apply = async (index, settle = true) => { find(rows()[index], i => hasCls(i, 'vam-structure-apply')).click(); if (settle) { await tick(); await tick(); } };
@@ -545,14 +545,14 @@ integrationTest('structure review: suggestions follow the map language while err
   const { buildStructureReviewPrompt } = load('core/structure-review-service.ts');
   const h = await viewHarness({ suggestions: [] });
   h.view.map.title = '要如何在陽台養香草';
-  h.view.openStructureReview(null);
+  h.view.reviewControl.openStructureReview(null);
   button(h.opened.at(-1).modalEl, 'Start review').click(); await until(() => h.requests.length);
   assert.equal(h.requests[0].language, 'en');
   assert.equal(h.requests[0].contentLanguage, 'zh-TW');
   assert.match(buildStructureReviewPrompt(h.requests[0]), /Traditional Chinese/);
   assert.doesNotMatch(buildStructureReviewPrompt({ ...h.requests[0], contentLanguage: undefined }), /Traditional Chinese/);
   const english = await viewHarness({ suggestions: [] });
-  english.view.openStructureReview(null);
+  english.view.reviewControl.openStructureReview(null);
   button(english.opened.at(-1).modalEl, 'Start review').click(); await until(() => english.requests.length);
   assert.equal(english.requests[0].contentLanguage, 'same-as-input');
   assert.doesNotMatch(buildStructureReviewPrompt(english.requests[0]), /Traditional Chinese/);
@@ -560,16 +560,16 @@ integrationTest('structure review: suggestions follow the map language while err
 
 integrationTest('structure review: a branch review sends only that branch with the branch topic as its root', async () => {
   const h = await viewHarness({ suggestions: [] });
-  h.view.openStructureReview(h.ids.a);
+  h.view.reviewControl.openStructureReview(h.ids.a);
   const branch = h.opened.at(-1);
   assert.equal(branch.titleEl.text, 'Review this branch');
   button(branch.modalEl, 'Start review').click(); await until(() => h.requests.length);
   assert.equal(h.requests[0].rootQuestion, 'Body');
   assert.equal(JSON.stringify(h.requests[0].nodes.map(n => [n.title, n.parentId === null])), JSON.stringify([['Body', true], ['REM', false]]));
   // The window is hidden; the (empty) result waits on the view and shows when it is reopened.
-  await until(() => h.view.structureReviewTask?.state === 'done');
+  await until(() => h.view.reviewControl.structureReviewTask?.state === 'done');
   assert.equal(branch.closeCount, 1);
-  h.view.reopenStructureReview(h.view.structureReviewTask);
+  h.view.reviewControl.reopenStructureReview(h.view.reviewControl.structureReviewTask);
   assert.ok(find(h.opened.at(-1).contentEl, i => i.text === 'AI has no structure suggestions for this part of the map.'));
 });
 
@@ -665,7 +665,7 @@ integrationTest('structure review: a card renamed or moved while the remove or m
 
 // ---- Background structure review: the view owns the run once the window hides ---------------------------------------
 const { deferred } = require('../support.cjs');
-const pending = h => { h.view.openStructureReview(null); const first = h.opened.at(-1); return first; };
+const pending = h => { h.view.reviewControl.openStructureReview(null); const first = h.opened.at(-1); return first; };
 integrationTest('structure review in the background: the window hides only after usage is confirmed; a declined notice keeps it open and starts nothing (a)', async () => {
   const h = await viewHarness(fullReply, { fragments: true });
   h.control.decline = true;
@@ -673,22 +673,22 @@ integrationTest('structure review in the background: the window hides only after
   button(first.modalEl, 'Start review').click(); await tick(); await tick();
   assert.equal(first.closeCount, 0, 'declined: the window stays open'); assert.equal(h.requests.length, 0, 'no provider request');
   assert.ok(find(first.modalEl, i => i.text === 'The structure review did not start.'));
-  assert.equal(h.view.structureReviewTask, null);
+  assert.equal(h.view.reviewControl.structureReviewTask, null);
   h.control.decline = false;
-  button(first.modalEl, 'Start review').click(); await until(() => h.view.structureReviewTask?.state === 'done');
+  button(first.modalEl, 'Start review').click(); await until(() => h.view.reviewControl.structureReviewTask?.state === 'done');
   assert.equal(first.closeCount, 1, 'confirmed: the window hid itself'); assert.equal(h.requests.length, 1);
 });
 integrationTest('structure review in the background: the status bar shows running and Stop; Stop sends nothing more, clears marks and drops a late result (b, f)', async () => {
   const h = await viewHarness(fullReply, { fragments: true });
   h.control.gate = deferred();
   const first = pending(h);
-  button(first.modalEl, 'Start review').click(); await until(() => h.view.structureReviewTask?.state === 'running');
+  button(first.modalEl, 'Start review').click(); await until(() => h.view.reviewControl.structureReviewTask?.state === 'running');
   assert.ok(find(h.bar(), i => i.text === 'AI is reviewing the structure…'), 'the bar shows it running');
   assert.equal(h.opened.length, 1, 'no other window opened');
   dom.button(h.bar(), 'Stop research').click();
-  assert.equal(h.view.structureReviewTask, null); assert.equal(h.bar().children.length, 0);
+  assert.equal(h.view.reviewControl.structureReviewTask, null); assert.equal(h.bar().children.length, 0);
   h.control.gate.resolve(); await tick(); await tick(); await tick();
-  assert.equal(h.view.structureReviewTask, null, 'a result that arrives after Stop is dropped');
+  assert.equal(h.view.reviewControl.structureReviewTask, null, 'a result that arrives after Stop is dropped');
   assert.equal(h.Notice.all.length, 0, 'no Notice for a stopped review');
   assert.equal([...h.cards.values()].some(card => hasCls(card, 'vam-structure-suggested')), false);
 });
@@ -696,11 +696,11 @@ integrationTest('structure review in the background: completion is one Notice wi
   const h = await viewHarness(fullReply, { fragments: true });
   h.control.gate = deferred();
   const first = pending(h);
-  button(first.modalEl, 'Start review').click(); await until(() => h.view.structureReviewTask?.state === 'running');
-  const controller = h.view.structureReviewTask.controller;
+  button(first.modalEl, 'Start review').click(); await until(() => h.view.reviewControl.structureReviewTask?.state === 'running');
+  const controller = h.view.reviewControl.structureReviewTask.controller;
   first.close();
   assert.equal(controller.signal.aborted, false, 'closing the hidden window never cancels');
-  h.control.gate.resolve(); await until(() => h.view.structureReviewTask.state === 'done');
+  h.control.gate.resolve(); await until(() => h.view.reviewControl.structureReviewTask.state === 'done');
   assert.equal(h.Notice.all.filter(n => n.actions.length).length, 1);
   assert.equal(h.Notice.all[0].actions[0].text, 'View 4 suggestions');
   assert.equal(h.opened.length, 1, 'no review window opened by itself');
@@ -711,7 +711,7 @@ integrationTest('structure review in the background: completion is one Notice wi
 integrationTest('structure review in the background: View reopens the window with the results and card marks, no Start; closing clears the marks and the entry (e)', async () => {
   const h = await viewHarness(fullReply, { fragments: true });
   const first = pending(h);
-  button(first.modalEl, 'Start review').click(); await until(() => h.view.structureReviewTask?.state === 'done');
+  button(first.modalEl, 'Start review').click(); await until(() => h.view.reviewControl.structureReviewTask?.state === 'done');
   assert.equal([...h.cards.values()].some(card => hasCls(card, 'vam-structure-suggested')), false, 'no marks while the window is hidden');
   h.press('View 4 suggestions');
   const modal = h.opened.at(-1);
@@ -721,39 +721,39 @@ integrationTest('structure review in the background: View reopens the window wit
   assert.equal([...h.cards.values()].filter(card => hasCls(card, 'vam-structure-suggested')).length, 6, 'the suggested cards are marked again');
   modal.close();
   assert.equal([...h.cards.values()].some(card => hasCls(card, 'vam-structure-suggested')), false);
-  assert.equal(h.view.structureReviewTask, null, 'closing the reopened window consumes the result');
+  assert.equal(h.view.reviewControl.structureReviewTask, null, 'closing the reopened window consumes the result');
   // A second request while one runs is refused with the existing message.
   h.control.gate = deferred();
   const again = pending(h);
-  button(again.modalEl, 'Start review').click(); await until(() => h.view.structureReviewTask?.state === 'running');
-  h.view.openStructureReview(null);
+  button(again.modalEl, 'Start review').click(); await until(() => h.view.reviewControl.structureReviewTask?.state === 'running');
+  h.view.reviewControl.openStructureReview(null);
   assert.ok(h.notices.includes('AI running…'), 'pressing again while it runs says so');
   assert.equal(h.opened.length, 3, 'and opens no second window');
-  h.control.gate.resolve(); await until(() => h.view.structureReviewTask.state === 'done');
+  h.control.gate.resolve(); await until(() => h.view.reviewControl.structureReviewTask.state === 'done');
 });
 integrationTest('structure review in the background: a failure is a Notice plus a failed bar entry; view close or another map aborts the run and clears the marks (g)', async () => {
   const failing = await viewHarness(() => { throw new Error('boom'); }, { fragments: true });
   const first = pending(failing);
-  button(first.modalEl, 'Start review').click(); await until(() => failing.view.structureReviewTask?.state === 'failed');
+  button(first.modalEl, 'Start review').click(); await until(() => failing.view.reviewControl.structureReviewTask?.state === 'failed');
   assert.ok(failing.Notice.all.some(n => /boom/.test(n.message)), 'the failure is a Notice');
   assert.ok(find(failing.bar(), i => /boom/.test(i.text ?? '')), 'and stays on the status bar');
   assert.equal(failing.opened.length, 1);
   const closing = await viewHarness(fullReply, { fragments: true });
   closing.control.gate = deferred();
   const second = pending(closing);
-  button(second.modalEl, 'Start review').click(); await until(() => closing.view.structureReviewTask?.state === 'running');
-  const controller = closing.view.structureReviewTask.controller;
+  button(second.modalEl, 'Start review').click(); await until(() => closing.view.reviewControl.structureReviewTask?.state === 'running');
+  const controller = closing.view.reviewControl.structureReviewTask.controller;
   await closing.view.onClose();
-  assert.equal(controller.signal.aborted, true); assert.equal(closing.view.structureReviewTask, null);
+  assert.equal(controller.signal.aborted, true); assert.equal(closing.view.reviewControl.structureReviewTask, null);
   closing.control.gate.resolve(); await tick(); await tick(); await tick();
   assert.equal(closing.Notice.all.length, 0, 'a result after the view closed is dropped');
   const switched = await viewHarness(fullReply, { fragments: true });
   switched.control.gate = deferred();
   const third = pending(switched);
-  button(third.modalEl, 'Start review').click(); await until(() => switched.view.structureReviewTask?.state === 'running');
-  const running = switched.view.structureReviewTask.controller;
+  button(third.modalEl, 'Start review').click(); await until(() => switched.view.reviewControl.structureReviewTask?.state === 'running');
+  const running = switched.view.reviewControl.structureReviewTask.controller;
   switched.view.dropMapBackground();
-  assert.equal(running.signal.aborted, true); assert.equal(switched.view.structureReviewTask, null);
+  assert.equal(running.signal.aborted, true); assert.equal(switched.view.reviewControl.structureReviewTask, null);
   switched.control.gate.resolve(); await tick(); await tick();
 });
 
@@ -819,25 +819,25 @@ integrationTest('structure review: only one window owns the usage prompt, and de
   });
   const first = pending(h);
   button(first.modalEl, 'Start review').click();
-  h.view.openStructureReview(h.ids.a);
+  h.view.reviewControl.openStructureReview(h.ids.a);
   assert.equal(h.opened.length, 1);
   h.view.dropMapBackground();
   assert.equal(first.closeCount, 1);
   await release();
   await tick();
   assert.equal(h.requests.length, 0);
-  assert.equal(h.view.structureReviewTask, null);
-  assert.equal(h.view.structureReviewWindow, null);
+  assert.equal(h.view.reviewControl.structureReviewTask, null);
+  assert.equal(h.view.reviewControl.structureReviewWindow, null);
 });
 
 integrationTest('structure review: opening the same finished result twice cannot leave two windows or stale marks', async () => {
   const h = await viewHarness(fullReply, { fragments: true });
   const { task, modal } = await h.start(null);
-  h.view.reopenStructureReview(task);
+  h.view.reviewControl.reopenStructureReview(task);
   assert.equal(h.opened.length, 2);
   modal.close();
-  assert.equal(h.view.structureReviewTask, null);
-  assert.equal(h.view.structureReviewWindow, null);
+  assert.equal(h.view.reviewControl.structureReviewTask, null);
+  assert.equal(h.view.reviewControl.structureReviewWindow, null);
   assert.equal([...h.cards.values()].some(card => hasCls(card, 'vam-structure-suggested')), false);
 });
 
@@ -891,7 +891,7 @@ async function treeHarness(kinds) {
   h.put = list => h.store.set('map-a', list.map(key => (typeof key === 'string' ? { ...all[key] } : key)));
   h.put(kinds);
   h.mapText = () => h.app.vault.adapter.read(h.mapPath);
-  h.open = () => { h.view.openTreeProposals(); const modal = h.opened.at(-1); const rows = () => findAll(modal.contentEl, i => hasCls(i, 'vam-proposal')); return { modal, rows, click: (index, label) => button(rows()[index], label).click(), note: index => find(rows()[index], i => hasCls(i, 'vam-structure-note')).text, title: index => find(rows()[index], i => hasCls(i, 'vam-tree-proposal-title')).text }; };
+  h.open = () => { h.view.reviewControl.openTreeProposals(); const modal = h.opened.at(-1); const rows = () => findAll(modal.contentEl, i => hasCls(i, 'vam-proposal')); return { modal, rows, click: (index, label) => button(rows()[index], label).click(), note: index => find(rows()[index], i => hasCls(i, 'vam-structure-note')).text, title: index => find(rows()[index], i => hasCls(i, 'vam-tree-proposal-title')).text }; };
   h.snapshot = async () => JSON.stringify((await h.saved()).map(n => [n.id, n.parentId]));
   h.noteText = async id => (await h.app.vault.adapter.read(h.view.map.nodes.find(n => n.id === id).path)).split('\n').filter(line => !line.includes('Child topics')).join('\n'); // the program's own Child topics links follow the new cards
   h.view.bookLock = () => ({ ai: false, structure: false });
@@ -1043,7 +1043,7 @@ integrationTest('tree proposals: a fast double click applies once; a second wind
   w1.click(0, 'Apply'); await settle();
   second.store.set('map-a', [stale]); // the other window still shows it
   const moved = await second.snapshot();
-  await assert.rejects(second.view.applyTreeProposal(stale, () => false), /already handled/);
+  await assert.rejects(second.view.reviewControl.applyTreeProposal(stale, () => false), /already handled/);
   assert.equal(await second.snapshot(), moved);
   // Another map opened in the view while the window is open: the action never reaches the other map.
   const third = await treeHarness(['move']);
@@ -1074,12 +1074,12 @@ integrationTest('tree proposals: the status bar shows only when this map has pro
 integrationTest('tree proposals: many-card research tells the count once at the end, nothing when there is none', async () => {
   const h = await treeHarness([]);
   h.store.delete('map-a');
-  const report = h.view.treeProposalsReporter();
+  const report = h.view.reviewControl.treeProposalsReporter();
   const before = h.notices.length; report();
   assert.equal(h.notices.length, before, 'no proposals: nothing shown');
   const { addTreeProposals } = load('core/steps/structure-review/tree-proposals.ts');
   const all = treeProposalsFor(h.ids);
-  const counting = h.view.treeProposalsReporter();
+  const counting = h.view.reviewControl.treeProposalsReporter();
   for (const kind of ['move', 'add', 'split']) h.store.set('map-a', addTreeProposals(h.store.get('map-a') ?? [], [{ ...all[kind] }]));
   assert.equal(h.notices.length, before, 'no notice per card');
   counting();
@@ -1090,7 +1090,7 @@ integrationTest('tree proposals: arriving and opening the window never change th
   const h = await treeHarness([]);
   const before = await h.mapText();
   const shown = h.view.map.nodes.map(n => ({ id: n.id, parentId: n.parentId, title: n.id, summary: '', researched: true }));
-  h.view.keepTreeProposals([{ kind: 'add', ref: 'n1', toRef: '', titles: ['New'], reason: 'r' }], { n1: h.ids.root }, shown, 'map-a');
+  h.view.reviewControl.keepTreeProposals([{ kind: 'add', ref: 'n1', toRef: '', titles: ['New'], reason: 'r' }], { n1: h.ids.root }, shown, 'map-a');
   assert.equal(h.store.get('map-a').length, 1);
   assert.equal(await h.mapText(), before);
   const w = h.open(); w.modal.close();

@@ -2144,7 +2144,7 @@ integrationTest('AI merge lock: while merging, delete, remove, move, copy and st
   h.view.selection.replaceMulti([h.kid.id]);
   await refused('move something under a merging card (multi)', () => h.view.moveBranches(h.view.selectedRoots(), alpha));
   for (const suggestion of [{ kind: 'move', targetId: alpha.id, newParentId: h.parent.id }, { kind: 'move', targetId: h.kid.id, newParentId: beta.id }, { kind: 'merge', targetId: h.kid.id, mergeIntoId: gamma.id }, { kind: 'reduce', targetId: beta.id }])
-    await assert.rejects(() => h.view.applyStructureSuggestion(suggestion, '', () => null), /Merging; try again when it finishes/);
+    await assert.rejects(() => h.view.reviewControl.applyStructureSuggestion(suggestion, '', () => null), /Merging; try again when it finishes/);
   const before = await state();
   // A card that is not part of the merge is unaffected, and so is the merge.
   h.view.selection.replaceMulti([]); await h.view.moveTopic(h.kid, h.parent);
@@ -2169,7 +2169,7 @@ integrationTest('AI merge lock at the door: Delete, Remove selected, Move to, Co
   await seen('Move to', () => h.view.chooseSelectedParent(false));
   await seen('Copy to', () => h.view.chooseSelectedParent(true));
   await seen('Merge again', () => { h.view.selection.replaceMulti(h.sources.map(n => n.id)); h.view.openMerge(); });
-  await assert.rejects(() => h.view.applyStructureSuggestion({ kind: 'reduce', targetId: alpha.id }, '', () => null), /Merging/);
+  await assert.rejects(() => h.view.reviewControl.applyStructureSuggestion({ kind: 'reduce', targetId: alpha.id }, '', () => null), /Merging/);
   assert.equal(opened, 0, 'a structure suggestion opens no dialog'); assert.ok(h.notices.filter(m => m === locked).length > 6);
   // A card outside the merge still opens its delete dialog.
   await h.view.confirmRemoveNode(h.kid); assert.equal(opened, 1);

@@ -116,6 +116,7 @@ import { MapClipboard } from "./map-clipboard";
 import { AnalysisTreeBuild } from "./analysis-tree-build";
 import { ChatPicture } from "./chat-picture";
 import { ChatRecords } from "./chat-records";
+import { StructureReviewControl } from "./structure-review-control";
 import { collapsedAncestors } from "./map-search";
 import {
   classifyPresentationKey,
@@ -545,12 +546,8 @@ import {
   type StylePicker,
   styleIssueText
 } from "./note-style-picker";
-import type { AiResult, ReasoningLevel, Suggestion, TaskContext, TreeProposalDraft } from "../../ai/types";
-import {
-  addTreeProposals,
-  resolveTreeProposals,
-  type TreeProposal
-} from "../../core/steps/structure-review/tree-proposals";
+import type { AiResult, ReasoningLevel, Suggestion, TaskContext } from "../../ai/types";
+import { type TreeProposal } from "../../core/steps/structure-review/tree-proposals";
 import { placeHoverPreview, previewMetrics, shrinkHoverPreview, targetIs } from "../../ui/preview-utils";
 import {
   HYPOTHESIS_LEANINGS,
@@ -741,14 +738,7 @@ import { noteLink } from "../../core/repository-note-references";
 import { linkAlias } from "../../core/repository-names";
 import { childContribution } from "../../core/integration-content";
 import { StructureReviewModal } from "./structure-review-modal";
-import { TreeProposalsModal } from "./tree-proposals-modal";
-import {
-  buildStructureReviewNodes,
-  isSuggestionStale,
-  structureContentVersion,
-  type StructureReviewResult,
-  type StructureSuggestion
-} from "../../core/structure-review-service";
+import { type StructureReviewResult, type StructureSuggestion } from "../../core/structure-review-service";
 import { ancestorTrail, createCardSearchField, type CardSearchSource } from "../../ui/card-search-field";
 import { TopicTreeModal } from "../../ui/modals/topic-tree-modal";
 import type { FieldLinks, ModelChoices } from "./research-fields";
@@ -1459,29 +1449,12 @@ interface IntegrationScope {
   onSaved?: (note: Note) => void;
 }
 
-/** Why a suggestion no longer fits the cards (`isSuggestionStale`), as the suffix of its message keys; null when it still does. */
-function structureStaleKind(
-  suggestion: StructureSuggestion,
-  current: ReturnType<typeof buildStructureReviewNodes>
-): "missing" | "changed" | "structure" | null {
-  if (!isSuggestionStale(suggestion, current)) return null;
-  const byId = new Map(current.map(item => [item.id, item]));
-  const target = byId.get(suggestion.targetId);
-  const destination = suggestion.newParentId ?? suggestion.mergeIntoId;
-  if (!target || (destination && !byId.has(destination))) return "missing";
-  if (target.title !== suggestion.basis.targetTitle || target.parentId !== suggestion.basis.targetParentId)
-    return "changed";
-  return "structure";
-}
-
 /** The Notice of a picture file that was not taken. */
 const IMAGE_REFUSAL_KEY = {
   "too-large": "ui.canvas_image_too_large",
   unreadable: "ui.canvas_image_unreadable",
   refused: "ui.canvas_image_refused"
 } as const satisfies Record<ImageFileRefusal, TranslationKey>;
-/** Tree proposals being applied now, across windows on any view: one proposal is applied once. */
-const applyingTreeProposals = new Set<TreeProposal>();
 
 export class VisualAgentMapView extends ItemView {
   private sessionState?: MapSession;
@@ -1539,8 +1512,6 @@ export class VisualAgentMapView extends ItemView {
   }
   /** The selection rules and state (selected topic, ticked topics, multi-select mode, selected relation line, tab stop). */
   private selection = new TopicSelection();
-  /** Cards named by the open structure review; marked with a class, cleared when the review closes. */
-  private structureHighlight = new Set<string>();
   /** How many times the map was repainted; a run compares it to repaint once, not twice. */
   private paintCount = 0;
   /** The attachments of the latest chat turn, as reference documents for a research the chat starts. */
@@ -1989,23 +1960,46 @@ export class VisualAgentMapView extends ItemView {
   /** The selection bar's Size popover (B19c), closed the same way. */
   private batchSizePop: BatchColorPopover | null = null;
   private readonly topicChatRun = new TopicChatRun(this.topicChatRunPorts());
+  private reviewControlState?: StructureReviewControl;
+  /** The AI structure review, its windows and marks, and the tree proposals (structure-review-control.ts). */
+  private get reviewControl(): StructureReviewControl {
+    return (this.reviewControlState ??= new StructureReviewControl({
+      app: () => this.app,
+      plugin: () => this.plugin,
+      map: () => this.map,
+      path: () => this.path,
+      closed: () => this.closed,
+      describe: id => this.describeForReview(id),
+      freshNotes: () => this.freshNotes(),
+      render: () => this.render(),
+      card: id => this.cardEls.get(id),
+      session: () => this.captureBackgroundSession(),
+      editable: () => this.outlineImportTarget().map === "editable",
+      review: {
+        usageMapField: () => this.usageMapField(),
+        contentLanguage: (settings, rootQuestion) => outputLanguageForMap(this.map, settings.language, rootQuestion)
+      },
+      locks: {
+        structure: (suggestion, fresh) => this.structureLockReason(suggestion, fresh),
+        proposalBlocked: proposal => this.treeProposalBlocked(proposal),
+        merging: id => this.isMerging(id),
+        heldByMerge: node => this.cardRuns.holds(node, "merge"),
+        bookStructure: () => this.bookLock().structure
+      },
+      writes: {
+        addNode: (parent, title, edit, focus) => this.addNode(parent, title, edit, focus),
+        moveTopic: (node, parent) => this.moveTopic(node, parent),
+        confirmRemove: (node, hooks) => this.confirmRemoveNode(node, hooks),
+        removeInQueue: (node, branch, adopterId) => this.removeInQueue(node, branch, adopterId),
+        openMerge: (ids, done) => this.openMerge(ids, done),
+        importOutline: request => this.importOutline(request)
+      }
+    }));
+  }
   private disclosureSeq = 0;
   private backgroundEpoch = 0;
-  private structureReviewWindow: StructureReviewModal | null = null;
-  private treeProposalsWindow: TreeProposalsModal | null = null;
   /** Per map: the suggestions that were waiting when its title-suggestion bar was closed in this session. A new one brings the bar back, and so does a reload (the bar is derived from the notes). */
   private titleSuggestionBarClosed = new Map<string, Set<string>>();
-  /** The AI structure review that hid its window. The view owns it: Stop, the result and the highlights. */
-  private structureReviewTask: {
-    mapPath: string;
-    scopeId: string | null;
-    controller: AbortController;
-    state: "running" | "done" | "failed";
-    result?: StructureReviewResult;
-    message?: string;
-    /** Reopens the window with the result (staleness and apply still check the map as it is then). */
-    reopen: (result: StructureReviewResult) => void;
-  } | null = null;
   private viewportEl: HTMLElement | null = null;
   private stageEl: HTMLElement | null = null;
   private edgesEl: SVGSVGElement | null = null;
@@ -2876,7 +2870,7 @@ export class VisualAgentMapView extends ItemView {
     if (this.chatImageFinder.isRunning()) return true;
     for (const task of this.plugin.topicRuns.syntheses(this).topics.values()) if (task.state === "running") return true;
     if (this.cardRuns.hasStarting() || this.mergeDrafts.isRunning()) return true;
-    if (this.structureReviewTask || this.outlineAi.task) return true;
+    if (this.reviewControl.structureReviewTask || this.outlineAi.task) return true;
     const runs = this.plugin.topicRuns,
       batches = this.plugin.expansionCoordinator;
     return (this.map?.nodes ?? []).some(
@@ -4554,25 +4548,25 @@ export class VisualAgentMapView extends ItemView {
   /** A rename or move keeps the open map's background work: the view-owned tasks follow the new path. */
   private followTaskPaths(next: string): void {
     this.outlineAi.followPath(next);
-    if (this.structureReviewTask) this.structureReviewTask.mapPath = next;
+    if (this.reviewControl.structureReviewTask) this.reviewControl.structureReviewTask.mapPath = next;
   }
   /** Background AI work that belongs to the open map, not accepted plugin-owned topic runs. */
   private dropMapBackground(): void {
     this.backgroundEpoch++;
     this.clearChatHighlight();
-    const review = this.structureReviewTask;
-    const reviewWindow = this.structureReviewWindow;
-    const proposalsWindow = this.treeProposalsWindow;
-    this.structureReviewTask = null;
-    this.structureReviewWindow = null;
-    this.treeProposalsWindow = null;
+    const review = this.reviewControl.structureReviewTask;
+    const reviewWindow = this.reviewControl.structureReviewWindow;
+    const proposalsWindow = this.reviewControl.treeProposalsWindow;
+    this.reviewControl.structureReviewTask = null;
+    this.reviewControl.structureReviewWindow = null;
+    this.reviewControl.treeProposalsWindow = null;
     const starting = this.cardRuns.takeStarting();
     this.outlineAi.drop();
     for (const controller of starting) controller.abort();
     review?.controller.abort();
     reviewWindow?.close();
     proposalsWindow?.close();
-    this.highlightStructure([]);
+    this.reviewControl.highlightStructure([]);
   }
   async openMap(path: string): Promise<void> {
     await this.plugin.mutate(() => this.openMapInMutation(path));
@@ -4946,7 +4940,7 @@ export class VisualAgentMapView extends ItemView {
     };
   }
   private renderBackgroundBars(parent: HTMLElement): void {
-    const review = this.structureReviewTask;
+    const review = this.reviewControl.structureReviewTask;
     if (review && review.mapPath === this.path) {
       const running = review.state === "running";
       const count = review.result?.suggestions.length ?? 0;
@@ -4958,29 +4952,29 @@ export class VisualAgentMapView extends ItemView {
             ? t("ui.structure_review_ready_0", count)
             : (review.message ?? ""),
         running,
-        ...(running ? { onStop: () => this.stopStructureReview(review) } : {}),
+        ...(running ? { onStop: () => this.reviewControl.stopStructureReview(review) } : {}),
         ...(review.state === "done" && review.result
           ? {
               review: {
                 label: t("ui.structure_review_view_0", count),
-                open: () => this.reopenStructureReview(review)
+                open: () => this.reviewControl.reopenStructureReview(review)
               }
             }
           : {}),
         onDismiss: () => {
-          if (this.closed || this.structureReviewTask !== review || review.mapPath !== this.path) return;
-          this.structureReviewTask = null;
+          if (this.closed || this.reviewControl.structureReviewTask !== review || review.mapPath !== this.path) return;
+          this.reviewControl.structureReviewTask = null;
           this.render();
         }
       });
     }
-    const proposals = this.treeProposalsOfMap().length;
+    const proposals = this.reviewControl.treeProposalsOfMap().length;
     if (proposals)
       renderBackgroundStatus(parent, {
         title: t("ui.tree_proposals_bar_0", proposals),
         value: "",
         running: false,
-        review: { label: t("ui.tree_proposals_view"), open: () => this.openTreeProposals() }
+        review: { label: t("ui.tree_proposals_view"), open: () => this.reviewControl.openTreeProposals() }
       });
     this.outlineAi.renderBar(parent);
     // Derived from the notes, so it returns after a reload; not while Research All holds the map or in a presentation.
@@ -5158,7 +5152,13 @@ export class VisualAgentMapView extends ItemView {
   }
   /** The joint review: one rename row per card with a pending suggestion, in the structure-review window. */
   openTitleSuggestions(): void {
-    if (this.closed || !this.map || this.outlineImportTarget().map !== "editable" || this.structureReviewWindow) return;
+    if (
+      this.closed ||
+      !this.map ||
+      this.outlineImportTarget().map !== "editable" ||
+      this.reviewControl.structureReviewWindow
+    )
+      return;
     const rows = this.titleSuggestionCards();
     if (!rows.length) return;
     const session = this.captureBackgroundSession();
@@ -5172,7 +5172,7 @@ export class VisualAgentMapView extends ItemView {
         basis: { targetTitle: note.title, targetParentId: node.parentId }
       }))
     };
-    const current = (): boolean => session() && this.structureReviewWindow === modal;
+    const current = (): boolean => session() && this.reviewControl.structureReviewWindow === modal;
     const modal: StructureReviewModal = new StructureReviewModal(this.app, {
       scope: "map",
       mode: "rename",
@@ -5187,7 +5187,7 @@ export class VisualAgentMapView extends ItemView {
       },
       keep: suggestion => this.resolveTitleSuggestion(suggestion, null),
       highlight: ids => {
-        if (current()) this.highlightStructure(ids);
+        if (current()) this.reviewControl.highlightStructure(ids);
       }
     });
     const close = (): void => {
@@ -5197,14 +5197,14 @@ export class VisualAgentMapView extends ItemView {
       try {
         close();
       } finally {
-        if (this.structureReviewWindow === modal) this.structureReviewWindow = null;
+        if (this.reviewControl.structureReviewWindow === modal) this.reviewControl.structureReviewWindow = null;
       }
     };
-    this.structureReviewWindow = modal;
+    this.reviewControl.structureReviewWindow = modal;
     try {
       modal.open();
     } catch (error) {
-      if (this.structureReviewWindow === modal) this.structureReviewWindow = null;
+      if (this.reviewControl.structureReviewWindow === modal) this.reviewControl.structureReviewWindow = null;
       throw error;
     }
   }
@@ -5214,290 +5214,6 @@ export class VisualAgentMapView extends ItemView {
     if (!node) return undefined;
     const note = this.notes.get(id);
     return { title: note?.title ?? node.path, summary: note?.summary ?? "", status: note?.status ?? "idea" };
-  }
-  /** AI structure review of the whole map (`scopeId` null) or one branch; each suggestion is applied on its own. */
-  openStructureReview(scopeId: string | null): void {
-    if (this.closed || !this.map || this.outlineImportTarget().map !== "editable" || this.structureReviewWindow) return;
-    const session = this.captureBackgroundSession();
-    const existing = this.structureReviewTask;
-    if (existing && existing.mapPath === this.path) {
-      // One background review at a time; a finished one for this scope reopens instead of starting again.
-      if (existing.state === "running") {
-        new Notice(t("ui.ai_running_ai"));
-        return;
-      }
-      if (existing.state === "done" && existing.scopeId === scopeId) {
-        this.reopenStructureReview(existing);
-        return;
-      }
-    }
-    const mapPath = this.path;
-    const tree = (): ReturnType<typeof buildStructureReviewNodes> =>
-      session() && this.map ? buildStructureReviewNodes(this.map.nodes, id => this.describeForReview(id), scopeId) : [];
-    const nodes = tree();
-    // The cards as the review sent them; the apply compares the notes on disk with this.
-    const reviewed = (id: string): string | undefined => {
-      const card = nodes.find(item => item.id === id);
-      return card ? structureContentVersion(card) : undefined;
-    };
-    const rootQuestion = scopeId ? (this.describeForReview(scopeId)?.title ?? "") : this.map.title;
-    const staleReason = (suggestion: StructureSuggestion): string | null => {
-      if (!session()) return t("ui.structure_review_stale_missing");
-      const why = structureStaleKind(suggestion, tree());
-      return why && t(`ui.structure_review_stale_${why}`);
-    };
-    const showWindow = (
-      extra: Partial<ConstructorParameters<typeof StructureReviewModal>[1]> & {
-        review: ConstructorParameters<typeof StructureReviewModal>[1]["review"];
-      }
-    ): void => {
-      if (!session() || this.structureReviewWindow) return;
-      const windowCurrent = (): boolean => session() && this.structureReviewWindow === modal;
-      const windowStale = (suggestion: StructureSuggestion): string | null =>
-        windowCurrent() ? staleReason(suggestion) : t("ui.structure_review_stale_missing");
-      const modal: StructureReviewModal = new StructureReviewModal(this.app, {
-        scope: scopeId ? "branch" : "map",
-        titleOf: id => (windowCurrent() ? (this.describeForReview(id)?.title ?? "") : ""),
-        staleReason: windowStale,
-        apply: (suggestion, title) => this.applyStructureSuggestion(suggestion, title, windowStale, reviewed),
-        highlight: ids => {
-          if (windowCurrent()) this.highlightStructure(ids);
-        },
-        ...extra
-      });
-      const close = (): void => {
-        StructureReviewModal.prototype.onClose.call(modal);
-      };
-      modal.onClose = (): void => {
-        try {
-          close();
-        } finally {
-          if (this.structureReviewWindow === modal) this.structureReviewWindow = null;
-        }
-      };
-      this.structureReviewWindow = modal;
-      try {
-        modal.open();
-      } catch (error) {
-        if (this.structureReviewWindow === modal) this.structureReviewWindow = null;
-        throw error;
-      }
-    };
-    const reopen = (
-      result: StructureReviewResult,
-      task: NonNullable<VisualAgentMapView["structureReviewTask"]>
-    ): void =>
-      showWindow({
-        review: async () => result,
-        initial: result,
-        consumed: () => {
-          if (!session() || this.structureReviewTask !== task) return;
-          this.structureReviewTask = null;
-          this.render();
-        }
-      });
-    showWindow({
-      review: async (signal, started) => {
-        if (!session() || signal.aborted) throw new Error(t("ui.structure_review_not_started"));
-        const settings = this.plugin.settings;
-        const { model, reasoning } = this.plugin.treeModelChoice();
-        const controller = new AbortController();
-        // Closing the window before AI starts (usage notice still open) cancels; after that only Stop does.
-        const forward = (): void => controller.abort();
-        signal.addEventListener("abort", forward, { once: true });
-        const run: { began: boolean } = { began: false };
-        try {
-          await this.plugin.confirmAiUsage(model, async () => {
-            if (!session() || signal.aborted || controller.signal.aborted) return;
-            if (this.structureReviewTask?.state === "running") return;
-            run.began = true;
-            signal.removeEventListener("abort", forward);
-            const own: NonNullable<VisualAgentMapView["structureReviewTask"]> = {
-              mapPath,
-              scopeId,
-              controller,
-              state: "running",
-              reopen: result => reopen(result, own)
-            };
-            this.structureReviewTask = own;
-            try {
-              this.render();
-              started();
-              if (!session() || controller.signal.aborted || this.structureReviewTask !== own) return;
-              const review = await this.plugin.structureReview.review(
-                {
-                  rootQuestion,
-                  nodes,
-                  ...this.usageMapField(),
-                  language: settings.language,
-                  contentLanguage: outputLanguageForMap(this.map, settings.language, rootQuestion),
-                  model,
-                  reasoning
-                },
-                controller.signal
-              );
-              // Stopped, replaced or the view closed meanwhile: the late result is dropped.
-              if (!session() || controller.signal.aborted || this.structureReviewTask !== own) return;
-              // AI lock: suggestions that touch a locked topic are dropped, and the count is reported.
-              const { kept, skipped: lockedCount } = this.dropAiLockedSuggestions(review);
-              if (lockedCount) new Notice(t("ui.ai_locked_suggestions_skipped_0", lockedCount));
-              own.state = "done";
-              own.result = kept;
-              backgroundResultNotice(t("ui.structure_review_ready_0", kept.suggestions.length), {
-                label: t("ui.structure_review_view_0", kept.suggestions.length),
-                open: () => this.reopenStructureReview(own)
-              });
-            } catch (error) {
-              if (!session() || controller.signal.aborted || this.structureReviewTask !== own) return;
-              own.state = "failed";
-              own.message = plainFailure(t("error.plain_review_context"), error);
-              new Notice(own.message);
-            }
-            if (session() && this.structureReviewTask === own) this.render();
-          });
-        } finally {
-          signal.removeEventListener("abort", forward);
-        }
-        if (!run.began) throw new Error(t("ui.structure_review_not_started"));
-        // The window already hid itself; the result lives on the status bar.
-        return { suggestions: [], rejected: [] };
-      }
-    });
-  }
-  /** Opens the window on a finished review's suggestions (no Start); closing it drops the waiting result. */
-  private reopenStructureReview(task: NonNullable<VisualAgentMapView["structureReviewTask"]>): void {
-    if (
-      this.structureReviewTask !== task ||
-      task.mapPath !== this.path ||
-      task.state !== "done" ||
-      !task.result ||
-      this.closed
-    )
-      return;
-    task.reopen(task.result);
-  }
-  /** Stop on the status bar: the run is aborted and forgotten, so its late result changes nothing. */
-  private stopStructureReview(task: NonNullable<VisualAgentMapView["structureReviewTask"]>): void {
-    if (this.closed || this.structureReviewTask !== task || task.mapPath !== this.path || task.state !== "running")
-      return;
-    this.structureReviewTask = null;
-    task.controller.abort();
-    this.render();
-  }
-  /** Marks the suggested cards in place; an empty list clears every mark. */
-  highlightStructure(ids: string[]): void {
-    const next = new Set(ids);
-    for (const id of new Set([...this.structureHighlight, ...next]))
-      this.cardEls.get(id)?.toggleClass("vam-structure-suggested", next.has(id));
-    this.structureHighlight = next;
-  }
-  /**
-   * Applies one structure suggestion as one undo step, after checking again that it still fits the map. Remove and
-   * merge go through the delete confirmation; resolves false when it is cancelled.
-   */
-  private applyStructureSuggestion(
-    suggestion: StructureSuggestion,
-    title: string,
-    staleReason: (suggestion: StructureSuggestion) => string | null,
-    /** The content version of a card as the review sent it; absent: no content check (the structure checks still run). */
-    reviewed?: (id: string) => string | undefined,
-    /** A new card opens its name field (the structure review window); false: it is only added. */
-    focus = true
-  ): Promise<boolean> {
-    const guard = (): void => {
-      const reason = staleReason(suggestion);
-      if (reason) throw new Error(reason);
-      const touched = [suggestion.targetId, suggestion.newParentId, suggestion.mergeIntoId];
-      if (touched.some(id => !!id && this.isMerging(id))) {
-        new Notice(t("ui.merge_locked"));
-        throw new Error(t("ui.merge_locked"));
-      }
-      if (this.structureLockReason(suggestion)) throw new Error(t("ui.ai_locked_notice"));
-    };
-    const nodeOf = (id: string): MapNode => {
-      const node = this.map?.nodes.find(item => item.id === id);
-      if (!node) throw new Error(t("ui.structure_review_stale_missing"));
-      return node;
-    };
-    try {
-      guard();
-    } catch (error) {
-      return Promise.reject(error instanceof Error ? error : new Error(String(error)));
-    }
-    const write = (work: () => Promise<void>): Promise<void> =>
-      this.plugin.mutate(async () => {
-        guard();
-        // AI lock, at write time: the notes are read again, so a lock set after the review still counts.
-        const fresh = await this.freshNotes();
-        guard();
-        if (this.structureLockReason(suggestion, fresh)) throw new Error(t("ui.ai_locked_notice"));
-        // The shared AI write gate, content version: a card the suggestion names that changed on disk since the review
-        // (edited outside the window, the view not caught up yet) abandons the suggestion; nothing is written.
-        for (const id of [suggestion.targetId, suggestion.newParentId, suggestion.mergeIntoId]) {
-          const read = id ? reviewed?.(id) : undefined;
-          const note = id ? fresh.get(id) : undefined;
-          if (read === undefined || !note) continue;
-          // The thrown message is the one notice (mutate() shows it); a Notice here as well showed it twice.
-          if (aiWriteGate({ owned: true, version: { read, now: structureContentVersion(note) } }).length)
-            throw new Error(t("ui.structure_review_stale_content"));
-        }
-        await work();
-      });
-    if (suggestion.kind === "strengthen")
-      return write(() => this.addNode(nodeOf(suggestion.targetId), title, true, focus)).then(() => true);
-    if (suggestion.kind === "move")
-      return write(() => this.moveTopic(nodeOf(suggestion.targetId), nodeOf(suggestion.newParentId ?? ""))).then(
-        () => true
-      );
-    return new Promise<boolean>((resolve, reject) => {
-      const run = (work: () => Promise<void>): void => {
-        write(work).then(() => resolve(true), reject);
-      };
-      const node = nodeOf(suggestion.targetId);
-      if (suggestion.kind === "reduce") {
-        this.confirmRemoveNode(node, { run, dismissed: () => resolve(false) });
-        return;
-      }
-      const into = nodeOf(suggestion.mergeIntoId ?? "");
-      const name = (item: MapNode): string => this.describeForReview(item.id)?.title ?? item.path;
-      new ChoiceModal(
-        this.app,
-        t("ui.structure_review_merge_title", name(node), name(into)),
-        t("ui.structure_review_merge_desc", name(node), name(into)),
-        [
-          {
-            label: t("ui.structure_review_merge_confirm", name(node)),
-            warning: true,
-            action: () => run(() => this.removeInQueue(node, false, into.id))
-          }
-        ],
-        () => resolve(false)
-      ).open();
-    });
-  }
-  /**
-   * Keeps the valid proposals of a card research (refs of the tree it saw, cards as they were then) for the proposal list.
-   * Nothing here changes the map; a locked card or a merge the merge window would refuse for its structure is not kept.
-   */
-  private keepTreeProposals(
-    drafts: TreeProposalDraft[],
-    refs: Record<string, string>,
-    shown: PlanNode[],
-    mapId: string | undefined
-  ): void {
-    // Locks and merge checks read this pane's map; if the pane now shows another map (or none), the research's map is not
-    // at hand, so nothing is stored (never under another map). Staleness and locks are checked again at adoption.
-    if (!this.map || this.map.id !== mapId) return;
-    const byId = new Map(shown.map(item => [item.id, item]));
-    const tree = buildStructureReviewNodes(shown, id => ({
-      title: byId.get(id)?.title ?? "",
-      summary: "",
-      status: ""
-    }));
-    const kept = resolveTreeProposals(drafts, refs, tree, proposal => this.treeProposalBlocked(proposal));
-    if (!kept.length) return;
-    const store = this.plugin.pendingTreeProposals;
-    store.set(this.map.id, addTreeProposals(store.get(this.map.id) ?? [], kept));
   }
   private treeProposalBlocked(proposal: TreeProposal): boolean {
     const { targetId } = proposal;
@@ -5518,168 +5234,6 @@ export class VisualAgentMapView extends ItemView {
         return !!this.aiLockReason("addChild", [targetId]);
     }
   }
-  /** This map's undecided tree proposals; the store is keyed by map id, so another map's never show here. */
-  private treeProposalsOfMap(): TreeProposal[] {
-    return this.map ? (this.plugin.pendingTreeProposals?.get(this.map.id) ?? []) : [];
-  }
-  private dropTreeProposals(gone: readonly TreeProposal[]): void {
-    const store = this.plugin.pendingTreeProposals;
-    if (!this.map || !gone.length || !store) return;
-    const rest = this.treeProposalsOfMap().filter(proposal => !gone.includes(proposal));
-    if (rest.length) store.set(this.map.id, rest);
-    else store.delete(this.map.id);
-  }
-  /** Why a proposal no longer fits the cards (card gone, renamed, under another parent, a loop), or null. */
-  private treeProposalStale(proposal: TreeProposal): string | null {
-    if (!this.map) return t("ui.tree_proposal_stale_missing");
-    const why = structureStaleKind(
-      proposal as StructureSuggestion,
-      buildStructureReviewNodes(this.map.nodes, id => this.describeForReview(id), null)
-    );
-    return why && t(`ui.tree_proposal_stale_${why}`);
-  }
-  /** Why a proposal may not be applied now (book structure lock, a running card, AI lock), or null; asked again at the write. */
-  private treeProposalLock(proposal: TreeProposal, fresh?: ReadonlyMap<string, Note>): string | null {
-    if (this.bookLock().structure) return t("ui.tree_proposal_book_locked");
-    const ids = [proposal.targetId, proposal.newParentId, proposal.mergeIntoId].filter((id): id is string => !!id);
-    if (ids.some(id => this.map?.nodes.some(node => node.id === id && this.cardRuns.holds(node, "merge"))))
-      return t("ui.tree_proposal_busy");
-    // A split adds children under its card, which is what the structure review's add checks.
-    const locked = this.structureLockReason(
-      { ...proposal, kind: proposal.kind === "split" ? "strengthen" : proposal.kind },
-      fresh
-    );
-    return locked ? t("ui.ai_locked_notice") : null;
-  }
-  /** Taken before a many-card research: the returned function tells once how many proposals it added (none: says nothing). */
-  private treeProposalsReporter(): () => void {
-    const session = this.captureBackgroundSession();
-    const before = new Set(this.treeProposalsOfMap());
-    return () => {
-      if (!session()) return;
-      const added = this.treeProposalsOfMap().filter(proposal => !before.has(proposal)).length;
-      if (added)
-        backgroundResultNotice(t("ui.tree_proposals_found_0", added), {
-          label: t("ui.tree_proposals_view"),
-          open: () => this.openTreeProposals()
-        });
-    };
-  }
-  /** Opens the list of tree proposals (a second call while it is open does nothing). */
-  openTreeProposals(): void {
-    if (this.closed || !this.map || this.treeProposalsWindow || !this.treeProposalsOfMap().length) return;
-    const session = this.captureBackgroundSession();
-    const title = (id: string | undefined): string => (id ? (this.describeForReview(id)?.title ?? "") : "");
-    const reason = (proposal: TreeProposal, extra: string): string =>
-      [proposal.reason, extra].filter(Boolean).join(" ");
-    const stale = (proposal: TreeProposal): string | null => {
-      if (!session()) return t("ui.tree_proposal_stale_missing");
-      return this.treeProposalStale(proposal);
-    };
-    const modal: TreeProposalsModal = new TreeProposalsModal(this.app, {
-      proposals: () => (session() ? this.treeProposalsOfMap() : []),
-      describe: proposal => {
-        switch (proposal.kind) {
-          case "merge":
-            return {
-              title: t("ui.tree_proposal_merge_0_1", title(proposal.targetId), title(proposal.mergeIntoId)),
-              note: reason(proposal, t("ui.tree_proposal_merge_note"))
-            };
-          case "split":
-            return {
-              title: t("ui.tree_proposal_split_0", title(proposal.targetId)),
-              note: reason(
-                proposal,
-                t("ui.tree_proposal_split_note_0", (proposal.titles ?? []).join(t("ui.list_separator")))
-              )
-            };
-          case "move":
-            return {
-              title: t("ui.tree_proposal_move_0_1", title(proposal.targetId), title(proposal.newParentId)),
-              note: reason(proposal, "")
-            };
-          default:
-            return {
-              title: t("ui.tree_proposal_add_0_1", title(proposal.targetId), proposal.title ?? ""),
-              note: reason(proposal, "")
-            };
-        }
-      },
-      staleReason: stale,
-      apply: proposal => this.applyTreeProposal(proposal, session),
-      dismiss: proposal => {
-        if (!session() || !this.treeProposalsOfMap().includes(proposal)) return;
-        this.dropTreeProposals([proposal]);
-        this.render();
-      },
-      closed: gone => {
-        if (this.treeProposalsWindow === modal) this.treeProposalsWindow = null;
-        if (!session()) return;
-        this.dropTreeProposals(gone);
-        this.render();
-      }
-    });
-    this.treeProposalsWindow = modal;
-    modal.open();
-  }
-  /**
-   * Applies one tree proposal after checking staleness and the locks again, as one undo step; false when the user cancelled
-   * the merge window. The proposal is dropped only once it has been written. Rejects with the reason; nothing is changed then.
-   */
-  private async applyTreeProposal(proposal: TreeProposal, session: () => boolean): Promise<boolean> {
-    if (!session() || !this.map || !this.treeProposalsOfMap().includes(proposal) || applyingTreeProposals.has(proposal))
-      throw new Error(t("ui.tree_proposal_gone"));
-    const mapId = this.map.id;
-    const blocked = (item: TreeProposal, fresh?: ReadonlyMap<string, Note>): string | null => {
-      if (!session() || this.map?.id !== mapId) return t("ui.tree_proposal_gone");
-      const stale = this.treeProposalStale(item);
-      return stale ? t("ui.tree_proposal_stale_0", stale) : this.treeProposalLock(item, fresh);
-    };
-    const first = blocked(proposal);
-    if (first) throw new Error(first);
-    applyingTreeProposals.add(proposal);
-    try {
-      if (proposal.kind === "merge") {
-        const merged = await new Promise<boolean>(resolve =>
-          this.openMerge(new Set([proposal.targetId, proposal.mergeIntoId ?? ""]), resolve)
-        );
-        if (!merged) return false;
-      } else if (proposal.kind === "split") {
-        await this.importOutline({
-          nodes: (proposal.titles ?? []).map((name, index) => ({
-            index,
-            title: name,
-            level: 1,
-            parent: null,
-            line: index + 1
-          })),
-          placement: { kind: "under", parentId: proposal.targetId },
-          source: null,
-          aiGenerated: true,
-          shallowResearch: false,
-          guard: () => {
-            const reason = blocked(proposal);
-            if (reason) throw new Error(reason);
-          }
-        });
-      } else {
-        await this.applyStructureSuggestion(
-          proposal as StructureSuggestion,
-          proposal.title ?? "",
-          item => blocked(item as TreeProposal),
-          undefined,
-          false
-        );
-      }
-    } finally {
-      applyingTreeProposals.delete(proposal);
-    }
-    if (session()) {
-      this.dropTreeProposals([proposal]);
-      this.render();
-    }
-    return true;
-  }
   /** Why a structure suggestion may not be applied (AI lock), or null: what it adds, moves or removes, and where. */
   private structureLockReason(suggestion: StructureSuggestion, fresh?: ReadonlyMap<string, Note>): AiLockReason | null {
     switch (suggestion.kind) {
@@ -5695,11 +5249,6 @@ export class VisualAgentMapView extends ItemView {
           (suggestion.mergeIntoId ? this.aiLockReason("addChild", [suggestion.mergeIntoId], fresh) : null)
         );
     }
-  }
-  /** The review without the suggestions that touch a locked topic, and how many were dropped. */
-  private dropAiLockedSuggestions(result: StructureReviewResult): { kept: StructureReviewResult; skipped: number } {
-    const suggestions = result.suggestions.filter(suggestion => !this.structureLockReason(suggestion));
-    return { kept: { ...result, suggestions }, skipped: result.suggestions.length - suggestions.length };
   }
   /** Moves one topic and its branch under a new parent, in one undo step. */
   private async moveTopic(node: MapNode, parent: MapNode): Promise<void> {
@@ -15193,7 +14742,7 @@ export class VisualAgentMapView extends ItemView {
       card.setAttr("aria-busy", "true");
     }
     this.paintCut(card, node.id, cut.has(node.id));
-    if (this.structureHighlight.has(node.id)) card.addClass("vam-structure-suggested");
+    if (this.reviewControl.structureHighlight.has(node.id)) card.addClass("vam-structure-suggested");
     card.setAttr("role", "treeitem");
     card.setAttr("aria-level", String(index.depth(node)));
     card.setAttr(
@@ -22083,7 +21632,7 @@ export class VisualAgentMapView extends ItemView {
     );
     // One usage notice per model for the leaves; with no leaf to research, the parents' model asks once.
     const run = async (): Promise<void> => {
-      const reportProposals = this.treeProposalsReporter();
+      const reportProposals = this.reviewControl.treeProposalsReporter();
       // The leaf batches' web tally, added up: research all posts the one notice, so the web lines belong in it.
       const web: ResearchWebTally = { searches: 0 };
       const addWeb = (settled: ResearchWebTally): void => {
@@ -22539,7 +22088,7 @@ export class VisualAgentMapView extends ItemView {
               await confirmEach(index + 1, run);
             });
       await confirmEach(0, async () => {
-        const reportProposals = this.treeProposalsReporter();
+        const reportProposals = this.reviewControl.treeProposalsReporter();
         if (this.plugin.expansionCoordinator.isRunning(key)) {
           new Notice(t("ui.multi_research_already_running"));
           return;
@@ -30889,7 +30438,7 @@ export class VisualAgentMapView extends ItemView {
       ancestors: language => this.ancestorContext(node, language),
       ancestorPath: () => this.ancestorPathContext(node),
       mapTree: instruction => buildCardTree((shown = this.subtreePlanNodes()), node.id, instruction),
-      onTreeProposals: (drafts, refs) => this.keepTreeProposals(drafts, refs, shown, startMapId),
+      onTreeProposals: (drafts, refs) => this.reviewControl.keepTreeProposals(drafts, refs, shown, startMapId),
       userTexts: () => this.userTextContext(node.id),
       anchorContext: language => this.anchorContextText(node.id, language),
       onStarted: async () => {

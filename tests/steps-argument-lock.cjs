@@ -252,11 +252,11 @@ test('entry structure suggestion: suggestions touching managed topics are droppe
   const result = { suggestions: [
     { kind: 'strengthen', targetId: a.id, basis }, { kind: 'move', targetId: f.id, newParentId: a.id, basis }, { kind: 'reduce', targetId: f.id, basis }
   ], rejected: [] };
-  const { kept, skipped } = h.view.dropAiLockedSuggestions(result);
+  const { kept, skipped } = h.view.reviewControl.dropAiLockedSuggestions(result);
   assert.equal(skipped, 2);
   assert.deepEqual(kept.suggestions.map(s => s.kind), ['reduce']);
   const count = h.view.map.nodes.length;
-  await assert.rejects(h.view.applyStructureSuggestion({ kind: 'strengthen', targetId: a.id, basis }, 'New', () => null), LOCKED_NOTICE);
+  await assert.rejects(h.view.reviewControl.applyStructureSuggestion({ kind: 'strengthen', targetId: a.id, basis }, 'New', () => null), LOCKED_NOTICE);
   assert.equal(h.view.map.nodes.length, count);
 });
 

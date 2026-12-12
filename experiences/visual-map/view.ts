@@ -102,6 +102,7 @@ import { StructureReviewControl } from "./structure-review-control";
 import { MERGE_DONE_NOTICE_MS, MergeFlow } from "./merge-flow";
 import { CardTaskContext } from "./card-task-context";
 import { TreeAlignment } from "./tree-alignment";
+import { PlanBlocks } from "./plan-blocks";
 import { ChatWindow } from "./chat-window";
 import { ChatControl } from "./chat-controller";
 import { ChatReplyLoop } from "./chat-reply-loop";
@@ -618,13 +619,8 @@ import {
   groupByRoot,
   planBatchTrees,
   plannedCardCount,
-  settingTaken,
-  type PlanSetting,
-  type PlanBlockPorts,
   type ResearchPlanSession
 } from "../../core/research-plan";
-import { noteLink } from "../../core/repository-note-references";
-import { linkAlias } from "../../core/repository-names";
 import { StructureReviewModal } from "./structure-review-modal";
 import { type StructureReviewResult, type StructureSuggestion } from "../../core/structure-review-service";
 import { ancestorTrail, createCardSearchField, type CardSearchSource } from "../../ui/card-search-field";
@@ -16104,7 +16100,7 @@ export class VisualAgentMapView extends ItemView {
     );
     const referenceGroups = await this.readMapSourceGroups(signal);
     // A card researched alone follows the plan stored in its notes; two plan blocks stop it before any AI call.
-    const twoBlocks = await this.twoBlocksStop([node.id], signal);
+    const twoBlocks = await this.planBlocks.twoBlocksStop([node.id], signal);
     if (twoBlocks)
       return {
         failure: t("ui.research_plan_two_blocks_0", this.cardContext.describeForReview(twoBlocks)?.title ?? twoBlocks),
@@ -19347,115 +19343,6 @@ export class VisualAgentMapView extends ItemView {
     state.panel.el.addClass("vam-tree-proof-overlay");
     state.panel.el.focus();
   }
-  /**
-   * Where the research plan of the cards is kept: the plan block of each note. Links are `path|title` (the form Obsidian keeps right
-   * when a note is renamed); a card whose note cannot take a write now (locked, an AI card, busy with AI, the run or the view gone)
-   * reads as it is and is not written, which the caller reports from the session.
-   */
-  private planBlockPorts(signal: AbortSignal): PlanBlockPorts {
-    const byId = new Map((this.map?.nodes ?? []).map(node => [node.id, node]));
-    const stem = (path: string): string => path.replace(/\.md$/i, "");
-    const baseOf = (path: string): string => stem(path).split("/").pop() ?? path;
-    const titleOf = (id: string): string =>
-      this.cardContext.describeForReview(id)?.title ?? baseOf(byId.get(id)?.path ?? id);
-    return {
-      names: {
-        link: id => {
-          const path = byId.get(id)?.path ?? id;
-          return `${noteLink(path)}|${linkAlias(titleOf(id), baseOf(path))}`;
-        },
-        resolve: text => {
-          const target = stem((/^(.*?)(?<!\\)\|/.exec(text)?.[1] ?? text).replace(/\\\|/g, "|").trim());
-          const nodes = [...byId.values()];
-          const exact = nodes.find(node => stem(node.path) === target);
-          const folded = nodes.filter(node => stem(node.path).toLowerCase() === target.toLowerCase());
-          const named = nodes.filter(
-            node => !target.includes("/") && baseOf(node.path).toLowerCase() === target.toLowerCase()
-          );
-          return (exact ?? (folded.length === 1 ? folded[0] : named.length === 1 ? named[0] : undefined))?.id;
-        }
-      },
-      read: async id => {
-        const node = byId.get(id);
-        if (!node) return { kind: "none" };
-        return this.plugin.repo.readPlanBlock(node.path).catch(() => ({ kind: "none" as const }));
-      },
-      write: async (id, edit) => {
-        const node = byId.get(id);
-        if (!node || this.closed || signal.aborted || this.runAvailability.aiLockReason("write", [id])) return false;
-        if (
-          this.plugin.topicRuns.isBusy(node.path) ||
-          this.plugin.quickExpandPending.has(node.path) ||
-          this.plugin.topicRuns.hasTask(node.path)
-        )
-          return false;
-        try {
-          const outcome = await this.plugin.repo.updatePlanBlock(node.path, edit, {
-            authorize: () => !signal.aborted && !this.closed
-          });
-          return outcome === "written";
-        } catch {
-          return false;
-        }
-      }
-    };
-  }
-  /** One notice for the cards whose plan could not be saved this run (the run went on with the plan). */
-  private noticePlanUnsaved(session: ResearchPlanSession): void {
-    this.noticePlanSettings(session.settings);
-    if (!session.unsaved.length) return;
-    const titles = [...new Set(session.unsaved)].map(id => this.cardContext.describeForReview(id)?.title ?? id);
-    new Notice(t("ui.research_plan_not_saved_0", titles.join(", ")));
-  }
-  /** Every added, replaced or refused setting, one line each, as plain text (the values are AI text). */
-  private noticePlanSettings(settings: readonly PlanSetting[]): void {
-    if (!settings.length) return;
-    const lines = settings.map(item => {
-      const line = item.missing
-        ? t("ui.research_plan_setting_missing", item.name, item.wanted)
-        : item.added
-          ? t("ui.research_plan_setting_added", item.name, item.used)
-          : settingTaken(item)
-            ? t("ui.research_plan_setting_changed", item.name, item.wanted, item.was)
-            : t("ui.research_plan_setting_kept", item.name, item.used, item.wanted);
-      return item.tree === undefined ? line : t("ui.research_plan_setting_tree", item.tree, line);
-    });
-    new Notice(lines.join("\n"), 15000);
-  }
-  /** Tells why a research plan could not be made (a stop says nothing, except for settings already written to a note). */
-  private noticePlanFailure(error: unknown, signal: AbortSignal): void {
-    const code = (error as { code?: unknown } | null)?.code;
-    const written = (error as { settings?: readonly PlanSetting[] } | null)?.settings;
-    if (code === "stopped" || signal.aborted) return void (written && this.noticePlanSettings(written));
-    if (code === "ambiguous") {
-      const id = (error as { detail?: string }).detail ?? "";
-      return void new Notice(t("ui.research_plan_two_blocks_0", this.cardContext.describeForReview(id)?.title ?? id));
-    }
-    new Notice(
-      code === "over_budget" ? t("ui.research_plan_too_large") : t("ui.research_plan_failed_0", errorMessage(error))
-    );
-  }
-  /**
-   * The shared preflight of every entry: two plan blocks in any card of the run, or in its tree's root, stop it before any planning
-   * or AI call, with the notice naming the card. The id of the note holding them when the run must not start.
-   */
-  private async twoBlocksStop(ids: readonly string[], signal: AbortSignal): Promise<string | undefined> {
-    const found = await this.firstTwoBlocks(ids, signal);
-    if (found) this.noticePlanFailure({ code: "ambiguous", detail: found }, signal);
-    return found;
-  }
-  /** The first note (a card or its tree's root) that holds two plan blocks, if any. */
-  private async firstTwoBlocks(ids: readonly string[], signal: AbortSignal): Promise<string | undefined> {
-    const ports = this.planBlockPorts(signal);
-    const tree = this.subtreePlanNodes();
-    for (const id of ids) {
-      const rootId = [...groupByRoot(tree, [id]).keys()][0] ?? id;
-      for (const check of new Set([id, rootId])) {
-        if ((await ports.read(check)).kind === "ambiguous") return check;
-      }
-    }
-    return undefined;
-  }
   /** A research plan still being made stops with the view: no card starts after it. */
   private stopPlanning(): void {
     for (const planning of this.planningBatches) this.plugin.expansionCoordinator?.stop(planning);
@@ -19573,7 +19460,7 @@ export class VisualAgentMapView extends ItemView {
         ): Promise<ResearchAllPlanOutcome> => {
           const ids = [...cards.research, ...cards.integrate];
           rewrite = ids.length >= 2;
-          return (await this.twoBlocksStop(ids, planSignal))
+          return (await this.planBlocks.twoBlocksStop(ids, planSignal))
             ? { kind: "failed", cards: ids.length }
             : { kind: "planned" };
         };
@@ -19605,13 +19492,13 @@ export class VisualAgentMapView extends ItemView {
                     requirements: "",
                     userWords: [],
                     base: this.planRequestBase(this.runAvailability.currentModelId(), this.batchLanguageSource()),
-                    blocks: this.planBlockPorts(planSignal)
+                    blocks: this.planBlocks.planBlockPorts(planSignal)
                   },
                   planSignal
                 );
-                this.noticePlanUnsaved(session);
+                this.planBlocks.noticePlanUnsaved(session);
               } catch (error) {
-                this.noticePlanFailure(error, planSignal);
+                this.planBlocks.noticePlanFailure(error, planSignal);
                 const code = (error as { code?: unknown } | null)?.code;
                 outcome =
                   code === "stopped" || planSignal.aborted
@@ -20060,7 +19947,7 @@ export class VisualAgentMapView extends ItemView {
             .map(group => group[0]);
         // Two plan blocks in any card of the batch or in its roots stop it before any planning or AI call (research all checked already).
         const stopOnTwoBlocks = async (planSignal: AbortSignal): Promise<void> => {
-          if (await this.twoBlocksStop(batchIds, planSignal))
+          if (await this.planBlocks.twoBlocksStop(batchIds, planSignal))
             throw Object.assign(new Error("ambiguous"), { code: "ambiguous" });
         };
         // Research all planned before this batch: the cards it left out follow what is stored.
@@ -20166,13 +20053,13 @@ export class VisualAgentMapView extends ItemView {
                       requirements: request.requirements,
                       userWords: plan?.userWords ?? [],
                       base: this.planRequestBase(modelId, languageSource),
-                      blocks: this.planBlockPorts(planSignal)
+                      blocks: this.planBlocks.planBlockPorts(planSignal)
                     },
                     planSignal
                   );
-                  this.noticePlanUnsaved(session);
+                  this.planBlocks.noticePlanUnsaved(session);
                 } catch (error) {
-                  this.noticePlanFailure(error, planSignal);
+                  this.planBlocks.noticePlanFailure(error, planSignal);
                   throw error;
                 } finally {
                   this.planningBatches.delete(key);
@@ -24821,7 +24708,7 @@ export class VisualAgentMapView extends ItemView {
       recordNoteWrite: (...args) => this.noteRecord.recordNoteWrite(...args),
       queueCharts: job => this.noteRecord.queueCharts(job),
       writebackHooks: () => this.noteRecord.writebackHooks(),
-      planBlockPorts: signal => this.planBlockPorts(signal),
+      planBlocks: () => this.planBlocks,
       startSynthesis: (...args) => this.startSynthesis(...args)
     }));
   }
@@ -25145,6 +25032,17 @@ export class VisualAgentMapView extends ItemView {
       hiddenTab: () => this.hiddenTab(),
       mapWindowIsActive: () => this.mapWindowIsActive(),
       placeMapTools: () => this.placeMapTools()
+    }));
+  }
+  private planBlocksState?: PlanBlocks;
+  /** A card note's stored research plan block (plan-blocks.ts). */
+  private get planBlocks(): PlanBlocks {
+    return (this.planBlocksState ??= new PlanBlocks({
+      session: () => this.session,
+      plugin: () => this.plugin,
+      cardContext: () => this.cardContext,
+      runAvailability: () => this.runAvailability,
+      closed: () => this.closed
     }));
   }
   private treeAlignmentState?: TreeAlignment;

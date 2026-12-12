@@ -156,7 +156,7 @@ test('F18: a root that is locked, an AI card, or busy with AI keeps its bytes, i
 
 test('the link of a card is path|title and finds the card again, also after a title change; an unknown link finds none', async () => {
   const h = await harness({ plan: goodPlan, ask: reportFig1 });
-  const { names } = h.view.planBlockPorts(new AbortController().signal);
+  const { names } = h.view.planBlocks.planBlockPorts(new AbortController().signal);
   for (const node of [h.root, ...h.kids]) {
     const link = names.link(node.id);
     assert.ok(link.startsWith(node.path.replace(/\.md$/, '') + '|'), link);
@@ -618,7 +618,7 @@ test('R9-1: a request that changes a stored setting: one notice before the first
   assert.equal(notices.filter(message => message === SETTING_CHANGED).length, 1, 'shown once');
   for (const entry of h.asks) assert.match(entry.planBrief, /9%/, entry.title);
   assert.equal(h.asks.some(entry => /5%/.test(entry.planBrief)), false);
-  assert.match(require('fs').readFileSync(require('path').join(__dirname, '..', 'experiences', 'visual-map', 'view.ts'), 'utf8'), /new Notice\(lines\.join\("\\n"\), 15000\)/, 'the notice stays 15 seconds');
+  assert.match(require('fs').readFileSync(require('path').join(__dirname, '..', 'experiences', 'visual-map', 'plan-blocks.ts'), 'utf8'), /new Notice\(lines\.join\("\\n"\), 15000\)/, 'the notice stays 15 seconds');
 });
 
 test('R9-1: a refused change (no quote of this request) is shown too, the run goes on with the stored value, and a run without a wanted change shows nothing', async () => {

@@ -335,6 +335,7 @@ const VIEW = read('experiences/visual-map/view.ts');
 const MAIN = read('main.ts');
 const RUN = read('experiences/visual-map/topic-run.ts');
 const OUTLINE_AI = read('experiences/visual-map/outline-ai-draft.ts');
+const CHAT_PICTURE = read('experiences/visual-map/chat-picture.ts');
 
 /** The text of one class member: from its header line to the class's next closing line `  }` (members sit at two spaces). */
 function member(source, header) {
@@ -356,7 +357,7 @@ const TREE_ENTRIES = [
   ['map chat request', VIEW, /^ {2}private async buildChatRequest\(/m],
   ['map chat: past-card ranking', VIEW, /^ {2}private async rankPastCards\(/m],
   ['map chat: Complete my prompt', VIEW, /^ {2}private async improveChatPrompt\(/m],
-  ['map chat: image notice', VIEW, /^ {2}chatImageNotice\(/m],
+  ['map chat: image notice', CHAT_PICTURE, /^ {2}chatImageNotice\(/m],
   ['map chat: model picker', VIEW, /^ {2}private chatModelChoices\(/m],
   ['outline window: generator', OUTLINE_AI, /^ {2}outlineGenerator\(/m],
   ['outline window: model label', VIEW, /^ {2}private async outlineModelLabel\(/m],

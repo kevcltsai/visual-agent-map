@@ -53,7 +53,8 @@ test('two notes with the same title are two files: the second never overwrites t
 });
 
 test('view wiring: the writer checks the session, availability and approval; rechecks and cancellation come before the first note; no map sources', () => {
-  const src = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const src = fs.readFileSync(path.join(root, 'experiences/visual-map/analysis-tree-build.ts'), 'utf8');
+  const view = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
   const start = src.indexOf('private async writeAnalysisTreeHere(');
   const end = src.indexOf('private focusAnalysisRoot(', start);
   assert.ok(start > 0 && end > start);
@@ -67,7 +68,7 @@ test('view wiring: the writer checks the session, availability and approval; rec
   assert.ok(at('addAnalysisTree(') > at('createNote('));
   assert.doesNotMatch(body, /sources|addSource|mapSources/, 'no map sources are written for this map');
   // the shared writer takes the placement only when given, so every other caller keeps its default arrangement
-  assert.match(src, /placeTree\?: \(nodes: MapNode\[\], copies: MapNode\[\], map: MapDocument\) => MapNode\[\]/);
-  assert.match(src, /else if \(placeTree\) map\.nodes = placeTree\(map\.nodes, copies, map\)/);
+  assert.match(view, /placeTree\?: \(nodes: MapNode\[\], copies: MapNode\[\], map: MapDocument\) => MapNode\[\]/);
+  assert.match(view, /else if \(placeTree\) map\.nodes = placeTree\(map\.nodes, copies, map\)/);
   assert.match(src, /private analysisHereAvailable\(\): boolean[\s\S]{0,400}map\.aim \|\| map\.argumentMap !== undefined[\s\S]{0,120}allowsBranchLayout/);
 });

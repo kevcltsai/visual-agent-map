@@ -298,7 +298,6 @@ import {
   basisIds,
   citedOutlineText,
   isFinalQuestion,
-  rollupOrder,
   supportOf,
   withRootFallback,
   type BasisLink
@@ -334,6 +333,7 @@ import { chatActionLabel, chatKindText, type ChatLabelMap, chatRefTitles } from 
 import { ComparisonCard } from "./chat-comparison-card";
 import { ChatImageWrites, pictureObstacles } from "./chat-image-writes";
 import { ChatMapSwitch } from "./chat-map-switch";
+import { ChatRollup } from "./chat-rollup";
 import { followPointerDrag } from "./pointer-drag";
 import { type DeletedMap, MapFile, type MapFileHost } from "./session/map-file";
 import { type Action, MapSession } from "./session/map-session";
@@ -634,7 +634,6 @@ import {
   buildMapChatContext,
   contentHash,
   MAP_CHAT_OTHER_CARDS_LIMIT,
-  type MapChatFinalQuestion,
   type MapChatResearchNote,
   type MapChatSummary,
   type MapChatUserText,
@@ -13233,6 +13232,23 @@ export class VisualAgentMapView extends ItemView {
       if (action.id === "add-other" && availability.ok) action.run(ctx, { menu: sub ?? menu });
     }
   }
+  private chatRollupState?: ChatRollup;
+  /** The chat's roll-up of final questions (chat-rollup.ts). */
+  private get chatRollup(): ChatRollup {
+    return (this.chatRollupState ??= new ChatRollup({
+      session: this.session,
+      runs: this.cardRuns,
+      closed: () => this.closed,
+      chain: () => this.chatChain,
+      selectionIds: () => this.chatSelectionIds(),
+      planNodes: () => this.subtreePlanNodes(),
+      basisRelations: () => this.basisRelations(),
+      isFinalQuestion: id => this.isFinalQuestionId(id),
+      locked: id => !!this.aiLockReason("write", [id]),
+      readSources: signal => this.readMapSourceGroups(signal),
+      integrate: (id, signal, groups, alive) => this.integrateOne(id, signal, groups, alive)
+    }));
+  }
   private mapSwitchState?: ChatMapSwitch;
   /** The maps the chat creates, renames and opens, and which map its conversation belongs to (chat-map-switch.ts). */
   private get mapSwitch(): ChatMapSwitch {
@@ -25278,183 +25294,6 @@ export class VisualAgentMapView extends ItemView {
     }
     return otherwise;
   }
-  /**
-   * The cards that already have an answer and may still be rewritten by the chat's roll-up: only what this chain made and what the user
-   * agreed to redo. One judgement for the facts, the plan and the listed rewrites; no answer is rewritten upward on its own.
-   */
-  private chatRewritable(extra: Iterable<string> = []): Set<string> {
-    const run = this.chatChain;
-    return new Set([...(run?.createdIds ?? []), ...(run?.rollupAllowed ?? []), ...extra]);
-  }
-  /** The final questions of the map this chain works on (see MapChatChainPorts.finalFacts); null when there is none. */
-  private chatFinalFacts(input: {
-    researched: ReadonlySet<string>;
-    briefChanged: ReadonlySet<string>;
-    created: readonly string[];
-    asked: boolean;
-  }): { due: boolean; leaves: boolean } | null {
-    const nodes = this.subtreePlanNodes();
-    const relations = this.basisRelations();
-    const questions = new Map(this.chatFinalQuestions().map(question => [question.id, question]));
-    const rewritable = this.chatRewritable(input.created);
-    let active = false;
-    let due = false;
-    let leaves = false;
-    for (const [id, question] of questions) {
-      const support = new Set(supportOf(nodes, relations, id));
-      if (
-        !input.asked &&
-        !input.briefChanged.has(id) &&
-        !input.created.includes(id) &&
-        ![...input.researched].some(other => support.has(other))
-      )
-        continue;
-      active = true;
-      due = due || rollupOrder(nodes, relations, id, input.researched, rewritable).length > 0;
-      leaves = leaves || question.unresearched.length > 0;
-    }
-    return active ? { due, leaves } : null;
-  }
-  /** The cards a roll-up integrates for every final question of the map: bottom-up, each question last, no card twice. */
-  private chatRollupPlan(changed: ReadonlySet<string>): { cards: { id: string; title: string }[]; finals: string[] } {
-    const nodes = this.subtreePlanNodes();
-    const relations = this.basisRelations();
-    const finals = this.chatFinalQuestions().map(question => question.id);
-    const ids: string[] = [];
-    const rewritable = this.chatRewritable();
-    for (const id of finals)
-      for (const other of rollupOrder(nodes, relations, id, changed, rewritable))
-        if (!ids.includes(other)) ids.push(other);
-    return {
-      cards: ids.map(id => ({ id, title: this.notes.get(id)?.title ?? id })),
-      finals: finals.filter(id => ids.includes(id))
-    };
-  }
-  /**
-   * The existing cards a roll-up after this reply would integrate again that nobody agreed to: not made by the chain (or this reply),
-   * not on a plan the user already applied in it. Only for a final question whose support the reply researches, or that it asks to
-   * synthesize. Predicted from the notes as they are now, with the reply's researched cards counted as researched; a card this
-   * misses is skipped by the roll-up itself (it writes only the cards the chain made and the cards a plan listed).
-   */
-  private chatRollupRewrites(run: ChatChainRun, actions: readonly MapChatAction[]): { id: string; title: string }[] {
-    const finals = this.chatFinalQuestions().map(question => question.id);
-    // A brief that turns an existing root card into a final question makes it one: it is rolled up after Apply, so it is listed.
-    for (const action of actions)
-      if (action.kind === "set_topic_kind" && action.question)
-        for (const id of action.nodeIds)
-          if (!finals.includes(id) && this.map?.nodes.some(node => node.id === id && node.parentId === null))
-            finals.push(id);
-    if (!finals.length) return [];
-    const selection = run.aiSelection ?? this.chatSelectionIds();
-    const targets = new Set<string>();
-    const synthesized = new Set<string>();
-    for (const action of actions) {
-      if (action.kind !== "run_map_action") continue;
-      const ids = action.nodeIds.length ? action.nodeIds : selection;
-      if (action.action === "research_standard") for (const id of ids) targets.add(id);
-      if (action.action === "synthesize") for (const id of ids) synthesized.add(id);
-    }
-    // The reply's own new cards, under the parents they name: a parent gains a researched card.
-    const added = actions.flatMap((action): PlanNode[] =>
-      action.kind === "add_child" && action.ref
-        ? [
-            {
-              id: `${MAP_CHAT_NEW_PREFIX}${action.ref}`,
-              parentId: action.parentId || null,
-              title: action.title,
-              summary: "",
-              researched: targets.has(`${MAP_CHAT_NEW_PREFIX}${action.ref}`)
-            }
-          ]
-        : []
-    );
-    const nodes = [
-      ...this.subtreePlanNodes().map(node => (targets.has(node.id) ? { ...node, researched: true } : node)),
-      ...added
-    ];
-    // The reply's own links count too: a parent it cites gains a basis the map does not hold yet.
-    const relations: BasisLink[] = [
-      ...this.basisRelations(),
-      ...actions.flatMap((action): BasisLink[] =>
-        action.kind === "add_relation" ? [{ kind: action.relationKind, from: action.fromId, to: action.toId }] : []
-      )
-    ];
-    const changed = new Set([...run.researched, ...targets]);
-    const out: string[] = [];
-    // An answer is redone only when this reply asks for it (synthesize, or a brief that makes the card a final question).
-    const rewritable = this.chatRewritable([
-      ...run.createdIds,
-      ...synthesized,
-      ...actions.flatMap(action => (action.kind === "set_topic_kind" && action.question ? action.nodeIds : []))
-    ]);
-    for (const id of finals) {
-      const touched =
-        synthesized.has(id) ||
-        actions.some(action => action.kind === "set_topic_kind" && !!action.question && action.nodeIds.includes(id)) ||
-        [...targets, ...added.map(node => node.id)].some(other => supportOf(nodes, relations, id).includes(other));
-      if (!touched) continue;
-      for (const card of rollupOrder(nodes, relations, id, changed, rewritable))
-        if (
-          !out.includes(card) &&
-          !card.startsWith(MAP_CHAT_NEW_PREFIX) &&
-          !run.createdIds.has(card) &&
-          !run.rollupAllowed.has(card) &&
-          // An AI card is never integrated: listing it as a rewrite would promise what can not be written.
-          !isAiCard(this.notes.get(card))
-        )
-          out.push(card);
-    }
-    return out.map(id => ({ id, title: this.notes.get(id)?.title ?? id }));
-  }
-  /** One card of the roll-up: skipped when it is gone, locked or busy; the map sources are read once per roll-up. */
-  private readonly rollupSources = new WeakMap<AbortSignal, Promise<ReferenceGroup[]>>();
-  private async chatRollupCard(id: string, signal: AbortSignal): Promise<"written" | "failed" | "none" | "skipped"> {
-    const node = this.map?.nodes.find(item => item.id === id);
-    if (!node || this.aiLockReason("write", [id]) || this.cardRuns.holds(node, "chat")) return "skipped";
-    let sources = this.rollupSources.get(signal);
-    if (!sources) {
-      sources = this.readMapSourceGroups(signal).catch(() => []);
-      this.rollupSources.set(signal, sources);
-    }
-    const referenceGroups = await sources;
-    if (signal.aborted) return "skipped";
-    const mapPath = this.path;
-    const mapId = this.map?.id;
-    return this.integrateOne(
-      id,
-      signal,
-      referenceGroups,
-      () => !this.closed && this.path === mapPath && this.map?.id === mapId
-    );
-  }
-  /** The map's final-question cards as the map chat sees them (see MapChatContextInput.finalQuestions). */
-  private chatFinalQuestions(): MapChatFinalQuestion[] {
-    const nodes = this.subtreePlanNodes();
-    const relations = this.basisRelations();
-    const stillOpen = /^(待查|尚未確定|To check|Not settled)/;
-    return (this.map?.nodes ?? []).flatMap(node => {
-      if (!this.isFinalQuestionId(node.id)) return [];
-      const note = this.notes.get(node.id);
-      if (!note) return [];
-      const support = new Set(supportOf(nodes, relations, node.id));
-      const unresearched = [...support].flatMap(id => {
-        const card = this.notes.get(id);
-        return card && (card.status === "idea" || card.status === "error") && !nodes.some(n => n.parentId === id)
-          ? [{ id, title: card.title }]
-          : [];
-      });
-      return [
-        {
-          id: node.id,
-          title: note.title,
-          brief: note.prompt,
-          uses: basisIds(nodes, relations, node.id),
-          unresearched,
-          open: note.status === "idea" || note.status === "error" || stillOpen.test(note.summary.trim())
-        }
-      ];
-    });
-  }
   /** The cards an integration of this card reads: its subtopics and the cards it derives from or that support it. */
   private basisNodes(id: string): MapNode[] {
     const live = this.map;
@@ -25779,7 +25618,7 @@ export class VisualAgentMapView extends ItemView {
       this.topicReferenceGroup(read, options?.synthesisContent === "summary" ? "summary" : "strong", {
         language: options?.outputLanguage,
         // On a map with a final question the integration must see which cards were never researched.
-        markUnresearched: this.chatFinalQuestions().length > 0,
+        markUnresearched: this.chatRollup.finalQuestions().length > 0,
         ...(scope
           ? {
               fullPaths: scope.fullPaths,
@@ -28595,7 +28434,7 @@ export class VisualAgentMapView extends ItemView {
       summaries: this.chatSummaries(),
       aim: !this.relationsEnabled(),
       relations: this.relationsEnabled() ? (map.topicRelations ?? []) : [],
-      ...(this.relationsEnabled() ? { finalQuestions: this.chatFinalQuestions() } : {}),
+      ...(this.relationsEnabled() ? { finalQuestions: this.chatRollup.finalQuestions() } : {}),
       // This map's own references (V3.3 P4.4): a relation may end at one; the title only when it is already resolved.
       knowledgeRefs: this.relationsEnabled()
         ? visibleKnowledgeRefs(map).map(ref => {
@@ -28666,7 +28505,7 @@ export class VisualAgentMapView extends ItemView {
       researchNotes.length === 0 &&
       !mapSources &&
       otherMapCards.length === 0 &&
-      this.chatFinalQuestions().length === 0
+      this.chatRollup.finalQuestions().length === 0
     )
       this.chatBriefFallback.set(context, message);
     if (foundNow.cards.length) this.chatFound.set(context, foundNow);
@@ -28734,9 +28573,9 @@ export class VisualAgentMapView extends ItemView {
       lastRecord: () => this.chatLastRecord,
       stopResearch: key => this.plugin.expansionCoordinator.stop(key),
       titleOf: id => this.notes.get(id)?.title ?? id,
-      finalFacts: input => this.chatFinalFacts(input),
-      rollupPlan: changed => this.chatRollupPlan(changed),
-      rollupCard: (id, signal) => this.chatRollupCard(id, signal),
+      finalFacts: input => this.chatRollup.finalFacts(input),
+      rollupPlan: changed => this.chatRollup.plan(changed),
+      rollupCard: (id, signal) => this.chatRollup.card(id, signal),
       rollupModel: async id => {
         const node = this.map?.nodes.find(item => item.id === id);
         return node
@@ -28744,7 +28583,7 @@ export class VisualAgentMapView extends ItemView {
           : this.currentModelId();
       },
       confirmUsage: (model, run) => this.plugin.confirmAiUsage(model, run),
-      finalOpen: ids => this.chatFinalQuestions().some(question => ids.includes(question.id) && question.open),
+      finalOpen: ids => this.chatRollup.finalQuestions().some(question => ids.includes(question.id) && question.open),
       refresh: async () => {
         await this.hydrate();
       },
@@ -28828,7 +28667,7 @@ export class VisualAgentMapView extends ItemView {
         ...this.usageMapField()
       }),
       confirmAiUsage: (model, run, hooks) => this.plugin.confirmAiUsage(model, run, hooks),
-      rollupRewrites: (run, actions) => this.chatRollupRewrites(run, actions),
+      rollupRewrites: (run, actions) => this.chatRollup.rewrites(run, actions),
       briefFallback: request => this.chatBriefFallback.get(request.context) ?? "",
       briefAnyCard: request => this.chatBriefMayApply.has(request.context),
       beginRecord: (turn, request, origin) => this.beginChatRecord(this.chat!, turn, request, origin),

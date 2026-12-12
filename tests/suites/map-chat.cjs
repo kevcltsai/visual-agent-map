@@ -11082,7 +11082,7 @@ integrationTest('attached file: edited by hand after the drag it is neither carr
   const h = await harness(); await h.view.hydrate(); h.open(); await attachOld(h);
   h.contents.set(OLD, '# Old\n\nHand edit.\n');
   const next = await ownTurn(h); assert.equal(next.ownFiles, undefined);
-  assert.equal(await h.view.acceptChatRead(OLD, null), false);
+  assert.equal(await h.view.chatLog.acceptChatRead(OLD, null), false);
   const out = await applyIn(h, autoRun(h), [{ kind: 'edit_md_file', path: OLD, find: 'Hand edit.', replace: 'X' }], h.control.requests.at(-1).context.mdHashes);
   assert.equal(out.at(-1).status, 'skipped'); assert.equal(h.contents.get(OLD), '# Old\n\nHand edit.\n');
 });
@@ -11092,11 +11092,11 @@ integrationTest('attached file outside the map folder: carried and readable, nev
   const next = await ownTurn(h); eq(next.ownFiles.map(f => f.path), [out]);
   const edited = await applyIn(h, autoRun(h), [{ kind: 'edit_md_file', path: out, find: 'needs darkness', replace: 'PWNED' }], h.control.requests.at(-1).context.mdHashes);
   assert.equal(edited.at(-1).status, 'skipped'); assert.equal(h.contents.get(out), text);
-  assert.equal(await h.view.acceptChatRead(out, null), true);
+  assert.equal(await h.view.chatLog.acceptChatRead(out, null), true);
 });
 integrationTest('existing file that was not attached: not carried, not readable; a create on it says drag it in or use a new name; an attached one is offered read then edit', async () => {
   const h = await harness(); await h.view.hydrate(); h.open(); const other = `${ownRoot}/Other.md`; await h.app.vault.create(other, 'Other.\n');
-  assert.equal((await ownTurn(h)).ownFiles, undefined); assert.equal(await h.view.acceptChatRead(other, null), false);
+  assert.equal((await ownTurn(h)).ownFiles, undefined); assert.equal(await h.view.chatLog.acceptChatRead(other, null), false);
   const a = await applyIn(h, autoRun(h), [{ kind: 'create_md_file', path: other, content: 'x' }]); assert.match(a.at(-1).text, /drag/i); assert.match(a.at(-1).text, /new file name/);
   await attachOld(h); const b = await applyIn(h, autoRun(h), [{ kind: 'create_md_file', path: OLD, content: 'x' }]);
   assert.match(b.at(-1).text, /read_md_file/);
@@ -11134,7 +11134,7 @@ integrationTest('attached file (L4): create on a map-folder file edited by hand 
 integrationTest('attached file: a new conversation clears the attachments', async () => {
   const h = await harness(); await h.view.hydrate(); h.open(); await attachOld(h);
   eq((await ownTurn(h)).ownFiles.map(f => f.path), [OLD]); h.view.resetChatResearch();
-  assert.equal((await ownTurn(h)).ownFiles, undefined); assert.equal(await h.view.acceptChatRead(OLD, null), false);
+  assert.equal((await ownTurn(h)).ownFiles, undefined); assert.equal(await h.view.chatLog.acceptChatRead(OLD, null), false);
 });
 
 // ---- attempt runner (characterization, written against the view's own loop first): resend twice, and resend then Stop with a record open ----
@@ -11304,30 +11304,30 @@ const FALLBACK = 'Chief editorThe plan is ready. Tell me anything you\'d like to
 
 integrationTest('book plan chat: the opening comes once per conversation and plan (planOpening, else the fixed line); a new conversation says it again; leaving review says nothing', async () => {
   const h = await harness(); await h.view.hydrate(); const chat = h.open();
-  h.view.syncChiefEditor(); eq(openingRows(chat), [], 'no plan review, no opening');
+  h.view.chatLog.syncChiefEditor(); eq(openingRows(chat), [], 'no plan review, no opening');
   h.view.map.bookPipeline = reviewData(h.view);
-  h.view.syncChiefEditor(); h.view.syncChiefEditor();
+  h.view.chatLog.syncChiefEditor(); h.view.chatLog.syncChiefEditor();
   eq(openingRows(chat), [FALLBACK], 'once, with the fixed line when the plan has no opening');
   assert.equal(chat.inputEl.attrs.placeholder, 'Tell the chief editor how you want to change this book...');
   // A new conversation (the panel is empty again) says it again; this plan's own opening text is used.
   h.view.map.bookPipeline = reviewData(h.view, { planOpening: 'I arranged 8 chapters. What do you think?' });
-  chat.reset(); h.view.newChatConversation(); h.view.syncChiefEditor();
+  chat.reset(); h.view.newChatConversation(); h.view.chatLog.syncChiefEditor();
   eq(openingRows(chat), ['Chief editorI arranged 8 chapters. What do you think?']);
   // The same book at its next gate (a new gate entry time) is a new plan: another opening, after the first one.
   h.view.map.bookPipeline = reviewData(h.view, { phaseStartedAt: '2026-11-17T00:00:00.000Z' });
-  h.view.syncChiefEditor();
+  h.view.chatLog.syncChiefEditor();
   eq(openingRows(chat).length, 2);
   // Leaving the review: no more openings, and the field is the usual one again.
   h.view.map.bookPipeline = { ...reviewData(h.view), phase: 'writing', phaseStartedAt: '2026-11-18T00:00:00.000Z' };
-  h.view.syncChiefEditor();
+  h.view.chatLog.syncChiefEditor();
   eq(openingRows(chat).length, 2); assert.match(chat.inputEl.attrs.placeholder, /^What do you want to do/);
 });
 
 integrationTest('book plan chat: with records on the opening is written as an editor_opening event, and after a reload it is put back and not said twice', async () => {
   const h = await harness({ records: true }); await h.view.hydrate(); const chat = h.open();
-  await until(() => h.view.chatRestoring === false);
+  await until(() => h.view.chatLog.chatRestoring === false);
   h.view.map.bookPipeline = reviewData(h.view);
-  h.view.syncChiefEditor(); await recordIdle(h);
+  h.view.chatLog.syncChiefEditor(); await recordIdle(h);
   eq(openingRows(chat), [FALLBACK]);
   const [file] = recordFiles(h); const lines = recordLines(h, file);
   const event = lines.find(line => line.kind === 'editor_opening');
@@ -11336,23 +11336,23 @@ integrationTest('book plan chat: with records on the opening is written as an ed
   const again = await harness({ records: true }); await again.view.hydrate();
   again.view.map.bookPipeline = reviewData(again.view);
   await seedRecord(again, lines.map(line => ({ ...line })), file.split('/').at(-1).replace('.jsonl', ''));
-  const back = again.open(); await until(() => again.view.chatRestoring === false);
-  again.view.syncChiefEditor(); await recordIdle(again);
+  const back = again.open(); await until(() => again.view.chatLog.chatRestoring === false);
+  again.view.chatLog.syncChiefEditor(); await recordIdle(again);
   eq(openingRows(back), [FALLBACK], 'restored in place, not duplicated');
   eq(lineKinds(recordLines(again, recordFiles(again)[0])).filter(kind => kind === 'event:editor_opening'), ['event:editor_opening'], 'no second event');
 });
 
 integrationTest('book plan chat: a view that just switched to a plan-review map says no opening into the old conversation (toolbar renders before the chat is mounted)', async () => {
   const h = await harness({ records: true }); await h.view.hydrate(); const chat = h.open();
-  await until(() => h.view.chatRestoring === false);
+  await until(() => h.view.chatLog.chatRestoring === false);
   const before = recordFiles(h).length;
   // The map is now another one; the chat still belongs to the old map until mountMapChat runs.
   h.view.map.id = 'other-map'; h.view.map.bookPipeline = reviewData(h.view);
-  h.view.syncChiefEditor(); await recordIdle(h);
+  h.view.chatLog.syncChiefEditor(); await recordIdle(h);
   eq(openingRows(chat), [], 'no opening in the old conversation');
   eq(recordFiles(h).length, before, 'no record file is made for the new map by the old conversation');
   // Once the chat belongs to the map again, the opening comes.
-  h.view.mapSwitch.mapId = 'other-map'; h.view.syncChiefEditor();
+  h.view.mapSwitch.mapId = 'other-map'; h.view.chatLog.syncChiefEditor();
   eq(openingRows(chat), [FALLBACK]);
 });
 

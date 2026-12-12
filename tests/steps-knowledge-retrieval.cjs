@@ -273,7 +273,7 @@ test('view: no budget or a failed ranking keeps the word order, shows no error, 
   const h = await harness({ many: 8, aiCalls: fakeAiCalls(() => { throw new Error('x'); }) });
   await h.view.takeOtherMapCards(await h.view.findPastCards(MESSAGE, live()), MESSAGE);
   const context = {}; h.view.chatFound.set(context, h.view.foundSent);
-  const lines = []; h.view.markFoundRecorded({ event: (kind, extra) => lines.push(extra.reason) }, { context });
+  const lines = []; h.view.chatLog.markFoundRecorded({ event: (kind, extra) => lines.push(extra.reason) }, { context });
   same(lines, ['ranked by words']);
 });
 
@@ -364,9 +364,9 @@ test('view: the record gets one cards_found line (title and map name), only when
   await h.view.takeOtherMapCards(found, MESSAGE);
   const context = {}; h.view.chatFound.set(context, h.view.foundSent);
   const lines = [];
-  h.view.markFoundRecorded({ event: (kind, extra) => lines.push([kind, extra]) }, { context });
+  h.view.chatLog.markFoundRecorded({ event: (kind, extra) => lines.push([kind, extra]) }, { context });
   same(lines, [['cards_found', { topics: [{ id: 'Other map', title: 'Pricing tiers' }] }]]);
-  h.view.markFoundRecorded({ event: (...a) => lines.push(a) }, { context: {} });
+  h.view.chatLog.markFoundRecorded({ event: (...a) => lines.push(a) }, { context: {} });
   assert.equal(lines.length, 1, 'nothing found: no line');
 });
 
@@ -378,7 +378,7 @@ test('view: a long text is sent as an excerpt only, and the notice says it was c
   assert.ok(sent[0].detail.length <= 800 && sent[0].detail.includes('pricing tiers decision'), 'the part that matched, not the whole text');
   assert.equal(h.view.foundSent.cut, true);
   const context = {}; h.view.chatFound.set(context, h.view.foundSent);
-  const lines = []; h.view.markFoundRecorded({ event: (kind, extra) => lines.push(extra.reason) }, { context });
+  const lines = []; h.view.chatLog.markFoundRecorded({ event: (kind, extra) => lines.push(extra.reason) }, { context });
   same(lines, ['cut'], 'the record line (written when the turn starts) says it was cut');
   h.view.markChatTurn({}, { context });
   assert.match(h.notices[0], /cut down/);

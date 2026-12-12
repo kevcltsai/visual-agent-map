@@ -53,7 +53,7 @@ async function harness(build, opts = {}) {
     mutate: work => (pending = Promise.resolve().then(work))
   });
   const view = new VisualAgentMapView({ app }, plugin);
-  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.stageEl = element('div');
+  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.mapCanvas.stageEl = element('div');
   view.focusNode = () => {}; view.openDetails = () => {}; view.runAvailability.mergeUnlocked = () => true;
   view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.hydrate();
@@ -67,10 +67,10 @@ async function harness(build, opts = {}) {
     Object.defineProperty(el, 'offsetHeight', { configurable: true, get() { return this.pinnedH ?? dimsOf(this).h; }, set(v) { this.pinnedH = v; } });
   };
   view.render = () => {
-    view.stageEl.children = []; view.cardEls.clear(); view.textEls.clear();
-    for (const n of view.map.nodes) { const c = view.stageEl.child('div', 'vam-node'); c.offsetHeight = 180; c.offsetWidth = 300; view.cardEls.set(n.id, c); }
+    view.mapCanvas.stageEl.children = []; view.mapCanvas.cardEls.clear(); view.mapCanvas.textEls.clear();
+    for (const n of view.map.nodes) { const c = view.mapCanvas.stageEl.child('div', 'vam-node'); c.offsetHeight = 180; c.offsetWidth = 300; view.mapCanvas.cardEls.set(n.id, c); }
     view.renderCanvasItems();
-    const layer = find(view.stageEl, i => dom.hasCls(i, 'vam-text-nodes'));
+    const layer = find(view.mapCanvas.stageEl, i => dom.hasCls(i, 'vam-text-nodes'));
     if (!layer) return;
     for (const el of layer.children) withDims(el);
     const child = layer.child;
@@ -81,8 +81,8 @@ async function harness(build, opts = {}) {
   const disk = async () => plain(await repo.readMap(MAP));
   const raw = () => core.parseMap(contents.get(MAP));
   const noteFiles = () => [...contents.keys()].filter(k => k.endsWith('.md') && !k.endsWith('Map.md'));
-  const textEl = id => find(view.stageEl, i => i.dataset.itemId === id);
-  view.announcer = element('div');
+  const textEl = id => find(view.mapCanvas.stageEl, i => i.dataset.itemId === id);
+  view.mapCanvas.announcer = element('div');
   const node = title => view.map.nodes.find(n => view.notes.get(n.id)?.title === title);
   const addFollower = async title => { await view.addNode(view.map.nodes[0], title, true, false, 'topic', false, {}, 't1'); await view.hydrate(); };
   const state = () => JSON.stringify([view.map.nodes.map(n => [n.id, n.parentId, n.afterTextId, n.x, n.y]), view.map.canvasItems]);
@@ -265,7 +265,7 @@ test('move: dragging a follower elsewhere, Move to..., or onto its own topic cle
   await h.view.travel(false);
   assert.equal(h.node('C2').afterTextId, 't1', 'undo brings the link back');
   // The drag target test: a follower can be dropped on its own topic, a direct child cannot.
-  h.view.cardEls = new Map([[h.root.id, { offsetLeft: 0, offsetTop: 0, offsetWidth: 100, offsetHeight: 100 }]]);
+  h.view.mapCanvas.cardEls = new Map([[h.root.id, { offsetLeft: 0, offsetTop: 0, offsetWidth: 100, offsetHeight: 100 }]]);
   assert.ok(h.view.reparentTargetAt(10, 10, [h.node('C2')], h.node('C2').id), 'follower on its own topic');
   assert.equal(h.view.reparentTargetAt(10, 10, [h.child], 'x'), null, 'a direct child is already there');
 });
@@ -391,15 +391,15 @@ test('edges: a follower line starts at the text block (key T,C); without the blo
   await h.addFollower('C1');
   const c1 = h.node('C1');
   const place = (el, x) => Object.assign(el, { offsetLeft: x, offsetTop: 0, offsetWidth: 100, offsetHeight: 50 });
-  place(h.view.cardEls.get(h.root.id), 0); place(h.view.cardEls.get(c1.id), 400); place(h.textEl('t1'), 200);
-  h.view.edgesEl = { children: [], replaceChildren() { this.children = []; }, appendChild(c) { this.children.push(c); } };
+  place(h.view.mapCanvas.cardEls.get(h.root.id), 0); place(h.view.mapCanvas.cardEls.get(c1.id), 400); place(h.textEl('t1'), 200);
+  h.view.mapCanvas.edgesEl = { children: [], replaceChildren() { this.children = []; }, appendChild(c) { this.children.push(c); } };
   h.view.relationsLayerEl = { children: [], replaceChildren() {}, appendChild() {} };
   h.view.drawEdges();
-  assert.ok(h.view.edgeEls.has(`t1\u0000${c1.id}`), 'line from the text');
-  assert.equal(h.view.edgeEls.has(`${h.root.id}\u0000${c1.id}`), false);
-  h.view.textEls.delete('t1');
+  assert.ok(h.view.mapCanvas.edgeEls.has(`t1\u0000${c1.id}`), 'line from the text');
+  assert.equal(h.view.mapCanvas.edgeEls.has(`${h.root.id}\u0000${c1.id}`), false);
+  h.view.mapCanvas.textEls.delete('t1');
   h.view.drawEdges();
-  assert.ok(h.view.edgeEls.has(`${h.root.id}\u0000${c1.id}`), 'block not drawn: from the topic');
+  assert.ok(h.view.mapCanvas.edgeEls.has(`${h.root.id}\u0000${c1.id}`), 'block not drawn: from the topic');
 });
 
 test('AI context: a follower reads the block first; the block lists what follows it; a map without followers is unchanged', async () => {
@@ -492,18 +492,18 @@ async function fishboneHarness() {
   const c1 = h.node('C1');
   h.view.map.layout = { direction: 'fishbone' };
   const boxes = { [h.root.id]: [0, 0], [h.child.id]: [400, 200], [c1.id]: [700, 0], t1: [400, 100] };
-  for (const [id, [x, y]] of Object.entries(boxes)) Object.assign(h.view.cardEls.get(id) ?? h.textEl(id), { offsetLeft: x, offsetTop: y, offsetWidth: 100, offsetHeight: 50 });
-  h.view.edgesEl = { children: [], replaceChildren() { this.children = []; }, appendChild(c) { this.children.push(c); } };
+  for (const [id, [x, y]] of Object.entries(boxes)) Object.assign(h.view.mapCanvas.cardEls.get(id) ?? h.textEl(id), { offsetLeft: x, offsetTop: y, offsetWidth: 100, offsetHeight: 50 });
+  h.view.mapCanvas.edgesEl = { children: [], replaceChildren() { this.children = []; }, appendChild(c) { this.children.push(c); } };
   h.view.relationsLayerEl = { children: [], replaceChildren() {}, appendChild() {} };
   h.view.drawEdges();
-  const box = id => { const e = h.view.cardEls.get(id) ?? h.textEl(id); return { x: e.offsetLeft, y: e.offsetTop, width: e.offsetWidth, height: e.offsetHeight }; };
+  const box = id => { const e = h.view.mapCanvas.cardEls.get(id) ?? h.textEl(id); return { x: e.offsetLeft, y: e.offsetTop, width: e.offsetWidth, height: e.offsetHeight }; };
   return { h, c1, box };
 }
 
 test('fishbone: the follower line is the straight line from the block to the follower, and the spine joins only first-level topics', async () => {
   const geometry = load('experiences/visual-map/relation-geometry.ts');
   const { h, c1, box } = await fishboneHarness();
-  const drawn = h.view.edgeEls.get(`t1\u0000${c1.id}`).attrs.d;
+  const drawn = h.view.mapCanvas.edgeEls.get(`t1\u0000${c1.id}`).attrs.d;
   assert.equal(drawn, geometry.relationPathData(box('t1'), box(c1.id)), 'a straight line T -> C, as radial draws it');
   assert.ok(onBox(drawn, box('t1')), `the line starts on the block's box: ${drawn}`);
   assert.notEqual(drawn, geometry.treeEdgePathData(box('t1'), box(c1.id), 'fishbone', 2), 'not the rib that never touches the block');
@@ -517,17 +517,17 @@ test('fishbone: while dragging the follower, its block or the group, the line ke
   const key = `t1\u0000${c1.id}`;
   const size = { offsetWidth: 100, offsetHeight: 50 };
   h.view.dragEdges(c1.id, size).update(900, 300);
-  assert.ok(onBox(h.view.edgeEls.get(key).attrs.d, box('t1')), `drag C: ${h.view.edgeEls.get(key).attrs.d}`);
-  assert.ok(onBox(h.view.edgeEls.get(key).attrs.d, { x: 900, y: 300, width: 100, height: 50 }, true), 'and ends on the dragged C');
+  assert.ok(onBox(h.view.mapCanvas.edgeEls.get(key).attrs.d, box('t1')), `drag C: ${h.view.mapCanvas.edgeEls.get(key).attrs.d}`);
+  assert.ok(onBox(h.view.mapCanvas.edgeEls.get(key).attrs.d, { x: 900, y: 300, width: 100, height: 50 }, true), 'and ends on the dragged C');
   h.view.drawEdges();
   h.view.dragEdges('t1', size).update(300, 20);
-  assert.ok(onBox(h.view.edgeEls.get(key).attrs.d, { x: 300, y: 20, width: 100, height: 50 }), `drag T: ${h.view.edgeEls.get(key).attrs.d}`);
+  assert.ok(onBox(h.view.mapCanvas.edgeEls.get(key).attrs.d, { x: 300, y: 20, width: 100, height: 50 }), `drag T: ${h.view.mapCanvas.edgeEls.get(key).attrs.d}`);
   h.view.drawEdges();
-  h.view.groupDragEdges(new Map([[c1.id, h.view.cardEls.get(c1.id)]])).update(50, 80);
-  assert.ok(onBox(h.view.edgeEls.get(key).attrs.d, box('t1')), `group drag C: ${h.view.edgeEls.get(key).attrs.d}`);
+  h.view.groupDragEdges(new Map([[c1.id, h.view.mapCanvas.cardEls.get(c1.id)]])).update(50, 80);
+  assert.ok(onBox(h.view.mapCanvas.edgeEls.get(key).attrs.d, box('t1')), `group drag C: ${h.view.mapCanvas.edgeEls.get(key).attrs.d}`);
   h.view.drawEdges();
-  h.view.groupDragEdges(new Map([['t1', h.textEl('t1')], [c1.id, h.view.cardEls.get(c1.id)]])).update(50, 80);
-  assert.ok(onBox(h.view.edgeEls.get(key).attrs.d, { ...box('t1'), x: 450, y: 180 }), `group drag T and C: ${h.view.edgeEls.get(key).attrs.d}`);
+  h.view.groupDragEdges(new Map([['t1', h.textEl('t1')], [c1.id, h.view.mapCanvas.cardEls.get(c1.id)]])).update(50, 80);
+  assert.ok(onBox(h.view.mapCanvas.edgeEls.get(key).attrs.d, { ...box('t1'), x: 450, y: 180 }), `group drag T and C: ${h.view.mapCanvas.edgeEls.get(key).attrs.d}`);
 });
 
 test('chat context: a text block lists the topics that follow it; the field and its note appear only then', () => {
@@ -787,7 +787,7 @@ async function editCase(D, how) {
   if (how === 'keyboard') await h.view.resizeText('t1', 80, 500);
   if (how === 'drag') {
     // A pointer drag has already put the new width on the element when it commits; `from` is what was read before.
-    const el = h.view.textEls.get('t1');
+    const el = h.view.mapCanvas.textEls.get('t1');
     el.style.width = '80px'; el.addClass('has-width');
     await h.view.resizeText('t1', 80, 500);
   }
@@ -948,7 +948,7 @@ for (const D of DIRS) {
     const before = snap(h);
     h.view.toggleCollapsed(h.view.map.nodes[0]);
     await done(h);
-    assert.equal(h.view.textEls.has('t1'), false, 'the block is not drawn while folded');
+    assert.equal(h.view.mapCanvas.textEls.has('t1'), false, 'the block is not drawn while folded');
     const folded = snap(h);
     for (const k of ['t1', 'C1', 'Child']) assert.deepEqual(folded[k], before[k], `${k} (hidden) keeps its place`);
     h.view.toggleCollapsed(h.view.map.nodes[0]);
@@ -1021,7 +1021,7 @@ for (const how of ['keyboard', 'drag'])
     for (let cycle = 0; cycle < 3; cycle++) {
       const from = h.view.textBoxOf('t1').width;
       assert.equal(from, auto0.w, `cycle ${cycle}: starts from automatic`);
-      if (how === 'drag') { const el = h.view.textEls.get('t1'); el.style.width = '120px'; el.addClass('has-width'); }
+      if (how === 'drag') { const el = h.view.mapCanvas.textEls.get('t1'); el.style.width = '120px'; el.addClass('has-width'); }
       await h.view.resizeText('t1', 120, from);
       await done(h);
       assert.equal(bottomNow(), bottom, `cycle ${cycle}: bottom edge after widening`);
@@ -1037,16 +1037,16 @@ for (const how of ['keyboard', 'drag'])
 // The one measurer: from the DOM when drawn, from a hidden block (built and removed in one go) for `as` or an undrawn block.
 test('measure: textBoxOf reads the drawn block, a hypothetical text or width, and a block that is not drawn, and leaves nothing behind', async () => {
   const h = await begin('right', { text: 'hello', followers: [] });
-  const layer = find(h.view.stageEl, i => dom.hasCls(i, 'vam-text-nodes'));
+  const layer = find(h.view.mapCanvas.stageEl, i => dom.hasCls(i, 'vam-text-nodes'));
   const count = layer.children.length;
   assert.deepEqual(plain(h.view.textBoxOf('t1')), { width: 49, height: 27 }, 'drawn');
   assert.deepEqual(plain(h.view.textBoxOf('t1', { text: LONG })), { width: 300, height: textBox(LONG).h }, 'as: new text');
   assert.deepEqual(plain(h.view.textBoxOf('t1', { width: 80 })), { width: 80, height: textBox('hello', 80).h }, 'as: new width');
   assert.deepEqual(plain(h.view.textBoxOf('t1', { text: LONG, width: 80 })), { width: 80, height: textBox(LONG, 80).h }, 'as: both');
-  h.view.textEls.get('t1').style.width = '300px'; // a drag in progress: as.width still wins, and so does as: width null (automatic)
+  h.view.mapCanvas.textEls.get('t1').style.width = '300px'; // a drag in progress: as.width still wins, and so does as: width null (automatic)
   assert.equal(h.view.textBoxOf('t1', { width: 80 }).width, 80);
   assert.equal(h.view.textBoxOf('t1', { width: null }).width, 49, 'as: automatic');
-  h.view.textEls.delete('t1');
+  h.view.mapCanvas.textEls.delete('t1');
   assert.deepEqual(plain(h.view.textBoxOf('t1')), { width: 49, height: 27 }, 'not drawn: measured hidden');
   assert.equal(h.view.cardHeightOf('t1'), 27);
   assert.equal(h.view.textWidthOf('t1'), 49);

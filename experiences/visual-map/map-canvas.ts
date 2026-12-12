@@ -1,0 +1,241 @@
+import { type TextItem } from "./canvas-items";
+import { describeFocus, focusIsLost, resolveFocus, type MapFocusAnchor } from "./map-focus";
+import { TopicSelection } from "./topic-selection";
+import { type ZoomTier } from "./zoom-tier";
+import { MapSession } from "./session/map-session";
+import { type Rect as RingRect } from "./image-ring";
+import { MapChatPanel } from "./map-chat";
+
+/** One anchor relation as drawn: where it starts (the anchor, map units) and which topic it meets. */
+export interface AnchorLine {
+  imageId: string;
+  anchorId: string;
+  topicId: string;
+  point: { x: number; y: number };
+  /** True when the relation runs from the anchor to the topic (the arrowhead is on the card). */
+  fromAnchor: boolean;
+  /** The anchor's note, for the label. */
+  anchorNote: string;
+  /** The picture when the line belongs to a ring card (straight line, map units); absent for a curved line. */
+  image?: RingRect;
+}
+
+/** What the map canvas needs from the map view. */
+export interface MapCanvasHost {
+  session(): MapSession;
+  selection(): TopicSelection;
+  chat(): MapChatPanel | null;
+  contentEl(): HTMLElement;
+  closed(): boolean;
+  externalRefresh(): boolean;
+  editingTextId(): string | null;
+  render(): void;
+}
+
+/** The drawn map: its elements by id, where the keyboard is on it, and handing focus back after a repaint. */
+export class MapCanvas {
+  viewportEl: HTMLElement | null = null;
+  stageEl: HTMLElement | null = null;
+  edgesEl: SVGSVGElement | null = null;
+  zoneEls = new Map<string, { rect: SVGRectElement; label: SVGTextElement }>();
+  /** The canvas image that had keyboard focus when a change repainted the canvas; focus goes back to it. */
+  focusItemId: string | null = null;
+  /** Persistent, visually hidden live region for research stage changes; outside contentEl so a render never rebuilds it. */
+  announcer: HTMLElement | null = null;
+  edgeEls = new Map<string, SVGPathElement>();
+  /** The dashed line from a picture to each part of its root that has no anchor, by part id (redrawn with the edges). */
+  partLineEls = new Map<string, { path: SVGPathElement; line: AnchorLine }>();
+  /** Node whose card should hold keyboard focus once the next render finishes. */
+  focusNodeId: string | null = null;
+  /** After a render, the resize handle of this card takes focus back (keyboard resizing rebuilds the canvas). */
+  focusResizeNodeId: string | null = null;
+  /** Which of the card's two splitters takes the focus back: the width one (right edge) or the height one (bottom edge). */
+  focusResizeAxis: "width" | "height" = "width";
+  /** Card element per topic id, rebuilt on every render, so a selection change touches only the affected cards. */
+  cardEls = new Map<string, HTMLElement>();
+  /** Text node element per id (tree-attached and free), rebuilt on every render. */
+  textEls = new Map<string, HTMLElement>();
+  /** Image element per image id, rebuilt on every render (the place mode finds its image here). */
+  canvasImageEls = new Map<string, HTMLElement>();
+  summaryEls = new Map<string, HTMLElement>();
+  /** Set while render hands focus back to a card, so that refocus does not restart its preview. */
+  restoringFocus = false;
+  /** A focus restore was skipped because another window was active; done when this window is focused again. */
+  focusRestorePending = false;
+  /** The last control that had focus inside the map, by identity: where a closed dialog or menu sends focus back to. */
+  lastMapFocus: MapFocusAnchor | null = null;
+  /** The zoom tier the viewport classes show now, and the viewport element they were put on. */
+  zoomTier: ZoomTier = "normal";
+  zoomTierEl: HTMLElement | null = null;
+  constructor(private readonly host: MapCanvasHost) {}
+  private get session(): MapSession {
+    return this.host.session();
+  }
+  private get selection(): TopicSelection {
+    return this.host.selection();
+  }
+  private get chat(): MapChatPanel | null {
+    return this.host.chat();
+  }
+  private get contentEl(): HTMLElement {
+    return this.host.contentEl();
+  }
+  private get closed(): boolean {
+    return this.host.closed();
+  }
+  private get externalRefresh(): boolean {
+    return this.host.externalRefresh();
+  }
+  private get editingTextId(): string | null {
+    return this.host.editingTextId();
+  }
+  private render(): void {
+    this.host.render();
+  }
+  renderPreservingFocus(): void {
+    const doc = this.contentEl?.ownerDocument;
+    const current = doc?.activeElement ?? null;
+    // The chat field is restored by render() itself (captureFocus / restoreChatFocus); an open text editor is reopened by paint.
+    if (
+      !doc ||
+      !current ||
+      !this.contentEl.contains(current) ||
+      this.chat?.isInput(current) ||
+      current.closest(".vam-text-node")
+    ) {
+      this.render();
+      return;
+    }
+    const focusedContainer = current === this.contentEl;
+    // The control is found again by what it is (card id, label, class, text), never by its position in the view.
+    const anchor = this.describeMapFocus(current);
+    const active = current as HTMLInputElement;
+    const selection =
+      active.tagName === "INPUT" || active.tagName === "TEXTAREA"
+        ? ([active.selectionStart, active.selectionEnd] as const)
+        : null;
+    this.render();
+    // Another window (Settings in a pop-out) is the active one: a focus move here would make Obsidian blur the element the user is on there.
+    if (!this.mapWindowIsActive()) return;
+    const target = anchor ? this.resolveMapFocus(anchor) : null;
+    if (focusedContainer) this.contentEl.focus();
+    else if (target) target.focus();
+    else this.restoreMapFocus(anchor);
+    if (
+      selection &&
+      (target?.tagName === "INPUT" || target?.tagName === "TEXTAREA") &&
+      selection[0] !== null &&
+      selection[1] !== null
+    )
+      (target as HTMLInputElement).setSelectionRange(selection[0], selection[1]);
+  }
+  /**
+   * The one gate for the focus the map gives itself during an external refresh (refreshFromPlugin: a setting changed in another
+   * window). False then while another Obsidian window (for example Settings in a pop-out) is the active one: the map must not take
+   * focus. Repaints from the map's own work are never gated (activeWindow stays the pop-out even after clicks in the main window). It remembers the skipped restore and does it when the
+   * map's own window gets focus again (see onOpen).
+   */
+  mapWindowIsActive(): boolean {
+    if (!this.externalRefresh) return true;
+    const active = typeof activeWindow === "undefined" ? undefined : activeWindow;
+    const own = this.contentEl?.ownerDocument?.defaultView;
+    if (!active || !own || active === own) return true;
+    this.focusRestorePending = true;
+    return false;
+  }
+  private mapFocusLookup(): {
+    card: (id: string) => HTMLElement | undefined;
+    text: (id: string) => HTMLElement | undefined;
+  } {
+    return { card: id => this.cardEls.get(id), text: id => this.textEls.get(id) };
+  }
+  describeMapFocus(el: Element | null): MapFocusAnchor | null {
+    return describeFocus(el, this.contentEl, id => {
+      const text = (this.session.map?.canvasItems ?? []).find(
+        (item): item is TextItem => item.kind === "text" && item.id === id
+      );
+      // A block that is already gone (undo removed it) is remembered from when it still had focus.
+      return text ? text.parentId : this.lastMapFocus?.itemId === id ? this.lastMapFocus.parentId : null;
+    });
+  }
+  /** The element that now stands for the anchor in the view. */
+  resolveMapFocus(anchor: MapFocusAnchor): HTMLElement | null {
+    return resolveFocus(anchor, this.contentEl, this.mapFocusLookup());
+  }
+  /**
+   * Before a repaint: remembers a focused control that paint does not give back by itself (not a card, a field, the chat or the
+   * search bar) and returns the function that puts focus back on it once the view is rebuilt.
+   */
+  holdMapFocus(): () => void {
+    const current = this.contentEl?.ownerDocument?.activeElement ?? null;
+    // A card is handed back by paint's own card path; fields, the chat and the search bar restore themselves.
+    const ownRestore = [
+      ".vam-node",
+      "input",
+      "textarea",
+      "select",
+      "[contenteditable=true]",
+      ".vam-map-chat",
+      ".vam-map-search"
+    ];
+    if (!current || current.closest(ownRestore.join(","))) return () => {};
+    const anchor = this.describeMapFocus(current);
+    if (!anchor) return () => {};
+    return () => {
+      if (!this.editingTextId) this.restoreMapFocus(anchor);
+    };
+  }
+  /**
+   * Gives focus back to the map when it has been lost (on the page body, or on an element that left the document). Order: the
+   * same control (new element), the card a removed text block hung from, `fallbackNodeId`, the selected card, the canvas.
+   * Focus that is in a dialog, the chat, the search bar or another leaf is not lost, so it is never taken.
+   */
+  restoreMapFocus(anchor: MapFocusAnchor | null, fallbackNodeId?: string): void {
+    const doc = this.contentEl?.ownerDocument;
+    if (!doc || this.closed || !this.mapWindowIsActive() || !focusIsLost(doc, this.contentEl)) return;
+    const selected = this.selection.state.selected;
+    const candidates = [
+      anchor ? this.resolveMapFocus(anchor) : null,
+      anchor?.parentId ? this.cardEls.get(anchor.parentId) : undefined,
+      fallbackNodeId ? this.cardEls.get(fallbackNodeId) : undefined,
+      selected ? this.cardEls.get(selected) : undefined
+    ];
+    this.restoringFocus = true;
+    try {
+      for (const el of candidates) {
+        el?.focus({ preventScroll: true });
+        if (el && doc.activeElement === el) return;
+      }
+      if (this.contentEl.getAttribute("tabindex") === null) this.contentEl.tabIndex = -1;
+      this.contentEl.focus({ preventScroll: true });
+    } finally {
+      this.restoringFocus = false;
+    }
+  }
+  /** True while the user is typing in a text field of the view. The chat field counts only during IME composition (as in changed()). */
+  typingInField(): boolean {
+    const active = this.contentEl.ownerDocument?.activeElement ?? null;
+    return this.chat?.isInput(active)
+      ? this.chat.isComposing
+      : this.contentEl.contains(active) && !!active?.matches("input, textarea, select");
+  }
+  /** A client point in the stage's own units (what `x` and `y` of a canvas item mean). Null when there is no canvas. */
+  stagePoint(client: { x: number; y: number } | null): { x: number; y: number } | null {
+    const viewport = this.viewportEl,
+      v = this.session.map?.viewport;
+    if (!viewport || !v) return null;
+    const rect = viewport.getBoundingClientRect(),
+      zoom = v.zoom || 1,
+      inside =
+        client && client.x >= rect.left && client.x <= rect.right && client.y >= rect.top && client.y <= rect.bottom;
+    const local = inside
+      ? { x: client.x - rect.left, y: client.y - rect.top }
+      : { x: viewport.clientWidth / 2, y: viewport.clientHeight / 2 };
+    return { x: Math.round((local.x - v.x) / zoom), y: Math.round((local.y - v.y) / zoom) };
+  }
+  /** True while the tab is in the background (display:none): its boxes measure 0, so nothing is measured or saved from them then. */
+  hiddenTab(): boolean {
+    const el = this.contentEl as { isShown?: () => boolean } | undefined;
+    return typeof el?.isShown === "function" && !el.isShown();
+  }
+}

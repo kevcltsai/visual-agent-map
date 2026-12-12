@@ -42,13 +42,13 @@ async function harness({ argument }) {
     mutate: work => Promise.resolve().then(work)
   });
   const view = new VisualAgentMapView({ app }, plugin);
-  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.stageEl = dom.element('div');
+  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.mapCanvas.stageEl = dom.element('div');
   view.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {};
   view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.hydrate();
   const host = { children: [], replaceChildren() { this.children = []; }, appendChild(child) { this.children.push(child); } };
-  view.edgesEl = host; view.relationsLayerEl = { children: [], replaceChildren() {}, appendChild() {} };
-  for (const [title] of SPEC) view.cardEls.set(id(title), { offsetLeft: 100, offsetTop: 40, offsetWidth: 300, offsetHeight: 80 });
+  view.mapCanvas.edgesEl = host; view.relationsLayerEl = { children: [], replaceChildren() {}, appendChild() {} };
+  for (const [title] of SPEC) view.mapCanvas.cardEls.set(id(title), { offsetLeft: 100, offsetTop: 40, offsetWidth: 300, offsetHeight: 80 });
   return { view, host, id, repo, tips: () => host.children.filter(c => c.classes.includes('vam-argument-tip')) };
 }
 

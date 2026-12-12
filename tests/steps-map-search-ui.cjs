@@ -47,11 +47,11 @@ async function harness({ collapse = true } = {}) {
   const view = new VisualAgentMapView({ app }, plugin);
   const doc = { activeElement: null };
   const stage = make('div');
-  view.path = MAP; view.map = await repo.readMap(MAP); view.stageEl = stage; view.contentEl = element('div');
+  view.path = MAP; view.map = await repo.readMap(MAP); view.mapCanvas.stageEl = stage; view.contentEl = element('div');
   view.contentEl.root = doc; view.contentEl.ownerDocument = doc; view.contentEl.focus = () => { doc.activeElement = view.contentEl; };
   const contains = view.contentEl.contains; view.contentEl.contains = other => contains.call(view.contentEl, other) || other?.nodeId !== undefined; // cards live in the stage stand-in, which is part of the view
-  view.viewportEl = { clientWidth: 800, clientHeight: 600 };
-  view.announcer = element('div');
+  view.mapCanvas.viewportEl = { clientWidth: 800, clientHeight: 600 };
+  view.mapCanvas.announcer = element('div');
   view.openDetails = () => {};
   const centred = [];
   view.focusNode = (node, persist) => { centred.push({ id: node.id, persist }); };
@@ -64,14 +64,14 @@ async function harness({ collapse = true } = {}) {
     view.contentEl.empty(); const overlay = view.contentEl.createDiv('vam-canvas-overlay');
     const makeDiv = overlay.createDiv.bind(overlay); // records caret restores on the search field
     overlay.createDiv = value => { const box = makeDiv(value); const makeEl = box.createEl.bind(box); box.createEl = (name, v) => { const el = makeEl(name, v); if (name === 'input') el.setSelectionRange = (a, b) => carets.push([a, b]); return el; }; return box; };
-    view.cardEls.clear(); stage.children = []; view.selection.resetTabStop(view.map.nodes.map(n => ({ id: n.id, parentId: n.parentId ?? null })));
+    view.mapCanvas.cardEls.clear(); stage.children = []; view.selection.resetTabStop(view.map.nodes.map(n => ({ id: n.id, parentId: n.parentId ?? null })));
     for (const n of visible()) { view.renderNode(n); }
-    for (const [id, card] of view.cardEls) { card.focus = () => { doc.activeElement = card; }; card.contains = other => other === card; card.nodeId = id; }
+    for (const [id, card] of view.mapCanvas.cardEls) { card.focus = () => { doc.activeElement = card; }; card.contains = other => other === card; card.nodeId = id; }
   };
   view.render = () => { renders++; const restore = view.holdMapSearch(); build(); restore(); };
   await reload(); build();
   const ids2 = ids;
-  const card = key => view.cardEls.get(ids2[key]);
+  const card = key => view.mapCanvas.cardEls.get(ids2[key]);
   const key = () => view.scope.keys.find(k => k.key === 'f' && k.modifiers.length === 1 && k.modifiers[0] === 'Mod');
   const press = (active, init = {}) => {
     doc.activeElement = active;
@@ -84,7 +84,7 @@ async function harness({ collapse = true } = {}) {
   const keydown = (name, init = {}) => { const e = { key: name, isComposing: false, shiftKey: false, ...init, prevented: false }; e.preventDefault = () => { e.prevented = true; }; e.stopPropagation = () => {}; bar().input.fire('keydown', e); return e; };
   const settle = async () => { for (let i = 0; i < 20; i++) await dom.tick(); };
   const flushTimers = () => { for (const t of timers.splice(0)) t.fn?.(); };
-  return { carets, repo, app, contents, view, plugin, ids, doc, stage, card, press, bar, type, keydown, settle, centred, build, timers, flushTimers, renders: () => renders, saved: () => repo.readMap(MAP), spoken: () => view.announcer.text };
+  return { carets, repo, app, contents, view, plugin, ids, doc, stage, card, press, bar, type, keydown, settle, centred, build, timers, flushTimers, renders: () => renders, saved: () => repo.readMap(MAP), spoken: () => view.mapCanvas.announcer.text };
 }
 
 test('34: no Mod+F handler runs until the view registers it; the key lives on the view scope', async () => {
@@ -247,13 +247,13 @@ test('34: Enter and Shift+Enter jump to the next / previous match, cycle, centre
   const h = await harness({ collapse: false });
   h.press(h.card('alpha'));
   h.type('n'); // Alpha plan, Branch, Inner, Deep Needle, Needle 二號
-  const matches = [...h.view.cardEls.entries()].filter(([, c]) => c.classes.has('is-search-match')).map(([id]) => id);
+  const matches = [...h.view.mapCanvas.cardEls.entries()].filter(([, c]) => c.classes.has('is-search-match')).map(([id]) => id);
   assert.ok(matches.length >= 3, 'several matches');
   const saved = JSON.stringify((await h.saved()).viewport);
   h.keydown('Enter'); await h.settle();
   assert.equal(h.centred.at(-1).persist, false, 'viewport is not persisted');
   const first = h.centred.at(-1).id;
-  assert.ok(h.view.cardEls.get(first).classes.has('is-search-current'));
+  assert.ok(h.view.mapCanvas.cardEls.get(first).classes.has('is-search-current'));
   assert.match(h.spoken(), new RegExp(`^1/${matches.length}: `));
   assert.equal(h.doc.activeElement, h.bar().input, 'focus stays in the field');
   assert.equal(h.keydown('Enter').prevented, true);
@@ -450,7 +450,7 @@ test('B14: a search-opened branch carries a small label that disappears with the
 
 test('B32: an outline reveal shows the same opened-for-now mark as search, and removes it when folded back', async () => {
   const h = await harness();
-  h.view.viewportEl.toggleClass = () => {};
+  h.view.mapCanvas.viewportEl.toggleClass = () => {};
   const path = h.view.map.nodes.find(n => n.id === h.ids.deep).path;
   assert.equal(await h.view.revealPath(path), true); await h.settle();
   const labels = () => h.card('branch').children.filter(c => c.classes.has('vam-search-temp-label') && !c.removed);
@@ -465,7 +465,7 @@ test('B32: an outline reveal shows the same opened-for-now mark as search, and r
 });
 
 test('B32-x: Esc folds an outline reveal back, and a click on a card off the opened path does too', async () => {
-  const reveal = async h => { h.view.viewportEl.toggleClass = () => {}; h.doc.querySelector = () => null; const path = h.view.map.nodes.find(n => n.id === h.ids.deep).path; await h.view.revealPath(path); await h.settle(); };
+  const reveal = async h => { h.view.mapCanvas.viewportEl.toggleClass = () => {}; h.doc.querySelector = () => null; const path = h.view.map.nodes.find(n => n.id === h.ids.deep).path; await h.view.revealPath(path); await h.settle(); };
   const marked = h => h.card('branch')?.classes.has('is-temp-open');
   const esc = h => { const e = { key: 'Escape', target: null, defaultPrevented: false, prevented: false, preventDefault() { this.prevented = true; }, stopPropagation() {} }; h.view.onMapKeydown(e); return e; };
   const click = (h, key) => h.view.onCardClick({ target: { closest: () => null }, metaKey: false, ctrlKey: false }, h.card(key), h.view.map.nodes.find(n => n.id === h.ids[key]));
@@ -487,7 +487,7 @@ test('B32-x: Esc folds an outline reveal back, and a click on a card off the ope
 });
 
 test('B32-y: a real pointerdown, pointerup, click on a card off the opened path folds an outline reveal; a card on it keeps it', async () => {
-  const reveal = async h => { h.view.viewportEl.toggleClass = () => {}; h.doc.querySelector = () => null; const path = h.view.map.nodes.find(n => n.id === h.ids.deep).path; await h.view.revealPath(path); await h.settle(); };
+  const reveal = async h => { h.view.mapCanvas.viewportEl.toggleClass = () => {}; h.doc.querySelector = () => null; const path = h.view.map.nodes.find(n => n.id === h.ids.deep).path; await h.view.revealPath(path); await h.settle(); };
   const realClick = async (h, key) => {
     const card = h.card(key); const target = { closest: () => null };
     card.handlers.get('pointerdown')({ target, button: 0, clientX: 5, clientY: 5, pointerId: 1, metaKey: false, ctrlKey: false });
@@ -507,7 +507,7 @@ test('B32-y: a real pointerdown, pointerup, click on a card off the opened path 
 });
 
 test('B32-y: after a reveal focus is back on the map so Esc folds it; Esc in the chat input does not', async () => {
-  const reveal = async h => { h.view.viewportEl.toggleClass = () => {}; h.doc.querySelector = () => null; const path = h.view.map.nodes.find(n => n.id === h.ids.deep).path; await h.view.revealPath(path); await h.settle(); };
+  const reveal = async h => { h.view.mapCanvas.viewportEl.toggleClass = () => {}; h.doc.querySelector = () => null; const path = h.view.map.nodes.find(n => n.id === h.ids.deep).path; await h.view.revealPath(path); await h.settle(); };
   const esc = (h, target) => { const e = { key: 'Escape', target, defaultPrevented: false, prevented: false, preventDefault() { this.prevented = true; }, stopPropagation() {} }; h.view.onMapKeydown(e); return e; };
   const el = (match) => ({ closest: selector => (selector.split(',').some(s => match.includes(s.trim())) ? el(match) : null), classList: { contains: () => false } });
   const h = await harness();
@@ -544,9 +544,9 @@ test('B14: the next hit in another folded branch folds the earlier one back and 
   h.press(h.card('alpha')); h.type('needle');
   h.keydown('Enter'); await h.settle();
   assert.ok(h.card('deep'), 'first hit: first branch open');
-  assert.equal(h.view.cardEls.get(far.id), undefined);
+  assert.equal(h.view.mapCanvas.cardEls.get(far.id), undefined);
   h.keydown('Enter'); h.keydown('Enter'); await h.settle();
-  assert.ok(h.view.cardEls.get(far.id), 'the new branch is open');
+  assert.ok(h.view.mapCanvas.cardEls.get(far.id), 'the new branch is open');
   assert.equal(h.card('deep'), undefined, 'the earlier branch folded back');
   assert.equal(h.card('deep2'), undefined);
   assert.equal(h.view.map.nodes.find(n => n.id === h.ids.branch).collapsed, true);
@@ -554,7 +554,7 @@ test('B14: the next hit in another folded branch folds the earlier one back and 
 
 test('B14: an outline reveal into a folded branch opens it for the view only, no collapse write, no history', async () => {
   const h = await harness();
-  h.view.viewportEl.toggleClass = () => {};
+  h.view.mapCanvas.viewportEl.toggleClass = () => {};
   const path = h.view.map.nodes.find(n => n.id === h.ids.deep).path;
   const before = h.view.history.past.length;
   const stored = JSON.stringify((await h.saved()).nodes);

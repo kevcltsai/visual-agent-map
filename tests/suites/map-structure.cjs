@@ -489,7 +489,7 @@ async function viewHarness(reply, { fragments = false } = {}) {
   view.path = mapPath; view.map = await repo.readMap(mapPath); view.render = () => {}; view.focusNode = () => {}; view.hydrate = reload;
   await reload();
   const cards = new Map(view.map.nodes.map(n => [n.id, element('div', 'vam-node')]));
-  for (const [id, card] of cards) view.cardEls.set(id, card);
+  for (const [id, card] of cards) view.mapCanvas.cardEls.set(id, card);
   const saved = async () => (await repo.readMap(mapPath)).nodes;
   const parentOf = async key => (await saved()).find(n => n.id === ids[key])?.parentId;
   // Owner decision 2026-10-19: Start hides the window and the review runs in the view; the finished result is read

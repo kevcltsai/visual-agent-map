@@ -68,11 +68,12 @@ async function makeView({ repo, app, contents, mapDoc, MAP }) {
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
   view.chatHighlight.armHighlightFade = () => {};
   const hydrate = async () => { view.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };
-  Object.assign(view, { path: MAP, map: mapDoc, contentEl: element('div'), stageEl: element('div'), render() {}, hydrate, ancestorContext: async () => '', focusNode() {}, openDetails() {} });
+  Object.assign(view, { path: MAP, map: mapDoc, contentEl: element('div'), render() {}, hydrate, ancestorContext: async () => '', focusNode() {}, openDetails() {} });
+  Object.assign(view.mapCanvas ??= {}, { stageEl: element('div') });
   view.noteRecord.queueCharts = () => {};
-  view.viewportEl = element('div');
-  view.viewportEl.getBoundingClientRect = () => ({ left: 10, top: 5, right: 810, bottom: 605, width: 800, height: 600 });
-  view.viewportEl.clientWidth = 800; view.viewportEl.clientHeight = 600;
+  view.mapCanvas.viewportEl = element('div');
+  view.mapCanvas.viewportEl.getBoundingClientRect = () => ({ left: 10, top: 5, right: 810, bottom: 605, width: 800, height: 600 });
+  view.mapCanvas.viewportEl.clientWidth = 800; view.mapCanvas.viewportEl.clientHeight = 600;
   await hydrate();
   const plan = { fail: new Set(), reply: new Map() };
   view.readMapSourceGroups = async () => [];

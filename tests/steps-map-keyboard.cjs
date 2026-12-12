@@ -58,13 +58,13 @@ async function harness({ language = 'en' } = {}) {
   });
   const view = new VisualAgentMapView({ app }, plugin);
   const stage = make('div');
-  view.path = MAP; view.map = await repo.readMap(MAP); view.stageEl = stage; view.contentEl = element('div');
+  view.path = MAP; view.map = await repo.readMap(MAP); view.mapCanvas.stageEl = stage; view.contentEl = element('div');
   view.focusNode = () => {}; view.openDetails = () => {};
   const reload = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   let renders = 0;
   view.hydrate = reload;
   view.render = () => { renders++; build(); };
-  const build = () => { view.cardEls.clear(); stage.children = []; view.selection.resetTabStop(view.map.nodes.map(n => ({ id: n.id, parentId: n.parentId ?? null }))); for (const n of view.map.nodes) view.renderNode(n); };
+  const build = () => { view.mapCanvas.cardEls.clear(); stage.children = []; view.selection.resetTabStop(view.map.nodes.map(n => ({ id: n.id, parentId: n.parentId ?? null }))); for (const n of view.map.nodes) view.renderNode(n); };
   await reload(); build();
   const added = [];
   view.addNode = async (parent, title) => { added.push(parent ? parent.id : null); };
@@ -406,7 +406,7 @@ test('21 (V3.3 P1.3): a blank name on a new card, by Enter or by blur, takes the
     assert.equal(noteCount(h), notes - 1, `${how}: the note is gone`);
     assert.equal(h.view.history.canRedo, false, `${how}: no redo`);
     assert.equal(h.view.inlineName, null);
-    assert.equal(h.view.focusNodeId, h.ids.leaf, `${how}: focus is handed back to the parent card, as Esc does`);
+    assert.equal(h.view.mapCanvas.focusNodeId, h.ids.leaf, `${how}: focus is handed back to the parent card, as Esc does`);
   }
 });
 
@@ -426,7 +426,7 @@ test('21: Esc in the name field of a new topic takes the add back: no card, no M
   assert.match(trashed[0], /\/Unassigned\//, 'it is the note undo had parked in Unassigned');
   assert.equal(h.view.inlineName, null);
   // The keyboard goes back to the parent card (stand-in DOM: the render's focus target is the parent id).
-  assert.equal(h.view.focusNodeId, h.ids.leaf, 'focus is handed back to the parent card');
+  assert.equal(h.view.mapCanvas.focusNodeId, h.ids.leaf, 'focus is handed back to the parent card');
   assert.equal(h.view.keepCanvasOnFieldRestore, true, 'the repaint does not pan');
 });
 

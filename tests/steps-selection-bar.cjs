@@ -32,7 +32,7 @@ async function harness(spec) {
     mutate: work => Promise.resolve().then(work)
   });
   const view = new VisualAgentMapView({ app }, plugin);
-  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.stageEl = dom.element('div');
+  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.mapCanvas.stageEl = dom.element('div');
   view.contentEl.ownerDocument = { querySelector: () => null };
   view.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {}; view.fit = () => {};
   view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };

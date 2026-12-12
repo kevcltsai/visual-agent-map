@@ -39,9 +39,9 @@ async function harness(spec) {
     mutate: async fn => fn()
   });
   const view = new VisualAgentMapView({ app }, plugin);
-  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.stageEl = element('div');
+  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.mapCanvas.stageEl = element('div');
   // A shown canvas of a fixed size: focusNode moves the camera for real and saves it like a pan.
-  view.viewportEl = { clientWidth: 1200, clientHeight: 800 };
+  view.mapCanvas.viewportEl = { clientWidth: 1200, clientHeight: 800 };
   view.transform = () => {}; view.openDetails = () => {}; view.render = () => {};
   view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)])));
   view.cardHeightOf = () => 180;

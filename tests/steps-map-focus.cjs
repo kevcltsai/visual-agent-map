@@ -51,7 +51,7 @@ async function harness() {
   contentEl.addEventListener('focusin', event => view.trackMapFocus?.(event.target));
   const state = { extraToolbarControl: false, empty: false };
   const build = () => {
-    contentEl.empty(); view.cardEls.clear(); view.textEls.clear();
+    contentEl.empty(); view.mapCanvas.cardEls.clear(); view.mapCanvas.textEls.clear();
     const toolbar = contentEl.add('div', { cls: 'vam-toolbar' });
     if (state.extraToolbarControl) toolbar.add('button', { text: 'Undo' });
     toolbar.add('button', { cls: 'vam-map-switcher', label: 'Switch mind map' });
@@ -59,17 +59,17 @@ async function harness() {
     toolbar.add('button', { cls: 'vam-layout-button', text: 'Layout' });
     const stage = contentEl.add('div', { cls: 'vam-stage' });
     for (const n of view.map.nodes) {
-      const card = stage.add('div', { cls: 'vam-node', tabindex: 0 }); card.dataset.nodeId = n.id; view.cardEls.set(n.id, card);
+      const card = stage.add('div', { cls: 'vam-node', tabindex: 0 }); card.dataset.nodeId = n.id; view.mapCanvas.cardEls.set(n.id, card);
       card.add('button', { cls: 'vam-structure-tool', text: 'Links' });
     }
     for (const item of view.map.canvasItems ?? []) {
-      const el = stage.add('div', { cls: 'vam-text-node', tabindex: 0 }); el.dataset.itemId = item.id; view.textEls.set(item.id, el);
+      const el = stage.add('div', { cls: 'vam-text-node', tabindex: 0 }); el.dataset.itemId = item.id; view.mapCanvas.textEls.set(item.id, el);
     }
   };
   // render(): paint remembers focus first and gives it back last, like holdMapSearch.
-  view.render = () => { const keep = view.holdMapFocus?.() ?? (() => {}); build(); keep(); };
+  view.render = () => { const keep = view.mapCanvas.holdMapFocus?.() ?? (() => {}); build(); keep(); };
   build();
-  const card = key => view.cardEls.get(ids[key]);
+  const card = key => view.mapCanvas.cardEls.get(ids[key]);
   const inMap = () => contentEl.contains(doc.activeElement);
   return { repo, app, view, doc, contentEl, ids, card, build, state, notices, modals, menus, inMap, active: () => doc.activeElement };
 }
@@ -116,7 +116,7 @@ test('08: a repaint keeps focus on the same toolbar control even when the contro
   const h = await harness();
   h.contentEl.querySelector('.vam-layout-button').focus();
   h.state.extraToolbarControl = true; // a control appears before it, as Undo does once there is history
-  h.view.renderPreservingFocus();
+  h.view.mapCanvas.renderPreservingFocus();
   assert.equal(h.inMap(), true);
   assert.ok(h.active().classes.has('vam-layout-button'), 'the new Layout button, not whatever sits at the old index');
 });
@@ -128,7 +128,7 @@ function inactive(h, { mapIsPopout = false } = {}) {
   const focused = [];
   const track = el => { const orig = el.focus; el.focus = function (...a) { focused.push(this.tagName + '.' + [...this.classes].join('.')); return orig.apply(this, a); }; };
   const origBuild = h.build;
-  h.view.render = () => { const keep = h.view.holdMapFocus?.() ?? (() => {}); origBuild(); for (const e of h.contentEl.all()) track(e); track(h.contentEl); keep(); };
+  h.view.render = () => { const keep = h.view.mapCanvas.holdMapFocus?.() ?? (() => {}); origBuild(); for (const e of h.contentEl.all()) track(e); track(h.contentEl); keep(); };
   return { mapWin, other, focused, track };
 }
 
@@ -142,7 +142,7 @@ test('#18: a repaint while another window is active (Settings pop-out) moves no 
       w.focused.length = 0;
       await h.view.refreshFromPlugin();
       assert.deepEqual(w.focused, [], `renderPreservingFocus does not refocus (map in ${mapIsPopout ? 'a pop-out' : 'main'})`);
-      assert.equal(h.view.focusRestorePending, true, 'the skipped restore is remembered');
+      assert.equal(h.view.mapCanvas.focusRestorePending, true, 'the skipped restore is remembered');
       assert.equal(h.view.externalRefresh, false, 'the gate closes again after the refresh');
       globalWin.activeWindow = w.mapWin;
       h.contentEl.querySelector('.vam-layout-button').focus();
@@ -176,14 +176,14 @@ test('#18: a text editor reopened while another window was active gets the focus
   const block = h.contentEl.querySelector('.vam-stage').add('div', { cls: 'vam-text-node', tabindex: 0 });
   block.dataset.itemId = 'tx';
   const field = block.add('textarea', { cls: 'vam-text-node-input' });
-  h.view.textEls.set('tx', block);
+  h.view.mapCanvas.textEls.set('tx', block);
   h.view.editingTextId = 'tx';
-  h.view.lastMapFocus = { itemId: 'tx' };
-  h.view.focusRestorePending = true;
+  h.view.mapCanvas.lastMapFocus = { itemId: 'tx' };
+  h.view.mapCanvas.focusRestorePending = true;
   h.doc.activeElement = h.doc.body;
   h.view.onMapWindowFocus();
   assert.equal(h.active(), field, 'the editing field, not the block around it, has focus');
-  h.view.focusRestorePending = true;
+  h.view.mapCanvas.focusRestorePending = true;
   const elsewhere = h.contentEl.querySelector('.vam-layout-button');
   elsewhere.focus();
   h.view.onMapWindowFocus();
@@ -207,7 +207,7 @@ test('#18: the repaint restorers for the chat field and the search field keep st
       await h.view.refreshFromPlugin();
       assert.equal(h.doc.activeElement, h.doc.body, `${name}: an external refresh does not refocus while another window is active`);
       element.focus();
-      h.view.renderPreservingFocus();
+      h.view.mapCanvas.renderPreservingFocus();
       assert.ok(h.doc.activeElement !== h.doc.body, `${name}: the map's own repaint refocuses even though activeWindow is still the other window`);
       globalWin.activeWindow = w.mapWin;
       element.focus();
@@ -227,10 +227,10 @@ test('C-#14: the map\'s own repaint (chat reply) restores the chat input althoug
       h.view.render = () => { const restore = h.view.chatWindow.detachMapChat(); h.doc.activeElement = h.doc.body; restore(); };
       input.focus();
       globalWin.activeWindow = w.other; // the pop-out stays the active window even after clicks in the map window
-      h.view.renderPreservingFocus();
+      h.view.mapCanvas.renderPreservingFocus();
       assert.equal(h.doc.activeElement, input, 'the chat input has focus after the reply repaint');
       h.doc.activeElement = h.doc.body;
-      h.view.restoreMapFocus(null);
+      h.view.mapCanvas.restoreMapFocus(null);
       assert.equal(h.inMap(), true, 'restoreMapFocus is not gated outside an external refresh');
     } finally { delete globalWin.activeWindow; }
   }
@@ -289,7 +289,7 @@ test('#16: undo that removes the focused text block puts focus on its parent car
     const h = await harness();
     h.view.map.canvasItems = [{ id: 't1', kind: 'text', text: 'Hi', x: 0, y: 0, ...(parent ? { parentId: h.ids.leaf } : {}) }];
     h.build();
-    h.view.textEls.get('t1').focus();
+    h.view.mapCanvas.textEls.get('t1').focus();
     h.view.map.canvasItems = []; // the undo removed the block
     h.view.render();
     assert.equal(h.inMap(), true);
@@ -358,7 +358,7 @@ test('wiring: paint holds and restores the map focus, onOpen tracks focusin, and
   const fs = require('node:fs'), path = require('node:path');
   const source = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
   const paint = source.slice(source.indexOf('private paint(): void'), source.indexOf('/** What the empty canvas says'));
-  assert.match(paint, /const keepMapFocus = this\.holdMapFocus\(\);/);
+  assert.match(paint, /const keepMapFocus = this\.mapCanvas\.holdMapFocus\(\);/);
   assert.ok(paint.indexOf('keepMapFocus();') > paint.indexOf('this.contentEl.empty();'), 'restored after the rebuild');
   assert.match(source, /registerDomEvent\(this\.contentEl, "focusin", event => this\.trackMapFocus\(event\.target\)\)/);
   for (const dialog of ['OutlineImportModal(', 'ui.organize_notes', 'ui.unassigned_notes', 'ui.archived_notes'])
@@ -465,7 +465,7 @@ const MENU_OPENERS = {
   openLayoutMenu: h => h.view.openLayoutMenu({}),
   onCanvasContextMenu_card: h => h.view.onCanvasContextMenu({ target: h.card('leaf'), clientX: 5, clientY: 5, preventDefault() {} }),
   onCanvasContextMenu_canvas: h => {
-    h.view.stagePoint = () => ({ x: 1, y: 1 });
+    h.view.mapCanvas.stagePoint = () => ({ x: 1, y: 1 });
     h.view.onCanvasContextMenu({ target: h.contentEl.querySelector('.vam-stage'), clientX: 5, clientY: 5, preventDefault() {} });
   },
   boundary_label_contextmenu: h => {

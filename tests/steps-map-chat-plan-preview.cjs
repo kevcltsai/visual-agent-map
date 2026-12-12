@@ -65,7 +65,7 @@ async function harness() {
   });
   const view = new VisualAgentMapView({ app }, plugin);
   view.changed = () => {};
-  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.stageEl = dom.element('div');
+  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.mapCanvas.stageEl = dom.element('div');
   view.render = () => {}; view.focusNode = () => {}; view.drawEdges = () => {}; view.updateHistoryButtons = () => {}; view.fit = () => {}; view.chatWindow.relocateMapChat = () => {};
   const chat = fakeChat();
   view.chat = chat;
@@ -75,8 +75,8 @@ async function harness() {
 }
 
 const child = (parentId, title, ref) => ({ kind: 'add_child', parentId, title, ...(ref ? { ref } : {}) });
-const ghostLayer = h => dom.find(h.view.stageEl, i => i.hasClass('vam-plan-ghosts'));
-const ghosts = h => dom.findAll(h.view.stageEl, i => i.hasClass('vam-plan-ghost'));
+const ghostLayer = h => dom.find(h.view.mapCanvas.stageEl, i => i.hasClass('vam-plan-ghosts'));
+const ghosts = h => dom.findAll(h.view.mapCanvas.stageEl, i => i.hasClass('vam-plan-ghost'));
 const ghostTexts = h => ghosts(h).map(g => dom.texts(g).join('|'));
 /** A plan of 18 new cards in three groups (over the 15-action limit, so it waits for Apply). */
 async function planned(extra = []) {
@@ -153,14 +153,14 @@ test('E3 preview relations (counter-example): planned relations are dashed lines
     return { h, card: h.chat.plans[0] };
   };
   const { h, card } = await build();
-  const lines = () => dom.findAll(h.view.stageEl, i => i.hasClass('vam-plan-ghost-edge') && i.hasClass('is-relation'));
+  const lines = () => dom.findAll(h.view.mapCanvas.stageEl, i => i.hasClass('vam-plan-ghost-edge') && i.hasClass('is-relation'));
   assert.equal(lines().length, 2, 'card to card and card to planned card; the one to a card hidden in "more" is skipped');
   assert.ok(lines().every(line => ghostLayer(h).children.includes(line)), 'in the preview layer');
   assert.equal(JSON.stringify(h.view.map).includes('RelNew'), false, 'map');
   assert.equal(h.writes, 0, 'no relation is written while the plan waits');
   const source = h.view.mapExportSource();
   assert.equal(source.edges().some(e => e.hasClass?.('vam-plan-ghost-edge')), false, 'export edge layer');
-  assert.equal(lines().some(line => (h.view.edgesEl?.children ?? []).includes(line)), false, 'not in the edge layer');
+  assert.equal(lines().some(line => (h.view.mapCanvas.edgesEl?.children ?? []).includes(line)), false, 'not in the edge layer');
   h.view.mapFind.mapSearch = { query: 'RelNew', currentId: null };
   assert.deepEqual(plain(h.view.mapFind.mapSearchResult()?.matches ?? []), [], 'map-search');
   h.view.mapFind.mapSearch = null;
@@ -182,7 +182,7 @@ test('E3 preview: a waiting plan draws its new cards dashed and marked Preview, 
   assert.equal(ghosts(h).length, 12, 'three groups: 3 cards and one "more" each');
   assert.deepEqual(ghostTexts(h).filter(t => t.includes('more')), ['Preview|… 3 more', 'Preview|… 3 more', 'Preview|… 3 more']);
   assert.ok(ghostTexts(h).includes('Preview|GhostA1'));
-  assert.equal(dom.findAll(h.view.stageEl, i => i.hasClass('vam-plan-ghost-edge')).length, 12);
+  assert.equal(dom.findAll(h.view.mapCanvas.stageEl, i => i.hasClass('vam-plan-ghost-edge')).length, 12);
   assert.equal(card.items.length, 18, 'the text list keeps every card');
   assert.ok(card.previewNote, 'the card says the dashed cards are these and the map is checked again');
   assert.equal(card.blocked(), null, 'Apply can be pressed');
@@ -250,7 +250,7 @@ test('E3 cleanup (counter-example): Cancel, Apply, the next message, a map switc
 test('E3 #14 (counter-example): a plan with cards but no anchors keeps the anchors-only shape legal and draws no dots; clearing takes dots and cards together', async () => {
   const { h, card } = await planned();
   assert.deepEqual(plain(h.view.planPreview.current.anchors), []); assert.equal(h.view.planPreview.current.cards.length, 18);
-  assert.equal(dom.findAll(h.view.stageEl, i => i.hasClass('is-preview')).length, 0, 'no dashed dots');
+  assert.equal(dom.findAll(h.view.mapCanvas.stageEl, i => i.hasClass('is-preview')).length, 0, 'no dashed dots');
   h.view.planPreview.current = { token: h.view.mapChatConversation.planToken, anchors: [] };
   h.view.planPreview.paintGhosts();
   assert.equal(ghostLayer(h), undefined, 'an anchors-only preview draws no cards');
@@ -334,7 +334,7 @@ test('E3-x layout (counter-example): two parents previewed at once at 25% zoom: 
   map.viewport = { ...map.viewport, zoom: 0.25 };
   map.nodes.push({ ...map.nodes.find(n => n.id === h.ids.b), id: 'in-the-way', title: 'In the way', parentId: h.ids.root, x: 760, y: 380 });
   const sized = (w, ht) => Object.assign(dom.element('div'), { offsetWidth: w, offsetHeight: ht });
-  h.view.cardEls = new Map(map.nodes.map(n => [n.id, sized(280, 120)]));
+  h.view.mapCanvas.cardEls = new Map(map.nodes.map(n => [n.id, sized(280, 120)]));
   let writes = 0;
   const realApply = h.view.chatReplyLoop.applyMapChatActions.bind(h.view.chatReplyLoop);
   h.view.chatReplyLoop.applyMapChatActions = (...args) => { writes++; return realApply(...args); };

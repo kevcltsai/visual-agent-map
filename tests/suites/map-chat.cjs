@@ -1833,7 +1833,7 @@ async function syncFixture() {
   view.refreshCard = (...args) => { calls.refreshCard++; return realRefresh(...args); };
   const baseRender = view.render; view.render = () => { renders++; baseRender(); };
   const cards = new Map();
-  view.stageEl = { querySelector: selector => { const id = /data-node-id="(.+)"\]/.exec(selector)[1]; if (!cards.has(id)) { cards.set(id, { dataset: {}, querySelector: () => null, createSpan: () => ({ id: '', textContent: '' }), setAttr() {} }); } return cards.get(id); } };
+  view.mapCanvas.stageEl = { querySelector: selector => { const id = /data-node-id="(.+)"\]/.exec(selector)[1]; if (!cards.has(id)) { cards.set(id, { dataset: {}, querySelector: () => null, createSpan: () => ({ id: '', textContent: '' }), setAttr() {} }); } return cards.get(id); } };
   const changeNote = async () => { await h.repo.updateNote(view.map.nodes[0].path, { summary: 'Changed ' + Math.random() }); };
   const sync = async () => { calls.drawEdges = 0; calls.refreshCard = 0; renders = 0; await view.synchronize(); return { ...calls, renders }; };
   return { h, chat, view, changeNote, sync };
@@ -1867,13 +1867,13 @@ integrationTest('map chat C3: the batched sync (editing branch) leaves the same 
   const realDraw = Object.getPrototypeOf(view).drawEdges; let draws = 0;
   view.drawEdges = function () { draws++; return realDraw.call(this); };
   // Fake layout: every card gets its own box, so each edge has distinct coordinates.
-  view.cardEls = new Map(view.map.nodes.map((n, i) => [n.id, { offsetLeft: 100 * i, offsetTop: 40 * i + 7, offsetWidth: 90, offsetHeight: 30 }]));
-  const makeEdges = () => { const edges = { kids: [], replaceChildren() { this.kids = []; }, appendChild(p) { this.kids.push(p); } }; view.edgesEl = edges; view.edgeEls = new Map(); return edges; };
+  view.mapCanvas.cardEls = new Map(view.map.nodes.map((n, i) => [n.id, { offsetLeft: 100 * i, offsetTop: 40 * i + 7, offsetWidth: 90, offsetHeight: 30 }]));
+  const makeEdges = () => { const edges = { kids: [], replaceChildren() { this.kids = []; }, appendChild(p) { this.kids.push(p); } }; view.mapCanvas.edgesEl = edges; view.mapCanvas.edgeEls = new Map(); return edges; };
   const snapshot = edges => edges.kids.map(p => JSON.stringify({ attrs: p.attrs, classes: p.classes }));
   // Old behaviour: each card refresh redraws all edges.
   // A refreshed card changes height (its content grew), so an edge drawn before the cards are refreshed has the wrong end points.
-  const resetBoxes = () => { for (const [id, box] of view.cardEls) { box.offsetHeight = 30; box.grew = false; } };
-  const innerRefresh = view.refreshCard; view.refreshCard = function (node, ...rest) { const box = view.cardEls.get(node.id); if (box && !box.grew) { box.grew = true; box.offsetHeight += 11 * (1 + view.map.nodes.indexOf(node)); } return innerRefresh.call(this, node, ...rest); };
+  const resetBoxes = () => { for (const [id, box] of view.mapCanvas.cardEls) { box.offsetHeight = 30; box.grew = false; } };
+  const innerRefresh = view.refreshCard; view.refreshCard = function (node, ...rest) { const box = view.mapCanvas.cardEls.get(node.id); if (box && !box.grew) { box.grew = true; box.offsetHeight += 11 * (1 + view.map.nodes.indexOf(node)); } return innerRefresh.call(this, node, ...rest); };
   resetBoxes();
   const oldEdges = makeEdges(); for (const node of view.map.nodes) view.refreshCard(node); const oldDraws = draws; const oldSnap = snapshot(oldEdges);
   // New behaviour: synchronize on the editing branch (IME composition in the chat field).
@@ -1884,7 +1884,7 @@ integrationTest('map chat C3: the batched sync (editing branch) leaves the same 
 });
 async function scheduleFixture() {
   const { h, chat, view } = await syncFixture();
-  let painted = 0; view.renderPreservingFocus = () => { painted++; };
+  let painted = 0; view.mapCanvas.renderPreservingFocus = () => { painted++; };
   const run = name => { h.timers.length = 0; view[name](); const fire = h.timers.pop(); assert.ok(fire, 'a repaint was scheduled'); painted = 0; const left = h.timers.length; fire(); return { painted, rescheduled: h.timers.length > left || h.timers.length > 0 }; };
   return { h, chat, view, run, reset: () => { view.researchRenderTimer = null; } };
 }
@@ -1907,7 +1907,7 @@ integrationTest('map chat C4: repainting with the chat field focused keeps focus
   const baseRender = view.render; let renders = 0;
   view.render = () => { renders++; baseRender(); list = [stop, other, chat.inputEl]; /* the repaint adds a stop-research button in front */ };
   chat.inputEl.value = 'half-typed'; chat.inputEl.selectionStart = 2; chat.inputEl.selectionEnd = 5; chat.inputEl.focus();
-  view.renderPreservingFocus();
+  view.mapCanvas.renderPreservingFocus();
   assert.equal(renders, 1);
   assert.ok(h.page.doc.activeElement === chat.inputEl, 'focus is still in the chat field, not on another control'); assert.equal(chat.inputEl.selectionStart, 2); assert.equal(chat.inputEl.selectionEnd, 5);
 });
@@ -1920,7 +1920,7 @@ integrationTest('map chat: keys inside the chat field are not taken by the view 
   const eventOn = target => ({ target, isComposing: false, defaultPrevented: false });
   assert.equal(find2(['Mod'], 'z').func(eventOn(chatField)), true, 'Mod+Z stays with the text field (its own undo)'); assert.equal(travel.length, 0);
   assert.equal(find2(['Mod', 'Shift'], 'z').func(eventOn(chatField)), true); assert.equal(travel.length, 0);
-  h.view.cardEls = new Map([['x', { id: 'card' }]]); // a card exists, but it does not have focus
+  h.view.mapCanvas.cardEls = new Map([['x', { id: 'card' }]]); // a card exists, but it does not have focus
   assert.equal(find2(['Mod'], 'Enter').func(eventOn(chatField)), true, 'Mod+Enter is not turned into "add subtopic" inside the chat');
   assert.equal(find2(['Shift'], 'Enter').func(eventOn(chatField)), true, 'Shift+Enter stays a line break');
   assert.equal(find2([], 'F2').func(eventOn(chatField)), true);
@@ -3364,9 +3364,9 @@ integrationTest('P2.4a: each result line names the one card it is about (the car
 });
 integrationTest('P2.4a: Locate on a result goes to the card at the same zoom and flashes it once; a card that is gone gets no button', async () => {
   const h = await harness(); await h.view.hydrate(); const chat = h.open();
-  delete h.view.focusNode; h.view.viewportEl = { clientWidth: 800, clientHeight: 600 }; h.view.transform = () => {}; h.view.saveViewport = () => { throw new Error('Locate does not save the viewport'); };
+  delete h.view.focusNode; h.view.mapCanvas.viewportEl = { clientWidth: 800, clientHeight: 600 }; h.view.transform = () => {}; h.view.saveViewport = () => { throw new Error('Locate does not save the viewport'); };
   h.view.map.viewport = { x: 40, y: 30, zoom: 0.3 };
-  const card = h.view.cardEls.get(h.ids.b) ?? h.rootEl.createDiv('card'); h.view.cardEls.set(h.ids.b, card);
+  const card = h.view.mapCanvas.cardEls.get(h.ids.b) ?? h.rootEl.createDiv('card'); h.view.mapCanvas.cardEls.set(h.ids.b, card);
   const lines = await apply(h, [{ kind: 'rename_topic', nodeId: h.ids.b, title: 'Moved here' }, { kind: 'rename_topic', nodeId: 'zzz', title: 'Nope' }]);
   chat.begin('move'); chat.finish('ok', lines); openDetails(chat.logEl);
   const rows = findAll(chat.logEl, i => hasClass(i, 'vam-map-chat-line'));
@@ -4044,8 +4044,8 @@ integrationTest('B1 ui: Enter sends, Shift+Enter does not, and IME composition k
 integrationTest('B1 ui: a repaint and a map change during IME composition leave the field, its text and its composing state alone', async () => {
   const h = await harness({ empty: true }); await h.view.hydrate(); h.repaint(); const chat = h.view.chat; const input = chat.inputEl; input.focus(); input.value = 'ㄅㄆ'; input.fire('compositionstart');
   h.repaint(); assert.equal(chat.isComposing, true); assert.equal(chat.draft, 'ㄅㄆ'); assert.equal(h.page.doc.activeElement, input);
-  assert.equal(h.view.typingInField(), true, 'the view treats it as typing: the sync waits');
-  input.fire('compositionend'); assert.equal(h.view.typingInField(), false);
+  assert.equal(h.view.mapCanvas.typingInField(), true, 'the view treats it as typing: the sync waits');
+  input.fire('compositionend'); assert.equal(h.view.mapCanvas.typingInField(), false);
 });
 
 integrationTest('B1 ui: Escape on any control of the window folds it; the view\'s own Escape (clear the selection) ignores anything inside the window', async () => {
@@ -4216,7 +4216,7 @@ test('B1 ui: the stylesheet takes colours and sizes from Obsidian variables only
 
 test('B1 ui: render() builds the workspace as the chat window, the canvas (viewport + overlay), and the selection bar lives in the canvas', () => {
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8'); const render = source.slice(source.indexOf('  private render(): void {'), source.indexOf('  /** `shownNode` may be a display copy'));
-  assert.match(render, /const canvas = workspace\.createDiv\("vam-canvas"\)/); assert.match(render, /this\.viewportEl = canvas\.createDiv\("vam-viewport"\)/); assert.match(render, /const overlay = canvas\.createDiv\("vam-canvas-overlay"\)/);
+  assert.match(render, /const canvas = workspace\.createDiv\("vam-canvas"\)/); assert.match(render, /this\.mapCanvas\.viewportEl = canvas\.createDiv\("vam-viewport"\)/); assert.match(render, /const overlay = canvas\.createDiv\("vam-canvas-overlay"\)/);
   assert.match(render, /this\.renderSelectionBar\(canvas\)/);
 });
 
@@ -7242,7 +7242,7 @@ test('persona 27: cards whose drawn height grew past what the layout assumed are
 integrationTest('persona 27: a card that grows after the layout (cover picture arrived) and now covers another is laid out again; opening moves nothing', async () => {
   const h = await harness(); await h.view.hydrate();
   const heights = {}; for (const n of h.view.map.nodes) heights[n.id] = 180;
-  h.view.cardEls = new Map(h.view.map.nodes.map(n => [n.id, { get offsetHeight() { return heights[n.id]; } }]));
+  h.view.mapCanvas.cardEls = new Map(h.view.map.nodes.map(n => [n.id, { get offsetHeight() { return heights[n.id]; } }]));
   const where = () => JSON.stringify(h.view.map.nodes.map(n => [n.id, n.x, n.y]));
   const before = where();
   h.view.settleCardHeights(); await tick(); await tick();
@@ -7254,7 +7254,7 @@ integrationTest('persona 27: a card that grows after the layout (cover picture a
 });
 
 // ---- persona 27b: the height settling writes through the queue, and never inside a chat reply's step -----------------------
-const fakeCards = (h, heights) => { h.view.cardEls = new Map(h.view.map.nodes.map(n => [n.id, { get offsetHeight() { return heights[n.id]; } }])); };
+const fakeCards = (h, heights) => { h.view.mapCanvas.cardEls = new Map(h.view.map.nodes.map(n => [n.id, { get offsetHeight() { return heights[n.id]; } }])); };
 const undoSteps = h => h.view.history.past.length;
 // Every Map.md transaction takes a moment to commit (a real vault is slower than the fake one), so two that overlap really overlap.
 const slowCommits = (h, ms = 15) => {
@@ -8008,7 +8008,7 @@ integrationTest('map chat records: A12 records follow renameMapTo, Organize move
 integrationTest('map chat records: A12 delete map keeps records; undo delete restores conversation', async () => {
   const h = await harness({ records: true }); await h.view.hydrate(); const chat = h.open();
   await sendOne(h, 'keep me', 'kept'); const [file] = recordFiles(h); const text = h.contents.get(file);
-  h.app.fileManager.trashFile = async item => { h.files.delete(item.path); h.contents.delete(item.path); }; h.view.restoreMapFocus = () => {};
+  h.app.fileManager.trashFile = async item => { h.files.delete(item.path); h.contents.delete(item.path); }; h.view.mapCanvas.restoreMapFocus = () => {};
   h.view.deleteCurrentMap(); h.control.modals.at(-1).choices[0].action(); await until(() => h.view.deletedMap?.deleted);
   assert.equal(h.contents.get(file), text, 'the record is not touched'); assert.equal(h.files.has(MAP), false, 'only the map file went to the trash');
   await h.view.travel(false); await until(() => h.view.map);

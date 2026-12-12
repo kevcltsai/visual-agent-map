@@ -41,7 +41,7 @@ async function harness(spec = [['Root', null, 80, 80]], heights = {}) {
     repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), pendingSuggestions: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false
   });
   const view = new VisualAgentMapView({ app }, plugin);
-  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.stageEl = element('div');
+  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.mapCanvas.stageEl = element('div');
   const focused = [];
   view.focusNode = node => focused.push(node.id); view.openDetails = () => {}; view.render = () => {};
   view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
@@ -288,8 +288,8 @@ test('a child batch frames the parent and every new child without Show all, and 
   const { VisualAgentMapView } = replay.load('main.ts', { obsidian: { ...obsidian, Component: class {}, MarkdownRenderChild: class {} } });
   const view = new VisualAgentMapView({ app }, withExpansionCoordinator({ repo, settings: { ...DEFAULT_SETTINGS }, rebuildDerivedData: async () => {}, mutate: async fn => fn() }));
   let focused = 0;
-  Object.assign(view, { path: mapPath, map: mapDoc, render: () => {}, hydrate: async () => {}, focusNode: () => { focused++; }, saveViewport: () => {}, canvasInset: () => 58,
-    viewportEl: { clientWidth: 1000, clientHeight: 700 } });
+  Object.assign(view, { path: mapPath, map: mapDoc, render: () => {}, hydrate: async () => {}, focusNode: () => { focused++; }, saveViewport: () => {}, canvasInset: () => 58 });
+  Object.assign(view.mapCanvas ??= {}, { viewportEl: { clientWidth: 1000, clientHeight: 700 } });
   const items = ['One', 'Two', 'Three', 'Four', 'Five', 'Six'].map(title => ({ title, task: title, contribution: '' }));
   await view.createChildBatch(parent, items);
   assert.equal(focused, 0, 'no per-child focus on the pre-layout position');

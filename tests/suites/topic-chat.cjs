@@ -1352,7 +1352,7 @@ integrationTest('topic chat Escape gives the focus back: to the button that open
   const h = await harness();
   const focused = [];
   const card = key => ({ focus: () => focused.push('card:' + key) });
-  h.view.cardEls = new Map([[h.ids.a, card('a')], [h.ids.b, card('b')], [h.ids.c, card('c')]]);
+  h.view.mapCanvas.cardEls = new Map([[h.ids.a, card('a')], [h.ids.b, card('b')], [h.ids.c, card('c')]]);
   const escape = () => h.win().el.fire('keydown', { key: 'Escape' });
   // Button entry: the empty suggestion panel's AI explore button gets the focus back.
   const panel = element('div'); panel.root = h.page.doc;
@@ -1521,7 +1521,7 @@ async function switching() {
   const h = await harness();
   const edits = [];
   h.view.openCardTextEditor = (...args) => { edits.push(args); };
-  h.view.cardEls = new Map();
+  h.view.mapCanvas.cardEls = new Map();
   const click = (key, extra) => h.view.onCardClick(clickOf(extra), {}, h.node(key));
   return { h, edits, click };
 }
@@ -1629,12 +1629,12 @@ async function pointing() {
   const h = await harness();
   const edits = [];
   h.view.openCardTextEditor = (...args) => { edits.push(args); return false; };
-  h.view.stageEl = h.page.root.createDiv('vam-stage');
+  h.view.mapCanvas.stageEl = h.page.root.createDiv('vam-stage');
   Object.assign(h.page.doc, { addEventListener() {}, removeEventListener() {} });
   h.view.labelCard = () => {}; // display-only text; the fake DOM has no textContent setter
   for (const key of ['a', 'b']) h.view.renderNode(h.node(key));
   const press = (key, { dx = 0, target, clickOnly, ...mods } = {}) => {
-    const card = h.view.cardEls.get(h.ids[key]);
+    const card = h.view.mapCanvas.cardEls.get(h.ids[key]);
     Object.assign(card, { setPointerCapture() {}, releasePointerCapture() {}, hasPointerCapture: () => false });
     const at = withClosest(target ?? card);
     if (clickOnly) { card.fire('click', { target: at, ...mods }); return; } // a press on a field or button ends at pointerdown, only the click reaches the card
@@ -1663,7 +1663,7 @@ integrationTest('topic chat switch (real pointer path): window closed, drag, Cmd
   const seen = edits.length; press('b', { dx: 60 }); assert.equal(h.view.topicChatOpen.entry.nodeId, h.ids.a, 'drag'); assert.equal(edits.length, seen, 'a drag is not a click');
   press('b', { metaKey: true }); press('b', { ctrlKey: true }); assert.equal(h.view.topicChatOpen.entry.nodeId, h.ids.a, 'Cmd/Ctrl');
   for (const [tag, cls] of [['input', 'vam-card-title-input'], ['textarea', 'vam-card-summary-input'], ['button', '']]) {
-    const field = element(tag, { cls }); h.view.cardEls.get(h.ids.b).appendChild?.(field); field.parent = h.view.cardEls.get(h.ids.b); withClosest(field);
+    const field = element(tag, { cls }); h.view.mapCanvas.cardEls.get(h.ids.b).appendChild?.(field); field.parent = h.view.mapCanvas.cardEls.get(h.ids.b); withClosest(field);
     h.view.suppressClickUntil = 0;
     press('b', { target: field, clickOnly: true }); assert.equal(h.view.topicChatOpen.entry.nodeId, h.ids.a, cls || tag); if (tag !== 'button') assert.equal(edits.at(-1)?.[0].target, field, 'the real editor gets the field as target and ignores it');
   }

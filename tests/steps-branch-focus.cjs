@@ -51,7 +51,7 @@ async function harness() {
   contentEl.addEventListener('focusin', event => view.trackMapFocus?.(event.target));
   const state = { extraToolbarControl: false, empty: false };
   const build = () => {
-    contentEl.empty(); view.cardEls.clear(); view.textEls.clear();
+    contentEl.empty(); view.mapCanvas.cardEls.clear(); view.mapCanvas.textEls.clear();
     const toolbar = contentEl.add('div', { cls: 'vam-toolbar' });
     if (state.extraToolbarControl) toolbar.add('button', { text: 'Undo' });
     toolbar.add('button', { cls: 'vam-map-switcher', label: 'Switch mind map' });
@@ -59,17 +59,17 @@ async function harness() {
     toolbar.add('button', { cls: 'vam-layout-button', text: 'Layout' });
     const stage = contentEl.add('div', { cls: 'vam-stage' });
     for (const n of view.map.nodes) {
-      const card = stage.add('div', { cls: 'vam-node', tabindex: 0 }); card.dataset.nodeId = n.id; view.cardEls.set(n.id, card);
+      const card = stage.add('div', { cls: 'vam-node', tabindex: 0 }); card.dataset.nodeId = n.id; view.mapCanvas.cardEls.set(n.id, card);
       card.add('button', { cls: 'vam-structure-tool', text: 'Links' });
     }
     for (const item of view.map.canvasItems ?? []) {
-      const el = stage.add('div', { cls: 'vam-text-node', tabindex: 0 }); el.dataset.itemId = item.id; view.textEls.set(item.id, el);
+      const el = stage.add('div', { cls: 'vam-text-node', tabindex: 0 }); el.dataset.itemId = item.id; view.mapCanvas.textEls.set(item.id, el);
     }
   };
   // render(): paint remembers focus first and gives it back last, like holdMapSearch.
-  view.render = () => { const keep = view.holdMapFocus?.() ?? (() => {}); build(); keep(); };
+  view.render = () => { const keep = view.mapCanvas.holdMapFocus?.() ?? (() => {}); build(); keep(); };
   build();
-  const card = key => view.cardEls.get(ids[key]);
+  const card = key => view.mapCanvas.cardEls.get(ids[key]);
   const inMap = () => contentEl.contains(doc.activeElement);
   return { repo, app, view, doc, contentEl, ids, card, build, state, notices, modals, menus, inMap, active: () => doc.activeElement };
 }

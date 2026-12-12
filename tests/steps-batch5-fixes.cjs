@@ -11,7 +11,7 @@ const panView = () => {
   const handlers = new Map();
   const captured = [];
   const classes = new Set();
-  view.viewportEl = {
+  view.mapCanvas.viewportEl = {
     handlers, clientWidth: 800, clientHeight: 600,
     addEventListener(name, fn) { handlers.set(name, fn); }, removeEventListener(name) { handlers.delete(name); },
     setPointerCapture(id) { captured.push(id); }, releasePointerCapture() {},

@@ -44,6 +44,8 @@ const make = (cache, extra = {}) => {
     selection: new (S.load('experiences/visual-map/topic-selection.ts').TopicSelection)(),
     coverObserver: null, coverGeneration: 0, coverPending: new WeakSet(), ...extra
   });
+  // A view that has drawn no cards (the constructor did not run).
+  view.mapCanvas.cardEls = undefined;
   return view;
 };
 const card = () => { const c = dom.element('div'); c.createEl('h3', { cls: 'vam-card-title' }); c.createEl('p', { cls: 'vam-card-summary' }); return c; };
@@ -191,7 +193,7 @@ test('counterexample 3: releasing covers (redraw or close) disconnects the obser
   view.paintCover(card(), 'Topics/n.md');
   assert.equal(observers.length, 2, 'a new observer after a release');
   const source = read('experiences/visual-map/view.ts');
-  const render = source.match(/this\.cardEls\.clear\(\);[\s\S]{0,80}/)[0];
+  const render = source.match(/this\.mapCanvas\.cardEls\.clear\(\);[\s\S]{0,80}/)[0];
   assert.ok(source.includes('this.releaseCovers();'), 'render and close call releaseCovers');
   assert.ok((source.match(/this\.releaseCovers\(\)/g) ?? []).length >= 2, render);
   const close = source.match(/async onClose\(\)[\s\S]*?\n  }\n/)[0];
@@ -574,11 +576,8 @@ const shareView = () => {
   const cover = dom.findAll(cardA, i => dom.hasCls(i, 'vam-card-cover'))[0];
   const img = Object.assign(imgs(cardA)[0], { setAttribute(name, value) { this.attrs[name] = value; } });
   const writes = [];
-  Object.assign(view, {
-    map: { version: 1, id: 'm', title: 'M', nodes, canvasItems: items, viewport: { x: 0, y: 0, zoom: 1 } }, path: 'M/Map.md', notes: new Map(),
-    cardEls: new Map([['a', cardA], ['b', cardB]]), closed: false,
-    plugin: { mutate: async work => { writes.push('queue'); await work(); } }
-  });
+  Object.assign(view, { map: { version: 1, id: 'm', title: 'M', nodes, canvasItems: items, viewport: { x: 0, y: 0, zoom: 1 } }, path: 'M/Map.md', notes: new Map(), closed: false, plugin: { mutate: async work => { writes.push('queue'); await work(); } } });
+  Object.assign(view.mapCanvas ??= {}, { cardEls: new Map([['a', cardA], ['b', cardB]]) });
   return { view, cardA, cover, img, writes };
 };
 

@@ -62,28 +62,28 @@ async function harness({ direction, build, boxes } = {}) {
   });
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = MAP; view.map = await repo.readMap(MAP);
-  if (direction) view.map.layout = { direction }; view.contentEl = element('div'); view.stageEl = element('div');
+  if (direction) view.map.layout = { direction }; view.contentEl = element('div'); view.mapCanvas.stageEl = element('div');
   view.focusNode = () => {}; view.openDetails = () => {};
   view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.hydrate();
-  view.announcer = element('div');
+  view.mapCanvas.announcer = element('div');
   const hidden = id => { for (let n = view.map.nodes.find(x => x.id === id); n?.parentId; n = view.map.nodes.find(x => x.id === n.parentId)) if (view.map.nodes.find(x => x.id === n.parentId)?.collapsed) return true; return false; };
   view.render = () => {
-    view.stageEl.children = []; view.cardEls = new Map(); view.textEls.clear(); view.summaryEls.clear();
+    view.mapCanvas.stageEl.children = []; view.mapCanvas.cardEls = new Map(); view.mapCanvas.textEls.clear(); view.mapCanvas.summaryEls.clear();
     for (const n of view.map.nodes) {
       if (hidden(n.id)) continue;
       const [x, y] = layout[n.id] ?? [0, 0];
-      const card = view.stageEl.child('div', 'vam-node');
+      const card = view.mapCanvas.stageEl.child('div', 'vam-node');
       Object.assign(card, { offsetLeft: x, offsetTop: y, offsetWidth: BOX.w, offsetHeight: BOX.h });
-      view.cardEls.set(n.id, card);
+      view.mapCanvas.cardEls.set(n.id, card);
     }
     view.renderCanvasItems();
   };
   view.render();
   const settle = async () => { await pending; await dom.tick(); await pending; };
   const onDisk = async () => plain((await repo.readMap(MAP)).canvasItems ?? []);
-  const el = id => find(view.stageEl, i => i.dataset?.itemId === id);
-  const area = () => find(view.stageEl, i => i.tag === 'textarea');
+  const el = id => find(view.mapCanvas.stageEl, i => i.dataset?.itemId === id);
+  const area = () => find(view.mapCanvas.stageEl, i => i.tag === 'textarea');
   const sum = (members, over = {}) => ({ id: 's1', kind: 'summary', parentId: ids.root, members, text: 'Both too costly', ...over });
   return { repo, view, ids, settle, onDisk, el, area, notices, menus, sum, layout };
 }
@@ -91,7 +91,7 @@ async function harness({ direction, build, boxes } = {}) {
 test('render: the brace and its text are drawn at the outer edge of the framed subtrees, as a labelled group; text stays text', async () => {
   const h = await harness({ build: ids => [h0(ids)] });
   function h0(ids) { return { id: 's1', kind: 'summary', parentId: ids.root, members: [ids.b, ids.c], text: '<img src=x onerror=alert(1)>' }; }
-  const layer = find(h.view.stageEl, i => dom.hasCls(i, 'vam-summaries'));
+  const layer = find(h.view.mapCanvas.stageEl, i => dom.hasCls(i, 'vam-summaries'));
   assert.equal(layer.attrs.role, 'group');
   assert.equal(layer.attrs['aria-label'], 'Summary brackets');
   const s = h.el('s1');
@@ -111,7 +111,7 @@ test('render: the brace and its text are drawn at the outer edge of the framed s
 
 test('render: the range covers the cards between the first and last member; no bracket without a layer when none exists', async () => {
   const none = await harness();
-  assert.equal(find(none.view.stageEl, i => dom.hasCls(i, 'vam-summaries')), undefined, 'a map without brackets draws nothing new');
+  assert.equal(find(none.view.mapCanvas.stageEl, i => dom.hasCls(i, 'vam-summaries')), undefined, 'a map without brackets draws nothing new');
   const h = await harness({ build: ids => [{ id: 's1', kind: 'summary', parentId: ids.root, members: [ids.a, ids.c], text: 'x' }] });
   const path = find(h.el('s1'), i => i.tag === 'path').attrs.d;
   assert.match(path, /^M 1194 0 /, 'starts at Alpha (top 0)');
@@ -208,7 +208,7 @@ test('A3 refusals: not adjacent, across parents, the root, a balanced run over b
     assert.equal(h.area(), undefined, text);
     assert.equal(h.notices.length, 1, text);
     assert.equal(h.notices[0], text);
-    assert.equal(h.view.announcer.text, text, 'the live region says it too');
+    assert.equal(h.view.mapCanvas.announcer.text, text, 'the live region says it too');
   };
   await refuse([h.ids.a, h.ids.c], 'Select topics that sit next to each other, with none left out in between.');
   await refuse([h.ids.b1, h.ids.c], 'Select topics under the same parent topic.');
@@ -313,7 +313,7 @@ test('A3 clean-up: a member moved to another parent or removed shrinks or remove
 
 test('T6 P3 entries (counterexample 15, D4/D10): Note style… only for one regular topic (in the toolbar More list); a multi-selection and presentation get none; Menu key / Shift+F10 (client 0,0) opens the menu beside the card', async () => {
   const h = await harness();
-  const card = h.view.cardEls.get(h.ids.b);
+  const card = h.view.mapCanvas.cardEls.get(h.ids.b);
   card.getBoundingClientRect = () => ({ left: 500, bottom: 190, top: 150, right: 700 });
   const event = (x = 1, y = 1) => ({ clientX: x, clientY: y, preventDefault() {}, target: { closest: selector => (selector === '.vam-node' ? card : null) } });
   const titles = () => h.menus.at(-1).items.map(i => i.title);
@@ -340,7 +340,7 @@ test('T6 P3 entries (counterexample 15, D4/D10): Note style… only for one regu
   for (const mode of ['presentation']) {
     const g = await harness();
     if (mode === 'presentation') g.view.presentation = { order: [], currentId: 'x' };
-    const gcard = g.view.cardEls.get(g.ids.b);
+    const gcard = g.view.mapCanvas.cardEls.get(g.ids.b);
     const before = g.menus.length;
     g.view.onCanvasContextMenu({ clientX: 1, clientY: 1, preventDefault() {}, target: { closest: selector => (selector === '.vam-node' ? gcard : null) } });
     assert.equal(g.menus.length, before, `${mode}: no menu, so no Note style…`);
@@ -361,7 +361,7 @@ test('A5 wiring: the integration context gets the brackets of that parent only; 
 
 test('entries: right-click on a card offers the bracket for the multi-selection (or that card); presentation gets none', async () => {
   const h = await harness();
-  const card = h.view.cardEls.get(h.ids.b);
+  const card = h.view.mapCanvas.cardEls.get(h.ids.b);
   const event = () => ({ clientX: 1, clientY: 1, preventDefault() {}, target: { closest: selector => (selector === '.vam-node' ? card : null) } });
   h.view.onCanvasContextMenu(event());
   assert.equal(h.menus.at(-1).items.some(i => i.title === 'Add summary bracket'), true, 'one card (B07): the bracket is in the right-click menu as in the toolbar More list');
@@ -409,7 +409,7 @@ test('F2 fit: the text box of a bracket follows the side transform, and fit coun
   assert.deepEqual(plain(geometry.summaryTextBox('up', at, 200, 40)), { x: 0, y: 160, w: 200, h: 40 });
   const view = read('experiences/visual-map/view.ts');
   const fit = view.slice(view.indexOf('private fit(): void'), view.indexOf('private setupPan'));
-  assert.ok(fit.includes('summaryTextBox(') && fit.includes('this.summaryEls'));
+  assert.ok(fit.includes('summaryTextBox(') && fit.includes('this.mapCanvas.summaryEls'));
   const viewer = read('experiences/sharing/viewer/main.ts');
   const viewerFit = viewer.slice(viewer.indexOf('function fit(): void'), viewer.indexOf('function center('));
   assert.ok(viewerFit.includes('.vam-summary-text') && viewerFit.includes('is-side-left'));
@@ -448,7 +448,7 @@ test('bug bash #26 view: bracket text beside a card that is not a member is push
 
 test('C1 card context menu (B07): one topic gets the toolbar actions, then the ⋯ list in its groups, Remove last; each entry runs the same action as its toolbar button', async () => {
   const h = await harness();
-  const card = h.view.cardEls.get(h.ids.b);
+  const card = h.view.mapCanvas.cardEls.get(h.ids.b);
   const event = () => ({ clientX: 1, clientY: 1, preventDefault() {}, target: { closest: selector => (selector === '.vam-node' ? card : null) } });
   const calls = [];
   h.view.openTopicChat = node => calls.push(['ai', node.id]);

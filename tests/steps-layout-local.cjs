@@ -40,7 +40,7 @@ async function harness(spec, extra = {}) {
     mutate: work => (pending = Promise.resolve().then(work))
   });
   const view = new VisualAgentMapView({ app }, plugin);
-  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.stageEl = dom.element('div');
+  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.mapCanvas.stageEl = dom.element('div');
   let fits = 0;
   view.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {}; view.fit = () => { fits++; };
   view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
@@ -304,7 +304,7 @@ test('Tidy after fold: the Layout menu switch is saved; with it on, a fold or un
   const tidyLeft = () => computeTidy(h.view.map, copy => h.view.arrangeAll(copy)).positions.size;
   const focused = [];
   h.view.focusNode = node => focused.push(node.id);
-  h.view.cardEls.set(h.id('perf-b0'), { offsetHeight: 180 });
+  h.view.mapCanvas.cardEls.set(h.id('perf-b0'), { offsetHeight: 180 });
   for (const collapsed of [true, false]) {
     const steps = h.view.history.past.length;
     // The repaint after the fold measures the revealed cards: every card turns out shorter than the guess.

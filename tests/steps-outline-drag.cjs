@@ -92,7 +92,7 @@ test('B18 batch UI: Alt+Arrow from the outline does not hand the focus to the ca
   f.view.onScreenSiblingOrder = doc => doc.nodes;
   f.view.runAvailability.mergeUnlocked = () => true;
   let focusDuringWrite = 'unset';
-  f.view.mapChange = async change => { focusDuringWrite = f.view.focusNodeId; change(f.view.map); };
+  f.view.mapChange = async change => { focusDuringWrite = f.view.mapCanvas.focusNodeId; change(f.view.map); };
   assert.equal(await f.view.outlineMove('d', { shift: -1 }), null);
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(focusDuringWrite, null, 'no canvas card is asked to take the focus');

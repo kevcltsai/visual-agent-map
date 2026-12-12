@@ -1100,3 +1100,107 @@ integrationTest('Organize restores a citing note whose derived fields its own fi
   assert.deepEqual(plain((await repo.readNote(vault.cites)).sourcePaths), [vault.betaFirst], 'the citation points where Beta is again');
   for (const path of Object.values(vault.paths)) assert.ok(app.vault.getAbstractFileByPath(path), path);
 });
+
+// ---- Folder-move error paths and rollback ------------------------------------------------------------------------
+/** A map with one card under Mind Maps, its bytes, and a rename whose derived-data rebuild runs `onRebuild(call)`. */
+async function renameCase(onRebuild) {
+  const data = fixture('en');
+  const { repo, app } = data;
+  const mapPath = await repo.createMap('A');
+  const doc = await repo.readMap(mapPath);
+  doc.nodes.push(await repo.createNote('Card', 'model', doc, mapPath, 'workspace'));
+  await repo.saveMap(mapPath, doc);
+  await repo.rebuildDerivedData();
+  const rebuild = repo.rebuildDerivedData.bind(repo);
+  const calls = { rebuild: 0 };
+  repo.rebuildDerivedData = async scope => { if (onRebuild) await onRebuild(++calls.rebuild, data, mapPath); return rebuild(scope); };
+  return { ...data, mapPath, calls, before: snapshot(data) };
+}
+const RENAMED = 'Agent Workspace/Mind Maps/B';
+
+integrationTest('renameTopic refuses an unreadable map before anything moves', async () => {
+  const data = await renameCase();
+  data.contents.set(data.mapPath, '---\nvisual-agent-map: true\n---\nbroken');
+  const before = snapshot(data);
+  await assert.rejects(data.repo.renameTopic(data.mapPath, 'B'));
+  assertUnchanged(data, before, 'an unreadable map');
+});
+
+integrationTest('a rename whose rebuild fails restores folder and Map.md, rebuilds again and keeps the first error', async () => {
+  const data = await renameCase(call => { if (call === 1) throw new Error('injected rebuild failure'); });
+  await assert.rejects(data.repo.renameTopic(data.mapPath, 'B'), error => error.message === 'injected rebuild failure');
+  assert.equal(data.calls.rebuild, 2);
+  assertUnchanged(data, data.before, 'a failed rebuild');
+});
+
+integrationTest('a restored Map.md is not reported as coordinates changed outside', async () => {
+  const data = await renameCase(call => { if (call === 1) throw new Error('injected rebuild failure'); });
+  data.contents.set(data.mapPath, data.contents.get(data.mapPath).replace(/"x": -?\d+/, '"x": 4321'));
+  assert.equal(await data.repo.coordinatesChangedOutside(data.mapPath), true, 'precondition');
+  await assert.rejects(data.repo.renameTopic(data.mapPath, 'B'), /injected rebuild failure/);
+  assert.equal(await data.repo.coordinatesChangedOutside(data.mapPath), false);
+});
+
+integrationTest('a rename rollback keeps a later Map.md edit, still moves the folder back, and reports both errors', async () => {
+  const data = await renameCase((call, { contents }) => {
+    if (call !== 1) return;
+    contents.set(`${RENAMED}/Map.md`, `${contents.get(`${RENAMED}/Map.md`)}\nOwner edit\n`);
+    throw new Error('injected rebuild failure');
+  });
+  await assert.rejects(data.repo.renameTopic(data.mapPath, 'B'), 
+    /^Error: Topic rename failed \((Error: )?injected rebuild failure\); rollback also failed \(Topic map changed after rename; rollback would overwrite edits\.\)\.$/);
+  assert.ok(data.contents.get(data.mapPath).includes('Owner edit'));
+  assert.ok(!data.app.vault.getAbstractFileByPath(RENAMED));
+});
+
+integrationTest('a rename rollback never moves onto an occupied original folder, and reports every failure', async () => {
+  const data = await renameCase(async (call, { app }) => {
+    if (call === 2) throw new Error('second rebuild failure');
+    await app.vault.createFolder('Agent Workspace/Mind Maps/A');
+    throw new Error('injected rebuild failure');
+  });
+  await assert.rejects(data.repo.renameTopic(data.mapPath, 'B'), 
+    /^Error: Topic rename failed \((Error: )?injected rebuild failure\); rollback also failed \(Renamed topic folder could not be restored safely\.; (Error: )?second rebuild failure\)\.$/);
+  assert.ok(data.app.vault.getAbstractFileByPath(`${RENAMED}/Map.md`), 'the topic stays where it is');
+});
+
+integrationTest('a rename rollback whose folder move silently does nothing is reported', async () => {
+  const data = await renameCase((call, { app }) => {
+    if (call !== 1) return;
+    app.fileManager.renameFile = async () => {};
+    throw new Error('injected rebuild failure');
+  });
+  await assert.rejects(data.repo.renameTopic(data.mapPath, 'B'), /rollback also failed \(A folder move did not take effect on disk/);
+});
+
+integrationTest('a folder-setting change is refused when a map is unreadable, and moves nothing', async () => {
+  const data = fixture('en');
+  const { repo, app, contents } = data;
+  await repo.createMap('A');
+  contents.set(await repo.createMap('Z'), '---\nvisual-agent-map: true\n---\nbroken');
+  const before = snapshot(data);
+  await assert.rejects(repo.changeMapFolder('mindMapsFolder', 'Agent Workspace/Ideas'), /a map in the folder cannot be read/);
+  assertUnchanged(data, before, 'an unreadable map');
+  assert.equal(repo.settings.mindMapsFolder, 'Agent Workspace/Mind Maps');
+});
+
+integrationTest('a folder-setting change still applies when trashing the empty old folder fails', async () => {
+  const { repo, app } = fixture('en');
+  await repo.createMap('A');
+  app.fileManager.trashFile = async () => { throw new Error('trash refused'); };
+  assert.equal((await repo.changeMapFolder('mindMapsFolder', 'Agent Workspace/Ideas')).size, 1);
+  assert.equal(repo.settings.mindMapsFolder, 'Agent Workspace/Ideas');
+});
+
+integrationTest('after a failed folder-setting change its target container no longer counts as managed', async () => {
+  const { repo, app } = fixture('en');
+  await repo.createMap('A');
+  const rename = app.fileManager.renameFile;
+  app.fileManager.renameFile = async () => { throw new Error('injected'); };
+  await assert.rejects(repo.changeMapFolder('mindMapsFolder', 'Agent Workspace/Ideas'), /injected/);
+  app.fileManager.renameFile = rename;
+  await repo.ensureTopicFolders('Agent Workspace/Ideas/Stray');
+  const stray = 'Agent Workspace/Ideas/Stray/Map.md';
+  await app.vault.create(stray, core.serializeMap({ ...map([]), id: 'stray', title: 'Stray' }));
+  await assert.rejects(repo.renameTopic(stray, 'Other'), /view-only/);
+});

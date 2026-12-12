@@ -142,11 +142,11 @@ const copyOf = (h, ids, target = card) => {
   h.view.selection.setSelected(null); h.view.selection.replaceMulti([]);
   if (ids.length === 1) h.view.selection.setSelected(h.ids[ids[0]]); else for (const key of ids) h.view.selection.replaceMulti([...h.view.selection.state.multiSelected, h.ids[key]]);
   const event = clipboardEvent(target);
-  h.view.onClipboardEvent('copy', event);
+  h.view.mapClipboard.onClipboardEvent('copy', event);
   h.lastRaw = event.clipboardData.store.get(MIME);
   return event;
 };
-const pasteOf = (h, data, target = card) => { const event = clipboardEvent(target, data); h.view.onClipboardEvent('paste', event); return event; };
+const pasteOf = (h, data, target = card) => { const event = clipboardEvent(target, data); h.view.mapClipboard.onClipboardEvent('paste', event); return event; };
 const clipboardModule = load('experiences/visual-map/clipboard.ts', { obsidian });
 const parse = text => JSON.parse(JSON.stringify(clipboardModule.parseClipboard(text)));
 const files = h => [...h.contents.keys()].filter(p => p.endsWith('.md')).sort();
@@ -154,7 +154,7 @@ const cutOf = (h, ids, target = card) => {
   h.view.selection.setSelected(null); h.view.selection.replaceMulti([]);
   if (ids.length === 1) h.view.selection.setSelected(h.ids[ids[0]]); else for (const key of ids) h.view.selection.replaceMulti([...h.view.selection.state.multiSelected, h.ids[key]]);
   const event = clipboardEvent(target);
-  h.view.onClipboardEvent('cut', event);
+  h.view.mapClipboard.onClipboardEvent('cut', event);
   h.lastRaw = event.clipboardData.store.get(MIME);
   return event;
 };
@@ -260,7 +260,7 @@ async function popoutOf(h) {
 const cutIn = (h, view, key) => {
   view.selection.setSelected(h.ids[key]); view.selection.replaceMulti([]);
   const event = clipboardEvent(card);
-  view.onClipboardEvent('cut', event);
+  view.mapClipboard.onClipboardEvent('cut', event);
   return event.clipboardData.store.get(MIME);
 };
 
@@ -271,7 +271,7 @@ test('F-4 a cut made in a popout window is cleared there when another view copie
   assert.deepEqual(cutMarked(pop), [h.ids.branch, h.ids.kid].sort(), 'the popout shows the cut');
   assert.equal(h.sessionFor(h.plugin).get()?.mode, 'cut');
   h.view.selection.setSelected(h.ids.leaf); h.view.selection.replaceMulti([]);
-  h.view.onClipboardEvent('copy', clipboardEvent(card));
+  h.view.mapClipboard.onClipboardEvent('copy', clipboardEvent(card));
   assert.equal(h.sessionFor(h.plugin).get()?.mode, 'copy', 'the copy replaced the cut');
   assert.deepEqual(cutMarked(pop), [], 'no is-cut left in the popout');
   assert.equal(labelsOf(pop), 0, 'and no "Cut" part in the accessible name');
@@ -287,7 +287,7 @@ test('F-4 a cut shows in every window that shows the map, and goes away everywhe
   assert.deepEqual(cutMarked(pop), [h.ids.branch, h.ids.kid].sort(), 'the other window shows it too');
   pop.selection.setSelected(h.ids.other); pop.selection.replaceMulti([]);
   const foreign = clipboardEvent(card, { 'text/plain': 'something else' });
-  pop.onClipboardEvent('paste', foreign);
+  pop.mapClipboard.onClipboardEvent('paste', foreign);
   await tick(); await tick();
   assert.deepEqual(cutMarked(h.view), []); assert.deepEqual(cutMarked(pop), []);
 });
@@ -296,14 +296,14 @@ test('F-4 counter-example: with no cut pending a copy leaves the other windows a
   const h = await clipHarness();
   const pop = await popoutOf(h);
   h.view.selection.setSelected(h.ids.leaf); h.view.selection.replaceMulti([]);
-  assert.doesNotThrow(() => h.view.onClipboardEvent('copy', clipboardEvent(card)));
+  assert.doesNotThrow(() => h.view.mapClipboard.onClipboardEvent('copy', clipboardEvent(card)));
   assert.deepEqual(cutMarked(pop), []);
   const raw = cutIn(h, h.view, 'branch');
   assert.deepEqual(cutMarked(pop), [h.ids.branch, h.ids.kid].sort());
   // A paste of the exact string into a topic of this very branch is refused; a refused paste is a failed check, which
   // cancels the cut (FLOWS: any failed copy/cut/paste check clears the cut mark), so the mark goes in the popout too.
   pop.selection.setSelected(h.ids.kid); pop.selection.replaceMulti([]);
-  pop.onClipboardEvent('paste', clipboardEvent(card, { [MIME]: raw }));
+  pop.mapClipboard.onClipboardEvent('paste', clipboardEvent(card, { [MIME]: raw }));
   await tick(); await tick();
   assert.notEqual(h.sessionFor(h.plugin).get()?.mode, 'cut', 'the refused paste cancels the cut');
   assert.deepEqual(cutMarked(pop), [], 'the mark is gone from the popout');

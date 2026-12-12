@@ -316,8 +316,8 @@ test('d: while reading, the edit switches are off and edit keys, menus, details 
   view.chat = { isBusy: false, refreshPlan() {}, get draft() { draftRead = true; return 'hello'; } };
   await view.sendMapChat();
   assert.equal(draftRead, false, 'the chat message is not even read');
-  assert.equal(view.searchKey({ isComposing: false, defaultPrevented: false }), false, 'Mod+F is swallowed');
-  assert.equal(view.mapSearch, null);
+  assert.equal(view.mapFind.searchKey({ isComposing: false, defaultPrevented: false }), false, 'Mod+F is swallowed');
+  assert.equal(view.mapFind.mapSearch, null);
   await tick();
   assert.equal(h.mutateCalls(), 0);
   assert.equal(h.opened(), 0, 'no details sidebar for a card that is not read');
@@ -606,12 +606,12 @@ test('s (B3): copy, cut and paste do nothing while reading', async () => {
   const { view } = h;
   view.selection.state.selected = h.nodes[0].id;
   let set = 0, prevented = 0, pasted = 0;
-  view.pasteFromClipboard = () => { pasted++; };
-  view.copyToClipboard = () => { set++; };
+  view.mapClipboard.pasteFromClipboard = () => { pasted++; };
+  view.mapClipboard.copyToClipboard = () => { set++; };
   const target = view.contentEl.createDiv('vam-node');
   target.closest = () => null;
   const event = { defaultPrevented: false, target, clipboardData: { setData() { set++; }, getData: () => 'text', items: [], files: [] }, preventDefault() { prevented++; } };
-  for (const kind of ['copy', 'cut', 'paste']) view.onClipboardEvent(kind, event);
+  for (const kind of ['copy', 'cut', 'paste']) view.mapClipboard.onClipboardEvent(kind, event);
   assert.deepEqual([set, prevented, pasted], [0, 0, 0]);
   assert.equal(view.clipboardReadOnly(), true);
   assert.equal(h.mutateCalls(), 0);

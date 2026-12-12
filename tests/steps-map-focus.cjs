@@ -197,8 +197,8 @@ test('#18: the repaint restorers for the chat field and the search field keep st
     const input = h.contentEl.add('textarea', { cls: 'vam-map-chat-input' });
     h.view.chat = { isInput: e => e === input, captureFocus: () => () => input.focus(), detach() {}, relabel() {} };
     const search = h.contentEl.add('input', { cls: 'vam-map-search-input' }); search.setSelectionRange = () => {}; search.selectionStart = 0; search.selectionEnd = 0;
-    h.view.mapSearch = { query: '' }; h.view.mapSearchBar = { input: search };
-    h.view.mountMapSearch = () => { h.view.mapSearchBar = { input: search }; }; h.view.applySearchMarks = () => {};
+    h.view.mapFind.mapSearch = { query: '' }; h.view.mapFind.mapSearchBar = { input: search };
+    h.view.mapFind.mountMapSearch = () => { h.view.mapFind.mapSearchBar = { input: search }; }; h.view.mapFind.applySearchMarks = () => {};
     for (const [name, element, hold] of [['chat', input, () => h.view.detachMapChat()], ['search', search, () => h.view.holdMapSearch()]]) {
       // The repaint: hold, the page is rebuilt (focus drops to the body), then the restorer runs.
       h.view.render = () => { const restore = hold(); h.doc.activeElement = h.doc.body; restore(); };

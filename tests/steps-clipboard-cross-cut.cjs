@@ -126,13 +126,13 @@ const cutInA = (h, keys) => {
   view.selection.setSelected(null); view.selection.replaceMulti([]);
   for (const key of keys) view.selection.replaceMulti([...view.selection.state.multiSelected, h.ids[key]]);
   const event = clipboardEvent();
-  view.onClipboardEvent('cut', event);
+  view.mapClipboard.onClipboardEvent('cut', event);
   return event.clipboardData.store.get(MIME);
 };
 const pasteIntoB = async (h, raw, target = 'anchor') => {
   h.viewB.selection.setSelected(h.ids[target]); h.viewB.selection.replaceMulti([]);
   const event = clipboardEvent({ [MIME]: raw });
-  h.viewB.onClipboardEvent('paste', event);
+  h.viewB.mapClipboard.onClipboardEvent('paste', event);
   await h.idle();
   return event;
 };
@@ -628,7 +628,7 @@ test('A3 copy (same map and across maps): the copies carry no anchor relation an
   const aBefore = h.contents.get(MAP_A);
   h.viewA.selection.setSelected(null); h.viewA.selection.replaceMulti([h.ids.p]);
   const event = clipboardEvent();
-  h.viewA.onClipboardEvent('copy', event);
+  h.viewA.mapClipboard.onClipboardEvent('copy', event);
   const raw = event.clipboardData.store.get(MIME);
   assert.ok(raw);
   await pasteIntoB(h, raw);
@@ -638,7 +638,7 @@ test('A3 copy (same map and across maps): the copies carry no anchor relation an
   assert.equal(h.contents.get(MAP_A), aBefore, 'the source Map.md is byte for byte the same');
   // Same map: paste the copy under Top in A.
   h.viewA.selection.setSelected(h.ids.top); h.viewA.selection.replaceMulti([]);
-  h.viewA.onClipboardEvent('paste', clipboardEvent({ [MIME]: raw }));
+  h.viewA.mapClipboard.onClipboardEvent('paste', clipboardEvent({ [MIME]: raw }));
   await h.idle();
   const a = await h.repo.readMap(MAP_A);
   assert.equal(a.nodes.length, 5, 'copies landed in A');

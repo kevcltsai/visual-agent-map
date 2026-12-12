@@ -72,11 +72,11 @@ const copyOf = (h, ids, target = card) => {
   h.view.selection.setSelected(null); h.view.selection.replaceMulti([]);
   if (ids.length === 1) h.view.selection.setSelected(h.ids[ids[0]]); else for (const key of ids) h.view.selection.replaceMulti([...h.view.selection.state.multiSelected, h.ids[key]]);
   const event = clipboardEvent(target);
-  h.view.onClipboardEvent('copy', event);
+  h.view.mapClipboard.onClipboardEvent('copy', event);
   h.lastRaw = event.clipboardData.store.get(MIME);
   return event;
 };
-const pasteOf = (h, data, target = card) => { const event = clipboardEvent(target, data); h.view.onClipboardEvent('paste', event); return event; };
+const pasteOf = (h, data, target = card) => { const event = clipboardEvent(target, data); h.view.mapClipboard.onClipboardEvent('paste', event); return event; };
 const clipboardModule = load('experiences/visual-map/clipboard.ts', { obsidian });
 // The module runs in its own vm realm; copy results into this one before deepEqual compares them.
 const parse = text => JSON.parse(JSON.stringify(clipboardModule.parseClipboard(text)));
@@ -121,7 +121,7 @@ test('P4 scope: events outside the view, in a text control, in the chat panel, o
     assert.equal(paste.defaultPrevented, false);
   }
   h.view.selection.setSelected(null); h.view.selection.replaceMulti([]);
-  const none = clipboardEvent(card); h.view.onClipboardEvent('copy', none);
+  const none = clipboardEvent(card); h.view.mapClipboard.onClipboardEvent('copy', none);
   assert.equal(none.defaultPrevented, false, 'nothing selected: the default copy runs');
   await tick(); await tick();
   assert.equal(h.map().nodes.length, 5); assert.equal(h.history(), 0);
@@ -331,10 +331,10 @@ test('P4 binding: listeners go on the window document, one set, and move with th
   const makeDoc = () => { const log = { added: [], removed: [] }; return { log, addEventListener: (n, f) => log.added.push([n, f]), removeEventListener: (n, f) => log.removed.push([n, f]) }; };
   const main = makeDoc(), popout = makeDoc();
   h.view.contentEl.doc = main;
-  h.view.bindClipboard();
+  h.view.mapClipboard.bindClipboard();
   assert.deepEqual(main.log.added.map(([n]) => n), ['copy', 'cut', 'paste']);
   h.view.contentEl.doc = popout;
-  h.view.bindClipboard();
+  h.view.mapClipboard.bindClipboard();
   assert.equal(main.log.removed.length, 3, 'the old window is released');
   assert.deepEqual(popout.log.added.map(([n]) => n), ['copy', 'cut', 'paste']);
   // The registered listener runs the same handler.
@@ -344,7 +344,7 @@ test('P4 binding: listeners go on the window document, one set, and move with th
   paste(event);
   assert.equal(event.defaultPrevented, true);
   await until(() => h.map().nodes.length === 6);
-  h.view.unbindClipboard();
+  h.view.mapClipboard.unbindClipboard();
   assert.equal(popout.log.removed.length, 3);
 });
 

@@ -161,9 +161,9 @@ test('E3 preview relations (counter-example): planned relations are dashed lines
   const source = h.view.mapExportSource();
   assert.equal(source.edges().some(e => e.hasClass?.('vam-plan-ghost-edge')), false, 'export edge layer');
   assert.equal(lines().some(line => (h.view.edgesEl?.children ?? []).includes(line)), false, 'not in the edge layer');
-  h.view.mapSearch = { query: 'RelNew', currentId: null };
-  assert.deepEqual(plain(h.view.mapSearchResult()?.matches ?? []), [], 'map-search');
-  h.view.mapSearch = null;
+  h.view.mapFind.mapSearch = { query: 'RelNew', currentId: null };
+  assert.deepEqual(plain(h.view.mapFind.mapSearchResult()?.matches ?? []), [], 'map-search');
+  h.view.mapFind.mapSearch = null;
   card.cancel();
   assert.equal(ghostLayer(h), undefined, 'cancel takes the lines too');
   assert.equal(lines().length, 0);
@@ -213,9 +213,9 @@ test('E3 leaks (counter-example): while the preview is drawn, map.nodes, the sav
   h.view.planPreview.paintGhosts();
   assert.equal(replyEntries, 0, 'pushChatReplyEntry');
   // Search matches only map cards.
-  h.view.mapSearch = { query: 'GhostA1', currentId: null };
-  assert.deepEqual(plain(h.view.mapSearchResult()?.matches ?? []), [], 'map-search');
-  h.view.mapSearch = null;
+  h.view.mapFind.mapSearch = { query: 'GhostA1', currentId: null };
+  assert.deepEqual(plain(h.view.mapFind.mapSearchResult()?.matches ?? []), [], 'map-search');
+  h.view.mapFind.mapSearch = null;
   // Export reads the cards, texts and edge layer: none is a preview.
   const source = h.view.mapExportSource();
   assert.equal([...source.cards().keys()].length <= 3, true); assert.equal(has([...source.texts()].map(t => dom.texts(t))), false);

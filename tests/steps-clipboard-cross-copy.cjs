@@ -120,13 +120,13 @@ const copyBranch = (h, keys) => {
   view.selection.setSelected(null); view.selection.replaceMulti([]);
   for (const key of keys) view.selection.replaceMulti([...view.selection.state.multiSelected, h.ids[key]]);
   const event = clipboardEvent();
-  view.onClipboardEvent('copy', event);
+  view.mapClipboard.onClipboardEvent('copy', event);
   return event.clipboardData.store.get(MIME);
 };
 const pasteIntoB = (h, raw, target = 'anchor') => {
   h.viewB.selection.setSelected(h.ids[target]); h.viewB.selection.replaceMulti([]);
   const event = clipboardEvent({ [MIME]: raw });
-  h.viewB.onClipboardEvent('paste', event);
+  h.viewB.mapClipboard.onClipboardEvent('paste', event);
   return event;
 };
 const under = (h, prefix) => new Map([...h.contents].filter(([path]) => path.startsWith(prefix)));

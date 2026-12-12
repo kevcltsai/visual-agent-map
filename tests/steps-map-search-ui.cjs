@@ -79,7 +79,7 @@ async function harness({ collapse = true } = {}) {
     const handled = key().func(event, {});
     return { passedThrough: handled === true, handled };
   };
-  const bar = () => view.mapSearchBar;
+  const bar = () => view.mapFind.mapSearchBar;
   const type = text => { const i = bar().input; i.value = text; i.fire('input', { target: i }); };
   const keydown = (name, init = {}) => { const e = { key: name, isComposing: false, shiftKey: false, ...init, prevented: false }; e.preventDefault = () => { e.prevented = true; }; e.stopPropagation = () => {}; bar().input.fire('keydown', e); return e; };
   const settle = async () => { for (let i = 0; i < 20; i++) await dom.tick(); };
@@ -112,7 +112,7 @@ test('34: Mod+F is not taken in a text field, the map chat, outside the view, on
   assert.equal(h.press(h.card('alpha'), { defaultPrevented: true }).passedThrough, true, 'already handled by someone else');
   assert.equal(h.press(h.card('alpha'), { isComposing: true }).passedThrough, true, 'IME composition');
   assert.equal(h.press(null).passedThrough, true, 'no focus at all');
-  assert.equal(h.view.mapSearch, null, 'no search was opened by any of them');
+  assert.equal(h.view.mapFind.mapSearch, null, 'no search was opened by any of them');
 });
 
 test('34: Mod+F while the box is open selects the field text instead of reopening or leaving the key to Obsidian', async () => {
@@ -165,7 +165,7 @@ test('C08: two cards with the same title in different files are both listed, not
   h.press(h.card('alpha')); h.type('alpha plan');
   assert.ok(h.card('alpha').classes.has('is-search-match'));
   assert.ok(h.card('deep2').classes.has('is-search-match'));
-  assert.equal(h.view.mapSearchResult().matches.length, 2);
+  assert.equal(h.view.mapFind.mapSearchResult().matches.length, 2);
 });
 
 test('C08: a body hit inside folded branches opens them for the search only; Map.md is byte-identical afterwards; Enter speaks (in text)', async () => {
@@ -192,7 +192,7 @@ test('C08: a title hit is spoken without (in text); a body-only hit is spoken wi
   assert.ok(!/in text/.test(h.spoken()), h.spoken());
   withBodies(h); // the harness reloads the notes after a jump; put the bodies back
   h.type('zebra');
-  h.view.mapSearch.currentId = null;
+  h.view.mapFind.mapSearch.currentId = null;
   h.keydown('Enter'); await h.settle();
   assert.match(h.spoken(), /\(in text\)$/);
 });
@@ -200,7 +200,7 @@ test('C08: a title hit is spoken without (in text); a body-only hit is spoken wi
 test('C08: a fresh view with the same notes gives the same result for the same query', async () => {
   const a = await harness(); withBodies(a); a.press(a.card('alpha')); a.type('zebra');
   const b = await harness(); withBodies(b); b.press(b.card('alpha')); b.type('zebra');
-  const titles = h => h.view.mapSearchResult().matches.map(id => h.view.notes.get(id).title);
+  const titles = h => h.view.mapFind.mapSearchResult().matches.map(id => h.view.notes.get(id).title);
   assert.deepEqual([...titles(a)], [...titles(b)]);
   assert.ok(titles(a).length >= 2);
 });
@@ -310,7 +310,7 @@ test('34: a render during the search keeps the query, the current match, the fie
   const rebuilt = h.bar();
   assert.notEqual(rebuilt.input, input, 'the box is rebuilt');
   assert.equal(rebuilt.input.value, 'plan', 'query kept');
-  assert.equal(h.view.mapSearch.query, 'plan');
+  assert.equal(h.view.mapFind.mapSearch.query, 'plan');
   assert.ok(h.card('alpha').classes.has('is-search-current'), 'current match kept');
   assert.equal(h.doc.activeElement, rebuilt.input, 'the new field has focus');
   assert.deepEqual(h.carets.at(-1), [1, 3], 'caret restored');
@@ -332,7 +332,7 @@ test('34: Esc closes the box, clears the marks and returns focus to the card sea
   const selectedBefore = h.view.selection.state.selected;
   const e = h.keydown('Escape');
   assert.equal(e.prevented, true);
-  assert.equal(h.view.mapSearch, null);
+  assert.equal(h.view.mapFind.mapSearch, null);
   assert.equal(h.bar(), null);
   assert.ok(!h.card('alpha').classes.has('is-search-match'), 'marks cleared');
   assert.ok(!h.card('alpha').classes.has('is-search-current'));
@@ -353,14 +353,14 @@ test('34: the close button closes like Esc, and switching maps or closing the vi
   const h = await harness({ collapse: false });
   h.press(h.card('beta')); h.type('plan');
   h.bar().root.children.find(c => c.tag === 'button').click();
-  assert.equal(h.view.mapSearch, null);
+  assert.equal(h.view.mapFind.mapSearch, null);
   h.press(h.card('beta')); h.type('plan');
   await h.view.openMap('Agent Workspace/Topics/other/Map.md').catch(() => {});
-  assert.equal(h.view.mapSearch, null, 'another map: closed');
+  assert.equal(h.view.mapFind.mapSearch, null, 'another map: closed');
   h.press(h.card('beta') ?? h.view.contentEl);
-  const open = h.view.mapSearch;
+  const open = h.view.mapFind.mapSearch;
   await h.view.onClose();
-  assert.equal(h.view.mapSearch, null, 'closing the view: cleared');
+  assert.equal(h.view.mapFind.mapSearch, null, 'closing the view: cleared');
   void open;
 });
 
@@ -391,7 +391,7 @@ test('map search: detached field cannot change the current query or close the ne
   h.view.render();
   old.value = 'needle'; old.fire('input', { target: old });
   old.fire('keydown', { key: 'Escape', preventDefault() {}, stopPropagation() {} });
-  assert.equal(h.view.mapSearch.query, 'plan');
+  assert.equal(h.view.mapFind.mapSearch.query, 'plan');
   assert.equal(h.bar().input.value, 'plan');
   assert.ok(h.card('alpha').classes.has('is-search-match'));
 });
@@ -406,7 +406,7 @@ test('map search: a queued jump from a closed session cannot jump in its replace
   h.press(h.card('beta')); h.type('市場');
   await queued[0]();
   assert.equal(h.centred.length, 0);
-  assert.equal(h.view.mapSearch.query, '市場');
+  assert.equal(h.view.mapFind.mapSearch.query, '市場');
 });
 
 test('map search: a canceled announcement callback cannot clear or speak for its replacement', async () => {
@@ -418,10 +418,10 @@ test('map search: a canceled announcement callback cannot clear or speak for its
   const before = h.spoken();
   old();
   assert.equal(h.spoken(), before);
-  assert.ok(h.view.mapSearch.cancelAnnouncement);
+  assert.ok(h.view.mapFind.mapSearch.cancelAnnouncement);
   live();
   assert.equal(h.spoken(), '1 matches');
-  assert.equal(h.view.mapSearch.cancelAnnouncement, null);
+  assert.equal(h.view.mapFind.mapSearch.cancelAnnouncement, null);
 });
 
 test('B14: starting a presentation repaints, so the search-only branch is not in the presentation', async () => {
@@ -431,7 +431,7 @@ test('B14: starting a presentation repaints, so the search-only branch is not in
   h.view.selection.setSelected(h.ids.alpha);
   await h.view.startPresentation();
   assert.equal(h.card('deep'), undefined, 'the temporary cards are gone from the presentation');
-  assert.equal(h.view.searchOpen, null);
+  assert.equal(h.view.mapFind.searchOpen, null);
 });
 
 test('B14: a search-opened branch carries a small label that disappears with the search', async () => {
@@ -441,7 +441,7 @@ test('B14: a search-opened branch carries a small label that disappears with the
   assert.equal(labels().length, 1, 'one label on the opened ancestor');
   assert.equal(labels()[0].text, 'Opened for search');
   assert.equal(labels()[0].classes.has('is-search'), false);
-  h.view.applySearchMarks();
+  h.view.mapFind.applySearchMarks();
   assert.equal(labels().length, 1, 'marks redone: still one');
   const kept = labels()[0];
   h.keydown('Escape'); await h.settle();
@@ -457,7 +457,7 @@ test('B32: an outline reveal shows the same opened-for-now mark as search, and r
   assert.ok(h.card('branch').classes.has('is-temp-open'), 'the opened ancestor has the dashed mark');
   assert.equal(labels().length, 1, 'one label on it');
   assert.equal(labels()[0].text, 'Opened for search');
-  assert.equal(h.view.mapSearch, null, 'no search box is involved');
+  assert.equal(h.view.mapFind.mapSearch, null, 'no search box is involved');
   const other = h.view.map.nodes.find(n => n.id === h.ids.alpha).path;
   assert.equal(await h.view.revealPath(other), true); await h.settle();
   assert.equal(h.card('branch').classes.has('is-temp-open'), false, 'folded back: mark gone');
@@ -471,18 +471,18 @@ test('B32-x: Esc folds an outline reveal back, and a click on a card off the ope
   const click = (h, key) => h.view.onCardClick({ target: { closest: () => null }, metaKey: false, ctrlKey: false }, h.card(key), h.view.map.nodes.find(n => n.id === h.ids[key]));
   const h = await harness();
   await reveal(h);
-  assert.ok(marked(h)); assert.equal(h.view.mapSearch, null);
+  assert.ok(marked(h)); assert.equal(h.view.mapFind.mapSearch, null);
   assert.equal(esc(h).prevented, true);
   await h.settle();
-  assert.equal(h.view.searchOpen, null, 'Esc folded it back');
+  assert.equal(h.view.mapFind.searchOpen, null, 'Esc folded it back');
   assert.equal(h.card('deep'), undefined);
   assert.equal(marked(h), false, 'mark gone');
   const g = await harness();
   await reveal(g);
   click(g, 'deep'); await g.settle();
-  assert.ok(g.view.searchOpen, 'a click inside the opened branch keeps it');
+  assert.ok(g.view.mapFind.searchOpen, 'a click inside the opened branch keeps it');
   click(g, 'alpha'); await g.settle();
-  assert.equal(g.view.searchOpen, null, 'a click elsewhere folded it back');
+  assert.equal(g.view.mapFind.searchOpen, null, 'a click elsewhere folded it back');
   assert.equal(g.card('deep'), undefined);
 });
 
@@ -500,9 +500,9 @@ test('B32-y: a real pointerdown, pointerup, click on a card off the opened path 
   h.doc.addEventListener = () => {}; h.doc.removeEventListener = () => {};
   await reveal(h);
   await realClick(h, 'deep');
-  assert.ok(h.view.searchOpen, 'a real click inside the opened branch keeps it');
+  assert.ok(h.view.mapFind.searchOpen, 'a real click inside the opened branch keeps it');
   await realClick(h, 'alpha');
-  assert.equal(h.view.searchOpen, null, 'a real click elsewhere folded it back');
+  assert.equal(h.view.mapFind.searchOpen, null, 'a real click elsewhere folded it back');
   assert.equal(h.card('deep'), undefined);
 });
 
@@ -515,14 +515,14 @@ test('B32-y: after a reveal focus is back on the map so Esc folds it; Esc in the
   h.doc.activeElement = chatButton;
   await reveal(h);
   assert.equal(h.doc.activeElement, h.view.contentEl, 'the reveal gave focus back to the map content');
-  assert.ok(h.view.searchOpen, 'the reveal is open');
+  assert.ok(h.view.mapFind.searchOpen, 'the reveal is open');
   assert.equal(esc(h, el(['.vam-map-chat', 'textarea'])).prevented, false, 'Esc in the chat input is the chat\'s');
   assert.equal(esc(h, chatButton).prevented, false, 'Esc on a chat control is still the chat\'s');
-  assert.ok(h.view.searchOpen, 'still open after Esc inside the chat window');
+  assert.ok(h.view.mapFind.searchOpen, 'still open after Esc inside the chat window');
   assert.equal(h.doc.activeElement, h.view.contentEl, 'focus still on the map content');
   assert.equal(esc(h, el([])).prevented, true, 'Esc on the map content is taken');
   await h.settle();
-  assert.equal(h.view.searchOpen, null, 'folded back');
+  assert.equal(h.view.mapFind.searchOpen, null, 'folded back');
 });
 
 test('B14: a hit that is already on screen jumps without repainting', async () => {

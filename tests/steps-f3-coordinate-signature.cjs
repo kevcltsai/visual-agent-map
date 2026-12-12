@@ -125,13 +125,13 @@ const cutInA = (h, keys) => {
   view.selection.setSelected(null); view.selection.replaceMulti([]);
   for (const key of keys) view.selection.replaceMulti([...view.selection.state.multiSelected, h.ids[key]]);
   const event = clipboardEvent();
-  view.onClipboardEvent('cut', event);
+  view.mapClipboard.onClipboardEvent('cut', event);
   return event.clipboardData.store.get(MIME);
 };
 const pasteIntoB = async (h, raw, target = 'anchor') => {
   h.viewB.selection.setSelected(h.ids[target]); h.viewB.selection.replaceMulti([]);
   const event = clipboardEvent({ [MIME]: raw });
-  h.viewB.onClipboardEvent('paste', event);
+  h.viewB.mapClipboard.onClipboardEvent('paste', event);
   await h.idle();
   return event;
 };

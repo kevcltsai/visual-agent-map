@@ -143,11 +143,8 @@ import {
 import {
   ChatActionWriter,
   chatAppearanceChange,
-  guardSkipped,
   skipped,
   type ChatOutcome,
-  type ChatWriteAction,
-  type ChatWriteBaseline,
   type ChatRun,
   chatFailureReason
 } from "./chat-action-writer";
@@ -335,6 +332,8 @@ import { ChatImageWrites, pictureObstacles } from "./chat-image-writes";
 import { ChatMapSwitch } from "./chat-map-switch";
 import { PlanPreview } from "./chat-plan-overlay";
 import { ChatRollup } from "./chat-rollup";
+import { ChatWriteBatch } from "./chat-write-batch";
+import { ChatWriteGate } from "./chat-write-gate";
 import { followPointerDrag } from "./pointer-drag";
 import { type DeletedMap, MapFile, type MapFileHost } from "./session/map-file";
 import { type Action, MapSession } from "./session/map-session";
@@ -467,8 +466,7 @@ import {
   type Repository,
   type TopicInfo,
   isPlaceholder,
-  type TopicAppearanceChange,
-  AiWriterRefusal
+  type TopicAppearanceChange
 } from "../../repository";
 import { canonicalDetail, visualReferencesMarkdown } from "../../ai/result-utils";
 import { guardInlineHtmlLinks } from "../../ai/markdown-blocks";
@@ -1055,10 +1053,6 @@ const TIDY_DONE_NOTICE_MS = 4000;
 const CHAT_ADDED_HINT_MS = 8000;
 /** How long a located card flashes (Locate on a chat result, resume item or the corner hint). */
 const CHAT_LOCATE_FLASH_MS = 1200;
-/** How long a reply's card batch may wait for its write (the queue and the commit) before the reply gives up: the cards fail with a reason the user can retry. */
-const CHAT_BATCH_WRITE_TIMEOUT_MS = 60000;
-/** How long a reply waits for the queue after its writes (rebuild, re-read) before it stops waiting; that work still runs when the queue frees. */
-const CHAT_BATCH_TAIL_TIMEOUT_MS = 10000;
 /** How many found items the failed merge's Notice and chat line list (View draft lists them all). */
 const MERGE_FINDINGS_NOTICE_LIMIT = 5;
 /** How long a new AI editor waits for the previous one to give the pane and side panels back before it takes them anyway. */
@@ -1381,12 +1375,6 @@ const SOURCES_PANEL_GAP = 6;
 const HEADER_NARROW_WIDTH = 480;
 /** A chat expand that produced this many headings (root included) or more tells the user it came close to the ceiling (OUTLINE_NODE_LIMIT). */
 const EXPAND_NEAR_LIMIT = 90;
-/** A chat write action reached a note that is one of the map's data sources (read-only). */
-class MapSourceWriteError extends Error {
-  constructor() {
-    super("map source is read-only");
-  }
-}
 let mapChatTaskSequence = 0;
 
 /** The map actions the command palette offers (`VisualAgentMapView.mapCommand`). */
@@ -1885,6 +1873,27 @@ export class VisualAgentMapView extends ItemView {
       editStructure: (ops, expect, opening) => this.plugin.editBookStructureAtReview(this.path, ops, expect, opening)
     };
   }
+  private chatBatchState?: ChatWriteBatch;
+  /** Held repaints and re-reads of a reply being applied (chat-write-batch.ts). */
+  private get chatBatch(): ChatWriteBatch {
+    return (this.chatBatchState ??= new ChatWriteBatch({
+      view: this,
+      plugin: this.plugin,
+      render: () => this.render()
+    }));
+  }
+  private chatGateState?: ChatWriteGate;
+  /** The data-source guard and the auto-apply backup around one chat write (chat-write-gate.ts). */
+  private get chatGate(): ChatWriteGate {
+    return (this.chatGateState ??= new ChatWriteGate({
+      app: this.app,
+      session: this.session,
+      writer: this.chatWriter,
+      map: () => this.map,
+      path: () => this.path,
+      writebackHooks: () => this.writebackHooks()
+    }));
+  }
   private comparisonsState?: ComparisonCard;
   /** "Save as a new card" under a chat comparison (chat-comparison-card.ts). */
   get comparisons(): ComparisonCard {
@@ -1953,11 +1962,11 @@ export class VisualAgentMapView extends ItemView {
     running: (chat, block) => chat.markImagesRunning(block),
     settle: (chat, block, patch) => this.settleChatImages(chat, block, patch)
   });
-  /** While a reply's actions are applied, repaints and the views' re-reads wait and happen once at the end (see holdChatBatch). */
-  private renderHold = 0;
-  private renderPending = false;
-  private syncHold = 0;
-  private syncPending = false;
+  /** While a reply's actions are applied, repaints and the views' re-reads wait and happen once at the end (see ChatWriteBatch). */
+  renderHold = 0;
+  renderPending = false;
+  syncHold = 0;
+  syncPending = false;
   private unsyncedPaths: UnsyncedPaths | null = null;
   /** The path the open map had before a rename during a write moved it (followPath); null once a VAM move claimed it. */
   private followedFrom: string | null = null;
@@ -1965,9 +1974,6 @@ export class VisualAgentMapView extends ItemView {
   get unsynced(): UnsyncedPaths {
     return (this.unsyncedPaths ??= new UnsyncedPaths());
   }
-  private heldViews: VisualAgentMapView[] = [];
-  private chatBatchWriteTimeoutMs = CHAT_BATCH_WRITE_TIMEOUT_MS;
-  private chatBatchTailTimeoutMs = CHAT_BATCH_TAIL_TIMEOUT_MS;
   /** The hint on an empty canvas, which follows the chat while it builds a map. */
   private emptyMapEl: HTMLElement | null = null;
   private chatWorkspaceEl: HTMLElement | null = null;
@@ -8408,7 +8414,7 @@ export class VisualAgentMapView extends ItemView {
     // the map the batch began from (the flush merges another write in), not with the staged cards.
     const staged = this.session.staging?.base;
     if (structure(disk) === structure(staged ?? this.map)) return false;
-    // A view whose re-read is held back by another view's reply batch (holdChatBatch) has not read the batch's own Map.md
+    // A view whose re-read is held back by another view's reply batch (ChatWriteBatch) has not read the batch's own Map.md
     // writes yet: the difference is that owed read, not an outside edit. It takes the stored map now, as its synchronize
     // would at the end of the batch; a conflict window here would offer its stale map over the batch's cards.
     if (!staged && this.syncHold > 0 && this.syncPending) {
@@ -29019,78 +29025,6 @@ export class VisualAgentMapView extends ItemView {
       )
     };
   }
-  /**
-   * Holds back every repaint of this view and every re-read of the plugin's views while a long reply is applied: each write
-   * would otherwise repaint twice and re-read the whole map, which costs seconds for a hundred cards. {@link releaseChatBatch}
-   * lets them happen once.
-   */
-  private holdChatBatch(): void {
-    if (this.heldViews.length) return;
-    this.heldViews = [this, ...this.plugin.views().filter(view => view !== this)];
-    this.renderHold++;
-    for (const view of this.heldViews) view.syncHold++;
-  }
-  /** Waits for `work` at most `ms`; false when it is still running (it goes on, only this wait ends). */
-  private async waitAtMost(work: Promise<unknown>, ms: number): Promise<boolean> {
-    let timer: number | undefined;
-    const limit = new Promise<false>(resolve => {
-      timer = window.setTimeout(() => resolve(false), ms);
-    });
-    try {
-      return await Promise.race([work.then(() => true), limit]);
-    } finally {
-      window.clearTimeout(timer);
-    }
-  }
-  private async releaseChatBatch(): Promise<void> {
-    const held = this.heldViews;
-    if (!held.length) return;
-    this.heldViews = [];
-    this.renderHold = Math.max(0, this.renderHold - 1);
-    if (this.renderHold === 0 && this.renderPending) {
-      this.renderPending = false;
-      this.render();
-    }
-    const unhold = (): void => {
-      for (const view of held) {
-        view.syncHold = Math.max(0, view.syncHold - 1);
-        view.syncPending = false;
-      }
-    };
-    if (!held.some(view => view.syncPending)) {
-      unhold();
-      return;
-    }
-    try {
-      // An empty write: its tail re-reads every view once. The views stay held (with the read owed) until it runs, so a write
-      // another view queued before it (a drag released while the batch settled) still sees the batch's Map.md as the owed
-      // read, not as an outside edit (resolveMapConflict).
-      await this.waitAtMost(
-        this.plugin.mutate(async () => unhold()),
-        this.chatBatchTailTimeoutMs
-      );
-    } catch {
-      // mutate() has logged it; the views catch up at their next write.
-    }
-  }
-  /** Rebuilds the derived data once for the cards a reply added, then lets the held repaint and re-read happen. */
-  private async settleChatBatch(run: ChatRun): Promise<void> {
-    if (run.ownershipDirty) {
-      run.ownershipDirty = false;
-      try {
-        // plugin.rebuildDerivedData reports its own failure; the queue only keeps it from running between two writes.
-        await this.waitAtMost(
-          this.plugin.mutate(async () => {
-            await this.plugin.rebuildDerivedData();
-          }),
-          this.chatBatchTailTimeoutMs
-        );
-      } catch {
-        // mutate() has logged it.
-      }
-    }
-    await this.releaseChatBatch();
-  }
   /** A repaint a batch is holding back happens now, for the step that needs the cards measured (layout). */
   private flushChatRender(): void {
     if (!this.renderPending || this.closed) return;
@@ -29220,7 +29154,7 @@ export class VisualAgentMapView extends ItemView {
         if (!gaveUp) await work();
       });
       done.catch(() => {});
-      if (!(await this.waitAtMost(done, this.chatBatchWriteTimeoutMs))) {
+      if (!(await this.chatBatch.waitAtMost(done, this.chatBatch.writeTimeoutMs))) {
         gaveUp = true;
         // A card write already running goes on in the background: it must not write what its line says was not kept.
         if (stage) stage.abandoned = true;
@@ -29260,7 +29194,7 @@ export class VisualAgentMapView extends ItemView {
         // started is dropped, one that has started is told to stop at its next check and takes its notes back.
         const write = this.plugin.mutate(() => this.history.ownWrites(() => this.flushChatMapBatch()));
         write.catch(() => {});
-        if (!(await this.waitAtMost(write, this.chatBatchWriteTimeoutMs))) {
+        if (!(await this.chatBatch.waitAtMost(write, this.chatBatch.writeTimeoutMs))) {
           gaveUp = true;
           stage.abandoned = true;
           dropStaged();
@@ -29282,7 +29216,7 @@ export class VisualAgentMapView extends ItemView {
       staged.length = 0;
     };
     try {
-      if (batched) this.holdChatBatch();
+      if (batched) this.chatBatch.hold();
       run.deferRebuild = batched;
       for (const [index, action] of result.actions.entries()) {
         // A read has no result line (decision #2): the next round's context carries the file, and the record notes the read.
@@ -29356,9 +29290,9 @@ export class VisualAgentMapView extends ItemView {
         }
         if (action.kind === "create_map") {
           // The map switch repaints on its own.
-          await this.settleChatBatch(run);
+          await this.chatBatch.settle(run);
           const outcome = await this.mapSwitch.create(action.title, anchor, same);
-          if (batched) this.holdChatBatch();
+          if (batched) this.chatBatch.hold();
           if (outcome.status === "done") {
             wrote = true;
             touched.add(anchor.path);
@@ -29385,15 +29319,15 @@ export class VisualAgentMapView extends ItemView {
         try {
           if (stage) stage.on = staging;
           // Auto-apply: no plan card stood in front of this write, so the file is copied to the backups folder first (once per chain).
-          const unsaved = autoChain ? await this.backupBeforeAutoWrite(autoChain, write, run) : null;
+          const unsaved = autoChain ? await this.chatGate.backup(autoChain, write, run) : null;
           if (unsaved) box.outcome = unsaved;
           else if (write.kind === "edit_book_structure")
             // The run's own write takes the mutation queue, so this one must not wait inside it.
-            box.outcome = await this.history.ownWrites(() => this.applyChatWrite(write, own, same, run));
+            box.outcome = await this.history.ownWrites(() => this.chatGate.apply(write, own, same, run));
           else
             await queued(async () => {
               // Only this write's own entries join the reply; what another job pushes between two writes stays its own step.
-              box.outcome = await this.history.ownWrites(() => this.applyChatWrite(write, own, same, run));
+              box.outcome = await this.history.ownWrites(() => this.chatGate.apply(write, own, same, run));
             });
         } catch (error) {
           box.outcome = { status: "failed", reason: chatFailureReason(error) };
@@ -29523,7 +29457,7 @@ export class VisualAgentMapView extends ItemView {
       // Whatever ended the loop (done, stopped, closed, thrown), the derived data, the held repaint and the re-read happen once.
       await settleStaged();
       if (this.session.staging === stage) this.session.staging = null;
-      await this.settleChatBatch(run);
+      await this.chatBatch.settle(run);
       // The writes become one undo step of this view. Each was a map transaction (or a guarded file write) like a manual edit,
       // so undo checks the files instead of writing an old snapshot over them. Another view of the same map keeps no entry
       // that would not know about these writes: its history is cleared, as for any change made outside it.
@@ -29764,113 +29698,6 @@ export class VisualAgentMapView extends ItemView {
     if (action.kind === "run_map_action" && action.action === "run_living_card" && ids.length !== action.nodeIds.length)
       return null;
     return { action: { ...action, nodeIds: ids } };
-  }
-  /**
-   * One write action. Runs inside `plugin.mutate`: it must not queue another one. The map's data sources are read-only for the
-   * whole action: a write to one of them (through any card, any descendant of a branch) is refused as "a data source".
-   */
-  private async applyChatWrite(
-    action: ChatWriteAction,
-    baseline: ChatWriteBaseline,
-    same: () => boolean,
-    run: ChatRun = { refs: new Map(), created: [] }
-  ): Promise<ChatOutcome> {
-    // The map's data sources are read-only for the whole action: every note or Map.md write of it checks this guard (noteChange
-    // and each map transaction step call session.assertWritable), so an action added later is covered without a check of its own.
-    const sources = new Set(
-      (baseline.mapSourcePaths ?? []).map(path => (normalizeVaultPath(path) ?? path).toLowerCase())
-    );
-    const unguard = this.session.addWriteGuard(path => {
-      if (sources.has((normalizeVaultPath(path) ?? path).toLowerCase())) throw new MapSourceWriteError();
-    });
-    try {
-      return await this.chatWriter.write(action, baseline, same, run);
-    } catch (error) {
-      if (error instanceof MapSourceWriteError) return guardSkipped("map_source");
-      // The guarded commit refused the bytes (a Living Node or damaged markers appeared after the gate): skipped, nothing written.
-      if (error instanceof AiWriterRefusal) return { status: "skipped", reason: error.message };
-      throw error;
-    } finally {
-      unguard();
-    }
-  }
-  /**
-   * Auto-apply: before the first write of a chain to a file it did not create (a card's note, a markdown file, Map.md by a move),
-   * the file is copied to the backups folder, once per file per chain. A failed backup leaves the action unwritten (skipped), and
-   * the next write to the file tries the backup again. Research rewrites back up on their own and are not handled here.
-   */
-  private async backupBeforeAutoWrite(
-    chain: ChatChainRun,
-    action: MapChatAction,
-    run: ChatRun
-  ): Promise<ChatOutcome | null> {
-    const paths: string[] = [];
-    // A card this chain (or this reply) created is its own work: nothing of the user's to lose.
-    const existing = (raw: string | undefined | null): MapNode | null => {
-      if (!raw) return null;
-      const id = raw.startsWith(MAP_CHAT_NEW_PREFIX)
-        ? (run.refs.get(raw.slice(MAP_CHAT_NEW_PREFIX.length)) ?? null)
-        : raw;
-      if (!id || chain.createdIds.has(id) || run.created.includes(id)) return null;
-      return this.map?.nodes.find(item => item.id === id) ?? null;
-    };
-    const noteOf = (raw: string | undefined | null): void => {
-      const node = existing(raw);
-      if (node) paths.push(node.path);
-    };
-    switch (action.kind) {
-      case "configure_ai_card":
-      case "rename_topic":
-      case "update_summary":
-      case "edit_topic_note":
-        noteOf(action.nodeId);
-        break;
-      // Map.md itself: structure, relations, looks and layout live in it (a rename is a card's own note, not Map.md). The cards whose
-      // notes these actions also rewrite (frontmatter, derived Parent/Child lines) are backed up too.
-      case "add_child":
-        paths.push(this.path);
-        noteOf(action.parentId);
-        break;
-      case "move_topic": {
-        paths.push(this.path);
-        noteOf(action.nodeId);
-        noteOf(action.newParentId);
-        const moved = existing(action.nodeId);
-        noteOf(moved?.parentId);
-        break;
-      }
-      case "set_appearance":
-      case "set_topic_kind":
-        paths.push(this.path);
-        for (const id of action.nodeIds) noteOf(id);
-        break;
-      case "reorder_topics":
-      case "delete_topic":
-      case "add_relation":
-      case "remove_relation":
-      case "add_anchor":
-      case "link_anchor":
-      case "move_anchor":
-      case "auto_layout":
-        paths.push(this.path);
-        break;
-      case "edit_md_file":
-        paths.push(normalizeVaultPath(action.path) ?? action.path);
-        break;
-      default:
-        break;
-    }
-    for (const path of paths) {
-      if (chain.backedUp.has(path) || chain.createdFiles.has(path)) continue;
-      const file = this.app.vault.getAbstractFileByPath(path);
-      // Nothing there yet (or not a file): there is nothing to copy, and the write's own checks say what is wrong.
-      if (!(file instanceof TFile)) continue;
-      const backup = this.writebackHooks().backupNote;
-      const result = backup ? await backup(path, await this.app.vault.read(file)) : { ok: false };
-      if (!result.ok) return skipped("ui.writeback_backup_failed");
-      chain.backedUp.add(path);
-    }
-    return null;
   }
   /** The text of a Markdown file as the user sees it (an open editor first), or null when there is no such file. */
   private async chatFileText(path: string): Promise<string | null> {

@@ -92,18 +92,30 @@ test('map card-note rewrites go through the repository vault, so the write-recov
 // limit are pinned at their current size and may only shrink; lower the pin when a file shrinks, drop it under the limit.
 const FILE_LINE_LIMIT = 1500;
 const OVERSIZED = new Map([
-  ['experiences/visual-map/view.ts', 33128],
+  ['experiences/visual-map/view.ts', 32955],
+  // ---
   ['experiences/visual-map/book-pipeline-run.ts', 6272],
+  // ---
   ['experiences/visual-map/map-chat.ts', 5543],
+  // ---
   ['main.ts', 3571],
+  // ---
   ['repository.ts', 3256],
+  // ---
   ['experiences/visual-map/topic-run.ts', 3295],
+  // ---
   ['experiences/sharing/viewer/main.ts', 2490],
+  // ---
   ['ai/note-style-store.ts', 1885],
+  // ---
   ['experiences/visual-map/argument-run.ts', 1864],
+  // ---
   ['experiences/visual-map/book-pipeline-ui.ts', 1692],
+  // ---
   ['core/book-pipeline/note-sections.ts', 1563],
+  // ---
   ['core/book-pipeline/machine.ts', 1546],
+  // ---
   ['experiences/sharing/ebook/main.ts', 1516]
 ]);
 const sizedSources = () => repoFiles(root, { skipDirectories: ['node_modules', '.git'] }).filter(file => file.endsWith('.ts') && !file.endsWith('.d.ts') && !/\.generated\./.test(file) && !/^(tests|i18n)\//.test(file));
@@ -206,7 +218,7 @@ test('the open map state lives in MapSession: view.ts never assigns map, path, n
 
 test('a feature moved out of view.ts takes its state with it: no import of the view, a short host', () => {
   // docs/architecture/map-session.md, rules 1 and 4: extraction without its own state only moves the coupling (PR #276).
-  for (const [file, name] of [['book-chapter-review', 'BookChapterReviewHost'], ['book-chapter-rewrite', 'BookChapterRewriteHost'], ['chat-map-switch', 'ChatMapSwitchHost'], ['chat-rollup', 'ChatRollupHost'], ['chat-plan-overlay', 'PlanPreviewHost']]) {
+  for (const [file, name] of [['book-chapter-review', 'BookChapterReviewHost'], ['book-chapter-rewrite', 'BookChapterRewriteHost'], ['chat-map-switch', 'ChatMapSwitchHost'], ['chat-rollup', 'ChatRollupHost'], ['chat-plan-overlay', 'PlanPreviewHost'], ['chat-write-gate', 'ChatWriteGateHost'], ['chat-write-batch', 'ChatWriteBatchHost']]) {
     const source = fs.readFileSync(path.join(root, `experiences/visual-map/${file}.ts`), 'utf8');
     assert.doesNotMatch(source, /from ["']\.\/view["']/, file);
     const host = source.match(new RegExp(`export interface ${name} \\{([\\s\\S]*?)\\n\\}`))[1];

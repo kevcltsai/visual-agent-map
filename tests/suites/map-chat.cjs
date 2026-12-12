@@ -4267,8 +4267,8 @@ integrationTest('B1 fix 3: while a plan is applied the window says so and offers
   const h = await harness(); await h.view.hydrate(); const chat = h.open();
   h.control.reply = async () => ({ reply: 'plan', actions: planActions(h), rejected: [] });
   h.type('many'); await h.view.sendMapChat();
-  const gate = deferred(); let calls = 0; const original = h.view.applyChatWrite.bind(h.view);
-  h.view.applyChatWrite = async (...args) => { if (++calls === 3) await gate.promise; return original(...args); };
+  const gate = deferred(); let calls = 0; const original = h.view.chatGate.apply.bind(h.view.chatGate);
+  h.view.chatGate.apply = async (...args) => { if (++calls === 3) await gate.promise; return original(...args); };
   planButton(h, 'apply').click(); await until(() => calls === 3);
   assert.equal(chat.stopEl.hidden, false, 'Stop is offered'); assert.equal(chat.sendEl.hidden, true); assert.equal(chat.statusEl.text, 'Applying the plan…'); assert.ok(chat.el.hasClass('is-busy'));
   const requests = h.control.requests.length; h.type('another'); await h.view.sendMapChat(); assert.equal(h.control.requests.length, requests, 'no second request while the plan is applied');
@@ -4666,8 +4666,8 @@ const twoTabs = async removeOn => {
   let pending; const flush = h.view.flushChatMapBatch.bind(h.view);
   h.view.flushChatMapBatch = async () => { await flush(); const target = removeOn === 'A' ? h.view : B; pending = removeOn === 'travel' ? B.travel(false) : target.removeToUnassigned(target.map.nodes.find(n => n.id === h.ids.c), false); };
   // The reply stays applying (views held) until the removal has reached its conflict check.
-  const release = h.view.releaseChatBatch.bind(h.view);
-  h.view.releaseChatBatch = async () => { await withTimeout(reachedP); return release(); };
+  const release = h.view.chatBatch.release.bind(h.view.chatBatch);
+  h.view.chatBatch.release = async () => { await withTimeout(reachedP); return release(); };
   const lines = await apply(h, Array.from({ length: 8 }, (_, i) => addRoot(`k${i}`, `K${i}`, h.ids.root)));
   await withTimeout(pending);
   return { h, B, seen, lines };
@@ -4836,8 +4836,8 @@ const dragOnB = async ({ outside = false } = {}) => {
     await withTimeout(dropped);
     return { h, B, lines: [] };
   }
-  const release = h.view.releaseChatBatch.bind(h.view);
-  h.view.releaseChatBatch = async () => { queueDrop(); return release(); };
+  const release = h.view.chatBatch.release.bind(h.view.chatBatch);
+  h.view.chatBatch.release = async () => { queueDrop(); return release(); };
   const lines = await apply(h, Array.from({ length: 8 }, (_, i) => addRoot(`k${i}`, `K${i}`, h.ids.root)));
   await withTimeout(dropped);
   return { h, B, lines };
@@ -4875,8 +4875,8 @@ const overlaps = (nodes, height = 500) => {
 const spread = () => [addRoot('r', 'Root'), ...Array.from({ length: 9 }, (_, i) => addRoot(`c${i}`, `Kid ${i}`, 'new:r'))];
 integrationTest('B2-0 L4: stopping a batch places the new cards that exist so far without overlap, skips what is left, and re-lays nothing else', async () => {
   const h = await harness({ empty: true, realRender: true, viaSync: true }); await h.view.hydrate(); measuredHeights(h);
-  let stopped = false, writes = 0; const original = h.view.applyChatWrite.bind(h.view);
-  h.view.applyChatWrite = async (...args) => { const outcome = await original(...args); if (++writes === 4) stopped = true; return outcome; };
+  let stopped = false, writes = 0; const original = h.view.chatGate.apply.bind(h.view.chatGate);
+  h.view.chatGate.apply = async (...args) => { const outcome = await original(...args); if (++writes === 4) stopped = true; return outcome; };
   const lines = await apply(h, [...spread(), { kind: 'rename_topic', nodeId: 'zzz', title: 'late' }], {}, () => !stopped);
   assert.equal(writes, 4, 'stop prevents further writes');
   assert.equal(h.view.map.nodes.length, 4, 'only the committed cards exist');
@@ -4887,8 +4887,8 @@ integrationTest('B2-0 L4: stopping a batch places the new cards that exist so fa
 });
 integrationTest('B2-fix L4: a Stop that lands right after the last add_child still places the new cards locally, no overlap', async () => {
   const h = await harness({ empty: true, realRender: true, viaSync: true }); await h.view.hydrate(); measuredHeights(h);
-  let stopped = false, writes = 0; const original = h.view.applyChatWrite.bind(h.view);
-  h.view.applyChatWrite = async (...args) => { const outcome = await original(...args); if (++writes === 10) stopped = true; return outcome; };
+  let stopped = false, writes = 0; const original = h.view.chatGate.apply.bind(h.view.chatGate);
+  h.view.chatGate.apply = async (...args) => { const outcome = await original(...args); if (++writes === 10) stopped = true; return outcome; };
   const lines = await apply(h, spread(), {}, () => !stopped);
   assert.equal(writes, 10); assert.equal(h.view.map.nodes.length, 10, 'every card was written');
   assert.equal(lines.some(l => /Arranged/.test(l.text)), false, 'a stopped reply gets no automatic layout line');
@@ -10034,11 +10034,11 @@ integrationTest('map sources review: a card that is also a source file is not re
   const baseline = { mdHashes: {}, topicHashes: {}, mapSourcePaths: [node.path] };
   let writes = 0; const original = h.view.noteChange.bind(h.view); h.view.noteChange = async (...args) => { writes++; return original(...args); };
   for (const action of [{ kind: 'rename_topic', nodeId: node.id, title: 'HACKED' }, { kind: 'update_summary', nodeId: node.id, summary: 'HACKED' }, { kind: 'edit_topic_note', nodeId: node.id, detail: 'HACKED' }, { kind: 'delete_topic', nodeId: node.id, branch: false }]) {
-    const outcome = await h.view.applyChatWrite(action, baseline, () => true);
+    const outcome = await h.view.chatGate.apply(action, baseline, () => true);
     assert.equal(outcome.status, 'skipped', action.kind); assert.match(outcome.reason, /one of this map's data sources/, action.kind);
   }
   assert.equal(writes, 0); assert.ok(h.view.map.nodes.some(n => n.id === node.id));
-  const other = await h.view.applyChatWrite({ kind: 'rename_topic', nodeId: node.id, title: 'Fine' }, { ...baseline, mapSourcePaths: ['Elsewhere/x.md'] }, () => true);
+  const other = await h.view.chatGate.apply({ kind: 'rename_topic', nodeId: node.id, title: 'Fine' }, { ...baseline, mapSourcePaths: ['Elsewhere/x.md'] }, () => true);
   assert.notEqual(other.reason ?? '', load('i18n.ts').translate('en', 'ui.map_chat_guard_map_source'), 'a card that is not a source is not refused as one'); void other;
 });
 
@@ -10057,22 +10057,22 @@ integrationTest('map sources review 2: every action that writes a card note refu
     const h = await sourceCardHarness(); const action = sourceCardActions(h)[index];
     const baseline = { mdHashes: {}, topicHashes: topicBaseline(h), mapSourcePaths: [h.source.path] };
     const before = vaultState(h); const nodes = h.view.map.nodes.length;
-    const outcome = await h.view.applyChatWrite(action, baseline, () => true);
+    const outcome = await h.view.chatGate.apply(action, baseline, () => true);
     assert.equal(outcome.status, 'skipped', action.kind); assert.match(outcome.reason, /one of this map's data sources/, `${action.kind} #${index}`);
     assert.equal(vaultState(h), before, `${action.kind} #${index}: no file (source or other) was written`); assert.equal(h.view.map.nodes.length, nodes);
     // The same action with no source: it is written (so the refusal above is the guard, not a harness that cannot write).
-    const control = await sourceCardHarness(); const free = await control.view.applyChatWrite(sourceCardActions(control)[index], { mdHashes: {}, topicHashes: topicBaseline(control), mapSourcePaths: [] }, () => true);
+    const control = await sourceCardHarness(); const free = await control.view.chatGate.apply(sourceCardActions(control)[index], { mdHashes: {}, topicHashes: topicBaseline(control), mapSourcePaths: [] }, () => true);
     assert.equal(free.status, 'done', `${action.kind} #${index} control`); assert.notEqual(vaultState(control), vaultState(await sourceCardHarness()), `${action.kind} #${index} control wrote`);
   }
   // A source spelled differently (case, ./) is the same file; a different note as source leaves the card writable.
   const h = await sourceCardHarness(); const before = vaultState(h);
-  const spelled = await h.view.applyChatWrite({ kind: 'set_appearance', nodeIds: [h.ids.c], color: 'red' }, { mdHashes: {}, topicHashes: topicBaseline(h), mapSourcePaths: [`./${h.source.path.toUpperCase()}`] }, () => true);
+  const spelled = await h.view.chatGate.apply({ kind: 'set_appearance', nodeIds: [h.ids.c], color: 'red' }, { mdHashes: {}, topicHashes: topicBaseline(h), mapSourcePaths: [`./${h.source.path.toUpperCase()}`] }, () => true);
   assert.equal(spelled.status, 'skipped'); assert.equal(vaultState(h), before);
-  const other = await h.view.applyChatWrite({ kind: 'rename_topic', nodeId: h.ids.b, title: 'Fine' }, { mdHashes: {}, topicHashes: topicBaseline(h), mapSourcePaths: [h.source.path] }, () => true);
+  const other = await h.view.chatGate.apply({ kind: 'rename_topic', nodeId: h.ids.b, title: 'Fine' }, { mdHashes: {}, topicHashes: topicBaseline(h), mapSourcePaths: [h.source.path] }, () => true);
   assert.equal(other.status, 'done', 'a card that is not a source is written'); assert.equal((await h.note('b')).title, 'Fine');
   // The old parent being a source also refuses the move (its Child topics line would be rewritten).
   const beforeMove = vaultState(h);
-  const oldParent = await h.view.applyChatWrite({ kind: 'move_topic', nodeId: h.ids.c, newParentId: h.ids.b }, { mdHashes: {}, topicHashes: topicBaseline(h), mapSourcePaths: [h.view.map.nodes.find(n => n.id === h.ids.a).path] }, () => true);
+  const oldParent = await h.view.chatGate.apply({ kind: 'move_topic', nodeId: h.ids.c, newParentId: h.ids.b }, { mdHashes: {}, topicHashes: topicBaseline(h), mapSourcePaths: [h.view.map.nodes.find(n => n.id === h.ids.a).path] }, () => true);
   assert.equal(oldParent.status, 'skipped'); assert.equal(h.view.map.nodes.find(n => n.id === h.ids.c).parentId, h.ids.a); assert.equal(vaultState(h), beforeMove, 'nothing written');
   assert.equal(h.view.session.guarded, false, 'the read-only window (a session write guard) closes after the action');
 });

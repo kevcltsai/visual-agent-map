@@ -592,12 +592,12 @@ test('card output language follows the map title when the card title is Latin (d
 });
 
 test('card output language call sites use cardOutputLanguage with the map title', () => {
-  const view = ['view', 'card-task-context', 'chat-request'].map(name => fs.readFileSync(path.join(__dirname, '..', `experiences/visual-map/${name}.ts`), 'utf8')).join('\n');
+  const view = ['view', 'card-task-context', 'chat-request', 'chat-expand', 'chat-combine'].map(name => fs.readFileSync(path.join(__dirname, '..', `experiences/visual-map/${name}.ts`), 'utf8')).join('\n');
   assert.equal((view.match(/cardOutputLanguage\(\s*this\.map,\s*this\.plugin\.settings\.language,\s*(?:note|latest)\.title,\s*existingNoteLanguage\(note\)\s*\)/g) ?? []).length, 1, 'only the chat edit write-back (chatCanonicalDetailOf); rerunStandard and the old dialog call site are gone');
   assert.equal((view.match(/cardOutputLanguage\(\s*languageSource \?\? (?:this\.)?map,\s*this\.plugin\.settings\.language,\s*note\.title,\s*existingNoteLanguage\(note\)\s*\)/g) ?? []).length, 1, 'researchChild uses the batch snapshot; Living Node now resolves language from its live map');
   assert.equal((view.match(/language: \((?:live|map), note\) => cardOutputLanguage\((?:live|map), this\.plugin\.settings\.language, note\.title\)/g) ?? []).length, 3, 'formal, trial and validity consumers resolve the card language from the map');
   assert.equal((view.match(/outputLanguageForMap\(/g) ?? []).length, 7, 'the whole-tree proofread adds one map-level use, the topic chat request another, KF-T9a the analysis tree draft another, the research plan request (planRequestBase) one more; P1.10a removed the goal-grading port\'s use');
-  assert.equal((view.match(/defaultOutputLanguage\(\s*this\.plugin\.settings\.language,\s*note\.title,\s*existingNoteLanguage\(note\),\s*this\.outputLanguageMemory\(\)\.outputLanguage,\s*this\.map\?\.title\s*\)/g) ?? []).length, 3, 'both chat-expand calls and the topic chat turn pass the map title');
+  assert.equal((view.match(/defaultOutputLanguage\(\s*this\.plugin\.settings\.language,\s*note\.title,\s*existingNoteLanguage\(note\),\s*this\.(?:cardContext\.)?outputLanguageMemory\(\)\.outputLanguage,\s*this\.map\?\.title\s*\)/g) ?? []).length, 3, 'both chat-expand calls and the topic chat turn pass the map title');
   assert.equal((view.match(/defaultOutputLanguage\(\s*settings\.language,\s*note\.title,\s*existingNoteLanguage\(note\),\s*remembered,\s*map\.title\s*\)/g) ?? []).length, 1, 'chat synthesis passes the map title');
   assert.match(view, /outputLanguageMemory\(\): OutputLanguageMemory \{[^]*?\.\.\.\(this\.map\?\.title \? \{ mapTitle: this\.map\.title \} : \{\}\)/, 'the dialog memory carries the map title');
 });

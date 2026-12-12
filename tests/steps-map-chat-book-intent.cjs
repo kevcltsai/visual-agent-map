@@ -65,7 +65,7 @@ test('bookOutline: the outline-only research rule is in the prompt only under bo
 });
 
 test('bookOutline: the view skips research_standard under it with a reason line, and sends the flag', () => {
-  const view = `${read('experiences/visual-map/view.ts')}\n${read('experiences/visual-map/chat-request.ts')}`;
+  const view = `${read('experiences/visual-map/view.ts')}\n${read('experiences/visual-map/chat-request.ts')}\n${read('experiences/visual-map/chat-action-start.ts')}`;
   assert.match(view, /case "research_standard": \{\s*(\/\/[^\n]*\s*)?if \(this\.chat\?\.bookOutline\) return skipped\("ui\.map_chat_skip_book_outline"\);/);
   assert.match(view, /chat\.bookOutline \? \{ bookOutline: true \}/);
   for (const lang of ['zh-TW', 'zh-CN', 'en']) assert.match(read(`i18n/${lang}.ts`), /"ui\.map_chat_skip_book_outline":/);

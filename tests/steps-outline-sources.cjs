@@ -173,9 +173,9 @@ test('view: no sources leaves the request untouched; a read failure means no sou
 
 test('view: the dialog expand entry and the import window both pass the request through withOutlineSources; expand starts no shallow research', () => {
   const fs = require('node:fs');
-  const src = fs.readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
-  const chatExpand = src.slice(src.indexOf('private async chatExpand('), src.indexOf('private async chatSynthesize('));
-  assert.ok(chatExpand.includes('this.quickOutline(parent)'), 'chat and map-chat expand both run through quickOutline');
+  const expandSrc = fs.readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/chat-expand.ts'), 'utf8');
+  const chatExpand = expandSrc.slice(expandSrc.indexOf('async chatExpand('), expandSrc.indexOf('launchChatTask('));
+  assert.ok(chatExpand.includes('this.outlineAi.quickOutline(parent)'), 'chat and map-chat expand both run through quickOutline');
   assert.ok(!/shallowResearch:\s*true/.test(chatExpand), 'chat expand never asks for shallow research');
   assert.ok(chatExpand.includes('researchMode: "local"'));
   const ai = fs.readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/outline-ai-draft.ts'), 'utf8');

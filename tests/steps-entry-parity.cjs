@@ -459,13 +459,13 @@ test('parity: topic chat expands through the tree entry (chatExpand -> proposeCh
   const at = body.indexOf('if (kind === "expand") {');
   assert.ok(at > 0);
   const branch = body.slice(at, at + 400);
-  assert.match(branch, /this\.chatExpand\(node, text, controller\.signal, steers\)/);
+  assert.match(branch, /this\.chatExpander\.chatExpand\(node, text, controller\.signal, steers\)/);
   assert.doesNotMatch(branch, CONTENT_SETTING);
   assert.doesNotMatch(branch, /note\.model\b/);
 });
 
 test('parity: a chat-started expansion asks the tree model\'s usage notice (map chat reply, expand batch)', () => {
-  assert.ok((VIEW.match(/confirmAiUsage\(\s*this\.runAvailability\.treeModelIdFor\(note\)/g) ?? []).length >= 2, 'both chat-started expansion paths');
+  assert.ok((`${VIEW}\n${read('experiences/visual-map/chat-expand.ts')}`.match(/confirmAiUsage\(\s*this\.runAvailability\.treeModelIdFor\(note\)/g) ?? []).length >= 2, 'both chat-started expansion paths');
 });
 
 // ---- the proofread of card research has one place (packet 4a) ----

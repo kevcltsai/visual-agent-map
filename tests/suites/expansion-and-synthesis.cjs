@@ -1186,9 +1186,9 @@ integrationTest('an integration without the subtree option (map chat, ask action
 });
 integrationTest('map chat single-topic synthesis goes through the real integrateChildren with merge and no outline', async () => {
   const f = await subtreeFixture();
-  f.view.launchChatTask = async (_model, run) => { let accepted = false; await run(m => assert.fail(m), () => { accepted = true; }); return { status: 'started', accepted }; };
+  f.view.chatExpander.launchChatTask = async (_model, run) => { let accepted = false; await run(m => assert.fail(m), () => { accepted = true; }); return { status: 'started', accepted }; };
   f.view.outputLanguageMemory = () => ({});
-  await f.view.chatSynthesize([f.parent.id], 'Integrate');
+  await f.view.chatCombine.chatSynthesize([f.parent.id], 'Integrate');
   assert.equal(f.contexts.length, 1, 'the model ran once');
   assert.equal(f.contexts[0].updateMode, 'merge');
   assert.equal('subtreeOutline' in f.contexts[0], false);
@@ -3388,16 +3388,16 @@ test('map sources: no research-family entry reads the map sources any other way 
 });
 integrationTest('map sources: map chat integration (one card and several cards) sends the map sources', async () => {
   const f = await subtreeFixture();
-  f.view.readMapSourceGroups = async () => [mapSourceGroup];
-  f.view.launchChatTask = async (_model, run) => { let accepted = false; await run(m => assert.fail(m), () => { accepted = true; }); return { status: 'started', accepted }; };
-  f.view.outputLanguageMemory = () => ({});
-  await f.view.chatSynthesize([f.parent.id], 'Integrate');
+  f.view.cardContext.readMapSourceGroups = async () => [mapSourceGroup];
+  f.view.chatExpander.launchChatTask = async (_model, run) => { let accepted = false; await run(m => assert.fail(m), () => { accepted = true; }); return { status: 'started', accepted }; };
+  f.view.cardContext.outputLanguageMemory = () => ({});
+  await f.view.chatCombine.chatSynthesize([f.parent.id], 'Integrate');
   assert.equal(f.contexts.length, 1);
   assert.ok(hasMapSource(f.contexts[0].referenceGroups), 'the single-card integration request carries the map sources');
   let seen;
   f.view.selectionSynthesis.startSelectionSynthesis = async (_nodes, options) => { seen = options; };
-  f.view.chatHighlight.chatSelect = () => {}; f.view.selectionModel = async () => ({ model: 'model-a' });
-  await f.view.chatSynthesize([f.parent.id, f.child.id], 'Integrate both');
+  f.view.chatHighlight.chatSelect = () => {}; f.view.cardContext.selectionModel = async () => ({ model: 'model-a' });
+  await f.view.chatCombine.chatSynthesize([f.parent.id, f.child.id], 'Integrate both');
   assert.deepEqual(plain(seen.referenceGroups), [mapSourceGroup], 'the several-card integration (selection synthesis) carries them too');
 });
 

@@ -76,7 +76,7 @@ const QUESTIONS = {
   aiCard: f => f.view.cardRuns.holds(f.topic, 'aiCard'),
   paint: f => all(painted(f), item => /(^| )vam-node( |$)/.test(item.cls ?? ''))[0]?.dataset.status === 'running',
   stopButton: f => all(painted(f), item => item.tag === 'button' && item.cls?.includes('vam-node-stop')).length > 0,
-  synthesize: async f => (await f.view.chatSynthesize([f.topic.id], 'x').catch(() => ({}))).status === 'skipped'
+  synthesize: async f => (await f.view.chatCombine.chatSynthesize([f.topic.id], 'x').catch(() => ({}))).status === 'skipped'
 };
 
 // Columns: write, merge, chat, aiCard, paint, stopButton, synthesize.

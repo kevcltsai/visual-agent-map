@@ -104,6 +104,10 @@ import { StructureReviewControl } from "./structure-review-control";
 import { MERGE_DONE_NOTICE_MS, MergeFlow } from "./merge-flow";
 import { CardTaskContext } from "./card-task-context";
 import { TreeAlignment } from "./tree-alignment";
+import { ChatExpander } from "./chat-expand";
+import { ChatCombine } from "./chat-combine";
+import { ChatImagesStart } from "./chat-images-start";
+import { ChatActionStart, livingRunSummary } from "./chat-action-start";
 import { ChatResearchRun, researchWebLines, type ResearchWebTally } from "./chat-research-run";
 import { ChatUndo } from "./chat-undo";
 import { ChatHighlight } from "./chat-highlight";
@@ -418,7 +422,6 @@ import { guardInlineHtmlLinks } from "../../ai/markdown-blocks";
 import { detailAiHash, summaryAiHash, writtenBy } from "../../core/detail-ai-hash";
 import { dedupeImageEmbeds } from "../../core/image-keys";
 import { type NoteStyleStore, type RunStyle } from "../../ai/note-style-store";
-import { DEFAULT_OUTLINE_PRESET_ID } from "../../ai/prompt-presets";
 import { type ResearchStart, type SelectionSynthesisTask } from "./topic-run";
 import { BookPipelineRunError, type AuthorInput, type AuthorOutcome } from "./book-pipeline-run";
 import {
@@ -521,13 +524,12 @@ import {
   type MapChatLine,
   type MapChatMessage,
   type MapChatOrigin,
-  settledLine,
-  expandFailureLine
+  settledLine
 } from "./map-chat";
 import { researchBatchCalls, researchCardCalls } from "../../core/research-calls";
-import { ChatImageFinder, newChatImageBatch, type ChatImageBatch } from "./chat-image-finder";
+import { ChatImageFinder, newChatImageBatch } from "./chat-image-finder";
 import { planChainOf, type MapChatChainInterrupt } from "../../core/map-chat-chain";
-import { chatBasisFor, createdParentsOf, expandBasisOf, type MapChatBasis } from "../../core/map-chat-basis";
+import { chatBasisFor, createdParentsOf } from "../../core/map-chat-basis";
 import {
   buildMapChatContext,
   contentHash,
@@ -575,13 +577,7 @@ import {
 } from "../../core/topic-chat-records";
 import { MAP_CHAT_AUTO_LAYOUT_MIN_NEW, type MapChatImageMode } from "../../core/map-chat-plan";
 import { chatDockedWidth, chatOverlayWidth, clampMapChatWidth, isChatNarrow } from "../../core/map-chat-layout";
-import {
-  addOutlineToMap,
-  applyOutlineSummaries,
-  cleanOutlineSummary,
-  createOutlineMap,
-  OUTLINE_NODE_LIMIT
-} from "./outline-import";
+import { addOutlineToMap, applyOutlineSummaries, cleanOutlineSummary, createOutlineMap } from "./outline-import";
 import { type ClipboardPayload } from "./clipboard";
 import { canPasteCut, planPaste, resolveCrossSource } from "./clipboard-paste";
 import { sessionFor, type ClipRecord } from "./clipboard-session";
@@ -686,7 +682,7 @@ import { researchImageLine, researchProofLine } from "./research-proof-lines";
 import type { ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
 import { MAX_BATCH_CONCURRENCY, type CardRun, type ExpansionBatchState } from "./expansion-batch";
 import { canvasPointerIntent } from "./canvas-gestures";
-import { hasMergeContent, mergeEligibility } from "./merge-topics";
+import { mergeEligibility } from "./merge-topics";
 
 import {
   TaskOptions,
@@ -695,9 +691,6 @@ import {
   AgentTaskHandle,
   NextStepModal,
   type BackgroundHooks,
-  outlineProposals,
-  proposalOutline,
-  type QuickOutline,
   type SynthesisObserver,
   armDiscard,
   renderProposalList,
@@ -742,23 +735,6 @@ const INTERACTIVE_SELECTOR = [
   '[contenteditable="true"]',
   '[role="button"]'
 ].join(",");
-/** The last count of a Run All / Run Card round: only the classes that happened; "done" is changed + no-change only. */
-function livingRunSummary(outcome: PromptOutcome): string {
-  const parts = [
-    outcome.done &&
-      (outcome.noChange
-        ? t("ui.ai_run_summary_done_0_1", outcome.done, outcome.noChange)
-        : t("ui.ai_run_summary_done_0", outcome.done)),
-    outcome.failed && t("ui.ai_run_summary_failed_0", outcome.failed),
-    outcome.blocked && t("ui.ai_run_summary_blocked_0", outcome.blocked),
-    outcome.cancelled && t("ui.ai_run_summary_cancelled_0", outcome.cancelled),
-    outcome.skipped && t("ui.ai_run_summary_skipped_0", outcome.skipped),
-    outcome.reused && t("ui.ai_run_summary_reused_0", outcome.reused)
-  ].filter((part): part is string => !!part);
-  if (!parts.length) return "";
-  const list = parts.join(t("ui.ai_run_summary_separator"));
-  return t(outcome.stopped ? "ui.ai_run_summary_stopped_0" : "ui.ai_run_summary_finished_0", list);
-}
 
 /**
  * Puts what a reply's staged card changes did (`base` to `final`) on `target`, a map that others have changed since `base`:
@@ -1103,8 +1079,6 @@ const CHAT_TOOLS_GAP = 12;
 const SOURCES_PANEL_GAP = 6;
 /** Under this pane width the header keeps only the title, undo and ⋯ (the rest moves into ⋯). */
 const HEADER_NARROW_WIDTH = 480;
-/** A chat expand that produced this many headings (root included) or more tells the user it came close to the ceiling (OUTLINE_NODE_LIMIT). */
-const EXPAND_NEAR_LIMIT = 90;
 let mapChatTaskSequence = 0;
 
 /** The map actions the command palette offers (`VisualAgentMapView.mapCommand`). */
@@ -3987,10 +3961,6 @@ export class VisualAgentMapView extends ItemView {
   /** The import window's AI outline generator (OutlineAiDraft). */
   private outlineGenerator(initialTopic?: string, prefill?: OutlineDraftPrefill): OutlineGenerator {
     return this.outlineAi.outlineGenerator(initialTopic, prefill);
-  }
-  /** Quick explore in the Next Step dialog, and the chat's expand. */
-  private quickOutline(node: MapNode): QuickOutline {
-    return this.outlineAi.quickOutline(node);
   }
   private captureMapSession(): () => boolean {
     const path = this.path,
@@ -15950,7 +15920,7 @@ export class VisualAgentMapView extends ItemView {
         return;
       }
       if (kind === "expand") {
-        const outcome = await this.chatExpand(node, text, controller.signal, steers);
+        const outcome = await this.chatExpander.chatExpand(node, text, controller.signal, steers);
         // A failure was already told by chatExpand's own Notice; a success with the window closed is told here.
         if (outcome.status === "succeeded")
           this.settleTopicChat(
@@ -16526,7 +16496,7 @@ export class VisualAgentMapView extends ItemView {
         // The reply came from the content model; the expansion is its own call on the tree model, which asks for its usage notice.
         const expanded: { outcome?: ChatExpandOutcome } = {};
         await this.plugin.confirmAiUsage(this.runAvailability.treeModelIdFor(note), async () => {
-          expanded.outcome = await this.chatExpand(target, action.direction, signal);
+          expanded.outcome = await this.chatExpander.chatExpand(target, action.direction, signal);
         });
         const { outcome } = expanded;
         if (!outcome) {
@@ -23631,7 +23601,7 @@ export class VisualAgentMapView extends ItemView {
           await settleStaged();
           lines[index] = this.chatLine(
             label,
-            await this.chatPlaceCanvasImage(action.direction, options.work, result.message)
+            await this.chatImageStart.chatPlaceCanvasImage(action.direction, options.work, result.message)
           );
           continue;
         }
@@ -23908,7 +23878,7 @@ export class VisualAgentMapView extends ItemView {
               };
             }
             outcome = resolved
-              ? await this.runChatSelection(
+              ? await this.chatActions.runChatSelection(
                   resolved.action,
                   result.message ?? "",
                   laterBatch,
@@ -24048,475 +24018,6 @@ export class VisualAgentMapView extends ItemView {
     return { action: { ...action, nodeIds: ids } };
   }
   /** The chat remembers what it researched; a card researched again moves to the end, and a later failure does not undo a success. */
-  /** Selecting cards, and the run actions that start the map's own tasks; both after every write, outside a mutate. */
-  private async runChatSelection(
-    action: Extract<MapChatAction, { kind: "select_topics" | "run_map_action" }>,
-    /** The user's message: the direction of an integration. */
-    message = "",
-    /** What the later actions of this reply have started so far. */
-    batch: ChatImageBatch = newChatImageBatch(),
-    /** The appearance the reply asked for the cards this merge takes: it goes to the merged card. */
-    held?: TopicAppearanceChange,
-    /** Where the research and expansions this action starts are collected, for a continuation to wait for. */
-    work?: ChatRoundWork,
-    /** An automatic continuation round: a picture search reads researched text and ignores the model's direction. */
-    continuation = false,
-    /** The cards selected when the message was sent (none given: none); a select_topics of the reply replaces them. */
-    selection: { ids: string[] } = { ids: [] }
-  ): Promise<ChatOutcome> {
-    const map = this.map;
-    if (!map) return skipped("ui.map_chat_skip_map_changed");
-    const known = (ids: string[]): string[] => ids.filter(id => this.map?.nodes.some(node => node.id === id));
-    if (action.kind === "select_topics") {
-      if (!this.canSelectTopics()) return skipped("ui.map_chat_skip_unavailable");
-      const ids = action.all ? map.nodes.map(node => node.id) : known(action.nodeIds);
-      if (!ids.length) return skipped("ui.map_chat_skip_topic_gone");
-      this.chatHighlight.chatSelect(ids);
-      selection.ids = ids;
-      if (work) work.selected = ids;
-      return { status: "done" };
-    }
-    if (!this.canSelectTopics()) return skipped("ui.map_chat_skip_unavailable");
-    const targets = known(action.nodeIds);
-    if (action.nodeIds.length && !targets.length) return skipped("ui.map_chat_skip_topic_gone");
-    // AI lock: the actions that write into their target cards are a tool error when every target is locked (mixed targets
-    // skip the locked ones further on); integrating several cards writes a new topic only.
-    const lockedOnly = async (ids: string[]): Promise<boolean> => {
-      if (!ids.length) return false;
-      const fresh = await this.runAvailability.freshNotesOf(ids);
-      return ids.every(id => !!this.runAvailability.aiLockReason("write", [id], fresh));
-    };
-    const writesTargets =
-      action.action === "research_standard" || action.action === "expand" || action.action === "find_images";
-    const lockIds = targets.length ? targets : this.chatHighlight.chatTargetIds(selection.ids);
-    if ((writesTargets || (action.action === "synthesize" && lockIds.length === 1)) && (await lockedOnly(lockIds)))
-      return skipped("ui.ai_locked_notice");
-    switch (action.action) {
-      case "run_living_card":
-      case "run_living_all": {
-        if (work?.controller.signal.aborted) return skipped("ui.map_chat_skip_stopped");
-        if (this.runAvailability.promptRunning()) return skipped("ui.prompt_run_already");
-        if (this.notesLoading() || this.runAvailability.bookLock().ai || this.presentation)
-          return skipped("ui.map_chat_skip_unavailable");
-        const fresh = await this.runAvailability.freshNotesOf(
-          action.action === "run_living_all" ? map.nodes.map(node => node.id) : targets
-        );
-        if (this.map?.id !== map.id || work?.controller.signal.aborted) return skipped("ui.map_chat_skip_map_changed");
-        const ids = action.action === "run_living_all" ? [...fresh.keys()] : targets;
-        if (
-          action.action === "run_living_card" &&
-          (ids.length !== action.nodeIds.length || ids.some(id => !isAiCard(fresh.get(id))))
-        )
-          return skipped("ui.map_chat_skip_unavailable");
-        if (action.action === "run_living_card" && ids.some(id => fresh.get(id)?.aiLocked))
-          return skipped("ui.ai_locked_notice");
-        if (!ids.some(id => isAiCard(fresh.get(id)) && !fresh.get(id)?.aiLocked))
-          return skipped("ui.prompt_run_nothing");
-        // Formal Run Card / Run All use the identical planner and per-model usage confirmation.
-        if (this.runAvailability.promptRunning()) return skipped("ui.prompt_run_already");
-        const outcome = await this.runLivingBatch(
-          action.action === "run_living_all" ? undefined : ids,
-          work?.controller.signal
-        );
-        if (!outcome || outcome.stopped) return skipped("ui.map_chat_skip_stopped");
-        if (outcome.failed || outcome.blocked) return { status: "failed", reason: livingRunSummary(outcome) };
-        if (outcome.done) return { status: "done" };
-        // Every card was already current: nothing ran, so it is not "done".
-        return skipped(outcome.reused ? "ui.map_chat_skip_living_current" : "ui.prompt_run_nothing");
-      }
-      case "research_standard": {
-        // A picture book was asked for: this turn builds the outline only; the sources are looked up when the book is written.
-        if (this.chat?.bookOutline) return skipped("ui.map_chat_skip_book_outline");
-        return this.chatResearch.research(action, targets, selection, message, work, continuation);
-      }
-      case "expand": {
-        const ids = targets.length ? targets : this.chatHighlight.chatTargetIds(selection.ids);
-        const parents = known(ids)
-          .map(id => this.map?.nodes.find(node => node.id === id))
-          .filter((node): node is MapNode => !!node && !this.runAvailability.aiLockReason("addChild", [node.id]));
-        if (!parents.length) return skipped("ui.map_chat_skip_unavailable");
-        // The chat request is the confirmation of the changes, not of the AI call: each parent asks for its own model's
-        // usage notice first, like the expand button. The subtopics are then added without the review window.
-        const infos = await Promise.all(
-          parents.map(async parent => ({
-            parent,
-            note: await this.plugin.repo.readNote(parent.path, this.map ?? undefined)
-          }))
-        );
-        const expandChat = this.chat;
-        const expandTurns = expandChat?.transcript().length ?? 0;
-        const expandRecord = this.chatTurn.chatLastRecord;
-        // The same sources as a research this turn starts: the map's own (read by the outline request) plus this turn's attachments.
-        const expandGroups = this.chatTurn.chatTurnReferences;
-        const cards = infos.map(({ parent, note }) => ({
-          id: parent.id,
-          title: note.title,
-          hasNote: !!note.detail.trim(),
-          existingChildren: map.nodes.filter(node => node.parentId === parent.id).length
-        }));
-        const allBasis = expandBasisOf(cards);
-        // The basis counts only the expansions that did not fail: a failure takes its card out of it.
-        let liveBasis: MapChatBasis | null = allBasis;
-        const failedIds = new Set<string>();
-        for (const { parent, note } of infos) {
-          const done = new Promise<ChatExpandOutcome>(resolve => {
-            Promise.resolve(
-              this.plugin.confirmAiUsage(this.runAvailability.treeModelIdFor(note), async () => {
-                if (work?.controller.signal.aborted) {
-                  resolve({ status: "stopped" });
-                  return;
-                }
-                const outcome = (await this.chatExpand(
-                  parent,
-                  action.direction,
-                  work?.controller.signal,
-                  undefined,
-                  expandGroups
-                )) ?? {
-                  status: "succeeded" as const,
-                  titles: []
-                };
-                resolve(outcome);
-              })
-            ).then(
-              went => {
-                // Declined or not ready: nothing started (a started run has already told its own outcome).
-                if (!went) resolve({ status: "failed", reason: t("ui.map_chat_skip_not_started") });
-              },
-              error => {
-                errorNotice(error);
-                resolve({ status: "failed", reason: chatFailureReason(error) });
-              }
-            );
-          }).then(outcome => {
-            // A failure of an expansion that started with this reply is a result line of it, like the search count of research.
-            // The basis is judged by the expansions that did not fail; with none left the failure replaces the start line.
-            if (
-              outcome.status === "failed" &&
-              expandChat &&
-              this.chat === expandChat &&
-              !this.closed &&
-              expandChat.transcript().length === expandTurns
-            ) {
-              failedIds.add(parent.id);
-              if (liveBasis)
-                liveBasis = expandChat.settleExpandFailure(
-                  liveBasis,
-                  expandBasisOf(cards.filter(card => !failedIds.has(card.id))),
-                  expandFailureLine(note.title, outcome.reason)
-                );
-              else expandChat.appendLines([expandFailureLine(note.title, outcome.reason)]);
-              // The record keeps the turn's lines as they are on screen now (a restore shows the same).
-              expandRecord?.relines();
-            }
-            return outcome;
-          });
-          work?.expand.push({ id: parent.id, title: note.title, path: parent.path, done });
-        }
-        return { status: "done", ...(allBasis ? { basis: allBasis } : {}) };
-      }
-      case "synthesize": {
-        const ids = targets.length ? targets : this.chatHighlight.chatTargetIds(selection.ids);
-        // The final question alone: the chain integrates it, and what it rests on, when its work is done (it is waited for).
-        if (work && ids.length === 1 && this.isFinalQuestionId(ids[0])) {
-          if (
-            !this.basisNodes(ids[0]).some(card => this.subtreePlanNodes().some(n => n.id === card.id && n.researched))
-          )
-            return skipped("ui.map_chat_skip_no_children");
-          work.rollup = true;
-          return { status: "done", rollup: true };
-        }
-        return this.chatSynthesize(ids, message);
-      }
-      case "merge": {
-        const mergeIds = targets.length ? targets : this.chatHighlight.chatTargetIds(selection.ids);
-        if (!mergeIds.length) return skipped("ui.map_chat_skip_unavailable");
-        this.chatHighlight.chatSelect(mergeIds);
-        const title = action.title.trim();
-        if (!title) return skipped("ui.map_chat_skip_unavailable");
-        if (this.mergeFlow.mergeDrafts.has(this.path)) return skipped("ui.map_chat_skip_merge_locked");
-        const check = this.mergeFlow.mergeCheck();
-        if (!check.ok) return skipped("ui.map_chat_skip_unavailable");
-        // AI lock: the chat's merge is AI-initiated, so locked topics, their parents and relations refuse it.
-        if (
-          this.runAvailability.mergeLockReason(
-            check.sources.map(source => source.id),
-            check.targetId,
-            await this.runAvailability.freshNotes()
-          )
-        )
-          return skipped("ui.ai_locked_notice");
-        const snapshot = {
-          path: this.path,
-          mapId: map.id,
-          parentId: check.parentId,
-          targetId: check.targetId,
-          sources: check.sources.map(source => ({ id: source.id, path: source.path }))
-        };
-        // The same merge as the merge button, without its dialog: sources with content (Detail or a summary) are merged
-        // by AI in the background under the name the user gave; only all-empty cards get the structure merge.
-        const sourceNotes = await Promise.all(
-          snapshot.sources.map(source => this.plugin.repo.readNote(source.path, this.map ?? undefined))
-        );
-        if (hasMergeContent(sourceNotes, isPlaceholder)) {
-          // A merge that fails its content check later says so under this reply, while the reply is still the last one.
-          const mergeChat = this.chat;
-          const mergeTurns = mergeChat?.transcript().length ?? 0;
-          const mergeRecord = this.chatTurn.chatLastRecord;
-          const stop = work?.controller.signal ?? new AbortController().signal;
-          const began = await this.mergeFlow.startMergeDraft(title, snapshot, () => {}, stop, {
-            stopWith: stop,
-            keepTitle: true,
-            // The same sources as a research this turn starts: this turn's attachments join the map's in the supplement request.
-            referenceGroups: this.chatTurn.chatTurnReferences,
-            ...(this.chatTurn.chatReplyStep ? { replyStep: this.chatTurn.chatReplyStep } : {}),
-            ...(held ? { appearance: held } : {}),
-            failedLine: text => {
-              if (!mergeChat || this.chat !== mergeChat || this.closed || mergeChat.transcript().length !== mergeTurns)
-                return;
-              mergeChat.appendLines([{ status: "failed", text, loud: true }]);
-              mergeRecord?.relines();
-            }
-          });
-          return began ? { status: "done" } : skipped("ui.map_chat_skip_unavailable");
-        }
-        await this.plugin.mutate(() => this.mergeFlow.mergeSelected(title, snapshot, undefined, held));
-        return { status: "done" };
-      }
-      case "find_images":
-        return this.chatFindImages(
-          action.direction,
-          targets.length ? targets : this.chatHighlight.chatTargetIds(selection.ids),
-          batch,
-          continuation
-        );
-    }
-  }
-  /**
-   * find_images: the cards and the search words come from the chat; {@link ChatImageFinder} runs the searches and puts the
-   * pictures in (the note and cover write stays here, see ChatImageWrites.placeNow). The outcome is "done" once the searches
-   * are set up; their blocks change later.
-   */
-  private async chatFindImages(
-    direction: string,
-    targets: string[],
-    batch: ChatImageBatch,
-    /** A continuation round of the chat: it reads researched web text like a research conversation. */
-    continuation: boolean
-  ): Promise<ChatOutcome> {
-    const map = this.map;
-    const chat = this.chat;
-    if (!map || !chat) return skipped("ui.map_chat_skip_map_changed");
-    const wanted = targets;
-    if (!wanted.length) return skipped("ui.map_chat_skip_images_one_card");
-    const readsResearch = this.chatTurn.chatStartedResearch || this.chatTurn.chatReadsSources || continuation;
-    const found = await this.chatImageFinder.find(map, chat, wanted, direction, readsResearch, batch);
-    if ("skipped" in found) return skipped(found.skipped);
-    if ("failed" in found) return { status: "failed", reason: found.failed };
-    return { status: "done", images: found.blocks };
-  }
-  /**
-   * place_image: searches like find_images, but the picture goes on the canvas as an annotated image. The outcome is "done" once the
-   * search is set up; the image arrives later (see ChatImageWrites.writeCanvas), and `work.canvasImage` settles with its id.
-   */
-  private async chatPlaceCanvasImage(
-    direction: string,
-    work?: ChatRoundWork,
-    request: string = direction
-  ): Promise<ChatOutcome> {
-    const map = this.map;
-    const chat = this.chat;
-    if (!map || !chat) return skipped("ui.map_chat_skip_map_changed");
-    const found = await this.chatImageFinder.findCanvas(
-      map,
-      chat,
-      direction,
-      newChatImageBatch(),
-      work?.controller.signal,
-      request
-    );
-    if ("skipped" in found) return skipped(found.skipped);
-    if ("failed" in found) return { status: "failed", reason: found.failed };
-    if (work) work.canvasImage = found.placed;
-    return { status: "done", images: [found.block] };
-  }
-  /**
-   * Expand from the chat: the multi-level outline expansion (the same generator and the same writer as the expansion),
-   * with as many topics as the content needs, every topic accepted and no review window. The new topics are
-   * written without a research (`research-mode: local`, no task text); only the outline generation may search the web (the AI decides). Like the dialog's run, the card shows running and Stop
-   * while the outline is generated.
-   */
-  private async chatExpand(
-    parent: MapNode,
-    direction: string,
-    signal?: AbortSignal,
-    steer?: ResearchSteer,
-    /** What the map chat's turn attached; they join the map's sources in the outline request (the topic chat sends none). */
-    turnGroups: ReferenceGroup[] = []
-  ): Promise<ChatExpandOutcome> {
-    // A batch that is still reading its sources has marked the parent but not registered yet.
-    if (this.plugin.expansionCoordinator.isRunning(parent.path) || this.plugin.quickExpandPending.has(parent.path)) {
-      new Notice(t("ui.ai_running_ai"));
-      return { status: "failed", reason: t("ui.ai_running_ai") };
-    }
-    if (signal?.aborted) return { status: "stopped" };
-    // The topic runs own the busy mark: refused when the topic has a run, and waiting integrations wake on release.
-    const run = this.plugin.topicRuns.begin(parent.path, "proposeChildren");
-    if (!run) {
-      new Notice(t("ui.ai_running_ai"));
-      return { status: "failed", reason: t("ui.ai_running_ai") };
-    }
-    const controller = new AbortController();
-    // Stop on a continuation reaches the expansion it started.
-    const stopWithOwner = (): void => controller.abort();
-    signal?.addEventListener("abort", stopWithOwner, { once: true });
-    run.signal.addEventListener("abort", stopWithOwner, { once: true });
-    this.plugin.quickExpandPending.add(parent.path);
-    this.plugin.topicRuns.registerTask(parent.path, controller);
-    this.render();
-    try {
-      const note = await this.plugin.repo.readNote(parent.path, this.map ?? undefined);
-      if (note.aiLocked) {
-        new Notice(t("ui.ai_locked_notice"));
-        return { status: "failed", reason: t("ui.ai_locked_notice") };
-      }
-      const outline = this.quickOutline(parent);
-      const generated = await outline.generate(
-        {
-          presetId: DEFAULT_OUTLINE_PRESET_ID,
-          requirements: direction,
-          language: defaultOutputLanguage(
-            this.plugin.settings.language,
-            note.title,
-            existingNoteLanguage(note),
-            this.outputLanguageMemory().outputLanguage,
-            this.map?.title
-          ),
-          byContent: true,
-          ...(turnGroups.length ? { chatSources: turnGroups } : {})
-        },
-        controller.signal,
-        steer
-      );
-      if (controller.signal.aborted || this.closed) return { status: "stopped" };
-      const items = outlineProposals(generated);
-      if (!items.length) {
-        new Notice(t("ui.ai_does_not_recommend_decomposition_or_did_not_propose_3_to"));
-        return { status: "failed", reason: t("ui.ai_does_not_recommend_decomposition_or_did_not_propose_3_to") };
-      }
-      if (generated.length >= EXPAND_NEAR_LIMIT) new Notice(t("ui.expand_near_limit", OUTLINE_NODE_LIMIT));
-      // The parent may have been removed while the AI worked; the writer then refuses and says so.
-      await outline.create(proposalOutline(items), {
-        researchMode: "local",
-        researchDepth: "normal",
-        visualMode: "off",
-        outputLanguage: defaultOutputLanguage(
-          this.plugin.settings.language,
-          note.title,
-          existingNoteLanguage(note),
-          this.outputLanguageMemory().outputLanguage,
-          this.map?.title
-        )
-      });
-      return { status: "succeeded", titles: items.map(item => item.title) };
-    } catch (error) {
-      if (controller.signal.aborted) return { status: "stopped" };
-      new Notice(this.plugin.recordFailure(t("log.ai_split_failed"), error));
-      return { status: "failed", reason: errorMessage(error) };
-    } finally {
-      signal?.removeEventListener("abort", stopWithOwner);
-      this.plugin.topicRuns.releaseTask(parent.path, controller);
-      this.plugin.quickExpandPending.delete(parent.path);
-      run.release();
-      if (!this.closed) this.render();
-    }
-  }
-  /**
-   * Integration from the chat, without a dialog: the user's message is the direction and the draft step starts at once (the
-   * suggested-directions step is skipped), with the options the dialog would have handed over unchanged. One card: its subtopics
-   * are integrated into it (`startSynthesis`, written into that card). Two or more: they are integrated into a new topic, as
-   * the selection integration does (`startSelectionSynthesis`). Resolves when the provider has accepted the request (started),
-   * or the start failed or was skipped; what happens after that is the task's own (badge, status bar, Notice, undo notice).
-   */
-  private async chatSynthesize(ids: string[], message: string): Promise<ChatOutcome> {
-    const map = this.map;
-    if (!map) return skipped("ui.map_chat_skip_map_changed");
-    const nodes = ids
-      .filter((id, index) => ids.indexOf(id) === index)
-      .map(id => map.nodes.find(node => node.id === id))
-      .filter((node): node is MapNode => !!node);
-    if (!nodes.length) return skipped("ui.map_chat_skip_unavailable");
-    const settings = this.plugin.settings;
-    const remembered = this.outputLanguageMemory().outputLanguage;
-    // The same sources as a research this turn starts: the map's own plus what this turn attached (taken now, before any wait).
-    const turnGroups = this.chatTurn.chatTurnReferences;
-    if (nodes.length === 1) {
-      const node = nodes[0];
-      if (!this.basisNodes(node.id).length) return skipped("ui.map_chat_skip_no_children");
-      if (this.cardRuns.holds(node, "synthesize")) return skipped("ui.map_chat_skip_synthesis_busy");
-      const note = await this.plugin.repo.readNote(node.path, map);
-      const options = chatSynthesisOptions({
-        outputLanguage: defaultOutputLanguage(
-          settings.language,
-          note.title,
-          existingNoteLanguage(note),
-          remembered,
-          map.title
-        ),
-        referenceGroups: [...(await this.readMapSourceGroups(new AbortController().signal)), ...turnGroups]
-      });
-      return this.launchChatTask(note.model, (failed, accepted) =>
-        this.startSynthesis(node, options, message, failed, accepted)
-      );
-    }
-    const synthesisState = this.plugin.topicRuns.syntheses(this);
-    const waiting = synthesisState.selection?.mapPath === this.path ? synthesisState.selection : null;
-    if (synthesisState.selectionStarting || (waiting && waiting.state !== "failed" && waiting.state !== "cancelled"))
-      return skipped("ui.map_chat_skip_synthesis_busy");
-    const names = nodes.map(node => this.notes.get(node.id)?.title ?? node.path);
-    const options = chatSynthesisOptions({
-      outputLanguage: defaultOutputLanguage(settings.language, "", undefined, remembered),
-      synthesisTitle: synthesisDefaultName(resolveMapTextLanguage(map, settings.language), names),
-      referenceGroups: [...(await this.readMapSourceGroups(new AbortController().signal)), ...turnGroups]
-    });
-    // The run lives on the selection bar, so the sources are the selection while it runs.
-    this.chatHighlight.chatSelect(nodes.map(node => node.id));
-    const chosen = await this.selectionModel(nodes);
-    return this.launchChatTask(chosen.model, (failed, accepted) =>
-      this.selectionSynthesis.startSelectionSynthesis(nodes, options, message, failed, accepted)
-    );
-  }
-  /**
-   * Starts a task for the chat after its model's usage notice. The outcome is "done" once the provider accepted the request, and
-   * "failed" when it said no before that (a failure after that is the task's own Notice); a declined notice is a skip.
-   */
-  private launchChatTask(
-    model: string,
-    start: (failed: (message: string) => void, accepted: () => void) => Promise<void>
-  ): Promise<ChatOutcome> {
-    return new Promise<ChatOutcome>(resolve => {
-      let settled = false;
-      const settle = (outcome: ChatOutcome): void => {
-        if (settled) return;
-        settled = true;
-        resolve(outcome);
-      };
-      void this.plugin
-        .confirmAiUsage(model, async () => {
-          await start(
-            message => {
-              if (settled) new Notice(message);
-              else settle({ status: "failed", reason: message });
-            },
-            () => settle({ status: "done" })
-          );
-        })
-        .then(
-          () => settle(skipped("ui.map_chat_skip_not_started")),
-          error => settle({ status: "failed", reason: errorMessage(error) })
-        );
-    });
-  }
   /** Topic selection (remove, move, copy, synthesize, merge) exists only on editable, non-AIM maps. */
   private canSelectTopics(): boolean {
     return !!this.map;
@@ -26557,6 +26058,70 @@ export class VisualAgentMapView extends ItemView {
       startMultiResearch: (...args) => this.startMultiResearch(...args)
     }));
   }
+  private chatExpanderState?: ChatExpander;
+  /** Subtopics added from a chat (chat-expand.ts). */
+  private get chatExpander(): ChatExpander {
+    return (this.chatExpanderState ??= new ChatExpander({
+      plugin: () => this.plugin,
+      session: () => this.session,
+      chatTurn: () => this.chatTurn,
+      runAvailability: () => this.runAvailability,
+      cards: () => this.cardContext,
+      outlineAi: () => this.outlineAi,
+      chatHighlight: () => this.chatHighlight,
+      chat: () => this.chat,
+      closed: () => this.closed,
+      render: () => this.render()
+    }));
+  }
+  private chatCombineState?: ChatCombine;
+  /** The chat's integrate and merge actions (chat-combine.ts). */
+  private get chatCombine(): ChatCombine {
+    return (this.chatCombineState ??= new ChatCombine({
+      plugin: () => this.plugin,
+      session: () => this.session,
+      chatTurn: () => this.chatTurn,
+      runAvailability: () => this.runAvailability,
+      cards: () => this.cardContext,
+      cardRuns: () => this.cardRuns,
+      chatHighlight: () => this.chatHighlight,
+      selectionSynthesis: () => this.selectionSynthesis,
+      mergeFlow: () => this.mergeFlow,
+      chatExpander: () => this.chatExpander,
+      chat: () => this.chat,
+      closed: () => this.closed,
+      owner: () => this,
+      startSynthesis: (...args) => this.startSynthesis(...args)
+    }));
+  }
+  private chatImageStartState?: ChatImagesStart;
+  /** The picture searches the chat starts (chat-images-start.ts). */
+  private get chatImageStart(): ChatImagesStart {
+    return (this.chatImageStartState ??= new ChatImagesStart({
+      session: () => this.session,
+      chatTurn: () => this.chatTurn,
+      chat: () => this.chat,
+      chatImageFinder: () => this.chatImageFinder
+    }));
+  }
+  private chatActionsState?: ChatActionStart;
+  /** Starting a chat reply's card actions (chat-action-start.ts). */
+  private get chatActions(): ChatActionStart {
+    return (this.chatActionsState ??= new ChatActionStart({
+      session: () => this.session,
+      runAvailability: () => this.runAvailability,
+      chatHighlight: () => this.chatHighlight,
+      chatImageStart: () => this.chatImageStart,
+      chatResearch: () => this.chatResearch,
+      chatExpander: () => this.chatExpander,
+      chatCombine: () => this.chatCombine,
+      chat: () => this.chat,
+      notesLoading: () => this.notesLoading(),
+      presentation: () => this.presentation,
+      runLivingBatch: (requested, stop) => this.runLivingBatch(requested, stop),
+      canSelectTopics: () => this.canSelectTopics()
+    }));
+  }
   private treeAlignmentState?: TreeAlignment;
   /** Which cards changed since the cards above them were written, and the supports-lines a research run adds (tree-alignment.ts). */
   private get treeAlignment(): TreeAlignment {
@@ -26646,9 +26211,6 @@ export class VisualAgentMapView extends ItemView {
   }
   private modelFor(...args: Parameters<CardTaskContext["modelFor"]>) {
     return this.cardContext.modelFor(...args);
-  }
-  private selectionModel(...args: Parameters<CardTaskContext["selectionModel"]>) {
-    return this.cardContext.selectionModel(...args);
   }
   private readMapSourceGroups(...args: Parameters<CardTaskContext["readMapSourceGroups"]>) {
     return this.cardContext.readMapSourceGroups(...args);

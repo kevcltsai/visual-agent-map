@@ -490,7 +490,7 @@ test('T3 card button: gate 2 and done book cards carry "重跑這張" in the too
   const partial = rerunButtons(h.paint());
   assert.equal(partial.length, 2, 'a card that is not in the book order has no rerun button');
   assert.ok(partial.every(b => b.disabled === false || !b.disabled));
-  assert.equal(h.view.bookRerunWhy(h.view.map.nodes.find(n => n.id === h.ids.b), true), undefined, 'nor a right-click item');
+  assert.equal(h.view.chapterRewrite.why(h.view.map.nodes.find(n => n.id === h.ids.b), true), undefined, 'nor a right-click item');
 });
 
 test('T3 view close: no rerun clock is left on a one-second timer (the card chip of a rerun starts none)', async () => {
@@ -1736,7 +1736,7 @@ async function askRig({ edited = true } = {}) {
 test('T9 G: rerunning a hand-edited chapter asks first (nothing runs); confirming runs it once with the permission bound to the asked text; a clean chapter reruns at once', async () => {
   lang('zh-TW');
   const r = await askRig();
-  r.view.runBookCardRerun(r.node); await dom.tick(); await dom.tick();
+  r.view.chapterRewrite.rerun(r.node); await dom.tick(); await dom.tick();
   assert.deepEqual(r.calls, [], 'nothing runs before the answer');
   const ask = r.asked();
   assert.ok(ask);
@@ -1749,7 +1749,7 @@ test('T9 G: rerunning a hand-edited chapter asks first (nothing runs); confirmin
   assert.ok(r.calls[0][2].overwrite.operation, 'an operation id');
   assert.equal(r.asked(), undefined, 'the question is gone');
   const clean = await askRig({ edited: false });
-  clean.view.runBookCardRerun(clean.node); await dom.tick(); await dom.tick();
+  clean.view.chapterRewrite.rerun(clean.node); await dom.tick(); await dom.tick();
   assert.equal(clean.calls.length, 1);
   assert.equal(JSON.stringify(clean.calls[0][2]), '{}', 'no permission asked for or given');
   assert.equal(clean.asked(), undefined);
@@ -1759,37 +1759,37 @@ test('T9 G: a kept program text ("accept as it is") reruns at once; a kept text 
   lang('zh-TW');
   const r = await askRig({ edited: false });
   await r.type(keepDetail(stampDetail('第一段。\n\n第二段。')));
-  r.view.runBookCardRerun(r.node); await dom.tick(); await dom.tick();
+  r.view.chapterRewrite.rerun(r.node); await dom.tick(); await dom.tick();
   assert.equal(r.asked(), undefined, 'no question');
   assert.equal(r.calls.length, 1);
   assert.equal(JSON.stringify(r.calls[0][2]), '{}', 'no permission needed');
   const s = await askRig({ edited: false });
   await s.type(keepDetail(stampDetail('第一段。\n\n第二段。')).replace('第二段', '第三段'));
-  s.view.runBookCardRerun(s.node); await dom.tick(); await dom.tick();
+  s.view.chapterRewrite.rerun(s.node); await dom.tick(); await dom.tick();
   assert.ok(s.asked(), 'edited after the keep: asked');
   assert.deepEqual(s.calls, []);
 });
 test('T9 G: cancel drops the question and runs nothing', async () => {
   lang('zh-TW');
   const r = await askRig();
-  r.view.runBookCardRerun(r.node); await dom.tick(); await dom.tick();
+  r.view.chapterRewrite.rerun(r.node); await dom.tick(); await dom.tick();
   assert.ok(r.asked());
   r.click(r.drawBar(), '取消'); await dom.tick();
   assert.equal(r.asked(), undefined);
-  assert.equal(r.view.bookRerunAsk, null);
+  assert.equal(r.view.chapterRewrite.rerunAsk, null);
   assert.deepEqual(r.calls, []);
 });
 test('T9 G: the question expires when the text changes (before it is drawn again, or between the question and the "yes"); nothing is rewritten', async () => {
   lang('zh-TW');
   const r = await askRig();
-  r.view.runBookCardRerun(r.node); await dom.tick(); await dom.tick();
+  r.view.chapterRewrite.rerun(r.node); await dom.tick(); await dom.tick();
   assert.ok(r.asked());
   await r.type(r.text('第四段'));
   assert.equal(r.asked(), undefined, 'drawn again after a text change: gone');
-  assert.equal(r.view.bookRerunAsk, null);
+  assert.equal(r.view.chapterRewrite.rerunAsk, null);
   // the text changes on disk while the view has not seen it yet: the confirm re-reads and expires
   const s = await askRig();
-  s.view.runBookCardRerun(s.node); await dom.tick(); await dom.tick();
+  s.view.chapterRewrite.rerun(s.node); await dom.tick(); await dom.tick();
   const bar = s.drawBar();
   await s.plugin.repo.updateNote(s.node.path, { detail: s.text('第五段') });
   s.click(bar, '仍要'); await dom.tick(); await dom.tick();
@@ -2473,15 +2473,16 @@ test('book flicker: a runner write that only changes the book bookkeeping (trace
 });
 
 test('T5 pages wiring: the menu item is on the root card only, at gate 2 or done, greyed with a reason while busy; the bar asks first and a changed page voids the question', () => {
-  assert.match(view_ts, /node\.id !== root\.id/);
-  assert.match(view_ts, /phase !== "gate2" && phase !== "done"/);
-  assert.match(view_ts, /\.setTitle\(t\("ui\.book_pages_menu"\)\)[^;]*\.setDisabled\(why !== ""\)/);
-  assert.match(view_ts, /ui\.book_pages_why_running/);
-  assert.match(view_ts, /this\.addBookPagesMenuItem\(target, node, menu\)/);
-  assert.match(view_ts, /integrityFpRaw\(raw\) !== page\.fp\) \{\s*new Notice\(t\("ui.book_pages_changed"\)\);\s*return;/, "a changed page expires the question and says so");
-  assert.match(view_ts, /chapterPagesPlan\(readable, raw => mayRewriteRaw\(raw, \{ rerun: true \}\)\)/);
-  assert.match(view_ts, /active: !!progress\?\.active \|\| !!this\.bookPagesRun/);
-  assert.match(view_ts, /rewriteBookChapterPages\(path, ids/);
+  const rewrite_ts = flat(fs.readFileSync(path.join(root, 'experiences/visual-map/book-chapter-rewrite.ts'), 'utf8'));
+  assert.match(rewrite_ts, /node\.id !== root\.id/);
+  assert.match(rewrite_ts, /phase !== "gate2" && phase !== "done"/);
+  assert.match(rewrite_ts, /\.setTitle\(t\("ui\.book_pages_menu"\)\)[^;]*\.setDisabled\(why !== ""\)/);
+  assert.match(rewrite_ts, /ui\.book_pages_why_running/);
+  assert.match(rewrite_ts, /this\.addPagesItem\(target, node, menu\)/);
+  assert.match(rewrite_ts, /integrityFpRaw\(raw\) !== page\.fp\) \{\s*new Notice\(t\("ui.book_pages_changed"\)\);\s*return;/, "a changed page expires the question and says so");
+  assert.match(rewrite_ts, /chapterPagesPlan\(readable, raw => mayRewriteRaw\(raw, \{ rerun: true \}\)\)/);
+  assert.match(rewrite_ts, /active: !!progress\?\.active \|\| !!this\.pagesRun/);
+  assert.match(rewrite_ts, /rewriteBookChapterPages\(path, ids/);
 });
 
 test('T5 pages i18n: the keys exist in zh-TW, zh-CN and en with the same placeholders', () => {
@@ -2509,10 +2510,10 @@ test('T5 pages and rerun menu rows: Enter closes the whole menu first, then the 
     return m;
   };
   const menu = fakeMenu('root');
-  g.view.bookPagesOf = () => [{ id: g.ids.a, number: 1, path: g.view.map.nodes.find(n => n.id === g.ids.a).path }];
-  g.view.askBookPages = () => log.push('pages');
-  g.view.runBookCardRerun = () => log.push('rerun');
-  g.view.addBookMenu(menu, root);
+  g.view.chapterRewrite.pagesOf = () => [{ id: g.ids.a, number: 1, path: g.view.map.nodes.find(n => n.id === g.ids.a).path }];
+  g.view.chapterRewrite.askPages = () => log.push('pages');
+  g.view.chapterRewrite.rerun = () => log.push('rerun');
+  g.view.chapterRewrite.addMenu(menu, root);
   const sub = menu.rows.find(r => r.sub).sub;
   for (const [title, action] of [['重寫各章導讀頁', 'pages'], ['重寫這一章', 'rerun']]) {
     const row = sub.rows.find(r => r.title.includes(title));

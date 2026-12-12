@@ -406,9 +406,8 @@ test('right-click rerun through the view: "same result" lands on the review memo
   next = { unchanged: false };
   await click();
   assert.ok(!h.view.chapterReview.memory.unchanged.has(node.id), 'a changed result clears it');
-  const view_ts = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
   assert.match(fs.readFileSync(path.join(root, 'experiences/visual-map/book-chapter-review.ts'), 'utf8'), /runTrackedRerun\(this\.memory, nodeId,/);
-  assert.match(view_ts, /dom\?\.setAttr\("aria-disabled", "true"\)/);
+  assert.match(fs.readFileSync(path.join(root, 'experiences/visual-map/book-chapter-rewrite.ts'), 'utf8'), /dom\?\.setAttr\("aria-disabled", "true"\)/);
 });
 
 test('right-click: a map without bookPipeline gets the same items as before (no rerun item, no extra separator)', async () => {

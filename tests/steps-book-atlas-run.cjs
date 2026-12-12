@@ -792,7 +792,7 @@ test('L2: the work of a reserved picture the fill did not place goes back to the
     ports: { findImages: async (request, run) => { await run.admission.reserve(); if (!/ChapA/.test(request.chapter)) return found({}); return found(Object.fromEntries(request.slots.map(s => [s.index, [byWork('Drawing_of_harbour_' + 'abcdefg'[s.index] + '.jpg', 'Artist ' + 'abcdefg'[s.index])]]))); } },
     author: (input, n, rr) => writeAuthor(rr, (t, one) => one.slots.slice(0, 3).map(s => mk(s.index, s.explains)).join('\n\n') + '\n\n字字。')(input) });
   const log = r.runs.ports.log;
-  r.runs.ports.log = line => { if (/"?slots/.test(line) || /event.*slots/.test(line)) claims.push([...r.runs.drives.get(r.mapPath).usedWorks.entries()].filter(([, id]) => id === r.nodes[1].id).length); log(line); };
+  r.runs.ports.log = line => { if (/"?slots/.test(line) || /event.*slots/.test(line)) claims.push([...r.runs.drives.get(r.mapPath).pictures.claims.works.entries()].filter(([, id]) => id === r.nodes[1].id).length); log(line); };
   await run(r);
   const placed = urlsIn((await r.note(1)).detail).length;
   assert.ok(placed < 5, 'the author left markers out: ' + placed);
@@ -816,7 +816,7 @@ const finderFor = answer => {
 const timeout = () => { throw new Error('timed out after 120012 ms'); };
 /** The run's drive, taken from the first log line (the drive is gone from the map once the run is over). */
 const takeDrive = r => { const held = {}; const log = r.runs.ports.log; r.runs.ports.log = line => { held.drive ??= r.runs.drives.get(r.mapPath); log(line); }; return held; };
-const claimsOf = held => { assert.ok(held.drive, 'the drive was seen'); return { images: held.drive.usedImages.size, works: held.drive.usedWorks.size, reserved: held.drive.reserved.size }; };
+const claimsOf = held => { assert.ok(held.drive, 'the drive was seen'); return { images: held.drive.pictures.claims.images.size, works: held.drive.pictures.claims.works.size, reserved: held.drive.pictures.claims.reservations.size }; };
 const watchClaims = async r => { const held = takeDrive(r); await run(r); return claimsOf(held); };
 const stageA = r => stageOf(r.raw(1));
 

@@ -4666,8 +4666,8 @@ const twoTabs = async removeOn => {
   let pending; const flush = h.view.flushChatMapBatch.bind(h.view);
   h.view.flushChatMapBatch = async () => { await flush(); const target = removeOn === 'A' ? h.view : B; pending = removeOn === 'travel' ? B.travel(false) : target.removeToUnassigned(target.map.nodes.find(n => n.id === h.ids.c), false); };
   // The reply stays applying (views held) until the removal has reached its conflict check.
-  const release = h.view.releaseChatBatch.bind(h.view);
-  h.view.releaseChatBatch = async () => { await withTimeout(reachedP); return release(); };
+  const release = h.view.chatBatch.release.bind(h.view.chatBatch);
+  h.view.chatBatch.release = async () => { await withTimeout(reachedP); return release(); };
   const lines = await apply(h, Array.from({ length: 8 }, (_, i) => addRoot(`k${i}`, `K${i}`, h.ids.root)));
   await withTimeout(pending);
   return { h, B, seen, lines };
@@ -4836,8 +4836,8 @@ const dragOnB = async ({ outside = false } = {}) => {
     await withTimeout(dropped);
     return { h, B, lines: [] };
   }
-  const release = h.view.releaseChatBatch.bind(h.view);
-  h.view.releaseChatBatch = async () => { queueDrop(); return release(); };
+  const release = h.view.chatBatch.release.bind(h.view.chatBatch);
+  h.view.chatBatch.release = async () => { queueDrop(); return release(); };
   const lines = await apply(h, Array.from({ length: 8 }, (_, i) => addRoot(`k${i}`, `K${i}`, h.ids.root)));
   await withTimeout(dropped);
   return { h, B, lines };

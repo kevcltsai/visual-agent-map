@@ -910,7 +910,7 @@ const kidNotes = (h, before) => newNotesOf(h, before);
 test('E2-tx: the write queue is stuck (an earlier write never ends): the reply ends with every card failed, nothing is kept, and asking again works', async () => {
   const h = await harness(tree4);
   serialQueue(h);
-  h.view.chatBatchWriteTimeoutMs = 150; h.view.chatBatchTailTimeoutMs = 150;
+  h.view.chatBatch.writeTimeoutMs = 150; h.view.chatBatch.tailTimeoutMs = 150;
   const before = liveNotes(h);
   let free;
   afterNthCard(h, 3, async () => { void h.view.plugin.mutate(() => new Promise(resolve => { free = resolve; })); });
@@ -923,7 +923,7 @@ test('E2-tx: the write queue is stuck (an earlier write never ends): the reply e
   free();
   await within(h.view.plugin.mutate(async () => {}), 3000, 'the queue is free again');
   assert.deepEqual(kidNotes(h, before), [], 'the dropped write wrote nothing when the queue freed');
-  h.view.chatBatchWriteTimeoutMs = 60000;
+  h.view.chatBatch.writeTimeoutMs = 60000;
   const again = await within(chatApply(h, kidsOf(h, 12)), 10000, 'the retry ends');
   assert.equal(again.filter(line => line.status === 'done').length, 12, 'asking again writes the cards');
   assert.deepEqual(await unlistedOf(h, before), []);
@@ -932,7 +932,7 @@ test('E2-tx: the write queue is stuck (an earlier write never ends): the reply e
 test('E2-tx: the commit never returns after note 3: the reply ends with every card failed; when it does return it takes its notes back, and asking again works', async () => {
   const h = await harness(tree4);
   serialQueue(h);
-  h.view.chatBatchWriteTimeoutMs = 150; h.view.chatBatchTailTimeoutMs = 150;
+  h.view.chatBatch.writeTimeoutMs = 150; h.view.chatBatch.tailTimeoutMs = 150;
   const before = liveNotes(h);
   let free;
   const hung = new Promise(resolve => { free = resolve; });
@@ -947,7 +947,7 @@ test('E2-tx: the commit never returns after note 3: the reply ends with every ca
   assert.deepEqual(kidNotes(h, before), [], 'the commit that was given up took its notes back');
   assert.equal((await h.saved()).nodes.some(n => /Kid/.test(n.path)), false, 'and Map.md lists none');
   assert.equal(h.view.map.nodes.some(n => /Kid/.test(n.path)), false);
-  h.view.chatBatchWriteTimeoutMs = 60000;
+  h.view.chatBatch.writeTimeoutMs = 60000;
   const again = await within(chatApply(h, kidsOf(h, 12)), 10000, 'the retry ends');
   assert.equal(again.filter(line => line.status === 'done').length, 12);
   assert.deepEqual(await unlistedOf(h, before), []);
@@ -956,7 +956,7 @@ test('E2-tx: the commit never returns after note 3: the reply ends with every ca
 test('E2-tx L1: a card write that was still running when the reply gave up writes nothing when it goes on (its line says it was not kept)', async () => {
   const h = await harness(tree4);
   serialQueue(h);
-  h.view.chatBatchWriteTimeoutMs = 150; h.view.chatBatchTailTimeoutMs = 150;
+  h.view.chatBatch.writeTimeoutMs = 150; h.view.chatBatch.tailTimeoutMs = 150;
   const before = liveNotes(h);
   let free;
   const hung = new Promise(resolve => { free = resolve; });
@@ -975,7 +975,7 @@ test('E2-tx M1: the write limit of a reply that stages no card says only that th
   // A reply without added cards: one rename, the queue stuck.
   const a = await harness(tree4);
   serialQueue(a);
-  a.view.chatBatchWriteTimeoutMs = 150; a.view.chatBatchTailTimeoutMs = 150;
+  a.view.chatBatch.writeTimeoutMs = 150; a.view.chatBatch.tailTimeoutMs = 150;
   void a.view.plugin.mutate(() => new Promise(() => {}));
   const single = await within(chatApply(a, [{ kind: 'rename_topic', nodeId: a.named('A').id, title: 'Renamed' }]), 3000, 'the reply ends');
   assert.equal(failedLines(single).length, 1);
@@ -984,7 +984,7 @@ test('E2-tx M1: the write limit of a reply that stages no card says only that th
   // A batch whose cards were written, then a rename that times out: the cards are kept and say so.
   const b = await harness(tree4);
   serialQueue(b);
-  b.view.chatBatchWriteTimeoutMs = 150; b.view.chatBatchTailTimeoutMs = 150;
+  b.view.chatBatch.writeTimeoutMs = 150; b.view.chatBatch.tailTimeoutMs = 150;
   const flush = b.view.flushChatMapBatch.bind(b.view);
   b.view.flushChatMapBatch = async () => { await flush(); void b.view.plugin.mutate(() => new Promise(() => {})); };
   const mixed = await within(chatApply(b, [...kidsOf(b, 6), { kind: 'rename_topic', nodeId: b.named('A').id, title: 'Renamed' }]), 3000, 'the mixed reply ends');

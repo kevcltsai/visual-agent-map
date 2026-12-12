@@ -1,5 +1,5 @@
-// Reproduce-first gate at commit time (.githooks/commit-msg). The same rule `land.py merge` (agents-spec agent-ops/scripts/land.py,
-// FIX_SUBJECT / TEST_PATH / NO_TEST) enforces at merge time: a `fix:` / `fix(scope):` / `fix!:` commit must change a test file
+// Reproduce-first gate at commit time (.githooks/commit-msg); since 2026-12-12 it is the only gate for this rule
+// (the former merge-time check, land.py, was retired with agent infra v1). A `fix:` / `fix(scope):` / `fix!:` commit must change a test file
 // (under tests/ or *.test.* / *.spec.*) or carry a body line `No-test: <the live/UI repro that was red before the fix>` of 3+ words.
 // Before this hook the rule was found only at land time and a landing branch had to be rebuilt (11-26, 11-27, 11-30, 12-05).
 // Usage: node scripts/check-commit-msg.mjs <message file> [--amend | --maybe-amend]
@@ -30,7 +30,7 @@ export function refusal(message, files) {
   if (!FIX_SUBJECT.test(subject) || files.some((f) => TEST_PATH.test(f))) return null;
   if ([...body.matchAll(NO_TEST)].some((m) => m[1].trim().split(/\s+/).filter(Boolean).length >= 3)) return null;
   return `commit-msg: REFUSED "${subject}": a fix commit must change a test that fails without the fix, or carry a body line\n` +
-    "  No-test: <the live/UI repro that was red before the fix>   (3+ words; land.py merge refuses the same commit later)";
+    "  No-test: <the live/UI repro that was red before the fix>   (3+ words)";
 }
 
 function stagedFiles(amend) {
@@ -46,7 +46,7 @@ function stagedFiles(amend) {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [file, flag] = process.argv.slice(2);
   const gitDir = execFileSync("git", ["rev-parse", "--git-dir"], { encoding: "utf8" }).trim();
-  if (existsSync(path.join(gitDir, "MERGE_HEAD"))) process.exit(0); // merge commits are not fix commits (land.py uses --no-merges)
+  if (existsSync(path.join(gitDir, "MERGE_HEAD"))) process.exit(0); // merge commits are not fix commits
   const reason = refusal(readFileSync(file, "utf8"), stagedFiles(flag === "--amend" ? true : flag === "--maybe-amend" ? "maybe" : false));
   if (reason) {
     process.stderr.write(`${reason}\n`);

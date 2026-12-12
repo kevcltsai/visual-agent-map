@@ -1,8 +1,8 @@
 name: CI
 
 # The run name tells find-green-ci-run.sh which runs are full. Every push (main and feature branches) and a manual run with
-# full=true is full: an affected run selected nearly the whole suite (most tests bundle main.ts) at the same cost, and land.py merge
-# needs a full run anyway, so a branch push now yields the run the merge waits for. A manual run with full=false runs only the tests
+# full=true is full: an affected run selected nearly the whole suite (most tests bundle main.ts) at the same cost,
+# so every branch push runs the full suite. A manual run with full=false runs only the tests
 # a change can reach (scripts/test-affected.mjs).
 # There is no pull_request trigger: a PR shows its branch's push run for the same commit, so one commit runs once.
 # The PR merge ref is not tested on its own; the full run on main after the merge covers it.

@@ -262,7 +262,7 @@ test('entry structure suggestion: suggestions touching managed topics are droppe
 
 // ---- map chat ----------------------------------------------------------------------------------------------------------
 const chatBaseline = h => ({ mdHashes: {}, topicHashes: Object.fromEntries(h.view.map.nodes.map(n => [n.id, { title: h.view.notes.get(n.id).title, parentId: n.parentId }])) });
-const applyChat = (h, action) => h.view.applyChatWrite(action, chatBaseline(h), () => true);
+const applyChat = (h, action) => h.view.chatGate.apply(action, chatBaseline(h), () => true);
 
 test('entry map chat: every write tool on a managed card is skipped as locked and Map.md is untouched; a free card is renamed', async () => {
   const h = await harness();

@@ -583,7 +583,7 @@ test('chat: reorder_topics with a follower and a direct child, or a move_topic b
   await h.addFollower('C1');
   await h.addFollower('C2');
   const [c1, c2] = [h.node('C1'), h.node('C2')];
-  const apply = action => h.view.applyChatWrite(action, { mdHashes: {}, topicHashes: {} }, () => true);
+  const apply = action => h.view.chatGate.apply(action, { mdHashes: {}, topicHashes: {} }, () => true);
   const before = h.state();
   const mixed = await apply({ kind: 'reorder_topics', parentId: h.root.id, nodeIds: [c1.id, h.child.id] });
   assert.equal(mixed.status, 'skipped', 'a follower and a direct child are not siblings');

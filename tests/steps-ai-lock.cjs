@@ -687,7 +687,7 @@ test('V3.3 #02 structure: a card changed on disk after the review abandons the s
 
 // ---- ticket 07: map chat ---------------------------------------------------------------------------------------------
 const chatBaseline = h => ({ mdHashes: {}, topicHashes: Object.fromEntries(h.view.map.nodes.map(n => [n.id, { title: h.view.notes.get(n.id).title, parentId: n.parentId }])) });
-const applyChat = (h, action, baseline = chatBaseline(h)) => h.view.applyChatWrite(action, baseline, () => true);
+const applyChat = (h, action, baseline = chatBaseline(h)) => h.view.chatGate.apply(action, baseline, () => true);
 
 test('07 chat: a rename of a locked card is a tool error saying it is locked, and nothing is written', async () => {
   const h = await harness(['A', 'B']);

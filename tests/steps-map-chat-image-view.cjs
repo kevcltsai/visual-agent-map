@@ -1146,7 +1146,7 @@ test('G06a: Cancel on a suggested move writes nothing', async () => {
 test('G06a (counter-example): move_anchor is never applied directly: "apply at once" and auto-apply both still wait for confirmation', async () => {
   for (const mode of ['direct', 'auto']) {
     const h = await harness(); h.select('img1');
-    if (mode === 'direct') h.view.chatImageMode = () => 'direct'; else h.view.chatAutoApply = true;
+    if (mode === 'direct') h.view.chatImageMode = () => 'direct'; else h.view.chatTurn.chatAutoApply = true;
     h.control.reply = async () => ({ reply: 'r', actions: [moveAnchor('old1', 0.6, 0.7)], rejected: [] });
     await h.send('x');
     assert.equal(h.chat.plans.length, 1, mode);

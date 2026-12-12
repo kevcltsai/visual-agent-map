@@ -1,0 +1,102 @@
+import type { CorpusCard } from "./cross-map-corpus";
+import { ChatRecords } from "./chat-records";
+import { type ChatReplyStep } from "./merge-drafts";
+import { type ReferenceGroup } from "../../ai/reference-materials";
+import { type ModelChoice } from "../../ai/model-resolution";
+import { type MapChatSourceCache } from "../../core/map-chat-sources";
+import { MapChatFiles } from "../../core/map-chat-files";
+import { type ChatWorkTopic } from "./map-chat-chain-run";
+import type { MapChatTurnRecord } from "./map-chat-turn-record";
+
+/** What the chat's turn state needs from the map view. */
+export interface ChatTurnStateHost {
+  chatLog(): ChatRecords;
+  chatFiles(): MapChatFiles;
+}
+
+/** What the map chat remembers across a conversation and its current turn. A new conversation goes through resetChatResearch. */
+export class ChatTurnState {
+  /** The attachments of the latest chat turn, as reference documents for a research the chat starts. */
+  chatTurnReferences: ReferenceGroup[] = [];
+  /** "Apply this whole conversation automatically" is on: the next chain the user starts (or resumes) is an auto-apply chain. */
+  chatAutoApply = false;
+  /** Cards this conversation researched (a `research_standard` that really started) and how each came out; reset with the conversation. */
+  chatResearched = new Map<string, { title: string; status: "succeeded" | "failed" | "stopped" }>();
+  /**
+   * This conversation has started web research (a `research_standard` that really began, the first card of a batch included);
+   * only a new conversation clears it, and a restored record sets it again. Any turn of it may read web text (decision #17).
+   */
+  chatStartedResearch = false;
+  /** The conversation has sent the map's data sources in this turn or an earlier one: they and the turns after them are untrusted, so the research allow-list applies. */
+  chatReadsSources = false;
+  /** The findings of the last condensing of oversized sources (map chat and topic chat share it); cleared with the conversation and on close. */
+  chatSourceCache: MapChatSourceCache | null = null;
+  /** The files dragged in as chips of the message a context was built for: an old plan's apply uses its own round's value, not the latest message's. */
+  chatChipPaths = new WeakMap<object, Set<string>>();
+  /** The contexts built for a request that may apply a model-written brief without a plan (see `planFor`'s `briefMayApply`). */
+  chatBriefMayApply = new WeakSet<object>();
+  /** The typed message a final-question card made without a brief takes as its brief (set only for a round that answers the user's own words). */
+  chatBriefFallback = new WeakMap<object, string>();
+  /** Research notes an earlier round already sent whole (they go last when the budget is short). */
+  chatResearchSent = new Set<string>();
+  /** Counts conversations: the result of research another conversation started is not recorded in this one. */
+  chatConversation = 0;
+  /** The step of the reply that is applying or just applied; the chat's merge hands it to its task. */
+  chatReplyStep: ChatReplyStep | undefined;
+  /** Cards of other maps the user added to the next chat message: only the identity is kept; the text is read again when it is sent. */
+  chatOtherCards = new Map<string, { mapId: string; nodeId: string; mapPath: string }>();
+  /** The model choice of the map chat turn being built (set by `buildChatRequest`): the past-card ranking uses it. */
+  chatTurnChoice: ModelChoice | undefined;
+  /** Set by the last `findPastCards`: there were more candidates than the chat takes and they stayed in the order of their words. */
+  foundByWords = false;
+  /** Requests this turn already spent from the call budget (the source condensing, at its worst case); reset by `chatMapSources`. */
+  chatTurnCalls = 0;
+  /** What the last `takeOtherMapCards` found by itself and sent; read at once by the request builder. */
+  foundSent: { cards: CorpusCard[]; cut: boolean; byWords: boolean } = {
+    cards: [],
+    cut: false,
+    byWords: false
+  };
+  /** The found cards of a built request, told to the user once its turn went through (and written to the record when it was sent). */
+  chatFound = new WeakMap<object, { cards: CorpusCard[]; cut: boolean; byWords: boolean }>();
+  /** The cards the AI picked last: an action with no cards named works on these, not on what the user clicked meanwhile. */
+  aiTargets: string[] | null = null;
+  constructor(private readonly host: ChatTurnStateHost) {}
+  private get chatLog(): ChatRecords {
+    return this.host.chatLog();
+  }
+  private get chatFiles(): MapChatFiles {
+    return this.host.chatFiles();
+  }
+  get chatLastRecord(): MapChatTurnRecord | null {
+    return this.chatLog.session?.last ?? null;
+  }
+  set chatLastRecord(record: MapChatTurnRecord | null) {
+    this.chatLog.session.last = record;
+  }
+  /** Turns "apply this whole conversation automatically" on or off for the chains that start (or resume) from now on. */
+  setChatAutoApply(on: boolean): void {
+    this.chatAutoApply = on;
+  }
+  /** A new conversation (another map, "New conversation"): the research of the old one is no longer this one's, and results still to come are not recorded. */
+  resetChatResearch(): void {
+    this.chatConversation++;
+    // "Apply this conversation automatically" belongs to the conversation: a new one starts with it off.
+    this.chatAutoApply = false;
+    this.chatResearched.clear();
+    this.chatResearchSent.clear();
+    this.chatOtherCards.clear();
+    this.chatStartedResearch = false;
+    this.chatReadsSources = false;
+    this.chatLog.sourcesMarkedIn = null;
+    this.chatSourceCache = null;
+    this.chatFiles.reset();
+  }
+  rememberChatResearched(topics: ChatWorkTopic[]): void {
+    for (const topic of topics) {
+      if (topic.status !== "succeeded" && this.chatResearched.get(topic.id)?.status === "succeeded") continue;
+      this.chatResearched.delete(topic.id);
+      this.chatResearched.set(topic.id, { title: topic.title, status: topic.status });
+    }
+  }
+}

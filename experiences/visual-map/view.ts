@@ -116,6 +116,7 @@ import { StructureReviewControl } from "./structure-review-control";
 import { MERGE_DONE_NOTICE_MS, MergeFlow } from "./merge-flow";
 import { CardTaskContext, describeCard } from "./card-task-context";
 import { TreeAlignment } from "./tree-alignment";
+import { ChatTurnState } from "./chat-turn-state";
 import { SelectionSynthesisRun } from "./selection-synthesis";
 import { NoteWriteRecord, TASK_PROGRESS_PREFIX } from "./note-write-record";
 import { RunAvailability } from "./run-availability";
@@ -552,7 +553,7 @@ import {
   type MapChatTurn,
   type MapChatTopicRef
 } from "../../core/map-chat-context";
-import { mapChatSourceMaterial, type MapChatSourceCache } from "../../core/map-chat-sources";
+import { mapChatSourceMaterial } from "../../core/map-chat-sources";
 import { normalizeVaultPath } from "../../core/map-chat-guard";
 import { MapChatFiles } from "../../core/map-chat-files";
 import { outlineSize } from "./map-chat-book-ask";
@@ -1359,8 +1360,6 @@ export class VisualAgentMapView extends ItemView {
   private selection = new TopicSelection();
   /** How many times the map was repainted; a run compares it to repaint once, not twice. */
   private paintCount = 0;
-  /** The attachments of the latest chat turn, as reference documents for a research the chat starts. */
-  private chatTurnReferences: ReferenceGroup[] = [];
   private readonly mapSourcesControl = new MapSourcesControl(
     `vam-map-sources-panel-${++mapSourcesPanelSeq}`,
     this.mapSourcesControlPorts()
@@ -1404,26 +1403,7 @@ export class VisualAgentMapView extends ItemView {
   private set chatChain(run: ChatChainRun | null) {
     this.chatChainRunner.current = run;
   }
-  /** "Apply this whole conversation automatically" is on: the next chain the user starts (or resumes) is an auto-apply chain. */
-  private chatAutoApply = false;
-  /** Cards this conversation researched (a `research_standard` that really started) and how each came out; reset with the conversation. */
-  private chatResearched = new Map<string, { title: string; status: "succeeded" | "failed" | "stopped" }>();
-  /**
-   * This conversation has started web research (a `research_standard` that really began, the first card of a batch included);
-   * only a new conversation clears it, and a restored record sets it again. Any turn of it may read web text (decision #17).
-   */
-  private chatStartedResearch = false;
-  /** The conversation has sent the map's data sources in this turn or an earlier one: they and the turns after them are untrusted, so the research allow-list applies. */
-  private chatReadsSources = false;
-  /** The findings of the last condensing of oversized sources (map chat and topic chat share it); cleared with the conversation and on close. */
-  private chatSourceCache: MapChatSourceCache | null = null;
   /** The files the chips of the message being sent carry (their text is sent whole this round, whatever the folder). */
-  /** The files dragged in as chips of the message a context was built for: an old plan's apply uses its own round's value, not the latest message's. */
-  private chatChipPaths = new WeakMap<object, Set<string>>();
-  /** The contexts built for a request that may apply a model-written brief without a plan (see `planFor`'s `briefMayApply`). */
-  private chatBriefMayApply = new WeakSet<object>();
-  /** The typed message a final-question card made without a brief takes as its brief (set only for a round that answers the user's own words). */
-  private chatBriefFallback = new WeakMap<object, string>();
   /** The file ledger of this conversation (what it wrote, what the user dragged in, what it may read back); the record marks are written here by {@link markOwnFilesRecorded}. */
   private chatFiles = new MapChatFiles({
     read: async key => {
@@ -1432,10 +1412,6 @@ export class VisualAgentMapView extends ItemView {
     },
     mapFolder: () => normalizeVaultPath(this.plugin.repo.topicRoot(this.path))
   });
-  /** Research notes an earlier round already sent whole (they go last when the budget is short). */
-  private chatResearchSent = new Set<string>();
-  /** Counts conversations: the result of research another conversation started is not recorded in this one. */
-  private chatConversation = 0;
   /** Writes the actions of a chat reply one at a time; every read goes back to this view when it happens. */
   private chatWriter = new ChatActionWriter({
     map: () => this.map,
@@ -1517,9 +1493,12 @@ export class VisualAgentMapView extends ItemView {
     chatUndoRefusal: () => this.chatUndoRefusal(),
     chatReadableNow: key => this.chatFiles.readableNow(key),
     attachedReadOnly: (key, baseline) =>
-      this.chatFiles.isAttached(key) && !this.chatChipPaths.get(baseline)?.has(key) && !this.insideChatMapFolder(key),
+      this.chatFiles.isAttached(key) &&
+      !this.chatTurn.chatChipPaths.get(baseline)?.has(key) &&
+      !this.insideChatMapFolder(key),
     noteChatOwnFile: (path, text, created) => {
-      if (this.chatFiles.noteWrite(path, text, created)) this.chatLog.markOwnFilesRecorded(this.chatLastRecord);
+      if (this.chatFiles.noteWrite(path, text, created))
+        this.chatLog.markOwnFilesRecorded(this.chatTurn.chatLastRecord);
     },
     fileOf: path => {
       const file = this.app.vault.getAbstractFileByPath(path);
@@ -1666,7 +1645,7 @@ export class VisualAgentMapView extends ItemView {
     added: (chat, blocks) => {
       for (const block of blocks) {
         chat.addImages(block);
-        if (this.chatLastRecord) this.chatLog.session.images.set(block, this.chatLastRecord);
+        if (this.chatTurn.chatLastRecord) this.chatLog.session.images.set(block, this.chatTurn.chatLastRecord);
       }
       // The cards that could not start are settled now (their record line is written with the others).
       for (const block of blocks)
@@ -1746,8 +1725,6 @@ export class VisualAgentMapView extends ItemView {
       }
     }));
   }
-  /** The step of the reply that is applying or just applied; the chat's merge hands it to its task. */
-  private chatReplyStep: ChatReplyStep | undefined;
   private topicChatRecords: TopicChatRecordWriter | null = null;
   private chatLogState?: ChatRecords;
   /** The conversation record files and what is marked in them (chat-records.ts). */
@@ -1761,14 +1738,14 @@ export class VisualAgentMapView extends ItemView {
       chat: () => this.chat,
       notes: () => this.notes,
       files: () => this.chatFiles,
-      autoApply: () => this.chatAutoApply,
-      found: context => this.chatFound.get(context),
+      autoApply: () => this.chatTurn.chatAutoApply,
+      found: context => this.chatTurn.chatFound.get(context),
       flags: {
-        startedResearch: () => this.chatStartedResearch,
-        readsSources: () => this.chatReadsSources,
+        startedResearch: () => this.chatTurn.chatStartedResearch,
+        readsSources: () => this.chatTurn.chatReadsSources,
         restore: flag => {
-          if (flag === "startedResearch") this.chatStartedResearch = true;
-          else this.chatReadsSources = true;
+          if (flag === "startedResearch") this.chatTurn.chatStartedResearch = true;
+          else this.chatTurn.chatReadsSources = true;
         }
       },
       applying: () => this.chatApplying,
@@ -1782,12 +1759,6 @@ export class VisualAgentMapView extends ItemView {
   }
   private set chatRecords(writer: MapChatRecordWriter | null) {
     this.chatLog.session.writer = writer;
-  }
-  private get chatLastRecord(): MapChatTurnRecord | null {
-    return this.chatLog.session?.last ?? null;
-  }
-  private set chatLastRecord(record: MapChatTurnRecord | null) {
-    this.chatLog.session.last = record;
   }
 
   /**
@@ -3083,19 +3054,17 @@ export class VisualAgentMapView extends ItemView {
     const target = { mapId: card.mapId, nodeId: card.nodeId, mapPath: card.mapPath };
     this.enqueue(() => this.addKnowledgeRef(target, parentId));
   }
-  /** Cards of other maps the user added to the next chat message: only the identity is kept; the text is read again when it is sent. */
-  private chatOtherCards = new Map<string, { mapId: string; nodeId: string; mapPath: string }>();
   addCrossMapCardToChat(card: Pick<CorpusCard, "mapId" | "mapPath" | "nodeId" | "title">): void {
     const key = `${card.mapId}\u0000${card.nodeId}`;
-    if (this.chatOtherCards.has(key)) {
+    if (this.chatTurn.chatOtherCards.has(key)) {
       new Notice(t("ui.map_search_chat_already"));
       return;
     }
-    if (this.chatOtherCards.size >= MAP_CHAT_OTHER_CARDS_LIMIT) {
+    if (this.chatTurn.chatOtherCards.size >= MAP_CHAT_OTHER_CARDS_LIMIT) {
       new Notice(t("ui.map_search_chat_full_0", MAP_CHAT_OTHER_CARDS_LIMIT));
       return;
     }
-    this.chatOtherCards.set(key, { mapId: card.mapId, nodeId: card.nodeId, mapPath: card.mapPath });
+    this.chatTurn.chatOtherCards.set(key, { mapId: card.mapId, nodeId: card.nodeId, mapPath: card.mapPath });
     new Notice(t("ui.map_search_chat_added_0", card.title));
   }
   /**
@@ -3108,7 +3077,7 @@ export class VisualAgentMapView extends ItemView {
     contentLanguage?: ContentLanguage
   ): Promise<CorpusCard[]> {
     const map = this.map;
-    this.foundByWords = false;
+    this.chatTurn.foundByWords = false;
     if (!map || !this.plugin.knowledgeIndex) return [];
     try {
       const cards = await raceAbort(this.plugin.knowledgeIndex.get(), signal, []);
@@ -3118,13 +3087,13 @@ export class VisualAgentMapView extends ItemView {
         message,
         {
           mapId: map.id,
-          keys: new Set([...this.chatOtherCards.values()].map(card => `${card.mapId}\u0000${card.nodeId}`))
+          keys: new Set([...this.chatTurn.chatOtherCards.values()].map(card => `${card.mapId}\u0000${card.nodeId}`))
         },
         RETRIEVAL_CANDIDATE_LIMIT
       );
       return await this.rankPastCards(candidates, message, signal, contentLanguage);
     } catch {
-      this.foundByWords = false;
+      this.chatTurn.foundByWords = false;
       return [];
     }
   }
@@ -3139,7 +3108,7 @@ export class VisualAgentMapView extends ItemView {
     signal: AbortSignal,
     contentLanguage?: ContentLanguage
   ): Promise<CorpusCard[]> {
-    this.foundByWords = false;
+    this.chatTurn.foundByWords = false;
     if (candidates.length <= RETRIEVAL_RESULT_LIMIT) return candidates;
     const resolved = await resolveKnowledgeRefs(
       candidates.map((card, index) => ({
@@ -3176,21 +3145,15 @@ export class VisualAgentMapView extends ItemView {
             cards: usable.map(item => ({ id: item.id, title: item.card.title, excerpt: item.excerpt })),
             language: settings.language,
             ...(contentLanguage ? { contentLanguage } : {}),
-            ...(this.chatTurnChoice ?? this.plugin.treeModelChoice())
+            ...(this.chatTurn.chatTurnChoice ?? this.plugin.treeModelChoice())
           },
-          { signal, admission: turnAdmission(this.chatTurnCalls) }
+          { signal, admission: turnAdmission(this.chatTurn.chatTurnCalls) }
         )
     );
     if (signal.aborted) return [];
-    this.foundByWords = picked.byWords;
+    this.chatTurn.foundByWords = picked.byWords;
     return picked.cards.map(item => item.card);
   }
-  /** The model choice of the map chat turn being built (set by `buildChatRequest`): the past-card ranking uses it. */
-  private chatTurnChoice: ModelChoice | undefined;
-  /** Set by the last `findPastCards`: there were more candidates than the chat takes and they stayed in the order of their words. */
-  private foundByWords = false;
-  /** Requests this turn already spent from the call budget (the source condensing, at its worst case); reset by `chatMapSources`. */
-  private chatTurnCalls = 0;
   /**
    * The waiting cards for this message (the ones the user added first, then `found` ones), read again now under the reference rules
    * (a card that is gone, archived or unreadable is dropped), then forgotten. The found ones carry `foundByAi` and are named in a
@@ -3200,11 +3163,11 @@ export class VisualAgentMapView extends ItemView {
     found: readonly CorpusCard[] = [],
     message = ""
   ): Promise<NonNullable<Parameters<typeof buildMapChatContext>[0]["otherMapCards"]>> {
-    const added = [...this.chatOtherCards.values()].map(card => ({
+    const added = [...this.chatTurn.chatOtherCards.values()].map(card => ({
       ...card,
       foundBy: undefined as CorpusCard | undefined
     }));
-    this.chatOtherCards.clear();
+    this.chatTurn.chatOtherCards.clear();
     const picked = [
       ...added,
       ...found.map(card => ({ mapId: card.mapId, nodeId: card.nodeId, mapPath: card.mapPath, foundBy: card }))
@@ -3249,17 +3212,9 @@ export class VisualAgentMapView extends ItemView {
         ...(pick.foundBy ? { foundByAi: true } : {})
       });
     }
-    this.foundSent = { cards: sentFound, cut, byWords: this.foundByWords };
+    this.chatTurn.foundSent = { cards: sentFound, cut, byWords: this.chatTurn.foundByWords };
     return cards;
   }
-  /** What the last `takeOtherMapCards` found by itself and sent; read at once by the request builder. */
-  private foundSent: { cards: CorpusCard[]; cut: boolean; byWords: boolean } = {
-    cards: [],
-    cut: false,
-    byWords: false
-  };
-  /** The found cards of a built request, told to the user once its turn went through (and written to the record when it was sent). */
-  private chatFound = new WeakMap<object, { cards: CorpusCard[]; cut: boolean; byWords: boolean }>();
   /** "AI found N past cards", each a link that locates it, so a reply that names a card can be followed. */
   private noticeFoundCards(found: { cards: readonly CorpusCard[]; cut: boolean }): void {
     const make = (window as { createFragment?: typeof createFragment }).createFragment;
@@ -3932,7 +3887,7 @@ export class VisualAgentMapView extends ItemView {
     this.bookStartModal?.close();
     this.bookStartModal = null;
     this.chapterReview.drop();
-    this.chatSourceCache = null;
+    this.chatTurn.chatSourceCache = null;
     this.unsyncedPaths = null;
     this.closeTopicChatWindow();
     this.closeAiCardPopover();
@@ -15769,18 +15724,21 @@ export class VisualAgentMapView extends ItemView {
   ): Promise<{ text: string; paths: string[]; documents: string[] } | undefined> {
     const mapPath = this.path;
     const mapId = this.map?.id;
-    const conversation = this.chatConversation;
+    const conversation = this.chatTurn.chatConversation;
     const current = (): boolean =>
-      !this.closed && this.path === mapPath && this.map?.id === mapId && this.chatConversation === conversation;
-    this.chatTurnCalls = 0;
+      !this.closed &&
+      this.path === mapPath &&
+      this.map?.id === mapId &&
+      this.chatTurn.chatConversation === conversation;
+    this.chatTurn.chatTurnCalls = 0;
     const groups = await this.readMapSourceGroups(signal);
     const material = await mapChatSourceMaterial({
       groups,
       mapPath,
-      cache: this.chatSourceCache,
+      cache: this.chatTurn.chatSourceCache,
       condense: () => {
         // Condensing is not reserved call by call here: this turn's budget counts its worst case.
-        this.chatTurnCalls = estimateCondenseCalls(groups);
+        this.chatTurn.chatTurnCalls = estimateCondenseCalls(groups);
         return this.plugin.aiTasks.condenseReferences(
           {
             title: this.map?.title ?? "",
@@ -15805,7 +15763,7 @@ export class VisualAgentMapView extends ItemView {
     });
     if (signal.aborted) throw new DOMException("Aborted", "AbortError");
     if (!current()) return undefined;
-    this.chatSourceCache = material.cache;
+    this.chatTurn.chatSourceCache = material.cache;
     // The documents as read go along for the picture guard only: `material.text` may be findings a model condensed.
     return material.text
       ? {
@@ -22871,11 +22829,11 @@ export class VisualAgentMapView extends ItemView {
         this.chatPlanToken++;
         this.planPreview.clear();
         // The first map of the view has no conversation to leave: a switch turned on before the window was built stays on.
-        const keepAutoApply = this.mapSwitch.mapId === "" && this.chatAutoApply;
+        const keepAutoApply = this.mapSwitch.mapId === "" && this.chatTurn.chatAutoApply;
         this.chat.reset();
-        this.resetChatResearch();
+        this.chatTurn.resetChatResearch();
         if (keepAutoApply) {
-          this.chatAutoApply = true;
+          this.chatTurn.chatAutoApply = true;
           this.chat.refreshAutoApply();
         }
         this.mapSwitch.mapId = this.map.id;
@@ -23191,7 +23149,7 @@ export class VisualAgentMapView extends ItemView {
       sendUpgrade: text => {
         const chat = this.chat;
         if (!chat || chat.isBusy || this.chatApplying || this.closed) return;
-        this.aiTargets = null;
+        this.chatTurn.aiTargets = null;
         void this.sendMapChat({ text, chips: [], selectedIds: [] });
       },
       bookReady: () => {
@@ -23214,7 +23172,7 @@ export class VisualAgentMapView extends ItemView {
       deselectTopic: id => this.applySelectionChange(this.selection.deselect(id), { keepChatImage: true }),
       send: () => {
         // A new message of the user starts a new piece of work: the AI's earlier picks no longer stand in for "the selection".
-        this.aiTargets = null;
+        this.chatTurn.aiTargets = null;
         void this.sendMapChat();
       },
       stop: () => this.stopMapChat(),
@@ -23290,8 +23248,8 @@ export class VisualAgentMapView extends ItemView {
       canSave: () => (!this.map ? { ok: false, reason: t("ui.map_chat_save_unavailable") } : { ok: true }),
       saveTranscript: turns => this.chatLog.saveTranscript(turns),
       recordsEnabled: () => this.plugin.settings.mapChatRecords === true,
-      autoApply: () => this.chatAutoApply,
-      setAutoApply: on => this.setChatAutoApply(on),
+      autoApply: () => this.chatTurn.chatAutoApply,
+      setAutoApply: on => this.chatTurn.setChatAutoApply(on),
       newConversation: () => this.newChatConversation(),
       resumeSummary: () => this.chatLog.resumeSummary(),
       locateTopic: id => this.locateChatTopic(id)
@@ -23395,7 +23353,7 @@ export class VisualAgentMapView extends ItemView {
   }
   /** The undo step of the reply applied last (undefined when it wrote nothing): the chat's "undo this reply" button acts on it. */
   chatReplyEntry(): TransactionEntry | undefined {
-    return this.chatReplyStep?.entry;
+    return this.chatTurn.chatReplyStep?.entry;
   }
   /** True when `entry` is the newest undo step of this view, so one undo takes back exactly that reply and nothing else. */
   isNewestUndoStep(entry: TransactionEntry): boolean {
@@ -23433,9 +23391,9 @@ export class VisualAgentMapView extends ItemView {
     written?: TransactionEntry
   ): void {
     // The cards VAM found are named only now that the request went through (a failed or stopped one tells nothing).
-    const found = request.context ? this.chatFound.get(request.context) : undefined;
+    const found = request.context ? this.chatTurn.chatFound.get(request.context) : undefined;
     if (found && request.context) {
-      this.chatFound.delete(request.context);
+      this.chatTurn.chatFound.delete(request.context);
       this.noticeFoundCards(found);
     }
     if (!request.imageDataUrl) return;
@@ -23456,7 +23414,7 @@ export class VisualAgentMapView extends ItemView {
     /** The model of this turn, resolved once by the conversation (after its usage notice): every AI call of the build uses it. */
     choice: ModelChoice = this.plugin.treeModelChoice()
   ): Promise<MapChatRequest> {
-    this.chatTurnChoice = choice;
+    this.chatTurn.chatTurnChoice = choice;
     const continuation = origin.chain?.continuation;
     const map = this.map!;
     const settings = this.plugin.settings;
@@ -23512,7 +23470,7 @@ export class VisualAgentMapView extends ItemView {
     // A researched card that is also selected is sent from the same fresh read (the view's own copy may not have caught up with the
     // research that just wrote it), so its text is never lost to a stale empty one.
     const freshDetail = new Map<string, string>();
-    for (const [id, info] of this.chatResearched) {
+    for (const [id, info] of this.chatTurn.chatResearched) {
       const node = info.status === "succeeded" ? byId.get(id) : undefined;
       if (!node) continue;
       try {
@@ -23523,7 +23481,7 @@ export class VisualAgentMapView extends ItemView {
           title: titleOf(node),
           path: node.path,
           detail: note.detail,
-          sentBefore: this.chatResearchSent.has(id)
+          sentBefore: this.chatTurn.chatResearchSent.has(id)
         });
       } catch {
         // The note cannot be read now: it is left out like a card that is gone.
@@ -23567,7 +23525,7 @@ export class VisualAgentMapView extends ItemView {
         if (source) {
           files.push({ path: source.file.path, content: source.text });
           if (this.chatFiles.noteAttached(source.file.path, source.text))
-            this.chatLog.markOwnFilesRecorded(this.chatLastRecord);
+            this.chatLog.markOwnFilesRecorded(this.chatTurn.chatLastRecord);
         }
       }
     }
@@ -23576,7 +23534,7 @@ export class VisualAgentMapView extends ItemView {
     const activePath = chat.currentNote();
     const activeSource = activePath ? await this.readChatFile(activePath) : null;
     // A research this turn starts gets the same attachments (read once, here); a later turn replaces them.
-    this.chatTurnReferences = chatResearchReferenceGroups({
+    this.chatTurn.chatTurnReferences = chatResearchReferenceGroups({
       files,
       activeFile: activeSource ? { path: activeSource.file.path, content: activeSource.text } : null,
       snippets
@@ -23600,7 +23558,7 @@ export class VisualAgentMapView extends ItemView {
       await this.findPastCards(message, signal, chatLanguage),
       message
     );
-    const foundNow = this.foundSent;
+    const foundNow = this.chatTurn.foundSent;
     // Files this conversation made that hold what it wrote: sent whole so edit_md_file can update them. A file already sent as a
     // chip, the open note or a map source goes in that part, not twice.
     const sentPaths = new Set<string>();
@@ -23665,8 +23623,8 @@ export class VisualAgentMapView extends ItemView {
       ...(continuation ? { continuation } : {})
     });
     // From this turn on the conversation holds source text (and what the model made of it): its writes need the user's yes.
-    if (context.mapSourcesSent) this.chatReadsSources = true;
-    this.chatChipPaths.set(context, chipPaths);
+    if (context.mapSourcesSent) this.chatTurn.chatReadsSources = true;
+    this.chatTurn.chatChipPaths.set(context, chipPaths);
     // A brief applies without a plan only on an empty map (no cards, text boxes or canvas items), with no earlier entry (failed ones too), as the first round, with nothing attached or included.
     if (
       outline.length === 0 &&
@@ -23675,8 +23633,8 @@ export class VisualAgentMapView extends ItemView {
       (map.canvasItems ?? []).length === 0 &&
       !origin.chain &&
       !continuation &&
-      !this.chatReadsSources &&
-      !this.chatStartedResearch &&
+      !this.chatTurn.chatReadsSources &&
+      !this.chatTurn.chatStartedResearch &&
       selectedIds.length === 0 &&
       attached.length === 0 &&
       snippets.length === 0 &&
@@ -23691,7 +23649,7 @@ export class VisualAgentMapView extends ItemView {
       !bookPlan &&
       visibleKnowledgeRefs(map).length === 0
     )
-      this.chatBriefMayApply.add(context);
+      this.chatTurn.chatBriefMayApply.add(context);
     // The user's own typed message may become the brief of a final-question card the reply creates without one: a first round on a map
     // with no final question (not AIM, not a book), with nothing read from research, files, images or the continuation.
     if (
@@ -23711,8 +23669,8 @@ export class VisualAgentMapView extends ItemView {
       otherMapCards.length === 0 &&
       this.chatRollup.finalQuestions().length === 0
     )
-      this.chatBriefFallback.set(context, message);
-    if (foundNow.cards.length) this.chatFound.set(context, foundNow);
+      this.chatTurn.chatBriefFallback.set(context, message);
+    if (foundNow.cards.length) this.chatTurn.chatFound.set(context, foundNow);
     return {
       message,
       context,
@@ -23752,10 +23710,6 @@ export class VisualAgentMapView extends ItemView {
   }
   // ---- automatic continuation (the chain) ---------------------------------------------------------------------------------
 
-  /** Turns "apply this whole conversation automatically" on or off for the chains that start (or resume) from now on. */
-  setChatAutoApply(on: boolean): void {
-    this.chatAutoApply = on;
-  }
   private resumeChatChain(message: MapChatMessage): boolean {
     return this.chatChainRunner.resumeChatChain(message);
   }
@@ -23772,9 +23726,9 @@ export class VisualAgentMapView extends ItemView {
       map: () => this.map,
       selectionIds: () => this.chatSelectionIds(),
       imageExists: id => !!findAnnotatedImage(this.map?.canvasItems ?? [], id),
-      autoApply: () => this.chatAutoApply,
+      autoApply: () => this.chatTurn.chatAutoApply,
       researchBasis: () => this.runAvailability.researchCallBasis(),
-      lastRecord: () => this.chatLastRecord,
+      lastRecord: () => this.chatTurn.chatLastRecord,
       stopResearch: key => this.plugin.expansionCoordinator.stop(key),
       titleOf: id => this.notes.get(id)?.title ?? id,
       finalFacts: input => this.chatRollup.finalFacts(input),
@@ -23859,8 +23813,8 @@ export class VisualAgentMapView extends ItemView {
       }),
       confirmAiUsage: (model, run, hooks) => this.plugin.confirmAiUsage(model, run, hooks),
       rollupRewrites: (run, actions) => this.chatRollup.rewrites(run, actions),
-      briefFallback: request => this.chatBriefFallback.get(request.context) ?? "",
-      briefAnyCard: request => this.chatBriefMayApply.has(request.context),
+      briefFallback: request => this.chatTurn.chatBriefFallback.get(request.context) ?? "",
+      briefAnyCard: request => this.chatTurn.chatBriefMayApply.has(request.context),
       beginRecord: (turn, request, origin) => this.chatLog.begin(this.chat!, turn, request, origin),
       endRecord: (status, fields) => this.chatLog.end(status, fields),
       markLogged: answer => this.chatLog.session.markLogged(answer),
@@ -23870,24 +23824,24 @@ export class VisualAgentMapView extends ItemView {
       relocate: () => this.relocateMapChat(),
       modelLabel: model => this.plugin.modelLabel(model),
       requestChat: (...args) => this.plugin.mapChat.chat(...args),
-      researchSent: () => this.chatResearchSent,
-      autoApply: () => this.chatAutoApply,
+      researchSent: () => this.chatTurn.chatResearchSent,
+      autoApply: () => this.chatTurn.chatAutoApply,
       planOptions: (run, request) => ({
         ...this.runAvailability.researchCallBasis(),
         imageMode: this.chatImageMode(),
         imageAttached: !!request.imageDataUrl,
         chain: planChainOf(run.state),
-        autoApply: this.chatAutoApply,
+        autoApply: this.chatTurn.chatAutoApply,
         mapFolder: this.path.slice(0, Math.max(0, this.path.lastIndexOf("/"))),
         readablePaths: this.chatFiles.readablePaths(),
         callsSoFar: run.state.calls,
-        chatStartedResearch: this.chatStartedResearch,
-        chatReadSources: this.chatReadsSources || request.context.mapSourcesSent === true,
-        briefMayApply: this.chatBriefMayApply.has(request.context),
+        chatStartedResearch: this.chatTurn.chatStartedResearch,
+        chatReadSources: this.chatTurn.chatReadsSources || request.context.mapSourcesSent === true,
+        briefMayApply: this.chatTurn.chatBriefMayApply.has(request.context),
         trusted: {
           createdIds: run.createdIds,
           researchedIds: new Set(
-            [...this.chatResearched].filter(([, info]) => info.status === "succeeded").map(([id]) => id)
+            [...this.chatTurn.chatResearched].filter(([, info]) => info.status === "succeeded").map(([id]) => id)
           )
         }
       }),
@@ -23948,20 +23902,6 @@ export class VisualAgentMapView extends ItemView {
     const root = normalizeVaultPath(this.plugin.repo.topicRoot(this.path));
     return root !== null && key.startsWith(`${root}/`);
   }
-  /** A new conversation (another map, "New conversation"): the research of the old one is no longer this one's, and results still to come are not recorded. */
-  private resetChatResearch(): void {
-    this.chatConversation++;
-    // "Apply this conversation automatically" belongs to the conversation: a new one starts with it off.
-    this.chatAutoApply = false;
-    this.chatResearched.clear();
-    this.chatResearchSent.clear();
-    this.chatOtherCards.clear();
-    this.chatStartedResearch = false;
-    this.chatReadsSources = false;
-    this.chatLog.sourcesMarkedIn = null;
-    this.chatSourceCache = null;
-    this.chatFiles.reset();
-  }
   /**
    * "Locate" on a resume item, a result line or the corner hint: centres the card at the same zoom (the camera moves in memory
    * only, the viewport is not saved) and flashes it once.
@@ -24015,7 +23955,7 @@ export class VisualAgentMapView extends ItemView {
     this.interruptChain(this.chatChain, "user_took_over");
     // The searches of the old conversation stop: a late picture is not put into a card for a conversation that is gone.
     this.abortChatImageSearches();
-    this.resetChatResearch();
+    this.chatTurn.resetChatResearch();
     this.chat?.refreshAutoApply();
     this.chatPlanToken++;
     this.chatLog.newFile();
@@ -24211,7 +24151,7 @@ export class VisualAgentMapView extends ItemView {
     // The turn this reply belongs to (switch on): undo and redo of its writes are noted in that turn's conversation.
     const scope = options.topicScope;
     // A topic chat's turn leaves the side panel's conversation (its record, its undo step, its selection) alone.
-    const record = scope ? null : this.chatLastRecord;
+    const record = scope ? null : this.chatTurn.chatLastRecord;
     const verdicts = scope ? judgeTopicScope(result.actions, this.map?.nodes ?? [], scope.rootId) : null;
     const same = (): boolean => !this.closed && alive() && this.path === anchor.path && this.map?.id === anchor.id;
     /** Why the rest is skipped: the user stopped it, or the map is not the one the reply was about. */
@@ -24224,7 +24164,8 @@ export class VisualAgentMapView extends ItemView {
     /** Positions of the actions that get no result line (`read_md_file`). */
     const hidden = new Set<number>();
     if (!scope) this.chatFiles.startRound();
-    const autoChain = options.chain && (options.chain.state.autoApply || this.chatAutoApply) ? options.chain : null;
+    const autoChain =
+      options.chain && (options.chain.state.autoApply || this.chatTurn.chatAutoApply) ? options.chain : null;
     const run: ChatRun = {
       refs: new Map(),
       // Shared with the round's work, which hands the ids to its chain.
@@ -24277,8 +24218,8 @@ export class VisualAgentMapView extends ItemView {
       bookPlan: baseline.bookPlan
     };
     // The copy belongs to the same round: its chip paths are the request's, not the latest message's.
-    const chips = this.chatChipPaths.get(baseline);
-    if (chips) this.chatChipPaths.set(own, chips);
+    const chips = this.chatTurn.chatChipPaths.get(baseline);
+    if (chips) this.chatTurn.chatChipPaths.set(own, chips);
     // A reply that adds many cards is laid out as a whole afterwards, so its writes repaint once at the end. One that adds a
     // few cards places each against the cards painted so far, so it keeps repainting after every write.
     const adds = result.actions.filter(action => action.kind === "add_child").length;
@@ -24606,7 +24547,7 @@ export class VisualAgentMapView extends ItemView {
       // so undo checks the files instead of writing an old snapshot over them. Another view of the same map keeps no entry
       // that would not know about these writes: its history is cleared, as for any change made outside it.
       const entries = this.history.closeGroup();
-      if (!scope) this.chatReplyStep = undefined;
+      if (!scope) this.chatTurn.chatReplyStep = undefined;
       if (wrote) {
         try {
           if (!this.closed && this.path === anchor.path) {
@@ -24618,7 +24559,7 @@ export class VisualAgentMapView extends ItemView {
               run.parked ?? new Set(),
               record
             );
-            if (!scope) this.chatReplyStep = step;
+            if (!scope) this.chatTurn.chatReplyStep = step;
           }
         } catch {
           // The check could not be read: the writes stay, without an undo step (never a half one).
@@ -24950,17 +24891,15 @@ export class VisualAgentMapView extends ItemView {
   private chatSelect(ids: string[]): void {
     if (this.closed || !this.map) return;
     this.selection.chatSelect(ids);
-    this.aiTargets = ids;
+    this.chatTurn.aiTargets = ids;
     if (!this.closed) this.render();
     this.armHighlightFade();
   }
-  /** The cards the AI picked last: an action with no cards named works on these, not on what the user clicked meanwhile. */
-  private aiTargets: string[] | null = null;
   /** `selection`: the cards selected when the message was sent (see applyMapChatActions), never the selection of now. */
   private chatTargetIds(selection: readonly string[]): string[] {
     const known = (ids: readonly string[]): string[] => ids.filter(id => this.map?.nodes.some(node => node.id === id));
     if (this.selection.state.multiSelectMode) return known(selection);
-    const ids = known(this.aiTargets ?? []);
+    const ids = known(this.chatTurn.aiTargets ?? []);
     return ids.length ? ids : known(selection);
   }
   private highlightFadeTimer: number | null = null;
@@ -24968,7 +24907,7 @@ export class VisualAgentMapView extends ItemView {
   private clearChatHighlight(): void {
     if (this.highlightFadeTimer !== null) window.clearTimeout(this.highlightFadeTimer);
     this.highlightFadeTimer = null;
-    this.aiTargets = null;
+    this.chatTurn.aiTargets = null;
     this.hideChatAddedHint();
   }
   /** Shows "Added N cards · Locate ›" in the canvas corner for a while; the view itself does not move. */
@@ -25019,7 +24958,7 @@ export class VisualAgentMapView extends ItemView {
       if (this.selection.state.multiSelectMode || !this.selection.state.multiSelected.size) return;
       // The user took over (a Cmd-click, a marquee): what is selected is theirs now and stays.
       if (!this.selection.isPureHighlight()) {
-        this.aiTargets = null;
+        this.chatTurn.aiTargets = null;
         return;
       }
       if (
@@ -25029,7 +24968,7 @@ export class VisualAgentMapView extends ItemView {
         return this.armHighlightFade(null);
       const since = idleSince ?? Date.now();
       if (Date.now() - since < 5000) return this.armHighlightFade(since);
-      this.aiTargets = null;
+      this.chatTurn.aiTargets = null;
       this.applySelectionChange(this.selection.clearMulti());
     }, 1000);
     this.highlightFadeTimer = timer;
@@ -25049,13 +24988,6 @@ export class VisualAgentMapView extends ItemView {
       status: "skipped",
       text: t("ui.map_chat_no_images_0_1", missing.length, missing.map(title => `「${title}」`).join(""))
     };
-  }
-  private rememberChatResearched(topics: ChatWorkTopic[]): void {
-    for (const topic of topics) {
-      if (topic.status !== "succeeded" && this.chatResearched.get(topic.id)?.status === "succeeded") continue;
-      this.chatResearched.delete(topic.id);
-      this.chatResearched.set(topic.id, { title: topic.title, status: topic.status });
-    }
   }
   /**
    * Follows a research batch the chat started (or runs again): the conversation's last answer carries it, the record keeps it
@@ -25091,7 +25023,7 @@ export class VisualAgentMapView extends ItemView {
         this.plugin.logs.appendLog("error", `Map chat record: ${errorMessage(error)}`);
       }
     };
-    const current = (): boolean => conversation === this.chatConversation;
+    const current = (): boolean => conversation === this.chatTurn.chatConversation;
     const show = (): void => {
       if (chat && message && current()) chat.refreshBatch(message);
     };
@@ -25153,9 +25085,9 @@ export class VisualAgentMapView extends ItemView {
       chat.refreshBatch(message);
       return;
     }
-    const conversation = this.chatConversation;
+    const conversation = this.chatTurn.chatConversation;
     const sourceGroups = await this.readMapSourceGroups(new AbortController().signal);
-    if (conversation !== this.chatConversation || batch.running) return;
+    if (conversation !== this.chatTurn.chatConversation || batch.running) return;
     this.chatSelect(pending.map(topic => topic.id));
     batch.running = true;
     batch.ended = false;
@@ -25174,8 +25106,8 @@ export class VisualAgentMapView extends ItemView {
         undefined,
         undefined,
         result => {
-          if (result.kind === "settled" && conversation === this.chatConversation)
-            this.rememberChatResearched(result.topics);
+          if (result.kind === "settled" && conversation === this.chatTurn.chatConversation)
+            this.chatTurn.rememberChatResearched(result.topics);
           watch.settled(result);
         },
         undefined,
@@ -25290,17 +25222,17 @@ export class VisualAgentMapView extends ItemView {
             )
           : null;
         const researchIds = [...this.selection.state.multiSelected];
-        const conversation = this.chatConversation;
+        const conversation = this.chatTurn.chatConversation;
         const key = this.runAvailability.multiResearchKey();
         // The map's own source files (as a single research gets them) plus what this turn attached; read before the batch starts.
         const mapSourceGroups = await this.readMapSourceGroups(work?.controller.signal ?? new AbortController().signal);
-        const referenceGroups = [...mapSourceGroups, ...this.chatTurnReferences];
+        const referenceGroups = [...mapSourceGroups, ...this.chatTurn.chatTurnReferences];
         // The user may have clicked a card while the sources were read: the batch runs on the cards this action took.
         if (!this.selection.state.multiSelectMode) this.selection.chatSelect(researchIds);
         // From here on any turn of this conversation may read web text (decision #17): set before the first card is written, and
         // kept in the record so a reopened conversation keeps it.
-        this.chatStartedResearch = true;
-        this.chatLog.markResearchRecorded(this.chatLastRecord);
+        this.chatTurn.chatStartedResearch = true;
+        this.chatLog.markResearchRecorded(this.chatTurn.chatLastRecord);
         // Told once (see startMultiResearch), whichever way the batch ends or never starts; the conversation remembers what
         // it researched, and the continuation (if any) waits on the same promise.
         // The cards without their own model run on the model the chat menu shows now, in every rerun too (kept in the record).
@@ -25313,7 +25245,7 @@ export class VisualAgentMapView extends ItemView {
         const watch = researchIds.length
           ? (() => {
               const batch: ChatBatch = {
-                turn: this.chatLastRecord?.turn ?? 0,
+                turn: this.chatTurn.chatLastRecord?.turn ?? 0,
                 topics: researchIds.map(id => ({ id, title: this.notes.get(id)?.title ?? id })),
                 succeeded: [],
                 failed: [],
@@ -25325,8 +25257,8 @@ export class VisualAgentMapView extends ItemView {
           : null;
         const outcome = new Promise<ChatResearchOutcome>(resolve => {
           const settle = (result: ChatResearchOutcome): void => {
-            if (result.kind === "settled" && conversation === this.chatConversation)
-              this.rememberChatResearched(result.topics);
+            if (result.kind === "settled" && conversation === this.chatTurn.chatConversation)
+              this.chatTurn.rememberChatResearched(result.topics);
             if (result.kind === "settled" && request.imageSearch)
               void this.chatNoImageLine(result.topics).then(line => {
                 if (line && chat && this.chat === chat && !this.closed && chat.transcript().length === turns)
@@ -25390,9 +25322,9 @@ export class VisualAgentMapView extends ItemView {
         );
         const expandChat = this.chat;
         const expandTurns = expandChat?.transcript().length ?? 0;
-        const expandRecord = this.chatLastRecord;
+        const expandRecord = this.chatTurn.chatLastRecord;
         // The same sources as a research this turn starts: the map's own (read by the outline request) plus this turn's attachments.
-        const expandGroups = this.chatTurnReferences;
+        const expandGroups = this.chatTurn.chatTurnReferences;
         const cards = infos.map(({ parent, note }) => ({
           id: parent.id,
           title: note.title,
@@ -25507,14 +25439,14 @@ export class VisualAgentMapView extends ItemView {
           // A merge that fails its content check later says so under this reply, while the reply is still the last one.
           const mergeChat = this.chat;
           const mergeTurns = mergeChat?.transcript().length ?? 0;
-          const mergeRecord = this.chatLastRecord;
+          const mergeRecord = this.chatTurn.chatLastRecord;
           const stop = work?.controller.signal ?? new AbortController().signal;
           const began = await this.mergeFlow.startMergeDraft(title, snapshot, () => {}, stop, {
             stopWith: stop,
             keepTitle: true,
             // The same sources as a research this turn starts: this turn's attachments join the map's in the supplement request.
-            referenceGroups: this.chatTurnReferences,
-            ...(this.chatReplyStep ? { replyStep: this.chatReplyStep } : {}),
+            referenceGroups: this.chatTurn.chatTurnReferences,
+            ...(this.chatTurn.chatReplyStep ? { replyStep: this.chatTurn.chatReplyStep } : {}),
             ...(held ? { appearance: held } : {}),
             failedLine: text => {
               if (!mergeChat || this.chat !== mergeChat || this.closed || mergeChat.transcript().length !== mergeTurns)
@@ -25554,7 +25486,7 @@ export class VisualAgentMapView extends ItemView {
     if (!map || !chat) return skipped("ui.map_chat_skip_map_changed");
     const wanted = targets;
     if (!wanted.length) return skipped("ui.map_chat_skip_images_one_card");
-    const readsResearch = this.chatStartedResearch || this.chatReadsSources || continuation;
+    const readsResearch = this.chatTurn.chatStartedResearch || this.chatTurn.chatReadsSources || continuation;
     const found = await this.chatImageFinder.find(map, chat, wanted, direction, readsResearch, batch);
     if ("skipped" in found) return skipped(found.skipped);
     if ("failed" in found) return { status: "failed", reason: found.failed };
@@ -25694,7 +25626,7 @@ export class VisualAgentMapView extends ItemView {
     const settings = this.plugin.settings;
     const remembered = this.outputLanguageMemory().outputLanguage;
     // The same sources as a research this turn starts: the map's own plus what this turn attached (taken now, before any wait).
-    const turnGroups = this.chatTurnReferences;
+    const turnGroups = this.chatTurn.chatTurnReferences;
     if (nodes.length === 1) {
       const node = nodes[0];
       if (!this.basisNodes(node.id).length) return skipped("ui.map_chat_skip_no_children");
@@ -27718,6 +27650,14 @@ export class VisualAgentMapView extends ItemView {
       render: () => this.render(),
       openSelectionSynthesis: pending => this.openSelectionSynthesis(pending),
       saveIntegratedNode: (...args) => this.saveIntegratedNode(...args)
+    }));
+  }
+  private chatTurnState?: ChatTurnState;
+  /** What the map chat's conversation and its current turn remember (chat-turn-state.ts); resetChatResearch clears it. */
+  private get chatTurn(): ChatTurnState {
+    return (this.chatTurnState ??= new ChatTurnState({
+      chatLog: () => this.chatLog,
+      chatFiles: () => this.chatFiles
     }));
   }
   private treeAlignmentState?: TreeAlignment;

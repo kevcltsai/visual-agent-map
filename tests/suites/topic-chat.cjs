@@ -1167,7 +1167,7 @@ integrationTest('topic chat ask: the request carries only the subtree, no mapNee
   const lines = await topicLines(h, 'a');
   assert.deepEqual([lines[0].kind, lines[1].status, lines[1].text], ['ask', 'done', 'The **body** sleeps.']);
   // The side panel keeps nothing of it.
-  assert.equal(h.view.chatLastRecord ?? null, null);
+  assert.equal(h.view.chatTurn.chatLastRecord ?? null, null);
   const { restoreTopicChat } = load('core/topic-chat-records.ts');
   const turns = restoreTopicChat(lines);
   assert.equal(turns[0].kind, 'ask'); assert.equal(turns[0].result.text, 'The **body** sleeps.');

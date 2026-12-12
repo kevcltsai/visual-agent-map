@@ -234,11 +234,11 @@ test('view: more than five candidates and budget left - one call, the first five
   assert.equal(found.length, 5);
   const asked = ai.calls.sent[0].cards;
   same(titlesOf(found), [...asked].reverse().slice(0, 5).map(card => card.title), 'the first five of the reply');
-  assert.equal(h.view.foundByWords, false);
+  assert.equal(h.view.chatTurn.foundByWords, false);
   // the budget is the turn's: with the condensing having used it all, the same send cannot reserve
   const none = fakeAiCalls(reversed);
   const spent = await harness({ many: 8, aiCalls: none });
-  spent.view.chatTurnCalls = load('core/source-gateway.ts').MAX_CONDENSE_CALLS;
+  spent.view.chatTurn.chatTurnCalls = load('core/source-gateway.ts').MAX_CONDENSE_CALLS;
   await spent.view.findPastCards(MESSAGE, live());
   assert.equal(none.calls.sent.length, 0, 'no budget: nothing is sent');
 });
@@ -262,17 +262,17 @@ test('view: no budget or a failed ranking keeps the word order, shows no error, 
   plain.plugin.aiCalls = undefined; // not even an AI object: still no error
   const byWords = await plain.view.findPastCards(MESSAGE, live());
   const exact = retrieval.findCards(await plain.plugin.knowledgeIndex.get(), MESSAGE, { mapId: 'map-host', keys: new Set() }, 20).slice(0, 5);
-  same(titlesOf(byWords), titlesOf(exact)); assert.equal(plain.view.foundByWords, true);
+  same(titlesOf(byWords), titlesOf(exact)); assert.equal(plain.view.chatTurn.foundByWords, true);
   for (const reply of [() => { throw new Error('provider down'); }, () => 'not json', () => '{"ranked":["zz"]}']) {
     const ai = fakeAiCalls(reply);
     const h = await harness({ many: 8, aiCalls: ai });
     same(titlesOf(await h.view.findPastCards(MESSAGE, live())), titlesOf(exact), 'word order');
-    assert.equal(h.view.foundByWords, true); assert.equal(ai.calls.sent.length, 1, 'one attempt, no retry');
+    assert.equal(h.view.chatTurn.foundByWords, true); assert.equal(ai.calls.sent.length, 1, 'one attempt, no retry');
     assert.equal(h.notices.length, 0, 'no notice about the failure');
   }
   const h = await harness({ many: 8, aiCalls: fakeAiCalls(() => { throw new Error('x'); }) });
   await h.view.takeOtherMapCards(await h.view.findPastCards(MESSAGE, live()), MESSAGE);
-  const context = {}; h.view.chatFound.set(context, h.view.foundSent);
+  const context = {}; h.view.chatTurn.chatFound.set(context, h.view.chatTurn.foundSent);
   const lines = []; h.view.chatLog.markFoundRecorded({ event: (kind, extra) => lines.push(extra.reason) }, { context });
   same(lines, ['ranked by words']);
 });
@@ -347,14 +347,14 @@ test('view: a found card is read again at send time, marked foundByAi, and sent 
   assert.equal(sent.length, 1); assert.equal(sent[0].foundByAi, true); assert.equal(sent[0].detail, 'Starter and Team'); assert.equal(sent[0].notePath, h.notePath);
   assert.equal(h.notices.length, 0, 'building the request tells nothing yet');
   const context = {};
-  h.view.chatFound.set(context, h.view.foundSent);
+  h.view.chatTurn.chatFound.set(context, h.view.chatTurn.foundSent);
   h.view.markChatTurn({}, { context });
   assert.equal(h.notices.length, 1, 'the request went through: now the user is told');
   assert.match(h.notices[0], /AI found 1/);
   h.view.markChatTurn({}, { context });
   assert.equal(h.notices.length, 1, 'told once');
   const lost = {};
-  h.view.chatFound.set(lost, h.view.foundSent);
+  h.view.chatTurn.chatFound.set(lost, h.view.chatTurn.foundSent);
   assert.equal(h.notices.length, 1, 'a request that failed or was stopped never reaches markChatTurn: no notice');
 });
 
@@ -362,7 +362,7 @@ test('view: the record gets one cards_found line (title and map name), only when
   const h = await harness();
   const found = await h.view.findPastCards(MESSAGE, live());
   await h.view.takeOtherMapCards(found, MESSAGE);
-  const context = {}; h.view.chatFound.set(context, h.view.foundSent);
+  const context = {}; h.view.chatTurn.chatFound.set(context, h.view.chatTurn.foundSent);
   const lines = [];
   h.view.chatLog.markFoundRecorded({ event: (kind, extra) => lines.push([kind, extra]) }, { context });
   same(lines, [['cards_found', { topics: [{ id: 'Other map', title: 'Pricing tiers' }] }]]);
@@ -376,8 +376,8 @@ test('view: a long text is sent as an excerpt only, and the notice says it was c
   const found = await h.view.findPastCards(MESSAGE, live());
   const sent = await h.view.takeOtherMapCards(found, MESSAGE);
   assert.ok(sent[0].detail.length <= 800 && sent[0].detail.includes('pricing tiers decision'), 'the part that matched, not the whole text');
-  assert.equal(h.view.foundSent.cut, true);
-  const context = {}; h.view.chatFound.set(context, h.view.foundSent);
+  assert.equal(h.view.chatTurn.foundSent.cut, true);
+  const context = {}; h.view.chatTurn.chatFound.set(context, h.view.chatTurn.foundSent);
   const lines = []; h.view.chatLog.markFoundRecorded({ event: (kind, extra) => lines.push(extra.reason) }, { context });
   same(lines, ['cut'], 'the record line (written when the turn starts) says it was cut');
   h.view.markChatTurn({}, { context });
@@ -390,14 +390,14 @@ test('view: an archived card and a card whose map lost its marker are each dropp
   assert.equal(a.length, 1);
   archived.app.metadataCache.getFileCache = () => ({ frontmatter: { 'agent-map-node': true, 'topic-state': 'archived' } });
   same(await archived.view.takeOtherMapCards(a, MESSAGE), [], 'archived after it was indexed');
-  assert.equal(archived.view.foundSent.cards.length, 0);
+  assert.equal(archived.view.chatTurn.foundSent.cards.length, 0);
   const missing = await harness();
   const m = await missing.view.findPastCards(MESSAGE, live());
   assert.equal(m.length, 1);
   const base = missing.repo.knowledgeRefIO.bind(missing.repo);
   missing.repo.knowledgeRefIO = () => ({ ...base(), mapPaths: async () => [HOST] });
   same(await missing.view.takeOtherMapCards(m, MESSAGE), [], "the other map's marker is gone");
-  same(missing.view.foundSent.cards, []);
+  same(missing.view.chatTurn.foundSent.cards, []);
 });
 
 test('view: a note locked for the AI is never found, never sent and never in the prompt, however well it matches; a lock set after indexing also keeps it out', async () => {

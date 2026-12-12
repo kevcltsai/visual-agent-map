@@ -76,7 +76,7 @@ test('entry: the narrow menu offers 全部校對 (with 0 changes too), and not o
 
 test('entry: the number of changed cards is in the title', async () => {
   const h = await tree();
-  await h.view.markAligned([h.root.id, h.cost.id]);
+  await h.view.treeAlignment.markAligned([h.root.id, h.cost.id]);
   await h.repo.updateNote(h.rent.path, { detail: 'Rent is 13.' });
   await sync(h);
   assert.equal(h.view.treeProofLabel(), 'Proofread all 1');
@@ -380,7 +380,7 @@ test('closing the view during a call: nothing more is written, no panel, no undo
 test('a card written by two families and one that had an aligned-to before: the whole-run undo gives every byte back', async () => {
   const h = await tree();
   await research(h, h.cost, 'A short summary.', 'Total cost is 40. Staff are paid monthly.');
-  await h.view.writeAlignedTo(h.root.id, [`${h.cost.id}:00000000000000`]);
+  await h.view.treeAlignment.writeAlignedTo(h.root.id, [`${h.cost.id}:00000000000000`]);
   await sync(h);
   const snapshot = new Map(h.all.map(node => [node.id, stripped(h, node)]));
   h.reply = request => {
@@ -490,8 +490,8 @@ for (const variant of ['text', 'aligned-to']) {
           return outcome;
         };
       } else {
-        const original = h.view.writeAlignedTo.bind(h.view);
-        h.view.writeAlignedTo = async (id, value) => {
+        const original = h.view.treeAlignment.writeAlignedTo.bind(h.view.treeAlignment);
+        h.view.treeAlignment.writeAlignedTo = async (id, value) => {
           const outcome = await original(id, value);
           if (!once && id === h.cost.id && outcome === 'written') { once = true; await addParagraph(); }
           return outcome;

@@ -734,7 +734,7 @@ test('R2 M7: undo of an integration brings back the card\'s old aligned-to with 
   const h = await fast({ make: raHarness, holds: [] });
   for (const node of [h.root, ...h.kids]) await h.repo.updateNote(node.path, { status: 'completed', summary: `old ${node.id}`, detail: `old text ${node.id}`, researchOverview: true });
   for (const node of h.view.map.nodes) h.view.notes.set(node.id, await h.repo.readNote(node.path, h.view.map));
-  await h.view.markAligned([h.root.id]);
+  await h.view.treeAlignment.markAligned([h.root.id]);
   for (const node of h.view.map.nodes) h.view.notes.set(node.id, await h.repo.readNote(node.path, h.view.map));
   const before = (await h.repo.readNote(h.root.path, h.view.map)).alignedTo.join();
   await h.view.startResearchAll(); await raFinished(h); await settled();

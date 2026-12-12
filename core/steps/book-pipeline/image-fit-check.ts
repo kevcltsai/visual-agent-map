@@ -1,4 +1,5 @@
 import type { AdmissionContext } from "../../admission";
+import { isPublicHost } from "../../book-pipeline/body-safety";
 import type { AiCalls } from "../../ai-calls";
 import { textOnlyCall } from "./run";
 import { prepareStep, renderTemplate, type StepDefinition } from "../../step-runner";
@@ -99,7 +100,7 @@ export function pictureFailureOf(error: unknown): PictureFailure {
 }
 /**
  * One GET of a picture. The transport owns the network rules: it follows no redirect on its own (at most 3 by hand, each address checked with
- * {@link isPublicPictureHost}), refuses a host that resolves to a private address, stops reading and destroys the connection as soon as the
+ * {@link isPicturePublicUrl}), refuses a host that resolves to a private address, stops reading and destroys the connection as soon as the
  * body passes `maxBytes` or `signal` aborts, and throws a {@link PictureFetchError} for what it refused. A non-200 answer is returned, not thrown.
  */
 export type PictureFetch = (
@@ -107,22 +108,9 @@ export type PictureFetch = (
   options: { signal: AbortSignal; maxBytes: number }
 ) => Promise<{ status: number; headers?: Record<string, string>; bytes: ArrayBuffer }>;
 
-/**
- * A host a candidate picture may come from: a public-looking DNS name. Refused: IP literals (IPv4, IPv6, bracketed), localhost, *.localhost,
- * *.local, *.internal and single-label names. A public name that resolves to a private address, and a redirect to a refused host, are the
- * transport's to refuse (see {@link PictureFetch}); this check is the name rule both use.
- */
-export function isPublicPictureHost(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/\.$/, "");
-  if (!host || host.startsWith("[") || host.includes(":")) return false;
-  if (/^[0-9.]+$/.test(host) || /^0x[0-9a-f]+$/i.test(host)) return false;
-  if (!host.includes(".")) return false;
-  return !(host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal"));
-}
-
-/** A picture address the program may request: https, no credentials, a public-looking host. */
+/** A picture address the program may request: https and a public web host ({@link isPublicHost}). */
 export function isPicturePublicUrl(url: URL): boolean {
-  return url.protocol === "https:" && !url.username && !url.password && isPublicPictureHost(url.hostname);
+  return url.protocol === "https:" && isPublicHost(url);
 }
 
 /** The image type by its first bytes: PNG, JPEG, WebP (see sniffImageMime) or GIF; undefined for anything else (SVG, HTML, a short body). */

@@ -402,12 +402,12 @@ test('right-click rerun through the view: "same result" lands on the review memo
   h.plugin.rerunBookCard = async () => next;
   const click = async () => { h.menu(node).find(i => i.title === '重寫這一章').click(); await settle(); };
   await click();
-  assert.ok(h.view.bookReview.unchanged.has(node.id), 'the same result is remembered');
+  assert.ok(h.view.chapterReview.memory.unchanged.has(node.id), 'the same result is remembered');
   next = { unchanged: false };
   await click();
-  assert.ok(!h.view.bookReview.unchanged.has(node.id), 'a changed result clears it');
+  assert.ok(!h.view.chapterReview.memory.unchanged.has(node.id), 'a changed result clears it');
   const view_ts = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
-  assert.match(view_ts, /runTrackedRerun\(this\.bookReview, nodeId,/);
+  assert.match(fs.readFileSync(path.join(root, 'experiences/visual-map/book-chapter-review.ts'), 'utf8'), /runTrackedRerun\(this\.memory, nodeId,/);
   assert.match(view_ts, /dom\?\.setAttr\("aria-disabled", "true"\)/);
 });
 

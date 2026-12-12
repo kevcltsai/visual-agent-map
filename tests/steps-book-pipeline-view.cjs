@@ -1603,7 +1603,7 @@ async function boxRig({ stage = 'needs-review', seam } = {}) {
   g.plugin.bookCallouts = { collapse: async path => { calls.collapse.push(path); return 'written'; }, reconcile: async path => { calls.reconcile.push(path); }, // Like the product, it writes the "handled" title into the note: a later resolution reads it and does not record the answer again.
 markHandled: async path => { calls.handled.push(path); await g.view.app.vault.process(g.view.app.vault.getAbstractFileByPath(path), bundle.markReviewHandled); return 'written'; }, reopen: async path => { calls.reopen.push(path); return 'written'; } };
   // The fold waits three seconds in the product; here it waits for the next timer turn (see `folded`).
-  g.view.bookFoldDelayMs = 0;
+  g.view.chapterReview.foldDelayMs = 0;
   g.plugin.confirmBookSeam = async (path, id) => { calls.seam.push([path, id]); };
   g.view.rereadBookCard = async () => {};
   const node = g.view.map.nodes.find(n => n.id === g.ids.a);
@@ -1619,9 +1619,9 @@ markHandled: async path => { calls.handled.push(path); await g.view.app.vault.pr
     return e;
   };
   g.view.render = () => { calls.renders++; };
-  const modified = async () => { g.view.onBookNoteModified(node.path); await g.view.bookNoteChain; };
-  const folded = async () => { await new Promise(resolve => setTimeout(resolve, 5)); await g.view.bookNoteChain; };
-  const attention = () => Array.from(g.view.bookReviewCards(g.view.map.bookPipeline), c => c.id).filter(id => id === g.ids.a);
+  const modified = async () => { g.view.onBookNoteModified(node.path); await g.view.chapterReview.noteChain; };
+  const folded = async () => { await new Promise(resolve => setTimeout(resolve, 5)); await g.view.chapterReview.noteChain; };
+  const attention = () => Array.from(g.view.chapterReview.cards(g.view.map.bookPipeline), c => c.id).filter(id => id === g.ids.a);
   return { ...g, calls, node, fresh, writeBox, modified, folded, attention };
 }
 test('review box: a tick for the attention it has now resolves the chapter (the bar stops counting it at once, the box says handled and folds after the wait); unticking brings it back', async () => {
@@ -1629,7 +1629,7 @@ test('review box: a tick for the attention it has now resolves the chapter (the 
   assert.deepEqual(r.attention(), [r.ids.a]);
   const e = await r.writeBox({ ticked: true });
   await r.modified();
-  assert.equal(r.view.bookResolved.get(r.ids.a), e.fp);
+  assert.equal(r.view.chapterReview.resolved.get(r.ids.a), e.fp);
   assert.deepEqual(r.attention(), [], 'the count drops at once');
   assert.deepEqual(r.calls.handled, [r.node.path], 'titled handled at once');
   assert.deepEqual(r.calls.collapse, [], 'not folded yet');
@@ -1642,7 +1642,7 @@ test('review box: a tick for the attention it has now resolves the chapter (the 
   const file = r.view.app.vault.getAbstractFileByPath(r.node.path);
   await r.view.app.vault.process(file, raw => bundle.collapseReviewCallouts(raw).replace('[x]', '[ ]'));
   await r.modified();
-  assert.equal(r.view.bookResolved.has(r.ids.a), false);
+  assert.equal(r.view.chapterReview.resolved.has(r.ids.a), false);
   assert.deepEqual(r.attention(), [r.ids.a]);
   assert.deepEqual(r.calls.reopen, [r.node.path], 'unticked: the box asks again');
 });
@@ -1677,7 +1677,7 @@ test('card (review-a B3): after a tick resolves the chapter, its card hides the 
   assert.equal(before.issues, 1, 'the issue line shows before the tick');
   await r.writeBox({ ticked: true });
   await r.modified();
-  assert.ok(r.view.bookResolved.has(r.ids.a));
+  assert.ok(r.view.chapterReview.resolved.has(r.ids.a));
   const after = marks();
   assert.equal(after.pills, 0, 'no orange light once resolved');
   assert.ok(r.view.bookLightsOf(r.ids.a).proof.state === 'on', 'the resolved card reads proofread on the card');
@@ -1702,14 +1702,14 @@ test('T9 box: ticking "rewrite" calls the hand-edit controller (not a resolution
   await r.modified(); await dom.tick();
   assert.deepEqual(r.calls.tick, [[MAP, r.ids.a]], 'the rewrite goes to tick');
   assert.deepEqual(r.calls.keep, []);
-  assert.equal(r.view.bookResolved.has(r.ids.a), false, 'a rewrite command is not a resolution');
+  assert.equal(r.view.chapterReview.resolved.has(r.ids.a), false, 'a rewrite command is not a resolution');
   assert.deepEqual(r.calls.collapse, []);
   const k = await handRig();
   await k.tickAt(0);
   await k.modified(); await dom.tick();
   assert.deepEqual(k.calls.keep, [k.node.path], 'keep is written into the chapter');
   assert.deepEqual(k.calls.tick, []);
-  assert.equal(k.view.bookResolved.get(k.ids.a), k.e.fp, 'keep resolves the chapter');
+  assert.equal(k.view.chapterReview.resolved.get(k.ids.a), k.e.fp, 'keep resolves the chapter');
   const plain = await boxRig();
   await plain.writeBox({ ticked: true });
   await plain.modified();
@@ -1836,28 +1836,28 @@ test('review box: only a chapter of the open book at gate 2 is looked at; after 
   const r = await boxRig();
   await r.writeBox({ ticked: true });
   r.view.onBookNoteModified('Some/Other.md');
-  await r.view.bookNoteChain;
-  assert.equal(r.view.bookResolved.size, 0, 'a note outside the order is ignored');
+  await r.view.chapterReview.noteChain;
+  assert.equal(r.view.chapterReview.resolved.size, 0, 'a note outside the order is ignored');
   r.view.map.bookPipeline = bookData({ phase: 'writing', order: [r.ids.root, r.ids.a, r.ids.b] });
   await r.modified();
-  assert.equal(r.view.bookResolved.size, 0, 'only at gate 2');
+  assert.equal(r.view.chapterReview.resolved.size, 0, 'only at gate 2');
   r.view.map.bookPipeline = bookData({ phase: 'gate2', order: [r.ids.root, r.ids.a, r.ids.b] });
   r.view.closed = true;
   await r.modified();
-  assert.equal(r.view.bookResolved.size, 0, 'a closed view does nothing');
+  assert.equal(r.view.chapterReview.resolved.size, 0, 'a closed view does nothing');
   assert.deepEqual(r.calls.collapse, []);
 });
 test('review box: opening a map reconciles the notes first, then reads ticks already there (seeding the resolved chapters)', async () => {
   const r = await boxRig();
   const e = await r.writeBox({ ticked: true });
-  await r.view.reconcileBookNotes(MAP, () => true);
+  await r.view.chapterReview.reconcile(MAP, () => true);
   assert.deepEqual(r.calls.reconcile, [MAP]);
-  assert.equal(r.view.bookResolved.get(r.ids.a), e.fp);
+  assert.equal(r.view.chapterReview.resolved.get(r.ids.a), e.fp);
   assert.deepEqual(r.attention(), []);
   // a map that is not current any more is not read
-  r.view.bookResolved.clear();
-  await r.view.reconcileBookNotes(MAP, () => false);
-  assert.equal(r.view.bookResolved.size, 0);
+  r.view.chapterReview.resolved.clear();
+  await r.view.chapterReview.reconcile(MAP, () => false);
+  assert.equal(r.view.chapterReview.resolved.size, 0);
 });
 test('review box: the modify listener goes through registerEvent (released with the view), ignores other notes, and onClose forgets the resolutions', async () => {
   const r = await boxRig();
@@ -1870,13 +1870,13 @@ test('review box: the modify listener goes through registerEvent (released with 
   assert.equal(modify.length, 1, 'registered once, through registerEvent');
   await r.writeBox({ ticked: true });
   modify[0].cb({ path: 'Some/Other.md' });
-  await r.view.bookNoteChain;
-  assert.equal(r.view.bookResolved.size, 0);
+  await r.view.chapterReview.noteChain;
+  assert.equal(r.view.chapterReview.resolved.size, 0);
   modify[0].cb({ path: r.node.path });
-  await r.view.bookNoteChain;
-  assert.equal(r.view.bookResolved.size, 1);
-  r.view.bookResolved.set('x', 'y');
-  assert.match(view_ts, /async onClose\(\): Promise<void> \{[^}]*this\.dropBookReviewSession\(\);/);
+  await r.view.chapterReview.noteChain;
+  assert.equal(r.view.chapterReview.resolved.size, 1);
+  r.view.chapterReview.resolved.set('x', 'y');
+  assert.match(view_ts, /async onClose\(\): Promise<void> \{[^}]*this\.chapterReview\.drop\(\);/);
 });
 test('review box: the chapter callouts have their own look in the stylesheet (vam-trial info, vam-review the AI purple, light and dark) and vam-book stays hidden', () => {
   assert.match(css, /\.callout\[data-callout="vam-trial"\] \{[^}]*--callout-color: var\(--color-blue-rgb\)/);
@@ -1991,7 +1991,7 @@ test('P4 headings: a planned card with 內容標題 shows them; written/checked 
   assert.equal(rerunning.points, undefined);
   assert.equal(rerunning.summaryPrefix, ui.bookCardView({ pipelineStage: 'written', prompt }).summaryPrefix);
   assert.match(view_ts, /bookCard\.points && this\.hasBookPipeline\(\)/);
-  assert.match(view_ts, /bookCardView\(\s*note \?\? \{\},\s*bookDone,\s*bookStale,\s*this\.isBookCardResolved\(node\.id\),\s*bookPlace,\s*bookRerunning\s*\)/);
+  assert.match(view_ts, /bookCardView\(\s*note \?\? \{\},\s*bookDone,\s*bookStale,\s*this\.chapterReview\.isResolved\(node\.id\),\s*bookPlace,\s*bookRerunning\s*\)/);
   assert.match(view_ts, /getBookPipelineProgress\(this\.path\)\?\.rerun\?\.nodeId === node\.id/);
   assert.match(css, /\.vam-book-points \{/);
 });
@@ -2204,29 +2204,29 @@ test('fix again (view): the button opens the card and moves the keyboard to Canc
 
 test('book review lifecycle: departing map releases folds, resolved IDs and rerun memory', async () => {
   const r = await boxRig();
-  r.view.bookFoldDelayMs = 60_000;
-  r.view.scheduleBookFold(r.ids.a);
-  r.view.bookFoldDue.add('old');
-  r.view.bookResolved.set(r.ids.a, 'fp');
-  const memory = r.view.bookReview;
+  r.view.chapterReview.foldDelayMs = 60_000;
+  r.view.chapterReview.scheduleFold(r.ids.a);
+  r.view.chapterReview.foldDue.add('old');
+  r.view.chapterReview.resolved.set(r.ids.a, 'fp');
+  const memory = r.view.chapterReview.memory;
   memory.unchanged.add(r.ids.a);
-  r.view.dropBookReviewSession();
-  assert.equal(r.view.bookFoldTimers.size, 0);
-  assert.equal(r.view.bookFoldDue.size, 0);
-  assert.equal(r.view.bookResolved.size, 0);
-  assert.notEqual(r.view.bookReview, memory);
-  assert.equal(r.view.bookReview.unchanged.size, 0);
+  r.view.chapterReview.drop();
+  assert.equal(r.view.chapterReview.foldTimers.size, 0);
+  assert.equal(r.view.chapterReview.foldDue.size, 0);
+  assert.equal(r.view.chapterReview.resolved.size, 0);
+  assert.notEqual(r.view.chapterReview.memory, memory);
+  assert.equal(r.view.chapterReview.memory.unchanged.size, 0);
 });
 
 test('book review lifecycle: queued ID cannot resolve in a replacement map with the same card ID', async () => {
   const r = await boxRig();
   let release;
-  r.view.bookNoteChain = new Promise(resolve => { release = resolve; });
-  const old = r.view.queueBookResolve(r.ids.a);
+  r.view.chapterReview.noteChain = new Promise(resolve => { release = resolve; });
+  const old = r.view.chapterReview.queueResolve(r.ids.a);
   const calls = [];
-  r.view.resolveBookNote = async id => calls.push(id);
-  r.view.dropBookReviewSession();
-  const live = r.view.queueBookResolve(r.ids.a);
+  r.view.chapterReview.resolve = async id => calls.push(id);
+  r.view.chapterReview.drop();
+  const live = r.view.chapterReview.queueResolve(r.ids.a);
   release();
   await Promise.all([old, live]);
   assert.deepEqual(calls, [r.ids.a]);
@@ -2240,7 +2240,7 @@ test('book review lifecycle: a late note read cannot overwrite the replacement s
   r.plugin.repo.readNote = () => new Promise(done => { resolve = done; });
   const pending = r.view.rereadBookCard(r.ids.a);
   const current = r.view.notes.get(r.ids.a);
-  r.view.dropBookReviewSession();
+  r.view.chapterReview.drop();
   resolve({ title: 'stale result' });
   await pending;
   assert.equal(r.view.notes.get(r.ids.a), current);
@@ -2249,10 +2249,10 @@ test('book review lifecycle: a late note read cannot overwrite the replacement s
 test('book review lifecycle: renaming the open map keeps its queued review work', async () => {
   const r = await boxRig();
   let release;
-  r.view.bookNoteChain = new Promise(resolve => { release = resolve; });
+  r.view.chapterReview.noteChain = new Promise(resolve => { release = resolve; });
   const calls = [];
-  r.view.resolveBookNote = async id => calls.push(id);
-  const queued = r.view.queueBookResolve(r.ids.a);
+  r.view.chapterReview.resolve = async id => calls.push(id);
+  const queued = r.view.chapterReview.queueResolve(r.ids.a);
   r.view.path = `${r.view.path.replace(/\.md$/, '')} renamed.md`;
   release();
   await queued;

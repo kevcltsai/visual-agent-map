@@ -44,6 +44,7 @@ function unflaggedCalls() {
 }
 const ALLOWED = {
   'core/book-pipeline/plan-edit.ts': { reason: 'plan-edit ports: owner-authorized plan edits, not AI', calls: {'updateNoteGuarded': 3} },
+  'core/repository-folder-moves.ts': { reason: 'topic rename rollback puts the Map.md bytes back, not AI', calls: {'vault.process': 1} },
   'core/repository-relocation.ts': { reason: 'folder relocation rewrites, not AI', calls: {'vault.process': 2} },
   'core/repository-workspace-move.ts': { reason: 'workspace move rewrites, not AI', calls: {'vault.process': 1} },
   'experiences/markdown-context/annotations/controller.ts': { reason: 'editor-side AI writer (reading view only); textRefusal (ai-locked + livingEditorRefusal) runs on the same text inside the process callback, asserted in support-annotation-guards.cjs', calls: {'vault.process': 1} },

@@ -300,6 +300,8 @@ function rebuildBody(content: string, resolve: Resolve): string {
 }
 
 const MARKERS = /<!-- visual-agent-map:(?:detail|references|plan):(?:start|end) -->/g;
+/** An exit check of what a write adds: true when it must be refused. */
+export type ExitCheck = (content: string, allowed: ReadonlySet<string>) => boolean;
 /**
  * Exit check, independent of the rebuild: true when the body of `content` still has an HTML tag start (the app's markers aside),
  * an `![alt](url)` whose url is not one of `allowed` (the https addresses that were probed), any other `![` form, or an `![[...]]`

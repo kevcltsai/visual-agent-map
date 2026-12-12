@@ -187,7 +187,7 @@ test('3: the parent is fixed too; one fix of several is undone and redone alone'
   const h = await batch({ reply: says(['Root', OLD, NEW], ['Root', 'More on Root.', 'More about Root.'], ['Kid2', OLD, NEW]) });
   const steps = [];
   const record = h.view.recordNoteWrite.bind(h.view);
-  h.view.recordNoteWrite = (path, before, after, fields, label) => { steps.push([path, label]); return record(path, before, after, fields, label); };
+  h.view.recordNoteWrite = (path, before, after, label, ...rest) => { steps.push([path, label]); return record(path, before, after, label, ...rest); };
   await h.start(); await h.done();
   const fixes = steps.slice(3);
   assert.deepEqual(fixes.map(item => item[1]), Array(3).fill('Proofread fixes'));

@@ -33,6 +33,7 @@ import {
 } from "../../core/book-pipeline/ai-proof";
 import {
   applyAiEdits,
+  bookFixGuard,
   damageGuard,
   atlasPicturesBroken,
   figureTokens,
@@ -3732,11 +3733,6 @@ export class BookPipelineRuns {
     const kind = this.structuralKindOf(drive, nodeId);
     return kind === "atlas" && drive.shortPictures.has(nodeId) ? undefined : kind;
   }
-  /** The kind rule of the AI fix guard: a figure book keeps its figures, an atlas leaf keeps each picture with its text. */
-  private fixGuardKind(drive: Drive, nodeId: string): { figures: true } | { atlas: true } | Record<string, never> {
-    const kind = this.leafKindOf(drive, nodeId);
-    return kind === "figures" ? { figures: true } : kind === "atlas" ? { atlas: true } : {};
-  }
   /** The kind the book's structure gives a card (what the planner and the picture search are asked for), whatever its pictures turned out to be. */
   private structuralKindOf(drive: Drive, nodeId: string): StoredBookKind | undefined {
     const kind = bookKindOf(drive.store.state.kind);
@@ -4616,7 +4612,7 @@ export class BookPipelineRuns {
       const result = applyAiEdits(detailBlockOf(raw) ?? "", targets, edits, {
         shown: body,
         length: damageGuard(detailBlockOf(raw) ?? "", unitForLanguage(drive.config.language)),
-        ...this.fixGuardKind(drive, nodeId)
+        ...bookFixGuard(this.leafKindOf(drive, nodeId))
       });
       const refused = refusedReasons(result.outcomes);
       let newKey: string | undefined;
@@ -4904,7 +4900,7 @@ export class BookPipelineRuns {
         const result = applyAiEdits(detailBlockOf(chapter.raw) ?? "", mine, own, {
           shown: chapter.text,
           length: damageGuard(detailBlockOf(chapter.raw) ?? "", unitForLanguage(drive.config.language)),
-          ...this.fixGuardKind(drive, chapter.id)
+          ...bookFixGuard(this.leafKindOf(drive, chapter.id))
         });
         Object.assign(refused, refusedReasons(result.outcomes));
         if (result.applied === 0) continue;
@@ -5072,7 +5068,7 @@ export class BookPipelineRuns {
           shown: each.card.text,
           cutOnly: true,
           length: damageGuard(detailBlockOf(each.raw) ?? "", unitForLanguage(drive.config.language)),
-          ...this.fixGuardKind(drive, each.id)
+          ...bookFixGuard(this.leafKindOf(drive, each.id))
         });
         refused += result.outcomes.filter(outcome => !outcome.applied).length;
         if (result.applied === 0) continue;

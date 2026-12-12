@@ -50,6 +50,18 @@ test('B4: markdown-active characters that are not in the quote are refused: #tag
   assert.equal(run([edit('P1', star, '這是 *更重點* 句。')], {}, `${star}後文。`).applied, 1);
 });
 
+test('noSourceNames: a new sentence that writes a listed source\'s name is refused; a footnote number, or a name the quote already had, is not', () => {
+  const quote = '要讀懂它，就得照順序看。[1]';
+  const text = `${quote}\n\n### 來源\n\n1. [Why Basil Dies – Almanac Garden Planner](https://gardenplanner.almanac.com/guides/x/)\n2. [Five plants from one basil – Gardeners' World](https://www.gardenersworld.com/how-to/x)\n`;
+  const tried = (replacement, guard = { noSourceNames: true }, q = quote, t = text) => run([edit('P1', q, replacement)], guard, t).applied;
+  for (const bad of ['就得依 Almanac 文章的順序看。[1]', '就得照 Gardeners\' World 的順序看。[1]', '就得照 gardenersworld.com 的順序看。[1]', '照 Why Basil Dies – Almanac Garden Planner 的順序看。[1]'])
+    assert.equal(tried(bad), 0, bad);
+  assert.equal(tried('先看要不要分株，再看光、土、盆。[1]'), 1);
+  assert.equal(tried('就得依 Almanac 文章的順序看。[1]', {}), 1);
+  const named = 'Almanac 是一本老年鑑。';
+  assert.equal(tried('Almanac 是一本很老的年鑑。', { noSourceNames: true }, named, text.replace(quote, named)), 1);
+});
+
 test('a fix that would delete or change a picture is refused and the text stays byte for byte', () => {
   const r = run([edit('P1', IMG, '一張圖的說明。')]);
   assert.deepEqual(plain(r.outcomes), [{ id: 'P1', applied: false, reason: 'fix_refused_picture' }]); assert.equal(r.text, TEXT);
@@ -108,7 +120,7 @@ const request = (extra = {}) => ({ ...base, chapters: [{ number: 1, title: '蒙�
 test('the prompt carries the unnamed-source rule: name a source already given, else own the idea or ask it, never invent one', () => {
   const prompt = stepMod.aiFixStep.render(request());
   assert.match(prompt, /credited to unnamed others/);
-  assert.match(prompt, /already names a real source, name it/);
+  assert.match(prompt, /Never write the name of a source/);
   assert.match(prompt, /own point or as an open question, keeping the idea itself/);
   assert.match(prompt, /Never invent a name, a study or a date/);
 });

@@ -335,6 +335,7 @@ import { ChatImageWrites, pictureObstacles } from "./chat-image-writes";
 import { followPointerDrag } from "./pointer-drag";
 import { type DeletedMap, MapFile, type MapFileHost } from "./session/map-file";
 import { type Action, MapSession } from "./session/map-session";
+import { noteUndoStep, sameForUndo } from "./note-undo";
 import { newStagedEdit, type PendingCard, type StagedEdit } from "./session/staged-edit";
 import { MapSwitcherModal } from "../../ui/modals/map-switcher-modal";
 import { KeyboardShortcutsModal, shortcutLabel } from "../../ui/modals/keyboard-shortcuts-modal";
@@ -950,17 +951,6 @@ const PROOF_TAGS = {
   answer: "ui.tree_proof_answer_changed",
   outdated: "ui.tree_proof_tag_outdated"
 } as const;
-/** What a card's undo takes back after 全部校對: the text and the preview that follows it, and what the card saw. */
-const PROOF_UNDO_FIELDS: (keyof Note)[] = [
-  "summary",
-  "detail",
-  "detailAiHash",
-  "summaryAiHash",
-  "previewSection",
-  "previewInitialized",
-  "previewAutoHash",
-  "alignedTo"
-];
 /** Message of any thrown value, without relying on instanceof Error (errors may cross realms). */
 const EDITABLE_SELECTOR = ["input", "textarea", "select", "[contenteditable]:not([contenteditable=false])"].join(",");
 /** Elements that own their own click: a canvas-level pointer capture must never start from inside one. */
@@ -15374,8 +15364,7 @@ export class VisualAgentMapView extends ItemView {
         );
         if (outcome !== "written") return false;
         const after = await this.plugin.repo.readNote(path, map);
-        if (!this.closed)
-          this.recordNoteWrite(path, latest, after, ["detail", "detailAiHash"], t("ui.add_charts_history"));
+        if (!this.closed) this.recordNoteWrite(path, latest, after, t("ui.add_charts_history"));
         for (const view of this.plugin.views()) if (view !== this) view.history.clear();
         return true;
       }
@@ -15383,65 +15372,10 @@ export class VisualAgentMapView extends ItemView {
   }
   /** The text an AI run last wrote to each note: what {@link markAligned} counts as seen, so a change the user made since still shows. */
   private readonly runTexts = new Map<string, { summary: string; detail: string }>();
-  private recordNoteWrite(
-    path: string,
-    before: Note,
-    after: Note,
-    fields: (keyof Note)[],
-    label: string,
-    followsAligned = false
-  ): void {
+  private recordNoteWrite(path: string, before: Note, after: Note, label: string, followsAligned = false): void {
     this.runTexts.set(path, { summary: after.summary, detail: after.detail });
-    this.history.push(this.noteUndoStep(path, before, after, fields, label, followsAligned));
+    this.history.push(noteUndoStep({ repo: this.plugin.repo, path, before, after, label, followsAligned }));
     this.updateHistoryButtons();
-  }
-  /** The undo and redo of one note write (the fields that changed), not pushed: a run may collect them into one step. */
-  private noteUndoStep(
-    path: string,
-    before: Note,
-    after: Note,
-    fields: (keyof Note)[],
-    label: string,
-    followsAligned = false
-  ): Action & { label: string } {
-    const oldValues: NotePatch = {},
-      newValues: NotePatch = {};
-    // The overview mark is a flag the note reads as absent: a restore of "absent" has to write false (undefined changes nothing).
-    const valueOf = (note: Note, field: keyof Note): unknown =>
-      field === "researchOverview" ? note[field] === true : note[field];
-    for (const field of fields) {
-      (oldValues as Record<string, unknown>)[field] = valueOf(before, field);
-      (newValues as Record<string, unknown>)[field] = valueOf(after, field);
-    }
-    // A write that a mark follows (the mark is made after this step): what the card last saw goes back and forth with its text.
-    let aligned = before.alignedTo;
-    const restore = async (expected: NotePatch, replacement: NotePatch, scope?: Repository): Promise<void> => {
-      const repo = scope ?? this.plugin.repo;
-      const latest = await repo.readNote(path);
-      for (const field of fields)
-        if (JSON.stringify(valueOf(latest, field)) !== JSON.stringify((expected as Record<string, unknown>)[field]))
-          throw new Error(t("ui.the_topic_changed_the_synthesis_draft_was_not_saved"));
-      if (!("alignedTo" in replacement)) {
-        await repo.updateNote(path, replacement);
-        if (followsAligned) {
-          const now = latest.alignedTo;
-          // The user's undo: a lock is against the AI, so it does not hold the mark back.
-          await repo.writeAlignedTo(path, aligned ?? [], { byUser: true });
-          aligned = now;
-        }
-        return;
-      }
-      // `aligned-to` goes back through the same key-only write that made it (a card that had none loses the key: an empty list), so the bytes are the ones it had.
-      const { alignedTo, ...rest } = replacement;
-      if (Object.keys(rest).length) await repo.updateNote(path, rest);
-      if ((await repo.writeAlignedTo(path, alignedTo ?? [], { byUser: true })) === "skipped")
-        throw new Error(t("ui.the_topic_changed_the_synthesis_draft_was_not_saved"));
-    };
-    return {
-      label,
-      undo: scope => restore(newValues, oldValues, scope),
-      redo: scope => restore(oldValues, newValues, scope)
-    };
   }
   /** Shows the card in the right pane: the user's request, or (`follow`) a selection the pane follows when it is shown. */
   private openDetails(node: MapNode, intent: "user" | "follow" = "user"): void {
@@ -23985,8 +23919,6 @@ export class VisualAgentMapView extends ItemView {
     type Touch = { path: string; before: Note; after: Note };
     const touched = new Map<string, Touch[]>();
     /** The note as the run last left it joins the card's last entry; text the user changed since starts an entry of its own, so no undo reaches over it. */
-    const sameForUndo = (a: Note, b: Note): boolean =>
-      PROOF_UNDO_FIELDS.every(field => JSON.stringify(a[field]) === JSON.stringify(b[field]));
     const record = (id: string, path: string, before: Note, after: Note): void => {
       const list = touched.get(id) ?? [];
       const last = list[list.length - 1];
@@ -24093,13 +24025,7 @@ export class VisualAgentMapView extends ItemView {
     const items: CardUndoItem[] = (result.changed.length ? [...touched] : [])
       .flatMap(([id, list]) => list.map(entry => [id, entry] as const))
       .map(([id, entry]) => {
-        const step = this.noteUndoStep(
-          entry.path,
-          entry.before,
-          entry.after,
-          PROOF_UNDO_FIELDS,
-          t("ui.tree_proof_all")
-        );
+        const step = noteUndoStep({ repo: this.plugin.repo, ...entry, label: t("ui.tree_proof_all") });
         return { name: titleOf(id), undo: step.undo, redo: step.redo };
       });
     const step = items.length ? joinCardUndo(items, t("ui.tree_proof_all")) : null;
@@ -26612,28 +26538,7 @@ export class VisualAgentMapView extends ItemView {
           this.undoNotice(t("ui.synthesis_written_0", note.title), previous);
         }),
       onWritten: async ({ before, after }) => {
-        this.recordNoteWrite(
-          node.path,
-          before,
-          after,
-          [
-            "summary",
-            "detail",
-            "visualReferences",
-            "newFindings",
-            "previewSection",
-            "previewInitialized",
-            "previewAutoHash",
-            "detailAiHash",
-            "summaryAiHash",
-            "status",
-            "lastError",
-            "detailFormatIssues",
-            "researchOverview"
-          ],
-          t("ui.synthesize_subtopics"),
-          true
-        );
+        this.recordNoteWrite(node.path, before, after, t("ui.synthesize_subtopics"), true);
         scope?.onSaved?.(after);
         wrote = true;
         await this.hydrate();
@@ -34280,29 +34185,7 @@ export class VisualAgentMapView extends ItemView {
         this.render();
       },
       onWritten: ({ before, after }) => {
-        this.recordNoteWrite(
-          node.path,
-          before,
-          after,
-          [
-            "summary",
-            "detail",
-            "visualReferences",
-            "newFindings",
-            "previewSection",
-            "previewInitialized",
-            "previewAutoHash",
-            "detailAiHash",
-            "summaryAiHash",
-            "status",
-            "lastError",
-            "researchMode",
-            "researchOverview",
-            "titleSuggestion"
-          ],
-          t("ui.research_task"),
-          true
-        );
+        this.recordNoteWrite(node.path, before, after, t("ui.research_task"), true);
         watch?.saved(after);
       },
       onProofWritten: ({ before, after }) => {
@@ -34310,7 +34193,7 @@ export class VisualAgentMapView extends ItemView {
         watch?.changed(after);
       },
       onImageWritten: ({ before, after }) => {
-        this.recordNoteWrite(node.path, before, after, ["detail", "detailAiHash"], t("ui.research_image_undo"));
+        this.recordNoteWrite(node.path, before, after, t("ui.research_image_undo"));
         watch?.changed(after);
       },
       queueCharts: job =>
@@ -34320,13 +34203,7 @@ export class VisualAgentMapView extends ItemView {
     });
   }
   private recordProofFix(path: string, before: Note, after: Note): void {
-    this.recordNoteWrite(
-      path,
-      before,
-      after,
-      ["summary", "detail", "detailAiHash", "summaryAiHash", "previewSection", "previewInitialized", "previewAutoHash"],
-      t("ui.proof_fix")
-    );
+    this.recordNoteWrite(path, before, after, t("ui.proof_fix"));
   }
   /** The proofread between the notes of a planned batch, over the run module; each fix is its own undo step. */
   private crossPorts(

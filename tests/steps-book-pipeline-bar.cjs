@@ -19,6 +19,7 @@ export { VisualAgentMapView } from "./experiences/visual-map/view";
 export { setUiLanguage } from "./i18n";
 export { shortHash } from "./core/book-pipeline/image-slots";
 export { bookStructure } from "./core/book-pipeline/structure";
+export { BookStructurePanel } from "./experiences/visual-map/book-structure-panel";
 export { lengthSummary } from "./core/book-pipeline/length-summary";
 `, { obsidian: { ...S.obsidian, Modal: dom.makeModal(), Notice: dom.makeNotice(notices), Component: class {}, MarkdownRenderChild: class {} } }, { createFragment: dom.createFragment, requestAnimationFrame: () => 1, cancelAnimationFrame() {}, window: { setTimeout, clearTimeout, setInterval, clearInterval } });
 const { setUiLanguage } = bundle;
@@ -975,7 +976,7 @@ test('structure undo: the keyboard goes to the next remaining undo button, else 
   const focused = [];
   const el = name => ({ focus: () => focused.push(name) });
   const world = { undos: [el('u1'), el('u2')], confirm: el('go') };
-  const fake = (at, focus) => ({ closed: false, bookBarFocus: focus, bookStructureFocusAt: at, contentEl: { querySelectorAll: () => world.undos, querySelector: sel => (sel === '.vam-book-confirm' ? world.confirm : null) } });
+  const fake = (at, focus) => ({ closed: false, bookBarFocus: focus, bookStructurePanel: { bookStructureFocusAt: at }, contentEl: { querySelectorAll: () => world.undos, querySelector: sel => (sel === '.vam-book-confirm' ? world.confirm : null) } });
   proto.applyBookBarFocus.call(fake(0, 'structure-undo'));
   proto.applyBookBarFocus.call(fake(5, 'structure-undo'));
   proto.applyBookBarFocus.call(fake(-1, 'structure-undo'));
@@ -988,7 +989,7 @@ test('structure undo: the keyboard goes to the next remaining undo button, else 
   proto.applyBookBarFocus.call(sel('structure-toggle'));
   proto.applyBookBarFocus.call(sel('plan-go'));
   assert.deepEqual(asked, ['.vam-book-structure-toggle', '.vam-book-confirm']);
-  const text = code => proto.structureUndoRefusalText.call({}, new bundle.BookPipelineRunError(code));
+  const text = code => bundle.BookStructurePanel.prototype.structureUndoRefusalText.call({}, new bundle.BookPipelineRunError(code));
   assert.equal(text('missing'), '找不到封存的筆記，沒有還原任何東西。');
   assert.equal(text('stale'), '心智圖剛被改過，沒有還原；請再按一次。');
   assert.equal(text('busy'), bundle.bookRefusalText(new bundle.BookPipelineRunError('busy')));

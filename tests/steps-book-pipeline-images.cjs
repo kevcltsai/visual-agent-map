@@ -2210,13 +2210,19 @@ test('picture transport: redirects by hand (at most 3, each checked), the 8 MB c
   assert.equal((await r.fetch('https://a.example.org/p.png', opts())).status, 200);
   assert.equal(r.seen[0].read, undefined, 'a 3xx answer with a huge body: the connection ends at once, no byte read');
   // A redirect to a private host, an IP, localhost, plain http, a credentialed URL: refused, nothing requested at the target.
-  for (const target of ['https://127.0.0.1/x.png', 'https://[::1]/x.png', 'https://localhost/x.png', 'https://printer.local/x.png', 'http://b.example.org/x.png', 'https://u:p@b.example.org/x.png', 'https://10.0.0.5/x.png', 'file:///etc/passwd']) {
+  for (const target of ['https://127.0.0.1/x.png', 'https://[::1]/x.png', 'https://localhost/x.png', 'https://printer.local/x.png', 'http://b.example.org/x.png', 'https://u:p@b.example.org/x.png', 'https://10.0.0.5/x.png', 'file:///etc/passwd', 'https://nas.lan/x.png', 'https://b.example.org:8443/x.png']) {
     r = rig(sends(301, { location: target }));
     await assert.rejects(r.fetch('https://a.example.org/p.png', opts()), error => error.reason === 'url', target);
     assert.equal(r.seen.length, 1, `${target}: only the first address was requested`);
   }
   r = rig(sends(302, { location: 'https://192.168.1.1/x.png' }));
   assert.equal((await downloadPicture('https://a.example.org/p.png', r.fetch)).reason, 'url', 'the reason reaches the caller');
+  // The first address is held to the same rule as the body images: nothing is requested for a .lan host or a port other than 443.
+  for (const address of ['https://nas.lan/x.png', 'https://b.example.org:8443/x.png']) {
+    r = rig(sends(200, {}, [png]));
+    await assert.rejects(r.fetch(address, opts()), error => error.reason === 'url', address);
+    assert.equal(r.seen.length, 0, `${address}: nothing requested`);
+  }
   // Three redirects are followed, the fourth is refused.
   let n = 0;
   r = rig((asked, res, onResponse, req) => (++n <= 3 ? sends(302, { location: `https://h${n}.example.org/` }) : sends(200, {}, [png]))(asked, res, onResponse, req));

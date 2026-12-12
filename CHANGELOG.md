@@ -13,6 +13,7 @@
 
 ### Fixes
 
+- The book's AI proofreading no longer writes the name of a source (a website or an article) into the text when it corrects a sentence; sources stay as footnote numbers.
 - The hover preview now holds a more detailed conclusion written together with the research, synthesis or merge; existing cards change at their next run, and previews you edited are kept.
 - The hover preview comes back after you click a card, and still shows when the map is narrow beside an open note.
 - Researching 2 to 12 related cards together is much faster: they are looked up and written at the same time, share one set of figures, and are checked against each other at the end.

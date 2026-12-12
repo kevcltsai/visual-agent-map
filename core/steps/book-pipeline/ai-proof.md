@@ -10,7 +10,7 @@ For every claim you checked return one entry:
 - problem: for a problem, one plain sentence saying what is wrong; otherwise an empty string.
 - fixable: true when changing the wording of that sentence would repair it; false when the text cannot be repaired by editing (the sources disagree with each other, or the source cannot be opened).
 - why: when fixable is false, either sources_conflict (two listed sources say different things) or source_unreachable (the source cannot be opened or does not cover the claim); otherwise an empty string.
-- suggestion: for a fixable problem, one sentence saying how to correct it and on what source; otherwise an empty string.
+- suggestion: for a fixable problem, one sentence saying how to correct it and on what source (never propose writing a source's name into the chapter: the book cites with footnote numbers only); otherwise an empty string.
 - sources: the addresses you opened for this entry (only listed ones), or an empty list.
 
 Earlier problems left open (JSON array of {id,quote,problem}; an empty array means this is the first check of this chapter): {{prior}}

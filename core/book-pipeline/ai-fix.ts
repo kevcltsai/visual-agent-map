@@ -8,7 +8,7 @@
  * The same picture and length rules the author's own length fix uses (`chapterLength`, `lengthBody`). The write itself (authorize, the
  * hand-edit fence, the body-integrity record) is the caller's single guarded write; this module only decides the new text.
  */
-import type { AiFixTarget, AiOpenReason } from "./ai-proof";
+import { chapterSources, type AiFixTarget, type AiOpenReason } from "./ai-proof";
 import { findNotes } from "./book-notes";
 import { chapterLength, lengthBody, type LengthUnit } from "./settings";
 import { forbiddenSyntax } from "./notes-apply";
@@ -52,6 +52,42 @@ export interface AiFixGuard {
   atlas?: boolean;
   /** A per cent sign after a number is text, also when the quote has none ("25%"; "%%" stays refused). Absent: every rule above as it was. */
   percent?: boolean;
+  /** A book's chapter: no edit may write the name of one of the chapter's listed sources into the text. Absent: every rule above as it was. */
+  noSourceNames?: boolean;
+}
+
+/** The rules every fix of a book's chapter goes under; `kind` is the chapter's own (a figure book, an atlas). */
+export const bookFixGuard = (kind: string | undefined): AiFixGuard => ({
+  noSourceNames: true,
+  figures: kind === "figures",
+  atlas: kind === "atlas"
+});
+
+const bare = (text: string): string => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+/** Whether `text` says `name`: a Latin name only as whole words ("gardenersworld" is "Gardeners' World", "time" is not in "sometimes"). */
+function says(text: string, name: string): boolean {
+  if (!/^[a-z0-9]+$/.test(name)) return bare(text).includes(name);
+  const words: string[] =
+    text
+      .toLowerCase()
+      .replace(/['’]/g, "")
+      .match(/[a-z0-9]+/g) ?? [];
+  return words.some((_, from) => {
+    let run = "";
+    for (let at = from; at < words.length && run.length < name.length; at++) run += words[at];
+    return run === name;
+  });
+}
+/** The names a listed source goes by: its title, the site named at the end of the title, and the site's own word in the address. */
+function sourceNames(text: string): string[] {
+  return chapterSources(text).flatMap(({ title, url }) => {
+    const site = /(?:\s[-–—|]\s|[|｜])([^-–—|｜]+)$|[(（]([^()（）]+)[)）]\s*$/.exec(title);
+    const host = new URL(url).hostname.split(".").slice(0, -1);
+    if (host.length > 1 && /^(com|co|org|net|gov|edu|ac)$/.test(host[host.length - 1])) host.pop();
+    return [title, site?.[1] ?? site?.[2] ?? "", host[host.length - 1] ?? ""]
+      .map(bare)
+      .filter(name => name.length >= (/^[a-z0-9]+$/.test(name) ? 4 : 2));
+  });
 }
 
 const ACTIVE_SYNTAX = "#[]()<>!%=|\\*_~$^`";
@@ -148,6 +184,8 @@ function tryEdit(text: string, edit: RawAiEdit, guard: AiFixGuard): { text: stri
   if (guard.figures && figureTokens(next) !== figureTokens(text)) return { reason: "fix_refused_picture" };
   if (guard.atlas && atlasPicturesBroken(text, next)) return { reason: "fix_refused_picture" };
   if (tokens(withoutPictures(next), LINKS) !== tokens(withoutPictures(text), LINKS))
+    return { reason: "fix_forbidden_syntax" };
+  if (guard.noSourceNames && sourceNames(text).some(name => says(edit.replacement, name) && !says(quote, name)))
     return { reason: "fix_forbidden_syntax" };
   const before = measure(text, guard);
   const after = measure(next, guard);

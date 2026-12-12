@@ -527,19 +527,8 @@ import {
   runBookEntry,
   drawnMapKey
 } from "./book-pipeline-ui";
-import { hasProgramCallouts } from "./book-pipeline-callouts";
-import {
-  BookReviewMemory,
-  isReviewResolved,
-  isRewriteAsked,
-  proofIsStale,
-  readReviewState,
-  reviewEntries,
-  runTrackedRerun,
-  type Gate2Card,
-  type ReviewProblem,
-  type ReviewState
-} from "./book-pipeline-review";
+import { proofIsStale } from "./book-pipeline-review";
+import { BookChapterReview } from "./book-chapter-review";
 import {
   INTEGRATION_DEPTHS,
   bottomUpOrder,
@@ -665,7 +654,6 @@ import { MapChatFiles } from "../../core/map-chat-files";
 import { outlineSize } from "./map-chat-book-ask";
 import type { MapChatRequest, MapChatResult } from "../../core/map-chat-service";
 import { cardRevision } from "../../core/book-pipeline/machine";
-import { chapterInconsistencies } from "../../core/book-pipeline/consistency";
 import { GateError, applyPause } from "../../core/argument-map/machine";
 import { effectiveVerdict, managedNodeIds, readArgumentMap } from "../../core/argument-map/model";
 import {
@@ -4515,7 +4503,7 @@ export class VisualAgentMapView extends ItemView {
     this.closed = true;
     this.bookStartModal?.close();
     this.bookStartModal = null;
-    this.dropBookReviewSession();
+    this.chapterReview.drop();
     this.chatSourceCache = null;
     this.unsyncedPaths = null;
     this.closeTopicChatWindow();
@@ -5003,7 +4991,7 @@ export class VisualAgentMapView extends ItemView {
     if (this.path !== path) this.dropMapBackground();
     if (this.path !== path) {
       this.dropFailedMergeDraft();
-      this.dropBookReviewSession();
+      this.chapterReview.drop();
       this.dropBookOwnerLength();
       this.cancelPendingRefresh();
       this.dropCanvasInteractionModes();
@@ -5063,7 +5051,7 @@ export class VisualAgentMapView extends ItemView {
       if (!isCurrent()) return;
       this.endNoteLoad(load);
       this.render();
-      void this.reconcileBookNotes(path, isCurrent);
+      void this.chapterReview.reconcile(path, isCurrent);
       this.app.workspace.requestSaveLayout();
     } catch (error) {
       // A read that fails half way must not leave the map looking half read.
@@ -7635,7 +7623,7 @@ export class VisualAgentMapView extends ItemView {
     if (file.path === this.path) {
       this.dropMapBackground();
       this.session.close();
-      this.dropBookReviewSession();
+      this.chapterReview.drop();
       this.dropBookOwnerLength();
       if (this.deletedMap?.path !== file.path) this.history.clear();
       this.render();
@@ -13450,7 +13438,7 @@ export class VisualAgentMapView extends ItemView {
         }
         ids.push(page.id);
       }
-      const current = this.bookReviewSession();
+      const current = this.chapterReview.session();
       this.bookPagesRun = { path, index: 1, total: ids.length };
       this.render();
       try {
@@ -13531,25 +13519,8 @@ export class VisualAgentMapView extends ItemView {
           return;
         }
       }
-      await this.runBookCardRerunNow(path, node.id);
+      await this.chapterReview.rerun(path, node.id);
     });
-  }
-  private async runBookCardRerunNow(
-    path: string,
-    nodeId: string,
-    overwrite?: { operation: string; fingerprint: string }
-  ): Promise<void> {
-    const current = this.bookReviewSession();
-    try {
-      await runTrackedRerun(this.bookReview, nodeId, () =>
-        this.plugin.rerunBookCard(path, nodeId, overwrite ? { overwrite } : {})
-      );
-    } finally {
-      if (current()) {
-        await this.rereadBookCard(nodeId);
-        if (current()) this.render();
-      }
-    }
   }
   /** The chapter whose card rerun is waiting for "overwrite your edits?"; bound to the text (integrity fingerprint) it asked about. */
   private bookRerunAsk: { path: string; nodeId: string; fp: string } | null = null;
@@ -13576,7 +13547,7 @@ export class VisualAgentMapView extends ItemView {
           const raw = file instanceof TFile ? await this.app.vault.read(file).catch(() => null) : null;
           // The text changed since the question: it expires, nothing is rewritten.
           if (raw === null || integrityFpRaw(raw) !== ask.fp) return;
-          await this.runBookCardRerunNow(path, ask.nodeId, { operation: crypto.randomUUID(), fingerprint: ask.fp });
+          await this.chapterReview.rerun(path, ask.nodeId, { operation: crypto.randomUUID(), fingerprint: ask.fp });
         });
       },
       ...(this.bookBarFocus === "rerun-go" ? { focus: "go" as const } : {})
@@ -15479,7 +15450,7 @@ export class VisualAgentMapView extends ItemView {
     if (!(this.app.vault.getAbstractFileByPath(this.path) instanceof TFile)) {
       this.dropMapBackground();
       this.session.close();
-      this.dropBookReviewSession();
+      this.chapterReview.drop();
       this.history.clear();
       this.render();
       return;
@@ -15882,7 +15853,7 @@ export class VisualAgentMapView extends ItemView {
       dropOpenMap: () => {
         this.dropMapBackground();
         this.session.close();
-        this.dropBookReviewSession();
+        this.chapterReview.drop();
       },
       enqueue: work => this.enqueue(work),
       flushViewport: async () => {
@@ -16802,7 +16773,7 @@ export class VisualAgentMapView extends ItemView {
       note ?? {},
       bookDone,
       bookStale,
-      this.isBookCardResolved(node.id),
+      this.chapterReview.isResolved(node.id),
       bookPlace,
       bookRerunning
     );
@@ -22888,7 +22859,7 @@ export class VisualAgentMapView extends ItemView {
       this.plugin.getBookPipelineProgress(this.path),
       id => readPipelineStage(this.notes.get(id)?.pipelineStage),
       id => this.notes.get(id)?.pipelineIssue,
-      id => this.isBookCardResolved(id)
+      id => this.chapterReview.isResolved(id)
     );
   }
   /** A card's three lights from the one progress model (the bar reads the same model); undefined for a card outside the run. */
@@ -22956,7 +22927,7 @@ export class VisualAgentMapView extends ItemView {
       this.bookStructureOf(effectiveOrder(read.data)),
       id => this.notes.get(id)?.title,
       id => this.notes.get(id)?.pipelineIssue,
-      id => this.isBookCardResolved(id),
+      id => this.chapterReview.isResolved(id),
       length
     );
     this.syncChiefEditor();
@@ -23047,7 +23018,6 @@ export class VisualAgentMapView extends ItemView {
     }
   }
   /** What the bar and the card reruns remember in memory (the repaint rebuilds the DOM). */
-  private bookReview = new BookReviewMemory();
   /** The book's structure over the cards the run works on (the root is the preface); undefined without a single root. */
   /** The structure of the current run's cards, or undefined (no book run, an unreadable one, or no single root). */
   private bookStructureNow(): BookStructure | undefined {
@@ -23107,203 +23077,24 @@ export class VisualAgentMapView extends ItemView {
     target?.focus();
     return !!target;
   }
-  /**
-   * The chapters that still need a look at gate 2, in reading order: the count in the bar and the cycle of "next chapter to check".
-   * The one place the bar decides this; today it is the proofreading rules over the loaded notes.
-   */
-  private bookReviewCards(data: BookPipelineData): Gate2Card[] {
-    const map = this.map;
-    if (!map) return [];
-    return reviewEntries({
-      proofContext: { runId: data.runId, revisionOf: id => cardRevision(data, id) },
-      order: effectiveOrder(data),
-      inconsistencies: id => chapterInconsistencies(data, id),
-      titleOf: id => this.notes.get(id)?.title ?? map.nodes.find(node => node.id === id)?.path ?? id,
-      noteOf: id => this.notes.get(id)
-    })
-      .filter(entry => this.bookResolved.get(entry.card.id) !== entry.fp)
-      .map(entry => entry.card);
+  private chapterReviewState?: BookChapterReview;
+  /** Which chapters still need a look at gate 2, and the review boxes in their notes (book-chapter-review.ts). */
+  private get chapterReview(): BookChapterReview {
+    return (this.chapterReviewState ??= new BookChapterReview({
+      app: this.app,
+      plugin: this.plugin,
+      session: this.session,
+      closed: () => this.closed,
+      timerWindow: () => this.contentEl.ownerDocument?.defaultView ?? window,
+      hasBookPipeline: () => this.hasBookPipeline(),
+      rereadCard: id => this.rereadBookCard(id),
+      render: () => this.render()
+    }));
   }
-  /** Chapters whose review box is ticked for the attention they have now (fingerprint they were ticked for); the bar does not count them. */
-  private readonly bookResolved = new Map<string, string>();
-  /** Whether the chapter's box is ticked for the attention it has now (its card then looks done on the map). */
-  private isBookCardResolved(id: string): boolean {
-    const ticked = this.bookResolved.get(id);
-    const read = ticked && this.map && this.hasBookPipeline() ? readBookPipeline(this.map) : undefined;
-    if (read?.kind !== "usable" || !this.notes.get(id)) return false;
-    const data = read.data;
-    return reviewEntries({
-      proofContext: { runId: data.runId, revisionOf: card => cardRevision(data, card) },
-      order: [id],
-      inconsistencies: card => chapterInconsistencies(data, card),
-      titleOf: () => id,
-      noteOf: card => this.notes.get(card)
-    }).some(entry => entry.fp === ticked);
-  }
-  /** Resolutions run one after another (each reads the note and may write it). */
-  private bookNoteChain: Promise<void> = Promise.resolve();
-  private bookReviewEpoch = 0;
-
-  /** The review's logical map session; ordinary paints and read-backs do not replace it. */
-  private bookReviewSession(): () => boolean {
-    const epoch = this.bookReviewEpoch;
-    const mapId = this.map?.id;
-    // No path check: renaming or moving the open map keeps its review (a switch or delete already bumps the epoch).
-    return () => !this.closed && this.bookReviewEpoch === epoch && this.map?.id === mapId;
-  }
-
-  private dropBookReviewSession(): void {
-    this.bookReviewEpoch++;
-    for (const id of [...this.bookFoldTimers.keys()]) this.cancelBookFold(id);
-    this.bookFoldDue.clear();
-    this.bookResolved.clear();
-    this.bookReview = new BookReviewMemory();
-  }
-
-  private queueBookResolve(id: string): Promise<void> {
-    const current = this.bookReviewSession();
-    this.bookNoteChain = this.bookNoteChain
-      .then(async () => {
-        if (current()) await this.resolveBookNote(id);
-      })
-      .catch(() => undefined);
-    return this.bookNoteChain;
-  }
-  /**
-   * Reads one chapter's note and its box: a ticked box for the attention it has now resolves the chapter (the box folds at once; a
-   * chapter whose only problem was the join with a neighbour confirms that join); otherwise the resolution is dropped.
-   */
-  private async resolveBookNote(id: string): Promise<void> {
-    const map = this.map;
-    const mapPath = this.path;
-    const current = this.bookReviewSession();
-    if (!current() || !map || !mapPath) return;
-    const read = readBookPipeline(map);
-    if (read.kind !== "usable" || read.data.phase !== "gate2" || !effectiveOrder(read.data).includes(id)) return;
-    const node = map.nodes.find(item => item.id === id);
-    const file = node ? this.app.vault.getAbstractFileByPath(node.path) : null;
-    if (!node || !(file instanceof TFile)) return;
-    const text = await this.app.vault.read(file).catch(() => null);
-    if (!current()) return;
-    const note = await this.plugin.repo.readNote(node.path).catch(() => null);
-    if (!current() || this.map !== map || text === null || !note) return;
-    const entry = reviewEntries({
-      proofContext: { runId: read.data.runId, revisionOf: other => cardRevision(read.data, other) },
-      order: [id],
-      inconsistencies: other => chapterInconsistencies(read.data, other),
-      titleOf: () => note.title,
-      noteOf: () => note
-    })[0];
-    const state = readReviewState(text);
-    this.notes.set(id, note);
-    // A hand-edited chapter's "rewrite" tick is a one-time command, not a resolution: it runs now, or waits in the box behind a running book.
-    if (isRewriteAsked(state))
-      void this.plugin.bookHandEdits.tick(mapPath, id).then(async () => {
-        if (!current()) return;
-        await this.rereadBookCard(id);
-        if (current() && this.map === map) this.render();
-      });
-    if (!entry || !isReviewResolved(state, entry.fp)) {
-      this.bookResolved.delete(id);
-      this.cancelBookFold(id);
-      // Unticked: the box asks its question again (it was titled "handled" or folded when it was ticked).
-      if (entry && state && state.fp === entry.fp && (state.collapsed || state.handled))
-        await this.plugin.bookCallouts.reopen(node.path);
-      // Answered for an attention the chapter no longer has (a kept text edited since, say): the box is written again and asks.
-      else if (entry && state && state.fp !== entry.fp && (state.collapsed || state.handled))
-        await this.plugin.bookCallouts.reconcile(mapPath, this.bookMayCarryCallouts);
-    } else if (state && !state.collapsed && !this.bookFoldDue.delete(id)) {
-      // Just ticked: the count drops now, the box says "handled" and folds three seconds later (mockup ⑦-3), in either view mode.
-      this.bookResolved.set(id, entry.fp);
-      // "Keep my version" is recorded once, at the tick (the box still asks its question): a later save of the note never moves the kept
-      // record to the new text.
-      // The note writes are scoped to the note, not the view: a confirmed answer is written through even if the view moves on.
-      if (state.accept && !state.handled) await this.keepBookAnswer(node.path, state, entry.problems);
-      await this.plugin.bookCallouts.markHandled(node.path);
-      if (current()) this.scheduleBookFold(id);
-    } else {
-      this.bookResolved.set(id, entry.fp);
-      // "Keep my version" ticked while no view was there to see it (the box still asks its question): recorded now, once.
-      if (state?.accept && !state.handled) await this.keepBookAnswer(node.path, state, entry.problems);
-      if (state && !state.collapsed) await this.plugin.bookCallouts.collapse(node.path);
-      if (entry.problems.every(problem => problem.kind === "seam")) {
-        await this.plugin.confirmBookSeam(mapPath, id).catch(() => undefined);
-        await this.plugin.bookCallouts.reconcile(mapPath, this.bookMayCarryCallouts);
-        if (current()) await this.rereadBookCard(id);
-      }
-    }
-    if (current() && this.map === map) this.render();
-  }
-  /**
-   * The first answer of a box: "keep my version" records the text as kept; "accept as it is" (Primary decision, principle C3: the
-   * reader's answer stands) records the program's own text the same way, so a whole-book rerun no longer rewrites it. A box that only
-   * asks about a join is a join to confirm, not a text to keep.
-   */
-  private async keepBookAnswer(path: string, state: ReviewState, problems: readonly ReviewProblem[]): Promise<void> {
-    if (state.op) await this.plugin.bookHandEdits.keep(path);
-    else if (!problems.every(problem => problem.kind === "seam")) await this.plugin.bookHandEdits.keep(path, true);
-  }
-  /** How long a ticked review box stays open under its "handled" title before it folds (mockup ⑦-3; tests shorten it). */
-  private bookFoldDelayMs = 3000;
-  /** Ticked boxes waiting to fold, by card id. */
-  private readonly bookFoldTimers = new Map<string, () => void>();
-  /** Cards whose wait is over: their next resolution folds the box (and confirms a join). */
-  private readonly bookFoldDue = new Set<string>();
-  private scheduleBookFold(id: string): void {
-    if (this.bookFoldTimers.has(id)) return;
-    const current = this.bookReviewSession();
-    const timerWindow = this.contentEl.ownerDocument?.defaultView ?? window;
-    const cancel = (): void => timerWindow.clearTimeout(handle);
-    const handle = timerWindow.setTimeout(() => {
-      if (this.bookFoldTimers.get(id) !== cancel) return;
-      this.bookFoldTimers.delete(id);
-      if (!current()) return;
-      this.bookFoldDue.add(id);
-      void this.queueBookResolve(id);
-    }, this.bookFoldDelayMs);
-    this.bookFoldTimers.set(id, cancel);
-  }
-  private cancelBookFold(id: string): void {
-    const cancel = this.bookFoldTimers.get(id);
-    this.bookFoldTimers.delete(id);
-    cancel?.();
-    this.bookFoldDue.delete(id);
-  }
-  /** A save of a chapter note of the open book: its box may have been ticked or unticked. */
+  /** A save of a chapter note of the open book: the owner's length limit and a review box in it may have changed. */
   private onBookNoteModified(path: string): void {
     this.refreshBookOwnerLength(path);
-    const read = this.map ? readBookPipeline(this.map) : null;
-    if (!read || read.kind !== "usable" || read.data.phase !== "gate2") return;
-    const id = this.map?.nodes.find(node => node.path === path)?.id;
-    if (id && effectiveOrder(read.data).includes(id)) void this.queueBookResolve(id);
-  }
-  /**
-   * Whether a note of this map may carry a program callout, from the note text this view already holds (the callouts sit in the
-   * Detail, which is in memory): a note with none is not read again on a map open. A note not loaded is unknown (read it).
-   */
-  private readonly bookMayCarryCallouts = (id: string): boolean | undefined => {
-    const note = this.notes.get(id);
-    return note ? hasProgramCallouts(note.detail) : undefined;
-  };
-  /** After a map opens: its notes are aligned with its run (stale boxes of an earlier run removed, old runs drawn), then ticked boxes are read. */
-  private async reconcileBookNotes(path: string, isCurrent: () => boolean): Promise<void> {
-    try {
-      // A finished book whose rerun was cut short (the plugin was unloaded) is closed first, so the boxes below follow the repaired state.
-      await this.plugin.bookPipelineRuns?.repairFinished(path).catch(() => undefined);
-      await this.plugin.bookPipelineRuns?.migrateCovers(path).catch(() => undefined);
-      await this.plugin.bookCallouts.reconcile(path, this.bookMayCarryCallouts);
-      if (this.closed || !isCurrent() || !this.map) return;
-      const read = readBookPipeline(this.map);
-      if (read.kind !== "usable" || read.data.phase !== "gate2") return;
-      // A rewrite queued in a box before the map was closed runs now when nothing is running.
-      void this.plugin.bookHandEdits.drain(path);
-      for (const card of this.bookReviewCards(read.data)) {
-        if (!isCurrent() || this.closed) return;
-        await this.queueBookResolve(card.id);
-      }
-    } catch {
-      // Fire and forget from the map opening: the aligner logs its own failures, and nothing here may break the map.
-    }
+    this.chapterReview.noteModified(path);
   }
   /** The map whose bar shows the "give up this book" confirmation card (in-page; never window.confirm). */
   private bookAbandonAsking: string | null = null;
@@ -23494,7 +23285,7 @@ export class VisualAgentMapView extends ItemView {
   }
   /** After a replan or rerun: this card's note is read again so the panel shows the new plan without waiting for the repaint. */
   private async rereadBookCard(id: string): Promise<void> {
-    const current = this.bookReviewSession();
+    const current = this.chapterReview.session();
     const node = this.map?.nodes.find(item => item.id === id);
     if (!node || !current()) return;
     const note = await this.plugin.repo.readNote(node.path).catch(() => null);

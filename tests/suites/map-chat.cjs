@@ -3262,7 +3262,7 @@ integrationTest('B1 map: create_map waits for Apply, then opens the new map, bui
   assert.equal(h.view.map.nodes.length, 3); const root = h.view.map.nodes.find(n => !n.parentId); assert.equal(children(h, root.id).length, 2);
   assert.equal(JSON.stringify((await h.repo.readMap(oldPath)).nodes), oldNodes, 'the old map is unchanged');
   assert.equal(chat.transcript().length, 4, 'the conversation was kept: earlier turn + this turn'); assert.equal(chat.transcript()[0].text, 'earlier');
-  assert.equal(h.view.chatMapId, h.view.map.id); assert.equal(chat.isBusy, false);
+  assert.equal(h.view.mapSwitch.mapId, h.view.map.id); assert.equal(chat.isBusy, false);
   eq(chat.transcript().at(-1).lines.slice(0, 4).map(l => l.status), ['done', 'done', 'done', 'done'], JSON.stringify(chat.transcript().at(-1).lines));
   // A later manual switch still starts a new conversation.
   h.view.map.id = 'another-map'; h.repaint(); assert.equal(chat.transcript().length, 0);
@@ -3287,7 +3287,7 @@ integrationTest('B1 map: open_map switches at once when exactly one map matches,
   assert.equal(h.view.path, coffee); assert.equal(planCard(h).length, 0, 'open_map needs no plan');
   assert.equal(chat.isBusy, false, 'the turn finished although the map changed under it'); assert.equal(chat.transcript().length, 4);
   assert.equal(chat.transcript().at(-1).text, 'Switching.'); assert.equal(chat.transcript().at(-1).lines[0].status, 'done');
-  assert.equal(h.view.chatMapId, h.view.map.id); assert.equal(h.plugin.activeTasks.size, 0);
+  assert.equal(h.view.mapSwitch.mapId, h.view.map.id); assert.equal(h.plugin.activeTasks.size, 0);
 });
 integrationTest('B1 map: open_map with several matches lists them and opens nothing until one is picked; none writes the reason', async () => {
   const h = await harness(); await h.view.hydrate(); const chat = h.open();
@@ -4316,7 +4316,7 @@ integrationTest('B1 fix 8: the plan card names the same research count as the pl
 });
 
 integrationTest('B1 fix 11: a map that was made but could not be opened says so, and the rest of the reply says the same', async () => {
-  const h = await harness(); await h.view.hydrate(); const original = h.view.chatSwitchTo.bind(h.view); h.view.chatSwitchTo = async () => '';
+  const h = await harness(); await h.view.hydrate(); const original = h.view.mapSwitch.switchTo.bind(h.view.mapSwitch); h.view.mapSwitch.switchTo = async () => '';
   const lines = await apply(h, [{ kind: 'create_map', title: 'Lost map' }, addRoot('r', 'Root')]);
   assert.match(lines[0].text, /created but could not be opened here/); assert.doesNotMatch(lines[0].text, /changed or closed/); assert.match(lines[1].text, /created but could not be opened here/);
   const none = await harness(); await none.view.hydrate(); none.view.plugin.repo.createMap = async () => { throw new Error('disk full'); };
@@ -4594,10 +4594,10 @@ integrationTest('B2-0 F5: open_map with two maps of the same name lists them wit
   const h = await harness(); await h.view.hydrate(); h.open();
   h.plugin.repo.topics = async () => [{ id: '1', title: 'Sleep', mapPath: 'Agent Workspace/Topics/a/Map.md' }, { id: '2', title: 'Sleep', mapPath: 'Agent Workspace/Topics/b/Map.md' }, { id: '3', title: 'Sleep log', mapPath: 'Agent Workspace/Topics/c/Map.md' }];
   const shown = []; h.view.chat.showChoices = choices => { shown.push(choices); };
-  const outcome = await h.view.chatOpenMap('Sleep', { path: MAP, id: h.view.map.id }, () => true);
+  const outcome = await h.view.mapSwitch.open('Sleep', { path: MAP, id: h.view.map.id }, () => true);
   eq(outcome.status, 'skipped'); eq(shown[0].options.map(o => o.label), ['Sleep (Agent Workspace/Topics/a)', 'Sleep (Agent Workspace/Topics/b)']);
   h.plugin.repo.topics = async () => [{ id: '3', title: 'Sleep log', mapPath: 'X/c/Map.md' }, { id: '4', title: 'Sleeping', mapPath: 'X/d/Map.md' }];
-  await h.view.chatOpenMap('Sleep', { path: MAP, id: h.view.map.id }, () => true); eq(shown[1].options.map(o => o.label), ['Sleep log', 'Sleeping'], 'different names: no path');
+  await h.view.mapSwitch.open('Sleep', { path: MAP, id: h.view.map.id }, () => true); eq(shown[1].options.map(o => o.label), ['Sleep log', 'Sleeping'], 'different names: no path');
 });
 
 // ---- B2-0 F4: a batch of add_child rebuilds the derived data once ------------------------------------------------------
@@ -8012,7 +8012,7 @@ integrationTest('map chat records: A12 delete map keeps records; undo delete res
   assert.equal(h.contents.get(file), text, 'the record is not touched'); assert.equal(h.files.has(MAP), false, 'only the map file went to the trash');
   await h.view.travel(false); await until(() => h.view.map);
   assert.equal(h.files.has(MAP), true); assert.equal(h.contents.get(file), text);
-  chat.reset(); h.view.chatMapId = ''; h.repaint(); await until(() => chat.hasMessages);
+  chat.reset(); h.view.mapSwitch.mapId = ''; h.repaint(); await until(() => chat.hasMessages);
   eq(chat.transcript().map(m => m.text), ['keep me', 'kept'], 'the conversation is back after the map is');
 });
 
@@ -11352,7 +11352,7 @@ integrationTest('book plan chat: a view that just switched to a plan-review map 
   eq(openingRows(chat), [], 'no opening in the old conversation');
   eq(recordFiles(h).length, before, 'no record file is made for the new map by the old conversation');
   // Once the chat belongs to the map again, the opening comes.
-  h.view.chatMapId = 'other-map'; h.view.syncChiefEditor();
+  h.view.mapSwitch.mapId = 'other-map'; h.view.syncChiefEditor();
   eq(openingRows(chat), [FALLBACK]);
 });
 

@@ -333,6 +333,7 @@ import { ChoiceModal } from "../../ui/modals/choice-modal";
 import { chatActionLabel, chatKindText, type ChatLabelMap, chatRefTitles } from "./chat-action-label";
 import { ComparisonCard } from "./chat-comparison-card";
 import { ChatImageWrites, pictureObstacles } from "./chat-image-writes";
+import { ChatMapSwitch } from "./chat-map-switch";
 import { followPointerDrag } from "./pointer-drag";
 import { type DeletedMap, MapFile, type MapFileHost } from "./session/map-file";
 import { type Action, MapSession } from "./session/map-session";
@@ -692,13 +693,7 @@ import {
   type TopicChatLineInput
 } from "../../core/topic-chat-records";
 import { MapChatTurnRecord, type TurnEndFields } from "./map-chat-turn-record";
-import {
-  MAP_CHAT_AUTO_LAYOUT_MIN_NEW,
-  chatResearchRequest,
-  mapChoiceParts,
-  matchMapTitle,
-  type MapChatImageMode
-} from "../../core/map-chat-plan";
+import { MAP_CHAT_AUTO_LAYOUT_MIN_NEW, chatResearchRequest, type MapChatImageMode } from "../../core/map-chat-plan";
 import {
   markChatBatchTopic,
   summarizeChatBatch,
@@ -1667,8 +1662,6 @@ export class VisualAgentMapView extends ItemView {
   );
   /** The AI chat window. It lives on the view, so a repaint keeps its messages, draft and chips. */
   private chat: MapChatPanel | null = null;
-  /** The map the conversation belongs to; opening another map starts a new conversation. */
-  private chatMapId = "";
   private get chatController(): AbortController | null {
     return this.mapChatConversation?.controller ?? null;
   }
@@ -1704,8 +1697,6 @@ export class VisualAgentMapView extends ItemView {
    */
   private chatImageId: string | null = null;
   private chatImageListeners = new Set<() => void>();
-  /** True while the conversation itself switches maps (create_map, open_map): the conversation goes along instead of restarting. */
-  private chatCarryOver = false;
   private get chatApplying(): boolean {
     return this.mapChatConversation?.applying ?? false;
   }
@@ -13241,6 +13232,24 @@ export class VisualAgentMapView extends ItemView {
       // The other topic types fill its submenu (or this menu, where submenus are not drawn); choosing one adds the topic.
       if (action.id === "add-other" && availability.ok) action.run(ctx, { menu: sub ?? menu });
     }
+  }
+  private mapSwitchState?: ChatMapSwitch;
+  /** The maps the chat creates, renames and opens, and which map its conversation belongs to (chat-map-switch.ts). */
+  private get mapSwitch(): ChatMapSwitch {
+    return (this.mapSwitchState ??= new ChatMapSwitch({
+      plugin: this.plugin,
+      session: this.session,
+      closed: () => this.closed,
+      chat: () => this.chat,
+      applying: () => this.chatApplying,
+      setApplying: on => (this.chatApplying = on),
+      runningWorkBesideTurn: () => this.hasRunningWorkBesideChatTurn(),
+      openMapInMutation: path => this.openMapInMutation(path),
+      renameMapTo: title => this.renameMapTo(title),
+      records: () => this.chatRecords,
+      recordTarget: () => this.chatRecordTarget(),
+      flushSteers: send => this.flushSteers(send)
+    }));
   }
   private chapterRewriteState?: BookChapterRewrite;
   /** Rewrite one chapter or the chapter pages, and pick a chapter's role: the card menu and the bar's questions (book-chapter-rewrite.ts). */
@@ -27697,13 +27706,13 @@ export class VisualAgentMapView extends ItemView {
       this.chat = new MapChatPanel(this.chatHost());
       this.chat.restoreOpen(normalizeMapChatOpen(this.plugin.settings.mapChatOpen));
     }
-    if (this.chatMapId !== this.map.id) {
+    if (this.mapSwitch.mapId !== this.map.id) {
       // The picture the chat was about belongs to the map it was on.
       this.clearChatImage();
       this.clearChatPreview();
-      if (this.chatCarryOver) {
+      if (this.mapSwitch.carrying) {
         // The conversation opened this map itself (create_map, open_map): it goes along and its running turn goes on.
-        this.chatMapId = this.map.id;
+        this.mapSwitch.mapId = this.map.id;
       } else {
         // Another map opened some other way: the conversation belongs to the one it was about.
         this.endChatRecord("aborted", { reason: "map_switch" });
@@ -27711,14 +27720,14 @@ export class VisualAgentMapView extends ItemView {
         this.chatPlanToken++;
         this.clearChatPreview();
         // The first map of the view has no conversation to leave: a switch turned on before the window was built stays on.
-        const keepAutoApply = this.chatMapId === "" && this.chatAutoApply;
+        const keepAutoApply = this.mapSwitch.mapId === "" && this.chatAutoApply;
         this.chat.reset();
         this.resetChatResearch();
         if (keepAutoApply) {
           this.chatAutoApply = true;
           this.chat.refreshAutoApply();
         }
-        this.chatMapId = this.map.id;
+        this.mapSwitch.mapId = this.map.id;
         this.startChatRecords();
       }
     }
@@ -29073,7 +29082,7 @@ export class VisualAgentMapView extends ItemView {
     const chat = this.chat;
     if (!chat) return;
     // The toolbar renders before the chat mounts for a new map: until then this conversation is still the old map's.
-    if (this.chatMapId !== this.map?.id) return;
+    if (this.mapSwitch.mapId !== this.map?.id) return;
     chat.refreshSpeaker();
     const data = reviewRun(this.map);
     if (!data || this.chatRestoring) return;
@@ -29685,7 +29694,7 @@ export class VisualAgentMapView extends ItemView {
         if (action.kind === "rename_map") {
           // The folder moves with the name, so the reply's anchor follows the map to its new path.
           const fromRoot = this.plugin.repo.topicRoot(anchor.path);
-          const outcome = await this.chatRenameMap(action.title, anchor, same);
+          const outcome = await this.mapSwitch.rename(action.title, anchor, same);
           if (outcome.status === "done") {
             wrote = true;
             touched.add(anchor.path);
@@ -29698,7 +29707,7 @@ export class VisualAgentMapView extends ItemView {
         if (action.kind === "create_map") {
           // The map switch repaints on its own.
           await this.settleChatBatch(run);
-          const outcome = await this.chatCreateMap(action.title, anchor, same);
+          const outcome = await this.mapSwitch.create(action.title, anchor, same);
           if (batched) this.holdChatBatch();
           if (outcome.status === "done") {
             wrote = true;
@@ -29925,7 +29934,7 @@ export class VisualAgentMapView extends ItemView {
                 ? await scope.run(action, targets)
                 : skipped("ui.map_chat_skip_unavailable");
           } else if (action.kind === "open_map") {
-            outcome = await this.chatOpenMap(action.title, anchor, same);
+            outcome = await this.mapSwitch.open(action.title, anchor, same);
             if (outcome.status === "done") touched.add(anchor.path);
           } else if (action.kind === "ask_topic_kind") {
             // Cards this reply made are named by their real ids; one that was never made is left out.
@@ -30105,164 +30114,6 @@ export class VisualAgentMapView extends ItemView {
     if (action.kind === "run_map_action" && action.action === "run_living_card" && ids.length !== action.nodeIds.length)
       return null;
     return { action: { ...action, nodeIds: ids } };
-  }
-  /** create_map: makes the map, opens it (the conversation goes along) and moves the anchor to it. */
-  private async chatCreateMap(
-    title: string,
-    anchor: { path: string; id: string | undefined },
-    same: () => boolean
-  ): Promise<ChatOutcome> {
-    const name = sanitizeModelTitle(title).trim();
-    if (!name) return skipped("ui.map_chat_skip_unavailable");
-    let opened = "";
-    const made = { created: false };
-    try {
-      await this.plugin.mutate(async () => {
-        if (!same()) return;
-        const mapPath = await this.plugin.repo.createMap(name);
-        made.created = true;
-        opened = await this.chatSwitchTo(mapPath, anchor);
-      });
-    } catch (error) {
-      return { status: "failed", reason: chatFailureReason(error), created: made.created };
-    }
-    if (opened) return { status: "done" };
-    // A map that was made but is not open is not "the map was changed": say what happened.
-    return made.created
-      ? { status: "skipped", reason: t("ui.map_chat_skip_map_not_opened"), created: true }
-      : skipped("ui.map_chat_skip_map_changed");
-  }
-  /** rename_map: names the open map (only while it still has its placeholder name) and moves the anchor to the renamed folder. */
-  private async chatRenameMap(
-    title: string,
-    anchor: { path: string; id: string | undefined },
-    same: () => boolean
-  ): Promise<ChatOutcome> {
-    const name = sanitizeModelTitle(title).trim();
-    if (!name) return skipped("ui.map_chat_skip_unavailable");
-    let outcome: ChatOutcome = { status: "done" };
-    try {
-      await this.plugin.mutate(async () => {
-        if (!same() || !this.map) {
-          outcome = skipped("ui.map_chat_skip_map_changed");
-          return;
-        }
-        // A name the user chose stays; only the placeholder is replaced.
-        if (!isPlaceholderMapTitle(this.map.title, PLACEHOLDER_MAP_NAMES)) {
-          outcome = skipped("ui.map_chat_skip_map_named");
-          return;
-        }
-        await this.history.ownWrites(() => this.renameMapTo(name));
-        anchor.path = this.path;
-      });
-    } catch (error) {
-      return { status: "failed", reason: chatFailureReason(error) };
-    }
-    return outcome;
-  }
-  /** open_map: the view names the map, not the model. One match opens it; several are listed to pick from; none is a skip. */
-  private async chatOpenMap(
-    title: string,
-    anchor: { path: string; id: string | undefined },
-    same: () => boolean
-  ): Promise<ChatOutcome> {
-    const topics = await this.plugin.repo.topics();
-    const match = matchMapTitle(title, topics);
-    if (match.kind === "none") return skipped("ui.map_chat_skip_map_not_found");
-    if (match.kind === "many") {
-      const parts = mapChoiceParts(match.maps);
-      this.chat?.showChoices({
-        prompt: t("ui.map_chat_choose_map"),
-        options: match.maps.map((topic, index) => {
-          const part = parts[index];
-          const label = part.seq
-            ? t("ui.map_chat_choose_label_0_1_2", part.title, part.folder ?? "", part.seq)
-            : part.folder
-              ? t("ui.map_chat_choose_label_0_1", part.title, part.folder)
-              : part.title;
-          return { label, pick: () => void this.chatPickMap(topic) };
-        }),
-        picked: false
-      });
-      return skipped("ui.map_chat_skip_map_choose");
-    }
-    if (match.map.mapPath !== this.path && this.hasRunningWorkBesideChatTurn()) {
-      if (!same()) return skipped("ui.map_chat_skip_map_changed");
-      return this.chatOpenMapInNewTab(match.map);
-    }
-    let opened = "";
-    await this.plugin.mutate(async () => {
-      if (!same()) return;
-      opened = await this.chatSwitchTo(match.map.mapPath, anchor);
-    });
-    return opened ? { status: "done" } : skipped("ui.map_chat_skip_map_changed");
-  }
-  /**
-   * open_map while other AI work runs on this map: the map opens in a new tab and the conversation stays here. Never called
-   * inside mutate (the new tab opens its map through it).
-   */
-  private async chatOpenMapInNewTab(topic: { title: string; mapPath: string }): Promise<ChatOutcome> {
-    const view = await this.plugin.openMapInNewTab(topic.mapPath);
-    return view
-      ? { status: "done", label: t("ui.map_chat_open_map_new_tab_0", topic.title) }
-      : skipped("ui.map_chat_skip_map_changed");
-  }
-  /** The user picked one of several maps the reply named. */
-  private async chatPickMap(topic: { title: string; mapPath: string }): Promise<void> {
-    const chat = this.chat;
-    if (!chat || this.closed || chat.isBusy || this.chatApplying) return;
-    this.chatApplying = true;
-    try {
-      // While other AI work runs on this map the picked map opens in a new tab and the conversation stays here.
-      const newTab = topic.mapPath !== this.path && this.hasRunningWorkBesideChatTurn();
-      let opened = "";
-      if (newTab) opened = (await this.plugin.openMapInNewTab(topic.mapPath)) ? topic.mapPath : "";
-      else
-        await this.plugin.mutate(async () => {
-          if (!this.closed) opened = await this.chatSwitchTo(topic.mapPath, { path: this.path, id: this.map?.id });
-        });
-      this.chat?.appendLines([
-        opened
-          ? {
-              status: "done",
-              text: t(newTab ? "ui.map_chat_open_map_new_tab_0" : "ui.map_chat_choose_opened_0", topic.title)
-            }
-          : { status: "skipped", text: t("ui.map_chat_skip_map_changed") }
-      ]);
-    } catch (error) {
-      this.chat?.appendLines([{ status: "failed", text: errorMessage(error) }]);
-    } finally {
-      this.chatApplying = false;
-    }
-    if (!this.closed) this.flushSteers(true);
-  }
-  /**
-   * Opens a map for the conversation (inside a mutate) and moves `anchor`, the map the turn belongs to, along with it; returns
-   * the path, or "" when the map did not end up open. The anchor moves even when the open fails late, once the view is on it.
-   */
-  private async chatSwitchTo(mapPath: string, anchor: { path: string; id: string | undefined }): Promise<string> {
-    this.chatCarryOver = true;
-    try {
-      await this.openMapInMutation(mapPath);
-      // The conversation's record goes along. Still inside the mutate: the writer only uses the Vault API and never takes the
-      // map transaction, so waiting for it cannot deadlock. A move that fails leaves the file where it was (the writer reports it).
-      if (
-        !this.closed &&
-        this.path === mapPath &&
-        this.map &&
-        this.chatRecords &&
-        this.plugin.settings.mapChatRecords === true
-      )
-        await this.chatRecords.moveTo(this.chatRecordTarget());
-    } finally {
-      this.chatCarryOver = false;
-      if (!this.closed && this.path === mapPath && this.map) {
-        anchor.path = mapPath;
-        anchor.id = this.map.id;
-        this.chatMapId = this.map.id;
-      }
-    }
-    return !this.closed && this.path === mapPath && this.map ? mapPath : "";
   }
   /**
    * One write action. Runs inside `plugin.mutate`: it must not queue another one. The map's data sources are read-only for the

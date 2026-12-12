@@ -8,7 +8,6 @@ import {
   selectionOutputLanguage
 } from "../../core/content-language";
 import { unitForLanguage } from "../../core/book-pipeline/length-plan";
-import { lengthSummary, type LengthSummary } from "../../core/book-pipeline/length-summary";
 import {
   addFreeTextNode,
   addImage,
@@ -134,6 +133,7 @@ import {
   type PresentationState
 } from "./presentation-mode";
 import { bookStructure, type BookStructure } from "../../core/book-pipeline/structure";
+import { BookStructurePanel } from "./book-structure-panel";
 import { isOpenIssuesNote, openIssuesFileName } from "../../core/book-pipeline/open-issues";
 import { alignSiblingsToScreen, bookReadingOrder, bySiblingAxis, readingOrder } from "./presentation-order";
 import { resolveMapTextLanguage, synthesisDefaultName } from "./map-text-language";
@@ -439,13 +439,11 @@ import {
   readBookPipeline,
   readPipelineStage,
   type BookLeftOut,
-  type BookPipelineData,
   v2BookSidecarPath
 } from "../../core/book-pipeline/model";
 import type { BookProgressModel, CardLights } from "../../core/book-pipeline/progress";
 import { renderBookV2Bar } from "./book-v2";
 import {
-  type BookBarActions,
   bookBarState,
   bookCardView,
   bookProgressAnswerText,
@@ -633,6 +631,7 @@ import type { ResearchSteer } from "../../ai/research-observer";
 import { TopicChatSteers } from "./topic-chat-steer";
 import { TopicChatRun, type TopicChatEntry, type TopicChatRunPorts } from "./topic-chat-run";
 import type { ResearchProgress } from "./research-progress";
+import { ResearchStageClock } from "./research-stage-clock";
 import {
   KnowledgeChecks,
   ResearchFlow,
@@ -1617,18 +1616,11 @@ export class VisualAgentMapView extends ItemView {
   /** The unsaved-answer block of the open hover card, repainted as the preview grows. */
   private hoverResearch: { path: string; block: HTMLElement; summary: HTMLElement; detail: HTMLElement } | null = null;
   private unsubscribeResearch: (() => void) | null = null;
-  /** What each card last showed of its research progress; a different signature means the card must be redrawn. */
-  private researchSigs = new Map<string, string>();
-  private researchElapsed = new Map<HTMLElement, number>();
-  private researchTick: number | null = null;
   /** Cards the picture-book author step is writing right now (path to start time); in memory only, never written to a card. */
   private bookAuthoring = new Map<string, number>();
   /** The picture-book start card while it is open (closed with the view). */
   private bookStartModal: BookStartModal | null = null;
   private researchRenderTimer: number | null = null;
-  private announcedStages = new Map<string, string>();
-  /** The unsaved-summary line of each synthesis/merge status bar (a plain element outside every live region). */
-  private taskPreviewEls = new Map<string, HTMLElement>();
   private dragging = false;
   // A repaint asked for mid-drag waits here; the drag's settle runs it once.
   private renderAfterDrag = false;
@@ -2291,7 +2283,7 @@ export class VisualAgentMapView extends ItemView {
     this.paintCardIndex = map ? cardIndex(map.nodes) : null;
     this.paintAnalysisRoles = map ? analysisRoles(map.nodes) : null;
     this.paintRoots = this.rootsOf(map);
-    this.paintBookStructure = { value: this.bookStructureNow() };
+    this.paintBookStructure = { value: this.bookStructurePanel.bookStructureNow() };
     this.paintBookModel = { value: this.bookModel() };
     this.pendingCardFits = fits;
     try {
@@ -2546,7 +2538,7 @@ export class VisualAgentMapView extends ItemView {
     this.mapCanvas.announcer?.setAttr("role", "status");
     this.mapCanvas.announcer?.setAttr("aria-live", "polite");
     this.mapCanvas.announcer?.setAttr("aria-atomic", "true");
-    this.announcedStages.clear();
+    this.researchStageClock.announcedStages.clear();
     this.unsubscribeResearch?.();
     this.unsubscribeResearch = this.plugin.researchProgress?.subscribe(path => this.onResearchProgress(path)) ?? null;
     this.usageControl?.stop();
@@ -3487,18 +3479,15 @@ export class VisualAgentMapView extends ItemView {
     this.renderAfterDrag = false;
     this.mapCanvas.announcer?.remove();
     this.mapCanvas.announcer = null;
-    this.announcedStages.clear();
+    this.researchStageClock.announcedStages.clear();
     this.unsubscribeResearch?.();
     this.unsubscribeResearch = null;
     this.usageControl?.stop();
     this.usageControl = null;
-    if (this.researchTick !== null) window.clearInterval(this.researchTick);
+    this.researchStageClock.stop();
     if (this.researchRenderTimer !== null) window.clearTimeout(this.researchRenderTimer);
-    this.researchTick = this.researchRenderTimer = null;
-    this.researchElapsed.clear();
+    this.researchRenderTimer = null;
     this.bookAuthoring.clear();
-    this.researchSigs.clear();
-    this.taskPreviewEls.clear();
     this.hoverResearch = null;
     this.plugin.releaseOutline(this);
     // The conversation is memory-only (DATA_CONTRACTS): tell the user before it is dropped, unless it was saved as a note
@@ -3863,7 +3852,7 @@ export class VisualAgentMapView extends ItemView {
     if (this.path !== path) {
       this.mergeFlow.dropFailedMergeDraft();
       this.chapterReview.drop();
-      this.dropBookOwnerLength();
+      this.bookStructurePanel.dropBookOwnerLength();
       this.cancelPendingRefresh();
       this.dropCanvasInteractionModes();
       this.hiddenAnchors.clear();
@@ -4226,7 +4215,11 @@ export class VisualAgentMapView extends ItemView {
               onStop: () => this.mergeFlow.mergeDrafts.stop(merge),
               stopLabel: t("ui.merge_stop"),
               detail: bar =>
-                this.renderTaskProgress(bar, parent, this.noteRecord.taskProgressKey("merge", merge.mapPath))
+                this.researchStageClock.renderTaskProgress(
+                  bar,
+                  parent,
+                  this.noteRecord.taskProgressKey("merge", merge.mapPath)
+                )
             }
           : {})
       });
@@ -5620,7 +5613,7 @@ export class VisualAgentMapView extends ItemView {
       this.dropMapBackground();
       this.session.close();
       this.chapterReview.drop();
-      this.dropBookOwnerLength();
+      this.bookStructurePanel.dropBookOwnerLength();
       if (this.deletedMap?.path !== file.path) this.history.clear();
       this.render();
     } else this.changed(file);
@@ -5681,120 +5674,6 @@ export class VisualAgentMapView extends ItemView {
     }
     this.showMenuUnder(menu, event);
   }
-  /** Speaks a stage (or the slow notice) once, when it changes. The streaming preview never goes through here. */
-  private announceResearchStage(path: string): void {
-    const node = this.map?.nodes.find(item => item.path === path);
-    this.announceStage(path, (node && this.notes.get(node.id)?.title) ?? path);
-  }
-  private announceStage(key: string, title: string): void {
-    const progress = this.plugin.researchProgress?.get(key);
-    if (!progress) {
-      this.announcedStages.delete(key);
-      return;
-    }
-    const signature = `${progress.stage}|${progress.slow ? 1 : 0}`;
-    if (this.announcedStages.get(key) === signature) return;
-    this.announcedStages.set(key, signature);
-    this.mapCanvas.announcer?.setText(
-      t(
-        "ui.research_announcement_0_1",
-        title,
-        progress.slow ? t("ui.research_slow_waiting") : this.researchStageText(progress)
-      )
-    );
-  }
-  private researchSig(progress: ResearchProgress | undefined): string {
-    return progress
-      ? [progress.stage, progress.query ?? "", progress.slow ? 1 : 0, progress.resend ? 1 : 0].join("|")
-      : "";
-  }
-  private researchStageText(progress: ResearchProgress, withQuery = true): string {
-    const stage = this.researchStageName(progress, withQuery);
-    const withModel = progress.model
-      ? t("ui.progress_stage_with_model_0_1", stage, this.plugin.modelLabel(progress.model))
-      : stage;
-    return progress.style ? `${withModel} · ${progress.style}` : withModel;
-  }
-  private researchStageName(progress: ResearchProgress, withQuery = true): string {
-    switch (progress.stage) {
-      case "searching":
-        return progress.query && withQuery
-          ? t("ui.research_stage_searching_0", progress.query)
-          : t("ui.research_stage_searching");
-      case "reading":
-        return t("ui.research_stage_reading");
-      case "writing":
-        return t("ui.research_stage_writing");
-      case "charts":
-        return t("ui.research_stage_charts");
-      case "proof":
-        return t("ui.research_stage_proof");
-      case "image":
-        return t("ui.research_stage_image");
-      default:
-        return t("ui.research_stage_waiting");
-    }
-  }
-  private researchElapsedText(startedAt: number): string {
-    const seconds = Math.max(0, Math.round((Date.now() - startedAt) / 1000));
-    const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-    // The stage is a separate element (the screen-reader announcement), so only the separator and the clock are here.
-    return t("ui.aim_stage_with_elapsed_0_1", "", clock);
-  }
-  private trackResearchElapsed(element: HTMLElement, startedAt: number): void {
-    this.researchElapsed.set(element, startedAt);
-    if (this.researchTick === null) this.researchTick = window.setInterval(() => this.tickResearch(), 1000);
-  }
-  /** One-second tick: rewrite only the elapsed texts, never the cards; stops when none is left on screen. */
-  private tickResearch(): void {
-    for (const [element, startedAt] of [...this.researchElapsed]) {
-      if (this.closed || !element.isConnected) this.researchElapsed.delete(element);
-      else element.setText(this.researchElapsedText(startedAt));
-    }
-    if (!this.researchElapsed.size && this.researchTick !== null) {
-      window.clearInterval(this.researchTick);
-      this.researchTick = null;
-    }
-  }
-  /** Stage text, seconds and the preview line under a synthesis or merge status bar. */
-  private renderTaskProgress(bar: HTMLElement, parent: HTMLElement, key: string): void {
-    const progress = this.plugin.researchProgress?.get(key);
-    if (!progress) {
-      this.researchSigs.delete(key);
-      this.taskPreviewEls.delete(key);
-      return;
-    }
-    this.researchSigs.set(key, this.researchSig(progress));
-    // Both are hidden from screen readers: the stage is spoken by the view's announcer, and the seconds tick every second.
-    const stageEl = bar.createSpan({ cls: "vam-research-stage", text: this.researchStageText(progress) });
-    stageEl.setAttr("aria-hidden", "true");
-    const elapsedEl = bar.createSpan({
-      cls: "vam-research-elapsed",
-      text: this.researchElapsedText(progress.startedAt)
-    });
-    elapsedEl.setAttr("aria-hidden", "true");
-    this.trackResearchElapsed(elapsedEl, progress.startedAt);
-    // A sibling of the bar, not inside it: the live region never reads the streaming text.
-    const preview = parent.createDiv({ cls: "vam-task-preview" });
-    this.taskPreviewEls.set(key, preview);
-    this.paintTaskPreview(key);
-  }
-  /** Plain text only (never Markdown) and no render: the summary being written, which nothing has saved yet. */
-  private paintTaskPreview(key: string): void {
-    const element = this.taskPreviewEls.get(key);
-    if (!element) return;
-    const text = this.plugin.researchProgress?.get(key)?.preview?.summary;
-    element.hidden = !text;
-    if (!text) {
-      if (element.hasClass("is-preview")) {
-        element.removeClass("is-preview");
-        element.empty();
-      }
-      return;
-    }
-    if (!element.hasClass("is-preview")) this.fillCardPreview(element, text);
-    else element.querySelector<HTMLElement>(".vam-card-preview-text")?.setText(text);
-  }
   private onResearchProgress(path: string): void {
     if (this.closed || !this.map || !this.mapCanvas.stageEl) return;
     if (path.startsWith(TASK_PROGRESS_PREFIX)) {
@@ -5805,13 +5684,16 @@ export class VisualAgentMapView extends ItemView {
             ? "merge"
             : null;
       if (!kind) return;
-      this.paintTaskPreview(path);
+      this.researchStageClock.paintTaskPreview(path);
       // The labels end in punctuation ("Merging:", "…") that the "{0}: {1}" announcement would double.
-      this.announceStage(
+      this.researchStageClock.announceStage(
         path,
         t(kind === "integration" ? "ui.integration_running" : "ui.merge_bar_title").replace(/\s*[:：…]+\s*$/u, "")
       );
-      if (this.researchSig(this.plugin.researchProgress.get(path)) !== (this.researchSigs.get(path) ?? ""))
+      if (
+        this.researchStageClock.researchSig(this.plugin.researchProgress.get(path)) !==
+        (this.researchStageClock.researchSigs.get(path) ?? "")
+      )
         this.scheduleResearchRender();
       return;
     }
@@ -5819,10 +5701,10 @@ export class VisualAgentMapView extends ItemView {
     this.paintHoverResearch();
     this.paintCardPreview(path);
     this.paintCardSources(path);
-    this.announceResearchStage(path);
+    this.researchStageClock.announceResearchStage(path);
     const progress = this.plugin.researchProgress.get(path);
-    const sig = this.researchSig(progress);
-    const drawn = this.researchSigs.get(path) ?? "";
+    const sig = this.researchStageClock.researchSig(progress);
+    const drawn = this.researchStageClock.researchSigs.get(path) ?? "";
     if (sig !== drawn && !this.paintCardStage(path, progress, drawn, sig)) this.scheduleResearchRender();
   }
   /**
@@ -5844,7 +5726,7 @@ export class VisualAgentMapView extends ItemView {
     const oldText = stageEl.textContent ?? "";
     const before = card.offsetHeight; // before the chip text changes: the header may wrap to another height
     // A card that lists its searches shows the query there, not in the chip.
-    const text = this.researchStageText(progress, !card.querySelector(".vam-card-sources"));
+    const text = this.researchStageClock.researchStageText(progress, !card.querySelector(".vam-card-sources"));
     stageEl.setText(text);
     stageEl.setAttr("title", text);
     const label = cardLabels.get(card);
@@ -5858,7 +5740,7 @@ export class VisualAgentMapView extends ItemView {
       this.drawEdges();
       this.settleCardHeights();
     }
-    this.researchSigs.set(path, sig);
+    this.researchStageClock.researchSigs.set(path, sig);
     return true;
   }
   private scheduleResearchRender(): void {
@@ -10098,7 +9980,7 @@ export class VisualAgentMapView extends ItemView {
       closed: () => this.closed,
       render: () => this.render(),
       hasBookPipeline: () => this.runAvailability.hasBookPipeline(),
-      structureOf: order => this.bookStructureOf(order),
+      structureOf: order => this.bookStructurePanel.bookStructureOf(order),
       blocked: () => this.bookPipelineBlocked(),
       entry: run => this.bookEntry(run),
       rereadCard: id => this.rereadBookCard(id),
@@ -12323,7 +12205,11 @@ export class VisualAgentMapView extends ItemView {
                   : t("ui.research_stopped_existing_content_was_preserved")
       });
       if (task.state === "running")
-        this.renderTaskProgress(state, this.contentEl, this.noteRecord.taskProgressKey("integration", task.mapPath));
+        this.researchStageClock.renderTaskProgress(
+          state,
+          this.contentEl,
+          this.noteRecord.taskProgressKey("integration", task.mapPath)
+        );
       if (task.state === "running")
         this.button(state, t("ui.stop_research"), () => this.plugin.topicRuns.stopSelection(this));
       if (task.state === "directions")
@@ -12917,8 +12803,8 @@ export class VisualAgentMapView extends ItemView {
     // The context the toolbar was drawn from also draws the AI card's first button below (paintPromptState), in this render.
     const toolbarContext = this.selection.state.multiSelectMode ? undefined : this.paintCardToolbar(tools, node);
     if (note) this.paintCardEdgeEntries(card, node);
-    if (research) this.researchSigs.set(node.path, this.researchSig(research));
-    else this.researchSigs.delete(node.path);
+    if (research) this.researchStageClock.researchSigs.set(node.path, this.researchStageClock.researchSig(research));
+    else this.researchStageClock.researchSigs.delete(node.path);
     // Once the owner accepted the book (phase done) the proof marks go away; same phase source as BookChapterRewrite.why.
     const bookDone =
       !!note &&
@@ -12941,7 +12827,10 @@ export class VisualAgentMapView extends ItemView {
     })();
     const bookPlace =
       note && this.runAvailability.hasBookPipeline()
-        ? (this.paintBookStructure ? this.paintBookStructure.value : this.bookStructureNow())?.placeOf(node.id)
+        ? (this.paintBookStructure
+            ? this.paintBookStructure.value
+            : this.bookStructurePanel.bookStructureNow()
+          )?.placeOf(node.id)
         : undefined;
     const bookRerunning =
       !!note &&
@@ -12958,7 +12847,7 @@ export class VisualAgentMapView extends ItemView {
     );
     if (!loading) {
       const statusText = research
-        ? this.researchStageText(research, !this.cardShowsSources(research, note))
+        ? this.researchStageClock.researchStageText(research, !this.cardShowsSources(research, note))
         : merging
           ? t("ui.merging")
           : active
@@ -12982,10 +12871,10 @@ export class VisualAgentMapView extends ItemView {
         stageEl.setAttr("title", statusText);
         const elapsedEl = chip.createSpan({
           cls: "vam-research-elapsed",
-          text: this.researchElapsedText(research.startedAt)
+          text: this.researchStageClock.researchElapsedText(research.startedAt)
         });
         elapsedEl.setAttr("aria-hidden", "true");
-        this.trackResearchElapsed(elapsedEl, research.startedAt);
+        this.researchStageClock.trackResearchElapsed(elapsedEl, research.startedAt);
         if (research.slow)
           header.createSpan({ cls: "vam-status vam-research-slow", text: t("ui.research_slow_waiting") });
       } else if (!note || (note.status !== "idea" && note.status !== "completed") || active || queued) {
@@ -13014,8 +12903,8 @@ export class VisualAgentMapView extends ItemView {
                 step: working.step,
                 ...(working.rerun ? { rerun: true } : {}),
                 track: element => {
-                  element.setText(this.researchElapsedText(working.startedAt));
-                  this.trackResearchElapsed(element, working.startedAt);
+                  element.setText(this.researchStageClock.researchElapsedText(working.startedAt));
+                  this.researchStageClock.trackResearchElapsed(element, working.startedAt);
                 }
               }
             : undefined,
@@ -13023,8 +12912,8 @@ export class VisualAgentMapView extends ItemView {
             ? {
                 card,
                 track: (element, startedAt) => {
-                  element.setText(this.researchElapsedText(startedAt));
-                  this.trackResearchElapsed(element, startedAt);
+                  element.setText(this.researchStageClock.researchElapsedText(startedAt));
+                  this.researchStageClock.trackResearchElapsed(element, startedAt);
                 }
               }
             : undefined
@@ -17979,14 +17868,14 @@ export class VisualAgentMapView extends ItemView {
     if (read.kind !== "usable") return;
     const path = this.path;
     const map = this.map;
-    const length = this.bookLengthSummaryFor(read.data);
+    const length = this.bookStructurePanel.bookLengthSummaryFor(read.data);
     const state = bookBarState(
       read.data,
       this.plugin.getBookPipelineProgress(path),
       id => readPipelineStage(this.notes.get(id)?.pipelineStage),
       // A run paused for a map change, a gate or a finished book counts the map as it is now, the way the runner reads it.
       bookReadingOrder(map),
-      this.bookStructureOf(effectiveOrder(read.data)),
+      this.bookStructurePanel.bookStructureOf(effectiveOrder(read.data)),
       id => this.notes.get(id)?.title,
       id => this.notes.get(id)?.pipelineIssue,
       id => this.chapterReview.isResolved(id),
@@ -18040,18 +17929,22 @@ export class VisualAgentMapView extends ItemView {
       startTrial: () => void this.bookEntry(() => this.plugin.startBookTrial(path)),
       backToPlan: () => void this.bookEntry(() => this.plugin.backBookToPlan(path)),
       trackClock: (element, startedAt) => {
-        element.setText(this.researchElapsedText(startedAt));
-        this.trackResearchElapsed(element, startedAt);
+        element.setText(this.researchStageClock.researchElapsedText(startedAt));
+        this.researchStageClock.trackResearchElapsed(element, startedAt);
       },
       openRoot: () => void this.openBookRoot(),
       share: () => void this.plugin.openShare(this),
       saveHtml: () => void this.plugin.openShare(this, true),
       openIssues: () => void this.openBookOpenIssues(),
-      undoStructure: ids => void this.undoBookStructure(path, ids),
-      ...(state.length ? { length: this.bookLengthControl() } : {}),
-      ...(state.structureEdit ? { structureFold: this.bookStructureFold(map.id, state.structureEdit.key) } : {}),
+      undoStructure: ids => void this.bookStructurePanel.undoBookStructure(path, ids),
+      ...(state.length ? { length: this.bookStructurePanel.bookLengthControl() } : {}),
+      ...(state.structureEdit
+        ? { structureFold: this.bookStructurePanel.bookStructureFold(map.id, state.structureEdit.key) }
+        : {}),
       openArchived: archived => void this.openBookArchived(archived),
-      ...(this.bookStructureUndo ? { structureUndo: this.bookStructureUndo } : {}),
+      ...(this.bookStructurePanel.bookStructureUndo
+        ? { structureUndo: this.bookStructurePanel.bookStructureUndo }
+        : {}),
       ...(rerunAsk ? { rerunAsk } : {}),
       ...this.chapterRewrite.pagesBar(path)
     });
@@ -18080,20 +17973,6 @@ export class VisualAgentMapView extends ItemView {
     }
   }
   /** What the bar and the card reruns remember in memory (the repaint rebuilds the DOM). */
-  /** The book's structure over the cards the run works on (the root is the preface); undefined without a single root. */
-  /** The structure of the current run's cards, or undefined (no book run, an unreadable one, or no single root). */
-  private bookStructureNow(): BookStructure | undefined {
-    if (!this.map || !this.runAvailability.hasBookPipeline()) return undefined;
-    const read = readBookPipeline(this.map);
-    return read.kind === "usable" ? this.bookStructureOf(effectiveOrder(read.data)) : undefined;
-  }
-  private bookStructureOf(order: readonly string[]): BookStructure | undefined {
-    const map = this.map;
-    const root = map?.nodes.find(node => !node.parentId);
-    if (!map || !root) return undefined;
-    const parents = new Map(map.nodes.map(node => [node.id, node.parentId]));
-    return bookStructure(order, id => parents.get(id), root.id);
-  }
   /** Where the keyboard goes after the next paint of the bar (the repaint rebuilds the buttons). */
   private bookBarFocus:
     | "rerun-go"
@@ -18107,8 +17986,6 @@ export class VisualAgentMapView extends ItemView {
     | "again-opener"
     | "length-toggle"
     | null = null;
-  /** After an undo: which of the remaining undo buttons takes the keyboard (the one at the place of the pressed row); -1 means "start writing". */
-  private bookStructureFocusAt = -1;
   /** The run whose map-changed choice already took the keyboard. */
   private bookMapFocusedRun: string | null = null;
   private applyBookBarFocus(): boolean {
@@ -18117,8 +17994,8 @@ export class VisualAgentMapView extends ItemView {
     if (!focus || this.closed) return false;
     if (focus === "structure-undo") {
       const undos = Array.from(this.contentEl.querySelectorAll<HTMLElement>(".vam-book-structure-undo"));
-      const next = undos[Math.min(this.bookStructureFocusAt, undos.length - 1)];
-      (this.bookStructureFocusAt >= 0 && next
+      const next = undos[Math.min(this.bookStructurePanel.bookStructureFocusAt, undos.length - 1)];
+      (this.bookStructurePanel.bookStructureFocusAt >= 0 && next
         ? next
         : this.contentEl.querySelector<HTMLElement>(".vam-book-confirm")
       )?.focus();
@@ -18139,6 +18016,19 @@ export class VisualAgentMapView extends ItemView {
     target?.focus();
     return !!target;
   }
+  private bookStructurePanelState?: BookStructurePanel;
+  /** The book's structure and length blocks on the book bar (book-structure-panel.ts). */
+  private get bookStructurePanel(): BookStructurePanel {
+    return (this.bookStructurePanelState ??= new BookStructurePanel({
+      session: () => this.session,
+      plugin: () => this.plugin,
+      runAvailability: () => this.runAvailability,
+      closed: () => this.closed,
+      render: () => this.render(),
+      contentEl: () => this.contentEl,
+      focusBar: key => (this.bookBarFocus = key)
+    }));
+  }
   private chapterReviewState?: BookChapterReview;
   /** Which chapters still need a look at gate 2, and the review boxes in their notes (book-chapter-review.ts). */
   private get chapterReview(): BookChapterReview {
@@ -18155,7 +18045,7 @@ export class VisualAgentMapView extends ItemView {
   }
   /** A save of a chapter note of the open book: the owner's length limit and a review box in it may have changed. */
   private onBookNoteModified(path: string): void {
-    this.refreshBookOwnerLength(path);
+    this.bookStructurePanel.refreshBookOwnerLength(path);
     this.chapterReview.noteModified(path);
   }
   /** The map whose bar shows the "give up this book" confirmation card (in-page; never window.confirm). */
@@ -18233,117 +18123,6 @@ export class VisualAgentMapView extends ItemView {
     } catch (error) {
       new Notice(error instanceof Error ? error.message : String(error));
     }
-  }
-  /** The structure list's fold (memory only: every open of the view starts folded). */
-  private bookStructureFold(mapId: string, key: string): { expanded: boolean; toggle: () => void } {
-    const id = `${mapId}\n${key}`;
-    return {
-      expanded: this.bookStructureExpanded === id,
-      toggle: () => {
-        this.bookStructureExpanded = this.bookStructureExpanded === id ? null : id;
-        this.bookBarFocus = "structure-toggle";
-        if (!this.closed) this.render();
-      }
-    };
-  }
-  /**
-   * The plan gate's length numbers: `lengthSummary` of the saved run with the map's parents and the owner's own chapter length (read from
-   * the root note once per run and round; until it is read the block is not drawn, so a number is never shown that the run would not use).
-   */
-  private bookLengthSummaryFor(data: BookPipelineData): LengthSummary | undefined {
-    const map = this.map;
-    const root = map?.nodes.find(node => !node.parentId);
-    if (!map || !root || !data.lengthPlan || data.phase !== "gate1" || !data.planReview) return undefined;
-    const key = `${this.path}|${root.path}|${data.runId}|${data.lengthPlan.round}`;
-    if (this.bookOwnerLength?.key !== key) {
-      if (this.bookOwnerLengthLoading !== key) this.loadBookOwnerLength(key, root.path);
-      return undefined;
-    }
-    const parents = new Map(map.nodes.map(node => [node.id, node.parentId]));
-    return lengthSummary(data, id => parents.get(id), this.bookOwnerLength.value);
-  }
-  /**
-   * Reads the owner's chapter length from the root note and draws again when it arrives. A failed read still lets the block be drawn
-   * (without the owner's limit). A newer read (`bookOwnerLengthGen`) or a dropped cache makes an older answer void.
-   */
-  private loadBookOwnerLength(key: string, rootPath: string): void {
-    const gen = ++this.bookOwnerLengthGen;
-    this.bookOwnerLengthLoading = key;
-    const settle = (value: string | undefined): void => {
-      if (gen === this.bookOwnerLengthGen) this.bookOwnerLength = { key, value };
-    };
-    void this.plugin
-      .readBookCardForChat(rootPath)
-      .then(card => settle(effectiveSettings(card.settings, parseBookPlanDecisions(card.raw)).length))
-      .catch(() => settle(undefined))
-      .finally(() => {
-        if (gen !== this.bookOwnerLengthGen) return;
-        this.bookOwnerLengthLoading = null;
-        if (!this.closed) this.render();
-      });
-  }
-  /** The map or the run it was read for is gone: the next draw reads again. */
-  private dropBookOwnerLength(): void {
-    this.bookOwnerLengthGen++;
-    this.bookOwnerLength = null;
-    this.bookOwnerLengthLoading = null;
-  }
-  /** The root note was saved: the owner's chapter length may have changed. The old number stays on screen until the new one is read. */
-  private refreshBookOwnerLength(path: string): void {
-    const key = this.bookOwnerLengthLoading ?? this.bookOwnerLength?.key;
-    const root = this.map?.nodes.find(node => !node.parentId);
-    if (key !== undefined && root?.path === path) this.loadBookOwnerLength(key, path);
-  }
-  private bookOwnerLength: { key: string; value: string | undefined } | null = null;
-  private bookOwnerLengthLoading: string | null = null;
-  private bookOwnerLengthGen = 0;
-  /** The length block's fold (memory only: every open starts folded). */
-  private bookLengthExpanded = false;
-  private bookLengthControl(): NonNullable<BookBarActions["length"]> {
-    return {
-      expanded: this.bookLengthExpanded,
-      toggle: () => {
-        this.bookLengthExpanded = !this.bookLengthExpanded;
-        this.bookBarFocus = "length-toggle";
-        if (!this.closed) this.render();
-      }
-    };
-  }
-  /** The structure list opened with "show" (memory only: every open of the view starts folded). */
-  private bookStructureExpanded: string | null = null;
-  /** The structure list's undo: the buttons wait while it runs; a failure leaves one line (the runner has put the map back as it was). */
-  private bookStructureUndo: "busy" | "failed" | undefined;
-  private async undoBookStructure(path: string, ids: string[] | "all"): Promise<void> {
-    if (this.bookStructureUndo === "busy") return;
-    const buttons = Array.from(
-      this.contentEl.querySelectorAll<HTMLElement>(".vam-book-structure-row, .vam-book-length-row")
-    );
-    // The keyboard goes to the undo button now at the pressed row's place (the next one), or to "start writing" when none is left.
-    this.bookStructureFocusAt =
-      ids === "all"
-        ? -1
-        : buttons.filter(r => !r.classList.contains("is-undone")).findIndex(r => ids.includes(r.dataset.op ?? ""));
-    this.bookStructureUndo = "busy";
-    this.render();
-    let failed = false;
-    try {
-      await this.plugin.undoBookStructure(path, ids);
-    } catch (error) {
-      failed = true;
-      new Notice(this.structureUndoRefusalText(error));
-    }
-    this.bookStructureUndo = failed ? "failed" : undefined;
-    if (!this.closed) {
-      this.bookBarFocus = "structure-undo";
-      this.render();
-    }
-  }
-  /** An undo that was refused or failed: a plain sentence (nothing was changed). */
-  private structureUndoRefusalText(error: unknown): string {
-    const code = (error as { code?: unknown } | null)?.code;
-    if (code === "missing") return t("ui.book_struct_refused_missing");
-    if (code === "stale") return t("ui.book_struct_refused_stale");
-    return bookRefusalText(error);
   }
   /** After a replan or rerun: this card's note is read again so the panel shows the new plan without waiting for the repaint. */
   private async rereadBookCard(id: string): Promise<void> {
@@ -20695,7 +20474,7 @@ export class VisualAgentMapView extends ItemView {
   private aiStatusTip(node: MapNode, note: Note, status: AiCardStatus): string {
     if (status === "running") {
       const progress = this.plugin.researchProgress?.get(node.path);
-      return progress ? this.researchStageText(progress) : t("ui.ai_running");
+      return progress ? this.researchStageClock.researchStageText(progress) : t("ui.ai_running");
     }
     const lines = [t(`ui.ai_card_status_${status}`)];
     if (note.livingNode?.lastSuccessfulCheck)
@@ -24606,6 +24385,17 @@ export class VisualAgentMapView extends ItemView {
       cardContext: () => this.cardContext,
       runAvailability: () => this.runAvailability,
       closed: () => this.closed
+    }));
+  }
+  private researchStageClockState?: ResearchStageClock;
+  /** A running research's stage text, announcement, elapsed seconds and task preview (research-stage-clock.ts). */
+  private get researchStageClock(): ResearchStageClock {
+    return (this.researchStageClockState ??= new ResearchStageClock({
+      session: () => this.session,
+      plugin: () => this.plugin,
+      mapCanvas: () => this.mapCanvas,
+      closed: () => this.closed,
+      fillCardPreview: (summary, text) => this.fillCardPreview(summary, text)
     }));
   }
   private mapCanvasState?: MapCanvas;

@@ -226,7 +226,7 @@ test('42: Mod+Z, Mod+Shift+Z, F2, Mod+Enter, Shift+Enter and Mod+F on the view s
   assert.equal(fire('z', ['Mod']), false); assert.equal(fire('z', ['Mod', 'Shift']), false); assert.equal(fire('Z', ['Mod', 'Shift']), false); await h.settle();
   assert.equal(travelled, 1, 'no undo or redo while presenting, yet the key is swallowed');
   for (const [key, mods] of [['F2', []], ['Enter', ['Mod']], ['Enter', ['Shift']], ['f', ['Mod']]]) assert.equal(fire(key, mods), false, `${key} swallowed`);
-  assert.equal(renamed, 0); assert.equal(h.view.mapSearch, null, 'Mod+F opens no search box');
+  assert.equal(renamed, 0); assert.equal(h.view.mapFind.mapSearch, null, 'Mod+F opens no search box');
   h.view.exitPresentation();
   h.doc.activeElement = h.card('alpha');
   assert.equal(fire('F2', []), false); assert.equal(renamed, 1, 'after leaving F2 edits the title again');

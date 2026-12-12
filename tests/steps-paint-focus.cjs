@@ -102,7 +102,9 @@ async function harness() {
   // Spies call the real method and log it; a restorer it returns logs under its own name when it runs.
   const spy = (name, label) => { view[name] = function (...args) { log.push(name); const r = proto[name].apply(view, args); return typeof r === 'function' ? () => { log.push(label); return r(); } : r; }; };
   for (const [name, label] of [['holdMapFocus', 'keepMapFocus'], ['keepArgumentBarFocus', 'restoreArgument'], ['detachMapChat', 'restoreChat'], ['holdMapSearch', 'restoreSearch']]) spy(name, label);
-  for (const name of ['detachTopicChat', 'remountTopicChat', 'focusInlineName', 'focusInlineSummary', 'applyPresentationMarks', 'applySearchMarks']) spy(name, name);
+  for (const name of ['detachTopicChat', 'remountTopicChat', 'focusInlineName', 'focusInlineSummary', 'applyPresentationMarks']) spy(name, name);
+  const search = view.mapFind, marks = search.applySearchMarks.bind(search);
+  search.applySearchMarks = () => { log.push('applySearchMarks'); return marks(); };
   view.anchorDragCancel = arg => { log.push('anchorDragCancel(' + arg + ')'); };
   const emptyOnce = contentEl.empty.bind(contentEl); contentEl.empty = () => { log.push('contentEl.empty'); emptyOnce(); };
   const focused = [];
@@ -212,8 +214,8 @@ function starts(h) {
     'title button': { pick: () => h.contentEl.querySelector('.vam-map-title-button') },
     'card': { pick: () => leafCard(h) },
     'search input': {
-      setup: () => { h.view.mapSearch = { query: 'le', currentId: null, announceTimer: null }; },
-      pick: () => { const i = h.view.mapSearchBar.input; i.setSelectionRange(2, 4); return i; }
+      setup: () => { h.view.mapFind.mapSearch = { query: 'le', currentId: null, announceTimer: null }; },
+      pick: () => { const i = h.view.mapFind.mapSearchBar.input; i.setSelectionRange(2, 4); return i; }
     }
   };
 }
@@ -263,12 +265,12 @@ test('P1 C9: refreshFromPlugin with the map window active returns focus to the s
 
 test('P1 C10: an open search box keeps focus and its 2-4 selection; the marks are applied after the presentation marks', async () => {
   const h = await harness();
-  h.view.mapSearch = { query: 'le', currentId: null, announceTimer: null };
+  h.view.mapFind.mapSearch = { query: 'le', currentId: null, announceTimer: null };
   h.view.render();
-  const input = h.view.mapSearchBar.input; input.focus(); input.setSelectionRange(2, 4);
+  const input = h.view.mapFind.mapSearchBar.input; input.focus(); input.setSelectionRange(2, 4);
   h.log.length = 0;
   h.view.render();
-  const now = h.view.mapSearchBar.input;
+  const now = h.view.mapFind.mapSearchBar.input;
   assert.ok(now !== input);
   assert.ok(h.active() === now);
   assert.deepEqual(now.selection, [2, 4]);

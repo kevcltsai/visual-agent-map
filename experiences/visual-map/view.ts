@@ -98,8 +98,6 @@ import { imageFilesFrom, imageSize, readImageFile, sniffImage, type ImageFileRef
 import { browserPngEnv, svgToPngBlob, toDataUri, wrapText, type MapScene } from "./map-export";
 import { collectExportScene, exportMap, type MapExportPorts } from "./map-export-run";
 import { describeFocus, focusIsLost, resolveFocus, type MapFocusAnchor } from "./map-focus";
-import { CrossMapSearch } from "./cross-map-search";
-import { renderCrossMapResults } from "./cross-map-results";
 import type { CorpusCard } from "./cross-map-corpus";
 import { readAiLocked } from "../../note-values";
 import {
@@ -114,7 +112,7 @@ import {
 import { runCardRank } from "../../core/card-rank-service";
 import { runPromptImprove, type PromptImproveResult } from "../../core/prompt-improve-service";
 import { estimateCondenseCalls } from "../../core/source-gateway";
-import { buildMapSearchBar, searchMap, stepSearch, type MapSearchBar, type MapSearchResult } from "./map-search-bar";
+import { MapSearchControl } from "./map-search-control";
 import { collapsedAncestors } from "./map-search";
 import {
   classifyPresentationKey,
@@ -704,6 +702,7 @@ import { inClipboardScope, readClipboardData, writeClipboardData } from "./clipb
 import { canPasteCut, planPaste, resolveCrossSource } from "./clipboard-paste";
 import { PASTE_TEXT_MAX_CHARS, parseIndentedText, type IndentedTextRejection } from "./clipboard-text";
 import { sessionFor, type ClipRecord } from "./clipboard-session";
+import { isEditableTarget } from "./editable-target";
 import { cutSourceProblem, ledgerFor, sameApartFromStamps } from "./cross-map-history";
 import { computeTidy, mapSignature, overlayPositions } from "./layout-preview";
 import {
@@ -905,8 +904,6 @@ const PROOF_TAGS = {
   answer: "ui.tree_proof_answer_changed",
   outdated: "ui.tree_proof_tag_outdated"
 } as const;
-/** Message of any thrown value, without relying on instanceof Error (errors may cross realms). */
-const EDITABLE_SELECTOR = ["input", "textarea", "select", "[contenteditable]:not([contenteditable=false])"].join(",");
 /** Elements that own their own click: a canvas-level pointer capture must never start from inside one. */
 const INTERACTIVE_SELECTOR = [
   "button",
@@ -933,10 +930,6 @@ function livingRunSummary(outcome: PromptOutcome): string {
   if (!parts.length) return "";
   const list = parts.join(t("ui.ai_run_summary_separator"));
   return t(outcome.stopped ? "ui.ai_run_summary_stopped_0" : "ui.ai_run_summary_finished_0", list);
-}
-/** True when a key event came from a text control, where the field owns the key (undo, Backspace, typing). */
-function isEditableTarget(target: unknown): boolean {
-  return !!(target as Element | null)?.closest?.(EDITABLE_SELECTOR);
 }
 
 /**
@@ -2589,17 +2582,55 @@ export class VisualAgentMapView extends ItemView {
   /** Card measurements waiting for the paint to finish building every card; null outside a paint. */
   private pendingCardFits: Array<() => void> | null = null;
   private cardChecks = new Map<string, HTMLInputElement>();
-  /** Map search (Mod+F): the query, the current match and where Esc returns focus. Null while the search box is closed. */
-  private mapSearch: {
-    query: string;
-    currentId: string | null;
-    returnNodeId: string | null;
-    returnEl: HTMLElement | null;
-    cancelAnnouncement: (() => void) | null;
-    /** The scope switch and the cross-map snapshot (P4.2); "This map" until the user presses "All maps". */
-    cross?: CrossMapSearch;
-  } | null = null;
-  private mapSearchBar: MapSearchBar | null = null;
+  private mapFindState?: MapSearchControl;
+  private get mapFind(): MapSearchControl {
+    return (this.mapFindState ??= new MapSearchControl({
+      contentEl: () => this.contentEl,
+      plugin: () => this.plugin,
+      map: () => this.map,
+      closed: () => this.closed,
+      blocked: () => !!this.presentation || this.notesLoading(),
+      cardEls: () => this.cardEls,
+      notes: () => this.notes,
+      announcer: () => this.announcer,
+      enqueue: work => this.enqueue(work),
+      focusNode: node => this.focusNode(node, false),
+      revealLayout: (map, open) => this.revealLayout(map, open),
+      render: () => this.render(),
+      mapWindowIsActive: () => this.mapWindowIsActive(),
+      cross: {
+        locate: card => void this.locateCrossMapCard(card),
+        cite: card => this.citeCrossMapCard(card),
+        toChat: card => this.addCrossMapCardToChat(card)
+      }
+    }));
+  }
+  private openMapSearch(): void {
+    this.mapFind.openMapSearch();
+  }
+  private holdMapSearch(): () => void {
+    return this.mapFind.holdMapSearch();
+  }
+  private closeMapSearch(restoreFocus: boolean): void {
+    this.mapFind.closeMapSearch(restoreFocus);
+  }
+  /** Where the cards stand with `open` unfolded for the search, on a copy of the map. */
+  private revealLayout(map: MapDocument, open: Set<string>): Map<string, { x: number; y: number }> {
+    const before = new Set(visibleNodes(map.nodes).map(node => node.id));
+    return computeTidy(map, copy => {
+      for (const node of copy.nodes) if (open.has(node.id)) node.collapsed = false;
+      // The same placement as unfolding by hand: stored places stay, only what the revealed cards cover is pushed.
+      if (!this.placesLocally(copy)) return this.arrangeAll(copy);
+      const revealed = new Set(
+        visibleNodes(copy.nodes)
+          .map(node => node.id)
+          .filter(id => !before.has(id))
+      );
+      if (!revealed.size) return;
+      this.pushFrom(copy, revealed);
+      if (cardsOverlapAny(copy.nodes, revealed, this.cardHeightOf, this.cardWidthOf)) this.arrangeAll(copy);
+    }).positions;
+  }
   /** Presentation mode: null while not presenting. Lives in memory only; Map.md is never written by it. */
   private presentation: PresentationState | null = null;
   /** Focus mode: the header and the canvas controls are hidden, one exit button stays; Esc or that button ends it. */
@@ -3066,7 +3097,7 @@ export class VisualAgentMapView extends ItemView {
       return;
     }
     // A branch an outline reveal opened for the view (no search box) folds back first; with a search box Esc is the box's.
-    if (event.key === "Escape" && !this.mapSearch && this.searchOpen) {
+    if (event.key === "Escape" && !this.mapFind.mapSearch && this.mapFind.searchOpen) {
       event.preventDefault();
       event.stopPropagation();
       this.closeMapSearch(false);
@@ -3175,7 +3206,7 @@ export class VisualAgentMapView extends ItemView {
     scope.register(["Mod"], "Enter", cardKey(false));
     scope.register(["Shift"], "Enter", cardKey(true));
     // Mod+F opens the map search only while the keyboard is on the map itself; in an editor, the chat or any field it stays Obsidian's.
-    scope.register(["Mod"], "f", (event: KeyboardEvent): boolean => this.searchKey(event));
+    scope.register(["Mod"], "f", (event: KeyboardEvent): boolean => this.mapFind.searchKey(event));
     // Mod+W closes the map tab, and a view's onClose cannot refuse: while the editor holds an unsaved draft the key asks
     // Save / Discard / Keep editing first (living-node.md section 3) and the tab stays. A handler bound to a concrete key
     // ends the search whatever it returns (Scope.handleKey), so the key would never reach Obsidian's "Close tab". This
@@ -3190,227 +3221,6 @@ export class VisualAgentMapView extends ItemView {
       return false;
     });
     this.scope = scope;
-  }
-  /** Mod+F: true leaves the key to Obsidian, false means the map search took it. */
-  private searchKey(event: KeyboardEvent): boolean {
-    if (this.closed || event.isComposing || event.defaultPrevented || !this.map) return true;
-    // No search box while presenting; the key is swallowed so Obsidian's own search does not open over the show either.
-    if (this.presentation || this.notesLoading()) return false;
-    const active = (this.contentEl.ownerDocument?.activeElement ?? null) as HTMLElement | null;
-    if (!active) return true;
-    // The search field itself: Mod+F selects its text instead of opening Obsidian's search.
-    if (this.mapSearchBar && active === this.mapSearchBar.input) {
-      this.focusMapSearch();
-      return false;
-    }
-    if (!this.contentEl.contains(active)) return true;
-    if (isEditableTarget(active) || active.closest?.(".vam-map-chat")) return true;
-    this.openMapSearch(active);
-    return false;
-  }
-  private focusMapSearch(): void {
-    const input = this.mapSearchBar?.input;
-    if (!input) return;
-    input.focus({ preventScroll: true });
-    input.select();
-  }
-  private openMapSearch(origin: HTMLElement | null = null): void {
-    if (this.closed || !this.map) return;
-    if (this.mapSearch) {
-      this.focusMapSearch();
-      return;
-    }
-    const from = origin ?? ((this.contentEl.ownerDocument?.activeElement ?? null) as HTMLElement | null);
-    const card = from ? [...this.cardEls.entries()].find(([, el]) => el === from || el.contains(from)) : undefined;
-    this.mapSearch = {
-      query: "",
-      currentId: null,
-      returnNodeId: card ? card[0] : null,
-      returnEl: card ? null : from,
-      cancelAnnouncement: null
-    };
-    this.mountMapSearch();
-    this.applySearchMarks();
-    this.focusMapSearch();
-  }
-  /** The scope switch of an open search, made when first needed (it reads nothing until "All maps" is pressed). */
-  private crossOf(search: { cross?: CrossMapSearch }): CrossMapSearch {
-    const made: CrossMapSearch = (search.cross ??= new CrossMapSearch(
-      () => this.plugin.repo.knowledgeRefIO(),
-      () => {
-        if (!this.closed && this.mapSearch?.cross === made) this.applySearchMarks();
-      }
-    ));
-    return made;
-  }
-  private mountMapSearch(): void {
-    const search = this.mapSearch;
-    const overlay = this.contentEl.querySelector?.<HTMLElement>(".vam-canvas-overlay");
-    if (!search || !overlay || this.closed || !this.map) return;
-    const live = (): boolean => !this.closed && this.mapSearch === search && this.mapSearchBar === bar;
-    const bar = buildMapSearchBar(overlay, {
-      query: search.query,
-      label: t("ui.map_search_label"),
-      scope: {
-        value: this.crossOf(search).scope,
-        groupLabel: t("ui.map_search_scope_label"),
-        mapLabel: t("ui.map_search_scope_map"),
-        allLabel: t("ui.map_search_scope_all")
-      },
-      onScope: scope => {
-        if (!live()) return;
-        search.currentId = null;
-        this.crossOf(search).setScope(scope);
-        this.mapSearchBar?.setScope(scope);
-        this.applySearchMarks();
-      },
-      closeLabel: t("ui.map_search_close"),
-      countText: this.mapSearchCountText(),
-      onInput: value => {
-        if (!live()) return;
-        search.query = value;
-        search.currentId = null;
-        this.applySearchMarks();
-        this.announceSearchLater(search);
-      },
-      onStep: delta => {
-        if (!live()) return;
-        const query = search.query;
-        this.enqueue(async () => {
-          if (!this.closed && this.mapSearch === search && search.query === query) await this.stepMapSearch(delta);
-        });
-      },
-      onClose: () => {
-        if (live()) this.closeMapSearch(true);
-      }
-    });
-    this.mapSearchBar = bar;
-  }
-  /** Call before a repaint: the returned function (call it after) rebuilds the box and gives the field its focus, query and caret back. */
-  private holdMapSearch(): () => void {
-    const bar = this.mapSearchBar;
-    this.mapSearchBar = null;
-    const search = this.mapSearch;
-    if (!search) return () => (this.searchOpen || this.searchBadges.length ? this.applySearchMarks() : undefined);
-    if (!this.map || this.closed) {
-      this.closeMapSearch(false);
-      return () => {};
-    }
-    const focused = !!bar && this.contentEl?.ownerDocument?.activeElement === bar.input;
-    const start = focused ? bar.input.selectionStart : null,
-      end = focused ? bar.input.selectionEnd : null;
-    return () => {
-      if (this.closed || this.mapSearch !== search || !this.map || this.mapSearchBar) return;
-      this.mountMapSearch();
-      this.applySearchMarks();
-      // mountMapSearch() sets the bar; the guard above narrowed the field to null, so read it fresh.
-      const input = (this.mapSearchBar as MapSearchBar | null)?.input;
-      if (!focused || !input || !this.mapWindowIsActive()) return;
-      input.focus({ preventScroll: true });
-      if (start !== null && end !== null) input.setSelectionRange(start, end);
-    };
-  }
-  /** The last result: one keystroke asks for it several times (marks, count, announcement, step) but computes it once. */
-  private mapSearchMemo: { query: string; signature: string; notes: Note[]; result: MapSearchResult } | null = null;
-  /** Summary and Detail joined once per loaded note, so the same string is folded only once. */
-  private searchBodies = new WeakMap<Note, { summary: string; detail: string; body: string }>();
-  private searchBodyOf(note: Note | undefined): string {
-    if (!note) return "";
-    const kept = this.searchBodies.get(note);
-    if (kept && kept.summary === note.summary && kept.detail === note.detail) return kept.body;
-    const body = `${note.summary}\n${note.detail}`;
-    this.searchBodies.set(note, { summary: note.summary, detail: note.detail, body });
-    return body;
-  }
-  private mapSearchResult(): MapSearchResult | null {
-    if (!this.map || !this.mapSearch) return null;
-    const direction = layoutOf(this.map).direction;
-    const query = this.mapSearch.query;
-    const signature = `${direction}|${mapSignature(this.map)}`;
-    const notes = this.map.nodes.map(node => this.notes.get(node.id) as Note);
-    const memo = this.mapSearchMemo;
-    if (
-      memo &&
-      memo.query === query &&
-      memo.signature === signature &&
-      memo.notes.length === notes.length &&
-      memo.notes.every((note, i) => note === notes[i])
-    )
-      return memo.result;
-    const result = searchMap(
-      this.map.nodes,
-      supersededAimNodeIds(this.map),
-      id => {
-        const note = this.notes.get(id);
-        return { title: note?.title ?? "", body: this.searchBodyOf(note) };
-      },
-      query,
-      ["down", "up"].includes(direction) ? "x" : "y",
-      direction === "balanced"
-    );
-    this.mapSearchMemo = { query, signature, notes, result };
-    return result;
-  }
-  private mapSearchCountText(): string {
-    const search = this.mapSearch;
-    if (!search || search.query === "") return "";
-    if (this.crossOf(search).scope === "all") {
-      if (this.crossOf(search).state !== "ready") return "";
-      const total = this.crossOf(search).hits(search.query).total;
-      return total ? t("ui.map_search_count_0", total) : t("ui.map_search_none");
-    }
-    const matches = this.mapSearchResult()?.matches ?? [];
-    if (!matches.length) return t("ui.map_search_none");
-    const at = search.currentId === null ? -1 : matches.indexOf(search.currentId);
-    return at >= 0 ? `${at + 1}/${matches.length}` : t("ui.map_search_count_0", matches.length);
-  }
-  /** Marks the matching cards (the current one stronger) and refreshes the visible count. Never touches how a card is built. */
-  private applySearchMarks(): void {
-    const search = this.mapSearch;
-    // The canvas marks belong to "This map"; the other scope lists its hits in the box instead.
-    const matches = new Set(
-      search && this.crossOf(search).scope === "map" ? (this.mapSearchResult()?.matches ?? []) : []
-    );
-    this.clearSearchBadges();
-    for (const [id, card] of this.cardEls) {
-      card.toggleClass("is-search-match", matches.has(id));
-      card.toggleClass("is-search-current", !!search && id === search.currentId && matches.has(id));
-      const temp = !!this.searchOpen?.expanded.has(id); // an outline reveal opens branches the same way, with no search box
-      card.toggleClass("is-temp-open", temp);
-      if (temp)
-        this.searchBadges.push(card.createSpan({ cls: "vam-search-temp-label", text: t("ui.search_temp_open") }));
-    }
-    this.mapSearchBar?.setCount(this.mapSearchCountText());
-    this.renderCrossResults();
-  }
-  /** The cross-map hits under the search field: the snapshot filtered by the query now. Empty while the scope is this map. */
-  private renderCrossResults(): void {
-    const search = this.mapSearch;
-    const host = this.mapSearchBar?.results;
-    if (!search || !host || !this.map) return;
-    renderCrossMapResults(
-      host,
-      {
-        state: this.crossOf(search).state,
-        query: search.query,
-        hits: this.crossOf(search).hits(search.query),
-        currentMapId: this.map.id
-      },
-      {
-        loading: t("ui.map_search_all_loading"),
-        failed: t("ui.map_search_all_failed"),
-        none: t("ui.map_search_none"),
-        more: (shown, total) => t("ui.map_search_all_more_0_1", shown, total),
-        locate: t("ui.map_search_locate"),
-        cite: t("ui.map_search_cite"),
-        toChat: t("ui.map_search_to_chat")
-      },
-      {
-        locate: card => void this.locateCrossMapCard(card),
-        cite: card => this.citeCrossMapCard(card),
-        toChat: card => this.addCrossMapCardToChat(card)
-      }
-    );
   }
   /**
    * Locate: the card of this map, or of another one, shown with the camera only (no layout, no collapse, no Map.md write). Another
@@ -3650,123 +3460,6 @@ export class VisualAgentMapView extends ItemView {
         : text,
       8000
     );
-  }
-  /** The small "opened for search" labels; kept outside renderNode and removed whenever the marks are redone or the search ends. */
-  private searchBadges: HTMLElement[] = [];
-  private clearSearchBadges(): void {
-    for (const badge of this.searchBadges) badge.remove();
-    this.searchBadges = [];
-  }
-  /** Typing pauses for 300 ms before the count is spoken, so a screen reader does not read every keystroke. */
-  private announceSearchLater(search: {
-    query: string;
-    cancelAnnouncement: (() => void) | null;
-    cross?: CrossMapSearch;
-  }): void {
-    search.cancelAnnouncement?.();
-    const timerWindow = this.contentEl.ownerDocument?.defaultView ?? window;
-    const cancel = (): void => {
-      if (search.cancelAnnouncement !== cancel) return;
-      search.cancelAnnouncement = null;
-      timerWindow.clearTimeout(handle);
-    };
-    const handle = timerWindow.setTimeout(() => {
-      if (search.cancelAnnouncement !== cancel) return;
-      search.cancelAnnouncement = null;
-      if (this.closed || this.mapSearch !== search || search.query === "") return;
-      const total =
-        this.crossOf(search).scope === "all"
-          ? this.crossOf(search).hits(search.query).total
-          : (this.mapSearchResult()?.matches.length ?? 0);
-      this.announcer?.setText(total ? t("ui.map_search_count_0", total) : t("ui.map_search_none"));
-    }, 300);
-    search.cancelAnnouncement = cancel;
-  }
-  /** Enter / Shift+Enter: jump to the next / previous match (cycling). A match inside folded branches opens them in one history step. */
-  private async stepMapSearch(delta: 1 | -1): Promise<void> {
-    const search = this.mapSearch;
-    if (!search || !this.map || this.closed) return;
-    search.cancelAnnouncement?.();
-    if (this.crossOf(search).scope === "all") return; // the hits of every map are rows with a Locate button, not steps
-    const query = search.query;
-    const result = this.mapSearchResult();
-    const step = result ? stepSearch(result, search.currentId, delta) : null;
-    if (!step) {
-      this.announcer?.setText(t("ui.map_search_none"));
-      return;
-    }
-    search.currentId = step.id;
-    // P1.6: a match in a folded branch opens it only for the search; the map, its history and Map.md stay as they are.
-    this.openForSearch(collapsedAncestors(this.map.nodes, step.id));
-    if (this.closed || this.mapSearch !== search || search.query !== query || search.currentId !== step.id) return;
-    const target = this.map?.nodes.find(item => item.id === step.id);
-    if (!target) return;
-    // Keyboard-style move: the camera follows in memory and Map.md's viewport is not written.
-    this.focusNode(target, false);
-    this.applySearchMarks();
-    const spoken = t("ui.map_search_position_0_1_2", step.index + 1, step.total, this.notes.get(step.id)?.title ?? "");
-    this.announcer?.setText(result?.bodyOnly.has(step.id) ? `${spoken}${t("ui.map_search_body_hit")}` : spoken);
-  }
-  /** Shows exactly `ancestors` open (the rest of an earlier jump folds back) and works out where the revealed cards stand, on a copy. */
-  private openForSearch(ancestors: string[]): void {
-    const map = this.map;
-    if (!map) return;
-    const had = this.searchOpen;
-    const same = !!had && had.expanded.size === ancestors.length && ancestors.every(id => had.expanded.has(id));
-    if (same && had.signature === mapSignature(map)) return;
-    if (!had && !ancestors.length) return; // the hit is already on screen: nothing to open, nothing to repaint
-    if (!ancestors.length) {
-      this.searchOpen = null;
-    } else {
-      const open = new Set(ancestors);
-      const before = new Set(visibleNodes(map.nodes).map(node => node.id));
-      const { positions } = computeTidy(map, copy => {
-        for (const node of copy.nodes) if (open.has(node.id)) node.collapsed = false;
-        // The same placement as unfolding by hand: stored places stay, only what the revealed cards cover is pushed.
-        if (!this.placesLocally(copy)) return this.arrangeAll(copy);
-        const revealed = new Set(
-          visibleNodes(copy.nodes)
-            .map(node => node.id)
-            .filter(id => !before.has(id))
-        );
-        if (!revealed.size) return;
-        this.pushFrom(copy, revealed);
-        if (cardsOverlapAny(copy.nodes, revealed, this.cardHeightOf, this.cardWidthOf)) this.arrangeAll(copy);
-      });
-      this.searchOpen = { expanded: open, positions, signature: mapSignature(map) };
-    }
-    if (!this.closed) this.render();
-  }
-  /** Closes the box and clears the marks. Esc passes `restoreFocus`: focus returns to where the search began, else to the map. */
-  private closeMapSearch(restoreFocus: boolean): void {
-    const search = this.mapSearch;
-    if (!search) {
-      // An outline reveal can leave a view-only opening with no search box: leaving the map closes it too.
-      if (this.searchOpen) {
-        this.searchOpen = null;
-        if (!this.closed && this.map) this.render();
-      }
-      return;
-    }
-    search.cancelAnnouncement?.();
-    search.cross?.dispose();
-    this.mapSearch = null;
-    this.mapSearchBar?.root.remove();
-    this.mapSearchBar = null;
-    const hadOpen = this.searchOpen !== null;
-    this.searchOpen = null;
-    if (hadOpen && !this.closed && this.map) this.render();
-    this.clearSearchBadges();
-    for (const card of this.cardEls.values()) {
-      card.toggleClass("is-search-match", false);
-      card.toggleClass("is-search-current", false);
-      card.toggleClass("is-temp-open", false);
-    }
-    if (!restoreFocus || this.closed) return;
-    const card = search.returnNodeId ? this.cardEls.get(search.returnNodeId) : undefined;
-    const back =
-      card ?? (search.returnEl?.isConnected && this.contentEl.contains(search.returnEl) ? search.returnEl : null);
-    (back ?? this.contentEl).focus({ preventScroll: true });
   }
   /** The topics a presentation visits: the reading order of what is drawn (folded branches are one stop, not their descendants). */
   /** The selection a presentation session keeps (the presentation state stores a plain array). */
@@ -6721,12 +6414,6 @@ export class VisualAgentMapView extends ItemView {
   private autoLayout(): void {
     this.runTidy();
   }
-  /** Folded branches the search has opened for itself (memory only; never written) and where the revealed cards are drawn. */
-  private searchOpen: {
-    expanded: Set<string>;
-    positions: Map<string, { x: number; y: number }>;
-    signature: string;
-  } | null = null;
   private tidyArrange(map: MapDocument, branchId?: string): void {
     if (branchId) this.arrangeBranch(map, branchId, descendants(map.nodes, branchId));
     else this.arrangeAll(map);
@@ -15504,7 +15191,8 @@ export class VisualAgentMapView extends ItemView {
     this.edgesEl.setAttribute("aria-hidden", "true");
     this.stageEl.appendChild(this.edgesEl);
     // A change to the map while the search has branches open drops the temporary view (its places were made for the old map).
-    if (this.searchOpen && (!this.map || this.searchOpen.signature !== mapSignature(this.map))) this.searchOpen = null;
+    if (this.mapFind.searchOpen && (!this.map || this.mapFind.searchOpen.signature !== mapSignature(this.map)))
+      this.mapFind.searchOpen = null;
     const shown = this.canvasNodes();
     this.selection.prune(new Set(shown.map(node => node.id)));
     if (this.selection.state.multiSelectMode) this.selectionBarEl = this.renderSelectionBar(canvas);
@@ -16650,7 +16338,7 @@ export class VisualAgentMapView extends ItemView {
   private canvasNodes(): MapNode[] {
     if (!this.map) return [];
     const superseded = supersededAimNodeIds(this.map);
-    const open = this.searchOpen;
+    const open = this.mapFind.searchOpen;
     const shown = visibleNodes(this.map.nodes, {
       ...(this.branchFocus ? { rootId: this.branchFocus.id } : {}),
       ...(open ? { expand: open.expanded } : {})
@@ -17103,7 +16791,7 @@ export class VisualAgentMapView extends ItemView {
     // Every way of choosing a card (pointer release, click, keys) ends here: an outline reveal's opening folds back unless it holds the new pick.
     const picked = this.selection.state.selected;
     const pickedNode = change.touched.length && picked ? this.map?.nodes.find(item => item.id === picked) : undefined;
-    if (pickedNode) this.foldRevealUnless(pickedNode);
+    if (pickedNode) this.mapFind.foldRevealUnless(pickedNode);
     if (change.multiSelectModeChanged) {
       if (!this.closed) this.render();
       return;
@@ -17827,7 +17515,7 @@ export class VisualAgentMapView extends ItemView {
   async revealPath(path: string): Promise<boolean> {
     const node = this.map?.nodes.find(item => item.path === path);
     if (!this.map || !node) return false;
-    this.openForSearch(collapsedAncestors(this.map.nodes, node.id));
+    this.mapFind.openForSearch(collapsedAncestors(this.map.nodes, node.id));
     if (!this.selection.state.multiSelectMode) this.applySelectionChange(this.selection.click(node.id));
     // Centering is the camera only: it is not saved, so an outline click never writes the map file.
     this.focusNode(node, false, true);
@@ -17840,22 +17528,6 @@ export class VisualAgentMapView extends ItemView {
   }
   /** The card an outline reveal just centred, re-centred while the canvas or its insets change until `until` (ms). */
   private revealResize: { id: string; until: number } | null = null;
-  /** An outline reveal's temporary opening (no search box) folds back when a card off the opened path is clicked. */
-  private foldRevealUnless(node: MapNode): void {
-    const open = this.searchOpen;
-    if (this.mapSearch || !open || !this.map) return;
-    const byId = new Map(this.map.nodes.map(item => [item.id, item] as const));
-    const seen = new Set<string>();
-    for (
-      let at: MapNode | undefined = node;
-      at && !seen.has(at.id);
-      at = at.parentId ? byId.get(at.parentId) : undefined
-    ) {
-      if (open.expanded.has(at.id)) return;
-      seen.add(at.id);
-    }
-    this.closeMapSearch(false);
-  }
   private selectMapNode(node: MapNode): void {
     // Opening a card is one of the things the canvas hint teaches; mark it first so the repaint does not draw the hint again.
     if (this.hintEl) this.markCanvasHintSeen();

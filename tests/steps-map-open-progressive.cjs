@@ -316,8 +316,8 @@ test('d: while reading, the edit switches are off and edit keys, menus, details 
   view.chat = { isBusy: false, refreshPlan() {}, get draft() { draftRead = true; return 'hello'; } };
   await view.sendMapChat();
   assert.equal(draftRead, false, 'the chat message is not even read');
-  assert.equal(view.searchKey({ isComposing: false, defaultPrevented: false }), false, 'Mod+F is swallowed');
-  assert.equal(view.mapSearch, null);
+  assert.equal(view.mapFind.searchKey({ isComposing: false, defaultPrevented: false }), false, 'Mod+F is swallowed');
+  assert.equal(view.mapFind.mapSearch, null);
   await tick();
   assert.equal(h.mutateCalls(), 0);
   assert.equal(h.opened(), 0, 'no details sidebar for a card that is not read');

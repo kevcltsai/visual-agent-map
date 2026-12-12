@@ -314,7 +314,7 @@ test('d: while reading, the edit switches are off and edit keys, menus, details 
   view.onCanvasContextMenu({ target: { closest: sel => (sel === '.vam-node' ? card : null) }, preventDefault() {}, clientX: 1, clientY: 1 });
   let draftRead = false;
   view.chat = { isBusy: false, refreshPlan() {}, get draft() { draftRead = true; return 'hello'; } };
-  await view.sendMapChat();
+  await view.chatControl.sendMapChat();
   assert.equal(draftRead, false, 'the chat message is not even read');
   assert.equal(view.mapFind.searchKey({ isComposing: false, defaultPrevented: false }), false, 'Mod+F is swallowed');
   assert.equal(view.mapFind.mapSearch, null);

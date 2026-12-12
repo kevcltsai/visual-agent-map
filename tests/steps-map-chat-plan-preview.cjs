@@ -70,7 +70,7 @@ async function harness() {
   const chat = fakeChat();
   view.chat = chat;
   await view.hydrate();
-  const send = async text => { chat.draft = text; await view.sendMapChat(); };
+  const send = async text => { chat.draft = text; await view.chatControl.sendMapChat(); };
   return { repo, app, ids, control, view, chat, send, saved: () => repo.readMap(MAP), file: () => app.vault.read(app.vault.getAbstractFileByPath(MAP)) };
 }
 
@@ -241,7 +241,7 @@ test('E3 cleanup (counter-example): Cancel, Apply, the next message, a map switc
   o.h.view.map = { ...o.h.view.map, id: 'map-b' }; o.h.view.placeChatPanel = () => {}; o.h.view.syncChatNarrow = () => {};
   o.h.view.mountMapChat(dom.element('div'), dom.element('div'));
   assert.equal(ghostLayer(o.h), undefined, 'map switched'); assert.equal(o.h.view.planPreview.current, null);
-  o = await planned(); o.h.view.abortMapChat();
+  o = await planned(); o.h.view.chatControl.abortMapChat();
   assert.equal(ghostLayer(o.h), undefined, 'view closing (onClose aborts the chat)');
   // A full repaint after the plan is gone draws nothing again.
   o.h.view.planPreview.paintGhosts(); assert.equal(ghostLayer(o.h), undefined);

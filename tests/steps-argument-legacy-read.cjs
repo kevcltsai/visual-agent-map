@@ -195,7 +195,7 @@ test('P5.7 counter-check: with the switch on, the map chat host offers the resea
   const h = await legacyMap();
   const flag = async on => {
     const { view, VisualAgentMapView } = await viewOn(h, { ...support.DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna', experimentalArgumentMap: on });
-    view.chatSelectionIds = () => [];
+    view.chatControl = { chatSelectionIds: () => [] };
     return typeof VisualAgentMapView.prototype.chatHost.call(view).startArgumentResearch;
   };
   assert.equal(await flag(true), 'function', 'on: the entry exists');

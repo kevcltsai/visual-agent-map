@@ -93,7 +93,6 @@ import { browserPngEnv, svgToPngBlob, wrapText, type MapScene } from "./map-expo
 import { collectExportScene, exportMap, type MapExportPorts } from "./map-export-run";
 import { describeFocus, focusIsLost, resolveFocus, type MapFocusAnchor } from "./map-focus";
 import type { CorpusCard } from "./cross-map-corpus";
-import { runPromptImprove, type PromptImproveResult } from "../../core/prompt-improve-service";
 import { MapSearchControl } from "./map-search-control";
 import { MapClipboard } from "./map-clipboard";
 import { AnalysisTreeBuild } from "./analysis-tree-build";
@@ -103,6 +102,7 @@ import { StructureReviewControl } from "./structure-review-control";
 import { MERGE_DONE_NOTICE_MS, MergeFlow } from "./merge-flow";
 import { CardTaskContext } from "./card-task-context";
 import { TreeAlignment } from "./tree-alignment";
+import { ChatControl } from "./chat-controller";
 import { ChatReplyLoop } from "./chat-reply-loop";
 import { ChatReplyBatch } from "./chat-reply-batch";
 import { ChatReplyLayout } from "./chat-reply-layout";
@@ -277,7 +277,7 @@ import { supportOf } from "./question-plan";
 import { knowledgeBrief } from "../../core/steps/task/fragments";
 import { MapSourcesControl, type MapSourcesControlPorts } from "./map-sources-control";
 import { type ExternalScope } from "./external-sources";
-import { cardFailure, plainFailure, rawErrorText } from "../../ai/plain-error";
+import { cardFailure } from "../../ai/plain-error";
 import { UsageControl } from "./usage-panel";
 import type { OutlineMove } from "../../ui/outline-view";
 import { NameModal } from "../../ui/modals/name-modal";
@@ -402,7 +402,6 @@ import {
   moveNotePath,
   normalizeReasoningLevel,
   normalizeMapChatOpen,
-  normalizeMapChatImageMode,
   rebaseMapNotePaths,
   type ModelSource,
   type NewNoteInitial,
@@ -512,16 +511,10 @@ import {
   type ScreenRect,
   statusBarClearance
 } from "./viewport-inset";
-import {
-  MapChatPanel,
-  type MapChatHost,
-  type MapChatImages,
-  type MapChatMessage,
-  type MapChatOrigin
-} from "./map-chat";
+import { MapChatPanel, type MapChatHost, type MapChatMessage } from "./map-chat";
 import { researchBatchCalls, researchCardCalls } from "../../core/research-calls";
 import { ChatImageFinder } from "./chat-image-finder";
-import { planChainOf, type MapChatChainInterrupt } from "../../core/map-chat-chain";
+import { planChainOf } from "../../core/map-chat-chain";
 import {
   buildMapChatContext,
   contentHash,
@@ -565,7 +558,6 @@ import {
   isSafeTopicNodeId,
   type TopicChatLineInput
 } from "../../core/topic-chat-records";
-import { type MapChatImageMode } from "../../core/map-chat-plan";
 import { chatDockedWidth, chatOverlayWidth, clampMapChatWidth, isChatNarrow } from "../../core/map-chat-layout";
 import { addOutlineToMap, applyOutlineSummaries, cleanOutlineSummary, createOutlineMap } from "./outline-import";
 import { type ClipboardPayload } from "./clipboard";
@@ -1498,7 +1490,7 @@ export class VisualAgentMapView extends ItemView {
         if (block.state !== "searching") this.chatLog.session.images.get(block)?.images(block);
     },
     running: (chat, block) => chat.markImagesRunning(block),
-    settle: (chat, block, patch) => this.settleChatImages(chat, block, patch)
+    settle: (chat, block, patch) => this.chatControl.settleChatImages(chat, block, patch)
   });
   /** While a reply's actions are applied, repaints and the views' re-reads wait and happen once at the end (see ChatWriteBatch). */
   renderHold = 0;
@@ -3601,7 +3593,7 @@ export class VisualAgentMapView extends ItemView {
     if (this.chat?.hasUnsavedTurns && !this.chatLog.saved()) new Notice(t("ui.map_chat_unsaved_on_close"));
     this.chatLog.end("aborted", { reason: "view_closed" });
     this.chatLog.close();
-    this.abortMapChat();
+    this.chatControl.abortMapChat();
     this.chat?.dispose();
     this.mapSourcesControl?.dispose();
     this.plugin.topicRuns.dropSyntheses(this);
@@ -5977,27 +5969,6 @@ export class VisualAgentMapView extends ItemView {
       window.clearInterval(this.researchTick);
       this.researchTick = null;
     }
-  }
-  /** The map chat's "Complete my prompt": one call on the chat's current model; declining the usage notice closes it quietly (null). */
-  private async improveChatPrompt(draft: string, signal: AbortSignal): Promise<PromptImproveResult | null> {
-    const settings = this.plugin.settings;
-    const { model, reasoning } = this.plugin.treeModelChoice();
-    let result: PromptImproveResult | null = null;
-    await this.plugin.confirmAiUsage(model, async () => {
-      result = await runPromptImprove(
-        this.plugin.aiCalls,
-        {
-          ...this.usageMapField(),
-          draft,
-          language: settings.language,
-          model,
-          reasoning
-        },
-        signal
-      );
-    });
-    // Declined (or no AI for the model): the suggestion closes without a word.
-    return result;
   }
   /** Stage text, seconds and the preview line under a synthesis or merge status bar. */
   private renderTaskProgress(bar: HTMLElement, parent: HTMLElement, key: string): void {
@@ -10312,7 +10283,7 @@ export class VisualAgentMapView extends ItemView {
       runs: this.cardRuns,
       closed: () => this.closed,
       chain: () => this.chatChain,
-      selectionIds: () => this.chatSelectionIds(),
+      selectionIds: () => this.chatControl.chatSelectionIds(),
       planNodes: () => this.subtreePlanNodes(),
       basisRelations: () => this.basisRelations(),
       isFinalQuestion: id => this.isFinalQuestionId(id),
@@ -16419,7 +16390,7 @@ export class VisualAgentMapView extends ItemView {
       buildRequest: (e, n, no, m, s) => this.buildTopicChatRequest(e, n, no, m, s),
       applyActions: (...a) => this.chatReplyLoop.applyMapChatActions(...a),
       runAction: (...a) => this.runTopicChatAction(...a),
-      errorText: e => this.chatErrorText(e),
+      errorText: e => this.chatControl.chatErrorText(e),
       notice: t => {
         new Notice(t);
       },
@@ -22297,7 +22268,7 @@ export class VisualAgentMapView extends ItemView {
       } else {
         // Another map opened some other way: the conversation belongs to the one it was about.
         this.chatLog.end("aborted", { reason: "map_switch" });
-        this.abortMapChat();
+        this.chatControl.abortMapChat();
         this.chatPlanToken++;
         this.planPreview.clear();
         // The first map of the view has no conversation to leave: a switch turned on before the window was built stays on.
@@ -22622,7 +22593,7 @@ export class VisualAgentMapView extends ItemView {
         const chat = this.chat;
         if (!chat || chat.isBusy || this.chatApplying || this.closed) return;
         this.chatTurn.aiTargets = null;
-        void this.sendMapChat({ text, chips: [], selectedIds: [] });
+        void this.chatControl.sendMapChat({ text, chips: [], selectedIds: [] });
       },
       bookReady: () => {
         const map = this.map;
@@ -22640,12 +22611,12 @@ export class VisualAgentMapView extends ItemView {
       topicTitle: id => this.chatTopicTitle(id),
       comparisonSaveBlock: (comparison, anchor) => this.comparisons.block(comparison, anchor),
       saveComparison: (comparison, anchor) => this.comparisons.save(comparison, anchor),
-      selectedIds: () => this.chatSelectionIds(),
+      selectedIds: () => this.chatControl.chatSelectionIds(),
       deselectTopic: id => this.applySelectionChange(this.selection.deselect(id), { keepChatImage: true }),
       send: () => {
         // A new message of the user starts a new piece of work: the AI's earlier picks no longer stand in for "the selection".
         this.chatTurn.aiTargets = null;
-        void this.sendMapChat();
+        void this.chatControl.sendMapChat();
       },
       stop: () => this.stopMapChat(),
       steer: () => this.steerMapChat(),
@@ -22665,7 +22636,7 @@ export class VisualAgentMapView extends ItemView {
         };
       },
       retry: origin => {
-        void this.sendMapChat(origin);
+        void this.chatControl.sendMapChat(origin);
       },
       resumeChain: message => this.resumeChatChain(message),
       rerunBatch: message => {
@@ -22699,7 +22670,7 @@ export class VisualAgentMapView extends ItemView {
       image: () => this.chatPicture.chatImage(),
       imageNotice: () => this.chatPicture.chatImageNotice(),
       watchImage: changed => this.chatPicture.watchChatImage(changed),
-      imageMode: () => this.chatImageMode(),
+      imageMode: () => this.chatControl.chatImageMode(),
       setImageMode: mode => {
         if (this.plugin.settings.mapChatImageMode === mode) return;
         this.plugin.settings.mapChatImageMode = mode;
@@ -22707,7 +22678,7 @@ export class VisualAgentMapView extends ItemView {
       },
       findImages: () => this.plugin.settings.mapChatFindImages,
       openFindImagesSettings: () => this.plugin.openSettingsTab(),
-      improvePrompt: (draft, signal) => this.improveChatPrompt(draft, signal),
+      improvePrompt: (draft, signal) => this.chatControl.improveChatPrompt(draft, signal),
       replyUndoState: token => this.chatUndo.chatReplyUndoState(token as TransactionEntry),
       undoReply: token => this.chatUndo.undoChatReply(token as TransactionEntry),
       setWidth: (width, commit) => {
@@ -22722,7 +22693,7 @@ export class VisualAgentMapView extends ItemView {
       recordsEnabled: () => this.plugin.settings.mapChatRecords === true,
       autoApply: () => this.chatTurn.chatAutoApply,
       setAutoApply: on => this.chatTurn.setChatAutoApply(on),
-      newConversation: () => this.newChatConversation(),
+      newConversation: () => this.chatControl.newChatConversation(),
       resumeSummary: () => this.chatLog.resumeSummary(),
       locateTopic: id => this.locateChatTopic(id)
     };
@@ -22740,11 +22711,6 @@ export class VisualAgentMapView extends ItemView {
         label: `${this.plugin.modelLabel(current)} (${t("ui.current_model_is_unavailable")})`
       });
     return choices;
-  }
-  /** The cards the user has selected: they count as chat references without being dragged in. */
-  private chatSelectionIds(): string[] {
-    if (this.selection.state.multiSelected.size) return [...this.selection.state.multiSelected];
-    return this.selection.state.selected ? [this.selection.state.selected] : [];
   }
   /**
    * The note a chat message goes with: only a note that is on screen beside the map right now (the shown tab of its tab group,
@@ -22807,32 +22773,6 @@ export class VisualAgentMapView extends ItemView {
     const editor = this.openMarkdownEditor(file.path);
     return { file, editor, text: editor ? editor.getValue() : await this.app.vault.read(file) };
   }
-  /** "AI changes to a picture: show me first" or "apply at once": the chat panel's switch, remembered in the settings. */
-  private chatImageMode(): MapChatImageMode {
-    return normalizeMapChatImageMode(this.plugin.settings.mapChatImageMode);
-  }
-  /** The text of a failed turn; `wrapped` when it already says that the chat failed (so a reader is not told twice). */
-  private chatErrorText(error: unknown): { text: string; wrapped: boolean; technical?: string } {
-    const code =
-      (error as { name?: unknown; code?: unknown } | null)?.name === "MapChatError"
-        ? (error as { code?: unknown }).code
-        : null;
-    if (code === "over_budget") return { text: t("ui.map_chat_error_over_budget"), wrapped: false };
-    if (code === "invalid") return { text: t("ui.map_chat_error_invalid"), wrapped: false };
-    if (code === "stopped") return { text: t("ui.map_chat_stopped"), wrapped: false };
-    // Three plain sentences (what did not finish, the map is unchanged, what next); the raw text only under "Technical details".
-    return {
-      text: plainFailure(t("error.plain_chat_context"), error),
-      wrapped: true,
-      technical: rawErrorText(error) || errorMessage(error)
-    };
-  }
-  /** Sends the draft (see MapChatConversation). */
-  private sendMapChat(again?: MapChatOrigin, restore?: string, retryOf?: ChatChainRun): Promise<void> {
-    // Send is off while the chip says the model cannot read the picture; nothing is read, sent or asked.
-    if (!again && this.chatPicture.chatImageNotice()) return Promise.resolve();
-    return this.mapChatConversation.sendMapChat(again, restore, retryOf);
-  }
   private steerMapChat(): void {
     this.mapChatConversation.steerMapChat();
   }
@@ -22844,9 +22784,6 @@ export class VisualAgentMapView extends ItemView {
   private resumeChatChain(message: MapChatMessage): boolean {
     return this.chatChainRunner.resumeChatChain(message);
   }
-  private interruptChain(run: ChatChainRun | null, reason: MapChatChainInterrupt): void {
-    this.chatChainRunner.interruptChain(run, reason);
-  }
   private chatChainPorts(): MapChatChainPorts {
     return {
       panel: () => this.chat,
@@ -22855,7 +22792,7 @@ export class VisualAgentMapView extends ItemView {
       notesLoading: () => this.notesLoading(),
       path: () => this.path,
       map: () => this.map,
-      selectionIds: () => this.chatSelectionIds(),
+      selectionIds: () => this.chatControl.chatSelectionIds(),
       imageExists: id => !!findAnnotatedImage(this.map?.canvasItems ?? [], id),
       autoApply: () => this.chatTurn.chatAutoApply,
       researchBasis: () => this.runAvailability.researchCallBasis(),
@@ -22879,7 +22816,7 @@ export class VisualAgentMapView extends ItemView {
       flushSteers: send => this.flushSteers(send),
       // Read at call time (a wrapped or replaced sendMapChat is used); the failure notice is the view's.
       send: (...args) => {
-        void this.sendMapChat(...args).catch(error => errorNotice(error));
+        void this.chatControl.sendMapChat(...args).catch(error => errorNotice(error));
       }
     };
   }
@@ -22934,7 +22871,7 @@ export class VisualAgentMapView extends ItemView {
       // Read at call time (a wrapped or replaced applyMapChatActions is used).
       applyActions: (...args) => this.chatReplyLoop.applyMapChatActions(...args),
       notesLoading: () => this.notesLoading(),
-      selectionIds: () => this.chatSelectionIds(),
+      selectionIds: () => this.chatControl.chatSelectionIds(),
       imageId: () => this.chatPicture.chatImageId,
       modelChoice: () => this.plugin.treeModelChoice(),
       usageNoticePending: model => this.plugin.usageNoticePending?.(model) ?? false,
@@ -22959,7 +22896,7 @@ export class VisualAgentMapView extends ItemView {
       autoApply: () => this.chatTurn.chatAutoApply,
       planOptions: (run, request) => ({
         ...this.runAvailability.researchCallBasis(),
-        imageMode: this.chatImageMode(),
+        imageMode: this.chatControl.chatImageMode(),
         imageAttached: !!request.imageDataUrl,
         chain: planChainOf(run.state),
         autoApply: this.chatTurn.chatAutoApply,
@@ -22978,13 +22915,13 @@ export class VisualAgentMapView extends ItemView {
       }),
       replyEntry: () => this.chatUndo.chatReplyEntry(),
       markTurn: (origin, request, entry) => this.chatUndo.markChatTurn(origin, request, entry),
-      errorText: error => this.chatErrorText(error),
+      errorText: error => this.chatControl.chatErrorText(error),
       notice: text => {
         new Notice(text);
       },
       bookGate1Confirm: () => this.bookGate1FromChat(),
       bookProgressAnswer: () => this.bookProgressFromChat(),
-      send: (...args) => this.sendMapChat(...args)
+      send: (...args) => this.chatControl.sendMapChat(...args)
     };
   }
   // ---- conversation records (the settings switch "save map AI conversations") -----------------------------------------
@@ -23081,30 +23018,6 @@ export class VisualAgentMapView extends ItemView {
     });
     chat.showImpact(buildImpact({ targetId: id, cards, relations: map.topicRelations ?? [], livingConsumerIds, refs }));
   }
-  /** "New conversation" (the panel is already empty): the next send starts a new file. */
-  private newChatConversation(): void {
-    this.interruptChain(this.chatChain, "user_took_over");
-    // The searches of the old conversation stop: a late picture is not put into a card for a conversation that is gone.
-    this.abortChatImageSearches();
-    this.chatTurn.resetChatResearch();
-    this.chat?.refreshAutoApply();
-    this.chatPlanToken++;
-    this.chatLog.newFile();
-  }
-  private settleChatImages(
-    chat: MapChatPanel,
-    block: MapChatImages,
-    patch: Partial<Pick<MapChatImages, "state" | "reason" | "items" | "code">>
-  ): void {
-    chat.settleImages(block, patch);
-    const record = this.chatLog.session.images.get(block);
-    record?.images(block);
-    // The result line of the turn (progress, then the count) follows the blocks.
-    record?.relines();
-  }
-  private releaseChatTask(): void {
-    this.mapChatConversation.releaseChatTask();
-  }
   /**
    * The one gate of a plan's Apply (V3.3 E3): the reason it cannot be applied now, or null. Its map is not the open one (stale), or
    * the map is read-only here: presented, or its notes still loading. Read when the card is drawn and again just before the write.
@@ -23124,21 +23037,6 @@ export class VisualAgentMapView extends ItemView {
   /** Stop button: the request is aborted and whatever came back is dropped. */
   private stopMapChat(): void {
     this.mapChatConversation.stopMapChat();
-  }
-  /** Closing the view or leaving the map: abort without touching the window. */
-  private abortMapChat(): void {
-    // The continuation ends; the research and expansions it started go on (a map switch or a close is not a Stop).
-    this.interruptChain(this.chatChain, "map_changed");
-    this.chatPlanToken++;
-    this.planPreview.clear();
-    const controller = this.chatController;
-    this.releaseChatTask();
-    controller?.abort();
-    this.abortChatImageSearches();
-  }
-  /** Every picture search the chat started stops; a result that still arrives is neither shown nor written. */
-  private abortChatImageSearches(): void {
-    this.chatImageFinder.stopAll();
   }
   /** "Only the type" of an ask_topic_kind: one set_topic_kind, applied like any reply, its result lines added to the answer. */
   private async chatPickKind(ids: string[], kind: TopicKind): Promise<void> {
@@ -25167,7 +25065,7 @@ export class VisualAgentMapView extends ItemView {
       chat: () => this.chat,
       applying: () => this.chatApplying,
       travel: forward => this.travel(forward),
-      imageMode: () => this.chatImageMode(),
+      imageMode: () => this.chatControl.chatImageMode(),
       closed: () => this.closed,
       readChatFile: path => this.readChatFile(path)
     }));
@@ -25358,9 +25256,26 @@ export class VisualAgentMapView extends ItemView {
       runAvailability: () => this.runAvailability,
       closed: () => this.closed,
       chatApplying: () => this.chatApplying,
-      sendMapChat: (...args) => this.sendMapChat(...args),
+      sendMapChat: (...args) => this.chatControl.sendMapChat(...args),
       chatPickKind: (...args) => this.chatPickKind(...args),
       knowledgeRefLabel: (...args) => this.knowledgeRefLabel(...args)
+    }));
+  }
+  private chatControlState?: ChatControl;
+  /** The map chat's turns (chat-controller.ts). */
+  private get chatControl(): ChatControl {
+    return (this.chatControlState ??= new ChatControl({
+      plugin: () => this.plugin,
+      chat: () => this.chat,
+      chatPicture: () => this.chatPicture,
+      chatTurn: () => this.chatTurn,
+      chatLog: () => this.chatLog,
+      chatImageFinder: () => this.chatImageFinder,
+      chatChainRunner: () => this.chatChainRunner,
+      mapChatConversation: () => this.mapChatConversation,
+      planPreview: () => this.planPreview,
+      selection: () => this.selection,
+      cardContext: () => this.cardContext
     }));
   }
   private treeAlignmentState?: TreeAlignment;

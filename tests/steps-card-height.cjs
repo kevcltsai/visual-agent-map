@@ -114,23 +114,23 @@ const newView = nodes => {
 test('A3 cardHeightOf: a drawn card reports its height, an undrawn one with a height reports it, otherwise the median', () => {
   const nodes = [Object.assign(support.node('a', null), { height: 320 }), support.node('b', 'a'), support.node('c', 'a')];
   const view = newView(nodes);
-  assert.equal(view.cardHeightOf('a'), 320, 'undrawn with height');
-  assert.equal(view.cardHeightOf('b'), undefined, 'nothing drawn and no height: undefined');
+  assert.equal(view.mapLayout.cardHeightOf('a'), 320, 'undrawn with height');
+  assert.equal(view.mapLayout.cardHeightOf('b'), undefined, 'nothing drawn and no height: undefined');
   view.mapCanvas.cardEls = new Map([['b', { offsetHeight: 140 }], ['c', { offsetHeight: 100 }]]);
-  assert.equal(view.cardHeightOf('b'), 140, 'drawn');
-  assert.equal(view.cardHeightOf('a'), 320, 'undrawn with height beats the median');
+  assert.equal(view.mapLayout.cardHeightOf('b'), 140, 'drawn');
+  assert.equal(view.mapLayout.cardHeightOf('a'), 320, 'undrawn with height beats the median');
   view.mapCanvas.cardEls.set('a', { offsetHeight: 200 });
-  assert.equal(view.cardHeightOf('a'), 200, 'drawn wins over the field');
+  assert.equal(view.mapLayout.cardHeightOf('a'), 200, 'drawn wins over the field');
   view.mapCanvas.cardEls.delete('a');
   nodes.push(support.node('d', 'a'));
-  assert.ok(view.cardHeightOf('d') > 0, 'neither: the median of the drawn cards');
+  assert.ok(view.mapLayout.cardHeightOf('d') > 0, 'neither: the median of the drawn cards');
 });
 
 test('A3 arrangeMap and arrangeNewBranch leave room for a set height', () => {
   const mk = height => [support.node('r', null), Object.assign(support.node('a', 'r'), height ? { height } : {}), support.node('b', 'r')];
-  const gapOf = height => { const view = newView(mk(height)); const placed = Object.fromEntries(layout.arrangeMap(view.map.nodes, undefined, view.cardHeightOf, 'right').map(n => [n.id, n])); return Math.abs(placed.b.y - placed.a.y); };
+  const gapOf = height => { const view = newView(mk(height)); const placed = Object.fromEntries(layout.arrangeMap(view.map.nodes, undefined, view.mapLayout.cardHeightOf, 'right').map(n => [n.id, n])); return Math.abs(placed.b.y - placed.a.y); };
   assert.ok(gapOf(640) > gapOf(undefined), 'a tall card pushes its sibling away');
-  const base = height => { const view = newView(mk(height)); view.mapCanvas.cardEls = new Map([['r', { offsetHeight: 100 }], ['b', { offsetHeight: 100 }]]); return Object.fromEntries(layout.arrangeNewBranch(view.map.nodes, 'r', new Set(['a', 'b']), view.cardHeightOf, undefined, 'right').map(n => [n.id, n])); };
+  const base = height => { const view = newView(mk(height)); view.mapCanvas.cardEls = new Map([['r', { offsetHeight: 100 }], ['b', { offsetHeight: 100 }]]); return Object.fromEntries(layout.arrangeNewBranch(view.map.nodes, 'r', new Set(['a', 'b']), view.mapLayout.cardHeightOf, undefined, 'right').map(n => [n.id, n])); };
   const tall = base(640), plain = base(undefined);
   assert.ok(Math.abs(tall.b.y - tall.a.y) > Math.abs(plain.b.y - plain.a.y));
 });

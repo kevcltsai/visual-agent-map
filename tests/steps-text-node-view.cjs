@@ -205,8 +205,8 @@ test('canvas-text-node: the empty-canvas menu offers Add text node here; present
 
 test('layout: text nodes follow auto layout, a map without text keeps no canvasItems, heightOf gives an undrawn text one line (28)', async () => {
   const h = await harness(({ root }) => [txt({ parentId: root.id, x: 9999, y: 9999 })]);
-  assert.equal(h.view.cardHeightOf('t1'), 28);
-  assert.equal(h.view.cardHeightOf('txt-new'), 28);
+  assert.equal(h.view.mapLayout.cardHeightOf('t1'), 28);
+  assert.equal(h.view.mapLayout.cardHeightOf('txt-new'), 28);
   h.view.autoLayout();
   await h.settle();
   const [item] = await h.onDisk();
@@ -699,7 +699,7 @@ async function withLayout(h, direction) {
   h.view.map = await h.repo.readMap(MAP);
   await h.view.hydrate();
   h.view.render();
-  h.view.arrangeAll(h.view.map);
+  h.view.mapLayout.arrangeAll(h.view.map);
   await h.repo.saveMap(MAP, h.view.map);
   h.view.render();
 }

@@ -44,7 +44,7 @@ async function harness(spec) {
   view.mapCanvas.viewportEl = { clientWidth: 1200, clientHeight: 800 };
   view.transform = () => {}; view.openDetails = () => {}; view.render = () => {};
   view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)])));
-  view.cardHeightOf = () => 180;
+  view.mapLayout.cardHeightOf = () => 180;
   const node = title => view.map.nodes.find(n => view.notes.get(n.id)?.title === title);
   const mapWrites = () => writes.filter(([p]) => p === MAP);
   const noteWrites = () => writes.filter(([p]) => p !== MAP && p.includes('/Notes/'));

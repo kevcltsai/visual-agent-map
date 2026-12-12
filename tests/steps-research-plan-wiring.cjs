@@ -349,7 +349,7 @@ test('two trees plan once each; a tree with one card is left unplanned', async (
 test('the conversation words reach the plan: the chat helper reads user messages and follow-ups, not the plugin rounds', async () => {
   const h = await harness({ plan: goodPlan });
   h.view.chat = { transcript: () => [{ role: 'user', text: 'one' }, { role: 'assistant', text: 'no' }, { role: 'user', text: 'auto', auto: true }, { role: 'user', text: 'two', steers: [{ text: 'three' }] }] };
-  assert.deepEqual(h.view.chatUserWords(), ['one', 'two', 'three']);
+  assert.deepEqual(h.view.chatResearch.chatUserWords(), ['one', 'two', 'three']);
 });
 
 // ---- P3c: research all ----

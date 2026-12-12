@@ -235,18 +235,18 @@ test('a map switch during a call writes nothing afterwards and opens no panel', 
 test('exclusion: 全部研究 running refuses 全部校對, 全部校對 running refuses 全部研究 and a second press, each with a Notice', async () => {
   const h = await tree();
   const start = notices.length;
-  const controller = h.view.researchAllRuns.begin(h.view.researchAllKey());
+  const controller = h.view.researchAllRuns.begin(h.view.runAvailability.researchAllKey());
   await h.view.startTreeProof();
   assert.equal(h.view.proofRuns.isRunning(h.view.treeProofKey()), false);
   assert.deepEqual(noticesFrom(start), ['Research all is running on this map. Stop it or wait until it is done.']);
-  h.view.researchAllRuns.end(h.view.researchAllKey(), controller);
+  h.view.researchAllRuns.end(h.view.runAvailability.researchAllKey(), controller);
   const releases = [];
   h.reply = () => new Promise(resolve => { releases.push(() => resolve({ edits: [], missing: [], lookup: [] })); });
   const run = h.view.startTreeProof();
   await poll(() => h.requests.length >= 1, 'asked');
   const mark = notices.length;
   await h.view.startResearchAll();
-  assert.equal(h.view.researchAllRuns.isRunning(h.view.researchAllKey()), false);
+  assert.equal(h.view.researchAllRuns.isRunning(h.view.runAvailability.researchAllKey()), false);
   await h.view.startTreeProof();
   h.view.pressResearchAll(dom.element('button'), true);
   assert.deepEqual(noticesFrom(mark), ['Proofread all is running on this map. Stop it or wait until it is done.', 'Proofread all is already running on this map.', 'Proofread all is already running on this map.']);

@@ -1274,12 +1274,12 @@ integrationTest('AI merge: usage notice first, a locked "merging" task while the
   assert.equal(began, true);
   assert.equal(h.usage.length, 1); assert.equal(h.started, 1);
   assert.equal(live.state, 'running', 'running (with Stop) before the model answers');
-  for (const source of h.sources) assert.equal(h.view.isMerging(source.id), true, 'every selected card is merging');
-  for (const other of [h.parent, h.kid]) assert.equal(h.view.isMerging(other.id), false, 'other cards are not');
+  for (const source of h.sources) assert.equal(h.view.runAvailability.isMerging(source.id), true, 'every selected card is merging');
+  for (const other of [h.parent, h.kid]) assert.equal(h.view.runAvailability.isMerging(other.id), false, 'other cards are not');
   assert.deepEqual(h.files(), files, 'nothing is written while the model runs'); assert.deepEqual(await h.shape(), original);
   release(); await h.untilSettled(live);
   assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0, 'the task is gone once the result is written');
-  for (const source of h.sources) assert.equal(h.view.isMerging(source.id), false);
+  for (const source of h.sources) assert.equal(h.view.runAvailability.isMerging(source.id), false);
   const merged = await h.mergedNode('AI merged'); assert.ok(merged, 'the AI result was applied without any review');
   assert.equal((await h.repo.readNote(merged.path)).summary, 'Merged one-liner');
   assert.equal(h.view.history.undoEntry.label, 'Merge topics');
@@ -1503,7 +1503,7 @@ integrationTest('AI merge check: still failing after the repair writes nothing (
   assert.equal(await h.mergedNode('AI merged'), undefined, 'nothing is merged');
   assert.deepEqual(h.files(), files, 'the original notes and Map.md are byte-identical'); assert.deepEqual(await h.shape(), original);
   assert.equal(h.view.history.canUndo, false, 'no history step');
-  assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0, 'the merge lock is released'); for (const source of h.sources) assert.equal(h.view.isMerging(source.id), false);
+  assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0, 'the merge lock is released'); for (const source of h.sources) assert.equal(h.view.runAvailability.isMerging(source.id), false);
   assert.equal(task.state, 'draft-failed'); assert.equal(h.view.mergeFlow.mergeDrafts.failedDraft, task, 'the draft is kept in memory');
   assert.deepEqual(h.failures, ['AI merge check: source content not preserved']);
   const listed = warnings(h); assert.equal(listed.length, 1);
@@ -2036,7 +2036,7 @@ integrationTest('AI merge: Stop before or after the request, an AI failure and c
     await h.untilSettled(task);
     assert.deepEqual(h.files(), files, scenario); assert.deepEqual(await h.shape(), original, scenario); assert.equal(h.view.history.canUndo, false, scenario);
     assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0, `${scenario}: the merging state is cleared`);
-    for (const source of h.sources) assert.equal(h.view.isMerging(source.id), false, `${scenario}: cards are free again`);
+    for (const source of h.sources) assert.equal(h.view.runAvailability.isMerging(source.id), false, `${scenario}: cards are free again`);
     if (scenario === 'fail') { assert.deepEqual(h.failures, ['AI merge failed']); assert.ok(h.notices.some(m => /AI merge failed: provider down/.test(m))); }
     else assert.equal(h.notices.some(m => /Merged into|AI merge failed/.test(m)), false, `${scenario}: no Notice`);
   }
@@ -2056,7 +2056,7 @@ integrationTest('AI merge: a source that changes while the model runs fails with
   assert.equal(h.notices.some(m => /Merged into/.test(m)), false);
   assert.equal(h.view.history.canUndo, false); assert.equal((await h.repo.readMap(h.path)).nodes.length, 5);
   assert.notDeepEqual(h.files(), files, 'only the test edit changed a file');
-  for (const source of h.sources) assert.equal(h.view.isMerging(source.id), false);
+  for (const source of h.sources) assert.equal(h.view.runAvailability.isMerging(source.id), false);
 });
 integrationTest('AI merge: when the sources or the map change during the run (source removed, another map) nothing is written, the task is cleared and the stale Notice shows', async () => {
   const cases = {
@@ -2117,7 +2117,7 @@ integrationTest('AI merge: a failure while moving a source rolls everything back
   assert.equal(after.unassigned.length, 1, 'the new note is parked, not deleted'); assert.equal(h.view.history.canUndo, false);
   assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0, 'no draft state is left to retry'); assert.deepEqual(h.failures, ['AI merge failed']); assert.ok(h.notices.some(m => /AI merge failed: disk full/.test(m)));
   assert.equal(h.notices.some(m => /Merged into/.test(m)), false);
-  for (const source of h.sources) assert.equal(h.view.isMerging(source.id), false, 'the next merge is not blocked');
+  for (const source of h.sources) assert.equal(h.view.runAvailability.isMerging(source.id), false, 'the next merge is not blocked');
   const again = await h.begin('Second try'); await h.untilSettled(again.task);
   assert.equal((await h.repo.readMap(h.path)).nodes.some(n => h.sources.some(s => s.id === n.id)), false);
 });
@@ -2183,9 +2183,9 @@ integrationTest('AI merge lock: the shared check refuses only merging cards and 
   const h = await aiMergeHarness(); let release; const gate = new Promise(resolve => { release = resolve; });
   const answer = h.answer; h.answer = async (...args) => { await gate; return answer(...args); };
   const { task } = await h.begin(); const before = JSON.stringify((await h.repo.readMap(h.path)).nodes);
-  const view = h.view; const unlocked = [h.sources[0].id, h.parent.id].filter(id => view.isMerging(id));
+  const view = h.view; const unlocked = [h.sources[0].id, h.parent.id].filter(id => view.runAvailability.isMerging(id));
   assert.deepEqual(unlocked, [h.sources[0].id]);
-  assert.equal(view.mergeUnlocked([h.sources[0].id, h.parent.id]), false); assert.equal(view.mergeUnlocked([h.kid.id, h.parent.id]), true);
+  assert.equal(view.runAvailability.mergeUnlocked([h.sources[0].id, h.parent.id]), false); assert.equal(view.runAvailability.mergeUnlocked([h.kid.id, h.parent.id]), true);
   assert.equal(h.notices.filter(m => m === 'Merging; try again when it finishes').length, 1, 'only the refused check shows the Notice');
   assert.equal(JSON.stringify((await h.repo.readMap(h.path)).nodes), before);
   release(); await h.untilSettled(task);

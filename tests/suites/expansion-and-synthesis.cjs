@@ -2399,7 +2399,7 @@ integrationTest('topic style chooser: choosing a style writes note-style only an
 // B19c (decision #62): a note style is a style, not structure; under both picture-book locks it still writes note-style only.
 integrationTest('topic style chooser under the picture-book structure lock: choosing a style still writes note-style only, Map.md keeps its cards', async () => {
   const h = await chooserHarness(OLD_PAIR);
-  h.view.bookLock = () => ({ ai: true, structure: true });
+  h.view.runAvailability.bookLock = () => ({ ai: true, structure: true });
   const before = await h.read();
   const nodes = async () => JSON.stringify((await h.repo.readMap(h.view.path)).nodes);
   const cards = await nodes();
@@ -3548,7 +3548,7 @@ integrationTest('expanded subtopics get the overview whatever the default depth,
   const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.hydrate = async () => {};
   researchSeam(view).run = async (child, _done, _failed, options, accepted) => { depths.push(options.researchDepth); accepted?.(); return { finished: Promise.resolve() }; };
   const children = await view.createChildBatch(parent, [{ title: 'First', task: 'Research first', contribution: '' }], { researchMode: 'research', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] });
-  await view.startShallowResearch(parent, children, { ...view.modeOptions(), referenceGroups: [] });
+  await view.startShallowResearch(parent, children, { ...view.runAvailability.modeOptions(), referenceGroups: [] });
   await until(() => plugin.expansionBatches.get(parent.path).status !== 'running');
   assert.deepEqual(depths, ['fast']);
 });

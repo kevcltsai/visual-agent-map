@@ -184,7 +184,7 @@ test('P2: the Layout button opens the Layout menu and names Tidy map T in its to
 test('P2: the header ⋯ menu has no Layout and no Select several; three groups with separators', () => {
   const view = harness();
   view.researchAllRuns = { isRunning: () => false };
-  view.researchAllKey = () => 'research-all:map';
+  view.runAvailability.researchAllKey = () => 'research-all:map';
   const menu = menuOf(view);
   view.openMapActions();
   const text = rowsText(menu.rows);
@@ -203,7 +203,7 @@ function researchAllView({ running = false } = {}) {
   const view = harness();
   const state = { running, started: [], stopped: 0, shown: [] };
   view.researchAllRuns = { isRunning: () => state.running };
-  view.researchAllKey = () => 'research-all:a.md';
+  view.runAvailability.researchAllKey = () => 'research-all:a.md';
   view.proofRuns = { isRunning: () => false }; view.treeProofKey = () => 'tree-proof:a.md';
   view.startResearchAll = async (...args) => { state.started.push(args.filter(a => a !== undefined).length); };
   view.stopResearchAll = () => { state.stopped++; };
@@ -253,7 +253,7 @@ test('narrow header ⋯: the one Research all entry comes straight after Run all
   const { view, state, header } = researchAllView();
   const list = view.narrowHeaderItems(header, {}); list.at(-2).action(); assert.deepEqual(state.started, [0]);
   const stop = researchAllView({ running: true }); stop.view.narrowHeaderItems(stop.header, {}).at(-2).action(); assert.equal(stop.state.stopped, 1);
-  const bare = harness(); bare.researchAllRuns = { isRunning: () => false }; bare.researchAllKey = () => 'k';
+  const bare = harness(); bare.researchAllRuns = { isRunning: () => false }; bare.runAvailability.researchAllKey = () => 'k';
   assert.ok(!bare.narrowHeaderItems(dom.element('div'), {}).some(i => i.title === en('ui.research_all')), 'no button in the header (no map): no entry');
 });
 test('P2: Layout menu: Tidy map first with the T hint, the tidy-after-fold switch, then a separator, Direction, Spacing, Expand / collapse', () => {

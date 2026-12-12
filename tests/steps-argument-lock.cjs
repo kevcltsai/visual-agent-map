@@ -77,8 +77,8 @@ test('managedNodeIds includes situation data ids (the data are leaf cards the fl
   assert.deepEqual([...model.managedNodeIds({ argumentMap: { v: 2, roles: {}, situation: { data: [{ id: 'd1' }, { id: 7 }, 'x', null, {}] } } })].sort(), ['d1']);
   assert.equal(model.managedNodeIds({ argumentMap: { situation: 'junk' } }).size, 0);
   const h = await harness([...'PSCVEHNF'].concat('D'));
-  for (const op of ['write', 'addChild', 'remove', 'move']) assert.equal(h.view.aiLockReason(op, [h.nodes[8].id], undefined, { to: null }), 'locked', op);
-  assert.equal(h.view.aiLockReason('write', [h.nodes[7].id]), null);
+  for (const op of ['write', 'addChild', 'remove', 'move']) assert.equal(h.view.runAvailability.aiLockReason(op, [h.nodes[8].id], undefined, { to: null }), 'locked', op);
+  assert.equal(h.view.runAvailability.aiLockReason('write', [h.nodes[7].id]), null);
 });
 
 test('shapeKindOf: the flow\'s cards are rectangles on an argument map; a free card and every card of a plain map keep their kind', async () => {
@@ -129,10 +129,10 @@ test('arrangeAll: an argument map is arranged by role (situation above conclusio
 
 test('aiLockReason: every managed node is locked for every op; the free node and a map without the key are not', async () => {
   const h = await harness();
-  for (const node of managedOf(h)) for (const op of ['write', 'addChild', 'remove', 'move']) assert.equal(h.view.aiLockReason(op, [node.id], undefined, { to: null }), 'locked', `${node.id} ${op}`);
-  for (const op of ['write', 'addChild', 'remove', 'move']) assert.equal(h.view.aiLockReason(op, [h.nodes[F].id], undefined, { to: null }), null, op);
+  for (const node of managedOf(h)) for (const op of ['write', 'addChild', 'remove', 'move']) assert.equal(h.view.runAvailability.aiLockReason(op, [node.id], undefined, { to: null }), 'locked', `${node.id} ${op}`);
+  for (const op of ['write', 'addChild', 'remove', 'move']) assert.equal(h.view.runAvailability.aiLockReason(op, [h.nodes[F].id], undefined, { to: null }), null, op);
   const plain = await harness(undefined, {}, false);
-  for (const node of plain.nodes) assert.equal(plain.view.aiLockReason('write', [node.id]), null);
+  for (const node of plain.nodes) assert.equal(plain.view.runAvailability.aiLockReason('write', [node.id]), null);
 });
 
 test('readNote marks managed notes aiLocked only when given the map; the free note and a plain map are unmarked', async () => {

@@ -92,9 +92,9 @@ test('menu items: Copy/Paste as reference appear on an editable map only; none o
 test('menu items are absent while a card is merging and while topics are being picked', async () => {
   const h = await harness();
   h.view.copyAsKnowledgeRef(h.view.map.nodes[0]);
-  h.view.isMerging = id => id === h.ids.kid;
+  h.view.runAvailability.isMerging = id => id === h.ids.kid;
   assert.deepEqual(cardMenu(h, h.ids.kid).filter(x => /reference/i.test(x)), []);
-  h.view.isMerging = () => false;
+  h.view.runAvailability.isMerging = () => false;
   h.view.selection.toggleMultiSelect();
   assert.deepEqual(cardMenu(h, h.ids.kid).filter(x => /reference/i.test(x)), []);
 });

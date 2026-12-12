@@ -137,7 +137,7 @@ test('FG20-06: Move to... lays the moved branches out clear of the target\'s chi
   const h = await harness(spec, { Kid1: 200, Kid2: 200, Leaf1: 300, Leaf2: 300, Solo: 250 });
   const before = h.positions();
   h.view.selection.replaceMulti([h.node('Src').id, h.node('Solo').id]);
-  h.view.mergeUnlocked = () => true;
+  h.view.runAvailability.mergeUnlocked = () => true;
   await h.view.moveBranches(h.view.selectedRoots(), h.node('Target'));
   assert.equal(h.node('Src').parentId, h.node('Target').id);
   assert.equal(h.node('Leaf1').parentId, h.node('Src').id);
@@ -155,7 +155,7 @@ test('FG20-06: Copy to... lays the copies out clear of the target\'s children; o
     ['Src', 'Root', 420, 700], ['Leaf', 'Src', 760, 700]];
   const h = await harness(spec, { Kid1: 200, Kid2: 200, Leaf: 300, Src: 200 });
   h.view.selection.replaceMulti([h.node('Src').id]);
-  h.view.mergeUnlocked = () => true;
+  h.view.runAvailability.mergeUnlocked = () => true;
   const count = h.view.map.nodes.length;
   await h.view.copySelected(h.node('Target'));
   assert.equal(h.view.map.nodes.length, count + 2);
@@ -181,7 +181,7 @@ test('FG20-07: This card > choosing a parent re-lays out the moved subtree at on
   const h = await harness(spec, { R2kid: 250, R2: 250 });
   const before = h.positions();
   const panel = element('div');
-  h.view.mergeUnlocked = () => true;
+  h.view.runAvailability.mergeUnlocked = () => true;
   h.view.enqueue = fn => fn();
   h.view.renderInspector(panel, h.node('L4'), 'structure');
   const field = dom.findAll(panel, i => i.tag === 'input' && i.attrs['aria-label'] === 'Parent topic')[0];
@@ -205,7 +205,7 @@ test('FG20-07: This card > choosing a parent re-lays out the moved subtree at on
 test('FG20-07: choosing no parent makes the branch a new tree below everything at once, without overlap (decision 40)', async () => {
   const h = await harness([['R1', null, 80, 80], ['A', 'R1', 420, 80], ['A1', 'A', 760, 80]], { A: 200, A1: 200, R1: 200 });
   const panel = element('div');
-  h.view.mergeUnlocked = () => true;
+  h.view.runAvailability.mergeUnlocked = () => true;
   h.view.enqueue = fn => fn();
   h.view.renderInspector(panel, h.node('A'), 'structure');
   const field = dom.findAll(panel, i => i.tag === 'input' && i.attrs['aria-label'] === 'Parent topic')[0];

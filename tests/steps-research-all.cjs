@@ -240,14 +240,15 @@ test('every unresearched leaf locked or busy: the batch is not started, they are
 test('stop: kills the leaf batch under its own research-all key, never the multi-research key; the batch runs under that key', () => {
   const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
   const stopFn = view.slice(view.indexOf('private stopResearchAll(): void {'), view.indexOf('/** 全部研究 (map level)'));
-  assert.match(stopFn, /for \(const key of this\.researchAllBatchKeys\(\)\) this\.plugin\.expansionCoordinator\?\.stop\(key\)/);
-  assert.match(view, /return \[this\.researchAllLeafKey\(\), this\.researchAllLeafKey\(true\), this\.researchAllKnowledgeKey\(\)\];/);
+  assert.match(stopFn, /for \(const key of this\.runAvailability\.researchAllBatchKeys\(\)\) this\.plugin\.expansionCoordinator\?\.stop\(key\)/);
+  const availability = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/run-availability.ts'), 'utf8');
+  assert.match(availability, /return \[this\.researchAllLeafKey\(\), this\.researchAllLeafKey\(true\), this\.researchAllKnowledgeKey\(\)\];/);
   assert.doesNotMatch(stopFn, /multiResearchKey/);
-  assert.match(view, /researchAllLeafKey\(after = false\): string \{\s*return `research-all-leaves\$\{after \? "-after" : ""\}:\$\{this\.path\}`;/);
+  assert.match(availability, /researchAllLeafKey\(after = false\): string \{\s*return `research-all-leaves\$\{after \? "-after" : ""\}:\$\{this\.path\}`;/);
   assert.notEqual('research-all-leaves:m.md', 'multi-research:m.md');
   // The leaf batch passes its key; the batch takes it instead of the multi-research key, so a user's batch (own key) keeps running.
-  assert.match(view, /ids,\s*this\.researchAllLeafKey\(after\),\s*session \? \{ session \} : undefined\s*\);/);
-  assert.match(view, /const key = batchKey \?\? this\.multiResearchKey\(\);/);
+  assert.match(view, /ids,\s*this\.runAvailability\.researchAllLeafKey\(after\),\s*session \? \{ session \} : undefined\s*\);/);
+  assert.match(view, /const key = batchKey \?\? this\.runAvailability\.multiResearchKey\(\);/);
 });
 
 test('coordinator: after launch the external signal no longer reaches the batch; stopping the research-all key aborts it and leaves a multi-research batch running', async () => {

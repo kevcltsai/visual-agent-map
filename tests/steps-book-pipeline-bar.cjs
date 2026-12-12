@@ -485,7 +485,7 @@ test('T14 menu: absent on a non-chapter card (not in the book order) and on a ma
   const h = await viewRig();
   const node = h.view.map.nodes[1];
   h.view.map.bookPipeline.order = [h.view.map.nodes[0].id];
-  h.view.bookPipelineSeen = null;
+  h.view.runAvailability.bookPipelineSeen = null;
   assert.equal(roleMenu(h, node).at, -1);
   const plain = await viewRig({ book: false });
   assert.equal(roleMenu(plain, plain.view.map.nodes[1]).at, -1);
@@ -523,7 +523,7 @@ test('T14 menu: handing the card to AI writes book-role-by ai and pipeline-role 
   await h.view.plugin.repo.writeBookRoleChoice(node.path, 'gallery');
   await h.view.rereadBookCard(node.id);
   h.progress({ runId: 'r1', phase: 'writing', status: 'running', active: true, total: 2, counts: { pending: 0, planned: 0, written: 0, checked: 2, 'needs-review': 0 }, budget: { used: 1, limit: 300 }, startedAt: 'x', phaseStartedAt: 'x' });
-  h.view.bookPipelineSeen = null;
+  h.view.runAvailability.bookPipelineSeen = null;
   notices.length = 0;
   roleMenu(h, node).choices[4].click();
   await settle();

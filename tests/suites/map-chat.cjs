@@ -6185,7 +6185,7 @@ integrationTest('MS-03: a research over topics with two models asks each notice 
   await apply(h, [ms03Act('research_standard', [h.ids.a, h.ids.b, h.ids.c])]);
   for (let i = 0; i < 20; i++) await tick();
   eq(asked, ['gpt-x', 'claude:sonnet'], 'one notice per model, deduplicated'); assert.equal(calls.length, 0, 'the second notice was declined: nothing was sent to a provider');
-  assert.equal(h.plugin.expansionCoordinator.isRunning(h.view.multiResearchKey()), false, 'the batch never started'); assert.equal(h.plugin.expansionBatches.has(h.view.multiResearchKey()), false, 'and left no batch state');
+  assert.equal(h.plugin.expansionCoordinator.isRunning(h.view.runAvailability.multiResearchKey()), false, 'the batch never started'); assert.equal(h.plugin.expansionBatches.has(h.view.runAvailability.multiResearchKey()), false, 'and left no batch state');
   for (let i = 0; i < 20; i++) await tick(); assert.equal(calls.length, 0, 'still nothing after the queue settled');
 });
 
@@ -8600,7 +8600,7 @@ integrationTest('P3 startMultiResearch tells exactly one outcome on every path, 
     h.view.researchChild = async (child, batchSignal, accepted, choices, charts, done) => { ran.push(child.id); if (h.view.research?.hold) await h.view.research.hold(batchSignal, child); accepted(); done?.({ retrievals: 1 }); };
     setup?.(h, ran); h.view.chatSelect(select.map(k => h.ids[k]));
     const outcomes = []; await h.view.startMultiResearch({ requirements: '', researchMode: 'research', researchDepth: 'normal', imageSearch: false }, undefined, undefined, o => outcomes.push(o), signal);
-    await until(() => outcomes.length > 0 || h.plugin.expansionCoordinator.isRunning(h.view.multiResearchKey())); for (let i = 0; i < 20; i++) await tick();
+    await until(() => outcomes.length > 0 || h.plugin.expansionCoordinator.isRunning(h.view.runAvailability.multiResearchKey())); for (let i = 0; i < 20; i++) await tick();
     return { h, outcomes, ran };
   };
   let r = await told(); eq(r.outcomes.map(o => [o.kind, o.succeeded, o.failed, o.stopped]), [['settled', 2, 0, 0]]); eq(r.outcomes[0].topics.map(t => t.status), ['succeeded', 'succeeded']);
@@ -9556,8 +9556,8 @@ integrationTest('D1 find_images: in multi-select mode (the way to pick several c
   const { h: h3 } = await imageHarness(); h3.view.selection.mode = true;
   const block = { mapPath: h3.view.path, mapId: h3.view.map.id, nodeId: h3.ids.a };
   assert.equal(h3.view.chatImages.coverTarget(block)?.id, h3.ids.a, 'the card is the cover target');
-  h3.view.isMerging = () => true; assert.equal(h3.view.chatImages.coverTarget(block), null, 'a merging card gets no cover');
-  h3.view.isMerging = () => false; h3.view.map.nodes.find(n => n.id === h3.ids.a).aimKind = 'question';
+  h3.view.runAvailability.isMerging = () => true; assert.equal(h3.view.chatImages.coverTarget(block), null, 'a merging card gets no cover');
+  h3.view.runAvailability.isMerging = () => false; h3.view.map.nodes.find(n => n.id === h3.ids.a).aimKind = 'question';
   assert.equal(h3.view.chatImages.coverTarget(block)?.id, h3.ids.a, 'an old AIM card takes a cover like any card');
 });
 const coverStub = h => { h.view.chatImages.hasNoCover = () => true; h.view.chatImages.fetchImage = async () => pngBytes(); };
@@ -10305,7 +10305,7 @@ integrationTest('rewrite: the real startMultiResearch hands rewrite to every top
   for (const [nodeIds, fields, expected] of [[[h.ids.a, h.ids.b], { rewrite: true }, true], [[h.ids.a, h.ids.b], {}, true], [[h.ids.a], { rewrite: true }, true], [[h.ids.a], {}, undefined]]) {
     runs.length = 0; h.view.chatSelect(nodeIds);
     const request = chatResearchRequest(researchAct({ nodeIds, mode: 'quick', ...fields }), () => aiModeOptions());
-    await h.view.startMultiResearch(request); await withTimeout(until(() => runs.length === nodeIds.length && !h.view.plugin.expansionCoordinator.isRunning(h.view.multiResearchKey())), 3000);
+    await h.view.startMultiResearch(request); await withTimeout(until(() => runs.length === nodeIds.length && !h.view.plugin.expansionCoordinator.isRunning(h.view.runAvailability.multiResearchKey())), 3000);
     eq(runs.map(run => run.rewrite), nodeIds.map(() => expected));
   }
 });
@@ -12303,7 +12303,7 @@ integrationTest('no automatic upward rewrite: researching a leaf again leaves th
 integrationTest('roll-up usage notice: each distinct model of the roll-up is asked once, and the cards of a declined model are skipped (through the view)', async () => {
   const w = await rollupWorld();
   // Body keeps its own model, the other cards the selected one.
-  const model = w.h.view.currentModelId(); const other = model === 'gpt-6-luna' ? 'claude:sonnet' : 'gpt-6-luna';
+  const model = w.h.view.runAvailability.currentModelId(); const other = model === 'gpt-6-luna' ? 'claude:sonnet' : 'gpt-6-luna';
   await w.h.repo.updateNote(w.h.view.map.nodes.find(n => n.id === w.h.ids.a).path, { modelSource: 'manual', model: other }); await w.h.view.hydrate();
   await w.ask(); planButton(w.h, 'apply').click(); await until(() => w.runs.length === 1);
   const asked = []; w.h.plugin.confirmAiUsage = async (m, run) => { asked.push(m); if (m === other) return false; await run(); return true; };

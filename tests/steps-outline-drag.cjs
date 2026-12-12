@@ -90,7 +90,7 @@ test('B18: one drop is one map change; the real moveBranches puts the topic befo
 test('B18 batch UI: Alt+Arrow from the outline does not hand the focus to the canvas card (the outline keeps it)', async () => {
   const f = mapView();
   f.view.onScreenSiblingOrder = doc => doc.nodes;
-  f.view.mergeUnlocked = () => true;
+  f.view.runAvailability.mergeUnlocked = () => true;
   let focusDuringWrite = 'unset';
   f.view.mapChange = async change => { focusDuringWrite = f.view.focusNodeId; change(f.view.map); };
   assert.equal(await f.view.outlineMove('d', { shift: -1 }), null);

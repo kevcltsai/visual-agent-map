@@ -63,7 +63,7 @@ test('parity: no consumer keeps a number of its own; each reads researchCardCall
   assert.doesNotMatch(caseBody, /perTask|mapChatCallsPerTask/, 'a researched card is not counted as writing + chart');
   assert.match(read('experiences/visual-map/subtree-plan.ts'), /researchCardCalls\(/);
   const view = read('experiences/visual-map/view.ts');
-  assert.match(view, /names\.length \* researchCardCalls\(this\.researchCallBasis\(\{\}, this\.selection\.state\.multiSelected\)\)/, 'the multi-select window gets the most it can make');
+  assert.match(view, /names\.length \* researchCardCalls\(this\.runAvailability\.researchCallBasis\(\{\}, this\.selection\.state\.multiSelected\)\)/, 'the multi-select window gets the most it can make');
   assert.match(view, /integrationCalls\(stats, "quick", basis\)/);
   // The ports that used to hand over only the diagrams setting now hand over the whole basis.
   for (const file of ['experiences/visual-map/map-chat-chain-run.ts', 'experiences/visual-map/topic-chat-run.ts']) assert.match(read(file), /researchBasis\(\)/, file);

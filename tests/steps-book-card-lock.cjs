@@ -108,7 +108,7 @@ const menuRows = (h, nodeKey) => {
 };
 // The titles of the rows that can be used now.
 const menuOf = (h, nodeKey) => menuRows(h, nodeKey).filter(i => !i.disabled).map(i => i.title);
-const atPhase = (h, phase) => { h.plugin.getBookPipelineProgress = () => (phase ? progress({ phase }) : undefined); h.view.bookPipelineSeen = null; };
+const atPhase = (h, phase) => { h.plugin.getBookPipelineProgress = () => (phase ? progress({ phase }) : undefined); h.view.runAvailability.bookPipelineSeen = null; };
 
 test('book lock: while the book writes, a card has no AI explore and no edge +; Style (B19b-x, decision #62), Note and More stay (the menu greys Research, the new topics, card settings and select subtopics, with the book lock as the reason)', async () => {
   const h = await harness({ book: true, stages: { a: 'planned', b: 'planned' } });
@@ -192,7 +192,7 @@ test('book lock: the entries refuse too while the book writes (AI chat, the + li
   card.fire('keydown', { key: 'Delete', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, repeat: false, isComposing: false, currentTarget: card });
   assert.equal(removed, 1, 'once the book is done the Delete key works again (the test reaches the real handler)');
   // Drag: the reparent target check refuses while locked (source: the one check sits in targetAt).
-  assert.ok(view_ts.includes('if (!this.canSelectTopics() || !this.map || this.bookLock().structure) return null;'), 'targetAt finds no new parent while locked');
+  assert.ok(view_ts.includes('if (!this.canSelectTopics() || !this.map || this.runAvailability.bookLock().structure) return null;'), 'targetAt finds no new parent while locked');
 });
 
 test('book lock: a structure lock adds no text block from any entry (the panel and palette add, a free block, the canvas right-click): Map.md is not written', async () => {

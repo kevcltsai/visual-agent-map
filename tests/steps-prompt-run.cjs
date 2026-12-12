@@ -1523,7 +1523,7 @@ test('two views: a second view joins the running progress instead of starting or
   assert.ok(second.promptBatch.total > 0);
   assert.equal(h.calls.length, 3, 'no second round (leaf1, leaf2, side dispatched in parallel)');
   assert.ok(h.notices.length >= 1);
-  assert.ok(second.promptRunning());
+  assert.ok(second.runAvailability.promptRunning());
   h.plan.go();
   await until(() => h.view.promptBatch.outcome && second.promptBatch.outcome);
   eq(second.promptBatch.outcome, { done: 5, failed: 0, blocked: 0, stopped: false, noChange: 0, cancelled: 0, skipped: 0, reused: 0 });
@@ -1610,7 +1610,7 @@ test('Run Card on a card outside the running round starts its own round at once;
   assert.equal(first.outcome, undefined, 'the first round goes on');
   assert.equal(h.status('leaf1'), 'running', 'the other round keeps its card state');
   assert.equal(h.status('side'), 'done');
-  assert.ok(h.view.promptRunning());
+  assert.ok(h.view.runAvailability.promptRunning());
   h.plan.go();
   await until(() => first.outcome);
   eq(first.outcome, ONE(1));

@@ -370,7 +370,7 @@ test('V4: in a left map new, moved and copied topics and a fold re-layout go to 
   const h = await harness(spec, LEFT_MAP);
   await h.view.addNode(h.named('Root'), 'Added');
   assert.ok(h.named('Added').x < h.named('Root').x, 'addNode');
-  h.view.mergeUnlocked = () => true;
+  h.view.runAvailability.mergeUnlocked = () => true;
   h.view.selection.replaceMulti([h.named('Src').id]);
   await h.view.copySelected(h.named('Target'));
   const copies = h.view.map.nodes.filter(n => n.parentId === h.named('Target').id);
@@ -395,7 +395,7 @@ const DOWN_MAP = { layout: { direction: 'down' } };
 test('V4d: in a down map moved and copied topics go below their parent, not to its right (layout-clipboard-final-merge-layoutOf)', async () => {
   const spec = [['Root', null, 1000, 80], ['Target', 'Root', 640, 0], ['Src', 'Root', 640, 400], ['Leaf', 'Src', 280, 400]];
   const h = await harness(spec, DOWN_MAP);
-  h.view.mergeUnlocked = () => true;
+  h.view.runAvailability.mergeUnlocked = () => true;
   h.view.selection.replaceMulti([h.named('Src').id]);
   await h.view.copySelected(h.named('Target'));
   const copies = h.view.map.nodes.filter(n => n.parentId === h.named('Target').id);

@@ -185,13 +185,13 @@ test('B08 style popover: while the card is being merged, or read-only, a click w
   const h = await harness([['a', null, { noAi: true }], ['kid', 'a', { noAi: true }]]);
   const before = { a: h.raw('a'), kid: h.raw('kid') };
   const merging = openStyle(h, 'a');
-  h.view.isMerging = () => true;
+  h.view.runAvailability.isMerging = () => true;
   merging.choice('branch').checked = true; merging.choice('branch').change();
   merging.choice('color-blue').click();
   merging.choice('bold').click();
   await settle();
   assert.deepEqual({ a: h.raw('a'), kid: h.raw('kid') }, before, 'merging: no write');
-  h.view.isMerging = () => false;
+  h.view.runAvailability.isMerging = () => false;
   const ro = openStyle(h, 'a');
   h.view.noteLoad = { pending: true };
   ro.choice('color-blue').click();
@@ -212,7 +212,7 @@ test('B08 style popover: "whole branch" with only the subtopic merging refuses t
   const h = await harness([['a', null, { noAi: true }], ['kid', 'a', { noAi: true }]]);
   const before = { a: h.raw('a'), kid: h.raw('kid') };
   const kidId = h.node('kid').id;
-  h.view.isMerging = id => id === kidId;
+  h.view.runAvailability.isMerging = id => id === kidId;
   const { choice } = openStyle(h, 'a');
   choice('branch').checked = true; choice('branch').change();
   choice('color-blue').click();
@@ -276,15 +276,15 @@ test('B08 style popover: "apply to the whole branch" styles the card and its sub
 
 test('B08 toolbar (B19b-x, decision #62: the structure lock covers parent and order only): Style stays under the picture-book structure lock; the AI lock hides AI explore, Run and Settings', async () => {
   const h = await harness([['a', null, { noAi: true }], ['b', null]]);
-  h.view.bookLock = () => ({ ai: false, structure: true });
+  h.view.runAvailability.bookLock = () => ({ ai: false, structure: true });
   assert.deepEqual(kinds(paint(h, 'a')), ['vam-ai-explore', 'vam-card-tool-style', 'vam-detail-button', 'vam-card-tool-more']);
-  h.view.bookLock = () => ({ ai: true, structure: false });
+  h.view.runAvailability.bookLock = () => ({ ai: true, structure: false });
   assert.deepEqual(kinds(paint(h, 'b')), ['vam-card-tool-ai-lock', 'vam-detail-button', 'vam-card-tool-more']);
 });
 
 test('B19b-x style popover under both picture-book locks: every choice writes (colour only topic-color, the rest only topic-style, the whole branch too); Map.md unchanged', async () => {
   const h = await harness([['a', null, { noAi: true }], ['kid', 'a', { noAi: true }], ['other', null, { noAi: true }]]);
-  h.view.bookLock = () => ({ ai: true, structure: true });
+  h.view.runAvailability.bookLock = () => ({ ai: true, structure: true });
   const map = () => h.contents.get(MAP);
   const before = { a: h.raw('a'), kid: h.raw('kid'), other: h.raw('other'), map: map() };
   const lines = s => s.split('\n');
@@ -321,7 +321,7 @@ test('B08 style popover: a refused choice puts the saved pressed state back (no 
   const h = await harness([['a', null, { noAi: true }]]);
   const before = h.raw('a');
   const { choice } = openStyle(h, 'a');
-  h.view.isMerging = () => true;
+  h.view.runAvailability.isMerging = () => true;
   choice('color-red').click();
   await settle();
   assert.equal(h.raw('a'), before, 'no write');

@@ -109,7 +109,7 @@ async function harness() {
   for (const name of ['detachTopicChat', 'remountTopicChat', 'focusInlineName', 'focusInlineSummary', 'applyPresentationMarks']) spy(name, name);
   const search = view.mapFind, marks = search.applySearchMarks.bind(search);
   search.applySearchMarks = () => { log.push('applySearchMarks'); return marks(); };
-  view.anchorDragCancel = arg => { log.push('anchorDragCancel(' + arg + ')'); };
+  view.imageAnchors.anchorDragCancel = arg => { log.push('anchorDragCancel(' + arg + ')'); };
   const emptyOnce = contentEl.empty.bind(contentEl); contentEl.empty = () => { log.push('contentEl.empty'); emptyOnce(); };
   const focused = [];
   contentEl.addEventListener('focusin', event => { focused.push({ el: event.target, restoring: view.mapCanvas.restoringFocus }); if (view.mapCanvas.restoringFocus) log.push('cardFocus'); });

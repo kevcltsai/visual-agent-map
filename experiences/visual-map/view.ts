@@ -41,13 +41,11 @@ import {
 import { ImageNoteModal } from "./annotated-image-modals";
 import {
   readKnowledgeRefs,
-  referenceOutline,
   rawKnowledgeRefs,
   referenceTitle,
   resolveKnowledgeRefs,
   visibleKnowledgeRefs,
-  type RefResolution,
-  type ReferenceOutline
+  type RefResolution
 } from "./knowledge-refs";
 import {
   avoidBracketObstacles,
@@ -89,6 +87,7 @@ import { CardCoverLayer } from "./card-cover-layer";
 import { ImageAnchors } from "./image-anchors";
 import { KnowledgeRefLayer } from "./knowledge-ref-layer";
 import { PlanBlocks } from "./plan-blocks";
+import { OutlineImportRun } from "./outline-import-run";
 import { CrossMapPaste } from "./cross-map-paste";
 import { ChatWindow } from "./chat-window";
 import { ChatControl } from "./chat-controller";
@@ -222,8 +221,6 @@ import { cardFailure } from "../../ai/plain-error";
 import { UsageControl } from "./usage-panel";
 import type { OutlineMove } from "../../ui/outline-view";
 import { NameModal } from "../../ui/modals/name-modal";
-import { outlineSourceMaterial } from "../../core/outline-sources";
-import type { OutlineGenerateRequest } from "../../core/outline-generation-service";
 import { needsReadBack, UnsyncedPaths } from "../../core/sync-scope";
 import { chainRebase, type RenamePair } from "../../core/rename-batch";
 import { uniqueDefaultName } from "../../core/default-names";
@@ -252,7 +249,6 @@ import {
   childIndex,
   descendants,
   History,
-  inheritModel,
   analysisRoles,
   type MapDocument,
   type MapNode,
@@ -429,18 +425,15 @@ import { MapChatRecordWriter } from "./map-chat-record-writer";
 import { MapChatConversation, type MapChatConversationPorts } from "./map-chat-conversation";
 import { MapChatChainRunner, type ChatChainRun, type MapChatChainPorts } from "./map-chat-chain-run";
 import { clampMapChatWidth } from "../../core/map-chat-layout";
-import { addOutlineToMap, applyOutlineSummaries, createOutlineMap } from "./outline-import";
+import { applyOutlineSummaries, createOutlineMap } from "./outline-import";
 import { sessionFor } from "./clipboard-session";
 import { isEditableTarget } from "./editable-target";
 import { computeTidy, mapSignature, overlayPositions } from "./layout-preview";
 import {
   OutlineImportModal,
-  type OutlineDraftInputs,
   type OutlineDraftPrefill,
   type OutlineGenerator,
-  type OutlineImportRequest,
-  type OutlineImportTarget,
-  type OutlinePlacement
+  type OutlineImportRequest
 } from "./outline-import-modal";
 import { exportMapWithNotice } from "./outline-exchange-io";
 import { MultiResearchModal } from "./multi-research-modal";
@@ -1188,7 +1181,7 @@ export class VisualAgentMapView extends ItemView {
       render: () => this.render(),
       button: (parent, text, action) => this.button(parent, text, action),
       whenEditing: action => this.whenEditing(action),
-      outlineImportTarget: () => this.outlineImportTarget(),
+      outlineImportTarget: () => this.outlineImportRun.outlineImportTarget(),
       captureBackgroundSession: () => this.captureBackgroundSession()
     }));
   }
@@ -1205,7 +1198,7 @@ export class VisualAgentMapView extends ItemView {
       render: () => this.render(),
       card: id => this.mapCanvas.cardEls.get(id),
       session: () => this.captureBackgroundSession(),
-      editable: () => this.outlineImportTarget().map === "editable",
+      editable: () => this.outlineImportRun.outlineImportTarget().map === "editable",
       review: {
         usageMapField: () => this.usageMapField(),
         contentLanguage: (settings, rootQuestion) => outputLanguageForMap(this.map, settings.language, rootQuestion)
@@ -2959,9 +2952,9 @@ export class VisualAgentMapView extends ItemView {
       lockedParent: (id, note) => !!this.runAvailability.aiLockReason("addChild", [id], new Map([[id, note]])),
       usageMapField: () => this.usageMapField(),
       contentLanguage: (settings, request) => outputLanguageForMap(this.map, settings.language, request.topic),
-      withSources: (request, signal, extra) => this.withOutlineSources(request, signal, extra),
+      withSources: (request, signal, extra) => this.outlineImportRun.withOutlineSources(request, signal, extra),
       modelFor: (note, path, runOnce) => this.modelFor(note, path, runOnce),
-      place: node => this.outlinePlace(node),
+      place: node => this.outlineImportRun.outlinePlace(node),
       importOutline: request => this.importOutline(request)
     }));
   }
@@ -3232,7 +3225,9 @@ export class VisualAgentMapView extends ItemView {
   }
   /** Adds an outline to the open map: under the selected topic, else as a new tree. A new map starts from + New mind map. */
   openOutlineImport(prefill?: OutlineDraftPrefill, summaries?: ReadonlyMap<string, string[]>): void {
-    const target = prefill ? this.reopenedImportTarget(prefill.inputs) : this.outlineImportTarget();
+    const target = prefill
+      ? this.outlineImportRun.reopenedImportTarget(prefill.inputs)
+      : this.outlineImportRun.outlineImportTarget();
     if (target.map !== "editable") {
       new Notice(t("ui.outline_import_placement_no_map"));
       return;
@@ -3253,35 +3248,10 @@ export class VisualAgentMapView extends ItemView {
         placement,
         this.outlineGenerator(prefill ? prefill.inputs.topic : target.selected?.title, prefill),
         this.fieldLinks(),
-        parentId => this.outlineModelLabel(parentId),
+        parentId => this.outlineImportRun.outlineModelLabel(parentId),
         this.plugin.settings.autoShortResearch === true
       )
     );
-  }
-  /**
-   * What the outline window's default model entry means at a position: new topics under a topic with a manual upper
-   * topic follow that model, everything else follows the current model.
-   */
-  private async outlineModelLabel(parentId: string | null): Promise<string> {
-    const parent = parentId ? this.map?.nodes.find(node => node.id === parentId) : undefined;
-    const tree = this.plugin.treeModelChoice();
-    const resolved = parent
-      ? await this.plugin.repo.resolveTopicModel(parent.path, this.map ?? undefined, undefined, tree)
-      : { ...tree, origin: "current" as const };
-    return t(
-      resolved.origin === "override" ? "ui.follow_parent_topic_0" : "ui.follow_current_model_0",
-      this.plugin.modelLabel(resolved.model)
-    );
-  }
-  /** The import target a reopened window keeps: its selected topic while that topic is still on the map. */
-  private reopenedImportTarget(inputs: OutlineDraftInputs): OutlineImportTarget {
-    const current = this.outlineImportTarget();
-    const selected = inputs.target.selected;
-    if (current.map !== "editable" || !selected) return current;
-    const node = this.map?.nodes.find(item => item.id === selected.id);
-    return node
-      ? { map: "editable", selected: { id: node.id, title: this.notes.get(node.id)?.title ?? node.path } }
-      : { map: "editable" };
   }
   /** The status bars for background AI work on the open map: structure review and AI outline generation. */
   /** Which button of the progress bar was pressed last, on which map: the focus waits for the other button to appear (see keepArgumentBarFocus). */
@@ -3423,30 +3393,6 @@ export class VisualAgentMapView extends ItemView {
           : {})
       });
     }
-  }
-  /** Where the card sits, for an expansion: the titles above it, the titles beside it and the map's final question (none of them when empty). */
-  private outlinePlace(node: MapNode): { path?: string[]; siblings?: string[]; finalQuestion?: string } {
-    const nodes = this.map?.nodes ?? [];
-    const titleOf = (item: MapNode): string => this.notes.get(item.id)?.title ?? "";
-    const path = this.ancestorChain(node).map(titleOf).filter(Boolean);
-    const siblings = nodes
-      .filter(item => item.parentId === node.parentId && item.id !== node.id)
-      .map(titleOf)
-      .filter(Boolean);
-    const asked =
-      this.map?.bookPipeline === undefined
-        ? nodes.find(item => item.parentId === null && item.id !== node.id && this.isFinalQuestionId(item.id))
-        : undefined;
-    const note = asked
-      ? this.notes.get(asked.id)
-      : this.map?.bookPipeline === undefined
-        ? this.imagePurposeAbove(node)
-        : undefined;
-    return {
-      ...(path.length ? { path } : {}),
-      ...(siblings.length ? { siblings } : {}),
-      ...(note ? { finalQuestion: `${note.title}: ${note.prompt}` } : {})
-    };
   }
   private treeProposalBlocked(proposal: TreeProposal): boolean {
     const { targetId } = proposal;
@@ -4072,37 +4018,13 @@ export class VisualAgentMapView extends ItemView {
     const map = this.map;
     if (!map || !this.path) return;
     const mapPath = this.path;
-    void this.referenceOutlineOf(map).then(references =>
-      exportMapWithNotice(this.app.vault, { mapPath, map, notes: this.notes, format, references })
-    );
-  }
-  /** The reference lines an outline export adds, titles read now; nothing is written back to the map. */
-  private async referenceOutlineOf(map: MapDocument): Promise<ReferenceOutline> {
-    const refs = visibleKnowledgeRefs(map);
-    const titles = new Map<string, string | null>();
-    if (refs.length) {
-      try {
-        const found = await resolveKnowledgeRefs(refs, this.plugin.repo.knowledgeRefIO());
-        for (const ref of refs) titles.set(ref.id, referenceTitle(found.get(ref.id)));
-      } catch {
-        // Unreadable: every reference is written as unavailable.
-      }
-    }
-    return referenceOutline(map, titles, {
-      prefix: t("ui.knowledge_ref_export_prefix"),
-      unavailable: t("ui.knowledge_ref_export_unavailable")
-    });
-  }
-  /** Whether the open map can take an imported outline, and the selected topic for "under the selected topic". */
-  private outlineImportTarget(): OutlineImportTarget {
-    if (!this.map || !isManagedMapPath(this.plugin.settings, this.path)) return { map: "none" };
-    const node = this.map.nodes.find(item => item.id === this.selection.state.selected);
-    if (!node) return { map: "editable" };
-    return { map: "editable", selected: { id: node.id, title: this.notes.get(node.id)?.title ?? node.path } };
+    void this.outlineImportRun
+      .referenceOutlineOf(map)
+      .then(references => exportMapWithNotice(this.app.vault, { mapPath, map, notes: this.notes, format, references }));
   }
   async importOutline(request: OutlineImportRequest): Promise<void> {
     const placement = request.placement ?? { kind: "new" };
-    if (placement.kind !== "new") return this.importOutlineIntoMap(request, placement);
+    if (placement.kind !== "new") return this.outlineImportRun.importOutlineIntoMap(request, placement);
     // A model chosen for the shallow research becomes the new topics' model, so later work on them uses it too.
     const currentModel = this.plugin.currentModelChoice().model;
     const model = (request.shallowResearch && request.model) || currentModel;
@@ -4178,230 +4100,6 @@ export class VisualAgentMapView extends ItemView {
             ...this.runAvailability.modeOptions(),
             referenceGroups: [],
             // The style no longer becomes the new map's default (#44), so the research carries it.
-            ...(request.noteStyle ? { noteStyle: request.noteStyle } : {})
-          },
-          noticeGate
-        )
-      )
-      .catch(error => errorNotice(error));
-  }
-  /** Adds the outline to the open map, as a new top-level tree or under the selected topic; existing nodes stay put. */
-  private async importOutlineIntoMap(
-    request: OutlineImportRequest,
-    placement: Exclude<OutlinePlacement, { kind: "new" }>
-  ): Promise<void> {
-    const settings = this.plugin.settings;
-    const repo = this.plugin.repo;
-    // One operation, one Notice: the shallow research that follows shares this gate.
-    const noticeGate = { shown: false };
-    const session = this.captureBackgroundSession();
-    // Checked against the map as it is when the work runs; a rejection keeps the import window open.
-    const target = (): { map: MapDocument; path: string; parent: MapNode | null } => {
-      const where = this.outlineImportTarget();
-      if (!session() || !this.map || where.map !== "editable") throw new Error(t("ui.outline_import_placement_no_map"));
-      if (placement.kind === "tree") return { map: this.map, path: this.path, parent: null };
-      const parent = this.map.nodes.find(node => node.id === placement.parentId);
-      if (!parent) throw new Error(t("ui.outline_import_selected_missing"));
-      return { map: this.map, path: this.path, parent };
-    };
-    target();
-    // Filled inside the queued work (an object, so the compiler does not narrow it away).
-    const state: {
-      rejection?: Error;
-      result?: Awaited<ReturnType<typeof addOutlineToMap>>;
-      saveFailed?: boolean;
-    } = {};
-    const currentModel = this.plugin.currentModelChoice().model;
-    let model = currentModel;
-    let written = true;
-    try {
-      await this.plugin.mutate(async () => {
-        let current;
-        try {
-          current = target();
-          request.guard?.();
-        } catch (error) {
-          state.rejection = error instanceof Error ? error : new Error(String(error));
-          return;
-        }
-        const { map, path, parent } = current;
-        // AI lock: an outline from the AI may not add children under a locked topic; a user outline is the user's edit.
-        if (
-          request.aiGenerated &&
-          parent &&
-          this.runAvailability.aiLockReason(
-            "addChild",
-            [parent.id],
-            new Map([[parent.id, await repo.readNote(parent.path, map)]])
-          )
-        ) {
-          const skippedCount = request.nodes.length;
-          new Notice(t("ui.ai_locked_outline_skipped_0", skippedCount));
-          state.rejection = new Error(t("ui.ai_locked_outline_skipped_0", skippedCount));
-          return;
-        }
-        // A model chosen for the shallow research becomes the new topics' model; otherwise they inherit like new children.
-        const baseModel = parent
-          ? inheritModel((await repo.readNote(parent.path, map)).model, currentModel)
-          : currentModel;
-        model = (request.shallowResearch && request.model) || baseModel;
-        // A style chosen here shapes the root note's sections and the research for this import only: it is not recorded on
-        // a new topic and an import never changes this map's default (#44).
-        await this.noteStyles.refresh();
-        const template = (
-          await this.mapStyle(settings.language, {
-            style: request.noteStyle,
-            notify: true,
-            gate: noticeGate
-          })
-        ).template;
-        if (!session()) {
-          state.rejection = new Error(t("ui.outline_import_placement_no_map"));
-          return;
-        }
-        const result = await addOutlineToMap(
-          repo,
-          map,
-          path,
-          model,
-          request.nodes,
-          request.source,
-          parent?.id ?? null,
-          template,
-          undefined,
-          Boolean(request.shallowResearch && request.model && request.model !== baseModel)
-        );
-        state.result = result;
-        const created = result.created;
-        if (!created.length && !result.failure) return;
-        for (const node of created) {
-          try {
-            this.notes.set(node.id, await repo.readNote(node.path, { ...map, nodes: [...map.nodes, ...created] }));
-          } catch {
-            // The note exists; the view reloads it on the next hydrate.
-          }
-        }
-        // The notes were made outside the transaction (D-2026-10-319, D-2026-10-320): any failure puts the vault back as it was.
-        // A note the saved Map.md still holds is kept (the map must not point at a missing file); the rest go to the trash.
-        const rollBack = async (error: unknown): Promise<void> => {
-          const cause = error instanceof Error ? error : new Error(String(error));
-          let referenced: Set<string> | null = null;
-          if (created.length) {
-            try {
-              referenced = new Set((await repo.readMap(path)).nodes.map(node => node.id));
-            } catch {
-              // Map.md cannot be read: nothing is trashed.
-            }
-          }
-          const kept: string[] = [];
-          for (const node of [...created].reverse()) {
-            const file = repo.app.vault.getAbstractFileByPath(node.path);
-            if (!referenced || referenced.has(node.id)) {
-              kept.unshift(node.path);
-              continue;
-            }
-            if (!(file instanceof TFile)) {
-              this.notes.delete(node.id);
-              continue;
-            }
-            try {
-              await repo.app.fileManager.trashFile(file);
-              this.notes.delete(node.id);
-            } catch {
-              kept.unshift(node.path);
-            }
-          }
-          this.render();
-          if (!kept.length) {
-            state.rejection = cause;
-            return;
-          }
-          // Notes remain: the window closes so a retry cannot create a second set.
-          state.saveFailed = true;
-          new Notice(t("ui.outline_import_map_save_failed", `${errorMessage(cause)} (${kept.join(", ")})`));
-        };
-        if (result.failure) return rollBack(new Error(result.failure));
-        const top = created[0];
-        const ids = new Set(created.map(node => node.id));
-        // Created notes, the Map.md edit and the derived data are one transaction; undo parks the notes in Unassigned.
-        const tx = this.mapWrite.beginMapTransaction();
-        for (const node of created) tx.create(node.path, repo.topicFolder(path, "Unassigned"), map.id);
-        const viewport = clone(map.viewport);
-        const opened = this.map;
-        let after!: MapDocument;
-        try {
-          const entry = await tx
-            .editMap(path, next => {
-              // Map.md on disk may hold an older viewport: the edit starts from the one on screen.
-              next.viewport = clone(viewport);
-              next.nodes.push(...created);
-              // The map may have been swapped for the file version by the conflict window: without the parent there,
-              // the outline becomes a new tree rather than a node pointing at a missing parent.
-              const owner = parent ? next.nodes.find(node => node.id === parent.id && !ids.has(node.id)) : undefined;
-              const outlineTop = next.nodes.find(node => node.id === top.id)!;
-              if (owner) {
-                owner.collapsed = false;
-                this.mapLayout.arrangeBranch(next, owner.id, ids, undefined);
-              } else {
-                outlineTop.parentId = null;
-                next.nodes = arrangeNewTree(next.nodes, top.id, ids, this.mapLayout.cardHeightOf, layoutOf(next));
-              }
-              after = clone(next);
-            })
-            .commit();
-          this.history.push(entry);
-          // A conflict window replaces this.map: the viewport on screen wins over the one in the file version.
-          if (this.map && (this.map !== opened || JSON.stringify(after.viewport) !== JSON.stringify(viewport)))
-            this.map.viewport = clone(after.viewport);
-        } catch (error) {
-          await rollBack(error);
-          return;
-        }
-        const placed = this.map?.nodes.find(node => node.id === top.id);
-        if (placed) {
-          this.selection.setSelected(placed.id);
-          this.render();
-          this.focusNode(placed, false);
-        }
-      });
-    } catch {
-      written = false; // mutate() has already shown the Notice.
-    }
-    if (state.rejection) throw state.rejection;
-    const outcome = state.result;
-    if (!outcome) return;
-    // The result notice says where the topics went and how many there are.
-    if (!state.saveFailed && written && outcome.created.length) {
-      const where =
-        placement.kind === "tree"
-          ? t("ui.outline_import_placement_tree")
-          : this.notes.get(placement.parentId)?.title
-            ? t("ui.outline_import_placement_under_named", this.notes.get(placement.parentId)?.title ?? "")
-            : t("ui.outline_import_placement_under");
-      new Notice(t("ui.outline_import_done_0_1", outcome.created.length, where));
-    }
-    if (state.saveFailed || !written || !request.shallowResearch || !outcome.created.length) return;
-    // An outline with several top headings, or one without a root of its own (quick explore drops the topic's root),
-    // is researched under the parent.
-    const owner = placement.kind === "under" ? placement.parentId : null;
-    const several =
-      owner !== null && (!!request.researchEveryTopic || request.nodes.filter(node => node.parent === null).length > 1);
-    const top = this.map?.nodes.find(node => node.id === (several ? owner : outcome.created[0].id));
-    if (!top) return;
-    // Every other created topic descends from the outline's top topic; the top topic and an "under" parent are not researched.
-    const ids = new Set((several ? outcome.created : outcome.created.slice(1)).map(node => node.id));
-    const children = (this.map?.nodes ?? []).filter(node => ids.has(node.id));
-    if (!children.length) return;
-    // The import window closes once the topics exist; the research runs in the background (Stop is on the batch badge).
-    void this.plugin
-      .confirmAiUsage(model, () =>
-        this.researchRun.startShallowResearch(
-          top,
-          children,
-          {
-            ...this.runAvailability.modeOptions(),
-            referenceGroups: [],
-            ...request.researchOptions,
             ...(request.noteStyle ? { noteStyle: request.noteStyle } : {})
           },
           noticeGate
@@ -7628,6 +7326,24 @@ export class VisualAgentMapView extends ItemView {
     await this.crossMapPaste.copyBranches(this.selectedRoots(), target, {});
   }
   // ---- Clipboard: copy and paste of branches inside one map (decisions #25, #29) -----------------------------------
+  private outlineImportRunState?: OutlineImportRun;
+  /** Adding an outline to the open map, and what an outline request or export takes from it (outline-import-run.ts). */
+  private get outlineImportRun(): OutlineImportRun {
+    return (this.outlineImportRunState ??= new OutlineImportRun({
+      session: () => this.session,
+      plugin: this.plugin,
+      cardContext: () => this.cardContext,
+      selection: () => this.selection,
+      runAvailability: () => this.runAvailability,
+      mapWrite: () => this.mapWrite,
+      mapLayout: () => this.mapLayout,
+      researchRun: () => this.researchRun,
+      captureSession: () => this.captureBackgroundSession(),
+      render: () => this.render(),
+      focusNode: (node, center) => this.focusNode(node, center),
+      imagePurposeAbove: node => this.imagePurposeAbove(node)
+    }));
+  }
   private crossMapPasteState?: CrossMapPaste;
   /** Pasting and copying topics, within this map and across maps (cross-map-paste.ts). */
   private get crossMapPaste(): CrossMapPaste {
@@ -7668,14 +7384,18 @@ export class VisualAgentMapView extends ItemView {
       enqueue: work => this.enqueue(work),
       paste: {
         images: event => this.pasteCanvasImages(event),
-        outline: (request, placement) => this.importOutlineIntoMap(request, placement),
+        outline: (request, placement) => this.outlineImportRun.importOutlineIntoMap(request, placement),
         branches: (payload, raw) => this.crossMapPaste.pasteBranches(payload, raw)
       }
     }));
   }
   /** True when branches cannot be changed here: integration mode, AIM, or no saved map. */
   private clipboardReadOnly(): boolean {
-    return this.notesLoading() || this.selection.state.multiSelectMode || this.outlineImportTarget().map !== "editable";
+    return (
+      this.notesLoading() ||
+      this.selection.state.multiSelectMode ||
+      this.outlineImportRun.outlineImportTarget().map !== "editable"
+    );
   }
   private async claimToCurrent(file: TFile): Promise<void> {
     if (!this.map) return;
@@ -7993,7 +7713,7 @@ export class VisualAgentMapView extends ItemView {
       path: () => this.path,
       fence: () => this.captureMapSession(),
       outlineNodes: map => this.mapLayout.onScreenSiblingOrder(map),
-      referenceOutline: map => this.referenceOutlineOf(map),
+      referenceOutline: map => this.outlineImportRun.referenceOutlineOf(map),
       outlineSummary: id => {
         const summary = this.notes.get(id)?.summary ?? "";
         return isPlaceholder(summary) ? "" : summary;
@@ -10980,48 +10700,6 @@ export class VisualAgentMapView extends ItemView {
   private externalScope(): ExternalScope {
     const adapter = this.app.vault.adapter;
     return { vaultBase: adapter instanceof FileSystemAdapter ? adapter.getBasePath() : undefined };
-  }
-  /**
-   * The outline request with the map's data sources in its own untrusted block. The sources go in as they are when the whole
-   * request fits the outline budget, else condensed once; still too big refuses before any request. A stop is rethrown; a
-   * failed read gives no sources and the request continues as it was.
-   */
-  private async withOutlineSources(
-    request: OutlineGenerateRequest,
-    signal: AbortSignal,
-    /** Sent beside the map's sources (a chat turn's attachments), in the same untrusted block. */
-    extraGroups: ReferenceGroup[] = []
-  ): Promise<OutlineGenerateRequest> {
-    const session = this.captureBackgroundSession();
-    const check = (): void => {
-      if (!session() || signal.aborted) throw new DOMException("Aborted", "AbortError");
-    };
-    const groups = [...(await this.readMapSourceGroups(signal)), ...extraGroups];
-    check();
-    const sourceMaterial = await outlineSourceMaterial(request, groups, () => {
-      check();
-      return this.plugin.aiTasks.condenseReferences(
-        {
-          title: this.map?.title ?? "",
-          summary: "",
-          rules: "",
-          detail: "",
-          task: "",
-          ancestors: "",
-          referenceGroups: groups,
-          mode: "task",
-          researchMode: "local",
-          researchDepth: "fast",
-          visualMode: "off",
-          ...this.usageMapField()
-        },
-        request.model,
-        request.reasoning,
-        signal
-      );
-    });
-    check();
-    return sourceMaterial ? { ...request, sourceMaterial } : request;
   }
   /**
    * What a Next Step dialog needs to hide itself once AI starts: the card shows running and Stop from `begin` until

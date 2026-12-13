@@ -786,13 +786,13 @@ integrationTest('importOutline under a topic that is no longer on the map reject
 
 integrationTest('the import window gets its target from the open view: editable map, selection title, an old AIM map', async () => {
   const h = await placementHarness();
-  assert.deepEqual(plain(h.view.outlineImportTarget()), { map: 'editable' });
+  assert.deepEqual(plain(h.view.outlineImportRun.outlineImportTarget()), { map: 'editable' });
   h.view.selection.setSelected(h.oldChild.id); h.view.notes.set(h.oldChild.id, await h.repo.readNote(h.oldChild.path));
-  assert.deepEqual(plain(h.view.outlineImportTarget()), { map: 'editable', selected: { id: h.oldChild.id, title: 'Old child' } });
+  assert.deepEqual(plain(h.view.outlineImportRun.outlineImportTarget()), { map: 'editable', selected: { id: h.oldChild.id, title: 'Old child' } });
   h.view.map = { ...h.view.map, aim: { version: 1 } };
-  assert.equal(h.view.outlineImportTarget().map, 'editable', 'an old AIM map takes an import like any map');
+  assert.equal(h.view.outlineImportRun.outlineImportTarget().map, 'editable', 'an old AIM map takes an import like any map');
   h.view.map = null;
-  assert.deepEqual(plain(h.view.outlineImportTarget()), { map: 'none' });
+  assert.deepEqual(plain(h.view.outlineImportRun.outlineImportTarget()), { map: 'none' });
 });
 
 integrationTest('importOutline under a topic removed from Map.md meanwhile: choosing the file version makes the outline a new tree, never a dangling parent', async () => {
@@ -1194,7 +1194,7 @@ integrationTest('view: a renamed ancestor in the outline box or the review list 
   const view = new VisualAgentMapView({ app }, plugin);
   const sent = []; view.importOutline = async request => { sent.push(request.nodes); };
   const generated = withSummary('# R\n## A\n### X\n### Y\n## B', ['r', 'a', 'ax', 'ay', 'b']);
-  view.outlineImportTarget = () => ({ map: 'editable' });
+  view.outlineImportRun.outlineImportTarget = () => ({ map: 'editable' });
   let modal; view.openMapModal = m => { modal = m; return m; };
   view.openOutlineImport(undefined, api.outlineSummaryBank(generated));
   await modal.create({ nodes: api.parseOutline('# Renamed\n## A\n### X\n### Y\n## B').nodes, source: null, shallowResearch: false });
@@ -1214,7 +1214,7 @@ integrationTest('view: the outline box and the quick-explore review hand the AI 
   const sent = []; view.importOutline = async request => { sent.push(request.nodes); };
   const generated = withSummary('# R\n## A\n### X\n## B', ['r', 'a', 'ax', 'b']);
   const bank = api.outlineSummaryBank(generated);
-  view.outlineImportTarget = () => ({ map: 'editable' });
+  view.outlineImportRun.outlineImportTarget = () => ({ map: 'editable' });
   let modal; view.openMapModal = m => { modal = m; return m; };
   view.openOutlineImport(undefined, bank);
   await modal.create({ nodes: api.parseOutline('# R\n## A\n### X\n## Typed').nodes, source: null, shallowResearch: false });
@@ -1250,7 +1250,7 @@ integrationTest('outline preparation: a pending usage prompt reserves the slot a
 integrationTest('outline preparation: Stop while sources are read prevents the provider call', async () => {
   const h = await draftHarness();
   let release;
-  h.view.withOutlineSources = request => new Promise(resolve => { release = () => resolve(request); });
+  h.view.outlineImportRun.withOutlineSources = request => new Promise(resolve => { release = () => resolve(request); });
   const run = h.view.outlineGenerator('T').generate({ topic: 'T', presetText: 'p' }, new AbortController().signal, () => draftInputs());
   await until(() => !!release);
   dom.button(h.bar(), 'Stop research').click();

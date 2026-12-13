@@ -71,7 +71,7 @@ async function harness({ children = 2, extraTree = false, plan, ask, language = 
   repo.settings = host.settings;
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: class { constructor(message) { notices.push(message); } } } });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
-  Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, hydrate: async () => {}, ancestorContext: async () => '' });
+  Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, ancestorContext: async () => '' }); Object.assign(view.mapWrite ??= {}, { hydrate: async () => {} });
   view.noteRecord.queueCharts = () => {};
   view.notes = new Map(mapDoc.nodes.map(node => [node.id, { title: node.path.split('/').pop().replace(/\.md$/, ''), summary: '', status: 'idea', detail: '' }]));
   const state = () => host.expansionBatches.get(KEY);
@@ -102,7 +102,7 @@ async function raHarness(options) {
   if (!options?.knowledge) for (const node of h.view.map.nodes) if (!node.parentId) node.treeKind = 'analysis';
   h.view.readMapSourceGroups = async () => [];
   // The fake vault write does not move the view's notes: hydrate marks the cards that were researched or integrated as completed.
-  h.view.hydrate = async () => {
+  h.view.mapWrite.hydrate = async () => {
     for (const entry of h.asks) for (const [id, note] of h.view.notes) if (note.title === entry.title) note.status = 'completed';
   };
   h.state2 = () => h.host.expansionBatches.get(RA_KEY);

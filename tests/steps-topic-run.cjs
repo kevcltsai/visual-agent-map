@@ -614,7 +614,7 @@ function viewOverDouble(start) {
   const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...S.obsidian, Notice: class {} } });
   const plugin = { settings: { ...S.DEFAULT_SETTINGS, language: 'en' }, running: new Set(), activeTasks: new Map(), topicRuns: { start }, views: () => [] };
   const view = new VisualAgentMapView({ app: {} }, plugin);
-  Object.assign(view, { map: { id: 'm', nodes: [], viewport: {} }, contentEl: { querySelector: () => null }, render() {}, hydrate: async () => {} });
+  Object.assign(view, { map: { id: 'm', nodes: [], viewport: {} }, contentEl: { querySelector: () => null }, render() {},  }); Object.assign(view.mapWrite ??= {}, { hydrate: async () => {} });
   return { view, plugin };
 }
 

@@ -611,8 +611,8 @@ test('R2 L2: Ctrl+Z and redo of a run say which cards were left as they are (one
   const h = await tree();
   h.reply = fixes(h);
   await finish(h);
-  h.view.resolveMapConflict = async () => false;
-  h.view.persist = async () => {};
+  h.view.mapWrite.resolveMapConflict = async () => false;
+  h.view.mapWrite.persist = async () => {};
   await h.repo.updateNote(h.cost.path, { detail: 'Total cost is 48. Edited later.' });
   const start = notices.length;
   await h.view.travel(false);

@@ -226,7 +226,7 @@ integrationTest('selected subtopics move together and copied notes keep their co
   await repo.updateNote(first.path, { detail: 'Original knowledge', preview: 'My handwritten preview' });
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, rebuildDerivedData: async () => {} };
-  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.hydrate = async () => {};
+  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.mapWrite.hydrate = async () => {};
   view.selection.replaceMulti([first.id]);
   await view.moveBranches(view.selectedRoots(), second);
   assert.equal((await repo.readMap(mapPath)).nodes.find(node => node.id === first.id).parentId, second.id);
@@ -264,7 +264,7 @@ integrationTest('failed batch copy parks created notes and leaves the map unchan
   first.parentId = root.id; second.parentId = root.id; mapDoc.nodes.push(first, second); await repo.saveMap(mapPath, mapDoc);
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, rebuildDerivedData: async () => {} };
-  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.hydrate = async () => {};
+  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.mapWrite.hydrate = async () => {};
   view.selection.replaceMulti([first.id, second.id]);
   const duplicate = repo.duplicateNote.bind(repo); let count = 0;
   repo.duplicateNote = async (...args) => { if (++count === 2) throw new Error('injected duplicate failure'); return duplicate(...args); };
@@ -280,7 +280,7 @@ integrationTest('failed map save during copy parks the duplicate without changin
   await app.vault.create(mapPath, core.serializeMap(mapDoc));
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, rebuildDerivedData: async () => {} };
-  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.hydrate = async () => {};
+  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.mapWrite.hydrate = async () => {};
   view.selection.replaceMulti([root.id]);
   const save = repo.saveMap.bind(repo); let fail = true;
   repo.saveMap = async (...args) => { if (fail) { fail = false; throw new Error('injected map save failure'); } return save(...args); };
@@ -299,7 +299,7 @@ integrationTest('removing selected subtopic branches parks notes and can be undo
   mapDoc.nodes.push(child, grandchild); await repo.saveMap(mapPath, mapDoc);
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, rebuildDerivedData: async () => {} };
-  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.hydrate = async () => {};
+  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.mapWrite.hydrate = async () => {};
   view.selection.replaceMulti([child.id]); await view.removeSelected();
   assert.equal((await repo.readMap(mapPath)).nodes.length, 1);
   assert.equal((await repo.readNote(`Agent Workspace/Topics/map-a/Unassigned/Child.md`)).topicState, 'unassigned');
@@ -316,7 +316,7 @@ integrationTest('failed batch removal restores map and active note ownership', a
   mapDoc.nodes.push(child); await repo.saveMap(mapPath, mapDoc);
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, rebuildDerivedData: async () => {} };
-  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.hydrate = async () => {};
+  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.mapWrite.hydrate = async () => {};
   view.selection.replaceMulti([child.id]);
   const save = repo.saveMap.bind(repo); let fail = true;
   repo.saveMap = async (...args) => { if (fail) { fail = false; throw new Error('injected map save failure'); } return save(...args); };
@@ -335,7 +335,7 @@ integrationTest('failed rebuild after batch removal also restores map and notes'
   mapDoc.nodes.push(child); await repo.saveMap(mapPath, mapDoc);
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian }); let fail = true;
   const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, rebuildDerivedData: async () => { if (fail) { fail = false; throw new Error('injected rebuild failure'); } } };
-  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.hydrate = async () => {};
+  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.mapWrite.hydrate = async () => {};
   view.selection.replaceMulti([child.id]);
   await assert.rejects(view.removeSelected(), /injected rebuild failure/);
   assert.equal((await repo.readMap(mapPath)).nodes.length, 2);
@@ -349,7 +349,7 @@ integrationTest('confirmed child batches rebuild derived data only once', async 
   await app.vault.create(mapPath, core.serializeMap(mapDoc));
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(withExpansionCoordinator({ repo, settings: { ...DEFAULT_SETTINGS }, rebuildDerivedData: async () => { rebuilds++; } })));
-  view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.hydrate = async () => {}; view.focusNode = () => {};
+  view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.focusNode = () => {};
   await view.createChildBatch(parent, [
     { title: 'One', task: 'Task one', contribution: 'First' },
     { title: 'Two', task: 'Task two', contribution: 'Second' },
@@ -367,7 +367,7 @@ integrationTest('accepted research suggestions get a summary: the contribution, 
   await app.vault.create(mapPath, core.serializeMap(mapDoc));
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(withExpansionCoordinator({ repo, settings: { ...DEFAULT_SETTINGS }, rebuildDerivedData: async () => {} })));
-  view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.hydrate = async () => {}; view.focusNode = () => {};
+  view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.focusNode = () => {};
   const children = await view.createChildBatch(parent, [
     { title: 'Has contribution', task: 'Ask this', contribution: 'What it adds.\nSecond line [[x]]' },
     { title: 'Task only', task: 'Why does it matter?', contribution: '' },
@@ -385,7 +385,7 @@ integrationTest('two-level child batches attach grandchildren and still rebuild 
   await app.vault.create(mapPath, core.serializeMap(mapDoc));
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(withExpansionCoordinator({ repo, settings: { ...DEFAULT_SETTINGS }, rebuildDerivedData: async () => { rebuilds++; } })));
-  view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.hydrate = async () => {}; view.focusNode = () => {};
+  view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.focusNode = () => {};
   await view.createChildBatch(parent, [
     { title: 'A', task: 'Explore A', contribution: '' },
     { title: 'B', task: 'Explore B', contribution: '' },
@@ -403,7 +403,7 @@ integrationTest('orphan grandchild proposals fail instead of silently disappeari
   await app.vault.create(mapPath, core.serializeMap(mapDoc));
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(withExpansionCoordinator({ repo, settings: { ...DEFAULT_SETTINGS }, rebuildDerivedData: async () => {} })));
-  view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.hydrate = async () => {};
+  view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.mapWrite.hydrate = async () => {};
   await assert.rejects(view.createChildBatch(parent, [{ title: 'Orphan', task: '', contribution: '', parentTitle: 'Missing' }]), /Select the parent topic before its child/);
   assert.equal((await repo.readMap(mapPath)).nodes.length, 1);
 });
@@ -414,7 +414,7 @@ integrationTest('duplicate first-level proposal names cannot misplace grandchild
   await app.vault.create(mapPath, core.serializeMap(mapDoc));
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(withExpansionCoordinator({ repo, settings: { ...DEFAULT_SETTINGS }, rebuildDerivedData: async () => {} })));
-  view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.hydrate = async () => {};
+  view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.mapWrite.hydrate = async () => {};
   await assert.rejects(view.createChildBatch(parent, [
     { title: 'Same', task: '', contribution: '' },
     { title: 'Same', task: '', contribution: '' },
@@ -445,7 +445,7 @@ integrationTest('structural two-level child creation stores shallow-research set
   await app.vault.create(mapPath, core.serializeMap(mapDoc));
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const plugin = withExpansionCoordinator({ repo, settings: { ...DEFAULT_SETTINGS }, rebuildDerivedData: async () => {} });
-  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.hydrate = async () => {}; view.focusNode = () => {};
+  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.focusNode = () => {};
   const researched = []; researchSeam(view).run = async node => { researched.push(node.id); await repo.updateNote(node.path, { status: 'running' }); };
   await view.createChildBatch(parent, [
     { title: 'A', task: 'Research A', contribution: '' },
@@ -465,7 +465,7 @@ integrationTest('guided child creation stores shallow-research settings without 
   await app.vault.create(mapPath, core.serializeMap(mapDoc));
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const plugin = withExpansionCoordinator({ repo, settings: { ...DEFAULT_SETTINGS }, rebuildDerivedData: async () => {} });
-  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.hydrate = async () => {}; view.focusNode = () => {};
+  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.focusNode = () => {};
   const researched = []; researchSeam(view).run = async child => { researched.push(child.id); await repo.updateNote(child.path, { status: 'running' }); };
   await view.createChildBatch(parent, [{ title: 'Research me', task: 'Find evidence', contribution: '', parentTitle: '' }], { researchMode: 'local', researchDepth: 'fast', visualMode: 'off', referenceGroups: [], shallowResearch: true });
   assert.deepEqual(researched, []);
@@ -478,7 +478,7 @@ integrationTest('one shallow-research startup failure marks that child and does 
   const failures = [], started = [];
   const plugin = withExpansionCoordinator({ repo, settings: { ...DEFAULT_SETTINGS }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, pendingSuggestions: new Map(), pendingResearchOptions: new Map(), rebuildDerivedData: async () => {}, mutate: async work => work(), recordFailure: (context, error) => { failures.push(`${context}: ${error.message}`); return error.message; } });
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.hydrate = async () => {};
+  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.mapWrite.hydrate = async () => {};
   researchSeam(view).run = async (child, _done, failed, _options, accepted) => {
     const note = await repo.readNote(child.path); started.push(note.title);
     if (note.title === 'First') { await repo.updateNote(child.path, { status: 'error' }); const message = plugin.recordFailure('AI task failed', new Error('startup failed')); failed?.(message); return null; }
@@ -504,7 +504,7 @@ integrationTest('shallow research uses the research-topic task when a child has 
   const tasks = [];
   const plugin = withExpansionCoordinator({ repo, settings: { ...DEFAULT_SETTINGS, language: 'en' }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, pendingSuggestions: new Map(), pendingResearchOptions: new Map(), rebuildDerivedData: async () => {}, mutate: async work => work(), recordFailure: (_context, error) => error.message });
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.hydrate = async () => {};
+  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.mapWrite.hydrate = async () => {};
   researchSeam(view).run = async (_child, _done, _failed, options, accepted) => { tasks.push(options.task); accepted?.(); return { finished: Promise.resolve() }; };
   const options = { researchMode: 'research', researchDepth: 'fast', visualMode: 'off', referenceGroups: [], outputLanguage: 'en', requirements: '' };
   const children = await view.createChildBatch(parent, [{ title: 'Night markets', task: '', contribution: '' }, { title: 'Asked', task: 'Why do they exist?', contribution: '' }], options);
@@ -520,7 +520,7 @@ integrationTest('cancelling shallow research stops the batch without marking uns
   const failures = [], started = [], controller = new AbortController(); let finishFirst;
   const plugin = withExpansionCoordinator({ repo, settings: { ...DEFAULT_SETTINGS }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, pendingSuggestions: new Map(), pendingResearchOptions: new Map(), rebuildDerivedData: async () => {}, mutate: async work => work(), recordFailure: (context, error) => { failures.push(`${context}: ${error.message}`); return error.message; } });
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.hydrate = async () => {};
+  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.mapWrite.hydrate = async () => {};
   researchSeam(view).run = async (child, _done, failed, options, accepted) => {
     const note = await repo.readNote(child.path); started.push(note.title); await repo.updateNote(child.path, { status: 'running' }); accepted?.();
     const finished = new Promise(resolve => { finishFirst = resolve; options.signal.addEventListener('abort', async () => { await repo.updateNote(child.path, { status: note.status }); resolve(); }, { once: true }); });
@@ -545,7 +545,7 @@ integrationTest('shallow research without chosen sources gives each child no ref
   await app.vault.create(mapPath, core.serializeMap(mapDoc));
   const plugin = withExpansionCoordinator({ repo, settings: { ...DEFAULT_SETTINGS }, rebuildDerivedData: async () => {}, recordFailure: (_context, error) => error.message, mutate: async work => work(), views: () => [view] });
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.hydrate = async () => {};
+  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.mapWrite.hydrate = async () => {};
   const received = [];
   researchSeam(view).run = async (_child, _done, _failed, options, accepted) => { received.push(options.referenceGroups); accepted(); return { finished: Promise.resolve() }; };
   const children = await view.createChildBatch(parent, [
@@ -563,7 +563,7 @@ integrationTest('accepted shallow research is parallel, detached from modal clos
   const controller = new AbortController(), started = [], finish = new Map(), signals = [];
   const plugin = withExpansionCoordinator({ repo, settings: { ...DEFAULT_SETTINGS }, rebuildDerivedData: async () => {}, recordFailure: (_context, error) => error.message, mutate: async work => work(), views: () => [view] });
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.hydrate = async () => {};
+  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.mapWrite.hydrate = async () => {};
   const received = new Map();
   researchSeam(view).run = async (child, _done, _failed, options, accepted) => {
     started.push((await repo.readNote(child.path)).title);
@@ -600,13 +600,13 @@ integrationTest('guided AI wait leaves map mutations free and creates the review
   const plugin = withExpansionCoordinator({ repo, settings: { ...DEFAULT_SETTINGS }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, pendingSuggestions: new Map(), pendingResearchOptions: new Map(), rebuildDerivedData: async () => {}, recordFailure: (_context, error) => error.message,
     askModel: () => new Promise(resolve => { resolveModel = resolve; }), mutate(work) { const job = tail.then(work); tail = job.catch(() => {}); return job; } });
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.hydrate = async () => {}; view.focusNode = () => {};
+  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.focusNode = () => {};
   const options = { researchMode: 'local', researchDepth: 'fast', visualMode: 'off', referenceGroups: [], shallowResearch: false };
   let create;
   const job = view.proposeChildren(parent, options, '', (items, run) => { create = () => run(items); }, message => assert.fail(message));
   await new Promise(resolve => setTimeout(resolve, 0)); assert.equal(plugin.quickExpandPending.has(parent.path), true);
   let moved = false;
-  const change = plugin.mutate(async () => { await view.mapChange(map => { map.nodes[0].x = 500; }, false); moved = true; });
+  const change = plugin.mutate(async () => { await view.mapWrite.mapChange(map => { map.nodes[0].x = 500; }, false); moved = true; });
   const progressed = await Promise.race([change.then(() => true), new Promise(resolve => setTimeout(() => resolve(false), 100))]);
   resolveModel({ summary: '', detail: '', visualReferences: [], suggestions: [{ title: 'Child', task: 'Explore', contribution: '', parentTitle: '' }] });
   await job;
@@ -626,7 +626,7 @@ integrationTest('accepted guided expansion closes its modal but still offers a d
     askModel: (_context, _model, _reasoning, _signal, _exchange, onAccepted) => { onAccepted?.(); return pending.promise; }
   });
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.hydrate = async () => {}; view.focusNode = () => {};
+  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.focusNode = () => {};
   const options = { researchMode: 'local', researchDepth: 'fast', visualMode: 'off', referenceGroups: [], shallowResearch: false, signal: modalController.signal };
   const job = view.proposeChildren(parent, options, '', items => { offered = items; }, message => assert.fail(message), () => { accepted = true; modalController.abort(); });
   await until(() => accepted);
@@ -654,7 +654,7 @@ integrationTest('stopping shallow research on reviewed subtopics before child ac
     }
   });
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.hydrate = async () => {}; view.focusNode = () => {};
+  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.focusNode = () => {};
   let childSignal, failure = '', create;
   researchSeam(view).run = async (_child, _done, failed, options) => {
     childSignal = options.signal;
@@ -691,7 +691,7 @@ integrationTest('guided expansion keeps a genuine provider failure visible after
       throw new Error('provider unavailable');
     } });
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.hydrate = async () => {}; view.focusNode = () => {};
+  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.focusNode = () => {};
   let childSignal, create;
   researchSeam(view).run = async (_child, _done, _failed, options) => { childSignal = options.signal; return new Promise(resolve => childSignal.addEventListener('abort', () => resolve(null), { once: true })); };
   await view.proposeChildren(parent, { researchMode: 'research', researchDepth: 'fast', visualMode: 'off', referenceGroups: [], shallowResearch: true }, '', (items, run) => { create = () => run(items); }, message => assert.fail(message));
@@ -712,7 +712,7 @@ integrationTest('Map Stop before accepted decomposition ignores a late answer wi
   const plugin = withExpansionCoordinator({ repo, settings: { ...DEFAULT_SETTINGS }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, pendingSuggestions: new Map(), pendingResearchOptions: new Map(), rebuildDerivedData: async () => {}, mutate: async work => work(), recordFailure: (context, error) => { recorded.push(`${context}: ${error.message}`); return error.message; },
     askModel: (_context, _model, _reasoning, _signal, _exchange, onAccepted) => { onAccepted?.(); accepted = true; return new Promise(resolve => { resolveModel = resolve; }); } });
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.hydrate = async () => {}; view.focusNode = () => {};
+  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.focusNode = () => {};
   const job = view.proposeChildren(parent, { researchMode: 'research', researchDepth: 'fast', visualMode: 'off', referenceGroups: [], shallowResearch: true }, '', () => assert.fail('late answer offered'), message => assert.fail(message));
   await until(() => accepted && plugin.activeTasks.has(parent.path));
   plugin.activeTasks.get(parent.path).abort();
@@ -740,7 +740,7 @@ integrationTest('Map Stop during accepted decomposition treats provider AbortErr
         return new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(makeError()), { once: true }));
       } });
     const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-    const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.hydrate = async () => {}; view.focusNode = () => {};
+    const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.focusNode = () => {};
     let failedCallback = '';
     const job = view.proposeChildren(parent, { researchMode: 'research', researchDepth: 'fast', visualMode: 'off', referenceGroups: [], shallowResearch: true }, '', () => assert.fail('cancelled answer offered'), message => { failedCallback = message; });
     await until(() => accepted && plugin.activeTasks.has(parent.path));
@@ -769,7 +769,7 @@ integrationTest('guided expansion lets a terminal render exception after Stop re
       return new Promise((_resolve, reject) => signal.addEventListener('abort', () => { const error = new Error('cancelled'); error.name = 'AbortError'; reject(error); }, { once: true }));
     } });
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.hydrate = async () => {}; view.focusNode = () => {};
+  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.mapWrite.hydrate = async () => {}; view.focusNode = () => {};
   view.render = () => { if (providerSignal?.aborted && !terminalRenderFailed) { terminalRenderFailed = true; throw new Error('terminal render failure'); } };
   let failure = '';
   const job = view.proposeChildren(parent, { researchMode: 'research', researchDepth: 'fast', visualMode: 'off', referenceGroups: [], shallowResearch: false }, '', () => assert.fail('cancelled answer offered'), message => { failure = message; });
@@ -789,12 +789,12 @@ integrationTest('reviewed subtopics are refused when their parent was removed wh
   const plugin = withExpansionCoordinator({ repo, settings: { ...DEFAULT_SETTINGS }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, pendingSuggestions: new Map(), pendingResearchOptions: new Map(), rebuildDerivedData: async () => {}, recordFailure: (_context, failure) => failure.message,
     askModel: () => new Promise(resolve => { resolveModel = resolve; }), mutate(work) { const job = tail.then(work); tail = job.catch(() => {}); return job; } });
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.hydrate = async () => {}; view.focusNode = () => {};
+  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.focusNode = () => {};
   const options = { researchMode: 'local', researchDepth: 'fast', visualMode: 'off', referenceGroups: [], shallowResearch: false };
   let create;
   const job = view.proposeChildren(parent, options, '', (items, run) => { create = () => run(items); }, message => assert.fail(message));
   await new Promise(resolve => setTimeout(resolve, 0));
-  await plugin.mutate(() => view.mapChange(map => { map.nodes = []; }));
+  await plugin.mutate(() => view.mapWrite.mapChange(map => { map.nodes = []; }));
   resolveModel({ summary: '', detail: '', visualReferences: [], suggestions: [{ title: 'Stale child', task: 'Explore', contribution: '', parentTitle: '' }] });
   await job;
   await assert.rejects(create(), /map or parent topic changed/);
@@ -849,8 +849,8 @@ integrationTest('partial child creation invalidates the proposal so retry cannot
   pendingSuggestions.flush = async () => { persisted = JSON.parse(JSON.stringify([...pendingSuggestions])); };
   const plugin = withExpansionCoordinator({ repo, settings: { ...DEFAULT_SETTINGS }, pendingSuggestions, pendingResearchOptions: new Map(), rebuildDerivedData: async () => {}, mutate: async work => { queued++; return work(); } });
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.hydrate = async () => {}; view.focusNode = () => {};
-  view.noteChange = async () => { if (++changes === 2) throw new Error('injected note write failure'); };
+  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.focusNode = () => {};
+  view.mapWrite.noteChange = async () => { if (++changes === 2) throw new Error('injected note write failure'); };
   await view.proposeChildren(parent, undefined, '', (_items, confirm) => { create = confirm; }, message => assert.fail(message));
   await assert.rejects(create(suggestions), /Some subtopics were created/);
   assert.equal(queued, 1); assert.equal(plugin.pendingSuggestions.has(parent.path), false);
@@ -867,7 +867,7 @@ integrationTest('synthesis directions and draft are separate steps; only confirm
   const contexts = [];
   const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, mutate: async work => work(), askModel: async context => { contexts.push(context); return contexts.length === 1 ? { summary: '', detail: '', visualReferences: [], suggestions: [{ title: 'Common ground', task: 'Find shared constraints', contribution: 'A shared view', parentTitle: '' }] } : { summary: 'Draft summary', detail: 'Draft detail', visualReferences: [], suggestions: [] }; } };
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.hydrate = async () => {}; view.cardContext.ancestorContext = async () => '';
+  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.cardContext.ancestorContext = async () => '';
   let choose, save;
   const options = { requirements: 'Only compare cost', researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [{ id: 'picked', name: 'Picked', location: '/refs', documents: [{ path: '/refs/selected.md', content: 'Selected note content', external: true }] }] };
   choose = direction => view.topicIntegration.integrateChildren(parent, options, direction, (_result, commit) => { save = commit; }, message => assert.fail(message));
@@ -889,7 +889,7 @@ async function integrationWithChild() {
   const child = await repo.createNote('Child', 'model-a', mapDoc, mapPath, 'workspace'); child.parentId = parent.id; mapDoc.nodes.push(child); await repo.saveMap(mapPath, mapDoc);
   const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, mutate: async work => work(), askModel: async () => ({ summary: 'Draft summary', detail: 'Draft detail', visualReferences: [], suggestions: [] }) };
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.hydrate = async () => {}; view.cardContext.ancestorContext = async () => '';
+  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.cardContext.ancestorContext = async () => '';
   const options = { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] };
   return { repo, parent, child, plugin, view, options };
 }
@@ -937,7 +937,7 @@ integrationTest('synthesis content is explicit for one, three and four children,
     const contexts = [];
     const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, mutate: async work => work(), recordFailure: (_label, error) => error.message,
       askModel: async context => { contexts.push(context); return contexts.length === 1 ? { suggestions: [{ title: 'Direction', task: 'Compare evidence', contribution: '' }] } : { summary: 'Draft', detail: 'Draft', visualReferences: [], suggestions: [] }; } };
-    const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.map = map([parent, ...children, grandchild, unrelated]); view.render = () => {}; view.hydrate = async () => {}; view.cardContext.ancestorContext = async () => '';
+    const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.map = map([parent, ...children, grandchild, unrelated]); view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.cardContext.ancestorContext = async () => '';
     let draft, save;
     const options = { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', requirements: 'Respect the budget', referenceGroups: [selected], ...(choice ? { synthesisContent: choice } : {}) };
     draft = direction => view.topicIntegration.integrateChildren(parent, options, direction, (_result, commit) => { save = commit; }, message => assert.fail(message));
@@ -1008,7 +1008,7 @@ integrationTest('explicit full Markdown wins over overlapping automatic summarie
     calls++;
     return { summary: 'Draft', detail: 'Draft', visualReferences: [], suggestions: [{ title: 'Angle', task: 'Compare', contribution: '' }] };
   } };
-  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.map = map([parent, a, b]); view.render = () => {}; view.hydrate = async () => {}; view.cardContext.ancestorContext = async () => '';
+  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.map = map([parent, a, b]); view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.cardContext.ancestorContext = async () => '';
   const options = { synthesisContent: 'summary', referenceGroups: [extra], researchMode: 'local', researchDepth: 'normal', visualMode: 'off' };
   let draft;
   draft = direction => view.topicIntegration.integrateChildren(parent, options, direction, () => {}, message => assert.fail(message));
@@ -1024,7 +1024,7 @@ integrationTest('synthesis can use selected notes when a topic has no children',
   const contexts = [];
   const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, mutate: async work => work(), recordFailure: (_context, error) => error.message, askModel: async context => { contexts.push(context); return contexts.length === 1 ? { summary: '', detail: '', suggestions: [{ title: 'Shared view', task: 'Combine notes', contribution: '' }] } : { summary: 'Combined', detail: 'Combined detail', suggestions: [] }; } };
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.map = map([parent]); view.render = () => {}; view.hydrate = async () => {}; view.cardContext.ancestorContext = async () => '';
+  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.map = map([parent]); view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.cardContext.ancestorContext = async () => '';
   const empty = { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] };
   let failure = '';
   await view.topicIntegration.proposeIntegrationDirections(parent, empty, () => assert.fail('missing sources'), message => { failure = message; });
@@ -1051,7 +1051,7 @@ integrationTest('decomposition accepts 1 to 7 proposals and does not write nodes
   await app.vault.create(mapPath, core.serializeMap(mapDoc));
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const plugin = withExpansionCoordinator({ repo, settings: { ...DEFAULT_SETTINGS }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, pendingSuggestions: new Map(), askModel: async () => ({ summary: '', detail: '', visualReferences: [], suggestions: [{ title: 'Only one', task: '', contribution: '' }, { title: 'Only two', task: '', contribution: '' }] }) });
-  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.hydrate = async () => {}; view.openChildSuggestions = () => {};
+  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.openChildSuggestions = () => {};
   await view.proposeChildren(parent);
   assert.equal(plugin.pendingSuggestions.get(parent.path).length, 2);
   plugin.pendingSuggestions.clear();
@@ -1073,7 +1073,7 @@ integrationTest('English expansion uses English-generated task instructions', as
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   let task = '';
   const plugin = withExpansionCoordinator({ recordFailure: (_label, error) => String(error), repo, settings: { ...DEFAULT_SETTINGS, language: 'en' }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, pendingSuggestions: new Map(), askModel: async context => { task = context.task; return { summary: '', detail: '', visualReferences: [], suggestions: Array.from({ length: 3 }, (_, index) => ({ title: `Idea ${index}`, task: 'Research', contribution: '' })) }; } });
-  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.hydrate = async () => {}; view.openChildSuggestions = () => {}; view.cardContext.ancestorContext = async () => '';
+  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.openChildSuggestions = () => {}; view.cardContext.ancestorContext = async () => '';
   await view.proposeChildren(parent);
   assert.match(task, /Existing direct subtopics/);
   assert.doesNotMatch(task, /[一-龥]/);
@@ -1089,7 +1089,7 @@ integrationTest('decomposition receives existing child topics to avoid duplicate
   let captured;
   const plugin = withExpansionCoordinator({ repo, settings: { ...DEFAULT_SETTINGS }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, pendingSuggestions: new Map(), askModel: async context => { captured = context; return { summary: 'No split', detail: '', visualReferences: [], suggestions: [] }; } });
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.notes.set(child.id, await repo.readNote(child.path)); view.render = () => {}; view.hydrate = async () => {};
+  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.notes.set(child.id, await repo.readNote(child.path)); view.render = () => {}; view.mapWrite.hydrate = async () => {};
   await view.proposeChildren(parent);
   assert.match(captured.task, /Existing direct subtopics/);
   assert.match(captured.task, /交通/);
@@ -1105,7 +1105,7 @@ integrationTest('guided proposals support zero, one, two and seven, saving selec
     const path = await repo.createMap('Guided'), doc = await repo.readMap(path);
     const parent = await repo.createNote('Parent', 'model-a', doc, path, 'workspace'); doc.nodes.push(parent); await repo.saveMap(path, doc);
     const plugin = withExpansionCoordinator({ repo, settings: { ...DEFAULT_SETTINGS }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, pendingSuggestions: new Map(), pendingResearchOptions: new Map(), mutate: async work => work(), rebuildDerivedData: async () => {}, askModel: async () => ({ summary: '', detail: 'No useful split', suggestions: Array.from({length: count}, (_, i) => ({title: 'Child ' + i, task: 'Explore', contribution: ''})) }) });
-    const view = new VisualAgentMapView({app}, attachTopicRuns(plugin)); Object.assign(view, {path, map: doc, contentEl: {querySelector: () => null}, render() {}, async hydrate() {}, focusNode() {}});
+    const view = new VisualAgentMapView({app}, attachTopicRuns(plugin)); Object.assign(view, {path, map: doc, contentEl: {querySelector: () => null}, render() {}, focusNode() {}}); Object.assign(view.mapWrite ??= {}, { async hydrate() {} });
     let offered, confirm, failure, renderedPending;
     view.render = () => { renderedPending = plugin.pendingSuggestions.size; };
     await view.proposeChildren(parent, {}, '', (items, create) => { offered = items; confirm = create; }, message => { failure = message; });
@@ -1132,7 +1132,7 @@ async function backgroundSynthesisFixture(askModel) {
   const contexts = [];
   const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, running: new Set(), expansionBatches: new Map(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, activeTasks: new Map(), mutate: async work => work(), recordFailure: (_context, error) => error.message, askModel: (context, model, reasoning, signal, onExchange, onAccepted) => { contexts.push(context); context.onWorkingFindingsSent?.(context.workingFindings ?? ''); return askModel(contexts.length, signal, onAccepted); } };
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.hydrate = async () => {}; view.cardContext.ancestorContext = async () => '';
+  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.cardContext.ancestorContext = async () => '';
   const options = () => ({ researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] });
   const directionsResult = { summary: '', detail: '', visualReferences: [], suggestions: [{ title: 'Common ground', task: 'Find shared constraints', contribution: 'A shared view', parentTitle: '' }] };
   const draftResult = { summary: 'Draft summary', detail: 'Draft detail', visualReferences: [], suggestions: [] };
@@ -1460,7 +1460,7 @@ integrationTest('multi-select synthesis: Stop while the sources are re-read afte
   await app.vault.create(mapPath, core.serializeMap(mapDoc));
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, mutate: async work => work(), recordFailure: (_l, error) => error.message, rebuildDerivedData: async () => {}, askModel: async () => ({ summary: 'S', detail: 'D', visualReferences: [], suggestions: [] }) };
-  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.hydrate = async () => {}; view.focusNode = () => {};
+  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.focusNode = () => {};
   const controller = new AbortController();
   const original = view.cardContext.topicReferenceGroup.bind(view.cardContext); let reads = 0;
   view.cardContext.topicReferenceGroup = async (...args) => { const group = await original(...args); if (++reads === 2) controller.abort(); return group; };
@@ -1536,7 +1536,7 @@ async function multiResearchHarness(titles, overrides = {}) {
   const confirms = [];
   const plugin = withExpansionCoordinator({ repo, settings: { ...DEFAULT_SETTINGS, language: overrides.language ?? 'en', cliModel: 'gpt-6-luna' }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, pendingSuggestions: new Map(), pendingResearchOptions: new Map(), rebuildDerivedData: async () => {}, mutate: async work => work(), confirmAiUsage: async (model, run) => { confirms.push(model); await run(); return true; }, ...Object.fromEntries(Object.entries(overrides).filter(([key]) => key !== 'language')) });
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian: { ...obsidian, Notice: class { constructor(message) { notices.push(message); } }, Modal: class { constructor(app) { this.app = app; } open() { opened.push(this); } } } });
-  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.hydrate = async () => {};
+  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.mapWrite.hydrate = async () => {};
   researchSeam(view).run = async (child, _done, failed, options, accepted, runOnce) => {
     const note = await repo.readNote(child.path);
     runs.push({ title: note.title, options, runOnce }); plugin.running.add(child.path); accepted();
@@ -1609,7 +1609,7 @@ integrationTest('multi research dialog: the batch the dialog listed runs even if
     h.view.notes = new Map(h.nodes.map(n => [n.id, { title: n.id, researchMode: 'local' }]));
     h.view.selection.replaceMulti(h.nodes.map(n => n.id));
     h.view.openMultiResearch();
-    h.view.mapChange = async fn => { fn(h.view.map); change(h.view); };
+    h.view.mapWrite.mapChange = async fn => { fn(h.view.map); change(h.view); };
     h.opened[0].submit({ requirements: '', researchMode: 'local', researchDepth: 'normal', imageSearch: false });
     await until(() => h.runs.length === 2);
     assert.deepEqual(plain(h.runs.map(r => r.title).sort()), ['A', 'B']);
@@ -1876,7 +1876,7 @@ async function templateHarness({ language = 'zh-TW', settings = {}, mapTemplate,
   const plugin = withExpansionCoordinator({ repo, settings: { ...DEFAULT_SETTINGS, language, ...settings }, running: new Set(), abortChartJobs: path => chartAborts.push(path), addChartsAfterWrite: job => chartJobs.push(job), activeTasks: new Map(), pendingSuggestions: new Map(), pendingResearchOptions: new Map(), rebuildDerivedData: async () => {}, mutate: async work => work(), views: () => [view], recordFailure: (_label, error) => error.message,
     askModel: async (context, _model, _reasoning, _signal, _exchange, onAccepted) => { contexts.push(context); onAccepted?.(); return (reply ?? (() => ({ summary: 'Saved summary', detail: 'Saved detail', visualReferences: [], suggestions: [] })))(context, contexts.length); } });
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian: { ...obsidian, ...(captureModals === 'dom' ? { Modal: class extends require('../support-dom.cjs').makeModal() { open() { modals.push(this); super.open(); } } } : captureModals ? { Modal: class { constructor() {} open() { modals.push(this); } close() {} } } : {}), Notice: class { constructor(message) { notices.push(message); } hide() {} } } }, { createFragment: require('../support-dom.cjs').createFragment });
-  view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = doc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.hydrate = async () => {}; view.cardContext.ancestorContext = async () => '';
+  view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = doc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.cardContext.ancestorContext = async () => '';
   // The research run aborts the old chart job inside the run module; record it there like the plugin double does for the other entries.
   const abortCharts = plugin.topicRuns.abortCharts.bind(plugin.topicRuns); plugin.topicRuns.abortCharts = path => { chartAborts.push(path); abortCharts(path); };
   const run = async (target = topic) => { const handle = await view.runAgent(target); await handle?.finished; await until(() => !plugin.running.size); };
@@ -2344,7 +2344,7 @@ async function chooserHarness(patch = {}, { settings = {}, files = {} } = {}) {
   if (Object.keys(patch).length) await h.repo.updateNote(h.topic.path, patch);
   const file = h.app.vault.getAbstractFileByPath(h.topic.path);
   const read = () => h.app.vault.read(file);
-  const pending = []; h.view.enqueue = work => { const done = work(); pending.push(done); return done; }; h.view.hydrate = async () => {}; h.view.render = () => {};
+  const pending = []; h.view.enqueue = work => { const done = work(); pending.push(done); return done; }; h.view.mapWrite.hydrate = async () => {}; h.view.render = () => {};
   const dom = require('../support-dom.cjs');
   const radios = modal => dom.findAll(modal.contentEl, i => i.attrs.role === 'radio');
   const nameOf = row => dom.find(row, i => (i.cls ?? '').split(/\s+/).includes('vam-picker-name')).text.replace(/ · Current setting$/, '');
@@ -2567,7 +2567,7 @@ integrationTest('D-2026-12-02: expansion subtopic research always has the web av
   const runs = [];
   const plugin = withExpansionCoordinator({ repo, settings: { ...DEFAULT_SETTINGS, language: 'en' }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, pendingSuggestions: new Map(), pendingResearchOptions: new Map(), rebuildDerivedData: async () => {}, mutate: async work => work(), recordFailure: (_context, error) => error.message });
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.hydrate = async () => {};
+  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.mapWrite.hydrate = async () => {};
   researchSeam(view).run = async (_child, _done, _failed, overrides, accepted) => { runs.push({ researchMode: overrides.researchMode, researchDepth: overrides.researchDepth, visualMode: overrides.visualMode, mapAiMode: overrides.mapAiMode, addCharts: overrides.addCharts }); accepted?.(); return { finished: Promise.resolve() }; };
   const { aiModeOptions } = load('experiences/visual-map/ai-mode.ts');
   const dialog = { ...aiModeOptions(), referenceGroups: [], shallowResearch: true, outputLanguage: 'en' };
@@ -3290,7 +3290,7 @@ integrationTest('a topic added by hand or by an expansion without subtopic resea
   await app.vault.create(mapPath, core.serializeMap(mapDoc));
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const plugin = withExpansionCoordinator({ repo, settings: { ...DEFAULT_SETTINGS }, rebuildDerivedData: async () => {} });
-  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.hydrate = async () => {}; view.focusNode = () => {};
+  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.focusNode = () => {};
   await view.createChildBatch(parent, [{ title: 'Plain child', task: 'Look', contribution: '', parentTitle: '' }]);
   const child = view.map.nodes.at(-1);
   assert.equal((await repo.readNote(child.path)).researchMode, 'research');
@@ -3530,7 +3530,7 @@ integrationTest('overview research (research-overview): a brief run marks the no
   const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, activeTasks: new Map(), pendingSuggestions: new Map(),
     askModel: async context => { seen.push(context.researchDepth); return { summary: 'Researched', detail: 'Result body', suggestions: [], visualReferences: [] }; },
     mutate: async work => work(), views: () => [view] };
-  view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = 'Map.md'; view.map = map([n]); view.render = () => {}; view.hydrate = async () => {};
+  view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = 'Map.md'; view.map = map([n]); view.render = () => {}; view.mapWrite.hydrate = async () => {};
   const raw = () => app.vault.read(app.vault.getAbstractFileByPath(n.path));
   await view.runAgent(n, undefined, undefined, { task: 'Research it', researchDepth: 'fast' });
   assert.equal((await repo.readNote(n.path)).researchOverview, true); assert.match(await raw(), /research-overview: true/);
@@ -3545,7 +3545,7 @@ integrationTest('expanded subtopics get the overview whatever the default depth,
   const depths = [];
   const plugin = withExpansionCoordinator({ repo, settings: { ...DEFAULT_SETTINGS, researchDepth: 'deep' }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, pendingSuggestions: new Map(), pendingResearchOptions: new Map(), rebuildDerivedData: async () => {}, mutate: async work => work(), views: () => [], recordFailure: (_c, e) => e.message });
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.hydrate = async () => {};
+  const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.mapWrite.hydrate = async () => {};
   researchSeam(view).run = async (child, _done, _failed, options, accepted) => { depths.push(options.researchDepth); accepted?.(); return { finished: Promise.resolve() }; };
   const children = await view.createChildBatch(parent, [{ title: 'First', task: 'Research first', contribution: '' }], { researchMode: 'research', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] });
   await view.startShallowResearch(parent, children, { ...view.runAvailability.modeOptions(), referenceGroups: [] });

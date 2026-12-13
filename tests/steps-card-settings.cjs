@@ -34,8 +34,8 @@ async function harness(spec) {
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.mapCanvas.stageEl = element('div');
   view.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {};
-  view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  await view.hydrate();
+  view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
+  await view.mapWrite.hydrate();
   view.mapLayout.cardHeightOf = () => 180;
   view.runAvailability.mergeUnlocked = () => true;
   view.enqueue = fn => fn();
@@ -112,7 +112,7 @@ test('B11: type, parent, marker and link each write only their own key, one undo
     }
     assert.deepEqual(changedKeys(notes.get(path), after.get(path)), expectKeys, `${name}: only its key changes`);
     await h.view.travel(false);
-    await h.view.hydrate();
+    await h.view.mapWrite.hydrate();
     assert.equal(h.view.history.canUndo, false, `${name}: one undo step`);
     for (const [p, text] of notes) assert.equal(h.contents.get(p), text, `${name}: undo restores ${p}`);
     assert.equal(h.contents.get(MAP), map, `${name}: undo restores Map.md`);
@@ -143,7 +143,7 @@ test('B11: type, parent, marker and link each write only their own key, one undo
 test('B11: card settings is one flat list in the P1.8 order; relations fold away closed; the cover keeps only its switch', async () => {
   const h = await harness([['R', null, 80, 80], ['B', 'R', 420, 80], ['C', 'B', 760, 80]]);
   await h.view.changeTopicKind(h.node('B'), 'hypothesis');
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   h.view.history.clear();
   h.view.map.topicRelations = [{ from: h.node('B').id, to: h.node('R').id, kind: 'supports' }];
   h.view.coverPictureOf = () => 'img/a.png';

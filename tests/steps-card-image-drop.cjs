@@ -69,8 +69,8 @@ async function harness({ attachmentSetting = MEDIA } = {}) {
   view.mapCanvas.viewportEl.clientWidth = 800; view.mapCanvas.viewportEl.clientHeight = 600;
   view.selection.exitMultiSelect('emptyMap');
   view.focusNode = () => {}; view.openDetails = () => {};
-  view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  await view.hydrate();
+  view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
+  await view.mapWrite.hydrate();
   view.render = () => { view.mapCanvas.stageEl.children = []; view.renderCanvasItems(); };
   const entries = [];
   const push = view.history.push.bind(view.history);

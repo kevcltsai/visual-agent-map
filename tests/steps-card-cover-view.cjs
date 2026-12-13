@@ -424,9 +424,9 @@ async function coverHarness(text, { cache } = {}) {
   app.metadataCache = { getFileCache: () => ({ frontmatter: read() }), getFirstLinkpathDest: () => null };
   Object.assign(view, {
     plugin: { repo }, map: { nodes: [], viewport: { x: 0, y: 0, zoom: 1 } }, path: 'Topics/Map.md', history: { push() {} },
-    beginMapTransaction: () => begin({ repo, rebuildDerivedData: async () => {}, onApplied: () => {}, checkConflict: async () => {} }),
-    refreshAfterSavedChange: async () => {}
-  });
+    
+    
+  }); Object.assign(view.mapWrite ??= {}, { beginMapTransaction: () => begin({ repo, rebuildDerivedData: async () => {}, onApplied: () => {}, checkConflict: async () => {} }), refreshAfterSavedChange: async () => {} });
   return { view, contents };
 }
 const TEXT = '---\ntype: topic\ntitle: M\ntopic-color: red\n---\n\nBody line\n';

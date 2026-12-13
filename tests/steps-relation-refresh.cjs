@@ -43,7 +43,7 @@ async function harness() {
   view.path = mapPath; view.map = await repo.readMap(mapPath); view.contentEl = dom.element('div'); view.mapCanvas.stageEl = dom.element('div');
   view.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {}; view.drawEdges = () => {}; view.updateHistoryButtons = () => {};
   view.enqueue = work => work();
-  await view.hydrate();
+  await view.mapWrite.hydrate();
   const refs = key => {
     const block = /## Reference Links\n\n([\s\S]*?)\n<!-- visual-agent-map:references:end -->/.exec(contents.get(paths[key]));
     return block ? block[1].split('\n').map(line => line.replace(/^- /, '')) : [];
@@ -108,7 +108,7 @@ test('S3: the relation editor: reverse swaps the wording at both ends at once; a
   assert.deepEqual(h.relationLines('a'), [`Prerequisites: ${h.link('b')}`]);
   const notes = [h.contents.get(h.paths.a), h.contents.get(h.paths.b)];
   h.reset();
-  await h.view.mapChange(map => { map.topicRelations[0].description = 'Only the note changes'; }, false);
+  await h.view.mapWrite.mapChange(map => { map.topicRelations[0].description = 'Only the note changes'; }, false);
   assert.equal(h.view.map.topicRelations[0].description, 'Only the note changes');
   assert.deepEqual([h.contents.get(h.paths.a), h.contents.get(h.paths.b)], notes, 'both notes are byte for byte the same');
   assert.deepEqual(h.rebuilds, [], 'no rebuild for a description');
@@ -121,7 +121,7 @@ test('S4: a change that leaves every relation as it was writes no note', async (
   const before = h.snapshot();
   h.reset();
   await h.view.addRelation(h.ids.b, h.ids.a, 'supports'); // refused: the pair already holds one
-  await h.view.mapChange(map => { map.viewport = { x: 9, y: 9, zoom: 1 }; }, false);
+  await h.view.mapWrite.mapChange(map => { map.viewport = { x: 9, y: 9, zoom: 1 }; }, false);
   assert.deepEqual(h.rebuilds, []);
   for (const key of ['root', 'a', 'b', 'c']) assert.equal(h.contents.get(h.paths[key]), before.get(h.paths[key]));
 });

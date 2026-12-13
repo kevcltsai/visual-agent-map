@@ -88,7 +88,7 @@ test('view: researched cards are aligned by markAligned, then a leaf edit marks 
   assert.deepEqual(sets(h), { changed: [h.kids[0].id], affected: [h.root.id] });
   // a fresh view over the same files gives the same sets, and a side branch is not marked
   const view2 = new h.view.constructor({ app: h.app }, h.view.plugin);
-  Object.assign(view2, { path: h.view.path, map: h.view.map, contentEl: h.view.contentEl, render() {}, hydrate: async () => {} });
+  Object.assign(view2, { path: h.view.path, map: h.view.map, contentEl: h.view.contentEl, render() {},  }); Object.assign(view2.mapWrite ??= {}, { hydrate: async () => {} });
   view2.notes = new Map(h.view.notes);
   assert.equal(JSON.stringify([...view2.shownChanges().changed]), JSON.stringify([h.kids[0].id]));
   assert.equal(view2.shownChanges().affected.has(h.other.id), false);
@@ -175,7 +175,7 @@ test('view: the map is closed, or another one opened, when the last card of a ba
     await h.repo.saveMap(h.view.path, h.view.map);
     await open();
     h.select([h.root.id, ...h.kids.map(kid => kid.id)]);
-    h.view.hydrate = async () => { if (h.view.map.id !== 'other') await sync(h); };
+    h.view.mapWrite.hydrate = async () => { if (h.view.map.id !== 'other') await sync(h); };
     const { path: at, map } = h.view, write = h.view.noteRecord.recordNoteWrite.bind(h.view.noteRecord);
     h.view.noteRecord.recordNoteWrite = (...args) => { const out = write(...args); if (args[0] === h.root.path) setImmediate(() => leave(h)); return out; };
     const run = startRaw(h);
@@ -196,7 +196,7 @@ test('view: what the user changes between the last save of a batch and its end s
     for (const node of h.view.map.nodes) await research(h, node, node.path);
     await h.repo.saveMap(h.view.path, h.view.map);
     await open();
-    h.view.hydrate = () => sync(h);
+    h.view.mapWrite.hydrate = () => sync(h);
     // The end of the batch (cross proofread, charts) is held.
     const batches = h.host.expansionCoordinator, start = batches.start.bind(batches);
     let reached, go;

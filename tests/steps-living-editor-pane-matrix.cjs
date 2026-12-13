@@ -190,8 +190,8 @@ async function world({ vault, width = 1024 } = {}) {
   view.focusNode = () => {}; view.render = () => {}; view.restoreMapFocusSoon = () => {};
   const hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path, view.map)]))); };
   await hydrate();
-  view.hydrate = hydrate;
-  view.refreshAfterSavedChange = hydrate;
+  view.mapWrite.hydrate = hydrate;
+  view.mapWrite.refreshAfterSavedChange = hydrate;
   view.selection.resetTabStop(view.map.nodes.map(n => ({ id: n.id, parentId: null })));
   for (const n of view.map.nodes) view.renderNode(n);
   // The view's own workspace listeners (resize → room for the editor; layout-change), as onOpen registers them.

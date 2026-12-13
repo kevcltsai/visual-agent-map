@@ -558,7 +558,7 @@ async function wiring({ kind = 'hypothesis', detail = OLD, reply, language = 'zh
   if (kind === 'hypothesis') topHypothesisStyles(host);
   const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...S.obsidian, Notice: class {} } });
   const view = new VisualAgentMapView({ app }, S.attachTopicRuns(host));
-  Object.assign(view, { path: MAP_PATH, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, hydrate: async () => {}, ancestorContext: async () => '', updateHistoryButtons() {} });
+  Object.assign(view, { path: MAP_PATH, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, ancestorContext: async () => '', updateHistoryButtons() {} }); Object.assign(view.mapWrite ??= {}, { hydrate: async () => {} });
   const before = await repo.readNote(node.path);
   const run = async (request = {}, over = {}) => {
     const handle = await view.runAgent(node, undefined, message => calls.failed.push(message), { task: 'go', researchMode: 'local', outputLanguage: language, ...request });

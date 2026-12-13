@@ -53,7 +53,7 @@ async function harness(titles = ['P', 'S', 'C', 'V', 'E', 'H', 'N', 'F'], plugin
   const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...obsidian, Notice: class { constructor(message) { notices.push(message); } }, Modal: class { constructor(app) { this.app = app; } open() { modals.push(this); } close() {} } } });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
   const hydrate = async () => { view.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };
-  Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, hydrate, ancestorContext: async () => '' });
+  Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, ancestorContext: async () => '' }); Object.assign(view.mapWrite ??= {}, { hydrate });
   view.noteRecord.queueCharts = () => {};
   await hydrate();
   const raw = node => contents.get(node.path);
@@ -116,7 +116,7 @@ test('arrangeAll: an argument map is arranged by role (situation above conclusio
   plain.view.mapLayout.arrangeAll(plain.view.map);
   assert.ok(at(plain, 2).y < at(plain, 1).y, 'the ordinary path keeps the saved order');
   let changes = 0;
-  for (const h of [arranged, plain]) h.view.mapChange = async () => { changes++; };
+  for (const h of [arranged, plain]) h.view.mapWrite.mapChange = async () => { changes++; };
   arranged.view.setLayout({ direction: 'down' });
   await arranged.view.changeBranchLayout(at(arranged, 6), 'down');
   await new Promise(resolve => setImmediate(resolve));
@@ -208,7 +208,7 @@ test('entry consolidate: integrating into a managed parent is refused before the
     await h.repo.updateNote(child.path, { summary: 'child summary', detail: 'Child detail', status: 'completed' });
   }
   await h.repo.saveMap(MAP, h.view.map);
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   const before = h.raw(p), failures = [];
   await h.view.topicIntegration.integrateChildren(p, synthesis, '', undefined, m => failures.push(m));
   assert.equal(h.calls.length, 0);
@@ -232,7 +232,7 @@ test('entry consolidate selection: a managed source refuses the synthesis; nothi
 
 test('entry merge: an AI merge with a managed source is refused before the AI and writes nothing', async () => {
   const h = await harness();
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   h.view.mergeFlow.mergeOpen = false;
   const [a, b] = [h.nodes[H], h.nodes[F]];
   const before = [h.raw(a), h.raw(b)], mapBefore = h.contents.get(MAP);
@@ -336,7 +336,7 @@ async function verdictHarness() {
   const h = await harness();
   await h.repo.updateNote(h.nodes[H].path, {});
   await h.repo.writeTopicKind(h.nodes[H].path, 'hypothesis');
-  Object.assign(h.view, { history: { push() {} }, refreshAfterSavedChange: async () => {}, relationsEnabled: () => true });
+  Object.assign(h.view, { history: { push() {} }, relationsEnabled: () => true }); Object.assign(h.view.mapWrite ??= {}, { refreshAfterSavedChange: async () => {} });
   h.view.cardContext.isHypothesis = () => true;
   return h;
 }
@@ -372,7 +372,7 @@ test('verdict: with every need found the user value wins over the AI value; no v
   assert.equal(saved.userVerdict, 'refuted');
   assert.equal(model.isVerified(saved), false);
   const plain = await harness(undefined, {}, false);
-  Object.assign(plain.view, { history: { push() {} }, refreshAfterSavedChange: async () => {}, relationsEnabled: () => true });
+  Object.assign(plain.view, { history: { push() {} }, relationsEnabled: () => true }); Object.assign(plain.view.mapWrite ??= {}, { refreshAfterSavedChange: async () => {} });
   plain.view.cardContext.isHypothesis = () => true;
   await plain.view.changeHypothesisLeaning(plain.nodes[H], 'supported');
   assert.equal(core.parseMap(plain.contents.get(MAP)).argumentMap, undefined);

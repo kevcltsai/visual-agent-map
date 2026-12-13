@@ -53,7 +53,7 @@ async function harness({ read = false, detail = read ? `${SENTENCE} [a](${READ})
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
   view.chatHighlight.armHighlightFade = () => {};
   const hydrate = async () => { view.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };
-  Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, hydrate, ancestorContext: async () => '' });
+  Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, ancestorContext: async () => '' }); Object.assign(view.mapWrite ??= {}, { hydrate });
   view.noteRecord.queueCharts = job => { log.charts.push({ job, order: log.order.length, at: [...log.order] }); };
   await hydrate();
   const run = async (options = {}) => {

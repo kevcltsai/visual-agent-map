@@ -99,7 +99,7 @@ function tidyHarness({ direction = 'right', messy = true, path = 'a.md' } = {}) 
   view.queue = [];
   view.enqueue = work => { view.queue.push(work()); };
   view.travel = async () => { view.travelled++; };
-  view.mapChange = async change => { change(view.map); view.writes++; view.history.push({ label: 'tidy', undo: async () => {}, redo: async () => {} }); };
+  view.mapWrite.mapChange = async change => { change(view.map); view.writes++; view.history.push({ label: 'tidy', undo: async () => {}, redo: async () => {} }); };
   view.settled = () => Promise.all(view.queue);
   return view;
 }

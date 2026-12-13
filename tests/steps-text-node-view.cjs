@@ -37,8 +37,8 @@ async function harness(build) {
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.mapCanvas.stageEl = element('div');
   view.focusNode = () => {}; view.openDetails = () => {};
-  view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  await view.hydrate();
+  view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
+  await view.mapWrite.hydrate();
   view.render = () => {
     view.mapCanvas.stageEl.children = []; view.mapCanvas.cardEls.clear(); view.mapCanvas.textEls.clear();
     for (const n of view.map.nodes) view.mapCanvas.cardEls.set(n.id, view.mapCanvas.stageEl.child('div', 'vam-node'));
@@ -697,7 +697,7 @@ async function withLayout(h, direction) {
   Object.assign(h.view.map.nodes[1], { x: 800, y: 400 });
   await h.repo.saveMap(MAP, h.view.map);
   h.view.map = await h.repo.readMap(MAP);
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   h.view.render();
   h.view.mapLayout.arrangeAll(h.view.map);
   await h.repo.saveMap(MAP, h.view.map);
@@ -895,7 +895,7 @@ async function anchorSetup(kind, stored) {
     Object.assign(h.view.map.nodes[1], { x: kind === 'balancedLeft' ? 400 : 1200, y: 400 });
     await h.repo.saveMap(MAP, h.view.map);
     h.view.map = await h.repo.readMap(MAP);
-    await h.view.hydrate();
+    await h.view.mapWrite.hydrate();
     h.view.render();
     return h;
   }

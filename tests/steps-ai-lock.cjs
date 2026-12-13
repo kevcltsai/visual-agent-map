@@ -96,7 +96,7 @@ async function harness(titles = ['A', 'B'], plugin = {}, modalBase = null) {
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
   view.chatHighlight.armHighlightFade = () => {}; // the 5 s fade is not under test here
   const hydrate = async () => { view.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };
-  Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, hydrate, ancestorContext: async () => '' });
+  Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, ancestorContext: async () => '' }); Object.assign(view.mapWrite ??= {}, { hydrate });
   view.noteRecord.queueCharts = () => {};
   await hydrate();
   const raw = node => contents.get(node.path);
@@ -203,7 +203,7 @@ test('a user edit of a locked topic is still written', async () => {
   const h = await harness(['A']);
   const [a] = h.nodes;
   await h.view.setAiLock([a], true);
-  await h.view.noteChange(a, { summary: 'Typed by hand' });
+  await h.view.mapWrite.noteChange(a, { summary: 'Typed by hand' });
   const note = await h.repo.readNote(a.path);
   assert.equal(note.summary, 'Typed by hand');
   assert.equal(note.aiLocked, true);
@@ -300,7 +300,7 @@ test('03 bulk: the selection bar locks every selected topic in one undo step, th
   for (const node of h.nodes) assert.equal((await h.repo.readNote(node.path)).aiLocked, undefined, 'one undo unlocks all three');
   assert.equal(h.view.history.canUndo, false);
   await h.view.history.redo().redo();
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   const again = selectionButton(h);
   assert.equal(again.attrs['aria-pressed'], 'true', 'all locked: pressed');
   assert.match(again.text, /解除|Unlock/);
@@ -351,7 +351,7 @@ async function parentHarness() {
   c1.parentId = p.id; c2.parentId = p.id;
   await h.repo.saveMap(MAP, h.view.map);
   for (const child of [c1, c2]) await h.repo.updateNote(child.path, { summary: `${child.path} summary`, detail: 'Child detail', status: 'completed' });
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   return { ...h, p, c1, c2 };
 }
 const synthesis = { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] };
@@ -482,7 +482,7 @@ test('04 integrate selection: a locked source refuses the synthesis before any A
 async function mergeHarness(titles = ['A', 'B', 'C']) {
   const h = await harness(titles);
   for (const node of h.nodes) await h.repo.updateNote(node.path, { summary: `${node.path} summary`, detail: 'Source detail', status: 'completed' });
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   h.view.mergeFlow.mergeOpen = false;
   return h;
 }
@@ -1089,7 +1089,7 @@ const SUGGESTED = { title: 'Better A', reason: 'The run found the claim does not
 async function suggestedHarness(titles = ['A', 'B'], modalBase = null) {
   const h = await harness(titles, {}, modalBase);
   for (const n of h.nodes) await h.repo.updateNote(n.path, { titleSuggestion: { ...SUGGESTED, for: h.view.notes.get(n.id)?.title ?? n.title } });
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   h.rowOf = (node, extra = {}) => { const note = h.view.notes.get(node.id); return { kind: 'rename', targetId: node.id, reason: SUGGESTED.reason, title: SUGGESTED.title, basis: { targetTitle: note.title, targetParentId: node.parentId ?? null }, ...extra }; };
   // The real mutate() shows a failed write's message as a notice; mirror it here.
   h.view.plugin.mutate = work => work().catch(error => { h.notices.push(error.message); throw error; });
@@ -1146,7 +1146,7 @@ test('1-ii refuse: a card locked after the window opened (the view has not seen 
   assert.equal(JSON.stringify([...h.contents]), before);
   await h.view.setAiLock([b], true); // locked in the view
   assert.match(h.view.titleSuggestionStale(h.rowOf(b)), LOCKED_NOTICE);
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   assert.equal(h.view.titleSuggestionCards().length, 0, 'locked cards list no suggestion');
 });
 
@@ -1156,11 +1156,11 @@ test('1-ii stale rows: title edited, suggestion replaced or removed since the wi
   const rows = [a, b, c].map(n => h.rowOf(n));
   await h.repo.updateNote(a.path, { title: 'Edited by hand' });
   await h.repo.updateNote(b.path, { titleSuggestion: { ...SUGGESTED, title: 'Another suggestion', for: 'B' } });
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   assert.equal(h.view.titleSuggestionStale(rows[0]), t('ui.structure_review_stale_changed'));
   assert.equal(h.view.titleSuggestionStale(rows[1]), t('ui.structure_review_stale_changed'));
   await h.repo.updateNote(c.path, { titleSuggestion: undefined });
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   assert.equal(h.view.titleSuggestionStale(rows[2]), t('ui.structure_review_stale_changed'));
   const before = JSON.stringify([...h.contents]);
   for (const row of rows) await assert.rejects(h.view.resolveTitleSuggestion(row, SUGGESTED.title), error => error.message === t('ui.structure_review_stale_changed'));
@@ -1176,13 +1176,13 @@ test('1-ii undo order: research writes the suggestion; apply, undo, redo and a m
   const h = await suggestedHarness(['A']);
   const [a] = h.nodes;
   await h.repo.updateNote(a.path, { titleSuggestion: undefined });
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   const original = h.raw(a), before = await h.repo.readNote(a.path);
   h.view.mapStyle = async () => ({ style: undefined }); h.view.noteStyles = { folder: () => 'Styles' };
   h.reply.titleSuggestion = { title: SUGGESTED.title, reason: SUGGESTED.reason };
   const handle = await h.view.runAgent(a, undefined, undefined, { task: 'go', ...research });
   await handle.finished;
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   assert.equal(h.view.notes.get(a.id).titleSuggestion?.for, 'A', 'research stored the suggestion for the title it ran on');
   assert.equal(h.view.history.canUndo, true);
   await h.view.resolveTitleSuggestion(h.rowOf(a), SUGGESTED.title); // apply
@@ -1194,11 +1194,11 @@ test('1-ii undo order: research writes the suggestion; apply, undo, redo and a m
   assert.equal((await h.repo.readNote(a.path)).title, 'Better A');
   await h.view.history.undo().undo(); // undo again
   // A manual title edit hides the suggestion (for != title); undoing the edit shows it again.
-  await h.view.noteChange(h.nodes[0], { title: 'Typed by hand' });
-  await h.view.hydrate();
+  await h.view.mapWrite.noteChange(h.nodes[0], { title: 'Typed by hand' });
+  await h.view.mapWrite.hydrate();
   assert.equal(h.view.titleSuggestionCards().length, 0, 'the edited title hides it');
   await h.view.history.undo().undo();
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   assert.equal(h.view.titleSuggestionCards().length, 1, 'undoing the edit shows it again');
   await h.view.history.undo().undo(); // the research itself
   const note = await h.repo.readNote(a.path);

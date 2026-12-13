@@ -132,7 +132,7 @@ async function viewWithMap() {
   view.map = doc; view.mapCanvas.viewportEl = { clientWidth: 800, clientHeight: 600, toggleClass() {} };
   view.contentEl = { focus() {} };
   view.render = () => {}; view.transform = () => {}; view.saveViewport = () => { calls.saved++; };
-  view.mapChange = async () => { calls.mapChange++; };
+  view.mapWrite.mapChange = async () => { calls.mapChange++; };
   return { view, app, calls, text, ids: { root: root.id, child: child.id, leaf: leaf.id } };
 }
 const fakeCard = (offsetWidth, offsetHeight) => ({ offsetWidth, offsetHeight, toggleClass() {}, addClass() {}, removeClass() {}, setAttr() {}, setAttribute() {}, querySelector: () => null, querySelectorAll: () => [], getBoundingClientRect: () => ({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }), style: {}, dataset: {}, classList: { add() {}, remove() {}, toggle() {}, contains: () => false } });

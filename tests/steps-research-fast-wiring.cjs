@@ -572,7 +572,7 @@ test('P3-3: of two question trees only the one that uses the knowledge tree wait
   assert.equal(h.host.running.size, 0);
 });
 
-const reread = h => { h.view.hydrate = async () => { for (const node of h.view.map.nodes) h.view.notes.set(node.id, { ...await h.note(node), title: h.view.notes.get(node.id).title }); }; return h.view.hydrate(); };
+const reread = h => { h.view.mapWrite.hydrate = async () => { for (const node of h.view.map.nodes) h.view.notes.set(node.id, { ...await h.note(node), title: h.view.notes.get(node.id).title }); }; return h.view.mapWrite.hydrate(); };
 
 test('research all: a parent that cites the root of a tree with one card to write is written after that root, and reads it as it is then', async () => {
   const h = await fast({ make: raHarness, extraTree: true });
@@ -613,7 +613,7 @@ test('P3-4: stop ends both batches and the waiting question tree never starts', 
 test('P3-5: one card fails, the others are written; pressing again writes only that one', async () => {
   let broken = true;
   const h = await knowledge({ children: 3, holds: [], ask: entry => { if (entry.title === 'Kid2' && broken) throw new Error('boom'); return answer(entry); } });
-  h.view.hydrate = async () => { for (const entry of h.asks) for (const [, note] of h.view.notes) if (note.title === entry.title && !(entry.title === 'Kid2' && broken)) note.status = 'completed'; };
+  h.view.mapWrite.hydrate = async () => { for (const entry of h.asks) for (const [, note] of h.view.notes) if (note.title === entry.title && !(entry.title === 'Kid2' && broken)) note.status = 'completed'; };
   await h.view.startResearchAll(); await settled();
   assert.equal(h.host.expansionBatches.get(KEY_K(h)).failures.length, 1);
   assert.match(await h.raw(h.kids[0]), /NEW-Kid1/);
@@ -642,7 +642,7 @@ test('P3-7: a waiting question tree reads the notes again first: a final questio
   const run = h.view.startMultiResearch.bind(h.view);
   h.view.startMultiResearch = (...args) => { failed = true; return run(...args); };
   h.view.cardContext.subtreePlanNodes = () => h.view.map.nodes.map(node => ({ id: node.id, parentId: node.parentId ?? null, title: h.view.notes.get(node.id).title, summary: '', researched: ['completed', 'running'].includes(h.view.notes.get(node.id).status) && !(node.id === h.root.id && !failed) }));
-  h.view.hydrate = async () => { if (failed) h.view.notes.get(h.root.id).status = 'failed'; };
+  h.view.mapWrite.hydrate = async () => { if (failed) h.view.notes.get(h.root.id).status = 'failed'; };
   h.view.notes.get(h.kids[0].id).status = h.view.notes.get(h.kids[1].id).status = 'completed';
   await h.view.startResearchAll(); await settled();
   assert.ok(failed, 'the knowledge tree ran');

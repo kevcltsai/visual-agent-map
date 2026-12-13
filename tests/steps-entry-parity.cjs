@@ -196,14 +196,14 @@ test('research all sends no mode of its own: every leaf takes the quality settin
     cardRuns: { holds: () => false },
     researchAllLeafKey: () => 'all-leaf',
     render: () => {},
-    hydrate: async () => {},
+    
     currentModelId: () => 'm',
     subtreePlanNodes: () => [
       { id: 'r', parentId: null, title: 'Root', summary: '', researched: true },
       { id: 'a', parentId: 'r', title: 'Topic', summary: '', researched: false }
     ],
     startMultiResearch: async (request, _retry, _settled, onOutcome) => { sent.push(request); onOutcome({ kind: 'not_started' }); }
-  });
+  }); Object.assign(view.mapWrite ??= {}, { hydrate: async () => {} });
   await view.startResearchAll();
   const request = sent.at(-1);
   for (const key of ['researchMode', 'researchDepth', 'imageSearch']) assert.equal(key in request, false, `no ${key}: the batch reads the settings`);

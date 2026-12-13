@@ -20,7 +20,7 @@ const panView = () => {
   };
   view.map = { id: 'm', nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
   view.transform = () => {}; view.saveViewport = () => {};
-  view.setupPan();
+  view.panSelect.setupPan();
   const down = target => handlers.get('pointerdown')({ target, button: 0, clientX: 10, clientY: 10, pointerId: 7, altKey: false, shiftKey: false, preventDefault() {} });
   return { captured, classes, down };
 };

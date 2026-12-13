@@ -930,7 +930,7 @@ integrationTest('Space on a card with subtopics folds or unfolds it on key-up (f
   down('a'); down('a', { repeat: true }); down('a', { repeat: true }); up(); assert.deepEqual(folded, ['a']);
   folded.length = 0;
   // a pan began while Space was down
-  down('a'); view.spaceHeld = true; view.mapCanvas.viewportEl = selectionDom()('viewport'); view.transform = () => {}; view.saveViewport = () => {}; view.setupPan();
+  down('a'); view.spaceHeld = true; view.mapCanvas.viewportEl = selectionDom()('viewport'); view.transform = () => {}; view.saveViewport = () => {}; view.panSelect.setupPan();
   view.mapCanvas.viewportEl.handlers.get('pointerdown')({ target: { closest: () => null }, button: 0, clientX: 0, clientY: 0, pointerId: 1, altKey: false, shiftKey: false, preventDefault() {} });
   view.spaceHeld = false; up(); assert.deepEqual(folded, [], 'pan then release: no fold');
   // key held through a pan: a later repeat keydown must not re-arm the fold
@@ -1039,8 +1039,9 @@ integrationTest('canvas hint: a solid chip that goes away after the first zoom o
   assert.equal(saves, 1, 'only the first gesture writes settings');
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
   assert.match(source, /!this\.selection\.state\.multiSelectMode && !this\.plugin\.settings\.canvasHintSeen\s*\?\s*overlay\.createSpan\(\{\s*cls: "vam-hint vam-canvas-hint"/, 'the normal hint shows only until seen; select mode draws none (the selection bar owns that corner)');
-  assert.match(source, /if \(moved\) this\.markCanvasHintSeen\(\);/, 'a pan counts');
-  assert.match(source, /event\.preventDefault\(\);\s*\/\/[^\n]*\n\s*this\.markCanvasHintSeen\(\);/, 'a wheel zoom counts');
+  const panSource = fs.readFileSync(path.join(root, 'experiences/visual-map/pan-select.ts'), 'utf8');
+  assert.match(panSource, /if \(moved\) this\.host\.markCanvasHintSeen\(\);/, 'a pan counts');
+  assert.match(panSource, /event\.preventDefault\(\);\s*\/\/[^\n]*\n\s*this\.host\.markCanvasHintSeen\(\);/, 'a wheel zoom counts');
   assert.match(fs.readFileSync(path.join(root, 'settings-from-saved.ts'), 'utf8'), /canvasHintSeen: saved\?\.canvasHintSeen === true/);
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
   assert.match(css, /^\.vam-canvas-overlay > \.vam-canvas-hint \{ position: absolute;[^}]*border: 1px solid var\(--background-modifier-border\);[^}]*background: var\(--background-primary\);/m, 'a solid chip with a border');
@@ -1718,7 +1719,7 @@ integrationTest('box selection: Shift+drag enters selection mode, an empty box c
   view.mapCanvas.stageEl.querySelectorAll = () => Object.values(cards);
   const viewport = selectionDom()('viewport'); viewport.clientWidth = 800; viewport.clientHeight = 600;
   view.mapCanvas.viewportEl = viewport; view.transform = () => {}; view.saveViewport = () => {}; fixture.view.plugin.saveSettings = async () => {};
-  view.setupPan();
+  view.panSelect.setupPan();
   const down = (over = {}) => viewport.handlers.get('pointerdown')({ target: { closest: () => null }, button: 0, clientX: 150, clientY: -10, pointerId: 1, altKey: false, shiftKey: false, preventDefault() {}, ...over });
   const drag = (x, y) => { viewport.handlers.get('pointermove')({ clientX: x, clientY: y }); viewport.handlers.get('pointerup')({}); };
   // A pointerdown on a control inside the canvas (the empty-map "+ Topic" button) must not start a pan: capturing the pointer would retarget its click to the viewport.
@@ -2559,7 +2560,8 @@ integrationTest('hypothesis-evidence: the Escape key handler and the blank-canva
   const src = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
   // The module's escape and clickEmpty end the line selection (tests/steps-topic-selection.cjs); the view must call them.
   assert.match(src, /if \(event\.key === "Escape"\) \{[\s\S]{0,300}selection\.escape\(\)/, 'Escape');
-  assert.match(src, /if \(!moved && event\.button === 0\) \{[\s\S]{0,400}selection\.clickEmpty\(\)/, 'blank canvas release');
+  const panSrc = fs.readFileSync(path.join(root, 'experiences/visual-map/pan-select.ts'), 'utf8');
+  assert.match(panSrc, /if \(!moved && event\.button === 0\) \{[\s\S]{0,400}selection\(\)\.clickEmpty\(\)/, 'blank canvas release');
 });
 integrationTest('hypothesis-evidence: a panel row is focusable, named by direction, relation and other topic, and focus selects its line while hover previews it', () => {
   const { view, ev, pre } = heLines();

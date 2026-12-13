@@ -390,7 +390,7 @@ test('entries: right-click on a card offers the bracket for the multi-selection 
 
 test('F1 pan: a pointerdown on the bracket or its text never starts a pan, so a real double-click reaches the text', () => {
   const fs = require('node:fs');
-  const src = fs.readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const src = fs.readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/pan-select.ts'), 'utf8');
   const start = src.indexOf('viewport.addEventListener("pointerdown"');
   assert.ok(start > 0);
   const guard = src.slice(start, src.indexOf('canvasPointerIntent({', start));
@@ -408,7 +408,7 @@ test('F2 fit: the text box of a bracket follows the side transform, and fit coun
   assert.deepEqual(plain(geometry.summaryTextBox('down', at, 200, 40)), { x: 0, y: 200, w: 200, h: 40 });
   assert.deepEqual(plain(geometry.summaryTextBox('up', at, 200, 40)), { x: 0, y: 160, w: 200, h: 40 });
   const view = read('experiences/visual-map/view.ts');
-  const fit = view.slice(view.indexOf('private fit(): void'), view.indexOf('private setupPan'));
+  const fit = view.slice(view.indexOf('private fit(): void'), view.indexOf('private mountMapChat'));
   assert.ok(fit.includes('summaryTextBox(') && fit.includes('this.mapCanvas.summaryEls'));
   const viewer = read('experiences/sharing/viewer/main.ts');
   const viewerFit = viewer.slice(viewer.indexOf('function fit(): void'), viewer.indexOf('function center('));

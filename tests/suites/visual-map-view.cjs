@@ -1948,7 +1948,7 @@ integrationTest('hypothesis-evidence: switching the type is one undoable step; u
   const frame = async () => plain({ ids: view.map.nodes.map(n => [n.id, n.parentId]), rel: view.map.topicRelations, kind: (await repo.readNote(child.path)).topicKind, strength: (await repo.readNote(child.path)).hypothesisStrength, text: contents.get(child.path).match(/topic-kind:.*|hypothesis-(?:leaning|strength):.*/g)?.map(line => line.replace(/"/g, '')) });
   const before = await frame();
   assert.equal(before.kind, 'hypothesis'); assert.deepEqual(before.text, ['topic-kind: hypothesis', 'hypothesis-leaning: undecided', 'hypothesis-strength: none']);
-  await view.changeTopicKind(view.map.nodes[1], 'evidence');
+  await view.topicProperties.changeTopicKind(view.map.nodes[1], 'evidence');
   assert.equal(pushed.length, 1, 'one history entry');
   const evidence = await frame();
   assert.equal(evidence.kind, 'evidence'); assert.deepEqual(evidence.text, ['topic-kind: evidence', 'hypothesis-leaning: undecided', 'hypothesis-strength: none'], 'the leaning and strength stay in the file');
@@ -1957,10 +1957,10 @@ integrationTest('hypothesis-evidence: switching the type is one undoable step; u
   await pushed[0].redo(); assert.deepEqual(await frame(), evidence);
   await pushed[0].undo();
   await view.mapWrite.refreshAfterSavedChange();
-  await view.changeTopicKind(view.map.nodes[1], 'topic');
+  await view.topicProperties.changeTopicKind(view.map.nodes[1], 'topic');
   assert.deepEqual((await frame()).text, ['hypothesis-leaning: undecided', 'hypothesis-strength: none'], 'an ordinary topic drops topic-kind only');
   assert.equal(pushed.length, 2); assert.equal(pushed[1] !== pushed[0], true);
-  await view.changeTopicKind(view.map.nodes[1], 'topic');
+  await view.topicProperties.changeTopicKind(view.map.nodes[1], 'topic');
   assert.equal(pushed.length, 2, 'choosing the current type does nothing');
 });
 integrationTest('V3.3 P1.2: type, AI card, colour, cover and size changes keep the note body byte for byte and leave unrelated frontmatter lines alone', async () => {
@@ -2001,14 +2001,14 @@ integrationTest('V3.3 P1.2: type, AI card, colour, cover and size changes keep t
     assert.ok(now.body.includes(human.trim()), `${label}: the owner's text is still there`);
     assert.ok(now.fm.includes(ownerLine), `${label}: the owner's frontmatter line is untouched`);
   };
-  await view.changeTopicKind(card(), 'evidence');
+  await view.topicProperties.changeTopicKind(card(), 'evidence');
   assert.ok(split(contents.get(created.path)).fm.some(line => /^topic-kind:\s*"?evidence/.test(line)));
   keepsBody('type');
   const aiSaved = await view.aiCards.save(card(), null, undefined, { question: 'What changed?', sources: [] }, undefined, undefined, () => true);
   assert.ok(aiSaved, 'the AI card was saved');
   assert.ok(contents.get(created.path).includes('What changed?'), 'the question was written');
   keepsBody('AI card', withoutPrompt);
-  await view.changeTopicColor(card(), 'red');
+  await view.topicProperties.changeTopicColor(card(), 'red');
   assert.ok(split(contents.get(created.path)).fm.some(line => /^topic-color:\s*"?red/.test(line)));
   keepsBody('colour', withoutPrompt);
   await view.cardCoverLayer.changeTopicCover(card());
@@ -2043,7 +2043,7 @@ integrationTest('hypothesis-leaning: changeHypothesisLeaning is one history entr
   const fileWithout = () => contents.get(hyp.path).split('\n').filter(l => !/^hypothesis-(leaning|strength):/.test(l)).join('\n');
   const start = contents.get(hyp.path), updated = (await repo.readNote(hyp.path)).updated;
   assert.deepEqual(keys(), ['hypothesis-leaning: undecided', 'hypothesis-strength: none']);
-  await view.changeHypothesisLeaning(view.map.nodes[0], 'supported');
+  await view.topicProperties.changeHypothesisLeaning(view.map.nodes[0], 'supported');
   assert.equal(pushed.length, 1, 'one history entry');
   assert.deepEqual(keys(), ['hypothesis-leaning: supported', 'hypothesis-strength: weak'], 'both lines in one write');
   assert.equal((await repo.readNote(hyp.path)).updated, updated, 'updated is not bumped');
@@ -2054,7 +2054,7 @@ integrationTest('hypothesis-leaning: changeHypothesisLeaning is one history entr
   await pushed[0].redo();
   assert.equal(contents.get(hyp.path), after, 'redo writes both lines again');
   assert.equal(fileWithout(), start.split('\n').filter(l => !/^hypothesis-(leaning|strength):/.test(l)).join('\n'), 'no other line changes');
-  await view.changeHypothesisLeaning(view.map.nodes[0], 'undecided');
+  await view.topicProperties.changeHypothesisLeaning(view.map.nodes[0], 'undecided');
   assert.deepEqual(keys(), ['hypothesis-leaning: undecided', 'hypothesis-strength: weak'], 'going back to undecided keeps the strength');
 });
 integrationTest('hypothesis-leaning: the panel shows a Leaning group (Supported, Undecided, Refuted) with aria-pressed only for a hypothesis, and the focus stays on the pressed leaning', async () => {
@@ -3257,8 +3257,8 @@ integrationTest('card settings: titled "Card settings" with the card name as sub
 // "apply to the whole branch styles the card and its subtopic in one step").
 integrationTest('card settings: a card with a branch has no colour, style or whole-branch control (they are in the toolbar Style popover)', async () => {
   const { view, content } = heBranchDialog();
-  view.changeTopicColor = async () => assert.fail('no colour write from card settings');
-  view.changeTopicStyle = async () => assert.fail('no style write from card settings');
+  view.topicProperties.changeTopicColor = async () => assert.fail('no colour write from card settings');
+  view.topicProperties.changeTopicStyle = async () => assert.fail('no style write from card settings');
   assert.equal(dom.find(content, c => c.attrs.role === 'radiogroup' && c.attrs['aria-label'] === 'Color'), undefined, 'no colour radiogroup');
   for (const text of ['Bold', 'Thick border', 'Thick line', 'Change the whole branch too']) assert.equal(dom.find(content, c => c.text === text), undefined, text);
   assert.equal(dom.find(content, c => (c.cls ?? '').includes('vam-branch-toggle-box')), undefined, 'no whole-branch checkbox');
@@ -3666,9 +3666,9 @@ integrationTest('topic-markers: refreshCard keeps the marker row where it was (a
 // Colour and style have no card-settings menu any more (V3.3 P1.8, B11); their writes still refuse select mode.
 integrationTest('topic-markers, topic-color and topic-style: select mode has no marker menu and every one refuses a change', async () => {
   const sections = [
-    ['markers', (view, panel, n) => view.renderMarkerSection(panel, n), (view, n) => view.changeTopicMarker(n, 'done')],
-    ['color', () => {}, (view, n) => view.changeTopicColor(n, 'red', true)],
-    ['style', () => {}, (view, n) => view.changeTopicStyle(n, ['bold'], true)],
+    ['markers', (view, panel, n) => view.renderMarkerSection(panel, n), (view, n) => view.topicProperties.changeTopicMarker(n, 'done')],
+    ['color', () => {}, (view, n) => view.topicProperties.changeTopicColor(n, 'red', true)],
+    ['style', () => {}, (view, n) => view.topicProperties.changeTopicStyle(n, ['bold'], true)],
   ];
   for (const [name, render, change] of sections) for (const options of [{ integration: true }]) {
     const { view, writes } = heFixture(options);
@@ -3734,16 +3734,16 @@ integrationTest('topic-markers: a toggle is one transaction; one undo restores t
   await view.mapWrite.refreshAfterSavedChange();
   const text = () => contents.get(topic.path).match(/topic-markers:.*(\n\s+- .*)*/g)?.join('').replace(/"/g, '') ?? null;
   const before = contents.get(topic.path);
-  await view.changeTopicMarker(view.map.nodes[0], 'star');
+  await view.topicProperties.changeTopicMarker(view.map.nodes[0], 'star');
   assert.equal(pushed.length, 1, 'one history entry per toggle'); assert.ok(text()); assert.deepEqual(plain(view.notes.get(view.map.nodes[0].id).markers), ['star']);
   await pushed[0].undo();
   assert.equal(contents.get(topic.path), before, 'one undo gives back the exact note text'); assert.equal(text(), null);
   await pushed[0].redo(); assert.ok(text());
   await pushed[0].undo();
   await view.mapWrite.refreshAfterSavedChange();
-  await view.changeTopicMarker(view.map.nodes[0], 'done');
-  await view.changeTopicMarker(view.map.nodes[0], 'warning'); const mid = contents.get(topic.path);
-  await view.changeTopicMarker(view.map.nodes[0], 'star');
+  await view.topicProperties.changeTopicMarker(view.map.nodes[0], 'done');
+  await view.topicProperties.changeTopicMarker(view.map.nodes[0], 'warning'); const mid = contents.get(topic.path);
+  await view.topicProperties.changeTopicMarker(view.map.nodes[0], 'star');
   assert.deepEqual(plain(view.notes.get(view.map.nodes[0].id).markers), ['done', 'warning', 'star']);
   await pushed.at(-1).undo(); assert.equal(contents.get(topic.path), mid, 'one undo of the last toggle restores the previous note text');
   await pushed.at(-1).redo(); await view.mapWrite.refreshAfterSavedChange();
@@ -3857,7 +3857,7 @@ integrationTest('topic-color: applying to a branch is one transaction that write
   const snapshot = () => Object.fromEntries([root, child, grand, same, sibling].map(n => [n.path, contents.get(n.path)]));
   const before = snapshot(), mapBefore = contents.get(MAP);
   const rootNode = view.map.nodes.find(n => n.id === root.id);
-  await view.changeTopicColor(rootNode, 'red', true);
+  await view.topicProperties.changeTopicColor(rootNode, 'red', true);
   assert.equal(pushed.length, 1, 'one history entry for the whole branch');
   assert.deepEqual([...writes].sort(), [root.path, child.path, grand.path].sort(), 'the topic and its descendants (folded one included) that changed; the already-red one and the sibling are not written');
   for (const n of [root, child, grand, same]) assert.equal(view.notes.get(n.id).color, 'red', n.path);
@@ -3871,13 +3871,13 @@ integrationTest('topic-color: applying to a branch is one transaction that write
   await pushed[0].undo();
   await view.mapWrite.refreshAfterSavedChange();
   writes.length = 0;
-  await view.changeTopicColor(view.map.nodes.find(n => n.id === root.id), 'red', false);
+  await view.topicProperties.changeTopicColor(view.map.nodes.find(n => n.id === root.id), 'red', false);
   assert.deepEqual(writes, [root.path], 'a single topic does not touch its children (no inheritance)');
   assert.equal(view.notes.get(child.id).color, undefined);
   writes.length = 0; const count = pushed.length;
-  await view.changeTopicColor(view.map.nodes.find(n => n.id === root.id), 'red', false);
+  await view.topicProperties.changeTopicColor(view.map.nodes.find(n => n.id === root.id), 'red', false);
   assert.deepEqual(writes, [], 'choosing the colour it already has writes nothing'); assert.equal(pushed.length, count, 'and adds no history entry');
-  await view.changeTopicColor(view.map.nodes.find(n => n.id === root.id), null, false);
+  await view.topicProperties.changeTopicColor(view.map.nodes.find(n => n.id === root.id), null, false);
   assert.doesNotMatch(contents.get(root.path), /topic-color/, 'clearing removes the key');
 });
 // ---- topic style (card-style P2) ----
@@ -3942,18 +3942,18 @@ integrationTest('topic-style: a branch change is one transaction writing only th
   const snapshot = () => Object.fromEntries([root, child, same, sibling].map(n => [n.path, contents.get(n.path)]));
   const before = snapshot(), mapBefore = contents.get(MAP);
   const rootNode = () => view.map.nodes.find(n => n.id === root.id);
-  await view.changeTopicStyle(rootNode(), ['bold'], true);
+  await view.topicProperties.changeTopicStyle(rootNode(), ['bold'], true);
   assert.equal(pushed.length, 1); assert.deepEqual(writes, [child.path], 'only the folded child differs');
   assert.deepEqual([...view.notes.get(child.id).style], ['bold']); assert.equal(contents.get(MAP), mapBefore);
   assert.equal(contents.get(sibling.path), before[sibling.path]);
   await pushed[0].undo(); assert.deepEqual(snapshot(), before, 'one undo gives back every note');
   await view.mapWrite.refreshAfterSavedChange(); writes.length = 0;
-  await view.changeTopicStyle(rootNode(), ['bold', 'text-large'], false);
+  await view.topicProperties.changeTopicStyle(rootNode(), ['bold', 'text-large'], false);
   assert.deepEqual(writes, [root.path]); assert.equal(view.notes.get(child.id).style, undefined, 'no inheritance');
   const count = pushed.length; writes.length = 0;
-  await view.changeTopicStyle(rootNode(), ['text-large', 'bold'], false);
+  await view.topicProperties.changeTopicStyle(rootNode(), ['text-large', 'bold'], false);
   assert.deepEqual(writes, []); assert.equal(pushed.length, count, 'the same styles write nothing and add no history entry');
-  await view.changeTopicStyle(rootNode(), [], false);
+  await view.topicProperties.changeTopicStyle(rootNode(), [], false);
   assert.doesNotMatch(contents.get(root.path), /topic-style/, 'clearing removes the key');
 });
 // Topic links (P2): card button, menu, panel section, undo and outline.

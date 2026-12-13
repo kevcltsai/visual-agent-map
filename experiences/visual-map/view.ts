@@ -1,4 +1,5 @@
 import { MapQueue } from "./map-queue";
+import { applyCardSize, TopicProperties } from "./topic-properties";
 import { UiParts } from "./ui-parts";
 import { errorMessage } from "../../core/error-message";
 import {
@@ -133,7 +134,7 @@ import {
 } from "./relation-geometry";
 import { TOPIC_MARKERS, markerLabelKey, markerSymbol, type TopicMarker } from "../../topic-markers";
 import { normalizeTopicLink, readTopicLinks, TOPIC_LINKS_MAX, type AddTopicLinkResult } from "../../topic-links";
-import { TOPIC_COLORS, branchNoteIds, readTopicStyle, type TopicColor, type TopicStyle } from "../../topic-colors";
+import { TOPIC_COLORS, branchNoteIds } from "../../topic-colors";
 import {
   appendImageEmbed,
   resolveCoverWithFrame,
@@ -313,13 +314,7 @@ import {
 import { proofIsStale } from "./book-pipeline-review";
 import { BookChapterReview } from "./book-chapter-review";
 import { BookChapterRewrite } from "./book-chapter-rewrite";
-import {
-  errorNotice,
-  actionNotice,
-  openTopicStyleChooser,
-  stylePickerFor,
-  type StylePicker
-} from "./note-style-picker";
+import { errorNotice, actionNotice, stylePickerFor, type StylePicker } from "./note-style-picker";
 import type { AiResult, Suggestion, TaskContext } from "../../ai/types";
 import { type TreeProposal } from "../../core/steps/structure-review/tree-proposals";
 import { placeHoverPreview, previewMetrics, shrinkHoverPreview, targetIs } from "../../ui/preview-utils";
@@ -464,18 +459,6 @@ const INTERACTIVE_SELECTOR = [
 ].join(",");
 
 /** A copy of `node` without any AIM field: what an old AIM map shares. */
-/** Sets (or, with undefined, clears) a card's custom width and/or height in place: only the keys present change. */
-function applyCardSize(node: MapNode, change: BatchSizeChange): void {
-  if ("width" in change) {
-    if (change.width === undefined || change.width === CARD_WIDTH) delete node.width;
-    else node.width = clampCardWidth(change.width);
-  }
-  if ("height" in change) {
-    const height = change.height === undefined ? undefined : clampCardHeight(change.height);
-    if (height === undefined) delete node.height;
-    else node.height = height;
-  }
-}
 function withoutAimFields(node: MapNode): MapNode {
   const copy = { ...node };
   delete copy.aimKind;
@@ -4668,7 +4651,7 @@ export class VisualAgentMapView extends ItemView {
       cardContext: () => this.cardContext,
       mapWrite: () => this.mapWrite,
       mapLayout: () => this.mapLayout,
-      markersEditable: node => this.markersEditable(node),
+      markersEditable: node => this.topicProperties.markersEditable(node),
       closed: () => this.closed,
       button: (parent, text, action) => this.uiParts.button(parent, text, action),
       enqueue: work => this.mapQueue.enqueue(work),
@@ -5111,7 +5094,7 @@ export class VisualAgentMapView extends ItemView {
   // ---- Pictures on a card: drop and paste (ticket 32, decisions D5, D6) --------------------------------------------
   /** A card takes a dropped picture only on an ordinary editable map (the same rule as the panel's cover switch). */
   private cardAcceptsImages(node: MapNode): boolean {
-    return this.canvasItemEdits.canEditCanvasItems() && this.markersEditable(node);
+    return this.canvasItemEdits.canEditCanvasItems() && this.topicProperties.markersEditable(node);
   }
   private onCardDragOver(event: DragEvent, card: HTMLElement, node: MapNode): void {
     if (!this.cardAcceptsImages(node) || !this.hasFiles(event)) return;
@@ -5295,8 +5278,8 @@ export class VisualAgentMapView extends ItemView {
       if (!queued) pop.update(this.styleStateOf(id));
     };
     const pop = openStylePopover(host, anchor, this.styleStateOf(id), {
-      onColor: (color, branch) => write(branch, live => this.changeTopicColor(live, color, branch)),
-      onStyles: (styles, branch) => write(branch, live => this.changeTopicStyle(live, styles, branch)),
+      onColor: (color, branch) => write(branch, live => this.topicProperties.changeTopicColor(live, color, branch)),
+      onStyles: (styles, branch) => write(branch, live => this.topicProperties.changeTopicStyle(live, styles, branch)),
       onClose: () => {
         if (this.styleOpen?.pop !== pop) return;
         this.styleOpen = null;
@@ -5679,7 +5662,7 @@ export class VisualAgentMapView extends ItemView {
             item
               .setTitle(t("ui.note_style_menu"))
               .setIcon("palette")
-              .onClick(() => void this.chooseTopicStyle(topic))
+              .onClick(() => void this.topicProperties.chooseTopicStyle(topic))
           );
         // The Menu key and Shift+F10 send a contextmenu event at (0, 0): put the menu beside the card, where a keyboard user is.
         if (event.clientX === 0 && event.clientY === 0) {
@@ -6500,7 +6483,7 @@ export class VisualAgentMapView extends ItemView {
       selectSubtopics: card => this.selectSubtopics(card),
       addSummary: ids => this.summaries.addSummaryOver(ids),
       tidyBranch: card => this.runTidy(card.id),
-      noteStyle: card => void this.chooseTopicStyle(card),
+      noteStyle: card => void this.topicProperties.chooseTopicStyle(card),
       fillAddMenu: (menu, card) => this.fillAddMenu(menu, card),
       fillBookMenu: (menu, card) => this.chapterRewrite.addMenu(menu, card),
       toggleCollapse: (card, byKey) => (byKey ? this.collapseByKey(card) : this.toggleCollapsed(card)),
@@ -6554,7 +6537,7 @@ export class VisualAgentMapView extends ItemView {
       isMerging: id => this.runAvailability.isMerging(id),
       titles: ids => ids.map(id => this.notes.get(id)?.title ?? id).join(t("ui.list_separator")),
       isArgumentCard: id => this.cardContext.isArgumentCard(id),
-      stylesEditable: !!node && this.markersEditable(node),
+      stylesEditable: !!node && this.topicProperties.markersEditable(node),
       aimMap: !!this.map?.aim,
       aiRunning: id => this.livingRun.aiStatusOf(id) === "running",
       summaryFieldOffered: () => {
@@ -9473,7 +9456,7 @@ export class VisualAgentMapView extends ItemView {
     // An analysis tree's card has no "Note style…" in its menus; it is set here instead.
     if (note && this.map && treeKindOf(this.map.nodes, node.id) === "analysis") {
       const style = panel.createDiv("vam-inspector-section vam-note-style-section");
-      this.uiParts.button(style, t("ui.note_style_menu"), () => void this.chooseTopicStyle(node));
+      this.uiParts.button(style, t("ui.note_style_menu"), () => void this.topicProperties.chooseTopicStyle(node));
     }
     if (note) {
       this.renderAiLockSection(panel, node, heading);
@@ -9568,52 +9551,6 @@ export class VisualAgentMapView extends ItemView {
         () => {}
       );
   }
-  /** Sets a hypothesis's strength: the note's frontmatter and Map.md in one undoable step (undo writes the old note text back). */
-  private async changeHypothesisStrength(node: MapNode, strength: HypothesisStrength): Promise<void> {
-    if (!this.map || !this.relationsEnabled() || !this.cardContext.isHypothesis(node.id)) return;
-    const viewport = clone(this.map.viewport);
-    const entry = await this.mapWrite
-      .beginMapTransaction()
-      .rewriteNote(node.path, (path, _attachment, scoped) => scoped.writeHypothesisStrength(path, strength))
-      .editMap(this.path, map => {
-        map.viewport = clone(viewport);
-      })
-      .commit({ deferRebuild: true, label: t("ui.hypothesis_strength") });
-    this.history.push(entry);
-    await this.mapWrite.refreshAfterSavedChange();
-  }
-  /** Sets a hypothesis's leaning: the note's frontmatter (plus a weak strength when a none must lift) and Map.md in one undoable step. */
-  private async changeHypothesisLeaning(node: MapNode, leaning: HypothesisLeaning): Promise<void> {
-    if (!this.map || !this.relationsEnabled() || !this.cardContext.isHypothesis(node.id)) return;
-    const viewport = clone(this.map.viewport);
-    const entry = await this.mapWrite
-      .beginMapTransaction()
-      .rewriteNote(node.path, (path, _attachment, scoped) => scoped.writeHypothesisLeaning(path, leaning))
-      .editMap(this.path, map => {
-        map.viewport = clone(viewport);
-        // On an argument map the same step records the user's verdict; `aiVerdict` stays the runner's.
-        const read = readArgumentMap(map);
-        const entry = read.kind === "usable" ? read.data.hypotheses.find(item => item.id === node.id) : undefined;
-        if (entry) entry.userVerdict = leaning;
-      })
-      .commit({ deferRebuild: true, label: t("ui.hypothesis_leaning") });
-    this.history.push(entry);
-    await this.mapWrite.refreshAfterSavedChange();
-  }
-  /** Sets a topic's type: the note's `topic-kind` and Map.md (viewport only) in one undoable step. Id, parent and relations are not touched. */
-  private async changeTopicKind(node: MapNode, kind: TopicKind): Promise<void> {
-    if (!this.map || !this.relationsEnabled() || this.cardContext.topicKindOf(node.id) === kind) return;
-    const viewport = clone(this.map.viewport);
-    const entry = await this.mapWrite
-      .beginMapTransaction()
-      .rewriteNote(node.path, (path, _attachment, scoped) => scoped.writeTopicKind(path, kind))
-      .editMap(this.path, map => {
-        map.viewport = clone(viewport);
-      })
-      .commit({ deferRebuild: true, label: t("ui.topic_type") });
-    this.history.push(entry);
-    await this.mapWrite.refreshAfterSavedChange();
-  }
   /** Rows for a card search: the cards `include` keeps, each with its title and the titles above it. */
   private cardSearchSources(
     include: (node: MapNode) => boolean,
@@ -9641,13 +9578,9 @@ export class VisualAgentMapView extends ItemView {
   ): void {
     this.relationEditor.openAnchorRelationEditor(ref, onChanged, onClosed);
   }
-  /** Markers can be edited only on an ordinary editable map: not an AIM map or the select mode. */
-  private markersEditable(node: MapNode): boolean {
-    return this.relationsEnabled() && !this.selection.state.multiSelectMode;
-  }
   /** The marker toggles of the topic panel: one `aria-pressed` button per marker (done, warning, star), any number on. */
   private renderMarkerSection(panel: HTMLElement, node: MapNode): void {
-    if (!this.markersEditable(node)) return;
+    if (!this.topicProperties.markersEditable(node)) return;
     const section = panel.createDiv("vam-inspector-section vam-marker-section");
     section.createEl("strong", { text: t("ui.topic_markers"), cls: "vam-topic-tree-heading vam-section-heading" });
     const group = section.createDiv("vam-topic-markers");
@@ -9660,7 +9593,7 @@ export class VisualAgentMapView extends ItemView {
       for (const id of TOPIC_MARKERS) {
         const choice = this.uiParts.button(box, t(markerLabelKey(id)), () => {
           this.mapQueue.enqueue(async () => {
-            await this.changeTopicMarker(node, id);
+            await this.topicProperties.changeTopicMarker(node, id);
             paint(id);
           });
         });
@@ -9852,7 +9785,7 @@ export class VisualAgentMapView extends ItemView {
   }
   /** The topic panel's link section: every link can be opened; adding and removing need an editable map. */
   private renderLinkSection(panel: HTMLElement, node: MapNode): void {
-    const editable = this.markersEditable(node);
+    const editable = this.topicProperties.markersEditable(node);
     if (!editable && !this.linksOf(node.id).length) return;
     const section = panel.createDiv("vam-inspector-section vam-link-section");
     section.createEl("strong", { text: t("ui.topic_links"), cls: "vam-topic-tree-heading vam-section-heading" });
@@ -9936,7 +9869,7 @@ export class VisualAgentMapView extends ItemView {
     node: MapNode,
     change: { add: string } | { remove: { href: string } }
   ): Promise<AddTopicLinkResult | null> {
-    if (!this.map || !this.markersEditable(node)) return null;
+    if (!this.map || !this.topicProperties.markersEditable(node)) return null;
     const viewport = clone(this.map.viewport);
     let result: AddTopicLinkResult = { ok: true, next: [] };
     const entry = await this.mapWrite
@@ -10073,82 +10006,6 @@ export class VisualAgentMapView extends ItemView {
     if (locked && named && !named.includes(t("ui.ai_locked_state")))
       this.cardMarks.labelCard(card, t("ui.topic_card_label_0_1", named, t("ui.ai_locked_state")));
   }
-  /** Toggles one marker: the note's `topic-markers` and Map.md (viewport only) in one undoable step. */
-  private async changeTopicMarker(node: MapNode, id: TopicMarker): Promise<void> {
-    if (!this.map || !this.markersEditable(node)) return;
-    const viewport = clone(this.map.viewport);
-    const entry = await this.mapWrite
-      .beginMapTransaction()
-      .rewriteNote(node.path, (path, _attachment, scoped) => scoped.writeTopicMarkers(path, id))
-      .editMap(this.path, map => {
-        map.viewport = clone(viewport);
-      })
-      .commit({ deferRebuild: true, label: t("ui.topic_markers") });
-    this.history.push(entry);
-    await this.mapWrite.refreshAfterSavedChange();
-  }
-  /**
-   * Sets (or, with null, clears) the topic colour of one topic, or of the topic and all its descendants (folded ones too),
-   * in one undoable step. Only the notes whose colour really changes are written; Map.md changes only its viewport. A
-   * child never inherits: a branch is just several writes in the same transaction.
-   */
-  private async changeTopicColor(node: MapNode, color: TopicColor | null, branch = false): Promise<void> {
-    if (!this.map || !this.markersEditable(node)) return;
-    await this.recolorTopics(branch ? branchNoteIds(this.map.nodes, node.id) : [node.id], color);
-  }
-  /**
-   * The one colour write of changeTopicColor and changeSelectionColor (their callers check the gates): only the notes whose
-   * colour really changes get topic-color, in one undoable map transaction; Map.md changes only its viewport.
-   */
-  private async recolorTopics(ids: readonly string[], color: TopicColor | null): Promise<void> {
-    if (!this.map) return;
-    const targets = ids
-      .map(id => this.map!.nodes.find(item => item.id === id))
-      .filter((item): item is MapNode => !!item && !!this.notes.get(item.id))
-      .filter(item => (TOPIC_COLORS.find(id => id === this.notes.get(item.id)?.color) ?? null) !== color);
-    if (!targets.length) return;
-    const viewport = clone(this.map.viewport);
-    let transaction = this.mapWrite.beginMapTransaction();
-    for (const target of targets)
-      transaction = transaction.rewriteNote(target.path, (path, _attachment, scoped) =>
-        scoped.writeTopicColor(path, color)
-      );
-    const entry = await transaction
-      .editMap(this.path, map => {
-        map.viewport = clone(viewport);
-      })
-      .commit({ deferRebuild: true, label: t("ui.topic_color") });
-    this.history.push(entry);
-    await this.mapWrite.refreshAfterSavedChange();
-  }
-  /**
-   * Sets the whitelisted styles of one topic, or of the topic and all its descendants (folded ones too), in one undoable
-   * step. Only the notes whose styles really change are written (unknown frontmatter values stay); Map.md changes only
-   * its viewport. A child never inherits.
-   */
-  private async changeTopicStyle(node: MapNode, styles: readonly TopicStyle[], branch = false): Promise<void> {
-    if (!this.map || !this.markersEditable(node)) return;
-    const wanted = readTopicStyle({ "topic-style": styles });
-    const ids = branch ? branchNoteIds(this.map.nodes, node.id) : [node.id];
-    const targets = ids
-      .map(id => this.map!.nodes.find(item => item.id === id))
-      .filter((item): item is MapNode => !!item && !!this.notes.get(item.id))
-      .filter(item => this.cardMarks.styleOf(item.id).join() !== wanted.join());
-    if (!targets.length) return;
-    const viewport = clone(this.map.viewport);
-    let transaction = this.mapWrite.beginMapTransaction();
-    for (const target of targets)
-      transaction = transaction.rewriteNote(target.path, (path, _attachment, scoped) =>
-        scoped.writeTopicStyle(path, { set: wanted })
-      );
-    const entry = await transaction
-      .editMap(this.path, map => {
-        map.viewport = clone(viewport);
-      })
-      .commit({ deferRebuild: true, label: t("ui.topic_style") });
-    this.history.push(entry);
-    await this.mapWrite.refreshAfterSavedChange();
-  }
   /**
    * The six-type switch, a hypothesis's leaning and strength, and the relations that start or end at this topic. `part`
    * "strength" draws only the leaning and strength (nothing for another type), "type" everything else; `onKind` runs
@@ -10195,7 +10052,7 @@ export class VisualAgentMapView extends ItemView {
           const choice = this.uiParts.button(kinds, t(TOPIC_KIND_SHAPES[option].labelKey), () => {
             if (option === currentKind) return;
             this.mapQueue.enqueue(async () => {
-              await this.changeTopicKind(node, option);
+              await this.topicProperties.changeTopicKind(node, option);
               paint(false, true);
               onKind?.();
             });
@@ -10223,7 +10080,7 @@ export class VisualAgentMapView extends ItemView {
           const choice = this.uiParts.button(leanings, t(LEANING_LABEL[option]), () => {
             if (option === currentLeaning) return;
             this.mapQueue.enqueue(async () => {
-              await this.changeHypothesisLeaning(node, option);
+              await this.topicProperties.changeHypothesisLeaning(node, option);
               paint(false, false, false, option);
             });
           });
@@ -10247,7 +10104,7 @@ export class VisualAgentMapView extends ItemView {
           const choice = this.uiParts.button(group, t(STRENGTH_LABEL[option]), () => {
             if (blocked || option === current) return;
             this.mapQueue.enqueue(async () => {
-              await this.changeHypothesisStrength(node, option);
+              await this.topicProperties.changeHypothesisStrength(node, option);
               paint(true);
             });
           });
@@ -11172,7 +11029,7 @@ export class VisualAgentMapView extends ItemView {
       onColor: color => {
         pop.close();
         this.mapQueue.enqueue(async () => {
-          await this.changeSelectionColor(ids, color);
+          await this.topicProperties.changeSelectionColor(ids, color);
           // The write repainted the bar: the focus goes to its new Color button.
           if (!opener.isConnected)
             this.selectionBarEl?.querySelector<HTMLElement>('[data-card-action="batch-color"]')?.focus();
@@ -11186,22 +11043,6 @@ export class VisualAgentMapView extends ItemView {
     pop.el.style.left = `${opener.offsetLeft}px`;
     pop.el.ownerDocument?.addEventListener("pointerdown", outside, true);
     this.batchColorPop = pop;
-  }
-  /**
-   * Sets (or, with null, clears) the colour of every selected topic in one undoable step (P1.9). It rechecks the Color
-   * button's gates first (presentation, loading notes, an AI-locked or merging card; not the picture-book locks, a colour
-   * is neither card AI nor structure): a refused write says why and writes nothing. Only the notes whose colour really changes are written; Map.md changes only
-   * its viewport. Not changeTopicColor: that one is for a single card outside selection mode (markersEditable).
-   */
-  private async changeSelectionColor(ids: readonly string[], color: TopicColor | null): Promise<void> {
-    if (!this.map) return;
-    const ctx = this.cardActionContext(ids);
-    const availability = actionsFor("toolbar", ctx).find(entry => entry.action.id === "batch-color")?.availability;
-    if (!availability?.ok) {
-      if (availability) new Notice(t(availability.reasonKey, ...(availability.reasonArgs ?? [])));
-      return;
-    }
-    await this.recolorTopics(ids, color);
   }
   /**
    * The selection bar's Size popover (batch-popover.ts) above its button, as the Color one: each field shows the selection's
@@ -11229,7 +11070,7 @@ export class VisualAgentMapView extends ItemView {
     const pop = openBatchSizePopover(host, opener, state, nodes.length, {
       onApply: change => {
         this.mapQueue.enqueue(async () => {
-          await this.changeSelectionSize(ids, change);
+          await this.topicProperties.changeSelectionSize(ids, change);
           if (!opener.isConnected)
             this.selectionBarEl?.querySelector<HTMLElement>('[data-card-action="batch-size"]')?.focus();
         });
@@ -11242,37 +11083,6 @@ export class VisualAgentMapView extends ItemView {
     pop.el.style.left = `${opener.offsetLeft}px`;
     pop.el.ownerDocument?.addEventListener("pointerdown", outside, true);
     this.batchSizePop = pop;
-  }
-  /**
-   * Sets (or, with undefined, resets) the width and/or height of every selected card in one Map.md write and one undo step
-   * (P1.9): only the keys in `change`, as resizeCard; an old AIM card is left out. It rechecks the Size button's gates first
-   * (presentation, loading notes, an AI-locked or merging card, an AIM map): a refused write says why and writes nothing.
-   */
-  private async changeSelectionSize(ids: readonly string[], change: BatchSizeChange): Promise<void> {
-    if (!this.map) return;
-    const ctx = this.cardActionContext(ids);
-    const availability = actionsFor("toolbar", ctx).find(entry => entry.action.id === "batch-size")?.availability;
-    if (!availability?.ok) {
-      if (availability) new Notice(t(availability.reasonKey, ...(availability.reasonArgs ?? [])));
-      return;
-    }
-    const changed = (node: MapNode): boolean => {
-      const next = { ...node };
-      applyCardSize(next, change);
-      return next.width !== node.width || next.height !== node.height;
-    };
-    const roots = this.mapLayout.rootsOf(this.map);
-    const targets = new Set(
-      this.map.nodes
-        .filter(node => ids.includes(node.id) && !node.aimKind && !roots.has(node.id) && changed(node))
-        .map(node => node.id)
-    );
-    if (!targets.size) return;
-    const grew = this.drawCardSize(targets, change);
-    await this.mapWrite.mapChange(map => {
-      for (const node of map.nodes) if (targets.has(node.id)) applyCardSize(node, change);
-      if (grew.size) this.mapLayout.tidyAfterResize(map, grew);
-    }, false);
   }
   /**
    * The narrow bar along the canvas bottom: nothing until a card is picked, then "N selected", the toolbar actions of the card
@@ -14485,7 +14295,7 @@ export class VisualAgentMapView extends ItemView {
       cardCoverLayer: () => this.cardCoverLayer,
       mapCanvas: () => this.mapCanvas,
       mapQueue: () => this.mapQueue,
-      markersEditable: node => this.markersEditable(node),
+      markersEditable: node => this.topicProperties.markersEditable(node),
       applyCardEdit: (node, frame, look, width, text) => this.applyCardEdit(node, frame, look, width, text)
     }));
   }
@@ -14792,6 +14602,25 @@ export class VisualAgentMapView extends ItemView {
       isFinalQuestionOf: (map, notes, id) => this.cardContext.isFinalQuestionOf(map, notes, id)
     }));
   }
+  private topicPropertiesState?: TopicProperties;
+  /** A topic's type, verdict, markers, colour, styles and the batch colour and size (topic-properties.ts). */
+  private get topicProperties(): TopicProperties {
+    return (this.topicPropertiesState ??= new TopicProperties({
+      session: () => this.session,
+      plugin: () => this.plugin,
+      app: () => this.app,
+      cardContext: () => this.cardContext,
+      cardMarks: () => this.cardMarks,
+      mapWrite: () => this.mapWrite,
+      mapQueue: () => this.mapQueue,
+      mapCanvas: () => this.mapCanvas,
+      mapLayout: () => this.mapLayout,
+      selection: () => this.selection,
+      presentation: () => !!this.presentation,
+      cardActionContext: ids => this.cardActionContext(ids),
+      drawCardSize: (ids, change) => this.drawCardSize(ids, change)
+    }));
+  }
   private cardContextState?: CardTaskContext;
   /** What a card's AI task reads about it: its ancestors, style, language, sources and premises (card-task-context.ts). */
   private get cardContext(): CardTaskContext {
@@ -14804,7 +14633,7 @@ export class VisualAgentMapView extends ItemView {
       mapChange: (change, rebuildDerivedData) => this.mapWrite.mapChange(change, rebuildDerivedData),
       externalScope: () => this.externalScope(),
       imagePurposeAbove: node => this.imagePurposeAbove(node),
-      chooseTopicStyle: node => this.chooseTopicStyle(node),
+      chooseTopicStyle: node => this.topicProperties.chooseTopicStyle(node),
       nodeById: id => this.mapNodeById(id)
     }));
   }
@@ -14864,38 +14693,6 @@ export class VisualAgentMapView extends ItemView {
   }
   private noticeBlockIssues(...args: Parameters<CardTaskContext["noticeBlockIssues"]>) {
     return this.cardContext.noticeBlockIssues(...args);
-  }
-  /**
-   * The topic's note style picker (right-click "Note style…", or the Notice above). Apply writes `note-style` only; "Follow
-   * the topic type" removes it with the old `detail-template` and `tone`. One undoable step for the topic file; choosing alone,
-   * Cancel and Esc write nothing.
-   */
-  private async chooseTopicStyle(node: MapNode): Promise<void> {
-    if (!this.map || this.presentation) return;
-    const path = node.path;
-    const note = await this.plugin.repo.readNote(path, this.map);
-    const refocus = (): void => this.mapCanvas.cardEls.get(node.id)?.focus?.();
-    await openTopicStyleChooser(this.app, this.plugin, {
-      note,
-      kind: note.topicKind ?? "topic",
-      anchor: this.mapCanvas.cardEls.get(node.id),
-      dismissed: refocus,
-      write: ref =>
-        this.mapQueue.enqueue(async () => {
-          if (!this.map) return;
-          const viewport = clone(this.map.viewport);
-          const entry = await this.mapWrite
-            .beginMapTransaction()
-            .rewriteNote(path, (target, _attachment, scoped) => scoped.writeNoteStyle(target, ref))
-            .editMap(this.path, map => {
-              map.viewport = clone(viewport);
-            })
-            .commit({ deferRebuild: true, label: t("ui.note_style") });
-          this.history.push(entry);
-          await this.mapWrite.refreshAfterSavedChange();
-          refocus();
-        })
-    });
   }
 }
 

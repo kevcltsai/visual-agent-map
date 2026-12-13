@@ -346,7 +346,7 @@ test('verdict: the Inspector setter writes hypothesis-leaning and userVerdict in
   const hy = h.nodes[H];
   h.view.map.argumentMap.hypotheses[0].aiVerdict = 'refuted';
   await h.repo.saveMap(MAP, h.view.map);
-  await h.view.changeHypothesisLeaning(hy, 'supported');
+  await h.view.topicProperties.changeHypothesisLeaning(hy, 'supported');
   const saved = core.parseMap(h.contents.get(MAP));
   const entry = saved.argumentMap.hypotheses[0];
   assert.equal(entry.userVerdict, 'supported');
@@ -367,14 +367,14 @@ test('verdict: with every need found the user value wins over the AI value; no v
   entry.aiVerdict = 'supported';
   assert.equal(h.view.argumentVerdictOf(hy.id), 'supported');
   await h.repo.saveMap(MAP, h.view.map);
-  await h.view.changeHypothesisLeaning(hy, 'refuted');
+  await h.view.topicProperties.changeHypothesisLeaning(hy, 'refuted');
   const saved = core.parseMap(h.contents.get(MAP)).argumentMap.hypotheses[0];
   assert.equal(saved.userVerdict, 'refuted');
   assert.equal(model.isVerified(saved), false);
   const plain = await harness(undefined, {}, false);
   Object.assign(plain.view, { history: { push() {} }, relationsEnabled: () => true }); Object.assign(plain.view.mapWrite ??= {}, { refreshAfterSavedChange: async () => {} });
   plain.view.cardContext.isHypothesis = () => true;
-  await plain.view.changeHypothesisLeaning(plain.nodes[H], 'supported');
+  await plain.view.topicProperties.changeHypothesisLeaning(plain.nodes[H], 'supported');
   assert.equal(core.parseMap(plain.contents.get(MAP)).argumentMap, undefined);
   assert.equal(plain.view.argumentVerdictOf(plain.nodes[H].id), undefined);
 });

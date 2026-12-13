@@ -318,7 +318,7 @@ test('T6 P3 entries (counterexample 15, D4/D10): Note style… only for one regu
   const event = (x = 1, y = 1) => ({ clientX: x, clientY: y, preventDefault() {}, target: { closest: selector => (selector === '.vam-node' ? card : null) } });
   const titles = () => h.menus.at(-1).items.map(i => i.title);
   const opened = [];
-  h.view.chooseTopicStyle = node => opened.push(node.id);
+  h.view.topicProperties.chooseTopicStyle = node => opened.push(node.id);
   h.view.onCanvasContextMenu(event());
   const contextTitles = titles();
   assert.equal(contextTitles.includes('Note style…'), true, 'B07: the single-card right-click menu has Note style… too');
@@ -464,7 +464,7 @@ test('C1 card context menu (B07): one topic gets the toolbar actions, then the �
   h.view.startCardSummaryEdit = node => calls.push(['summary', node.id]);
   h.view.summaries.addSummaryOver = ids => calls.push(['bracket', ...ids]);
   h.view.runTidy = id => calls.push(['tidy', id]);
-  h.view.chooseTopicStyle = node => calls.push(['style', node.id]);
+  h.view.topicProperties.chooseTopicStyle = node => calls.push(['style', node.id]);
   h.view.openAiCardPopover = node => calls.push(['ai-card', node.id]);
   h.view.enterBranchFocus = id => calls.push(['focus', id]);
   h.view.knowledgeRefLayer.copyAsKnowledgeRef = node => calls.push(['copy-ref', node.id]);

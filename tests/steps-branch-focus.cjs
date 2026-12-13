@@ -76,7 +76,7 @@ async function harness() {
 
 
 const keydown = (target, key = 'Escape') => ({ key, target, defaultPrevented: false, isComposing: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() {} });
-const shown = h => Array.from(h.view.canvasNodes(), n => n.id).sort();
+const shown = h => Array.from(h.view.keyboardNav.canvasNodes(), n => n.id).sort();
 const spyWrites = h => {
   const writes = [];
   for (const [obj, names] of [[h.repo, ['saveMap', 'updateMap']], [h.app.vault, ['modify', 'process', 'create']]])
@@ -178,7 +178,7 @@ test('B13-7: undoing a map rename while focused writes the pre-focus viewport', 
   h.view.map.viewport = { x: 700, y: 700, zoom: 2.5 };
   h.view.app.workspace = { requestSaveLayout() {} };
   await h.view.renameMapTo('Renamed');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   const onDisk = await h.repo.readMap(h.view.path);
   assert.deepEqual(JSON.parse(JSON.stringify(onDisk.viewport)), { x: 12, y: 34, zoom: 0.9 });
   assert.equal(onDisk.title, 'Focus', 'the undo did restore the title');
@@ -201,7 +201,7 @@ const vp = v => JSON.parse(JSON.stringify(v));
 test('B13-8: collapsing a card while focused keeps the pre-focus viewport in Map.md', async () => {
   const { h, onDisk } = await focusedEdit(async h => {
     const node = h.view.map.nodes.find(n => n.id === h.ids.deep);
-    h.view.toggleCollapsed(node);
+    h.view.layoutControls.toggleCollapsed(node);
   });
   assert.equal(onDisk.nodes.find(n => n.id === h.ids.deep).collapsed, false, 'the edit really reached disk');
   assert.deepEqual(vp(onDisk.viewport), { x: 12, y: 34, zoom: 0.9 });

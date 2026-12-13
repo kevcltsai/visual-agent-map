@@ -146,7 +146,7 @@ test('a card tried again with the other AI after a batch it did not fail in keep
   await h.finished();
   const before = h.asks.length;
   await h.repo.updateNote(h.kids[0].path, { detail: 'HAND-LINE' });
-  await h.view.retryWithOtherProvider([h.kids[0]], 'claude:sonnet', undefined);
+  await h.view.researchStatus.retryWithOtherProvider([h.kids[0]], 'claude:sonnet', undefined);
   await h.finished();
   assert.equal(h.asks.length, before + 1);
   assert.notEqual(h.asks.at(-1).updateMode, 'fresh');
@@ -313,7 +313,7 @@ test('one card left on a retry is not planned again: it follows its stored plan 
   h.asks.length = 0;
   h.planCalls.length = 0;
   h.host.expansionBatches.delete(KEY);
-  await h.view.retryWithOtherProvider([h.kids[0]], 'claude:sonnet', KEY);
+  await h.view.researchStatus.retryWithOtherProvider([h.kids[0]], 'claude:sonnet', KEY);
   await h.finished();
   assert.equal(h.planCalls.length, 0, 'a single card is not planned');
   assert.equal(h.asks.length, 1);
@@ -328,7 +328,7 @@ test('a retry of two cards plans again with the original requirements and the ke
   await h.finished();
   h.planCalls.length = 0;
   h.host.expansionBatches.delete(KEY);
-  await h.view.retryWithOtherProvider(h.kids, 'claude:sonnet', KEY);
+  await h.view.researchStatus.retryWithOtherProvider(h.kids, 'claude:sonnet', KEY);
   await h.finished();
   assert.equal(h.planCalls.length, 1);
   assert.equal(h.planCalls[0].requirements, RAW);

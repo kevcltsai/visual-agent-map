@@ -24,7 +24,7 @@ integrationTest('node plus adds a child without opening a duplicate right-click 
   view.notes = new Map([[topic.id, { title: 'Parent', summary: '', status: 'completed' }]]);
   view.render = () => {};
   let added = 0, opened = [], details = [], next = [], renders = 0;
-  view.addNode = parent => { added += parent.id === topic.id ? 1 : 0; }; view.openAddMenu = () => { throw new Error('the edge + adds right away, with no type menu'); }; view.mapQueue.enqueue = work => work(); view.openNodePanel = (topic, mode) => opened.push([topic.id, mode]);
+  view.addNode = parent => { added += parent.id === topic.id ? 1 : 0; }; view.cardMenu.openAddMenu = () => { throw new Error('the edge + adds right away, with no type menu'); }; view.mapQueue.enqueue = work => work(); view.openNodePanel = (topic, mode) => opened.push([topic.id, mode]);
   view.openDetails = topic => details.push(topic.id); view.topicChatWindows.openTopicChat = topic => next.push(topic.id); view.render = () => { renders++; };
   view.renderNode(topic);
   assert.equal(buttons.some(button => button.text === '+'), false, 'the + circle is gone');
@@ -45,7 +45,7 @@ integrationTest('node plus adds a child without opening a duplicate right-click 
   events.get('div:click')({ target: { closest: () => null }, metaKey: false, ctrlKey: false });
   assert.equal(view.selection.state.selected, topic.id); assert.equal(renders, 0, 'a click repaints the card in place instead of rendering'); assert.deepEqual(details, [], 'a click selects without opening the sidebar note');
   view.applySelectionChange(view.selection.setSelected(null)); renders = 0; details.length = 0;
-  const titleEdits = []; view.startCardTitleEdit = (item, options) => titleEdits.push([item.id, options?.select]);
+  const titleEdits = []; view.cardTextEdit.startCardTitleEdit = (item, options) => titleEdits.push([item.id, options?.select]);
   events.get('div:keydown')({ key: 'Enter', target: view.mapCanvas.stageEl.children[0], preventDefault() {} });
   assert.equal(view.selection.state.selected, topic.id); assert.equal(renders, 0); assert.deepEqual(details, []); assert.deepEqual(titleEdits, [[topic.id, true]], 'Enter starts the title edit');
   view.applySelectionChange(view.selection.setSelected(null)); renders = 0; details.length = 0;
@@ -101,7 +101,7 @@ integrationTest('map cards keep the generic map actions; no card exposes an AIM 
   ordinaryResultView.mapCanvas.stageEl = makeElement('stage', ordinaryButtonsForResult); ordinaryResultView.map = map([ordinaryResult]); ordinaryResultView.notes = new Map([[ordinaryResult.id, { title: 'Ordinary note', summary: '', status: 'completed' }]]);
   ordinaryResultView.renderNode(ordinaryResult);
   assert.equal(ordinaryButtonsForResult.some(button => button['aria-label'] === 'Generate another question from this research, keeping existing branches'), false, 'ordinary maps do not expose the AIM action');
-  assert.match(fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8'), /private renderMapTools\(tools: HTMLElement\): void \{\s*if \(!this\.map \|\| this\.map\.aim\) return;\s*this\.renderSelectTool\(tools\);/);
+  assert.match(fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8'), /private renderMapTools\(tools: HTMLElement\): void \{\s*if \(!this\.map \|\| this\.map\.aim\) return;\s*this\.selectTools\.renderSelectTool\(tools\);/);
 });
 integrationTest('a topic waiting in a research batch shows a scheduled frame and status, and has no aria-label tooltip', () => {
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
@@ -197,7 +197,7 @@ test('VAM notes hide properties in reading and live preview without removing fro
   assert.doesNotMatch(styles, /!important/);
 });
 test('preview cards display only editable preview content', () => {
-  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/hover-card.ts'), 'utf8');
   const card = source.slice(source.indexOf('preview.createEl("strong", { text: note.title })'), source.indexOf('const host = workspace.getBoundingClientRect()'));
   assert.match(card, /note.preview/);
   assert.doesNotMatch(card, /note.summary|User Notes|目前結論/);
@@ -210,7 +210,7 @@ test('preview renderer receives Markdown in original order with no extra Preview
   const {VisualAgentMapView} = load('experiences/visual-map/view.ts', {obsidian:{...obsidian,MarkdownRenderer:{render(app, markdown, el, path){rendered={markdown,path};return Promise.resolve()}}}});
   const view = new VisualAgentMapView({app:{}},{settings:{...DEFAULT_SETTINGS}}); view.contentEl=contentEl;view.map=map([node('a')]);
   const markdown='Text first\n\n![Image](https://example.com/a.png)\n\nText after\n\n|A|B|\n|---|---|\n|1|2|';
-  view.showHoverCard({...element(),dataset:{nodeId:'a'},querySelector(){return null}},{title:'Topic',preview:markdown});
+  view.hoverPreview.showHoverCard({...element(),dataset:{nodeId:'a'},querySelector(){return null}},{title:'Topic',preview:markdown});
   assert.equal(rendered.markdown,markdown);assert.equal(rendered.path,'a.md');assert.deepEqual(created,[['strong','Topic']]);
 });
 test('multi research modal: no per-topic depth radios (no web/no-web switch, requirement change D-2026-12-02); the list shows names only; the request carries no mode and no style key until one is chosen (was: detailTemplateId; D2); immediate close on start', () => {
@@ -509,16 +509,16 @@ integrationTest('structure panel: choosing a parent moves the topic at once and 
   const nodes = [{ id: 'a', path: 'A.md', parentId: null, x: 80, y: 80 }, { id: 'b', path: 'B.md', parentId: null, x: 80, y: 400 }, { id: 'c', path: 'C.md', parentId: 'a', x: 400, y: 80 }];
   const changes = []; let closed = 0, removed = 0;
   const view = {
-    inspectorSections: { renderHypothesisSection() {}, renderMarkerSection() {} }, renderLinkSection() {}, cardCoverLayer: { renderCoverSection() {} }, renderAiLockSection() {}, renderBranchLayoutSection() {}, branchLayoutChoices: () => [], cardSearchSources: VisualAgentMapView.prototype.cardSearchSources,
+    inspectorSections: { renderHypothesisSection() {}, renderMarkerSection() {} }, topicLinks: { renderLinkSection() {} }, cardCoverLayer: { renderCoverSection() {} }, aiLockControl: { renderAiLockSection() {} }, layoutControls: { renderBranchLayoutSection() {}, branchLayoutChoices: () => [] }, chatSources: Object.assign(Object.create(load('experiences/visual-map/chat-sources.ts', { obsidian: heObsidian }).ChatSources.prototype), { host: { session: () => view }, referenceSourcePaths: () => [] }),
     arrangeTree: VisualAgentMapView.prototype.arrangeTree,
     // The on-screen sibling order is covered by the move tests in steps-after-text-view.cjs; here the stored order is kept.
     moveLastAmongSiblings: VisualAgentMapView.prototype.moveLastAmongSiblings,
     // B11: the parent pick is the same move as a drag (moveBranches), which keeps the selection and repaints.
     moveBranches: VisualAgentMapView.prototype.moveBranches, selection: { state: {}, afterMove() {} }, render() {},
     map: { nodes }, notes: new Map([['a', { title: 'Heat' }], ['b', { title: 'Water' }], ['c', { title: 'Pan', sourcePaths: [] }]]),
-    app: { vault: { getAbstractFileByPath: () => null } }, referenceSourcePaths: () => [],
+    app: { vault: { getAbstractFileByPath: () => null } },
     button(parent, text, click) { const b = parent.createEl('button', { text }); b.click = click; return b; },
-    mapCanvas: {}, mapLayout: Object.assign(Object.create(load('experiences/visual-map/map-layout.ts').MapLayout.prototype), { host: { session: () => ({ map: { nodes } }), selection: () => ({ state: {} }), mapCanvas: () => ({}) }, cardHeightOf: () => 100, textWidthOf: () => undefined, onScreenSiblingOrder: map => map.nodes }), runAvailability: { mergeUnlocked: () => true }, confirmRemoveNode() { removed++; }, mapQueue: { enqueue(work) { work(); } }, mapWrite: { mapChange(change) { const copy = { nodes: nodes.map(n => ({ ...n })) }; change(copy); changes.push(copy.nodes.find(n => n.id === 'c').parentId); } }
+    mapCanvas: {}, mapLayout: Object.assign(Object.create(load('experiences/visual-map/map-layout.ts').MapLayout.prototype), { host: { session: () => ({ map: { nodes } }), selection: () => ({ state: {} }), mapCanvas: () => ({}) }, cardHeightOf: () => 100, textWidthOf: () => undefined, onScreenSiblingOrder: map => map.nodes }), runAvailability: { mergeUnlocked: () => true }, topicRemoval: { confirmRemoveNode() { removed++; } }, mapQueue: { enqueue(work) { work(); } }, mapWrite: { mapChange(change) { const copy = { nodes: nodes.map(n => ({ ...n })) }; change(copy); changes.push(copy.nodes.find(n => n.id === 'c').parentId); } }
   };
   const content = element('content'), host = element('modal');
   VisualAgentMapView.prototype.renderInspector.call(view, content, nodes[2], 'structure', () => { closed++; }, host);
@@ -774,8 +774,8 @@ const selectionView = (load, extra = {}, shim = obsidian) => {
   view.mapCanvas.stageEl = make('stage'); view.map = doc;
   view.notes = new Map(doc.nodes.map(item => [item.id, { title: item.id, summary: '', status: 'completed' }]));
   let renders = 0; view.render = () => { renders++; };
-  view.mapQueue.enqueue = work => work(); view.openDetails = () => {}; view.focusNode = () => {}; view.showHoverCard = () => {};
-  return { view, doc, outline, renders: () => renders, cards: () => Object.fromEntries(view.mapCanvas.stageEl.children.map(card => [card.dataset.nodeId, card])), build: () => { view.mapCanvas.cardEls.clear(); view.mapCanvas.stageEl.children = []; view.selection.moveTabStop(view.defaultTabStop(doc.nodes)); for (const item of doc.nodes) view.renderNode(item); } };
+  view.mapQueue.enqueue = work => work(); view.openDetails = () => {}; view.focusNode = () => {}; view.hoverPreview.showHoverCard = () => {};
+  return { view, doc, outline, renders: () => renders, cards: () => Object.fromEntries(view.mapCanvas.stageEl.children.map(card => [card.dataset.nodeId, card])), build: () => { view.mapCanvas.cardEls.clear(); view.mapCanvas.stageEl.children = []; view.selection.moveTabStop(view.keyboardNav.defaultTabStop(doc.nodes)); for (const item of doc.nodes) view.renderNode(item); } };
 };
 // Replaces the view's menu with a recorder; the returned function clicks a button and gives back the entries it listed.
 const recordMenus = view => {
@@ -843,7 +843,7 @@ integrationTest('a paint of 1,000 cards sets each aria-level as before without s
   const fixture = selectionView(load); const { view } = fixture;
   const nodes = thousandNodes(); const expected = new Map(nodes.map(item => [item.id, String(oldNodeDepth(nodes, nodes.find(other => other.id === item.id)))]));
   view.map = map(nodes); view.notes = new Map(nodes.map(item => [item.id, { title: item.id, summary: '', status: 'completed' }]));
-  view.mapCanvas.cardEls.clear(); view.mapCanvas.stageEl.children = []; view.selection.moveTabStop(view.defaultTabStop(nodes));
+  view.mapCanvas.cardEls.clear(); view.mapCanvas.stageEl.children = []; view.selection.moveTabStop(view.keyboardNav.defaultTabStop(nodes));
   let finds = 0; const find = nodes.find; nodes.find = function (...args) { finds++; return find.apply(this, args); };
   view.cardPaintPass.paintCardIndex = cardIndex(nodes);
   for (const item of nodes) view.renderNode(item);
@@ -874,7 +874,7 @@ integrationTest('select mode: the narrow bar names Merge / Research by count, ke
   view.selection.toggleMultiSelect(); fixture.build();
   const labels = ids => {
     view.applySelectionChange(view.selection.replaceMulti(ids));
-    const bar = view.renderSelectionBar(selectionDom()('div'));
+    const bar = view.selectionBar.renderSelectionBar(selectionDom()('div'));
     return bar.children.filter(child => child.tag === 'button').map(button => [button.text, button.disabled, button.attrs['aria-label']]);
   };
   assert.deepEqual(labels([]), [], 'no card picked: the bar is empty');
@@ -882,17 +882,17 @@ integrationTest('select mode: the narrow bar names Merge / Research by count, ke
   assert.deepEqual(labels(['a']).slice(0, 5), [['Merge', false, undefined], ['Research', false, 'Research 1 topic'], ['Color ▾', false, undefined], ['Size ▾', false, undefined], ['Move to…', false, undefined]]);
   assert.deepEqual(labels(['a', 'b', 'c']).slice(0, 5), [['Merge', false, undefined], ['Research', false, 'Research 3 topics'], ['Color ▾', false, undefined], ['Size ▾', false, undefined], ['Move to…', false, undefined]]);
   assert.deepEqual(labels(['a', 'b', 'c']).map(([text]) => text), ['Merge', 'Research', 'Color ▾', 'Size ▾', 'Move to…', '⋯', 'Done']);
-  const countBar = view.renderSelectionBar(selectionDom()('div'));
+  const countBar = view.selectionBar.renderSelectionBar(selectionDom()('div'));
   assert.equal(countBar.children[0].text, '3 selected'); assert.match(countBar.children[0].attrs['aria-label'], /^Selected 3: /, 'the names moved to the aria-label');
   const { translate } = load('i18n.ts');
   assert.equal(translate('zh-TW', 'ui.synthesize_0_topics', 3), '整合 3 個議題'); assert.equal(translate('zh-TW', 'ui.research_0_topics', 3), '研究 3 個議題');
   // Everything the old panel had that the bar does not show is in More.
   view.applySelectionChange(view.selection.replaceMulti(['a', 'b', 'c']));
-  const bar = view.renderSelectionBar(selectionDom()('div'));
+  const bar = view.selectionBar.renderSelectionBar(selectionDom()('div'));
   const entries = recordMenus(view)(bar.children.find(child => child.classes.has('vam-selection-more')));
   assert.deepEqual(entries.map(entry => entry.title), ['Synthesize 3 topics', 'Copy to…', 'Add frame', 'Add summary bracket', 'Lock from AI', 'Delete selected']);
   view.applySelectionChange(view.selection.replaceMulti(['a']));
-  const single = recordMenus(view)(view.renderSelectionBar(selectionDom()('div')).children.find(child => child.classes.has('vam-selection-more')));
+  const single = recordMenus(view)(view.selectionBar.renderSelectionBar(selectionDom()('div')).children.find(child => child.classes.has('vam-selection-more')));
   assert.equal(single.find(entry => entry.title === 'Synthesize').disabled, true, 'integration needs two topics');
 });
 integrationTest('select mode toggles cards in place, keeps checkboxes out of the tab order and survives a full render', () => {
@@ -920,7 +920,7 @@ integrationTest('select mode toggles cards in place, keeps checkboxes out of the
 integrationTest('Space on a card with subtopics folds or unfolds it on key-up (focus stays on the card); every counterexample leaves it alone', () => {
   const fixture = selectionView(load); const { view } = fixture; fixture.build();
   const cards = fixture.cards(); const folded = [];
-  view.toggleCollapsed = node => folded.push(node.id);
+  view.layoutControls.toggleCollapsed = node => folded.push(node.id);
   const down = (id, init = {}) => { const event = { code: 'Space', key: ' ', target: cards[id], prevented: false, preventDefault() { this.prevented = true; }, ...init }; cards[id].handlers.get('keydown')(event); return event; };
   const up = () => view.canvasHold.onSpaceKeyUp();
   // plain press and release: one fold, focus named before the repaint
@@ -969,17 +969,17 @@ integrationTest('F2 and Enter both start the in-place title edit (Enter no longe
   fixture.build();
   const cards = fixture.cards();
   cards.a.handlers.get('keydown')({ key: 'Enter', target: cards.a, preventDefault() {} });
-  assert.deepEqual(opened, [], 'Enter does not open details'); assert.equal(view.selection.state.selected, 'a'); assert.equal(view.inlineName?.id, 'a', 'Enter opens the title field of the card');
-  assert.equal(fixture.renders(), 1, 'one repaint draws the field'); view.inlineName = null;
+  assert.deepEqual(opened, [], 'Enter does not open details'); assert.equal(view.selection.state.selected, 'a'); assert.equal(view.cardTextEdit.inlineName?.id, 'a', 'Enter opens the title field of the card');
+  assert.equal(fixture.renders(), 1, 'one repaint draws the field'); view.cardTextEdit.inlineName = null;
   let renamed = 0;
   cards.a.handlers.get('keydown')({ key: 'F2', target: cards.a, preventDefault() { renamed++; } });
-  assert.equal(renamed, 1, 'F2 is handled as the rename shortcut'); assert.equal(dialogs.length, 0, 'F2 opens no name dialog'); assert.equal(view.inlineName?.id, 'a', 'F2 opens the title field of the card');
+  assert.equal(renamed, 1, 'F2 is handled as the rename shortcut'); assert.equal(dialogs.length, 0, 'F2 opens no name dialog'); assert.equal(view.cardTextEdit.inlineName?.id, 'a', 'F2 opens the title field of the card');
   assert.equal(fixture.renders(), 2, 'one more repaint draws the field');
   const expanded = [];
   const walk = item => { if (item.attrs && 'aria-expanded' in item.attrs) expanded.push(item.attrs['aria-expanded']); item.children.forEach(walk); };
   walk(cards.root); assert.deepEqual(expanded, [], 'an expanded branch has no floating collapse button: Collapse is in More; only the folded Expand button reports aria-expanded');
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
-  assert.match(source, /stageEl\.setAttr\("role", "tree"\)/); assert.match(source, /integrate\.setAttr\("aria-pressed"/);
+  assert.match(source, /stageEl\.setAttr\("role", "tree"\)/); assert.match(fs.readFileSync(path.join(root, 'experiences/visual-map/select-tools.ts'), 'utf8'), /integrate\.setAttr\("aria-pressed"/);
 });
 integrationTest('outline setActive marks the row in place with aria-current and no re-render', () => {
   const { OutlineView } = load('ui/outline-view.ts', { obsidian });
@@ -1131,7 +1131,7 @@ integrationTest('AI merge shows on the cards ("Merging…" chip, running frame) 
   view.mergeFlow.mergeDrafts.tasks.set(view.path, task); fixture.build(); cards = fixture.cards();
   for (const id of ['a', 'b']) { assert.deepEqual(chips(cards[id]), ['Merging…'], `${id} is marked`); assert.equal(cards[id].dataset.status, 'running'); }
   for (const id of ['root', 'c']) { assert.equal(chips(cards[id]).includes('Merging…'), false, `${id} is not`); assert.notEqual(cards[id].dataset.status, 'running'); }
-  const make = selectionDom(); const bar = () => { const parent = make('div'); view.renderBackgroundBars(parent); return parent; };
+  const make = selectionDom(); const bar = () => { const parent = make('div'); view.backgroundBars.renderBackgroundBars(parent); return parent; };
   const all = el => [el, ...el.children.flatMap(all)];
   let texts = all(bar()).map(e => e.text).filter(Boolean);
   assert.ok(texts.includes('Merging:')); assert.ok(texts.includes('a, b'), 'the topic names'); assert.ok(texts.includes('Stop merge'));
@@ -1330,7 +1330,7 @@ integrationTest('header ⋯ menu: View, AI and upkeep groups (no layout, no sele
   view.canPresent = () => true;
   view.startPresentation = () => ran.push('present');
   view.openAnalysisBuild = () => ran.push('build');
-  view.openLayoutMenu = () => ran.push('layout');
+  view.layoutControls.openLayoutMenu = () => ran.push('layout');
   view.applySelectionChange = () => ran.push('select');
   view.branchFocusView.setFocusMode = on => ran.push(`focus ${on}`);
   view.openKeyboardShortcuts = () => ran.push('keys');
@@ -1350,7 +1350,7 @@ integrationTest('header ⋯ menu: View, AI and upkeep groups (no layout, no sele
   assert.deepEqual(menus.at(-1).items.map(item => item.title).slice(0, 4), ['Topic outline', 'Focus mode', 'Build issue tree', 'Organize notes and folders'], 'no presentation when it cannot start');
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
   const zoomBlock = source.slice(source.indexOf('const zoom = controls.createDiv("vam-zoom-controls")'), source.indexOf('this.mapCanvas.stageEl = this.mapCanvas.viewportEl.createDiv("vam-stage")'));
-  const zoomAt = ['"minus"', '"plus"', '"maximize"', 'renderSelectToggle(zoom)', 'renderLayoutButton(zoom)'].map(needle => zoomBlock.indexOf(needle));
+  const zoomAt = ['"minus"', '"plus"', '"maximize"', 'renderSelectToggle(zoom)', 'layoutControls.renderLayoutButton(zoom)'].map(needle => zoomBlock.indexOf(needle));
   assert.ok(zoomAt.every(at => at >= 0), 'every floating control is in the zoom block');
   assert.ok(zoomAt.every((at, i) => !i || zoomAt[i - 1] < at), 'the floating controls hold zoom buttons, then the select toggle, then the layout button');
   assert.doesNotMatch(zoomBlock, /presentation/, 'presentation stays in the header menu');
@@ -1366,14 +1366,14 @@ integrationTest('header title ▾ menu: switch, then rename and duplicate, then 
   class Modal { open() { dialogs.push(this); } close() {} }
   const { view } = selectionView(load, {}, { ...obsidian, Modal, Menu: class Menu { constructor() { this.items = []; this.separators = []; menus.push(this); } addItem(cb) { const item = { setTitle(v) { this.title = v; return this; }, setIcon() { return this; }, setWarning(v) { this.warning = v; return this; }, setChecked(v) { this.checked = v; return this; }, onClick(fn) { this.click = fn; return this; } }; cb(item); this.items.push(item); return this; } addSeparator() { this.separators.push(this.items.length); return this; } showAtPosition(at) { this.at = at; return this; } showAtMouseEvent() { this.mouse = true; return this; } } });
   const ran = [];
-  view.openMapSwitcher = () => ran.push('switch');
-  view.openNewMindMapModal = () => ran.push('new');
-  view.startMapTitleEdit = () => ran.push('rename');
-  view.duplicateCurrentMap = () => ran.push('duplicate');
+  view.mapFiles.openMapSwitcher = () => ran.push('switch');
+  view.mapFiles.openNewMindMapModal = () => ran.push('new');
+  view.cardTextEdit.startMapTitleEdit = () => ran.push('rename');
+  view.mapFiles.duplicateCurrentMap = () => ran.push('duplicate');
   view.deleteCurrentMap = () => ran.push('delete');
   view.path = 'Agent Workspace/Mind Maps/Trip/Map.md';
   const button = { getBoundingClientRect: () => ({ left: 4, bottom: 40, top: 10, right: 90 }) };
-  view.openMapTitleMenu({ currentTarget: button, clientX: 0, clientY: 0 });
+  view.mapFiles.openMapTitleMenu({ currentTarget: button, clientX: 0, clientY: 0 });
   assert.equal(dialogs.length, 0, 'no dialog opens');
   const menu = menus.at(-1);
   assert.deepEqual(plain(menu.at), { x: 4, y: 40 }, 'the menu sits under the title');
@@ -1436,7 +1436,7 @@ integrationTest('New mind map (header button beside the title) makes a map at on
   class Modal { constructor(app) { this.app = app; } open() { opened.push(this); } close() {} }
   class Menu { constructor() { this.items = []; menus.push(this); } addItem(callback) { const item = { title: '', icon: '', click: null, setTitle(value) { this.title = value; return this; }, setIcon(value) { this.icon = value; return this; }, setWarning() { return this; }, onClick(handler) { this.click = handler; return this; } }; callback(item); this.items.push(item); return this; } addSeparator() { return this; } showAtMouseEvent() { return this; } }
   const { view } = selectionView(load, {}, { ...obsidian, Modal, Menu });
-  let made = 0; view.openNewMindMapModal = () => { made++; };
+  let made = 0; view.mapFiles.openNewMindMapModal = () => { made++; };
   const toolbar = dom.element('div');
   view.renderNewMapButton(toolbar);
   const button = dom.find(toolbar, c => dom.hasCls(c, 'vam-new-map-button'));
@@ -1448,14 +1448,14 @@ integrationTest('New mind map (header button beside the title) makes a map at on
   view.path = `${DEFAULT_SETTINGS.topicsFolder}/Topic/Map.md`;
   assert.equal(menus.length, 0, 'the toolbar has no topic menu any more; the palette command is the way to paste an outline');
   const placement = modal => modal.placementRequest();
-  view.openOutlineImport();
+  view.outlineImport.openOutlineImport();
   assert.deepEqual(plain(placement(opened.at(-1))), { kind: 'tree' }, 'no selection: add to the current map');
-  view.selection.setSelected('a'); view.openOutlineImport();
+  view.selection.setSelected('a'); view.outlineImport.openOutlineImport();
   assert.deepEqual(plain(placement(opened.at(-1))), { kind: 'under', parentId: 'a' }, 'a selected topic: add under it');
   const count = opened.length;
-  view.path = 'elsewhere/Map.md'; view.selection.setSelected(null); view.openOutlineImport();
+  view.path = 'elsewhere/Map.md'; view.selection.setSelected(null); view.outlineImport.openOutlineImport();
   assert.equal(opened.length, count, 'no editable map open: no import window (a new map starts from + New mind map)');
-  view.path = `${DEFAULT_SETTINGS.topicsFolder}/Topic/Map.md`; view.openOutlineImport();
+  view.path = `${DEFAULT_SETTINGS.topicsFolder}/Topic/Map.md`; view.outlineImport.openOutlineImport();
   assert.deepEqual(plain(placement(opened.at(-1))), { kind: 'tree' }, 'the palette command adds to the open map');
 });
 integrationTest('collapse control: sets the flags, fits the map and is a single undo entry', async () => {
@@ -1465,33 +1465,33 @@ integrationTest('collapse control: sets the flags, fits the map and is a single 
   doc.nodes.length = 0; a.parentId = 'r'; b.parentId = 'a'; doc.nodes.push(top, a, b, c);
   let saved = 0; plugin.repo.saveMap = async (_path, next) => { saved++; Object.assign(doc, JSON.parse(JSON.stringify(next))); };
   plugin.mutate = async work => work();
-  view.map = doc; view.mapQueue.enqueue = work => { view.pending = work(); }; view.updateHistoryButtons = () => {}; view.mapWrite.hydrate = async () => {};
+  view.map = doc; view.mapQueue.enqueue = work => { view.pending = work(); }; view.historyTravel.updateHistoryButtons = () => {}; view.mapWrite.hydrate = async () => {};
   let fitted = 0; view.fit = () => { fitted++; };
-  view.collapseTo(0); await view.pending;
+  view.layoutControls.collapseTo(0); await view.pending;
   assert.deepEqual(doc.nodes.map(item => [item.id, !!item.collapsed]), [['r', true], ['a', true], ['b', false], ['c', false]]);
   assert.equal(fitted, 1); assert.equal(saved, 1, 'one write');
-  view.collapseTo(null); await view.pending;
+  view.layoutControls.collapseTo(null); await view.pending;
   assert.ok(doc.nodes.every(item => !item.collapsed)); assert.equal(fitted, 2);
-  view.collapseTo(null); await view.pending;
+  view.layoutControls.collapseTo(null); await view.pending;
   assert.equal(saved, 2, 'an unchanged request writes nothing but still fits'); assert.equal(fitted, 3);
-  view.collapseTo(1); await view.pending;
+  view.layoutControls.collapseTo(1); await view.pending;
   assert.equal(doc.nodes.find(item => item.id === 'a').collapsed, true); assert.equal(doc.nodes.find(item => item.id === 'r').collapsed, false);
   const at = id => doc.nodes.find(item => item.id === id);
   assert.deepEqual([at('a').x - at('r').x, at('a').y], [360, at('r').y], 'collapsing re-arranges the map: the collapsed topic is a leaf beside its parent');
-  view.collapseTo(null); await view.pending;
+  view.layoutControls.collapseTo(null); await view.pending;
   assert.ok(at('b').y !== at('c').y && at('b').x === at('a').x + 360, 'expanding re-arranges the shown branch');
-  await view.travel(false);
+  await view.historyTravel.travel(false);
   // One undo restores the state before the last action in one step.
-  await view.travel(false);
+  await view.historyTravel.travel(false);
   assert.ok(doc.nodes.every(item => !item.collapsed), 'one undo restores every flag');
   // Auto layout from the Layout menu re-arranges every topic in one write.
   for (const nodes of [doc.nodes, view.map.nodes]) { nodes.find(item => item.id === 'b').x = 9999; nodes.find(item => item.id === 'c').y = -9999; }
   const writes = saved;
   // A10：P1.4 整理全圖取代 Auto layout（先預覽）: the menu action applies at once.
   view.contentEl = { addEventListener() {}, removeEventListener() {} };
-  view.autoLayout(); await view.pending;
+  view.layoutControls.autoLayout(); await view.pending;
   assert.equal(saved, writes + 1, 'one write'); assert.equal(at('b').x, at('a').x + 360, 'auto layout re-arranges the map'); assert.notEqual(at('c').y, -9999);
-  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/layout-controls.ts'), 'utf8');
   // A9：P1.4 局部推開取代整圖重排（決策 A9-UI）。舊：收合鈕在同一次變更 arrangeAll；新：局部 layout 下收合不動卡、展開只推開被覆蓋者，只有整圖 layout（radial／timeline／fishbone／argument）才 arrangeAll。
   assert.match(source, /n\.collapsed = !n\.collapsed;(?:\s*\/\/[^\n]*)*\s*if \(tidy \|\| !this\.mapLayout\.placesLocally\(map\)\) this\.mapLayout\.arrangeAll\(map\);/, 'the card collapse button re-arranges whole only where the layout is whole-map or the tidy-after-fold switch is on; otherwise it places locally');
 });
@@ -1499,8 +1499,8 @@ integrationTest('Layout menu offers collapse all, expand all, levels 1 to 3, a s
   const menus = [];
   class Menu { constructor() { this.items = []; menus.push(this); } addItem(callback) { const item = { setTitle(value) { this.title = value; return this; }, setIcon() { return this; }, setChecked(value) { this.checked = value; return this; }, onClick(handler) { this.click = handler; return this; } }; callback(item); this.items.push(item); return this; } addSeparator() { this.items.push({ separator: true }); return this; } showAtMouseEvent() { return this; } }
   const { view } = selectionView(load, {}, { ...obsidian, Menu });
-  const calls = []; view.collapseTo = levels => calls.push(levels); view.autoLayout = () => calls.push('arrange'); view.setLayout = patch => calls.push(patch.direction ?? patch.spacing);
-  view.openLayoutMenu({});
+  const calls = []; view.layoutControls.collapseTo = levels => calls.push(levels); view.layoutControls.autoLayout = () => calls.push('arrange'); view.layoutControls.setLayout = patch => calls.push(patch.direction ?? patch.spacing);
+  view.layoutControls.openLayoutMenu({});
   // P2 (canvas controls cleanup): Tidy map first, a separator, then Direction, Spacing and Expand / collapse (this Menu has no submenus, so each parent row is followed by its choices).
   assert.deepEqual(menus[0].items.map(item => item.separator ? '---' : item.title), ['Tidy map', 'Tidy map after fold / unfold', '---', 'Direction', 'Lay out to the right', 'Lay out to the left', 'Lay out downward', 'Lay out upward', 'Lay out balanced left and right', 'Lay out radially', 'Lay out as a timeline', 'Lay out as a fishbone', 'Spacing', 'Compact spacing', 'Standard spacing', 'Spacious spacing', 'Expand / collapse', 'Collapse all', 'Expand all', 'Expand to level 1', 'Expand to level 2', 'Expand to level 3']);
   assert.deepEqual(menus[0].items.filter(item => !item.separator).map(item => item.checked), [undefined, false, undefined, true, false, false, false, false, false, false, false, undefined, false, true, false, undefined, undefined, undefined, undefined, undefined, undefined], 'the current direction and spacing are checked');
@@ -1639,10 +1639,11 @@ integrationTest('AIM canvas treats superseded interim results as hidden (behavio
   doc.aim = { version: 1, branches: [{ id: 'b', questionNodeId: 'Q', parentBranchId: null, answerSnapshot: { selections: [], freeText: '' }, inputSnapshot: { topic: 't', conditions: {}, upstreamResults: [] }, createdAt: '2026-10-09T00:00:00.000Z', results: [res('S1', 'synthesis'), res('S2', 'synthesis'), res('C', 'conclusion')] }], runs: [], pendingCommits: [] };
   const view = new VisualAgentMapView({ app: {} }, { pendingSuggestions: new Map(), expansionBatches: new Map() });
   view.map = doc;
-  assert.deepEqual(view.canvasNodes().map(item => item.id), ['Q', 'R', 'C']);
-  assert.equal(view.keyboardNeighbor(r, 'ArrowRight').id, 'C', 'keyboard skips hidden nodes');
+  assert.deepEqual(view.keyboardNav.canvasNodes().map(item => item.id), ['Q', 'R', 'C']);
+  assert.equal(view.keyboardNav.keyboardNeighbor(r, 'ArrowRight').id, 'C', 'keyboard skips hidden nodes');
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
-  assert.equal((source.match(/visibleNodes\(this\.map/g) ?? []).length, 1, 'only canvasNodes() calls visibleNodes on the map');
+  const navSource = fs.readFileSync(path.join(root, 'experiences/visual-map/keyboard-nav.ts'), 'utf8');
+  assert.equal(((source + navSource).match(/visibleNodes\(this\.map/g) ?? []).length, 1, 'only canvasNodes() calls visibleNodes on the map');
   assert.equal((source.match(/arrangeMap\(map\.nodes\)/g) ?? []).length, 0, 'every arrangeMap call passes the hidden set');
 });
 
@@ -1774,7 +1775,7 @@ integrationTest('select mode: the Merge button stays focusable, names the reason
   const fixture = selectionView(load); const { view } = fixture;
   const { translate } = load('i18n.ts');
   view.selection.toggleMultiSelect(); fixture.build();
-  const bar = ids => { view.selection.replaceMulti(ids); const el = view.renderSelectionBar(selectionDom()('div')); return el.children.find(child => child.tag === 'button' && /^Merge/.test(child.text)); };
+  const bar = ids => { view.selection.replaceMulti(ids); const el = view.selectionBar.renderSelectionBar(selectionDom()('div')); return el.children.find(child => child.tag === 'button' && /^Merge/.test(child.text)); };
   const one = bar(['a']);
   assert.equal(one.disabled, false, 'never natively disabled, so keyboard users can reach it');
   assert.equal(one.attrs['aria-disabled'], 'true'); assert.equal(one.attrs.title, translate('en', 'ui.merge_needs_two'));
@@ -1875,7 +1876,7 @@ const heTargetsOf = (fx, kind, fromId) => { const panel = dom.element('panel'); 
 const heDrawn = (view, boxes) => {
   view.mapCanvas.cardEls = new Map(Object.entries(boxes).map(([id, [x, y]]) => [id, { offsetLeft: x, offsetTop: y, offsetWidth: 280, offsetHeight: 100, classes: [], setAttr() {}, toggleClass(n, on) { this.classes = this.classes.filter(c => c !== n); if (on) this.classes.push(n); } }]));
   view.mapCanvas.edgesEl = { kids: [], replaceChildren() { this.kids = []; }, appendChild(p) { this.kids.push(p); } };
-  view.mapCanvas.stageEl = view.mapCanvas.stageEl ?? {}; view.mapCanvas.edgeEls = new Map(); view.canvasNodes = () => view.map.nodes; view.edgeLayer.drawEdges();
+  view.mapCanvas.stageEl = view.mapCanvas.stageEl ?? {}; view.mapCanvas.edgeEls = new Map(); view.keyboardNav.canvasNodes = () => view.map.nodes; view.edgeLayer.drawEdges();
   return view.mapCanvas.edgesEl.kids;
 };
 const heKindNames = ['Topic', 'Action', 'Atomic knowledge', 'Hypothesis', 'Evidence', 'Conclusion'];
@@ -1885,7 +1886,7 @@ const heKindIds = ['topic', 'action', 'atomic', 'hypothesis', 'evidence', 'concl
 integrationTest('hypothesis-evidence: the add menu for a new top-level topic (empty-map button) lists the six types in order, each creating that type', () => {
   const { view, menus } = heFixture();
   const calls = []; view.addNode = (...args) => calls.push(args); view.mapQueue.enqueue = work => work();
-  view.openAddMenu({}, null);
+  view.cardMenu.openAddMenu({}, null);
   assert.equal(menus.length, 1);
   assert.deepEqual(menus[0].titles.slice(0, heKindNames.length), heKindNames);
   assert.equal(menus[0].titles.some(title => /hypothesis/i.test(title) && title !== 'Hypothesis'), false, 'the old "Add hypothesis" item is gone');
@@ -2017,7 +2018,7 @@ integrationTest('V3.3 P1.2: type, AI card, colour, cover and size changes keep t
   assert.ok(split(contents.get(created.path)).fm.some(line => /^topic-cover:\s*"?none/.test(line)));
   keepsBody('cover', withoutPrompt);
   const noteBytes = contents.get(created.path), mapBytes = contents.get(MAP);
-  await view.resizeCard(card().id, { width: 360 });
+  await view.cardResize.resizeCard(card().id, { width: 360 });
   assert.equal(contents.get(created.path), noteBytes, 'size: the note is not written at all');
   assert.notEqual(contents.get(MAP), mapBytes, 'size: only Map.md changes');
   assert.equal((await repo.readMap(MAP)).nodes[0].width, 360);
@@ -2660,12 +2661,12 @@ integrationTest('hypothesis-evidence: a card draws its type shape as its first c
 integrationTest('hypothesis-evidence: fitKindShape sets the side padding from the width, then top and bottom from the measured text height; a hidden card is left alone', () => {
   const f = heFixture({}), mod = heShapeModule();
   const card = { offsetWidth: 280, clientHeight: 100, style: {} };
-  f.view.fitKindShape(card, 'hypothesis');
+  f.view.cardFit.fitKindShape(card, 'hypothesis');
   assert.equal(card.style.padding, '54px 70px 54px 70px');
   const expected = mod.shapeInsets('conclusion', { width: 280, height: 100 }), conclusion = { offsetWidth: 280, clientHeight: 100, style: {} };
-  f.view.fitKindShape(conclusion, 'conclusion'); assert.equal(conclusion.style.padding, `${expected.top}px ${expected.right}px ${expected.bottom}px ${expected.left}px`);
-  for (const kind of ['topic', 'action']) { const plain = { offsetWidth: 280, clientHeight: 100, style: {} }; f.view.fitKindShape(plain, kind); assert.deepEqual(plain.style, {}, `${kind} keeps the stylesheet padding`); }
-  const hidden = { offsetWidth: 0, clientHeight: 0, style: {} }; f.view.fitKindShape(hidden, 'atomic'); assert.deepEqual(hidden.style, {}, 'a card that is not laid out is not fitted');
+  f.view.cardFit.fitKindShape(conclusion, 'conclusion'); assert.equal(conclusion.style.padding, `${expected.top}px ${expected.right}px ${expected.bottom}px ${expected.left}px`);
+  for (const kind of ['topic', 'action']) { const plain = { offsetWidth: 280, clientHeight: 100, style: {} }; f.view.cardFit.fitKindShape(plain, kind); assert.deepEqual(plain.style, {}, `${kind} keeps the stylesheet padding`); }
+  const hidden = { offsetWidth: 0, clientHeight: 0, style: {} }; f.view.cardFit.fitKindShape(hidden, 'atomic'); assert.deepEqual(hidden.style, {}, 'a card that is not laid out is not fitted');
 });
 integrationTest('hypothesis-evidence: styles.css clamps an atomic title to two lines and gives each non-ordinary type its tint, its shape rules and a 3px action corner', () => {
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
@@ -3205,7 +3206,7 @@ const heDialog = (options = {}, index = 1) => {
   const fixture = heFixture(options);
   const { view } = fixture;
   view.map.nodes.forEach(n => { n.parentId = null; });
-  view.referenceSourcePaths = () => [];
+  view.chatSources.referenceSourcePaths = () => [];
   const content = dom.element('content'), host = dom.element('modal');
   view.mapQueue.enqueue = work => work();
   view.renderInspector(content, view.map.nodes[index], 'structure', () => {}, host);
@@ -3228,7 +3229,7 @@ integrationTest('hypothesis-evidence: the dialog reads, flat (V3.3 P1.8), leanin
 // A card with one subtopic, so the whole-branch checkbox shows (heDialog flattens every parent).
 const heBranchDialog = () => {
   const fx = heFixture({ topics: [node('fact'), { ...node('kid'), parentId: 'fact' }], notes: heNotes([['fact', {}], ['kid', {}]]) });
-  fx.view.referenceSourcePaths = () => []; fx.view.mapQueue.enqueue = work => work();
+  fx.view.chatSources.referenceSourcePaths = () => []; fx.view.mapQueue.enqueue = work => work();
   const content = dom.element('content'), host = dom.element('modal');
   fx.view.renderInspector(content, fx.view.map.nodes[0], 'structure', () => {}, host);
   return { ...fx, content, host };
@@ -3269,7 +3270,7 @@ integrationTest('card settings: a card with a branch has no colour, style or who
 integrationTest('card dialog search: a card with a parent shows the branch layout and the parent search directly in the flat list (V3.3 P1.8: no More fold)', () => {
   const fx = heFixture();
   fx.view.map.nodes.forEach(n => { n.parentId = null; }); fx.view.map.nodes[1].parentId = 'fact';
-  fx.view.referenceSourcePaths = () => []; fx.view.mapQueue.enqueue = work => work();
+  fx.view.chatSources.referenceSourcePaths = () => []; fx.view.mapQueue.enqueue = work => work();
   const content = dom.element('content'), host = dom.element('modal');
   fx.view.renderInspector(content, fx.view.map.nodes[1], 'structure', () => {}, host);
   const toggles = dom.findAll(content, c => (c.cls ?? '').includes('vam-disclosure-toggle'));
@@ -3285,7 +3286,7 @@ const csParentDialog = ({ parents = {}, locked = false } = {}) => {
   const fx = heFixture({ topics, notes: heNotes(topics.map(n => [n.id, {}])) });
   const { view } = fx;
   view.map.nodes.forEach(n => { n.parentId = parents[n.id] ?? null; });
-  view.referenceSourcePaths = () => []; view.mapQueue.enqueue = work => work(); view.runAvailability.mergeUnlocked = () => !locked;
+  view.chatSources.referenceSourcePaths = () => []; view.mapQueue.enqueue = work => work(); view.runAvailability.mergeUnlocked = () => !locked;
   // The parent pick goes through moveBranches, which repaints the map after the write.
   const moves = []; view.mapWrite.mapChange = async () => { moves.push(1); }; view.render = () => {};
   const content = dom.element('content'), host = dom.element('modal');
@@ -3434,8 +3435,8 @@ integrationTest('card search: texts exist in all three languages, the old picker
 });
 integrationTest('card settings: the AI lock is a Lock from AI button in More; once locked a pill in the title says so with Unlock and the More item hides', async () => {
   const fx = heDialog({}, 0);
-  fx.view.setAiLock = async (nodes, locked) => { fx.view.notes.get(nodes[0].id).aiLocked = locked ? true : undefined; };
-  const panel = dom.element('panel'), heading = dom.element('heading'); fx.view.renderAiLockSection(panel, fx.view.map.nodes[0], heading);
+  fx.view.aiLockControl.setAiLock = async (nodes, locked) => { fx.view.notes.get(nodes[0].id).aiLocked = locked ? true : undefined; };
+  const panel = dom.element('panel'), heading = dom.element('heading'); fx.view.aiLockControl.renderAiLockSection(panel, fx.view.map.nodes[0], heading);
   const pill = dom.find(heading, c => (c.cls ?? '').includes('vam-card-lock-pill')), section = dom.find(panel, c => (c.cls ?? '').includes('vam-ai-lock-section'));
   assert.equal(pill.hidden, true); assert.equal(section.hidden, false);
   dom.button(panel, 'Lock from AI').click(); await dom.tick();
@@ -3578,7 +3579,7 @@ integrationTest('hypothesis-evidence: a merge that drops same-pair relations sho
   assert.deepEqual(none.notices, [], 'nothing dropped: no Notice');
 });
 integrationTest('hypothesis-evidence: every merge path hands the retarget result to the notice, and the same-pair sentence exists in all three languages (decision #37)', () => {
-  const view = ['view', 'merge-flow'].map(name => fs.readFileSync(path.join(root, `experiences/visual-map/${name}.ts`), 'utf8')).join('\n');
+  const view = ['view', 'merge-flow', 'topic-removal'].map(name => fs.readFileSync(path.join(root, `experiences/visual-map/${name}.ts`), 'utf8')).join('\n');
   assert.equal((view.match(/this\.takeRetargetDrops\(retargetRelationsToTopic\(/g) ?? []).length, 3, 'merge, merge into a target and remove-with-adopter all record both counts');
   assert.doesNotMatch(view, /lastDroppedCycles = retargetTopicRelations/);
   const texts = { en: 'Removed {0} duplicate relation(s) (only one relation is kept for each pair of topics)', 'zh-TW': '已移除 {0} 條重複的關係（同一對議題只保留一條）', 'zh-CN': '已移除 {0} 条重复的关系（同一对议题只保留一条）' };
@@ -3795,7 +3796,7 @@ integrationTest('topic-color: the colour name sits with the marker and model par
 // are now the Style popover's (tests/steps-style-popover.cjs "six colours plus none", "with apply to the whole branch").
 integrationTest('topic-color: card settings has no colour menu (the toolbar Style popover has it)', () => {
   const { view } = heFixture({ topics: [node('fact'), { ...node('kid'), parentId: 'fact' }], notes: heNotes([['fact', {}], ['kid', {}]]) });
-  view.referenceSourcePaths = () => [];
+  view.chatSources.referenceSourcePaths = () => [];
   const content = dom.element('content');
   view.renderInspector(content, view.map.nodes[0], 'structure', () => {}, dom.element('modal'));
   assert.equal(dom.find(content, c => c.attrs.role === 'radiogroup' && c.attrs['aria-label'] === 'Color'), undefined);
@@ -3910,7 +3911,7 @@ integrationTest('topic-style: a card carries only whitelisted data-topic-style-*
 // (tests/steps-style-popover.cjs "bold, thick border and thick line toggle", "text size small writes text-small").
 integrationTest('topic-style: card settings has no style menu (the toolbar Style popover has it)', () => {
   const { view } = heFixture({ topics: [node('fact'), { ...node('kid'), parentId: 'fact' }], notes: heNotes([['fact', {}], ['kid', {}]]) });
-  view.referenceSourcePaths = () => [];
+  view.chatSources.referenceSourcePaths = () => [];
   const content = dom.element('content');
   view.renderInspector(content, view.map.nodes[0], 'structure', () => {}, dom.element('modal'));
   for (const text of ['Bold', 'Thick border', 'Thick line', 'Text size']) assert.equal(dom.find(content, c => c.text === text), undefined, text);
@@ -3963,9 +3964,9 @@ integrationTest('topic-style: a branch change is one transaction writing only th
 integrationTest('topic-links: opening re-validates, refuses an unsafe href with a Notice, and opens a valid one without opener or referrer', () => {
   {
     const { view, notices, opened } = heFixture();
-    assert.equal(view.openTopicLink('https://example.com/a?b=1'), true);
+    assert.equal(view.topicLinks.openTopicLink('https://example.com/a?b=1'), true);
     assert.deepEqual(opened, [['https://example.com/a?b=1', '_blank', 'noopener,noreferrer']]);
-    for (const bad of ['javascript:alert(1)', 'JaVaScRiPt:alert(1)', ' javascript:1', 'data:text/html,x', 'file:///etc/passwd', 'obsidian://open', 'mailto:a@b.c', 'example.com', 'https://u:p@example.com', 42, null]) assert.equal(view.openTopicLink(bad), false, String(bad));
+    for (const bad of ['javascript:alert(1)', 'JaVaScRiPt:alert(1)', ' javascript:1', 'data:text/html,x', 'file:///etc/passwd', 'obsidian://open', 'mailto:a@b.c', 'example.com', 'https://u:p@example.com', 42, null]) assert.equal(view.topicLinks.openTopicLink(bad), false, String(bad));
     assert.equal(opened.length, 1, 'nothing else opened');
     assert.equal(notices.length, 11);
   }
@@ -3982,7 +3983,7 @@ integrationTest('topic-links: the card toolbar (selected card) holds a button wh
     assert.equal(button(1).text, '↗2'); assert.equal(button(1).attrs['aria-label'], 'Links: a.example, b.example');
     assert.equal(button(2), undefined, 'an unsafe stored value shows nothing');
     assert.equal(button(0).tabIndex, -1, 'out of the tab order until the card has focus (the focusin handler adds every card button)');
-    const card0 = view.mapCanvas.stageEl.children[0]; card0.matches = q => q === ':focus-within'; view.paintCardLinks(card0, header(0), 'fact');
+    const card0 = view.mapCanvas.stageEl.children[0]; card0.matches = q => q === ':focus-within'; view.topicLinks.paintCardLinks(card0, header(0), 'fact');
     assert.equal(button(0).tabIndex, 0, 'repainted while the card is focused: stays reachable by Tab');
     let stopped = 0;
     button(0).fire('pointerdown', { stopPropagation() { stopped++; } }); assert.equal(stopped, 1, 'a press is not a card gesture');
@@ -3996,7 +3997,7 @@ integrationTest('topic-links: the card toolbar (selected card) holds a button wh
     const items = dom.findAll(menu, c => c.tag === 'button');
     assert.deepEqual(items.map(c => c.text), ['a.example', 'b.example']); assert.ok(items.every(c => c.attrs.role === 'menuitem'));
     menu.fire('keydown', { key: 'Escape', target: items[0] });
-    assert.equal(view.topicLinkMenu, null, 'Escape closes the menu');
+    assert.equal(view.topicLinks.topicLinkMenu, null, 'Escape closes the menu');
     button(1).click(); dom.findAll(dom.find(view.contentEl, c => (c.cls ?? '').includes('vam-topic-link-menu')), c => c.tag === 'button')[1].click();
     assert.deepEqual(opened.at(-1), ['https://b.example/y', '_blank', 'noopener,noreferrer']);
   }
@@ -4006,12 +4007,12 @@ integrationTest('topic-links: the panel section lists and opens links in read-on
     for (const options of [{ integration: true }]) {
       const f = heFixture({ ...options, notes: heNotes([['fact', { links: ['https://a.example/x'] }], ['hyp', {}], ['other', {}]]) });
       if (options.integration) f.view.selection.toggleMultiSelect();
-      const panel = dom.element('panel'); f.view.renderLinkSection(panel, f.view.map.nodes[0]);
+      const panel = dom.element('panel'); f.view.topicLinks.renderLinkSection(panel, f.view.map.nodes[0]);
       assert.equal(dom.findAll(panel, c => c.tag === 'input').length, 0, `no input ${JSON.stringify(options)}`);
       assert.deepEqual(dom.findAll(panel, c => c.tag === 'button').map(b => b.attrs['aria-label']), ['Open a.example']);
       f.view.mapWrite.beginMapTransaction = () => assert.fail('no transaction');
-      assert.equal(await f.view.changeTopicLinks(f.view.map.nodes[0], { add: 'https://z.example' }), null);
-      const bare = dom.element('panel'); f.view.renderLinkSection(bare, f.view.map.nodes[1]); assert.equal(bare.children.length, 0, 'nothing to show, nothing to edit');
+      assert.equal(await f.view.topicLinks.changeTopicLinks(f.view.map.nodes[0], { add: 'https://z.example' }), null);
+      const bare = dom.element('panel'); f.view.topicLinks.renderLinkSection(bare, f.view.map.nodes[1]); assert.equal(bare.children.length, 0, 'nothing to show, nothing to edit');
     }
     const f = heFixture({ notes: heNotes([['fact', { links: ['https://a.example/x'] }], ['hyp', {}], ['other', {}]]) });
     const { view } = f; view.mapQueue.enqueue = work => work();
@@ -4019,7 +4020,7 @@ integrationTest('topic-links: the panel section lists and opens links in read-on
     view.mapWrite.beginMapTransaction = () => tx; view.history = { push() {} }; view.mapWrite.refreshAfterSavedChange = async () => {};
     const calls = [];
     view.plugin.repo.writeTopicLinks = async (path, change) => { calls.push(change); const note = view.notes.get('fact'); if ('add' in change) { if (change.add === 'dup') return { ok: false, reason: 'duplicate' }; if (change.add === 'bad') return { ok: false, reason: 'invalid' }; note.links = [...note.links, change.add]; } else note.links = note.links.filter(h => h !== change.remove.href); return { ok: true, next: note.links }; };
-    const panel = dom.element('panel'); view.renderLinkSection(panel, view.map.nodes[0]);
+    const panel = dom.element('panel'); view.topicLinks.renderLinkSection(panel, view.map.nodes[0]);
     const status = dom.find(panel, c => c.attrs['aria-live'] === 'polite');
     const input = dom.find(panel, c => c.tag === 'input'); assert.equal(input.attrs['aria-label'], 'Add a link');
     input.value = 'bad'; dom.findAll(panel, c => c.tag === 'button').find(b => b.text === 'Add').click(); await dom.tick();
@@ -4040,11 +4041,11 @@ integrationTest('topic-links: a refused write leaves no undo step; the link menu
   view.mapWrite.beginMapTransaction = () => tx; view.history = { push: e => pushed.push(e) }; view.mapWrite.refreshAfterSavedChange = async () => {};
   for (const reason of ['invalid', 'duplicate', 'too-many']) {
     view.plugin.repo.writeTopicLinks = async () => ({ ok: false, reason });
-    assert.deepEqual({ ...(await view.changeTopicLinks(view.map.nodes[0], { add: 'x' })) }, { ok: false, reason });
+    assert.deepEqual({ ...(await view.topicLinks.changeTopicLinks(view.map.nodes[0], { add: 'x' })) }, { ok: false, reason });
   }
   assert.equal(pushed.length, 0, 'refused writes push no history');
   view.plugin.repo.writeTopicLinks = async () => ({ ok: true, next: ['https://a.example/'] });
-  assert.equal((await view.changeTopicLinks(view.map.nodes[0], { add: 'https://a.example/' })).ok, true); assert.equal(pushed.length, 1);
+  assert.equal((await view.topicLinks.changeTopicLinks(view.map.nodes[0], { add: 'https://a.example/' })).ok, true); assert.equal(pushed.length, 1);
   // The menu: the app blurs focus after the click; a deferred focus puts it back on the first item.
   const timers = [];
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian }, { setTimeout: run => { timers.push(run); return timers.length; }, clearTimeout() {} });
@@ -4052,10 +4053,10 @@ integrationTest('topic-links: a refused write leaves no undo step; the link menu
   const doc = { activeElement: null, addEventListener() {}, removeEventListener() {} };
   const focusable = () => ({ attrs: {}, listeners: {}, setAttr(n, v) { this.attrs[n] = v; }, addEventListener(n, fn) { this.listeners[n] = fn; }, focus() { doc.activeElement = this; }, remove() {}, contains(x) { return x === this || (this.kids ?? []).includes(x); }, getBoundingClientRect: () => ({ left: 0, top: 0, bottom: 0 }), style: {}, createEl() { const el = focusable(); (this.kids ??= []).push(el); return el; }, createDiv() { return focusable(); } });
   menuView.contentEl = Object.assign(focusable(), { ownerDocument: doc });
-  menuView.linkHost = href => href; menuView.topicLinkMenu = null;
+  menuView.topicLinks.linkHost = href => href; menuView.topicLinks.topicLinkMenu = null;
   const trigger = focusable();
-  menuView.showTopicLinkMenu(trigger, ['https://a.example/', 'https://b.example/']);
-  const first = menuView.topicLinkMenu.menu.kids[0];
+  menuView.topicLinks.showTopicLinkMenu(trigger, ['https://a.example/', 'https://b.example/']);
+  const first = menuView.topicLinks.topicLinkMenu.menu.kids[0];
   assert.equal(doc.activeElement, first, 'focus on the first item at once (keyboard open)');
   doc.activeElement = { body: true };
   assert.equal(timers.length, 1); timers[0]();
@@ -4080,15 +4081,15 @@ integrationTest('topic-links: adding is one transaction; one undo restores the e
   const pushed = []; view.history = { push: entry => pushed.push(entry) };
   await view.mapWrite.refreshAfterSavedChange();
   const before = contents.get(topic.path), at = () => view.map.nodes[0];
-  const result = await view.changeTopicLinks(at(), { add: 'https://example.com/p' });
+  const result = await view.topicLinks.changeTopicLinks(at(), { add: 'https://example.com/p' });
   assert.equal(result.ok, true); assert.equal(pushed.length, 1);
   assert.deepEqual(plain(view.notes.get(at().id).links), ['https://example.com/p']); assert.match(contents.get(topic.path), /topic-links/);
   await pushed[0].undo(); assert.equal(contents.get(topic.path), before, 'one undo gives back the exact note text');
   await pushed[0].redo(); assert.match(contents.get(topic.path), /https:\/\/example\.com\/p/);
   await view.mapWrite.refreshAfterSavedChange();
-  assert.equal((await view.changeTopicLinks(at(), { add: 'javascript:alert(1)' })).ok, false);
+  assert.equal((await view.topicLinks.changeTopicLinks(at(), { add: 'javascript:alert(1)' })).ok, false);
   assert.doesNotMatch(contents.get(topic.path), /javascript/);
-  await view.changeTopicLinks(at(), { remove: { href: 'https://example.com/p' } });
+  await view.topicLinks.changeTopicLinks(at(), { remove: { href: 'https://example.com/p' } });
   assert.doesNotMatch(contents.get(topic.path), /topic-links/, 'emptied list removes the key');
 });
 integrationTest('topic-links: the outline marks a row with an aria-hidden arrow and adds the link count to its name; it opens nothing', () => {
@@ -4148,7 +4149,7 @@ integrationTest('N6: the map switcher lists exactly the topics and no "Sample:" 
   const items = [{ title: 'Alpha', mapPath: 'A/Map.md', topicCount: 1, modified: 2, folder: 'W' }, { title: 'Beta', mapPath: 'B/Map.md', topicCount: 3, modified: 1, folder: 'W' }];
   const view = Object.create(VisualAgentMapView.prototype);
   Object.assign(view, { app: {}, path: 'A/Map.md', plugin: { repo: { mapSwitcherItems: async () => items } }, }); view.uiParts.restoreMapFocusSoon = () => {}; view.mapQueue.enqueue = work => work();
-  await view.openMapSwitcher();
+  await view.mapFiles.openMapSwitcher();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(opened.length, 1);
   const labels = opened[0].getItems().map(item => item.title);
@@ -4204,8 +4205,8 @@ function coverDragHarness() {
   Object.assign(view, { selection: { state: { multiSelectMode: false } }, map: { viewport: { x: 0, y: 0, zoom: 1 } }, calls: [] });
   Object.assign(view.mapCanvas ??= {}, { viewportEl: viewport });
   view.relationsEnabled = () => true;
-  view.attachCardImages = (n, files) => { view.calls.push(['card', files.length]); return Promise.resolve(); };
-  view.queueCanvasImages = (files) => { view.calls.push(['canvas', files.length]); };
+  view.imageDrop.attachCardImages = (n, files) => { view.calls.push(['card', files.length]); return Promise.resolve(); };
+  view.imageDrop.queueCanvasImages = (files) => { view.calls.push(['canvas', files.length]); };
   view.mapQueue.enqueue = work => work();
   const file = { name: 'a.png', type: 'image/png', size: 1 };
   const drop = () => ({ clientX: 1, clientY: 1, defaultPrevented: false, stopped: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() { this.stopped = true; }, dataTransfer: { files: [file], types: ['Files'] } });
@@ -4228,26 +4229,26 @@ test('bug bash #01: a card cover image is not natively draggable', () => {
 });
 test('bug bash #01: an internal drag dropped on a card and bubbling to the canvas writes nothing; the flag ends with the canvas drop or dragend', () => {
   const h = coverDragHarness();
-  h.view.setupCanvasImageInput();
+  h.view.imageDrop.setupCanvasImageInput();
   const card = dom.element('div'), topic = node('t');
   // Real order: dragstart on the cover, the drop lands on a card, then bubbles from the card to the canvas.
-  const dropOnCard = () => { const ev = h.drop(); h.view.onCardDrop(ev, card, topic); if (!ev.stopped) h.fire('drop', ev); };
+  const dropOnCard = () => { const ev = h.drop(); h.view.imageDrop.onCardDrop(ev, card, topic); if (!ev.stopped) h.fire('drop', ev); };
   h.fire('dragstart', { target: card });
   dropOnCard();
   assert.deepEqual(h.view.calls, [], 'neither the card nor the canvas takes an internal drag');
   h.fire('dragend', {});
   dropOnCard();
   assert.deepEqual(h.view.calls, [['card', 1]], 'an external file drop on a card still attaches the picture (and the card stops it reaching the canvas)');
-  h.view.onCanvasDrop(h.drop());
+  h.view.imageDrop.onCanvasDrop(h.drop());
   assert.deepEqual(h.view.calls, [['card', 1], ['canvas', 1]], 'and the canvas still takes an external picture');
   h.fire('dragstart', { target: card });
   h.fire('drop', h.drop());
-  h.view.onCardDrop(h.drop(), card, topic);
+  h.view.imageDrop.onCardDrop(h.drop(), card, topic);
   assert.equal(h.view.calls.length, 3, 'the canvas drop ended the internal drag, so the next external drop is not blocked');
 });
 test('bug bash #01: when dragend is lost, the next pointer event ends the internal drag and an external drag is accepted again', () => {
   const h = coverDragHarness();
-  h.view.setupCanvasImageInput();
+  h.view.imageDrop.setupCanvasImageInput();
   const card = dom.element('div');
   h.fire('dragstart', { target: card });
   const refused = h.drop(); h.fire('dragover', refused);
@@ -4289,10 +4290,10 @@ function hoverHarness(hostWidth, hostHeight, cardRect, { tools = null, selectedN
   const card = { dataset: { nodeId: 'a' }, getBoundingClientRect: () => cardRect, querySelector: selector => (selector === '.vam-node-tools' && tools ? { getBoundingClientRect: () => box(tools) } : null) };
   const neighbour = (rect, selected) => ({ classList: { contains: name => name === 'is-selected' && selected }, getBoundingClientRect: () => box(rect), querySelector: () => null });
   view.mapCanvas.cardEls = new Map([['a', card], ...selectedNeighbours.map((rect, i) => [`n${i}`, neighbour(rect, true)]), ['unselected', neighbour({ left: 0, top: 0, right: hostWidth, bottom: hostHeight }, false)]]);
-  view.showHoverCard(card, { title: 'T', preview: 'body' });
+  view.hoverPreview.showHoverCard(card, { title: 'T', preview: 'body' });
   const preview = host.children.at(-1);
-  const px = key => (view.hoverCard ? parseFloat(view.hoverCard.style[key]) : NaN);
-  return { shown: !!view.hoverCard, left: px('left'), top: px('top'), width: px('width'), maxHeight: px('maxHeight'), preview };
+  const px = key => (view.hoverPreview.hoverCard ? parseFloat(view.hoverPreview.hoverCard.style[key]) : NaN);
+  return { shown: !!view.hoverPreview.hoverCard, left: px('left'), top: px('top'), width: px('width'), maxHeight: px('maxHeight'), preview };
 }
 const intersects = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 test('bug bash #04: a narrow canvas puts the preview beside, above or below the card, never over it; a wide canvas keeps it on the right', () => {
@@ -4436,9 +4437,9 @@ integrationTest('C5: the map commands apply only to an active map view (topic on
   view.mapQueue.enqueue = work => work();
   view.addNode = parent => { calls.push(['add', parent?.id ?? null]); };
   view.topicChatWindows.openTopicChat = node => calls.push(['ai', node.id]);
-  view.startCardTitleEdit = node => calls.push(['rename', node.id, view.notes.get(node.id).title]);
+  view.cardTextEdit.startCardTitleEdit = node => calls.push(['rename', node.id, view.notes.get(node.id).title]);
   view.openDetails = node => calls.push(['details', node.id]);
-  view.toggleCollapsed = node => calls.push(['collapse', node.id]);
+  view.layoutControls.toggleCollapsed = node => calls.push(['collapse', node.id]);
   view.fit = () => calls.push(['fit']);
   view.zoomBy = factor => calls.push(['zoom', factor]);
   view.openMapSearch = () => calls.push(['search']);
@@ -4470,8 +4471,8 @@ integrationTest('C5: the map commands write nothing while the notes load or the 
   view.mapQueue.enqueue = work => work();
   view.addNode = parent => { calls.push(['add', parent?.id ?? null]); };
   view.topicChatWindows.openTopicChat = node => calls.push(['ai', node.id]);
-  view.startCardTitleEdit = node => calls.push(['rename', node.id]);
-  view.toggleCollapsed = node => calls.push(['collapse', node.id]);
+  view.cardTextEdit.startCardTitleEdit = node => calls.push(['rename', node.id]);
+  view.layoutControls.toggleCollapsed = node => calls.push(['collapse', node.id]);
   view.openDetails = node => calls.push(['details', node.id]);
   view.mapCanvas.viewportEl = view.mapCanvas.viewportEl ?? dom.element('div');
   const target = view.map.nodes.find(node => node.parentId);
@@ -4545,15 +4546,15 @@ test('floating layers: canvasInset, canvasInsets and topsUnderToolbar measure th
   view.mapCanvas.viewportEl = { clientWidth: 1000, clientHeight: 600, getBoundingClientRect: () => ({ left: 0, top: 0, right: 1000, bottom: 600 }) };
   view.contentEl = { querySelector: query };
   view.mapCanvas.cardEls = new Map([['a', { offsetHeight: 120 }]]);
-  view.canvasNodes = () => [a];
+  view.keyboardNav.canvasNodes = () => [a];
   view.map.viewport = { x: 1, y: 0, zoom: 1 };
   assert.equal(view.canvasInset(), view.canvasInsets().top, 'Show all / focus use the same top inset');
-  assert.ok(view.floatingControlRects().some(r => r.left === 600 && r.right === 700), 'a visible layer counts as obscuring');
-  assert.ok(view.floatingControlRects().some(r => r.left === 12 && r.right === 60), 'the tool group still counts');
+  assert.ok(view.keyboardNav.floatingControlRects().some(r => r.left === 600 && r.right === 700), 'a visible layer counts as obscuring');
+  assert.ok(view.keyboardNav.floatingControlRects().some(r => r.left === 12 && r.right === 60), 'the tool group still counts');
   assert.deepEqual([...view.topsUnderToolbar(1)], [], 'a card beside the tool group is not lifted');
   a.x = 20; a.width = 120;
   assert.deepEqual([...view.topsUnderToolbar(1)], [20], 'a card under the tool group is lifted');
-  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/keyboard-nav.ts'), 'utf8');
   assert.match(source, /for \(const selector of FLOATING_LAYER_SELECTORS\)/);
 });
 
@@ -4873,7 +4874,7 @@ function msViewFixture({ aim = false, nodes = 1, stored = [], items = [] } = {})
   view.mapSourcesControl.mapSources = plain(stored); view.mapCanvas.announcer = dom.element('status');
   const tools = dom.element('tools');
   // B17: the button and its panel live in the header (renderHeaderSources); `tools` stands for the header row.
-  const draw = () => { tools.children = []; view.renderHeaderSources(tools); return tools; };
+  const draw = () => { tools.children = []; view.headerLayout.renderHeaderSources(tools); return tools; };
   return { view, tree, state, tools, draw, plugin };
 }
 const msButton = tools => dom.find(tools, c => c.tag === 'button' && (c.cls ?? '').includes('vam-sources-button'));
@@ -5029,7 +5030,7 @@ integrationTest('B17 narrow header: under 480px the pane gets is-header-narrow a
   assert.equal(narrow.items[2].disabled, true, 'redo is greyed out with nothing to redo');
   assert.deepEqual(narrow.items.slice(9).map(i => i.title), wide, 'then the usual entries');
   narrow.items[8].click(); assert.deepEqual(fx.calls, ['expand'], 'the reader entry folds the sidebar like the button');
-  let searched = 0; fx.view.openMapSearch = () => searched++; narrow.items[1].click(); assert.equal(searched, 1);
+  let searched = 0; fx.view.mapFind.openMapSearch = () => searched++; narrow.items[1].click(); assert.equal(searched, 1);
   narrow.items[0].click(); assert.equal(fx.view.mapSourcesControl.mapSourcesOpen, true, 'the sources entry opens the panel');
   width = 0; fx.view.onResize(); assert.equal(fx.header.hasClass('is-header-narrow'), true, 'a hidden pane (width 0) keeps its state');
   width = 520; fx.view.onResize(); assert.equal(fx.header.hasClass('is-header-narrow'), false);
@@ -5069,7 +5070,7 @@ integrationTest('Living Node A29: chained undo and redo across two runs work wit
   await f.app.vault.create(path, initial);
   const { view } = heFixture();
   view.plugin.repo = f.repo; view.closed = false;
-  const pushed = []; view.history = { push: entry => pushed.push(entry) }; view.updateHistoryButtons = () => {};
+  const pushed = []; view.history = { push: entry => pushed.push(entry) }; view.historyTravel.updateHistoryButtons = () => {};
   const ctx = { at: 't1', evidence: [{ id: 'e1', source: 'https://example.com', retrievedAt: 't1' }] };
   const run = async (id, text) => {
     const before = f.contents.get(path);
@@ -5108,7 +5109,7 @@ integrationTest('Living Node A29: a committed run is one undo step; undo and red
   await f.app.vault.create(path, initial);
   const { view } = heFixture();
   view.plugin.repo = f.repo; view.closed = false;
-  const pushed = []; view.history = { push: entry => pushed.push(entry) }; view.updateHistoryButtons = () => {};
+  const pushed = []; view.history = { push: entry => pushed.push(entry) }; view.historyTravel.updateHistoryButtons = () => {};
   const candidate = { executionId: 'e1', cardId: 'card', mapId: 'map', baseRevision: livingSnapshotRevision(initial), inputRevision: 'i', viewSession: 'v' };
   const ctx = { at: 't1', evidence: [{ id: 'e1', source: 'https://example.com', retrievedAt: 't1' }] };
   const commit = (before, base, id, text) => commitLivingMarkdown(f.repo, {
@@ -5156,13 +5157,13 @@ test('B12-y: entering and leaving the detail tier batch the card reads before th
   const { view, log, makeCard, phases } = batchProbe();
   const cards = ['a', 'b', 'c'].map(makeCard);
   view.mapCanvas.cardEls = new Map(cards.map((card, i) => [`n${i}`, card]));
-  view.holdDetailHeights(true);
+  view.cardFit.holdDetailHeights(true);
   assert.equal(phases(), 'rw', 'hold: all heights read, then all written');
   assert.ok(cards.every(card => card.heightValue === '100px' && card.dataset.detailHold === '1'));
-  log.length = 0; view.remeasureDetailClips();
+  log.length = 0; view.cardFit.remeasureDetailClips();
   assert.equal(phases(), 'wrw', 'clip measure: all off, all read, all on');
   assert.ok(cards.every(card => card.classes.has('is-clipped')));
-  log.length = 0; view.releaseDetailHeights();
+  log.length = 0; view.cardFit.releaseDetailHeights();
   assert.equal(phases(), 'w', 'release writes only: held cards leave the detail hold');
   assert.ok(cards.every(card => card.heightValue === '' && !card.classes.has('is-clipped')));
 });
@@ -5171,7 +5172,7 @@ test('B12-y: release measures the cards that kept their own height in one batch 
   const [m1, held, m2] = ['a', 'b', 'c'].map(makeCard);
   m1.heightValue = '80px'; m2.heightValue = '80px'; held.heightValue = '100px'; held.dataset.detailHold = '1';
   view.mapCanvas.cardEls = new Map([['n1', m1], ['n2', held], ['n3', m2]]);
-  view.releaseDetailHeights();
+  view.cardFit.releaseDetailHeights();
   assert.equal(phases(), 'wrw', 'one write pass, then a single measuring read, then the classes back on (no read between two cards)');
   assert.equal(log.filter(e => e.endsWith(':r')).length, 4, 'each measured card is read for scrollHeight and clientHeight once');
   assert.equal(held.heightValue, '');
@@ -5182,7 +5183,7 @@ test('B12-y: holdDetailHeights(false) holds from the last normal heights, then m
   const cards = ['a', 'b', 'c'].map(makeCard);
   view.map = { id: 'm' }; view.mapLayout.heightsSeenMap = 'm'; view.mapLayout.heightsSeen = new Map([['n1', 70], ['n2', 70], ['n3', 70]]);
   view.mapCanvas.cardEls = new Map(cards.map((card, i) => [`n${i + 1}`, card]));
-  view.holdDetailHeights(false);
+  view.cardFit.holdDetailHeights(false);
   assert.equal(phases(), 'wrw', 'writes, then one measuring read, then the classes on');
   assert.ok(cards.every(card => card.heightValue === '70px' && card.dataset.detailHold === '1' && card.classes.has('is-clipped')));
 });
@@ -5271,7 +5272,7 @@ function tsBar(options = {}) {
   options.setup?.(f.view);
   let renders = 0; f.view.render = () => { renders++; };
   let opened = 0; f.view.titleSuggest.openTitleSuggestions = () => { opened++; };
-  const bar = () => { const parent = hePatch(dom.element('bars')); f.view.renderBackgroundBars(parent); return parent; };
+  const bar = () => { const parent = hePatch(dom.element('bars')); f.view.backgroundBars.renderBackgroundBars(parent); return parent; };
   return { ...f, bar, renders: () => renders, opened: () => opened };
 }
 const tsReview = parent => dom.find(parent, i => i.tag === 'button' && /^Review \d+ title suggestions$/.test(i.text));

@@ -381,7 +381,7 @@ test('card actions: shortcut hints come from MAP_KEYBOARD_SHORTCUTS, and the rig
     assert.ok(row, item.id);
     eq(shortcutKeysFor(item), row.keys);
   }
-  const view = read('experiences/visual-map/view.ts');
+  const view = read('experiences/visual-map/view.ts') + read('experiences/visual-map/card-menu.ts');
   // The ⋯ and right-click rows (addCardActions) show the first key of the action's own row.
   assert.match(view, /const keys = shortcutKeysFor\(action\);[\s\S]{0,200}else if \(keys\?\.length\) this\.uiParts\.menuHint\(item, shortcutLabel\(keys\[0\]\)\)/);
   eq(shortcutKeysFor(action('add-child')), ['Mod+Enter']);
@@ -500,7 +500,7 @@ test('card actions: F01 Copy as reference / Paste reference join the card list (
 });
 
 test('card actions: the view builds the context next to mapCommand; the palette, the card ⋯, the right-click and the selection bar read the registry', () => {
-  const view = ['view.ts', 'card-toolbar.ts', 'topic-properties.ts'].map(name => read(`experiences/visual-map/${name}`)).join('\n');
+  const view = ['view.ts', 'card-menu.ts', 'card-toolbar.ts', 'topic-properties.ts'].map(name => read(`experiences/visual-map/${name}`)).join('\n');
   const at = view.indexOf('  cardActionContext(');
   assert.ok(at > view.indexOf('  mapCommand(action: MapCommandAction'), 'cardActionContext follows mapCommand');
   assert.ok(at < view.indexOf('  openKeyboardShortcuts(): void'));
@@ -512,20 +512,20 @@ test('card actions: the view builds the context next to mapCommand; the palette,
   };
   const count = text => (text.match(/actionsFor\(/g) ?? []).length;
   assert.equal(count(body('mapCommand')), 1, 'mapCommand');
-  assert.equal(count(body('private addCardActions')), 1, 'addCardActions');
-  const selectionStart = view.indexOf('  private renderSelectionBar('), selectionEnd = view.indexOf('  private referenceSourcePaths(');
-  assert.ok(selectionStart > 0 && selectionEnd > selectionStart);
-  assert.equal(count(view.slice(selectionStart, selectionEnd)), 2, 'B09: the bar and its ⋯');
+  assert.equal(count(body('addCardActions')), 1, 'addCardActions');
+  const bar = fs.readFileSync(path.join(root, 'experiences/visual-map/selection-bar.ts'), 'utf8');
+  assert.equal(count(bar), 2, 'B09: the bar and its ⋯');
   // B08: the card toolbar and its first button's repaint (paintPromptState).
   assert.equal(count(body('paintCardToolbar')), 1, 'paintCardToolbar');
   assert.equal(count(body('repaintRunTool')), 1, 'repaintRunTool');
-  assert.equal(count(body('private cardKeyAction')), 1, 'B10: the map keys (cardKeyAction)');
+  const keyNav = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/keyboard-nav.ts'), 'utf8');
+  assert.equal(count(keyNav.slice(keyNav.indexOf('  cardKeyAction('), keyNav.indexOf('\n  }\n', keyNav.indexOf('  cardKeyAction(')))), 1, 'B10: the map keys (cardKeyAction)');
   assert.equal(count(body('async changeSelectionColor')), 1, 'B19b: the batch colour write rechecks the Color gates');
   assert.equal(count(body('async changeSelectionSize')), 1, 'B19c: the batch size write rechecks the Size gates');
-  assert.equal(count(view), 9, 'B08 toolbar and repaint, B10 key entry, B19b batch colour write, B19c batch size write; no other entry reads the registry yet');
+  assert.equal(count(view + bar) + count(keyNav), 9, 'B08 toolbar and repaint, B10 key entry, B19b batch colour write, B19c batch size write; no other entry reads the registry yet');
   assert.equal((view.match(/CARD_ACTIONS/g) ?? []).length, 0);
-  assert.match(body('private openCardMoreMenu'), /this\.addCardActions\(menu, "more", node\)/);
-  assert.match(body('private addCardMenuActions'), /this\.addCardActions\(menu, "context", node,/);
+  assert.match(body('openCardMoreMenu'), /this\.addCardActions\(menu, "more", node\)/);
+  assert.match(body('addCardMenuActions'), /this\.addCardActions\(menu, "context", node,/);
 });
 
 test('card actions: Image exploration (P5.3) is the image right-click\'s only action, on no other surface or target', () => {
@@ -577,9 +577,9 @@ test('card actions: the edge "+ Topic card" (V3.3 A6) as paintCardEdgeEntries an
   eq(calls.map(([name, node]) => [name, node.id]), [['addTopicFromEdge', 'a']]);
   // The source gates the registry mirrors: cardTextEditable, the structure lock, a managed map, a card with a note.
   const view = read('experiences/visual-map/view.ts');
-  assert.match(view, /private paintCardEdgeEntries[\s\S]{0,200}!this\.cardTextEditable\(\) \|\|\s*this\.runAvailability\.bookLock\(\)\.structure \|\|\s*!this\.plugin\.settings \|\|\s*!isManagedMapPath\(this\.plugin\.settings, this\.path\)/);
+  assert.match(view, /private paintCardEdgeEntries[\s\S]{0,200}!this\.cardTextEdit\.cardTextEditable\(\) \|\|\s*this\.runAvailability\.bookLock\(\)\.structure \|\|\s*!this\.plugin\.settings \|\|\s*!isManagedMapPath\(this\.plugin\.settings, this\.path\)/);
   assert.match(view, /if \(note\) this\.paintCardEdgeEntries\(card, node\);/);
-  assert.match(view, /private addTopicFromEdge\(node: MapNode\): void \{\s*if \(this\.edgeAddPending \|\| this\.inlineName\?\.created\) return;\s*this\.whenEditing\(/);
+  assert.match(view, /private addTopicFromEdge\(node: MapNode\): void \{\s*if \(this\.edgeAddPending \|\| this\.cardTextEdit\.inlineName\?\.created\) return;\s*this\.whenEditing\(/);
 });
 
 test('card actions: Run all Stop (V3.3 A5) only on the AI card Run all is working on, and never in the right-click', () => {
@@ -652,7 +652,7 @@ test('card actions: the A7 AI entries, edge "✦ AI card" and empty-canvas "✦ 
   // The source gates the registry mirrors.
   const view = read('experiences/visual-map/view.ts');
   assert.match(view, /if \(!aiCardsHidden\(\) && !this\.runAvailability\.bookLock\(\)\.ai\)\s*entries\.push\(\{\s*kind: "ai",[\s\S]{0,160}onClick: \(\) => this\.whenEditing\(\(\) => this\.openAiCardPopover\(null, node\)\)/);
-  assert.match(view, /if \(\s*!aiCardsHidden\(\) &&\s*this\.cardTextEditable\(\) &&\s*!this\.runAvailability\.bookLock\(\)\.ai &&\s*isManagedMapPath\(this\.plugin\.settings, this\.path\)\s*\) \{\s*const ai = box\.createEl\("button", \{ cls: "vam-empty-add-ai"[\s\S]{0,200}this\.whenEditing\(\(\) => this\.openAiCardPopover\(null, null\)\)/);
+  assert.match(view, /if \(\s*!aiCardsHidden\(\) &&\s*this\.cardTextEdit\.cardTextEditable\(\) &&\s*!this\.runAvailability\.bookLock\(\)\.ai &&\s*isManagedMapPath\(this\.plugin\.settings, this\.path\)\s*\) \{\s*const ai = box\.createEl\("button", \{ cls: "vam-empty-add-ai"[\s\S]{0,200}this\.whenEditing\(\(\) => this\.openAiCardPopover\(null, null\)\)/);
 });
 
 // Analysis trees (v3 M1-M4): the conclusion and its evidence leave out five entries; Top-down cards keep every one.

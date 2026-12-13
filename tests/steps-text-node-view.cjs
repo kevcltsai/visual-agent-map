@@ -42,7 +42,7 @@ async function harness(build) {
   view.render = () => {
     view.mapCanvas.stageEl.children = []; view.mapCanvas.cardEls.clear(); view.mapCanvas.textEls.clear();
     for (const n of view.map.nodes) view.mapCanvas.cardEls.set(n.id, view.mapCanvas.stageEl.child('div', 'vam-node'));
-    view.renderCanvasItems();
+    view.canvasImageLayer.renderCanvasItems();
     // A browser's offsetWidth follows the inline width; only with none set is it the fitted width (set by a test, else undefined).
     for (const el of view.mapCanvas.textEls.values()) {
       let fitted;
@@ -108,9 +108,9 @@ test('A4: add, edit, remove are one undo step each, make no note file, and undo/
   await h.settle();
   assert.deepEqual(await h.onDisk(), []);
   assert.equal(h.view.history.past.length, past + 3);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal((await h.onDisk())[0].text, 'New words', 'undo brings the node back');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal((await h.onDisk())[0].text, 'Text');
   assert.equal(h.noteFiles(), files);
 });
@@ -131,7 +131,7 @@ test('Delete and Backspace on a focused text node remove it as one undo step; ke
   await h.settle();
   assert.deepEqual(await h.onDisk(), []);
   assert.equal(h.view.history.past.length, past + 1);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal((await h.onDisk()).length, 1);
 });
 
@@ -172,7 +172,7 @@ test('canvas-text-node: add without a selection makes a free text block in the v
   assert.ok(h.textEl(items[0].id).hasClass('is-free'));
   assert.ok(find(h.textEl(items[0].id), i => i.tag === 'textarea'), 'the editor opens at once');
   assert.deepEqual(h.notices, [], 'no "select a topic" notice any more');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(await h.onDisk(), []);
 });
 
@@ -207,20 +207,20 @@ test('layout: text nodes follow auto layout, a map without text keeps no canvasI
   const h = await harness(({ root }) => [txt({ parentId: root.id, x: 9999, y: 9999 })]);
   assert.equal(h.view.mapLayout.cardHeightOf('t1'), 28);
   assert.equal(h.view.mapLayout.cardHeightOf('txt-new'), 28);
-  h.view.autoLayout();
+  h.view.layoutControls.autoLayout();
   await h.settle();
   const [item] = await h.onDisk();
   assert.notEqual(item.x, 9999);
   assert.ok(item.x > h.view.map.nodes[0].x, 'the text sits to the right of its parent');
   const plainMap = await harness();
-  plainMap.view.autoLayout();
+  plainMap.view.layoutControls.autoLayout();
   await plainMap.settle();
   assert.equal('canvasItems' in plainMap.view.map, false);
 });
 
 test('presentation order lists a text node among its parent children', async () => {
   const h = await harness(({ root }) => [txt({ parentId: root.id, y: 1000 })]);
-  h.view.canvasNodes = () => h.view.map.nodes;
+  h.view.keyboardNav.canvasNodes = () => h.view.map.nodes;
   const order = plain(h.view.presentationOrder());
   assert.deepEqual(order, [h.root.id, h.child.id, 't1']);
 });
@@ -255,7 +255,7 @@ function paintLikeHarness(h) {
     if (hadFocusedCard) h.view.mapCanvas.focusNodeId ??= hadFocusedCard; // paint head: remember the focused card
     stage.children = []; h.view.mapCanvas.cardEls.clear(); h.view.mapCanvas.textEls.clear();
     for (const n of h.view.map.nodes) { const c = stage.child('div', 'vam-node'); c.dataset.nodeId = n.id; h.view.mapCanvas.cardEls.set(n.id, c); }
-    h.view.renderCanvasItems();
+    h.view.canvasImageLayer.renderCanvasItems();
     if (h.view.mapCanvas.focusNodeId) { // paint tail: give focus back to that card
       h.view.mapCanvas.cardEls.get(h.view.mapCanvas.focusNodeId)?.focus({ preventScroll: true });
       h.view.mapCanvas.focusNodeId = null;
@@ -311,7 +311,7 @@ test('canvas-text-node: a pointer drag of a free block is one undo step; a click
   await h.settle();
   assert.deepEqual((await h.onDisk()).find(i => i.id === 'f1'), { id: 'f1', kind: 'text', text: 'Budget', x: 650, y: 65 });
   assert.equal(h.view.history.past.length, past + 1);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal((await h.onDisk()).find(i => i.id === 'f1').x, 600);
   assert.equal(h.textEl('t1').listeners.pointerdown, undefined, 'a tree-attached block is placed by the layout, not by hand');
 });
@@ -356,9 +356,9 @@ test('canvas-text-node: link mode (button or L) connects the clicked card as one
   await h.settle();
   assert.equal(h.view.mapCanvas.announcer.text, 'Already connected.');
   assert.equal(h.view.history.past.length, past + 1);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal((await h.onDisk())[0].links, undefined, 'one undo removes the connection');
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.deepEqual((await h.onDisk())[0].links, [h.child.id]);
 });
 
@@ -400,14 +400,14 @@ test('closing the view clears canvas mode listeners and callbacks without restor
   h.view.imageAnchors.placing = { imageId: 'img', x: 0.5, y: 0.5, done: () => { done++; } };
   h.view.mapCanvas.canvasImageEls.set('img', { focus: () => { focus++; } });
   h.view.imageAnchors.endPlacingListeners = () => { released.push('place'); h.view.imageAnchors.endPlacingListeners = null; };
-  h.view.topicLinkMenu = { cleanup: () => released.push('menu'), menu: { remove() {} } };
+  h.view.topicLinks.topicLinkMenu = { cleanup: () => released.push('menu'), menu: { remove() {} } };
   const past = h.view.history.past.length;
   await h.view.onClose();
   assert.deepEqual(released, ['pick', 'place', 'menu']);
   assert.equal(h.view.imageAnchors.picking, null);
   assert.equal(h.view.imageAnchors.placing, null);
   assert.equal(h.view.textNodes.linkingTextId, null);
-  assert.equal(h.view.topicLinkMenu, null);
+  assert.equal(h.view.topicLinks.topicLinkMenu, null);
   assert.equal(h.view.mapCanvas.stageEl.hasClass('is-linking'), false);
   assert.equal(focus, 0);
   assert.equal(done, 0);
@@ -422,7 +422,7 @@ test('map switching and full repaint wire cleanup before replacing the old map o
   const open = source.slice(source.indexOf('private async openMapInMutation('), source.indexOf('this.path = path;', source.indexOf('private async openMapInMutation(')));
   assert.match(open, /this\.dropCanvasInteractionModes\(\)/);
   const paint = source.slice(source.indexOf('private paint(): void'), source.indexOf('this.contentEl.empty();', source.indexOf('private paint(): void')));
-  assert.match(paint, /this\.closeTopicLinkMenu\(\)/);
+  assert.match(paint, /this\.topicLinks\.closeTopicLinkMenu\(\)/);
 });
 
 test('canvas-text-node: clicking the empty viewport (not the 1px stage) cancels link mode; a card click still links', async () => {
@@ -447,7 +447,7 @@ test('canvas-text-node: clicking the empty viewport (not the 1px stage) cancels 
 test('canvas-text-node: fit (Show all) includes free text blocks, not folded or attached ones', async () => {
   const h = await harness(() => [free({ x: 1500, y: 40 })]);
   h.view.mapCanvas.viewportEl = { clientWidth: 1000, clientHeight: 600 };
-  h.view.canvasNodes = () => h.view.map.nodes;
+  h.view.keyboardNav.canvasNodes = () => h.view.map.nodes;
   h.view.transform = () => {}; h.view.saveViewport = () => {}; h.view.canvasInset = () => 0;
   h.view.fit();
   const withFree = h.view.map.viewport.zoom;
@@ -470,7 +470,7 @@ test('canvas-text-node: unlink menu lists linked cards, removing one is one undo
   await h.settle();
   assert.deepEqual((await h.onDisk())[0].links, [h.child.id], 'the dangling id is cleaned by the write');
   assert.equal(h.view.history.past.length, past + 1);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual((await h.onDisk())[0].links, [h.root.id, h.child.id, 'gone'], 'undo restores the file as it was');
 });
 
@@ -517,25 +517,25 @@ test('canvas-text-node: drawing mixed text edges shares live node membership acr
 test('canvas-text-node: deleting a card removes its links in the same step, one undo brings card and link back', async () => {
   const h = await harness(({ root, child }) => [free({ links: [root.id, child.id] })]);
   const past = h.view.history.past.length;
-  await h.view.removeToUnassigned(h.child, false);
+  await h.view.topicRemoval.removeToUnassigned(h.child, false);
   assert.deepEqual((await h.onDisk())[0].links, [h.root.id]);
   assert.equal(h.view.history.past.length, past + 1);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual((await h.onDisk())[0].links, [h.root.id, h.child.id]);
 });
 
 test('canvas-text-node: no free block, no links, no canvasItems written by delete', async () => {
   const h = await harness();
-  await h.view.removeToUnassigned(h.child, false);
+  await h.view.topicRemoval.removeToUnassigned(h.child, false);
   assert.equal('canvasItems' in (await h.repo.readMap(MAP)), false);
 });
 
 test('canvas-text-node: no layout direction moves a free block', async () => {
   for (const direction of ['right', 'left', 'down', 'up', 'balanced', 'radial', 'timeline', 'fishbone']) {
     const h = await harness(({ root }) => [free({ links: [root.id] })]);
-    h.view.setLayout({ direction });
+    h.view.layoutControls.setLayout({ direction });
     await h.settle();
-    h.view.autoLayout();
+    h.view.layoutControls.autoLayout();
     await h.settle();
     const item = (await h.onDisk()).find(i => i.id === 'f1');
     assert.deepEqual([item.x, item.y, item.links], [600, 40, [h.root.id]], direction);
@@ -621,9 +621,9 @@ test('text-node-width: a drag writes once on release (clamped), one undo step; u
   pointer(handle, 'pointerdown', 0); pointer(handle, 'pointermove', 5000); pointer(handle, 'pointerup', 5000);
   await h.settle();
   assert.equal(await widthOnDisk(h), 560);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(await widthOnDisk(h), 190, 'undo is one step');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal((await h.onDisk())[0].width, undefined);
 });
 
@@ -654,7 +654,7 @@ test('text-node-width: arrows step 40, Home/End jump, Enter and double click go 
   await key('ArrowRight'); handleOf(h)('t1').fire('dblclick', {}); await h.settle();
   assert.equal(await widthOnDisk(h), undefined, 'double click removes the width');
   assert.equal(h.view.history.past.length, past + 8);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.ok((await widthOnDisk(h)) > 0, 'undo of the reset brings the width back in one step');
 });
 
@@ -719,7 +719,7 @@ test('text-node-width: left layout, End key at 560 grows leftward, right edge un
   assert.ok(after.x + 560 <= topic.x, `box ${after.x}+560 must end left of the topic at ${topic.x}`);
   assert.equal(after.x + 560, before.x + 100, 'right edge unchanged');
   assert.equal(h.view.history.past.length, past + 1);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   const undone = await textOnDisk(h);
   assert.equal(undone.width, 100);
   assert.equal(undone.x, before.x, 'one undo restores the position too');
@@ -923,7 +923,7 @@ for (const kind of Object.keys(ANCHOR_CASES)) {
       assert.equal(after.width, 300);
       assert.equal(after.x, live, 'committed x equals the x shown during the drag');
       assert.equal(after.x, expected(before.x, 100, 300), `${rule} holds after release`);
-      await h.view.travel(false);
+      await h.view.historyTravel.travel(false);
       const undone = await textOnDisk(h);
       assert.equal(undone.width, stored ? 100 : undefined);
       assert.equal(undone.x, before.x, 'one undo restores x');
@@ -939,7 +939,7 @@ for (const kind of Object.keys(ANCHOR_CASES)) {
       assert.equal(after.width, 560);
       assert.equal(after.x, expected(before.x, 100, 560), `${rule} holds`);
       assert.equal(h.view.history.past.length, past + 1);
-      await h.view.travel(false);
+      await h.view.historyTravel.travel(false);
       assert.equal((await textOnDisk(h)).x, before.x, 'one undo restores x');
     });
     if (!COVERED.has(`${kind}|${stored ? 'stored' : 'auto'}|reset`)) test(`text-node-width: anchoring matrix, reset to auto: ${label}`, async () => {

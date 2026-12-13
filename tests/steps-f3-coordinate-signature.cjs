@@ -103,7 +103,7 @@ async function harness() {
     view.path = path; view.map = await repo.readMap(path); view.mapCanvas.stageEl = stage; view.contentEl = content;
     view.focusNode = () => {}; view.openDetails = () => {};
     view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-    view.render = () => { view.mapCanvas.cardEls.clear(); stage.children = []; view.selection.moveTabStop(view.defaultTabStop(view.map.nodes)); for (const n of view.map.nodes) view.renderNode(n); };
+    view.render = () => { view.mapCanvas.cardEls.clear(); stage.children = []; view.selection.moveTabStop(view.keyboardNav.defaultTabStop(view.map.nodes)); for (const n of view.map.nodes) view.renderNode(n); };
     await view.mapWrite.hydrate(); view.render();
     return view;
   };
@@ -186,7 +186,7 @@ const outside = async (h, path, change) => {
 };
 const refused = async h => {
   const all = everything(h);
-  const error = await rejection(h.viewB.travel(false));
+  const error = await rejection(h.viewB.historyTravel.travel(false));
   assert.match(error.message, /touched two maps/);
   assertSameFiles(everything(h), all, 'both Map.md files and every note byte for byte');
   assert.equal(h.viewB.history.canUndo, true, 'the step stays available');
@@ -212,7 +212,7 @@ test('F3 3: the plugin drags a card in A after the cut: undo from B is not treat
   await cutAndPaste(h);
   await h.viewA.mapWrite.mapChange(map => { const n = map.nodes.find(x => x.id === h.ids.top); n.x += 11; n.y += 5; });
   await h.idle();
-  await h.viewB.travel(false);
+  await h.viewB.historyTravel.travel(false);
   assert.equal(await idsOn(h, MAP_A), [h.ids.top, h.ids.p, h.ids.q].sort().join(), 'the branch is back in A');
 });
 test('F3 4: an auto layout written by the plugin in A does not count as outside', async () => {
@@ -222,7 +222,7 @@ test('F3 4: an auto layout written by the plugin in A does not count as outside'
   for (const n of doc.nodes) { n.x += 40; n.y += 40; }
   await h.repo.saveMap(MAP_A, doc);
   await h.repo.updateMap(MAP_A, map => { map.nodes[0].x += 3; });
-  await h.viewB.travel(false);
+  await h.viewB.historyTravel.travel(false);
   assert.equal(await idsOn(h, MAP_A), [h.ids.top, h.ids.p, h.ids.q].sort().join());
 });
 test('F3 5: only the viewport changed outside: undo still runs', async () => {
@@ -230,18 +230,18 @@ test('F3 5: only the viewport changed outside: undo still runs', async () => {
   await cutAndPaste(h);
   await outside(h, MAP_A, doc => { doc.viewport = { x: 123, y: 45, zoom: 2 }; });
   await outside(h, MAP_B, doc => { doc.viewport = { x: 9, y: 8, zoom: 1.5 }; });
-  await h.viewB.travel(false);
+  await h.viewB.historyTravel.travel(false);
   assert.equal(await idsOn(h, MAP_A), [h.ids.top, h.ids.p, h.ids.q].sort().join());
 });
 test('F3 6: undo, then redo: redo is not treated as an outside change (undo refreshed the written coordinates)', async () => {
   const h = await harness();
   await cutAndPaste(h);
-  await h.viewB.travel(false);
+  await h.viewB.historyTravel.travel(false);
   const afterUndo = await coordsOf(h, MAP_A);
   assert.equal(afterUndo.length, 3);
-  await h.viewB.travel(true);
+  await h.viewB.historyTravel.travel(true);
   assert.equal(await idsOn(h, MAP_A), [h.ids.top].sort().join(), 'redo cut the branch again');
-  await h.viewB.travel(false);
+  await h.viewB.historyTravel.travel(false);
   assert.equal(await idsOn(h, MAP_A), [h.ids.top, h.ids.p, h.ids.q].sort().join());
 });
 test('F3 7: a map this plugin has not written since it started is never refused for its coordinates', async () => {
@@ -260,7 +260,7 @@ test('F3 8: outside coordinate change, then a background updateMap that only cha
   await h.repo.updateMap(MAP_A, map => { map.title = 'renamed in the background'; });
   assert.equal(await h.repo.coordinatesChangedOutside(MAP_A), true);
   const all = everything(h);
-  const error = await rejection(h.viewB.travel(false));
+  const error = await rejection(h.viewB.historyTravel.travel(false));
   assert.match(error.message, /touched two maps/);
   assertSameFiles(everything(h), all, 'nothing changed');
 });
@@ -281,6 +281,6 @@ test('F3 10: outside coordinate change, then the plugin itself moves a node: the
   await outside(h, MAP_A, doc => { doc.nodes[0].x += 7; });
   await h.repo.updateMap(MAP_A, map => { map.nodes[0].x += 5; });
   assert.equal(await h.repo.coordinatesChangedOutside(MAP_A), false);
-  await h.viewB.travel(false);
+  await h.viewB.historyTravel.travel(false);
   assert.equal(await idsOn(h, MAP_A), [h.ids.top, h.ids.p, h.ids.q].sort().join());
 });

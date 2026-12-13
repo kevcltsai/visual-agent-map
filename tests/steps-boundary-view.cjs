@@ -55,7 +55,7 @@ async function harness(build, { mode } = {}) {
       Object.assign(card, { offsetLeft: b.x, offsetTop: b.y, offsetWidth: b.w, offsetHeight: b.h });
       view.mapCanvas.cardEls.set(node.id, card);
     }
-    view.renderCanvasItems();
+    view.canvasImageLayer.renderCanvasItems();
   };
   const settle = async () => { await pending; await dom.tick(); await pending; };
   const onDisk = async () => { const items = (await repo.readMap(MAP)).canvasItems; return items === undefined ? undefined : plain(items); };
@@ -222,7 +222,7 @@ test('the selection bar offers "Add frame" for the selected topics, in its More 
   const entriesOf = () => {
     let listed = [];
     h.view.uiParts.newMenu = () => { const m = { addItem(build) { const it = {}; const chain = { setTitle(t) { it.title = t; return chain; }, setIcon() { return chain; }, setWarning() { return chain; }, setDisabled(v) { it.disabled = v; return chain; }, setChecked() { return chain; }, onClick(fn) { it.fn = fn; return chain; } }; build(chain); listed.push(it); return m; }, addSeparator() { return m; }, showAtMouseEvent() {} }; return m; };
-    const more = find(h.view.renderSelectionBar(element('div')), i => i.tag === 'button' && i.attrs?.['aria-label'] === 'More actions for the selected topics');
+    const more = find(h.view.selectionBar.renderSelectionBar(element('div')), i => i.tag === 'button' && i.attrs?.['aria-label'] === 'More actions for the selected topics');
     if (!more) return null;
     more.click(); return listed;
   };

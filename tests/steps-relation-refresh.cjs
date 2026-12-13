@@ -41,7 +41,7 @@ async function harness() {
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Modal: dom.makeModal(), Notice: dom.makeNotice([]) } }, { createFragment: dom.createFragment, createSvg });
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = mapPath; view.map = await repo.readMap(mapPath); view.contentEl = dom.element('div'); view.mapCanvas.stageEl = dom.element('div');
-  view.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {}; view.edgeLayer.drawEdges = () => {}; view.updateHistoryButtons = () => {};
+  view.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {}; view.edgeLayer.drawEdges = () => {}; view.historyTravel.updateHistoryButtons = () => {};
   view.mapQueue.enqueue = work => work();
   await view.mapWrite.hydrate();
   const refs = key => {
@@ -78,14 +78,14 @@ test('S2: removing a relation removes the lines at both ends; undo brings them b
   assert.deepEqual(h.relationLines('b'), []);
   assert.deepEqual(sorted(h.writes), sorted([h.paths.a, h.paths.b]), 'C is untouched');
   h.reset();
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(h.relationLines('a'), [`Contradicts: ${h.link('b')}`, `Verified by: ${h.link('c')}`], 'undo');
   assert.deepEqual(h.relationLines('b'), [`Contradicted by: ${h.link('a')}`]);
   assert.deepEqual(sorted(h.writes), sorted([h.paths.a, h.paths.b]));
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.deepEqual(h.relationLines('b'), [], 'redo');
-  await h.view.travel(false);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(h.relationLines('c'), [], 'undoing the add removes the line again');
   assert.deepEqual(h.relationLines('a'), [`Contradicts: ${h.link('b')}`]);
 });

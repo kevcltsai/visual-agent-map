@@ -70,7 +70,7 @@ async function harness({ language = 'en' } = {}) {
   let renders = 0;
   view.mapWrite.hydrate = reload;
   // Like the real render's tail: the live field takes focus once the cards are drawn.
-  view.render = () => { renders++; view.suspendInlineName?.(); view.suspendInlineSummary?.(); build(); view.focusInlineName(); view.focusInlineSummary(); };
+  view.render = () => { renders++; view.cardTextEdit.suspendInlineName?.(); view.cardTextEdit.suspendInlineSummary?.(); build(); view.cardTextEdit.focusInlineName(); view.cardTextEdit.focusInlineSummary(); };
   const build = () => { view.mapCanvas.cardEls.clear(); stage.children = []; view.selection.resetTabStop(view.map.nodes.map(n => ({ id: n.id, parentId: n.parentId ?? null }))); for (const n of view.map.nodes) view.renderNode(n); };
   await reload(); build();
   const added = [];
@@ -109,7 +109,7 @@ const summaryField = (h, key) => findAll(h.card(key), i => i.classes.has('vam-ca
 const keys = (field, key, init = {}) => { const event = { key, isComposing: false, shiftKey: false, stopPropagation() {}, preventDefault() { this.prevented = true; }, ...init }; field.handlers.get('keydown')(event); return event; };
 const noteOf = (h, key) => h.repo.readNote(h.view.map.nodes.find(n => n.id === h.ids[key]).path);
 const spyWrites = h => { const calls = []; const real = h.repo.updateNote.bind(h.repo); h.repo.updateNote = (...args) => { calls.push(args); return real(...args); }; return calls; };
-const nothingOpen = (h, key) => !titleField(h, key) && !summaryField(h, key) && !h.view.inlineName && !h.view.inlineSummary;
+const nothingOpen = (h, key) => !titleField(h, key) && !summaryField(h, key) && !h.view.cardTextEdit.inlineName && !h.view.cardTextEdit.inlineSummary;
 
 test('double-click on the title opens the title field in place with the caret at the end; Enter saves a changed title (one undo step) and reads back from the note', async () => {
   const h = await harness(); place(h, 'leaf');
@@ -117,7 +117,7 @@ test('double-click on the title opens the title field in place with the caret at
   editTitle(h, 'leaf');
   const field = titleField(h, 'leaf');
   assert.ok(field, 'the title became a field'); assert.equal(field.value, 'Leaf'); assert.equal(make.last, field, 'DOM focus is on the field');
-  assert.equal(h.view.inlineName.fresh, false, 'not select-all'); assert.equal(field.selectionStart, 4, 'caret at the end'); assert.equal(field.selectionEnd, 4);
+  assert.equal(h.view.cardTextEdit.inlineName.fresh, false, 'not select-all'); assert.equal(field.selectionStart, 4, 'caret at the end'); assert.equal(field.selectionEnd, 4);
   assert.deepEqual(modalNames(h), [], 'no rename dialog');
   field.value = 'Leaf renamed'; keys(field, 'Enter');
   await until(() => h.view.notes.get(h.ids.leaf).title === 'Leaf renamed'); await tick(); await tick();
@@ -205,7 +205,7 @@ test('negative: presentation and selection mode never open a field from a click,
     if (mode === 'presentation') { h.view.selection.setSelected(h.ids.root); h.view.startPresentation(); }
     h.build(); place(h, 'leaf');
     for (const spot of [centre(TITLE), centre(SUMMARY)]) { try { press(h, 'leaf', spot); } catch { /* the mode's own pointer handling may differ */ } h.card('leaf').handlers.get('click')?.({ target: h.card('leaf'), clientX: spot.x, clientY: spot.y, metaKey: false, ctrlKey: false }); }
-    h.view.startCardTitleEdit(h.view.map.nodes.find(n => n.id === h.ids.leaf)); h.view.startCardSummaryEdit(h.view.map.nodes.find(n => n.id === h.ids.leaf));
+    h.view.cardTextEdit.startCardTitleEdit(h.view.map.nodes.find(n => n.id === h.ids.leaf)); h.view.cardTextEdit.startCardSummaryEdit(h.view.map.nodes.find(n => n.id === h.ids.leaf));
     assert.equal(nothingOpen(h, 'leaf'), true, `${mode}: nothing opens`); assert.deepEqual(modalNames(h), [], mode);
   }
 });
@@ -253,7 +253,7 @@ test('a card with no summary offers "Click to add a summary" (shown while select
 test('F2, the title double-click and the rename command all open the inline title field, never the rename dialog', async () => {
   const h = await harness(); place(h, 'leaf'); const f2 = h.view.scope.keys.find(k => k.key === 'F2' && k.modifiers.length === 0);
   h.view.contentEl.ownerDocument = { activeElement: h.card('leaf') };
-  assert.equal(f2.func({ key: 'F2', isComposing: false, defaultPrevented: false }, {}), false); assert.ok(titleField(h, 'leaf'), 'F2'); assert.equal(h.view.inlineName.fresh, true, 'F2 selects the whole title');
+  assert.equal(f2.func({ key: 'F2', isComposing: false, defaultPrevented: false }, {}), false); assert.ok(titleField(h, 'leaf'), 'F2'); assert.equal(h.view.cardTextEdit.inlineName.fresh, true, 'F2 selects the whole title');
   titleField(h, 'leaf').handlers.get('keydown')({ key: 'Escape', isComposing: false, stopPropagation() {}, preventDefault() {} });
   place(h, 'leaf'); h.card('leaf').handlers.get('dblclick')({ target: h.card('leaf'), clientX: centre(TITLE).x, clientY: centre(TITLE).y, preventDefault() {} });
   assert.ok(titleField(h, 'leaf'), 'double-click'); titleField(h, 'leaf').handlers.get('keydown')({ key: 'Escape', isComposing: false, stopPropagation() {}, preventDefault() {} });
@@ -274,7 +274,7 @@ test('F2 on a card while the notes load opens no title field (as Enter), and cla
 test('the card right-click menu, the selected card toolbar and its More list never list Rename', async () => {
   const h = await harness(); const items = [];
   const menu = { addItem(cb) { const it = { setTitle(t) { this.title = t; return this; }, setIcon() { return this; }, onClick() { return this; }, setDisabled() { return this; }, setSection() { return this; } }; cb(it); items.push(it.title); return menu; }, addSeparator() { return menu; } };
-  h.view.addCardMenuActions(menu, h.view.map.nodes.find(n => n.id === h.ids.leaf));
+  h.view.cardMenu.addCardMenuActions(menu, h.view.map.nodes.find(n => n.id === h.ids.leaf));
   assert.ok(items.length > 3 && !items.includes('Rename'), `right-click items: ${items.join(', ')}`);
   const tools = findAll(h.card('leaf'), i => i.tag === 'button' && i.classes.has('vam-card-tool'));
   const labels = tools.map(i => i.attrs['aria-label'] ?? i.text);
@@ -282,7 +282,7 @@ test('the card right-click menu, the selected card toolbar and its More list nev
   const more = [];
   const real = h.view.uiParts.newMenu.bind(h.view.uiParts);
   h.view.uiParts.newMenu = () => { const m = real(); const add = m.addItem.bind(m); m.addItem = cb => add(item => { const title = item.setTitle.bind(item); item.setTitle = t => { more.push(t); return title(t); }; cb(item); }); m.showAtPosition ??= () => {}; return m; };
-  h.view.openCardMoreMenu({ getBoundingClientRect: () => ({ left: 0, bottom: 0 }) }, h.view.map.nodes.find(n => n.id === h.ids.leaf));
+  h.view.cardMenu.openCardMoreMenu({ getBoundingClientRect: () => ({ left: 0, bottom: 0 }) }, h.view.map.nodes.find(n => n.id === h.ids.leaf));
   assert.ok(more.length > 0 && !more.includes('Rename'), `More list has no Rename: ${more.join(', ')}`);
 });
 
@@ -291,13 +291,13 @@ const accessibleName = (h, key, field) => field.attrs['aria-label'] ?? findAll(h
 
 test('bug bash #27 (moved from map-chat): the existing card\'s title field is named 重新命名 (zh-TW) by ui.rename_topic, not the new-topic label; the summary field has its own name; neither uses aria-label (no hover tooltip over the hint)', async () => {
   const h = await harness({ language: 'zh-TW' }); const { translate } = load('i18n.ts'); place(h, 'leaf');
-  h.view.startCardTitleEdit(h.view.map.nodes.find(n => n.id === h.ids.leaf), { select: true });
+  h.view.cardTextEdit.startCardTitleEdit(h.view.map.nodes.find(n => n.id === h.ids.leaf), { select: true });
   const title = titleField(h, 'leaf'); assert.ok(title, 'the title field is open');
   assert.equal(accessibleName(h, 'leaf', title), '重新命名'); assert.equal(accessibleName(h, 'leaf', title), translate('zh-TW', 'ui.rename_topic'));
   assert.notEqual(accessibleName(h, 'leaf', title), translate('zh-TW', 'ui.new_topic'), 'not the new-topic label');
   assert.equal(title.attrs['aria-label'], undefined, 'no aria-label: Obsidian would show it as a tooltip over the key hint');
   keys(title, 'Escape');
-  h.view.startCardSummaryEdit(h.view.map.nodes.find(n => n.id === h.ids.leaf));
+  h.view.cardTextEdit.startCardSummaryEdit(h.view.map.nodes.find(n => n.id === h.ids.leaf));
   const area = summaryField(h, 'leaf'); assert.equal(accessibleName(h, 'leaf', area), translate('zh-TW', 'ui.card_edit_summary_label')); assert.equal(area.attrs['aria-label'], undefined);
 });
 
@@ -311,7 +311,7 @@ const jam = h => {
   card.getBoundingClientRect = () => { const dy = view.map.viewport.y + 290 - 10 * h.renders(); return { left: 5, right: 990, top: 20 + dy, bottom: 790 + dy }; };
   for (const other of h.stage.children) if (other !== card) other.getBoundingClientRect = () => ({ left: 2000, right: 2010, top: 0, bottom: 10 });
   view.mapCanvas.viewportEl = { toggleClass() {}, getBoundingClientRect: () => ({ left: 0, right: 1000, top: 0, bottom: 800 }) };
-  view.floatingControlRects = () => [];
+  view.keyboardNav.floatingControlRects = () => [];
   view.map.viewport = { x: -197, y: -290, zoom: 0.62 };
   view.transform = () => {};
   // The browser focuses the field inside the card -> the card's focusin handler measures the tool row (the pan the UI test saw).
@@ -360,7 +360,7 @@ for (const chosen of [false, true]) {
       if (chosen) h.view.selection.setSelected(h.ids.leaf);
       const at = () => JSON.stringify(h.view.map.viewport); const start = at();
       card.handlers.get('mouseenter')({ target: card });
-      h.view.clearHoverTimer();
+      h.view.hoverPreview.clearHoverTimer();
       assert.equal(at(), start, 'first hover does not move the viewport');
     } finally { make.onFocus = null; }
   });
@@ -461,7 +461,7 @@ test('double-click pan (editing): once the double-click has opened the title fie
     for (let i = 0; i < 4; i++) await tick();
     doc.fire('pointermove', { clientX: point.x + 40, clientY: point.y + 30 });
     assert.equal(at(), start, 'the canvas stays where it is while the title is being edited');
-    assert.ok(titleField(h, 'leaf') && h.view.inlineName, 'and the title field stays open');
+    assert.ok(titleField(h, 'leaf') && h.view.cardTextEdit.inlineName, 'and the title field stays open');
   } finally { make.onFocus = null; }
 });
 
@@ -577,9 +577,9 @@ test('while a card is being edited its hover preview is not shown (it would floa
   const h = await harness(); place(h, 'leaf'); let shown = 0;
   h.view.contentEl = { querySelector: () => { shown++; return null; } };
   const note = h.view.notes.get(h.ids.leaf);
-  h.view.showHoverCard(h.card('leaf'), note); assert.equal(shown, 1, 'without an edit the preview looks for its canvas');
-  h.view.startCardTitleEdit(h.view.map.nodes.find(n => n.id === h.ids.leaf)); h.view.showHoverCard(h.card('leaf'), note); assert.equal(shown, 1, 'title edit: no preview');
-  keys(titleField(h, 'leaf'), 'Escape'); h.view.startCardSummaryEdit(h.view.map.nodes.find(n => n.id === h.ids.leaf)); h.view.showHoverCard(h.card('leaf'), note); assert.equal(shown, 1, 'summary edit: no preview');
+  h.view.hoverPreview.showHoverCard(h.card('leaf'), note); assert.equal(shown, 1, 'without an edit the preview looks for its canvas');
+  h.view.cardTextEdit.startCardTitleEdit(h.view.map.nodes.find(n => n.id === h.ids.leaf)); h.view.hoverPreview.showHoverCard(h.card('leaf'), note); assert.equal(shown, 1, 'title edit: no preview');
+  keys(titleField(h, 'leaf'), 'Escape'); h.view.cardTextEdit.startCardSummaryEdit(h.view.map.nodes.find(n => n.id === h.ids.leaf)); h.view.hoverPreview.showHoverCard(h.card('leaf'), note); assert.equal(shown, 1, 'summary edit: no preview');
 });
 
 test('Enter or Esc in the summary field hands focus back to the card; leaving by blur does not claim it', async () => {
@@ -617,7 +617,7 @@ test('P2: a card title with [[ ]] or a fence is refused with a reason; the field
   await tick(); await tick();
   assert.equal((await noteOf(h, 'leaf')).title, before, 'nothing saved to the note or its H1');
   assert.equal(h.view.history.past.length, past, 'no undo step');
-  assert.equal(h.view.inlineName?.draft, typed, 'the field stays open with the typed text');
+  assert.equal(h.view.cardTextEdit.inlineName?.draft, typed, 'the field stays open with the typed text');
   assert.ok(titleField(h, 'leaf'), 'the field is still on the card');
   assert.match(h.notices.map(String).join('\n'), /\[\[|```|backtick|反引號/, 'a notice says why');
 });
@@ -627,7 +627,7 @@ test('P2: switching to a map open in another pane brings that pane forward once 
   const leaf = { id: 'other-pane' }, shown = [];
   h.plugin.findMapLeaf = () => leaf;
   h.plugin.showLeaf = async item => { shown.push(item); };
-  h.view.switchToMap('Agent Workspace/Topics/map-b/Map.md');
+  h.view.mapFiles.switchToMap('Agent Workspace/Topics/map-b/Map.md');
   assert.deepEqual(shown, [], 'not yet: the closing switcher would take the focus back');
   // The show is deferred with setTimeout(0), which is not ordered against setImmediate (tick): wait for it.
   await new Promise(resolve => setTimeout(resolve, 5));
@@ -667,9 +667,9 @@ test('a selected card shows labelled buttons: AI explore, Style, Note, More (B08
   h.view.whenEditing = run => run();
   const run = (cls, init = {}) => tools.find(i => i.classes.has(cls)).handlers.get('click')({ metaKey: false, ctrlKey: false, stopPropagation() {}, ...init });
   const leafNode = h.view.map.nodes.find(n => n.id === h.ids.leaf);
-  const add = menuTitles(h, m => { h.view.uiParts.newMenu = () => m; h.view.openCardMoreMenu({ getBoundingClientRect: () => ({ left: 0, bottom: 0 }) }, leafNode); }).find(i => i.title === 'Add subtopic');
+  const add = menuTitles(h, m => { h.view.uiParts.newMenu = () => m; h.view.cardMenu.openCardMoreMenu({ getBoundingClientRect: () => ({ left: 0, bottom: 0 }) }, leafNode); }).find(i => i.title === 'Add subtopic');
   add.run(); await until(() => h.added.length === 1); assert.deepEqual(h.added, [h.ids.leaf], 'Add subtopic (⋯) puts a subtopic under the card');
-  const opened = []; h.view.openDetails = () => opened.push('details'); h.view.openNoteInTab = () => opened.push('tab');
+  const opened = []; h.view.openDetails = () => opened.push('details'); h.view.cardMenu.openNoteInTab = () => opened.push('tab');
   run('vam-detail-button'); run('vam-detail-button', { metaKey: true }); run('vam-detail-button', { ctrlKey: true });
   assert.deepEqual(opened, ['details', 'tab', 'tab']);
   setSelection(h.view, true, [h.ids.leaf]); h.build();
@@ -678,7 +678,7 @@ test('a selected card shows labelled buttons: AI explore, Style, Note, More (B08
 test('More lists card settings, the summary bracket, note style and the other topic types; Select subtopics only for a card with open subtopics', async () => {
   const h = await harness();
   const node = key => h.view.map.nodes.find(n => n.id === h.ids[key]);
-  const more = key => menuTitles(h, m => { h.view.uiParts.newMenu = () => m; h.view.openCardMoreMenu({ getBoundingClientRect: () => ({ left: 0, bottom: 0 }) }, node(key)); });
+  const more = key => menuTitles(h, m => { h.view.uiParts.newMenu = () => m; h.view.cardMenu.openCardMoreMenu({ getBoundingClientRect: () => ({ left: 0, bottom: 0 }) }, node(key)); });
   const leaf = more('leaf');
   // B06 (mockup §4): settings, Add summary (B08: off the toolbar; an empty summary), summary bracket, note style, AI card |
   // the new topics, Add subtopic included (B08: off the toolbar) | remove.
@@ -701,8 +701,8 @@ test('right-click on one card: the toolbar actions, then the ⋯ list in its ord
   assert.ok(contextMenu('branch').includes('Collapse subtopics'), 'a card with subtopics offers Collapse');
   node('branch').collapsed = true;
   assert.ok(contextMenu('branch').includes('Expand subtopics'), 'a folded card offers Expand');
-  let tab = 0; h.view.openNoteInTab = () => tab++;
-  const open = menuTitles(h, m => h.view.addCardMenuActions(m, node('leaf'))).find(i => i.title === 'Open note');
+  let tab = 0; h.view.cardMenu.openNoteInTab = () => tab++;
+  const open = menuTitles(h, m => h.view.cardMenu.addCardMenuActions(m, node('leaf'))).find(i => i.title === 'Open note');
   open.run({ metaKey: true }); assert.equal(tab, 1, 'Cmd-click on Open note opens a new tab');
 });
 
@@ -711,10 +711,10 @@ test('a press on another control while the summary field is open: leaving the fi
   press(h, 'leaf', centre(SUMMARY));
   const area = summaryField(h, 'leaf'); assert.ok(area, 'summary field open');
   const before = h.renders();
-  h.view.onPointerPress(true); // pointerdown on a tool button; the browser then blurs the field
+  h.view.cardTextEdit.onPointerPress(true); // pointerdown on a tool button; the browser then blurs the field
   area.handlers.get('blur')();
   assert.equal(h.renders(), before, 'no repaint between the press and its release');
-  h.view.onPointerPress(false); // pointerup; the click follows in the same task
+  h.view.cardTextEdit.onPointerPress(false); // pointerup; the click follows in the same task
   assert.equal(h.renders(), before, 'still none before the click has been delivered');
   await new Promise(resolve => setTimeout(resolve, 5));
   assert.equal(h.renders(), before + 1, 'one repaint once the click is over');
@@ -750,10 +750,10 @@ test('a card title left by blur while a button is held repaints only after the r
   editTitle(h, 'leaf');
   const field = titleField(h, 'leaf'); assert.ok(field);
   const before = h.renders();
-  h.view.onPointerPress(true);
+  h.view.cardTextEdit.onPointerPress(true);
   field.handlers.get('blur')(); // unchanged title: no write, only a repaint
   assert.equal(h.renders(), before, 'no repaint while the button is held');
-  h.view.onPointerPress(false);
+  h.view.cardTextEdit.onPointerPress(false);
   await new Promise(resolve => setTimeout(resolve, 5));
   assert.equal(h.renders(), before + 1, 'one repaint after the release');
 });

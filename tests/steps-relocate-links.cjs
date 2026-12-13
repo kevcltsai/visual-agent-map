@@ -361,7 +361,7 @@ async function viewScenario() {
   const { VisualAgentMapView } = load('main.ts', { obsidian }, { requestAnimationFrame: run => { run(); return 1; }, cancelAnimationFrame() {} });
   support.attachTopicRuns(plugin);
   const view = new VisualAgentMapView({ app }, plugin);
-  view.path = mapPath; view.map = doc; view.render = () => {}; view.focusNode = () => {}; view.edgeLayer.drawEdges = () => {}; view.updateHistoryButtons = () => {};
+  view.path = mapPath; view.map = doc; view.render = () => {}; view.focusNode = () => {}; view.edgeLayer.drawEdges = () => {}; view.historyTravel.updateHistoryButtons = () => {};
   await view.mapWrite.hydrate();
   const calls = { file: [] };
   const renameFile = app.fileManager.renameFile;
@@ -412,7 +412,7 @@ test('view: merge then undo leaves every note byte-identical except the updated 
   await h.merge();
   for (const note of h.sources) assert.ok(!h.files.has(note.path), `${note.path} moved to Unassigned`);
   assert.notEqual(h.contents.get(h.parent.path), h.original.get(h.parent.path), 'the parent\'s citations followed the moves');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assertRestored(h, 'after undo');
   assert.equal(h.calls.file.length, 0, 'no Obsidian rename dialog path was used');
 });
@@ -420,9 +420,9 @@ test('view: merge then undo leaves every note byte-identical except the updated 
 test('view: remove then undo leaves every note byte-identical except the updated line', async () => {
   const h = await viewScenario();
   h.select();
-  await h.view.removeSelected();
+  await h.view.topicRemoval.removeSelected();
   for (const note of h.sources) assert.ok(!h.files.has(note.path), `${note.path} moved to Unassigned`);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assertRestored(h, 'after undo');
   assert.equal(h.calls.file.length, 0);
 });

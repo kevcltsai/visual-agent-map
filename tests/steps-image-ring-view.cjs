@@ -197,7 +197,7 @@ test('P1.10a: canvasNodes shows the map in its own order, with every ring card a
   map.nodes.push(node('t1-k', 't1', 123, 456));
   const view = bare(map);
   view.notes = new Map();
-  const shown = view.canvasNodes();
+  const shown = view.keyboardNav.canvasNodes();
   assert.deepEqual(shown.map(n => n.id), map.nodes.map(n => n.id), 'map order, no re-sorting');
   for (const id of [...ringIds, 't1-k']) {
     const real = map.nodes.find(n => n.id === id);
@@ -263,19 +263,19 @@ test('keys around a picture: from any card the forward key reaches every ring ca
       let at = start;
       for (let step = 1; step < ids.length; step++) {
         const here = map.nodes.find(n => n.id === at);
-        const next = view.displayedNeighbor(here, FORWARD[sideOf(at)]);
+        const next = view.keyboardNav.displayedNeighbor(here, FORWARD[sideOf(at)]);
         assert.ok(next, `${kind} ${start}: a next card after ${at}`);
         assert.ok(ids.includes(next.id), `${kind}: stays on the ring`);
         seen.push(next.id);
         at = next.id;
       }
       assert.equal(new Set(seen).size, ids.length, `${kind} from ${start}: every card exactly once`);
-      const last = view.displayedNeighbor(map.nodes.find(n => n.id === at), FORWARD[sideOf(at)]);
+      const last = view.keyboardNav.displayedNeighbor(map.nodes.find(n => n.id === at), FORWARD[sideOf(at)]);
       assert.equal(last.id, start, `${kind} from ${start}: the walk closes`);
       // And back again with the opposite key.
       let back = at;
       for (let step = 1; step < ids.length; step++) {
-        back = view.displayedNeighbor(map.nodes.find(n => n.id === back), BACK[FORWARD[sideOf(back)]]).id;
+        back = view.keyboardNav.displayedNeighbor(map.nodes.find(n => n.id === back), BACK[FORWARD[sideOf(back)]]).id;
         assert.equal(back, seen[ids.length - 1 - step], `${kind}: back is the same walk reversed`);
       }
     }
@@ -291,7 +291,7 @@ test('keys around a picture: the arrow points the way it moves on the screen (ri
   for (const id of MANY.map(r => r[1])) {
     const side = ring.ringSide(image, rect(at(id)));
     const here = at(id);
-    const next = view.displayedNeighbor(here, FORWARD[side]);
+    const next = view.keyboardNav.displayedNeighbor(here, FORWARD[side]);
     const nextSide = ring.ringSide(image, rect(next));
     if (nextSide !== side) continue;
     if (side === 'top') assert.ok(next.x > here.x, 'top row: to the right');
@@ -312,17 +312,17 @@ test('keys: a ring card goes to its child with the outward arrow; other top-leve
     map.nodes.push(node(`${id}-k`, id, 0, 0));
     bare(map).mapLayout.arrangeBranch(map, id, new Set([`${id}-k`]));
     const side = ring.ringSide(image, rect(card));
-    assert.equal(view.displayedNeighbor(card, outward[side])?.id, `${id}-k`, `${id} ${side}`);
-    assert.equal(view.displayedNeighbor(map.nodes.find(n => n.id === `${id}-k`), BACK[outward[side]])?.id, id, 'and back to the card');
+    assert.equal(view.keyboardNav.displayedNeighbor(card, outward[side])?.id, `${id}-k`, `${id} ${side}`);
+    assert.equal(view.keyboardNav.displayedNeighbor(map.nodes.find(n => n.id === `${id}-k`), BACK[outward[side]])?.id, id, 'and back to the card');
   }
   const r = map.nodes.find(n => n.id === 'r');
-  assert.equal(view.displayedNeighbor(r, 'ArrowDown')?.id, 'r2', 'r to r2: the ring cards are not among its siblings');
-  assert.equal(view.displayedNeighbor(map.nodes.find(n => n.id === 'r2'), 'ArrowUp')?.id, 'r');
+  assert.equal(view.keyboardNav.displayedNeighbor(r, 'ArrowDown')?.id, 'r2', 'r to r2: the ring cards are not among its siblings');
+  assert.equal(view.keyboardNav.displayedNeighbor(map.nodes.find(n => n.id === 'r2'), 'ArrowUp')?.id, 'r');
   const plainMap = doc([node('r', null, 80, 80), node('r2', null, 90, 400), node('r3', null, 90, 700)], undefined);
   const plainView = keyView(plainMap);
-  assert.equal(plainView.displayedNeighbor(plainMap.nodes[0], 'ArrowDown')?.id, 'r2');
-  assert.equal(plainView.displayedNeighbor(plainMap.nodes[1], 'ArrowDown')?.id, 'r3');
-  assert.equal(plainView.displayedNeighbor(plainMap.nodes[2], 'ArrowUp')?.id, 'r2');
+  assert.equal(plainView.keyboardNav.displayedNeighbor(plainMap.nodes[0], 'ArrowDown')?.id, 'r2');
+  assert.equal(plainView.keyboardNav.displayedNeighbor(plainMap.nodes[1], 'ArrowDown')?.id, 'r3');
+  assert.equal(plainView.keyboardNav.displayedNeighbor(plainMap.nodes[2], 'ArrowUp')?.id, 'r2');
 });
 
 
@@ -511,20 +511,20 @@ test('image root keys: the parts (every child of the root, with or without an an
     const seen = [start];
     let here = start;
     for (let step = 1; step < ids.length; step++) {
-      const next = view.displayedNeighbor(at(here), FORWARD[sideOf(here)]);
+      const next = view.keyboardNav.displayedNeighbor(at(here), FORWARD[sideOf(here)]);
       assert.ok(next && ids.includes(next.id), `${start}: step ${step} stays on the ring (got ${next?.id})`);
       seen.push(next.id); here = next.id;
     }
     assert.equal(new Set(seen).size, ids.length, `${start}: every part exactly once, neither the bar nor a part's child`);
-    assert.equal(view.displayedNeighbor(at(here), FORWARD[sideOf(here)]).id, start, `${start}: the walk closes`);
+    assert.equal(view.keyboardNav.displayedNeighbor(at(here), FORWARD[sideOf(here)]).id, start, `${start}: the walk closes`);
   }
   for (const id of ids) {
-    assert.equal(view.displayedNeighbor(at(id), BACK[OUT[sideOf(id)]])?.id, 'root', `${id}: the way back along its outward arrow is the bar`);
+    assert.equal(view.keyboardNav.displayedNeighbor(at(id), BACK[OUT[sideOf(id)]])?.id, 'root', `${id}: the way back along its outward arrow is the bar`);
   }
-  assert.ok(ids.includes(view.displayedNeighbor(at('root'), 'ArrowRight')?.id), 'from the bar a child key reaches a part');
+  assert.ok(ids.includes(view.keyboardNav.displayedNeighbor(at('root'), 'ArrowRight')?.id), 'from the bar a child key reaches a part');
   const kid = at('m0-k'), outward = OUT[sideOf('m0')];
-  assert.equal(view.displayedNeighbor(at('m0'), outward)?.id, 'm0-k', 'a part still goes to its own child with the outward arrow');
-  assert.equal(view.displayedNeighbor(kid, BACK[outward])?.id, 'm0', 'and back');
+  assert.equal(view.keyboardNav.displayedNeighbor(at('m0'), outward)?.id, 'm0-k', 'a part still goes to its own child with the outward arrow');
+  assert.equal(view.keyboardNav.displayedNeighbor(kid, BACK[outward])?.id, 'm0', 'and back');
 });
 
 test('image root keys (finding 5): from the bar each arrow goes to the part on that side of the picture, nearest the middle of that side; the usual walk leaves the ring only when no part lies there', () => {
@@ -543,14 +543,14 @@ test('image root keys (finding 5): from the bar each arrow goes to the part on t
     const gap = n => (side === 'left' || side === 'right' ? Math.abs(centre(n).y - mid.y) : Math.abs(centre(n).x - mid.x));
     const want = there.sort((a, b) => gap(a) - gap(b))[0];
     assert.ok(want, `${key}: the ring has a part on that side of the picture`);
-    assert.equal(view.displayedNeighbor(map.nodes.find(n => n.id === 'root'), key)?.id, want.id, `${key}: the part nearest the middle of that side`);
+    assert.equal(view.keyboardNav.displayedNeighbor(map.nodes.find(n => n.id === 'root'), key)?.id, want.id, `${key}: the part nearest the middle of that side`);
   }
   // Every part is left of and below the bar's middle: Left finds one; Up has none that way, so the usual walk applies (the bar has no sibling above).
   const left = doc([node('r', null, 80, 80), node('root', 'r', 400, 80), node('r2', null, 90, 900), node('p1', 'root', 0, 400), node('p2', 'root', 0, 700)], [picture([['a1', 'p1', [0.1, 0.5]], ['a2', 'p2', [0.1, 0.6]]], { topicId: 'root' })]);
   const leftView = keyView(left);
   const root = left.nodes.find(n => n.id === 'root');
-  assert.ok(['p1', 'p2'].includes(leftView.displayedNeighbor(root, 'ArrowLeft')?.id), 'Left: a part');
-  assert.equal(leftView.displayedNeighbor(root, 'ArrowUp'), undefined, 'Up with no part above: the usual walk');
+  assert.ok(['p1', 'p2'].includes(leftView.keyboardNav.displayedNeighbor(root, 'ArrowLeft')?.id), 'Left: a part');
+  assert.equal(leftView.keyboardNav.displayedNeighbor(root, 'ArrowUp'), undefined, 'Up with no part above: the usual walk');
 });
 
 test('image root edge entry (finding b): it keeps its size at every zoom, so it covers no part at 100%, 63% and the lowest zoom', () => {
@@ -615,8 +615,8 @@ test('image root keys (smoke B1): on a 720x459 picture with 12 parts on all four
     const onSide = REAL.map(r => r[1]).filter(id => sideOf(id) === side);
     const mid = side === 'left' || side === 'right' ? image.y + image.h / 2 : image.x + image.w / 2;
     const want = onSide.sort((a, b) => Math.abs(along(a) - mid) - Math.abs(along(b) - mid))[0];
-    const got = view.displayedNeighbor(at('root'), key);
+    const got = view.keyboardNav.displayedNeighbor(at('root'), key);
     assert.equal(got?.id, want, `${key}: the part nearest the middle of the ${side} side`);
-    assert.equal(view.displayedNeighbor(at(got.id), BACK[key])?.id, 'root', `${key}: the opposite key from ${got.id} comes back to the bar`);
+    assert.equal(view.keyboardNav.displayedNeighbor(at(got.id), BACK[key])?.id, 'root', `${key}: the opposite key from ${got.id} comes back to the bar`);
   }
 });

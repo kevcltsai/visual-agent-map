@@ -82,7 +82,7 @@ test('a picked group dropped with a card middle on a descendant of a dragged bra
   h.view.selection.toggleMultiSelect();
   h.view.selection.setSelected('a');
   h.view.selection.replaceMulti(['a', 'root']);
-  h.view.selectedRoots = () => [h.view.map.nodes.find(n => n.id === 'a')];
+  h.view.topicRemoval.selectedRoots = () => [h.view.map.nodes.find(n => n.id === 'a')];
   h.down('a', 0, 0);
   // a lands at x=700: its middle (840) is over c (800..1080), a descendant of a that is not picked.
   h.fire('a', 'pointermove', 300, 0); h.flush();

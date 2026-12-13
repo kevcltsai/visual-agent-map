@@ -128,15 +128,15 @@ test('O7: a card deleted through the UI, then archived, is not adopted back onto
   const plugin = { abortChartJobs: () => {}, addChartsAfterWrite: () => {}, repo, settings: repo.settings, rebuildDerivedData: (_scope, scoped) => (scoped ?? repo).rebuildDerivedData(), mutate(work) { pending = pending.then(work); return pending; } };
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian: quiet }, { requestAnimationFrame: run => { run(); return 1; }, cancelAnimationFrame() {} });
   const view = new VisualAgentMapView({ app }, plugin);
-  view.edgeLayer.drawEdges = () => {}; Object.assign(view, { path: h.mapPath, map: await repo.readMap(h.mapPath), render() {}, focusNode() {}, updateHistoryButtons() {} });
-  await view.removeToUnassigned(card, false); await pending;
+  view.edgeLayer.drawEdges = () => {}; Object.assign(view, { path: h.mapPath, map: await repo.readMap(h.mapPath), render() {}, focusNode() {} }); view.historyTravel.updateHistoryButtons = () => {};
+  await view.topicRemoval.removeToUnassigned(card, false); await pending;
   const [parked] = await repo.collectionFiles(h.mapPath, 'Unassigned');
   assert.ok(parked, 'the note was parked in Unassigned/');
   assert.match(contents.get(parked.path), /topic-state: unassigned/);
   const onMap = async () => (await repo.readMap(h.mapPath)).nodes.some(n => n.id === card.id || n.path === parked.path);
   await repo.adoptOrphanNodeNotes(); await repo.rebuildDerivedData();
   assert.equal(await onMap(), false, 'an unassigned card stays off the map after a restart');
-  await view.parkFile(parked, 'Archive', 'archived'); await pending;
+  await view.topicRemoval.parkFile(parked, 'Archive', 'archived'); await pending;
   const [archived] = await repo.collectionFiles(h.mapPath, 'Archive');
   assert.ok(archived, 'the note was archived');
   assert.match(contents.get(archived.path), /topic-state: archived/);

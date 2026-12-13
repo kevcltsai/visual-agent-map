@@ -110,7 +110,7 @@ function makeWorld({ existingTitles = [], realRepo = null, setStateFails = false
     view.focusNode = (node, persist) => { log.push(`focus:${node.id}`); proto.focusNode.call(view, node, persist); };
     view.researchRun.startShallowResearch = async () => { log.push('research'); };
     // Not under test: widths, shapes, status bar, the stage transform and the write queue (writes records what would have been saved).
-    view.chatWindow.syncChatNarrow = view.syncHeaderNarrow = view.fitKindShapes = view.syncStatusBarClearance = () => {};
+    view.chatWindow.syncChatNarrow = view.headerLayout.syncHeaderNarrow = view.cardFit.fitKindShapes = view.syncStatusBarClearance = () => {};
     view.transform = () => { counts.transform++; };
     view.queueViewportWrite = () => { writes.push({ ...view.map.viewport, width: view.mapCanvas.viewportEl.clientWidth }); };
     // A stand-in for the pane's element and Obsidian's event helpers: onOpen itself is the real one.
@@ -155,7 +155,7 @@ function makeWorld({ existingTitles = [], realRepo = null, setStateFails = false
     const calls = { openInPlace: [] };
     view.synchronize = async () => {};
     view.openMapInMutation = async p => { calls.openInPlace.push(p); };
-    view.chatWindow.syncChatNarrow = view.fitKindShapes = view.syncStatusBarClearance = () => {};
+    view.chatWindow.syncChatNarrow = view.cardFit.fitKindShapes = view.syncStatusBarClearance = () => {};
     view.map = { id: `id-${path}`, title: 'Cur', nodes: [] }; view.path = path;
     if (leaf) leaves.push(l);
     return { view, leaf: l, calls };
@@ -184,7 +184,7 @@ each('N1 new map: opens in one new tab; the current view is not re-pointed and i
   const { view, calls } = w.makeView('Maps/A/Map.md');
   const chat = new AbortController();
   view.mapChatConversation.controller = chat;
-  view.openNewMindMapModal(); await settle();
+  view.mapFiles.openNewMindMapModal(); await settle();
   assert.deepEqual(w.getLeafCalls, ['tab']);
   assert.deepEqual(calls.openInPlace, [], 'the current view did not open the new map');
   assert.equal(chat.signal.aborted, false);
@@ -203,13 +203,13 @@ test('N1 new map from the blank screen (no map) stays in the same tab', async ()
   const w = makeWorld();
   const { view, calls } = w.makeView('Maps/A/Map.md');
   view.map = null;
-  view.openNewMindMapModal(); await settle();
+  view.mapFiles.openNewMindMapModal(); await settle();
   assert.deepEqual(w.getLeafCalls, []);
   assert.deepEqual(calls.openInPlace, ['Maps/Untitled mind map/Map.md']);
 });
 
 each('N2 deadlock regression: new map and duplicate settle with the real serial mutate queue', async ({ focusNewTab }) => {
-  for (const act of [view => view.openNewMindMapModal(), view => view.duplicateCurrentMap()]) {
+  for (const act of [view => view.mapFiles.openNewMindMapModal(), view => view.mapFiles.duplicateCurrentMap()]) {
     const w = makeWorld({ focusNewTab });
     const { view } = w.makeView('Maps/A/Map.md');
     // The tab's setViewState -> setState -> openMap goes through plugin.mutate, like Obsidian's.
@@ -229,7 +229,7 @@ each('N2 deadlock regression: new map and duplicate settle with the real serial 
 each('N2 duplicate: the copy opens in a new tab and the source view is untouched', async ({ focusNewTab }) => {
   const w = makeWorld({ focusNewTab });
   const { view, calls } = w.makeView('Maps/A/Map.md');
-  view.duplicateCurrentMap(); await settle();
+  view.mapFiles.duplicateCurrentMap(); await settle();
   assert.deepEqual(w.getLeafCalls, ['tab']); assert.deepEqual(calls.openInPlace, []);
   assert.equal(w.viewStates[0].state.file, 'Maps/Cur copy/Map.md');
 });
@@ -237,7 +237,7 @@ each('N2 duplicate: the copy opens in a new tab and the source view is untouched
 async function pickInSwitcher(view, mapPath) {
   let modal;
   view.uiParts.openMapModal = m => { modal = m; return m; };
-  view.openMapSwitcher(); await settle();
+  view.mapFiles.openMapSwitcher(); await settle();
   modal.onChooseItem({ mapPath, title: 't', folder: 'f', modified: 0 });
   await settle();
 }
@@ -380,7 +380,7 @@ each('L1 an error from opening the new tab is shown, not swallowed', async ({ fo
   const notices = [];
   const w = makeWorld({ notices, focusNewTab }); const { view } = w.makeView('Maps/A/Map.md');
   w.plugin.openMapInNewTab = async () => { throw new Error('tab boom'); };
-  view.openNewMindMapModal(); await settle();
+  view.mapFiles.openNewMindMapModal(); await settle();
   assert.ok(notices.some(text => String(text).includes('tab boom')), JSON.stringify(notices));
 });
 
@@ -405,7 +405,7 @@ async function realWorld({ blank = false, focusNewTab = true } = {}) {
 each('B2 outline import with a map open: the new map opens in a new tab; fit and the shallow research land on it', async ({ focusNewTab }) => {
   const { w, source } = await realWorld({ focusNewTab });
   const nodes = outlineApi.parseOutline('# Root\n## A\n### B').nodes;
-  await source.view.importOutline({ nodes, source: null, shallowResearch: true });
+  await source.view.outlineImport.importOutline({ nodes, source: null, shallowResearch: true });
   await settle();
   assert.deepEqual(w.getLeafCalls, ['tab']); assert.deepEqual(source.calls.openInPlace, []);
   const target = w.newViews[0];
@@ -417,7 +417,7 @@ each('B2 outline import with a map open: the new map opens in a new tab; fit and
 test('B2 outline import from the blank screen stays in the same tab', async () => {
   const { w, source } = await realWorld({ blank: true });
   const nodes = outlineApi.parseOutline('# Root\n## A\n### B').nodes;
-  await source.view.importOutline({ nodes, source: null, shallowResearch: true });
+  await source.view.outlineImport.importOutline({ nodes, source: null, shallowResearch: true });
   await settle();
   assert.deepEqual(w.getLeafCalls, []); assert.equal(source.calls.openInPlace.length, 1);
   assert.ok(source.view.events.includes('research'));
@@ -428,7 +428,7 @@ each('F4 outline import: a new tab whose map did not open starts no research', a
   const ran = [];
   w.plugin.openMapInNewTab = async () => ({ path: 'Maps/Other/Map.md', closed: false, fit() { ran.push('fit'); }, researchRun: { startShallowResearch: async () => { ran.push('research'); } } });
   const nodes = outlineApi.parseOutline('# Root\n## A\n### B').nodes;
-  await source.view.importOutline({ nodes, source: null, shallowResearch: true });
+  await source.view.outlineImport.importOutline({ nodes, source: null, shallowResearch: true });
   await settle();
   assert.deepEqual(ran, [], 'nothing runs on a view that is not showing the new map'); assert.ok(!source.view.events.includes('research'));
 });
@@ -437,7 +437,7 @@ each('F4 outline import: a new tab whose map did not open starts no research', a
 each('B3 import into a new tab: fit takes effect on the new map (the shown canvas is measured), also when the tab started hidden', async ({ focusNewTab }) => {
   const { w, source } = await realWorld({ focusNewTab });
   const nodes = outlineApi.parseOutline('# Root\n## A\n### B').nodes;
-  await source.view.importOutline({ nodes, source: null, shallowResearch: false });
+  await source.view.outlineImport.importOutline({ nodes, source: null, shallowResearch: false });
   await w.flush();
   const target = w.newViews[0];
   assert.ok(target.mapCanvas.viewportEl, 'the tab drew its canvas even though it was not shown while its map opened');
@@ -512,7 +512,7 @@ test('M3 a camera request for a map the tab has since left is dropped', async ()
 test('a hidden tab records no card heights', async () => {
   const w = makeWorld({ focusNewTab: false }); const { view } = await w.hiddenTab();
   view.mapCanvas.cardEls = new Map([['n', { offsetHeight: 0 }]]); view.mapLayout.heightsSeen = new Map();
-  view.settleCardHeights();
+  view.cardFit.settleCardHeights();
   assert.equal(view.mapLayout.heightsSeen.size, 0, 'no height 0 recorded');
 });
 
@@ -641,7 +641,7 @@ async function repairChoices(w, view) {
     w.plugin.repo.rebuildMissingMap = async root => { w.order.push('write'); return `${root}/Map.md`; };
     w.plugin.repo.relinkMissingMap = async (root, path) => { w.order.push('write'); return `${root}/Map.md`; };
     w.plugin.repo.mapFiles = async () => [{ path: 'Maps/Old/Map.md' }];
-    await view.repairMissingTopic(); shown.at(-1).choices[0].action();
+    await view.mapFiles.repairMissingTopic(); shown.at(-1).choices[0].action();
     return { shown, pick: async index => { shown.at(-1).choices[index].action(); await settle(); }, restore: () => { CapturingModal.prototype.open = open; } };
   } catch (error) { CapturingModal.prototype.open = open; throw error; }
 }

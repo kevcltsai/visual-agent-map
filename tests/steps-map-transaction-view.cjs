@@ -61,7 +61,7 @@ test('R1: parkFile whose setLifecycle fails leaves the note where it was, with i
   const h = await harness();
   const before = h.snapshot(), lifecycle = await h.lifecycleOf(h.loose), entries = h.view.history.past.length;
   h.fail.setLifecycle = n => n === 1; // the forward write fails; the restore must be able to write
-  const error = await h.rejected(h.view.parkFile(h.file(h.loose), 'Archive', 'archived'));
+  const error = await h.rejected(h.view.topicRemoval.parkFile(h.file(h.loose), 'Archive', 'archived'));
   assert.match(error.message, /injected setLifecycle/);
   assert.equal(h.exists(h.loose), true, 'back at the original path');
   assert.deepEqual(h.snapshot(), before, 'Vault equals the state before');
@@ -87,7 +87,7 @@ test('R2: transferAndAdd whose save of the other map fails restores the note, it
 test('R3: relinkMissingNode for a node that is no longer on the map changes nothing', async () => {
   const h = await harness();
   const before = h.snapshot(), lifecycle = await h.lifecycleOf(h.loose);
-  const error = await h.rejected(h.view.relinkMissingNode({ id: 'gone', path: `${TOPICS}/map-u/Notes/Gone.md` }, h.file(h.loose)));
+  const error = await h.rejected(h.view.topicRemoval.relinkMissingNode({ id: 'gone', path: `${TOPICS}/map-u/Notes/Gone.md` }, h.file(h.loose)));
   assert.match(error.message, /relink was not found/);
   assert.equal(h.exists(h.loose), true, 'the note was not moved into Notes');
   assert.deepEqual(h.snapshot(), before);
@@ -104,7 +104,7 @@ test('R4: undo after the other map was edited outside refuses and leaves both ma
   outside.title = 'Edited elsewhere';
   await h.repo.saveMap(MAP_V, outside);
   const before = h.snapshot();
-  const error = await h.rejected(h.view.travel(false));
+  const error = await h.rejected(h.view.historyTravel.travel(false));
   assert.equal(error.kind, 'stale');
   assert.equal(h.view.history.canUndo, true, 'the history pointer is back');
   assert.deepEqual(h.snapshot(), before, 'no file or map was written');
@@ -114,12 +114,12 @@ test('R4: undo after the other map was edited outside refuses and leaves both ma
 
 test('R5: undo of parkFile after the note was moved away refuses with a stale error and keeps the pointer', async () => {
   const h = await harness();
-  await h.view.parkFile(h.file(h.loose), 'Archive', 'archived');
+  await h.view.topicRemoval.parkFile(h.file(h.loose), 'Archive', 'archived');
   const parked = [...h.contents.keys()].find(p => p.startsWith(`${TOPICS}/map-u/Archive/`));
   assert.ok(parked, 'parked in Archive');
   await h.app.vault.rename(h.file(parked), `${TOPICS}/map-u/Moved by hand.md`);
   const before = h.snapshot();
-  const error = await h.rejected(h.view.travel(false));
+  const error = await h.rejected(h.view.historyTravel.travel(false));
   assert.equal(error.kind, 'stale');
   assert.equal(h.view.history.canUndo, true);
   assert.deepEqual(h.snapshot(), before);
@@ -136,11 +136,11 @@ test('claimToCurrent adds the node at the old spot, selects it, and undo then re
   assert.equal(h.view.selection.state.selected, node.id);
   assert.deepEqual(focused, [node.id]);
   assert.deepEqual(await h.lifecycleOf(node.path), ['map-u', 'map-u', 'active']);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(h.view.map.nodes.length, 1);
   assert.equal(h.exists(h.loose), true);
   assert.deepEqual(await h.lifecycleOf(h.loose), lifecycle);
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.equal(h.view.map.nodes.some(n => n.path === node.path), true);
 });
 
@@ -179,7 +179,7 @@ test('removeToUnassigned R1: a second setLifecycle that fails puts every note, l
   const lifecycles = await Promise.all(paths.map(h.lifecycleOf));
   const root = h.node(h.ids.root);
   h.fail.setLifecycle = n => n === 2;
-  const error = await h.rejected(h.view.removeToUnassigned(root, true));
+  const error = await h.rejected(h.view.topicRemoval.removeToUnassigned(root, true));
   assert.match(error.message, /injected setLifecycle/);
   assert.deepEqual(h.snapshot(), before, 'Vault equals the state before');
   for (const [i, p] of paths.entries()) assert.deepEqual(await h.lifecycleOf(p), lifecycles[i]);
@@ -192,7 +192,7 @@ test('removeToUnassigned R2: a rebuild that fails after Map.md is saved restores
   const lifecycles = await Promise.all(paths.map(h.lifecycleOf));
   let failed = false;
   h.view.plugin.rebuildDerivedData = async () => { if (!failed) { failed = true; throw new Error('injected rebuild'); } return h.repo.rebuildDerivedData(); };
-  const error = await h.rejected(h.view.removeToUnassigned(h.node(h.ids.root), true));
+  const error = await h.rejected(h.view.topicRemoval.removeToUnassigned(h.node(h.ids.root), true));
   assert.match(error.message, /injected rebuild/);
   assert.deepEqual(h.snapshot(), before);
   for (const [i, p] of paths.entries()) assert.deepEqual(await h.lifecycleOf(p), lifecycles[i]);
@@ -203,12 +203,12 @@ test('removeToUnassigned R2: a rebuild that fails after Map.md is saved restores
 test('removeToUnassigned R3: undo after a parked note was moved away outside refuses with stale and changes nothing', async () => {
   const h = await branchHarness();
   const grandPath = h.node(h.ids.grand).path;
-  await h.view.removeToUnassigned(h.node(h.ids.root), true);
+  await h.view.topicRemoval.removeToUnassigned(h.node(h.ids.root), true);
   const parked = [...h.contents.keys()].filter(p => p.startsWith(`${TOPICS}/map-u/Unassigned/`));
   assert.equal(parked.length, 3);
   await h.app.vault.rename(h.file(parked[1]), `${TOPICS}/map-u/Moved by hand.md`);
   const before = h.snapshot();
-  const error = await h.rejected(h.view.travel(false));
+  const error = await h.rejected(h.view.historyTravel.travel(false));
   assert.equal(error.kind, 'stale');
   assert.equal(h.view.history.canUndo, true, 'pointer restored');
   assert.deepEqual(h.snapshot(), before);
@@ -217,13 +217,13 @@ test('removeToUnassigned R3: undo after a parked note was moved away outside ref
 
 test('removeToUnassigned R4: undo after an unrecorded structural write to Map.md refuses and keeps that write', async () => {
   const h = await branchHarness();
-  await h.view.removeToUnassigned(h.node(h.ids.child), false);
+  await h.view.topicRemoval.removeToUnassigned(h.node(h.ids.child), false);
   const outside = await h.repo.readMap(MAP);
   outside.title = 'Written by AIM';
   await h.repo.saveMap(MAP, outside);
   h.view.map = await h.repo.readMap(MAP);
   const before = h.snapshot();
-  const error = await h.rejected(h.view.travel(false));
+  const error = await h.rejected(h.view.historyTravel.travel(false));
   assert.equal(error.kind, 'stale');
   assert.deepEqual(h.snapshot(), before);
   assert.equal((await h.repo.readMap(MAP)).title, 'Written by AIM');
@@ -238,7 +238,7 @@ test('removeToUnassigned Q1 (book re-verify 2): it runs in the plugin write queu
   // The run's state write: read-modify-write of Map.md in the queue (the stale copy would put the removed card back if the removal ran meanwhile).
   const runWrite = h.view.plugin.mutate(async () => { const map = await h.repo.readMap(MAP); await gate; map.title = 'run state'; await h.repo.saveMap(MAP, map); });
   const childPath = h.node(h.ids.child).path;
-  const removal = h.view.removeToUnassigned(h.node(h.ids.child), false);
+  const removal = h.view.topicRemoval.removeToUnassigned(h.node(h.ids.child), false);
   for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve));
   assert.equal(h.exists(childPath), true, 'the removal waits for the queued write');
   release();
@@ -253,29 +253,29 @@ test('removeToUnassigned V1: adopter takes the children and expands; undo restor
   const h = await branchHarness();
   const before = h.snapshot(), original = JSON.stringify(h.view.map);
   const { child, grand, sibling } = h.ids;
-  await h.view.removeToUnassigned(h.node(h.ids.root), false, sibling);
+  await h.view.topicRemoval.removeToUnassigned(h.node(h.ids.root), false, sibling);
   const after = h.snapshot(), afterMap = JSON.stringify(h.view.map);
   assert.equal(h.node(child).parentId, sibling);
   assert.equal(h.node(grand).parentId, child);
   assert.equal(h.node(sibling).collapsed, false);
   assert.equal(h.node(h.ids.root), undefined);
   assert.equal(h.view.selection.state.selected, null);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(h.snapshot(), before);
   assert.equal(JSON.stringify(h.view.map), original);
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.deepEqual(h.snapshot(), after);
   assert.equal(JSON.stringify(h.view.map), afterMap);
 });
 
 test('removeToUnassigned V2: undo keeps the viewport the user has panned to', async () => {
   const h = await branchHarness();
-  await h.view.removeToUnassigned(h.node(h.ids.sibling), false);
+  await h.view.topicRemoval.removeToUnassigned(h.node(h.ids.sibling), false);
   h.view.map.viewport = { x: 123, y: -45, zoom: 1.5 };
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(JSON.stringify(h.view.map.viewport), JSON.stringify({ x: 123, y: -45, zoom: 1.5 }));
   assert.equal(h.view.map.nodes.length, 4);
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.equal(JSON.stringify(h.view.map.viewport), JSON.stringify({ x: 123, y: -45, zoom: 1.5 }));
 });
 
@@ -283,7 +283,7 @@ test('removeToUnassigned V2: undo keeps the viewport the user has panned to', as
 const UNASSIGNED = `${TOPICS}/map-u/Unassigned/`;
 const REFRESH_NOTICE = 'The change was saved, but the view could not refresh. Reopen the map to see it.';
 const parkedPaths = h => [...h.contents.keys()].filter(p => p.startsWith(UNASSIGNED));
-const removeBranch = async (h, id) => { h.view.selection.replaceMulti([]); h.view.selection.replaceMulti([...h.view.selection.state.multiSelected, id]); await h.view.removeSelected(); };
+const removeBranch = async (h, id) => { h.view.selection.replaceMulti([]); h.view.selection.replaceMulti([...h.view.selection.state.multiSelected, id]); await h.view.topicRemoval.removeSelected(); };
 const copyBranch = async (h, id, targetId) => { h.view.selection.replaceMulti([]); h.view.selection.replaceMulti([...h.view.selection.state.multiSelected, id]); await h.view.copySelected(h.node(targetId)); };
 
 test('X1: removeSelected then a parked note moved away: undo is stale, nothing is written, the pointer is back', async () => {
@@ -293,7 +293,7 @@ test('X1: removeSelected then a parked note moved away: undo is stale, nothing i
   assert.equal(parked.length, 2);
   await h.app.vault.rename(h.file(parked[1]), `${TOPICS}/map-u/Moved by hand.md`);
   const before = h.snapshot();
-  const error = await h.rejected(h.view.travel(false));
+  const error = await h.rejected(h.view.historyTravel.travel(false));
   assert.equal(error.kind, 'stale');
   assert.equal(h.view.history.canUndo, true);
   assert.deepEqual(h.snapshot(), before);
@@ -307,7 +307,7 @@ test('X2: removeSelected then an unrecorded structural write to Map.md: undo is 
   await h.repo.saveMap(MAP, outside);
   h.view.map = await h.repo.readMap(MAP);
   const before = h.snapshot();
-  const error = await h.rejected(h.view.travel(false));
+  const error = await h.rejected(h.view.historyTravel.travel(false));
   assert.equal(error.kind, 'stale');
   assert.deepEqual(h.snapshot(), before);
   assert.equal((await h.repo.readMap(MAP)).title, 'Written elsewhere');
@@ -318,10 +318,10 @@ test('X3: removeSelected, pan, undo, redo: the viewport stays where the user pan
   await removeBranch(h, h.ids.sibling);
   const panned = { x: 123, y: -45, zoom: 1.5 };
   h.view.map.viewport = { ...panned };
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(JSON.parse(JSON.stringify(h.view.map.viewport)), panned);
   assert.equal(h.view.map.nodes.length, 4);
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.deepEqual(JSON.parse(JSON.stringify(h.view.map.viewport)), panned);
   assert.equal(h.view.map.nodes.length, 3);
 });
@@ -363,12 +363,12 @@ test('X7: copySelected, undo, a parked copy moved away, redo: stale and nothing 
   const h = await branchHarness();
   await copyBranch(h, h.ids.child, h.ids.sibling);
   assert.equal(h.view.map.nodes.length, 6);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   const parked = parkedPaths(h);
   assert.equal(parked.length, 2);
   await h.app.vault.rename(h.file(parked[0]), `${TOPICS}/map-u/Moved by hand.md`);
   const before = h.snapshot();
-  const error = await h.rejected(h.view.travel(true));
+  const error = await h.rejected(h.view.historyTravel.travel(true));
   assert.equal(error.kind, 'stale');
   assert.deepEqual(h.snapshot(), before);
 });
@@ -376,13 +376,13 @@ test('X7: copySelected, undo, a parked copy moved away, redo: stale and nothing 
 test('X8: copySelected, undo, redo, the fixed parking path taken by another file: undo is stale', async () => {
   const h = await branchHarness();
   await copyBranch(h, h.ids.child, h.ids.sibling);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   const parked = parkedPaths(h);
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.equal(parkedPaths(h).length, 0);
   await h.app.vault.create(parked[0], 'taken');
   const before = h.snapshot();
-  const error = await h.rejected(h.view.travel(false));
+  const error = await h.rejected(h.view.historyTravel.travel(false));
   assert.equal(error.kind, 'stale');
   assert.deepEqual(h.snapshot(), before);
 });
@@ -416,7 +416,7 @@ test('X11: undo of a copy whose Map.md write and restore both fail reports rollb
   let armed = false;
   both.fail.saveMap = (n, [path]) => path === MAP && (armed = true);
   both.fail.moveExact = () => armed;
-  const error = await both.rejected(both.view.travel(false));
+  const error = await both.rejected(both.view.historyTravel.travel(false));
   assert.ok(Array.isArray(error.errors), 'an AggregateError');
   assert.equal(error.message, 'Undoing the copy failed and could not be fully restored');
   assert.equal(error.kind, 'rollback-failed');
@@ -427,7 +427,7 @@ test('X11: undo of a copy whose Map.md write and restore both fail reports rollb
   assert.equal(copyNodes.length, 2);
   const after = h.contents.get(MAP);
   h.fail.saveMap = (n, [path]) => path === MAP;
-  const failure = await h.rejected(h.view.travel(false));
+  const failure = await h.rejected(h.view.historyTravel.travel(false));
   assert.match(failure.message, /injected saveMap/);
   for (const node of copyNodes) {
     assert.equal(h.exists(node.path), true, 'the copy is back at its path');

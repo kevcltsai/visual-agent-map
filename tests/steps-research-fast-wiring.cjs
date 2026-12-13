@@ -682,7 +682,7 @@ test('P8-1: a card that wrote the value of a figure it needs from another card g
   assert.deepEqual(plain(lines.map(l => [l.kind, l.from, l.to])), [['supports', kid1.id, kid2.id]]);
   assert.match(lines[0].description, /Fig1/);
   assert.ok(steps >= 1);
-  await h.view.travel(false); await settled();
+  await h.view.historyTravel.travel(false); await settled();
   assert.deepEqual(plain(h.view.map.topicRelations ?? []), [], 'one undo takes the line back');
 });
 test('P8-2: no line when the note does not hold the value, when the pair is already linked, or when the owner failed', async () => {
@@ -725,9 +725,9 @@ test('R2 M6: undo of a standard research on an overview card brings the overview
   });
   const overview = async () => (await h.repo.readNote(h.kids[0].path, h.view.map)).researchOverview === true;
   assert.equal(await overview(), false, 'the standard research removed the mark');
-  while (h.view.history.canUndo) { await h.view.travel(false); await settled(); }
+  while (h.view.history.canUndo) { await h.view.historyTravel.travel(false); await settled(); }
   assert.equal(await overview(), true, 'the undo brought the mark back');
-  while (h.view.history.canRedo) { await h.view.travel(true); await settled(); }
+  while (h.view.history.canRedo) { await h.view.historyTravel.travel(true); await settled(); }
   assert.equal(await overview(), false, 'the redo removed it again');
 });
 test('R2 M7: undo of an integration brings back the card\'s old aligned-to with its text, so the card that is behind shows 受影響 again; redo marks it again', async () => {

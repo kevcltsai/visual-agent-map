@@ -213,7 +213,7 @@ test('A4: Mod+Enter adds a subtopic of the focused card; Shift+Enter adds a sibl
   assert.equal(tab.defaultPrevented, false, 'Tab keeps moving focus into the card tools'); assert.deepEqual(h.added, []);
   const enter = send(h, 'leaf', 'Enter');
   assert.equal(details, 0, 'plain Enter no longer opens details (the toolbar Note does)'); assert.deepEqual(h.added, []);
-  assert.equal(enter.defaultPrevented, true); assert.equal(h.view.inlineName?.id, h.ids.leaf, 'plain Enter opens the title field');
+  assert.equal(enter.defaultPrevented, true); assert.equal(h.view.cardTextEdit.inlineName?.id, h.ids.leaf, 'plain Enter opens the title field');
 });
 
 test('A4: double-clicking a card title opens the inline title field even though the pointer is captured by the card', async () => {
@@ -226,10 +226,10 @@ test('A4: double-clicking a card title opens the inline title field even though 
   assert.equal(dbl(60, 70).defaultPrevented, false, 'just below the title: nothing');
   const tool = element('button'); tool.closest = sel => (sel === 'button' ? tool : null);
   dbl(60, 40, tool);
-  assert.equal(h.view.inlineName, null, 'a tool button never edits');
+  assert.equal(h.view.cardTextEdit.inlineName, null, 'a tool button never edits');
   assert.equal(dbl(60, 40).defaultPrevented, true, 'inside the title rect, target is the card');
   assert.deepEqual(modalNames(h), [], 'no rename dialog');
-  assert.equal(h.view.inlineName?.id, h.ids.leaf); assert.equal(h.view.inlineName.draft, 'Leaf');
+  assert.equal(h.view.cardTextEdit.inlineName?.id, h.ids.leaf); assert.equal(h.view.cardTextEdit.inlineName.draft, 'Leaf');
 });
 
 test('A4: F2 on the view scope edits the focused card title in place and passes through when no card has focus', async () => {
@@ -239,14 +239,14 @@ test('A4: F2 on the view scope edits the focused card title in place and passes 
   const doc = { activeElement: null }; h.view.contentEl.ownerDocument = doc;
   const fire = () => f2[0].func({ key: 'F2', isComposing: false, defaultPrevented: false }, {});
   assert.equal(fire(), true, 'no focused card: left to Obsidian'); doc.activeElement = element('div');
-  assert.equal(fire(), true, 'focus elsewhere: left to Obsidian'); assert.equal(h.view.inlineName, null);
+  assert.equal(fire(), true, 'focus elsewhere: left to Obsidian'); assert.equal(h.view.cardTextEdit.inlineName, null);
   doc.activeElement = h.card('leaf');
-  assert.equal(fire(), false, 'a focused card: handled'); assert.equal(h.view.inlineName?.id, h.ids.leaf); assert.deepEqual(modalNames(h), []); h.view.inlineName = null;
-  setSelection(h.view, true); assert.equal(fire(), true, 'selection mode: passes through'); assert.equal(h.view.inlineName, null);
+  assert.equal(fire(), false, 'a focused card: handled'); assert.equal(h.view.cardTextEdit.inlineName?.id, h.ids.leaf); assert.deepEqual(modalNames(h), []); h.view.cardTextEdit.inlineName = null;
+  setSelection(h.view, true); assert.equal(fire(), true, 'selection mode: passes through'); assert.equal(h.view.cardTextEdit.inlineName, null);
   setSelection(h.view, false); h.view.closed = true; assert.equal(fire(), true, 'closed view: passes through');
   h.view.closed = false;
   const card = h.card('leaf'); card.handlers.get('keydown')({ key: 'F2', target: card, defaultPrevented: true, preventDefault() {} });
-  assert.equal(h.view.inlineName, null, 'the card handler does not start a second edit when the scope already handled F2');
+  assert.equal(h.view.cardTextEdit.inlineName, null, 'the card handler does not start a second edit when the scope already handled F2');
 });
 
 test('A4: selection mode ignores the new keys and the title double-click', async () => {
@@ -270,7 +270,7 @@ test('A4: Mod+Z / Mod+Shift+Z live on the view scope, run travel once from any f
   assert.ok(scope && scope.keys.length, 'the view has its own scope');
   assert.equal(scope.parent, h.app.scope, 'chained to the app scope');
   const travels = [];
-  h.view.travel = async redo => { travels.push(redo); };
+  h.view.historyTravel.travel = async redo => { travels.push(redo); };
   const fire = (modifiers, key, init = {}) => {
     const handlers = scope.keys.filter(k => k.key === key && k.modifiers.length === modifiers.length && modifiers.every(m => k.modifiers.includes(m)));
     const event = { key, target: element('div'), isComposing: false, ...init };
@@ -305,7 +305,7 @@ test('A4: the old contentEl Mod+Z branch is gone (no double undo with the scope)
   assert.equal(/key\.toLowerCase\(\) === "z"/.test(source), false);
   assert.equal(source.slice(source.indexOf('async onOpen()'), source.indexOf('private installUndoScope')).includes('installUndoScope'), false, 'onOpen does not replace the scope');
   assert.match(source.slice(source.indexOf('constructor(\n    leaf: WorkspaceLeaf'), source.indexOf('async onOpen()')), /this\.installUndoScope\(\)/, 'the constructor installs the scope once');
-  assert.equal((source.match(/this\.travel\(redo\)/g) ?? []).length, 1, 'one undo/redo entry point from the keyboard');
+  assert.equal((source.match(/this\.historyTravel\.travel\(redo\)/g) ?? []).length, 1, 'one undo/redo entry point from the keyboard');
 });
 
 test('0.25 retest: Mod+Enter and Shift+Enter live on the view scope (Obsidian eats Mod+Enter before the card), act only on a focused card, and the card handler does not add twice', async () => {
@@ -368,10 +368,10 @@ test('21: Mod+Enter makes a card named "New topic" at once (no dialog); its titl
   assert.equal(h.view.history.past.length, past + 1, 'one history entry');
   const field = nameField(h, fresh.id);
   assert.ok(field, 'the card shows a title field'); assert.equal(field.value, 'New topic');
-  assert.equal(make.last, field, 'DOM focus is on the title field'); assert.equal(h.view.inlineName.fresh, true, 'the name stays selected until the user types');
-  await h.view.travel(false); await tick();
+  assert.equal(make.last, field, 'DOM focus is on the title field'); assert.equal(h.view.cardTextEdit.inlineName.fresh, true, 'the name stays selected until the user types');
+  await h.view.historyTravel.travel(false); await tick();
   assert.equal(h.map().nodes.some(n => n.id === fresh.id), false, 'one undo removes the whole card');
-  await h.view.travel(true); await tick();
+  await h.view.historyTravel.travel(true); await tick();
   assert.equal(h.map().nodes.some(n => n.id === fresh.id), true, 'redo brings the card back');
   assert.equal(noteCount(h), notesBefore + 1);
 });
@@ -384,7 +384,7 @@ test('21: typing in the field and Enter renames the card (one more undo step); t
   press(field, 'Enter');
   await until(() => h.view.notes.get(fresh.id).title === '手機設計'); await tick(); await tick();
   assert.equal(h.view.history.past.length, past + 1);
-  assert.equal(h.view.inlineName, null, 'the edit ended');
+  assert.equal(h.view.cardTextEdit.inlineName, null, 'the edit ended');
   assert.equal(nameField(h, fresh.id), undefined);
 });
 
@@ -405,7 +405,7 @@ test('21 (V3.3 P1.3): a blank name on a new card, by Enter or by blur, takes the
     assert.equal((await h.saved()).nodes.some(n => n.id === fresh.id), false, `${how}: no node in Map.md`);
     assert.equal(noteCount(h), notes - 1, `${how}: the note is gone`);
     assert.equal(h.view.history.canRedo, false, `${how}: no redo`);
-    assert.equal(h.view.inlineName, null);
+    assert.equal(h.view.cardTextEdit.inlineName, null);
     assert.equal(h.view.mapCanvas.focusNodeId, h.ids.leaf, `${how}: focus is handed back to the parent card, as Esc does`);
   }
 });
@@ -424,7 +424,7 @@ test('21: Esc in the name field of a new topic takes the add back: no card, no M
   assert.equal(noteCount(h), notes - 1, 'the note is gone');
   assert.equal(trashed.length, 1, 'only the new note is trashed');
   assert.match(trashed[0], /\/Unassigned\//, 'it is the note undo had parked in Unassigned');
-  assert.equal(h.view.inlineName, null);
+  assert.equal(h.view.cardTextEdit.inlineName, null);
   // The keyboard goes back to the parent card (stand-in DOM: the render's focus target is the parent id).
   assert.equal(h.view.mapCanvas.focusNodeId, h.ids.leaf, 'focus is handed back to the parent card');
   assert.equal(h.view.canvasHold.keepCanvasOnFieldRestore, true, 'the repaint does not pan');
@@ -456,7 +456,7 @@ test('21 (B29): keys typed before the new root\'s name field appears go into it;
   await adding;
   const fresh = freshCard(h);
   await until(() => h.view.notes.get(fresh.id)?.title === '手機 A'); await tick(); await tick();
-  assert.equal(h.view.inlineName, null, 'the early Enter ended the edit');
+  assert.equal(h.view.cardTextEdit.inlineName, null, 'the early Enter ended the edit');
   assert.equal(win.listeners.length, 0, 'the key catcher is gone');
 });
 
@@ -471,7 +471,7 @@ test('21 (B29): Esc typed before the new root\'s name field appears cancels the 
   await adding;
   await until(() => h.map().nodes.length === 4); await tick(); await tick();
   assert.equal(noteCount(h), notes, 'no note is left');
-  assert.equal(h.view.inlineName, null);
+  assert.equal(h.view.cardTextEdit.inlineName, null);
   assert.equal(h.view.history.canRedo, false, 'no redo');
   assert.equal(win.listeners.length, 0, 'the key catcher is gone');
 });
@@ -481,14 +481,14 @@ test('21: Enter while an input method is composing does not end the edit', async
   await h.view.addNode(null);
   const fresh = freshCard(h), field = nameField(h, fresh.id); field.value = 'ㄕㄡˇ';
   press(field, 'Enter', { isComposing: true }); await tick(); await tick();
-  assert.ok(h.view.inlineName, 'still editing'); assert.equal(h.view.notes.get(fresh.id).title, 'New topic'); assert.equal(h.view.history.past.length > 0, true);
+  assert.ok(h.view.cardTextEdit.inlineName, 'still editing'); assert.equal(h.view.notes.get(fresh.id).title, 'New topic'); assert.equal(h.view.history.past.length > 0, true);
   assert.equal(nameField(h, fresh.id), field, 'the same field stays');
 });
 
 test('21: new cards of one map are "New topic", "New topic 1", "New topic 2" in order', async () => {
   const h = await harness(); realAdd(h);
   const leaf = h.map().nodes.find(n => n.id === h.ids.leaf);
-  for (let n = 0; n < 3; n++) { h.view.inlineName = null; await h.view.addNode(leaf); }
+  for (let n = 0; n < 3; n++) { h.view.cardTextEdit.inlineName = null; await h.view.addNode(leaf); }
   const titles = h.map().nodes.filter(n => !Object.values(h.ids).includes(n.id)).map(n => h.view.notes.get(n.id).title);
   assert.equal(JSON.stringify(titles), JSON.stringify(['New topic', 'New topic 1', 'New topic 2']));
 });
@@ -500,7 +500,7 @@ test('21: the card "+" and the toolbar "+ Topic" open a type list (six types and
   h.view.canvasItemEdits.canEditText = () => true;
   const textUnder = []; h.view.textNodes.addTextNodeUnder = parent => textUnder.push(parent?.id ?? null);
   const leaf = h.map().nodes.find(n => n.id === h.ids.leaf);
-  h.view.openAddMenu({}, leaf);
+  h.view.cardMenu.openAddMenu({}, leaf);
   const menu = menus[0];
   assert.equal(menu.shown, true); assert.equal(menu.selected, 0, 'Enter takes the first row');
   assert.equal(menu.items.length, 8, 'six types, the AI card, then the text block');
@@ -510,7 +510,7 @@ test('21: the card "+" and the toolbar "+ Topic" open a type list (six types and
   assert.equal(h.map().nodes.length, 4, 'nothing is made before a pick');
   menu.items[0].run(); await until(() => h.map().nodes.length === 5); await tick();
   const fresh = freshCard(h);
-  assert.equal(fresh.parentId, h.ids.leaf); assert.equal(h.view.notes.get(fresh.id).title, 'New topic'); assert.ok(h.view.inlineName, 'the title is open for typing');
+  assert.equal(fresh.parentId, h.ids.leaf); assert.equal(h.view.notes.get(fresh.id).title, 'New topic'); assert.ok(h.view.cardTextEdit.inlineName, 'the title is open for typing');
   menu.items.at(-1).run(); await tick();
   assert.equal(JSON.stringify(textUnder), JSON.stringify([h.ids.leaf]), 'the text block goes under the card');
 });
@@ -521,12 +521,12 @@ test('21: the undo key in a pristine new-card field removes the card in one step
   const fresh = freshCard(h), field = nameField(h, fresh.id);
   const undo = h.view.scope.keys.find(k => k.key === 'z' && k.modifiers.length === 1);
   field.closest = selector => (selector.includes('vam-card-title-input') || selector.includes('input') ? field : null);
-  h.view.inlineName.draft = 'typed';
+  h.view.cardTextEdit.inlineName.draft = 'typed';
   assert.equal(undo.func({ key: 'z', isComposing: false, target: field }, {}), true, 'typed text: native undo');
-  h.view.inlineName.draft = 'New topic';
+  h.view.cardTextEdit.inlineName.draft = 'New topic';
   assert.equal(undo.func({ key: 'z', isComposing: false, target: field }, {}), false, 'pristine: handled');
   await until(() => !h.map().nodes.some(n => n.id === fresh.id)); await tick();
-  assert.equal(h.map().nodes.length, 4); assert.equal(h.view.inlineName, null);
+  assert.equal(h.map().nodes.length, 4); assert.equal(h.view.cardTextEdit.inlineName, null);
 });
 
 test('21: Shift+Enter on a root adds a new root named "New topic" and its field has the focus', async () => {
@@ -556,19 +556,19 @@ test('F21: Mod+Enter, Shift+Enter, the type list and the card "+" all leave the 
       const menus = [];
       h.view.uiParts.newMenu = () => { const m = { items: [], addSeparator() { return m; }, addItem(cb) { const it = { setTitle() { return this; }, setIcon() { return this; }, onClick(f) { this.run = f; return this; } }; cb(it); m.items.push(it); return m; }, showAtMouseEvent() {}, select() {} }; menus.push(m); return m; };
       h.view.canvasItemEdits.canEditText = () => true;
-      h.view.openAddMenu({}, h.map().nodes.find(n => n.id === h.ids.leaf));
+      h.view.cardMenu.openAddMenu({}, h.map().nodes.find(n => n.id === h.ids.leaf));
       menus[0].items[0].run();
     } else if (entry === 'mod') { h.view.contentEl.ownerDocument = { activeElement: h.card('leaf') }; modCtrlEnter(h); }
     else { h.view.contentEl.ownerDocument = { activeElement: h.card('root') }; h.view.scope.keys.find(k => k.key === 'Enter' && k.modifiers.length === 1 && k.modifiers[0] === 'Shift').func({ key: 'Enter', isComposing: false, defaultPrevented: false }, {}); }
     await until(() => h.map().nodes.length === 5); await tick(); await tick();
     assertAllSelected(h, entry);
     // Every later focus of the field (addNode focuses it again after the paint, so does each repaint) must keep the untouched default name selected.
-    h.view.focusInlineName(); await tick(); await tick();
+    h.view.cardTextEdit.focusInlineName(); await tick(); await tick();
     assertAllSelected(h, entry + ' after a second focus');
     // Once the user types, a re-focus keeps the caret at the end instead of selecting again.
     const field = nameField(h, freshCard(h).id);
     field.value = 'New topic!'; field.handlers.get('input')({});
-    h.view.focusInlineName(); await tick();
+    h.view.cardTextEdit.focusInlineName(); await tick();
     const typed = nameField(h, freshCard(h).id);
     assert.deepEqual([typed.selectionStart, typed.selectionEnd], [10, 10], entry + ': after typing the caret stays at the end');
   }
@@ -600,7 +600,7 @@ test('A8 gap K2: F2 on the card during IME composition does not open the title f
   const card = h.card('leaf');
   card.handlers.get('keydown')({ key: 'F2', target: card, isComposing: true, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, defaultPrevented: false, preventDefault() {} });
   await tick();
-  assert.equal(h.view.inlineName, null, 'no title edit started during composition');
+  assert.equal(h.view.cardTextEdit.inlineName, null, 'no title edit started during composition');
 });
 
 // Delete on a branch was only tested up to the dialog; the chosen removal must be one undoable step.
@@ -615,24 +615,24 @@ test('A8 coverage K3: Delete on a branch, "remove only this node": one history e
   await until(() => !h.map().nodes.some(n => n.id === h.ids.branch)); await tick(); await tick();
   assert.equal(h.view.history.past.length, before + 1, 'one history entry');
   assert.equal(h.map().nodes.find(n => n.id === h.ids.kid).parentId ?? null, null, 'the child became a root');
-  await h.view.travel(false); await tick();
+  await h.view.historyTravel.travel(false); await tick();
   assert.equal(h.map().nodes.find(n => n.id === h.ids.kid).parentId, h.ids.branch, 'Undo restores the child under the branch');
 });
 
 // V3.3 B10: the map keys run the card action list, as the card menus and the palette do.
 const recordHost = h => {
   const calls = [], ids = [];
-  const context = h.view.cardActionContext.bind(h.view), keyAction = h.view.cardKeyAction.bind(h.view);
+  const context = h.view.cardActionContext.bind(h.view), keyAction = h.view.keyboardNav.cardKeyAction.bind(h.view.keyboardNav);
   const host = new Proxy({}, { get: (_, name) => (...args) => { calls.push([name, args[0]?.id ?? null]); } });
   h.view.cardActionContext = target => ({ ...context(target), host });
-  h.view.cardKeyAction = (id, ...rest) => { const run = keyAction(id, ...rest); return run ? () => { ids.push(id); run(); } : run; };
+  h.view.keyboardNav.cardKeyAction = (id, ...rest) => { const run = keyAction(id, ...rest); return run ? () => { ids.push(id); run(); } : run; };
   return { calls, ids, reset() { calls.length = 0; ids.length = 0; } };
 };
 const scopeKey = (h, modifiers, key) => h.view.scope.keys.find(k => k.key === key && k.modifiers.length === modifiers.length && modifiers.every(m => k.modifiers.includes(m)));
 const contextItems = (h, key) => {
   const items = [];
   const menu = { addItem(cb) { const it = {}; cb({ setTitle(t) { it.title = t; return this; }, setIcon() { return this; }, onClick(fn) { it.run = fn; return this; }, setDisabled(d) { it.disabled = d; return this; }, setWarning() { return this; }, setChecked() { return this; }, setSection() { return this; }, setSubmenu() { return menu; } }); items.push(it); return menu; }, addSeparator() { return menu; } };
-  h.view.addCardMenuActions(menu, h.view.map.nodes.find(n => n.id === h.ids[key]), true);
+  h.view.cardMenu.addCardMenuActions(menu, h.view.map.nodes.find(n => n.id === h.ids[key]), true);
   return items;
 };
 
@@ -695,7 +695,7 @@ test('B10: a key whose card action cannot run now runs nothing and leaves the ev
   h.view.runAvailability.bookLock = () => ({ ai: false, structure: true });
   for (const [key, init] of [['Enter', { ctrlKey: true }], ['Enter', { shiftKey: true }], ['Delete', {}]]) assert.equal(send(h, 'leaf', key, init).defaultPrevented, false, `book lock: ${key}`);
   assert.deepEqual(rec.calls, [], 'book lock: nothing added or removed'); delete h.view.runAvailability.bookLock;
-  assert.deepEqual(rec.ids, [], 'book lock: Mod/Shift+Enter do not fall through to Rename'); assert.equal(h.view.inlineName, null, 'book lock: no title field opened');
+  assert.deepEqual(rec.ids, [], 'book lock: Mod/Shift+Enter do not fall through to Rename'); assert.equal(h.view.cardTextEdit.inlineName, null, 'book lock: no title field opened');
   // Not offered at all: Alt+arrow on a root, Space on a leaf, F2 / Enter on a card without a read note.
   assert.equal(send(h, 'root', 'ArrowDown', { altKey: true }).defaultPrevented, false, 'a root has no sibling order to change');
   assert.equal(send(h, 'leaf', ' ', { code: 'Space' }).defaultPrevented, false, 'a leaf has nothing to fold'); h.view.canvasHold.onSpaceKeyUp();
@@ -725,7 +725,7 @@ test('B10: keys in a field inside the card, during IME composition, or with focu
     assert.equal(send(h, cardKey, key, { ...init, target: input }).defaultPrevented, false, `field: ${key}`); h.view.canvasHold.onSpaceKeyUp();
     assert.equal(send(h, cardKey, key, { ...init, isComposing: true }).defaultPrevented, false, `IME: ${key}`); h.view.canvasHold.onSpaceKeyUp();
   }
-  assert.equal(h.view.inlineName, null, 'no title field opened');
+  assert.equal(h.view.cardTextEdit.inlineName, null, 'no title field opened');
   // The view scope: IME, a field in the card, the map chat or another pane (anything but the card itself) pass on.
   const doc = { activeElement: h.card('leaf') }; h.view.contentEl.ownerDocument = doc;
   for (const [mods, key] of [[['Mod'], 'Enter'], [['Shift'], 'Enter'], [[], 'F2']]) {

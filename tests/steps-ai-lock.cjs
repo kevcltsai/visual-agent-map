@@ -166,7 +166,7 @@ test('locking from the view while the AI runs stops the task through Stop: no wr
   h.hold();
   const handle = await startResearch(h.host, a, { map: h.view.map, request: { task: 'go', ...research } });
   await until(() => h.calls.length === 1);
-  await h.view.setAiLock([a], true);
+  await h.view.aiLockControl.setAiLock([a], true);
   await handle.finished;
   const note = await h.repo.readNote(a.path);
   assert.equal(note.aiLocked, true);
@@ -184,7 +184,7 @@ test('locking from the view while the AI runs stops the task through Stop: no wr
 test('the view entries refuse a locked topic before the AI: the topic chat and multi research', async () => {
   const h = await harness(['A', 'B']);
   const [a, b] = h.nodes;
-  await h.view.setAiLock([a], true);
+  await h.view.aiLockControl.setAiLock([a], true);
   assert.equal(h.view.rerunStandard, undefined, 'the re-run with Standard entry is gone');
   let pending;
   h.view.mapQueue.enqueue = fn => { pending = fn(); };
@@ -202,7 +202,7 @@ test('the view entries refuse a locked topic before the AI: the topic chat and m
 test('a user edit of a locked topic is still written', async () => {
   const h = await harness(['A']);
   const [a] = h.nodes;
-  await h.view.setAiLock([a], true);
+  await h.view.aiLockControl.setAiLock([a], true);
   await h.view.mapWrite.noteChange(a, { summary: 'Typed by hand' });
   const note = await h.repo.readNote(a.path);
   assert.equal(note.summary, 'Typed by hand');
@@ -217,10 +217,10 @@ test('inspector: an unlocked card has the Lock item in More and a hidden pill; t
   const h = await harness(['A']);
   const [a] = h.nodes;
   const calls = [];
-  h.view.setAiLock = async (nodes, locked) => { calls.push(JSON.stringify([nodes.map(n => n.id), locked])); };
+  h.view.aiLockControl.setAiLock = async (nodes, locked) => { calls.push(JSON.stringify([nodes.map(n => n.id), locked])); };
   h.view.mapQueue.enqueue = fn => fn();
   const panel = dom.element('div'), heading = dom.element('div');
-  h.view.renderAiLockSection(panel, a, heading);
+  h.view.aiLockControl.renderAiLockSection(panel, a, heading);
   assert.equal(lockPill(heading).hidden, true, 'unlocked: the pill is hidden');
   assert.equal(lockSection(panel).hidden, false);
   assert.ok(dom.texts(lockSection(panel)).includes(t('ui.ai_lock')), 'heading AI lock');
@@ -230,10 +230,10 @@ test('inspector: an unlocked card has the Lock item in More and a hidden pill; t
   lock.click(); await dom.tick();
   assert.deepEqual(calls, [JSON.stringify([[a.id], true])]);
   const header = dom.element('div'), card = dom.element('div');
-  h.view.paintAiLock(card, header, a);
+  h.view.aiLockControl.paintAiLock(card, header, a);
   assert.equal(dom.findAll(header, i => i.tag === 'button').length, 0, 'unlocked: no card button');
   h.view.notes.set(a.id, { ...h.view.notes.get(a.id), aiLocked: true });
-  h.view.paintAiLock(card, header, a);
+  h.view.aiLockControl.paintAiLock(card, header, a);
   const button = dom.findAll(header, i => i.tag === 'button')[0];
   assert.ok(button, 'locked: a card button');
   assert.match(button.attrs['aria-label'], /解除|Unlock/);
@@ -245,11 +245,11 @@ test('34 inspector: a locked card shows the pill with Unlock and no lock item in
   const h = await harness(['A']);
   const [a] = h.nodes;
   const calls = [];
-  h.view.setAiLock = async (nodes, locked) => { calls.push([nodes.map(n => n.id), locked]); h.view.notes.set(a.id, { ...h.view.notes.get(a.id), aiLocked: locked }); };
+  h.view.aiLockControl.setAiLock = async (nodes, locked) => { calls.push([nodes.map(n => n.id), locked]); h.view.notes.set(a.id, { ...h.view.notes.get(a.id), aiLocked: locked }); };
   h.view.mapQueue.enqueue = fn => fn();
   h.view.notes.set(a.id, { ...h.view.notes.get(a.id), aiLocked: true });
   const panel = dom.element('div'), heading = dom.element('div');
-  h.view.renderAiLockSection(panel, a, heading);
+  h.view.aiLockControl.renderAiLockSection(panel, a, heading);
   const pill = lockPill(heading);
   assert.equal(pill.hidden, false);
   assert.ok(dom.texts(pill).includes(t('ui.card_settings_locked')), 'says why');
@@ -280,7 +280,7 @@ test('i18n: the locked notice and the toggle names exist in every language', () 
 const selectionButton = (h) => {
   const entries = [];
   h.view.uiParts.newMenu = () => { const m = { addItem(build) { const it = { attrs: {} }; const chain = { setTitle(t) { it.text = t; it.attrs.title = t; it.attrs['aria-label'] = t; return chain; }, setIcon() { return chain; }, setWarning() { return chain; }, setDisabled(v) { it.disabled = !!v; return chain; }, onClick(fn) { it.click = () => fn(); return chain; } }; build(chain); entries.push(it); return m; }, addSeparator() { return m; }, showAtMouseEvent() {} }; return m; };
-  h.view.openSelectionMoreMenu({}, h.view.selection.state.multiSelected.size);
+  h.view.selectionBar.openSelectionMoreMenu({}, h.view.selection.state.multiSelected.size);
   const entry = entries.find(i => /lock|鎖|解除/i.test(i.text));
   if (entry) entry.attrs['aria-pressed'] = /解除|Unlock/.test(entry.text) ? 'true' : / \(/.test(entry.text) ? 'mixed' : 'false';
   return entry;
@@ -312,7 +312,7 @@ test('03 bulk: the selection bar locks every selected topic in one undo step, th
 test('03 bulk: a mixed selection says how many are locked and the click locks the rest', async () => {
   const h = await harness(['A', 'B', 'C']);
   const [a, b, c] = h.nodes;
-  await h.view.setAiLock([a], true);
+  await h.view.aiLockControl.setAiLock([a], true);
   h.view.selection.replaceMulti([a.id, b.id, c.id]);
   let pending;
   h.view.mapQueue.enqueue = fn => { pending = fn(); };
@@ -337,11 +337,11 @@ test('03 bulk: nothing selected has no menu row; a selection with no lockable ca
   const reasons = [];
   h.view.uiParts.newMenu = () => { const m = { addItem(build) { const it = {}; const chain = { setTitle(t) { it.text = t; return chain; }, setIcon() { return chain; }, setWarning() { return chain; }, setDisabled(v) { it.disabled = !!v; return chain; }, onClick() { return chain; } }; chain.dom = { setAttr() {}, createDiv(v) { reasons.push(v.text); return {}; } }; build(chain); if (it.disabled) it.reason = reasons.at(-1); (m.entries ??= []).push(it); return m; }, addSeparator() { return m; }, showAtMouseEvent() {} }; return m; };
   const menu = h.view.uiParts.newMenu(); h.view.uiParts.newMenu = () => menu;
-  h.view.openSelectionMoreMenu({}, 1);
+  h.view.selectionBar.openSelectionMoreMenu({}, 1);
   const lock = menu.entries.find(i => i.text === 'Lock from AI');
   assert.ok(lock, 'still listed'); assert.equal(lock.disabled, true); assert.equal(lock.reason, 'None of the selected cards can be locked');
   assert.equal(menu.entries.at(-1).text, 'Delete selected', 'Remove (the warning row) is the last row; the help row is gone');
-  assert.match(read('experiences/visual-map/view.ts'), /openSelectionMoreMenu\(event: MouseEvent, count: number\)[\s\S]*?actionsFor\("more", context\)/, 'the bar\'s More menu is made from the card action list');
+  assert.match(read('experiences/visual-map/selection-bar.ts'), /openSelectionMoreMenu\(event: MouseEvent, count: number\)[\s\S]*?actionsFor\("more", context\)/, 'the bar\'s More menu is made from the card action list');
 });
 
 // ---- ticket 04: integrate, charts, integrate selection -------------------------------------------------------------
@@ -358,7 +358,7 @@ const synthesis = { researchMode: 'local', researchDepth: 'normal', visualMode: 
 
 test('04 integrate: integrating into a locked parent is refused before the AI and writes nothing', async () => {
   const h = await parentHarness();
-  await h.view.setAiLock([h.p], true);
+  await h.view.aiLockControl.setAiLock([h.p], true);
   const before = h.raw(h.p), failures = [];
   await h.view.topicIntegration.integrateChildren(h.p, synthesis, '', undefined, message => failures.push(message));
   assert.equal(h.calls.length, 0, 'provider calls: 0');
@@ -372,7 +372,7 @@ test('04 integrate: integrating into a locked parent is refused before the AI an
 
 test('04 integrate: locked children are read as sources; the unlocked parent is written', async () => {
   const h = await parentHarness();
-  await h.view.setAiLock([h.c1], true);
+  await h.view.aiLockControl.setAiLock([h.c1], true);
   const child = h.raw(h.c1);
   await h.view.topicIntegration.integrateChildren(h.p, synthesis, '', undefined, message => assert.fail(message));
   assert.equal(h.calls.length, 1);
@@ -404,7 +404,7 @@ test('04 charts: a chart result for a topic locked meanwhile is not written; loc
   const saved = await h.repo.readNote(a.path);
   h.view.noteRecord.queueCharts({ path: a.path, saved, context: { title: 'A' }, detail: saved.detail, model: 'gpt-6-luna', language: 'zh-TW' });
   assert.equal(jobs.length, 1);
-  await h.view.setAiLock([a], true);
+  await h.view.aiLockControl.setAiLock([a], true);
   assert.ok(aborted.includes(a.path), 'locking stops the chart job of the topic');
   const before = h.raw(a);
   assert.equal(await jobs[0].apply('Detail with a chart'), false);
@@ -467,7 +467,7 @@ test('04 integrate selection: a locked source refuses the synthesis before any A
   const h = await harness(['A', 'B']);
   const [a, b] = h.nodes;
   for (const node of h.nodes) await h.repo.updateNote(node.path, { summary: 'S', detail: 'Source detail', status: 'completed' });
-  await h.view.setAiLock([a], true);
+  await h.view.aiLockControl.setAiLock([a], true);
   const sources = [h.raw(a), h.raw(b)];
   const failures = [];
   const callsBefore = h.calls.length;
@@ -492,7 +492,7 @@ const signal = () => new AbortController().signal;
 test('05 merge: an AI merge with one locked source is refused before the AI and writes nothing', async () => {
   const h = await mergeHarness();
   const [a, b] = h.nodes;
-  await h.view.setAiLock([a], true);
+  await h.view.aiLockControl.setAiLock([a], true);
   const before = [h.raw(a), h.raw(b)], mapBefore = h.contents.get(MAP);
   const began = await h.view.mergeFlow.startMergeDraft('M', snapshotOf(h, [a, b]), () => assert.fail('not started'), signal());
   assert.equal(began, false);
@@ -505,7 +505,7 @@ test('05 merge: an AI merge with one locked source is refused before the AI and 
 test('05 merge: opening Merge on a selection with a locked topic shows the notice and offers no AI merge', async () => {
   const h = await mergeHarness();
   const [a, b] = h.nodes;
-  await h.view.setAiLock([b], true);
+  await h.view.aiLockControl.setAiLock([b], true);
   h.view.selection.replaceMulti([a.id, b.id]);
   h.view.mergeFlow.openMerge();
   assert.match(h.notices.join('\n'), LOCKED_NOTICE);
@@ -524,7 +524,7 @@ test('05 merge: an AI merge of a topic related to a locked topic, or under a loc
   h.view.map.topicRelations = [{ kind: 'related', from: a.id, to: c.id }];
   x.parentId = p.id; y.parentId = p.id;
   await h.repo.saveMap(MAP, h.view.map);
-  await h.view.setAiLock([c, p], true);
+  await h.view.aiLockControl.setAiLock([c, p], true);
   assert.equal(await h.view.mergeFlow.startMergeDraft('M', snapshotOf(h, [a, b]), () => assert.fail('related'), signal()), false);
   assert.equal(await h.view.mergeFlow.startMergeDraft('M', { ...snapshotOf(h, [x, y]), parentId: p.id }, () => assert.fail('locked parent'), signal()), false);
   assert.equal(h.calls.length, 0);
@@ -535,7 +535,7 @@ test('05 merge: merging into a locked parent topic is refused', async () => {
   const [p, c1, c2] = h.nodes;
   c1.parentId = p.id; c2.parentId = p.id;
   await h.repo.saveMap(MAP, h.view.map);
-  await h.view.setAiLock([p], true);
+  await h.view.aiLockControl.setAiLock([p], true);
   assert.equal(await h.view.mergeFlow.startMergeDraft('M', snapshotOf(h, [p, c1, c2], p.id), () => assert.fail('started'), signal()), false);
   assert.equal(h.calls.length, 0);
 });
@@ -560,7 +560,7 @@ test('05 merge: late fence: a source locked while the AI merges gets no merge wr
 test('05 merge: a merge by hand (no AI) of locked topics still works', async () => {
   const h = await mergeHarness();
   const [a, b] = h.nodes;
-  await h.view.setAiLock([a], true);
+  await h.view.aiLockControl.setAiLock([a], true);
   await h.view.mergeFlow.mergeSelected('Merged by hand', snapshotOf(h, [a, b]));
   assert.equal(h.view.map.nodes.some(node => node.id === a.id), false, 'the user merge went through');
 });
@@ -568,7 +568,7 @@ test('05 merge: a merge by hand (no AI) of locked topics still works', async () 
 test('05 merge: a merge by hand keeps the AI lock when any source is locked, and stays unlocked when none is', async () => {
   const h = await mergeHarness();
   const [a, b] = h.nodes;
-  await h.view.setAiLock([b], true);
+  await h.view.aiLockControl.setAiLock([b], true);
   await h.view.mergeFlow.mergeSelected('Merged locked', snapshotOf(h, [a, b]));
   const mergedLocked = h.view.map.nodes.find(node => ![a.id, b.id].includes(node.id) && node.parentId === (a.parentId ?? null) && node.path.includes('Merged locked'));
   assert.ok(mergedLocked, 'the merged topic exists');
@@ -587,7 +587,7 @@ test('05 merge: a merge by hand of unlocked topics produces an unlocked topic', 
 test('05 merge: the map chat merge of a locked topic is skipped and writes nothing', async () => {
   const h = await mergeHarness();
   const [a, b] = h.nodes;
-  await h.view.setAiLock([a], true);
+  await h.view.aiLockControl.setAiLock([a], true);
   h.view.canSelectTopics = () => true;
   const before = h.contents.get(MAP);
   const outcome = await h.view.chatActions.runChatSelection({ kind: 'run_map_action', action: 'merge', title: 'Merged', nodeIds: [a.id, b.id] });
@@ -601,7 +601,7 @@ test('05 merge: the map chat merge of a locked topic is skipped and writes nothi
 test('06 expand: proposing subtopics for a locked topic is refused before the AI', async () => {
   const h = await harness(['P']);
   const [p] = h.nodes;
-  await h.view.setAiLock([p], true);
+  await h.view.aiLockControl.setAiLock([p], true);
   const failures = [];
   await h.view.childSuggestions.proposeChildren(p, { ...synthesis, shallowResearch: false }, '', () => assert.fail('no suggestions'), message => failures.push(message));
   assert.equal(h.calls.length, 0, 'provider calls: 0');
@@ -621,7 +621,7 @@ test('06 expand: creating suggested subtopics under a parent locked meanwhile wr
 test('06 expand: quick explore and the chat expand refuse a locked topic before the AI', async () => {
   const h = await harness(['P']);
   const [p] = h.nodes;
-  await h.view.setAiLock([p], true);
+  await h.view.aiLockControl.setAiLock([p], true);
   let outlineCalls = 0;
   h.host.outlineGeneration = { generate: async () => { outlineCalls++; return { nodes: [], markdown: '' }; } };
   await assert.rejects(h.view.outlineAi.quickOutline(p).generate({ presetId: 'default', requirements: '', language: 'en', byContent: true }, signal()), LOCKED_NOTICE);
@@ -634,19 +634,19 @@ test('06 expand: quick explore and the chat expand refuse a locked topic before 
 test('06 outline: an AI outline under a locked topic is refused and says how many topics were skipped; a pasted outline still goes in', async () => {
   const h = await harness(['P']);
   const [p] = h.nodes;
-  await h.view.setAiLock([p], true);
+  await h.view.aiLockControl.setAiLock([p], true);
   const count = h.view.map.nodes.length;
   const outline = [{ index: 0, title: 'One', level: 1, parent: null, line: 1 }, { index: 1, title: 'Two', level: 1, parent: null, line: 2 }];
-  await assert.rejects(h.view.importOutline({ nodes: outline, source: null, shallowResearch: false, aiGenerated: true, placement: { kind: 'under', parentId: p.id } }), /2/);
+  await assert.rejects(h.view.outlineImport.importOutline({ nodes: outline, source: null, shallowResearch: false, aiGenerated: true, placement: { kind: 'under', parentId: p.id } }), /2/);
   assert.equal(h.view.map.nodes.length, count, 'nothing added under the locked topic');
-  await h.view.importOutline({ nodes: outline, source: null, shallowResearch: false, placement: { kind: 'under', parentId: p.id } });
+  await h.view.outlineImport.importOutline({ nodes: outline, source: null, shallowResearch: false, placement: { kind: 'under', parentId: p.id } });
   assert.equal(h.view.map.nodes.length, count + 2, 'a user outline is the user\'s own edit');
 });
 
 test('06 structure: suggestions touching a locked topic are dropped and counted; applying one refuses at write time', async () => {
   const h = await harness(['A', 'B', 'C']);
   const [a, b, c] = h.nodes;
-  await h.view.setAiLock([a], true);
+  await h.view.aiLockControl.setAiLock([a], true);
   const basis = { targetTitle: '', targetParentId: null };
   const result = { suggestions: [
     { kind: 'strengthen', targetId: a.id, basis }, { kind: 'move', targetId: b.id, newParentId: a.id, basis },
@@ -693,7 +693,7 @@ const applyChat = (h, action, baseline = chatBaseline(h)) => h.view.chatGate.app
 test('07 chat: a rename of a locked card is a tool error saying it is locked, and nothing is written', async () => {
   const h = await harness(['A', 'B']);
   const [a, b] = h.nodes;
-  await h.view.setAiLock([a], true);
+  await h.view.aiLockControl.setAiLock([a], true);
   const before = h.raw(a);
   const outcome = await applyChat(h, { kind: 'rename_topic', nodeId: a.id, title: 'Renamed' });
   assert.equal(outcome.status, 'skipped');
@@ -710,7 +710,7 @@ test('07 chat: every write tool on a locked target is refused (summary, note, ki
   c.parentId = a.id;
   h.view.map.topicRelations = [{ kind: 'related', from: d.id, to: a.id }];
   await h.repo.saveMap(MAP, h.view.map);
-  await h.view.setAiLock([a], true);
+  await h.view.aiLockControl.setAiLock([a], true);
   const mapBefore = h.contents.get(MAP), noteBefore = h.raw(a);
   const actions = [
     { kind: 'update_summary', nodeId: a.id, summary: 'S' },
@@ -746,7 +746,7 @@ test('07 chat: one reply of remove_relation(D, A) then delete_topic(D) with A lo
   const [a, , , d] = h.nodes;
   h.view.map.topicRelations = [{ kind: 'related', from: d.id, to: a.id }];
   await h.repo.saveMap(MAP, h.view.map);
-  await h.view.setAiLock([a], true);
+  await h.view.aiLockControl.setAiLock([a], true);
   const mapBefore = h.contents.get(MAP);
   for (const action of [{ kind: 'remove_relation', fromId: d.id, toId: a.id }, { kind: 'delete_topic', nodeId: d.id, branch: true }]) {
     const outcome = await applyChat(h, action);
@@ -760,7 +760,7 @@ test('07 chat: one reply of remove_relation(D, A) then delete_topic(D) with A lo
 test('07 chat: add_relation / remove_relation between unlocked cards still go through', async () => {
   const h = await harness(['A', 'B', 'C']);
   const [a, b, c] = h.nodes;
-  await h.view.setAiLock([c], true);
+  await h.view.aiLockControl.setAiLock([c], true);
   const added = await applyChat(h, { kind: 'add_relation', fromId: a.id, toId: b.id, relationKind: 'supports' });
   assert.equal(added.status, 'done', JSON.stringify(added));
   const removed = await applyChat(h, { kind: 'remove_relation', fromId: a.id, toId: b.id });
@@ -770,7 +770,7 @@ test('07 chat: add_relation / remove_relation between unlocked cards still go th
 test('07 chat: edit_md_file on a locked note is refused', async () => {
   const h = await harness(['A']);
   const [a] = h.nodes;
-  await h.view.setAiLock([a], true);
+  await h.view.aiLockControl.setAiLock([a], true);
   const before = h.raw(a);
   const outcome = await applyChat(h, { kind: 'edit_md_file', path: a.path, find: 'A', replace: 'Z' }, { mdHashes: {}, topicHashes: {} });
   assert.equal(outcome.status, 'skipped');
@@ -794,7 +794,7 @@ test('07 chat: a card locked between the proposal and the confirmation is refuse
 test('07 chat: a picture is not inserted into a locked card; run_map_action on locked cards is skipped', async () => {
   const h = await harness(['A']);
   const [a] = h.nodes;
-  await h.view.setAiLock([a], true);
+  await h.view.aiLockControl.setAiLock([a], true);
   const before = h.raw(a);
   const result = await h.view.chatImageFinder.place({ mapPath: MAP, mapId: h.view.map.id, nodeId: a.id }, { url: 'https://example.org/a.png', title: 'A', source: 'https://example.org' }, () => true);
   assert.equal(result.ok, false);
@@ -880,11 +880,11 @@ const outlineModal = (create, generate, locked = false) => {
 test('fix B1: the outline window refuses AI generation under a locked parent before any provider call', async () => {
   const h = await harness(['P']);
   const [p] = h.nodes;
-  await h.view.setAiLock([p], true);
+  await h.view.aiLockControl.setAiLock([p], true);
   let outlineCalls = 0, started = 0;
   h.host.outlineGeneration = { generate: async () => { outlineCalls++; return { nodes: [], markdown: '# X' }; } };
   h.host.currentModelChoice = () => ({ model: 'gpt-6-luna', reasoning: 'low' });
-  const generator = h.view.outlineGenerator('P');
+  const generator = h.view.outlineAi.outlineGenerator('P');
   await assert.rejects(generator.generate({ topic: 'P', presetText: 'x', placement: { kind: 'under', parentId: p.id } }, new AbortController().signal, () => { started++; return {}; }), LOCKED_NOTICE);
   assert.equal(outlineCalls, 0, 'provider calls: 0');
   assert.equal(started, 0);
@@ -915,10 +915,10 @@ test('fix B1: an AI-generated outline is blocked at import when the parent got l
   const [p] = h.nodes;
   const count = h.view.map.nodes.length;
   const outline = [{ index: 0, title: 'One', level: 1, parent: null, line: 1 }];
-  await h.view.setAiLock([p], true);
-  await assert.rejects(h.view.importOutline({ nodes: outline, source: null, shallowResearch: false, aiGenerated: true, placement: { kind: 'under', parentId: p.id } }), LOCKED_NOTICE);
+  await h.view.aiLockControl.setAiLock([p], true);
+  await assert.rejects(h.view.outlineImport.importOutline({ nodes: outline, source: null, shallowResearch: false, aiGenerated: true, placement: { kind: 'under', parentId: p.id } }), LOCKED_NOTICE);
   assert.equal(h.view.map.nodes.length, count, 'nothing written');
-  await h.view.importOutline({ nodes: outline, source: null, shallowResearch: false, placement: { kind: 'under', parentId: p.id } });
+  await h.view.outlineImport.importOutline({ nodes: outline, source: null, shallowResearch: false, placement: { kind: 'under', parentId: p.id } });
   assert.equal(h.view.map.nodes.length, count + 1, 'the pasted outline still goes in');
 });
 
@@ -1000,7 +1000,7 @@ test('review count: creating an orphan row builds it under the current topic and
 test('P2: creating suggested subtopics under a locked topic says how to proceed and keeps the focus on the button', async () => {
   const h = await harness(['P']);
   const [p] = h.nodes;
-  await h.view.setAiLock([p], true);
+  await h.view.aiLockControl.setAiLock([p], true);
   h.host.pendingSuggestions.set(p.path, [sug('X', ''), sug('Y', 'P')]);
   const note = await h.repo.readNote(p.path, h.view.map);
   const panel = dom.element('panel');
@@ -1073,14 +1073,14 @@ test('A5: a locked card says "Locked" in words next to the lock icon; an unlocke
   const [a] = h.nodes;
   const header = dom.element('div'), card = dom.element('div');
   h.view.notes.set(a.id, { ...h.view.notes.get(a.id), aiLocked: true });
-  h.view.paintAiLock(card, header, a);
+  h.view.aiLockControl.paintAiLock(card, header, a);
   const label = () => dom.findAll(header, i => dom.hasCls(i, 'vam-card-ai-lock-label'));
   assert.equal(label().length, 1);
   assert.equal(label()[0].text, t('ui.card_state_locked'));
-  h.view.paintAiLock(card, header, a);
+  h.view.aiLockControl.paintAiLock(card, header, a);
   assert.equal(label().length, 1, 'a redraw keeps one label');
   h.view.notes.set(a.id, { ...h.view.notes.get(a.id), aiLocked: false, aiCard: true, aiStatus: 'done' });
-  h.view.paintAiLock(card, header, a);
+  h.view.aiLockControl.paintAiLock(card, header, a);
   assert.equal(label().length, 0, 'unlocked: no label');
 });
 
@@ -1144,7 +1144,7 @@ test('1-ii refuse: a card locked after the window opened (the view has not seen 
   await assert.rejects(h.view.titleSuggest.resolveTitleSuggestion(h.rowOf(a), SUGGESTED.title), LOCKED_NOTICE);
   await assert.rejects(h.view.titleSuggest.resolveTitleSuggestion(h.rowOf(a), null), LOCKED_NOTICE);
   assert.equal(JSON.stringify([...h.contents]), before);
-  await h.view.setAiLock([b], true); // locked in the view
+  await h.view.aiLockControl.setAiLock([b], true); // locked in the view
   assert.match(h.view.titleSuggest.titleSuggestionStale(h.rowOf(b)), LOCKED_NOTICE);
   await h.view.mapWrite.hydrate();
   assert.equal(h.view.titleSuggest.titleSuggestionCards().length, 0, 'locked cards list no suggestion');

@@ -363,7 +363,7 @@ integrationTest('legacy-aim-map: New mind map (header button) makes the map at o
   class Menu { constructor() { this.items = []; menus.push(this); } addItem(callback) { const item = { title: '', setTitle(value) { this.title = value; return this; }, setIcon() { return this; }, setWarning() { return this; }, onClick(fn) { this.click = fn; return this; } }; callback(item); this.items.push(item); return this; } addSeparator() {} showAtMouseEvent() {} showAtPosition() {} setNoIcon() { return this; } }
   const { VisualAgentMapView } = loadHidden('main.ts', { obsidian: { ...obsidian, Menu } });
   const view = new VisualAgentMapView({ app: {} }, { repo: {}, settings: { ...DEFAULT_SETTINGS } });
-  let direct = 0; view.openNewMindMapModal = () => { direct++; };
+  let direct = 0; view.mapFiles.openNewMindMapModal = () => { direct++; };
   const dom = require('../support-dom.cjs');
   const toolbar = dom.element('div');
   view.renderNewMapButton(toolbar);
@@ -439,7 +439,7 @@ test('legacy-aim-map: E3 the canvas leaves out the interim results supersededAim
   doc.aim.branches[0].results = [{ nodeId: interim.id, notePath: interim.path, version: 1, kind: 'synthesis', runId: 'run' }, { nodeId: conclusion.id, notePath: conclusion.path, version: 1, kind: 'conclusion', runId: 'run' }];
   const superseded = [...hiddenCore.supersededAimNodeIds(doc)].sort();
   assert.deepEqual(superseded, ['interim'], 'the interim result is superseded by its run conclusion');
-  assert.deepEqual(viewOf(doc).canvasNodes().map(item => item.id).sort(), doc.nodes.map(item => item.id).filter(id => !superseded.includes(id)).sort());
+  assert.deepEqual(viewOf(doc).keyboardNav.canvasNodes().map(item => item.id).sort(), doc.nodes.map(item => item.id).filter(id => !superseded.includes(id)).sort());
   assert.ok(doc.nodes.some(item => item.id === 'interim'), 'the map keeps the node');
 });
 
@@ -586,7 +586,7 @@ function paintedNotices(doc) {
   view.notes = new Map(doc.nodes.map(item => [item.id, { title: item.id, summary: '', status: 'completed', detail: '' }]));
   view.contentEl = dom.element('div');
   view.leaf = { setViewState: async () => {} };
-  view.renderMultiResearchStatus = () => { throw stop; };
+  view.researchStatus.renderMultiResearchStatus = () => { throw stop; };
   try { view.paint(); } catch (error) { if (error !== stop) throw error; }
   return dom.findAll(view.contentEl, el => el.hasClass?.('vam-aim-attribution')).map(el => ({ text: el.text, role: el.attrs.role }));
 }

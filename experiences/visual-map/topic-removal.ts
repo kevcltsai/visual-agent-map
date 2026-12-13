@@ -1,0 +1,359 @@
+import { MERGE_DONE_NOTICE_MS } from "./merge-flow";
+import { isTransactionError, type TransactionEntry } from "./map-transaction";
+import { backgroundResultNotice } from "../../ui/background-run";
+import { t } from "../../i18n";
+import { type App, type Notice, type TFile } from "obsidian";
+import { livingRemovalConsumers } from "./living-node-runtime";
+import { ChoiceModal } from "../../ui/modals/choice-modal";
+import { type Action } from "./session/map-session";
+import {
+  clone,
+  descendants,
+  type MapNode,
+  removeNodes,
+  removeRelationsForTopics,
+  retargetRelationsToTopic
+} from "../../map-model";
+import { moveNotePath, rebaseMapNotePaths } from "../../repository";
+import type VisualAgentMapPlugin from "../../main";
+import { type CrossMapPaste } from "./cross-map-paste";
+import { type MapCanvas } from "./map-canvas";
+import { type MapLayout } from "./map-layout";
+import { type MapQueue } from "./map-queue";
+import { type MapWrite } from "./map-write";
+import { type MergeFlow } from "./merge-flow";
+import { type RunAvailability } from "./run-availability";
+import { type MapSession } from "./session/map-session";
+import { type TopicSelection } from "./topic-selection";
+
+/** What taking cards off the map needs from the map view. */
+export interface TopicRemovalHost {
+  app(): App;
+  session(): MapSession;
+  plugin(): VisualAgentMapPlugin;
+  runAvailability(): RunAvailability;
+  mapWrite(): MapWrite;
+  mergeFlow(): MergeFlow;
+  crossMapPaste(): CrossMapPaste;
+  mapLayout(): MapLayout;
+  selection(): TopicSelection;
+  mapCanvas(): MapCanvas;
+  mapQueue(): MapQueue;
+  closed(): boolean;
+  render(): void;
+  travel(redo: boolean): Promise<void>;
+}
+
+/** Taking cards off the map (remove, park, relink): the confirmations, the writes and the Undo notice. */
+export class TopicRemoval {
+  /** The run of key removals the showing Notice reports; a removal inside it replaces that Notice. */
+  private removalRun: { notice: Notice; entries: Action[]; titles: string[]; until: number } | null = null;
+  constructor(private readonly host: TopicRemovalHost) {}
+  private get map(): MapSession["map"] {
+    return this.host.session().map;
+  }
+  private get notes(): MapSession["notes"] {
+    return this.host.session().notes;
+  }
+  private get history(): MapSession["history"] {
+    return this.host.session().history;
+  }
+  private get path(): MapSession["path"] {
+    return this.host.session().path;
+  }
+  private get plugin(): VisualAgentMapPlugin {
+    return this.host.plugin();
+  }
+  private get runAvailability(): RunAvailability {
+    return this.host.runAvailability();
+  }
+  private get mapWrite(): MapWrite {
+    return this.host.mapWrite();
+  }
+  private get mergeFlow(): MergeFlow {
+    return this.host.mergeFlow();
+  }
+  private get crossMapPaste(): CrossMapPaste {
+    return this.host.crossMapPaste();
+  }
+  private get mapLayout(): MapLayout {
+    return this.host.mapLayout();
+  }
+  private get selection(): TopicSelection {
+    return this.host.selection();
+  }
+  private get mapCanvas(): MapCanvas {
+    return this.host.mapCanvas();
+  }
+  private get mapQueue(): MapQueue {
+    return this.host.mapQueue();
+  }
+  private get app(): App {
+    return this.host.app();
+  }
+  private get closed(): boolean {
+    return this.host.closed();
+  }
+  /**
+   * Removes a topic (or its branch) to Unassigned in one undo step; `adopterId` first takes over its children (merge). It runs in the
+   * plugin's write queue like the right-click removal, so a book run's state write (also queued) never reads Map.md before the removal
+   * and saves it after (which put the removed card back on the map while its note sat in Unassigned). Callers already in the queue use
+   * {@link removeInQueue}.
+   */
+  removeToUnassigned(node: MapNode, branch: boolean, adopterId?: string): Promise<void> {
+    return this.plugin.mutate(() => this.removeInQueue(node, branch, adopterId));
+  }
+  /** {@link removeToUnassigned} for a caller that already holds the write queue. */
+  async removeInQueue(node: MapNode, branch: boolean, adopterId?: string): Promise<void> {
+    await this.removeToUnassignedEntry(node, branch, adopterId);
+  }
+  /** The same, handing back the undo step it pushed (undefined when nothing was removed). */
+  async removeToUnassignedEntry(
+    node: MapNode,
+    branch: boolean,
+    adopterId?: string
+  ): Promise<TransactionEntry | undefined> {
+    // Already gone (a second press queued before the first removal landed): no write, no undo step, no notice.
+    if (!this.map?.nodes.some(item => item.id === node.id)) return;
+    const before = clone(this.map),
+      ids = branch ? new Set([node.id, ...descendants(before.nodes, node.id)]) : new Set([node.id]);
+    if (!this.runAvailability.mergeUnlocked(adopterId ? [...ids, adopterId] : ids)) return;
+    const consumers = await livingRemovalConsumers(this.app, this.plugin.repo, before, ids);
+    const removed = before.nodes.filter(item => ids.has(item.id)),
+      parkFolder = this.plugin.repo.topicFolder(this.path, "Unassigned");
+    const tx = this.mapWrite.beginMapTransaction();
+    // A card whose note file is already gone is only taken off the map: there is nothing to park.
+    for (const item of removed)
+      if (this.app.vault.getAbstractFileByPath(item.path)) tx.park(item.path, parkFolder, before.id, "unassigned");
+    const entry = await tx
+      .editMap(this.path, map => {
+        const adopted = new Set<string>();
+        if (adopterId)
+          for (const item of map.nodes)
+            if (item.parentId === node.id) {
+              item.parentId = adopterId;
+              adopted.add(item.id);
+              for (const id of descendants(map.nodes, item.id)) adopted.add(id);
+            }
+        map.nodes = removeNodes(map.nodes, node.id, branch);
+        if (adopterId) {
+          removeRelationsForTopics(
+            map,
+            [...ids].filter(id => id !== node.id)
+          );
+          this.takeRetargetDrops(retargetRelationsToTopic(map, [node.id], adopterId));
+        } else removeRelationsForTopics(map, ids);
+        this.crossMapPaste.dropTextLinks(map, ids);
+        if (adopterId && adopted.size) {
+          const adopter = map.nodes.find(item => item.id === adopterId);
+          if (adopter) adopter.collapsed = false;
+          this.mapLayout.arrangeBranch(map, adopterId, adopted, undefined);
+        }
+      })
+      .commit();
+    this.selection.afterRemove();
+    this.history.push(entry);
+    if (adopterId) this.mergeFlow.noticeDroppedCycles();
+    await this.mapWrite.refreshAfterSavedChange();
+    this.crossMapPaste.noticeLivingRemoval(consumers);
+    return entry;
+  }
+  /** A card and everything below it. */
+  branchIds(id: string): string[] {
+    return [id, ...(this.map ? descendants(this.map.nodes, id) : [])];
+  }
+  /**
+   * The Undo notice of a removal by key. While the last one still shows and nothing else entered the history since,
+   * the new removal joins it: one Notice with the count and "Undo all", which undoes the whole run (approved mockup,
+   * 2026-11-08, option A). Mod+Z still undoes one card at a time.
+   */
+  private removalNotice(title: string, previous: Action | undefined): void {
+    const entry = this.history.undoEntry;
+    if (!entry || entry === previous) return;
+    const prior = this.removalRun;
+    const joins = !!prior && prior.until > Date.now() && prior.entries.at(-1) === previous;
+    prior?.notice.hide();
+    const entries = joins ? [...prior.entries, entry] : [entry],
+      titles = joins ? [...prior.titles, title] : [title];
+    const names = titles.slice(0, 3).join(t("ui.list_separator")) + (titles.length > 3 ? "…" : "");
+    const message =
+      entries.length === 1
+        ? t("ui.removed_0_undo_available", title)
+        : t("ui.removed_0_cards_1_undo_available", String(entries.length), names);
+    const notice = backgroundResultNotice(
+      message,
+      {
+        label: entries.length === 1 ? t("ui.undo") : t("ui.undo_all"),
+        open: () => {
+          if (this.removalRun?.notice === notice) this.removalRun = null;
+          if (this.closed || this.history.undoEntry !== entries.at(-1)) return;
+          // Newest first; stops at the first step that is no longer on top (an outside change or a failed undo).
+          this.mapQueue.enqueue(async () => {
+            for (const step of [...entries].reverse()) {
+              if (this.history.undoEntry !== step) return;
+              await this.host.travel(false);
+            }
+          });
+        }
+      },
+      MERGE_DONE_NOTICE_MS
+    );
+    this.removalRun = { notice, entries, titles, until: Date.now() + MERGE_DONE_NOTICE_MS };
+  }
+  /** A removal that hands its links to another card records what was dropped, like a merge does. */
+  private takeRetargetDrops(result: { droppedCycles: number; droppedSamePair: number }): void {
+    this.mergeFlow.takeRetargetDrops(result);
+  }
+  selectedRoots(): MapNode[] {
+    if (!this.map) return [];
+    return this.map.nodes.filter(
+      node =>
+        this.selection.state.multiSelected.has(node.id) &&
+        !this.map!.nodes.some(
+          parent =>
+            this.selection.state.multiSelected.has(parent.id) && descendants(this.map!.nodes, parent.id).has(node.id)
+        )
+    );
+  }
+  confirmRemoveSelected(): void {
+    if (!this.runAvailability.mergeUnlocked(this.selectedRoots().flatMap(root => this.branchIds(root.id)))) return;
+    new ChoiceModal(
+      this.app,
+      t("ui.remove_selected_topics"),
+      t("ui.selected_branches_leave_the_map_their_notes_move_to_unassign"),
+      [
+        {
+          label: t("ui.confirm_removal"),
+          warning: true,
+          action: () => this.mapQueue.enqueue(() => this.removeSelected())
+        }
+      ]
+    ).open();
+  }
+  /**
+   * Delete or Backspace on a focused card. A leaf leaves the map at once with an Undo notice (it only moves to
+   * Unassigned); a card with subtopics asks first, exactly like the remove tool.
+   */
+  removeByKey(node: MapNode): void {
+    const map = this.map;
+    if (!map) return;
+    if (map.nodes.some(item => item.parentId === node.id)) {
+      this.confirmRemoveNode(node);
+      return;
+    }
+    if (!this.runAvailability.mergeUnlocked([node.id])) return;
+    const title = this.notes.get(node.id)?.title ?? node.path;
+    // Focus moves to the next sibling, else the previous one, else the parent, so the keyboard user stays in the tree.
+    const siblings = map.nodes.filter(item => (item.parentId ?? null) === (node.parentId ?? null));
+    const at = siblings.findIndex(item => item.id === node.id);
+    const next = siblings[at + 1] ?? siblings[at - 1] ?? map.nodes.find(item => item.id === node.parentId);
+    this.mapQueue.enqueue(async () => {
+      const previous = this.history.undoEntry;
+      this.mapCanvas.focusNodeId = next?.id ?? null;
+      try {
+        await this.removeInQueue(node, false);
+      } finally {
+        this.mapCanvas.focusNodeId = null;
+      }
+      this.removalNotice(title, previous);
+    });
+  }
+  /** The delete confirmation. `hooks` lets a caller run the chosen removal itself and hear about a cancel. */
+  confirmRemoveNode(
+    node: MapNode,
+    hooks: { run?: (work: () => Promise<void>) => void; dismissed?: () => void } = {}
+  ): void {
+    // Refused at the door: the dialog does not open for a card that is merging (or has merging cards in its branch).
+    if (!this.runAvailability.mergeUnlocked(this.branchIds(node.id))) {
+      hooks.dismissed?.();
+      return;
+    }
+    const run = hooks.run ?? ((work: () => Promise<void>) => this.mapQueue.enqueue(work));
+    new ChoiceModal(
+      this.app,
+      t("ui.remove_from_map"),
+      t("ui.the_note_will_move_to_this_topic_s_unassigned_folder_you_can"),
+      [
+        {
+          label: t("ui.remove_only_this_node_children_become_roots"),
+          warning: true,
+          action: () => run(() => this.removeInQueue(node, false))
+        },
+        {
+          label: t("ui.remove_entire_branch"),
+          warning: true,
+          action: () => run(() => this.removeInQueue(node, true))
+        }
+      ],
+      hooks.dismissed
+    ).open();
+  }
+  private async removeSelected(): Promise<void> {
+    if (!this.map) return;
+    const before = clone(this.map),
+      ids = new Set<string>();
+    const roots = this.selectedRoots();
+    for (const root of roots) {
+      const branchIds = new Set([root.id, ...descendants(before.nodes, root.id)]);
+      for (const id of branchIds) ids.add(id);
+    }
+    if (!this.runAvailability.mergeUnlocked(ids)) return;
+    const consumers = await livingRemovalConsumers(this.app, this.plugin.repo, before, ids);
+    const removed = before.nodes.filter(node => ids.has(node.id)),
+      parkFolder = this.plugin.repo.topicFolder(this.path, "Unassigned"),
+      viewport = clone(this.map.viewport);
+    const tx = this.mapWrite.beginMapTransaction();
+    for (const node of removed) tx.park(node.path, parkFolder, before.id, "unassigned");
+    let entry: TransactionEntry;
+    try {
+      entry = await tx
+        .editMap(this.path, map => {
+          // Map.md on disk may hold an older viewport: the edit starts from the one on screen.
+          map.viewport = clone(viewport);
+          map.nodes = map.nodes.filter(node => !ids.has(node.id));
+          removeRelationsForTopics(map, ids);
+          this.crossMapPaste.dropTextLinks(map, ids);
+        })
+        .commit();
+    } catch (error) {
+      this.host.render();
+      if (isTransactionError(error, "rollback-failed"))
+        throw Object.assign(
+          new AggregateError(
+            (error as Partial<AggregateError>).errors ?? [error],
+            t("error.batch_remove_rollback_failed")
+          ),
+          { kind: "rollback-failed" as const }
+        );
+      throw error;
+    }
+    this.selection.afterRemove();
+    this.history.push(entry);
+    await this.mapWrite.refreshAfterSavedChange();
+    this.crossMapPaste.noticeLivingRemoval(consumers);
+  }
+  async relinkMissingNode(node: MapNode, file: TFile): Promise<void> {
+    if (!this.map) return;
+    const original = file.path;
+    const entry = await this.mapWrite
+      .beginMapTransaction()
+      .unpark(original, this.plugin.repo.topicFolder(this.path, "Notes"), this.map.id, this.map.id)
+      .editMap(this.path, (map, resolve) => {
+        const replacement = map.nodes.find(item => item.id === node.id);
+        if (!replacement) throw new Error(t("ui.the_node_to_relink_was_not_found"));
+        rebaseMapNotePaths(map, moveNotePath(replacement.path, resolve(original)));
+      })
+      .commit();
+    this.history.push(entry);
+    await this.mapWrite.refreshAfterSavedChange();
+  }
+  async parkFile(file: TFile, collection: "Unassigned" | "Archive", state: "unassigned" | "archived"): Promise<void> {
+    if (!this.map) return;
+    const entry = await this.mapWrite
+      .beginMapTransaction()
+      .park(file.path, this.plugin.repo.topicFolder(this.path, collection), this.map.id, state)
+      .commit();
+    this.history.push(entry);
+    await this.mapWrite.refreshAfterSavedChange();
+  }
+}

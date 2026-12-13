@@ -1,0 +1,153 @@
+import { type MapSession, type Action } from "./session/map-session";
+import { type NoteStyleStore } from "../../ai/note-style-store";
+import { type MapWrite } from "./map-write";
+import { type MapChatPanel } from "./map-chat";
+import { type CardTaskContext } from "./card-task-context";
+import { type ChatUndo } from "./chat-undo";
+import { type MapDocument, type History, type MapNode } from "../../map-model";
+import { Notice } from "obsidian";
+import { t, noteLanguageOf } from "../../i18n";
+import { cardOutputLanguage, existingNoteLanguage } from "../../core/content-language";
+import { canonicalDetail } from "../../ai/result-utils";
+import { type ChatRun } from "./chat-action-writer";
+import type VisualAgentMapPlugin from "../../main";
+
+export interface HistoryTravelHost {
+  session(): MapSession;
+  plugin(): VisualAgentMapPlugin;
+  mapWrite(): MapWrite;
+  render(): void;
+  chat(): MapChatPanel | null;
+  contentEl(): HTMLElement;
+  noteStyles(): NoteStyleStore;
+  cardContext(): CardTaskContext;
+  chatUndo(): ChatUndo;
+}
+
+/** This view's undo steps: moving along them, their two buttons, dropping them, and the one step a chat reply leaves. */
+export class HistoryTravel {
+  constructor(private readonly host: HistoryTravelHost) {}
+  private get map(): MapDocument | null {
+    return this.host.session().map;
+  }
+  private get path(): string {
+    return this.host.session().path;
+  }
+  private get history(): History<Action> {
+    return this.host.session().history;
+  }
+  private get plugin(): VisualAgentMapPlugin {
+    return this.host.plugin();
+  }
+  private get mapWrite(): MapWrite {
+    return this.host.mapWrite();
+  }
+  private render(): void {
+    this.host.render();
+  }
+  private get chat(): MapChatPanel | null {
+    return this.host.chat();
+  }
+  private get contentEl(): HTMLElement {
+    return this.host.contentEl();
+  }
+  private get noteStyles(): NoteStyleStore {
+    return this.host.noteStyles();
+  }
+  private get cardContext(): CardTaskContext {
+    return this.host.cardContext();
+  }
+  private get chatUndo(): ChatUndo {
+    return this.host.chatUndo();
+  }
+  /** Another view changed a note by AI: this view's undo steps no longer match it. */
+  clearUndoHistory(): void {
+    this.history.clear();
+  }
+  async travel(redo: boolean): Promise<void> {
+    // Undo and redo replace Map.md like any change: an outside edit goes through the same conflict window first.
+    // The flag only counts for this click: a value left by another path must not show the notice.
+    this.mapWrite.adoptedHeldMap = false;
+    if (
+      this.map &&
+      this.path &&
+      (redo ? this.history.canRedo : this.history.canUndo) &&
+      (await this.mapWrite.resolveMapConflict())
+    ) {
+      await this.mapWrite.persist();
+      await this.mapWrite.hydrate();
+      this.render();
+      return;
+    }
+    if (this.mapWrite.adoptedHeldMap) {
+      // The step this click would have undone or redone is gone with the history: say so instead of doing nothing.
+      this.mapWrite.adoptedHeldMap = false;
+      await this.mapWrite.hydrate();
+      this.render();
+      new Notice(t("ui.map_chat_history_reset_by_other_tab"));
+      return;
+    }
+    const action = redo ? this.history.redo() : this.history.undo();
+    if (!action) return;
+    try {
+      await (redo ? action.redo() : action.undo());
+      await this.mapWrite.hydrate();
+      this.render();
+      // A run's step goes on without the cards that changed since: say which stay as they are.
+      const kept = (action as { skipped?: string[] }).skipped;
+      if (kept?.length) new Notice(t("ui.history_kept_cards_0", [...new Set(kept)].join(t("ui.proof_join"))));
+    } catch (error) {
+      if (redo) this.history.undo();
+      else this.history.redo();
+      throw error;
+    }
+  }
+  updateHistoryButtons(): void {
+    // A reply's "Undo this reply" button follows redo / undo done by hand too.
+    this.chat?.refreshReplyUndo();
+    const undo = this.contentEl?.querySelector<HTMLButtonElement>("[data-history=undo]"),
+      redo = this.contentEl?.querySelector<HTMLButtonElement>("[data-history=redo]");
+    const label = (button: HTMLButtonElement, text: string): void => {
+      if (button.dataset.icon) button.setAttr("aria-label", text);
+      else button.setText(text);
+    };
+    if (undo) {
+      undo.disabled = !this.history.canUndo;
+      label(undo, this.history.undoEntry?.label ? t("ui.undo_0", this.history.undoEntry.label) : t("ui.undo"));
+    }
+    if (redo) {
+      redo.disabled = !this.history.canRedo;
+      label(redo, this.history.redoEntry?.label ? t("ui.redo_0", this.history.redoEntry.label) : t("ui.redo"));
+    }
+  }
+  /** The research's canonical Detail step for a card's own style (no Notice, nothing written); identity for "AI suggested". */
+  async chatCanonicalDetailOf(node: MapNode): Promise<(detail: string) => string> {
+    const note = await this.plugin.repo.readNote(node.path, this.map ?? undefined);
+    await this.noteStyles.refresh();
+    const language = cardOutputLanguage(
+      this.map,
+      this.plugin.settings.language,
+      note.title,
+      existingNoteLanguage(note)
+    );
+    const style = this.cardContext.topicStyle(note, undefined, language);
+    if (style.aiSections) return detail => detail;
+    return detail => canonicalDetail(detail, noteLanguageOf(language), style.template);
+  }
+  /** The end of a reply's writes: its one undo step, and the other tabs of the maps it touched forget their history. */
+  async closeChatReply(
+    run: ChatRun,
+    path: string,
+    touched: Set<string>,
+    record: Parameters<ChatUndo["closeReply"]>[3],
+    own: boolean,
+    wrote: boolean
+  ): Promise<void> {
+    await this.chatUndo.closeReply(run, path, touched, record, own, wrote);
+    if (wrote) {
+      for (const view of this.plugin.views())
+        if (view.historyTravel !== this && touched.has(view.mapPath)) view.historyTravel.clearUndoHistory();
+      this.updateHistoryButtons();
+    }
+  }
+}

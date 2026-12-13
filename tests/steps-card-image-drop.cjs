@@ -71,7 +71,7 @@ async function harness({ attachmentSetting = MEDIA } = {}) {
   view.focusNode = () => {}; view.openDetails = () => {};
   view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.mapWrite.hydrate();
-  view.render = () => { view.mapCanvas.stageEl.children = []; view.renderCanvasItems(); };
+  view.render = () => { view.mapCanvas.stageEl.children = []; view.canvasImageLayer.renderCanvasItems(); };
   const entries = [];
   const push = view.history.push.bind(view.history);
   view.history.push = entry => { entries.push(entry); push(entry); };
@@ -91,7 +91,7 @@ test('dropping a picture on a card appends the embed under User Notes and sets t
   const h = await harness();
   const before = h.note();
   const c = card();
-  h.view.onCardDrop(dragEvent([file(png())]), c, h.node);
+  h.view.imageDrop.onCardDrop(dragEvent([file(png())]), c, h.node);
   await h.settle();
   assert.deepEqual(h.mediaFiles(), [`${MEDIA}/pic.png`]);
   const text = h.note();
@@ -117,7 +117,7 @@ test('counterexample 1: rewriteNote throws -> the attachment is trashed and the 
   const before = h.note();
   const process = h.app.vault.process;
   h.app.vault.process = async () => { throw new Error('injected write failure'); };
-  h.view.onCardDrop(dragEvent([file(png())]), card(), h.node);
+  h.view.imageDrop.onCardDrop(dragEvent([file(png())]), card(), h.node);
   await h.settle();
   h.app.vault.process = process;
   assert.equal(h.note(), before);
@@ -136,7 +136,7 @@ test('counterexample 1b: a non-image, an SVG or a fake PNG writes nothing', asyn
     file(new TextEncoder().encode('not really a png').buffer, { type: 'image/png', name: 'fake.png' })
   ]) {
     const event = dragEvent([dropped]);
-    h.view.onCardDrop(event, card(), h.node);
+    h.view.imageDrop.onCardDrop(event, card(), h.node);
     await h.settle();
     assert.equal(event.defaultPrevented, true, 'the browser does not open the file');
   }
@@ -149,7 +149,7 @@ test('counterexample 1c: switching the map while the bytes are read writes nothi
   const h = await harness();
   const before = h.note();
   const gate = deferred();
-  h.view.onCardDrop(dragEvent([{ ...file(png()), arrayBuffer: async () => { await gate.promise; return png(); } }]), card(), h.node);
+  h.view.imageDrop.onCardDrop(dragEvent([{ ...file(png()), arrayBuffer: async () => { await gate.promise; return png(); } }]), card(), h.node);
   await dom.tick();
   h.view.mapQueue.mapOpenEpoch++;
   gate.resolve();
@@ -166,8 +166,8 @@ test('a queued card image is dropped before reading its bytes when the originati
     const image = { ...file(png()), arrayBuffer: async () => { reads++; return png(); } };
     if (paste) {
       h.view.selection.setSelected(h.node.id);
-      assert.equal(h.view.pasteCanvasImages(clipboardEvent([image])), true);
-    } else h.view.onCardDrop(dragEvent([image]), card(), h.node);
+      assert.equal(h.view.imageDrop.pasteCanvasImages(clipboardEvent([image])), true);
+    } else h.view.imageDrop.onCardDrop(dragEvent([image]), card(), h.node);
     h.view.mapQueue.mapOpenEpoch++;
     await h.settle();
     assert.equal(reads, 0);
@@ -179,7 +179,7 @@ test('a queued card image is dropped before reading its bytes when the originati
 test('counterexample 2: undo removes the embed and topic-cover and keeps the file', async () => {
   const h = await harness();
   const before = h.note();
-  h.view.onCardDrop(dragEvent([file(png())]), card(), h.node);
+  h.view.imageDrop.onCardDrop(dragEvent([file(png())]), card(), h.node);
   await h.settle();
   await h.entries[0].undo();
   assert.equal(h.note(), before, 'note is byte for byte as before');
@@ -189,7 +189,7 @@ test('counterexample 2: undo removes the embed and topic-cover and keeps the fil
 
 test('counterexample 3: redo points at the same path and adds no second file', async () => {
   const h = await harness();
-  h.view.onCardDrop(dragEvent([file(png())]), card(), h.node);
+  h.view.imageDrop.onCardDrop(dragEvent([file(png())]), card(), h.node);
   await h.settle();
   const done = h.note();
   await h.entries[0].undo();
@@ -205,7 +205,7 @@ test('counterexample 4: pasting a picture with no selected topic takes the free-
   const before = h.note();
   h.view.selection.setSelected(null);
   const event = clipboardEvent([file(png())]);
-  assert.equal(h.view.pasteCanvasImages(event), true);
+  assert.equal(h.view.imageDrop.pasteCanvasImages(event), true);
   assert.equal(event.defaultPrevented, true);
   await h.settle();
   assert.equal((await h.onDisk()).length, 1, 'a canvas item was added');
@@ -216,7 +216,7 @@ test('pasting a picture with a selected topic puts it on that card, not on the c
   const h = await harness();
   h.view.selection.setSelected(h.node.id);
   const event = clipboardEvent([file(png())]);
-  assert.equal(h.view.pasteCanvasImages(event), true);
+  assert.equal(h.view.imageDrop.pasteCanvasImages(event), true);
   assert.equal(event.defaultPrevented, true);
   await h.settle();
   assert.match(h.note(), /!\[\[Media\/pic\.png\]\]/);
@@ -227,29 +227,29 @@ test('paste leaves everything else alone: text only', async () => {
   const h = await harness();
   h.view.selection.setSelected(h.node.id);
   const textOnly = clipboardEvent([], { 'text/plain': 'hello' });
-  assert.equal(h.view.pasteCanvasImages(textOnly), false);
+  assert.equal(h.view.imageDrop.pasteCanvasImages(textOnly), false);
   assert.equal(textOnly.defaultPrevented, false);
 });
 
 test('dragover highlights the card with is-drop-target until it leaves or drops; the canvas hint is replaced meanwhile', async () => {
   const h = await harness();
   const c = card(), vp = h.view.mapCanvas.viewportEl;
-  h.view.onCanvasDragOver(dragEvent([]));
+  h.view.imageDrop.onCanvasDragOver(dragEvent([]));
   assert.ok(vp.hasClass('is-image-drop'), 'the canvas shows its dashed hint');
   const over = dragEvent([]);
-  h.view.onCardDragOver(over, c, h.node);
+  h.view.imageDrop.onCardDragOver(over, c, h.node);
   assert.equal(over.defaultPrevented, true);
   assert.equal(over.dataTransfer.dropEffect, 'copy');
   assert.equal(over.stopped, true, 'the canvas handler does not also take it');
   assert.ok(c.hasClass('is-drop-target'));
   assert.ok(!vp.hasClass('is-image-drop'), 'only one hint at a time');
-  h.view.onCardDragLeave(dragEvent([], { relatedTarget: null }), c);
+  h.view.imageDrop.onCardDragLeave(dragEvent([], { relatedTarget: null }), c);
   assert.ok(!c.hasClass('is-drop-target'));
-  h.view.onCardDragOver(dragEvent([]), c, h.node);
-  h.view.onCardDrop(dragEvent([]), c, h.node);
+  h.view.imageDrop.onCardDragOver(dragEvent([]), c, h.node);
+  h.view.imageDrop.onCardDrop(dragEvent([]), c, h.node);
   assert.ok(!c.hasClass('is-drop-target'), 'a drop clears it');
-  h.view.onCanvasDragOver(dragEvent([]));
-  h.view.onCanvasDragLeave(dragEvent([], { relatedTarget: null }));
+  h.view.imageDrop.onCanvasDragOver(dragEvent([]));
+  h.view.imageDrop.onCanvasDragLeave(dragEvent([], { relatedTarget: null }));
   assert.ok(!vp.hasClass('is-image-drop'));
 });
 
@@ -257,7 +257,7 @@ test('a drag that carries no files shows no highlight and is not consumed', asyn
   const h = await harness();
   const c = card();
   const text = dragEvent([], { dataTransfer: { files: [], types: ['text/plain'] } });
-  h.view.onCardDragOver(text, c, h.node);
+  h.view.imageDrop.onCardDragOver(text, c, h.node);
   assert.equal(text.defaultPrevented, false);
   assert.ok(!c.hasClass('is-drop-target'));
 });
@@ -276,7 +276,7 @@ test('a clipboard with text next to the picture is not taken by the card (the ou
   const h = await harness();
   h.view.selection.setSelected(h.node.id);
   const event = clipboardEvent([file(png())], { 'text/plain': 'a\n b' });
-  assert.equal(h.view.pasteCanvasImages(event), false);
+  assert.equal(h.view.imageDrop.pasteCanvasImages(event), false);
   assert.equal(event.defaultPrevented, false);
   await h.settle();
   assert.equal(h.counts.createBinary, 0);
@@ -385,7 +385,7 @@ test('default attachment setting (vault root): a picture dropped on a card goes 
   let asked = 0;
   h.app.fileManager.getAvailablePathForAttachment = async () => { asked++; return 'pic.png'; };
   assert.equal(h.node.path.startsWith(`${TOPICS}/map-i/Notes/`), true, 'the card note lives in Notes/');
-  h.view.onCardDrop(dragEvent([file(png())]), card(), h.node);
+  h.view.imageDrop.onCardDrop(dragEvent([file(png())]), card(), h.node);
   await h.settle();
   assert.equal(asked, 0);
   const stored = `${TOPICS}/map-i/Attachments/pic.png`;

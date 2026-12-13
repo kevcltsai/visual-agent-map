@@ -90,7 +90,7 @@ async function harness({ items, caps = { imageInput: { maxEdgePx: 1568, maxBytes
     if (original) app.vault[name] = async (file, ...rest) => { const result = await original(file, ...rest); if (!plugin.writing) view.changed(file); return result; };
   }
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.mapCanvas.stageEl = dom.element('div');
-  view.render = () => {}; view.focusNode = () => {}; view.edgeLayer.drawEdges = () => {}; view.updateHistoryButtons = () => {}; view.fit = () => {}; view.chatWindow.relocateMapChat = () => {};
+  view.render = () => {}; view.focusNode = () => {}; view.edgeLayer.drawEdges = () => {}; view.historyTravel.updateHistoryButtons = () => {}; view.fit = () => {}; view.chatWindow.relocateMapChat = () => {};
   const chat = fakeChat(control);
   view.chat = chat;
   await view.mapWrite.hydrate();
@@ -146,10 +146,10 @@ test('A5 undo: the whole reply is one step labelled "AI chat reply"; undo remove
   const reopened = await h.repo.readMap(MAP);
   assert.equal(reopened.canvasItems.find(i => i.id === 'img1').anchors.length, 3);
   assert.equal(reopened.canvasItems.find(i => i.id === 'img1').relations.length, 2);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(plain(await h.saved()), before, 'one undo takes back anchors, relations and the topic');
   assert.equal(h.view.history.undoEntry.label, 'earlier', 'only the reply was undone');
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.deepEqual(plain(await h.saved()), after, 'redo brings every part back');
 });
 
@@ -198,7 +198,7 @@ test('A5 ids: a made id that collides with a topic id or an anchor of the pictur
 
 test('A5 lock: link_anchor to an AI-locked topic is skipped, the anchor itself is still placed', async () => {
   const h = await harness();
-  await h.view.setAiLock([h.view.map.nodes.find(n => n.id === h.ids.a)], true);
+  await h.view.aiLockControl.setAiLock([h.view.map.nodes.find(n => n.id === h.ids.a)], true);
   const lines = await h.apply([addAnchor('p1', 0.2, 0.2, 'A'), link('anchor:p1', h.ids.a), link('anchor:p1', h.ids.b)]);
   assert.deepEqual(statuses(lines), ['done', 'skipped', 'done'], JSON.stringify(lines));
   assert.equal((await h.image()).relations.length, 1);
@@ -528,13 +528,13 @@ test('P4a undo (counter-example): the button undoes one step only while the repl
   assert.equal(h.view.history.undoEntry.label, 'later edit', 'no undo step was taken');
   assert.deepEqual(plain(h.notices), ['Other changes came after this reply. Press Cmd/Ctrl+Z to undo them in order.']);
   // The later step goes away by hand: now the reply is on top and the button works.
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(host.replyUndoState(token), 'top');
   assert.equal(await host.undoReply(token), 'undone');
   assert.equal((await h.image()).anchors.length, 1, 'the anchor of the reply is gone');
   assert.equal(host.replyUndoState(token), 'undone', 'undone: the button is disabled');
   assert.equal(await host.undoReply(token), 'later'); assert.equal(h.notices.length, 1, 'a second press does nothing and says nothing more');
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.equal(host.replyUndoState(token), 'top', 'redo brings the button back');
   assert.equal((await h.image()).anchors.length, 2);
 });
@@ -551,7 +551,7 @@ test('F-a B2 undo button goes through the write queue: the save raises no outsid
   assert.deepEqual(plain(h.control.outsideEdits), [], 'the undo save is VAM\'s own write: no modify event reaches changed(), which would clear the history');
   assert.equal(h.view.history.canRedo, true, 'the history is intact, so redo is possible');
   assert.equal(host.replyUndoState(token), 'undone', 'the button is disabled');
-  await h.plugin.mutate(async () => { await h.view.travel(true); });
+  await h.plugin.mutate(async () => { await h.view.historyTravel.travel(true); });
   assert.equal(host.replyUndoState(token), 'top', 'redo brings the button back');
   assert.equal((await h.image()).anchors.length, 2);
 });
@@ -595,7 +595,7 @@ test('F-a M1 a follow-up that waited is sent with the picture the chip still sho
 /** Draws the canvas into a stage the test can read (the harness stubs render), and returns the annotated picture's element. */
 function canvas(h) {
   h.view.mapCanvas.stageEl = dom.element('div'); h.app.vault.getResourcePath = () => 'app://x';
-  h.view.renderCanvasItems();
+  h.view.canvasImageLayer.renderCanvasItems();
   return () => dom.find(h.view.mapCanvas.stageEl, i => i.hasClass?.('vam-canvas-image') && i.dataset.itemId === 'img1');
 }
 const dots = el => dom.findAll(el, i => i.hasClass?.('is-preview'));
@@ -621,7 +621,7 @@ test('P4b preview: one dashed dot per add_anchor, drawn without changing the map
   assert.ok(dom.find(el(), i => i.hasClass('vam-anchor-preview-note')), 'the ghost note is there');
   assert.equal((await h.image()).anchors.length, 1, 'the map is untouched');
   assert.equal(h.view.history.undoEntry, undefined, 'and nothing went on the undo stack');
-  h.view.mapCanvas.stageEl = dom.element('div'); h.view.renderCanvasItems();
+  h.view.mapCanvas.stageEl = dom.element('div'); h.view.canvasImageLayer.renderCanvasItems();
   assert.equal(dots(dom.find(h.view.mapCanvas.stageEl, i => i.hasClass('is-annotated'))).length, 3, 'a full redraw keeps the preview');
   assert.deepEqual(plain(card.groups ?? []).map(g => g.label), ['Add or create (3)']);
 });
@@ -640,7 +640,7 @@ test('P4b preview (counter-example): Apply, Cancel, the next message, abort, a p
   let o = await planned();
   o.card.apply(); await until(() => o.h.chat.calls.filter(c => c[0] === 'settle').length >= 2);
   assert.equal(dots(o.el()).length, 0, 'applied'); assert.equal((await o.h.image()).anchors.length, 4);
-  o.h.view.mapCanvas.stageEl = dom.element('div'); o.h.view.renderCanvasItems();
+  o.h.view.mapCanvas.stageEl = dom.element('div'); o.h.view.canvasImageLayer.renderCanvasItems();
   assert.equal(solid(dom.find(o.h.view.mapCanvas.stageEl, i => i.hasClass('is-annotated'))).length, 4); assert.equal(countText(dom.find(o.h.view.mapCanvas.stageEl, i => i.hasClass('is-annotated'))), '4 anchor(s)');
   // Cancel.
   o = await planned(); o.card.cancel();
@@ -671,7 +671,7 @@ test('P4b preview (counter-example): Apply, Cancel, the next message, abort, a p
 test('P4b preview (counter-example): the plan has priority over the dots: a stale preview whose plan is gone is never drawn', async () => {
   const { h, el } = await planned();
   h.view.mapChatConversation.planToken++;
-  h.view.mapCanvas.stageEl = dom.element('div'); h.view.renderCanvasItems();
+  h.view.mapCanvas.stageEl = dom.element('div'); h.view.canvasImageLayer.renderCanvasItems();
   assert.equal(dots(dom.find(h.view.mapCanvas.stageEl, i => i.hasClass('is-annotated'))).length, 0);
   void el;
 });
@@ -718,11 +718,11 @@ test('F-b F2 (counter-example): pressing the title of a card that is already sel
   h.chat.setDropHighlight = () => {}; h.chat.hitTest = () => false;
   const edits = [];
   // The editor's repaint can hand focus back to the picture that had it, which selects the picture again (its focus listener).
-  h.view.startCardTitleEdit = (n, at) => { edits.push([n.id, at]); h.view.chatPicture.setChatImage('img1'); };
-  h.view.cardTextEditable = () => true; h.view.notes.set(node.id, h.view.notes.get(node.id) ?? { title: 'Ribeye' });
+  h.view.cardTextEdit.startCardTitleEdit = (n, at) => { edits.push([n.id, at]); h.view.chatPicture.setChatImage('img1'); };
+  h.view.cardTextEdit.cardTextEditable = () => true; h.view.notes.set(node.id, h.view.notes.get(node.id) ?? { title: 'Ribeye' });
   card.querySelector = sel => sel === '.vam-card-title' ? { isConnected: true, contains: () => false, getBoundingClientRect: () => ({ left: 0, right: 300, top: 0, bottom: 100 }) } : null;
-  h.view.caretOffsetAt = () => 0;
-  h.view.enableDrag(card, node, (point, wasSelected) => h.view.openCardTextEditor(point, card, node, wasSelected));
+  h.view.cardTextEdit.caretOffsetAt = () => 0;
+  h.view.enableDrag(card, node, (point, wasSelected) => h.view.cardTextEdit.openCardTextEditor(point, card, node, wasSelected));
   events.get('pointerdown')({ target: titleEl, button: 0, pointerId: 1, clientX: 5, clientY: 5 });
   events.get('pointerup')({ type: 'pointerup', target: titleEl, clientX: 5, clientY: 5 });
   assert.equal(edits.length, 0, 'a single click on the title no longer opens the title field (double-click, Enter or F2 do)');
@@ -762,7 +762,7 @@ test('F-b M7: clicking or focusing a picture selects it again after Esc cleared 
   h.view.chatPicture.setChatImage('img2');
   assert.equal(el().hasClass('is-selected'), false, 'another picture: the first one loses the outline');
   // A full redraw keeps the outline where the chip is.
-  h.view.chatPicture.setChatImage('img1'); h.view.mapCanvas.stageEl = dom.element('div'); h.view.renderCanvasItems();
+  h.view.chatPicture.setChatImage('img1'); h.view.mapCanvas.stageEl = dom.element('div'); h.view.canvasImageLayer.renderCanvasItems();
   assert.ok(dom.find(h.view.mapCanvas.stageEl, i => i.dataset?.itemId === 'img1').hasClass('is-selected'));
   assert.equal(dom.find(h.view.mapCanvas.stageEl, i => i.dataset?.itemId === 'img2').hasClass('is-selected'), false);
 });
@@ -817,7 +817,7 @@ test('P5 A13: 12 top-level add_child + 12 add_anchor + 12 link_anchor make 12 ri
   assert.equal(cards.length, 12);
   assert.deepEqual(plain(violations), [], 'ringViolations: none');
   assert.equal(h.view.history.undoEntry.label, 'AI chat reply');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(plain(await h.saved()), beforeSaved, 'one undo takes the whole reply back');
   assert.equal(h.view.history.undoEntry.label, 'earlier');
 });
@@ -1087,10 +1087,10 @@ test('place_image write (behaviour): one transaction adds an annotated image wit
   assert.equal(added.kind, 'annotated-image');
   assert.match(added.note, /red barn/);
   assert.equal(h.view.history.undoEntry.label, 'AI picture on the canvas');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(plain(await h.saved()), before, 'one undo step takes the picture back');
   assert.equal(h.view.history.undoEntry.label, 'earlier');
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.ok((await h.saved()).canvasItems.some(i => i.id === written.id), 'redo brings it back');
 });
 
@@ -1167,10 +1167,10 @@ test('G06a: the applied move is one undo step: undo restores the old position, r
   h.chat.plans[0].apply(); await settled(h);
   const after = plain(await h.saved());
   assert.equal(h.view.history.undoEntry.label, 'AI chat reply');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(plain(await h.saved()), before, 'one undo restores the old position');
   assert.equal(h.view.history.undoEntry.label, 'earlier');
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.deepEqual(plain(await h.saved()), after);
 });
 
@@ -1240,7 +1240,7 @@ test('G06b preview: a pending move_anchor draws a dashed marker at the suggested
   assert.equal(el().attrs['aria-label'], 'Annotated image: Cow cuts. Plan preview: 1 anchor(s) would move.');
   assert.deepEqual(await posOf(h), { kind: 'image-2d', x: 0.1, y: 0.1 }, 'the data is not moved');
   assert.equal(h.view.history.undoEntry, undefined);
-  h.view.mapCanvas.stageEl = dom.element('div'); h.view.renderCanvasItems();
+  h.view.mapCanvas.stageEl = dom.element('div'); h.view.canvasImageLayer.renderCanvasItems();
   const again = dom.find(h.view.mapCanvas.stageEl, i => i.hasClass?.('is-annotated'));
   assert.equal(moveTargets(again).length, 1, 'a full redraw keeps the preview'); assert.equal(moveLinks(again).length, 1);
 });
@@ -1253,7 +1253,7 @@ test('G06b apply: Apply takes the preview away and moves the anchor once; one un
   assert.equal(moveTargets(el()).length, 0); assert.equal(moveLinks(el()).length, 0); assert.equal(h.view.planPreview.current, null);
   assert.deepEqual(await posOf(h), { kind: 'image-2d', x: 0.6123, y: 0.7 });
   assert.equal(el().attrs['aria-label'], 'Annotated image: Cow cuts');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(plain(await h.saved()), before, 'one undo restores the old position');
   assert.equal(h.view.history.undoEntry.label, 'earlier');
 });
@@ -1279,7 +1279,7 @@ test('G06b (counter-example): Cancel, the next message, abort and a map switch c
 test('G06b (counter-example): the anchor deleted while the preview is up: no marker, no link, nothing throws; Apply is skipped and writes nothing', async () => {
   const { h, el, card } = await movePlanned();
   await h.edit(items => items.map(i => i.id === 'img1' ? { ...i, anchors: [] } : i));
-  h.view.mapCanvas.stageEl = dom.element('div'); h.view.renderCanvasItems(); h.view.planPreview.syncImages();
+  h.view.mapCanvas.stageEl = dom.element('div'); h.view.canvasImageLayer.renderCanvasItems(); h.view.planPreview.syncImages();
   const again = dom.find(h.view.mapCanvas.stageEl, i => i.hasClass?.('is-annotated'));
   assert.equal(moveTargets(again).length, 0); assert.equal(moveLinks(again).length, 0);
   assert.equal(again.attrs['aria-label'], 'Annotated image: Cow cuts', 'no phantom move in the text');
@@ -1308,7 +1308,7 @@ test('G06b (counter-example): the picture file replaced while the preview is up:
   const { h } = await movePlanned({ ...moveAnchor('old1', 0.6123, 0.7), imageRef: 'attachments/a.png' });
   assert.equal(moveTargets(dom.find(h.view.mapCanvas.stageEl, i => i.hasClass?.('is-annotated'))).length, 1, 'same file: drawn');
   await h.edit(items => items.map(i => i.id === 'img1' ? { ...i, path: 'attachments/other.png' } : i));
-  h.view.mapCanvas.stageEl = dom.element('div'); h.view.renderCanvasItems();
+  h.view.mapCanvas.stageEl = dom.element('div'); h.view.canvasImageLayer.renderCanvasItems();
   const again = dom.find(h.view.mapCanvas.stageEl, i => i.hasClass?.('is-annotated'));
   assert.equal(moveTargets(again).length, 0); assert.equal(moveLinks(again).length, 0);
   assert.equal(again.attrs['aria-label'], 'Annotated image: Cow cuts');
@@ -1467,10 +1467,10 @@ test('image root: one undo takes the whole reply back (root, parts, topicId, anc
   const afterSaved = plain(await h.saved());
   assert.ok(afterSaved.canvasItems.find(i => i.id === 'img1').topicId);
   assert.equal(h.view.history.undoEntry.label, 'AI chat reply');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(plain(await h.saved()), beforeSaved, 'one undo restores the map');
   assert.equal(h.view.history.undoEntry.label, 'earlier');
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.deepEqual(plain(await h.saved()), afterSaved, 'redo brings it back');
 });
 

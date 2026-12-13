@@ -347,7 +347,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     resolveModel: (path, map, runOnce, current) => this.repo.resolveTopicModel(path, map, runOnce, current),
     treeModel: () => this.treeModelChoice(),
     clearOtherHistory: origin => {
-      for (const view of this.views()) if (view !== origin) view.clearUndoHistory();
+      for (const view of this.views()) if (view !== origin) view.historyTravel.clearUndoHistory();
     },
     refreshViews: () => {
       for (const view of this.views()) view.reloadAfterAiRun();
@@ -388,7 +388,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     }),
     begin: path => this.topicRuns.begin(path, "research"),
     clearUndo: path => {
-      for (const view of this.views()) if (view.mapPath === path) view.clearUndoHistory();
+      for (const view of this.views()) if (view.mapPath === path) view.historyTravel.clearUndoHistory();
     },
     log: line => this.logs.appendLog("info", line),
     t: (key, ...values) => t(key, ...values),
@@ -1748,7 +1748,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     });
     this.addLocalizedCommand("import-outline", "ui.command_import_outline", () => {
       void this.activateView()
-        .then(() => this.views()[0]?.openOutlineImport())
+        .then(() => this.views()[0]?.outlineImport.openOutlineImport())
         .catch(error => new Notice(String(error)));
     });
     this.addLocalizedCommand("build-analysis-tree", "ui.command_build_analysis_tree", () => {
@@ -1768,7 +1768,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       void this.activateView()
         .then(() => {
           const view = this.views()[0];
-          if (view) chooseAndImportExchange(view);
+          if (view) chooseAndImportExchange(view.outlineImport);
         })
         .catch(error => new Notice(String(error)));
     });

@@ -91,7 +91,7 @@ async function harness({ book, stages = {}, issue, phase }) {
   await view.mapWrite.hydrate();
   for (const [key, stage] of Object.entries(stages)) Object.assign(view.notes.get(ids[key]), { pipelineStage: stage, bookRole: key === 'root' ? 'intro' : 'body', ...(stage === 'needs-review' ? { pipelineIssue: issue } : {}) });
   view.render = () => { view.rendered = (view.rendered ?? 0) + 1; };
-  view.selection.moveTabStop(view.defaultTabStop(view.map.nodes));
+  view.selection.moveTabStop(view.keyboardNav.defaultTabStop(view.map.nodes));
   const paint = () => { view.mapCanvas.stageEl = dom.element('div'); view.mapCanvas.cardEls.clear(); for (const n of view.map.nodes) view.renderNode(n); return view.mapCanvas.stageEl; };
   return { view, ids, paint, entries, notices, plugin, ctl };
 }
@@ -103,7 +103,7 @@ const menuRows = (h, nodeKey) => {
   const items = [];
   const chain = it => ({ setTitle(x) { it.title = x; return this; }, setIcon() { return this; }, setDisabled(d) { it.disabled = d; return this; }, setChecked() { return this; }, setWarning() { return this; }, setSubmenu() { return { addItem() { return this; }, addSeparator() { return this; } }; }, onClick(fn) { it.fn = fn; return this; }, dom: { addClass(c) { it.cls = c; }, createSpan(o) { it.hints.push(o); } } });
   const menu = { addItem(build) { const it = { hints: [] }; build(chain(it)); items.push(it); return menu; }, addSeparator() { return menu; } };
-  h.view.addCardMenuActions(menu, h.view.map.nodes.find(n => n.id === h.ids[nodeKey]));
+  h.view.cardMenu.addCardMenuActions(menu, h.view.map.nodes.find(n => n.id === h.ids[nodeKey]));
   return items;
 };
 // The titles of the rows that can be used now.
@@ -178,12 +178,12 @@ test('book lock: the entries refuse too while the book writes (AI chat, the + li
   assert.equal(h.view.topicChatRequest.topicChatOpen ?? null, null, 'no topic chat opens');
   let menus = 0;
   h.view.uiParts.newMenu = () => { menus++; return { addItem() { return this; }, addSeparator() { return this; }, showAtMouseEvent() {}, select() {} }; };
-  h.view.openAddMenu({ clientX: 1, clientY: 1, preventDefault() {}, stopPropagation() {} }, node);
+  h.view.cardMenu.openAddMenu({ clientX: 1, clientY: 1, preventDefault() {}, stopPropagation() {} }, node);
   assert.equal(menus, 0, 'the + list does not open');
   const count = h.view.map.nodes.length;
   const card = (h.paint(), h.view.mapCanvas.cardEls.get(h.ids.a));
   let removed = 0;
-  h.view.removeByKey = () => { removed++; };
+  h.view.topicRemoval.removeByKey = () => { removed++; };
   card.fire('keydown', { key: 'Delete', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, repeat: false, isComposing: false, currentTarget: card });
   await dom.tick();
   assert.equal(removed, 0, 'Delete removes nothing');
@@ -244,7 +244,7 @@ const cardMenus = h => {
 };
 const boundCardRightClick = (h, target) => {
   h.view.mapCanvas.viewportEl = dom.element('div');
-  h.view.setupCanvasImageInput();
+  h.view.imageDrop.setupCanvasImageInput();
   h.view.mapCanvas.viewportEl.fire('contextmenu', { target: { closest: sel => (sel === '.vam-node' ? target : null) }, clientX: 5, clientY: 5 });
 };
 test('G04-z: while the notes load the real contextmenu binding opens the card list, rows greyed with the reason, same as ⋯; selection mode, presentation and other targets open nothing', async () => {

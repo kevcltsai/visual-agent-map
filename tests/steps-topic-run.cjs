@@ -654,8 +654,8 @@ test('a plugin that has no TopicRuns fails the view research entry loudly instea
 test('the plugin clears the undo history of every other view and redraws all views through the view methods', () => {
   const plugin = realPlugin();
   const calls = [];
-  const other = { clearUndoHistory: () => calls.push('clear-other'), reloadAfterAiRun: () => calls.push('reload-other') };
-  const origin = { clearUndoHistory: () => calls.push('clear-origin'), reloadAfterAiRun: () => calls.push('reload-origin') };
+  const other = { historyTravel: { clearUndoHistory: () => calls.push('clear-other') }, reloadAfterAiRun: () => calls.push('reload-other') };
+  const origin = { historyTravel: { clearUndoHistory: () => calls.push('clear-origin') }, reloadAfterAiRun: () => calls.push('reload-origin') };
   plugin.views = () => [origin, other];
   plugin.topicRuns.ports.clearOtherHistory(origin); plugin.topicRuns.ports.refreshViews();
   assert.deepEqual(calls, ['clear-other', 'reload-origin', 'reload-other']);

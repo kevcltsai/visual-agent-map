@@ -52,7 +52,7 @@ async function harness({ aim = false } = {}) {
   view.path = MAP; view.map = await repo.readMap(MAP); view.mapCanvas.stageEl = stage; view.contentEl = content;
   view.focusNode = () => {}; view.openDetails = () => {};
   view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  view.render = () => { view.mapCanvas.cardEls.clear(); stage.children = []; view.selection.moveTabStop(view.defaultTabStop(view.map.nodes)); for (const n of view.map.nodes) view.renderNode(n); };
+  view.render = () => { view.mapCanvas.cardEls.clear(); stage.children = []; view.selection.moveTabStop(view.keyboardNav.defaultTabStop(view.map.nodes)); for (const n of view.map.nodes) view.renderNode(n); };
   await view.mapWrite.hydrate(); view.render();
   return { repo, app, contents, view, plugin, ids, notices, map: () => view.map, saved: () => repo.readMap(MAP), notes: () => view.notes, history: () => view.history.past.length };
 }
@@ -105,7 +105,7 @@ test('P5 text paste: every indentation style makes the same levels, under the se
     assert.equal(byTitle.Delta.parentId, byTitle.Alpha.id, name);
     assert.equal(h.history(), 1, `${name}: one history step`);
     assert.equal((await h.saved()).nodes.length, 9, `${name}: saved`);
-    await h.view.travel(false); await tick();
+    await h.view.historyTravel.travel(false); await tick();
     assert.equal(h.map().nodes.length, 5, `${name}: undo removes the tree`);
   }
 });

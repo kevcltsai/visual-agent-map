@@ -80,7 +80,7 @@ function makeView(timers = { setTimeout, clearTimeout }) {
   Object.assign(view.mapCanvas ??= {}, { cardEls: new Map(), summaryEls: new Map(), viewportEl: { clientWidth: 1000, clientHeight: 600, getBoundingClientRect: () => ({ left: 0, top: 0, right: 1000, bottom: 600 }) }, stageEl: { style: {}, querySelector: () => null } });
   view.selection.setSelected('a');
   view.mapCanvas.cardEls.set('b', { getBoundingClientRect: () => ({ left: 400, right: 680, top: 2000, bottom: 2180 }), focus() {} });
-  view.canvasNodes = () => nodes;
+  view.keyboardNav.canvasNodes = () => nodes;
   view.transform = () => {};
   view.selectMapNode = node => { view.selection.setSelected(node.id); };
   return { view, writes, nodes };
@@ -91,7 +91,7 @@ const flush = () => new Promise(resolve => setTimeout(resolve, 700));
 test('arrow-key navigation moves the camera in memory and writes nothing to Map.md', async () => {
   const { view, writes, nodes } = makeView();
   const before = view.map.viewport.y;
-  view.moveKeyboardFocus(nodes[1]); // off screen: the camera follows
+  view.keyboardNav.moveKeyboardFocus(nodes[1]); // off screen: the camera follows
   assert.notEqual(view.map.viewport.y, before, 'camera followed the card');
   assert.equal(view.viewportTimer, null, 'no save was scheduled');
   await flush();
@@ -527,7 +527,7 @@ test('the selection bar joins names with the localized list separator and reads 
   const view = bareView({ expansionBatches: new Map(), settings: { ...DEFAULT_SETTINGS, language: 'en' } }, { notes: titles, map: { nodes: [] }, path: 'Map.md' });
   view.selection.replaceMulti(['a', 'b', 'c']);
   view.mergeFlow.mergeCheck = () => ({ ok: true }); view.runAvailability.multiResearchKey = () => 'k';
-  const bar = view.renderSelectionBar(fakeEl());
+  const bar = view.selectionBar.renderSelectionBar(fakeEl());
   const names = bar.children[0];
   // B09: the bar reads "3 selected"; the names moved to the aria-label.
   assert.equal(names.text, '3 selected');
@@ -593,10 +593,10 @@ test('bar children keep the same order and fixed labels at counts 1-3 (count spa
   view.mergeFlow.mergeCheck = () => ({ ok: true }); view.runAvailability.multiResearchKey = () => 'k';
   const shapes = [];
   setSelection(view, false, []);
-  assert.equal(view.renderSelectionBar(fakeEl()).children.length, 0);
+  assert.equal(view.selectionBar.renderSelectionBar(fakeEl()).children.length, 0);
   for (const ids of [['a'], ['a', 'b'], ['a', 'b', 'c']]) {
     setSelection(view, false, ids);
-    const bar = view.renderSelectionBar(fakeEl());
+    const bar = view.selectionBar.renderSelectionBar(fakeEl());
     assert.equal(bar.children[0].tag, 'span');
     shapes.push(bar.children.slice(1).map(c => c.text).join('|'));
   }
@@ -633,7 +633,7 @@ test('moveKeyboardFocus brings a card hidden under the toolbar into view, and le
     view.contentEl = { querySelector: selector => (selector === '.vam-map-tools' ? { getBoundingClientRect: () => ({ left: 12, top: 12, right: 400, bottom: 50 }) } : null) };
     view.mapCanvas.cardEls.set('b', { getBoundingClientRect: () => ({ left: 100, right: 380, top, bottom: top + 180 }), focus() {} });
     const before = view.map.viewport.y;
-    view.moveKeyboardFocus(nodes[1]);
+    view.keyboardNav.moveKeyboardFocus(nodes[1]);
     assert.equal(view.map.viewport.y !== before, follows, `top ${top}`);
   }
 });
@@ -642,7 +642,7 @@ test('applyInitialViewport moves a saved viewport that draws a card under the to
   for (const [saved, moves] of [[{ x: 0, y: 0, zoom: 1 }, true], [{ x: 0, y: 300, zoom: 1 }, false]]) {
     const { view, writes } = makeView();
     view.map.viewport = { ...saved };
-    view.canvasNodes = () => view.map.nodes;
+    view.keyboardNav.canvasNodes = () => view.map.nodes;
     view.map.nodes[0].x = 684; view.map.nodes[0].y = 0;
     view.map.nodes[1].x = 5000; view.map.nodes[1].y = 5000;
     view.mapCanvas.viewportEl.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1440, bottom: 700 });
@@ -658,7 +658,7 @@ test('applyInitialViewport lifts a saved viewport only on the first paint of a m
   const { view } = makeView();
   view.path = 'Maps/A/Map.md';
   view.map.viewport = { x: 0, y: 0, zoom: 1 };
-  view.canvasNodes = () => view.map.nodes;
+  view.keyboardNav.canvasNodes = () => view.map.nodes;
   view.map.nodes[0].x = 684; view.map.nodes[0].y = 0;
   view.map.nodes[1].x = 5000; view.map.nodes[1].y = 5000;
   view.mapCanvas.viewportEl.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1440, bottom: 700 });
@@ -947,13 +947,13 @@ test('card tools: labelled buttons from the card action list (AI explore, Style,
   const view = ['view.ts', 'card-toolbar.ts'].map(name => read(`experiences/visual-map/${name}`)).join('\n');
   // B08: the toolbar is drawn from the action list (CARD_TOOLBAR), each button's class from CARD_TOOL_CLASSES.
   assert.match(view, /paintCardToolbar\(tools: HTMLElement, node: MapNode\): CardActionContext \{[\s\S]*?actionsFor\("toolbar", ctx\)/);
-  assert.match(view, /private openCardMoreMenu\(button: HTMLElement, node: MapNode\)/, 'the toolbar More menu');
+  assert.match(read('experiences/visual-map/card-menu.ts'), /openCardMoreMenu\(button: HTMLElement, node: MapNode\)/, 'the toolbar More menu');
   const classes = view.slice(view.indexOf('const CARD_TOOL_CLASSES'), view.indexOf('};', view.indexOf('const CARD_TOOL_CLASSES')));
   for (const cls of ['vam-ai-explore', 'vam-card-tool-style', 'vam-detail-button']) assert.match(classes, new RegExp(`"${cls}"`), `${cls} button`);
   assert.match(view, /"vam-card-tool-more"/, 'the More button');
   assert.doesNotMatch(view, /vam-add-child-tool/, 'the toolbar has no Add (the edge + and Cmd-Enter add a subtopic)');
   assert.doesNotMatch(view, /"vam-node-tool"|"vam-fold-tool"|"vam-structure-tool"|"vam-select-subtopics-tool"|"vam-add-child"/, 'no icon-only hover tools, no + circle');
-  assert.match(view, /private openSelectionMoreMenu\(/, 'the selection bar keeps its More');
+  assert.match(fs.readFileSync(path.join(root, 'experiences/visual-map/selection-bar.ts'), 'utf8'), /private openSelectionMoreMenu\(/, 'the selection bar keeps its More');
   assert.match(view, /alignCardTools\(card: HTMLElement\)[\s\S]*placeCardTools\(card, tools/);
   const { translate } = load('i18n.ts');
   for (const lang of ['en', 'zh-TW', 'zh-CN']) for (const key of ['ui.card_more', 'ui.selection_more_hint', 'ui.selection_more', 'ui.selected_count_0']) {
@@ -978,18 +978,18 @@ test('selection bar: nothing before the first card is picked; then a narrow bott
   view.mergeFlow.mergeCheck = () => ({ ok: true }); view.runAvailability.multiResearchKey = () => 'k';
   const host = () => { const el = fakeEl(); el.toggleClass = (name, on) => (on ? el.classes.add(name) : el.classes.delete(name)); return el; };
   setSelection(view, true, []);
-  const none = host(); const empty = view.renderSelectionBar(none);
+  const none = host(); const empty = view.selectionBar.renderSelectionBar(none);
   assert.equal(empty.children.length, 0, 'no content before a card is picked');
   assert.ok(empty.classes.has('is-empty')); assert.equal(none.classes.has('has-selection-bar'), false);
   const labels = bar => bar.children.filter(c => c.tag === 'button').map(c => c.text);
   setSelection(view, true, ['a']);
-  const one = host(); const oneBar = view.renderSelectionBar(one);
+  const one = host(); const oneBar = view.selectionBar.renderSelectionBar(one);
   assert.deepEqual(labels(oneBar), ['Merge', 'Research', 'Color ▾', 'Size ▾', 'Move to…', '⋯', 'Done'], 'P3 order; B09: no "?" (it is the ⋯ menu\'s last row)');
   assert.ok(one.classes.has('has-selection-bar'));
   assert.ok(oneBar.children.find(c => c.text === 'Research').classes.has('mod-cta'));
   assert.equal(oneBar.children.find(c => c.text === 'Merge').classes.has('mod-cta'), false);
   setSelection(view, true, ['a', 'b']);
-  const two = view.renderSelectionBar(host());
+  const two = view.selectionBar.renderSelectionBar(host());
   assert.ok(two.children.find(c => c.text === 'Merge').classes.has('mod-cta'));
   assert.equal(two.children.find(c => c.text === 'Research').classes.has('mod-cta'), false);
   for (const button of two.children.filter(c => c.tag === 'button')) assert.ok(button.attrs['aria-label'] || button.text, 'every button is named');
@@ -1010,7 +1010,7 @@ test('selection bar (B09): an action that cannot run keeps its button (aria-disa
   const { translate } = load('i18n.ts');
   view.mergeFlow.mergeCheck = () => ({ ok: false, reason: 'ui.merge_needs_two' });
   setSelection(view, true, ['a']);
-  const workspace = host(); const off = view.renderSelectionBar(workspace);
+  const workspace = host(); const off = view.selectionBar.renderSelectionBar(workspace);
   const merge = off.children.find(c => c.text === 'Merge');
   assert.equal(merge.disabled, false); assert.equal(merge.attrs['aria-disabled'], 'true'); assert.equal(merge.attrs.title, translate('en', 'ui.merge_needs_two'));
   const why = off.children.filter(c => c.tag === 'span' && c.text === translate('en', 'ui.merge_needs_two'));
@@ -1019,7 +1019,7 @@ test('selection bar (B09): an action that cannot run keeps its button (aria-disa
   assert.equal(off.children.at(-1), why[0], 'the reason line is below the row'); assert.ok(off.classes.has('has-why')); assert.ok(workspace.classes.has('has-selection-why'));
   view.mergeFlow.mergeCheck = () => ({ ok: true });
   setSelection(view, true, ['a', 'b']);
-  const okWorkspace = host(); const on = view.renderSelectionBar(okWorkspace);
+  const okWorkspace = host(); const on = view.selectionBar.renderSelectionBar(okWorkspace);
   assert.equal(on.children.filter(c => c.tag === 'span' && c.attrs['aria-hidden'] !== 'true').length, 1, 'only the count span (and the group dividers): no reason line'); assert.equal(okWorkspace.classes.has('has-selection-why'), false);
   assert.equal(on.children.find(c => c.text === 'Merge').attrs['aria-disabled'], undefined);
   assert.equal(translate('zh-TW', 'ui.selected_count_0', 3), '已選 3 張'); assert.equal(translate('en', 'ui.selected_count_0', 3), '3 selected');
@@ -1033,7 +1033,7 @@ function fitWithToolsFixture() {
   const nodes = [{ id: 'c1', x: 0, y: 0 }, { id: 'c2', x: 0, y: 180 }, { id: 'c3', x: 0, y: 360 }, { id: 'c0', x: -360, y: 180 }]
     .map(n => ({ ...n, path: n.id + '.md', parentId: null }));
   view.map = { nodes, viewport: { x: 0, y: 0, zoom: 1 } };
-  view.canvasNodes = () => nodes;
+  view.keyboardNav.canvasNodes = () => nodes;
   delete view.transform; // the real transform: it re-aligns the open tool row, which can pan
   view.mapCanvas.textEls = new Map(); view.mapCanvas.summaryEls = new Map();
   view.mapCanvas.viewportEl = { toggleClass() {}, clientWidth: 640, clientHeight: 674, getBoundingClientRect: () => canvas };

@@ -58,7 +58,7 @@ async function layoutHarness(spec, extra = {}, layouts = {}) {
   view.mapLayout.cardHeightOf = () => 180;
   const named = title => view.map.nodes.find(n => view.notes.get(n.id)?.title === title);
   const menuTitles = () => menus.at(-1).items.map(item => (item.separator ? '---' : item.title));
-  const choose = async title => { view.openLayoutMenu({}); menus.at(-1).items.find(item => item.title === title).click(); await pending; await pending; };
+  const choose = async title => { view.layoutControls.openLayoutMenu({}); menus.at(-1).items.find(item => item.title === title).click(); await pending; await pending; };
   return { repo, view, named, menus, menuTitles, choose, settled: () => pending, fits: () => fits, saved: () => repo.readMap(LMAP), createSvg };
 }
 const edgeHost = () => ({ children: [], replaceChildren() { this.children = []; }, appendChild(child) { this.children.push(child); } });
@@ -123,7 +123,7 @@ async function clipHarness({ aim = false } = {}) {
   view.path = MAP; view.map = await repo.readMap(MAP); view.mapCanvas.stageEl = stage; view.contentEl = content;
   view.focusNode = () => {}; view.openDetails = () => {};
   view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  view.render = () => { view.mapCanvas.cardEls.clear(); stage.children = []; view.selection.moveTabStop(view.defaultTabStop(view.map.nodes)); for (const n of view.map.nodes) view.renderNode(n); };
+  view.render = () => { view.mapCanvas.cardEls.clear(); stage.children = []; view.selection.moveTabStop(view.keyboardNav.defaultTabStop(view.map.nodes)); for (const n of view.map.nodes) view.renderNode(n); };
   await view.mapWrite.hydrate(); view.render();
   return { repo, app, contents, view, plugin, sessionFor: bundle.sessionFor, ids, notices, map: () => view.map, saved: () => repo.readMap(MAP), notes: () => view.notes, history: () => view.history.past.length };
 }
@@ -208,7 +208,7 @@ const FOLLOW = 'Follow the map';
 const tree4 = [['Root', null, 1000, 80], ['A', 'Root', 1360, 0], ['B', 'Root', 1360, 300], ['A1', 'A', 1720, 0]];
 const branchPanel = (h, title) => {
   const panel = dom.element('panel');
-  h.view.renderBranchLayoutSection(panel, h.named(title));
+  h.view.layoutControls.renderBranchLayoutSection(panel, h.named(title));
   const group = dom.find(panel, item => (item.cls ?? '').includes('vam-branch-layout'));
   const read = () => dom.findAll(group, item => item.tag === 'button');
   return { read, state: () => read().map(b => [b.text, b.attrs['aria-pressed'], b.classes.includes('is-pressed')]), press: async label => { read().find(b => b.text === label).click(); await h.settled(); await h.settled(); } };
@@ -252,7 +252,7 @@ async function popoutOf(h) {
   other.path = MAP; other.map = await h.repo.readMap(MAP); other.mapCanvas.stageEl = stage; other.contentEl = content;
   other.focusNode = () => {}; other.openDetails = () => {};
   other.mapWrite.hydrate = async () => { other.notes = new Map(await Promise.all(other.map.nodes.map(async n => [n.id, await h.repo.readNote(n.path)]))); };
-  other.render = () => { other.mapCanvas.cardEls.clear(); stage.children = []; other.selection.moveTabStop(other.defaultTabStop(other.map.nodes)); for (const n of other.map.nodes) other.renderNode(n); };
+  other.render = () => { other.mapCanvas.cardEls.clear(); stage.children = []; other.selection.moveTabStop(other.keyboardNav.defaultTabStop(other.map.nodes)); for (const n of other.map.nodes) other.renderNode(n); };
   await other.mapWrite.hydrate(); other.render();
   h.app.workspace = { getLeavesOfType: () => [{ view: h.view }, { view: other }] };
   return other;

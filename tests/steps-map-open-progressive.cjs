@@ -116,13 +116,13 @@ async function harness({ count = 3, running = [], gate = true, heights = 100 } =
   view.render = () => {
     view.paintCount++;
     stage.children = []; view.mapCanvas.cardEls.clear();
-    const shown = view.canvasNodes();
+    const shown = view.keyboardNav.canvasNodes();
     view.selection.resetTabStop(shown.map(node => ({ id: node.id, parentId: node.parentId ?? null })));
     for (const node of shown) view.renderNode(node);
     for (const c of cards()) c.offsetHeight = heightNow;
     view.renders.push(snapshot());
     view.noteLoading.lockWhileLoading();
-    view.settleCardHeights();
+    view.cardFit.settleCardHeights();
   };
   const open = () => { chain = chain.then(() => view.openMapInMutation(MAP)); return chain; };
   return { repo, app, plugin, view, nodes, doc, open, release, log, reads, writes, marks, snapshot, cards, setHeights, stage,
@@ -275,7 +275,7 @@ test('c: nothing is written before the last note is read (settle, cover resize, 
   // Cards grow and overlap while the notes are still being read: nothing may tidy or save.
   h.setHeights(300);
   h.view.cardCoverLayer.afterCoverSized(h.cards()[0]);
-  h.view.settleCardHeights();
+  h.view.cardFit.settleCardHeights();
   h.view.mapQueue.enqueueDrop(async () => { h.writes.push('drop'); });
   await tick();
   assert.deepEqual(h.writes, []);
@@ -294,7 +294,7 @@ test('d: while reading, the edit switches are off and edit keys, menus, details 
   const done = h.open();
   await tick(); fireFrame();
   const { view } = h;
-  assert.equal(view.cardTextEditable(), false);
+  assert.equal(view.cardTextEdit.cardTextEditable(), false);
   assert.equal(view.summaries.canEditSummary(), false);
   assert.equal(view.canvasItemEdits.canEditCanvasItems(), false);
   assert.equal(view.canPresent(), false);
@@ -321,7 +321,7 @@ test('d: while reading, the edit switches are off and edit keys, menus, details 
   await done;
   assert.equal(view.summaries.canEditSummary(), true);
   assert.equal(view.canvasItemEdits.canEditCanvasItems(), true);
-  assert.equal(view.cardTextEditable(), true);
+  assert.equal(view.cardTextEdit.cardTextEditable(), true);
 });
 
 test('e: after the last note the loading state is gone, one full render follows, and the first look only records heights', async () => {
@@ -482,9 +482,9 @@ test('l: the previous map\'s sources are gone before the first frame', async () 
 });
 
 test('m: wiring: the outline waits, settle returns first, the open clears its state in finally, onClose cancels it', () => {
-  const source = fs.readFileSync(nodePath.join(__dirname, '..', 'experiences', 'visual-map', 'view.ts'), 'utf8');
+  const source = ['view', 'card-fit'].map(name => fs.readFileSync(nodePath.join(__dirname, '..', 'experiences', 'visual-map', `${name}.ts`), 'utf8')).join('\n');
   assert.match(source, /if \(!this\.noteLoading\.noteLoad\) this\.plugin\.syncOutline\(this\.map, this\.notes, this\);/);
-  const settle = source.slice(source.indexOf('private settleCardHeights('));
+  const settle = source.slice(source.indexOf('  settleCardHeights(): void'));
   assert.ok(settle.indexOf('if (this.noteLoading.noteLoad) return;') > 0 && settle.indexOf('if (this.noteLoading.noteLoad) return;') < settle.indexOf('const now = new Map'));
   const open = source.slice(source.indexOf('private async openMapInMutation('), source.indexOf('private async recoverInterruptedNotes('));
   assert.ok(open.indexOf('await this.mapWrite.hydrate(') < open.indexOf('await this.recoverInterruptedNotes(isCurrent)'));
@@ -576,7 +576,7 @@ test('q (B1): a card rebuilt in place is locked again, and no card action starts
   assert.equal(view.rerunStandard, undefined, 'the re-run with Standard entry is gone');
   let multi = 0;
   view.multiResearch.startMultiResearch = async () => { multi++; };
-  await view.retryWithOtherProvider([h.nodes[0]], 'gpt-6-luna');
+  await view.researchStatus.retryWithOtherProvider([h.nodes[0]], 'gpt-6-luna');
   assert.equal(multi, 0);
   assert.equal(view.selection.state.multiSelected.size, 0);
   // The remaining entry points start with the same guard.

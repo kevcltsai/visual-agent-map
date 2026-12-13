@@ -43,14 +43,14 @@ test('C1: addNode undo, redo, undo parks in the same Unassigned path both times 
   await h.view.addNode(h.root, 'Child');
   const created = h.view.map.nodes.find(n => n.id !== h.root.id);
   const text = h.contents.get(created.path);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   const first = h.notesIn('Unassigned');
   assert.equal(first.length, 1);
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.equal(h.contents.has(created.path), true, 'back at the original path');
   assert.equal(stable(h.contents.get(created.path)), stable(text));
   assert.equal(h.notesIn('Unassigned').length, 0);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(h.notesIn('Unassigned'), first, 'the second undo parks at the same path');
 });
 
@@ -62,7 +62,7 @@ test('C2: undo of a collapse after an unrecorded structural write refuses and ke
   await h.repo.saveMap(MAP, outside);
   h.view.map = await h.repo.readMap(MAP);
   const before = h.snapshot();
-  const error = await h.rejected(h.view.travel(false));
+  const error = await h.rejected(h.view.historyTravel.travel(false));
   assert.equal(error.kind, 'stale');
   assert.deepEqual(h.snapshot(), before);
   assert.equal((await h.repo.readMap(MAP)).title, 'Written by AIM');
@@ -78,16 +78,16 @@ test('C3: a batch followed by a coordinates-only write still undoes and redoes a
   for (const node of respaced.nodes) { node.x += 7; node.y += 11; }
   await h.repo.saveMap(MAP, respaced);
   h.view.map = await h.repo.readMap(MAP);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(h.view.map.nodes.length, 1, 'one undo removes the whole batch');
   const parked = h.notesIn('Unassigned').sort();
   assert.equal(parked.length, 3);
   assert.equal(h.view.history.canUndo, false);
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.equal(h.view.map.nodes.length, 4, 'one redo brings it all back');
   assert.equal(h.notesIn('Unassigned').length, 0);
   assert.equal(h.view.history.canRedo, false);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(h.notesIn('Unassigned').sort(), parked, 'the same parking paths as the first undo');
 });
 
@@ -100,7 +100,7 @@ test('C4: batch undo after one new note was moved away outside is refused as a w
   const MOVED = 'Agent Workspace/Topics/map-u/Moved by hand.md';
   const comparable = () => { const all = h.snapshot(); all.delete(MOVED); return all; };
   const before = comparable(), map = JSON.stringify(h.view.map);
-  const error = await h.rejected(h.view.travel(false));
+  const error = await h.rejected(h.view.historyTravel.travel(false));
   assert.equal(error.kind, 'stale');
   assert.deepEqual(comparable(), before, 'Map.md and the other notes are as before the undo');
   assert.equal(h.contents.has(MOVED), true);
@@ -203,10 +203,10 @@ test('Living Node creation: configured note is published in one undo step and re
   assert.equal((await h.repo.readNote(node.path)).aiCard, true);
   assert.match((await h.repo.readNote(node.path)).prompt, /Research this topic/);
   assert.equal((await h.repo.readMap(MAP)).nodes.length, 2);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal((await h.repo.readMap(MAP)).nodes.length, 1);
   assert.equal(h.view.history.canUndo, false);
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.equal((await h.repo.readMap(MAP)).nodes.length, 2);
   assert.equal((await h.repo.readNote(node.path)).aiCard, true);
   assert.match((await h.repo.readNote(node.path)).prompt, /Research this topic/);
@@ -271,10 +271,10 @@ test('tx.createNote: one commit makes the note with its summary, lists it, and k
   assert.match(h.contents.get(listed.path), /S made/, 'the note was written with its summary');
   assert.equal(h.notesIn('Notes').filter(p => /Made/.test(p)).length, 1);
   h.view.history.push(entry);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(h.contents.has(listed.path), false, 'undo moves the note away');
   assert.equal(h.notesIn('Unassigned').length, 1, 'to Unassigned');
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.equal(h.contents.has(listed.path), true, 'redo puts it back');
 });
 

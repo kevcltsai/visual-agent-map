@@ -70,7 +70,7 @@ async function harness({ integration = false, attachmentSetting = MEDIA } = {}) 
   view.focusNode = () => {}; view.openDetails = () => {};
   view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.mapWrite.hydrate();
-  view.render = () => { view.mapCanvas.stageEl.children = []; view.mapCanvas.stageEl.child('div', 'vam-node'); view.renderCanvasItems(); };
+  view.render = () => { view.mapCanvas.stageEl.children = []; view.mapCanvas.stageEl.child('div', 'vam-node'); view.canvasImageLayer.renderCanvasItems(); };
   const settle = async () => { await pending; await dom.tick(); await pending; await dom.tick(); };
   const fileText = () => contents.get(MAP);
   const onDisk = async () => { const items = (await repo.readMap(MAP)).canvasItems; return items === undefined ? undefined : plain(items); };
@@ -93,7 +93,7 @@ test('counter-example 1: dropping a non-image writes no attachment and does not 
     file(new TextEncoder().encode('not really a png').buffer, { type: 'image/png', name: 'fake.png' })
   ]) {
     const event = dropEvent([dropped]);
-    h.view.onCanvasDrop(event);
+    h.view.imageDrop.onCanvasDrop(event);
     await h.settle();
     assert.equal(event.defaultPrevented, true, 'the browser does not open the file');
   }
@@ -108,7 +108,7 @@ test('counter-example 2: switching the map while the bytes are read writes nothi
   const before = h.fileText();
   const gate = deferred();
   const slow = { ...file(png()), arrayBuffer: async () => { await gate.promise; return png(); } };
-  h.view.onCanvasDrop(dropEvent([slow]));
+  h.view.imageDrop.onCanvasDrop(dropEvent([slow]));
   await dom.tick();
   h.view.mapQueue.mapOpenEpoch++;
   gate.resolve();
@@ -119,12 +119,12 @@ test('counter-example 2: switching the map while the bytes are read writes nothi
   // A different map path is a switch too, and so is a closed view.
   const other = await harness();
   const slow2 = { ...file(png()), arrayBuffer: async () => { await dom.tick(); other.view.closed = true; return png(); } };
-  other.view.onCanvasDrop(dropEvent([slow2]));
+  other.view.imageDrop.onCanvasDrop(dropEvent([slow2]));
   await other.settle();
   assert.equal(other.counts.createBinary, 0);
   const third = await harness();
   const slow3 = { ...file(png()), arrayBuffer: async () => { third.view.path = 'Agent Workspace/Topics/map-z/Map.md'; return png(); } };
-  third.view.onCanvasDrop(dropEvent([slow3]));
+  third.view.imageDrop.onCanvasDrop(dropEvent([slow3]));
   await third.settle();
   assert.equal(third.counts.createBinary, 0);
 });
@@ -134,7 +134,7 @@ test('a queued canvas image belongs to the map open at the gesture, even before 
     const h = await harness();
     const before = h.fileText();
     let reads = 0;
-    h.view.onCanvasDrop(dropEvent([{ ...file(png()), arrayBuffer: async () => { reads++; return png(); } }]));
+    h.view.imageDrop.onCanvasDrop(dropEvent([{ ...file(png()), arrayBuffer: async () => { reads++; return png(); } }]));
     // The harness schedules mutation work in a microtask: invalidate the gesture before that work starts.
     if (changed === 'epoch') h.view.mapQueue.mapOpenEpoch++;
     if (changed === 'path') h.view.path = 'Other.md';
@@ -156,13 +156,13 @@ test('a file picker result is ignored after its original map session changes', a
     click() {},
     remove() { removed++; }
   });
-  h.view.queueCanvasImages = () => { queued++; };
-  h.view.openCanvasImagePicker({ x: 1, y: 2 });
+  h.view.imageDrop.queueCanvasImages = () => { queued++; };
+  h.view.imageDrop.openCanvasImagePicker({ x: 1, y: 2 });
   h.view.mapQueue.mapOpenEpoch++;
   change();
   assert.equal(removed, 1);
   assert.equal(queued, 0);
-  h.view.openCanvasImagePicker({ x: 1, y: 2 });
+  h.view.imageDrop.openCanvasImagePicker({ x: 1, y: 2 });
   change();
   assert.equal(removed, 2);
   assert.equal(queued, 1);
@@ -173,7 +173,7 @@ test('counter-example 3: Map.md save fails after the attachment exists: that fil
   const before = h.fileText();
   const saveMap = h.repo.saveMap.bind(h.repo);
   h.repo.saveMap = async () => { throw new Error('injected saveMap'); };
-  h.view.onCanvasDrop(dropEvent([file(png())]));
+  h.view.imageDrop.onCanvasDrop(dropEvent([file(png())]));
   await h.settle();
   assert.equal(h.counts.createBinary, 1);
   assert.equal(h.counts.trashFile, 1, 'only the new file is trashed, once');
@@ -185,9 +185,9 @@ test('counter-example 3: Map.md save fails after the attachment exists: that fil
 
 test('counter-example 4: the same picture dropped twice reuses one file and adds two items', async () => {
   const h = await harness();
-  h.view.onCanvasDrop(dropEvent([file(png())], 110, 45));
+  h.view.imageDrop.onCanvasDrop(dropEvent([file(png())], 110, 45));
   await h.settle();
-  h.view.onCanvasDrop(dropEvent([file(png())], 210, 145));
+  h.view.imageDrop.onCanvasDrop(dropEvent([file(png())], 210, 145));
   await h.settle();
   assert.equal(h.counts.createBinary, 1, 'the second drop created no file');
   assert.deepEqual(h.mediaFiles(), [`${MEDIA}/pic.png`]);
@@ -202,7 +202,7 @@ test('a drop lands at the pointer in map units and keeps the picture ratio; undo
   const h = await harness();
   const entries = h.view.history.past.length;
   // viewport {x:50,y:20,zoom:2}, rect at (10,5): client (110,45) is stage ((110-10-50)/2, (45-5-20)/2) = (25,10)
-  h.view.onCanvasDrop(dropEvent([file(png(400, 200))], 110, 45));
+  h.view.imageDrop.onCanvasDrop(dropEvent([file(png(400, 200))], 110, 45));
   await h.settle();
   const [item] = await h.onDisk();
   assert.equal(item.kind, 'image');
@@ -220,21 +220,21 @@ test('a drop lands at the pointer in map units and keeps the picture ratio; undo
 test('dragover accepts only files on a map that can be edited', async () => {
   const h = await harness();
   const over = dropEvent([file(png())]);
-  h.view.onCanvasDragOver(over);
+  h.view.imageDrop.onCanvasDragOver(over);
   assert.equal(over.defaultPrevented, true);
   const text = { ...dropEvent([]), dataTransfer: { files: [], types: ['text/plain'] } };
-  h.view.onCanvasDragOver(text);
+  h.view.imageDrop.onCanvasDragOver(text);
   assert.equal(text.defaultPrevented, false, 'plain text is not ours');
 });
 
 test('D11: topic selection mode registers only the right-click (greyed image menu), no drag, drop or paste entry; a normal map registers all of them', async () => {
   for (const [name, options] of [['integration', { integration: true }]]) {
     const h = await harness(options);
-    h.view.setupCanvasImageInput();
+    h.view.imageDrop.setupCanvasImageInput();
     // V3.3 G04-y: the image's own menu (greyed rows) is the one entry still bound; drop, drag and paste stay unregistered.
     assert.deepEqual(Object.keys(h.view.mapCanvas.viewportEl.listeners), ['contextmenu'], name);
     const event = dropEvent([file(png())]);
-    h.view.onCanvasDrop(event);
+    h.view.imageDrop.onCanvasDrop(event);
     await h.settle();
     assert.equal(h.counts.createBinary, 0, `${name}: even a direct call writes nothing`);
     const pasted = clipboardEvent({}, [file(png())]);
@@ -243,14 +243,14 @@ test('D11: topic selection mode registers only the right-click (greyed image men
     assert.equal(h.counts.createBinary, 0, `${name}: paste writes nothing`);
   }
   const h = await harness();
-  h.view.setupCanvasImageInput();
+  h.view.imageDrop.setupCanvasImageInput();
   for (const name of ['dragover', 'drop', 'contextmenu']) assert.ok(h.view.mapCanvas.viewportEl.listeners[name]?.length, name);
 });
 
 test('context menu on the empty canvas offers Insert image; on a card it does not', async () => {
   const h = await harness();
   const picked = [];
-  h.view.openCanvasImagePicker = point => picked.push(point);
+  h.view.imageDrop.openCanvasImagePicker = point => picked.push(point);
   const onCard = { clientX: 1, clientY: 1, preventDefault() {}, target: { closest: selector => (selector.includes('.vam-node') ? {} : null) } };
   h.view.onCanvasContextMenu(onCard);
   assert.equal(h.menus.length, 0);
@@ -264,9 +264,9 @@ test('context menu on the empty canvas offers Insert image; on a card it does no
 
 test('picked files go through the same path: refused and accepted alike', async () => {
   const h = await harness();
-  await h.view.insertCanvasImages([file(new TextEncoder().encode('x').buffer, { type: 'image/png', name: 'x.png' })], { x: 0, y: 0 });
+  await h.view.imageDrop.insertCanvasImages([file(new TextEncoder().encode('x').buffer, { type: 'image/png', name: 'x.png' })], { x: 0, y: 0 });
   assert.equal(h.counts.createBinary, 0);
-  await h.view.insertCanvasImages([file(png(100, 50), { name: 'ok.png' })], { x: 5, y: 6 });
+  await h.view.imageDrop.insertCanvasImages([file(png(100, 50), { name: 'ok.png' })], { x: 5, y: 6 });
   assert.equal((await h.onDisk()).length, 1);
 });
 
@@ -294,7 +294,7 @@ test('D6: image file without a selected topic becomes a canvas image at the last
   let items = await h.onDisk();
   assert.deepEqual([items[0].x, items[0].y], [175, 140]);
   // After the pointer moved over the canvas: client (110,45) -> (25,10)
-  h.view.onCanvasPointerMove({ clientX: 110, clientY: 45 });
+  h.view.imageDrop.onCanvasPointerMove({ clientX: 110, clientY: 45 });
   const second = clipboardEvent({}, [file(png(300, 150, 4), { name: 'b.png' })]);
   h.view.mapClipboard.onClipboardEvent('paste', second);
   await h.settle();
@@ -374,7 +374,7 @@ test('default attachment setting (vault root): a dropped picture is stored in th
     h.app.vault.getConfig = key => (key === 'attachmentFolderPath' ? setting : undefined);
     let asked = 0;
     h.app.fileManager.getAvailablePathForAttachment = async () => { asked++; return 'pic.png'; };
-    h.view.onCanvasDrop(dropEvent([file(png())]));
+    h.view.imageDrop.onCanvasDrop(dropEvent([file(png())]));
     await h.settle();
     assert.equal(asked, 0, 'Obsidian is not asked for the vault root');
     assert.deepEqual((await h.onDisk()).map(item => item.path), [`${attachments}/pic.png`], String(setting));
@@ -387,7 +387,7 @@ test('default attachment setting (vault root): a dropped picture is stored in th
 test('image root: a pasted or picked picture is an ordinary image and makes no root topic and no note', async () => {
   const h = await harness();
   const nodes = (await h.repo.readMap(MAP)).nodes.length, notes = [...h.contents.keys()].filter(p => p.endsWith('.md')).sort();
-  await h.view.insertCanvasImages([file(png(100, 50), { name: 'ok.png' })], { x: 5, y: 6 });
+  await h.view.imageDrop.insertCanvasImages([file(png(100, 50), { name: 'ok.png' })], { x: 5, y: 6 });
   const items = await h.onDisk();
   assert.equal(items.length, 1);
   assert.equal(items.some(i => i.topicId !== undefined), false, 'no picture is linked to a topic');

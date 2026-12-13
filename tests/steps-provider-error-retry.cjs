@@ -66,6 +66,7 @@ function fixture({ notes, available = ['gpt-5.6-luna', 'claude:sonnet'], current
     multiResearchKey: () => 'multi',
     buttons: []
   });
+  view.cardContext.readMapSourceGroups = view.readMapSourceGroups;
   view.uiParts.button = (parent, text, onClick) => { view.buttons.push({ text, onClick }); return { addClass() {}, setAttr() {} }; };
   view.multiResearch.startMultiResearch = async (request, key) => { started.push({ request, key, selected: [...view.selection.state.multiSelected] }); };
   return { view, nodes, started };
@@ -77,7 +78,7 @@ test('a quota failure on Codex offers claude:sonnet; pressing it runs this batch
   const { view, nodes, started } = fixture({ notes });
   const before = JSON.stringify([...view.notes]);
   assert.equal(view.runAvailability.otherProviderTarget(nodes), 'claude:sonnet');
-  view.renderOtherProviderButton({}, nodes, 'key');
+  view.researchStatus.renderOtherProviderButton({}, nodes, 'key');
   assert.equal(view.buttons.length, 1);
   assert.match(view.buttons[0].text, /L:claude:sonnet/);
   await view.buttons[0].onClick();
@@ -95,7 +96,7 @@ test('counterexample: a timeout or format error gets no button', () => {
   for (const reason of ['The AI call timed out', 'not valid JSON']) {
     const { view, nodes } = fixture({ notes: { a: failed('gpt-5.6-luna', reason) } });
     assert.equal(view.runAvailability.otherProviderTarget(nodes), null);
-    view.renderOtherProviderButton({}, nodes);
+    view.researchStatus.renderOtherProviderButton({}, nodes);
     assert.equal(view.buttons.length, 0);
   }
 });
@@ -128,7 +129,7 @@ test('D4: retry with another provider keeps the batch requirements, sources, not
   const { view, nodes, started } = fixture({ notes: { a: failed('gpt-5.6-luna', CODEX_QUOTA) } });
   const groups = [{ id: 'kept-source' }];
   view.multiResearch.batchRequests.set('key', { requirements: 'be brief', noteStyle: 'builtin:x', rewrite: true, referenceGroups: groups });
-  await view.retryWithOtherProvider(nodes, 'claude:sonnet', 'key');
+  await view.researchStatus.retryWithOtherProvider(nodes, 'claude:sonnet', 'key');
   assert.deepEqual(JSON.parse(JSON.stringify(started[0].request)), {
     requirements: 'be brief', noteStyle: 'builtin:x', rewrite: true, referenceGroups: groups, model: 'claude:sonnet'
   });
@@ -136,7 +137,7 @@ test('D4: retry with another provider keeps the batch requirements, sources, not
 
 test('retry with another provider of a batch with no kept request reads the map sources afresh', async () => {
   const { view, nodes, started } = fixture({ notes: { a: failed('gpt-5.6-luna', CODEX_QUOTA) } });
-  await view.retryWithOtherProvider(nodes, 'claude:sonnet', 'key');
+  await view.researchStatus.retryWithOtherProvider(nodes, 'claude:sonnet', 'key');
   assert.deepEqual(JSON.parse(JSON.stringify(started[0].request)), {
     requirements: '', referenceGroups: [{ id: 'map-source' }], model: 'claude:sonnet'
   });

@@ -57,7 +57,7 @@ async function harness({ collapse = true } = {}) {
   view.focusNode = (node, persist) => { centred.push({ id: node.id, persist }); };
   const reload = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   view.mapWrite.hydrate = reload;
-  const visible = () => view.canvasNodes(); // what the canvas draws, including a branch the search opens for itself (B14)
+  const visible = () => view.keyboardNav.canvasNodes(); // what the canvas draws, including a branch the search opens for itself (B14)
   let renders = 0;
   const carets = [];
   const build = () => {

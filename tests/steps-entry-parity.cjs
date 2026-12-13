@@ -125,13 +125,13 @@ test('request level: the multi-select dialog and "retry with another provider" c
   Object.assign(view.uiParts, { fieldLinks: () => ({}), openMapModal: dialog => { view.dialog = dialog; } });
   view.multiResearch.startMultiResearch = async request => { sent.push(request); };
   view.selection.replaceMulti(['a']);
-  view.openMultiResearch();
+  view.researchStatus.openMultiResearch();
   view.dialog.submit({ requirements: 'x' });
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(JSON.parse(JSON.stringify(sent[0].referenceGroups)), MAP_GROUPS, 'dialog: map sources');
   // The batch the dialog started is what "retry with another provider" repeats: sources and requirements stay, the model changes.
   view.multiResearch.batchRequests.set('multi', sent[0]);
-  await view.retryWithOtherProvider([NODE], 'claude:sonnet', 'multi');
+  await view.researchStatus.retryWithOtherProvider([NODE], 'claude:sonnet', 'multi');
   assert.deepEqual(JSON.parse(JSON.stringify(sent[1].referenceGroups)), MAP_GROUPS, 'retry: map sources');
   assert.equal(sent[1].requirements, 'x');
   assert.equal(sent[1].model, 'claude:sonnet');
@@ -228,7 +228,7 @@ test('research depth fast turns charts off only: images and videos still follow 
 });
 
 test('every research entry in the view builds its mode settings through modeOptions; aiModeOptions is called only inside it', () => {
-  const src = ['view.ts', 'research-run.ts', 'run-availability.ts', 'topic-chat-work.ts', 'outline-import-run.ts'].map(file => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map', file), 'utf8')).join('\n');
+  const src = ['view.ts', 'research-run.ts', 'run-availability.ts', 'topic-chat-work.ts', 'outline-import-run.ts', 'outline-import-control.ts'].map(file => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map', file), 'utf8')).join('\n');
   const calls = [...src.matchAll(/aiModeOptions\(/g)].map(m => m.index);
   const inside = calls.filter(at => / modeOptions\(\): AiModeOptions/.test(src.slice(Math.max(0, at - 260), at)));
   assert.equal(calls.length, inside.length, 'aiModeOptions is only called inside modeOptions');

@@ -197,9 +197,9 @@ test('collect snapshots: Visual Map expansion and synthesis tasks', async () => 
     const view = new VisualAgentMapView({ app }, plugin); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.focusNode = () => {}; view.cardContext.ancestorContext = async () => 'Ancestor chain A';
     const options = { researchMode: 'research', researchDepth: 'fast', visualMode: 'off', referenceGroups: [], shallowResearch: false, outputLanguage: language };
     contexts.kind = 'guided';
-    await view.proposeChildren(parent, options, 'Focus on risks', () => {}, () => {}).catch(() => {});
+    await view.childSuggestions.proposeChildren(parent, options, 'Focus on risks', () => {}, () => {}).catch(() => {});
     contexts.kind = 'guided-empty-direction';
-    await view.proposeChildren(parent, options, '', () => {}, () => {}).catch(() => {});
+    await view.childSuggestions.proposeChildren(parent, options, '', () => {}, () => {}).catch(() => {});
     contexts.kind = 'synthesis-directions';
     contexts.suggestions = [{ title: 'Direction one', task: 't', contribution: 'c' }];
     const synthesisOptions = { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', requirements: 'Only compare cost', referenceGroups: [], outputLanguage: language };

@@ -519,7 +519,7 @@ test('counterexample 1 (view half): the map\'s detailTemplateId / toneId change 
     const plain = await viewWorld({}, note);
     const mapped = await viewWorld({}, note);
     mapped.view.map = { detailTemplateId: 'textbook', toneId: 'plain' };
-    const summary = async (view, style) => JSON.stringify({ ref: style.recipe.ref, format: style.formatText, tone: style.toneText, tpl: style.template.id, ctx: style.contextFields, proposal: await view.proposalTone(note, { outputLanguage: 'en' }) });
+    const summary = async (view, style) => JSON.stringify({ ref: style.recipe.ref, format: style.formatText, tone: style.toneText, tpl: style.template.id, ctx: style.contextFields, proposal: await view.cardContext.proposalTone(note, { outputLanguage: 'en' }) });
     assert.equal(await summary(mapped.view, mapped.view.topicStyle(note, undefined, 'en')), await summary(plain.view, plain.view.topicStyle(note, undefined, 'en')), `${kind}: topicStyle`);
     assert.equal(await summary(mapped.view, await mapped.view.mapStyle('en', { kind })), await summary(plain.view, await plain.view.mapStyle('en', { kind })), `${kind}: mapStyle`);
   }

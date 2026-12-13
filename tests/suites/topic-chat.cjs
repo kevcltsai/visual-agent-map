@@ -659,12 +659,12 @@ integrationTest('E1a topic chat meta line counts the map sources (saved and outs
 integrationTest('topic chat entries: the empty suggestion panel, the card toolbar Research and the right-click entry open the topic chat; no entry opens the old dialog', async () => {
   const h = await harness();
   const panel = element('div'); panel.root = h.page.doc;
-  h.view.renderPendingProposals(panel, h.node('c'), h.view.notes.get(h.ids.c), () => {});
+  h.view.childSuggestions.renderPendingProposals(panel, h.node('c'), h.view.notes.get(h.ids.c), () => {});
   const open = find(panel, i => i.tag === 'button' && i.text === t('ui.ai_explore')); assert.ok(open, 'the empty panel has the button');
   const before = h.view.topicChatRequest.topicChatOpen; assert.equal(before?.entry.nodeId, undefined, 'no window before the click'); open.click();
   assert.equal(h.view.topicChatRequest.topicChatOpen?.entry.nodeId, h.ids.c, 'the panel button opens the topic chat');
   // The card toolbar is built by renderNode, which needs the full page; its source is checked instead (the tester sees the real button).
-  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const source = ['view', 'child-suggestions'].map(name => fs.readFileSync(path.join(root, `experiences/visual-map/${name}.ts`), 'utf8')).join('\n');
   const sites = [...source.matchAll(/t\("ui\.(?:ai_explore|card_tool_research)"\)/g)].map(m => source.slice(m.index, m.index + 200));
   // The right-click entry is drawn from the card action list (B07): its research action, named AI explore, runs host.research.
   const list = fs.readFileSync(path.join(root, 'experiences/visual-map/card-actions.ts'), 'utf8');
@@ -734,7 +734,7 @@ integrationTest('topic chat integration: a written result reaches the window eve
 
 integrationTest('topic chat counterexample 4: expand makes the subtopics at once - no dialog, no proposal step, one undo step, one sentence with the titles', async () => {
   const h = await harness();
-  h.view.proposeChildren = () => assert.fail('the guided proposal path is not used'); h.view.openChildSuggestions = () => assert.fail('no review window');
+  h.view.childSuggestions.proposeChildren = () => assert.fail('the guided proposal path is not used'); h.view.openChildSuggestions = () => assert.fail('no review window');
   h.plugin.outlineGeneration = { generate: async () => outlineOf('# Body\n## Light\n## Noise\n## Heat') };
   const before = (await h.saved()).length; const steps = h.view.history.past.length;
   const host = h.host('a');
@@ -1356,7 +1356,7 @@ integrationTest('topic chat Escape gives the focus back: to the button that open
   const escape = () => h.win().el.fire('keydown', { key: 'Escape' });
   // Button entry: the empty suggestion panel's AI explore button gets the focus back.
   const panel = element('div'); panel.root = h.page.doc;
-  h.view.renderPendingProposals(panel, h.node('c'), h.view.notes.get(h.ids.c), () => {});
+  h.view.childSuggestions.renderPendingProposals(panel, h.node('c'), h.view.notes.get(h.ids.c), () => {});
   const open = find(panel, i => i.tag === 'button' && i.text === t('ui.ai_explore'));
   open.focus = () => focused.push('button'); open.click(); escape();
   assert.deepEqual(plain(focused), ['button'], 'the button entry returns to its button');

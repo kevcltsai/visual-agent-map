@@ -72,7 +72,7 @@ test('C2: undo of a collapse after an unrecorded structural write refuses and ke
 test('C3: a batch followed by a coordinates-only write still undoes and redoes as one step, parking at the same paths', async () => {
   const h = await harness();
   const items = [{ title: 'One', task: 'a' }, { title: 'Two', task: 'b' }, { title: 'Under one', task: 'c', parentTitle: 'One' }];
-  await h.view.createChildBatch(h.root, items);
+  await h.view.childSuggestions.createChildBatch(h.root, items);
   assert.equal(h.view.map.nodes.length, 4);
   const respaced = await h.repo.readMap(MAP);
   for (const node of respaced.nodes) { node.x += 7; node.y += 11; }
@@ -93,7 +93,7 @@ test('C3: a batch followed by a coordinates-only write still undoes and redoes a
 
 test('C4: batch undo after one new note was moved away outside is refused as a whole and the pointer is restored', async () => {
   const h = await harness();
-  await h.view.createChildBatch(h.root, [{ title: 'One', task: '' }, { title: 'Two', task: '' }, { title: 'Three', task: '' }]); // empty tasks: no note-patch entries, so every step is a transaction
+  await h.view.childSuggestions.createChildBatch(h.root, [{ title: 'One', task: '' }, { title: 'Two', task: '' }, { title: 'Three', task: '' }]); // empty tasks: no note-patch entries, so every step is a transaction
   const victim = h.view.map.nodes[2];
   await h.app.vault.rename(h.app.vault.getAbstractFileByPath(victim.path), 'Agent Workspace/Topics/map-u/Moved by hand.md');
   // The stray note is outside the map: a derived-data rebuild may rewrite its Reference Links, so it is left out of the comparison.

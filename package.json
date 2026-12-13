@@ -29,7 +29,7 @@
     "check:scan": "node scripts/check-scan.mjs",
     "verify": "npm run lint && npm run format:check && npm run check:i18n && npm test && npm run check:artifacts",
     "verify:push": "npm run lint && node scripts/check-workflows.mjs && npm run format:check && npm run check:i18n && npm run build && npm run check:artifacts && npm run test:push",
-    "test:push": "node --test tests/suites/living-node-writer-guard.cjs tests/suites/architecture.cjs",
+    "test:push": "node scripts/test-push.mjs",
     "verify:fast": "npm run lint && npm run format:check && npm run check:i18n && npm run test:unit && npm run check:artifacts"
   },
   "devDependencies": {

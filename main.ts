@@ -1395,7 +1395,7 @@ export default class VisualAgentMapPlugin extends Plugin {
           leaf,
           path => this.revealFromOutline(path),
           // Drag and Alt+arrow in the outline move topics of the map it shows, through that view.
-          async (id, to) => (await this.outlineSourceView?.outlineMove(id, to)) ?? null
+          async (id, to) => (await this.outlineSourceView?.topicMove.outlineMove(id, to)) ?? null
         )
     );
     this.ribbonIcon = this.addRibbonIcon("brain-circuit", t("ui.open_map"), () => {

@@ -77,8 +77,8 @@ const snapshot = h => new Map(noteFiles(h).map(p => [p, h.contents.get(p)]));
 test('B11: choosing a parent calls moveBranches([node], parent, false) once; the dialog stays open with focus in the field', async () => {
   const h = await harness([['R', null, 80, 80], ['A', null, 80, 600], ['B', 'R', 420, 80]]);
   const calls = [];
-  const real = h.view.moveBranches;
-  h.view.moveBranches = function (...args) { calls.push(args); return real.apply(this, args); };
+  const real = h.view.topicMove.moveBranches;
+  h.view.topicMove.moveBranches = function (...args) { calls.push(args); return real.apply(this, args); };
   const { content } = h.open('B');
   const field = await pickParent(content, 'A');
   assert.equal(calls.length, 1, 'one move');
@@ -180,7 +180,7 @@ test('B11: card settings and expansion suggestions do not open while presenting 
   const h = await harness([['R', null, 80, 80], ['B', 'R', 420, 80]]);
   const before = snapshot(h), map = h.contents.get(MAP);
   for (const [name, set, unset] of [
-    ['presenting', () => { h.view.presentation = { ids: [], index: 0 }; }, () => { h.view.presentation = null; }],
+    ['presenting', () => { h.view.presentationSession.presentation = { ids: [], index: 0 }; }, () => { h.view.presentationSession.presentation = null; }],
     ['notes loading', () => { h.view.noteLoading.noteLoad = {}; }, () => { h.view.noteLoading.noteLoad = null; }]
   ]) {
     set();

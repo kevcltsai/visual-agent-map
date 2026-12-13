@@ -114,7 +114,7 @@ for (const [name, [extra, target]] of Object.entries(GUARDS)) {
 for (const k of ['s', 't']) {
   test(`P2 guard: ${k.toUpperCase()} in presentation mode does nothing and is not taken`, async () => {
     const view = harness();
-    view.presentation = true;
+    view.presentationSession.presentation = true;
     const event = key(k);
     view.onMapKeydown(event);
     await view.settled();

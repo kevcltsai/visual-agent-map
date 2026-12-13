@@ -247,7 +247,7 @@ test('a group drag released on a card through the document still ends the drag',
   h.view.selectionState.canSelectTopics = () => true;
   h.view.cardDrop.reparentTargetAt = () => ({ node: h.doc.nodes.find(n => n.id === 'd'), invalid: false });
   const moved = [];
-  h.view.moveBranches = async (roots, target) => { moved.push([roots.map(r => r.id).sort(), target.id]); };
+  h.view.topicMove.moveBranches = async (roots, target) => { moved.push([roots.map(r => r.id).sort(), target.id]); };
   h.cards.d.classList = { add() {}, remove() {} };
   h.down('a'); h.fire('a', 'pointermove', 40, 400);
   d.docFire('pointerup', 40, 400);

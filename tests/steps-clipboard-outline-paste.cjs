@@ -105,7 +105,7 @@ test('P5 text paste: every indentation style makes the same levels, under the se
     assert.equal(byTitle.Delta.parentId, byTitle.Alpha.id, name);
     assert.equal(h.history(), 1, `${name}: one history step`);
     assert.equal((await h.saved()).nodes.length, 9, `${name}: saved`);
-    await h.view.travel(false); await tick();
+    await h.view.historyTravel.travel(false); await tick();
     assert.equal(h.map().nodes.length, 5, `${name}: undo removes the tree`);
   }
 });

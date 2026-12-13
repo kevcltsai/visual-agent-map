@@ -1233,7 +1233,7 @@ test('V1: choosing Lay out downward is one write and one undo step; the field is
   const root = h.named('Root'), a = h.named('A');
   assert.ok(a.y > root.y && h.named('A1').y > a.y, 'children sit below their parent');
   assert.equal(h.fits(), 1);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal('layout' in h.view.map, false, 'undo removes the field'); assert.equal(positions(), before, 'undo restores the coordinates');
   for (const [title, kind] of [[UP, 'up'], [BALANCED, 'balanced'], [RADIAL, 'radial'], [TIMELINE, 'timeline'], [FISHBONE, 'fishbone']]) {
     await h.choose(title);
@@ -1383,7 +1383,7 @@ test('PV2-V6: in a timeline map, dragging the 3rd topic before the 1st reorders 
   assert.ok(t3.x < t1.x && t1.x < t2.x, 'the columns follow the new order');
   assert.equal(h.named('T1a').parentId, t1.id, 'a detail stays under its topic');
   assert.deepEqual(plainJson((await h.saved()).nodes.filter(n => n.parentId === h.named('Root').id).map(n => n.id)), [t3.id, t1.id, t2.id], 'saved order');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(topicOrder(h), ['T1', 'T2', 'T3']);
   assert.equal(JSON.stringify(h.view.map.nodes.map(n => [n.id, n.x, n.y])), before, 'undo restores order and coordinates');
 });
@@ -1431,7 +1431,7 @@ test('PV2-V8: a branch set to down then back to Follow the map loses the field a
   assert.equal('layout' in (await h.saved()).nodes.find(n => n.id === h.named('A').id), false);
   assert.equal(JSON.stringify(h.view.map.nodes.map(n => [n.id, n.x, n.y])), base, 'coordinates are the map default again');
   assert.deepEqual(plainJson(branchPanel(h, 'A').pressed), [FOLLOW]);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(plainJson(h.named('A').layout), { direction: 'down' });
 });
 

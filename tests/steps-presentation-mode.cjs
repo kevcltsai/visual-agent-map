@@ -217,7 +217,7 @@ test('42: keys in a text field or the chat are left alone; composition is ignore
 test('42: Mod+Z, Mod+Shift+Z, F2, Mod+Enter, Shift+Enter and Mod+F on the view scope are swallowed while presenting', async () => {
   const h = await harness();
   let travelled = 0, renamed = 0;
-  h.view.travel = async () => { travelled++; }; h.view.startCardTitleEdit = () => { renamed++; };
+  h.view.historyTravel.travel = async () => { travelled++; }; h.view.startCardTitleEdit = () => { renamed++; };
   const scopeKey = (key, mods) => h.view.scope.keys.find(k => k.key === key && k.modifiers.length === mods.length && mods.every(m => k.modifiers.includes(m)));
   const fire = (key, mods) => scopeKey(key, mods).func({ key, isComposing: false, defaultPrevented: false, target: element('div') }, {});
   h.view.selection.setSelected(null); h.doc.activeElement = h.card('alpha');

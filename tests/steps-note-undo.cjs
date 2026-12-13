@@ -12,7 +12,7 @@ test('a research that ends with count issues: undo takes them back with the text
   await h.start(); await h.finished();
   const paths = [h.root, ...h.kids].map(node => node.path);
   for (const path of paths) assert.equal((await h.repo.readNote(path)).detailFormatIssues.length, 1);
-  while (h.view.history.canUndo) await h.view.travel(false);
+  while (h.view.history.canUndo) await h.view.historyTravel.travel(false);
   for (const path of paths) assert.deepEqual([...(await h.repo.readNote(path)).detailFormatIssues], [], path);
 });
 

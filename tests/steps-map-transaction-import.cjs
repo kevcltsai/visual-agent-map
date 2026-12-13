@@ -81,7 +81,7 @@ test('I1: an outline import into a new tree is one undo step; undo parks all fiv
   assert.equal(h.view.history.past.length, entries + 1, 'one history step');
   const paths = imported(h).map(n => n.path).sort();
   const texts = new Map(paths.map(p => [p, h.contents.get(p)]));
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(h.view.map.nodes.length, 1);
   assert.deepEqual(h.orphans(), []);
   const parked = h.notesIn('Unassigned').sort();
@@ -90,11 +90,11 @@ test('I1: an outline import into a new tree is one undo step; undo parks all fiv
   for (const p of parked) assert.match(h.contents.get(p), /topic-state: unassigned/);
   const structure = JSON.stringify(h.view.map.nodes.map(n => [n.id, n.parentId]));
   assert.equal(structure, JSON.stringify([[h.root.id, null]]), 'Map.md structure equals the one before the import');
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.deepEqual(imported(h).map(n => n.path).sort(), paths, 'redo restores the exact paths');
   for (const p of paths) { assert.match(h.contents.get(p), /topic-state: active/); assert.equal(stableUndo(h.contents.get(p)), stableUndo(texts.get(p))); }
   assert.equal(h.notesIn('Unassigned').length, 0);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(h.notesIn('Unassigned').sort(), parked, 'the second undo parks at the same paths');
   assert.deepEqual(h.orphans(), [], 'the second undo leaves no note in Notes');
   assert.equal(h.calls.file.length, 0, 'no Update links dialog after redo and the second undo');
@@ -194,13 +194,13 @@ test('I8: an outside edit of Map.md after an import - undo and (on another round
   for (const side of ['undo', 'redo']) {
     const h = await harness();
     await h.view.outlineImportRun.importOutlineIntoMap(request(outline('Topic', 'Two')), { kind: 'tree' });
-    if (side === 'redo') await h.view.travel(false);
+    if (side === 'redo') await h.view.historyTravel.travel(false);
     const disk = await h.repo.readMap(MAP);
     const outside = await h.repo.createNote('Outside', 'gpt-6-luna', disk, MAP, 'workspace');
     Object.assign(outside, { parentId: h.root.id, x: 400, y: 600 });
     disk.nodes.push(outside);
     await h.repo.saveMap(MAP, disk);
-    await h.view.travel(side === 'redo');
+    await h.view.historyTravel.travel(side === 'redo');
     assert.equal(h.view.map.nodes.some(n => n.id === outside.id), true, `${side}: kept in the view`);
     assert.equal((await h.repo.readMap(MAP)).nodes.some(n => n.id === outside.id), true, `${side}: kept on disk`);
     assert.equal(h.view.history.canUndo, false, side); assert.equal(h.view.history.canRedo, false, side);
@@ -217,7 +217,7 @@ test('I9: an unrecorded structural write after an import makes undo refuse (stal
   await h.repo.saveMap(MAP, disk);
   h.view.map = await h.repo.readMap(MAP);
   const before = h.snapshot();
-  const error = await h.rejected(h.view.travel(false));
+  const error = await h.rejected(h.view.historyTravel.travel(false));
   assert.equal(error.kind, 'stale');
   assert.deepEqual(h.snapshot(), before);
   assert.equal(h.view.history.canUndo, true, 'pointer restored');
@@ -232,18 +232,18 @@ test('I10: a new note moved away outside makes undo stale; a parked note moved a
   await h.view.outlineImportRun.importOutlineIntoMap(request(outline('Topic', 'Two', 'Three')), { kind: 'tree' });
   await h.app.vault.rename(h.app.vault.getAbstractFileByPath(imported(h)[1].path), MOVED);
   let before = comparable(h);
-  let error = await h.rejected(h.view.travel(false));
+  let error = await h.rejected(h.view.historyTravel.travel(false));
   assert.equal(error.kind, 'stale');
   assert.deepEqual(comparable(h), before);
   assert.equal(h.view.history.canUndo, true);
   assert.equal(h.view.map.nodes.length, 4);
   const g = await harness();
   await g.view.outlineImportRun.importOutlineIntoMap(request(outline('Topic', 'Two', 'Three')), { kind: 'tree' });
-  await g.view.travel(false);
+  await g.view.historyTravel.travel(false);
   const parked = g.notesIn('Unassigned').sort();
   await g.app.vault.rename(g.app.vault.getAbstractFileByPath(parked[1]), MOVED);
   before = comparable(g);
-  error = await g.rejected(g.view.travel(true));
+  error = await g.rejected(g.view.historyTravel.travel(true));
   assert.equal(error.kind, 'stale');
   assert.deepEqual(comparable(g), before);
   assert.equal(g.view.history.canRedo, true, 'Redo is still available');
@@ -257,7 +257,7 @@ test('I11: a coordinates-only write after an import does not block undo (D-2026-
   for (const node of respaced.nodes) { node.x += 7; node.y += 11; }
   await h.repo.saveMap(MAP, respaced);
   h.view.map = await h.repo.readMap(MAP);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(h.view.map.nodes.length, 1);
   assert.equal((await h.repo.readMap(MAP)).nodes.length, 1);
   assert.equal(h.notesIn('Unassigned').length, 3, 'the notes are parked');

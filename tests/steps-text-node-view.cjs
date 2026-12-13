@@ -108,9 +108,9 @@ test('A4: add, edit, remove are one undo step each, make no note file, and undo/
   await h.settle();
   assert.deepEqual(await h.onDisk(), []);
   assert.equal(h.view.history.past.length, past + 3);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal((await h.onDisk())[0].text, 'New words', 'undo brings the node back');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal((await h.onDisk())[0].text, 'Text');
   assert.equal(h.noteFiles(), files);
 });
@@ -131,7 +131,7 @@ test('Delete and Backspace on a focused text node remove it as one undo step; ke
   await h.settle();
   assert.deepEqual(await h.onDisk(), []);
   assert.equal(h.view.history.past.length, past + 1);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal((await h.onDisk()).length, 1);
 });
 
@@ -172,7 +172,7 @@ test('canvas-text-node: add without a selection makes a free text block in the v
   assert.ok(h.textEl(items[0].id).hasClass('is-free'));
   assert.ok(find(h.textEl(items[0].id), i => i.tag === 'textarea'), 'the editor opens at once');
   assert.deepEqual(h.notices, [], 'no "select a topic" notice any more');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(await h.onDisk(), []);
 });
 
@@ -311,7 +311,7 @@ test('canvas-text-node: a pointer drag of a free block is one undo step; a click
   await h.settle();
   assert.deepEqual((await h.onDisk()).find(i => i.id === 'f1'), { id: 'f1', kind: 'text', text: 'Budget', x: 650, y: 65 });
   assert.equal(h.view.history.past.length, past + 1);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal((await h.onDisk()).find(i => i.id === 'f1').x, 600);
   assert.equal(h.textEl('t1').listeners.pointerdown, undefined, 'a tree-attached block is placed by the layout, not by hand');
 });
@@ -356,9 +356,9 @@ test('canvas-text-node: link mode (button or L) connects the clicked card as one
   await h.settle();
   assert.equal(h.view.mapCanvas.announcer.text, 'Already connected.');
   assert.equal(h.view.history.past.length, past + 1);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal((await h.onDisk())[0].links, undefined, 'one undo removes the connection');
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.deepEqual((await h.onDisk())[0].links, [h.child.id]);
 });
 
@@ -470,7 +470,7 @@ test('canvas-text-node: unlink menu lists linked cards, removing one is one undo
   await h.settle();
   assert.deepEqual((await h.onDisk())[0].links, [h.child.id], 'the dangling id is cleaned by the write');
   assert.equal(h.view.history.past.length, past + 1);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual((await h.onDisk())[0].links, [h.root.id, h.child.id, 'gone'], 'undo restores the file as it was');
 });
 
@@ -520,7 +520,7 @@ test('canvas-text-node: deleting a card removes its links in the same step, one 
   await h.view.removeToUnassigned(h.child, false);
   assert.deepEqual((await h.onDisk())[0].links, [h.root.id]);
   assert.equal(h.view.history.past.length, past + 1);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual((await h.onDisk())[0].links, [h.root.id, h.child.id]);
 });
 
@@ -621,9 +621,9 @@ test('text-node-width: a drag writes once on release (clamped), one undo step; u
   pointer(handle, 'pointerdown', 0); pointer(handle, 'pointermove', 5000); pointer(handle, 'pointerup', 5000);
   await h.settle();
   assert.equal(await widthOnDisk(h), 560);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(await widthOnDisk(h), 190, 'undo is one step');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal((await h.onDisk())[0].width, undefined);
 });
 
@@ -654,7 +654,7 @@ test('text-node-width: arrows step 40, Home/End jump, Enter and double click go 
   await key('ArrowRight'); handleOf(h)('t1').fire('dblclick', {}); await h.settle();
   assert.equal(await widthOnDisk(h), undefined, 'double click removes the width');
   assert.equal(h.view.history.past.length, past + 8);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.ok((await widthOnDisk(h)) > 0, 'undo of the reset brings the width back in one step');
 });
 
@@ -719,7 +719,7 @@ test('text-node-width: left layout, End key at 560 grows leftward, right edge un
   assert.ok(after.x + 560 <= topic.x, `box ${after.x}+560 must end left of the topic at ${topic.x}`);
   assert.equal(after.x + 560, before.x + 100, 'right edge unchanged');
   assert.equal(h.view.history.past.length, past + 1);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   const undone = await textOnDisk(h);
   assert.equal(undone.width, 100);
   assert.equal(undone.x, before.x, 'one undo restores the position too');
@@ -923,7 +923,7 @@ for (const kind of Object.keys(ANCHOR_CASES)) {
       assert.equal(after.width, 300);
       assert.equal(after.x, live, 'committed x equals the x shown during the drag');
       assert.equal(after.x, expected(before.x, 100, 300), `${rule} holds after release`);
-      await h.view.travel(false);
+      await h.view.historyTravel.travel(false);
       const undone = await textOnDisk(h);
       assert.equal(undone.width, stored ? 100 : undefined);
       assert.equal(undone.x, before.x, 'one undo restores x');
@@ -939,7 +939,7 @@ for (const kind of Object.keys(ANCHOR_CASES)) {
       assert.equal(after.width, 560);
       assert.equal(after.x, expected(before.x, 100, 560), `${rule} holds`);
       assert.equal(h.view.history.past.length, past + 1);
-      await h.view.travel(false);
+      await h.view.historyTravel.travel(false);
       assert.equal((await textOnDisk(h)).x, before.x, 'one undo restores x');
     });
     if (!COVERED.has(`${kind}|${stored ? 'stored' : 'auto'}|reset`)) test(`text-node-width: anchoring matrix, reset to auto: ${label}`, async () => {

@@ -347,7 +347,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     resolveModel: (path, map, runOnce, current) => this.repo.resolveTopicModel(path, map, runOnce, current),
     treeModel: () => this.treeModelChoice(),
     clearOtherHistory: origin => {
-      for (const view of this.views()) if (view !== origin) view.clearUndoHistory();
+      for (const view of this.views()) if (view !== origin) view.historyTravel.clearUndoHistory();
     },
     refreshViews: () => {
       for (const view of this.views()) view.reloadAfterAiRun();
@@ -388,7 +388,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     }),
     begin: path => this.topicRuns.begin(path, "research"),
     clearUndo: path => {
-      for (const view of this.views()) if (view.mapPath === path) view.clearUndoHistory();
+      for (const view of this.views()) if (view.mapPath === path) view.historyTravel.clearUndoHistory();
     },
     log: line => this.logs.appendLog("info", line),
     t: (key, ...values) => t(key, ...values),

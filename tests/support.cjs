@@ -69,7 +69,7 @@ function attachTopicRuns(plugin) {
     repository: () => plugin.repo, running: () => plugin.running ??= new Set(), pendingSuggestions: () => plugin.pendingSuggestions ??= new Map(), activeTasks: () => plugin.activeTasks ??= new Map(),
     askModel: (...args) => plugin.askModel(...args), proof: () => plugin.proofPorts, image: () => plugin.imagePorts, stages: () => plugin.stagePorts, settings: () => plugin.settings, exchanges: () => plugin.exchanges, recordFailure: (...args) => plugin.recordFailure(...args),
     runStyle: ({ note, outputLanguage, rewrite }) => (plugin.noteStyles ??= new NoteStyleStoreClass({ settings: () => plugin.settings, port: {}, save: async () => {} })).runStyle({ topic: { style: note.noteStyle, template: note.detailTemplateId, tone: note.toneId }, kind: note.topicKind ?? 'topic', outputLanguage, detail: note.detail, ...(rewrite ? { rewrite } : {}) }), resolveModel: (path, map, runOnce, current) => plugin.repo.resolveTopicModel(path, map, runOnce, current), treeModel: () => plugin.treeModelChoice?.() ?? plugin.currentModelChoice?.() ?? { model: plugin.settings.cliModel, reasoning: plugin.settings.cliReasoning ?? 'low' },
-    clearOtherHistory: origin => { for (const view of plugin.views?.() ?? []) if (view !== origin) view.clearUndoHistory?.(); },
+    clearOtherHistory: origin => { for (const view of plugin.views?.() ?? []) if (view !== origin) view.historyTravel.clearUndoHistory?.(); },
     refreshViews: () => { for (const view of plugin.views?.() ?? []) view.reloadAfterAiRun?.(); }
   });
   // The chart queue of the double stays the double's: the view-level tests spy on these two calls.

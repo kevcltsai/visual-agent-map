@@ -111,7 +111,7 @@ test('B11: type, parent, marker and link each write only their own key, one undo
       else if (p !== path) assert.equal(after.get(p), text, `${name}: ${p} is untouched`);
     }
     assert.deepEqual(changedKeys(notes.get(path), after.get(path)), expectKeys, `${name}: only its key changes`);
-    await h.view.travel(false);
+    await h.view.historyTravel.travel(false);
     await h.view.mapWrite.hydrate();
     assert.equal(h.view.history.canUndo, false, `${name}: one undo step`);
     for (const [p, text] of notes) assert.equal(h.contents.get(p), text, `${name}: undo restores ${p}`);

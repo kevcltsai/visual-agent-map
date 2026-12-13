@@ -331,7 +331,7 @@ integrationTest('the UI delete path moves the note to Unassigned/ and writes una
   let pending = Promise.resolve();
   const plugin = { abortChartJobs: () => {}, addChartsAfterWrite: () => {}, repo, settings: { ...DEFAULT_SETTINGS }, rebuildDerivedData: (_scope, scoped) => (scoped ?? repo).rebuildDerivedData(), mutate(work) { pending = pending.then(work); return pending; } };
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian }, { requestAnimationFrame: run => { run(); return 1; }, cancelAnimationFrame() {} });
-  const view = new VisualAgentMapView({ app }, plugin); view.path = path; view.map = mapDoc; view.render = () => {}; view.focusNode = () => {}; view.drawEdges = () => {}; view.updateHistoryButtons = () => {};
+  const view = new VisualAgentMapView({ app }, plugin); view.path = path; view.map = mapDoc; view.render = () => {}; view.focusNode = () => {}; view.drawEdges = () => {}; view.historyTravel.updateHistoryButtons = () => {};
   await view.removeToUnassigned(leaf, false); await pending;
   const parked = await repo.collectionFiles(path, 'Unassigned'); assert.equal(parked.length, 1); assert.ok(!contents.has(leaf.path), 'the note left its old path');
   const out = contents.get(parked[0].path);
@@ -549,8 +549,8 @@ integrationTest('text undo uses field patches and preserves AI details arriving 
   const { repo, app } = fixture(), n = await topicNote(repo, 'Original', 'a');
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const view = new VisualAgentMapView({ app }, { repo, rebuildDerivedData: async () => {} });
-  view.refreshCard = () => {}; view.updateHistoryButtons = () => {}; view.render = () => {};
-  await view.mapWrite.noteChange(n, { title: 'Edited' }); await repo.updateNote(n.path, { detail: 'New AI answer' }); await view.travel(false);
+  view.refreshCard = () => {}; view.historyTravel.updateHistoryButtons = () => {}; view.render = () => {};
+  await view.mapWrite.noteChange(n, { title: 'Edited' }); await repo.updateNote(n.path, { detail: 'New AI answer' }); await view.historyTravel.travel(false);
   const note = await repo.readNote(n.path); assert.equal(note.title, 'Original'); assert.equal(note.detail, 'New AI answer');
 });
 integrationTest('generated child filenames are migrated to their topic titles and maps stay linked', async () => {
@@ -665,8 +665,8 @@ integrationTest('map structural undo restores deleted branch; redo removes it ag
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian }); const view = new VisualAgentMapView({ app }, { repo, rebuildDerivedData: async () => {} });
   view.path = file; view.map = await repo.readMap(file); view.render = () => {}; view.mapWrite.hydrate = async () => {};
   await view.mapWrite.mapChange(m => { m.nodes = core.removeNodes(m.nodes, 'a', true); }); assert.equal((await repo.readMap(file)).nodes.length, 1);
-  await view.travel(false); assert.equal((await repo.readMap(file)).nodes.length, 4);
-  await view.travel(true); assert.equal((await repo.readMap(file)).nodes.length, 1);
+  await view.historyTravel.travel(false); assert.equal((await repo.readMap(file)).nodes.length, 4);
+  await view.historyTravel.travel(true); assert.equal((await repo.readMap(file)).nodes.length, 1);
 });
 integrationTest('layout-only map changes and AI note results do not rebuild derived data', async () => {
   const { repo, app } = fixture(), file = await repo.createMap('Layout', tree()); let rebuilds = 0;
@@ -685,7 +685,7 @@ integrationTest('full auto layout can be undone without changing parent links', 
   const after = (await repo.readMap(file)).nodes;
   assert.notDeepEqual(plain(after), before);
   assert.deepEqual(Array.from(after, item => item.parentId), Array.from(before, item => item.parentId));
-  await view.travel(false);
+  await view.historyTravel.travel(false);
   assert.deepEqual(plain((await repo.readMap(file)).nodes), before);
 });
 integrationTest('legacy User Notes move to preview without losing either section or duplicating on save', async () => {
@@ -782,7 +782,7 @@ integrationTest('undo and redo of a summary change restore the preview text, pre
   const { repo, app, contents } = fixture(), n = await topicNote(repo, 'Undo preview');
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const view = new VisualAgentMapView({ app }, { repo, rebuildDerivedData: async () => {} });
-  view.refreshCard = () => {}; view.updateHistoryButtons = () => {}; view.render = () => {}; view.mapWrite.hydrate = async () => {};
+  view.refreshCard = () => {}; view.historyTravel.updateHistoryButtons = () => {}; view.render = () => {}; view.mapWrite.hydrate = async () => {};
   view.map = map([n]);
   assert.equal((await repo.readNote(n.path)).previewAutoHash, '');
   await view.mapWrite.noteChange(n, { summary: '第一次' });
@@ -791,14 +791,14 @@ integrationTest('undo and redo of a summary change restore the preview text, pre
   assert.match(first.previewAutoHash, /^v1:/);
   await view.mapWrite.noteChange(n, { summary: '第二次' });
   assert.equal((await repo.readNote(n.path)).preview, '第二次');
-  await view.travel(false);
+  await view.historyTravel.travel(false);
   const undone = await repo.readNote(n.path);
   assert.equal(undone.preview, '第一次'); assert.equal(undone.previewAutoHash, first.previewAutoHash);
-  await view.travel(false);
+  await view.historyTravel.travel(false);
   const blank = await repo.readNote(n.path);
   assert.equal(blank.preview, ''); assert.equal(blank.previewInitialized, false); assert.equal(blank.previewAutoHash, '');
   assert.doesNotMatch(contents.get(n.path), /preview-auto-hash/, 'the key is removed again, not left empty');
-  await view.travel(true); await view.travel(true);
+  await view.historyTravel.travel(true); await view.historyTravel.travel(true);
   const redone = await repo.readNote(n.path);
   assert.equal(redone.preview, '第二次'); assert.equal(redone.previewInitialized, true); assert.match(redone.previewAutoHash, /^v1:/);
 });
@@ -808,15 +808,15 @@ integrationTest('counterexample: undo of a card summary change on a note with an
   contents.set(n.path, contents.get(n.path).replace(/^preview-auto-hash:.*\n/m, '').replace('## 詳細內容', '## User Notes\n\n![[image 2.png]]\n\n## 詳細內容'));
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const view = new VisualAgentMapView({ app }, { repo, rebuildDerivedData: async () => {} });
-  view.refreshCard = () => {}; view.updateHistoryButtons = () => {}; view.render = () => {}; view.mapWrite.hydrate = async () => {};
+  view.refreshCard = () => {}; view.historyTravel.updateHistoryButtons = () => {}; view.render = () => {}; view.mapWrite.hydrate = async () => {};
   view.map = map([n]);
   await view.mapWrite.noteChange(n, { summary: '卡片改摘要' });
   assert.equal((await repo.readNote(n.path)).preview, '卡片改摘要\n\n![[image 2.png]]');
-  await view.travel(false);
+  await view.historyTravel.travel(false);
   assert.match((await repo.readNote(n.path)).preview, /!\[\[image 2\.png\]\]/, 'undo must not drop the User Notes image');
   assert.match(contents.get(n.path), /!\[\[image 2\.png\]\]/);
   assert.equal((await repo.readNote(n.path)).summary, '舊摘要');
-  await view.travel(true);
+  await view.historyTravel.travel(true);
   assert.equal((await repo.readNote(n.path)).preview, '卡片改摘要\n\n![[image 2.png]]');
 });
 integrationTest('counterexample: undo of a card summary change keeps a preview the user edited afterwards, while summary is restored (packet 1-fix M2)', async () => {
@@ -824,13 +824,13 @@ integrationTest('counterexample: undo of a card summary change keeps a preview t
   await repo.updateNote(n.path, { summary: '第一次' });
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const view = new VisualAgentMapView({ app }, { repo, rebuildDerivedData: async () => {} });
-  view.refreshCard = () => {}; view.updateHistoryButtons = () => {}; view.render = () => {}; view.mapWrite.hydrate = async () => {};
+  view.refreshCard = () => {}; view.historyTravel.updateHistoryButtons = () => {}; view.render = () => {}; view.mapWrite.hydrate = async () => {};
   view.map = map([n]);
   await view.mapWrite.noteChange(n, { summary: '第二次' });
   assert.equal((await repo.readNote(n.path)).preview, '第二次');
   contents.set(n.path, contents.get(n.path).replace('> 第二次', '> 第二次，我自己改的'));
   const edited = await repo.readNote(n.path);
-  await view.travel(false);
+  await view.historyTravel.travel(false);
   const undone = await repo.readNote(n.path);
   assert.equal(undone.summary, '第一次');
   assert.equal(undone.preview, '第二次，我自己改的', 'the user preview survives undo');
@@ -841,11 +841,11 @@ integrationTest('counterexample: undo of a card summary change keeps a User Note
   await repo.updateNote(n.path, { summary: '第一次' });
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const view = new VisualAgentMapView({ app }, { repo, rebuildDerivedData: async () => {} });
-  view.refreshCard = () => {}; view.updateHistoryButtons = () => {}; view.render = () => {}; view.mapWrite.hydrate = async () => {};
+  view.refreshCard = () => {}; view.historyTravel.updateHistoryButtons = () => {}; view.render = () => {}; view.mapWrite.hydrate = async () => {};
   view.map = map([n]);
   await view.mapWrite.noteChange(n, { summary: '第二次' });
   contents.set(n.path, contents.get(n.path).replace(/\n*$/, '\n\n## User Notes\n\n後來手加的內容\n'));
-  await view.travel(false);
+  await view.historyTravel.travel(false);
   const undone = await repo.readNote(n.path);
   assert.equal(undone.summary, '第一次');
   assert.match(undone.preview, /後來手加的內容/, 'the new User Notes text survives undo');
@@ -866,11 +866,11 @@ integrationTest('AI history refuses to undo over a later edit and retains the un
   const view = new VisualAgentMapView({ app }, { repo }); view.map = map([node]); view.render = () => {}; view.mapWrite.hydrate = async () => {};
   view.noteRecord.recordNoteWrite(node.path, before, after, 'Research');
   await repo.updateNote(node.path, { detail: 'Manual follow-up' });
-  await assert.rejects(() => view.travel(false));
+  await assert.rejects(() => view.historyTravel.travel(false));
   assert.equal((await repo.readNote(node.path)).detail, 'Manual follow-up');
   assert.equal(view.history.canUndo, true);
   await repo.updateNote(node.path, { detail: 'AI detail' });
-  await view.travel(false);
+  await view.historyTravel.travel(false);
   assert.equal((await repo.readNote(node.path)).summary, before.summary);
   assert.equal(view.history.canRedo, true);
 });
@@ -911,7 +911,7 @@ integrationTest('dragging synthesized roots persists coordinates and removal pre
   const first = await repo.createNote('First','a',mapDoc,path,'workspace'), second=await repo.createNote('Second','a',mapDoc,path,'workspace'); mapDoc.nodes.push(first,second);await repo.saveMap(path,mapDoc);
   let pending=Promise.resolve();
   const plugin={abortChartJobs:()=>{},addChartsAfterWrite:()=>{},repo,settings:{...DEFAULT_SETTINGS},rebuildDerivedData:(_scope,scoped)=>(scoped??repo).rebuildDerivedData(),askModel:async()=>({summary:'Merged',detail:'Knowledge',visualReferences:[],suggestions:[]}),mutate(work){pending=pending.then(work);return pending}};
-  const {VisualAgentMapView}=load('experiences/visual-map/view.ts',{obsidian},{requestAnimationFrame:run=>{run();return 1},cancelAnimationFrame(){}}); const view=new VisualAgentMapView({app},plugin);view.path=path;view.map=mapDoc;view.selection.toggleMultiSelect();view.render=()=>{};view.focusNode=()=>{};view.drawEdges=()=>{};view.updateHistoryButtons=()=>{};
+  const {VisualAgentMapView}=load('experiences/visual-map/view.ts',{obsidian},{requestAnimationFrame:run=>{run();return 1},cancelAnimationFrame(){}}); const view=new VisualAgentMapView({app},plugin);view.path=path;view.map=mapDoc;view.selection.toggleMultiSelect();view.render=()=>{};view.focusNode=()=>{};view.drawEdges=()=>{};view.historyTravel.updateHistoryButtons=()=>{};
   await view.selectionSynthesis.createIntegratedNode('Combined',[first,second],'Combine','');
   const root=view.map.nodes.find(n=>n.id!==first.id&&n.id!==second.id); assert.equal(root.parentId,null);assert.equal(view.selection.state.multiSelectMode,false);
   const origin={x:root.x,y:root.y}; const events=new Map(),card={style:{},setPointerCapture(){},addEventListener(name,fn){events.set(name,fn)},removeEventListener(name){events.delete(name)}};
@@ -919,7 +919,7 @@ integrationTest('dragging synthesized roots persists coordinates and removal pre
   events.get('pointermove')({clientX:80,clientY:50});events.get('pointerup')({type:'pointerup'});await pending;
   const saved=(await repo.readMap(path)).nodes.find(n=>n.id===root.id); assert.equal(saved.x,origin.x+70);assert.equal(saved.y,origin.y+40);assert.equal(view.dragging,false);
   await view.removeToUnassigned(saved,false);assert.ok(!(await repo.readMap(path)).nodes.some(n=>n.id===root.id));assert.equal((await repo.collectionFiles(path,'Unassigned')).length,1);
-  await view.travel(false);assert.ok((await repo.readMap(path)).nodes.some(n=>n.id===root.id));assert.ok(app.vault.getAbstractFileByPath(root.path));
+  await view.historyTravel.travel(false);assert.ok((await repo.readMap(path)).nodes.some(n=>n.id===root.id));assert.ok(app.vault.getAbstractFileByPath(root.path));
 });
 integrationTest('switching the interface language preserves exact existing Markdown bytes', async () => {
   const { app, contents, repo } = fixture('zh-TW');
@@ -1157,7 +1157,7 @@ const mergeHarness = async ({ details = ['Alpha detail', '', 'Gamma detail'], pa
   let pending=Promise.resolve();
   const plugin={repo,settings:{...DEFAULT_SETTINGS},rebuildDerivedData:(_scope,scoped)=>(scoped??repo).rebuildDerivedData(),mutate(work){pending=pending.then(work);return pending},running:new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {},quickExpandPending:new Set(),activeTasks:new Map(),expansionBatches:new Map(),currentModelChoice(){return {model:this.settings.cliModel,reasoning:'auto'}}};
   const {VisualAgentMapView}=load('experiences/visual-map/view.ts',{obsidian:shim},{requestAnimationFrame:run=>{run();return 1},cancelAnimationFrame(){},...globals}); const view=new VisualAgentMapView({app},plugin);
-  view.path=path;view.map=mapDoc;view.render=()=>{};view.focusNode=()=>{};view.drawEdges=()=>{};view.updateHistoryButtons=()=>{};
+  view.path=path;view.map=mapDoc;view.render=()=>{};view.focusNode=()=>{};view.drawEdges=()=>{};view.historyTravel.updateHistoryButtons=()=>{};
   await view.mapWrite.hydrate();
   const fm = file => { const text = contents.get(file) ?? ''; const get = key => text.match(new RegExp('^' + key + ': (.*)$', 'm'))?.[1]?.trim(); return { state: get('topic-state'), mapId: get('agent-map-id'), status: get('status') }; };
   const shape = async () => { const m = await repo.readMap(path); return { nodes: m.nodes.map(n => [n.id, n.path, n.parentId]), files: Object.fromEntries(m.nodes.map(n => [n.path, fm(n.path)])), unassigned: (await repo.collectionFiles(path,'Unassigned')).map(f => f.path).sort() }; };
@@ -1195,15 +1195,15 @@ integrationTest('one undo restores the sources exactly; redo and a second undo r
   const h = await mergeHarness(); const original = await h.shape();
   await h.merge('Merged'); const merged = await h.shape();
   assert.notDeepEqual(merged.nodes, original.nodes);
-  await h.view.travel(false); const undone = await h.shape();
+  await h.view.historyTravel.travel(false); const undone = await h.shape();
   assert.deepEqual(undone.nodes, original.nodes, 'ids, original full paths and parents are back');
   for (const source of h.sources) assert.deepEqual(h.fm(source.path), { ...h.fm(source.path), state: 'active', mapId: h.mapDoc.id });
   assert.equal(undone.unassigned.length, 1, 'only the merged note waits in Unassigned');
   assert.equal(h.fm(undone.unassigned[0]).state, 'unassigned');
   assert.equal((await h.repo.readMap(h.path)).nodes.find(n => n.id === h.kid.id).parentId, h.sources[0].id);
-  await h.view.travel(true); assert.deepEqual(await h.shape(), merged);
-  await h.view.travel(false); assert.deepEqual(await h.shape(), undone);
-  await h.view.travel(true); assert.deepEqual(await h.shape(), merged);
+  await h.view.historyTravel.travel(true); assert.deepEqual(await h.shape(), merged);
+  await h.view.historyTravel.travel(false); assert.deepEqual(await h.shape(), undone);
+  await h.view.historyTravel.travel(true); assert.deepEqual(await h.shape(), merged);
   assert.equal(h.view.history.canUndo, true); h.view.history.undo(); assert.equal(h.view.history.canUndo, false, 'the merge was exactly one history entry');
 });
 integrationTest('a failure while moving a source rolls the files, lifecycle and map back and parks the new note', async () => {
@@ -1400,9 +1400,9 @@ integrationTest('AI merge: the result is written through the structure merge in 
   for (const file of unassigned) assert.equal(h.fm(file).state, 'unassigned');
   assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0, 'the task ends with the write'); assert.equal(h.view.history.undoEntry.label, 'Merge topics');
   const done = await h.shape();
-  await h.view.travel(false); assert.deepEqual((await h.shape()).nodes, original.nodes);
-  await h.view.travel(true); assert.deepEqual(await h.shape(), done);
-  await h.view.travel(false); assert.deepEqual((await h.shape()).nodes, original.nodes);
+  await h.view.historyTravel.travel(false); assert.deepEqual((await h.shape()).nodes, original.nodes);
+  await h.view.historyTravel.travel(true); assert.deepEqual(await h.shape(), done);
+  await h.view.historyTravel.travel(false); assert.deepEqual((await h.shape()).nodes, original.nodes);
   h.view.history.undo(); assert.equal(h.view.history.canUndo, false, 'exactly one history entry');
 });
 integrationTest('AI merge: the AI names the topic in the same single request; that name is what the note and card get', async () => {
@@ -1729,29 +1729,29 @@ integrationTest('parent merge: one undo restores the parent text byte for byte; 
   const text = h.contents.get(h.parent.path); const original = await h.shape();
   await parentMerge(h, 'Renamed parent'); const merged = await h.shape(); const mergedText = h.contents.get(h.parent.path);
   assert.notEqual(mergedText, text);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(h.contents.get(h.parent.path), text, 'the parent file is exactly as before'); assert.deepEqual(await h.shape(), original);
   assert.equal((await h.repo.readMap(h.path)).nodes.find(n => n.id === h.kid.id).parentId, h.sources[0].id);
   for (const source of h.sources) assert.equal(h.fm(source.path).state, 'active');
-  await h.view.travel(true); assert.deepEqual(await h.shape(), merged); assert.equal((await h.repo.readNote(h.parent.path)).title, 'Renamed parent');
-  await h.view.travel(false); assert.equal(h.contents.get(h.parent.path), text); assert.deepEqual(await h.shape(), original);
+  await h.view.historyTravel.travel(true); assert.deepEqual(await h.shape(), merged); assert.equal((await h.repo.readNote(h.parent.path)).title, 'Renamed parent');
+  await h.view.historyTravel.travel(false); assert.equal(h.contents.get(h.parent.path), text); assert.deepEqual(await h.shape(), original);
   h.view.history.undo(); assert.equal(h.view.history.canUndo, false, 'the merge was exactly one history entry');
 });
 integrationTest('parent merge: undo and redo are refused, before any file moves, when the parent was edited since', async () => {
   const h = await mergeHarness(); await parentOf(h);
   await parentMerge(h, 'Parent'); const merged = await h.shape();
   await h.repo.updateNote(h.parent.path, { summary: 'Edited later' }); const editedText = h.contents.get(h.parent.path);
-  await assert.rejects(() => h.view.travel(false), /merged topic was edited/);
+  await assert.rejects(() => h.view.historyTravel.travel(false), /merged topic was edited/);
   assert.deepEqual(await h.shape(), merged); assert.equal(h.contents.get(h.parent.path), editedText); assert.equal(h.view.history.canUndo, true, 'the entry is still undoable');
   await h.repo.updateNote(h.parent.path, { detail: 'Detail edited later' }); 
-  await assert.rejects(() => h.view.travel(false), /merged topic was edited/);
+  await assert.rejects(() => h.view.historyTravel.travel(false), /merged topic was edited/);
   assert.deepEqual(await h.shape(), merged);
 });
 integrationTest('parent merge: redo is refused when the parent was edited after the undo', async () => {
   const h = await mergeHarness(); await parentOf(h);
-  await parentMerge(h, 'Parent'); await h.view.travel(false); const undone = await h.shape();
+  await parentMerge(h, 'Parent'); await h.view.historyTravel.travel(false); const undone = await h.shape();
   await h.repo.updateNote(h.parent.path, { summary: 'Edited after undo' });
-  await assert.rejects(() => h.view.travel(true), /merged topic was edited/);
+  await assert.rejects(() => h.view.historyTravel.travel(true), /merged topic was edited/);
   assert.deepEqual(await h.shape(), undone); assert.equal((await h.repo.readNote(h.parent.path)).summary, 'Edited after undo');
 });
 integrationTest('parent merge: a failure while moving a subtopic puts the parent text, files and map back, with no history', async () => {
@@ -1794,7 +1794,7 @@ const outsideWrite = async h => {
 integrationTest('V1: synthesis merge, then an unrelated structure write, then undo is refused (stale) and keeps that write', async () => {
   const h = await mergeHarness(); await h.merge('Merged'); await outsideWrite(h);
   const files = new Map(h.contents), mapText = h.contents.get(h.path);
-  await assert.rejects(() => h.view.travel(false), STALE);
+  await assert.rejects(() => h.view.historyTravel.travel(false), STALE);
   assert.deepEqual(new Map(h.contents), files, 'no file changed'); assert.equal(h.contents.get(h.path), mapText);
   assert.equal((await h.repo.readMap(h.path)).nodes.find(n => n.id === h.parent.id).collapsed, true, 'the outside write survives');
   assert.equal(h.view.history.canUndo, true); assert.equal(h.view.history.canRedo, false, 'the history pointer is back');
@@ -1803,7 +1803,7 @@ integrationTest('V2: parent merge, then an unrelated structure write, then undo 
   const h = await mergeHarness(); await parentOf(h); await parentMerge(h, 'Renamed parent');
   const mergedText = h.contents.get(h.parent.path); await outsideWrite(h);
   const files = new Map(h.contents);
-  await assert.rejects(() => h.view.travel(false), STALE);
+  await assert.rejects(() => h.view.historyTravel.travel(false), STALE);
   assert.equal(h.contents.get(h.parent.path), mergedText, 'the parent note is not rewritten'); assert.deepEqual(new Map(h.contents), files);
   assert.equal((await h.repo.readMap(h.path)).nodes.find(n => n.id === h.parent.id).collapsed, true);
   assert.equal(h.view.history.canUndo, true); assert.equal(h.view.history.canRedo, false);
@@ -1875,7 +1875,7 @@ integrationTest('V5c: a merge whose rollback and parking both fail keeps one fla
 });
 integrationTest('V5d: undo and redo that cannot restore themselves are rewrapped as the rollback-failed AggregateError', async () => {
   const check = async (h, direction, label) => {
-    const error = await h.view.travel(direction).then(() => assert.fail(`expected a rejection (${label})`), e => e);
+    const error = await h.view.historyTravel.travel(direction).then(() => assert.fail(`expected a rejection (${label})`), e => e);
     assert.equal(error.name, 'AggregateError'); assert.equal(error.message, ROLLBACK_FAILED); assert.equal(error.kind, 'rollback-failed');
     assert.match(error.errors[0].message, new RegExp(`${label} blocked`));
   };
@@ -1885,7 +1885,7 @@ integrationTest('V5d: undo and redo that cannot restore themselves are rewrapped
   undoing.repo.moveExact = async (...args) => { if (++exact >= 2) throw new Error(`undo blocked ${exact}`); return moveExact(...args); };
   await check(undoing, false, 'undo');
   // Redo moves the sources to their parking paths with moveExact too: same shape, in a merge that was undone first.
-  const redoing = await mergeHarness(); await redoing.merge('Merged'); await redoing.view.travel(false);
+  const redoing = await mergeHarness(); await redoing.merge('Merged'); await redoing.view.historyTravel.travel(false);
   const redoMove = redoing.repo.moveExact.bind(redoing.repo); let again = 0;
   redoing.repo.moveExact = async (...args) => { if (++again >= 2) throw new Error(`redo blocked ${again}`); return redoMove(...args); };
   await check(redoing, true, 'redo');
@@ -1895,31 +1895,31 @@ integrationTest('V6: parent merge undo whose Map.md write fails puts the merged 
   await parentMerge(h, 'Renamed parent'); const merged = await h.shape(); const mergedText = h.contents.get(h.parent.path);
   const save = h.repo.saveMap.bind(h.repo);
   h.repo.saveMap = async () => { throw new Error('map locked'); };
-  await assert.rejects(() => h.view.travel(false), /map locked/);
+  await assert.rejects(() => h.view.historyTravel.travel(false), /map locked/);
   h.repo.saveMap = save;
   assert.equal(h.contents.get(h.parent.path), mergedText, 'the parent note is the merged text again'); assert.deepEqual(await h.shape(), merged, 'subtopics wait in Unassigned');
   assert.equal(h.view.history.canUndo, true, 'the history pointer is back');
-  await h.view.travel(false); assert.equal(h.contents.get(h.parent.path), text); assert.deepEqual(await h.shape(), original);
+  await h.view.historyTravel.travel(false); assert.equal(h.contents.get(h.parent.path), text); assert.deepEqual(await h.shape(), original);
 });
 integrationTest('V7: synthesis merge, undo, the parked new note moved away outside, redo is refused (stale) and writes nothing', async () => {
-  const h = await mergeHarness(); await h.merge('Merged'); await h.view.travel(false);
+  const h = await mergeHarness(); await h.merge('Merged'); await h.view.historyTravel.travel(false);
   const [parked] = (await h.shape()).unassigned;
   await h.repo.moveExact(parked, `${h.path.replace(/\/Map\.md$/, '')}/Notes/Elsewhere.md`);
   const files = new Map(h.contents);
-  await assert.rejects(() => h.view.travel(true), STALE);
+  await assert.rejects(() => h.view.historyTravel.travel(true), STALE);
   assert.deepEqual(new Map(h.contents), files); assert.equal(h.view.history.canRedo, true, 'redo is still pending');
 });
 integrationTest('V8: undoing a merge clears the selection when the merged card leaves the map', async () => {
   const h = await mergeHarness(); await h.merge('Merged');
   const merged = (await h.repo.readMap(h.path)).nodes.find(n => n.path.includes('Merged')); assert.equal(h.view.selection.state.selected, merged.id);
-  await h.view.travel(false); assert.equal(h.view.selection.state.selected, null);
+  await h.view.historyTravel.travel(false); assert.equal(h.view.selection.state.selected, null);
 });
 integrationTest('V9: a viewport panned before undo (and redo) stays as panned', async () => {
   const h = await mergeHarness(); await h.merge('Merged');
   h.view.map.viewport = { x: 321, y: -45, zoom: 1.5 };
-  await h.view.travel(false); assert.deepEqual(plain(h.view.map.viewport), { x: 321, y: -45, zoom: 1.5 });
+  await h.view.historyTravel.travel(false); assert.deepEqual(plain(h.view.map.viewport), { x: 321, y: -45, zoom: 1.5 });
   h.view.map.viewport = { x: 7, y: 8, zoom: 0.5 };
-  await h.view.travel(true); assert.deepEqual(plain(h.view.map.viewport), { x: 7, y: 8, zoom: 0.5 });
+  await h.view.historyTravel.travel(true); assert.deepEqual(plain(h.view.map.viewport), { x: 7, y: 8, zoom: 0.5 });
 });
 integrationTest('V10: the conflict window keeps a file version that lacks the sources: nothing is merged, the new note is parked, no history', async () => {
   const h = await mergeHarness();
@@ -1935,11 +1935,11 @@ integrationTest('V10: the conflict window keeps a file version that lacks the so
 integrationTest('V11: a guard refusal carries kind "guard" and the merged-topic message, on undo and on redo', async () => {
   const h = await mergeHarness(); await parentOf(h); await parentMerge(h, 'Parent');
   await h.repo.updateNote(h.parent.path, { summary: 'Edited later' });
-  const refused = await h.view.travel(false).then(() => assert.fail('expected a rejection'), e => e);
+  const refused = await h.view.historyTravel.travel(false).then(() => assert.fail('expected a rejection'), e => e);
   assert.equal(refused.kind, 'guard'); assert.match(refused.message, /merged topic was edited/); assert.equal(h.view.history.canUndo, true);
   await h.repo.updateNote(h.parent.path, { summary: 'Parent summary' });
-  await h.view.travel(false); await h.repo.updateNote(h.parent.path, { summary: 'Edited after undo' });
-  const redo = await h.view.travel(true).then(() => assert.fail('expected a rejection'), e => e);
+  await h.view.historyTravel.travel(false); await h.repo.updateNote(h.parent.path, { summary: 'Edited after undo' });
+  const redo = await h.view.historyTravel.travel(true).then(() => assert.fail('expected a rejection'), e => e);
   assert.equal(redo.kind, 'guard'); assert.match(redo.message, /merged topic was edited/); assert.equal(h.view.history.canRedo, true);
 });
 const parentBegin = async (h, title) => {
@@ -1962,9 +1962,9 @@ integrationTest('parent merge (AI): one request with the parent first and no Thi
   assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0); assert.equal((await h.repo.readMap(h.path)).nodes.find(n => n.id === h.parent.id).path, h.parent.path);
   assert.equal((await h.repo.collectionFiles(h.path, 'Unassigned')).length, 2);
   const done = await h.shape();
-  await h.view.travel(false); assert.equal(h.contents.get(h.parent.path), text); assert.deepEqual(await h.shape(), original);
-  await h.view.travel(true); assert.deepEqual(await h.shape(), done); assert.equal((await h.repo.readNote(h.parent.path)).summary, 'Merged one-liner');
-  await h.view.travel(false); assert.equal(h.contents.get(h.parent.path), text);
+  await h.view.historyTravel.travel(false); assert.equal(h.contents.get(h.parent.path), text); assert.deepEqual(await h.shape(), original);
+  await h.view.historyTravel.travel(true); assert.deepEqual(await h.shape(), done); assert.equal((await h.repo.readNote(h.parent.path)).summary, 'Merged one-liner');
+  await h.view.historyTravel.travel(false); assert.equal(h.contents.get(h.parent.path), text);
 });
 integrationTest('parent merge (AI): the AI’s different name renames the parent’s title only, never its path or id', async () => {
   const h = await aiMergeHarness(); await parentOf(h); const path = h.parent.path;
@@ -3330,16 +3330,16 @@ integrationTest('autoPreview write: undo and redo restore summary, detail, previ
   const { repo, app } = fixture(), n = await topicNote(repo, 'Undo auto preview');
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const view = new VisualAgentMapView({ app }, { repo, rebuildDerivedData: async () => {} });
-  view.refreshCard = () => {}; view.updateHistoryButtons = () => {}; view.render = () => {}; view.mapWrite.hydrate = async () => {};
+  view.refreshCard = () => {}; view.historyTravel.updateHistoryButtons = () => {}; view.render = () => {}; view.mapWrite.hydrate = async () => {};
   view.map = map([n]);
   await view.mapWrite.noteChange(n, { summary: '結論', detail: '正文', autoPreview: longPreview });
   const written = await repo.readNote(n.path);
   assert.equal(written.preview, longPreview);
-  await view.travel(false);
+  await view.historyTravel.travel(false);
   const undone = await repo.readNote(n.path);
   assert.equal(undone.preview, ''); assert.equal(undone.previewInitialized, false); assert.equal(undone.previewAutoHash, '');
   assert.equal(undone.detail, '');
-  await view.travel(true);
+  await view.historyTravel.travel(true);
   const redone = await repo.readNote(n.path);
   assert.equal(redone.preview, longPreview); assert.equal(redone.previewAutoHash, written.previewAutoHash); assert.equal(redone.detail, '正文');
 });
@@ -3556,9 +3556,9 @@ integrationTest('AI merge with a preview: the new card gets the AI preview from 
   assert.equal(note.summary, 'Merged one-liner'); assert.equal(note.preview, MERGE_PREVIEW);
   assert.match(note.previewAutoHash, /^v1:/);
   assert.equal(h.view.history.undoEntry.label, 'Merge topics');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(await h.mergedNode('AI merged'), undefined, 'undo removes the merged card');
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   const again = await h.repo.readNote((await h.mergedNode('AI merged')).path);
   assert.equal(again.preview, MERGE_PREVIEW); assert.equal(again.previewAutoHash, note.previewAutoHash);
 });

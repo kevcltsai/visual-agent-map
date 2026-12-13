@@ -2381,7 +2381,7 @@ integrationTest('topic style chooser: Follow the topic type removes note-style, 
   const after = await h.read();
   assert.equal(after, withoutKeys(before, ['note-style', 'detail-template', 'tone']), 'only the three keys are gone: other lines, updated and the body keep their bytes');
   assert.equal(h.view.history.past.length, 1);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(await h.read(), before, 'undo restores the file byte for byte');
 });
 integrationTest('topic style chooser: choosing a style writes note-style only and keeps the old detail-template and tone lines byte for byte (counterexample 2, #4)', async () => {
@@ -2487,7 +2487,7 @@ integrationTest('run-style P3: the style line of the synthesis dialog names the 
     const other = await h.repo.createNote('Other', 'model-a', h.doc, h.mapPath, 'workspace'); h.doc.nodes.push(other); await h.repo.saveMap(h.mapPath, h.doc);
     const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian: { ...obsidian, Modal: class { constructor() {} open() { opened.push(this); } close() {} }, Notice: class {} } });
     const view = new VisualAgentMapView({ app: h.app }, attachTopicRuns(h.plugin)); view.path = h.mapPath; view.map = h.doc; view.render = () => {};
-    assert.equal(h.view.topicStyle(await h.repo.readNote(h.topic.path), undefined, 'en').label.toneName, row.tone, `${row.name}: the voice the run really uses`);
+    assert.equal(h.view.cardContext.topicStyle(await h.repo.readNote(h.topic.path), undefined, 'en').label.toneName, row.tone, `${row.name}: the voice the run really uses`);
     view.selection.replaceMulti([h.topic.id, other.id]);
     view.openSelectionSynthesis(null);
     await until(() => opened.length === 1); // the styles are read again first (#38)
@@ -3305,7 +3305,7 @@ integrationTest('map transaction C5: synthesis topic undo parks the note, and re
   const integrated = h.view.map.nodes.at(-1);
   assert.equal((await h.repo.readNote(integrated.path)).title, 'Combined');
   assert.equal(h.view.history.undoEntry.label, 'Create synthesis topic');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(h.view.map.nodes.some(n => n.id === integrated.id), false);
   const parked = [...h.contents.keys()].find(p => p.startsWith('Agent Workspace/Topics/map-a/Unassigned/'));
   assert.ok(parked, 'the note is parked in Unassigned');
@@ -3315,7 +3315,7 @@ integrationTest('map transaction C5: synthesis topic undo parks the note, and re
   await h.repo.saveMap(h.mapPath, outside);
   h.view.map = await h.repo.readMap(h.mapPath);
   const before = new Map(h.contents);
-  const error = await h.view.travel(true).then(() => null, e => e);
+  const error = await h.view.historyTravel.travel(true).then(() => null, e => e);
   assert.equal(error?.kind, 'stale');
   assert.deepEqual([...h.contents], [...before], 'nothing was written');
   assert.equal(h.contents.has(parked), true, 'the note stays parked');
@@ -3471,9 +3471,9 @@ integrationTest('multi-select synthesis with a preview: the draft request asks f
   const written = await h.repo.readNote(made.path);
   assert.equal(written.summary, 'Synth'); assert.equal(written.preview, SYN_PREVIEW); assert.match(written.previewAutoHash, /^v1:/);
   const count = h.view.map.nodes.length;
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal((await h.repo.readMap(h.mapPath)).nodes.length, count - 1, 'undo removes the synthesis topic');
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.equal((await h.repo.readMap(h.mapPath)).nodes.length, count, 'redo brings it back');
   const redone = await h.repo.readNote(made.path);
   assert.equal(redone.preview, SYN_PREVIEW); assert.equal(redone.previewAutoHash, written.previewAutoHash);

@@ -2253,7 +2253,7 @@ test('A2b 4 (derived data): a failing rebuild after the write leaves the map sav
   assert.ok(root, 'the link is written');
   assert.ok(h.view.notes.has(root) && h.view.inlineName?.id === root, 'the saved root keeps its note and name field');
   h.view.plugin.rebuildDerivedData = async () => {};
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(h.fileText(), text, 'Undo gives Map.md back');
 });
 
@@ -2265,10 +2265,10 @@ for (const shape of ['a', 'c']) test(`A2b 5 (${shape}): one undo gives Map.md ba
   const done = h.fileText(), doneFiles = h.files();
   assert.notEqual(done, text);
   assert.equal(doneFiles.length, shape === 'a' ? files.length + 1 : files.length);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(h.fileText(), text, 'Map.md is back byte for byte');
   assert.deepEqual(h.files().filter(f => !f.includes('/Unassigned/')), files, 'the new note is gone from the map (undo parks it in Unassigned, as for any created note)');
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.equal(h.fileText(), done, 'redo restores Map.md');
   assert.deepEqual(h.files(), doneFiles, 'and the note');
 });

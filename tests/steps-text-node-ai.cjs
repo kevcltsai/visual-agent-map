@@ -139,7 +139,7 @@ test('A4 promote: text becomes a card (first line title, full text summary) unde
   assert.match(note.summary, /second line/);
   assert.equal(h.noteFiles(), files + 1);
   assert.equal(h.view.history.past.length, past + 1, 'one undo step');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal((await h.onDisk())[0].text, 'Pricing idea\nsecond line');
   assert.equal((await h.repo.readMap(MAP)).nodes.length, 2);
 });

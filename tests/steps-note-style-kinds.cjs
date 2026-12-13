@@ -454,9 +454,9 @@ async function viewWorld(settingsPatch, note) {
 
 test('kind level (view): topicStyle passes the topic\'s type, a topic without one counts as the general topic; mapStyle passes the kind it is given (none counts as topic)', async () => {
   const { view } = await viewWorld({ noteStyleByKind: { hypothesis: 'builtin:hypothesis', topic: 'builtin:atomic' } }, {});
-  assert.equal(view.topicStyle({ topicKind: 'hypothesis' }, undefined, 'en').template.id, 'hypothesis');
-  assert.equal(view.topicStyle({}, undefined, 'en').template.id, 'atomic');
-  assert.equal(view.topicStyle({ topicKind: 'action' }, undefined, 'en').template.id, 'action');
+  assert.equal(view.cardContext.topicStyle({ topicKind: 'hypothesis' }, undefined, 'en').template.id, 'hypothesis');
+  assert.equal(view.cardContext.topicStyle({}, undefined, 'en').template.id, 'atomic');
+  assert.equal(view.cardContext.topicStyle({ topicKind: 'action' }, undefined, 'en').template.id, 'action');
   assert.equal((await view.mapStyle('en', { kind: 'hypothesis' })).template.id, 'hypothesis');
   assert.equal((await view.mapStyle('en', { kind: 'topic' })).template.id, 'atomic');
   assert.equal((await view.mapStyle('en')).template.id, 'atomic', 'a call site that gives no kind is the general topic kind');
@@ -520,7 +520,7 @@ test('counterexample 1 (view half): the map\'s detailTemplateId / toneId change 
     const mapped = await viewWorld({}, note);
     mapped.view.map = { detailTemplateId: 'textbook', toneId: 'plain' };
     const summary = async (view, style) => JSON.stringify({ ref: style.recipe.ref, format: style.formatText, tone: style.toneText, tpl: style.template.id, ctx: style.contextFields, proposal: await view.cardContext.proposalTone(note, { outputLanguage: 'en' }) });
-    assert.equal(await summary(mapped.view, mapped.view.topicStyle(note, undefined, 'en')), await summary(plain.view, plain.view.topicStyle(note, undefined, 'en')), `${kind}: topicStyle`);
+    assert.equal(await summary(mapped.view, mapped.view.cardContext.topicStyle(note, undefined, 'en')), await summary(plain.view, plain.view.cardContext.topicStyle(note, undefined, 'en')), `${kind}: topicStyle`);
     assert.equal(await summary(mapped.view, await mapped.view.mapStyle('en', { kind })), await summary(plain.view, await plain.view.mapStyle('en', { kind })), `${kind}: mapStyle`);
   }
 });
@@ -550,7 +550,7 @@ test('progress label (was: only for a style file or a topic-type structure; gril
 test('book pipeline (view): a forced book-chapter template wins over the card\'s own note-style, template and the kind default; no force changes nothing', async () => {
   const { view } = await viewWorld({ noteStyleByKind: { topic: 'builtin:atomic' } }, {});
   const note = { noteStyle: 'builtin:hypothesis', detailTemplateId: 'standard', toneId: undefined, topicKind: 'hypothesis' };
-  assert.equal(view.topicStyle(note, undefined, 'en', 'book-chapter').template.id, 'book-chapter');
-  assert.equal(view.topicStyle({}, undefined, 'en', 'book-chapter').template.id, 'book-chapter');
-  assert.equal(view.topicStyle({}, undefined, 'en').template.id, 'atomic', 'without a forced template the result is as before');
+  assert.equal(view.cardContext.topicStyle(note, undefined, 'en', 'book-chapter').template.id, 'book-chapter');
+  assert.equal(view.cardContext.topicStyle({}, undefined, 'en', 'book-chapter').template.id, 'book-chapter');
+  assert.equal(view.cardContext.topicStyle({}, undefined, 'en').template.id, 'atomic', 'without a forced template the result is as before');
 });

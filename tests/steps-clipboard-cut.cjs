@@ -163,7 +163,7 @@ test('P5 cut then paste under another card moves the same notes: one history ste
   assert.equal(h.history(), 1);
   assert.equal((await h.saved()).nodes.find(n => n.id === h.ids.branch).parentId, h.ids.other);
   assert.deepEqual(marked(h), [], 'the mark is gone after the move');
-  await h.view.travel(false); await tick();
+  await h.view.historyTravel.travel(false); await tick();
   assert.equal(parentOf(h, 'branch'), h.ids.root, 'undo restores the old parent');
 });
 

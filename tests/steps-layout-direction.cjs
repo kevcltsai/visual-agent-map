@@ -320,10 +320,10 @@ test('V1: choosing Lay out to the left writes the field and the left layout in o
   const root = h.named('Root');
   assert.equal(h.named('A').x, root.x - 360); assert.equal(h.named('B').x, root.x - 360); assert.equal(h.named('A1').x, root.x - 720);
   assert.equal(h.fits(), 1, 'the map is fitted after the change');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal('layout' in h.view.map, false, 'undo removes the field'); assert.equal(positions(), before, 'undo restores the coordinates');
   assert.equal('layout' in (await h.saved()), false);
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.deepEqual(JSON.parse(JSON.stringify(h.view.map.layout)), { direction: 'left' }, 'redo applies it again');
   h.view.openLayoutMenu({});
   assert.equal(h.menus.at(-1).items.find(item => item.title === LEFT_TITLE).checked, true, 'left is checked on a left map');
@@ -536,7 +536,7 @@ test('E2-y: a reply that adds 12 cards writes Map.md once, and Undo takes all 12
   assert.equal((await h.saved()).nodes.length, tree4.length + 12, 'the cards are on disk');
   assert.equal(writes.n, 1, 'one write of Map.md for the whole batch');
   assert.equal(h.view.history.past.length, steps + 1, 'one undo step');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal((await h.saved()).nodes.length, before.nodes.length, 'one undo removes the whole batch');
 });
 
@@ -609,9 +609,9 @@ test('E2-y: 6 cards with summaries: one Undo takes all back (notes still there w
   const lines = await chatApply(h, acts);
   assert.equal(lines.filter(line => line.status === 'failed').length, 0);
   assert.equal((await h.saved()).nodes.length, before.nodes.length + 6);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal((await h.saved()).nodes.length, before.nodes.length, 'undo returns the map');
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   const after = await h.saved();
   assert.equal(after.nodes.length, before.nodes.length + 6, 'redo brings the cards back');
   const kid = after.nodes.find(n => n.id === h.view.map.nodes.find(m => m.path === after.nodes.at(-1).path).id);
@@ -795,7 +795,7 @@ test('E2-tx: a refused batch with summaries leaves no undo step that updates a n
   const lines = await h.view.chatReplyLoop.applyMapChatActions({ actions, rejected: [] }, seen, () => true);
   assert.equal(lines.at(-1).status, 'done', 'the later write still happens');
   assert.deepEqual(liveNotes(h), before);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(liveNotes(h), before, 'undo of the reply does not touch notes that were taken back');
   assert.equal((await h.saved()).nodes.find(n => n.id === a1.id).parentId, movedFrom, 'undo took back the later write');
 });

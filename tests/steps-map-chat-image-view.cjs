@@ -90,7 +90,7 @@ async function harness({ items, caps = { imageInput: { maxEdgePx: 1568, maxBytes
     if (original) app.vault[name] = async (file, ...rest) => { const result = await original(file, ...rest); if (!plugin.writing) view.changed(file); return result; };
   }
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.mapCanvas.stageEl = dom.element('div');
-  view.render = () => {}; view.focusNode = () => {}; view.drawEdges = () => {}; view.updateHistoryButtons = () => {}; view.fit = () => {}; view.chatWindow.relocateMapChat = () => {};
+  view.render = () => {}; view.focusNode = () => {}; view.drawEdges = () => {}; view.historyTravel.updateHistoryButtons = () => {}; view.fit = () => {}; view.chatWindow.relocateMapChat = () => {};
   const chat = fakeChat(control);
   view.chat = chat;
   await view.mapWrite.hydrate();
@@ -146,10 +146,10 @@ test('A5 undo: the whole reply is one step labelled "AI chat reply"; undo remove
   const reopened = await h.repo.readMap(MAP);
   assert.equal(reopened.canvasItems.find(i => i.id === 'img1').anchors.length, 3);
   assert.equal(reopened.canvasItems.find(i => i.id === 'img1').relations.length, 2);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(plain(await h.saved()), before, 'one undo takes back anchors, relations and the topic');
   assert.equal(h.view.history.undoEntry.label, 'earlier', 'only the reply was undone');
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.deepEqual(plain(await h.saved()), after, 'redo brings every part back');
 });
 
@@ -528,13 +528,13 @@ test('P4a undo (counter-example): the button undoes one step only while the repl
   assert.equal(h.view.history.undoEntry.label, 'later edit', 'no undo step was taken');
   assert.deepEqual(plain(h.notices), ['Other changes came after this reply. Press Cmd/Ctrl+Z to undo them in order.']);
   // The later step goes away by hand: now the reply is on top and the button works.
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(host.replyUndoState(token), 'top');
   assert.equal(await host.undoReply(token), 'undone');
   assert.equal((await h.image()).anchors.length, 1, 'the anchor of the reply is gone');
   assert.equal(host.replyUndoState(token), 'undone', 'undone: the button is disabled');
   assert.equal(await host.undoReply(token), 'later'); assert.equal(h.notices.length, 1, 'a second press does nothing and says nothing more');
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.equal(host.replyUndoState(token), 'top', 'redo brings the button back');
   assert.equal((await h.image()).anchors.length, 2);
 });
@@ -551,7 +551,7 @@ test('F-a B2 undo button goes through the write queue: the save raises no outsid
   assert.deepEqual(plain(h.control.outsideEdits), [], 'the undo save is VAM\'s own write: no modify event reaches changed(), which would clear the history');
   assert.equal(h.view.history.canRedo, true, 'the history is intact, so redo is possible');
   assert.equal(host.replyUndoState(token), 'undone', 'the button is disabled');
-  await h.plugin.mutate(async () => { await h.view.travel(true); });
+  await h.plugin.mutate(async () => { await h.view.historyTravel.travel(true); });
   assert.equal(host.replyUndoState(token), 'top', 'redo brings the button back');
   assert.equal((await h.image()).anchors.length, 2);
 });
@@ -817,7 +817,7 @@ test('P5 A13: 12 top-level add_child + 12 add_anchor + 12 link_anchor make 12 ri
   assert.equal(cards.length, 12);
   assert.deepEqual(plain(violations), [], 'ringViolations: none');
   assert.equal(h.view.history.undoEntry.label, 'AI chat reply');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(plain(await h.saved()), beforeSaved, 'one undo takes the whole reply back');
   assert.equal(h.view.history.undoEntry.label, 'earlier');
 });
@@ -1087,10 +1087,10 @@ test('place_image write (behaviour): one transaction adds an annotated image wit
   assert.equal(added.kind, 'annotated-image');
   assert.match(added.note, /red barn/);
   assert.equal(h.view.history.undoEntry.label, 'AI picture on the canvas');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(plain(await h.saved()), before, 'one undo step takes the picture back');
   assert.equal(h.view.history.undoEntry.label, 'earlier');
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.ok((await h.saved()).canvasItems.some(i => i.id === written.id), 'redo brings it back');
 });
 
@@ -1167,10 +1167,10 @@ test('G06a: the applied move is one undo step: undo restores the old position, r
   h.chat.plans[0].apply(); await settled(h);
   const after = plain(await h.saved());
   assert.equal(h.view.history.undoEntry.label, 'AI chat reply');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(plain(await h.saved()), before, 'one undo restores the old position');
   assert.equal(h.view.history.undoEntry.label, 'earlier');
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.deepEqual(plain(await h.saved()), after);
 });
 
@@ -1253,7 +1253,7 @@ test('G06b apply: Apply takes the preview away and moves the anchor once; one un
   assert.equal(moveTargets(el()).length, 0); assert.equal(moveLinks(el()).length, 0); assert.equal(h.view.planPreview.current, null);
   assert.deepEqual(await posOf(h), { kind: 'image-2d', x: 0.6123, y: 0.7 });
   assert.equal(el().attrs['aria-label'], 'Annotated image: Cow cuts');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(plain(await h.saved()), before, 'one undo restores the old position');
   assert.equal(h.view.history.undoEntry.label, 'earlier');
 });
@@ -1467,10 +1467,10 @@ test('image root: one undo takes the whole reply back (root, parts, topicId, anc
   const afterSaved = plain(await h.saved());
   assert.ok(afterSaved.canvasItems.find(i => i.id === 'img1').topicId);
   assert.equal(h.view.history.undoEntry.label, 'AI chat reply');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(plain(await h.saved()), beforeSaved, 'one undo restores the map');
   assert.equal(h.view.history.undoEntry.label, 'earlier');
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.deepEqual(plain(await h.saved()), afterSaved, 'redo brings it back');
 });
 

@@ -47,20 +47,20 @@ test('D11a: undo of a created topic parks its note in Unassigned; redo restores 
   const path = created.path, text = h.contents.get(path);
   assert.deepEqual(h.notesIn('Notes').sort(), [h.root.path, path].sort());
   h.calls.vault.length = 0; h.calls.file.length = 0;
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(h.view.map.nodes.length, 1, 'the card left the map');
   assert.deepEqual(h.orphans(), [], 'no unowned node note remains in Notes');
   assert.equal(h.notesIn('Unassigned').length, 1);
   assert.match(h.contents.get(h.notesIn('Unassigned')[0]), /topic-state: unassigned/);
   assert.equal(h.contents.has(path), false);
   assert.equal(h.calls.vault.length, 1, 'moved with vault.rename'); assert.equal(h.calls.file.length, 0, 'no Update links dialog');
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.equal(h.view.map.nodes.some(n => n.id === created.id && n.path === path), true);
   assert.equal(h.notesIn('Unassigned').length, 0);
   assert.equal(stable(h.contents.get(path)), stable(text), 'identical after redo except the updated and agent-map-id lines');
   assert.match(h.contents.get(path), /^agent-map-id: map-u$/m);
   assert.equal(h.calls.file.length, 0);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(h.notesIn('Unassigned').length, 1, 'a second undo parks it again');
   assert.deepEqual(h.orphans(), []);
 });
@@ -69,12 +69,12 @@ test('D11a: every child of a createChildBatch undoes to Unassigned, none left in
   const h = await harness();
   const children = await h.view.childSuggestions.createChildBatch(h.root, [{ title: 'One', task: 'a' }, { title: 'Two', task: 'b' }, { title: 'Under one', task: 'c', parentTitle: 'One' }]);
   assert.equal(children.length, 3); assert.equal(h.view.map.nodes.length, 4);
-  while (h.view.history.canUndo) await h.view.travel(false);
+  while (h.view.history.canUndo) await h.view.historyTravel.travel(false);
   assert.equal(h.view.map.nodes.length, 1);
   assert.deepEqual(h.orphans(), []);
   assert.equal(h.notesIn('Unassigned').length, 3);
   assert.equal(h.calls.file.length, 0);
-  while (h.view.history.canRedo) await h.view.travel(true);
+  while (h.view.history.canRedo) await h.view.historyTravel.travel(true);
   assert.equal(h.view.map.nodes.length, 4); assert.equal(h.notesIn('Unassigned').length, 0);
 });
 
@@ -88,12 +88,12 @@ test('D11a: after a map conflict resolved to the file, undo keeps the node added
   assert.equal(h.view.map.nodes.length, 1, 'the view has not seen it yet');
   await h.view.addNode(h.root, 'Mine');
   assert.deepEqual(h.view.map.nodes.map(n => n.id).includes(outside.id), true);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(JSON.stringify(h.view.map.nodes.map(n => n.id).sort()), JSON.stringify([h.root.id, outside.id].sort()), 'the outside node stays');
   assert.deepEqual(h.orphans(), [], 'it is not orphaned and the new note is parked');
   assert.equal(h.notesIn('Unassigned').length, 1);
   assert.equal(h.contents.has(outside.path), true);
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.equal(h.view.map.nodes.length, 3);
 });
 
@@ -110,7 +110,7 @@ test('0.25 retest: undo and redo run the Map.md conflict check; an outside edit 
   Object.assign(outside, { parentId: h.root.id, x: 400, y: 300 });
   disk.nodes.push(outside);
   await h.repo.saveMap(MAP, disk);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(h.view.map.nodes.some(n => n.id === outside.id), true, 'the outside node survives the undo');
   assert.equal((await h.repo.readMap(MAP)).nodes.some(n => n.id === outside.id), true, 'and so does it on disk');
   assert.deepEqual(h.orphans(), [], 'its note is not orphaned');
@@ -118,14 +118,14 @@ test('0.25 retest: undo and redo run the Map.md conflict check; an outside edit 
   assert.equal(h.view.history.canRedo, false);
   // Redo side: undo cleanly, edit outside, redo.
   await h.view.addNode(h.root, 'Second');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(h.view.history.canRedo, true);
   const disk2 = await h.repo.readMap(MAP);
   const outside2 = await h.repo.createNote('Outside two', 'gpt-6-luna', disk2, MAP, 'workspace');
   Object.assign(outside2, { parentId: h.root.id, x: 400, y: 600 });
   disk2.nodes.push(outside2);
   await h.repo.saveMap(MAP, disk2);
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.equal(h.view.map.nodes.some(n => n.id === outside2.id), true, 'redo keeps the outside node');
   assert.equal(h.view.history.canRedo, false);
   assert.deepEqual(h.orphans(), []);
@@ -148,12 +148,12 @@ test('0.25 final review F1: undo parks under a free name when Unassigned holds t
   await h.view.addNode(h.root, 'topic');
   const created = h.view.map.nodes.find(n => n.id !== h.root.id);
   assert.equal(created.path.endsWith('/topic.md'), true);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(h.view.map.nodes.length, 1, 'the undo went through');
   assert.equal(h.contents.get(`${unassigned}/Topic.md`), 'existing parked note', 'the existing note is untouched');
   assert.equal(h.contents.has(`${unassigned}/topic 2.md`), true, 'parked under the next free name');
   assert.deepEqual(h.orphans(), []);
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.equal(h.view.map.nodes.some(n => n.id === created.id && n.path === created.path), true, 'redo restores the exact path');
   assert.equal(h.contents.has(`${unassigned}/topic 2.md`), false);
 });

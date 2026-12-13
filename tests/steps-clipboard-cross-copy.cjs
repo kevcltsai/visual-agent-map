@@ -174,7 +174,7 @@ test('P6 counter-example: undo in B leaves every A file byte for byte and the A 
   const aBefore = under(h, `${TOPICS}/map-a/`);
   pasteIntoB(h, raw);
   await until(() => h.viewB.map.nodes.length === 3); await tick(); await tick();
-  await h.viewB.travel(false); await tick();
+  await h.viewB.historyTravel.travel(false); await tick();
   assert.equal(h.viewB.map.nodes.length, 1, 'undo takes the copies off B');
   const aAfter = under(h, `${TOPICS}/map-a/`);
   assert.equal(aAfter.size, aBefore.size, 'A file count');
@@ -246,10 +246,10 @@ test('B27x: undo and redo of a paste into B, with the real rename events, leave 
   await until(() => h.viewB.map.nodes.length === 3); await settle();
   unchanged('paste');
   // Mod+Z and Mod+Shift+Z run the step through the plugin's write queue (enqueue).
-  await h.plugin.mutate(() => h.viewB.travel(false)); await settle();
+  await h.plugin.mutate(() => h.viewB.historyTravel.travel(false)); await settle();
   assert.equal(h.viewB.map.nodes.length, 1, 'undo takes the copies off B');
   unchanged('undo');
-  await h.plugin.mutate(() => h.viewB.travel(true)); await settle();
+  await h.plugin.mutate(() => h.viewB.historyTravel.travel(true)); await settle();
   assert.equal(h.viewB.map.nodes.length, 3, 'redo brings them back');
   unchanged('redo');
 });
@@ -262,7 +262,7 @@ test('B27x counter-example: a note renamed outside VAM still rebuilds every map,
   const settle = async () => { for (let i = 0; i < 5; i++) { await h.host.queue; await tick(); } };
   pasteIntoB(h, copyBranch(h, ['p']));
   await until(() => h.viewB.map.nodes.length === 3); await settle();
-  await h.plugin.mutate(() => h.viewB.travel(false)); await settle();
+  await h.plugin.mutate(() => h.viewB.historyTravel.travel(false)); await settle();
   assert.equal(JSON.stringify(scopes.map(scope => scope?.roots)), JSON.stringify([[`${TOPICS}/map-b`]]), 'the undo rebuilds map B only');
   scopes.length = 0;
   const anchor = h.app.vault.getAbstractFileByPath(h.viewB.map.nodes[0].path);

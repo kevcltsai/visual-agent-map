@@ -128,7 +128,7 @@ test('O7: a card deleted through the UI, then archived, is not adopted back onto
   const plugin = { abortChartJobs: () => {}, addChartsAfterWrite: () => {}, repo, settings: repo.settings, rebuildDerivedData: (_scope, scoped) => (scoped ?? repo).rebuildDerivedData(), mutate(work) { pending = pending.then(work); return pending; } };
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian: quiet }, { requestAnimationFrame: run => { run(); return 1; }, cancelAnimationFrame() {} });
   const view = new VisualAgentMapView({ app }, plugin);
-  view.edgeLayer.drawEdges = () => {}; Object.assign(view, { path: h.mapPath, map: await repo.readMap(h.mapPath), render() {}, focusNode() {}, updateHistoryButtons() {} });
+  view.edgeLayer.drawEdges = () => {}; Object.assign(view, { path: h.mapPath, map: await repo.readMap(h.mapPath), render() {}, focusNode() {} }); view.historyTravel.updateHistoryButtons = () => {};
   await view.topicRemoval.removeToUnassigned(card, false); await pending;
   const [parked] = await repo.collectionFiles(h.mapPath, 'Unassigned');
   assert.ok(parked, 'the note was parked in Unassigned/');

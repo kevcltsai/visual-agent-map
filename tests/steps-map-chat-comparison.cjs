@@ -194,7 +194,7 @@ async function harness() {
   const view = new VisualAgentMapView({ app }, plugin);
   view.changed = () => {};
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.mapCanvas.stageEl = dom.element('div');
-  view.render = () => {}; view.focusNode = () => {}; view.edgeLayer.drawEdges = () => {}; view.updateHistoryButtons = () => {}; view.fit = () => {}; view.chatWindow.relocateMapChat = () => {};
+  view.render = () => {}; view.focusNode = () => {}; view.edgeLayer.drawEdges = () => {}; view.historyTravel.updateHistoryButtons = () => {}; view.fit = () => {}; view.chatWindow.relocateMapChat = () => {};
   const chat = fakeChat();
   view.chat = chat;
   await view.mapWrite.hydrate();
@@ -359,7 +359,7 @@ test('F08b save: one click makes exactly one new top-level card with the table a
   for (const path of Object.keys(before)) assert.equal(now[path], before[path], `unchanged: ${path}`);
   assert.deepEqual(newNotes.filter(p => p !== made.path), [], 'no other new file');
   assert.equal(h.view.history.undoEntry.label, 'Save comparison as a new card');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal((await h.saved()).nodes.some(n => n.id === made.id), false, 'one undo removes the card');
   assert.equal(h.view.history.undoEntry, undefined, 'and it was the only step');
 });
@@ -371,7 +371,7 @@ test('F08b save: the originals notes are byte-identical before and after (with a
   for (const key of ['root', 'a', 'b', 'c']) orig[key] = await noteOf(h, key);
   await h.view.comparisons.save(cmpFor(h), anchorOf(h));
   for (const key of Object.keys(orig)) assert.equal(await noteOf(h, key), orig[key], `${key} note unchanged`);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   for (const key of Object.keys(orig)) assert.equal(await noteOf(h, key), orig[key], `${key} note unchanged after undo`);
 });
 

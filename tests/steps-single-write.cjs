@@ -67,7 +67,7 @@ test('B30: a new card (child or sibling) writes Map.md once (the camera follows 
     assert.equal(JSON.stringify(disk.viewport), JSON.stringify({ x: 0, y: 0, zoom: 1 }), `${label}: the camera is not written by the add`);
     assert.equal(disk.nodes.length, 3);
     h.writes.length = 0;
-    await h.view.travel(false);
+    await h.view.historyTravel.travel(false);
     await wait(400);
     assert.equal(h.view.history.canUndo, false, `${label}: one undo step`);
     assert.equal(h.view.map.nodes.length, 2, `${label}: undo removed the card`);
@@ -135,7 +135,7 @@ test('B31: pasting a branch of 3 cards writes Map.md once and one undo removes i
   assert.equal(h.view.map.nodes.length, 5, 'three cards pasted');
   assert.equal(h.mapWrites().length, 1, `Map.md written ${h.mapWrites().length} times`);
   h.writes.length = 0;
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   await wait(400);
   assert.equal(h.view.history.canUndo, false, 'one undo step');
   assert.deepEqual(core.parseMap(h.contents.get(MAP)).nodes, core.parseMap(before).nodes, 'undo restored the map');
@@ -152,7 +152,7 @@ test('B31: importing an outline of 3 cards into the open map writes Map.md once 
   assert.equal(h.view.map.nodes.length, 5, 'three cards imported');
   assert.equal(h.mapWrites().length, 1, `Map.md written ${h.mapWrites().length} times`);
   h.writes.length = 0;
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   await wait(400);
   assert.equal(h.view.history.canUndo, false, 'one undo step');
   assert.deepEqual(core.parseMap(h.contents.get(MAP)).nodes, core.parseMap(before).nodes, 'undo restored the map');

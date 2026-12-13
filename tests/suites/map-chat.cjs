@@ -906,7 +906,7 @@ integrationTest('map chat: F1 / chat 04 - an earlier entry, then a chat write, t
   const lines = await apply(h, [{ kind: 'add_child', parentId: h.ids.b, title: 'Dreams', summary: '' }, { kind: 'move_topic', nodeId: h.ids.c, newParentId: h.ids.b }]);
   eq(lines.map(l => l.status), ['done', 'done']);
   assert.equal(h.view.history.undoEntry.label, 'AI chat reply');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(earlierRan, 0, 'the reply\'s undo runs only its own writes'); assert.equal(h.view.history.undoEntry, dragged, 'the earlier entry is next');
   const nodes = await h.saved();
   for (const n of nodes) assert.ok(h.files.has(n.path), `${n.path} exists`);
@@ -915,7 +915,8 @@ integrationTest('map chat: F1 / chat 04 - an earlier entry, then a chat write, t
 
 integrationTest('map chat: F1 / chat 04 - other views of the same map lose their undo history; this view keeps its own and gets the reply on top; a view of another map keeps it; skipped writes change nothing', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate();
-  const other = { path: MAP, history: new (load('map-model.ts').History)() }; const elsewhere = { path: 'Other/Map.md', history: new (load('map-model.ts').History)() };
+  const tab = mapPath => { const history = new (load('map-model.ts').History)(); return { mapPath, history, historyTravel: { clearUndoHistory: () => history.clear() } }; };
+  const other = tab(MAP); const elsewhere = tab('Other/Map.md');
   const entry = { undo: async () => {}, redo: async () => {}, label: 'x' };
   other.history.push(entry); elsewhere.history.push(entry); h.view.history.push(entry);
   h.view.ctxOther = [other, elsewhere]; h.plugin.views = () => [h.view, other, elsewhere];
@@ -940,13 +941,13 @@ integrationTest('map chat: F1 (reviewer probe) / chat 04 - a card moved by the u
   for (const n of after) assert.ok(h.app.vault.getAbstractFileByPath(n.path), `${n.path} exists`);
   assert.ok(!after.some(n => n.id === h.ids.a), 'the deleted card is off the map');
   const exists = nodes => { for (const n of nodes) assert.ok(h.app.vault.getAbstractFileByPath(n.path), `${n.path} exists`); };
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   const undone = await h.saved(); exists(undone);
   assert.equal(undone.length, 4); assert.ok(undone.some(n => n.id === h.ids.a), 'the deleted card is back');
   assert.equal(undone.find(n => n.id === h.ids.c).parentId, h.ids.a, 'the moved card is back under its parent');
   assert.equal(undone.find(n => n.id === h.ids.b).x, after.find(n => n.id === h.ids.b).x, 'the user\'s drag is still there');
-  await h.view.travel(false); exists(await h.saved());
-  await h.view.travel(true); await h.view.travel(true);
+  await h.view.historyTravel.travel(false); exists(await h.saved());
+  await h.view.historyTravel.travel(true); await h.view.historyTravel.travel(true);
   const redone = await h.saved(); exists(redone);
   assert.ok(!redone.some(n => n.id === h.ids.a)); assert.equal(redone.find(n => n.id === h.ids.c).parentId, h.ids.b); assert.equal(redone.length, 4);
 });
@@ -1916,7 +1917,7 @@ integrationTest('map chat: keys inside the chat field are not taken by the view 
   const keys = h.view.scope.keys;
   const find2 = (modifiers, key) => keys.find(k => k.key === key && JSON.stringify(k.modifiers) === JSON.stringify(modifiers));
   const chatField = { closest: selector => (/textarea/.test(selector) ? chatField : null) };
-  const travel = []; h.view.travel = async redo => { travel.push(redo); };
+  const travel = []; h.view.historyTravel.travel = async redo => { travel.push(redo); };
   const eventOn = target => ({ target, isComposing: false, defaultPrevented: false });
   assert.equal(find2(['Mod'], 'z').func(eventOn(chatField)), true, 'Mod+Z stays with the text field (its own undo)'); assert.equal(travel.length, 0);
   assert.equal(find2(['Mod', 'Shift'], 'z').func(eventOn(chatField)), true); assert.equal(travel.length, 0);
@@ -3201,7 +3202,7 @@ integrationTest('hypothesis-evidence: delete_topic from the map chat removes the
     const expected = branch ? [keep] : [{ kind: 'supports', from: h.ids.c, to: h.ids.b }, keep];
     eq(saved.topicRelations, expected, `branch ${branch}: links touching a removed card are gone, the others stay`);
     assert.equal(h.view.history.undoEntry.label, 'AI chat reply', `branch ${branch}: the reply is one undo step (chat 04)`);
-    await h.view.travel(false);
+    await h.view.historyTravel.travel(false);
     eq((await h.repo.readMap(MAP)).topicRelations, stored, `branch ${branch}: undo brings the removed links back with the cards`);
   }
 });
@@ -3215,7 +3216,7 @@ integrationTest('annotated image: delete_topic from the map chat drops the ancho
   eq(lines.map(l => l.status), ['done']);
   const saved = plain((await h.repo.readMap(MAP)).canvasItems);
   eq(saved[0].relations, [keep]); eq(saved[0].anchors, stored[0].anchors);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   eq(plain((await h.repo.readMap(MAP)).canvasItems), stored);
 });
 integrationTest('B1 plan: exactly 15 actions are applied at once, with no plan card', async () => {
@@ -3230,7 +3231,7 @@ integrationTest('chat 04: delete with branch:true is applied at once (no plan): 
   h.type('remove Body'); await h.view.chatControl.sendMapChat();
   assert.equal(chat.pendingPlan(), null, 'no plan for a branch any more');
   assert.equal(h.view.map.nodes.some(n => n.id === h.ids.a || n.id === h.ids.c), false, 'the branch was moved out at once');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   const back = await h.saved(); assert.equal(back.some(n => n.id === h.ids.a) && back.some(n => n.id === h.ids.c), true, 'undo brings the branch back');
   for (const n of back) assert.ok(h.app.vault.getAbstractFileByPath(n.path), `${n.path} exists`);
 });
@@ -4665,7 +4666,7 @@ const twoTabs = async removeOn => {
     view.mapWrite.resolveMapConflict = async () => { seen.push({ view: name, isChatView: view === h.view, syncHold: view.syncHold, syncPending: view.syncPending, batch: !!view.chatMapBatch }); reached(); return original(); };
   }
   let pending; const flush = h.view.chatReplyBatch.flushChatMapBatch.bind(h.view.chatReplyBatch);
-  h.view.chatReplyBatch.flushChatMapBatch = async () => { await flush(); const target = removeOn === 'A' ? h.view : B; pending = removeOn === 'travel' ? B.travel(false) : target.topicRemoval.removeToUnassigned(target.map.nodes.find(n => n.id === h.ids.c), false); };
+  h.view.chatReplyBatch.flushChatMapBatch = async () => { await flush(); const target = removeOn === 'A' ? h.view : B; pending = removeOn === 'travel' ? B.historyTravel.travel(false) : target.topicRemoval.removeToUnassigned(target.map.nodes.find(n => n.id === h.ids.c), false); };
   // The reply stays applying (views held) until the removal has reached its conflict check.
   const release = h.view.chatBatch.release.bind(h.view.chatBatch);
   h.view.chatBatch.release = async () => { await withTimeout(reachedP); return release(); };
@@ -5080,10 +5081,10 @@ integrationTest('persona 17: a chat reply that recolours and then AI-merges is o
   const before = (await h.saved()).map(n => n.id).sort(); const colourBefore = (await h.note('c')).color;
   await mergeReply(h);
   assert.equal(h.view.history.undoEntry.label, 'AI chat reply'); assert.equal(h.view.history.past.filter(e => e.label === 'AI chat reply').length, 1);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   eq((await h.saved()).map(n => n.id).sort(), before, 'both source cards are back after one undo'); assert.equal((await h.note('c')).color, colourBefore, 'and the colour is back too');
   assert.equal(h.view.history.canUndo, false, 'nothing is left to undo');
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.equal(h.view.history.canRedo, false, 'one redo takes the whole reply back');
   const titles = []; for (const n of await h.saved()) titles.push((await h.repo.readNote(n.path)).title);
   assert.ok(titles.includes('Nothing to Fear'), 'the merged card is back after redo'); assert.equal(h.view.history.undoEntry.label, 'AI chat reply');
@@ -5101,7 +5102,7 @@ integrationTest('map chat merge: a merge that fails its content check adds a fai
   assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0, 'the merge lock is released'); assert.ok(h.view.mergeFlow.mergeDrafts.failedDraft, 'the draft is kept');
   eq(appended.map(l => l.status), ['failed']); assert.match(appended[0].text, /“Nothing to Fear”/); assert.match(appended[0].text, /42/); assert.match(appended[0].text, /example\.org\/a/);
   assert.equal(h.view.history.past.filter(e => e.label === 'AI chat reply').length, 1);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal((await h.note('c')).color, colourBefore, 'one undo takes the recolour back'); assert.equal(h.view.history.canUndo, false);
 });
 integrationTest('persona 17: when another step was pushed before the merge lands, the merge stays its own step', async () => {
@@ -6535,11 +6536,11 @@ for (const [language, mark, undo, redo] of [['zh-TW', '標記', '復原：標記
   view.contentEl = { querySelector: selector => buttons[selector.match(/history=(\w+)/)[1]] };
   const labelOf = base => ({ label: base ? mark : undefined, snapshot: true, undo: async () => {}, redo: async () => {} });
   const word = { 'zh-TW': ['復原', '重做'], 'zh-CN': ['复原', '重做'], en: ['Undo', 'Redo'] }[language];
-  view.history.push(labelOf(false)); view.updateHistoryButtons();
+  view.history.push(labelOf(false)); view.historyTravel.updateHistoryButtons();
   assert.equal(buttons.undo.attrs['aria-label'], word[0], 'no label: the bare word');
-  view.history.push(labelOf(true)); view.updateHistoryButtons();
+  view.history.push(labelOf(true)); view.historyTravel.updateHistoryButtons();
   assert.equal(buttons.undo.attrs['aria-label'], undo);
-  view.history.undo(); view.updateHistoryButtons();
+  view.history.undo(); view.historyTravel.updateHistoryButtons();
   assert.equal(buttons.redo.attrs['aria-label'], redo);
 });
 
@@ -6651,13 +6652,13 @@ integrationTest('chat 04: Undo takes a whole reply back (map, card notes, the ed
   eq(lines.map(l => l.status), Array(7).fill('done'), JSON.stringify(lines));
   const after = await chat04State(h); assert.notEqual(after, before);
   assert.equal(h.view.history.undoEntry.label, 'AI chat reply');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(await chat04State(h), before, 'everything the reply did is taken back'); eq(trashed, ['Notes/New/Plan.md'], 'the created file goes to the trash');
   assert.equal(h.view.history.canUndo, false, 'one step: nothing else to undo'); assert.equal(h.view.history.redoEntry.label, 'AI chat reply');
   for (const n of await h.saved()) assert.ok(h.app.vault.getAbstractFileByPath(n.path), `${n.path} exists`);
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.equal(await chat04State(h), after, 'redo puts the reply back');
-  await h.view.travel(false); assert.equal(await chat04State(h), before, 'and it can be undone again');
+  await h.view.historyTravel.travel(false); assert.equal(await chat04State(h), before, 'and it can be undone again');
 });
 for (const [what, change, ...rest] of [
   ['a card note the reply wrote', async h => h.repo.updateNote(h.node('a').path, { title: 'Edited by hand' })],
@@ -6677,7 +6678,7 @@ for (const [what, change, ...rest] of [
     while (h.view.history.undoEntry !== entry) h.view.history.past.pop();
     const state = async () => JSON.stringify([await chat04State(h), (await h.repo.readMap(MAP)).topicRelations ?? [], (await h.note('a')).color ?? null]);
     const changed = await state(); const files = JSON.stringify([...h.contents.entries()].sort());
-    await assert.rejects(() => h.view.travel(false), /Files have changed since; this cannot be undone\./);
+    await assert.rejects(() => h.view.historyTravel.travel(false), /Files have changed since; this cannot be undone\./);
     assert.equal(await state(), changed, 'nothing was undone, not even part of it');
     assert.equal(JSON.stringify([...h.contents.entries()].sort()), files);
     assert.equal(h.view.history.undoEntry, entry, 'the step stays where it was');
@@ -6688,7 +6689,7 @@ integrationTest('chat 04: a reply that starts AI work keeps its writes undoable,
   const all = await withTimeout(h.view.chatReplyLoop.applyMapChatActions({ actions: [{ kind: 'rename_topic', nodeId: h.ids.a, title: 'Body clock' }, researchAct({ nodeIds: [h.ids.b] })], rejected: [] }, { mdHashes: {}, topicHashes: topicBaseline(h) }));
   assert.equal(all.at(-1).text, NOT_UNDOABLE, 'the closing note is there only because of the research');
   assert.equal(started.length, 1);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal((await h.note('a')).title, 'Body', 'the rename is undone'); assert.equal(started.length, 1, 'the research is not run or cancelled again');
 });
 integrationTest('chat 04: a reply of more writes than the history keeps (80) is still one step, and undo takes all of them back', async () => {
@@ -6696,7 +6697,7 @@ integrationTest('chat 04: a reply of more writes than the history keeps (80) is 
   await apply(h, Array.from({ length: 90 }, (_, i) => ({ kind: 'add_child', parentId: h.ids.root, title: `Card ${i}`, summary: '' })));
   assert.equal(h.view.map.nodes.length, 94);
   assert.equal(h.view.history.undoEntry.label, 'AI chat reply');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal((await h.saved()).length, 4, 'every card of the reply is taken back'); assert.equal(h.view.history.undoEntry.label, 'earlier');
 });
 integrationTest('chat 04: after create_map the reply\'s step belongs to the new map: undo takes back the cards built there, the new map and the old one stay', async () => {
@@ -6706,7 +6707,7 @@ integrationTest('chat 04: after create_map the reply\'s step belongs to the new 
   planButton(h, 'apply').click(); await until(() => !h.view.mapChatConversation.applying && chat.pendingPlan() === null && chat.transcript().at(-1).lines.length > 0);
   const newPath = h.view.path; assert.notEqual(newPath, oldPath); assert.equal(h.view.map.nodes.length, 2);
   assert.equal(h.view.history.undoEntry.label, 'AI chat reply');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal((await h.repo.readMap(newPath)).nodes.length, 0, 'the cards built in the new map are taken back'); assert.equal(h.view.path, newPath, 'the new map stays open');
   assert.equal(JSON.stringify((await h.repo.readMap(oldPath)).nodes), oldNodes, 'the old map is unchanged');
 });
@@ -6720,7 +6721,7 @@ integrationTest('chat 05 / M1: an entry another job pushes while a reply is appl
   eq((await pending).map(l => l.status), ['done', 'done']); await queued;
   const labels = h.view.history.past.map(e => e.label);
   eq(labels, ['expand', 'AI chat reply'], 'the foreign entry is not inside the reply');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   eq(log, [], 'undoing the reply does not undo the other job');
   assert.equal((await h.note('a')).title, 'Body'); assert.equal((await h.note('b')).title !== 'Sleep cycle', true);
   assert.equal(h.view.history.undoEntry.label, 'expand', 'the other step is still there to undo on its own');
@@ -6748,7 +6749,7 @@ integrationTest('chat 05 / M2: when the AI work a reply started writes to a card
   await until(() => wrote.done); await h.view.mapWrite.hydrate();
   const state = JSON.stringify([(await h.saved()).map(n => n.id).sort(), [...h.contents.entries()].sort()]);
   assert.equal(h.view.history.undoEntry.label, 'AI chat reply');
-  await assert.rejects(() => h.view.travel(false), /Files have changed since; this cannot be undone\./);
+  await assert.rejects(() => h.view.historyTravel.travel(false), /Files have changed since; this cannot be undone\./);
   assert.equal(JSON.stringify([(await h.saved()).map(n => n.id).sort(), [...h.contents.entries()].sort()]), state, 'nothing was changed');
   assert.equal(h.view.history.undoEntry.label, 'AI chat reply', 'the step stays where it was');
 });
@@ -6767,7 +6768,7 @@ integrationTest('chat 05 / M3: editing the note of a card the reply deleted refu
   await h.app.vault.process(h.app.vault.getAbstractFileByPath(parked[0]), text => `${text}\nedited by hand\n`);
   await h.view.mapWrite.hydrate();
   const entry = h.view.history.undoEntry; const state = JSON.stringify([...h.contents.entries()].sort()); const nodes = JSON.stringify((await h.saved()).map(n => n.id).sort());
-  await assert.rejects(() => h.view.travel(false), /Files have changed since; this cannot be undone\./);
+  await assert.rejects(() => h.view.historyTravel.travel(false), /Files have changed since; this cannot be undone\./);
   assert.equal(JSON.stringify([...h.contents.entries()].sort()), state, 'no file was touched'); assert.equal(JSON.stringify((await h.saved()).map(n => n.id).sort()), nodes, 'the map is as it was');
   assert.equal(h.view.history.undoEntry, entry);
 });
@@ -6824,7 +6825,7 @@ integrationTest('relation references 02: an AI chat add or remove rewrites both 
   assert.doesNotMatch(h.contents.get(pathOf('c')), /A reason/, 'the description is not written');
   eq((await apply(h, [{ kind: 'remove_relation', fromId: h.ids.b, toId: h.ids.c }])).map(l => l.status), ['done']);
   eq(lines('c'), []); eq(lines('b'), []);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   eq(lines('c'), [`- Supports: ${link('b')}`], 'undoing the removal brings the lines back');
 });
 integrationTest('chat 06: a relation the map no longer allows (duplicate pair, cycle, self) or a pair with none is skipped and writes nothing', async () => {
@@ -6859,11 +6860,11 @@ integrationTest('chat 06: Undo takes back every relation write of one reply in o
   ]);
   const after = JSON.stringify(await diskRelations(h)); assert.notEqual(after, before);
   assert.equal(h.view.history.undoEntry.label, 'AI chat reply');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(JSON.stringify(await diskRelations(h)), before, 'every relation change is taken back');
   assert.equal((await h.note('a')).title, 'Body'); assert.equal((await h.saved()).length, 4);
   assert.equal(h.view.history.canUndo, false, 'one step');
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.equal(JSON.stringify((await diskRelations(h)).map(r => [r.kind, r.description ?? ''])), JSON.stringify(JSON.parse(after).map(r => [r.kind, r.description ?? ''])), 'redo puts them back');
 });
 
@@ -6888,7 +6889,7 @@ integrationTest('chat 07: one reply reorders five siblings; the order is right, 
   const ys = (await h.saved()).filter(n => n.parentId === h.ids.root).sort((l, r) => l.y - r.y).map(n => h.view.notes.get(n.id)?.title);
   eq(ys, ['Dusk', 'Noon', 'Mind', 'Dawn', 'Body']);
   assert.equal(h.view.history.undoEntry.label, 'AI chat reply');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   eq(await kidsOf(h, h.ids.root), ['Body', 'Mind', 'Dawn', 'Noon', 'Dusk']);
   assert.equal(h.contents.get(MAP), before, 'Map.md is back byte for byte');
   assert.equal(h.view.history.canUndo, false, 'one step');
@@ -6952,7 +6953,7 @@ integrationTest('chat 07: in a timeline map a first-level topic is reordered alo
   eq(await kidsOf(h, h.ids.root), ['Body', 'Dusk', 'Mind', 'Dawn', 'Noon']);
   const xs = (await h.saved()).filter(n => n.parentId === h.ids.root).sort((l, r) => l.x - r.x).map(n => h.view.notes.get(n.id)?.title);
   eq(xs, ['Body', 'Dusk', 'Mind', 'Dawn', 'Noon'], 'left to right on the axis');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(h.contents.get(MAP), before);
 });
 
@@ -6966,7 +6967,7 @@ integrationTest('persona 23: one reorder_topics action sorts the five siblings, 
   eq(await kidsOf(h, h.ids.root), order);
   const ys = (await h.saved()).filter(n => n.parentId === h.ids.root).sort((l, r) => l.y - r.y).map(n => h.view.notes.get(n.id)?.title);
   eq(ys, order);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   eq(await kidsOf(h, h.ids.root), ['Body', 'Mind', 'Dawn', 'Noon', 'Dusk']);
   assert.equal(h.contents.get(MAP), before, 'Map.md is back byte for byte');
   assert.equal(h.view.history.canUndo, false, 'one step');
@@ -7056,10 +7057,10 @@ integrationTest('chat 08: Undo takes back every appearance change of one reply i
   ]);
   const after = await state(); assert.notEqual(after, before);
   assert.equal(h.view.history.undoEntry.label, 'AI chat reply');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(await state(), before, 'every change is taken back');
   assert.equal(h.view.history.canUndo, false, 'one step');
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.equal(await state(), after);
 });
 
@@ -7143,9 +7144,9 @@ integrationTest('hypothesis-leaning: S18 a reply that sets leaning on several ca
   await apply(h, [setKind([h.ids.a, h.ids.b], { leaning: 'refuted', strength: 'strong' })]);
   const after = [h.contents.get(h.node('a').path), h.contents.get(h.node('b').path)];
   assert.notDeepEqual(after, before); assert.equal(h.view.history.undoEntry.label, 'AI chat reply');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual([h.contents.get(h.node('a').path), h.contents.get(h.node('b').path)], before, 'undo restores');
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.deepEqual([h.contents.get(h.node('a').path), h.contents.get(h.node('b').path)], after, 'redo restores');
 });
 integrationTest('hypothesis-leaning: S18 the write changes only frontmatter; title, body, parent and relations stay', async () => {
@@ -7274,7 +7275,7 @@ integrationTest('persona 27b: a reply while a card has grown (cover arrived) sta
   eq(lines.map(l => l.status), ['done'], JSON.stringify(lines)); await tick(); await tick();
   assert.equal(undoSteps(h), steps + 1, 'the reply is one undo step, the settling did not add a step under or over it');
   assert.equal(h.view.history.undoEntry.label, 'AI chat reply');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(undoSteps(h), steps, 'one Undo takes back the whole reply');
   assert.equal((await h.saved()).length, 4, 'the child is gone again');
 });
@@ -7753,7 +7754,7 @@ integrationTest('map chat records: A1 records off writes nothing', async () => {
   const gate = deferred(); h.control.reply = async () => { await gate.promise; return { reply: 'late', actions: [], rejected: [] }; };
   h.type('stopped'); const stopping = h.view.chatControl.sendMapChat(); await requestOut(chat); h.view.stopMapChat(); gate.resolve(); await stopping;
   h.control.reply = async () => ({ reply: 'Renamed.', actions: [{ kind: 'rename_topic', nodeId: h.ids.a, title: 'Body clock' }], rejected: [] });
-  await sendOne(h, 'rename'); await h.view.travel(false); await h.view.travel(true);
+  await sendOne(h, 'rename'); await h.view.historyTravel.travel(false); await h.view.historyTravel.travel(true);
   switchTo(h, 'map-b', MAP_B); switchTo(h, 'map-a', MAP);
   await sendOne(h, 'again', 'after the switch');
   await h.view.onClose(); await tick();
@@ -7779,9 +7780,9 @@ integrationTest('map chat records: A4 records failed, stopped, resent turns and 
   // done, then undo, redo and a refused undo
   h.control.reply = async () => ({ reply: 'Renamed.', actions: [{ kind: 'rename_topic', nodeId: h.ids.a, title: 'Body clock' }], rejected: [] });
   await sendOne(h, 'rename it');
-  await h.view.travel(false); await h.view.travel(true);
+  await h.view.historyTravel.travel(false); await h.view.historyTravel.travel(true);
   await h.repo.updateNote(h.node('a').path, { title: 'Edited by hand' }); await h.view.mapWrite.hydrate();
-  await assert.rejects(() => h.view.travel(false), /cannot be undone/);
+  await assert.rejects(() => h.view.historyTravel.travel(false), /cannot be undone/);
   // failed (error, then a timeout)
   h.control.reply = async () => { throw new Error('model exploded'); }; await sendOne(h, 'will fail');
   h.control.reply = async () => { throw new Error('request timed out'); }; await sendOne(h, 'will time out');
@@ -8012,7 +8013,7 @@ integrationTest('map chat records: A12 delete map keeps records; undo delete res
   h.app.fileManager.trashFile = async item => { h.files.delete(item.path); h.contents.delete(item.path); }; h.view.mapCanvas.restoreMapFocus = () => {};
   h.view.deleteCurrentMap(); h.control.modals.at(-1).choices[0].action(); await until(() => h.view.deletedMap?.deleted);
   assert.equal(h.contents.get(file), text, 'the record is not touched'); assert.equal(h.files.has(MAP), false, 'only the map file went to the trash');
-  await h.view.travel(false); await until(() => h.view.map);
+  await h.view.historyTravel.travel(false); await until(() => h.view.map);
   assert.equal(h.files.has(MAP), true); assert.equal(h.contents.get(file), text);
   chat.reset(); h.view.mapSwitch.mapId = ''; h.repaint(); await until(() => chat.hasMessages);
   eq(chat.transcript().map(m => m.text), ['keep me', 'kept'], 'the conversation is back after the map is');
@@ -8651,9 +8652,9 @@ integrationTest('P3 A10: every round is one undo step and Undo takes back the ne
   assert.equal(chat.transcript()[2].origin.imageId, undefined); assert.equal(h.control.requests[1].imageDataUrl, undefined);
   assert.equal(h.view.map.nodes.length, base + 2, 'two cards, each written once');
   const titles = async () => Promise.all(h.view.map.nodes.map(async node => (await h.repo.readNote(node.path)).title));
-  assert.equal(h.view.history.undoEntry.label, 'AI chat reply'); await h.view.travel(false); await h.view.mapWrite.hydrate();
+  assert.equal(h.view.history.undoEntry.label, 'AI chat reply'); await h.view.historyTravel.travel(false); await h.view.mapWrite.hydrate();
   assert.equal((await titles()).includes('SecondCard'), false, 'Undo takes back round 2'); assert.equal((await titles()).includes('FirstCard'), true, 'and leaves round 1');
-  assert.equal(h.view.history.undoEntry.label, 'AI chat reply', 'round 1 is its own step, still there'); await h.view.travel(false); await h.view.mapWrite.hydrate();
+  assert.equal(h.view.history.undoEntry.label, 'AI chat reply', 'round 1 is its own step, still there'); await h.view.historyTravel.travel(false); await h.view.mapWrite.hydrate();
   assert.equal((await titles()).includes('FirstCard'), false, 'the second Undo takes back round 1'); assert.equal(h.view.map.nodes.length, base);
 });
 integrationTest('P3 retry: a failed automatic round is retried from that round with the chain it had, without counting the round twice', async () => {
@@ -9600,7 +9601,7 @@ integrationTest('R2-B2 place: the history cleared, or another map in view, befor
   assert.equal(h2.view.history.canUndo, false, 'another map in view: its history gets no step of the old map');
 });
 integrationTest('R2-B2 place: the history buttons follow the pushed picture step', async () => {
-  const { h } = await imageHarness(); h.control.search = perQuery; let updates = 0; const raw = h.view.updateHistoryButtons.bind(h.view); h.view.updateHistoryButtons = () => { updates++; return raw(); };
+  const { h } = await imageHarness(); h.control.search = perQuery; let updates = 0; const raw = h.view.historyTravel.updateHistoryButtons.bind(h.view); h.view.historyTravel.updateHistoryButtons = () => { updates++; return raw(); };
   await apply(h, [findAct(h, 'a')]); await waitImages(h); assert.ok(updates >= 1, 'updateHistoryButtons ran after the push');
 });
 integrationTest('R2-L find_images: a bare IP address never reaches the search words; a card whose title cleans to nothing is not searched and says why', async () => {
@@ -11810,7 +11811,7 @@ integrationTest('chat 04 (P2.2-c): a reply that deletes three cards (uuid file n
   eq(lines.map(l => l.status), ['done', 'done', 'done'], JSON.stringify(lines));
   assert.equal(h.view.map.nodes.some(n => [h.ids.a, h.ids.b, h.ids.c].includes(n.id)), false, 'the three cards left the map');
   assert.equal(h.view.history.undoEntry.label, 'AI chat reply');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(JSON.stringify((await h.saved()).map(n => [n.id, n.path, n.parentId]).sort()), before, 'the three cards are back with their paths');
   for (const p of paths) assert.ok(h.app.vault.getAbstractFileByPath(p), `${p} exists`);
   assert.equal(h.view.history.redoEntry.label, 'AI chat reply');
@@ -11825,7 +11826,7 @@ integrationTest('chat 04 (P2.2-c): a typed chat reply that deletes cards (change
   assert.equal(chat.pendingPlan(), null); assert.equal(h.view.map.nodes.some(n => ids.includes(n.id)), false, 'the cards were deleted');
   assert.equal(h.view.history.undoEntry?.label, 'AI chat reply');
   assert.equal(buttons.undo.disabled, false, 'the toolbar Undo is enabled'); assert.equal(buttons.undo.attrs['aria-label'], 'Undo: AI chat reply');
-  await h.plugin.mutate(() => h.view.travel(false));
+  await h.plugin.mutate(() => h.view.historyTravel.travel(false));
   assert.equal(JSON.stringify((await h.saved()).map(n => [n.id, n.path, n.parentId]).sort()), before, 'the cards are back');
   assert.equal(h.view.map.nodes.length, 4, 'and on the open map');
 });
@@ -11844,7 +11845,7 @@ integrationTest('map chat: same reply - delete the parent, then its child: both 
   ]);
   eq(lines.map(l => l.status), ['done', 'done'], JSON.stringify(lines));
   assert.ok(!h.view.map.nodes.some(n => n.id === h.ids.a || n.id === h.ids.c));
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   eq(snap(), beforeMap); eq(files(), beforeFiles);
   for (const n of h.view.map.nodes) assert.ok(h.app.vault.getAbstractFileByPath(n.path), `${n.path} exists`);
 });
@@ -12223,7 +12224,7 @@ integrationTest('tree kind P2: undoing the reply takes the card and the mark bac
   const h = await harness({ empty: true }); await h.view.mapWrite.hydrate();
   await apply(h, [{ ...addRoot('q', 'Which district?'), topicKind: 'conclusion', question: 'Budget 1M.' }, addRoot('k', 'Rent', 'new:q')]);
   eq((await h.saved()).map(n => n.treeKind ?? null), ['analysis', null]);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   eq(await h.saved(), [], 'no card and no mark left');
 });
 

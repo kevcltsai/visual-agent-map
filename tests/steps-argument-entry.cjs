@@ -31,7 +31,15 @@ function fakeView(over = {}) {
   };
   return { view, calls };
 }
-const press = (view, claim) => VisualAgentMapView.prototype.startArgumentFromTab.call(view, claim);
+// The methods moved to argument-bar.ts: the plain object is also the view's session, and the view's own wiring keeps the bar on it.
+const barOf = view => {
+  if (!view.argumentBar) {
+    view.session = view;
+    view.argumentBar = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(VisualAgentMapView.prototype), 'argumentBar').get.call(view);
+  }
+  return view.argumentBar;
+};
+const press = (view, claim) => barOf(view).startArgumentFromTab(claim);
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
 test('sending from the research tab starts the run at once with the trimmed claim, clears the draft, and remembers the map for the card focus', async () => {
@@ -40,7 +48,7 @@ test('sending from the research tab starts the run at once with the trimmed clai
   await settle();
   assert.deepEqual(calls.starts, [['M.vam', 'claim']]);
   assert.equal(calls.cleared, 1, 'the draft is cleared');
-  assert.equal(view.argumentFocusMapId, 'm1');
+  assert.equal(view.argumentBar.argumentFocusMapId, 'm1');
 });
 
 test('counterexample: a blank claim starts nothing and keeps the draft', async () => {
@@ -82,7 +90,7 @@ test('a refused start shows a notice and releases the card focus; the run is not
   await settle();
   assert.deepEqual(notices, ['Could not start hypothesis research on this mind map.']);
   assert.equal(calls.cleared, 1);
-  assert.equal(view.argumentFocusMapId, null);
+  assert.equal(view.argumentBar.argumentFocusMapId, null);
 });
 
 test('the host hands the tab its start, and the usage line shows the worst case: 122 AI calls', () => {
@@ -92,7 +100,7 @@ test('the host hands the tab its start, and the usage line shows the worst case:
   const host = VisualAgentMapView.prototype.chatHost.call(view);
   assert.equal(host.argumentCalls(), 122);
   const asked = [];
-  view.startArgumentFromTab = claim => asked.push(claim);
+  barOf(view).startArgumentFromTab = claim => asked.push(claim);
   host.startArgumentResearch('x');
   assert.deepEqual(asked, ['x']);
 });
@@ -120,14 +128,15 @@ test('the proposition card takes the keyboard focus once, not just the camera, w
   const cardFocus = card.focus.bind(card);
   card.focus = options => { card.focusOptions = options; cardFocus(); };
   const panned = [];
-  const view = { argumentFocusMapId: 'm1', map: { id: 'm1', nodes: [{ id: 'p' }, { id: 's' }, { id: 'c' }, { id: 'v' }, { id: 'e' }], argumentMap: machine.newArgumentMap(roles, 'run') }, focusNode: node => panned.push(node.id), mapCanvas: { cardEls: new Map([['p', card]]) } };
-  VisualAgentMapView.prototype.focusArgumentRootOnce.call(view);
+  const view = { map: { id: 'm1', nodes: [{ id: 'p' }, { id: 's' }, { id: 'c' }, { id: 'v' }, { id: 'e' }], argumentMap: machine.newArgumentMap(roles, 'run') }, focusNode: node => panned.push(node.id), mapCanvas: { cardEls: new Map([['p', card]]) } };
+  barOf(view).argumentFocusMapId = 'm1';
+  barOf(view).focusArgumentRootOnce();
   assert.deepEqual(panned, ['p']);
   assert.equal(doc.activeElement, card, 'the card, not the composer, holds the focus');
   assert.equal(card.focusOptions.preventScroll, true);
-  assert.equal(view.argumentFocusMapId, null);
+  assert.equal(view.argumentBar.argumentFocusMapId, null);
   composer.focus();
-  VisualAgentMapView.prototype.focusArgumentRootOnce.call(view);
+  barOf(view).focusArgumentRootOnce();
   assert.equal(doc.activeElement, composer, 'only once: a later sync does not steal focus again');
 });
 
@@ -143,8 +152,8 @@ test('switch off: the opening screen offers no research tab (host has no startAr
   for (const on of [false, true]) {
     const { view, calls } = fakeView();
     view.plugin.settings.experimentalArgumentMap = on;
-    view.startArgumentFromTab = claim => VisualAgentMapView.prototype.startArgumentFromTab.call(view, claim);
-    view.chatControl = { chatSelectionIds: () => [] };
+        view.chatControl = { chatSelectionIds: () => [] };
+    barOf(view);
     const host = VisualAgentMapView.prototype.chatHost.call(view);
     assert.equal(typeof host.startArgumentResearch, on ? 'function' : 'undefined', `host, switch ${on}`);
     press(view, 'claim');
@@ -154,7 +163,8 @@ test('switch off: the opening screen offers no research tab (host has no startAr
 });
 
 test('switch off: the re-run button and the resume buttons are gone, existing cards still render', async () => {
-  const src = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const src = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8')
+    + fs.readFileSync(path.join(root, 'experiences/visual-map/argument-bar.ts'), 'utf8');
   assert.match(src, /argumentEnabled\(this\.plugin\) \? argumentView : \{ \.\.\.argumentView, action: undefined, resume: undefined \}/);
   assert.match(src, /view\.action === "resume" && argumentEnabled\(this\.plugin\)/);
   assert.match(src, /if \(!argumentEnabled\(this\.plugin\) \|\| this\.rerunning/);

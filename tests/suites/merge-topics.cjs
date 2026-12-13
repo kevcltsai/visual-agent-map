@@ -317,7 +317,7 @@ async function heHarness() {
   const notices = [];
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...heObsidian, Notice: heDom.makeNotice(notices) } }, { requestAnimationFrame: run => { run(); return 1; }, cancelAnimationFrame() {} });
   const view = new VisualAgentMapView({ app }, plugin);
-  view.path = path; view.map = mapDoc; view.render = () => {}; view.focusNode = () => {}; view.edgeLayer.drawEdges = () => {}; view.updateHistoryButtons = () => {};
+  view.path = path; view.map = mapDoc; view.render = () => {}; view.focusNode = () => {}; view.edgeLayer.drawEdges = () => {}; view.historyTravel.updateHistoryButtons = () => {};
   const relate = async list => { mapDoc.topicRelations = list; await repo.saveMap(path, mapDoc); view.map = await repo.readMap(path); await repo.rebuildDerivedData(); await view.mapWrite.hydrate(); };
   const saved = async () => repo.readMap(path);
   const relations = async () => plain((await saved()).topicRelations ?? null);
@@ -338,9 +338,9 @@ integrationTest('hypothesis-evidence: merging two facts that are evidence for th
   const merged = await h.mergedId();
   assert.ok(merged);
   assert.deepEqual(await h.relations(), [heRel('supports', merged, h.ids.hyp), heRel('supports', merged, h.ids.hyp2)], 'one link per hypothesis, from the merged topic');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(await h.relations(), original, 'undo restores both original links');
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.deepEqual(await h.relations(), [heRel('supports', merged, h.ids.hyp), heRel('supports', merged, h.ids.hyp2)], 'redo merges again');
 });
 integrationTest('relation references 02: a merge that moves relations onto the merged topic rewrites the other end notes; undo puts the old lines back', async () => {
@@ -356,7 +356,7 @@ integrationTest('relation references 02: a merge that moves relations onto the m
   assert.deepEqual(hypLines(), [`${label}${linkOf(merged.path)}`], 'the hypothesis now lists the merged topic');
   assert.match(h.contents.get(merged.path), /^- (?:支持：|Supports: )\[\[/m, 'the merged topic lists both relations');
   assert.match(h.contents.get(merged.path), /^- (?:被驗證：|Verified by: )\[\[/m);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(hypLines(), [`${label}${linkOf(h.notes.f1.path)}`], 'undo');
 });
 integrationTest('hypothesis-evidence: merging two topics that each hold a relation to the same topic keeps the first whatever the kind or direction; undo restores both (decision #37)', async () => {
@@ -366,7 +366,7 @@ integrationTest('hypothesis-evidence: merging two topics that each hold a relati
   await h.mergeKeys(['f1', 'f2']);
   const merged = await h.mergedId();
   assert.deepEqual(await h.relations(), [heRel('supports', merged, h.ids.hyp), heRel('related', merged, h.ids.x)], 'the first of each pair stays, with its own kind and direction');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(await h.relations(), original, 'one undo restores both dropped relations');
 });
 integrationTest('hypothesis-evidence: a structure-review merge that lands two relations on one pair keeps the first; undo restores both (decision #37)', async () => {
@@ -375,7 +375,7 @@ integrationTest('hypothesis-evidence: a structure-review merge that lands two re
   const original = await h.relations();
   await h.view.topicRemoval.removeToUnassigned(h.notes.hyp, false, h.ids.x);
   assert.deepEqual(await h.relations(), [heRel('supports', h.ids.f1, h.ids.x)]);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(await h.relations(), original);
 });
 integrationTest('annotated image: merging two topics that one anchor points at keeps one anchor relation and the merge notice counts it; undo restores both', async () => {
@@ -388,7 +388,7 @@ integrationTest('annotated image: merging two topics that one anchor points at k
   const merged = await h.mergedId();
   assert.deepEqual(plain((await h.saved()).canvasItems), [image([heRel('supports', 'p1', merged)])]);
   assert.ok(h.notices.some(text => /duplicate relation|重複的關係/.test(text)), JSON.stringify(h.notices));
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(plain((await h.saved()).canvasItems), original);
 });
 integrationTest('hypothesis-evidence: a prerequisite that becomes a self link after a merge is deleted; the key goes when nothing is left', async () => {
@@ -397,7 +397,7 @@ integrationTest('hypothesis-evidence: a prerequisite that becomes a self link af
   await h.mergeKeys(['f1', 'f2']);
   assert.equal((await h.saved()).topicRelations, undefined);
   assert.equal(h.view.mergeFlow.droppedCyclesOfLastMerge(), 0, 'a self link is not a dropped cycle');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(await h.relations(), [heRel('prerequisite', h.ids.f1, h.ids.f2)]);
 });
 integrationTest('hypothesis-evidence: a merge that would close a prerequisite cycle drops that link and keeps the count for the notice; undo restores all', async () => {
@@ -408,7 +408,7 @@ integrationTest('hypothesis-evidence: a merge that would close a prerequisite cy
   const merged = await h.mergedId();
   assert.deepEqual(await h.relations(), [heRel('prerequisite', merged, h.ids.x), heRel('prerequisite', h.ids.x, h.ids.hyp)], 'hyp -> merged would close a loop; a loop through two topics would be one pair twice, so the cycle needs three');
   assert.equal(h.view.mergeFlow.droppedCyclesOfLastMerge(), 1);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(await h.relations(), original);
 });
 integrationTest('hypothesis-evidence: a merge that drops a cycle-closing prerequisite shows the count in a Notice, and undo brings the link back; a merge that drops none shows nothing', async () => {
@@ -417,7 +417,7 @@ integrationTest('hypothesis-evidence: a merge that drops a cycle-closing prerequ
   const original = await h.relations();
   await h.mergeKeys(['f1', 'f2']);
   assert.deepEqual(h.notices.filter(text => text.startsWith('Removed')), ['Removed 1 derives-from or prerequisite link(s) that would form a cycle']);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(await h.relations(), original, 'undo restores the dropped link too');
   const quiet = await heHarness();
   await quiet.relate([heRel('prerequisite', quiet.ids.f1, quiet.ids.x)]);
@@ -434,7 +434,7 @@ integrationTest('hypothesis-evidence: merging subtopics into a parent re-points 
   const check = await h.mergeKeys(['x', 'f1', 'f2']);
   assert.equal(check.targetId, h.ids.x);
   assert.deepEqual(await h.relations(), [heRel('supports', h.ids.x, h.ids.hyp), heRel('prerequisite', h.ids.x, h.ids.hyp2)], 'f1 folded into the existing x link; f2 to x became a self link');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(await h.relations(), original);
 });
 integrationTest('hypothesis-evidence: mergeSelected with two hypotheses merges them into a new hypothesis that keeps the first one\'s strength; undo restores both and the links', async () => {
@@ -449,7 +449,7 @@ integrationTest('hypothesis-evidence: mergeSelected with two hypotheses merges t
   assert.equal(h.notices.length, 1, 'only the done notice of the merge by hand');
   assert.equal(note.topicKind, 'hypothesis'); assert.equal(note.hypothesisStrength, 'strong');
   assert.deepEqual(await h.relations(), [heRel('supports', h.ids.f1, merged), heRel('verifies', h.ids.f2, merged)]);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(await h.relations(), original);
   assert.ok((await h.saved()).nodes.some(n => n.id === h.ids.hyp) && (await h.saved()).nodes.some(n => n.id === h.ids.hyp2));
 });
@@ -463,7 +463,7 @@ integrationTest('hypothesis-evidence: removing a fact or a hypothesis leaves no 
     assert.equal(left.length, expected, removeKey);
     const live = new Set((await h.saved()).nodes.map(n => n.id));
     assert.ok(left.every(r => live.has(r.from) && live.has(r.to)), `${removeKey}: no dangling end`);
-    await h.view.travel(false);
+    await h.view.historyTravel.travel(false);
     assert.deepEqual(await h.relations(), original, `${removeKey}: undo restores`);
   }
 });
@@ -474,7 +474,7 @@ integrationTest('hypothesis-evidence: removing the selection (removeSelected) dr
   h.view.selection.replaceMulti([h.ids.hyp, h.ids.x]);
   await h.view.topicRemoval.removeSelected();
   assert.deepEqual(await h.relations(), [heRel('supports', h.ids.f2, h.ids.hyp2)]);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(await h.relations(), original);
 });
 integrationTest('hypothesis-evidence: a structure-review merge allows a hypothesis on either side; links move to the adopter, the adopter keeps its type, undo restores', async () => {
@@ -484,13 +484,13 @@ integrationTest('hypothesis-evidence: a structure-review merge allows a hypothes
   await h.view.topicRemoval.removeToUnassigned(h.notes.hyp, false, h.ids.x);
   assert.deepEqual(h.notices, [], 'a hypothesis can be merged into another topic');
   assert.deepEqual(await h.relations(), [heRel('supports', h.ids.f1, h.ids.x), heRel('prerequisite', h.ids.f2, h.ids.x), heRel('prerequisite', h.ids.f1, h.ids.hyp2)]);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(await h.relations(), original);
   await h.view.topicRemoval.removeToUnassigned(h.notes.f1, false, h.ids.hyp);
   assert.deepEqual(h.notices, [], 'a hypothesis can take over another topic');
   assert.deepEqual(await h.relations(), [heRel('prerequisite', h.ids.f2, h.ids.x), heRel('prerequisite', h.ids.hyp, h.ids.hyp2)]);
   assert.equal((await h.repo.readNote(h.notes.hyp.path, await h.saved())).topicKind, 'hypothesis', 'the adopter keeps its own type');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(await h.relations(), original);
 });
 // ---- hypothesis-evidence (P14): any type merges, the first source's type carries over ----
@@ -554,7 +554,7 @@ integrationTest('hypothesis-evidence: a derives-from merge that closes a cycle d
   assert.deepEqual(await h.relations(), [heRel('derives_from', merged, h.ids.x), heRel('derives_from', h.ids.x, h.ids.hyp), heRel('prerequisite', merged, h.ids.hyp2), heRel('prerequisite', h.ids.hyp2, h.ids.root)]);
   assert.equal(h.view.mergeFlow.droppedCyclesOfLastMerge(), 2);
   assert.deepEqual(h.notices.filter(text => text.startsWith('Removed')), ['Removed 2 derives-from or prerequisite link(s) that would form a cycle']);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(await h.relations(), original);
   const map = await h.saved();
   assert.ok(map.nodes.some(n => n.id === h.ids.f1) && map.nodes.some(n => n.id === h.ids.f2) && !map.nodes.some(n => n.id === merged));
@@ -568,7 +568,7 @@ integrationTest('hypothesis-evidence: merging A and C that both relate to B leav
   const merged = await h.mergedId(), left = await h.relations();
   assert.equal(left.length, 1); assert.equal(left[0].kind, 'related');
   assert.deepEqual([left[0].from, left[0].to].sort(), [merged, h.ids.x].sort());
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(await h.relations(), original);
 });
 integrationTest('hypothesis-evidence: removing an endpoint of each of the six relation kinds deletes the relation; undo restores all six', async () => {
@@ -580,11 +580,11 @@ integrationTest('hypothesis-evidence: removing an endpoint of each of the six re
   assert.equal(new Set(original.map(r => r.kind)).size, 6);
   await h.view.topicRemoval.removeToUnassigned(h.notes.f1, false);
   assert.deepEqual(await h.relations(), [heRel('prerequisite', h.ids.f2, h.ids.x)], 'the five relations touching the removed topic are gone');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(await h.relations(), original);
   await h.view.topicRemoval.removeToUnassigned(h.notes.f2, false);
   assert.deepEqual((await h.relations()).map(r => r.kind), ['contradicts', 'verifies', 'derives_from', 'related'], 'removing the other end drops the prerequisite and the supports');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(await h.relations(), original);
 });
 integrationTest('hypothesis-evidence: the full selected-line label comes from i18n: half-width colon in English, full-width in Chinese, related uses the dash', () => {
@@ -628,7 +628,7 @@ integrationTest('hypothesis-leaning: a parent-mode merge and an adopter keep the
   assert.equal(check.targetId, h.ids.hyp);
   let parent = await h.repo.readNote(h.notes.hyp.path, await h.saved());
   assert.equal(parent.hypothesisLeaning, 'supported'); assert.equal(parent.hypothesisStrength, 'medium');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   await h.view.topicRemoval.removeToUnassigned(h.notes.f1, false, h.ids.hyp2);
   const adopter = await h.repo.readNote(h.notes.hyp2.path, await h.saved());
   assert.equal(adopter.hypothesisLeaning, 'refuted'); assert.equal(adopter.hypothesisStrength, 'strong');

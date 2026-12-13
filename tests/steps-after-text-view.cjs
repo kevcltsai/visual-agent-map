@@ -126,7 +126,7 @@ test('add: a topic added after a text block follows it, sits clear and to the ri
   const c2 = h.node('C2');
   assert.equal(c2.afterTextId, 't1', 'several topics can follow one text');
   assert.deepEqual(overlaps(h), []);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(h.view.map.nodes.some(n => n.afterTextId === 't1' && n.id === c2.id), false);
   assert.ok(h.view.map.nodes.some(n => n.id === c1.id));
 });
@@ -196,11 +196,11 @@ test('delete: the followers stay and reconnect to the topic, notes are untouched
   for (const [p, text] of notes) assert.equal(h.contents.get(p), text, `${p} unchanged`);
   assertSaved(h.raw(), 'delete');
   assert.deepEqual(overlaps(h), []);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(h.state(), before, 'undo restores text, fields and places');
   assertSaved(h.raw(), 'undo');
   assert.equal((await h.disk()).nodes.filter(n => n.afterTextId === 't1').length, 2);
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.equal(h.node('C1').afterTextId, undefined, 'redo deletes again');
   assertSaved(h.raw(), 'redo');
 });
@@ -216,7 +216,7 @@ test('delete by clearing the text: same result as Delete, one undo step', async 
   assert.equal('afterTextId' in h.node('C1'), false);
   assert.equal(h.view.history.past.length, past + 1);
   assertSaved(h.raw(), 'clear');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(h.state(), before);
 });
 
@@ -240,7 +240,7 @@ test('promote: the followers become children of the new card, one undo step rest
   assert.equal(h.view.history.past.length, past + 1, 'the whole conversion is one history entry');
   assertSaved(h.raw(), 'promote');
   assert.deepEqual(overlaps(h), []);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   const restored = JSON.parse(h.state());
   assert.deepEqual(restored[0].map(r => r.slice(0, 3)), JSON.parse(before)[0].map(r => r.slice(0, 3)), 'one undo: the same nodes, parents and fields');
   assert.equal(h.view.map.canvasItems[0].id, 't1');
@@ -262,7 +262,7 @@ test('move: dragging a follower elsewhere, Move to..., or onto its own topic cle
   assert.equal('afterTextId' in h.node('C2'), false, 'dropped on its own topic: a direct child');
   assert.equal(h.node('C3').afterTextId, 't1', 'a sibling follower is untouched');
   assertSaved(h.raw(), 'moveBranches');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(h.node('C2').afterTextId, 't1', 'undo brings the link back');
   // The drag target test: a follower can be dropped on its own topic, a direct child cannot.
   h.view.mapCanvas.cardEls = new Map([[h.root.id, { offsetLeft: 0, offsetTop: 0, offsetWidth: 100, offsetHeight: 100 }]]);
@@ -300,10 +300,10 @@ for (const direction of ['right', 'balanced', 'radial', 'timeline', 'fishbone'])
     assert.equal(kids().at(-1), x.id, 'last among the new siblings in the map order (array)');
     const moved = bookOrder(h);
     // undo / redo: the move is one step, redo restores the same order, and the map order stays the last sibling
-    await h.view.travel(false);
+    await h.view.historyTravel.travel(false);
     assert.equal(h.node('X').parentId, h.child.id, 'undo');
     assert.deepEqual(bookOrder(h), before, 'undo restores the book order');
-    await h.view.travel(true);
+    await h.view.historyTravel.travel(true);
     assert.equal(h.node('X').parentId, root.id, 'redo');
     assert.equal(kids().at(-1), x.id, 'redo: still last');
     assert.deepEqual(bookOrder(h), moved, 'redo restores the moved book order');
@@ -381,8 +381,8 @@ test('resize and edit: a text block with followers lays them out again in the sa
   await h.settle();
   assert.deepEqual(overlaps(h).filter(s => s.includes('t1')), [], 'no overlap with the block after its text changed');
   assertSaved(h.raw(), 'resize');
-  await h.view.travel(false);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(h.view.map.canvasItems[0].width, undefined, 'undo restores the width');
 });
 
@@ -745,7 +745,7 @@ const relevant = (a, b) => isFollower(a) || isFollower(b) || [a, b].sort().join(
 const assertNoOverlap = (h, label) => assert.deepEqual(overlaps(h, relevant), [], `${label}: overlaps ${JSON.stringify(boxesOf(h))}`);
 const oneUndo = async (h, before, past, label) => {
   assert.equal(h.view.history.past.length, past + 1, `${label}: one undo step`);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   await done(h);
   assert.deepEqual(snap(h), before, `${label}: undo restores every position`);
 };

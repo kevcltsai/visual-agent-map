@@ -270,7 +270,7 @@ test('A4: Mod+Z / Mod+Shift+Z live on the view scope, run travel once from any f
   assert.ok(scope && scope.keys.length, 'the view has its own scope');
   assert.equal(scope.parent, h.app.scope, 'chained to the app scope');
   const travels = [];
-  h.view.travel = async redo => { travels.push(redo); };
+  h.view.historyTravel.travel = async redo => { travels.push(redo); };
   const fire = (modifiers, key, init = {}) => {
     const handlers = scope.keys.filter(k => k.key === key && k.modifiers.length === modifiers.length && modifiers.every(m => k.modifiers.includes(m)));
     const event = { key, target: element('div'), isComposing: false, ...init };
@@ -305,7 +305,7 @@ test('A4: the old contentEl Mod+Z branch is gone (no double undo with the scope)
   assert.equal(/key\.toLowerCase\(\) === "z"/.test(source), false);
   assert.equal(source.slice(source.indexOf('async onOpen()'), source.indexOf('private installUndoScope')).includes('installUndoScope'), false, 'onOpen does not replace the scope');
   assert.match(source.slice(source.indexOf('constructor(\n    leaf: WorkspaceLeaf'), source.indexOf('async onOpen()')), /this\.installUndoScope\(\)/, 'the constructor installs the scope once');
-  assert.equal((source.match(/this\.travel\(redo\)/g) ?? []).length, 1, 'one undo/redo entry point from the keyboard');
+  assert.equal((source.match(/this\.historyTravel\.travel\(redo\)/g) ?? []).length, 1, 'one undo/redo entry point from the keyboard');
 });
 
 test('0.25 retest: Mod+Enter and Shift+Enter live on the view scope (Obsidian eats Mod+Enter before the card), act only on a focused card, and the card handler does not add twice', async () => {
@@ -369,9 +369,9 @@ test('21: Mod+Enter makes a card named "New topic" at once (no dialog); its titl
   const field = nameField(h, fresh.id);
   assert.ok(field, 'the card shows a title field'); assert.equal(field.value, 'New topic');
   assert.equal(make.last, field, 'DOM focus is on the title field'); assert.equal(h.view.inlineName.fresh, true, 'the name stays selected until the user types');
-  await h.view.travel(false); await tick();
+  await h.view.historyTravel.travel(false); await tick();
   assert.equal(h.map().nodes.some(n => n.id === fresh.id), false, 'one undo removes the whole card');
-  await h.view.travel(true); await tick();
+  await h.view.historyTravel.travel(true); await tick();
   assert.equal(h.map().nodes.some(n => n.id === fresh.id), true, 'redo brings the card back');
   assert.equal(noteCount(h), notesBefore + 1);
 });
@@ -615,7 +615,7 @@ test('A8 coverage K3: Delete on a branch, "remove only this node": one history e
   await until(() => !h.map().nodes.some(n => n.id === h.ids.branch)); await tick(); await tick();
   assert.equal(h.view.history.past.length, before + 1, 'one history entry');
   assert.equal(h.map().nodes.find(n => n.id === h.ids.kid).parentId ?? null, null, 'the child became a root');
-  await h.view.travel(false); await tick();
+  await h.view.historyTravel.travel(false); await tick();
   assert.equal(h.map().nodes.find(n => n.id === h.ids.kid).parentId, h.ids.branch, 'Undo restores the child under the branch');
 });
 

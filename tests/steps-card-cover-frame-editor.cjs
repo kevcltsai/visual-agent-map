@@ -374,11 +374,12 @@ async function harness(text, { cache = { frontmatter: {}, embeds: [{ link: 'img/
   await app.vault.create(NOTE, text);
   await app.vault.create('Topics/Map.md', S.core.serializeMap({ id: 'map-u', title: 'map-u', version: 1, nodes, viewport: { x: 0, y: 0, zoom: 1 } }));
   const view = (v => (Object.assign(v.mapWrite ??= {}, { beginMapTransaction: () => begin({ repo, rebuildDerivedData: async () => {}, onApplied: () => {}, checkConflict: async () => {} }), refreshAfterSavedChange: async () => {} }), v))(Object.assign(Object.create(VisualAgentMapView.prototype), {
-    app, selection: new (S.load('experiences/visual-map/topic-selection.ts').TopicSelection)(), updateHistoryButtons() {},
+    app, selection: new (S.load('experiences/visual-map/topic-selection.ts').TopicSelection)(),
     plugin: { repo }, map: { nodes: JSON.parse(JSON.stringify(nodes)), viewport: { x: 0, y: 0, zoom: 1 } }, path: 'Topics/Map.md', history: realHistory(),
     
     
   }));
+  view.historyTravel.updateHistoryButtons = () => {};
   const vault = app.vault;
   const getFile = vault.getAbstractFileByPath.bind(vault);
   vault.getAbstractFileByPath = p => (p === 'img/a.png' ? new S.obsidian.TFile('img/a.png') : getFile(p));

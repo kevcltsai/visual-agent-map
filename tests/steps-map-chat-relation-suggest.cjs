@@ -112,7 +112,7 @@ async function harness() {
   const view = new VisualAgentMapView({ app }, plugin);
   view.changed = () => {};
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.mapCanvas.stageEl = dom.element('div');
-  view.render = () => {}; view.focusNode = () => {}; view.edgeLayer.drawEdges = () => {}; view.updateHistoryButtons = () => {}; view.fit = () => {}; view.chatWindow.relocateMapChat = () => {};
+  view.render = () => {}; view.focusNode = () => {}; view.edgeLayer.drawEdges = () => {}; view.historyTravel.updateHistoryButtons = () => {}; view.fit = () => {}; view.chatWindow.relocateMapChat = () => {};
   const chat = fakeChat();
   view.chat = chat;
   await view.mapWrite.hydrate();
@@ -170,7 +170,7 @@ test('F07a adopt: one row writes exactly that one relation as one undo step; the
   assert.equal(card.state, 'pending', 'the other rows can still be adopted');
   assert.equal(relationLines(h).length, 2, 'the adopted line is no longer a preview');
   assert.equal(h.view.history.undoEntry.label, 'AI chat reply');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(plain((await h.saved()).topicRelations ?? []), [], 'one undo takes it back');
   assert.equal(h.view.history.undoEntry, undefined, 'and it was the only step');
 });

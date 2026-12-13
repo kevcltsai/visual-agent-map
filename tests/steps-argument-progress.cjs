@@ -80,6 +80,15 @@ test('counterexample: finished, concluded, stopped_mismatch and stopped_limit ar
   assert.equal(finished.tone, 'done');
 });
 
+// The methods moved to argument-bar.ts: the plain object is also the view's session, and the view's own wiring keeps the bar on it.
+const barOf = view => {
+  if (!view.argumentBar) {
+    view.session = view;
+    view.argumentBar = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(VisualAgentMapView.prototype), 'argumentBar').get.call(view);
+  }
+  return view.argumentBar;
+};
+
 // ---- the bar in the view -----------------------------------------------------------------------------------------------
 function fakeView(state, { owned = false, argumentMap = state } = {}) {
   const calls = { stop: [], resume: [] };
@@ -92,7 +101,7 @@ function fakeView(state, { owned = false, argumentMap = state } = {}) {
   };
   return { view, calls };
 }
-const render = view => { const parent = dom.element('div'); parent.root = view.contentEl.root; Object.defineProperty(parent, 'ownerDocument', { get: () => parent.root }); view.contentEl = parent; VisualAgentMapView.prototype.renderArgumentRunBar.call(view, parent); return parent; };
+const render = view => { const parent = dom.element('div'); parent.root = view.contentEl.root; Object.defineProperty(parent, 'ownerDocument', { get: () => parent.root }); view.contentEl = parent; barOf(view).renderArgumentRunBar(parent); return parent; };
 const bars = parent => dom.findAll(parent, i => i.cls.split(/\s+/).includes('vam-argument-bar'));
 const buttons = parent => dom.findAll(parent, i => i.tag === 'button');
 
@@ -173,7 +182,7 @@ test('counterexample: ordinary maps, version 2 keys and unusable keys get no bar
 // ---- keyboard focus survives the repaint (paint() empties contentEl) -----------------------------------------------------
 const withDocument = view => { view.contentEl.root = { activeElement: null, body: { tag: 'body' } }; Object.defineProperty(view.contentEl, 'ownerDocument', { get: () => view.contentEl.root }); return view; };
 const repaint = view => {
-  const restore = VisualAgentMapView.prototype.keepArgumentBarFocus.call(view);
+  const restore = barOf(view).keepArgumentBarFocus();
   const doc = view.contentEl.root;
   doc.activeElement = doc.body; // the old bar is gone: focus fell to the page
   const parent = render(view);
@@ -234,7 +243,7 @@ test('counterexample: a repaint does not take focus when the keyboard was not in
   const other = dom.element('input');
   other.focus = () => { view.contentEl.root.activeElement = other; };
   other.focus();
-  const restore = VisualAgentMapView.prototype.keepArgumentBarFocus.call(view);
+  const restore = barOf(view).keepArgumentBarFocus();
   const parent = render(view);
   restore();
   assert.equal(view.contentEl.root.activeElement, other);

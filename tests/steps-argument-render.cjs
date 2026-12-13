@@ -76,16 +76,16 @@ test('arrowheads: an unusable argumentMap key draws none', async () => {
 
 test('card view: managed cards get a view, free cards and ordinary maps do not; the heading never reads the note body', async () => {
   const h = await harness({ argument: true });
-  assert.equal(h.view.argumentCardView(h.id('H')).role, 'hypothesis');
-  assert.equal(h.view.argumentCardView('free'), null);
-  const conclusion = h.view.argumentCardView(h.id('C'));
+  assert.equal(h.view.argumentBar.argumentCardView(h.id('H')).role, 'hypothesis');
+  assert.equal(h.view.argumentBar.argumentCardView('free'), null);
+  const conclusion = h.view.argumentBar.argumentCardView(h.id('C'));
   assert.equal(conclusion.titleFrom, 'text');
   const note = { title: 'Note title', summary: 'SECRET ANSWER', detail: 'SECRET BODY' };
-  assert.doesNotMatch(h.view.argumentTitleOf(conclusion, note), /SECRET/, 'in progress shows the derived text');
-  assert.equal(h.view.argumentTitleOf({ titleFrom: 'summary' }, note), 'SECRET ANSWER', 'a concluded card shows the summary');
-  assert.equal(h.view.argumentTitleOf({ titleFrom: 'note' }, note), 'Note title');
+  assert.doesNotMatch(h.view.argumentBar.argumentTitleOf(conclusion, note), /SECRET/, 'in progress shows the derived text');
+  assert.equal(h.view.argumentBar.argumentTitleOf({ titleFrom: 'summary' }, note), 'SECRET ANSWER', 'a concluded card shows the summary');
+  assert.equal(h.view.argumentBar.argumentTitleOf({ titleFrom: 'note' }, note), 'Note title');
   const plain = await harness({ argument: false });
-  assert.equal(plain.view.argumentCardView(plain.id('H')), null);
+  assert.equal(plain.view.argumentBar.argumentCardView(plain.id('H')), null);
 });
 
 test('renderNode and refreshCard: managed cards skip the summary, the add-summary hint and the type tag (source)', () => {

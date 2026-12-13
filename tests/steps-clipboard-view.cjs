@@ -146,7 +146,7 @@ test('P4 paste: the same map under the selected card duplicates the notes with t
   assert.equal(files(h).length, filesBefore.length + 1);
   assert.equal(h.history(), 1, 'one history step');
   assert.equal((await h.saved()).nodes.length, 6);
-  await h.view.travel(false); await tick();
+  await h.view.historyTravel.travel(false); await tick();
   assert.equal(h.map().nodes.length, 5, 'undo takes the copy off the map');
 });
 

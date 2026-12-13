@@ -154,9 +154,9 @@ test('A3 create: three topics under one parent open an editor; Cmd/Ctrl+Enter wr
   assert.deepEqual([items[0].kind, items[0].parentId, items[0].members, items[0].text], ['summary', h.ids.root, [h.ids.b, h.ids.c], 'Both too costly']);
   assert.equal(h.view.history.past.length, past + 1);
   assert.ok(h.el(items[0].id), 'drawn after the write');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(await h.onDisk(), []);
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.equal((await h.onDisk())[0].text, 'Both too costly');
 });
 
@@ -252,13 +252,13 @@ test('A3 edit: double-click edits, Esc keeps the old text, an empty text or Dele
   await h.settle();
   assert.deepEqual(await h.onDisk(), []);
   assert.equal(h.view.history.past.length, past + 2);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal((await h.onDisk())[0].text, 'New words');
   h.el('s1').fire('keydown', { key: 'Delete' });
   await h.settle();
   assert.deepEqual(await h.onDisk(), []);
   assert.equal(h.view.history.past.length, past + 2);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal((await h.onDisk()).length, 1);
 });
 
@@ -279,7 +279,7 @@ test('A3 range: the menu replaces the range with the selected topics in one step
   await h.settle();
   assert.deepEqual((await h.onDisk())[0].members, [h.ids.c, h.ids.d]);
   assert.equal(h.view.history.past.length, past + 1);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual((await h.onDisk())[0].members, [h.ids.b, h.ids.c]);
 });
 
@@ -291,9 +291,9 @@ test('A3 clean-up: a member moved to another parent or removed shrinks or remove
   await h.view.mapWrite.mapChange(map => { map.nodes.find(n => n.id === h.ids.b).parentId = h.ids.a; }, false);
   assert.deepEqual(await h.onDisk(), [], 'no member left: the bracket goes');
   assert.equal(h.view.history.past.length, past + 2);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual((await h.onDisk())[0].members, [h.ids.b]);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual((await h.onDisk())[0].members, [h.ids.b, h.ids.c], 'undo restores the original range');
   // Removing cards runs through dropTextLinks inside the same edit.
   await h.view.mapWrite.mapChange(map => {

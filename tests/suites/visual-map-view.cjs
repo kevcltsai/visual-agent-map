@@ -1465,7 +1465,7 @@ integrationTest('collapse control: sets the flags, fits the map and is a single 
   doc.nodes.length = 0; a.parentId = 'r'; b.parentId = 'a'; doc.nodes.push(top, a, b, c);
   let saved = 0; plugin.repo.saveMap = async (_path, next) => { saved++; Object.assign(doc, JSON.parse(JSON.stringify(next))); };
   plugin.mutate = async work => work();
-  view.map = doc; view.mapQueue.enqueue = work => { view.pending = work(); }; view.updateHistoryButtons = () => {}; view.mapWrite.hydrate = async () => {};
+  view.map = doc; view.mapQueue.enqueue = work => { view.pending = work(); }; view.historyTravel.updateHistoryButtons = () => {}; view.mapWrite.hydrate = async () => {};
   let fitted = 0; view.fit = () => { fitted++; };
   view.collapseTo(0); await view.pending;
   assert.deepEqual(doc.nodes.map(item => [item.id, !!item.collapsed]), [['r', true], ['a', true], ['b', false], ['c', false]]);
@@ -1480,9 +1480,9 @@ integrationTest('collapse control: sets the flags, fits the map and is a single 
   assert.deepEqual([at('a').x - at('r').x, at('a').y], [360, at('r').y], 'collapsing re-arranges the map: the collapsed topic is a leaf beside its parent');
   view.collapseTo(null); await view.pending;
   assert.ok(at('b').y !== at('c').y && at('b').x === at('a').x + 360, 'expanding re-arranges the shown branch');
-  await view.travel(false);
+  await view.historyTravel.travel(false);
   // One undo restores the state before the last action in one step.
-  await view.travel(false);
+  await view.historyTravel.travel(false);
   assert.ok(doc.nodes.every(item => !item.collapsed), 'one undo restores every flag');
   // Auto layout from the Layout menu re-arranges every topic in one write.
   for (const nodes of [doc.nodes, view.map.nodes]) { nodes.find(item => item.id === 'b').x = 9999; nodes.find(item => item.id === 'c').y = -9999; }
@@ -5069,7 +5069,7 @@ integrationTest('Living Node A29: chained undo and redo across two runs work wit
   await f.app.vault.create(path, initial);
   const { view } = heFixture();
   view.plugin.repo = f.repo; view.closed = false;
-  const pushed = []; view.history = { push: entry => pushed.push(entry) }; view.updateHistoryButtons = () => {};
+  const pushed = []; view.history = { push: entry => pushed.push(entry) }; view.historyTravel.updateHistoryButtons = () => {};
   const ctx = { at: 't1', evidence: [{ id: 'e1', source: 'https://example.com', retrievedAt: 't1' }] };
   const run = async (id, text) => {
     const before = f.contents.get(path);
@@ -5108,7 +5108,7 @@ integrationTest('Living Node A29: a committed run is one undo step; undo and red
   await f.app.vault.create(path, initial);
   const { view } = heFixture();
   view.plugin.repo = f.repo; view.closed = false;
-  const pushed = []; view.history = { push: entry => pushed.push(entry) }; view.updateHistoryButtons = () => {};
+  const pushed = []; view.history = { push: entry => pushed.push(entry) }; view.historyTravel.updateHistoryButtons = () => {};
   const candidate = { executionId: 'e1', cardId: 'card', mapId: 'map', baseRevision: livingSnapshotRevision(initial), inputRevision: 'i', viewSession: 'v' };
   const ctx = { at: 't1', evidence: [{ id: 'e1', source: 'https://example.com', retrievedAt: 't1' }] };
   const commit = (before, base, id, text) => commitLivingMarkdown(f.repo, {

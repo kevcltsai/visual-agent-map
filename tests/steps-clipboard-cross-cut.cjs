@@ -205,13 +205,13 @@ test('P7 undo from B restores both maps; redo goes forward again', async () => {
   const before = everything(h);
   await cutAndPaste(h);
   const after = everything(h);
-  await h.viewB.travel(false); await h.idle();
+  await h.viewB.historyTravel.travel(false); await h.idle();
   assert.equal(await idsOn(h, MAP_A), [h.ids.top, h.ids.p, h.ids.q].sort().join());
   assert.equal(await idsOn(h, MAP_B), h.ids.anchor);
   assert.equal(h.ledger.entriesFor(MAP_A)[0].status, 'undone');
   assert.ok(h.contents.has(h.paths.p) && h.contents.has(h.paths.q), 'originals are back');
   assert.equal(h.contents.get(MAP_A), before.get(MAP_A), 'A Map.md as before the cut');
-  await h.viewB.travel(true); await h.idle();
+  await h.viewB.historyTravel.travel(true); await h.idle();
   assert.equal(await idsOn(h, MAP_A), h.ids.top);
   assert.equal(h.viewB.map.nodes.length, 3);
   assert.equal(h.ledger.entriesFor(MAP_A)[0].status, 'applied');
@@ -390,7 +390,7 @@ test('P7 counter-example 4a: A is edited outside after the cut: undo is refused 
   doc.title = 'edited outside';
   await h.repo.saveMap(MAP_A, doc);
   const all = everything(h);
-  const error = await rejection(h.viewB.travel(false));
+  const error = await rejection(h.viewB.historyTravel.travel(false));
   assert.match(error.message, /touched two maps/);
   assertSameFiles(everything(h), all, 'both Map.md files and every note byte for byte');
   assert.equal(h.viewB.history.canUndo, true, 'the step stays available');
@@ -406,7 +406,7 @@ test('P7 counter-example 4b: B is edited outside, B reloads, undo from the resto
   await h.viewB.synchronize();
   assert.equal(h.viewB.history.canUndo, true, 'the reload put the proxy back');
   const all = everything(h);
-  const error = await rejection(h.viewB.travel(false));
+  const error = await rejection(h.viewB.historyTravel.travel(false));
   assert.match(error.message, /touched two maps/);
   assertSameFiles(everything(h), all, 'nothing changed');
   assert.equal(h.ledger.entriesFor(MAP_B)[0].status, 'applied');
@@ -421,11 +421,11 @@ test('P7 counter-example 5: after leaving B for another map and coming back, und
   assert.equal(h.viewB.history.canUndo, false, 'map C has no such step');
   await h.viewB.openMap(MAP_B);
   assert.equal(h.viewB.history.canUndo, true, 'the proxy is back');
-  await h.viewB.travel(false); await h.idle();
+  await h.viewB.historyTravel.travel(false); await h.idle();
   assert.equal(await idsOn(h, MAP_A), [h.ids.top, h.ids.p, h.ids.q].sort().join());
   assert.equal(await idsOn(h, MAP_B), h.ids.anchor);
   assert.equal(h.viewB.history.canRedo, true);
-  await h.viewB.travel(true); await h.idle();
+  await h.viewB.historyTravel.travel(true); await h.idle();
   assert.equal(await idsOn(h, MAP_A), h.ids.top);
   assert.equal(await titlesIn(h, MAP_B), 'Anchor,P,Q');
   assert.deepEqual(h.errors, []);
@@ -447,8 +447,8 @@ test('P7 counter-example 6a: both views press undo one after the other: it runs 
   // A has not reloaded yet (no write queue step between the two presses), so its own conflict check must not interfere.
   h.viewA.mapWrite.resolveMapConflict = async () => false;
   const counts = countWrites(h);
-  await h.viewB.travel(false);
-  await h.viewA.travel(false);
+  await h.viewB.historyTravel.travel(false);
+  await h.viewA.historyTravel.travel(false);
   assert.deepEqual(counts, { A: 1, B: 1 }, 'each map was written once');
   assert.equal(h.ledger.entriesFor(MAP_A)[0].status, 'undone');
   assert.equal(await idsOn(h, MAP_A), [h.ids.top, h.ids.p, h.ids.q].sort().join());
@@ -461,7 +461,7 @@ test('P7 counter-example 6b: both views press undo at the same moment: it runs o
   await cutAndPaste(h);
   h.viewA.mapWrite.resolveMapConflict = async () => false;
   const counts = countWrites(h);
-  await Promise.all([h.viewB.travel(false), h.viewA.travel(false)]);
+  await Promise.all([h.viewB.historyTravel.travel(false), h.viewA.historyTravel.travel(false)]);
   assert.deepEqual(counts, { A: 1, B: 1 });
   assert.equal(h.ledger.entriesFor(MAP_A)[0].status, 'undone');
 });
@@ -478,11 +478,11 @@ test('P7 counter-example 7: undo fails and cannot be rolled back: the entry is b
     if (path === MAP_A && ++writesToA >= 2) throw new Error('injected: A cannot be put back');
     return original(path, ...rest);
   };
-  const first = await rejection(h.viewB.travel(false));
+  const first = await rejection(h.viewB.historyTravel.travel(false));
   assert.equal(first.kind, 'rollback-failed');
   assert.equal(h.ledger.entriesFor(MAP_A)[0].status, 'broken');
   const calls = writesToA;
-  const second = await rejection(h.viewB.travel(false));
+  const second = await rejection(h.viewB.historyTravel.travel(false));
   assert.match(second.message, /could not be fully restored|rollback/i);
   assert.equal(writesToA, calls, 'a broken entry writes nothing');
   assert.equal(h.ledger.entriesFor(MAP_A)[0].status, 'broken');
@@ -597,7 +597,7 @@ test('A3 cross-map cut: the source image loses the relations of the cut topics, 
   assert.ok(h.notices.includes('Removed 2 image relation(s) with the cut topics.'), JSON.stringify(h.notices));
   assert.equal(h.notices.filter(text => /image relation/.test(text)).length, 1, 'one Notice');
   assert.equal((await h.repo.readMap(MAP_B)).canvasItems, undefined, 'the target map gets no anchor relation');
-  await h.viewB.travel(false); await h.idle();
+  await h.viewB.historyTravel.travel(false); await h.idle();
   assert.deepEqual(JSON.parse(JSON.stringify((await h.repo.readMap(MAP_A)).canvasItems)), before, 'undo restores the image and its relations');
 });
 
@@ -612,7 +612,7 @@ test('image root, cross-map cut of the root: the source picture stays, its link 
   assert.equal(after[0].topicId, undefined, 'the link is cleared');
   assert.deepEqual(after[0].anchors, before[0].anchors, 'anchors stay');
   assert.equal((await h.repo.readMap(MAP_B)).canvasItems, undefined, 'no picture in the target map');
-  await h.viewB.travel(false); await h.idle();
+  await h.viewB.historyTravel.travel(false); await h.idle();
   assert.deepEqual(JSON.parse(JSON.stringify((await h.repo.readMap(MAP_A)).canvasItems)), before, 'undo restores the link');
 });
 
@@ -666,11 +666,11 @@ test('Living Node cross-map cut moves original IDs and files, preserving knowled
   assert.ok(h.contents.get(moved.path).includes('P detail'));
   assert.equal(await idsOn(h, MAP_A), h.ids.top);
   assert.equal([...h.contents.keys()].filter(path => path.startsWith(A_PREFIX + 'Unassigned/')).length, 0);
-  await h.viewB.travel(false); await h.idle();
+  await h.viewB.historyTravel.travel(false); await h.idle();
   assert.equal(h.app.vault.getAbstractFileByPath(h.paths.p), pFile);
   assert.equal(await idsOn(h, MAP_A), [h.ids.top, h.ids.p, h.ids.q].sort().join());
   assert.equal(await idsOn(h, MAP_B), h.ids.anchor);
-  await h.viewB.travel(true); await h.idle();
+  await h.viewB.historyTravel.travel(true); await h.idle();
   assert.equal(await idsOn(h, MAP_B), [h.ids.anchor, h.ids.p, h.ids.q].sort().join());
   assert.equal(h.app.vault.getAbstractFileByPath(moved.path), pFile);
   assert.ok(original.includes('P detail'));

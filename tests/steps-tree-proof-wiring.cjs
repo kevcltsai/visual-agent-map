@@ -615,13 +615,13 @@ test('R2 L2: Ctrl+Z and redo of a run say which cards were left as they are (one
   h.view.mapWrite.persist = async () => {};
   await h.repo.updateNote(h.cost.path, { detail: 'Total cost is 48. Edited later.' });
   const start = notices.length;
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   const told = noticesFrom(start).join('\n');
   assert.match(told, /Kid1/, 'undo names the card it left');
   assert.match(raw(h, h.cost), /Edited later/);
   const next = notices.length;
   await h.repo.updateNote(h.root.path, { detail: 'The answer is maybe.' });
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.match(noticesFrom(next).join('\n'), new RegExp(h.view.notes.get(h.root.id).title), 'redo names the card it left');
 });
 

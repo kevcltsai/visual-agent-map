@@ -7,7 +7,7 @@ import { BranchFocus } from "./branch-focus";
 import { ImageMenu } from "./image-menu";
 import { TextMenu } from "./text-menu";
 import { errorMessage } from "../../core/error-message";
-import { cardOutputLanguage, existingNoteLanguage, outputLanguageForMap } from "../../core/content-language";
+import { cardOutputLanguage, outputLanguageForMap } from "../../core/content-language";
 import {
   addImage,
   treeTextNodes,
@@ -114,7 +114,7 @@ import { resolveMapTextLanguage, synthesisDefaultName } from "./map-text-languag
 import { CardRuns } from "./card-runs";
 import { type MergeTask } from "./merge-drafts";
 import { isTransactionError, type TransactionEntry } from "./map-transaction";
-import { ChatActionWriter, type ChatRun } from "./chat-action-writer";
+import { ChatActionWriter } from "./chat-action-writer";
 import { TopicSelection, type SelectionChange } from "./topic-selection";
 import { RelationEditor, type RelationEditorPorts } from "./relation-editor";
 import { backgroundResultNotice, renderBackgroundStatus } from "../../ui/background-run";
@@ -132,7 +132,7 @@ export { COVER_MAX_HEIGHT_RATIO, coverFrameRatio } from "./cover-layout";
 import { TOPIC_KIND_SHAPES, kindIconId, renderShapeBackground, showsToResearch } from "./topic-kind-shape";
 import { randomUUID } from "node:crypto";
 import type VisualAgentMapPlugin from "../../main";
-import { noteLanguageOf, t, topicStatusLabel, type TranslationKey, type ContentLanguage } from "../../i18n";
+import { t, topicStatusLabel, type TranslationKey, type ContentLanguage } from "../../i18n";
 import {
   FileSystemAdapter,
   MarkdownRenderer,
@@ -219,7 +219,7 @@ import {
 } from "../../map-layout";
 import { arrangeNewTreeWithRings, ringMemberIds } from "../../map-layout-text";
 import { ringMembers, ringSide } from "./image-ring";
-import { imageRoots } from "./image-root";
+
 import { neighborKey, type NavigationSide } from "../../layouts/navigation";
 import { sideFromOffset } from "../../layouts/balanced";
 import { allowsBranchLayout, branchDirectionOf, cleanBranchLayouts, type BranchDirection } from "../../layouts/compose";
@@ -236,7 +236,7 @@ import {
   type NotePatch,
   isPlaceholder
 } from "../../repository";
-import { canonicalDetail } from "../../ai/result-utils";
+
 import { type NoteStyleStore } from "../../ai/note-style-store";
 import { type SelectionSynthesisTask } from "./topic-run";
 import { type AuthorInput, type AuthorOutcome } from "./book-pipeline-run";
@@ -283,17 +283,10 @@ import { contentHash } from "../../core/map-chat-context";
 import { normalizeVaultPath } from "../../core/map-chat-guard";
 import { MapChatFiles } from "../../core/map-chat-files";
 import { cardRevision } from "../../core/book-pipeline/machine";
-import { GateError, applyPause } from "../../core/argument-map/machine";
-import { effectiveVerdict, managedNodeIds, readArgumentMap } from "../../core/argument-map/model";
-import {
-  describeArgumentCard,
-  renderArgumentCardBody,
-  renderArgumentKind,
-  type ArgumentCardView
-} from "./argument-card";
+import { readArgumentMap } from "../../core/argument-map/model";
+import { renderArgumentCardBody, renderArgumentKind } from "./argument-card";
 import { ArgumentRunError, WORST_CASE_AI_CALLS } from "./argument-run";
 import { rerunWithAssumptions } from "./argument-rerun";
-import { describeArgumentProgress } from "./argument-progress";
 import { arrangeUnarrangedArgumentMap } from "../../core/argument-map/layout";
 import { type AiLockReason } from "../../core/ai-lock";
 import { buildImpact } from "../../core/map-impact";
@@ -359,6 +352,8 @@ import {
 import { CardFit } from "./card-fit";
 import { TopicRemoval } from "./topic-removal";
 import { CanvasImageLayer } from "./canvas-image-layer";
+import { ArgumentBar, argumentEnabled, requestArgumentResume } from "./argument-bar";
+import { HistoryTravel } from "./history-travel";
 
 const BRANCH_DIRECTIONS: BranchDirection[] = ["right", "left", "down", "up"];
 const BRANCH_LABEL = {
@@ -447,33 +442,6 @@ export type MapCommandAction =
   | "shortcuts";
 /** How long a map open reads before the cards are drawn ahead of their notes. */
 const NOTE_LOAD_FRAME_DELAY_MS = 150;
-/** The hidden switch: false (the default) shows no way to start or resume hypothesis research; existing argument maps still display. */
-function argumentEnabled(plugin: VisualAgentMapPlugin): boolean {
-  return plugin.settings?.experimentalArgumentMap === true;
-}
-/** The one resume action, shared by the progress bar's button and the paused card's button. */
-function requestArgumentResume(
-  plugin: VisualAgentMapPlugin,
-  path: string,
-  button: HTMLElement,
-  onFailed: () => void
-): void {
-  (button as HTMLButtonElement).disabled = true;
-  plugin.argumentRuns.resume(path).catch((error: unknown) => {
-    onFailed();
-    (button as HTMLButtonElement).disabled = false;
-    if (!(error instanceof ArgumentRunError) || error.code === "busy") return;
-    new Notice(
-      t(
-        error.code === "finished"
-          ? "ui.argument_resume_refused_finished"
-          : error.code === "legacy"
-            ? "ui.argument_resume_refused_legacy"
-            : "ui.argument_resume_refused"
-      )
-    );
-  });
-}
 
 /** The Notice of a picture file that was not taken. */
 const IMAGE_REFUSAL_KEY = {
@@ -578,7 +546,7 @@ export class VisualAgentMapView extends ItemView {
     beginMapTransaction: () => this.mapWrite.beginMapTransaction(),
     app: () => this.app,
     aiLockReason: (op, ids, fresh, options) => this.runAvailability.aiLockReason(op, ids, fresh, options),
-    canonicalDetailOf: node => this.chatCanonicalDetailOf(node),
+    canonicalDetailOf: node => this.historyTravel.chatCanonicalDetailOf(node),
     freshNotes: () => this.runAvailability.freshNotes(),
     freshNotesOf: ids => this.runAvailability.freshNotesOf(ids),
     topicState: (id, fresh) => this.chatRequest.chatTopicState(id, fresh),
@@ -730,7 +698,7 @@ export class VisualAgentMapView extends ItemView {
       beginMapTransaction: () => this.mapWrite.beginMapTransaction(),
       changeNote: (node, patch, sink) => this.mapWrite.noteChange(node, patch, sink, true),
       refreshAfterSavedChange: () => this.mapWrite.refreshAfterSavedChange(),
-      updateHistoryButtons: () => this.updateHistoryButtons(),
+      updateHistoryButtons: () => this.historyTravel.updateHistoryButtons(),
       isMerging: nodeId => this.runAvailability.isMerging(nodeId),
       usageMapField: () => this.usageMapField(),
       canvas: {
@@ -813,7 +781,7 @@ export class VisualAgentMapView extends ItemView {
         reason: (ids, targetId, fresh) => this.runAvailability.mergeLockReason(ids, targetId, fresh)
       },
       freshNotes: () => this.runAvailability.freshNotes(),
-      queue: { enqueue: work => this.mapQueue.enqueue(work), travel: again => this.travel(again) },
+      queue: { enqueue: work => this.mapQueue.enqueue(work), travel: again => this.historyTravel.travel(again) },
       paint: {
         render: () => this.render(),
         refreshPlan: () => this.chat?.refreshPlan(),
@@ -975,7 +943,7 @@ export class VisualAgentMapView extends ItemView {
       syncHold: () => this.syncHold,
       syncPending: () => this.syncPending,
       render: () => this.render(),
-      updateHistoryButtons: () => this.updateHistoryButtons(),
+      updateHistoryButtons: () => this.historyTravel.updateHistoryButtons(),
       captureViewSession: () => this.mapQueue.captureViewSession()
     }));
   }
@@ -1171,10 +1139,6 @@ export class VisualAgentMapView extends ItemView {
   private closed = false;
   /** The map a state change is opening: a new tab's default map must not race it (see onOpen). */
   private requestedFile: string | null = null;
-  /** Whether `map` is a usable argument map: its arrangement is fixed by the flow, so the layout controls are off (like AIM's). */
-  private argumentLive(map: MapDocument | null | undefined = this.map): boolean {
-    return !!map && map.argumentMap !== undefined && readArgumentMap(map).kind === "usable";
-  }
   private headerTitle = "";
   /** Raised by the header title refresh: the setState it causes asks the workspace to redraw the window title too. */
   private titleRefresh = false;
@@ -1467,7 +1431,7 @@ export class VisualAgentMapView extends ItemView {
     if (edit.draft !== this.notes.get(edit.id)?.title) return false;
     this.suspendInlineName?.();
     this.inlineName = null;
-    this.mapQueue.enqueue(() => this.travel(false));
+    this.mapQueue.enqueue(() => this.historyTravel.travel(false));
     return true;
   }
   private installUndoScope(): void {
@@ -1483,7 +1447,7 @@ export class VisualAgentMapView extends ItemView {
         // Some hosts match the shifted letter as "Z" as well as "z"; one key press undoes one step.
         if (seen.has(event)) return false;
         seen.add(event);
-        this.mapQueue.enqueue(() => this.travel(redo));
+        this.mapQueue.enqueue(() => this.historyTravel.travel(redo));
         return false;
       };
     scope.register(["Mod"], "z", run(false));
@@ -1947,7 +1911,7 @@ export class VisualAgentMapView extends ItemView {
       return;
     }
     this.mapQueue.enqueue(async () => {
-      await this.travel(false);
+      await this.historyTravel.travel(false);
       // A conflict window may have come up instead of the undo: then the topic stays as it was.
       if (this.history.redoEntry !== step) return;
       // Undo parks the new note in Unassigned; the cancelled topic leaves no note behind, and redo must not bring it back.
@@ -2273,10 +2237,6 @@ export class VisualAgentMapView extends ItemView {
   syncOutline(): void {
     this.plugin.syncOutline(this.map, this.notes, this);
   }
-  /** Another view changed a note by AI: this view's undo steps no longer match it. */
-  clearUndoHistory(): void {
-    this.history.clear();
-  }
   /** The path of the map this view shows ("" before one is open). */
   get mapPath(): string {
     return this.path;
@@ -2287,6 +2247,35 @@ export class VisualAgentMapView extends ItemView {
       await this.mapWrite.hydrate();
       this.render();
     });
+  }
+  private argumentBarState?: ArgumentBar;
+  /** The hypothesis research progress bar, its cards' wording and its start (argument-bar.ts). */
+  get argumentBar(): ArgumentBar {
+    return (this.argumentBarState ??= new ArgumentBar({
+      session: () => this.session,
+      plugin: () => this.plugin,
+      contentEl: () => this.contentEl,
+      focusNode: node => this.focusNode(node),
+      mapCanvas: () => this.mapCanvas,
+      closed: () => this.closed,
+      chatWindow: () => this.chatWindow,
+      chat: () => this.chat
+    }));
+  }
+  private historyTravelState?: HistoryTravel;
+  /** Undo / redo and the end of a chat reply's one undo step (history-travel.ts). */
+  get historyTravel(): HistoryTravel {
+    return (this.historyTravelState ??= new HistoryTravel({
+      session: () => this.session,
+      plugin: () => this.plugin,
+      mapWrite: () => this.mapWrite,
+      render: () => this.render(),
+      chat: () => this.chat,
+      contentEl: () => this.contentEl,
+      noteStyles: () => this.noteStyles,
+      cardContext: () => this.cardContext,
+      chatUndo: () => this.chatUndo
+    }));
   }
   private noteLoadingState?: NoteLoading;
   /** The cards-before-notes state of a map open (note-loading.ts). */
@@ -2528,7 +2517,7 @@ export class VisualAgentMapView extends ItemView {
       if (!isCurrent()) return;
       await this.recoverInterruptedNotes(isCurrent);
       if (!isCurrent()) return;
-      await this.recoverArgumentRun(isCurrent);
+      await this.argumentBar.recoverArgumentRun(isCurrent);
       if (!isCurrent()) return;
       this.noteLoading.endNoteLoad(load);
       this.render();
@@ -2565,31 +2554,6 @@ export class VisualAgentMapView extends ItemView {
       } catch (error) {
         console.warn("Visual Agent Map interrupted run", error);
       }
-    }
-  }
-  /**
-   * A hypothesis-research run left `running` by a reload has no owner: it is paused in this same mutation (items back to pending, no
-   * provider call), like an interrupted note. A map without the `argumentMap` key never reaches the write.
-   */
-  private async recoverArgumentRun(isCurrent: () => boolean): Promise<void> {
-    const map = this.map;
-    if (!map || map.argumentMap === undefined) return;
-    const read = readArgumentMap(map);
-    if (read.kind !== "usable" || read.data.run.status !== "running" || this.plugin.argumentRuns.isRunning(this.path))
-      return;
-    try {
-      const updated = await this.plugin.repo.updateMap(this.path, doc => {
-        const current = readArgumentMap(doc);
-        if (current.kind !== "usable" || current.data.run.status !== "running") return;
-        try {
-          doc.argumentMap = applyPause(current.data, "interrupted");
-        } catch (error) {
-          if (!(error instanceof GateError)) throw error; // a finished run is left as it is
-        }
-      });
-      if (isCurrent() && this.map === map) map.argumentMap = updated.argumentMap;
-    } catch (error) {
-      console.warn("Visual Agent Map argument run recovery", error);
     }
   }
   /** The style folder for the pickers; a plugin without a style store (a test double) has none. */
@@ -2650,85 +2614,6 @@ export class VisualAgentMapView extends ItemView {
     );
   }
   /** The status bars for background AI work on the open map: structure review and AI outline generation. */
-  /** Which button of the progress bar was pressed last, on which map: the focus waits for the other button to appear (see keepArgumentBarFocus). */
-  private argumentBarPressed: { path: string; action: "stop" | "resume" } | null = null;
-  /**
-   * The hypothesis research progress bar, derived on every paint from the saved run state and whether this session drives the run
-   * (nothing else is stored). A map without a usable argument key gets no element at all. Only fixed words and counts the program
-   * computes are shown, never text from the model.
-   */
-  private renderArgumentRunBar(parent: HTMLElement): void {
-    const map = this.map;
-    if (!map || map.argumentMap === undefined) return;
-    const read = readArgumentMap(map);
-    if (read.kind !== "usable") return;
-    const path = this.path;
-    const view = describeArgumentProgress(read.data, this.plugin.argumentRuns.isRunning(path), t);
-    const bar = parent.createDiv({
-      cls: "vam-argument-bar",
-      attr: {
-        role: "region",
-        "aria-label": t("ui.argument_bar_label"),
-        "data-state": view.tone,
-        tabindex: "-1"
-      }
-    });
-    const status = bar.createSpan({
-      cls: "vam-argument-bar-status",
-      attr: { role: "status", "aria-live": "polite" }
-    });
-    status.createEl("b", { text: view.title });
-    if (view.detail) status.createSpan({ text: view.detail });
-    if (view.count) bar.createSpan({ cls: "vam-argument-bar-count", text: view.count });
-    bar.createSpan({ cls: "vam-argument-bar-spacer" });
-    if (view.action === "stop") {
-      const stop = bar.createEl("button", { text: t("ui.argument_bar_stop"), attr: { type: "button" } });
-      stop.addEventListener("click", () => {
-        stop.disabled = true;
-        this.argumentBarPressed = { path, action: "stop" };
-        void this.plugin.argumentRuns.stop(path);
-      });
-    } else if (view.action === "resume" && argumentEnabled(this.plugin)) {
-      const resume = bar.createEl("button", {
-        text: t("ui.argument_bar_resume"),
-        cls: "mod-cta",
-        attr: { type: "button" }
-      });
-      resume.addEventListener("click", () => {
-        this.argumentBarPressed = { path, action: "resume" };
-        requestArgumentResume(this.plugin, path, resume, () => (this.argumentBarPressed = null));
-      });
-    }
-    this.argumentBarShown = view.action;
-    // A press on another map is forgotten; the focus itself is moved by keepArgumentBarFocus, which sees where it was before the repaint.
-    if (this.argumentBarPressed && this.argumentBarPressed.path !== path) this.argumentBarPressed = null;
-  }
-  /** The action the last painted bar offered, so the focus code can tell when a pressed button has been swapped for the other one. */
-  private argumentBarShown: "stop" | "resume" | null = null;
-  /**
-   * Call before a repaint; call the returned function after it. The repaint empties the content, so the focus is read before it:
-   * - it was on the bar (or on the pressed button that fell to the page): it goes to the new bar's button, else to the bar;
-   * - it is parked on the page after a press and the bar now offers the other button: it goes to that button;
-   * - it was anywhere else: it is left alone, and the pending press is forgotten.
-   */
-  private keepArgumentBarFocus(): () => void {
-    const doc = this.contentEl?.ownerDocument;
-    const active = doc?.activeElement ?? null;
-    const bar = this.contentEl?.querySelector?.<HTMLElement>(".vam-argument-bar");
-    const inBar = !!bar && !!active && !!bar.contains?.(active);
-    const onPage = !active || active === doc?.body || active.isConnected === false;
-    if (this.argumentBarPressed && (this.argumentBarPressed.path !== this.path || (!inBar && !onPage)))
-      this.argumentBarPressed = null;
-    const pressed = this.argumentBarPressed;
-    if (!inBar && !pressed) return () => {};
-    return () => {
-      const next = this.contentEl?.querySelector?.<HTMLElement>(".vam-argument-bar");
-      if (!next) return;
-      const swapped = !!pressed && this.argumentBarShown !== pressed.action;
-      if (swapped && this.argumentBarPressed === pressed) this.argumentBarPressed = null;
-      if (inBar || swapped) (next.querySelector?.<HTMLElement>("button") ?? next).focus();
-    };
-  }
   private renderBackgroundBars(parent: HTMLElement): void {
     const review = this.reviewControl.structureReviewTask;
     if (review && review.mapPath === this.path) {
@@ -3118,7 +3003,7 @@ export class VisualAgentMapView extends ItemView {
     if (text.summary !== undefined) patch.summary = text.summary;
     // Both changes belong to the same transaction and share its exact write journal.
     await this.cardCoverLayer.changeTopicCoverFrame(node, frame, look, width, patch);
-    this.updateHistoryButtons();
+    this.historyTravel.updateHistoryButtons();
   }
   /** Collapse or expand every branch in one undoable change, then fit the map. `shownLevels` as in applyCollapseLevel. */
   private collapseTo(shownLevels: number | null): void {
@@ -3133,7 +3018,7 @@ export class VisualAgentMapView extends ItemView {
           this.mapLayout.arrangeAll(map);
         });
         if (this.history.undoEntry) this.history.undoEntry.label = t("ui.collapse_levels");
-        this.updateHistoryButtons();
+        this.historyTravel.updateHistoryButtons();
       }
       this.fit();
     });
@@ -3181,7 +3066,7 @@ export class VisualAgentMapView extends ItemView {
           // Re-checked inside the queue: a write queued before this click may have run first.
           if (stillHere())
             this.mapQueue.enqueueMapSession(async () => {
-              if (this.history.undoEntry === entry) await this.travel(false);
+              if (this.history.undoEntry === entry) await this.historyTravel.travel(false);
             }, stillHere);
         },
         TIDY_DONE_NOTICE_MS
@@ -3194,7 +3079,7 @@ export class VisualAgentMapView extends ItemView {
    */
   private setLayout(patch: { direction?: LayoutKind; spacing?: LayoutSpacing }): void {
     this.mapQueue.enqueue(async () => {
-      if (!this.map || this.argumentLive()) return;
+      if (!this.map || this.argumentBar.argumentLive()) return;
       const before = layoutOf(this.map);
       const direction = patch.direction ?? before.direction;
       const spacing = patch.spacing ?? before.spacing ?? "standard";
@@ -3238,7 +3123,7 @@ export class VisualAgentMapView extends ItemView {
     );
     menu.addSeparator();
     // An AIM map always grows to the right, and so does an argument map.
-    if (this.map && !this.map.aim && !this.argumentLive()) {
+    if (this.map && !this.map.aim && !this.argumentBar.argumentLive()) {
       const current = layoutOf(this.map);
       const directions: { direction: LayoutKind; title: string; icon: string }[] = [
         { direction: "right", title: t("ui.layout_direction_right"), icon: "arrow-right" },
@@ -3962,7 +3847,7 @@ export class VisualAgentMapView extends ItemView {
       selection: () => this.selection,
       addNode: (parent, title, edit, focus) => this.addNode(parent, title, edit, focus),
       liveLinks: text => this.edgeLayer.liveLinks(text),
-      updateHistoryButtons: () => this.updateHistoryButtons()
+      updateHistoryButtons: () => this.historyTravel.updateHistoryButtons()
     }));
   }
   /** The annotated-image anchors that relate to `nodeId` as the read-only prompt block (research and expand only); "" when there are none. */
@@ -5013,62 +4898,6 @@ export class VisualAgentMapView extends ItemView {
       .openDetails(this.plugin.repo.file(node.path), undefined, intent, this.notes.get(node.id)?.aiCard)
       .catch(error => new Notice(error instanceof Error ? error.message : String(error)));
   }
-  private async travel(redo: boolean): Promise<void> {
-    // Undo and redo replace Map.md like any change: an outside edit goes through the same conflict window first.
-    // The flag only counts for this click: a value left by another path must not show the notice.
-    this.mapWrite.adoptedHeldMap = false;
-    if (
-      this.map &&
-      this.path &&
-      (redo ? this.history.canRedo : this.history.canUndo) &&
-      (await this.mapWrite.resolveMapConflict())
-    ) {
-      await this.mapWrite.persist();
-      await this.mapWrite.hydrate();
-      this.render();
-      return;
-    }
-    if (this.mapWrite.adoptedHeldMap) {
-      // The step this click would have undone or redone is gone with the history: say so instead of doing nothing.
-      this.mapWrite.adoptedHeldMap = false;
-      await this.mapWrite.hydrate();
-      this.render();
-      new Notice(t("ui.map_chat_history_reset_by_other_tab"));
-      return;
-    }
-    const action = redo ? this.history.redo() : this.history.undo();
-    if (!action) return;
-    try {
-      await (redo ? action.redo() : action.undo());
-      await this.mapWrite.hydrate();
-      this.render();
-      // A run's step goes on without the cards that changed since: say which stay as they are.
-      const kept = (action as { skipped?: string[] }).skipped;
-      if (kept?.length) new Notice(t("ui.history_kept_cards_0", [...new Set(kept)].join(t("ui.proof_join"))));
-    } catch (error) {
-      if (redo) this.history.undo();
-      else this.history.redo();
-      throw error;
-    }
-  }
-  private updateHistoryButtons(): void {
-    // A reply's "Undo this reply" button follows redo / undo done by hand too.
-    this.chat?.refreshReplyUndo();
-    const undo = this.contentEl?.querySelector<HTMLButtonElement>("[data-history=undo]"),
-      redo = this.contentEl?.querySelector<HTMLButtonElement>("[data-history=redo]");
-    const label = (button: HTMLButtonElement, text: string): void => {
-      if (button.dataset.icon) button.setAttr("aria-label", text);
-      else button.setText(text);
-    };
-    if (undo) {
-      undo.disabled = !this.history.canUndo;
-      label(undo, this.history.undoEntry?.label ? t("ui.undo_0", this.history.undoEntry.label) : t("ui.undo"));
-    }
-    if (redo) {
-      redo.disabled = !this.history.canRedo;
-      label(redo, this.history.redoEntry?.label ? t("ui.redo_0", this.history.redoEntry.label) : t("ui.redo"));
-    }
-  }
   /**
    * Reads the map back after a write. With `scope` (the end of a plugin write) only when a file this view collected since
    * its last read-back is its Map.md or one of its notes; `scope.seq` is the plugin's event number when the read-back
@@ -5148,7 +4977,7 @@ export class VisualAgentMapView extends ItemView {
         this.edgeLayer.drawEdges();
       }
     }
-    this.focusArgumentRootOnce();
+    this.argumentBar.focusArgumentRootOnce();
   }
   /**
    * The map commands of the command palette (they can take a hotkey; main.ts registers CARD_COMMANDS): `checking` answers
@@ -5258,7 +5087,7 @@ export class VisualAgentMapView extends ItemView {
         return (
           !!node &&
           !!note &&
-          !this.argumentCardView(node.id) &&
+          !this.argumentBar.argumentCardView(node.id) &&
           this.cardTextEditable() &&
           !this.plugin.researchProgress?.get(node.path)?.preview?.summary &&
           this.inlineSummary?.id !== node.id &&
@@ -5382,8 +5211,8 @@ export class VisualAgentMapView extends ItemView {
       render: () => this.render(),
       refocus: firstCard =>
         this.mapCanvas.restoreMapFocus(this.mapCanvas.lastMapFocus, firstCard ? this.firstCardId() : undefined),
-      undoOne: () => this.travel(false),
-      updateHistoryButtons: () => this.updateHistoryButtons()
+      undoOne: () => this.historyTravel.travel(false),
+      updateHistoryButtons: () => this.historyTravel.updateHistoryButtons()
     };
   }
   private async openOrganizer(): Promise<void> {
@@ -5530,7 +5359,7 @@ export class VisualAgentMapView extends ItemView {
       } else this.mapCanvas.focusNodeId ??= focusedCard.dataset.nodeId ?? null;
     }
     const keepMapFocus = this.mapCanvas.holdMapFocus();
-    const restoreArgumentFocus = this.keepArgumentBarFocus();
+    const restoreArgumentFocus = this.argumentBar.keepArgumentBarFocus();
     const restoreChatFocus = this.chatWindow.detachMapChat();
     const topicChatHeld = this.topicChatWindows.detachTopicChat();
     const aiCardHeld = this.aiCards.detach();
@@ -5605,18 +5434,18 @@ export class VisualAgentMapView extends ItemView {
       const undo = this.uiParts.button(
         toolbar,
         t("ui.undo"),
-        () => this.mapQueue.enqueue(() => this.travel(false)),
+        () => this.mapQueue.enqueue(() => this.historyTravel.travel(false)),
         !this.history.canUndo
       );
       undo.dataset.history = "undo";
       const redo = this.uiParts.button(
         toolbar,
         t("ui.redo"),
-        () => this.mapQueue.enqueue(() => this.travel(true)),
+        () => this.mapQueue.enqueue(() => this.historyTravel.travel(true)),
         !this.history.canRedo
       );
       redo.dataset.history = "redo";
-      this.updateHistoryButtons();
+      this.historyTravel.updateHistoryButtons();
     }
     if (this.deletedMap?.deleted)
       this.uiParts.button(toolbar, t("ui.restore_deleted_map"), () =>
@@ -5702,7 +5531,7 @@ export class VisualAgentMapView extends ItemView {
     }
     this.renderMultiResearchStatus(this.contentEl);
     this.renderBackgroundBars(this.contentEl);
-    this.renderArgumentRunBar(this.contentEl);
+    this.argumentBar.renderArgumentRunBar(this.contentEl);
     // An empty map has nothing to select: leave topic selection (undo can empty a map while the bar is open).
     if (!this.map.nodes.length) {
       this.selection.exitMultiSelect("emptyMap");
@@ -5948,17 +5777,17 @@ export class VisualAgentMapView extends ItemView {
       .iconButton(headerActions, "search", t("ui.command_map_search"), () => this.openMapSearch())
       .addClass("vam-header-wide");
     const undo = this.uiParts.iconButton(headerActions, "undo-2", t("ui.undo"), () =>
-      this.mapQueue.enqueue(() => this.travel(false))
+      this.mapQueue.enqueue(() => this.historyTravel.travel(false))
     );
     undo.disabled = !this.history.canUndo;
     undo.dataset.history = "undo";
     const redo = this.uiParts.iconButton(headerActions, "redo-2", t("ui.redo"), () =>
-      this.mapQueue.enqueue(() => this.travel(true))
+      this.mapQueue.enqueue(() => this.historyTravel.travel(true))
     );
     redo.disabled = !this.history.canRedo;
     redo.dataset.history = "redo";
     redo.addClass("vam-header-wide");
-    this.updateHistoryButtons();
+    this.historyTravel.updateHistoryButtons();
     const bookButton = headerActions.createEl("button", { cls: "mod-cta vam-book-button", text: t("ui.book_button") });
     bookButton.addClass("vam-header-wide");
     bookButton.setAttr("title", t("ui.book_button_title"));
@@ -6017,7 +5846,7 @@ export class VisualAgentMapView extends ItemView {
       title: t("ui.redo"),
       icon: "redo-2",
       disabled: !this.history.canRedo,
-      action: () => this.mapQueue.enqueue(() => this.travel(true))
+      action: () => this.mapQueue.enqueue(() => this.historyTravel.travel(true))
     });
     items.push({ title: t("ui.book_button"), icon: "book-open", action: () => void this.startBookPipelineFromUi() });
     items.push({
@@ -6242,7 +6071,7 @@ export class VisualAgentMapView extends ItemView {
     card.addEventListener("drop", event => this.onCardDrop(event, card, node));
     const header = card.createDiv("vam-node-header");
     // An argument map's managed card says what the flow's state says (never the note body); any other card is null here.
-    const argumentView = loading ? null : this.argumentCardView(node.id);
+    const argumentView = loading ? null : this.argumentBar.argumentCardView(node.id);
     this.cardMarks.labelCard(
       card,
       loading ? this.noteLoading.preReadTitle(node) : (note?.title ?? t("ui.note_missing"))
@@ -6430,7 +6259,7 @@ export class VisualAgentMapView extends ItemView {
       renderArgumentKind(header, argumentView);
       this.cardMarks.labelCard(
         card,
-        t("ui.topic_card_label_0_1", this.argumentTitleOf(argumentView, note), argumentView.label)
+        t("ui.topic_card_label_0_1", this.argumentBar.argumentTitleOf(argumentView, note), argumentView.label)
       );
     } else if (kind !== "topic") {
       card.dataset.topicKind = kind;
@@ -6574,7 +6403,7 @@ export class VisualAgentMapView extends ItemView {
     const shownTitle = loading
       ? this.noteLoading.preReadTitle(node)
       : argumentView
-        ? this.argumentTitleOf(argumentView, note)
+        ? this.argumentBar.argumentTitleOf(argumentView, note)
         : (note?.title ?? node.path);
     const title = card.createEl("h3", { text: shownTitle, cls: "vam-card-title" });
     title.setAttr("title", shownTitle);
@@ -6622,8 +6451,8 @@ export class VisualAgentMapView extends ItemView {
         argumentEnabled(this.plugin) ? argumentView : { ...argumentView, action: undefined, resume: undefined },
         () => void this.rerunFromDefinitions(node.id),
         button => {
-          this.argumentBarPressed = { path: this.path, action: "resume" };
-          requestArgumentResume(this.plugin, this.path, button, () => (this.argumentBarPressed = null));
+          this.argumentBar.argumentBarPressed = { path: this.path, action: "resume" };
+          requestArgumentResume(this.plugin, this.path, button, () => (this.argumentBar.argumentBarPressed = null));
         }
       );
     else if (textEditable && this.inlineSummary?.id === node.id) this.paintCardSummaryEdit(card, node);
@@ -7096,13 +6925,6 @@ export class VisualAgentMapView extends ItemView {
   private isResearchQueued(node: MapNode): boolean {
     return !this.plugin.topicRuns.isBusy(node.path) && !!this.plugin.expansionCoordinator?.isQueued(node.path);
   }
-  /** What the flow says on a managed card of a usable argument map, or null (an ordinary card, or a map without the key). */
-  private argumentCardView(id: string): ArgumentCardView | null {
-    if (!this.map || this.map.argumentMap === undefined) return null;
-    const read = readArgumentMap(this.map);
-    if (read.kind !== "usable" || !managedNodeIds(this.map).has(id)) return null;
-    return describeArgumentCard(read.data, id, t);
-  }
   /**
    * The definitions card's "re-run" button: reads the table of the card's note (the owner may have edited it), and starts a NEW map with
    * those items; an unreadable table only shows a notice. The map on screen is never written. There is no confirm window (decision 46).
@@ -7147,19 +6969,6 @@ export class VisualAgentMapView extends ItemView {
     } finally {
       this.rerunning = false;
     }
-  }
-  /** The heading of a managed card: its note's title, the note's summary (a concluded conclusion only), or the flow's own text. */
-  private argumentTitleOf(view: ArgumentCardView, note: Note | undefined): string {
-    if (view.titleFrom === "text") return view.title ?? "";
-    if (view.titleFrom === "summary")
-      return note?.summary && !isPlaceholder(note.summary) ? note.summary : (note?.title ?? "");
-    return note?.title ?? "";
-  }
-  /** The verdict of a hypothesis of an argument map (the user's, else the AI's, else undecided); undefined on any other map. */
-  private argumentVerdictOf(id: string): HypothesisLeaning | undefined {
-    const read = this.map ? readArgumentMap(this.map) : null;
-    const entry = read?.kind === "usable" ? read.data.hypotheses.find(item => item.id === id) : undefined;
-    return entry ? effectiveVerdict(entry) : undefined;
   }
   hasPath(path: string): boolean {
     return !!this.map?.nodes.some(item => item.path === path);
@@ -7281,8 +7090,8 @@ export class VisualAgentMapView extends ItemView {
     if (!card || !note) return;
     const title = card.querySelector<HTMLElement>(".vam-card-title");
     // A managed argument card keeps what renderNode drew: its heading and body come from the flow's state, not the note's summary.
-    const argumentView = this.argumentCardView(node.id);
-    const shownTitle = argumentView ? this.argumentTitleOf(argumentView, note) : note.title;
+    const argumentView = this.argumentBar.argumentCardView(node.id);
+    const shownTitle = argumentView ? this.argumentBar.argumentTitleOf(argumentView, note) : note.title;
     title?.setAttr("title", shownTitle);
     title?.setText(shownTitle);
     // Same summary rule as renderNode: a placeholder summary is not shown.
@@ -7477,7 +7286,7 @@ export class VisualAgentMapView extends ItemView {
       whenEditing: action => this.whenEditing(action),
       addNode: (...args) => this.addNode(...args),
       frameBranch: ids => this.frameBranch(ids),
-      updateHistoryButtons: () => this.updateHistoryButtons()
+      updateHistoryButtons: () => this.historyTravel.updateHistoryButtons()
     }));
   }
   private treeProofState?: TreeProofControl;
@@ -7495,7 +7304,7 @@ export class VisualAgentMapView extends ItemView {
       researchAllRuns: () => this.researchAllRuns,
       render: () => this.render(),
       closed: () => this.closed,
-      updateHistoryButtons: () => this.updateHistoryButtons(),
+      updateHistoryButtons: () => this.historyTravel.updateHistoryButtons(),
       owner: () => this
     }));
   }
@@ -7530,7 +7339,7 @@ export class VisualAgentMapView extends ItemView {
       render: () => this.render(),
       closed: () => this.closed,
       focusNode: node => this.focusNode(node),
-      updateHistoryButtons: () => this.updateHistoryButtons()
+      updateHistoryButtons: () => this.historyTravel.updateHistoryButtons()
     }));
   }
   private researchAllState?: ResearchAllControl;
@@ -7905,7 +7714,7 @@ export class VisualAgentMapView extends ItemView {
   /** The directions this branch may take of its own: those the parse keeps (never the one opposite its parent's). */
   private branchLayoutChoices(node: MapNode): BranchDirection[] {
     const map = this.map;
-    if (!map || this.argumentLive(map) || !node.parentId) return [];
+    if (!map || this.argumentBar.argumentLive(map) || !node.parentId) return [];
     const mapDirection = layoutOf(map).direction;
     if (!allowsBranchLayout(mapDirection)) return [];
     // Offer only what `cleanBranchLayouts` keeps: a value it would delete on parse must never be written.
@@ -7920,7 +7729,7 @@ export class VisualAgentMapView extends ItemView {
   }
   /** One undo step: sets or clears this branch's own arrangement (null follows the map), then re-arranges. */
   private async changeBranchLayout(node: MapNode, direction: BranchDirection | null): Promise<void> {
-    if (!this.map || this.argumentLive()) return;
+    if (!this.map || this.argumentBar.argumentLive()) return;
     const latest = this.map.nodes.find(item => item.id === node.id);
     if (!latest) return;
     if (direction && !this.branchLayoutChoices(latest).includes(direction)) return;
@@ -9135,7 +8944,7 @@ export class VisualAgentMapView extends ItemView {
       hydrate: () => this.mapWrite.hydrate(),
       mapNodeById: id => this.cardPaintPass.mapNodeById(id),
       captureMapSession: () => this.mapQueue.captureMapSession(),
-      updateHistoryButtons: () => this.updateHistoryButtons()
+      updateHistoryButtons: () => this.historyTravel.updateHistoryButtons()
     }));
   }
 
@@ -9832,44 +9641,6 @@ export class VisualAgentMapView extends ItemView {
     // The pressed button is gone; the keyboard goes to the empty canvas's "Add first topic" (the one way to add a topic by hand).
     this.contentEl.querySelector<HTMLElement>(".vam-empty .vam-empty-add")?.focus();
   }
-  /**
-   * The opening screen's "Hypothesis research…": the start window. Nothing runs until its start button, and by then the map may have
-   * changed (a card added, another map in this tab, the view closed, a run already going), so the press is checked again.
-   */
-  private argumentFocusMapId: string | null = null;
-  /** After a run was started from the opening screen: the keyboard goes to the proposition card once, when the argument map first shows. */
-  private focusArgumentRootOnce(): void {
-    const map = this.map;
-    if (this.argumentFocusMapId === null || !map || map.id !== this.argumentFocusMapId || map.argumentMap === undefined)
-      return;
-    const read = readArgumentMap(map);
-    if (read.kind !== "usable") return;
-    const root = map.nodes.find(node => node.id === read.data.roles.proposition);
-    if (!root) return;
-    this.argumentFocusMapId = null;
-    // focusNode only centres the camera: the keyboard is still in the opening screen's composer until the card takes it.
-    this.focusNode(root);
-    this.mapCanvas.cardEls.get(root.id)?.focus?.({ preventScroll: true });
-  }
-  /**
-   * Sending from the opening screen's "Hypothesis research" tab: the run starts at once with the claim. Nothing starts when the
-   * opening screen is gone, the map got cards or a research key, or a run is already going on this map.
-   */
-  private startArgumentFromTab(claim: string): void {
-    const map = this.map;
-    const text = claim.trim();
-    if (!argumentEnabled(this.plugin) || this.closed || !map || !this.chatWindow.chatHero() || !text) return;
-    const path = this.path;
-    if (map.argumentMap !== undefined || map.nodes.length > 0 || this.plugin.argumentRuns.isRunning(path)) return;
-    this.chat?.clearDraft();
-    this.argumentFocusMapId = map.id;
-    // The run is not awaited: its first checkpoint replaces the opening screen with the argument map. The model is the
-    // current model: picking it in the composer's menu already set it.
-    void this.plugin.argumentRuns.start(path, text).catch((error: unknown) => {
-      this.argumentFocusMapId = null;
-      if (error instanceof ArgumentRunError) new Notice(t("ui.argument_start_refused"));
-    });
-  }
   private chatHost(): MapChatHost {
     return {
       createEmptyMap: () => this.startBlankMap(),
@@ -9891,7 +9662,7 @@ export class VisualAgentMapView extends ItemView {
         return { ok: true };
       },
       ...(argumentEnabled(this.plugin)
-        ? { startArgumentResearch: (claim: string) => this.startArgumentFromTab(claim) }
+        ? { startArgumentResearch: (claim: string) => this.argumentBar.startArgumentFromTab(claim) }
         : {}),
       argumentCalls: () => WORST_CASE_AI_CALLS,
       topicTitle: id => this.chatTopicTitle(id),
@@ -11174,20 +10945,6 @@ export class VisualAgentMapView extends ItemView {
       relationMarkerId: () => this.edgeLayer.relationMarkerId
     }));
   }
-  /** The research's canonical Detail step for a card's own style (no Notice, nothing written); identity for "AI suggested". */
-  private async chatCanonicalDetailOf(node: MapNode): Promise<(detail: string) => string> {
-    const note = await this.plugin.repo.readNote(node.path, this.map ?? undefined);
-    await this.noteStyles.refresh();
-    const language = cardOutputLanguage(
-      this.map,
-      this.plugin.settings.language,
-      note.title,
-      existingNoteLanguage(note)
-    );
-    const style = this.topicStyle(note, undefined, language);
-    if (style.aiSections) return detail => detail;
-    return detail => canonicalDetail(detail, noteLanguageOf(language), style.template);
-  }
   private topicIntegrationState?: TopicIntegration;
   /** Integrating the cards under a card: the plan, the directions, the runs and their results (topic-integration.ts). */
   private get topicIntegration(): TopicIntegration {
@@ -11230,9 +10987,9 @@ export class VisualAgentMapView extends ItemView {
       session: () => this.session,
       cards: () => this.cardContext,
       closed: () => this.closed,
-      updateHistoryButtons: () => this.updateHistoryButtons(),
+      updateHistoryButtons: () => this.historyTravel.updateHistoryButtons(),
       enqueue: work => this.mapQueue.enqueue(work),
-      travel: forward => this.travel(forward),
+      travel: forward => this.historyTravel.travel(forward),
       clearOtherViewHistories: () => {
         for (const view of this.plugin.views()) if (view !== this) view.history.clear();
       }
@@ -11299,7 +11056,7 @@ export class VisualAgentMapView extends ItemView {
       chatRequest: () => this.chatRequest,
       chat: () => this.chat,
       applying: () => this.mapChatConversation.applying,
-      travel: forward => this.travel(forward),
+      travel: forward => this.historyTravel.travel(forward),
       imageMode: () => this.chatControl.chatImageMode(),
       closed: () => this.closed,
       readChatFile: path => this.readChatFile(path)
@@ -11380,7 +11137,7 @@ export class VisualAgentMapView extends ItemView {
       relationLines: () => this.relationLines,
       relationEditor: () => this.relationEditor,
       uiParts: () => this.uiParts,
-      argumentVerdictOf: id => this.argumentVerdictOf(id),
+      argumentVerdictOf: id => this.argumentBar.argumentVerdictOf(id),
       topicProperties: () => this.topicProperties
     }));
   }
@@ -11440,7 +11197,7 @@ export class VisualAgentMapView extends ItemView {
       mapQueue: () => this.mapQueue,
       closed: () => this.closed,
       render: () => this.render(),
-      travel: forward => this.travel(forward)
+      travel: forward => this.historyTravel.travel(forward)
     }));
   }
   private integratedNodeState?: IntegratedNode;
@@ -11604,21 +11361,6 @@ export class VisualAgentMapView extends ItemView {
       canSelectTopics: () => this.canSelectTopics()
     }));
   }
-  /** The end of a reply's writes: its one undo step, and the other tabs of the maps it touched forget their history. */
-  private async closeChatReply(
-    run: ChatRun,
-    path: string,
-    touched: Set<string>,
-    record: Parameters<ChatUndo["closeReply"]>[3],
-    own: boolean,
-    wrote: boolean
-  ): Promise<void> {
-    await this.chatUndo.closeReply(run, path, touched, record, own, wrote);
-    if (wrote) {
-      for (const view of this.plugin.views()) if (view !== this && touched.has(view.path)) view.history.clear();
-      this.updateHistoryButtons();
-    }
-  }
   private chatReplyLoopState?: ChatReplyLoop;
   /** Applying a chat reply (chat-reply-loop.ts). */
   private get chatReplyLoop(): ChatReplyLoop {
@@ -11637,7 +11379,7 @@ export class VisualAgentMapView extends ItemView {
       chatReplyLayout: () => this.chatReplyLayout,
       chatHighlight: () => this.chatHighlight,
       closed: () => this.closed,
-      closeReply: (...args) => this.closeChatReply(...args)
+      closeReply: (...args) => this.historyTravel.closeChatReply(...args)
     }));
   }
   private chatReplyBatchState?: ChatReplyBatch;
@@ -11832,9 +11574,6 @@ export class VisualAgentMapView extends ItemView {
   }
   private refreshNoteStyles(...args: Parameters<CardTaskContext["refreshNoteStyles"]>) {
     return this.cardContext.refreshNoteStyles(...args);
-  }
-  private topicStyle(...args: Parameters<CardTaskContext["topicStyle"]>) {
-    return this.cardContext.topicStyle(...args);
   }
   private topicReferenceGroup(...args: Parameters<CardTaskContext["topicReferenceGroup"]>) {
     return this.cardContext.topicReferenceGroup(...args);

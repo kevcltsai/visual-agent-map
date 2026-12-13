@@ -242,14 +242,15 @@ const ENTRY_END_ALLOWED = [
 ];
 const EXCHANGE_WRITE_ALLOWED = [
   { file: 'core/ai-task-service.ts', count: 5, reason: 'AttemptSetup failed marking and the observed main call' },
-  { file: 'experiences/visual-map/topic-run.ts', count: 6, reason: 'research run: failed (a draft dropped because an upstream card was not saved with the settled figures), failed, failed, failed (write-back refused), failed (pipeline guarded write discarded) and completed marks of its own exchange' }
+  { file: 'experiences/visual-map/start-research.ts', count: 6, reason: 'research run: failed (a draft dropped because an upstream card was not saved with the settled figures), failed, failed, failed (write-back refused), failed (pipeline guarded write discarded) and completed marks of its own exchange' }
 ];
 const ACTIVE_TASKS_SET_ALLOWED = [
   { file: 'core/ai-calls.ts', count: 1, reason: 'the per-call registration' },
   { file: 'experiences/visual-map/expansion-batch.ts', count: 1, reason: 'batch Stop key (parent path), a whole-job key' },
-  { file: 'experiences/visual-map/topic-run.ts', count: 2, reason: 'the research and proposal runs register their controller for the Stop buttons (registerTask goes through the ports() call and is outside this pattern)' }
+  { file: 'experiences/visual-map/start-research.ts', count: 1, reason: 'the research run registers its controller for the Stop button' },
+  { file: 'experiences/visual-map/topic-run.ts', count: 1, reason: 'the proposal run registers its controller for the Stop button (registerTask goes through the ports() call and is outside this pattern)' }
 ];
-const ACTIVE_TASKS_FILES = ['core/ai-calls.ts', 'core/ai-task-service.ts', 'core/provider-step-runner.ts', 'main.ts', 'experiences/visual-map/modals.ts', 'experiences/visual-map/view.ts', 'experiences/visual-map/expansion-batch.ts', 'experiences/visual-map/topic-run.ts'];
+const ACTIVE_TASKS_FILES = ['core/ai-calls.ts', 'core/ai-task-service.ts', 'core/provider-step-runner.ts', 'main.ts', 'experiences/visual-map/modals.ts', 'experiences/visual-map/view.ts', 'experiences/visual-map/expansion-batch.ts', 'experiences/visual-map/topic-run.ts', 'experiences/visual-map/topic-run-ports.ts', 'experiences/visual-map/start-research.ts'];
 
 // Every runtime.runTask call outside ai/runtime/ is a provider adapter (or the runtime behind one), pinned by
 // file, enclosing function and count so a new direct call anywhere fails this test.

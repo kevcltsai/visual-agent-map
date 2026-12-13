@@ -56,8 +56,11 @@ test('dispose stops everything and later begin returns null', () => {
 });
 
 test('the module imports neither obsidian nor the view', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/topic-run.ts'), 'utf8');
-  assert.doesNotMatch(src, /from\s+["']obsidian["']/); assert.doesNotMatch(src, /from\s+["'][^"']*view["']/);
+  for (const file of ['topic-run', 'research-charts', 'topic-synthesis', 'research-guard', 'research-proof', 'research-image', 'start-research', 'research-write', 'topic-run-ports']) {
+    const src = fs.readFileSync(path.join(__dirname, '..', `experiences/visual-map/${file}.ts`), 'utf8');
+    assert.doesNotMatch(src, /from\s+["']obsidian["']/); assert.doesNotMatch(src, /from\s+["'][^"']*view["']/);
+    if (file !== 'topic-run') assert.doesNotMatch(src, /from\s+["']\.\/topic-run["']/, `${file} does not import topic-run`);
+  }
 });
 
 test('progress ownership: a completed request cannot claim or end a replacement entry', () => {
@@ -122,80 +125,80 @@ const hold = (request, gate) => new Promise((resolve, reject) => {
 test('a written note is charted through the mutation queue and leaves chartJobs and progress when done', async () => {
   const { runs, events, failed } = chartRuns();
   const applied = [];
-  runs.addChartsAfterWrite(job('A.md', { apply: async d => { applied.push(d); return true; } }));
-  assert.equal(runs.chartJobs.size, 1);
+  runs.charts.addChartsAfterWrite(job('A.md', { apply: async d => { applied.push(d); return true; } }));
+  assert.equal(runs.charts.chartJobs.size, 1);
   assert.deepEqual(events.map(e => e[0] + (e[3] ? ':' + e[3] : '')), ['begin', 'stage:charts']);
   await delay(10);
-  assert.deepEqual(applied, ['body\n\nCHART']); assert.equal(runs.chartJobs.size, 0); assert.deepEqual(failed, []);
+  assert.deepEqual(applied, ['body\n\nCHART']); assert.equal(runs.charts.chartJobs.size, 0); assert.deepEqual(failed, []);
   assert.equal(events.at(-1)[0], 'end');
 });
 
 test('a different snapshot is not applied (apply false) and the exchange is marked stale', async () => {
   const { runs, failed } = chartRuns();
-  runs.addChartsAfterWrite(job('A.md', { apply: async () => false }));
+  runs.charts.addChartsAfterWrite(job('A.md', { apply: async () => false }));
   await delay(10);
   assert.equal(failed.length, 1); assert.match(failed[0][1], /changed after it was written|筆記在寫入後已變更/);
 });
 
 test('a new chart job on the same topic aborts the old one', async () => {
   const { runs, failed } = chartRuns({ chart: hold });
-  runs.addChartsAfterWrite(job('A.md'));
-  const old = runs.chartJobs.get('A.md');
-  runs.addChartsAfterWrite(job('A.md', { detail: 'second' }));
-  assert.equal(old.signal.aborted, true); assert.notEqual(runs.chartJobs.get('A.md'), old);
+  runs.charts.addChartsAfterWrite(job('A.md'));
+  const old = runs.charts.chartJobs.get('A.md');
+  runs.charts.addChartsAfterWrite(job('A.md', { detail: 'second' }));
+  assert.equal(old.signal.aborted, true); assert.notEqual(runs.charts.chartJobs.get('A.md'), old);
   await delay(10);
   assert.ok(failed.some(f => /stopped|停止/.test(f[1])));
-  runs.abortCharts();
+  runs.charts.abortCharts();
 });
 
 test('at most 3 chart jobs run at once; the rest wait first in first out', async () => {
   const started = [];
   const { runs, gate } = chartRuns({ chart: (request, g) => { started.push(request.detail); return hold(request, g); } });
-  for (const n of ['1', '2', '3', '4', '5']) runs.addChartsAfterWrite(job(n + '.md', { detail: n }));
+  for (const n of ['1', '2', '3', '4', '5']) runs.charts.addChartsAfterWrite(job(n + '.md', { detail: n }));
   await delay(5);
-  assert.deepEqual(started, ['1', '2', '3']); assert.equal(runs.chartJobs.size, 5);
+  assert.deepEqual(started, ['1', '2', '3']); assert.equal(runs.charts.chartJobs.size, 5);
   gate[0](); await delay(5);
   assert.deepEqual(started, ['1', '2', '3', '4']);
   gate[1](); await delay(5);
   assert.deepEqual(started, ['1', '2', '3', '4', '5']);
-  runs.abortCharts();
+  runs.charts.abortCharts();
 });
 
 test('a queued job that is aborted never starts and does not take a slot', async () => {
   const started = [];
   const { runs, gate } = chartRuns({ chart: (request, g) => { started.push(request.detail); return hold(request, g); } });
-  for (const n of ['1', '2', '3', '4', '5']) runs.addChartsAfterWrite(job(n + '.md', { detail: n }));
-  runs.abortCharts('4.md');
+  for (const n of ['1', '2', '3', '4', '5']) runs.charts.addChartsAfterWrite(job(n + '.md', { detail: n }));
+  runs.charts.abortCharts('4.md');
   gate[0](); await delay(5);
   assert.deepEqual(started, ['1', '2', '3', '5']);
-  runs.abortCharts();
+  runs.charts.abortCharts();
 });
 
 test('an aborted running job frees its slot only when it settles', async () => {
   const started = [];
   const { runs } = chartRuns({ chart: (request, g) => { started.push(request.detail); return hold(request, g); } });
-  for (const n of ['1', '2', '3', '4']) runs.addChartsAfterWrite(job(n + '.md', { detail: n }));
-  runs.abortCharts('1.md');
+  for (const n of ['1', '2', '3', '4']) runs.charts.addChartsAfterWrite(job(n + '.md', { detail: n }));
+  runs.charts.abortCharts('1.md');
   await delay(5);
   assert.deepEqual(started, ['1', '2', '3', '4']);
-  runs.abortCharts();
+  runs.charts.abortCharts();
 });
 
 test('no chart job starts when the repository is disposed or the note has no charts to add', () => {
-  const a = chartRuns({ disposed: true }); a.runs.addChartsAfterWrite(job('A.md')); assert.equal(a.runs.chartJobs.size, 0);
-  const b = chartRuns({ eligible: false }); b.runs.addChartsAfterWrite(job('A.md')); assert.equal(b.runs.chartJobs.size, 0);
-  const c = chartRuns(); c.runs.addChartsAfterWrite(job('A.md', { detail: '  ' })); assert.equal(c.runs.chartJobs.size, 0);
+  const a = chartRuns({ disposed: true }); a.runs.charts.addChartsAfterWrite(job('A.md')); assert.equal(a.runs.charts.chartJobs.size, 0);
+  const b = chartRuns({ eligible: false }); b.runs.charts.addChartsAfterWrite(job('A.md')); assert.equal(b.runs.charts.chartJobs.size, 0);
+  const c = chartRuns(); c.runs.charts.addChartsAfterWrite(job('A.md', { detail: '  ' })); assert.equal(c.runs.charts.chartJobs.size, 0);
 });
 
 test('ports are read on every use, so a replaced aiTasks takes effect', async () => {
   let tasks = { chartEligible: () => false };
   const runs = fresh({ aiTasks: () => tasks });
-  runs.addChartsAfterWrite(job('A.md')); assert.equal(runs.chartJobs.size, 0);
+  runs.charts.addChartsAfterWrite(job('A.md')); assert.equal(runs.charts.chartJobs.size, 0);
   const seen = [];
   tasks = { chartEligible: () => true, chartDetail: async r => { seen.push(r.detail); return r.detail; }, failExchange() {} };
   const events = [];
   const withProgress = fresh({ aiTasks: () => tasks, progress: () => ({ begin() {}, stage() {}, end: () => events.push('end') }) });
-  withProgress.addChartsAfterWrite(job('A.md')); await delay(5);
+  withProgress.charts.addChartsAfterWrite(job('A.md')); await delay(5);
   assert.deepEqual(seen, ['body']);
 });
 
@@ -394,8 +397,8 @@ test('research: reply suggestions are not stored and nothing is flushed; a new r
 
 test('research: a new run on a topic aborts that topic chart step first', async () => {
   const h = researchRuns();
-  let aborted = 0; const original = h.runs.abortCharts.bind(h.runs);
-  h.runs.abortCharts = path => { aborted++; original(path); };
+  let aborted = 0; const original = h.runs.charts.abortCharts.bind(h.runs.charts);
+  h.runs.charts.abortCharts = path => { aborted++; original(path); };
   const handle = await h.runs.start('A.md', 'research', h.options());
   await handle.finished;
   assert.equal(aborted, 1);
@@ -1218,12 +1221,12 @@ test('topic synthesis: a second start on the same path is refused, the first con
   const gate = deferred();
   const first = topicStart({ directions: () => gate.promise });
   const running = runs.startTopicSynthesis(owner, 'T.md', first.input);
-  const task = runs.syntheses(owner).topics.get('T.md');
+  const task = runs.synthesis.syntheses(owner).topics.get('T.md');
   assert.equal(task.state, 'running'); assert.equal(runs.hasTask('T.md'), true); assert.equal(runs.taskController('T.md'), task.controller);
   const second = topicStart();
   await runs.startTopicSynthesis(owner, 'T.md', second.input);
   assert.equal(second.failed.length, 1); assert.match(second.failed[0], AI_RUNNING);
-  assert.equal(runs.syntheses(owner).topics.get('T.md'), task); assert.equal(task.controller.signal.aborted, false);
+  assert.equal(runs.synthesis.syntheses(owner).topics.get('T.md'), task); assert.equal(task.controller.signal.aborted, false);
   gate.resolve(); await running;
   assert.equal(activeTasks.size, 0); assert.equal(runs.hasTask('T.md'), false);
 });
@@ -1232,10 +1235,10 @@ test('dropSyntheses aborts the running integrations of that view and clears them
   const runs = synthRuns(), a = {}, b = {}, gateA = deferred(), gateB = deferred();
   const pa = runs.startTopicSynthesis(a, 'A.md', topicStart({ directions: () => gateA.promise }).input);
   const pb = runs.startTopicSynthesis(b, 'B.md', topicStart({ directions: () => gateB.promise }).input);
-  const taskA = runs.syntheses(a).topics.get('A.md'), taskB = runs.syntheses(b).topics.get('B.md');
-  runs.dropSyntheses(a);
-  assert.equal(taskA.controller.signal.aborted, true); assert.equal(runs.syntheses(a).topics.size, 0);
-  assert.equal(taskB.controller.signal.aborted, false); assert.equal(runs.syntheses(b).topics.get('B.md'), taskB);
+  const taskA = runs.synthesis.syntheses(a).topics.get('A.md'), taskB = runs.synthesis.syntheses(b).topics.get('B.md');
+  runs.synthesis.dropSyntheses(a);
+  assert.equal(taskA.controller.signal.aborted, true); assert.equal(runs.synthesis.syntheses(a).topics.size, 0);
+  assert.equal(taskB.controller.signal.aborted, false); assert.equal(runs.synthesis.syntheses(b).topics.get('B.md'), taskB);
   gateA.resolve(); gateB.resolve(); await pa; await pb;
 });
 
@@ -1260,16 +1263,16 @@ test('selection synthesis: the bar Stop and the registry stop both abort the one
   const h = selectionStart(), runs = synthRuns({ askModel: h.askModel }), owner = {};
   const run = runs.startSelectionSynthesis(owner, h.input());
   await h.reached.promise;
-  const task = runs.syntheses(owner).selection;
-  assert.equal(task.state, 'running'); assert.equal(runs.syntheses(owner).selectionStarting, true);
-  const before = h.changed; runs.stopSelection(owner);
+  const task = runs.synthesis.syntheses(owner).selection;
+  assert.equal(task.state, 'running'); assert.equal(runs.synthesis.syntheses(owner).selectionStarting, true);
+  const before = h.changed; runs.synthesis.stopSelection(owner);
   assert.equal(task.controller.signal.aborted, true); assert.equal(task.state, 'cancelled'); assert.ok(h.changed > before);
   h.gate.resolve(); await run;
-  assert.equal(runs.syntheses(owner).selectionStarting, false);
+  assert.equal(runs.synthesis.syntheses(owner).selectionStarting, false);
   const other = selectionStart(), again = synthRuns({ askModel: other.askModel }), second = {};
   const rerun = again.startSelectionSynthesis(second, other.input());
   await other.reached.promise;
-  const registered = again.syntheses(second).selection;
+  const registered = again.synthesis.syntheses(second).selection;
   again.stop('M.md');
   assert.equal(registered.controller.signal.aborted, true); assert.equal(other.asks[0].signal, registered.controller.signal);
   other.gate.resolve(); await rerun;
@@ -1279,7 +1282,7 @@ test('selection synthesis: the dialog signal stops the run before acceptance and
   const before = selectionStart(), runs = synthRuns({ askModel: before.askModel }), a = {};
   const run = runs.startSelectionSynthesis(a, before.input());
   await before.reached.promise;
-  const task = runs.syntheses(a).selection;
+  const task = runs.synthesis.syntheses(a).selection;
   before.modal.abort();
   // TopicRuns still calls askModel (with the aborted signal): the AI service refuses an aborted signal, the run does not.
   assert.equal(task.controller.signal.aborted, true); assert.equal(before.asks.length, 1); assert.equal(before.asks[0].signal.aborted, true);
@@ -1290,7 +1293,7 @@ test('selection synthesis: the dialog signal stops the run before acceptance and
   const kept = selectionStart(), third = synthRuns({ askModel: async (c, m, r, signal, e, accept) => { accept(); await kept.gate.promise; return { suggestions: [] }; } }), c = {};
   const late = third.startSelectionSynthesis(c, kept.input());
   await new Promise(resolve => setTimeout(resolve, 5));
-  const live = third.syntheses(c).selection;
+  const live = third.synthesis.syntheses(c).selection;
   kept.modal.abort();
   assert.equal(live.controller.signal.aborted, false);
   kept.gate.resolve(); await late;
@@ -1300,12 +1303,12 @@ test('selection synthesis: state is per view, and a draft whose view closed writ
   const h = selectionStart(), runs = synthRuns({ askModel: h.askModel }), a = {}, b = {};
   const run = runs.startSelectionSynthesis(a, h.input());
   await h.reached.promise;
-  assert.ok(runs.syntheses(a).selection); assert.equal(runs.syntheses(b).selection, null); assert.equal(runs.syntheses(b).selectionStarting, false);
+  assert.ok(runs.synthesis.syntheses(a).selection); assert.equal(runs.synthesis.syntheses(b).selection, null); assert.equal(runs.synthesis.syntheses(b).selectionStarting, false);
   h.gate.resolve(); await run;
   const d = selectionStart(), drafts = synthRuns({ askModel: d.askModel }), c = {};
   d.gate.resolve();
   await drafts.startSelectionSynthesis(c, d.input('direction', { closed: () => true }));
-  assert.equal(d.writes.length, 0); assert.equal(d.failed.length, 1); assert.equal(drafts.syntheses(c).selection.state, 'failed');
+  assert.equal(d.writes.length, 0); assert.equal(d.failed.length, 1); assert.equal(drafts.synthesis.syntheses(c).selection.state, 'failed');
 });
 
 // ---- research run with the picture-book pipeline guard (03a) ----

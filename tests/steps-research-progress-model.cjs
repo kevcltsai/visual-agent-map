@@ -76,7 +76,7 @@ test('startTaskProgress takes the task model and every call site passes the mode
   assert.equal(sites.filter(site => /, model$/.test(site)).length, 1);
   assert.match(read('experiences/visual-map/topic-run.ts'), /options\.startProgress\(chosen\.model\)/);
   // The two synthesis runs and the topic research run start their progress in the run module with the model that runs the task.
-  const moduleSites = [...read('experiences/visual-map/topic-run.ts').matchAll(/this\.startProgress\(([^;]*)\);/g)].map(m => m[1]);
+  const moduleSites = [...`${read('experiences/visual-map/topic-run.ts')}\n${read('experiences/visual-map/start-research.ts')}`.matchAll(/progress = (?:this|host)\.startProgress\(([^;]*)\);/g)].map(m => m[1]);
   assert.equal(moduleSites.length, 3);
   for (const site of moduleSites) assert.match(site, /^path, used\.model(, styleLabel, true)?$/, site);
   const progress = view();

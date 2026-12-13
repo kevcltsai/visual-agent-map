@@ -540,9 +540,9 @@ test('progress label (was: "(<source>)" with map / default brackets; grilling Q5
 test('progress label (was: only for a style file or a topic-type structure; grilling Q10/Q12): the line is passed for every style but the topic type\'s built-in general research, and the old key has no consumer', () => {
   const fs = require('node:fs');
   const path = require('node:path');
-  const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/topic-run.ts'), 'utf8');
-  assert.match(view, /runStyle\.recipe\.source !== "kind" \|\| runStyle\.recipe\.ref !== "builtin:general"\s*\?\s*runStyleLabelText\(runStyle\.label, this\.ports\.settings\(\)\.language\)\s*:\s*undefined/);
-  assert.match(view, /this\.startProgress\(path, used\.model, styleLabel, true\)/);
+  const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/start-research.ts'), 'utf8');
+  assert.match(view, /runStyle\.recipe\.source !== "kind" \|\| runStyle\.recipe\.ref !== "builtin:general"\s*\?\s*runStyleLabelText\(runStyle\.label, this\.host\.ports\(\)\.settings\(\)\.language\)\s*:\s*undefined/);
+  assert.match(view, /host\.startProgress\(path, used\.model, styleLabel, true\)/);
   for (const lang of ['en', 'zh-TW', 'zh-CN']) assert.equal(fs.readFileSync(path.join(__dirname, '..', 'i18n', `${lang}.ts`), 'utf8').includes('progress_note_style_0'), false);
   assert.equal(view.includes('progress_note_style_0'), false);
 });

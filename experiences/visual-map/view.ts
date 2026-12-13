@@ -3,6 +3,7 @@ import { TopicProperties } from "./topic-properties";
 import { UiParts } from "./ui-parts";
 import { CardDrop } from "./card-drop";
 import { CardDragDrop } from "./card-drag-drop";
+import { EmptyMap } from "./empty-map";
 import { ImageDrop } from "./image-drop";
 import { ChatSources } from "./chat-sources";
 import { MapFiles } from "./map-files";
@@ -651,8 +652,6 @@ export class VisualAgentMapView extends ItemView {
   get unsynced(): UnsyncedPaths {
     return (this.unsyncedPaths ??= new UnsyncedPaths());
   }
-  /** The hint on an empty canvas, which follows the chat while it builds a map. */
-  private emptyMapEl: HTMLElement | null = null;
   /** The deleted map kept for undo (owned by the map file; read by the trash notice and tests). */
   get deletedMap(): DeletedMap | null {
     return this.mapFile.deleted;
@@ -2034,6 +2033,22 @@ export class VisualAgentMapView extends ItemView {
       applySelectionChange: change => this.applySelectionChange(change),
       openDetails: (node, intent) => this.openDetails(node, intent),
       canSelectTopics: () => this.canSelectTopics()
+    }));
+  }
+  private emptyMapState?: EmptyMap;
+  /** What an empty map's canvas says and offers: its first-topic buttons, or what the chat is doing (empty-map.ts). */
+  get emptyMap(): EmptyMap {
+    return (this.emptyMapState ??= new EmptyMap({
+      session: () => this.session,
+      closed: () => this.closed,
+      plugin: () => this.plugin,
+      chat: () => this.chat,
+      mapChatConversation: () => this.mapChatConversation,
+      cardTextEdit: () => this.cardTextEdit,
+      runAvailability: () => this.runAvailability,
+      cardMenu: () => this.cardMenu,
+      whenEditing: action => this.whenEditing(action),
+      openAiCardPopover: (node, parent) => this.openAiCardPopover(node, parent)
     }));
   }
   private uiPartsState?: UiParts;
@@ -3616,7 +3631,7 @@ export class VisualAgentMapView extends ItemView {
       bookLock: this.runAvailability.bookLock(),
       hasViewport: !!this.mapCanvas.viewportEl,
       managedMap: !!this.plugin.settings && isManagedMapPath(this.plugin.settings, this.path),
-      emptyCanvas: !!this.map && !this.map.nodes.length && this.emptyCanvasState() === "idle",
+      emptyCanvas: !!this.map && !this.map.nodes.length && this.emptyMap.emptyCanvasState() === "idle",
       branchFocused: !!this.branchFocusView.branchFocus,
       // A getter: canEditKnowledgeRefs looks the selection up in the map, and only the right-click's reference entries read it
       // (every card's toolbar builds this context on each render).
@@ -3849,7 +3864,7 @@ export class VisualAgentMapView extends ItemView {
     this.imageAnchors.anchorDragCancel?.(false);
     this.livingRun.aiStatusMemo.clear();
     this.paintCount++;
-    this.emptyMapEl = null;
+    this.emptyMap.emptyMapEl = null;
     // The dragged card is about to be replaced, so its pointer events would never arrive and the drag would stay "on".
     this.canvasHold.dragCleanup?.();
     // A repaint replaces the text editor's textarea: keep what was typed and reopen it afterwards (not a blur commit).
@@ -4199,8 +4214,8 @@ export class VisualAgentMapView extends ItemView {
       this.mapCanvas.focusResizeNodeId = null;
     }
     if (!this.map.nodes.length) {
-      this.emptyMapEl = this.mapCanvas.viewportEl.createDiv("vam-empty");
-      this.fillEmptyMap(this.emptyMapEl);
+      this.emptyMap.emptyMapEl = this.mapCanvas.viewportEl.createDiv("vam-empty");
+      this.emptyMap.fillEmptyMap(this.emptyMap.emptyMapEl);
     }
     this.panSelect.setupPan();
     this.imageDrop.setupCanvasImageInput();
@@ -4220,75 +4235,10 @@ export class VisualAgentMapView extends ItemView {
     this.applyPresentationMarks();
     restoreSearch();
   }
-  /** What the empty canvas says: the usual hint, or (while the chat builds the map, or waits for a plan) what is happening. */
-  private emptyCanvasState(): "idle" | "building" | "consent" | "plan" {
-    const chat = this.chat;
-    if (!chat) return "idle";
-    // The usage notice is open (or about to open, while the request is prepared): nothing is built until the user agrees.
-    if (
-      chat.awaitingConsent ||
-      (chat.isBusy &&
-        chat.stageKind === "preparing" &&
-        this.plugin.usageNoticePending?.(this.plugin.treeModelChoice().model))
-    )
-      return "consent";
-    if (chat.isBusy || this.mapChatConversation.applying) return "building";
-    return chat.pendingPlan() ? "plan" : "idle";
-  }
-  private fillEmptyMap(box: HTMLElement): void {
-    if (!this.map) return;
-    const state = this.emptyCanvasState();
-    box.toggleClass("is-building", state === "building");
-    box.toggleClass("is-waiting", state === "plan" || state === "consent");
-    box.toggleClass("is-add-first", state === "idle");
-    if (state === "building") {
-      // Three faint card outlines, no motion: the map is on its way.
-      box.createSpan({ text: t("ui.map_chat_canvas_building") });
-      const skeleton = box.createDiv({ cls: "vam-chat-skeleton", attr: { "aria-hidden": "true" } });
-      for (let card = 0; card < 3; card++) skeleton.createDiv("vam-chat-skeleton-card");
-      return;
-    }
-    if (state === "plan") {
-      box.createSpan({ text: t("ui.map_chat_canvas_plan") });
-      return;
-    }
-    if (state === "consent") {
-      box.createSpan({ text: t("ui.map_chat_canvas_consent") });
-      return;
-    }
-    // The toolbar no longer adds topics, so the empty canvas carries the one button for it, in the top-left corner: a picture
-    // placed in the middle of the canvas must stay uncovered.
-    const add = box.createEl("button", { cls: "mod-cta vam-empty-add", text: t("ui.add_first_topic") });
-    // The AI root opens the AI card setup with no parent; the card is made only when it is saved (V3.3 A7).
-    if (
-      !aiCardsHidden() &&
-      this.cardTextEdit.cardTextEditable() &&
-      !this.runAvailability.bookLock().ai &&
-      isManagedMapPath(this.plugin.settings, this.path)
-    ) {
-      const ai = box.createEl("button", { cls: "vam-empty-add-ai", text: t("ui.empty_add_ai_root") });
-      ai.setAttr("aria-label", t("ui.empty_add_ai_root_label"));
-      ai.addEventListener("click", event => {
-        event.stopPropagation();
-        this.whenEditing(() => this.openAiCardPopover(null, null));
-      });
-    }
-    box.createDiv({ text: t("ui.this_mind_map_has_no_topics_click_topic_to_create_the_first") });
-    add.addEventListener("click", event => {
-      event.stopPropagation();
-      // The menu opens under the button, also when the click came from the keyboard.
-      const rect = add.getBoundingClientRect?.();
-      const at =
-        rect && typeof MouseEvent === "function"
-          ? new MouseEvent("click", { clientX: rect.left, clientY: rect.bottom })
-          : event;
-      this.cardMenu.openAddMenu(at, null);
-    });
-  }
   /**
    * The floating tools over the canvas: once the map has topics, one faint "Select several topics" icon that opens into its
    * label on hover or keyboard focus (and stays open while selecting). Adding a topic is not here: the card "+", the context
-   * menus, the keys and the command palette do it, and an empty map has its own button (fillEmptyMap). An empty map has nothing
+   * menus, the keys and the command palette do it, and an empty map has its own button (emptyMap.fillEmptyMap). An empty map has nothing
    * to select, so the control is left out rather than disabled. An AIM map has none.
    */
   private renderMapTools(tools: HTMLElement): void {
@@ -4370,13 +4320,6 @@ export class VisualAgentMapView extends ItemView {
     if (!this.map) return;
     this.selectTools.renderSelectTool(tools);
     // No goal control: goal grading is off for an AIM map (see renderMapTools).
-  }
-  /** The chat started or ended something: an empty canvas follows it. */
-  private refreshEmptyMap(): void {
-    const box = this.emptyMapEl;
-    if (!box || this.closed || !this.map || this.map.nodes.length) return;
-    box.empty();
-    this.fillEmptyMap(box);
   }
   private renderNode(shownNode: MapNode, cut: ReadonlySet<string> = this.cardMarks.cutIds()): void {
     if (!this.mapCanvas.stageEl) return;
@@ -6806,7 +6749,7 @@ export class VisualAgentMapView extends ItemView {
       layoutChanged: () => this.chatWindow.layoutChanged(),
       width: () => this.chatWindow.chatWidth(),
       widths: setWidth => this.chatWindow.chatWidths(setWidth),
-      stateChanged: () => this.refreshEmptyMap(),
+      stateChanged: () => this.emptyMap.refreshEmptyMap(),
       image: () => this.chatPicture.chatImage(),
       imageNotice: () => this.chatPicture.chatImageNotice(),
       watchImage: changed => this.chatPicture.watchChatImage(changed),

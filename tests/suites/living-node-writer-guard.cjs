@@ -69,7 +69,7 @@ const ALLOWED = {
   'experiences/visual-map/outline-import.ts': { reason: 'summary of a card created by the import, not an existing Living Node', calls: {'updateNote': 1} },
   'experiences/visual-map/topic-properties.ts': { reason: 'owner UI actions on a topic\'s own metadata: type, hypothesis verdict, markers, colour, styles and note style', calls: {'writeHypothesisStrength': 1, 'writeHypothesisLeaning': 1, 'writeTopicKind': 1, 'writeTopicMarkers': 1, 'writeTopicColor': 1, 'writeTopicStyle': 1, 'writeNoteStyle': 1} },
   'experiences/visual-map/text-menu.ts': { reason: 'owner action: promoting a text block writes its text as the new card\'s summary (moved with promoteTextNode from view.ts); not AI', calls: {'noteChange': 1} },
-  'experiences/visual-map/topic-run.ts': { reason: 'status stamps; content writes carry writeOptions with newVisualReferences (asserted below, in topic-run.ts and start-research.ts)', calls: {'updateNote': 3} },
+  'experiences/visual-map/topic-run.ts': { reason: 'status stamps; content writes carry writeOptions with newVisualReferences (asserted below)', calls: {'updateNote': 3} },
   'experiences/visual-map/ai-card-editor.ts': { reason: 'owner UI action: turning an AI card back into a card she writes herself', calls: {'writeAiCard': 1} },
   'experiences/visual-map/merge-flow.ts': { reason: 'owner-started merge: the new or target card takes its sources\' appearance, lock and book merge stamp; the merged text goes through flagged writes', calls: {'vault.process': 4, 'writeAiLocked': 2, 'writeTopicAppearance': 3} },
   'experiences/visual-map/tree-alignment.ts': { reason: 'the aligned-to mark, a key-only write: the repository refuses an AI or locked card, and the live call checks authorize behind the open map', calls: {'writeAlignedTo': 3} },
@@ -104,12 +104,10 @@ test('living node writer guard: the scanner binds the flag to the call and sees 
 
 test('living node writer guard: shared writer options and the AI ports keep their flags', () => {
   const read = name => fs.readFileSync(path.join(root, name), 'utf8');
-  const optionLines = ['experiences/visual-map/topic-run.ts', 'experiences/visual-map/start-research.ts'].flatMap(name =>
-    read(name).split('\n').filter(l => /const writeOptions\s*=/.test(l))
-  );
+  const optionLines = read('experiences/visual-map/topic-run.ts').split('\n').filter(l => /const writeOptions\s*=/.test(l));
   assert.ok(optionLines.length >= 1, 'the shared write options are found');
   for (const line of optionLines) assert.match(line, /newVisualReferences: true/);
-  assert.match(read('experiences/visual-map/start-research.ts'), /updateNoteGuarded\(path, patch, \{\s*\.\.\.writeOptions,\s*rejectAiCard: true,/, 'the moved content write passes rejectAiCard in its own call');
+  assert.match(read('experiences/visual-map/topic-run.ts'), /updateNoteGuarded\(path, patch, \{\s*\.\.\.writeOptions,\s*rejectAiCard: true,/, 'the research content write passes rejectAiCard in its own call');
   for (const name of ['main.ts', 'experiences/visual-map/view.ts']) {
     const source = read(name);
     assert.match(source, /updateNoteGuarded\(path, patch, \{ \.\.\.options, rejectAiCard: true \}\)/, name);

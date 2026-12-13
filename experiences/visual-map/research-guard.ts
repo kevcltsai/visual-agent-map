@@ -81,7 +81,9 @@ export function proofReason(own: ReturnType<typeof stopWindow>, caught: unknown)
   const error = own.error(caught);
   if (reason !== "failed" || !(error instanceof Error) || error.name !== "BookStepError") return reason;
   return error.message === OVER_BUDGET_MESSAGE ? "too_long" : "bad_reply";
-} /** The part of the repository the guarded write reads and writes. */
+}
+
+/** The part of the repository the guarded write reads and writes. */
 export interface GuardedNoteStore {
   readNote(path: string, map?: MapDocument): Promise<Note>;
   readNoteSnapshot?(path: string, map?: MapDocument): Promise<{ note: Note; content: string }>;

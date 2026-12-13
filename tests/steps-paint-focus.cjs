@@ -95,12 +95,12 @@ async function harness() {
       view.mapCanvas.cardEls.set(node.id, card);
     },
     renderCanvasItems() {}, panSelectState: { setupPan() { log.push('setupPan'); } }, setupCanvasImageInput() {}, applyInitialViewport() { log.push('applyInitialViewport'); }, transform() { log.push('transform'); }, applyStageTransform() {},
-    syncStatusBarClearance() { log.push('syncStatusBarClearance'); }, fillEmptyMap() {}, mountMapChat() {}, settleCardHeights() {}
+    syncStatusBarClearance() { log.push('syncStatusBarClearance'); }, fillEmptyMap() {}, mountMapChat() {}
   });
   view.cardCoverLayer.releaseCovers = () => {};
   view.edgeLayer.drawEdges = () => { log.push('drawEdges'); };
   view.noteLoading.lockWhileLoading = () => { log.push('lockWhileLoading'); };
-  view.settleCardHeights = () => { log.push('settleCardHeights'); };
+  view.cardFit.settleCardHeights = () => { log.push('settleCardHeights'); };
   const proto = VisualAgentMapView.prototype;
   // Spies call the real method and log it; a restorer it returns logs under its own name when it runs.
   const spy = (name, label) => { view[name] = function (...args) { log.push(name); const r = proto[name].apply(view, args); return typeof r === 'function' ? () => { log.push(label); return r(); } : r; }; };

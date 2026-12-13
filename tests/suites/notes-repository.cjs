@@ -332,7 +332,7 @@ integrationTest('the UI delete path moves the note to Unassigned/ and writes una
   const plugin = { abortChartJobs: () => {}, addChartsAfterWrite: () => {}, repo, settings: { ...DEFAULT_SETTINGS }, rebuildDerivedData: (_scope, scoped) => (scoped ?? repo).rebuildDerivedData(), mutate(work) { pending = pending.then(work); return pending; } };
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian }, { requestAnimationFrame: run => { run(); return 1; }, cancelAnimationFrame() {} });
   const view = new VisualAgentMapView({ app }, plugin); view.path = path; view.map = mapDoc; view.render = () => {}; view.focusNode = () => {}; view.edgeLayer.drawEdges = () => {}; view.updateHistoryButtons = () => {};
-  await view.removeToUnassigned(leaf, false); await pending;
+  await view.topicRemoval.removeToUnassigned(leaf, false); await pending;
   const parked = await repo.collectionFiles(path, 'Unassigned'); assert.equal(parked.length, 1); assert.ok(!contents.has(leaf.path), 'the note left its old path');
   const out = contents.get(parked[0].path);
   assert.doesNotMatch(out, /agent-map-id:/); assert.match(out, /topic-state: unassigned/); assert.match(out, /agent-map-references:/);
@@ -918,7 +918,7 @@ integrationTest('dragging synthesized roots persists coordinates and removal pre
   view.enableDrag(card,root);events.get('pointerdown')({target:{closest(){return null}},button:0,clientX:10,clientY:10,pointerId:1});assert.equal(view.canvasHold.dragging,true);
   events.get('pointermove')({clientX:80,clientY:50});events.get('pointerup')({type:'pointerup'});await pending;
   const saved=(await repo.readMap(path)).nodes.find(n=>n.id===root.id); assert.equal(saved.x,origin.x+70);assert.equal(saved.y,origin.y+40);assert.equal(view.canvasHold.dragging,false);
-  await view.removeToUnassigned(saved,false);assert.ok(!(await repo.readMap(path)).nodes.some(n=>n.id===root.id));assert.equal((await repo.collectionFiles(path,'Unassigned')).length,1);
+  await view.topicRemoval.removeToUnassigned(saved,false);assert.ok(!(await repo.readMap(path)).nodes.some(n=>n.id===root.id));assert.equal((await repo.collectionFiles(path,'Unassigned')).length,1);
   await view.travel(false);assert.ok((await repo.readMap(path)).nodes.some(n=>n.id===root.id));assert.ok(app.vault.getAbstractFileByPath(root.path));
 });
 integrationTest('switching the interface language preserves exact existing Markdown bytes', async () => {
@@ -2132,17 +2132,17 @@ integrationTest('AI merge lock: while merging, delete, remove, move, copy and st
     await run();
     assert.deepEqual(await state(), before, `${label}: nothing written`); assert.equal(h.notices.filter(m => m === locked).length, count + 1, `${label}: the Notice shows`);
   };
-  await refused('remove one merging card', () => h.view.removeToUnassigned(alpha, false));
-  await refused('remove a branch containing merging cards', () => h.view.removeToUnassigned(h.parent, true));
-  await refused('adopt into a merging card', () => h.view.removeToUnassigned(h.kid, false, beta.id));
+  await refused('remove one merging card', () => h.view.topicRemoval.removeToUnassigned(alpha, false));
+  await refused('remove a branch containing merging cards', () => h.view.topicRemoval.removeToUnassigned(h.parent, true));
+  await refused('adopt into a merging card', () => h.view.topicRemoval.removeToUnassigned(h.kid, false, beta.id));
   h.view.selection.replaceMulti([beta.id]);
-  await refused('remove selected', () => h.view.removeSelected());
+  await refused('remove selected', () => h.view.topicRemoval.removeSelected());
   await refused('move one card', () => h.view.moveTopic(gamma, h.parent));
   await refused('move under a merging card', () => h.view.moveTopic(h.kid, gamma));
-  await refused('move selected', () => h.view.moveBranches(h.view.selectedRoots(), h.parent));
+  await refused('move selected', () => h.view.moveBranches(h.view.topicRemoval.selectedRoots(), h.parent));
   await refused('copy selected', () => h.view.copySelected(h.parent));
   h.view.selection.replaceMulti([h.kid.id]);
-  await refused('move something under a merging card (multi)', () => h.view.moveBranches(h.view.selectedRoots(), alpha));
+  await refused('move something under a merging card (multi)', () => h.view.moveBranches(h.view.topicRemoval.selectedRoots(), alpha));
   for (const suggestion of [{ kind: 'move', targetId: alpha.id, newParentId: h.parent.id }, { kind: 'move', targetId: h.kid.id, newParentId: beta.id }, { kind: 'merge', targetId: h.kid.id, mergeIntoId: gamma.id }, { kind: 'reduce', targetId: beta.id }])
     await assert.rejects(() => h.view.reviewControl.applyStructureSuggestion(suggestion, '', () => null), /Merging; try again when it finishes/);
   const before = await state();
@@ -2153,7 +2153,7 @@ integrationTest('AI merge lock: while merging, delete, remove, move, copy and st
   release(); await h.untilSettled(task);
   assert.ok(await h.mergedNode('AI merged'));
   assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0);
-  h.notices.length = 0; await h.view.removeToUnassigned(h.kid, false);
+  h.notices.length = 0; await h.view.topicRemoval.removeToUnassigned(h.kid, false);
   assert.equal(h.notices.includes(locked), false, 'after the merge the lock is gone');
 });
 integrationTest('AI merge lock at the door: Delete, Remove selected, Move to, Copy to, structure suggestions, Apply parent, Merge again and Drag show the Notice at once and open no dialog', async () => {
@@ -2162,17 +2162,17 @@ integrationTest('AI merge lock at the door: Delete, Remove selected, Move to, Co
   let opened = 0; const open = h.shim.Modal.prototype.open; h.shim.Modal.prototype.open = function () { opened++; };
   const { task } = await h.begin(); const [alpha, beta] = h.sources; const locked = 'Merging; try again when it finishes';
   const seen = async (label, run) => { const count = h.notices.filter(m => m === locked).length; await run(); assert.equal(h.notices.filter(m => m === locked).length, count + 1, `${label}: Notice`); assert.equal(opened, 0, `${label}: no dialog`); };
-  await seen('Delete (card)', () => h.view.confirmRemoveNode(alpha));
-  await seen('Delete (a branch containing merging cards)', () => h.view.confirmRemoveNode(h.parent));
+  await seen('Delete (card)', () => h.view.topicRemoval.confirmRemoveNode(alpha));
+  await seen('Delete (a branch containing merging cards)', () => h.view.topicRemoval.confirmRemoveNode(h.parent));
   h.view.selection.replaceMulti([beta.id]);
-  await seen('Remove selected', () => h.view.confirmRemoveSelected());
+  await seen('Remove selected', () => h.view.topicRemoval.confirmRemoveSelected());
   await seen('Move to', () => h.view.chooseSelectedParent(false));
   await seen('Copy to', () => h.view.chooseSelectedParent(true));
   await seen('Merge again', () => { h.view.selection.replaceMulti(h.sources.map(n => n.id)); h.view.mergeFlow.openMerge(); });
   await assert.rejects(() => h.view.reviewControl.applyStructureSuggestion({ kind: 'reduce', targetId: alpha.id }, '', () => null), /Merging/);
   assert.equal(opened, 0, 'a structure suggestion opens no dialog'); assert.ok(h.notices.filter(m => m === locked).length > 6);
   // A card outside the merge still opens its delete dialog.
-  await h.view.confirmRemoveNode(h.kid); assert.equal(opened, 1);
+  await h.view.topicRemoval.confirmRemoveNode(h.kid); assert.equal(opened, 1);
   h.shim.Modal.prototype.open = open; release(); await h.untilSettled(task);
 });
 integrationTest('AI merge: the completion Notice stays 15 s so its Undo can be used', async () => {

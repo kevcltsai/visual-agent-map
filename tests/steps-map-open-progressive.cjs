@@ -122,7 +122,7 @@ async function harness({ count = 3, running = [], gate = true, heights = 100 } =
     for (const c of cards()) c.offsetHeight = heightNow;
     view.renders.push(snapshot());
     view.noteLoading.lockWhileLoading();
-    view.settleCardHeights();
+    view.cardFit.settleCardHeights();
   };
   const open = () => { chain = chain.then(() => view.openMapInMutation(MAP)); return chain; };
   return { repo, app, plugin, view, nodes, doc, open, release, log, reads, writes, marks, snapshot, cards, setHeights, stage,
@@ -275,7 +275,7 @@ test('c: nothing is written before the last note is read (settle, cover resize, 
   // Cards grow and overlap while the notes are still being read: nothing may tidy or save.
   h.setHeights(300);
   h.view.cardCoverLayer.afterCoverSized(h.cards()[0]);
-  h.view.settleCardHeights();
+  h.view.cardFit.settleCardHeights();
   h.view.mapQueue.enqueueDrop(async () => { h.writes.push('drop'); });
   await tick();
   assert.deepEqual(h.writes, []);
@@ -482,9 +482,9 @@ test('l: the previous map\'s sources are gone before the first frame', async () 
 });
 
 test('m: wiring: the outline waits, settle returns first, the open clears its state in finally, onClose cancels it', () => {
-  const source = fs.readFileSync(nodePath.join(__dirname, '..', 'experiences', 'visual-map', 'view.ts'), 'utf8');
+  const source = ['view', 'card-fit'].map(name => fs.readFileSync(nodePath.join(__dirname, '..', 'experiences', 'visual-map', `${name}.ts`), 'utf8')).join('\n');
   assert.match(source, /if \(!this\.noteLoading\.noteLoad\) this\.plugin\.syncOutline\(this\.map, this\.notes, this\);/);
-  const settle = source.slice(source.indexOf('private settleCardHeights('));
+  const settle = source.slice(source.indexOf('  settleCardHeights(): void'));
   assert.ok(settle.indexOf('if (this.noteLoading.noteLoad) return;') > 0 && settle.indexOf('if (this.noteLoading.noteLoad) return;') < settle.indexOf('const now = new Map'));
   const open = source.slice(source.indexOf('private async openMapInMutation('), source.indexOf('private async recoverInterruptedNotes('));
   assert.ok(open.indexOf('await this.mapWrite.hydrate(') < open.indexOf('await this.recoverInterruptedNotes(isCurrent)'));

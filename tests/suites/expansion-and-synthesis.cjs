@@ -228,7 +228,7 @@ integrationTest('selected subtopics move together and copied notes keep their co
   const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, rebuildDerivedData: async () => {} };
   const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.mapWrite.hydrate = async () => {};
   view.selection.replaceMulti([first.id]);
-  await view.moveBranches(view.selectedRoots(), second);
+  await view.moveBranches(view.topicRemoval.selectedRoots(), second);
   assert.equal((await repo.readMap(mapPath)).nodes.find(node => node.id === first.id).parentId, second.id);
   view.selection.replaceMulti([first.id]);
   await view.copySelected(root);
@@ -300,7 +300,7 @@ integrationTest('removing selected subtopic branches parks notes and can be undo
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, rebuildDerivedData: async () => {} };
   const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.mapWrite.hydrate = async () => {};
-  view.selection.replaceMulti([child.id]); await view.removeSelected();
+  view.selection.replaceMulti([child.id]); await view.topicRemoval.removeSelected();
   assert.equal((await repo.readMap(mapPath)).nodes.length, 1);
   assert.equal((await repo.readNote(`Agent Workspace/Topics/map-a/Unassigned/Child.md`)).topicState, 'unassigned');
   await view.history.undo().undo();
@@ -320,7 +320,7 @@ integrationTest('failed batch removal restores map and active note ownership', a
   view.selection.replaceMulti([child.id]);
   const save = repo.saveMap.bind(repo); let fail = true;
   repo.saveMap = async (...args) => { if (fail) { fail = false; throw new Error('injected map save failure'); } return save(...args); };
-  await assert.rejects(view.removeSelected(), /injected map save failure/);
+  await assert.rejects(view.topicRemoval.removeSelected(), /injected map save failure/);
   assert.equal((await repo.readMap(mapPath)).nodes.length, 2);
   assert.equal((await repo.readNote(child.path)).topicState, 'active');
   assert.equal((await repo.readNote(child.path)).mapId, mapDoc.id);
@@ -337,7 +337,7 @@ integrationTest('failed rebuild after batch removal also restores map and notes'
   const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, rebuildDerivedData: async () => { if (fail) { fail = false; throw new Error('injected rebuild failure'); } } };
   const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.mapWrite.hydrate = async () => {};
   view.selection.replaceMulti([child.id]);
-  await assert.rejects(view.removeSelected(), /injected rebuild failure/);
+  await assert.rejects(view.topicRemoval.removeSelected(), /injected rebuild failure/);
   assert.equal((await repo.readMap(mapPath)).nodes.length, 2);
   assert.equal((await repo.readNote(child.path)).topicState, 'active');
   assert.equal(view.history.canUndo, false);
@@ -2963,8 +2963,8 @@ test('R2 M3: a stage or query change in a running research patches the card chip
     const card = new El('vam-card'); view.mapCanvas.cardEls = new Map(drawn ? [['n1', card]] : []);
     const log = { renders: 0, edges: 0, settles: 0, fits: 0 }; let growTo = null;
     view.scheduleResearchRender = () => { log.renders++; };
-    view.edgeLayer.drawEdges = () => { log.edges++; }; view.settleCardHeights = () => { log.settles++; };
-    view.fitKindShape = () => { log.fits++; };
+    view.edgeLayer.drawEdges = () => { log.edges++; }; view.cardFit.settleCardHeights = () => { log.settles++; };
+    view.cardFit.fitKindShape = () => { log.fits++; };
     store.begin('a.md', 'x', 1);
     let stage = null;
     if (chip) { const c = card.createSpan({ cls: 'vam-status' }); stage = c.createSpan({ cls: 'vam-research-stage', text: 'Waiting for the model' }); }

@@ -72,7 +72,7 @@ test('S2: removing a card whose note file is gone still removes it from the map 
   h.files.delete(gone.path); h.contents.delete(gone.path);
   await h.view.mapWrite.hydrate();
   const past = h.view.history.past.length;
-  await h.view.removeToUnassigned(gone, false);
+  await h.view.topicRemoval.removeToUnassigned(gone, false);
   assert.equal(h.view.map.nodes.some(n => n.id === gone.id), false, 'card is off the map');
   assert.equal((await h.disk()).nodes.some(n => n.id === gone.id), false, 'and off Map.md');
   assert.equal(h.view.history.past.length, past + 1);

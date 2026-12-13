@@ -47,7 +47,7 @@ import { TreeProofControl } from "./tree-proof-control";
 import { ResearchBar } from "./research-bar";
 import { TreeProofMenu } from "./tree-proof-menu";
 import { StructureReviewControl } from "./structure-review-control";
-import { MERGE_DONE_NOTICE_MS, MergeFlow } from "./merge-flow";
+import { MergeFlow } from "./merge-flow";
 import { CardTaskContext } from "./card-task-context";
 import { CardMarks, toolsMeta, toolsMetaCells } from "./card-marks";
 import { TreeAlignment } from "./tree-alignment";
@@ -130,14 +130,7 @@ import { keepSubmenuBeside } from "./submenu-beside";
 import { cardIndex } from "./card-index";
 import { nextZoomTier } from "./zoom-tier";
 export { COVER_MAX_HEIGHT_RATIO, coverFrameRatio } from "./cover-layout";
-import {
-  TOPIC_KIND_SHAPES,
-  hasSvgShape,
-  kindIconId,
-  renderShapeBackground,
-  shapeInsets,
-  showsToResearch
-} from "./topic-kind-shape";
+import { TOPIC_KIND_SHAPES, kindIconId, renderShapeBackground, showsToResearch } from "./topic-kind-shape";
 import { randomUUID } from "node:crypto";
 import type VisualAgentMapPlugin from "../../main";
 import { noteLanguageOf, t, topicStatusLabel, type TranslationKey, type ContentLanguage } from "../../i18n";
@@ -197,9 +190,6 @@ import {
   analysisRoles,
   type MapDocument,
   type MapNode,
-  removeNodes,
-  removeRelationsForTopics,
-  retargetRelationsToTopic,
   supersededAimNodeIds,
   treeKindOf,
   type TopicRelation,
@@ -217,7 +207,6 @@ import {
   clampCardWidth
 } from "../../map-graph";
 import {
-  cardsChangedHeight,
   cardsOverlapAny,
   DEFAULT_CARD_HEIGHT,
   LAYOUT_GAP,
@@ -240,7 +229,6 @@ import { anchorContextFor } from "./anchor-context";
 import { anchorHiddenTopicIds } from "./anchor-hide";
 import {
   isManagedMapPath,
-  moveNotePath,
   normalizeMapChatOpen,
   rebaseMapNotePaths,
   type ModelSource,
@@ -369,6 +357,8 @@ import {
   NoteCollectionModal,
   TopicPickerModal
 } from "./modals";
+import { CardFit } from "./card-fit";
+import { TopicRemoval } from "./topic-removal";
 
 const BRANCH_DIRECTIONS: BranchDirection[] = ["right", "left", "down", "up"];
 const BRANCH_LABEL = {
@@ -642,7 +632,8 @@ export class VisualAgentMapView extends ItemView {
         patch.summary !== undefined || patch.detail !== undefined ? true : "lock"
       ),
     moveTopic: (node, parent) => this.moveTopic(node, parent),
-    removeToUnassignedEntry: (node, branch, adopterId) => this.removeToUnassignedEntry(node, branch, adopterId),
+    removeToUnassignedEntry: (node, branch, adopterId) =>
+      this.topicRemoval.removeToUnassignedEntry(node, branch, adopterId),
     chatMoveBefore: (node, parent, before) => this.chatMoveBefore(node, parent, before),
     chatReorderChildren: (parent, ids) => this.chatReorderChildren(parent, ids),
     arrangeAll: map => this.mapLayout.arrangeAll(map),
@@ -955,8 +946,8 @@ export class VisualAgentMapView extends ItemView {
       writes: {
         addNode: (parent, title, edit, focus) => this.addNode(parent, title, edit, focus),
         moveTopic: (node, parent) => this.moveTopic(node, parent),
-        confirmRemove: (node, hooks) => this.confirmRemoveNode(node, hooks),
-        removeInQueue: (node, branch, adopterId) => this.removeInQueue(node, branch, adopterId),
+        confirmRemove: (node, hooks) => this.topicRemoval.confirmRemoveNode(node, hooks),
+        removeInQueue: (node, branch, adopterId) => this.topicRemoval.removeInQueue(node, branch, adopterId),
         openMerge: (ids, done) => this.mergeFlow.openMerge(ids, done),
         importOutline: request => this.importOutline(request)
       }
@@ -3608,10 +3599,10 @@ export class VisualAgentMapView extends ItemView {
       const at = named.lastIndexOf(oldText);
       if (at >= 0) this.cardMarks.labelCard(card, named.slice(0, at) + text + named.slice(at + oldText.length));
     }
-    this.fitKindShape(card, this.cardContext.topicKindOf(node.id));
+    this.cardFit.fitKindShape(card, this.cardContext.topicKindOf(node.id));
     if (card.offsetHeight !== before) {
       this.edgeLayer.drawEdges();
-      this.settleCardHeights();
+      this.cardFit.settleCardHeights();
     }
     this.researchStageClock.researchSigs.set(path, sig);
     return true;
@@ -3692,7 +3683,7 @@ export class VisualAgentMapView extends ItemView {
     if (!this.cardShowsSources(progress, this.notes.get(node.id))) {
       if (!list) return;
       list.remove();
-      this.fitKindShape(card, this.cardContext.shapeKindOf(node.id));
+      this.cardFit.fitKindShape(card, this.cardContext.shapeKindOf(node.id));
       return;
     }
     if (!list) {
@@ -3703,7 +3694,7 @@ export class VisualAgentMapView extends ItemView {
       (card.querySelector(".vam-ai-question") ?? title).after(list);
     }
     this.fillCardSources(list, progress);
-    this.fitKindShape(card, this.cardContext.shapeKindOf(node.id));
+    this.cardFit.fitKindShape(card, this.cardContext.shapeKindOf(node.id));
   }
   private paintCardPreview(path: string): void {
     const node = this.map?.nodes.find(item => item.path === path);
@@ -3725,7 +3716,7 @@ export class VisualAgentMapView extends ItemView {
         summary.querySelector<HTMLElement>(".vam-card-preview-text")?.setText(text);
         summary.title = text;
       }
-      this.fitKindShape(card, this.cardContext.shapeKindOf(node.id));
+      this.cardFit.fitKindShape(card, this.cardContext.shapeKindOf(node.id));
       return;
     }
     this.paintPreviewLabel(card, false);
@@ -3737,7 +3728,7 @@ export class VisualAgentMapView extends ItemView {
       summary.setText(note.summary);
       summary.title = note.summary;
     }
-    this.fitKindShape(card, this.cardContext.shapeKindOf(node.id));
+    this.cardFit.fitKindShape(card, this.cardContext.shapeKindOf(node.id));
   }
   /** The header's grey "Preview · not saved yet" label while a card streams an unsaved summary (V3.3 P1.2). */
   private paintPreviewLabel(card: HTMLElement, on: boolean): void {
@@ -3799,202 +3790,6 @@ export class VisualAgentMapView extends ItemView {
   private whenEditing(action: () => void): void {
     if (this.presentation || this.noteLoading.notesLoading()) return;
     action();
-  }
-  /**
-   * Removes a topic (or its branch) to Unassigned in one undo step; `adopterId` first takes over its children (merge). It runs in the
-   * plugin's write queue like the right-click removal, so a book run's state write (also queued) never reads Map.md before the removal
-   * and saves it after (which put the removed card back on the map while its note sat in Unassigned). Callers already in the queue use
-   * {@link removeInQueue}.
-   */
-  removeToUnassigned(node: MapNode, branch: boolean, adopterId?: string): Promise<void> {
-    return this.plugin.mutate(() => this.removeInQueue(node, branch, adopterId));
-  }
-  /** {@link removeToUnassigned} for a caller that already holds the write queue. */
-  private async removeInQueue(node: MapNode, branch: boolean, adopterId?: string): Promise<void> {
-    await this.removeToUnassignedEntry(node, branch, adopterId);
-  }
-  /** The same, handing back the undo step it pushed (undefined when nothing was removed). */
-  private async removeToUnassignedEntry(
-    node: MapNode,
-    branch: boolean,
-    adopterId?: string
-  ): Promise<TransactionEntry | undefined> {
-    // Already gone (a second press queued before the first removal landed): no write, no undo step, no notice.
-    if (!this.map?.nodes.some(item => item.id === node.id)) return;
-    const before = clone(this.map),
-      ids = branch ? new Set([node.id, ...descendants(before.nodes, node.id)]) : new Set([node.id]);
-    if (!this.runAvailability.mergeUnlocked(adopterId ? [...ids, adopterId] : ids)) return;
-    const consumers = await livingRemovalConsumers(this.app, this.plugin.repo, before, ids);
-    const removed = before.nodes.filter(item => ids.has(item.id)),
-      parkFolder = this.plugin.repo.topicFolder(this.path, "Unassigned");
-    const tx = this.mapWrite.beginMapTransaction();
-    // A card whose note file is already gone is only taken off the map: there is nothing to park.
-    for (const item of removed)
-      if (this.app.vault.getAbstractFileByPath(item.path)) tx.park(item.path, parkFolder, before.id, "unassigned");
-    const entry = await tx
-      .editMap(this.path, map => {
-        const adopted = new Set<string>();
-        if (adopterId)
-          for (const item of map.nodes)
-            if (item.parentId === node.id) {
-              item.parentId = adopterId;
-              adopted.add(item.id);
-              for (const id of descendants(map.nodes, item.id)) adopted.add(id);
-            }
-        map.nodes = removeNodes(map.nodes, node.id, branch);
-        if (adopterId) {
-          removeRelationsForTopics(
-            map,
-            [...ids].filter(id => id !== node.id)
-          );
-          this.takeRetargetDrops(retargetRelationsToTopic(map, [node.id], adopterId));
-        } else removeRelationsForTopics(map, ids);
-        this.crossMapPaste.dropTextLinks(map, ids);
-        if (adopterId && adopted.size) {
-          const adopter = map.nodes.find(item => item.id === adopterId);
-          if (adopter) adopter.collapsed = false;
-          this.mapLayout.arrangeBranch(map, adopterId, adopted, undefined);
-        }
-      })
-      .commit();
-    this.selection.afterRemove();
-    this.history.push(entry);
-    if (adopterId) this.mergeFlow.noticeDroppedCycles();
-    await this.mapWrite.refreshAfterSavedChange();
-    this.crossMapPaste.noticeLivingRemoval(consumers);
-    return entry;
-  }
-  /** A card and everything below it. */
-  private branchIds(id: string): string[] {
-    return [id, ...(this.map ? descendants(this.map.nodes, id) : [])];
-  }
-  /** The run of key removals the showing Notice reports; a removal inside it replaces that Notice. */
-  private removalRun: { notice: Notice; entries: Action[]; titles: string[]; until: number } | null = null;
-  /**
-   * The Undo notice of a removal by key. While the last one still shows and nothing else entered the history since,
-   * the new removal joins it: one Notice with the count and "Undo all", which undoes the whole run (approved mockup,
-   * 2026-11-08, option A). Mod+Z still undoes one card at a time.
-   */
-  private removalNotice(title: string, previous: Action | undefined): void {
-    const entry = this.history.undoEntry;
-    if (!entry || entry === previous) return;
-    const prior = this.removalRun;
-    const joins = !!prior && prior.until > Date.now() && prior.entries.at(-1) === previous;
-    prior?.notice.hide();
-    const entries = joins ? [...prior.entries, entry] : [entry],
-      titles = joins ? [...prior.titles, title] : [title];
-    const names = titles.slice(0, 3).join(t("ui.list_separator")) + (titles.length > 3 ? "…" : "");
-    const message =
-      entries.length === 1
-        ? t("ui.removed_0_undo_available", title)
-        : t("ui.removed_0_cards_1_undo_available", String(entries.length), names);
-    const notice = backgroundResultNotice(
-      message,
-      {
-        label: entries.length === 1 ? t("ui.undo") : t("ui.undo_all"),
-        open: () => {
-          if (this.removalRun?.notice === notice) this.removalRun = null;
-          if (this.closed || this.history.undoEntry !== entries.at(-1)) return;
-          // Newest first; stops at the first step that is no longer on top (an outside change or a failed undo).
-          this.mapQueue.enqueue(async () => {
-            for (const step of [...entries].reverse()) {
-              if (this.history.undoEntry !== step) return;
-              await this.travel(false);
-            }
-          });
-        }
-      },
-      MERGE_DONE_NOTICE_MS
-    );
-    this.removalRun = { notice, entries, titles, until: Date.now() + MERGE_DONE_NOTICE_MS };
-  }
-  /** A removal that hands its links to another card records what was dropped, like a merge does. */
-  private takeRetargetDrops(result: { droppedCycles: number; droppedSamePair: number }): void {
-    this.mergeFlow.takeRetargetDrops(result);
-  }
-  private selectedRoots(): MapNode[] {
-    if (!this.map) return [];
-    return this.map.nodes.filter(
-      node =>
-        this.selection.state.multiSelected.has(node.id) &&
-        !this.map!.nodes.some(
-          parent =>
-            this.selection.state.multiSelected.has(parent.id) && descendants(this.map!.nodes, parent.id).has(node.id)
-        )
-    );
-  }
-  private confirmRemoveSelected(): void {
-    if (!this.runAvailability.mergeUnlocked(this.selectedRoots().flatMap(root => this.branchIds(root.id)))) return;
-    new ChoiceModal(
-      this.app,
-      t("ui.remove_selected_topics"),
-      t("ui.selected_branches_leave_the_map_their_notes_move_to_unassign"),
-      [
-        {
-          label: t("ui.confirm_removal"),
-          warning: true,
-          action: () => this.mapQueue.enqueue(() => this.removeSelected())
-        }
-      ]
-    ).open();
-  }
-  /**
-   * Delete or Backspace on a focused card. A leaf leaves the map at once with an Undo notice (it only moves to
-   * Unassigned); a card with subtopics asks first, exactly like the remove tool.
-   */
-  private removeByKey(node: MapNode): void {
-    const map = this.map;
-    if (!map) return;
-    if (map.nodes.some(item => item.parentId === node.id)) {
-      this.confirmRemoveNode(node);
-      return;
-    }
-    if (!this.runAvailability.mergeUnlocked([node.id])) return;
-    const title = this.notes.get(node.id)?.title ?? node.path;
-    // Focus moves to the next sibling, else the previous one, else the parent, so the keyboard user stays in the tree.
-    const siblings = map.nodes.filter(item => (item.parentId ?? null) === (node.parentId ?? null));
-    const at = siblings.findIndex(item => item.id === node.id);
-    const next = siblings[at + 1] ?? siblings[at - 1] ?? map.nodes.find(item => item.id === node.parentId);
-    this.mapQueue.enqueue(async () => {
-      const previous = this.history.undoEntry;
-      this.mapCanvas.focusNodeId = next?.id ?? null;
-      try {
-        await this.removeInQueue(node, false);
-      } finally {
-        this.mapCanvas.focusNodeId = null;
-      }
-      this.removalNotice(title, previous);
-    });
-  }
-  /** The delete confirmation. `hooks` lets a caller run the chosen removal itself and hear about a cancel. */
-  private confirmRemoveNode(
-    node: MapNode,
-    hooks: { run?: (work: () => Promise<void>) => void; dismissed?: () => void } = {}
-  ): void {
-    // Refused at the door: the dialog does not open for a card that is merging (or has merging cards in its branch).
-    if (!this.runAvailability.mergeUnlocked(this.branchIds(node.id))) {
-      hooks.dismissed?.();
-      return;
-    }
-    const run = hooks.run ?? ((work: () => Promise<void>) => this.mapQueue.enqueue(work));
-    new ChoiceModal(
-      this.app,
-      t("ui.remove_from_map"),
-      t("ui.the_note_will_move_to_this_topic_s_unassigned_folder_you_can"),
-      [
-        {
-          label: t("ui.remove_only_this_node_children_become_roots"),
-          warning: true,
-          action: () => run(() => this.removeInQueue(node, false))
-        },
-        {
-          label: t("ui.remove_entire_branch"),
-          warning: true,
-          action: () => run(() => this.removeInQueue(node, true))
-        }
-      ],
-      hooks.dismissed
-    ).open();
   }
   private knowledgeRefLayerState?: KnowledgeRefLayer;
   /** The references to other-map cards (knowledge-ref-layer.ts). */
@@ -4212,9 +4007,9 @@ export class VisualAgentMapView extends ItemView {
       closed: () => this.closed,
       button: (parent, text, action) => this.uiParts.button(parent, text, action),
       enqueue: work => this.mapQueue.enqueue(work),
-      fitKindShape: (card, kind) => this.fitKindShape(card, kind),
+      fitKindShape: (card, kind) => this.cardFit.fitKindShape(card, kind),
       drawEdges: () => this.edgeLayer.drawEdges(),
-      settleCardHeights: () => this.settleCardHeights()
+      settleCardHeights: () => this.cardFit.settleCardHeights()
     }));
   }
   private textNodesState?: TextNodeLayer;
@@ -4689,7 +4484,7 @@ export class VisualAgentMapView extends ItemView {
       let queued = false;
       this.whenEditing(() => {
         const live = this.cardPaintPass.mapNodeById(id);
-        if (!live || !this.runAvailability.mergeUnlocked(branch ? this.branchIds(id) : [id])) return;
+        if (!live || !this.runAvailability.mergeUnlocked(branch ? this.topicRemoval.branchIds(id) : [id])) return;
         queued = true;
         this.mapQueue.enqueue(async () => {
           await change(live);
@@ -5237,54 +5032,10 @@ export class VisualAgentMapView extends ItemView {
       }
     }
   }
-  private async removeSelected(): Promise<void> {
-    if (!this.map) return;
-    const before = clone(this.map),
-      ids = new Set<string>();
-    const roots = this.selectedRoots();
-    for (const root of roots) {
-      const branchIds = new Set([root.id, ...descendants(before.nodes, root.id)]);
-      for (const id of branchIds) ids.add(id);
-    }
-    if (!this.runAvailability.mergeUnlocked(ids)) return;
-    const consumers = await livingRemovalConsumers(this.app, this.plugin.repo, before, ids);
-    const removed = before.nodes.filter(node => ids.has(node.id)),
-      parkFolder = this.plugin.repo.topicFolder(this.path, "Unassigned"),
-      viewport = clone(this.map.viewport);
-    const tx = this.mapWrite.beginMapTransaction();
-    for (const node of removed) tx.park(node.path, parkFolder, before.id, "unassigned");
-    let entry: TransactionEntry;
-    try {
-      entry = await tx
-        .editMap(this.path, map => {
-          // Map.md on disk may hold an older viewport: the edit starts from the one on screen.
-          map.viewport = clone(viewport);
-          map.nodes = map.nodes.filter(node => !ids.has(node.id));
-          removeRelationsForTopics(map, ids);
-          this.crossMapPaste.dropTextLinks(map, ids);
-        })
-        .commit();
-    } catch (error) {
-      this.render();
-      if (isTransactionError(error, "rollback-failed"))
-        throw Object.assign(
-          new AggregateError(
-            (error as Partial<AggregateError>).errors ?? [error],
-            t("error.batch_remove_rollback_failed")
-          ),
-          { kind: "rollback-failed" as const }
-        );
-      throw error;
-    }
-    this.selection.afterRemove();
-    this.history.push(entry);
-    await this.mapWrite.refreshAfterSavedChange();
-    this.crossMapPaste.noticeLivingRemoval(consumers);
-  }
   private chooseSelectedParent(copyNodes: boolean): void {
     if (!this.map) return;
-    const roots = this.selectedRoots();
-    if (!this.runAvailability.mergeUnlocked(roots.flatMap(root => this.branchIds(root.id)))) return;
+    const roots = this.topicRemoval.selectedRoots();
+    if (!this.runAvailability.mergeUnlocked(roots.flatMap(root => this.topicRemoval.branchIds(root.id)))) return;
     new TopicTreeModal(
       this.app,
       copyNodes ? t("ui.copy_to") : t("ui.move_to"),
@@ -5294,7 +5045,7 @@ export class VisualAgentMapView extends ItemView {
       target => copyNodes || roots.every(root => canParent(this.map!.nodes, root.id, target.id)),
       target =>
         this.mapQueue.enqueue(() =>
-          copyNodes ? this.copySelected(target) : this.moveBranches(this.selectedRoots(), target)
+          copyNodes ? this.copySelected(target) : this.moveBranches(this.topicRemoval.selectedRoots(), target)
         )
     ).open();
   }
@@ -5454,7 +5205,7 @@ export class VisualAgentMapView extends ItemView {
     return null;
   }
   private async copySelected(target: MapNode): Promise<void> {
-    await this.crossMapPaste.copyBranches(this.selectedRoots(), target, {});
+    await this.crossMapPaste.copyBranches(this.topicRemoval.selectedRoots(), target, {});
   }
   // ---- Clipboard: copy and paste of branches inside one map (decisions #25, #29) -----------------------------------
   private outlineImportRunState?: OutlineImportRun;
@@ -5551,34 +5302,6 @@ export class VisualAgentMapView extends ItemView {
     await this.mapWrite.refreshAfterSavedChange();
     const node = this.map?.nodes.find(item => item.id === id);
     if (node) this.focusNode(node);
-  }
-  private async relinkMissingNode(node: MapNode, file: TFile): Promise<void> {
-    if (!this.map) return;
-    const original = file.path;
-    const entry = await this.mapWrite
-      .beginMapTransaction()
-      .unpark(original, this.plugin.repo.topicFolder(this.path, "Notes"), this.map.id, this.map.id)
-      .editMap(this.path, (map, resolve) => {
-        const replacement = map.nodes.find(item => item.id === node.id);
-        if (!replacement) throw new Error(t("ui.the_node_to_relink_was_not_found"));
-        rebaseMapNotePaths(map, moveNotePath(replacement.path, resolve(original)));
-      })
-      .commit();
-    this.history.push(entry);
-    await this.mapWrite.refreshAfterSavedChange();
-  }
-  private async parkFile(
-    file: TFile,
-    collection: "Unassigned" | "Archive",
-    state: "unassigned" | "archived"
-  ): Promise<void> {
-    if (!this.map) return;
-    const entry = await this.mapWrite
-      .beginMapTransaction()
-      .park(file.path, this.plugin.repo.topicFolder(this.path, collection), this.map.id, state)
-      .commit();
-    this.history.push(entry);
-    await this.mapWrite.refreshAfterSavedChange();
   }
   /** Shows the card in the right pane: the user's request, or (`follow`) a selection the pane follows when it is shown. */
   private openDetails(node: MapNode, intent: "user" | "follow" = "user"): void {
@@ -5774,7 +5497,7 @@ export class VisualAgentMapView extends ItemView {
       fillBookMenu: (menu, card) => this.chapterRewrite.addMenu(menu, card),
       toggleCollapse: (card, byKey) => (byKey ? this.collapseByKey(card) : this.toggleCollapsed(card)),
       reorderSibling: (card, offset) => this.mapQueue.enqueue(() => this.shiftSiblingByKey(card, offset)),
-      remove: card => this.removeByKey(card),
+      remove: card => this.topicRemoval.removeByKey(card),
       enterBranchFocus: card => void this.branchFocusView.enterBranchFocus(card.id),
       exitBranchFocus: () => void this.branchFocusView.exitBranchFocus(),
       copyKnowledgeRef: card => this.knowledgeRefLayer.copyAsKnowledgeRef(card),
@@ -5794,7 +5517,7 @@ export class VisualAgentMapView extends ItemView {
       synthesize: () => this.selectionSynthesis.integrateSelected(),
       addFrame: () => this.openAddBoundary(),
       setAiLock: (nodes, locked) => this.mapQueue.enqueue(() => this.setAiLock(nodes, locked)),
-      removeSelected: () => this.confirmRemoveSelected(),
+      removeSelected: () => this.topicRemoval.confirmRemoveSelected(),
       finishSelection: () => this.applySelectionChange(this.selection.toggleMultiSelect()),
       exploreImage: id => this.imageActions.exploreImage(id)
     };
@@ -5986,7 +5709,7 @@ export class VisualAgentMapView extends ItemView {
         { label: t("ui.add_to_mind_map"), run: file => this.mapQueue.enqueue(() => this.claimToCurrent(file)) },
         {
           label: t("ui.archive"),
-          run: file => this.mapQueue.enqueue(() => this.parkFile(file, "Archive", "archived"))
+          run: file => this.mapQueue.enqueue(() => this.topicRemoval.parkFile(file, "Archive", "archived"))
         },
         {
           label: t("ui.move_to_another_topic"),
@@ -6016,7 +5739,7 @@ export class VisualAgentMapView extends ItemView {
       new NoteCollectionModal(this.app, t("ui.archived_notes"), files, [
         {
           label: t("ui.unarchive"),
-          run: file => this.mapQueue.enqueue(() => this.parkFile(file, "Unassigned", "unassigned"))
+          run: file => this.mapQueue.enqueue(() => this.topicRemoval.parkFile(file, "Unassigned", "unassigned"))
         }
       ])
     );
@@ -6049,7 +5772,7 @@ export class VisualAgentMapView extends ItemView {
     this.paint();
     // Outside paint(): the paint tail is pinned by the view.ts wiring tests (34, 42).
     this.noteLoading.lockWhileLoading();
-    this.settleCardHeights();
+    this.cardFit.settleCardHeights();
     // A waiting suggestion's Adopt follows the cards and references on the map (a card merged or deleted greys it at once).
     this.chat?.refreshPlan?.();
   }
@@ -7364,13 +7087,13 @@ export class VisualAgentMapView extends ItemView {
     });
     // Bottom, left and right need the whole card (the summary, the text column), so the cover is placed once it is built.
     this.cardCoverLayer.arrangeCardCover(card);
-    if (shownNode.height && !typingSummary && !rootBox) this.ensureClipParts(card);
+    if (shownNode.height && !typingSummary && !rootBox) this.cardFit.ensureClipParts(card);
     // During a paint every card is built first and measured afterwards: measuring each card as it is added would make the
     // browser lay out the whole stage once per card.
     const shapeKind = this.cardContext.shapeKindOf(node.id);
     if (this.cardPaintPass.pendingCardFits)
-      this.cardPaintPass.pendingCardFits.push(() => this.fitKindShape(card, shapeKind));
-    else this.fitKindShape(card, shapeKind);
+      this.cardPaintPass.pendingCardFits.push(() => this.cardFit.fitKindShape(card, shapeKind));
+    else this.cardFit.fitKindShape(card, shapeKind);
   }
   /**
    * A map key's card action (V3.3 B10): the action `id` for `node` from the card action list, under the gates its menus
@@ -7391,87 +7114,6 @@ export class VisualAgentMapView extends ItemView {
       return null;
     }
     return () => entry.action.run({ ...this.cardActionContext(node), surface: "key" }, options);
-  }
-  /**
-   * Sizes an SVG-shaped card's padding so its text sits inside the shape: the side padding comes from the width, then the
-   * text block is measured and the top and bottom padding follow its height. The card then grows with its text, and
-   * dragging, arranging and the relation lines read its real height. A card that is not laid out yet (a hidden pane) is
-   * left with the stylesheet's fallback padding and fitted by the next resize.
-   */
-  private fitKindShape(card: HTMLElement, kind: TopicKind): void {
-    this.fitKindShapeBody(card, kind);
-    this.refreshCardHeightState(card);
-  }
-  /**
-   * Called after every fit (so after every render and text change, when the card is laid out): a card with a set height is
-   * marked .is-clipped while its content does not fit (the fade and the ellipsis show), and a card without one tells the
-   * height handle its real height, which only exists once it is laid out.
-   */
-  private refreshCardHeightState(card: HTMLElement): void {
-    const node = this.cardPaintPass.mapNodeById(card.dataset?.nodeId);
-    if (!node) return;
-    // A card that loses its height is rebuilt by the repaint, so only a set height has a state to refresh here.
-    if (node.height && card.style.height !== "") this.measureClipped(card);
-    else if (card.offsetHeight && !node.height)
-      card
-        .querySelector<HTMLElement>(".vam-card-resize-y")
-        ?.setAttribute("aria-valuenow", String(clampCardHeight(card.offsetHeight)));
-  }
-  /**
-   * Whether a fixed-height card cuts its content. The clipped layout shrinks the content to fit, so the check runs with
-   * the class off (the card then overflows by the hidden part) and puts it back when it does.
-   */
-  private measureClipped(card: HTMLElement): boolean {
-    card.toggleClass("is-clipped", false);
-    const clipped = this.overflows(card);
-    card.toggleClass("is-clipped", clipped);
-    return clipped;
-  }
-  private overflows(card: HTMLElement): boolean {
-    return card.scrollHeight > card.clientHeight + 1;
-  }
-  /** measureClipped over many cards without interleaving: all classes off, then all reads (one layout), then all classes on. */
-  private measureClippedBatch(cards: HTMLElement[]): void {
-    for (const card of cards) card.toggleClass("is-clipped", false);
-    const clipped = cards.map(card => this.overflows(card));
-    cards.forEach((card, i) => card.toggleClass("is-clipped", clipped[i]));
-  }
-  private markClipped(card: HTMLElement, fixed: boolean): void {
-    if (fixed) this.measureClipped(card);
-    else card.toggleClass("is-clipped", false);
-  }
-  /** The fade and the ellipsis of a fixed-height card are real elements (the card's ::after is the running scan line). */
-  private ensureClipParts(card: HTMLElement): void {
-    if (card.querySelector(":scope > .vam-card-fade")) return;
-    card.createSpan({ cls: "vam-card-fade", attr: { "aria-hidden": "true" } });
-    card.createSpan({ cls: "vam-card-more", text: "…", attr: { "aria-hidden": "true" } });
-  }
-  private fitKindShapeBody(card: HTMLElement, kind: TopicKind): void {
-    if (!hasSvgShape(kind)) return;
-    const width = card.offsetWidth;
-    if (!width) return;
-    // A set height must not feed the measure below: the padding follows the text's natural height.
-    const fixedHeight = card.style.height;
-    if (fixedHeight) card.style.removeProperty("height");
-    try {
-      this.fitKindShapePadding(card, kind, width);
-    } finally {
-      if (fixedHeight) card.style.height = fixedHeight;
-    }
-  }
-  private fitKindShapePadding(card: HTMLElement, kind: TopicKind, width: number): void {
-    const sides = shapeInsets(kind, { width, height: 0 });
-    card.style.padding = `0 ${sides.right}px 0 ${sides.left}px`;
-    const height = card.clientHeight;
-    const insets = shapeInsets(kind, { width, height });
-    card.style.padding = `${insets.top}px ${insets.right}px ${insets.bottom}px ${insets.left}px`;
-  }
-  private fitKindShapes(): void {
-    if (!this.mapCanvas.stageEl) return;
-    for (const node of this.map?.nodes ?? []) {
-      const card = this.mapCanvas.cardEls.get(node.id);
-      if (card) this.fitKindShape(card, this.cardContext.shapeKindOf(node.id));
-    }
   }
   /** What the canvas draws: visible nodes minus interim AIM results already superseded by their run's conclusion. */
   private canvasNodes(): MapNode[] {
@@ -7815,94 +7457,6 @@ export class VisualAgentMapView extends ItemView {
     const entry = read?.kind === "usable" ? read.data.hypotheses.find(item => item.id === id) : undefined;
     return entry ? effectiveVerdict(entry) : undefined;
   }
-  private settling = false;
-  /**
-   * A layout runs before a card is drawn at its final size: a cover's picture arrives later, a diamond's padding is fitted after
-   * the card is built. A card that ended up taller than it was and now covers another gets the map laid out again with the real
-   * heights; when nothing is covered nothing moves. The first paint of a map only records heights, and so does a cover picture that
-   * arrives for that first paint (opening or restoring a map never moves a card, so Map.md is not rewritten on every start).
-   */
-  private settleCardHeights(): void {
-    if (!this.map || this.closed || !this.mapCanvas.cardEls || this.mapCanvas.hiddenTab()) return;
-    // Notes are still being read: cards are not at their final size, so nothing is recorded or tidied. The final paint is this map's first look.
-    if (this.noteLoading.noteLoad) return;
-    // B12-x: cards painted while in the detail tier get the normal height they had (a no-op when none is new).
-    if (this.mapCanvas.zoomTier !== "normal") this.holdDetailHeights(false);
-    // A zoom tier (overview / detail) changes card heights on purpose: that is never a reason to push a neighbour. Looked at again at normal zoom.
-    if (this.mapCanvas.zoomTier === "overview" || this.mapCanvas.zoomTier === "detail") return;
-    // A chat reply or an active drag has not finished placing its cards. Preserve the previous heights until it is done.
-    if (this.renderHold > 0 || this.history.grouping || this.canvasHold.dragging) return;
-    const now = new Map<string, number>();
-    for (const [id, card] of this.mapCanvas.cardEls) now.set(id, card.offsetHeight);
-    const first = this.mapLayout.heightsSeenMap !== this.map.id;
-    const previous = this.mapLayout.heightsSeen;
-    const grew = cardsChangedHeight(first ? new Map() : previous, now);
-    this.mapLayout.heightsSeenMap = this.map.id;
-    this.mapLayout.heightsSeen = now;
-    // Remembered past a fold: a card unfolded again is laid out at the height it had, not a guess.
-    if (first) this.mapLayout.heightsKnown = new Map();
-    for (const [id, height] of now) if (height) this.mapLayout.heightsKnown.set(this.mapLayout.foldKey(id), height);
-    if (first) {
-      this.cardCoverLayer.recordOpeningCovers(this.mapCanvas.cardEls);
-    }
-    if (!grew.size) return;
-    if (this.settling) {
-      // A write is already waiting: these cards join it (or the one after it) instead of being lost as already seen.
-      for (const id of grew) this.settleLater.add(id);
-      return;
-    }
-    this.queueSettle(new Set(grew), previous);
-  }
-  /** Cards that grew while a settle write was waiting (see settleCardHeights). */
-  private settleLater = new Set<string>();
-  private queueSettle(grew: Set<string>, previous: Map<string, number>): void {
-    if (!this.map) return;
-    if (
-      !cardsOverlapAny(this.map.nodes, grew, this.mapLayout.cardHeightOf, this.mapLayout.cardWidthOf) &&
-      !this.mapLayout.ringTidyNeeded(grew)
-    )
-      return;
-    this.settling = true;
-    const mapId = this.map.id;
-    // One write at a time with every other Map.md write: it waits in the plugin queue. With no step of the
-    // user's or the AI's behind it (opening, a cover arriving) it is an undo step of its own.
-    void this.plugin
-      .mutate(async () => {
-        if (!this.map || this.closed || this.map.id !== mapId) return;
-        // A reply began while this waited: it lays out its own cards; look again at the next render.
-        if (this.renderHold > 0 || this.history.grouping) {
-          this.mapLayout.heightsSeen = previous;
-          this.settleLater.clear();
-          return;
-        }
-        for (const id of this.settleLater) grew.add(id);
-        this.settleLater.clear();
-        // What was seen may be stale after the wait (another job moved cards): write only for an overlap that is still there.
-        if (
-          !cardsOverlapAny(this.map.nodes, grew, this.mapLayout.cardHeightOf, this.mapLayout.cardWidthOf) &&
-          !this.mapLayout.ringTidyNeeded(grew)
-        )
-          return;
-        // With "tidy map after fold / unfold" on, a card that grew late (a cover picture) tidies the whole map too.
-        await this.mapWrite.mapChange(
-          map =>
-            this.plugin.settings.autoTidyOnFold
-              ? this.mapLayout.arrangeAll(map)
-              : this.mapLayout.tidyAfterResize(map, grew),
-          false
-        );
-      })
-      .catch(() => {
-        // Only the tidy-up failed; the user can lay the map out by hand.
-      })
-      .finally(() => {
-        this.settling = false;
-        if (!this.settleLater.size || this.map?.id !== mapId) return;
-        const later = new Set(this.settleLater);
-        this.settleLater.clear();
-        this.queueSettle(later, this.mapLayout.heightsSeen);
-      });
-  }
   hasPath(path: string): boolean {
     return !!this.map?.nodes.some(item => item.path === path);
   }
@@ -8107,7 +7661,7 @@ export class VisualAgentMapView extends ItemView {
     this.cardMarks.paintCardStyle(card, note);
     if (header) this.paintAiLock(card, header, node);
     // A new title or summary changes the text's height, and the shape's padding follows it.
-    this.fitKindShape(card, this.cardContext.shapeKindOf(node.id));
+    this.cardFit.fitKindShape(card, this.cardContext.shapeKindOf(node.id));
     if (redrawEdges) this.edgeLayer.drawEdges();
   }
   /** Where an outside folder is judged from: this vault's real location (absent on a vault the plugin cannot locate). */
@@ -8440,7 +7994,7 @@ export class VisualAgentMapView extends ItemView {
           new NoteCollectionModal(this.app, t("ui.relink_note"), candidates, [
             {
               label: t("ui.use_this_note"),
-              run: file => this.mapQueue.enqueue(() => this.relinkMissingNode(node, file))
+              run: file => this.mapQueue.enqueue(() => this.topicRemoval.relinkMissingNode(node, file))
             }
           ]).open();
         })
@@ -10026,68 +9580,12 @@ export class VisualAgentMapView extends ItemView {
       this.mapCanvas.zoomTierEl = this.mapCanvas.viewportEl ?? null;
       // Entering detail: the cards are still at their normal height, so it is read before the class makes them taller.
       // Overview holds them too: its title is laid over the card and no longer gives the card its height.
-      if (tier !== "normal" && was !== "overview" && was !== "detail") this.holdDetailHeights(true);
+      if (tier !== "normal" && was !== "overview" && was !== "detail") this.cardFit.holdDetailHeights(true);
       this.mapCanvas.viewportEl?.toggleClass("is-zoom-overview", tier === "overview");
       this.mapCanvas.viewportEl?.toggleClass("is-zoom-detail", tier === "detail");
-      if (tier === "detail" && was !== "detail") this.remeasureDetailClips();
-      if (tier === "normal" && (was === "overview" || was === "detail")) this.releaseDetailHeights();
+      if (tier === "detail" && was !== "detail") this.cardFit.remeasureDetailClips();
+      if (tier === "normal" && (was === "overview" || was === "detail")) this.cardFit.releaseDetailHeights();
     }
-  }
-  /**
-   * B12-x: the detail tier shows more of a card inside its own frame; the frame keeps its normal height (nothing is pushed,
-   * export and share read the same box). The card is held at that height and cuts the rest by the existing .is-clipped layout (fade and ellipsis).
-   * `live`: read the heights from the DOM (entering the tier); otherwise from the last normal-zoom heights (cards painted inside the tier).
-   */
-  private holdDetailHeights(live: boolean): void {
-    if (!this.mapCanvas.cardEls) return;
-    // Reads first, writes after: no layout is forced between two cards.
-    const held: Array<[HTMLElement, number]> = [];
-    const unknown: HTMLElement[] = [];
-    for (const [id, card] of this.mapCanvas.cardEls) {
-      if (card.dataset.detailHold || card.style.height !== "") continue;
-      const height = live
-        ? card.offsetHeight
-        : this.mapLayout.heightsSeenMap === this.map?.id
-          ? this.mapLayout.heightsSeen.get(id)
-          : undefined;
-      if (height) held.push([card, height]);
-      else if (!live) unknown.push(card);
-    }
-    // A map opened already zoomed out (or in) has no normal-zoom height yet: read it with the tier class off for one layout.
-    const tierClass = this.mapCanvas.zoomTier === "overview" ? "is-zoom-overview" : "is-zoom-detail";
-    if (
-      unknown.length &&
-      this.mapCanvas.viewportEl &&
-      this.mapCanvas.zoomTier !== "normal" &&
-      this.mapCanvas.zoomTierEl === this.mapCanvas.viewportEl
-    ) {
-      this.mapCanvas.viewportEl.toggleClass(tierClass, false);
-      for (const card of unknown) if (card.offsetHeight) held.push([card, card.offsetHeight]);
-      this.mapCanvas.viewportEl.toggleClass(tierClass, true);
-    }
-    for (const [card, height] of held) {
-      card.style.height = `${height}px`;
-      card.dataset.detailHold = "1";
-      this.ensureClipParts(card);
-    }
-    if (!live) this.measureClippedBatch(held.map(([card]) => card));
-    // The areas were drawn from the zoomed-out card heights; the cards now hold their normal ones.
-    if (!live && held.length) this.edgeLayer.drawTreeZones();
-  }
-  /** Cards with a set height changed their content lines too: their clipped state is looked at again after the class is on. */
-  private remeasureDetailClips(): void {
-    this.measureClippedBatch([...(this.mapCanvas.cardEls?.values() ?? [])].filter(card => card.style.height !== ""));
-  }
-  private releaseDetailHeights(): void {
-    const remeasure: HTMLElement[] = [];
-    for (const card of this.mapCanvas.cardEls?.values() ?? []) {
-      if (card.dataset.detailHold) {
-        card.style.removeProperty("height");
-        delete card.dataset.detailHold;
-        card.toggleClass("is-clipped", false);
-      } else if (card.style.height !== "") remeasure.push(card);
-    }
-    this.measureClippedBatch(remeasure);
   }
   private transform(): void {
     if (!this.map || !this.mapCanvas.stageEl) return;
@@ -10571,7 +10069,7 @@ export class VisualAgentMapView extends ItemView {
     this.syncHeaderNarrow();
     this.syncReaderToggle();
     this.chatWindow.syncChatNarrow();
-    this.fitKindShapes();
+    this.cardFit.fitKindShapes();
     this.syncStatusBarClearance();
     this.topicChatRequest.topicChatOpen?.win.reposition();
   }
@@ -11137,7 +10635,7 @@ export class VisualAgentMapView extends ItemView {
     this.renderPending = false;
     this.paint();
     this.noteLoading.lockWhileLoading();
-    this.settleCardHeights();
+    this.cardFit.settleCardHeights();
   }
   /** The chat remembers what it researched; a card researched again moves to the end, and a later failure does not undo a success. */
   /** Topic selection (remove, move, copy, synthesize, merge) exists only on editable, non-AIM maps. */
@@ -11271,7 +10769,7 @@ export class VisualAgentMapView extends ItemView {
       applyCardSize(next, change);
       card.style.width = next.width ? `${next.width}px` : "";
       if (this.inlineSummary?.id !== id) card.style.height = next.height ? `${next.height}px` : "";
-      this.fitKindShapeBody(card, this.cardContext.shapeKindOf(id));
+      this.cardFit.fitKindShapeBody(card, this.cardContext.shapeKindOf(id));
       if (card.offsetHeight > before) grew.add(id);
     }
     return grew;
@@ -11324,9 +10822,9 @@ export class VisualAgentMapView extends ItemView {
         if (height === from && before === undefined) card.style.removeProperty("height");
         else {
           card.style.height = `${height}px`;
-          this.ensureClipParts(card);
+          this.cardFit.ensureClipParts(card);
         }
-        this.markClipped(card, card.style.height !== "");
+        this.cardFit.markClipped(card, card.style.height !== "");
         sync(height);
       };
       const move = (e: PointerEvent): void => {
@@ -11337,7 +10835,7 @@ export class VisualAgentMapView extends ItemView {
         height = from;
         if (before === undefined) card.style.removeProperty("height");
         else card.style.height = `${before}px`;
-        this.markClipped(card, before !== undefined);
+        this.cardFit.markClipped(card, before !== undefined);
         sync(from);
       };
       followPointerDrag(handle, {
@@ -11411,9 +10909,9 @@ export class VisualAgentMapView extends ItemView {
         if (height === fromHeight && beforeHeight === undefined) card.style.removeProperty("height");
         else {
           card.style.height = `${height}px`;
-          this.ensureClipParts(card);
+          this.cardFit.ensureClipParts(card);
         }
-        this.markClipped(card, card.style.height !== "");
+        this.cardFit.markClipped(card, card.style.height !== "");
       };
       const move = (e: PointerEvent): void => {
         width = clampCardWidth(fromWidth + (e.clientX - startX) / zoom) ?? fromWidth;
@@ -11592,7 +11090,7 @@ export class VisualAgentMapView extends ItemView {
       const targetAt = (e: PointerEvent): { node: MapNode; invalid: boolean } | null => {
         if (!this.canSelectTopics() || !this.map || this.runAvailability.bookLock().structure) return null;
         const self = this.map.nodes.find(item => item.id === node.id);
-        const roots = group ? this.selectedRoots() : self ? [self] : [];
+        const roots = group ? this.topicRemoval.selectedRoots() : self ? [self] : [];
         const z = this.map.viewport.zoom;
         // The pointer's map position comes from where the stage is on screen now, so a pane that moved or resized since the
         // press (left panel open or closed) cannot offset it; without a measurable stage it follows the press instead.
@@ -11781,7 +11279,7 @@ export class VisualAgentMapView extends ItemView {
             if (landed.invalid) new Notice(t("ui.circular_links_are_not_allowed"));
             else if (!this.noteLoading.notesLoading())
               this.mapQueue.enqueue(
-                this.canvasHold.holdCanvas(() => this.moveBranches(this.selectedRoots(), landed.node))
+                this.canvasHold.holdCanvas(() => this.moveBranches(this.topicRemoval.selectedRoots(), landed.node))
               );
             return;
           }
@@ -12202,6 +11700,43 @@ export class VisualAgentMapView extends ItemView {
       focusInlineName: () => this.focusInlineName(),
       fitCards: ids => this.fitCards(ids),
       mapQueue: () => this.mapQueue
+    }));
+  }
+  private cardFitState?: CardFit;
+  private get cardFit(): CardFit {
+    return (this.cardFitState ??= new CardFit({
+      session: () => this.session,
+      plugin: () => this.plugin,
+      mapCanvas: () => this.mapCanvas,
+      cardContext: () => this.cardContext,
+      cardCoverLayer: () => this.cardCoverLayer,
+      mapLayout: () => this.mapLayout,
+      mapWrite: () => this.mapWrite,
+      cardPaintPass: () => this.cardPaintPass,
+      closed: () => this.closed,
+      canvasHold: () => this.canvasHold,
+      renderHold: () => this.renderHold,
+      noteLoading: () => this.noteLoading,
+      edgeLayer: () => this.edgeLayer
+    }));
+  }
+  private topicRemovalState?: TopicRemoval;
+  private get topicRemoval(): TopicRemoval {
+    return (this.topicRemovalState ??= new TopicRemoval({
+      app: () => this.app,
+      session: () => this.session,
+      plugin: () => this.plugin,
+      runAvailability: () => this.runAvailability,
+      mapWrite: () => this.mapWrite,
+      mergeFlow: () => this.mergeFlow,
+      crossMapPaste: () => this.crossMapPaste,
+      mapLayout: () => this.mapLayout,
+      selection: () => this.selection,
+      mapCanvas: () => this.mapCanvas,
+      mapQueue: () => this.mapQueue,
+      closed: () => this.closed,
+      render: () => this.render(),
+      travel: forward => this.travel(forward)
     }));
   }
   private integratedNodeState?: IntegratedNode;

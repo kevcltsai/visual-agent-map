@@ -518,7 +518,7 @@ integrationTest('structure panel: choosing a parent moves the topic at once and 
     map: { nodes }, notes: new Map([['a', { title: 'Heat' }], ['b', { title: 'Water' }], ['c', { title: 'Pan', sourcePaths: [] }]]),
     app: { vault: { getAbstractFileByPath: () => null } }, referenceSourcePaths: () => [],
     button(parent, text, click) { const b = parent.createEl('button', { text }); b.click = click; return b; },
-    mapCanvas: {}, mapLayout: Object.assign(Object.create(load('experiences/visual-map/map-layout.ts').MapLayout.prototype), { host: { session: () => ({ map: { nodes } }), selection: () => ({ state: {} }), mapCanvas: () => ({}) }, cardHeightOf: () => 100, textWidthOf: () => undefined, onScreenSiblingOrder: map => map.nodes }), runAvailability: { mergeUnlocked: () => true }, confirmRemoveNode() { removed++; }, mapQueue: { enqueue(work) { work(); } }, mapWrite: { mapChange(change) { const copy = { nodes: nodes.map(n => ({ ...n })) }; change(copy); changes.push(copy.nodes.find(n => n.id === 'c').parentId); } }
+    mapCanvas: {}, mapLayout: Object.assign(Object.create(load('experiences/visual-map/map-layout.ts').MapLayout.prototype), { host: { session: () => ({ map: { nodes } }), selection: () => ({ state: {} }), mapCanvas: () => ({}) }, cardHeightOf: () => 100, textWidthOf: () => undefined, onScreenSiblingOrder: map => map.nodes }), runAvailability: { mergeUnlocked: () => true }, topicRemoval: { confirmRemoveNode() { removed++; } }, mapQueue: { enqueue(work) { work(); } }, mapWrite: { mapChange(change) { const copy = { nodes: nodes.map(n => ({ ...n })) }; change(copy); changes.push(copy.nodes.find(n => n.id === 'c').parentId); } }
   };
   const content = element('content'), host = element('modal');
   VisualAgentMapView.prototype.renderInspector.call(view, content, nodes[2], 'structure', () => { closed++; }, host);
@@ -2660,12 +2660,12 @@ integrationTest('hypothesis-evidence: a card draws its type shape as its first c
 integrationTest('hypothesis-evidence: fitKindShape sets the side padding from the width, then top and bottom from the measured text height; a hidden card is left alone', () => {
   const f = heFixture({}), mod = heShapeModule();
   const card = { offsetWidth: 280, clientHeight: 100, style: {} };
-  f.view.fitKindShape(card, 'hypothesis');
+  f.view.cardFit.fitKindShape(card, 'hypothesis');
   assert.equal(card.style.padding, '54px 70px 54px 70px');
   const expected = mod.shapeInsets('conclusion', { width: 280, height: 100 }), conclusion = { offsetWidth: 280, clientHeight: 100, style: {} };
-  f.view.fitKindShape(conclusion, 'conclusion'); assert.equal(conclusion.style.padding, `${expected.top}px ${expected.right}px ${expected.bottom}px ${expected.left}px`);
-  for (const kind of ['topic', 'action']) { const plain = { offsetWidth: 280, clientHeight: 100, style: {} }; f.view.fitKindShape(plain, kind); assert.deepEqual(plain.style, {}, `${kind} keeps the stylesheet padding`); }
-  const hidden = { offsetWidth: 0, clientHeight: 0, style: {} }; f.view.fitKindShape(hidden, 'atomic'); assert.deepEqual(hidden.style, {}, 'a card that is not laid out is not fitted');
+  f.view.cardFit.fitKindShape(conclusion, 'conclusion'); assert.equal(conclusion.style.padding, `${expected.top}px ${expected.right}px ${expected.bottom}px ${expected.left}px`);
+  for (const kind of ['topic', 'action']) { const plain = { offsetWidth: 280, clientHeight: 100, style: {} }; f.view.cardFit.fitKindShape(plain, kind); assert.deepEqual(plain.style, {}, `${kind} keeps the stylesheet padding`); }
+  const hidden = { offsetWidth: 0, clientHeight: 0, style: {} }; f.view.cardFit.fitKindShape(hidden, 'atomic'); assert.deepEqual(hidden.style, {}, 'a card that is not laid out is not fitted');
 });
 integrationTest('hypothesis-evidence: styles.css clamps an atomic title to two lines and gives each non-ordinary type its tint, its shape rules and a 3px action corner', () => {
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
@@ -3578,7 +3578,7 @@ integrationTest('hypothesis-evidence: a merge that drops same-pair relations sho
   assert.deepEqual(none.notices, [], 'nothing dropped: no Notice');
 });
 integrationTest('hypothesis-evidence: every merge path hands the retarget result to the notice, and the same-pair sentence exists in all three languages (decision #37)', () => {
-  const view = ['view', 'merge-flow'].map(name => fs.readFileSync(path.join(root, `experiences/visual-map/${name}.ts`), 'utf8')).join('\n');
+  const view = ['view', 'merge-flow', 'topic-removal'].map(name => fs.readFileSync(path.join(root, `experiences/visual-map/${name}.ts`), 'utf8')).join('\n');
   assert.equal((view.match(/this\.takeRetargetDrops\(retargetRelationsToTopic\(/g) ?? []).length, 3, 'merge, merge into a target and remove-with-adopter all record both counts');
   assert.doesNotMatch(view, /lastDroppedCycles = retargetTopicRelations/);
   const texts = { en: 'Removed {0} duplicate relation(s) (only one relation is kept for each pair of topics)', 'zh-TW': '已移除 {0} 條重複的關係（同一對議題只保留一條）', 'zh-CN': '已移除 {0} 条重复的关系（同一对议题只保留一条）' };
@@ -5156,13 +5156,13 @@ test('B12-y: entering and leaving the detail tier batch the card reads before th
   const { view, log, makeCard, phases } = batchProbe();
   const cards = ['a', 'b', 'c'].map(makeCard);
   view.mapCanvas.cardEls = new Map(cards.map((card, i) => [`n${i}`, card]));
-  view.holdDetailHeights(true);
+  view.cardFit.holdDetailHeights(true);
   assert.equal(phases(), 'rw', 'hold: all heights read, then all written');
   assert.ok(cards.every(card => card.heightValue === '100px' && card.dataset.detailHold === '1'));
-  log.length = 0; view.remeasureDetailClips();
+  log.length = 0; view.cardFit.remeasureDetailClips();
   assert.equal(phases(), 'wrw', 'clip measure: all off, all read, all on');
   assert.ok(cards.every(card => card.classes.has('is-clipped')));
-  log.length = 0; view.releaseDetailHeights();
+  log.length = 0; view.cardFit.releaseDetailHeights();
   assert.equal(phases(), 'w', 'release writes only: held cards leave the detail hold');
   assert.ok(cards.every(card => card.heightValue === '' && !card.classes.has('is-clipped')));
 });
@@ -5171,7 +5171,7 @@ test('B12-y: release measures the cards that kept their own height in one batch 
   const [m1, held, m2] = ['a', 'b', 'c'].map(makeCard);
   m1.heightValue = '80px'; m2.heightValue = '80px'; held.heightValue = '100px'; held.dataset.detailHold = '1';
   view.mapCanvas.cardEls = new Map([['n1', m1], ['n2', held], ['n3', m2]]);
-  view.releaseDetailHeights();
+  view.cardFit.releaseDetailHeights();
   assert.equal(phases(), 'wrw', 'one write pass, then a single measuring read, then the classes back on (no read between two cards)');
   assert.equal(log.filter(e => e.endsWith(':r')).length, 4, 'each measured card is read for scrollHeight and clientHeight once');
   assert.equal(held.heightValue, '');
@@ -5182,7 +5182,7 @@ test('B12-y: holdDetailHeights(false) holds from the last normal heights, then m
   const cards = ['a', 'b', 'c'].map(makeCard);
   view.map = { id: 'm' }; view.mapLayout.heightsSeenMap = 'm'; view.mapLayout.heightsSeen = new Map([['n1', 70], ['n2', 70], ['n3', 70]]);
   view.mapCanvas.cardEls = new Map(cards.map((card, i) => [`n${i + 1}`, card]));
-  view.holdDetailHeights(false);
+  view.cardFit.holdDetailHeights(false);
   assert.equal(phases(), 'wrw', 'writes, then one measuring read, then the classes on');
   assert.ok(cards.every(card => card.heightValue === '70px' && card.dataset.detailHold === '1' && card.classes.has('is-clipped')));
 });

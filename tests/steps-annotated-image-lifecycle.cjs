@@ -40,7 +40,7 @@ test('A3 delete: removing a topic drops only the anchor relations that touch it;
   const keep = rel('related', 'p1', h.ids.x);
   await h.seed([rel('supports', 'p1', h.ids.f1), rel('related', h.ids.f1, 'p2'), keep, rel('derives_from', 'p2', h.ids.y)], [rel('supports', h.ids.f1, h.ids.x)]);
   const before = await h.canvas();
-  await h.view.removeToUnassigned(h.notes.f1, false);
+  await h.view.topicRemoval.removeToUnassigned(h.notes.f1, false);
   assert.deepEqual(await h.anchorRelations(), [keep, rel('derives_from', 'p2', h.ids.y)]);
   const after = await h.canvas();
   assert.deepEqual(after.find(i => i.id === 'g1').anchors, before.find(i => i.id === 'g1').anchors, 'both anchors stay');
@@ -57,7 +57,7 @@ test('A3 delete: removing a branch (removeSelected) drops the anchor relations o
   await h.seed([rel('supports', 'p1', h.ids.f1), rel('related', 'p1', h.ids.f2), rel('related', 'p2', h.ids.x)]);
   const before = await h.canvas();
   h.view.selection.setSelected(h.ids.f1); h.view.selection.replaceMulti([h.ids.f1, h.ids.f2]);
-  await h.view.removeSelected();
+  await h.view.topicRemoval.removeSelected();
   assert.deepEqual(await h.anchorRelations(), [rel('related', 'p2', h.ids.x)]);
   assert.equal((await h.canvas()).find(i => i.id === 'g1').anchors.length, 2);
   await h.view.travel(false);
@@ -104,7 +104,7 @@ test('image root, delete the picture: the root and its parts stay as a tree; one
 test('image root, delete the root: the picture stays with its link cleared; one undo step restores the link', async () => {
   const h = await rootedHarness();
   const before = await h.canvas(), steps = h.view.history.past.length;
-  await h.view.removeToUnassigned(h.notes.f1, false);
+  await h.view.topicRemoval.removeToUnassigned(h.notes.f1, false);
   const after = (await h.canvas()).find(i => i.id === 'g1');
   assert.ok(after, 'the picture stays');
   assert.equal(after.topicId, undefined, 'the link is cleared');
@@ -120,7 +120,7 @@ test('image root, delete the root: the picture stays with its link cleared; one 
 test('image root, delete the root with its branch: the picture stays, link cleared, one undo step restores it', async () => {
   const h = await rootedHarness();
   const before = await h.canvas();
-  await h.view.removeToUnassigned(h.notes.f1, true);
+  await h.view.topicRemoval.removeToUnassigned(h.notes.f1, true);
   assert.equal((await h.canvas()).find(i => i.id === 'g1')?.topicId, undefined);
   assert.equal((await h.canvas()).some(i => i.id === 'g1'), true);
   await h.view.travel(false);
@@ -163,7 +163,7 @@ test('A3 adopt (structure review): the removed topic\'s anchor relations move to
   const h = await harness();
   await h.seed([rel('supports', 'p1', h.ids.f1), rel('related', 'p1', h.ids.x), rel('related', 'p2', h.ids.f1)]);
   const original = await h.anchorRelations();
-  await h.view.removeToUnassigned(h.notes.f1, false, h.ids.x);
+  await h.view.topicRemoval.removeToUnassigned(h.notes.f1, false, h.ids.x);
   assert.deepEqual(await h.anchorRelations(), [rel('supports', 'p1', h.ids.x), rel('related', 'p2', h.ids.x)]);
   assert.equal(h.view.mergeFlow.lastDroppedSamePair, 1);
   await h.view.travel(false);
@@ -175,8 +175,8 @@ test('A3 map without an annotated image: delete, merge and adopt leave canvasIte
   h.mapDoc.canvasItems = [{ id: 'plain', kind: 'image', path: 'c.png', x: 0, y: 0, w: 5, h: 5 }];
   await h.repo.saveMap(h.path, h.mapDoc); h.view.map = await h.repo.readMap(h.path); await h.view.mapWrite.hydrate();
   const before = await h.canvas();
-  await h.view.removeToUnassigned(h.notes.f1, false, h.ids.x);
-  await h.view.removeToUnassigned(h.notes.f2, false);
+  await h.view.topicRemoval.removeToUnassigned(h.notes.f1, false, h.ids.x);
+  await h.view.topicRemoval.removeToUnassigned(h.notes.f2, false);
   assert.deepEqual(await h.canvas(), before);
   assert.equal(h.view.mergeFlow.lastDroppedSamePair, 0);
 });

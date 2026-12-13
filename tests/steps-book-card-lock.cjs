@@ -183,7 +183,7 @@ test('book lock: the entries refuse too while the book writes (AI chat, the + li
   const count = h.view.map.nodes.length;
   const card = (h.paint(), h.view.mapCanvas.cardEls.get(h.ids.a));
   let removed = 0;
-  h.view.removeByKey = () => { removed++; };
+  h.view.topicRemoval.removeByKey = () => { removed++; };
   card.fire('keydown', { key: 'Delete', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, repeat: false, isComposing: false, currentTarget: card });
   await dom.tick();
   assert.equal(removed, 0, 'Delete removes nothing');

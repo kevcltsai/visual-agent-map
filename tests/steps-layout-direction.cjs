@@ -377,7 +377,7 @@ test('V4: in a left map new, moved and copied topics and a fold re-layout go to 
   assert.equal(copies.length, 1);
   assert.ok(copies[0].x < h.named('Target').x, 'copySelected');
   h.view.selection.replaceMulti([h.named('Src').id]);
-  await h.view.moveBranches(h.view.selectedRoots(), h.named('Target'));
+  await h.view.moveBranches(h.view.topicRemoval.selectedRoots(), h.named('Target'));
   assert.ok(h.named('Src').x < h.named('Target').x && h.named('Leaf').x < h.named('Src').x, 'moveBranches');
   // The fold action is the card right-click menu's "Collapse subtopics" row (the card has no fold tool any more).
   const rows = [];
@@ -402,7 +402,7 @@ test('V4d: in a down map moved and copied topics go below their parent, not to i
   assert.equal(copies.length, 1);
   assert.ok(copies[0].y > h.named('Target').y, 'copySelected goes down');
   h.view.selection.replaceMulti([h.named('Src').id]);
-  await h.view.moveBranches(h.view.selectedRoots(), h.named('Target'));
+  await h.view.moveBranches(h.view.topicRemoval.selectedRoots(), h.named('Target'));
   assert.ok(h.named('Src').y > h.named('Target').y && h.named('Leaf').y > h.named('Src').y, 'moveBranches goes down');
 });
 
@@ -874,7 +874,7 @@ for (const nth of [1, 3])
     const resolve = h.view.mapWrite.resolveMapConflict.bind(h.view.mapWrite);
     h.view.mapWrite.resolveMapConflict = async () => { const differs = await resolve(); if (differs) conflicts.push(new Error().stack); return differs; };
     let removal;
-    afterNthNote(h, nth, async () => { if (!removal) removal = h.view.removeToUnassigned(parent, false); });
+    afterNthNote(h, nth, async () => { if (!removal) removal = h.view.topicRemoval.removeToUnassigned(parent, false); });
     const lines = await within(chatApply(h, kidsOf(h, 12).map(a => ({ ...a, parentId: parent.id }))), 3000, 'the reply is applied');
     assert.ok(removal, 'the removal was requested during the commit');
     await within(removal, 3000, 'the removal runs after the commit');
@@ -894,7 +894,7 @@ for (const nth of [1, 3])
     const resolve = h.view.mapWrite.resolveMapConflict.bind(h.view.mapWrite);
     h.view.mapWrite.resolveMapConflict = async () => { const differs = await resolve(); if (differs) conflicts.push(true); return differs; };
     let removal;
-    afterNthCard(h, nth, async () => { if (!removal) removal = h.view.removeToUnassigned(parent, false); });
+    afterNthCard(h, nth, async () => { if (!removal) removal = h.view.topicRemoval.removeToUnassigned(parent, false); });
     const lines = await within(chatApply(h, kidsOf(h, 12).map(a => ({ ...a, parentId: parent.id }))), 3000, 'the reply is applied');
     await within(removal, 3000, 'the removal runs');
     assert.deepEqual(conflicts, [], 'the staged cards are not an outside edit of Map.md');

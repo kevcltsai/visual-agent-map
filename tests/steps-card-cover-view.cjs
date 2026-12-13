@@ -247,7 +247,8 @@ test('a loaded picture sizes its frame once and relays the card out once; a redr
   before();
   const view = make({ embeds: [{ link: 'img/b.jpg' }] });
   const calls = [];
-  Object.assign(view, { map: { nodes: [] }, fitKindShape: (c, k) => calls.push(['fit', k]) }); view.edgeLayer.drawEdges = () => calls.push(['edges']);
+  view.cardFit.fitKindShape = (c, k) => calls.push(['fit', k]);
+  Object.assign(view, { map: { nodes: [] } }); view.edgeLayer.drawEdges = () => calls.push(['edges']);
   view.cardContext.topicKindOf = () => 'topic';
   const c = card();
   c.dataset.nodeId = 'n1';
@@ -269,7 +270,8 @@ test('counterexample: a picture that cannot be measured keeps the placeholder an
   before();
   const view = make({ embeds: [{ link: 'img/a.png' }] });
   const calls = [];
-  Object.assign(view, { map: { nodes: [] }, fitKindShape: () => calls.push('fit') }); view.edgeLayer.drawEdges = () => calls.push('edges');
+  view.cardFit.fitKindShape = () => calls.push('fit');
+  Object.assign(view, { map: { nodes: [] } }); view.edgeLayer.drawEdges = () => calls.push('edges');
   view.cardContext.topicKindOf = () => 'topic';
   const c = card();
   c.dataset.nodeId = 'n1';
@@ -297,7 +299,8 @@ test('coverFrameRatio with a frame: D wide and as tall as the region, capped lik
 const framed = (frontmatter, link = 'img/a.png') => make({ frontmatter, embeds: [{ link }] });
 const windows = c => dom.findAll(c, i => dom.hasCls(i, 'vam-card-cover-window'));
 const relay = view => {
-  Object.assign(view, { map: { nodes: [] }, fitKindShape() {} }); view.edgeLayer.drawEdges = () => {};
+  view.cardFit.fitKindShape = () => {};
+  Object.assign(view, { map: { nodes: [] } }); view.edgeLayer.drawEdges = () => {};
   view.cardContext.topicKindOf = () => 'topic';
   return view;
 };
@@ -616,7 +619,8 @@ test('book flicker: a redraw moves the already loaded picture into the new card 
   before();
   files.add('img/flicker.png'); // a picture no other test has measured
   const view = make({ embeds: [{ link: 'img/flicker.png' }] });
-  Object.assign(view, { map: { nodes: [] }, fitKindShape() {} }); view.edgeLayer.drawEdges = () => {};
+  view.cardFit.fitKindShape = () => {};
+  Object.assign(view, { map: { nodes: [] } }); view.edgeLayer.drawEdges = () => {};
   view.cardContext.topicKindOf = () => 'topic';
   const first = card();
   view.cardCoverLayer.paintCover(first, 'Topics/n.md');
@@ -643,7 +647,8 @@ test('book flicker: two cards showing the same picture each get one of the loade
   before();
   files.add('img/shared.png');
   const view = make({ embeds: [{ link: 'img/shared.png' }] });
-  Object.assign(view, { map: { nodes: [] }, fitKindShape() {} }); view.edgeLayer.drawEdges = () => {};
+  view.cardFit.fitKindShape = () => {};
+  Object.assign(view, { map: { nodes: [] } }); view.edgeLayer.drawEdges = () => {};
   view.cardContext.topicKindOf = () => 'topic';
   const loadedIn = () => { const c = card(); view.cardCoverLayer.paintCover(c, 'Topics/n.md'); const img = imgs(c)[0]; observers.at(-1).callback([{ target: img, isIntersecting: true }]); Object.assign(img, { naturalWidth: 10, naturalHeight: 10, complete: true, isConnected: true }); img.fire('load'); return img; };
   const one = loadedIn(), two = loadedIn();

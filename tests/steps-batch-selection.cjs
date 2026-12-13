@@ -458,7 +458,7 @@ function drawnCards(h, natural = {}, { realHeights = false } = {}) {
     if (node.height) style.height = `${node.height}px`;
     return { style, dataset: { nodeId: id }, get offsetHeight() { return parseFloat(style.height) || natural[id] || 80; }, get offsetWidth() { return parseFloat(style.width) || 280; } };
   };
-  view.render = () => { view.mapCanvas.cardEls = new Map(view.map.nodes.map(n => [n.id, cardOf(n.id)])); view.settleCardHeights(); };
+  view.render = () => { view.mapCanvas.cardEls = new Map(view.map.nodes.map(n => [n.id, cardOf(n.id)])); view.cardFit.settleCardHeights(); };
   if (!realHeights) view.mapLayout.cardHeightOf = id => view.mapCanvas.cardEls.get(id)?.offsetHeight || 80;
   view.render();
   const writes = { n: 0 };
@@ -517,7 +517,7 @@ test('settle: a card that grows while an earlier settle write still waits joins 
   // Two cover pictures arrive one after the other: A first (covers B), then C (covers D) while A's write is queued.
   natural[h.named('A').id] = 350;
   h.view.render();
-  assert.equal(h.view.settling, true, 'the first growth queued a write');
+  assert.equal(h.view.cardFit.settling, true, 'the first growth queued a write');
   natural[h.named('C').id] = 400;
   h.view.render();
   await quiet(h);

@@ -420,7 +420,7 @@ test('view: merge then undo leaves every note byte-identical except the updated 
 test('view: remove then undo leaves every note byte-identical except the updated line', async () => {
   const h = await viewScenario();
   h.select();
-  await h.view.removeSelected();
+  await h.view.topicRemoval.removeSelected();
   for (const note of h.sources) assert.ok(!h.files.has(note.path), `${note.path} moved to Unassigned`);
   await h.view.travel(false);
   assertRestored(h, 'after undo');

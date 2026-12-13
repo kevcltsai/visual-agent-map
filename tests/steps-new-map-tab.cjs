@@ -110,7 +110,7 @@ function makeWorld({ existingTitles = [], realRepo = null, setStateFails = false
     view.focusNode = (node, persist) => { log.push(`focus:${node.id}`); proto.focusNode.call(view, node, persist); };
     view.researchRun.startShallowResearch = async () => { log.push('research'); };
     // Not under test: widths, shapes, status bar, the stage transform and the write queue (writes records what would have been saved).
-    view.chatWindow.syncChatNarrow = view.syncHeaderNarrow = view.fitKindShapes = view.syncStatusBarClearance = () => {};
+    view.chatWindow.syncChatNarrow = view.syncHeaderNarrow = view.cardFit.fitKindShapes = view.syncStatusBarClearance = () => {};
     view.transform = () => { counts.transform++; };
     view.queueViewportWrite = () => { writes.push({ ...view.map.viewport, width: view.mapCanvas.viewportEl.clientWidth }); };
     // A stand-in for the pane's element and Obsidian's event helpers: onOpen itself is the real one.
@@ -155,7 +155,7 @@ function makeWorld({ existingTitles = [], realRepo = null, setStateFails = false
     const calls = { openInPlace: [] };
     view.synchronize = async () => {};
     view.openMapInMutation = async p => { calls.openInPlace.push(p); };
-    view.chatWindow.syncChatNarrow = view.fitKindShapes = view.syncStatusBarClearance = () => {};
+    view.chatWindow.syncChatNarrow = view.cardFit.fitKindShapes = view.syncStatusBarClearance = () => {};
     view.map = { id: `id-${path}`, title: 'Cur', nodes: [] }; view.path = path;
     if (leaf) leaves.push(l);
     return { view, leaf: l, calls };
@@ -512,7 +512,7 @@ test('M3 a camera request for a map the tab has since left is dropped', async ()
 test('a hidden tab records no card heights', async () => {
   const w = makeWorld({ focusNewTab: false }); const { view } = await w.hiddenTab();
   view.mapCanvas.cardEls = new Map([['n', { offsetHeight: 0 }]]); view.mapLayout.heightsSeen = new Map();
-  view.settleCardHeights();
+  view.cardFit.settleCardHeights();
   assert.equal(view.mapLayout.heightsSeen.size, 0, 'no height 0 recorded');
 });
 

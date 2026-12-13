@@ -324,7 +324,7 @@ test('counter-example (read-only): selection mode draws the look but give no men
     // V3.3 G04-x: the menu opens, every row greyed (an annotated image has no read-only row) and none runs.
     assert.ok(h.contextMenu().items.every(i => i.disabled && !i.fn), mode);
     const before = h.fileText();
-    h.view.convertImageDialog('img2');
+    h.view.imageActions.convertImageDialog('img2');
     await h.view.canvasItemEdits.removeCanvasItem('img1');
     assert.equal(h.modals.length, 0, mode);
     assert.equal(h.fileText(), before, mode);
@@ -2088,7 +2088,7 @@ const imageOnDisk = (map, id = 'img1') => map.canvasItems.find(i => i.id === id)
 test('A2b 1/6 (a): two pictures convert separately and once: a new root each, all parts under it, anchors and relations kept; web note -> map name, other note -> note; the title is in edit mode', async () => {
   const h = await convHarness('a');
   const before = plain(await h.disk()), files = h.files();
-  await h.view.makeImageRoot('img1');
+  await h.view.imageActions.makeImageRoot('img1');
   let disk = await h.disk();
   assert.equal(disk.nodes.length, before.nodes.length + 1);
   const r1 = imageOnDisk(disk).topicId;
@@ -2102,9 +2102,9 @@ test('A2b 1/6 (a): two pictures convert separately and once: a new root each, al
   assert.equal(imageOnDisk(disk, 'img2').topicId, undefined, 'the other picture is untouched');
   assert.ok(h.ids.g2.every(id => nodeIn(disk, id).parentId === null), 'its parts stay top-level');
   h.view.inlineName = null;
-  await h.view.makeImageRoot('img1');
+  await h.view.imageActions.makeImageRoot('img1');
   assert.equal((await h.disk()).nodes.length, before.nodes.length + 1, 'a second conversion of the same picture does nothing');
-  await h.view.makeImageRoot('img2');
+  await h.view.imageActions.makeImageRoot('img2');
   disk = await h.disk();
   const r2 = imageOnDisk(disk, 'img2').topicId;
   assert.ok(r2 && r2 !== r1);
@@ -2119,7 +2119,7 @@ test('A2b 1 (b): 12 parts and an unlinked anchor among 60 topics: one new root t
   const h = await convHarness('b');
   const before = plain(await h.disk());
   assert.equal(before.nodes.length, 60);
-  await h.view.makeImageRoot('img1');
+  await h.view.imageActions.makeImageRoot('img1');
   const disk = await h.disk(), root = imageOnDisk(disk).topicId;
   assert.equal(disk.nodes.length, before.nodes.length + 1);
   assert.deepEqual(plain(disk.nodes.filter(n => n.parentId === root).map(n => n.id)), h.ids.g1);
@@ -2137,7 +2137,7 @@ const MAKE = 'Make this picture the root topic';
 test('A2b 2 (c): 11 parts under one parent: no new card, the parent becomes the root, the relations become ring relations', async () => {
   const h = await convHarness('c', { w: 200 });
   const before = plain(await h.disk()), files = h.files();
-  await h.view.makeImageRoot('img1');
+  await h.view.imageActions.makeImageRoot('img1');
   const disk = await h.disk();
   assert.equal(disk.nodes.length, before.nodes.length, 'no new card');
   assert.deepEqual(h.files(), files, 'no new note file');
@@ -2160,7 +2160,7 @@ test('A2b 2 (c, finding 7): an adopted ring is brought into view with fitCards w
     Object.assign(h.view, { fitCards: ids => calls.push(new Set(ids)) });
   Object.assign(h.view.mapCanvas ??= {}, { viewportEl: { clientWidth: size[0], clientHeight: size[1] } });
     h.view.map.viewport = viewport;
-    await h.view.makeImageRoot('img1');
+    await h.view.imageActions.makeImageRoot('img1');
     return { h, calls, disk: await h.disk() };
   };
   const small = await framed({ x: 0, y: 0, zoom: 1 }, [900, 600]);
@@ -2170,14 +2170,14 @@ test('A2b 2 (c, finding 7): an adopted ring is brought into view with fitCards w
   const wide = await framed({ x: 4000, y: 4000, zoom: 1 }, [20000, 20000]);
   assert.equal(wide.calls.length, 0, 'everything already visible: the view does not move');
   const created = await (async () => { const h = await convHarness('a'); const calls = []; Object.assign(h.view, { fitCards: ids => calls.push(ids) });
-  Object.assign(h.view.mapCanvas ??= {}, { viewportEl: { clientWidth: 100, clientHeight: 100 } }); await h.view.makeImageRoot('img1'); return calls; })();
+  Object.assign(h.view.mapCanvas ??= {}, { viewportEl: { clientWidth: 100, clientHeight: 100 } }); await h.view.imageActions.makeImageRoot('img1'); return calls; })();
   assert.equal(created.length, 0, 'a new root card (no part moved) leaves the view alone');
 });
 
 test('A2b 2 (c, already a clean ring): the parts do not move and the picture does not grow; only the root card goes onto it', async () => {
   const h = await convHarness('c', { fit: true, w: 300 });
   const before = plain(await h.disk()), img0 = imageOnDisk(before);
-  await h.view.makeImageRoot('img1');
+  await h.view.imageActions.makeImageRoot('img1');
   const disk = await h.disk(), img = imageOnDisk(disk);
   assert.deepEqual(partsAt(disk, h.ids.g1), partsAt(before, h.ids.g1), 'no part moved');
   assert.deepEqual([img.x, img.y, img.w, img.h], [img0.x, img0.y, img0.w, img0.h], 'the picture neither moved nor grew');
@@ -2208,7 +2208,7 @@ test('A2b 3: the menu offers it when the picture can convert, and not on maps or
   const rooted = await rootHarness();
   rooted.view.map.nodes.find(n => n.id === rooted.ids.ir).collapsed = false;
   const stage = rooted.view.mapCanvas.stageEl; void stage;
-  assert.equal(rooted.view.canMakeImageRoot('img1'), false, 'a picture that already has a root');
+  assert.equal(rooted.view.imageActions.canMakeImageRoot('img1'), false, 'a picture that already has a root');
   const staging = await offers(h => { h.view.chatMapBatch = { on: true, base: null, created: [], cards: [], path: h.view.path, mapId: 'map-a', historyAt: 0, abandoned: false, models: new Map() }; });
   assert.equal(staging.row, null, 'while a reply is being staged');
 });
@@ -2217,7 +2217,7 @@ test('A2b 3 (staged reply): makeImageRoot writes nothing and opens no editor whi
   const h = await convHarness('a');
   const text = h.fileText(), files = h.files();
   h.view.chatMapBatch = { on: true, base: null, created: [], cards: [], path: h.view.path, mapId: 'map-a', historyAt: 0, abandoned: false, models: new Map() };
-  await h.view.makeImageRoot('img1');
+  await h.view.imageActions.makeImageRoot('img1');
   assert.equal(h.fileText(), text); assert.deepEqual(h.files(), files); assert.equal(h.view.inlineName, null);
   assert.equal(h.view.history.past.length, 0);
   assert.equal(h.view.map.canvasItems.every(i => i.topicId === undefined), true);
@@ -2232,7 +2232,7 @@ test('A2b 4: a failure at the note write or the map write leaves no note, an unc
     const h = await convHarness('a');
     const text = h.fileText(), files = h.files();
     arm(h);
-    await assert.rejects(h.view.makeImageRoot('img1'), name);
+    await assert.rejects(h.view.imageActions.makeImageRoot('img1'), name);
     assert.equal(h.fileText(), text, `${name}: Map.md unchanged`);
     assert.deepEqual(h.files(), files, `${name}: no note left`);
     assert.equal(h.view.inlineName, null, `${name}: no title editor`);
@@ -2245,7 +2245,7 @@ test('A2b 4 (derived data): a failing rebuild after the write leaves the map sav
   const h = await convHarness('a');
   const text = h.fileText(), files = h.files();
   h.view.plugin.rebuildDerivedData = async () => { throw new Error('index down'); };
-  await assert.rejects(h.view.makeImageRoot('img1'), /index down/);
+  await assert.rejects(h.view.imageActions.makeImageRoot('img1'), /index down/);
   assert.notEqual(h.fileText(), text, 'the change is saved');
   assert.equal(h.files().length, files.length + 1, 'with its note');
   assert.equal(h.view.history.past.length, 1, 'in history');
@@ -2260,7 +2260,7 @@ test('A2b 4 (derived data): a failing rebuild after the write leaves the map sav
 for (const shape of ['a', 'c']) test(`A2b 5 (${shape}): one undo gives Map.md back exactly and removes the new note; redo restores both`, async () => {
   const h = await convHarness(shape);
   const text = h.fileText(), files = h.files(), entries = h.view.history.past.length;
-  await h.view.makeImageRoot('img1');
+  await h.view.imageActions.makeImageRoot('img1');
   assert.equal(h.view.history.past.length, entries + 1, 'one undo step');
   const done = h.fileText(), doneFiles = h.files();
   assert.notEqual(done, text);
@@ -2275,7 +2275,7 @@ for (const shape of ['a', 'c']) test(`A2b 5 (${shape}): one undo gives Map.md ba
 
 for (const shape of ['a', 'c']) test(`A2b 6 (${shape}): after a conversion a second edit of the map raises no conflict (the open map and Map.md agree as text)`, async () => {
   const h = await convHarness(shape);
-  await h.view.makeImageRoot('img1');
+  await h.view.imageActions.makeImageRoot('img1');
   h.view.inlineName = null;
   const converted = h.fileText();
   assert.equal(JSON.stringify(h.view.map.canvasItems), JSON.stringify((await h.disk()).canvasItems), 'the open map and the saved one carry the same items, key for key');

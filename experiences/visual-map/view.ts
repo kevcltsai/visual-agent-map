@@ -1,6 +1,7 @@
 import { MapQueue } from "./map-queue";
 import { TopicProperties } from "./topic-properties";
 import { UiParts } from "./ui-parts";
+import { CardBookFace } from "./card-book-face";
 import { ImageDrop } from "./image-drop";
 import { ChatSources } from "./chat-sources";
 import { MapFiles } from "./map-files";
@@ -225,9 +226,8 @@ import {
   reviewRun,
   type BookPlanChatDeps
 } from "./book-plan-chat";
-import { readBookPipeline, readPipelineStage } from "../../core/book-pipeline/model";
-import { bookCardView, renderBookCardLabels, renderBookLeftOut, drawnMapKey } from "./book-pipeline-ui";
-import { proofIsStale } from "./book-pipeline-review";
+import { readBookPipeline } from "../../core/book-pipeline/model";
+import { drawnMapKey } from "./book-pipeline-ui";
 import { BookChapterReview } from "./book-chapter-review";
 import { BookChapterRewrite } from "./book-chapter-rewrite";
 import { errorNotice, stylePickerFor, type StylePicker } from "./note-style-picker";
@@ -257,7 +257,6 @@ import { planChainOf } from "../../core/map-chat-chain";
 import { contentHash } from "../../core/map-chat-context";
 import { normalizeVaultPath } from "../../core/map-chat-guard";
 import { MapChatFiles } from "../../core/map-chat-files";
-import { cardRevision } from "../../core/book-pipeline/machine";
 import { readArgumentMap } from "../../core/argument-map/model";
 import { renderArgumentCardBody, renderArgumentKind } from "./argument-card";
 import { ArgumentRunError, WORST_CASE_AI_CALLS } from "./argument-run";
@@ -1970,6 +1969,25 @@ export class VisualAgentMapView extends ItemView {
       cardContext: () => this.cardContext,
       selectionBarEl: () => this.selectionBarEl,
       cardActionContext: ids => this.cardActionContext(ids)
+    }));
+  }
+  private cardBookFaceState?: CardBookFace;
+  /** The picture-book part of a card's face: its facts, header labels and "rerun this card" (card-book-face.ts). */
+  get cardBookFace(): CardBookFace {
+    return (this.cardBookFaceState ??= new CardBookFace({
+      session: () => this.session,
+      plugin: () => this.plugin,
+      cardPaintPass: () => this.cardPaintPass,
+      bookStructurePanel: () => this.bookStructurePanel,
+      chapterReview: () => this.chapterReview,
+      runAvailability: () => this.runAvailability,
+      bookBar: () => this.bookBar,
+      bookStart: () => this.bookStart,
+      researchStageClock: () => this.researchStageClock,
+      mapCanvas: () => this.mapCanvas,
+      selection: () => this.selection,
+      chapterRewrite: () => this.chapterRewrite,
+      uiParts: () => this.uiParts
     }));
   }
   private uiPartsState?: UiParts;
@@ -4628,46 +4646,7 @@ export class VisualAgentMapView extends ItemView {
     if (note) this.paintCardEdgeEntries(card, node);
     if (research) this.researchStageClock.researchSigs.set(node.path, this.researchStageClock.researchSig(research));
     else this.researchStageClock.researchSigs.delete(node.path);
-    // Once the owner accepted the book (phase done) the proof marks go away; same phase source as BookChapterRewrite.why.
-    const bookDone =
-      !!note &&
-      this.runAvailability.hasBookPipeline() &&
-      (() => {
-        const read = this.map ? readBookPipeline(this.map) : undefined;
-        if (read?.kind !== "usable") return false;
-        return (this.plugin.getBookPipelineProgress(this.path ?? "")?.phase ?? read.data.phase) === "done";
-      })();
-    const bookStale = (() => {
-      const read = note && this.map && this.runAvailability.hasBookPipeline() ? readBookPipeline(this.map) : undefined;
-      if (read?.kind !== "usable") return false;
-      return proofIsStale(
-        note ?? { prompt: "", detail: "" },
-        readPipelineStage(note?.pipelineStage) ?? "pending",
-        node.id,
-        read.data.runId,
-        cardRevision(read.data, node.id)
-      );
-    })();
-    const bookPlace =
-      note && this.runAvailability.hasBookPipeline()
-        ? (this.cardPaintPass.paintBookStructure
-            ? this.cardPaintPass.paintBookStructure.value
-            : this.bookStructurePanel.bookStructureNow()
-          )?.placeOf(node.id)
-        : undefined;
-    const bookRerunning =
-      !!note &&
-      !!this.path &&
-      this.runAvailability.hasBookPipeline() &&
-      this.plugin.getBookPipelineProgress(this.path)?.rerun?.nodeId === node.id;
-    const bookCard = bookCardView(
-      note ?? {},
-      bookDone,
-      bookStale,
-      this.chapterReview.isResolved(node.id),
-      bookPlace,
-      bookRerunning
-    );
+    const bookCard = this.cardBookFace.bookCardOf(node, note);
     if (!loading) {
       const statusText = research
         ? this.researchStageClock.researchStageText(research, !this.cardShowsSources(research, note))
@@ -4707,66 +4686,7 @@ export class VisualAgentMapView extends ItemView {
         });
         if (active) chip.setAttr("role", "status");
       }
-      // Picture-book labels: only on a map that has a usable `bookPipeline`; any other map draws nothing new.
-      if (note && this.runAvailability.hasBookPipeline()) {
-        // The step this card is in right now (memory only): the label says it, the clock runs from when the step began.
-        const working = this.bookBar.bookWorkingStep(node.id, node.path);
-        const lights = this.bookStart.bookLightsOf(node.id);
-        // An author call this view runs itself is not in the runner's record: its writing light blinks too (the runner's own jobs
-        // are in the model already, and only while a drive runs).
-        const card =
-          lights &&
-          working &&
-          !working.rerun &&
-          this.bookBar.bookAuthoring.has(node.path) &&
-          lights.write.state !== "run"
-            ? { ...lights, write: { state: "run" as const, startedAt: working.startedAt } }
-            : lights;
-        renderBookCardLabels(
-          header,
-          bookCard,
-          working
-            ? {
-                step: working.step,
-                ...(working.rerun ? { rerun: true } : {}),
-                track: element => {
-                  element.setText(this.researchStageClock.researchElapsedText(working.startedAt));
-                  this.researchStageClock.trackResearchElapsed(element, working.startedAt);
-                }
-              }
-            : undefined,
-          card
-            ? {
-                card,
-                track: (element, startedAt) => {
-                  element.setText(this.researchStageClock.researchElapsedText(startedAt));
-                  this.researchStageClock.trackResearchElapsed(element, startedAt);
-                }
-              }
-            : undefined
-        );
-        const left = this.bookBar.bookLeftOut(node.id);
-        if (left) renderBookLeftOut(header, left, left.into ? this.notes.get(left.into)?.title : undefined);
-        // The card the run works on right now stands out on the map; a card no longer in the book fades (owner 2026-12-09).
-        if (working) this.mapCanvas.cardEls.get(node.id)?.addClass("vam-book-working");
-        if (left) this.mapCanvas.cardEls.get(node.id)?.addClass("vam-book-out");
-      }
-      // A picture-book card at gate 2 or when done: "rerun this card" always shown in the card header (the right-click item stays).
-      const rerunWhy = this.selection.state.multiSelectMode ? undefined : this.chapterRewrite.why(node, true);
-      if (rerunWhy !== undefined) {
-        const rerun = this.uiParts.button(header, "", () => this.chapterRewrite.rerun(node));
-        rerun.addClass("vam-node-rerun");
-        setIcon(rerun.createSpan({ cls: "vam-node-rerun-icon" }), "refresh-cw");
-        rerun.createSpan({ text: t("ui.book_panel_rerun_card") });
-        const rerunName = t("ui.book_panel_rerun_card_0", note?.title ?? node.path);
-        rerun.setAttr("aria-label", rerunName);
-        rerun.setAttr("title", rerunName);
-        if (rerunWhy) {
-          rerun.disabled = true;
-          rerun.setAttr("title", rerunWhy);
-          rerun.setAttr("aria-description", rerunWhy);
-        }
-      }
+      this.cardBookFace.paintBookHeader(header, node, note, bookCard);
       if (note) {
         if (showsToResearch(kind, note.status))
           this.cardMarks.labelCard(card, t("ui.topic_card_label_0_1", note.title, statusText));

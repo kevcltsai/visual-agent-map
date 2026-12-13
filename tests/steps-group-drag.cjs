@@ -245,7 +245,7 @@ test('a lost capture at the document or a window blur puts the group back and wr
 test('a group drag released on a card through the document still ends the drag', () => {
   const h = harness(); const d = withDocument(h);
   h.view.canSelectTopics = () => true;
-  h.view.reparentTargetAt = () => ({ node: h.doc.nodes.find(n => n.id === 'd'), invalid: false });
+  h.view.cardDrop.reparentTargetAt = () => ({ node: h.doc.nodes.find(n => n.id === 'd'), invalid: false });
   const moved = [];
   h.view.moveBranches = async (roots, target) => { moved.push([roots.map(r => r.id).sort(), target.id]); };
   h.cards.d.classList = { add() {}, remove() {} };

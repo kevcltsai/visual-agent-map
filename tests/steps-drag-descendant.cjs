@@ -42,8 +42,8 @@ for (const [name, zoom, left, shiftAfterPress] of [['left panel open', 0.25, 360
     h.view.map.viewport.zoom = zoom;
     h.stage.left = left; h.stage.top = 20;
     const seen = [];
-    const original = h.view.reparentTargetAt.bind(h.view);
-    h.view.reparentTargetAt = (...args) => { const r = original(...args); seen.push(r); return r; };
+    const original = h.view.cardDrop.reparentTargetAt.bind(h.view);
+    h.view.cardDrop.reparentTargetAt = (...args) => { const r = original(...args); seen.push(r); return r; };
     const pressX = left + (400 + 140) * zoom, pressY = 20 + 50 * zoom;
     h.down('a', pressX, pressY);
     h.stage.left += shiftAfterPress;

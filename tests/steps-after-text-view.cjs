@@ -266,8 +266,8 @@ test('move: dragging a follower elsewhere, Move to..., or onto its own topic cle
   assert.equal(h.node('C2').afterTextId, 't1', 'undo brings the link back');
   // The drag target test: a follower can be dropped on its own topic, a direct child cannot.
   h.view.mapCanvas.cardEls = new Map([[h.root.id, { offsetLeft: 0, offsetTop: 0, offsetWidth: 100, offsetHeight: 100 }]]);
-  assert.ok(h.view.reparentTargetAt(10, 10, [h.node('C2')], h.node('C2').id), 'follower on its own topic');
-  assert.equal(h.view.reparentTargetAt(10, 10, [h.child], 'x'), null, 'a direct child is already there');
+  assert.ok(h.view.cardDrop.reparentTargetAt(10, 10, [h.node('C2')], h.node('C2').id), 'follower on its own topic');
+  assert.equal(h.view.cardDrop.reparentTargetAt(10, 10, [h.child], 'x'), null, 'a direct child is already there');
 });
 
 // Bug5: the book order is the reading order (siblings by position); every arrangement lays siblings out in array order. A moved

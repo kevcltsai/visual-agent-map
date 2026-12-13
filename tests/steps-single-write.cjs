@@ -42,7 +42,7 @@ async function harness(spec) {
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.mapCanvas.stageEl = element('div');
   // A shown canvas of a fixed size: focusNode moves the camera for real and saves it like a pan.
   view.mapCanvas.viewportEl = { clientWidth: 1200, clientHeight: 800 };
-  view.transform = () => {}; view.openDetails = () => {}; view.render = () => {};
+  view.mapCamera.transform = () => {}; view.openDetails = () => {}; view.render = () => {};
   view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)])));
   view.mapLayout.cardHeightOf = () => 180;
   const node = title => view.map.nodes.find(n => view.notes.get(n.id)?.title === title);
@@ -57,7 +57,7 @@ test('B30: a new card (child or sibling) writes Map.md once (the camera follows 
     const before = h.contents.get(MAP);
     h.writes.length = 0;
     const parent = sibling ? h.node('Root') : h.node('Kid');
-    await h.view.addNode(parent);
+    await h.view.topicCreate.addNode(parent);
     // The pan/zoom save is debounced (250 ms): wait past it so a second write would be seen.
     await wait(400);
     const label = sibling ? 'sibling' : 'child';
@@ -80,7 +80,7 @@ test('B28 fix: a new card at 41% keeps the zoom (the camera only pans) and the n
     const h = await harness([['Root', null, 80, 80], ['Kid', 'Root', 420, 80]]);
     h.view.map.viewport = { x: 0, y: 0, zoom: 0.41 };
     const ids = new Set(h.view.map.nodes.map(n => n.id));
-    await h.view.addNode(sibling ? h.node('Root') : h.node('Kid'));
+    await h.view.topicCreate.addNode(sibling ? h.node('Root') : h.node('Kid'));
     const placed = h.view.map.nodes.find(n => !ids.has(n.id));
     const label = sibling ? 'sibling' : 'child';
     const v = h.view.map.viewport;

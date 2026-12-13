@@ -93,7 +93,7 @@ function makeWorld({ existingTitles = [], realRepo = null, setStateFails = false
   plugin.app = { workspace };
   const newView = leaf => {
     const view = new VisualAgentMapView(leaf, plugin);
-    view.synchronize = async () => {};
+    view.mapDiskSync.synchronize = async () => {};
     view.openMapInMutation = async path => {
       if (path === 'Maps/Default/Map.md') defaultOpens.push(path);
       if (setStateFails) throw new Error('setState failed');
@@ -106,13 +106,13 @@ function makeWorld({ existingTitles = [], realRepo = null, setStateFails = false
       try { proto.paint.call(view); } catch (error) { if (error !== STOP) throw error; }
       view.mapCanvas.viewportEl ??= { get clientWidth() { return leaf.shown ? 800 : 0; }, get clientHeight() { return leaf.shown ? 600 : 0; } };
     };
-    view.fit = () => { log.push('fit'); proto.fit.call(view); };
-    view.focusNode = (node, persist) => { log.push(`focus:${node.id}`); proto.focusNode.call(view, node, persist); };
+    view.mapCamera.fit = () => { log.push('fit'); Object.getPrototypeOf(view.mapCamera).fit.call(view.mapCamera); };
+    view.mapCamera.focusNode = (node, persist) => { log.push(`focus:${node.id}`); Object.getPrototypeOf(view.mapCamera).focusNode.call(view.mapCamera, node, persist); };
     view.researchRun.startShallowResearch = async () => { log.push('research'); };
     // Not under test: widths, shapes, status bar, the stage transform and the write queue (writes records what would have been saved).
-    view.chatWindow.syncChatNarrow = view.headerLayout.syncHeaderNarrow = view.cardFit.fitKindShapes = view.syncStatusBarClearance = () => {};
-    view.transform = () => { counts.transform++; };
-    view.queueViewportWrite = () => { writes.push({ ...view.map.viewport, width: view.mapCanvas.viewportEl.clientWidth }); };
+    view.chatWindow.syncChatNarrow = view.headerLayout.syncHeaderNarrow = view.cardFit.fitKindShapes = view.canvasChrome.syncStatusBarClearance = () => {};
+    view.mapCamera.transform = () => { counts.transform++; };
+    view.mapCamera.queueViewportWrite = () => { writes.push({ ...view.map.viewport, width: view.mapCanvas.viewportEl.clientWidth }); };
     // A stand-in for the pane's element and Obsidian's event helpers: onOpen itself is the real one.
     const noop = () => new Proxy(function () {}, { get: (_t, key) => (key === 'isShown' ? undefined : noop()), apply: () => noop() });
     const pane = { isShown: () => leaf.shown, ownerDocument: undefined, clientWidth: 0, contains: () => false };
@@ -153,9 +153,9 @@ function makeWorld({ existingTitles = [], realRepo = null, setStateFails = false
     const view = new VisualAgentMapView(l, plugin);
     l.view = view;
     const calls = { openInPlace: [] };
-    view.synchronize = async () => {};
+    view.mapDiskSync.synchronize = async () => {};
     view.openMapInMutation = async p => { calls.openInPlace.push(p); };
-    view.chatWindow.syncChatNarrow = view.cardFit.fitKindShapes = view.syncStatusBarClearance = () => {};
+    view.chatWindow.syncChatNarrow = view.cardFit.fitKindShapes = view.canvasChrome.syncStatusBarClearance = () => {};
     view.map = { id: `id-${path}`, title: 'Cur', nodes: [] }; view.path = path;
     if (leaf) leaves.push(l);
     return { view, leaf: l, calls };
@@ -397,7 +397,7 @@ async function realWorld({ blank = false, focusNewTab = true } = {}) {
   const source = w.makeView(sourcePath);
   source.view.map = blank ? null : await repo.readMap(sourcePath);
   source.view.render = () => source.view.events.push('render');
-  source.view.events = []; source.view.fit = () => source.view.events.push('fit'); source.view.focusNode = n => source.view.events.push(`focus:${n.id}`);
+  source.view.events = []; source.view.mapCamera.fit = () => source.view.events.push('fit'); source.view.mapCamera.focusNode = n => source.view.events.push(`focus:${n.id}`);
   source.view.researchRun.startShallowResearch = async () => { source.view.events.push('research'); };
   return { w, repo, source };
 }
@@ -426,7 +426,7 @@ test('B2 outline import from the blank screen stays in the same tab', async () =
 each('F4 outline import: a new tab whose map did not open starts no research', async ({ focusNewTab }) => {
   const { w, source } = await realWorld({ focusNewTab });
   const ran = [];
-  w.plugin.openMapInNewTab = async () => ({ path: 'Maps/Other/Map.md', closed: false, fit() { ran.push('fit'); }, researchRun: { startShallowResearch: async () => { ran.push('research'); } } });
+  w.plugin.openMapInNewTab = async () => ({ path: 'Maps/Other/Map.md', closed: false, mapCamera: { fit() { ran.push('fit'); } }, researchRun: { startShallowResearch: async () => { ran.push('research'); } } });
   const nodes = outlineApi.parseOutline('# Root\n## A\n### B').nodes;
   await source.view.outlineImport.importOutline({ nodes, source: null, shallowResearch: true });
   await settle();
@@ -470,7 +470,7 @@ test('M3 a camera request made while hidden is not saved then, and runs once whe
   view.map.nodes.push({ id: 'n1', x: 100, y: 100 }, { id: 'n2', x: 900, y: 700 });
   view.map.viewport = { x: 5, y: 6, zoom: 1 };
   w.writes.length = 0; const transforms = w.counts.transform;
-  view.fit(); view.focusNode(view.map.nodes[1]);
+  view.mapCamera.fit(); view.mapCamera.focusNode(view.map.nodes[1]);
   await w.flush();
   assert.deepEqual(plain(view.map.viewport), { x: 5, y: 6, zoom: 1 }, 'nothing is computed from the 0-size pane');
   assert.deepEqual(w.writes, [], 'nothing is saved while hidden'); assert.equal(w.counts.transform, transforms);
@@ -485,10 +485,10 @@ test('a ring fit asked while the tab is hidden still frames only the ring when t
   const w = makeWorld({ focusNewTab: false }); const { view } = await w.hiddenTab();
   view.map.nodes.push({ id: 'n1', x: 100, y: 100 }, { id: 'n2', x: 900, y: 700 });
   const ring = new Set(['n1']);
-  view.fitCards(ring);
-  assert.equal(view.fitOnly, undefined, 'the limit is not left on the view while waiting');
-  const framed = []; view.fitCards = ids => framed.push(ids);
-  view.cameraWhenShown();
+  view.mapCamera.fitCards(ring);
+  assert.equal(view.mapCamera.fitOnly, undefined, 'the limit is not left on the view while waiting');
+  const framed = []; view.mapCamera.fitCards = ids => framed.push(ids);
+  view.mapCamera.cameraWhenShown();
   assert.deepEqual(framed, [ring]);
 });
 
@@ -498,11 +498,11 @@ test('M3 a camera request for a map the tab has since left is dropped', async ()
   const realOpen = w.VisualAgentMapView.prototype.openMapInMutation;
   w.plugin.repo.readMap = async path => ({ id: `id-${path}`, title: path, nodes: [{ id: 'n1', x: 100, y: 100 }, { id: 'n2', x: 900, y: 700 }], viewport: { x: 0, y: 0, zoom: 1 } });
   view.map.nodes.push({ id: 'n1', x: 100, y: 100 }, { id: 'n2', x: 900, y: 700 });
-  view.fit(); // asked while hidden: kept for when the tab is shown
-  assert.equal(typeof view.cameraWhenShown, 'function', 'the request is waiting');
+  view.mapCamera.fit(); // asked while hidden: kept for when the tab is shown
+  assert.equal(typeof view.mapCamera.cameraWhenShown, 'function', 'the request is waiting');
   await realOpen.call(view, 'Maps/C/Map.md');
   assert.equal(view.path, 'Maps/C/Map.md');
-  assert.equal(view.cameraWhenShown, null, 'leaving the map dropped the waiting request');
+  assert.equal(view.mapCamera.cameraWhenShown, null, 'leaving the map dropped the waiting request');
   w.writes.length = 0; const transforms = w.counts.transform;
   await w.workspace.revealLeaf(leaf); await w.flush();
   assert.equal(w.writes.length, 0, 'the old map\'s request did not move or save the new one');
@@ -567,25 +567,25 @@ test('M5 the once is not used up when focusInput did not move the keyboard', () 
 
 test('a hidden first paint does not use up the toolbar clearing of the map; the paint that can see the pane does it', async () => {
   const w = makeWorld({ focusNewTab: false }); const { view, leaf } = await w.hiddenTab();
-  view.toolbarClearedFor = null; view.path = 'Maps/B/Map.md';
-  view.applyInitialViewport();
-  assert.equal(view.toolbarClearedFor, null, 'hidden: nothing to measure, the clearing is still to do');
+  view.mapCamera.toolbarClearedFor = null; view.path = 'Maps/B/Map.md';
+  view.mapCamera.applyInitialViewport();
+  assert.equal(view.mapCamera.toolbarClearedFor, null, 'hidden: nothing to measure, the clearing is still to do');
   await w.workspace.revealLeaf(leaf);
-  view.applyInitialViewport();
-  assert.equal(view.toolbarClearedFor, 'Maps/B/Map.md');
+  view.mapCamera.applyInitialViewport();
+  assert.equal(view.mapCamera.toolbarClearedFor, 'Maps/B/Map.md');
 });
 
 test('M3 a viewport save scheduled while shown is written even if the tab hides meanwhile; one requested while hidden is not', async () => {
   const w = makeWorld({ focusNewTab: true }); const { view, leaf } = await w.hiddenTab();
   w.writes.length = 0;
-  view.saveViewport(); // asked while the pane is shown (it was computed from a sized pane)
+  view.mapCamera.saveViewport(); // asked while the pane is shown (it was computed from a sized pane)
   w.workspace.selectTab({}); // another tab is selected: this one is hidden before the waiting save runs
   await w.flush();
   assert.equal(w.writes.length, 1, 'the waiting save is written');
   w.writes.length = 0;
-  view.saveViewport(); await w.flush();
+  view.mapCamera.saveViewport(); await w.flush();
   assert.deepEqual(w.writes, [], 'a save asked for while hidden is not scheduled');
-  await w.workspace.revealLeaf(leaf); view.saveViewport(); await w.flush();
+  await w.workspace.revealLeaf(leaf); view.mapCamera.saveViewport(); await w.flush();
   assert.equal(w.writes.length, 1); assert.equal(w.writes[0].width, 800);
 });
 
@@ -605,9 +605,9 @@ test('V1 switching maps A → B → A in one tab: A keeps its own viewport, B ke
   w.workspace.requestSaveLayout = () => {};
   // A pan on A that is still waiting for its 250 ms save when the switch starts.
   view.map.viewport = { x: 210, y: -35, zoom: 1.4 };
-  view.viewportTimer = setTimeout(() => assert.fail('the pending save must be flushed by the switch, not by its timer'), 60000);
+  view.mapCamera.viewportTimer = setTimeout(() => assert.fail('the pending save must be flushed by the switch, not by its timer'), 60000);
   await w.plugin.mutate(() => open.call(view, pathB));
-  assert.equal(view.viewportTimer, null, 'the switch claimed the pending save');
+  assert.equal(view.mapCamera.viewportTimer, null, 'the switch claimed the pending save');
   assert.equal(view.path, pathB); assert.deepEqual(plain(view.map.viewport), { x: -40, y: 12, zoom: 0.5 }, 'B opens at its own viewport');
   await w.plugin.mutate(() => open.call(view, pathA));
   assert.deepEqual(plain(view.map.viewport), { x: 210, y: -35, zoom: 1.4 }, "A comes back at the viewport it was left at");

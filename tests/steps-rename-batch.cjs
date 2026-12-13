@@ -70,9 +70,9 @@ function harness() {
       Object.assign(view, { render() {}, refreshCard() {}, restoreCrossProxies() {}, hydrateFailedReportTargets: async () => {}, aimActiveForPath: () => false,  }); Object.assign(view.mapWrite ??= {}, { resolveMapConflict: async () => false }); view.historyTravel.updateHistoryButtons = () => {}; view.argumentBar.focusArgumentRootOnce = () => {};
   Object.assign(view.mapCanvas ??= {}, { typingInField: () => false });
       await view.mapWrite.hydrate();
-      const hydrate = view.mapWrite.hydrate.bind(view.mapWrite), synchronize = view.synchronize.bind(view);
+      const hydrate = view.mapWrite.hydrate.bind(view.mapWrite), synchronize = view.mapDiskSync.synchronize.bind(view.mapDiskSync);
       view.mapWrite.hydrate = (...args) => { counts.hydrates++; return hydrate(...args); };
-      view.synchronize = (...args) => { counts.syncs++; return synchronize(...args); };
+      view.mapDiskSync.synchronize = (...args) => { counts.syncs++; return synchronize(...args); };
       views.push(view);
       return view;
     }

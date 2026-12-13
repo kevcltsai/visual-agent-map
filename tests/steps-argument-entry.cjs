@@ -128,7 +128,7 @@ test('the proposition card takes the keyboard focus once, not just the camera, w
   const cardFocus = card.focus.bind(card);
   card.focus = options => { card.focusOptions = options; cardFocus(); };
   const panned = [];
-  const view = { map: { id: 'm1', nodes: [{ id: 'p' }, { id: 's' }, { id: 'c' }, { id: 'v' }, { id: 'e' }], argumentMap: machine.newArgumentMap(roles, 'run') }, focusNode: node => panned.push(node.id), mapCanvas: { cardEls: new Map([['p', card]]) } };
+  const view = { map: { id: 'm1', nodes: [{ id: 'p' }, { id: 's' }, { id: 'c' }, { id: 'v' }, { id: 'e' }], argumentMap: machine.newArgumentMap(roles, 'run') }, mapCamera: { focusNode: node => panned.push(node.id) }, mapCanvas: { cardEls: new Map([['p', card]]) } };
   barOf(view).argumentFocusMapId = 'm1';
   barOf(view).focusArgumentRootOnce();
   assert.deepEqual(panned, ['p']);
@@ -164,7 +164,8 @@ test('switch off: the opening screen offers no research tab (host has no startAr
 
 test('switch off: the re-run button and the resume buttons are gone, existing cards still render', async () => {
   const src = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8')
-    + fs.readFileSync(path.join(root, 'experiences/visual-map/argument-bar.ts'), 'utf8');
+    + fs.readFileSync(path.join(root, 'experiences/visual-map/argument-bar.ts'), 'utf8')
+    + fs.readFileSync(path.join(root, 'experiences/visual-map/card-body.ts'), 'utf8');
   assert.match(src, /argumentEnabled\(this\.plugin\) \? argumentView : \{ \.\.\.argumentView, action: undefined, resume: undefined \}/);
   assert.match(src, /view\.action === "resume" && argumentEnabled\(this\.plugin\)/);
   assert.match(src, /if \(!argumentEnabled\(this\.plugin\) \|\| this\.rerunning/);

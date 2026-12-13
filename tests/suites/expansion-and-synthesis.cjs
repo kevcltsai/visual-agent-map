@@ -1737,7 +1737,7 @@ integrationTest('selection bar shows Research; starting leaves selection mode an
     createEl(n, v = {}) { const c = element(n, v); this.children.push(c); return c; }, createSpan(v = {}) { const c = element('span', v); this.children.push(c); return c; },
     addEventListener(n, fn) { this.listeners[n] = fn; }, addClass(n) { this.cls = `${this.cls} ${n}`.trim(); }, setAttr(k, v) { this.attrs[k] = v; } });
   const all = root => [root, ...root.children.flatMap(all)];
-  const bar = (view = h.view) => { const root = element('workspace'); view.renderSelectionBar(root); return all(root); };
+  const bar = (view = h.view) => { const root = element('workspace'); view.selectionBar.renderSelectionBar(root); return all(root); };
   const toolbar = () => { const root = element('content'); h.view.researchStatus.renderMultiResearchStatus(root); return all(root); };
   h.view.notes = new Map(h.nodes.map(n => [n.id, { title: n.id }]));
   let items = bar(); const research = () => items.find(i => i.tag === 'button' && /^Research( 1 topic)?$/.test(i.text));

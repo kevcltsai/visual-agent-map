@@ -39,7 +39,7 @@ async function harness(spec, language = 'en') {
   view.mapLayout.cardHeightOf = () => 80;
   const named = title => view.map.nodes.find(n => view.notes.get(n.id)?.title === title);
   const select = titles => { if (!view.selection.state.multiSelectMode) view.selection.toggleMultiSelect(); view.selection.replaceMulti(titles.map(title => named(title).id)); };
-  const bar = () => view.renderSelectionBar(dom.element('div'));
+  const bar = () => view.selectionBar.renderSelectionBar(dom.element('div'));
   const files = () => new Map([...contents].filter(([path]) => path.startsWith('Agent Workspace/Topics/map-b/')));
   return { repo, view, named, select, bar, notices, files, settled: () => pending };
 }
@@ -362,7 +362,7 @@ test('B19c: no disabled reason on the selection bar, under it, or under a greyed
     }
     const reasons = [];
     h.view.uiParts.newMenu = () => { const m = { addItem(build) { const chain = { setTitle() { return chain; }, setIcon() { return chain; }, setWarning() { return chain; }, setDisabled() { return chain; }, onClick() { return chain; } }; chain.dom = { setAttr(name, value) { if (name === 'title') reasons.push(value); }, addClass() {}, createDiv(v) { reasons.push(v.text); return {}; } }; build(chain); return m; }, addSeparator() { return m; }, showAtMouseEvent() {} }; return m; };
-    h.view.openSelectionMoreMenu({}, h.view.selection.state.multiSelected.size);
+    h.view.selectionBar.openSelectionMoreMenu({}, h.view.selection.state.multiSelected.size);
     texts.push(...reasons);
   };
   h.select(['A', 'A1', 'B']);
@@ -381,7 +381,7 @@ test('B19c: no disabled reason on the selection bar, under it, or under a greyed
   assert.ok(texts.length >= 6, `reasons were collected: ${texts.length}`);
   for (const text of texts) assert.doesNotMatch(text, /\{\d+\}/, text);
   // Every view entry that turns an action's reason into text fills its {0}, {1}… from reasonArgs.
-  const view = ['view.ts', 'card-toolbar.ts', 'card-menu.ts'].map(name => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', `experiences/visual-map/${name}`), 'utf8')).join('\n');
+  const view = ['view.ts', 'card-toolbar.ts', 'card-menu.ts', 'selection-bar.ts'].map(name => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', `experiences/visual-map/${name}`), 'utf8')).join('\n');
   const calls = view.match(/\bt\((availability|state)\.reasonKey[^)]*\)/g) ?? [];
   assert.ok(calls.length >= 4, `the reason entries were found: ${calls.length}`);
   for (const call of calls) assert.match(call, /reasonArgs/, call);
@@ -400,7 +400,7 @@ test('B19c structure lock: the selection ⋯ keeps Add frame and Add summary on;
   h.select(['A', 'B']);
   const entries = [];
   h.view.uiParts.newMenu = () => { const m = { addItem(build) { const it = {}; const chain = { setTitle(v) { it.text = v; return chain; }, setIcon() { return chain; }, setWarning() { return chain; }, setDisabled(v) { it.disabled = !!v; return chain; }, onClick() { return chain; } }; build(chain); entries.push(it); return m; }, addSeparator() { return m; }, showAtMouseEvent() {} }; return m; };
-  h.view.openSelectionMoreMenu({}, 2);
+  h.view.selectionBar.openSelectionMoreMenu({}, 2);
   for (const text of ['Add frame', 'Add summary bracket']) {
     const entry = entries.find(item => item.text === text);
     assert.ok(entry, `${text} is listed: ${entries.map(item => item.text)}`); assert.equal(entry.disabled, false, text);

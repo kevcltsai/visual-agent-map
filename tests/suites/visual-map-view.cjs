@@ -874,7 +874,7 @@ integrationTest('select mode: the narrow bar names Merge / Research by count, ke
   view.selection.toggleMultiSelect(); fixture.build();
   const labels = ids => {
     view.applySelectionChange(view.selection.replaceMulti(ids));
-    const bar = view.renderSelectionBar(selectionDom()('div'));
+    const bar = view.selectionBar.renderSelectionBar(selectionDom()('div'));
     return bar.children.filter(child => child.tag === 'button').map(button => [button.text, button.disabled, button.attrs['aria-label']]);
   };
   assert.deepEqual(labels([]), [], 'no card picked: the bar is empty');
@@ -882,17 +882,17 @@ integrationTest('select mode: the narrow bar names Merge / Research by count, ke
   assert.deepEqual(labels(['a']).slice(0, 5), [['Merge', false, undefined], ['Research', false, 'Research 1 topic'], ['Color ▾', false, undefined], ['Size ▾', false, undefined], ['Move to…', false, undefined]]);
   assert.deepEqual(labels(['a', 'b', 'c']).slice(0, 5), [['Merge', false, undefined], ['Research', false, 'Research 3 topics'], ['Color ▾', false, undefined], ['Size ▾', false, undefined], ['Move to…', false, undefined]]);
   assert.deepEqual(labels(['a', 'b', 'c']).map(([text]) => text), ['Merge', 'Research', 'Color ▾', 'Size ▾', 'Move to…', '⋯', 'Done']);
-  const countBar = view.renderSelectionBar(selectionDom()('div'));
+  const countBar = view.selectionBar.renderSelectionBar(selectionDom()('div'));
   assert.equal(countBar.children[0].text, '3 selected'); assert.match(countBar.children[0].attrs['aria-label'], /^Selected 3: /, 'the names moved to the aria-label');
   const { translate } = load('i18n.ts');
   assert.equal(translate('zh-TW', 'ui.synthesize_0_topics', 3), '整合 3 個議題'); assert.equal(translate('zh-TW', 'ui.research_0_topics', 3), '研究 3 個議題');
   // Everything the old panel had that the bar does not show is in More.
   view.applySelectionChange(view.selection.replaceMulti(['a', 'b', 'c']));
-  const bar = view.renderSelectionBar(selectionDom()('div'));
+  const bar = view.selectionBar.renderSelectionBar(selectionDom()('div'));
   const entries = recordMenus(view)(bar.children.find(child => child.classes.has('vam-selection-more')));
   assert.deepEqual(entries.map(entry => entry.title), ['Synthesize 3 topics', 'Copy to…', 'Add frame', 'Add summary bracket', 'Lock from AI', 'Delete selected']);
   view.applySelectionChange(view.selection.replaceMulti(['a']));
-  const single = recordMenus(view)(view.renderSelectionBar(selectionDom()('div')).children.find(child => child.classes.has('vam-selection-more')));
+  const single = recordMenus(view)(view.selectionBar.renderSelectionBar(selectionDom()('div')).children.find(child => child.classes.has('vam-selection-more')));
   assert.equal(single.find(entry => entry.title === 'Synthesize').disabled, true, 'integration needs two topics');
 });
 integrationTest('select mode toggles cards in place, keeps checkboxes out of the tab order and survives a full render', () => {
@@ -1775,7 +1775,7 @@ integrationTest('select mode: the Merge button stays focusable, names the reason
   const fixture = selectionView(load); const { view } = fixture;
   const { translate } = load('i18n.ts');
   view.selection.toggleMultiSelect(); fixture.build();
-  const bar = ids => { view.selection.replaceMulti(ids); const el = view.renderSelectionBar(selectionDom()('div')); return el.children.find(child => child.tag === 'button' && /^Merge/.test(child.text)); };
+  const bar = ids => { view.selection.replaceMulti(ids); const el = view.selectionBar.renderSelectionBar(selectionDom()('div')); return el.children.find(child => child.tag === 'button' && /^Merge/.test(child.text)); };
   const one = bar(['a']);
   assert.equal(one.disabled, false, 'never natively disabled, so keyboard users can reach it');
   assert.equal(one.attrs['aria-disabled'], 'true'); assert.equal(one.attrs.title, translate('en', 'ui.merge_needs_two'));

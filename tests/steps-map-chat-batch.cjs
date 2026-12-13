@@ -250,11 +250,11 @@ async function rig(options = {}) {
     multiResearchKey: () => 'k',
     canSelectTopics: () => true,
     readMapSourceGroups: async () => [],
-    render() {},
-    startMultiResearch: async (request, _retry, _settled, outcome, _signal, onTopic) => {
-      starts.push({ request: plain(request), selected: [...instance.selection.state.multiSelected], onTopic, outcome });
-    }
+    render() {}
   });
+  instance.multiResearch.startMultiResearch = async (request, _retry, _settled, outcome, _signal, onTopic) => {
+    starts.push({ request: plain(request), selected: [...instance.selection.state.multiSelected], onTopic, outcome });
+  };
   Object.assign(instance.chatTurn, { chatConversation: 1, chatResearched: new Map(), chatTurnReferences: [] });
   globalThis.__notices = notices;
   return { instance, chat, starts, nodes };

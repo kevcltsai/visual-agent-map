@@ -210,7 +210,7 @@ test('wiring: the toolbar button follows Run all (owner 2026-12-03), a narrow he
   assert.match(narrow, /researchAllMenu\(/, 'a narrow header lists the choices in ⋯');
   const actions = view.slice(view.indexOf('private openMapActions('), view.indexOf('private showMenuUnder('));
   assert.ok(actions.length > 0 && !actions.includes('researchAllMenu('), '⋯ itself no longer has it');
-  assert.match(view, /onTopic\?: \(topic: ChatWorkTopic\) => void,\s*\/\*\*[^]*?explicitIds\?: readonly string\[\]/);
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/multi-research.ts'), 'utf8'), /onTopic\?: \(topic: ChatWorkTopic\) => void,\s*\/\*\*[^]*?explicitIds\?: readonly string\[\]/);
   assert.match(view, /bookPipelineRuns\?\.stop\(this\.path\);\s*\/\/[^\n]*\n\s*this\.stopResearchAll\(\);/, 'switching maps stops it');
   assert.match(view, /async onClose\(\)[^]*?this\.exitPresentation\(false\);\s*this\.stopResearchAll\(\);/, 'closing the view stops it');
 });
@@ -248,7 +248,7 @@ test('stop: kills the leaf batch under its own research-all key, never the multi
   assert.notEqual('research-all-leaves:m.md', 'multi-research:m.md');
   // The leaf batch passes its key; the batch takes it instead of the multi-research key, so a user's batch (own key) keeps running.
   assert.match(view, /ids,\s*this\.runAvailability\.researchAllLeafKey\(after\),\s*session \? \{ session \} : undefined\s*\);/);
-  assert.match(view, /const key = batchKey \?\? this\.runAvailability\.multiResearchKey\(\);/);
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/multi-research.ts'), 'utf8'), /const key = batchKey \?\? this\.runAvailability\.multiResearchKey\(\);/);
 });
 
 test('coordinator: after launch the external signal no longer reaches the batch; stopping the research-all key aborts it and leaves a multi-research batch running', async () => {
@@ -270,7 +270,7 @@ test('coordinator: after launch the external signal no longer reaches the batch;
 });
 
 test('(b) wiring: a multi-research run started with a batch key (research all) posts no notice of its own; onSettled still runs', () => {
-  const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/multi-research.ts'), 'utf8');
   const at = view.indexOf('ui.multi_research_stopped');
   assert.ok(at > 0);
   const before = view.slice(Math.max(0, at - 700), at);
@@ -384,14 +384,15 @@ test('wiring (R2-3, M-c): a planned parent of research all is written in the car
   const integrate = module.slice(from, module.indexOf('async proposeIntegrationDirections(', from));
   assert.match(integrate, /outputLanguage = this\.host\.cards\(\)\.batchCardLanguage\(languageSource, note\);\s*this\.settleUnran\(session, id\);\s*planBrief = session\.brief\(/);
   assert.match(integrate, /planBrief,\s*outputLanguage,\s*scope:/);
-  const multi = view.slice(view.indexOf('private async runMultiResearch'));
+  const multiResearch = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/multi-research.ts'), 'utf8');
+  const multi = multiResearch.slice(multiResearch.indexOf('private async runMultiResearch'));
   assert.match(multi, /if \(planned\) this\.topicIntegration\.settleUnran\(session!, child\.id\);/);
   assert.match(multi, /planUserText,\s*outputLanguage,/);
   assert.match(module, / settleUnran\([^)]*\): void \{\s*for \(const other of session\.prerequisitesOf\(id\)\) if \(!session\.outcomeOf\(other\)\) session\.settle\(other, "skipped"\)/);
 });
 test('wiring (M-d): the plan of a multi-selection batch starts with a comparison with the map the batch began on', () => {
-  const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
-  assert.match(view, /prepare: async \(planSignal: AbortSignal\): Promise<void> => \{[^]{0,400}this\.path !== batchMap\.path \|\| this\.map\?\.id !== batchMap\.id\)\s*throw[^;]*;\s*this\.planningBatches\.add\(key\);/);
+  const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/multi-research.ts'), 'utf8');
+  assert.match(view, /prepare: async \(planSignal: AbortSignal\): Promise<void> => \{[^]{0,400}this\.session\.path !== batchMap\.path \|\| this\.session\.map\?\.id !== batchMap\.id\)\s*throw[^;]*;\s*this\.planningBatches\.add\(key\);/);
 });
 
 // Two flows (tree kinds P3): the pure parts.

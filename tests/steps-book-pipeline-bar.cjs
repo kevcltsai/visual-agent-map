@@ -1099,17 +1099,20 @@ test('book settings: the shown values are the root frontmatter first, then the p
   assert.equal(shown.tone ?? '', decided.tone ?? '');
 });
 
+/** The view's own BookStart over a plain fake view (the fake is its own session). */
+const startOf = view => Reflect.get(bundle.VisualAgentMapView.prototype, 'bookStart', Object.assign(view, { session: view }));
+
 test('book settings: the view reads the root card and opens the modal with the effective values; an unreadable root or no root gives a Notice and no modal', async () => {
   setUiLanguage('zh-TW');
   const proto = bundle.VisualAgentMapView.prototype;
   const opened = [];
   const view = (readBookCardForChat, nodes) => ({ map: { nodes }, app: {}, plugin: { readBookCardForChat }, openMapModal: m => { opened.push(m); return m; } });
   const before = notices.length;
-  await proto.showBookSettings.call(view(async () => ({ settings: { reader: 'own' }, raw: '' }), [{ id: 'k', path: 'k.md', parentId: 'r' }, { id: 'r', path: 'r.md' }]));
+  await startOf(view(async () => ({ settings: { reader: 'own' }, raw: '' }), [{ id: 'k', path: 'k.md', parentId: 'r' }, { id: 'r', path: 'r.md' }])).showBookSettings();
   assert.equal(opened.length, 1);
   assert.equal(opened[0].values.reader, 'own');
-  await proto.showBookSettings.call(view(async () => { throw new Error('gone'); }, [{ id: 'r', path: 'r.md' }]));
-  await proto.showBookSettings.call(view(async () => ({ settings: {}, raw: '' }), []));
+  await startOf(view(async () => { throw new Error('gone'); }, [{ id: 'r', path: 'r.md' }])).showBookSettings();
+  await startOf(view(async () => ({ settings: {}, raw: '' }), [])).showBookSettings();
   assert.equal(opened.length, 1, 'no modal for a failed read or a map without a root');
   assert.equal(notices.length - before, 2);
 });

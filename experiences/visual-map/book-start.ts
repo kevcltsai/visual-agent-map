@@ -1,0 +1,381 @@
+import { selectionOutputLanguage } from "../../core/content-language";
+import { unitForLanguage } from "../../core/book-pipeline/length-plan";
+import { bookStructure } from "../../core/book-pipeline/structure";
+import { bookReadingOrder } from "./presentation-order";
+import { t } from "../../i18n";
+import { Notice } from "obsidian";
+import { BookPipelineRunError, type AuthorInput, type AuthorOutcome } from "./book-pipeline-run";
+import { BOOK_OPEN_SOURCES_RULE, bookAuthorRequirements, effectiveSettings } from "../../core/book-pipeline/settings";
+import { parseBookPlanDecisions } from "../../core/book-pipeline/plan-text";
+import {
+  BOOK_SETTING_FIELDS,
+  bookKindOf,
+  type BookSettings,
+  readBookPipeline,
+  readPipelineStage
+} from "../../core/book-pipeline/model";
+import type { BookProgressModel, CardLights } from "../../core/book-pipeline/progress";
+import { bookProgressAnswerText, bookProgressOf, bookRefusalText, isBookGate1Waiting } from "./book-pipeline-ui";
+import { CARD_ACTION_REASONS, type CardAvailability } from "./card-actions";
+import {
+  BOOK_SUGGEST_TIMEOUT_MS,
+  BookSettingsViewModal,
+  BookStartModal,
+  deletedChapterTitles
+} from "./book-pipeline-start-modal";
+import { TaskOptions } from "./modals";
+import { type App } from "obsidian";
+import type VisualAgentMapPlugin from "../../main";
+import { type BookBar } from "./book-bar";
+import { type BookChapterReview } from "./book-chapter-review";
+import { type MapChatChainRunner } from "./map-chat-chain-run";
+import { Modal } from "obsidian";
+import { type ResearchRun } from "./research-run";
+import { type RunAvailability } from "./run-availability";
+import { type MapSession } from "./session/map-session";
+
+/** What starting and running a picture book needs from the map view. */
+export interface BookStartHost {
+  session(): MapSession;
+  plugin(): VisualAgentMapPlugin;
+  app(): App;
+  bookBar(): BookBar;
+  chapterReview(): BookChapterReview;
+  chatChainRunner(): MapChatChainRunner | undefined;
+  researchRun(): ResearchRun;
+  runAvailability(): RunAvailability;
+  closed(): boolean;
+  render(): void;
+  notesLoading(): boolean;
+  openMapModal<M extends Modal>(modal: M): M;
+}
+
+/** The book's progress model, its start and settings cards, and the runner's author step. */
+export class BookStart {
+  constructor(private readonly host: BookStartHost) {}
+  private get map(): MapSession["map"] {
+    return this.host.session().map;
+  }
+  private get path(): string {
+    return this.host.session().path;
+  }
+  private get notes(): MapSession["notes"] {
+    return this.host.session().notes;
+  }
+  private get plugin(): VisualAgentMapPlugin {
+    return this.host.plugin();
+  }
+  private get app(): App {
+    return this.host.app();
+  }
+  private get bookBar(): BookBar {
+    return this.host.bookBar();
+  }
+  private get chapterReview(): BookChapterReview {
+    return this.host.chapterReview();
+  }
+  private get chatChainRunner(): MapChatChainRunner | undefined {
+    return this.host.chatChainRunner();
+  }
+  private get researchRun(): ResearchRun {
+    return this.host.researchRun();
+  }
+  private get runAvailability(): RunAvailability {
+    return this.host.runAvailability();
+  }
+  private get closed(): boolean {
+    return this.host.closed();
+  }
+  /** The picture-book start card while it is open (closed with the view). */
+  bookStartModal: BookStartModal | null = null;
+  /** The book's progress model for the paint in progress (built once, not once per card); null outside a paint. */
+  paintBookModel: { value: BookProgressModel | undefined } | null = null;
+  /** The book's one progress model, with the inputs the bar reads; undefined without a usable (old-engine) book. */
+  bookModel(): BookProgressModel | undefined {
+    if (!this.map || !this.path || this.bookBar.isV2BookMap()) return undefined;
+    const read = readBookPipeline(this.map);
+    if (read.kind !== "usable") return undefined;
+    return bookProgressOf(
+      read.data,
+      this.plugin.getBookPipelineProgress(this.path),
+      id => readPipelineStage(this.notes.get(id)?.pipelineStage),
+      id => this.notes.get(id)?.pipelineIssue,
+      id => this.chapterReview.isResolved(id)
+    );
+  }
+  /** A card's three lights from the one progress model (the bar reads the same model); undefined for a card outside the run. */
+  bookLightsOf(nodeId: string): CardLights | undefined {
+    return (this.paintBookModel ? this.paintBookModel.value : this.bookModel())?.cards.find(
+      card => card.nodeId === nodeId
+    );
+  }
+  /** The chat's answer when asked how far the book is; null on a map without a book (the message then goes to the AI). */
+  bookProgressFromChat(): string | null {
+    if (this.host.notesLoading()) return null;
+    const model = this.bookModel();
+    return model ? bookProgressAnswerText(model) : null;
+  }
+  /** The bar's "Book settings": the root topic's six settings as the run reads them (its own value, else the plan's decision), read-only. */
+  async showBookSettings(): Promise<void> {
+    const root = this.map?.nodes.find(node => !node.parentId);
+    const run = this.map ? readBookPipeline(this.map) : undefined;
+    try {
+      if (!root) throw new Error("missing");
+      const card = await this.plugin.readBookCardForChat(root.path);
+      this.host.openMapModal(
+        new BookSettingsViewModal(
+          this.app,
+          effectiveSettings(card.settings, parseBookPlanDecisions(card.raw)),
+          card.sourceCheck ?? "summary",
+          card.tokenLimit ?? null,
+          // The run's own reading time (an older run has none: nothing is shown, and the old hint stays).
+          run?.kind === "usable" ? run.data.lengthPlan?.minutes : undefined,
+          // The run's own copy of the kind (an older run has none and reads as illustrated); no run, nothing shown.
+          run?.kind === "usable" ? bookKindOf(run.data.kind) : undefined
+        )
+      );
+    } catch {
+      new Notice(t("ui.book_settings_view_failed"));
+    }
+  }
+  /** The chat's "continue" while the run waits at gate 1: confirms the plan. null when this map is not waiting there. */
+  bookGate1FromChat(): Promise<string> | null {
+    const path = this.path;
+    const read = this.map ? readBookPipeline(this.map) : null;
+    if (!path || !read || read.kind !== "usable") return null;
+    if (!isBookGate1Waiting(this.plugin.getBookPipelineProgress(path), read.data)) return null;
+    return this.plugin.confirmBookGate1(path).then(
+      () => {
+        if (!this.closed) this.host.render();
+        return t("ui.book_chat_gate1_confirmed");
+      },
+      error => {
+        if (!this.closed) this.host.render();
+        return bookRefusalText(error);
+      }
+    );
+  }
+  /** The toolbar button and the command: start a picture-book run on this map. */
+  async startBookPipelineFromUi(
+    options: { restart?: boolean; prefill?: { reader?: string; minutes: number } } = {}
+  ): Promise<void> {
+    const map = this.map;
+    if (!this.path || !map) return;
+    if (this.bookBar.isV2BookMap()) {
+      new Notice(t("ui.book_v2_notice"));
+      return;
+    }
+    const path = this.path;
+    const roots = map.nodes.filter(node => !node.parentId);
+    // A map with a run still going (or one that cannot be read) has nothing to confirm: the entry answers with its own sentence.
+    // So does a map without exactly one root topic: the card would only lead to the same refusal.
+    const existing = readBookPipeline(map);
+    // A restart is only for a run that is stopped (any phase before done): the card opens, and confirming replaces that run.
+    const restart = options.restart === true && existing.kind === "usable" && existing.data.status === "stopped";
+    const startable =
+      existing.kind === "absent" || (existing.kind === "usable" && existing.data.phase === "done") || restart;
+    // A root alone (no chapter cards) gets the runner's plain refusal instead of a card that could only lead to it.
+    if (!startable || roots.length !== 1 || map.nodes.length < 2)
+      return this.bookBar.bookEntry(() => this.plugin.startBookPipeline(path));
+    if (this.bookStartModal?.isShown) return;
+    const root = roots.length === 1 ? roots[0] : undefined;
+    const rootNote = root ? await this.plugin.repo.readNote(root.path).catch(() => null) : null;
+    if (this.closed || this.bookStartModal?.isShown) return;
+    const settings = this.plugin.settings;
+    // The grey suggestions: one call on the picture model, dropped when the card closes (Start, Cancel, view closed) or after 20 s.
+    const suggesting = new AbortController();
+    const suggestTimer = window.setTimeout(() => suggesting.abort(), BOOK_SUGGEST_TIMEOUT_MS);
+    // A chapter not loaded into the view is named by its file name, so a deleted chapter of the same name is not reported as gone.
+    const chapterTitles = new Map(
+      map.nodes.map(node => [
+        node.id,
+        this.notes.get(node.id)?.title ?? (node.path.split("/").pop() ?? "").replace(/\.md$/, "")
+      ])
+    );
+    const startOrder = bookReadingOrder(map);
+    const parentIds = new Map(map.nodes.map(node => [node.id, node.parentId]));
+    const startStructure = bookStructure(startOrder, id => parentIds.get(id), root?.id ?? "");
+    const modal = new BookStartModal(this.app, {
+      cards: startOrder.length,
+      trialCards: startStructure.trialOf().length,
+      structure: {
+        chapters: startStructure.chapters.length,
+        sections: startStructure.chapters.reduce((sum, id) => sum + startStructure.sectionsOf(id).length, 0)
+      },
+      models: {
+        plan: settings.bookPlanModel,
+        write: settings.bookWriteModel,
+        images: settings.bookImageModel,
+        proof: settings.bookProofModel
+      },
+      // Nothing is saved while the card is open: Start saves the picks (see onStart).
+      modelChoice: { ...this.bookBar.bookModelChoice(), onChange: () => undefined },
+      settings: rootNote?.bookSettings ?? {},
+      sourceCheck: rootNote?.bookSourceCheck ?? "summary",
+      tokenLimit: rootNote?.bookTokenLimit,
+      ...(rootNote?.bookReadingMinutes !== undefined ? { readingMinutes: rootNote.bookReadingMinutes } : {}),
+      ...(rootNote?.bookKind ? { kind: rootNote.bookKind } : {}),
+      ...(options.prefill ? { prefill: options.prefill } : {}),
+      unit: unitForLanguage(selectionOutputLanguage(settings.language, "")),
+      deletedChapterTitles: deletedChapterTitles(
+        existing.kind === "usable" ? existing.data.chapters : undefined,
+        chapterTitles
+      ),
+      chapterTitles: [...chapterTitles.values()],
+      onClose: () => {
+        window.clearTimeout(suggestTimer);
+        suggesting.abort();
+      },
+      onStart: (patch, picked, sourceCheck, tokenLimit, minutes, kind) => {
+        void this.bookBar.bookEntry(async () => {
+          // A chat chain holding the map refuses before anything is written.
+          if (this.bookPipelineBlocked()) throw new BookPipelineRunError("blocked");
+          // The models picked in the card are saved only now (a Cancel leaves the settings as they were).
+          const keys = {
+            plan: "bookPlanModel",
+            write: "bookWriteModel",
+            images: "bookImageModel",
+            proof: "bookProofModel"
+          } as const;
+          let modelsChanged = false;
+          for (const step of Object.keys(keys) as (keyof typeof keys)[])
+            if (picked[step] && this.plugin.settings[keys[step]] !== picked[step]) {
+              this.plugin.settings[keys[step]] = picked[step];
+              modelsChanged = true;
+            }
+          if (modelsChanged) await this.plugin.saveSettings();
+          // Only the fields the owner changed are written, and only to the root topic; an empty field is left for the global plan.
+          if (root && Object.keys(patch).length) await this.plugin.repo.writeBookSettings(root.path, patch);
+          // The source check is stored on the root only when it changed (summary removes the key).
+          if (root && sourceCheck !== (rootNote?.bookSourceCheck ?? "summary"))
+            await this.plugin.repo.writeBookSourceCheck(root.path, sourceCheck);
+          // The token limit is stored on the root only when it changed (automatic removes the key).
+          if (root && tokenLimit !== rootNote?.bookTokenLimit)
+            await this.plugin.repo.writeBookTokenLimit(root.path, tokenLimit);
+          // The reading time is saved before the run starts: the runner reads it from the root and keeps it with the run. A failed write
+          // throws here, so the run never starts with another length.
+          if (root && minutes !== rootNote?.bookReadingMinutes)
+            await this.plugin.repo.writeBookReadingMinutes(root.path, minutes);
+          // The kind of book is saved the same way (illustrated removes the key), still before the run reads it.
+          if (root && kind !== bookKindOf(rootNote?.bookKind)) await this.plugin.repo.writeBookKind(root.path, kind);
+          await this.plugin.startBookPipeline(path, restart ? { restart: true } : undefined);
+        });
+      }
+    });
+    const suggestCall = !!root && BOOK_SETTING_FIELDS.some(field => !rootNote?.bookSettings?.[field]?.trim());
+    if (root && suggestCall) {
+      const children = map.nodes.filter(node => node.parentId === root.id).slice(0, 40);
+      const request = (async (): Promise<BookSettings> => {
+        const chapters = (
+          await Promise.all(
+            children.map(node =>
+              this.plugin.repo.readNote(node.path).then(
+                note => note.title,
+                () => ""
+              )
+            )
+          )
+        ).filter(Boolean);
+        return this.plugin.suggestBookSettings(
+          { mapPath: path, title: rootNote?.title ?? "", summary: rootNote?.summary ?? "", chapters },
+          suggesting.signal
+        );
+      })();
+      const dropped = new Promise<never>((_, reject) =>
+        suggesting.signal.addEventListener("abort", () => reject(new Error("suggestion dropped")), { once: true })
+      );
+      // Failed, timed out or late: the fields stay blank and the card starts as usual.
+      void Promise.race([request, dropped]).then(
+        found => modal.setSuggestions(found),
+        () => modal.setSuggestions(null)
+      );
+      request.catch(() => undefined);
+    }
+    this.bookStartModal = modal;
+    this.host.openMapModal(modal);
+    // No call is made (every field filled, or no root): the "thinking up suggestions" line must not stay.
+    if (!suggestCall) modal.setSuggestions(null);
+  }
+  /** True while a conversation chain or a multi-select research holds this map: a picture-book run must not start or write then. */
+  bookPipelineBlocked(): boolean {
+    return (
+      (!!this.chatChainRunner?.current && !this.bookBar.bookStructureOwn) ||
+      this.bookBar.bookPlanApplying ||
+      this.plugin.expansionBatches.get(this.runAvailability.multiResearchKey())?.status === "running" ||
+      (!!this.path && this.plugin.argumentRuns.isRunning(this.path))
+    );
+  }
+  /** The picture-book author step: one card's single-card research (rewrite, no charts), mapped to the runner's outcomes. */
+  async runBookAuthor(input: AuthorInput): Promise<AuthorOutcome> {
+    const node = this.map?.nodes.find(item => item.id === input.nodeId);
+    if (!node || node.path !== input.path) return { outcome: "failed", reason: "missing" };
+    let written = false;
+    let exhausted = false;
+    let discarded = false;
+    const choices: TaskOptions = {
+      rewrite: true,
+      runOnce: { model: input.model, reasoning: input.reasoning },
+      researchMode: "research",
+      researchDepth: "normal",
+      visualMode: "off",
+      requirements:
+        (input.requirements ??
+          (input.instruction
+            ? `${bookAuthorRequirements(input.settings, input.slots, input.chapters, input.group, input.kind)}\n\n${input.instruction}`
+            : bookAuthorRequirements(input.settings, input.slots, input.chapters, input.group, input.kind))) +
+        (input.sourceCheck === "open" ? `\n\n${BOOK_OPEN_SOURCES_RULE}` : ""),
+      outputLanguage: input.language
+    };
+    this.bookBar.bookAuthoring.set(node.path, Date.now());
+    try {
+      await this.researchRun.researchChild(
+        node,
+        input.signal,
+        () => undefined,
+        choices,
+        false,
+        () => {
+          written = true;
+        },
+        undefined,
+        undefined,
+        {
+          pipeline: {
+            authorize: input.authorize,
+            finalize: input.finalize,
+            ...(input.refusal ? { refusal: input.refusal } : {}),
+            ...(input.keepSummary ? { keepSummary: true } : {}),
+            ...(input.inPlace ? { keepStatusOnFailure: true } : {}),
+            onBudgetExhausted: () => {
+              exhausted = true;
+            },
+            onDiscarded: () => {
+              discarded = true;
+            }
+          },
+          request: {
+            admission: input.admission,
+            noContentLog: true,
+            sourceCheck: input.sourceCheck ?? "summary",
+            bookPictures: true,
+            ...(input.inPlace ? { searchOptional: true } : {})
+          },
+          template: "book-chapter"
+        }
+      );
+    } catch {
+      // The outcome comes from the flags above and the signal; the error text is never inspected.
+    } finally {
+      this.bookBar.bookAuthoring.delete(node.path);
+    }
+    if (exhausted) return { outcome: "budget-exhausted" };
+    if (written) return { outcome: "written" };
+    if (input.signal.aborted) return { outcome: "cancelled" };
+    if (discarded) return { outcome: "discarded" };
+    return { outcome: "failed", reason: "author_failed" };
+  }
+  /** The action is off because a picture-book run owns the map: the bar and its More leave such an action out. */
+  offForBook(availability: CardAvailability): boolean {
+    return !availability.ok && availability.reasonKey === CARD_ACTION_REASONS.bookLock;
+  }
+}

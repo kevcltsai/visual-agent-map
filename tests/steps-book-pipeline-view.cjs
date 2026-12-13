@@ -36,7 +36,7 @@ const legacy = require('./support-legacy-boxes.cjs')(bundle);
 const { OPEN_ISSUES_MARKER } = bundle;
 const ui = bundle, runModule = bundle, model = bundle, bundleStart = bundle;
 const flat = text => text.replace(/\s+/g, ' ');
-const view_ts = flat(['view.ts', 'book-bar.ts'].map(name => fs.readFileSync(path.join(root, 'experiences/visual-map', name), 'utf8')).join('\n'));
+const view_ts = flat(['view.ts', 'book-bar.ts', 'book-start.ts'].map(name => fs.readFileSync(path.join(root, 'experiences/visual-map', name), 'utf8')).join('\n'));
 const main_ts = fs.readFileSync(path.join(root, 'main.ts'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
 const lang = language => { setUiLanguage(language); };
@@ -395,7 +395,7 @@ async function harness({ book, stages = {}, issue, phase, keys = ['root', 'a', '
 /** The toolbar entry opens the start card; pressing its Start button runs the entry. */
 async function startFromCard(h) {
   await h.view.startBookPipelineFromUi();
-  const modal = h.view.bookStartModal;
+  const modal = h.view.bookStart.bookStartModal;
   assert.ok(modal?.isOpen, 'the start card is open');
   dom.findAll(modal.modalEl, i => i.tag === 'button').find(b => b.text === '開始').click();
   await dom.tick();
@@ -630,7 +630,7 @@ test('bar: a saved done of the same run is final even when the runner record sti
 });
 
 // ---- T3: the start card and the plain-words progress ----
-const openCard = async h => { await h.view.startBookPipelineFromUi(); return h.view.bookStartModal; };
+const openCard = async h => { await h.view.startBookPipelineFromUi(); return h.view.bookStart.bookStartModal; };
 const cardButton = (modal, text) => dom.findAll(modal.modalEl, i => i.tag === 'button').find(b => b.text === text);
 const rootPath = h => h.view.map.nodes.find(n => n.id === h.ids.root).path;
 
@@ -722,7 +722,7 @@ test('start: a map with a root and no chapter cards opens no card; the entry giv
   const h = await harness({ book: false });
   h.view.map.nodes = h.view.map.nodes.filter(n => n.id === h.ids.root);
   await h.view.startBookPipelineFromUi();
-  assert.equal(h.view.bookStartModal, null);
+  assert.equal(h.view.bookStart.bookStartModal, null);
   assert.equal(h.entries.length, 1);
 });
 
@@ -997,12 +997,12 @@ test('start card: only the fields the owner changed are written, to the root top
 test('start card: a map that already has a run opens no card (the entry answers with its own sentence); a second press while the card is open opens no second one', async () => {
   const withRun = await harness({ book: true });
   await withRun.view.startBookPipelineFromUi();
-  assert.equal(withRun.view.bookStartModal, null);
+  assert.equal(withRun.view.bookStart.bookStartModal, null);
   assert.equal(JSON.stringify(withRun.entries), JSON.stringify([['start', MAP]]));
   const h = await harness({ book: false });
   const first = await openCard(h);
   await h.view.startBookPipelineFromUi();
-  assert.equal(h.view.bookStartModal, first);
+  assert.equal(h.view.bookStart.bookStartModal, first);
 });
 
 test('start card: closing clears the focus timer, the view closes an open card with itself, and the entry is the same for the command', async () => {
@@ -1012,7 +1012,7 @@ test('start card: closing clears the focus timer, the view closes an open card w
   modal.close();
   assert.equal(modal.focusTimer, null, 'the focus timer is cleared on close');
   assert.equal(modal.isOpen, false);
-  assert.match(view_ts, /this\.closed = true; this\.bookStartModal\?\.close\(\); this\.bookStartModal = null;/);
+  assert.match(view_ts, /this\.closed = true; this\.bookStart\.bookStartModal\?\.close\(\); this\.bookStart\.bookStartModal = null;/);
   assert.match(main_ts, /view\.startBookPipelineFromUi\(\)/);
 });
 
@@ -1138,18 +1138,18 @@ test('start card: a finished map opens the card again; a running, gate, stopped 
     const h = await harness({ book: true });
     h.view.map.bookPipeline = bookData({ phase, order: [h.ids.root, h.ids.a, h.ids.b] });
     await h.view.startBookPipelineFromUi();
-    assert.equal(h.view.bookStartModal, null, phase);
+    assert.equal(h.view.bookStart.bookStartModal, null, phase);
     assert.equal(h.entries.length, 1, phase);
   }
   const stopped = await harness({ book: true });
   stopped.view.map.bookPipeline = bookData({ status: 'stopped', order: [stopped.ids.root] });
   await stopped.view.startBookPipelineFromUi();
-  assert.equal(stopped.view.bookStartModal, null);
+  assert.equal(stopped.view.bookStart.bookStartModal, null);
   assert.equal(stopped.entries.length, 1);
   const unreadable = await harness({ book: true });
   unreadable.view.map.bookPipeline = { v: 99 };
   await unreadable.view.startBookPipelineFromUi();
-  assert.equal(unreadable.view.bookStartModal, null);
+  assert.equal(unreadable.view.bookStart.bookStartModal, null);
   assert.equal(unreadable.entries.length, 1);
 });
 
@@ -1157,7 +1157,7 @@ test('start card: several root topics are refused before the card opens (M2); a 
   const many = await harness({ book: false });
   many.view.map.nodes.find(n => n.id === many.ids.a).parentId = null;
   await many.view.startBookPipelineFromUi();
-  assert.equal(many.view.bookStartModal, null, 'no card for a map the entry would refuse');
+  assert.equal(many.view.bookStart.bookStartModal, null, 'no card for a map the entry would refuse');
   assert.equal(many.entries.length, 1, 'the entry answers with its refusal');
   const h = await harness({ book: false });
   const writes = [];
@@ -1343,13 +1343,13 @@ test('restart (view): a run stopped at a gate opens the card and Start forwards 
     const g = await harness({ book: true });
     g.view.map.bookPipeline = bookData({ status: 'stopped', phase, order: [g.ids.root, g.ids.a, g.ids.b] });
     await g.view.startBookPipelineFromUi({ restart: true });
-    assert.ok(g.view.bookStartModal?.isOpen, phase);
-    cardButton(g.view.bookStartModal, '開始').click(); await dom.tick();
+    assert.ok(g.view.bookStart.bookStartModal?.isOpen, phase);
+    cardButton(g.view.bookStart.bookStartModal, '開始').click(); await dom.tick();
     assert.equal(JSON.stringify(g.entries), JSON.stringify([['start', MAP, { restart: true }]]), phase);
     const running = await harness({ book: true });
     running.view.map.bookPipeline = bookData({ status: 'running', phase, order: [running.ids.root, running.ids.a, running.ids.b] });
     await running.view.startBookPipelineFromUi({ restart: true });
-    assert.equal(running.view.bookStartModal, null, 'a waiting gate is not restarted');
+    assert.equal(running.view.bookStart.bookStartModal, null, 'a waiting gate is not restarted');
   }
 });
 
@@ -1358,7 +1358,7 @@ test('restart: the card opens with the current settings; Start replaces the stop
   await h.plugin.repo.writeBookSettings(rootPath(h), { reader: 'kids', tone: 'warm' });
   h.view.map.bookPipeline = bookData({ status: 'stopped', phase: 'planning', order: [h.ids.root, h.ids.a, h.ids.b] });
   await h.view.startBookPipelineFromUi({ restart: true });
-  let modal = h.view.bookStartModal;
+  let modal = h.view.bookStart.bookStartModal;
   assert.ok(modal?.isOpen, 'the card opens for a stopped run');
   assert.equal(field(modal, dom.findAll(modal.modalEl, i => i.tag === 'textarea')[0].attrs['aria-label']).value.length > 0, true, 'prefilled');
   assert.ok(dom.findAll(modal.modalEl, i => i.tag === 'textarea').some(f => f.value === 'warm'), 'the saved tone is shown');
@@ -1366,9 +1366,9 @@ test('restart: the card opens with the current settings; Start replaces the stop
   cardButton(modal, '取消').click(); await dom.tick();
   assert.equal(h.entries.length, 0, 'Cancel starts nothing');
   assert.equal(h.view.map.bookPipeline.status, 'stopped', 'the stopped run is untouched');
-  h.view.bookStartModal = null;
+  h.view.bookStart.bookStartModal = null;
   await h.view.startBookPipelineFromUi({ restart: true });
-  modal = h.view.bookStartModal;
+  modal = h.view.bookStart.bookStartModal;
   dom.findAll(modal.modalEl, i => i.tag === 'textarea').find(f => f.value === 'warm').value = 'cold';
   cardButton(modal, '開始').click(); await dom.tick();
   assert.equal(JSON.stringify(h.entries), JSON.stringify([['start', MAP, { restart: true }]]));
@@ -1376,13 +1376,13 @@ test('restart: the card opens with the current settings; Start replaces the stop
     const g = await harness({ book: true });
     g.view.map.bookPipeline = bookData({ status: 'running', phase, order: [g.ids.root, g.ids.a, g.ids.b] });
     await g.view.startBookPipelineFromUi({ restart: true });
-    if (phase === 'done') { assert.ok(g.view.bookStartModal?.isOpen, 'done opens its normal card'); assert.equal(g.entries.length, 0); }
-    else { assert.equal(g.view.bookStartModal, null, phase); assert.equal(g.entries.length, 1, phase); assert.equal(g.entries[0].length, 2, 'no restart flag is forwarded for ' + phase); }
+    if (phase === 'done') { assert.ok(g.view.bookStart.bookStartModal?.isOpen, 'done opens its normal card'); assert.equal(g.entries.length, 0); }
+    else { assert.equal(g.view.bookStart.bookStartModal, null, phase); assert.equal(g.entries.length, 1, phase); assert.equal(g.entries[0].length, 2, 'no restart flag is forwarded for ' + phase); }
   }
   const running = await harness({ book: true });
   running.view.map.bookPipeline = bookData({ phase: 'planning', order: [running.ids.root, running.ids.a, running.ids.b] });
   await running.view.startBookPipelineFromUi({ restart: true });
-  assert.equal(running.view.bookStartModal, null);
+  assert.equal(running.view.bookStart.bookStartModal, null);
 });
 
 // ---- T3: the toolbar replaces the panel (no side column, no toggle, no finish modal) ----
@@ -1468,19 +1468,19 @@ test('toolbar plan review counterexamples: a refused confirm is a message, not a
 test('chat "continue" while the run waits at the plan review confirms the plan through confirmBookGate1; not while writing', async () => {
   lang('zh-TW');
   const g = await gateRig({ phase: 'gate1', planReview: true });
-  const reply = await g.view.bookGate1FromChat();
+  const reply = await g.view.bookStart.bookGate1FromChat();
   assert.equal(reply, tr('ui.book_chat_gate1_confirmed'));
   assert.equal(JSON.stringify(g.entries), JSON.stringify([['confirm', MAP]]));
   assert.equal(g.view.rendered, 1, 'the map is drawn again');
   const refused = await gateRig({ phase: 'gate1', planReview: true });
   refused.plugin.confirmBookGate1 = async () => { throw new Error('nope'); };
-  assert.equal(typeof (await refused.view.bookGate1FromChat()), 'string', 'a refusal is an answer in words, not a throw');
+  assert.equal(typeof (await refused.view.bookStart.bookGate1FromChat()), 'string', 'a refusal is an answer in words, not a throw');
   const busy = await gateRig({ phase: 'gate1', planReview: true });
   busy.plugin.getBookPipelineProgress = () => progress({ phase: 'gate1', active: true });
-  assert.equal(busy.view.bookGate1FromChat(), null, 'a driving run is not waiting');
+  assert.equal(busy.view.bookStart.bookGate1FromChat(), null, 'a driving run is not waiting');
   const writing = await gateRig({ phase: 'writing' });
   writing.plugin.getBookPipelineProgress = () => progress({ phase: 'writing', active: true });
-  assert.equal(writing.view.bookGate1FromChat(), null);
+  assert.equal(writing.view.bookStart.bookGate1FromChat(), null);
   assert.deepEqual(writing.entries, []);
 });
 
@@ -1681,7 +1681,7 @@ test('card (review-a B3): after a tick resolves the chapter, its card hides the 
   assert.ok(r.view.chapterReview.resolved.has(r.ids.a));
   const after = marks();
   assert.equal(after.pills, 0, 'no orange light once resolved');
-  assert.ok(r.view.bookLightsOf(r.ids.a).proof.state === 'on', 'the resolved card reads proofread on the card');
+  assert.ok(r.view.bookStart.bookLightsOf(r.ids.a).proof.state === 'on', 'the resolved card reads proofread on the card');
   assert.equal(after.issues, 0, 'no issue line once resolved');
 });
 // ---- T9: a hand-edited chapter's box (keep / rewrite) and the rerun question (G) ----
@@ -1935,7 +1935,7 @@ test('T14 hint: the start card of a finished book with a snapshot shows the line
   h.view.map.bookPipeline.chapters = { [h.ids.a]: { title: 'a', path: 'x' }, gone: { title: '研磨', path: 'y' } };
   h.view.runAvailability.bookPipelineSeen = null;
   await h.view.startBookPipelineFromUi();
-  const modal = h.view.bookStartModal;
+  const modal = h.view.bookStart.bookStartModal;
   const shown = dom.findAll(modal.modalEl, i => i.cls.includes('vam-book-start-hint') && !i.cls.includes('is-empty'));
   assert.deepEqual(shown.map(i => i.text), ['這裡提到已不在心智圖上的章：研磨\n要的話改掉這段文字；不改也會照目前的章來寫。']);
   dom.findAll(modal.modalEl, i => i.tag === 'button').find(b => b.text === '開始').click();
@@ -2052,7 +2052,7 @@ test('P4 words in en and zh-CN; the start dialog line is the card count, time an
   assert.ok(tr('ui.book_card_menu_rerun_sub').includes('衔接句'));
   lang('zh-TW');
   assert.ok(tr('ui.book_card_menu_rerun_sub').includes('只改銜接句'));
-  assert.match(fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8'), /structure: \{\s*chapters: startStructure\.chapters\.length/);
+  assert.match(fs.readFileSync(path.join(root, 'experiences/visual-map/book-start.ts'), 'utf8'), /structure: \{\s*chapters: startStructure\.chapters\.length/);
 });
 
 // ---- fix again: the done bar's button, its confirmation card and the running line ----
@@ -2275,7 +2275,7 @@ for (const [name, opts] of v2Cases) {
     await h.view.startBookPipelineFromUi();
     assert.deepEqual(h.entries, [], 'plugin.startBookPipeline is not called');
     assert.ok(notices.includes(tr('ui.book_v2_notice')), JSON.stringify(notices));
-    assert.ok(!h.view.bookStartModal, 'no start card');
+    assert.ok(!h.view.bookStart.bookStartModal, 'no start card');
     const toolbar = dom.element('div');
     h.view.bookBar.renderBookPipelineBar(toolbar);
     const bar = dom.find(toolbar, i => i.attrs['data-mode'] === 'v2' || i.dataset?.mode === 'v2');
@@ -2288,7 +2288,7 @@ test('v2 book control: a plain map without sidecar or v2 key still starts normal
   const h = await v2Harness({});
   await h.view.startBookPipelineFromUi();
   assert.ok(!notices.includes(tr('ui.book_v2_notice')));
-  assert.ok(h.view.bookStartModal?.isOpen || h.entries.length > 0, 'start proceeds');
+  assert.ok(h.view.bookStart.bookStartModal?.isOpen || h.entries.length > 0, 'start proceeds');
 });
 test('v2 book: after Give up resolves the bar is gone at once (the view re-reads the saved map, no vault modify needed)', async () => {
   const h = await v2Harness({ sidecar: true, key: true });
@@ -2695,18 +2695,21 @@ test('book kinds: when saving the kind fails the run does not start (no other ki
 });
 
 test('book kinds: every entry that opens the card (toolbar, command, the map chat\'s start with its prefill, a restart) goes through startBookPipelineFromUi and so shows and saves the kind; the chat entry shows reader and time as one line', async () => {
-  const view_ts = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const view_ts = ['view.ts', 'book-start.ts'].map(name => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map', name), 'utf8')).join('\n');
   assert.equal((view_ts.match(/new BookStartModal\(/g) ?? []).length, 1, 'one place builds the card');
   assert.match(view_ts, /startBook: prefill => void this\.startBookPipelineFromUi\(prefill \? \{ prefill \} : \{\}\)/);
   const h = await harness({ book: false });
   await h.plugin.repo.writeBookKind(rootPath(h), 'figures');
   await h.view.startBookPipelineFromUi({ prefill: { reader: '大學生', minutes: 30 } });
-  const modal = h.view.bookStartModal;
+  const modal = h.view.bookStart.bookStartModal;
   assert.equal(checkedKind(modal), 1, 'the chat entry with a prefill keeps the saved kind');
   assert.equal(dom.focusedNow().text, '取消');
   assert.equal(dom.findAll(modal.modalEl, i => i.attrs.id === 'vam-book-chat-input').length, 0, 'no "say it in a sentence" box');
   assert.equal(dom.find(modal.modalEl, i => (i.cls ?? '').includes('vam-book-start-asked-text')).text, '給：大學生・30 分鐘');
 });
+
+/** The view's own BookStart over a plain fake view (the fake is its own session). */
+const startOf = view => Reflect.get(bundle.VisualAgentMapView.prototype, 'bookStart', Object.assign(view, { session: view }));
 
 test('book kinds: the book settings view shows the run\'s own kind (an older run reads as 插圖書); a map without a run shows no kind row', async () => {
   const proto = bundle.VisualAgentMapView.prototype;
@@ -2715,7 +2718,7 @@ test('book kinds: the book settings view shows the run\'s own kind (an older run
   for (const [run, want] of [[bookData({ kind: 'atlas' }), 'atlas'], [bookData({ kind: 'figures' }), 'figures'], [bookData(), 'illustrated'], [bookData({ kind: 'bogus' }), 'illustrated'], [undefined, undefined]]) {
     const v = view(run);
     v.openMapModal = m => { opened.push(m); return m; };
-    await proto.showBookSettings.call(v);
+    await startOf(v).showBookSettings();
     assert.equal(opened.at(-1).kind, want, JSON.stringify(run?.kind));
   }
 });

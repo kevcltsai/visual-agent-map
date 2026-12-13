@@ -59,7 +59,7 @@ async function harness(items, lang = 'en') {
   view.focusNode = () => {}; view.openDetails = () => {};
   view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.mapWrite.hydrate();
-  view.render = () => { view.mapCanvas.stageEl.children = []; view.mapCanvas.stageEl.child('div', 'vam-node'); view.renderCanvasItems(); };
+  view.render = () => { view.mapCanvas.stageEl.children = []; view.mapCanvas.stageEl.child('div', 'vam-node'); view.canvasImageLayer.renderCanvasItems(); };
   const settle = async () => { await pending; await dom.tick(); await pending; await dom.tick(); };
   const onDisk = async () => { const got = (await repo.readMap(MAP)).canvasItems; return got === undefined ? undefined : plain(got); };
   const imageEl = () => find(view.mapCanvas.stageEl, i => i.hasClass('vam-canvas-image'));
@@ -760,7 +760,7 @@ test('resize: a picture that grows over its ring cards solves the ring again aga
   const before = await h.repo.readMap(MAP);
   assert.deepEqual(plain(ringLib.ringViolations(before.canvasItems[0], statesOf(before))), [], 'setup: a clean ring');
   const entries = h.view.history.past.length;
-  await h.view.resizeCanvasItem('img1', 1500);
+  await h.view.canvasImageLayer.resizeCanvasItem('img1', 1500);
   const after = await h.repo.readMap(MAP);
   assert.equal(h.view.history.past.length, entries + 1);
   const pic = after.canvasItems.find(i => i.id === 'img1');
@@ -769,7 +769,7 @@ test('resize: a picture that grows over its ring cards solves the ring again aga
   const plainMap = await harness([image()]);
   plainMap.view.render();
   const nodes = plain((await plainMap.repo.readMap(MAP)).nodes);
-  await plainMap.view.resizeCanvasItem('img1', 300);
+  await plainMap.view.canvasImageLayer.resizeCanvasItem('img1', 300);
   assert.deepEqual(plain((await plainMap.repo.readMap(MAP)).nodes), nodes);
 });
 
@@ -1637,7 +1637,7 @@ async function rootHarness({ w = 720, rooted = true, hidden, nested = false } = 
     h.view.mapCanvas.stageEl = element('div'); h.view.mapCanvas.cardEls.clear();
     h.view.mapCanvas.edgesEl = dom.createSvg('svg');
     h.view.relationsLayerEl = dom.createSvg('svg');
-    h.view.renderCanvasItems();
+    h.view.canvasImageLayer.renderCanvasItems();
     for (const n of h.view.canvasNodes()) h.view.renderNode(n);
     for (const [id, el] of h.view.mapCanvas.cardEls) {
       const n = nodeIn(h.view.map, id);

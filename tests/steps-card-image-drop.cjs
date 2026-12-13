@@ -71,7 +71,7 @@ async function harness({ attachmentSetting = MEDIA } = {}) {
   view.focusNode = () => {}; view.openDetails = () => {};
   view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.mapWrite.hydrate();
-  view.render = () => { view.mapCanvas.stageEl.children = []; view.renderCanvasItems(); };
+  view.render = () => { view.mapCanvas.stageEl.children = []; view.canvasImageLayer.renderCanvasItems(); };
   const entries = [];
   const push = view.history.push.bind(view.history);
   view.history.push = entry => { entries.push(entry); push(entry); };

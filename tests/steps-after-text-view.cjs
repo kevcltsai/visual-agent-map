@@ -69,7 +69,7 @@ async function harness(build, opts = {}) {
   view.render = () => {
     view.mapCanvas.stageEl.children = []; view.mapCanvas.cardEls.clear(); view.mapCanvas.textEls.clear();
     for (const n of view.map.nodes) { const c = view.mapCanvas.stageEl.child('div', 'vam-node'); c.offsetHeight = 180; c.offsetWidth = 300; view.mapCanvas.cardEls.set(n.id, c); }
-    view.renderCanvasItems();
+    view.canvasImageLayer.renderCanvasItems();
     const layer = find(view.mapCanvas.stageEl, i => dom.hasCls(i, 'vam-text-nodes'));
     if (!layer) return;
     for (const el of layer.children) withDims(el);

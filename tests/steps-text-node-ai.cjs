@@ -44,7 +44,7 @@ async function harness(build) {
   view.render = () => {
     view.mapCanvas.stageEl.children = []; view.mapCanvas.cardEls.clear(); view.mapCanvas.textEls.clear();
     for (const n of view.map.nodes) view.mapCanvas.cardEls.set(n.id, view.mapCanvas.stageEl.child('div', 'vam-node'));
-    view.renderCanvasItems();
+    view.canvasImageLayer.renderCanvasItems();
   };
   view.render();
   const settle = async () => { await pending; await dom.tick(); await pending; };

@@ -42,7 +42,7 @@ async function harness(build) {
   view.render = () => {
     view.mapCanvas.stageEl.children = []; view.mapCanvas.cardEls.clear(); view.mapCanvas.textEls.clear();
     for (const n of view.map.nodes) view.mapCanvas.cardEls.set(n.id, view.mapCanvas.stageEl.child('div', 'vam-node'));
-    view.renderCanvasItems();
+    view.canvasImageLayer.renderCanvasItems();
     // A browser's offsetWidth follows the inline width; only with none set is it the fitted width (set by a test, else undefined).
     for (const el of view.mapCanvas.textEls.values()) {
       let fitted;
@@ -255,7 +255,7 @@ function paintLikeHarness(h) {
     if (hadFocusedCard) h.view.mapCanvas.focusNodeId ??= hadFocusedCard; // paint head: remember the focused card
     stage.children = []; h.view.mapCanvas.cardEls.clear(); h.view.mapCanvas.textEls.clear();
     for (const n of h.view.map.nodes) { const c = stage.child('div', 'vam-node'); c.dataset.nodeId = n.id; h.view.mapCanvas.cardEls.set(n.id, c); }
-    h.view.renderCanvasItems();
+    h.view.canvasImageLayer.renderCanvasItems();
     if (h.view.mapCanvas.focusNodeId) { // paint tail: give focus back to that card
       h.view.mapCanvas.cardEls.get(h.view.mapCanvas.focusNodeId)?.focus({ preventScroll: true });
       h.view.mapCanvas.focusNodeId = null;

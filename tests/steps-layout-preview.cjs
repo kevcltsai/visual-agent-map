@@ -93,7 +93,8 @@ function tidyHarness({ direction = 'right', messy = true, path = 'a.md' } = {}) 
   const view = Object.create(VisualAgentMapView.prototype);
   const map = mapOf(direction);
   if (!messy) arrangeAll(map);
-  Object.assign(view, { map, path, closed: false, presentation: false, history: new History(), notesLoading: () => false });
+  Object.assign(view, { map, path, closed: false, presentation: false, history: new History() });
+  view.noteLoading.notesLoading = () => false;
   view.writes = 0;
   view.travelled = 0;
   view.queue = [];
@@ -216,6 +217,7 @@ test('P1: tidy does not run in presentation mode, while notes load, or without a
   for (const patch of [{ presentation: true }, { notesLoading: () => true }, { map: null }]) {
     const view = tidyHarness();
     Object.assign(view, patch);
+    if (patch.notesLoading) view.noteLoading.notesLoading = patch.notesLoading;
     view.autoLayout();
     view.runTidy('a');
     await view.settled();

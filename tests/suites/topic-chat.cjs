@@ -622,8 +622,8 @@ const stubResearch = h => {
 
 integrationTest('topic chat counterexample 7: openTopicChat does not open while notes load, in presentation or on a locked topic', async () => {
   const h = await harness();
-  h.view.noteLoad = {}; h.view.topicChatWindows.openTopicChat(h.node('a')); assert.equal(h.win(), undefined, 'notes loading');
-  h.view.noteLoad = null; h.view.presentation = {}; h.view.topicChatWindows.openTopicChat(h.node('a')); assert.equal(h.win(), undefined, 'presentation');
+  h.view.noteLoading.noteLoad = {}; h.view.topicChatWindows.openTopicChat(h.node('a')); assert.equal(h.win(), undefined, 'notes loading');
+  h.view.noteLoading.noteLoad = null; h.view.presentation = {}; h.view.topicChatWindows.openTopicChat(h.node('a')); assert.equal(h.win(), undefined, 'presentation');
   h.view.presentation = null;
   h.view.notes.get(h.ids.a).aiLocked = true; h.view.topicChatWindows.openTopicChat(h.node('a'));
   assert.equal(h.win(), undefined, 'AI lock'); assert.equal(h.notices.at(-1), t('ui.ai_locked_notice'));

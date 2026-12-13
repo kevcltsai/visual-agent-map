@@ -845,15 +845,16 @@ integrationTest('a paint of 1,000 cards sets each aria-level as before without s
   view.map = map(nodes); view.notes = new Map(nodes.map(item => [item.id, { title: item.id, summary: '', status: 'completed' }]));
   view.mapCanvas.cardEls.clear(); view.mapCanvas.stageEl.children = []; view.selection.moveTabStop(view.defaultTabStop(nodes));
   let finds = 0; const find = nodes.find; nodes.find = function (...args) { finds++; return find.apply(this, args); };
-  view.paintCardIndex = cardIndex(nodes);
+  view.cardPaintPass.paintCardIndex = cardIndex(nodes);
   for (const item of nodes) view.renderNode(item);
-  view.paintCardIndex = null;
+  view.cardPaintPass.paintCardIndex = null;
   assert.equal(finds, 0, 'no card searches the map');
   const levels = new Map(view.mapCanvas.stageEl.children.filter(card => card.attrs.role === 'treeitem').map(card => [card.dataset.nodeId, card.attrs['aria-level']]));
   for (const [id, level] of expected) assert.equal(levels.get(id), level, id);
-  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8')
+    + fs.readFileSync(path.join(root, 'experiences/visual-map/card-paint-pass.ts'), 'utf8');
   assert.equal(source.match(/this\.paintCardIndex = map \? cardIndex\(map\.nodes\)/g)?.length, 1, 'the shared card paint builds the index once');
-  assert.equal(source.match(/this\.drawCards\(cut =>/g)?.length, 2, 'the full paint and the loading batch both draw through it');
+  assert.equal(source.match(/\.drawCards\(cut =>/g)?.length, 2, 'the full paint and the loading batch both draw through it');
 });
 integrationTest('persona 11: Alt+arrow on a focused card reorders it among its siblings; plain arrows still walk, and Alt does nothing in select mode', () => {
   const fixture = selectionView(load); const { view } = fixture; fixture.build(); let cards = fixture.cards();
@@ -954,7 +955,7 @@ integrationTest('Space on a card with subtopics folds or unfolds it on key-up (f
   // select mode, notes loading, presentation
   view.selection.toggleMultiSelect(); fixture.build(); const multi = fixture.cards(); { const e = { code: 'Space', target: multi.a, preventDefault() { this.prevented = true; } }; multi.a.handlers.get('keydown')(e); up(); assert.equal(e.prevented, undefined); }
   view.selection.toggleMultiSelect(); fixture.build(); Object.assign(cards, fixture.cards());
-  view.notesLoading = () => true; assert.equal(down('a').prevented, false); up(); delete view.notesLoading;
+  view.noteLoading.notesLoading = () => true; assert.equal(down('a').prevented, false); up(); delete view.noteLoading.notesLoading;
   view.presentation = { order: [], currentId: 'x' }; assert.equal(down('a').prevented, false); up(); view.presentation = null;
   assert.deepEqual(folded, [], 'multi-select, loading and presentation never fold');
 });
@@ -1260,7 +1261,7 @@ integrationTest('card toolbar: a selected card shows labelled AI explore, Style,
   const locked = toolsOf(aiCard(view => { view.notes.get('a').aiLocked = true; }));
   assert.deepEqual(names(locked), ['Run', 'Locked', 'AI explore', 'Settings', 'Note', '⋯'], 'AI card, locked');
   assert.equal(locked[1].attrs['aria-pressed'], 'true', 'the lock shows pressed');
-  assert.deepEqual(names(toolsOf(({ view }) => { view.noteLoad = { pending: true }; })), ['Note', '⋯'], 'read-only: Note and ⋯ (its rows greyed, decision #35)');
+  assert.deepEqual(names(toolsOf(({ view }) => { view.noteLoading.noteLoad = { pending: true }; })), ['Note', '⋯'], 'read-only: Note and ⋯ (its rows greyed, decision #35)');
   const { translate } = load('i18n.ts');
   assert.deepEqual(['ui.ai_explore', 'ui.topic_style', 'ui.card_tool_note', 'ui.card_tool_more'].map(key => translate('zh-TW', key)), ['AI 探索', '樣式', '筆記', '更多卡片動作']);
   assert.deepEqual(['ui.card_tool_run', 'ui.card_tool_lock', 'ui.card_tool_ai_settings', 'ui.card_tool_stop'].map(key => translate('zh-TW', key)), ['執行', '鎖定', '設定', '停止']);
@@ -4474,14 +4475,14 @@ integrationTest('C5: the map commands write nothing while the notes load or the 
   view.selection.setSelected(target.id);
   const writes = ['add-topic', 'add-subtopic', 'add-sibling', 'ai-explore', 'rename', 'toggle-collapse'];
   for (const action of writes) assert.equal(view.mapCommand(action, true), true, `before: ${action}`);
-  view.noteLoad = {};
+  view.noteLoading.noteLoad = {};
   for (const action of writes) {
     assert.equal(view.mapCommand(action, true), false, `notes loading: ${action} is not offered`);
     assert.equal(view.mapCommand(action, false), false, `notes loading: ${action} does not run`);
   }
   assert.deepEqual(calls, [], 'nothing ran while the notes load');
   for (const action of ['open-details', 'zoom-fit', 'shortcuts']) assert.equal(view.mapCommand(action, true), true, `notes loading: ${action} stays`);
-  view.noteLoad = null;
+  view.noteLoading.noteLoad = null;
   view.runAvailability.bookLock = () => ({ ai: true, structure: false });
   assert.equal(view.mapCommand('ai-explore', true), false, 'book AI lock: no AI explore');
   assert.equal(view.mapCommand('add-subtopic', true), true, 'book AI lock: adding stays');

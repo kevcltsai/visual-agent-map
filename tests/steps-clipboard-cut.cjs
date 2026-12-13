@@ -127,14 +127,15 @@ test('card paint batches share the cut index; standalone card rendering still re
   const h = await harness();
   cutOf(h, ['branch']);
   const source = require('node:fs').readFileSync(nodePath.join(__dirname, '..', 'experiences', 'visual-map', 'view.ts'), 'utf8');
-  const partial = source.slice(source.indexOf('private rebuildLoadedCards('), source.indexOf('private lockWhileLoading('));
+  const pass = require('node:fs').readFileSync(nodePath.join(__dirname, '..', 'experiences', 'visual-map', 'card-paint-pass.ts'), 'utf8');
+  const partial = pass.slice(pass.indexOf('  rebuildLoadedCards('));
   const full = source.slice(source.indexOf('private paint(): void'), source.indexOf('private emptyCanvasState('));
   for (const batch of [partial, full]) {
-    assert.match(batch, /this\.drawCards\(cut =>/);
+    assert.match(batch, /this\.(cardPaintPass\s*\.)?drawCards\(cut =>/);
     assert.equal((batch.match(/this\.cardMarks\.cutIds\(\)/g) || []).length, 0, 'no card of the batch reads the cut index itself');
     assert.match(batch, /this\.renderNode\(node, cut\)/);
   }
-  const shared = source.slice(source.indexOf('private drawCards('), source.indexOf('private rebuildLoadedCards('));
+  const shared = pass.slice(pass.indexOf('  drawCards(draw'), pass.indexOf('  rebuildLoadedCards('));
   assert.equal((shared.match(/this\.cardMarks\.cutIds\(\)/g) || []).length, 1, 'one cut index per batch');
   const cut = h.view.cardMarks.cutIds();
   const original = h.view.cardMarks.cutIds.bind(h.view.cardMarks);

@@ -154,7 +154,7 @@ test('P4.6 a read-only map or a merging card refuses before any AI call', async 
   assert.equal(h.view.map.nodes.length, 2);
 
   const l = await harness();
-  l.view.noteLoad = { isCurrent: () => true };
+  l.view.noteLoading.noteLoad = { isCurrent: () => true };
   const loading = [];
   await run(l, loading);
   assert.equal(l.asks.length, 0, 'no AI call while notes are loading');

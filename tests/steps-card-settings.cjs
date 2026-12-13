@@ -181,7 +181,7 @@ test('B11: card settings and expansion suggestions do not open while presenting 
   const before = snapshot(h), map = h.contents.get(MAP);
   for (const [name, set, unset] of [
     ['presenting', () => { h.view.presentation = { ids: [], index: 0 }; }, () => { h.view.presentation = null; }],
-    ['notes loading', () => { h.view.noteLoad = {}; }, () => { h.view.noteLoad = null; }]
+    ['notes loading', () => { h.view.noteLoading.noteLoad = {}; }, () => { h.view.noteLoading.noteLoad = null; }]
   ]) {
     set();
     opened.length = 0;

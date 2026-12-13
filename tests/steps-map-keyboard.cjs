@@ -689,7 +689,7 @@ test('B10: a key whose card action cannot run now runs nothing and leaves the ev
     }
     assert.deepEqual(rec.calls, [], `${why}: nothing ran`); assert.deepEqual(rec.ids, []);
   };
-  h.view.noteLoad = {}; none('notes loading'); h.view.noteLoad = null;
+  h.view.noteLoading.noteLoad = {}; none('notes loading'); h.view.noteLoading.noteLoad = null;
   h.view.presentation = { order: [], currentId: 'x' }; none('presenting'); h.view.presentation = null;
   // Picture-book structure lock: adding and removing stop; rename and fold still run.
   h.view.runAvailability.bookLock = () => ({ ai: false, structure: true });

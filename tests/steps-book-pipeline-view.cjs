@@ -202,9 +202,10 @@ test('write failed: author_failed has its own plain sentence that says the card 
 });
 
 test('paint: the partial repaint of loaded cards computes the book structure once for the batch, like the full paint', () => {
-  const at = view_ts.indexOf('private rebuildLoadedCards(');
-  assert.match(view_ts.slice(at, view_ts.indexOf('this.drawEdges()', at)), /this\.drawCards\(cut =>/, 'the batch draws through the shared paint set-up');
-  const shared = view_ts.slice(view_ts.indexOf('private drawCards('), at);
+  const pass = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/card-paint-pass.ts'), 'utf8');
+  const at = pass.indexOf('  rebuildLoadedCards(');
+  assert.match(pass.slice(at, pass.indexOf('this.drawEdges()', at)), /this\.drawCards\(cut =>/, 'the batch draws through the shared paint set-up');
+  const shared = pass.slice(pass.indexOf('  drawCards(draw'), at);
   assert.match(shared, /this\.paintBookStructure = \{ value: this\.bookStructurePanel\.bookStructureNow\(\) \}/);
   assert.match(shared, /this\.paintBookStructure = null/);
 });

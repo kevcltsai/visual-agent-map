@@ -264,10 +264,10 @@ test('F2, the title double-click and the rename command all open the inline titl
 test('F2 on a card while the notes load opens no title field (as Enter), and claims the key so Obsidian does not rename the file (decision #35)', async () => {
   const h = await harness(); place(h, 'leaf'); const f2 = h.view.scope.keys.find(k => k.key === 'F2' && k.modifiers.length === 0);
   h.view.contentEl.ownerDocument = { activeElement: h.card('leaf') };
-  h.view.noteLoad = {};
+  h.view.noteLoading.noteLoad = {};
   assert.equal(f2.func({ key: 'F2', isComposing: false, defaultPrevented: false }, {}), false, 'the key is claimed');
   assert.equal(titleField(h, 'leaf'), undefined, 'no title field while the notes load');
-  h.view.noteLoad = null;
+  h.view.noteLoading.noteLoad = null;
   assert.equal(f2.func({ key: 'F2', isComposing: false, defaultPrevented: false }, {}), false); assert.ok(titleField(h, 'leaf'), 'F2 works once the notes are read');
 });
 

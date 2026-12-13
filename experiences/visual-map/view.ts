@@ -101,6 +101,7 @@ import { MERGE_DONE_NOTICE_MS, MergeFlow } from "./merge-flow";
 import { CardTaskContext } from "./card-task-context";
 import { TreeAlignment } from "./tree-alignment";
 import { MapCanvas, type AnchorLine } from "./map-canvas";
+import { researchMediaLine, TopicChatWork, type SubtreeChainOutcome } from "./topic-chat-work";
 import { MapLayout, estimateTextWidth, pushHintsFor, TEXT_NODE_HEIGHT } from "./map-layout";
 import { PlanBlocks } from "./plan-blocks";
 import { ChatWindow } from "./chat-window";
@@ -441,13 +442,10 @@ import { BookChapterReview } from "./book-chapter-review";
 import { BookChapterRewrite } from "./book-chapter-rewrite";
 import {
   INTEGRATION_DEPTHS,
-  bottomUpOrder,
   buildCardTree,
   buildKnowledgeOutline,
   integrationCalls,
-  quickOrder,
   subtreeStats,
-  unresearchedLeaves,
   unresearchedList,
   type IntegrationDepth,
   type PlanNode
@@ -866,36 +864,6 @@ const boxOf = (card: HTMLElement): CardBox => ({
   height: card.offsetHeight
 });
 
-/** Whether a research looked for images and videos and why: the settings decided unless the chat's one-time words did. The research depth never changes it (it only turns charts off). */
-function researchMediaLine(
-  choices: Pick<TaskOptions, "visualMode" | "videoMode">,
-  byChat: { images: boolean; videos: boolean }
-): string {
-  const part = (mode: string | undefined, chat: boolean): string[] => [
-    t(mode === "on" ? "ui.research_media_on" : "ui.research_media_off"),
-    t(chat ? "ui.research_media_chat" : "ui.research_media_settings")
-  ];
-  return t(
-    "ui.research_media_line_0_1_2_3",
-    ...part(choices.visualMode, byChat.images),
-    ...part(choices.videoMode, byChat.videos)
-  );
-}
-/** How the steps below the root of a subtree integration ended: `halt` set means the root is not integrated. */
-interface SubtreeChainOutcome {
-  halt: "stopped" | "failed" | null;
-  /** Why the chain stopped when an AI lock stopped it. */
-  reason?: string;
-  /** Steps that succeeded (research or integration) and the steps planned, the root's included. */
-  done: number;
-  total: number;
-  /** Notes below the root that were rewritten. */
-  rewritten: number;
-  /** Topics below the root the root's integration reads. */
-  read: number;
-  /** What the proofread and picture search of the cards its research steps wrote came to. */
-  web: ResearchWebTally;
-}
 /** The narrow edge the laid-over chat window leaves in place, and the gap the tool group keeps from the window. */
 const CHAT_RAIL_WIDTH = 28;
 const CHAT_TOOLS_GAP = 12;
@@ -14450,9 +14418,26 @@ export class VisualAgentMapView extends ItemView {
       chatExpander: () => this.chatExpander,
       closed: () => this.closed,
       mapLayout: () => this.mapLayout,
-      runTopicChatResearch: (...args) => this.runTopicChatResearch(...args),
+      topicChatWork: () => this.topicChatWork,
       startSynthesis: (...args) => this.startSynthesis(...args),
       topicChatRunPorts: () => this.topicChatRunPorts()
+    }));
+  }
+  private topicChatWorkState?: TopicChatWork;
+  /** The research run and the subtree steps a topic chat task carries out (topic-chat-work.ts). */
+  private get topicChatWork(): TopicChatWork {
+    return (this.topicChatWorkState ??= new TopicChatWork({
+      session: () => this.session,
+      plugin: () => this.plugin,
+      cardContext: () => this.cardContext,
+      cardRuns: () => this.cardRuns,
+      runAvailability: () => this.runAvailability,
+      planBlocks: () => this.planBlocks,
+      topicIntegration: () => this.topicIntegration,
+      topicChatRequest: () => this.topicChatRequest,
+      startSynthesis: (...args) => this.startSynthesis(...args),
+      hydrate: () => this.hydrate(),
+      runAgent: (...args) => this.runAgent(...args)
     }));
   }
   private newTopicTurnId(): string {
@@ -14862,7 +14847,7 @@ export class VisualAgentMapView extends ItemView {
       began = true;
       hooks.begin(controller, kind === "research" ? "research" : undefined);
       if (kind === "research") {
-        const { result, failure, media } = await this.runTopicChatResearch(
+        const { result, failure, media } = await this.topicChatWork.runTopicChatResearch(
           node,
           note,
           language,
@@ -14905,7 +14890,7 @@ export class VisualAgentMapView extends ItemView {
       // A chosen depth over a deeper subtree: the subtopics below are handled first, one step after the other, then the root.
       let chain: SubtreeChainOutcome | null = null;
       if (depth !== undefined && subtreeStats(this.subtreePlanNodes(), node.id).levels > 1) {
-        chain = await this.runSubtreeChain(
+        chain = await this.topicChatWork.runSubtreeChain(
           entry,
           node,
           language,
@@ -14950,7 +14935,7 @@ export class VisualAgentMapView extends ItemView {
         for (const child of toResearch) {
           if (controller.signal.aborted || !live()) break;
           const childNote = await this.plugin.repo.readNote(child.path, this.map ?? undefined);
-          const done = await this.runTopicChatResearch(
+          const done = await this.topicChatWork.runTopicChatResearch(
             child,
             childNote,
             language,
@@ -15076,187 +15061,6 @@ export class VisualAgentMapView extends ItemView {
         stopped ? "stopped" : "failed"
       );
     }
-  }
-  /**
-   * The steps below the root for the chosen depth, one after the other: quick (direct subtopics that have subtopics integrate
-   * those locally; childless unresearched ones are researched as before), bottom-up (every parent from the deepest, no web),
-   * research-first (unresearched leaves researched in the chat's mode, then bottom-up). Before each step: stopped, view gone,
-   * AI lock (stops here, nothing further runs), node gone or busy (skipped, never waited for). One failure does not stop the chain.
-   * The root is not part of it: the caller integrates it afterwards (unless the chain halted).
-   */
-  private async runSubtreeChain(
-    entry: TopicChatEntry,
-    root: MapNode,
-    language: ContentLanguage,
-    controller: AbortController,
-    steers: TopicChatSteers,
-    depth: IntegrationDepth,
-    live: () => boolean,
-    once: Partial<Pick<TaskOptions, "visualMode" | "videoMode">> = {}
-  ): Promise<SubtreeChainOutcome> {
-    const plan = this.subtreePlanNodes();
-    const steps: Array<{ kind: "research" | "integrate"; id: string }> = [];
-    if (depth === "quick") {
-      for (const item of plan)
-        if (item.parentId === root.id && !item.researched && !plan.some(other => other.parentId === item.id))
-          steps.push({ kind: "research", id: item.id });
-      for (const id of quickOrder(plan, root.id)) steps.push({ kind: "integrate", id });
-    } else {
-      if (depth === "research-first")
-        for (const id of unresearchedLeaves(plan, root.id)) steps.push({ kind: "research", id });
-      for (const id of bottomUpOrder(plan, root.id)) if (id !== root.id) steps.push({ kind: "integrate", id });
-    }
-    const total = steps.length + 1;
-    const outcome: SubtreeChainOutcome = {
-      halt: null,
-      done: 0,
-      total,
-      rewritten: 0,
-      read: subtreeStats(plan, root.id).topics,
-      web: { searches: 0 }
-    };
-    // Additions typed meanwhile are not for these steps: they wait and go into the root's integration, once.
-    steers.live(false);
-    let attempted = 0;
-    for (const [index, step] of steps.entries()) {
-      if (controller.signal.aborted || !live()) {
-        outcome.halt = "stopped";
-        return outcome;
-      }
-      const target = this.map?.nodes.find(item => item.id === step.id);
-      if (!target) continue;
-      if (this.runAvailability.aiLockReason("write", [target.id])) {
-        outcome.halt = "stopped";
-        outcome.reason = t("ui.ai_locked_notice");
-        return outcome;
-      }
-      if (this.cardRuns.holds(target, "chat")) continue;
-      attempted++;
-      entry.session.progress = t("ui.topic_chat_progress_0_1", index + 1, total);
-      this.topicChatRequest.notifyTopicChat(entry);
-      try {
-        if (step.kind === "research") {
-          const note = await this.plugin.repo.readNote(target.path, this.map ?? undefined);
-          const done = await this.runTopicChatResearch(
-            target,
-            note,
-            language,
-            "",
-            controller.signal,
-            undefined,
-            undefined,
-            undefined,
-            false,
-            once
-          );
-          if (done.result) outcome.done++;
-          tallyResearch(outcome.web, done.result);
-        } else {
-          let written = false;
-          await this.startSynthesis(
-            target,
-            {
-              ...chatSynthesisOptions({
-                outputLanguage: language,
-                referenceGroups: await this.readMapSourceGroups(controller.signal)
-              }),
-              researchMode: "local",
-              subtreeIntegration: true,
-              skipCharts: true,
-              signal: controller.signal,
-              onProgress: () => {}
-            },
-            "",
-            () => {},
-            () => {},
-            {
-              isOpen: () => false,
-              accepted: cancel => controller.signal.addEventListener("abort", cancel, { once: true }),
-              onWritten: () => {
-                written = true;
-              }
-            }
-          );
-          if (written) {
-            outcome.done++;
-            outcome.rewritten++;
-          }
-        }
-      } catch {
-        // One step that throws counts as failed; the next one still runs.
-      }
-      await this.hydrate();
-    }
-    if (controller.signal.aborted || !live()) outcome.halt = "stopped";
-    else if (attempted > 0 && outcome.done === 0) outcome.halt = "failed";
-    entry.session.progress = undefined;
-    if (!outcome.halt) {
-      entry.session.progress = t("ui.topic_chat_progress_0_1", total, total);
-      this.topicChatRequest.notifyTopicChat(entry);
-    }
-    return outcome;
-  }
-  /** One research run for the topic chat (own task, no selection and no side-panel state); resolves when it has ended. */
-  private async runTopicChatResearch(
-    node: MapNode,
-    note: Note,
-    language: ContentLanguage,
-    text: string,
-    signal: AbortSignal,
-    accepted?: () => void,
-    launched?: () => void,
-    steer?: ResearchSteer,
-    charts = true,
-    /** The chat's "this time" words for images and videos: they win over the settings for this run only and are never saved. */
-    once: Partial<Pick<TaskOptions, "visualMode" | "videoMode">> = {}
-  ): Promise<{ result?: AiResult; failure?: string; media: string }> {
-    let result: AiResult | undefined;
-    let failure: string | undefined;
-    const media = researchMediaLine(
-      { ...this.runAvailability.modeOptions(), ...once },
-      { images: once.visualMode !== undefined, videos: once.videoMode !== undefined }
-    );
-    const referenceGroups = await this.readMapSourceGroups(signal);
-    // A card researched alone follows the plan stored in its notes; two plan blocks stop it before any AI call.
-    const twoBlocks = await this.planBlocks.twoBlocksStop([node.id], signal);
-    if (twoBlocks)
-      return {
-        failure: t("ui.research_plan_two_blocks_0", this.cardContext.describeForReview(twoBlocks)?.title ?? twoBlocks),
-        media
-      };
-    const stored = (await this.topicIntegration.storedBriefsFor([node], async () => language, signal)).get(node.id);
-    const runStyle = await this.detailTemplateFor(node, undefined, undefined, language);
-    const handle = await this.runAgent(
-      node,
-      done => {
-        result = done;
-      },
-      message => {
-        failure = message;
-      },
-      {
-        runStyle,
-        task: [note.prompt || researchTopicTask(language, note.title), text].filter(Boolean).join("\n\n"),
-        referenceGroups,
-        // Within one request the map's sources go in as written; larger ones are still extracted first.
-        referenceDelivery: "direct",
-        signal,
-        outputLanguage: language,
-        rules: "",
-        ...this.runAvailability.modeOptions(),
-        ...once,
-        // Depth "fast" adds no charts; "normal" and "deep" follow the diagrams setting (chartEligible).
-        addCharts: charts && this.runAvailability.modeOptions().researchDepth !== "fast",
-        ...(stored ? { planBrief: stored.text } : {}),
-        ...(stored?.figureNames.length ? { planFigureNames: [...stored.figureNames] } : {})
-      },
-      accepted,
-      undefined,
-      steer
-    );
-    launched?.();
-    if (handle) await handle.finished;
-    return { result, failure, media };
   }
   private settleTopicChat(...args: Parameters<TopicChatRun["settle"]>): void {
     this.topicChatRequest.topicChatRun.settle(...args);

@@ -2334,12 +2334,10 @@ export class Repository {
         if (!candidates) {
           candidates = new Map();
           for (const file of await this.markedFiles("agent-map-node")) {
-            // A backup is a byte copy with the same node id; it is never where a card's note went.
-            if (isNoteBackupPath(file.path)) continue;
             const fm =
               this.app.metadataCache.getFileCache(file)?.frontmatter ?? frontmatter(await this.app.vault.read(file));
             const id = text(fm["node-id"]);
-            if (id) candidates.set(id, [...(candidates.get(id) ?? []), file.path]);
+            if (id && !isNoteBackupPath(file.path)) candidates.set(id, [...(candidates.get(id) ?? []), file.path]);
           }
         }
         const matches = candidates.get(node.id) ?? [];

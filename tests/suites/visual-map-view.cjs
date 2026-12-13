@@ -509,7 +509,7 @@ integrationTest('structure panel: choosing a parent moves the topic at once and 
   const nodes = [{ id: 'a', path: 'A.md', parentId: null, x: 80, y: 80 }, { id: 'b', path: 'B.md', parentId: null, x: 80, y: 400 }, { id: 'c', path: 'C.md', parentId: 'a', x: 400, y: 80 }];
   const changes = []; let closed = 0, removed = 0;
   const view = {
-    renderHypothesisSection() {}, renderMarkerSection() {}, renderLinkSection() {}, renderCoverSection() {}, renderAiLockSection() {}, renderBranchLayoutSection() {}, branchLayoutChoices: () => [], cardSearchSources: VisualAgentMapView.prototype.cardSearchSources,
+    renderHypothesisSection() {}, renderMarkerSection() {}, renderLinkSection() {}, cardCoverLayer: { renderCoverSection() {} }, renderAiLockSection() {}, renderBranchLayoutSection() {}, branchLayoutChoices: () => [], cardSearchSources: VisualAgentMapView.prototype.cardSearchSources,
     arrangeTree: VisualAgentMapView.prototype.arrangeTree,
     // The on-screen sibling order is covered by the move tests in steps-after-text-view.cjs; here the stored order is kept.
     moveLastAmongSiblings: VisualAgentMapView.prototype.moveLastAmongSiblings,
@@ -2011,7 +2011,7 @@ integrationTest('V3.3 P1.2: type, AI card, colour, cover and size changes keep t
   await view.changeTopicColor(card(), 'red');
   assert.ok(split(contents.get(created.path)).fm.some(line => /^topic-color:\s*"?red/.test(line)));
   keepsBody('colour', withoutPrompt);
-  await view.changeTopicCover(card());
+  await view.cardCoverLayer.changeTopicCover(card());
   assert.ok(split(contents.get(created.path)).fm.some(line => /^topic-cover:\s*"?none/.test(line)));
   keepsBody('cover', withoutPrompt);
   const noteBytes = contents.get(created.path), mapBytes = contents.get(MAP);
@@ -4216,7 +4216,7 @@ test('bug bash #01: a card cover image is not natively draggable', () => {
     coverObserver: null, coverGeneration: 0, coverPending: new WeakSet()
   });
   const card = dom.element('div'); card.createEl('h3', { cls: 'vam-card-title' });
-  view.paintCover(card, note.path);
+  view.cardCoverLayer.paintCover(card, note.path);
   const [img] = dom.findAll(card, i => i.tag === 'img');
   assert.ok(img, 'the cover image exists');
   assert.equal(img.attrs.draggable, 'false');

@@ -45,7 +45,7 @@ async function harness({ aim = false } = {}) {
   view.path = HOST; view.map = await repo.readMap(HOST); view.mapCanvas.stageEl = element('div'); view.contentEl = element('div');
   view.focusNode = () => {}; view.openDetails = () => {};
   view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  view.render = () => { view.paintKnowledgeRefs(); };
+  view.render = () => { view.knowledgeRefLayer.paintKnowledgeRefs(); };
   await view.mapWrite.hydrate(); view.render();
   const viewOf = async (path, nodeKey) => { const v = new VisualAgentMapView({ app }, plugin); v.path = path; v.map = await repo.readMap(path); v.mapCanvas.stageEl = element('div'); v.contentEl = element('div'); return v; };
   const settle = async () => { for (let i = 0; i < 8; i++) await new Promise(r => setTimeout(r, 0)); };
@@ -71,7 +71,7 @@ test('the reference card is drawn as a read-only card with the source map title,
 test('an original that is gone shows the unavailable state with no old content, and a remove button', async () => {
   const h = await harness();
   await h.app.fileManager.trashFile(h.app.vault.getAbstractFileByPath(OTHER)); h.contents.delete(OTHER); h.app.vault.getAbstractFileByPath(OTHER) && h.files.delete(OTHER);
-  h.view.refResolved = new Map(); h.view.paintKnowledgeRefs(); await h.settle();
+  h.view.knowledgeRefLayer.refResolved = new Map(); h.view.knowledgeRefLayer.paintKnowledgeRefs(); await h.settle();
   const el = refEls(h)[0];
   assert.ok(el.hasClass('is-unavailable'));
   assert.equal(el.querySelector('.vam-knowledge-ref-title').text, '⚠ Original card unavailable');
@@ -82,16 +82,16 @@ test('an original that is gone shows the unavailable state with no old content, 
 test('menu items: Copy/Paste as reference appear on an editable map only; none on an AIM map', async () => {
   const h = await harness();
   assert.deepEqual(cardMenu(h, h.ids.root).filter(x => /reference/i.test(x)), ['Copy as reference']);
-  h.view.copyAsKnowledgeRef(h.view.map.nodes[0]);
+  h.view.knowledgeRefLayer.copyAsKnowledgeRef(h.view.map.nodes[0]);
   assert.deepEqual(cardMenu(h, h.ids.kid).filter(x => /reference/i.test(x)), ['Copy as reference', 'Paste reference']);
   const aim = await harness({ aim: true });
-  aim.view.copyAsKnowledgeRef(aim.view.map.nodes[0]);
+  aim.view.knowledgeRefLayer.copyAsKnowledgeRef(aim.view.map.nodes[0]);
   assert.deepEqual(cardMenu(aim, aim.ids.kid).filter(x => /reference/i.test(x)), [], 'AIM map: no reference items');
 });
 
 test('menu items are absent while a card is merging and while topics are being picked', async () => {
   const h = await harness();
-  h.view.copyAsKnowledgeRef(h.view.map.nodes[0]);
+  h.view.knowledgeRefLayer.copyAsKnowledgeRef(h.view.map.nodes[0]);
   h.view.runAvailability.isMerging = id => id === h.ids.kid;
   assert.deepEqual(cardMenu(h, h.ids.kid).filter(x => /reference/i.test(x)), []);
   h.view.runAvailability.isMerging = () => false;
@@ -116,23 +116,23 @@ test('copying a branch tells about skipped reference cards only when some were s
 
 test('paste gate: pasting a reference needs a remembered card; refused on a read-only map; self and duplicates are refused', async () => {
   const h = await harness();
-  h.view.pasteKnowledgeRef(h.ids.kid); await h.settle();
+  h.view.knowledgeRefLayer.pasteKnowledgeRef(h.ids.kid); await h.settle();
   assert.equal((await h.saved()).knowledgeRefs.length, 1, 'nothing remembered: nothing pasted');
   // the remembered card is on this very map
-  h.view.copyAsKnowledgeRef(h.view.map.nodes[0]);
-  h.view.pasteKnowledgeRef(h.ids.kid); await h.settle();
+  h.view.knowledgeRefLayer.copyAsKnowledgeRef(h.view.map.nodes[0]);
+  h.view.knowledgeRefLayer.pasteKnowledgeRef(h.ids.kid); await h.settle();
   assert.ok(h.notices.includes('A map cannot hold a reference to its own card.'));
   // the card of the other map, already referenced on this card
-  (await h.viewOf(OTHER)).copyAsKnowledgeRef({ id: h.ids.original });
-  h.view.pasteKnowledgeRef(h.ids.kid); await h.settle();
+  (await h.viewOf(OTHER)).knowledgeRefLayer.copyAsKnowledgeRef({ id: h.ids.original });
+  h.view.knowledgeRefLayer.pasteKnowledgeRef(h.ids.kid); await h.settle();
   assert.ok(h.notices.includes('This card already holds a reference to that card.'));
   assert.equal((await h.saved()).knowledgeRefs.length, 1);
   // on another card it is added; read-only gate then refuses a second one
-  h.view.pasteKnowledgeRef(h.ids.root); await h.settle();
+  h.view.knowledgeRefLayer.pasteKnowledgeRef(h.ids.root); await h.settle();
   assert.equal((await h.saved()).knowledgeRefs.length, 2);
   const ro = await harness();
   ro.view.selection.toggleMultiSelect();
-  await ro.view.addKnowledgeRef({ mapId: 'map-x', nodeId: 'n', mapPath: 'x.md' }, ro.ids.root);
+  await ro.view.knowledgeRefLayer.addKnowledgeRef({ mapId: 'map-x', nodeId: 'n', mapPath: 'x.md' }, ro.ids.root);
   assert.equal((await ro.saved()).knowledgeRefs.length, 1, 'read-only: nothing added');
   assert.ok(ro.notices.length > 0);
 });
@@ -140,11 +140,11 @@ test('paste gate: pasting a reference needs a remembered card; refused on a read
 test('addKnowledgeRef re-checks the edit gate when it runs: an AIM map and presentation mode write nothing', async () => {
   const target = { mapId: 'map-x', nodeId: 'n', mapPath: 'x.md' };
   const aim = await harness({ aim: true });
-  await aim.view.addKnowledgeRef(target, aim.ids.root); await aim.settle();
+  await aim.view.knowledgeRefLayer.addKnowledgeRef(target, aim.ids.root); await aim.settle();
   assert.equal((await aim.saved()).knowledgeRefs.length, 1, 'AIM: nothing added');
   const pres = await harness();
   pres.view.presentation = true;
-  await pres.view.addKnowledgeRef(target, pres.ids.root); await pres.settle();
+  await pres.view.knowledgeRefLayer.addKnowledgeRef(target, pres.ids.root); await pres.settle();
   assert.equal((await pres.saved()).knowledgeRefs.length, 1, 'presentation: nothing added');
 });
 
@@ -204,9 +204,9 @@ function pointerRig(h) {
 
 test('F01 FAIL 1: a real mouse click on a reference card opens it and does not pan the canvas', async () => {
   const h = await harness();
-  await h.settle(); h.view.paintKnowledgeRefs();
+  await h.settle(); h.view.knowledgeRefLayer.paintKnowledgeRefs();
   const opened = [];
-  h.view.openKnowledgeRef = ref => { opened.push(ref.id); return Promise.resolve(); };
+  h.view.knowledgeRefLayer.openKnowledgeRef = ref => { opened.push(ref.id); return Promise.resolve(); };
   const rig = pointerRig(h);
   const { panned } = rig.sequence([[100, 100]]);
   assert.equal(panned, false, 'the press on the reference card must not start a canvas pan');
@@ -215,7 +215,7 @@ test('F01 FAIL 1: a real mouse click on a reference card opens it and does not p
 
 test('F01 FAIL 2: a real mouse drag on a reference card moves the reference, not the canvas', async () => {
   const h = await harness();
-  await h.settle(); h.view.paintKnowledgeRefs();
+  await h.settle(); h.view.knowledgeRefLayer.paintKnowledgeRefs();
   const rig = pointerRig(h);
   const before = { ...h.view.map.viewport }, steps = h.view.history.past.length;
   const { panned } = rig.sequence([[100, 100], [130, 110], [160, 120]]);
@@ -229,8 +229,8 @@ test('F01 FAIL 2: a real mouse drag on a reference card moves the reference, not
 
 test('P5.8: a pasted reference stores the revision of the cited note as it is now', async () => {
   const h = await harness();
-  (await h.viewOf(OTHER)).copyAsKnowledgeRef({ id: h.ids.original });
-  h.view.pasteKnowledgeRef(h.ids.root); await h.settle(); await h.settle();
+  (await h.viewOf(OTHER)).knowledgeRefLayer.copyAsKnowledgeRef({ id: h.ids.original });
+  h.view.knowledgeRefLayer.pasteKnowledgeRef(h.ids.root); await h.settle(); await h.settle();
   const ref = (await h.saved()).knowledgeRefs.find(r => r.parentId === h.ids.root);
   assert.equal(ref.revision, load('ai/reference-materials.ts', { obsidian }).sourceRevision(load('experiences/visual-map/living-node-markdown.ts', { obsidian }).livingNoteForModel(h.contents.get(h.otherCard.path))));
   assert.equal((await h.saved()).knowledgeRefs.find(r => r.id === 'ref-a').revision, undefined, 'the older entry is left as it was');
@@ -238,8 +238,8 @@ test('P5.8: a pasted reference stores the revision of the cited note as it is no
 
 test('F01 FAIL 3: a pasted reference sits clear of the parent card\'s existing child cards', async () => {
   const h = await harness();
-  (await h.viewOf(OTHER)).copyAsKnowledgeRef({ id: h.ids.original });
-  h.view.pasteKnowledgeRef(h.ids.root); await h.settle(); await h.settle();
+  (await h.viewOf(OTHER)).knowledgeRefLayer.copyAsKnowledgeRef({ id: h.ids.original });
+  h.view.knowledgeRefLayer.pasteKnowledgeRef(h.ids.root); await h.settle(); await h.settle();
   const saved = await h.saved();
   const root = saved.nodes.find(n => n.id === h.ids.root), kid = saved.nodes.find(n => n.id === h.ids.kid);
   const ref = saved.knowledgeRefs.find(r => r.parentId === h.ids.root);
@@ -258,8 +258,8 @@ test('F01 review: a pasted reference avoids every visible card, also a later sib
   const b1 = await h.repo.createNote('B one', 'gpt-6-luna', h.view.map, HOST, 'inherited');
   Object.assign(b1, { parentId: b.id, x: 400, y: 300 }); h.view.map.nodes.push(b1);
   await h.repo.saveMap(HOST, h.view.map); h.view.map = await h.repo.readMap(HOST); await h.view.mapWrite.hydrate();
-  (await h.viewOf(OTHER)).copyAsKnowledgeRef({ id: h.ids.original });
-  h.view.pasteKnowledgeRef(h.ids.root); await h.settle(); await h.settle();
+  (await h.viewOf(OTHER)).knowledgeRefLayer.copyAsKnowledgeRef({ id: h.ids.original });
+  h.view.knowledgeRefLayer.pasteKnowledgeRef(h.ids.root); await h.settle(); await h.settle();
   const saved = await h.saved();
   const root = saved.nodes.find(n => n.id === h.ids.root), kid = saved.nodes.find(n => n.id === h.ids.kid);
   const ref = saved.knowledgeRefs.find(r => r.parentId === h.ids.root);
@@ -284,8 +284,8 @@ const connectorHarness = async ({ parent = true } = {}) => {
   const box = (el, left, top, w, hh) => Object.assign(el, { offsetLeft: left, offsetTop: top, offsetWidth: w, offsetHeight: hh });
   for (const n of h.view.map.nodes) h.view.mapCanvas.cardEls.set(n.id, box({}, n.x, n.y, 200, 60));
   if (!parent) h.view.map.knowledgeRefs[0].parentId = 'gone';
-  h.view.paintKnowledgeRefs();
-  const ref = h.view.refCardEls.get('ref-a');
+  h.view.knowledgeRefLayer.paintKnowledgeRefs();
+  const ref = h.view.knowledgeRefLayer.refCardEls.get('ref-a');
   if (ref) { box(ref.el, 700, 80, 160, 50); }
   const connectors = () => host.children.filter(c => c.classes.includes('vam-ref-connector'));
   return { h, host, ref, connectors };
@@ -308,11 +308,11 @@ test('F01-x the connector follows a moved reference card and a moved parent card
   h.view.drawEdges();
   const before = connectors()[0].attrs.d;
   Object.assign(ref.el, { offsetLeft: 700, offsetTop: 400 });
-  h.view.placeRefConnector('ref-a');
+  h.view.knowledgeRefLayer.placeRefConnector('ref-a');
   const afterRef = connectors()[0].attrs.d;
   assert.notEqual(afterRef, before);
   assert.ok(endOf(afterRef).y >= 400 - 12);
-  h.view.placeRefConnector('ref-a', { x: 0, y: 900, width: 200, height: 60 });
+  h.view.knowledgeRefLayer.placeRefConnector('ref-a', { x: 0, y: 900, width: 200, height: 60 });
   assert.notEqual(connectors()[0].attrs.d, afterRef);
   h.view.drawEdges();
   assert.equal(connectors().length, 1, 'a redraw replaces it rather than adding another');
@@ -323,9 +323,9 @@ test('F01-x a reference whose parent card is gone draws no connector; an unavail
   orphan.h.view.drawEdges();
   assert.equal(orphan.connectors().length, 0);
   const { h, connectors } = await connectorHarness();
-  h.view.refResolved.set('ref-a', { ok: false, reason: 'missing' });
-  h.view.paintKnowledgeRefs();
-  Object.assign(h.view.refCardEls.get('ref-a').el, { offsetLeft: 700, offsetTop: 80, offsetWidth: 160, offsetHeight: 50 });
+  h.view.knowledgeRefLayer.refResolved.set('ref-a', { ok: false, reason: 'missing' });
+  h.view.knowledgeRefLayer.paintKnowledgeRefs();
+  Object.assign(h.view.knowledgeRefLayer.refCardEls.get('ref-a').el, { offsetLeft: 700, offsetTop: 80, offsetWidth: 160, offsetHeight: 50 });
   h.view.drawEdges();
   assert.equal(connectors().length, 1);
 });
@@ -336,7 +336,7 @@ test('F07b-z. a relation line ending at a knowledge reference names the card and
   for (const ok of [true, false]) {
     for (const kind of ['supports', 'related']) {
       for (const end of ['to', 'from']) {
-        h.view.refResolved = new Map([['ref-a', ok ? { ok: true, mapPath: OTHER, mapTitle: 'Other map', notePath: 'x.md', title: 'Ref card' } : { ok: false, reason: 'missing' }]]);
+        h.view.knowledgeRefLayer.refResolved = new Map([['ref-a', ok ? { ok: true, mapPath: OTHER, mapTitle: 'Other map', notePath: 'x.md', title: 'Ref card' } : { ok: false, reason: 'missing' }]]);
         const relation = end === 'to' ? { kind, from: h.ids.root, to: 'ref-a' } : { kind, from: 'ref-a', to: h.ids.root };
         const label = dom.createSvg('text');
         h.view.relationLabelEls = new Map([[key, label]]);
@@ -355,7 +355,7 @@ test('F07b-z. a relation line ending at a knowledge reference names the card and
 test('F07b-z. chat add_relation / remove_relation action rows name the reference card, or the unavailable text, never the ref id', async () => {
   const h = await harness();
   for (const ok of [true, false]) {
-    h.view.refResolved = new Map([['ref-a', ok ? { ok: true, mapPath: OTHER, mapTitle: 'Other map', notePath: 'x.md', title: 'Ref card' } : { ok: false, reason: 'missing' }]]);
+    h.view.knowledgeRefLayer.refResolved = new Map([['ref-a', ok ? { ok: true, mapPath: OTHER, mapTitle: 'Other map', notePath: 'x.md', title: 'Ref card' } : { ok: false, reason: 'missing' }]]);
     const rows = [
       h.view.chatReplyLater.chatActionLabel({ kind: 'add_relation', fromId: h.ids.root, toId: 'ref-a', relationKind: 'supports' }),
       h.view.chatReplyLater.chatActionLabel({ kind: 'add_relation', fromId: 'ref-a', toId: h.ids.root, relationKind: 'related' }),
@@ -379,7 +379,7 @@ test('P4.3 restore: an unavailable reference is usable again when its original i
   h.view.registerEvent = () => {};
   h.view.registerWorkspaceEvents();
   const gone = h.contents.get(OTHER);
-  await h.view.resolveKnowledgeRefsNow(); await h.settle();
+  await h.view.knowledgeRefLayer.resolveKnowledgeRefsNow(); await h.settle();
   assert.ok(!refEls(h)[0].hasClass('is-unavailable'));
   h.files.delete(OTHER); h.contents.delete(OTHER);
   (listeners.delete || []).forEach(cb => cb({ path: OTHER })); await h.settle();

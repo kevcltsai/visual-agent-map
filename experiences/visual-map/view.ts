@@ -42,18 +42,12 @@ import {
 } from "./canvas-items";
 import { ImageNoteModal } from "./annotated-image-modals";
 import {
-  appendKnowledgeRef,
-  checkAddKnowledgeRef,
-  moveKnowledgeRef,
   readKnowledgeRefs,
-  refreshPathHints,
-  removeKnowledgeRef,
   referenceOutline,
   rawKnowledgeRefs,
   referenceTitle,
   resolveKnowledgeRefs,
   visibleKnowledgeRefs,
-  type KnowledgeRef,
   type RefResolution,
   type ReferenceOutline
 } from "./knowledge-refs";
@@ -80,6 +74,7 @@ import { ResearchRun } from "./research-run";
 import { MultiResearch } from "./multi-research";
 import { ResearchAllControl } from "./research-all-control";
 import { ChildSuggestions } from "./child-suggestions";
+import { PROOF_TAGS, TreeProofControl, type ProofState } from "./tree-proof-control";
 import { StructureReviewControl } from "./structure-review-control";
 import { MERGE_DONE_NOTICE_MS, MergeFlow } from "./merge-flow";
 import { CardTaskContext } from "./card-task-context";
@@ -92,7 +87,9 @@ import { MapLayout, pushHintsFor, TEXT_NODE_HEIGHT } from "./map-layout";
 import { MapWrite } from "./map-write";
 import { CanvasItemEdits } from "./canvas-item-edits";
 import { TEXT_NODE_WIDTH, TextNodeLayer } from "./text-node-layer";
+import { CardCoverLayer } from "./card-cover-layer";
 import { ImageAnchors } from "./image-anchors";
+import { KnowledgeRefLayer } from "./knowledge-ref-layer";
 import { PlanBlocks } from "./plan-blocks";
 import { ChatWindow } from "./chat-window";
 import { ChatControl } from "./chat-controller";
@@ -179,14 +176,8 @@ import {
 } from "../../topic-colors";
 import {
   appendImageEmbed,
-  COVER_POSITION_KEY,
-  declaredCoverMissing,
-  parseCoverPosition,
   resolveCoverWithFrame,
   withCover,
-  withCoverOff,
-  withCoverLook,
-  withCoverOn,
   type CoverFrame,
   type CoverLook,
   type CoverPosition
@@ -195,8 +186,7 @@ import { paintCardEdge, type CardEdgeEntry, type CardEdgeSide } from "./card-edg
 import { keepSubmenuBeside } from "./submenu-beside";
 import { cardIndex, type CardIndex } from "./card-index";
 import { nextZoomTier } from "./zoom-tier";
-import { CoverFrameModal, frameToWrite } from "./cover-frame-editor";
-import { arrangeCover, coverFrameRatio, placeCoverFrame, sizeCoverBox } from "./cover-layout";
+import { CoverFrameModal } from "./cover-frame-editor";
 export { COVER_MAX_HEIGHT_RATIO, coverFrameRatio } from "./cover-layout";
 import {
   TOPIC_KIND_SHAPES,
@@ -265,7 +255,6 @@ import { ChatWriteGate } from "./chat-write-gate";
 import { followPointerDrag } from "./pointer-drag";
 import { type DeletedMap, MapFile, type MapFileHost } from "./session/map-file";
 import { type Action, MapSession } from "./session/map-session";
-import { noteUndoStep, sameForUndo } from "./note-undo";
 import { type PendingCard, type StagedEdit } from "./session/staged-edit";
 import { MapSwitcherModal } from "../../ui/modals/map-switcher-modal";
 import { KeyboardShortcutsModal, shortcutLabel } from "../../ui/modals/keyboard-shortcuts-modal";
@@ -354,7 +343,6 @@ import {
 } from "../../repository";
 import { canonicalDetail, visualReferencesMarkdown } from "../../ai/result-utils";
 import { guardInlineHtmlLinks } from "../../ai/markdown-blocks";
-import { detailAiHash, summaryAiHash, writtenBy } from "../../core/detail-ai-hash";
 import { dedupeImageEmbeds } from "../../core/image-keys";
 import { type NoteStyleStore } from "../../ai/note-style-store";
 import { type SelectionSynthesisTask } from "./topic-run";
@@ -503,8 +491,8 @@ import { AiCardEditor } from "./ai-card-editor";
 import { OutlineAiDraft } from "./outline-ai-draft";
 import { openStylePopover, type StylePopover, type StylePopoverState } from "./style-popover";
 import { openTreePicker, pickedFirst, pickableTrees, type TreePicker } from "./tree-picker";
-import { openTreeProofPanel, type TreeProofPanel } from "./tree-proof-panel";
-import { runTreeProofs, type ProofCard, type TreeProofResult } from "./tree-proof-run";
+import { openTreeProofPanel } from "./tree-proof-panel";
+import { type TreeProofResult } from "./tree-proof-run";
 import {
   openBatchColorPopover,
   openBatchSizePopover,
@@ -547,13 +535,6 @@ interface CrossCut {
   join: (tx: Transaction) => void;
   finish: (entry: TransactionEntry) => Promise<void>;
 }
-/** The words of the tags 全部校對 puts on the cards (答案已改變 is the result panel's own string). */
-const PROOF_TAGS = {
-  checking: "ui.tree_proof_tag_checking",
-  checked: "ui.tree_proof_tag_checked",
-  answer: "ui.tree_proof_answer_changed",
-  outdated: "ui.tree_proof_tag_outdated"
-} as const;
 /** Elements that own their own click: a canvas-level pointer capture must never start from inside one. */
 const INTERACTIVE_SELECTOR = [
   "button",
@@ -611,18 +592,6 @@ let cardLabelSequence = 0;
 const cardLabels = new WeakMap<HTMLElement, HTMLElement>();
 /** The extra accessible-name part of a card that is waiting to be moved by a paste ("cut"). */
 const cardCutLabels = new WeakMap<HTMLElement, HTMLElement>();
-/** The model tag drawn in a card header, so a redraw replaces exactly it. */
-/** The cover frame and image drawn on each card, so a redraw can remove them without searching the card. */
-const cardCovers = new WeakMap<HTMLElement, { frame: HTMLElement; img: HTMLImageElement; position: CoverPosition }>();
-/** A card's "picture not found" placeholder (a declared cover that is missing, or a picture that failed to load). */
-const missingCovers = new WeakMap<HTMLElement, HTMLElement>();
-/** The dashed placeholder with the same height as a cover frame; the file name says what is missing. Nothing is written. */
-function missingCoverFrame(path: string): HTMLElement {
-  const name = path.split("/").pop() || path;
-  const frame = createDiv({ cls: "vam-card-cover is-missing", text: t("ui.card_cover_missing_0", name) });
-  frame.setAttr("title", path);
-  return frame;
-}
 /** What the "Edit card" dialog leaves out of its copy of a card: the tools, the "+", the size handles and the clip parts. */
 /** Map-only states a copied card must not carry into the dialog. */
 const CARD_EDITOR_STATES = [
@@ -646,8 +615,6 @@ const CARD_EDITOR_DROP = [
   ".vam-card-more",
   ".vam-card-title-suggestion"
 ].join(", ");
-/** Picture shapes (width over height) already seen, by image path, so a redraw sizes the frame at once and nothing jumps. */
-const coverShapes = new Map<string, number>();
 /** The toolbar's closing cell (link count, model name), made on first use; its place is kept by the caller. */
 const toolsMetaCells = new WeakMap<HTMLElement, HTMLElement>();
 function toolsMeta(tools: HTMLElement): HTMLElement {
@@ -1384,17 +1351,7 @@ export class VisualAgentMapView extends ItemView {
       textAnchoredX: (id, from, to) => this.textNodes.textAnchoredX(id, from, to)
     }));
   }
-  /** What the references on this map resolved to the last time they were read (memory only; never saved). */
-  private refResolved = new Map<string, RefResolution>();
-  private refLayerEl: HTMLElement | null = null;
-  /** The drawn references that resolved (an unavailable or orphan one is not here): a relation line may end at one (V3.3 P4.4). */
-  private readonly refEls = new Map<string, HTMLElement>();
-  /** Every drawn reference card (loading, unavailable or resolved) with its parent card, and the connector line drawn to it (F01-x). */
-  private readonly refCardEls = new Map<string, { el: HTMLElement; parentId: string }>();
-  private readonly refConnectorEls = new Map<string, SVGPathElement>();
-  private refResolveSeq = 0;
   private shareRefTitles = new Map<string, string | null>();
-  private refResolveTimer: number | null = null;
   /** A summary bracket being created: nothing is written until it has text, so Esc or an empty text leaves no trace (Critical Path). */
   private pendingSummary: { id: string; members: string[] } | null = null;
   private editingSummaryId: string | null = null;
@@ -1565,10 +1522,6 @@ export class VisualAgentMapView extends ItemView {
     scroll: { left: number; top: number };
   } | null = null;
   private presentationBarEl: HTMLElement | null = null;
-  /** Lazy-loads card cover images; owned by this view, disconnected on every redraw and on close. */
-  private coverObserver: IntersectionObserver | null = null;
-  private coverGeneration = 0;
-  private coverPending = new WeakSet<HTMLImageElement>();
   private selectionBarEl: HTMLElement | null = null;
   private hintEl: HTMLElement | null = null;
   /** The canvas corner (zoom controls) of the last render: the "added N cards" hint is drawn there. */
@@ -1706,7 +1659,7 @@ export class VisualAgentMapView extends ItemView {
         this.renderNode(node, cut);
         const fresh = this.mapCanvas.cardEls.get(id);
         if (fresh && fresh !== old) {
-          this.releaseCardCover(old);
+          this.cardCoverLayer.releaseCardCover(old);
           old.replaceWith(fresh);
           if (hadFocus) fresh.focus({ preventScroll: true });
         }
@@ -1889,18 +1842,19 @@ export class VisualAgentMapView extends ItemView {
       this.registerEvent(vault.on("delete", () => this.mapSourcesControl?.refreshMapSourcesUi()));
       this.registerEvent(vault.on("rename", () => this.mapSourcesControl?.refreshMapSourcesUi()));
       // A reference shows what its original is now: any rename or delete, or a save of a file it was read from, reads it again.
-      this.registerEvent(vault.on("delete", () => this.invalidateKnowledgeRefs()));
-      this.registerEvent(vault.on("rename", () => this.invalidateKnowledgeRefs()));
+      this.registerEvent(vault.on("delete", () => this.knowledgeRefLayer.invalidateKnowledgeRefs()));
+      this.registerEvent(vault.on("rename", () => this.knowledgeRefLayer.invalidateKnowledgeRefs()));
       // An original put back (restore, undo of a delete, a sync) makes an unavailable reference usable again without reopening the map.
       this.registerEvent(
         vault.on("create", () => {
-          if ([...this.refResolved.values()].some(item => !item.ok)) this.invalidateKnowledgeRefs();
+          if ([...this.knowledgeRefLayer.refResolved.values()].some(item => !item.ok))
+            this.knowledgeRefLayer.invalidateKnowledgeRefs();
         })
       );
       // A chapter note of the open picture book was saved: a review box in it may have been ticked.
       this.registerEvent(
         vault.on("modify", file => {
-          this.invalidateKnowledgeRefs(file.path);
+          this.knowledgeRefLayer.invalidateKnowledgeRefs(file.path);
           this.bookBar.onBookNoteModified(file.path);
           // A target card of the waiting chat plan: Apply greys now (E3-z).
           this.mapChatConversation.noteModified(file.path);
@@ -1915,7 +1869,7 @@ export class VisualAgentMapView extends ItemView {
           if (this.closed || !this.map) return;
           const node = this.map.nodes.find(item => item.path === file.path);
           const card = node ? this.mapCanvas.cardEls.get(node.id) : undefined;
-          if (card && node) this.paintCover(card, node.path);
+          if (card && node) this.cardCoverLayer.paintCover(card, node.path);
         })
       );
   }
@@ -2175,7 +2129,7 @@ export class VisualAgentMapView extends ItemView {
       return;
     }
     const target = { mapId: card.mapId, nodeId: card.nodeId, mapPath: card.mapPath };
-    this.enqueue(() => this.addKnowledgeRef(target, parentId));
+    this.enqueue(() => this.knowledgeRefLayer.addKnowledgeRef(target, parentId));
   }
   /** The topics a presentation visits: the reading order of what is drawn (folded branches are one stop, not their descendants). */
   /** The selection a presentation session keeps (the presentation state stores a plain array). */
@@ -2846,7 +2800,7 @@ export class VisualAgentMapView extends ItemView {
     this.closeMapSearch(false);
     this.exitPresentation(false);
     this.researchAll.stopResearchAll();
-    this.leaveTreeProof();
+    this.treeProof.leaveTreeProof();
     this.researchAll.stopPlanning();
     this.clickPan?.stop();
     this.branchFocus = null;
@@ -2856,7 +2810,7 @@ export class VisualAgentMapView extends ItemView {
     this.suspendSummaryEdit?.();
     this.pendingSummary = null;
     this.summaryEditDraft = null;
-    this.releaseCovers();
+    this.cardCoverLayer.releaseCovers();
     this.mapClipboard.unbindClipboard?.();
     this.mapClipboard.unbindClipboard = null;
     this.statusBarObserver?.disconnect();
@@ -3124,7 +3078,7 @@ export class VisualAgentMapView extends ItemView {
       if (this.path) void this.plugin.bookPipelineRuns?.stop(this.path);
       // 全部研究 and a plan still being made stop with it.
       this.researchAll.stopResearchAll();
-      this.leaveTreeProof();
+      this.treeProof.leaveTreeProof();
       this.researchAll.stopPlanning();
       this.closeMapSearch(false);
       this.exitPresentation(false);
@@ -3838,97 +3792,6 @@ export class VisualAgentMapView extends ItemView {
           .onClick(() => this.whenEditing(() => this.textNodes.addTextNodeUnder(parent)))
       );
   }
-  /** True when the topic note's frontmatter has `topic-cover: none` (read from the metadata cache only). */
-  private topicCoverOff(node: MapNode): boolean {
-    const file = this.app.vault.getAbstractFileByPath(node.path);
-    const value: unknown =
-      file instanceof TFile ? this.app.metadataCache.getFileCache(file)?.frontmatter?.["topic-cover"] : null;
-    return typeof value === "string" && value.trim().toLowerCase() === "none";
-  }
-  /**
-   * Turns a topic's card cover off (`topic-cover: none`) or back on (the key is removed) in one undoable step: the note
-   * rewrite and Map.md (viewport only). Undo writes the old note text back, so the frontmatter is identical to before.
-   */
-  private async changeTopicCover(node: MapNode): Promise<TransactionEntry | null> {
-    if (!this.map || !this.markersEditable(node)) return null;
-    const off = this.topicCoverOff(node);
-    const viewport = clone(this.map.viewport);
-    const entry = await this.mapWrite
-      .beginMapTransaction()
-      .rewriteNote(node.path, async (path, _attachment, scoped) => {
-        const file = this.app.vault.getAbstractFileByPath(path);
-        if (!(file instanceof TFile)) throw new Error(path);
-        await scoped.app.vault.process(file, content => (off ? withCoverOn(content) : withCoverOff(content)));
-      })
-      .editMap(this.path, map => {
-        map.viewport = clone(viewport);
-      })
-      .commit({ deferRebuild: true, label: t("ui.topic_cover") });
-    this.history.push(entry);
-    await this.mapWrite.refreshAfterSavedChange();
-    return entry;
-  }
-  /**
-   * Writes (or, with null or a whole-picture frame, removes) `topic-cover-frame`, and with `look` the picture size, in one
-   * undoable step, the same way changeTopicCover writes. With `width`, the card width goes into Map.md in that same step. The picture file is never touched; undo writes the old note
-   * text back.
-   */
-  private async changeTopicCoverFrame(
-    node: MapNode,
-    frame: CoverFrame | null,
-    look: Omit<CoverLook, "frame"> = {},
-    width?: number,
-    text: Pick<NotePatch, "title" | "summary"> = {}
-  ): Promise<TransactionEntry | null> {
-    if (!this.map || !this.markersEditable(node)) return null;
-    const write: CoverLook = { ...look, frame: frameToWrite(frame) };
-    const viewport = clone(this.map.viewport);
-    const entry = await this.mapWrite
-      .beginMapTransaction()
-      .rewriteNote(node.path, async (path, _attachment, scoped) => {
-        const file = this.app.vault.getAbstractFileByPath(path);
-        if (!(file instanceof TFile)) throw new Error(path);
-        await scoped.app.vault.process(file, content => withCoverLook(content, write));
-        if (Object.keys(text).length) {
-          const current = await scoped.readNote(path, this.map ?? undefined);
-          if (Object.keys(text).some(key => current[key as "title" | "summary"] !== text[key as "title" | "summary"])) {
-            await scoped.updateNote(path, text);
-            this.plugin.topicRuns.stopTask(path);
-          }
-        }
-      })
-      .editMap(this.path, map => {
-        map.viewport = clone(viewport);
-        // The card width is the map's own setting (as dragging the card edge): written in this same step, one undo.
-        const target = width === undefined ? undefined : map.nodes.find(item => item.id === node.id);
-        if (target && width !== undefined) {
-          if (width === CARD_WIDTH) delete target.width;
-          else target.width = clampCardWidth(width);
-        }
-      })
-      .commit({ deferRebuild: true, label: t("ui.topic_cover_frame_title") });
-    this.history.push(entry);
-    await this.mapWrite.refreshAfterSavedChange();
-    return entry;
-  }
-  /** The topic's cover picture (resource path) and its valid frame; null when it has no picture or the cover is off. */
-  private coverPictureOf(
-    node: MapNode
-  ): { src: string; path: string; frame: CoverFrame | null; size: number; position: CoverPosition } | null {
-    try {
-      const file = this.app.vault.getAbstractFileByPath(node.path);
-      if (!(file instanceof TFile)) return null;
-      const cover = resolveCoverWithFrame(this.app.metadataCache.getFileCache(file), link =>
-        this.app.metadataCache.getFirstLinkpathDest(link, node.path)
-      );
-      if (!cover || !("path" in cover)) return null;
-      const image = this.app.vault.getAbstractFileByPath(cover.path);
-      const src = image instanceof TFile ? this.app.vault.getResourcePath?.(image) : undefined;
-      return src ? { src, path: cover.path, frame: cover.frame, size: cover.size, position: cover.position } : null;
-    } catch {
-      return null;
-    }
-  }
   /**
    * A card's double-click: on the cover picture it opens "Edit card", on the title it edits the title in place. The point is
    * checked against both boxes because enableDrag captures the pointer on the card, so the target is often the card.
@@ -3958,7 +3821,7 @@ export class VisualAgentMapView extends ItemView {
   /** Opens the "Edit card" dialog for the topic's card. Only Apply writes (one undo step); Cancel and close do not. */
   private openCoverFrameEditor(node: MapNode): CoverFrameModal | null {
     if (!this.markersEditable(node)) return null;
-    const picture = this.coverPictureOf(node);
+    const picture = this.cardCoverLayer.coverPictureOf(node);
     if (!picture) return null;
     const modal = new CoverFrameModal(this.app, {
       src: picture.src,
@@ -3966,7 +3829,7 @@ export class VisualAgentMapView extends ItemView {
       size: picture.size,
       position: picture.position,
       width: node.width,
-      shape: coverShapes.get(picture.path) ?? null,
+      shape: this.cardCoverLayer.shapeOf(picture.path) ?? null,
       card: () => this.cardForEditor(node),
       onApply: ({ frame, width, title, summary, ...look }) =>
         new Promise<void>(done =>
@@ -3999,7 +3862,7 @@ export class VisualAgentMapView extends ItemView {
     if (text.title?.trim() && !titleProblemText(text.title)) patch.title = text.title.trim();
     if (text.summary !== undefined) patch.summary = text.summary;
     // Both changes belong to the same transaction and share its exact write journal.
-    await this.changeTopicCoverFrame(node, frame, look, width, patch);
+    await this.cardCoverLayer.changeTopicCoverFrame(node, frame, look, width, patch);
     this.updateHistoryButtons();
   }
   /**
@@ -4911,7 +4774,7 @@ export class VisualAgentMapView extends ItemView {
       if (!summary && title) {
         summary = card.createEl("p", { cls: "vam-card-summary" });
         (card.querySelector(".vam-ai-question") ?? title).after(summary);
-        this.arrangeCardCover(card);
+        this.cardCoverLayer.arrangeCardCover(card);
       }
       if (!summary) return;
       this.paintPreviewLabel(card, true);
@@ -5047,13 +4910,13 @@ export class VisualAgentMapView extends ItemView {
    */
   private renderResearchAllButton(parent: HTMLElement): void {
     if (!this.map) return;
-    const proofing = this.proofRuns.isRunning(this.researchAll.treeProofKey());
+    const proofing = this.treeProof.proofRuns.isRunning(this.researchAll.treeProofKey());
     const running = proofing || this.researchAllRuns.isRunning(this.runAvailability.researchAllKey());
     const button = parent.createEl("button", { cls: "vam-research-all vam-header-wide", attr: { type: "button" } });
     // While 全部校對 runs this key is its progress, and a press stops it.
     const label = proofing
-      ? this.proof?.total
-        ? t("ui.tree_proof_running_0_1", this.proof.done, this.proof.total)
+      ? this.treeProof.proof?.total
+        ? t("ui.tree_proof_running_0_1", this.treeProof.proof.done, this.treeProof.proof.total)
         : t("ui.tree_proof_running")
       : t(running ? "ui.research_all_stop" : "ui.research_all");
     setIcon(button.createSpan("vam-run-all-icon"), running ? "square" : "flask-conical");
@@ -5071,8 +4934,8 @@ export class VisualAgentMapView extends ItemView {
       more.addClass("vam-header-wide");
     }
     button.addEventListener("click", () => {
-      if (this.proofRuns.isRunning(this.researchAll.treeProofKey())) {
-        this.stopTreeProof();
+      if (this.treeProof.proofRuns.isRunning(this.researchAll.treeProofKey())) {
+        this.treeProof.stopTreeProof();
         return;
       }
       // Looked at again on the press: the run may have ended since the header was drawn.
@@ -5088,7 +4951,7 @@ export class VisualAgentMapView extends ItemView {
    * steps for 全部校對 (it is not offered where the trees get no areas).
    */
   private pressResearchAll(anchor: HTMLElement, proof = false): void {
-    if (!this.map || (proof && (!this.researchAll.zonesAllowed() || this.treeProofBlocked()))) return;
+    if (!this.map || (proof && (!this.researchAll.zonesAllowed() || this.treeProof.treeProofBlocked()))) return;
     this.treePicker?.pop.close();
     const trees = pickableTrees(
       this.subtreePlanNodes(),
@@ -5167,7 +5030,7 @@ export class VisualAgentMapView extends ItemView {
   private proofHeld: HTMLElement | null = null;
   /** Before a repaint: takes the picker out of the page; returns the control inside it that held the focus. */
   private detachTreePicker(): HTMLElement | null {
-    const panel = this.proof?.panel;
+    const panel = this.treeProof.proof?.panel;
     const active = this.contentEl?.ownerDocument?.activeElement ?? null;
     // The result panel holds the focus (Esc closes it): the focus goes back to it after the repaint.
     this.proofHeld = panel && active && panel.el.contains(active) ? (active as HTMLElement) : null;
@@ -5181,7 +5044,7 @@ export class VisualAgentMapView extends ItemView {
   /** After a repaint: puts the picker back under its button, or closes it when the map changed. */
   private remountTreePicker(held: HTMLElement | null): void {
     const open = this.treePicker;
-    const panel = this.proof?.panel;
+    const panel = this.treeProof.proof?.panel;
     if (panel) {
       this.contentEl?.querySelector?.<HTMLElement>(".vam-canvas-overlay")?.appendChild(panel.el);
       this.proofHeld?.focus();
@@ -5408,349 +5271,23 @@ export class VisualAgentMapView extends ItemView {
       hooks.dismissed
     ).open();
   }
-  /** True when this map's references may be changed here: the branch-edit gate (not AIM, not picking, not loading). */
-  private canEditKnowledgeRefs(): boolean {
-    if (!this.plugin?.settings) return false;
-    return !this.presentation && !this.map?.aim && !this.clipboardReadOnly();
-  }
-  /**
-   * A change in the vault: what the references resolved to is dropped (only the ones read from `path`, when it is given) and read
-   * again once. Nothing is written; the next paint shows the original as it is now.
-   */
-  private invalidateKnowledgeRefs(path?: string): void {
-    if (this.closed || !this.map || !this.refResolved.size) return;
-    if (path !== undefined) {
-      const used = [...this.refResolved.values()].some(
-        item => item.ok && (item.mapPath === path || item.notePath === path)
-      );
-      if (!used) return;
-    }
-    this.refResolved = new Map();
-    this.scheduleKnowledgeRefResolve();
-  }
-  private scheduleKnowledgeRefResolve(): void {
-    if (this.refResolveTimer !== null) return;
-    this.refResolveTimer = window.setTimeout(() => {
-      this.refResolveTimer = null;
-      void this.resolveKnowledgeRefsNow();
-    }, 0);
-  }
-  /** Reads every visible reference of the open map against the vault now; repaints the reference layer when it is done. */
-  private async resolveKnowledgeRefsNow(): Promise<void> {
-    const map = this.map;
-    if (!map || this.closed) return;
-    const refs = visibleKnowledgeRefs(map);
-    const seq = ++this.refResolveSeq;
-    if (!refs.length) {
-      this.refResolved = new Map();
-      return;
-    }
-    let found: Map<string, RefResolution>;
-    try {
-      found = await resolveKnowledgeRefs(refs, this.plugin.repo.knowledgeRefIO());
-    } catch {
-      found = new Map(refs.map(ref => [ref.id, { ok: false, reason: "missing" }]));
-    }
-    if (this.closed || seq !== this.refResolveSeq || this.map?.id !== map.id) return;
-    this.refResolved = found;
-    this.paintKnowledgeRefs();
-    // The connector to a reference, and a relation line to one, are redrawn once the reference has resolved.
-    this.drawEdges();
-  }
-  /**
-   * Draws the references of the open map in a layer after the cards. They are not cards of the map: they live in
-   * `map.knowledgeRefs`, hang at an offset from their parent card, and show what the original says only while it is usable.
-   */
-  private paintKnowledgeRefs(): void {
-    this.refLayerEl?.remove();
-    this.refLayerEl = null;
-    this.refEls.clear();
-    this.refCardEls.clear();
-    const stage = this.mapCanvas.stageEl,
-      map = this.map;
-    if (!stage || !map) return;
-    const refs = visibleKnowledgeRefs(map);
-    if (!refs.length) return;
-    const shown = new Map(this.canvasNodes().map(node => [node.id, node]));
-    const layer = stage.createDiv("vam-knowledge-refs");
-    layer.setAttr("role", "group");
-    layer.setAttr("aria-label", t("ui.knowledge_ref_group"));
-    this.refLayerEl = layer;
-    const editable = this.canEditKnowledgeRefs();
-    let missing = false;
-    for (const ref of refs) {
-      const parent = shown.get(ref.parentId);
-      if (!parent) continue;
-      const found = this.refResolved.get(ref.id);
-      if (!found) missing = true;
-      const el = layer.createDiv("vam-knowledge-ref");
-      el.dataset.refId = ref.id;
-      this.refCardEls.set(ref.id, { el, parentId: ref.parentId });
-      if (found?.ok) this.refEls.set(ref.id, el);
-      el.setAttr("role", "note");
-      el.tabIndex = 0;
-      el.style.left = `${parent.x + ref.x}px`;
-      el.style.top = `${parent.y + ref.y}px`;
-      if (!found) el.addClass("is-loading");
-      else if (!found.ok) el.addClass("is-unavailable");
-      // The title and the map name come from other files: they only ever go in through setText and setAttr.
-      el.createDiv({
-        cls: "vam-knowledge-ref-source",
-        text: found?.ok ? t("ui.knowledge_ref_from_0", found.mapTitle) : ""
-      });
-      const body = el.createDiv("vam-knowledge-ref-title");
-      if (!found) body.setText(t("ui.knowledge_ref_loading"));
-      else if (found.ok) body.setText(found.title);
-      else body.setText(t("ui.knowledge_ref_unavailable"));
-      el.setAttr(
-        "aria-label",
-        found?.ok ? t("ui.knowledge_ref_aria_0", found.title) : t("ui.knowledge_ref_aria_unavailable")
-      );
-      if (found?.ok) {
-        el.addEventListener("click", () => void this.openKnowledgeRef(ref));
-      } else if (found && editable) {
-        const remove = el.createEl("button", {
-          cls: "vam-knowledge-ref-remove",
-          text: t("ui.knowledge_ref_remove"),
-          attr: { type: "button" }
-        });
-        remove.addEventListener("click", event => {
-          event.stopPropagation();
-          this.enqueue(() => this.removeKnowledgeRefById(ref.id));
-        });
-      }
-      el.addEventListener("keydown", event => {
-        if (event.target !== el || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
-        if (event.key === "Enter" && found?.ok) {
-          event.preventDefault();
-          event.stopPropagation();
-          void this.openKnowledgeRef(ref);
-          return;
-        }
-        if (!editable) return;
-        if (event.key === "Delete" || event.key === "Backspace") {
-          event.preventDefault();
-          event.stopPropagation();
-          this.enqueue(() => this.removeKnowledgeRefById(ref.id));
-          return;
-        }
-        const step = event.shiftKey ? 50 : 10,
-          arrow = (
-            { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] } as Record<
-              string,
-              [number, number]
-            >
-          )[event.key];
-        if (!arrow) return;
-        event.preventDefault();
-        event.stopPropagation();
-        this.enqueue(() => this.moveKnowledgeRefBy(ref.id, arrow[0], arrow[1]));
-      });
-      if (editable) this.enableKnowledgeRefDrag(el, ref);
-    }
-    if (missing) this.scheduleKnowledgeRefResolve();
-  }
-  /** A drag of a reference: the offset from its parent card is written as one undo step. A press that does not move opens it. */
-  private enableKnowledgeRefDrag(el: HTMLElement, ref: KnowledgeRef): void {
-    el.addEventListener("pointerdown", event => {
-      if (event.button !== 0 || !this.map || (event.target as Element).closest("button")) return;
-      const start = { x: event.clientX, y: event.clientY },
-        zoom = this.map.viewport.zoom || 1,
-        from = { left: el.style.left, top: el.style.top };
-      const origin = { x: parseFloat(from.left), y: parseFloat(from.top) };
-      let dx = 0,
-        dy = 0;
-      el.setPointerCapture?.(event.pointerId);
-      const move = (e: PointerEvent): void => {
-        dx = (e.clientX - start.x) / zoom;
-        dy = (e.clientY - start.y) / zoom;
-        el.style.left = `${origin.x + dx}px`;
-        el.style.top = `${origin.y + dy}px`;
-        this.placeRefConnector(ref.id);
-      };
-      followPointerDrag(el, {
-        move,
-        release: (): void => {
-          if (Math.hypot(dx, dy) < 1) return;
-          event.stopPropagation();
-          el.addClass("is-dragged"); // the click that follows a drag must not open it
-          window.setTimeout(() => el.removeClass("is-dragged"), 0);
-          this.enqueue(() => this.moveKnowledgeRefBy(ref.id, Math.round(dx), Math.round(dy)));
-        },
-        cancel: (): void => {
-          el.style.left = from.left;
-          el.style.top = from.top;
-          this.placeRefConnector(ref.id);
-        }
-      });
-    });
-    el.addEventListener(
-      "click",
-      event => {
-        if (el.hasClass("is-dragged")) event.stopImmediatePropagation();
-      },
-      true
-    );
-  }
-  /** Moves a reference by an offset: one undo step, written through the map transaction; refused while cards are locked. */
-  private async moveKnowledgeRefBy(id: string, dx: number, dy: number): Promise<void> {
-    const map = this.map;
-    const ref = map ? readKnowledgeRefs(map).find(item => item.id === id) : undefined;
-    if (!map || !ref || !this.canEditKnowledgeRefs() || !this.runAvailability.mergeUnlocked([ref.parentId])) return;
-    await this.mapWrite.mapChange(change => {
-      const current = readKnowledgeRefs(change).find(item => item.id === id);
-      if (current) moveKnowledgeRef(change, id, current.x + dx, current.y + dy);
-    }, false);
-  }
-  /** The paths each resolved reference was read from, in memory only: written to a map file only inside a reference transaction. */
-  private knownRefPaths(): Map<string, string> {
-    return new Map(
-      [...this.refResolved].flatMap(([id, item]) => (item.ok ? [[id, item.mapPath] as [string, string]] : []))
-    );
-  }
-  private async removeKnowledgeRefById(id: string): Promise<void> {
-    const map = this.map;
-    const ref = map ? readKnowledgeRefs(map).find(item => item.id === id) : undefined;
-    if (!map || !ref || !this.canEditKnowledgeRefs() || !this.runAvailability.mergeUnlocked([ref.parentId])) return;
-    const paths = this.knownRefPaths();
-    await this.mapWrite.mapChange(change => {
-      if (removeKnowledgeRef(change, id)) refreshPathHints(change, paths);
-    }, false);
-  }
-  /** Re-reads the original now (with its text) and shows it in a read-only window; says why when it cannot be used. */
-  private async openKnowledgeRef(ref: KnowledgeRef): Promise<void> {
-    const result = (await resolveKnowledgeRefs([ref], this.plugin.repo.knowledgeRefIO(), { withBody: true })).get(
-      ref.id
-    );
-    if (this.closed) return;
-    if (!result?.ok) {
-      new Notice(t(result?.reason === "ambiguous" ? "ui.knowledge_ref_ambiguous" : "ui.knowledge_ref_unusable"));
-      this.invalidateKnowledgeRefs();
-      return;
-    }
-    new (class extends Modal {
-      onOpen(): void {
-        this.modalEl.addClass("vam-topic-modal", "vam-knowledge-ref-modal");
-        this.contentEl.createEl("h3", { text: result.title });
-        this.contentEl.createDiv({
-          cls: "vam-knowledge-ref-source",
-          text: t("ui.knowledge_ref_from_0", result.mapTitle)
-        });
-        this.contentEl.createEl("p", { cls: "vam-knowledge-ref-hint", text: t("ui.knowledge_ref_modal_hint") });
-        if (result.summary) this.contentEl.createEl("p", { cls: "vam-knowledge-ref-summary", text: result.summary });
-        if (result.detail) this.contentEl.createDiv({ cls: "vam-knowledge-ref-detail", text: result.detail });
-      }
-    })(this.app).open();
-  }
-  /** "Copy as reference": only the identity of this card is remembered (in memory); the clipboard text is not used. */
-  private copyAsKnowledgeRef(node: MapNode): void {
-    const map = this.map;
-    if (!map) return;
-    sessionFor(this.plugin).recordReference({ mapId: map.id, nodeId: node.id, mapPath: this.path });
-    new Notice(t("ui.knowledge_ref_copied"));
-  }
-  /** The one entry for adding a reference under `parentId` (the menu paste today; the cross-map search later). */
-  private async addKnowledgeRef(
-    target: { mapId: string; nodeId: string; mapPath: string },
-    parentId: string
-  ): Promise<void> {
-    const map = this.map;
-    if (!map) return;
-    if (this.clipboardReadOnly()) {
-      new Notice(t("ui.clipboard_paste_readonly"));
-      return;
-    }
-    if (!this.canEditKnowledgeRefs()) return;
-    if (!this.runAvailability.mergeUnlocked([parentId])) return;
-    const check = checkAddKnowledgeRef(map, { mapId: target.mapId, nodeId: target.nodeId, parentId });
-    if (check === "self") {
-      new Notice(t("ui.knowledge_ref_self"));
-      return;
-    }
-    if (check === "duplicate") {
-      new Notice(t("ui.knowledge_ref_duplicate"));
-      return;
-    }
-    if (check !== "ok") return;
-    // The remembered card is read again now: a card that cannot be used is not referenced.
-    const probe = (
-      await resolveKnowledgeRefs(
-        [{ id: "probe", mapId: target.mapId, nodeId: target.nodeId, pathHint: target.mapPath }],
-        this.plugin.repo.knowledgeRefIO()
-      )
-    ).get("probe");
-    if (this.closed || !this.map || this.map.id !== map.id) return;
-    if (!probe?.ok) {
-      new Notice(t(probe?.reason === "ambiguous" ? "ui.knowledge_ref_ambiguous" : "ui.knowledge_ref_unusable"));
-      return;
-    }
-    const shown = this.canvasNodes();
-    const parent = shown.find(node => node.id === parentId);
-    const siblings = visibleKnowledgeRefs(map).filter(ref => ref.parentId === parentId).length;
-    // Right of the parent card; when it already has child cards, in their column just below the lowest one.
-    const kids = parent ? shown.filter(node => node.parentId === parentId) : [];
-    const below = kids.length
-      ? {
-          x: Math.min(...kids.map(kid => kid.x)) - parent!.x,
-          y:
-            Math.max(...kids.map(kid => kid.y + (this.mapLayout.cardHeightOf(kid.id) ?? DEFAULT_CARD_HEIGHT))) -
-            parent!.y +
-            24
-        }
-      : null;
-    const at = {
-      x: below?.x ?? (parent ? this.mapLayout.topicBox(parent).w : CARD_WIDTH) + 40,
-      y: (below?.y ?? 0) + siblings * 90
-    };
-    if (parent) {
-      // Then down, past whatever card or reference it would cover (a reference counts as 260×60, its widest).
-      const byId = new Map(shown.map(node => [node.id, node]));
-      const roots = this.mapLayout.rootsOf(map);
-      const boxes = [
-        ...shown.map(node => this.mapLayout.topicBox(node, DEFAULT_CARD_HEIGHT, map, roots)),
-        ...visibleKnowledgeRefs(map).flatMap(item => {
-          const owner = byId.get(item.parentId);
-          return owner ? [{ x: owner.x + item.x, y: owner.y + item.y, w: 260, h: 60 }] : [];
-        })
-      ];
-      for (let step = 0; step <= boxes.length; step++) {
-        const x = parent.x + at.x,
-          y = parent.y + at.y;
-        const hit = boxes.find(box => x < box.x + box.w && box.x < x + 260 && y < box.y + box.h && box.y < y + 60);
-        if (!hit) break;
-        at.y = hit.y + hit.h + 24 - parent.y;
-      }
-    }
-    const ref: KnowledgeRef = {
-      id: `ref-${crypto.randomUUID()}`,
-      mapId: target.mapId,
-      nodeId: target.nodeId,
-      parentId,
-      x: at.x,
-      y: at.y,
-      pathHint: probe.mapPath,
-      ...(probe.revision ? { revision: probe.revision } : {})
-    };
-    const paths = this.knownRefPaths();
-    paths.set(ref.id, probe.mapPath);
-    await this.mapWrite.mapChange(change => {
-      if (checkAddKnowledgeRef(change, { mapId: ref.mapId, nodeId: ref.nodeId, parentId }) !== "ok") return;
-      appendKnowledgeRef(change, ref);
-      refreshPathHints(change, paths);
-    }, false);
-    this.refResolved.set(ref.id, probe);
-    this.paintKnowledgeRefs();
-    this.drawEdges();
-  }
-  /** "Paste reference" under a card: uses only what "Copy as reference" remembered. */
-  private pasteKnowledgeRef(parentId: string | null): void {
-    const target = sessionFor(this.plugin).getReference();
-    if (!target) return;
-    if (!parentId) {
-      new Notice(t("ui.knowledge_ref_need_card"));
-      return;
-    }
-    this.enqueue(() => this.addKnowledgeRef(target, parentId));
+  private knowledgeRefLayerState?: KnowledgeRefLayer;
+  /** The references to other-map cards (knowledge-ref-layer.ts). */
+  private get knowledgeRefLayer(): KnowledgeRefLayer {
+    return (this.knowledgeRefLayerState ??= new KnowledgeRefLayer({
+      session: () => this.session,
+      plugin: () => this.plugin,
+      mapCanvas: () => this.mapCanvas,
+      mapWrite: () => this.mapWrite,
+      mapLayout: () => this.mapLayout,
+      runAvailability: () => this.runAvailability,
+      closed: () => this.closed,
+      presentation: () => this.presentation,
+      enqueue: work => this.enqueue(work),
+      drawEdges: () => this.drawEdges(),
+      canvasNodes: () => this.canvasNodes(),
+      clipboardReadOnly: () => this.clipboardReadOnly()
+    }));
   }
   private canvasItemEditsState?: CanvasItemEdits;
   /** Edits to the map's free items (canvas-item-edits.ts). */
@@ -6222,6 +5759,25 @@ export class VisualAgentMapView extends ItemView {
   /** A new text block changes the map's structure: refused while a picture-book run locks it (decision #35); existing blocks stay editable. */
   textAddLocked(): boolean {
     return this.runAvailability.bookLock().structure;
+  }
+  private cardCoverLayerState?: CardCoverLayer;
+  /** The cover pictures on the map's cards (card-cover-layer.ts). */
+  private get cardCoverLayer(): CardCoverLayer {
+    return (this.cardCoverLayerState ??= new CardCoverLayer({
+      session: () => this.session,
+      plugin: this.plugin,
+      app: () => this.app,
+      cardContext: () => this.cardContext,
+      mapWrite: () => this.mapWrite,
+      mapLayout: () => this.mapLayout,
+      markersEditable: node => this.markersEditable(node),
+      closed: () => this.closed,
+      button: (parent, text, action) => this.button(parent, text, action),
+      enqueue: work => this.enqueue(work),
+      fitKindShape: (card, kind) => this.fitKindShape(card, kind),
+      drawEdges: () => this.drawEdges(),
+      settleCardHeights: () => this.settleCardHeights()
+    }));
   }
   private textNodesState?: TextNodeLayer;
   /** The text blocks on the map (text-node-layer.ts). */
@@ -7680,21 +7236,21 @@ export class VisualAgentMapView extends ItemView {
       if (!ref) return;
       event.preventDefault();
       const menu = this.newMenu();
-      const found = this.refResolved.get(ref.id);
+      const found = this.knowledgeRefLayer.refResolved.get(ref.id);
       if (found?.ok)
         menu.addItem(item =>
           item
             .setTitle(t("ui.knowledge_ref_open"))
             .setIcon("external-link")
-            .onClick(() => void this.openKnowledgeRef(ref))
+            .onClick(() => void this.knowledgeRefLayer.openKnowledgeRef(ref))
         );
-      if (this.canEditKnowledgeRefs())
+      if (this.knowledgeRefLayer.canEditKnowledgeRefs())
         menu.addItem(item =>
           item
             .setTitle(t("ui.knowledge_ref_remove"))
             .setIcon("trash-2")
             .setWarning(true)
-            .onClick(() => this.enqueue(() => this.removeKnowledgeRefById(ref.id)))
+            .onClick(() => this.enqueue(() => this.knowledgeRefLayer.removeKnowledgeRefById(ref.id)))
         );
       menu.showAtMouseEvent(event);
       return;
@@ -7792,12 +7348,12 @@ export class VisualAgentMapView extends ItemView {
         }
         item.onClick(() => this.enqueue(() => this.textNodes.addFreeText(point)));
       });
-    if (sessionFor(this.plugin).getReference() && this.canEditKnowledgeRefs())
+    if (sessionFor(this.plugin).getReference() && this.knowledgeRefLayer.canEditKnowledgeRefs())
       menu.addItem(item =>
         item
           .setTitle(t("ui.knowledge_ref_paste"))
           .setIcon("clipboard-paste")
-          .onClick(() => this.pasteKnowledgeRef(this.selection.state.selected ?? null))
+          .onClick(() => this.knowledgeRefLayer.pasteKnowledgeRef(this.selection.state.selected ?? null))
       );
     menu.showAtMouseEvent(event);
   }
@@ -9187,7 +8743,7 @@ export class VisualAgentMapView extends ItemView {
   cardActionContext(target: MapNode | readonly string[] | null): CardActionContext {
     const node = target && "id" in target ? target : null;
     const refsEditable = (): boolean =>
-      this.canEditKnowledgeRefs() && !(node && this.runAvailability.isMerging(node.id));
+      this.knowledgeRefLayer.canEditKnowledgeRefs() && !(node && this.runAvailability.isMerging(node.id));
     this.cardActionHost ??= {
       stopRunAll: card => this.livingRun.stopPromptBatch(card?.id),
       addTopic: () => this.enqueue(() => this.addNode(null)),
@@ -9216,8 +8772,8 @@ export class VisualAgentMapView extends ItemView {
       remove: card => this.removeByKey(card),
       enterBranchFocus: card => void this.enterBranchFocus(card.id),
       exitBranchFocus: () => void this.exitBranchFocus(),
-      copyKnowledgeRef: card => this.copyAsKnowledgeRef(card),
-      pasteKnowledgeRef: card => this.pasteKnowledgeRef(card.id),
+      copyKnowledgeRef: card => this.knowledgeRefLayer.copyAsKnowledgeRef(card),
+      pasteKnowledgeRef: card => this.knowledgeRefLayer.pasteKnowledgeRef(card.id),
       impactAnalysis: card => void this.showCardImpact(card.id),
       zoomFit: () => this.fit(),
       zoomReset: () => {
@@ -9787,7 +9343,7 @@ export class VisualAgentMapView extends ItemView {
     this.mapCanvas.stageEl.setAttr("role", "tree");
     this.mapCanvas.stageEl.setAttr("aria-label", this.map.title);
     this.mapCanvas.stageEl.setAttr("aria-multiselectable", String(this.selection.state.multiSelectMode));
-    this.releaseCovers();
+    this.cardCoverLayer.releaseCovers();
     this.mapCanvas.cardEls.clear();
     this.mapCanvas.textEls.clear();
     this.mapCanvas.summaryEls.clear();
@@ -9813,7 +9369,7 @@ export class VisualAgentMapView extends ItemView {
       for (const node of shown) this.renderNode(node, cut);
     });
     this.renderCanvasItems();
-    this.paintKnowledgeRefs();
+    this.knowledgeRefLayer.paintKnowledgeRefs();
     this.planPreview.paintGhosts();
     // A book bar that just took the keyboard keeps it: the card that held it before this repaint must not take it back.
     if (bookBarHasFocus) this.mapCanvas.focusNodeId = null;
@@ -10051,10 +9607,10 @@ export class VisualAgentMapView extends ItemView {
     if (
       header.querySelector(".vam-research-all") &&
       this.researchAll.zonesAllowed() &&
-      !this.proofRuns.isRunning(this.researchAll.treeProofKey())
+      !this.treeProof.proofRuns.isRunning(this.researchAll.treeProofKey())
     )
       items.push({
-        title: this.treeProofLabel(),
+        title: this.treeProof.treeProofLabel(),
         icon: "check-check",
         action: () =>
           this.pressResearchAll(header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header, true)
@@ -10555,7 +10111,7 @@ export class VisualAgentMapView extends ItemView {
       }
     }
     // The cover frame sits above the title; it adds nothing when the topic has no local image.
-    if (note) this.paintCover(card, node.path);
+    if (note) this.cardCoverLayer.paintCover(card, node.path);
     const shownTitle = loading
       ? this.preReadTitle(node)
       : argumentView
@@ -10774,7 +10330,7 @@ export class VisualAgentMapView extends ItemView {
       if (onMap || !card.matches(":hover")) this.hideHoverCardSoon();
     });
     // Bottom, left and right need the whole card (the summary, the text column), so the cover is placed once it is built.
-    this.arrangeCardCover(card);
+    this.cardCoverLayer.arrangeCardCover(card);
     if (shownNode.height && !typingSummary && !rootBox) this.ensureClipParts(card);
     // During a paint every card is built first and measured afterwards: measuring each card as it is added would make the
     // browser lay out the whole stage once per card.
@@ -11502,19 +11058,6 @@ export class VisualAgentMapView extends ItemView {
       ? t("share.viewer_markers_0", markers.map(id => t(markerLabelKey(id))).join(t("ui.list_separator")))
       : "";
   }
-  /** A cover changed the card's height: refit its shape and clip state, and redraw the lines that end on it. */
-  private afterCoverSized(card: HTMLElement): void {
-    const id = card.dataset?.nodeId;
-    if (!id || !this.map) return;
-    this.fitKindShape(card, this.cardContext.shapeKindOf(id));
-    this.drawEdges();
-    // A picture that was still on its way at the map's first look is part of opening: its height is recorded, nothing moves.
-    if (this.openingCovers?.delete(id) && this.mapLayout.heightsSeenMap === this.map.id)
-      this.mapLayout.heightsSeen.set(id, card.offsetHeight);
-    this.settleCardHeights();
-  }
-  /** Cards whose cover picture had not arrived when the map was first looked at (see afterCoverSized). */
-  private openingCovers = new Set<string>();
   private settling = false;
   /**
    * A layout runs before a card is drawn at its final size: a cover's picture arrives later, a diamond's padding is fitted after
@@ -11543,9 +11086,7 @@ export class VisualAgentMapView extends ItemView {
     if (first) this.mapLayout.heightsKnown = new Map();
     for (const [id, height] of now) if (height) this.mapLayout.heightsKnown.set(this.mapLayout.foldKey(id), height);
     if (first) {
-      this.openingCovers = new Set();
-      for (const [id, card] of this.mapCanvas.cardEls)
-        if (cardCovers.get(card) && !cardCovers.get(card)!.frame.hasClass("is-sized")) this.openingCovers.add(id);
+      this.cardCoverLayer.recordOpeningCovers(this.mapCanvas.cardEls);
     }
     if (!grew.size) return;
     if (this.settling) {
@@ -11604,142 +11145,6 @@ export class VisualAgentMapView extends ItemView {
         this.settleLater.clear();
         this.queueSettle(later, this.mapLayout.heightsSeen);
       });
-  }
-  /** Stops lazy loading for every cover; the next paint makes a fresh observer. */
-  private releaseCovers(): void {
-    this.coverGeneration++;
-    this.coverObserver?.disconnect();
-    this.coverObserver = null;
-    this.coverPending = new WeakSet();
-  }
-  /**
-   * Cover pictures that finished loading, by source (one per card that shows it): a redraw moves them into the new cards
-   * instead of loading them again.
-   */
-  private loadedCovers?: Map<string, Set<HTMLImageElement>>;
-  private releaseCardCover(card: HTMLElement): void {
-    const cover = cardCovers.get(card);
-    if (!cover) return;
-    this.coverPending.delete(cover.img);
-    this.coverObserver?.unobserve(cover.img);
-    cardCovers.delete(card);
-  }
-  /**
-   * Puts a fixed-height cover frame before the card's title when the note's metadata names a local image (frontmatter
-   * `topic-cover`, else the first embed). Reads only the metadata cache, never the network or the note body. A missing,
-   * remote or unreadable cover adds nothing. The image gets its `src` when the frame scrolls into view. Safe to call again.
-   */
-  private paintCover(card: HTMLElement, notePath: string): void {
-    const old = cardCovers.get(card);
-    if (old) {
-      this.releaseCardCover(card);
-      old.frame.remove();
-    }
-    missingCovers.get(card)?.remove();
-    missingCovers.delete(card);
-    const placed = this.paintCoverFrame(card, notePath);
-    // Every way out puts the card back in order: no cover undoes a side layout, a cover goes where its position says.
-    arrangeCover(card, placed?.frame ?? null, placed?.position ?? "top");
-  }
-  private paintCoverFrame(card: HTMLElement, notePath: string): { frame: HTMLElement; position: CoverPosition } | null {
-    let source: string | undefined;
-    let imagePath = "";
-    let mask: CoverFrame | null = null;
-    let size = 1;
-    let position: CoverPosition = "top";
-    try {
-      const file = this.app.vault.getAbstractFileByPath(notePath);
-      if (!(file instanceof TFile)) return null;
-      const cache = this.app.metadataCache.getFileCache(file);
-      const resolve = (link: string) => this.app.metadataCache.getFirstLinkpathDest(link, notePath);
-      // A declared cover whose file is gone keeps its place as a placeholder, so the card does not jump or hide the problem.
-      const missing = declaredCoverMissing(cache, resolve);
-      if (missing) {
-        const frame = missingCoverFrame(missing);
-        missingCovers.set(card, frame);
-        return { frame, position: parseCoverPosition(cache?.frontmatter?.[COVER_POSITION_KEY]) };
-      }
-      const cover = resolveCoverWithFrame(cache, resolve);
-      if (!cover || !("path" in cover)) return null;
-      const image = this.app.vault.getAbstractFileByPath(cover.path);
-      source = image instanceof TFile ? this.app.vault.getResourcePath?.(image) : undefined;
-      imagePath = cover.path;
-      mask = cover.frame;
-      size = cover.size;
-      position = cover.position;
-    } catch {
-      return null;
-    }
-    if (!source) return null;
-    const frame = createDiv({ cls: "vam-card-cover" });
-    // A frame (mask) puts the picture inside a window that shows only the framed region; the file itself is never changed.
-    const windowEl = mask ? frame.createDiv({ cls: "vam-card-cover-window" }) : null;
-    if (mask) frame.addClass("is-framed");
-    // The picture size (k) makes the whole box narrower; the mask is the same region of the picture at any size.
-    sizeCoverBox(frame, size, position === "left" || position === "right");
-    const known = coverShapes.get(imagePath);
-    // A redraw (a runner write, a progress step) would rebuild a picture already on screen and blank it while it loads lazily
-    // again: the decoded picture of the card that just left the page moves into the new frame instead.
-    const loaded = [...(this.loadedCovers?.get(source) ?? [])].find(item => !item.isConnected);
-    if (loaded) {
-      (windowEl ?? frame).appendChild(loaded);
-      if (known) placeCoverFrame({ frame, window: windowEl, img: loaded }, known, mask);
-      cardCovers.set(card, { frame, img: loaded, position });
-      return { frame, position };
-    }
-    const img = (windowEl ?? frame).createEl("img", {
-      attr: { alt: "", "data-src": source, loading: "lazy", decoding: "async", draggable: "false" }
-    });
-    const parts = { frame, window: windowEl, img };
-    // Until the picture's shape is known the frame keeps its 96 px placeholder (CSS); a known shape sizes it at once.
-    if (known) placeCoverFrame(parts, known, mask);
-    const generation = this.coverGeneration;
-    const current = (): boolean =>
-      !this.closed && generation === this.coverGeneration && cardCovers.get(card)?.img === img;
-    // A file that cannot be decoded turns into the "picture not found" placeholder in the same place.
-    img.addEventListener("error", () => {
-      if (!current()) return;
-      this.releaseCardCover(card);
-      frame.remove();
-      const placeholder = missingCoverFrame(imagePath);
-      missingCovers.set(card, placeholder);
-      arrangeCover(card, placeholder, position);
-    });
-    // The real shape arrives with the picture: size the frame once, then lay the card out and redraw the lines once.
-    img.addEventListener("load", () => {
-      if (!current()) return;
-      const loadedCovers = (this.loadedCovers ??= new Map<string, Set<HTMLImageElement>>());
-      loadedCovers.set(source, (loadedCovers.get(source) ?? new Set()).add(img));
-      const shape = coverFrameRatio(img.naturalWidth, img.naturalHeight) && img.naturalWidth / img.naturalHeight;
-      if (!shape || frame.hasClass("is-sized")) return;
-      coverShapes.set(imagePath, shape);
-      placeCoverFrame(parts, shape, mask);
-      this.afterCoverSized(card);
-    });
-    cardCovers.set(card, { frame, img, position });
-    if (typeof IntersectionObserver !== "function") {
-      img.setAttr("src", source);
-      return { frame, position };
-    }
-    this.coverObserver ??= new IntersectionObserver(entries => {
-      if (this.closed || generation !== this.coverGeneration) return;
-      for (const entry of entries) {
-        if (!entry.isIntersecting) continue;
-        const target = entry.target as HTMLImageElement;
-        if (!this.coverPending.delete(target)) continue;
-        const real = target.getAttribute("data-src");
-        if (real) target.setAttr("src", real);
-        this.coverObserver?.unobserve(target);
-      }
-    });
-    this.coverPending.add(img);
-    this.coverObserver.observe(img);
-    return { frame, position };
-  }
-  /** Puts the card's cover where its position says (after the card is built, or after its text changed). */
-  private arrangeCardCover(card: HTMLElement): void {
-    const cover = cardCovers.get(card);
-    arrangeCover(card, cover?.frame ?? null, cover?.position ?? "top");
   }
   /**
    * A quiet tag with the model name on a card whose model is its own (set by hand, or inherited from a manual ancestor).
@@ -11851,7 +11256,7 @@ export class VisualAgentMapView extends ItemView {
       named = stripped === named ? named.replace(previous, "") : stripped;
     }
     card.querySelector(":scope > .vam-proof-tag")?.remove();
-    const proofMark = this.proof?.path === this.path ? this.proof.tags.get(id) : undefined;
+    const proofMark = this.treeProof.proof?.path === this.path ? this.treeProof.proof.tags.get(id) : undefined;
     if (proofMark)
       card.createSpan({
         cls: `vam-proof-tag is-${proofMark}`,
@@ -11995,11 +11400,8 @@ export class VisualAgentMapView extends ItemView {
     const finish: Array<() => void> = [];
     for (const id of ringMemberIds(this.map.nodes, this.map.canvasItems ?? [])) {
       const card = this.mapCanvas.cardEls.get(id);
-      const cover = card ? cardCovers.get(card) : undefined;
-      if (!cover || cover.frame.classList.contains("is-sized")) continue;
-      const img = cover.img;
-      this.coverPending.delete(img);
-      this.coverObserver?.unobserve(img);
+      const img = card ? this.cardCoverLayer.takeUnsized(card) : null;
+      if (!img) continue;
       waits.push(
         new Promise<void>(resolve => {
           const done = () => {
@@ -12061,7 +11463,7 @@ export class VisualAgentMapView extends ItemView {
     const covers = new Map<string, string>();
     const coverLooks = new Map<string, { frame: CoverFrame | null; size: number; position: CoverPosition }>();
     for (const node of copy.nodes) {
-      const cover = this.coverPictureOf(node);
+      const cover = this.cardCoverLayer.coverPictureOf(node);
       if (!cover) continue;
       covers.set(node.id, cover.path);
       coverLooks.set(node.id, { frame: cover.frame, size: cover.size, position: cover.position });
@@ -12072,8 +11474,7 @@ export class VisualAgentMapView extends ItemView {
     let ringMeasured = true;
     for (const id of ringMemberIds(copy.nodes, copy.canvasItems ?? [])) {
       const card = this.mapCanvas.cardEls.get(id);
-      const cover = card ? cardCovers.get(card) : undefined;
-      if (cover && !cover.frame.classList.contains("is-sized")) ringMeasured = false;
+      if (card && this.cardCoverLayer.unsized(card)) ringMeasured = false;
       const height = this.mapLayout.layoutCardHeightOf(id);
       if (height) ringHeights.set(id, height);
     }
@@ -12232,7 +11633,7 @@ export class VisualAgentMapView extends ItemView {
       if (!summary && title && !typing) {
         summary = createEl("p", { cls: "vam-card-summary" });
         title.after(summary);
-        this.arrangeCardCover(card);
+        this.cardCoverLayer.arrangeCardCover(card);
       }
       summary?.setText(note.livingNode?.summary || note.summary);
       summary?.setAttr("title", note.livingNode?.summary || note.summary);
@@ -12448,6 +11849,25 @@ export class VisualAgentMapView extends ItemView {
       updateHistoryButtons: () => this.updateHistoryButtons()
     }));
   }
+  private treeProofState?: TreeProofControl;
+  private get treeProof(): TreeProofControl {
+    return (this.treeProofState ??= new TreeProofControl({
+      session: () => this.session,
+      plugin: () => this.plugin,
+      cardContext: () => this.cardContext,
+      runAvailability: () => this.runAvailability,
+      researchAll: () => this.researchAll,
+      cardRuns: () => this.cardRuns,
+      noteRecord: () => this.noteRecord,
+      mapWrite: () => this.mapWrite,
+      treeAlignment: () => this.treeAlignment,
+      researchAllRuns: () => this.researchAllRuns,
+      render: () => this.render(),
+      closed: () => this.closed,
+      updateHistoryButtons: () => this.updateHistoryButtons(),
+      owner: () => this
+    }));
+  }
   private researchAllState?: ResearchAllControl;
   private get researchAll(): ResearchAllControl {
     return (this.researchAllState ??= new ResearchAllControl({
@@ -12463,7 +11883,7 @@ export class VisualAgentMapView extends ItemView {
       topicIntegration: () => this.topicIntegration,
       treeAlignment: () => this.treeAlignment,
       researchAllRuns: () => this.researchAllRuns,
-      proofRuns: () => this.proofRuns,
+      proofRuns: () => this.treeProof.proofRuns,
       render: () => this.render(),
       closed: () => this.closed
     }));
@@ -12640,7 +12060,7 @@ export class VisualAgentMapView extends ItemView {
     let repaintStrength: (() => void) | undefined;
     if (note) {
       repaintStrength = this.renderHypothesisSection(panel, node, close, "strength");
-      this.renderCoverSection(panel, node);
+      this.cardCoverLayer.renderCoverSection(panel, node);
       this.renderHypothesisSection(panel, node, close, "type", () => repaintStrength?.());
     }
     // Choosing a parent moves the topic at once, one undo step (decision 40); the line under the footer says where it went.
@@ -13400,33 +12820,6 @@ export class VisualAgentMapView extends ItemView {
       .commit({ deferRebuild: true, label: t("ui.topic_markers") });
     this.history.push(entry);
     await this.mapWrite.refreshAfterSavedChange();
-  }
-  /** The card cover switch of the topic panel: one `aria-pressed` button, pressed while the cover is turned off. */
-  private renderCoverSection(panel: HTMLElement, node: MapNode): void {
-    if (!this.markersEditable(node)) return;
-    const section = panel.createDiv("vam-inspector-section vam-cover-section");
-    section.createEl("strong", {
-      text: t("ui.card_settings_cover"),
-      cls: "vam-topic-tree-heading vam-section-heading"
-    });
-    const group = section.createDiv("vam-topic-markers vam-choice-group");
-    group.setAttr("role", "group");
-    group.setAttr("aria-label", t("ui.card_settings_cover"));
-    // The metadata cache may lag behind the write, so the state after a click is tracked here.
-    let off = this.topicCoverOff(node);
-    const paint = (focus = false): void => {
-      group.empty();
-      const choice = this.button(group, t("ui.topic_cover_off"), () => {
-        this.enqueue(async () => {
-          if (await this.changeTopicCover(node)) off = !off;
-          paint(true);
-        });
-      });
-      choice.setAttr("aria-pressed", String(off));
-      if (off) choice.addClass("is-pressed");
-      if (focus) choice.focus();
-    };
-    paint();
   }
   /**
    * Sets (or, with null, clears) the topic colour of one topic, or of the topic and all its descendants (folded ones too),
@@ -14329,252 +13722,30 @@ export class VisualAgentMapView extends ItemView {
     return { outcome: "failed", reason: "author_failed" };
   }
   private readonly researchAllRuns = new ResearchAllRuns();
-  private readonly proofRuns = new ResearchAllRuns();
-  /** 全部校對 on this map, in memory only: the progress, the tags on the cards and the result panel. Null: none. */
-  private proof: {
-    path: string;
-    done: number;
-    total: number;
-    tags: Map<string, keyof typeof PROOF_TAGS>;
-    panel: TreeProofPanel | null;
-  } | null = null;
-  private treeProofLabel(): string {
-    const count = this.treeAlignment.treeChanges().changed.size;
-    return count ? t("ui.tree_proof_all_0", count) : t("ui.tree_proof_all");
-  }
   /** The arrow beside 全部研究: a menu with 全部校對 (it can be pressed with nothing changed). */
   private openTreeProofMenu(event: MouseEvent, anchor: HTMLElement): void {
     const menu = this.newMenu();
     menu.addItem(item =>
       item
-        .setTitle(this.treeProofLabel())
+        .setTitle(this.treeProof.treeProofLabel())
         .setIcon("check-check")
         .onClick(() => this.pressResearchAll(anchor, true))
     );
     menu.showAtMouseEvent(event);
   }
-  /** The stop button of 全部校對: what is written stays, nothing more is written; the result panel still opens. */
-  private stopTreeProof(): void {
-    this.proofRuns.stop(this.researchAll.treeProofKey());
-  }
-  /** Closing the view or another map: the run stops and its tags and panel are gone (the notes keep what was written). */
-  private leaveTreeProof(): void {
-    this.stopTreeProof();
-    const proof = this.proof;
-    this.proof = null;
-    proof?.panel?.close();
-  }
-  /** 全部研究 and 全部校對 never run on a map together; says so (and why) when one is on. */
-  private treeProofBlocked(): boolean {
-    const batches = this.plugin.expansionBatches;
-    if (
-      this.researchAllRuns.isRunning(this.runAvailability.researchAllKey()) ||
-      this.runAvailability.researchAllBatchKeys().some(key => batches.get(key)?.status === "running")
-    ) {
-      new Notice(t("ui.tree_proof_blocked_by_research"));
-      return true;
-    }
-    if (this.proofRuns.isRunning(this.researchAll.treeProofKey())) {
-      new Notice(t("ui.tree_proof_already_running"));
-      return true;
-    }
-    return false;
-  }
-  /** 全部校對 of the picked trees (all of them when none is given): one proofread per family, one undo step for the whole run. */
+  /** 全部校對 of the picked trees, then its result list beside the map. */
   private async startTreeProof(roots?: readonly string[]): Promise<void> {
-    const map = this.map;
-    if (!map || this.closed || !this.researchAll.zonesAllowed() || this.treeProofBlocked()) return;
-    const key = this.researchAll.treeProofKey();
-    const controller = this.proofRuns.begin(key);
-    if (!controller) return;
-    this.dropTreeProof();
-    const path = this.path;
-    const state: NonNullable<VisualAgentMapView["proof"]> = { path, done: 0, total: 0, tags: new Map(), panel: null };
-    this.proof = state;
-    const live = (): boolean => !this.closed && this.proof === state && this.path === path && this.map?.id === map.id;
-    this.render();
-    let ran = false;
+    const done = await this.treeProof.startTreeProof(roots);
+    if (!done) return;
     try {
-      await this.plugin.confirmAiUsage(this.runAvailability.currentModelId(), async () => {
-        ran = true;
-        await this.runTreeProof({ map, roots, state, signal: controller.signal, live });
-      });
+      this.showTreeProofResult(done.state, done.result, done.items, done.step, done.titleOf);
     } catch (error) {
       errorNotice(error);
-    } finally {
-      this.proofRuns.end(key, controller);
-      if (!ran && this.proof === state) this.proof = null;
-      if (live() || (!ran && !this.closed && this.path === path)) this.render();
     }
-  }
-  /** Removes the tags and the panel of the last 全部校對 (a new run, or the panel's close). */
-  private dropTreeProof(): void {
-    const proof = this.proof;
-    this.proof = null;
-    proof?.panel?.close();
-  }
-  private async runTreeProof(run: {
-    map: MapDocument;
-    roots: readonly string[] | undefined;
-    state: NonNullable<VisualAgentMapView["proof"]>;
-    signal: AbortSignal;
-    live: () => boolean;
-  }): Promise<void> {
-    const { map, roots, state, signal, live } = run;
-    const repo = this.plugin.repo;
-    const runs = this.plugin.topicRuns;
-    const nodeOf = (id: string): MapNode | undefined => map.nodes.find(item => item.id === id);
-    const titleOf = (id: string): string => this.notes.get(id)?.title ?? nodeOf(id)?.path ?? id;
-    const parents = new Map(map.nodes.map(node => [node.id, node.parentId ?? null]));
-    const rootOf = (id: string): string => {
-      let at = id;
-      for (let steps = map.nodes.length; parents.get(at) && steps > 0; steps--) at = parents.get(at)!;
-      return at;
-    };
-    const cards: ProofCard[] = this.treeAlignment.treeCardList().map(card => ({
-      ...card,
-      title: titleOf(card.id),
-      path: nodeOf(card.id)?.path,
-      file: nodeOf(card.id)?.path.split("/").pop()?.replace(/\.md$/, ""),
-      kind: this.researchAll.isQuestionRootId(rootOf(card.id)) ? "question" : "knowledge"
-    }));
-    const scope = new Set(cards.filter(card => !roots || roots.includes(rootOf(card.id))).map(card => card.id));
-    const base = this.planRequestBase(this.runAvailability.currentModelId(), this.batchLanguageSource());
-    const request = {
-      ...(base.usageMapPath ? { usageMapPath: base.usageMapPath } : {}),
-      language: outputLanguageForMap(this.batchLanguageSource() ?? map, this.plugin.settings.language, map.title),
-      model: base.model,
-      reasoning: base.reasoning
-    };
-    /** Each card the run changed: the note before its first change and as the run left it (the undo is built from these). */
-    type Touch = { path: string; before: Note; after: Note };
-    const touched = new Map<string, Touch[]>();
-    /** The note as the run last left it joins the card's last entry; text the user changed since starts an entry of its own, so no undo reaches over it. */
-    const record = (id: string, path: string, before: Note, after: Note): void => {
-      const list = touched.get(id) ?? [];
-      const last = list[list.length - 1];
-      if (last && sameForUndo(last.after, before)) last.after = after;
-      else list.push({ path, before, after });
-      touched.set(id, list);
-    };
-    /** Heads of the families that took no aligned-to (they never show 已校對). */
-    const unaligned = new Set<string>();
-    const result = await runTreeProofs(
-      {
-        read: async id => {
-          const node = nodeOf(id);
-          if (!node) return null;
-          try {
-            const note = await repo.readNote(node.path, map);
-            return {
-              summary: note.summary,
-              detail: note.detail,
-              researched: note.status !== "idea" && note.status !== "error",
-              locked: note.aiLocked === true,
-              ai: isAiCard(note),
-              detailBy: writtenBy(note.detailAiHash, detailAiHash(note.detail)),
-              preview: note.preview,
-              summaryBy: writtenBy(note.summaryAiHash, summaryAiHash(note.summary))
-            };
-          } catch {
-            return null;
-          }
-        },
-        isBusy: id => {
-          const node = nodeOf(id);
-          return !node || this.cardRuns.holds(node, "write") || !!this.plugin.expansionCoordinator?.isQueued(node.path);
-        },
-        backup: async id => {
-          const node = nodeOf(id);
-          if (!node) return false;
-          try {
-            const raw = await this.noteRecord.writebackHooks().readRaw!(node.path);
-            return (await this.noteRecord.bookBackupNote(node.path, raw)).ok;
-          } catch {
-            return false;
-          }
-        },
-        write: async (id, read, next, stop, edits) => {
-          const node = nodeOf(id);
-          if (!node) return "failed";
-          return runs.writeTreeCard({
-            path: node.path,
-            read,
-            next,
-            edits,
-            map,
-            origin: this,
-            signal: stop,
-            onWritten: ({ before, after }) => {
-              record(id, node.path, before, after);
-              if (live()) this.notes.set(id, after);
-            }
-          });
-        },
-        ask: (asked, stop) => runs.treeProof({ ...request, ...asked }, stop),
-        lookUp: (about, stop) => runs.lookUpTree({ about, title: map.title, ...request }, stop),
-        writeAligned: async (id, alignedTo) => {
-          const node = nodeOf(id);
-          if (!node) return undefined;
-          // A locked or AI head never takes aligned-to: that is expected, not a failure of the family.
-          const own = this.notes.get(id);
-          if (own && (own.aiLocked || isAiCard(own))) return "skipped";
-          const before = await repo.readNote(node.path, map);
-          // The view's own write (it skips a card another run holds); the run is told when the value did not go in.
-          const outcome = await this.treeAlignment.writeAlignedTo(id, alignedTo);
-          if (outcome === "skipped") throw new Error("aligned-to was not written");
-          if (outcome === "written")
-            record(id, node.path, before, { ...before, alignedTo: alignedTo.length ? [...alignedTo] : undefined });
-          return undefined;
-        },
-        progress: event => {
-          if (!live()) return;
-          if (event.phase === "checked" && event.head)
-            event.notChecked?.includes(event.head) ? unaligned.add(event.head) : unaligned.delete(event.head);
-          for (const id of event.cards) {
-            if (event.phase === "checked") {
-              // A head with no aligned-to stays affected, whatever the family above it finds.
-              if (event.notChecked?.includes(id) || unaligned.has(id)) state.tags.delete(id);
-              else state.tags.set(id, "checked");
-            } else if (!state.tags.has(id)) state.tags.set(id, "checking");
-          }
-          state.done = event.done;
-          state.total = event.total;
-          try {
-            this.render();
-          } catch (error) {
-            // A paint that fails must not end the run: its undo step is made when it ends.
-            console.error("Visual Agent Map: the proofread progress was not shown", error);
-          }
-        }
-      },
-      { cards, scope },
-      signal
-    );
-    if (!live()) return;
-    // A run that changed no sentence leaves only its aligned-to bookkeeping: no undo step (and no 全部復原) for that.
-    const items: CardUndoItem[] = (result.changed.length ? [...touched] : [])
-      .flatMap(([id, list]) => list.map(entry => [id, entry] as const))
-      .map(([id, entry]) => {
-        const step = noteUndoStep({ repo: this.plugin.repo, ...entry, label: t("ui.tree_proof_all") });
-        return { name: titleOf(id), undo: step.undo, redo: step.redo };
-      });
-    const step = items.length ? joinCardUndo(items, t("ui.tree_proof_all")) : null;
-    if (step) {
-      this.history.pushSolo(step);
-      this.updateHistoryButtons();
-    }
-    for (const [id, tag] of state.tags) if (tag === "checking") state.tags.delete(id);
-    for (const id of result.answerChanged) state.tags.set(id, "answer");
-    for (const id of result.outdated) state.tags.set(id, "outdated");
-    await this.mapWrite.hydrate();
-    if (!live()) return;
-    this.render();
-    this.showTreeProofResult(state, result, items, step, titleOf);
   }
   /** The result list beside the map. 全部復原 takes the run's changes back as one step, which can itself be undone. */
   private showTreeProofResult(
-    state: NonNullable<VisualAgentMapView["proof"]>,
+    state: ProofState,
     result: TreeProofResult,
     items: readonly CardUndoItem[],
     step: ReturnType<typeof joinCardUndo> | null,
@@ -14603,8 +13774,8 @@ export class VisualAgentMapView extends ItemView {
         if (node) this.focusNode(node);
       },
       onClose: () => {
-        if (this.proof !== state) return;
-        this.proof = null;
+        if (this.treeProof.proof !== state) return;
+        this.treeProof.proof = null;
         if (!this.closed) this.render();
         if (this.closed) return;
         if (returnTo && returnTo.isConnected !== false) returnTo.focus?.();
@@ -16617,7 +15788,7 @@ export class VisualAgentMapView extends ItemView {
   private knowledgeRefLabel(id: string): string | null {
     // Any stored entry counts, shown or not (a hidden or malformed one still never reaches the user as its id).
     if (!this.map || !rawKnowledgeRefs(this.map).some(raw => (raw as { id?: unknown } | null)?.id === id)) return null;
-    const found = this.refResolved.get(id);
+    const found = this.knowledgeRefLayer.refResolved.get(id);
     return found?.ok
       ? `${found.title} · ${t("ui.knowledge_ref_from_0", found.mapTitle)}`
       : t("ui.knowledge_ref_unavailable");
@@ -16700,7 +15871,7 @@ export class VisualAgentMapView extends ItemView {
       };
     });
     const refs = visibleKnowledgeRefs(map).map(ref => {
-      const found = this.refResolved.get(ref.id);
+      const found = this.knowledgeRefLayer.refResolved.get(ref.id);
       return { id: ref.id, parentId: ref.parentId, ...(found?.ok ? { title: found.title } : {}) };
     });
     chat.showImpact(buildImpact({ targetId: id, cards, relations: map.topicRelations ?? [], livingConsumerIds, refs }));
@@ -17675,8 +16846,8 @@ export class VisualAgentMapView extends ItemView {
               : line;
           path.setAttribute("d", this.partLineData(from, box));
         }
-        for (const [refId, { parentId }] of this.refCardEls)
-          if (group.has(parentId)) this.placeRefConnector(refId, shifted(parentId, dx, dy));
+        for (const [refId, { parentId }] of this.knowledgeRefLayer.refCardEls)
+          if (group.has(parentId)) this.knowledgeRefLayer.placeRefConnector(refId, shifted(parentId, dx, dy));
         for (const edge of tree) {
           const path = this.mapCanvas.edgeEls.get(edge.key);
           const parent = lineBox(shifted(edge.parentId, dx, dy), edge.parentId),
@@ -17848,14 +17019,6 @@ export class VisualAgentMapView extends ItemView {
         boxes.topics.map(topic => boxFor(topic.id, topic.box))
       )
     );
-  }
-  /** Re-aims a reference's connector at where its card (or its parent, when `parentBox` is given) now is, while either is dragged. */
-  private placeRefConnector(refId: string, parentBox?: CardBox): void {
-    const path = this.refConnectorEls.get(refId),
-      ref = this.refCardEls.get(refId),
-      parent = ref ? this.mapCanvas.cardEls.get(ref.parentId) : undefined;
-    if (!path || !ref || !parent) return;
-    path.setAttribute("d", relationPathData(parentBox ?? boxOf(parent), boxOf(ref.el)));
   }
   /** The trees that get an area now, or none. */
   private zoneTreesNow(): ZoneTree[] {
@@ -18127,8 +17290,8 @@ export class VisualAgentMapView extends ItemView {
       }
     }
     // A reference hangs from its parent card by a dashed line (F01-x); an orphan reference is not drawn, so it has none.
-    this.refConnectorEls.clear();
-    for (const [refId, { el, parentId }] of this.refCardEls) {
+    this.knowledgeRefLayer.refConnectorEls.clear();
+    for (const [refId, { el, parentId }] of this.knowledgeRefLayer.refCardEls) {
       const parent = this.mapCanvas.cardEls.get(parentId);
       if (!parent) continue;
       const path = createSvg("path");
@@ -18137,7 +17300,7 @@ export class VisualAgentMapView extends ItemView {
       path.setAttribute("data-ref-id", refId);
       if (!this.map.aim) path.setAttribute("data-parent-line", "");
       lines.push(path);
-      this.refConnectorEls.set(refId, path);
+      this.knowledgeRefLayer.refConnectorEls.set(refId, path);
     }
     // A fishbone also draws the main bone (spine) of each head that has a first-level topic on screen.
     if (mapDirection === "fishbone") {
@@ -18237,8 +17400,8 @@ export class VisualAgentMapView extends ItemView {
       anchor?: AnchorLine;
     }[] = [];
     for (const relation of this.map.topicRelations ?? []) {
-      const from = this.mapCanvas.cardEls.get(relation.from) ?? this.refEls.get(relation.from),
-        to = this.mapCanvas.cardEls.get(relation.to) ?? this.refEls.get(relation.to);
+      const from = this.mapCanvas.cardEls.get(relation.from) ?? this.knowledgeRefLayer.refEls.get(relation.from),
+        to = this.mapCanvas.cardEls.get(relation.to) ?? this.knowledgeRefLayer.refEls.get(relation.to);
       if (!from || !to) continue;
       links.push({ from, to, key: relationIdentity(relation), kind: relation.kind, relation });
     }
@@ -18728,7 +17891,7 @@ export class VisualAgentMapView extends ItemView {
       chatPicture: () => this.chatPicture,
       chatRollup: () => this.chatRollup,
       closed: () => this.closed,
-      refResolved: () => this.refResolved,
+      refResolved: () => this.knowledgeRefLayer.refResolved,
       onScreenSiblingOrder: map => this.mapLayout.onScreenSiblingOrder(map),
       bookPlanChatDeps: () => this.bookPlanChatDeps(),
       locateCrossMapCard: card => this.locateCrossMapCard(card),
@@ -19076,12 +18239,6 @@ export class VisualAgentMapView extends ItemView {
   }
   private usageMapField(...args: Parameters<CardTaskContext["usageMapField"]>) {
     return this.cardContext.usageMapField(...args);
-  }
-  private planRequestBase(...args: Parameters<CardTaskContext["planRequestBase"]>) {
-    return this.cardContext.planRequestBase(...args);
-  }
-  private batchLanguageSource(...args: Parameters<CardTaskContext["batchLanguageSource"]>) {
-    return this.cardContext.batchLanguageSource(...args);
   }
   private modelFor(...args: Parameters<CardTaskContext["modelFor"]>) {
     return this.cardContext.modelFor(...args);

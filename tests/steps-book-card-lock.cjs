@@ -91,7 +91,7 @@ async function harness({ book, stages = {}, issue, phase }) {
   await view.mapWrite.hydrate();
   for (const [key, stage] of Object.entries(stages)) Object.assign(view.notes.get(ids[key]), { pipelineStage: stage, bookRole: key === 'root' ? 'intro' : 'body', ...(stage === 'needs-review' ? { pipelineIssue: issue } : {}) });
   view.render = () => { view.rendered = (view.rendered ?? 0) + 1; };
-  view.selection.moveTabStop(view.defaultTabStop(view.map.nodes));
+  view.selection.moveTabStop(view.keyboardNav.defaultTabStop(view.map.nodes));
   const paint = () => { view.mapCanvas.stageEl = dom.element('div'); view.mapCanvas.cardEls.clear(); for (const n of view.map.nodes) view.renderNode(n); return view.mapCanvas.stageEl; };
   return { view, ids, paint, entries, notices, plugin, ctl };
 }
@@ -183,7 +183,7 @@ test('book lock: the entries refuse too while the book writes (AI chat, the + li
   const count = h.view.map.nodes.length;
   const card = (h.paint(), h.view.mapCanvas.cardEls.get(h.ids.a));
   let removed = 0;
-  h.view.removeByKey = () => { removed++; };
+  h.view.topicRemoval.removeByKey = () => { removed++; };
   card.fire('keydown', { key: 'Delete', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, repeat: false, isComposing: false, currentTarget: card });
   await dom.tick();
   assert.equal(removed, 0, 'Delete removes nothing');

@@ -48,7 +48,7 @@ async function harness(spec, extra = {}) {
   view.mapLayout.cardHeightOf = () => 180;
   const named = title => view.map.nodes.find(n => view.notes.get(n.id)?.title === title);
   const menuTitles = () => menus.at(-1).items.map(item => (item.separator ? '---' : item.title));
-  const choose = async title => { view.openLayoutMenu({}); menus.at(-1).items.find(item => item.title === title).click(); await pending; await pending; };
+  const choose = async title => { view.layoutControls.openLayoutMenu({}); menus.at(-1).items.find(item => item.title === title).click(); await pending; await pending; };
   return { repo, view, named, menus, menuTitles, choose, settled: () => pending, fits: () => fits, saved: () => repo.readMap(MAP), createSvg };
 }
 
@@ -142,11 +142,11 @@ for (const dir of DIRS) {
     const before = snapshot(h);
     const card = h.named('perf-b2');
     const at = [card.x, card.y];
-    h.view.toggleCollapsed(card);
+    h.view.layoutControls.toggleCollapsed(card);
     await h.settled(); await h.settled();
     assert.equal(h.named('perf-b2').collapsed, true);
     assertStill(before, h, new Set(), 'fold');
-    h.view.toggleCollapsed(h.named('perf-b2'));
+    h.view.layoutControls.toggleCollapsed(h.named('perf-b2'));
     await h.settled(); await h.settled();
     assert.equal(h.named('perf-b2').collapsed, false);
     assertStill(before, h, affectedBy(h, 'perf-b2'), 'unfold');
@@ -294,7 +294,7 @@ test('Tidy after fold: the Layout menu switch is saved; with it on, a fold or un
   const h = await fixtureHarness('right');
   let saves = 0;
   h.view.plugin.saveSettings = async () => { saves++; };
-  h.view.openLayoutMenu({});
+  h.view.layoutControls.openLayoutMenu({});
   const item = h.menus.at(-1).items.find(entry => entry.title === 'Tidy map after fold / unfold');
   assert.equal(item.checked, false, 'off by default');
   item.click();
@@ -309,7 +309,7 @@ test('Tidy after fold: the Layout menu switch is saved; with it on, a fold or un
     const steps = h.view.history.past.length;
     // The repaint after the fold measures the revealed cards: every card turns out shorter than the guess.
     h.view.flushChatRender = () => { h.view.mapLayout.cardHeightOf = () => (collapsed ? 180 : 60); };
-    h.view.toggleCollapsed(h.named('perf-b2'));
+    h.view.layoutControls.toggleCollapsed(h.named('perf-b2'));
     await h.settled(); await h.settled(); await h.settled();
     assert.equal(h.named('perf-b2').collapsed, collapsed);
     assert.equal(tidyLeft(), 0, 'Tidy map right after it has nothing left to move');

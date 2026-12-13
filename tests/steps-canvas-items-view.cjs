@@ -42,7 +42,7 @@ async function harness(items) {
   view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.mapWrite.hydrate();
   // The real render rebuilds the whole canvas; the stand-in repaints only the image layer.
-  view.render = () => { view.mapCanvas.stageEl.children = []; view.mapCanvas.stageEl.child('div', 'vam-node'); view.renderCanvasItems(); };
+  view.render = () => { view.mapCanvas.stageEl.children = []; view.mapCanvas.stageEl.child('div', 'vam-node'); view.canvasImageLayer.renderCanvasItems(); };
   const settle = async () => { await pending; await dom.tick(); await pending; };
   const fileText = () => contents.get(MAP);
   const onDisk = async () => { const items = (await repo.readMap(MAP)).canvasItems; return items === undefined ? undefined : plain(items); };
@@ -72,7 +72,7 @@ test('counter-example 2: every arrangement direction leaves canvasItems deep-equ
   const items = [image(), image({ id: 'img2', path: 'attachments/b.png', x: -40, y: 900, w: 64, h: 48 }), { kind: 'sticky', id: 's', n: { a: 1 } }];
   for (const direction of KINDS) {
     const h = await harness(items);
-    h.view.setLayout({ direction });
+    h.view.layoutControls.setLayout({ direction });
     await h.settle();
     assert.equal(h.view.map.layout?.direction ?? 'right', direction, direction);
     assert.deepEqual(plain(h.view.map.canvasItems), items, `in memory after ${direction}`);
@@ -150,7 +150,7 @@ test('counter-example 4: corner resize keeps the ratio within 1% and is one undo
   const [saved] = await h.onDisk();
   assert.ok(Math.abs(saved.w / saved.h - 333 / 111) / (333 / 111) < 0.01);
   assert.ok(saved.w > 333 && saved.x === 100 && saved.y === 50, 'anchored at the top-left corner');
-  await h.view.resizeCanvasItem('img1', 1);
+  await h.view.canvasImageLayer.resizeCanvasItem('img1', 1);
   const [tiny] = await h.onDisk();
   assert.ok(tiny.w >= 24 && tiny.h >= 24 && Math.abs(tiny.w / tiny.h - 3) < 0.03, 'never below 24px');
 });

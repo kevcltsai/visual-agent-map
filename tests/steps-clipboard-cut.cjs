@@ -68,7 +68,7 @@ async function harness() {
   view.path = MAP; view.map = await repo.readMap(MAP); view.mapCanvas.stageEl = stage; view.contentEl = content;
   view.focusNode = () => {}; view.openDetails = () => {};
   view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  view.render = () => { view.mapCanvas.cardEls.clear(); stage.children = []; view.selection.moveTabStop(view.defaultTabStop(view.map.nodes)); for (const n of view.map.nodes) view.renderNode(n); };
+  view.render = () => { view.mapCanvas.cardEls.clear(); stage.children = []; view.selection.moveTabStop(view.keyboardNav.defaultTabStop(view.map.nodes)); for (const n of view.map.nodes) view.renderNode(n); };
   await view.mapWrite.hydrate(); view.render();
   return { repo, app, contents, view, plugin, sessionFor: bundle.sessionFor, ids, notices, map: () => view.map, saved: () => repo.readMap(MAP), notes: () => view.notes, history: () => view.history.past.length };
 }
@@ -164,7 +164,7 @@ test('P5 cut then paste under another card moves the same notes: one history ste
   assert.equal(h.history(), 1);
   assert.equal((await h.saved()).nodes.find(n => n.id === h.ids.branch).parentId, h.ids.other);
   assert.deepEqual(marked(h), [], 'the mark is gone after the move');
-  await h.view.travel(false); await tick();
+  await h.view.historyTravel.travel(false); await tick();
   assert.equal(parentOf(h, 'branch'), h.ids.root, 'undo restores the old parent');
 });
 

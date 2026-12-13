@@ -93,7 +93,7 @@ test('A4 the clip rules are in the viewer stylesheet; only the content is cut, n
 });
 
 test('R1 the clipped state is measured with the clip class off, since the clipped layout never overflows', () => {
-  const view = fs.readFileSync(path.join(root, 'experiences', 'visual-map', 'view.ts'), 'utf8');
+  const view = ['view', 'card-fit'].map(name => fs.readFileSync(path.join(root, 'experiences', 'visual-map', `${name}.ts`), 'utf8')).join('\n');
   assert.equal((view.match(/card\.scrollHeight > card\.clientHeight/g) || []).length, 1, 'one measuring helper in the view');
   assert.match(view, /private measureClipped\(card: HTMLElement\): boolean \{\s*card\.toggleClass\("is-clipped", false\);/);
   assert.match(viewerSource(), /classList\.remove\("is-clipped"\);\s*card\.classList\.toggle\("is-clipped", card\.scrollHeight > card\.clientHeight \+ 1\)/);
@@ -107,7 +107,7 @@ const newView = nodes => {
   const view = new VisualAgentMapView({ app: {} }, { settings: { ...support.DEFAULT_SETTINGS }, pendingSuggestions: new Map(), expansionBatches: new Map(), detailsShown: () => false, setOutlineActive() {} });
   view.map = support.map(nodes);
   view.mapQueue.enqueue = work => work();
-  view.clearHoverTimer = () => {};
+  view.hoverPreview.clearHoverTimer = () => {};
   return view;
 };
 
@@ -150,8 +150,8 @@ const harness = (initial = {}) => {
     querySelector: () => null, createSpan(opts) { const handle = makeHandle(); Object.assign(handle.attrs, opts.attr ?? {}); handle.cls = opts.cls; handles[opts.cls] = handle; return handle; } };
   const changes = [];
   view.mapWrite.mapChange = async change => { changes.push(change); };
-  view.attachHeightHandle(card, nodes[0]);
-  view.attachCornerHandle(card, nodes[0]);
+  view.cardResize.attachHeightHandle(card, nodes[0]);
+  view.cardResize.attachCornerHandle(card, nodes[0]);
   const run = () => { const copy = JSON.parse(JSON.stringify(doc)); changes.splice(0).forEach(change => change(copy)); return copy.nodes[0]; };
   const y = handles['vam-card-resize-y'], corner = handles['vam-card-resize-corner'];
   const key = k => { let prevented = false; y.handlers.get('keydown')({ key: k, preventDefault() { prevented = true; }, stopPropagation() {} }); return prevented; };
@@ -171,7 +171,7 @@ test('A5 the bottom handle is a horizontal separator with range and value; an un
   // Attaching never reads layout (one forced layout per card at render); the fit pass writes the laid-out height.
   const laidOut = harness({ offset: 300 });
   assert.equal('aria-valuenow' in laidOut.y.attrs, false, 'attach does not measure an unset height');
-  const fitted = offset => { const h = harness({ offset }); h.card.querySelector = () => h.y; h.view.refreshCardHeightState(h.card); return h.y.attrs['aria-valuenow']; };
+  const fitted = offset => { const h = harness({ offset }); h.card.querySelector = () => h.y; h.view.cardFit.refreshCardHeightState(h.card); return h.y.attrs['aria-valuenow']; };
   assert.equal(fitted(300), '300');
   assert.equal(fitted(40), '80', 'clamped into the range');
   assert.equal(fitted(2000), '720');
@@ -306,14 +306,14 @@ test('A6 the corner handle is hidden from assistive tech and not a tab stop; the
   assert.equal(h.corner.attrs['aria-hidden'], 'true');
   assert.equal(h.corner.attrs.role, undefined);
   const source = require('node:fs').readFileSync(path.join(root, 'experiences', 'visual-map', 'view.ts'), 'utf8');
-  assert.match(source, /!this\.selection\.state\.multiSelectMode && !this\.map\?\.aim && !node\.aimKind && !rootBox\) \{\s*this\.attachResizeHandle\(card, node\);\s*this\.attachHeightHandle\(card, node\);\s*this\.attachCornerHandle\(card, node\);/);
+  assert.match(source, /!this\.selection\.state\.multiSelectMode && !this\.map\?\.aim && !node\.aimKind && !rootBox\) \{\s*this\.cardResize\.attachResizeHandle\(card, node\);\s*this\.cardResize\.attachHeightHandle\(card, node\);\s*this\.cardResize\.attachCornerHandle\(card, node\);/);
 });
 
 // ---- P4: presentation mode and export clipping --------------------------------------------------------------------------
 const widthHandle = h => {
   const handlers = new Map(), attrs = {};
   const handle = { attrs, handlers, tabIndex: 0, setAttr(n, v) { attrs[n] = v; }, addEventListener(n, fn) { handlers.set(n, fn); }, removeEventListener(n) { handlers.delete(n); }, setPointerCapture() {} };
-  h.view.attachResizeHandle({ style: {}, createSpan: () => handle }, h.nodes[0]);
+  h.view.cardResize.attachResizeHandle({ style: {}, createSpan: () => handle }, h.nodes[0]);
   return handle;
 };
 

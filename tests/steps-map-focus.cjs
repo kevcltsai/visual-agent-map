@@ -301,7 +301,7 @@ test('#16: undo that removes the focused text block puts focus on its parent car
 test('08: the Layout menu hands focus back to its button after it closes onto the body', async () => {
   const h = await harness();
   const button = h.contentEl.querySelector('.vam-layout-button'); button.focus();
-  h.view.openLayoutMenu({});
+  h.view.layoutControls.openLayoutMenu({});
   h.doc.activeElement = h.doc.body; // the menu took focus and left it nowhere
   h.menus.at(-1).hide?.();
   await timers(180);
@@ -356,8 +356,9 @@ test('#17: the outline import window puts the cursor in its text box when it ope
 
 test('wiring: paint holds and restores the map focus, onOpen tracks focusin, and every dialog opened from the map goes through openMapModal', () => {
   const fs = require('node:fs'), path = require('node:path');
-  const source = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
-  const paint = source.slice(source.indexOf('private paint(): void'), source.indexOf('/** What the empty canvas says'));
+  const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const source = view + fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/outline-import-control.ts'), 'utf8');
+  const paint = view.slice(view.indexOf('private paint(): void'), view.indexOf('/** What the empty canvas says'));
   assert.match(paint, /const keepMapFocus = this\.mapCanvas\.holdMapFocus\(\);/);
   assert.ok(paint.indexOf('keepMapFocus();') > paint.indexOf('this.contentEl.empty();'), 'restored after the rebuild');
   assert.match(source, /registerDomEvent\(this\.contentEl, "focusin", event => this\.uiParts\.trackMapFocus\(event\.target\)\)/);
@@ -372,7 +373,7 @@ test('#11 real order: the menu is already closed (onHide fired, .menu gone) when
     h.view.selection.setSelected(h.ids.leaf);
     h.card('leaf').focus();
     let menu;
-    if (open === 'layout') { h.view.openLayoutMenu({}); menu = h.menus.at(-1); }
+    if (open === 'layout') { h.view.layoutControls.openLayoutMenu({}); menu = h.menus.at(-1); }
     else { menu = { onHide(fn) { this.hide = fn; } }; h.view.uiParts.restoreFocusOnMenuHide(menu, h.ids.leaf); }
     // Obsidian closes the menu on keydown, before the event bubbles to the view.
     h.doc.body.add('div', { cls: 'menu' }).detach();
@@ -391,7 +392,7 @@ test('#11 real order for other menus: every menu goes through newMenu', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
   const parts = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/ui-parts.ts'), 'utf8');
   assert.equal(((source + parts).match(/new Menu\(\)/g) ?? []).length, 1, 'only newMenu itself builds a Menu');
-  const moved = ['summaries', 'tree-proof-menu', 'map-export-control', 'image-menu', 'text-menu'].map(name => fs.readFileSync(path.join(__dirname, '..', `experiences/visual-map/${name}.ts`), 'utf8')).join('\n');
+  const moved = ['summaries', 'tree-proof-menu', 'map-export-control', 'image-menu', 'text-menu', 'layout-controls'].map(name => fs.readFileSync(path.join(__dirname, '..', `experiences/visual-map/${name}.ts`), 'utf8')).join('\n');
   assert.equal(((source + moved).match(/= this\.(uiParts\.|host\.|host\.uiParts\(\)\.)?newMenu\(/g) ?? []).length, 16, 'the other sixteen menus use it (the 全部研究 arrow menu with 全部校對 goes through newMenu; D-2026-12-02 removed the toolbar Research all choice menu; the knowledge reference card right-click menu; the header title ▾ menu added for switching and managing maps; the card toolbar More button menu; ticket 07 removed the new-map menu with AIM; anchor right-click menu added; v3.3 P1.10b removed the relevance tag menu; V3.3 B11 removed the card settings type menu)');
   const card = source.slice(source.indexOf('private onCanvasContextMenu'), source.indexOf('private openCanvasImagePicker'));
   assert.match(card, /this\.uiParts\.newMenu\(cardId\)/, 'the card right-click menu keeps its card as the focus fallback');
@@ -404,7 +405,7 @@ test('08c: the paste-outline window imports, closes onto its removed opener, and
   let h = await harness();
   h.view.selection.setSelected(h.ids.root);
   opener(h).focus();
-  h.view.openOutlineImport();
+  h.view.outlineImport.openOutlineImport();
   const modal = h.modals.at(-1);
   assert.ok(modal, 'the outline window opened through the view');
   modal.textarea.value = '# Pasted A\n## Pasted B';
@@ -424,7 +425,7 @@ test('08c: the paste-outline window imports, closes onto its removed opener, and
   h = await harness();
   h.view.selection.setSelected(h.ids.root);
   const kept = opener(h); kept.focus();
-  h.view.openOutlineImport();
+  h.view.outlineImport.openOutlineImport();
   h.modals.at(-1).close(); kept.focus();
   await timers(180);
   assert.equal(h.active(), kept, 'cancel: focus stays on the opener');
@@ -464,7 +465,7 @@ const MENU_OPENERS = {
   },
   openExportMenu: h => h.view.mapExport.openExportMenu({}),
   openMapActions: h => h.view.openMapActions({}),
-  openLayoutMenu: h => h.view.openLayoutMenu({}),
+  openLayoutMenu: h => h.view.layoutControls.openLayoutMenu({}),
   onCanvasContextMenu_card: h => h.view.onCanvasContextMenu({ target: h.card('leaf'), clientX: 5, clientY: 5, preventDefault() {} }),
   onCanvasContextMenu_canvas: h => {
     h.view.mapCanvas.stagePoint = () => ({ x: 1, y: 1 });

@@ -746,7 +746,7 @@ integrationTest('topic chat counterexample 4: expand makes the subtopics at once
   assert.equal(h.view.history.past.length, steps + 1, 'one undo step');
   assert.equal(h.entry('a').session.turns.at(-1).text, t('ui.topic_chat_expand_done_0_1', 3, ['Light', 'Noise', 'Heat'].join(t('ui.list_separator'))));
   assert.equal(h.entry('a').session.turns[0].kind, 'expand');
-  await h.plugin.mutate(() => h.view.travel(false));
+  await h.plugin.mutate(() => h.view.historyTravel.travel(false));
   assert.equal((await h.saved()).length, before, 'one undo removes all of them');
 });
 
@@ -1520,7 +1520,7 @@ const clickOf = (extra = {}) => ({ target: { closest: () => null }, metaKey: fal
 async function switching() {
   const h = await harness();
   const edits = [];
-  h.view.openCardTextEditor = (...args) => { edits.push(args); };
+  h.view.cardTextEdit.openCardTextEditor = (...args) => { edits.push(args); };
   h.view.mapCanvas.cardEls = new Map();
   const click = (key, extra) => h.view.cardKeys.onCardClick(clickOf(extra), {}, h.node(key));
   return { h, edits, click };
@@ -1628,7 +1628,7 @@ const withClosest = el => { el.closest = sel => { const parts = sel.split(',').m
 async function pointing() {
   const h = await harness();
   const edits = [];
-  h.view.openCardTextEditor = (...args) => { edits.push(args); return false; };
+  h.view.cardTextEdit.openCardTextEditor = (...args) => { edits.push(args); return false; };
   h.view.mapCanvas.stageEl = h.page.root.createDiv('vam-stage');
   Object.assign(h.page.doc, { addEventListener() {}, removeEventListener() {} });
   h.view.cardMarks.labelCard = () => {}; // display-only text; the fake DOM has no textContent setter

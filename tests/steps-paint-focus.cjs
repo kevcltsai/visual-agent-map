@@ -94,17 +94,20 @@ async function harness() {
       card.add('button', { cls: 'vam-card-resize' }); card.add('button', { cls: 'vam-card-resize-y' });
       view.mapCanvas.cardEls.set(node.id, card);
     },
-    renderCanvasItems() {}, panSelectState: { setupPan() { log.push('setupPan'); } }, setupCanvasImageInput() {}, applyInitialViewport() { log.push('applyInitialViewport'); }, transform() { log.push('transform'); }, applyStageTransform() {},
-    syncStatusBarClearance() { log.push('syncStatusBarClearance'); }, fillEmptyMap() {}, mountMapChat() {}, settleCardHeights() {}
+    panSelectState: { setupPan() { log.push('setupPan'); } }, setupCanvasImageInput() {}, applyInitialViewport() { log.push('applyInitialViewport'); }, transform() { log.push('transform'); }, applyStageTransform() {},
+    syncStatusBarClearance() { log.push('syncStatusBarClearance'); }, fillEmptyMap() {}, mountMapChat() {}
   });
   view.cardCoverLayer.releaseCovers = () => {};
   view.edgeLayer.drawEdges = () => { log.push('drawEdges'); };
+  view.canvasImageLayer.renderCanvasItems = () => {};
   view.noteLoading.lockWhileLoading = () => { log.push('lockWhileLoading'); };
-  view.settleCardHeights = () => { log.push('settleCardHeights'); };
+  view.cardFit.settleCardHeights = () => { log.push('settleCardHeights'); };
   const proto = VisualAgentMapView.prototype;
   // Spies call the real method and log it; a restorer it returns logs under its own name when it runs.
   const spy = (name, label) => { view[name] = function (...args) { log.push(name); const r = proto[name].apply(view, args); return typeof r === 'function' ? () => { log.push(label); return r(); } : r; }; };
-  for (const [name, label] of [['keepArgumentBarFocus', 'restoreArgument'], ['holdMapSearch', 'restoreSearch']]) spy(name, label);
+  const bar = view.argumentBar, keep = bar.keepArgumentBarFocus.bind(bar);
+  bar.keepArgumentBarFocus = () => { log.push('keepArgumentBarFocus'); const restore = keep(); return () => { log.push('restoreArgument'); return restore(); }; };
+  spy('holdMapSearch', 'restoreSearch');
   const canvas = view.mapCanvas, hold = canvas.holdMapFocus.bind(canvas);
   canvas.holdMapFocus = () => { log.push('holdMapFocus'); const restore = hold(); return () => { log.push('keepMapFocus'); return restore(); }; };
   const chatWindow = view.chatWindow, detach = chatWindow.detachMapChat.bind(chatWindow);
@@ -114,7 +117,11 @@ async function harness() {
     const call = topicChats[name].bind(topicChats);
     topicChats[name] = (...args) => { log.push(name); return call(...args); };
   }
-  for (const name of ['focusInlineName', 'focusInlineSummary', 'applyPresentationMarks']) spy(name, name);
+  spy('applyPresentationMarks', 'applyPresentationMarks');
+  for (const name of ['focusInlineName', 'focusInlineSummary']) {
+    const call = view.cardTextEdit[name].bind(view.cardTextEdit);
+    view.cardTextEdit[name] = () => { log.push(name); return call(); };
+  }
   const search = view.mapFind, marks = search.applySearchMarks.bind(search);
   search.applySearchMarks = () => { log.push('applySearchMarks'); return marks(); };
   view.imageAnchors.anchorDragCancel = arg => { log.push('anchorDragCancel(' + arg + ')'); };
@@ -180,7 +187,7 @@ test('P1 C3: a focused resize handle returns to the same-axis handle of the new 
 
 test('P1 C4: renderCanvasItems clearing focusNodeId (text editor owns focus, 7d1382eb) means paint hands no card focus back', async () => {
   const h = await harness();
-  h.view.renderCanvasItems = () => { h.view.mapCanvas.focusNodeId = null; };
+  h.view.canvasImageLayer.renderCanvasItems = () => { h.view.mapCanvas.focusNodeId = null; };
   h.view.render();
   leafCard(h).focus(); h.focused.length = 0;
   h.view.render();

@@ -61,12 +61,12 @@ const noticesFrom = start => notices.slice(start);
 test('entry: the narrow menu offers 全部校對 (with 0 changes too), and not on a map without tree areas', async () => {
   const h = await tree();
   const header = { querySelector: selector => (selector.includes('vam-research-all') ? {} : null) };
-  const items = h.view.narrowHeaderItems(header, undefined);
+  const items = h.view.headerLayout.narrowHeaderItems(header, undefined);
   const entry = items.find(item => item.icon === 'check-check');
   assert.equal(entry.title, 'Proofread all');
   assert.equal(items.findIndex(item => item.icon === 'check-check'), items.findIndex(item => item.icon === 'flask-conical') + 1);
   h.view.map.argumentMap = {};
-  assert.equal(h.view.narrowHeaderItems(header, undefined).some(item => item.icon === 'check-check'), false);
+  assert.equal(h.view.headerLayout.narrowHeaderItems(header, undefined).some(item => item.icon === 'check-check'), false);
   const bar = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/research-bar.ts'), 'utf8');
   const button = bar.slice(bar.indexOf('\n  renderResearchAllButton('), bar.indexOf('\n  pressResearchAll('));
   assert.match(button, /this\.host\.researchAll\(\)\.zonesAllowed\(\)/);
@@ -615,13 +615,13 @@ test('R2 L2: Ctrl+Z and redo of a run say which cards were left as they are (one
   h.view.mapWrite.persist = async () => {};
   await h.repo.updateNote(h.cost.path, { detail: 'Total cost is 48. Edited later.' });
   const start = notices.length;
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   const told = noticesFrom(start).join('\n');
   assert.match(told, /Kid1/, 'undo names the card it left');
   assert.match(raw(h, h.cost), /Edited later/);
   const next = notices.length;
   await h.repo.updateNote(h.root.path, { detail: 'The answer is maybe.' });
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.match(noticesFrom(next).join('\n'), new RegExp(h.view.notes.get(h.root.id).title), 'redo names the card it left');
 });
 

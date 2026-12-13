@@ -110,7 +110,7 @@ function makeWorld({ existingTitles = [], realRepo = null, setStateFails = false
     view.focusNode = (node, persist) => { log.push(`focus:${node.id}`); proto.focusNode.call(view, node, persist); };
     view.researchRun.startShallowResearch = async () => { log.push('research'); };
     // Not under test: widths, shapes, status bar, the stage transform and the write queue (writes records what would have been saved).
-    view.chatWindow.syncChatNarrow = view.syncHeaderNarrow = view.fitKindShapes = view.syncStatusBarClearance = () => {};
+    view.chatWindow.syncChatNarrow = view.headerLayout.syncHeaderNarrow = view.cardFit.fitKindShapes = view.syncStatusBarClearance = () => {};
     view.transform = () => { counts.transform++; };
     view.queueViewportWrite = () => { writes.push({ ...view.map.viewport, width: view.mapCanvas.viewportEl.clientWidth }); };
     // A stand-in for the pane's element and Obsidian's event helpers: onOpen itself is the real one.
@@ -155,7 +155,7 @@ function makeWorld({ existingTitles = [], realRepo = null, setStateFails = false
     const calls = { openInPlace: [] };
     view.synchronize = async () => {};
     view.openMapInMutation = async p => { calls.openInPlace.push(p); };
-    view.chatWindow.syncChatNarrow = view.fitKindShapes = view.syncStatusBarClearance = () => {};
+    view.chatWindow.syncChatNarrow = view.cardFit.fitKindShapes = view.syncStatusBarClearance = () => {};
     view.map = { id: `id-${path}`, title: 'Cur', nodes: [] }; view.path = path;
     if (leaf) leaves.push(l);
     return { view, leaf: l, calls };
@@ -405,7 +405,7 @@ async function realWorld({ blank = false, focusNewTab = true } = {}) {
 each('B2 outline import with a map open: the new map opens in a new tab; fit and the shallow research land on it', async ({ focusNewTab }) => {
   const { w, source } = await realWorld({ focusNewTab });
   const nodes = outlineApi.parseOutline('# Root\n## A\n### B').nodes;
-  await source.view.importOutline({ nodes, source: null, shallowResearch: true });
+  await source.view.outlineImport.importOutline({ nodes, source: null, shallowResearch: true });
   await settle();
   assert.deepEqual(w.getLeafCalls, ['tab']); assert.deepEqual(source.calls.openInPlace, []);
   const target = w.newViews[0];
@@ -417,7 +417,7 @@ each('B2 outline import with a map open: the new map opens in a new tab; fit and
 test('B2 outline import from the blank screen stays in the same tab', async () => {
   const { w, source } = await realWorld({ blank: true });
   const nodes = outlineApi.parseOutline('# Root\n## A\n### B').nodes;
-  await source.view.importOutline({ nodes, source: null, shallowResearch: true });
+  await source.view.outlineImport.importOutline({ nodes, source: null, shallowResearch: true });
   await settle();
   assert.deepEqual(w.getLeafCalls, []); assert.equal(source.calls.openInPlace.length, 1);
   assert.ok(source.view.events.includes('research'));
@@ -428,7 +428,7 @@ each('F4 outline import: a new tab whose map did not open starts no research', a
   const ran = [];
   w.plugin.openMapInNewTab = async () => ({ path: 'Maps/Other/Map.md', closed: false, fit() { ran.push('fit'); }, researchRun: { startShallowResearch: async () => { ran.push('research'); } } });
   const nodes = outlineApi.parseOutline('# Root\n## A\n### B').nodes;
-  await source.view.importOutline({ nodes, source: null, shallowResearch: true });
+  await source.view.outlineImport.importOutline({ nodes, source: null, shallowResearch: true });
   await settle();
   assert.deepEqual(ran, [], 'nothing runs on a view that is not showing the new map'); assert.ok(!source.view.events.includes('research'));
 });
@@ -437,7 +437,7 @@ each('F4 outline import: a new tab whose map did not open starts no research', a
 each('B3 import into a new tab: fit takes effect on the new map (the shown canvas is measured), also when the tab started hidden', async ({ focusNewTab }) => {
   const { w, source } = await realWorld({ focusNewTab });
   const nodes = outlineApi.parseOutline('# Root\n## A\n### B').nodes;
-  await source.view.importOutline({ nodes, source: null, shallowResearch: false });
+  await source.view.outlineImport.importOutline({ nodes, source: null, shallowResearch: false });
   await w.flush();
   const target = w.newViews[0];
   assert.ok(target.mapCanvas.viewportEl, 'the tab drew its canvas even though it was not shown while its map opened');
@@ -512,7 +512,7 @@ test('M3 a camera request for a map the tab has since left is dropped', async ()
 test('a hidden tab records no card heights', async () => {
   const w = makeWorld({ focusNewTab: false }); const { view } = await w.hiddenTab();
   view.mapCanvas.cardEls = new Map([['n', { offsetHeight: 0 }]]); view.mapLayout.heightsSeen = new Map();
-  view.settleCardHeights();
+  view.cardFit.settleCardHeights();
   assert.equal(view.mapLayout.heightsSeen.size, 0, 'no height 0 recorded');
 });
 

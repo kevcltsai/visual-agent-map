@@ -1211,7 +1211,7 @@ async function harness(spec, extra = {}, layouts = {}) {
   view.mapLayout.cardHeightOf = () => 180;
   const named = title => view.map.nodes.find(n => view.notes.get(n.id)?.title === title);
   const menuTitles = () => menus.at(-1).items.map(item => (item.separator ? '---' : item.title));
-  const choose = async title => { view.openLayoutMenu({}); menus.at(-1).items.find(item => item.title === title).click(); await pending; await pending; };
+  const choose = async title => { view.layoutControls.openLayoutMenu({}); menus.at(-1).items.find(item => item.title === title).click(); await pending; await pending; };
   return { repo, view, named, menus, menuTitles, choose, settled: () => pending, fits: () => fits, saved: () => repo.readMap(MAP), createSvg };
 }
 const edgeHost = () => ({ children: [], replaceChildren() { this.children = []; }, appendChild(child) { this.children.push(child); } });
@@ -1233,7 +1233,7 @@ test('V1: choosing Lay out downward is one write and one undo step; the field is
   const root = h.named('Root'), a = h.named('A');
   assert.ok(a.y > root.y && h.named('A1').y > a.y, 'children sit below their parent');
   assert.equal(h.fits(), 1);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal('layout' in h.view.map, false, 'undo removes the field'); assert.equal(positions(), before, 'undo restores the coordinates');
   for (const [title, kind] of [[UP, 'up'], [BALANCED, 'balanced'], [RADIAL, 'radial'], [TIMELINE, 'timeline'], [FISHBONE, 'fishbone']]) {
     await h.choose(title);
@@ -1244,12 +1244,12 @@ test('V1: choosing Lay out downward is one write and one undo step; the field is
 
 test('V1b: the menu lists the eight arrangements and the three spacings after the original items and checks the current ones', async () => {
   const h = await harness(tree4);
-  h.view.openLayoutMenu({});
+  h.view.layoutControls.openLayoutMenu({});
   assert.deepEqual(h.menuTitles(), ['Tidy map', 'Tidy map after fold / unfold', '---', 'Direction', 'Lay out to the right', 'Lay out to the left', DOWN, UP, BALANCED, RADIAL, TIMELINE, FISHBONE, 'Spacing', COMPACT, STANDARD, SPACIOUS, 'Expand / collapse', 'Collapse all', 'Expand all', 'Expand to level 1', 'Expand to level 2', 'Expand to level 3']); // Canvas controls cleanup P2: Tidy map first (this double has no submenus: each one's entries follow its row)
   const checked = () => h.menus.at(-1).items.filter(item => item.checked).map(item => item.title);
   assert.deepEqual(checked(), ['Lay out to the right', STANDARD]);
   await h.choose(DOWN);
-  h.view.openLayoutMenu({});
+  h.view.layoutControls.openLayoutMenu({});
   assert.deepEqual(checked(), [DOWN, STANDARD]);
 });
 
@@ -1276,21 +1276,21 @@ test('V3: in a down map ArrowDown goes to the child, ArrowUp to the parent, Arro
   const down = await harness(tree4, { layout: { direction: 'down' } });
   const root = down.named('Root'), a = down.named('A'), b = down.named('B');
   await down.choose(DOWN);
-  assert.equal(down.view.keyboardNeighbor(down.named('Root'), 'ArrowDown').id, a.id);
-  assert.equal(down.view.keyboardNeighbor(down.named('A'), 'ArrowUp').id, root.id);
+  assert.equal(down.view.keyboardNav.keyboardNeighbor(down.named('Root'), 'ArrowDown').id, a.id);
+  assert.equal(down.view.keyboardNav.keyboardNeighbor(down.named('A'), 'ArrowUp').id, root.id);
   const [first, second] = [down.named('A'), down.named('B')].sort((p, q) => p.x - q.x);
-  assert.equal(down.view.keyboardNeighbor(first, 'ArrowRight').id, second.id);
-  assert.equal(down.view.keyboardNeighbor(second, 'ArrowLeft').id, first.id);
+  assert.equal(down.view.keyboardNav.keyboardNeighbor(first, 'ArrowRight').id, second.id);
+  assert.equal(down.view.keyboardNav.keyboardNeighbor(second, 'ArrowLeft').id, first.id);
   const up = await harness(tree4, { layout: { direction: 'up' } });
   await up.choose(UP);
-  assert.equal(up.view.keyboardNeighbor(up.named('Root'), 'ArrowUp').id, up.named('A').id, 'up map: ArrowUp goes to the first child');
-  assert.equal(up.view.keyboardNeighbor(up.named('A'), 'ArrowDown').id, up.named('Root').id);
+  assert.equal(up.view.keyboardNav.keyboardNeighbor(up.named('Root'), 'ArrowUp').id, up.named('A').id, 'up map: ArrowUp goes to the first child');
+  assert.equal(up.view.keyboardNav.keyboardNeighbor(up.named('A'), 'ArrowDown').id, up.named('Root').id);
   // Starts as a right map: switching to balanced is what deals the topics out again (a balanced map keeps the sides it has).
   const bal = await harness([['Root', null, 1000, 80], ['A', 'Root', 0, 0], ['B', 'Root', 0, 0], ['A1', 'A', 0, 0]]);
   await bal.choose(BALANCED);
   const sideOf = title => (bal.named(title).x < bal.named('Root').x ? 'left' : 'right');
   assert.notEqual(sideOf('A'), sideOf('B'), 'the two topics are on opposite halves');
-  const goes = (from, key) => bal.view.keyboardNeighbor(bal.named(from), key)?.id;
+  const goes = (from, key) => bal.view.keyboardNav.keyboardNeighbor(bal.named(from), key)?.id;
   assert.equal(goes('Root', 'ArrowLeft'), bal.named(sideOf('A') === 'left' ? 'A' : 'B').id);
   assert.equal(goes('Root', 'ArrowRight'), bal.named(sideOf('A') === 'right' ? 'A' : 'B').id);
   const outer = sideOf('A') === 'left' ? 'ArrowLeft' : 'ArrowRight', inner = sideOf('A') === 'left' ? 'ArrowRight' : 'ArrowLeft';
@@ -1336,7 +1336,7 @@ test('V5: an AIM map has none of the new menu items', async () => {
   const original = ['Tidy map', 'Tidy map after fold / unfold', '---', 'Expand / collapse', 'Collapse all', 'Expand all', 'Expand to level 1', 'Expand to level 2', 'Expand to level 3']; // Canvas controls cleanup P2: Tidy map first
   const h = await harness(tree4);
   h.view.map.aim = { version: 1, branches: [], runs: [], pendingCommits: [] };
-  h.view.openLayoutMenu({});
+  h.view.layoutControls.openLayoutMenu({});
   assert.deepEqual(h.menuTitles(), original);
 });
 
@@ -1351,7 +1351,7 @@ test('V6: switching to balanced deals the topics out again even when their old x
 const FOLLOW = 'Follow the map';
 const branchPanel = (h, title) => {
   const panel = dom.element('panel');
-  h.view.renderBranchLayoutSection(panel, h.named(title));
+  h.view.layoutControls.renderBranchLayoutSection(panel, h.named(title));
   const group = dom.find(panel, item => (item.cls ?? '').includes('vam-branch-layout'));
   const buttons = group ? dom.findAll(group, item => item.tag === 'button') : [];
   return { panel, group, buttons, labels: buttons.map(b => b.text), pressed: buttons.filter(b => b.attrs['aria-pressed'] === 'true').map(b => b.text), press: async label => { buttons.find(b => b.text === label).click(); await h.settled(); await h.settled(); } };
@@ -1383,7 +1383,7 @@ test('PV2-V6: in a timeline map, dragging the 3rd topic before the 1st reorders 
   assert.ok(t3.x < t1.x && t1.x < t2.x, 'the columns follow the new order');
   assert.equal(h.named('T1a').parentId, t1.id, 'a detail stays under its topic');
   assert.deepEqual(plainJson((await h.saved()).nodes.filter(n => n.parentId === h.named('Root').id).map(n => n.id)), [t3.id, t1.id, t2.id], 'saved order');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(topicOrder(h), ['T1', 'T2', 'T3']);
   assert.equal(JSON.stringify(h.view.map.nodes.map(n => [n.id, n.x, n.y])), before, 'undo restores order and coordinates');
 });
@@ -1431,7 +1431,7 @@ test('PV2-V8: a branch set to down then back to Follow the map loses the field a
   assert.equal('layout' in (await h.saved()).nodes.find(n => n.id === h.named('A').id), false);
   assert.equal(JSON.stringify(h.view.map.nodes.map(n => [n.id, n.x, n.y])), base, 'coordinates are the map default again');
   assert.deepEqual(plainJson(branchPanel(h, 'A').pressed), [FOLLOW]);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(plainJson(h.named('A').layout), { direction: 'down' });
 });
 

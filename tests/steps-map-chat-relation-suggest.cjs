@@ -112,7 +112,7 @@ async function harness() {
   const view = new VisualAgentMapView({ app }, plugin);
   view.changed = () => {};
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.mapCanvas.stageEl = dom.element('div');
-  view.render = () => {}; view.focusNode = () => {}; view.edgeLayer.drawEdges = () => {}; view.updateHistoryButtons = () => {}; view.fit = () => {}; view.chatWindow.relocateMapChat = () => {};
+  view.render = () => {}; view.focusNode = () => {}; view.edgeLayer.drawEdges = () => {}; view.historyTravel.updateHistoryButtons = () => {}; view.fit = () => {}; view.chatWindow.relocateMapChat = () => {};
   const chat = fakeChat();
   view.chat = chat;
   await view.mapWrite.hydrate();
@@ -170,7 +170,7 @@ test('F07a adopt: one row writes exactly that one relation as one undo step; the
   assert.equal(card.state, 'pending', 'the other rows can still be adopted');
   assert.equal(relationLines(h).length, 2, 'the adopted line is no longer a preview');
   assert.equal(h.view.history.undoEntry.label, 'AI chat reply');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(plain((await h.saved()).topicRelations ?? []), [], 'one undo takes it back');
   assert.equal(h.view.history.undoEntry, undefined, 'and it was the only step');
 });
@@ -262,7 +262,7 @@ const GONE = 'This card is no longer on the map.';
 /** The view's real render (its tail refreshes the waiting plan, as after any map change) with the canvas painting left out. */
 function useRealRender(h) {
   delete h.view.render;
-  h.view.paint = () => {}; h.view.noteLoading.lockWhileLoading = () => {}; h.view.settleCardHeights = () => {};
+  h.view.paint = () => {}; h.view.noteLoading.lockWhileLoading = () => {}; h.view.cardFit.settleCardHeights = () => {};
 }
 /** Takes the card out of the map the way a finished merge or a delete does (Map.md and memory), and lets the view repaint. */
 async function removeCard(h, key) {

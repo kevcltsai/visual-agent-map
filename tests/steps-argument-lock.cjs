@@ -117,15 +117,15 @@ test('arrangeAll: an argument map is arranged by role (situation above conclusio
   assert.ok(at(plain, 2).y < at(plain, 1).y, 'the ordinary path keeps the saved order');
   let changes = 0;
   for (const h of [arranged, plain]) h.view.mapWrite.mapChange = async () => { changes++; };
-  arranged.view.setLayout({ direction: 'down' });
-  await arranged.view.changeBranchLayout(at(arranged, 6), 'down');
+  arranged.view.layoutControls.setLayout({ direction: 'down' });
+  await arranged.view.layoutControls.changeBranchLayout(at(arranged, 6), 'down');
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(changes, 0, 'an argument map takes no layout direction or branch layout');
-  plain.view.setLayout({ direction: 'down' });
+  plain.view.layoutControls.setLayout({ direction: 'down' });
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(changes, 1, 'a plain map still does');
-  assert.deepEqual([...arranged.view.branchLayoutChoices(at(arranged, 6))], []);
-  assert.ok(plain.view.branchLayoutChoices(at(plain, 6)).length > 0);
+  assert.deepEqual([...arranged.view.layoutControls.branchLayoutChoices(at(arranged, 6))], []);
+  assert.ok(plain.view.layoutControls.branchLayoutChoices(at(plain, 6)).length > 0);
 });
 
 test('aiLockReason: every managed node is locked for every op; the free node and a map without the key are not', async () => {
@@ -352,7 +352,7 @@ test('verdict: the Inspector setter writes hypothesis-leaning and userVerdict in
   assert.equal(entry.userVerdict, 'supported');
   assert.equal(entry.aiVerdict, 'refuted');
   assert.equal((await h.repo.readNote(hy.path)).hypothesisLeaning, 'supported');
-  assert.equal(h.view.argumentVerdictOf(hy.id), 'supported');
+  assert.equal(h.view.argumentBar.argumentVerdictOf(hy.id), 'supported');
   assert.equal(model.isVerified(entry), false, 'needs still pending: not verified although the user chose supported');
   assert.equal(model.displayVerdict(entry), 'verifying');
   assert.equal((await h.repo.readNote(hy.path)).hypothesisStrength, 'weak', 'the existing setter lifts none to weak, exactly as on any map');
@@ -363,9 +363,9 @@ test('verdict: with every need found the user value wins over the AI value; no v
   const hy = h.nodes[H];
   const entry = h.view.map.argumentMap.hypotheses[0];
   entry.needs[0].state = 'found';
-  assert.equal(h.view.argumentVerdictOf(hy.id), 'undecided');
+  assert.equal(h.view.argumentBar.argumentVerdictOf(hy.id), 'undecided');
   entry.aiVerdict = 'supported';
-  assert.equal(h.view.argumentVerdictOf(hy.id), 'supported');
+  assert.equal(h.view.argumentBar.argumentVerdictOf(hy.id), 'supported');
   await h.repo.saveMap(MAP, h.view.map);
   await h.view.topicProperties.changeHypothesisLeaning(hy, 'refuted');
   const saved = core.parseMap(h.contents.get(MAP)).argumentMap.hypotheses[0];
@@ -376,7 +376,7 @@ test('verdict: with every need found the user value wins over the AI value; no v
   plain.view.cardContext.isHypothesis = () => true;
   await plain.view.topicProperties.changeHypothesisLeaning(plain.nodes[H], 'supported');
   assert.equal(core.parseMap(plain.contents.get(MAP)).argumentMap, undefined);
-  assert.equal(plain.view.argumentVerdictOf(plain.nodes[H].id), undefined);
+  assert.equal(plain.view.argumentBar.argumentVerdictOf(plain.nodes[H].id), undefined);
 });
 
 test('V1 boost: managedNodeIds also lists facet card ids and the assumption card id, tolerantly', () => {

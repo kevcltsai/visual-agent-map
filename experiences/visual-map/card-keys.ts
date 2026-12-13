@@ -1,7 +1,7 @@
 import { type Note } from "../../repository";
 import type VisualAgentMapPlugin from "../../main";
 import { type MapNode } from "../../map-model";
-import { type CardActionId, type CardActionRunOptions } from "./card-actions";
+import { type KeyboardNav } from "./keyboard-nav";
 import { type CoverEditor } from "./cover-editor";
 import { type SelectionChange, type TopicSelection } from "./topic-selection";
 import { type TopicChatWindows } from "./topic-chat-window";
@@ -21,14 +21,7 @@ export interface CardKeysHost {
   selection(): TopicSelection;
   topicChatWindows(): TopicChatWindows;
   coverEditor(): CoverEditor;
-  cardKeyAction(
-    id: CardActionId,
-    node: MapNode,
-    event?: KeyboardEvent,
-    options?: CardActionRunOptions
-  ): (() => void) | null | undefined;
-  keyboardNeighbor(node: MapNode, key: string): MapNode | undefined;
-  moveKeyboardFocus(target: MapNode): void;
+  keyboardNav(): KeyboardNav;
   onCardSpaceDown(event: KeyboardEvent, node: MapNode): boolean;
   applySelectionChange(change: SelectionChange): void;
   selectMapNode(node: MapNode): void;
@@ -58,23 +51,25 @@ export class CardKeys {
     if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && ARROW_OFFSETS.has(event.key)) {
       const run =
         !event.isComposing &&
-        this.host.cardKeyAction("reorder-sibling", node, event, { offset: ARROW_OFFSETS.get(event.key)! });
+        this.host
+          .keyboardNav()
+          .cardKeyAction("reorder-sibling", node, event, { offset: ARROW_OFFSETS.get(event.key)! });
       if (!run) return;
       event.preventDefault();
       run();
       return;
     }
-    const target = this.host.keyboardNeighbor(node, event.key);
+    const target = this.host.keyboardNav().keyboardNeighbor(node, event.key);
     if (target) {
       event.preventDefault();
-      this.host.moveKeyboardFocus(target);
+      this.host.keyboardNav().moveKeyboardFocus(target);
       return;
     }
     if (this.host.onCardSpaceDown(event, node)) return;
     const plain = !event.ctrlKey && !event.metaKey && !event.altKey;
     if (event.isComposing) return;
     if (plain && !event.shiftKey && (event.key === "Delete" || event.key === "Backspace")) {
-      const run = this.host.cardKeyAction("remove", node, event);
+      const run = this.host.keyboardNav().cardKeyAction("remove", node, event);
       if (!run) return;
       event.preventDefault();
       // A held key repeats while the card is still on screen (it leaves only after the save and repaint).
@@ -91,7 +86,7 @@ export class CardKeys {
     // In selection mode Enter (with any of these) ticks the card below.
     if (add && !this.host.selection().state.multiSelectMode) {
       if (event.defaultPrevented) return; // the view scope already added the topic
-      const run = this.host.cardKeyAction(add, node, event);
+      const run = this.host.keyboardNav().cardKeyAction(add, node, event);
       if (!run) return;
       event.preventDefault();
       run();
@@ -99,7 +94,7 @@ export class CardKeys {
     }
     if (event.key === "F2") {
       if (event.defaultPrevented) return; // the view scope already handled this F2
-      const run = this.host.cardKeyAction("rename", node, event);
+      const run = this.host.keyboardNav().cardKeyAction("rename", node, event);
       if (!run) return;
       event.preventDefault();
       run();
@@ -111,7 +106,7 @@ export class CardKeys {
       } else {
         // Enter selects the card and edits its title, as double-click does (the toolbar's Note opens the details).
         this.host.selectMapNode(node);
-        const run = note && this.host.cardKeyAction("rename", node, event);
+        const run = note && this.host.keyboardNav().cardKeyAction("rename", node, event);
         if (!run) return;
         event.preventDefault();
         run();

@@ -76,16 +76,16 @@ test('arrowheads: an unusable argumentMap key draws none', async () => {
 
 test('card view: managed cards get a view, free cards and ordinary maps do not; the heading never reads the note body', async () => {
   const h = await harness({ argument: true });
-  assert.equal(h.view.argumentCardView(h.id('H')).role, 'hypothesis');
-  assert.equal(h.view.argumentCardView('free'), null);
-  const conclusion = h.view.argumentCardView(h.id('C'));
+  assert.equal(h.view.argumentBar.argumentCardView(h.id('H')).role, 'hypothesis');
+  assert.equal(h.view.argumentBar.argumentCardView('free'), null);
+  const conclusion = h.view.argumentBar.argumentCardView(h.id('C'));
   assert.equal(conclusion.titleFrom, 'text');
   const note = { title: 'Note title', summary: 'SECRET ANSWER', detail: 'SECRET BODY' };
-  assert.doesNotMatch(h.view.argumentTitleOf(conclusion, note), /SECRET/, 'in progress shows the derived text');
-  assert.equal(h.view.argumentTitleOf({ titleFrom: 'summary' }, note), 'SECRET ANSWER', 'a concluded card shows the summary');
-  assert.equal(h.view.argumentTitleOf({ titleFrom: 'note' }, note), 'Note title');
+  assert.doesNotMatch(h.view.argumentBar.argumentTitleOf(conclusion, note), /SECRET/, 'in progress shows the derived text');
+  assert.equal(h.view.argumentBar.argumentTitleOf({ titleFrom: 'summary' }, note), 'SECRET ANSWER', 'a concluded card shows the summary');
+  assert.equal(h.view.argumentBar.argumentTitleOf({ titleFrom: 'note' }, note), 'Note title');
   const plain = await harness({ argument: false });
-  assert.equal(plain.view.argumentCardView(plain.id('H')), null);
+  assert.equal(plain.view.argumentBar.argumentCardView(plain.id('H')), null);
 });
 
 test('renderNode and refreshCard: managed cards skip the summary, the add-summary hint and the type tag (source)', () => {
@@ -121,14 +121,14 @@ test('lock panel: a managed card shows a pill with the managed text and no butto
   const h = await harness({ argument: true });
   const panel = dom.element('div'), heading = dom.element('div');
   const node = id => h.view.map.nodes.find(n => n.id === id);
-  h.view.renderAiLockSection(panel, node(h.id('H')), heading);
+  h.view.aiLockControl.renderAiLockSection(panel, node(h.id('H')), heading);
   const pill = dom.find(heading, i => dom.hasCls(i, 'vam-card-lock-pill'));
   assert.ok(pill && dom.texts(pill).includes(t('ui.card_settings_locked_managed')));
   assert.equal(dom.findAll(pill, i => i.tag === 'button').length, 0, 'no unlock button');
   assert.equal(dom.findAll(panel, i => i.tag === 'button').length, 0, 'no lock item in More');
   const free = await harness({ argument: false });
   const plainPanel = dom.element('div'), plainHeading = dom.element('div');
-  free.view.renderAiLockSection(plainPanel, free.view.map.nodes[0], plainHeading);
+  free.view.aiLockControl.renderAiLockSection(plainPanel, free.view.map.nodes[0], plainHeading);
   const plainButton = dom.find(plainPanel, i => i.tag === 'button');
   assert.equal(plainButton.disabled, false);
   assert.equal(plainButton.attrs['aria-disabled'], undefined);
@@ -140,7 +140,7 @@ test('card lock button: a managed card always shows a disabled, pressed lock tha
   const node = id => h.view.map.nodes.find(n => n.id === id);
   const card = dom.element('div');
   const header = dom.element('div');
-  h.view.paintAiLock(card, header, node(h.id('H')));
+  h.view.aiLockControl.paintAiLock(card, header, node(h.id('H')));
   const button = dom.find(header, i => i.tag === 'button');
   assert.ok(button, 'managed card has the lock button even if the note is not locked');
   assert.equal(button.disabled, true);
@@ -150,7 +150,7 @@ test('card lock button: a managed card always shows a disabled, pressed lock tha
   assert.equal(/Unlock|unlock/.test(button.attrs['aria-label']), false);
   const free = await harness({ argument: false });
   const freeHeader = dom.element('div');
-  free.view.paintAiLock(dom.element('div'), freeHeader, free.view.map.nodes[0]);
+  free.view.aiLockControl.paintAiLock(dom.element('div'), freeHeader, free.view.map.nodes[0]);
   assert.equal(dom.find(freeHeader, i => i.tag === 'button'), undefined);
 });
 
@@ -158,7 +158,7 @@ test('setAiLock: managed nodes are filtered out and nothing is written; an ordin
   const h = await harness({ argument: true });
   const before = new Map(h.view.map.nodes.map(n => [n.id, JSON.stringify(h.view.notes.get(n.id))]));
   h.view.mapWrite.beginMapTransaction = () => { throw new Error('must not write'); };
-  await h.view.setAiLock(h.view.map.nodes, true);
+  await h.view.aiLockControl.setAiLock(h.view.map.nodes, true);
   assert.deepEqual(new Map(h.view.map.nodes.map(n => [n.id, JSON.stringify(h.view.notes.get(n.id))])), before);
 });
 

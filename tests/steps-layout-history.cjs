@@ -61,7 +61,7 @@ async function harness(spec = [['Root', null, 80, 80]], heights = {}) {
     }
     return found;
   };
-  const undoAll = async () => { while (view.history.canUndo) await view.travel(false); };
+  const undoAll = async () => { while (view.history.canUndo) await view.historyTravel.travel(false); };
   return { repo, app, contents, view, node, notesIn, orphans, positions, overlaps, focused, titleOf, undoAll };
 }
 
@@ -113,11 +113,11 @@ test('FG20-08: a new child is placed below a 400px sibling, a new root below the
   assert.equal(fresh.y, 600 + 180 + GAP, 'below the lowest existing root');
   assert.deepEqual(h.overlaps(), []);
   // exactly one history entry per add
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(h.node('Fresh root'), undefined); assert.ok(h.node('Third'));
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(h.node('Third'), undefined); assert.ok(h.node('Second'));
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(h.view.history.canUndo, false);
   assert.equal(h.positions(), before);
   assert.deepEqual(h.orphans(), []);
@@ -138,14 +138,14 @@ test('FG20-06: Move to... lays the moved branches out clear of the target\'s chi
   const before = h.positions();
   h.view.selection.replaceMulti([h.node('Src').id, h.node('Solo').id]);
   h.view.runAvailability.mergeUnlocked = () => true;
-  await h.view.moveBranches(h.view.selectedRoots(), h.node('Target'));
+  await h.view.moveBranches(h.view.topicRemoval.selectedRoots(), h.node('Target'));
   assert.equal(h.node('Src').parentId, h.node('Target').id);
   assert.equal(h.node('Leaf1').parentId, h.node('Src').id);
   assert.deepEqual(h.overlaps(), []);
   assert.ok(h.node('Leaf1').x > h.node('Target').x, 'descendants moved with their root');
   assert.equal(h.node('Kid1').y, 80, 'existing children stay put'); assert.equal(h.node('Kid2').y, 304);
   assert.equal(h.view.selection.state.multiSelected.size, 0);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(h.positions(), before, 'one undo restores parents and positions');
   assert.equal(h.view.history.canUndo, false, 'one history entry');
 });
@@ -165,11 +165,11 @@ test('FG20-06: Copy to... lays the copies out clear of the target\'s children; o
   h.view.mapLayout.cardHeightOf = id => ({ Kid1: 200, Kid2: 200, Leaf: 300, Src: 200 })[h.titleOf(id)] ?? 200;
   assert.deepEqual(h.overlaps(), []);
   for (const copy of copies) assert.ok(copy.x >= h.node('Target').x + 300, 'under the target');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(h.view.map.nodes.length, count);
   assert.equal(h.view.history.canUndo, false, 'one history entry');
   assert.deepEqual(h.orphans(), []);
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.equal(h.view.map.nodes.length, count + 2);
   assert.deepEqual(h.overlaps(), []);
 });
@@ -197,7 +197,7 @@ test('FG20-07: This card > choosing a parent re-lays out the moved subtree at on
   assert.deepEqual(h.overlaps(), []);
   assert.ok(h.node('L5').x > h.node('L4').x && h.node('L7').x > h.node('L6').x, 'descendants keep their column order');
   assert.ok(h.node('L4').x > h.node('R2').x && h.node('L4').x < h.node('R2').x + 400, 'the branch sits one column right of its new parent');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(h.positions(), before);
   assert.equal(h.view.history.canUndo, false, 'one history entry');
 });
@@ -217,7 +217,7 @@ test('FG20-07: choosing no parent makes the branch a new tree below everything a
   assert.deepEqual(h.overlaps(), []);
   assert.ok(h.node('A').y >= 80 + 200, 'below the remaining root');
   assert.equal(h.node('A1').parentId, h.node('A').id);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(h.node('A').parentId, h.node('R1').id); assert.equal(h.node('A').x, 420);
 });
 
@@ -232,14 +232,14 @@ test('FG20-10: five AI children are one undo step (notes parked, none orphaned) 
   assert.equal(h.view.map.nodes.length, 8);
   const full = h.positions();
   const fullNotes = h.notesIn('Notes').sort();
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(h.view.map.nodes.length, 2, 'the whole batch left the map in one undo; Mine and Root remain');
   assert.ok(h.node('Mine'));
   assert.equal(h.positions(), afterMine);
   assert.deepEqual(h.orphans(), []);
   assert.equal(h.notesIn('Unassigned').length, 6);
   assert.equal(h.view.history.canUndo, true, 'Mine is its own earlier entry');
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.equal(h.positions(), full, 'redo restores ids, parents and coordinates exactly');
   assert.deepEqual(h.notesIn('Notes').sort(), fullNotes);
   assert.equal(h.notesIn('Unassigned').length, 0);
@@ -254,7 +254,7 @@ test('FG20-10: a batch that fails part-way still groups what was created into on
   h.view.mapWrite.noteChange = async (node, patch) => { if (++calls === 3) throw new Error('boom'); return real(node, patch); };
   await assert.rejects(h.view.childSuggestions.createChildBatch(h.node('Root'), ['A', 'B', 'C', 'D'].map(title => ({ title, task: 't' }))), error => /boom/.test(error.message));
   assert.ok(h.view.map.nodes.length >= 3, 'created cards stay');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(h.view.map.nodes.length, 1, 'one undo removes every card the batch created');
   assert.equal(h.view.history.canUndo, false);
   assert.deepEqual(h.orphans(), []);
@@ -269,7 +269,7 @@ test('FG20-10: history cleared during the batch (conflict window) skips the coll
   assert.equal(children.length, 3);
   // only entries pushed after the clear remain, and they were not folded with the earlier ones
   let steps = 0;
-  while (h.view.history.canUndo) { await h.view.travel(false); steps++; }
+  while (h.view.history.canUndo) { await h.view.historyTravel.travel(false); steps++; }
   assert.ok(steps >= 2, `the surviving entries stay separate (${steps})`);
 });
 
@@ -401,7 +401,7 @@ for (const direction of ['radial', 'timeline', 'fishbone']) {
     assert.deepEqual(kidOrder(h), ['D', 'A', 'B', 'C']);
     await h.view.mapWrite.mapChange(map => h.view.mapLayout.arrangeAll(map));
     assert.deepEqual(kidOrder(h), ['D', 'A', 'B', 'C'], 'Auto layout keeps the order');
-    await h.view.travel(false); await h.view.travel(false);
+    await h.view.historyTravel.travel(false); await h.view.historyTravel.travel(false);
     assert.deepEqual(kidOrder(h), ['A', 'B', 'C', 'D'], 'undo restores the order');
     assert.deepEqual({ x: h.node('D').x, y: h.node('D').y }, origin, 'and the position');
   });
@@ -461,7 +461,7 @@ for (const direction of ['radial', 'timeline', 'fishbone']) {
     assert.deepEqual(kidOrder(h), ['C', 'D', 'A', 'B']);
     await h.view.mapWrite.mapChange(map => h.view.mapLayout.arrangeAll(map));
     assert.deepEqual(kidOrder(h), ['C', 'D', 'A', 'B'], 'Auto layout keeps the order');
-    await h.view.travel(false); await h.view.travel(false);
+    await h.view.historyTravel.travel(false); await h.view.historyTravel.travel(false);
     assert.deepEqual(kidOrder(h), ['A', 'B', 'C', 'D'], 'one undo (plus the layout) restores the order');
     assert.deepEqual(['C', 'D'].map(t => ({ x: h.node(t).x, y: h.node(t).y })), origin, 'and the positions');
   });
@@ -499,14 +499,14 @@ test('balanced reading order: presentation and search follow the book order (rig
   const { bookReadingOrder } = load('experiences/visual-map/presentation-order.ts');
   const h = await harness(BAL);
   await h.view.mapWrite.mapChange(map => { map.layout = { direction: 'balanced' }; });
-  h.view.canvasNodes = () => h.view.map.nodes;
+  h.view.keyboardNav.canvasNodes = () => h.view.map.nodes;
   h.view.mapFind.mapSearch = { query: '' };
   const book = Array.from(bookReadingOrder(h.view.map));
   assert.deepEqual(book.map(id => h.titleOf(id)), ['Root', 'A', 'B', 'C', 'L1', 'L2']);
   assert.deepEqual(Array.from(h.view.presentationOrder()), book, 'presentation == book');
   assert.deepEqual(Array.from(h.view.mapFind.mapSearchResult().order), book, 'search == book');
   const r = await harness(BAL);
-  r.view.canvasNodes = () => r.view.map.nodes;
+  r.view.keyboardNav.canvasNodes = () => r.view.map.nodes;
   r.view.mapFind.mapSearch = { query: '' };
   const byY = ['Root', 'L1', 'A', 'L2', 'B', 'C'];
   assert.deepEqual(Array.from(r.view.presentationOrder(), id => r.titleOf(id)), byY);
@@ -534,7 +534,7 @@ test('persona 11: Alt+arrow trades places with the sibling, stays after Auto lay
   assert.deepEqual(childTitles(h), ['A', 'B', 'D', 'C']);
   await h.view.mapWrite.mapChange(map => h.view.mapLayout.arrangeAll(map));
   assert.deepEqual(childTitles(h), ['A', 'B', 'D', 'C'], 'the new order survives Auto layout');
-  await h.view.travel(false); await h.view.travel(false);
+  await h.view.historyTravel.travel(false); await h.view.historyTravel.travel(false);
   assert.deepEqual(childTitles(h), ['A', 'B', 'C', 'D'], 'one undo for the move');
   const before = h.positions();
   await h.view.shiftSiblingByKey(h.node('A'), -1);

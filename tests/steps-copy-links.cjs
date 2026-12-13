@@ -236,9 +236,9 @@ test('copy links V3: undo and redo after a copy are not stale and the copies kee
   const [pCopy, qCopy] = h.copies();
   const rewritten = h.contents.get(pCopy.path);
   assert.ok(rewritten.includes(`Next: [[${base(qCopy.path)}]]`), rewritten);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(h.copies().length, 0);
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.equal(h.copies().length, 2);
   const again = h.copies()[0];
   assert.equal(stable(h.contents.get(again.path)).split('\n').filter(line => line.startsWith('Next:')).join(), stable(rewritten).split('\n').filter(line => line.startsWith('Next:')).join());

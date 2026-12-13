@@ -27,14 +27,15 @@ function harness({ nodes = messy(), aim = false } = {}) {
   Object.assign(view, {
     map: { id: 'm', title: 'M', version: 1, nodes, viewport: { x: 0, y: 0, zoom: 1 }, ...(aim ? { aim: true } : {}) },
     path: 'a.md', closed: false, presentation: false, history: new History(), selection: new TopicSelection(),
-    notes: new Map(), canPresent: () => true, argumentLive: () => false,
+    notes: new Map(), canPresent: () => true,
     plugin: { settings: { autoTidyOnFold: false } }
   });
   view.uiParts.showMenuUnder = () => {};
   view.noteLoading.notesLoading = () => false;
+  view.argumentBar.argumentLive = () => false;
   view.writes = 0; view.queue = []; view.selectionCalls = 0;
   view.mapQueue.enqueue = work => { view.queue.push(work()); };
-  view.travel = async () => {};
+  view.historyTravel.travel = async () => {};
   view.mapWrite.mapChange = async change => { change(view.map); view.writes++; view.history.push({ label: 'tidy', undo: async () => {}, redo: async () => {} }); };
   view.settled = () => Promise.all(view.queue);
   view.applySelectionChange = () => { view.selectionCalls++; };
@@ -101,7 +102,7 @@ for (const [name, [extra, target]] of Object.entries(GUARDS)) {
       const view = harness();
       const event = key(k, extra, target);
       view.onMapKeydown(event);
-      assert.equal(view.onMapLetterKey(key(k, extra, target)), false, 'the letter handler itself refuses');
+      assert.equal(view.selectTools.onMapLetterKey(key(k, extra, target)), false, 'the letter handler itself refuses');
       await view.settled();
       assert.equal(view.selection.state.multiSelectMode, false);
       assert.equal(view.writes, 0);
@@ -147,12 +148,12 @@ test('P2: an empty map: S does nothing and is not taken', () => {
 
 test('P2: an empty map draws no Drag | Select switch (the render only calls it when the map has cards)', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
-  assert.match(source, /if \(this\.map\.nodes\.length\) this\.renderSelectToggle\(zoom\);\s*this\.renderLayoutButton\(zoom\);/);
+  assert.match(source, /if \(this\.map\.nodes\.length\) this\.selectTools\.renderSelectToggle\(zoom\);\s*this\.layoutControls\.renderLayoutButton\(zoom\);/);
 });
 
 test('P2: the Drag | Select switch: aria-pressed follows the mode, the Select segment shows S, pressing the off segment switches, the on one does nothing', () => {
   const view = harness();
-  const draw = () => { const zoom = dom.element('div'); view.renderSelectToggle(zoom); return zoom.querySelector('.vam-select-toggle'); };
+  const draw = () => { const zoom = dom.element('div'); view.selectTools.renderSelectToggle(zoom); return zoom.querySelector('.vam-select-toggle'); };
   let group = draw();
   assert.equal(group.attrs.role, 'group');
   let [drag, select] = group.children;
@@ -173,9 +174,9 @@ test('P2: the Drag | Select switch: aria-pressed follows the mode, the Select se
 test('P2: the Layout button opens the Layout menu and names Tidy map T in its tooltip', () => {
   const view = harness();
   let opened = 0;
-  view.openLayoutMenu = () => { opened++; };
+  view.layoutControls.openLayoutMenu = () => { opened++; };
   const zoom = dom.element('div');
-  view.renderLayoutButton(zoom);
+  view.layoutControls.renderLayoutButton(zoom);
   const button = zoom.querySelector('.vam-layout-button');
   assert.equal(button.text, en('ui.layout'));
   assert.match(button.attrs.title, /T/);
@@ -248,20 +249,20 @@ test('narrow header ⋯: the one Research all entry comes straight after Run all
   const items = opts => {
     const { view, header } = researchAllView(opts);
     view.openMapSearch = () => {}; view.startBookPipelineFromUi = () => {}; view.mapExport.openExportMenu = () => {};
-    return [...view.narrowHeaderItems(header, {})].map(i => i.title);
+    return [...view.headerLayout.narrowHeaderItems(header, {})].map(i => i.title);
   };
   assert.deepEqual(items(), [en('ui.command_map_search'), en('ui.redo'), en('ui.book_button'), en('ui.export_or_share_map'), en('ui.research_all'), en('ui.tree_proof_all')]);
   assert.deepEqual(items({ running: true }).slice(-2), [en('ui.research_all_stop'), en('ui.tree_proof_all')]);
   const { view, state, header } = researchAllView();
-  const list = view.narrowHeaderItems(header, {}); list.at(-2).action(); assert.deepEqual(state.started, [0]);
-  const stop = researchAllView({ running: true }); stop.view.narrowHeaderItems(stop.header, {}).at(-2).action(); assert.equal(stop.state.stopped, 1);
+  const list = view.headerLayout.narrowHeaderItems(header, {}); list.at(-2).action(); assert.deepEqual(state.started, [0]);
+  const stop = researchAllView({ running: true }); stop.view.headerLayout.narrowHeaderItems(stop.header, {}).at(-2).action(); assert.equal(stop.state.stopped, 1);
   const bare = harness(); bare.researchAllRuns = { isRunning: () => false }; bare.runAvailability.researchAllKey = () => 'k';
-  assert.ok(!bare.narrowHeaderItems(dom.element('div'), {}).some(i => i.title === en('ui.research_all')), 'no button in the header (no map): no entry');
+  assert.ok(!bare.headerLayout.narrowHeaderItems(dom.element('div'), {}).some(i => i.title === en('ui.research_all')), 'no button in the header (no map): no entry');
 });
 test('P2: Layout menu: Tidy map first with the T hint, the tidy-after-fold switch, then a separator, Direction, Spacing, Expand / collapse', () => {
   const view = harness();
   const menu = menuOf(view);
-  view.fillLayoutMenu(menu);
+  view.layoutControls.fillLayoutMenu(menu);
   const [first, second, third] = menu.rows;
   assert.equal(first.title, en('ui.tidy_map'));
   assert.equal(first.hint, 'T');
@@ -279,7 +280,7 @@ test('P2: Layout menu: Tidy map first with the T hint, the tidy-after-fold switc
 test('P2: an AIM map has no Direction in the Layout menu (Tidy map, Spacing-less, Expand / collapse stay)', () => {
   const view = harness({ aim: true });
   const menu = menuOf(view);
-  view.fillLayoutMenu(menu);
+  view.layoutControls.fillLayoutMenu(menu);
   const titles = rowsText(menu.rows);
   assert.equal(titles[0], en('ui.tidy_map'));
   assert.ok(!titles.includes(en('ui.layout_direction')), titles.join('|'));
@@ -302,7 +303,7 @@ test('P2 guard: S and T while notes are loading are not taken (no preventDefault
     view.noteLoading.notesLoading = () => true;
     const event = key(k);
     view.onMapKeydown(event);
-    assert.equal(view.onMapLetterKey(key(k)), false);
+    assert.equal(view.selectTools.onMapLetterKey(key(k)), false);
     await view.settled();
     assert.equal(event.prevented, 0, k);
     assert.equal(view.selection.state.multiSelectMode, false);

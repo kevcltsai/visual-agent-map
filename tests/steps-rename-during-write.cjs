@@ -49,7 +49,7 @@ function harness() {
     async open(mapPath) {
       const view = new VisualAgentMapView({ app: {} }, plugin);
       view.edgeLayer.drawEdges = () => {}; Object.assign(view, { app, path: mapPath, map: await repo.readMap(mapPath), closed: false, dragging: false });
-      Object.assign(view, { render() {}, refreshCard() {}, restoreCrossProxies() {}, focusArgumentRootOnce() {}, updateHistoryButtons() {}, hydrateFailedReportTargets: async () => {}, aimActiveForPath: () => false,  }); Object.assign(view.mapWrite ??= {}, { resolveMapConflict: async () => false });
+      Object.assign(view, { render() {}, refreshCard() {}, restoreCrossProxies() {}, hydrateFailedReportTargets: async () => {}, aimActiveForPath: () => false,  }); Object.assign(view.mapWrite ??= {}, { resolveMapConflict: async () => false }); view.historyTravel.updateHistoryButtons = () => {}; view.argumentBar.focusArgumentRootOnce = () => {};
   Object.assign(view.mapCanvas ??= {}, { typingInField: () => false });
       await view.mapWrite.hydrate();
       views.push(view);
@@ -94,7 +94,7 @@ test('a map moved by the folder setting clears the undo steps, so Undo never rea
   assert.ok(view.map, 'the map stays open');
   assert.equal(view.history.canUndo, false, 'the steps of the old path are gone');
   h.reads.length = 0;
-  await h.plugin.mutate(() => view.travel(false));
+  await h.plugin.mutate(() => view.historyTravel.travel(false));
   assert.equal(h.reads.includes(mapPath), false, 'Undo does not read the old path');
 });
 
@@ -108,7 +108,7 @@ test('a VAM rename keeps the undo steps and Undo moves the map back', async () =
   assert.match(view.path, /Omega\/Map\.md$/);
   assert.ok(view.map);
   assert.equal(view.history.canUndo, true);
-  await h.plugin.mutate(() => view.travel(false));
+  await h.plugin.mutate(() => view.historyTravel.travel(false));
   await settle(h.plugin);
   assert.equal(view.path, mapPath, 'Undo renames it back');
   assert.ok(view.map);

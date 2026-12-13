@@ -476,7 +476,7 @@ test('annotated image element is a group with its label; a plain image stays an 
   h.view.app.vault.getResourcePath = () => 'app://x';
   h.view.app.vault.getAbstractFileByPath = () => null;
   h.view.render = () => {};
-  h.view.renderCanvasItems();
+  h.view.canvasImageLayer.renderCanvasItems();
   const ann = find(layer, i => i.hasClass && i.hasClass('is-annotated'));
   const plain = find(layer, i => i.hasClass && i.hasClass('vam-canvas-image') && !i.hasClass('is-annotated'));
   assert.ok(ann && plain);
@@ -530,7 +530,7 @@ async function real(items) {
   view.focusNode = () => {}; view.openDetails = () => {};
   view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.mapWrite.hydrate();
-  view.render = () => { view.mapCanvas.stageEl.children = []; view.mapCanvas.stageEl.child('div', 'vam-node'); view.renderCanvasItems(); };
+  view.render = () => { view.mapCanvas.stageEl.children = []; view.mapCanvas.stageEl.child('div', 'vam-node'); view.canvasImageLayer.renderCanvasItems(); };
   const settle = async () => { await pending; await dom.tick(); await pending; await dom.tick(); };
   const onDisk = async () => { const got = (await repo.readMap(MAP)).canvasItems; return got === undefined ? undefined : plain(got); };
   const panel = (node = view.map.nodes[0]) => { const host = element('div'); view.inspectorSections.renderHypothesisSection(host, node, () => { host.closed = true; }); return host; };

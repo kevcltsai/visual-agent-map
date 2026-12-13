@@ -77,7 +77,7 @@ async function harness({ direction, build, boxes } = {}) {
       Object.assign(card, { offsetLeft: x, offsetTop: y, offsetWidth: BOX.w, offsetHeight: BOX.h });
       view.mapCanvas.cardEls.set(n.id, card);
     }
-    view.renderCanvasItems();
+    view.canvasImageLayer.renderCanvasItems();
   };
   view.render();
   const settle = async () => { await pending; await dom.tick(); await pending; };
@@ -154,9 +154,9 @@ test('A3 create: three topics under one parent open an editor; Cmd/Ctrl+Enter wr
   assert.deepEqual([items[0].kind, items[0].parentId, items[0].members, items[0].text], ['summary', h.ids.root, [h.ids.b, h.ids.c], 'Both too costly']);
   assert.equal(h.view.history.past.length, past + 1);
   assert.ok(h.el(items[0].id), 'drawn after the write');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(await h.onDisk(), []);
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.equal((await h.onDisk())[0].text, 'Both too costly');
 });
 
@@ -252,13 +252,13 @@ test('A3 edit: double-click edits, Esc keeps the old text, an empty text or Dele
   await h.settle();
   assert.deepEqual(await h.onDisk(), []);
   assert.equal(h.view.history.past.length, past + 2);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal((await h.onDisk())[0].text, 'New words');
   h.el('s1').fire('keydown', { key: 'Delete' });
   await h.settle();
   assert.deepEqual(await h.onDisk(), []);
   assert.equal(h.view.history.past.length, past + 2);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal((await h.onDisk()).length, 1);
 });
 
@@ -279,7 +279,7 @@ test('A3 range: the menu replaces the range with the selected topics in one step
   await h.settle();
   assert.deepEqual((await h.onDisk())[0].members, [h.ids.c, h.ids.d]);
   assert.equal(h.view.history.past.length, past + 1);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual((await h.onDisk())[0].members, [h.ids.b, h.ids.c]);
 });
 
@@ -291,9 +291,9 @@ test('A3 clean-up: a member moved to another parent or removed shrinks or remove
   await h.view.mapWrite.mapChange(map => { map.nodes.find(n => n.id === h.ids.b).parentId = h.ids.a; }, false);
   assert.deepEqual(await h.onDisk(), [], 'no member left: the bracket goes');
   assert.equal(h.view.history.past.length, past + 2);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual((await h.onDisk())[0].members, [h.ids.b]);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual((await h.onDisk())[0].members, [h.ids.b, h.ids.c], 'undo restores the original range');
   // Removing cards runs through dropTextLinks inside the same edit.
   await h.view.mapWrite.mapChange(map => {
@@ -408,7 +408,7 @@ test('F2 fit: the text box of a bracket follows the side transform, and fit coun
   assert.deepEqual(plain(geometry.summaryTextBox('down', at, 200, 40)), { x: 0, y: 200, w: 200, h: 40 });
   assert.deepEqual(plain(geometry.summaryTextBox('up', at, 200, 40)), { x: 0, y: 160, w: 200, h: 40 });
   const view = read('experiences/visual-map/view.ts');
-  const fit = view.slice(view.indexOf('private fit(): void'), view.indexOf('private mountMapChat'));
+  const fit = view.slice(view.indexOf('  fit(): void {'), view.indexOf('private mountMapChat'));
   assert.ok(fit.includes('summaryTextBox(') && fit.includes('this.mapCanvas.summaryEls'));
   const viewer = read('experiences/sharing/viewer/main.ts');
   const viewerFit = viewer.slice(viewer.indexOf('function fit(): void'), viewer.indexOf('function center('));
@@ -453,17 +453,17 @@ test('C1 card context menu (B07): one topic gets the toolbar actions, then the â
   const calls = [];
   h.view.topicChatWindows.openTopicChat = node => calls.push(['ai', node.id]);
   h.view.addNode = async parent => { calls.push(['add', parent?.id ?? null]); };
-  h.view.startCardTitleEdit = node => calls.push(['rename', node.id]);
+  h.view.cardTextEdit.startCardTitleEdit = node => calls.push(['rename', node.id]);
   h.view.openNodePanel = (node, mode) => calls.push(['panel', node.id, mode]);
   h.view.selectSubtopics = node => calls.push(['select', node.id]);
-  h.view.toggleCollapsed = node => calls.push(['fold', node.id]);
+  h.view.layoutControls.toggleCollapsed = node => calls.push(['fold', node.id]);
   h.view.textNodes.addTextNodeUnder = node => calls.push(['text', node.id]);
   h.view.openDetails = node => calls.push(['details', node.id]);
   h.view.openNoteInTab = node => calls.push(['tab', node.id]);
-  h.view.removeByKey = node => calls.push(['remove', node.id]);
-  h.view.startCardSummaryEdit = node => calls.push(['summary', node.id]);
+  h.view.topicRemoval.removeByKey = node => calls.push(['remove', node.id]);
+  h.view.cardTextEdit.startCardSummaryEdit = node => calls.push(['summary', node.id]);
   h.view.summaries.addSummaryOver = ids => calls.push(['bracket', ...ids]);
-  h.view.runTidy = id => calls.push(['tidy', id]);
+  h.view.layoutControls.runTidy = id => calls.push(['tidy', id]);
   h.view.topicProperties.chooseTopicStyle = node => calls.push(['style', node.id]);
   h.view.openAiCardPopover = node => calls.push(['ai-card', node.id]);
   h.view.branchFocusView.enterBranchFocus = id => calls.push(['focus', id]);

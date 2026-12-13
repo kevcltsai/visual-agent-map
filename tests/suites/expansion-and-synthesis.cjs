@@ -228,7 +228,7 @@ integrationTest('selected subtopics move together and copied notes keep their co
   const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, rebuildDerivedData: async () => {} };
   const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.mapWrite.hydrate = async () => {};
   view.selection.replaceMulti([first.id]);
-  await view.moveBranches(view.selectedRoots(), second);
+  await view.moveBranches(view.topicRemoval.selectedRoots(), second);
   assert.equal((await repo.readMap(mapPath)).nodes.find(node => node.id === first.id).parentId, second.id);
   view.selection.replaceMulti([first.id]);
   await view.copySelected(root);
@@ -300,7 +300,7 @@ integrationTest('removing selected subtopic branches parks notes and can be undo
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, rebuildDerivedData: async () => {} };
   const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.mapWrite.hydrate = async () => {};
-  view.selection.replaceMulti([child.id]); await view.removeSelected();
+  view.selection.replaceMulti([child.id]); await view.topicRemoval.removeSelected();
   assert.equal((await repo.readMap(mapPath)).nodes.length, 1);
   assert.equal((await repo.readNote(`Agent Workspace/Topics/map-a/Unassigned/Child.md`)).topicState, 'unassigned');
   await view.history.undo().undo();
@@ -320,7 +320,7 @@ integrationTest('failed batch removal restores map and active note ownership', a
   view.selection.replaceMulti([child.id]);
   const save = repo.saveMap.bind(repo); let fail = true;
   repo.saveMap = async (...args) => { if (fail) { fail = false; throw new Error('injected map save failure'); } return save(...args); };
-  await assert.rejects(view.removeSelected(), /injected map save failure/);
+  await assert.rejects(view.topicRemoval.removeSelected(), /injected map save failure/);
   assert.equal((await repo.readMap(mapPath)).nodes.length, 2);
   assert.equal((await repo.readNote(child.path)).topicState, 'active');
   assert.equal((await repo.readNote(child.path)).mapId, mapDoc.id);
@@ -337,7 +337,7 @@ integrationTest('failed rebuild after batch removal also restores map and notes'
   const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, rebuildDerivedData: async () => { if (fail) { fail = false; throw new Error('injected rebuild failure'); } } };
   const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.mapWrite.hydrate = async () => {};
   view.selection.replaceMulti([child.id]);
-  await assert.rejects(view.removeSelected(), /injected rebuild failure/);
+  await assert.rejects(view.topicRemoval.removeSelected(), /injected rebuild failure/);
   assert.equal((await repo.readMap(mapPath)).nodes.length, 2);
   assert.equal((await repo.readNote(child.path)).topicState, 'active');
   assert.equal(view.history.canUndo, false);
@@ -1579,7 +1579,7 @@ integrationTest('multi research without a mode override (retry with another prov
   const h = await multiResearchHarness(['A', 'B']);
   await h.repo.updateNote(h.nodes[0].path, { researchMode: 'research' }); await h.repo.updateNote(h.nodes[1].path, { researchMode: 'local' });
   h.view.selection.replaceMulti(h.nodes.map(n => n.id));
-  await h.view.retryWithOtherProvider(h.nodes, 'model-b');
+  await h.view.researchStatus.retryWithOtherProvider(h.nodes, 'model-b');
   await until(() => h.runs.length === 2);
   for (const title of ['A', 'B']) {
     const run = h.runs.find(r => r.title === title);
@@ -1591,9 +1591,9 @@ integrationTest('multi research dialog (requirement change D-2026-12-02): opens 
   const h = await multiResearchHarness(['A', 'B']);
   h.view.notes = new Map(h.nodes.map(n => [n.id, { title: n.id, researchMode: 'local' }]));
   h.view.selection.replaceMulti(h.nodes.map(n => n.id));
-  h.view.openMultiResearch();
+  h.view.researchStatus.openMultiResearch();
   assert.equal(h.opened[0].initialMode, undefined, 'the dialog has no mode'); assert.equal(h.opened[0].modes, undefined);
-  h.view.map.aiMode = 'quick'; h.view.openMultiResearch();
+  h.view.map.aiMode = 'quick'; h.view.researchStatus.openMultiResearch();
   assert.equal(h.opened[1].initialMode, undefined, 'an old stored map value changes nothing'); h.opened.pop();
   delete h.view.map.aiMode;
   // Cancel (nothing submitted): nothing starts.
@@ -1608,7 +1608,7 @@ integrationTest('multi research dialog: the batch the dialog listed runs even if
     const h = await multiResearchHarness(['A', 'B']);
     h.view.notes = new Map(h.nodes.map(n => [n.id, { title: n.id, researchMode: 'local' }]));
     h.view.selection.replaceMulti(h.nodes.map(n => n.id));
-    h.view.openMultiResearch();
+    h.view.researchStatus.openMultiResearch();
     h.view.mapWrite.mapChange = async fn => { fn(h.view.map); change(h.view); };
     h.opened[0].submit({ requirements: '', researchMode: 'local', researchDepth: 'normal', imageSearch: false });
     await until(() => h.runs.length === 2);
@@ -1738,7 +1738,7 @@ integrationTest('selection bar shows Research; starting leaves selection mode an
     addEventListener(n, fn) { this.listeners[n] = fn; }, addClass(n) { this.cls = `${this.cls} ${n}`.trim(); }, setAttr(k, v) { this.attrs[k] = v; } });
   const all = root => [root, ...root.children.flatMap(all)];
   const bar = (view = h.view) => { const root = element('workspace'); view.renderSelectionBar(root); return all(root); };
-  const toolbar = () => { const root = element('content'); h.view.renderMultiResearchStatus(root); return all(root); };
+  const toolbar = () => { const root = element('content'); h.view.researchStatus.renderMultiResearchStatus(root); return all(root); };
   h.view.notes = new Map(h.nodes.map(n => [n.id, { title: n.id }]));
   let items = bar(); const research = () => items.find(i => i.tag === 'button' && /^Research( 1 topic)?$/.test(i.text));
   items = bar(); assert.equal(research(), undefined, 'no topic picked: no bar yet');
@@ -1776,7 +1776,7 @@ integrationTest('the multi research bar counts the topics running and names the 
     createEl(n, v = {}) { const c = element(n, v); this.children.push(c); return c; }, createSpan(v = {}) { const c = element('span', v); this.children.push(c); return c; },
     addEventListener(n, fn) { this.listeners[n] = fn; }, addClass(n) { this.cls = `${this.cls} ${n}`.trim(); }, setAttr(k, v) { this.attrs[k] = v; } });
   const all = root => [root, ...root.children.flatMap(all)];
-  const text = () => { const root = element('content'); h.view.renderMultiResearchStatus(root); return all(root).map(i => i.text).join('|'); };
+  const text = () => { const root = element('content'); h.view.researchStatus.renderMultiResearchStatus(root); return all(root).map(i => i.text).join('|'); };
   h.view.notes = new Map(h.nodes.map((n, index) => [n.id, { title: 'ABCDEFGHIJKLMN'[index] }]));
   h.view.selection.replaceMulti(h.nodes.map(n => n.id));
   await h.view.multiResearch.startMultiResearch(h.request); await until(() => h.runs.length === 12);
@@ -1986,7 +1986,7 @@ integrationTest('M1: an outline import with shallow research and an unreadable t
   await installBadBlock(h.plugin);
   h.plugin.confirmAiUsage = async (_model, run) => { await run(); return true; };
   const nodes = [{ title: 'Root', level: 1, parent: null, line: 1 }, { title: 'One', level: 2, parent: 0, line: 2 }, { title: 'Two', level: 2, parent: 0, line: 3 }];
-  await h.view.importOutline({ nodes, source: null, shallowResearch: true, placement: { kind: 'tree' } });
+  await h.view.outlineImport.importOutline({ nodes, source: null, shallowResearch: true, placement: { kind: 'tree' } });
   await until(() => h.contexts.length === 2 && !h.plugin.running.size);
   assert.equal(h.contexts.length, 2, 'the shallow research really ran for both children');
   assert.equal(blockNotices(h.notices).length, 1, 'one operation, one Notice');
@@ -2381,7 +2381,7 @@ integrationTest('topic style chooser: Follow the topic type removes note-style, 
   const after = await h.read();
   assert.equal(after, withoutKeys(before, ['note-style', 'detail-template', 'tone']), 'only the three keys are gone: other lines, updated and the body keep their bytes');
   assert.equal(h.view.history.past.length, 1);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(await h.read(), before, 'undo restores the file byte for byte');
 });
 integrationTest('topic style chooser: choosing a style writes note-style only and keeps the old detail-template and tone lines byte for byte (counterexample 2, #4)', async () => {
@@ -2487,7 +2487,7 @@ integrationTest('run-style P3: the style line of the synthesis dialog names the 
     const other = await h.repo.createNote('Other', 'model-a', h.doc, h.mapPath, 'workspace'); h.doc.nodes.push(other); await h.repo.saveMap(h.mapPath, h.doc);
     const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian: { ...obsidian, Modal: class { constructor() {} open() { opened.push(this); } close() {} }, Notice: class {} } });
     const view = new VisualAgentMapView({ app: h.app }, attachTopicRuns(h.plugin)); view.path = h.mapPath; view.map = h.doc; view.render = () => {};
-    assert.equal(h.view.topicStyle(await h.repo.readNote(h.topic.path), undefined, 'en').label.toneName, row.tone, `${row.name}: the voice the run really uses`);
+    assert.equal(h.view.cardContext.topicStyle(await h.repo.readNote(h.topic.path), undefined, 'en').label.toneName, row.tone, `${row.name}: the voice the run really uses`);
     view.selection.replaceMulti([h.topic.id, other.id]);
     view.openSelectionSynthesis(null);
     await until(() => opened.length === 1); // the styles are read again first (#38)
@@ -2657,11 +2657,11 @@ test('S4: card helpers show the stage text, tick the seconds as text only and th
   el.isConnected = false; interval();
   assert.deepEqual(cleared, [7], 'the tick stops when no seconds are left on screen');
   const block = { hidden: true }, summary = { setText(v) { this.text = v; } }, detail = { setText(v) { this.text = v; } };
-  view.hoverCard = {}; view.hoverResearch = { path: 'a.md', block, summary, detail };
+  view.hoverPreview.hoverCard = {}; view.hoverPreview.hoverResearch = { path: 'a.md', block, summary, detail };
   view.plugin = { researchProgress: { get: () => ({ preview: { summary: '**raw** markdown stays literal', detailTail: 'tail' } }) } };
-  view.paintHoverResearch();
+  view.hoverPreview.paintHoverResearch();
   assert.equal(block.hidden, false); assert.equal(summary.text, '**raw** markdown stays literal'); assert.equal(detail.text, 'tail');
-  view.plugin = { researchProgress: { get: () => ({}) } }; view.paintHoverResearch();
+  view.plugin = { researchProgress: { get: () => ({}) } }; view.hoverPreview.paintHoverResearch();
   assert.equal(block.hidden, true, 'no preview, no block');
 });
 
@@ -2925,7 +2925,7 @@ test('R2 M2: one persistent announcer speaks a stage only when it changes; the s
   view.map = { nodes: [{ id: 'n1', path: 'a.md' }] }; view.notes = new Map([['n1', { title: 'Topic A', summary: 'S' }]]); view.mapCanvas.cardEls = new Map();
   const spoken = []; const announcer = { setText: text => spoken.push(text) };
   view.mapCanvas.announcer = announcer; view.researchStageClock.announcedStages = new Map();
-  view.closed = false; view.mapCanvas.stageEl = {}; view.paintHoverResearch = () => {}; view.scheduleResearchRender = () => {};
+  view.closed = false; view.mapCanvas.stageEl = {}; view.hoverPreview.paintHoverResearch = () => {}; view.scheduleResearchRender = () => {};
   store.begin('a.md', 'x', 1);
   view.onResearchProgress('a.md'); view.onResearchProgress('a.md');
   assert.deepEqual(spoken, ['Topic A: Waiting for the model'], 'repeated notifications of the same stage speak once');
@@ -2959,12 +2959,12 @@ test('R2 M3: a stage or query change in a running research patches the card chip
     view.plugin = { researchProgress: store, settings: { ...DEFAULT_SETTINGS, language: 'en' }, modelLabel: m => m };
     view.map = { nodes: [{ id: 'n1', path: 'a.md' }] }; view.notes = new Map([['n1', { title: 'Topic A', summary: 'S' }]]);
     view.mapCanvas.announcer = { setText() {} }; view.researchStageClock.announcedStages = new Map(); view.closed = false; view.mapCanvas.stageEl = {};
-    view.paintHoverResearch = () => {}; view.paintCardPreview = () => {}; view.cardContext.topicKindOf = () => 'topic';
+    view.hoverPreview.paintHoverResearch = () => {}; view.paintCardPreview = () => {}; view.cardContext.topicKindOf = () => 'topic';
     const card = new El('vam-card'); view.mapCanvas.cardEls = new Map(drawn ? [['n1', card]] : []);
     const log = { renders: 0, edges: 0, settles: 0, fits: 0 }; let growTo = null;
     view.scheduleResearchRender = () => { log.renders++; };
-    view.edgeLayer.drawEdges = () => { log.edges++; }; view.settleCardHeights = () => { log.settles++; };
-    view.fitKindShape = () => { log.fits++; };
+    view.edgeLayer.drawEdges = () => { log.edges++; }; view.cardFit.settleCardHeights = () => { log.settles++; };
+    view.cardFit.fitKindShape = () => { log.fits++; };
     store.begin('a.md', 'x', 1);
     let stage = null;
     if (chip) { const c = card.createSpan({ cls: 'vam-status' }); stage = c.createSpan({ cls: 'vam-research-stage', text: 'Waiting for the model' }); }
@@ -3305,7 +3305,7 @@ integrationTest('map transaction C5: synthesis topic undo parks the note, and re
   const integrated = h.view.map.nodes.at(-1);
   assert.equal((await h.repo.readNote(integrated.path)).title, 'Combined');
   assert.equal(h.view.history.undoEntry.label, 'Create synthesis topic');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal(h.view.map.nodes.some(n => n.id === integrated.id), false);
   const parked = [...h.contents.keys()].find(p => p.startsWith('Agent Workspace/Topics/map-a/Unassigned/'));
   assert.ok(parked, 'the note is parked in Unassigned');
@@ -3315,7 +3315,7 @@ integrationTest('map transaction C5: synthesis topic undo parks the note, and re
   await h.repo.saveMap(h.mapPath, outside);
   h.view.map = await h.repo.readMap(h.mapPath);
   const before = new Map(h.contents);
-  const error = await h.view.travel(true).then(() => null, e => e);
+  const error = await h.view.historyTravel.travel(true).then(() => null, e => e);
   assert.equal(error?.kind, 'stale');
   assert.deepEqual([...h.contents], [...before], 'nothing was written');
   assert.equal(h.contents.has(parked), true, 'the note stays parked');
@@ -3342,7 +3342,7 @@ integrationTest('map sources: multi research (dialog, other-provider retry) send
   for (const finish of h.finish.values()) finish();
   await until(() => h.plugin.expansionBatches.get(h.key).status !== 'running');
   h.runs.length = 0; h.view.noteLoading.notesLoading = () => false;
-  await h.view.retryWithOtherProvider(h.nodes, 'model-b');
+  await h.view.researchStatus.retryWithOtherProvider(h.nodes, 'model-b');
   await until(() => h.runs.length === 2);
   for (const run of h.runs) assert.ok(hasMapSource(run.options.referenceGroups), 'the switch-model retry carries the sources'); assert.equal(h.runs[0].runOnce.model, 'model-b');
 });
@@ -3382,7 +3382,7 @@ integrationTest('map sources: a batch whose sources need condensing condenses on
   }
 });
 test('map sources: no research-family entry reads the map sources any other way than readMapSourceGroups (the scrubbing exit)', () => {
-  const source = ['view', 'card-task-context'].map(name => fs.readFileSync(path.join(__dirname, `../../experiences/visual-map/${name}.ts`), 'utf8')).join('\n');
+  const source = ['view', 'card-task-context', 'research-status'].map(name => fs.readFileSync(path.join(__dirname, `../../experiences/visual-map/${name}.ts`), 'utf8')).join('\n');
   assert.equal([...source.matchAll(/\.mapSources\(/g)].length, 0, 'no direct mapSources( call outside the exit');
   assert.equal([...source.matchAll(/readSourceGroups\(/g)].length, 1, 'readSourceGroups is called only by readMapSourceGroups');
 });
@@ -3416,12 +3416,12 @@ test('live sources on the card: searches then pages, three lines at most, gone o
   store.stage('a.md', 'x', 'searching', 1, 'first query');
   assert.equal(view.cardShowsSources(store.get('a.md'), idea), true);
   assert.equal(view.researchStageClock.researchStageText(store.get('a.md'), false), 'Searching', 'the chip leaves the query to the list');
-  let list = el('ul'); view.fillCardSources(list, store.get('a.md'));
+  let list = el('ul'); view.hoverPreview.fillCardSources(list, store.get('a.md'));
   assert.deepEqual(lines(list), [['vam-card-source is-search is-current', 'first query']]);
   store.source('a.md', 'x', { kind: 'search', query: 'first query' });
   store.stage('a.md', 'x', 'reading', 2);
   for (const url of ['https://www.a.org/1', 'https://b.org/2', 'https://c.org/3']) store.source('a.md', 'x', { kind: 'page', url });
-  list = el('ul'); view.fillCardSources(list, store.get('a.md'));
+  list = el('ul'); view.hoverPreview.fillCardSources(list, store.get('a.md'));
   assert.deepEqual(lines(list), [['vam-card-sources-count', 'Searched 1 · read 3 sites'], ['vam-card-source is-page', 'b.org'], ['vam-card-source is-page is-current', 'c.org']]);
   assert.equal(view.cardShowsSources(store.get('a.md'), { title: 'T', summary: 'A stored summary' }), false, 'a stored summary stays');
   store.stage('a.md', 'x', 'writing', 3);
@@ -3471,9 +3471,9 @@ integrationTest('multi-select synthesis with a preview: the draft request asks f
   const written = await h.repo.readNote(made.path);
   assert.equal(written.summary, 'Synth'); assert.equal(written.preview, SYN_PREVIEW); assert.match(written.previewAutoHash, /^v1:/);
   const count = h.view.map.nodes.length;
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal((await h.repo.readMap(h.mapPath)).nodes.length, count - 1, 'undo removes the synthesis topic');
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.equal((await h.repo.readMap(h.mapPath)).nodes.length, count, 'redo brings it back');
   const redone = await h.repo.readNote(made.path);
   assert.equal(redone.preview, SYN_PREVIEW); assert.equal(redone.previewAutoHash, written.previewAutoHash);

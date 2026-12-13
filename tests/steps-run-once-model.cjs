@@ -173,7 +173,7 @@ test('the view generator runs the picked model once with the tree reasoning and 
   h.host.currentModelChoice = () => ({ model: 'content-y', reasoning: 'high' });
   h.host.treeModelChoice = () => ({ model: 'cur-x', reasoning: 'medium' });
   const inputs = () => ({ topic: 'T', presetId: 'p', presetText: 'p', placement: 'tree', target: { map: 'editable' }, shallow: false, mode: 'quick' });
-  const generator = h.view.outlineGenerator('T');
+  const generator = h.view.outlineAi.outlineGenerator('T');
   await generator.generate({ topic: 'T', presetText: 'p', model: 'm1' }, new AbortController().signal, inputs);
   await generator.generate({ topic: 'T', presetText: 'p' }, new AbortController().signal, inputs);
   assert.deepEqual(calls.map(c => [c.model, c.reasoning]), [['m1', 'medium'], ['cur-x', 'medium']]);

@@ -92,7 +92,7 @@ test('map card-note rewrites go through the repository vault, so the write-recov
 // limit are pinned at their current size and may only shrink; lower the pin when a file shrinks, drop it under the limit.
 const FILE_LINE_LIMIT = 1500;
 const OVERSIZED = new Map([
-  ['experiences/visual-map/view.ts', 12670],
+  ['experiences/visual-map/view.ts', 9488],
   // ---
   ['experiences/visual-map/book-pipeline-run.ts', 6272],
   // ---
@@ -268,9 +268,16 @@ test('a feature moved out of view.ts takes its state with it: no import of the v
     ['summaries', 'SummariesHost'],
     ['map-queue', 'MapQueueHost'],
     ['ui-parts', 'UiPartsHost'],
+    ['layout-controls', 'LayoutControlsHost'],
+    ['hover-card', 'HoverCardHost'],
+    ['card-style', 'CardStyleHost'],
+    ['topic-links', 'TopicLinksHost'],
+    ['ai-lock-control', 'AiLockControlHost'],
     ['note-loading', 'NoteLoadingHost'],
     ['card-paint-pass', 'CardPaintPassHost'],
     ['branch-focus', 'BranchFocusHost'],
+    ['argument-bar', 'ArgumentBarHost'],
+    ['history-travel', 'HistoryTravelHost'],
     ['chat-highlight', 'ChatHighlightHost'],
     ['integrated-node', 'IntegratedNodeHost'],
     ['book-start', 'BookStartHost'],
@@ -278,8 +285,13 @@ test('a feature moved out of view.ts takes its state with it: no import of the v
     ['cover-editor', 'CoverEditorHost'],
     ['card-toolbar', 'CardToolbarHost'],
     ['prompt-state', 'PromptStateHost'],
+    ['card-fit', 'CardFitHost'],
+    ['topic-removal', 'TopicRemovalHost'],
+    ['card-text-edit', 'CardTextEditHost'],
+    ['card-resize', 'CardResizeHost'],
     ['card-marks', 'CardMarksHost'],
     ['image-actions', 'ImageActionsHost'],
+    ['canvas-image-layer', 'CanvasImageLayerHost'],
     ['topic-properties', 'TopicPropertiesHost'],
     ['canvas-hold', 'CanvasHoldHost'],
     ['research-bar', 'ResearchBarHost'],
@@ -306,7 +318,13 @@ test('a feature moved out of view.ts takes its state with it: no import of the v
     ['card-drag-lines', 'CardDragLinesHost'],
     ['map-export-control', 'MapExportHost'],
     ['edge-layer', 'EdgeLayerHost'],
-    ['pan-select', 'PanSelectHost']
+    ['pan-select', 'PanSelectHost'],
+    ['select-tools', 'SelectToolsHost'],
+    ['header-layout', 'HeaderLayoutHost'],
+    ['outline-import-control', 'OutlineImportHost'],
+    ['keyboard-nav', 'KeyboardNavHost'],
+    ['research-status', 'ResearchStatusHost'],
+    ['background-bars', 'BackgroundBarsHost']
   ]) {
     const source = fs.readFileSync(path.join(root, `experiences/visual-map/${file}.ts`), 'utf8');
     assert.doesNotMatch(source, /from ["']\.\/view["']/, file);

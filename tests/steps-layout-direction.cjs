@@ -288,7 +288,7 @@ async function harness(spec, extra = {}) {
   view.mapLayout.cardHeightOf = () => 180;
   const named = title => view.map.nodes.find(n => view.notes.get(n.id)?.title === title);
   const menuTitles = () => menus.at(-1).items.map(item => (item.separator ? '---' : item.title));
-  const choose = async title => { view.openLayoutMenu({}); menus.at(-1).items.find(item => item.title === title).click(); await pending; await pending; };
+  const choose = async title => { view.layoutControls.openLayoutMenu({}); menus.at(-1).items.find(item => item.title === title).click(); await pending; await pending; };
   return { modals, conflict, repo, view, named, menus, menuTitles, choose, settled: () => pending, fits: () => fits, saved: () => repo.readMap(MAP), createSvg };
 }
 // A card-sized DOM stand-in (as in tests/steps-map-keyboard.cjs): one handler per event name, writable text.
@@ -308,7 +308,7 @@ test('V1: choosing Lay out to the left writes the field and the left layout in o
   const h = await harness(tree4);
   const positions = () => JSON.stringify(h.view.map.nodes.map(n => [n.id, n.x, n.y]));
   const before = positions();
-  h.view.openLayoutMenu({});
+  h.view.layoutControls.openLayoutMenu({});
   const items = h.menus.at(-1).items;
   assert.equal(items.find(item => item.title === RIGHT_TITLE).checked, true, 'right is checked on an old map');
   assert.equal(items.find(item => item.title === LEFT_TITLE).checked, false);
@@ -320,12 +320,12 @@ test('V1: choosing Lay out to the left writes the field and the left layout in o
   const root = h.named('Root');
   assert.equal(h.named('A').x, root.x - 360); assert.equal(h.named('B').x, root.x - 360); assert.equal(h.named('A1').x, root.x - 720);
   assert.equal(h.fits(), 1, 'the map is fitted after the change');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal('layout' in h.view.map, false, 'undo removes the field'); assert.equal(positions(), before, 'undo restores the coordinates');
   assert.equal('layout' in (await h.saved()), false);
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   assert.deepEqual(JSON.parse(JSON.stringify(h.view.map.layout)), { direction: 'left' }, 'redo applies it again');
-  h.view.openLayoutMenu({});
+  h.view.layoutControls.openLayoutMenu({});
   assert.equal(h.menus.at(-1).items.find(item => item.title === LEFT_TITLE).checked, true, 'left is checked on a left map');
   await h.choose(RIGHT_TITLE);
   assert.equal('layout' in h.view.map, false, 'right deletes the field instead of writing it');
@@ -357,12 +357,12 @@ test('V2: in a left map the parent line leaves the parent\'s left edge for the c
 test('V3: in a left map ArrowLeft goes to the first child and ArrowRight to the parent', async () => {
   const h = await harness(tree4, LEFT_MAP);
   const root = h.named('Root'), a = h.named('A');
-  assert.equal(h.view.keyboardNeighbor(root, 'ArrowLeft').id, a.id);
-  assert.equal(h.view.keyboardNeighbor(a, 'ArrowRight').id, root.id);
-  assert.equal(h.view.keyboardNeighbor(root, 'ArrowRight'), undefined);
+  assert.equal(h.view.keyboardNav.keyboardNeighbor(root, 'ArrowLeft').id, a.id);
+  assert.equal(h.view.keyboardNav.keyboardNeighbor(a, 'ArrowRight').id, root.id);
+  assert.equal(h.view.keyboardNav.keyboardNeighbor(root, 'ArrowRight'), undefined);
   const right = await harness(tree4);
-  assert.equal(right.view.keyboardNeighbor(right.named('Root'), 'ArrowRight').id, right.named('A').id, 'right maps keep their keys');
-  assert.equal(right.view.keyboardNeighbor(right.named('A'), 'ArrowLeft').id, right.named('Root').id);
+  assert.equal(right.view.keyboardNav.keyboardNeighbor(right.named('Root'), 'ArrowRight').id, right.named('A').id, 'right maps keep their keys');
+  assert.equal(right.view.keyboardNav.keyboardNeighbor(right.named('A'), 'ArrowLeft').id, right.named('Root').id);
 });
 
 test('V4: in a left map new, moved and copied topics and a fold re-layout go to the left of their parent', async () => {
@@ -377,7 +377,7 @@ test('V4: in a left map new, moved and copied topics and a fold re-layout go to 
   assert.equal(copies.length, 1);
   assert.ok(copies[0].x < h.named('Target').x, 'copySelected');
   h.view.selection.replaceMulti([h.named('Src').id]);
-  await h.view.moveBranches(h.view.selectedRoots(), h.named('Target'));
+  await h.view.moveBranches(h.view.topicRemoval.selectedRoots(), h.named('Target'));
   assert.ok(h.named('Src').x < h.named('Target').x && h.named('Leaf').x < h.named('Src').x, 'moveBranches');
   // The fold action is the card right-click menu's "Collapse subtopics" row (the card has no fold tool any more).
   const rows = [];
@@ -402,7 +402,7 @@ test('V4d: in a down map moved and copied topics go below their parent, not to i
   assert.equal(copies.length, 1);
   assert.ok(copies[0].y > h.named('Target').y, 'copySelected goes down');
   h.view.selection.replaceMulti([h.named('Src').id]);
-  await h.view.moveBranches(h.view.selectedRoots(), h.named('Target'));
+  await h.view.moveBranches(h.view.topicRemoval.selectedRoots(), h.named('Target'));
   assert.ok(h.named('Src').y > h.named('Target').y && h.named('Leaf').y > h.named('Src').y, 'moveBranches goes down');
 });
 
@@ -412,10 +412,10 @@ test('V5: an AIM map offers no direction in the Layout menu', async () => {
   const original = ['Tidy map', 'Tidy map after fold / unfold', '---', 'Expand / collapse', ...levels];
   const h = await harness(tree4);
   h.view.map.aim = { version: 1, branches: [], runs: [], pendingCommits: [] };
-  h.view.openLayoutMenu({});
+  h.view.layoutControls.openLayoutMenu({});
   assert.deepEqual(h.menuTitles(), original);
   h.view.map.aim = undefined;
-  h.view.openLayoutMenu({});
+  h.view.layoutControls.openLayoutMenu({});
   assert.deepEqual(h.menuTitles(), ['Tidy map', 'Tidy map after fold / unfold', '---', 'Direction', RIGHT_TITLE, LEFT_TITLE, 'Lay out downward', 'Lay out upward', 'Lay out balanced left and right', 'Lay out radially', 'Lay out as a timeline', 'Lay out as a fishbone', 'Spacing', 'Compact spacing', 'Standard spacing', 'Spacious spacing', 'Expand / collapse', ...levels]);
 });
 
@@ -536,7 +536,7 @@ test('E2-y: a reply that adds 12 cards writes Map.md once, and Undo takes all 12
   assert.equal((await h.saved()).nodes.length, tree4.length + 12, 'the cards are on disk');
   assert.equal(writes.n, 1, 'one write of Map.md for the whole batch');
   assert.equal(h.view.history.past.length, steps + 1, 'one undo step');
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal((await h.saved()).nodes.length, before.nodes.length, 'one undo removes the whole batch');
 });
 
@@ -609,9 +609,9 @@ test('E2-y: 6 cards with summaries: one Undo takes all back (notes still there w
   const lines = await chatApply(h, acts);
   assert.equal(lines.filter(line => line.status === 'failed').length, 0);
   assert.equal((await h.saved()).nodes.length, before.nodes.length + 6);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.equal((await h.saved()).nodes.length, before.nodes.length, 'undo returns the map');
-  await h.view.travel(true);
+  await h.view.historyTravel.travel(true);
   const after = await h.saved();
   assert.equal(after.nodes.length, before.nodes.length + 6, 'redo brings the cards back');
   const kid = after.nodes.find(n => n.id === h.view.map.nodes.find(m => m.path === after.nodes.at(-1).path).id);
@@ -795,7 +795,7 @@ test('E2-tx: a refused batch with summaries leaves no undo step that updates a n
   const lines = await h.view.chatReplyLoop.applyMapChatActions({ actions, rejected: [] }, seen, () => true);
   assert.equal(lines.at(-1).status, 'done', 'the later write still happens');
   assert.deepEqual(liveNotes(h), before);
-  await h.view.travel(false);
+  await h.view.historyTravel.travel(false);
   assert.deepEqual(liveNotes(h), before, 'undo of the reply does not touch notes that were taken back');
   assert.equal((await h.saved()).nodes.find(n => n.id === a1.id).parentId, movedFrom, 'undo took back the later write');
 });
@@ -874,7 +874,7 @@ for (const nth of [1, 3])
     const resolve = h.view.mapWrite.resolveMapConflict.bind(h.view.mapWrite);
     h.view.mapWrite.resolveMapConflict = async () => { const differs = await resolve(); if (differs) conflicts.push(new Error().stack); return differs; };
     let removal;
-    afterNthNote(h, nth, async () => { if (!removal) removal = h.view.removeToUnassigned(parent, false); });
+    afterNthNote(h, nth, async () => { if (!removal) removal = h.view.topicRemoval.removeToUnassigned(parent, false); });
     const lines = await within(chatApply(h, kidsOf(h, 12).map(a => ({ ...a, parentId: parent.id }))), 3000, 'the reply is applied');
     assert.ok(removal, 'the removal was requested during the commit');
     await within(removal, 3000, 'the removal runs after the commit');
@@ -894,7 +894,7 @@ for (const nth of [1, 3])
     const resolve = h.view.mapWrite.resolveMapConflict.bind(h.view.mapWrite);
     h.view.mapWrite.resolveMapConflict = async () => { const differs = await resolve(); if (differs) conflicts.push(true); return differs; };
     let removal;
-    afterNthCard(h, nth, async () => { if (!removal) removal = h.view.removeToUnassigned(parent, false); });
+    afterNthCard(h, nth, async () => { if (!removal) removal = h.view.topicRemoval.removeToUnassigned(parent, false); });
     const lines = await within(chatApply(h, kidsOf(h, 12).map(a => ({ ...a, parentId: parent.id }))), 3000, 'the reply is applied');
     await within(removal, 3000, 'the removal runs');
     assert.deepEqual(conflicts, [], 'the staged cards are not an outside edit of Map.md');

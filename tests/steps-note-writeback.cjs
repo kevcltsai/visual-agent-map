@@ -749,7 +749,7 @@ test('merge keeps the old chart path: the diagrammed Detail is still normalized 
 test('map chat starts no run of its own: its research goes through view.runAgent and the run module, so a hypothesis topic gets a top write-back (counterexample 14)', async () => {
   const fs = require('node:fs');
   const read = file => fs.readFileSync(require('node:path').join(S.root, file), 'utf8');
-  for (const name of ['map-chat.ts', 'map-chat-types.ts'])
+  for (const name of ['map-chat.ts', 'map-chat-types.ts', 'chat-reply-basis.ts', 'chat-images.ts', 'chat-plan-card.ts', 'chat-impact.ts'])
     assert.doesNotMatch(read(`experiences/visual-map/${name}`), /topicRuns|updateNote|note-writeback/, `${name} does not write a note or start a run`);
   const view = read('experiences/visual-map/view.ts') + read('experiences/visual-map/research-run.ts');
   assert.equal(view.match(/topicRuns\.start\([^)]*"research"/g)?.length, 1, 'one place starts a research run: runAgent');
@@ -828,7 +828,7 @@ test('not touched by the write-back: merge-topics and AIM never import it, and t
   assert.deepEqual(users.sort(), ['experiences/visual-map/note-backup.ts', 'experiences/visual-map/research-proof.ts', 'experiences/visual-map/research-write.ts', 'experiences/visual-map/topic-run-ports.ts', 'experiences/visual-map/topic-run.ts']);
   const run = fs.readFileSync(path.join(S.root, 'experiences/visual-map/topic-run.ts'), 'utf8');
   assert.equal(run.match(/composeWriteback\b/g).length >= 1, true);
-  const selection = run.slice(run.indexOf('private async runSelection'), run.indexOf('private async researchPrelude'));
+  const selection = fs.readFileSync(path.join(S.root, 'experiences/visual-map/selection-synthesis-run.ts'), 'utf8');
   assert.ok(selection.length > 1000);
   assert.doesNotMatch(selection, /composeWrite|updateMode|chartGuard/, 'selection synthesis does not go through the write-back');
 });

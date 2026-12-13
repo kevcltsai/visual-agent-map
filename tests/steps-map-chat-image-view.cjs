@@ -1000,6 +1000,7 @@ const REPLY_LOOP_SRC = fsOf.readFileSync(pathOf.join(__dirname, '..', 'experienc
 const CONTROL_SRC = fsOf.readFileSync(pathOf.join(__dirname, '..', 'experiences', 'visual-map', 'chat-controller.ts'), 'utf8');
 const CHAT_SRC = fsOf.readFileSync(pathOf.join(__dirname, '..', 'experiences', 'visual-map', 'map-chat.ts'), 'utf8');
 const CHAT_TYPES_SRC = fsOf.readFileSync(pathOf.join(__dirname, '..', 'experiences', 'visual-map', 'map-chat-types.ts'), 'utf8');
+const CHAT_IMAGES_SRC = fsOf.readFileSync(pathOf.join(__dirname, '..', 'experiences', 'visual-map', 'chat-images.ts'), 'utf8');
 /** The text of one method of the view: from its signature line to the next method at the same indent. */
 const methodOf = (src, name) => {
   const start = src.search(new RegExp(`\\n  (?:private |async )*${name}\\(`));
@@ -1065,7 +1066,7 @@ test('place_image: settledLine words a canvas block as the canvas picture, not a
 });
 
 test('place_image: buildImageResult says the canvas wording in the head and shows the words, not a card title', () => {
-  const build = methodOf(CHAT_SRC, 'buildImageResult');
+  const build = methodOf(CHAT_IMAGES_SRC, 'buildImageResult');
   assert.match(build, /blocks\.every\(block => block\.canvas\)\s*\?\s*placed\s*\?\s*t\("ui\.map_chat_images_canvas_done"\)\s*:\s*\(imageCheckWords\(blocks\[0\]\) \?\? t\(canvasMissedKey\(blocks\)\)\)/);
   assert.match(build, /block\.canvas \? block\.query : block\.nodeTitle/);
   assert.match(build, /current\.nodeTitle \|\| current\.query/, 'a searching canvas block names its words');
@@ -1406,8 +1407,8 @@ test('A4 wording: each code of a canvas search has its own sentence, in the line
     for (const key of ['image_look_unsupported', 'images_looking', 'images_none_fit_0', 'images_none_fit', 'images_check_timeout', 'images_check_failed'])
       assert.match(require('node:fs').readFileSync(`i18n/${file}.ts`, 'utf8'), new RegExp(`"ui\\.map_chat_${key}"`), `${file} ${key}`);
   // The failed row and the saved record use the same words; the code and the looking flag are kept by settle and drawn.
-  assert.match(methodOf(CHAT_SRC, 'buildImageResult'), /imageCheckWords\(block\)/);
-  assert.match(methodOf(CHAT_SRC, 'buildImageResult'), /current\.looking\s*\?\s*t\("ui\.map_chat_images_looking"\)/);
+  assert.match(methodOf(CHAT_IMAGES_SRC, 'buildImageResult'), /imageCheckWords\(block\)/);
+  assert.match(methodOf(CHAT_IMAGES_SRC, 'buildImageResult'), /current\.looking\s*\?\s*t\("ui\.map_chat_images_looking"\)/);
   assert.match(methodOf(CHAT_SRC, 'settleImages'), /"code"/);
   assert.match(fsOf.readFileSync(pathOf.join(__dirname, '..', 'experiences', 'visual-map', 'map-chat-turn-record.ts'), 'utf8'), /imageCheckWords\(block\)/);
   assert.match(methodOf(CONTROL_SRC, 'settleChatImages'), /"code"/);

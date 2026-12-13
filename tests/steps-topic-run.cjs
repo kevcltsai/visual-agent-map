@@ -598,8 +598,8 @@ test('AI suggested: a Detail that changed between the caller\'s style and the pr
 });
 
 test('research: the module still imports neither obsidian nor the view and drops isUnloaded', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/topic-run.ts'), 'utf8');
-  assert.doesNotMatch(src, /isUnloaded/);
+  for (const name of ['topic-run', 'selection-synthesis-run', 'integrate-directions', 'child-proposal'])
+    assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', `experiences/visual-map/${name}.ts`), 'utf8'), /isUnloaded/, name);
 });
 
 // ---- the view hands its research entry to the module (02b) ----
@@ -1057,8 +1057,8 @@ test('synthesizeSelection draft: a thrown draftFailed or a failing write reaches
   const src = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/selection-synthesis.ts'), 'utf8');
   const body = src.slice(src.indexOf('async startSelectionSynthesis('), src.indexOf('discardSelectionSynthesis(): void {'));
   assert.match(body, /topicRuns\.startSelectionSynthesis\(this\.host\.owner\(\),/); assert.doesNotMatch(body, /plugin\.askModel|running\.(add|delete)/);
-  const runSrc = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/topic-run.ts'), 'utf8');
-  assert.match(runSrc, /this\.start\(mapPath, "synthesizeSelection"/);
+  const runSrc = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/selection-synthesis-run.ts'), 'utf8');
+  assert.match(runSrc, /this\.host\.start\(mapPath, "synthesizeSelection"/);
 });
 
 test('04c: isBusy, hasTask, stopTask, registerTask and releaseTask go through the ports', () => {

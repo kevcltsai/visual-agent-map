@@ -96,13 +96,13 @@ const OVERSIZED = new Map([
   // ---
   ['experiences/visual-map/book-pipeline-run.ts', 4490],
   // ---
-  ['experiences/visual-map/map-chat.ts', 4973],
+  ['experiences/visual-map/map-chat.ts', 4241],
   // ---
   ['main.ts', 2970],
   // ---
   ['repository.ts', 3256],
   // ---
-  ['experiences/visual-map/topic-run.ts', 2327],
+  ['experiences/visual-map/topic-run.ts', 1910],
   // ---
   ['experiences/sharing/viewer/main.ts', 2490],
   // ---

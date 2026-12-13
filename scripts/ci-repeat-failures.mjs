@@ -54,7 +54,7 @@ async function main(id) {
   process.stdout.write(`ci-repeat-failures: compared with ${earlier.length} failed run(s) since ${since}${unread ? `, ${unread} could not be read` : ""}.\n`);
   for (const { test, commits, branches, runs } of found) {
     process.stdout.write(`::error title=Repeated CI failure::REPEAT "${test}" failed on ${commits} commits, ${branches.length} branch(es): ${branches.join(", ")} (runs ${runs.join(", ")}). ` +
-      "Do not only patch this branch: add its suite to test:push in package.json if it is fast, or fix the flaky test or the cause. If test:push already has it, merge main.\n");
+      "Do not only patch this branch: add its file to scripts/test-push.mjs (test:push) if it is fast, or fix the flaky test or the cause. If test:push already has it, merge main.\n");
   }
   if (!found.length) process.stdout.write("ci-repeat-failures: no test of this run failed before.\n");
   return found.length ? 1 : 0;

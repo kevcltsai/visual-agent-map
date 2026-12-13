@@ -24,7 +24,6 @@ import {
   anchorRelationsForTopic,
   convertToAnnotatedImage,
   convertToPlainImage,
-  isImage2dAnchor,
   findAnnotatedImage,
   isAnnotatedImage,
   setImageNote,
@@ -86,6 +85,7 @@ import { TEXT_NODE_WIDTH, TextNodeLayer } from "./text-node-layer";
 import { CardCoverLayer } from "./card-cover-layer";
 import { ImageAnchors } from "./image-anchors";
 import { KnowledgeRefLayer } from "./knowledge-ref-layer";
+import { RelationLines } from "./relation-lines";
 import { PlanBlocks } from "./plan-blocks";
 import { OutlineImportRun } from "./outline-import-run";
 import { CrossMapPaste } from "./cross-map-paste";
@@ -130,15 +130,7 @@ import { type MergeTask } from "./merge-drafts";
 import { isTransactionError, type TransactionEntry } from "./map-transaction";
 import { ChatActionWriter, type ChatRun } from "./chat-action-writer";
 import { TopicSelection, type SelectionChange, type SelectionSnapshot } from "./topic-selection";
-import {
-  anchorLineKey,
-  RELATION_NAME_KEY,
-  relationIdentity,
-  relationPairKey,
-  RelationEditor,
-  type RelationEditorPorts,
-  type RelationListFocus
-} from "./relation-editor";
+import { relationPairKey, RelationEditor, type RelationEditorPorts, type RelationListFocus } from "./relation-editor";
 import { backgroundResultNotice, renderBackgroundStatus } from "../../ui/background-run";
 import { formatIssuesPatch } from "./note-write-helpers";
 
@@ -146,9 +138,7 @@ export { formatIssuesPatch };
 import {
   fishboneSpinePathData,
   relationAxisFor,
-  pointToBoxLabelPoint,
   pointToBoxPathData,
-  pointToBoxStraightLabelPoint,
   pointToBoxStraightPathData,
   relationLabelPoint,
   relationPathData,
@@ -265,7 +255,6 @@ import {
   runCardUndo,
   type CardUndoItem,
   type TopicRelation,
-  type TopicRelationKind,
   visibleNodes
 } from "../../map-model";
 import {
@@ -493,6 +482,7 @@ import {
   TopicPickerModal
 } from "./modals";
 
+let relationMarkerSequence = 0;
 const BRANCH_DIRECTIONS: BranchDirection[] = ["right", "left", "down", "up"];
 const BRANCH_LABEL = {
   right: "ui.layout_direction_right",
@@ -653,14 +643,11 @@ function argumentTipPath(x: number, y: number): SVGPathElement {
   return tip;
 }
 /** Unique ids for the arrowhead `<marker>`s: two map tabs share one document, so an id must belong to one view. */
-let relationMarkerSequence = 0;
 /** The structure dialog lists the types in the order of spec section 2 (not TOPIC_KINDS order, which the menus keep). */
 const KIND_PICKER_ORDER: readonly TopicKind[] = ["topic", "atomic", "hypothesis", "evidence", "conclusion", "action"];
 type CardBox = RelationBox;
 /** Below this zoom the relation names are hidden; at it they show. */
 const RELATION_LABEL_MIN_ZOOM = 0.6;
-/** A note shown under an expanded label is cut to this many characters. */
-const RELATION_LABEL_NOTE_MAX = 60;
 /** A card's distance from its root (a root is 0); only the fishbone edge reads it. */
 const BOUNDARY_PAD = 16;
 
@@ -1272,35 +1259,6 @@ export class VisualAgentMapView extends ItemView {
   private viewportQueued = false;
   /** The spine of each fishbone head on screen, keyed by the head's node id; a drag recomputes it. */
   private spineEls = new Map<string, SVGPathElement>();
-  /** Evidence and prerequisite links on screen, keyed `from\0to\0kind`; a drag moves them with their cards. */
-  private relationEls = new Map<string, SVGPathElement>();
-  /** The wide transparent path over each relation line (the only part that takes the pointer) and the name shown at its midpoint. */
-  private relationHitEls = new Map<string, SVGPathElement>();
-  private relationLabelEls = new Map<string, SVGTextElement>();
-  /** The canvas-coloured inner line of a "derives from" double line, per relation key; it moves with the outer line. */
-  private relationGapEls = new Map<string, SVGPathElement>();
-  private relationData = new Map<string, TopicRelation>();
-  /** Labels whose text was written since the last redraw, and which of them show the expanded text. */
-  private relationPainted = new Set<string>();
-  private relationExpanded = new Set<string>();
-  /** Where each label sits, so expanding or collapsing its text keeps it in place. */
-  private relationLabelAt = new Map<string, { x: number; y: number }>();
-  /** The relation line the user picked (key `from\0to\0kind`); view state only, never written to the file. */
-  /** The line under the pointer (shows its name) and the line of a panel row under the pointer (acts like a selection). */
-  private hoverRelation: string | null = null;
-  private previewRelation: string | null = null;
-  /**
-   * The anchor lines drawn now, by key `anchor:<imageId>:<anchorId>:<topicId>` (also a key of `relationEls`; no NUL in it,
-   * so the topic-relation code that splits a key on NUL never matches one). View state only, rebuilt by `drawRelations`.
-   */
-  private anchorLinks = new Map<string, AnchorLine>();
-  /** The topic card under the pointer or keyboard focus: its anchor lines are emphasised like a selected topic's. View state only. */
-  private hoverTopic: string | null = null;
-  /** Cards currently carrying `is-relation-end`, so a repaint only touches the cards that change. */
-  private relationEndIds = new Set<string>();
-  /** Ids of this view's two arrowheads (plain, and with a bar for "contradicts"); unique per view so two open maps never share (or lose) one. */
-  private readonly relationMarkerId = `vam-relation-arrow-${++relationMarkerSequence}`;
-  private readonly relationBarMarkerId = `${this.relationMarkerId}-bar`;
   /** Evidence links already reported as the wrong way round, so a redraw does not log them again. */
   private suppressClickUntil = 0;
   /** Space held down: a drag pans the map even while selecting topics. */
@@ -5083,13 +5041,9 @@ export class VisualAgentMapView extends ItemView {
       mapLayout: () => this.mapLayout,
       planPreview: () => this.planPreview,
       contentEl: () => this.contentEl,
-      anchorLinks: () => this.anchorLinks,
       enqueue: work => this.enqueue(work),
       render: () => this.render(),
-      anchorRelationsEditable: () => this.anchorRelationsEditable(),
-      syncRelationClasses: () => this.syncRelationClasses(),
-      lineEndEl: id => this.lineEndEl(id),
-      placeAnchorLine: (key, line, box) => this.placeAnchorLine(key, line, box)
+      relationLines: () => this.relationLines
     }));
   }
   /** The title bar above an annotated image: pill with the map-pin icon, the one-line note, the anchor count. */
@@ -9274,10 +9228,11 @@ export class VisualAgentMapView extends ItemView {
     );
     card.addEventListener("keydown", event => this.onCardKeydown(event, card, node, note));
     const aimTopic = (on: boolean): void => {
-      if (on) this.hoverTopic = node.id;
-      else if (this.hoverTopic === node.id) this.hoverTopic = null;
+      if (on) this.relationLines.hoverTopic = node.id;
+      else if (this.relationLines.hoverTopic === node.id) this.relationLines.hoverTopic = null;
       else return;
-      if (this.anchorLinks.size || this.imageAnchors.anchorDots.size) this.syncRelationClasses();
+      if (this.relationLines.anchorLinks.size || this.imageAnchors.anchorDots.size)
+        this.relationLines.syncRelationClasses();
     };
     const armHover = (): void => {
       if (!note || this.selection.state.multiSelectMode || this.dragging) return;
@@ -9924,7 +9879,7 @@ export class VisualAgentMapView extends ItemView {
     }
     this.syncToolsVisibility();
     this.chat?.refreshSelection();
-    this.syncRelationClasses();
+    this.relationLines.syncRelationClasses();
     this.syncDependencyHighlight();
   }
   /** With several cards selected only the hovered or focused card shows its tool row (see styles.css). */
@@ -11248,26 +11203,6 @@ export class VisualAgentMapView extends ItemView {
     this.history.push(entry);
     await this.mapWrite.refreshAfterSavedChange();
   }
-  /** Adds one relation A -> B in one undoable Map.md change; an illegal one (itself, a duplicate, a cycle for derivation or prerequisite) is refused. */
-  private async addRelation(fromId: string, toId: string, kind: TopicRelationKind): Promise<void> {
-    if (!this.map || !this.relationsEnabled()) return;
-    // A refused link never enters mapChange, so it leaves no empty undo step (the check below re-runs on the map being edited).
-    if (!relationAllowed(this.map.topicRelations ?? [], { kind, from: fromId, to: toId })) return;
-    await this.mapWrite.mapChange(map => {
-      if (!relationAllowed(map.topicRelations ?? [], { kind, from: fromId, to: toId })) return;
-      setTopicRelations(map, [...(map.topicRelations ?? []), { kind, from: fromId, to: toId }]);
-    }, false);
-  }
-  /** Removes one relation in one undoable Map.md change. */
-  private async removeRelation(link: TopicRelation): Promise<void> {
-    if (!this.map || !this.relationsEnabled()) return;
-    await this.mapWrite.mapChange(map => {
-      setTopicRelations(
-        map,
-        (map.topicRelations ?? []).filter(r => relationIdentity(r) !== relationIdentity(link))
-      );
-    }, false);
-  }
   /** Rows for a card search: the cards `include` keeps, each with its title and the titles above it. */
   private cardSearchSources(
     include: (node: MapNode) => boolean,
@@ -11283,10 +11218,6 @@ export class VisualAgentMapView extends ItemView {
       enabled: enabled ? enabled(item) : true
     }));
   }
-  /** Only a map the user may edit takes anchor relations: not AIM, not while picking topics (the same rule as the image itself). */
-  private anchorRelationsEditable(): boolean {
-    return this.relationsEnabled() && this.canvasItemEdits.canEditCanvasItems();
-  }
   /** The relation editor dialog for `link` (the canvas line click and the panel pencil open it; see {@link RelationEditor}). */
   private openRelationEditor(link: TopicRelation, onChanged?: () => void, onClosed?: () => void): void {
     this.relationEditor.openRelationEditor(link, onChanged, onClosed);
@@ -11298,41 +11229,6 @@ export class VisualAgentMapView extends ItemView {
     onClosed?: () => void
   ): void {
     this.relationEditor.openAnchorRelationEditor(ref, onChanged, onClosed);
-  }
-  /** One 18px swatch for a type: the card's own outline (TOPIC_KIND_SHAPES), stroked in the type's colour. */
-  private kindSwatch(parent: HTMLElement, kind: TopicKind): void {
-    const swatch = parent.createSpan({ cls: "vam-type-swatch" });
-    swatch.setAttr("aria-hidden", "true");
-    swatch.dataset.kind = kind;
-    let drawn: SVGElement | undefined;
-    const collector = {
-      appendChild: (child: SVGElement) => {
-        drawn = child;
-        return child;
-      }
-    } as unknown as HTMLElement;
-    let svg = renderShapeBackground(collector, kind) ?? drawn;
-    if (!svg) {
-      // A rounded or rectangular type draws no SVG on the card (its CSS frame is the shape); the swatch draws that frame.
-      svg = createSvg("svg");
-      svg.addClass("vam-kind-shape");
-      svg.setAttribute("viewBox", "0 0 100 100");
-      svg.setAttribute("preserveAspectRatio", "none");
-      svg.setAttribute("aria-hidden", "true");
-      const frame = createSvg("rect");
-      frame.addClass("vam-kind-outline");
-      for (const [name, value] of [
-        ["x", "0"],
-        ["y", "0"],
-        ["width", "100"],
-        ["height", "100"],
-        ["rx", TOPIC_KIND_SHAPES[kind].shape === "rect" ? "10" : "30"],
-        ["vector-effect", "non-scaling-stroke"]
-      ])
-        frame.setAttribute(name, value);
-      svg.appendChild(frame);
-    }
-    swatch.insertBefore(svg, null);
   }
   /** Markers can be edited only on an ordinary editable map: not an AIM map or the select mode. */
   private markersEditable(node: MapNode): boolean {
@@ -11897,7 +11793,7 @@ export class VisualAgentMapView extends ItemView {
               onKind?.();
             });
           });
-          this.kindSwatch(choice, option);
+          this.relationLines.kindSwatch(choice, option);
           choice.setAttr("aria-pressed", String(option === currentKind));
           if (option === currentKind) {
             choice.addClass("is-pressed");
@@ -14166,7 +14062,7 @@ export class VisualAgentMapView extends ItemView {
           // In multi-select a press on the empty canvas only ends a line selection; otherwise it clears the selection.
           if (this.selection.state.multiSelectMode) {
             this.selection.clickEmpty();
-            this.syncRelationClasses();
+            this.relationLines.syncRelationClasses();
           } else this.applySelectionChange(this.selection.clickEmpty());
           if (pressedImage) this.chatPicture.pickChatImage(pressedImage);
           else this.chatPicture.clearChatImage();
@@ -14761,18 +14657,18 @@ export class VisualAgentMapView extends ItemView {
       refLabel: id => this.knowledgeRefLabel(id),
       selection: () => this.selection,
       relationsEnabled: () => this.relationsEnabled(),
-      anchorEditable: () => this.anchorRelationsEditable(),
+      anchorEditable: () => this.relationLines.anchorRelationsEditable(),
       enqueue: work => this.enqueue(work),
       mapChange: (change, rebuildDerivedData) => this.mapWrite.mapChange(change, rebuildDerivedData),
       changeCanvasItems: (id, change) => this.canvasItemEdits.changeCanvasItems(id, change),
-      addRelation: (from, to, kind) => this.addRelation(from, to, kind),
-      removeRelation: link => this.removeRelation(link),
-      syncRelationClasses: () => this.syncRelationClasses(),
+      addRelation: (from, to, kind) => this.relationLines.addRelation(from, to, kind),
+      removeRelation: link => this.relationLines.removeRelation(link),
+      syncRelationClasses: () => this.relationLines.syncRelationClasses(),
       button: (parent, text, action, disabled) => this.button(parent, text, action, disabled),
       iconButton: (parent, icon, label, action) => this.iconButton(parent, icon, label, action),
-      bindRelationRow: (row, link, ariaLabel, key) => this.bindRelationRow(row, link, ariaLabel, key),
+      bindRelationRow: (row, link, ariaLabel, key) => this.relationLines.bindRelationRow(row, link, ariaLabel, key),
       markerId: () => this.relationMarkerId,
-      marker: (id, barred) => this.relationMarker(id, barred),
+      marker: (id, barred) => this.relationLines.relationMarker(id, barred),
       cardSearchSources: (include, enabled) => this.cardSearchSources(include, enabled),
       startPickingAnchorImage: (topicId, kind) => this.imageAnchors.startPickingAnchorImage(topicId, kind),
       openRelationEditor: (link, onChanged, onClosed) => this.openRelationEditor(link, onChanged, onClosed),
@@ -15700,7 +15596,7 @@ export class VisualAgentMapView extends ItemView {
     const boxFor = (id: string): CardBox | undefined => {
       const known = base.get(id);
       if (known) return known;
-      const el = this.lineEndEl(id);
+      const el = this.relationLines.lineEndEl(id);
       return el ? boxOf(el) : undefined;
     };
     const shifted = (id: string, dx: number, dy: number): CardBox | undefined => {
@@ -15721,7 +15617,7 @@ export class VisualAgentMapView extends ItemView {
       });
     }
     const linked: { key: string; fromId: string; toId: string }[] = [];
-    for (const key of this.relationEls.keys()) {
+    for (const key of this.relationLines.relationEls.keys()) {
       const [fromId, toId] = key.split("\u0000");
       if (!group.has(fromId) && !group.has(toId)) continue;
       if (boxFor(fromId) && boxFor(toId)) linked.push({ key, fromId, toId });
@@ -15729,7 +15625,7 @@ export class VisualAgentMapView extends ItemView {
     // An anchor line stays on its anchor (the image does not move); only its card end follows. When a picture itself
     // moves (`movingImages`), its lines also start from the moved anchors, whichever card they end at.
     const anchored: { key: string; line: AnchorLine }[] = [];
-    for (const [key, line] of this.anchorLinks)
+    for (const [key, line] of this.relationLines.anchorLinks)
       if ((group.has(line.topicId) || movingImages?.has(line.imageId)) && boxFor(line.topicId))
         anchored.push({ key, line });
     // Each fishbone spine touched by a member (the head, or a first-level topic of the head) follows the move.
@@ -15762,16 +15658,16 @@ export class VisualAgentMapView extends ItemView {
           });
         }
         for (const link of linked) {
-          const path = this.relationEls.get(link.key);
+          const path = this.relationLines.relationEls.get(link.key);
           const from = shifted(link.fromId, dx, dy),
             to = shifted(link.toId, dx, dy);
           if (!path || !from || !to) continue;
           const axis = relationAxisFor(layoutOf(this.map).direction),
             d = relationPathData(from, to, axis);
           path.setAttribute("d", d);
-          this.relationHitEls.get(link.key)?.setAttribute("d", d);
-          this.relationGapEls.get(link.key)?.setAttribute("d", d);
-          this.placeRelationLabel(link.key, relationLabelPoint(from, to, axis));
+          this.relationLines.relationHitEls.get(link.key)?.setAttribute("d", d);
+          this.relationLines.relationGapEls.get(link.key)?.setAttribute("d", d);
+          this.relationLines.placeRelationLabel(link.key, relationLabelPoint(from, to, axis));
         }
         for (const { key, line } of anchored) {
           const box = shifted(line.topicId, dx, dy);
@@ -15783,7 +15679,7 @@ export class VisualAgentMapView extends ItemView {
                 ...(line.image ? { image: { ...line.image, x: line.image.x + dx, y: line.image.y + dy } } : {})
               }
             : line;
-          this.placeAnchorLine(key, from, box);
+          this.relationLines.placeAnchorLine(key, from, box);
         }
         for (const [partId, { path, line }] of this.mapCanvas.partLineEls) {
           const resized = line.imageId === resizing?.id && line.image;
@@ -15830,10 +15726,6 @@ export class VisualAgentMapView extends ItemView {
       if (!this.closed) this.render();
     }
   }
-  /** The element a tree line starts or ends at: a card, or the text block a following topic's line starts at. */
-  private lineEndEl(id: string): HTMLElement | undefined {
-    return this.mapCanvas.cardEls.get(id) ?? this.mapCanvas.textEls.get(id);
-  }
   /**
    * The edges touching one card, with the geometry they need already measured. `update` moves only those edges to
    * the dragged card's new position; every other edge stays untouched.
@@ -15861,7 +15753,7 @@ export class VisualAgentMapView extends ItemView {
       const [parentId, childId] = key.split("\u0000");
       if (parentId !== id && childId !== id) continue;
       const otherId = parentId === id ? childId : parentId;
-      const other = this.lineEndEl(otherId);
+      const other = this.relationLines.lineEndEl(otherId);
       if (!other) continue;
       touching.push({
         key,
@@ -15878,13 +15770,13 @@ export class VisualAgentMapView extends ItemView {
       });
     }
     const linked: { key: string; dragIsFrom: boolean; far: CardBox }[] = [];
-    for (const key of this.relationEls.keys()) {
+    for (const key of this.relationLines.relationEls.keys()) {
       const [fromId, toId] = key.split("\u0000");
       if (fromId !== id && toId !== id) continue;
       const other = this.mapCanvas.cardEls.get(fromId === id ? toId : fromId);
       if (other) linked.push({ key, dragIsFrom: fromId === id, far: boxOf(other) });
     }
-    const anchored = [...this.anchorLinks].filter(([, line]) => line.topicId === id);
+    const anchored = [...this.relationLines.anchorLinks].filter(([, line]) => line.topicId === id);
     // A fishbone spine ends at the leftmost bone joint, so dragging the head or one of its first-level topics moves it.
     const dragged = this.map?.nodes.find(node => node.id === id);
     const spineId = this.spineEls.has(id)
@@ -15901,7 +15793,7 @@ export class VisualAgentMapView extends ItemView {
         zones(new Map([[id, { x, y, w: size.width, h: size.height }]]));
         if (spineId && spineBoxes) this.placeSpine(spineId, { id, box: { x, y, ...size } }, spineBoxes);
         for (const link of linked) {
-          const path = this.relationEls.get(link.key);
+          const path = this.relationLines.relationEls.get(link.key);
           if (!path) continue;
           const mine = { x, y, ...size },
             from = link.dragIsFrom ? mine : link.far,
@@ -15909,11 +15801,11 @@ export class VisualAgentMapView extends ItemView {
             axis = relationAxisFor(layoutOf(this.map).direction),
             d = relationPathData(from, to, axis);
           path.setAttribute("d", d);
-          this.relationHitEls.get(link.key)?.setAttribute("d", d);
-          this.relationGapEls.get(link.key)?.setAttribute("d", d);
-          this.placeRelationLabel(link.key, relationLabelPoint(from, to, axis));
+          this.relationLines.relationHitEls.get(link.key)?.setAttribute("d", d);
+          this.relationLines.relationGapEls.get(link.key)?.setAttribute("d", d);
+          this.relationLines.placeRelationLabel(link.key, relationLabelPoint(from, to, axis));
         }
-        for (const [key, line] of anchored) this.placeAnchorLine(key, line, { x, y, ...size });
+        for (const [key, line] of anchored) this.relationLines.placeAnchorLine(key, line, { x, y, ...size });
         const part = this.mapCanvas.partLineEls.get(id);
         if (part) part.path.setAttribute("d", this.partLineData(part.line, { x, y, ...size }));
         for (const edge of touching) {
@@ -16278,14 +16170,14 @@ export class VisualAgentMapView extends ItemView {
     }
     if (promptArrow || analysisArrow) {
       const defs = createSvg("defs");
-      if (promptArrow) defs.appendChild(this.promptArrowMarker());
-      if (analysisArrow) defs.appendChild(this.promptArrowMarker("analysis"));
+      if (promptArrow) defs.appendChild(this.relationLines.promptArrowMarker());
+      if (analysisArrow) defs.appendChild(this.relationLines.promptArrowMarker("analysis"));
       this.mapCanvas.edgesEl.appendChild(defs);
     }
     for (const line of lines) this.mapCanvas.edgesEl.appendChild(line);
     this.drawTreeZones();
-    this.drawRelations(boxFor);
-    this.syncRelationClasses();
+    this.relationLines.drawRelations(boxFor);
+    this.relationLines.syncRelationClasses();
     this.syncDependencyHighlight();
   }
   /**
@@ -16331,418 +16223,33 @@ export class VisualAgentMapView extends ItemView {
     for (const overlay of this.depOverlays) overlay.remove();
     this.depOverlays = [];
   }
-  /**
-   * Semantic links (`supports` and the other kinds, A -> B) in the same layer as the parent-child edges, each leaving
-   * the nearest edge of A and entering the nearest edge of B. The kind sets the line pattern in styles.css; the
-   * arrowhead is the plain one (all but "related", which has none) or the barred one ("contradicts"); "derives from"
-   * is a double line (the outer line, then a canvas-coloured inner line). A link is not drawn when an end is off screen
-   * (collapsed); the type of either end never hides a link, and a hand-written cycle is drawn as it is. An AIM map
-   * draws none, and its file keeps the key.
-   */
-  private drawRelations(boxFor = edgeBoxReader(boxOf)): void {
-    this.relationEls.clear();
-    this.relationHitEls.clear();
-    this.relationLabelEls.clear();
-    this.relationGapEls.clear();
-    this.relationData.clear();
-    this.relationLabelAt.clear();
-    this.relationPainted.clear();
-    this.relationExpanded.clear();
-    if (!this.mapCanvas.edgesEl || !this.map || !this.relationsEnabled()) return;
-    this.anchorLinks.clear();
-    const links: {
-      from: HTMLElement;
-      to: HTMLElement;
-      key: string;
-      kind: TopicRelation["kind"];
-      relation: TopicRelation;
-      anchor?: AnchorLine;
-    }[] = [];
-    for (const relation of this.map.topicRelations ?? []) {
-      const from = this.mapCanvas.cardEls.get(relation.from) ?? this.knowledgeRefLayer.refEls.get(relation.from),
-        to = this.mapCanvas.cardEls.get(relation.to) ?? this.knowledgeRefLayer.refEls.get(relation.to);
-      if (!from || !to) continue;
-      links.push({ from, to, key: relationIdentity(relation), kind: relation.kind, relation });
-    }
-    // Anchor lines come after the topic lines, so a map without them draws exactly what it did.
-    for (const [key, anchor, relation] of this.anchorLinesToDraw()) {
-      const card = this.mapCanvas.cardEls.get(anchor.topicId);
-      if (!card) continue;
-      this.anchorLinks.set(key, anchor);
-      links.push({ from: card, to: card, key, kind: relation.kind, relation, anchor });
-    }
-    if (!links.length) return;
-    // Measure every endpoint once, before adding SVG elements; paths and labels share the same geometry.
-    const axis = relationAxisFor(layoutOf(this.map).direction);
-    const measured = links.map(link => {
-      const to = boxFor(link.to);
-      if (link.anchor)
-        return {
-          ...link,
-          d: this.anchorPathData(link.anchor, to),
-          at: this.anchorLabelPoint(link.anchor, to)
-        };
-      const from = boxFor(link.from);
-      return { ...link, d: relationPathData(from, to, axis), at: relationLabelPoint(from, to, axis) };
-    });
-    const hotShown = this.shownChanges();
-    const defs = createSvg("defs");
-    defs.appendChild(this.relationMarker(this.relationMarkerId, false));
-    defs.appendChild(this.relationMarker(this.relationBarMarkerId, true));
-    this.mapCanvas.edgesEl.appendChild(defs);
-    for (const link of measured) {
-      const d = link.d,
-        marker =
-          link.kind === "related"
-            ? null
-            : `url(#${link.kind === "contradicts" ? this.relationBarMarkerId : this.relationMarkerId})`;
-      const path = createSvg("path");
-      path.setAttribute("d", d);
-      if (marker) path.setAttribute("marker-end", marker);
-      path.addClass("vam-relation");
-      path.addClass(`vam-relation-${link.kind}`);
-      // The basis end of the line is flagged and the card built on it is affected.
-      const basisEnd =
-        link.kind === "derives_from" ? link.relation.to : link.kind === "supports" ? link.relation.from : "";
-      const userEnd = basisEnd === link.relation.to ? link.relation.from : link.relation.to;
-      if (
-        basisEnd &&
-        (hotShown.changed.has(basisEnd) || hotShown.affected.has(basisEnd)) &&
-        hotShown.affected.has(userEnd)
-      )
-        path.addClass("vam-relation-hot");
-      // Marks the lines the PNG/SVG export leaves out (the three parts of an anchor line, and its label below).
-      if (link.anchor) path.setAttribute("data-anchor-relation", "");
-      this.mapCanvas.edgesEl.appendChild(path);
-      this.relationEls.set(link.key, path);
-      this.relationData.set(link.key, link.relation);
-      if (link.kind === "derives_from") {
-        // The inner line in the canvas colour leaves the outer one as two rails; its own arrowhead keeps the tip whole.
-        const gap = createSvg("path");
-        gap.setAttribute("d", d);
-        if (marker) gap.setAttribute("marker-end", marker);
-        gap.addClass("vam-relation-gap");
-        if (link.anchor) gap.setAttribute("data-anchor-relation", "");
-        this.mapCanvas.edgesEl.appendChild(gap);
-        this.relationGapEls.set(link.key, gap);
-      }
-      // The wide invisible path is what the pointer meets; the visible line and the parent-child edges ignore it.
-      const hit = createSvg("path");
-      hit.setAttribute("d", d);
-      hit.addClass("vam-relation-hit");
-      if (link.anchor) hit.setAttribute("data-anchor-relation", "");
-      const key = link.key;
-      hit.addEventListener("pointerdown", event => {
-        // A press on a line is not a press on the empty canvas: no pan, no marquee, no clearing of the selection.
-        event.stopPropagation();
-        this.selection.selectRelation(key);
-        this.syncRelationClasses();
-      });
-      // The click (not the press) opens the editor, so the dialog never opens under a pointer that is still down.
-      hit.addEventListener("click", event => {
-        event.stopPropagation();
-        this.selection.selectRelation(key);
-        this.syncRelationClasses();
-        if (link.anchor)
-          this.openAnchorRelationEditor({
-            imageId: link.anchor.imageId,
-            anchorId: link.anchor.anchorId,
-            topicId: link.anchor.topicId
-          });
-        else this.openRelationEditor(link.relation);
-      });
-      hit.addEventListener("pointerenter", () => {
-        this.hoverRelation = key;
-        this.syncRelationClasses();
-      });
-      hit.addEventListener("pointerleave", () => {
-        if (this.hoverRelation === key) this.hoverRelation = null;
-        this.syncRelationClasses();
-      });
-      this.mapCanvas.edgesEl.appendChild(hit);
-      this.relationHitEls.set(key, hit);
-    }
-    for (const link of measured) {
-      const label = createSvg("text");
-      label.addClass("vam-relation-label");
-      if (link.anchor) label.setAttribute("data-anchor-relation", "");
-      if (link.anchor && (link.relation as { ring?: boolean }).ring === true && link.kind === "related")
-        label.addClass("is-ring-quiet");
-      this.mapCanvas.edgesEl.appendChild(label);
-      this.relationLabelEls.set(link.key, label);
-      this.placeRelationLabel(link.key, link.at);
-    }
-    // A relation that is gone (removed, merged, collapsed away) cannot stay selected.
-    this.selection.pruneRelation(new Set(this.relationEls.keys()));
-    if (this.hoverRelation && !this.relationEls.has(this.hoverRelation)) this.hoverRelation = null;
-    if (this.previewRelation && !this.relationEls.has(this.previewRelation)) this.previewRelation = null;
-  }
-  /** Moves one anchor line (all its parts and its label) to meet a topic card that stands at `box`. */
-  private placeAnchorLine(key: string, line: AnchorLine, box: RelationBox): void {
-    const d = this.anchorPathData(line, box);
-    this.relationEls.get(key)?.setAttribute("d", d);
-    this.relationHitEls.get(key)?.setAttribute("d", d);
-    this.relationGapEls.get(key)?.setAttribute("d", d);
-    this.placeRelationLabel(key, this.anchorLabelPoint(line, box));
-  }
-  /**
-   * The side of its picture a ring card stands on, or null when the line is not a ring line or the card has been dragged
-   * into the picture (the end rule does not hold there; the caller falls back to the curve). Reads only the line it is given:
-   * a drag preview passes a moved copy.
-   */
-  private anchorLineSide(line: AnchorLine, box: RelationBox): ReturnType<typeof ringSide> | null {
-    const image = line.image;
-    if (!image) return null;
-    const cx = box.x + box.width / 2,
-      cy = box.y + box.height / 2;
-    if (cx > image.x && cx < image.x + image.w && cy > image.y && cy < image.y + image.h) return null;
-    return ringSide(image, { x: box.x, y: box.y, w: box.width, h: box.height });
-  }
-  private anchorPathData(line: AnchorLine, box: RelationBox): string {
-    const side = this.anchorLineSide(line, box);
-    return side
-      ? pointToBoxStraightPathData(line.point, box, side, line.fromAnchor)
-      : pointToBoxPathData(line.point, box, line.fromAnchor);
+  /** Ids of this view's two arrowheads (plain, and with a bar for "contradicts"); unique per view so two open maps never share (or lose) one. */
+  private readonly relationMarkerId = `vam-relation-arrow-${++relationMarkerSequence}`;
+  private relationLinesState?: RelationLines;
+  /** The relation and anchor lines (relation-lines.ts). */
+  private get relationLines(): RelationLines {
+    return (this.relationLinesState ??= new RelationLines({
+      session: () => this.session,
+      canvasItemEdits: () => this.canvasItemEdits,
+      imageAnchors: () => this.imageAnchors,
+      knowledgeRefLayer: () => this.knowledgeRefLayer,
+      mapCanvas: () => this.mapCanvas,
+      mapLayout: () => this.mapLayout,
+      mapWrite: () => this.mapWrite,
+      selection: () => this.selection,
+      relationEditor: () => this.relationEditor,
+      cardContext: () => this.cardContext,
+      shownChanges: () => this.shownChanges(),
+      knowledgeRefLabel: id => this.knowledgeRefLabel(id),
+      relationMarkerId: () => this.relationMarkerId
+    }));
   }
   /** The dashed line from a picture to a part of its root that has no anchor: from the exact middle of the picture's lower edge (no dot to leave room for). */
   private partLineData(line: AnchorLine, box: RelationBox): string {
-    const side = this.anchorLineSide(line, box);
+    const side = this.relationLines.anchorLineSide(line, box);
     return side
       ? pointToBoxStraightPathData(line.point, box, side, true, 0)
       : pointToBoxPathData(line.point, box, line.fromAnchor);
-  }
-  private anchorLabelPoint(line: AnchorLine, box: RelationBox): { x: number; y: number } {
-    const side = this.anchorLineSide(line, box);
-    return side
-      ? pointToBoxStraightLabelPoint(line.point, box, side, line.fromAnchor)
-      : pointToBoxLabelPoint(line.point, box, line.fromAnchor);
-  }
-  /**
-   * Every anchor relation that can be drawn: its anchor has a 2D position (map units from the image's data, so a missing
-   * picture file does not matter), and the other end is an id. The caller skips a topic that is not on screen.
-   */
-  private anchorLinesToDraw(): [string, AnchorLine, TopicRelation][] {
-    const out: [string, AnchorLine, TopicRelation][] = [];
-    // On a picture with a ring every line is straight (the ring's placement allows for them); other pictures keep curves.
-    const ringed = new Set(ringMembers(this.map?.canvasItems ?? [], this.map?.nodes ?? []).map(m => m.imageId));
-    for (const item of this.map?.canvasItems ?? []) {
-      if (!isAnnotatedImage(item)) continue;
-      for (const relation of item.relations ?? []) {
-        const anchor = item.anchors.find(a => a.id === relation.from || a.id === relation.to);
-        if (!anchor || !isImage2dAnchor(anchor)) continue;
-        const point = { x: item.x + anchor.at.x * item.w, y: item.y + anchor.at.y * item.h };
-        if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) continue;
-        const fromAnchor = anchor.id === relation.from,
-          topicId = fromAnchor ? relation.to : relation.from;
-        out.push([
-          anchorLineKey(item.id, anchor.id, topicId),
-          {
-            imageId: item.id,
-            anchorId: anchor.id,
-            topicId,
-            point,
-            fromAnchor,
-            anchorNote: anchor.note ?? "",
-            ...(ringed.has(item.id) ? { image: { x: item.x, y: item.y, w: item.w, h: item.h } } : {})
-          },
-          relation
-        ]);
-      }
-    }
-    return out;
-  }
-  /** The arrowhead of a Prompt line, drawn at the line's start (the parent's end) and turned to point at the parent, in neutral grey. */
-  private promptArrowMarker(kind: "prompt" | "analysis" = "prompt"): SVGMarkerElement {
-    const marker = createSvg("marker"),
-      arrow = createSvg("path");
-    marker.setAttribute("id", `${this.relationMarkerId}-${kind}`);
-    marker.setAttribute("viewBox", "0 0 10 10");
-    marker.setAttribute("refX", "10");
-    marker.setAttribute("refY", "5");
-    marker.setAttribute("markerWidth", "10");
-    marker.setAttribute("markerHeight", "10");
-    marker.setAttribute("markerUnits", "userSpaceOnUse");
-    marker.setAttribute("orient", "auto-start-reverse");
-    arrow.setAttribute("d", "M 0 0 L 10 5 L 0 10 z");
-    arrow.addClass(kind === "analysis" ? "vam-analysis-arrow" : "vam-prompt-arrow");
-    marker.appendChild(arrow);
-    return marker;
-  }
-  /**
-   * An arrowhead whose tip sits exactly on the end of the line (`refX` is the tip), so it stops at the card edge. The
-   * barred one puts the bar on the line before the arrowhead's base: past the tip it would sit under the opaque card.
-   * Plain: viewBox 10 wide, base x 0, tip x 10. Barred: 14 wide, bar x 1, base x 4, tip x 14.
-   */
-  private relationMarker(id: string, barred: boolean): SVGMarkerElement {
-    const marker = createSvg("marker"),
-      arrow = createSvg("path"),
-      width = barred ? 14 : 10,
-      base = barred ? 4 : 0;
-    marker.setAttribute("id", id);
-    marker.setAttribute("viewBox", `0 0 ${width} 10`);
-    marker.setAttribute("refX", String(width));
-    marker.setAttribute("refY", "5");
-    marker.setAttribute("markerWidth", String(width));
-    marker.setAttribute("markerHeight", "10");
-    marker.setAttribute("markerUnits", "userSpaceOnUse");
-    marker.setAttribute("orient", "auto");
-    arrow.setAttribute("d", `M ${base} 0 L ${width} 5 L ${base} 10 z`);
-    arrow.addClass("vam-relation-arrow");
-    if (barred) {
-      const bar = createSvg("path");
-      bar.setAttribute("d", "M 1 0 L 1 10");
-      bar.addClass("vam-relation-arrow-bar");
-      marker.appendChild(arrow);
-      marker.appendChild(bar);
-    } else marker.appendChild(arrow);
-    return marker;
-  }
-  /**
-   * The text of a relation label: just the name normally; while the line is selected (or hovered) "Name: A → B"
-   * ("—" for related) and, on a second line, the note cut to 60 characters with an ellipsis. Text only, never markup.
-   */
-  private paintRelationLabel(key: string, expanded: boolean): void {
-    const label = this.relationLabelEls.get(key),
-      link = this.relationData.get(key);
-    if (!label || !link) return;
-    const name = t(RELATION_NAME_KEY[link.kind]);
-    if (!expanded) {
-      label.textContent = name;
-      return;
-    }
-    label.textContent = "";
-    const anchored = this.anchorLinks.get(key),
-      titleOf = (id: string): string =>
-        anchored && id === anchored.anchorId
-          ? anchored.anchorNote
-            ? t("ui.anchor_relation_end_0", anchored.anchorNote)
-            : t("ui.anchor_relation_end_empty")
-          : (this.notes.get(id)?.title ?? this.knowledgeRefLabel(id) ?? id),
-      at = this.relationLabelAt.get(key),
-      head = createSvg("tspan");
-    head.textContent = t(
-      link.kind === "related" ? "ui.relation_label_full_related_0_1_2" : "ui.relation_label_full_0_1_2",
-      name,
-      titleOf(link.from),
-      titleOf(link.to)
-    );
-    if (at) head.setAttribute("x", String(at.x));
-    label.appendChild(head);
-    if (link.description) {
-      const note = createSvg("tspan"),
-        chars = Array.from(link.description);
-      note.textContent =
-        chars.length > RELATION_LABEL_NOTE_MAX
-          ? `${chars.slice(0, RELATION_LABEL_NOTE_MAX).join("")}…`
-          : link.description;
-      if (at) note.setAttribute("x", String(at.x));
-      note.setAttribute("dy", "1.3em");
-      label.appendChild(note);
-    }
-  }
-  private placeRelationLabel(key: string, point: { x: number; y: number }): void {
-    this.relationLabelAt.set(key, point);
-    const label = this.relationLabelEls.get(key);
-    if (!label) return;
-    label.setAttribute("x", String(point.x));
-    label.setAttribute("y", String(point.y));
-    // The tspans of an expanded label carry their own x; they follow the line.
-    for (const part of Array.from(label.children)) part.setAttribute("x", String(point.x));
-  }
-  /**
-   * Repaints the relation highlights from the current state, without touching the DOM structure: with topics selected
-   * (single or multiple), the semantic lines touching them are `is-related` and the rest `is-dimmed` (parent-child
-   * edges stay as they are); the selected (or panel-previewed) line is `is-selected` and shows its name, as does a
-   * hovered line; both end cards get `is-relation-end`.
-   */
-  private syncRelationClasses(): void {
-    const chosen = new Set(this.selection.state.multiSelected);
-    if (this.selection.state.selected) chosen.add(this.selection.state.selected);
-    const ends = new Set<string>();
-    // A card that is gone cannot stay hovered (mouseleave never comes for a removed card).
-    if (this.hoverTopic && !this.mapCanvas.cardEls.has(this.hoverTopic)) this.hoverTopic = null;
-    if (
-      this.imageAnchors.hoverAnchor &&
-      this.imageAnchors.anchorDots.get(this.imageAnchors.hoverAnchor)?.isConnected === false
-    )
-      this.imageAnchors.hoverAnchor = null;
-    // Anchor lines are emphasised by a selected, hovered or focused card and by a hovered or focused anchor; topic lines by the selection only.
-    const aimed = new Set(chosen);
-    if (this.hoverTopic) aimed.add(this.hoverTopic);
-    const anchorsOn = new Set<string>();
-    // A picture's own lines never fade while its root topic (the title bar) is selected or hovered: they are its parts' lines.
-    const ownRootAimed = new Set<string>();
-    for (const [rootId, image] of this.mapLayout.rootsOf()) if (aimed.has(rootId)) ownRootAimed.add(image.id);
-    for (const [key, path] of this.relationEls) {
-      const anchored = this.anchorLinks.get(key);
-      const [fromId, toId] = anchored ? [anchored.topicId, anchored.topicId] : key.split("\u0000");
-      const related =
-          chosen.has(fromId) ||
-          chosen.has(toId) ||
-          (!!anchored && this.imageAnchors.hoverAnchor === `${anchored.imageId}\u0000${anchored.anchorId}`),
-        active = key === this.selection.state.selectedRelation || key === this.previewRelation;
-      if (anchored) {
-        const on =
-          aimed.has(anchored.topicId) ||
-          this.imageAnchors.hoverAnchor === `${anchored.imageId}\u0000${anchored.anchorId}`;
-        if (on) anchorsOn.add(`${anchored.imageId}\u0000${anchored.anchorId}`);
-        path.toggleClass("is-related", on);
-        path.toggleClass(
-          "is-dimmed",
-          (aimed.size > 0 || !!this.imageAnchors.hoverAnchor) && !on && !ownRootAimed.has(anchored.imageId)
-        );
-      } else {
-        path.toggleClass("is-related", related);
-        path.toggleClass("is-dimmed", chosen.size > 0 && !related);
-      }
-      path.toggleClass("is-selected", active);
-      const expanded = active || key === this.hoverRelation;
-      this.relationLabelEls.get(key)?.toggleClass("is-expanded", expanded);
-      if (this.relationExpanded.has(key) !== expanded || !this.relationPainted.has(key)) {
-        this.paintRelationLabel(key, expanded);
-        this.relationPainted.add(key);
-        if (expanded) this.relationExpanded.add(key);
-        else this.relationExpanded.delete(key);
-      }
-      if (active) {
-        ends.add(fromId);
-        ends.add(toId);
-      }
-    }
-    for (const [ref, dot] of this.imageAnchors.anchorDots) {
-      if (dot.isConnected === false) this.imageAnchors.anchorDots.delete(ref);
-      else dot.toggleClass("is-related", anchorsOn.has(ref));
-    }
-    for (const id of new Set([...this.relationEndIds, ...ends]))
-      this.mapCanvas.cardEls.get(id)?.toggleClass("is-relation-end", ends.has(id));
-    this.relationEndIds = ends;
-  }
-  /** A panel row stands for its line: focusing it selects the line, hovering previews it with the same highlight and name. */
-  private bindRelationRow(
-    row: HTMLElement,
-    link: TopicRelation,
-    ariaLabel: string,
-    key = relationIdentity(link)
-  ): void {
-    row.tabIndex = 0;
-    row.setAttr("role", "group");
-    row.setAttr("aria-label", ariaLabel);
-    row.addEventListener("focus", () => {
-      this.selection.selectRelation(key);
-      this.syncRelationClasses();
-    });
-    row.addEventListener("blur", () => {
-      this.selection.deselectRelation(key);
-      this.syncRelationClasses();
-    });
-    row.addEventListener("mouseenter", () => {
-      this.previewRelation = key;
-      this.syncRelationClasses();
-    });
-    row.addEventListener("mouseleave", () => {
-      if (this.previewRelation === key) this.previewRelation = null;
-      this.syncRelationClasses();
-    });
   }
   /** The research's canonical Detail step for a card's own style (no Notice, nothing written); identity for "AI suggested". */
   private async chatCanonicalDetailOf(node: MapNode): Promise<(detail: string) => string> {

@@ -1,3 +1,4 @@
+import type { RelationLines } from "./relation-lines";
 import {
   addAnchor,
   addAnchorRelation,
@@ -13,7 +14,6 @@ import { boxOf, MapCanvas, type AnchorLine } from "./map-canvas";
 import { MapLayout } from "./map-layout";
 import { MapWrite } from "./map-write";
 import { CanvasItemEdits } from "./canvas-item-edits";
-import { type RelationBox } from "./relation-geometry";
 import { randomUUID } from "node:crypto";
 import type VisualAgentMapPlugin from "../../main";
 import { t } from "../../i18n";
@@ -42,13 +42,9 @@ export interface ImageAnchorsHost {
   mapLayout(): MapLayout;
   planPreview(): PlanPreview;
   contentEl(): HTMLElement;
-  anchorLinks(): Map<string, AnchorLine>;
   enqueue(work: () => Promise<void>): void;
   render(): void;
-  anchorRelationsEditable(): boolean;
-  syncRelationClasses(): void;
-  lineEndEl(id: string): HTMLElement | undefined;
-  placeAnchorLine(key: string, line: AnchorLine, box: RelationBox): void;
+  relationLines(): RelationLines;
 }
 
 /** The anchors on annotated images: drawing and dragging them, placing and picking a spot, their topics and notes. */
@@ -75,11 +71,11 @@ export class ImageAnchors {
   private get planPreview(): PlanPreview {
     return this.host.planPreview();
   }
+  private get relationLines(): RelationLines {
+    return this.host.relationLines();
+  }
   private get contentEl(): HTMLElement {
     return this.host.contentEl();
-  }
-  private get anchorLinks(): Map<string, AnchorLine> {
-    return this.host.anchorLinks();
   }
   private get map(): MapDocument | null {
     return this.session.map;
@@ -101,18 +97,6 @@ export class ImageAnchors {
   }
   private render(): void {
     return this.host.render();
-  }
-  private anchorRelationsEditable(): boolean {
-    return this.host.anchorRelationsEditable();
-  }
-  private syncRelationClasses(): void {
-    return this.host.syncRelationClasses();
-  }
-  private lineEndEl(id: string): HTMLElement | undefined {
-    return this.host.lineEndEl(id);
-  }
-  private placeAnchorLine(key: string, line: AnchorLine, box: RelationBox): void {
-    return this.host.placeAnchorLine(key, line, box);
   }
   /** The anchor under the pointer or focus (`imageId NUL anchorId`): its lines are highlighted like a selected topic's. */
   hoverAnchor: string | null = null;
@@ -193,7 +177,7 @@ export class ImageAnchors {
         if (on) this.hoverAnchor = ref;
         else if (this.hoverAnchor === ref) this.hoverAnchor = null;
         else return;
-        this.syncRelationClasses();
+        this.relationLines.syncRelationClasses();
       };
       for (const [name, on] of [
         ["pointerenter", true],
@@ -251,14 +235,16 @@ export class ImageAnchors {
       let active = false,
         to = { x: origin.x, y: origin.y };
       const lines = (): [string, AnchorLine][] =>
-        [...this.anchorLinks].filter(([, line]) => line.imageId === image.id && line.anchorId === anchorId);
+        [...this.relationLines.anchorLinks].filter(
+          ([, line]) => line.imageId === image.id && line.anchorId === anchorId
+        );
       const paint = (at: { x: number; y: number }): void => {
         dot.style.left = `${Math.round(at.x * 1e6) / 1e4}%`;
         dot.style.top = `${Math.round(at.y * 1e6) / 1e4}%`;
         for (const [key, line] of lines()) {
-          const end = this.lineEndEl(line.topicId);
+          const end = this.relationLines.lineEndEl(line.topicId);
           if (end)
-            this.placeAnchorLine(
+            this.relationLines.placeAnchorLine(
               key,
               { ...line, point: { x: image.x + at.x * image.w, y: image.y + at.y * image.h } },
               boxOf(end)
@@ -274,7 +260,7 @@ export class ImageAnchors {
           dot.addClass("is-dragging");
           // The lines of this anchor take the same emphasis as when it is pointed at.
           this.hoverAnchor = ref;
-          this.syncRelationClasses();
+          this.relationLines.syncRelationClasses();
         }
         const clamp = (n: number): number => Math.min(1, Math.max(0, n));
         to = { x: clamp((e.clientX - rect.left) / rect.width), y: clamp((e.clientY - rect.top) / rect.height) };
@@ -458,7 +444,7 @@ export class ImageAnchors {
    * gives a Notice (never converted); Esc or a click anywhere else leaves the mode and writes nothing.
    */
   startPickingAnchorImage(topicId: string, kind: TopicRelationKind): void {
-    if (!this.anchorRelationsEditable() || !this.contentEl) return;
+    if (!this.relationLines.anchorRelationsEditable() || !this.contentEl) return;
     this.cancelPicking(false);
     this.cancelPlacing(false);
     this.picking = { topicId, kind };
@@ -719,10 +705,10 @@ export class ImageAnchors {
   }
   /** While a picture is resized: puts the anchor lines at the anchors of the picture's live width (`update(from.w)` puts them back). Null when it has none drawn. */
   resizeAnchorLines(image: AnnotatedImageItem): { update: (width: number) => void } | null {
-    const lines = [...this.anchorLinks]
+    const lines = [...this.relationLines.anchorLinks]
       .filter(([, line]) => line.imageId === image.id)
       .flatMap(([key, line]) => {
-        const el = this.lineEndEl(line.topicId);
+        const el = this.relationLines.lineEndEl(line.topicId);
         return el ? [{ key, line, box: boxOf(el) }] : [];
       });
     if (!lines.length) return null;
@@ -734,7 +720,7 @@ export class ImageAnchors {
             x: image.x + (line.point.x - image.x) * scale,
             y: image.y + (line.point.y - image.y) * scale
           };
-          this.placeAnchorLine(
+          this.relationLines.placeAnchorLine(
             key,
             {
               ...line,

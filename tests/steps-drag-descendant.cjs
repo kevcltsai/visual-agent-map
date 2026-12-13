@@ -20,7 +20,7 @@ function harness() {
       addEventListener(name, handler) { handlers.set(name, handler); }, removeEventListener(name) { handlers.delete(name); }, setPointerCapture() {}, classList: { add() {}, remove() {} } }];
   }));
   view.mapCanvas.cardEls = new Map(Object.entries(cards));
-  view.mapCanvas.edgeEls = new Map(); view.relationEls = new Map(); view.relationHitEls = new Map(); view.relationGapEls = new Map(); view.placeRelationLabel = () => {};
+  view.mapCanvas.edgeEls = new Map(); view.relationLines.relationEls = new Map(); view.relationLines.relationHitEls = new Map(); view.relationLines.relationGapEls = new Map(); view.relationLines.placeRelationLabel = () => {};
   view.chat = { hitTest: () => false, setDropHighlight() {}, addTopicReference() {} };
   const changes = [];
   view.enqueue = work => work();

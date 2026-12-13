@@ -339,11 +339,11 @@ test('F07b-z. a relation line ending at a knowledge reference names the card and
         h.view.knowledgeRefLayer.refResolved = new Map([['ref-a', ok ? { ok: true, mapPath: OTHER, mapTitle: 'Other map', notePath: 'x.md', title: 'Ref card' } : { ok: false, reason: 'missing' }]]);
         const relation = end === 'to' ? { kind, from: h.ids.root, to: 'ref-a' } : { kind, from: 'ref-a', to: h.ids.root };
         const label = dom.createSvg('text');
-        h.view.relationLabelEls = new Map([[key, label]]);
-        h.view.relationData = new Map([[key, relation]]);
-        h.view.relationLabelAt = new Map([[key, { x: 0, y: 0 }]]);
-        h.view.anchorLinks = new Map();
-        h.view.paintRelationLabel(key, true);
+        h.view.relationLines.relationLabelEls = new Map([[key, label]]);
+        h.view.relationLines.relationData = new Map([[key, relation]]);
+        h.view.relationLines.relationLabelAt = new Map([[key, { x: 0, y: 0 }]]);
+        h.view.relationLines.anchorLinks = new Map();
+        h.view.relationLines.paintRelationLabel(key, true);
         const text = label.children.map(c => c.text ?? c.textContent).join('\n');
         assert.ok(!text.includes('ref-'), `${ok} ${kind} ${end}: ${text}`);
         assert.ok(ok ? text.includes('Ref card') && text.includes('Reference from “Other map”') : text.includes('unavailable'), text);

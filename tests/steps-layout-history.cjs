@@ -227,7 +227,7 @@ test('FG20-10: five AI children are one undo step (notes parked, none orphaned) 
   const items = ['One', 'Two', 'Three', 'Four', 'Five'].map(title => ({ title, task: `do ${title}` }));
   items.push({ title: 'Under one', task: 'c', parentTitle: 'One' });
   const afterMine = h.positions();
-  const children = await h.view.createChildBatch(h.node('Root'), items);
+  const children = await h.view.childSuggestions.createChildBatch(h.node('Root'), items);
   assert.equal(children.length, 6);
   assert.equal(h.view.map.nodes.length, 8);
   const full = h.positions();
@@ -252,7 +252,7 @@ test('FG20-10: a batch that fails part-way still groups what was created into on
   const real = h.view.mapWrite.noteChange.bind(h.view.mapWrite);
   let calls = 0;
   h.view.mapWrite.noteChange = async (node, patch) => { if (++calls === 3) throw new Error('boom'); return real(node, patch); };
-  await assert.rejects(h.view.createChildBatch(h.node('Root'), ['A', 'B', 'C', 'D'].map(title => ({ title, task: 't' }))), error => /boom/.test(error.message));
+  await assert.rejects(h.view.childSuggestions.createChildBatch(h.node('Root'), ['A', 'B', 'C', 'D'].map(title => ({ title, task: 't' }))), error => /boom/.test(error.message));
   assert.ok(h.view.map.nodes.length >= 3, 'created cards stay');
   await h.view.travel(false);
   assert.equal(h.view.map.nodes.length, 1, 'one undo removes every card the batch created');
@@ -265,7 +265,7 @@ test('FG20-10: history cleared during the batch (conflict window) skips the coll
   const real = h.view.mapWrite.noteChange.bind(h.view.mapWrite);
   let calls = 0;
   h.view.mapWrite.noteChange = async (node, patch) => { if (++calls === 2) h.view.history.clear(); return real(node, patch); };
-  const children = await h.view.createChildBatch(h.node('Root'), ['A', 'B', 'C'].map(title => ({ title, task: 't' })));
+  const children = await h.view.childSuggestions.createChildBatch(h.node('Root'), ['A', 'B', 'C'].map(title => ({ title, task: 't' })));
   assert.equal(children.length, 3);
   // only entries pushed after the clear remain, and they were not folded with the earlier ones
   let steps = 0;
@@ -291,7 +291,7 @@ test('a child batch frames the parent and every new child without Show all, and 
   Object.assign(view, { path: mapPath, map: mapDoc, render: () => {}, focusNode: () => { focused++; }, saveViewport: () => {}, canvasInset: () => 58 }); Object.assign(view.mapWrite ??= {}, { hydrate: async () => {} });
   Object.assign(view.mapCanvas ??= {}, { viewportEl: { clientWidth: 1000, clientHeight: 700 } });
   const items = ['One', 'Two', 'Three', 'Four', 'Five', 'Six'].map(title => ({ title, task: title, contribution: '' }));
-  await view.createChildBatch(parent, items);
+  await view.childSuggestions.createChildBatch(parent, items);
   assert.equal(focused, 0, 'no per-child focus on the pre-layout position');
   const { x, y, zoom } = view.map.viewport;
   for (const node of view.map.nodes) {

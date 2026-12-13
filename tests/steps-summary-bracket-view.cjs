@@ -467,7 +467,7 @@ test('C1 card context menu (B07): one topic gets the toolbar actions, then the â
   h.view.chooseTopicStyle = node => calls.push(['style', node.id]);
   h.view.openAiCardPopover = node => calls.push(['ai-card', node.id]);
   h.view.enterBranchFocus = id => calls.push(['focus', id]);
-  h.view.copyAsKnowledgeRef = node => calls.push(['copy-ref', node.id]);
+  h.view.knowledgeRefLayer.copyAsKnowledgeRef = node => calls.push(['copy-ref', node.id]);
   h.view.onCanvasContextMenu(event());
   const menu = h.menus.at(-1);
   const titles = menu.items.map(i => i.title);

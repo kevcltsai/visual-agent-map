@@ -825,7 +825,7 @@ test('not touched by the write-back: merge-topics and AIM never import it, and t
   const path = require('node:path');
   const walk = dir => fs.readdirSync(path.join(S.root, dir), { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? (entry.name === 'node_modules' || entry.name === 'tests' ? [] : walk(path.join(dir, entry.name))) : /\.ts$/.test(entry.name) ? [path.join(dir, entry.name)] : []);
   const users = ['experiences', 'core', 'ai'].flatMap(walk).filter(file => /note-writeback/.test(fs.readFileSync(path.join(S.root, file), 'utf8')));
-  assert.deepEqual(users.sort(), ['experiences/visual-map/note-backup.ts', 'experiences/visual-map/topic-run.ts']);
+  assert.deepEqual(users.sort(), ['experiences/visual-map/note-backup.ts', 'experiences/visual-map/research-proof.ts', 'experiences/visual-map/topic-run.ts']);
   const run = fs.readFileSync(path.join(S.root, 'experiences/visual-map/topic-run.ts'), 'utf8');
   assert.equal(run.match(/composeWriteback\b/g).length >= 1, true);
   const selection = run.slice(run.indexOf('private async runSelection'), run.indexOf('private chartGuard'));

@@ -40,7 +40,7 @@ async function tree(options = {}) {
   h.view.noteRecord.writebackHooks = () => ({ readRaw: async file => h.contents.get(file) });
   h.requests = [];
   h.reply = () => ({ edits: [], missing: [], lookup: [] });
-  h.view.plugin.topicRuns.treeProof = async (request, signal) => { h.requests.push(request); return h.reply(request, signal); };
+  h.view.plugin.topicRuns.proof.treeProof = async (request, signal) => { h.requests.push(request); return h.reply(request, signal); };
   await sync(h);
   return h;
 }
@@ -483,8 +483,8 @@ for (const variant of ['text', 'aligned-to']) {
       };
       let once = false;
       if (variant === 'text') {
-        const original = h.view.plugin.topicRuns.writeTreeCard.bind(h.view.plugin.topicRuns);
-        h.view.plugin.topicRuns.writeTreeCard = async input => {
+        const original = h.view.plugin.topicRuns.proof.writeTreeCard.bind(h.view.plugin.topicRuns.proof);
+        h.view.plugin.topicRuns.proof.writeTreeCard = async input => {
           const outcome = await original(input);
           if (!once && input.path === h.cost.path && outcome === 'written') { once = true; await addParagraph(); }
           return outcome;
@@ -533,9 +533,9 @@ test('B1: a card the run read again after the user changed it gets a new backup'
   const h = await tree();
   await research(h, h.cost, 'A short summary.', 'Total cost is 40. Staff are paid monthly.');
   await sync(h);
-  const original = h.view.plugin.topicRuns.writeTreeCard.bind(h.view.plugin.topicRuns);
+  const original = h.view.plugin.topicRuns.proof.writeTreeCard.bind(h.view.plugin.topicRuns.proof);
   let once = false;
-  h.view.plugin.topicRuns.writeTreeCard = async input => {
+  h.view.plugin.topicRuns.proof.writeTreeCard = async input => {
     const outcome = await original(input);
     if (!once && input.path === h.cost.path && outcome === 'written') {
       once = true;

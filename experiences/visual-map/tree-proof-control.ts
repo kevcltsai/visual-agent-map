@@ -268,7 +268,7 @@ export class TreeProofControl {
         write: async (id, read, next, stop, edits) => {
           const node = nodeOf(id);
           if (!node) return "failed";
-          return runs.writeTreeCard({
+          return runs.proof.writeTreeCard({
             path: node.path,
             read,
             next,
@@ -282,7 +282,7 @@ export class TreeProofControl {
             }
           });
         },
-        ask: (asked, stop) => runs.treeProof({ ...request, ...asked }, stop),
+        ask: (asked, stop) => runs.proof.treeProof({ ...request, ...asked }, stop),
         lookUp: (about, stop) => runs.lookUpTree({ about, title: map.title, ...request }, stop),
         writeAligned: async (id, alignedTo) => {
           const node = nodeOf(id);

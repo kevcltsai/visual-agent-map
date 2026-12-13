@@ -1,0 +1,331 @@
+import type { AiCalls } from "../../core/ai-calls";
+import type { FetchPage } from "../../core/argument-map/source-proof";
+import type { ProofSkipReason, ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
+import { noteCitations } from "../../core/steps/research-proof/citations";
+import {
+  applyCrossIssue,
+  runCrossProof,
+  type CrossIssue,
+  type CrossProofRequest
+} from "../../core/steps/research-proof/cross";
+import { runTreeProof, type TreeProofReply, type TreeProofRequest } from "../../core/steps/tree-proof/step";
+import { fetchProofSources } from "../../core/steps/research-proof/sources";
+import {
+  applyNoteProof,
+  noteSourceText,
+  proofBody,
+  runNoteFix,
+  runNoteProof
+} from "../../core/steps/research-proof/step";
+import { type ContentLanguage } from "../../i18n";
+import type { AiResult, ReasoningLevel, TaskContext } from "../../ai/types";
+import type { DetailTemplate } from "../../ai/detail-templates";
+import { guardGivenMedia } from "../../ai/markdown-neutralize";
+import { noteNumbers, numberTokens } from "../../core/evidence-tokens";
+import { type Note } from "../../repository";
+import { chartPreserves, type WritebackRecord } from "../../ai/note-writeback";
+import type { MapDocument } from "../../map-model";
+import { neutralizeText } from "../../core/book-pipeline/note-sections";
+import { stopWindow, proofReason, type GuardedNoteStore, type ResearchGuard } from "./research-guard";
+
+/** The proofread's own calls: the AI, the page transport (closed by `signal`), the HTML reader and the one time limit it shares with the fix. */
+export interface ProofPorts {
+  aiCalls(): AiCalls;
+  pageFetch(signal: AbortSignal): FetchPage;
+  parseHtml(html: string): string;
+  timeoutMs(): number;
+}
+
+/** What the proofread reads from the research run's options. */
+export interface ProofOptions {
+  map?: MapDocument;
+  origin?: unknown;
+  usageMapPath?: string;
+  onProofWritten?: (change: { before: Note; after: Note }) => void;
+}
+
+/** What the proofread needs from the run registry. */
+export interface ResearchProofHost {
+  /** Read on every use; absent: no proofread (a host without it runs exactly the writing call). */
+  proof(): ProofPorts | undefined;
+  repository(): GuardedNoteStore | undefined;
+  progress(): ProofProgress | undefined;
+  isBusy(path: string): boolean;
+  hasTask(path: string): boolean;
+  guard(): ResearchGuard;
+}
+
+/** The part of the research progress store the proofread's own entry uses. */
+export interface ProofProgress {
+  begin(path: string, attemptId: string, now: number, model?: string): void;
+  stage(path: string, attemptId: string, stage: "proof", now: number): void;
+  end(path: string, attemptId?: string): void;
+}
+
+/** Whether a proofread's change would wake a picture or tag that the writing guard wrote as text: such a change is never written. */
+function wakesMedia(next: { summary: string; detail: string }, saved: { summary: string; detail: string }): boolean {
+  const wakes = (text: string, old: string): boolean => guardGivenMedia(text, new Set(), old) !== text;
+  return wakes(next.summary, saved.summary) || wakes(next.detail, saved.detail);
+}
+
+/** The proofread and fix of a researched note, the cross proofread between the saved notes of a tree, and the tree proofread's one call and write. */
+export class ResearchProof {
+  constructor(private readonly host: ResearchProofHost) {}
+  /** Whether cards researched at this depth are proofread: not Quick, and not on a host without the port. */
+  proofreads(depth: TaskContext["researchDepth"]): boolean {
+    return !!this.host.proof() && depth !== "fast";
+  }
+
+  /** The one call of the proofread between the saved notes of a tree, never sent again; a reason string when it brought nothing. */
+  async crossProof(request: CrossProofRequest, signal: AbortSignal): Promise<CrossIssue[] | ProofSkipReason> {
+    const ports = this.host.proof()!;
+    const limit = ports.timeoutMs();
+    const own = stopWindow({ signal }, limit);
+    try {
+      if (own.signal.aborted) return "stopped";
+      // A little longer than the limit, so this window's own timer is the one that fires.
+      return await own.watch(runCrossProof(ports.aiCalls(), request, { signal: own.signal, timeoutMs: limit + 2000 }));
+    } catch (error) {
+      return proofReason(own, error);
+    } finally {
+      own.end();
+    }
+  }
+
+  /** Writes one fix of the cross proofread into a note that is still as the batch left it (`saved`); null: nothing was written. */
+  async applyCrossFix(input: {
+    path: string;
+    saved: Note;
+    issue: CrossIssue;
+    known: Parameters<typeof applyCrossIssue>[2];
+    map: MapDocument | undefined;
+    origin: unknown;
+    signal: AbortSignal;
+    onWritten: (change: { before: Note; after: Note }) => void;
+  }): Promise<Note | null> {
+    const { path, saved, signal } = input;
+    const fixed = applyCrossIssue(saved, input.issue, input.known);
+    if (!fixed || wakesMedia(fixed, saved)) return null;
+    const wrote = await this.host.guard().write(
+      path,
+      saved,
+      { summary: neutralizeText(fixed.summary), detail: neutralizeText(fixed.detail) },
+      { template: undefined, options: { map: input.map, origin: input.origin } },
+      signal,
+      () => "stopped",
+      input.onWritten,
+      () => this.host.isBusy(path) || this.host.hasTask(path)
+    );
+    return typeof wrote === "string" ? null : wrote;
+  }
+
+  /**
+   * Writes `next` to a card only while it still holds `read` (what the tree proofread read), through the guarded write of the other
+   * proofreads: the card's lock, a run on it, a note the user changed since. The preview keeps what it has beyond the summary and takes
+   * the same `edits`. "edited": the card is no longer as read. `onWritten` gets the note before and after (the undo step).
+   */
+  async writeTreeCard(input: {
+    path: string;
+    read: { summary: string; detail: string };
+    next: { summary: string; detail: string };
+    edits?: ReadonlyArray<{ old: string; new: string }>;
+    map: MapDocument | undefined;
+    origin: unknown;
+    signal: AbortSignal;
+    onWritten: (change: { before: Note; after: Note }) => void;
+  }): Promise<"written" | "edited" | "locked" | "failed"> {
+    const { path, read, next, signal } = input;
+    const repo = this.host.repository();
+    if (!repo) return "failed";
+    let saved: Note;
+    try {
+      saved = await repo.readNote(path, input.map);
+    } catch {
+      return "failed";
+    }
+    if (saved.aiLocked === true) return "locked";
+    if (saved.summary !== read.summary || saved.detail !== read.detail) return "edited";
+    if (wakesMedia(next, saved)) return "failed";
+    const wrote = await this.host.guard().write(
+      path,
+      saved,
+      {
+        // A longer preview of the card is left alone when its summary did not change.
+        ...(next.summary === saved.summary ? {} : { summary: neutralizeText(next.summary) }),
+        detail: neutralizeText(next.detail),
+        previewEdits: (input.edits ?? []).map(edit => ({ old: edit.old, new: neutralizeText(edit.new) }))
+      },
+      { template: undefined, options: { map: input.map, origin: input.origin } },
+      signal,
+      () => "stopped",
+      input.onWritten,
+      () => this.host.isBusy(path) || this.host.hasTask(path)
+    );
+    return typeof wrote !== "string"
+      ? "written"
+      : wrote === "locked"
+        ? "locked"
+        : wrote === "edited"
+          ? "edited"
+          : "failed";
+  }
+
+  /**
+   * The one call of the tree proofread (a text-only call, same model, reasoning, language and usage path as the request says).
+   * A request that is too long rejects with the step's own over-budget error, unchanged, because the runner splits on it.
+   */
+  async treeProof(request: TreeProofRequest, signal: AbortSignal): Promise<TreeProofReply> {
+    const ports = this.host.proof()!;
+    const limit = ports.timeoutMs();
+    const own = stopWindow({ signal }, limit);
+    try {
+      return await own.watch(runTreeProof(ports.aiCalls(), request, { signal: own.signal, timeoutMs: limit + 2000 }));
+    } catch (error) {
+      throw own.error(error);
+    } finally {
+      own.end();
+    }
+  }
+
+  /** 校對中 on cards no run is on; the returned function takes it away (an entry another run replaced stays). */
+  showProofreading(paths: readonly string[], model: string): () => void {
+    const id = this.host.guard().nextProgressId("proof");
+    const progress = this.host.progress();
+    const shown = paths.filter(path => !this.host.isBusy(path));
+    for (const path of shown) {
+      progress?.begin(path, id, Date.now(), model);
+      progress?.stage(path, id, "proof", Date.now());
+    }
+    return () => shown.forEach(path => progress?.end(path, id));
+  }
+
+  /**
+   * The proofread and fix of a note the research just wrote (Standard and Deep): one proofread call, and a fix call only when it found
+   * fixable problems. It never fails the research: whatever goes wrong leaves the written note as it is and is the `skipped` reason.
+   * The proofread and the fix share one time limit (the AI task limit); Stop and the limit end them, and a late reply is dropped.
+   * The long calls are not in the mutation queue; only the final write is.
+   */
+  async proofread(input: {
+    path: string;
+    saved: Note;
+    result: AiResult;
+    context: TaskContext;
+    model: string;
+    reasoning: ReasoningLevel;
+    language: ContentLanguage;
+    template: DetailTemplate | undefined;
+    /** top: the inserts of this run; the old text is not proofread and must come back byte for byte. */
+    record: WritebackRecord | undefined;
+    options: ProofOptions;
+    controller: AbortController;
+    ports: ProofPorts;
+    /** Called with the note as it is after the proofread wrote. */
+    written: (after: Note) => void;
+  }): Promise<ResearchProofOutcome> {
+    const { path, saved, result, context, options, controller, ports, record } = input;
+    const outcome: ResearchProofOutcome = { fixed: 0, unverified: 0, unreadable: 0, unchanged: 0, noSources: false };
+    const limit = ports.timeoutMs();
+    const deadline = Date.now() + limit;
+    const own = stopWindow(controller, limit);
+    const watch = own.watch;
+    const why = (caught: unknown): ProofSkipReason => proofReason(own, caught);
+    // A little longer than what is left, so this run's own timer is the one that fires.
+    const run = (): { signal: AbortSignal; admission: typeof context.admission; timeoutMs: number } => ({
+      signal: own.signal,
+      admission: context.admission,
+      timeoutMs: Math.max(deadline - Date.now(), 1) + 2000
+    });
+    const base = { usageMapPath: options.usageMapPath ?? context.usageMapPath, language: input.language };
+    const request = { ...base, model: input.model, reasoning: input.reasoning };
+    let phase: "proof" | "fix" = "proof";
+    try {
+      if (own.signal.aborted) throw new Error("aborted");
+      // What the proofreader reads: both parts; for top only the new text of this run (the old text is never touched).
+      const detailText = record ? record.inserts.map(insert => insert.text).join("\n\n") : saved.detail;
+      const parts = [proofBody(saved.summary), proofBody(detailText)] as const;
+      if (!parts[0] && !parts[1]) return outcome;
+      const aiCalls = ports.aiCalls();
+      const documents = (context.referenceGroups ?? []).flatMap(group => group.documents);
+      // What is cited comes from the whole saved note (footnote definitions and the source list included); the new text of top plus the
+      // definitions it refers to, wherever they are. Only the body is quoted and edited.
+      const citations = noteCitations({
+        parts,
+        notes: [noteSourceText(saved.summary), noteSourceText(detailText)],
+        lookup: [noteSourceText(saved.summary), noteSourceText(saved.detail)],
+        documents: documents.map(document => document.path)
+      });
+      const sources = await watch(
+        fetchProofSources({
+          parts,
+          citations,
+          allowed: result.sourceUrls ?? [],
+          fetch: ports.pageFetch(own.signal),
+          parseHtml: html => ports.parseHtml(html),
+          documents,
+          signal: own.signal,
+          timeoutMs: limit
+        })
+      );
+      const proof = await watch(runNoteProof(aiCalls, { ...request, parts, sources, citations }, run()));
+      outcome.unreadable = proof.unreadable;
+      outcome.unverified = proof.unverified;
+      outcome.unchanged = proof.problems;
+      outcome.noSources = !sources.some(source => source.status === "read");
+      if (!proof.targets.length) return outcome;
+      phase = "fix";
+      const edits = await watch(runNoteFix(aiCalls, { ...request, parts, targets: proof.targets }, run()));
+      const applied = applyNoteProof({ summary: saved.summary, detail: saved.detail }, parts, proof, edits);
+      // top: the old text must still be there, piece by piece, after the fix.
+      const sound = !record || chartPreserves(record, applied.detail);
+      if (!sound || !applied.fixed) {
+        outcome.skipped = { phase, reason: "refused" };
+        return outcome;
+      }
+      // A run that held private documents: a fix may not bring back a picture or tag the writing guard wrote as text (removing the
+      // backslash of `\![x](url)`). The saved note is `old` and nothing is newly given, so what was live there stays.
+      const guard = (text: string, old: string): string =>
+        documents.length ? guardGivenMedia(text, new Set(), old) : text;
+      const wrote = await this.host.guard().write(
+        path,
+        saved,
+        {
+          summary: neutralizeText(guard(applied.summary, saved.summary)),
+          detail: neutralizeText(guard(applied.detail, saved.detail)),
+          // The AI's longer preview stays when no fact changed and the summary is as the run wrote it. The proofreader did not read
+          // it, so after a fact fix it could still say the old fact, and after a reworded summary it would put the old wording back
+          // as a second paragraph: the corrected summary takes its place.
+          ...(result.preview &&
+          applied.summary === saved.summary &&
+          edits.every(edit => proof.wording.includes(edit.id))
+            ? { autoPreview: neutralizeText(result.preview) }
+            : {})
+        },
+        input,
+        own.signal,
+        why,
+        options.onProofWritten
+      );
+      if (typeof wrote === "string") {
+        outcome.skipped = { phase, reason: wrote };
+        return outcome;
+      }
+      input.written(wrote);
+      // Research editor: a figure whose number the fix took out of the note is not handed to the cards that wait for it.
+      if (result.figures) {
+        const before = noteNumbers(`${saved.summary}\n${saved.detail}`);
+        const after = noteNumbers(`${wrote.summary}\n${wrote.detail}`);
+        result.figures = result.figures.filter(
+          figure => !numberTokens(figure.value).some(number => before.has(number) && !after.has(number))
+        );
+      }
+      outcome.fixed = applied.fixed;
+      outcome.unchanged = Math.max(proof.problems - applied.fixed, 0);
+      return outcome;
+    } catch (error) {
+      outcome.skipped = { phase, reason: why(error) };
+      return outcome;
+    } finally {
+      own.end();
+    }
+  }
+}

@@ -24,7 +24,7 @@ async function setup(extra = {}) {
   const write = async (next, over = {}) => {
     const changes = [];
     const before = await read();
-    const outcome = await runs.writeTreeCard({ path: node.path, read: before, next, map: undefined, origin: 'view', signal: ctl.signal, onWritten: change => changes.push(change), ...over });
+    const outcome = await runs.proof.writeTreeCard({ path: node.path, read: before, next, map: undefined, origin: 'view', signal: ctl.signal, onWritten: change => changes.push(change), ...over });
     return { outcome, changes };
   };
   return { repo, node, runs, running, contents, read, write, ctl };
@@ -84,7 +84,7 @@ test('refused: the user changed the card since it was read, it is locked, a run 
   let s = await setup();
   const read = await s.read();
   await s.repo.updateNote(s.node.path, { detail: `${DETAIL}\nMine.` });
-  let out = await s.runs.writeTreeCard({ path: s.node.path, read, next: { summary: read.summary, detail: 'X' }, map: undefined, origin: 'v', signal: s.ctl.signal, onWritten() { assert.fail('no write'); } });
+  let out = await s.runs.proof.writeTreeCard({ path: s.node.path, read, next: { summary: read.summary, detail: 'X' }, map: undefined, origin: 'v', signal: s.ctl.signal, onWritten() { assert.fail('no write'); } });
   assert.equal(out, 'edited');
   assert.match(s.contents.get(s.node.path), /Mine\./);
   s = await setup();
@@ -97,7 +97,7 @@ test('refused: the user changed the card since it was read, it is locked, a run 
   s = await setup();
   s.ctl.abort();
   assert.notEqual((await s.write({ summary: 'The cost.', detail: 'X' })).outcome, 'written');
-  assert.equal(await s.runs.writeTreeCard({ path: 'missing.md', read: { summary: '', detail: '' }, next: { summary: '', detail: '' }, map: undefined, origin: 'v', signal: new AbortController().signal, onWritten() {} }), 'failed');
+  assert.equal(await s.runs.proof.writeTreeCard({ path: 'missing.md', read: { summary: '', detail: '' }, next: { summary: '', detail: '' }, map: undefined, origin: 'v', signal: new AbortController().signal, onWritten() {} }), 'failed');
 });
 
 test('a change never wakes a picture or tag that an earlier guard wrote as text', async () => {
@@ -136,7 +136,7 @@ test('the one call: text only, no search, the model and usage path of the reques
   const seen = [];
   const aiCalls = { run: async (prepared, options, finish) => { seen.push(options); return finish(JSON.stringify({ edits: [], missing: [{ topic: 'Tax', why: 'w' }], lookup: [] })); } };
   const s = await setup({ proof: () => ({ aiCalls: () => aiCalls, timeoutMs: () => 1000 }) });
-  const reply = await s.runs.treeProof(request(), new AbortController().signal);
+  const reply = await s.runs.proof.treeProof(request(), new AbortController().signal);
   assert.deepEqual(plain(reply), { edits: [], missing: [{ topic: 'Tax', why: 'w' }], lookup: [] });
   assert.equal(seen[0].model, 'model-x');
   assert.equal(seen[0].usage.mapPath, 'Map.md');
@@ -149,13 +149,13 @@ test('a request that is too long rejects with the over-budget error the runner s
   const s = await setup({ proof: () => ({ aiCalls: () => aiCalls, timeoutMs: () => 1000 }) });
   const big = 'x'.repeat(200_000);
   const huge = request({ cards: [...request().cards, { id: 'b', title: 'B', parentId: 'h', summary: 'S', detail: big, changed: false, locked: false, readonly: false }] });
-  await assert.rejects(s.runs.treeProof(huge, new AbortController().signal), error => { assert.equal(isBookStepError(error), true); assert.equal(error.message, OVER_BUDGET_MESSAGE); return true; });
+  await assert.rejects(s.runs.proof.treeProof(huge, new AbortController().signal), error => { assert.equal(isBookStepError(error), true); assert.equal(error.message, OVER_BUDGET_MESSAGE); return true; });
   // The runner, over the real call: the big card makes the first request too long, the half without it goes through.
   const cards = [['h', null, 'H.'], ['a', 'h', 'A.'], ['b', 'h', big]].map(([id, parentId, detail]) => ({ id, parentId, title: id, kind: 'knowledge', researched: true, summary: id, detail, basisIds: id === 'h' ? ['a', 'b'] : [] }));
   const ports = {
     read: async id => { const card = cards.find(item => item.id === id); return { summary: card.summary, detail: card.detail, researched: true, locked: false, ai: false }; },
     isBusy: () => false, backup: async () => true, write: async () => 'written',
-    ask: (req, signal) => s.runs.treeProof({ ...req, language: 'en', model: 'm', reasoning: 'low' }, signal),
+    ask: (req, signal) => s.runs.proof.treeProof({ ...req, language: 'en', model: 'm', reasoning: 'low' }, signal),
     lookUp: async () => [], writeAligned: async () => {}, progress() {}
   };
   const out = plain(await proofRun.runTreeProofs(ports, { cards, scope: new Set(['h', 'a', 'b']) }, new AbortController().signal));

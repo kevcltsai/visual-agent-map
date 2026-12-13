@@ -74,7 +74,7 @@ test('R2: transferAndAdd whose save of the other map fails restores the note, it
   const before = h.snapshot(), lifecycle = await h.lifecycleOf(h.loose);
   let failed = false; // only the forward write fails; the restore must be able to write
   h.fail.saveMap = (n, [path]) => path === MAP_V && !failed && (failed = true);
-  const error = await h.rejected(h.view.transferAndAdd(h.file(h.loose), TOPIC_V));
+  const error = await h.rejected(h.view.crossMapPaste.transferAndAdd(h.file(h.loose), TOPIC_V));
   assert.match(error.message, /injected saveMap/);
   assert.equal(h.exists(h.loose), true);
   assert.deepEqual(h.snapshot(), before);
@@ -97,7 +97,7 @@ test('R3: relinkMissingNode for a node that is no longer on the map changes noth
 
 test('R4: undo after the other map was edited outside refuses and leaves both maps and the note unchanged', async () => {
   const h = await harness();
-  await h.view.transferAndAdd(h.file(h.loose), TOPIC_V);
+  await h.view.crossMapPaste.transferAndAdd(h.file(h.loose), TOPIC_V);
   const added = (await h.repo.readMap(MAP_V)).nodes[0];
   assert.ok(added, 'the other map got the node');
   const outside = await h.repo.readMap(MAP_V);
@@ -147,7 +147,7 @@ test('claimToCurrent adds the node at the old spot, selects it, and undo then re
 test('a failing reload after a saved change keeps the change and its history entry and tells the user', async () => {
   const h = await harness();
   h.view.mapWrite.hydrate = async () => { throw new Error('reload failed'); };
-  await h.view.transferToTopic(h.file(h.loose), { ...TOPIC_V, id: 'map-w', root: `${TOPICS}/map-w` });
+  await h.view.crossMapPaste.transferToTopic(h.file(h.loose), { ...TOPIC_V, id: 'map-w', root: `${TOPICS}/map-w` });
   assert.equal(h.view.history.canUndo, true);
   assert.equal(h.exists(h.loose), false, 'the note stays moved');
   assert.deepEqual(h.notices, ['The change was saved, but the view could not refresh. Reopen the map to see it.']);

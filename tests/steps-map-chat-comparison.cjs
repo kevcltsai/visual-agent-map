@@ -557,7 +557,7 @@ test('paste scope: unrelated old-format notes in the map are byte-identical; the
   };
   const orig = { b: await strip(node('b')), c: await strip(node('c')) };
   const rootBefore = await read(node('root'));
-  const tops = await h.view.copyBranches([node('a')], node('root'), { keepTitle: true });
+  const tops = await h.view.crossMapPaste.copyBranches([node('a')], node('root'), { keepTitle: true });
   assert.equal(tops.length, 1);
   for (const key of Object.keys(orig)) assert.equal(await read(node(key)), orig[key], `${key} (unrelated) unchanged`);
   const after = await h.saved();
@@ -581,7 +581,7 @@ test('paste scope (failure): a paste that fails parks the copies and leaves ever
     await h.app.vault.process(file, () => orig[key]);
   }
   const nodesBefore = h.view.map.nodes.length;
-  await assert.rejects(h.view.copyBranches([node('a')], { ...node('root'), id: 'ghost-target' }, { keepTitle: true }));
+  await assert.rejects(h.view.crossMapPaste.copyBranches([node('a')], { ...node('root'), id: 'ghost-target' }, { keepTitle: true }));
   for (const key of Object.keys(orig)) assert.equal(await read(node(key)), orig[key], `${key} unchanged after the failed paste`);
   assert.equal((await h.saved()).nodes.length, nodesBefore, 'the map is unchanged');
 });

@@ -299,13 +299,13 @@ test('A3 clean-up: a member moved to another parent or removed shrinks or remove
   await h.view.mapWrite.mapChange(map => {
     const gone = new Set([h.ids.c]);
     map.nodes = map.nodes.filter(n => !gone.has(n.id));
-    h.view.dropTextLinks(map, gone);
+    h.view.crossMapPaste.dropTextLinks(map, gone);
   }, false);
   assert.deepEqual((await h.onDisk())[0].members, [h.ids.b]);
   await h.view.mapWrite.mapChange(map => {
     const gone = new Set([h.ids.root, h.ids.a, h.ids.b, h.ids.d, h.ids.b1]);
     map.nodes = map.nodes.filter(n => !gone.has(n.id));
-    h.view.dropTextLinks(map, gone);
+    h.view.crossMapPaste.dropTextLinks(map, gone);
   }, false);
   assert.deepEqual(await h.onDisk(), [], 'removing the parent removes the bracket and leaves no empty canvasItems');
   assert.equal((await h.repo.readMap(MAP)).canvasItems, undefined);

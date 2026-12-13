@@ -188,7 +188,7 @@ import { READING_SCALES } from "./core/repository-settings";
 import { ModelDiscovery, type ModelDiscoveryState } from "./core/model-discovery";
 import { ShallowExpansionCoordinator, type ExpansionBatchState } from "./experiences/visual-map/expansion-batch";
 import { ResearchProgressStore } from "./experiences/visual-map/research-progress";
-import { TopicRuns, type ChartJob } from "./experiences/visual-map/topic-run";
+import { TopicRuns } from "./experiences/visual-map/topic-run";
 import { ArgumentRuns, topicKindOfNote } from "./experiences/visual-map/argument-run";
 import { inertHtmlText } from "./core/argument-map/source-proof";
 import { createPageFetch } from "./experiences/visual-map/page-transport";
@@ -297,7 +297,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   readonly activeTasks = this.aiCalls.activeTasks;
   /** Background chart steps (running and queued), keyed by note path; owned by {@link topicRuns}. */
   get chartJobs(): ReadonlyMap<string, AbortController> {
-    return this.topicRuns.chartJobs;
+    return this.topicRuns.charts.chartJobs;
   }
   /** Set by onunload; a late dialog event must not start a pre-warmed process after it. */
   private unloaded = false;
@@ -3550,11 +3550,11 @@ export default class VisualAgentMapPlugin extends Plugin {
   }
   /** Aborts the background chart step of one note (a new run on that note replaces it), or of every note. */
   abortChartJobs(path?: string): void {
-    this.topicRuns.abortCharts(path);
+    this.topicRuns.charts.abortCharts(path);
   }
   /** Runs the chart step in the background for a note that was just written; see {@link TopicRuns.addChartsAfterWrite}. */
-  addChartsAfterWrite(job: ChartJob): void {
-    this.topicRuns.addChartsAfterWrite(job);
+  addChartsAfterWrite(job: Parameters<TopicRuns["charts"]["addChartsAfterWrite"]>[0]): void {
+    this.topicRuns.charts.addChartsAfterWrite(job);
   }
   private pluginDirectory(): string {
     const adapter = this.app.vault.adapter;

@@ -91,7 +91,7 @@ test('the integration that writes nothing is a failed card, not a success', asyn
   assert.equal(h.state().succeeded, 2);
   assert.equal(h.state().failures.length, 1);
   assert.equal(topics.find(t => t.title === 'Root').status, 'failed');
-  const kept = h.host.topicRuns.syntheses(h.view).topics.get(h.root.path);
+  const kept = h.host.topicRuns.synthesis.syntheses(h.view).topics.get(h.root.path);
   assert.ok(kept, 'the failed integration is kept for a retry');
   assert.equal('planBrief' in kept.options, false, 'the options kept for a retry have no brief');
   assert.equal(h.view.topicIntegration.planBriefs.size, 0, 'the brief is dropped when the run ends');

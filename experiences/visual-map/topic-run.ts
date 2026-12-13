@@ -3,6 +3,8 @@
  * It imports neither obsidian nor the view; everything it needs from the plugin comes through lazy ports, because the
  * plugin replaces some of those objects after construction.
  */
+import { TopicSyntheses, type SelectionSynthesisTask, type TopicSynthesisTask } from "./topic-synthesis";
+import { ResearchCharts, type ChartProgress, type ChartTasks } from "./research-charts";
 import { isTimeoutError, untilAborted } from "../../core/abort";
 import { isBudgetExhausted } from "../../core/admission";
 import type { AiCalls } from "../../core/ai-calls";
@@ -124,9 +126,6 @@ const researchVersion = (note: Note, status: string | undefined): string =>
     note.referencePaths
   ]);
 
-/** Chart steps that may run at once; further jobs wait in a first-in-first-out queue. */
-export const CHART_JOB_LIMIT = 3;
-
 export type TopicRunKind =
   "research" | "proposeChildren" | "integrateDirection" | "integrateChildren" | "synthesizeSelection";
 
@@ -137,37 +136,6 @@ export function stopLabelKey(
   startingExpand = false
 ): "ui.stop_expand" | "ui.stop_research" {
   return startingExpand || quickExpandPending || kind === "proposeChildren" ? "ui.stop_expand" : "ui.stop_research";
-}
-
-/** The part of the AI task service the chart step uses. */
-export interface ChartTasks {
-  chartEligible(context: TaskContext): boolean;
-  chartDetail(request: {
-    input: TaskContext;
-    detail: string;
-    countIssues?: AiResult["formatIssues"];
-    model: string;
-    signal?: AbortSignal;
-    onExchange?: (id: string) => void;
-  }): Promise<string>;
-  failExchange(id: string, reason: string): void;
-}
-
-/** The part of the research progress store the chart step uses. */
-export interface ChartProgress {
-  begin(path: string, attemptId: string, now: number, model?: string): void;
-  stage(path: string, attemptId: string, stage: "charts", now: number): void;
-  end(path: string, attemptId?: string): void;
-}
-
-export interface ChartJob {
-  path: string;
-  context: TaskContext;
-  /** The detail exactly as written to the note. */
-  detail: string;
-  countIssues?: AiResult["formatIssues"];
-  model: string;
-  apply: (detail: string) => Promise<boolean>;
 }
 
 /** The part of the research progress store a research run uses. */
@@ -567,49 +535,6 @@ export interface SynthesizeSelectionStart {
   settled: () => void;
 }
 
-/** A multi-select synthesis the view shows (a selection bar row); its state lives in {@link TopicRuns.syntheses}. */
-export interface SelectionSynthesisTask {
-  title: string;
-  goal: string;
-  rules: string;
-  sources: MapNode[];
-  options: TaskOptions;
-  mapPath: string;
-  mapId: string;
-  sourceContent: string;
-  controller: AbortController;
-  /** `applying`: the AI result passed its fences and is being written (no Stop; nothing to review). */
-  state: "running" | "directions" | "applying" | "failed" | "cancelled";
-  /** The step this run is on: the AI's suggested directions, or the draft itself. */
-  step: "directions" | "draft";
-  directions: Suggestion[];
-  progress: string;
-  /** The model (and reasoning) this run uses, resolved when it started; a retry asks its usage notice for the same one. */
-  model: string;
-  reasoning: ModelChoice["reasoning"];
-}
-
-/** One topic's integration (directions, then draft) the view shows on the card. */
-export interface TopicSynthesisTask {
-  mapPath: string;
-  mapId: string;
-  state: "running" | "directions" | "failed" | "cancelled";
-  step: "directions" | "draft";
-  controller: AbortController;
-  progress: string;
-  options: TaskOptions;
-  directions: Suggestion[];
-  direction: string;
-}
-
-/** What one view has in flight: the selection synthesis, a start in progress, and one integration per topic path. */
-export interface SynthesisState {
-  selection: SelectionSynthesisTask | null;
-  /** A multi-select synthesis step is starting (before its task exists), so a second request is refused. */
-  selectionStarting: boolean;
-  readonly topics: Map<string, TopicSynthesisTask>;
-}
-
 /** What a single-topic integration needs from the entry that starts it (the view); the state transitions live in TopicRuns. */
 export interface TopicSynthesisStart {
   mapPath: string;
@@ -709,19 +634,17 @@ export class TopicRuns {
   private readonly controllers = new Map<string, AbortController>();
   private readonly kinds = new Map<string, TopicRunKind>();
   private disposed = false;
-  /** Background chart steps (running and queued), keyed by note path: one per path, at most {@link CHART_JOB_LIMIT} run at a time. */
-  private readonly charts = new Map<string, AbortController>();
-  /** The progress entry each background chart job owns (the research run's own entry ends when the note is written). */
-  private readonly chartProgressIds = new Map<string, string>();
-  private chartProgressSeq = 0;
   private proofProgressSeq = 0;
-  /** Jobs waiting for a free slot, first in first out. */
-  private readonly chartQueue: Array<{ controller: AbortController; start: () => void }> = [];
-  private chartRunning = 0;
-  /** What each open view has in flight for synthesis: a closed view's entry goes away with the view. */
-  private readonly synthesisStates = new WeakMap<object, SynthesisState>();
-  /** The redraw hook of each view's selection synthesis, kept for {@link stopSelection}. */
-  private readonly selectionChanged = new WeakMap<object, () => void>();
+  /** The background chart steps of written notes. */
+  readonly charts = new ResearchCharts({
+    aiTasks: () => this.ports.aiTasks(),
+    progress: () => this.ports.progress(),
+    mutate: () => this.ports.mutate(),
+    repository: () => this.ports.repository(),
+    wakeIdleWaiters: () => this.wakeIdleWaiters()
+  });
+  /** What each open view has in flight for synthesis. */
+  readonly synthesis = new TopicSyntheses();
 
   constructor(readonly ports: TopicRunPorts) {}
 
@@ -769,7 +692,7 @@ export class TopicRuns {
       [...paths, ...((waiter && this.wentAhead.get(waiter)) || [])].filter(
         path => this.running.has(path) && !(waiter && this.waitsFor(path, waiter))
       );
-    const charts = (): boolean => paths.some(path => this.charts.has(path));
+    const charts = (): boolean => paths.some(path => this.charts.chartJobs.has(path));
     try {
       for (let left = runs(); (left.length || charts()) && !signal?.aborted && !this.disposed; left = runs()) {
         // Runs only: a chart step waits for nothing, so it cannot be part of a circle.
@@ -1157,7 +1080,7 @@ export class TopicRuns {
     const language = this.ports.settings().language;
     const outputLanguage = options.outputLanguage ?? language;
     const detailTemplate = prepared.detailTemplate;
-    this.abortCharts(path);
+    this.charts.abortCharts(path);
     let original: string | null = null;
     try {
       original = await this.readOriginal(prepared.updateMode ?? "merge", path, options);
@@ -2210,7 +2133,7 @@ export class TopicRuns {
     const language = settings().language;
     this.pendingSuggestions.delete(path);
     // A diagram job still running for the previous result of this note must not land on the new run.
-    this.abortCharts(path);
+    this.charts.abortCharts(path);
     const activeTasks = this.ports.activeTasks();
     const abortFromTaskModal = (): void => controller.abort();
     if (overrides.signal?.aborted) controller.abort();
@@ -2733,23 +2656,13 @@ export class TopicRuns {
     if (tasks.get(path) === controller) tasks.delete(path);
   }
 
-  /** The synthesis state of one view, created on the first read. The view reads it and tests may write it. */
-  syntheses(owner: object): SynthesisState {
-    let state = this.synthesisStates.get(owner);
-    if (!state) {
-      state = { selection: null, selectionStarting: false, topics: new Map() };
-      this.synthesisStates.set(owner, state);
-    }
-    return state;
-  }
-
   /**
    * One step of a single topic's integration: the AI's suggested directions (`direction === null`), then the draft.
    * The task is kept for the card until it is written or discarded; the stop handle is registered for the topic.
    */
   async startTopicSynthesis(owner: object, path: string, input: TopicSynthesisStart): Promise<void> {
     const { options, direction, failed, accepted, observer } = input;
-    const topics = this.syntheses(owner).topics;
+    const topics = this.synthesis.syntheses(owner).topics;
     const existing = topics.get(path);
     const step = direction === null ? "directions" : "draft";
     if (this.isBusy(path) || this.hasTask(path) || existing?.state === "running") {
@@ -2882,28 +2795,6 @@ export class TopicRuns {
     }
   }
 
-  /** Stops the topic's running integration through its own controller (a task that is not running has nothing to stop). */
-  stopSynthesis(owner: object, path: string): void {
-    const task = this.syntheses(owner).topics.get(path);
-    if (task?.state === "running") task.controller.abort();
-  }
-
-  /** Forgets the topic's integration unless it is running; true when it was removed. */
-  discardSynthesis(owner: object, path: string): boolean {
-    const topics = this.syntheses(owner).topics;
-    const task = topics.get(path);
-    if (!task || task.state === "running") return false;
-    topics.delete(path);
-    return true;
-  }
-
-  /** The view closed: its running integrations are stopped and every entry goes away. */
-  dropSyntheses(owner: object): void {
-    const topics = this.syntheses(owner).topics;
-    for (const task of topics.values()) if (task.state === "running") task.controller.abort();
-    topics.clear();
-  }
-
   /**
    * One step of multi-select synthesis: the AI's suggested directions (`direction === null`), then the draft. Both
    * report to the open dialog through `observer`; once it is closed the run carries on and the selection bar shows it.
@@ -2911,8 +2802,8 @@ export class TopicRuns {
    */
   async startSelectionSynthesis(owner: object, input: SelectionSynthesisStart): Promise<void> {
     const { sources, options, direction, failed, accepted, observer, errorSink } = input;
-    const state = this.syntheses(owner);
-    this.selectionChanged.set(owner, input.changed);
+    const state = this.synthesis.syntheses(owner);
+    this.synthesis.watchSelection(owner, input.changed);
     const existing = state.selection && state.selection.mapPath === input.mapPath ? state.selection : null;
     const step = direction === null ? "directions" : "draft";
     if (existing?.state === "running" || state.selectionStarting) {
@@ -3103,29 +2994,6 @@ export class TopicRuns {
     });
   }
 
-  /** The selection bar's Stop: aborts the running task's controller and marks it cancelled. */
-  stopSelection(owner: object): void {
-    const task = this.syntheses(owner).selection;
-    if (!task) return;
-    task.controller.abort();
-    task.state = "cancelled";
-    this.selectionChanged.get(owner)?.();
-  }
-
-  /** Forgets the selection synthesis unless it is running; true when it was removed. */
-  discardSelection(owner: object): boolean {
-    const state = this.syntheses(owner);
-    const task = state.selection;
-    if (!task || task.state === "running") return false;
-    state.selection = null;
-    return true;
-  }
-
-  /** The synthesis was written: its task is no longer shown. */
-  clearSelection(owner: object): void {
-    this.syntheses(owner).selection = null;
-  }
-
   pending(path: string): Suggestion[] | undefined {
     return this.pendingSuggestions.get(path);
   }
@@ -3145,102 +3013,7 @@ export class TopicRuns {
 
   stopAll(): void {
     for (const controller of this.controllers.values()) controller.abort();
-    this.abortCharts();
-  }
-
-  get chartJobs(): ReadonlyMap<string, AbortController> {
-    return this.charts;
-  }
-
-  /** Aborts the background chart step of one note (a new run on that note replaces it), or of every note. */
-  abortCharts(path?: string): void {
-    for (const [key, controller] of [...this.charts])
-      if (path === undefined || key === path) {
-        controller.abort();
-        this.charts.delete(key);
-        this.wakeIdleWaiters();
-        this.endChartProgress(key);
-        // A queued job never starts; a running one frees its slot when it settles.
-        const queued = this.chartQueue.findIndex(item => item.controller === controller);
-        if (queued >= 0) this.chartQueue.splice(queued, 1);
-      }
-  }
-
-  private endChartProgress(path: string): void {
-    const id = this.chartProgressIds.get(path);
-    if (id === undefined) return;
-    this.chartProgressIds.delete(path);
-    this.ports.progress().end(path, id);
-  }
-
-  private pumpChartQueue(): void {
-    while (this.chartRunning < CHART_JOB_LIMIT && this.chartQueue.length) {
-      this.chartRunning++;
-      this.chartQueue.shift()!.start();
-    }
-  }
-
-  /**
-   * Runs the chart step in the background for a note that was just written. It never blocks or fails the research:
-   * a failure, Stop, a stale note or unload leaves the note as written (the chart exchange is marked failed with the
-   * reason). `apply` runs in the mutation queue and returns false when the note no longer equals its snapshot at
-   * write time or is running again; only then are the diagrams not applied.
-   */
-  addChartsAfterWrite(job: ChartJob): void {
-    // After unload the repository is released: no chart job may start.
-    if (this.ports.repository()?.isDisposed?.()) return;
-    if (!this.ports.aiTasks().chartEligible(job.context) || !job.detail.trim()) return;
-    this.abortCharts(job.path);
-    const controller = new AbortController();
-    this.charts.set(job.path, controller);
-    const progressId = `charts-${++this.chartProgressSeq}`;
-    this.chartProgressIds.set(job.path, progressId);
-    this.ports.progress().begin(job.path, progressId, Date.now(), job.model);
-    this.ports.progress().stage(job.path, progressId, "charts", Date.now());
-    let exchangeId = "";
-    const run = async (): Promise<void> => {
-      try {
-        const detail = await this.ports.aiTasks().chartDetail({
-          input: job.context,
-          detail: job.detail,
-          countIssues: job.countIssues,
-          model: job.model,
-          signal: controller.signal,
-          onExchange: id => {
-            exchangeId = id;
-          }
-        });
-        if (controller.signal.aborted) throw new DOMException("Aborted", "AbortError");
-        if (detail === job.detail) return;
-        let applied = false;
-        await this.ports.mutate()(async () => {
-          applied = !controller.signal.aborted && (await job.apply(detail));
-        });
-        if (!applied) this.ports.aiTasks().failExchange(exchangeId, t("log.chart_stale_not_applied"));
-      } catch (error) {
-        if (controller.signal.aborted || (error instanceof Error && error.name === "AbortError"))
-          this.ports.aiTasks().failExchange(exchangeId, t("log.chart_stopped_not_applied"));
-        else {
-          console.warn("Visual Agent Map chart step", error);
-          this.ports.aiTasks().failExchange(exchangeId, t("log.chart_not_added_0", "apply_error"));
-        }
-      } finally {
-        if (this.charts.get(job.path) === controller) {
-          this.charts.delete(job.path);
-          this.wakeIdleWaiters();
-        }
-        if (this.chartProgressIds.get(job.path) === progressId) this.endChartProgress(job.path);
-        this.chartRunning--;
-        this.pumpChartQueue();
-      }
-    };
-    this.chartQueue.push({
-      controller,
-      start: () => {
-        void run();
-      }
-    });
-    this.pumpChartQueue();
+    this.charts.abortCharts();
   }
 
   /** Stops every run and refuses new ones. */

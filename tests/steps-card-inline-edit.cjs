@@ -360,7 +360,7 @@ for (const chosen of [false, true]) {
       if (chosen) h.view.selection.setSelected(h.ids.leaf);
       const at = () => JSON.stringify(h.view.map.viewport); const start = at();
       card.handlers.get('mouseenter')({ target: card });
-      h.view.clearHoverTimer();
+      h.view.hoverPreview.clearHoverTimer();
       assert.equal(at(), start, 'first hover does not move the viewport');
     } finally { make.onFocus = null; }
   });
@@ -577,9 +577,9 @@ test('while a card is being edited its hover preview is not shown (it would floa
   const h = await harness(); place(h, 'leaf'); let shown = 0;
   h.view.contentEl = { querySelector: () => { shown++; return null; } };
   const note = h.view.notes.get(h.ids.leaf);
-  h.view.showHoverCard(h.card('leaf'), note); assert.equal(shown, 1, 'without an edit the preview looks for its canvas');
-  h.view.startCardTitleEdit(h.view.map.nodes.find(n => n.id === h.ids.leaf)); h.view.showHoverCard(h.card('leaf'), note); assert.equal(shown, 1, 'title edit: no preview');
-  keys(titleField(h, 'leaf'), 'Escape'); h.view.startCardSummaryEdit(h.view.map.nodes.find(n => n.id === h.ids.leaf)); h.view.showHoverCard(h.card('leaf'), note); assert.equal(shown, 1, 'summary edit: no preview');
+  h.view.hoverPreview.showHoverCard(h.card('leaf'), note); assert.equal(shown, 1, 'without an edit the preview looks for its canvas');
+  h.view.startCardTitleEdit(h.view.map.nodes.find(n => n.id === h.ids.leaf)); h.view.hoverPreview.showHoverCard(h.card('leaf'), note); assert.equal(shown, 1, 'title edit: no preview');
+  keys(titleField(h, 'leaf'), 'Escape'); h.view.startCardSummaryEdit(h.view.map.nodes.find(n => n.id === h.ids.leaf)); h.view.hoverPreview.showHoverCard(h.card('leaf'), note); assert.equal(shown, 1, 'summary edit: no preview');
 });
 
 test('Enter or Esc in the summary field hands focus back to the card; leaving by blur does not claim it', async () => {

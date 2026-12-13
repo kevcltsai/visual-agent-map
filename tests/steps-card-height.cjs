@@ -107,7 +107,7 @@ const newView = nodes => {
   const view = new VisualAgentMapView({ app: {} }, { settings: { ...support.DEFAULT_SETTINGS }, pendingSuggestions: new Map(), expansionBatches: new Map(), detailsShown: () => false, setOutlineActive() {} });
   view.map = support.map(nodes);
   view.mapQueue.enqueue = work => work();
-  view.clearHoverTimer = () => {};
+  view.hoverPreview.clearHoverTimer = () => {};
   return view;
 };
 

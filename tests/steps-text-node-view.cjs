@@ -384,7 +384,7 @@ test('canvas-text-node: link mode with the keyboard (Enter on a focused card) an
   assert.equal(h.view.history.past.length, past + 1, 'only the accepted link wrote');
   // The block disappears while linking (deleted elsewhere): the next paint ends the mode.
   h.view.startLinking('f1');
-  await h.view.changeCanvasItems('f1', items => items.filter(i => i.id !== 'f1'));
+  await h.view.canvasItemEdits.changeCanvasItems('f1', items => items.filter(i => i.id !== 'f1'));
   h.view.render();
   assert.equal(h.view.linkingTextId, null);
 });
@@ -452,7 +452,7 @@ test('canvas-text-node: fit (Show all) includes free text blocks, not folded or 
   h.view.fit();
   const withFree = h.view.map.viewport.zoom;
   assert.ok(withFree < 1000 / 1800 + 1e-9, `zoom ${withFree} leaves room for the block at x=1500..1800`);
-  await h.view.changeCanvasItems('f1', items => items.filter(i => i.id !== 'f1'));
+  await h.view.canvasItemEdits.changeCanvasItems('f1', items => items.filter(i => i.id !== 'f1'));
   h.view.render();
   h.view.fit();
   assert.ok(h.view.map.viewport.zoom > withFree, 'without the block the fit is closer');

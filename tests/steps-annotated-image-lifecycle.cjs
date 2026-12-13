@@ -68,7 +68,7 @@ test('A3 delete: deleting the image takes its anchors and relations with it, the
   const h = await harness();
   await h.seed([rel('supports', 'p1', h.ids.f1)], [rel('supports', h.ids.f2, h.ids.x)]);
   const before = await h.canvas();
-  await h.view.removeCanvasItem('g1');
+  await h.view.canvasItemEdits.removeCanvasItem('g1');
   assert.deepEqual((await h.canvas()).map(i => i.id), ['plain']);
   assert.equal((await h.saved()).nodes.length, 5);
   assert.deepEqual(plain((await h.saved()).topicRelations), [rel('supports', h.ids.f2, h.ids.x)]);
@@ -90,7 +90,7 @@ test('image root, delete the picture: the root and its parts stay as a tree; one
   const h = await rootedHarness();
   const before = await h.canvas(), nodes = await tree(h), steps = h.view.history.past.length;
   assert.equal(await rootLink(h), h.ids.f1, 'setup: the link is saved');
-  await h.view.removeCanvasItem('g1');
+  await h.view.canvasItemEdits.removeCanvasItem('g1');
   assert.equal((await h.canvas()).some(i => i.id === 'g1'), false);
   assert.deepEqual(await tree(h), nodes, 'root and parts are a tree as before');
   assert.equal(h.view.history.past.length, steps + 1, 'one step');

@@ -325,7 +325,7 @@ test('counter-example (read-only): selection mode draws the look but give no men
     assert.ok(h.contextMenu().items.every(i => i.disabled && !i.fn), mode);
     const before = h.fileText();
     h.view.convertImageDialog('img2');
-    await h.view.removeCanvasItem('img1');
+    await h.view.canvasItemEdits.removeCanvasItem('img1');
     assert.equal(h.modals.length, 0, mode);
     assert.equal(h.fileText(), before, mode);
   }
@@ -721,7 +721,7 @@ test('P3 moving the picture: cards of the ring, their branches (folded too) and 
   const h = await ringHarness();
   const before = plain(await h.repo.readMap(MAP));
   const entries = h.view.history.past.length;
-  await h.view.moveCanvasItem('img1', 30, -20);
+  await h.view.canvasItemEdits.moveCanvasItem('img1', 30, -20);
   const after = await h.repo.readMap(MAP);
   assert.equal(h.view.history.past.length, entries + 1, 'one undo step');
   const pic = after.canvasItems.find(i => i.id === 'img1');
@@ -745,8 +745,8 @@ test('counter-example (plain picture): moving a picture without a ring (or with 
   h.view.map.canvasItems = [annotated({ ...BIG, anchors: [at('a1', 0.2, 0.5)], relations: [{ kind: 'related', from: 'a1', to: h.ids.t1 }] }), image({ id: 'plain', x: 10, y: 10 })];
   await reload(h);
   const before = plain((await h.repo.readMap(MAP)).nodes);
-  await h.view.moveCanvasItem('img1', 50, 50);
-  await h.view.moveCanvasItem('plain', 5, 5);
+  await h.view.canvasItemEdits.moveCanvasItem('img1', 50, 50);
+  await h.view.canvasItemEdits.moveCanvasItem('plain', 5, 5);
   const after = await h.repo.readMap(MAP);
   assert.deepEqual(plain(after.nodes), before);
   assert.deepEqual(plain(after.canvasItems.map(i => [i.id, i.x, i.y])), [['img1', 1050, 1050], ['plain', 15, 15]]);
@@ -777,7 +777,7 @@ test('delete the picture: the cards stay, stay top-level, lay out as plain topic
   const h = await ringHarness();
   const before = plain(await h.repo.readMap(MAP));
   const entries = h.view.history.past.length;
-  await h.view.removeCanvasItem('img1');
+  await h.view.canvasItemEdits.removeCanvasItem('img1');
   const after = await h.repo.readMap(MAP);
   assert.equal(h.view.history.past.length, entries + 1);
   assert.equal(after.canvasItems.some(i => i.kind === 'annotated-image'), false);
@@ -2278,7 +2278,7 @@ for (const shape of ['a', 'c']) test(`A2b 6 (${shape}): after a conversion a sec
   const converted = h.fileText();
   assert.equal(JSON.stringify(h.view.map.canvasItems), JSON.stringify((await h.disk()).canvasItems), 'the open map and the saved one carry the same items, key for key');
   const before = h.modals.length;
-  await h.view.changeCanvasItems('img1', items => items.map(i => (i.id === 'img1' ? { ...i, x: i.x + 40 } : i)));
+  await h.view.canvasItemEdits.changeCanvasItems('img1', items => items.map(i => (i.id === 'img1' ? { ...i, x: i.x + 40 } : i)));
   assert.equal(h.modals.length, before, 'no conflict window opened');
   assert.equal(h.view.mapWrite.conflictOpen, false);
   assert.notEqual(h.fileText(), converted, 'the second edit was written');

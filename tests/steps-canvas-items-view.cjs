@@ -103,7 +103,7 @@ test('renderCanvasItems: accessible name, tab stop, placed after the cards, miss
 test('moveCanvasItem writes one undo step; undo and redo restore the position', async () => {
   const h = await harness([image()]);
   const entries = h.view.history.past.length;
-  await h.view.moveCanvasItem('img1', 30, -10);
+  await h.view.canvasItemEdits.moveCanvasItem('img1', 30, -10);
   assert.equal(h.view.history.past.length, entries + 1);
   assert.deepEqual(await h.onDisk(), [image({ x: 130, y: 40 })]);
   await h.view.history.undoEntry.undo();
@@ -179,8 +179,8 @@ test('images cannot be changed on selection mode', async () => {
     const el = find(h.view.mapCanvas.stageEl, i => i.hasClass('vam-canvas-image'));
     assert.equal(find(el, i => i.hasClass('vam-canvas-image-handle')), undefined, mode);
     const before = h.fileText();
-    await h.view.moveCanvasItem('img1', 5, 5);
-    await h.view.removeCanvasItem('img1');
+    await h.view.canvasItemEdits.moveCanvasItem('img1', 5, 5);
+    await h.view.canvasItemEdits.removeCanvasItem('img1');
     assert.equal(h.fileText(), before, mode);
   }
 });

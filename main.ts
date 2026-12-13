@@ -1,3 +1,29 @@
+import {
+  availableModels,
+  currentModelChoice,
+  modelLabel,
+  refreshModelDiscovery,
+  setCurrentModel,
+  setTreeModel,
+  setUsageNoticeSeen,
+  subscribeCurrentModel,
+  subscribeTreeModel,
+  treeModelChoice,
+  usageNoticePending
+} from "./experiences/visual-map/model-choices";
+import { MarkdownContextAi, type ImageSearchRun } from "./experiences/markdown-context/markdown-context-ai";
+import {
+  editNotePart,
+  migrateNoteStyles,
+  noteStylePort,
+  openNoteStylesFolder,
+  refreshNoteStyles,
+  saveNoteRecipe,
+  topicNoteStyleRefs
+} from "./experiences/visual-map/note-style-host";
+import { BookCleanup } from "./experiences/visual-map/book-cleanup";
+import { BookChapterJobs } from "./experiences/visual-map/book-chapter-jobs";
+import { BookNoteView } from "./experiences/visual-map/book-note-view";
 import { createBookStructurePort } from "./experiences/visual-map/book-structure-port";
 import type { TopicMarker } from "./topic-markers";
 import { registerInternalMarkerPresentation } from "./experiences/markdown-context/internal-markers";
@@ -19,7 +45,6 @@ import { plainFailure } from "./ai/plain-error";
 import { actionNotice, errorNotice } from "./experiences/visual-map/note-style-picker";
 import { planMathRepair, applyMathRepair } from "./experiences/visual-map/math-repair";
 import type { TaskOptions } from "./experiences/visual-map/modals";
-import { attachmentPath } from "./experiences/visual-map/attachment-store";
 import { selectionOutputLanguage } from "./core/content-language";
 import { isLivingNodeNote } from "./core/living-node-region";
 import {
@@ -27,13 +52,10 @@ import {
   BookPipelineRuns,
   type BookPipelineProgress,
   type PipelineCard,
-  type BookRerunResult,
-  type NotesApplyResult,
-  type RefindDirection,
-  type RefindResult
+  type BookRerunResult
 } from "./experiences/visual-map/book-pipeline-run";
 import type { StructureNode, StructureOp } from "./core/book-pipeline/structure-edit";
-import { bookErrorReason, bookRefusalText, lockedSkippedNotice } from "./experiences/visual-map/book-pipeline-ui";
+import { lockedSkippedNotice } from "./experiences/visual-map/book-pipeline-ui";
 import { backupNoteFile } from "./experiences/visual-map/note-backup";
 import { writeOpenIssuesFile } from "./experiences/visual-map/book-open-issues-file";
 import {
@@ -45,30 +67,8 @@ import {
   type OpenNoteView
 } from "./experiences/visual-map/book-pipeline-callouts";
 import { BookHandEdits } from "./experiences/visual-map/book-pipeline-handedit";
-import {
-  BookNoteModal,
-  BookNotes,
-  type NotesEditor,
-  type NotesLeaf
-} from "./experiences/visual-map/book-pipeline-notes-ui";
-import { BookNotesApply, type ChapterJobPorts } from "./experiences/visual-map/book-pipeline-notes-apply";
-import { BookRefindSlot } from "./experiences/visual-map/book-pipeline-refind-slot";
-import { dedupeFiguresStamped, figureUrlAt, nearestFigureUrl, readFigure } from "./core/book-pipeline/refind-slot";
-import { locateAppliedShown } from "./core/book-pipeline/notes-apply";
-import { showAppliedNotice } from "./experiences/visual-map/book-applied-notice";
-import {
-  AppliedHighlights,
-  appliedExtension,
-  ReadingHighlight,
-  rerenderReadingViews,
-  sectionSource,
-  setApplied,
-  type HighlightTarget
-} from "./experiences/visual-map/book-applied-highlight";
-import type { EditorView } from "@codemirror/view";
+import { appliedExtension, sectionSource } from "./experiences/visual-map/book-applied-highlight";
 import { countNotes } from "./core/book-pipeline/book-notes";
-import { effectiveOrder, readBookPipeline } from "./core/book-pipeline/model";
-import { repairChapterPaths } from "./core/book-pipeline/repair-chapters";
 import { giveUpV2Book } from "./experiences/visual-map/book-v2";
 import { runPlanStep } from "./core/steps/book-pipeline/run";
 import { runProofread } from "./core/steps/book-pipeline/proofread";
@@ -97,7 +97,6 @@ import {
   loadMermaid,
   MarkdownView,
   Menu,
-  type Editor,
   normalizePath,
   requestUrl,
   arrayBufferToBase64,
@@ -106,8 +105,7 @@ import {
   TFile,
   TFolder,
   WorkspaceLeaf,
-  type Command,
-  type TAbstractFile
+  type Command
 } from "obsidian";
 import { readAiLocked, TOPIC_KINDS } from "./note-values";
 import { frontmatter } from "./core/repository-frontmatter";
@@ -117,8 +115,7 @@ import {
   type RunStyle,
   type SaveRecipeInput,
   type SaveRecipeResult,
-  type StyleCategory,
-  type StyleFilePort
+  type StyleCategory
 } from "./ai/note-style-store";
 import type { PartCategory, StyleKind } from "./ai/note-style-recipe";
 import {
@@ -153,7 +150,7 @@ import {
   type Settings
 } from "./repository";
 import { effectiveReasoningLevel } from "./ai/task-policy";
-import { resolveTaskModel, resolveTreeModel, type ModelChoice } from "./ai/model-resolution";
+import { type ModelChoice } from "./ai/model-resolution";
 import type { AiResult, AiTaskKind, Suggestion, TaskContext } from "./ai/types";
 import { setMapChatAutoMaxCalls } from "./core/map-chat-chain";
 import { fitImageForInput } from "./ui/fit-image-input";
@@ -175,9 +172,7 @@ import { providerShareTranslateRunner, ShareTranslateService } from "./experienc
 import { groupRibbonIcons } from "./ui/ribbon-group";
 import { CodexAppServerRuntime, type CodexWebSearchEvent } from "./ai/runtime/codex-app-server";
 import { ClaudeCodeCliRuntime } from "./ai/runtime/claude-code-cli";
-import { CLAUDE_MODEL_CHOICES } from "./ai/providers/provider";
 import { prepareStep, type PreparedStep } from "./core/step-runner";
-import type { AdmissionContext } from "./core/admission";
 import type { ImageCandidate } from "./core/image-candidates";
 import { loadableImages } from "./ui/image-candidates";
 import { imageSearchStep } from "./core/steps/image-search/step";
@@ -203,7 +198,7 @@ import { StructureReviewService, providerStructureReviewRunner } from "./core/st
 import { ResearchPlanService, providerResearchFigures, providerResearchPlanRunner } from "./core/research-plan-service";
 import { MapChatService, providerMapChatRunner } from "./core/map-chat-service";
 import { MarkdownImageAction } from "./experiences/markdown-context/image-action";
-import { MarkdownAnnotations, type PictureOutcome } from "./experiences/markdown-context/annotations/controller";
+import { MarkdownAnnotations } from "./experiences/markdown-context/annotations/controller";
 import { AnnotationStore } from "./experiences/markdown-context/annotations/store";
 import { noticeInWindowOf } from "./ui/modals/notice-in-window";
 import { openInWindowOf } from "./ui/modals/open-in-window";
@@ -252,12 +247,6 @@ function noteStylePorts(plugin: VisualAgentMapPlugin): NoteStylePorts {
 }
 
 /** A rename event waiting in a batch: the move, the file, and whether it came while VAM was not writing. */
-/** What the picture search of a researched card adds to the existing image search: its run's call limit and time limit, and the map its usage is counted under. */
-interface ImageSearchRun {
-  admission?: AdmissionContext;
-  timeoutMs?: number;
-  usageMapPath?: string;
-}
 interface PendingRename {
   pair: RenamePair;
   file: TFile;
@@ -279,7 +268,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   /** Reads the note style files once per run and resolves a topic's style; writes files only on a user action. */
   readonly noteStyles = new NoteStyleStore({
     settings: () => this.settings,
-    port: this.noteStylePort(),
+    port: noteStylePort(() => this.app),
     save: () => this.saveSettings()
   });
   ready: Promise<void> = Promise.resolve();
@@ -424,263 +413,49 @@ export default class VisualAgentMapPlugin extends Plugin {
         ms => new Promise(done => window.setTimeout(done, ms))
       )
   });
-  readonly bookCallouts = new BookCallouts({
+  private readonly bookCleanup: BookCleanup = new BookCleanup({
+    app: () => this.app,
     readMap: path => this.repo.readMap(path),
+    readableMaps: () => this.repo.readableMaps(),
+    writeFields: (path, patch) => this.repo.writePipelineFields(path, patch),
     readCard: path => this.readBookCard(path),
-    readText: async path => {
-      const file = this.app.vault.getAbstractFileByPath(path);
-      if (!(file instanceof TFile)) throw new Error("missing");
-      return this.app.vault.read(file);
-    },
     write: (path, transform) => this.bookNoteWriter(path, transform),
     log: line => this.logs.appendLog("info", line),
-    newId: () => crypto.randomUUID()
-  });
-  /** The reader's two answers on a hand-edited chapter's box (keep; rewrite now or queued behind a running book). */
-  readonly bookHandEdits = new BookHandEdits({
-    readMap: path => this.repo.readMap(path),
-    readCard: path => this.readBookCard(path),
-    write: (path, transform) => this.bookNoteWriter(path, transform),
-    writeFields: (path, patch) => this.repo.writePipelineFields(path, patch),
     rerunCard: (mapPath, nodeId, options) => this.bookPipelineRuns.rerunCard(mapPath, nodeId, options),
     isRunning: mapPath => this.bookPipelineRuns.isRunning(mapPath),
-    newId: () => crypto.randomUUID(),
-    log: line => this.logs.appendLog("info", line)
+    isApplyingNotes: mapPath => this.bookPipelineRuns.isApplyingNotes(mapPath),
+    chapterMap: path => this.bookChapterJobs.chapterMaps.get(path)
   });
-  /** The reader's notes of a picture-book chapter: editor-menu item, commands, input dialog and the header action. */
-  private readonly bookNotes = new BookNotes({
-    leaves: () => this.bookNoteLeaves(),
-    chapterPaths: paths => this.bookChapterPaths(paths),
+  readonly bookCallouts: BookCallouts = this.bookCleanup.bookCallouts;
+  readonly bookHandEdits: BookHandEdits = this.bookCleanup.bookHandEdits;
+  private readonly bookChapterJobs: BookChapterJobs = new BookChapterJobs({
+    app: () => this.app,
     write: (path, transform) => this.bookNoteWriter(path, transform),
-    askNote: (selected, submit) => new BookNoteModal(this.app, selected, submit).open(),
-    notice: message => void new Notice(message),
-    applyNotes: path => this.applyBookNotes(path),
-    addBlocked: path => {
-      const map = this.bookChapterMaps.get(path);
-      return map && this.bookPipelineRuns.isRunning(map) ? t("ui.book_refused_drive_running") : null;
-    },
-    applyStatus: path => {
-      const running = this.bookNotesApply.isRunning(path);
-      const disabled = this.bookNotesApply.disabledReason(path);
-      return {
-        running,
-        ...(running ? { elapsed: this.bookNotesApply.elapsed(path) ?? "0:00" } : {}),
-        ...(disabled ? { disabled } : {})
-      };
+    cancelNotes: mapPath => this.bookPipelineRuns.cancelNotes(mapPath),
+    isRunning: mapPath => this.bookPipelineRuns.isRunning(mapPath),
+    isApplyingNotes: mapPath => this.bookPipelineRuns.isApplyingNotes(mapPath),
+    applyNotes: (...args) => this.bookPipelineRuns.applyNotes(...args),
+    refindSlot: (...args) => this.bookPipelineRuns.refindSlot(...args),
+    readableMaps: () => this.repo.readableMaps(),
+    reconcile: (...args) => this.bookCallouts.reconcile(...args),
+    showHighlight: (path, ranges, afters) => this.bookNoteView.showBookHighlight(path, ranges, afters),
+    releaseHighlights: () => {
+      this.bookNoteView.bookHighlights.release();
+      this.bookNoteView.readingHighlight.release();
     }
   });
-  private bookNotesTimer: number | null = null;
-  /** Chapter note path to its map path, filled when the chapters are looked up (the header action needs the map synchronously). */
-  private readonly bookChapterMaps = new Map<string, string>();
-  /** What both chapter jobs (the reader's notes, "Find another picture") take from the plugin: the chapter's map, texts, writer, Notices. */
-  private chapterJobPorts(): ChapterJobPorts {
-    const mapOf = (path: string): string | undefined => this.bookChapterMaps.get(path);
-    return {
-      cancel: path => {
-        const map = mapOf(path);
-        if (map) this.bookPipelineRuns.cancelNotes(map);
-      },
-      mapBusy: path => {
-        const map = mapOf(path);
-        if (!map) return null;
-        if (this.bookPipelineRuns.isRunning(map)) return "drive";
-        return this.bookPipelineRuns.isApplyingNotes(map) ? "notes" : null;
-      },
-      codeOf: error => (error instanceof BookPipelineRunError ? error.code : undefined),
-      refusalText: error => bookRefusalText(error),
-      reasonText: error => bookErrorReason(error),
-      write: (path, transform) => this.bookNoteWriter(path, transform),
-      notice: message => void new Notice(message),
-      noticeAction: (message, label, onClick, ms) =>
-        showAppliedNotice(
-          activeDocument.body,
-          {
-            set: (run, delay) => window.setTimeout(run, delay),
-            clear: handle => window.clearTimeout(handle as number)
-          },
-          message,
-          label,
-          onClick,
-          ms
-        ),
-      changed: () => this.bookNotes.paint(),
-      setTimer: (run, ms) => window.setTimeout(run, ms),
-      clearTimer: handle => window.clearTimeout(handle as number)
-    };
-  }
-  /** The apply job of a chapter (clock, cancel, messages) and the undo of the last apply. */
-  private readonly bookNotesApply = new BookNotesApply({
-    ...this.chapterJobPorts(),
-    run: (path, signal) => this.runBookNotes(path, signal),
-    highlight: (path, ranges, afters) => void this.showBookHighlight(path, ranges, afters),
-    releaseHighlight: () => {
-      this.bookHighlights.release();
-      this.readingHighlight.release();
-    },
-    flush: async path => {
-      for (const leaf of this.app.workspace.getLeavesOfType("markdown"))
-        if (leaf.view instanceof MarkdownView && leaf.view.file?.path === path) await leaf.view.save();
-    },
-    undone: path => {
-      rerenderReadingViews(
-        this.app.workspace
-          .getLeavesOfType("markdown")
-          .flatMap(leaf => (leaf.view instanceof MarkdownView ? [leaf.view] : []))
-          .map(view => ({
-            path: view.file?.path,
-            reading: view.getMode() === "preview",
-            rerender: () => view.previewMode.rerender(true)
-          })),
-        path
-      );
-      const map = this.bookChapterMaps.get(path);
-      if (map) void this.bookCallouts.reconcile(map);
-    },
-    now: () => Date.now(),
-    setTick: (run, ms) => window.setInterval(run, ms),
-    clearTick: handle => window.clearInterval(handle as number)
+  /** Read by name from outside (the owner install guard and the test harness): a running chapter job must stay visible. */
+  readonly bookNotesApply: BookChapterJobs["bookNotesApply"] = this.bookChapterJobs.bookNotesApply;
+  readonly bookRefindSlot: BookChapterJobs["bookRefindSlot"] = this.bookChapterJobs.bookRefindSlot;
+  private readonly bookNoteView: BookNoteView = new BookNoteView({
+    app: () => this.app,
+    openMarkdownViews: path => this.openMarkdownViews(path),
+    language: () => this.settings.language,
+    isChapter: path => this.bookChapterJobs.bookNotes.isChapter(path),
+    paintNotes: () => this.bookChapterJobs.bookNotes.paint(),
+    refreshNotes: () => this.bookChapterJobs.bookNotes.refresh(),
+    findPicture: (...args) => this.bookRefindSlot.find(...args)
   });
-  /** "Find another picture" for one picture of a chapter (V3.3 P5.1b): the job, cancel, messages and the undo of the last swap. */
-  private readonly bookRefindSlot = new BookRefindSlot({
-    ...this.chapterJobPorts(),
-    run: (path, url, signal, direction) => this.runBookRefind(path, url, signal, direction)
-  });
-  /** The light-green mark on the paragraphs just rewritten, in every open editor of the note (10 s). */
-  private readonly bookHighlights = new AppliedHighlights({
-    targets: () => this.bookHighlightTargets(),
-    setTimer: (run, ms) => window.setTimeout(run, ms),
-    clearTimer: handle => window.clearTimeout(handle as number)
-  });
-  /** The reading view's mark: the rendered sections of the applied paragraphs wear the same light-green class for 10 s (post-processor + a re-render). */
-  private readonly readingHighlight = new ReadingHighlight({
-    views: () =>
-      this.app.workspace.getLeavesOfType("markdown").flatMap(leaf => {
-        const view = leaf.view;
-        if (!(view instanceof MarkdownView)) return [];
-        return [
-          {
-            path: view.file?.path,
-            reading: view.getMode() === "preview",
-            rerender: () => view.previewMode.rerender(true),
-            unmark: () =>
-              view.previewMode?.containerEl
-                ?.querySelectorAll(".vam-book-applied")
-                .forEach(el => el.removeClass("vam-book-applied"))
-          }
-        ];
-      }),
-    setTimer: (run, ms) => window.setTimeout(run, ms),
-    clearTimer: handle => window.clearTimeout(handle as number)
-  });
-  /** The marks follow the paragraphs' text in the note as it is now (the offsets of the apply are stale once the review box is stamped), never a callout. */
-  private async showBookHighlight(
-    path: string,
-    ranges: readonly { from: number; to: number }[],
-    afters: readonly string[]
-  ): Promise<void> {
-    let found = ranges;
-    try {
-      const file = this.app.vault.getAbstractFileByPath(path);
-      if (file instanceof TFile)
-        found = await locateAppliedShown(
-          { editor: () => this.openMarkdownViews(path)[0]?.text(), file: () => this.app.vault.read(file) },
-          afters
-        );
-    } catch {
-      found = [];
-    }
-    this.bookHighlights.show(path, found);
-    this.readingHighlight.show(path, afters);
-  }
-  private bookHighlightTargets(): HighlightTarget[] {
-    const out: HighlightTarget[] = [];
-    for (const leaf of this.app.workspace.getLeavesOfType("markdown")) {
-      const view = leaf.view;
-      if (!(view instanceof MarkdownView)) continue;
-      const cm = (view.editor as unknown as { cm?: EditorView }).cm;
-      if (!cm) continue;
-      out.push({
-        key: view,
-        path: () => view.file?.path,
-        set: ranges => cm.dispatch({ effects: setApplied.of(ranges) })
-      });
-    }
-    return out;
-  }
-  /** The header action, the menu item and the command end here. */
-  private applyBookNotes(path: string): void {
-    this.bookNotesApply.press(path);
-  }
-  /** Finds the chapter's map and card, then runs the runner's notes job (a refusal or failure is thrown to the controller). */
-  private async runBookNotes(path: string, signal: AbortSignal): Promise<NotesApplyResult> {
-    for (const { file, map } of await this.repo.readableMaps()) {
-      const node = map.nodes.find(item => item.path === path);
-      const read = readBookPipeline(map);
-      if (node && read.kind === "usable" && effectiveOrder(read.data).includes(node.id))
-        return await this.bookPipelineRuns.applyNotes(file.path, node.id, { signal });
-    }
-    throw new BookPipelineRunError("missing");
-  }
-  /** A card the picture-book engine wrote (any of its front-matter fields), also after the book's pipeline record was archived. */
-  private engineWrittenNote(path: string): boolean {
-    const file = this.app.vault.getAbstractFileByPath(path);
-    const fm = file instanceof TFile ? this.app.metadataCache.getFileCache(file)?.frontmatter : undefined;
-    return !!fm && ["pipeline-role", "pipeline-stage", "book-role"].some(key => !!fm[key]);
-  }
-  /** Repair: removes the repeated pictures (one address stays once) from every chapter of the book the active chapter belongs to. */
-  private async dedupeBookPictures(path: string): Promise<void> {
-    // A book whose pipeline record was archived (back on the old engine) is found by the map that holds the card.
-    // A map whose live pipeline holds the card comes first, so the busy check below sees a running book.
-    let mapPath = this.bookChapterMaps.get(path);
-    if (!mapPath) {
-      const holders = (await this.repo.readableMaps()).filter(({ map }) => map.nodes.some(node => node.path === path));
-      const live = holders.find(({ map }) => {
-        const read = readBookPipeline(map);
-        const node = map.nodes.find(item => item.path === path);
-        return read.kind === "usable" && !!node && effectiveOrder(read.data).includes(node.id);
-      });
-      mapPath = (live ?? holders[0])?.file.path;
-    }
-    if (!mapPath) return;
-    if (this.bookPipelineRuns.isRunning(mapPath) || this.bookPipelineRuns.isApplyingNotes(mapPath)) {
-      new Notice(t("ui.book_refused_drive_running"));
-      return;
-    }
-    const map = await this.repo.readMap(mapPath);
-    let removed = 0;
-    let chapters = 0;
-    for (const chapter of repairChapterPaths(map, note => this.engineWrittenNote(note))) {
-      let count = 0;
-      const result = await this.bookNoteWriter(chapter, raw => {
-        const out = dedupeFiguresStamped(raw);
-        count = out?.removed ?? 0;
-        return out?.raw ?? raw;
-      });
-      if (result === "written" && count) {
-        removed += count;
-        chapters++;
-      }
-    }
-    new Notice(removed ? t("ui.book_dedupe_done_0_1", removed, chapters) : t("ui.book_dedupe_none"));
-  }
-  /** Finds the chapter's map and card, then runs the runner's picture job (a refusal or failure is thrown to the controller). */
-  private async runBookRefind(
-    path: string,
-    url: string,
-    signal: AbortSignal,
-    direction?: RefindDirection
-  ): Promise<RefindResult> {
-    for (const { file, map } of await this.repo.readableMaps()) {
-      const node = map.nodes.find(item => item.path === path);
-      const read = readBookPipeline(map);
-      if (node && read.kind === "usable" && effectiveOrder(read.data).includes(node.id))
-        return await this.bookPipelineRuns.refindSlot(file.path, node.id, url, {
-          signal,
-          ...(direction ? { direction } : {})
-        });
-    }
-    throw new BookPipelineRunError("missing");
-  }
   /** The note backup service: works with no map tab open (the runner, the notes apply and the map view all use it). */
   backupBookNote(path: string, content: string): Promise<{ ok: true; path: string } | { ok: false }> {
     return backupNoteFile(this.app.vault, {
@@ -690,123 +465,12 @@ export default class VisualAgentMapPlugin extends Plugin {
       content
     });
   }
-  /** Every markdown tab as the notes controller sees it. */
-  private bookNoteLeaves(): NotesLeaf[] {
-    const out: NotesLeaf[] = [];
-    for (const leaf of this.app.workspace.getLeavesOfType("markdown")) {
-      const view = leaf.view;
-      if (!(view instanceof MarkdownView)) continue;
-      out.push({
-        key: view,
-        path: () => view.file?.path,
-        text: () => shownText(view),
-        addAction: (label, run) => {
-          const el = view.addAction("pencil", label, run);
-          el.addClass("vam-book-apply-notes");
-          const span = el.createSpan({ cls: "vam-book-apply-label", text: label });
-          return {
-            setLabel: next => {
-              el.setAttr("aria-label", next);
-              span.setText(next);
-            },
-            setDisabled: reason => {
-              el.toggleClass("is-disabled", !!reason);
-              if (reason) el.setAttr("aria-disabled", "true");
-              else el.removeAttribute("aria-disabled");
-              el.setAttr("title", reason ?? "");
-            },
-            remove: () => el.remove()
-          };
-        }
-      });
-    }
-    return out;
-  }
-  /** Of the notes shown, the ones that are chapters of a usable picture book. Maps are read only when a shown note says it is a map node. */
-  private async bookChapterPaths(paths: string[]): Promise<Set<string>> {
-    const found = new Set<string>();
-    const candidates = new Set(
-      paths.filter(path => {
-        const file = this.app.vault.getAbstractFileByPath(path);
-        return file instanceof TFile && this.app.metadataCache.getFileCache(file)?.frontmatter?.["agent-map-node"];
-      })
-    );
-    if (!candidates.size) return found;
-    const maps = await this.repo.readableMaps();
-    for (const { file, map } of maps) {
-      const read = readBookPipeline(map);
-      if (read.kind !== "usable") continue;
-      for (const node of map.nodes)
-        if (candidates.has(node.path) && effectiveOrder(read.data).includes(node.id)) {
-          found.add(node.path);
-          this.bookChapterMaps.set(node.path, file.path);
-        }
-    }
-    // A closed, renamed or deleted map, or a chapter that left the book, no longer points anywhere.
-    const live = new Set(maps.map(({ file }) => file.path));
-    for (const [chapter, mapPath] of this.bookChapterMaps)
-      if (!live.has(mapPath) || (candidates.has(chapter) && !found.has(chapter))) this.bookChapterMaps.delete(chapter);
-    return found;
-  }
-  private bookPaintTimer: number | null = null;
-  private paintBookNotesSoon(): void {
-    if (this.bookPaintTimer !== null) return;
-    this.bookPaintTimer = window.setTimeout(() => {
-      this.bookPaintTimer = null;
-      this.bookNotes.paint();
-    }, 50);
-  }
-  private refreshBookNotesSoon(): void {
-    if (this.bookNotesTimer !== null) window.clearTimeout(this.bookNotesTimer);
-    this.bookNotesTimer = window.setTimeout(() => {
-      this.bookNotesTimer = null;
-      void this.bookNotes.refresh();
-    }, 300);
-  }
-  /** The active markdown editor as the notes controller reads it (source and live preview; reading mode has no editor). */
-  private bookNotesEditor(editor: Editor, file: TFile | null): NotesEditor {
-    return {
-      path: file?.path,
-      text: () => editor.getValue(),
-      selection: () => ({
-        from: editor.posToOffset(editor.getCursor("from")),
-        to: editor.posToOffset(editor.getCursor("to"))
-      })
-    };
-  }
-  /** The picture at the cursor of a chapter in an editor (the image line, its caption or its source line); undefined elsewhere. */
-  private bookFigureAt(editor: Editor, path: string | undefined): { path: string; url: string } | undefined {
-    if (!path || !this.bookNotes.isChapter(path)) return undefined;
-    const url = figureUrlAt(editor.getValue(), editor.getCursor().line);
-    return url ? { path, url } : undefined;
-  }
-  /**
-   * An annotation that asks for another picture (see the annotation controller): the picture at or nearest `line` of a book chapter is
-   * searched again with the annotation's direction. Anything that is no book chapter, or has no picture, answers why not (no search).
-   */
-  private async refindPictureForAnnotation(
-    path: string,
-    line: number,
-    direction: RefindDirection,
-    signal: AbortSignal
-  ): Promise<PictureOutcome> {
-    const notBook = { replaced: false as const, reason: t("ui.annotation_picture_not_book") };
-    if (!this.bookNotes.isChapter(path)) return notBook;
-    const file = this.app.vault.getAbstractFileByPath(path);
-    const text =
-      this.openMarkdownViews(path)[0]?.text() ?? (file instanceof TFile ? await this.app.vault.read(file) : "");
-    const near = nearestFigureUrl(text, line);
-    if (!near) return notBook;
-    const caption = near.exact ? "" : (readFigure(text, near.url, this.settings.language)?.lines[1] ?? "").trim();
-    const done = caption ? t("ui.annotation_picture_done_nearest_0", caption) : t("ui.annotation_picture_done");
-    return await this.bookRefindSlot.find(path, near.url, direction, signal, done);
-  }
   /** The editor menu item and the command of "find another picture" (no public API for a picture's menu in reading mode). */
   private registerBookRefind(): void {
     const refind = this.bookRefindSlot;
     this.registerEvent(
       this.app.workspace.on("editor-menu", (menu, editor, view) => {
-        const at = this.bookFigureAt(editor, view.file?.path);
+        const at = this.bookNoteView.bookFigureAt(editor, view.file?.path);
         if (!at) return;
         const running = refind.isRunning(at.path);
         menu.addItem(item =>
@@ -822,7 +486,7 @@ export default class VisualAgentMapPlugin extends Plugin {
         id: "book-refind-image",
         name: t("ui.command_book_refind_image"),
         editorCheckCallback: (checking, editor, ctx) => {
-          const at = this.bookFigureAt(editor, ctx.file?.path);
+          const at = this.bookNoteView.bookFigureAt(editor, ctx.file?.path);
           if (!at) return false;
           if (!checking) refind.press(at.path, at.url);
           return true;
@@ -836,8 +500,9 @@ export default class VisualAgentMapPlugin extends Plugin {
         name: t("ui.command_book_dedupe_pictures"),
         checkCallback: checking => {
           const path = this.app.workspace.getActiveViewOfType(MarkdownView)?.file?.path;
-          if (!path || !(this.bookNotes.isChapter(path) || this.engineWrittenNote(path))) return false;
-          if (!checking) void this.dedupeBookPictures(path);
+          if (!path || !(this.bookChapterJobs.bookNotes.isChapter(path) || this.bookCleanup.engineWrittenNote(path)))
+            return false;
+          if (!checking) void this.bookCleanup.dedupeBookPictures(path);
           return true;
         }
       }),
@@ -845,17 +510,17 @@ export default class VisualAgentMapPlugin extends Plugin {
     });
   }
   private registerBookNotes(): void {
-    const notes = this.bookNotes;
+    const notes = this.bookChapterJobs.bookNotes;
     this.registerEvent(
       this.app.workspace.on("editor-menu", (menu, editor, view) => {
-        const plan = notes.menu(this.bookNotesEditor(editor, view.file));
+        const plan = notes.menu(this.bookNoteView.bookNotesEditor(editor, view.file));
         if (!plan) return;
         menu.addItem(item =>
           item
             .setTitle(plan.add.title)
             .setIcon("pencil")
             .setDisabled(plan.add.disabled)
-            .onClick(() => notes.add(this.bookNotesEditor(editor, view.file)))
+            .onClick(() => notes.add(this.bookNoteView.bookNotesEditor(editor, view.file)))
         );
         const apply = plan.apply;
         if (apply)
@@ -873,7 +538,7 @@ export default class VisualAgentMapPlugin extends Plugin {
         name: t("ui.command_book_note_add"),
         editorCheckCallback: (checking, editor, ctx) => {
           if (!notes.isChapter(ctx.file?.path)) return false;
-          if (!checking) notes.add(this.bookNotesEditor(editor, ctx.file));
+          if (!checking) notes.add(this.bookNoteView.bookNotesEditor(editor, ctx.file));
           return true;
         }
       }),
@@ -912,29 +577,32 @@ export default class VisualAgentMapPlugin extends Plugin {
       const info = ctx.getSectionInfo(el);
       if (
         info &&
-        this.readingHighlight.marks.wears(ctx.sourcePath, sectionSource(info.text, info.lineStart, info.lineEnd))
+        this.bookNoteView.readingHighlight.marks.wears(
+          ctx.sourcePath,
+          sectionSource(info.text, info.lineStart, info.lineEnd)
+        )
       )
         el.addClass("vam-book-applied");
       // A reading view of a chapter shows new text (an apply or undo written to the file): the header action follows it now.
-      if (this.bookChapterMaps.has(ctx.sourcePath)) this.paintBookNotesSoon();
+      if (this.bookChapterJobs.chapterMaps.has(ctx.sourcePath)) this.bookNoteView.paintBookNotesSoon();
     });
-    this.registerEvent(this.app.workspace.on("file-open", () => this.bookHighlights.sync()));
-    this.registerEvent(this.app.workspace.on("active-leaf-change", () => this.bookHighlights.sync()));
-    this.registerEvent(this.app.workspace.on("layout-change", () => this.bookHighlights.sync()));
-    this.registerEvent(this.app.workspace.on("file-open", () => this.refreshBookNotesSoon()));
-    this.registerEvent(this.app.workspace.on("active-leaf-change", () => this.refreshBookNotesSoon()));
-    this.registerEvent(this.app.workspace.on("layout-change", () => this.refreshBookNotesSoon()));
+    this.registerEvent(this.app.workspace.on("file-open", () => this.bookNoteView.bookHighlights.sync()));
+    this.registerEvent(this.app.workspace.on("active-leaf-change", () => this.bookNoteView.bookHighlights.sync()));
+    this.registerEvent(this.app.workspace.on("layout-change", () => this.bookNoteView.bookHighlights.sync()));
+    this.registerEvent(this.app.workspace.on("file-open", () => this.bookNoteView.refreshBookNotesSoon()));
+    this.registerEvent(this.app.workspace.on("active-leaf-change", () => this.bookNoteView.refreshBookNotesSoon()));
+    this.registerEvent(this.app.workspace.on("layout-change", () => this.bookNoteView.refreshBookNotesSoon()));
     this.registerEvent(this.app.workspace.on("editor-change", () => notes.paint()));
     this.registerEvent(
       this.app.vault.on("modify", file => {
         if (file instanceof TFile && this.isMap(file)) {
-          this.refreshBookNotesSoon();
+          this.bookNoteView.refreshBookNotesSoon();
           void this.bookPipelineRuns.mapModified(file.path);
         } else notes.paint();
       })
     );
     this.app.workspace.onLayoutReady(() => {
-      this.refreshBookNotesSoon();
+      this.bookNoteView.refreshBookNotesSoon();
       void this.autoResumeBooks();
     });
   }
@@ -1131,7 +799,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       this.views()
         .find(view => view.mapPath === mapPath)
         ?.refreshBookProgress();
-      this.bookNotes.paint();
+      this.bookChapterJobs.bookNotes.paint();
     },
     callouts: {
       reconcile: path => this.bookCallouts.reconcile(path),
@@ -1267,8 +935,15 @@ export default class VisualAgentMapPlugin extends Plugin {
   exchanges: AiExchangeLog | null = null;
   /** Token usage of every provider call (`ai-usage.json`); null until onload has the plugin folder. Views query and subscribe to it. */
   usage: AiUsageStore | null = null;
-  private readonly currentModelListeners = new Set<(model: string) => void>();
-  private readonly treeModelListeners = new Set<(model: string) => void>();
+  readonly currentModelListeners = new Set<(model: string) => void>();
+  readonly treeModelListeners = new Set<(model: string) => void>();
+  private readonly markdownAi: MarkdownContextAi = new MarkdownContextAi(this.aiCalls, {
+    app: () => this.app,
+    contextImage: (image, signal) => this.markdownContextImage(image, signal),
+    pluginDirectory: () => this.pluginDirectory(),
+    currentModelChoice: () => this.currentModelChoice(),
+    confirmAiUsage: (model, run) => this.confirmAiUsage(model, run)
+  });
   readonly modelDiscovery = new ModelDiscovery(
     () => this.codexDiagnostic().installed,
     () => this.loadCodexModels(),
@@ -1544,7 +1219,7 @@ export default class VisualAgentMapPlugin extends Plugin {
         this.runConfirmedMarkdownContextAi(prepared, model, signal, undefined, false, false, () => undefined),
       isManagedNote: notePath => this.repo.isArgumentManagedNote(notePath),
       refindPicture: (notePath, line, direction, signal) =>
-        this.refindPictureForAnnotation(notePath, line, direction, signal)
+        this.bookNoteView.refindPictureForAnnotation(notePath, line, direction, signal)
     }));
     this.addChild(markdownAnnotations);
     this.registerEditorExtension(markdownAnnotations.extension);
@@ -1901,7 +1576,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     // Its own callback, not part of finishStartup: the conversion writes files and must stay apart from the start-up
     // checks that call finishStartup on a bare plugin.
     this.app.workspace.onLayoutReady(() => {
-      void this.migrateNoteStyles().then(() => this.refreshNoteStyles());
+      void this.migrateNoteStyles().then(() => refreshNoteStyles(this));
     });
     this.registerVaultEvents();
     this.registerLivingIdentity();
@@ -2013,58 +1688,13 @@ export default class VisualAgentMapPlugin extends Plugin {
       console.warn("Visual Agent Map initialization", error);
     }
   }
-  /** Reads the style files into the store once at start (read only), so a `file:` style resolves on its first use. */
-  private async refreshNoteStyles(): Promise<void> {
-    try {
-      await this.noteStyles.refresh();
-    } catch (error) {
-      this.logs.appendLog(
-        "warn",
-        `Note styles were not read at start: ${error instanceof Error ? error.message : String(error)}`
-      );
-    }
-  }
   /**
    * Converts the 0.28.0 custom templates and tones once (the one write VAM makes on load), then says once which maps
    * carried a style that is no longer used. After the first load that has done both, nothing is scanned or written.
    * Never throws.
    */
-  async migrateNoteStyles(): Promise<void> {
-    try {
-      await this.ready;
-      const marker = this.settings.noteStyleRecipe;
-      if (marker?.migrated && marker.mapsNotified) return;
-      // Read only: maps with a style of their own, by title (the file name when the title is empty), in path order.
-      const found = new Map<string, string>();
-      for (const { file, map } of await this.repo.readableMaps()) {
-        const styled = [map.detailTemplateId, map.toneId].some(id => typeof id === "string" && id !== "");
-        if (styled) found.set(file.path, map.title.trim() || file.name.replace(/\.md$/i, ""));
-      }
-      const mapsWithStyle = [
-        ...new Set([...found].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, name]) => name))
-      ];
-      const result = await this.noteStyles.migrateLegacy({ mapsWithStyle });
-      if (result.status === "already" && result.error) {
-        this.logs.appendLog("warn", `Note style maps record was not saved: ${result.error}`);
-      } else if (result.status === "failed") {
-        this.logs.appendLog("warn", `Note style conversion failed: ${result.error ?? "unknown error"}`);
-        new Notice(t("ui.note_style_migrate_failed"));
-      } else if (result.notify) {
-        const maps = result.notify.maps.join(t("ui.list_separator"));
-        const text = [
-          t("ui.note_style_maps_notice_0", maps),
-          result.notify.defaultName ? t("ui.note_style_maps_notice_default_0", result.notify.defaultName) : ""
-        ]
-          .filter(Boolean)
-          .join(" ");
-        new Notice(text, 0);
-      }
-    } catch (error) {
-      this.logs.appendLog(
-        "warn",
-        `Note style conversion did not run: ${error instanceof Error ? error.message : String(error)}`
-      );
-    }
+  migrateNoteStyles(): Promise<void> {
+    return migrateNoteStyles(this);
   }
   private dropKnowledgeIndex(file: unknown, oldPath?: string): void {
     if (file instanceof TFile)
@@ -2453,12 +2083,8 @@ export default class VisualAgentMapPlugin extends Plugin {
     return this.modelDiscovery.subscribe(listener);
   }
   /** The current model (settings page and chat menu share it): save it and tell every listener. */
-  async setCurrentModel(model: string): Promise<void> {
-    if (typeof model !== "string" || !model.trim()) return;
-    this.settings.cliModel = model.trim();
-    await this.saveSettings();
-    this.rereadAllViews();
-    for (const listener of [...this.currentModelListeners]) listener(this.settings.cliModel);
+  setCurrentModel(model: string): Promise<void> {
+    return setCurrentModel(this, model);
   }
   /** Opens the read-only full-prompt preview; `trigger` gets the focus back when it closes. */
   openPromptPreview(trigger?: HTMLElement, styleOf?: () => RunStyle): void {
@@ -2470,10 +2096,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   }
   /** The current model and reasoning level, resolved the one way every entry point shares (ADR-021). */
   currentModelChoice(): ModelChoice {
-    const { model, reasoning } = resolveTaskModel({
-      current: { model: this.settings.cliModel, reasoning: normalizeReasoningLevel(this.settings.cliReasoning) }
-    });
-    return { model, reasoning };
+    return currentModelChoice(this);
   }
   /**
    * The model and reasoning for drawing the tree and chatting (map chat, topic chat, expanding, AI explore, outlines), resolved the one
@@ -2481,80 +2104,37 @@ export default class VisualAgentMapPlugin extends Plugin {
    * model's provider; a Codex fast model missing from a ready model list is not used.
    */
   treeModelChoice(): ModelChoice {
-    const content = this.currentModelChoice();
-    return resolveTreeModel({
-      content,
-      provider: this.runtimeIdFor(content.model),
-      model: this.settings.treeModel,
-      reasoning: normalizeReasoningLevel(this.settings.treeReasoning),
-      fastAvailable: model =>
-        this.runtimeIdFor(model) === "claude" ||
-        this.modelDiscovery.state("codex").status !== "ready" ||
-        this.availableModels().includes(model)
-    });
+    return treeModelChoice(this);
   }
   /** The tree model (settings page and chat menu share it): "" is fast (automatic). Saves it and tells every listener. */
-  async setTreeModel(model: string): Promise<void> {
-    if (typeof model !== "string") return;
-    this.settings.treeModel = model.trim();
-    await this.saveSettings();
-    for (const listener of [...this.treeModelListeners]) listener(this.settings.treeModel);
+  setTreeModel(model: string): Promise<void> {
+    return setTreeModel(this, model);
   }
   subscribeTreeModel(listener: (model: string) => void): () => void {
-    this.treeModelListeners.add(listener);
-    return () => {
-      this.treeModelListeners.delete(listener);
-    };
+    return subscribeTreeModel(this, listener);
   }
   subscribeCurrentModel(listener: (model: string) => void): () => void {
-    this.currentModelListeners.add(listener);
-    return () => {
-      this.currentModelListeners.delete(listener);
-    };
+    return subscribeCurrentModel(this, listener);
   }
-  async refreshModelDiscovery(provider: "codex" | "claude"): Promise<ModelDiscoveryState> {
-    const state = await this.modelDiscovery.refresh(provider);
-    if (provider === "codex" && state.status === "ready") {
-      this.settings.models = state.models.join(", ");
-      await this.saveSettings();
-    }
-    return state;
+  refreshModelDiscovery(provider: "codex" | "claude"): Promise<ModelDiscoveryState> {
+    return refreshModelDiscovery(this, provider);
   }
   availableModels(): string[] {
-    const codex = this.modelDiscovery.state("codex");
-    const models =
-      codex.status === "idle" || codex.status === "loading"
-        ? this.settings.models
-            .split(/[\n,]/)
-            .map(value => value.trim())
-            .filter(Boolean)
-        : [...codex.models];
-    if (this.modelDiscovery.state("claude").status === "ready")
-      models.push(...CLAUDE_MODEL_CHOICES.map(choice => choice.id));
-    return [...new Set(models)];
+    return availableModels(this);
   }
   /** Which runtime serves `model`, without starting it. */
   private runtimeIdFor(model: string): AiRuntimeId {
     return this.aiRuntime.runtimeFor(model).capabilities.id;
   }
   modelLabel(model: string): string {
-    return (
-      CLAUDE_MODEL_CHOICES.find(choice => choice.id === model)?.label ?? `${t("ui.codex_provider_label")} · ${model}`
-    );
+    return modelLabel(model);
   }
   /** True when running AI with this model first asks the user to confirm the usage notice. */
   usageNoticePending(model: string): boolean {
-    return !this.usageNoticeSeen(model);
+    return usageNoticePending(this, model);
   }
-  private usageNoticeSeen(model: string): boolean {
-    return this.runtimeIdFor(model) === "claude"
-      ? this.settings.claudeUsageNoticeSeen
-      : this.settings.codexUsageNoticeSeen;
-  }
-  private async setUsageNoticeSeen(model: string): Promise<void> {
-    if (this.runtimeIdFor(model) === "claude") this.settings.claudeUsageNoticeSeen = true;
-    else this.settings.codexUsageNoticeSeen = true;
-    await this.saveSettings();
+  private setUsageNoticeSeen(model: string): Promise<void> {
+    return setUsageNoticeSeen(this, model);
   }
   resetCodexRuntime(): void {
     this.expansionCoordinator.stopAll();
@@ -2775,15 +2355,10 @@ export default class VisualAgentMapPlugin extends Plugin {
     this.bookPipelineRuns.dispose();
     this.bookCallouts.dispose();
     this.bookHandEdits.dispose();
-    if (this.bookNotesTimer !== null) window.clearTimeout(this.bookNotesTimer);
-    this.bookNotesTimer = null;
-    if (this.bookPaintTimer !== null) window.clearTimeout(this.bookPaintTimer);
-    this.bookPaintTimer = null;
     this.bookNotesApply.dispose();
     this.bookRefindSlot.dispose();
-    this.bookHighlights.dispose();
-    this.readingHighlight.release();
-    this.bookNotes.dispose();
+    this.bookNoteView.dispose();
+    this.bookChapterJobs.bookNotes.dispose();
     // The last pan or zoom is not lost: it is sent now, and only that viewport write may land after dispose.
     for (const view of [...this.viewportsPending]) view.flushViewportOnUnload();
     // In-flight work (a long Obsidian rename, a queued mutation) must not write into the vault after this point.
@@ -2802,50 +2377,6 @@ export default class VisualAgentMapPlugin extends Plugin {
     // Pending usage writes finish; later calls are no longer recorded.
     void this.usage?.dispose();
   }
-  /** The vault operations of the note style store (Vault and FileManager APIs only). */
-  private noteStylePort(): StyleFilePort {
-    const folderAt = (path: string) => {
-      const found = this.app.vault.getAbstractFileByPath(normalizePath(path));
-      return found instanceof TFolder ? found : null;
-    };
-    return {
-      list: async folder =>
-        (folderAt(folder)?.children ?? [])
-          .filter((child): child is TFile => child instanceof TFile && child.extension === "md")
-          .map(child => child.name),
-      read: path => {
-        const file = this.app.vault.getAbstractFileByPath(normalizePath(path));
-        if (!(file instanceof TFile)) return Promise.reject(new Error(path));
-        return this.app.vault.read(file);
-      },
-      folderExists: path => folderAt(path) !== null,
-      createFolder: async path => {
-        let current = "";
-        for (const part of normalizePath(path).split("/")) {
-          current = current ? `${current}/${part}` : part;
-          if (!this.app.vault.getAbstractFileByPath(current)) await this.app.vault.createFolder(current);
-        }
-      },
-      create: async (path, content) => {
-        await this.app.vault.create(normalizePath(path), content);
-      },
-      modify: async (path, content) => {
-        const file = this.app.vault.getAbstractFileByPath(normalizePath(path));
-        if (!(file instanceof TFile)) throw new Error(path);
-        await this.app.vault.modify(file, content);
-      },
-      trash: async path => {
-        const file = this.app.vault.getAbstractFileByPath(normalizePath(path));
-        if (file instanceof TFile) await this.app.fileManager.trashFile(file);
-      },
-      // FileManager.renameFile (not Vault.rename): it also updates links to the file; it rejects when the target exists.
-      rename: async (from, to) => {
-        const file = this.app.vault.getAbstractFileByPath(normalizePath(from));
-        if (!(file instanceof TFile)) throw new Error(from);
-        await this.app.fileManager.renameFile(file, normalizePath(to));
-      }
-    };
-  }
   /** Folder rename and the command that opens the block folder. Nothing here creates a file on load. */
   private registerNoteStyleEntrypoints(): void {
     this.registerEvent(
@@ -2859,48 +2390,16 @@ export default class VisualAgentMapPlugin extends Plugin {
     });
   }
   /** Creates the block folders (Templates and Tones) when they are missing, shows where they are and reveals the folder. */
-  async openNoteStylesFolder(): Promise<string | null> {
-    try {
-      const folder = await this.noteStyles.ensureBlockFolder();
-      new Notice(t("ui.note_style_folder_opened_0", folder));
-      const target = this.app.vault.getAbstractFileByPath(normalizePath(folder));
-      if (target) {
-        // Best effort: the file explorer shows the folder when it is open; the Notice names the path either way.
-        const explorer = this.app.workspace.getLeavesOfType?.("file-explorer")?.[0]?.view as
-          { revealInFolder?: (item: TAbstractFile) => void } | undefined;
-        explorer?.revealInFolder?.(target);
-      }
-      return folder;
-    } catch (error) {
-      // The raw system error goes to the log; the Notice says what to do.
-      this.logs.appendLog(
-        "warn",
-        `${t("ui.note_style_folder_open_failed")} ${error instanceof Error ? error.message : String(error)}`
-      );
-      new Notice(t("ui.note_style_folder_open_failed"));
-      return null;
-    }
+  openNoteStylesFolder(): Promise<string | null> {
+    return openNoteStylesFolder(this);
   }
   /**
    * "Edit" a part of the custom note styles: a built-in is first saved as "My <name>" (a new file, no setting changes), a
    * file is opened as it is. Opens the file in a tab and returns the ref now behind it, or null (with a Notice) when it
    * could not be done.
    */
-  async editNotePart(category: PartCategory, ref: string): Promise<string | null> {
-    try {
-      // A built-in is copied once: a file that already holds the same text is opened instead of another copy.
-      const { ref: target, created } = await this.noteStyles.copyPartOnce(category, ref);
-      if (created) new Notice(t("ui.part_notice_saved_as_0", target.slice("file:".length)));
-      await this.noteStyles.refresh();
-      const path = this.noteStyles.partFilePath(category, target);
-      const file = path ? this.app.vault.getAbstractFileByPath(normalizePath(path)) : null;
-      if (!(file instanceof TFile)) throw new Error("not a file");
-      await this.app.workspace.getLeaf("tab").openFile(file);
-      return target;
-    } catch {
-      new Notice(t("ui.block_notice_open_failed"));
-      return null;
-    }
+  editNotePart(category: PartCategory, ref: string): Promise<string | null> {
+    return editNotePart(this, category, ref);
   }
   /**
    * The topics (notes) that name a style in their `note-style` frontmatter, read from the metadata cache. Read only: the
@@ -2908,12 +2407,7 @@ export default class VisualAgentMapPlugin extends Plugin {
    * cannot see.
    */
   topicNoteStyleRefs(): { path: string; ref: string }[] {
-    const found: { path: string; ref: string }[] = [];
-    for (const file of this.app.vault.getMarkdownFiles()) {
-      const ref: unknown = this.app.metadataCache.getFileCache(file)?.frontmatter?.["note-style"];
-      if (typeof ref === "string" && ref) found.push({ path: file.path, ref });
-    }
-    return found;
+    return topicNoteStyleRefs(this);
   }
   /**
    * Renames a style or part file from the manage window and follows it (settings-redesign decision 1): `noteStyleByKind`,
@@ -2967,20 +2461,8 @@ export default class VisualAgentMapPlugin extends Plugin {
     return setGlobalPart(noteStylePorts(this), category, ref);
   }
   /** Saves a custom style from the editor and says what happened in a Notice; the result goes back to the editor. */
-  async saveNoteRecipe(input: SaveRecipeInput): Promise<SaveRecipeResult> {
-    const result = await this.noteStyles.saveRecipe(input);
-    if (result.ok) new Notice(t("ui.recipe_notice_saved_0", result.ref.slice("file:".length)));
-    else
-      new Notice(
-        t(
-          result.reason === "name"
-            ? "ui.recipe_notice_name_unavailable"
-            : result.reason === "changed"
-              ? "ui.recipe_notice_changed"
-              : "ui.recipe_notice_failed"
-        )
-      );
-    return result;
+  saveNoteRecipe(input: SaveRecipeInput): Promise<SaveRecipeResult> {
+    return saveNoteRecipe(this, input);
   }
   async saveSettings(): Promise<void> {
     setMapChatAutoMaxCalls(this.settings.maxAutoCalls);
@@ -3141,7 +2623,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     hooks?: { noticeOpening?: () => void }
   ): Promise<boolean> {
     if (!(await this.aiReadyForModel(model))) return false;
-    if (!this.usageNoticeSeen(model)) {
+    if (this.usageNoticePending(model)) {
       const provider = this.runtimeIdFor(model);
       hooks?.noticeOpening?.();
       // Two runs that start together wait for one notice.
@@ -3253,69 +2735,13 @@ export default class VisualAgentMapPlugin extends Plugin {
   closeStaleDetails(): void {
     this.nodeDetailsSidebar.closeStaleDetails();
   }
-  private async markdownContextImage(image: HTMLImageElement, signal: AbortSignal): Promise<string> {
-    if (signal.aborted || !image.complete || !image.naturalWidth) throw new Error(t("ui.context_ai_image_unavailable"));
-    // Use the already loaded pixels first. Cross-origin images can taint the canvas.
-    try {
-      const canvas = createEl("canvas");
-      const scale = Math.min(1, 2048 / Math.max(image.naturalWidth, image.naturalHeight));
-      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
-      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
-      const context = canvas.getContext("2d");
-      if (context) {
-        context.drawImage(image, 0, 0, canvas.width, canvas.height);
-        return canvas.toDataURL("image/png");
-      }
-    } catch {
-      /* Resolve a Vault attachment or an explicitly selected public image below. */
-    }
-    let bytes: ArrayBuffer;
-    const embeddedPath = image.closest(".internal-embed")?.getAttribute("src")?.split("#")[0];
-    const view = this.app.workspace
-      .getLeavesOfType("markdown")
-      .map(leaf => leaf.view)
-      .find(view => view instanceof MarkdownView && view.containerEl.contains(image));
-    const file = embeddedPath
-      ? this.app.metadataCache.getFirstLinkpathDest(
-          embeddedPath,
-          view instanceof MarkdownView ? (view.file?.path ?? "") : ""
-        )
-      : null;
-    const remote = image.currentSrc || image.src;
-    if (file instanceof TFile) bytes = await this.app.vault.readBinary(file);
-    else if (/^https?:\/\//i.test(remote)) {
-      // A web image the note already shows: canvas reads are blocked cross-origin, so fetch its bytes directly.
-      try {
-        bytes = (await requestUrl({ url: remote, method: "GET", throw: true })).arrayBuffer;
-      } catch {
-        throw new Error(t("ui.context_ai_image_download_failed"));
-      }
-    } else throw new Error(t("ui.context_ai_image_unavailable"));
-    if (signal.aborted) throw new Error(t("ui.ai_task_cancelled"));
-    if (bytes.byteLength > 10 * 1024 * 1024) throw new Error(t("ui.context_ai_image_unavailable"));
-    const buffer = Buffer.from(bytes);
-    const mime = buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
-      ? "image/png"
-      : buffer[0] === 255 && buffer[1] === 216
-        ? "image/jpeg"
-        : buffer.subarray(0, 3).toString() === "GIF"
-          ? "image/gif"
-          : buffer.subarray(0, 4).toString() === "RIFF" && buffer.subarray(8, 12).toString() === "WEBP"
-            ? "image/webp"
-            : "";
-    if (!mime) throw new Error(t("ui.context_ai_image_unavailable"));
-    return `data:${mime};base64,${buffer.toString("base64")}`;
+  private markdownContextImage(image: HTMLImageElement, signal: AbortSignal): Promise<string> {
+    return this.markdownAi.contextImage(image, signal);
   }
 
   /** Writes a generated image where `attachmentPath` puts attachments for `notePath`; returns the new file's path. */
-  private async saveGeneratedImage(dataUrl: string, notePath: string, name: string): Promise<string> {
-    const match = /^data:image\/(png|jpeg|webp);base64,(.+)$/.exec(dataUrl);
-    if (!match) throw new Error(t("ui.context_ai_image_not_generated"));
-    const extension = match[1] === "jpeg" ? "jpg" : match[1];
-    const path = await attachmentPath(this.app, `${name}.${extension}`, notePath);
-    const bytes = Buffer.from(match[2], "base64");
-    await this.app.vault.createBinary(path, bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
-    return path;
+  private saveGeneratedImage(dataUrl: string, notePath: string, name: string): Promise<string> {
+    return this.markdownAi.saveGeneratedImage(dataUrl, notePath, name);
   }
   /**
    * Web image search for the map chat: the Markdown quick action's `markdown.image-search` step through the model's web search,
@@ -3337,7 +2763,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   checkImageSuitability(request: ImageSuitabilityRequest, run: { signal: AbortSignal }): Promise<ImageLook> {
     return runImageSuitability(this.aiCalls, request, run);
   }
-  private async runConfirmedMarkdownContextAi<Input, Output>(
+  private runConfirmedMarkdownContextAi<Input, Output>(
     prepared: PreparedStep<Input, Output>,
     model: string,
     signal: AbortSignal,
@@ -3346,14 +2772,17 @@ export default class VisualAgentMapPlugin extends Plugin {
     generateImage = false,
     optionalWeb?: (event: CodexWebSearchEvent) => void
   ): Promise<string> {
-    let result: string | undefined;
-    const confirmed = await this.confirmAiUsage(model, async () => {
-      result = await this.runMarkdownContextAi(prepared, model, signal, image, webSearch, generateImage, optionalWeb);
-    });
-    if (!confirmed || result === undefined) throw new Error(t("ui.ai_task_cancelled"));
-    return result;
+    return this.markdownAi.runConfirmedMarkdownContextAi(
+      prepared,
+      model,
+      signal,
+      image,
+      webSearch,
+      generateImage,
+      optionalWeb
+    );
   }
-  private async runMarkdownContextAi<Input, Output>(
+  private runMarkdownContextAi<Input, Output>(
     prepared: PreparedStep<Input, Output>,
     model: string,
     signal: AbortSignal,
@@ -3365,45 +2794,15 @@ export default class VisualAgentMapPlugin extends Plugin {
     /** A run that is counted and limited as part of a bigger one (the picture search of a researched card). */
     own?: ImageSearchRun
   ): Promise<string> {
-    const searching = webSearch || optionalWeb !== undefined;
-    const capabilities = this.aiCalls.capabilitiesFor(model, { imageGeneration: generateImage });
-    const loaded = image ? await this.markdownContextImage(image, signal) : undefined;
-    const imageDataUrl = loaded ? await fitImageForInput(loaded, capabilities.imageInput, signal) : undefined;
-    if (signal.aborted) throw new Error(t("ui.ai_task_cancelled"));
-    // Fail before anything is registered or logged when there is no plugin directory (not desktop Obsidian).
-    this.pluginDirectory();
-    const effort = effectiveReasoningLevel(
-      { title: "Selected Markdown text", summary: "", detail: "", rules: "", task: prepared.prompt, ancestors: "" },
-      this.currentModelChoice().reasoning
-    );
-    // Selected-text AI writes into a note: its tokens count as "writeback".
-    return await this.aiCalls.run(
+    return this.markdownAi.runMarkdownContextAi(
       prepared,
-      {
-        model,
-        effort,
-        topic: "Markdown selection",
-        taskName: "markdown-context",
-        signal,
-        localCodex: !searching,
-        usage: { action: "writeback", ...(own?.usageMapPath ? { mapPath: own.usageMapPath } : {}) },
-        ...(own?.admission ? { admission: own.admission } : {}),
-        task: {
-          textOnly: !searching && !generateImage,
-          webSearchOnly: searching,
-          // Annotation runs carry the note: search only, no page fetching, so a URL cannot carry note text out (Codex: see codex-app-server).
-          ...(optionalWeb ? { optionalWebSearch: true, webFetch: false, onWebSearchEvent: optionalWeb } : {}),
-          generateImage,
-          imageDataUrl,
-          searchBudget: searching ? 4 : 0,
-          // Drawing takes longer than a text reply.
-          ...(generateImage ? { timeoutMs: 6 * 60 * 1000 } : own?.timeoutMs ? { timeoutMs: own.timeoutMs } : {})
-        }
-      },
-      (raw, exchange) => {
-        if (exchange.signal.aborted) throw new Error(t("ui.ai_task_cancelled"));
-        return raw;
-      }
+      model,
+      signal,
+      image,
+      webSearch,
+      generateImage,
+      optionalWeb,
+      own
     );
   }
   async openResearchMap(path: string): Promise<void> {

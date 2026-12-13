@@ -109,7 +109,9 @@ test('pressing a translate button re-reads the model, so a switch to Claude show
 
 test('the image action takes the model from plugin.currentModelChoice()', () => {
   const main = fs.readFileSync(path.join(root, 'main.ts'), 'utf8');
-  assert.match(main, /currentModelChoice\(\): ModelChoice \{\s*const \{ model, reasoning \} = resolveTaskModel\(\{\s*current:/);
+  const choices = fs.readFileSync(path.join(root, 'experiences/visual-map/model-choices.ts'), 'utf8');
+  assert.match(choices, /currentModelChoice\(plugin: ModelChoicePlugin\): ModelChoice \{\s*const \{ model, reasoning \} = resolveTaskModel\(\{\s*current:/);
+  assert.match(main, /currentModelChoice\(\): ModelChoice \{\s*return currentModelChoice\(this\);/);
   assert.match(main, /new MarkdownImageAction\(this\.app, \{\s*model: \(\) => this\.currentModelChoice\(\)\.model,\s*imageNeedsCodex/);
   assert.match(main, /imageNeedsCodex: \(\) => this\.runtimeIdFor\(this\.currentModelChoice\(\)\.model\) === "claude"/);
   const action = fs.readFileSync(path.join(root, 'experiences/markdown-context/image-action.ts'), 'utf8');

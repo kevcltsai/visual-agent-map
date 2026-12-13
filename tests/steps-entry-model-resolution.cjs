@@ -85,9 +85,10 @@ test('share translation defaults to the one resolution (#27)', () => {
 });
 
 test('selection AI and image translation take their reasoning from the one resolution (#22, #23)', () => {
-  const source = fs.readFileSync(path.resolve(__dirname, '..', 'main.ts'), 'utf8');
+  const source = fs.readFileSync(path.resolve(__dirname, '..', 'experiences', 'markdown-context', 'markdown-context-ai.ts'), 'utf8');
+  assert.match(fs.readFileSync(path.resolve(__dirname, '..', 'main.ts'), 'utf8'), /currentModelChoice: \(\) => this\.currentModelChoice\(\)/);
   const from = source.indexOf('task: prepared.prompt'); assert.ok(from >= 0);
   const call = source.slice(from, source.indexOf(');', from));
-  assert.match(call, /this\.currentModelChoice\(\)\.reasoning/);
+  assert.match(call, /this\.host\.currentModelChoice\(\)\.reasoning/);
   assert.doesNotMatch(call, /settings\.cliReasoning/);
 });

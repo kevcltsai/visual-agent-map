@@ -2292,7 +2292,7 @@ test('map chat D1: model output is never put into the page with innerHTML, and n
   for (const file of fs.readdirSync(dir).filter(name => name.endsWith('.ts'))) {
     const text = fs.readFileSync(path.join(dir, file), 'utf8');
     assert.doesNotMatch(text, /dragManager|\.internal\b/, file);
-    if (['map-chat.ts', 'map-chat-types.ts', 'chat-reply-basis.ts', 'chat-images.ts', 'chat-plan-card.ts', 'chat-impact.ts', 'chat-settings-menu.ts', 'chat-head-menu.ts', 'chat-plus-menu.ts', 'chat-waiting.ts', 'chat-resume.ts', 'chat-improve.ts', 'chat-resizer.ts', 'chat-book-ask.ts', 'chat-task-detail.ts', 'chat-chips.ts'].includes(file)) assert.doesNotMatch(text, /innerHTML|outerHTML|insertAdjacentHTML|MarkdownRenderer/, file);
+    if (['map-chat.ts', 'map-chat-types.ts', 'chat-reply-basis.ts', 'chat-images.ts', 'chat-plan-card.ts', 'chat-impact.ts', 'chat-settings-menu.ts', 'chat-head-menu.ts', 'chat-plus-menu.ts', 'chat-waiting.ts', 'chat-resume.ts', 'chat-improve.ts', 'chat-resizer.ts', 'chat-book-ask.ts', 'chat-task-detail.ts', 'chat-chips.ts', 'chat-task-line.ts'].includes(file)) assert.doesNotMatch(text, /innerHTML|outerHTML|insertAdjacentHTML|MarkdownRenderer/, file);
   }
   const coreDir = path.join(root, 'core');
   for (const file of fs.readdirSync(coreDir).filter(name => /^map-chat-.*\.ts$/.test(name)))

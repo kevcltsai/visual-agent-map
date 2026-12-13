@@ -1,6 +1,6 @@
 import { Keymap, setIcon } from "obsidian";
 import { t } from "../../i18n";
-import { summarizeBasis, type BasisSummaryEntry, type MapChatBasis, type ReplyBasis } from "../../core/map-chat-basis";
+import { type MapChatBasis, type ReplyBasis } from "../../core/map-chat-basis";
 import { type MapChatTurn } from "../../core/map-chat-context";
 import {
   mapChatAutoMaxCalls,
@@ -14,7 +14,6 @@ import { summarizeChatBatch, type ChatBatchSummary } from "../../core/map-chat-b
 import { renderChatMarkdown } from "../../core/map-chat-render";
 import { hasUnsavedChat } from "../../core/map-chat-transcript";
 import { groupTasks } from "../../core/map-chat-task";
-import { createProgressDisclosure, type ProgressDisclosureState } from "../../ui/progress-disclosure";
 import {
   clampMapChatWidth,
   countChatLines,
@@ -71,6 +70,7 @@ import { ChatResizer } from "./chat-resizer";
 import { ChatBookAsk } from "./chat-book-ask";
 import { ChatTaskDetail } from "./chat-task-detail";
 import { ChatChips } from "./chat-chips";
+import { ChatTaskLine } from "./chat-task-line";
 export * from "./map-chat-types";
 
 /** The lines that are results of actions (what the next round of a continuation is told), without the explanation notes. */
@@ -695,23 +695,6 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   private buildOutcome(row: HTMLElement, message: MapChatMessage): void {
     this.taskDetail.buildOutcome(row, message);
   }
-  private buildTaskDetail(
-    detail: HTMLElement,
-    message: MapChatMessage,
-    task: TaskContext,
-    data: {
-      running: boolean;
-      flow: MapChatFlow | null;
-      folded: MapChatLine[];
-      applied: MapChatPlanCard[];
-      basis: BasisSummaryEntry[];
-      rounds: MapChatMessage[];
-      retries: MapChatMessage[];
-      batch: TaskBatch | null;
-    }
-  ): void {
-    this.taskDetail.buildTaskDetail(detail, message, task, data);
-  }
   private canRetry(message: MapChatMessage, asked: MapChatMessage | undefined): boolean {
     return this.taskDetail.canRetry(message, asked);
   }
@@ -806,6 +789,27 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   }
   private set hasContext(value: boolean) {
     this.contextChips.hasContext = value;
+  }
+  private taskLinePart?: ChatTaskLine;
+  private get taskLine(): ChatTaskLine {
+    return (this.taskLinePart ??= new ChatTaskLine({
+      id: () => this.id,
+      stage: () => this.stage,
+      stageMessage: () => this.stageMessage(),
+      setStageEls: els => {
+        this.stageEls = els;
+      },
+      paintStage: () => this.paintStage(),
+      rowOf: message => this.rows.get(message)?.row,
+      renderLog: () => this.renderLog(),
+      countsText: counts => this.countsText(counts),
+      taskBatch: task => this.taskBatch(task),
+      shownFlow: task => this.shownFlow(task),
+      buildTaskDetail: (...args) => this.taskDetail.buildTaskDetail(...args),
+      needsLook: line => this.imageParts.needsLook(line),
+      buildPlanSummary: (box, plan) => this.planCard.buildPlanSummary(box, plan),
+      buildReplyUndo: (box, token) => this.replyParts.buildReplyUndo(box, token)
+    }));
   }
   private get replyParts(): ChatReplyBasis {
     return new ChatReplyBasis({
@@ -2084,6 +2088,21 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       cls: "vam-map-chat-body",
       attr: { id: this.id, role: "region", "aria-label": t("ui.map_chat_title") }
     });
+    this.buildHead();
+    this.buildOpening();
+    this.buildLog();
+    this.buildEntryPanels();
+    this.buildComposer();
+    this.buildInputEvents();
+    this.buildWindowEvents();
+    this.renderLog();
+    this.renderBusy();
+    this.stopWatching = this.host.watchModels(() => this.refreshControls());
+    this.stopWatchingImage = this.host.watchImage?.(() => this.refreshImage()) ?? null;
+    this.runSettings.renderImageMode();
+    this.runSettings.render();
+  }
+  private buildHead(): void {
     // Top strip: the title, one ⋯ menu (resume, new conversation, save) and close. The model menu lives in the message box.
     this.headEl = this.bodyEl.createDiv("vam-map-chat-head");
     this.headTitleEl = this.headEl.createSpan({ cls: "vam-map-chat-title", text: t("ui.map_chat_header_title") });
@@ -2150,6 +2169,8 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     }));
     setIcon(close, "x");
     close.addEventListener("click", () => this.setOpen(false, true));
+  }
+  private buildOpening(): void {
     // Opening screen only: the two ways in. Each tab names the panel it controls; the one composer below is shared by both.
     this.tabsEl = this.bodyEl.createDiv({
       cls: "vam-map-chat-tabs",
@@ -2192,6 +2213,8 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.guideTextEl = this.guideEl.createSpan({ cls: "vam-sr-only", text: t("ui.map_chat_empty_log") });
     this.restoredEl = this.bodyEl.createDiv({ cls: "vam-map-chat-restored" });
     this.restoredEl.hidden = true;
+  }
+  private buildLog(): void {
     // The log is not a live region: a streaming reply would be read out word by word. `liveEl` says each progress stage name once as it changes, then the whole turn once when it ends.
     // Not `aria-label`: Obsidian shows an aria-label as a hover tooltip, and this one would cover the chips below the log.
     const logLabelId = `${this.id}-log-label`;
@@ -2219,6 +2242,8 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.logEl.addEventListener("keydown", event => {
       if (event.key === "Enter") openInternal(event, event.target);
     });
+  }
+  private buildEntryPanels(): void {
     // Opening screen only: a secondary way in that needs no model. Tab order: the chips, the message field, the controls.
     this.heroActionsEl = this.bodyEl.createDiv({
       cls: "vam-map-chat-hero-actions",
@@ -2253,6 +2278,8 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.hintEl = this.bodyEl.createDiv({ cls: "vam-map-chat-plan-hint" });
     this.hintEl.hidden = true;
     this.statusEl = this.bodyEl.createDiv({ cls: "vam-map-chat-status", attr: { role: "status" } });
+  }
+  private buildComposer(): void {
     const form = this.bodyEl.createDiv("vam-map-chat-form");
     this.impact.impactEl = form.createDiv({ cls: "vam-map-chat-impact", attr: { role: "region" } });
     this.impact.impactEl.hidden = true;
@@ -2310,6 +2337,8 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     });
     this.sendEl.addEventListener("click", () => this.sendPressed());
     this.stopEl.addEventListener("click", () => this.host.stop());
+  }
+  private buildInputEvents(): void {
     this.inputEl.addEventListener("compositionstart", () => {
       this.composing = true;
     });
@@ -2324,6 +2353,8 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     });
     // The visible note can change without any event the view hears (a collapsed sidebar, say); focusing the field is the last look before typing.
     this.inputEl.addEventListener("focus", () => this.refreshNote());
+  }
+  private buildWindowEvents(): void {
     // Escape on any other control of the window folds it too (the message field handles its own, above).
     this.el.addEventListener("keydown", event => {
       const target = event.target as { tagName?: string } | null;
@@ -2359,12 +2390,6 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       this.el.addEventListener(name, event => this.onDragOver(event));
     this.el.addEventListener("dragleave", () => this.setDropHighlight(false));
     this.el.addEventListener("drop", event => this.onDrop(event));
-    this.renderLog();
-    this.renderBusy();
-    this.stopWatching = this.host.watchModels(() => this.refreshControls());
-    this.stopWatchingImage = this.host.watchImage?.(() => this.refreshImage()) ?? null;
-    this.runSettings.renderImageMode();
-    this.runSettings.render();
   }
 
   /**
@@ -2671,16 +2696,6 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     if (counts.skipped) parts.push(t("ui.map_chat_count_skipped_0", counts.skipped));
     if (counts.failed) parts.push(t("ui.map_chat_count_failed_0", counts.failed));
     return parts.join(t("ui.map_chat_count_separator"));
-  }
-  /** The counts as one sentence; a failed count is set apart in the error colour, and its word says it as well. */
-  private buildCounts(parent: HTMLElement, counts: ChatLineCounts): void {
-    if (!counts.failed) {
-      parent.setText(this.countsText(counts));
-      return;
-    }
-    const rest = this.countsText({ ...counts, failed: 0 });
-    if (rest) parent.createSpan({ text: `${rest}${t("ui.map_chat_count_separator")}` });
-    parent.createSpan({ cls: "vam-map-chat-count-failed", text: t("ui.map_chat_count_failed_0", counts.failed) });
   }
   private spokenTurn(reply: string, lines: MapChatLine[]): string {
     const said = t("ui.map_chat_live_done_0", clip(reply, 160));
@@ -3144,7 +3159,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     if (message.error && message.technical) this.planCard.buildTechnical(row, message.technical);
     // One line per task: the running stage, then what the task came to. It sits on the last answer of the task.
     const task = this.taskOf(message);
-    const undoPlaced = task.assistants.at(-1) === message ? this.buildTaskLine(row, message, task) : false;
+    const undoPlaced = task.assistants.at(-1) === message ? this.taskLine.buildTaskLine(row, message, task) : false;
     // Research that failed in part is a warning, not a record: it stays in the conversation, per round, under the line.
     if (task.assistants.at(-1) === message)
       for (const user of task.users)
@@ -3219,135 +3234,6 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
         });
     }
     return { row, body, more };
-  }
-
-  /**
-   * The one line of a task, on its last answer, collapsed by default: the real phase while it runs ("Writing"), what it came to once
-   * it is done. Open, it lists the steps that really happened (the stages passed, and the AI's own plan labelled as its own, never
-   * as stages the program proved), with the full record and sources one level deeper. There is no N/M and no percentage: the
-   * program has no finite list of stages. Anything the reader has to act on is built outside this line. Returns whether Undo was
-   * put beside the line.
-   */
-  private buildTaskLine(row: HTMLElement, message: MapChatMessage, task: TaskContext): boolean {
-    const running = !!this.stage && this.stageMessage() === message;
-    const shown = task.assistants.flatMap(answer =>
-      answer.lines.filter(line => !line.imageGroup?.some(block => block.state === "searching")).map(settledLine)
-    );
-    const { results } = splitChatLines(shown, chatNoteTexts());
-    const folded = results.filter(line => !this.imageParts.needsLook(line));
-    const applied = task.assistants.flatMap(answer =>
-      answer.plan && answer.plan.state === "applied" && !answer.plan.stale ? [answer.plan] : []
-    );
-    const basis = summarizeBasis(
-      task.assistants.flatMap(answer => answer.lines.flatMap(line => (line.basis ? [line.basis] : [])))
-    ).filter(entry => entry.kind !== "outline_only");
-    const rounds = task.users.filter(user => user.auto);
-    const retries = task.users.filter(user => user.autoRetry);
-    const batch = this.taskBatch(task);
-    const flow = this.shownFlow(task);
-    const hasRecords =
-      folded.length > 0 ||
-      applied.length > 0 ||
-      basis.length > 0 ||
-      rounds.length > 0 ||
-      retries.length > 0 ||
-      !!batch ||
-      task.retryOf !== null;
-    const undo = message.replyUndo;
-    if (!running && !hasRecords && !flow) {
-      if (!undo) return false;
-      this.replyParts.buildReplyUndo(row.createDiv("vam-map-chat-lines-summary"), undo.token);
-      return true;
-    }
-    const counts = countChatLines(shown, chatNoteTexts());
-    const state: ProgressDisclosureState = running
-      ? "running"
-      : message.stopped
-        ? "stopped"
-        : batch
-          ? batch.phase
-          : retries.length && message.error
-            ? "failed"
-            : counts.failed
-              ? counts.done
-                ? "partial"
-                : "failed"
-              : "done";
-    const open = message.linesOpen === true;
-    const line = createProgressDisclosure(row, {
-      id: `${this.id}-task-${task.index}`,
-      open,
-      state,
-      boxCls: `vam-map-chat-task${running ? ` vam-map-chat-progress${message.text ? " is-compact" : ""}` : ""}`,
-      buttonCls: "vam-map-chat-lines-toggle",
-      onToggle: next => {
-        message.linesOpen = next;
-        this.renderLog();
-        // The row was rebuilt, and the button with it: the keyboard goes to its successor.
-        this.rows.get(message)?.row.querySelector<HTMLElement>(".vam-map-chat-lines-toggle")?.focus();
-      }
-    });
-    line.head.addClass("vam-map-chat-lines-summary");
-    if (running) {
-      line.label.addClass("vam-map-chat-progress-stage");
-      line.meta.addClass("vam-map-chat-progress-elapsed");
-      line.meta.setAttr("aria-hidden", "true");
-      this.stageEls = { box: line.box, label: line.label, elapsed: line.meta, slow: null };
-      this.paintStage();
-    } else if (batch) {
-      // A research batch of the task: its own record says how far it is, not the AI's result lines.
-      line.label.createSpan({
-        text: t(
-          batch.phase === "running"
-            ? "ui.map_chat_task_batch_running"
-            : state === "stopped"
-              ? "ui.map_chat_task_stopped"
-              : batch.phase === "done"
-                ? "ui.map_chat_task_done"
-                : batch.phase === "partial"
-                  ? "ui.map_chat_task_partial"
-                  : "ui.map_chat_task_failed"
-        )
-      });
-      line.label.createSpan({ text: t("ui.map_chat_count_separator") });
-      line.label.createSpan({
-        cls: "vam-map-chat-lines-counts",
-        text: t("ui.map_chat_task_batch_progress_0_1", batch.done, batch.total)
-      });
-      if (batch.failed) {
-        line.label.createSpan({ text: t("ui.map_chat_count_separator") });
-        line.label.createSpan({
-          cls: "vam-map-chat-count-failed",
-          text: t("ui.map_chat_count_failed_0", batch.failed)
-        });
-      }
-    } else {
-      line.label.createSpan({
-        text: t(
-          state === "done"
-            ? "ui.map_chat_task_done"
-            : state === "stopped"
-              ? "ui.map_chat_task_stopped"
-              : state === "partial"
-                ? "ui.map_chat_task_partial"
-                : "ui.map_chat_task_failed"
-        )
-      });
-      const detail = folded.length
-        ? { done: folded.length, skipped: 0, failed: 0 }
-        : counts.done || counts.skipped || counts.failed
-          ? counts
-          : null;
-      if (detail || applied.length) {
-        line.label.createSpan({ text: t("ui.map_chat_count_separator") });
-        if (detail) this.buildCounts(line.label.createSpan("vam-map-chat-lines-counts"), detail);
-        else this.planCard.buildPlanSummary(line.label.createSpan("vam-map-chat-lines-counts"), applied[0]);
-      }
-    }
-    if (undo && !running) this.replyParts.buildReplyUndo(line.head, undo.token);
-    if (!line.detail) return !!undo && !running;
-    this.buildTaskDetail(line.detail, message, task, { running, flow, folded, applied, basis, rounds, retries, batch });
-    return !!undo && !running;
   }
 
   /** The field's hint: a follow-up while a turn works, the opening screen's ask, or the ordinary one. */

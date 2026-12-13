@@ -105,15 +105,13 @@ import {
   type PipelinePhase,
   type PipelineStep
 } from "../../core/book-pipeline/model";
-import { findNotes, projectProofBody } from "../../core/book-pipeline/book-notes";
+import { findNotes } from "../../core/book-pipeline/book-notes";
 import {
   appendResearchNote,
   carryWorkLog,
   neutralizeDetail,
   quoteAll,
   hidePipelineLog,
-  findStoredProof,
-  findStoredProofModels,
   extractProofRecords,
   addPictureSources,
   carryImageSection,
@@ -121,9 +119,7 @@ import {
   removeBookPlanCallout,
   normalizeWorkRecords,
   workLogLines,
-  replaceResearchRecord,
   chapterBody,
-  readerCallouts,
   detailBlockOf,
   dropProcessNotes,
   emptyExpandStats,
@@ -135,37 +131,24 @@ import {
   parseBookPlanDecisions,
   parseCardPoints,
   parseCardPrompt,
-  parseChecklist,
   parseImageSlots
 } from "../../core/book-pipeline/plan-text";
-import {
-  composeProofRecord,
-  relabelProofRecord,
-  failedProofKey,
-  isProofFailure,
-  proofKey,
-  proofVerdict,
-  type ProofResult
-} from "../../core/book-pipeline/proof";
+import { isProofFailure, type ProofResult } from "../../core/book-pipeline/proof";
 import {
   bookExpandRequirements,
   cardLengthSetting,
   type AuthorGroup,
   fixInstructionText,
   effectiveSettings,
-  imageCountRange,
   lengthReason,
   chapterLength,
   lengthBody,
   lengthRange,
-  lengthToken,
   type LengthIgnored,
   type LengthReason
 } from "../../core/book-pipeline/settings";
-import { coverOffToken } from "../../core/book-pipeline/cover";
 import {
   coverDeclaredTarget,
-  coverIsOff,
   coverLinkOf,
   coverOwnership,
   migrateLegacyCover,
@@ -193,28 +176,11 @@ import {
 } from "../../core/repository-note-body";
 import type { NotePatch } from "../../repository";
 import { isBookStepError } from "../../core/steps/book-pipeline/base";
-import {
-  checkImageText,
-  composeImageTextLine,
-  imageIssueTokens,
-  latestSlotsRecord,
-  pictureShortfallToken,
-  captionLatinIssue,
-  pictureMismatchToken,
-  PICTURE_LIMITED_TOKEN,
-  PICTURE_ORDER_TOKEN,
-  placedOrderWrong,
-  stripImageLines,
-  markerPlaceLines,
-  type ImageSlot,
-  type SlotDiagram
-} from "../../core/book-pipeline/image-slots";
-import { bookChecksFor, researchVoiceSentences } from "../../core/book-pipeline/prose-checks";
+import { markerPlaceLines, type ImageSlot, type SlotDiagram } from "../../core/book-pipeline/image-slots";
 import { untilAborted } from "../../core/abort";
 import {
   avoidSourcesInstruction,
   cardResultSnapshot,
-  proofFixInstruction,
   sameReviewResult,
   type CardResultSnapshot
 } from "./book-pipeline-rerun";
@@ -234,7 +200,6 @@ import {
   bodyStateRaw,
   integrityFpRaw,
   isKept,
-  isKeptRaw,
   mayRewriteRaw,
   programStamp,
   programStampRaw,
@@ -466,13 +431,7 @@ import { planSummaryKept, RunPlan } from "./run-plan";
 import { RunGlobal } from "./run-global";
 import { StructureUndo } from "./structure-undo";
 import { PlanEdit } from "./plan-edit";
-
-/** The ids a needs-review proof names: its unmet fact points, else its unmet structure points, else the empty text. */
-function unmetIds(items: readonly { id: string; type: string; status: string }[]): string {
-  const unmet = items.filter(item => item.status === "unmet");
-  const pick = unmet.filter(item => item.type === "fact");
-  return (pick.length ? pick : unmet).map(item => code(item.id)).join(" ") || "no_body";
-}
+import { ProofStep } from "./proof-step";
 
 /** The Preview without what the program made from its Summary: text the owner wrote in it stays (then it is the owner's Preview). */
 const previewWithoutAuto = (
@@ -529,6 +488,7 @@ export class BookPipelineRuns {
   private readonly neighbourPlans: NeighbourPlans;
   private readonly structure: StructureWrite;
   private readonly planStep: RunPlan;
+  private readonly proofStep: ProofStep;
   private readonly globalStep: RunGlobal;
   private readonly reviewEdits: StructureUndo;
   private readonly planEditor: PlanEdit;
@@ -642,6 +602,25 @@ export class BookPipelineRuns {
       runPlan: (...args) => ports.runPlan(...args),
       updateNoteGuarded: (path, patch, options) =>
         ports.updateNoteGuarded(path, patch, { ...options, rejectAiCard: true })
+    });
+    this.proofStep = new ProofStep({
+      aiLockedStep: (drive, nodeId, step) => this.aiLockedStep(drive, nodeId, step),
+      authorGroupOf: (drive, nodeId, prompt) => this.authorGroupOf(drive, nodeId, prompt),
+      authorize: (drive, token) => this.authorize(drive, token),
+      lengthOf: (drive, nodeId, body) => this.lengthOf(drive, nodeId, body),
+      plannedSlots: (prompt, always) => this.plannedSlots(prompt, always),
+      proofChapters: (drive, nodeId, card) => this.proofChapters(drive, nodeId, card),
+      stillOnMap: (drive, nodeId) => this.stillOnMap(drive, nodeId),
+      setStage: (...args) => this.writes.setStage(...args),
+      ensureBackup: (...args) => this.writes.ensureBackup(...args),
+      proofSectionOf: (...args) => this.writes.proofSectionOf(...args),
+      logProofCounts: (...args) => this.progress.logProofCounts(...args),
+      readCard: path => ports.readCard(path),
+      runProofread: (...args) => ports.runProofread(...args),
+      updateNoteGuarded: (path, patch, options) =>
+        ports.updateNoteGuarded(path, patch, { ...options, rejectAiCard: true }),
+      updateNoteRawGuarded: (path, transform, options) =>
+        ports.updateNoteRawGuarded(path, transform, { ...options, rejectAiCard: true })
     });
     this.noteJobs = new BookNoteJobs(ports, {
       isDriving: mapPath => this.drives.has(mapPath),
@@ -2228,7 +2207,7 @@ export class BookPipelineRuns {
               ? await this.planStep.execPlan(drive, token, action.nodeId)
               : action.type === "card_write"
                 ? await this.execWrite(drive, token, action.nodeId)
-                : await this.execProof(drive, token, action.nodeId);
+                : await this.proofStep.execProof(drive, token, action.nodeId);
       } catch (error) {
         outcome = this.classify(drive, error);
       }
@@ -3333,220 +3312,6 @@ export class BookPipelineRuns {
     return unsafeBody(cleaned, allowed);
   }
 
-  private async execProof(drive: Drive, token: StepToken, nodeId: string): Promise<Outcome> {
-    const signal = drive.controller.signal;
-    const info = drive.cards.get(nodeId);
-    if (!info) return { kind: "failed", reason: "missing" };
-    const card = await this.ports.readCard(info.path);
-    // "Keep my version" for this very text: the reader's answer is final, no proofread call; the chapter is done.
-    if (isKeptRaw(card.raw)) return { kind: "ok", after: () => this.writes.setStage(drive, nodeId, "checked", null) };
-    if (card.aiLocked) return this.aiLockedStep(drive, nodeId, "proof");
-    const checklist = parseChecklist(card.prompt);
-    const chapter = chapterBody(card.detail);
-    const body = projectProofBody(stripImageLines(chapter));
-    const imageCheck = checkImageText(
-      chapter,
-      this.plannedSlots(card.prompt, structuralKindOf(drive, nodeId) !== undefined),
-      latestSlotsRecord(card.detail)
-    );
-    const imageLine = composeImageTextLine(drive.config.language, imageCheck);
-    if (!checklist.length) return { kind: "failed", reason: "empty_list" };
-    if (!body.trim()) return { kind: "failed", reason: "no_body" };
-    const key = proofKey({
-      runId: token.runId,
-      nodeId,
-      revision: cardRevision(drive.store.state, nodeId),
-      body,
-      checklist
-    });
-    // The length rule: a third reason beside the facts and the structure. It never lowers another failure; with nothing else wrong it
-    // still makes the chapter need a look, and it stays so once the one automatic redo is spent (no silent "checked").
-    const length = await this.lengthOf(drive, nodeId, lengthBody(chapter, leafKindOf(drive, nodeId)));
-    const lengthIssue = length ? lengthToken(length) : "";
-    // Fewer pictures than the owner's minimum, and any placed picture off its text, are reasons to look (never a rewrite of the
-    // text): see pictureShortfallToken and pictureMismatchToken.
-    const minimum = await this.pictureMinimum(drive, nodeId);
-    const limited = imageCheck.issues.some(issue => issue.code === "rate_limited");
-    const offIndexes = imageCheck.issues.flatMap(issue =>
-      issue.code === "mismatch" && issue.index !== undefined ? [issue.index] : []
-    );
-    const pictureIssue = [
-      ...(minimum !== undefined && imageCheck.placed + imageCheck.diagrams < minimum
-        ? [pictureShortfallToken(imageCheck.placed + imageCheck.diagrams, minimum)]
-        : // A figure book's chapter without a drawn figure needs a look; photos do not count as the figure.
-          leafKindOf(drive, nodeId) === "figures" && imageCheck.diagrams < bookKindProfile("figures").fewestUsable
-          ? [pictureShortfallToken(imageCheck.diagrams, bookKindProfile("figures").fewestUsable)]
-          : []),
-      ...(limited ? [PICTURE_LIMITED_TOKEN] : []),
-      ...(leafKindOf(drive, nodeId) === "atlas" && placedOrderWrong(chapter, latestSlotsRecord(card.detail))
-        ? [PICTURE_ORDER_TOKEN]
-        : []),
-      ...(offIndexes.length ? [pictureMismatchToken(offIndexes)] : []),
-      // The cover is not a counted picture, but a cover the block itself says may not fit is a reason to look too.
-      ...(coverIsOff(card.raw) ? [coverOffToken] : []),
-      // So is a lowercase English word left in a Chinese caption (live v5: 「果實long在藤上」).
-      ...[captionLatinIssue(chapter, drive.config.language)].filter(Boolean)
-    ].join(" ");
-    // The proof line says 「已校」 only when no length or picture reason is left beside a clean proof.
-    const unresolved = !!lengthIssue || !!pictureIssue;
-    let result: ProofResult | undefined = findStoredProof(card.detail, key);
-    if (!result) {
-      // A whole-card failure keeps the judgments already made (the structure items) in the research notes; the card still needs a human.
-      const group = await this.authorGroupOf(drive, nodeId, card.prompt);
-      const call = this.ports
-        .runProofread(
-          {
-            ...bookStepBase(drive, drive.config.authorModel),
-            body,
-            checklist: [
-              ...checklist,
-              ...bookChecksFor(parseCardPoints(card.prompt), nodeId === drive.rootId, leafKindOf(drive, nodeId))
-            ],
-            title: card.title,
-            role: drive.cards.get(nodeId)?.role,
-            chapters: await this.proofChapters(drive, nodeId, card),
-            readerNotes: readerCallouts(card.detail),
-            ...(group ? { group } : {})
-          },
-          { signal, admission: drive.admission }
-        )
-        .catch(async (error: unknown) => {
-          if (isProofFailure(error) && error.counts)
-            this.progress.logProofCounts(drive, token.runId, nodeId, error.counts, "failed");
-          if (isProofFailure(error) && error.partial && !signal.aborted)
-            await this.keepPartialProof(
-              drive,
-              token,
-              nodeId,
-              card,
-              composeProofRecord(failedProofKey(key), error.partial, error.code)
-            );
-          throw error;
-        });
-      result = await untilAborted(signal, call);
-      if (result.counts) this.progress.logProofCounts(drive, token.runId, nodeId, result.counts, "ok");
-      const path = await this.stillOnMap(drive, nodeId);
-      if (!path) return { kind: "failed", reason: "card_removed" };
-      if (!(await this.writes.ensureBackup(drive, nodeId, path, card.raw)))
-        return { kind: "failed", reason: "backup_failed", forceReview: true };
-      const models = { model: drive.config.authorModel, authorModel: drive.authorModels.get(nodeId) };
-      const written = await this.ports.updateNoteGuarded(
-        path,
-        { detail: replaceResearchRecord(card.detail, composeProofRecord(key, result, undefined, models, unresolved)) },
-        {
-          expectedContent: card.raw,
-          authorize: this.authorize(drive, token),
-          finalize: this.writes.proofSectionOf(drive, { result }, models, imageLine)
-        }
-      );
-      if (written === "discarded") return { kind: "failed", reason: "discarded" };
-    } else {
-      // R1-5: a stored result is reused, and the section still follows it: the model shown is the one stored with the result (never
-      // today's setting); a record from before models were kept shows "not recorded".
-      const stored = findStoredProofModels(card.detail, key);
-      const models = {
-        ...(stored?.model ? { model: stored.model } : {}),
-        authorModel: drive.authorModels.get(nodeId) ?? stored?.authorModel
-      };
-      const judged: ProofResult = { ...result, aggregate: proofVerdict(result, false) };
-      const relabeled = relabelProofRecord(card.raw, unresolved);
-      const next = programStampRaw(
-        relabeled,
-        this.writes.proofSectionOf(drive, { result: judged }, models, imageLine)(relabeled)
-      );
-      if (next !== card.raw) {
-        const path = await this.stillOnMap(drive, nodeId);
-        if (!path) return { kind: "failed", reason: "card_removed" };
-        if (!(await this.writes.ensureBackup(drive, nodeId, path, card.raw)))
-          return { kind: "failed", reason: "backup_failed", forceReview: true };
-        const written = await this.ports.updateNoteRawGuarded(path, () => next, {
-          expectedContent: card.raw,
-          authorize: this.authorize(drive, token)
-        });
-        if (written === "discarded") return { kind: "failed", reason: "discarded" };
-      }
-    }
-    // The same reducer judges a fresh and a stored proof; a stored "checked" with every structure point unmet is needs-review.
-    const verdict: ProofResult = { ...result, aggregate: proofVerdict(result, !body.trim()) };
-    // Some unmet structure items do not stop the card: it stays checked, and the count is kept in its issue field for the card's small note.
-    const structureUnmet = verdict.items
-      .filter(item => item.type !== "fact" && item.status === "unmet")
-      .map(item => code(item.id));
-    const noticed = [...structureUnmet, ...imageIssueTokens(imageCheck)];
-    return {
-      kind: "ok",
-      after: async () => {
-        // A short chapter is never a reason (an empty one or one that leaves a planned point out is the proofread's needs-review). Over
-        // 1.2x its ceiling in a run with a length plan gets one automatic shortening, inside the single redo; after it, and in a run
-        // without a length plan, too long is only a hint on a checked chapter.
-        const shorten =
-          length?.kind === "over" &&
-          drive.store.state.lengthPlan !== undefined &&
-          !drive.job &&
-          autoFixesOf(drive.store.state, nodeId) === 0;
-        const rewrite = verdict.aggregate === "needs-review" || shorten;
-        const lengthOnly = shorten && verdict.aggregate !== "needs-review";
-        if (!drive.job && autoFixesOf(drive.store.state, nodeId) === 0) {
-          // Saved with the run, so a stop or reload in the middle of the redo still knows length was its only reason.
-          await drive.store.commit(state => {
-            const had = state.lengthOnlyFixes?.includes(nodeId) ?? false;
-            if (had === lengthOnly) return { state, accepted: true };
-            const ids = (state.lengthOnlyFixes ?? []).filter(id => id !== nodeId);
-            const { lengthOnlyFixes: _old, ...rest } = state;
-            return {
-              state:
-                ids.length || lengthOnly ? { ...rest, lengthOnlyFixes: lengthOnly ? [...ids, nodeId] : ids } : rest,
-              accepted: true
-            };
-          });
-        }
-        // A picture problem is an advisory notice, never needs-review: the chapter is checked and keeps the notice in its issue field.
-        const stage = rewrite ? "needs-review" : "checked";
-        if (rewrite && !drive.job && autoFixesOf(drive.store.state, nodeId) === 0) {
-          drive.fixable.set(
-            nodeId,
-            proofFixInstruction(
-              verdict.items,
-              [
-                ...checklist,
-                ...bookChecksFor(parseCardPoints(card.prompt), nodeId === drive.rootId, leafKindOf(drive, nodeId))
-              ],
-              length,
-              researchVoiceSentences(chapter)
-            )
-          );
-          drive.expand.add(nodeId);
-        } else if (!drive.job) {
-          drive.extra.delete(nodeId);
-          drive.avoid.delete(nodeId);
-          drive.expand.delete(nodeId);
-        }
-        const issueText =
-          verdict.aggregate === "needs-review"
-            ? `${verdict.factsUnverified ? "proof unmet: facts_unverified" : `proof unmet: ${unmetIds(verdict.items)}`}${lengthIssue ? ` ${lengthIssue}` : ""}${pictureIssue ? ` ${pictureIssue}` : ""}`
-            : lengthIssue
-              ? `length unmet: ${[lengthIssue, ...(pictureIssue ? [pictureIssue] : []), ...noticed].join(" ")}`
-              : verdict.factsUnverified
-                ? `source notice: facts_unverified${[...(pictureIssue ? [pictureIssue] : []), ...noticed].map(token => ` ${token}`).join("")}`
-                : pictureIssue
-                  ? `images unmet: ${[pictureIssue, ...noticed].join(" ")}`
-                  : structureUnmet.length
-                    ? `structure unmet: ${noticed.join(" ")}`
-                    : noticed.length
-                      ? `image notice: ${noticed.join(" ")}`
-                      : null;
-        // One advisory notice per chapter whose missing photos were drawn as diagrams.
-        const drawn = stage === "checked" && imageCheck.diagrams > 0 ? "images:drawn" : "";
-        await this.writes.setStage(
-          drive,
-          nodeId,
-          stage,
-          drawn ? (issueText ? `${issueText} ${drawn}` : `image notice: ${drawn}`) : issueText
-        );
-      }
-    };
-  }
-
   /** The book's chapters for the author: the proofread's list with this chapter marked (the whole plan, so links and ownership are known). */
   private async authorChapters(
     drive: Drive,
@@ -3607,42 +3372,6 @@ export class BookPipelineRuns {
       this.progress.log(drive, "length_rule_ignored", nodeId, "proof", reason);
     // After the automatic fix round the ceiling itself holds (before it, 1.2x of it).
     return lengthReason(length, body, ignored, autoFixesOf(drive.store.state, nodeId) > 0);
-  }
-
-  /** The owner's minimum pictures per chapter (whole-book settings, see imageCountRange), or undefined without a picture setting. */
-  private async pictureMinimum(drive: Drive, nodeId?: string): Promise<number | undefined> {
-    const rootInfo = drive.cards.get(drive.rootId);
-    if (!rootInfo) return undefined;
-    const root = await this.ports.readCard(rootInfo.path);
-    const own = imageCountRange(effectiveSettings(root.settings, parseBookPlanDecisions(root.raw)))?.min;
-    // An atlas chapter with no count of the owner's is short of pictures below the number the sheet keeps at least.
-    return (
-      own ??
-      (nodeId && structuralKindOf(drive, nodeId) === "atlas"
-        ? (bookKindProfile("atlas").pictures as { keepMin: number }).keepMin
-        : undefined)
-    );
-  }
-
-  /** Best effort: replaces the proof records in the research notes with the failed proof's partial record (its own key), under the same guards as every card write. Never throws. */
-  private async keepPartialProof(
-    drive: Drive,
-    token: StepToken,
-    nodeId: string,
-    card: { raw: string; detail: string },
-    record: string
-  ): Promise<void> {
-    try {
-      const path = await this.stillOnMap(drive, nodeId);
-      if (!path || !(await this.writes.ensureBackup(drive, nodeId, path, card.raw))) return;
-      await this.ports.updateNoteGuarded(
-        path,
-        { detail: replaceResearchRecord(card.detail, record) },
-        { expectedContent: card.raw, authorize: this.authorize(drive, token) }
-      );
-    } catch {
-      // The failure itself is still reported; the partial record is only a help for the reader.
-    }
   }
 
   // ---- progress and log --------------------------------------------------------------------------------------------------------

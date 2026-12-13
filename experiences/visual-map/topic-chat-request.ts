@@ -12,8 +12,6 @@ import { buildMapChatContext, type MapChatOutlineNode, type MapChatTurn } from "
 import type { MapChatRequest } from "../../core/map-chat-service";
 import { mapChatLanguageSources, outputLanguageForMap } from "../../core/content-language";
 import type { MapChatAction } from "../../core/steps/map-chat/step";
-import type { ResearchSteer } from "../../ai/research-observer";
-import type { AiResult } from "../../ai/types";
 import { TopicChatRecordWriter } from "./topic-chat-record-writer";
 import type { TopicChatTurn, TopicChatWindow } from "./topic-chat";
 import { TopicChatRun, type TopicChatEntry, type TopicChatRunPorts } from "./topic-chat-run";
@@ -31,6 +29,7 @@ import type { CardRuns } from "./card-runs";
 import type { MapLayout } from "./map-layout";
 import type { RunAvailability } from "./run-availability";
 import type { ChatExpander } from "./chat-expand";
+import type { TopicChatWork } from "./topic-chat-work";
 
 /** What a topic's chat entry, its records and the request of a question need from the map view. */
 export interface TopicChatRequestHost {
@@ -44,18 +43,7 @@ export interface TopicChatRequestHost {
   chatExpander(): ChatExpander;
   closed(): boolean;
   mapLayout(): MapLayout;
-  runTopicChatResearch(
-    node: MapNode,
-    note: Note,
-    language: ContentLanguage,
-    text: string,
-    signal: AbortSignal,
-    accepted?: () => void,
-    launched?: () => void,
-    steer?: ResearchSteer,
-    charts?: boolean,
-    once?: Partial<Pick<TaskOptions, "visualMode" | "videoMode">>
-  ): Promise<{ result?: AiResult; failure?: string; media: string }>;
+  topicChatWork(): TopicChatWork;
   startSynthesis(
     node: MapNode,
     options: TaskOptions,
@@ -118,8 +106,8 @@ export class TopicChatRequest {
   private get mapLayout(): MapLayout {
     return this.host.mapLayout();
   }
-  private runTopicChatResearch(...args: Parameters<TopicChatRequestHost["runTopicChatResearch"]>) {
-    return this.host.runTopicChatResearch(...args);
+  private get topicChatWork(): TopicChatWork {
+    return this.host.topicChatWork();
   }
   private startSynthesis(...args: Parameters<TopicChatRequestHost["startSynthesis"]>): Promise<void> {
     return this.host.startSynthesis(...args);
@@ -331,7 +319,7 @@ export class TopicChatRequest {
         continue;
       }
       if (action.action === "research_standard") {
-        const run = await this.runTopicChatResearch(
+        const run = await this.topicChatWork.runTopicChatResearch(
           target,
           note,
           language,

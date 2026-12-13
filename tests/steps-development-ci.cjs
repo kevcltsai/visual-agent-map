@@ -6,7 +6,7 @@ const { pathToFileURL } = require('node:url');
 const YAML = require('yaml');
 const root = path.join(__dirname, '..');
 
-test('full CI builds once while all four test shards verify committed artifacts in parallel', () => {
+test('full CI: the checks job builds and validates, and each of the four parallel test shards builds once for both layers', () => {
   const workflow = YAML.parse(fs.readFileSync(path.join(root, '.github', 'workflows', 'ci.yml'), 'utf8'));
   const { checks, test: shards, gate } = workflow.jobs;
   const full = checks.steps.find(step => step.if === "env.MODE == 'full'" && step.run?.includes('npm run build'));
@@ -14,7 +14,20 @@ test('full CI builds once while all four test shards verify committed artifacts 
   assert.ok(full.run.includes('git diff --exit-code -- main.js experiences/sharing/viewer-bundle.generated.ts && npm run check:artifacts'));
   assert.equal(shards.needs, 'reuse');
   assert.deepEqual(shards.strategy.matrix.shard, [1, 2, 3, 4]);
-  assert.equal(shards.steps.filter(step => step.run === 'npm run test:unit && npm run test:integration').length, 1);
+  const testSteps = shards.steps.filter(step => step.run?.includes('npm run test:'));
+  assert.equal(testSteps.length, 1);
+  // One build, then each layer followed by a check that it left the build outputs unchanged; `set -e` stops at the first failure.
+  // tests/suites/check-workflows.cjs runs this script with stubbed commands.
+  const hash = 'shasum -a 256 -c "$RUNNER_TEMP/vam-build.sha256"';
+  assert.deepEqual(testSteps[0].run.trim().split('\n'), [
+    'set -e',
+    'unset VAM_BUNDLE_BUILT',
+    'node scripts/build-bundle.mjs',
+    'shasum -a 256 main.js experiences/sharing/viewer-bundle.generated.ts > "$RUNNER_TEMP/vam-build.sha256"',
+    'export VAM_BUNDLE_BUILT=1',
+    'npm run test:unit', hash,
+    'npm run test:integration', hash
+  ]);
   assert.ok(!shards.steps.some(step => step.run?.includes('npm test') || step.run?.includes('npm run build')));
   assert.ok(shards.steps.some(step => step.run === 'git diff --exit-code -- main.js experiences/sharing/viewer-bundle.generated.ts'));
   assert.ok(gate.needs.includes('checks') && gate.needs.includes('test'));

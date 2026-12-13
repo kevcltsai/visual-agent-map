@@ -32,7 +32,7 @@ test('B2: a planned card carries only the requirement lines of the links its pla
   }) });
   const h = await harness({ plan, ask: reportFig1 });
   h.select(allIds(h));
-  await h.view.startMultiResearch({ requirements: REQ, researchMode: 'local', researchDepth: 'normal', imageSearch: false }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { userWords: [] });
+  await h.view.multiResearch.startMultiResearch({ requirements: REQ, researchMode: 'local', researchDepth: 'normal', imageSearch: false }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { userWords: [] });
   await h.finished();
   const kid1 = h.asks.find(e => e.title === 'Kid1').context;
   assert.equal(kid1.planUserText, `${RAW}\n把 https://example.com/SKILL.md 全文放進去`, 'the lines without a link stay with a card that has one (F1a)');
@@ -49,7 +49,7 @@ test('M-e: a full-text request with no link triggers only the card whose own ask
   }) });
   const h = await harness({ plan, ask: reportFig1 });
   h.select(allIds(h));
-  await h.view.startMultiResearch({ requirements: REQ, researchMode: 'local', researchDepth: 'normal', imageSearch: false }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { userWords: [] });
+  await h.view.multiResearch.startMultiResearch({ requirements: REQ, researchMode: 'local', researchDepth: 'normal', imageSearch: false }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { userWords: [] });
   await h.finished();
   assert.equal(h.asks.find(e => e.title === 'Kid1').context.planUserText, REQ);
   assert.ok(!h.asks.find(e => e.title === 'Kid2').context.planUserText, 'another card is not triggered');
@@ -86,7 +86,7 @@ test('the integration that writes nothing is a failed card, not a success', asyn
   const h = await harness({ plan: goodPlan, ask: entry => { if (entry.mode === 'synthesize') throw new Error('synth down'); return reportFig1(entry); } });
   h.select(allIds(h));
   const topics = [];
-  await h.view.startMultiResearch({ requirements: RAW, researchMode: 'local', researchDepth: 'normal', imageSearch: false }, undefined, undefined, undefined, undefined, topic => topics.push(topic), undefined, undefined, { userWords: [] });
+  await h.view.multiResearch.startMultiResearch({ requirements: RAW, researchMode: 'local', researchDepth: 'normal', imageSearch: false }, undefined, undefined, undefined, undefined, topic => topics.push(topic), undefined, undefined, { userWords: [] });
   await h.finished();
   assert.equal(h.state().succeeded, 2);
   assert.equal(h.state().failures.length, 1);
@@ -140,7 +140,7 @@ test('全部研究 of several cards replaces leaves and parents alike, and the p
 
 test('a card tried again with the other AI after a batch it did not fail in keeps its text', async () => {
   const h = await harness({ plan: goodPlan, ask: reportFig1 });
-  h.view.readMapSourceGroups = async () => [];
+  h.view.cardContext.readMapSourceGroups = async () => [];
   h.select(allIds(h));
   await startRaw(h);
   await h.finished();
@@ -162,7 +162,7 @@ test('a retry does what its batch did: a batch of one card keeps the text, one c
     await h.finished();
     const before = h.asks.length;
     h.select([h.kids[0].id]);
-    await h.view.startMultiResearch({ requirements: '' }, KEY);
+    await h.view.multiResearch.startMultiResearch({ requirements: '' }, KEY);
     await h.finished();
     assert.equal(h.asks.length, before + 1);
     assert.equal(h.asks.at(-1).updateMode === 'fresh', several);
@@ -221,7 +221,7 @@ test('the plan failing twice starts no research; every card is failed and the ch
   h.select(allIds(h));
   const topics = [];
   const outcomes = [];
-  await h.view.startMultiResearch({ requirements: RAW, researchMode: 'local', researchDepth: 'normal', imageSearch: false }, undefined, undefined, o => outcomes.push(o), undefined, topic => topics.push(topic), undefined, undefined, { userWords: [] });
+  await h.view.multiResearch.startMultiResearch({ requirements: RAW, researchMode: 'local', researchDepth: 'normal', imageSearch: false }, undefined, undefined, o => outcomes.push(o), undefined, topic => topics.push(topic), undefined, undefined, { userWords: [] });
   await h.finished();
   assert.equal(runs, 2, 'one retry');
   assert.equal(h.asks.length, 0, 'no research call');
@@ -239,7 +239,7 @@ test('stopping while the plan is made: no research call, the plan signal is abor
   const run = startRaw(h);
   await until(() => seen);
   assert.equal(h.state().status, 'running');
-  h.view.stopMultiResearch();
+  h.view.multiResearch.stopMultiResearch();
   await run.catch(() => {});
   await h.finished();
   assert.equal(seen.aborted, true);
@@ -254,13 +254,13 @@ test('closing the view while the plan is made stops it: no research call', async
   h.select(allIds(h));
   const run = startRaw(h);
   await until(() => seen);
-  assert.equal(h.view.planningBatches.has(KEY), true);
+  assert.equal(h.view.multiResearch.planningBatches.has(KEY), true);
   await h.view.onClose().catch(() => {});
   await run.catch(() => {});
   await h.finished();
   assert.equal(seen.aborted, true);
   assert.equal(h.asks.length, 0);
-  assert.equal(h.view.planningBatches.size, 0);
+  assert.equal(h.view.multiResearch.planningBatches.size, 0);
 });
 
 test('more than 12 cards that wait: all run, never more than 12 at once', async () => {
@@ -510,7 +510,7 @@ for (const how of ['swap', 'close']) {
     hook.during = () => leave(h, how);
     h.select(allIds(h));
     const topics = [];
-    await h.view.startMultiResearch({ requirements: RAW, researchMode: 'local', researchDepth: 'normal', imageSearch: false, referenceGroups: [SRC] }, undefined, undefined, undefined, undefined, topic => topics.push(topic), undefined, undefined, { userWords: [] });
+    await h.view.multiResearch.startMultiResearch({ requirements: RAW, researchMode: 'local', researchDepth: 'normal', imageSearch: false, referenceGroups: [SRC] }, undefined, undefined, undefined, undefined, topic => topics.push(topic), undefined, undefined, { userWords: [] });
     await h.finished();
     assert.deepEqual(h.asks.map(e => `${e.mode}:${e.title}`), ['task:Kid1', 'task:Kid2'], 'the research cards run on, the parent is never asked');
     assert.equal(await rootDetail(h), 'HANDWRITTEN ROOT', 'the parent keeps its text');
@@ -591,7 +591,7 @@ test('B1 (research all): another map shown or the view closed while the leaves r
     const h = await raHarness({ plan: goodPlan, ask: async (entry, signal) => { if (entry.title === 'Kid1') { await hook.during(); await new Promise(resolve => setTimeout(resolve, 20)); } return reportFig1(entry); } });
     await otherMap(h);
     await handWrite(h);
-    h.view.readMapSourceGroups = async () => [SRC];
+    h.view.cardContext.readMapSourceGroups = async () => [SRC];
     hook.during = () => leave(h, how);
     notices.length = 0;
     await h.view.startResearchAll();
@@ -615,7 +615,7 @@ test('B5: every sub-card failed and none had a text before: the parent is not as
   await handWrite(h);
   h.select(allIds(h));
   const topics = [];
-  await h.view.startMultiResearch({ requirements: RAW, researchMode: 'local', researchDepth: 'normal', imageSearch: false }, undefined, undefined, undefined, undefined, topic => topics.push(topic), undefined, undefined, { userWords: [] });
+  await h.view.multiResearch.startMultiResearch({ requirements: RAW, researchMode: 'local', researchDepth: 'normal', imageSearch: false }, undefined, undefined, undefined, undefined, topic => topics.push(topic), undefined, undefined, { userWords: [] });
   await h.finished();
   assert.equal(h.asks.some(e => e.mode === 'synthesize'), false, 'the integration is never asked');
   assert.equal(await rootDetail(h), 'HANDWRITTEN ROOT');
@@ -689,7 +689,7 @@ test('B6: the notes for failed, skipped and stopped differ from each other and f
 test('B6: stopping while a card runs: the batch is stopped and the parent is never asked', async () => {
   const hook = {};
   const h = await harness({ plan: goodPlan, ask: async (entry, signal) => { if (entry.title === 'Kid1') { hook.during(); await new Promise(resolve => { signal.addEventListener('abort', resolve); setTimeout(resolve, 200); }); } return reportFig1(entry); } });
-  hook.during = () => setImmediate(() => h.view.stopMultiResearch());
+  hook.during = () => setImmediate(() => h.view.multiResearch.stopMultiResearch());
   h.select(allIds(h));
   await startRaw(h);
   await h.finished();

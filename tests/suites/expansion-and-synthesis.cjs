@@ -1550,7 +1550,7 @@ integrationTest('multi research runs selected topics in the background with the 
   const h = await multiResearchHarness(['A', 'B']);
   await h.repo.updateNote(h.nodes[1].path, { prompt: 'Custom prompt for B' });
   h.view.selection.replaceMulti(h.nodes.map(n => n.id));
-  await h.view.startMultiResearch({ researchDepth: 'deep', requirements: 'Focus on 2025', imagesOff: true });
+  await h.view.multiResearch.startMultiResearch({ researchDepth: 'deep', requirements: 'Focus on 2025', imagesOff: true });
   await until(() => h.runs.length === 2);
   assert.deepEqual(plain(h.confirms), ['gpt-6-luna']);
   const [a, b] = h.runs;
@@ -1569,7 +1569,7 @@ integrationTest('multi research (requirement change D-2026-12-02): every topic r
     for (const n of h.nodes) await h.repo.updateNote(n.path, { researchMode: 'local' });
     h.view.selection.replaceMulti(h.nodes.map(n => n.id));
     h.view.plugin.settings.mapChatFindImages = findImages;
-    await h.view.startMultiResearch({ requirements: '' });
+    await h.view.multiResearch.startMultiResearch({ requirements: '' });
     await until(() => h.runs.length === 2);
     for (const run of h.runs) { assert.equal(run.options.researchMode, 'research'); assert.equal(run.options.searchOptional, true); assert.equal(run.options.visualMode, expected); assert.equal(run.options.mapAiMode, 'standard'); assert.equal(run.options.addCharts, true); }
     h.finish.get('A')(); h.finish.get('B')();
@@ -1619,7 +1619,7 @@ integrationTest('multi research dialog: the batch the dialog listed runs even if
 integrationTest('multi research without an explicit language answers each topic in its own title language', async () => {
   const h = await multiResearchHarness(['要如何在陽台養香草', 'Balcony herbs']);
   h.view.selection.replaceMulti(h.nodes.map(n => n.id));
-  await h.view.startMultiResearch(h.request); await until(() => h.runs.length === 2);
+  await h.view.multiResearch.startMultiResearch(h.request); await until(() => h.runs.length === 2);
   assert.equal(h.runs.find(r => r.title === '要如何在陽台養香草').options.outputLanguage, 'zh-TW');
   assert.equal(h.runs.find(r => r.title === 'Balcony herbs').options.outputLanguage, 'same-as-input');
   assert.match(h.runs.find(r => r.title === '要如何在陽台養香草').options.task, /[\u4e00-\u9fff]/);
@@ -1638,7 +1638,7 @@ for (const [name, from, to, expected] of [
     const confirm = h.plugin.confirmAiUsage;
     h.plugin.confirmAiUsage = async (model, run) => { h.view.map = other; return confirm(model, run); }; // the user switches map before the child starts
     h.view.selection.replaceMulti(h.nodes.map(n => n.id));
-    await h.view.startMultiResearch(h.request); await until(() => h.runs.length === 1);
+    await h.view.multiResearch.startMultiResearch(h.request); await until(() => h.runs.length === 1);
     assert.equal(h.runs[0].options.outputLanguage, expected);
     h.finish.get('sharpen')();
   });
@@ -1657,7 +1657,7 @@ for (const [name, from, to, expected] of [
 integrationTest('multi research with image search runs each topic with visual mode on (the find-images setting)', async () => {
   const h = await multiResearchHarness(['Img']);
   h.view.selection.replaceMulti([h.nodes[0].id]);
-  await h.view.startMultiResearch({ ...h.request, imageSearch: true });
+  await h.view.multiResearch.startMultiResearch({ ...h.request, imageSearch: true });
   await until(() => h.runs.length === 1);
   assert.equal(h.runs[0].options.visualMode, 'on');
   h.finish.get('Img')(); await until(() => h.plugin.expansionBatches.get(h.key).status === 'completed');
@@ -1665,7 +1665,7 @@ integrationTest('multi research with image search runs each topic with visual mo
 integrationTest('multi research without requirements uses the topic prompt alone and web search maps to research', async () => {
   const h = await multiResearchHarness(['Solo']);
   h.view.selection.replaceMulti([h.nodes[0].id]);
-  await h.view.startMultiResearch(h.request);
+  await h.view.multiResearch.startMultiResearch(h.request);
   await until(() => h.runs.length === 1);
   assert.doesNotMatch(h.runs[0].options.task, /\n\n$/); assert.equal(h.runs[0].options.researchMode, 'research');
   h.finish.get('Solo')(); await until(() => h.plugin.expansionBatches.get(h.key).status === 'completed');
@@ -1673,12 +1673,12 @@ integrationTest('multi research without requirements uses the topic prompt alone
 integrationTest('multi research runs at most twelve topics at once and stop aborts every running one', async () => {
   const h = await multiResearchHarness([...'ABCDEFGHIJKLMN']);
   h.view.selection.replaceMulti(h.nodes.map(n => n.id));
-  await h.view.startMultiResearch(h.request);
+  await h.view.multiResearch.startMultiResearch(h.request);
   await until(() => h.runs.length === 12); await new Promise(r => setTimeout(r, 20));
   assert.equal(h.runs.length, 12);
   h.finish.get('A')(); await until(() => h.runs.length === 13);
   assert.equal(h.plugin.expansionBatches.get(h.key).completed, 1);
-  h.view.stopMultiResearch();
+  h.view.multiResearch.stopMultiResearch();
   await until(() => h.plugin.expansionBatches.get(h.key).status === 'stopped');
   assert.equal(h.runs.length, 13); assert.equal(h.plugin.running.size, 0);
   assert.ok(h.runs.every(run => run.options.signal.aborted));
@@ -1687,7 +1687,7 @@ integrationTest('multi research skips topics already running AI and tells the ow
   const h = await multiResearchHarness(['A', 'B', 'C', 'D']);
   h.plugin.running.add(h.nodes[0].path); h.plugin.quickExpandPending.add(h.nodes[1].path); h.plugin.activeTasks.set(h.nodes[2].path, new AbortController());
   h.view.selection.replaceMulti(h.nodes.map(n => n.id));
-  await h.view.startMultiResearch(h.request);
+  await h.view.multiResearch.startMultiResearch(h.request);
   await until(() => h.runs.length === 1);
   assert.deepEqual(plain(h.runs.map(r => r.title)), ['D']);
   assert.equal(h.plugin.expansionBatches.get(h.key).total, 1);
@@ -1698,17 +1698,17 @@ integrationTest('multi research starts no batch when every selected topic is alr
   const h = await multiResearchHarness(['A', 'B']);
   for (const n of h.nodes) h.plugin.running.add(n.path);
   h.view.selection.replaceMulti(h.nodes.map(n => n.id));
-  await h.view.startMultiResearch(h.request);
+  await h.view.multiResearch.startMultiResearch(h.request);
   assert.equal(h.plugin.expansionBatches.has(h.key), false); assert.equal(h.runs.length, 0);
   assert.equal(h.notices.length, 1); assert.match(h.notices[0], /already running/);
 });
 integrationTest('a second multi research batch on the same map is refused while one is running', async () => {
   const h = await multiResearchHarness(['A', 'B', 'C']);
   h.view.selection.replaceMulti([h.nodes[0].id]);
-  await h.view.startMultiResearch(h.request); await until(() => h.runs.length === 1);
+  await h.view.multiResearch.startMultiResearch(h.request); await until(() => h.runs.length === 1);
   h.view.selection.replaceMulti([h.nodes[1].id, h.nodes[2].id]);
   h.confirms.length = 0;
-  await h.view.startMultiResearch(h.request);
+  await h.view.multiResearch.startMultiResearch(h.request);
   assert.equal(h.runs.length, 1); assert.equal(h.confirms.length, 0);
   assert.ok(h.notices.some(m => /already running on this map/.test(m)));
   assert.equal(h.plugin.expansionBatches.get(h.key).total, 1);
@@ -1717,7 +1717,7 @@ integrationTest('a second multi research batch on the same map is refused while 
 integrationTest('a failing topic is recorded and does not stop the others', async () => {
   const h = await multiResearchHarness(['A', 'B', 'C']);
   h.view.selection.replaceMulti(h.nodes.map(n => n.id));
-  await h.view.startMultiResearch(h.request);
+  await h.view.multiResearch.startMultiResearch(h.request);
   await until(() => h.runs.length === 3);
   h.finish.get('B')('model exploded'); h.finish.get('A')(); h.finish.get('C')();
   await until(() => h.plugin.expansionBatches.get(h.key).status === 'completed');
@@ -1727,7 +1727,7 @@ integrationTest('a failing topic is recorded and does not stop the others', asyn
 });
 integrationTest('multi research needs at least one topic', async () => {
   const h = await multiResearchHarness(['A']);
-  h.view.selection.replaceMulti([]); await h.view.startMultiResearch(h.request);
+  h.view.selection.replaceMulti([]); await h.view.multiResearch.startMultiResearch(h.request);
   assert.equal(h.plugin.expansionBatches.size, 0); assert.equal(h.runs.length, 0);
 });
 integrationTest('selection bar shows Research; starting leaves selection mode and the top status bar shows progress and Stop', async () => {
@@ -1745,7 +1745,7 @@ integrationTest('selection bar shows Research; starting leaves selection mode an
   h.view.selection.replaceMulti([h.nodes[0].id]); items = bar(); assert.equal(research().disabled, false); assert.equal(research().text, 'Research'); assert.equal(research().attrs['aria-label'], 'Research 1 topic');
   assert.equal(toolbar().length, 1);
   h.view.selection.selectSubtopics([h.nodes[0].id]); // enters selection mode like the user's own pick
-  await h.view.startMultiResearch(h.request); await until(() => h.runs.length === 1);
+  await h.view.multiResearch.startMultiResearch(h.request); await until(() => h.runs.length === 1);
   assert.equal(h.view.selection.state.multiSelectMode, false); assert.equal(h.view.selection.state.multiSelected.size, 0);
   h.view.selection.replaceMulti([h.nodes[1].id]); items = bar(); assert.equal(research().disabled, false, 'B09: stays focusable'); assert.equal(research().attrs['aria-disabled'], 'true');
   assert.ok(items.find(i => i.cls === 'vam-selection-why' && i.text.includes('A multi-topic research is already running on this map.')), 'the reason is written under the row');
@@ -1779,7 +1779,7 @@ integrationTest('the multi research bar counts the topics running and names the 
   const text = () => { const root = element('content'); h.view.renderMultiResearchStatus(root); return all(root).map(i => i.text).join('|'); };
   h.view.notes = new Map(h.nodes.map((n, index) => [n.id, { title: 'ABCDEFGHIJKLMN'[index] }]));
   h.view.selection.replaceMulti(h.nodes.map(n => n.id));
-  await h.view.startMultiResearch(h.request); await until(() => h.runs.length === 12);
+  await h.view.multiResearch.startMultiResearch(h.request); await until(() => h.runs.length === 12);
   assert.ok(text().includes('In progress: 0 of 14 done · 12 running: A, B and more'), text());
   for (const id of ['A', 'B', 'C']) h.finish.get(id)();
   await until(() => h.plugin.expansionBatches.get(h.key).completed === 3 && h.runs.length === 14);
@@ -1788,14 +1788,14 @@ integrationTest('the multi research bar counts the topics running and names the 
   await until(() => h.plugin.expansionBatches.get(h.key).completed === 13);
   assert.ok(text().includes('In progress: 13 of 14 done · N'), text());
   assert.ok(text().includes('Stop research'));
-  h.view.stopMultiResearch();
+  h.view.multiResearch.stopMultiResearch();
   await until(() => h.plugin.expansionBatches.get(h.key).status === 'stopped');
 });
 integrationTest('multi research with a chosen model runs each started topic on it once, saves nothing on the topic and confirms usage for it', async () => {
   const h = await multiResearchHarness(['A', 'B', 'C']);
   h.plugin.running.add(h.nodes[2].path);
   h.view.selection.replaceMulti(h.nodes.map(n => n.id));
-  await h.view.startMultiResearch({ ...h.request, model: 'model-b' });
+  await h.view.multiResearch.startMultiResearch({ ...h.request, model: 'model-b' });
   await until(() => h.runs.length === 2);
   assert.deepEqual(plain(h.confirms), ['model-b']);
   for (const node of h.nodes.slice(0, 2)) {
@@ -1809,7 +1809,7 @@ integrationTest('multi research with a chosen model runs each started topic on i
 integrationTest('multi research without a chosen model runs a workspace topic on the current workspace model', async () => {
   const h = await multiResearchHarness(['A']);
   h.view.selection.replaceMulti([h.nodes[0].id]);
-  await h.view.startMultiResearch(h.request); await until(() => h.runs.length === 1);
+  await h.view.multiResearch.startMultiResearch(h.request); await until(() => h.runs.length === 1);
   const note = await h.repo.readNote(h.nodes[0].path);
   assert.equal(note.model, h.repo.settings.cliModel); assert.equal(note.modelSource, 'workspace');
   h.finish.get('A')();
@@ -1818,14 +1818,14 @@ integrationTest('multi research keeps selection mode when nothing starts', async
   const h = await multiResearchHarness(['A']);
   h.plugin.running.add(h.nodes[0].path);
   h.view.selection.selectSubtopics([h.nodes[0].id]); // enters selection mode like the user's own pick
-  await h.view.startMultiResearch(h.request);
+  await h.view.multiResearch.startMultiResearch(h.request);
   assert.equal(h.view.selection.state.multiSelectMode, true); assert.equal(h.view.selection.state.multiSelected.size, 1);
 });
 integrationTest('multi research: stop before any topic is accepted gives exactly one summary Notice and no launch error', async () => {
   const h = await multiResearchHarness(['A']);
-  researchSeam(h.view).run = async () => { h.view.stopMultiResearch(); return undefined; };
+  researchSeam(h.view).run = async () => { h.view.multiResearch.stopMultiResearch(); return undefined; };
   h.view.selection.replaceMulti([h.nodes[0].id]);
-  await h.view.startMultiResearch(h.request);
+  await h.view.multiResearch.startMultiResearch(h.request);
   await until(() => h.plugin.expansionBatches.get(h.key).status !== 'running');
   assert.equal(h.notices.length, 1, h.notices.join('|'));
   assert.equal(h.notices[0], 'Research stopped: 0 of 1 succeeded, 0 failed, 0 skipped. Find images: on (settings) · Find videos: on (settings)');
@@ -1833,7 +1833,7 @@ integrationTest('multi research: stop before any topic is accepted gives exactly
 integrationTest('multi research: a topic that became busy before dispatch is skipped, not failed', async () => {
   const h = await multiResearchHarness([...'ABCDEFGHIJKLM']);
   h.view.selection.replaceMulti(h.nodes.map(n => n.id));
-  await h.view.startMultiResearch(h.request);
+  await h.view.multiResearch.startMultiResearch(h.request);
   await until(() => h.runs.length === 12);
   h.plugin.running.add(h.nodes[12].path);
   for (const id of [...'ABCDEFGHIJKL']) h.finish.get(id)();
@@ -1846,7 +1846,7 @@ integrationTest('multi research: a topic that became busy before dispatch is ski
 integrationTest('multi research summary counts only successful topics as succeeded', async () => {
   const h = await multiResearchHarness(['A', 'B']);
   h.view.selection.replaceMulti(h.nodes.map(n => n.id));
-  await h.view.startMultiResearch(h.request);
+  await h.view.multiResearch.startMultiResearch(h.request);
   await until(() => h.runs.length === 2);
   h.finish.get('A')('boom'); h.finish.get('B')();
   await until(() => h.plugin.expansionBatches.get(h.key).status === 'completed');
@@ -1855,7 +1855,7 @@ integrationTest('multi research summary counts only successful topics as succeed
 integrationTest('multi research summary says whether images and videos were looked for and why: settings, or the chat words for this run', async () => {
   const h = await multiResearchHarness(['A']);
   h.view.selection.replaceMulti(h.nodes.map(n => n.id));
-  await h.view.startMultiResearch({ ...h.request, researchDepth: 'normal', imagesOff: true, videosRequired: true });
+  await h.view.multiResearch.startMultiResearch({ ...h.request, researchDepth: 'normal', imagesOff: true, videosRequired: true });
   await until(() => h.runs.length === 1);
   h.finish.get('A')();
   await until(() => h.plugin.expansionBatches.get(h.key).status === 'completed');
@@ -1977,7 +1977,7 @@ integrationTest('FB1 F1: a multi-topic research batch raises the Notice once, no
   await h.repo.updateNote(second.path, { prompt: 'Research second' }); await h.repo.updateNote(third.path, { prompt: 'Research third' });
   h.plugin.confirmAiUsage = async (_model, run) => { await run(); return true; };
   h.view.selection.replaceMulti([h.topic.id, second.id, third.id]);
-  await h.view.startMultiResearch({ researchMode: 'local', researchDepth: 'fast', requirements: '' });
+  await h.view.multiResearch.startMultiResearch({ researchMode: 'local', researchDepth: 'fast', requirements: '' });
   await until(() => h.contexts.length === 3 && !h.plugin.running.size);
   assert.equal(blockNotices(h.notices).length, 1);
 });
@@ -2329,7 +2329,7 @@ integrationTest('multi research with a chosen style uses it for each started top
   h.plugin.confirmAiUsage = async (_model, run) => { await run(); return true; };
   h.plugin.running.add(third.path); // busy: skipped before any write
   h.view.selection.replaceMulti([h.topic.id, second.id, third.id]);
-  await h.view.startMultiResearch({ researchMode: 'local', researchDepth: 'fast', requirements: '', noteStyle: 'file:A' });
+  await h.view.multiResearch.startMultiResearch({ researchMode: 'local', researchDepth: 'fast', requirements: '', noteStyle: 'file:A' });
   await until(() => h.contexts.length === 2 && !h.plugin.running.has(h.topic.path) && !h.plugin.running.has(second.path));
   assert.deepEqual(h.contexts.map(context => context.detailTemplate.id), ['file:A', 'file:A']);
   assert.equal((await h.repo.readNote(h.topic.path)).detailTemplateId, undefined);
@@ -3267,7 +3267,7 @@ integrationTest('multi research without overrides (requirement change D-2026-12-
   await h.repo.updateNote(h.nodes[0].path, { researchMode: 'local' });
   await h.repo.updateNote(h.nodes[2].path, { researchMode: 'research' });
   h.view.selection.replaceMulti(h.nodes.map(n => n.id));
-  await h.view.startMultiResearch({ requirements: 'Be brief' });
+  await h.view.multiResearch.startMultiResearch({ requirements: 'Be brief' });
   await until(() => h.runs.length === 3);
   const shape = options => plain([options.researchMode, options.researchDepth, options.visualMode, options.mapAiMode, options.searchOptional, options.addCharts]);
   for (const run of h.runs) {
@@ -3279,7 +3279,7 @@ integrationTest('multi research without overrides (requirement change D-2026-12-
   // The map chat's request keeps its depth and its image choice; the mode is always research with the web optional.
   const chat = await multiResearchHarness(['Chat topic']);
   chat.view.selection.replaceMulti(chat.nodes.map(n => n.id));
-  await chat.view.startMultiResearch({ researchMode: 'research', researchDepth: 'deep', requirements: '', imageSearch: true });
+  await chat.view.multiResearch.startMultiResearch({ researchMode: 'research', researchDepth: 'deep', requirements: '', imageSearch: true });
   await until(() => chat.runs.length === 1);
   assert.deepEqual(plain([chat.runs[0].options.researchMode, chat.runs[0].options.researchDepth, chat.runs[0].options.visualMode, chat.runs[0].options.addCharts, chat.runs[0].options.searchOptional]), ['research', 'deep', 'on', true, true]);
   assert.equal(chat.runs[0].options.mapAiMode, 'standard');
@@ -3328,15 +3328,15 @@ const mapSourceGroup = { id: 'map-source', name: 'Map sources', location: 'Sourc
 const hasMapSource = groups => (groups ?? []).some(group => group.id === 'map-source');
 integrationTest('map sources: multi research (dialog, other-provider retry) sends the map sources once, without doubling those the request already has', async () => {
   const h = await multiResearchHarness(['A', 'B']);
-  h.view.readMapSourceGroups = async () => [mapSourceGroup];
+  h.view.cardContext.readMapSourceGroups = async () => [mapSourceGroup];
   h.view.selection.replaceMulti(h.nodes.map(n => n.id));
-  await h.view.startMultiResearch(h.request);
+  await h.view.multiResearch.startMultiResearch(h.request);
   await until(() => h.runs.length === 2);
   for (const run of h.runs) assert.deepEqual(plain(run.options.referenceGroups), [mapSourceGroup]);
   for (const finish of h.finish.values()) finish();
   await until(() => h.plugin.expansionBatches.get(h.key).status !== 'running');
   h.runs.length = 0; h.view.selection.replaceMulti(h.nodes.map(n => n.id));
-  await h.view.startMultiResearch({ ...h.request, referenceGroups: [mapSourceGroup, { id: 'chat-turn', name: 'Turn', location: '', documents: [{ path: 'T.md', content: 't' }] }] });
+  await h.view.multiResearch.startMultiResearch({ ...h.request, referenceGroups: [mapSourceGroup, { id: 'chat-turn', name: 'Turn', location: '', documents: [{ path: 'T.md', content: 't' }] }] });
   await until(() => h.runs.length === 2);
   assert.deepEqual(plain(h.runs[0].options.referenceGroups.map(group => group.id)), ['map-source', 'chat-turn'], 'a group the request already carries is not added twice');
   for (const finish of h.finish.values()) finish();
@@ -3348,7 +3348,7 @@ integrationTest('map sources: multi research (dialog, other-provider retry) send
 });
 integrationTest('map sources: shallow research (import outline, create subtopics) reads the sources once for the whole batch and keeps the dialog picks', async () => {
   const h = await multiResearchHarness(['Parent', 'A', 'B']);
-  let reads = 0; h.view.readMapSourceGroups = async () => { reads++; return [mapSourceGroup]; };
+  let reads = 0; h.view.cardContext.readMapSourceGroups = async () => { reads++; return [mapSourceGroup]; };
   const own = { id: 'picked', name: 'Picked', location: '', documents: [{ path: 'P.md', content: 'p' }] };
   const pending = h.view.researchRun.startShallowResearch(h.nodes[0], h.nodes.slice(1), { researchMode: 'local', researchDepth: 'fast', visualMode: 'off', referenceGroups: [own] });
   await until(() => h.runs.length === 2);
@@ -3367,9 +3367,9 @@ integrationTest('map sources: a batch whose sources need condensing condenses on
   const oneCondensing = prompts.length; assert.ok(oneCondensing >= 2, 'the fixture needs more than one request to condense');
   for (const entry of ['multi', 'shallow']) {
     const h = await multiResearchHarness(['Parent', 'A', 'B', 'C']); h.plugin.aiTasks = service;
-    h.view.readMapSourceGroups = async () => [big]; prompts.length = 0;
+    h.view.cardContext.readMapSourceGroups = async () => [big]; prompts.length = 0;
     let pending;
-    if (entry === 'multi') { h.view.selection.replaceMulti(h.nodes.slice(1).map(n => n.id)); await h.view.startMultiResearch(h.request); }
+    if (entry === 'multi') { h.view.selection.replaceMulti(h.nodes.slice(1).map(n => n.id)); await h.view.multiResearch.startMultiResearch(h.request); }
     else pending = h.view.researchRun.startShallowResearch(h.nodes[0], h.nodes.slice(1), { researchMode: 'local', researchDepth: 'fast', visualMode: 'off', referenceGroups: [] });
     await until(() => h.runs.length === 3);
     assert.equal(prompts.length, 0, `${entry}: nothing is condensed before a child asks`);

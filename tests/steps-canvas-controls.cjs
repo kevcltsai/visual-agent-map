@@ -38,7 +38,7 @@ function harness({ nodes = messy(), aim = false } = {}) {
   view.historyTravel.travel = async () => {};
   view.mapWrite.mapChange = async change => { change(view.map); view.writes++; view.history.push({ label: 'tidy', undo: async () => {}, redo: async () => {} }); };
   view.settled = () => Promise.all(view.queue);
-  view.applySelectionChange = () => { view.selectionCalls++; };
+  view.selectionState.applySelectionChange = () => { view.selectionCalls++; };
   view.uiParts.menuHint = (item, text) => { item.row.hint = text; };
   return view;
 }

@@ -95,7 +95,7 @@ async function harness() {
       view.mapCanvas.cardEls.set(node.id, card);
     },
     panSelectState: { setupPan() { log.push('setupPan'); } }, imageDropState: { setupCanvasImageInput() {} }, applyInitialViewport() { log.push('applyInitialViewport'); }, transform() { log.push('transform'); }, applyStageTransform() {},
-    syncStatusBarClearance() { log.push('syncStatusBarClearance'); }, fillEmptyMap() {}, mountMapChat() {}
+    syncStatusBarClearance() { log.push('syncStatusBarClearance'); }, emptyMapState: { fillEmptyMap() {} }, mountMapChat() {}
   });
   view.cardCoverLayer.releaseCovers = () => {};
   view.edgeLayer.drawEdges = () => { log.push('drawEdges'); };

@@ -1844,7 +1844,7 @@ integrationTest('topic chat steer: the gap after the reply keeps running on, a s
   const h = await harness(); const host = h.host('a'); const entry = h.entry('a'); const gate = deferred(); const gate2 = deferred();
   gappedChat(h, gate);
   let asks = 0; h.plugin.confirmAiUsage = async (_m, run) => { asks++; if (asks === 2) await gate2.promise; await run(); return true; };
-  let tasks = 0; const runTask = h.view.runTopicChatTask.bind(h.view); h.view.runTopicChatTask = (...args) => { tasks++; return runTask(...args); };
+  let tasks = 0; const runTask = h.view.topicChatTurns.runTopicChatTask.bind(h.view.topicChatTurns); h.view.topicChatTurns.runTopicChatTask = (...args) => { tasks++; return runTask(...args); };
   const samples = []; entry.watchers.add(() => samples.push([entry.session.running, entry.session.turns.length]));
   assert.equal(await host.submit('ask', 'q'), true); await waitFor(() => h.requests.length === 1);
   assert.equal(host.steer('s1'), true);

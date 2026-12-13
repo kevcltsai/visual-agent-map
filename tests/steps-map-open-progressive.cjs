@@ -295,7 +295,7 @@ test('d: while reading, the edit switches are off and edit keys, menus, details 
   const { view } = h;
   assert.equal(view.cardTextEditable(), false);
   assert.equal(view.canEditSummary(), false);
-  assert.equal(view.canEditCanvasItems(), false);
+  assert.equal(view.canvasItemEdits.canEditCanvasItems(), false);
   assert.equal(view.canPresent(), false);
   let ran = 0;
   view.whenEditing(() => { ran++; });
@@ -319,7 +319,7 @@ test('d: while reading, the edit switches are off and edit keys, menus, details 
   h.release(0, 1, 2);
   await done;
   assert.equal(view.canEditSummary(), true);
-  assert.equal(view.canEditCanvasItems(), true);
+  assert.equal(view.canvasItemEdits.canEditCanvasItems(), true);
   assert.equal(view.cardTextEditable(), true);
 });
 

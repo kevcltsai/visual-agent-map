@@ -338,6 +338,7 @@ const read = file => fs.readFileSync(path.resolve(__dirname, '..', file), 'utf8'
 const VIEW = read('experiences/visual-map/view.ts');
 const TOPIC_CHAT = read('experiences/visual-map/topic-chat-request.ts');
 const TOPIC_WORK = read('experiences/visual-map/topic-chat-work.ts');
+const TOPIC_TURN = read('experiences/visual-map/topic-chat-turn.ts');
 const MAIN = read('main.ts');
 const RUN = read('experiences/visual-map/topic-run.ts');
 const OUTLINE_AI = read('experiences/visual-map/outline-ai-draft.ts');
@@ -462,7 +463,7 @@ test('parity: topic chat sends its question on the content setting', () => {
 });
 
 test('parity: topic chat expands through the tree entry (chatExpand -> proposeChildren), not through a content resolution', () => {
-  const body = member(VIEW, /^ {2}private async runTopicChatBody\(/m);
+  const body = member(TOPIC_TURN, /^ {2}private async runTopicChatBody\(/m);
   const at = body.indexOf('if (kind === "expand") {');
   assert.ok(at > 0);
   const branch = body.slice(at, at + 400);

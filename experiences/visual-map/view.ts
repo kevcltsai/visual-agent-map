@@ -355,7 +355,7 @@ import { type TopicChatRunPorts } from "./topic-chat-run";
 import type { ResearchProgress } from "./research-progress";
 import { ResearchStageClock } from "./research-stage-clock";
 import { type ExpansionBatchState } from "./expansion-batch";
-import { canvasPointerIntent } from "./canvas-gestures";
+import { INTERACTIVE_SELECTOR, PanSelect } from "./pan-select";
 import { mergeEligibility } from "./merge-topics";
 import { Summaries } from "./summaries";
 
@@ -378,16 +378,6 @@ const BRANCH_LABEL = {
   up: "ui.layout_direction_up"
 } as const;
 export const VIEW_TYPE = "visual-agent-map-view";
-/** Elements that own their own click: a canvas-level pointer capture must never start from inside one. */
-const INTERACTIVE_SELECTOR = [
-  "button",
-  "a",
-  "input",
-  "select",
-  "textarea",
-  '[contenteditable="true"]',
-  '[role="button"]'
-].join(",");
 
 /** A copy of `node` without any AIM field: what an old AIM map shares. */
 // Pointer events on the document that end a card drag whose card did not get them.
@@ -6419,7 +6409,7 @@ export class VisualAgentMapView extends ItemView {
       this.emptyMapEl = this.mapCanvas.viewportEl.createDiv("vam-empty");
       this.fillEmptyMap(this.emptyMapEl);
     }
-    this.setupPan();
+    this.panSelect.setupPan();
     this.setupCanvasImageInput();
     this.applyInitialViewport();
     this.transform();
@@ -10241,77 +10231,6 @@ export class VisualAgentMapView extends ItemView {
     this.transform();
     this.saveViewport();
   }
-  /**
-   * Drag-selects topics. `marquee-add` adds every card the box touches (existing picks stay); `marquee-subtract` removes
-   * them; `marquee-enter` is the normal-mode Shift+drag: boxed cards are selected and topic selection starts, and a box
-   * that touches nothing changes nothing.
-   */
-  private startMarquee(
-    viewport: HTMLElement,
-    event: PointerEvent,
-    mode: "marquee-enter" | "marquee-add" | "marquee-subtract" = "marquee-add"
-  ): void {
-    const host = viewport.getBoundingClientRect();
-    const startX = event.clientX,
-      startY = event.clientY;
-    const already = new Set(this.selection.state.multiSelected);
-    const cards = Array.from(
-      this.mapCanvas.stageEl?.querySelectorAll<HTMLElement>(".vam-node[data-node-id]") ?? []
-    ).map(card => ({
-      card,
-      id: card.dataset.nodeId ?? "",
-      rect: card.getBoundingClientRect()
-    }));
-    const box = viewport.createDiv("vam-marquee");
-    box.setAttr("aria-hidden", "true");
-    viewport.setPointerCapture(event.pointerId);
-    viewport.addClass("is-marquee");
-    let hits = new Set<string>();
-    const move = (e: PointerEvent): void => {
-      const left = Math.min(startX, e.clientX),
-        right = Math.max(startX, e.clientX),
-        top = Math.min(startY, e.clientY),
-        bottom = Math.max(startY, e.clientY);
-      box.style.left = `${left - host.left}px`;
-      box.style.top = `${top - host.top}px`;
-      box.style.width = `${right - left}px`;
-      box.style.height = `${bottom - top}px`;
-      const dragged = right - left > 3 || bottom - top > 3;
-      hits = new Set();
-      for (const item of cards) {
-        const hit =
-          dragged &&
-          !!item.id &&
-          item.rect.left < right &&
-          item.rect.right > left &&
-          item.rect.top < bottom &&
-          item.rect.bottom > top;
-        if (hit) hits.add(item.id);
-        // Removal is outlined differently (dashed) so it never reads as an addition by colour alone.
-        if (mode === "marquee-subtract") item.card.toggleClass("is-marquee-remove", hit && already.has(item.id));
-        else item.card.toggleClass("is-marquee-hit", hit && !already.has(item.id));
-      }
-    };
-    const up = (): void => {
-      viewport.removeEventListener("pointermove", move);
-      viewport.removeEventListener("pointerup", up);
-      viewport.removeEventListener("pointercancel", up);
-      viewport.removeClass("is-marquee");
-      box.remove();
-      for (const item of cards) {
-        item.card.removeClass("is-marquee-hit");
-        item.card.removeClass("is-marquee-remove");
-      }
-      if (!hits.size) return;
-      const how = mode === "marquee-subtract" ? "subtract" : mode === "marquee-enter" ? "enter" : "add";
-      const change = this.selection.marquee(hits, how, { canMultiSelect: true });
-      // A box that changes nothing (nothing ticked to remove) repaints nothing.
-      if (change.multiSelectModeChanged || change.touched.length) this.applySelectionChange(change);
-    };
-    viewport.addEventListener("pointermove", move);
-    viewport.addEventListener("pointerup", up);
-    viewport.addEventListener("pointercancel", up);
-  }
   /** Safe area under the floating toolbar, measured so a wrapped toolbar is covered too. */
   private canvasInset(): number {
     const canvas = this.mapCanvas.viewportEl?.getBoundingClientRect?.();
@@ -10515,90 +10434,6 @@ export class VisualAgentMapView extends ItemView {
       this.fitNotice?.hide();
       this.fitNotice = new Notice(hint);
     }
-  }
-  private setupPan(): void {
-    const viewport = this.mapCanvas.viewportEl!;
-    viewport.addEventListener(
-      "wheel",
-      event => {
-        event.preventDefault();
-        // The hint teaches drag and wheel; it goes once the user has used one of them (a zoom button does not count).
-        this.markCanvasHintSeen();
-        const rect = viewport.getBoundingClientRect();
-        this.zoomBy(Math.exp(-event.deltaY * (event.deltaMode === 0 ? 0.002 : 0.04)), {
-          x: event.clientX - rect.left,
-          y: event.clientY - rect.top
-        });
-      },
-      { passive: false }
-    );
-    viewport.addEventListener("pointerdown", event => {
-      // Any press while Space is down (on a card too) turns the Space press into a drag, not a fold.
-      if (this.canvasHold.spaceHeld) this.canvasHold.spacePendingNodeId = null;
-      const target = event.target as Element;
-      // A frame's label chip is its own target: panning would capture the pointer and retarget its double-click.
-      if (
-        target.closest(".vam-node") ||
-        target.closest(".vam-text-node") ||
-        target.closest(".vam-boundary-label") ||
-        target.closest(".vam-summary") ||
-        target.closest(".vam-summary-text") ||
-        target.closest(".vam-knowledge-ref") ||
-        target.closest(INTERACTIVE_SELECTOR) ||
-        !this.map
-      )
-        return;
-      // Normal mode: a drag pans, Shift+drag draws a selection box. Topic selection mode: a drag adds to the selection,
-      // Option (Alt)+drag removes from it, and Space+drag or the middle button pans.
-      const intent = canvasPointerIntent({
-        button: event.button,
-        integrationMode: this.selection.state.multiSelectMode,
-        spaceHeld: this.canvasHold.spaceHeld,
-        altKey: event.altKey,
-        // AIM maps have no topic selection, so Shift+drag there is a plain pan.
-        shiftKey: event.shiftKey && this.canSelectTopics()
-      });
-      if (intent === "marquee-enter" || intent === "marquee-add" || intent === "marquee-subtract") {
-        this.startMarquee(viewport, event, intent);
-        return;
-      }
-      if (intent !== "pan") return;
-      if (event.button === 1) event.preventDefault();
-      // A press on a picture selects that picture for the chat; on the empty canvas it clears the picture selection.
-      const pressedImage = target.closest<HTMLElement>(".vam-canvas-image")?.dataset.itemId;
-      const x = event.clientX,
-        y = event.clientY,
-        origin = { ...this.map.viewport };
-      let moved = false;
-      viewport.setPointerCapture(event.pointerId);
-      viewport.addClass("is-panning");
-      const move = (e: PointerEvent): void => {
-        moved ||= Math.hypot(e.clientX - x, e.clientY - y) > 3;
-        this.map!.viewport.x = origin.x + e.clientX - x;
-        this.map!.viewport.y = origin.y + e.clientY - y;
-        this.transform();
-      };
-      const up = (): void => {
-        viewport.removeEventListener("pointermove", move);
-        viewport.removeEventListener("pointerup", up);
-        viewport.removeEventListener("pointercancel", up);
-        viewport.removeClass("is-panning");
-        this.saveViewport();
-        if (moved) this.markCanvasHintSeen();
-        if (!moved && event.button === 0) {
-          // In multi-select a press on the empty canvas only ends a line selection; otherwise it clears the selection.
-          if (this.selection.state.multiSelectMode) {
-            this.selection.clickEmpty();
-            this.relationLines.syncRelationClasses();
-          } else this.applySelectionChange(this.selection.clickEmpty());
-          if (pressedImage) this.chatPicture.pickChatImage(pressedImage);
-          else this.chatPicture.clearChatImage();
-        }
-      };
-      viewport.addEventListener("pointermove", move);
-      viewport.addEventListener("pointerup", up);
-      viewport.addEventListener("pointercancel", up);
-    });
   }
   // ---- AI chat window -------------------------------------------------------------------------------------------
   /**
@@ -12282,6 +12117,23 @@ export class VisualAgentMapView extends ItemView {
   /** A pending cut is marked on the cards of every open map (the paste module calls this on each view). */
   paintCutMarks(): void {
     this.cardMarks.paintCutMarks();
+  }
+  private panSelectState?: PanSelect;
+  private get panSelect(): PanSelect {
+    return (this.panSelectState ??= new PanSelect({
+      session: () => this.session,
+      mapCanvas: () => this.mapCanvas,
+      selection: () => this.selection,
+      relationLines: () => this.relationLines,
+      chatPicture: () => this.chatPicture,
+      canvasHold: () => this.canvasHold,
+      markCanvasHintSeen: () => this.markCanvasHintSeen(),
+      zoomBy: (factor, point) => this.zoomBy(factor, point),
+      transform: () => this.transform(),
+      saveViewport: () => this.saveViewport(),
+      canSelectTopics: () => this.canSelectTopics(),
+      applySelectionChange: change => this.applySelectionChange(change)
+    }));
   }
   private cardKeysState?: CardKeys;
   private get cardKeys(): CardKeys {

@@ -177,7 +177,7 @@ function pointerRig(h) {
   viewport.stageAncestor = true;
   h.view.mapCanvas.viewportEl = viewport;
   h.view.transform = () => {}; h.view.saveViewport = () => {}; h.view.markCanvasHintSeen = () => {};
-  h.view.setupPan();
+  h.view.panSelect.setupPan();
   const el = refEls(h)[0];
   el.setPointerCapture = () => { captor = el; };
   // Class selectors only (the pan guard's list); the card and its ancestors are checked like Element.closest.

@@ -204,7 +204,7 @@ test('B08 style popover: while the card is being merged, or read-only, a click w
   assert.deepEqual({ a: h.raw('a'), kid: h.raw('kid') }, before, 'read-only: no write');
   h.view.noteLoading.noteLoad = null;
   const shown = openStyle(h, 'a');
-  h.view.presentation = true;
+  h.view.presentationSession.presentation = true;
   shown.choice('color-green').click();
   shown.choice('line-thick').click();
   await settle();

@@ -316,7 +316,7 @@ test('#21: the add-text command says why nothing happened in selection mode, and
   assert.equal(h.notices.length, 1, 'one Notice in multi-select mode');
   assert.match(h.notices[0], /selecting topics/);
   const quiet = await harness();
-  quiet.view.presentation = {};
+  quiet.view.presentationSession.presentation = {};
   quiet.view.textNodes.addTextNodeUnder();
   await timers(20);
   assert.deepEqual(quiet.notices, [], 'a viewer or presentation reason keeps the old silence');
@@ -358,12 +358,12 @@ test('wiring: paint holds and restores the map focus, onOpen tracks focusin, and
   const fs = require('node:fs'), path = require('node:path');
   const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
   const source = view + fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/outline-import-control.ts'), 'utf8');
-  const paint = view.slice(view.indexOf('private paint(): void'), view.indexOf('private renderMapTools('));
+  const paint = view.slice(view.indexOf('private paint(): void'), view.indexOf('private renderNode('));
   assert.match(paint, /const keepMapFocus = this\.mapCanvas\.holdMapFocus\(\);/);
   assert.ok(paint.indexOf('keepMapFocus();') > paint.indexOf('this.contentEl.empty();'), 'restored after the rebuild');
   assert.match(source, /registerDomEvent\(this\.contentEl, "focusin", event => this\.uiParts\.trackMapFocus\(event\.target\)\)/);
   for (const dialog of ['OutlineImportModal(', 'ui.organize_notes', 'ui.unassigned_notes', 'ui.archived_notes'])
-    assert.match(source + fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/map-files.ts'), 'utf8'), new RegExp(`openMapModal\\(\\s*new [A-Za-z]*\\([^)]*${dialog.replace(/[().]/g, '\\$&')}|openMapModal\\(\\s*new ${dialog.replace(/[().]/g, '\\$&')}`), `${dialog} opens through openMapModal`);
+    assert.match(source + fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/map-files.ts'), 'utf8') + fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/loose-notes.ts'), 'utf8'), new RegExp(`openMapModal\\(\\s*new [A-Za-z]*\\([^)]*${dialog.replace(/[().]/g, '\\$&')}|openMapModal\\(\\s*new ${dialog.replace(/[().]/g, '\\$&')}`), `${dialog} opens through openMapModal`);
   assert.equal((source.match(/selection\.escape\(\)/g) ?? []).length, 1, 'plan-42-p2: one Esc branch clears the selection');
 });
 
@@ -436,8 +436,8 @@ test('08d: the Organizer, Unassigned and Archive windows (openMapModal) hand foc
   for (const open of ['organizer', 'unassigned', 'archive']) {
     const h = await harness(); stubs(h);
     const old = h.card('leaf').querySelector('.vam-structure-tool'); old.focus();
-    if (open === 'organizer') await h.view.openOrganizer();
-    else if (open === 'unassigned') h.view.openUnassigned([]);
+    if (open === 'organizer') await h.view.looseNotes.openOrganizer();
+    else if (open === 'unassigned') h.view.looseNotes.openUnassigned([]);
     else h.view.mapFiles.openArchive([]);
     const modal = h.modals.at(-1);
     assert.ok(modal, `${open}: the window opened through the view`);
@@ -452,7 +452,7 @@ test('08d: the Organizer, Unassigned and Archive windows (openMapModal) hand foc
   // Cancel and another leaf, once through the organizer.
   const h = await harness(); stubs(h);
   const sidebar = new El(h.doc, 'div', { tabindex: 0 }); sidebar.parent = h.doc.body; h.doc.body.children.push(sidebar);
-  await h.view.openOrganizer(); h.modals.at(-1).close(); sidebar.focus();
+  await h.view.looseNotes.openOrganizer(); h.modals.at(-1).close(); sidebar.focus();
   await timers(180);
   assert.equal(h.active(), sidebar, 'a focus in another leaf is not stolen');
 });

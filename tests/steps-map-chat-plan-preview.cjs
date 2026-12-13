@@ -259,12 +259,12 @@ test('E3 #14 (counter-example): a plan with cards but no anchors keeps the ancho
 
 test('E3 gate: presented or notes still loading greys Apply with a reason, Apply writes nothing then; the map is checked again before the write; Apply writes once', async () => {
   const { h, card } = await planned();
-  h.view.presentation = { order: [], currentId: null };
+  h.view.presentationSession.presentation = { order: [], currentId: null };
   assert.equal(card.blocked(), 'Apply is off: the map is read-only while it is presented.');
   card.apply(); await new Promise(r => setTimeout(r, 20));
   assert.equal(card.state, 'pending', 'nothing applied'); assert.equal((await h.saved()).nodes.length, 3);
   assert.ok(ghosts(h).length, 'the preview stays while the plan waits');
-  h.view.presentation = null;
+  h.view.presentationSession.presentation = null;
   const loading = h.view.noteLoading.notesLoading; h.view.noteLoading.notesLoading = () => true;
   assert.equal(card.blocked(), 'Apply is off: the map is read-only until its notes finish loading.');
   h.view.noteLoading.notesLoading = loading;
@@ -284,14 +284,14 @@ test('E3 gate: presented or notes still loading greys Apply with a reason, Apply
 
 test('E3 gate: entering and leaving a presentation redraws the waiting plan card', async () => {
   const { h } = await planned();
-  h.view.applyPresentationMarks = () => {}; h.view.canPresent = () => true; h.view.presentationOrder = () => [h.ids.root];
-  h.view.closeMapSearch = () => {}; h.view.topicChatWindows.closeTopicChatWindow = () => {}; h.view.stashSelection = () => ({});
+  h.view.presentationSession.applyPresentationMarks = () => {}; h.view.presentationSession.canPresent = () => true; h.view.presentationSession.presentationOrder = () => [h.ids.root];
+  h.view.closeMapSearch = () => {}; h.view.topicChatWindows.closeTopicChatWindow = () => {}; h.view.presentationSession.stashSelection = () => ({});
   h.view.contentEl.ownerDocument = { activeElement: null };
-  h.view.startPresentation();
-  assert.ok(h.view.presentation, 'presenting');
+  h.view.presentationSession.startPresentation();
+  assert.ok(h.view.presentationSession.presentation, 'presenting');
   const enter = h.chat.calls.filter(c => c[0] === 'refreshPlan').length;
   assert.equal(enter, 1, 'entering redraws the card');
-  h.view.exitPresentation(false);
+  h.view.presentationSession.exitPresentation(false);
   assert.equal(h.chat.calls.filter(c => c[0] === 'refreshPlan').length, enter + 1, 'leaving redraws the card');
 });
 

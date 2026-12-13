@@ -366,7 +366,7 @@ test('34: the close button closes like Esc, and switching maps or closing the vi
 
 test('34: wiring in view.ts: render() restores the search after painting; the search is reset in openMap and onClose; renderNode is untouched', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'experiences', 'visual-map', 'view.ts'), 'utf8');
-  const paint = source.slice(source.indexOf('private paint(): void'), source.lastIndexOf('/**', source.indexOf('private renderMapTools(')));
+  const paint = source.slice(source.indexOf('private paint(): void'), source.indexOf('private renderNode('));
   assert.match(paint, /const restoreSearch = this\.holdMapSearch\(\);/);
   assert.ok(paint.trimEnd().endsWith('restoreSearch();\n  }'), 'called at the very end of the paint');
   assert.match(source.slice(source.indexOf('async onClose()'), source.indexOf('async onClose()') + 800), /closeMapSearch\(false\)/);
@@ -429,7 +429,7 @@ test('B14: starting a presentation repaints, so the search-only branch is not in
   h.press(h.card('alpha')); h.type('needle'); h.keydown('Enter'); await h.settle();
   assert.ok(h.card('deep'), 'the search opened the branch');
   h.view.selection.setSelected(h.ids.alpha);
-  await h.view.startPresentation();
+  await h.view.presentationSession.startPresentation();
   assert.equal(h.card('deep'), undefined, 'the temporary cards are gone from the presentation');
   assert.equal(h.view.mapFind.searchOpen, null);
 });

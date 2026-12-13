@@ -393,10 +393,10 @@ test('F08b gate (counter-example): read-only (presenting, notes loading), mergin
   const before = await h.hash();
   const cmp = cmpFor(h);
   const tries = async () => h.view.comparisons.save(cmp, anchorOf(h));
-  h.view.presentation = { order: [], currentId: null };
+  h.view.presentationSession.presentation = { order: [], currentId: null };
   assert.ok(h.view.comparisons.block(cmp, anchorOf(h)), 'presenting is blocked with a reason');
   assert.equal((await tries()).ok, false);
-  h.view.presentation = null;
+  h.view.presentationSession.presentation = null;
   const loading = h.view.noteLoading.notesLoading; h.view.noteLoading.notesLoading = () => true;
   assert.ok(h.view.comparisons.block(cmp, anchorOf(h)));
   assert.equal((await tries()).ok, false);

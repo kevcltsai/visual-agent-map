@@ -10,7 +10,6 @@ import {
 import { unitForLanguage } from "../../core/book-pipeline/length-plan";
 import {
   addImage,
-  boundaryBounds,
   removeTextNode,
   resizeKeepRatio,
   treeTextNodes,
@@ -32,10 +31,9 @@ import {
   type RefResolution
 } from "./knowledge-refs";
 import { summaryTextBox } from "./summary-bracket-geometry";
-import { attachmentPath, isLinked } from "./attachment-store";
+import { isLinked } from "./attachment-store";
 import { imageFilesFrom, imageSize, readImageFile, type ImageFileRefusal } from "./image-input";
-import { browserPngEnv, svgToPngBlob, type MapScene } from "./map-export";
-import { collectExportScene, exportMap, type MapExportPorts } from "./map-export-run";
+import { MapExport } from "./map-export-control";
 import { focusIsLost } from "./map-focus";
 import type { CorpusCard } from "./cross-map-corpus";
 import { MapSearchControl } from "./map-search-control";
@@ -131,14 +129,7 @@ import {
 import { TOPIC_MARKERS, markerLabelKey, markerSymbol, type TopicMarker } from "../../topic-markers";
 import { normalizeTopicLink, readTopicLinks, TOPIC_LINKS_MAX, type AddTopicLinkResult } from "../../topic-links";
 import { TOPIC_COLORS, branchNoteIds, readTopicStyle, type TopicColor, type TopicStyle } from "../../topic-colors";
-import {
-  appendImageEmbed,
-  resolveCoverWithFrame,
-  withCover,
-  type CoverFrame,
-  type CoverLook,
-  type CoverPosition
-} from "./card-cover";
+import { appendImageEmbed, withCover, type CoverFrame, type CoverLook } from "./card-cover";
 import { paintCardEdge, type CardEdgeEntry, type CardEdgeSide } from "./card-edge-entry";
 import { keepSubmenuBeside } from "./submenu-beside";
 import { cardIndex, type CardIndex } from "./card-index";
@@ -389,7 +380,6 @@ import {
   type OutlineGenerator,
   type OutlineImportRequest
 } from "./outline-import-modal";
-import { exportMapWithNotice } from "./outline-exchange-io";
 import { MultiResearchModal } from "./multi-research-modal";
 import { hasAiCard, isPromptEdge, aiCardsHidden, isAiCard, splitPrompt, type AiCardStatus } from "./prompt-run";
 import {
@@ -434,7 +424,7 @@ import { ResearchStageClock } from "./research-stage-clock";
 import { type ExpansionBatchState } from "./expansion-batch";
 import { canvasPointerIntent } from "./canvas-gestures";
 import { mergeEligibility } from "./merge-topics";
-import { Summaries, BOUNDARY_PAD } from "./summaries";
+import { Summaries } from "./summaries";
 
 import {
   TaskOptions,
@@ -480,22 +470,12 @@ function applyCardSize(node: MapNode, change: BatchSizeChange): void {
     else node.height = height;
   }
 }
-function withoutAimFields(node: MapNode): MapNode {
-  const copy = { ...node };
-  delete copy.aimKind;
-  delete copy.aimQuestion;
-  delete copy.aimConvergesFromNodeIds;
-  delete copy.aimDismissedQuestionRequestIds;
-  return copy;
-}
 // Pointer events on the document that end a card drag whose card did not get them.
 const DOC_DRAG_ENDS = ["pointerup", "pointercancel", "lostpointercapture"] as const;
 /** How far (px) the pointer moves from a completed click before its tool-row pan runs: past a double-click's jitter. */
 const CLICK_PAN_SLOP = 8;
 /** Zoom below which a card's tool row is hidden (its counter-scaled size would cover the neighbouring cards). */
 const TOOLS_MIN_ZOOM = 0.6;
-/** This device's last Share destination for Markdown, PNG and SVG (Obsidian local storage, per vault). */
-const EXPORT_TARGET_SLOT = "vam-export-target";
 /** The "tidied" Notice (with Undo) stays about 4 seconds. */
 const TIDY_DONE_NOTICE_MS = 4000;
 /** How long a located card flashes (Locate on a chat result, resume item or the corner hint). */
@@ -1178,7 +1158,6 @@ export class VisualAgentMapView extends ItemView {
       textAnchoredX: (id, from, to) => this.textNodes.textAnchoredX(id, from, to)
     }));
   }
-  private shareRefTitles = new Map<string, string | null>();
   /** The name being typed in place: the map title (id "") or a card title. It outlives a repaint. */
   private inlineName: {
     target: "map" | "card";
@@ -3669,17 +3648,8 @@ export class VisualAgentMapView extends ItemView {
         item
           .setTitle(t(key))
           .setIcon("file-output")
-          .onClick(() => this.exportExchange(format))
+          .onClick(() => this.mapExport.exportExchange(format))
       );
-  }
-  /** Writes the open map as OPML or FreeMind next to its Map.md. */
-  private exportExchange(format: "opml" | "freemind"): void {
-    const map = this.map;
-    if (!map || !this.path) return;
-    const mapPath = this.path;
-    void this.outlineImportRun
-      .referenceOutlineOf(map)
-      .then(references => exportMapWithNotice(this.app.vault, { mapPath, map, notes: this.notes, format, references }));
   }
   async importOutline(request: OutlineImportRequest): Promise<void> {
     const placement = request.placement ?? { kind: "new" };
@@ -4877,6 +4847,25 @@ export class VisualAgentMapView extends ItemView {
   /** A new text block changes the map's structure: refused while a picture-book run locks it (decision #35); existing blocks stay editable. */
   textAddLocked(): boolean {
     return this.runAvailability.bookLock().structure;
+  }
+  private mapExportState?: MapExport;
+  /** Export of the open map and the snapshot the share dialog reads (map-export-control.ts). */
+  get mapExport(): MapExport {
+    return (this.mapExportState ??= new MapExport({
+      session: () => this.session,
+      plugin: () => this.plugin,
+      app: () => this.app,
+      uiParts: () => this.uiParts,
+      mapCanvas: () => this.mapCanvas,
+      mapLayout: () => this.mapLayout,
+      summaries: () => this.summaries,
+      mapQueue: () => this.mapQueue,
+      outlineImportRun: () => this.outlineImportRun,
+      cardCoverLayer: () => this.cardCoverLayer,
+      contentEl: () => this.contentEl,
+      notesLoading: () => this.notesLoading(),
+      openShare: () => this.plugin.openShare(this)
+    }));
   }
   private cardCoverLayerState?: CardCoverLayer;
   /** The cover pictures on the map's cards (card-cover-layer.ts). */
@@ -6560,141 +6549,6 @@ export class VisualAgentMapView extends ItemView {
     }
     this.focusArgumentRootOnce();
   }
-  /** The header's export and share button (AIM and integration mode included, decision D11; sharing is not offered for AIM). */
-  private addExportButton(parent: HTMLElement): HTMLButtonElement {
-    const button = parent.createEl("button", { cls: "vam-share-button", text: t("ui.share") });
-    button.setAttr("aria-label", t("ui.export_or_share_map"));
-    button.setAttr("aria-haspopup", "menu");
-    button.addEventListener("click", event => {
-      event.stopPropagation();
-      this.openExportMenu(event);
-    });
-    return button;
-  }
-  /** Where Markdown, PNG and SVG go: the last choice on this device (vault by default). */
-  private exportTarget(): "vault" | "download" {
-    try {
-      return (this.app as { loadLocalStorage?(key: string): unknown }).loadLocalStorage?.(EXPORT_TARGET_SLOT) ===
-        "download"
-        ? "download"
-        : "vault";
-    } catch {
-      return "vault";
-    }
-  }
-  private setExportTarget(target: "vault" | "download"): void {
-    try {
-      (this.app as { saveLocalStorage?(key: string, data: unknown): void }).saveLocalStorage?.(
-        EXPORT_TARGET_SLOT,
-        target
-      );
-    } catch {
-      // Not saved on this device: the menu just shows the default again next time.
-    }
-  }
-  /** Share: four formats, then the one remembered destination (vault or download) for the file formats. */
-  private openExportMenu(event: MouseEvent): void {
-    const menu = this.uiParts.newMenu();
-    const target = this.exportTarget();
-    const add = (title: string, icon: string, format: "png" | "svg" | "md"): void => {
-      menu.addItem(item =>
-        item
-          .setTitle(title)
-          .setIcon(icon)
-          .onClick(() => void this.exportMap(format, this.exportTarget()))
-      );
-    };
-    add(t("ui.share_markdown"), "file-text", "md");
-    add(t("ui.share_png"), "image", "png");
-    add(t("ui.share_svg"), "pen-tool", "svg");
-    // The one place for export and sharing (the command palette's "Share map as HTML" opens the same dialog).
-    if (this.map)
-      menu.addItem(item =>
-        item
-          .setTitle(t("ui.share_html"))
-          .setIcon("globe")
-          .onClick(() => void this.plugin.openShare(this))
-      );
-    menu.addSeparator();
-    for (const [choice, label, icon] of [
-      ["vault", t("ui.share_to_vault"), "vault"],
-      ["download", t("ui.share_to_download"), "download"]
-    ] as const)
-      menu.addItem(item => {
-        item
-          .setTitle(label)
-          .setIcon(icon)
-          .onClick(() => this.setExportTarget(choice));
-        item.setChecked(target === choice);
-        (item as unknown as { dom?: HTMLElement }).dom?.addClass?.("vam-share-target");
-      });
-    this.uiParts.showMenuUnder(menu, event);
-  }
-  /** The cover image file of a topic, resolved from the metadata cache exactly as the card resolves it. */
-  private exportCoverPath(notePath: string): { path: string; frame: CoverFrame | null } | null {
-    const file = this.app.vault.getAbstractFileByPath(notePath);
-    if (!(file instanceof TFile)) return null;
-    const cover = resolveCoverWithFrame(this.app.metadataCache.getFileCache(file), link =>
-      this.app.metadataCache.getFirstLinkpathDest(link, notePath)
-    );
-    return cover && "path" in cover ? cover : null;
-  }
-  /** Not private: only the tests call this wrapper, which the compiler would flag as unused. */
-  collectExportScene(
-    isCurrent: () => boolean
-  ): Promise<{ scene: MapScene; refuse?: undefined } | { scene?: undefined; refuse: "embedded" | "empty" } | null> {
-    return collectExportScene(this.mapExportSource(), isCurrent);
-  }
-  private async pngBlob(svg: string, width: number, height: number, scale: number): Promise<Blob> {
-    return svgToPngBlob(svg, width, height, scale, browserPngEnv(window.URL));
-  }
-  private exportMap(format: "png" | "svg" | "md", target: "vault" | "download"): Promise<void> {
-    return exportMap(this.mapExportSource(), format, target);
-  }
-  private mapExportSource(): MapExportPorts {
-    return {
-      map: () => this.map,
-      noteTitle: id => this.notes.get(id)?.title,
-      cards: () => this.mapCanvas.cardEls,
-      layoutHeight: id => this.mapLayout.layoutCardHeightOf(id),
-      texts: () => this.mapCanvas.textEls.values(),
-      edges: () => Array.from(this.mapCanvas.edgesEl?.children ?? []),
-      styleRoot: () => this.mapCanvas.viewportEl ?? this.contentEl,
-      frameBox: members =>
-        boundaryBounds(
-          members,
-          id => {
-            const card = this.mapCanvas.cardEls.get(id);
-            if (!card) return null;
-            const b = boxOf(card);
-            return { x: b.x, y: b.y, w: b.width, h: b.height };
-          },
-          BOUNDARY_PAD,
-          this.summaries.otherCardRects(members)
-        ),
-      summaryGeometry: (parentId, range, text) => this.summaries.summaryGeometry(parentId, range, text),
-      coverOf: notePath => this.exportCoverPath(notePath),
-      imageReader: path => {
-        const file = this.app.vault.getAbstractFileByPath(path);
-        return file instanceof TFile ? () => this.app.vault.readBinary(file) : null;
-      },
-      path: () => this.path,
-      fence: () => this.mapQueue.captureMapSession(),
-      outlineNodes: map => this.mapLayout.onScreenSiblingOrder(map),
-      referenceOutline: map => this.outlineImportRun.referenceOutlineOf(map),
-      outlineSummary: id => {
-        const summary = this.notes.get(id)?.summary ?? "";
-        return isPlaceholder(summary) ? "" : summary;
-      },
-      png: (svg, width, height, scale) => this.pngBlob(svg, width, height, scale),
-      host: () => this.contentEl,
-      attachmentPath: (name, mapPath) => attachmentPath(this.app, name, mapPath),
-      createBinary: (path, data) => this.app.vault.createBinary(path, data),
-      notice: text => {
-        new Notice(text);
-      }
-    };
-  }
   /**
    * The map commands of the command palette (they can take a hotkey; main.ts registers CARD_COMMANDS): `checking` answers
    * whether the command applies to this view now. Each runs its card action (card-actions.ts), under the same gates as the
@@ -7511,7 +7365,7 @@ export class VisualAgentMapView extends ItemView {
     bookButton.addClass("vam-header-wide");
     bookButton.setAttr("title", t("ui.book_button_title"));
     bookButton.addEventListener("click", () => void this.startBookPipelineFromUi());
-    this.addExportButton(headerActions).addClass("vam-header-wide");
+    this.mapExport.addExportButton(headerActions).addClass("vam-header-wide");
     this.renderRunAllButton(headerActions);
     headerActions.querySelector(".vam-run-all")?.addClass("vam-header-wide");
     this.renderResearchAllButton(headerActions);
@@ -7568,7 +7422,11 @@ export class VisualAgentMapView extends ItemView {
       action: () => this.mapQueue.enqueue(() => this.travel(true))
     });
     items.push({ title: t("ui.book_button"), icon: "book-open", action: () => void this.startBookPipelineFromUi() });
-    items.push({ title: t("ui.export_or_share_map"), icon: "share-2", action: () => this.openExportMenu(event) });
+    items.push({
+      title: t("ui.export_or_share_map"),
+      icon: "share-2",
+      action: () => this.mapExport.openExportMenu(event)
+    });
     const runAll = header.querySelector<HTMLButtonElement>(".vam-run-all");
     if (runAll) {
       const running = runAll.hasClass("is-running");
@@ -9057,117 +8915,6 @@ export class VisualAgentMapView extends ItemView {
         this.settleLater.clear();
         this.queueSettle(later, this.mapLayout.heightsSeen);
       });
-  }
-  /**
-   * Before a share snapshot: ring members' covers are lazy placeholders (96 px) until they scroll into view, so a height read now
-   * is wrong. Loads them (waits for load, error or about 3 seconds), then waits for the write queue so a tidy the loading caused
-   * is on the map before it is copied. Never throws; shareSnapshot leaves out ring heights that are still unmeasured.
-   */
-  async prepareShare(timeoutMs = 3000): Promise<void> {
-    if (!this.map || this.notesLoading()) return;
-    // The titles of the references are read now (share time) and only the titles; nothing is written back to the map.
-    this.shareRefTitles = new Map();
-    const shareRefs = visibleKnowledgeRefs(this.map);
-    if (shareRefs.length) {
-      try {
-        const found = await resolveKnowledgeRefs(shareRefs, this.plugin.repo.knowledgeRefIO());
-        for (const ref of shareRefs) this.shareRefTitles.set(ref.id, referenceTitle(found.get(ref.id)));
-      } catch {
-        for (const ref of shareRefs) this.shareRefTitles.set(ref.id, null);
-      }
-    }
-    const waits: Promise<void>[] = [];
-    const finish: Array<() => void> = [];
-    for (const id of ringMemberIds(this.map.nodes, this.map.canvasItems ?? [])) {
-      const card = this.mapCanvas.cardEls.get(id);
-      const img = card ? this.cardCoverLayer.takeUnsized(card) : null;
-      if (!img) continue;
-      waits.push(
-        new Promise<void>(resolve => {
-          const done = () => {
-            img.removeEventListener("load", done);
-            img.removeEventListener("error", done);
-            resolve();
-          };
-          finish.push(done);
-          img.addEventListener("load", done);
-          img.addEventListener("error", done);
-          // A lazy image off screen never loads, whatever its src: without this the wait always runs out.
-          img.loading = "eager";
-          const real = img.getAttribute("data-src");
-          if (real && !img.getAttribute("src")) img.setAttribute("src", real);
-          else if (img.complete && img.naturalWidth) done();
-        })
-      );
-    }
-    if (waits.length) {
-      let timer: number | undefined;
-      await Promise.race([
-        Promise.all(waits),
-        new Promise<void>(resolve => {
-          timer = window.setTimeout(resolve, timeoutMs);
-        })
-      ]);
-      window.clearTimeout(timer);
-      // A timed-out image may never emit another event. Release every wait listener even then.
-      for (const done of finish) done();
-    }
-    try {
-      await this.plugin.mutate(async () => undefined, { sync: false });
-    } catch {
-      // The queue logs its own failures; the snapshot is still taken.
-    }
-  }
-  /** What the share dialog may read: a snapshot of the open map, or the reason it cannot be shared. */
-  shareSnapshot():
-    | {
-        map: MapDocument;
-        notes: Map<string, Note>;
-        covers: Map<string, string>;
-        coverLooks: Map<string, { frame: CoverFrame | null; size: number; position: CoverPosition }>;
-        ringHeights?: Map<string, number>;
-        refTitles?: Map<string, string | null>;
-        mapPath: string;
-      }
-    | "none"
-    | "empty" {
-    if (!this.map || !this.path || this.notesLoading()) return "none";
-    if (!this.map.nodes.length) return "empty";
-    const copy = JSON.parse(JSON.stringify(this.map)) as MapDocument;
-    if (copy.aim) {
-      // An old AIM map shares like any map (AIM was removed): without its interim results and without any AIM data.
-      const superseded = supersededAimNodeIds(copy);
-      delete copy.aim;
-      copy.nodes = copy.nodes.filter(node => !superseded.has(node.id)).map(node => withoutAimFields(node));
-    }
-    const covers = new Map<string, string>();
-    const coverLooks = new Map<string, { frame: CoverFrame | null; size: number; position: CoverPosition }>();
-    for (const node of copy.nodes) {
-      const cover = this.cardCoverLayer.coverPictureOf(node);
-      if (!cover) continue;
-      covers.set(node.id, cover.path);
-      coverLooks.set(node.id, { frame: cover.frame, size: cover.size, position: cover.position });
-    }
-    // Ring members' rendered heights: the viewer solves the ring with the sizes the map saw.
-    // A member whose cover has no size yet (still a placeholder) would give a wrong height: then no height is written at all.
-    const ringHeights = new Map<string, number>();
-    let ringMeasured = true;
-    for (const id of ringMemberIds(copy.nodes, copy.canvasItems ?? [])) {
-      const card = this.mapCanvas.cardEls.get(id);
-      if (card && this.cardCoverLayer.unsized(card)) ringMeasured = false;
-      const height = this.mapLayout.layoutCardHeightOf(id);
-      if (height) ringHeights.set(id, height);
-    }
-    if (!ringMeasured) ringHeights.clear();
-    return {
-      map: copy,
-      notes: new Map(this.notes),
-      covers,
-      coverLooks,
-      ...(ringHeights.size ? { ringHeights } : {}),
-      ...(this.shareRefTitles?.size ? { refTitles: new Map(this.shareRefTitles) } : {}),
-      mapPath: this.path
-    };
   }
   hasPath(path: string): boolean {
     return !!this.map?.nodes.some(item => item.path === path);

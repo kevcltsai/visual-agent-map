@@ -582,9 +582,9 @@ const shareView = () => {
 test('share snapshot: ring heights are read after the covers load, not while they are 96 px placeholders', async () => {
   before();
   const { view, cardA, cover, img, writes } = shareView();
-  assert.equal(view.shareSnapshot().ringHeights, undefined, 'a ring card still on its placeholder: no heights at all, not a partial set');
+  assert.equal(view.mapExport.shareSnapshot().ringHeights, undefined, 'a ring card still on its placeholder: no heights at all, not a partial set');
   let done = false;
-  const pending = view.prepareShare(2000).then(() => { done = true; });
+  const pending = view.mapExport.prepareShare(2000).then(() => { done = true; });
   await Promise.resolve();
   assert.equal(img.attrs.src, 'app://res/img/share-ring.png', 'the lazy picture is told to load now');
   assert.equal(img.loading, 'eager', 'loading="lazy" keeps an off-screen picture from loading even with a src, so the wait would always time out');
@@ -593,7 +593,7 @@ test('share snapshot: ring heights are read after the covers load, not while the
   await pending;
   assert.equal(done, true);
   assert.deepEqual(writes, ['queue'], 'then it waits for the write queue so a tidy the load caused is on the map');
-  assert.equal(JSON.stringify([...view.shareSnapshot().ringHeights]), JSON.stringify([['a', 425], ['b', 200]]));
+  assert.equal(JSON.stringify([...view.mapExport.shareSnapshot().ringHeights]), JSON.stringify([['a', 425], ['b', 200]]));
 });
 
 test('share snapshot: a picture that never arrives times out and writes no ring heights; a failed picture counts as measured', async () => {
@@ -601,15 +601,15 @@ test('share snapshot: a picture that never arrives times out and writes no ring 
   const slow = shareView();
   const listeners = name => (slow.img.listeners[name] ?? []).length;
   const beforeWait = [listeners('load'), listeners('error')];
-  await slow.view.prepareShare(30);
+  await slow.view.mapExport.prepareShare(30);
   assert.deepEqual([listeners('load'), listeners('error')], beforeWait, 'timeout releases the temporary listeners');
-  assert.equal(slow.view.shareSnapshot().ringHeights, undefined);
+  assert.equal(slow.view.mapExport.shareSnapshot().ringHeights, undefined);
   const failed = shareView();
-  const pending = failed.view.prepareShare(2000);
+  const pending = failed.view.mapExport.prepareShare(2000);
   await Promise.resolve();
   failed.img.fire('error');
   await pending;
-  assert.equal(JSON.stringify([...failed.view.shareSnapshot().ringHeights]), JSON.stringify([['a', 96], ['b', 200]]), 'the error branch removes the frame, its height is final');
+  assert.equal(JSON.stringify([...failed.view.mapExport.shareSnapshot().ringHeights]), JSON.stringify([['a', 96], ['b', 200]]), 'the error branch removes the frame, its height is final');
 });
 
 test('book flicker: a redraw moves the already loaded picture into the new card (no blank lazy reload); a picture not loaded yet is still lazy', () => {

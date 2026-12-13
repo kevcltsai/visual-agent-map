@@ -23,15 +23,10 @@ import {
   setSummaryText,
   treeTextNodes,
   unlinkTextNode,
-  addAnchor,
-  addAnchorRelation,
   anchorRelationsForTopic,
-  ANCHOR_LIMIT,
   convertToAnnotatedImage,
   convertToPlainImage,
   isImage2dAnchor,
-  removeAnchor,
-  updateAnchor,
   findAnnotatedImage,
   isAnnotatedImage,
   setImageNote,
@@ -45,7 +40,7 @@ import {
   type SummaryRefusal,
   type TextItem
 } from "./canvas-items";
-import { AnchorModal, ImageNoteModal, type AnchorTarget } from "./annotated-image-modals";
+import { ImageNoteModal } from "./annotated-image-modals";
 import {
   appendKnowledgeRef,
   checkAddKnowledgeRef,
@@ -88,7 +83,7 @@ import { StructureReviewControl } from "./structure-review-control";
 import { MERGE_DONE_NOTICE_MS, MergeFlow } from "./merge-flow";
 import { CardTaskContext } from "./card-task-context";
 import { TreeAlignment } from "./tree-alignment";
-import { MapCanvas, type AnchorLine } from "./map-canvas";
+import { boxOf, MapCanvas, type AnchorLine } from "./map-canvas";
 import { TopicChatTurns } from "./topic-chat-turn";
 import { TopicChatWindows } from "./topic-chat-window";
 import { TopicChatWork } from "./topic-chat-work";
@@ -97,6 +92,7 @@ import { MapWrite } from "./map-write";
 import { CanvasItemEdits } from "./canvas-item-edits";
 import { TEXT_NODE_WIDTH, TextNodeLayer } from "./text-node-layer";
 import { CardCoverLayer } from "./card-cover-layer";
+import { ImageAnchors } from "./image-anchors";
 import { PlanBlocks } from "./plan-blocks";
 import { ChatWindow } from "./chat-window";
 import { ChatControl } from "./chat-controller";
@@ -338,7 +334,7 @@ import { branchDirectionResolver, edgeBoxReader, lineKind, treeDepthResolver } f
 import { ZONE_PAD, zoneNeighbours, zoneRects, zoneTrees, type Zone, type ZoneTree } from "./tree-zones";
 import { inLanguage, NONE } from "../../core/steps/_shared/fragments";
 import { anchorContextFor } from "./anchor-context";
-import { anchorHiddenTopicIds, anchorTopicIds } from "./anchor-hide";
+import { anchorHiddenTopicIds } from "./anchor-hide";
 import { expansionTask, noSummaryYet } from "./steps/fragments";
 import {
   isManagedMapPath,
@@ -718,14 +714,6 @@ const RELATION_LABEL_MIN_ZOOM = 0.6;
 const RELATION_LABEL_NOTE_MAX = 60;
 /** A card's distance from its root (a root is 0); only the fishbone edge reads it. */
 const BOUNDARY_PAD = 16;
-/** A 0-1 position clamped and rounded to the nearest 0.001 (anchor place mode and anchor drag). */
-const unitStep = (v: number): number => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
-const boxOf = (card: HTMLElement): CardBox => ({
-  x: card.offsetLeft,
-  y: card.offsetTop,
-  width: card.offsetWidth,
-  height: card.offsetHeight
-});
 
 /** The narrow edge the laid-over chat window leaves in place, and the gap the tool group keeps from the window. */
 const CHAT_RAIL_WIDTH = 28;
@@ -1356,20 +1344,8 @@ export class VisualAgentMapView extends ItemView {
    * so the topic-relation code that splits a key on NUL never matches one). View state only, rebuilt by `drawRelations`.
    */
   private anchorLinks = new Map<string, AnchorLine>();
-  /** The anchor under the pointer or focus (`imageId NUL anchorId`): its lines are highlighted like a selected topic's. */
-  private hoverAnchor: string | null = null;
-  /** Anchors clicked to hide their topics (`imageId NUL anchorId`). View state only: never saved, cleared when another map opens. */
-  private hiddenAnchors = new Set<string>();
-  /** Set when an anchor drag ends, so the click that follows the release does not toggle the anchor. */
-  private anchorClickSuppressed = false;
   /** The topic card under the pointer or keyboard focus: its anchor lines are emphasised like a selected topic's. View state only. */
   private hoverTopic: string | null = null;
-  /** The drawn anchor dots (`imageId NUL anchorId`), so a repaint can mark the ones whose lines are emphasised. */
-  private anchorDots = new Map<string, HTMLElement>();
-  /** Ends the running anchor drag; `restore` puts its dot and lines back (false when the dot is already gone). */
-  private anchorDragCancel: ((restore: boolean) => void) | null = null;
-  /** The anchor that gets the keyboard focus on the next paint (set when a drag settles). */
-  private focusAnchorRef: string | null = null;
   /** Cards currently carrying `is-relation-end`, so a repaint only touches the cards that change. */
   private relationEndIds = new Set<string>();
   /** Ids of this view's two arrowheads (plain, and with a bar for "contradicts"); unique per view so two open maps never share (or lose) one. */
@@ -1403,16 +1379,6 @@ export class VisualAgentMapView extends ItemView {
   private refResolveSeq = 0;
   private shareRefTitles = new Map<string, string | null>();
   private refResolveTimer: number | null = null;
-  /** The anchor place mode: which image, where the crosshair is (0-1) and what to do when a spot is chosen. */
-  private placing: { imageId: string; x: number; y: number; done: (at: { x: number; y: number }) => void } | null =
-    null;
-  private endPlacingListeners: (() => void) | null = null;
-  /** The pick mode started from a topic's "Point on an image…": only an annotated image can be clicked; Esc or a click elsewhere leaves. */
-  private picking: { topicId: string; kind: TopicRelationKind } | null = null;
-  private endPickingListeners: (() => void) | null = null;
-  /** Images that already got the "no note yet" reminder at their first anchor (memory only). */
-  private noteReminded = new Set<string>();
-  private anchorTipSeq = 0;
   /** A summary bracket being created: nothing is written until it has text, so Esc or an empty text leaves no trace (Critical Path). */
   private pendingSummary: { id: string; members: string[] } | null = null;
   private editingSummaryId: string | null = null;
@@ -2914,7 +2880,7 @@ export class VisualAgentMapView extends ItemView {
     this.inlineNameGuardTimer = null;
     this.hoverCard?.remove();
     this.dragCleanup?.();
-    this.anchorDragCancel?.(false);
+    this.imageAnchors.anchorDragCancel?.(false);
     // Closing the map's view stops its picture-book run (resumable); the run's calls cannot outlive the view that drives them.
     if (this.path) void this.plugin.bookPipelineRuns?.stop(this.path);
     if (this.viewportTimer !== null) await this.flushPendingViewport();
@@ -3174,7 +3140,7 @@ export class VisualAgentMapView extends ItemView {
       this.bookStructurePanel.dropBookOwnerLength();
       this.cancelPendingRefresh();
       this.dropCanvasInteractionModes();
-      this.hiddenAnchors.clear();
+      this.imageAnchors.hiddenAnchors.clear();
     }
     this.session.open(path, map);
     this.selection.exitMultiSelect("openMap");
@@ -5696,19 +5662,19 @@ export class VisualAgentMapView extends ItemView {
    */
   private renderCanvasItems(): void {
     // A repaint replaces the dragged dot, so its events would never arrive: drop the drag without writing.
-    this.anchorDragCancel?.(false);
+    this.imageAnchors.anchorDragCancel?.(false);
     const stage = this.mapCanvas.stageEl,
       items = this.map?.canvasItems ?? [];
     if (!stage || (!items?.length && !this.pendingSummary)) {
       if (this.textNodes.linkingTextId) this.textNodes.cancelLinking(false); // the block it was waiting for is gone
-      if (this.placing) this.cancelPlacing(false);
-      if (this.picking) this.cancelPicking(false);
+      if (this.imageAnchors.placing) this.imageAnchors.cancelPlacing(false);
+      if (this.imageAnchors.picking) this.imageAnchors.cancelPicking(false);
       if (this.suspendSummaryEdit) this.suspendSummaryEdit();
       this.summaryEditDraft = null;
       return;
     }
     const editable = this.canvasItemEdits.canEditCanvasItems();
-    if (this.picking && !editable) this.cancelPicking(false);
+    if (this.imageAnchors.picking && !editable) this.imageAnchors.cancelPicking(false);
     const layer = items.some(item => item.kind === "image" || isAnnotatedImage(item))
       ? stage.createDiv("vam-canvas-items")
       : null;
@@ -5752,7 +5718,7 @@ export class VisualAgentMapView extends ItemView {
         picture = img;
         img.addEventListener("error", placeholder);
       }
-      if (annotated) this.renderAnchors(el, annotated, editable);
+      if (annotated) this.imageAnchors.renderAnchors(el, annotated, editable);
       // The outline is the chip's twin: it follows the picture selection of the chat, not the keyboard focus (a picture that kept
       // focus after Esc has no chip, so it has no outline; a press or focus on it selects it again).
       el.toggleClass("is-selected", this.chatPicture.chatImageId === image.id);
@@ -5769,7 +5735,7 @@ export class VisualAgentMapView extends ItemView {
         if (event.key === "Enter" && annotated) {
           event.preventDefault();
           event.stopPropagation();
-          this.startPlacingAnchor(image.id);
+          this.imageAnchors.startPlacingAnchor(image.id);
           return;
         }
         if (event.key !== "Delete" && event.key !== "Backspace") return;
@@ -5782,564 +5748,37 @@ export class VisualAgentMapView extends ItemView {
         el.focus({ preventScroll: true });
       }
     }
-    if (this.placing) {
-      if (editable && this.mapCanvas.canvasImageEls.has(this.placing.imageId)) this.bindPlacing(stage);
-      else this.cancelPlacing(false);
+    if (this.imageAnchors.placing) {
+      if (editable && this.mapCanvas.canvasImageEls.has(this.imageAnchors.placing.imageId))
+        this.imageAnchors.bindPlacing(stage);
+      else this.imageAnchors.cancelPlacing(false);
     }
     this.textNodes.renderTextNodes(stage, items);
     this.renderBoundaries(stage, items, editable);
     this.renderSummaries(stage, items);
     this.mapCanvas.focusItemId = null;
-    this.focusAnchorRef = null;
+    this.imageAnchors.focusAnchorRef = null;
   }
-  /** The anchors of one annotated image. Only anchors with a 2D position are drawn; the others stay in the data untouched. */
-  private renderAnchors(el: HTMLElement, image: AnnotatedImageItem, editable: boolean): void {
-    for (const anchor of image.anchors) {
-      if (!isImage2dAnchor(anchor)) continue;
-      const links = (image.relations ?? []).filter(r => r.from === anchor.id || r.to === anchor.id).length;
-      const ref = `${image.id}\u0000${anchor.id}`;
-      const topicsHidden = links > 0 && !!this.hiddenAnchors?.has(ref);
-      const dot = el.createEl("button", {
-        cls: links ? (topicsHidden ? "vam-anchor is-linked is-topics-hidden" : "vam-anchor is-linked") : "vam-anchor",
-        attr: { type: "button" }
-      });
-      // A linked anchor is a toggle: a click hides or shows the topics it links to.
-      if (links) dot.setAttr("aria-pressed", topicsHidden ? "true" : "false");
-      dot.dataset.anchorId = anchor.id;
-      this.anchorDots.set(`${image.id}\u0000${anchor.id}`, dot);
-      dot.tabIndex = 0;
-      // Only numbers reach the style: the position is clamped 0-1 by the data layer.
-      dot.style.left = `${Math.round(anchor.at.x * 1e6) / 1e4}%`;
-      dot.style.top = `${Math.round(anchor.at.y * 1e6) / 1e4}%`;
-      const hiddenCount = topicsHidden
-        ? anchorHiddenTopicIds(this.map?.canvasItems ?? [], this.map?.nodes ?? [], new Set([ref])).size
-        : 0;
-      const state = topicsHidden
-        ? t("ui.anchor_topics_hidden", hiddenCount)
-        : links
-          ? t("ui.anchor_links", links)
-          : t("ui.anchor_unlinked");
-      // The note is untrusted: only setAttr / text reach the page.
-      dot.setAttr(
-        "aria-label",
-        t("ui.anchor_aria_0_1", anchor.note ? t("ui.anchor_label", anchor.note) : t("ui.anchor_label_empty"), state)
-      );
-      const tip = dot.createSpan("vam-anchor-tip");
-      tip.id = `vam-anchor-tip-${++this.anchorTipSeq}`;
-      tip.setAttr("id", tip.id);
-      tip.setAttr("role", "tooltip");
-      if (anchor.note) tip.createSpan({ text: anchor.note, cls: "vam-anchor-tip-note" });
-      // The tooltip says what a click does; the label does not (aria-pressed already says it is a toggle).
-      tip.createSpan({
-        text: links && !topicsHidden ? `${state}${t("ui.anchor_click_to_hide")}` : state,
-        cls: "vam-anchor-tip-links"
-      });
-      dot.setAttr("aria-describedby", tip.id);
-      // A click on an anchor never selects or drags the image.
-      dot.addEventListener("pointerdown", event => event.stopPropagation());
-      dot.addEventListener("click", event => {
-        event.stopPropagation();
-        if (this.anchorClickSuppressed) {
-          this.anchorClickSuppressed = false;
-          return;
-        }
-        if (links) this.toggleAnchorTopics(image.id, anchor.id);
-      });
-      // Pointing at or focusing an anchor highlights the lines that leave it, like selecting a topic does for its own.
-      const mark = (on: boolean): void => {
-        if (on) this.hoverAnchor = ref;
-        else if (this.hoverAnchor === ref) this.hoverAnchor = null;
-        else return;
-        this.syncRelationClasses();
-      };
-      for (const [name, on] of [
-        ["pointerenter", true],
-        ["pointerleave", false],
-        ["focus", true],
-        ["blur", false]
-      ] as const)
-        dot.addEventListener(name, () => mark(on));
-      if (this.focusAnchorRef === ref) {
-        this.focusAnchorRef = null;
-        dot.focus({ preventScroll: true });
-      }
-      if (!editable) continue;
-      dot.addClass("is-draggable");
-      this.enableAnchorDrag(dot, el, image, anchor.id, anchor.at, ref);
-      dot.addEventListener("keydown", event => {
-        if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
-        if (event.key === "Enter") {
-          event.preventDefault();
-          event.stopPropagation();
-          this.editAnchorDialog(image.id, anchor.id);
-        } else if (event.key === "Delete" || event.key === "Backspace") {
-          event.preventDefault();
-          event.stopPropagation();
-          void this.deleteAnchor(image.id, anchor.id);
-        }
-      });
-    }
-    this.planPreview.paintImage(el, image, image.note || (image.path.split("/").pop() ?? image.path));
-  }
-  /**
-   * Drags an existing anchor with the mouse. The dot and the lines that leave it follow the pointer on screen only; Map.md is
-   * written once on release (one undo step). Esc, pointercancel, lostpointercapture, a repaint or closing the view drop the
-   * drag without writing. A press that moves less than 3px is a click.
-   */
-  private enableAnchorDrag(
-    dot: HTMLElement,
-    el: HTMLElement,
-    image: AnnotatedImageItem,
-    anchorId: string,
-    origin: { x: number; y: number },
-    ref: string
-  ): void {
-    dot.addEventListener("pointerdown", event => {
-      // Ctrl+click is the Mac right click: it opens the anchor menu, so it must not arm a drag.
-      if (event.button !== 0 || event.ctrlKey || !this.canvasItemEdits.canEditCanvasItems() || this.placing) return;
-      event.preventDefault();
-      // preventDefault keeps the browser from focusing the button, so a plain click still leaves it focused for Enter / Delete.
-      dot.focus({ preventScroll: true });
-      // The focus event can repaint synchronously and replace this dot; capturing the pointer on a detached element throws.
-      if (dot.isConnected === false) return;
-      this.anchorDragCancel?.(true);
-      const start = { x: event.clientX, y: event.clientY },
-        doc = this.contentEl?.ownerDocument;
-      let active = false,
-        to = { x: origin.x, y: origin.y };
-      const lines = (): [string, AnchorLine][] =>
-        [...this.anchorLinks].filter(([, line]) => line.imageId === image.id && line.anchorId === anchorId);
-      const paint = (at: { x: number; y: number }): void => {
-        dot.style.left = `${Math.round(at.x * 1e6) / 1e4}%`;
-        dot.style.top = `${Math.round(at.y * 1e6) / 1e4}%`;
-        for (const [key, line] of lines()) {
-          const end = this.lineEndEl(line.topicId);
-          if (end)
-            this.placeAnchorLine(
-              key,
-              { ...line, point: { x: image.x + at.x * image.w, y: image.y + at.y * image.h } },
-              boxOf(end)
-            );
-        }
-      };
-      const move = (e: PointerEvent): void => {
-        if (!active && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 3) return;
-        const rect = el.getBoundingClientRect();
-        if (!(rect.width > 0 && rect.height > 0)) return;
-        if (!active) {
-          active = true;
-          dot.addClass("is-dragging");
-          // The lines of this anchor take the same emphasis as when it is pointed at.
-          this.hoverAnchor = ref;
-          this.syncRelationClasses();
-        }
-        const clamp = (n: number): number => Math.min(1, Math.max(0, n));
-        to = { x: clamp((e.clientX - rect.left) / rect.width), y: clamp((e.clientY - rect.top) / rect.height) };
-        paint(to);
-      };
-      const settle = (): void => {
-        if (this.anchorDragCancel === cancelRef) this.anchorDragCancel = null;
-        doc?.removeEventListener("keydown", esc, true);
-        dot.removeClass("is-dragging");
-      };
-      const dropped = (restore: boolean): void => {
-        settle();
-        if (restore && active) paint(origin);
-        // The repaint that dropped this drag must not inherit its line emphasis.
-        if (!restore && this.hoverAnchor === ref) this.hoverAnchor = null;
-      };
-      const cancelRef = (restore: boolean): void => {
-        if (stop()) dropped(restore);
-      };
-      const esc = (e: KeyboardEvent): void => {
-        if (e.key !== "Escape" || !active) return;
-        e.preventDefault();
-        e.stopPropagation();
-        cancelRef(true);
-      };
-      const release = (): void => {
-        const at = { x: unitStep(to.x), y: unitStep(to.y) };
-        const write =
-          active &&
-          dot.isConnected !== false &&
-          this.canvasItemEdits.canEditCanvasItems() &&
-          (at.x !== origin.x || at.y !== origin.y);
-        settle();
-        // A drag is no click: the click event that follows this release must not hide or show the anchor's topics.
-        if (active) this.anchorClickSuppressed = true;
-        if (!write) {
-          if (active) paint(origin);
-          return;
-        }
-        this.focusAnchorRef = ref;
-        dot.focus({ preventScroll: true });
-        this.enqueue(() =>
-          this.canvasItemEdits.changeCanvasItems(image.id, items => updateAnchor(items, image.id, anchorId, { at }))
-        );
-      };
-      dot.setPointerCapture?.(event.pointerId);
-      const stop = followPointerDrag(dot, { move, release, cancel: () => dropped(dot.isConnected !== false) });
-      // Set only once stop exists: an outside cancel (a repaint, another dot's drag) calls it.
-      this.anchorDragCancel = cancelRef;
-      doc?.addEventListener("keydown", esc, true);
-    });
-  }
-  /** Deletes an anchor with its relations as one undo step; the focus returns to the image. */
-  private async deleteAnchor(imageId: string, anchorId: string): Promise<void> {
-    if (!this.canvasItemEdits.canEditCanvasItems()) return;
-    this.mapCanvas.focusItemId = imageId;
-    await this.plugin.mutate(() =>
-      this.canvasItemEdits.changeCanvasItems(imageId, items => removeAnchor(items, imageId, anchorId))
-    );
-  }
-  private editAnchorDialog(imageId: string, anchorId: string): void {
-    if (!this.canvasItemEdits.canEditCanvasItems()) return;
-    const anchor = findAnnotatedImage(this.map?.canvasItems ?? [], imageId)?.anchors.find(a => a.id === anchorId);
-    if (!anchor) return;
-    new AnchorModal(
-      this.app,
-      "edit",
-      anchor.note ?? "",
-      note => {
-        this.mapCanvas.focusItemId = imageId;
-        this.enqueue(() =>
-          this.canvasItemEdits.changeCanvasItems(imageId, items => updateAnchor(items, imageId, anchorId, { note }))
-        );
-      },
-      () => this.mapCanvas.canvasImageEls.get(imageId)?.focus?.({ preventScroll: true })
-    ).open();
-  }
-  // ---- Anchor place mode: a crosshair on the image, moved by the arrow keys or the mouse --------------------------------
-  /**
-   * Enters the place mode on an annotated image (menu, Enter on the image, and later a topic's "point on an image").
-   * `done` gets the chosen spot (0-1); the default opens the "New anchor" dialog.
-   */
-  startPlacingAnchor(
-    imageId: string,
-    done: (at: { x: number; y: number }) => void = at => this.newAnchorDialog(imageId, at)
-  ): void {
-    const stage = this.mapCanvas.stageEl;
-    if (!stage || !this.canvasItemEdits.canEditCanvasItems() || !this.mapCanvas.canvasImageEls.has(imageId)) return;
-    if (!findAnnotatedImage(this.map?.canvasItems ?? [], imageId)) return;
-    this.cancelPlacing(false);
-    this.placing = { imageId, x: 0.5, y: 0.5, done };
-    this.bindPlacing(stage);
-    this.mapCanvas.canvasImageEls.get(imageId)?.focus?.({ preventScroll: true });
-  }
-  /** Puts the place-mode listeners and marks on the current stage (a repaint makes a new one). */
-  private bindPlacing(stage: HTMLElement): void {
-    this.endPlacingListeners?.();
-    const placing = this.placing,
-      imageEl = placing ? this.mapCanvas.canvasImageEls.get(placing.imageId) : undefined;
-    if (!placing || !imageEl) return;
-    const cross = imageEl.createDiv("vam-anchor-crosshair");
-    cross.setAttr("aria-hidden", "true");
-    const paint = (): void => {
-      cross.style.left = `${Math.round(placing.x * 1e6) / 1e4}%`;
-      cross.style.top = `${Math.round(placing.y * 1e6) / 1e4}%`;
-    };
-    paint();
-    const hint = this.contentEl.createDiv("vam-place-hint");
-    hint.setAttr("role", "status");
-    hint.setText(t("ui.anchor_place_hint"));
-    stage.addClass("is-placing");
-    const inside = (target: EventTarget | null): boolean => target === imageEl || !!imageEl.contains?.(target as Node);
-    const clamp = unitStep;
-    const key = (event: Event): void => {
-      const e = event as KeyboardEvent;
-      if (e.isComposing) return;
-      const step = e.shiftKey ? 0.1 : 0.02,
-        move: Record<string, [number, number]> = {
-          ArrowLeft: [-step, 0],
-          ArrowRight: [step, 0],
-          ArrowUp: [0, -step],
-          ArrowDown: [0, step]
-        };
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        this.cancelPlacing(true);
-      } else if (e.key === "Enter") {
-        e.preventDefault();
-        e.stopPropagation();
-        this.finishPlacing({ x: placing.x, y: placing.y });
-      } else if (move[e.key]) {
-        e.preventDefault();
-        e.stopPropagation();
-        placing.x = clamp(placing.x + move[e.key][0]);
-        placing.y = clamp(placing.y + move[e.key][1]);
-        paint();
-      }
-    };
-    const down = (event: Event): void => {
-      if (inside(event.target)) event.stopPropagation(); // no drag starts in the place mode
-    };
-    const click = (event: Event): void => {
-      const e = event as MouseEvent;
-      if (!inside(e.target)) {
-        this.cancelPlacing(true);
-        return;
-      }
-      const box = imageEl.getBoundingClientRect();
-      e.preventDefault();
-      e.stopPropagation();
-      if (!(box.width > 0) || !(box.height > 0) || !Number.isFinite(e.clientX) || !Number.isFinite(e.clientY)) return;
-      this.finishPlacing({
-        x: clamp((e.clientX - box.left) / box.width),
-        y: clamp((e.clientY - box.top) / box.height)
-      });
-    };
-    const viewport = this.mapCanvas.viewportEl;
-    const blank = (event: Event): void => {
-      if (event.target === viewport) this.cancelPlacing(true);
-    };
-    viewport?.addEventListener("click", blank, true);
-    stage.addEventListener("pointerdown", down, true);
-    stage.addEventListener("click", click, true);
-    stage.addEventListener("keydown", key, true);
-    this.endPlacingListeners = () => {
-      stage.removeEventListener("pointerdown", down, true);
-      stage.removeEventListener("click", click, true);
-      stage.removeEventListener("keydown", key, true);
-      viewport?.removeEventListener("click", blank, true);
-      stage.removeClass("is-placing");
-      cross.remove();
-      hint.remove();
-      this.endPlacingListeners = null;
-    };
-  }
-  // ---- Pick mode from a topic: "Point on an image… > Place a new point" ------------------------------------------------
-  /**
-   * Enters the pick mode for the topic `topicId`: only an annotated image can be clicked. A click on one starts the place mode
-   * (P3b) and its result is the anchor plus the relation (kind `kind`, anchor -> topic) in one undo step. A plain image only
-   * gives a Notice (never converted); Esc or a click anywhere else leaves the mode and writes nothing.
-   */
-  private startPickingAnchorImage(topicId: string, kind: TopicRelationKind): void {
-    if (!this.anchorRelationsEditable() || !this.contentEl) return;
-    this.cancelPicking(false);
-    this.cancelPlacing(false);
-    this.picking = { topicId, kind };
-    const root = this.contentEl;
-    const hint = root.createDiv("vam-place-hint");
-    hint.setAttr("role", "status");
-    hint.createSpan({ text: t("ui.anchor_pick_mode_hint"), cls: "vam-place-hint-main" });
-    hint.createSpan({ text: t("ui.anchor_pick_mode_esc"), cls: "vam-place-hint-esc" });
-    const imageIdOf = (target: EventTarget | null): string | null => {
-      for (const [id, el] of this.mapCanvas.canvasImageEls)
-        if (el === target || el.contains?.(target as Node)) return id;
-      return null;
-    };
-    const down = (event: Event): void => {
-      if (imageIdOf(event.target)) event.stopPropagation(); // no drag starts in the pick mode
-    };
-    const click = (event: Event): void => {
-      const target = event.target;
-      if (target === hint || hint.contains?.(target as Node)) return;
-      const id = imageIdOf(target);
-      if (!id) {
-        this.cancelPicking(true);
-        return;
-      }
-      event.preventDefault();
-      event.stopPropagation();
-      const picked = this.picking;
-      if (!picked) return;
-      if (!findAnnotatedImage(this.map?.canvasItems ?? [], id)) {
-        new Notice(t("ui.anchor_pick_plain_image"));
-        return;
-      }
-      this.cancelPicking(false);
-      this.startPlacingAnchor(id, at => {
-        this.mapCanvas.focusItemId = id;
-        this.enqueue(() =>
-          this.commitAnchor(id, at, "", { kind: "existing", topicId: picked.topicId, relationKind: picked.kind })
-        );
-      });
-    };
-    const key = (event: Event): void => {
-      if ((event as KeyboardEvent).key !== "Escape") return;
-      event.preventDefault();
-      event.stopPropagation();
-      this.cancelPicking(true);
-    };
-    root.addEventListener("pointerdown", down, true);
-    root.addEventListener("click", click, true);
-    root.addEventListener("keydown", key, true);
-    this.endPickingListeners = () => {
-      root.removeEventListener("pointerdown", down, true);
-      root.removeEventListener("click", click, true);
-      root.removeEventListener("keydown", key, true);
-      hint.remove();
-      this.endPickingListeners = null;
-    };
-    this.mapCanvas.announcer?.setText(t("ui.anchor_pick_mode_hint"));
-    // Closing the panel dialog gives the focus back to something that is gone; Esc needs it inside the view.
-    window.setTimeout(() => {
-      if (!this.picking) return;
-      for (const [id, el] of this.mapCanvas.canvasImageEls)
-        if (findAnnotatedImage(this.map?.canvasItems ?? [], id)) {
-          el.focus?.({ preventScroll: true });
-          break;
-        }
-    }, 0);
-  }
-  /** Leaves the pick mode without writing anything; `announce` tells a screen reader it was cancelled. */
-  private cancelPicking(announce: boolean): void {
-    const was = this.picking;
-    this.endPickingListeners?.();
-    this.picking = null;
-    if (was && announce) this.mapCanvas.announcer?.setText(t("ui.anchor_pick_cancelled"));
-  }
-  /** Leaves the place mode without writing anything; `announce` tells a screen reader it was cancelled. */
-  private cancelPlacing(announce: boolean, restoreFocus = true): void {
-    const placing = this.placing;
-    this.endPlacingListeners?.();
-    this.placing = null;
-    if (!placing) return;
-    if (announce) this.mapCanvas.announcer?.setText(t("ui.anchor_place_cancelled"));
-    if (restoreFocus) this.mapCanvas.canvasImageEls.get(placing.imageId)?.focus?.({ preventScroll: true });
-  }
-  private finishPlacing(at: { x: number; y: number }): void {
-    const placing = this.placing;
-    this.endPlacingListeners?.();
-    this.placing = null;
-    placing?.done(at);
-  }
-  /** The "New anchor" dialog after a spot is chosen; Cancel (or closing it) leaves the map exactly as it was. */
-  private newAnchorDialog(imageId: string, at: { x: number; y: number }): void {
-    if (!this.canvasItemEdits.canEditCanvasItems()) return;
-    new AnchorModal(
-      this.app,
-      "new",
-      "",
-      (note, target) => this.submitAnchor(imageId, at, note, target),
-      () => this.mapCanvas.canvasImageEls.get(imageId)?.focus?.({ preventScroll: true })
-    ).open();
-  }
-  private submitAnchor(imageId: string, at: { x: number; y: number }, note: string, target: AnchorTarget): void {
-    this.mapCanvas.focusItemId = imageId;
-    if (target === "pick") {
-      const parentTitle = (id: string | null): string => (id ? (this.notes.get(id)?.title ?? "") : "");
-      const topics = (this.map?.nodes ?? []).map(node => ({
-        id: node.id,
-        title: this.notes.get(node.id)?.title ?? node.id,
-        mapPath: this.path,
-        root: parentTitle(node.parentId)
-      }));
-      // Closing the picker without choosing places nothing.
-      new TopicPickerModal(this.app, t("ui.anchor_pick_title"), topics, topic =>
-        this.enqueue(() => this.commitAnchor(imageId, at, note, { kind: "existing", topicId: topic.id }))
-      ).open();
-      return;
-    }
-    this.enqueue(() => this.commitAnchor(imageId, at, note, { kind: target === "new" ? "new" : "none" }));
-  }
-  /**
-   * Writes the anchor (and, for a new topic, the topic with a "related" relation anchor -> topic) as one undo step.
-   * The new topic is a top-level topic that joins the image's ring (`ring: true`) and takes the note as its title; a topic
-   * that already exists is linked as it is (no `ring`, not moved).
-   */
-  private async commitAnchor(
-    imageId: string,
-    at: { x: number; y: number },
-    note: string,
-    target: { kind: "none" } | { kind: "new" } | { kind: "existing"; topicId: string; relationKind?: TopicRelationKind }
-  ): Promise<void> {
-    if (!this.map || !this.canvasItemEdits.canEditCanvasItems()) return;
-    const current = findAnnotatedImage(this.map.canvasItems ?? [], imageId);
-    if (!current) return;
-    if (current.anchors.length >= ANCHOR_LIMIT) {
-      new Notice(t("ui.anchor_limit", ANCHOR_LIMIT));
-      return;
-    }
-    if (target.kind === "existing" && !this.map.nodes.some(node => node.id === target.topicId)) return;
-    const taken = new Set([...this.map.nodes.map(node => node.id), ...current.anchors.map(a => a.id)]);
-    let anchorId: string;
-    do anchorId = `anc-${randomUUID().slice(0, 8)}`;
-    while (taken.has(anchorId));
-    let node: MapNode | null = null;
-    if (target.kind === "new") {
-      node = await this.createAnchorTopic(note);
-      if (!node) return;
-    }
-    const topicId = node?.id ?? (target.kind === "existing" ? target.topicId : null);
-    const firstWithoutNote = current.anchors.length === 0 && !current.note;
-    const added = node;
-    // The ring is placed again once the card is drawn and measured; both writes are one undo step.
-    const mark = this.history.mark();
-    await this.mapWrite.mapChangeSnapshots(
-      map => {
-        if (added) {
-          // A picture with a root takes its new part under the root; without one the topic stays top-level, as before.
-          const rootId = imageRoots(map.canvasItems ?? [], map.nodes).get(imageId);
-          const root = rootId === undefined ? undefined : map.nodes.find(n => n.id === rootId);
-          if (root) {
-            added.parentId = root.id;
-            root.collapsed = false;
-          }
-          map.nodes.push(added);
-        }
-        let items = addAnchor(map.canvasItems ?? [], imageId, {
-          id: anchorId,
-          at: { kind: "image-2d", x: at.x, y: at.y },
-          ...(note.trim() ? { note } : {})
-        });
-        if (topicId)
-          items = addAnchorRelation(items, imageId, {
-            kind: (target.kind === "existing" && target.relationKind) || "related",
-            from: anchorId,
-            to: topicId,
-            ...(added ? { ring: true as const } : {})
-          });
-        map.canvasItems = items;
-        if (added) this.mapLayout.placeRingMember(map, imageId, added.id);
-      },
-      !!added,
-      added ? [added.path] : []
-    );
-    if (added && this.map && this.mapLayout.ringTidyNeeded(new Set([added.id]))) {
-      // The first placement used a guessed height; with the card measured it may be in the way.
-      await this.mapWrite.mapChange(map => {
-        this.mapLayout.tidyAfterResize(map, new Set([added.id]));
-      }, false);
-      this.history.collapseSince(mark);
-    }
-    if (firstWithoutNote && !this.noteReminded.has(imageId)) {
-      this.noteReminded.add(imageId);
-      new Notice(t("ui.anchor_no_note_notice"));
-    }
-  }
-  /** A topic for a new anchor: a top-level topic (it joins the picture's ring), named after the anchor note (or the default new-topic name). */
-  private async createAnchorTopic(note: string): Promise<MapNode | null> {
-    if (!this.map) return null;
-    if (!isManagedMapPath(this.plugin.settings, this.path)) {
-      new Notice(t("ui.legacy_map_view_only"));
-      return null;
-    }
-    const map = this.map,
-      parent = map.nodes.find(n => !n.parentId) ?? null;
-    // The model and settings still come from the map's first top-level topic (the new topic is not its child).
-    const model = parent
-      ? (await this.plugin.repo.resolveTopicModel(parent.path, map)).model
-      : this.plugin.currentModelChoice().model;
-    const defaultName = uniqueDefaultName(
-      t("ui.new_topic"),
-      map.nodes.map(item => this.notes.get(item.id)?.title ?? "")
-    );
-    const node = await this.plugin.repo.createNote(
-      sanitizeGeneratedTitle(note.trim()).trim() || defaultName,
-      model,
-      map,
-      this.path,
-      parent ? "inherited" : "workspace",
-      { researchMode: "research" }
-    );
-    // Top level; the ring puts it in place when the write is made.
-    node.parentId = null;
-    node.x = 80;
-    node.y = 80;
-    this.notes.set(node.id, await this.plugin.repo.readNote(node.path, { ...map, nodes: [...map.nodes, node] }));
-    return node;
+  private imageAnchorsState?: ImageAnchors;
+  /** The anchors on annotated images (image-anchors.ts). */
+  private get imageAnchors(): ImageAnchors {
+    return (this.imageAnchorsState ??= new ImageAnchors({
+      session: () => this.session,
+      plugin: () => this.plugin,
+      canvasItemEdits: () => this.canvasItemEdits,
+      mapCanvas: () => this.mapCanvas,
+      mapWrite: () => this.mapWrite,
+      mapLayout: () => this.mapLayout,
+      planPreview: () => this.planPreview,
+      contentEl: () => this.contentEl,
+      anchorLinks: () => this.anchorLinks,
+      enqueue: work => this.enqueue(work),
+      render: () => this.render(),
+      anchorRelationsEditable: () => this.anchorRelationsEditable(),
+      syncRelationClasses: () => this.syncRelationClasses(),
+      lineEndEl: id => this.lineEndEl(id),
+      placeAnchorLine: (key, line, box) => this.placeAnchorLine(key, line, box)
+    }));
   }
   /** The title bar above an annotated image: pill with the map-pin icon, the one-line note, the anchor count. */
   private renderAnnotatedBar(el: HTMLElement, image: AnnotatedImageItem, name: string): void {
@@ -6349,40 +5788,7 @@ export class VisualAgentMapView extends ItemView {
     pill.createSpan({ text: t("ui.annotated_image_pill") });
     bar.createSpan({ text: image.note || name, cls: "vam-annotated-note" });
     bar.createSpan({ text: this.planPreview.countText(image), cls: "vam-annotated-count" });
-    this.renderShowAllAnchors(bar, image);
-  }
-  /** The "show all" button of a picture whose anchors are hidden, in its title bar (the old bar, or the root card's). */
-  private renderShowAllAnchors(bar: HTMLElement, image: AnnotatedImageItem): void {
-    if (!this.hiddenAnchors?.size) return;
-    const hidden = anchorHiddenTopicIds(
-      this.map?.canvasItems ?? [],
-      this.map?.nodes ?? [],
-      this.hiddenAnchors,
-      image.id
-    );
-    if (!hidden.size) return;
-    const all = bar.createEl("button", {
-      cls: "vam-annotated-showall",
-      text: t("ui.anchor_show_all", hidden.size),
-      attr: { type: "button" }
-    });
-    all.addEventListener("pointerdown", event => event.stopPropagation());
-    all.addEventListener("click", event => {
-      event.stopPropagation();
-      for (const anchor of image.anchors) this.hiddenAnchors.delete(`${image.id}\u0000${anchor.id}`);
-      this.render();
-    });
-  }
-  /** Hides the topics one anchor links to (with their branches), or shows them again; a view state, nothing is written. */
-  private toggleAnchorTopics(imageId: string, anchorId: string): void {
-    if (!anchorTopicIds(this.map?.canvasItems ?? [], imageId, anchorId).length) return;
-    const ref = `${imageId}\u0000${anchorId}`;
-    const hide = !this.hiddenAnchors.has(ref);
-    if (hide) this.hiddenAnchors.add(ref);
-    else this.hiddenAnchors.delete(ref);
-    this.focusAnchorRef = ref;
-    this.render();
-    this.mapCanvas.announcer?.setText(t(hide ? "ui.anchor_hid_topics" : "ui.anchor_showed_topics"));
+    this.imageAnchors.renderShowAllAnchors(bar, image);
   }
   /** The right-click / Shift+F10 / Menu-key menu of one anchor: edit it, or delete only it (with its relations, one undo step). */
   private openAnchorMenu(event: MouseEvent, imageId: string, anchorId: string, dot: HTMLElement): void {
@@ -6393,7 +5799,7 @@ export class VisualAgentMapView extends ItemView {
       item
         .setTitle(t("ui.anchor_menu_edit"))
         .setIcon("pencil")
-        .onClick(() => this.editAnchorDialog(imageId, anchorId))
+        .onClick(() => this.imageAnchors.editAnchorDialog(imageId, anchorId))
     );
     menu.addSeparator();
     menu.addItem(item =>
@@ -6401,7 +5807,7 @@ export class VisualAgentMapView extends ItemView {
         .setTitle(t("ui.anchor_menu_delete"))
         .setIcon("trash-2")
         .setWarning(true)
-        .onClick(() => void this.deleteAnchor(imageId, anchorId))
+        .onClick(() => void this.imageAnchors.deleteAnchor(imageId, anchorId))
     );
     // The Menu key and Shift+F10 send a contextmenu event at (0, 0): put the menu beside the anchor.
     if (event.clientX === 0 && event.clientY === 0) {
@@ -6444,7 +5850,7 @@ export class VisualAgentMapView extends ItemView {
     if (annotated) {
       menu.addItem(item =>
         writes(item.setTitle(t("ui.annotated_image_place_anchor")).setIcon("map-pin"), () =>
-          this.startPlacingAnchor(id)
+          this.imageAnchors.startPlacingAnchor(id)
         )
       );
       menu.addItem(item =>
@@ -6756,8 +6162,8 @@ export class VisualAgentMapView extends ItemView {
   /** Ends map-owned interactions before switching maps or closing; never focus a departing element. */
   private dropCanvasInteractionModes(): void {
     this.textNodes.cancelLinking(false, false);
-    this.cancelPicking(false);
-    this.cancelPlacing(false, false);
+    this.imageAnchors.cancelPicking(false);
+    this.imageAnchors.cancelPlacing(false, false);
     this.closeTopicLinkMenu();
   }
   /** Lists the connected cards of a free block under its button; choosing one removes that connection (one undo step). */
@@ -7368,7 +6774,7 @@ export class VisualAgentMapView extends ItemView {
   /** One gesture, one pointerup, one undo step: the image follows the pointer on screen and Map.md is written on release. */
   private enableCanvasItemDrag(el: HTMLElement, handle: HTMLElement, image: ImageItem | AnnotatedImageItem): void {
     const begin = (event: PointerEvent, resize: boolean): void => {
-      if (event.button !== 0 || !this.map || this.placing) return;
+      if (event.button !== 0 || !this.map || this.imageAnchors.placing) return;
       event.stopPropagation();
       event.preventDefault();
       el.focus({ preventScroll: true });
@@ -7392,7 +6798,7 @@ export class VisualAgentMapView extends ItemView {
           ? this.groupDragEdges(new Map([[rootId, rootEl]]), undefined, image)
           : null;
       // The lines from its anchors to their cards follow the size too (a picture with a root or without one).
-      const anchorLines = resize && isAnnotatedImage(image) ? this.resizeAnchorLines(image) : null;
+      const anchorLines = resize && isAnnotatedImage(image) ? this.imageAnchors.resizeAnchorLines(image) : null;
       el.setPointerCapture?.(event.pointerId);
       const move = (e: PointerEvent): void => {
         dx = (e.clientX - start.x) / zoom;
@@ -7441,36 +6847,6 @@ export class VisualAgentMapView extends ItemView {
       begin(event, false);
     });
     handle.addEventListener("pointerdown", event => begin(event, true));
-  }
-  /** While a picture is resized: puts the anchor lines at the anchors of the picture's live width (`update(from.w)` puts them back). Null when it has none drawn. */
-  private resizeAnchorLines(image: AnnotatedImageItem): { update: (width: number) => void } | null {
-    const lines = [...this.anchorLinks]
-      .filter(([, line]) => line.imageId === image.id)
-      .flatMap(([key, line]) => {
-        const el = this.lineEndEl(line.topicId);
-        return el ? [{ key, line, box: boxOf(el) }] : [];
-      });
-    if (!lines.length) return null;
-    return {
-      update: width => {
-        const scale = width / image.w;
-        for (const { key, line, box } of lines) {
-          const point = {
-            x: image.x + (line.point.x - image.x) * scale,
-            y: image.y + (line.point.y - image.y) * scale
-          };
-          this.placeAnchorLine(
-            key,
-            {
-              ...line,
-              point,
-              ...(line.image ? { image: { ...line.image, w: image.w * scale, h: image.h * scale } } : {})
-            },
-            box
-          );
-        }
-      }
-    };
   }
   /**
    * What follows the dragged things on screen: the cards of their pictures' rings and branches (an inner picture and its ring too, at any
@@ -8284,7 +7660,7 @@ export class VisualAgentMapView extends ItemView {
     if (imageEl && !this.presentation) {
       const dot = target?.closest?.<HTMLElement>(".vam-anchor[data-anchor-id]");
       const anchorId = dot?.dataset.anchorId;
-      if (dot && anchorId && imageEl.dataset.itemId && !this.placing && !this.picking) {
+      if (dot && anchorId && imageEl.dataset.itemId && !this.imageAnchors.placing && !this.imageAnchors.picking) {
         if (editable) this.openAnchorMenu(event, imageEl.dataset.itemId, anchorId, dot);
       } else this.openImageMenu(event, imageEl);
       return;
@@ -10041,7 +9417,7 @@ export class VisualAgentMapView extends ItemView {
       this.dragCleanup?.();
       this.renderAfterDrag = false;
     }
-    this.anchorDragCancel?.(false);
+    this.imageAnchors.anchorDragCancel?.(false);
     this.livingRun.aiStatusMemo.clear();
     this.paintCount++;
     this.emptyMapEl = null;
@@ -11099,7 +10475,7 @@ export class VisualAgentMapView extends ItemView {
     // The picture's anchor count (and the "show all" button of hidden anchors) close the one-line bar.
     if (rootImage) {
       card.createSpan({ text: this.planPreview.countText(rootImage), cls: "vam-annotated-count" });
-      this.renderShowAllAnchors(card, rootImage);
+      this.imageAnchors.renderShowAllAnchors(card, rootImage);
     }
     // An AI card's star, question line and glyph hang on the title, so they are painted once it exists.
     if (header) this.paintPromptState(card, header, node, note, toolbarContext);
@@ -11244,7 +10620,7 @@ export class VisualAgentMapView extends ItemView {
       if (on) this.hoverTopic = node.id;
       else if (this.hoverTopic === node.id) this.hoverTopic = null;
       else return;
-      if (this.anchorLinks.size || this.anchorDots.size) this.syncRelationClasses();
+      if (this.anchorLinks.size || this.imageAnchors.anchorDots.size) this.syncRelationClasses();
     };
     const armHover = (): void => {
       if (!note || this.selection.state.multiSelectMode || this.dragging) return;
@@ -11496,8 +10872,8 @@ export class VisualAgentMapView extends ItemView {
       ...(open ? { expand: open.expanded } : {})
     });
     // Topics hidden by a clicked anchor (and their branches) are left out; the other cards keep their places.
-    const byAnchor = this.hiddenAnchors?.size
-      ? anchorHiddenTopicIds(this.map.canvasItems ?? [], this.map.nodes, this.hiddenAnchors)
+    const byAnchor = this.imageAnchors.hiddenAnchors?.size
+      ? anchorHiddenTopicIds(this.map.canvasItems ?? [], this.map.nodes, this.imageAnchors.hiddenAnchors)
       : null;
     const nodes =
       superseded.size || byAnchor?.size
@@ -17368,7 +16744,7 @@ export class VisualAgentMapView extends ItemView {
       markerId: () => this.relationMarkerId,
       marker: (id, barred) => this.relationMarker(id, barred),
       cardSearchSources: (include, enabled) => this.cardSearchSources(include, enabled),
-      startPickingAnchorImage: (topicId, kind) => this.startPickingAnchorImage(topicId, kind),
+      startPickingAnchorImage: (topicId, kind) => this.imageAnchors.startPickingAnchorImage(topicId, kind),
       openRelationEditor: (link, onChanged, onClosed) => this.openRelationEditor(link, onChanged, onClosed),
       openAnchorRelationEditor: (ref, onChanged, onClosed) => this.openAnchorRelationEditor(ref, onChanged, onClosed)
     };
@@ -19263,7 +18639,11 @@ export class VisualAgentMapView extends ItemView {
     const ends = new Set<string>();
     // A card that is gone cannot stay hovered (mouseleave never comes for a removed card).
     if (this.hoverTopic && !this.mapCanvas.cardEls.has(this.hoverTopic)) this.hoverTopic = null;
-    if (this.hoverAnchor && this.anchorDots.get(this.hoverAnchor)?.isConnected === false) this.hoverAnchor = null;
+    if (
+      this.imageAnchors.hoverAnchor &&
+      this.imageAnchors.anchorDots.get(this.imageAnchors.hoverAnchor)?.isConnected === false
+    )
+      this.imageAnchors.hoverAnchor = null;
     // Anchor lines are emphasised by a selected, hovered or focused card and by a hovered or focused anchor; topic lines by the selection only.
     const aimed = new Set(chosen);
     if (this.hoverTopic) aimed.add(this.hoverTopic);
@@ -19277,15 +18657,17 @@ export class VisualAgentMapView extends ItemView {
       const related =
           chosen.has(fromId) ||
           chosen.has(toId) ||
-          (!!anchored && this.hoverAnchor === `${anchored.imageId}\u0000${anchored.anchorId}`),
+          (!!anchored && this.imageAnchors.hoverAnchor === `${anchored.imageId}\u0000${anchored.anchorId}`),
         active = key === this.selection.state.selectedRelation || key === this.previewRelation;
       if (anchored) {
-        const on = aimed.has(anchored.topicId) || this.hoverAnchor === `${anchored.imageId}\u0000${anchored.anchorId}`;
+        const on =
+          aimed.has(anchored.topicId) ||
+          this.imageAnchors.hoverAnchor === `${anchored.imageId}\u0000${anchored.anchorId}`;
         if (on) anchorsOn.add(`${anchored.imageId}\u0000${anchored.anchorId}`);
         path.toggleClass("is-related", on);
         path.toggleClass(
           "is-dimmed",
-          (aimed.size > 0 || !!this.hoverAnchor) && !on && !ownRootAimed.has(anchored.imageId)
+          (aimed.size > 0 || !!this.imageAnchors.hoverAnchor) && !on && !ownRootAimed.has(anchored.imageId)
         );
       } else {
         path.toggleClass("is-related", related);
@@ -19305,8 +18687,8 @@ export class VisualAgentMapView extends ItemView {
         ends.add(toId);
       }
     }
-    for (const [ref, dot] of this.anchorDots) {
-      if (dot.isConnected === false) this.anchorDots.delete(ref);
+    for (const [ref, dot] of this.imageAnchors.anchorDots) {
+      if (dot.isConnected === false) this.imageAnchors.anchorDots.delete(ref);
       else dot.toggleClass("is-related", anchorsOn.has(ref));
     }
     for (const id of new Set([...this.relationEndIds, ...ends]))

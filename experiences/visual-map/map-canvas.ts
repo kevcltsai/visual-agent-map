@@ -1,3 +1,4 @@
+import type { RelationBox } from "./relation-geometry";
 import { type TextItem } from "./canvas-items";
 import { describeFocus, focusIsLost, resolveFocus, type MapFocusAnchor } from "./map-focus";
 import { TopicSelection } from "./topic-selection";
@@ -240,3 +241,10 @@ export class MapCanvas {
     return typeof el?.isShown === "function" && !el.isShown();
   }
 }
+/** A drawn element's box, from its layout offsets. */
+export const boxOf = (card: HTMLElement): RelationBox => ({
+  x: card.offsetLeft,
+  y: card.offsetTop,
+  width: card.offsetWidth,
+  height: card.offsetHeight
+});

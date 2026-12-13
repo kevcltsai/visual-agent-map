@@ -427,7 +427,7 @@ test('counter-example (cancel): Esc leaves the place mode, the map and the undo 
   const h = await harness([annotated({ note: 'n' })]);
   h.view.render();
   const before = h.fileText(), entries = h.view.history.past.length;
-  h.view.startPlacingAnchor('img1');
+  h.view.imageAnchors.startPlacingAnchor('img1');
   stageKey(h, 'ArrowRight');
   assert.ok(stageKey(h, 'Escape'));
   await h.settle();
@@ -444,7 +444,7 @@ test('place mode: a mouse click on the image places at the pointer (clamped); a 
   const h = await harness([annotated({ note: 'n' })]);
   h.view.render();
   h.imageEl().getBoundingClientRect = () => ({ left: 100, top: 50, width: 200, height: 100 });
-  h.view.startPlacingAnchor('img1');
+  h.view.imageAnchors.startPlacingAnchor('img1');
   h.view.mapCanvas.stageEl.fire('click', { target: h.imageEl(), clientX: 150, clientY: 125 });
   const modal = h.modals.at(-1);
   assert.equal(modal.titleEl.text, 'New anchor');
@@ -454,7 +454,7 @@ test('place mode: a mouse click on the image places at the pointer (clamped); a 
   const [a] = (await h.onDisk())[0].anchors;
   assert.deepEqual(plain(a.at), { kind: 'image-2d', x: 0.25, y: 0.75 });
   h.view.render();
-  h.view.startPlacingAnchor('img1');
+  h.view.imageAnchors.startPlacingAnchor('img1');
   h.view.mapCanvas.stageEl.fire('click', { target: element('div') });
   assert.equal(hint(h), undefined);
   assert.equal(h.modals.length, 1, 'a click away cancels without a dialog');
@@ -464,7 +464,7 @@ test('dialog: new topic is the default; Done writes one anchor, one topic, one r
   const h = await harness([annotated({ note: 'n' })]);
   h.view.render();
   const nodes = h.view.map.nodes.length, entries = h.view.history.past.length;
-  h.view.startPlacingAnchor('img1');
+  h.view.imageAnchors.startPlacingAnchor('img1');
   stageKey(h, 'ArrowRight');
   stageKey(h, 'Enter');
   const modal = h.modals.at(-1);
@@ -501,7 +501,7 @@ test('dialog: new topic is the default; Done writes one anchor, one topic, one r
 test('dialog: a blank note gives the default new-topic title; "do not link yet" adds only the anchor', async () => {
   const h = await harness([annotated({ note: 'n' })]);
   h.view.render();
-  h.view.startPlacingAnchor('img1');
+  h.view.imageAnchors.startPlacingAnchor('img1');
   stageKey(h, 'Enter');
   dom.button(h.modals.at(-1).modalEl, 'Done').click();
   await h.settle();
@@ -512,7 +512,7 @@ test('dialog: a blank note gives the default new-topic title; "do not link yet" 
 
   const g = await harness([annotated({ note: 'n' })]);
   g.view.render();
-  g.view.startPlacingAnchor('img1');
+  g.view.imageAnchors.startPlacingAnchor('img1');
   stageKey(g, 'Enter');
   const radios = findAll(g.modals.at(-1).modalEl, i => i.tag === 'input' && i.type === 'radio');
   radios[2].checked = true; radios[2].change();
@@ -530,7 +530,7 @@ test('dialog: an existing topic is chosen with the topic picker; cancelling the 
   const h = await harness([annotated({ note: 'n' })]);
   h.view.render();
   const root = h.view.map.nodes[0];
-  h.view.startPlacingAnchor('img1');
+  h.view.imageAnchors.startPlacingAnchor('img1');
   stageKey(h, 'Enter');
   const radios = findAll(h.modals.at(-1).modalEl, i => i.tag === 'input' && i.type === 'radio');
   radios[1].checked = true; radios[1].change();
@@ -542,7 +542,7 @@ test('dialog: an existing topic is chosen with the topic picker; cancelling the 
   picker.close();
   await h.settle();
   assert.equal(h.fileText(), before, 'picker closed without choosing');
-  h.view.startPlacingAnchor('img1');
+  h.view.imageAnchors.startPlacingAnchor('img1');
   stageKey(h, 'Enter');
   const again = findAll(h.modals.at(-1).modalEl, i => i.tag === 'input' && i.type === 'radio');
   again[1].checked = true; again[1].change();
@@ -559,10 +559,10 @@ test('counter-example (cancel): the dialog Cancel or closing it places no anchor
   const h = await harness([annotated({ note: 'n' })]);
   h.view.render();
   const before = h.fileText(), entries = h.view.history.past.length;
-  h.view.startPlacingAnchor('img1');
+  h.view.imageAnchors.startPlacingAnchor('img1');
   stageKey(h, 'Enter');
   dom.button(h.modals.at(-1).modalEl, 'Cancel').click();
-  h.view.startPlacingAnchor('img1');
+  h.view.imageAnchors.startPlacingAnchor('img1');
   stageKey(h, 'Enter');
   h.modals.at(-1).close();
   await h.settle();
@@ -574,7 +574,7 @@ test('first anchor on an image without a note: a Notice, once per image', async 
   const h = await harness([annotated()]);
   h.view.render();
   const place = async () => {
-    h.view.startPlacingAnchor('img1');
+    h.view.imageAnchors.startPlacingAnchor('img1');
     stageKey(h, 'Enter');
     const radios = findAll(h.modals.at(-1).modalEl, i => i.tag === 'input' && i.type === 'radio');
     radios[2].checked = true; radios[2].change();
@@ -588,7 +588,7 @@ test('first anchor on an image without a note: a Notice, once per image', async 
   assert.equal(h.notices.length, 1, 'only once');
   const withNote = await harness([annotated({ note: 'has note' })]);
   withNote.view.render();
-  withNote.view.startPlacingAnchor('img1');
+  withNote.view.imageAnchors.startPlacingAnchor('img1');
   stageKey(withNote, 'Enter');
   dom.button(withNote.modals.at(-1).modalEl, 'Done').click();
   await withNote.settle();
@@ -647,9 +647,9 @@ test('counter-example (read-only): selection mode draws anchors and tooltips but
     assert.ok(find(a, i => i.hasClass('vam-anchor-tip')), mode);
     assert.equal(a.listeners.keydown, undefined, mode);
     const before = h.fileText();
-    h.view.startPlacingAnchor('img1');
+    h.view.imageAnchors.startPlacingAnchor('img1');
     assert.equal(hint(h), undefined, mode);
-    await h.view.deleteAnchor('img1', 'a1');
+    await h.view.imageAnchors.deleteAnchor('img1', 'a1');
     assert.equal(h.fileText(), before, mode);
     assert.equal(h.modals.length, 0, mode);
   }
@@ -660,7 +660,7 @@ test('counter-example (unknown kind): an anchor with an unknown position kind is
   const h = await harness([annotated({ note: 'n', anchors: [weird, at('a1', 0.5, 0.5)] })]);
   h.view.render();
   assert.deepEqual(anchorsOf(h.imageEl()).map(a => a.dataset.anchorId), ['a1']);
-  h.view.startPlacingAnchor('img1');
+  h.view.imageAnchors.startPlacingAnchor('img1');
   stageKey(h, 'Enter');
   const radios = findAll(h.modals.at(-1).modalEl, i => i.tag === 'input' && i.type === 'radio');
   radios[2].checked = true; radios[2].change();
@@ -800,7 +800,7 @@ test('delete the picture: the cards stay, stay top-level, lay out as plain topic
 test('delete an anchor: its card stays where it was and leaves the ring (the other cards stay in it)', async () => {
   const h = await ringHarness();
   const before = await h.repo.readMap(MAP);
-  await h.view.deleteAnchor('img1', 'a2');
+  await h.view.imageAnchors.deleteAnchor('img1', 'a2');
   const after = await h.repo.readMap(MAP);
   assert.deepEqual([nodeIn(after, h.ids.t2).x, nodeIn(after, h.ids.t2).y, nodeIn(after, h.ids.t2).parentId], [nodeIn(before, h.ids.t2).x, nodeIn(before, h.ids.t2).y, null]);
   assert.deepEqual([...ringLayout.ringMemberIds(after.nodes, after.canvasItems)].sort(), [h.ids.t1, h.ids.t3].sort());
@@ -902,7 +902,7 @@ test('drag preview: releasing writes the move once; a picture without a ring pre
 });
 
 // ---- new topic from the anchor dialog: top level, ring, free slot first, then the whole ring ------------------------------------
-const newAnchor = (h, x, y, note = 'New') => h.view.commitAnchor('img1', { x, y }, note, { kind: 'new' });
+const newAnchor = (h, x, y, note = 'New') => h.view.imageAnchors.commitAnchor('img1', { x, y }, note, { kind: 'new' });
 
 test('new topic: a top-level topic with ring true; the picture grows to ring size once; the card is outside it; one undo step', async () => {
   const h = await harness([annotated({ note: 'n' })]);
@@ -960,7 +960,7 @@ test('counter-example (existing topics): linking an existing topic (a top-level 
   await reload(h);
   const before = plain(await h.repo.readMap(MAP));
   for (const id of [t5.id, topTopic, child])
-    await h.view.commitAnchor('img1', { x: 0.1, y: 0.1 }, '', { kind: 'existing', topicId: id });
+    await h.view.imageAnchors.commitAnchor('img1', { x: 0.1, y: 0.1 }, '', { kind: 'existing', topicId: id });
   const after = await h.repo.readMap(MAP);
   assert.deepEqual(plain(after.nodes), before.nodes, 'no card moved');
   const pic = after.canvasItems.find(i => i.id === 'img1');
@@ -992,7 +992,7 @@ test('counter-example (card height not measured yet): the first place uses the d
   const gt = g.view.mapLayout.tidyAfterResize.bind(g.view.mapLayout);
   g.view.mapLayout.tidyAfterResize = (...a) => { again++; return gt(...a); };
   g.view.render();
-  await g.view.commitAnchor('img1', { x: 0.5, y: 0.02 }, 'Short', { kind: 'new' });
+  await g.view.imageAnchors.commitAnchor('img1', { x: 0.5, y: 0.02 }, 'Short', { kind: 'new' });
   assert.equal(again, 0);
 });
 
@@ -1107,9 +1107,9 @@ test('counter-example (modes): in place mode or topic-pick mode a right-click on
   for (const mode of ['placing', 'picking']) {
     const h = await harness(withRelations);
     h.view.render();
-    if (mode === 'placing') h.view.startPlacingAnchor('img1');
-    else h.view.picking = { topicId: 't', kind: 'related' };
-    assert.ok(h.view[mode], mode);
+    if (mode === 'placing') h.view.imageAnchors.startPlacingAnchor('img1');
+    else h.view.imageAnchors.picking = { topicId: 't', kind: 'related' };
+    assert.ok(h.view.imageAnchors[mode], mode);
     const menu = anchorMenu(h);
     assert.deepEqual(menu.items.map(i => h.titleOf(i).split(' | ')[0]), ['Image exploration', 'Place anchor', 'Edit note…', 'Convert back to plain image', 'Delete (with its anchors and relations)'], mode);
   }
@@ -1173,7 +1173,7 @@ test('anchor drag: the lines of the dragged anchor are redrawn with the live poi
   const moved = h.view.relationEls.get(key).d;
   assert.notEqual(moved, first, 'the line follows');
   assert.equal(h.view.relationEls.get(other).d, '', 'another anchor line is not touched');
-  assert.equal(h.view.hoverAnchor, `img1\u0000a1`, 'the lines get the emphasis');
+  assert.equal(h.view.imageAnchors.hoverAnchor, `img1\u0000a1`, 'the lines get the emphasis');
   const card = h.view.mapCanvas.cardEls.get(rootId), nodeBefore = [h.view.map.nodes[0].x, h.view.map.nodes[0].y];
   assert.equal(card.style.left, undefined, 'the linked card is not moved');
   assert.deepEqual([h.view.map.nodes[0].x, h.view.map.nodes[0].y], nodeBefore);
@@ -1290,7 +1290,7 @@ test('counter-example (repaint mid-drag): the old dot writes nothing and leaves 
   assert.equal(docListeners(h), 1);
   h.view.render();
   assert.equal(docListeners(h), 0);
-  assert.equal(h.view.hoverAnchor, null, 'the emphasis does not outlive the drag');
+  assert.equal(h.view.imageAnchors.hoverAnchor, null, 'the emphasis does not outlive the drag');
   old.fire('pointermove', { clientX: 1190, clientY: 595 });
   old.fire('pointerup', {});
   await h.settle();
@@ -1306,7 +1306,7 @@ test('counter-example (repaint on focus): a dot replaced by the press starts no 
   old.focus = () => { old.isConnected = false; };
   old.setPointerCapture = () => { throw new Error('setPointerCapture on a detached dot'); };
   assert.doesNotThrow(() => press(old));
-  assert.equal(h.view.anchorDragCancel, null);
+  assert.equal(h.view.imageAnchors.anchorDragCancel, null);
   assert.equal(docListeners(h), 0);
   old.fire('pointermove', { clientX: 1180, clientY: 590 });
   old.fire('pointerup', {});
@@ -1393,10 +1393,10 @@ test('a linked anchor is a toggle: a click hides its topic, a second click (or S
 test('the click that ends an anchor drag does not toggle the anchor', async () => {
   const h = await harness(rootId => [annotated({ anchors: [anchor('a1')], relations: [{ kind: 'related', from: 'a1', to: rootId }] })]);
   h.view.render();
-  h.view.anchorClickSuppressed = true;
+  h.view.imageAnchors.anchorClickSuppressed = true;
   find(h.imageEl(), i => i.hasClass('vam-anchor')).click();
   assert.equal(h.view.canvasNodes().length, 1);
-  assert.equal(h.view.anchorClickSuppressed, false);
+  assert.equal(h.view.imageAnchors.anchorClickSuppressed, false);
 });
 
 // V3.3 G05 / P5.4: only a picture that would really be sent (an annotated one) becomes the chat picture by focus or click.
@@ -1510,7 +1510,7 @@ for (const [mode, reason] of [['loading', 'Notes are still loading'], ['selectio
       await h.settle();
       assert.equal(h.modals.length, 0, mode);
       assert.equal(h.view.chatPicture.chatImageId, null, mode);
-      assert.equal(h.view.placing ?? null, null, mode);
+      assert.equal(h.view.imageAnchors.placing ?? null, null, mode);
       assert.equal(h.fileText(), before, mode);
       assert.equal(h.view.history.past.length, entries, mode);
       assert.deepEqual(h.opened, items[0].kind === 'image' ? ['attachments/a.png'] : [], mode);
@@ -1629,7 +1629,7 @@ async function rootHarness({ w = 720, rooted = true, hidden, nested = false } = 
   await reload(h);
   Object.assign(h.view, { relationEls: new Map(), relationHitEls: new Map(), relationGapEls: new Map(), anchorLinks: new Map(), contentEl: element('div'), labelCard() {}, alignCardTools() {} });
   Object.assign(h.view.mapCanvas ??= {}, { cardEls: new Map(), textEls: new Map(), edgeEls: new Map(), stageEl: element('div') });
-  if (hidden) h.view.hiddenAnchors = hidden;
+  if (hidden) h.view.imageAnchors.hiddenAnchors = hidden;
   const ids = { top: top.id, ir: ir.id, pa: pa.id, pn: pn.id, kid: kid.id, ...more };
   const paint = () => {
     h.view.mapCanvas.stageEl = element('div'); h.view.mapCanvas.cardEls.clear();
@@ -2287,13 +2287,13 @@ for (const shape of ['a', 'c']) test(`A2b 6 (${shape}): after a conversion a sec
 
 test('A2b 8: a hand-placed anchor makes its topic under the root when there is one, top-level when there is not', async () => {
   const withRoot = await rootHarness();
-  await withRoot.view.commitAnchor('img1', { x: 0.5, y: 0.9 }, 'Leg', { kind: 'new' });
+  await withRoot.view.imageAnchors.commitAnchor('img1', { x: 0.5, y: 0.9 }, 'Leg', { kind: 'new' });
   let disk = await withRoot.repo.readMap(MAP);
   const made = disk.nodes.at(-1);
   assert.equal(made.parentId, withRoot.ids.ir, 'under the root');
   assert.equal(imageOnDisk(disk).relations.at(-1).to, made.id);
   const without = await rootHarness({ rooted: false });
-  await without.view.commitAnchor('img1', { x: 0.5, y: 0.9 }, 'Leg', { kind: 'new' });
+  await without.view.imageAnchors.commitAnchor('img1', { x: 0.5, y: 0.9 }, 'Leg', { kind: 'new' });
   disk = await without.repo.readMap(MAP);
   assert.equal(disk.nodes.at(-1).parentId, null, 'top-level without a root');
 });

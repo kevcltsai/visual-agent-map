@@ -749,7 +749,7 @@ test('merge keeps the old chart path: the diagrammed Detail is still normalized 
 test('map chat starts no run of its own: its research goes through view.runAgent and the run module, so a hypothesis topic gets a top write-back (counterexample 14)', async () => {
   const fs = require('node:fs');
   const read = file => fs.readFileSync(require('node:path').join(S.root, file), 'utf8');
-  for (const name of ['map-chat.ts', 'map-chat-types.ts', 'chat-reply-basis.ts', 'chat-images.ts', 'chat-plan-card.ts', 'chat-impact.ts', 'chat-settings-menu.ts', 'chat-head-menu.ts', 'chat-plus-menu.ts', 'chat-waiting.ts', 'chat-resume.ts'])
+  for (const name of ['map-chat.ts', 'map-chat-types.ts', 'chat-reply-basis.ts', 'chat-images.ts', 'chat-plan-card.ts', 'chat-impact.ts', 'chat-settings-menu.ts', 'chat-head-menu.ts', 'chat-plus-menu.ts', 'chat-waiting.ts', 'chat-resume.ts', 'chat-improve.ts', 'chat-resizer.ts', 'chat-book-ask.ts', 'chat-task-detail.ts', 'chat-chips.ts'])
     assert.doesNotMatch(read(`experiences/visual-map/${name}`), /topicRuns|updateNote|note-writeback/, `${name} does not write a note or start a run`);
   const view = read('experiences/visual-map/view.ts') + read('experiences/visual-map/research-run.ts');
   assert.equal(view.match(/topicRuns\.start\([^)]*"research"/g)?.length, 1, 'one place starts a research run: runAgent');

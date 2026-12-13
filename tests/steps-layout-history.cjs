@@ -449,7 +449,7 @@ test('drag reorder (balanced): dragging one left card below its left sibling doe
 
 const groupDrop = (h, titles, dx, dy) => {
   const origins = new Map(titles.map(t => [h.node(t).id, { x: h.node(t).x, y: h.node(t).y }]));
-  return h.view.mapWrite.mapChange(h.view.groupDropEdit(origins, dx, dy));
+  return h.view.mapWrite.mapChange(h.view.cardDrop.groupDropEdit(origins, dx, dy));
 };
 
 for (const direction of ['radial', 'timeline', 'fishbone']) {

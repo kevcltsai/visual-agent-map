@@ -1,6 +1,8 @@
 import { MapQueue } from "./map-queue";
 import { TopicProperties } from "./topic-properties";
 import { UiParts } from "./ui-parts";
+import { CardDrop } from "./card-drop";
+import { CardDragDrop } from "./card-drag-drop";
 import { ImageDrop } from "./image-drop";
 import { ChatSources } from "./chat-sources";
 import { MapFiles } from "./map-files";
@@ -186,7 +188,6 @@ import {
   LAYOUT_GAP,
   layoutOf,
   reorderSiblings,
-  reorderTopLevel,
   orderSiblings,
   shiftSibling,
   type LayoutKind
@@ -1999,6 +2000,40 @@ export class VisualAgentMapView extends ItemView {
       uiParts: () => this.uiParts,
       render: () => this.render(),
       backgroundHooks: key => this.backgroundHooks(key)
+    }));
+  }
+  private cardDropState?: CardDrop;
+  /** Where a dragged card or group lands: the parent under the pointer and the map edit of a free drop (card-drop.ts). */
+  get cardDrop(): CardDrop {
+    return (this.cardDropState ??= new CardDrop({
+      session: () => this.session,
+      mapCanvas: () => this.mapCanvas,
+      mapLayout: () => this.mapLayout,
+      canvasImageLayer: () => this.canvasImageLayer,
+      placeDroppedCard: (map, card, position) => this.placeDroppedCard(map, card, position),
+      droppedAmongSiblings: (map, card, dropped) => this.droppedAmongSiblings(map, card, dropped),
+      reorderDroppedByRow: (map, moved) => this.reorderDroppedByRow(map, moved)
+    }));
+  }
+  private cardDragDropState?: CardDragDrop;
+  /** The release of a card drag: put back, add to the chat, change parent, move, or a plain click (card-drag-drop.ts). */
+  get cardDragDrop(): CardDragDrop {
+    return (this.cardDragDropState ??= new CardDragDrop({
+      session: () => this.session,
+      plugin: () => this.plugin,
+      chat: () => this.chat,
+      selection: () => this.selection,
+      noteLoading: () => this.noteLoading,
+      mapQueue: () => this.mapQueue,
+      mapWrite: () => this.mapWrite,
+      canvasHold: () => this.canvasHold,
+      canvasItemEdits: () => this.canvasItemEdits,
+      topicRemoval: () => this.topicRemoval,
+      cardDrop: () => this.cardDrop,
+      moveBranches: (roots, target, clearSelection) => this.moveBranches(roots, target, clearSelection),
+      applySelectionChange: change => this.applySelectionChange(change),
+      openDetails: (node, intent) => this.openDetails(node, intent),
+      canSelectTopics: () => this.canSelectTopics()
     }));
   }
   private uiPartsState?: UiParts;
@@ -7121,65 +7156,6 @@ export class VisualAgentMapView extends ItemView {
     this.selection.selectSubtopics(ids);
     if (!this.closed) this.render();
   }
-  /**
-   * The map edit for one dropped card. Built here, not inside enableDrag: the undo history keeps every edit, and a closure made
-   * inside the drag shares its scope (the card, the edge helpers) and would keep all of that off-screen after each drop.
-   */
-  private cardDropEdit(
-    nodeId: string,
-    position: { x: number; y: number },
-    centerX: number
-  ): (map: MapDocument) => void {
-    return map => {
-      const current = map.nodes.find(n => n.id === nodeId);
-      if (!current) return;
-      // A first-level topic dragged in a timeline map is a change of order: re-order, then lay the map out again.
-      const root = current.parentId ? map.nodes.find(n => n.id === current.parentId) : undefined;
-      if (!map.aim && layoutOf(map).direction === "timeline" && root && !root.parentId && !current.afterTextId) {
-        map.nodes = reorderTopLevel(map.nodes, root.id, current.id, centerX);
-        this.mapLayout.arrangeAll(map);
-        return;
-      }
-      this.placeDroppedCard(map, current, position);
-    };
-  }
-  /** The map edit for a dropped group of cards (one undo step); built outside enableDrag for the reason of cardDropEdit. */
-  private groupDropEdit(
-    origins: Map<string, { x: number; y: number }>,
-    dx: number,
-    dy: number
-  ): (map: MapDocument) => void {
-    const from = new Map(origins);
-    return map => {
-      for (const [id, origin] of from) {
-        const current = map.nodes.find(n => n.id === id);
-        if (!current) continue;
-        current.x = Math.round(origin.x + dx);
-        current.y = Math.round(origin.y + dy);
-      }
-      // A picked bar, or a picked card with a picture's root as itself, takes its picture, ring and inner pictures: each moves once,
-      // the picked cards already have their place, and the roots are docked on their pictures again.
-      const follow = this.canvasImageLayer.pictureFollowers(map, { topics: from.keys() });
-      if (follow.images.size)
-        this.canvasImageLayer.shiftFollowers(map, follow, Math.round(dx), Math.round(dy), {
-          topics: new Set(from.keys()),
-          texts: this.canvasImageLayer.textsStay(map, follow.images, new Set(from.keys()))
-        });
-      // Like a single dropped card: the group takes its place among its siblings, so Auto layout keeps the new order.
-      if (map.aim) return;
-      const rows = new Map<string, { x: number; y: number }>();
-      const aligned = new Set<string>();
-      const dropped = new Set(from.keys());
-      for (const [id, origin] of from) {
-        const current = map.nodes.find(n => n.id === id);
-        if (!current?.parentId) continue;
-        if (this.droppedAmongSiblings(map, current, dropped)) aligned.add(current.parentId);
-        else rows.set(id, origin);
-      }
-      for (const parentId of aligned) map.nodes = this.mapLayout.onScreenSiblingOrder(map, parentId);
-      this.reorderDroppedByRow(map, rows);
-    };
-  }
   private enableDrag(
     card: HTMLElement,
     node: MapNode,
@@ -7266,7 +7242,7 @@ export class VisualAgentMapView extends ItemView {
           typeof this.mapCanvas.stageEl?.getBoundingClientRect === "function"
             ? this.mapCanvas.stageEl.getBoundingClientRect()
             : null;
-        return this.reparentTargetAt(
+        return this.cardDrop.reparentTargetAt(
           stage ? (e.clientX - stage.left) / z : origin.x + grab.x + (e.clientX - start.x) / z,
           stage ? (e.clientY - stage.top) / z : origin.y + grab.y + (e.clientY - start.y) / z,
           roots,
@@ -7413,103 +7389,30 @@ export class VisualAgentMapView extends ItemView {
           this.edgeLayer.syncDependencyHighlight();
         }
       };
-      const drop = (e: PointerEvent, landed: { node: MapNode; invalid: boolean } | null): void => {
-        // A plain click in selection mode is left to the click handler; a drag there must not toggle the card.
-        if (selecting && !travelled) return;
-        this.canvasHold.suppressClickUntil = Date.now() + 250;
-        // The browser lost the pointer (or it was cancelled) without a release: put the card back.
-        const putBack = (): void => {
-          if (group) {
-            placeGroup(0, 0);
-            return;
-          }
-          card.style.left = `${origin.x}px`;
-          card.style.top = `${origin.y}px`;
-          edges?.update(origin.x, origin.y);
-          placePicture(0, 0);
-        };
-        if (e.type === "pointercancel" || e.type === "lostpointercapture") {
-          putBack();
-          return;
-        }
-        if (overChat) {
-          // Dropped on the chat: the card goes back where it was, nothing is written to the map.
-          putBack();
-          const ids = group ? [...group.keys()] : [node.id];
-          for (const id of ids) if (this.map?.nodes.some(item => item.id === id)) this.chat?.addTopicReference(id);
-          return;
-        }
-        if (selecting) {
-          if (!group) return;
-          if (landed) {
-            // On a card: the picked branches become its children (same rule and write as "Move to...").
-            putBack();
-            if (landed.invalid) new Notice(t("ui.circular_links_are_not_allowed"));
-            else if (!this.noteLoading.notesLoading())
-              this.mapQueue.enqueue(
-                this.canvasHold.holdCanvas(() => this.moveBranches(this.topicRemoval.selectedRoots(), landed.node))
-              );
-            return;
-          }
-          if (locked || timelineBlocked) {
-            putBack();
-            return;
-          }
-          if (this.groupDroppedInsideOwnBranch(group, groupOrigins, delta)) {
-            // A picked card's middle is over a card of a dragged branch that stays put: the same refusal as one card.
-            putBack();
-            new Notice(t("ui.circular_links_are_not_allowed"));
-            return;
-          }
-          placeGroup(delta.x, delta.y);
-          const { x: dx, y: dy } = delta;
-          // One change for the whole group, so one undo puts every card back.
-          const edit = this.groupDropEdit(groupOrigins, dx, dy);
-          this.mapQueue.enqueueDrop(this.canvasHold.holdCanvas(() => this.mapWrite.mapChange(edit)));
-          return;
-        }
-        if (moved && (locked || pinned)) {
-          // The Notice already showed when the drag started.
-        } else if (moved && rooted) {
-          // Dropped bar: the whole picture moved by the same offset, as one undo step (moveCanvasItem docks the root).
-          paint();
-          const dx = Math.round(position.x - origin.x),
-            dy = Math.round(position.y - origin.y);
-          this.mapQueue.enqueueDrop(
-            this.canvasHold.holdCanvas(() => this.canvasItemEdits.moveCanvasItem(rooted.id, dx, dy))
-          );
-        } else if (moved && landed) {
-          // On a card: the dragged branch becomes its child; the picked cards stay picked.
-          putBack();
-          const dragged = this.map?.nodes.find(item => item.id === node.id);
-          if (landed.invalid) new Notice(t("ui.circular_links_are_not_allowed"));
-          else if (dragged && !this.noteLoading.notesLoading())
-            this.mapQueue.enqueue(this.canvasHold.holdCanvas(() => this.moveBranches([dragged], landed.node, false)));
-        } else if (moved && this.droppedInsideOwnBranch(node.id, position, card)) {
-          // Free-dropped with its middle on a card of its own branch (a miss of the hover above must not write it there).
-          putBack();
-          new Notice(t("ui.circular_links_are_not_allowed"));
-        } else if (moved) {
-          paint();
-          const edit = this.cardDropEdit(node.id, { ...position }, position.x + card.offsetWidth / 2);
-          this.mapQueue.enqueueDrop(this.canvasHold.holdCanvas(() => this.mapWrite.mapChange(edit)));
-        } else if (e.metaKey || e.ctrlKey) {
-          // The press is over: a completed selection may pan, even when the press hold's own timer has not run yet.
-          this.canvasHold.pressHoldsCanvas = false;
-          this.canvasHold.holdClickPan(node.id, e);
-          // "Click A, then Cmd+click B" selects both; two or more picked cards is topic selection (the module decides).
-          this.applySelectionChange(this.selection.cmdClick(node.id, { canMultiSelect: this.canSelectTopics() }));
-        } else {
-          this.canvasHold.pressHoldsCanvas = false;
-          // The tool-row pan waits for the gesture to end: a second click landing now must still hit the title, not the row.
-          this.canvasHold.holdClickPan(node.id, e);
-          this.applySelectionChange(this.selection.click(node.id));
-          if (this.noteLoading.notesLoading()) return;
-          if (this.plugin.detailsShown()) this.openDetails(node, "follow");
-          // A press that never moved is a click: on the title or summary text it opens that text for typing.
-          onPlainClick?.(e, wasSelected);
-        }
-      };
+      const drop = (e: PointerEvent, landed: { node: MapNode; invalid: boolean } | null): void =>
+        this.cardDragDrop.drop(e, landed, {
+          node,
+          card,
+          onPlainClick,
+          wasSelected,
+          selecting,
+          travelled,
+          moved,
+          overChat,
+          locked,
+          pinned,
+          timelineBlocked,
+          rooted,
+          group,
+          groupOrigins,
+          delta,
+          origin,
+          position,
+          edges,
+          placeGroup,
+          placePicture,
+          paint
+        });
       this.canvasHold.dragCleanup = settle;
       card.addEventListener("pointermove", move);
       card.addEventListener("pointerup", finish);
@@ -7519,70 +7422,6 @@ export class VisualAgentMapView extends ItemView {
       for (const name of DOC_DRAG_ENDS) doc?.addEventListener(name, docEnd, true);
       win?.addEventListener("blur", blur);
     });
-  }
-  /** True when a picked card dropped with the group's offset has its middle over a card of a dragged branch that stays put. */
-  private groupDroppedInsideOwnBranch(
-    group: Map<string, HTMLElement>,
-    origins: Map<string, { x: number; y: number }>,
-    delta: { x: number; y: number }
-  ): boolean {
-    const nodes = this.map?.nodes;
-    if (!nodes) return false;
-    const inside = new Set<string>();
-    for (const id of group.keys()) for (const below of descendants(nodes, id)) if (!group.has(below)) inside.add(below);
-    for (const [id, el] of group) {
-      const from = origins.get(id);
-      if (!from) continue;
-      const px = from.x + delta.x + el.offsetWidth / 2;
-      const py = from.y + delta.y + el.offsetHeight / 2;
-      for (const below of inside) {
-        const other = this.mapCanvas.cardEls.get(below);
-        if (!other) continue;
-        if (px >= other.offsetLeft && px < other.offsetLeft + other.offsetWidth)
-          if (py >= other.offsetTop && py < other.offsetTop + other.offsetHeight) return true;
-      }
-    }
-    return false;
-  }
-  /** True when a card dropped at `position` has its middle over a card of its own branch: it may not land there. */
-  private droppedInsideOwnBranch(nodeId: string, position: { x: number; y: number }, card: HTMLElement): boolean {
-    const dragged = this.map?.nodes.find(item => item.id === nodeId);
-    if (!dragged) return false;
-    const hit = this.reparentTargetAt(
-      position.x + card.offsetWidth / 2,
-      position.y + card.offsetHeight / 2,
-      [dragged],
-      nodeId
-    );
-    return !!hit?.invalid;
-  }
-  /**
-   * The card under a dragged branch's pointer (map coordinates) that may become its parent, or null when the pointer is
-   * over empty space, the dragged card itself (single drag) or the parent every dragged branch already has. A card
-   * inside the dragged branches (or a picked card of a group) is returned with `invalid`: it would make a loop.
-   */
-  private reparentTargetAt(
-    px: number,
-    py: number,
-    roots: MapNode[],
-    selfId: string
-  ): { node: MapNode; invalid: boolean } | null {
-    const nodes = this.map?.nodes;
-    if (!nodes || !roots.length) return null;
-    let found: MapNode | null = null;
-    for (const [id, el] of this.mapCanvas.cardEls) {
-      // The dragged card is under its own pointer and can sort after the card behind it: it never hides that card.
-      if (id === selfId) continue;
-      if (px < el.offsetLeft || px >= el.offsetLeft + el.offsetWidth) continue;
-      if (py < el.offsetTop || py >= el.offsetTop + el.offsetHeight) continue;
-      found = nodes.find(item => item.id === id) ?? found;
-    }
-    if (!found) return null;
-    const target = found;
-    // A topic that follows a text block can be dropped on its own topic: that makes it a direct child.
-    if (roots.every(root => root.parentId === target.id && !root.afterTextId)) return null;
-    const inside = roots.some(root => root.id === target.id || descendants(nodes, root.id).has(target.id));
-    return { node: target, invalid: inside || !roots.every(root => canParent(nodes, root.id, target.id)) };
   }
   private edgeLayerState?: EdgeLayer;
   /** The lines and areas on the stage (edge-layer.ts); the constructor makes it, so each view numbers its arrowhead ids when it is made. */

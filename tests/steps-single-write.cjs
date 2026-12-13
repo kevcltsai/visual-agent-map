@@ -95,7 +95,7 @@ test('B30: moving a card without crossing a sibling writes Map.md once and no to
   const h = await harness([['Root', null, 80, 80], ['A', 'Root', 420, 80], ['B', 'Root', 420, 300], ['C', 'Root', 420, 520]]);
   h.writes.length = 0;
   const b = h.node('B');
-  const edit = h.view.cardDropEdit(b.id, { x: 460, y: 320 }, 460 + 150);
+  const edit = h.view.cardDrop.cardDropEdit(b.id, { x: 460, y: 320 }, 460 + 150);
   await h.view.mapWrite.mapChange(edit);
   await wait(400);
   assert.equal(h.mapWrites().length, 1, 'one Map.md write');
@@ -109,7 +109,7 @@ test('B30: a drop that passes a sibling re-orders the siblings, so only their pa
   const root = h.node('Root');
   const before = h.contents.get(root.path);
   h.writes.length = 0;
-  await h.view.mapWrite.mapChange(h.view.cardDropEdit(h.node('B').id, { x: 440, y: 700 }, 590));
+  await h.view.mapWrite.mapChange(h.view.cardDrop.cardDropEdit(h.node('B').id, { x: 440, y: 700 }, 590));
   await wait(400);
   assert.equal(h.mapWrites().length, 1, 'one Map.md write');
   assert.deepEqual(h.noteWrites().map(([p]) => p), [root.path], 'only the parent note');

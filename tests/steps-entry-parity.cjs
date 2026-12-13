@@ -433,8 +433,11 @@ for (const [name, source, header, delegates] of CONTENT_ENTRIES) {
 
 test('parity: integration, directions and research in topic-run.ts never read the tree model; only proposeChildren does', () => {
   const proposal = member(RUN, /^ {2}private async runProposal\(/m);
-  const rest = RUN.replace(proposal, '');
-  assert.doesNotMatch(rest, /ports\.treeModel\(\)/);
+  // Every file that left topic-run.ts is read too, so a tree-model read cannot hide in one of them.
+  const left = ['research-charts', 'topic-synthesis', 'research-guard', 'research-proof', 'research-image', 'research-write', 'topic-run-ports'].map(name => read(`experiences/visual-map/${name}.ts`)).join('\n');
+  assert.ok(left.length > 1000);
+  const rest = RUN.replace(proposal, '') + left;
+  assert.doesNotMatch(rest, /ports\.treeModel\(\)|\.treeModel\(\)/);
   // The proposal's own model: a run-once choice and the topic's model first, then the tree model; never the note's content model.
   assert.match(proposal, /options\.runOnce\?\.model\.trim\(\) \|\| note\.modelOverride/);
   assert.doesNotMatch(proposal, /note\.model\b/);
@@ -482,23 +485,24 @@ test('parity: a chat-started expansion asks the tree model\'s usage notice (map 
 const sourceFiles = dir => require('node:fs').readdirSync(require('node:path').join(__dirname, '..', dir), { withFileTypes: true }).flatMap(entry => entry.isDirectory() && !['node_modules', 'tests', '.git'].includes(entry.name) ? sourceFiles(require('node:path').join(dir, entry.name)) : entry.name.endsWith('.ts') ? [require('node:path').join(dir, entry.name)] : []);
 const readSource = file => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', file), 'utf8');
 
-test('the proofread and fix are started only by the shared research run (topic-run.ts) and the step files themselves', () => {
-  const owners = ['experiences/visual-map/topic-run.ts'];
+test('the proofread and fix are started only by the shared research run (research-proof.ts) and the step files themselves', () => {
+  const owners = ['experiences/visual-map/research-proof.ts'];
   for (const file of sourceFiles('.')) {
     if (file.startsWith('core/steps/research-proof/') || owners.includes(file)) continue;
     assert.doesNotMatch(readSource(file), /\b(runNoteProof|runNoteFix|fetchProofSources|applyNoteProof)\b/, `${file} must not start a proofread`);
   }
   const run = readSource('experiences/visual-map/topic-run.ts');
+  const proof = readSource('experiences/visual-map/research-proof.ts');
   const start = run.indexOf('private async startResearch(');
-  const proofread = run.indexOf('private async proofread(');
+  const proofread = proof.indexOf('async proofread(');
   assert.ok(start > 0 && proofread > 0);
-  for (const name of ['runNoteProof', 'runNoteFix']) assert.equal([...run.matchAll(new RegExp(`\\b${name}\\(`, 'g'))].length, 1, `${name} is called once, in the proofread`);
+  for (const name of ['runNoteProof', 'runNoteFix']) assert.equal([...proof.matchAll(new RegExp(`\\b${name}\\(`, 'g'))].length, 1, `${name} is called once, in the proofread`);
   // startResearch is the only caller of the proofread, after the write, and never for the book or Quick.
-  assert.equal([...run.matchAll(/this\.proofread\(/g)].length, 1);
+  assert.equal([...`${run}\n${proof}`.matchAll(/\.proofread\(/g)].length, 1);
   const call = run.slice(start, run.indexOf('The current store of suggestions awaiting a decision'));
   assert.match(call, /!options\.pipeline && proofPorts && context\.mode === "task" && context\.researchDepth !== "fast"/);
-  assert.ok(call.indexOf('options.onWritten?.(') < call.indexOf('this.proofread('), 'written before the proofread');
-  assert.ok(call.indexOf('this.proofread(') < call.indexOf('options.queueCharts?.('), 'charts after the proofread');
+  assert.ok(call.indexOf('options.onWritten?.(') < call.indexOf('this.proof.proofread('), 'written before the proofread');
+  assert.ok(call.indexOf('this.proof.proofread(') < call.indexOf('options.queueCharts?.('), 'charts after the proofread');
 });
 
 test('the plugin gives the run its proof port, and every card-research entry in the view goes through topicRuns.start(..., "research")', () => {
@@ -516,20 +520,22 @@ test('the plugin gives the run its proof port, and every card-research entry in 
 // ---- the picture search of a researched card has one place (packet 9) ----
 test('the picture search of a researched card is started only by the shared research run, after the proofread and before the charts, never for the book', () => {
   const run = readSource('experiences/visual-map/topic-run.ts');
-  assert.equal([...run.matchAll(/this\.findImage\(/g)].length, 1, 'one start, in startResearch');
-  assert.equal([...run.matchAll(/this\.ports\.image\?\.\(\)/g)].length, 1, 'the port is read in one place');
-  assert.equal([...run.matchAll(/\bports\.search\(/g)].length, 1, 'one search call, in findImage');
-  assert.equal([...run.matchAll(/researchImageQuery\(/g)].length, 1, 'the one query builder');
+  const image = readSource('experiences/visual-map/research-image.ts');
+  const all = `${run}\n${image}`;
+  assert.equal([...all.matchAll(/\.findImage\(/g)].length, 1, 'one start, in startResearch');
+  assert.equal([...all.matchAll(/\.ports\.image\?\.\(\)/g)].length, 1, 'the port is read in one place');
+  assert.equal([...all.matchAll(/\bports\.search\(/g)].length, 1, 'one search call, in findImage');
+  assert.equal([...all.matchAll(/researchImageQuery\(/g)].length, 1, 'the one query builder');
   const start = run.indexOf('private async startResearch(');
   const call = run.slice(start, run.indexOf('The current store of suggestions awaiting a decision'));
-  assert.match(call, /!options\.pipeline &&\s+imagePorts &&\s+context\.visualMode === "on" &&\s+!this\.picturesIn\(written\.detail, path\)\.local/);
+  assert.match(call, /!options\.pipeline &&\s+imagePorts &&\s+context\.visualMode === "on" &&\s+!this\.image\.picturesIn\(written\.detail, path\)\.local/);
   assert.match(call, /if \(!controller\.signal\.aborted\)\s+options\.queueCharts\?\.\(/, 'Stop starts no chart call');
-  assert.ok(call.indexOf('this.proofread(') < call.indexOf('this.findImage('), 'the picture search follows the proofread');
-  assert.ok(call.indexOf('this.findImage(') < call.indexOf('options.queueCharts?.('), 'charts come after the picture search');
-  assert.ok(call.indexOf('options.onWritten?.(') < call.indexOf('this.findImage('), 'written before the picture search');
+  assert.ok(call.indexOf('this.proof.proofread(') < call.indexOf('this.image.findImage('), 'the picture search follows the proofread');
+  assert.ok(call.indexOf('this.image.findImage(') < call.indexOf('options.queueCharts?.('), 'charts come after the picture search');
+  assert.ok(call.indexOf('options.onWritten?.(') < call.indexOf('this.image.findImage('), 'written before the picture search');
   // The words of the search: only what researchImageQuery returns, and it takes the two titles.
-  assert.match(run, /const query = researchImageQuery\(parentTitle, saved\.title\);/);
-  assert.match(run, /ports\.search\(query, input\.model, own\.signal, \{/);
+  assert.match(image, /const query = researchImageQuery\(parentTitle, saved\.title\);/);
+  assert.match(image, /ports\.search\(query, input\.model, own\.signal, \{/);
   // No other file starts it or reads its port; the plugin gives the port and the view records its undo step.
   for (const file of sourceFiles('.')) {
     if (file === 'experiences/visual-map/topic-run.ts') continue;

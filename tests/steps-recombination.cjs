@@ -113,7 +113,7 @@ test('P4.6 cancel during the AI run adds no card and writes no note', async () =
   const done = run(h);
   await until(() => h.asks.length === 1);
   assert.ok(refDocument(h.asks[0]), 'the reference was part of the run');
-  h.view.plugin.topicRuns.syntheses(h.view).selection.controller.abort();
+  h.view.plugin.topicRuns.synthesis.syntheses(h.view).selection.controller.abort();
   gate.forEach(resolve => resolve());
   await done;
   assert.equal(h.view.map.nodes.length, 2);
@@ -133,7 +133,7 @@ test('P4.6 failure: an original that changes during the run, or a model error, a
   await done;
   assert.equal(h.view.map.nodes.length, 2, 'a stale reference source saves nothing');
   assert.deepEqual([...h.snapshot().keys()], [...before.keys()]);
-  assert.ok(failures.length >= 1 || h.view.plugin.topicRuns.syntheses(h.view).selection?.state === 'failed');
+  assert.ok(failures.length >= 1 || h.view.plugin.topicRuns.synthesis.syntheses(h.view).selection?.state === 'failed');
 
   const broken = await harness({ reply: () => { throw new Error('provider down'); } });
   const quiet = broken.snapshot();

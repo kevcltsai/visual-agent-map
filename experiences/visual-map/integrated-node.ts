@@ -7,7 +7,7 @@ import { arrangeNewTree, layoutOf } from "../../map-layout";
 import { canonicalDetail, visualReferencesMarkdown } from "../../ai/result-utils";
 import { guardInlineHtmlLinks } from "../../ai/markdown-blocks";
 import { dedupeImageEmbeds } from "../../core/image-keys";
-import { type SelectionSynthesisTask } from "./topic-run";
+import { type SelectionSynthesisTask } from "./topic-synthesis";
 import { formatIssuesPatch } from "./note-write-helpers";
 import type { AiResult, TaskContext } from "../../ai/types";
 import type VisualAgentMapPlugin from "../../main";
@@ -85,7 +85,7 @@ export class IntegratedNode {
   ): Promise<void> {
     if (
       !this.map ||
-      this.plugin.topicRuns.syntheses(this.host.owner()).selection !== task ||
+      this.plugin.topicRuns.synthesis.syntheses(this.host.owner()).selection !== task ||
       this.closed ||
       task.controller.signal.aborted ||
       this.path !== task.mapPath ||
@@ -169,7 +169,7 @@ export class IntegratedNode {
         const pushed = this.history.undoEntry;
         if (pushed && pushed !== previousEntry) pushed.label = t("ui.confirm_new_synthesis_topic");
       }
-      this.plugin.topicRuns.clearSelection(this.host.owner());
+      this.plugin.topicRuns.synthesis.clearSelection(this.host.owner());
       this.selection.afterSynthesis(integrated.id);
       // The layout replaced the card object, so the camera is aimed at the placed one.
       Object.assign(
@@ -205,7 +205,7 @@ export class IntegratedNode {
         await this.plugin.repo.setLifecycle(parked, disk.id, "", "unassigned");
         await this.plugin.rebuildDerivedData();
       } else {
-        this.plugin.topicRuns.clearSelection(this.host.owner());
+        this.plugin.topicRuns.synthesis.clearSelection(this.host.owner());
         this.session.adopt(disk);
         Object.assign(
           integrated,

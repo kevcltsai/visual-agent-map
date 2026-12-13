@@ -28,7 +28,7 @@ function fixture() {
     settings: { ...DEFAULT_SETTINGS, language: 'en' },
     expansionBatches: new Map(), running: new Set(), quickExpandPending: new Set(), pendingSuggestions: new Map(),
     researchProgress: new ResearchProgressStore({ now: () => 0, setTimeout: () => 0, clearTimeout() {} }),
-    abortChartJobs(path) { plugin.topicRuns.abortCharts(path); }, addChartsAfterWrite() {}
+    abortChartJobs(path) { plugin.topicRuns.charts.abortCharts(path); }, addChartsAfterWrite() {}
   };
   const view = new VisualAgentMapView({ app: {} }, plugin);
   view.map = map([topic]);
@@ -39,7 +39,7 @@ function fixture() {
   return { view, topic, plugin, controller, aborted, path: topic.path, runs: plugin.topicRuns };
 }
 const batch = over => ({ status: 'running', queuedPaths: [], failedPaths: [], failures: [], completed: 0, total: 1, ...over });
-const synthesis = (f, over) => f.runs.syntheses(f.view).topics.set(f.path, { state: 'running', mapPath: f.view.path, progress: '', ...over });
+const synthesis = (f, over) => f.runs.synthesis.syntheses(f.view).topics.set(f.path, { state: 'running', mapPath: f.view.path, progress: '', ...over });
 const task = f => f.runs.ports.activeTasks().set(f.path, f.controller('task'));
 
 /** One way AI work can sit on the card, each set up on its own. */
@@ -51,14 +51,14 @@ const KINDS = {
   expand: f => f.plugin.quickExpandPending.add(f.path),
   starting: f => f.view.cardRuns.startingTasks.set(f.path, f.controller('starting')),
   progress: f => f.plugin.researchProgress.begin(f.path, 'attempt', 0),
-  chart: f => f.runs.charts.set(f.path, f.controller('chart')),
+  chart: f => f.runs.charts.charts.set(f.path, f.controller('chart')),
   batchOwn: f => f.plugin.expansionBatches.set(f.path, batch()),
   batchQueue: f => f.plugin.expansionBatches.set(f.view.runAvailability.multiResearchKey(), batch({ queuedPaths: [f.path] })),
   batchCurrent: f => f.plugin.expansionBatches.set(f.view.runAvailability.multiResearchKey(), batch({ currentPath: f.path })),
   synthesisHere: f => synthesis(f),
   synthesisElsewhere: f => synthesis(f, { mapPath: 'Other/Map.md' }),
   directions: f => synthesis(f, { state: 'directions' }),
-  synthesisSource: f => { f.runs.syntheses(f.view).selection = { state: 'running', mapPath: f.view.path, sources: [{ id: f.topic.id }] }; },
+  synthesisSource: f => { f.runs.synthesis.syntheses(f.view).selection = { state: 'running', mapPath: f.view.path, sources: [{ id: f.topic.id }] }; },
   merge: f => { f.view.mergeFlow.mergeDrafts.isMerging = id => id === f.topic.id; },
   prompt: f => f.view.livingRun.promptRuns.set(f.view.path, new Map([[f.topic.id, { status: 'running' }]]))
 };
@@ -118,7 +118,7 @@ test('Stop on a card (locking it) stops the starting run, the task, the charts a
   const f = fixture();
   f.view.cardRuns.startingTasks.set(f.path, f.controller('starting'));
   task(f);
-  f.runs.charts.set(f.path, f.controller('chart'));
+  f.runs.charts.charts.set(f.path, f.controller('chart'));
   synthesis(f, { controller: f.controller('synthesis') });
   f.view.cardRuns.stop(f.path);
   assert.deepEqual(f.aborted, ['starting', 'task', 'chart', 'synthesis']);

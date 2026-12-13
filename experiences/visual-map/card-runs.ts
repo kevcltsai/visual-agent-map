@@ -73,7 +73,7 @@ export class CardRuns {
   constructor(private readonly host: CardRunsHost) {
     const plugin = () => host.plugin();
     const runs = () => plugin().topicRuns;
-    const synthesis = (path: string) => runs().syntheses(host.owner()).topics.get(path);
+    const synthesis = (path: string) => runs().synthesis.syntheses(host.owner()).topics.get(path);
     // Stopping a card walks this list in order.
     this.sources = {
       starting: {
@@ -89,12 +89,12 @@ export class CardRuns {
         stop: path => runs().stop(path)
       },
       chart: {
-        holds: card => runs().chartJobs.has(card.path),
+        holds: card => runs().charts.chartJobs.has(card.path),
         stop: path => plugin().abortChartJobs(path)
       },
       synthesis: {
         holds: card => synthesis(card.path)?.state === "running",
-        stop: path => runs().stopSynthesis(host.owner(), path)
+        stop: path => runs().synthesis.stopSynthesis(host.owner(), path)
       },
       synthesisHere: {
         holds: card => {
@@ -105,7 +105,7 @@ export class CardRuns {
       directions: { holds: card => synthesis(card.path)?.state === "directions" },
       synthesisSource: {
         holds: card => {
-          const task = runs().syntheses(host.owner()).selection;
+          const task = runs().synthesis.syntheses(host.owner()).selection;
           return (
             task?.state === "running" &&
             task.mapPath === host.mapPath() &&

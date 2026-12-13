@@ -453,7 +453,7 @@ test('C1 card context menu (B07): one topic gets the toolbar actions, then the â
   const event = () => ({ clientX: 1, clientY: 1, preventDefault() {}, target: { closest: selector => (selector === '.vam-node' ? card : null) } });
   const calls = [];
   h.view.topicChatWindows.openTopicChat = node => calls.push(['ai', node.id]);
-  h.view.addNode = async parent => { calls.push(['add', parent?.id ?? null]); };
+  h.view.topicCreate.addNode = async parent => { calls.push(['add', parent?.id ?? null]); };
   h.view.cardTextEdit.startCardTitleEdit = node => calls.push(['rename', node.id]);
   h.view.openNodePanel = (node, mode) => calls.push(['panel', node.id, mode]);
   h.view.chatMapLinks.selectSubtopics = node => calls.push(['select', node.id]);

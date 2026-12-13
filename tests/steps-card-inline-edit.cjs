@@ -74,7 +74,7 @@ async function harness({ language = 'en' } = {}) {
   const build = () => { view.mapCanvas.cardEls.clear(); stage.children = []; view.selection.resetTabStop(view.map.nodes.map(n => ({ id: n.id, parentId: n.parentId ?? null }))); for (const n of view.map.nodes) view.renderNode(n); };
   await reload(); build();
   const added = [];
-  view.addNode = async (parent, title) => { added.push(parent ? parent.id : null); };
+  view.topicCreate.addNode = async (parent, title) => { added.push(parent ? parent.id : null); };
   const card = key => stage.children.find(c => c.dataset.nodeId === ids[key]);
   return { repo, app, contents, view, plugin, ids, notices, modals, stage, card, added, renders: () => renders, map: () => view.map, saved: () => repo.readMap(MAP), Notice, build };
 }

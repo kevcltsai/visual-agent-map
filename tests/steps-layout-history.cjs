@@ -100,14 +100,14 @@ test('History: collapseSince runs undo newest first, redo oldest first, and is s
 test('FG20-08: a new child is placed below a 400px sibling, a new root below the lowest root, one history entry each', async () => {
   const h = await harness([['Root', null, 80, 80], ['Tall', 'Root', 420, 80], ['Other', null, 80, 600]], { Tall: 400, Root: 180, Other: 180 });
   const before = h.positions();
-  await h.view.addNode(h.node('Root'), 'Second');
+  await h.view.topicCreate.addNode(h.node('Root'), 'Second');
   const second = h.node('Second');
   assert.deepEqual(h.overlaps(), [], 'no card on top of another');
   assert.equal(second.parentId, h.node('Root').id);
   assert.ok(second.y >= 80 + 400 + GAP, `Second starts below Tall (y=${second.y})`);
-  await h.view.addNode(h.node('Root'), 'Third');
+  await h.view.topicCreate.addNode(h.node('Root'), 'Third');
   assert.deepEqual(h.overlaps(), []);
-  await h.view.addNode(null, 'Fresh root');
+  await h.view.topicCreate.addNode(null, 'Fresh root');
   const fresh = h.node('Fresh root');
   assert.equal(fresh.x, 80);
   assert.equal(fresh.y, 600 + 180 + GAP, 'below the lowest existing root');
@@ -125,9 +125,9 @@ test('FG20-08: a new child is placed below a 400px sibling, a new root below the
 
 test('FG20-08: addNode with focus=false returns before focusNode and with focus=true focuses the laid-out card', async () => {
   const h = await harness();
-  await h.view.addNode(h.node('Root'), 'Quiet', true, false);
+  await h.view.topicCreate.addNode(h.node('Root'), 'Quiet', true, false);
   assert.deepEqual(h.focused, []);
-  await h.view.addNode(h.node('Root'), 'Loud');
+  await h.view.topicCreate.addNode(h.node('Root'), 'Loud');
   assert.deepEqual(h.focused, [h.node('Loud').id]);
 });
 
@@ -223,7 +223,7 @@ test('FG20-07: choosing no parent makes the branch a new tree below everything a
 
 test('FG20-10: five AI children are one undo step (notes parked, none orphaned) and one redo restores exactly', async () => {
   const h = await harness();
-  await h.view.addNode(h.node('Root'), 'Mine');
+  await h.view.topicCreate.addNode(h.node('Root'), 'Mine');
   const items = ['One', 'Two', 'Three', 'Four', 'Five'].map(title => ({ title, task: `do ${title}` }));
   items.push({ title: 'Under one', task: 'c', parentTitle: 'One' });
   const afterMine = h.positions();
@@ -275,7 +275,7 @@ test('FG20-10: history cleared during the batch (conflict window) skips the coll
 
 test('FG20-08: a new child goes after its siblings and clears a cousin tree below them (no new overlap)', async () => {
   const h = await harness([['A', null, 80, 80], ['A1', 'A', 440, 400], ['B', null, 80, 900], ['B1', 'B', 440, 604]], { A1: 180, B1: 180, A: 180, B: 180 });
-  await h.view.addNode(h.node('A'), 'New');
+  await h.view.topicCreate.addNode(h.node('A'), 'New');
   assert.deepEqual(h.overlaps(), []);
   assert.ok(h.node('New').y >= 400 + 180 + GAP, 'after its sibling, not in the gap above it');
 });

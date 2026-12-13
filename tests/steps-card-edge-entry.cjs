@@ -74,7 +74,7 @@ async function harness({ language = 'en' } = {}) {
   const build = () => { view.mapCanvas.cardEls.clear(); stage.children = []; view.selection.resetTabStop(view.map.nodes.map(n => ({ id: n.id, parentId: n.parentId ?? null }))); for (const n of view.map.nodes) view.renderNode(n); };
   await reload(); build();
   const added = [];
-  view.addNode = async (parent, title) => { added.push(parent ? parent.id : null); };
+  view.topicCreate.addNode = async (parent, title) => { added.push(parent ? parent.id : null); };
   const card = key => stage.children.find(c => c.dataset.nodeId === ids[key]);
   return { repo, app, contents, view, plugin, ids, notices, modals, stage, card, added, renders: () => renders, map: () => view.map, saved: () => repo.readMap(MAP), Notice, build };
 }
@@ -84,7 +84,7 @@ const addBtn = (h, key) => findAll(h.card(key), i => i.tag === 'button' && i.cla
 const click = btn => btn.handlers.get('click')({ stopPropagation() {}, preventDefault() {} });
 const titleField = (h, key) => findAll(h.card(key), i => i.classes.has('vam-card-title-input'))[0];
 const keys = (field, key) => field.handlers.get('keydown')({ key, isComposing: false, stopPropagation() {}, preventDefault() {} });
-const realAdd = h => { delete h.view.addNode; };
+const realAdd = h => { delete h.view.topicCreate.addNode; };
 const notesCount = h => [...h.contents.keys()].filter(p => p.startsWith('Agent Workspace/Topics/map-k/Notes/') && p.endsWith('.md')).length;
 
 test('edge entry shows on a single editable selected card, with label, aria-label and the A7-ready container', async () => {
@@ -137,7 +137,7 @@ test('two quick clicks make one card and one note; a stale old button after the 
   assert.equal(h.view.map.nodes.length, before + 1); assert.equal(creates, 1); assert.equal(notesCount(h), files + 1);
   click(old); await tick(); await tick();
   assert.equal(h.view.map.nodes.length, before + 1, 'stale button while the new name field is open'); assert.equal(creates, 1);
-  assert.equal(h.view.edgeAddPending, false, 'flag released after addNode');
+  assert.equal(h.view.topicCreate.edgeAddPending, false, 'flag released after addNode');
 });
 
 test('blank new-card name: Enter and blur both cancel the card and its file, with no redo', async () => {

@@ -110,7 +110,7 @@ async function harness() {
     mapChat: { chat: async request => control.reply(request) }
   });
   const view = new VisualAgentMapView({ app }, plugin);
-  view.changed = () => {};
+  view.mapSync.changed = () => {};
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.mapCanvas.stageEl = dom.element('div');
   view.render = () => {}; view.mapCamera.focusNode = () => {}; view.edgeLayer.drawEdges = () => {}; view.historyTravel.updateHistoryButtons = () => {}; view.mapCamera.fit = () => {}; view.chatWindow.relocateMapChat = () => {};
   const chat = fakeChat();

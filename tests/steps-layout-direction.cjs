@@ -490,8 +490,8 @@ test('E2-x: a batch of AI cards neither pans the view nor changes the selection 
   const select = h.view.selection.setSelected.bind(h.view.selection);
   h.view.selection.setSelected = id => { seen.push(id); return select(id); };
   const panFlags = [];
-  const applySel = h.view.applySelectionChange.bind(h.view);
-  h.view.applySelectionChange = change => { panFlags.push(h.view.chatHighlight.keepCanvasOnSelect); return applySel(change); };
+  const applySel = h.view.selectionState.applySelectionChange.bind(h.view.selectionState);
+  h.view.selectionState.applySelectionChange = change => { panFlags.push(h.view.chatHighlight.keepCanvasOnSelect); return applySel(change); };
   const kids = Array.from({ length: 12 }, (_, i) => ({ kind: 'add_child', ref: `k${i}`, parentId: h.named('Root').id, title: `Kid${i}` }));
   await chatApply(h, kids);
   assert.equal(h.view.map.nodes.length, tree4.length + 12);

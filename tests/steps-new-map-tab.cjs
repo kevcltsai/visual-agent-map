@@ -93,7 +93,7 @@ function makeWorld({ existingTitles = [], realRepo = null, setStateFails = false
   plugin.app = { workspace };
   const newView = leaf => {
     const view = new VisualAgentMapView(leaf, plugin);
-    view.synchronize = async () => {};
+    view.mapDiskSync.synchronize = async () => {};
     view.openMapInMutation = async path => {
       if (path === 'Maps/Default/Map.md') defaultOpens.push(path);
       if (setStateFails) throw new Error('setState failed');
@@ -153,7 +153,7 @@ function makeWorld({ existingTitles = [], realRepo = null, setStateFails = false
     const view = new VisualAgentMapView(l, plugin);
     l.view = view;
     const calls = { openInPlace: [] };
-    view.synchronize = async () => {};
+    view.mapDiskSync.synchronize = async () => {};
     view.openMapInMutation = async p => { calls.openInPlace.push(p); };
     view.chatWindow.syncChatNarrow = view.cardFit.fitKindShapes = view.canvasChrome.syncStatusBarClearance = () => {};
     view.map = { id: `id-${path}`, title: 'Cur', nodes: [] }; view.path = path;

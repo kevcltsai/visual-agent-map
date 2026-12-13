@@ -143,8 +143,8 @@ test('B15: outline click and canvas selection, five times each, leave Map.md unc
   const before = sha(text);
   for (let i = 0; i < 5; i++) {
     assert.equal(await view.revealPath('leaf.md'), true); // outline -> canvas, leaf sits in a collapsed branch
-    view.applySelectionChange(view.selection.click(ids.root)); // canvas -> outline
-    view.applySelectionChange(view.selection.click(ids.leaf));
+    view.selectionState.applySelectionChange(view.selection.click(ids.root)); // canvas -> outline
+    view.selectionState.applySelectionChange(view.selection.click(ids.leaf));
   }
   assert.equal(view.selection.state.selected, ids.leaf);
   assert.equal(sha(await read(app)), before, 'Map.md hash unchanged');

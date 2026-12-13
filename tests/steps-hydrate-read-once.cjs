@@ -100,9 +100,9 @@ test('synchronize reads Map.md once', async () => {
   const h = await build(3);
   const view = viewOf(h.repo);
   view.path = MAP; view.map = await h.repo.readMap(MAP); view.closed = false;
-  view.render = () => {}; view.syncHold = 0; view.mapCanvas.typingInField = () => false; view.refreshCard = () => {}; view.edgeLayer.drawEdges = () => {};
+  view.render = () => {}; view.mapDiskSync.syncHold = 0; view.mapCanvas.typingInField = () => false; view.refreshCard = () => {}; view.edgeLayer.drawEdges = () => {};
   view.app = { vault: h.app.vault };
   h.reads.clear();
-  await view.synchronize();
+  await view.mapDiskSync.synchronize();
   assert.equal(h.reads.get(MAP), 1);
 });

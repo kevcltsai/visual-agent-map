@@ -92,7 +92,7 @@ async function harness() {
     repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), pendingSuggestions: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false,
     closeStaleDetails() {}, syncOutline() {}, views: () => h.views,
     mutate(work) {
-      const result = queue.then(async () => { await work(); for (const view of h.views) await view.synchronize(); });
+      const result = queue.then(async () => { await work(); for (const view of h.views) await view.mapDiskSync.synchronize(); });
       queue = result.catch(error => { h.errors.push(error); });
       return result;
     }
@@ -403,7 +403,7 @@ test('P7 counter-example 4b: B is edited outside, B reloads, undo from the resto
   const doc = await h.repo.readMap(MAP_B);
   doc.title = 'edited outside';
   await h.repo.saveMap(MAP_B, doc);
-  await h.viewB.synchronize();
+  await h.viewB.mapDiskSync.synchronize();
   assert.equal(h.viewB.history.canUndo, true, 'the reload put the proxy back');
   const all = everything(h);
   const error = await rejection(h.viewB.historyTravel.travel(false));

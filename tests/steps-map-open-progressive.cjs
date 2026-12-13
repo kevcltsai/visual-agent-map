@@ -107,7 +107,7 @@ async function harness({ count = 3, running = [], gate = true, heights = 100 } =
   let edgeDraws = 0, opened = 0, menus = 0;
   view.drawEdges = () => { edgeDraws++; };
   view.openDetails = () => { opened++; };
-  view.newMenu = () => { menus++; return { addItem() { return this; }, addSeparator() { return this; }, showAtMouseEvent() { return this; }, showAtPosition() { return this; } }; };
+  view.uiParts.newMenu = () => { menus++; return { addItem() { return this; }, addSeparator() { return this; }, showAtMouseEvent() { return this; }, showAtPosition() { return this; } }; };
   view.renders = [];
   const cards = () => stage.children.filter(c => c.dataset?.nodeId);
   const snapshot = () => cards().map(c => ({ id: c.dataset.nodeId, loading: c.classes.has('vam-node-loading'), status: c.dataset.status, text: textOf(c) }));

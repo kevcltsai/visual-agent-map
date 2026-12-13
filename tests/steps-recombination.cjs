@@ -174,7 +174,7 @@ test('P4.6 every reference sent to the AI is named in the synthesis dialog', asy
   const h = await harness();
   // The dialog opens before the references were read for the canvas (an empty cache): what it lists is what is sent.
   let dialog = null;
-  h.view.openMapModal = modal => { dialog = modal; return modal; };
+  h.view.uiParts.openMapModal = modal => { dialog = modal; return modal; };
   h.view.selection.replaceMulti(h.nodes.map(n => n.id));
   h.view.openSelectionSynthesis(null);
   await until(() => dialog);
@@ -199,7 +199,7 @@ test('P4.6 a reference whose original has an empty title is listed, sent and the
     return { ...base, readNote: async path => { const note = await base.readNote(path); return note && path === h.original.path ? { ...note, title: '' } : note; } };
   };
   let dialog = null;
-  h.view.openMapModal = modal => { dialog = modal; return modal; };
+  h.view.uiParts.openMapModal = modal => { dialog = modal; return modal; };
   h.view.selection.replaceMulti(h.nodes.map(n => n.id));
   h.view.openSelectionSynthesis(null);
   await until(() => dialog);

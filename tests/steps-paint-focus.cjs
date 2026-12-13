@@ -82,7 +82,7 @@ async function harness() {
   view.leaf = { setViewState() {} };
   view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.mapWrite.hydrate();
-  contentEl.addEventListener('focusin', event => view.trackMapFocus?.(event.target));
+  contentEl.addEventListener('focusin', event => view.uiParts.trackMapFocus(event.target));
   const mapWin = { name: 'map' };
   doc.defaultView = mapWin;
   globalWin.activeDocument = doc; globalWin.activeWindow = mapWin; globalWin.document = doc;

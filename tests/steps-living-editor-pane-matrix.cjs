@@ -187,7 +187,7 @@ async function world({ vault, width = 1024 } = {}) {
   overlay.ownerDocument = element('div');
   Object.defineProperty(overlay, 'clientWidth', { get: () => ws.central() });
   view.contentEl.appendChild(overlay);
-  view.focusNode = () => {}; view.render = () => {}; view.restoreMapFocusSoon = () => {};
+  view.focusNode = () => {}; view.render = () => {}; view.uiParts.restoreMapFocusSoon = () => {};
   const hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path, view.map)]))); };
   await hydrate();
   view.mapWrite.hydrate = hydrate;

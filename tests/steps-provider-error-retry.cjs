@@ -64,9 +64,9 @@ function fixture({ notes, available = ['gpt-5.6-luna', 'claude:sonnet'], current
     closed: true,
     readMapSourceGroups: async () => [{ id: 'map-source' }],
     multiResearchKey: () => 'multi',
-    buttons: [],
-    button(parent, text, onClick) { view.buttons.push({ text, onClick }); return { addClass() {}, setAttr() {} }; }
+    buttons: []
   });
+  view.uiParts.button = (parent, text, onClick) => { view.buttons.push({ text, onClick }); return { addClass() {}, setAttr() {} }; };
   view.multiResearch.startMultiResearch = async (request, key) => { started.push({ request, key, selected: [...view.selection.state.multiSelected] }); };
   return { view, nodes, started };
 }

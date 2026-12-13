@@ -36,7 +36,7 @@ integrationTest('node plus adds a child without opening a duplicate right-click 
   const badge = buttons.find(button => button.text === 'View 1 expansion suggestions');
   badge.click({ stopPropagation() {} });
   buttons.find(button => button.text === 'AI explore').click({ stopPropagation() {} });
-  view.newMenu = () => { throw new Error('the Note button opens no menu'); };
+  view.uiParts.newMenu = () => { throw new Error('the Note button opens no menu'); };
   buttons.find(button => button.text === 'Note').click({ stopPropagation() {}, metaKey: false, ctrlKey: false });
   assert.deepEqual(details, [topic.id], 'the Note button opens the details');
   details.length = 0;
@@ -779,7 +779,7 @@ const selectionView = (load, extra = {}, shim = obsidian) => {
 };
 // Replaces the view's menu with a recorder; the returned function clicks a button and gives back the entries it listed.
 const recordMenus = view => {
-  view.newMenu = () => { const entries = []; const menu = { entries, addItem(build) { const it = {}; const chain = { setTitle(t) { it.title = t; return chain; }, setIcon() { return chain; }, setWarning(v) { it.warning = v; return chain; }, setDisabled(v) { it.disabled = v; return chain; }, setChecked() { return chain; }, onClick(fn) { it.fn = fn; return chain; } }; build(chain); entries.push(it); return menu; }, addSeparator() { return menu; }, showAtMouseEvent() { view.lastMenu = menu; } }; return menu; };
+  view.uiParts.newMenu = () => { const entries = []; const menu = { entries, addItem(build) { const it = {}; const chain = { setTitle(t) { it.title = t; return chain; }, setIcon() { return chain; }, setWarning(v) { it.warning = v; return chain; }, setDisabled(v) { it.disabled = v; return chain; }, setChecked() { return chain; }, onClick(fn) { it.fn = fn; return chain; } }; build(chain); entries.push(it); return menu; }, addSeparator() { return menu; }, showAtMouseEvent() { view.lastMenu = menu; } }; return menu; };
   return button => { view.lastMenu = null; button.handlers.get('click')({ stopPropagation() {} }); return view.lastMenu?.entries ?? []; };
 };
 integrationTest('selection, arrow keys and select-mode toggles repaint only the affected cards and never render', () => {
@@ -1402,7 +1402,7 @@ integrationTest('focus mode: the view marks itself, the canvas shows one exit bu
   assert.equal(prevented, 1);
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
   assert.match(source, /this\.contentEl\.toggleClass\("is-focus-mode", this\.focusMode && !!this\.map\)/);
-  assert.match(source, /if \(this\.focusMode\)\s*this\.iconButton\(canvas, "minimize-2", t\("ui\.exit_focus_mode"\), \(\) => this\.setFocusMode\(false\)\)/);
+  assert.match(source, /if \(this\.focusMode\)\s*this\.uiParts\s*\.iconButton\(canvas, "minimize-2", t\("ui\.exit_focus_mode"\), \(\) => this\.setFocusMode\(false\)\)/);
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
   assert.match(css, /\.is-focus-mode \.vam-toolbar > :not\(\.vam-book-bar\), \.is-focus-mode \.vam-canvas-controls, \.is-focus-mode \.vam-map-chat-toggle \{ display: none; \}/, 'header and floating controls hide; a running book keeps its bar and Stop');
 });
@@ -1652,7 +1652,7 @@ integrationTest('Select subtopics: shown in the More list only for an unfolded c
     const tools = fixture.cards()[id].children.find(child => child.classes.has('vam-node-tools'));
     const more = tools.children.find(child => child.tag === 'button' && child.classes.has('vam-card-tool-more'));
     const items = [];
-    fixture.view.newMenu = () => { const menu = { addItem(cb) { const entry = { setTitle(title) { entry.title = title; return entry; }, setIcon() { return entry; }, setWarning() { return entry; }, onClick(fn) { entry.click = fn; return entry; } }; cb(entry); items.push(entry); return menu; }, addSeparator() { return menu; }, showAtPosition() {} }; return menu; };
+    fixture.view.uiParts.newMenu = () => { const menu = { addItem(cb) { const entry = { setTitle(title) { entry.title = title; return entry; }, setIcon() { return entry; }, setWarning() { return entry; }, onClick(fn) { entry.click = fn; return entry; } }; cb(entry); items.push(entry); return menu; }, addSeparator() { return menu; }, showAtPosition() {} }; return menu; };
     if (more) { more.getBoundingClientRect = () => ({ left: 0, bottom: 0 }); more.handlers.get('click')({ stopPropagation() {} }); }
     return { fixture, items, hasMore: !!more };
   };
@@ -4143,7 +4143,7 @@ integrationTest('N6: the map switcher lists exactly the topics and no "Sample:" 
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian: { ...obsidian, FuzzySuggestModal } });
   const items = [{ title: 'Alpha', mapPath: 'A/Map.md', topicCount: 1, modified: 2, folder: 'W' }, { title: 'Beta', mapPath: 'B/Map.md', topicCount: 3, modified: 1, folder: 'W' }];
   const view = Object.create(VisualAgentMapView.prototype);
-  Object.assign(view, { app: {}, path: 'A/Map.md', plugin: { repo: { mapSwitcherItems: async () => items } }, restoreMapFocusSoon() {} }); view.mapQueue.enqueue = work => work();
+  Object.assign(view, { app: {}, path: 'A/Map.md', plugin: { repo: { mapSwitcherItems: async () => items } }, }); view.uiParts.restoreMapFocusSoon = () => {}; view.mapQueue.enqueue = work => work();
   await view.openMapSwitcher();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(opened.length, 1);
@@ -5009,7 +5009,7 @@ integrationTest('B17 reader toggle: folds and unfolds the Obsidian right sidebar
 integrationTest('B17 narrow header: under 480px the pane gets is-header-narrow and ⋯ lists the hidden header tools first; wide ⋯ is unchanged', () => {
   const menus = [];
   const fx = b17Header();
-  fx.view.newMenu = () => { const menu = { items: [], separators: [], addItem(cb) { const item = { setTitle(v) { this.title = v; return this; }, setIcon(v) { this.icon = v; return this; }, setWarning() { return this; }, setChecked(v) { this.checked = v; return this; }, setDisabled(v) { this.disabled = v; return this; }, onClick(fn) { this.click = fn; return this; } }; cb(item); menu.items.push(item); return menu; }, addSeparator() { menu.separators.push(menu.items.length); return menu; }, showAtPosition() { return menu; }, showAtMouseEvent() { return menu; } }; menus.push(menu); return menu; };
+  fx.view.uiParts.newMenu = () => { const menu = { items: [], separators: [], addItem(cb) { const item = { setTitle(v) { this.title = v; return this; }, setIcon(v) { this.icon = v; return this; }, setWarning() { return this; }, setChecked(v) { this.checked = v; return this; }, setDisabled(v) { this.disabled = v; return this; }, onClick(fn) { this.click = fn; return this; } }; cb(item); menu.items.push(item); return menu; }, addSeparator() { menu.separators.push(menu.items.length); return menu; }, showAtPosition() { return menu; }, showAtMouseEvent() { return menu; } }; menus.push(menu); return menu; };
   let width = 900; fx.header.getBoundingClientRect = () => ({ left: 0, top: 0, right: width, bottom: 600, width, height: 600 });
   fx.view.onResize();
   assert.equal(fx.header.hasClass('is-header-narrow'), false);

@@ -627,7 +627,7 @@ test('P2: switching to a map open in another pane brings that pane forward once 
   const leaf = { id: 'other-pane' }, shown = [];
   h.plugin.findMapLeaf = () => leaf;
   h.plugin.showLeaf = async item => { shown.push(item); };
-  h.view.switchToMap('Agent Workspace/Topics/map-b/Map.md');
+  h.view.mapFiles.switchToMap('Agent Workspace/Topics/map-b/Map.md');
   assert.deepEqual(shown, [], 'not yet: the closing switcher would take the focus back');
   // The show is deferred with setTimeout(0), which is not ordered against setImmediate (tick): wait for it.
   await new Promise(resolve => setTimeout(resolve, 5));

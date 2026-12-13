@@ -184,7 +184,7 @@ each('N1 new map: opens in one new tab; the current view is not re-pointed and i
   const { view, calls } = w.makeView('Maps/A/Map.md');
   const chat = new AbortController();
   view.mapChatConversation.controller = chat;
-  view.openNewMindMapModal(); await settle();
+  view.mapFiles.openNewMindMapModal(); await settle();
   assert.deepEqual(w.getLeafCalls, ['tab']);
   assert.deepEqual(calls.openInPlace, [], 'the current view did not open the new map');
   assert.equal(chat.signal.aborted, false);
@@ -203,13 +203,13 @@ test('N1 new map from the blank screen (no map) stays in the same tab', async ()
   const w = makeWorld();
   const { view, calls } = w.makeView('Maps/A/Map.md');
   view.map = null;
-  view.openNewMindMapModal(); await settle();
+  view.mapFiles.openNewMindMapModal(); await settle();
   assert.deepEqual(w.getLeafCalls, []);
   assert.deepEqual(calls.openInPlace, ['Maps/Untitled mind map/Map.md']);
 });
 
 each('N2 deadlock regression: new map and duplicate settle with the real serial mutate queue', async ({ focusNewTab }) => {
-  for (const act of [view => view.openNewMindMapModal(), view => view.duplicateCurrentMap()]) {
+  for (const act of [view => view.mapFiles.openNewMindMapModal(), view => view.mapFiles.duplicateCurrentMap()]) {
     const w = makeWorld({ focusNewTab });
     const { view } = w.makeView('Maps/A/Map.md');
     // The tab's setViewState -> setState -> openMap goes through plugin.mutate, like Obsidian's.
@@ -229,7 +229,7 @@ each('N2 deadlock regression: new map and duplicate settle with the real serial 
 each('N2 duplicate: the copy opens in a new tab and the source view is untouched', async ({ focusNewTab }) => {
   const w = makeWorld({ focusNewTab });
   const { view, calls } = w.makeView('Maps/A/Map.md');
-  view.duplicateCurrentMap(); await settle();
+  view.mapFiles.duplicateCurrentMap(); await settle();
   assert.deepEqual(w.getLeafCalls, ['tab']); assert.deepEqual(calls.openInPlace, []);
   assert.equal(w.viewStates[0].state.file, 'Maps/Cur copy/Map.md');
 });
@@ -237,7 +237,7 @@ each('N2 duplicate: the copy opens in a new tab and the source view is untouched
 async function pickInSwitcher(view, mapPath) {
   let modal;
   view.uiParts.openMapModal = m => { modal = m; return m; };
-  view.openMapSwitcher(); await settle();
+  view.mapFiles.openMapSwitcher(); await settle();
   modal.onChooseItem({ mapPath, title: 't', folder: 'f', modified: 0 });
   await settle();
 }
@@ -380,7 +380,7 @@ each('L1 an error from opening the new tab is shown, not swallowed', async ({ fo
   const notices = [];
   const w = makeWorld({ notices, focusNewTab }); const { view } = w.makeView('Maps/A/Map.md');
   w.plugin.openMapInNewTab = async () => { throw new Error('tab boom'); };
-  view.openNewMindMapModal(); await settle();
+  view.mapFiles.openNewMindMapModal(); await settle();
   assert.ok(notices.some(text => String(text).includes('tab boom')), JSON.stringify(notices));
 });
 
@@ -641,7 +641,7 @@ async function repairChoices(w, view) {
     w.plugin.repo.rebuildMissingMap = async root => { w.order.push('write'); return `${root}/Map.md`; };
     w.plugin.repo.relinkMissingMap = async (root, path) => { w.order.push('write'); return `${root}/Map.md`; };
     w.plugin.repo.mapFiles = async () => [{ path: 'Maps/Old/Map.md' }];
-    await view.repairMissingTopic(); shown.at(-1).choices[0].action();
+    await view.mapFiles.repairMissingTopic(); shown.at(-1).choices[0].action();
     return { shown, pick: async index => { shown.at(-1).choices[index].action(); await settle(); }, restore: () => { CapturingModal.prototype.open = open; } };
   } catch (error) { CapturingModal.prototype.open = open; throw error; }
 }

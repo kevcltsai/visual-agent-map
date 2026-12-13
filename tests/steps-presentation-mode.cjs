@@ -341,7 +341,7 @@ test('42: wiring in view.ts: capture keydown, toolbar button, hover guard, paint
   const paint = source.slice(source.indexOf('private paint(): void'), source.indexOf('/** What the empty canvas says'));
   assert.match(paint, /this\.applyPresentationMarks\(\);\s*restoreSearch\(\);/);
   // Start presentation lives in the header ⋯ menu, offered only when the map can present.
-  const more = source.slice(source.indexOf('private openMapActions('), source.indexOf('private duplicateCurrentMap('));
+  const more = source.slice(source.indexOf('private openMapActions('), source.indexOf('private renameMapTo('));
   assert.match(more, /if \(this\.canPresent\(\)\) add\(t\("ui\.presentation_start"\), "presentation", \(\) => this\.startPresentation\(\)\)/);
   const hover = source.slice(source.indexOf('private showHoverCard('), source.indexOf('private showHoverCard(') + 300);
   assert.match(hover, /if \(this\.presentation\) return;/);

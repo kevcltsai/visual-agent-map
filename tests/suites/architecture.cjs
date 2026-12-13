@@ -92,7 +92,7 @@ test('map card-note rewrites go through the repository vault, so the write-recov
 // limit are pinned at their current size and may only shrink; lower the pin when a file shrinks, drop it under the limit.
 const FILE_LINE_LIMIT = 1500;
 const OVERSIZED = new Map([
-  ['experiences/visual-map/view.ts', 12670],
+  ['experiences/visual-map/view.ts', 12446],
   // ---
   ['experiences/visual-map/book-pipeline-run.ts', 6272],
   // ---
@@ -268,6 +268,8 @@ test('a feature moved out of view.ts takes its state with it: no import of the v
     ['summaries', 'SummariesHost'],
     ['map-queue', 'MapQueueHost'],
     ['ui-parts', 'UiPartsHost'],
+    ['chat-sources', 'ChatSourcesHost'],
+    ['map-files', 'MapFilesHost'],
     ['note-loading', 'NoteLoadingHost'],
     ['card-paint-pass', 'CardPaintPassHost'],
     ['branch-focus', 'BranchFocusHost'],

@@ -6664,7 +6664,7 @@ for (const [what, change, ...rest] of [
   ['the created Markdown file', async h => h.app.vault.process(h.app.vault.getAbstractFileByPath('Notes/New/Plan.md'), () => '# Plan\nmore\n')],
   ['the map structure', async h => h.plugin.mutate(() => h.view.mapWrite.mapChange(map => { map.nodes.find(n => n.id === h.ids.b).collapsed = true; }))],
   ['the appearance the reply set (changed by hand)', async h => h.repo.writeTopicAppearance(h.node('a').path, { color: 'blue' }), 'look'],
-  ['the relation the reply added (deleted by hand)', async h => h.plugin.mutate(() => h.view.removeRelation(h.view.map.topicRelations[0])), 'look']
+  ['the relation the reply added (deleted by hand)', async h => h.plugin.mutate(() => h.view.relationLines.removeRelation(h.view.map.topicRelations[0])), 'look']
 ])
   integrationTest(`chat 04: when ${what} changed after the reply, Undo refuses the whole step and touches nothing`, async () => {
     const h = await harness(); await h.view.mapWrite.hydrate();

@@ -824,16 +824,16 @@ function previewParts(h) {
   h.view.mapCanvas.cardEls = new Map(map.nodes.map(n => [n.id, card(n)]));
   h.view.mapCanvas.textEls = new Map();
   h.view.mapCanvas.edgeEls = new Map([[`${h.ids.t1}\u0000${h.ids.kid}`, path()], [`${h.ids.root}\u0000${h.ids.far}`, path()]]);
-  h.view.relationEls = new Map();
-  h.view.anchorLinks = new Map();
+  h.view.relationLines.relationEls = new Map();
+  h.view.relationLines.anchorLinks = new Map();
   const pic = map.canvasItems.find(i => i.id === 'img1');
   for (const [anchor, topic] of [['a1', h.ids.t1], ['a2', h.ids.t2], ['a3', h.ids.t3]]) {
     const a = pic.anchors.find(x => x.id === anchor);
     const key = `anchor:img1:${anchor}:${topic}`;
-    h.view.anchorLinks.set(key, { imageId: 'img1', anchorId: anchor, topicId: topic, point: { x: pic.x + a.at.x * pic.w, y: pic.y + a.at.y * pic.h }, fromAnchor: true, anchorNote: '' });
-    h.view.relationEls.set(key, path());
+    h.view.relationLines.anchorLinks.set(key, { imageId: 'img1', anchorId: anchor, topicId: topic, point: { x: pic.x + a.at.x * pic.w, y: pic.y + a.at.y * pic.h }, fromAnchor: true, anchorNote: '' });
+    h.view.relationLines.relationEls.set(key, path());
     const n = nodeIn(map, topic);
-    h.view.placeAnchorLine(key, h.view.anchorLinks.get(key), { x: n.x, y: n.y, width: 280, height: 120 });
+    h.view.relationLines.placeAnchorLine(key, h.view.relationLines.anchorLinks.get(key), { x: n.x, y: n.y, width: 280, height: 120 });
   }
   const textEl = Object.assign(element('div', 'vam-text-node'), { offsetLeft: 950, offsetTop: 560 });
   h.view.mapCanvas.textEls.set('tx-t2', textEl);
@@ -843,7 +843,7 @@ function previewParts(h) {
 test('drag preview: the cards, the tree edge, the text and the anchor lines follow the picture at once; a cancelled drag puts all of it back', async () => {
   const h = await ringHarness();
   previewParts(h);
-  const lines = () => [...h.view.relationEls.values()].map(p => p.d);
+  const lines = () => [...h.view.relationLines.relationEls.values()].map(p => p.d);
   const first = lines();
   h.view.render();
   const el = h.imageEl();
@@ -1162,25 +1162,25 @@ test('anchor drag: the lines of the dragged anchor are redrawn with the live poi
   h.view.mapCanvas.cardEls = new Map([[rootId, Object.assign(element('div'), { offsetLeft: 900, offsetTop: 700, offsetWidth: 100, offsetHeight: 50 })]]);
   h.view.mapCanvas.textEls = new Map();
   const key = `anchor:img1:a1:${rootId}`, other = `anchor:img1:a2:${rootId}`;
-  h.view.anchorLinks = new Map([[key, { imageId: 'img1', anchorId: 'a1', topicId: rootId, point: { x: 200, y: 100 }, fromAnchor: false, anchorNote: '' }], [other, { imageId: 'img1', anchorId: 'a2', topicId: rootId, point: { x: 120, y: 60 }, fromAnchor: false, anchorNote: '' }]]);
-  h.view.relationEls = new Map([[key, path()], [other, path()]]);
-  h.view.placeAnchorLine(key, h.view.anchorLinks.get(key), { x: 900, y: 700, width: 100, height: 50 });
-  const first = h.view.relationEls.get(key).d;
+  h.view.relationLines.anchorLinks = new Map([[key, { imageId: 'img1', anchorId: 'a1', topicId: rootId, point: { x: 200, y: 100 }, fromAnchor: false, anchorNote: '' }], [other, { imageId: 'img1', anchorId: 'a2', topicId: rootId, point: { x: 120, y: 60 }, fromAnchor: false, anchorNote: '' }]]);
+  h.view.relationLines.relationEls = new Map([[key, path()], [other, path()]]);
+  h.view.relationLines.placeAnchorLine(key, h.view.relationLines.anchorLinks.get(key), { x: 900, y: 700, width: 100, height: 50 });
+  const first = h.view.relationLines.relationEls.get(key).d;
   assert.notEqual(first, '');
   const imageLeft = h.imageEl().style.left;
   press(h.dot());
   h.dot().fire('pointermove', { clientX: 1200, clientY: 600 });
-  const moved = h.view.relationEls.get(key).d;
+  const moved = h.view.relationLines.relationEls.get(key).d;
   assert.notEqual(moved, first, 'the line follows');
-  assert.equal(h.view.relationEls.get(other).d, '', 'another anchor line is not touched');
+  assert.equal(h.view.relationLines.relationEls.get(other).d, '', 'another anchor line is not touched');
   assert.equal(h.view.imageAnchors.hoverAnchor, `img1\u0000a1`, 'the lines get the emphasis');
   const card = h.view.mapCanvas.cardEls.get(rootId), nodeBefore = [h.view.map.nodes[0].x, h.view.map.nodes[0].y];
   assert.equal(card.style.left, undefined, 'the linked card is not moved');
   assert.deepEqual([h.view.map.nodes[0].x, h.view.map.nodes[0].y], nodeBefore);
   assert.equal(h.imageEl().style.left, imageLeft, 'the picture is not moved');
-  assert.deepEqual(h.view.anchorLinks.get(key).point, { x: 200, y: 100 }, 'the stored line is not changed');
+  assert.deepEqual(h.view.relationLines.anchorLinks.get(key).point, { x: 200, y: 100 }, 'the stored line is not changed');
   h.dot().fire('pointercancel', {});
-  assert.equal(h.view.relationEls.get(key).d, first);
+  assert.equal(h.view.relationLines.relationEls.get(key).d, first);
 });
 
 test('counter-example (click, under 3px): the anchor stays, nothing is written, no history entry', async () => {
@@ -1627,7 +1627,8 @@ async function rootHarness({ w = 720, rooted = true, hidden, nested = false } = 
     more = { ir2: ir2.id, pb: pb.id, pc: pc.id, solo: solo.id };
   }
   await reload(h);
-  Object.assign(h.view, { relationEls: new Map(), relationHitEls: new Map(), relationGapEls: new Map(), anchorLinks: new Map(), contentEl: element('div'), labelCard() {}, alignCardTools() {} });
+  Object.assign(h.view, { contentEl: element('div'), labelCard() {}, alignCardTools() {} });
+  Object.assign(h.view.relationLines ??= {}, { relationEls: new Map(), relationHitEls: new Map(), relationGapEls: new Map(), anchorLinks: new Map() });
   Object.assign(h.view.mapCanvas ??= {}, { cardEls: new Map(), textEls: new Map(), edgeEls: new Map(), stageEl: element('div') });
   if (hidden) h.view.imageAnchors.hiddenAnchors = hidden;
   const ids = { top: top.id, ir: ir.id, pa: pa.id, pn: pn.id, kid: kid.id, ...more };
@@ -1789,7 +1790,7 @@ const snap = h => ({ nodes: pos(h.view.map, nestedOf(h)), pics: picPos(h.view.ma
 const picEl = (h, id) => h.view.mapCanvas.canvasImageEls.get(id);
 const liveLeftTop = (h, id) => [picEl(h, id).style.left, picEl(h, id).style.top];
 const lineStarts = h => Object.fromEntries([...h.view.mapCanvas.partLineEls].map(([id, { path }]) => [id, num(path.attrs.d).slice(0, 2)]));
-const anchorDs = h => Object.fromEntries([...h.view.anchorLinks.keys()].map(k => [k, h.view.relationEls.get(k)?.attrs.d]));
+const anchorDs = h => Object.fromEntries([...h.view.relationLines.anchorLinks.keys()].map(k => [k, h.view.relationLines.relationEls.get(k)?.attrs.d]));
 const OUTER = ['ir', 'pa', 'pn', 'kid', 'ir2', 'pb', 'pc'];
 
 test('nested pictures, picture drag: the inner root, its parts, the inner picture, anchor, dashed and tree lines follow live; cancel puts all back; one write, one undo step', async () => {
@@ -2005,17 +2006,17 @@ test('A2a root bar (finding 8, 10): the bar has the frame of any not-yet-researc
 test('A2a resize (finding 6): the anchor lines follow the live width of the picture, with a root and without, and are back on cancel', async () => {
   for (const rooted of [true, false]) {
     const h = await rootHarness({ rooted });
-    const key = [...h.view.anchorLinks.keys()][0];
+    const key = [...h.view.relationLines.anchorLinks.keys()][0];
     assert.ok(key, `${rooted}: an anchor line is drawn`);
-    const d0 = h.view.relationEls.get(key).attrs.d;
+    const d0 = h.view.relationLines.relationEls.get(key).attrs.d;
     const el = h.imageEl();
     find(el, i => i.hasClass('vam-canvas-image-handle')).fire('pointerdown', { button: 0, clientX: 0, clientY: 0, pointerId: 2 });
     el.fire('pointermove', { clientX: 80, clientY: 0 });
-    const mid = h.view.relationEls.get(key).attrs.d;
+    const mid = h.view.relationLines.relationEls.get(key).attrs.d;
     assert.notEqual(mid, d0, `${rooted}: the line moved while the picture is being resized`);
     assert.ok(Math.abs(num(mid)[0] - num(d0)[0] - 0.3 * 80) < 3, `${rooted}: its anchor end moved by 0.3 of the 80 px the picture grew (${num(d0)[0]} -> ${num(mid)[0]})`);
     el.fire('pointercancel', {});
-    assert.equal(h.view.relationEls.get(key).attrs.d, d0, `${rooted}: back where it was on cancel`);
+    assert.equal(h.view.relationLines.relationEls.get(key).attrs.d, d0, `${rooted}: back where it was on cancel`);
   }
 });
 
@@ -2028,7 +2029,7 @@ test('A2a root collapse: collapsing the root hides the parts with their tree and
   for (const id of [pa, pn, kid]) assert.equal(h.view.mapCanvas.cardEls.has(id), false, id);
   assert.equal(h.view.mapCanvas.partLineEls.size, 0, 'no dashed line');
   assert.equal([...h.view.mapCanvas.edgeEls.keys()].filter(k => k.includes(pa) || k.includes(pn) || k.includes(kid)).length, 0, 'no tree line');
-  assert.equal([...h.view.relationEls.keys()].filter(k => k.startsWith('anchor:')).length, 0, 'no anchor line');
+  assert.equal([...h.view.relationLines.relationEls.keys()].filter(k => k.startsWith('anchor:')).length, 0, 'no anchor line');
   assert.ok(h.imageEl(), 'the picture stays');
   assert.ok(h.card(ir).hasClass('is-image-root'), 'and so does the bar');
 });

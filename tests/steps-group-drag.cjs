@@ -36,8 +36,8 @@ function harness({ layout, notes = [] } = {}) {
   const edges = { 'root>a': pathOf(), 'a>c': pathOf(), 'root>b': pathOf(), 'root>d': pathOf() };
   view.mapCanvas.edgeEls = new Map(Object.entries(edges).map(([k, v]) => [k.replace('>', SEP), v]));
   const relation = pathOf();
-  view.relationEls = new Map([[`b${SEP}d`, relation]]);
-  view.relationHitEls = new Map(); view.relationGapEls = new Map(); view.placeRelationLabel = () => {};
+  view.relationLines.relationEls = new Map([[`b${SEP}d`, relation]]);
+  view.relationLines.relationHitEls = new Map(); view.relationLines.relationGapEls = new Map(); view.relationLines.placeRelationLabel = () => {};
   const references = [];
   view.chat = { hitTest: (x) => x >= 5000, setDropHighlight() {}, addTopicReference: id => references.push(id) };
   const changes = [];
@@ -270,7 +270,7 @@ const renderedCheckbox = () => {
   view.mapCanvas.stageEl = element('stage'); view.map = support.map(nodes);
   view.notes = new Map(nodes.map(n => [n.id, { title: n.id, summary: '', status: 'completed' }]));
   view.render = () => {}; view.enqueue = work => work(); view.mapWrite.mapChange = async () => {};
-  view.mapCanvas.edgeEls = new Map(); view.relationEls = new Map(); view.relationHitEls = new Map(); view.relationGapEls = new Map();
+  view.mapCanvas.edgeEls = new Map(); view.relationLines.relationEls = new Map(); view.relationLines.relationHitEls = new Map(); view.relationLines.relationGapEls = new Map();
   setSelection(view, true, ['a', 'b']);
   for (const n of nodes) view.renderNode(n);
   const card = view.mapCanvas.cardEls.get('a');
@@ -314,7 +314,7 @@ function dropOneCard(multi) {
       addEventListener(name, handler) { handlers.set(name, handler); }, removeEventListener(name) { handlers.delete(name); }, setPointerCapture: idle };
   }
   view.mapCanvas.cardEls = new Map(Object.entries(cards));
-  view.mapCanvas.edgeEls = new Map(); view.relationEls = new Map(); view.relationHitEls = new Map(); view.relationGapEls = new Map();
+  view.mapCanvas.edgeEls = new Map(); view.relationLines.relationEls = new Map(); view.relationLines.relationHitEls = new Map(); view.relationLines.relationGapEls = new Map();
   view.enqueue = runNow; view.mapWrite.mapChange = keepChange;
   for (const n of nodes) view.enableDrag(cards[n.id], n);
   if (multi) setSelection(view, true, ['a', 'b']);

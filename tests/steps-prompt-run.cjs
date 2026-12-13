@@ -595,7 +595,7 @@ test('D2-4 dependency highlight: selecting an AI card marks the planner edges in
   assert.deepEqual(label(overlays), ['A>C', 'A>E', 'B>D'], 'pairs without a drawn tree line get an overlay');
   assert.ok(overlays.every(o => o.getAttribute('d')), 'each overlay has a path');
   assert.equal(view.mapCanvas.edgesEl.children.at(-1), overlays.at(-1), 'overlays sit on top');
-  for (const path of view.relationEls.values()) assert.equal(path.classes.some(c => c.startsWith('is-dep')), false, 'semantic lines never');
+  for (const path of view.relationLines.relationEls.values()) assert.equal(path.classes.some(c => c.startsWith('is-dep')), false, 'semantic lines never');
   view.applySelectionChange(view.selection.click(id('O')));
   assert.equal(marked('is-dep-run').length + marked('is-dep-read').length, 0, 'an ordinary card highlights nothing');
   view.applySelectionChange(view.selection.click(id('A')));

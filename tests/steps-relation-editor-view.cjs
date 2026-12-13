@@ -272,9 +272,9 @@ test('9. a click on a topic relation line on the canvas opens the real topic edi
   h.view.mapCanvas.cardEls = new Map(h.view.map.nodes.map(n => { const c = element('div', 'vam-node'); Object.assign(c, { offsetLeft: n.x, offsetTop: n.y, offsetWidth: 280, offsetHeight: 100 }); return [n.id, c]; }));
   h.view.mapCanvas.edgesEl = createSvg('svg');
   h.view.mapCanvas.viewportEl = element('div'); h.view.mapCanvas.viewportEl.computed = { getPropertyValue: () => '' };
-  h.view.drawRelations();
+  h.view.relationLines.drawRelations();
   const key = identity({ kind: 'supports', from: h.ids.root, to: h.ids.child });
-  const hit = h.view.relationHitEls.get(key);
+  const hit = h.view.relationLines.relationHitEls.get(key);
   assert.ok(hit);
   hit.fire('click');
   assert.equal(h.modals.length, 1);
@@ -311,8 +311,8 @@ test('10. add row: a kind with no legal target disables the search with the reas
   assert.equal(findAll(host, i => i.hasClass('vam-relation-row')).length, 2);
   await h.view.history.undoEntry.undo();
   assert.deepEqual((await h.onDisk()).topicRelations, [{ kind: 'supports', from: h.ids.root, to: h.ids.child }]);
-  await h.view.addRelation(h.ids.root, h.ids.third, 'contradicts');
-  assert.equal(h.fileText(), viaRow, 'the same bytes as view.addRelation');
+  await h.view.relationLines.addRelation(h.ids.root, h.ids.third, 'contradicts');
+  assert.equal(h.fileText(), viaRow, 'the same bytes as view.relationLines.addRelation');
 });
 
 test('11. "Point on an image…": entries read "image · anchor", a linked one is taken; a stale pick gives the Notice and writes nothing; "Place a new point" closes the panel and enters pick mode', async () => {

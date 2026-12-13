@@ -60,7 +60,7 @@ const own = list => [...list];
 test('S1: adding a relation from the panel writes both ends at once, and only them', async () => {
   const h = await harness();
   h.reset();
-  await h.view.addRelation(h.ids.a, h.ids.b, 'supports');
+  await h.view.relationLines.addRelation(h.ids.a, h.ids.b, 'supports');
   assert.deepEqual(h.relationLines('a'), [`Supports: ${h.link('b')}`]);
   assert.deepEqual(h.relationLines('b'), [`Supported by: ${h.link('a')}`]);
   assert.deepEqual(h.rebuilds.map(sorted), [sorted([h.paths.a, h.paths.b])], 'one rebuild, limited to the two ends');
@@ -69,11 +69,11 @@ test('S1: adding a relation from the panel writes both ends at once, and only th
 
 test('S2: removing a relation removes the lines at both ends; undo brings them back, redo removes them again', async () => {
   const h = await harness();
-  await h.view.addRelation(h.ids.a, h.ids.b, 'contradicts');
-  await h.view.addRelation(h.ids.c, h.ids.a, 'verifies');
+  await h.view.relationLines.addRelation(h.ids.a, h.ids.b, 'contradicts');
+  await h.view.relationLines.addRelation(h.ids.c, h.ids.a, 'verifies');
   assert.deepEqual(h.relationLines('a'), [`Contradicts: ${h.link('b')}`, `Verified by: ${h.link('c')}`]);
   h.reset();
-  await h.view.removeRelation(h.view.map.topicRelations[0]);
+  await h.view.relationLines.removeRelation(h.view.map.topicRelations[0]);
   assert.deepEqual(h.relationLines('a'), [`Verified by: ${h.link('c')}`]);
   assert.deepEqual(h.relationLines('b'), []);
   assert.deepEqual(sorted(h.writes), sorted([h.paths.a, h.paths.b]), 'C is untouched');
@@ -92,7 +92,7 @@ test('S2: removing a relation removes the lines at both ends; undo brings them b
 
 test('S3: the relation editor: reverse swaps the wording at both ends at once; a kind change rewrites it; a description writes no note', async () => {
   const h = await harness();
-  await h.view.addRelation(h.ids.a, h.ids.b, 'derives_from');
+  await h.view.relationLines.addRelation(h.ids.a, h.ids.b, 'derives_from');
   const host = dom.element('editor');
   h.view.relationEditor.renderRelationEditor(host, h.view.map.topicRelations[0], () => {}, () => {});
   h.reset();
@@ -117,10 +117,10 @@ test('S3: the relation editor: reverse swaps the wording at both ends at once; a
 
 test('S4: a change that leaves every relation as it was writes no note', async () => {
   const h = await harness();
-  await h.view.addRelation(h.ids.a, h.ids.b, 'related');
+  await h.view.relationLines.addRelation(h.ids.a, h.ids.b, 'related');
   const before = h.snapshot();
   h.reset();
-  await h.view.addRelation(h.ids.b, h.ids.a, 'supports'); // refused: the pair already holds one
+  await h.view.relationLines.addRelation(h.ids.b, h.ids.a, 'supports'); // refused: the pair already holds one
   await h.view.mapWrite.mapChange(map => { map.viewport = { x: 9, y: 9, zoom: 1 }; }, false);
   assert.deepEqual(h.rebuilds, []);
   for (const key of ['root', 'a', 'b', 'c']) assert.equal(h.contents.get(h.paths[key]), before.get(h.paths[key]));
@@ -162,11 +162,11 @@ test('S6: without refreshNotes (an older caller) the transaction still commits; 
 // A refused link (itself, a second link on a pair, a cycle) must write nothing: no Map.md change and no empty undo step.
 test('A8 gap R1: a refused relation (self, duplicate pair, prerequisite cycle) adds no history entry and leaves Map.md byte for byte', async () => {
   const h = await harness();
-  await h.view.addRelation(h.ids.a, h.ids.b, 'prerequisite');
-  await h.view.addRelation(h.ids.b, h.ids.c, 'prerequisite');
+  await h.view.relationLines.addRelation(h.ids.a, h.ids.b, 'prerequisite');
+  await h.view.relationLines.addRelation(h.ids.b, h.ids.c, 'prerequisite');
   const mapBytes = h.contents.get(h.mapPath), past = h.view.history.past.length;
   const refused = [[h.ids.a, h.ids.a, 'related'], [h.ids.b, h.ids.a, 'supports'], [h.ids.c, h.ids.a, 'prerequisite']];
-  for (const [from, to, kind] of refused) await h.view.addRelation(from, to, kind);
+  for (const [from, to, kind] of refused) await h.view.relationLines.addRelation(from, to, kind);
   assert.equal(h.view.map.topicRelations.length, 2, 'no refused link was stored');
   assert.equal(h.contents.get(h.mapPath), mapBytes, 'Map.md is byte for byte the same');
   assert.equal(h.view.history.past.length, past, 'no empty undo step per refused link');

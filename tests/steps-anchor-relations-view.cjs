@@ -59,9 +59,9 @@ function harness({ relations = [], topicRelations, cards = ['root', 'a', 'b'], l
     view.mapCanvas.cardEls.set(n.id, card);
   }
   view.mapCanvas.edgesEl = createSvg('svg');
-  view.draw = () => { view.drawRelations(); view.syncRelationClasses(); };
-  const lines = () => [...view.relationEls.keys()];
-  const pathOf = key => view.relationEls.get(key);
+  view.draw = () => { view.relationLines.drawRelations(); view.relationLines.syncRelationClasses(); };
+  const lines = () => [...view.relationLines.relationEls.keys()];
+  const pathOf = key => view.relationLines.relationEls.get(key);
   return { view, doc, nodes, notices, lines, pathOf };
 }
 const KEY = (image, anchor, topic) => `anchor:${image}:${anchor}:${topic}`;
@@ -80,8 +80,8 @@ test('anchor relation: one line from the anchor to the nearest card edge, keyed 
     const lead = path.attrs.d.match(/^M (\S+) (\S+) C /);
     assert.ok(lead && Math.hypot(lead[1] - 200, lead[2] - 650) >= 7, `${kind}: the line starts clear of the anchor`);
     assert.equal(path.attrs['marker-end'] === undefined, kind === 'related', `${kind}: related has no arrowhead`);
-    assert.equal(h.view.relationGapEls.has(KEY(`img${i}`, 'p1', 'a')), kind === 'derives_from', `${kind}: only derives_from has the second rail`);
-    assert.ok(h.view.relationHitEls.has(KEY(`img${i}`, 'p1', 'a')) && h.view.relationLabelEls.has(KEY(`img${i}`, 'p1', 'a')));
+    assert.equal(h.view.relationLines.relationGapEls.has(KEY(`img${i}`, 'p1', 'a')), kind === 'derives_from', `${kind}: only derives_from has the second rail`);
+    assert.ok(h.view.relationLines.relationHitEls.has(KEY(`img${i}`, 'p1', 'a')) && h.view.relationLines.relationLabelEls.has(KEY(`img${i}`, 'p1', 'a')));
   }
   assert.match(h.pathOf(KEY('img1', 'p1', 'a')).attrs['marker-end'], /-bar\)$/, 'contradicts uses the barred arrowhead');
   assert.equal(relations.length, 6);
@@ -105,16 +105,16 @@ test('relation drawing measures each shared card once before SVG writes and reme
       return id === 'a' ? width : 280;
     } });
   }
-  h.view.drawRelations();
-  assert.equal(h.view.relationEls.size, 4);
+  h.view.relationLines.drawRelations();
+  assert.equal(h.view.relationLines.relationEls.size, 4);
   assert.deepEqual([...counts.entries()].sort(), [['a', 1], ['b', 1], ['root', 1]]);
-  const before = [...h.view.relationEls.values()].map(path => path.attrs.d);
+  const before = [...h.view.relationLines.relationEls.values()].map(path => path.attrs.d);
   width = 360;
   wrote = false;
   counts.clear();
-  h.view.drawRelations();
+  h.view.relationLines.drawRelations();
   assert.deepEqual([...counts.entries()].sort(), [['a', 1], ['b', 1], ['root', 1]]);
-  assert.notDeepEqual([...h.view.relationEls.values()].map(path => path.attrs.d), before);
+  assert.notDeepEqual([...h.view.relationLines.relationEls.values()].map(path => path.attrs.d), before);
 });
 
 test('direction follows from to: an anchor as the target puts the arrowhead on the anchor', () => {
@@ -147,9 +147,9 @@ test('a map without anchor relations draws exactly the topic relation lines (sam
   const h = harness({ topicRelations: [rel('supports', 'a', 'b', { description: 'why' })] });
   h.view.draw();
   assert.deepEqual(h.lines(), [`a${SEP}b${SEP}supports`]);
-  assert.equal(h.view.anchorLinks.size, 0);
+  assert.equal(h.view.relationLines.anchorLinks.size, 0);
   assert.ok(!findAll(h.view.mapCanvas.edgesEl, i => i.attrs['data-anchor-relation'] !== undefined).length);
-  assert.equal(h.view.relationLabelEls.get(`a${SEP}b${SEP}supports`).text, 'Supports');
+  assert.equal(h.view.relationLines.relationLabelEls.get(`a${SEP}b${SEP}supports`).text, 'Supports');
 });
 
 test('counter-example: topic off screen, anchor with an unknown position kind, relation to a missing topic draw nothing and do not throw', () => {
@@ -160,7 +160,7 @@ test('counter-example: topic off screen, anchor with an unknown position kind, r
 
 test('counter-example: an AIM map draws no anchor line', () => {
   const h = harness({ relations: [rel('supports', 'p1', 'a')] });
-  h.view.relationsEnabled = () => false;
+  h.view.cardContext.relationsEnabled = () => false;
   h.view.draw();
   assert.deepEqual(h.lines(), []);
 });
@@ -177,9 +177,9 @@ test('label: kind name; hovered or selected shows "Name: anchor -> topic" and th
   for (const description of hostile) {
     const h = harness({ relations: [rel('supports', 'p1', 'a', { description })] });
     h.view.draw();
-    const key = KEY('img1', 'p1', 'a'), label = h.view.relationLabelEls.get(key);
+    const key = KEY('img1', 'p1', 'a'), label = h.view.relationLines.relationLabelEls.get(key);
     assert.equal(label.text, 'Supports');
-    h.view.hoverRelation = key; h.view.syncRelationClasses();
+    h.view.relationLines.hoverRelation = key; h.view.relationLines.syncRelationClasses();
     assert.ok(label.hasClass('is-expanded'));
     const parts = label.children.map(c => c.text);
     assert.equal(parts[0], 'Supports: Annotated image · cow back → Title a');
@@ -190,8 +190,8 @@ test('label: kind name; hovered or selected shows "Name: anchor -> topic" and th
   }
   const h = harness({ relations: [rel('related', 'p2', 'a')] });
   h.view.draw();
-  h.view.hoverRelation = KEY('img1', 'p2', 'a'); h.view.syncRelationClasses();
-  assert.equal(h.view.relationLabelEls.get(KEY('img1', 'p2', 'a')).children[0].text, 'Related: Annotated image · anchor — Title a', 'an anchor without a note, related has a dash');
+  h.view.relationLines.hoverRelation = KEY('img1', 'p2', 'a'); h.view.relationLines.syncRelationClasses();
+  assert.equal(h.view.relationLines.relationLabelEls.get(KEY('img1', 'p2', 'a')).children[0].text, 'Related: Annotated image · anchor — Title a', 'an anchor without a note, related has a dash');
 });
 
 test('labels hide below zoom 0.6 and show from 0.6 (the same stage attribute as topic relations)', () => {
@@ -212,11 +212,11 @@ test('selecting a topic highlights its anchor lines and dims the others; focusin
   const toA = h.pathOf(KEY('img1', 'p1', 'a')), toB = h.pathOf(KEY('img1', 'p2', 'b'));
   assert.ok(!toA.hasClass('is-related') && !toB.hasClass('is-dimmed'));
   h.view.selection.setSelected('a');
-  h.view.syncRelationClasses();
+  h.view.relationLines.syncRelationClasses();
   assert.ok(toA.hasClass('is-related') && !toA.hasClass('is-dimmed'));
   assert.ok(toB.hasClass('is-dimmed') && !toB.hasClass('is-related'));
   h.view.selection.setSelected(null);
-  h.view.imageAnchors.hoverAnchor = 'img1\u0000p2'; h.view.syncRelationClasses();
+  h.view.imageAnchors.hoverAnchor = 'img1\u0000p2'; h.view.relationLines.syncRelationClasses();
   assert.ok(toB.hasClass('is-related') && !toA.hasClass('is-related'));
 });
 
@@ -240,7 +240,7 @@ test('P4 ring line: a ring card gets a straight line from the anchor to the midd
   assert.equal(d, geometry.pointToBoxStraightPathData({ x: 200, y: 650 }, box, 'top', true));
   const [, , x2, y2] = num(d);
   assert.deepEqual([x2, y2], [540, 100], 'ends at the bottom edge midpoint of the card above the picture');
-  const label = h.view.relationLabelAt.get(KEY('img1', 'p1', 'a')), [x1, y1] = num(d);
+  const label = h.view.relationLines.relationLabelAt.get(KEY('img1', 'p1', 'a')), [x1, y1] = num(d);
   assert.deepEqual([label.x, label.y], [(x1 + x2) / 2, (y1 + 100) / 2]);
 });
 
@@ -287,19 +287,19 @@ test('A11 emphasis: a selected, a hovered and a focused card (and a hovered anch
   const h = ringHarness([rel('supports', 'p1', 'a', { ring: true }), rel('related', 'p2', 'b')]);
   const A = KEY('img1', 'p1', 'a'), B = KEY('img1', 'p2', 'b');
   const dotA = dotOf(h, 'p1'), dotB = dotOf(h, 'p2');
-  h.view.syncRelationClasses();
+  h.view.relationLines.syncRelationClasses();
   assert.deepEqual([state(h, A), state(h, B)], ['--', '--'], 'the lines are always shown, nothing is faded at rest');
-  const select = () => { h.view.selection.setSelected('a'); h.view.syncRelationClasses(); };
+  const select = () => { h.view.selection.setSelected('a'); h.view.relationLines.syncRelationClasses(); };
   select();
   const bySelect = [state(h, A), state(h, B), dotA.hasClass('is-related'), dotB.hasClass('is-related')];
   assert.deepEqual(bySelect, ['R-', '-D', true, false]);
-  h.view.selection.setSelected(null); h.view.syncRelationClasses();
+  h.view.selection.setSelected(null); h.view.relationLines.syncRelationClasses();
   assert.deepEqual([state(h, A), state(h, B), dotA.hasClass('is-related')], ['--', '--', false], 'cleared');
-  h.view.hoverTopic = 'a'; h.view.syncRelationClasses();
+  h.view.relationLines.hoverTopic = 'a'; h.view.relationLines.syncRelationClasses();
   assert.deepEqual([state(h, A), state(h, B), dotA.hasClass('is-related'), dotB.hasClass('is-related')], bySelect, 'card hover (and focus, which sets the same state) = selection');
-  h.view.hoverTopic = null; h.view.imageAnchors.hoverAnchor = `img1${SEP}p1`; h.view.syncRelationClasses();
+  h.view.relationLines.hoverTopic = null; h.view.imageAnchors.hoverAnchor = `img1${SEP}p1`; h.view.relationLines.syncRelationClasses();
   assert.deepEqual([state(h, A), state(h, B), dotA.hasClass('is-related'), dotB.hasClass('is-related')], bySelect, 'anchor hover/focus = card');
-  h.view.imageAnchors.hoverAnchor = null; h.view.syncRelationClasses();
+  h.view.imageAnchors.hoverAnchor = null; h.view.relationLines.syncRelationClasses();
   assert.deepEqual([state(h, A), state(h, B), dotA.hasClass('is-related')], ['--', '--', false]);
 });
 
@@ -309,22 +309,22 @@ test('counter-example A11: selection and hover at once emphasise both; a hovered
   h.view.draw();
   const A = KEY('img1', 'p1', 'a'), B = KEY('img1', 'p2', 'b'), T = h.lines().find(k => !k.startsWith('anchor:'));
   const topicBefore = state(h, T);
-  h.view.selection.setSelected('a'); h.view.hoverTopic = 'b'; h.view.syncRelationClasses();
+  h.view.selection.setSelected('a'); h.view.relationLines.hoverTopic = 'b'; h.view.relationLines.syncRelationClasses();
   assert.deepEqual([state(h, A), state(h, B)], ['R-', 'R-'], 'selected a plus hovered b: both stand out');
   assert.equal(state(h, T), 'R-', 'a topic line follows the selection only (a is its end)');
-  h.view.selection.setSelected(null); h.view.hoverTopic = 'a'; h.view.syncRelationClasses();
+  h.view.selection.setSelected(null); h.view.relationLines.hoverTopic = 'a'; h.view.relationLines.syncRelationClasses();
   assert.equal(state(h, T), topicBefore, 'a hover alone does not touch topic lines');
   // The hovered card is deleted: no mouseleave ever comes.
   h.view.mapCanvas.cardEls.delete('a'); h.doc.nodes = h.doc.nodes.filter(n => n.id !== 'a'); h.doc.canvasItems[0].relations = [rel('related', 'p2', 'b')];
   h.view.draw();
-  assert.equal(h.view.hoverTopic, null, 'the stale hover is cleared');
+  assert.equal(h.view.relationLines.hoverTopic, null, 'the stale hover is cleared');
   assert.equal(state(h, B), '--', 'nothing is faded or emphasised any more');
   // Multi-select: both selected cards' lines are emphasised, others dimmed.
   const m = ringHarness([rel('supports', 'p1', 'a', { ring: true }), rel('related', 'p2', 'b'), rel('related', 'p1', 'root')]);
   m.view.selection.toggleMultiSelect();
   m.view.selection.replaceMulti(['a', 'b']);
   assert.ok(m.view.selection.state.multiSelectMode && m.view.selection.state.multiSelected.size === 2);
-  m.view.syncRelationClasses();
+  m.view.relationLines.syncRelationClasses();
   assert.deepEqual([state(m, KEY('img1', 'p1', 'a')), state(m, KEY('img1', 'p2', 'b')), state(m, KEY('img1', 'p1', 'root'))], ['R-', 'R-', '-D']);
 });
 
@@ -337,15 +337,15 @@ test('image root: selecting (or hovering) the root keeps the lines from its own 
   };
   const A = KEY('img1', 'p1', 'a'), B = KEY('img1', 'p2', 'b');
   const h = rooted();
-  h.view.selection.setSelected('root'); h.view.syncRelationClasses();
+  h.view.selection.setSelected('root'); h.view.relationLines.syncRelationClasses();
   assert.deepEqual([state(h, A), state(h, B)], ['--', '--'], 'root selected: no line of its picture is faded');
-  h.view.selection.setSelected(null); h.view.hoverTopic = 'root'; h.view.syncRelationClasses();
+  h.view.selection.setSelected(null); h.view.relationLines.hoverTopic = 'root'; h.view.relationLines.syncRelationClasses();
   assert.deepEqual([state(h, A), state(h, B)], ['--', '--'], 'root hovered');
-  h.view.hoverTopic = null; h.view.selection.setSelected('a'); h.view.syncRelationClasses();
+  h.view.relationLines.hoverTopic = null; h.view.selection.setSelected('a'); h.view.relationLines.syncRelationClasses();
   assert.deepEqual([state(h, A), state(h, B)], ['R-', '-D'], 'a selected part: its own line stands out, the other part\'s line fades as before');
   // A picture without a root is unchanged: selecting a card that is no part of it fades its lines.
   const plain = harness({ relations: [rel('supports', 'p1', 'a', { ring: true })] });
-  plain.view.draw(); plain.view.selection.setSelected('root'); plain.view.syncRelationClasses();
+  plain.view.draw(); plain.view.selection.setSelected('root'); plain.view.relationLines.syncRelationClasses();
   assert.equal(state(plain, A), '-D', 'no root: the old rule');
 });
 
@@ -381,9 +381,9 @@ test('A11 map without anchor lines: classes on topic lines are as before (no hov
   const h = harness({ topicRelations: [{ kind: 'supports', from: 'a', to: 'b' }] });
   h.view.draw();
   const only = h.lines()[0];
-  h.view.hoverTopic = 'a'; h.view.syncRelationClasses();
+  h.view.relationLines.hoverTopic = 'a'; h.view.relationLines.syncRelationClasses();
   assert.ok(!h.pathOf(only).hasClass('is-related') && !h.pathOf(only).hasClass('is-dimmed'));
-  h.view.hoverTopic = null; h.view.selection.setSelected('root'); h.view.syncRelationClasses();
+  h.view.relationLines.hoverTopic = null; h.view.selection.setSelected('root'); h.view.relationLines.syncRelationClasses();
   assert.ok(h.pathOf(only).hasClass('is-dimmed'), 'the old selection rule still dims');
 });
 
@@ -391,12 +391,12 @@ test('hovering or pressing a line selects it; the selected line ends mark the to
   const h = harness({ relations: [rel('supports', 'p1', 'a')] });
   let opened = 0;
   const anchorOpened = [];
-  h.view.openRelationEditor = () => { opened++; };
-  h.view.openAnchorRelationEditor = ref => { anchorOpened.push(ref); };
+  h.view.relationEditor.openRelationEditor = () => { opened++; };
+  h.view.relationEditor.openAnchorRelationEditor = ref => { anchorOpened.push(ref); };
   h.view.draw();
-  const key = KEY('img1', 'p1', 'a'), hit = h.view.relationHitEls.get(key);
+  const key = KEY('img1', 'p1', 'a'), hit = h.view.relationLines.relationHitEls.get(key);
   hit.fire('pointerenter');
-  assert.equal(h.view.hoverRelation, key);
+  assert.equal(h.view.relationLines.hoverRelation, key);
   hit.fire('pointerdown');
   assert.equal(h.view.selection.state.selectedRelation, key);
   assert.ok(h.pathOf(key).hasClass('is-selected'));
@@ -404,10 +404,10 @@ test('hovering or pressing a line selects it; the selected line ends mark the to
   hit.fire('click');
   assert.equal(opened, 0, 'the topic relation editor must not open for an anchor line');
   assert.deepEqual(JSON.parse(JSON.stringify(anchorOpened)), [{ imageId: 'img1', anchorId: 'p1', topicId: 'a' }]);
-  h.view.drawRelations();
+  h.view.relationLines.drawRelations();
   assert.equal(h.view.selection.state.selectedRelation, key, 'a redraw keeps the selection of a line that still exists');
   h.view.map.canvasItems[0].relations = [rel('related', 'p2', 'b')];
-  h.view.drawRelations();
+  h.view.relationLines.drawRelations();
   assert.equal(h.view.selection.state.selectedRelation, null, 'a removed line cannot stay selected');
 });
 
@@ -439,7 +439,7 @@ test('card mark: "N image relations" with a map-pin icon and plain text; nothing
   h.view.paintCardImageRelations(none, 'root');
   assert.equal(findAll(none, i => i.hasClass('vam-image-relations-mark')).length, 0);
   const aim = harness({ relations: [rel('supports', 'p1', 'a')] });
-  aim.view.relationsEnabled = () => false;
+  aim.view.cardContext.relationsEnabled = () => false;
   const aimCard = element('div', 'vam-node');
   aim.view.paintCardImageRelations(aimCard, 'a');
   assert.equal(findAll(aimCard, i => i.hasClass('vam-image-relations-mark')).length, 0, 'AIM maps show no mark');
@@ -458,7 +458,7 @@ test('export: PNG/SVG scene has no anchor line, label or hit path; the topic rel
   assert.ok(ds.includes(topicD), 'the topic relation is exported');
   for (const key of h.lines().filter(k => k.startsWith('anchor:'))) {
     assert.ok(!ds.includes(h.pathOf(key).attrs.d), `${key} is not exported`);
-    assert.ok(!ds.includes(h.view.relationHitEls.get(key).attrs.d));
+    assert.ok(!ds.includes(h.view.relationLines.relationHitEls.get(key).attrs.d));
   }
   assert.ok(!ds.some(d => d.startsWith('M 200 650') || d.startsWith('M 150 675') || d.includes(' 200 650')));
   // The SVG written from it has no anchor-line coordinates either.
@@ -635,9 +635,9 @@ test('editor: an unreachable pair (already related) cannot be duplicated; the li
   h.view.mapCanvas.cardEls = new Map(h.view.map.nodes.map(n => { const c = element('div', 'vam-node'); Object.assign(c, { offsetLeft: n.x, offsetTop: n.y, offsetWidth: 280, offsetHeight: 100 }); return [n.id, c]; }));
   h.view.mapCanvas.edgesEl = createSvg('svg');
   h.view.mapCanvas.viewportEl = element('div'); h.view.mapCanvas.viewportEl.computed = style({});
-  h.view.drawRelations();
+  h.view.relationLines.drawRelations();
   const key = `anchor:img1:p1:${h.root}`;
-  const hit = h.view.relationHitEls.get(key);
+  const hit = h.view.relationLines.relationHitEls.get(key);
   assert.ok(hit);
   const before = h.modals.length;
   hit.fire('click');
@@ -773,9 +773,9 @@ test('R1: on a picture that has a ring a line to an ordinary topic is straight t
 // Review round 1, M1: a plain "related" ring line needs no name on the picture; hovering or selecting it shows the name.
 test('M1: the name of a ring line of the kind related shows only when expanded; other lines keep theirs', () => {
   const h = ringHarness([rel('related', 'p1', 'a', { ring: true }), rel('supports', 'p2', 'b', { ring: true })]);
-  const quiet = h.view.relationLabelEls.get(KEY('img1', 'p1', 'a')), loud = h.view.relationLabelEls.get(KEY('img1', 'p2', 'b'));
+  const quiet = h.view.relationLines.relationLabelEls.get(KEY('img1', 'p1', 'a')), loud = h.view.relationLines.relationLabelEls.get(KEY('img1', 'p2', 'b'));
   assert.ok(quiet.hasClass('is-ring-quiet'), 'ring + related: quiet');
   assert.ok(!loud.hasClass('is-ring-quiet'), 'ring + supports: named as before');
   const other = ringHarness([rel('related', 'p1', 'a', { ring: true }), rel('related', 'p2', 'b')]);
-  assert.ok(!other.view.relationLabelEls.get(KEY('img1', 'p2', 'b')).hasClass('is-ring-quiet'), 'a related line that is not a ring line keeps its name');
+  assert.ok(!other.view.relationLines.relationLabelEls.get(KEY('img1', 'p2', 'b')).hasClass('is-ring-quiet'), 'a related line that is not a ring line keeps its name');
 });

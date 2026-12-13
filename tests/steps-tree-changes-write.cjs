@@ -306,7 +306,8 @@ test('painting: only affected cards turn yellow; both renders paint the tag; the
   assert.ok(!/data-tree-change\]/.test(css) && !/data-tree-change="changed"/.test(css), 'a changed card keeps its own background');
   const src = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
   assert.equal(src.split('this.paintTreeTag(card,').length - 1, 2);
-  assert.ok(src.includes('"vam-edge-hot"') && src.includes('"vam-relation-hot"'));
+  assert.ok(src.includes('"vam-edge-hot"'));
+  assert.ok(fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/relation-lines.ts'), 'utf8').includes('"vam-relation-hot"'));
   for (const lang of ['en', 'zh-TW', 'zh-CN']) {
     const text = fs.readFileSync(path.join(__dirname, '..', 'i18n', `${lang}.ts`), 'utf8');
     assert.ok(text.includes('"ui.tree_change_changed"') && text.includes('"ui.tree_change_affected"'), lang);

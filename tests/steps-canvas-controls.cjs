@@ -26,12 +26,12 @@ function harness({ nodes = messy(), aim = false } = {}) {
   const view = Object.create(VisualAgentMapView.prototype);
   Object.assign(view, {
     map: { id: 'm', title: 'M', version: 1, nodes, viewport: { x: 0, y: 0, zoom: 1 }, ...(aim ? { aim: true } : {}) },
-    path: 'a.md', closed: false, mapOpenEpoch: 0, presentation: false, history: new History(), selection: new TopicSelection(),
+    path: 'a.md', closed: false, presentation: false, history: new History(), selection: new TopicSelection(),
     notes: new Map(), notesLoading: () => false, canPresent: () => true, argumentLive: () => false, showMenuUnder() {},
     plugin: { settings: { autoTidyOnFold: false } }
   });
   view.writes = 0; view.queue = []; view.selectionCalls = 0;
-  view.enqueue = work => { view.queue.push(work()); };
+  view.mapQueue.enqueue = work => { view.queue.push(work()); };
   view.travel = async () => {};
   view.mapWrite.mapChange = async change => { change(view.map); view.writes++; view.history.push({ label: 'tidy', undo: async () => {}, redo: async () => {} }); };
   view.settled = () => Promise.all(view.queue);

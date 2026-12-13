@@ -23,7 +23,7 @@ function harness() {
   view.mapCanvas.edgeEls = new Map(); view.relationLines.relationEls = new Map(); view.relationLines.relationHitEls = new Map(); view.relationLines.relationGapEls = new Map(); view.relationLines.placeRelationLabel = () => {};
   view.chat = { hitTest: () => false, setDropHighlight() {}, addTopicReference() {} };
   const changes = [];
-  view.enqueue = work => work();
+  view.mapQueue.enqueue = work => work();
   view.mapWrite.mapChange = async change => { changes.push(change); };
   view.canSelectTopics = () => true;
   const stage = { left: 0, top: 0 };

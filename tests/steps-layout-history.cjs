@@ -182,7 +182,7 @@ test('FG20-07: This card > choosing a parent re-lays out the moved subtree at on
   const before = h.positions();
   const panel = element('div');
   h.view.runAvailability.mergeUnlocked = () => true;
-  h.view.enqueue = fn => fn();
+  h.view.mapQueue.enqueue = fn => fn();
   h.view.renderInspector(panel, h.node('L4'), 'structure');
   const field = dom.findAll(panel, i => i.tag === 'input' && i.attrs['aria-label'] === 'Parent topic')[0];
   const suggest = suggests.find(item => item.inputEl === field);
@@ -206,7 +206,7 @@ test('FG20-07: choosing no parent makes the branch a new tree below everything a
   const h = await harness([['R1', null, 80, 80], ['A', 'R1', 420, 80], ['A1', 'A', 760, 80]], { A: 200, A1: 200, R1: 200 });
   const panel = element('div');
   h.view.runAvailability.mergeUnlocked = () => true;
-  h.view.enqueue = fn => fn();
+  h.view.mapQueue.enqueue = fn => fn();
   h.view.renderInspector(panel, h.node('A'), 'structure');
   const field = dom.findAll(panel, i => i.tag === 'input' && i.attrs['aria-label'] === 'Parent topic')[0];
   const suggest = suggests.find(item => item.inputEl === field);

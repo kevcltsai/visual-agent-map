@@ -93,11 +93,11 @@ function tidyHarness({ direction = 'right', messy = true, path = 'a.md' } = {}) 
   const view = Object.create(VisualAgentMapView.prototype);
   const map = mapOf(direction);
   if (!messy) arrangeAll(map);
-  Object.assign(view, { map, path, closed: false, mapOpenEpoch: 0, presentation: false, history: new History(), notesLoading: () => false });
+  Object.assign(view, { map, path, closed: false, presentation: false, history: new History(), notesLoading: () => false });
   view.writes = 0;
   view.travelled = 0;
   view.queue = [];
-  view.enqueue = work => { view.queue.push(work()); };
+  view.mapQueue.enqueue = work => { view.queue.push(work()); };
   view.travel = async () => { view.travelled++; };
   view.mapWrite.mapChange = async change => { change(view.map); view.writes++; view.history.push({ label: 'tidy', undo: async () => {}, redo: async () => {} }); };
   view.settled = () => Promise.all(view.queue);
@@ -167,7 +167,7 @@ test('P1: Undo after another map was opened does nothing to that map', async () 
   await view.settled();
   const n = lastNotice();
   view.path = 'b.md';
-  view.mapOpenEpoch++;
+  view.mapQueue.mapOpenEpoch++;
   view.map = mapOf('right');
   const before = JSON.stringify(view.map);
   pressUndo(n);
@@ -178,7 +178,7 @@ test('P1: Undo after another map was opened does nothing to that map', async () 
 
 function holdQueue(view) {
   const held = [];
-  view.enqueue = work => { held.push(work); };
+  view.mapQueue.enqueue = work => { held.push(work); };
   return async () => { for (const work of held.splice(0)) await work(); };
 }
 
@@ -189,7 +189,7 @@ test('P1: Undo clicked while another history-pushing write is already queued lea
   const flush = holdQueue(view);
   const later = { label: 'rename', undo: async () => {}, redo: async () => {} };
   // A write queued before the click runs first, and pushes its own history step.
-  view.enqueue(async () => { view.history.push(later); });
+  view.mapQueue.enqueue(async () => { view.history.push(later); });
   pressUndo(lastNotice());
   await flush();
   assert.equal(view.travelled, 0);
@@ -203,7 +203,7 @@ test('P1: Undo clicked, then another map opens before the queue runs: that map i
   const flush = holdQueue(view);
   pressUndo(lastNotice());
   view.path = 'b.md';
-  view.mapOpenEpoch++;
+  view.mapQueue.mapOpenEpoch++;
   view.map = mapOf('right');
   view.history = new History();
   const before = JSON.stringify(view.map);

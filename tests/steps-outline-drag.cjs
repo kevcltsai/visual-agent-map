@@ -15,7 +15,7 @@ function mapView() {
   const plugin = { settings: { ...DEFAULT_SETTINGS }, pendingSuggestions: new Map(), expansionBatches: new Map(), detailsShown: () => false, setOutlineActive() {}, mutate: work => work() };
   const view = new VisualAgentMapView({ app: {} }, plugin);
   view.map = doc; view.notes = new Map(doc.nodes.map(item => [item.id, { title: item.id, summary: '', status: 'completed' }]));
-  view.enqueue = work => { void work(); };
+  view.mapQueue.enqueue = work => { void work(); };
   const calls = { moveBranches: [], shift: [], mapChange: 0 };
   view.render = () => {}; view.mapLayout.arrangeBranch = () => {}; view.arrangeTree = () => {};
   view.mapWrite.mapChange = async change => { calls.mapChange++; change(view.map); };

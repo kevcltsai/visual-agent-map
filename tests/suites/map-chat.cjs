@@ -1810,7 +1810,7 @@ integrationTest('map chat: a merging card dropped on the panel is a reference to
 
 integrationTest('map chat: changed() refreshes at once while the chat field has focus, waits for other fields and for IME composition', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open();
-  const runs = []; h.view.enqueue = work => { runs.push(work); };
+  const runs = []; h.view.mapQueue.enqueue = work => { runs.push(work); };
   const file = h.app.vault.getAbstractFileByPath(MAP);
   const tick400 = () => { h.view.changed(file); const fire = h.timers.pop(); assert.ok(fire, 'a refresh was scheduled'); fire(); };
   chat.inputEl.focus();
@@ -4829,7 +4829,7 @@ const dragOnB = async ({ outside = false } = {}) => {
   await B.mapWrite.hydrate(); h.setOtherViews([B]);
   const drag = () => B.mapWrite.mapChange(map => { const node = map.nodes.find(n => n.id === h.ids.c); node.x = 1050; node.y = 651; });
   let dropped;
-  const queueDrop = () => { dropped = new Promise((resolve, reject) => B.enqueueDrop(() => drag().then(resolve, reject))); };
+  const queueDrop = () => { dropped = new Promise((resolve, reject) => B.mapQueue.enqueueDrop(() => drag().then(resolve, reject))); };
   if (outside) {
     await h.repo.saveMap(MAP, { ...(await h.repo.readMap(MAP)), title: 'Edited outside' });
     queueDrop();
@@ -5325,7 +5325,7 @@ integrationTest('B3 find_images: closing the view, or opening another map by han
     assert.equal(probed, 0, how); assert.equal(settled, asBefore, `${how}: the block is not updated`); assert.equal(h.contents.get(file), before, how);
   }
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
-  const close = source.slice(source.indexOf('async onClose()'), source.indexOf('this.dropMapBackground();', source.indexOf('async onClose()')));
+  const close = source.slice(source.indexOf('async onClose()'), source.indexOf('this.mapQueue.dropMapBackground();', source.indexOf('async onClose()')));
   assert.ok(close.includes('this.chatControl.abortMapChat()'), 'onClose stops the chat\'s searches through abortMapChat');
   const control = fs.readFileSync(path.join(root, 'experiences/visual-map/chat-controller.ts'), 'utf8');
   const abort = control.slice(control.indexOf('  abortMapChat()'), control.indexOf('\n  }\n', control.indexOf('  abortMapChat()')));

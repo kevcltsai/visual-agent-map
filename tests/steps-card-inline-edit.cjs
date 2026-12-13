@@ -535,7 +535,7 @@ for (const end of ['release', 'Esc']) test(`drop jump (deferred repaint, ${end})
     // The real render hands focus to the pending card; the browser's focusin on it re-fits the (jammed) tool row.
     let focused = 0; make.onFocus = el => { if (el === card) { focused++; card.handlers.get('focusin')({ target: card }); } };
     // Keep the drop's own write (and its hold) out of the way, so the repaint under test is the deferred one.
-    h.view.enqueueDrop = () => {};
+    h.view.mapQueue.enqueueDrop = () => {};
     const doc = { handlers: new Map(), addEventListener(n, fn) { this.handlers.set(n, fn); }, removeEventListener() {} }; h.view.contentEl.ownerDocument = doc;
     card.handlers.get('pointerdown')({ target: { closest: () => null }, button: 0, pointerId: 1, clientX: 100, clientY: 100 });
     card.handlers.get('pointermove')({ type: 'pointermove', clientX: 160, clientY: 170 });

@@ -752,7 +752,7 @@ integrationTest('structure review in the background: a failure is a Notice plus 
   const third = pending(switched);
   button(third.modalEl, 'Start review').click(); await until(() => switched.view.reviewControl.structureReviewTask?.state === 'running');
   const running = switched.view.reviewControl.structureReviewTask.controller;
-  switched.view.dropMapBackground();
+  switched.view.mapQueue.dropMapBackground();
   assert.equal(running.signal.aborted, true); assert.equal(switched.view.reviewControl.structureReviewTask, null);
   switched.control.gate.resolve(); await tick(); await tick();
 });
@@ -821,7 +821,7 @@ integrationTest('structure review: only one window owns the usage prompt, and de
   button(first.modalEl, 'Start review').click();
   h.view.reviewControl.openStructureReview(h.ids.a);
   assert.equal(h.opened.length, 1);
-  h.view.dropMapBackground();
+  h.view.mapQueue.dropMapBackground();
   assert.equal(first.closeCount, 1);
   await release();
   await tick();
@@ -853,7 +853,7 @@ integrationTest('background registration: replacing and leaving the map release 
   old.end();
   assert.equal(h.view.cardRuns.startingTasks.get(node.path), b);
   assert.equal(h.view.cardRuns.startingExpand.has(node.path), true);
-  h.view.dropMapBackground();
+  h.view.mapQueue.dropMapBackground();
   assert.equal(b.signal.aborted, true);
   next.begin(late, 'research');
   assert.equal(late.signal.aborted, true);

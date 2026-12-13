@@ -615,3 +615,10 @@ export interface MapChatHost {
   /** "Locate" on a summary item: centres the card on the canvas without writing anything; false when the card is no longer on the map. */
   locateTopic?(id: string): boolean;
 }
+
+const LABEL_LIMIT = 40;
+export const clip = (value: string, limit = LABEL_LIMIT): string => {
+  const text = value.replace(/\s+/g, " ").trim();
+  const characters = [...text];
+  return characters.length > limit ? `${characters.slice(0, limit - 1).join("")}…` : text;
+};

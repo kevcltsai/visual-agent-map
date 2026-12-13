@@ -28,9 +28,9 @@ import {
 import { MapChatPaintScope } from "./map-chat-paint-scope";
 import { autoRoundLabel, MapChatRunSettings } from "./map-chat-run-settings";
 import type { ResumeItem, ResumeSummary } from "../../core/map-chat-resume";
-import type { ImpactItem, ImpactResult } from "../../core/map-impact";
+import type { ImpactResult } from "../../core/map-impact";
 import { errorMessage } from "../../core/error-message";
-import { buildComparisonTable, comparisonColumnHeader, type MapChatComparison } from "../../core/map-chat-comparison";
+import { type MapChatComparison } from "../../core/map-chat-comparison";
 import type { MapChatUpgrade } from "../../core/steps/map-chat/step";
 import {
   BOOK_WORDS,
@@ -44,13 +44,9 @@ import {
 import {
   chainReplyText,
   placedImage,
-  canvasMissedKey,
-  imageCheckWords,
   retryableCheck,
   settledLine,
   onceImageLines,
-  PLAN_DIFF_OPEN,
-  PLAN_DIFF_SHORT,
   STAGE_ORDER,
   settleExpandFailures,
   type MapChatChip,
@@ -58,8 +54,6 @@ import {
   type MapChatOrigin,
   type MapChatResumePoint,
   type MapChatPlanCard,
-  type MapChatSuggestionRow,
-  type MapChatPlanDiffCard,
   type MapChatChoices,
   type MapChatImages,
   type MapChatSavedTurn,
@@ -72,11 +66,15 @@ import {
   type MapChatAutoInfo,
   type MapChatFlow,
   type MapChatRestoredConversation,
-  type MapChatHost
+  type MapChatHost,
+  clip
 } from "./map-chat-types";
+import { ChatReplyBasis } from "./chat-reply-basis";
+import { ChatImages } from "./chat-images";
+import { ChatPlanCard } from "./chat-plan-card";
+import { ChatImpact } from "./chat-impact";
 export * from "./map-chat-types";
 
-const LABEL_LIMIT = 40;
 /** Result lines that are notes: shown, but not counted as results. */
 export const chatNoteTexts = (): string[] => [t("ui.map_chat_not_undoable"), t("ui.map_chat_auto_layout_added")];
 /** The lines that are results of actions (what the next round of a continuation is told), without the explanation notes. */
@@ -94,11 +92,6 @@ export function expandFailureLine(title: string, reason: string): MapChatLine {
 }
 /** Chips shown before the "＋N 張" button. */
 const CHIPS_SHOWN = 2;
-const clip = (value: string, limit = LABEL_LIMIT): string => {
-  const text = value.replace(/\s+/g, " ").trim();
-  const characters = [...text];
-  return characters.length > limit ? `${characters.slice(0, limit - 1).join("")}…` : text;
-};
 const baseName = (path: string): string => path.split("/").at(-1)!.replace(/\.md$/i, "");
 
 /** The note a dropped text names: `[[Note]]`, `[[Note#Heading|alias]]` or an `obsidian://open?...file=` address. Else null. */
@@ -287,9 +280,6 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   private resumeSummaryShown: ResumeSummary | null = null;
   /** Counts the presses and resets, so an answer that comes late is not shown after the panel moved on. */
   private resumeSummarySeq = 0;
-  private impactEl: HTMLElement | null = null;
-  /** The impact analysis shown now (F09; rebuilt in place after a language change); null while it is closed. */
-  private impactShown: ImpactResult | null = null;
   private inputEl!: HTMLTextAreaElement;
   private sendEl!: HTMLButtonElement;
   private modelEl!: HTMLSelectElement;
@@ -368,6 +358,49 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   /** The visible note the user took off the chip; it stays off until another note is visible. */
   private dismissedNote: string | null = null;
   private noteChip: string | null = null;
+
+  private get planCard(): ChatPlanCard {
+    return new ChatPlanCard({
+      topicTitle: id => this.host.topicTitle(id),
+      comparisonSaveBlock: (comparison, anchor) => this.host.comparisonSaveBlock?.(comparison, anchor) ?? null,
+      comparisonSaver: () =>
+        this.host.saveComparison && ((comparison, anchor) => this.host.saveComparison!(comparison, anchor)),
+      makeInert: control => this.replyParts.makeInert(control),
+      focusInput: () => this.focusInput(),
+      renderLog: () => this.renderLog(),
+      rowOf: message => this.rows.get(message)?.row,
+      hintEl: () => this.hintEl,
+      working: () => this.working,
+      pendingPlan: () => this.pendingPlan()
+    });
+  }
+  /** Kept once made: the impact shown lives in it. */
+  private impactPart?: ChatImpact;
+  private get impact(): ChatImpact {
+    return (this.impactPart ??= new ChatImpact({
+      setOpen: open => this.setOpen(open),
+      topicTitle: id => this.host.topicTitle(id),
+      locateTopic: id => void this.host.locateTopic?.(id)
+    }));
+  }
+  /** Shows the impact of one card in the window (opened if it was folded). Built by the view from this map only. */
+  showImpact(result: ImpactResult): void {
+    this.impact.showImpact(result);
+  }
+  private get replyParts(): ChatReplyBasis {
+    return new ChatReplyBasis({
+      replyUndoState: token => this.host.replyUndoState?.(token),
+      undoReply: token => this.host.undoReply?.(token),
+      refreshReplyUndo: () => this.refreshReplyUndo()
+    });
+  }
+  private get imageParts(): ChatImages {
+    return new ChatImages({
+      focusInput: () => this.focusInput(),
+      makeInert: control => this.replyParts.makeInert(control),
+      retireChoices: picked => this.retireChoices(picked)
+    });
+  }
 
   constructor(private readonly host: MapChatHost) {
     this.runSettings = new MapChatRunSettings({
@@ -1527,7 +1560,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   /** Back to an empty conversation (a different map was opened). */
   reset(): void {
     this.closeResume();
-    this.closeImpact();
+    this.impact.closeImpact();
     this.dismissImprove();
     this.paintScope.reset();
     this.rows = new WeakMap();
@@ -1813,85 +1846,6 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     }
   }
 
-  // ---- impact analysis (F09): local, read only; never a message, never recorded -------------------------------------------------
-
-  /** Shows the impact of one card in the window (opened if it was folded). Built by the view from this map only. */
-  showImpact(result: ImpactResult): void {
-    this.impactShown = result;
-    this.setOpen(true);
-    this.renderImpact();
-  }
-  private closeImpact(): void {
-    this.impactShown = null;
-    if (this.impactEl) {
-      this.impactEl.empty();
-      this.impactEl.hidden = true;
-    }
-  }
-  private impactRows(box: HTMLElement, heading: string, items: readonly ImpactItem[], hidden: number): void {
-    box.createDiv({ cls: "vam-map-chat-impact-heading", text: `${heading} (${items.length + hidden})` });
-    if (!items.length) {
-      box.createDiv({ cls: "vam-map-chat-resume-empty", text: t("ui.map_chat_impact_none") });
-      return;
-    }
-    const list = box.createEl("ul", { cls: "vam-map-chat-resume-list" });
-    for (const item of items) {
-      const row = list.createEl("li", { cls: `vam-map-chat-resume-item is-${item.section}` });
-      const label = item.refId ? item.title || t("ui.map_chat_impact_reference_card") : item.title;
-      row.createSpan({ cls: "vam-map-chat-resume-text", text: `“${label}”` });
-      if (item.section === "direct")
-        row.createSpan({
-          cls: "vam-map-chat-resume-record",
-          text: item.kinds.map(kind => t(`ui.map_chat_impact_kind_${kind}`)).join(" · ")
-        });
-      else
-        row.createSpan({
-          cls: "vam-map-chat-resume-record",
-          text: t("ui.map_chat_impact_guess_0", item.matched ?? "")
-        });
-      if (this.host.topicTitle(item.nodeId) === null) {
-        row.createSpan({ cls: "vam-map-chat-resume-gone", text: t("ui.map_chat_resume_unlocatable") });
-        continue;
-      }
-      const locate = row.createEl("button", {
-        cls: "vam-map-chat-resume-locate vam-map-chat-impact-locate",
-        text: t("ui.map_chat_resume_locate"),
-        attr: { type: "button" }
-      });
-      locate.addEventListener("click", () => void this.host.locateTopic?.(item.nodeId));
-    }
-    if (hidden)
-      box.createDiv({ cls: "vam-map-chat-resume-note", text: t("ui.map_chat_impact_more_0", String(hidden)) });
-  }
-  private renderImpact(): void {
-    const box = this.impactEl;
-    const result = this.impactShown;
-    if (!box || !result) return;
-    box.empty();
-    box.hidden = false;
-    const title = t("ui.map_chat_impact_title_0", result.targetTitle);
-    box.setAttr("aria-label", title);
-    const head = box.createDiv("vam-map-chat-resume-head");
-    head.createSpan({ cls: "vam-map-chat-resume-title", text: title });
-    const close = head.createEl("button", {
-      cls: "vam-map-chat-resume-close clickable-icon",
-      attr: { type: "button", "aria-label": t("ui.map_chat_impact_close") }
-    });
-    setIcon(close, "x");
-    close.addEventListener("click", () => this.closeImpact());
-    if (result.state === "missing") {
-      box.createDiv({ cls: "vam-map-chat-resume-empty", text: t("ui.map_chat_impact_missing") });
-      return;
-    }
-    box.createDiv({ cls: "vam-map-chat-resume-note", text: t("ui.map_chat_impact_note") });
-    if (result.state === "empty") {
-      box.createDiv({ cls: "vam-map-chat-resume-empty", text: t("ui.map_chat_impact_empty") });
-      return;
-    }
-    this.impactRows(box, t("ui.map_chat_impact_direct"), result.direct, result.hidden.direct);
-    this.impactRows(box, t("ui.map_chat_impact_speculative"), result.speculative, result.hidden.speculative);
-  }
-
   private startNewConversation(): void {
     if (this.working) return;
     this.reset();
@@ -2086,8 +2040,8 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.hintEl.hidden = true;
     this.statusEl = this.bodyEl.createDiv({ cls: "vam-map-chat-status", attr: { role: "status" } });
     const form = this.bodyEl.createDiv("vam-map-chat-form");
-    this.impactEl = form.createDiv({ cls: "vam-map-chat-impact", attr: { role: "region" } });
-    this.impactEl.hidden = true;
+    this.impact.impactEl = form.createDiv({ cls: "vam-map-chat-impact", attr: { role: "region" } });
+    this.impact.impactEl.hidden = true;
     if (this.host.resumeSummary) {
       this.resumeEl = form.createDiv({ cls: "vam-map-chat-resume", attr: { role: "region" } });
       this.resumeEl.hidden = true;
@@ -2298,7 +2252,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.inputEl.setAttr("aria-label", t("ui.map_chat_input_label"));
     this.renderResumeButton();
     this.renderResume();
-    this.renderImpact();
+    this.impact.renderImpact();
     this.renderPlaceholder();
     this.stopEl.setAttr("aria-label", t("ui.map_chat_stop"));
     this.resizerEl.setAttr("aria-label", t("ui.map_chat_width_label"));
@@ -3167,10 +3121,10 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       message.replyUndo ? "undo" : "",
       message.stopped ? "stp" : "",
       message.comparison
-        ? `cmp:${JSON.stringify(message.comparison)}:${t("ui.map_chat_comparison_title")}:${t("ui.map_chat_comparison_unknown")}:${this.comparisonTitles(message.comparison)}`
+        ? `cmp:${JSON.stringify(message.comparison)}:${t("ui.map_chat_comparison_title")}:${t("ui.map_chat_comparison_unknown")}:${this.planCard.comparisonTitles(message.comparison)}`
         : "",
       message.comparisonSave
-        ? `cmpsave:${message.comparisonSave.state}:${message.comparisonSave.reason ?? ""}:${this.comparisonBlock(message) ?? ""}:${t("ui.map_chat_comparison_save")}:${t("ui.map_chat_comparison_saved")}:${t("ui.map_chat_comparison_saving")}`
+        ? `cmpsave:${message.comparisonSave.state}:${message.comparisonSave.reason ?? ""}:${this.planCard.comparisonBlock(message) ?? ""}:${t("ui.map_chat_comparison_save")}:${t("ui.map_chat_comparison_saved")}:${t("ui.map_chat_comparison_saving")}`
         : "",
       message.bookOffer ? `book:${t("ui.map_chat_book_offer")}` : "",
       message.bookAsk && this.bookAskTurn?.assistant === message ? `ask:${message.bookAsk.minutes}` : "",
@@ -3270,7 +3224,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       attr: { type: "button" }
     });
     run.disabled = batch.running === true;
-    if (!this.host.rerunBatch) this.makeInert(run);
+    if (!this.host.rerunBatch) this.replyParts.makeInert(run);
     else run.addEventListener("click", () => this.host.rerunBatch?.(message));
   }
   /** A batch the chat started that was cut or is running shows its own box first; the resume box waits for it. */
@@ -3303,7 +3257,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       attr: { type: "button" }
     });
     run.disabled = this.working;
-    if (!this.host.resumeChain) this.makeInert(run);
+    if (!this.host.resumeChain) this.replyParts.makeInert(run);
     else run.addEventListener("click", () => this.handOffFocus(() => this.host.resumeChain?.(message)));
   }
   private canRetry(message: MapChatMessage, asked: MapChatMessage | undefined): boolean {
@@ -3364,9 +3318,9 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     const body = row.createDiv({ cls: `vam-map-chat-text${markdown ? " is-markdown" : ""}` });
     if (markdown) renderChatMarkdown(body, message.text, t("ui.map_chat_overflow_note"));
     else body.setText(message.text);
-    if (message.replyBasis) this.buildReplyBasis(row, message.replyBasis);
-    for (const steer of message.steers ?? []) this.buildSteer(row, steer);
-    if (message.error && message.technical) this.buildTechnical(row, message.technical);
+    if (message.replyBasis) this.replyParts.buildReplyBasis(row, message.replyBasis);
+    for (const steer of message.steers ?? []) this.replyParts.buildSteer(row, steer);
+    if (message.error && message.technical) this.planCard.buildTechnical(row, message.technical);
     // One line per task: the running stage, then what the task came to. It sits on the last answer of the task.
     const task = this.taskOf(message);
     const undoPlaced = task.assistants.at(-1) === message ? this.buildTaskLine(row, message, task) : false;
@@ -3380,12 +3334,12 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
           });
     // An applied plan has no card of its own: its content is in the record of the task.
     const applied = message.plan && message.plan.state === "applied" && !message.plan.stale ? message.plan : null;
-    if (message.plan && !applied) this.buildPlan(row, message.plan, message);
-    if (message.choices) this.buildChoices(row, message.choices);
+    if (message.plan && !applied) this.planCard.buildPlan(row, message.plan, message);
+    if (message.choices) this.imageParts.buildChoices(row, message.choices);
     this.buildOutcome(row, message);
-    this.buildBasis(row, message);
-    if (message.images?.length) this.buildImages(row, message.images);
-    if (message.comparison) this.buildComparison(row, message.comparison, message);
+    this.replyParts.buildBasis(row, message);
+    if (message.images?.length) this.imageParts.buildImages(row, message.images);
+    if (message.comparison) this.planCard.buildComparison(row, message.comparison, message);
     if (this.chainWaitingState && this.messages.at(-1) === message) this.buildChainWait(row);
     if (message.seenImage) {
       // The words stay one plain-text element; the eye sits beside it.
@@ -3411,7 +3365,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       this.buildResume(row, message, message.resume, actions);
       row.appendChild(actions);
     }
-    if (undoable && message.replyUndo && actions) this.buildReplyUndo(actions, message.replyUndo.token);
+    if (undoable && message.replyUndo && actions) this.replyParts.buildReplyUndo(actions, message.replyUndo.token);
     if (message.bookAsk && this.bookAskTurn?.assistant === message) {
       const turn = this.bookAskTurn;
       this.bookAskUi = renderBookAsk(row, message.bookAsk.minutes, answer => this.submitBookAsk(turn, answer));
@@ -3437,83 +3391,13 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
         attr: { type: "button" }
       });
       more.disabled = this.working;
-      if (message.stale) this.makeInert(more);
+      if (message.stale) this.replyParts.makeInert(more);
       else
         more.addEventListener("click", () => {
           if (!this.working) this.handOffFocus(() => this.host.retry?.(origin));
         });
     }
     return { row, body, more };
-  }
-
-  /**
-   * The line under an answer: the notes and research the program gave the round to read, then "inference" (what the answer adds
-   * beyond them, or all of it when nothing was read). The model's own claims of reading are never shown here.
-   */
-  private buildReplyBasis(row: HTMLElement, basis: ReplyBasis): void {
-    const line = row.createDiv({ cls: "vam-map-chat-reply-basis" });
-    const tag = (cls: string, text: string): void =>
-      void line.createSpan({ cls: `vam-map-chat-reply-basis-tag ${cls}`, text });
-    if (basis.notes)
-      tag(
-        "is-read",
-        basis.notes === 1 ? t("ui.map_chat_reply_basis_note_one") : t("ui.map_chat_reply_basis_notes_0", basis.notes)
-      );
-    if (basis.research) tag("is-read", t("ui.map_chat_reply_basis_research"));
-    tag("is-inference", t("ui.map_chat_reply_basis_inference"));
-  }
-
-  /**
-   * What the results were built from, gathered under them (so a folded list still shows it) and then the research notes the round
-   * left unread. Plain text only (titles are untrusted); "read", never "checked". The program decides it, not the model.
-   */
-  private buildBasis(row: HTMLElement, message: MapChatMessage): void {
-    // The basis is in the record of the task; a note the AI could not read is an exception and always shows here:
-    // the unread research notes, and a card built from its title only.
-    const all = summarizeBasis(message.lines.flatMap(line => (line.basis ? [line.basis] : [])));
-    const entries = all.filter(entry => entry.kind === "outline_only");
-    const unread = message.unread ?? [];
-    if (!entries.length && !unread.length) return;
-    const box = row.createDiv({ cls: "vam-map-chat-basis" });
-    for (const entry of entries) this.buildBasisEntry(box.createDiv("vam-map-chat-basis-line"), entry);
-    for (const item of unread)
-      box.createDiv({
-        cls: "vam-map-chat-basis-line is-unread",
-        text: t(
-          item.oversize ? "ui.map_chat_research_oversize_0" : "ui.map_chat_research_deferred_0",
-          clip(item.title, 60)
-        )
-      });
-  }
-  private buildBasisEntry(line: HTMLElement, entry: BasisSummaryEntry): void {
-    const quoted = (titles: string[]): string =>
-      titles.map(title => t("ui.map_chat_basis_quote_0", title)).join(t("ui.map_chat_basis_title_separator"));
-    if (entry.kind === "outline_only") {
-      // Said in words and in bold, never by colour: no note of this one was read.
-      if (entry.type === "cards") {
-        line.createEl("strong", { text: t("ui.map_chat_basis_title_only_0", entry.count) });
-        line.createSpan({ text: t("ui.map_chat_basis_title_only_hint") });
-      } else {
-        line.createEl("strong", { text: t("ui.map_chat_basis_title_only") });
-        if (entry.existingChildren > 0)
-          line.createSpan({ text: t("ui.map_chat_basis_children_0", entry.existingChildren) });
-      }
-      return;
-    }
-    if (entry.type === "cards")
-      line.setText(
-        t(
-          entry.kind === "research" ? "ui.map_chat_basis_research_0_1" : "ui.map_chat_basis_note_0_1",
-          quoted(entry.titles),
-          entry.count
-        )
-      );
-    else
-      line.setText(
-        entry.existingChildren > 0
-          ? t("ui.map_chat_basis_expand_0_1", quoted(entry.titles), entry.existingChildren)
-          : t("ui.map_chat_basis_expand_0", quoted(entry.titles))
-      );
   }
 
   /** The waiting row of a continuation: how far the research and expansions are, the time (hidden from readers), and what is left. */
@@ -3535,78 +3419,12 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.chainWaitingEls = { label, elapsed };
     this.paintWait();
   }
-
-  /** "Undo this reply" under an "apply directly" reply. Nothing of it is saved with the conversation. */
-  private buildReplyUndo(parent: HTMLElement, token: object): void {
-    const button = parent.createEl("button", {
-      cls: "vam-map-chat-undo-reply",
-      text: t("ui.map_chat_undo_reply"),
-      attr: { type: "button" }
-    });
-    button.disabled = this.host.replyUndoState?.(token) === "undone";
-    button.addEventListener("click", () => {
-      if (button.disabled || !this.host.undoReply) return;
-      void this.host.undoReply(token).then(() => this.refreshReplyUndo());
-    });
-  }
-
-  /**
-   * A control of a restored conversation: it says it is no longer valid (aria-disabled, the stale class) and does nothing, with
-   * mouse or keyboard. It stays reachable by Tab so its explanation can be read.
-   */
-  private makeInert(control: HTMLElement): void {
-    control.setAttr("aria-disabled", "true");
-    control.addClass("is-stale");
-    control.setAttr("title", t("ui.map_chat_record_stale"));
-    control.addEventListener("click", event => event.preventDefault());
-    control.addEventListener("keydown", event => {
-      if (event.key === "Enter" || event.key === " ") event.preventDefault();
-    });
-  }
-
-  /** A follow-up under the question: its own small bubble, tagged in words (the tag is text, never colour alone). */
-  private buildSteer(row: HTMLElement, steer: MapChatSteer): void {
-    const bubble = row.createDiv({ cls: `vam-map-chat-steer is-${steer.state}` });
-    bubble.createEl("small", {
-      cls: "vam-map-chat-steer-tag",
-      text: t(steer.state === "live" ? "ui.map_chat_steer_tag_live" : "ui.map_chat_steer_tag_queued")
-    });
-    bubble.createSpan({ cls: "vam-map-chat-steer-text", text: steer.text });
-  }
-
-  /** The raw error of a failed turn: folded away, selectable and copyable. */
-  private buildTechnical(row: HTMLElement, raw: string): void {
-    const more = row.createEl("details", { cls: "vam-map-chat-error-details" });
-    more.createEl("summary", { text: t("ui.technical_details") });
-    more.createEl("pre", { text: raw });
-    const copy = more.createEl("button", { text: t("ui.copy_technical_details"), attr: { type: "button" } });
-    copy.addEventListener("click", () => void navigator.clipboard?.writeText(raw));
-  }
-
-  /** A result the reader still has to look at: anything not done, and a picture line where some card got no picture. */
-  private needsLook(line: MapChatLine): boolean {
-    return line.status !== "done" || !!line.loud || !!line.imageGroup?.some(block => !placedImage(block));
-  }
-  /** The toggle of "View details": one per reply, for the plan card and the results alike. Focus follows the rebuilt button. */
-  private buildDetailToggle(parent: HTMLElement, message: MapChatMessage, open: boolean): void {
-    const toggle = parent.createEl("button", {
-      cls: "vam-map-chat-lines-toggle",
-      text: open ? t("ui.map_chat_lines_hide") : t("ui.map_chat_details_show"),
-      attr: { type: "button", "aria-expanded": String(open) }
-    });
-    toggle.addEventListener("click", () => {
-      message.linesOpen = !open;
-      this.renderLog();
-      // The row was rebuilt, and the button with it: the keyboard goes to its successor.
-      this.rows.get(message)?.row.querySelector<HTMLElement>(".vam-map-chat-lines-toggle")?.focus();
-    });
-  }
   /** What the reader has to act on stays in the conversation, not behind the task's line: failed, skipped and missed lines, and the closing notes. */
   private buildOutcome(row: HTMLElement, message: MapChatMessage): void {
     // While a picture search runs its block shows the progress; the result line returns when every search has ended.
     const shownLines = message.lines.filter(line => !line.imageGroup?.some(block => block.state === "searching"));
     const { results, notes } = splitChatLines(shownLines.map(settledLine), chatNoteTexts());
-    const loud = results.filter(line => this.needsLook(line));
+    const loud = results.filter(line => this.imageParts.needsLook(line));
     if (!loud.length && !notes.length) return;
     const list = row.createDiv({ cls: "vam-map-chat-lines" });
     for (const line of loud) this.buildResultLine(list, line);
@@ -3626,7 +3444,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       answer.lines.filter(line => !line.imageGroup?.some(block => block.state === "searching")).map(settledLine)
     );
     const { results } = splitChatLines(shown, chatNoteTexts());
-    const folded = results.filter(line => !this.needsLook(line));
+    const folded = results.filter(line => !this.imageParts.needsLook(line));
     const applied = task.assistants.flatMap(answer =>
       answer.plan && answer.plan.state === "applied" && !answer.plan.stale ? [answer.plan] : []
     );
@@ -3648,7 +3466,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     const undo = message.replyUndo;
     if (!running && !hasRecords && !flow) {
       if (!undo) return false;
-      this.buildReplyUndo(row.createDiv("vam-map-chat-lines-summary"), undo.token);
+      this.replyParts.buildReplyUndo(row.createDiv("vam-map-chat-lines-summary"), undo.token);
       return true;
     }
     const counts = countChatLines(shown, chatNoteTexts());
@@ -3733,10 +3551,10 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       if (detail || applied.length) {
         line.label.createSpan({ text: t("ui.map_chat_count_separator") });
         if (detail) this.buildCounts(line.label.createSpan("vam-map-chat-lines-counts"), detail);
-        else this.buildPlanSummary(line.label.createSpan("vam-map-chat-lines-counts"), applied[0]);
+        else this.planCard.buildPlanSummary(line.label.createSpan("vam-map-chat-lines-counts"), applied[0]);
       }
     }
-    if (undo && !running) this.buildReplyUndo(line.head, undo.token);
+    if (undo && !running) this.replyParts.buildReplyUndo(line.head, undo.token);
     if (!line.detail) return !!undo && !running;
     this.buildTaskDetail(line.detail, message, task, { running, flow, folded, applied, basis, rounds, retries, batch });
     return !!undo && !running;
@@ -3878,11 +3696,11 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       }
     }
     const list = records.createDiv("vam-map-chat-lines");
-    for (const plan of data.applied) this.buildPlan(list, plan, message);
+    for (const plan of data.applied) this.planCard.buildPlan(list, plan, message);
     for (const line of data.folded) this.buildResultLine(list, line);
     if (data.basis.length) {
       const box = records.createDiv({ cls: "vam-map-chat-basis" });
-      for (const entry of data.basis) this.buildBasisEntry(box.createDiv("vam-map-chat-basis-line"), entry);
+      for (const entry of data.basis) this.replyParts.buildBasisEntry(box.createDiv("vam-map-chat-basis-line"), entry);
     }
   }
 
@@ -3897,556 +3715,6 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       attr: { type: "button" }
     });
     locate.addEventListener("click", () => this.host.locateTopic?.(id));
-  }
-
-  /**
-   * The plan card. Waiting: one summary line, the undo warning when the plan starts AI work, and Apply / Cancel / View details;
-   * the title, sentence, lists, estimate and intro sit behind "View details". Cancelled (and a restored one): the whole card as
-   * before. An applied card is built here too, but only inside the "View details" of its reply. All plain elements (buttons,
-   * details), so Tab, Enter and Space work without any script.
-   */
-  private buildPlan(parent: HTMLElement, plan: MapChatPlanCard, message: MapChatMessage): void {
-    const card = parent.createDiv({ cls: `vam-map-chat-plan is-${plan.state}` });
-    // The title follows what became of the plan, so a card read again later does not look as if it still waits.
-    const title = t(
-      plan.state === "applied"
-        ? "ui.map_chat_plan_title_applied"
-        : plan.state === "cancelled"
-          ? "ui.map_chat_plan_title_cancelled"
-          : "ui.map_chat_plan_title"
-    );
-    card.setAttr("role", "group");
-    card.setAttr("aria-label", title);
-    if (plan.stale) {
-      card.addClass("is-stale");
-      card.createDiv({ cls: "vam-map-chat-plan-title", text: title });
-      card.createDiv({ cls: "vam-map-chat-stale-note", text: t("ui.map_chat_record_stale") });
-      // A card that was applied or cancelled has nothing left to press: no buttons, only what became of it.
-      if (plan.state !== "pending") {
-        card.createDiv({
-          cls: "vam-map-chat-plan-state",
-          text: t(plan.state === "applied" ? "ui.map_chat_plan_applied" : "ui.map_chat_plan_cancelled")
-        });
-        return;
-      }
-      const dead = card.createDiv({ cls: "vam-map-chat-plan-buttons" });
-      for (const text of [t("ui.map_chat_plan_apply"), t("ui.map_chat_plan_cancel")])
-        this.makeInert(dead.createEl("button", { text, attr: { type: "button" } }));
-      return;
-    }
-    if (plan.state !== "pending") {
-      this.buildPlanBody(card, plan, title);
-      card.createDiv({
-        cls: "vam-map-chat-plan-state",
-        text: t(plan.state === "applied" ? "ui.map_chat_plan_applied" : "ui.map_chat_plan_cancelled")
-      });
-      return;
-    }
-    const diff = plan.diff?.length ? plan.diff : undefined;
-    // A diff alone is the whole card; one next to other actions still says them (summary, danger mark, details) like any plan.
-    const diffOnly = !!diff && !plan.groups?.length;
-    if (!diffOnly) this.buildPlanSummary(card.createDiv("vam-map-chat-plan-summary"), plan);
-    // Why nothing was written is said on the folded card too, not only behind "View details".
-    const notAsked = this.notRequestedLine(plan);
-    if (notAsked && !diffOnly) card.createDiv({ cls: "vam-map-chat-plan-not-requested", text: notAsked });
-    // Said before the button is pressed, not after: undo takes the plan's changes back, but not the AI work it starts. Always
-    // shown (never behind "View details") and only for a plan that does start AI work.
-    if (plan.aiWork) card.createDiv({ cls: "vam-map-chat-plan-warning", text: t("ui.map_chat_plan_irreversible") });
-    // A plan about a picture keeps its lists open: the user checks the anchors before they apply them, so nothing folds.
-    const folds = !plan.openGroups && !diffOnly;
-    const open = !folds || message.linesOpen === true;
-    const addDetail = (): void => {
-      if (!open || diffOnly) return;
-      const detail = card.createDiv("vam-map-chat-plan-detail");
-      this.buildPlanBody(detail, plan, title);
-      detail.createDiv({ cls: "vam-map-chat-plan-note", text: t("ui.map_chat_plan_intro") });
-    };
-    // A picture plan lists what it will do first, then asks; other plans put the buttons first and fold the detail after them.
-    if (diff) this.buildPlanDiff(card, diff);
-    if (plan.suggestions?.length) this.buildSuggestions(card, plan.suggestions);
-    if (!folds) addDetail();
-    // One gate for every plan: when the plan's map is not the open one or is read-only here, Apply is greyed and says why.
-    const blocked = plan.noApply ? null : (plan.blocked?.() ?? null);
-    if (blocked !== null) card.createDiv({ cls: "vam-map-chat-plan-blocked", text: blocked });
-    else if (plan.previewNote) card.createDiv({ cls: "vam-map-chat-plan-note", text: plan.previewNote });
-    // The line that says what a new message does to the plan lives inside the box that asks the question.
-    if (this.hintEl && !this.working && plan === this.pendingPlan()) card.appendChild(this.hintEl);
-    const buttons = card.createDiv({ cls: "vam-map-chat-plan-buttons" });
-    const apply = plan.noApply
-      ? undefined
-      : buttons.createEl("button", {
-          cls: "mod-cta vam-map-chat-plan-apply",
-          text: plan.applyLabel ?? t("ui.map_chat_plan_apply"),
-          attr: { type: "button" }
-        });
-    if (apply && blocked !== null) apply.disabled = true;
-    const cancel = buttons.createEl("button", {
-      cls: "vam-map-chat-plan-cancel",
-      text: plan.cancelLabel ?? t("ui.map_chat_plan_cancel"),
-      attr: { type: "button" }
-    });
-    if (folds) this.buildDetailToggle(buttons, message, open);
-    if (folds) addDetail();
-    // A second press does nothing: the buttons stop working as soon as one is used. They disappear with the repaint, so the
-    // keyboard goes back to the message field instead of falling to the page.
-    apply?.addEventListener("click", () => {
-      if (plan.state !== "pending") return;
-      apply.disabled = cancel.disabled = true;
-      plan.apply();
-      this.focusInput();
-    });
-    cancel.addEventListener("click", () => {
-      if (plan.state !== "pending") return;
-      if (apply) apply.disabled = true;
-      cancel.disabled = true;
-      plan.cancel();
-      this.focusInput();
-    });
-  }
-  /**
-   * The suggested relations of a waiting plan (P4.4): a heading, then per row the link, "Reason: … Source: …" and its own Adopt,
-   * greyed with the reason while it cannot be adopted. Every text from the model goes in as text.
-   */
-  private buildSuggestions(parent: HTMLElement, rows: MapChatSuggestionRow[]): void {
-    const box = parent.createDiv("vam-map-chat-suggestions");
-    box.createDiv({ cls: "vam-map-chat-plan-title", text: t("ui.map_chat_relation_suggest_heading") });
-    const list = box.createEl("ol", { cls: "vam-map-chat-plan-items" });
-    for (const row of rows) {
-      const item = list.createEl("li", { cls: `vam-map-chat-suggestion is-${row.state}` });
-      item.createDiv({ text: row.text });
-      item.createDiv({
-        cls: "vam-map-chat-plan-note",
-        text: t("ui.map_chat_relation_suggest_reason_0_1", row.reason, row.source)
-      });
-      if (row.state === "adopted" || row.state === "failed") {
-        item.createDiv({
-          cls: "vam-map-chat-plan-state",
-          text:
-            row.state === "adopted"
-              ? t("ui.map_chat_relation_suggest_adopted")
-              : (row.note ?? t("ui.map_chat_relation_suggest_failed"))
-        });
-        continue;
-      }
-      const blocked = row.blocked();
-      if (blocked !== null) item.createDiv({ cls: "vam-map-chat-plan-blocked", text: blocked });
-      const adopt = item.createEl("button", {
-        cls: "vam-map-chat-suggestion-adopt",
-        text: t("ui.map_chat_relation_suggest_adopt"),
-        attr: { type: "button" }
-      });
-      adopt.disabled = blocked !== null || row.state === "adopting";
-      adopt.addEventListener("click", () => {
-        if (row.state !== "pending") return;
-        adopt.disabled = true;
-        row.adopt();
-      });
-    }
-  }
-  /**
-   * The cards of a plan diff: the first {@link PLAN_DIFF_OPEN} open, the rest folded under "N more cards". Before is struck through and
-   * after is marked as an insertion, and a screen reader hears the two words too; every text goes in as text.
-   */
-  private buildPlanDiff(parent: HTMLElement, diff: MapChatPlanDiffCard[]): void {
-    const list = parent.createDiv("vam-map-chat-diff");
-    const one = (into: HTMLElement, card: MapChatPlanDiffCard): void => {
-      const box = into.createDiv("vam-map-chat-diff-card");
-      box.createEl("strong", { cls: "vam-map-chat-diff-title", text: card.title });
-      // One line first: which named fields change, and in how many places when only part of a field changes.
-      const named = card.fields.filter(field => field.label);
-      if (named.length)
-        box.createDiv({
-          cls: "vam-map-chat-diff-sum",
-          text: t(
-            "ui.map_chat_diff_changed_0",
-            named
-              .map(field => {
-                const places = field.parts?.filter(
-                  (part, i, all) => part.kind !== "same" && (i === 0 || all[i - 1].kind === "same")
-                ).length;
-                return places ? t("ui.map_chat_diff_places_0_1", field.label, places) : field.label;
-              })
-              .join(t("ui.map_chat_count_separator"))
-          )
-        });
-      for (const line of card.lines ?? [])
-        box.createDiv({ cls: line.small ? "vam-map-chat-diff-note" : "vam-map-chat-diff-line", text: line.text });
-      const whole = (row: HTMLElement, field: MapChatPlanDiffCard["fields"][number]): void => {
-        if (field.before) {
-          row.createSpan({ cls: "vam-sr-only", text: t("ui.map_chat_diff_before") });
-          row.createEl("del", { cls: "vam-map-chat-diff-old", text: field.before });
-        }
-        row.createSpan({ cls: "vam-sr-only", text: t("ui.map_chat_diff_after") });
-        row.createEl("ins", { cls: "vam-map-chat-diff-new", text: field.after });
-      };
-      for (const field of card.fields) {
-        const row = box.createDiv("vam-map-chat-diff-field");
-        if (field.label) row.createSpan({ cls: "vam-map-chat-diff-label", text: field.label });
-        // A long field that keeps most of its text shows only what changes; the whole before and after fold under it.
-        if (!field.parts || field.before.length + field.after.length <= PLAN_DIFF_SHORT) {
-          whole(row, field);
-          continue;
-        }
-        const changed = row.createDiv("vam-map-chat-diff-parts");
-        for (const part of field.parts) {
-          if (part.kind === "same") changed.createSpan({ cls: "vam-map-chat-diff-same", text: "…" });
-          else {
-            changed.createSpan({
-              cls: "vam-sr-only",
-              text: t(part.kind === "del" ? "ui.map_chat_diff_before" : "ui.map_chat_diff_after")
-            });
-            changed.createEl(part.kind, {
-              cls: part.kind === "del" ? "vam-map-chat-diff-old" : "vam-map-chat-diff-new",
-              text: part.text
-            });
-          }
-        }
-        changed.createSpan({ cls: "vam-map-chat-diff-same", text: t("ui.map_chat_diff_rest_same") });
-        const full = row.createEl("details", { cls: "vam-map-chat-diff-full" });
-        full.createEl("summary", { text: t("ui.map_chat_diff_full") });
-        whole(full.createDiv("vam-map-chat-diff-field"), field);
-      }
-      if (card.note) box.createDiv({ cls: "vam-map-chat-diff-note", text: card.note });
-    };
-    // The thread and the structure card are never folded; the plan cards between them are.
-    for (const card of diff.filter(card => card.place === "first")) one(list, card);
-    const plans = diff.filter(card => !card.place);
-    for (const card of plans.slice(0, PLAN_DIFF_OPEN)) one(list, card);
-    const rest = plans.slice(PLAN_DIFF_OPEN);
-    if (rest.length) this.buildPlanDiffMore(list, rest, one);
-    for (const card of diff.filter(card => card.place === "last")) one(list, card);
-  }
-  private buildPlanDiffMore(
-    list: HTMLElement,
-    rest: MapChatPlanDiffCard[],
-    one: (into: HTMLElement, card: MapChatPlanDiffCard) => void
-  ): void {
-    const more = list.createEl("details", { cls: "vam-map-chat-diff-more" });
-    more.createEl("summary", {
-      text: t(
-        "ui.map_chat_diff_more_0_1",
-        rest.length,
-        rest.map(card => clip(card.title, 24)).join(t("ui.map_chat_count_separator"))
-      )
-    });
-    for (const card of rest) one(more, card);
-  }
-  /** The plan's one sentence: its own summary, or the reasons (a waiting plan says it needs the user's yes). */
-  private planSentence(plan: MapChatPlanCard, skip?: string): string {
-    const reasons = skip ? plan.reasons.filter(reason => reason !== skip) : plan.reasons;
-    if (skip && !reasons.length) return "";
-    return (
-      plan.summary ??
-      (plan.state === "pending"
-        ? t("ui.map_chat_plan_summary_0", reasons.join(t("ui.map_chat_count_separator")))
-        : reasons.join(t("ui.map_chat_count_separator")))
-    );
-  }
-  /**
-   * The "you did not ask for changes" reason, when the folded summary (group labels) would not say it: the summary row shows it
-   * itself, so the detail does not repeat it. Empty when the summary already carries the reasons or the plan has its own summary.
-   */
-  private notRequestedLine(plan: MapChatPlanCard): string {
-    const text = t("ui.map_chat_plan_reason_not_requested");
-    const labelled = (plan.groups ?? []).some(group => group.label);
-    return plan.state === "pending" && !plan.summary && labelled && plan.reasons.includes(text) ? text : "";
-  }
-  /** One line for a plan: its group labels (the group that removes cards says so in words); the sentence when none has a label. */
-  private buildPlanSummary(parent: HTMLElement, plan: MapChatPlanCard): void {
-    const labelled = (plan.groups ?? []).filter(group => group.label);
-    if (!labelled.length) {
-      parent.setText(this.planSentence(plan));
-      return;
-    }
-    labelled.forEach((group, index) => {
-      if (index) parent.createSpan({ text: t("ui.map_chat_count_separator") });
-      const part = parent.createSpan({
-        cls: `vam-map-chat-plan-summary-part${group.danger ? " is-danger" : ""}`,
-        text: group.label
-      });
-      // Text as well as colour: a group that removes cards says so in words.
-      if (group.danger) part.createSpan({ cls: "vam-map-chat-plan-mark", text: group.danger.mark });
-    });
-  }
-  /** Title, sentence, the actions folded by kind of work, and the estimate. */
-  private buildPlanBody(card: HTMLElement, plan: MapChatPlanCard, title: string): void {
-    card.createDiv({ cls: "vam-map-chat-plan-title", text: title });
-    // Only a plan still waiting says it needs confirmation; an applied or cancelled one just names what it was.
-    const sentence = this.planSentence(plan, this.notRequestedLine(plan));
-    if (sentence) card.createDiv({ cls: "vam-map-chat-plan-sentence", text: sentence });
-    const groups = plan.groups ?? (plan.items.length ? [{ label: "", items: plan.items }] : []);
-    for (const group of groups) {
-      const danger = "danger" in group ? group.danger : undefined;
-      const list = group.label
-        ? card.createEl("details", { cls: `vam-map-chat-plan-group${danger ? " is-danger" : ""}` })
-        : card.createDiv("vam-map-chat-plan-group");
-      if (plan.openGroups && group.label) (list as HTMLDetailsElement).open = true;
-      if (group.label) {
-        const summary = list.createEl("summary", { cls: "vam-map-chat-plan-group-title", text: group.label });
-        // Text as well as colour: a group that removes cards says so in words.
-        if (danger) summary.createSpan({ cls: "vam-map-chat-plan-mark", text: danger.mark });
-      }
-      const items = list.createEl("ol", { cls: "vam-map-chat-plan-items" });
-      for (const item of group.items) items.createEl("li", { text: item });
-    }
-    card.createDiv({ cls: "vam-map-chat-plan-estimate", text: plan.estimate });
-  }
-  /**
-   * The pictures one reply put into its cards, as one result block: a summary, then a row per card (thumbnail, card, picture
-   * title, the page it came from; or the card and why it got none). While searching it also says which card is being searched,
-   * how many have ended, and offers Stop for the ones that have not. Nothing here is run or fetched except the thumbnails,
-   * which are https images shown without a referrer. All text goes in as text.
-   */
-  /** The titles the comparison's cards have now (part of the row's signature: a renamed or deleted card repaints the table). */
-  private comparisonTitles(comparison: MapChatComparison): string {
-    return comparison.rows.map(entry => this.host.topicTitle(entry.nodeId) ?? "").join("\u0001");
-  }
-  /**
-   * The comparison table of a reply (P4.5), read only, in the same block look as the resume and impact blocks: one row per card
-   * (its title as it is on the map now), one column per attribute, split per unit when the values carry different units; a value
-   * the cards do not give reads "Unknown". It has no button: saving it is a separate step. All text goes in as text.
-   */
-  private buildComparison(row: HTMLElement, comparison: MapChatComparison, message: MapChatMessage): void {
-    const unknown = t("ui.map_chat_comparison_unknown");
-    const table = buildComparisonTable(comparison, { titleOf: id => this.host.topicTitle(id), unknown });
-    const box = row.createDiv({
-      cls: "vam-map-chat-comparison",
-      attr: { role: "group", "aria-label": t("ui.map_chat_comparison_title") }
-    });
-    box.createDiv({
-      cls: "vam-map-chat-resume-head vam-map-chat-comparison-title",
-      text: t("ui.map_chat_comparison_title")
-    });
-    const scroll = box.createDiv("vam-map-chat-comparison-scroll");
-    const grid = scroll.createEl("table", { cls: "vam-map-chat-comparison-table" });
-    const head = grid.createEl("tr");
-    head.createEl("th", { text: "", attr: { scope: "col" } });
-    for (const column of table.columns) {
-      const text = comparisonColumnHeader(column, {
-        withUnit: (name, unit) => t("ui.map_chat_comparison_header_0_1", name, unit),
-        noUnit: name => t("ui.map_chat_comparison_no_unit_0", name)
-      });
-      head.createEl("th", { text, attr: { scope: "col" } });
-    }
-    for (const line of table.rows) {
-      const tr = grid.createEl("tr");
-      tr.createEl("th", { text: line.title ?? t("ui.map_chat_comparison_gone"), attr: { scope: "row" } });
-      line.cells.forEach(cell =>
-        tr.createEl("td", { text: cell, cls: cell === unknown ? "vam-map-chat-comparison-unknown" : "" })
-      );
-    }
-    if (comparison.truncated?.rows)
-      box.createDiv({
-        cls: "vam-map-chat-resume-note",
-        text: t("ui.map_chat_comparison_cut_rows_0", String(comparison.truncated.rows))
-      });
-    if (comparison.truncated?.attributes)
-      box.createDiv({
-        cls: "vam-map-chat-resume-note",
-        text: t("ui.map_chat_comparison_cut_attributes_0", String(comparison.truncated.attributes))
-      });
-    if (message.comparisonSave) this.buildComparisonSave(box, comparison, message, message.comparisonSave);
-  }
-  /** Why this message's comparison cannot be saved as a card now, or null (the host decides; no host method = no gate). */
-  private comparisonBlock(message: MapChatMessage): string | null {
-    const save = message.comparisonSave;
-    return save && message.comparison && this.host.comparisonSaveBlock
-      ? this.host.comparisonSaveBlock(message.comparison, save.anchor)
-      : null;
-  }
-  /**
-   * The button under a comparison: "Save as a new card". Only a press writes (one card per success); while it saves or after it
-   * saved the button is off and says so, so a second press cannot make a second card. Greyed with the reason when the map cannot
-   * take a card now. A failure says why and the button stays usable.
-   */
-  private buildComparisonSave(
-    box: HTMLElement,
-    comparison: MapChatComparison,
-    message: MapChatMessage,
-    save: NonNullable<MapChatMessage["comparisonSave"]>
-  ): void {
-    const blocked = save.state === "saved" ? null : this.comparisonBlock(message);
-    const line = box.createDiv("vam-map-chat-comparison-save");
-    const button = line.createEl("button", {
-      cls: "vam-map-chat-comparison-save-button mod-cta",
-      text: t(
-        save.state === "saved"
-          ? "ui.map_chat_comparison_saved"
-          : save.state === "saving"
-            ? "ui.map_chat_comparison_saving"
-            : "ui.map_chat_comparison_save"
-      ),
-      attr: { type: "button" }
-    });
-    button.disabled = save.state === "saving" || save.state === "saved" || blocked !== null;
-    const note = save.state === "failed" ? t("ui.map_chat_comparison_save_failed_0", save.reason ?? "") : blocked;
-    if (note) line.createDiv({ cls: "vam-map-chat-plan-blocked", text: note });
-    button.addEventListener("click", () => {
-      // Taken before anything is awaited: a second press while it saves (or after it saved) does nothing.
-      if ((save.state !== "idle" && save.state !== "failed") || this.comparisonBlock(message) !== null) return;
-      const host = this.host;
-      if (!host.saveComparison) return;
-      save.state = "saving";
-      this.renderLog();
-      void host.saveComparison(comparison, save.anchor).then(
-        result => {
-          save.state = result.ok ? "saved" : "failed";
-          save.reason = result.ok ? undefined : result.reason;
-          this.renderLog();
-        },
-        error => {
-          save.state = "failed";
-          save.reason = errorMessage(error);
-          this.renderLog();
-        }
-      );
-    });
-  }
-  private buildImages(row: HTMLElement, blocks: MapChatImages[]): void {
-    const live = blocks.filter(block => !block.stale);
-    if (live.length) this.buildImageResult(row, live);
-    const old = blocks.filter(block => block.stale);
-    if (old.length) this.buildStaleImages(row, old);
-  }
-  private buildImageResult(row: HTMLElement, blocks: MapChatImages[]): void {
-    const pending = blocks.filter(block => block.state === "searching");
-    const box = row.createDiv({
-      cls: `vam-map-chat-images ${pending.length ? "is-searching" : "is-done"}`,
-      attr: { role: "group", "aria-label": t("ui.map_chat_images_label") }
-    });
-    const placed = blocks.filter(block => placedImage(block)).length;
-    const head = box.createDiv({ cls: "vam-map-chat-images-status" });
-    if (pending.length) {
-      const current = pending.find(block => block.running) ?? pending[0];
-      head.setText(
-        current.looking
-          ? t("ui.map_chat_images_looking")
-          : t("ui.map_chat_images_searching_0", clip(current.nodeTitle || current.query, 80))
-      );
-      box.createDiv({
-        cls: "vam-map-chat-images-progress",
-        text: t("ui.map_chat_images_progress_0_1", blocks.length - pending.length, blocks.length)
-      });
-      const stop = box.createEl("button", {
-        cls: "vam-map-chat-images-stop",
-        text: t("ui.map_chat_images_stop"),
-        attr: { type: "button" }
-      });
-      stop.addEventListener("click", () => {
-        for (const block of pending) block.stop?.();
-      });
-    } else {
-      const missed = blocks.length - placed;
-      head.setText(
-        blocks.every(block => block.canvas)
-          ? placed
-            ? t("ui.map_chat_images_canvas_done")
-            : (imageCheckWords(blocks[0]) ?? t(canvasMissedKey(blocks)))
-          : missed
-            ? t("ui.map_chat_images_summary_0_1", placed, missed)
-            : t("ui.map_chat_images_summary_0", placed)
-      );
-    }
-    const list = box.createDiv({ cls: "vam-map-chat-images-list", attr: { role: "list" } });
-    for (const block of blocks) {
-      const cell = list.createDiv({ cls: "vam-map-chat-images-item", attr: { role: "listitem" } });
-      const item = placedImage(block);
-      if (item) {
-        cell.createEl("img", {
-          cls: "vam-map-chat-images-thumb",
-          attr: { src: item.candidate.url, alt: "", loading: "lazy", referrerpolicy: "no-referrer" }
-        });
-        const text = cell.createDiv({ cls: "vam-map-chat-images-text" });
-        text.createDiv({
-          cls: "vam-map-chat-images-topic",
-          text: clip(block.canvas ? block.query : block.nodeTitle, 80)
-        });
-        text.createDiv({ cls: "vam-map-chat-images-title", text: clip(item.candidate.title, 80) });
-        if (item.candidate.source)
-          text.createEl("a", {
-            cls: "vam-map-chat-images-source",
-            text: t("ui.map_chat_images_source"),
-            attr: {
-              href: item.candidate.source,
-              target: "_blank",
-              rel: "noopener noreferrer",
-              "aria-label": t("ui.map_chat_images_source_0", clip(item.candidate.title))
-            }
-          });
-        continue;
-      }
-      cell.addClass("is-missed");
-      const text = cell.createDiv({ cls: "vam-map-chat-images-text" });
-      text.createDiv({ cls: "vam-map-chat-images-topic", text: clip(block.nodeTitle || block.query, 80) });
-      const why =
-        block.state === "searching"
-          ? block.looking
-            ? t("ui.map_chat_images_looking")
-            : block.running
-              ? t("ui.map_chat_images_searching_0", clip(block.query, 80))
-              : t("ui.map_chat_images_queued")
-          : block.state === "stopped"
-            ? t("ui.map_chat_images_stopped")
-            : block.state === "failed"
-              ? (imageCheckWords(block) ?? t("ui.map_chat_images_failed_0", clip(block.reason ?? "", 160)))
-              : (block.reason ?? imageCheckWords(block) ?? t("ui.map_chat_images_none"));
-      text.createDiv({ cls: "vam-map-chat-images-reason", text: why });
-    }
-  }
-  /** Older saved records: what was listed, read-only (no link, no thumbnail, nothing to press). */
-  private buildStaleImages(row: HTMLElement, blocks: MapChatImages[]): void {
-    const box = row.createDiv({
-      cls: "vam-map-chat-images is-stale",
-      attr: { role: "group", "aria-label": t("ui.map_chat_images_label") }
-    });
-    box.createDiv({ cls: "vam-map-chat-stale-note", text: t("ui.map_chat_record_stale") });
-    const list = box.createDiv({ cls: "vam-map-chat-images-list", attr: { role: "list" } });
-    for (const block of blocks)
-      for (const item of block.items) {
-        const cell = list.createDiv({ cls: "vam-map-chat-images-item", attr: { role: "listitem" } });
-        const text = cell.createDiv({ cls: "vam-map-chat-images-text" });
-        // A saved picture's `inserted` is "topic: picture title": it is the one line (the title is not said twice).
-        if (item.inserted)
-          text.createDiv({
-            cls: "vam-map-chat-images-state is-inserted",
-            text: t("ui.map_chat_images_inserted_0", clip(item.inserted))
-          });
-        else text.createDiv({ cls: "vam-map-chat-images-title", text: clip(item.candidate.title, 80) });
-      }
-  }
-  private buildChoices(row: HTMLElement, choices: MapChatChoices): void {
-    const box = row.createDiv({ cls: "vam-map-chat-choices" });
-    box.setAttr("role", "group");
-    box.setAttr("aria-label", choices.prompt);
-    box.createDiv({ cls: "vam-map-chat-choices-prompt", text: choices.prompt });
-    if (choices.stale) {
-      box.addClass("is-stale");
-      box.createDiv({ cls: "vam-map-chat-stale-note", text: t("ui.map_chat_record_stale") });
-      for (const option of choices.options)
-        this.makeInert(
-          box.createEl("button", { cls: "vam-map-chat-choice", text: option.label, attr: { type: "button" } })
-        );
-      return;
-    }
-    const buttons: HTMLButtonElement[] = [];
-    for (const option of choices.options) {
-      const button = box.createEl("button", {
-        cls: "vam-map-chat-choice",
-        text: option.label,
-        attr: { type: "button" }
-      });
-      button.disabled = choices.picked;
-      buttons.push(button);
-      button.addEventListener("click", () => {
-        if (choices.picked) return;
-        choices.picked = true;
-        for (const other of buttons) other.disabled = true;
-        // One pick ends every list of maps shown so far.
-        this.retireChoices(choices);
-        option.pick();
-        this.focusInput();
-      });
-    }
   }
 
   // ---- ⚙ execution settings ------------------------------------------------------------------------------------------

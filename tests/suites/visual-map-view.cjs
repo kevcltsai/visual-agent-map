@@ -2383,7 +2383,7 @@ integrationTest('hypothesis-evidence: adding and removing a relation in the pane
   assert.equal(changes.length, 1); assert.equal(changes[0], false, 'no derived-data rebuild for a relation change');
   assert.equal('topicRelations' in doc, false, 'the empty list is dropped from Map.md');
   assert.equal(dom.byLabel(factPanel, 'Remove relation: Supports → HYP'), undefined, 'the row is gone after the change');
-  await view.addRelation('fact', 'hyp', 'supports'); await view.addRelation('fact', 'hyp', 'supports'); await view.addRelation('fact', 'other', 'supports'); await view.addRelation('hyp', 'hyp', 'supports');
+  await view.relationLines.addRelation('fact', 'hyp', 'supports'); await view.relationLines.addRelation('fact', 'hyp', 'supports'); await view.relationLines.addRelation('fact', 'other', 'supports'); await view.relationLines.addRelation('hyp', 'hyp', 'supports');
   assert.deepEqual(plain(doc.topicRelations), [{ kind: 'supports', from: 'fact', to: 'hyp' }, { kind: 'supports', from: 'fact', to: 'other' }], 'added once each; the duplicate and the self link are refused, an ordinary-topic target is allowed');
   assert.equal(changes.length, 3, 'one remove and the two allowed adds; a refused duplicate or self link never reaches mapChange (V3.3 A8 R1)');
 });
@@ -2490,7 +2490,7 @@ integrationTest('hypothesis-evidence: the panel lists relations at both ends, ea
   const hypPanel = dom.element('panel'); view.renderHypothesisSection(hypPanel, view.map.nodes[1]);
   await dom.byLabel(hypPanel, 'Remove relation: OTHER → Prerequisite').fire('click'); await dom.tick();
   assert.equal(changes.length, 2); assert.equal(doc.topicRelations.some(r => r.kind === 'prerequisite'), false, 'removable from the other end too');
-  await view.addRelation('fact', 'other', 'prerequisite'); await view.addRelation('fact', 'other', 'prerequisite'); await view.addRelation('other', 'fact', 'prerequisite'); await view.addRelation('hyp', 'hyp', 'prerequisite');
+  await view.relationLines.addRelation('fact', 'other', 'prerequisite'); await view.relationLines.addRelation('fact', 'other', 'prerequisite'); await view.relationLines.addRelation('other', 'fact', 'prerequisite'); await view.relationLines.addRelation('hyp', 'hyp', 'prerequisite');
   assert.deepEqual(plain(doc.topicRelations.filter(r => r.kind === 'prerequisite')), [{ kind: 'prerequisite', from: 'fact', to: 'other' }], 'added once; duplicate, cycle-closing and self links refused');
 });
 // ---- hypothesis-evidence (P5): selectable relation lines, names on hover/selection, selection highlight ----
@@ -2544,7 +2544,7 @@ integrationTest('hypothesis-evidence: a selected line is is-selected and both en
   preHit.fire('pointerdown', { stopPropagation() {} }); assert.deepEqual(marks(), ['fact', 'other'], 'ends move to the newly selected line'); assert.ok(!ev.classes.includes('is-selected'));
   // Escape
   view.commitSelection = (...args) => view.applySelectionState(...args);
-  view.selection.selectRelation(heKey(heRel[0])); view.syncRelationClasses();
+  view.selection.selectRelation(heKey(heRel[0])); view.relationLines.syncRelationClasses();
   view.selection.deselectRelation(view.selection.state.selectedRelation); view.commitSelection(null, null, []);
   assert.deepEqual(marks(), []); assert.ok(!ev.classes.includes('is-selected'), 'clearing through the selection path repaints in place');
   // picking a topic
@@ -2732,7 +2732,7 @@ integrationTest('card settings (ticket 41): the other-card list never holds the 
   const viaRow = core.serializeMap(fx.view.map);
   const reference = heFixture({ topics, notes: heNotes(topics.map(n => [n.id, {}])) });
   reference.view.mapWrite.mapChange = async change => { change(reference.view.map); };
-  await reference.view.addRelation('a', 'b', 'contradicts');
+  await reference.view.relationLines.addRelation('a', 'b', 'contradicts');
   assert.equal(viaRow, core.serializeMap(reference.view.map), 'the saved Map.md is byte for byte what addRelation writes');
   assert.match(viaRow, /contradicts/);
 });
@@ -2758,9 +2758,9 @@ integrationTest('hypothesis-evidence: a second relation on the same pair cannot 
   const topics = [node('a'), node('b', 'a'), node('c')];
   const { view, doc } = heFixture({ topics, notes: heNotes(topics.map(n => [n.id, {}])), relations: [{ kind: 'supports', from: 'a', to: 'c' }] });
   view.enqueue = work => work(); view.mapWrite.mapChange = async (change, rebuild) => { change(view.map); };
-  await view.addRelation('a', 'c', 'supports'); await view.addRelation('a', 'c', 'contradicts'); await view.addRelation('c', 'a', 'supports'); await view.addRelation('c', 'a', 'related'); await view.addRelation('a', 'c', 'related');
+  await view.relationLines.addRelation('a', 'c', 'supports'); await view.relationLines.addRelation('a', 'c', 'contradicts'); await view.relationLines.addRelation('c', 'a', 'supports'); await view.relationLines.addRelation('c', 'a', 'related'); await view.relationLines.addRelation('a', 'c', 'related');
   assert.deepEqual(plain(doc.topicRelations), [{ kind: 'supports', from: 'a', to: 'c' }], 'all five attempts are refused');
-  await view.addRelation('a', 'b', 'derives_from'); await view.addRelation('b', 'a', 'supports');
+  await view.relationLines.addRelation('a', 'b', 'derives_from'); await view.relationLines.addRelation('b', 'a', 'supports');
   assert.deepEqual(plain(doc.topicRelations), [{ kind: 'supports', from: 'a', to: 'c' }, { kind: 'derives_from', from: 'a', to: 'b' }], 'the parent and child pair takes one relation; the reverse is refused');
 });
 integrationTest('hypothesis-evidence: with no legal target the list says so for that kind and cannot be used (decision #37)', () => {
@@ -3356,7 +3356,7 @@ integrationTest('card search (relations): typing filters by title with the upper
 });
 integrationTest('card search (relations): choosing a result adds the relation at once, clears the field and repaints; there is no Add button; the anchor link sits below the row', async () => {
   const fx = heFixture(); fx.view.enqueue = work => work(); fx.view.mapWrite.mapChange = async change => { change(fx.view.map); };
-  fx.view.anchorRelationsEditable = () => true;
+  fx.view.relationLines.anchorRelationsEditable = () => true;
   const panel = dom.element('panel'); fx.view.renderHypothesisSection(panel, fx.view.map.nodes[0]);
   heTargetInput(panel).value = 'oth';
   await heAddRelation(panel, 'related', 'other');

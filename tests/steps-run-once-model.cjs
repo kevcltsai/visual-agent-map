@@ -186,9 +186,9 @@ test('the host default label: the tree model unless the target topic resolves to
   h.host.settings.cliModel = 'cur-x';
   h.host.currentModelChoice = () => ({ model: 'content-y', reasoning: 'low' });
   h.host.treeModelChoice = () => ({ model: 'cur-x', reasoning: 'low' });
-  assert.equal(await h.view.outlineModelLabel(null), 'Follow current model (L:cur-x)');
-  assert.equal(await h.view.outlineModelLabel(h.nodes[0].id), 'Follow upper topic (L:gpt-x)');
-  assert.equal(await h.view.outlineModelLabel(h.nodes[1].id), 'Follow current model (L:cur-x)');
+  assert.equal(await h.view.outlineImportRun.outlineModelLabel(null), 'Follow current model (L:cur-x)');
+  assert.equal(await h.view.outlineImportRun.outlineModelLabel(h.nodes[0].id), 'Follow upper topic (L:gpt-x)');
+  assert.equal(await h.view.outlineImportRun.outlineModelLabel(h.nodes[1].id), 'Follow current model (L:cur-x)');
 });
 test('merging with no upper topic uses the current model choice, not a direct read of the settings', async () => {
   const h = await harness([['Root', 'gpt-6-luna', 'workspace']]);

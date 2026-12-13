@@ -235,9 +235,9 @@ test('B08 render: an ordinary card builds one action context and never looks the
   const h = await harness([['a', null, { noAi: true }], ['b', null]]);
   h.view.labelCard = () => {};
   const count = { ctx: 0, outline: 0 };
-  const ctxOf = h.view.cardActionContext.bind(h.view), outlineOf = h.view.outlineImportTarget.bind(h.view);
+  const ctxOf = h.view.cardActionContext.bind(h.view), outlineOf = h.view.outlineImportRun.outlineImportTarget.bind(h.view);
   h.view.cardActionContext = target => { count.ctx++; return ctxOf(target); };
-  h.view.outlineImportTarget = () => { count.outline++; return outlineOf(); };
+  h.view.outlineImportRun.outlineImportTarget = () => { count.outline++; return outlineOf(); };
   h.view.renderNode(h.node('a'));
   assert.deepEqual(count, { ctx: 1, outline: 0 }, 'ordinary card');
   count.ctx = 0; count.outline = 0;

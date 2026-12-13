@@ -500,7 +500,7 @@ test('21: the card "+" and the toolbar "+ Topic" open a type list (six types and
   h.view.canvasItemEdits.canEditText = () => true;
   const textUnder = []; h.view.textNodes.addTextNodeUnder = parent => textUnder.push(parent?.id ?? null);
   const leaf = h.map().nodes.find(n => n.id === h.ids.leaf);
-  h.view.openAddMenu({}, leaf);
+  h.view.cardMenu.openAddMenu({}, leaf);
   const menu = menus[0];
   assert.equal(menu.shown, true); assert.equal(menu.selected, 0, 'Enter takes the first row');
   assert.equal(menu.items.length, 8, 'six types, the AI card, then the text block');
@@ -556,7 +556,7 @@ test('F21: Mod+Enter, Shift+Enter, the type list and the card "+" all leave the 
       const menus = [];
       h.view.uiParts.newMenu = () => { const m = { items: [], addSeparator() { return m; }, addItem(cb) { const it = { setTitle() { return this; }, setIcon() { return this; }, onClick(f) { this.run = f; return this; } }; cb(it); m.items.push(it); return m; }, showAtMouseEvent() {}, select() {} }; menus.push(m); return m; };
       h.view.canvasItemEdits.canEditText = () => true;
-      h.view.openAddMenu({}, h.map().nodes.find(n => n.id === h.ids.leaf));
+      h.view.cardMenu.openAddMenu({}, h.map().nodes.find(n => n.id === h.ids.leaf));
       menus[0].items[0].run();
     } else if (entry === 'mod') { h.view.contentEl.ownerDocument = { activeElement: h.card('leaf') }; modCtrlEnter(h); }
     else { h.view.contentEl.ownerDocument = { activeElement: h.card('root') }; h.view.scope.keys.find(k => k.key === 'Enter' && k.modifiers.length === 1 && k.modifiers[0] === 'Shift').func({ key: 'Enter', isComposing: false, defaultPrevented: false }, {}); }
@@ -632,7 +632,7 @@ const scopeKey = (h, modifiers, key) => h.view.scope.keys.find(k => k.key === ke
 const contextItems = (h, key) => {
   const items = [];
   const menu = { addItem(cb) { const it = {}; cb({ setTitle(t) { it.title = t; return this; }, setIcon() { return this; }, onClick(fn) { it.run = fn; return this; }, setDisabled(d) { it.disabled = d; return this; }, setWarning() { return this; }, setChecked() { return this; }, setSection() { return this; }, setSubmenu() { return menu; } }); items.push(it); return menu; }, addSeparator() { return menu; } };
-  h.view.addCardMenuActions(menu, h.view.map.nodes.find(n => n.id === h.ids[key]), true);
+  h.view.cardMenu.addCardMenuActions(menu, h.view.map.nodes.find(n => n.id === h.ids[key]), true);
   return items;
 };
 

@@ -1,6 +1,10 @@
 import { MapQueue } from "./map-queue";
 import { TopicProperties } from "./topic-properties";
 import { UiParts } from "./ui-parts";
+import { ImageDrop } from "./image-drop";
+import { ChatSources } from "./chat-sources";
+import { MapFiles } from "./map-files";
+import { SelectionBar } from "./selection-bar";
 import { type NoteLoadState, NoteLoading } from "./note-loading";
 import { CardPaintPass } from "./card-paint-pass";
 import { BranchFocus } from "./branch-focus";
@@ -9,11 +13,9 @@ import { TextMenu } from "./text-menu";
 import { errorMessage } from "../../core/error-message";
 import { cardOutputLanguage, outputLanguageForMap } from "../../core/content-language";
 import {
-  addImage,
   treeTextNodes,
   findAnnotatedImage,
   isAnnotatedImage,
-  IMAGE_MIN_SIZE,
   type AnnotatedImageItem,
   type ImageItem,
   type TextItem
@@ -28,7 +30,6 @@ import {
 } from "./knowledge-refs";
 import { summaryTextBox } from "./summary-bracket-geometry";
 import { isLinked } from "./attachment-store";
-import { imageFilesFrom, imageSize, readImageFile, type ImageFileRefusal } from "./image-input";
 import { MapExport } from "./map-export-control";
 import { focusIsLost } from "./map-focus";
 import type { CorpusCard } from "./cross-map-corpus";
@@ -64,6 +65,7 @@ import { BookStart } from "./book-start";
 import { CardToolbar, cardToolbars } from "./card-toolbar";
 import { PromptState } from "./prompt-state";
 import { CardKeys } from "./card-keys";
+import { CardMenu } from "./card-menu";
 import { CoverEditor } from "./cover-editor";
 import { ImageAnchors } from "./image-anchors";
 import { InspectorSections } from "./inspector-sections";
@@ -121,21 +123,17 @@ import { backgroundResultNotice } from "../../ui/background-run";
 import { formatIssuesPatch } from "./note-write-helpers";
 
 export { formatIssuesPatch };
-import { TOPIC_COLORS } from "../../topic-colors";
-import { appendImageEmbed, withCover, type CoverFrame, type CoverLook } from "./card-cover";
+import { type CoverFrame, type CoverLook } from "./card-cover";
 import { paintCardEdge, type CardEdgeEntry, type CardEdgeSide } from "./card-edge-entry";
-import { keepSubmenuBeside } from "./submenu-beside";
 import { cardIndex } from "./card-index";
 import { nextZoomTier } from "./zoom-tier";
 export { COVER_MAX_HEIGHT_RATIO, coverFrameRatio } from "./cover-layout";
-import { TOPIC_KIND_SHAPES, kindIconId, renderShapeBackground, showsToResearch } from "./topic-kind-shape";
-import { randomUUID } from "node:crypto";
+import { TOPIC_KIND_SHAPES, renderShapeBackground, showsToResearch } from "./topic-kind-shape";
 import type VisualAgentMapPlugin from "../../main";
-import { t, topicStatusLabel, type TranslationKey, type ContentLanguage } from "../../i18n";
+import { t, topicStatusLabel, type ContentLanguage } from "../../i18n";
 import {
   FileSystemAdapter,
   ItemView,
-  type Editor,
   Menu,
   Modal,
   MarkdownView,
@@ -175,8 +173,7 @@ import { ChatWriteGate } from "./chat-write-gate";
 import { type DeletedMap, MapFile, type MapFileHost } from "./session/map-file";
 import { type Action, MapSession } from "./session/map-session";
 import { type StagedEdit } from "./session/staged-edit";
-import { MapSwitcherModal } from "../../ui/modals/map-switcher-modal";
-import { KeyboardShortcutsModal, shortcutLabel } from "../../ui/modals/keyboard-shortcuts-modal";
+import { KeyboardShortcutsModal } from "../../ui/modals/keyboard-shortcuts-modal";
 import {
   canParent,
   clone,
@@ -237,7 +234,7 @@ import { errorNotice, stylePickerFor, type StylePicker } from "./note-style-pick
 import type { Suggestion } from "../../ai/types";
 import { type TreeProposal } from "../../core/steps/structure-review/tree-proposals";
 import { targetIs } from "../../ui/preview-utils";
-import { TOPIC_KINDS, type HypothesisLeaning, type HypothesisStrength, type TopicKind } from "../../note-values";
+import { type HypothesisLeaning, type HypothesisStrength, type TopicKind } from "../../note-values";
 import { hypothesisTagText, renderHypothesisTag } from "./hypothesis-label";
 import {
   bottomInsetFromRects,
@@ -280,20 +277,14 @@ import {
   actionsFor,
   CARD_ACTION_REASONS,
   CARD_COMMANDS,
-  CARD_TOOLBAR,
-  cardActionKind,
-  shortcutKeysFor,
-  titleKeyFor,
   type CardActionContext,
-  type CardActionHost,
-  type CardActionId
+  type CardActionHost
 } from "./card-actions";
 import { type StructureSuggestion } from "../../core/structure-review-service";
-import { ancestorTrail, createCardSearchField, type CardSearchSource } from "../../ui/card-search-field";
+import { createCardSearchField } from "../../ui/card-search-field";
 import { TopicTreeModal } from "../../ui/modals/topic-tree-modal";
 import { AiCardEditor } from "./ai-card-editor";
 import { OutlineAiDraft } from "./outline-ai-draft";
-import { openBatchColorPopover, openBatchSizePopover, type BatchColorPopover } from "./batch-popover";
 import { type TopicChatRunPorts } from "./topic-chat-run";
 import type { ResearchProgress } from "./research-progress";
 import { ResearchStageClock } from "./research-stage-clock";
@@ -366,13 +357,6 @@ export type MapCommandAction =
   | "shortcuts";
 /** How long a map open reads before the cards are drawn ahead of their notes. */
 const NOTE_LOAD_FRAME_DELAY_MS = 150;
-
-/** The Notice of a picture file that was not taken. */
-const IMAGE_REFUSAL_KEY = {
-  "too-large": "ui.canvas_image_too_large",
-  unreadable: "ui.canvas_image_unreadable",
-  refused: "ui.canvas_image_refused"
-} as const satisfies Record<ImageFileRefusal, TranslationKey>;
 
 export class VisualAgentMapView extends ItemView {
   private sessionState?: MapSession;
@@ -449,7 +433,7 @@ export class VisualAgentMapView extends ItemView {
   /** The file ledger of this conversation (what it wrote, what the user dragged in, what it may read back); the record marks are written here by {@link markOwnFilesRecorded}. */
   private chatFiles = new MapChatFiles({
     read: async key => {
-      const source = await this.readChatFile(key);
+      const source = await this.chatSources.readChatFile(key);
       return source ? { path: source.file.path, text: source.text } : null;
     },
     mapFolder: () => normalizeVaultPath(this.plugin.repo.topicRoot(this.path))
@@ -531,7 +515,7 @@ export class VisualAgentMapView extends ItemView {
     arrangeAll: map => this.mapLayout.arrangeAll(map),
     focusNode: target => this.focusNode(target),
     flushChatRender: () => this.flushChatRender(),
-    readChatFile: path => this.readChatFile(path),
+    readChatFile: path => this.chatSources.readChatFile(path),
     chatFileText: path => this.chatUndo.chatFileText(path),
     chatUndoRefusal: () => this.chatUndo.chatUndoRefusal(),
     chatReadableNow: key => this.chatFiles.readableNow(key),
@@ -679,8 +663,6 @@ export class VisualAgentMapView extends ItemView {
   }
   /** The hint on an empty canvas, which follows the chat while it builds a map. */
   private emptyMapEl: HTMLElement | null = null;
-  /** The note the user last had open beside the map; dropped text is assumed to come from it. */
-  private lastMarkdownPath: string | null = null;
   /** The deleted map kept for undo (owned by the map file; read by the trash notice and tests). */
   get deletedMap(): DeletedMap | null {
     return this.mapFile.deleted;
@@ -782,10 +764,6 @@ export class VisualAgentMapView extends ItemView {
     isMerging: (id, except) => this.runAvailability.isMerging(id, except as MergeTask | undefined),
     promptRunning: id => this.livingRun.promptEntryOf(id)?.status === "running"
   });
-  /** The selection bar's Color popover (B19b); a new bar (a repaint, a changed selection) closes it. */
-  private batchColorPop: BatchColorPopover | null = null;
-  /** The selection bar's Size popover (B19c), closed the same way. */
-  private batchSizePop: BatchColorPopover | null = null;
   private reviewControlState?: StructureReviewControl;
   private titleSuggestState?: TitleSuggest;
   /** The suggested titles of the open map's cards (title-suggest.ts). */
@@ -843,8 +821,6 @@ export class VisualAgentMapView extends ItemView {
       }
     }));
   }
-  /** Last pointer position over the canvas in client pixels; a pasted picture goes there (D6). */
-  private lastCanvasPointer: { x: number; y: number } | null = null;
   private zoomLabel: HTMLElement | null = null;
   private refreshTimer: number | null = null;
   private viewportTimer: number | null = null;
@@ -1120,7 +1096,8 @@ export class VisualAgentMapView extends ItemView {
     if (typeof workspace?.on !== "function" || typeof this.registerEvent !== "function") return;
     this.registerEvent(
       workspace.on("active-leaf-change", leaf => {
-        if (leaf?.view instanceof MarkdownView && leaf.view.file) this.lastMarkdownPath = leaf.view.file.path;
+        if (leaf?.view instanceof MarkdownView && leaf.view.file)
+          this.chatSources.lastMarkdownPath = leaf.view.file.path;
         this.drawWhenShown();
         this.chat?.refreshNote();
         this.syncStatusBarClearance();
@@ -1647,7 +1624,7 @@ export class VisualAgentMapView extends ItemView {
     this.closeAiCardPopover();
     this.cardStyle.styleOpen?.pop.close();
     this.treeProofMenu.treePicker?.pop.close();
-    this.batchColorPop?.close(false);
+    this.selectionBar.batchColorPop?.close(false);
     this.topicChatRequest.topicChatSessions.clear();
     if (this.plugin.repo.isDisposed()) this.topicChatRequest.topicChatRecords?.dispose();
     else this.topicChatRequest.topicChatRecords?.close();
@@ -1930,6 +1907,69 @@ export class VisualAgentMapView extends ItemView {
       flushChatRender: () => this.flushChatRender(),
       focusNode: (node, persist, measured) => this.focusNode(node, persist, measured),
       fit: () => this.fit()
+    }));
+  }
+  private imageDropState?: ImageDrop;
+  /** Pictures coming in by drop, paste or the file picker, onto the canvas or onto a card (image-drop.ts). */
+  get imageDrop(): ImageDrop {
+    return (this.imageDropState ??= new ImageDrop({
+      session: () => this.session,
+      app: () => this.app,
+      contentEl: () => this.contentEl,
+      mapCanvas: () => this.mapCanvas,
+      canvasItemEdits: () => this.canvasItemEdits,
+      topicProperties: () => this.topicProperties,
+      selection: () => this.selection,
+      mapQueue: () => this.mapQueue,
+      mapWrite: () => this.mapWrite,
+      cardMenuWhileLoading: () => this.cardMenu.cardMenuWhileLoading(),
+      onCanvasContextMenu: event => this.onCanvasContextMenu(event)
+    }));
+  }
+  private chatSourcesState?: ChatSources;
+  /** Where the chat and the card searches read from: the notes on screen, a note's text and a card's sources (chat-sources.ts). */
+  get chatSources(): ChatSources {
+    return (this.chatSourcesState ??= new ChatSources({
+      session: () => this.session,
+      app: () => this.app,
+      contentEl: () => this.contentEl,
+      ancestorChain: node => this.ancestorChain(node),
+      isImageRootId: id => this.isImageRootId(id)
+    }));
+  }
+  private mapFilesState?: MapFiles;
+  /** Switching, adding, duplicating, repairing and starting maps, and the list of archived notes (map-files.ts). */
+  get mapFiles(): MapFiles {
+    return (this.mapFilesState ??= new MapFiles({
+      session: () => this.session,
+      app: () => this.app,
+      plugin: () => this.plugin,
+      contentEl: () => this.contentEl,
+      mapQueue: () => this.mapQueue,
+      uiParts: () => this.uiParts,
+      chat: () => this.chat,
+      render: () => this.render(),
+      hasRunningWork: () => this.hasRunningWork(),
+      openMapInMutation: path => this.openMapInMutation(path),
+      startMapTitleEdit: () => this.cardTextEdit.startMapTitleEdit(),
+      deleteCurrentMap: () => this.deleteCurrentMap(),
+      parkFile: (file, collection, state) => this.topicRemoval.parkFile(file, collection, state)
+    }));
+  }
+  private selectionBarState?: SelectionBar;
+  /** The bar along the canvas bottom while cards are picked, its Color and Size popovers and its ⋯ menu (selection-bar.ts). */
+  get selectionBar(): SelectionBar {
+    return (this.selectionBarState ??= new SelectionBar({
+      session: () => this.session,
+      selection: () => this.selection,
+      mapQueue: () => this.mapQueue,
+      mapLayout: () => this.mapLayout,
+      topicProperties: () => this.topicProperties,
+      bookStart: () => this.bookStart,
+      uiParts: () => this.uiParts,
+      cardContext: () => this.cardContext,
+      selectionBarEl: () => this.selectionBarEl,
+      cardActionContext: ids => this.cardActionContext(ids)
     }));
   }
   private uiPartsState?: UiParts;
@@ -2467,57 +2507,6 @@ export class VisualAgentMapView extends ItemView {
   }
   /** The side option on "+ Topic": one topic by default, or a pasted outline for several at once. */
   /**
-   * The "+" of a card and the toolbar's "+ Topic": a list of what to add (the six topic types and a text block). One pick makes
-   * it; Enter takes the first row, "Topic". Esc closes the list and adds nothing.
-   */
-  private openAddMenu(event: MouseEvent, parent: MapNode | null, afterTextId?: string): void {
-    if (this.presentation || this.runAvailability.bookLock().structure) return;
-    const menu = this.uiParts.newMenu();
-    this.uiParts.drawInDom(menu);
-    this.fillAddMenu(menu, parent, afterTextId);
-    menu.showAtMouseEvent(event);
-    // Enter on a freshly opened list takes its first row.
-    (menu as unknown as { select?: (index: number) => void }).select?.(0);
-  }
-  /** The add list's rows: the six topic types and, where text may follow, a text block. */
-  private fillAddMenu(menu: Menu, parent: MapNode | null, afterTextId?: string): void {
-    for (const kind of TOPIC_KINDS)
-      menu.addItem(item =>
-        item
-          .setTitle(t(TOPIC_KIND_SHAPES[kind].labelKey))
-          .setIcon(kindIconId(kind))
-          .onClick(() =>
-            this.whenEditing(() =>
-              this.mapQueue.enqueue(() =>
-                afterTextId
-                  ? this.addNode(parent, undefined, true, true, kind, false, {}, afterTextId)
-                  : this.addNode(parent, undefined, true, true, kind)
-              )
-            )
-          )
-      );
-    menu.addSeparator();
-    if (!aiCardsHidden() && !this.runAvailability.bookLock().ai)
-      menu.addItem(item => {
-        item
-          .setTitle(t("ui.ai_card"))
-          .setIcon("star")
-          .onClick(() => this.whenEditing(() => this.openAiCardPopover(null, parent, afterTextId)));
-        (item as unknown as { dom?: HTMLElement }).dom?.createSpan?.({
-          cls: "vam-menu-hint",
-          text: t("ui.ai_card_hint")
-        });
-      });
-    // Text after a text block is not offered: only topics follow a block.
-    if (this.canvasItemEdits.canEditText() && !afterTextId)
-      menu.addItem(item =>
-        item
-          .setTitle(t("ui.text_node_add"))
-          .setIcon("text-cursor-input")
-          .onClick(() => this.whenEditing(() => this.textNodes.addTextNodeUnder(parent)))
-      );
-  }
-  /**
    * Apply of the "Edit card" dialog: the cover/size/position/width write, then a changed title or summary through
    * noteChange (the same path as the map's rename and a summary write: validation, preview follow, undo bookkeeping).
    * Everything pushed is folded into ONE undo step.
@@ -2552,21 +2541,6 @@ export class VisualAgentMapView extends ItemView {
           .setIcon("file-output")
           .onClick(() => this.mapExport.exportExchange(format))
       );
-  }
-  /** "New map": an untitled empty map opens at once (no name is asked); the first message names it, the title renames it. */
-  private openNewMindMapModal(): void {
-    let created = "";
-    void this.plugin
-      .mutate(async () => {
-        const titles = (await this.plugin.repo.topics()).map(topic => topic.title);
-        const title = uniqueDefaultName(t("ui.untitled_mind_map"), titles);
-        const mapPath = await this.plugin.repo.createMap(title);
-        // With a map open the new one gets its own tab (after this mutation), so this tab's work is not stopped.
-        if (this.map) created = mapPath;
-        else await this.openMapInMutation(mapPath);
-      })
-      .then(() => (created ? this.plugin.openMapInNewTab(created) : undefined))
-      .catch(error => errorNotice(error));
   }
   private cancelPendingRefresh(): void {
     if (this.refreshTimer !== null) window.clearTimeout(this.refreshTimer);
@@ -2658,47 +2632,6 @@ export class VisualAgentMapView extends ItemView {
       if (this.deletedMap?.path !== file.path) this.history.clear();
       this.render();
     } else this.changed(file);
-  }
-  /** "Switch mind map": a searchable list (type to filter) whose rows say how the maps differ. */
-  private openMapSwitcher(): void {
-    this.mapQueue.enqueue(async () => {
-      const items = await this.plugin.repo.mapSwitcherItems();
-      this.uiParts.openMapModal(
-        new MapSwitcherModal(this.app, items, this.path, item => this.switchToMap(item.mapPath))
-      );
-    });
-  }
-  /**
-   * Choosing a map in the switcher: a map that is open in another tab is shown there; while this tab has running work the map
-   * opens in a new tab (swapping would stop that work); otherwise it replaces this tab's map.
-   */
-  private switchToMap(path: string): void {
-    const open = path === this.path ? undefined : this.plugin.findMapLeaf(path);
-    // Deferred: the switcher is still closing and would take the focus back from the pane it is about to show.
-    if (open) window.setTimeout(() => void this.plugin.showLeaf(open), 0);
-    else if (path !== this.path && this.hasRunningWork())
-      void this.plugin.openMapInNewTab(path).catch(error => errorNotice(error));
-    else this.mapQueue.enqueue(() => this.openMapInMutation(path));
-  }
-  /** The title ▾ menu: switch, rename, duplicate and delete maps. Adding a map is the header button beside it. */
-  private openMapTitleMenu(event?: MouseEvent): void {
-    const menu = this.uiParts.newMenu();
-    const add = (title: string, icon: string, action: () => void, warning = false): void => {
-      menu.addItem(item => {
-        item.setTitle(title).setIcon(icon).onClick(action);
-        if (warning) item.setWarning(true);
-      });
-    };
-    add(t("ui.switch_mind_map"), "chevrons-up-down", () => this.openMapSwitcher());
-    if (this.map) {
-      menu.addSeparator();
-      add(t("ui.rename_current_mind_map"), "pencil", () => this.cardTextEdit.startMapTitleEdit());
-      if (!this.map.aim && isManagedMapPath(this.plugin.settings, this.path))
-        add(t("ui.duplicate_current_mind_map"), "copy", () => this.duplicateCurrentMap());
-      menu.addSeparator();
-      add(t("ui.delete_current_mind_map"), "trash-2", () => this.deleteCurrentMap(), true);
-    }
-    this.uiParts.showMenuUnder(menu, event);
   }
   private onResearchProgress(path: string): void {
     if (this.closed || !this.map || !this.mapCanvas.stageEl) return;
@@ -2991,7 +2924,7 @@ export class VisualAgentMapView extends ItemView {
       mapQueue: () => this.mapQueue,
       selection: () => this.selection,
       noteLoading: () => this.noteLoading,
-      addCardActions: (menu, surface, node) => this.addCardActions(menu, surface, node)
+      addCardActions: (menu, surface, node) => this.cardMenu.addCardActions(menu, surface, node)
     }));
   }
   /** A new text block changes the map's structure: refused while a picture-book run locks it (decision #35); existing blocks stay editable. */
@@ -3051,7 +2984,7 @@ export class VisualAgentMapView extends ItemView {
       enqueue: work => this.mapQueue.enqueue(work),
       drawEdges: () => this.edgeLayer.drawEdges(),
       promoteTextNode: id => this.textMenu.promoteTextNode(id),
-      openAddMenu: (event, parent, afterTextId) => this.openAddMenu(event, parent, afterTextId),
+      openAddMenu: (event, parent, afterTextId) => this.cardMenu.openAddMenu(event, parent, afterTextId),
       openUnlinkMenu: (id, anchor) => this.textMenu.openUnlinkMenu(id, anchor),
       liveLinks: text => this.edgeLayer.liveLinks(text),
       suppressClicksUntil: time => (this.canvasHold.suppressClickUntil = time)
@@ -3123,160 +3056,6 @@ export class VisualAgentMapView extends ItemView {
       { allowEmpty: true }
     ).open();
   }
-  // ---- Adding free images: drop, paste, "Insert image…" (ticket 30, decisions D5, D6, D11) ---------------------------
-  /** Registers the three entries on the canvas; AIM maps and topic selection mode get none (D11). */
-  private setupCanvasImageInput(): void {
-    const viewport = this.mapCanvas.viewportEl;
-    if (!viewport) return;
-    // V3.3 G04-y: the right-click is bound in every state, or the image menu (rows greyed with a reason) never opens while
-    // several topics are picked or the notes load. Without edit rights only the image's own menu answers; the rest stays shut.
-    // Safe only while openImageMenu greys its writing rows in every state where canEditCanvasItems() is false: a new
-    // condition there must also set the image menu's `off` reason.
-    // V3.3 G04-z: a card answers too while the notes load (its ⋯ list opens then, writing rows greyed); in topic selection
-    // the card has no ⋯, so it gets no menu either.
-    viewport.addEventListener("contextmenu", event => {
-      const target = event.target as Element | null;
-      if (
-        this.canvasItemEdits.canEditCanvasItems() ||
-        target?.closest?.(".vam-canvas-image") ||
-        (this.cardMenuWhileLoading() && target?.closest?.(".vam-node"))
-      )
-        this.onCanvasContextMenu(event);
-    });
-    if (!this.canvasItemEdits.canEditCanvasItems()) return;
-    viewport.addEventListener("dragover", event => this.onCanvasDragOver(event));
-    viewport.addEventListener("dragleave", event => this.onCanvasDragLeave(event));
-    viewport.addEventListener("drop", event => this.onCanvasDrop(event));
-    viewport.addEventListener("dragstart", () => {
-      this.internalDrag = true;
-    });
-    viewport.addEventListener("dragend", () => {
-      this.internalDrag = false;
-    });
-    // A drag whose dragend never arrived (its source was redrawn mid-drag) must not block files dragged in later: the
-    // browser sends no pointer events during a drag, so the next one proves it is over.
-    for (const name of ["pointerdown", "pointermove"] as const)
-      viewport.addEventListener(name, () => {
-        this.internalDrag = false;
-      });
-    viewport.addEventListener("pointermove", event => this.onCanvasPointerMove(event));
-  }
-  private onCanvasPointerMove(event: { clientX: number; clientY: number }): void {
-    this.lastCanvasPointer = { x: event.clientX, y: event.clientY };
-  }
-  /** True while a drag that started inside this view (for example a card's own cover image) is under way. */
-  private internalDrag = false;
-  private hasFiles(event: DragEvent): boolean {
-    if (this.internalDrag) return false;
-    const transfer = event.dataTransfer;
-    return !!transfer && ((transfer.files?.length ?? 0) > 0 || Array.from(transfer.types ?? []).includes("Files"));
-  }
-  private onCanvasDragOver(event: DragEvent): void {
-    if (!this.canvasItemEdits.canEditCanvasItems() || !this.hasFiles(event)) return;
-    event.preventDefault();
-    if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
-    this.mapCanvas.viewportEl?.addClass("is-image-drop");
-  }
-  /** The dashed canvas hint goes away when the drag leaves the canvas (not when it only moves onto a child). */
-  private onCanvasDragLeave(event: DragEvent): void {
-    const into = event.relatedTarget as Node | null;
-    if (into && this.mapCanvas.viewportEl?.contains(into)) return;
-    this.mapCanvas.viewportEl?.removeClass("is-image-drop");
-  }
-  private onCanvasDrop(event: DragEvent): void {
-    this.mapCanvas.viewportEl?.removeClass("is-image-drop");
-    const internal = this.internalDrag;
-    this.internalDrag = false;
-    if (internal || !this.canvasItemEdits.canEditCanvasItems() || !this.hasFiles(event)) return;
-    // Any file dropped here stays inside the map: the browser must not open or navigate to it.
-    event.preventDefault();
-    event.stopPropagation();
-    const all = Array.from(event.dataTransfer?.files ?? []),
-      images = imageFilesFrom({ files: all });
-    const point = this.mapCanvas.stagePoint({ x: event.clientX, y: event.clientY });
-    for (const other of all.filter(item => !images.includes(item)))
-      new Notice(t("ui.canvas_image_refused", other.name || "?"));
-    if (images.length && point) this.queueCanvasImages(images, point);
-  }
-  // ---- Pictures on a card: drop and paste (ticket 32, decisions D5, D6) --------------------------------------------
-  /** A card takes a dropped picture only on an ordinary editable map (the same rule as the panel's cover switch). */
-  private cardAcceptsImages(node: MapNode): boolean {
-    return this.canvasItemEdits.canEditCanvasItems() && this.topicProperties.markersEditable(node);
-  }
-  private onCardDragOver(event: DragEvent, card: HTMLElement, node: MapNode): void {
-    if (!this.cardAcceptsImages(node) || !this.hasFiles(event)) return;
-    event.preventDefault();
-    // The card owns this drag: the canvas hint steps aside and its handler does not also take the file.
-    event.stopPropagation();
-    if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
-    this.mapCanvas.viewportEl?.removeClass("is-image-drop");
-    card.addClass("is-drop-target");
-  }
-  private onCardDragLeave(event: DragEvent, card: HTMLElement): void {
-    const into = event.relatedTarget as Node | null;
-    if (into && card.contains(into)) return;
-    card.removeClass("is-drop-target");
-  }
-  private onCardDrop(event: DragEvent, card: HTMLElement, node: MapNode): void {
-    card.removeClass("is-drop-target");
-    // An internal drag's flag stays up here so the drop bubbles on to the canvas handler, which ignores it and ends it.
-    if (!this.cardAcceptsImages(node) || !this.hasFiles(event)) return;
-    event.preventDefault();
-    event.stopPropagation();
-    const all = Array.from(event.dataTransfer?.files ?? []),
-      images = imageFilesFrom({ files: all });
-    for (const other of all.filter(item => !images.includes(item)))
-      new Notice(t("ui.canvas_image_refused", other.name || "?"));
-    if (images.length) this.mapQueue.enqueueMapSession(() => this.attachCardImages(node, images));
-  }
-  /**
-   * Puts each picture on a topic's card: the file is stored beside the note, `![[…]]` is appended to the note's
-   * `## User Notes` section (created when missing) and the first picture also becomes `topic-cover`. One transaction
-   * per picture (attachment, note rewrite and Map.md together), so one undo step each. Undo writes the old note text
-   * back and keeps the file; redo writes the same text again. A switched or closed map drops the result unwritten.
-   */
-  private async attachCardImages(node: MapNode, files: File[]): Promise<void> {
-    if (!this.map || !this.cardAcceptsImages(node)) return;
-    const isCurrent = this.mapQueue.captureMapSession();
-    let first = true;
-    for (const file of files) {
-      const read = await readImageFile(
-        file,
-        isCurrent,
-        (reason, label) => new Notice(t(IMAGE_REFUSAL_KEY[reason], label))
-      );
-      if (read === "stop") return;
-      if (!read) continue;
-      const { data, name } = read;
-      const setCover = first;
-      try {
-        // Last check before anything is written: from here the transaction owns the file and its rollback.
-        if (!isCurrent() || !this.map) return;
-        const viewport = clone(this.map.viewport);
-        const entry = await this.mapWrite
-          .beginMapTransaction()
-          .createAttachment("image", { name, data, sourcePath: node.path })
-          .rewriteNote(node.path, async (target, attachment, scoped) => {
-            const note = this.app.vault.getAbstractFileByPath(target);
-            if (!(note instanceof TFile)) throw new Error(target);
-            const link = attachment("image");
-            await scoped.app.vault.process(note, content => {
-              const withEmbed = appendImageEmbed(content, link);
-              return setCover ? withCover(withEmbed, link) : withEmbed;
-            });
-          })
-          .editMap(this.path, map => {
-            map.viewport = clone(viewport);
-          })
-          .commit({ deferRebuild: true, label: t("ui.topic_cover") });
-        this.history.push(entry);
-        first = false;
-        await this.mapWrite.refreshAfterSavedChange();
-      } catch (error) {
-        errorNotice(error);
-      }
-    }
-  }
   /** The edge "+ Topic card" on a single editable card (V3.3 A6); it sits on the card's edge and never changes its size. */
   private paintCardEdgeEntries(card: HTMLElement, node: MapNode): void {
     if (
@@ -3325,79 +3104,6 @@ export class VisualAgentMapView extends ItemView {
         }
       });
     });
-  }
-  /** The toolbar's ⋯: the card's actions that are not on its toolbar (card-actions.ts ruleMoreSet), in the list's order. */
-  private openCardMoreMenu(button: HTMLElement, node: MapNode): void {
-    if (!this.map || this.presentation) return;
-    const menu = this.uiParts.newMenu(node.id);
-    this.uiParts.drawInDom(menu);
-    this.addCardActions(menu, "more", node);
-    const box = button.getBoundingClientRect();
-    menu.showAtPosition({ x: box.left, y: box.bottom });
-  }
-  /**
-   * A card's right-click actions (card-actions.ts ruleContextSet): its toolbar's, a separator, then its ⋯ list. Remove (the
-   * list's last) only when the caller asks for it.
-   */
-  private addCardMenuActions(menu: Menu, node: MapNode, withRemove = false): void {
-    if (!this.map) return;
-    this.addCardActions(menu, "context", node, withRemove ? [] : ["remove"]);
-  }
-  /**
-   * The card actions `surface` offers for `node` (or for a canvas image, P5.3), in order: a separator after the toolbar's part
-   * and between groups. One that cannot run now stays, greyed, with its reason on the next line; a click checks again before it runs.
-   */
-  private addCardActions(
-    menu: Menu,
-    surface: "more" | "context",
-    node: MapNode | { image: { id: string; annotated: boolean } },
-    skip: readonly CardActionId[] = []
-  ): void {
-    const contextNow = (): CardActionContext =>
-      "image" in node ? { ...this.cardActionContext(null), image: node.image } : this.cardActionContext(node);
-    const ctx = { ...contextNow(), surface };
-    const kind = cardActionKind(ctx);
-    const toolbar: readonly CardActionId[] = kind === "card" || kind === "ai-card" ? CARD_TOOLBAR[kind] : [];
-    let section: number | "toolbar" | null = null;
-    for (const { action, availability } of actionsFor(surface, ctx)) {
-      if (skip.includes(action.id)) continue;
-      const next = toolbar.includes(action.id) ? "toolbar" : action.group;
-      if (section !== null && next !== section) menu.addSeparator();
-      section = next;
-      // The picture book draws its own row and submenu (book-chapter-rewrite.ts); greyed, it is a plain row with the reason.
-      if (action.id === "book" && availability.ok) {
-        action.run(ctx, { menu });
-        continue;
-      }
-      const run = (newTab: boolean, target?: Menu): void =>
-        this.whenEditing(() => {
-          const now = { ...contextNow(), surface };
-          if (action.available(now).ok) action.run(now, { newTab, menu: target });
-        });
-      let sub: Menu | undefined;
-      menu.addItem(item => {
-        item.setTitle(t(titleKeyFor(action, surface, ctx))).setIcon(action.iconFor?.(ctx) ?? action.icon);
-        if (action.warning) item.setWarning(true);
-        if (!availability.ok) {
-          item.setDisabled(true);
-          (item as unknown as { dom?: HTMLElement }).dom?.addClass("vam-menu-has-reason");
-          this.uiParts.menuHint(item, t(availability.reasonKey, ...(availability.reasonArgs ?? [])), "vam-menu-reason");
-          return;
-        }
-        if (action.id === "add-other") {
-          sub = (item as unknown as { setSubmenu?: () => Menu }).setSubmenu?.();
-          if (sub) keepSubmenuBeside(sub, menu);
-          return;
-        }
-        item.onClick(event => run(!!event && (event.metaKey || event.ctrlKey)));
-        const keys = shortcutKeysFor(action);
-        if (action.id === "open-note")
-          this.uiParts.menuHint(item, t("ui.card_menu_open_note_hint", shortcutLabel("Mod")));
-        else if (keys?.length) this.uiParts.menuHint(item, shortcutLabel(keys[0]));
-      });
-      // The other topic types fill its submenu (or this menu, where submenus are not drawn); choosing one adds the topic.
-      if (action.id === "add-other" && availability.ok) action.run(ctx, { menu: sub ?? menu });
-    }
   }
   private planPreviewState?: PlanPreview;
   /** The dashed preview of the chat plan waiting for a yes (chat-plan-overlay.ts). */
@@ -3470,28 +3176,12 @@ export class VisualAgentMapView extends ItemView {
   rerunBookChapterFromNote(notePath: string): string | null {
     return this.chapterRewrite.rerunFromNote(notePath);
   }
-  /** Opens the topic note in a new main-area tab (the details sidebar is the other way to read it). */
-  private openNoteInTab(node: MapNode): void {
-    const file = this.app.vault.getAbstractFileByPath(node.path);
-    if (!(file instanceof TFile)) {
-      new Notice(t("ui.the_file_was_moved_or_deleted_you_can_remove_this_node_from"));
-      return;
-    }
-    void this.app.workspace
-      .getLeaf("tab")
-      .openFile(file)
-      .catch(error => new Notice(error instanceof Error ? error.message : String(error)));
-  }
   /** Keyboard and command route of the fold: focus stays on the card through the repaint. */
   private collapseByKey(node: MapNode): void {
     this.whenEditing(() => {
       this.mapCanvas.focusNodeId = node.id;
       this.layoutControls.toggleCollapsed(node);
     });
-  }
-  /** True while the notes load on a map shown for editing: a card's list still opens, its writing rows greyed (the toolbar draws no ⋯ in topic selection, so no menu there). */
-  private cardMenuWhileLoading(): boolean {
-    return !!this.map && !this.presentation && this.noteLoading.notesLoading() && !this.selection.state.multiSelectMode;
   }
   private onCanvasContextMenu(event: MouseEvent): void {
     const hit = event.target as Element | null;
@@ -3523,7 +3213,7 @@ export class VisualAgentMapView extends ItemView {
     }
     const card = hit?.closest?.<HTMLElement>(".vam-node");
     // While the notes load one card's list still opens, its rows that write greyed with the reason (decision #35, P1.1).
-    const loadingCard = this.cardMenuWhileLoading();
+    const loadingCard = this.cardMenu.cardMenuWhileLoading();
     if (card && !hit?.closest?.(INTERACTIVE_SELECTOR) && (this.summaries.canEditSummary() || loadingCard)) {
       const cardId = [...this.mapCanvas.cardEls].find(([, el]) => el === card)?.[0];
       if (cardId) {
@@ -3540,7 +3230,7 @@ export class VisualAgentMapView extends ItemView {
         const single = topic && !this.selection.state.multiSelectMode ? topic : undefined;
         if (single) {
           this.uiParts.drawInDom(menu);
-          this.addCardMenuActions(menu, single, true);
+          this.cardMenu.addCardMenuActions(menu, single, true);
         }
         // A selection of cards keeps these here.
         if (!single)
@@ -3599,7 +3289,7 @@ export class VisualAgentMapView extends ItemView {
       item
         .setTitle(t("ui.canvas_image_insert"))
         .setIcon("image-plus")
-        .onClick(() => this.openCanvasImagePicker(point))
+        .onClick(() => this.imageDrop.openCanvasImagePicker(point))
     );
     if (this.canvasItemEdits.canEditText())
       menu.addItem(item => {
@@ -3622,93 +3312,6 @@ export class VisualAgentMapView extends ItemView {
           .onClick(() => this.knowledgeRefLayer.pasteKnowledgeRef(this.selection.state.selected ?? null))
       );
     menu.showAtMouseEvent(event);
-  }
-  /** The system file picker, images only; the chosen files take the same path as a drop. */
-  private openCanvasImagePicker(point: { x: number; y: number }): void {
-    const isCurrent = this.mapQueue.captureMapSession();
-    const input = this.contentEl.createEl("input", {
-      cls: "vam-sr-only",
-      attr: { type: "file", accept: "image/*", multiple: "" }
-    });
-    input.addEventListener("change", () => {
-      const chosen = Array.from(input.files ?? []);
-      input.remove();
-      if (chosen.length && isCurrent()) this.queueCanvasImages(chosen, point);
-    });
-    input.click();
-  }
-  /**
-   * Paste (D6): called after the private format was ruled out. Image files with no selected topic become free images
-   * at the last pointer position (the viewport centre when there is none). With a selected topic the picture belongs
-   * on the card (ticket 32, P5): nothing is consumed here, so plain text still reaches the clipboard group.
-   * Returns true when it took the event.
-   */
-  private pasteCanvasImages(event: ClipboardEvent): boolean {
-    if (!this.canvasItemEdits.canEditCanvasItems()) return false;
-    const images = imageFilesFrom({ files: Array.from(event.clipboardData?.files ?? []) });
-    if (!images.length) return false;
-    // A selected topic (the one the panel shows) takes the picture on its card; other selections leave it alone.
-    // Clipboard text next to the picture (a spreadsheet range, say) still goes to the outline in the clipboard group.
-    const target = this.map?.nodes.find(item => item.id === this.selection.state.selected);
-    if (target && this.cardAcceptsImages(target) && !event.clipboardData?.getData("text/plain")) {
-      event.preventDefault();
-      this.mapQueue.enqueueMapSession(() => this.attachCardImages(target, images));
-      return true;
-    }
-    if (this.selection.state.selected || this.selection.state.multiSelected.size) return false;
-    const point = this.mapCanvas.stagePoint(this.lastCanvasPointer);
-    if (!point) return false;
-    event.preventDefault();
-    this.queueCanvasImages(images, point);
-    return true;
-  }
-  /** Fences the gesture on this map and this open of it, then queues the writes. */
-  private queueCanvasImages(files: File[], point: { x: number; y: number }): void {
-    this.mapQueue.enqueueMapSession(() => this.insertCanvasImages(files, point));
-  }
-  /**
-   * Reads each file, lets `acceptImage` decide, and only then writes: the attachment and the new canvas item in one
-   * transaction (one undo step per picture). The fence compares the map path and open epoch taken before the read;
-   * a switched or closed map drops the result without writing anything. A refusal or failure is a Notice.
-   */
-  private async insertCanvasImages(files: File[], point: { x: number; y: number }): Promise<void> {
-    if (!this.canvasItemEdits.canEditCanvasItems()) return;
-    const isCurrent = this.mapQueue.captureMapSession();
-    let offset = 0;
-    for (const file of files) {
-      const read = await readImageFile(
-        file,
-        isCurrent,
-        (reason, label) => new Notice(t(IMAGE_REFUSAL_KEY[reason], label))
-      );
-      if (read === "stop") return;
-      if (!read) continue;
-      const { data, name } = read;
-      const natural = imageSize(data) ?? { width: 240, height: 160 },
-        scale = Math.min(1, 320 / Math.max(natural.width, natural.height)),
-        w = Math.max(IMAGE_MIN_SIZE, Math.round(natural.width * scale)),
-        h = Math.max(IMAGE_MIN_SIZE, Math.round(natural.height * scale)),
-        id = `img-${randomUUID().slice(0, 8)}`,
-        x = point.x + offset,
-        y = point.y + offset;
-      try {
-        // Last check before anything is written: from here the transaction owns the file and its rollback.
-        if (!isCurrent()) return;
-        this.mapCanvas.focusItemId = id;
-        await this.mapWrite.mapChangeSnapshots(
-          (map, attachment) => {
-            map.canvasItems = addImage(map.canvasItems ?? [], { id, path: attachment("image"), x, y, w, h });
-          },
-          false,
-          [],
-          { name, data }
-        );
-        offset += 24;
-      } catch (error) {
-        this.mapCanvas.focusItemId = null;
-        errorNotice(error);
-      }
-    }
   }
   private chooseSelectedParent(copyNodes: boolean): void {
     if (!this.map) return;
@@ -3901,7 +3504,7 @@ export class VisualAgentMapView extends ItemView {
       captureSession: () => this.mapQueue.captureBackgroundSession(),
       render: () => this.render(),
       focusNode: (node, center) => this.focusNode(node, center),
-      imagePurposeAbove: node => this.imagePurposeAbove(node)
+      imagePurposeAbove: node => this.chatSources.imagePurposeAbove(node)
     }));
   }
   private crossMapPasteState?: CrossMapPaste;
@@ -3943,7 +3546,7 @@ export class VisualAgentMapView extends ItemView {
       refreshCutMarks: () => this.crossMapPaste.refreshCutMarks(),
       enqueue: work => this.mapQueue.enqueue(work),
       paste: {
-        images: event => this.pasteCanvasImages(event),
+        images: event => this.imageDrop.pasteCanvasImages(event),
         outline: (request, placement) => this.outlineImportRun.importOutlineIntoMap(request, placement),
         branches: (payload, raw) => this.crossMapPaste.pasteBranches(payload, raw)
       }
@@ -4106,7 +3709,7 @@ export class VisualAgentMapView extends ItemView {
       openStyle: (card, opener) => this.cardStyle.openStyleFor(card, opener),
       stopAi: card => this.cardRuns.stop(card.path),
       rename: card => this.cardTextEdit.startCardTitleEdit(card, { select: true }),
-      openNote: (card, newTab) => (newTab ? this.openNoteInTab(card) : this.openDetails(card)),
+      openNote: (card, newTab) => (newTab ? this.cardMenu.openNoteInTab(card) : this.openDetails(card)),
       addSummaryField: card => this.cardTextEdit.startCardSummaryEdit(card, 0),
       cardSettings: card => this.openNodePanel(card, "structure"),
       runCard: card => this.livingRun.startPromptRun([card.id]),
@@ -4115,7 +3718,7 @@ export class VisualAgentMapView extends ItemView {
       addSummary: ids => this.summaries.addSummaryOver(ids),
       tidyBranch: card => this.layoutControls.runTidy(card.id),
       noteStyle: card => void this.topicProperties.chooseTopicStyle(card),
-      fillAddMenu: (menu, card) => this.fillAddMenu(menu, card),
+      fillAddMenu: (menu, card) => this.cardMenu.fillAddMenu(menu, card),
       fillBookMenu: (menu, card) => this.chapterRewrite.addMenu(menu, card),
       toggleCollapse: (card, byKey) => (byKey ? this.collapseByKey(card) : this.layoutControls.toggleCollapsed(card)),
       reorderSibling: (card, offset) => this.mapQueue.enqueue(() => this.shiftSiblingByKey(card, offset)),
@@ -4131,8 +3734,8 @@ export class VisualAgentMapView extends ItemView {
       },
       search: () => this.openMapSearch(),
       shortcuts: () => this.openKeyboardShortcuts(),
-      openBatchColor: opener => this.openBatchColor(opener),
-      openBatchSize: opener => this.openBatchSize(opener),
+      openBatchColor: opener => this.selectionBar.openBatchColor(opener),
+      openBatchSize: opener => this.selectionBar.openBatchSize(opener),
       merge: () => this.mergeFlow.openMerge(),
       multiResearch: () => this.researchStatus.openMultiResearch(),
       chooseParent: copy => this.chooseSelectedParent(copy),
@@ -4233,29 +3836,11 @@ export class VisualAgentMapView extends ItemView {
       menu.addSeparator();
       add(t("ui.organize"), "folder-tree", () => this.mapQueue.enqueue(() => this.openOrganizer()));
     }
-    add(t("ui.repair_missing_mind_map"), "wrench", () => this.mapQueue.enqueue(() => this.repairMissingTopic()));
+    add(t("ui.repair_missing_mind_map"), "wrench", () =>
+      this.mapQueue.enqueue(() => this.mapFiles.repairMissingTopic())
+    );
     add(t("ui.keyboard_shortcuts"), "keyboard", () => this.openKeyboardShortcuts());
     this.uiParts.showMenuUnder(menu, event);
-  }
-  /** "Duplicate current mind map": copies the map and its notes into a new, independent map named "<title> copy" (or " 1", " 2" when taken) and opens it. */
-  private duplicateCurrentMap(): void {
-    if (!this.map) return;
-    const source = this.path;
-    let copy = "";
-    void this.plugin
-      .mutate(async () => {
-        if (!this.map || this.path !== source) return;
-        try {
-          const titles = (await this.plugin.repo.topics()).map(topic => topic.title);
-          const title = uniqueDefaultName(t("ui.duplicate_map_title", this.map.title), titles);
-          copy = await this.plugin.repo.duplicateMap(source, title);
-        } catch (error) {
-          errorNotice(error);
-        }
-      })
-      // Outside the mutation: the new tab opens its map through mutate.
-      .then(() => (copy ? this.plugin.openMapInNewTab(copy) : undefined))
-      .catch(error => errorNotice(error));
   }
   private renameMapTo(title: string): Promise<void> {
     return this.mapFile.rename(title);
@@ -4320,7 +3905,7 @@ export class VisualAgentMapView extends ItemView {
         {
           label: t("ui.archived_0", archived.length),
           description: t("ui.view_archived_notes_or_move_them_back_to_unassigned"),
-          action: () => this.openArchive(archived)
+          action: () => this.mapFiles.openArchive(archived)
         }
       ])
     );
@@ -4352,16 +3937,6 @@ export class VisualAgentMapView extends ItemView {
                 this.mapQueue.enqueue(() => this.crossMapPaste.transferAndAdd(file, topic))
               ).open();
             })
-        }
-      ])
-    );
-  }
-  private openArchive(files: TFile[]): void {
-    this.uiParts.openMapModal(
-      new NoteCollectionModal(this.app, t("ui.archived_notes"), files, [
-        {
-          label: t("ui.unarchive"),
-          run: file => this.mapQueue.enqueue(() => this.topicRemoval.parkFile(file, "Unassigned", "unassigned"))
         }
       ])
     );
@@ -4510,8 +4085,8 @@ export class VisualAgentMapView extends ItemView {
       setIcon(title.createSpan("vam-map-switcher-icon"), "chevron-down");
       title.addEventListener("click", event => {
         event.stopPropagation();
-        if (this.map) this.openMapTitleMenu(event);
-        else this.openMapSwitcher();
+        if (this.map) this.mapFiles.openMapTitleMenu(event);
+        else this.mapFiles.openMapSwitcher();
       });
     }
     this.renderNewMapButton(toolbar);
@@ -4622,7 +4197,9 @@ export class VisualAgentMapView extends ItemView {
           this.mapQueue.enqueue(() => this.plugin.repairWorkspace())
         );
       }
-      this.uiParts.button(actions, t("ui.create_a_new_mind_map"), () => this.openNewMindMapModal()).addClass("mod-cta");
+      this.uiParts
+        .button(actions, t("ui.create_a_new_mind_map"), () => this.mapFiles.openNewMindMapModal())
+        .addClass("mod-cta");
       if (this.deletedMap?.deleted)
         this.uiParts.button(actions, t("ui.restore_deleted_map"), () =>
           this.mapQueue.enqueue(() => this.restoreDeletedMapFromUi())
@@ -4726,7 +4303,7 @@ export class VisualAgentMapView extends ItemView {
       this.mapFind.searchOpen = null;
     const shown = this.keyboardNav.canvasNodes();
     this.selection.prune(new Set(shown.map(node => node.id)));
-    if (this.selection.state.multiSelectMode) this.selectionBarEl = this.renderSelectionBar(canvas);
+    if (this.selection.state.multiSelectMode) this.selectionBarEl = this.selectionBar.renderSelectionBar(canvas);
     this.selection.resetTabStop(shown.map(node => ({ id: node.id, parentId: node.parentId ?? null })));
     this.cardPaintPass.drawCards(cut => {
       for (const node of shown) this.renderNode(node, cut);
@@ -4766,7 +4343,7 @@ export class VisualAgentMapView extends ItemView {
       this.fillEmptyMap(this.emptyMapEl);
     }
     this.panSelect.setupPan();
-    this.setupCanvasImageInput();
+    this.imageDrop.setupCanvasImageInput();
     this.applyInitialViewport();
     this.transform();
     this.edgeLayer.drawEdges();
@@ -4845,7 +4422,7 @@ export class VisualAgentMapView extends ItemView {
         rect && typeof MouseEvent === "function"
           ? new MouseEvent("click", { clientX: rect.left, clientY: rect.bottom })
           : event;
-      this.openAddMenu(at, null);
+      this.cardMenu.openAddMenu(at, null);
     });
   }
   /**
@@ -4869,7 +4446,7 @@ export class VisualAgentMapView extends ItemView {
     button.setAttr("aria-label", t("ui.new_map"));
     setIcon(button.createSpan("vam-new-map-icon"), "plus");
     button.createSpan({ text: t("ui.new_map"), cls: "vam-new-map-label" });
-    button.addEventListener("click", () => this.openNewMindMapModal());
+    button.addEventListener("click", () => this.mapFiles.openNewMindMapModal());
   }
   private renderHeaderActions(headerActions: HTMLElement): void {
     this.headerLayout.renderHeaderSources(headerActions);
@@ -5010,9 +4587,9 @@ export class VisualAgentMapView extends ItemView {
       card.style.height = `${rootBox.h}px`;
     }
     card.tabIndex = node.id === this.selection.state.tabStopId ? 0 : -1;
-    card.addEventListener("dragover", event => this.onCardDragOver(event, card, node));
-    card.addEventListener("dragleave", event => this.onCardDragLeave(event, card));
-    card.addEventListener("drop", event => this.onCardDrop(event, card, node));
+    card.addEventListener("dragover", event => this.imageDrop.onCardDragOver(event, card, node));
+    card.addEventListener("dragleave", event => this.imageDrop.onCardDragLeave(event, card));
+    card.addEventListener("drop", event => this.imageDrop.onCardDrop(event, card, node));
     const header = card.createDiv("vam-node-header");
     // An argument map's managed card says what the flow's state says (never the note body); any other card is null here.
     const argumentView = loading ? null : this.argumentBar.argumentCardView(node.id);
@@ -5609,7 +5186,7 @@ export class VisualAgentMapView extends ItemView {
     if (this.selection.state.multiSelectMode && this.selectionBarEl?.isConnected) {
       const workspace = this.selectionBarEl.parentElement;
       if (workspace) {
-        const bar = this.renderSelectionBar(workspace);
+        const bar = this.selectionBar.renderSelectionBar(workspace);
         this.selectionBarEl.replaceWith(bar);
         this.selectionBarEl = bar;
       }
@@ -6186,7 +5763,7 @@ export class VisualAgentMapView extends ItemView {
       placeholder: t("ui.parent_search_placeholder"),
       ariaLabel: t("ui.parent_topic"),
       candidates: () =>
-        this.cardSearchSources(
+        this.chatSources.cardSearchSources(
           () => true,
           candidate => canParent(this.map!.nodes, node.id, candidate.id)
         ),
@@ -6203,7 +5780,7 @@ export class VisualAgentMapView extends ItemView {
       text: t("ui.changing_the_parent_affects_context_for_the_next_ai_task_the")
     });
     if (note) {
-      const sourcePaths = this.referenceSourcePaths(note, node.path);
+      const sourcePaths = this.chatSources.referenceSourcePaths(note, node.path);
       if (sourcePaths.length) {
         const sources = panel.createDiv("vam-reference-sources");
         sources.createEl("strong", { text: t("ui.source_topics") });
@@ -6272,79 +5849,6 @@ export class VisualAgentMapView extends ItemView {
         await this.moveBranches([node], target, false);
       });
     };
-  }
-  private async repairMissingTopic(): Promise<void> {
-    const broken = await this.plugin.repo.brokenTopics();
-    if (!broken.length) {
-      new Notice(t("ui.no_topics_with_a_missing_map_md"));
-      return;
-    }
-    new ChoiceModal(
-      this.app,
-      t("ui.repair_missing_map"),
-      t("ui.choose_a_topic_to_repair"),
-      broken.map(topic => ({
-        label: t("ui.0_1_notes", topic.title, topic.noteCount),
-        action: () => {
-          new ChoiceModal(this.app, topic.title, t("ui.rebuild_a_map_from_notes_as_root_nodes_or_relink_an_existing"), [
-            {
-              label: t("ui.rebuild_from_notes"),
-              action: () => this.openRepairedMap(() => this.plugin.repo.rebuildMissingMap(topic.root))
-            },
-            {
-              label: t("ui.relink_existing_map"),
-              action: () =>
-                this.mapQueue.enqueue(async () => {
-                  const candidates = (await this.plugin.repo.mapFiles()).filter(
-                    file => !isManagedMapPath(this.plugin.settings, file.path)
-                  );
-                  new ChoiceModal(
-                    this.app,
-                    t("ui.choose_existing_map"),
-                    t("ui.move_the_selected_map_into_this_topic_and_rebuild_node_paths"),
-                    candidates.map(file => ({
-                      label: file.path,
-                      action: () => this.openRepairedMap(() => this.plugin.repo.relinkMissingMap(topic.root, file.path))
-                    }))
-                  ).open();
-                })
-            }
-          ]).open();
-        }
-      }))
-    ).open();
-  }
-  /**
-   * Repair rebuild / relink: `write` runs in the queue; the map it gives replaces this tab's map, or (while this tab has running
-   * work) opens in a new tab once the queue is left (openMapInNewTab inside mutate would never finish).
-   */
-  private openRepairedMap(write: () => Promise<string>): void {
-    let later = "";
-    void this.plugin
-      .mutate(async () => {
-        const path = await write();
-        if (path !== this.path && this.hasRunningWork()) later = path;
-        else await this.openMapInMutation(path);
-      })
-      .then(
-        () => (later ? this.plugin.openMapInNewTab(later).catch(error => errorNotice(error)) : undefined),
-        () => {}
-      );
-  }
-  /** Rows for a card search: the cards `include` keeps, each with its title and the titles above it. */
-  private cardSearchSources(
-    include: (node: MapNode) => boolean,
-    enabled?: (node: MapNode) => boolean
-  ): CardSearchSource[] {
-    const nodes = this.map?.nodes ?? [];
-    const titleOf = (id: string): string =>
-      this.notes.get(id)?.title ?? nodes.find(candidate => candidate.id === id)?.path ?? "";
-    return nodes.filter(include).map(item => ({
-      id: item.id,
-      title: titleOf(item.id),
-      trail: ancestorTrail(nodes, item.id, titleOf),
-      enabled: enabled ? enabled(item) : true
-    }));
   }
   /** The relation editor dialog for `link` (the canvas line click and the panel pencil open it; see {@link RelationEditor}). */
   private openRelationEditor(link: TopicRelation, onChanged?: () => void, onClosed?: () => void): void {
@@ -6796,226 +6300,6 @@ export class VisualAgentMapView extends ItemView {
       closed: () => this.closed,
       render: () => this.render()
     }));
-  }
-  /**
-   * The selection bar's Color popover (batch-popover.ts) above its button: the selection's one colour is pressed, or none
-   * and "Mixed" when the cards differ. A click on the button again closes it; a swatch closes it and colours the selection.
-   */
-  private openBatchColor(opener?: HTMLElement): void {
-    const open = this.batchColorPop;
-    open?.close(false);
-    this.batchSizePop?.close(false);
-    const host = opener?.parentElement;
-    if (open || !opener || !host) return;
-    const ids = [...this.selection.state.multiSelected];
-    const colors = new Set(
-      ids
-        .filter(id => this.notes.get(id))
-        .map(id => TOPIC_COLORS.find(color => color === this.notes.get(id)?.color) ?? null)
-    );
-    const outside = (event: PointerEvent): void => {
-      const target = event.target as Node | null;
-      if (target && !pop.el.contains(target) && !opener.contains(target)) pop.close(false);
-    };
-    const pop = openBatchColorPopover(host, opener, colors.size > 1 ? "mixed" : ([...colors][0] ?? null), ids.length, {
-      onColor: color => {
-        pop.close();
-        this.mapQueue.enqueue(async () => {
-          await this.topicProperties.changeSelectionColor(ids, color);
-          // The write repainted the bar: the focus goes to its new Color button.
-          if (!opener.isConnected)
-            this.selectionBarEl?.querySelector<HTMLElement>('[data-card-action="batch-color"]')?.focus();
-        });
-      },
-      onClose: () => {
-        if (this.batchColorPop === pop) this.batchColorPop = null;
-        pop.el.ownerDocument?.removeEventListener("pointerdown", outside, true);
-      }
-    });
-    pop.el.style.left = `${opener.offsetLeft}px`;
-    pop.el.ownerDocument?.addEventListener("pointerdown", outside, true);
-    this.batchColorPop = pop;
-  }
-  /**
-   * The selection bar's Size popover (batch-popover.ts) above its button, as the Color one: each field shows the selection's
-   * one width or height, or "Mixed" (an unset height: "Auto"). Apply closes it and resizes the selection.
-   */
-  private openBatchSize(opener?: HTMLElement): void {
-    const open = this.batchSizePop;
-    open?.close(false);
-    this.batchColorPop?.close(false);
-    const host = opener?.parentElement;
-    if (open || !opener || !host || !this.map) return;
-    const ids = [...this.selection.state.multiSelected];
-    const roots = this.mapLayout.rootsOf(this.map);
-    const nodes = this.map.nodes.filter(node => ids.includes(node.id) && !node.aimKind && !roots.has(node.id));
-    const widths = new Set(nodes.map(node => node.width ?? CARD_WIDTH));
-    const heights = new Set(nodes.map(node => node.height ?? null));
-    const outside = (event: PointerEvent): void => {
-      const target = event.target as Node | null;
-      if (target && !pop.el.contains(target) && !opener.contains(target)) pop.close(false);
-    };
-    const state = {
-      width: widths.size > 1 ? ("mixed" as const) : ([...widths][0] ?? CARD_WIDTH),
-      height: heights.size > 1 ? ("mixed" as const) : ([...heights][0] ?? null)
-    };
-    const pop = openBatchSizePopover(host, opener, state, nodes.length, {
-      onApply: change => {
-        this.mapQueue.enqueue(async () => {
-          await this.topicProperties.changeSelectionSize(ids, change);
-          if (!opener.isConnected)
-            this.selectionBarEl?.querySelector<HTMLElement>('[data-card-action="batch-size"]')?.focus();
-        });
-      },
-      onClose: () => {
-        if (this.batchSizePop === pop) this.batchSizePop = null;
-        pop.el.ownerDocument?.removeEventListener("pointerdown", outside, true);
-      }
-    });
-    pop.el.style.left = `${opener.offsetLeft}px`;
-    pop.el.ownerDocument?.addEventListener("pointerdown", outside, true);
-    this.batchSizePop = pop;
-  }
-  /**
-   * The narrow bar along the canvas bottom: nothing until a card is picked, then "N selected", the toolbar actions of the card
-   * action registry (Color, Size, Move to…, Merge, Research), More (everything else, ending with the gesture help) and Done. An action that
-   * cannot run stays focusable (aria-disabled) and its reason is written on a line below the row. The canvas keeps its height
-   * free (see `has-selection-bar`).
-   */
-  private renderSelectionBar(workspace: HTMLElement): HTMLElement {
-    this.batchColorPop?.close(false);
-    this.batchSizePop?.close(false);
-    const selection = workspace.createDiv("vam-selection-bar");
-    const count = this.selection.state.multiSelected.size;
-    workspace.toggleClass?.("has-selection-bar", count > 0);
-    workspace.toggleClass?.("has-selection-why", false);
-    if (!count) {
-      selection.addClass("is-empty");
-      return selection;
-    }
-    const names = [...this.selection.state.multiSelected].map(id => this.notes.get(id)?.title).filter(Boolean);
-    const countLabel = selection.createSpan({ text: t("ui.selected_count_0", count) });
-    countLabel.setAttr("dir", "auto");
-    countLabel.setAttr("role", "status");
-    countLabel.setAttr(
-      "aria-label",
-      t("ui.selected_0_1_2", count, names.slice(0, 2).join(t("ui.list_separator")), names.length > 2 ? "…" : "")
-    );
-    const context = this.cardActionContext([...this.selection.state.multiSelected]);
-    // A picture-book run that owns the map takes the AI actions away, and while it plans or writes also Move to (bookLock).
-    const entries = actionsFor("toolbar", context).filter(entry => !this.bookStart.offForBook(entry.availability));
-    const reasons: string[] = [];
-    const addMore = (): void => {
-      const more = this.uiParts.button(selection, t("ui.selection_more"), () => {});
-      more.setAttr("aria-label", t("ui.selection_more_hint"));
-      more.setAttr("aria-haspopup", "menu");
-      more.addClass("vam-selection-more");
-      more.addEventListener("click", event => this.openSelectionMoreMenu(event, count));
-    };
-    // Merge · Research | Color Size Move to | ⋯ Done: a divider falls between groups of the bar.
-    let lastGroup: number | null = null;
-    for (const { action, availability } of entries) {
-      if (lastGroup !== null && action.group !== lastGroup)
-        selection.createSpan({ cls: "vam-selection-sep", attr: { "aria-hidden": "true" } });
-      lastGroup = action.group;
-      if (action.id === "finish-selection") addMore();
-      // Not natively disabled: a disabled button cannot take focus, so keyboard and screen-reader users could not read why.
-      const reasonText = availability.ok ? "" : t(availability.reasonKey, ...(availability.reasonArgs ?? []));
-      const button = this.uiParts.button(selection, t(titleKeyFor(action, "toolbar", context)), () => {
-        if (reasonText) new Notice(reasonText);
-        else action.run(context, { opener: button });
-      });
-      if (action.id === "batch-color" || action.id === "batch-size") {
-        button.setAttr("data-card-action", action.id);
-        button.setAttr("aria-haspopup", "dialog");
-      }
-      if (reasonText) {
-        button.setAttr("aria-disabled", "true");
-        button.setAttr("title", reasonText);
-        if (!reasons.includes(reasonText)) reasons.push(reasonText);
-      }
-      // The main action follows the count: Merge for two or more (its label stays plain "Merge"), Research for one.
-      if (action.id === "merge") {
-        if (count > 1) button.addClass("mod-cta");
-      } else if (action.id === "multi-research") {
-        button.setAttr("aria-label", count > 1 ? t("ui.research_0_topics", count) : t("ui.research_one_topic"));
-        if (count === 1) button.addClass("mod-cta");
-      } else if (action.id === "finish-selection") {
-        // Esc does the same as Done (onMapKeydown ends the selection mode); the key shows on the button.
-        button.setAttr("aria-label", t("ui.finish_topic_selection"));
-        button.createSpan({ cls: "vam-selection-key", text: "Esc" });
-      }
-    }
-    if (reasons.length) {
-      selection.addClass("has-why");
-      selection.createSpan({ cls: "vam-selection-why", text: reasons.join(" ") });
-      workspace.toggleClass?.("has-selection-why", true);
-    }
-    return selection;
-  }
-  /** What the narrow selection bar has no room for: Synthesize, Copy to…, frame, summary bracket, AI lock, then Remove (a warning row, last). */
-  private openSelectionMoreMenu(event: MouseEvent, count: number): void {
-    const menu = this.uiParts.newMenu();
-    const context = this.cardActionContext([...this.selection.state.multiSelected]);
-    const entries = actionsFor("more", context).filter(entry => !this.bookStart.offForBook(entry.availability));
-    const lockable = [...this.selection.state.multiSelected]
-      .map(id => this.map?.nodes.find(node => node.id === id))
-      .filter(
-        (node): node is MapNode => !!node && !this.cardContext.isArgumentCard(node.id) && !!this.notes.get(node.id)
-      );
-    const locked = lockable.filter(node => this.notes.get(node.id)?.aiLocked === true).length;
-    entries.forEach(({ action, availability }, index) => {
-      if (index && entries[index - 1].action.group !== action.group) menu.addSeparator();
-      let title = t(titleKeyFor(action, "more", context), count);
-      // A mixed selection says how many are locked; a click locks the rest (all locked: unlocks all).
-      if (action.id === "ai-lock-selected" && locked && locked < lockable.length)
-        title += ` (${t("ui.ai_locked_some_0_1", locked, lockable.length)})`;
-      menu.addItem(item => {
-        item
-          .setTitle(title)
-          .setIcon(action.iconFor?.(context) ?? action.icon)
-          .setDisabled(!availability.ok)
-          .onClick(() => action.run(context, {}));
-        if (action.warning) item.setWarning(true);
-        if (!availability.ok) {
-          // The reason goes under the greyed row (a menu item has no subtitle of its own).
-          const dom = (item as unknown as { dom?: HTMLElement }).dom;
-          const why = t(availability.reasonKey, ...(availability.reasonArgs ?? []));
-          dom?.setAttr?.("title", why);
-          dom?.addClass?.("vam-menu-item-has-why");
-          dom?.createDiv?.({ cls: "vam-menu-item-why", text: why });
-        }
-      });
-    });
-    menu.showAtMouseEvent(event);
-  }
-  private referenceSourcePaths(note: Note, ownerPath: string): string[] {
-    if (note.sourcePaths.length) return [...new Set(note.sourcePaths)];
-    const markers = [
-      "### 整合來源（保存內容）",
-      "### 萃取來源（強連結備份）",
-      "### 萃取來源（弱連結）",
-      "### 合併來源"
-    ];
-    const marker = markers.find(value => note.detail.includes(value));
-    if (!marker) return [];
-    const section = note.detail.slice(note.detail.indexOf(marker) + marker.length);
-    const paths = [...section.matchAll(/\[\[([^\]|#]+)(?:[|#][^\]]*)?\]\]/g)].map(match => {
-      const link = match[1],
-        direct = link.endsWith(".md") ? link : `${link}.md`;
-      if (this.app.vault.getAbstractFileByPath(direct) instanceof TFile) return direct;
-      return this.app.metadataCache.getFirstLinkpathDest(link, ownerPath)?.path ?? direct;
-    });
-    return [...new Set(paths)];
-  }
-  /** The nearest picture root above this card that has a purpose, or undefined. */
-  private imagePurposeAbove(node: MapNode): Note | undefined {
-    for (const item of this.ancestorChain(node).reverse()) {
-      if (!this.isImageRootId(item.id)) continue;
-      const note = this.notes.get(item.id);
-      if (note?.prompt.trim()) return note;
-    }
-    return undefined;
   }
   // ---- AI cards and "run all" ------------------------------------------------------------------------------------------
   private livingRunState?: LivingRunControl;
@@ -7720,21 +7004,9 @@ export class VisualAgentMapView extends ItemView {
     if (!this.chat) return;
     this.chat.toggleFromCommand();
   }
-  /** Maps the user chose to start blank ("Create an empty mind map"): they show the empty canvas, not the opening screen. */
-  private blankMapPaths = new Set<string>();
-  /** The opening screen is already on an empty map: drop it and show that map's empty canvas. No new file, no name box, no AI. */
-  private startBlankMap(): void {
-    if (!this.map) return;
-    this.blankMapPaths.add(this.path);
-    // A message typed on the opening screen was meant for the AI; starting by hand leaves no stale draft in the chat.
-    this.chat?.clearDraft();
-    this.render();
-    // The pressed button is gone; the keyboard goes to the empty canvas's "Add first topic" (the one way to add a topic by hand).
-    this.contentEl.querySelector<HTMLElement>(".vam-empty .vam-empty-add")?.focus();
-  }
   private chatHost(): MapChatHost {
     return {
-      createEmptyMap: () => this.startBlankMap(),
+      createEmptyMap: () => this.mapFiles.startBlankMap(),
       startBook: prefill => void this.startBookPipelineFromUi(prefill ? { prefill } : {}),
       hasChapters: () => !!this.map?.nodes.some(node => node.parentId),
       sendUpgrade: text => {
@@ -7793,11 +7065,14 @@ export class VisualAgentMapView extends ItemView {
       modelName: id => this.plugin.modelLabel(id || this.plugin.treeModelChoice().model),
       planReview: () => reviewRun(this.map) !== undefined || replanRun(this.map) !== undefined,
       resolveLink: link => {
-        const file = this.app.metadataCache.getFirstLinkpathDest(link, this.sourceMarkdownFile()?.path ?? "");
+        const file = this.app.metadataCache.getFirstLinkpathDest(
+          link,
+          this.chatSources.sourceMarkdownFile()?.path ?? ""
+        );
         return file && file.extension === "md" ? file.path : null;
       },
-      activeNotePath: () => this.sourceMarkdownFile()?.path ?? null,
-      visibleNotePath: () => this.visibleMarkdownFile()?.path ?? null,
+      activeNotePath: () => this.chatSources.sourceMarkdownFile()?.path ?? null,
+      visibleNotePath: () => this.chatSources.visibleMarkdownFile()?.path ?? null,
       openLink: (href, newLeaf) => {
         void this.app.workspace.openLinkText(href, this.path, newLeaf);
       },
@@ -7850,67 +7125,6 @@ export class VisualAgentMapView extends ItemView {
         label: `${this.plugin.modelLabel(current)} (${t("ui.current_model_is_unavailable")})`
       });
     return choices;
-  }
-  /**
-   * The note a chat message goes with: only a note that is on screen beside the map right now (the shown tab of its tab group,
-   * in this map's window). Background tabs, other windows and closed notes never count. With several on screen: the one the
-   * user touched last, then one of this map's own topic notes, then the first.
-   */
-  private visibleMarkdownFile(): TFile | null {
-    const shown: string[] = [];
-    const doc = this.contentEl.ownerDocument;
-    for (const leaf of this.app.workspace.getLeavesOfType?.("markdown") ?? []) {
-      const view = leaf.view;
-      if (!(view instanceof MarkdownView) || !view.file) continue;
-      const el = view.containerEl;
-      if (!el || (doc && el.ownerDocument !== doc) || !el.isShown()) continue;
-      if (!shown.includes(view.file.path)) shown.push(view.file.path);
-    }
-    const topicPaths = new Set(this.map?.nodes.map(node => node.path) ?? []);
-    const candidates = [
-      this.lastMarkdownPath && shown.includes(this.lastMarkdownPath) ? this.lastMarkdownPath : null,
-      shown.find(path => topicPaths.has(path)),
-      ...shown
-    ];
-    for (const path of candidates) {
-      const file = path ? this.app.vault.getAbstractFileByPath(path) : null;
-      if (file instanceof TFile && file.extension === "md") return file;
-    }
-    return null;
-  }
-  /**
-   * Where dragged-in text most likely came from: the active note, else the one touched last (if still open), else any open
-   * note, wherever it is. Only a guess for a snippet's source; what a message is sent with is {@link visibleMarkdownFile}.
-   */
-  private sourceMarkdownFile(): TFile | null {
-    const workspace = this.app.workspace;
-    const open = new Set<string>();
-    for (const leaf of workspace.getLeavesOfType?.("markdown") ?? [])
-      if (leaf.view instanceof MarkdownView && leaf.view.file) open.add(leaf.view.file.path);
-    const live = workspace.getActiveViewOfType?.(MarkdownView)?.file?.path;
-    const candidates = [
-      live,
-      this.lastMarkdownPath && open.has(this.lastMarkdownPath) ? this.lastMarkdownPath : null,
-      ...open
-    ];
-    for (const path of candidates) {
-      const file = path ? this.app.vault.getAbstractFileByPath(path) : null;
-      if (file instanceof TFile && file.extension === "md") return file;
-    }
-    return null;
-  }
-  private openMarkdownEditor(path: string): Editor | null {
-    for (const leaf of this.app.workspace.getLeavesOfType?.("markdown") ?? [])
-      if (leaf.view instanceof MarkdownView && leaf.view.file?.path === path) return leaf.view.editor;
-    return null;
-  }
-  /** A vault note's text as it is right now (an open note is read from its editor, which may hold unsaved typing). */
-  private async readChatFile(path: string): Promise<{ file: TFile; text: string; editor: Editor | null } | null> {
-    const key = normalizeVaultPath(path);
-    const file = key ? this.app.vault.getAbstractFileByPath(key) : null;
-    if (!(file instanceof TFile)) return null;
-    const editor = this.openMarkdownEditor(file.path);
-    return { file, editor, text: editor ? editor.getValue() : await this.app.vault.read(file) };
   }
   private steerMapChat(): void {
     this.mapChatConversation.steerMapChat();
@@ -8095,7 +7309,7 @@ export class VisualAgentMapView extends ItemView {
       bindRelationRow: (row, link, ariaLabel, key) => this.relationLines.bindRelationRow(row, link, ariaLabel, key),
       markerId: () => this.edgeLayer.relationMarkerId,
       marker: (id, barred) => this.relationLines.relationMarker(id, barred),
-      cardSearchSources: (include, enabled) => this.cardSearchSources(include, enabled),
+      cardSearchSources: (include, enabled) => this.chatSources.cardSearchSources(include, enabled),
       startPickingAnchorImage: (topicId, kind) => this.imageAnchors.startPickingAnchorImage(topicId, kind),
       openRelationEditor: (link, onChanged, onClosed) => this.openRelationEditor(link, onChanged, onClosed),
       openAnchorRelationEditor: (ref, onChanged, onClosed) => this.openAnchorRelationEditor(ref, onChanged, onClosed)
@@ -8829,7 +8043,7 @@ export class VisualAgentMapView extends ItemView {
       onScreenSiblingOrder: map => this.mapLayout.onScreenSiblingOrder(map),
       bookPlanChatDeps: () => this.bookPlanChatDeps(),
       locateCrossMapCard: card => this.locateCrossMapCard(card),
-      readChatFile: path => this.readChatFile(path)
+      readChatFile: path => this.chatSources.readChatFile(path)
     }));
   }
   private chatUndoState?: ChatUndo;
@@ -8847,7 +8061,7 @@ export class VisualAgentMapView extends ItemView {
       travel: forward => this.historyTravel.travel(forward),
       imageMode: () => this.chatControl.chatImageMode(),
       closed: () => this.closed,
-      readChatFile: path => this.readChatFile(path)
+      readChatFile: path => this.chatSources.readChatFile(path)
     }));
   }
   private cardMarksState?: CardMarks;
@@ -8899,6 +8113,26 @@ export class VisualAgentMapView extends ItemView {
       saveViewport: () => this.saveViewport(),
       canSelectTopics: () => this.canSelectTopics(),
       applySelectionChange: change => this.applySelectionChange(change)
+    }));
+  }
+  private cardMenuState?: CardMenu;
+  /** A card's ⋯ and right-click lists and the add list (card-menu.ts). */
+  private get cardMenu(): CardMenu {
+    return (this.cardMenuState ??= new CardMenu({
+      session: () => this.session,
+      plugin: () => this.plugin,
+      uiParts: () => this.uiParts,
+      noteLoading: () => this.noteLoading,
+      selection: () => this.selection,
+      runAvailability: () => this.runAvailability,
+      mapQueue: () => this.mapQueue,
+      canvasItemEdits: () => this.canvasItemEdits,
+      textNodes: () => this.textNodes,
+      presentation: () => this.presentation,
+      addNode: (...args) => this.addNode(...args),
+      openAiCardPopover: (node, parent, afterTextId) => this.openAiCardPopover(node, parent, afterTextId),
+      cardActionContext: node => this.cardActionContext(node),
+      whenEditing: action => this.whenEditing(action)
     }));
   }
   private cardKeysState?: CardKeys;
@@ -9086,7 +8320,7 @@ export class VisualAgentMapView extends ItemView {
       mapCanvas: () => this.mapCanvas,
       cardActionContext: target => this.cardActionContext(target),
       whenEditing: action => this.whenEditing(action),
-      openCardMoreMenu: (button, node) => this.openCardMoreMenu(button, node),
+      openCardMoreMenu: (button, node) => this.cardMenu.openCardMoreMenu(button, node),
       contentEl: () => this.contentEl,
       floatingControlRects: () => this.keyboardNav.floatingControlRects(),
       canvasHold: () => this.canvasHold,
@@ -9306,7 +8540,7 @@ export class VisualAgentMapView extends ItemView {
       chat: () => this.chat,
       map: () => this.map,
       path: () => this.path,
-      blankMapPaths: () => this.blankMapPaths,
+      blankMapPaths: () => this.mapFiles.blankMapPaths,
       contentEl: () => this.contentEl,
       viewportEl: () => this.mapCanvas.viewportEl,
       closed: () => this.closed,
@@ -9400,7 +8634,7 @@ export class VisualAgentMapView extends ItemView {
       path: () => this.path,
       mapChange: (change, rebuildDerivedData) => this.mapWrite.mapChange(change, rebuildDerivedData),
       externalScope: () => this.externalScope(),
-      imagePurposeAbove: node => this.imagePurposeAbove(node),
+      imagePurposeAbove: node => this.chatSources.imagePurposeAbove(node),
       chooseTopicStyle: node => this.topicProperties.chooseTopicStyle(node),
       nodeById: id => this.cardPaintPass.mapNodeById(id)
     }));

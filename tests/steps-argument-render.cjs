@@ -163,7 +163,7 @@ test('setAiLock: managed nodes are filtered out and nothing is written; an ordin
 });
 
 test('multi-select lock menu item excludes managed nodes (source)', () => {
-  const view = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const view = fs.readFileSync(path.join(root, 'experiences/visual-map/selection-bar.ts'), 'utf8');
   assert.match(view, /!!node && !this\.cardContext\.isArgumentCard\(node\.id\) && !!this\.notes\.get\(node\.id\)/);
 });
 

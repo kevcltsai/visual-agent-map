@@ -210,7 +210,7 @@ test('wiring: the toolbar button follows Run all (owner 2026-12-03), a narrow he
   const layout = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/header-layout.ts'), 'utf8');
   const narrow = layout.slice(layout.indexOf('narrowHeaderItems('));
   assert.match(narrow, /researchAllMenu\(/, 'a narrow header lists the choices in ⋯');
-  const actions = view.slice(view.indexOf('private openMapActions('), view.indexOf('private duplicateCurrentMap('));
+  const actions = view.slice(view.indexOf('private openMapActions('), view.indexOf('private renameMapTo('));
   assert.ok(actions.length > 0 && !actions.includes('researchAllMenu('), '⋯ itself no longer has it');
   assert.match(fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/multi-research.ts'), 'utf8'), /onTopic\?: \(topic: ChatWorkTopic\) => void,\s*\/\*\*[^]*?explicitIds\?: readonly string\[\]/);
   assert.match(view, /bookPipelineRuns\?\.stop\(this\.path\);\s*\/\/[^\n]*\n\s*this\.researchAll\.stopResearchAll\(\);/, 'switching maps stops it');

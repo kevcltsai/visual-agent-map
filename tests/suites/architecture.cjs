@@ -92,7 +92,7 @@ test('map card-note rewrites go through the repository vault, so the write-recov
 // limit are pinned at their current size and may only shrink; lower the pin when a file shrinks, drop it under the limit.
 const FILE_LINE_LIMIT = 1500;
 const OVERSIZED = new Map([
-  ['experiences/visual-map/view.ts', 9488],
+  ['experiences/visual-map/view.ts', 8722],
   // ---
   ['experiences/visual-map/book-pipeline-run.ts', 5068],
   // ---
@@ -273,6 +273,10 @@ test('a feature moved out of view.ts takes its state with it: no import of the v
     ['card-style', 'CardStyleHost'],
     ['topic-links', 'TopicLinksHost'],
     ['ai-lock-control', 'AiLockControlHost'],
+    ['image-drop', 'ImageDropHost'],
+    ['chat-sources', 'ChatSourcesHost'],
+    ['map-files', 'MapFilesHost'],
+    ['selection-bar', 'SelectionBarHost'],
     ['note-loading', 'NoteLoadingHost'],
     ['card-paint-pass', 'CardPaintPassHost'],
     ['branch-focus', 'BranchFocusHost'],
@@ -327,7 +331,8 @@ test('a feature moved out of view.ts takes its state with it: no import of the v
     ['background-bars', 'BackgroundBarsHost'],
     ['run-writes', 'RunWritesHost'],
     ['run-progress', 'RunProgressHost'],
-    ['run-proof', 'RunProofHost']
+    ['run-proof', 'RunProofHost'],
+    ['card-menu', 'CardMenuHost']
   ]) {
     const source = fs.readFileSync(path.join(root, `experiences/visual-map/${file}.ts`), 'utf8');
     assert.doesNotMatch(source, /from ["']\.\/view["']/, file);

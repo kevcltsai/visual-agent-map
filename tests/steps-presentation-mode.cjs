@@ -341,7 +341,7 @@ test('42: wiring in view.ts: capture keydown, toolbar button, hover guard, paint
   const paint = source.slice(source.indexOf('private paint(): void'), source.indexOf('/** What the empty canvas says'));
   assert.match(paint, /this\.applyPresentationMarks\(\);\s*restoreSearch\(\);/);
   // Start presentation lives in the header ⋯ menu, offered only when the map can present.
-  const more = source.slice(source.indexOf('private openMapActions('), source.indexOf('private duplicateCurrentMap('));
+  const more = source.slice(source.indexOf('private openMapActions('), source.indexOf('private renameMapTo('));
   assert.match(more, /if \(this\.canPresent\(\)\) add\(t\("ui\.presentation_start"\), "presentation", \(\) => this\.startPresentation\(\)\)/);
   const card = fs.readFileSync(path.join(__dirname, '..', 'experiences', 'visual-map', 'hover-card.ts'), 'utf8');
   const hover = card.slice(card.indexOf('  showHoverCard(card'), card.indexOf('  showHoverCard(card') + 300);
@@ -411,7 +411,7 @@ test('bug bash #05: during a presentation the card menu Collapse row leaves no u
   h.recordModalsOnly();
   const rows = [];
   const menu = { addItem(build) { const row = {}; const chain = { setTitle(v) { row.title = v; return chain; }, setIcon() { return chain; }, setDisabled() { return chain; }, setWarning() { return chain; }, onClick(fn) { row.fn = fn; return chain; } }; build(chain); rows.push(row); return menu; }, addSeparator() { return menu; } };
-  h.view.addCardMenuActions(menu, h.view.map.nodes.find(n => n.id === h.ids.root));
+  h.view.cardMenu.addCardMenuActions(menu, h.view.map.nodes.find(n => n.id === h.ids.root));
   const collapse = rows.find(row => row.title === 'Collapse subtopics');
   assert.ok(collapse, 'the root card menu has a Collapse subtopics row');
   assert.equal(h.view.history.canUndo, false, 'nothing to undo before');

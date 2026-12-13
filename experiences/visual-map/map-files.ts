@@ -1,0 +1,233 @@
+import { type MapChatPanel } from "./map-chat";
+import { type MapSession } from "./session/map-session";
+import { type MapQueue } from "./map-queue";
+import { type UiParts } from "./ui-parts";
+import { type App, type TFile, Notice } from "obsidian";
+import { type MapDocument } from "../../map-model";
+import { uniqueDefaultName } from "../../core/default-names";
+import { t } from "../../i18n";
+import { errorNotice } from "./note-style-picker";
+import { MapSwitcherModal } from "../../ui/modals/map-switcher-modal";
+import { isManagedMapPath } from "../../repository";
+import { NoteCollectionModal } from "./modals";
+import { ChoiceModal } from "../../ui/modals/choice-modal";
+import type VisualAgentMapPlugin from "../../main";
+
+export interface MapFilesHost {
+  session(): MapSession;
+  app(): App;
+  plugin(): VisualAgentMapPlugin;
+  contentEl(): HTMLElement;
+  mapQueue(): MapQueue;
+  uiParts(): UiParts;
+  chat(): MapChatPanel | null;
+  render(): void;
+  hasRunningWork(): boolean;
+  openMapInMutation(path: string): Promise<void>;
+  startMapTitleEdit(): void;
+  deleteCurrentMap(): void;
+  parkFile(file: TFile, collection: "Unassigned" | "Archive", state: "unassigned" | "archived"): Promise<void>;
+}
+
+/** The maps as files: switch, add, duplicate, repair or start one blank, and the list of archived notes. */
+export class MapFiles {
+  constructor(private readonly host: MapFilesHost) {}
+  private get map(): MapDocument | null {
+    return this.host.session().map;
+  }
+  private get path(): string {
+    return this.host.session().path;
+  }
+  private get app(): App {
+    return this.host.app();
+  }
+  private get plugin(): VisualAgentMapPlugin {
+    return this.host.plugin();
+  }
+  private get contentEl(): HTMLElement {
+    return this.host.contentEl();
+  }
+  private get mapQueue(): MapQueue {
+    return this.host.mapQueue();
+  }
+  private get uiParts(): UiParts {
+    return this.host.uiParts();
+  }
+  private get chat(): MapChatPanel | null {
+    return this.host.chat();
+  }
+  private render(): void {
+    this.host.render();
+  }
+  private hasRunningWork(): boolean {
+    return this.host.hasRunningWork();
+  }
+  private openMapInMutation(path: string): Promise<void> {
+    return this.host.openMapInMutation(path);
+  }
+  private startMapTitleEdit(): void {
+    this.host.startMapTitleEdit();
+  }
+  private deleteCurrentMap(): void {
+    this.host.deleteCurrentMap();
+  }
+  private parkFile(file: TFile, collection: "Unassigned" | "Archive", state: "unassigned" | "archived"): Promise<void> {
+    return this.host.parkFile(file, collection, state);
+  }
+  /** "New map": an untitled empty map opens at once (no name is asked); the first message names it, the title renames it. */
+  openNewMindMapModal(): void {
+    let created = "";
+    void this.plugin
+      .mutate(async () => {
+        const titles = (await this.plugin.repo.topics()).map(topic => topic.title);
+        const title = uniqueDefaultName(t("ui.untitled_mind_map"), titles);
+        const mapPath = await this.plugin.repo.createMap(title);
+        // With a map open the new one gets its own tab (after this mutation), so this tab's work is not stopped.
+        if (this.map) created = mapPath;
+        else await this.openMapInMutation(mapPath);
+      })
+      .then(() => (created ? this.plugin.openMapInNewTab(created) : undefined))
+      .catch(error => errorNotice(error));
+  }
+  /** "Switch mind map": a searchable list (type to filter) whose rows say how the maps differ. */
+  openMapSwitcher(): void {
+    this.mapQueue.enqueue(async () => {
+      const items = await this.plugin.repo.mapSwitcherItems();
+      this.uiParts.openMapModal(
+        new MapSwitcherModal(this.app, items, this.path, item => this.switchToMap(item.mapPath))
+      );
+    });
+  }
+  /**
+   * Choosing a map in the switcher: a map that is open in another tab is shown there; while this tab has running work the map
+   * opens in a new tab (swapping would stop that work); otherwise it replaces this tab's map.
+   */
+  private switchToMap(path: string): void {
+    const open = path === this.path ? undefined : this.plugin.findMapLeaf(path);
+    // Deferred: the switcher is still closing and would take the focus back from the pane it is about to show.
+    if (open) window.setTimeout(() => void this.plugin.showLeaf(open), 0);
+    else if (path !== this.path && this.hasRunningWork())
+      void this.plugin.openMapInNewTab(path).catch(error => errorNotice(error));
+    else this.mapQueue.enqueue(() => this.openMapInMutation(path));
+  }
+  /** The title ▾ menu: switch, rename, duplicate and delete maps. Adding a map is the header button beside it. */
+  openMapTitleMenu(event?: MouseEvent): void {
+    const menu = this.uiParts.newMenu();
+    const add = (title: string, icon: string, action: () => void, warning = false): void => {
+      menu.addItem(item => {
+        item.setTitle(title).setIcon(icon).onClick(action);
+        if (warning) item.setWarning(true);
+      });
+    };
+    add(t("ui.switch_mind_map"), "chevrons-up-down", () => this.openMapSwitcher());
+    if (this.map) {
+      menu.addSeparator();
+      add(t("ui.rename_current_mind_map"), "pencil", () => this.startMapTitleEdit());
+      if (!this.map.aim && isManagedMapPath(this.plugin.settings, this.path))
+        add(t("ui.duplicate_current_mind_map"), "copy", () => this.duplicateCurrentMap());
+      menu.addSeparator();
+      add(t("ui.delete_current_mind_map"), "trash-2", () => this.deleteCurrentMap(), true);
+    }
+    this.uiParts.showMenuUnder(menu, event);
+  }
+  /** "Duplicate current mind map": copies the map and its notes into a new, independent map named "<title> copy" (or " 1", " 2" when taken) and opens it. */
+  private duplicateCurrentMap(): void {
+    if (!this.map) return;
+    const source = this.path;
+    let copy = "";
+    void this.plugin
+      .mutate(async () => {
+        if (!this.map || this.path !== source) return;
+        try {
+          const titles = (await this.plugin.repo.topics()).map(topic => topic.title);
+          const title = uniqueDefaultName(t("ui.duplicate_map_title", this.map.title), titles);
+          copy = await this.plugin.repo.duplicateMap(source, title);
+        } catch (error) {
+          errorNotice(error);
+        }
+      })
+      // Outside the mutation: the new tab opens its map through mutate.
+      .then(() => (copy ? this.plugin.openMapInNewTab(copy) : undefined))
+      .catch(error => errorNotice(error));
+  }
+  openArchive(files: TFile[]): void {
+    this.uiParts.openMapModal(
+      new NoteCollectionModal(this.app, t("ui.archived_notes"), files, [
+        {
+          label: t("ui.unarchive"),
+          run: file => this.mapQueue.enqueue(() => this.parkFile(file, "Unassigned", "unassigned"))
+        }
+      ])
+    );
+  }
+  async repairMissingTopic(): Promise<void> {
+    const broken = await this.plugin.repo.brokenTopics();
+    if (!broken.length) {
+      new Notice(t("ui.no_topics_with_a_missing_map_md"));
+      return;
+    }
+    new ChoiceModal(
+      this.app,
+      t("ui.repair_missing_map"),
+      t("ui.choose_a_topic_to_repair"),
+      broken.map(topic => ({
+        label: t("ui.0_1_notes", topic.title, topic.noteCount),
+        action: () => {
+          new ChoiceModal(this.app, topic.title, t("ui.rebuild_a_map_from_notes_as_root_nodes_or_relink_an_existing"), [
+            {
+              label: t("ui.rebuild_from_notes"),
+              action: () => this.openRepairedMap(() => this.plugin.repo.rebuildMissingMap(topic.root))
+            },
+            {
+              label: t("ui.relink_existing_map"),
+              action: () =>
+                this.mapQueue.enqueue(async () => {
+                  const candidates = (await this.plugin.repo.mapFiles()).filter(
+                    file => !isManagedMapPath(this.plugin.settings, file.path)
+                  );
+                  new ChoiceModal(
+                    this.app,
+                    t("ui.choose_existing_map"),
+                    t("ui.move_the_selected_map_into_this_topic_and_rebuild_node_paths"),
+                    candidates.map(file => ({
+                      label: file.path,
+                      action: () => this.openRepairedMap(() => this.plugin.repo.relinkMissingMap(topic.root, file.path))
+                    }))
+                  ).open();
+                })
+            }
+          ]).open();
+        }
+      }))
+    ).open();
+  }
+  /**
+   * Repair rebuild / relink: `write` runs in the queue; the map it gives replaces this tab's map, or (while this tab has running
+   * work) opens in a new tab once the queue is left (openMapInNewTab inside mutate would never finish).
+   */
+  private openRepairedMap(write: () => Promise<string>): void {
+    let later = "";
+    void this.plugin
+      .mutate(async () => {
+        const path = await write();
+        if (path !== this.path && this.hasRunningWork()) later = path;
+        else await this.openMapInMutation(path);
+      })
+      .then(
+        () => (later ? this.plugin.openMapInNewTab(later).catch(error => errorNotice(error)) : undefined),
+        () => {}
+      );
+  }
+  /** Maps the user chose to start blank ("Create an empty mind map"): they show the empty canvas, not the opening screen. */
+  blankMapPaths = new Set<string>();
+  /** The opening screen is already on an empty map: drop it and show that map's empty canvas. No new file, no name box, no AI. */
+  startBlankMap(): void {
+    if (!this.map) return;
+    this.blankMapPaths.add(this.path);
+    // A message typed on the opening screen was meant for the AI; starting by hand leaves no stale draft in the chat.
+    this.chat?.clearDraft();
+    this.render();
+    // The pressed button is gone; the keyboard goes to the empty canvas's "Add first topic" (the one way to add a topic by hand).
+    this.contentEl.querySelector<HTMLElement>(".vam-empty .vam-empty-add")?.focus();
+  }
+}

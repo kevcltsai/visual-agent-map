@@ -148,11 +148,11 @@ function viewRig({ groups = [], readError = null } = {}) {
 
 test('view: withOutlineSources adds the sources, condenses with the map title and the request model', async () => {
   const small = viewRig({ groups: [group([doc('Notes/A.md', 1_000)])] });
-  const direct = await small.view.withOutlineSources(base(), signal());
+  const direct = await small.view.outlineImportRun.withOutlineSources(base(), signal());
   assert.ok(direct.sourceMaterial.includes('Notes/A.md'));
   assert.equal(small.condensed.length, 0);
   const big = viewRig({ groups: [group([doc('Notes/A.md', 150_000)])] });
-  const condensed = await big.view.withOutlineSources(base(), signal());
+  const condensed = await big.view.outlineImportRun.withOutlineSources(base(), signal());
   assert.equal(big.condensed.length, 1);
   assert.equal(big.condensed[0].model, 'gpt-6-luna');
   assert.equal(big.condensed[0].context.title, 'M');
@@ -162,12 +162,12 @@ test('view: withOutlineSources adds the sources, condenses with the map title an
 test('view: no sources leaves the request untouched; a read failure means no sources; an abort stays an abort', async () => {
   const none = viewRig();
   const request = base();
-  assert.equal(await none.view.withOutlineSources(request, signal()), request);
+  assert.equal(await none.view.outlineImportRun.withOutlineSources(request, signal()), request);
   const failed = viewRig({ readError: new Error('disk') });
-  assert.equal(await failed.view.withOutlineSources(request, signal()), request, 'read failure: the task continues without sources');
+  assert.equal(await failed.view.outlineImportRun.withOutlineSources(request, signal()), request, 'read failure: the task continues without sources');
   const stopper = new AbortController();
   stopper.abort();
-  await assert.rejects(none.view.withOutlineSources(request, stopper.signal), error => error.name === 'AbortError');
+  await assert.rejects(none.view.outlineImportRun.withOutlineSources(request, stopper.signal), error => error.name === 'AbortError');
   assert.equal(none.calls.read, 1, 'the stopped call never read');
 });
 

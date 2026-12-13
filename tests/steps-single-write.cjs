@@ -130,7 +130,7 @@ test('B31: pasting a branch of 3 cards writes Map.md once and one undo removes i
   h.view.plugin.currentModelChoice = () => ({ model: 'gpt-6-luna' });
   h.view.selection.setSelected(h.node('Root').id);
   h.writes.length = 0;
-  await h.view.pasteBranches(clip('P', 'P1', 'P2'), JSON.stringify(clip('P', 'P1', 'P2')));
+  await h.view.crossMapPaste.pasteBranches(clip('P', 'P1', 'P2'), JSON.stringify(clip('P', 'P1', 'P2')));
   await wait(400);
   assert.equal(h.view.map.nodes.length, 5, 'three cards pasted');
   assert.equal(h.mapWrites().length, 1, `Map.md written ${h.mapWrites().length} times`);
@@ -145,9 +145,9 @@ test('B31: importing an outline of 3 cards into the open map writes Map.md once 
   const h = await harness([['Root', null, 80, 80], ['Kid', 'Root', 420, 80]]);
   const before = h.contents.get(MAP);
   h.view.plugin.currentModelChoice = () => ({ model: 'gpt-6-luna' });
-  h.view.outlineImportTarget = () => ({ map: 'editable' });
+  h.view.outlineImportRun.outlineImportTarget = () => ({ map: 'editable' });
   h.writes.length = 0;
-  await h.view.importOutlineIntoMap({ nodes: outlineOf('O', 'O1', 'O2'), source: null, shallowResearch: false }, { kind: 'tree' });
+  await h.view.outlineImportRun.importOutlineIntoMap({ nodes: outlineOf('O', 'O1', 'O2'), source: null, shallowResearch: false }, { kind: 'tree' });
   await wait(400);
   assert.equal(h.view.map.nodes.length, 5, 'three cards imported');
   assert.equal(h.mapWrites().length, 1, `Map.md written ${h.mapWrites().length} times`);

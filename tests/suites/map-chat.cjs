@@ -454,7 +454,7 @@ const improveHost = () => {
   const asks = [];
   const improvePrompt = (draft, signal) => new Promise((resolve, reject) => { const call = { draft, signal, resolve, reject }; asks.push(call); signal.addEventListener('abort', () => { call.aborted = true; }); });
   const f = panelFixture({ improvePrompt }); f.panel.setOpen(true);
-  const keyEl = () => f.panel.improveEl; const box = () => f.panel.improveBoxEl;
+  const keyEl = () => f.panel.improveEl; const box = () => f.panel.improveKey.improveBoxEl;
   const type = text => { f.panel.inputEl.value = text; f.panel.inputEl.fire('input'); };
   const settle = () => new Promise(resolve => setImmediate(resolve));
   return { ...f, asks, keyEl, box, type, settle };
@@ -3793,13 +3793,13 @@ test('Book entry 12: the opening screen shows two examples under the field (owne
   assert.equal(find(buttons[2], i => i.text === '🧩').attrs['aria-hidden'], 'true', 'the atomic icon is not read out');
   buttons[2].click(); assert.match(c.inputEl.value, /every leaf topic is one atomic concept/);
   assert.equal(c.inputEl.value.slice(c.inputEl.selectionStart, c.inputEl.selectionEnd), 'topic');
-  assert.equal(c.bookIntent, false, 'the atomic example is not the book flow');
+  assert.equal(c.bookFlow.bookIntent, false, 'the atomic example is not the book flow');
   assert.equal(f.calls.send, 0, 'the atomic example does not send either');
   assert.ok(hasClass(buttons[3], 'is-new')); assert.match(visibleText(buttons[3]), /Build up from the bottom.*New/);
   assert.equal(find(buttons[3], i => i.text === '🌱').attrs['aria-hidden'], 'true', 'the bottom-up icon is not read out');
   buttons[3].click(); assert.match(c.inputEl.value, /from the bottom up.*one overall conclusion/);
   assert.equal(c.inputEl.value.slice(c.inputEl.selectionStart, c.inputEl.selectionEnd), 'topic');
-  assert.equal(c.bookIntent, false, 'the bottom-up example is not the book flow'); assert.equal(f.calls.send, 0, 'it does not send either');
+  assert.equal(c.bookFlow.bookIntent, false, 'the bottom-up example is not the book flow'); assert.equal(f.calls.send, 0, 'it does not send either');
   c.researchTabEl.click(); assert.equal(c.heroActionsEl.hidden, true, 'the research tab has its own suggestions');
 });
 test('Book entry 12: the examples are in Traditional Chinese: both with the new tag, the picture one with the owner\'s sentence, the book one with the 「主題」 blank', () => {

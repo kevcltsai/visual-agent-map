@@ -148,4 +148,18 @@ export class ChatResume {
   private resumeSummaryShown: ResumeSummary | null = null;
   /** Counts the presses and resets, so an answer that comes late is not shown after the panel moved on. */
   private resumeSummarySeq = 0;
+  /** The "where we left off" item of the ⋯ menu. */
+  buildOpenKey(menu: HTMLElement, onPick: () => void): void {
+    this.resumeOpenEl = menu.createEl("button", {
+      cls: "vam-map-chat-resume-open",
+      attr: { type: "button", role: "menuitem", tabindex: "-1" }
+    });
+    this.resumeOpenEl.addEventListener("click", onPick);
+    this.renderResumeButton();
+  }
+  /** Where the summary is shown, above the message box. */
+  build(form: HTMLElement): void {
+    this.resumeEl = form.createDiv({ cls: "vam-map-chat-resume", attr: { role: "region" } });
+    this.resumeEl.hidden = true;
+  }
 }

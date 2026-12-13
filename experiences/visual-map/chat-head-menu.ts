@@ -1,3 +1,6 @@
+import { setIcon } from "obsidian";
+import { t } from "../../i18n";
+
 /** What the menu at the top of the window needs from the panel. */
 export interface ChatHeadMenuHost {
   built(): boolean;
@@ -11,6 +14,31 @@ export interface ChatHeadMenuHost {
   activeElement(): Element | null;
   closePlus(refocus: boolean): void;
   closeSettings(refocus: boolean): void;
+}
+
+/** The keys of an open menu: arrows, Home and End move between the items, Escape closes back to its key, Tab closes. */
+export function menuKey(
+  event: KeyboardEvent,
+  items: HTMLElement[],
+  focused: Element | null,
+  close: (refocus: boolean) => void
+): void {
+  if (event.isComposing) return;
+  const at = items.indexOf(focused as HTMLElement);
+  const move = (to: number): void => {
+    event.preventDefault();
+    items[(to + items.length) % items.length]?.focus();
+  };
+  if (event.key === "ArrowDown") move(at + 1);
+  else if (event.key === "ArrowUp") move(at < 0 ? items.length - 1 : at - 1);
+  else if (event.key === "Home") move(0);
+  else if (event.key === "End") move(items.length - 1);
+  else if (event.key === "Escape") {
+    // Closes the menu only; the window keeps its place.
+    event.preventDefault();
+    event.stopPropagation();
+    close(true);
+  } else if (event.key === "Tab") close(false);
 }
 
 /** The ⋯ menu at the top of the window. */
@@ -72,23 +100,7 @@ export class ChatHeadMenu {
   }
 
   onHeadMenuKey(event: KeyboardEvent): void {
-    if (event.isComposing) return;
-    const items = this.headMenuItems();
-    const at = items.indexOf(this.host.activeElement() as HTMLElement);
-    const move = (to: number): void => {
-      event.preventDefault();
-      items[(to + items.length) % items.length]?.focus();
-    };
-    if (event.key === "ArrowDown") move(at + 1);
-    else if (event.key === "ArrowUp") move(at < 0 ? items.length - 1 : at - 1);
-    else if (event.key === "Home") move(0);
-    else if (event.key === "End") move(items.length - 1);
-    else if (event.key === "Escape") {
-      // Closes the menu only; the window keeps its place.
-      event.preventDefault();
-      event.stopPropagation();
-      this.closeHeadMenu(true);
-    } else if (event.key === "Tab") this.closeHeadMenu(false);
+    menuKey(event, this.headMenuItems(), this.host.activeElement(), refocus => this.closeHeadMenu(refocus));
   }
   /** One menu item: its name, and under it (only while it is disabled) the reason. */
   setItemText(item: HTMLElement, name: string, reason: string): void {
@@ -103,4 +115,64 @@ export class ChatHeadMenu {
   headMenuOpen = false;
   headItemParts = new WeakMap<HTMLElement, [HTMLElement, HTMLElement]>();
   stopHeadMenuOutside: (() => void) | null = null;
+  /** The view is closing: the page is not listened to any more. */
+  dispose(): void {
+    this.stopHeadMenuOutside?.();
+    this.stopHeadMenuOutside = null;
+  }
+  /** The ⋯ key and its empty menu, in the head row. */
+  build(head: HTMLElement, headMenuId: string): void {
+    this.headMenuAnchorEl = head.createDiv("vam-map-chat-menu-anchor");
+    this.headMenuBtnEl = this.headMenuAnchorEl.createEl("button", {
+      cls: "vam-map-chat-menu-btn clickable-icon",
+      attr: {
+        type: "button",
+        "aria-label": t("ui.map_chat_head_menu_label"),
+        title: t("ui.map_chat_head_menu_label"),
+        "aria-haspopup": "menu",
+        "aria-expanded": "false",
+        "aria-controls": headMenuId
+      }
+    });
+    setIcon(this.headMenuBtnEl, "more-horizontal");
+    this.headMenuEl = this.headMenuAnchorEl.createDiv({
+      cls: "vam-map-chat-head-menu",
+      attr: { id: headMenuId, role: "menu", "aria-label": t("ui.map_chat_head_menu_label") }
+    });
+    this.headMenuEl.hidden = true;
+    this.headMenuBtnEl.addEventListener("click", () =>
+      this.headMenuOpen ? this.closeHeadMenu(true) : this.openHeadMenu()
+    );
+    this.headMenuBtnEl.addEventListener("keydown", event => {
+      if (event.isComposing || this.headMenuOpen || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+      event.preventDefault();
+      this.openHeadMenu(event.key === "ArrowUp");
+    });
+    this.headMenuEl.addEventListener("keydown", event => this.onHeadMenuKey(event));
+  }
+  /** A menu item with its name and a line for the reason it is off; it goes before `before`, else last. */
+  addItem(cls: string, label: string, text: string, onPick: () => void, before?: HTMLElement): HTMLButtonElement {
+    const button = this.headMenuEl.createEl("button", {
+      cls,
+      attr: { type: "button", role: "menuitem", tabindex: "-1", "aria-label": label, title: label }
+    });
+    this.headItemParts.set(button, [
+      button.createSpan({ cls: "vam-map-chat-head-item-text", text }),
+      button.createSpan({ cls: "vam-map-chat-head-item-note" })
+    ]);
+    button.addEventListener("click", () => {
+      this.closeHeadMenu(true);
+      onPick();
+    });
+    if (before) {
+      button.remove();
+      this.headMenuEl.insertBefore(button, before);
+    }
+    return button;
+  }
+  relabelHeadMenu(): void {
+    this.headMenuBtnEl.setAttr("aria-label", t("ui.map_chat_head_menu_label"));
+    this.headMenuBtnEl.setAttr("title", t("ui.map_chat_head_menu_label"));
+    this.headMenuEl.setAttr("aria-label", t("ui.map_chat_head_menu_label"));
+  }
 }

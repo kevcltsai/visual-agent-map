@@ -1,5 +1,12 @@
 import { t } from "../../i18n";
-import { BOOK_WORDS, asksForBook, askMinutes, type BookAnswer, type BookAskUi } from "./map-chat-book-ask";
+import {
+  BOOK_WORDS,
+  asksForBook,
+  askMinutes,
+  renderBookAsk,
+  type BookAnswer,
+  type BookAskUi
+} from "./map-chat-book-ask";
 import { type MapChatLine, type MapChatTurnHandle, type MapChatMessage, type MapChatHost } from "./map-chat-types";
 
 const BOOK_REFUSAL_KEY = {
@@ -112,4 +119,27 @@ export class ChatBookAsk {
   /** The question waiting for its button (its two messages) and its drawn controls. */
   bookAskTurn: MapChatTurnHandle | null = null;
   bookAskUi: BookAskUi | null = null;
+  /** The reply whose offer waits for the end of its chain. */
+  holdOffer(message: MapChatMessage): void {
+    this.bookOfferPending = message;
+  }
+  /** The book example was picked, or another one. */
+  setIntent(intent: boolean): void {
+    this.bookIntent = intent;
+  }
+  /** A new conversation: no book is asked for, and no question stands. */
+  reset(): void {
+    this.bookIntent = false;
+    this.bookAnswer = null;
+    this.bookAskTurn = null;
+    this.bookAskUi = null;
+  }
+  /** The open question, drawn under its reply. */
+  drawAsk(row: HTMLElement, message: MapChatMessage): void {
+    if (message.bookAsk && this.bookAskTurn?.assistant === message) {
+      const turn = this.bookAskTurn;
+      this.bookAskUi = renderBookAsk(row, message.bookAsk.minutes, answer => this.submitBookAsk(turn, answer));
+      this.bookAskUi.setBusy(this.host.working());
+    }
+  }
 }

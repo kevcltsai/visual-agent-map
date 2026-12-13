@@ -204,9 +204,9 @@ function researchAllView({ running = false } = {}) {
   const state = { running, started: [], stopped: 0, shown: [] };
   view.researchAllRuns = { isRunning: () => state.running };
   view.runAvailability.researchAllKey = () => 'research-all:a.md';
-  view.proofRuns = { isRunning: () => false }; view.treeProofKey = () => 'tree-proof:a.md';
-  view.startResearchAll = async (...args) => { state.started.push(args.filter(a => a !== undefined).length); };
-  view.stopResearchAll = () => { state.stopped++; };
+  view.proofRuns = { isRunning: () => false }; view.researchAll.treeProofKey = () => 'tree-proof:a.md';
+  view.researchAll.startResearchAll = async (...args) => { state.started.push(args.filter(a => a !== undefined).length); };
+  view.researchAll.stopResearchAll = () => { state.stopped++; };
   view.showMenuUnder = (menu, event) => { state.shown.push({ menu, event }); };
   const menu = menuOf(view);
   const header = dom.element('div');

@@ -61,13 +61,13 @@ test('F15-style reuse over the real Repository: the edited assumption and point 
 
 test('research all reuses a stored plan too: one plan in all, none the second time', async () => {
   const h = await raHarness({ plan: goodPlan, ask: reportFig1 });
-  await h.view.startResearchAll();
+  await h.view.researchAll.startResearchAll();
   assert.equal(h.planCalls.length, 1);
   assert.ok(blockText(h, h.root) && blockText(h, h.kids[0]), 'the plan is stored');
   await edit(h, h.root, line => (line === '> - Rate: 5%' ? '> - Rate: 9%' : line));
   for (const note of h.view.notes.values()) note.status = 'idea';
   h.asks.length = 0;
-  await h.view.startResearchAll();
+  await h.view.researchAll.startResearchAll();
   assert.equal(h.planCalls.length, 1, 'no second planning call');
   assert.ok(h.asks.length >= 3);
   assert.match(h.asks.find(entry => entry.title === 'Kid1').planBrief, /9%/);
@@ -96,7 +96,7 @@ test('F16: stop during planning writes no block and starts no card; closing the 
     h = await harness({
       plan: async request => {
         if (how === 'stop') h.host.expansionCoordinator.stop(h.KEY);
-        else { h.view.closed = true; h.view.stopPlanning(); }
+        else { h.view.closed = true; h.view.researchAll.stopPlanning(); }
         return goodPlan(request);
       },
       ask: reportFig1
@@ -434,7 +434,7 @@ test('B1 (guard): research all: a tree with one card left follows its stored pla
     await h.repo.updatePlanBlock(h.root.path, () => LONE_LINES);
     if (doubled) h.contents.set(h.otherKid.path, h.contents.get(h.otherKid.path) + TWO('a'));
     notices.length = 0;
-    await h.view.startResearchAll();
+    await h.view.researchAll.startResearchAll();
     return h;
   };
   const h = await run(false);
@@ -504,7 +504,7 @@ const lone = nodes => nodes.map(n => n.id);
 test('R8-1: research all, a lone root whose children are researched, with a stored plan: its request holds the edited assumption and point', async () => {
   const h = await loneIntegrate();
   await h.repo.updatePlanBlock(h.other.path, () => SEATS);
-  await h.view.startResearchAll();
+  await h.view.researchAll.startResearchAll();
   const ask = h.asks.find(a => a.title === 'Other');
   assert.ok(ask, 'the lone root integrated');
   assert.match(ask.planBrief ?? '', /777/);
@@ -516,7 +516,7 @@ test('R8-1: research all, that root has two blocks and another tree is planned: 
   h.contents.set(h.other.path, h.contents.get(h.other.path) + TWO('a') + TWO('b'));
   const before = snapshot(h);
   notices.length = 0;
-  await h.view.startResearchAll();
+  await h.view.researchAll.startResearchAll();
   assert.equal(h.planCalls.length, 0);
   assert.equal(h.asks.length, 0);
   for (const [path, text] of before) assert.equal(h.contents.get(path), text, `${path} unchanged`);
@@ -529,7 +529,7 @@ test('R8-1: research all, only that root is left to integrate and it has two blo
   h.contents.set(h.root.path, h.contents.get(h.root.path) + TWO('a') + TWO('b'));
   const before = snapshot(h);
   notices.length = 0;
-  await h.view.startResearchAll();
+  await h.view.researchAll.startResearchAll();
   assert.equal(h.planCalls.length, 0);
   assert.equal(h.asks.length, 0);
   for (const [path, text] of before) assert.equal(h.contents.get(path), text, `${path} unchanged`);
@@ -540,8 +540,8 @@ const ENTRIES = [
   { name: 'multi-select', ra: false, start: async h => { h.select([...h.kids.map(k => k.id), h.otherKid.id]); await startPlain(h); } },
   { name: 'chat batch', ra: false, start: async h => { h.select([...h.kids.map(k => k.id), h.otherKid.id]); await startRaw(h); } },
   { name: 'retry', ra: false, start: async h => { await h.view.retryWithOtherProvider([...h.kids, h.otherKid], 'gpt-6-luna'); } },
-  { name: 'research all', ra: true, start: async h => { await h.view.startResearchAll(); } },
-  { name: 'research all (integrate card)', ra: true, integrate: true, start: async h => { await h.view.startResearchAll(); } },
+  { name: 'research all', ra: true, start: async h => { await h.view.researchAll.startResearchAll(); } },
+  { name: 'research all (integrate card)', ra: true, integrate: true, start: async h => { await h.view.researchAll.startResearchAll(); } },
   { name: 'topic chat single', ra: false, topic: true, start: async h => { const node = h.otherKid; h.topic = await h.view.topicChatWork.runTopicChatResearch(node, { title: 'OtherKid', prompt: '' }, 'en', '', new AbortController().signal); } }
 ];
 for (const entry of ENTRIES) for (const where of ['card', 'root']) {
@@ -566,7 +566,7 @@ for (const entry of ENTRIES) for (const where of ['card', 'root']) {
 
 test('R8-1: nothing stored: the lone integrate request carries no brief and keeps research all\'s fresh mode', async () => {
   const h = await loneIntegrate();
-  await h.view.startResearchAll();
+  await h.view.researchAll.startResearchAll();
   const ask = h.asks.find(a => a.title === 'Other');
   assert.equal(ask.planBrief, undefined);
   assert.equal(ask.updateMode, 'fresh');
@@ -579,7 +579,7 @@ test('R8-1 handwriting, in a mode that keeps the text: a lone integrate card who
   keepText(h, true);
   await h.repo.updateNote(h.other.path, { summary: 'HAND-S', detail: HAND.join('\n\n') });
   await h.repo.updatePlanBlock(h.other.path, () => SEATS);
-  await h.view.startResearchAll();
+  await h.view.researchAll.startResearchAll();
   const ask = h.asks.find(a => a.title === 'Other');
   assert.match(ask.planBrief ?? '', /777/);
   assert.notEqual(ask.updateMode, 'fresh');
@@ -646,7 +646,7 @@ test('R9-1: research all shows a refused change before its first card starts', a
   const { h, seen } = await withNoticeLog(request => ({ ...goodPlan(request), assumptions: [{ name: 'Rate', value: '9%', from: 'user', quote: '9%' }] }), { research: true });
   await h.repo.updatePlanBlock(h.root.path, () => ['> [!note]- Plan', '> **Shared assumptions**', '> - Rate: 5%']);
   notices.length = 0;
-  await h.view.startResearchAll();
+  await h.view.researchAll.startResearchAll();
   assert.equal(h.planCalls.length, 1);
   assert.ok(seen.length >= 3);
   for (const entry of seen) assert.deepEqual(entry.notices.filter(message => /Rate/.test(message)), [SETTING_KEPT], entry.title);

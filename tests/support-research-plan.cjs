@@ -130,7 +130,7 @@ async function keepHarness({ research = false, detail, reply = 'NEW-ROOT-TEXT', 
   }
   keepText(h, research);
   h.run = async () => {
-    if (research) await h.view.startResearchAll();
+    if (research) await h.view.researchAll.startResearchAll();
     else { h.select(allIds(h)); await startRaw(h); await h.finished(); }
   };
   return h;

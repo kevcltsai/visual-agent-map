@@ -4,6 +4,7 @@ import { draftPreorder } from "../../core/analysis-draft";
 import type { AnalysisDraftResult } from "../../core/analysis-draft-service";
 import { actionStatus, modalActions } from "../../ui/modals/action-bar";
 import { AnalysisDraftReview, type AnalysisReviewHost } from "./analysis-draft-review";
+import { errorMessage } from "../../core/error-message";
 
 /** One topic the user may pick as the scope root; `depth` indents it in the list. */
 export interface AnalysisScopeChoice {
@@ -56,11 +57,6 @@ export interface AnalysisBuildHost {
   /** A finished draft handed to a custom step. */
   onDraft?(result: AnalysisDraftResult, input: AnalysisBuildInput, modal: AnalysisDraftModal): void;
 }
-
-const messageOf = (error: unknown): string => {
-  const message = (error as { message?: unknown } | null)?.message;
-  return typeof message === "string" ? message : String(error);
-};
 
 /** The framework box: one dimension per line, or separated by 、 ， or a comma; blanks dropped. */
 export const frameworkLines = (text: string): string[] =>
@@ -405,7 +401,7 @@ export class AnalysisDraftModal extends Modal {
       else this.showReady(result);
     } catch (error) {
       if (this.closedByUser || this.controller !== controller) return;
-      this.show(messageOf(error));
+      this.show(errorMessage(error));
     } finally {
       // A stopped or closed run already released the window; only the run that still owns it does so here.
       if (this.controller === controller) {

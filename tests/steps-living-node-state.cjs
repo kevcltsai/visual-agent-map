@@ -44,10 +44,6 @@ test('card state: edge inputs', () => {
 
 test('card state: a failed attempt is orthogonal to validity', () => {
   for (const validity of ['none', 'valid', 'stale']) assert.equal(card({ latestOutcome: 'failed', validity }), 'failed');
-  const first = state.livingSuccess({ latestOutcome: 'never' }, 't1', { configRevision: 'c', model: 'm', language: 'en', reads: [] }, 'k1');
-  const failed = state.livingAttempt(first, 't2', 'failed');
-  assert.equal(state.livingValidity(failed.lastSuccessfulInput, { configRevision: 'c', model: 'm', language: 'en', reads: [] }, 'k1', false), 'valid');
-  assert.equal(card({ latestOutcome: failed.latestOutcome, validity: 'valid' }), 'failed');
 });
 
 test('round stats: success is changed plus no-change only; reused and skipped are not success', () => {

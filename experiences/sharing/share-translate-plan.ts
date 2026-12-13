@@ -104,9 +104,6 @@ export class ShareTranslationCache {
   has(mapId: string, language: string, model: string, hash: string): boolean {
     return this.maps.get(mapId)?.has(translationCacheKey(language, model, hash)) ?? false;
   }
-  clearMap(mapId: string): void {
-    this.maps.delete(mapId);
-  }
   /** Drops everything (the plugin does this when it unloads). */
   clear(): void {
     this.maps.clear();

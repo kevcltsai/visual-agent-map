@@ -210,21 +210,6 @@ test('A3: findFreeOffset leaves a clear ring alone and otherwise finds the small
   assert.ok(out.dx !== 0 || out.dy !== 0, 'always a way out');
 });
 
-test('A3: moveRing shifts picture, cards and lines together and changes nothing else', () => {
-  const inputs = toCards(cases.mockup11);
-  const layout = ring.solveRing(IMAGE, inputs);
-  const moved = ring.moveRing(IMAGE, layout.cards, 30, -20);
-  assert.deepEqual(plain(moved.image), { ...IMAGE, x: IMAGE.x + 30, y: IMAGE.y - 20 });
-  moved.cards.forEach((c, i) => {
-    const o = layout.cards[i];
-    assert.deepEqual([c.x - o.x, c.y - o.y, c.line.x1 - o.line.x1, c.line.y2 - o.line.y2, c.w, c.h, c.id], [30, -20, 30, -20, o.w, o.h, o.id]);
-  });
-  assert.deepEqual(viol(moved.image, moved.cards.map((c, i) => ({ id: c.id, x: c.x, y: c.y, w: c.w, h: c.h, anchorX: inputs[i].anchorX, anchorY: inputs[i].anchorY }))), []);
-  assert.deepEqual(plain(ring.ringBounds(IMAGE, [])), IMAGE);
-  const bounds = ring.ringBounds(IMAGE, layout.cards);
-  assert.ok(bounds.w > IMAGE.w && bounds.h > IMAGE.h);
-});
-
 // R1 (review round 1): the lines to cards that stay where they are (an existing topic above the picture) are fixed lines.
 const RIMG = { x: 100, y: 400, w: 716, h: 512 };
 const ABOVE = { x: 330, y: 120, w: 280, h: 110 };

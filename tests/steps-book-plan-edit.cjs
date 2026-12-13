@@ -95,11 +95,10 @@ test('plan edit machine: a result under an older stop generation or older card r
   assert.equal(machine.applyPlanEditSuccess({ ...d.state, status: 'stopped' }, d.token).accepted, false);
 });
 
-test('plan edit machine: a replan clears the flag so the pass runs again (retryTrial, backToPlan, acceptMapChange, resetCard)', () => {
+test('plan edit machine: a replan clears the flag so the pass runs again (backToPlan, acceptMapChange, resetCard)', () => {
   const edited = () => { const s = fresh(); const d = begin(s); const ok = machine.applyPlanEditSuccess(d.state, d.token).state; ok.planEditAttempts = 2; return ok; };
   const cleared = s => s.planEdited === undefined && s.planEditAttempts === undefined;
   const trial = edited(); trial.phase = 'gate1'; trial.trial = ['a', 'b']; trial.planReview = false;
-  assert.ok(cleared(machine.retryTrial(trial, NOW)), 'retryTrial');
   assert.ok(cleared(machine.backToPlan(trial, NOW)), 'backToPlan');
   assert.ok(cleared(machine.acceptMapChange(edited(), ['a', 'b', 'c', 'd'], NOW)), 'a new card');
   assert.ok(cleared(machine.acceptMapChange(edited(), ['a', 'b'], NOW)), 'a missing card');

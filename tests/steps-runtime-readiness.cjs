@@ -165,13 +165,13 @@ test('X7 Codex diagnostic that throws rejects with the same error, outside the t
   assert.deepEqual([seen.logs.length, notices.length, seen.codexGuide, seen.refresh], [0, 0, 0, []]);
 });
 
-test('codexReadyForAi is aiReadyForModel of the workspace model, for a Claude and a Codex model', async () => {
+test('aiReadyForModel of the workspace model, for a Claude and a Codex model', async () => {
   for (const [cliModel, refreshed] of [[CLAUDE, 'claude'], [CODEX, 'codex']]) {
     const { plugin, seen } = fixture({ cliModel });
-    assert.equal(await plugin.codexReadyForAi(), true);
+    assert.equal(await plugin.aiReadyForModel(plugin.settings.cliModel), true);
     assert.deepEqual(seen.refresh, [refreshed]);
     const missing = fixture({ cliModel, refresh: state('missing') });
-    assert.equal(await missing.plugin.codexReadyForAi(), false);
+    assert.equal(await missing.plugin.aiReadyForModel(plugin.settings.cliModel), false);
     assert.deepEqual([missing.seen.claudeGuide, missing.seen.codexGuide], cliModel === CLAUDE ? [1, 0] : [0, 1]);
   }
 });

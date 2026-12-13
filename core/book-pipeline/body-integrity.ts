@@ -126,11 +126,6 @@ function vouched(detail: string, cardDetail?: string): boolean {
   const fp = readBodyRecord(detail)?.fp;
   return fp ? fp === integrityFp(detail) : !!integrityText(detail) && oldNoteLooksUntouched(detail, cardDetail);
 }
-/** Whether the program may rewrite the text without asking: it is as the program left it, or there is none. */
-export const isUntouched = (detail: string): boolean => {
-  const state = bodyState(detail);
-  return state === "clean" || state === "empty";
-};
 /** The reader chose "keep my version" for the text as it is now. */
 export const isKept = (detail: string): boolean => {
   const record = readBodyRecord(detail);

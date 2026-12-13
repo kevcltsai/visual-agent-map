@@ -2,11 +2,7 @@ import { App, Modal } from "obsidian";
 import { t } from "../../i18n";
 import { actionStatus, modalActions } from "../../ui/modals/action-bar";
 import type { TreeProposal } from "../../core/steps/structure-review/tree-proposals";
-
-const messageOf = (error: unknown): string => {
-  const message = (error as { message?: unknown } | null)?.message;
-  return typeof message === "string" ? message : String(error);
-};
+import { errorMessage } from "../../core/error-message";
 
 /** What the list window needs from the open map. Nothing on the map changes until `apply` is called. */
 export interface TreeProposalsHost {
@@ -116,7 +112,7 @@ export class TreeProposalsModal extends Modal {
       const applied = await this.host.apply(proposal);
       this.afterChange(applied ? t("ui.tree_proposal_applied_0", title) : "");
     } catch (error) {
-      this.messages.set(proposal, messageOf(error));
+      this.messages.set(proposal, errorMessage(error));
       if (!this.done) this.afterChange("");
     } finally {
       this.busy.delete(proposal);

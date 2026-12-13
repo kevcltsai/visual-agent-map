@@ -222,7 +222,7 @@ export function applyAiEdits(
   return { text: current, outcomes, applied };
 }
 
-/** The reasons of the edits that were refused, by id: what `unresolvedItems` takes as `refused`. */
+/** The reasons of the edits that were refused, by id. */
 export const refusedReasons = (outcomes: readonly AiEditOutcome[]): Record<string, AiFixRefusal> => {
   const out: Record<string, AiFixRefusal> = {};
   for (const outcome of outcomes) if (!outcome.applied && outcome.reason) out[outcome.id] = outcome.reason;

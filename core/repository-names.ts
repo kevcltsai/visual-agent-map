@@ -1,19 +1,7 @@
 import { tNote } from "../i18n";
+import { graphemes } from "./graphemes";
 
 const SAFE_NAME_LIMIT = 80;
-
-type GraphemeSegmenter = new (
-  locale?: string,
-  options?: { granularity: "grapheme" }
-) => { segment(input: string): Iterable<{ segment: string }> };
-
-/** Splits text into grapheme clusters (code points when `Intl.Segmenter` is unavailable). */
-function graphemes(value: string): string[] {
-  const Segmenter = (Intl as { Segmenter?: GraphemeSegmenter }).Segmenter;
-  if (Segmenter)
-    return Array.from(new Segmenter(undefined, { granularity: "grapheme" }).segment(value), part => part.segment);
-  return Array.from(value);
-}
 
 /**
  * A file or folder name for a NEW note or map. Never applied to existing paths (a stored path is never renamed).

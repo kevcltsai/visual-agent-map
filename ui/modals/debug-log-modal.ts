@@ -1,7 +1,7 @@
 import { App, Modal, Notice, Setting } from "obsidian";
 import { getUiLanguage, t, type TranslationKey } from "../../i18n";
 import { formatDebugLogs, LogManager } from "../../log-manager";
-import { AiExchange, AiExchangeLog, formatAiExchange, promptMetrics } from "../../ai-exchange-log";
+import { AiExchange, AiExchangeLog, formatAiExchange, formatElapsed, promptMetrics } from "../../ai-exchange-log";
 
 const EXCHANGE_STATUS_KEYS: Record<AiExchange["status"], TranslationKey> = {
   preparing: "ui.ai_status_preparing",
@@ -140,7 +140,7 @@ export class DebugLogModal extends Modal {
       });
       item.createEl("p", { text: t("ui.prompt_monitor_size", metric.characters, metric.estimatedTokens) });
       if (exchange.durationMs !== undefined)
-        item.createEl("p", { text: t("ui.prompt_monitor_elapsed", this.formatElapsed(exchange.durationMs)) });
+        item.createEl("p", { text: t("ui.prompt_monitor_elapsed", formatElapsed(exchange.durationMs)) });
       if (metric.repairReason) item.createEl("p", { text: t("ui.prompt_monitor_repair_reason", metric.repairReason) });
       item.createEl("strong", { text: t("ui.prompt_monitor_full_prompt") });
       item.createEl("pre", { text: metric.prompt || t("ui.not_sent_yet") });
@@ -157,14 +157,6 @@ export class DebugLogModal extends Modal {
           .catch(() => new Notice(t("ui.unable_to_copy_the_ai_exchange")));
       });
     }
-  }
-
-  private formatElapsed(durationMs: number): string {
-    if (durationMs < 1000) return `${durationMs} ms`;
-    if (durationMs < 60_000) return `${(durationMs / 1000).toFixed(1)} s`;
-    const minutes = Math.floor(durationMs / 60_000);
-    const seconds = Math.floor((durationMs % 60_000) / 1000);
-    return `${minutes}m ${seconds}s`;
   }
 
   onClose(): void {

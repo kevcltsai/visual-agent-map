@@ -1197,39 +1197,3 @@ export function splitPictureIssue(issue: string): {
     ...(coverOff ? { coverOff: true as const } : {})
   };
 }
-
-/**
- * The Haiku merge gate of T2 from the stored records (what the tester computes after the live run): of the chapters whose plan has
- * slots, the share with at least one picture placed (must be at least 60%), and the share of slots the author left a valid marker for
- * (the Sonnet sample must be 100%).
- */
-export function slotGate(chapters: readonly { planned: number; record?: SlotsRecord }[]): {
-  chapters: number;
-  withPicture: number;
-  pictureShare: number;
-  slots: number;
-  marked: number;
-  markerShare: number;
-} {
-  const withSlots = chapters.filter(chapter => chapter.planned > 0);
-  const withPicture = withSlots.filter(chapter => chapter.record?.slots.some(item => item.state === "placed")).length;
-  const slotCount = withSlots.reduce((sum, chapter) => sum + chapter.planned, 0);
-  const marked = withSlots.reduce(
-    (sum, chapter) =>
-      sum +
-      // Record entries beyond the plan (the slots Commons' limit kept an atlas search from asking) never had a marker.
-      (chapter.record?.slots.filter(
-        item =>
-          item.index <= chapter.planned && item.reasonCode !== "author_omitted" && item.reasonCode !== "bad_marker"
-      ).length ?? 0),
-    0
-  );
-  return {
-    chapters: withSlots.length,
-    withPicture,
-    pictureShare: withSlots.length ? withPicture / withSlots.length : 1,
-    slots: slotCount,
-    marked,
-    markerShare: slotCount ? marked / slotCount : 1
-  };
-}

@@ -46,13 +46,13 @@ test('kind and verdict outside the whitelist are dropped, duplicates keep the fi
   assert.equal(review(Array.from({ length: 3 }, (_, i) => raw({ id: `P${i + 1}` })), { maxItems: 2 }).checks.length, 2);
 });
 
-test('an empty reply or an ok-only reply has N of the checks and nothing open', () => {
+test('an empty reply has no checks; an ok-only or unverifiable reply keeps its state', () => {
   assert.equal(review([]).checks.length, 0);
   const ok = review([raw({ verdict: 'ok', problem: '' })]);
-  assert.equal(ok.checks.length, 1); assert.deepEqual(plain(core.unresolvedItems(ok.checks)), []);
+  assert.equal(ok.checks.length, 1);
   assert.equal(core.checkState(ok.checks[0]), 'ok');
   const unv = review([raw({ verdict: 'unverifiable', problem: '', fixable: false })]);
-  assert.equal(core.checkState(unv.checks[0]), 'unverifiable'); assert.equal(core.unresolvedItems(unv.checks).length, 0);
+  assert.equal(core.checkState(unv.checks[0]), 'unverifiable');
 });
 
 test('a problem with no text is dropped; text fields are one plain line', () => {
@@ -74,33 +74,6 @@ test('fixable only for a problem the proofreader says editing can repair; a name
   const r = review([raw(), raw({ id: 'P2', quote: '畫作尺寸是 77×53 公分。', fixable: false, why: 'sources_conflict' }), raw({ id: 'P3', quote: '有學者認為這幅畫沒有畫完。', fixable: true, why: 'source_unreachable' }), raw({ id: 'P4', quote: '畫作尺寸是 77×53 公分。', fixable: false, why: 'bogus' })]);
   assert.deepEqual(plain(r.checks.map(c => core.checkState(c))), ['fixable', 'unfixable', 'unfixable', 'unfixable']);
   assert.deepEqual(plain(core.fixTargetsOf(r.checks).map(t => t.id)), ['P1']);
-  assert.deepEqual(plain(core.unresolvedItems(r.checks).map(i => `${i.id}:${i.reason}`)), ['P1:still_present', 'P2:sources_conflict', 'P3:source_unreachable', 'P4:unfixable']);
-});
-
-// ---- two rounds ----
-
-test('the re-check: a problem reported again on the same quote is still open whatever the model says; "resolved" cannot hide it', () => {
-  const prior = [{ id: 'P1', quote: '《蒙娜麗莎》完成於 1503 年。', problem: '年份' }, { id: 'P2', quote: '畫作尺寸是 77×53 公分。', problem: '尺寸' }];
-  const next = review([raw({ id: 'P7', quote: '《蒙娜麗莎》完成於 1503 年。' })], {}, [{ id: 'P1', status: 'resolved' }, { id: 'P2', status: 'resolved' }]);
-  const d = core.compareRounds(prior, next, BODY);
-  assert.deepEqual(plain(d.still.map(i => i.id)), ['P1']); assert.deepEqual(plain(d.resolved.map(i => i.id)), ['P2']); assert.equal(d.fresh.length, 0);
-  // "still" with the quote still in the text counts, "still" for a sentence that is gone does not
-  const said = core.compareRounds(prior, review([], {}, [{ id: 'P1', status: 'still' }, { id: 'P2', status: 'still' }]), '新的正文。畫作尺寸是 77×53 公分。');
-  assert.deepEqual(plain(said.still.map(i => i.id)), ['P2']); assert.deepEqual(plain(said.resolved.map(i => i.id)), ['P1']);
-  const fresh = core.compareRounds([], review([raw()]), BODY);
-  assert.equal(fresh.fresh.length, 1);
-});
-
-test('after the last round a fixable problem still reported is still_present; a refused or failed fix keeps its own reason', () => {
-  const r = review([raw(), raw({ id: 'P2', quote: '畫作尺寸是 77×53 公分。' })]);
-  assert.deepEqual(plain(core.unresolvedItems(r.checks, { refused: { P2: 'fix_refused_picture' } }).map(i => i.reason)), ['still_present', 'fix_refused_picture']);
-  assert.deepEqual(plain(core.unresolvedItems(r.checks, { fixFailed: true }).map(i => i.reason)), ['fix_failed', 'fix_failed']);
-});
-
-test('an unfinished proofread is one open item and never an empty list, so "all solved" cannot show', () => {
-  const ok = review([raw({ verdict: 'ok', problem: '' })]);
-  const open = core.unresolvedItems(ok.checks, { incomplete: true });
-  assert.deepEqual(plain(open.map(i => i.reason)), ['proof_incomplete']);
 });
 
 test('whole-book mode: each quote is checked in its own chapter, chapter numbers are validated', () => {

@@ -5,6 +5,7 @@ import { arrangeMap } from "../../map-layout";
 import { canonicalDetail } from "../../ai/result-utils";
 import { standardTemplate, type DetailTemplate } from "../../ai/detail-templates";
 import { noteLanguageOf, translate, translateNote, type ContentLanguage } from "../../i18n";
+import { errorMessage } from "../../core/error-message";
 
 export const OUTLINE_NODE_LIMIT = 100;
 export const OUTLINE_TITLE_LIMIT = 200;
@@ -375,11 +376,6 @@ export interface OutlineCreateResult {
   failure?: string;
 }
 
-function errorText(error: unknown): string {
-  const message = (error as { message?: unknown } | null)?.message;
-  return typeof message === "string" ? message : String(error);
-}
-
 function localDate(now: Date): string {
   const pad = (value: number): string => String(value).padStart(2, "0");
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
@@ -449,7 +445,7 @@ async function createOutlineNotes(
       const summary = cleanOutlineSummary(node.summary);
       if (summary) await repository.updateNote(note.path, { summary });
     } catch (error) {
-      return { created, failure: errorText(error) };
+      return { created, failure: errorMessage(error) };
     }
   }
   return { created };
@@ -474,7 +470,7 @@ export async function createOutlineMap(
     map = await repository.readMap(mapPath);
   } catch (error) {
     // The map folder exists already; callers must not offer a retry that would create a second map.
-    throw Object.assign(new Error(errorText(error)), { mapCreated: true });
+    throw Object.assign(new Error(errorMessage(error)), { mapCreated: true });
   }
   const snapshot = JSON.stringify({ ...map, viewport: null });
   const rootDetail = outlineRootDetail(language, detailTemplate, source, now);
@@ -498,7 +494,7 @@ export async function createOutlineMap(
       preserveViewport: true
     });
   } catch (error) {
-    const message = errorText(error);
+    const message = errorMessage(error);
     // The map folder and notes exist now; callers must not offer a retry that would create a second map.
     throw Object.assign(
       new Error(

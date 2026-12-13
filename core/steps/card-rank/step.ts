@@ -6,6 +6,7 @@ import { renderTemplate, type StepDefinition } from "../../step-runner";
 import languageEn from "./language.en.md";
 import languageZh from "./language.zh.md";
 import template from "./prompt.md";
+import { clip } from "../../clip";
 
 /** How many ids a ranking may return: the number of cards the chat takes. */
 export const CARD_RANK_LIMIT = 5;
@@ -36,12 +37,6 @@ export const CARD_RANK_SCHEMA = {
   additionalProperties: false,
   properties: { ranked: { type: "array", items: { type: "string" } } },
   required: ["ranked"]
-};
-
-const clip = (value: string, limit: number): string => {
-  const text = value.replace(/\s+/g, " ").trim();
-  const characters = [...text];
-  return characters.length > limit ? `${characters.slice(0, limit - 1).join("")}…` : text;
 };
 
 /** The ids of a reply, in its order: only ids that were offered, none twice. A reply that is not `{ranked: string[]}` or names no offered id is refused. */

@@ -4,7 +4,7 @@ import { t, type TranslationKey } from "../../i18n";
 import type { RecipeListItem, StyleCategory, TrashedFile } from "../../ai/note-style-store";
 import { UPDATE_MODE_KEYS, type StyleKind } from "../../ai/note-style-recipe";
 import { NoteStyleEditorModal, namePartProblem, suggestRecipeName } from "./note-style-editor-modal";
-import { styleIssueText } from "../../experiences/visual-map/note-style-picker";
+import { recipeTags, styleIssueText } from "../../experiences/visual-map/note-style-picker";
 import { openInWindowOf } from "./open-in-window";
 
 /** The four pages of the manage window, in tab order. */
@@ -35,13 +35,6 @@ export function recipeIssueText(issue: Issue): string {
   return RECIPE_ISSUE_CODES.has(issue.code)
     ? t(`ui.note_style_issue_${issue.code}` as TranslationKey, ...issue.values)
     : styleIssueText(issue);
-}
-
-/** The four small labels of a style: structure, voice, format, update mode (the AIM report has no update mode). */
-export function styleTags(item: RecipeListItem): string {
-  const tags = [item.structure.name, item.voice.name, item.format.name];
-  if (!item.aimOnly) tags.push(t(UPDATE_MODE_KEYS[item.update]));
-  return tags.join(" · ");
 }
 
 /** A topic type's name: the type, or the AIM conclusion note. */
@@ -200,7 +193,7 @@ export class NoteStyleManageModal extends Modal {
           issues: item.issues,
           used: item.usedByKinds.filter(kind => kind !== "aim").map(styleKindName),
           kinds: item.usedByKinds.filter(kind => kind !== "aim"),
-          tags: styleTags(item),
+          tags: recipeTags(item),
           aimOnly: item.aimOnly === true,
           noCopy: item.noCopy === true
         }));

@@ -8,7 +8,7 @@ function isUnknownArray(value: unknown): value is unknown[] {
   return Array.isArray(value);
 }
 
-function formatElapsed(durationMs: number): string {
+export function formatElapsed(durationMs: number): string {
   if (durationMs < 1000) return `${durationMs} ms`;
   if (durationMs < 60_000) return `${(durationMs / 1000).toFixed(1)} s`;
   const minutes = Math.floor(durationMs / 60_000);

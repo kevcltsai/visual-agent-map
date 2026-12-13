@@ -23,7 +23,7 @@ export interface ReferenceChapter {
   section?: true;
 }
 
-const CJK_DIGIT: Record<string, number> = {
+export const CJK_DIGIT: Record<string, number> = {
   〇: 0,
   零: 0,
   一: 1,

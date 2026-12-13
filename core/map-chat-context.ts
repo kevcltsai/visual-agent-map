@@ -11,6 +11,7 @@ import type { TopicRelationKind } from "../map-model";
 import type { TopicColor, TopicStyle } from "../topic-colors";
 import type { TopicMarker } from "../topic-markers";
 import type { MapChatProgress } from "./map-chat-progress";
+import { clip } from "./clip";
 
 /**
  * Builds what the model sees in a map chat turn. Pure: the caller reads the map, the selection and the Markdown text; this
@@ -491,12 +492,6 @@ const head = (text: string, limit: number): { text: string; cut: boolean } => {
   if (text.length <= limit) return { text, cut: false };
   const end = /[\ud800-\udbff]/.test(text.charAt(limit - 1)) ? limit - 1 : limit;
   return { text: text.slice(0, Math.max(0, end)), cut: true };
-};
-
-const clip = (value: string, limit: number): string => {
-  const text = value.replace(/\s+/g, " ").trim();
-  const characters = [...text];
-  return characters.length > limit ? `${characters.slice(0, limit - 1).join("")}…` : text;
 };
 
 /** `kind` only for a type other than an ordinary topic, `leaning` and `strength` only for a hypothesis; nothing on an AIM map. */

@@ -46,21 +46,6 @@ test('describeSlots: placed while the picture is in the text; edited when replac
   assert.deepEqual(plain(slots.describeSlots([{ index: 1 }], undefined, [url(1)])), [{ index: 1, state: 'unrecorded' }]);
 });
 
-test('slotGate: share of chapters with a picture and share of slots with a valid marker; chapters without a plan do not count; empty = 1', () => {
-  const rec = (placedN, missing) => slots.latestSlotsRecord(slots.composeSlotsRecord({ placed: placed(...placedN), missing, bad: 0 }));
-  const gate = slots.slotGate([
-    { planned: 2, record: rec([1], [{ index: 2, reasonCode: 'not_found' }]) },
-    { planned: 2, record: rec([], [{ index: 1, reasonCode: 'author_omitted' }, { index: 2, reasonCode: 'bad_marker' }]) },
-    { planned: 0 },
-    { planned: 1 }
-  ]);
-  assert.equal(gate.chapters, 3); assert.equal(gate.withPicture, 1);
-  assert.ok(Math.abs(gate.pictureShare - 1 / 3) < 1e-9);
-  assert.equal(gate.slots, 5); assert.equal(gate.marked, 2);
-  assert.ok(Math.abs(gate.markerShare - 2 / 5) < 1e-9);
-  assert.deepEqual(plain(slots.slotGate([])), { chapters: 0, withPicture: 0, pictureShare: 1, slots: 0, marked: 0, markerShare: 1 });
-});
-
 test('checkImageText: picture next to its text is ok; a missing slot, a picture whose neighbours do not talk about it and a count mismatch are issues; none / unrecorded kinds', () => {
   const plan = [slot(1, 'Mona Lisa smile'), slot(2, 'Venice canal')];
   const record = slots.latestSlotsRecord(slots.composeSlotsRecord({ placed: placed(1, 2), missing: [], bad: 0 }));

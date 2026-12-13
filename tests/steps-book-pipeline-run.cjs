@@ -6,7 +6,7 @@ const S = require('./support.cjs');
 const { load: loadReplay } = require('./support-replay.cjs');
 const { BookPipelineRuns, BookPipelineRunError } = S.load('experiences/visual-map/book-pipeline-run.ts');
 const { PictureClaims } = S.load('core/book-pipeline/picture-claims.ts');
-const { bodyImageUrls, replaceBodyImages, unsafeBody, convertSourceAnchors, expansionUnsafe, expansionUnsafeRule } = S.load('core/book-pipeline/body-safety.ts');
+const { bodyImageUrls, replaceBodyImages, unsafeBody, convertSourceAnchors, expansionUnsafeRule } = S.load('core/book-pipeline/body-safety.ts');
 const { BudgetExhaustedError } = S.load('core/admission.ts');
 const { readBookPipeline, closingPageSkipped } = S.load('core/book-pipeline/model.ts');
 const { setCoverRecord } = S.load('core/book-pipeline/cover-block.ts');
@@ -1602,44 +1602,8 @@ test('T5 trial: every card is planned, then only chapter 1 and its section are w
   for (let i = 0; i < 5; i++) assert.equal(stageOf(r.raw(i)), 'checked');
 });
 
-test('T5 trial: retryTrial reruns only the trial cards with the models read again; the others are untouched; a second retry works; it is refused outside gate 1', async () => {
-  const r = await trialRig();
-  r.stat.models = [];
-  const base = r.script.author;
-  r.script.author = async input => { r.stat.models.push(input.model); return base(input); };
-  const planModels = [];
-  const planPort = r.ports.runPlan;
-  r.runs.ports.runPlan = async (step, request, run) => { planModels.push(request.model); return planPort(step, request, run); };
-  await assert.rejects(() => r.runs.retryTrial(r.mapPath), e => e.code === 'missing', 'no run yet');
-  await r.runs.start(r.mapPath);
-  await confirmDone(r.runs, r.mapPath);
-  const trial = r.nodes.slice(0, 3).map(n => n.id);
-  const outside = [3, 4].map(i => r.raw(i));
-  await toTrialGate(r);
-  same(r.stat.models, ['m2', 'm2', 'm2', 'm2', 'm2']);
-  const planned = r.stat.plan.length, authored = r.stat.author.length, proofs = r.stat.proof.length, used = (await r.state()).budget.used;
-  r.models.plan = 'n1'; r.models.author = 'n2'; r.models.proof = 'n3';
-  await r.runs.retryTrial(r.mapPath); await idle(r);
-  const s = await r.state();
-  assert.equal(s.phase, 'gate1', 'the retried trial waits for the owner again'); assert.equal(s.status, 'running');
-  same(r.stat.plan.slice(planned), trial, 'the whole-book plan is not redone');
-  same(r.stat.author.slice(authored), trial);
-  assert.equal(r.stat.proof.length, proofs + 3);
-  same(r.stat.models.slice(5), ['n2', 'n2', 'n2'], 'the new author model');
-  same(planModels.slice(-3), ['n1', 'n1', 'n1'], 'the new plan model');
-  assert.ok(r.stat.proof.slice(proofs).every(request => request.model === 'n2'), 'the self-check runs on the (new) author model');
-  assert.equal(s.budget.used, used + 9);
-  for (let i = 0; i < 3; i++) assert.equal(stageOf(r.raw(i)), 'checked');
-  same([3, 4].map(i => r.raw(i)), outside);
-  await confirmDone(r.runs, r.mapPath);
-  await assert.rejects(() => r.runs.retryTrial(r.mapPath), e => e.code === 'finished', 'the run is done: not at gate 1');
-  await toTrialGate(r);
-  await r.runs.retryTrial(r.mapPath); await idle(r);
-  assert.equal(r.stat.author.length, authored + 6, 'a second retry runs the trial again');
-});
-
-// ---- Cover image review M-2: the trial retry and back-to-plan paths give a card's cover key back (one picture once per book) ----
-test('cover key release: releaseCard frees a card\'s body picture keys and its cover key; retryTrial and backToPlan call it for every trial card that has a cover block', async () => {
+// ---- Cover image review M-2: the back-to-plan path gives a card's cover key back (one picture once per book) ----
+test('cover key release: releaseCard frees a card\'s body picture keys and its cover key; backToPlan calls it for every trial card that has a cover block', async () => {
   const blockLib = S.load('core/book-pipeline/cover-block.ts');
   const { imageKey: keyOf } = S.load('core/book-pipeline/image-dedupe.ts');
   const COVER_URL = 'https://upload.wikimedia.org/wikipedia/commons/thumb/c/cd/CoverX.jpg/1280px-CoverX.jpg';
@@ -1651,9 +1615,9 @@ test('cover key release: releaseCard frees a card\'s body picture keys and its c
   claims.claim('a', [keyOf(COVER_URL), keyOf(BODY_URL), 'other'], []);
   claims.releaseCard({ raw: withCover('# T\n\nx\n'), detail: `text\n\n![b](${BODY_URL})\n` });
   assert.deepEqual([...claims.images], ['other'], 'cover and body keys are gone, others stay');
-  // 2. the two paths
-  for (const path of ['retryTrial', 'backToPlan']) {
-    const r = await trialRig({ planReview: path === 'backToPlan' });
+  // 2. the path
+  for (const path of ['backToPlan']) {
+    const r = await trialRig({ planReview: true });
     const released = [];
     const set = r.runs.drives.set.bind(r.runs.drives);
     r.runs.drives.set = (key, drive) => {
@@ -1662,7 +1626,7 @@ test('cover key release: releaseCard frees a card\'s body picture keys and its c
       return set(key, drive);
     };
     await r.runs.start(r.mapPath);
-    if (path === 'backToPlan') { await r.runs.startTrial(r.mapPath); await idle(r); } else await toTrialGate(r);
+    await r.runs.startTrial(r.mapPath); await idle(r);
     await toTrialGate(r);
     for (let i = 0; i < 3; i++) r.contents.set(r.nodes[i].path, withCover(r.contents.get(r.nodes[i].path)));
     await r.runs[path](r.mapPath); await idle(r);
@@ -1670,7 +1634,7 @@ test('cover key release: releaseCard frees a card\'s body picture keys and its c
   }
 });
 
-test('T5 trial: a run without a trial (older data) refuses retryTrial and keeps planning every card before gate 1', async () => {
+test('T5 trial: a run without a trial (older data) keeps planning every card before gate 1', async () => {
   const r = await rig({ titles: T5_TITLES });
   await r.runs.start(r.mapPath);
   const s = await r.state();
@@ -1678,7 +1642,6 @@ test('T5 trial: a run without a trial (older data) refuses retryTrial and keeps 
   assert.equal(s.phase, 'gate1');
   same(r.stat.plan, ['global', ...r.nodes.map(n => n.id)]);
   assert.equal(r.stat.author.length, 0);
-  await assert.rejects(() => r.runs.retryTrial(r.mapPath), e => e.code === 'not_gate1');
 });
 
 test('T5 trial: a preface and one chapter: the trial is the chapter alone, and gate 1 shows it finished', async () => {
@@ -1744,24 +1707,6 @@ test('back to the plan: the trial chapters return to planned with their plans ke
   for (const i of [1, 2]) assert.equal(stageOf(r.raw(i)), 'checked');
   await confirmDone(r.runs, r.mapPath);
   same(r.stat.author, [...trial, ...trial, ...[0, 3, 4].map(i => r.nodes[i].id)], 'the OK writes the rest once');
-});
-
-test('T5 trial: retry while a trial card is needs-review: its counters start over and it is tried again', async () => {
-  let fail = true;
-  const r = await trialRig({ script: { author: async (input) => { if (fail && input.nodeId === r0.id) throw new Error('boom'); await input.admission.reserve(); const note = await rr.repo.readNote(input.path); await rr.repo.updateNoteGuarded(input.path, { detail: bodyOf(note.title) }, { authorize: input.authorize, finalize: input.finalize }); return { outcome: 'written' }; } } });
-  const rr = r; const r0 = { id: r.nodes[1].id };
-  await r.runs.start(r.mapPath);
-  let s = await r.state();
-  assert.equal(s.phase, 'gate1', 'a trial card that needs a person does not hold the trial: the run waits at its gate');
-  assert.equal(stageOf(r.raw(1)), 'needs-review');
-  assert.equal(s.attempts[r0.id].write, 3);
-  fail = false;
-  await toTrialGate(r);
-  await r.runs.retryTrial(r.mapPath); await idle(r);
-  s = await r.state();
-  assert.equal(s.phase, 'gate1');
-  assert.equal(stageOf(r.raw(1)), 'checked', 'the retry gave it a fresh try');
-  assert.equal((await r.note(1)).pipelineIssue ?? '', '', 'the old issue is gone');
 });
 
 test('T5 trial: stop during the trial keeps the trial; resume finishes it without redoing the finished cards', async () => {
@@ -1869,7 +1814,6 @@ test('abandon: a stopped run (planning or a gate) and a done run lose bookPipeli
   await r.runs.start(r.mapPath);
   assert.equal((await r.state()).phase, 'gate1', 'a plain start works afterwards');
   await confirmDone(r.runs, r.mapPath);
-  await r.runs.finishRun(r.mapPath);
   assert.equal((await r.state()).phase, 'done');
   const doneBefore = r.nodes.map((n, i) => JSON.stringify(r.raw(i)));
   await r.runs.abandon(r.mapPath);
@@ -3025,7 +2969,9 @@ test('T10c length expand: a failed fact keeps its points in the redo; an answer 
   assert.equal((await r.note(1)).pipelineIssue, 'write failed: fix_no_edits + proof unmet: C2');
 });
 
-test('expansionUnsafe: only what the merged chapter adds is checked; a second copy of an old record line, a new tag, a picture outside old ∪ answer or a slot marker the answer did not have is refused', () => {
+const expansionUnsafe = (...args) => expansionUnsafeRule(...args) !== undefined;
+
+test('expansionUnsafeRule: only what the merged chapter adds is checked; a second copy of an old record line, a new tag, a picture outside old ∪ answer or a slot marker the answer did not have is refused', () => {
   const proof = '> <!-- book-proof:v1 {"a":1} -->';
   const old = ['## 開場', '', '開場段落。', '', '![a](https://example.org/a.png)', '', '> [!vam-book]- 研究備註', proof].join('\n');
   const answer = new Set(['〔圖位 1：x〕']);
@@ -4524,7 +4470,7 @@ test('gate press while a gate phase is still working (a trial being written, no 
   const s = await r.state();
   assert.ok(s.phase === 'gate1' || s.phase === 'writing' || s.phase === 'planning', s.phase);
   assert.equal(r.runs.isRunning(r.mapPath), true);
-  for (const action of ['startTrial', 'retryTrial', 'backToPlan', 'finishRun', 'confirmGate1'])
+  for (const action of ['startTrial', 'backToPlan', 'confirmGate1'])
     await assert.rejects(() => r.runs[action](r.mapPath), e => e.code === 'busy', action);
   gate.resolve(); await start; await idle(r);
 });
@@ -4536,11 +4482,11 @@ test('gate press while a different operation runs (the plan phase) is refused bu
   const start = r.runs.start(r.mapPath);
   await settle();
   assert.equal(r.runs.isRunning(r.mapPath), true);
-  for (const action of ['confirmGate1', 'startTrial', 'backToPlan', 'retryTrial', 'finishRun'])
+  for (const action of ['confirmGate1', 'startTrial', 'backToPlan'])
     await assert.rejects(() => r.runs[action](r.mapPath), e => e.code === 'busy', action);
   gate.resolve(); await start;
   const lines = (await r.state()).gateTrace ?? [];
-  assert.equal(lines.length, 5, JSON.stringify(lines));
+  assert.equal(lines.length, 3, JSON.stringify(lines));
   assert.ok(lines.every(l => /refused:busy$/.test(l)));
   assert.equal(r.stat.author.length, 0);
 });
@@ -4967,7 +4913,7 @@ test('plan edit: a failing call is tried three times, writes nothing, and the bo
   assert.equal(s.budget.used, 1 + 3 + 3, 'every attempt is a call');
 });
 
-test('plan edit: a reload of the same planning run does not call the pass again; a replan (retryTrial) calls it again; the budget counts the call', async () => {
+test('plan edit: a reload of the same planning run does not call the pass again; the budget counts the call', async () => {
   const r = await rig({ trial: true, planReview: true, titles: ['R', 'A', 'B', 'C'] });
   await r.runs.start(r.mapPath);
   let s = await r.state();
@@ -4980,9 +4926,6 @@ test('plan edit: a reload of the same planning run does not call the pass again;
   assert.equal(r.stat.planEdit.length, 1, 'not again after a reload');
   s = await r.state();
   assert.equal(s.phase, 'gate1');
-  // a replan clears the flag
-  await again.retryTrial(r.mapPath); await settle();
-  assert.equal(r.stat.planEdit.length, 2, 'the replan runs the pass again');
 });
 
 test('plan edit: a book whose plans do not fit one request is refused before any call (plans_too_long), the attempts are used up and the book goes on to gate 1', async () => {

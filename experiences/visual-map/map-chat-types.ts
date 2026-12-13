@@ -9,6 +9,7 @@ import type { ResumeSummary } from "../../core/map-chat-resume";
 import { type MapChatComparison } from "../../core/map-chat-comparison";
 import type { MapChatUpgrade } from "../../core/steps/map-chat/step";
 import { type BookAsk } from "./map-chat-book-ask";
+import { clip as clipLine } from "../../core/clip";
 
 /**
  * How much of each earlier round's reply a chain keeps in history. A chain has up to {@link MAP_CHAT_CHAIN_MAX_ROUNDS} rounds in one
@@ -617,11 +618,7 @@ export interface MapChatHost {
 }
 
 const LABEL_LIMIT = 40;
-export const clip = (value: string, limit = LABEL_LIMIT): string => {
-  const text = value.replace(/\s+/g, " ").trim();
-  const characters = [...text];
-  return characters.length > limit ? `${characters.slice(0, limit - 1).join("")}…` : text;
-};
+export const clip = (value: string, limit = LABEL_LIMIT): string => clipLine(value, limit);
 export const baseName = (path: string): string => path.split("/").at(-1)!.replace(/\.md$/i, "");
 
 /** The note a dropped text names: `[[Note]]`, `[[Note#Heading|alias]]` or an `obsidian://open?...file=` address. Else null. */

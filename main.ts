@@ -216,9 +216,7 @@ export { extractJsonObject } from "./core/ai-task-service";
 export { executableCandidates } from "./core/ai-runtime-service";
 export { canonicalDetail, visualReferencesMarkdown } from "./ai/result-utils";
 export { VisualAgentMapView } from "./experiences/visual-map/view";
-export { ChildProposalModal, NextStepModal } from "./experiences/visual-map/modals";
 export { VisualAgentMapSettingTab } from "./ui/settings-tab";
-export { firstMarkdownImage, firstMarkdownTable, markdownImages } from "./ui/preview-utils";
 export type { AiRunMetrics, PreparedTaskContext } from "./ai/types";
 
 /** Obsidian's interface language code ("en" when it cannot be read). */
@@ -2331,9 +2329,6 @@ export default class VisualAgentMapPlugin extends Plugin {
   ): Promise<{ done: number; stopped: boolean }> {
     return this.bookPipelineRuns.rewriteChapterPages(mapPath, pageIds, onPage);
   }
-  finishBookRun(mapPath: string): Promise<void> {
-    return this.bookPipelineRuns.finishRun(mapPath);
-  }
   confirmBookSeam(mapPath: string, nodeId: string): Promise<void> {
     return this.bookPipelineRuns.confirmSeam(mapPath, nodeId);
   }
@@ -2584,9 +2579,6 @@ export default class VisualAgentMapPlugin extends Plugin {
     );
     return false;
   }
-  async codexReadyForAi(): Promise<boolean> {
-    return this.aiReadyForModel(this.settings.cliModel);
-  }
   /** The dialogs' "Fix connection…" link: the setup guide when the model's CLI is missing, otherwise a fresh check. */
   repairConnection(model?: string): void {
     // The other service is refreshed quietly too, so a CLI fixed meanwhile brings its models back to the picker.
@@ -2637,9 +2629,6 @@ export default class VisualAgentMapPlugin extends Plugin {
     }
     await run();
     return true;
-  }
-  async confirmCodexUsage(run: () => Promise<void>): Promise<void> {
-    await this.confirmAiUsage(this.settings.cliModel, run);
   }
   /**
    * Rebuilds derived note data; `paths` limits the rewrite to those notes (the ends of a changed relation), `roots` to
@@ -2804,9 +2793,6 @@ export default class VisualAgentMapPlugin extends Plugin {
       optionalWeb,
       own
     );
-  }
-  async openResearchMap(path: string): Promise<void> {
-    await this.activateView(path);
   }
   /** The map tab that already shows (or is about to show) `path`, so one map is never opened twice. */
   findMapLeaf(path: string): WorkspaceLeaf | undefined {

@@ -115,7 +115,7 @@ async function harness() {
   view.render = () => {}; view.focusNode = () => {}; view.drawEdges = () => {}; view.updateHistoryButtons = () => {}; view.fit = () => {}; view.chatWindow.relocateMapChat = () => {};
   const chat = fakeChat();
   view.chat = chat;
-  await view.hydrate();
+  await view.mapWrite.hydrate();
   const send = async text => { chat.draft = text; await view.chatControl.sendMapChat(); };
   const file = () => app.vault.read(app.vault.getAbstractFileByPath(MAP));
   const hash = async () => crypto.createHash('sha256').update(await file()).digest('hex');
@@ -221,7 +221,7 @@ test('F07a-x merge gate: Adopt greys (with the reason) the moment a merge starts
   };
   h.view.plugin.mutate = async work => work();
   for (const key of ['a', 'b']) await h.repo.updateNote(h.view.map.nodes.find(n => n.id === h.ids[key]).path, { summary: `${key} summary`, detail: 'Source detail', status: 'completed' });
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   h.view.mergeFlow.mergeOpen = false;
   h.view.render = () => {};
   h.chat.painted = null;
@@ -240,7 +240,7 @@ test('F07b-y adopt: a suggestion from a never-touched card to a knowledge refere
   await h.repo.saveMap(MAP, doc);
   await h.repo.rebuildDerivedData();
   h.view.map = await h.repo.readMap(MAP);
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   const notes = h.app.vault.getMarkdownFiles().filter(f => f.path !== MAP);
   for (const f of notes) await h.app.vault.process(f, text => text.replace(/\n## Reference Links\n[\s\S]*?<!-- visual-agent-map:references:end -->\n?/, '\n'));
   const snap = async () => { const m = new Map(); for (const f of notes) m.set(f.path, await h.app.vault.read(f)); return m; };
@@ -307,7 +307,7 @@ test('F07a-y knowledge reference removed: a row ending on it greys; an existing 
   await h.repo.saveMap(MAP, doc);
   await h.repo.rebuildDerivedData();
   h.view.map = await h.repo.readMap(MAP);
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   h.control.reply = async () => ({ reply: 'ok', actions: [], rejected: [], remaining: '', suggestions: [{ fromId: h.ids.root, toId: 'ref-1', relationKind: 'supports', reason: 'why', source: '[S1]' }] });
   await h.send('link to the reference');
   const card = h.chat.plans[0];

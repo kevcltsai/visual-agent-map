@@ -37,7 +37,7 @@ function harness({ notes = [] } = {}) {
   const references = [], errors = [], changes = [];
   view.chat = { hitTest: x => x >= 5000, setDropHighlight() {}, addTopicReference: id => references.push(id) };
   view.enqueue = work => work().catch(error => errors.push(error.message));
-  view.mapChange = async change => { changes.push(change); };
+  view.mapWrite.mapChange = async change => { changes.push(change); };
   view.render = () => {};
   for (const n of nodes) view.enableDrag(cards[n.id], n);
   const at = id => nodes.find(n => n.id === id);

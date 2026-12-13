@@ -57,8 +57,8 @@ async function harness(items, lang = 'en') {
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.mapCanvas.stageEl = element('div');
   view.focusNode = () => {}; view.openDetails = () => {};
-  view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  await view.hydrate();
+  view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
+  await view.mapWrite.hydrate();
   view.render = () => { view.mapCanvas.stageEl.children = []; view.mapCanvas.stageEl.child('div', 'vam-node'); view.renderCanvasItems(); };
   const settle = async () => { await pending; await dom.tick(); await pending; await dom.tick(); };
   const onDisk = async () => { const got = (await repo.readMap(MAP)).canvasItems; return got === undefined ? undefined : plain(got); };
@@ -693,7 +693,7 @@ const addTopic = async (h, title, parentId, x, y) => {
   n.parentId = parentId; n.x = x; n.y = y; h.view.map.nodes.push(n);
   return n;
 };
-const reload = async h => { await h.repo.saveMap(MAP, h.view.map); await h.repo.rebuildDerivedData(); h.view.map = await h.repo.readMap(MAP); await h.view.hydrate(); };
+const reload = async h => { await h.repo.saveMap(MAP, h.view.map); await h.repo.rebuildDerivedData(); h.view.map = await h.repo.readMap(MAP); await h.view.mapWrite.hydrate(); };
 const BIG = { x: 1000, y: 1000, w: 720, h: 360 };
 /** A picture with three ring cards (one has a folded child and a text block), an unrelated card and a text block beside them. */
 async function ringHarness() {
@@ -756,7 +756,7 @@ test('counter-example (plain picture): moving a picture without a ring (or with 
 test('resize: a picture that grows over its ring cards solves the ring again against the new size; a plain picture changes nothing else', async () => {
   const h = await ringHarness();
   // Put the ring in a valid state first.
-  await h.view.mapChange(map => h.view.mapLayout.solveRingsIn(map, { imageIds: new Set(['img1']) }), false);
+  await h.view.mapWrite.mapChange(map => h.view.mapLayout.solveRingsIn(map, { imageIds: new Set(['img1']) }), false);
   const before = await h.repo.readMap(MAP);
   assert.deepEqual(plain(ringLib.ringViolations(before.canvasItems[0], statesOf(before))), [], 'setup: a clean ring');
   const entries = h.view.history.past.length;
@@ -928,7 +928,7 @@ test('new topic: a second one takes a free slot, no other card moves and the pic
   await newAnchor(h, 0.3, 0.4, 'One');
   const one = await h.repo.readMap(MAP);
   const first = plain(nodeIn(one, one.nodes.at(-1).id));
-  h.view.map = one; await h.view.hydrate();
+  h.view.map = one; await h.view.mapWrite.hydrate();
   await newAnchor(h, 0.7, 0.6, 'Two');
   const two = await h.repo.readMap(MAP);
   assert.deepEqual(plain(nodeIn(two, first.id)), first, 'the first card did not move');
@@ -944,7 +944,7 @@ test('counter-example (no free slot): when a big obstacle leaves no qualified sl
   const one = await h.repo.readMap(MAP);
   // A huge picture over everything: no slot around the ring is free.
   one.canvasItems.push({ id: 'wall', kind: 'image', path: 'attachments/wall.png', x: -3000, y: -3000, w: 7000, h: 7000 });
-  await h.repo.saveMap(MAP, one); h.view.map = await h.repo.readMap(MAP); await h.view.hydrate();
+  await h.repo.saveMap(MAP, one); h.view.map = await h.repo.readMap(MAP); await h.view.mapWrite.hydrate();
   await newAnchor(h, 0.7, 0.6, 'Two');
   const two = await h.repo.readMap(MAP);
   const pic = two.canvasItems.find(i => i.id === 'img1'), wall = two.canvasItems.find(i => i.id === 'wall');
@@ -2280,7 +2280,7 @@ for (const shape of ['a', 'c']) test(`A2b 6 (${shape}): after a conversion a sec
   const before = h.modals.length;
   await h.view.changeCanvasItems('img1', items => items.map(i => (i.id === 'img1' ? { ...i, x: i.x + 40 } : i)));
   assert.equal(h.modals.length, before, 'no conflict window opened');
-  assert.equal(h.view.conflictOpen, false);
+  assert.equal(h.view.mapWrite.conflictOpen, false);
   assert.notEqual(h.fileText(), converted, 'the second edit was written');
   assert.equal(imageOnDisk(await h.disk()).x, 440);
 });

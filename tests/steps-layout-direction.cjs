@@ -283,8 +283,8 @@ async function harness(spec, extra = {}) {
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.mapCanvas.stageEl = dom.element('div');
   let fits = 0;
   view.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {}; view.fit = () => { fits++; };
-  view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  await view.hydrate();
+  view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
+  await view.mapWrite.hydrate();
   view.mapLayout.cardHeightOf = () => 180;
   const named = title => view.map.nodes.find(n => view.notes.get(n.id)?.title === title);
   const menuTitles = () => menus.at(-1).items.map(item => (item.separator ? '---' : item.title));
@@ -871,8 +871,8 @@ for (const nth of [1, 3])
     serialQueue(h);
     const parent = h.named('B');
     const conflicts = [];
-    const resolve = h.view.resolveMapConflict.bind(h.view);
-    h.view.resolveMapConflict = async () => { const differs = await resolve(); if (differs) conflicts.push(new Error().stack); return differs; };
+    const resolve = h.view.mapWrite.resolveMapConflict.bind(h.view.mapWrite);
+    h.view.mapWrite.resolveMapConflict = async () => { const differs = await resolve(); if (differs) conflicts.push(new Error().stack); return differs; };
     let removal;
     afterNthNote(h, nth, async () => { if (!removal) removal = h.view.removeToUnassigned(parent, false); });
     const lines = await within(chatApply(h, kidsOf(h, 12).map(a => ({ ...a, parentId: parent.id }))), 3000, 'the reply is applied');
@@ -891,8 +891,8 @@ for (const nth of [1, 3])
     const parent = h.named('B');
     const before = liveNotes(h);
     const conflicts = [];
-    const resolve = h.view.resolveMapConflict.bind(h.view);
-    h.view.resolveMapConflict = async () => { const differs = await resolve(); if (differs) conflicts.push(true); return differs; };
+    const resolve = h.view.mapWrite.resolveMapConflict.bind(h.view.mapWrite);
+    h.view.mapWrite.resolveMapConflict = async () => { const differs = await resolve(); if (differs) conflicts.push(true); return differs; };
     let removal;
     afterNthCard(h, nth, async () => { if (!removal) removal = h.view.removeToUnassigned(parent, false); });
     const lines = await within(chatApply(h, kidsOf(h, 12).map(a => ({ ...a, parentId: parent.id }))), 3000, 'the reply is applied');
@@ -1002,8 +1002,8 @@ test('E2-tx M2: an outside edit of Map.md while cards are staged opens the confl
   const orphans = [];
   afterNthCard(h, 3, async () => {
     await outsideEdit(h, doc => { doc.title = 'Edited outside'; })();
-    answered = await h.view.resolveMapConflict();
-    if (answered) await h.view.persist();
+    answered = await h.view.mapWrite.resolveMapConflict();
+    if (answered) await h.view.mapWrite.persist();
     for (const node of (await h.saved()).nodes) if (!h.view.app.vault.getAbstractFileByPath(node.path)) orphans.push(node.path);
   });
   const lines = await within(chatApply(h, kidsOf(h, 6)), 3000, 'the reply ends');
@@ -1035,8 +1035,8 @@ const costOf = async (count) => {
   h.repo.resolveTopicModel = (...args) => { n.resolveTopicModel++; return resolve(...args); };
   const readNote = h.repo.readNote.bind(h.repo);
   let inMade = false;
-  const made = h.view.readMadeNotes.bind(h.view);
-  h.view.readMadeNotes = async (...args) => { inMade = true; try { return await made(...args); } finally { inMade = false; } };
+  const made = h.view.mapWrite.readMadeNotes.bind(h.view.mapWrite);
+  h.view.mapWrite.readMadeNotes = async (...args) => { inMade = true; try { return await made(...args); } finally { inMade = false; } };
   h.repo.readNote = async (...args) => {
     if (!inMade) return readNote(...args);
     n.madeInFlight++; n.madePeak = Math.max(n.madePeak, n.madeInFlight);

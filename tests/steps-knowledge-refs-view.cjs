@@ -39,14 +39,14 @@ async function harness({ aim = false } = {}) {
   let pending = Promise.resolve();
   const plugin = withExpansionCoordinator({
     repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), pendingSuggestions: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false,
-    mutate: async work => { await work(); await view.hydrate(); }
+    mutate: async work => { await work(); await view.mapWrite.hydrate(); }
   });
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = HOST; view.map = await repo.readMap(HOST); view.mapCanvas.stageEl = element('div'); view.contentEl = element('div');
   view.focusNode = () => {}; view.openDetails = () => {};
-  view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
+  view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   view.render = () => { view.paintKnowledgeRefs(); };
-  await view.hydrate(); view.render();
+  await view.mapWrite.hydrate(); view.render();
   const viewOf = async (path, nodeKey) => { const v = new VisualAgentMapView({ app }, plugin); v.path = path; v.map = await repo.readMap(path); v.mapCanvas.stageEl = element('div'); v.contentEl = element('div'); return v; };
   const settle = async () => { for (let i = 0; i < 8; i++) await new Promise(r => setTimeout(r, 0)); };
   return { viewOf, repo, app, contents, files, view, plugin, notices, menus, ids: { root: root.id, kid: kid.id, original: original.id }, settle, saved: () => repo.readMap(HOST), otherCard: original };
@@ -257,7 +257,7 @@ test('F01 review: a pasted reference avoids every visible card, also a later sib
   Object.assign(b, { parentId: null, x: 80, y: 300 }); h.view.map.nodes.push(b);
   const b1 = await h.repo.createNote('B one', 'gpt-6-luna', h.view.map, HOST, 'inherited');
   Object.assign(b1, { parentId: b.id, x: 400, y: 300 }); h.view.map.nodes.push(b1);
-  await h.repo.saveMap(HOST, h.view.map); h.view.map = await h.repo.readMap(HOST); await h.view.hydrate();
+  await h.repo.saveMap(HOST, h.view.map); h.view.map = await h.repo.readMap(HOST); await h.view.mapWrite.hydrate();
   (await h.viewOf(OTHER)).copyAsKnowledgeRef({ id: h.ids.original });
   h.view.pasteKnowledgeRef(h.ids.root); await h.settle(); await h.settle();
   const saved = await h.saved();

@@ -42,8 +42,8 @@ async function harness(build, { mode } = {}) {
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.mapCanvas.stageEl = element('div');
   view.focusNode = () => {}; view.openDetails = () => {};
   if (mode) view.selection.toggleMultiSelect();
-  view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  await view.hydrate();
+  view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
+  await view.mapWrite.hydrate();
   const boxFor = id => (id === ids.root ? BOX.root : id === ids.child ? BOX.child : BOX.third);
   // The real render rebuilds the whole canvas; the stand-in draws the cards that are in map.nodes, then the canvas items.
   view.render = () => {
@@ -95,7 +95,7 @@ test('counter-example 1: removing some members shrinks the frame', async () => {
   const h = await harness(ids => [frame([ids.root, ids.child])]);
   h.view.render();
   assert.equal(frames(h)[0].style.width, '712px');
-  await h.view.mapChange(map => { map.nodes = map.nodes.filter(n => n.id !== h.ids.child); }, false);
+  await h.view.mapWrite.mapChange(map => { map.nodes = map.nodes.filter(n => n.id !== h.ids.child); }, false);
   h.view.render();
   const [f] = frames(h);
   assert.equal(f.style.width, '312px');
@@ -106,7 +106,7 @@ test('counter-example 1: removing some members shrinks the frame', async () => {
 test('counter-example 2: with every member gone nothing is drawn, an undo of the removal brings the frame back', async () => {
   const h = await harness(ids => [frame([ids.root, ids.child])]);
   h.view.render();
-  await h.view.mapChange(map => { map.nodes = map.nodes.filter(n => n.id === h.ids.third); }, false);
+  await h.view.mapWrite.mapChange(map => { map.nodes = map.nodes.filter(n => n.id === h.ids.third); }, false);
   h.view.render();
   assert.equal(frames(h).length, 0);
   assert.equal(h.view.map.canvasItems.length, 1, 'removing topics does not touch the frame item (removeSelected is not changed)');

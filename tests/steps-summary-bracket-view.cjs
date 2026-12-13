@@ -64,8 +64,8 @@ async function harness({ direction, build, boxes } = {}) {
   view.path = MAP; view.map = await repo.readMap(MAP);
   if (direction) view.map.layout = { direction }; view.contentEl = element('div'); view.mapCanvas.stageEl = element('div');
   view.focusNode = () => {}; view.openDetails = () => {};
-  view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  await view.hydrate();
+  view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
+  await view.mapWrite.hydrate();
   view.mapCanvas.announcer = element('div');
   const hidden = id => { for (let n = view.map.nodes.find(x => x.id === id); n?.parentId; n = view.map.nodes.find(x => x.id === n.parentId)) if (view.map.nodes.find(x => x.id === n.parentId)?.collapsed) return true; return false; };
   view.render = () => {
@@ -286,9 +286,9 @@ test('A3 range: the menu replaces the range with the selected topics in one step
 test('A3 clean-up: a member moved to another parent or removed shrinks or removes the bracket in the same step; undo restores both', async () => {
   const h = await harness({ build: ids => [{ id: 's1', kind: 'summary', parentId: ids.root, members: [ids.b, ids.c], text: 'x' }] });
   const past = h.view.history.past.length;
-  await h.view.mapChange(map => { map.nodes.find(n => n.id === h.ids.c).parentId = h.ids.a; }, false);
+  await h.view.mapWrite.mapChange(map => { map.nodes.find(n => n.id === h.ids.c).parentId = h.ids.a; }, false);
   assert.deepEqual((await h.onDisk())[0].members, [h.ids.b], 'a moved member leaves the bracket');
-  await h.view.mapChange(map => { map.nodes.find(n => n.id === h.ids.b).parentId = h.ids.a; }, false);
+  await h.view.mapWrite.mapChange(map => { map.nodes.find(n => n.id === h.ids.b).parentId = h.ids.a; }, false);
   assert.deepEqual(await h.onDisk(), [], 'no member left: the bracket goes');
   assert.equal(h.view.history.past.length, past + 2);
   await h.view.travel(false);
@@ -296,13 +296,13 @@ test('A3 clean-up: a member moved to another parent or removed shrinks or remove
   await h.view.travel(false);
   assert.deepEqual((await h.onDisk())[0].members, [h.ids.b, h.ids.c], 'undo restores the original range');
   // Removing cards runs through dropTextLinks inside the same edit.
-  await h.view.mapChange(map => {
+  await h.view.mapWrite.mapChange(map => {
     const gone = new Set([h.ids.c]);
     map.nodes = map.nodes.filter(n => !gone.has(n.id));
     h.view.dropTextLinks(map, gone);
   }, false);
   assert.deepEqual((await h.onDisk())[0].members, [h.ids.b]);
-  await h.view.mapChange(map => {
+  await h.view.mapWrite.mapChange(map => {
     const gone = new Set([h.ids.root, h.ids.a, h.ids.b, h.ids.d, h.ids.b1]);
     map.nodes = map.nodes.filter(n => !gone.has(n.id));
     h.view.dropTextLinks(map, gone);

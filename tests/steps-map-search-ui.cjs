@@ -42,7 +42,7 @@ async function harness({ collapse = true } = {}) {
     { createFragment: dom.createFragment, setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, clearTimeout: id => { if (timers[id - 1]) timers[id - 1].fn = null; } });
   const plugin = withExpansionCoordinator({
     repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), pendingSuggestions: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false,
-    mutate: async work => { await work(); await view.hydrate(); }
+    mutate: async work => { await work(); await view.mapWrite.hydrate(); }
   });
   const view = new VisualAgentMapView({ app }, plugin);
   const doc = { activeElement: null };
@@ -56,7 +56,7 @@ async function harness({ collapse = true } = {}) {
   const centred = [];
   view.focusNode = (node, persist) => { centred.push({ id: node.id, persist }); };
   const reload = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  view.hydrate = reload;
+  view.mapWrite.hydrate = reload;
   const visible = () => view.canvasNodes(); // what the canvas draws, including a branch the search opens for itself (B14)
   let renders = 0;
   const carets = [];
@@ -540,7 +540,7 @@ test('B14: the next hit in another folded branch folds the earlier one back and 
   const make2 = async (title, parentId, y) => { const n = await h.repo.createNote(title, 'gpt-6-luna', mapDoc, MAP, 'inherited'); Object.assign(n, { parentId, x: 400, y }); mapDoc.nodes.push(n); return n; };
   const other = await make2('Other', h.ids.root, 900); other.collapsed = true;
   const far = await make2('Zebra Needle', other.id, 900);
-  await h.view.hydrate(); h.build();
+  await h.view.mapWrite.hydrate(); h.build();
   h.press(h.card('alpha')); h.type('needle');
   h.keydown('Enter'); await h.settle();
   assert.ok(h.card('deep'), 'first hit: first branch open');

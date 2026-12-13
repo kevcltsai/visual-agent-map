@@ -33,7 +33,7 @@ function harness({ nodes = messy(), aim = false } = {}) {
   view.writes = 0; view.queue = []; view.selectionCalls = 0;
   view.enqueue = work => { view.queue.push(work()); };
   view.travel = async () => {};
-  view.mapChange = async change => { change(view.map); view.writes++; view.history.push({ label: 'tidy', undo: async () => {}, redo: async () => {} }); };
+  view.mapWrite.mapChange = async change => { change(view.map); view.writes++; view.history.push({ label: 'tidy', undo: async () => {}, redo: async () => {} }); };
   view.settled = () => Promise.all(view.queue);
   view.applySelectionChange = () => { view.selectionCalls++; };
   view.menuHint = (item, text) => { item.row.hint = text; };

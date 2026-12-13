@@ -49,7 +49,7 @@ async function harness({ style = 'builtin:ai-suggested', detail } = {}) {
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: class { constructor(message) { notices.push(message); } } } });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
   view.notes = new Map([[node.id, { title: 'Swing plane' }]]);
-  Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, hydrate: async () => {}, ancestorContext: async () => '' });
+  Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, ancestorContext: async () => '' }); Object.assign(view.mapWrite ??= {}, { hydrate: async () => {} });
   const read = () => repo.readNote(node.path, mapDoc);
   const run = async (reply, extra = {}) => {
     replies.push(reply);

@@ -7,6 +7,7 @@ import { researchMediaLine, type TopicChatWork, type SubtreeChainOutcome } from 
 import type { ChatExpander } from "./chat-expand";
 import { researchWebLines, tallyResearch, type ResearchWebTally } from "./chat-research-run";
 import type { TopicChatRequest } from "./topic-chat-request";
+import type { MapWrite } from "./map-write";
 import type { RunAvailability } from "./run-availability";
 import type { CardRuns } from "./card-runs";
 import type VisualAgentMapPlugin from "../../main";
@@ -41,7 +42,7 @@ export interface TopicChatTurnHost {
     accepted: () => void,
     observer?: SynthesisObserver & { onWritten?: () => void }
   ): Promise<void>;
-  hydrate(): Promise<unknown>;
+  mapWrite(): MapWrite;
 }
 
 /** Runs the topic chat requests of one view to their told result, and what their replies go through. */
@@ -83,8 +84,8 @@ export class TopicChatTurns {
   private startSynthesis(...args: Parameters<TopicChatTurnHost["startSynthesis"]>) {
     return this.host.startSynthesis(...args);
   }
-  private hydrate(): Promise<unknown> {
-    return this.host.hydrate();
+  private get mapWrite(): MapWrite {
+    return this.host.mapWrite();
   }
   newTopicTurnId(): string {
     return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -297,7 +298,7 @@ export class TopicChatTurns {
           );
           return;
         }
-        await this.hydrate();
+        await this.mapWrite.hydrate();
       }
       let direction = text;
       if (toResearch.length || chain) {

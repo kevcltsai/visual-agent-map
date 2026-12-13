@@ -69,7 +69,7 @@ async function harness() {
   view.render = () => {}; view.focusNode = () => {}; view.drawEdges = () => {}; view.updateHistoryButtons = () => {}; view.fit = () => {}; view.chatWindow.relocateMapChat = () => {};
   const chat = fakeChat();
   view.chat = chat;
-  await view.hydrate();
+  await view.mapWrite.hydrate();
   const send = async text => { chat.draft = text; await view.chatControl.sendMapChat(); };
   return { repo, app, ids, control, view, chat, send, saved: () => repo.readMap(MAP), file: () => app.vault.read(app.vault.getAbstractFileByPath(MAP)) };
 }
@@ -203,7 +203,7 @@ test('E3 leaks (counter-example): while the preview is drawn, map.nodes, the sav
   const has = value => JSON.stringify(value ?? null).includes('GhostA1');
   // map.nodes and the file on disk.
   assert.equal(h.view.map.nodes.length, 3); assert.equal(has(h.view.map), false, 'map.nodes / canvasItems');
-  await h.view.persist();
+  await h.view.mapWrite.persist();
   assert.equal((await h.file()).includes('GhostA1'), false, 'saveMap');
   assert.equal((await h.saved()).nodes.length, 3);
   // History and the reply's undo step.

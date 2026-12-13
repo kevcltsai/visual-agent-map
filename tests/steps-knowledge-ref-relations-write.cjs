@@ -35,7 +35,7 @@ async function harness() {
   view.path = mapPath; view.map = await repo.readMap(mapPath); view.contentEl = dom.element('div'); view.mapCanvas.stageEl = dom.element('div');
   view.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {}; view.drawEdges = () => {}; view.updateHistoryButtons = () => {};
   view.enqueue = work => work();
-  await view.hydrate();
+  await view.mapWrite.hydrate();
   return { contents, ids, paths, view, mapPath };
 }
 const relate = (h, fromId, toId) => h.view.chatWriter.chatChangeRelation({ kind: 'add_relation', fromId, toId, relationKind: 'supports' }, id => id);

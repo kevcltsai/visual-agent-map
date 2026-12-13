@@ -83,8 +83,8 @@ async function harness({ aim = false, attachmentSetting = MEDIA } = {}) {
   view.mapCanvas.viewportEl = element('div'); view.mapCanvas.viewportEl.computed = style(THEME);
   if (aim) view.map.aim = { version: 1 };
   view.selection.exitMultiSelect('emptyMap');
-  view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  await view.hydrate();
+  view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
+  await view.mapWrite.hydrate();
   // The drawn DOM: two cards, a parent edge, the fishbone spine, a relation with an arrowhead marker, and a marker def.
   const card = (n, box, computed, extra = {}) => {
     const c = element('div', 'vam-node');

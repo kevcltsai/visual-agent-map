@@ -382,7 +382,7 @@ async function openedOldRun(variant) {
   class Notice { constructor() { notices++; } }
   const { VisualAgentMapView } = loadHidden('main.ts', { obsidian: { ...obsidian, Notice } });
   const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, mutate: async work => work(), closeStaleDetails() {}, syncOutline() {}, releaseOutline() {}, askModel: async () => { asked++; throw new Error('no AI call for an old AIM map'); } };
-  const view = new VisualAgentMapView({ app }, plugin); view.render = () => {}; view.hydrate = async () => {};
+  const view = new VisualAgentMapView({ app }, plugin); view.render = () => {}; view.mapWrite.hydrate = async () => {};
   await view.openMap(mapPath);
   return { writes, asked, notices, same: snapshot() === before, samePaths: JSON.stringify([...files.keys()].sort()) === paths, view, aim: aimBlockOf(contents.get(mapPath)) };
 }

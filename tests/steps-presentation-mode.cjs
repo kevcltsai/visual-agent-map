@@ -49,7 +49,7 @@ async function harness() {
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Modal, Notice: dom.makeNotice(notices), setTooltip() {}, MarkdownRenderer: { render() { return Promise.resolve(); } } } }, { Node, createFragment: dom.createFragment, setTimeout: (fn, ms) => (hoverTimers.capture && ms === 700 ? (hoverTimers.fns.push(fn), 0) : setTimeout(fn, ms)) });
   const plugin = withExpansionCoordinator({
     repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), pendingSuggestions: new Map(), releaseOutline() {}, closeStaleDetails() {}, setOutlineActive() {}, detailsShown: () => false,
-    mutate: async work => { await work(); await view.hydrate(); }
+    mutate: async work => { await work(); await view.mapWrite.hydrate(); }
   });
   const view = new VisualAgentMapView({ app }, plugin);
   const doc = { activeElement: null };
@@ -63,7 +63,7 @@ async function harness() {
   const centred = [];
   view.focusNode = (node, persist) => { centred.push({ id: node.id, persist }); view.map.viewport = { x: view.map.viewport.x + 100, y: view.map.viewport.y, zoom: 2 }; };
   const reload = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  view.hydrate = reload;
+  view.mapWrite.hydrate = reload;
   const visible = () => view.map.nodes.filter(n => { for (let p = n.parentId; p;) { const a = view.map.nodes.find(x => x.id === p); if (!a) break; if (a.collapsed) return false; p = a.parentId; } return true; });
   const build = () => {
     view.contentEl.empty(); view.contentEl.createDiv('vam-canvas-overlay');

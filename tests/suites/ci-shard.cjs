@@ -154,3 +154,25 @@ test('ci.yml: the gate step fails unless checks and, in full mode, every test sh
     assert.equal(result.status, expected, `MODE=${MODE} checks=${CHECKS_RESULT} test=${TEST_RESULT}: ${result.stdout}${result.stderr}`);
   }
 });
+
+test('ci-repeat-failures: names a test that failed on another commit, on any branch, and nothing else', async () => {
+  const { failedTests, repeats } = await import(pathToFileURL(path.join(root, 'scripts/ci-repeat-failures.mjs')).href);
+  const log = '2026-12-12T22:51:46.70Z not ok 135 - guard: a\n2026-12-12T22:51:46.71Z     not ok 1 - a subtest\n2026-12-12T22:51:46.72Z ok 2 - b\nnot ok 9 - c\r\n2026-12-12T22:51:46.73Z not ok 135 - guard: a\n';
+  assert.deepEqual(failedTests(log), ['guard: a', 'c']);
+  const current = { sha: 's1', branch: 'x', tests: ['guard: a', 'new'] };
+  const found = repeats(current, [
+    { id: 1, sha: 's1', branch: 'x', tests: ['new'] }, // a re-run of the same commit is not a repeat
+    { id: 2, sha: 's2', branch: 'y', tests: ['guard: a'] },
+    { id: 3, sha: 's3', branch: 'x', tests: ['guard: a', 'other'] },
+  ]);
+  assert.deepEqual(found, [{ test: 'guard: a', commits: 3, branches: ['x', 'y'], runs: [2, 3] }]);
+  assert.deepEqual(repeats(current, []), []);
+});
+
+test('ci.yml: the repeat report runs only when the gate has failed, after every verdict step; the push checks run test:push', () => {
+  const { gate } = YAML.parse(fs.readFileSync(path.join(root, '.github', 'workflows', 'ci.yml'), 'utf8')).jobs;
+  const report = gate.steps.at(-1);
+  assert.match(report.run, /ci-repeat-failures\.mjs/);
+  assert.equal(report.if, 'failure()');
+  assert.match(JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).scripts['verify:push'], /npm run test:push/);
+});

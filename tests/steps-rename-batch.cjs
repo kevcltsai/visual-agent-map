@@ -67,11 +67,11 @@ function harness() {
     async open(mapPath) {
       const view = new VisualAgentMapView({ app: {} }, plugin);
       Object.assign(view, { app, path: mapPath, map: await repo.readMap(mapPath), closed: false, dragging: false });
-      Object.assign(view, { render() {}, refreshCard() {}, drawEdges() {}, restoreCrossProxies() {}, focusArgumentRootOnce() {}, updateHistoryButtons() {}, hydrateFailedReportTargets: async () => {}, aimActiveForPath: () => false, resolveMapConflict: async () => false });
+      Object.assign(view, { render() {}, refreshCard() {}, drawEdges() {}, restoreCrossProxies() {}, focusArgumentRootOnce() {}, updateHistoryButtons() {}, hydrateFailedReportTargets: async () => {}, aimActiveForPath: () => false,  }); Object.assign(view.mapWrite ??= {}, { resolveMapConflict: async () => false });
   Object.assign(view.mapCanvas ??= {}, { typingInField: () => false });
-      await view.hydrate();
-      const hydrate = view.hydrate.bind(view), synchronize = view.synchronize.bind(view);
-      view.hydrate = (...args) => { counts.hydrates++; return hydrate(...args); };
+      await view.mapWrite.hydrate();
+      const hydrate = view.mapWrite.hydrate.bind(view.mapWrite), synchronize = view.synchronize.bind(view);
+      view.mapWrite.hydrate = (...args) => { counts.hydrates++; return hydrate(...args); };
       view.synchronize = (...args) => { counts.syncs++; return synchronize(...args); };
       views.push(view);
       return view;

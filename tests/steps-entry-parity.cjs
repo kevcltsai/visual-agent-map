@@ -310,8 +310,9 @@ test('topic chat one-time words behave like the map chat: images/imagesOff/video
   // The topic chat reply goes through the same action schema and planFor.
   const run = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/topic-chat-run.ts'), 'utf8');
   assert.match(run, /planFor\(/);
-  const at = src.indexOf('private async runTopicChatAction');
-  const body = src.slice(at, at + 4000);
+  const topicChat = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/topic-chat-request.ts'), 'utf8');
+  const at = topicChat.indexOf('async runTopicChatAction');
+  const body = topicChat.slice(at, at + 4000);
   assert.match(body, /action\.images \? \{ visualMode: "on" as const \} : action\.imagesOff \? \{ visualMode: "off" as const \}/);
   assert.match(body, /action\.videos \? \{ videoMode: "on" as const \} : action\.videosOff \? \{ videoMode: "off" as const \}/);
   // The override is spread after the settings (so it wins) and never written to settings.
@@ -332,6 +333,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const read = file => fs.readFileSync(path.resolve(__dirname, '..', file), 'utf8');
 const VIEW = read('experiences/visual-map/view.ts');
+const TOPIC_CHAT = read('experiences/visual-map/topic-chat-request.ts');
 const MAIN = read('main.ts');
 const RUN = read('experiences/visual-map/topic-run.ts');
 const OUTLINE_AI = read('experiences/visual-map/outline-ai-draft.ts');
@@ -399,7 +401,7 @@ test('parity: the map chat picker edits the tree setting, not the content one', 
 });
 
 const CONTENT_ENTRIES = [
-  ['topic chat: the question request', VIEW, /^ {2}private async buildTopicChatRequest\(/m],
+  ['topic chat: the question request', TOPIC_CHAT, /^ {2}async buildTopicChatRequest\(/m],
   ['topic chat: a research started from the chat', VIEW, /^ {2}private async runTopicChatResearch\(/m, 'delegates'],
   ['research: shallow', VIEW, /^ {2}private async startShallowResearch\(/m],
   ['research: all', VIEW, /^ {2}private async startResearchAll\(/m],
@@ -448,7 +450,7 @@ test('parity: topic chat asks the usage notice of the content model for a questi
 });
 
 test('parity: topic chat sends its question on the content setting', () => {
-  const body = member(VIEW, /^ {2}private async buildTopicChatRequest\(/m);
+  const body = member(TOPIC_CHAT, /^ {2}async buildTopicChatRequest\(/m);
   assert.match(body, /model: settings\.cliModel,/);
   assert.match(body, /reasoning: normalizeReasoningLevel\(settings\.cliReasoning\)/);
   assert.doesNotMatch(body, TREE_NAMES);
@@ -465,7 +467,7 @@ test('parity: topic chat expands through the tree entry (chatExpand -> proposeCh
 });
 
 test('parity: a chat-started expansion asks the tree model\'s usage notice (map chat reply, expand batch)', () => {
-  assert.ok((`${VIEW}\n${read('experiences/visual-map/chat-expand.ts')}`.match(/confirmAiUsage\(\s*this\.runAvailability\.treeModelIdFor\(note\)/g) ?? []).length >= 2, 'both chat-started expansion paths');
+  assert.ok((`${VIEW}\n${TOPIC_CHAT}\n${read('experiences/visual-map/chat-expand.ts')}`.match(/confirmAiUsage\(\s*this\.runAvailability\.treeModelIdFor\(note\)/g) ?? []).length >= 2, 'both chat-started expansion paths');
 });
 
 // ---- the proofread of card research has one place (packet 4a) ----

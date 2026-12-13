@@ -44,8 +44,8 @@ async function harness({ argument }) {
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.mapCanvas.stageEl = dom.element('div');
   view.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {};
-  view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  await view.hydrate();
+  view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
+  await view.mapWrite.hydrate();
   const host = { children: [], replaceChildren() { this.children = []; }, appendChild(child) { this.children.push(child); } };
   view.mapCanvas.edgesEl = host; view.relationsLayerEl = { children: [], replaceChildren() {}, appendChild() {} };
   for (const [title] of SPEC) view.mapCanvas.cardEls.set(id(title), { offsetLeft: 100, offsetTop: 40, offsetWidth: 300, offsetHeight: 80 });
@@ -152,7 +152,7 @@ test('card lock button: a managed card always shows a disabled, pressed lock tha
 test('setAiLock: managed nodes are filtered out and nothing is written; an ordinary map still locks', async () => {
   const h = await harness({ argument: true });
   const before = new Map(h.view.map.nodes.map(n => [n.id, JSON.stringify(h.view.notes.get(n.id))]));
-  h.view.beginMapTransaction = () => { throw new Error('must not write'); };
+  h.view.mapWrite.beginMapTransaction = () => { throw new Error('must not write'); };
   await h.view.setAiLock(h.view.map.nodes, true);
   assert.deepEqual(new Map(h.view.map.nodes.map(n => [n.id, JSON.stringify(h.view.notes.get(n.id))])), before);
 });

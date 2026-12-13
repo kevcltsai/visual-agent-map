@@ -26,12 +26,12 @@ async function harness() {
   const seed = async (relations, topicRelations, extra) => {
     mapDoc.canvasItems = [image(relations, extra), { id: 'plain', kind: 'image', path: 'c.png', x: 0, y: 0, w: 5, h: 5 }];
     if (topicRelations) mapDoc.topicRelations = topicRelations;
-    await repo.saveMap(path, mapDoc); view.map = await repo.readMap(path); await repo.rebuildDerivedData(); await view.hydrate();
+    await repo.saveMap(path, mapDoc); view.map = await repo.readMap(path); await repo.rebuildDerivedData(); await view.mapWrite.hydrate();
   };
   const saved = async () => repo.readMap(path);
   const anchorRelations = async () => plain(((await saved()).canvasItems ?? []).find(i => i.id === 'g1')?.relations ?? null);
   const canvas = async () => plain((await saved()).canvasItems);
-  await view.hydrate();
+  await view.mapWrite.hydrate();
   return { repo, app, contents, path, mapDoc, ids, notes, view, notices, seed, saved, anchorRelations, canvas, noticeTexts: () => notices.slice() };
 }
 
@@ -173,7 +173,7 @@ test('A3 adopt (structure review): the removed topic\'s anchor relations move to
 test('A3 map without an annotated image: delete, merge and adopt leave canvasItems and notices as before', async () => {
   const h = await harness();
   h.mapDoc.canvasItems = [{ id: 'plain', kind: 'image', path: 'c.png', x: 0, y: 0, w: 5, h: 5 }];
-  await h.repo.saveMap(h.path, h.mapDoc); h.view.map = await h.repo.readMap(h.path); await h.view.hydrate();
+  await h.repo.saveMap(h.path, h.mapDoc); h.view.map = await h.repo.readMap(h.path); await h.view.mapWrite.hydrate();
   const before = await h.canvas();
   await h.view.removeToUnassigned(h.notes.f1, false, h.ids.x);
   await h.view.removeToUnassigned(h.notes.f2, false);

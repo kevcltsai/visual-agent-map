@@ -60,7 +60,7 @@ async function harness({ language = 'en' } = {}) {
   }
   const plugin = withExpansionCoordinator({
     repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), pendingSuggestions: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false,
-    mutate: async work => { await work(); await view.hydrate(); }
+    mutate: async work => { await work(); await view.mapWrite.hydrate(); }
   });
   const view = new VisualAgentMapView({ app }, plugin);
   const stage = make('div');
@@ -68,7 +68,7 @@ async function harness({ language = 'en' } = {}) {
   view.focusNode = () => {}; view.openDetails = () => {};
   const reload = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   let renders = 0;
-  view.hydrate = reload;
+  view.mapWrite.hydrate = reload;
   // Like the real render's tail: the live field takes focus once the cards are drawn.
   view.render = () => { renders++; view.suspendInlineName?.(); view.suspendInlineSummary?.(); build(); view.focusInlineName(); view.focusInlineSummary(); };
   const build = () => { view.mapCanvas.cardEls.clear(); stage.children = []; view.selection.resetTabStop(view.map.nodes.map(n => ({ id: n.id, parentId: n.parentId ?? null }))); for (const n of view.map.nodes) view.renderNode(n); };
@@ -83,7 +83,7 @@ async function harness({ language = 'en' } = {}) {
 const TITLE = { left: 20, right: 120, top: 30, bottom: 50 }, SUMMARY = { left: 20, right: 120, top: 60, bottom: 100 }, HINT = SUMMARY, ELSEWHERE = { x: 300, y: 300 };
 const centre = r => ({ x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 });
 const part = (h, key, cls) => findAll(h.card(key), i => i.classes.has(cls))[0];
-const withSummary = async (h, key, summary) => { await h.repo.updateNote(h.view.map.nodes.find(n => n.id === h.ids[key]).path, { summary }); await h.view.hydrate(); h.build(); };
+const withSummary = async (h, key, summary) => { await h.repo.updateNote(h.view.map.nodes.find(n => n.id === h.ids[key]).path, { summary }); await h.view.mapWrite.hydrate(); h.build(); };
 // Rects for the title and (when drawn) the summary or the add-summary line of one card.
 const place = (h, key) => {
   const title = part(h, key, 'vam-card-title'); title.getBoundingClientRect = () => TITLE;
@@ -513,9 +513,9 @@ test('drop jump: the repaint and focus restore a drop causes (the write it queue
   const h = await harness(); await withSummary(h, 'leaf', 'some summary'); place(h, 'leaf'); const card = jam(h);
   try {
     const at = () => JSON.stringify(h.view.map.viewport); const start = at();
-    const seen = []; const real = h.view.mapChange.bind(h.view);
+    const seen = []; const real = h.view.mapWrite.mapChange.bind(h.view.mapWrite);
     // What the render inside the drop's write does: hands focus back to the card (restoringFocus), which re-fits the tool row.
-    h.view.mapChange = async (...args) => { const out = await real(...args); h.view.mapCanvas.restoringFocus = true; try { card.handlers.get('focusin')({ target: card }); } finally { h.view.mapCanvas.restoringFocus = false; } seen.push(at()); return out; };
+    h.view.mapWrite.mapChange = async (...args) => { const out = await real(...args); h.view.mapCanvas.restoringFocus = true; try { card.handlers.get('focusin')({ target: card }); } finally { h.view.mapCanvas.restoringFocus = false; } seen.push(at()); return out; };
     card.handlers.get('pointerdown')({ target: { closest: () => null }, button: 0, pointerId: 1, clientX: 100, clientY: 100 });
     card.handlers.get('pointermove')({ type: 'pointermove', clientX: 160, clientY: 170 });
     card.handlers.get('pointerup')({ type: 'pointerup', target: card, clientX: 160, clientY: 170, metaKey: false, ctrlKey: false });
@@ -640,7 +640,7 @@ test('AI card face on a fresh full render: star, question line and glyph; a lock
   const path = key => h.view.map.nodes.find(n => n.id === h.ids[key]).path;
   await h.repo.updateNote(path('leaf'), { prompt: 'Why is the sky blue?\nsecond line' }); await h.repo.writeAiCard(path('leaf'), true);
   await h.repo.updateNote(path('branch'), { prompt: 'Locked?' }); await h.repo.writeAiCard(path('branch'), true); await h.repo.writeAiLocked(path('branch'), true);
-  await h.view.hydrate(); h.build();
+  await h.view.mapWrite.hydrate(); h.build();
   const title = key => part(h, key, 'vam-card-title');
   assert.equal(h.card('leaf').dataset.aiCard, 'true');
   assert.ok(findAll(title('leaf'), i => i.classes.has('vam-ai-star')).length === 1, 'star');

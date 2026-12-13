@@ -66,7 +66,7 @@ function harness() {
       Object.assign(view, { app, path: mapPath, map: await repo.readMap(mapPath), closed: false, dragging: false });
       Object.assign(view, { render() {}, refreshCard() {}, drawEdges() {}, restoreCrossProxies() {}, focusArgumentRootOnce() {}, updateHistoryButtons() {}, hydrateFailedReportTargets: async () => {} });
   Object.assign(view.mapCanvas ??= {}, { typingInField: () => false });
-      await view.hydrate();
+      await view.mapWrite.hydrate();
       views.push(view);
       return view;
     }
@@ -419,7 +419,7 @@ test('hydrate discards metadata from a superseded map session', async () => {
   va.mapSourcesControl.loadForMap = sources => loaded.push(sources);
   const readNote = repo.readNote.bind(repo), notesRead = [];
   repo.readNote = async (...args) => { notesRead.push(args[0]); return readNote(...args); };
-  const loading = va.hydrate();
+  const loading = va.mapWrite.hydrate();
   va.path = b.mapPath;
   va.map = vb.map;
   va.mapOpenEpoch++;

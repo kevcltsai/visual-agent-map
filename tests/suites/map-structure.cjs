@@ -486,7 +486,7 @@ async function viewHarness(reply, { fragments = false } = {}) {
   plugin.structureReview = new StructureReviewService(async request => { requests.push(request); if (control.gate) await control.gate.promise; return JSON.stringify(typeof reply === 'function' ? reply(ids) : reply); });
   const view = new VisualAgentMapView({ app }, plugin);
   const reload = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  view.path = mapPath; view.map = await repo.readMap(mapPath); view.render = () => {}; view.focusNode = () => {}; view.hydrate = reload;
+  view.path = mapPath; view.map = await repo.readMap(mapPath); view.render = () => {}; view.focusNode = () => {}; view.mapWrite.hydrate = reload;
   await reload();
   const cards = new Map(view.map.nodes.map(n => [n.id, element('div', 'vam-node')]));
   for (const [id, card] of cards) view.mapCanvas.cardEls.set(id, card);

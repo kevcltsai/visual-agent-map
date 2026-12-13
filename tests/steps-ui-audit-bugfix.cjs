@@ -36,11 +36,11 @@ async function harness() {
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.mapCanvas.stageEl = element('div');
   view.focusNode = () => {}; view.openDetails = () => {}; view.runAvailability.mergeUnlocked = () => true;
-  view.hydrate = async () => {
+  view.mapWrite.hydrate = async () => {
     view.notes = new Map();
     for (const n of view.map.nodes) { try { view.notes.set(n.id, await repo.readNote(n.path)); } catch { /* a missing note stays missing */ } }
   };
-  await view.hydrate();
+  await view.mapWrite.hydrate();
   view.render = () => {};
   view.mapCanvas.announcer = element('div');
   view.mapCanvas.announcer.setText = text => { view.announced = text; };
@@ -70,7 +70,7 @@ test('S2: removing a card whose note file is gone still removes it from the map 
   const h = await harness();
   const gone = h.node('B');
   h.files.delete(gone.path); h.contents.delete(gone.path);
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   const past = h.view.history.past.length;
   await h.view.removeToUnassigned(gone, false);
   assert.equal(h.view.map.nodes.some(n => n.id === gone.id), false, 'card is off the map');

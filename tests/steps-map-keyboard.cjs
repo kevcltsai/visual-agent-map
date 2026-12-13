@@ -54,7 +54,7 @@ async function harness({ language = 'en' } = {}) {
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Modal, Notice, Setting, setTooltip() {} } }, { createFragment: dom.createFragment });
   const plugin = withExpansionCoordinator({
     repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), pendingSuggestions: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false,
-    mutate: async work => { await work(); await view.hydrate(); }
+    mutate: async work => { await work(); await view.mapWrite.hydrate(); }
   });
   const view = new VisualAgentMapView({ app }, plugin);
   const stage = make('div');
@@ -62,7 +62,7 @@ async function harness({ language = 'en' } = {}) {
   view.focusNode = () => {}; view.openDetails = () => {};
   const reload = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   let renders = 0;
-  view.hydrate = reload;
+  view.mapWrite.hydrate = reload;
   view.render = () => { renders++; build(); };
   const build = () => { view.mapCanvas.cardEls.clear(); stage.children = []; view.selection.resetTabStop(view.map.nodes.map(n => ({ id: n.id, parentId: n.parentId ?? null }))); for (const n of view.map.nodes) view.renderNode(n); };
   await reload(); build();
@@ -107,7 +107,7 @@ test('A4: a held or doubled Delete removes the card once: one history entry, one
   const h = await harness();
   // One write at a time, like the plugin's own queue: the second press runs after the first removal has landed.
   let queue = Promise.resolve();
-  h.plugin.mutate = work => (queue = queue.then(async () => { await work(); await h.view.hydrate(); }));
+  h.plugin.mutate = work => (queue = queue.then(async () => { await work(); await h.view.mapWrite.hydrate(); }));
   const before = h.view.history.past.length, notices = h.Notice.all.length;
   send(h, 'leaf', 'Delete');
   // The card stays on screen until the save and repaint, so a key repeat and a second press both reach it.
@@ -147,7 +147,7 @@ test('A4: a removal after another change starts a new notice instead of joining 
   send(h, 'leaf', 'Delete');
   await until(() => !h.map().nodes.some(n => n.id === h.ids.leaf)); await tick(); await tick();
   const first = h.Notice.all.at(-1);
-  await h.plugin.mutate(() => h.view.mapChange(map => { map.title = 'Renamed'; }));
+  await h.plugin.mutate(() => h.view.mapWrite.mapChange(map => { map.title = 'Renamed'; }));
   send(h, 'kid', 'Delete');
   await until(() => !h.map().nodes.some(n => n.id === h.ids.kid)); await tick(); await tick();
   const second = h.Notice.all.at(-1);

@@ -24,7 +24,7 @@ function harness() {
   view.chat = { hitTest: () => false, setDropHighlight() {}, addTopicReference() {} };
   const changes = [];
   view.enqueue = work => work();
-  view.mapChange = async change => { changes.push(change); };
+  view.mapWrite.mapChange = async change => { changes.push(change); };
   view.canSelectTopics = () => true;
   const stage = { left: 0, top: 0 };
   view.mapCanvas.stageEl = { getBoundingClientRect: () => ({ left: stage.left, top: stage.top }) };

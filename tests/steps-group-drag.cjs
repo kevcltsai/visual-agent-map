@@ -42,7 +42,7 @@ function harness({ layout, notes = [] } = {}) {
   view.chat = { hitTest: (x) => x >= 5000, setDropHighlight() {}, addTopicReference: id => references.push(id) };
   const changes = [];
   view.enqueue = work => work();
-  view.mapChange = async change => { changes.push(change); };
+  view.mapWrite.mapChange = async change => { changes.push(change); };
   for (const n of nodes) view.enableDrag(cards[n.id], n);
   setSelection(view, true, ['a', 'b']);
   const down = (id, x = 0, y = 0) => cards[id].handlers.get('pointerdown')({ target: { closest: () => null }, button: 0, pointerId: 1, clientX: x, clientY: y });
@@ -269,7 +269,7 @@ const renderedCheckbox = () => {
   const view = new View({ app: {} }, support.attachTopicRuns({ running: new Set(), activeTasks: new Map(), pendingSuggestions: new Map(), expansionBatches: new Map(), detailsShown: () => false, setOutlineActive() {} }));
   view.mapCanvas.stageEl = element('stage'); view.map = support.map(nodes);
   view.notes = new Map(nodes.map(n => [n.id, { title: n.id, summary: '', status: 'completed' }]));
-  view.render = () => {}; view.enqueue = work => work(); view.mapChange = async () => {};
+  view.render = () => {}; view.enqueue = work => work(); view.mapWrite.mapChange = async () => {};
   view.mapCanvas.edgeEls = new Map(); view.relationEls = new Map(); view.relationHitEls = new Map(); view.relationGapEls = new Map();
   setSelection(view, true, ['a', 'b']);
   for (const n of nodes) view.renderNode(n);
@@ -315,7 +315,7 @@ function dropOneCard(multi) {
   }
   view.mapCanvas.cardEls = new Map(Object.entries(cards));
   view.mapCanvas.edgeEls = new Map(); view.relationEls = new Map(); view.relationHitEls = new Map(); view.relationGapEls = new Map();
-  view.enqueue = runNow; view.mapChange = keepChange;
+  view.enqueue = runNow; view.mapWrite.mapChange = keepChange;
   for (const n of nodes) view.enableDrag(cards[n.id], n);
   if (multi) setSelection(view, true, ['a', 'b']);
   const id = 'a';

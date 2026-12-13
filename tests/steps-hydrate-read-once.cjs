@@ -40,7 +40,7 @@ test('hydrate reads a shared manual ancestor once and keeps the inherited model'
   const view = viewOf(h.repo);
   view.path = MAP; view.map = await h.repo.readMap(MAP);
   h.reads.clear();
-  const out = await view.hydrate();
+  const out = await view.mapWrite.hydrate();
   assert.equal(h.reads.get(h.root.path), 1);
   for (const kid of h.kids) assert.equal(h.reads.get(kid.path), 1);
   assert.equal(out.failedPaths.length, 0);
@@ -63,7 +63,7 @@ test('model results: workspace, missing ancestor and legacy source', async () =>
   const h = await build(2, 'workspace');
   const view = viewOf(h.repo);
   view.path = MAP; view.map = await h.repo.readMap(MAP);
-  await view.hydrate();
+  await view.mapWrite.hydrate();
   assert.equal(view.notes.get(h.kids[0].id).model, 'cur-model');
   // an inherited child whose ancestor note is gone falls back to the current model, and nothing is a failure
   const g = await build(2);
@@ -71,7 +71,7 @@ test('model results: workspace, missing ancestor and legacy source', async () =>
   v2.path = MAP; v2.map = await g.repo.readMap(MAP);
   const realGet = g.app.vault.getAbstractFileByPath.bind(g.app.vault);
   g.app.vault.getAbstractFileByPath = p => (p === g.root.path ? null : realGet(p));
-  const out = await v2.hydrate();
+  const out = await v2.mapWrite.hydrate();
   assert.equal(v2.notes.get(g.kids[0].id).model, 'cur-model');
   assert.equal(v2.notes.get(g.kids[0].id).modelOverride, undefined);
   assert.equal(out.failedPaths.length, 0);
@@ -90,7 +90,7 @@ test('failedPaths lists a read that threw (note and ancestor) and not a missing 
     if (file.path === ancestorBroken || file.path === noteBroken) throw new Error('disk');
     return h.realCached(file);
   };
-  const out = await view.hydrate();
+  const out = await view.mapWrite.hydrate();
   assert.deepEqual(Array.from(out.failedPaths).sort(), [ancestorBroken, noteBroken].sort());
   assert.equal(view.notes.get(h.kids[0].id).model, 'cur-model');
   assert.equal(view.notes.has(h.kids[1].id), false);

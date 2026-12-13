@@ -31,7 +31,7 @@ async function harness(titles) {
   const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...obsidian, Notice: class {}, Modal: class { constructor(app) { this.app = app; } open() {} close() {} } } });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
   const hydrate = async () => { view.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };
-  Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, hydrate, ancestorContext: async () => '', focusNode() {} });
+  Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, ancestorContext: async () => '', focusNode() {} }); Object.assign(view.mapWrite ??= {}, { hydrate });
   view.noteRecord.queueCharts = () => {};
   await hydrate();
   return { repo, app, contents, files, view, nodes, doc: mapDoc };
@@ -75,7 +75,7 @@ test('merge into a parent: a new name changes only the title; the parent keeps i
   const [parent, k1, k2] = h.nodes;
   k1.parentId = parent.id; k2.parentId = parent.id;
   await h.repo.saveMap(MAP, h.view.map);
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   await h.view.mergeFlow.mergeSelected('Customers', snapshot(h, [parent, k1, k2], parent.id));
   const node = h.view.map.nodes.find(n => n.id === parent.id);
   assert.equal(node.path, `${NOTES}/Users.md`);
@@ -106,7 +106,7 @@ test('book map, merge into a parent: links rewritten at commit leave the merged 
   k1.parentId = parent.id; k2.parentId = parent.id;
   await h.repo.updateNote(k1.path, { detail: 'Kid1 text, see [[Kid2]] for more.' });
   await h.repo.saveMap(MAP, h.view.map);
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   await h.view.mergeFlow.mergeSelected('Users', snapshot(h, [parent, k1, k2], parent.id));
   const text = h.contents.get(`${NOTES}/Users.md`);
   assert.match(text, /\[\[[^\]]*Unassigned\/Kid2\]\]/, 'the link was rewritten by the commit');
@@ -123,7 +123,7 @@ test('book map, merge into a parent: links rewritten at commit leave the merged 
 test('book map, same-level merge: links rewritten at commit leave the new chapter clean', async () => {
   const h = await bookHarness(['Budget', 'Pricing']);
   await h.repo.updateNote(h.nodes[0].path, { detail: 'Budget text, see [[Pricing]].' });
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   await h.view.mergeFlow.mergeSelected('Budget', snapshot(h, h.nodes));
   const merged = h.view.map.nodes.find(n => !h.nodes.some(s => s.id === n.id));
   const text = h.contents.get(merged.path);

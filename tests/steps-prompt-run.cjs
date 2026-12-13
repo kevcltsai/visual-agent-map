@@ -122,7 +122,7 @@ async function harness(spec, { confirm = true, bareWindow = false } = {}) {
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
   view.chatHighlight.armHighlightFade = () => {};
   const hydrate = async () => { view.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };
-  Object.assign(view, { path: MAP, map: mapDoc, contentEl: element('div'), render() {}, hydrate, ancestorContext: async () => '', focusNode() {}, openDetails() {} });
+  Object.assign(view, { path: MAP, map: mapDoc, contentEl: element('div'), render() {}, ancestorContext: async () => '', focusNode() {}, openDetails() {} }); Object.assign(view.mapWrite ??= {}, { hydrate });
   Object.assign(view.mapCanvas ??= {}, { stageEl: element('div') });
   view.noteRecord.queueCharts = () => {};
   view.mapCanvas.viewportEl = element('div');
@@ -147,7 +147,7 @@ async function harness(spec, { confirm = true, bareWindow = false } = {}) {
     return finish(JSON.stringify({ baseRevision: input.base.revision, requiresWeb: false, operations }), { signal: options.signal, parsed() {} });
   } };
   const { inspectLivingValidity } = S.load('experiences/visual-map/living-node-runtime.ts', { obsidian });
-  view.hydrate = async () => {
+  view.mapWrite.hydrate = async () => {
     await hydrate();
     view.livingRun.livingValidity = await inspectLivingValidity({
       app, repo, calls: host.aiCalls, mapPath: MAP, viewSession: 'test-validity',
@@ -165,8 +165,8 @@ async function harness(spec, { confirm = true, bareWindow = false } = {}) {
     v.noteRecord.queueCharts = () => {};
     v.mapCanvas.viewportEl = view.mapCanvas.viewportEl;
     v.readMapSourceGroups = async () => [];
-    v.hydrate = async () => { v.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };
-    await v.hydrate();
+    v.mapWrite.hydrate = async () => { v.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };
+    await v.mapWrite.hydrate();
     return v;
   };
   // The round on its own, against a coordinator this test owns: used to hold a trial lease on a card.
@@ -567,7 +567,7 @@ test('D2-4 dependency highlight: selecting an AI card marks the planner edges in
   await refs('A', 'E');
   // A-F is a semantic line; A-C is a parent and child that also hold a relation, so only the relation line is drawn.
   h.mapDoc.topicRelations = [{ kind: 'supports', from: id('A'), to: id('F') }, { kind: 'related', from: id('A'), to: id('C') }];
-  await view.hydrate();
+  await view.mapWrite.hydrate();
   assert.ok(view.livingRun.livingGraph, 'the graph comes with the validity pass');
   view.mapCanvas.cardEls = new Map(h.mapDoc.nodes.map((n, i) => [n.id, Object.assign(element('div'), { offsetLeft: i * 400, offsetTop: 0, offsetWidth: 100, offsetHeight: 50 })]));
   view.mapCanvas.edgesEl = dom.createSvg('svg');
@@ -608,7 +608,7 @@ test('D2-4 dependency highlight: a structural change drops the stale graph (no h
   const h = await harness([['A', null], ['B', 'A'], ['X', null]]);
   const { view } = h;
   const id = key => h.node(key).id;
-  await view.hydrate();
+  await view.mapWrite.hydrate();
   assert.ok(view.livingRun.livingGraph);
   view.render = () => {};
   const setup = () => {
@@ -619,18 +619,18 @@ test('D2-4 dependency highlight: a structural change drops the stale graph (no h
   };
   const marks = () => view.mapCanvas.edgesEl.children.filter(c => c.classes?.some(cls => cls.startsWith('is-dep') || cls === 'vam-edge-dep-overlay'));
   // Position only (and the sibling order, as a drop among siblings rewrites it): the planner sees the same cards.
-  await view.mapChange(map => {
+  await view.mapWrite.mapChange(map => {
     map.nodes.find(n => n.id === id('B')).x += 40;
     map.nodes.reverse();
   });
   assert.ok(view.livingRun.livingGraph, 'a position-only write keeps the graph');
-  await view.mapChange(map => { map.nodes.find(n => n.id === id('B')).parentId = id('X'); });
+  await view.mapWrite.mapChange(map => { map.nodes.find(n => n.id === id('B')).parentId = id('X'); });
   setup();
   view.applySelectionChange(view.selection.click(id('A')));
   assert.equal(marks().length, 0, 'the old parent shows no A>B line or overlay');
   view.applySelectionChange(view.selection.click(id('X')));
   assert.equal(marks().length, 0, 'the new parent waits for the next hydrate');
-  await view.hydrate();
+  await view.mapWrite.hydrate();
   setup();
   view.applySelectionChange(view.selection.click(id('X')));
   assert.equal(marks().filter(c => c.classes.includes('is-dep-run')).length, 1, 'after hydrate X marks X>B');
@@ -641,7 +641,7 @@ test('D2-4 dependency highlight: an AI child reading its ordinary parent marks t
   const { view } = h;
   const file = h.app.vault.getAbstractFileByPath(h.node('C').path);
   await h.app.vault.process(file, text => text.replace(/^---\n/, '---\nliving-node-refs:\n' + `  - "card:${h.node('P').id}"\n`));
-  await view.hydrate();
+  await view.mapWrite.hydrate();
   view.mapCanvas.cardEls = new Map(h.mapDoc.nodes.map((n, i) => [n.id, Object.assign(element('div'), { offsetLeft: i * 400, offsetTop: 0, offsetWidth: 100, offsetHeight: 50 })]));
   view.mapCanvas.edgesEl = dom.createSvg('svg');
   view.relationsLayerEl = { children: [], replaceChildren() {}, appendChild() {} };
@@ -1858,7 +1858,7 @@ test('reason: a failed card and the cards blocked by it keep a short reason in t
   assert.equal(reasonOf(h, 'leaf1'), 'provider-failed');
   assert.equal(reasonOf(h, 'mid'), 'dependency-blocked');
   assert.equal(reasonOf(h, 'root'), 'dependency-blocked');
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   const note = h.view.notes.get(h.node('mid').id);
   assert.equal(note.livingNode.reason, 'dependency-blocked', 'it is read back from the note, so it survives a reopen');
   assert.equal(livingState.livingReasonKey(note.livingNode), 'ui.living_node_reason_dependency');

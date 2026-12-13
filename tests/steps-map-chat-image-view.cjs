@@ -93,7 +93,7 @@ async function harness({ items, caps = { imageInput: { maxEdgePx: 1568, maxBytes
   view.render = () => {}; view.focusNode = () => {}; view.drawEdges = () => {}; view.updateHistoryButtons = () => {}; view.fit = () => {}; view.chatWindow.relocateMapChat = () => {};
   const chat = fakeChat(control);
   view.chat = chat;
-  await view.hydrate();
+  await view.mapWrite.hydrate();
   const saved = async () => repo.readMap(MAP);
   /** Changes the canvas items on disk and in the view (an edit made outside the chat, before it applies). */
   const edit = async change => { const next = await repo.readMap(MAP); next.canvasItems = change(next.canvasItems); await repo.saveMap(MAP, next); view.map = await repo.readMap(MAP); };
@@ -1293,7 +1293,7 @@ test('G06b (counter-example): the preview is a drawing only: the map, file, shar
   const { h, el } = await movePlanned();
   const has = value => /0\.6123|is-move-target|vam-anchor-move-link/.test(JSON.stringify(value ?? null));
   assert.equal(has(h.view.map), false, 'map');
-  await h.view.persist(); assert.equal(has([...h.contents.values()]), false, 'files on disk');
+  await h.view.mapWrite.persist(); assert.equal(has([...h.contents.values()]), false, 'files on disk');
   const snapshot = h.view.shareSnapshot();
   assert.equal(has({ map: snapshot.map, notes: [...snapshot.notes.values()].map(n => n.title) }), false, 'share');
   const source = h.view.mapExportSource();

@@ -18,7 +18,7 @@ function mapView() {
   view.enqueue = work => { void work(); };
   const calls = { moveBranches: [], shift: [], mapChange: 0 };
   view.render = () => {}; view.mapLayout.arrangeBranch = () => {}; view.arrangeTree = () => {};
-  view.mapChange = async change => { calls.mapChange++; change(view.map); };
+  view.mapWrite.mapChange = async change => { calls.mapChange++; change(view.map); };
   return { view, doc, calls, spy() {
     view.moveBranches = async (...args) => { calls.moveBranches.push(args); };
     view.shiftSiblingByKey = async (...args) => { calls.shift.push(args); };
@@ -92,7 +92,7 @@ test('B18 batch UI: Alt+Arrow from the outline does not hand the focus to the ca
   f.view.mapLayout.onScreenSiblingOrder = doc => doc.nodes;
   f.view.runAvailability.mergeUnlocked = () => true;
   let focusDuringWrite = 'unset';
-  f.view.mapChange = async change => { focusDuringWrite = f.view.mapCanvas.focusNodeId; change(f.view.map); };
+  f.view.mapWrite.mapChange = async change => { focusDuringWrite = f.view.mapCanvas.focusNodeId; change(f.view.map); };
   assert.equal(await f.view.outlineMove('d', { shift: -1 }), null);
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(focusDuringWrite, null, 'no canvas card is asked to take the focus');

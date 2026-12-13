@@ -149,7 +149,7 @@ const harness = (initial = {}) => {
   const card = { style, offsetHeight: initial.offset ?? 150, scrollHeight: initial.scroll ?? 150, clientHeight: initial.client ?? 150, dataset: { nodeId: 'a' }, toggleClass(name, on) { on ? classes.add(name) : classes.delete(name); },
     querySelector: () => null, createSpan(opts) { const handle = makeHandle(); Object.assign(handle.attrs, opts.attr ?? {}); handle.cls = opts.cls; handles[opts.cls] = handle; return handle; } };
   const changes = [];
-  view.mapChange = async change => { changes.push(change); };
+  view.mapWrite.mapChange = async change => { changes.push(change); };
   view.attachHeightHandle(card, nodes[0]);
   view.attachCornerHandle(card, nodes[0]);
   const run = () => { const copy = JSON.parse(JSON.stringify(doc)); changes.splice(0).forEach(change => change(copy)); return copy.nodes[0]; };

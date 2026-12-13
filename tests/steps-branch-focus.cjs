@@ -37,7 +37,7 @@ async function harness() {
   const plugin = withExpansionCoordinator({
     availableModels: () => ['gpt-6-luna'], modelLabel: model => model, subscribeModelDiscovery: () => () => {}, refreshModelDiscovery: async () => {},
     repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), pendingSuggestions: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false,
-    mutate: async work => { await work(); await view.hydrate(); }
+    mutate: async work => { await work(); await view.mapWrite.hydrate(); }
   });
   const view = new VisualAgentMapView({ app }, plugin);
   const doc = new Doc();
@@ -45,8 +45,8 @@ async function harness() {
   contentEl.focus = () => { doc.activeElement = contentEl; };
   view.contentEl = contentEl; view.path = MAP; view.map = await repo.readMap(MAP);
   view.focusNode = () => {}; view.openDetails = () => {}; view.commitSelection = () => {}; view.renderInspector = () => {};
-  view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  await view.hydrate();
+  view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
+  await view.mapWrite.hydrate();
   // The view registers focusin on its content element in onOpen; the stand-in wires the same handler.
   contentEl.addEventListener('focusin', event => view.trackMapFocus?.(event.target));
   const state = { extraToolbarControl: false, empty: false };
@@ -161,7 +161,7 @@ test('B13-6: an edit written while focused (persist) keeps the pre-focus viewpor
   h.view.enterBranchFocus(h.ids.branch);
   h.view.map.viewport = { x: 700, y: 700, zoom: 2.5 };
   h.view.map.nodes.find(n => n.id === h.ids.other).x += 10;
-  await h.view.persist();
+  await h.view.mapWrite.persist();
   const onDisk = await h.repo.readMap(MAP);
   assert.deepEqual(JSON.parse(JSON.stringify(onDisk.viewport)), { x: 12, y: 34, zoom: 0.9 });
   assert.deepEqual(JSON.parse(JSON.stringify(h.view.map.viewport)), { x: 700, y: 700, zoom: 2.5 }, 'the screen keeps the focused camera');

@@ -563,7 +563,7 @@ async function harness() {
     pendingSuggestions: new Map(), pendingResearchOptions: new Map(), detailsShown: () => false, activeTasks: new Map(), quickExpandPending: new Set(), recordFailure: error => String(error?.message ?? error),
     mutate(work) {
       control.depth > 0 && control.nested++;
-      const result = queue.then(async () => { control.depth++; try { await work(); await ctx.view?.hydrate(); } finally { control.depth--; } });
+      const result = queue.then(async () => { control.depth++; try { await work(); await ctx.view?.mapWrite.hydrate(); } finally { control.depth--; } });
       queue = result.catch(() => {});
       return result;
     },
@@ -581,7 +581,7 @@ async function harness() {
   Object.assign(view, { path: MAP, contentEl: p.root, focusNode() {}, fit() {}, closed: false });
   view.map = await repo.readMap(MAP);
   const reload = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  view.hydrate = reload;
+  view.mapWrite.hydrate = reload;
   let overlay = null;
   // What render() does around the topic chat window: take it out first, put it into the new overlay last.
   const repaint = () => {
@@ -608,7 +608,7 @@ const outlineOf = markdown => ({ markdown, nodes: outlineApi.parseOutline(markdo
 const waitFor = async predicate => { for (let i = 0; i < 800; i++) { if (predicate()) return; await new Promise(r => setTimeout(r, 5)); } throw new Error('condition not reached'); };
 const finished = h => waitFor(() => h.plugin.running.size === 0 && h.plugin.activeTasks.size === 0 && !h.entry('a').session.running);
 // Subtopics that count as researched, so a synthesis goes straight to the integration.
-const researched = async h => { const load0 = h.view.hydrate; h.view.hydrate = async () => { await load0(); for (const note of h.view.notes.values()) note.status = 'completed'; }; await h.view.hydrate(); };
+const researched = async h => { const load0 = h.view.mapWrite.hydrate; h.view.mapWrite.hydrate = async () => { await load0(); for (const note of h.view.notes.values()) note.status = 'completed'; }; await h.view.mapWrite.hydrate(); };
 const stubResearch = h => {
   const calls = [];
   h.view.runAgent = async (node, done, failed, request, accepted) => {
@@ -769,7 +769,7 @@ integrationTest('topic chat expand: a card with its own model asks and runs on t
   h.plugin.confirmAiUsage = async (model, run) => { asked.push(model); await run(); return true; };
   h.plugin.outlineGeneration = { generate: async request => { sent.push(request); return outlineOf('# Body\n## Light'); } };
   h.plugin.settings.treeModel = 'claude:haiku';
-  await h.repo.updateNote(h.node('a').path, { modelSource: 'manual', model: 'gpt-6-luna' }); await h.view.hydrate();
+  await h.repo.updateNote(h.node('a').path, { modelSource: 'manual', model: 'gpt-6-luna' }); await h.view.mapWrite.hydrate();
   await h.host('a').submit('expand', 'x'); await finished(h);
   assert.deepEqual(asked, ['gpt-6-luna'], 'the card\'s own model wins over the tree model'); assert.equal(sent[0].model, 'gpt-6-luna');
   asked.length = 0; const calls = stubResearch(h);
@@ -886,7 +886,7 @@ integrationTest('E1b fence: a note changed after the send gets no research or in
     // A one-level branch (as the plain integration tests): a deeper one would go through the subtree chain.
     const h = await harness(); if (kind === 'synthesize') h.flatten(); await researched(h); h.plugin.abortChartJobs = () => {}; h.plugin.addChartsAfterWrite = () => {};
     const path = h.node(key).path;
-    await h.repo.updateNote(path, { status: 'completed', summary: 'Old summary', detail: 'Old detail' }); await h.view.hydrate();
+    await h.repo.updateNote(path, { status: 'completed', summary: 'Old summary', detail: 'Old detail' }); await h.view.mapWrite.hydrate();
     const requests = providerSpy(h); requests.hold = deferred();
     const host = h.host(key);
     assert.equal(await host.submit(kind, 'go'), true, kind);
@@ -910,7 +910,7 @@ integrationTest('E1b fence: a note changed after the send gets no research or in
 const lateResearch = async (edit, language = 'en') => {
   const h = await harness(); h.setUiLanguage(language); h.plugin.settings.language = language; h.plugin.abortChartJobs = () => {}; h.plugin.addChartsAfterWrite = () => {};
   const path = h.node('a').path;
-  await h.repo.updateNote(path, { status: 'completed', summary: 'Old summary', detail: 'Old detail' }); await h.view.hydrate();
+  await h.repo.updateNote(path, { status: 'completed', summary: 'Old summary', detail: 'Old detail' }); await h.view.mapWrite.hydrate();
   const requests = providerSpy(h); requests.hold = deferred();
   mockChat(h, answer([ACT.runMap('research_standard', [h.ids.a], { mode: 'quick' })], 'Researching.'));
   assert.equal(await h.host('a').submit('ask', 'research it'), true);
@@ -1104,9 +1104,9 @@ integrationTest('topic chat record writer: a cut file gets a line break first, a
 integrationTest('topic chat synthesize researches only idea or error subtopics first (same mode), then integrates; the sentence says so', async () => {
   const h = await harness(); h.flatten(); const calls = stubResearch(h); const seen = [];
   h.view.startSynthesis = async (node, options, direction, failed, accepted, observer) => { seen.push(node.id); accepted(); observer.onWritten(); };
-  const statuses = { a: 'completed', b: 'error' }; const load0 = h.view.hydrate;
-  h.view.hydrate = async () => { await load0(); for (const [k, v] of Object.entries(statuses)) h.view.notes.get(h.ids[k]).status = v; };
-  await h.view.hydrate();
+  const statuses = { a: 'completed', b: 'error' }; const load0 = h.view.mapWrite.hydrate;
+  h.view.mapWrite.hydrate = async () => { await load0(); for (const [k, v] of Object.entries(statuses)) h.view.notes.get(h.ids[k]).status = v; };
+  await h.view.mapWrite.hydrate();
   const host = h.host('root');
   await host.submit('synthesize', 'all'); await waitFor(() => calls.length === 1);
   assert.equal(calls[0].node.id, h.ids.b, 'only the unresearched subtopic'); assert.equal(calls[0].request.researchMode, 'research');
@@ -1117,7 +1117,7 @@ integrationTest('topic chat synthesize researches only idea or error subtopics f
   assert.equal(h.entry('root').session.turns.at(-1).text, t('ui.topic_chat_synthesis_researched_first_0_1', 1, 2));
   assert.equal(h.view.selection.selectedId ?? null, null, 'selection untouched');
   // Nothing to research: straight to the integration with the plain sentence.
-  statuses.b = 'completed'; await h.view.hydrate(); calls.length = 0;
+  statuses.b = 'completed'; await h.view.mapWrite.hydrate(); calls.length = 0;
   await host.submit('synthesize', 'again'); await waitFor(() => !h.entry('root').session.running && seen.length === 2);
   assert.equal(calls.length, 0); assert.equal(h.entry('root').session.turns.at(-1).text, t('ui.topic_chat_synthesis_done_0', 2));
 });
@@ -1327,7 +1327,7 @@ integrationTest('topic chat integration: the integration is written into the par
   const h = await harness(); await researched(h);
   const rootNote = h.node('root');
   await h.repo.updateNote(rootNote.path, { status: 'completed', summary: 'Existing conclusion', detail: 'Existing knowledge' });
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   const before = await h.repo.readNote(rootNote.path);
   let call = 0;
   h.plugin.abortChartJobs = () => {}; h.plugin.addChartsAfterWrite = () => {};
@@ -1440,7 +1440,7 @@ integrationTest('topic chat B3: the parent topic edited while the integration wa
   const h = await harness(); h.flatten(); await researched(h);
   const rootNote = h.node('root');
   await h.repo.updateNote(rootNote.path, { status: 'completed', summary: 'Existing conclusion', detail: 'Existing knowledge' });
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   h.plugin.abortChartJobs = () => {}; h.plugin.addChartsAfterWrite = () => {};
   h.plugin.askModel = async (_context, _model, _reasoning, _signal, _onExchange, onAccepted) => {
     onAccepted?.();
@@ -1947,9 +1947,9 @@ integrationTest('topic chat steer: startSynthesis hands the steer to the run of 
 integrationTest('topic chat steer: an addition typed while the subtopics are researched first rides in the integration text once, shows as taken in, and is written', async () => {
   const h = await harness(); h.flatten(); const calls = stubResearch(h); const seen = [];
   h.view.startSynthesis = async (node, options, direction, failed, accepted, observer) => { seen.push({ direction, steer: options.steer }); accepted(); observer.onWritten(); };
-  const statuses = { a: 'completed', b: 'error' }; const load0 = h.view.hydrate;
-  h.view.hydrate = async () => { await load0(); for (const [k, v] of Object.entries(statuses)) h.view.notes.get(h.ids[k]).status = v; };
-  await h.view.hydrate();
+  const statuses = { a: 'completed', b: 'error' }; const load0 = h.view.mapWrite.hydrate;
+  h.view.mapWrite.hydrate = async () => { await load0(); for (const [k, v] of Object.entries(statuses)) h.view.notes.get(h.ids[k]).status = v; };
+  await h.view.mapWrite.hydrate();
   const host = h.host('root'); const entry = h.entry('root');
   await host.submit('synthesize', 'all'); await waitFor(() => calls.length === 1);
   assert.equal(calls[0].request && true, true); assert.equal(host.steer('early'), true);
@@ -2140,7 +2140,7 @@ test('topic chat placement: an editor rect with no size is ignored', () => {
 const deepen = async h => {
   const created = await h.repo.createNote('Deep', 'gpt-6-luna', h.view.map, MAP, 'inherited');
   Object.assign(created, { parentId: h.ids.c, x: 700, y: 80 });
-  h.view.map.nodes.push(created); h.ids.deep = created.id; await h.view.hydrate();
+  h.view.map.nodes.push(created); h.ids.deep = created.id; await h.view.mapWrite.hydrate();
 };
 const nameOf = (h, id) => Object.entries(h.ids).find(([, v]) => v === id)?.[0];
 /** Records each integration step; `on(key, call)` may return false to make that step write nothing. */
@@ -2279,9 +2279,9 @@ integrationTest('topic chat synthesize: "這次不要找圖" also turns images o
   for (const [text, expected] of [['整合，這次不要找圖', 'off'], ['整合', 'on']]) {
     const h = await harness(); h.flatten(); const calls = stubResearch(h); h.plugin.settings.mapChatFindImages = true;
     h.view.startSynthesis = async (node, options, direction, failed, accepted, observer) => { accepted(); observer.onWritten(); };
-    const load0 = h.view.hydrate;
-    h.view.hydrate = async () => { await load0(); h.view.notes.get(h.ids.a).status = 'completed'; h.view.notes.get(h.ids.b).status = 'error'; };
-    await h.view.hydrate();
+    const load0 = h.view.mapWrite.hydrate;
+    h.view.mapWrite.hydrate = async () => { await load0(); h.view.notes.get(h.ids.a).status = 'completed'; h.view.notes.get(h.ids.b).status = 'error'; };
+    await h.view.mapWrite.hydrate();
     await h.host('root').submit('synthesize', text); await waitFor(() => calls.length === 1);
     assert.equal(calls[0].node.id, h.ids.b); assert.equal(calls[0].request.visualMode, expected, text);
     calls[0].done({ summary: 'S', detail: 'D' }); calls[0].gate.resolve();
@@ -2303,9 +2303,9 @@ integrationTest('topic chat batch research shows the proofread and picture lines
   // Research-first children of a synthesis.
   const h = await harness(); h.flatten(); const calls = stubResearch(h);
   h.view.startSynthesis = async (node, options, direction, failed, accepted, observer) => { accepted(); observer.onWritten(); };
-  const load0 = h.view.hydrate;
-  h.view.hydrate = async () => { await load0(); h.view.notes.get(h.ids.a).status = 'completed'; h.view.notes.get(h.ids.b).status = 'error'; };
-  await h.view.hydrate();
+  const load0 = h.view.mapWrite.hydrate;
+  h.view.mapWrite.hydrate = async () => { await load0(); h.view.notes.get(h.ids.a).status = 'completed'; h.view.notes.get(h.ids.b).status = 'error'; };
+  await h.view.mapWrite.hydrate();
   await h.host('root').submit('synthesize', 'all'); await waitFor(() => calls.length === 1);
   calls[0].done({ summary: 'S', detail: 'D', proof: PROOF, image: { added: true } }); calls[0].gate.resolve();
   await waitFor(() => !h.entry('root').session.running);

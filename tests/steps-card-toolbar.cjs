@@ -54,7 +54,7 @@ async function harness(spec, { confirm = true } = {}) {
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
   view.chatHighlight.armHighlightFade = () => {};
   const hydrate = async () => { view.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };
-  Object.assign(view, { path: MAP, map: mapDoc, contentEl: element('div'), render() {}, hydrate, ancestorContext: async () => '', focusNode() {}, openDetails() {} });
+  Object.assign(view, { path: MAP, map: mapDoc, contentEl: element('div'), render() {}, ancestorContext: async () => '', focusNode() {}, openDetails() {} }); Object.assign(view.mapWrite ??= {}, { hydrate });
   Object.assign(view.mapCanvas ??= {}, { stageEl: element('div') });
   view.noteRecord.queueCharts = () => {};
   view.mapCanvas.viewportEl = element('div');
@@ -79,7 +79,7 @@ async function harness(spec, { confirm = true } = {}) {
     return finish(JSON.stringify({ baseRevision: input.base.revision, requiresWeb: false, operations }), { signal: options.signal, parsed() {} });
   } };
   const { inspectLivingValidity } = S.load('experiences/visual-map/living-node-runtime.ts', { obsidian });
-  view.hydrate = async () => {
+  view.mapWrite.hydrate = async () => {
     await hydrate();
     view.livingRun.livingValidity = await inspectLivingValidity({
       app, repo, calls: host.aiCalls, mapPath: MAP, viewSession: 'test-validity',
@@ -96,8 +96,8 @@ async function harness(spec, { confirm = true } = {}) {
     v.noteRecord.queueCharts = () => {};
     v.mapCanvas.viewportEl = view.mapCanvas.viewportEl;
     v.readMapSourceGroups = async () => [];
-    v.hydrate = async () => { v.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };
-    await v.hydrate();
+    v.mapWrite.hydrate = async () => { v.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };
+    await v.mapWrite.hydrate();
     return v;
   };
   // The round on its own, against a coordinator this test owns: used to hold a trial lease on a card.

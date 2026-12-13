@@ -532,7 +532,7 @@ async function real(items) {
   view.render = () => { view.mapCanvas.stageEl.children = []; view.mapCanvas.stageEl.child('div', 'vam-node'); view.renderCanvasItems(); };
   const settle = async () => { await pending; await dom.tick(); await pending; await dom.tick(); };
   const onDisk = async () => { const got = (await repo.readMap(MAP)).canvasItems; return got === undefined ? undefined : plain(got); };
-  const panel = (node = view.map.nodes[0]) => { const host = element('div'); view.renderHypothesisSection(host, node, () => { host.closed = true; }); return host; };
+  const panel = (node = view.map.nodes[0]) => { const host = element('div'); view.inspectorSections.renderHypothesisSection(host, node, () => { host.closed = true; }); return host; };
   const rows = host => findAll(host, i => i.hasClass('vam-relation-row'));
   const imageEls = () => findAll(view.mapCanvas.stageEl, i => i.hasClass('vam-canvas-image'));
   return { repo, view, settle, onDisk, modals, notices, panel, rows, imageEls, root: view.map.nodes[0].id, child: view.map.nodes[1].id, fileText: () => contents.get(MAP) };

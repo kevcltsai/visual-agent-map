@@ -80,7 +80,7 @@ async function real({ relations = () => [], items = () => [], titles = {} } = {}
   // The enqueue chain, then the setTimeout(0) of a close-time onClosed.
   const settle = async () => { for (let i = 0; i < 3; i++) { await pending; await new Promise(r => setTimeout(r, 2)); await dom.tick(); } };
   const onDisk = async () => plain(await repo.readMap(MAP));
-  const panel = (node = view.map.nodes[0]) => { const host = element('div'); view.renderHypothesisSection(host, node, () => { host.closed = (host.closed ?? 0) + 1; }); return host; };
+  const panel = (node = view.map.nodes[0]) => { const host = element('div'); view.inspectorSections.renderHypothesisSection(host, node, () => { host.closed = (host.closed ?? 0) + 1; }); return host; };
   return { repo, view, settle, onDisk, modals, notices, panel, ids, fileText: () => contents.get(MAP), suggests };
 }
 

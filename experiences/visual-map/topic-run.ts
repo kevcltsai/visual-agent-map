@@ -41,18 +41,16 @@ import { ResearchImage } from "./research-image";
 import { ResearchCharts } from "./research-charts";
 import type { LookupFact } from "../../core/steps/research-lookup/step";
 import type { TreeFound } from "../../core/steps/tree-proof/step";
-import { aiLockedError, isAiLockedError } from "../../core/ai-lock";
 import { aiWriteGate } from "../../core/ai-write-gate";
 import { isAiCard } from "./prompt-run";
 import { noteLanguageOf, t, type ContentLanguage, instructionLanguageOf, type UiLanguage } from "../../i18n";
 import type { AiResult, ReasoningLevel, Suggestion, TaskContext, TreeProposalDraft } from "../../ai/types";
-import { type DetailTemplate, checkCounts, standardTemplate } from "../../ai/detail-templates";
+import { type DetailTemplate, standardTemplate } from "../../ai/detail-templates";
 import { type ReferenceGroup } from "../../ai/reference-materials";
 import { steerObserver, type ResearchObserver, type ResearchSteer } from "../../ai/research-observer";
 import { canonicalDetail, visualReferencesMarkdown } from "../../ai/result-utils";
 import { intakeAiMarkdown } from "../../ai/markdown-intake";
 import { imageKeysIn } from "../../core/image-keys";
-import { carryForwardSources } from "../../core/steps/task/carry-sources";
 import { retryForOthers, retryOverloaded } from "../../core/overload-retry";
 import { failureReason, type Note, type NotePatch } from "../../repository";
 import type { UpdateMode } from "../../ai/note-style-recipe";
@@ -82,6 +80,7 @@ import { titleSuggestionToStore } from "../../core/title-suggestion";
 import { SelectionSynthesis } from "./selection-synthesis-run";
 import { IntegrateDirections } from "./integrate-directions";
 import { ChildProposal } from "./child-proposal";
+import { IntegrateChildren } from "./integrate-children";
 
 /** The i18n key of the Stop button on a card: expanding (proposing subtopics) is not research. */
 export function stopLabelKey(
@@ -493,6 +492,20 @@ export class TopicRuns {
     pendingSuggestions: () => this.pendingSuggestions
   });
 
+  private readonly integration = new IntegrateChildren({
+    repository: () => this.ports.repository(),
+    settings: () => this.ports.settings(),
+    modelOf: (path, note, map, runOnce) => this.modelOf(path, note, map, runOnce),
+    abortCharts: path => this.charts.abortCharts(path),
+    settleRunning: (repo, path, patch) => this.settleRunning(repo, path, patch),
+    startProgress: (path, model) => this.startProgress(path, model),
+    askModel: (...args) => this.ports.askModel(...args),
+    mutate: () => this.ports.mutate(),
+    composeWriteback: () => this.ports.composeWriteback,
+    markRunning: (repo, path) => this.markRunning(repo, path),
+    recordFailure: (label, error) => this.ports.recordFailure(label, error)
+  });
+
   constructor(readonly ports: TopicRunPorts) {}
 
   /**
@@ -703,265 +716,14 @@ export class TopicRuns {
       handle.release();
     };
     try {
-      await this.integrate(path, options, link.signal, free);
+      await this.integration.integrate(path, options, link.signal, free);
     } finally {
       free();
     }
   }
 
-  private async integrate(
-    path: string,
-    options: IntegrateChildrenStart,
-    signal: AbortSignal,
-    free: () => void
-  ): Promise<void> {
-    const fail = (message: string): void => {
-      if (options.failed) options.failed(message);
-      else options.notify?.(message);
-    };
-    const repo = this.ports.repository()!;
-    const note = await repo.readNote(path, options.map());
-    if (isAiCard(note)) {
-      fail(t("ui.living_node_use_run_card"));
-      return;
-    }
-    // AI lock: a locked topic is refused before anything is written or any AI call is made.
-    if (note.aiLocked) {
-      fail(t("ui.ai_locked_notice"));
-      return;
-    }
-    const used = await this.modelOf(path, note, options.map(), options.runOnce);
-    const noteSnapshot = (item: Note): string =>
-      JSON.stringify([
-        item.title,
-        item.summary,
-        item.detail,
-        item.prompt,
-        item.rules,
-        item.model,
-        item.reasoning,
-        item.sourcePaths,
-        item.referencePaths,
-        item.thinkingOrigin,
-        item.newFindings
-      ]);
-    const snapshot = noteSnapshot(note);
-    const prepared = await options.prepare(note, signal);
-    if (typeof prepared === "string") {
-      fail(prepared);
-      return;
-    }
-    const language = this.ports.settings().language;
-    const outputLanguage = options.outputLanguage ?? language;
-    const detailTemplate = prepared.detailTemplate;
-    this.charts.abortCharts(path);
-    let original: string | null = null;
-    try {
-      original = await readOriginal(prepared.updateMode ?? "merge", path, options);
-      // A "fresh" write needs the file for its backup: when it cannot be read, stop before any AI call is spent.
-      if ((prepared.updateMode ?? "merge") === "fresh" && original === null) {
-        fail(t("ui.writeback_backup_failed"));
-        return;
-      }
-      await repo.updateNote(path, { status: "running" });
-      await options.onStarted?.();
-    } catch (error) {
-      try {
-        await this.settleRunning(repo, path, { status: note.status });
-      } catch {
-        /* Keep the startup error; the registered run still must be released. */
-      }
-      throw error;
-    }
-    const progress = this.startProgress(path, used.model);
-    const changed = (): Error => new Error(t("ui.the_topic_changed_the_synthesis_draft_was_not_saved"));
-    try {
-      const context = await options.buildContext(note);
-      const ask = (): Promise<AiResult> =>
-        (options.sendAgain ? retryForOthers : retryOverloaded)(signal, () =>
-          this.ports.askModel(
-            context,
-            used.model,
-            used.reasoning,
-            signal,
-            undefined,
-            options.accepted,
-            undefined,
-            // No progress entry, no observer: one is not made up for the steer, it would change the stream mode.
-            steerObserver(progress.observer, options.steer)
-          )
-        );
-      const result = await (options.around ? options.around(ask, signal) : ask());
-      // The answer is final (or about to be dropped): the unsaved preview goes away before anything is written.
-      progress.end();
-      options.accepted?.();
-      if (signal.aborted) throw new DOMException("Aborted", "AbortError");
-      await this.settleRunning(repo, path, { status: note.status });
-      // The status is back; this is the file the write-time check compares with (the backup is `original`).
-      const raw = await snapshotRaw(original, path, options);
-      const save = async (summary: string, draft: string): Promise<void> =>
-        this.ports.mutate()(async () => {
-          if (signal.aborted || prepared.viewChanged()) throw changed();
-          if (await prepared.sourcesChanged()) throw changed();
-          const { note: latest, content: expectedContent } = repo.readNoteSnapshot
-            ? await repo.readNoteSnapshot(path, options.map())
-            : { note: await repo.readNote(path, options.map()), content: undefined };
-          // The late-result fence (the shared AI write gate): a topic locked while the AI ran gets nothing (its status is
-          // already back); a Living Node card is read-only here; another note at the path or a changed topic is stale.
-          const blocked = aiWriteGate({
-            owned: true,
-            aiLocked: latest.aiLocked === true,
-            readOnly: isAiCard(latest),
-            identity: { read: noteIdentity(note), now: noteIdentity(latest) },
-            version: { read: `${note.status}\n${snapshot}`, now: `${latest.status}\n${noteSnapshot(latest)}` }
-          });
-          if (blocked.includes("ai_locked")) throw aiLockedError();
-          if (blocked.includes("read_only")) throw new Error(t("ui.living_node_use_run_card"));
-          if (blocked.length) throw changed();
-          const mode: WritebackMode = prepared.updateMode ?? "merge";
-          const noteLanguage = noteLanguageOf(outputLanguage);
-          const references = visualReferencesMarkdown(result.visualReferences, noteLanguageOf(language));
-          let written: string;
-          let issues: AiResult["formatIssues"];
-          let record: WritebackRecord | undefined;
-          if (mode === "top") {
-            // New findings only; the old Detail stays as it is. No count check was made, so there is nothing to mark.
-            issues = [];
-            const composed = await composeWrite({
-              compose: this.ports.composeWriteback,
-              mode,
-              path,
-              oldDetail: latest.detail,
-              // Appended on top: the old Detail stays, so an image it has is not embedded again.
-              aiDetail: intakeAiMarkdown(draft, { kind: "task-detail", seenImages: imageKeysIn(latest.detail) }),
-              planned: !!context.planBrief,
-              summary,
-              template: detailTemplate,
-              language: noteLanguage,
-              signal,
-              hooks: options,
-              raw
-            });
-            if (!composed.ok) throw new Error(composed.message);
-            written = composed.detail;
-            record = composed.record;
-          } else {
-            // "AI suggested" later research does not add a sources section to a note that has none (the section list stays).
-            const keepsSections =
-              (context.aiSections === "follow" || context.aiSections === "general") &&
-              !detailTemplate.sections.some(section => section.role === "sources");
-            let canonicalOnly = "";
-            // New AI text only (a line it starts with an inline tag would stop Obsidian's editor from parsing the note);
-            // a full rewrite: only a repeat inside the new Detail is dropped.
-            const aiDetail = intakeAiMarkdown(draft, {
-              kind: "task-detail",
-              compose: guarded => {
-                canonicalOnly = canonicalDetail(guarded, noteLanguage, detailTemplate);
-                // Links the parent's earlier research had and the rewrite dropped are kept (no AI call; part of the saved detail).
-                // A note whose section list stays (no sources section) has nowhere to carry them: nothing is carried.
-                return keepsSections
-                  ? canonicalOnly
-                  : carryForwardSources(
-                      canonicalOnly,
-                      [latest.summary, latest.detail, latest.newFindings, latest.visualReferences],
-                      [summary, canonicalOnly, references],
-                      outputLanguage,
-                      detailTemplate,
-                      // A planned run: the link only; the old sentence would bring its old figure beside the new one.
-                      { linkOnly: !!context.planBrief }
-                    );
-              }
-            });
-            // An edited draft is checked again so the topic's format mark matches what is saved.
-            issues =
-              result.formatIssues && draft !== result.detail
-                ? checkCounts(canonicalOnly, detailTemplate)
-                : result.formatIssues;
-            const composed = await composeWrite({
-              compose: this.ports.composeWriteback,
-              mode,
-              path,
-              oldDetail: latest.detail,
-              aiDetail,
-              planned: !!context.planBrief,
-              summary,
-              template: detailTemplate,
-              language: noteLanguage,
-              signal,
-              hooks: options,
-              raw
-            });
-            if (!composed.ok) throw new Error(composed.message);
-            written = composed.detail;
-            record = composed.record;
-          }
-          const patch: NotePatch = {
-            summary: neutralizeText(summary),
-            // The AI's preview only goes with the AI's own text: an edited summary or draft carries none.
-            ...(result.preview && summary === result.summary && draft === result.detail
-              ? { autoPreview: neutralizeText(result.preview) }
-              : {}),
-            detail: neutralizeText(written),
-            aiDetail: mode === "fresh" ? "rewrite" : "result",
-            visualReferences: neutralizeText(references),
-            // The findings are cleared only when the model saw them (the rewrite folds them in); unsent ones stay.
-            ...(options.findingsSent() ? { newFindings: "" } : {}),
-            status: "completed",
-            // An integrated card is the card's real text, no longer a quick overview.
-            researchOverview: false,
-            ...formatIssuesPatch(issues, language)
-          };
-          const writeOptions = { detailTemplate, newVisualReferences: true };
-          if (signal.aborted || prepared.viewChanged()) throw changed();
-          if (repo.updateNoteGuarded) {
-            const outcome = await repo.updateNoteGuarded(path, patch, {
-              ...writeOptions,
-              expectedContent: raw?.started ?? expectedContent,
-              authorize: () => !signal.aborted && !prepared.viewChanged()
-            });
-            if (outcome === "discarded") throw changed();
-          } else await repo.updateNote(path, patch, writeOptions);
-          const saved = await repo.readNote(path, options.map());
-          await options.onWritten({ before: { ...latest, status: note.status }, after: saved });
-          options.queueCharts?.({
-            path,
-            saved,
-            context,
-            detail: saved.detail,
-            formatIssues: issues,
-            model: used.model,
-            language: outputLanguage,
-            template: detailTemplate,
-            ...(mode === "top" && record ? chartGuard(mode, record) : {})
-          });
-        });
-      // The result is written directly (no draft review); a write that fails or finds the topic changed writes
-      // nothing and is reported, without marking the parent topic as failed.
-      try {
-        await options.drafted(result, save, result.summary, result.detail, note);
-      } catch (error) {
-        if (isAiLockedError(error)) fail(t("ui.ai_locked_notice"));
-        else if (signal.aborted || (error instanceof Error && error.name === "AbortError")) {
-          fail(t("ui.research_stopped_existing_content_was_preserved"));
-        } else {
-          console.error("VAM synthesis write", error);
-          fail(this.ports.recordFailure(t("log.child_integration_failed"), error));
-        }
-      }
-    } catch (error) {
-      if (signal.aborted || (error as Error | null)?.name === "AbortError") {
-        await this.settleRunning(repo, path, { status: note.status });
-        fail(t("ui.research_stopped_existing_content_was_preserved"));
-      } else {
-        console.error("Visual Agent Map child integration", error);
-        await this.settleRunning(repo, path, { status: "error", lastError: failureReason(error) });
-        fail(this.ports.recordFailure(t("log.child_integration_failed"), error));
-      }
-    } finally {
-      progress.end();
-      free();
-      await options.onSettled?.();
-    }
+  private async markRunning(repo: RunRepository, path: string): Promise<void> {
+    await repo.updateNote(path, { status: "running" });
   }
 
   private async settleRunning(

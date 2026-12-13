@@ -435,7 +435,7 @@ for (const [name, source, header, delegates] of CONTENT_ENTRIES) {
 test('parity: integration, directions and research in topic-run.ts never read the tree model; only proposeChildren does', () => {
   const proposal = member(CHILD_PROPOSAL, /^ {2}async runProposal\(/m);
   // Every file that left topic-run.ts is read too, so a tree-model read cannot hide in one of them.
-  const left = ['research-charts', 'topic-synthesis', 'research-guard', 'research-proof', 'research-image', 'research-write', 'topic-run-ports', 'selection-synthesis-run', 'integrate-directions'].map(name => read(`experiences/visual-map/${name}.ts`)).join('\n');
+  const left = ['research-charts', 'topic-synthesis', 'research-guard', 'research-proof', 'research-image', 'research-write', 'topic-run-ports', 'selection-synthesis-run', 'integrate-directions', 'integrate-children'].map(name => read(`experiences/visual-map/${name}.ts`)).join('\n');
   assert.ok(left.length > 1000);
   // The run module hands the tree model to the proposal alone: that one wiring line is set aside, everything else is read.
   const wiring = '    treeModel: () => this.ports.treeModel(),\n';

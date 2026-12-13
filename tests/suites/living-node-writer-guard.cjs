@@ -108,6 +108,12 @@ test('living node writer guard: shared writer options and the AI ports keep thei
   assert.ok(optionLines.length >= 1, 'the shared write options are found');
   for (const line of optionLines) assert.match(line, /newVisualReferences: true/);
   assert.match(read('experiences/visual-map/topic-run.ts'), /updateNoteGuarded\(path, patch, \{\s*\.\.\.writeOptions,\s*rejectAiCard: true,/, 'the research content write passes rejectAiCard in its own call');
+  const integration = read('experiences/visual-map/integrate-children.ts');
+  const integrationOptions = integration.split('\n').filter(l => /const writeOptions\s*=/.test(l));
+  assert.ok(integrationOptions.length >= 1);
+  for (const line of integrationOptions) assert.match(line, /newVisualReferences: true/);
+  assert.match(integration, /updateNoteGuarded\(path, patch, \{\s*\.\.\.writeOptions,[\s\S]{0,200}?rejectAiCard: true/, 'the integration write passes rejectAiCard in its own call');
+  assert.match(integration, /updateNote\(path, patch, \{ \.\.\.writeOptions, rejectAiCard: true \}\)/);
   for (const name of ['main.ts', 'experiences/visual-map/view.ts']) {
     const source = read(name);
     assert.match(source, /updateNoteGuarded\(path, patch, \{ \.\.\.options, rejectAiCard: true \}\)/, name);

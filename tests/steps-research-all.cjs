@@ -214,7 +214,7 @@ test('wiring: the toolbar button follows Run all (owner 2026-12-03), a narrow he
   assert.ok(actions.length > 0 && !actions.includes('researchAllMenu('), '⋯ itself no longer has it');
   assert.match(fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/multi-research.ts'), 'utf8'), /onTopic\?: \(topic: ChatWorkTopic\) => void,\s*\/\*\*[^]*?explicitIds\?: readonly string\[\]/);
   assert.match(view, /bookPipelineRuns\?\.stop\(this\.path\);\s*\/\/[^\n]*\n\s*this\.researchAll\.stopResearchAll\(\);/, 'switching maps stops it');
-  assert.match(view, /async onClose\(\)[^]*?this\.exitPresentation\(false\);\s*this\.researchAll\.stopResearchAll\(\);/, 'closing the view stops it');
+  assert.match(view, /async onClose\(\)[^]*?this\.presentationSession\.exitPresentation\(false\);\s*this\.researchAll\.stopResearchAll\(\);/, 'closing the view stops it');
 });
 
 test('the notes lag the leaf writes until refresh: parents are judged after refresh, so a parent whose leaves just finished is integrated', async () => {

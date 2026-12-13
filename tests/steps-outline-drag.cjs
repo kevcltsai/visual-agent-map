@@ -63,11 +63,11 @@ test('B18: self, descendant, read-only and merging drops give the reason and wri
   assert.equal(await f.view.outlineMove('a', { target: 'a', place: 'into' }), circular);
   assert.equal(await f.view.outlineMove('a', { target: 'c', place: 'into' }), circular, 'a descendant');
   assert.equal(await f.view.outlineMove('a', { target: 'c', place: 'before' }), circular, 'between the rows of a descendant');
-  f.view.presentation = {};
+  f.view.presentationSession.presentation = {};
   const readOnly = t('ui.outline_move_readonly');
   assert.equal(await f.view.outlineMove('b', { target: 'a', place: 'into' }), readOnly);
   assert.equal(await f.view.outlineMove('b', { shift: 1 }), readOnly);
-  f.view.presentation = null;
+  f.view.presentationSession.presentation = null;
   f.view.map.aim = {};
   assert.equal(await f.view.outlineMove('b', { target: 'a', place: 'into' }), readOnly, 'an AIM map');
   delete f.view.map.aim;

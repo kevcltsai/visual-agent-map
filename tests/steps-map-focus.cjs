@@ -316,7 +316,7 @@ test('#21: the add-text command says why nothing happened in selection mode, and
   assert.equal(h.notices.length, 1, 'one Notice in multi-select mode');
   assert.match(h.notices[0], /selecting topics/);
   const quiet = await harness();
-  quiet.view.presentation = {};
+  quiet.view.presentationSession.presentation = {};
   quiet.view.textNodes.addTextNodeUnder();
   await timers(20);
   assert.deepEqual(quiet.notices, [], 'a viewer or presentation reason keeps the old silence');

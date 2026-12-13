@@ -956,7 +956,7 @@ integrationTest('Space on a card with subtopics folds or unfolds it on key-up (f
   view.selection.toggleMultiSelect(); fixture.build(); const multi = fixture.cards(); { const e = { code: 'Space', target: multi.a, preventDefault() { this.prevented = true; } }; multi.a.handlers.get('keydown')(e); up(); assert.equal(e.prevented, undefined); }
   view.selection.toggleMultiSelect(); fixture.build(); Object.assign(cards, fixture.cards());
   view.noteLoading.notesLoading = () => true; assert.equal(down('a').prevented, false); up(); delete view.noteLoading.notesLoading;
-  view.presentation = { order: [], currentId: 'x' }; assert.equal(down('a').prevented, false); up(); view.presentation = null;
+  view.presentationSession.presentation = { order: [], currentId: 'x' }; assert.equal(down('a').prevented, false); up(); view.presentationSession.presentation = null;
   assert.deepEqual(folded, [], 'multi-select, loading and presentation never fold');
 });
 integrationTest('F2 and Enter both start the in-place title edit (Enter no longer opens details), and the collapse button reports aria-expanded', () => {
@@ -1328,8 +1328,8 @@ integrationTest('header ⋯ menu: View, AI and upkeep groups (no layout, no sele
   const menus = [];
   const { view } = selectionView(load, { activateOutline: async () => ran.push('outline') }, { ...obsidian, Menu: class Menu { constructor() { this.items = []; this.separators = []; menus.push(this); } addItem(cb) { const item = { setTitle(v) { this.title = v; return this; }, setIcon() { return this; }, setWarning(v) { this.warning = v; return this; }, setChecked(v) { this.checked = v; return this; }, onClick(fn) { this.click = fn; return this; } }; cb(item); this.items.push(item); return this; } addSeparator() { this.separators.push(this.items.length); return this; } showAtPosition(at) { this.at = at; return this; } showAtMouseEvent() { this.mouse = true; return this; } } });
   const ran = [];
-  view.canPresent = () => true;
-  view.startPresentation = () => ran.push('present');
+  view.presentationSession.canPresent = () => true;
+  view.presentationSession.startPresentation = () => ran.push('present');
   view.openAnalysisBuild = () => ran.push('build');
   view.layoutControls.openLayoutMenu = () => ran.push('layout');
   view.selectionState.applySelectionChange = () => ran.push('select');
@@ -1345,7 +1345,7 @@ integrationTest('header ⋯ menu: View, AI and upkeep groups (no layout, no sele
   assert.deepEqual(menu.separators, [3, 4]);
   for (const item of menu.items) item.click?.();
   assert.deepEqual(ran, ['present', 'outline', 'focus true', 'build', 'queued', 'queued', 'keys']);
-  view.canPresent = () => false;
+  view.presentationSession.canPresent = () => false;
   view.selection.state.multiSelectMode = true;
   view.openMapActions();
   assert.deepEqual(menus.at(-1).items.map(item => item.title).slice(0, 4), ['Topic outline', 'Focus mode', 'Build issue tree', 'Organize notes and folders'], 'no presentation when it cannot start');
@@ -4459,9 +4459,9 @@ integrationTest('C5: the map commands apply only to an active map view (topic on
   view.selection.setSelected(target.id);
   for (const action of actions) assert.equal(view.mapCommand(action, false), true, action);
   assert.deepEqual(plain(calls), [['add', null], ['add', target.id], ['add', target.parentId], ['ai', target.id], ['rename', target.id, view.notes.get(target.id).title], ['details', target.id], ['collapse', target.id], ['focus', target.id], ['fit'], ['zoom', 1 / view.map.viewport.zoom], ['search'], ['keys']]);
-  view.presentation = { order: [], currentId: 'x' };
+  view.presentationSession.presentation = { order: [], currentId: 'x' };
   for (const action of ['add-topic', 'rename', 'search', 'toggle-collapse']) assert.equal(view.mapCommand(action, true), false, `presentation: ${action}`);
-  view.presentation = null;
+  view.presentationSession.presentation = null;
   view.selection.toggleMultiSelect(); assert.equal(view.mapCommand('toggle-collapse', true), false, 'selection mode: toggle-collapse'); view.selection.toggleMultiSelect();
   view.map = null;
   for (const action of actions) assert.equal(view.mapCommand(action, true), false, `no map: ${action}`);
@@ -5265,7 +5265,7 @@ integrationTest('1-ii card: the block is hidden in multi-select, when AI-locked,
   assert.equal(tsCard({ setup: view => { view.plugin.topicRuns.isBusy = path => path === 'fact.md'; }, id: 'hyp' }).block !== undefined, true, 'a run on another card does not hide it');
   assert.equal(tsCard({ setup: view => { view.cardRuns.startingTasks.set('fact.md', new AbortController()); } }).block, undefined, 'a run starting on the card');
   assert.equal(tsCard({ setup: view => { view.researchAllRuns.isRunning = () => true; } }).block, undefined, 'Research All');
-  assert.equal(tsCard({ setup: view => { view.presentation = {}; } }).block, undefined, 'a presentation');
+  assert.equal(tsCard({ setup: view => { view.presentationSession.presentation = {}; } }).block, undefined, 'a presentation');
 });
 function tsBar(options = {}) {
   const f = heFixture({ notes: tsNotes(options.notes) });

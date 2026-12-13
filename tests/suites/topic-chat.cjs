@@ -623,8 +623,8 @@ const stubResearch = h => {
 integrationTest('topic chat counterexample 7: openTopicChat does not open while notes load, in presentation or on a locked topic', async () => {
   const h = await harness();
   h.view.noteLoading.noteLoad = {}; h.view.topicChatWindows.openTopicChat(h.node('a')); assert.equal(h.win(), undefined, 'notes loading');
-  h.view.noteLoading.noteLoad = null; h.view.presentation = {}; h.view.topicChatWindows.openTopicChat(h.node('a')); assert.equal(h.win(), undefined, 'presentation');
-  h.view.presentation = null;
+  h.view.noteLoading.noteLoad = null; h.view.presentationSession.presentation = {}; h.view.topicChatWindows.openTopicChat(h.node('a')); assert.equal(h.win(), undefined, 'presentation');
+  h.view.presentationSession.presentation = null;
   h.view.notes.get(h.ids.a).aiLocked = true; h.view.topicChatWindows.openTopicChat(h.node('a'));
   assert.equal(h.win(), undefined, 'AI lock'); assert.equal(h.notices.at(-1), t('ui.ai_locked_notice'));
   h.view.notes.get(h.ids.a).aiLocked = false; h.view.topicChatWindows.openTopicChat(h.node('a'));
@@ -1461,8 +1461,8 @@ integrationTest('topic chat M1: starting a presentation closes the small window 
   const h = await harness(); const calls = stubResearch(h);
   const host = h.host('a'); await host.submit('research', 'x'); await waitFor(() => calls.length === 1);
   assert.ok(h.win(), 'the window is open');
-  h.view.canPresent = () => true; h.view.presentationOrder = () => [h.ids.a]; h.view.startPresentation();
-  assert.ok(h.view.presentation, 'the presentation started');
+  h.view.presentationSession.canPresent = () => true; h.view.presentationSession.presentationOrder = () => [h.ids.a]; h.view.presentationSession.startPresentation();
+  assert.ok(h.view.presentationSession.presentation, 'the presentation started');
   assert.equal(h.view.topicChatRequest.topicChatOpen, null, 'the window was closed');
   assert.equal(h.entry('a').session.running, true, 'the task goes on');
   calls[0].done({ summary: 'S', detail: 'D' }); calls[0].gate.resolve(); await finished(h);
@@ -1892,7 +1892,7 @@ const outcomes = [
   ['declined usage question', { hook: h => { h.control.decline = true; }, notice: true }],
   ['AI lock', { hook: h => { h.view.runAvailability.aiLockReason = () => ({}); }, notice: true }],
   ['busy card', { hook: h => { h.plugin.quickExpandPending.add(h.node('a').path); }, notice: true }],
-  ['presentation', { hook: h => { h.view.presentation = {}; }, notice: true }],
+  ['presentation', { hook: h => { h.view.presentationSession.presentation = {}; }, notice: true }],
   ['deleted card', { hook: h => { h.view.map.nodes = h.view.map.nodes.filter(n => n.id !== h.ids.a); }, notice: true }],
   ['view closed', { hook: h => { h.view.closed = true; }, notice: false }],
   ['map changed', { hook: h => { h.view.map = { ...h.view.map, id: 'other-map' }; }, notice: false }]

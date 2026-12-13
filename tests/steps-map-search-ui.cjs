@@ -429,7 +429,7 @@ test('B14: starting a presentation repaints, so the search-only branch is not in
   h.press(h.card('alpha')); h.type('needle'); h.keydown('Enter'); await h.settle();
   assert.ok(h.card('deep'), 'the search opened the branch');
   h.view.selection.setSelected(h.ids.alpha);
-  await h.view.startPresentation();
+  await h.view.presentationSession.startPresentation();
   assert.equal(h.card('deep'), undefined, 'the temporary cards are gone from the presentation');
   assert.equal(h.view.mapFind.searchOpen, null);
 });

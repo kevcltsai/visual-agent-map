@@ -1,6 +1,7 @@
 import { MapQueue } from "./map-queue";
 import { TopicProperties } from "./topic-properties";
 import { UiParts } from "./ui-parts";
+import { PresentationSession } from "./presentation-session";
 import { TopicCreate } from "./topic-create";
 import { ChatMapLinks } from "./chat-map-links";
 import { MapCamera } from "./map-camera";
@@ -26,7 +27,7 @@ import { BranchFocus } from "./branch-focus";
 import { ImageMenu } from "./image-menu";
 import { TextMenu } from "./text-menu";
 import { cardOutputLanguage, outputLanguageForMap } from "../../core/content-language";
-import { treeTextNodes, findAnnotatedImage, type TextItem } from "./canvas-items";
+import { findAnnotatedImage } from "./canvas-items";
 import { readKnowledgeRefs, rawKnowledgeRefs } from "./knowledge-refs";
 import { MapExport } from "./map-export-control";
 import { focusIsLost } from "./map-focus";
@@ -99,17 +100,9 @@ import { RunAvailability } from "./run-availability";
 import { chatSynthesisOptions, integrationUpdateMode, TopicIntegration } from "./topic-integration";
 export { chatSynthesisOptions, integrationUpdateMode };
 import { collapsedAncestors } from "./map-search";
-import {
-  classifyPresentationKey,
-  moveInOrder,
-  reconcileCurrent,
-  startingId,
-  type PresentationAction,
-  type PresentationState
-} from "./presentation-mode";
 import { BookBar } from "./book-bar";
 import { BookStructurePanel } from "./book-structure-panel";
-import { bySiblingAxis, readingOrder } from "./presentation-order";
+import { bySiblingAxis } from "./presentation-order";
 import { CardRuns } from "./card-runs";
 import { type MergeTask } from "./merge-drafts";
 import { type TransactionEntry } from "./map-transaction";
@@ -708,7 +701,7 @@ export class VisualAgentMapView extends ItemView {
       reviewControl: () => this.reviewControl,
       mapWrite: () => this.mapWrite,
       closed: () => this.closed,
-      presentation: () => this.presentation,
+      presentation: () => this.presentationSession.presentation,
       render: () => this.render(),
       button: (parent, text, action) => this.uiParts.button(parent, text, action),
       whenEditing: action => this.whenEditing(action),
@@ -845,7 +838,7 @@ export class VisualAgentMapView extends ItemView {
       plugin: () => this.plugin,
       map: () => this.map,
       closed: () => this.closed,
-      blocked: () => !!this.presentation || this.noteLoading.notesLoading(),
+      blocked: () => !!this.presentationSession.presentation || this.noteLoading.notesLoading(),
       cardEls: () => this.mapCanvas.cardEls,
       notes: () => this.notes,
       announcer: () => this.mapCanvas.announcer,
@@ -870,9 +863,6 @@ export class VisualAgentMapView extends ItemView {
   private closeMapSearch(restoreFocus: boolean): void {
     this.mapFind.closeMapSearch(restoreFocus);
   }
-  /** Presentation mode: null while not presenting. Lives in memory only; Map.md is never written by it. */
-  private presentation: PresentationState | null = null;
-  private presentationBarEl: HTMLElement | null = null;
   private onMapWindowFocus(): void {
     if (!this.mapCanvas.focusRestorePending) return;
     this.mapCanvas.focusRestorePending = false;
@@ -1088,7 +1078,9 @@ export class VisualAgentMapView extends ItemView {
     // The listener belongs to the element (it goes away with it); a move to another window binds the new document.
     this.contentEl.onWindowMigrated?.(() => this.mapClipboard.bindClipboard());
     // Presentation keys are taken in the capture phase, before any card or tree key handler can see them.
-    this.registerDomEvent(this.contentEl, "keydown", event => this.presentationKey(event), { capture: true });
+    this.registerDomEvent(this.contentEl, "keydown", event => this.presentationSession.presentationKey(event), {
+      capture: true
+    });
     this.registerDomEvent(this.contentEl, "keydown", event => this.onMapKeydown(event));
     this.registerDomEvent(this.contentEl, "focusin", event => this.uiParts.trackMapFocus(event.target));
     this.bindPressTracking(this.contentEl.ownerDocument ?? activeDocument);
@@ -1181,7 +1173,7 @@ export class VisualAgentMapView extends ItemView {
         if (!redo && !this.closed && !event.isComposing && this.cardTextEdit.undoNewCardNow(event.target)) return false;
         if (this.closed || event.isComposing || isEditableTarget(event.target)) return true;
         // A presentation is read-only: undo and redo are swallowed, not passed on to Obsidian.
-        if (this.presentation) return false;
+        if (this.presentationSession.presentation) return false;
         // Some hosts match the shifted letter as "Z" as well as "z"; one key press undoes one step.
         if (seen.has(event)) return false;
         seen.add(event);
@@ -1195,7 +1187,7 @@ export class VisualAgentMapView extends ItemView {
     // matched first) claims it only while a card has focus and otherwise lets the default command run.
     scope.register([], "F2", (event: KeyboardEvent): boolean => {
       if (this.closed || event.isComposing || event.defaultPrevented) return true;
-      if (this.presentation) return false;
+      if (this.presentationSession.presentation) return false;
       if (this.selection.state.multiSelectMode) return true;
       const active = this.contentEl.ownerDocument?.activeElement;
       const entry = active ? [...this.mapCanvas.cardEls.entries()].find(([, card]) => card === active) : undefined;
@@ -1214,7 +1206,11 @@ export class VisualAgentMapView extends ItemView {
       (sibling: boolean) =>
       (event: KeyboardEvent): boolean => {
         if (this.closed || event.isComposing || event.defaultPrevented) return true;
-        if (this.presentation || this.noteLoading.notesLoading() || this.runAvailability.bookLock().structure)
+        if (
+          this.presentationSession.presentation ||
+          this.noteLoading.notesLoading() ||
+          this.runAvailability.bookLock().structure
+        )
           return false;
         if (this.selection.state.multiSelectMode) return true;
         const active = this.contentEl.ownerDocument?.activeElement;
@@ -1272,215 +1268,6 @@ export class VisualAgentMapView extends ItemView {
       errorNotice(error);
     }
   }
-  /** The topics a presentation visits: the reading order of what is drawn (folded branches are one stop, not their descendants). */
-  /** The selection a presentation session keeps (the presentation state stores a plain array). */
-  private stashSelection(): { selected: string | null; multiSelected: string[] } {
-    const stash = this.selection.stash();
-    return { selected: stash.selected, multiSelected: [...stash.multiSelected] };
-  }
-  private presentationOrder(): string[] {
-    if (!this.map) return [];
-    const shown = new Set(this.keyboardNav.canvasNodes().map(node => node.id));
-    const direction = layoutOf(this.map).direction;
-    const vertical = ["down", "up"].includes(direction);
-    return readingOrder(
-      this.map.nodes.filter(node => shown.has(node.id)),
-      {
-        siblingAxis: vertical ? "x" : "y",
-        // A balanced map reads its right half, then its left half: the picture book's order (bookReadingOrder).
-        balanced: direction === "balanced",
-        textNodes: treeTextNodes(
-          this.map.canvasItems ?? [],
-          this.map.nodes.map(node => node.id)
-        ).attached.flatMap(text =>
-          text.parentId !== undefined && shown.has(text.parentId) && this.mapCanvas.textEls.has(text.id)
-            ? [{ id: text.id, parentId: text.parentId, x: text.x, y: text.y }]
-            : []
-        )
-      }
-    );
-  }
-  /** The start button is on only when there is something to show and the map is not in select mode. */
-  private canPresent(): boolean {
-    return (
-      !!this.map &&
-      !this.closed &&
-      !this.noteLoading.notesLoading() &&
-      !this.selection.state.multiSelectMode &&
-      this.keyboardNav.canvasNodes().length > 0
-    );
-  }
-  private startPresentation(): void {
-    if (this.presentation || !this.map || !this.canPresent()) return;
-    const order = this.presentationOrder();
-    const first = startingId(order, this.selection.state.selected);
-    if (first === null) return;
-    const active = (this.contentEl.ownerDocument?.activeElement ?? null) as HTMLElement | null;
-    const card = active
-      ? [...this.mapCanvas.cardEls.entries()].find(([, el]) => el === active || el.contains(active))
-      : undefined;
-    this.closeMapSearch(false);
-    // The small window closes (a task it started keeps running and tells its result by Notice).
-    this.topicChatWindows.closeTopicChatWindow();
-    this.hoverPreview.clearHoverTimer();
-    this.hoverPreview.hoverCard?.remove();
-    this.hoverPreview.hoverCard = null;
-    this.presentation = {
-      order,
-      currentId: first,
-      viewport: { ...this.map.viewport },
-      ...this.stashSelection(),
-      returnNodeId: card ? card[0] : null,
-      returnEl: card ? null : active
-    };
-    this.applyPresentationMarks(true);
-    // A waiting plan cannot be applied while the map is presented: its Apply greys and says why.
-    this.chat?.refreshPlan();
-  }
-  /** One key of a presentation. Everything it does is in memory: the camera follows, nothing is saved. */
-  private stepPresentation(action: PresentationAction): void {
-    const session = this.presentation;
-    if (!session) return;
-    if (action === "exit") {
-      this.exitPresentation(true);
-      return;
-    }
-    if (action === "block") return;
-    const move = moveInOrder(session.order, session.currentId, action);
-    if (!move) return;
-    if (move.kind === "edge") {
-      this.mapCanvas.announcer?.setText(t(move.edge === "first" ? "ui.presentation_first" : "ui.presentation_last"));
-      return;
-    }
-    session.currentId = move.id;
-    this.applyPresentationMarks(true);
-  }
-  /** Capture-phase keydown: a presentation takes its keys and the read-only ones, and nothing reaches the cards. */
-  private presentationKey(event: KeyboardEvent): void {
-    if (!this.presentation || this.closed) return;
-    const target = event.target as HTMLElement | null;
-    const inBar = !!target?.closest?.(".vam-presentation-bar");
-    if (!inBar && target && (isEditableTarget(target) || target.closest?.(".vam-map-chat"))) return;
-    // On the bar's own button Enter and Space click it.
-    if (inBar && (event.key === "Enter" || event.key === " ")) return;
-    const action = classifyPresentationKey(event);
-    if (!action) return;
-    event.preventDefault();
-    event.stopPropagation();
-    this.stepPresentation(action);
-  }
-  /**
-   * Called at the end of every paint and after each step: re-reads the order (a repaint may have removed the current
-   * topic), marks the current card, draws the bar, centres the card and keeps DOM focus on it.
-   * `announce` speaks the position; a plain repaint speaks only when the topic changed under it.
-   */
-  private applyPresentationMarks(announce = false): void {
-    const session = this.presentation;
-    if (!session || !this.map) return;
-    const order = this.presentationOrder();
-    const currentId = reconcileCurrent(session.order, order, session.currentId);
-    if (currentId === null) {
-      this.exitPresentation(this.mapCanvas.cardEls.size > 0);
-      return;
-    }
-    if (currentId !== session.currentId) announce = true;
-    session.order = order;
-    session.currentId = currentId;
-    this.contentEl.dataset.presenting = "true";
-    if (this.mapCanvas.stageEl) this.mapCanvas.stageEl.dataset.presenting = "true";
-    for (const [id, card] of this.mapCanvas.cardEls) card.toggleClass("is-presenting", id === currentId);
-    for (const [id, el] of this.mapCanvas.textEls) el.toggleClass("is-presenting", id === currentId);
-    this.presentationBarEl?.remove();
-    this.presentationBarEl = null;
-    const overlay = this.contentEl.querySelector?.<HTMLElement>(".vam-canvas-overlay");
-    const index = order.indexOf(currentId);
-    if (overlay) {
-      const bar = overlay.createDiv({ cls: "vam-presentation-bar", attr: { role: "group" } });
-      bar.createSpan({ cls: "vam-presentation-count", text: t("ui.presentation_count_0_1", index + 1, order.length) });
-      const exit = bar.createEl("button", {
-        cls: "vam-presentation-exit",
-        text: t("ui.presentation_exit"),
-        attr: { type: "button" }
-      });
-      exit.addEventListener("click", event => {
-        event.stopPropagation();
-        this.exitPresentation(true);
-      });
-      this.presentationBarEl = bar;
-    }
-    const target = this.map.nodes.find(node => node.id === currentId);
-    if (target) this.mapCamera.focusNode(target, false);
-    const textStop = (this.map.canvasItems ?? []).find(
-      (item): item is TextItem => item.kind === "text" && item.id === currentId
-    );
-    if (textStop) {
-      this.mapCamera.focusNode(
-        {
-          id: textStop.id,
-          path: "",
-          parentId: textStop.parentId ?? null,
-          x: textStop.x,
-          y: textStop.y,
-          collapsed: false
-        },
-        false
-      );
-      const el = this.mapCanvas.textEls.get(currentId);
-      const active = this.contentEl.ownerDocument?.activeElement ?? null;
-      if (el && (announce || !active || !this.contentEl.contains(active)) && active !== el)
-        el.focus({ preventScroll: true });
-      if (announce)
-        this.mapCanvas.announcer?.setText(
-          t(
-            "ui.presentation_position_0_1_2",
-            index + 1,
-            order.length,
-            t("ui.text_node_label", textStop.text.slice(0, 60))
-          )
-        );
-      return;
-    }
-    const card = this.mapCanvas.cardEls.get(currentId);
-    const active = this.contentEl.ownerDocument?.activeElement ?? null;
-    const lost = !active || active === this.contentEl || !this.contentEl.contains(active);
-    if (card && (announce || lost) && active !== card) card.focus({ preventScroll: true });
-    const title = this.notes.get(currentId)?.title ?? "";
-    // A write-back can rename the current card under the presentation: read the new title, once.
-    if (session.spokenTitle !== undefined && session.spokenTitle !== title) announce = true;
-    session.spokenTitle = title;
-    if (announce)
-      this.mapCanvas.announcer?.setText(t("ui.presentation_position_0_1_2", index + 1, order.length, title));
-  }
-  /**
-   * Leaves the presentation. `restore` puts back the viewport (in memory, never saved), the selection and the focus;
-   * switching maps or closing the view passes false because nothing of the old map is worth restoring.
-   */
-  private exitPresentation(restore = true): void {
-    const session = this.presentation;
-    if (!session) return;
-    this.presentation = null;
-    delete this.contentEl.dataset.presenting;
-    if (this.mapCanvas.stageEl) delete this.mapCanvas.stageEl.dataset.presenting;
-    this.presentationBarEl?.remove();
-    this.presentationBarEl = null;
-    for (const card of this.mapCanvas.cardEls.values()) card.toggleClass("is-presenting", false);
-    this.chat?.refreshPlan();
-    if (!restore || this.closed || !this.map) return;
-    const ids = new Set(this.map.nodes.map(node => node.id));
-    const previous = this.selection.state.selected,
-      touched = [...this.selection.state.multiSelected];
-    this.selection.restore(session, ids);
-    const restored = this.selection.state;
-    this.selectionState.commitSelection(previous, restored.selected, [...touched, ...restored.multiSelected]);
-    if (!this.map) return;
-    this.map.viewport = { ...session.viewport };
-    this.mapCamera.transform();
-    const card = session.returnNodeId ? this.mapCanvas.cardEls.get(session.returnNodeId) : undefined;
-    const back =
-      card ?? (session.returnEl?.isConnected && this.contentEl.contains(session.returnEl) ? session.returnEl : null);
-    (back ?? this.contentEl).focus({ preventScroll: true });
-    this.mapCanvas.announcer?.setText(t("ui.presentation_exited"));
-  }
   /** Follows the pointer button on the document (capture) so a repaint can wait for the click that a press makes. */
   private bindPressTracking(pressDoc: Document): void {
     this.registerDomEvent(pressDoc, "pointerdown", () => this.cardTextEdit.onPointerPress(true), { capture: true });
@@ -1503,7 +1290,7 @@ export class VisualAgentMapView extends ItemView {
     if (this.plugin.repo.isDisposed()) this.topicChatRequest.topicChatRecords?.dispose();
     else this.topicChatRequest.topicChatRecords?.close();
     this.closeMapSearch(false);
-    this.exitPresentation(false);
+    this.presentationSession.exitPresentation(false);
     this.researchAll.stopResearchAll();
     this.treeProof.leaveTreeProof();
     this.researchAll.stopPlanning();
@@ -1604,7 +1391,7 @@ export class VisualAgentMapView extends ItemView {
       session: () => this.session,
       selection: () => this.selection,
       noteLoading: () => this.noteLoading,
-      presentation: () => this.presentation,
+      presentation: () => this.presentationSession.presentation,
       closed: () => this.closed,
       applySelectionChange: change => this.selectionState.applySelectionChange(change),
       autoLayout: () => this.layoutControls.autoLayout()
@@ -1695,7 +1482,7 @@ export class VisualAgentMapView extends ItemView {
     return (this.branchFocusState ??= new BranchFocus({
       session: () => this.session,
       closed: () => this.closed,
-      presentation: () => this.presentation,
+      presentation: () => this.presentationSession.presentation,
       selection: () => this.selection,
       mapCanvas: () => this.mapCanvas,
       uiParts: () => this.uiParts,
@@ -1740,7 +1527,7 @@ export class VisualAgentMapView extends ItemView {
       owner: () => this,
       contentEl: () => this.contentEl,
       mapCanvas: () => this.mapCanvas,
-      presentation: () => this.presentation,
+      presentation: () => this.presentationSession.presentation,
       inlineName: () => this.cardTextEdit.inlineName,
       inlineSummary: () => this.cardTextEdit.inlineSummary,
       styleOpen: () => this.cardStyle.styleOpen
@@ -1774,7 +1561,7 @@ export class VisualAgentMapView extends ItemView {
       mapQueue: () => this.mapQueue,
       noteLoading: () => this.noteLoading,
       uiParts: () => this.uiParts,
-      presentation: () => this.presentation,
+      presentation: () => this.presentationSession.presentation,
       argumentLive: map => this.argumentBar.argumentLive(map),
       travel: toRedo => this.historyTravel.travel(toRedo),
       updateHistoryButtons: () => this.historyTravel.updateHistoryButtons(),
@@ -2127,6 +1914,25 @@ export class VisualAgentMapView extends ItemView {
       whenEditing: action => this.whenEditing(action)
     }));
   }
+  private presentationSessionState?: PresentationSession;
+  /** Presentation mode on the open map: its state, its bar and its keys (presentation-session.ts). */
+  get presentationSession(): PresentationSession {
+    return (this.presentationSessionState ??= new PresentationSession({
+      session: () => this.session,
+      keyboardNav: () => this.keyboardNav,
+      mapCanvas: () => this.mapCanvas,
+      closed: () => this.closed,
+      noteLoading: () => this.noteLoading,
+      selection: () => this.selection,
+      selectionState: () => this.selectionState,
+      contentEl: () => this.contentEl,
+      topicChatWindows: () => this.topicChatWindows,
+      hoverPreview: () => this.hoverPreview,
+      chat: () => this.chat,
+      mapCamera: () => this.mapCamera,
+      mapFind: () => this.mapFind
+    }));
+  }
   private uiPartsState?: UiParts;
   /** The buttons, menus, dialogs and focus return every part of the view shares (ui-parts.ts). */
   get uiParts(): UiParts {
@@ -2180,7 +1986,7 @@ export class VisualAgentMapView extends ItemView {
       this.closed ||
       !this.map ||
       this.noteLoading.notesLoading() ||
-      this.presentation ||
+      this.presentationSession.presentation ||
       this.runAvailability.bookLock().ai
     )
       return;
@@ -2251,7 +2057,7 @@ export class VisualAgentMapView extends ItemView {
       this.treeProof.leaveTreeProof();
       this.researchAll.stopPlanning();
       this.closeMapSearch(false);
-      this.exitPresentation(false);
+      this.presentationSession.exitPresentation(false);
       this.branchFocusView.branchFocus = null;
     }
     if (this.mapCamera.viewportTimer !== null) {
@@ -2699,7 +2505,7 @@ export class VisualAgentMapView extends ItemView {
   }
   /** Runs a card-tool action unless a presentation is on: a presentation is read-only, so these entries do nothing. */
   private whenEditing(action: () => void): void {
-    if (this.presentation || this.noteLoading.notesLoading()) return;
+    if (this.presentationSession.presentation || this.noteLoading.notesLoading()) return;
     action();
   }
   private knowledgeRefLayerState?: KnowledgeRefLayer;
@@ -2713,7 +2519,7 @@ export class VisualAgentMapView extends ItemView {
       mapLayout: () => this.mapLayout,
       runAvailability: () => this.runAvailability,
       closed: () => this.closed,
-      presentation: () => this.presentation,
+      presentation: () => this.presentationSession.presentation,
       enqueue: work => this.mapQueue.enqueue(work),
       drawEdges: () => this.edgeLayer.drawEdges(),
       canvasNodes: () => this.keyboardNav.canvasNodes(),
@@ -2729,7 +2535,7 @@ export class VisualAgentMapView extends ItemView {
       selection: () => this.selection,
       chatPicture: () => this.chatPicture,
       mapCanvas: () => this.mapCanvas,
-      presentation: () => this.presentation,
+      presentation: () => this.presentationSession.presentation,
       notesLoading: () => this.noteLoading.notesLoading(),
       pictureFollowers: (map, seeds) => this.canvasImageLayer.pictureFollowers(map, seeds),
       shiftFollowers: (map, follow, dx, dy, done) => this.canvasImageLayer.shiftFollowers(map, follow, dx, dy, done)
@@ -2839,7 +2645,7 @@ export class VisualAgentMapView extends ItemView {
       selection: () => this.selection,
       mapLayout: () => this.mapLayout,
       mapWrite: () => this.mapWrite,
-      presentation: () => this.presentation,
+      presentation: () => this.presentationSession.presentation,
       textAddLocked: () => this.textAddLocked(),
       enqueue: work => this.mapQueue.enqueue(work),
       drawEdges: () => this.edgeLayer.drawEdges(),
@@ -2897,7 +2703,7 @@ export class VisualAgentMapView extends ItemView {
       mapLayout: () => this.mapLayout,
       mapWrite: () => this.mapWrite,
       selection: () => this.selection,
-      presentation: () => this.presentation,
+      presentation: () => this.presentationSession.presentation,
       enqueue: work => this.mapQueue.enqueue(work),
       render: () => this.render(),
       newMenu: nodeId => this.uiParts.newMenu(nodeId),
@@ -3094,7 +2900,7 @@ export class VisualAgentMapView extends ItemView {
     const imageEl = target?.closest?.<HTMLElement>(".vam-canvas-image");
     // While the notes load or topics are picked the image's menu still opens, its rows that write greyed with the reason
     // (decision #35, V3.3 G04-x); an anchor's menu does not. A presentation opens neither.
-    if (imageEl && !this.presentation) {
+    if (imageEl && !this.presentationSession.presentation) {
       const dot = target?.closest?.<HTMLElement>(".vam-anchor[data-anchor-id]");
       const anchorId = dot?.dataset.anchorId;
       if (dot && anchorId && imageEl.dataset.itemId && !this.imageAnchors.placing && !this.imageAnchors.picking) {
@@ -3284,7 +3090,12 @@ export class VisualAgentMapView extends ItemView {
     const map = this.map;
     const node = map?.nodes.find(item => item.id === id);
     if (!map || !node) return null;
-    if (this.presentation || this.noteLoading.notesLoading() || this.runAvailability.bookLock().structure || map.aim)
+    if (
+      this.presentationSession.presentation ||
+      this.noteLoading.notesLoading() ||
+      this.runAvailability.bookLock().structure ||
+      map.aim
+    )
       return t("ui.outline_move_readonly");
     const merging = (ids: string[]): string | null =>
       ids.some(item => this.runAvailability.isMerging(item)) ? t("ui.merge_locked") : null;
@@ -3504,7 +3315,7 @@ export class VisualAgentMapView extends ItemView {
       node,
       ids: node ? [node.id] : ((target as readonly string[] | null) ?? []),
       nodes: this.map?.nodes ?? [],
-      presentation: !!this.presentation,
+      presentation: !!this.presentationSession.presentation,
       readOnly: this.noteLoading.notesLoading(),
       multiSelect: this.selection.state.multiSelectMode,
       bookLock: this.runAvailability.bookLock(),
@@ -3580,7 +3391,8 @@ export class VisualAgentMapView extends ItemView {
     }
     // Three groups (view | AI | upkeep), a separator between them. Layout and select-several live at the bottom right of the canvas.
     if (this.map) {
-      if (this.canPresent()) add(t("ui.presentation_start"), "presentation", () => this.startPresentation());
+      if (this.presentationSession.canPresent())
+        add(t("ui.presentation_start"), "presentation", () => this.presentationSession.startPresentation());
       add(t("ui.open_topic_outline"), "list-tree", () => {
         void this.plugin.activateOutline(this).catch(error => new Notice(String(error)));
       });
@@ -4105,7 +3917,7 @@ export class VisualAgentMapView extends ItemView {
     this.cardTextEdit.focusInlineName();
     this.cardTextEdit.focusInlineSummary();
     this.canvasChrome.syncStatusBarClearance();
-    this.applyPresentationMarks();
+    this.presentationSession.applyPresentationMarks();
     restoreSearch();
   }
   /**
@@ -4393,7 +4205,7 @@ export class VisualAgentMapView extends ItemView {
       note &&
       titleSuggestion &&
       !this.selection.state.multiSelectMode &&
-      !this.presentation &&
+      !this.presentationSession.presentation &&
       !this.noteLoading.notesLoading() &&
       !(this.cardTextEdit.inlineName?.target === "card" && this.cardTextEdit.inlineName.id === node.id) &&
       !research &&
@@ -4940,7 +4752,7 @@ export class VisualAgentMapView extends ItemView {
       mapSourcesControl: () => this.mapSourcesControl,
       closed: () => this.closed,
       notesLoading: () => this.noteLoading.notesLoading(),
-      presentation: () => !!this.presentation,
+      presentation: () => !!this.presentationSession.presentation,
       contentEl: () => this.contentEl
     }));
   }
@@ -4970,7 +4782,7 @@ export class VisualAgentMapView extends ItemView {
   }
   /** Card settings or expansion suggestions; not while presenting or loading notes, when the map is read-only (P1.2). */
   private openNodePanel(node: MapNode, mode: "structure" | "proposals"): void {
-    if (this.presentation || this.noteLoading.notesLoading()) return;
+    if (this.presentationSession.presentation || this.noteLoading.notesLoading()) return;
     const render = (content: HTMLElement, close: () => void, host: HTMLElement): void =>
       this.renderInspector(content, node, mode, close, host);
     this.uiParts.openMapModal(
@@ -5289,7 +5101,7 @@ export class VisualAgentMapView extends ItemView {
       cardRuns: () => this.cardRuns,
       closed: () => this.closed,
       notesLoading: () => this.noteLoading.notesLoading(),
-      presentation: () => this.presentation,
+      presentation: () => this.presentationSession.presentation,
       render: () => this.render(),
       hydrate: () => this.mapWrite.hydrate(),
       mapNodeById: id => this.cardPaintPass.mapNodeById(id),
@@ -5686,7 +5498,7 @@ export class VisualAgentMapView extends ItemView {
   private chatPlanBlock(anchor: { path: string; id: string | undefined }): string | null {
     if (this.closed || !this.map || this.path !== anchor.path || this.map.id !== anchor.id)
       return t("ui.map_chat_plan_blocked_stale");
-    if (this.presentation) return t("ui.map_chat_plan_blocked_presenting");
+    if (this.presentationSession.presentation) return t("ui.map_chat_plan_blocked_presenting");
     if (this.noteLoading.notesLoading()) return t("ui.map_chat_plan_blocked_loading");
     return null;
   }
@@ -5715,7 +5527,7 @@ export class VisualAgentMapView extends ItemView {
         (event.target as Element).closest("button, .vam-card-title-input, .vam-card-summary-input") ||
         event.button !== 0 ||
         !this.map ||
-        this.presentation
+        this.presentationSession.presentation
       )
         return;
       // In selection mode a card cannot be moved and a plain click still toggles it, but it can be dragged onto the chat.
@@ -6086,7 +5898,7 @@ export class VisualAgentMapView extends ItemView {
       runAvailability: () => this.runAvailability,
       noteRecord: () => this.noteRecord,
       owner: () => this,
-      presentation: () => !!this.presentation,
+      presentation: () => !!this.presentationSession.presentation,
       notesLoading: () => this.noteLoading.notesLoading(),
       closed: () => this.closed,
       render: () => this.render(),
@@ -6205,7 +6017,7 @@ export class VisualAgentMapView extends ItemView {
       mapQueue: () => this.mapQueue,
       canvasItemEdits: () => this.canvasItemEdits,
       textNodes: () => this.textNodes,
-      presentation: () => this.presentation,
+      presentation: () => this.presentationSession.presentation,
       addNode: (...args) => this.topicCreate.addNode(...args),
       openAiCardPopover: (node, parent, afterTextId) => this.openAiCardPopover(node, parent, afterTextId),
       cardActionContext: node => this.cardActionContext(node),
@@ -6270,7 +6082,7 @@ export class VisualAgentMapView extends ItemView {
       mapWrite: () => this.mapWrite,
       mapCanvas: () => this.mapCanvas,
       mapLayout: () => this.mapLayout,
-      presentation: () => this.presentation,
+      presentation: () => this.presentationSession.presentation,
       inlineName: () => this.cardTextEdit.inlineName,
       setInlineName: name => {
         this.cardTextEdit.inlineName = name;
@@ -6364,7 +6176,7 @@ export class VisualAgentMapView extends ItemView {
       mapQueue: () => this.mapQueue,
       mapWrite: () => this.mapWrite,
       noteLoading: () => this.noteLoading,
-      presentation: () => this.presentation,
+      presentation: () => this.presentationSession.presentation,
       render: () => this.render(),
       selection: () => this.selection,
       summaries: () => this.summaries,
@@ -6383,7 +6195,7 @@ export class VisualAgentMapView extends ItemView {
       mapLayout: () => this.mapLayout,
       mapQueue: () => this.mapQueue,
       mapWrite: () => this.mapWrite,
-      presentation: () => this.presentation,
+      presentation: () => this.presentationSession.presentation,
       dropHoverCard: () => this.dropHoverCard(),
       cardFit: () => this.cardFit
     }));
@@ -6510,7 +6322,7 @@ export class VisualAgentMapView extends ItemView {
       chatCombine: () => this.chatCombine,
       chat: () => this.chat,
       notesLoading: () => this.noteLoading.notesLoading(),
-      presentation: () => this.presentation,
+      presentation: () => this.presentationSession.presentation,
       livingRun: () => this.livingRun,
       canSelectTopics: () => this.selectionState.canSelectTopics()
     }));
@@ -6696,7 +6508,7 @@ export class VisualAgentMapView extends ItemView {
       mapCanvas: () => this.mapCanvas,
       mapLayout: () => this.mapLayout,
       selection: () => this.selection,
-      presentation: () => !!this.presentation,
+      presentation: () => !!this.presentationSession.presentation,
       cardActionContext: ids => this.cardActionContext(ids),
       drawCardSize: (ids, change) => this.cardResize.drawCardSize(ids, change)
     }));

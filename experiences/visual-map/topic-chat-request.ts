@@ -28,6 +28,7 @@ import type { MapSession } from "./session/map-session";
 import type { ChatRequest } from "./chat-request";
 import type { CardTaskContext } from "./card-task-context";
 import type { CardRuns } from "./card-runs";
+import type { MapLayout } from "./map-layout";
 import type { RunAvailability } from "./run-availability";
 import type { ChatExpander } from "./chat-expand";
 
@@ -42,7 +43,7 @@ export interface TopicChatRequestHost {
   runAvailability(): RunAvailability;
   chatExpander(): ChatExpander;
   closed(): boolean;
-  onScreenSiblingOrder(map: MapDocument): MapNode[];
+  mapLayout(): MapLayout;
   runTopicChatResearch(
     node: MapNode,
     note: Note,
@@ -114,8 +115,8 @@ export class TopicChatRequest {
   private get closed(): boolean {
     return this.host.closed();
   }
-  private onScreenSiblingOrder(map: MapDocument): MapNode[] {
-    return this.host.onScreenSiblingOrder(map);
+  private get mapLayout(): MapLayout {
+    return this.host.mapLayout();
   }
   private runTopicChatResearch(...args: Parameters<TopicChatRequestHost["runTopicChatResearch"]>) {
     return this.host.runTopicChatResearch(...args);
@@ -212,7 +213,8 @@ export class TopicChatRequest {
         at = at.parentId ? byId.get(at.parentId) : undefined;
       return depth;
     };
-    const outline: MapChatOutlineNode[] = this.onScreenSiblingOrder(map)
+    const outline: MapChatOutlineNode[] = this.mapLayout
+      .onScreenSiblingOrder(map)
       .filter(item => scope.has(item.id))
       .map(item => {
         const strength = this.cardContext.hypothesisStrengthOf(item.id),

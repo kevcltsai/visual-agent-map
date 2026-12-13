@@ -36,7 +36,7 @@ async function harness(spec, language = 'en') {
   view.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {}; view.fit = () => {};
   view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.hydrate();
-  view.cardHeightOf = () => 80;
+  view.mapLayout.cardHeightOf = () => 80;
   const named = title => view.map.nodes.find(n => view.notes.get(n.id)?.title === title);
   const select = titles => { if (!view.selection.state.multiSelectMode) view.selection.toggleMultiSelect(); view.selection.replaceMulti(titles.map(title => named(title).id)); };
   const bar = () => view.renderSelectionBar(dom.element('div'));
@@ -459,7 +459,7 @@ function drawnCards(h, natural = {}, { realHeights = false } = {}) {
     return { style, dataset: { nodeId: id }, get offsetHeight() { return parseFloat(style.height) || natural[id] || 80; }, get offsetWidth() { return parseFloat(style.width) || 280; } };
   };
   view.render = () => { view.mapCanvas.cardEls = new Map(view.map.nodes.map(n => [n.id, cardOf(n.id)])); view.settleCardHeights(); };
-  if (!realHeights) view.cardHeightOf = id => view.mapCanvas.cardEls.get(id)?.offsetHeight || 80;
+  if (!realHeights) view.mapLayout.cardHeightOf = id => view.mapCanvas.cardEls.get(id)?.offsetHeight || 80;
   view.render();
   const writes = { n: 0 };
   const begin = view.beginMapTransaction.bind(view);
@@ -468,7 +468,7 @@ function drawnCards(h, natural = {}, { realHeights = false } = {}) {
 }
 const places = async h => Object.fromEntries((await h.repo.readMap(MAP)).nodes.map(n => [h.view.notes.get(n.id)?.title, [n.x, n.y, n.width, n.height]]));
 const quiet = async h => { for (let i = 0; i < 6; i++) { await h.settled(); await new Promise(r => setTimeout(r, 0)); } };
-const overlapFree = h => assert.equal(layoutApi.cardsOverlapAny(h.view.map.nodes, new Set(h.view.map.nodes.map(n => n.id)), h.view.cardHeightOf), false, 'no two cards overlap');
+const overlapFree = h => assert.equal(layoutApi.cardsOverlapAny(h.view.map.nodes, new Set(h.view.map.nodes.map(n => n.id)), h.view.mapLayout.cardHeightOf), false, 'no two cards overlap');
 async function tallerCovers(h, resize) {
   const writes = drawnCards(h);
   const before = h.files(), placed = await places(h), steps = h.view.history.past.length;
@@ -529,17 +529,17 @@ test('settle: a card folded away keeps its last drawn height for the next layout
   drawnCards(h, { [a1]: 260 });
   // A view with the real height lookup (the harness stubs it) and the heights this one has seen.
   const probe = new h.view.constructor({ app: h.view.app }, h.view.plugin);
-  Object.assign(probe, { map: h.view.map, heightsSeenMap: h.view.heightsSeenMap, heightsKnown: h.view.heightsKnown });
+  probe.map = h.view.map; Object.assign(probe.mapLayout, { heightsSeenMap: h.view.mapLayout.heightsSeenMap, heightsKnown: h.view.mapLayout.heightsKnown });
   Object.assign(probe.mapCanvas ??= {}, { cardEls: new Map(h.view.mapCanvas.cardEls) });
   probe.mapCanvas.cardEls.delete(a1);
-  assert.equal(probe.cardHeightOf(a1), 260);
+  assert.equal(probe.mapLayout.cardHeightOf(a1), 260);
 });
 test('tidy after fold: the toggled card is laid out at its height in its new state, so a re-unfold is one layout write', async () => {
   const h = await harness(SPEC);
   // The real height lookup (the harness stubs it): a fresh view's, re-bound to this one's state through the same fields.
   const probe = new h.view.constructor({ app: h.view.app }, h.view.plugin);
-  h.view.cardHeightOf = id => { Object.assign(probe, { map: h.view.map, heightsSeenMap: h.view.heightsSeenMap, heightsKnown: h.view.heightsKnown, heightPin: h.view.heightPin });
-  Object.assign(probe.mapCanvas ??= {}, { cardEls: h.view.mapCanvas.cardEls, zoomTier: h.view.mapCanvas.zoomTier }); return probe.cardHeightOf(id); };
+  h.view.mapLayout.cardHeightOf = id => { probe.map = h.view.map; Object.assign(probe.mapLayout, { heightsSeenMap: h.view.mapLayout.heightsSeenMap, heightsKnown: h.view.mapLayout.heightsKnown, heightPin: h.view.mapLayout.heightPin });
+  Object.assign(probe.mapCanvas ??= {}, { cardEls: h.view.mapCanvas.cardEls, zoomTier: h.view.mapCanvas.zoomTier }); return probe.mapLayout.cardHeightOf(id); };
   h.view.plugin.settings.autoTidyOnFold = true;
   const a = h.named('A').id;
   // A folded card shows a badge: taller folded than open.

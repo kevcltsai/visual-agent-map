@@ -45,7 +45,7 @@ async function harness(spec, extra = {}) {
   view.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {}; view.fit = () => { fits++; };
   view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.hydrate();
-  view.cardHeightOf = () => 180;
+  view.mapLayout.cardHeightOf = () => 180;
   const named = title => view.map.nodes.find(n => view.notes.get(n.id)?.title === title);
   const menuTitles = () => menus.at(-1).items.map(item => (item.separator ? '---' : item.title));
   const choose = async title => { view.openLayoutMenu({}); menus.at(-1).items.find(item => item.title === title).click(); await pending; await pending; };
@@ -104,14 +104,14 @@ const assertStill = (before, h, allowed, label) => {
 const DIRS = ['right', 'left', 'balanced', 'down'];
 const overlapPairs = h => {
   const shown = h.view.map.nodes.filter(n => !n.collapsed), out = [];
-  const box = n => ({ l: n.x, r: n.x + (n.width ?? 280), t: n.y, b: n.y + h.view.cardHeightOf(n.id) });
+  const box = n => ({ l: n.x, r: n.x + (n.width ?? 280), t: n.y, b: n.y + h.view.mapLayout.cardHeightOf(n.id) });
   for (let i = 0; i < shown.length; i++) for (let j = i + 1; j < shown.length; j++) {
     const a = box(shown[i]), b = box(shown[j]);
     if (a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b) out.push([shown[i].id, shown[j].id]);
   }
   return out;
 };
-const countWholeMap = h => { const count = { n: 0 }; const original = h.view.arrangeAll.bind(h.view); h.view.arrangeAll = (...args) => { count.n++; return original(...args); }; return count; };
+const countWholeMap = h => { const count = { n: 0 }; const original = h.view.mapLayout.arrangeAll.bind(h.view.mapLayout); h.view.mapLayout.arrangeAll = (...args) => { count.n++; return original(...args); }; return count; };
 const movedAtMost = (h, id, before, limit, label) => { const n = h.view.map.nodes.find(m => m.id === id), p = before.get(id); assert.ok(Math.max(Math.abs(n.x - p[0]), Math.abs(n.y - p[1])) <= limit, label); };
 
 for (const dir of DIRS) {
@@ -157,8 +157,8 @@ for (const dir of DIRS) {
   test(`A9 fix (${dir}): a card that grew pushes only what it covers and its later siblings, not the whole map`, async () => {
     const h = await fixtureHarness(dir);
     const grown = h.id('perf-b2-l3');
-    h.view.cardHeightOf = id => (id === grown ? 400 : 60);
-    h.view.cardHeightOf = h.view.cardHeightOf.bind(h.view);
+    h.view.mapLayout.cardHeightOf = id => (id === grown ? 400 : 60);
+    h.view.mapLayout.cardHeightOf = h.view.mapLayout.cardHeightOf.bind(h.view.mapLayout);
     const before = snapshot(h);
     const nodes = h.view.map.nodes;
     const allowed = new Set();
@@ -166,7 +166,7 @@ for (const dir of DIRS) {
     nodes.filter((n, i) => n.parentId === leaf.parentId && i >= nodes.indexOf(leaf)).forEach(n => descendants(nodes, n.id).forEach(d => allowed.add(d)));
     for (const n of nodes) if (n.parentId === 'perf-root' || n.id === h.id('perf-root')) { /* later top-level branches may be pushed on */ }
     for (const n of nodes.filter((m, i) => m.parentId === h.id('perf-root') && i > nodes.findIndex(k => k.id === h.id('perf-b2')))) descendants(nodes, n.id).forEach(d => allowed.add(d));
-    h.view.tidyAfterResize(h.view.map, new Set([grown]));
+    h.view.mapLayout.tidyAfterResize(h.view.map, new Set([grown]));
     assert.deepEqual([h.named('perf-root').x, h.named('perf-root').y], before.get(h.id('perf-root')), 'root stays');
     assertStill(before, h, allowed, 'grown card');
   });
@@ -187,10 +187,10 @@ for (const dir of DIRS) {
   test(`A9 fix (${dir}): two neighbouring cards that grow together push the later ones apart, no whole-map layout, no overlap`, async () => {
     const h = await fixtureHarness(dir);
     const grown = [h.id('perf-b2-l2'), h.id('perf-b2-l3')];
-    h.view.cardHeightOf = id => (grown.includes(id) ? 400 : 60);
+    h.view.mapLayout.cardHeightOf = id => (grown.includes(id) ? 400 : 60);
     const before = snapshot(h), whole = countWholeMap(h);
     const allowed = growLater(h, grown);
-    h.view.tidyAfterResize(h.view.map, new Set(grown));
+    h.view.mapLayout.tidyAfterResize(h.view.map, new Set(grown));
     assert.equal(whole.n, 0, 'no whole-map layout');
     assertStill(before, h, allowed, 'two grown');
     assert.deepEqual(overlapPairs(h), [], 'no two cards overlap');
@@ -201,9 +201,9 @@ for (const dir of DIRS) {
     await chatApply(h, [0, 1, 2, 3, 4].map(i => ({ kind: 'add_child', parentId: h.id('perf-b2'), title: `tall ${i}` })));
     const fresh = new Set(h.view.map.nodes.filter(n => !before.has(n.id)).map(n => n.id));
     assert.equal(fresh.size, 5);
-    h.view.cardHeightOf = id => (fresh.has(id) ? 300 : 60);
+    h.view.mapLayout.cardHeightOf = id => (fresh.has(id) ? 300 : 60);
     const whole = countWholeMap(h);
-    h.view.tidyAfterResize(h.view.map, fresh);
+    h.view.mapLayout.tidyAfterResize(h.view.map, fresh);
     assert.equal(whole.n, 0, 'no whole-map layout');
     assertStill(before, h, allowed, 'taller batch');
     assert.deepEqual(overlapPairs(h), [], 'no two cards overlap');
@@ -226,9 +226,9 @@ test('A9 fix (up): five new cards under a middle branch move only that branch an
 test('A9 fix (down): a parent that grew over its own children pushes their row on instead of laying the whole map out', async () => {
   const h = await harness([['r', null, 0, 0], ['p1', 'r', 0, 300], ['c1', 'p1', 0, 600], ['c2', 'p1', 400, 600], ['q', 'r', 800, 300], ['d', 'q', 800, 600]], { layout: { direction: 'down' } });
   h.id = id => h.named(id).id;
-  h.view.cardHeightOf = id => (id === h.id('p1') ? 400 : 60);
+  h.view.mapLayout.cardHeightOf = id => (id === h.id('p1') ? 400 : 60);
   const before = snapshot(h), whole = countWholeMap(h);
-  h.view.tidyAfterResize(h.view.map, new Set([h.id('p1')]));
+  h.view.mapLayout.tidyAfterResize(h.view.map, new Set([h.id('p1')]));
   assert.equal(whole.n, 0, 'no whole-map layout');
   assertStill(before, h, new Set([h.id('c1'), h.id('c2')]), 'grown parent');
   assert.ok(h.named('c1').y >= 700, 'the children are below the grown parent');
@@ -239,8 +239,8 @@ test('A9 fix: the push keeps the spacing of the map (compact 12, spacious 48)', 
   for (const [spacing, gap] of [['compact', 12], ['spacious', 48]]) {
     const h = await harness([['r', null, 0, 0], ['a', 'r', 380, 0], ['b', 'r', 380, 70]], { layout: { direction: 'right', spacing } });
     h.id = id => h.named(id).id;
-    h.view.cardHeightOf = id => (id === h.id('a') ? 200 : 60);
-    h.view.tidyAfterResize(h.view.map, new Set([h.id('a')]));
+    h.view.mapLayout.cardHeightOf = id => (id === h.id('a') ? 200 : 60);
+    h.view.mapLayout.tidyAfterResize(h.view.map, new Set([h.id('a')]));
     assert.equal(h.named('b').y, 200 + gap, `${spacing}: the later card sits one gap below`);
   }
 });
@@ -301,14 +301,14 @@ test('Tidy after fold: the Layout menu switch is saved; with it on, a fold or un
   assert.equal(h.view.plugin.settings.autoTidyOnFold, true);
   assert.equal(saves, 1);
   const { computeTidy } = support.load('experiences/visual-map/layout-preview.ts');
-  const tidyLeft = () => computeTidy(h.view.map, copy => h.view.arrangeAll(copy)).positions.size;
+  const tidyLeft = () => computeTidy(h.view.map, copy => h.view.mapLayout.arrangeAll(copy)).positions.size;
   const focused = [];
   h.view.focusNode = node => focused.push(node.id);
   h.view.mapCanvas.cardEls.set(h.id('perf-b0'), { offsetHeight: 180 });
   for (const collapsed of [true, false]) {
     const steps = h.view.history.past.length;
     // The repaint after the fold measures the revealed cards: every card turns out shorter than the guess.
-    h.view.flushChatRender = () => { h.view.cardHeightOf = () => (collapsed ? 180 : 60); };
+    h.view.flushChatRender = () => { h.view.mapLayout.cardHeightOf = () => (collapsed ? 180 : 60); };
     h.view.toggleCollapsed(h.named('perf-b2'));
     await h.settled(); await h.settled(); await h.settled();
     assert.equal(h.named('perf-b2').collapsed, collapsed);

@@ -47,7 +47,7 @@ async function harness(spec = [['Root', null, 80, 80]], heights = {}) {
   view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.hydrate();
   const titleOf = id => view.notes.get(id)?.title ?? view.map.nodes.find(n => n.id === id)?.path;
-  view.cardHeightOf = id => heights[titleOf(id)] ?? 180;
+  view.mapLayout.cardHeightOf = id => heights[titleOf(id)] ?? 180;
   const node = title => view.map.nodes.find(n => view.notes.get(n.id)?.title === title);
   const notesIn = folder => [...contents.keys()].filter(p => p.startsWith(`Agent Workspace/Topics/map-l/${folder}/`) && p.endsWith('.md'));
   const orphans = () => notesIn('Notes').filter(p => /agent-map-id: map-l/.test(contents.get(p)) && !view.map.nodes.some(n => n.path === p));
@@ -56,7 +56,7 @@ async function harness(spec = [['Root', null, 80, 80]], heights = {}) {
     const found = [];
     for (const a of view.map.nodes) for (const b of view.map.nodes) {
       if (a.id >= b.id) continue;
-      const ha = view.cardHeightOf(a.id), hb = view.cardHeightOf(b.id);
+      const ha = view.mapLayout.cardHeightOf(a.id), hb = view.mapLayout.cardHeightOf(b.id);
       if (Math.abs(a.x - b.x) < WIDTH && a.y < b.y + hb && b.y < a.y + ha) found.push([titleOf(a.id), titleOf(b.id)]);
     }
     return found;
@@ -162,7 +162,7 @@ test('FG20-06: Copy to... lays the copies out clear of the target\'s children; o
   const copies = h.view.map.nodes.filter(n => !spec.some(s => h.titleOf(n.id) === s[0]));
   assert.equal(copies.length, 2);
   // copies get measured as the median height of rendered cards (180 here is the fake); give them real heights
-  h.view.cardHeightOf = id => ({ Kid1: 200, Kid2: 200, Leaf: 300, Src: 200 })[h.titleOf(id)] ?? 200;
+  h.view.mapLayout.cardHeightOf = id => ({ Kid1: 200, Kid2: 200, Leaf: 300, Src: 200 })[h.titleOf(id)] ?? 200;
   assert.deepEqual(h.overlaps(), []);
   for (const copy of copies) assert.ok(copy.x >= h.node('Target').x + 300, 'under the target');
   await h.view.travel(false);
@@ -295,7 +295,7 @@ test('a child batch frames the parent and every new child without Show all, and 
   assert.equal(focused, 0, 'no per-child focus on the pre-layout position');
   const { x, y, zoom } = view.map.viewport;
   for (const node of view.map.nodes) {
-    const h = view.cardHeightOf(node.id) ?? 180;
+    const h = view.mapLayout.cardHeightOf(node.id) ?? 180;
     assert.ok(node.x * zoom + x >= 0 && (node.x + 280) * zoom + x <= 1000, `${node.id} horizontally visible`);
     assert.ok(node.y * zoom + y >= 58 && (node.y + h) * zoom + y <= 700, `${node.id} vertically visible below the toolbar`);
   }
@@ -309,7 +309,8 @@ test('after quick research the untouched batch cards are re-spaced against measu
   const heights = { p: 180, s: 180, c1: 180, c2: 180, c3: 180 };
   const writes = [];
   const view = bareView({ mutate: async fn => fn(), repo: { updateMap: async (p, fn) => { const doc = { nodes: JSON.parse(JSON.stringify(view.map.nodes)) }; fn(doc); writes.push(doc.nodes); } } },
-    { map: { nodes }, closed: false, path: 'Map.md', cardHeightOf: id => heights[id] });
+    { map: { nodes }, closed: false, path: 'Map.md' });
+  Object.assign(view.mapLayout, { cardHeightOf: id => heights[id] });
   const placed = new Map(['c1', 'c2', 'c3'].map(id => [id, { x: 340, y: nodes.find(n => n.id === id).y }]));
   Object.assign(heights, { c1: 500, c2: 500, c3: 500 }); // research filled the cards
   nodes.find(n => n.id === 'c3').y = 1234; // the user dragged c3
@@ -331,7 +332,8 @@ test('re-space race: a drag queued before the re-space wins, and memory and disk
   const disk = { nodes: JSON.parse(JSON.stringify(nodes)) };
   let chain = Promise.resolve();
   const plugin = { mutate: fn => { const run = chain.then(fn); chain = run.catch(() => {}); return run; }, repo: { updateMap: async (_p, fn) => { fn(disk); } } };
-  const view = bareView(plugin, { map: { nodes }, closed: false, path: 'Map.md', cardHeightOf: () => 500 });
+  const view = bareView(plugin, { map: { nodes }, closed: false, path: 'Map.md' });
+  Object.assign(view.mapLayout, { cardHeightOf: () => 500 });
   const placed = new Map([['c1', { x: 340, y: 0 }], ['c2', { x: 340, y: 220 }]]);
   // The user drags c2: the drag is queued first and lands in memory and on disk before the re-space runs.
   const drag = plugin.mutate(async () => { nodes[2].y = 900; disk.nodes[2].y = 900; });
@@ -365,7 +367,7 @@ test('persona 11: a card dragged above its siblings keeps that place after Auto 
   const h = await harness(SIBLINGS);
   await h.view.mapChange(map => h.view.placeDroppedCard(map, map.nodes.find(n => n.id === h.node('D').id), { x: 420, y: 0 }));
   assert.deepEqual(childTitles(h), ['D', 'A', 'B', 'C'], 'the drop itself');
-  await h.view.mapChange(map => h.view.arrangeAll(map));
+  await h.view.mapChange(map => h.view.mapLayout.arrangeAll(map));
   assert.deepEqual(childTitles(h), ['D', 'A', 'B', 'C'], 'Auto layout lays the cards out in the new order');
   await h.undoAll();
   assert.deepEqual(childTitles(h), ['A', 'B', 'C', 'D'], 'one undo puts it back');
@@ -376,7 +378,7 @@ test('persona 11: dropping a card where it already sits, or in the middle, chang
   await h.view.mapChange(map => h.view.placeDroppedCard(map, map.nodes.find(n => n.id === h.node('D').id), { x: 430, y: 760 }));
   assert.deepEqual(Array.from(h.view.map.nodes, n => h.titleOf(n.id)), ['Root', 'A', 'B', 'C', 'D'], 'array order untouched');
   await h.view.mapChange(map => h.view.placeDroppedCard(map, map.nodes.find(n => n.id === h.node('A').id), { x: 420, y: 400 }));
-  await h.view.mapChange(map => h.view.arrangeAll(map));
+  await h.view.mapChange(map => h.view.mapLayout.arrangeAll(map));
   assert.deepEqual(childTitles(h), ['B', 'A', 'C', 'D']);
 });
 
@@ -397,7 +399,7 @@ for (const direction of ['radial', 'timeline', 'fishbone']) {
     const origin = { x: h.node('D').x, y: h.node('D').y };
     await dropAt(h, 'D', 420, 0);
     assert.deepEqual(kidOrder(h), ['D', 'A', 'B', 'C']);
-    await h.view.mapChange(map => h.view.arrangeAll(map));
+    await h.view.mapChange(map => h.view.mapLayout.arrangeAll(map));
     assert.deepEqual(kidOrder(h), ['D', 'A', 'B', 'C'], 'Auto layout keeps the order');
     await h.view.travel(false); await h.view.travel(false);
     assert.deepEqual(kidOrder(h), ['A', 'B', 'C', 'D'], 'undo restores the order');
@@ -428,7 +430,7 @@ test('drag reorder (balanced): only the siblings on the card\'s own side are reo
   const left = kidOrder(h).filter(t => t.startsWith('L'));
   assert.deepEqual(right, ['C', 'A', 'B']);
   assert.deepEqual(left, ['L1', 'L2']);
-  await h.view.mapChange(map => h.view.arrangeAll(map));
+  await h.view.mapChange(map => h.view.mapLayout.arrangeAll(map));
   assert.deepEqual(kidOrder(h).filter(t => !t.startsWith('L')), ['C', 'A', 'B'], 'right side order after Auto layout');
   assert.deepEqual(kidOrder(h).filter(t => t.startsWith('L')), ['L1', 'L2']);
   await h.undoAll();
@@ -457,7 +459,7 @@ for (const direction of ['radial', 'timeline', 'fishbone']) {
     const origin = ['C', 'D'].map(t => ({ x: h.node(t).x, y: h.node(t).y }));
     await groupDrop(h, ['C', 'D'], 0, -800);
     assert.deepEqual(kidOrder(h), ['C', 'D', 'A', 'B']);
-    await h.view.mapChange(map => h.view.arrangeAll(map));
+    await h.view.mapChange(map => h.view.mapLayout.arrangeAll(map));
     assert.deepEqual(kidOrder(h), ['C', 'D', 'A', 'B'], 'Auto layout keeps the order');
     await h.view.travel(false); await h.view.travel(false);
     assert.deepEqual(kidOrder(h), ['A', 'B', 'C', 'D'], 'one undo (plus the layout) restores the order');
@@ -480,7 +482,7 @@ test('group drag reorder (balanced): picked right cards reorder on their side on
   await groupDrop(h, ['B', 'C'], 0, -600);
   assert.deepEqual(kidOrder(h).filter(t => !t.startsWith('L')), ['B', 'C', 'A']);
   assert.deepEqual(kidOrder(h).filter(t => t.startsWith('L')), ['L1', 'L2']);
-  await h.view.mapChange(map => h.view.arrangeAll(map));
+  await h.view.mapChange(map => h.view.mapLayout.arrangeAll(map));
   assert.deepEqual(kidOrder(h).filter(t => !t.startsWith('L')), ['B', 'C', 'A'], 'Auto layout keeps it');
 });
 
@@ -530,7 +532,7 @@ test('persona 11: Alt+arrow trades places with the sibling, stays after Auto lay
   const h = await harness(SIBLINGS);
   await h.view.shiftSiblingByKey(h.node('D'), -1);
   assert.deepEqual(childTitles(h), ['A', 'B', 'D', 'C']);
-  await h.view.mapChange(map => h.view.arrangeAll(map));
+  await h.view.mapChange(map => h.view.mapLayout.arrangeAll(map));
   assert.deepEqual(childTitles(h), ['A', 'B', 'D', 'C'], 'the new order survives Auto layout');
   await h.view.travel(false); await h.view.travel(false);
   assert.deepEqual(childTitles(h), ['A', 'B', 'C', 'D'], 'one undo for the move');

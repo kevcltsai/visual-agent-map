@@ -97,12 +97,13 @@ async function harness({ count = 3, running = [], gate = true, heights = 100 } =
   plugin.isNoteTaskBusy = p => Plugin.prototype.isNoteTaskBusy.call(plugin, p);
   const view = new VisualAgentMapView({ app }, plugin);
   const stage = wrapReplace(make('div'));
-  Object.assign(view, { contentEl: dom.element('div'), stageEl: stage });
+  Object.assign(view, { contentEl: dom.element('div') });
+  Object.assign(view.mapCanvas ??= {}, { stageEl: stage });
   view.app.workspace = { requestSaveLayout() {} };
   const wrapDiv = el => { const base = el.createEl.bind(el); el.createEl = (name, value) => wrapReplace(base(name, value)); return el; };
   wrapDiv(stage);
-  view.hiddenTab = () => false;
-  view.cardHeightOf = () => 180;
+  view.mapCanvas.hiddenTab = () => false;
+  view.mapLayout.cardHeightOf = () => 180;
   let edgeDraws = 0, opened = 0, menus = 0;
   view.drawEdges = () => { edgeDraws++; };
   view.openDetails = () => { opened++; };
@@ -114,7 +115,7 @@ async function harness({ count = 3, running = [], gate = true, heights = 100 } =
   const setHeights = value => { heightNow = value; for (const c of cards()) c.offsetHeight = value; };
   view.render = () => {
     view.paintCount++;
-    stage.children = []; view.cardEls.clear();
+    stage.children = []; view.mapCanvas.cardEls.clear();
     const shown = view.canvasNodes();
     view.selection.resetTabStop(shown.map(node => ({ id: node.id, parentId: node.parentId ?? null })));
     for (const node of shown) view.renderNode(node);
@@ -134,15 +135,8 @@ function refreshFixture() {
   resetClock();
   const view = Object.create(VisualAgentMapView.prototype);
   const queue = [], calls = { hydrate: 0, render: 0, history: 0, rebuild: 0 };
-  Object.assign(view, {
-    path: MAP, map: { nodes: [{ path: 'Note.md' }], title: 'Original' },
-    mapOpenEpoch: 1, closed: false, dragging: false, refreshTimer: null,
-    typingInField: () => false, enqueue: work => queue.push(work),
-    history: { clear: () => calls.history++ },
-    plugin: { repo: { readMap: async () => ({ nodes: [], title: 'Read' }) }, rebuildDerivedData: async () => { calls.rebuild++; } },
-    hydrate: async current => { assert.ok(current()); calls.hydrate++; },
-    render: () => calls.render++
-  });
+  Object.assign(view, { path: MAP, map: { nodes: [{ path: 'Note.md' }], title: 'Original' }, mapOpenEpoch: 1, closed: false, dragging: false, refreshTimer: null, enqueue: work => queue.push(work), history: { clear: () => calls.history++ }, plugin: { repo: { readMap: async () => ({ nodes: [], title: 'Read' }) }, rebuildDerivedData: async () => { calls.rebuild++; } }, render: () => calls.render++ }); Object.assign(view.mapWrite ??= {}, { hydrate: async current => { assert.ok(current()); calls.hydrate++; } });
+  Object.assign(view.mapCanvas ??= {}, { typingInField: () => false });
   const fire = () => {
     const timer = clock.timers.find(t => t.ms === 400);
     assert.ok(timer);
@@ -200,7 +194,7 @@ test('map refresh: a map read returning after close cannot adopt stale state', a
 test('map refresh: cancelled hydration cannot render, and explicit timer cancellation drops a late callback', async () => {
   const f = refreshFixture();
   let release, current;
-  f.view.hydrate = fence => { current = fence; return new Promise(resolve => { release = resolve; }); };
+  f.view.mapWrite.hydrate = fence => { current = fence; return new Promise(resolve => { release = resolve; }); };
   f.view.changed({ path: 'Note.md' });
   f.fire();
   const done = f.queue[0]();
@@ -286,12 +280,12 @@ test('c: nothing is written before the last note is read (settle, cover resize, 
   assert.deepEqual(h.writes, []);
   assert.equal(h.mutateCalls(), 1, 'only the fenced drop waits in the queue; settling queued no tidy');
   assert.deepEqual(h.marks, [], 'the interrupted run is marked only after every read');
-  assert.equal(h.view.heightsSeenMap, null, 'heights are not recorded while reading');
+  assert.equal(h.view.mapLayout.heightsSeenMap, null, 'heights are not recorded while reading');
   h.release(2);
   await done;
   const lastRead = Math.max(...h.nodes.map(n => h.log.indexOf(`read:${n.path}`))), mark = h.log.indexOf(`mark:${h.nodes[2].path}`);
   assert.ok(lastRead >= 0 && mark > lastRead, `mark after the last read: ${h.log.join(' | ')}`);
-  assert.equal(h.view.heightsSeenMap, h.doc.id);
+  assert.equal(h.view.mapLayout.heightsSeenMap, h.doc.id);
 });
 
 test('d: while reading, the edit switches are off and edit keys, menus, details and chat do nothing', async () => {
@@ -301,7 +295,7 @@ test('d: while reading, the edit switches are off and edit keys, menus, details 
   const { view } = h;
   assert.equal(view.cardTextEditable(), false);
   assert.equal(view.canEditSummary(), false);
-  assert.equal(view.canEditCanvasItems(), false);
+  assert.equal(view.canvasItemEdits.canEditCanvasItems(), false);
   assert.equal(view.canPresent(), false);
   let ran = 0;
   view.whenEditing(() => { ran++; });
@@ -314,10 +308,10 @@ test('d: while reading, the edit switches are off and edit keys, menus, details 
   view.onCanvasContextMenu({ target: { closest: sel => (sel === '.vam-node' ? card : null) }, preventDefault() {}, clientX: 1, clientY: 1 });
   let draftRead = false;
   view.chat = { isBusy: false, refreshPlan() {}, get draft() { draftRead = true; return 'hello'; } };
-  await view.sendMapChat();
+  await view.chatControl.sendMapChat();
   assert.equal(draftRead, false, 'the chat message is not even read');
-  assert.equal(view.searchKey({ isComposing: false, defaultPrevented: false }), false, 'Mod+F is swallowed');
-  assert.equal(view.mapSearch, null);
+  assert.equal(view.mapFind.searchKey({ isComposing: false, defaultPrevented: false }), false, 'Mod+F is swallowed');
+  assert.equal(view.mapFind.mapSearch, null);
   await tick();
   assert.equal(h.mutateCalls(), 0);
   assert.equal(h.opened(), 0, 'no details sidebar for a card that is not read');
@@ -325,7 +319,7 @@ test('d: while reading, the edit switches are off and edit keys, menus, details 
   h.release(0, 1, 2);
   await done;
   assert.equal(view.canEditSummary(), true);
-  assert.equal(view.canEditCanvasItems(), true);
+  assert.equal(view.canvasItemEdits.canEditCanvasItems(), true);
   assert.equal(view.cardTextEditable(), true);
 });
 
@@ -333,7 +327,7 @@ test('e: after the last note the loading state is gone, one full render follows,
   const h = await harness();
   const done = h.open();
   await tick(); fireFrame();
-  assert.equal(h.view.heightsSeenMap, null);
+  assert.equal(h.view.mapLayout.heightsSeenMap, null);
   h.release(0, 1, 2);
   await flush();
   // The cards were first drawn short (grey bars) and end up tall and overlapping: opening still moves nothing.
@@ -342,8 +336,8 @@ test('e: after the last note the loading state is gone, one full render follows,
   assert.equal(h.view.noteLoad, null);
   assert.equal(h.view.renders.length, 2, 'one frame and one final render');
   assert.equal(h.view.renders[1].some(c => c.loading), false);
-  assert.equal(h.view.heightsSeenMap, h.doc.id);
-  assert.equal(h.view.heightsSeen.size, 3);
+  assert.equal(h.view.mapLayout.heightsSeenMap, h.doc.id);
+  assert.equal(h.view.mapLayout.heightsSeen.size, 3);
   assert.equal(h.mutateCalls(), 0, 'no tidy for a map that was just opened');
   assert.deepEqual(h.writes, []);
   assert.equal(h.view.notes.size, 3);
@@ -467,7 +461,7 @@ test('j: a card dropped while reading is written after the read, unless the view
 
 test('k: a failing read ends the loading state, draws what is known and passes the error on', async () => {
   const h = await harness();
-  h.view.hydrate = async () => { throw new Error('boom'); };
+  h.view.mapWrite.hydrate = async () => { throw new Error('boom'); };
   const done = h.open();
   await assert.rejects(done, /boom/);
   assert.equal(h.view.noteLoad, null);
@@ -492,7 +486,7 @@ test('m: wiring: the outline waits, settle returns first, the open clears its st
   const settle = source.slice(source.indexOf('private settleCardHeights('));
   assert.ok(settle.indexOf('if (this.noteLoad) return;') > 0 && settle.indexOf('if (this.noteLoad) return;') < settle.indexOf('const now = new Map'));
   const open = source.slice(source.indexOf('private async openMapInMutation('), source.indexOf('private async recoverInterruptedNotes('));
-  assert.ok(open.indexOf('await this.hydrate(') < open.indexOf('await this.recoverInterruptedNotes(isCurrent)'));
+  assert.ok(open.indexOf('await this.mapWrite.hydrate(') < open.indexOf('await this.recoverInterruptedNotes(isCurrent)'));
   assert.ok(open.indexOf('await this.recoverInterruptedNotes(isCurrent)') < open.indexOf('this.endNoteLoad(load);\n      this.render();'));
   assert.match(open, /finally \{\s*this\.endNoteLoad\(load\);\s*\}/);
   const close = source.slice(source.indexOf('async onClose('), source.indexOf('async onClose(') + 5000);
@@ -563,7 +557,7 @@ const loadingHarness = async () => {
   return { h, done, finish: async () => { h.release(0, 1, 2); await done; } };
 };
 const guardSource = name => {
-  const source = fs.readFileSync(nodePath.join(__dirname, '..', 'experiences', 'visual-map', 'view.ts'), 'utf8');
+  const source = ['view.ts', 'selection-synthesis.ts'].map(f => fs.readFileSync(nodePath.join(__dirname, '..', 'experiences', 'visual-map', f), 'utf8')).join('\n');
   const at = source.search(new RegExp(`\\n  (private )?(async )?${name}\\(`));
   assert.ok(at > 0, name);
   return source.slice(at, at + 400);
@@ -606,12 +600,12 @@ test('s (B3): copy, cut and paste do nothing while reading', async () => {
   const { view } = h;
   view.selection.state.selected = h.nodes[0].id;
   let set = 0, prevented = 0, pasted = 0;
-  view.pasteFromClipboard = () => { pasted++; };
-  view.copyToClipboard = () => { set++; };
+  view.mapClipboard.pasteFromClipboard = () => { pasted++; };
+  view.mapClipboard.copyToClipboard = () => { set++; };
   const target = view.contentEl.createDiv('vam-node');
   target.closest = () => null;
   const event = { defaultPrevented: false, target, clipboardData: { setData() { set++; }, getData: () => 'text', items: [], files: [] }, preventDefault() { prevented++; } };
-  for (const kind of ['copy', 'cut', 'paste']) view.onClipboardEvent(kind, event);
+  for (const kind of ['copy', 'cut', 'paste']) view.mapClipboard.onClipboardEvent(kind, event);
   assert.deepEqual([set, prevented, pasted], [0, 0, 0]);
   assert.equal(view.clipboardReadOnly(), true);
   assert.equal(h.mutateCalls(), 0);
@@ -723,7 +717,7 @@ test('z (map drift): a cover that arrives for the first look moves no card and l
   assert.equal(h.mutateCalls(), before, 'no tidy is queued for a picture of the first look');
   assert.equal(h.writes.length, writes);
   assert.equal(await h.app.vault.adapter.read(MAP), bytes);
-  assert.equal(h.view.heightsSeen.get(card.dataset.nodeId), 400, 'the picture height is the recorded one now');
+  assert.equal(h.view.mapLayout.heightsSeen.get(card.dataset.nodeId), 400, 'the picture height is the recorded one now');
   // Counter-case: the same picture shape arriving again (no first look behind it) is ordinary growth and still tidies.
   card.offsetHeight = 500;
   h.view.afterCoverSized(card);
@@ -736,32 +730,33 @@ test('AI highlight: old callbacks cannot clear a newer highlight or its timer', 
   const view = Object.create(VisualAgentMapView.prototype);
   let fades = 0;
   Object.assign(view, {
-    closed: false, map: { id: 'a' }, highlightFadeTimer: null, aiTargets: ['a'],
+    closed: false, map: { id: 'a' }, highlightFadeTimer: null,
     selection: { state: { multiSelectMode: false, multiSelected: new Set(['a']) }, isPureHighlight: () => true, clearMulti() {} },
     plugin: {}, applySelectionChange: () => { fades++; }
   });
-  const arm = () => view.armHighlightFade(Date.now() - 6000);
+  view.chatTurn.aiTargets = ['a'];
+  const arm = () => view.chatHighlight.armHighlightFade(Date.now() - 6000);
   arm();
   const old = clock.timers[0].fn;
   arm();
-  const next = view.highlightFadeTimer;
+  const next = view.chatHighlight.highlightFadeTimer;
   old();
-  assert.equal(view.highlightFadeTimer, next);
+  assert.equal(view.chatHighlight.highlightFadeTimer, next);
   assert.equal(fades, 0);
   const late = clock.timers[0].fn;
-  view.clearChatHighlight();
-  assert.equal(view.aiTargets, null);
-  assert.equal(view.highlightFadeTimer, null);
+  view.chatHighlight.clearChatHighlight();
+  assert.equal(view.chatTurn.aiTargets, null);
+  assert.equal(view.chatHighlight.highlightFadeTimer, null);
   assert.equal(clock.timers.length, 0);
-  view.map = { id: 'b' }; view.aiTargets = ['b'];
+  view.map = { id: 'b' }; view.chatTurn.aiTargets = ['b'];
   late();
   assert.equal(fades, 0);
-  assert.deepEqual(view.aiTargets, ['b']);
+  assert.deepEqual(view.chatTurn.aiTargets, ['b']);
   arm();
   const due = clock.timers.shift();
   due.fn();
   assert.equal(fades, 1);
   view.closed = true;
-  view.armHighlightFade();
+  view.chatHighlight.armHighlightFade();
   assert.equal(clock.timers.length, 0);
 });

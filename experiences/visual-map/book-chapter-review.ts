@@ -19,7 +19,10 @@ import type { MapSession } from "./session/map-session";
 
 export interface BookChapterReviewHost {
   app: App;
-  plugin: VisualAgentMapPlugin;
+  plugin: Pick<
+    VisualAgentMapPlugin,
+    "repo" | "bookHandEdits" | "bookCallouts" | "confirmBookSeam" | "bookPipelineRuns" | "rerunBookCard"
+  >;
   session: MapSession;
   closed(): boolean;
   /** The window the view lives in (a popout has its own timers). */

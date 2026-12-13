@@ -36,8 +36,8 @@ async function tree(options = {}) {
   h.view.readMapSourceGroups = async () => [];
   const backups = [];
   h.backups = backups;
-  h.view.bookBackupNote = async (file, content) => { backups.push(file); return { ok: true, path: `backup/${file}` }; };
-  h.view.writebackHooks = () => ({ readRaw: async file => h.contents.get(file) });
+  h.view.noteRecord.bookBackupNote = async (file, content) => { backups.push(file); return { ok: true, path: `backup/${file}` }; };
+  h.view.noteRecord.writebackHooks = () => ({ readRaw: async file => h.contents.get(file) });
   h.requests = [];
   h.reply = () => ({ edits: [], missing: [], lookup: [] });
   h.view.plugin.topicRuns.treeProof = async (request, signal) => { h.requests.push(request); return h.reply(request, signal); };
@@ -76,7 +76,7 @@ test('entry: the narrow menu offers 全部校對 (with 0 changes too), and not o
 
 test('entry: the number of changed cards is in the title', async () => {
   const h = await tree();
-  await h.view.markAligned([h.root.id, h.cost.id]);
+  await h.view.treeAlignment.markAligned([h.root.id, h.cost.id]);
   await h.repo.updateNote(h.rent.path, { detail: 'Rent is 13.' });
   await sync(h);
   assert.equal(h.view.treeProofLabel(), 'Proofread all 1');
@@ -149,7 +149,7 @@ test('whole-run undo: body and aligned-to come back; the user\'s edit before and
   h.reply = fixes(h);
   await h.repo.updateNote(h.rent.path, { detail: 'Rent is 12 (edited).' });
   await sync(h);
-  const userBefore = h.view.recordNoteWrite.bind(h.view);
+  const userBefore = h.view.noteRecord.recordNoteWrite.bind(h.view.noteRecord);
   userBefore(h.rent.path, { detail: 'Rent is 12.' }, { detail: 'Rent is 12 (edited).' }, ['detail'], 'user edit');
   const snapshot = new Map(h.all.map(node => [node.id, stripped(h, node)]));
   // While the first family is asked, the user edits the cards of the other family (Staff is a lower card of the root's family).
@@ -157,7 +157,7 @@ test('whole-run undo: body and aligned-to come back; the user\'s edit before and
   h.reply = async (request, signal) => {
     if (titles(request).includes('Visits')) {
       await h.repo.updateNote(h.staff.path, { detail: 'Staff is 6.' });
-      h.view.recordNoteWrite(h.staff.path, { detail: 'Staff is 5.' }, { detail: 'Staff is 6.' }, 'user edit during');
+      h.view.noteRecord.recordNoteWrite(h.staff.path, { detail: 'Staff is 5.' }, { detail: 'Staff is 6.' }, 'user edit during');
     }
     return reply(request, signal);
   };
@@ -235,18 +235,18 @@ test('a map switch during a call writes nothing afterwards and opens no panel', 
 test('exclusion: 全部研究 running refuses 全部校對, 全部校對 running refuses 全部研究 and a second press, each with a Notice', async () => {
   const h = await tree();
   const start = notices.length;
-  const controller = h.view.researchAllRuns.begin(h.view.researchAllKey());
+  const controller = h.view.researchAllRuns.begin(h.view.runAvailability.researchAllKey());
   await h.view.startTreeProof();
   assert.equal(h.view.proofRuns.isRunning(h.view.treeProofKey()), false);
   assert.deepEqual(noticesFrom(start), ['Research all is running on this map. Stop it or wait until it is done.']);
-  h.view.researchAllRuns.end(h.view.researchAllKey(), controller);
+  h.view.researchAllRuns.end(h.view.runAvailability.researchAllKey(), controller);
   const releases = [];
   h.reply = () => new Promise(resolve => { releases.push(() => resolve({ edits: [], missing: [], lookup: [] })); });
   const run = h.view.startTreeProof();
   await poll(() => h.requests.length >= 1, 'asked');
   const mark = notices.length;
   await h.view.startResearchAll();
-  assert.equal(h.view.researchAllRuns.isRunning(h.view.researchAllKey()), false);
+  assert.equal(h.view.researchAllRuns.isRunning(h.view.runAvailability.researchAllKey()), false);
   await h.view.startTreeProof();
   h.view.pressResearchAll(dom.element('button'), true);
   assert.deepEqual(noticesFrom(mark), ['Proofread all is running on this map. Stop it or wait until it is done.', 'Proofread all is already running on this map.', 'Proofread all is already running on this map.']);
@@ -278,7 +278,7 @@ test('locked and busy cards: a locked card is never written and shows 可能過�
   const h = await tree();
   h.reply = fixes(h);
   await h.repo.writeAiLocked(h.cost.path, true);
-  h.view.startingTasks.set(h.visits.path, new AbortController());
+  h.view.cardRuns.startingTasks.set(h.visits.path, new AbortController());
   await sync(h);
   const before = raw(h, h.cost);
   await finish(h);
@@ -380,7 +380,7 @@ test('closing the view during a call: nothing more is written, no panel, no undo
 test('a card written by two families and one that had an aligned-to before: the whole-run undo gives every byte back', async () => {
   const h = await tree();
   await research(h, h.cost, 'A short summary.', 'Total cost is 40. Staff are paid monthly.');
-  await h.view.writeAlignedTo(h.root.id, [`${h.cost.id}:00000000000000`]);
+  await h.view.treeAlignment.writeAlignedTo(h.root.id, [`${h.cost.id}:00000000000000`]);
   await sync(h);
   const snapshot = new Map(h.all.map(node => [node.id, stripped(h, node)]));
   h.reply = request => {
@@ -465,7 +465,7 @@ test('focus: when a repaint replaced the card that had it, closing the panel use
   await finish(h);
   card.isConnected = false;
   const restored = [];
-  h.view.restoreMapFocus = anchor => restored.push(anchor);
+  h.view.mapCanvas.restoreMapFocus = anchor => restored.push(anchor);
   h.view.proof.panel.el.keydown({ key: 'Escape' });
   assert.equal(restored.length, 1);
 });
@@ -490,8 +490,8 @@ for (const variant of ['text', 'aligned-to']) {
           return outcome;
         };
       } else {
-        const original = h.view.writeAlignedTo.bind(h.view);
-        h.view.writeAlignedTo = async (id, value) => {
+        const original = h.view.treeAlignment.writeAlignedTo.bind(h.view.treeAlignment);
+        h.view.treeAlignment.writeAlignedTo = async (id, value) => {
           const outcome = await original(id, value);
           if (!once && id === h.cost.id && outcome === 'written') { once = true; await addParagraph(); }
           return outcome;
@@ -559,7 +559,7 @@ test('R3 N2: a write refused because the user had just changed the card: the nex
   await research(h, h.cost, 'A short summary.', 'Total cost is 40. Staff are paid monthly.');
   await sync(h);
   const saved = [];
-  h.view.bookBackupNote = async (path, raw) => {
+  h.view.noteRecord.bookBackupNote = async (path, raw) => {
     if (path === h.cost.path) {
       saved.push(raw);
       if (saved.length === 1) await h.repo.updateNote(path, { detail: 'Total cost is 40. Staff are paid monthly.\n\nUser paragraph.' });
@@ -611,8 +611,8 @@ test('R2 L2: Ctrl+Z and redo of a run say which cards were left as they are (one
   const h = await tree();
   h.reply = fixes(h);
   await finish(h);
-  h.view.resolveMapConflict = async () => false;
-  h.view.persist = async () => {};
+  h.view.mapWrite.resolveMapConflict = async () => false;
+  h.view.mapWrite.persist = async () => {};
   await h.repo.updateNote(h.cost.path, { detail: 'Total cost is 48. Edited later.' });
   const start = notices.length;
   await h.view.travel(false);

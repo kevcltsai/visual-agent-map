@@ -45,7 +45,7 @@ async function card({ own, language = 'en', style = 'general', direct = false, d
     answer = reply;
     h.asks.length = 0;
     if (planned) await h.run();
-    else if (!own) await h.view.integrateSubtree(h.root, new AbortController().signal, [], { keepUpdateMode: true });
+    else if (!own) await h.view.topicIntegration.integrateSubtree(h.root, new AbortController().signal, [], { keepUpdateMode: true });
     else { h.select([node.id]); await startRaw(h); await h.finished(); }
     const sent = h.asks.filter(entry => entry.title === title).at(-1);
     assert.deepEqual([sent.updateMode, !!sent.planBrief], ['top', planned]);

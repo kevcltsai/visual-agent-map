@@ -79,7 +79,7 @@ async function researched() {
 test('view: researched cards are aligned by markAligned, then a leaf edit marks it changed and the cards above it affected', async () => {
   const h = await researched();
   assert.deepEqual(sets(h), none, 'no aligned-to yet (an old map): nothing judged');
-  await h.view.markAligned([h.root.id, h.other.id]);
+  await h.view.treeAlignment.markAligned([h.root.id, h.other.id]);
   assert.equal((await h.repo.readNote(h.root.path, h.view.map)).alignedTo.length, 3, 'two lower cards and its own text');
   await sync(h);
   assert.deepEqual(sets(h), none);
@@ -88,7 +88,7 @@ test('view: researched cards are aligned by markAligned, then a leaf edit marks 
   assert.deepEqual(sets(h), { changed: [h.kids[0].id], affected: [h.root.id] });
   // a fresh view over the same files gives the same sets, and a side branch is not marked
   const view2 = new h.view.constructor({ app: h.app }, h.view.plugin);
-  Object.assign(view2, { path: h.view.path, map: h.view.map, contentEl: h.view.contentEl, render() {}, hydrate: async () => {} });
+  Object.assign(view2, { path: h.view.path, map: h.view.map, contentEl: h.view.contentEl, render() {},  }); Object.assign(view2.mapWrite ??= {}, { hydrate: async () => {} });
   view2.notes = new Map(h.view.notes);
   assert.equal(JSON.stringify([...view2.shownChanges().changed]), JSON.stringify([h.kids[0].id]));
   assert.equal(view2.shownChanges().affected.has(h.other.id), false);
@@ -96,22 +96,22 @@ test('view: researched cards are aligned by markAligned, then a leaf edit marks 
 
 test('view: no mark shows while 全部研究 or a batch runs, though the true sets stay', async () => {
   const h = await researched();
-  await h.view.markAligned([h.root.id]);
+  await h.view.treeAlignment.markAligned([h.root.id]);
   await h.repo.updateNote(h.kids[0].path, { detail: 'D-edited' });
   await sync(h);
-  const controller = h.view.researchAllRuns.begin(h.view.researchAllKey());
+  const controller = h.view.researchAllRuns.begin(h.view.runAvailability.researchAllKey());
   assert.deepEqual(sets(h), none);
-  assert.equal(h.view.treeChanges().changed.size, 1);
-  h.view.researchAllRuns.end(h.view.researchAllKey(), controller);
+  assert.equal(h.view.treeAlignment.treeChanges().changed.size, 1);
+  h.view.researchAllRuns.end(h.view.runAvailability.researchAllKey(), controller);
   assert.equal(sets(h).changed.length, 1);
-  h.host.expansionBatches.set(h.view.multiResearchKey(), { status: 'running' });
+  h.host.expansionBatches.set(h.view.runAvailability.multiResearchKey(), { status: 'running' });
   assert.deepEqual(sets(h), none);
 });
 
 test('view: opening an old map writes no file and marks nothing; the baseline marks only edits of this session', async () => {
   const h = await researched();
   const before = new Map(h.contents);
-  h.view.takeAlignBaseline(h.view.map);
+  h.view.treeAlignment.takeAlignBaseline(h.view.map);
   assert.deepEqual(sets(h), none);
   await h.repo.updateNote(h.kids[1].path, { detail: 'D-edited' });
   const edited = new Map(h.contents);
@@ -126,7 +126,7 @@ test('view: an edit on a map that was never proofread is still known after closi
   const device = new Map();
   h.app.loadLocalStorage = key => (device.has(key) ? JSON.parse(device.get(key)) : null);
   h.app.saveLocalStorage = (key, value) => { value === null ? device.delete(key) : device.set(key, JSON.stringify(value)); };
-  const open = async () => { h.view.alignBaseline = null; h.view.treeChangeCache = null; await sync(h); h.view.takeAlignBaseline(h.view.map); };
+  const open = async () => { h.view.treeAlignment.alignBaseline = null; h.view.treeAlignment.treeChangeCache = null; await sync(h); h.view.treeAlignment.takeAlignBaseline(h.view.map); };
   const files = new Map(h.contents);
   await open();
   assert.deepEqual([...h.contents], [...files], 'opening writes no note');
@@ -138,11 +138,11 @@ test('view: an edit on a map that was never proofread is still known after closi
   assert.deepEqual(sets(h), { changed: [h.root.id, h.kids[1].id].sort(), affected: [] }, 'the root has nobody above it');
   // A note that cannot be read on one open: what was saved stays.
   const kept = JSON.stringify([...device]);
-  h.view.alignBaseline = null; h.view.notes.delete(h.kids[1].id); h.view.takeAlignBaseline(h.view.map);
+  h.view.treeAlignment.alignBaseline = null; h.view.notes.delete(h.kids[1].id); h.view.treeAlignment.takeAlignBaseline(h.view.map);
   assert.equal(JSON.stringify([...device]), kept);
   await open();
   assert.deepEqual(sets(h).changed, [h.root.id, h.kids[1].id].sort());
-  await h.view.markAligned([h.root.id]);
+  await h.view.treeAlignment.markAligned([h.root.id]);
   await open();
   assert.deepEqual(sets(h), none);
   // A list stored before the root kept its own text: the root is judged from the first open on.
@@ -164,7 +164,7 @@ const deviceOf = h => {
   const device = new Map();
   h.app.loadLocalStorage = key => (device.has(key) ? JSON.parse(device.get(key)) : null);
   h.app.saveLocalStorage = (key, value) => { value === null ? device.delete(key) : device.set(key, JSON.stringify(value)); };
-  return async () => { h.view.closed = false; h.view.alignBaseline = null; h.view.treeChangeCache = null; await sync(h); h.view.takeAlignBaseline(h.view.map); };
+  return async () => { h.view.closed = false; h.view.treeAlignment.alignBaseline = null; h.view.treeAlignment.treeChangeCache = null; await sync(h); h.view.treeAlignment.takeAlignBaseline(h.view.map); };
 };
 
 test('view: the map is closed, or another one opened, when the last card of a batch is saved: what the batch wrote is no change after opening it again', async () => {
@@ -175,9 +175,9 @@ test('view: the map is closed, or another one opened, when the last card of a ba
     await h.repo.saveMap(h.view.path, h.view.map);
     await open();
     h.select([h.root.id, ...h.kids.map(kid => kid.id)]);
-    h.view.hydrate = async () => { if (h.view.map.id !== 'other') await sync(h); };
-    const { path: at, map } = h.view, write = h.view.recordNoteWrite.bind(h.view);
-    h.view.recordNoteWrite = (...args) => { const out = write(...args); if (args[0] === h.root.path) setImmediate(() => leave(h)); return out; };
+    h.view.mapWrite.hydrate = async () => { if (h.view.map.id !== 'other') await sync(h); };
+    const { path: at, map } = h.view, write = h.view.noteRecord.recordNoteWrite.bind(h.view.noteRecord);
+    h.view.noteRecord.recordNoteWrite = (...args) => { const out = write(...args); if (args[0] === h.root.path) setImmediate(() => leave(h)); return out; };
     const run = startRaw(h);
     const { poll } = require('./support-research-plan.cjs');
     await poll(() => h.view.closed || h.view.path !== at, 'the view was left');
@@ -196,7 +196,7 @@ test('view: what the user changes between the last save of a batch and its end s
     for (const node of h.view.map.nodes) await research(h, node, node.path);
     await h.repo.saveMap(h.view.path, h.view.map);
     await open();
-    h.view.hydrate = () => sync(h);
+    h.view.mapWrite.hydrate = () => sync(h);
     // The end of the batch (cross proofread, charts) is held.
     const batches = h.host.expansionCoordinator, start = batches.start.bind(batches);
     let reached, go;
@@ -228,18 +228,18 @@ test('view: a lower card researched after the first open and then changed by the
 test('view: writeAlignedTo skips locked, busy and AI cards and an unchanged value; markAligned never throws', async () => {
   const h = await researched();
   const list = [`${h.kids[0].id}:${'a'.repeat(14)}`];
-  assert.equal(await h.view.writeAlignedTo(h.root.id, list), 'written');
-  assert.equal(await h.view.writeAlignedTo(h.root.id, list), 'same');
+  assert.equal(await h.view.treeAlignment.writeAlignedTo(h.root.id, list), 'written');
+  assert.equal(await h.view.treeAlignment.writeAlignedTo(h.root.id, list), 'same');
   assert.equal(h.view.notes.get(h.root.id).alignedTo[0], list[0]);
-  h.view.startingTasks.set(h.kids[0].path, new AbortController());
-  assert.equal(await h.view.writeAlignedTo(h.kids[0].id, list), 'skipped');
-  h.view.startingTasks.delete(h.kids[0].path);
+  h.view.cardRuns.startingTasks.set(h.kids[0].path, new AbortController());
+  assert.equal(await h.view.treeAlignment.writeAlignedTo(h.kids[0].id, list), 'skipped');
+  h.view.cardRuns.startingTasks.delete(h.kids[0].path);
   await h.repo.writeAiLocked(h.kids[1].path, true);
   await sync(h);
-  assert.equal(await h.view.writeAlignedTo(h.kids[1].id, list), 'skipped');
+  assert.equal(await h.view.treeAlignment.writeAlignedTo(h.kids[1].id, list), 'skipped');
   assert.ok(!h.contents.get(h.kids[1].path).includes('aligned-to'));
   h.repo.writeAlignedTo = async () => { throw new Error('disk'); };
-  await h.view.markAligned([h.root.id]);
+  await h.view.treeAlignment.markAligned([h.root.id]);
 });
 
 test('view: writing aligned-to on a card does not make the result of a running AI task be refused', async () => {
@@ -318,8 +318,8 @@ test('R2 M4: a paint pass reads the basis once, not once per painted card, and e
   const dom = require('./support-dom.cjs');
   const ids = h.view.map.nodes.map(node => node.id);
   let reads = 0;
-  const basis = h.view.basisRelations.bind(h.view);
-  h.view.basisRelations = () => { reads++; return basis(); };
+  const basis = h.view.cardContext.basisRelations.bind(h.view.cardContext);
+  h.view.cardContext.basisRelations = () => { reads++; return basis(); };
   const paint = () => { for (const id of ids) h.view.paintTreeTag(dom.element('div'), id); };
   paint();
   const alone = reads;

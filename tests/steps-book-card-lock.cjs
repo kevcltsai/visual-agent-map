@@ -85,14 +85,14 @@ async function harness({ book, stages = {}, issue, phase }) {
   });
   support.attachTopicRuns(plugin);
   const view = new VisualAgentMapView({ app }, plugin);
-  view.path = MAP; view.map = await repo.readMap(MAP); view.stageEl = dom.element('div'); view.contentEl = dom.element('div');
+  view.path = MAP; view.map = await repo.readMap(MAP); view.mapCanvas.stageEl = dom.element('div'); view.contentEl = dom.element('div');
   view.focusNode = () => {}; view.openDetails = () => {}; view.labelCard = () => {};
-  view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  await view.hydrate();
+  view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
+  await view.mapWrite.hydrate();
   for (const [key, stage] of Object.entries(stages)) Object.assign(view.notes.get(ids[key]), { pipelineStage: stage, bookRole: key === 'root' ? 'intro' : 'body', ...(stage === 'needs-review' ? { pipelineIssue: issue } : {}) });
   view.render = () => { view.rendered = (view.rendered ?? 0) + 1; };
   view.selection.moveTabStop(view.defaultTabStop(view.map.nodes));
-  const paint = () => { view.stageEl = dom.element('div'); view.cardEls.clear(); for (const n of view.map.nodes) view.renderNode(n); return view.stageEl; };
+  const paint = () => { view.mapCanvas.stageEl = dom.element('div'); view.mapCanvas.cardEls.clear(); for (const n of view.map.nodes) view.renderNode(n); return view.mapCanvas.stageEl; };
   return { view, ids, paint, entries, notices, plugin, ctl };
 }
 
@@ -108,7 +108,7 @@ const menuRows = (h, nodeKey) => {
 };
 // The titles of the rows that can be used now.
 const menuOf = (h, nodeKey) => menuRows(h, nodeKey).filter(i => !i.disabled).map(i => i.title);
-const atPhase = (h, phase) => { h.plugin.getBookPipelineProgress = () => (phase ? progress({ phase }) : undefined); h.view.bookPipelineSeen = null; };
+const atPhase = (h, phase) => { h.plugin.getBookPipelineProgress = () => (phase ? progress({ phase }) : undefined); h.view.runAvailability.bookPipelineSeen = null; };
 
 test('book lock: while the book writes, a card has no AI explore and no edge +; Style (B19b-x, decision #62), Note and More stay (the menu greys Research, the new topics, card settings and select subtopics, with the book lock as the reason)', async () => {
   const h = await harness({ book: true, stages: { a: 'planned', b: 'planned' } });
@@ -175,13 +175,13 @@ test('book lock: the entries refuse too while the book writes (AI chat, the + li
   atPhase(h, 'writing');
   const node = h.view.map.nodes.find(n => n.id === h.ids.a);
   h.view.openTopicChat(node);
-  assert.equal(h.view.topicChatOpen ?? null, null, 'no topic chat opens');
+  assert.equal(h.view.topicChatRequest.topicChatOpen ?? null, null, 'no topic chat opens');
   let menus = 0;
   h.view.newMenu = () => { menus++; return { addItem() { return this; }, addSeparator() { return this; }, showAtMouseEvent() {}, select() {} }; };
   h.view.openAddMenu({ clientX: 1, clientY: 1, preventDefault() {}, stopPropagation() {} }, node);
   assert.equal(menus, 0, 'the + list does not open');
   const count = h.view.map.nodes.length;
-  const card = (h.paint(), h.view.cardEls.get(h.ids.a));
+  const card = (h.paint(), h.view.mapCanvas.cardEls.get(h.ids.a));
   let removed = 0;
   h.view.removeByKey = () => { removed++; };
   card.fire('keydown', { key: 'Delete', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, repeat: false, isComposing: false, currentTarget: card });
@@ -192,7 +192,7 @@ test('book lock: the entries refuse too while the book writes (AI chat, the + li
   card.fire('keydown', { key: 'Delete', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, repeat: false, isComposing: false, currentTarget: card });
   assert.equal(removed, 1, 'once the book is done the Delete key works again (the test reaches the real handler)');
   // Drag: the reparent target check refuses while locked (source: the one check sits in targetAt).
-  assert.ok(view_ts.includes('if (!this.canSelectTopics() || !this.map || this.bookLock().structure) return null;'), 'targetAt finds no new parent while locked');
+  assert.ok(view_ts.includes('if (!this.canSelectTopics() || !this.map || this.runAvailability.bookLock().structure) return null;'), 'targetAt finds no new parent while locked');
 });
 
 test('book lock: a structure lock adds no text block from any entry (the panel and palette add, a free block, the canvas right-click): Map.md is not written', async () => {
@@ -208,7 +208,7 @@ test('book lock: a structure lock adds no text block from any entry (the panel a
   h.view.addTextNodeUnder(node);
   await settle();
   h.view.selection.setSelected(null);
-  h.view.viewportEl = { clientWidth: 800, clientHeight: 600, getBoundingClientRect: () => ({ left: 0, right: 800, top: 0, bottom: 600 }) };
+  h.view.mapCanvas.viewportEl = { clientWidth: 800, clientHeight: 600, getBoundingClientRect: () => ({ left: 0, right: 800, top: 0, bottom: 600 }) };
   h.view.addTextNodeUnder();
   await settle();
   assert.equal(await h.view.app.vault.read(file), before, 'no text block is written while the book writes');
@@ -219,7 +219,7 @@ test('book lock: a structure lock adds no text block from any entry (the panel a
   const items = [];
   const chain = it => ({ setTitle(x) { it.title = x; return this; }, setIcon() { return this; }, setDisabled(d) { it.disabled = d; return this; }, onClick(fn) { it.fn = fn; return this; }, dom: { addClass() {}, createSpan(o) { it.hints.push(o.text); } } });
   h.view.newMenu = () => ({ setUseNativeMenu() {}, addItem(build) { const it = { hints: [] }; build(chain(it)); items.push(it); return this; }, addSeparator() { return this; }, showAtMouseEvent() {} });
-  h.view.stagePoint = () => ({ x: 10, y: 10 });
+  h.view.mapCanvas.stagePoint = () => ({ x: 10, y: 10 });
   h.view.onCanvasContextMenu({ target: { closest: () => null }, clientX: 5, clientY: 5, preventDefault() {} });
   const row = items.find(i => i.title === tr('ui.text_node_add_here'));
   assert.ok(row, 'the row stays');
@@ -243,9 +243,9 @@ const cardMenus = h => {
   return opened;
 };
 const boundCardRightClick = (h, target) => {
-  h.view.viewportEl = dom.element('div');
+  h.view.mapCanvas.viewportEl = dom.element('div');
   h.view.setupCanvasImageInput();
-  h.view.viewportEl.fire('contextmenu', { target: { closest: sel => (sel === '.vam-node' ? target : null) }, clientX: 5, clientY: 5 });
+  h.view.mapCanvas.viewportEl.fire('contextmenu', { target: { closest: sel => (sel === '.vam-node' ? target : null) }, clientX: 5, clientY: 5 });
 };
 test('G04-z: while the notes load the real contextmenu binding opens the card list, rows greyed with the reason, same as ⋯; selection mode, presentation and other targets open nothing', async () => {
   const h = await harness({ book: false });
@@ -255,7 +255,7 @@ test('G04-z: while the notes load the real contextmenu binding opens the card li
   // Re-render while loading, then right-click through the binding.
   const stage = h.paint();
   h.view.contentEl = stage;
-  const card = h.view.cardEls.get(h.ids.a);
+  const card = h.view.mapCanvas.cardEls.get(h.ids.a);
   const more = byCls(card, 'vam-card-tool-more')[0];
   more.getBoundingClientRect = () => ({ left: 0, bottom: 0 });
   const opened = cardMenus(h);
@@ -276,7 +276,7 @@ test('G04-z: while the notes load the real contextmenu binding opens the card li
     assert.deepEqual(row.hints, [tr('ui.card_action_off_notes_loading')], `⋯ ${row.title}: same reason as the right-click`);
   }
   // Another target while loading (the empty canvas) still opens nothing.
-  h.view.viewportEl.fire('contextmenu', { target: { closest: () => null }, clientX: 5, clientY: 5 });
+  h.view.mapCanvas.viewportEl.fire('contextmenu', { target: { closest: () => null }, clientX: 5, clientY: 5 });
   assert.equal(opened.length, 2, 'the empty canvas stays shut');
   // Topic selection: ⋯ is not drawn, so no menu.
   h.view.selection.toggleMultiSelect();
@@ -310,7 +310,7 @@ test('notes loading (decision #35, P1.1): the card ⋯ and right-click open, eve
   h.view.newMenu = () => { const items = []; opened.push(items); return { setUseNativeMenu() {}, addItem(build) { const it = { hints: [] }; build(chain(it)); items.push(it); return this; }, addSeparator() { return this; }, showAtPosition() {}, showAtMouseEvent() {} }; };
   more[0].fire('click', { metaKey: false, ctrlKey: false });
   assert.equal(opened.length, 1, '⋯ opens while the notes load');
-  const card = h.view.cardEls.get(h.ids.a);
+  const card = h.view.mapCanvas.cardEls.get(h.ids.a);
   h.view.onCanvasContextMenu({ target: { closest: sel => (sel === '.vam-node' ? card : null) }, clientX: 5, clientY: 5, preventDefault() {} });
   assert.equal(opened.length, 2, 'the right-click opens while the notes load');
   for (const [name, rows] of [['⋯', opened[0]], ['right-click', opened[1]]]) {

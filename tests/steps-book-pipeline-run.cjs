@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const S = require('./support.cjs');
 const { load: loadReplay } = require('./support-replay.cjs');
 const { BookPipelineRuns, BookPipelineRunError } = S.load('experiences/visual-map/book-pipeline-run.ts');
+const { PictureClaims } = S.load('core/book-pipeline/picture-claims.ts');
 const { bodyImageUrls, replaceBodyImages, unsafeBody, convertSourceAnchors, expansionUnsafe, expansionUnsafeRule } = S.load('core/book-pipeline/body-safety.ts');
 const { BudgetExhaustedError } = S.load('core/admission.ts');
 const { readBookPipeline, closingPageSkipped } = S.load('core/book-pipeline/model.ts');
@@ -1638,7 +1639,7 @@ test('T5 trial: retryTrial reruns only the trial cards with the models read agai
 });
 
 // ---- Cover image review M-2: the trial retry and back-to-plan paths give a card's cover key back (one picture once per book) ----
-test('cover key release: releasePictures frees a card\'s body picture keys and its cover key; retryTrial and backToPlan call it for every trial card that has a cover block', async () => {
+test('cover key release: releaseCard frees a card\'s body picture keys and its cover key; retryTrial and backToPlan call it for every trial card that has a cover block', async () => {
   const blockLib = S.load('core/book-pipeline/cover-block.ts');
   const { imageKey: keyOf } = S.load('core/book-pipeline/image-dedupe.ts');
   const COVER_URL = 'https://upload.wikimedia.org/wikipedia/commons/thumb/c/cd/CoverX.jpg/1280px-CoverX.jpg';
@@ -1646,15 +1647,20 @@ test('cover key release: releasePictures frees a card\'s body picture keys and i
   const block = blockLib.composeCoverBlock('chapter', 'zh', { file: 'B/封面圖/x.png', url: COVER_URL, caption: 'c', sourceUrl: 'https://commons.wikimedia.org/wiki/File:CoverX.jpg' });
   const withCover = raw => blockLib.putCoverBlock(raw, block);
   // 1. the method itself
-  const drive = { usedImages: new Set([keyOf(COVER_URL), keyOf(BODY_URL), 'other']) };
-  BookPipelineRuns.prototype.releasePictures.call({}, drive, { raw: withCover('# T\n\nx\n'), detail: `text\n\n![b](${BODY_URL})\n` });
-  assert.deepEqual([...drive.usedImages], ['other'], 'cover and body keys are gone, others stay');
+  const claims = new PictureClaims();
+  claims.claim('a', [keyOf(COVER_URL), keyOf(BODY_URL), 'other'], []);
+  claims.releaseCard({ raw: withCover('# T\n\nx\n'), detail: `text\n\n![b](${BODY_URL})\n` });
+  assert.deepEqual([...claims.images], ['other'], 'cover and body keys are gone, others stay');
   // 2. the two paths
   for (const path of ['retryTrial', 'backToPlan']) {
     const r = await trialRig({ planReview: path === 'backToPlan' });
     const released = [];
-    const original = BookPipelineRuns.prototype.releasePictures;
-    r.runs.releasePictures = function (drive, card) { released.push(blockLib.coverSourceKey(card.raw)); return original.call(this, drive, card); };
+    const set = r.runs.drives.set.bind(r.runs.drives);
+    r.runs.drives.set = (key, drive) => {
+      const claims = drive.pictures.claims, original = claims.releaseCard.bind(claims);
+      claims.releaseCard = card => { released.push(blockLib.coverSourceKey(card.raw)); return original(card); };
+      return set(key, drive);
+    };
     await r.runs.start(r.mapPath);
     if (path === 'backToPlan') { await r.runs.startTrial(r.mapPath); await idle(r); } else await toTrialGate(r);
     await toTrialGate(r);

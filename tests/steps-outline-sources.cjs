@@ -142,7 +142,7 @@ function viewRig({ groups = [], readError = null } = {}) {
   const view = Object.create(VisualAgentMapView.prototype);
   Object.assign(view, { plugin, path: 'Maps/M.md', map: { title: 'M', nodes: [] }, startShallowResearch: async () => { researched.push(1); } });
   // The real readMapSourceGroups runs over this reader: a failure gives no sources, a stop stays a stop.
-  view.taskSourceSettings = () => ({ mapSources: async () => { calls.read++; if (readError) throw readError; return groups; } });
+  view.cardContext.taskSourceSettings = () => ({ mapSources: async () => { calls.read++; if (readError) throw readError; return groups; } });
   return { view, sent, condensed, researched, calls };
 }
 
@@ -173,14 +173,15 @@ test('view: no sources leaves the request untouched; a read failure means no sou
 
 test('view: the dialog expand entry and the import window both pass the request through withOutlineSources; expand starts no shallow research', () => {
   const fs = require('node:fs');
-  const src = fs.readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
-  const chatExpand = src.slice(src.indexOf('private async chatExpand('), src.indexOf('private async chatSynthesize('));
-  assert.ok(chatExpand.includes('this.quickOutline(parent)'), 'chat and map-chat expand both run through quickOutline');
+  const expandSrc = fs.readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/chat-expand.ts'), 'utf8');
+  const chatExpand = expandSrc.slice(expandSrc.indexOf('async chatExpand('), expandSrc.indexOf('launchChatTask('));
+  assert.ok(chatExpand.includes('this.outlineAi.quickOutline(parent)'), 'chat and map-chat expand both run through quickOutline');
   assert.ok(!/shallowResearch:\s*true/.test(chatExpand), 'chat expand never asks for shallow research');
   assert.ok(chatExpand.includes('researchMode: "local"'));
-  const quick = src.slice(src.indexOf('private quickOutline('), src.indexOf('create: (nodes, options)'));
-  assert.ok(quick.includes('await this.withOutlineSources('), 'expand reads the sources');
-  const generator = src.slice(src.indexOf('private outlineGenerator('), src.indexOf('private reopenOutlineDraft('));
-  assert.ok(generator.includes('await this.withOutlineSources('), 'import AI generation reads the sources');
+  const ai = fs.readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/outline-ai-draft.ts'), 'utf8');
+  const quick = ai.slice(ai.indexOf('quickOutline(node: MapNode)'), ai.indexOf('create: (nodes, options)'));
+  assert.ok(quick.includes('await this.host.withSources('), 'expand reads the sources');
+  const generator = ai.slice(ai.indexOf('outlineGenerator(initialTopic'), ai.indexOf('private reopenOutlineDraft('));
+  assert.ok(generator.includes('await this.host.withSources('), 'import AI generation reads the sources');
   assert.ok(!/startShallowResearch|referenceGroups/.test(quick + generator.slice(0, generator.indexOf('forService'))), 'no research started from the generators');
 });

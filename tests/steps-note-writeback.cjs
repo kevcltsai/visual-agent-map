@@ -558,7 +558,7 @@ async function wiring({ kind = 'hypothesis', detail = OLD, reply, language = 'zh
   if (kind === 'hypothesis') topHypothesisStyles(host);
   const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...S.obsidian, Notice: class {} } });
   const view = new VisualAgentMapView({ app }, S.attachTopicRuns(host));
-  Object.assign(view, { path: MAP_PATH, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, hydrate: async () => {}, ancestorContext: async () => '', updateHistoryButtons() {} });
+  Object.assign(view, { path: MAP_PATH, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, ancestorContext: async () => '', updateHistoryButtons() {} }); Object.assign(view.mapWrite ??= {}, { hydrate: async () => {} });
   const before = await repo.readNote(node.path);
   const run = async (request = {}, over = {}) => {
     const handle = await view.runAgent(node, undefined, message => calls.failed.push(message), { task: 'go', researchMode: 'local', outputLanguage: language, ...request });
@@ -575,7 +575,7 @@ const hypothesisReply = context => {
 };
 // A failed write-back restores the status, which moves the `updated` stamp; everything else must be byte for byte the same.
 const stable = text => String(text).replace(/^updated: .*$/m, 'updated: <t>');
-const fresh = async w => ({ ...(await w.view.detailTemplateFor(w.node)), updateMode: 'fresh' });
+const fresh = async w => ({ ...(await w.view.cardContext.detailTemplateFor(w.node)), updateMode: 'fresh' });
 
 test('top through the real run: old text stays, new sections go on top with a dated heading, one log line is added, one AI call (counterexamples 11, 14, 15)', async () => {
   const w = await wiring({ reply: hypothesisReply });
@@ -673,8 +673,8 @@ test('fresh: missing backup or read hooks count as a failed backup and write not
   const rawBefore = w.raw();
   const runStyle = await fresh(w);
   for (const missing of [['backupNote'], ['readRaw'], ['backupNote', 'readRaw']]) {
-    const original = Object.getPrototypeOf(w.view).writebackHooks;
-    w.view.writebackHooks = function () { const hooks = original.call(this); for (const key of missing) delete hooks[key]; return hooks; };
+    const original = Object.getPrototypeOf(w.view.noteRecord).writebackHooks;
+    w.view.noteRecord.writebackHooks = function () { const hooks = original.call(this); for (const key of missing) delete hooks[key]; return hooks; };
     await w.run({ runStyle });
     assert.equal(stable(w.raw()), stable(rawBefore), missing.join('+'));
     assert.ok(MSG.backupFailed.includes(w.calls.failed.at(-1)), missing.join('+'));
@@ -765,10 +765,10 @@ test('map chat starts no run of its own: its research goes through view.runAgent
 test('integrate children: top keeps the old text, fresh backs up and carries old links over, merge adds one log line (counterexamples 8, 9)', async () => {
   const integrate = async (w, runStyle) => {
     const extra = { referenceGroups: [{ id: 'g', name: 'G', location: 'x', documents: [{ path: 'S.md', content: '來源內容' }] }], outputLanguage: 'zh-TW', researchMode: 'local' };
-    const original = w.view.detailTemplateFor;
-    if (runStyle) w.view.detailTemplateFor = async (...args) => ({ ...(await original.apply(w.view, args)), updateMode: runStyle });
-    await w.view.integrateChildren(w.node, extra, '', async (_result, write, summary, detail) => { await write(summary, detail); }, message => w.calls.failed.push(message));
-    w.view.detailTemplateFor = original;
+    const original = w.view.cardContext.detailTemplateFor;
+    if (runStyle) w.view.cardContext.detailTemplateFor = async (...args) => ({ ...(await original.apply(w.view.cardContext, args)), updateMode: runStyle });
+    await w.view.topicIntegration.integrateChildren(w.node, extra, '', async (_result, write, summary, detail) => { await write(summary, detail); }, message => w.calls.failed.push(message));
+    w.view.cardContext.detailTemplateFor = original;
   };
   const top = await wiring({ reply: hypothesisReply });
   await integrate(top);
@@ -800,7 +800,7 @@ test('integrate children: top keeps the old text, fresh backs up and carries old
 
 test('integrate children: a failed top invariant or a failed backup writes nothing and reports why (counterexamples 2, 7)', async () => {
   const run = async w => {
-    await w.view.integrateChildren(w.node, { referenceGroups: [{ id: 'g', name: 'G', location: 'x', documents: [{ path: 'S.md', content: 'x' }] }], outputLanguage: 'zh-TW', researchMode: 'local' }, '', async (_r, write, summary, detail) => { await write(summary, detail); }, message => w.calls.failed.push(message));
+    await w.view.topicIntegration.integrateChildren(w.node, { referenceGroups: [{ id: 'g', name: 'G', location: 'x', documents: [{ path: 'S.md', content: 'x' }] }], outputLanguage: 'zh-TW', researchMode: 'local' }, '', async (_r, write, summary, detail) => { await write(summary, detail); }, message => w.calls.failed.push(message));
   };
   const top = await wiring({ reply: hypothesisReply });
   const topRaw = top.raw();
@@ -811,9 +811,9 @@ test('integrate children: a failed top invariant or a failed backup writes nothi
 
   const fr = await wiring({ kind: 'topic', reply: () => reply(`### ${names.core}\n\n全新`) });
   const frRaw = fr.raw();
-  const original = fr.view.detailTemplateFor;
-  fr.view.detailTemplateFor = async (...args) => ({ ...(await original.apply(fr.view, args)), updateMode: 'fresh' });
-  fr.view.writebackHooks = () => ({});
+  const original = fr.view.cardContext.detailTemplateFor;
+  fr.view.cardContext.detailTemplateFor = async (...args) => ({ ...(await original.apply(fr.view.cardContext, args)), updateMode: 'fresh' });
+  fr.view.noteRecord.writebackHooks = () => ({});
   await run(fr);
   assert.equal(stable(fr.raw()), stable(frRaw));
   assert.ok(fr.calls.failed.some(message => MSG.backupFailed.some(text => message.includes(text))), fr.calls.failed.join('|'));
@@ -897,7 +897,7 @@ test('F1 entries: proposeChildren, proposeIntegrationDirections and a selection 
 
   const directions = await wiring({ kind: 'topic', reply: proposalReply });
   unrefreshedStyles(directions);
-  await directions.view.proposeIntegrationDirections(directions.node, { ...proposalOptions, researchDepth: 'normal', referenceGroups: [{ id: 'g', name: 'G', location: 'x', documents: [{ path: 'S.md', content: '來源內容' }] }] }, () => {}, message => assert.fail(message));
+  await directions.view.topicIntegration.proposeIntegrationDirections(directions.node, { ...proposalOptions, researchDepth: 'normal', referenceGroups: [{ id: 'g', name: 'G', location: 'x', documents: [{ path: 'S.md', content: '來源內容' }] }] }, () => {}, message => assert.fail(message));
   assert.equal(directions.calls.asks.length, 1);
   assert.match(directions.calls.asks[0].toneText ?? '', /pirate/, 'proposeIntegrationDirections');
 
@@ -906,7 +906,7 @@ test('F1 entries: proposeChildren, proposeIntegrationDirections and a selection 
   const second = await selection.repo.createNote('第二', 'model-a', selection.view.map, MAP_PATH, 'workspace');
   selection.view.map.nodes.push(second);
   await selection.repo.updateNote(second.path, { detail: '二的內容', summary: '二', status: 'completed' });
-  await selection.view.startSelectionSynthesis([selection.node, second], { ...proposalOptions, researchDepth: 'normal', synthesisTitle: 'S' }, null, message => assert.fail(message), () => {});
+  await selection.view.selectionSynthesis.startSelectionSynthesis([selection.node, second], { ...proposalOptions, researchDepth: 'normal', synthesisTitle: 'S' }, null, message => assert.fail(message), () => {});
   await new Promise(resolve => setTimeout(resolve, 50));
   assert.equal(selection.calls.asks.length, 1);
   assert.match(selection.calls.asks[0].toneText ?? '', /pirate/, 'startSelectionSynthesis');
@@ -920,8 +920,8 @@ test('F1 entries: an AI merge reads a style file that was not loaded yet (its re
   w.view.notes = new Map(await Promise.all(w.view.map.nodes.map(async item => [item.id, await w.repo.readNote(item.path, w.view.map)])));
   w.host.confirmAiUsage = async (_model, run) => { await run(); return true; };
   w.host.currentModelChoice = () => ({ model: 'model-a' });
-  const began = await w.view.startMergeDraft('合併', { path: MAP_PATH, mapId: 'map-a', parentId: null, sources: [a, b].map(item => ({ id: item.id, path: item.path })) }, () => {}, new AbortController().signal);
-  await w.view.mergeDrafts.tasks.get(MAP_PATH)?.run;
+  const began = await w.view.mergeFlow.startMergeDraft('合併', { path: MAP_PATH, mapId: 'map-a', parentId: null, sources: [a, b].map(item => ({ id: item.id, path: item.path })) }, () => {}, new AbortController().signal);
+  await w.view.mergeFlow.mergeDrafts.tasks.get(MAP_PATH)?.run;
   assert.equal(began, true);
   assert.deepEqual(plain(w.calls.asks[0].detailTemplate.sections.map(section => section.name)), ['Mine A', 'Mine B']);
 });
@@ -940,8 +940,8 @@ test('F1 entries: every mapStyle and proposalTone call site in the view awaits i
 test('F1 fresh: the note file differing from the run start is reported as outdated before any backup is made', async () => {
   const w = await wiring({ kind: 'topic', reply: () => { w.answered = true; return reply(`### ${names.core}\n\n全新結論 F1`); } });
   const rawBefore = w.raw();
-  const original = Object.getPrototypeOf(w.view).writebackHooks;
-  w.view.writebackHooks = function () {
+  const original = Object.getPrototypeOf(w.view.noteRecord).writebackHooks;
+  w.view.noteRecord.writebackHooks = function () {
     const hooks = original.call(this);
     const read = hooks.readRaw;
     return { ...hooks, readRaw: async path => { const text = await read(path); return w.answered ? `${text}\nedited elsewhere` : text; } };
@@ -957,8 +957,8 @@ test('F1 fresh: the note file differing from the run start is reported as outdat
 test('F1 fresh: a note file that cannot be read stops the run before any AI call (research and synthesis)', async () => {
   const research = await wiring({ kind: 'topic', reply: () => reply(`### ${names.core}\n\n全新`) });
   const rawBefore = research.raw();
-  const original = Object.getPrototypeOf(research.view).writebackHooks;
-  research.view.writebackHooks = function () { return { ...original.call(this), readRaw: async () => { throw new Error('gone'); } }; };
+  const original = Object.getPrototypeOf(research.view.noteRecord).writebackHooks;
+  research.view.noteRecord.writebackHooks = function () { return { ...original.call(this), readRaw: async () => { throw new Error('gone'); } }; };
   const handle = await research.run({ runStyle: await fresh(research) });
   assert.equal(research.calls.asks.length, 0, 'research: no AI call');
   assert.equal(stable(research.raw()), stable(rawBefore));
@@ -968,11 +968,11 @@ test('F1 fresh: a note file that cannot be read stops the run before any AI call
 
   const integrate = await wiring({ kind: 'topic', reply: () => reply(`### ${names.core}\n\n全新`) });
   const raw2 = integrate.raw();
-  const original2 = Object.getPrototypeOf(integrate.view).writebackHooks;
-  integrate.view.writebackHooks = function () { return { ...original2.call(this), readRaw: async () => { throw new Error('gone'); } }; };
-  const template = integrate.view.detailTemplateFor;
-  integrate.view.detailTemplateFor = async (...args) => ({ ...(await template.apply(integrate.view, args)), updateMode: 'fresh' });
-  await integrate.view.integrateChildren(integrate.node, { referenceGroups: [{ id: 'g', name: 'G', location: 'x', documents: [{ path: 'S.md', content: 'x' }] }], outputLanguage: 'zh-TW', researchMode: 'local' }, '', async (_r, write, summary, detail) => { await write(summary, detail); }, message => integrate.calls.failed.push(message));
+  const original2 = Object.getPrototypeOf(integrate.view.noteRecord).writebackHooks;
+  integrate.view.noteRecord.writebackHooks = function () { return { ...original2.call(this), readRaw: async () => { throw new Error('gone'); } }; };
+  const template = integrate.view.cardContext.detailTemplateFor;
+  integrate.view.cardContext.detailTemplateFor = async (...args) => ({ ...(await template.apply(integrate.view.cardContext, args)), updateMode: 'fresh' });
+  await integrate.view.topicIntegration.integrateChildren(integrate.node, { referenceGroups: [{ id: 'g', name: 'G', location: 'x', documents: [{ path: 'S.md', content: 'x' }] }], outputLanguage: 'zh-TW', researchMode: 'local' }, '', async (_r, write, summary, detail) => { await write(summary, detail); }, message => integrate.calls.failed.push(message));
   assert.equal(integrate.calls.asks.length, 0, 'integration: no AI call');
   assert.equal(stable(integrate.raw()), stable(raw2));
   assert.ok(MSG.backupFailed.includes(integrate.calls.failed[0]), integrate.calls.failed[0]);

@@ -31,10 +31,10 @@ function harness({ layout, notes = [] } = {}) {
       addEventListener(name, handler) { handlers.set(name, handler); }, removeEventListener(name) { handlers.delete(name); }, setPointerCapture() {} };
   };
   const cards = Object.fromEntries(nodes.map(n => [n.id, make(n.id)]));
-  view.cardEls = new Map(Object.entries(cards));
+  view.mapCanvas.cardEls = new Map(Object.entries(cards));
   const pathOf = () => { const attrs = {}; return { attrs, setAttribute(name, value) { attrs[name] = value; } }; };
   const edges = { 'root>a': pathOf(), 'a>c': pathOf(), 'root>b': pathOf(), 'root>d': pathOf() };
-  view.edgeEls = new Map(Object.entries(edges).map(([k, v]) => [k.replace('>', SEP), v]));
+  view.mapCanvas.edgeEls = new Map(Object.entries(edges).map(([k, v]) => [k.replace('>', SEP), v]));
   const relation = pathOf();
   view.relationEls = new Map([[`b${SEP}d`, relation]]);
   view.relationHitEls = new Map(); view.relationGapEls = new Map(); view.placeRelationLabel = () => {};
@@ -42,7 +42,7 @@ function harness({ layout, notes = [] } = {}) {
   view.chat = { hitTest: (x) => x >= 5000, setDropHighlight() {}, addTopicReference: id => references.push(id) };
   const changes = [];
   view.enqueue = work => work();
-  view.mapChange = async change => { changes.push(change); };
+  view.mapWrite.mapChange = async change => { changes.push(change); };
   for (const n of nodes) view.enableDrag(cards[n.id], n);
   setSelection(view, true, ['a', 'b']);
   const down = (id, x = 0, y = 0) => cards[id].handlers.get('pointerdown')({ target: { closest: () => null }, button: 0, pointerId: 1, clientX: x, clientY: y });
@@ -140,7 +140,7 @@ test('dragging a card that is not picked does not move anything; dropping it on 
 test('a merging member blocks the whole group with one Notice', () => {
   const notes = [];
   const h = harness({ notes });
-  h.view.mergeDrafts.tasks.set(h.view.path, { mapPath: h.view.path, sources: [{ id: 'b', path: 'b.md' }], controller: new AbortController(), state: 'running' });
+  h.view.mergeFlow.mergeDrafts.tasks.set(h.view.path, { mapPath: h.view.path, sources: [{ id: 'b', path: 'b.md' }], controller: new AbortController(), state: 'running' });
   h.down('a'); h.fire('a', 'pointermove', 40, 0); h.fire('a', 'pointermove', 80, 0); h.flush();
   assert.equal(notes.length, 1); assert.equal(notes[0], 'Merging; try again when it finishes');
   h.fire('a', 'pointerup', 80, 0);
@@ -267,13 +267,13 @@ const renderedCheckbox = () => {
   });
   const nodes = [support.node('a'), Object.assign(support.node('b'), { x: 400 })];
   const view = new View({ app: {} }, support.attachTopicRuns({ running: new Set(), activeTasks: new Map(), pendingSuggestions: new Map(), expansionBatches: new Map(), detailsShown: () => false, setOutlineActive() {} }));
-  view.stageEl = element('stage'); view.map = support.map(nodes);
+  view.mapCanvas.stageEl = element('stage'); view.map = support.map(nodes);
   view.notes = new Map(nodes.map(n => [n.id, { title: n.id, summary: '', status: 'completed' }]));
-  view.render = () => {}; view.enqueue = work => work(); view.mapChange = async () => {};
-  view.edgeEls = new Map(); view.relationEls = new Map(); view.relationHitEls = new Map(); view.relationGapEls = new Map();
+  view.render = () => {}; view.enqueue = work => work(); view.mapWrite.mapChange = async () => {};
+  view.mapCanvas.edgeEls = new Map(); view.relationEls = new Map(); view.relationHitEls = new Map(); view.relationGapEls = new Map();
   setSelection(view, true, ['a', 'b']);
   for (const n of nodes) view.renderNode(n);
-  const card = view.cardEls.get('a');
+  const card = view.mapCanvas.cardEls.get('a');
   const box = view.cardChecks.get('a');
   const click = () => { const e = { prevented: false, preventDefault() { this.prevented = true; }, stopPropagation() {} }; box.checked = !box.checked; box.listeners.get('click')(e); if (e.prevented) box.checked = !box.checked; };
   return { view, card, box, click };
@@ -313,16 +313,16 @@ function dropOneCard(multi) {
     cards[n.id] = { handlers, style: {}, offsetLeft: n.x, offsetTop: n.y, offsetWidth: 280, offsetHeight: 100,
       addEventListener(name, handler) { handlers.set(name, handler); }, removeEventListener(name) { handlers.delete(name); }, setPointerCapture: idle };
   }
-  view.cardEls = new Map(Object.entries(cards));
-  view.edgeEls = new Map(); view.relationEls = new Map(); view.relationHitEls = new Map(); view.relationGapEls = new Map();
-  view.enqueue = runNow; view.mapChange = keepChange;
+  view.mapCanvas.cardEls = new Map(Object.entries(cards));
+  view.mapCanvas.edgeEls = new Map(); view.relationEls = new Map(); view.relationHitEls = new Map(); view.relationGapEls = new Map();
+  view.enqueue = runNow; view.mapWrite.mapChange = keepChange;
   for (const n of nodes) view.enableDrag(cards[n.id], n);
   if (multi) setSelection(view, true, ['a', 'b']);
   const id = 'a';
   cards[id].handlers.get('pointerdown')({ target: { closest: () => null }, button: 0, pointerId: 1, clientX: 0, clientY: 0 });
   cards[id].handlers.get('pointermove')({ type: 'pointermove', clientX: 50, clientY: 30 });
   cards[id].handlers.get('pointerup')({ type: 'pointerup', clientX: 50, clientY: 30 });
-  view.cardEls = new Map(); // a repaint replaces the cards
+  view.mapCanvas.cardEls = new Map(); // a repaint replaces the cards
   return Object.values(cards).map(card => new WeakRef(card));
 }
 const collect = () => { require('node:v8').setFlagsFromString('--expose-gc'); require('node:vm').runInNewContext('gc')(); };

@@ -32,12 +32,12 @@ function harness({ notes = [] } = {}) {
       addEventListener(name, handler) { handlers.set(name, handler); }, removeEventListener(name) { handlers.delete(name); }, setPointerCapture() {} };
   };
   const cards = Object.fromEntries(nodes.map(n => [n.id, make(n.id)]));
-  view.cardEls = new Map(Object.entries(cards));
-  view.edgeEls = new Map(); view.relationEls = new Map(); view.relationHitEls = new Map(); view.relationGapEls = new Map(); view.placeRelationLabel = () => {};
+  view.mapCanvas.cardEls = new Map(Object.entries(cards));
+  view.mapCanvas.edgeEls = new Map(); view.relationEls = new Map(); view.relationHitEls = new Map(); view.relationGapEls = new Map(); view.placeRelationLabel = () => {};
   const references = [], errors = [], changes = [];
   view.chat = { hitTest: x => x >= 5000, setDropHighlight() {}, addTopicReference: id => references.push(id) };
   view.enqueue = work => work().catch(error => errors.push(error.message));
-  view.mapChange = async change => { changes.push(change); };
+  view.mapWrite.mapChange = async change => { changes.push(change); };
   view.render = () => {};
   for (const n of nodes) view.enableDrag(cards[n.id], n);
   const at = id => nodes.find(n => n.id === id);
@@ -95,7 +95,7 @@ test('a descendant is not highlighted; dropping there puts the card back, writes
 
 test('a card that is merging stays put and cannot change parent', () => {
   const h = harness();
-  h.view.mergeDrafts.tasks.set(h.view.path, { mapPath: h.view.path, sources: [{ id: 'd', path: 'd.md' }], controller: new AbortController(), state: 'running' });
+  h.view.mergeFlow.mergeDrafts.tasks.set(h.view.path, { mapPath: h.view.path, sources: [{ id: 'd', path: 'd.md' }], controller: new AbortController(), state: 'running' });
   h.drag('d', 450, 250); assert.deepEqual(h.lit(), []);
   h.drop('d', 450, 250);
   assert.equal(h.changes.length, 0); assert.deepEqual(h.notes, ['Merging; try again when it finishes']);
@@ -103,7 +103,7 @@ test('a card that is merging stays put and cannot change parent', () => {
 
 test('a target that is merging is refused with the existing Notice', () => {
   const h = harness();
-  h.view.mergeDrafts.tasks.set(h.view.path, { mapPath: h.view.path, sources: [{ id: 'b', path: 'b.md' }], controller: new AbortController(), state: 'running' });
+  h.view.mergeFlow.mergeDrafts.tasks.set(h.view.path, { mapPath: h.view.path, sources: [{ id: 'b', path: 'b.md' }], controller: new AbortController(), state: 'running' });
   h.drag('d', 450, 250); h.drop('d', 450, 250);
   assert.equal(h.changes.length, 0); assert.deepEqual(h.notes, ['Merging; try again when it finishes']);
 });

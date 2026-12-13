@@ -39,12 +39,12 @@ async function harness(spec) {
     mutate: async fn => fn()
   });
   const view = new VisualAgentMapView({ app }, plugin);
-  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.stageEl = element('div');
+  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.mapCanvas.stageEl = element('div');
   // A shown canvas of a fixed size: focusNode moves the camera for real and saves it like a pan.
-  view.viewportEl = { clientWidth: 1200, clientHeight: 800 };
+  view.mapCanvas.viewportEl = { clientWidth: 1200, clientHeight: 800 };
   view.transform = () => {}; view.openDetails = () => {}; view.render = () => {};
   view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)])));
-  view.cardHeightOf = () => 180;
+  view.mapLayout.cardHeightOf = () => 180;
   const node = title => view.map.nodes.find(n => view.notes.get(n.id)?.title === title);
   const mapWrites = () => writes.filter(([p]) => p === MAP);
   const noteWrites = () => writes.filter(([p]) => p !== MAP && p.includes('/Notes/'));
@@ -96,7 +96,7 @@ test('B30: moving a card without crossing a sibling writes Map.md once and no to
   h.writes.length = 0;
   const b = h.node('B');
   const edit = h.view.cardDropEdit(b.id, { x: 460, y: 320 }, 460 + 150);
-  await h.view.mapChange(edit);
+  await h.view.mapWrite.mapChange(edit);
   await wait(400);
   assert.equal(h.mapWrites().length, 1, 'one Map.md write');
   assert.deepEqual(h.noteWrites().map(([p]) => p), [], 'no topic note written by a plain move');
@@ -109,7 +109,7 @@ test('B30: a drop that passes a sibling re-orders the siblings, so only their pa
   const root = h.node('Root');
   const before = h.contents.get(root.path);
   h.writes.length = 0;
-  await h.view.mapChange(h.view.cardDropEdit(h.node('B').id, { x: 440, y: 700 }, 590));
+  await h.view.mapWrite.mapChange(h.view.cardDropEdit(h.node('B').id, { x: 440, y: 700 }, 590));
   await wait(400);
   assert.equal(h.mapWrites().length, 1, 'one Map.md write');
   assert.deepEqual(h.noteWrites().map(([p]) => p), [root.path], 'only the parent note');

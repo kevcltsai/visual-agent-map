@@ -41,7 +41,8 @@ async function harness(topics, plugin = {}) {
   repo.settings = host.settings;
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: class {} } });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
-  Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, hydrate: async () => {}, ancestorContext: async () => '', queueCharts() {} });
+  Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, ancestorContext: async () => '' }); Object.assign(view.mapWrite ??= {}, { hydrate: async () => {} });
+  view.noteRecord.queueCharts = () => {};
   const raw = node => contents.get(node.path);
   return { repo, view, host, nodes, calls, confirms, progress, raw };
 }
@@ -192,7 +193,7 @@ test('the host default label: the tree model unless the target topic resolves to
 test('merging with no upper topic uses the current model choice, not a direct read of the settings', async () => {
   const h = await harness([['Root', 'gpt-6-luna', 'workspace']]);
   h.host.currentModelChoice = () => ({ model: 'cur-x', reasoning: 'high' });
-  assert.deepEqual({ ...await h.view.mergeModel(null) }, { model: 'cur-x', reasoning: 'high' });
+  assert.deepEqual({ ...await h.view.mergeFlow.mergeModel(null) }, { model: 'cur-x', reasoning: 'high' });
 });
 
 // Find images is one setting (mapChatFindImages): every research entry's Standard research runs with visualMode on when it is on and off when

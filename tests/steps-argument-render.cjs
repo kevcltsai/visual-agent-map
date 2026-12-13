@@ -42,13 +42,13 @@ async function harness({ argument }) {
     mutate: work => Promise.resolve().then(work)
   });
   const view = new VisualAgentMapView({ app }, plugin);
-  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.stageEl = dom.element('div');
+  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.mapCanvas.stageEl = dom.element('div');
   view.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {};
-  view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  await view.hydrate();
+  view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
+  await view.mapWrite.hydrate();
   const host = { children: [], replaceChildren() { this.children = []; }, appendChild(child) { this.children.push(child); } };
-  view.edgesEl = host; view.relationsLayerEl = { children: [], replaceChildren() {}, appendChild() {} };
-  for (const [title] of SPEC) view.cardEls.set(id(title), { offsetLeft: 100, offsetTop: 40, offsetWidth: 300, offsetHeight: 80 });
+  view.mapCanvas.edgesEl = host; view.relationsLayerEl = { children: [], replaceChildren() {}, appendChild() {} };
+  for (const [title] of SPEC) view.mapCanvas.cardEls.set(id(title), { offsetLeft: 100, offsetTop: 40, offsetWidth: 300, offsetHeight: 80 });
   return { view, host, id, repo, tips: () => host.children.filter(c => c.classes.includes('vam-argument-tip')) };
 }
 
@@ -106,7 +106,7 @@ test('renderNode and refreshCard: managed cards skip the summary, the add-summar
   // The roll-up of a final question checks the lock before each card it integrates (chatRollupCard; same guard): 26 + 1.
   // Stored research plan: the lock check before a plan block is written to a card's note (planBlockPorts, one more call site, on top of the roll-up's): 27 + 1.
   // 全部校對 (tree proof): the knowledge cards it will write are counted before the run, and a locked one is skipped (blockedCards; same guard, no new AI entry): 28 + 1.
-  assert.equal(view.split('\n').filter(line => line.includes('aiLockReason(')).length, 29);
+  assert.equal(`${view}\n${fs.readFileSync(path.join(root, 'experiences/visual-map/run-availability.ts'), 'utf8')}\n${fs.readFileSync(path.join(root, 'experiences/visual-map/selection-synthesis.ts'), 'utf8')}\n${['chat-expand', 'chat-action-start', 'plan-blocks', 'topic-chat-request', 'topic-chat-work', 'title-suggest'].map(name => fs.readFileSync(path.join(root, `experiences/visual-map/${name}.ts`), 'utf8')).join('\n')}`.split('\n').filter(line => line.includes('aiLockReason(')).length, 29);
   // requirement change D-2026-12-02: the "Re-run with Standard" card action (one aiLockReason call site) was removed with the web/no-web choice: 23 - 1.
   const runtime = fs.readFileSync(path.join(root, 'experiences/visual-map/living-node-markdown.ts'), 'utf8');
   assert.match(runtime, /!readAiCard\(fm\)\s*\|\|\s*readAiLocked\(fm\)/);
@@ -152,14 +152,14 @@ test('card lock button: a managed card always shows a disabled, pressed lock tha
 test('setAiLock: managed nodes are filtered out and nothing is written; an ordinary map still locks', async () => {
   const h = await harness({ argument: true });
   const before = new Map(h.view.map.nodes.map(n => [n.id, JSON.stringify(h.view.notes.get(n.id))]));
-  h.view.beginMapTransaction = () => { throw new Error('must not write'); };
+  h.view.mapWrite.beginMapTransaction = () => { throw new Error('must not write'); };
   await h.view.setAiLock(h.view.map.nodes, true);
   assert.deepEqual(new Map(h.view.map.nodes.map(n => [n.id, JSON.stringify(h.view.notes.get(n.id))])), before);
 });
 
 test('multi-select lock menu item excludes managed nodes (source)', () => {
   const view = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
-  assert.match(view, /!!node && !this\.isArgumentCard\(node\.id\) && !!this\.notes\.get\(node\.id\)/);
+  assert.match(view, /!!node && !this\.cardContext\.isArgumentCard\(node\.id\) && !!this\.notes\.get\(node\.id\)/);
 });
 
 test('production createNote port: datum and need become evidence, hypothesis and conclusion keep theirs, the rest are topics', () => {

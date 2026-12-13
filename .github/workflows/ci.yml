@@ -229,3 +229,14 @@ jobs:
           name: test-deps
           path: test-deps.json
           retention-days: 30
+      # Only on a red run: names each failed test that also failed on another commit in the last 14 days (scripts/ci-repeat-failures.mjs).
+      # It cannot turn a green run red. The gate may have failed before its own checkout, so this checks out again.
+      - if: failure()
+        uses: actions/checkout@v5
+      - name: Report failures that repeat
+        if: failure()
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: node scripts/ci-repeat-failures.mjs "${{ github.run_id }}"

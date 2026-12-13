@@ -119,7 +119,7 @@ integrationTest('the "no conclusion yet" placeholder in a task prompt follows th
     const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian }); let view, seen;
     const plugin = { repo, settings: { ...DEFAULT_SETTINGS, language: 'zh-TW' }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, activeTasks: new Map(), pendingSuggestions: new Map(),
       askModel: async context => { seen = context; const error = new Error('stop'); error.name = 'AbortError'; throw error; }, mutate: async work => work(), views: () => [view] };
-    view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.hydrate = async () => {};
+    view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.mapWrite.hydrate = async () => {};
     try { await view.runAgent(n, undefined, undefined, { task: 'Research it', outputLanguage }); } catch { /* the model call is the stop point */ }
     assert.ok(seen, 'the model was asked');
     assert.match(seen.summary, expected); assert.doesNotMatch(seen.summary, absent);
@@ -135,7 +135,7 @@ integrationTest('counterexample: an ordinary research run starts its progress en
   const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, activeTasks: new Map(), pendingSuggestions: new Map(),
     researchProgress: { begin: (...args) => begun.push(args), newAttempt() {}, stage() {}, preview() {}, markSlow() {}, end() {}, get: () => undefined },
     askModel: async (_context, model) => { askedModel = model; const error = new Error('stop'); error.name = 'AbortError'; throw error; }, mutate: async work => work(), views: () => [view] };
-  view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.hydrate = async () => {};
+  view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.mapWrite.hydrate = async () => {};
   try { await startResearch(plugin, n, { map: mapDoc, request: { task: 'Research it' } }); } catch { /* the model call is the stop point */ }
   assert.ok(askedModel, 'the model was asked with a model id');
   assert.equal(begun.length, 1);
@@ -155,7 +155,7 @@ integrationTest('a successful AI task immediately updates summary and MD detail'
     askModel: (context, _model, _reasoning, signal, _onExchange, onAccepted) => { acceptedSignal = signal; assert.equal(context.mode, 'task'); assert.equal(context.task, 'One-time request'); assert.equal(context.rules, ''); assert.equal(context.detail, 'Existing detail'); assert.equal(context.workingFindings, 'Legacy finding'); assert.equal(context.sourceContext, ''); onAccepted?.(); return new Promise(resolve => { finishAi = () => resolve({ summary: 'Direct summary', detail: '### 核心結論\n\nDirect detail\n\n### 關鍵知識\n\nExisting detail; Legacy finding\n\n### 證據與來源\n\nSource\n\n### 取捨與限制\n\nNone\n\n### 待確認事項\n\nNone\n\n### 更新紀錄\n\n- Updated', suggestions: [] }); }); },
     rebuildDerivedData: async () => {}, mutate: async work => work(), views: () => [view]
   };
-  view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.hydrate = async () => {};
+  view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.mapWrite.hydrate = async () => {};
   const run = view.runAgent(n, undefined, undefined, { task: 'One-time request' }, () => {
     acceptedLaunch = true;
     assert.ok(plugin.activeTasks.has(n.path)); assert.ok(plugin.running.has(n.path));
@@ -202,7 +202,7 @@ integrationTest('research with an AI preview: the same reply writes summary, Det
     askModel: (context, _model, _reasoning, signal, _onExchange, onAccepted) => { acceptedSignal = signal; askedFlag = context.notePreview; assert.equal(context.mode, 'task'); assert.equal(context.task, 'One-time request'); assert.equal(context.rules, ''); assert.equal(context.detail, 'Existing detail'); assert.equal(context.workingFindings, 'Legacy finding'); assert.equal(context.sourceContext, ''); onAccepted?.(); return new Promise(resolve => { finishAi = () => resolve({ summary: 'Direct summary', detail: '### 核心結論\n\nDirect detail\n\n### 關鍵知識\n\nExisting detail; Legacy finding\n\n### 證據與來源\n\nSource\n\n### 取捨與限制\n\nNone\n\n### 待確認事項\n\nNone\n\n### 更新紀錄\n\n- Updated', suggestions: [], preview: '預覽第一段，比摘要詳細。\n\n| 項目 | 值 |\n| --- | --- |\n| a | 1 |' }); }); },
     rebuildDerivedData: async () => {}, mutate: async work => work(), views: () => [view]
   };
-  view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.hydrate = async () => {};
+  view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.mapWrite.hydrate = async () => {};
   const run = view.runAgent(n, undefined, undefined, { task: 'One-time request' }, () => {
     acceptedLaunch = true;
     assert.ok(plugin.activeTasks.has(n.path)); assert.ok(plugin.running.has(n.path));
@@ -253,7 +253,7 @@ integrationTest('cancelling a node task keeps its earlier Markdown and status', 
     askModel: (_context, _model, _reasoning, signal, _exchange, accepted) => { accepted?.(); return new Promise((_resolve, reject) => signal.addEventListener('abort', () => { const error = new Error('cancelled'); error.name = 'AbortError'; reject(error); }, { once: true })); },
     mutate: async work => work(), views: () => [view]
   };
-  view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = 'Map.md'; view.map = map([n]); view.render = () => {}; view.hydrate = async () => {};
+  view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = 'Map.md'; view.map = map([n]); view.render = () => {}; view.mapWrite.hydrate = async () => {};
   await startResearch(plugin, n, { map: view.map });
   assert.equal((await repo.readNote(n.path)).status, 'running');
   plugin.activeTasks.get(n.path).abort();
@@ -266,7 +266,7 @@ integrationTest('prelaunch AI failures release task ownership and preserve start
   await repo.updateNote(n.path, { prompt: 'Research', detail: 'Keep this' });
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian }); let view;
   const plugin = { repo, settings: { ...DEFAULT_SETTINGS }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, activeTasks: new Map(), pendingSuggestions: new Map(), askModel: async () => { assert.fail('provider must not start'); }, mutate: async work => work(), views: () => [view] };
-  view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = 'Map.md'; view.map = map([n]); view.render = () => {}; view.hydrate = async () => { throw new Error('hydrate failed'); };
+  view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = 'Map.md'; view.map = map([n]); view.render = () => {}; view.mapWrite.hydrate = async () => { throw new Error('hydrate failed'); };
   await assert.rejects(view.runAgent(n), /hydrate failed/);
   assert.equal((await repo.readNote(n.path)).status, 'idea'); assert.equal(plugin.activeTasks.size, 0); assert.equal(plugin.running.size, 0);
 
@@ -303,8 +303,8 @@ integrationTest('cancelling child synthesis restores the topic status and does n
     mutate: async work => work(), views: () => [view], recordFailure: (_context, error) => { reported = error.message; return error.message; }
   };
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-  view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.hydrate = async () => {};
-  const pending = view.integrateChildren(parent, { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [], signal: controller.signal });
+  view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.mapWrite.hydrate = async () => {};
+  const pending = view.topicIntegration.integrateChildren(parent, { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [], signal: controller.signal });
   await new Promise(resolve => setImmediate(resolve)); controller.abort(); await pending;
   const after = await repo.readNote(parent.path);
   assert.equal(after.status, 'completed'); assert.equal(after.summary, 'Existing conclusion'); assert.equal(after.detail, 'Existing knowledge');
@@ -320,7 +320,7 @@ integrationTest('provider failure keeps its original AI log stage during node er
     askModel: async (_context, _model, _reasoning, _signal, onExchange) => { onExchange(entry.id); throw new Error('provider timeout'); },
     mutate: async work => work(), views: () => [view], recordFailure: (_context, error) => error.message };
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-  view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = 'Map.md'; view.map = map([n]); view.render = () => {}; view.hydrate = async () => {};
+  view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = 'Map.md'; view.map = map([n]); view.render = () => {}; view.mapWrite.hydrate = async () => {};
   const originalError = console.error; console.error = () => {};
   try { await startResearch(plugin, n, { map: view.map }); await new Promise(resolve => setTimeout(resolve, 20)); }
   finally { console.error = originalError; }
@@ -336,7 +336,7 @@ integrationTest('shallow research with reply suggestions never touches the pendi
     askModel: async (_context, _model, _reasoning, _signal, onExchange) => { onExchange('exchange-1'); return { summary: 'Researched', detail: 'Result body', suggestions: [{ title: 'Proposal', task: 'Investigate', contribution: '' }], visualReferences: [] }; },
     mutate: async work => work(), views: () => [view], recordFailure: (_context, error) => { reported = error.message; return reported; } };
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-  view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = 'Map.md'; view.map = map([n]); view.render = () => {}; view.hydrate = async () => {};
+  view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = 'Map.md'; view.map = map([n]); view.render = () => {}; view.mapWrite.hydrate = async () => {};
   await startResearch(plugin, n, { map: view.map }); await new Promise(resolve => setTimeout(resolve, 20));
   assert.equal((await repo.readNote(n.path)).status, 'completed');
   assert.equal((await repo.readNote(n.path)).summary, 'Researched');
@@ -350,7 +350,7 @@ integrationTest('a completed but stale answer cannot overwrite an edited note', 
     repo, settings: { ...DEFAULT_SETTINGS }, running: new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {}, activeTasks: new Map(), pendingSuggestions: new Map(),
     askModel: (_context, _model, _reasoning, _signal, _exchange, accepted) => { accepted?.(); return new Promise(resolve => { finish = resolve; }); }, mutate: async work => work(), views: () => [view]
   };
-  view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = 'Map.md'; view.map = map([n]); view.render = () => {}; view.hydrate = async () => {};
+  view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = 'Map.md'; view.map = map([n]); view.render = () => {}; view.mapWrite.hydrate = async () => {};
   await startResearch(plugin, n, { map: view.map });
   await repo.updateNote(n.path, { detail: 'User edit' });
   finish({ summary: 'Stale summary', detail: 'Stale detail', suggestions: [], visualReferences: [] });
@@ -1112,7 +1112,7 @@ integrationTest('research write-back: a <sup> line with an angle-bracket link is
     const { NoteStyleStore } = load('ai/note-style-store.ts', { obsidian });
     const store = new NoteStyleStore({ settings: () => plugin.settings, port: {}, save: async () => {} });
     plugin.noteStyles = { runStyle: input => ({ ...store.runStyle(input), updateMode }) };
-    view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = 'Map.md'; view.map = map([n]); view.render = () => {}; view.hydrate = async () => {};
+    view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = 'Map.md'; view.map = map([n]); view.render = () => {}; view.mapWrite.hydrate = async () => {};
     await startResearch(plugin, n, { map: view.map, request: { task: 'Research it' } }); await new Promise(resolve => setTimeout(resolve, 20));
     const detail = (await repo.readNote(n.path)).detail;
     assert.ok(detail.includes('<sup>1 <a href="https://a.org/s">S</a></sup> Sleep matters.'), `${updateMode}: ${detail}`);
@@ -1142,7 +1142,7 @@ integrationTest('research write-back: old Detail has A and the rewrite has A (tw
     const store = new NoteStyleStore({ settings: () => plugin.settings, port: {}, save: async () => {} });
     plugin.noteStyles = { runStyle: input => ({ ...store.runStyle(input), updateMode }) };
     const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-    view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = 'Map.md'; view.map = map([n]); view.render = () => {}; view.hydrate = async () => {};
+    view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = 'Map.md'; view.map = map([n]); view.render = () => {}; view.mapWrite.hydrate = async () => {};
     await startResearch(plugin, n, { map: view.map, request: { task: 'Research it' } }); await new Promise(resolve => setTimeout(resolve, 20));
     const detail = (await repo.readNote(n.path)).detail;
     assert.equal((detail.match(/!\[A\]/g) || []).length, 1, `${updateMode}: exactly one A: ${detail}`);

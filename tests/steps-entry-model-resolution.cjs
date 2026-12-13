@@ -70,7 +70,7 @@ test('the AI outline generator sends the tree model and reasoning, not the conte
 test('structure review reads the tree resolution (no content resolution, no direct settings model in those functions)', () => {
   const source = fs.readFileSync(path.resolve(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
   const body = (start, end, text = source) => { const from = text.indexOf(start); assert.ok(from >= 0, start); const to = text.indexOf(end, from); assert.ok(to > from, end); return text.slice(from, to); };
-  const structure = body('  openStructureReview(scopeId', '  private reopenStructureReview(');
+  const structure = body('  openStructureReview(scopeId', '  reopenStructureReview(', fs.readFileSync(path.resolve(__dirname, '..', 'experiences/visual-map/structure-review-control.ts'), 'utf8'));
   assert.match(structure, /const \{ model, reasoning \} = this\.plugin\.treeModelChoice\(\)/);
   assert.doesNotMatch(structure, /currentModelChoice|settings\.cliModel|settings\.cliReasoning|settings\.treeModel|settings\.treeReasoning/);
 });

@@ -111,12 +111,12 @@ async function harness() {
   });
   const view = new VisualAgentMapView({ app }, plugin);
   view.changed = () => {};
-  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.stageEl = dom.element('div');
-  view.render = () => {}; view.focusNode = () => {}; view.drawEdges = () => {}; view.updateHistoryButtons = () => {}; view.fit = () => {}; view.relocateMapChat = () => {};
+  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.mapCanvas.stageEl = dom.element('div');
+  view.render = () => {}; view.focusNode = () => {}; view.drawEdges = () => {}; view.updateHistoryButtons = () => {}; view.fit = () => {}; view.chatWindow.relocateMapChat = () => {};
   const chat = fakeChat();
   view.chat = chat;
-  await view.hydrate();
-  const send = async text => { chat.draft = text; await view.sendMapChat(); };
+  await view.mapWrite.hydrate();
+  const send = async text => { chat.draft = text; await view.chatControl.sendMapChat(); };
   const file = () => app.vault.read(app.vault.getAbstractFileByPath(MAP));
   const hash = async () => crypto.createHash('sha256').update(await file()).digest('hex');
   return { repo, app, ids, control, view, chat, send, hash, saved: () => repo.readMap(MAP) };
@@ -131,7 +131,7 @@ async function suggested(h0) {
   assert.equal(h.chat.plans.length, 1, 'the suggestions wait on a plan card');
   return { h, card: h.chat.plans[0] };
 }
-const relationLines = h => dom.findAll(h.view.stageEl, i => i.hasClass('vam-plan-ghost-edge') && i.hasClass('is-relation'));
+const relationLines = h => dom.findAll(h.view.mapCanvas.stageEl, i => i.hasClass('vam-plan-ghost-edge') && i.hasClass('is-relation'));
 const tick = () => new Promise(r => setTimeout(r, 20));
 
 test('F07a card: each suggestion is a row with its link, reason and source and its own Adopt; the canvas draws them dashed; the card has no Apply', async () => {
@@ -188,7 +188,7 @@ test('F07a gate (counter-example): on a read-only map (presented, notes loading)
   card.suggestions[0].adopt(); await tick();
   assert.equal(await h.hash(), before, 'notes loading');
   h.view.notesLoading = loading;
-  h.view.isMerging = id => id === h.ids.a;
+  h.view.runAvailability.isMerging = id => id === h.ids.a;
   assert.equal(card.suggestions[0].blocked(), 'Merging; try again when it finishes');
   card.suggestions[0].adopt(); await tick();
   assert.equal(await h.hash(), before, 'merging');
@@ -221,14 +221,14 @@ test('F07a-x merge gate: Adopt greys (with the reason) the moment a merge starts
   };
   h.view.plugin.mutate = async work => work();
   for (const key of ['a', 'b']) await h.repo.updateNote(h.view.map.nodes.find(n => n.id === h.ids[key]).path, { summary: `${key} summary`, detail: 'Source detail', status: 'completed' });
-  await h.view.hydrate();
-  h.view.mergeOpen = false;
+  await h.view.mapWrite.hydrate();
+  h.view.mergeFlow.mergeOpen = false;
   h.view.render = () => {};
   h.chat.painted = null;
   const sources = [h.ids.a, h.ids.b].map(id => ({ id, path: h.view.map.nodes.find(n => n.id === id).path }));
-  assert.equal(await h.view.startMergeDraft('M', { path: MAP, mapId: h.view.map.id, parentId: null, targetId: null, sources }, () => {}, new AbortController().signal), true);
+  assert.equal(await h.view.mergeFlow.startMergeDraft('M', { path: MAP, mapId: h.view.map.id, parentId: null, targetId: null, sources }, () => {}, new AbortController().signal), true);
   assert.deepEqual(plain(h.chat.painted?.[0]), ['Merging; try again when it finishes', 'Merging; try again when it finishes', null], 'rows touching a merging card are greyed with the reason, painted at merge start');
-  h.view.mergeDrafts.stop(h.view.mergeDrafts.tasks.get(MAP));
+  h.view.mergeFlow.mergeDrafts.stop(h.view.mergeFlow.mergeDrafts.tasks.get(MAP));
   assert.deepEqual(plain(h.chat.painted?.[0]), [null, null, null], 'wakes when the merge ends');
   assert.equal(card.state, 'pending');
 });
@@ -240,7 +240,7 @@ test('F07b-y adopt: a suggestion from a never-touched card to a knowledge refere
   await h.repo.saveMap(MAP, doc);
   await h.repo.rebuildDerivedData();
   h.view.map = await h.repo.readMap(MAP);
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   const notes = h.app.vault.getMarkdownFiles().filter(f => f.path !== MAP);
   for (const f of notes) await h.app.vault.process(f, text => text.replace(/\n## Reference Links\n[\s\S]*?<!-- visual-agent-map:references:end -->\n?/, '\n'));
   const snap = async () => { const m = new Map(); for (const f of notes) m.set(f.path, await h.app.vault.read(f)); return m; };
@@ -307,7 +307,7 @@ test('F07a-y knowledge reference removed: a row ending on it greys; an existing 
   await h.repo.saveMap(MAP, doc);
   await h.repo.rebuildDerivedData();
   h.view.map = await h.repo.readMap(MAP);
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   h.control.reply = async () => ({ reply: 'ok', actions: [], rejected: [], remaining: '', suggestions: [{ fromId: h.ids.root, toId: 'ref-1', relationKind: 'supports', reason: 'why', source: '[S1]' }] });
   await h.send('link to the reference');
   const card = h.chat.plans[0];

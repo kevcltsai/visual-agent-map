@@ -50,12 +50,12 @@ async function viewOn(h, settings) {
     releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false, mutate: work => Promise.resolve().then(work)
   });
   const view = new VisualAgentMapView({ app: h.app }, plugin);
-  view.path = MAP; view.map = await h.repo.readMap(MAP); view.contentEl = dom.element('div'); view.stageEl = dom.element('div');
+  view.path = MAP; view.map = await h.repo.readMap(MAP); view.contentEl = dom.element('div'); view.mapCanvas.stageEl = dom.element('div');
   view.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {};
   view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await h.repo.readNote(n.path)])));
   const edges = { children: [], replaceChildren() { this.children = []; }, appendChild(child) { this.children.push(child); } };
-  view.edgesEl = edges; view.relationsLayerEl = { children: [], replaceChildren() {}, appendChild() {} };
-  for (const [title] of SPEC) view.cardEls.set(h.id(title), { offsetLeft: 100, offsetTop: 40, offsetWidth: 300, offsetHeight: 80 });
+  view.mapCanvas.edgesEl = edges; view.relationsLayerEl = { children: [], replaceChildren() {}, appendChild() {} };
+  for (const [title] of SPEC) view.mapCanvas.cardEls.set(h.id(title), { offsetLeft: 100, offsetTop: 40, offsetWidth: 300, offsetHeight: 80 });
   return { view, edges, VisualAgentMapView };
 }
 
@@ -195,7 +195,7 @@ test('P5.7 counter-check: with the switch on, the map chat host offers the resea
   const h = await legacyMap();
   const flag = async on => {
     const { view, VisualAgentMapView } = await viewOn(h, { ...support.DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna', experimentalArgumentMap: on });
-    view.chatSelectionIds = () => [];
+    view.chatControl = { chatSelectionIds: () => [] };
     return typeof VisualAgentMapView.prototype.chatHost.call(view).startArgumentResearch;
   };
   assert.equal(await flag(true), 'function', 'on: the entry exists');

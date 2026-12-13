@@ -39,7 +39,8 @@ async function harness({ count = 1 } = {}) {
   });
   plugin.isNoteTaskBusy = p => Plugin.prototype.isNoteTaskBusy.call(plugin, p);
   const view = new VisualAgentMapView({ app }, plugin);
-  Object.assign(view, { contentEl: dom.element('div'), stageEl: dom.element('div') });
+  Object.assign(view, { contentEl: dom.element('div') });
+  Object.assign(view.mapCanvas ??= {}, { stageEl: dom.element('div') });
   view.app.workspace = { requestSaveLayout() {} };
   view.renders = [];
   view.render = () => { view.renders.push(new Map([...view.notes].map(([id, note]) => [id, note.status]))); };
@@ -108,7 +109,8 @@ test('guard: two views on one map, the busy note of the first is kept and the ot
   const h = await harness({ count: 2 });
   h.plugin.running.add(h.nodes[0].path);
   const other = new VisualAgentMapView({ app: h.app }, h.plugin);
-  Object.assign(other, { contentEl: dom.element('div'), stageEl: dom.element('div') }); other.render = () => {};
+  Object.assign(other, { contentEl: dom.element('div') });
+  Object.assign(other.mapCanvas ??= {}, { stageEl: dom.element('div') }); other.render = () => {};
   await h.open(); await other.openMapInMutation(MAP);
   assert.equal(fm(await h.text(h.nodes[0].path), 'status'), 'running');
   assert.equal(fm(await h.text(h.nodes[1].path), 'status'), 'error');
@@ -123,8 +125,8 @@ test('race: a task that registers after the read is not overwritten', async () =
 
 test('race: a note completed after hydrate is not overwritten', async () => {
   const h = await harness();
-  const real = h.view.hydrate.bind(h.view);
-  h.view.hydrate = async isCurrent => { await real(isCurrent); await h.repo.updateNote(h.nodes[0].path, { status: 'completed' }); };
+  const real = h.view.mapWrite.hydrate.bind(h.view.mapWrite);
+  h.view.mapWrite.hydrate = async isCurrent => { await real(isCurrent); await h.repo.updateNote(h.nodes[0].path, { status: 'completed' }); };
   await h.open();
   assert.equal(fm(await h.text(h.nodes[0].path), 'status'), 'completed');
   assert.equal(h.view.notes.get(h.nodes[0].id).status, 'completed');
@@ -132,8 +134,8 @@ test('race: a note completed after hydrate is not overwritten', async () => {
 
 test('race: running added after hydrate is not overwritten', async () => {
   const h = await harness();
-  const real = h.view.hydrate.bind(h.view);
-  h.view.hydrate = async isCurrent => { await real(isCurrent); h.plugin.running.add(h.nodes[0].path); };
+  const real = h.view.mapWrite.hydrate.bind(h.view.mapWrite);
+  h.view.mapWrite.hydrate = async isCurrent => { await real(isCurrent); h.plugin.running.add(h.nodes[0].path); };
   await h.open();
   assert.equal(fm(await h.text(h.nodes[0].path), 'status'), 'running');
 });

@@ -66,12 +66,14 @@ async function makeView({ repo, app, contents, mapDoc, MAP }) {
   const notices = [];
   const { VisualAgentMapView } = S.load('tests/support-view-identity-entry.ts', { obsidian: { ...obsidian, Notice: dom.makeNotice(notices), Modal: dom.makeModal() } }, { createFragment: dom.createFragment, CSS: { escape: v => v }, createSvg: dom.createSvg, createEl: (tag, value) => element(tag, value), createSpan: value => element('span', typeof value === 'string' ? { cls: value } : value), requestAnimationFrame: () => 1, cancelAnimationFrame() {}, addEventListener() {}, removeEventListener() {} });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
-  view.armHighlightFade = () => {};
+  view.chatHighlight.armHighlightFade = () => {};
   const hydrate = async () => { view.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };
-  Object.assign(view, { path: MAP, map: mapDoc, contentEl: element('div'), stageEl: element('div'), render() {}, hydrate, ancestorContext: async () => '', queueCharts() {}, focusNode() {}, openDetails() {} });
-  view.viewportEl = element('div');
-  view.viewportEl.getBoundingClientRect = () => ({ left: 10, top: 5, right: 810, bottom: 605, width: 800, height: 600 });
-  view.viewportEl.clientWidth = 800; view.viewportEl.clientHeight = 600;
+  Object.assign(view, { path: MAP, map: mapDoc, contentEl: element('div'), render() {}, ancestorContext: async () => '', focusNode() {}, openDetails() {} }); Object.assign(view.mapWrite ??= {}, { hydrate });
+  Object.assign(view.mapCanvas ??= {}, { stageEl: element('div') });
+  view.noteRecord.queueCharts = () => {};
+  view.mapCanvas.viewportEl = element('div');
+  view.mapCanvas.viewportEl.getBoundingClientRect = () => ({ left: 10, top: 5, right: 810, bottom: 605, width: 800, height: 600 });
+  view.mapCanvas.viewportEl.clientWidth = 800; view.mapCanvas.viewportEl.clientHeight = 600;
   await hydrate();
   const plan = { fail: new Set(), reply: new Map() };
   view.readMapSourceGroups = async () => [];
@@ -87,12 +89,12 @@ async function makeView({ repo, app, contents, mapDoc, MAP }) {
     return finish(JSON.stringify({ baseRevision: input.base.revision, requiresWeb: false, operations }), { signal: options.signal, parsed() {} });
   } };
   const { inspectLivingValidity } = S.load('experiences/visual-map/living-node-runtime.ts', { obsidian });
-  view.hydrate = async () => {
+  view.mapWrite.hydrate = async () => {
     await hydrate();
-    view.livingValidity = await inspectLivingValidity({ app, repo, calls: host.aiCalls, mapPath: MAP, viewSession: 'test-validity', signal: new AbortController().signal, current: () => true, language: () => 'English', mapSources: async () => [], onDependencies: graph => { view.livingGraph = graph; } });
+    view.livingRun.livingValidity = await inspectLivingValidity({ app, repo, calls: host.aiCalls, mapPath: MAP, viewSession: 'test-validity', signal: new AbortController().signal, current: () => true, language: () => 'English', mapSources: async () => [], onDependencies: graph => { view.livingRun.livingGraph = graph; } });
   };
-  const done = () => until(() => view.promptBatch?.outcome);
-  const runAll = async () => { view.promptBatch = undefined; view.startPromptRun(); await done(); return view.promptBatch.outcome; };
+  const done = () => until(() => view.livingRun.promptBatch?.outcome);
+  const runAll = async () => { view.livingRun.promptBatch = undefined; view.livingRun.startPromptRun(); await done(); return view.livingRun.promptBatch.outcome; };
   return { view, host, calls, usage, plan, runAll, notices };
 }
 
@@ -112,7 +114,7 @@ test('creating the map starts no run and makes plain topics: no AI Card mark, no
 test('Run All on a generated map has no AI card to run: no provider call, no note written, and the notes stay byte-identical', async () => {
   const h = await harness();
   const before = new Map(NODES.map(n => [n.title, h.raw(n.title)]));
-  h.view.startPromptRun();
+  h.view.livingRun.startPromptRun();
   await new Promise(resolve => setTimeout(resolve, 20));
   assert.equal(h.calls.length, 0);
   assert.equal(h.usage.length, 0);
@@ -140,7 +142,7 @@ test('KF24: a generated plain-topic map leaves a legacy mixed map untouched, and
   const view = await makeView({ repo, app, contents, mapDoc, MAP: LEGACY });
   // A generated map made and run in the same vault does not touch the legacy files.
   const h = await harness({ vault: { repo, app, contents } });
-  h.view.startPromptRun();
+  h.view.livingRun.startPromptRun();
   await new Promise(resolve => setTimeout(resolve, 20));
   assert.equal(h.calls.length, 0, 'a generated map has no AI card, so nothing runs');
   assert.deepEqual([...legacyBytes()], [...before], 'creating and running a generated map changed nothing of the legacy map');

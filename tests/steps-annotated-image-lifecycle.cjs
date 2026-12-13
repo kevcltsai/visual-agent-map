@@ -26,12 +26,12 @@ async function harness() {
   const seed = async (relations, topicRelations, extra) => {
     mapDoc.canvasItems = [image(relations, extra), { id: 'plain', kind: 'image', path: 'c.png', x: 0, y: 0, w: 5, h: 5 }];
     if (topicRelations) mapDoc.topicRelations = topicRelations;
-    await repo.saveMap(path, mapDoc); view.map = await repo.readMap(path); await repo.rebuildDerivedData(); await view.hydrate();
+    await repo.saveMap(path, mapDoc); view.map = await repo.readMap(path); await repo.rebuildDerivedData(); await view.mapWrite.hydrate();
   };
   const saved = async () => repo.readMap(path);
   const anchorRelations = async () => plain(((await saved()).canvasItems ?? []).find(i => i.id === 'g1')?.relations ?? null);
   const canvas = async () => plain((await saved()).canvasItems);
-  await view.hydrate();
+  await view.mapWrite.hydrate();
   return { repo, app, contents, path, mapDoc, ids, notes, view, notices, seed, saved, anchorRelations, canvas, noticeTexts: () => notices.slice() };
 }
 
@@ -68,7 +68,7 @@ test('A3 delete: deleting the image takes its anchors and relations with it, the
   const h = await harness();
   await h.seed([rel('supports', 'p1', h.ids.f1)], [rel('supports', h.ids.f2, h.ids.x)]);
   const before = await h.canvas();
-  await h.view.removeCanvasItem('g1');
+  await h.view.canvasItemEdits.removeCanvasItem('g1');
   assert.deepEqual((await h.canvas()).map(i => i.id), ['plain']);
   assert.equal((await h.saved()).nodes.length, 5);
   assert.deepEqual(plain((await h.saved()).topicRelations), [rel('supports', h.ids.f2, h.ids.x)]);
@@ -90,7 +90,7 @@ test('image root, delete the picture: the root and its parts stay as a tree; one
   const h = await rootedHarness();
   const before = await h.canvas(), nodes = await tree(h), steps = h.view.history.past.length;
   assert.equal(await rootLink(h), h.ids.f1, 'setup: the link is saved');
-  await h.view.removeCanvasItem('g1');
+  await h.view.canvasItemEdits.removeCanvasItem('g1');
   assert.equal((await h.canvas()).some(i => i.id === 'g1'), false);
   assert.deepEqual(await tree(h), nodes, 'root and parts are a tree as before');
   assert.equal(h.view.history.past.length, steps + 1, 'one step');
@@ -132,11 +132,11 @@ test('A3 merge: one anchor linked to two merged topics keeps one relation, the d
   await h.seed([rel('supports', 'p1', h.ids.f1), rel('contradicts', h.ids.f2, 'p1'), rel('related', 'p2', h.ids.f2), rel('related', 'p2', h.ids.y)]);
   const original = await h.anchorRelations();
   await h.view.selection.replaceMulti([h.ids.f1, h.ids.f2]);
-  const check = h.view.mergeCheck(); assert.equal(check.ok, true, JSON.stringify(check));
-  await h.view.mergeSelected('Merged', { path: h.path, mapId: h.mapDoc.id, targetId: check.targetId, sources: check.sources.map(n => ({ id: n.id, path: n.path })) });
+  const check = h.view.mergeFlow.mergeCheck(); assert.equal(check.ok, true, JSON.stringify(check));
+  await h.view.mergeFlow.mergeSelected('Merged', { path: h.path, mapId: h.mapDoc.id, targetId: check.targetId, sources: check.sources.map(n => ({ id: n.id, path: n.path })) });
   const merged = (await h.saved()).nodes.find(n => !Object.values(h.ids).includes(n.id)).id;
   assert.deepEqual(await h.anchorRelations(), [rel('supports', 'p1', merged), rel('related', 'p2', merged), rel('related', 'p2', h.ids.y)], 'first of each (anchor, topic) pair stays, other ends untouched');
-  assert.equal(h.view.lastDroppedSamePair, 1, 'the same-pair drop of the anchor relation is counted');
+  assert.equal(h.view.mergeFlow.lastDroppedSamePair, 1, 'the same-pair drop of the anchor relation is counted');
   assert.equal(h.notices.length >= 1, true, 'the merge notice appeared');
   await h.view.travel(false);
   assert.deepEqual(await h.anchorRelations(), original, 'undo restores both');
@@ -147,14 +147,14 @@ test('A3 merge into parent: anchor relations of the subtopics move to the parent
   await h.seed([rel('supports', 'p1', h.ids.root), rel('supports', 'p1', h.ids.f1), rel('related', 'p2', h.ids.f1)]);
   const original = await h.anchorRelations();
   await h.view.selection.replaceMulti([h.ids.root, h.ids.f1]);
-  const check = h.view.mergeCheck(); assert.equal(check.ok, true, JSON.stringify(check));
+  const check = h.view.mergeFlow.mergeCheck(); assert.equal(check.ok, true, JSON.stringify(check));
   assert.equal(check.targetId, h.ids.root, 'parent mode');
-  await h.view.mergeSelected('Merged', { path: h.path, mapId: h.mapDoc.id, targetId: check.targetId, sources: check.sources.map(n => ({ id: n.id, path: n.path })) });
+  await h.view.mergeFlow.mergeSelected('Merged', { path: h.path, mapId: h.mapDoc.id, targetId: check.targetId, sources: check.sources.map(n => ({ id: n.id, path: n.path })) });
   const rels = await h.anchorRelations();
   assert.equal(rels.length, 2, JSON.stringify(rels));
   assert.deepEqual(rels.map(r => [r.kind, r.from]), [['supports', 'p1'], ['related', 'p2']]);
   assert.equal(rels[0].to, rels[1].to);
-  assert.equal(h.view.lastDroppedSamePair, 1);
+  assert.equal(h.view.mergeFlow.lastDroppedSamePair, 1);
   await h.view.travel(false);
   assert.deepEqual(await h.anchorRelations(), original);
 });
@@ -165,7 +165,7 @@ test('A3 adopt (structure review): the removed topic\'s anchor relations move to
   const original = await h.anchorRelations();
   await h.view.removeToUnassigned(h.notes.f1, false, h.ids.x);
   assert.deepEqual(await h.anchorRelations(), [rel('supports', 'p1', h.ids.x), rel('related', 'p2', h.ids.x)]);
-  assert.equal(h.view.lastDroppedSamePair, 1);
+  assert.equal(h.view.mergeFlow.lastDroppedSamePair, 1);
   await h.view.travel(false);
   assert.deepEqual(await h.anchorRelations(), original);
 });
@@ -173,12 +173,12 @@ test('A3 adopt (structure review): the removed topic\'s anchor relations move to
 test('A3 map without an annotated image: delete, merge and adopt leave canvasItems and notices as before', async () => {
   const h = await harness();
   h.mapDoc.canvasItems = [{ id: 'plain', kind: 'image', path: 'c.png', x: 0, y: 0, w: 5, h: 5 }];
-  await h.repo.saveMap(h.path, h.mapDoc); h.view.map = await h.repo.readMap(h.path); await h.view.hydrate();
+  await h.repo.saveMap(h.path, h.mapDoc); h.view.map = await h.repo.readMap(h.path); await h.view.mapWrite.hydrate();
   const before = await h.canvas();
   await h.view.removeToUnassigned(h.notes.f1, false, h.ids.x);
   await h.view.removeToUnassigned(h.notes.f2, false);
   assert.deepEqual(await h.canvas(), before);
-  assert.equal(h.view.lastDroppedSamePair, 0);
+  assert.equal(h.view.mergeFlow.lastDroppedSamePair, 0);
 });
 
 test('A3 duplicate map: anchor relations point at the copied topics, anchor ids and everything else stay; the source is not changed', async () => {

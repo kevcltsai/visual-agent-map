@@ -60,18 +60,18 @@ async function harness({ language = 'en' } = {}) {
   }
   const plugin = withExpansionCoordinator({
     repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), pendingSuggestions: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false,
-    mutate: async work => { await work(); await view.hydrate(); }
+    mutate: async work => { await work(); await view.mapWrite.hydrate(); }
   });
   const view = new VisualAgentMapView({ app }, plugin);
   const stage = make('div');
-  view.path = MAP; view.map = await repo.readMap(MAP); view.stageEl = stage; view.contentEl = element('div');
+  view.path = MAP; view.map = await repo.readMap(MAP); view.mapCanvas.stageEl = stage; view.contentEl = element('div');
   view.focusNode = () => {}; view.openDetails = () => {};
   const reload = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   let renders = 0;
-  view.hydrate = reload;
+  view.mapWrite.hydrate = reload;
   // Like the real render's tail: the live field takes focus once the cards are drawn.
   view.render = () => { renders++; view.suspendInlineName?.(); view.suspendInlineSummary?.(); build(); view.focusInlineName(); view.focusInlineSummary(); };
-  const build = () => { view.cardEls.clear(); stage.children = []; view.selection.resetTabStop(view.map.nodes.map(n => ({ id: n.id, parentId: n.parentId ?? null }))); for (const n of view.map.nodes) view.renderNode(n); };
+  const build = () => { view.mapCanvas.cardEls.clear(); stage.children = []; view.selection.resetTabStop(view.map.nodes.map(n => ({ id: n.id, parentId: n.parentId ?? null }))); for (const n of view.map.nodes) view.renderNode(n); };
   await reload(); build();
   const added = [];
   view.addNode = async (parent, title) => { added.push(parent ? parent.id : null); };
@@ -83,7 +83,7 @@ async function harness({ language = 'en' } = {}) {
 const TITLE = { left: 20, right: 120, top: 30, bottom: 50 }, SUMMARY = { left: 20, right: 120, top: 60, bottom: 100 }, HINT = SUMMARY, ELSEWHERE = { x: 300, y: 300 };
 const centre = r => ({ x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 });
 const part = (h, key, cls) => findAll(h.card(key), i => i.classes.has(cls))[0];
-const withSummary = async (h, key, summary) => { await h.repo.updateNote(h.view.map.nodes.find(n => n.id === h.ids[key]).path, { summary }); await h.view.hydrate(); h.build(); };
+const withSummary = async (h, key, summary) => { await h.repo.updateNote(h.view.map.nodes.find(n => n.id === h.ids[key]).path, { summary }); await h.view.mapWrite.hydrate(); h.build(); };
 // Rects for the title and (when drawn) the summary or the add-summary line of one card.
 const place = (h, key) => {
   const title = part(h, key, 'vam-card-title'); title.getBoundingClientRect = () => TITLE;
@@ -310,7 +310,7 @@ const jam = h => {
   // The card sits where the viewport puts it: panning moves it, so a placement settles after a pan or two, as in the app. Each repaint also changes where the row fits.
   card.getBoundingClientRect = () => { const dy = view.map.viewport.y + 290 - 10 * h.renders(); return { left: 5, right: 990, top: 20 + dy, bottom: 790 + dy }; };
   for (const other of h.stage.children) if (other !== card) other.getBoundingClientRect = () => ({ left: 2000, right: 2010, top: 0, bottom: 10 });
-  view.viewportEl = { toggleClass() {}, getBoundingClientRect: () => ({ left: 0, right: 1000, top: 0, bottom: 800 }) };
+  view.mapCanvas.viewportEl = { toggleClass() {}, getBoundingClientRect: () => ({ left: 0, right: 1000, top: 0, bottom: 800 }) };
   view.floatingControlRects = () => [];
   view.map.viewport = { x: -197, y: -290, zoom: 0.62 };
   view.transform = () => {};
@@ -344,7 +344,7 @@ test('negative (F1 consumers): a plain focus restore that is not a field open/cl
   try {
     const at = () => JSON.stringify(h.view.map.viewport); const start = at();
     // What render's focusNodeId restore does: focus the card while restoringFocus is set (but no field is opening or closing).
-    h.view.restoringFocus = true; try { card.handlers.get('focusin')({ target: card }); } finally { h.view.restoringFocus = false; }
+    h.view.mapCanvas.restoringFocus = true; try { card.handlers.get('focusin')({ target: card }); } finally { h.view.mapCanvas.restoringFocus = false; }
     assert.notEqual(at(), start, 'the restored focus on a jammed card pans');
     // The field open/close repaint keeps the canvas still, and clears its flag afterwards.
     for (let i = 0; i < 4; i++) card.handlers.get('focusin')({ target: card }); const settled = at(); editTitle(h, 'leaf'); keys(titleField(h, 'leaf'), 'Escape'); assert.equal(at(), settled, 'field open and close do not pan');
@@ -513,9 +513,9 @@ test('drop jump: the repaint and focus restore a drop causes (the write it queue
   const h = await harness(); await withSummary(h, 'leaf', 'some summary'); place(h, 'leaf'); const card = jam(h);
   try {
     const at = () => JSON.stringify(h.view.map.viewport); const start = at();
-    const seen = []; const real = h.view.mapChange.bind(h.view);
+    const seen = []; const real = h.view.mapWrite.mapChange.bind(h.view.mapWrite);
     // What the render inside the drop's write does: hands focus back to the card (restoringFocus), which re-fits the tool row.
-    h.view.mapChange = async (...args) => { const out = await real(...args); h.view.restoringFocus = true; try { card.handlers.get('focusin')({ target: card }); } finally { h.view.restoringFocus = false; } seen.push(at()); return out; };
+    h.view.mapWrite.mapChange = async (...args) => { const out = await real(...args); h.view.mapCanvas.restoringFocus = true; try { card.handlers.get('focusin')({ target: card }); } finally { h.view.mapCanvas.restoringFocus = false; } seen.push(at()); return out; };
     card.handlers.get('pointerdown')({ target: { closest: () => null }, button: 0, pointerId: 1, clientX: 100, clientY: 100 });
     card.handlers.get('pointermove')({ type: 'pointermove', clientX: 160, clientY: 170 });
     card.handlers.get('pointerup')({ type: 'pointerup', target: card, clientX: 160, clientY: 170, metaKey: false, ctrlKey: false });
@@ -540,8 +540,8 @@ for (const end of ['release', 'Esc']) test(`drop jump (deferred repaint, ${end})
     card.handlers.get('pointerdown')({ target: { closest: () => null }, button: 0, pointerId: 1, clientX: 100, clientY: 100 });
     card.handlers.get('pointermove')({ type: 'pointermove', clientX: 160, clientY: 170 });
     // The harness's render is a stub; this one keeps view.render's focusNodeId tail (restoringFocus, focus the card, clear) so the deferred repaint restores focus the way the real one does.
-    h.view.render = () => { h.view.restoringFocus = true; try { card.focus(); } finally { h.view.restoringFocus = false; } h.view.focusNodeId = null; };
-    h.view.renderAfterDrag = true; h.view.focusNodeId = h.ids.leaf;
+    h.view.render = () => { h.view.mapCanvas.restoringFocus = true; try { card.focus(); } finally { h.view.mapCanvas.restoringFocus = false; } h.view.mapCanvas.focusNodeId = null; };
+    h.view.renderAfterDrag = true; h.view.mapCanvas.focusNodeId = h.ids.leaf;
     if (end === 'Esc') doc.handlers.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
     else card.handlers.get('pointerup')({ type: 'pointerup', target: card, clientX: 160, clientY: 170, metaKey: false, ctrlKey: false });
     for (let i = 0; i < 4; i++) await tick();
@@ -556,8 +556,8 @@ test('hover jump (control): the real focusin, and a focus returning to the card,
     const h = await harness(); await withSummary(h, 'leaf', 'some summary'); place(h, 'leaf'); const card = jam(h);
     try {
       const at = () => JSON.stringify(h.view.map.viewport); const start = at();
-      h.view.restoringFocus = restoring;
-      try { card.handlers.get('focusin')({ target: card }); } finally { h.view.restoringFocus = false; }
+      h.view.mapCanvas.restoringFocus = restoring;
+      try { card.handlers.get('focusin')({ target: card }); } finally { h.view.mapCanvas.restoringFocus = false; }
       assert.notEqual(at(), start, `keyboard focus pans so the toolbar fits (restoringFocus=${restoring})`);
     } finally { make.onFocus = null; }
   }
@@ -585,9 +585,9 @@ test('while a card is being edited its hover preview is not shown (it would floa
 test('Enter or Esc in the summary field hands focus back to the card; leaving by blur does not claim it', async () => {
   const h = await harness(); place(h, 'leaf');
   for (const [how, expected] of [['Escape', h.ids.leaf], ['Enter', h.ids.leaf], ['blur', null]]) {
-    h.view.focusNodeId = null; place(h, 'leaf'); press(h, 'leaf', centre(HINT)); press(h, 'leaf', centre(HINT));
-    const area = summaryField(h, 'leaf'); assert.ok(area, `editing before ${how}`); h.view.focusNodeId = null;
-    let seen; const render = h.view.render; h.view.render = function () { seen = h.view.focusNodeId; return render.call(this); };
+    h.view.mapCanvas.focusNodeId = null; place(h, 'leaf'); press(h, 'leaf', centre(HINT)); press(h, 'leaf', centre(HINT));
+    const area = summaryField(h, 'leaf'); assert.ok(area, `editing before ${how}`); h.view.mapCanvas.focusNodeId = null;
+    let seen; const render = h.view.render; h.view.render = function () { seen = h.view.mapCanvas.focusNodeId; return render.call(this); };
     if (how === 'blur') area.handlers.get('blur')(); else keys(area, how);
     await tick(); await tick(); h.view.render = render;
     assert.equal(seen ?? null, expected, `focus target at the repaint after ${how}`);
@@ -640,7 +640,7 @@ test('AI card face on a fresh full render: star, question line and glyph; a lock
   const path = key => h.view.map.nodes.find(n => n.id === h.ids[key]).path;
   await h.repo.updateNote(path('leaf'), { prompt: 'Why is the sky blue?\nsecond line' }); await h.repo.writeAiCard(path('leaf'), true);
   await h.repo.updateNote(path('branch'), { prompt: 'Locked?' }); await h.repo.writeAiCard(path('branch'), true); await h.repo.writeAiLocked(path('branch'), true);
-  await h.view.hydrate(); h.build();
+  await h.view.mapWrite.hydrate(); h.build();
   const title = key => part(h, key, 'vam-card-title');
   assert.equal(h.card('leaf').dataset.aiCard, 'true');
   assert.ok(findAll(title('leaf'), i => i.classes.has('vam-ai-star')).length === 1, 'star');

@@ -92,18 +92,30 @@ test('map card-note rewrites go through the repository vault, so the write-recov
 // limit are pinned at their current size and may only shrink; lower the pin when a file shrinks, drop it under the limit.
 const FILE_LINE_LIMIT = 1500;
 const OVERSIZED = new Map([
-  ['experiences/visual-map/view.ts', 34064],
-  ['experiences/visual-map/book-pipeline-run.ts', 8612],
-  ['experiences/visual-map/map-chat.ts', 5792],
+  ['experiences/visual-map/view.ts', 22417],
+  // ---
+  ['experiences/visual-map/book-pipeline-run.ts', 6272],
+  // ---
+  ['experiences/visual-map/map-chat.ts', 5543],
+  // ---
   ['main.ts', 3571],
-  ['repository.ts', 3531],
+  // ---
+  ['repository.ts', 3256],
+  // ---
   ['experiences/visual-map/topic-run.ts', 3295],
+  // ---
   ['experiences/sharing/viewer/main.ts', 2490],
+  // ---
   ['ai/note-style-store.ts', 1885],
+  // ---
   ['experiences/visual-map/argument-run.ts', 1864],
+  // ---
   ['experiences/visual-map/book-pipeline-ui.ts', 1692],
+  // ---
   ['core/book-pipeline/note-sections.ts', 1563],
+  // ---
   ['core/book-pipeline/machine.ts', 1546],
+  // ---
   ['experiences/sharing/ebook/main.ts', 1516]
 ]);
 const sizedSources = () => repoFiles(root, { skipDirectories: ['node_modules', '.git'] }).filter(file => file.endsWith('.ts') && !file.endsWith('.d.ts') && !/\.generated\./.test(file) && !/^(tests|i18n)\//.test(file));
@@ -204,10 +216,63 @@ test('the open map state lives in MapSession: view.ts never assigns map, path, n
   assert.deepEqual(direct.map(([n, line]) => `${n}: ${line.trim()}`), []);
 });
 
-test('a feature moved out of view.ts takes its state with it: no import of the view, a short host, view.ts reaches no private part', () => {
+test('a feature moved out of view.ts takes its state with it: no import of the view, a short host', () => {
   // docs/architecture/map-session.md, rules 1 and 4: extraction without its own state only moves the coupling (PR #276).
-  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/book-chapter-review.ts'), 'utf8');
-  assert.doesNotMatch(source, /from ["']\.\/view["']/);
-  const host = source.match(/export interface BookChapterReviewHost \{([\s\S]*?)\n\}/)[1];
-  assert.ok((host.match(/^  \w+[(:]/gm) ?? []).length <= 15, 'the host is the module\'s whole reach into the view');
+  for (const [file, name] of [
+    ['book-chapter-review', 'BookChapterReviewHost'],
+    ['book-chapter-rewrite', 'BookChapterRewriteHost'],
+    ['chat-map-switch', 'ChatMapSwitchHost'],
+    ['chat-rollup', 'ChatRollupHost'],
+    ['chat-plan-overlay', 'PlanPreviewHost'],
+    ['chat-write-gate', 'ChatWriteGateHost'],
+    ['chat-write-batch', 'ChatWriteBatchHost'],
+    ['ai-card-editor', 'AiCardEditorHost'],
+    ['outline-ai-draft', 'OutlineAiDraftHost'],
+    ['map-search-control', 'MapSearchHost'],
+    ['map-clipboard', 'MapClipboardHost'],
+    ['analysis-tree-build', 'AnalysisTreeHost'],
+    ['chat-picture', 'ChatPictureHost'],
+    ['chat-records', 'ChatRecordsHost'],
+    ['structure-review-control', 'StructureReviewHost'],
+    ['merge-flow', 'MergeHost'],
+    ['card-task-context', 'CardTaskHost'],
+    ['tree-alignment', 'TreeAlignmentHost'],
+    ['topic-integration', 'TopicIntegrationHost'],
+    ['run-availability', 'RunAvailabilityHost'],
+    ['note-write-record', 'NoteWriteRecordHost'],
+    ['selection-synthesis', 'SelectionSynthesisHost'],
+    ['chat-turn-state', 'ChatTurnStateHost'],
+    ['chat-request', 'ChatRequestHost'],
+    ['chat-undo', 'ChatUndoHost'],
+    ['chat-research-run', 'ChatResearchHost'],
+    ['chat-expand', 'ChatExpanderHost'],
+    ['chat-combine', 'ChatCombineHost'],
+    ['chat-images-start', 'ChatImagesStartHost'],
+    ['chat-action-start', 'ChatActionStartHost'],
+    ['chat-reply-loop', 'ChatReplyLoopHost'],
+    ['chat-reply-batch', 'ChatReplyBatchHost'],
+    ['chat-reply-layout', 'ChatReplyLayoutHost'],
+    ['chat-reply-later', 'ChatReplyLaterHost'],
+    ['chat-controller', 'ChatControlHost'],
+    ['chat-window', 'ChatWindowHost'],
+    ['plan-blocks', 'PlanBlocksHost'],
+    ['map-canvas', 'MapCanvasHost'],
+    ['map-layout', 'MapLayoutHost'],
+    ['map-write', 'MapWriteHost'],
+    ['canvas-item-edits', 'CanvasItemEditsHost'],
+    ['chat-highlight', 'ChatHighlightHost'],
+    ['living-run', 'LivingRunHost'],
+    ['topic-chat-request', 'TopicChatRequestHost'],
+    ['topic-chat-work', 'TopicChatWorkHost'],
+    ['book-bar', 'BookBarHost'],
+    ['book-structure-panel', 'BookStructurePanelHost'],
+    ['research-stage-clock', 'ResearchStageClockHost'],
+    ['title-suggest', 'TitleSuggestHost'],
+    ['topic-chat-turn', 'TopicChatTurnHost']
+  ]) {
+    const source = fs.readFileSync(path.join(root, `experiences/visual-map/${file}.ts`), 'utf8');
+    assert.doesNotMatch(source, /from ["']\.\/view["']/, file);
+    const host = source.match(new RegExp(`export interface ${name} \\{([\\s\\S]*?)\\n\\}`))[1];
+    assert.ok((host.match(/^  \w+[(:]/gm) ?? []).length <= 15, `${file}: the host is the module's whole reach into the view`);
+  }
 });

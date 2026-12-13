@@ -52,12 +52,14 @@ async function harness(spec, { confirm = true } = {}) {
   const Modal = dom.makeModal();
   const { VisualAgentMapView, setLivingIdentityStore: setViewIdentityStore, livingCoordinator: viewCoordinator } = S.load('tests/support-view-identity-entry.ts', { obsidian: { ...obsidian, Notice: dom.makeNotice(notices), Modal, Menu } }, { createFragment: dom.createFragment, CSS: { escape: v => v }, createSvg: dom.createSvg, createEl: (tag, value) => element(tag, value), createSpan: value => element('span', typeof value === 'string' ? { cls: value } : value), requestAnimationFrame: () => 1, cancelAnimationFrame() {} });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
-  view.armHighlightFade = () => {};
+  view.chatHighlight.armHighlightFade = () => {};
   const hydrate = async () => { view.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };
-  Object.assign(view, { path: MAP, map: mapDoc, contentEl: element('div'), stageEl: element('div'), render() {}, hydrate, ancestorContext: async () => '', queueCharts() {}, focusNode() {}, openDetails() {} });
-  view.viewportEl = element('div');
-  view.viewportEl.getBoundingClientRect = () => ({ left: 10, top: 5, right: 810, bottom: 605, width: 800, height: 600 });
-  view.viewportEl.clientWidth = 800; view.viewportEl.clientHeight = 600;
+  Object.assign(view, { path: MAP, map: mapDoc, contentEl: element('div'), render() {}, ancestorContext: async () => '', focusNode() {}, openDetails() {} }); Object.assign(view.mapWrite ??= {}, { hydrate });
+  Object.assign(view.mapCanvas ??= {}, { stageEl: element('div') });
+  view.noteRecord.queueCharts = () => {};
+  view.mapCanvas.viewportEl = element('div');
+  view.mapCanvas.viewportEl.getBoundingClientRect = () => ({ left: 10, top: 5, right: 810, bottom: 605, width: 800, height: 600 });
+  view.mapCanvas.viewportEl.clientWidth = 800; view.mapCanvas.viewportEl.clientHeight = 600;
   await hydrate();
   // Exercise the production execution path through the real Repository. Only the provider transport is stubbed.
   const plan = { fail: new Set(), errors: new Map(), reply: new Map(), hang: new Set(), pause: new Set(), waiters: [], go() { this.waiters.splice(0).forEach(resolve => resolve()); } };
@@ -77,9 +79,9 @@ async function harness(spec, { confirm = true } = {}) {
     return finish(JSON.stringify({ baseRevision: input.base.revision, requiresWeb: false, operations }), { signal: options.signal, parsed() {} });
   } };
   const { inspectLivingValidity } = S.load('experiences/visual-map/living-node-runtime.ts', { obsidian });
-  view.hydrate = async () => {
+  view.mapWrite.hydrate = async () => {
     await hydrate();
-    view.livingValidity = await inspectLivingValidity({
+    view.livingRun.livingValidity = await inspectLivingValidity({
       app, repo, calls: host.aiCalls, mapPath: MAP, viewSession: 'test-validity',
       signal: new AbortController().signal, current: () => true,
       language: () => 'English', mapSources: async () => []
@@ -88,12 +90,14 @@ async function harness(spec, { confirm = true } = {}) {
   // A second view of the same map on the same plugin (another pane or window).
   const otherView = async () => {
     const v = new VisualAgentMapView({ app }, attachTopicRuns(host));
-    v.armHighlightFade = () => {};
-    Object.assign(v, { path: MAP, map: mapDoc, contentEl: element('div'), stageEl: element('div'), render() {}, ancestorContext: async () => '', queueCharts() {}, focusNode() {}, openDetails() {} });
-    v.viewportEl = view.viewportEl;
+    v.chatHighlight.armHighlightFade = () => {};
+    Object.assign(v, { path: MAP, map: mapDoc, contentEl: element('div'), render() {}, ancestorContext: async () => '', focusNode() {}, openDetails() {} });
+  Object.assign(v.mapCanvas ??= {}, { stageEl: element('div') });
+    v.noteRecord.queueCharts = () => {};
+    v.mapCanvas.viewportEl = view.mapCanvas.viewportEl;
     v.readMapSourceGroups = async () => [];
-    v.hydrate = async () => { v.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };
-    await v.hydrate();
+    v.mapWrite.hydrate = async () => { v.notes = new Map(await Promise.all(mapDoc.nodes.map(async n => [n.id, await repo.readNote(n.path, mapDoc)]))); };
+    await v.mapWrite.hydrate();
     return v;
   };
   // The round on its own, against a coordinator this test owns: used to hold a trial lease on a card.
@@ -111,9 +115,9 @@ async function harness(spec, { confirm = true } = {}) {
   };
   const raw = key => contents.get(byKey.get(key).path);
   const node = key => byKey.get(key);
-  const status = key => view.promptRuns.get(MAP)?.get(node(key).id)?.status;
-  const done = () => until(() => view.promptBatch?.outcome);
-  const runAll = async () => { view.startPromptRun(); };
+  const status = key => view.livingRun.promptRuns.get(MAP)?.get(node(key).id)?.status;
+  const done = () => until(() => view.livingRun.promptBatch?.outcome);
+  const runAll = async () => { view.livingRun.startPromptRun(); };
   return { hold: () => (gate = []), repo, app, contents, view, host, calls, notices, menus, modals, usage, plan, raw, node, status, done, runAll, hydrate, mapDoc, byKey, otherView, roundPort, runtime, setViewIdentityStore, viewCoordinator };
 }
 
@@ -122,7 +126,7 @@ const has = (i, cls) => !!i.cls?.split(' ').includes(cls);
 // The tool classes in order, one per button (the first vam-* class after vam-card-tool).
 const kinds = tools => buttons(tools).map(b => b.cls.split(' ').find(c => c.startsWith('vam-') && c !== 'vam-card-tool'));
 const paint = (h, key) => { const tools = element('div'); h.view.paintCardToolbar(tools, h.node(key)); return tools; };
-const popoverIn = (h, tools) => [tools, h.view.contentEl, h.view.stageEl, h.view.viewportEl].flatMap(root => findAll(root, i => has(i, 'vam-style-popover')))[0];
+const popoverIn = (h, tools) => [tools, h.view.contentEl, h.view.mapCanvas.stageEl, h.view.mapCanvas.viewportEl].flatMap(root => findAll(root, i => has(i, 'vam-style-popover')))[0];
 const openStyle = (h, key) => {
   const tools = paint(h, key);
   const style = buttons(tools).find(b => has(b, 'vam-card-tool-style'));
@@ -149,7 +153,7 @@ test('B08 toolbar: an AI card shows Run | Lock | AI explore | Settings | Note | 
   assert.deepEqual(kinds(paint(h, 'idle')), ['vam-card-tool-run', 'vam-card-tool-ai-lock', 'vam-ai-explore', 'vam-card-tool-ai-settings', 'vam-detail-button', 'vam-card-tool-more']);
   const lock = buttons(paint(h, 'idle')).find(b => has(b, 'vam-card-tool-ai-lock'));
   assert.equal(lock.attrs['aria-pressed'], 'false');
-  h.view.promptRuns.set(MAP, new Map([[h.node('busy').id, { status: 'running' }]]));
+  h.view.livingRun.promptRuns.set(MAP, new Map([[h.node('busy').id, { status: 'running' }]]));
   const busy = kinds(paint(h, 'busy'));
   assert.equal(busy[0], 'vam-card-tool-stop', 'running: Stop comes first');
   assert.ok(!busy.includes('vam-card-tool-run'), 'running: no Run');
@@ -185,13 +189,13 @@ test('B08 style popover: while the card is being merged, or read-only, a click w
   const h = await harness([['a', null, { noAi: true }], ['kid', 'a', { noAi: true }]]);
   const before = { a: h.raw('a'), kid: h.raw('kid') };
   const merging = openStyle(h, 'a');
-  h.view.isMerging = () => true;
+  h.view.runAvailability.isMerging = () => true;
   merging.choice('branch').checked = true; merging.choice('branch').change();
   merging.choice('color-blue').click();
   merging.choice('bold').click();
   await settle();
   assert.deepEqual({ a: h.raw('a'), kid: h.raw('kid') }, before, 'merging: no write');
-  h.view.isMerging = () => false;
+  h.view.runAvailability.isMerging = () => false;
   const ro = openStyle(h, 'a');
   h.view.noteLoad = { pending: true };
   ro.choice('color-blue').click();
@@ -212,7 +216,7 @@ test('B08 style popover: "whole branch" with only the subtopic merging refuses t
   const h = await harness([['a', null, { noAi: true }], ['kid', 'a', { noAi: true }]]);
   const before = { a: h.raw('a'), kid: h.raw('kid') };
   const kidId = h.node('kid').id;
-  h.view.isMerging = id => id === kidId;
+  h.view.runAvailability.isMerging = id => id === kidId;
   const { choice } = openStyle(h, 'a');
   choice('branch').checked = true; choice('branch').change();
   choice('color-blue').click();
@@ -239,7 +243,7 @@ test('B08 render: an ordinary card builds one action context and never looks the
   count.ctx = 0; count.outline = 0;
   h.view.renderNode(h.node('b'));
   assert.deepEqual(count, { ctx: 1, outline: 0 }, 'AI card: the Run button is drawn from the toolbar context');
-  assert.ok(findAll(h.view.cardEls.get(h.node('b').id), i => has(i, 'vam-card-tool-run')).length === 1, 'the AI card still has its Run');
+  assert.ok(findAll(h.view.mapCanvas.cardEls.get(h.node('b').id), i => has(i, 'vam-card-tool-run')).length === 1, 'the AI card still has its Run');
 });
 
 test('B08 toolbar: Add subtopic and Add summary left the toolbar and are in both the card ⋯ and its right-click menu', async () => {
@@ -276,15 +280,15 @@ test('B08 style popover: "apply to the whole branch" styles the card and its sub
 
 test('B08 toolbar (B19b-x, decision #62: the structure lock covers parent and order only): Style stays under the picture-book structure lock; the AI lock hides AI explore, Run and Settings', async () => {
   const h = await harness([['a', null, { noAi: true }], ['b', null]]);
-  h.view.bookLock = () => ({ ai: false, structure: true });
+  h.view.runAvailability.bookLock = () => ({ ai: false, structure: true });
   assert.deepEqual(kinds(paint(h, 'a')), ['vam-ai-explore', 'vam-card-tool-style', 'vam-detail-button', 'vam-card-tool-more']);
-  h.view.bookLock = () => ({ ai: true, structure: false });
+  h.view.runAvailability.bookLock = () => ({ ai: true, structure: false });
   assert.deepEqual(kinds(paint(h, 'b')), ['vam-card-tool-ai-lock', 'vam-detail-button', 'vam-card-tool-more']);
 });
 
 test('B19b-x style popover under both picture-book locks: every choice writes (colour only topic-color, the rest only topic-style, the whole branch too); Map.md unchanged', async () => {
   const h = await harness([['a', null, { noAi: true }], ['kid', 'a', { noAi: true }], ['other', null, { noAi: true }]]);
-  h.view.bookLock = () => ({ ai: true, structure: true });
+  h.view.runAvailability.bookLock = () => ({ ai: true, structure: true });
   const map = () => h.contents.get(MAP);
   const before = { a: h.raw('a'), kid: h.raw('kid'), other: h.raw('other'), map: map() };
   const lines = s => s.split('\n');
@@ -321,7 +325,7 @@ test('B08 style popover: a refused choice puts the saved pressed state back (no 
   const h = await harness([['a', null, { noAi: true }]]);
   const before = h.raw('a');
   const { choice } = openStyle(h, 'a');
-  h.view.isMerging = () => true;
+  h.view.runAvailability.isMerging = () => true;
   choice('color-red').click();
   await settle();
   assert.equal(h.raw('a'), before, 'no write');
@@ -332,7 +336,7 @@ test('B08 style popover: a refused choice puts the saved pressed state back (no 
 test('B08 style popover: a repaint takes it out and puts it back under its card; it closes when the card is gone', async () => {
   const h = await harness([['a', null, { noAi: true }]]);
   const overlay = h.view.contentEl.createDiv('vam-canvas-overlay');
-  h.view.cardEls.set(h.node('a').id, element('div'));
+  h.view.mapCanvas.cardEls.set(h.node('a').id, element('div'));
   const { pop } = openStyle(h, 'a');
   const inside = findAll(pop, i => i.tag === 'button')[0];
   h.view.contentEl.ownerDocument = { activeElement: inside };
@@ -344,7 +348,7 @@ test('B08 style popover: a repaint takes it out and puts it back under its card;
   assert.ok(overlay.children.includes(pop), 'put back into the overlay');
   assert.equal(refocused, 1, 'the focus goes back inside');
   assert.ok(h.view.styleOpen, 'still open');
-  h.view.cardEls.delete(h.node('a').id);
+  h.view.mapCanvas.cardEls.delete(h.node('a').id);
   h.view.remountStylePopover(h.view.detachStylePopover());
   assert.equal(h.view.styleOpen, null, 'closed: the card is gone');
 });

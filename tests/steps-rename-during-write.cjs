@@ -49,11 +49,9 @@ function harness() {
     async open(mapPath) {
       const view = new VisualAgentMapView({ app: {} }, plugin);
       Object.assign(view, { app, path: mapPath, map: await repo.readMap(mapPath), closed: false, dragging: false });
-      Object.assign(view, {
-        render() {}, typingInField: () => false, refreshCard() {}, drawEdges() {}, restoreCrossProxies() {}, focusArgumentRootOnce() {},
-        updateHistoryButtons() {}, hydrateFailedReportTargets: async () => {}, aimActiveForPath: () => false, resolveMapConflict: async () => false
-      });
-      await view.hydrate();
+      Object.assign(view, { render() {}, refreshCard() {}, drawEdges() {}, restoreCrossProxies() {}, focusArgumentRootOnce() {}, updateHistoryButtons() {}, hydrateFailedReportTargets: async () => {}, aimActiveForPath: () => false,  }); Object.assign(view.mapWrite ??= {}, { resolveMapConflict: async () => false });
+  Object.assign(view.mapCanvas ??= {}, { typingInField: () => false });
+      await view.mapWrite.hydrate();
       views.push(view);
       return view;
     }
@@ -170,9 +168,11 @@ test('renaming or moving the open map keeps its AI background tasks alive and th
   const starting = new AbortController();
   Object.assign(view, {
     path: 'M/Map.md', closed: false, backgroundEpoch: 0, map: { id: 'map-1', nodes: [] },
-    history: { clear() {} }, outlineDraftTask: outline, structureReviewTask: review,
-    startingTasks: new Map([['k', starting]]), render() {}
+    history: { clear() {} },
+    cardRuns: { startingTasks: new Map([['k', starting]]) }, render() {}
   });
+  view.outlineAi.task = outline;
+  view.reviewControl.structureReviewTask = review;
   const session = view.captureBackgroundSession();
   view.followPath('M/Map.md', 'N/Map.md');
   view.relocate(new Map([['N/Map.md', 'R/Map.md']]));
@@ -180,12 +180,12 @@ test('renaming or moving the open map keeps its AI background tasks alive and th
   assert.equal(session(), true, 'the map id is the same, so the session survives the move');
   assert.equal(view.backgroundEpoch, 0);
   for (const signal of [outline.controller.signal, review.controller.signal, starting.signal]) assert.equal(signal.aborted, false);
-  assert.equal(view.outlineDraftTask, outline);
-  assert.equal(view.structureReviewTask, review);
+  assert.equal(view.outlineAi.task, outline);
+  assert.equal(view.reviewControl.structureReviewTask, review);
   assert.equal(outline.mapPath, 'R/Map.md');
   assert.equal(review.mapPath, 'R/Map.md');
-  assert.equal(view.startingTasks.size, 1);
-  view.stopStructureReview(review);
+  assert.equal(view.cardRuns.startingTasks.size, 1);
+  view.reviewControl.stopStructureReview(review);
   assert.equal(review.controller.signal.aborted, true, 'Stop still works after the rename');
-  assert.equal(view.structureReviewTask, null);
+  assert.equal(view.reviewControl.structureReviewTask, null);
 });

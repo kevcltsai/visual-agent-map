@@ -122,7 +122,7 @@ async function world(vault) {
   });
   const view = new VisualAgentMapView({ app }, plugin);
   const stage = make('div');
-  view.path = MAP; view.map = await repo.readMap(MAP); view.stageEl = stage; view.contentEl = element('div');
+  view.path = MAP; view.map = await repo.readMap(MAP); view.mapCanvas.stageEl = stage; view.contentEl = element('div');
   const overlay = element('div', { cls: 'vam-canvas-overlay' });
   overlay.ownerDocument = element('div'); overlay.clientWidth = 900;
   view.contentEl.appendChild(overlay);
@@ -138,7 +138,7 @@ async function world(vault) {
     view.onCardClick({ target: { closest: () => null }, metaKey: false, ctrlKey: false }, stage.children.find(c => c.dataset.nodeId === ids[key]), node(key));
     await settle();
   };
-  const popover = () => view.aiCardOpen?.win.el;
+  const popover = () => view.aiCards.current?.win.el;
   return { vault, app, host, view, node, file, settle, click, popover, ws: app.workspace };
 }
 

@@ -42,18 +42,18 @@ async function harness({ aim = false } = {}) {
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice, Modal: dom.makeModal(), setTooltip() {} } }, { createFragment: dom.createFragment });
   const plugin = withExpansionCoordinator({
     repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), pendingSuggestions: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false,
-    mutate: async work => { await work(); await view.hydrate(); }
+    mutate: async work => { await work(); await view.mapWrite.hydrate(); }
   });
   const view = new VisualAgentMapView({ app }, plugin);
   const stage = make('div');
   // The "inside" flag stands for Element.contains: a card, the content element itself, or a control inside the view.
   const content = element('div');
   content.contains = node => !!node?.inside;
-  view.path = MAP; view.map = await repo.readMap(MAP); view.stageEl = stage; view.contentEl = content;
+  view.path = MAP; view.map = await repo.readMap(MAP); view.mapCanvas.stageEl = stage; view.contentEl = content;
   view.focusNode = () => {}; view.openDetails = () => {};
-  view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  view.render = () => { view.cardEls.clear(); stage.children = []; view.selection.moveTabStop(view.defaultTabStop(view.map.nodes)); for (const n of view.map.nodes) view.renderNode(n); };
-  await view.hydrate(); view.render();
+  view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
+  view.render = () => { view.mapCanvas.cardEls.clear(); stage.children = []; view.selection.moveTabStop(view.defaultTabStop(view.map.nodes)); for (const n of view.map.nodes) view.renderNode(n); };
+  await view.mapWrite.hydrate(); view.render();
   return { repo, app, contents, view, plugin, ids, notices, map: () => view.map, saved: () => repo.readMap(MAP), notes: () => view.notes, history: () => view.history.past.length };
 }
 
@@ -71,11 +71,11 @@ const copyOf = (h, ids, target = card) => {
   h.view.selection.setSelected(null); h.view.selection.replaceMulti([]);
   if (ids.length === 1) h.view.selection.setSelected(h.ids[ids[0]]); else for (const key of ids) h.view.selection.replaceMulti([...h.view.selection.state.multiSelected, h.ids[key]]);
   const event = clipboardEvent(target);
-  h.view.onClipboardEvent('copy', event);
+  h.view.mapClipboard.onClipboardEvent('copy', event);
   h.lastRaw = event.clipboardData.store.get(MIME);
   return event;
 };
-const pasteOf = (h, data, target = card) => { const event = clipboardEvent(target, data); h.view.onClipboardEvent('paste', event); return event; };
+const pasteOf = (h, data, target = card) => { const event = clipboardEvent(target, data); h.view.mapClipboard.onClipboardEvent('paste', event); return event; };
 const clipboardSession = load('experiences/visual-map/clipboard-session.ts', { obsidian });
 const clipboardModule = load('experiences/visual-map/clipboard.ts', { obsidian });
 const parse = text => JSON.parse(JSON.stringify(clipboardModule.parseClipboard(text)));

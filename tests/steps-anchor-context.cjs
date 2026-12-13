@@ -164,7 +164,8 @@ async function harness(canvasItems) {
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: class {} } });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
   view.notes = new Map(nodes.map((created, index) => [created.id, { title: ['Ribeye', 'Steak method'][index] }]));
-  Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, hydrate: async () => {}, ancestorContext: async () => '', queueCharts() {} });
+  Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, ancestorContext: async () => '' }); Object.assign(view.mapWrite ??= {}, { hydrate: async () => {} });
+  view.noteRecord.queueCharts = () => {};
   return { view, host, nodes, contexts };
 }
 const research = { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] };
@@ -222,7 +223,7 @@ test('P5b: integration and synthesis do not carry anchorContext', async () => {
   assert.ok(h.contexts.length >= 1);
   for (const context of h.contexts) assert.ok(!('anchorContext' in context), context.mode);
   const before = h.contexts.length;
-  await h.view.proposeIntegrationDirections(h.nodes[0], research, () => {}, message => assert.fail(message));
+  await h.view.topicIntegration.proposeIntegrationDirections(h.nodes[0], research, () => {}, message => assert.fail(message));
   for (const context of h.contexts.slice(before)) assert.ok(!('anchorContext' in context), context.mode);
 });
 

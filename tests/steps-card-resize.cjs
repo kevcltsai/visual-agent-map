@@ -134,7 +134,7 @@ const viewHarness = (width) => {
   const card = { style, createSpan: opts => { Object.assign(attrs, opts.attr); return handle; } };
   const changes = [];
   view.enqueue = work => work();
-  view.mapChange = async change => { changes.push(change); };
+  view.mapWrite.mapChange = async change => { changes.push(change); };
   view.clearHoverTimer = () => {};
   view.attachResizeHandle(card, nodes[0]);
   const run = () => { const copy = JSON.parse(JSON.stringify(doc)); changes.splice(0).forEach(change => change(copy)); return copy.nodes[0].width; };

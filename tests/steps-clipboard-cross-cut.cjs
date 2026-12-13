@@ -101,11 +101,11 @@ async function harness() {
     const view = new VisualAgentMapView({ app }, plugin);
     const stage = make('div'), content = element('div');
     content.contains = node => !!node?.inside;
-    view.path = path; view.map = await repo.readMap(path); view.stageEl = stage; view.contentEl = content;
+    view.path = path; view.map = await repo.readMap(path); view.mapCanvas.stageEl = stage; view.contentEl = content;
     view.focusNode = () => {}; view.openDetails = () => {};
-    view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-    view.render = () => { view.cardEls.clear(); stage.children = []; view.selection.moveTabStop(view.defaultTabStop(view.map.nodes)); for (const n of view.map.nodes) view.renderNode(n); };
-    await view.hydrate(); view.render();
+    view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
+    view.render = () => { view.mapCanvas.cardEls.clear(); stage.children = []; view.selection.moveTabStop(view.defaultTabStop(view.map.nodes)); for (const n of view.map.nodes) view.renderNode(n); };
+    await view.mapWrite.hydrate(); view.render();
     return view;
   };
   h.plugin = plugin; h.session = bundle.sessionFor(plugin); h.ledger = bundle.ledgerFor(plugin);
@@ -126,13 +126,13 @@ const cutInA = (h, keys) => {
   view.selection.setSelected(null); view.selection.replaceMulti([]);
   for (const key of keys) view.selection.replaceMulti([...view.selection.state.multiSelected, h.ids[key]]);
   const event = clipboardEvent();
-  view.onClipboardEvent('cut', event);
+  view.mapClipboard.onClipboardEvent('cut', event);
   return event.clipboardData.store.get(MIME);
 };
 const pasteIntoB = async (h, raw, target = 'anchor') => {
   h.viewB.selection.setSelected(h.ids[target]); h.viewB.selection.replaceMulti([]);
   const event = clipboardEvent({ [MIME]: raw });
-  h.viewB.onClipboardEvent('paste', event);
+  h.viewB.mapClipboard.onClipboardEvent('paste', event);
   await h.idle();
   return event;
 };
@@ -262,7 +262,7 @@ test('P7 counter-example 1c: the conflict window of B is cancelled: nothing is w
   const raw = cutInA(h, ['p']);
   const aBefore = under(h, A_PREFIX), bMap = h.contents.get(MAP_B);
   const writes = watchWrites(h, A_PREFIX);
-  h.viewB.resolveMapConflict = async () => { throw new Error('conflict window cancelled'); };
+  h.viewB.mapWrite.resolveMapConflict = async () => { throw new Error('conflict window cancelled'); };
   await pasteIntoB(h, raw);
   assert.equal(h.errors.length, 1);
   assert.match(h.errors[0].message, /conflict window cancelled/);
@@ -330,7 +330,7 @@ test('P7 counter-example 2c: A changes after the early check but before the comm
   const bMap = h.contents.get(MAP_B);
   let aAfter;
   // B is checked after A, so this runs between A's check and the commit's read of both maps.
-  h.viewB.resolveMapConflict = async () => { await lateChild(h); await h.repo.rebuildDerivedData(); aAfter = under(h, A_PREFIX); return false; };
+  h.viewB.mapWrite.resolveMapConflict = async () => { await lateChild(h); await h.repo.rebuildDerivedData(); aAfter = under(h, A_PREFIX); return false; };
   await pasteIntoB(h, raw);
   assert.equal(h.errors.length, 1);
   assert.match(h.errors[0].message, /changed since the cut/);
@@ -373,7 +373,7 @@ test('P7 counter-example 3b: a conflict window open in the view of A stops the c
   const h = await harness();
   const raw = cutInA(h, ['p']);
   const aBefore = under(h, A_PREFIX), bBefore = under(h, B_PREFIX);
-  h.viewA.conflictOpen = true;
+  h.viewA.mapWrite.conflictOpen = true;
   await pasteIntoB(h, raw);
   assert.match(h.notices.at(-1), /conflict window/);
   assert.deepEqual(under(h, A_PREFIX), aBefore);
@@ -445,7 +445,7 @@ test('P7 counter-example 6a: both views press undo one after the other: it runs 
   await cutAndPaste(h);
   assert.equal(h.viewA.history.canUndo, true);
   // A has not reloaded yet (no write queue step between the two presses), so its own conflict check must not interfere.
-  h.viewA.resolveMapConflict = async () => false;
+  h.viewA.mapWrite.resolveMapConflict = async () => false;
   const counts = countWrites(h);
   await h.viewB.travel(false);
   await h.viewA.travel(false);
@@ -459,7 +459,7 @@ test('P7 counter-example 6a: both views press undo one after the other: it runs 
 test('P7 counter-example 6b: both views press undo at the same moment: it runs once', async () => {
   const h = await harness();
   await cutAndPaste(h);
-  h.viewA.resolveMapConflict = async () => false;
+  h.viewA.mapWrite.resolveMapConflict = async () => false;
   const counts = countWrites(h);
   await Promise.all([h.viewB.travel(false), h.viewA.travel(false)]);
   assert.deepEqual(counts, { A: 1, B: 1 });
@@ -552,7 +552,7 @@ test('P7 counter-example M1c: a note is edited between the restore\'s read and i
   const raw = cutInA(h, ['p']);
   let armed = false, hits = 0;
   // The restore runs when A changed after the early check (as in 2c); arm just before that change.
-  h.viewB.resolveMapConflict = async () => { await lateChild(h); await h.repo.rebuildDerivedData(); armed = true; return false; };
+  h.viewB.mapWrite.resolveMapConflict = async () => { await lateChild(h); await h.repo.rebuildDerivedData(); armed = true; return false; };
   // A read made by the restore shows the note with another stamp, the way a restore that read first would see it
   // (other readers, such as the rollback's own checks, see the file as it is).
   const read = h.app.vault.read.bind(h.app.vault);
@@ -582,7 +582,7 @@ const withAnnotatedImage = async (h, extra = {}) => {
   const image = { ...extra, id: 'g1', kind: 'annotated-image', path: 'a/b.png', x: 1, y: 2, w: 30, h: 40, anchors: [{ id: 'p1', at: { kind: 'image-2d', x: 0.5, y: 0.5 } }, { id: 'p2', at: { kind: 'image-2d', x: 0.1, y: 0.9 } }],
     relations: [{ kind: 'supports', from: 'p1', to: h.ids.p }, { kind: 'related', from: 'p2', to: h.ids.q }, { kind: 'related', from: 'p2', to: h.ids.top }] };
   await h.repo.updateMap(MAP_A, map => { map.canvasItems = [image]; });
-  h.viewA.map = await h.repo.readMap(MAP_A); await h.viewA.hydrate();
+  h.viewA.map = await h.repo.readMap(MAP_A); await h.viewA.mapWrite.hydrate();
   return JSON.parse(JSON.stringify((await h.repo.readMap(MAP_A)).canvasItems));
 };
 
@@ -628,7 +628,7 @@ test('A3 copy (same map and across maps): the copies carry no anchor relation an
   const aBefore = h.contents.get(MAP_A);
   h.viewA.selection.setSelected(null); h.viewA.selection.replaceMulti([h.ids.p]);
   const event = clipboardEvent();
-  h.viewA.onClipboardEvent('copy', event);
+  h.viewA.mapClipboard.onClipboardEvent('copy', event);
   const raw = event.clipboardData.store.get(MIME);
   assert.ok(raw);
   await pasteIntoB(h, raw);
@@ -638,7 +638,7 @@ test('A3 copy (same map and across maps): the copies carry no anchor relation an
   assert.equal(h.contents.get(MAP_A), aBefore, 'the source Map.md is byte for byte the same');
   // Same map: paste the copy under Top in A.
   h.viewA.selection.setSelected(h.ids.top); h.viewA.selection.replaceMulti([]);
-  h.viewA.onClipboardEvent('paste', clipboardEvent({ [MIME]: raw }));
+  h.viewA.mapClipboard.onClipboardEvent('paste', clipboardEvent({ [MIME]: raw }));
   await h.idle();
   const a = await h.repo.readMap(MAP_A);
   assert.equal(a.nodes.length, 5, 'copies landed in A');
@@ -652,7 +652,7 @@ test('Living Node cross-map cut moves original IDs and files, preserving knowled
   const qFile = h.app.vault.getAbstractFileByPath(h.paths.q);
   const original = h.contents.get(h.paths.p);
   await h.app.vault.process(pFile, text => text.replace(/^---\n/, '---\nai-card: true\nliving-node-refs:\n  - "card:' + h.ids.q + '"\n'));
-  await h.viewA.hydrate();
+  await h.viewA.mapWrite.hydrate();
   await cutAndPaste(h);
   assert.deepEqual(h.errors, []);
   const moved = h.viewB.map.nodes.find(n => n.id === h.ids.p);
@@ -681,7 +681,7 @@ test('Living Node cross-map cut into an AI parent retains ordinary source IDs', 
   const h = await harness();
   await h.app.vault.process(h.app.vault.getAbstractFileByPath(h.paths.anchor),
     text => text.replace(/^---\n/, '---\nai-card: true\n'));
-  await h.viewB.hydrate();
+  await h.viewB.mapWrite.hydrate();
   await cutAndPaste(h);
   assert.deepEqual(h.errors, []);
   assert.equal(await idsOn(h, MAP_B), [h.ids.anchor, h.ids.p, h.ids.q].sort().join());

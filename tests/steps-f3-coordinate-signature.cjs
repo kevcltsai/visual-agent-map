@@ -100,11 +100,11 @@ async function harness() {
     const view = new VisualAgentMapView({ app }, plugin);
     const stage = make('div'), content = element('div');
     content.contains = node => !!node?.inside;
-    view.path = path; view.map = await repo.readMap(path); view.stageEl = stage; view.contentEl = content;
+    view.path = path; view.map = await repo.readMap(path); view.mapCanvas.stageEl = stage; view.contentEl = content;
     view.focusNode = () => {}; view.openDetails = () => {};
-    view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-    view.render = () => { view.cardEls.clear(); stage.children = []; view.selection.moveTabStop(view.defaultTabStop(view.map.nodes)); for (const n of view.map.nodes) view.renderNode(n); };
-    await view.hydrate(); view.render();
+    view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
+    view.render = () => { view.mapCanvas.cardEls.clear(); stage.children = []; view.selection.moveTabStop(view.defaultTabStop(view.map.nodes)); for (const n of view.map.nodes) view.renderNode(n); };
+    await view.mapWrite.hydrate(); view.render();
     return view;
   };
   h.plugin = plugin; h.session = bundle.sessionFor(plugin); h.ledger = bundle.ledgerFor(plugin);
@@ -125,13 +125,13 @@ const cutInA = (h, keys) => {
   view.selection.setSelected(null); view.selection.replaceMulti([]);
   for (const key of keys) view.selection.replaceMulti([...view.selection.state.multiSelected, h.ids[key]]);
   const event = clipboardEvent();
-  view.onClipboardEvent('cut', event);
+  view.mapClipboard.onClipboardEvent('cut', event);
   return event.clipboardData.store.get(MIME);
 };
 const pasteIntoB = async (h, raw, target = 'anchor') => {
   h.viewB.selection.setSelected(h.ids[target]); h.viewB.selection.replaceMulti([]);
   const event = clipboardEvent({ [MIME]: raw });
-  h.viewB.onClipboardEvent('paste', event);
+  h.viewB.mapClipboard.onClipboardEvent('paste', event);
   await h.idle();
   return event;
 };
@@ -210,7 +210,7 @@ test('F3 2: coordinates of B changed outside (B reloads first): undo is refused,
 test('F3 3: the plugin drags a card in A after the cut: undo from B is not treated as an outside change', async () => {
   const h = await harness();
   await cutAndPaste(h);
-  await h.viewA.mapChange(map => { const n = map.nodes.find(x => x.id === h.ids.top); n.x += 11; n.y += 5; });
+  await h.viewA.mapWrite.mapChange(map => { const n = map.nodes.find(x => x.id === h.ids.top); n.x += 11; n.y += 5; });
   await h.idle();
   await h.viewB.travel(false);
   assert.equal(await idsOn(h, MAP_A), [h.ids.top, h.ids.p, h.ids.q].sort().join(), 'the branch is back in A');

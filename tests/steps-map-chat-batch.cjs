@@ -134,7 +134,7 @@ function makePanel() {
   const panel = Object.create(MapChatPanel.prototype);
   Object.assign(panel, {
     built: true, busy: false, logEl: dom.element('div'), liveEl: dom.element('div'), messages: [], openings: [], rows: new WeakMap(), messageEls: [], bodyEls: [],
-    spokenLater: [], stage: null, chainWaitingState: null, chainWaitingLeft: '', host: { rerunBatch: message => calls.push(message), activeElement: () => null },
+    spokenLater: [], stage: null, chainWaitingState: null, chainWaitingLeft: '', runSettings: { flow: null, switchOff() {} }, host: { rerunBatch: message => calls.push(message), activeElement: () => null },
     paintScope: new MapChatPaintScope(), cancelFrame() {}, atEnd: () => true, renderGuide() {}, refreshSave() {}, scrollToEnd() {}, markUnread() {}, renderBusy() {}
   });
   Object.defineProperty(panel, 'working', { get: () => false });
@@ -237,26 +237,25 @@ function chatStub() {
 async function rig(options = {}) {
   const View = await view();
   const instance = Object.create(View.prototype);
-  instance.armHighlightFade = () => {}; // the 5 s fade is not under test here
+  instance.chatHighlight.armHighlightFade = () => {}; // the 5 s fade is not under test here
   const notices = [];
   const starts = [];
   const chat = chatStub();
   const nodes = ids(6).map(topic => ({ ...topic, path: `Maps/${topic.id}.md` }));
   Object.assign(instance, {
-    closed: false, chat, chatConversation: 1, chatRecordSession: { writer: null, last: null }, chatResearched: new Map(), map: { nodes },
+    closed: false, chat, chatLogState: { session: { writer: null, last: null }, markResearchRecorded() {} }, map: { nodes },
     selection: { state: { multiSelected: new Set() }, chatSelect(list) { this.state.multiSelected = new Set(list); } },
     plugin: { settings: { mapChatRecords: false }, expansionCoordinator: { isRunning: () => options.running === true } },
     notes: new Map(nodes.map(node => [node.id, { title: node.title }])),
     multiResearchKey: () => 'k',
     canSelectTopics: () => true,
     readMapSourceGroups: async () => [],
-    chatTurnReferences: [],
-    markResearchRecorded() {},
     render() {},
     startMultiResearch: async (request, _retry, _settled, outcome, _signal, onTopic) => {
       starts.push({ request: plain(request), selected: [...instance.selection.state.multiSelected], onTopic, outcome });
     }
   });
+  Object.assign(instance.chatTurn, { chatConversation: 1, chatResearched: new Map(), chatTurnReferences: [] });
   globalThis.__notices = notices;
   return { instance, chat, starts, nodes };
 }
@@ -266,7 +265,7 @@ test('6 view: rerunChatBatch runs only the pending cards still on the map and co
   const batch = batchOf(6, 2);
   const message = { batch };
   instance.map.nodes = instance.map.nodes.filter(node => node.id !== 'n6');
-  await instance.rerunChatBatch(message);
+  await instance.chatResearch.rerunChatBatch(message);
   assert.equal(starts.length, 1);
   assert.deepEqual(starts[0].selected, ['n3', 'n4', 'n5'], 'n6 was deleted from the map and is skipped');
   assert.equal(starts[0].request.requirements, 'picture book voice');
@@ -283,7 +282,7 @@ test('6 view: rerunChatBatch runs only the pending cards still on the map and co
 test('6 view: a rerun that finishes every pending card leaves nothing to summarise', async () => {
   const { instance, starts } = await rig();
   const message = { batch: batchOf(4, 2) };
-  await instance.rerunChatBatch(message);
+  await instance.chatResearch.rerunChatBatch(message);
   for (const id of ['n3', 'n4']) starts[0].onTopic({ id, title: id, status: 'succeeded' });
   starts[0].outcome({ kind: 'settled', succeeded: 2, failed: 0, stopped: 0, topics: [] });
   assert.equal(batchCore.summarizeChatBatch(message.batch, false), null);
@@ -291,7 +290,7 @@ test('6 view: a rerun that finishes every pending card leaves nothing to summari
 test('6 view: the one card left of a batch of several is replaced as the batch was; a batch of one card keeps its own way', async () => {
   for (const [size, done, expected] of [[4, 3, true], [1, 0, undefined]]) {
     const { instance, starts } = await rig();
-    await instance.rerunChatBatch({ batch: batchOf(size, done) });
+    await instance.chatResearch.rerunChatBatch({ batch: batchOf(size, done) });
     assert.equal(starts[0].selected.length, 1);
     assert.equal(starts[0].request.rewrite, expected);
   }
@@ -302,7 +301,7 @@ test('7 view: a batch already running -> no start, a Notice, nothing changes', a
   const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...S.obsidian, Notice: class { constructor(message) { notices.push(message); } } } });
   const other = Object.assign(Object.create(VisualAgentMapView.prototype), instance);
   const message = { batch: batchOf(4, 1) };
-  await other.rerunChatBatch(message);
+  await other.chatResearch.rerunChatBatch(message);
   assert.equal(starts.length, 0);
   assert.equal(notices.length, 1);
   assert.equal(notices[0], t('ui.multi_research_already_running'));
@@ -314,15 +313,15 @@ async function chatRig() {
   const r = await rig();
   const writes = [];
   Object.assign(r.instance, {
-    aiLockReason: () => null, chatStartedResearch: false,
-    chatRecordSession: { last: { turn: 3 }, writer: { conversationId: 'c1', write: line => writes.push(JSON.parse(JSON.stringify(line))) } },
+    aiLockReason: () => null,
+    chatLogState: { session: { last: { turn: 3 }, writer: { conversationId: 'c1', write: line => writes.push(JSON.parse(JSON.stringify(line))) } }, markResearchRecorded() {} },
     freshNotesOf: async () => new Map(), chatSelectionIds: () => [],
     map: { aiMode: 'standard', nodes: r.nodes }
   });
   r.instance.plugin.settings.mapChatRecords = true;
   r.instance.plugin.topicRuns = { isBusy: () => false, hasTask: () => false };
   const action = { kind: 'run_map_action', action: 'research_standard', nodeIds: ['n1', 'n2', 'n3', 'n6'], direction: 'picture book' };
-  const run = async () => { r.chat.messages.length = 0; r.chat.messages.push(); return r.instance.runChatSelection(action); };
+  const run = async () => { r.chat.messages.length = 0; r.chat.messages.push(); return r.instance.chatActions.runChatSelection(action); };
   return { ...r, writes, run };
 }
 test('chat research: the batch hangs on the answer with the cards that will run, and the record gets the batch lines', async () => {
@@ -355,7 +354,7 @@ test('chat research: a batch that never started leaves no batch and records not_
   const b = await chatRig();
   await b.run();
   const before = b.writes.length;
-  b.instance.chatConversation++;
+  b.instance.chatTurn.chatConversation++;
   b.starts[0].onTopic({ id: 'n1', title: 'Topic 1', status: 'succeeded' });
   b.starts[0].outcome({ kind: 'settled', succeeded: 1, failed: 0, stopped: 0, topics: [] });
   assert.equal(b.writes.length, before);
@@ -376,7 +375,7 @@ test('chat research: images the user asked for start the batch with imagesRequir
   instance.plugin.settings.cliModel = 'claude:opus';
   const action = { kind: 'run_map_action', action: 'research_standard', nodeIds: ['n1', 'n2'], direction: 'with pictures', images: true };
   chat.messages.length = 0;
-  await instance.runChatSelection(action);
+  await instance.chatActions.runChatSelection(action);
   assert.equal(starts[0].request.imageSearch, true);
   assert.equal(starts[0].request.imagesRequired, true, 'asked for images: VISUAL_ON, not "auto"');
   assert.equal(starts[0].request.batchModel, 'claude:opus', 'the batch is fixed to the model the chat menu shows when it starts');
@@ -391,7 +390,7 @@ test('chat research: a rerun keeps the batch model and the required images even 
   const { instance, starts } = await rig();
   instance.plugin.settings.cliModel = 'claude:sonnet';
   const message = { batch: batchOf(4, 2, { request: { ...REQUEST, imageSearch: true, batchModel: 'claude:opus' } }) };
-  await instance.rerunChatBatch(message);
+  await instance.chatResearch.rerunChatBatch(message);
   assert.equal(starts[0].request.batchModel, 'claude:opus');
   assert.equal(starts[0].request.imagesRequired, true);
 });

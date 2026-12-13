@@ -37,7 +37,7 @@ async function harness() {
   const plugin = withExpansionCoordinator({
     availableModels: () => ['gpt-6-luna'], modelLabel: model => model, subscribeModelDiscovery: () => () => {}, refreshModelDiscovery: async () => {},
     repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), pendingSuggestions: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false,
-    mutate: async work => { await work(); await view.hydrate(); }
+    mutate: async work => { await work(); await view.mapWrite.hydrate(); }
   });
   const view = new VisualAgentMapView({ app }, plugin);
   const doc = new Doc();
@@ -45,13 +45,13 @@ async function harness() {
   contentEl.focus = () => { doc.activeElement = contentEl; };
   view.contentEl = contentEl; view.path = MAP; view.map = await repo.readMap(MAP);
   view.focusNode = () => {}; view.openDetails = () => {}; view.commitSelection = () => {}; view.renderInspector = () => {};
-  view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
-  await view.hydrate();
+  view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
+  await view.mapWrite.hydrate();
   // The view registers focusin on its content element in onOpen; the stand-in wires the same handler.
   contentEl.addEventListener('focusin', event => view.trackMapFocus?.(event.target));
   const state = { extraToolbarControl: false, empty: false };
   const build = () => {
-    contentEl.empty(); view.cardEls.clear(); view.textEls.clear();
+    contentEl.empty(); view.mapCanvas.cardEls.clear(); view.mapCanvas.textEls.clear();
     const toolbar = contentEl.add('div', { cls: 'vam-toolbar' });
     if (state.extraToolbarControl) toolbar.add('button', { text: 'Undo' });
     toolbar.add('button', { cls: 'vam-map-switcher', label: 'Switch mind map' });
@@ -59,17 +59,17 @@ async function harness() {
     toolbar.add('button', { cls: 'vam-layout-button', text: 'Layout' });
     const stage = contentEl.add('div', { cls: 'vam-stage' });
     for (const n of view.map.nodes) {
-      const card = stage.add('div', { cls: 'vam-node', tabindex: 0 }); card.dataset.nodeId = n.id; view.cardEls.set(n.id, card);
+      const card = stage.add('div', { cls: 'vam-node', tabindex: 0 }); card.dataset.nodeId = n.id; view.mapCanvas.cardEls.set(n.id, card);
       card.add('button', { cls: 'vam-structure-tool', text: 'Links' });
     }
     for (const item of view.map.canvasItems ?? []) {
-      const el = stage.add('div', { cls: 'vam-text-node', tabindex: 0 }); el.dataset.itemId = item.id; view.textEls.set(item.id, el);
+      const el = stage.add('div', { cls: 'vam-text-node', tabindex: 0 }); el.dataset.itemId = item.id; view.mapCanvas.textEls.set(item.id, el);
     }
   };
   // render(): paint remembers focus first and gives it back last, like holdMapSearch.
-  view.render = () => { const keep = view.holdMapFocus?.() ?? (() => {}); build(); keep(); };
+  view.render = () => { const keep = view.mapCanvas.holdMapFocus?.() ?? (() => {}); build(); keep(); };
   build();
-  const card = key => view.cardEls.get(ids[key]);
+  const card = key => view.mapCanvas.cardEls.get(ids[key]);
   const inMap = () => contentEl.contains(doc.activeElement);
   return { repo, app, view, doc, contentEl, ids, card, build, state, notices, modals, menus, inMap, active: () => doc.activeElement };
 }
@@ -161,7 +161,7 @@ test('B13-6: an edit written while focused (persist) keeps the pre-focus viewpor
   h.view.enterBranchFocus(h.ids.branch);
   h.view.map.viewport = { x: 700, y: 700, zoom: 2.5 };
   h.view.map.nodes.find(n => n.id === h.ids.other).x += 10;
-  await h.view.persist();
+  await h.view.mapWrite.persist();
   const onDisk = await h.repo.readMap(MAP);
   assert.deepEqual(JSON.parse(JSON.stringify(onDisk.viewport)), { x: 12, y: 34, zoom: 0.9 });
   assert.deepEqual(JSON.parse(JSON.stringify(h.view.map.viewport)), { x: 700, y: 700, zoom: 2.5 }, 'the screen keeps the focused camera');

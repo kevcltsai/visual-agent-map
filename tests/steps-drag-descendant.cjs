@@ -19,15 +19,15 @@ function harness() {
     return [n.id, { id: n.id, handlers, style: { left: `${n.x}px`, top: `${n.y}px` }, offsetLeft: n.x, offsetTop: n.y, offsetWidth: 280, offsetHeight: 100,
       addEventListener(name, handler) { handlers.set(name, handler); }, removeEventListener(name) { handlers.delete(name); }, setPointerCapture() {}, classList: { add() {}, remove() {} } }];
   }));
-  view.cardEls = new Map(Object.entries(cards));
-  view.edgeEls = new Map(); view.relationEls = new Map(); view.relationHitEls = new Map(); view.relationGapEls = new Map(); view.placeRelationLabel = () => {};
+  view.mapCanvas.cardEls = new Map(Object.entries(cards));
+  view.mapCanvas.edgeEls = new Map(); view.relationEls = new Map(); view.relationHitEls = new Map(); view.relationGapEls = new Map(); view.placeRelationLabel = () => {};
   view.chat = { hitTest: () => false, setDropHighlight() {}, addTopicReference() {} };
   const changes = [];
   view.enqueue = work => work();
-  view.mapChange = async change => { changes.push(change); };
+  view.mapWrite.mapChange = async change => { changes.push(change); };
   view.canSelectTopics = () => true;
   const stage = { left: 0, top: 0 };
-  view.stageEl = { getBoundingClientRect: () => ({ left: stage.left, top: stage.top }) };
+  view.mapCanvas.stageEl = { getBoundingClientRect: () => ({ left: stage.left, top: stage.top }) };
   for (const n of nodes) view.enableDrag(cards[n.id], n);
   const down = (id, x, y) => cards[id].handlers.get('pointerdown')({ target: { closest: () => null }, button: 0, pointerId: 1, clientX: x, clientY: y });
   const fire = (id, name, x, y) => cards[id].handlers.get(name)?.({ type: name, clientX: x, clientY: y });

@@ -129,7 +129,7 @@ test('F17: two plan blocks in one note: no AI call, every note unchanged, the no
 
 test('F18: a root that is locked, an AI card, or busy with AI keeps its bytes, its stored plan is still used, the run goes on and one notice names it', async () => {
   const cases = {
-    locked: h => { h.view.aiLockReason = (_op, ids) => (ids.includes(h.root.id) ? 'locked' : undefined); },
+    locked: h => { h.view.runAvailability.aiLockReason = (_op, ids) => (ids.includes(h.root.id) ? 'locked' : undefined); },
     aiCard: h => h.contents.set(h.root.path, h.contents.get(h.root.path) + LIVING),
     busy: h => h.host.quickExpandPending.add(h.root.path)
   };
@@ -156,7 +156,7 @@ test('F18: a root that is locked, an AI card, or busy with AI keeps its bytes, i
 
 test('the link of a card is path|title and finds the card again, also after a title change; an unknown link finds none', async () => {
   const h = await harness({ plan: goodPlan, ask: reportFig1 });
-  const { names } = h.view.planBlockPorts(new AbortController().signal);
+  const { names } = h.view.planBlocks.planBlockPorts(new AbortController().signal);
   for (const node of [h.root, ...h.kids]) {
     const link = names.link(node.id);
     assert.ok(link.startsWith(node.path.replace(/\.md$/, '') + '|'), link);
@@ -260,7 +260,7 @@ test('D1: two plan blocks in the card or its root: 0 AI calls, no note changed, 
 test('D1: a single card with nothing stored sends the request it sent before the feature', async () => {
   const run = async off => {
     const h = await harness({ plan: goodPlan, ask: reportFig1 });
-    if (off) h.view.storedBriefOf = async () => undefined;
+    if (off) h.view.topicIntegration.storedBriefOf = async () => undefined;
     h.select([h.kids[0].id]);
     await startRaw(h);
     await h.finished();
@@ -279,7 +279,7 @@ test('D2: the map chat researching one card follows the stored plan; two blocks 
   const note = await h.repo.readNote(node.path);
   const calls = h.planCalls.length;
   const before = await blocksOf(h);
-  await h.view.runTopicChatResearch(node, note, 'en', 'do it', new AbortController().signal);
+  await h.view.topicChatWork.runTopicChatResearch(node, note, 'en', 'do it', new AbortController().signal);
   assert.equal(h.planCalls.length, calls);
   assert.match(h.asks.at(-1).planBrief, /my own point/);
   assert.deepEqual(plain(h.asks.at(-1).names), ['Fig1']);
@@ -287,7 +287,7 @@ test('D2: the map chat researching one card follows the stored plan; two blocks 
   // Nothing stored: no plan fields in the request.
   const bare = await harness({ plan: goodPlan, ask: reportFig1 });
   const bareNode = bare.view.map.nodes.find(item => item.id === bare.kids[0].id);
-  await bare.view.runTopicChatResearch(bareNode, await bare.repo.readNote(bareNode.path), 'en', 'do it', new AbortController().signal);
+  await bare.view.topicChatWork.runTopicChatResearch(bareNode, await bare.repo.readNote(bareNode.path), 'en', 'do it', new AbortController().signal);
   assert.equal(bare.asks.at(-1).planBrief, undefined);
   assert.equal(bare.asks.at(-1).names, undefined);
   // Two blocks.
@@ -296,7 +296,7 @@ test('D2: the map chat researching one card follows the stored plan; two blocks 
   h.contents.set(h.kids[0].path, h.contents.get(h.kids[0].path) + one + one);
   h.asks.length = 0;
   notices.length = 0;
-  const run = await h.view.runTopicChatResearch(node, await h.repo.readNote(node.path), 'en', 'do it', new AbortController().signal);
+  const run = await h.view.topicChatWork.runTopicChatResearch(node, await h.repo.readNote(node.path), 'en', 'do it', new AbortController().signal);
   assert.equal(h.asks.length, 0);
   assert.ok(run.failure);
   assert.ok(notices.some(message => /Kid1/.test(message)));
@@ -542,7 +542,7 @@ const ENTRIES = [
   { name: 'retry', ra: false, start: async h => { await h.view.retryWithOtherProvider([...h.kids, h.otherKid], 'gpt-6-luna'); } },
   { name: 'research all', ra: true, start: async h => { await h.view.startResearchAll(); } },
   { name: 'research all (integrate card)', ra: true, integrate: true, start: async h => { await h.view.startResearchAll(); } },
-  { name: 'topic chat single', ra: false, topic: true, start: async h => { const node = h.otherKid; h.topic = await h.view.runTopicChatResearch(node, { title: 'OtherKid', prompt: '' }, 'en', '', new AbortController().signal); } }
+  { name: 'topic chat single', ra: false, topic: true, start: async h => { const node = h.otherKid; h.topic = await h.view.topicChatWork.runTopicChatResearch(node, { title: 'OtherKid', prompt: '' }, 'en', '', new AbortController().signal); } }
 ];
 for (const entry of ENTRIES) for (const where of ['card', 'root']) {
   test(`R8-1 table: ${entry.name}, two blocks on the ${where}: 0 planning, 0 AI calls, notes unchanged, the card is named`, async () => {
@@ -618,7 +618,7 @@ test('R9-1: a request that changes a stored setting: one notice before the first
   assert.equal(notices.filter(message => message === SETTING_CHANGED).length, 1, 'shown once');
   for (const entry of h.asks) assert.match(entry.planBrief, /9%/, entry.title);
   assert.equal(h.asks.some(entry => /5%/.test(entry.planBrief)), false);
-  assert.match(require('fs').readFileSync(require('path').join(__dirname, '..', 'experiences', 'visual-map', 'view.ts'), 'utf8'), /new Notice\(lines\.join\("\\n"\), 15000\)/, 'the notice stays 15 seconds');
+  assert.match(require('fs').readFileSync(require('path').join(__dirname, '..', 'experiences', 'visual-map', 'plan-blocks.ts'), 'utf8'), /new Notice\(lines\.join\("\\n"\), 15000\)/, 'the notice stays 15 seconds');
 });
 
 test('R9-1: a refused change (no quote of this request) is shown too, the run goes on with the stored value, and a run without a wanted change shows nothing', async () => {

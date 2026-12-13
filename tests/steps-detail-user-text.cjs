@@ -76,8 +76,8 @@ async function route(item, language = 'en') {
     return askOf(h, node);
   };
   /** The undo step of the last run's write to this card, as the view made it. */
-  const record = h.view.recordNoteWrite.bind(h.view);
-  h.view.recordNoteWrite = (path, ...rest) => { record(path, ...rest); if (path === node.path) h.entry = h.view.history.undoEntry; };
+  const record = h.view.noteRecord.recordNoteWrite.bind(h.view.noteRecord);
+  h.view.noteRecord.recordNoteWrite = (path, ...rest) => { record(path, ...rest); if (path === node.path) h.entry = h.view.history.undoEntry; };
   return { h, node };
 }
 
@@ -127,9 +127,9 @@ for (const item of ROUTES) {
       sizes.push(text.split('\n').filter(line => line.trim()).length);
       // The real chart write of the view, on the note as saved.
       const saved = await h.repo.readNote(node.path);
-      delete h.view.queueCharts;
-      h.view.queueCharts({ path: node.path, saved, context: { title: node.title }, detail: saved.detail, model: 'gpt-6-luna', language: 'en' });
-      h.view.queueCharts = () => {};
+      delete h.view.noteRecord.queueCharts;
+      h.view.noteRecord.queueCharts({ path: node.path, saved, context: { title: node.title }, detail: saved.detail, model: 'gpt-6-luna', language: 'en' });
+      h.view.noteRecord.queueCharts = () => {};
       assert.equal(await jobs.at(-1).apply(text.replace(`${name} conclusion.`, `${name} conclusion.\n\n${CHART}`)), true);
       const charted = await detailOf(h, node), chartedHash = hashOf(h, node), entry = h.view.history.undoEntry;
       assert.ok(charted.includes('A --> B') && chartedHash && chartedHash !== written);
@@ -163,9 +163,9 @@ test('a chart written into a note with user text does not bring the hash back', 
   await h.ai('AI-ZERO');
   const chart = async () => {
     const saved = await h.repo.readNote(node.path);
-    delete h.view.queueCharts;
-    h.view.queueCharts({ path: node.path, saved, context: { title: 'Root' }, detail: saved.detail, model: 'gpt-6-luna', language: 'en' });
-    h.view.queueCharts = () => {};
+    delete h.view.noteRecord.queueCharts;
+    h.view.noteRecord.queueCharts({ path: node.path, saved, context: { title: 'Root' }, detail: saved.detail, model: 'gpt-6-luna', language: 'en' });
+    h.view.noteRecord.queueCharts = () => {};
     assert.equal(await jobs.at(-1).apply(`${saved.detail}\n\n${CHART}`), true);
   };
   const mark = hashOf(h, node);
@@ -186,7 +186,7 @@ test('two pure AI cards merged into one by the user: the merged Detail is no lon
   await h.run();
   const [kid1, kid2] = h.kids;
   for (const kid of h.kids) typeIn(h, kid, old => `${old}\n\nUSER same line.`);
-  await h.view.mergeIntoParent('Kid1', [h.view.map.nodes.find(n => n.id === kid1.id), h.view.map.nodes.find(n => n.id === kid2.id)], undefined, structuredClone(h.view.map));
+  await h.view.mergeFlow.mergeIntoParent('Kid1', [h.view.map.nodes.find(n => n.id === kid1.id), h.view.map.nodes.find(n => n.id === kid2.id)], undefined, structuredClone(h.view.map));
   const merged = await detailOf(h, kid1);
   assert.equal(merged.split('USER same line.').length - 1, 2, merged);
   for (const name of ['AI-ONE', 'AI-TWO']) {
@@ -249,7 +249,7 @@ test('empty or placeholder-only Detail is pure AI; anything else needs a matchin
 // ---- runs without a plan, top and rewrite ----
 /** One unplanned run of the parent (integration) or of a card (its own research), in the given update mode. */
 const unplanned = async (h, node, updateMode) => {
-  if (node === h.root) return h.view.integrateSubtree(h.root, new AbortController().signal, [], { keepUpdateMode: true, ...(updateMode === 'fresh' ? { rewrite: true } : {}) });
+  if (node === h.root) return h.view.topicIntegration.integrateSubtree(h.root, new AbortController().signal, [], { keepUpdateMode: true, ...(updateMode === 'fresh' ? { rewrite: true } : {}) });
   h.select([node.id]);
   await startRaw(h, updateMode === 'fresh' ? { rewrite: true } : {});
   await h.finished();

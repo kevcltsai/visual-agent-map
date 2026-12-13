@@ -49,7 +49,7 @@ async function harness({ style = 'builtin:ai-suggested', detail } = {}) {
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: class { constructor(message) { notices.push(message); } } } });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
   view.notes = new Map([[node.id, { title: 'Swing plane' }]]);
-  Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, hydrate: async () => {}, ancestorContext: async () => '' });
+  Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, ancestorContext: async () => '' }); Object.assign(view.mapWrite ??= {}, { hydrate: async () => {} });
   const read = () => repo.readNote(node.path, mapDoc);
   const run = async (reply, extra = {}) => {
     replies.push(reply);
@@ -202,18 +202,18 @@ test('flow: the path table, entries that resolve the style without a note read g
   assert.equal('aiSections' in mapStyle.contextFields, false);
   assert.deepEqual(plain(mapStyle.template.sections.map(section => section.name)), plain(standardTemplate('en').sections.map(section => section.name)));
   // A topic run reads the note: empty is decide, a note with sections is follow.
-  let resolved = await h.view.detailTemplateFor(h.node);
+  let resolved = await h.view.cardContext.detailTemplateFor(h.node);
   assert.equal(resolved.aiSections.mode, 'decide');
   await h.repo.updateNote(h.node.path, { detail: FIRST });
-  resolved = await h.view.detailTemplateFor(h.node);
+  resolved = await h.view.cardContext.detailTemplateFor(h.node);
   assert.equal(resolved.aiSections.mode, 'follow');
   assert.equal(resolved.contextFields.aiSections, 'follow');
   // Integration (synthesize): follow keeps the sections; a note that cannot be followed shows one Notice.
   h.notices.length = 0;
   await h.repo.updateNote(h.node.path, { detail: 'plain' });
   const gate = { shown: false };
-  await h.view.detailTemplateFor(h.node, undefined, gate);
-  await h.view.detailTemplateFor(h.node, undefined, gate);
+  await h.view.cardContext.detailTemplateFor(h.node, undefined, gate);
+  await h.view.cardContext.detailTemplateFor(h.node, undefined, gate);
   assert.equal(h.notices.filter(message => message === noticeText('ui.note_style_note_sections_unusable')).length, 1);
 });
 
@@ -628,7 +628,7 @@ test('keepDroppedContent: a heading the new draft repeats is not a kept line, so
 const DROPPED = ['### Swing plane', 'The plane is about 59 degrees.', '', '### Common faults', '- Over the top.', '', '### Drills', 'Use drill A.', '', '### Sources', '[S2] https://example.com/other', ''].join('\n');
 const researchOnce = async (h, reply, choices) => {
   const before = h.contexts.length;
-  h.view.writebackHooks = () => ({ readRaw: async path => h.repo.app.vault.adapter.read(path), backupNote: async (path, content) => { h.backups.push({ path, content }); return { ok: true, path: `Backups/${h.backups.length}.md` }; } });
+  h.view.noteRecord.writebackHooks = () => ({ readRaw: async path => h.repo.app.vault.adapter.read(path), backupNote: async (path, content) => { h.backups.push({ path, content }); return { ok: true, path: `Backups/${h.backups.length}.md` }; } });
   await h.run.queue(reply);
   await h.view.researchChild(h.view.map.nodes[0], new AbortController().signal, () => {}, { ...research, requirements: '', ...choices }, false);
   await until(() => h.contexts.length === before + 1 && !h.host.running.has(h.node.path));

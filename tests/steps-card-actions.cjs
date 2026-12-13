@@ -513,7 +513,7 @@ test('card actions: the view builds the context next to mapCommand; the palette,
   const count = text => (text.match(/actionsFor\(/g) ?? []).length;
   assert.equal(count(body('mapCommand')), 1, 'mapCommand');
   assert.equal(count(body('private addCardActions')), 1, 'addCardActions');
-  const selectionStart = view.indexOf('  private renderSelectionBar('), selectionEnd = view.indexOf("  /** The dialog's choices for each child's research");
+  const selectionStart = view.indexOf('  private renderSelectionBar('), selectionEnd = view.indexOf('  private async clearPendingSuggestions(');
   assert.ok(selectionStart > 0 && selectionEnd > selectionStart);
   assert.equal(count(view.slice(selectionStart, selectionEnd)), 2, 'B09: the bar and its ⋯');
   // B08: the card toolbar and its first button's repaint (paintPromptState).
@@ -577,7 +577,7 @@ test('card actions: the edge "+ Topic card" (V3.3 A6) as paintCardEdgeEntries an
   eq(calls.map(([name, node]) => [name, node.id]), [['addTopicFromEdge', 'a']]);
   // The source gates the registry mirrors: cardTextEditable, the structure lock, a managed map, a card with a note.
   const view = read('experiences/visual-map/view.ts');
-  assert.match(view, /private paintCardEdgeEntries[\s\S]{0,200}!this\.cardTextEditable\(\) \|\|\s*this\.bookLock\(\)\.structure \|\|\s*!this\.plugin\.settings \|\|\s*!isManagedMapPath\(this\.plugin\.settings, this\.path\)/);
+  assert.match(view, /private paintCardEdgeEntries[\s\S]{0,200}!this\.cardTextEditable\(\) \|\|\s*this\.runAvailability\.bookLock\(\)\.structure \|\|\s*!this\.plugin\.settings \|\|\s*!isManagedMapPath\(this\.plugin\.settings, this\.path\)/);
   assert.match(view, /if \(note\) this\.paintCardEdgeEntries\(card, node\);/);
   assert.match(view, /private addTopicFromEdge\(node: MapNode\): void \{\s*if \(this\.edgeAddPending \|\| this\.inlineName\?\.created\) return;\s*this\.whenEditing\(/);
 });
@@ -651,8 +651,8 @@ test('card actions: the A7 AI entries, edge "✦ AI card" and empty-canvas "✦ 
   eq(run('ai-root', null, 'canvas', { emptyCanvas: true }), [['setupAiCard', null]]);
   // The source gates the registry mirrors.
   const view = read('experiences/visual-map/view.ts');
-  assert.match(view, /if \(!aiCardsHidden\(\) && !this\.bookLock\(\)\.ai\)\s*entries\.push\(\{\s*kind: "ai",[\s\S]{0,160}onClick: \(\) => this\.whenEditing\(\(\) => this\.openAiCardPopover\(null, node\)\)/);
-  assert.match(view, /if \(\s*!aiCardsHidden\(\) &&\s*this\.cardTextEditable\(\) &&\s*!this\.bookLock\(\)\.ai &&\s*isManagedMapPath\(this\.plugin\.settings, this\.path\)\s*\) \{\s*const ai = box\.createEl\("button", \{ cls: "vam-empty-add-ai"[\s\S]{0,200}this\.whenEditing\(\(\) => this\.openAiCardPopover\(null, null\)\)/);
+  assert.match(view, /if \(!aiCardsHidden\(\) && !this\.runAvailability\.bookLock\(\)\.ai\)\s*entries\.push\(\{\s*kind: "ai",[\s\S]{0,160}onClick: \(\) => this\.whenEditing\(\(\) => this\.openAiCardPopover\(null, node\)\)/);
+  assert.match(view, /if \(\s*!aiCardsHidden\(\) &&\s*this\.cardTextEditable\(\) &&\s*!this\.runAvailability\.bookLock\(\)\.ai &&\s*isManagedMapPath\(this\.plugin\.settings, this\.path\)\s*\) \{\s*const ai = box\.createEl\("button", \{ cls: "vam-empty-add-ai"[\s\S]{0,200}this\.whenEditing\(\(\) => this\.openAiCardPopover\(null, null\)\)/);
 });
 
 // Analysis trees (v3 M1-M4): the conclusion and its evidence leave out five entries; Top-down cards keep every one.

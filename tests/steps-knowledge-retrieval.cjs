@@ -220,7 +220,7 @@ test('pickRanked: up to five candidates need no call; more take the ranked ones 
 test('view: five or fewer candidates never call the ranking', async () => {
   const ai = fakeAiCalls(reversed);
   const h = await harness({ aiCalls: ai });
-  assert.equal((await h.view.findPastCards(MESSAGE, live())).length, 1);
+  assert.equal((await h.view.chatRequest.findPastCards(MESSAGE, live())).length, 1);
   assert.equal(ai.calls.sent.length, 0); assert.equal(ai.calls.reserved, 0);
 });
 
@@ -229,17 +229,17 @@ test('view: more than five candidates and budget left - one call, the first five
   const h = await harness({ many: 8, aiCalls: ai });
   const exact = retrieval.findCards(await h.plugin.knowledgeIndex.get(), MESSAGE, { mapId: 'map-host', keys: new Set() }, 20);
   assert.ok(exact.length > 5, `exact step gives more than five (${exact.length})`);
-  const found = await h.view.findPastCards(MESSAGE, live());
+  const found = await h.view.chatRequest.findPastCards(MESSAGE, live());
   assert.equal(ai.calls.sent.length, 1, 'exactly one extra call'); assert.equal(ai.calls.reserved, 1);
   assert.equal(found.length, 5);
   const asked = ai.calls.sent[0].cards;
   same(titlesOf(found), [...asked].reverse().slice(0, 5).map(card => card.title), 'the first five of the reply');
-  assert.equal(h.view.foundByWords, false);
+  assert.equal(h.view.chatTurn.foundByWords, false);
   // the budget is the turn's: with the condensing having used it all, the same send cannot reserve
   const none = fakeAiCalls(reversed);
   const spent = await harness({ many: 8, aiCalls: none });
-  spent.view.chatTurnCalls = load('core/source-gateway.ts').MAX_CONDENSE_CALLS;
-  await spent.view.findPastCards(MESSAGE, live());
+  spent.view.chatTurn.chatTurnCalls = load('core/source-gateway.ts').MAX_CONDENSE_CALLS;
+  await spent.view.chatRequest.findPastCards(MESSAGE, live());
   assert.equal(none.calls.sent.length, 0, 'no budget: nothing is sent');
 });
 
@@ -249,10 +249,10 @@ test('view: the ranking request carries the chat\'s own language, the one the ch
     const want = outputLanguageForMap({ title: mapTitle }, uiLang, ...mapChatLanguageSources(text));
     const ai = fakeAiCalls(reversed);
     const h = await harness({ many: 8, aiCalls: ai });
-    await h.view.findPastCards(MESSAGE, live(), want);
+    await h.view.chatRequest.findPastCards(MESSAGE, live(), want);
     assert.equal(ai.calls.sent[0].contentLanguage, want, text);
   }
-  const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/chat-request.ts'), 'utf8');
   assert.match(view, /findPastCards\(message, signal, chatLanguage\)/, 'the send passes the language it computed');
   assert.match(view, /contentLanguage: chatLanguage,/, 'and the chat request uses that same value');
 });
@@ -260,20 +260,20 @@ test('view: the ranking request carries the chat\'s own language, the one the ch
 test('view: no budget or a failed ranking keeps the word order, shows no error, and the record line says so', async () => {
   const plain = await harness({ many: 8, aiCalls: fakeAiCalls(reversed) });
   plain.plugin.aiCalls = undefined; // not even an AI object: still no error
-  const byWords = await plain.view.findPastCards(MESSAGE, live());
+  const byWords = await plain.view.chatRequest.findPastCards(MESSAGE, live());
   const exact = retrieval.findCards(await plain.plugin.knowledgeIndex.get(), MESSAGE, { mapId: 'map-host', keys: new Set() }, 20).slice(0, 5);
-  same(titlesOf(byWords), titlesOf(exact)); assert.equal(plain.view.foundByWords, true);
+  same(titlesOf(byWords), titlesOf(exact)); assert.equal(plain.view.chatTurn.foundByWords, true);
   for (const reply of [() => { throw new Error('provider down'); }, () => 'not json', () => '{"ranked":["zz"]}']) {
     const ai = fakeAiCalls(reply);
     const h = await harness({ many: 8, aiCalls: ai });
-    same(titlesOf(await h.view.findPastCards(MESSAGE, live())), titlesOf(exact), 'word order');
-    assert.equal(h.view.foundByWords, true); assert.equal(ai.calls.sent.length, 1, 'one attempt, no retry');
+    same(titlesOf(await h.view.chatRequest.findPastCards(MESSAGE, live())), titlesOf(exact), 'word order');
+    assert.equal(h.view.chatTurn.foundByWords, true); assert.equal(ai.calls.sent.length, 1, 'one attempt, no retry');
     assert.equal(h.notices.length, 0, 'no notice about the failure');
   }
   const h = await harness({ many: 8, aiCalls: fakeAiCalls(() => { throw new Error('x'); }) });
-  await h.view.takeOtherMapCards(await h.view.findPastCards(MESSAGE, live()), MESSAGE);
-  const context = {}; h.view.chatFound.set(context, h.view.foundSent);
-  const lines = []; h.view.markFoundRecorded({ event: (kind, extra) => lines.push(extra.reason) }, { context });
+  await h.view.chatRequest.takeOtherMapCards(await h.view.chatRequest.findPastCards(MESSAGE, live()), MESSAGE);
+  const context = {}; h.view.chatTurn.chatFound.set(context, h.view.chatTurn.foundSent);
+  const lines = []; h.view.chatLog.markFoundRecorded({ event: (kind, extra) => lines.push(extra.reason) }, { context });
   same(lines, ['ranked by words']);
 });
 
@@ -282,7 +282,7 @@ test('view: the ranking request holds only authorised cards and only short excer
   const h = await harness({ many: 8, aiCalls: ai });
   await h.plugin.knowledgeIndex.get();
   await h.repo.writeAiLocked(h.variants[0].path, true);
-  await h.view.findPastCards(MESSAGE, live());
+  await h.view.chatRequest.findPastCards(MESSAGE, live());
   assert.equal(ai.calls.sent.length, 1);
   const prompt = ai.calls.prompts[0];
   assert.equal(/"title":"Pricing tiers v1"/.test(prompt), false, 'the locked card is not offered');
@@ -333,7 +333,7 @@ async function harness({ detail = 'Starter and Team', locked = false, many = 0, 
     ...(aiCalls ? { aiCalls } : {})
   });
   const view = new VisualAgentMapView({ app }, plugin);
-  view.path = HOST; view.map = await repo.readMap(HOST); view.stageEl = element('div'); view.contentEl = element('div');
+  view.path = HOST; view.map = await repo.readMap(HOST); view.mapCanvas.stageEl = element('div'); view.contentEl = element('div');
   return { view, plugin, repo, app, notices, ids: { original: original.id }, notePath: original.path, variants };
 }
 const live = () => new AbortController().signal;
@@ -341,73 +341,73 @@ const MESSAGE = 'what about the pricing tiers';
 
 test('view: a found card is read again at send time, marked foundByAi, and sent without a notice (the notice waits for the request to go through)', async () => {
   const h = await harness();
-  const found = await h.view.findPastCards(MESSAGE, live());
+  const found = await h.view.chatRequest.findPastCards(MESSAGE, live());
   same(found.map(c => c.title), ['Pricing tiers'], "the host map's own card is not found");
-  const sent = await h.view.takeOtherMapCards(found, MESSAGE);
+  const sent = await h.view.chatRequest.takeOtherMapCards(found, MESSAGE);
   assert.equal(sent.length, 1); assert.equal(sent[0].foundByAi, true); assert.equal(sent[0].detail, 'Starter and Team'); assert.equal(sent[0].notePath, h.notePath);
   assert.equal(h.notices.length, 0, 'building the request tells nothing yet');
   const context = {};
-  h.view.chatFound.set(context, h.view.foundSent);
-  h.view.markChatTurn({}, { context });
+  h.view.chatTurn.chatFound.set(context, h.view.chatTurn.foundSent);
+  h.view.chatUndo.markChatTurn({}, { context });
   assert.equal(h.notices.length, 1, 'the request went through: now the user is told');
   assert.match(h.notices[0], /AI found 1/);
-  h.view.markChatTurn({}, { context });
+  h.view.chatUndo.markChatTurn({}, { context });
   assert.equal(h.notices.length, 1, 'told once');
   const lost = {};
-  h.view.chatFound.set(lost, h.view.foundSent);
+  h.view.chatTurn.chatFound.set(lost, h.view.chatTurn.foundSent);
   assert.equal(h.notices.length, 1, 'a request that failed or was stopped never reaches markChatTurn: no notice');
 });
 
 test('view: the record gets one cards_found line (title and map name), only when cards were found', async () => {
   const h = await harness();
-  const found = await h.view.findPastCards(MESSAGE, live());
-  await h.view.takeOtherMapCards(found, MESSAGE);
-  const context = {}; h.view.chatFound.set(context, h.view.foundSent);
+  const found = await h.view.chatRequest.findPastCards(MESSAGE, live());
+  await h.view.chatRequest.takeOtherMapCards(found, MESSAGE);
+  const context = {}; h.view.chatTurn.chatFound.set(context, h.view.chatTurn.foundSent);
   const lines = [];
-  h.view.markFoundRecorded({ event: (kind, extra) => lines.push([kind, extra]) }, { context });
+  h.view.chatLog.markFoundRecorded({ event: (kind, extra) => lines.push([kind, extra]) }, { context });
   same(lines, [['cards_found', { topics: [{ id: 'Other map', title: 'Pricing tiers' }] }]]);
-  h.view.markFoundRecorded({ event: (...a) => lines.push(a) }, { context: {} });
+  h.view.chatLog.markFoundRecorded({ event: (...a) => lines.push(a) }, { context: {} });
   assert.equal(lines.length, 1, 'nothing found: no line');
 });
 
 test('view: a long text is sent as an excerpt only, and the notice says it was cut', async () => {
   const long = `${'plants and water. '.repeat(300)}The pricing tiers decision was Starter, Team. ${'more filler text. '.repeat(300)}`;
   const h = await harness({ detail: long });
-  const found = await h.view.findPastCards(MESSAGE, live());
-  const sent = await h.view.takeOtherMapCards(found, MESSAGE);
+  const found = await h.view.chatRequest.findPastCards(MESSAGE, live());
+  const sent = await h.view.chatRequest.takeOtherMapCards(found, MESSAGE);
   assert.ok(sent[0].detail.length <= 800 && sent[0].detail.includes('pricing tiers decision'), 'the part that matched, not the whole text');
-  assert.equal(h.view.foundSent.cut, true);
-  const context = {}; h.view.chatFound.set(context, h.view.foundSent);
-  const lines = []; h.view.markFoundRecorded({ event: (kind, extra) => lines.push(extra.reason) }, { context });
+  assert.equal(h.view.chatTurn.foundSent.cut, true);
+  const context = {}; h.view.chatTurn.chatFound.set(context, h.view.chatTurn.foundSent);
+  const lines = []; h.view.chatLog.markFoundRecorded({ event: (kind, extra) => lines.push(extra.reason) }, { context });
   same(lines, ['cut'], 'the record line (written when the turn starts) says it was cut');
-  h.view.markChatTurn({}, { context });
+  h.view.chatUndo.markChatTurn({}, { context });
   assert.match(h.notices[0], /cut down/);
 });
 
 test('view: an archived card and a card whose map lost its marker are each dropped at send time, even though the index still holds them', async () => {
   const archived = await harness();
-  const a = await archived.view.findPastCards(MESSAGE, live());
+  const a = await archived.view.chatRequest.findPastCards(MESSAGE, live());
   assert.equal(a.length, 1);
   archived.app.metadataCache.getFileCache = () => ({ frontmatter: { 'agent-map-node': true, 'topic-state': 'archived' } });
-  same(await archived.view.takeOtherMapCards(a, MESSAGE), [], 'archived after it was indexed');
-  assert.equal(archived.view.foundSent.cards.length, 0);
+  same(await archived.view.chatRequest.takeOtherMapCards(a, MESSAGE), [], 'archived after it was indexed');
+  assert.equal(archived.view.chatTurn.foundSent.cards.length, 0);
   const missing = await harness();
-  const m = await missing.view.findPastCards(MESSAGE, live());
+  const m = await missing.view.chatRequest.findPastCards(MESSAGE, live());
   assert.equal(m.length, 1);
   const base = missing.repo.knowledgeRefIO.bind(missing.repo);
   missing.repo.knowledgeRefIO = () => ({ ...base(), mapPaths: async () => [HOST] });
-  same(await missing.view.takeOtherMapCards(m, MESSAGE), [], "the other map's marker is gone");
-  same(missing.view.foundSent.cards, []);
+  same(await missing.view.chatRequest.takeOtherMapCards(m, MESSAGE), [], "the other map's marker is gone");
+  same(missing.view.chatTurn.foundSent.cards, []);
 });
 
 test('view: a note locked for the AI is never found, never sent and never in the prompt, however well it matches; a lock set after indexing also keeps it out', async () => {
   const locked = await harness({ locked: true });
-  same(await locked.view.findPastCards(MESSAGE, live()), [], 'locked before indexing: not found');
+  same(await locked.view.chatRequest.findPastCards(MESSAGE, live()), [], 'locked before indexing: not found');
   const late = await harness();
-  const found = await late.view.findPastCards(MESSAGE, live());
+  const found = await late.view.chatRequest.findPastCards(MESSAGE, live());
   assert.equal(found.length, 1);
   await late.repo.writeAiLocked(late.notePath, true);
-  const sent = await late.view.takeOtherMapCards(found, MESSAGE);
+  const sent = await late.view.chatRequest.takeOtherMapCards(found, MESSAGE);
   same(sent, [], 'locked after indexing: dropped at send time');
   const ctx = buildMapChatContext(ctxInput({ otherMapCards: sent }));
   assert.equal(ctx.json.includes('otherMapCards') || ctx.json.includes('Starter and Team'), false, 'nothing of it reaches the prompt');
@@ -415,16 +415,16 @@ test('view: a note locked for the AI is never found, never sent and never in the
 
 test('view: a card the user added is not found again; a stopped send finds nothing and does not wait for the index; no index means no find', async () => {
   const h = await harness();
-  h.view.addCrossMapCardToChat({ mapId: 'map-other', mapPath: OTHER, nodeId: h.ids.original, title: 'Pricing tiers' });
-  same(await h.view.findPastCards(MESSAGE, live()), [], 'already added by the user');
+  h.view.chatRequest.addCrossMapCardToChat({ mapId: 'map-other', mapPath: OTHER, nodeId: h.ids.original, title: 'Pricing tiers' });
+  same(await h.view.chatRequest.findPastCards(MESSAGE, live()), [], 'already added by the user');
   const slow = await harness();
   slow.plugin.knowledgeIndex = { get: () => new Promise(() => {}) };
   const ctl = new AbortController();
-  const waiting = slow.view.findPastCards(MESSAGE, ctl.signal);
+  const waiting = slow.view.chatRequest.findPastCards(MESSAGE, ctl.signal);
   ctl.abort();
   same(await waiting, [], 'stopped while the index was being read');
   const bare = await harness(); bare.plugin.knowledgeIndex = undefined;
-  same(await bare.view.findPastCards(MESSAGE, live()), []);
+  same(await bare.view.chatRequest.findPastCards(MESSAGE, live()), []);
 });
 
 test('wiring: the new code stays out of map-search.ts and the files that must not know references; the vault events ask the index; nothing is written', () => {

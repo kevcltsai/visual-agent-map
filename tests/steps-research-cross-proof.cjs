@@ -127,7 +127,7 @@ async function batch({ hold = [], reply = bothFixed, own = () => undefined, time
     return finish(JSON.stringify(own(title)?.[fix ? 'fix' : 'proof'] ?? { checks: [], prior: [] }), {});
   };
   if (!noPort) h.host.proofPorts = { aiCalls: () => ({ run }), pageFetch: () => async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: 'page text' }), parseHtml: x => x, timeoutMs: () => timeoutMs };
-  h.view.queueCharts = job => charts.push({ path: job.path, detail: job.detail, saved: job.saved.detail });
+  h.view.noteRecord.queueCharts = job => charts.push({ path: job.path, detail: job.detail, saved: job.saved.detail });
   const live = new Map();
   h.host.researchProgress = { get: path => live.get(path), begin: (path, id) => live.set(path, { id }), newAttempt() {}, stage: (path, id, stage) => { if (live.get(path)?.id === id) live.get(path).stage = stage; }, preview() {}, markSlow() {}, end: (path, id) => { if (!id || live.get(path)?.id === id) live.delete(path); } };
   notices.length = 0;
@@ -186,8 +186,8 @@ for (const [name, change] of [
 test('3: the parent is fixed too; one fix of several is undone and redone alone', async () => {
   const h = await batch({ reply: says(['Root', OLD, NEW], ['Root', 'More on Root.', 'More about Root.'], ['Kid2', OLD, NEW]) });
   const steps = [];
-  const record = h.view.recordNoteWrite.bind(h.view);
-  h.view.recordNoteWrite = (path, before, after, label, ...rest) => { steps.push([path, label]); return record(path, before, after, label, ...rest); };
+  const record = h.view.noteRecord.recordNoteWrite.bind(h.view.noteRecord);
+  h.view.noteRecord.recordNoteWrite = (path, before, after, label, ...rest) => { steps.push([path, label]); return record(path, before, after, label, ...rest); };
   await h.start(); await h.done();
   const fixes = steps.slice(3);
   assert.deepEqual(fixes.map(item => item[1]), Array(3).fill('Proofread fixes'));

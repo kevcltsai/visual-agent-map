@@ -1,0 +1,203 @@
+import { subtreeIds } from "../../core/subtree-ids";
+import { type CanvasItem } from "./canvas-items";
+import { t } from "../../i18n";
+import { type MapDocument, type MapNode } from "../../map-model";
+import { arrangeNewTree, cardsOverlapAny, layoutOf } from "../../map-layout";
+import { ringMemberIds } from "../../map-layout-text";
+import { ringMembers } from "./image-ring";
+import { imageRoots } from "./image-root";
+import { type MapChatAction } from "../../core/steps/map-chat/step";
+import { MAP_CHAT_AUTO_LAYOUT_MIN_NEW } from "../../core/map-chat-plan";
+import type { ChatReplyBatch } from "./chat-reply-batch";
+import type { ChatHighlight } from "./chat-highlight";
+import type { MapSession } from "./session/map-session";
+import type { ChatReply } from "./chat-reply-batch";
+
+/** What laying out a reply's cards needs from the map view. */
+export interface ChatReplyLayoutHost {
+  session(): MapSession;
+  chatHighlight(): ChatHighlight;
+  closed(): boolean;
+  flushChatRender(): void;
+  placesLocally(map: MapDocument): boolean;
+  mapChange(change: (map: MapDocument) => void, rebuildDerivedData: boolean): Promise<void>;
+  arrangeAll(map: MapDocument): void;
+  cardHeightOf(): (id: string) => number | undefined;
+  cardWidthOf(): (id: string) => number | undefined;
+  ringTidyNeeded(cards: ReadonlySet<string>): boolean;
+  tidyAfterResize(map: MapDocument, resized: ReadonlySet<string>): void;
+  placeRingMember(map: MapDocument, imageId: string, topicId: string, pending: ReadonlySet<string>): void;
+  solveRingsIn(map: MapDocument, options: { imageIds: ReadonlySet<string>; enlarge: boolean }): void;
+  fitCards(ids: ReadonlySet<string>): void;
+  arrangeBranchNodes(parentId: string, nodes: MapNode[], newIds: Set<string>): MapNode[];
+}
+
+/** Lays out the cards a chat reply made or grew. */
+export class ChatReplyLayout {
+  constructor(private readonly host: ChatReplyLayoutHost) {}
+  private get map(): MapDocument | null {
+    return this.host.session().map;
+  }
+  private get path(): string {
+    return this.host.session().path;
+  }
+  private get cardHeightOf(): (id: string) => number | undefined {
+    return this.host.cardHeightOf();
+  }
+  private get cardWidthOf(): (id: string) => number | undefined {
+    return this.host.cardWidthOf();
+  }
+  private get chatHighlight(): ChatHighlight {
+    return this.host.chatHighlight();
+  }
+  private get closed(): boolean {
+    return this.host.closed();
+  }
+  /** Where the cards of a reply land once its actions are written: the whole map, the grown cards, or only the new ones. */
+  async layOut(
+    reply: ChatReply,
+    batch: ChatReplyBatch,
+    actions: readonly MapChatAction[],
+    focuses: boolean
+  ): Promise<void> {
+    const { anchor, scope, same, lines, run, resized, batched } = reply;
+    // Many cards at once land in a rough spot: one layout for the lot, then the view goes to the new branch.
+    let arranged = false;
+    if (
+      !scope &&
+      run.created.length >= MAP_CHAT_AUTO_LAYOUT_MIN_NEW &&
+      !reply.noNewMap &&
+      same() &&
+      // Where cards are placed locally the batch is placed like a few cards: every other branch stays where it is.
+      !(this.map && this.host.placesLocally(this.map)) &&
+      // A reply that made a ring places the ring and the other new cards below, never the whole map again.
+      !run.ringImages?.size &&
+      !actions.some(action => action.kind === "auto_layout")
+    ) {
+      await batch.tidy(reply, async () => {
+        if (!same() || !this.map) return;
+        // The layout measures the cards, so the held repaint comes first.
+        this.host.flushChatRender();
+        await this.host.mapChange(map => {
+          this.host.arrangeAll(map);
+        }, false);
+        // The view keeps its frame (P2.4): a corner hint says how many cards came and goes to them on request.
+        if (!focuses) this.chatHighlight.showChatAddedHint(run.created);
+        arranged = true;
+      });
+    }
+    // A card that grew (a summary, a longer title) can now cover the one below it: lay out again, only when that happened.
+    if (!scope && resized.size && !arranged && !reply.noNewMap && same() && this.map) {
+      // The layout measures the cards, so the held repaint comes first. Looked at before any mutate is taken: a reply whose
+      // cards still fit writes nothing more (one mutate per action).
+      this.host.flushChatRender();
+      if (
+        cardsOverlapAny(this.map.nodes, resized, this.cardHeightOf, this.cardWidthOf) ||
+        this.host.ringTidyNeeded(resized)
+      ) {
+        await batch.tidy(reply, async () => {
+          if (!same() || !this.map) return;
+          await this.host.mapChange(map => {
+            this.host.tidyAfterResize(map, resized);
+          }, false);
+        });
+      }
+    }
+    if (arranged) lines.push({ status: "done", text: t("ui.map_chat_auto_layout_added") });
+    // A stop that lands after the last action is a stop too.
+    if (!same()) reply.stopped = true;
+    // A stop, or an auto_layout that came before the cards, leaves them at the rough spot of a held batch (unmeasured heights).
+    // Only those cards are placed, each branch beside its parent; nothing else moves, and no other action of the reply runs.
+    // A reply that made a ring did not lay the whole map out either, so its other new cards are placed the same way.
+    const ringed = run.ringImages?.size ? new Set(run.ringImages) : null;
+    const local =
+      batched &&
+      !arranged &&
+      !!this.map &&
+      this.host.placesLocally(this.map) &&
+      run.created.length >= MAP_CHAT_AUTO_LAYOUT_MIN_NEW &&
+      !reply.noNewMap;
+    const rough =
+      batched && !arranged && (reply.stopped || reply.layoutDone || !!ringed || !!scope || local)
+        ? run.created.slice(reply.laidOutCount)
+        : [];
+    if ((rough.length || ringed) && !this.closed && this.path === anchor.path && this.map?.id === anchor.id) {
+      await batch.tidy(reply, async () => {
+        if (this.closed || this.path !== anchor.path || this.map?.id !== anchor.id) return;
+        this.host.flushChatRender();
+        await this.host.mapChange(map => {
+          // The ring first: every other new card is then placed beside it.
+          if (ringed) {
+            // A picture whose ring existed before the reply keeps its cards (some may have been dragged): only the new
+            // members are placed, one by one. A picture getting its first ring is solved whole.
+            const fresh = new Set<string>();
+            for (const imageId of ringed) {
+              const added = run.ringAdded?.get(imageId);
+              if (added?.hadRing) {
+                const pending = new Set(added.topicIds);
+                for (const topicId of added.topicIds) {
+                  pending.delete(topicId);
+                  this.host.placeRingMember(map, imageId, topicId, new Set(pending));
+                }
+              } else fresh.add(imageId);
+            }
+            if (fresh.size) this.host.solveRingsIn(map, { imageIds: fresh, enlarge: true });
+          }
+          if (rough.length) map.nodes = this.placeChatCards(map.nodes, new Set(rough), map.canvasItems ?? []);
+        }, false);
+        if (ringed && !reply.stopped && this.map && !focuses) {
+          // The whole ring: its cards and what grew from them.
+          this.host.fitCards(
+            subtreeIds(
+              this.map.nodes,
+              ringMembers(this.map.canvasItems ?? [], this.map.nodes)
+                .filter(member => ringed.has(member.imageId))
+                .map(member => member.topicId)
+            )
+          );
+        }
+        // The view keeps its frame here too; the corner hint points to the batch.
+        if (local && !reply.stopped && !ringed && !focuses) this.chatHighlight.showChatAddedHint(run.created);
+      });
+    }
+  }
+  /** Places the cards a reply made (and only those): each new branch beside its parent, a new tree below the others. */
+  private placeChatCards(
+    nodes: MapNode[],
+    fresh: Set<string>,
+    items: CanvasItem[] = this.map?.canvasItems ?? []
+  ): MapNode[] {
+    const subtree = (rootId: string): Set<string> => subtreeIds(nodes, [rootId], id => fresh.has(id));
+    let placed = nodes;
+    const ringIds = ringMemberIds(nodes, items);
+    // A picture's root stays on its picture.
+    const roots = new Set(imageRoots(items, nodes).values());
+    const isFresh = (id: string): boolean => fresh.has(id) && !roots.has(id);
+    const tops = nodes.filter(node => isFresh(node.id) && !(node.parentId && isFresh(node.parentId)));
+    const done = new Set<string>();
+    for (const top of tops) {
+      if (done.has(top.id)) continue;
+      if (ringIds.has(top.id)) {
+        // A ring member stays where the ring put it; only what grew from it is placed, growing outward.
+        const ids = subtree(top.id);
+        ids.delete(top.id);
+        if (ids.size) placed = this.host.arrangeBranchNodes(top.id, placed, ids);
+        for (const id of subtree(top.id)) done.add(id);
+        continue;
+      }
+      if (!top.parentId) {
+        const ids = subtree(top.id);
+        placed = arrangeNewTree(placed, top.id, ids, this.cardHeightOf, layoutOf(this.map));
+        for (const id of ids) done.add(id);
+        continue;
+      }
+      // Every new card under the same parent is placed together.
+      const siblings = tops.filter(other => other.parentId === top.parentId);
+      const ids = new Set<string>();
+      for (const sibling of siblings) for (const id of subtree(sibling.id)) ids.add(id);
+      placed = this.host.arrangeBranchNodes(top.parentId, placed, ids);
+      for (const id of ids) done.add(id);
+    }
+    return placed;
+  }
+}

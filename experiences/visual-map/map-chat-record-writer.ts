@@ -57,7 +57,7 @@ const isFile = (item: TAbstractFile | null | undefined): item is TFile => !!item
 
 /**
  * One writer per map view. It writes the conversation record with the Vault API only (never the plugin's map transaction: it synchronizes
- * every view, and `chatSwitchTo` already runs inside it). Fire-and-forget: every method returns at once, the work runs on the
+ * every view, and `ChatMapSwitch.switchTo` already runs inside it). Fire-and-forget: every method returns at once, the work runs on the
  * writer's own chain, and a failure never throws into the chat.
  *
  * - `write` takes a line. Nothing is created until the first line; an unmanaged map keeps its lines in memory until `moveTo`.

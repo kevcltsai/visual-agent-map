@@ -230,21 +230,21 @@ async function harness({ busy = false, openLeaf = false } = {}) {
   leafView.revealPath = async p => { calls.revealed.push(['leaf', p]); return true; };
   const plugin = withExpansionCoordinator({
     repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), pendingSuggestions: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false,
-    mutate: async work => { calls.mutate++; await work(); await view.hydrate(); },
+    mutate: async work => { calls.mutate++; await work(); await view.mapWrite.hydrate(); },
     findMapLeaf: p => (openLeaf && p === OTHER ? { view: leafView } : undefined), showLeaf: async leaf => { calls.show.push(leaf); },
     openMapInNewTab: async p => { calls.newTab.push(p); const v = Object.create(VisualAgentMapView.prototype); v.revealPath = async n => { calls.revealed.push(['tab', n]); return true; }; return v; }
   });
   const view = new VisualAgentMapView({ app }, plugin);
-  view.path = HOST; view.map = await repo.readMap(HOST); view.stageEl = element('div'); view.contentEl = element('div');
+  view.path = HOST; view.map = await repo.readMap(HOST); view.mapCanvas.stageEl = element('div'); view.contentEl = element('div');
   view.contentEl.createDiv('vam-canvas-overlay');
-  view.focusNode = () => {}; view.openDetails = () => {}; view.announcer = element('div');
-  view.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
+  view.focusNode = () => {}; view.openDetails = () => {}; view.mapCanvas.announcer = element('div');
+  view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   view.render = () => { const restore = view.holdMapSearch(); restore(); };
   view.hasRunningWork = () => busy;
   view.openMapInMutation = async p => { calls.opened = p; view.path = p; };
   view.revealPath = async p => { calls.revealed.push(['self', p]); return true; };
-  await view.hydrate();
-  const bar = () => view.mapSearchBar;
+  await view.mapWrite.hydrate();
+  const bar = () => view.mapFind.mapSearchBar;
   const scopeBtn = name => bar().root.children.find(c => c.attrs.role === 'radiogroup').children.find(c => c.attrs['data-scope'] === name);
   return { repo, app, contents, view, plugin, notices, calls, ids: { root: root.id, original: original.id }, bar, scopeBtn, hash: () => sha(contents.get(HOST) + '\u0000' + contents.get(OTHER)), notes: { rootPath: root.path, originalPath: original.path } };
 }
@@ -257,7 +257,7 @@ test('view: the search box has a "This map / All maps" radiogroup that does not 
   same(group.children.map(c => c.attrs['aria-checked']), ['true', 'false']);
   same(group.children.map(c => c.text), ['This map', 'All maps']);
   assert.equal(h.bar().root.children.find(c => c.tag === 'button').attrs['aria-label'], 'Close search', 'the first direct button is still the close button');
-  assert.equal(h.view.mapSearch.cross.scope, 'map');
+  assert.equal(h.view.mapFind.mapSearch.cross.scope, 'map');
 });
 
 test('view: "All maps" reads once, lists the other map card with its map name, and typing in this-map scope never reads', async () => {
@@ -284,15 +284,15 @@ test('view: "All maps" reads once, lists the other map card with its map name, a
 test('view: closing the search, going back to this map, or leaving the map aborts a running load', async () => {
   const h = await harness();
   h.view.openMapSearch(null); h.scopeBtn('all').click();
-  const cross = h.view.mapSearch.cross;
+  const cross = h.view.mapFind.mapSearch.cross;
   assert.equal(cross.state, 'loading');
   h.scopeBtn('map').click();
   assert.equal(cross.state, 'idle', 'back to this map: aborted');
-  h.scopeBtn('all').click(); const second = h.view.mapSearch.cross;
+  h.scopeBtn('all').click(); const second = h.view.mapFind.mapSearch.cross;
   h.view.closeMapSearch(false);
   assert.equal(second.state, 'idle', 'closing the search: aborted');
-  assert.equal(h.view.mapSearch, null);
-  h.view.openMapSearch(null); h.scopeBtn('all').click(); const third = h.view.mapSearch.cross;
+  assert.equal(h.view.mapFind.mapSearch, null);
+  h.view.openMapSearch(null); h.scopeBtn('all').click(); const third = h.view.mapFind.mapSearch.cross;
   await h.view.onClose().catch(() => {});
   assert.equal(third.state, 'idle', 'closing the view: aborted');
 });
@@ -331,18 +331,18 @@ test('view: Cite in this map goes through addKnowledgeRef on the selected card, 
 test('view: Add to chat remembers only the identity; at send time the card is read again and a card that is no longer authorised is dropped', async () => {
   const h = await harness();
   const card = { mapId: 'map-other', mapPath: OTHER, mapTitle: 'Other map', nodeId: h.ids.original, notePath: h.notes.originalPath, title: 'Pricing in other' };
-  h.view.addCrossMapCardToChat(card); h.view.addCrossMapCardToChat(card);
-  assert.equal(h.view.chatOtherCards.size, 1, 'the same card is added once');
-  same(Object.keys([...h.view.chatOtherCards.values()][0]).sort(), ['mapId', 'mapPath', 'nodeId']);
-  const sent = await h.view.takeOtherMapCards();
+  h.view.chatRequest.addCrossMapCardToChat(card); h.view.chatRequest.addCrossMapCardToChat(card);
+  assert.equal(h.view.chatTurn.chatOtherCards.size, 1, 'the same card is added once');
+  same(Object.keys([...h.view.chatTurn.chatOtherCards.values()][0]).sort(), ['mapId', 'mapPath', 'nodeId']);
+  const sent = await h.view.chatRequest.takeOtherMapCards();
   assert.equal(sent.length, 1); assert.equal(sent[0].detail, 'ORIGINAL BODY'); assert.equal(sent[0].mapTitle, 'Other map'); assert.equal(sent[0].notePath, h.notes.originalPath);
-  assert.equal(h.view.chatOtherCards.size, 0, 'sent once, then cleared');
-  h.view.addCrossMapCardToChat(card);
+  assert.equal(h.view.chatTurn.chatOtherCards.size, 0, 'sent once, then cleared');
+  h.view.chatRequest.addCrossMapCardToChat(card);
   h.app.metadataCache.getFileCache = () => ({ frontmatter: { 'agent-map-node': true, 'topic-state': 'archived' } });
-  same(await h.view.takeOtherMapCards(), [], 'an archived card is not sent');
-  h.view.addCrossMapCardToChat(card);
-  for (let i = 0; i < 9; i++) h.view.addCrossMapCardToChat({ ...card, nodeId: `n${i}` });
-  assert.ok(h.view.chatOtherCards.size <= 5, 'at most five cards wait for a message');
+  same(await h.view.chatRequest.takeOtherMapCards(), [], 'an archived card is not sent');
+  h.view.chatRequest.addCrossMapCardToChat(card);
+  for (let i = 0; i < 9; i++) h.view.chatRequest.addCrossMapCardToChat({ ...card, nodeId: `n${i}` });
+  assert.ok(h.view.chatTurn.chatOtherCards.size <= 5, 'at most five cards wait for a message');
 });
 
 test('wiring: the new code stays out of map-search.ts and out of the files that must not know references', () => {

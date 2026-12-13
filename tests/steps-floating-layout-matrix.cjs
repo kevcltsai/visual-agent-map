@@ -57,12 +57,8 @@ function run(s, passes = 1) {
       return nodes[sel] ?? null;
     }
   };
-  Object.assign(view, {
-    contentEl, containerEl: null, viewportEl: el('viewport', canvas), closed: false, toolPlacementObserved: [], toolPlacementObserver: null,
-    statusBarObserved: null, statusBarObserver: null,
-    chat: s.chat === 'overlay' ? { isOverlay: true, overlayWidth: 320 } : (s.chat ? { isOverlay: false } : null),
-    mapSourcesControl: { mapSourcesPanelEl: sources, placeMapSourcesPanel: () => { view.__placed = (view.__placed || 0) + 1; } }
-  });
+  Object.assign(view, { contentEl, containerEl: null, closed: false, toolPlacementObserved: [], toolPlacementObserver: null, statusBarObserved: null, statusBarObserver: null, chat: s.chat === 'overlay' ? { isOverlay: true, overlayWidth: 320 } : (s.chat ? { isOverlay: false } : null), mapSourcesControl: { mapSourcesPanelEl: sources, placeMapSourcesPanel: () => { view.__placed = (view.__placed || 0) + 1; } } });
+  Object.assign(view.mapCanvas ??= {}, { viewportEl: el('viewport', canvas) });
   for (let i = 0; i < passes; i++) view.syncStatusBarClearance();
   const out = {
     toolsLeft: nodes['.vam-map-tools']?.style.left ?? null,

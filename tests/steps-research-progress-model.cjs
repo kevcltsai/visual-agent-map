@@ -37,13 +37,13 @@ test('every stage text gains the model; an entry without one keeps the bare stag
   const v = view();
   const base = { attemptId: 'a', startedAt: 0, stageAt: 0, slow: false };
   for (const stage of ['waiting', 'searching', 'reading', 'writing', 'charts']) {
-    const bare = v.researchStageText({ ...base, stage });
-    const withModel = v.researchStageText({ ...base, stage, model: 'm1' });
+    const bare = v.researchStageClock.researchStageText({ ...base, stage });
+    const withModel = v.researchStageClock.researchStageText({ ...base, stage, model: 'm1' });
     assert.equal(withModel, t('ui.progress_stage_with_model_0_1', bare, 'L:m1'), stage);
     assert.ok(withModel.includes('L:m1'));
     assert.ok(!bare.includes('L:'));
   }
-  assert.equal(v.researchStageText({ ...base, stage: 'searching', query: 'q', model: 'm1' }).includes('q'), true);
+  assert.equal(v.researchStageClock.researchStageText({ ...base, stage: 'searching', query: 'q', model: 'm1' }).includes('q'), true);
 });
 
 test('the progress formats follow decision #14 D4 in every language', () => {
@@ -63,13 +63,13 @@ test('counterexample: the chart step shows "Adding diagrams" with the model of t
   const entry = plugin.researchProgress.get('A.md');
   assert.equal(entry.stage, 'charts');
   assert.equal(entry.model, 'claude:sonnet');
-  assert.equal(view().researchStageText(entry), t('ui.progress_stage_with_model_0_1', t('ui.research_stage_charts'), 'L:claude:sonnet'));
+  assert.equal(view().researchStageClock.researchStageText(entry), t('ui.progress_stage_with_model_0_1', t('ui.research_stage_charts'), 'L:claude:sonnet'));
   plugin.abortChartJobs('A.md');
 });
 
 test('startTaskProgress takes the task model and every call site passes the model that runs the task', () => {
-  const source = read('experiences/visual-map/view.ts');
-  const sites = [...source.matchAll(/this\.startTaskProgress\(([^;]*)\);/g)].map(m => m[1]);
+  const source = `${read('experiences/visual-map/view.ts')}\n${read('experiences/visual-map/selection-synthesis.ts')}`;
+  const sites = [...source.matchAll(/this\.noteRecord\.startTaskProgress\(([^;]*)\);/g)].map(m => m[1]);
   // The selection synthesis moved into the run module (04b): the view site forwards the model the module passes (chosen.model).
   assert.equal(sites.length, 2);
   for (const site of sites) assert.match(site, /, (task\.model|note\.model|chosen\.model|used\.model|model)$/, site);
@@ -82,7 +82,7 @@ test('startTaskProgress takes the task model and every call site passes the mode
   const progress = view();
   const store = new ResearchProgressStore(clock);
   progress.plugin.researchProgress = store;
-  const started = progress.startTaskProgress('task:merge:M.md', 'm2');
+  const started = progress.noteRecord.startTaskProgress('task:merge:M.md', 'm2');
   assert.equal(store.get('task:merge:M.md').model, 'm2');
   started.end();
   assert.equal(store.get('task:merge:M.md'), undefined);

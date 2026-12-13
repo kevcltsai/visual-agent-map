@@ -193,12 +193,12 @@ async function harness() {
   });
   const view = new VisualAgentMapView({ app }, plugin);
   view.changed = () => {};
-  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.stageEl = dom.element('div');
-  view.render = () => {}; view.focusNode = () => {}; view.drawEdges = () => {}; view.updateHistoryButtons = () => {}; view.fit = () => {}; view.relocateMapChat = () => {};
+  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.mapCanvas.stageEl = dom.element('div');
+  view.render = () => {}; view.focusNode = () => {}; view.drawEdges = () => {}; view.updateHistoryButtons = () => {}; view.fit = () => {}; view.chatWindow.relocateMapChat = () => {};
   const chat = fakeChat();
   view.chat = chat;
-  await view.hydrate();
-  const send = async text => { chat.draft = text; await view.sendMapChat(); };
+  await view.mapWrite.hydrate();
+  const send = async text => { chat.draft = text; await view.chatControl.sendMapChat(); };
   const file = () => app.vault.read(app.vault.getAbstractFileByPath(MAP));
   const hash = async () => crypto.createHash('sha256').update(await file()).digest('hex');
   return { repo, app, ids, control, view, chat, send, hash, saved: () => repo.readMap(MAP) };
@@ -291,7 +291,7 @@ for (const where of ['cell', 'attribute name', 'unit', 'card title']) {
     const { splitLivingNodeRegion } = load('core/living-node-region.ts');
     for (const bad of INJECTIONS) {
       const h = await harness();
-      await h.view.hydrate();
+      await h.view.mapWrite.hydrate();
       if (where === 'card title') h.view.notes.get(h.ids.a).title = bad;
       const cmp = {
         attributes: [{ name: where === 'attribute name' ? bad : 'Fee', ...(where === 'unit' ? { unit: bad } : {}) }],
@@ -328,7 +328,7 @@ const cmpFor = h => ({ attributes: [{ name: 'Fee' }, { name: 'Discount' }], rows
 
 test('F08b save: one click makes exactly one new top-level card with the table and source links; the originals are byte-identical; one undo removes it', async () => {
   const h = await harness();
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   const mapBefore = await h.saved();
   const before = await otherFileHashes(h, [MAP]);
   const result = await h.view.comparisons.save(cmpFor(h), anchorOf(h));
@@ -340,7 +340,7 @@ test('F08b save: one click makes exactly one new top-level card with the table a
   assert.equal(result.nodeId, made.id);
   const others = after.nodes.filter(n => n.id !== made.id);
   assert.deepEqual(plain(others.map(n => [n.id, n.x, n.y])), plain(mapBefore.nodes.map(n => [n.id, n.x, n.y])), 'no existing card moved');
-  const rect = n => ({ l: n.x, r: n.x + (n.width ?? 300), t: n.y, b: n.y + (h.view.cardHeightOf(n.id) ?? 180) });
+  const rect = n => ({ l: n.x, r: n.x + (n.width ?? 300), t: n.y, b: n.y + (h.view.mapLayout.cardHeightOf(n.id) ?? 180) });
   const clash = others.filter(n => { const p = rect(n), q = rect(made); return p.l < q.r && q.l < p.r && p.t < q.b && q.t < p.b; });
   assert.deepEqual(plain(clash.map(n => n.id)), [], 'placed clear of every other card (P1.4)');
   const text = await h.app.vault.read(h.app.vault.getAbstractFileByPath(made.path));
@@ -366,7 +366,7 @@ test('F08b save: one click makes exactly one new top-level card with the table a
 
 test('F08b save: the originals notes are byte-identical before and after (with and without undo)', async () => {
   const h = await harness();
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   const orig = {};
   for (const key of ['root', 'a', 'b', 'c']) orig[key] = await noteOf(h, key);
   await h.view.comparisons.save(cmpFor(h), anchorOf(h));
@@ -377,7 +377,7 @@ test('F08b save: the originals notes are byte-identical before and after (with a
 
 test('F08b save (counter-example): a click while one is saving or twice in a row creates at most one card per click-through (no duplicates)', async () => {
   const h = await harness();
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   const first = h.view.comparisons.save(cmpFor(h), anchorOf(h));
   const second = h.view.comparisons.save(cmpFor(h), anchorOf(h));
   const [r1, r2] = await Promise.all([first, second]);
@@ -389,7 +389,7 @@ test('F08b save (counter-example): a click while one is saving or twice in a row
 
 test('F08b gate (counter-example): read-only (presenting, notes loading), merging, AIM or another map write nothing and say why', async () => {
   const h = await harness();
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   const before = await h.hash();
   const cmp = cmpFor(h);
   const tries = async () => h.view.comparisons.save(cmp, anchorOf(h));
@@ -401,10 +401,10 @@ test('F08b gate (counter-example): read-only (presenting, notes loading), mergin
   assert.ok(h.view.comparisons.block(cmp, anchorOf(h)));
   assert.equal((await tries()).ok, false);
   h.view.notesLoading = loading;
-  h.view.isMerging = id => id === h.ids.b;
+  h.view.runAvailability.isMerging = id => id === h.ids.b;
   assert.equal(h.view.comparisons.block(cmp, anchorOf(h)), 'Merging; try again when it finishes');
   assert.equal((await tries()).ok, false);
-  h.view.isMerging = () => false;
+  h.view.runAvailability.isMerging = () => false;
   assert.equal(h.view.comparisons.block(cmp, anchorOf(h)), null, 'free again');
   h.view.map.aim = { kind: 'research' };
   assert.match(h.view.comparisons.block(cmp, anchorOf(h)), /AIM/);
@@ -418,7 +418,7 @@ test('F08b gate (counter-example): read-only (presenting, notes loading), mergin
 
 test('F08b save: a comparison whose cards are gone from the map still saves its table; the gone row has no link', async () => {
   const h = await harness();
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   const cmp = { attributes: [{ name: 'Fee' }], rows: [row(h.ids.a, '1'), row('gone-id', '2')] };
   const result = await h.view.comparisons.save(cmp, anchorOf(h));
   assert.equal(result.ok, true);
@@ -430,7 +430,7 @@ test('F08b save: a comparison whose cards are gone from the map still saves its 
 
 test('F08b save: it never calls the AI', async () => {
   const h = await harness();
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   let calls = 0; h.control.reply = async () => { calls++; return { reply: '', actions: [], rejected: [] }; };
   h.view.plugin.askModel = async () => { calls++; throw new Error('no AI'); };
   await h.view.comparisons.save(cmpFor(h), anchorOf(h));
@@ -468,7 +468,7 @@ function crashAfterNoteCreate(app, mapPath) {
 
 test('F06-z a crash right after the comparison note is created leaves a complete card, never an empty shell', async () => {
   const h = await harness();
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   const crash = crashAfterNoteCreate(h.app, MAP);
   await h.view.comparisons.save(cmpFor(h), anchorOf(h)).catch(() => undefined);
   assert.equal(crash.created.length, 1);
@@ -526,7 +526,7 @@ async function oldFormatOriginals(h) {
 
 test('F08b save (P4.5 originals): old-format source notes are byte-identical after the save; the new card and the map are written', async () => {
   const h = await harness();
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   const orig = await oldFormatOriginals(h);
   const mapBefore = await h.saved();
   const result = await h.view.comparisons.save(cmpFor(h), anchorOf(h));
@@ -546,7 +546,7 @@ test('F08b save (P4.5 originals): old-format source notes are byte-identical aft
 // a note without a reason to change stays byte-identical). It shares writeNewBranches with the comparison save.
 test('paste scope: unrelated old-format notes in the map are byte-identical; the copy and the target parent get their derived data', async () => {
   const h = await harness();
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   const node = key => h.view.map.nodes.find(n => n.id === h.ids[key]);
   const read = n => h.app.vault.read(h.app.vault.getAbstractFileByPath(n.path));
   const strip = async n => {
@@ -571,7 +571,7 @@ test('paste scope: unrelated old-format notes in the map are byte-identical; the
 
 test('paste scope (failure): a paste that fails parks the copies and leaves every other old-format note byte-identical', async () => {
   const h = await harness();
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   const node = key => h.view.map.nodes.find(n => n.id === h.ids[key]);
   const read = n => h.app.vault.read(h.app.vault.getAbstractFileByPath(n.path));
   const orig = {};

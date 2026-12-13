@@ -1,0 +1,231 @@
+import { defaultOutputLanguage, existingNoteLanguage } from "../../core/content-language";
+import { chatSynthesisOptions } from "./topic-integration";
+import { resolveMapTextLanguage, synthesisDefaultName } from "./map-text-language";
+import { skipped, type ChatOutcome } from "./chat-action-writer";
+import { type MapDocument, type MapNode } from "../../map-model";
+import { type Note, isPlaceholder, type TopicAppearanceChange } from "../../repository";
+import { MapChatPanel } from "./map-chat";
+import { type MapChatAction } from "../../core/steps/map-chat/step";
+import { type ChatRoundWork } from "./map-chat-chain-run";
+import { hasMergeContent } from "./merge-topics";
+import { TaskOptions } from "./modals";
+import type VisualAgentMapPlugin from "../../main";
+import type { MapSession } from "./session/map-session";
+import type { ChatTurnState } from "./chat-turn-state";
+import type { RunAvailability } from "./run-availability";
+import type { CardTaskContext } from "./card-task-context";
+import type { ChatHighlight } from "./chat-highlight";
+import type { ChatExpander } from "./chat-expand";
+import type { SelectionSynthesisRun } from "./selection-synthesis";
+import type { CardRuns } from "./card-runs";
+import type { MergeFlow } from "./merge-flow";
+
+/** What integrating or merging from the chat needs from the map view. */
+export interface ChatCombineHost {
+  plugin(): VisualAgentMapPlugin;
+  session(): MapSession;
+  chatTurn(): ChatTurnState;
+  runAvailability(): RunAvailability;
+  cards(): CardTaskContext;
+  cardRuns(): CardRuns;
+  chatHighlight(): ChatHighlight;
+  selectionSynthesis(): SelectionSynthesisRun;
+  mergeFlow(): MergeFlow;
+  chatExpander(): ChatExpander;
+  chat(): MapChatPanel | null;
+  closed(): boolean;
+  owner(): object;
+  startSynthesis(
+    node: MapNode,
+    options: TaskOptions,
+    direction: string | null,
+    failed: (message: string) => void,
+    accepted: () => void
+  ): Promise<void>;
+}
+
+/** The map chat's integrate and merge actions. */
+export class ChatCombine {
+  constructor(private readonly host: ChatCombineHost) {}
+  private get map(): MapDocument | null {
+    return this.host.session().map;
+  }
+  private get path(): string {
+    return this.host.session().path;
+  }
+  private get notes(): Map<string, Note> {
+    return this.host.session().notes;
+  }
+  private get cardContext(): CardTaskContext {
+    return this.host.cards();
+  }
+  private get plugin(): VisualAgentMapPlugin {
+    return this.host.plugin();
+  }
+  private get chatTurn(): ChatTurnState {
+    return this.host.chatTurn();
+  }
+  private get runAvailability(): RunAvailability {
+    return this.host.runAvailability();
+  }
+  private get chatHighlight(): ChatHighlight {
+    return this.host.chatHighlight();
+  }
+  private get chat(): MapChatPanel | null {
+    return this.host.chat();
+  }
+  private get closed(): boolean {
+    return this.host.closed();
+  }
+  private get cardRuns(): CardRuns {
+    return this.host.cardRuns();
+  }
+  private get selectionSynthesis(): SelectionSynthesisRun {
+    return this.host.selectionSynthesis();
+  }
+  private get mergeFlow(): MergeFlow {
+    return this.host.mergeFlow();
+  }
+  private get chatExpander(): ChatExpander {
+    return this.host.chatExpander();
+  }
+  /**
+   * Integration from the chat, without a dialog: the user's message is the direction and the draft step starts at once (the
+   * suggested-directions step is skipped), with the options the dialog would have handed over unchanged. One card: its subtopics
+   * are integrated into it (`startSynthesis`, written into that card). Two or more: they are integrated into a new topic, as
+   * the selection integration does (`startSelectionSynthesis`). Resolves when the provider has accepted the request (started),
+   * or the start failed or was skipped; what happens after that is the task's own (badge, status bar, Notice, undo notice).
+   */
+  private async chatSynthesize(ids: string[], message: string): Promise<ChatOutcome> {
+    const map = this.map;
+    if (!map) return skipped("ui.map_chat_skip_map_changed");
+    const nodes = ids
+      .filter((id, index) => ids.indexOf(id) === index)
+      .map(id => map.nodes.find(node => node.id === id))
+      .filter((node): node is MapNode => !!node);
+    if (!nodes.length) return skipped("ui.map_chat_skip_unavailable");
+    const settings = this.plugin.settings;
+    const remembered = this.cardContext.outputLanguageMemory().outputLanguage;
+    // The same sources as a research this turn starts: the map's own plus what this turn attached (taken now, before any wait).
+    const turnGroups = this.chatTurn.chatTurnReferences;
+    if (nodes.length === 1) {
+      const node = nodes[0];
+      if (!this.cardContext.basisNodes(node.id).length) return skipped("ui.map_chat_skip_no_children");
+      if (this.cardRuns.holds(node, "synthesize")) return skipped("ui.map_chat_skip_synthesis_busy");
+      const note = await this.plugin.repo.readNote(node.path, map);
+      const options = chatSynthesisOptions({
+        outputLanguage: defaultOutputLanguage(
+          settings.language,
+          note.title,
+          existingNoteLanguage(note),
+          remembered,
+          map.title
+        ),
+        referenceGroups: [...(await this.cardContext.readMapSourceGroups(new AbortController().signal)), ...turnGroups]
+      });
+      return this.chatExpander.launchChatTask(note.model, (failed, accepted) =>
+        this.host.startSynthesis(node, options, message, failed, accepted)
+      );
+    }
+    const synthesisState = this.plugin.topicRuns.syntheses(this.host.owner());
+    const waiting = synthesisState.selection?.mapPath === this.path ? synthesisState.selection : null;
+    if (synthesisState.selectionStarting || (waiting && waiting.state !== "failed" && waiting.state !== "cancelled"))
+      return skipped("ui.map_chat_skip_synthesis_busy");
+    const names = nodes.map(node => this.notes.get(node.id)?.title ?? node.path);
+    const options = chatSynthesisOptions({
+      outputLanguage: defaultOutputLanguage(settings.language, "", undefined, remembered),
+      synthesisTitle: synthesisDefaultName(resolveMapTextLanguage(map, settings.language), names),
+      referenceGroups: [...(await this.cardContext.readMapSourceGroups(new AbortController().signal)), ...turnGroups]
+    });
+    // The run lives on the selection bar, so the sources are the selection while it runs.
+    this.chatHighlight.chatSelect(nodes.map(node => node.id));
+    const chosen = await this.cardContext.selectionModel(nodes);
+    return this.chatExpander.launchChatTask(chosen.model, (failed, accepted) =>
+      this.selectionSynthesis.startSelectionSynthesis(nodes, options, message, failed, accepted)
+    );
+  }
+  /** The chat's "integrate" action: one card's children, or several cards, into one. */
+  async synthesize(
+    targets: string[],
+    selection: { ids: string[] },
+    message: string,
+    work: ChatRoundWork | undefined
+  ): Promise<ChatOutcome> {
+    const ids = targets.length ? targets : this.chatHighlight.chatTargetIds(selection.ids);
+    // The final question alone: the chain integrates it, and what it rests on, when its work is done (it is waited for).
+    if (work && ids.length === 1 && this.cardContext.isFinalQuestionId(ids[0])) {
+      if (
+        !this.cardContext
+          .basisNodes(ids[0])
+          .some(card => this.cardContext.subtreePlanNodes().some(n => n.id === card.id && n.researched))
+      )
+        return skipped("ui.map_chat_skip_no_children");
+      work.rollup = true;
+      return { status: "done", rollup: true };
+    }
+    return this.chatSynthesize(ids, message);
+  }
+  /** The chat's "merge" action: the merge button's merge, under the name the user gave. */
+  async merge(
+    map: MapDocument,
+    action: Extract<MapChatAction, { kind: "run_map_action" }>,
+    targets: string[],
+    selection: { ids: string[] },
+    held: TopicAppearanceChange | undefined,
+    work: ChatRoundWork | undefined
+  ): Promise<ChatOutcome> {
+    const mergeIds = targets.length ? targets : this.chatHighlight.chatTargetIds(selection.ids);
+    if (!mergeIds.length) return skipped("ui.map_chat_skip_unavailable");
+    this.chatHighlight.chatSelect(mergeIds);
+    const title = action.title.trim();
+    if (!title) return skipped("ui.map_chat_skip_unavailable");
+    if (this.mergeFlow.mergeDrafts.has(this.path)) return skipped("ui.map_chat_skip_merge_locked");
+    const check = this.mergeFlow.mergeCheck();
+    if (!check.ok) return skipped("ui.map_chat_skip_unavailable");
+    // AI lock: the chat's merge is AI-initiated, so locked topics, their parents and relations refuse it.
+    if (
+      this.runAvailability.mergeLockReason(
+        check.sources.map(source => source.id),
+        check.targetId,
+        await this.runAvailability.freshNotes()
+      )
+    )
+      return skipped("ui.ai_locked_notice");
+    const snapshot = {
+      path: this.path,
+      mapId: map.id,
+      parentId: check.parentId,
+      targetId: check.targetId,
+      sources: check.sources.map(source => ({ id: source.id, path: source.path }))
+    };
+    // The same merge as the merge button, without its dialog: sources with content (Detail or a summary) are merged
+    // by AI in the background under the name the user gave; only all-empty cards get the structure merge.
+    const sourceNotes = await Promise.all(
+      snapshot.sources.map(source => this.plugin.repo.readNote(source.path, this.map ?? undefined))
+    );
+    if (hasMergeContent(sourceNotes, isPlaceholder)) {
+      // A merge that fails its content check later says so under this reply, while the reply is still the last one.
+      const mergeChat = this.chat;
+      const mergeTurns = mergeChat?.transcript().length ?? 0;
+      const mergeRecord = this.chatTurn.chatLastRecord;
+      const stop = work?.controller.signal ?? new AbortController().signal;
+      const began = await this.mergeFlow.startMergeDraft(title, snapshot, () => {}, stop, {
+        stopWith: stop,
+        keepTitle: true,
+        // The same sources as a research this turn starts: this turn's attachments join the map's in the supplement request.
+        referenceGroups: this.chatTurn.chatTurnReferences,
+        ...(this.chatTurn.chatReplyStep ? { replyStep: this.chatTurn.chatReplyStep } : {}),
+        ...(held ? { appearance: held } : {}),
+        failedLine: text => {
+          if (!mergeChat || this.chat !== mergeChat || this.closed || mergeChat.transcript().length !== mergeTurns)
+            return;
+          mergeChat.appendLines([{ status: "failed", text, loud: true }]);
+          mergeRecord?.relines();
+        }
+      });
+      return began ? { status: "done" } : skipped("ui.map_chat_skip_unavailable");
+    }
+    await this.plugin.mutate(() => this.mergeFlow.mergeSelected(title, snapshot, undefined, held));
+    return { status: "done" };
+  }
+}

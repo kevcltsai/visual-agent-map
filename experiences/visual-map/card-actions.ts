@@ -96,7 +96,7 @@ export interface CardActionHost {
   research(node: MapNode, opener?: HTMLElement): void;
   /** The Style popover (style-popover.ts) under the card's toolbar Style button (`opener`). */
   openStyle(node: MapNode, opener?: HTMLElement): void;
-  /** Stops every AI run on the card (stopAiOn), as its header Stop does. */
+  /** Stops every AI run on the card (CardRuns.stop), as its header Stop does. */
   stopAi(node: MapNode): void;
   rename(node: MapNode): void;
   openNote(node: MapNode, newTab: boolean): void;
@@ -184,7 +184,7 @@ export interface CardActionContext {
   aimMap: boolean;
   /** The AI works on this card now (aiStatusOf "running": a batch, a single run, research, a merge…). */
   aiRunning(id: string): boolean;
-  /** The card is a chapter of this map's picture book (addBookMenu has rows). */
+  /** The card is a chapter of this map's picture book (chapterRewrite.addMenu has rows). */
   bookMenu(): boolean;
   /** Why the selection cannot be merged (mergeCheck), or null. */
   mergeBlock(): TranslationKey | null;

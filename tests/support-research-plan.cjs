@@ -71,7 +71,8 @@ async function harness({ children = 2, extraTree = false, plan, ask, language = 
   repo.settings = host.settings;
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: class { constructor(message) { notices.push(message); } } } });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
-  Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, hydrate: async () => {}, ancestorContext: async () => '', queueCharts() {} });
+  Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, ancestorContext: async () => '' }); Object.assign(view.mapWrite ??= {}, { hydrate: async () => {} });
+  view.noteRecord.queueCharts = () => {};
   view.notes = new Map(mapDoc.nodes.map(node => [node.id, { title: node.path.split('/').pop().replace(/\.md$/, ''), summary: '', status: 'idea', detail: '' }]));
   const state = () => host.expansionBatches.get(KEY);
   const finished = () => until(() => state()?.status && state().status !== 'running');
@@ -101,7 +102,7 @@ async function raHarness(options) {
   if (!options?.knowledge) for (const node of h.view.map.nodes) if (!node.parentId) node.treeKind = 'analysis';
   h.view.readMapSourceGroups = async () => [];
   // The fake vault write does not move the view's notes: hydrate marks the cards that were researched or integrated as completed.
-  h.view.hydrate = async () => {
+  h.view.mapWrite.hydrate = async () => {
     for (const entry of h.asks) for (const [id, note] of h.view.notes) if (note.title === entry.title) note.status = 'completed';
   };
   h.state2 = () => h.host.expansionBatches.get(RA_KEY);
@@ -113,8 +114,8 @@ async function raHarness(options) {
 function keepText(h, research) {
   const runBatch = h.view.runMultiResearch.bind(h.view);
   h.view.runMultiResearch = (request, ...rest) => runBatch({ rewrite: false, ...request, ...(research ? { rewrite: false } : {}) }, ...rest);
-  const integrateOne = h.view.integrateOne.bind(h.view);
-  h.view.integrateOne = (id, signal, groups, live, planRun) => integrateOne(id, signal, groups, live, planRun && { ...planRun, rewrite: false });
+  const integrateOne = h.view.topicIntegration.integrateOne.bind(h.view.topicIntegration);
+  h.view.topicIntegration.integrateOne = (id, signal, groups, live, planRun) => integrateOne(id, signal, groups, live, planRun && { ...planRun, rewrite: false });
 }
 
 /** Root's first state: `detail` as the user's own text (no hash, as an older note). The next reply of the parent is `h.reply`, of a card `h.kidReply(entry)`. */
@@ -124,8 +125,8 @@ async function keepHarness({ research = false, detail, reply = 'NEW-ROOT-TEXT', 
   h.kidReply = entry => `NEW-${entry.title}`;
   await h.repo.updateNote(h.root.path, { summary: 'HAND-S', detail });
   if (style) {
-    const original = h.view.detailTemplateFor.bind(h.view);
-    h.view.detailTemplateFor = async (...args) => ({ ...(await original(...args)), ...style });
+    const original = h.view.cardContext.detailTemplateFor.bind(h.view.cardContext);
+    h.view.cardContext.detailTemplateFor = async (...args) => ({ ...(await original(...args)), ...style });
   }
   keepText(h, research);
   h.run = async () => {

@@ -129,10 +129,10 @@ async function viewWithMap() {
   const calls = { mutate: 0, mapChange: 0, saved: 0, active: [] };
   const plugin = { mutate: () => { calls.mutate++; return Promise.resolve(); }, expansionBatches: new Map(), setOutlineActive: path => calls.active.push(path) };
   const view = new VisualAgentMapView({ app: {} }, plugin);
-  view.map = doc; view.viewportEl = { clientWidth: 800, clientHeight: 600, toggleClass() {} };
+  view.map = doc; view.mapCanvas.viewportEl = { clientWidth: 800, clientHeight: 600, toggleClass() {} };
   view.contentEl = { focus() {} };
   view.render = () => {}; view.transform = () => {}; view.saveViewport = () => { calls.saved++; };
-  view.mapChange = async () => { calls.mapChange++; };
+  view.mapWrite.mapChange = async () => { calls.mapChange++; };
   return { view, app, calls, text, ids: { root: root.id, child: child.id, leaf: leaf.id } };
 }
 const fakeCard = (offsetWidth, offsetHeight) => ({ offsetWidth, offsetHeight, toggleClass() {}, addClass() {}, removeClass() {}, setAttr() {}, setAttribute() {}, querySelector: () => null, querySelectorAll: () => [], getBoundingClientRect: () => ({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }), style: {}, dataset: {}, classList: { add() {}, remove() {}, toggle() {}, contains: () => false } });
@@ -156,7 +156,7 @@ test('B15: outline click and canvas selection, five times each, leave Map.md unc
 test('B15: an outline click on a card inside a collapsed branch selects it and centers on the topic, opened for the view only', async () => {
   const { view, ids } = await viewWithMap();
   const [root, , leaf] = view.map.nodes; leaf.x = 1000; leaf.y = 400; root.x = 200; root.y = 100;
-  view.cardEls = new Map([[leaf.id, fakeCard(280, 79)]]);
+  view.mapCanvas.cardEls = new Map([[leaf.id, fakeCard(280, 79)]]);
   await view.revealPath('leaf.md');
   assert.equal(view.selection.state.selected, ids.leaf);
   // B15-x: the centre is the card's measured box (280 x 79), not a fixed +80 down from its top.
@@ -169,10 +169,10 @@ for (const zoom of [1, 0.25]) for (const [w, h] of [[280, 79], [280, 99], [360, 
     const { view } = await viewWithMap();
     const [, , leaf] = view.map.nodes; leaf.x = 1000; leaf.y = 400; leaf.width = w;
     const canvas = { left: 10, top: 20, right: 810, bottom: 620, width: 800, height: 600 };
-    view.viewportEl = { clientWidth: 800, clientHeight: 600, toggleClass() {}, getBoundingClientRect: () => canvas };
+    view.mapCanvas.viewportEl = { clientWidth: 800, clientHeight: 600, toggleClass() {}, getBoundingClientRect: () => canvas };
     const rects = { '.vam-map-tools': { left: 100, right: 700, top: 20, bottom: 64 }, '.vam-zoom-controls': { left: 300, right: 500, top: 560, bottom: 610 }, '.vam-map-chat.is-overlay': { left: 10, right: 130, top: 20, bottom: 620 } };
     view.contentEl = { focus() {}, querySelector: selector => rects[selector] && { getBoundingClientRect: () => rects[selector] } };
-    view.cardEls = new Map([[leaf.id, fakeCard(w, h)]]);
+    view.mapCanvas.cardEls = new Map([[leaf.id, fakeCard(w, h)]]);
     view.map.viewport = { x: 0, y: 0, zoom };
     await view.revealPath('leaf.md');
     const vp = view.map.viewport, ins = view.canvasInsets();
@@ -232,13 +232,13 @@ test('B15-y: while the reader slides in after an outline reveal, each canvas res
   for (const name of ['drawWhenShown', 'syncHeaderNarrow', 'syncReaderToggle', 'syncChatNarrow', 'fitKindShapes']) view[name] = () => {};
   view.contentEl = { ownerDocument: null, querySelector: () => null }; view.placeMapTools = () => {};
   await view.revealPath('leaf.md');
-  view.viewportEl.clientWidth = 500; // the reader took 300px
+  view.mapCanvas.viewportEl.clientWidth = 500; // the reader took 300px
   view.onResize();
   const after = { ...view.map.viewport };
-  view.viewportEl.clientWidth = 800;
+  view.mapCanvas.viewportEl.clientWidth = 800;
   view.map.viewport = { x: 0, y: 0, zoom: 1 };
   await view.revealPath('leaf.md');
-  view.viewportEl.clientWidth = 500;
+  view.mapCanvas.viewportEl.clientWidth = 500;
   const expected = { ...view.map.viewport, x: view.map.viewport.x - 150 };
   assert.ok(Math.abs(after.x - expected.x) <= 1 && Math.abs(after.y - expected.y) <= 1, `after resize ${JSON.stringify(after)} vs ${JSON.stringify(expected)}`);
   view.revealResize.until = Date.now() - 1; // the reveal is over

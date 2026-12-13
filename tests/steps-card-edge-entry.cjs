@@ -60,18 +60,18 @@ async function harness({ language = 'en' } = {}) {
   const plugin = withExpansionCoordinator({
     repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), relevanceGrades: new Map(), expansionBatches: new Map(), pendingSuggestions: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false,
     recordFailure: (_l, e) => String(e?.message ?? e), invalidateLivingTrial() {}, restoreLivingOfficial: async () => {}, showLivingTrial: async () => {},
-    mutate: async work => { await work(); await view.hydrate(); }
+    mutate: async work => { await work(); await view.mapWrite.hydrate(); }
   });
   const view = new VisualAgentMapView({ app }, plugin);
   const stage = make('div');
-  view.path = MAP; view.map = await repo.readMap(MAP); view.stageEl = stage; view.contentEl = element('div');
+  view.path = MAP; view.map = await repo.readMap(MAP); view.mapCanvas.stageEl = stage; view.contentEl = element('div');
   view.focusNode = () => {}; view.openDetails = () => {};
   const reload = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   let renders = 0;
-  view.hydrate = reload;
+  view.mapWrite.hydrate = reload;
   // Like the real render's tail: the live field takes focus once the cards are drawn.
   view.render = () => { renders++; view.suspendInlineName?.(); view.suspendInlineSummary?.(); build(); view.focusInlineName(); view.focusInlineSummary(); };
-  const build = () => { view.cardEls.clear(); stage.children = []; view.selection.resetTabStop(view.map.nodes.map(n => ({ id: n.id, parentId: n.parentId ?? null }))); for (const n of view.map.nodes) view.renderNode(n); };
+  const build = () => { view.mapCanvas.cardEls.clear(); stage.children = []; view.selection.resetTabStop(view.map.nodes.map(n => ({ id: n.id, parentId: n.parentId ?? null }))); for (const n of view.map.nodes) view.renderNode(n); };
   await reload(); build();
   const added = [];
   view.addNode = async (parent, title) => { added.push(parent ? parent.id : null); };
@@ -102,7 +102,7 @@ test('edge entry shows on a single editable selected card, with label, aria-labe
 test('edge entry is hidden in multi-select, presentation, book structure lock, notes loading and unmanaged maps', async () => {
   let h = await harness(); setSelection(h.view, true, [h.ids.leaf]); h.build();
   assert.equal(addBtn(h, 'leaf'), undefined, 'multi-select');
-  h = await harness(); h.view.bookLock = () => ({ ai: false, structure: true }); h.build();
+  h = await harness(); h.view.runAvailability.bookLock = () => ({ ai: false, structure: true }); h.build();
   assert.equal(addBtn(h, 'leaf'), undefined, 'book structure lock');
   h = await harness(); h.view.noteLoad = {}; h.build();
   assert.equal(addBtn(h, 'leaf'), undefined, 'notes loading');
@@ -171,10 +171,10 @@ test('the edge container sits on the side the children grow toward (layout direc
   const h = await harness();
   assert.ok(edgeOf(h, 'leaf').classes.has('is-edge-right'), 'default right');
   for (const side of ['left', 'down', 'up']) {
-    h.view.directionOf = () => side; h.build();
+    h.view.mapLayout.directionOf = () => side; h.build();
     assert.ok(edgeOf(h, 'leaf').classes.has(`is-edge-${side}`), side);
   }
-  h.view.directionOf = () => 'balanced'; h.build();
+  h.view.mapLayout.directionOf = () => 'balanced'; h.build();
   assert.ok(edgeOf(h, 'leaf').classes.has('is-edge-right'), 'non-axis layouts fall back to right');
 });
 
@@ -184,7 +184,7 @@ const withPopover = h => {
   const overlay = element('div', { cls: 'vam-canvas-overlay' });
   overlay.ownerDocument = element('div');
   h.view.contentEl.appendChild(overlay);
-  const pop = () => h.view.aiCardOpen?.win.el;
+  const pop = () => h.view.aiCards.current?.win.el;
   const question = () => findAllDom(pop(), i => i.tag === 'textarea')[0];
   const saveButton = () => findAllDom(pop(), i => i.tag === 'button' && i.cls?.includes('mod-cta'))[0];
   return { pop, question, saveButton };
@@ -208,9 +208,9 @@ test('A7: the AI card entry is hidden in multi-select, presentation, bookLock.ai
   assert.equal(aiBtn(h, 'leaf'), undefined, 'multi-select');
   h = await harness(); h.view.selection.setSelected(h.ids.root); h.view.startPresentation(); h.build();
   assert.equal(aiBtn(h, 'root'), undefined, 'presentation');
-  h = await harness(); h.view.bookLock = () => ({ ai: true, structure: false }); h.build();
+  h = await harness(); h.view.runAvailability.bookLock = () => ({ ai: true, structure: false }); h.build();
   assert.equal(aiBtn(h, 'leaf'), undefined, 'bookLock.ai'); assert.ok(addBtn(h, 'leaf'), 'bookLock.ai keeps "+ Topic card"');
-  h = await harness(); h.view.bookLock = () => ({ ai: false, structure: true }); h.build();
+  h = await harness(); h.view.runAvailability.bookLock = () => ({ ai: false, structure: true }); h.build();
   assert.equal(aiBtn(h, 'leaf'), undefined, 'bookLock.structure');
   h = await harness(); h.view.noteLoad = {}; h.build();
   assert.equal(aiBtn(h, 'leaf'), undefined, 'notes loading');
@@ -226,7 +226,7 @@ test('A7: clicking the AI card entry opens the setup popover for a new card unde
   assert.ok(p.pop(), 'popover is open');
   assert.equal(snapshot(h).notes, before.notes, 'opening makes no note');
   p.pop().keydown({ key: 'Escape' });
-  assert.equal(h.view.aiCardOpen, null, 'closed');
+  assert.equal(h.view.aiCards.current, null, 'closed');
   await tick(); await tick();
   assert.deepEqual(snapshot(h), before, 'Map.md, notes, files, history and node count are unchanged');
   assert.equal(h.view.history.canRedo, false);
@@ -237,7 +237,7 @@ test('A7: an empty question cannot be saved (button disabled, nothing written); 
   const before = snapshot(h);
   click(aiBtn(h, 'leaf'));
   assert.equal(p.saveButton().disabled, true, 'save disabled while empty');
-  assert.equal(await h.view.saveAiCard(null, h.view.map.nodes.find(n => n.id === h.ids.leaf), undefined, { title: '', question: '   ', sources: [], keepOld: true }, undefined, undefined, () => true), undefined, 'saveAiCard refuses a blank question');
+  assert.equal(await h.view.aiCards.save(null, h.view.map.nodes.find(n => n.id === h.ids.leaf), undefined, { title: '', question: '   ', sources: [], keepOld: true }, undefined, undefined, () => true), undefined, 'saveAiCard refuses a blank question');
   await tick();
   assert.deepEqual(snapshot(h), before, 'blank question wrote nothing');
   p.question().value = 'What is next?'; p.question().input();
@@ -250,7 +250,7 @@ test('A7: an empty question cannot be saved (button disabled, nothing written); 
   assert.match(h.contents.get(made.path), /^ai-card: true$/m); assert.match(h.contents.get(made.path), /What is next\?/);
   assert.equal(notesCount(h), before.notes + 1);
   await h.view.history.undo().undo();
-  await h.view.hydrate();
+  await h.view.mapWrite.hydrate();
   assert.equal(h.contents.has(made.path), false, 'note file removed by one undo');
   assert.equal(h.contents.get(MAP), before.map, 'Map.md is back to its content');
   assert.equal(notesCount(h), before.notes);
@@ -271,7 +271,7 @@ test('A7: the empty canvas shows "+ Add first topic" and "✦ AI root" side by s
   root.handlers.get('click')({ stopPropagation() {} });
   assert.deepEqual(opened, [[null, null]]); assert.ok(p.pop());
   p.pop().keydown({ key: 'Escape' }); await tick(); await tick();
-  assert.equal(h.view.aiCardOpen, null);
+  assert.equal(h.view.aiCards.current, null);
   assert.deepEqual(snapshot(h), before, 'cancel wrote nothing');
   const zh = await harness({ language: 'zh-TW' }); zh.view.map.nodes = [];
   const zbox = make('div'); zh.view.fillEmptyMap(zbox);
@@ -279,7 +279,7 @@ test('A7: the empty canvas shows "+ Add first topic" and "✦ AI root" side by s
 });
 
 test('A7: the empty canvas hides "✦ AI root" in presentation and under bookLock.ai, but keeps the first-topic button', async () => {
-  for (const setup of [h => { h.view.bookLock = () => ({ ai: true, structure: false }); }, h => { h.view.presentation = {}; }]) {
+  for (const setup of [h => { h.view.runAvailability.bookLock = () => ({ ai: true, structure: false }); }, h => { h.view.presentation = {}; }]) {
     const h = await harness(); setup(h); h.view.map.nodes = [];
     const box = make('div'); h.view.fillEmptyMap(box);
     assert.equal(findAll(box, i => i.classes.has('vam-empty-add-ai')).length, 0);

@@ -392,7 +392,7 @@ test('write: frame, size and position are ONE history entry; one undo returns th
   {
     // frame only: no size or position line appears
     const h = await harness(TEXT);
-    const entry = await h.view.changeTopicCoverFrame({ id: 'm', path: NOTE }, START);
+    const entry = await h.view.cardCoverLayer.changeTopicCoverFrame({ id: 'm', path: NOTE }, START);
     assert.ok(entry);
     assert.equal(h.view.history.entries.length, 1, 'exactly one undo entry');
     assert.match(h.contents.get(NOTE), /topic-color: red\ntopic-cover-frame: "0\.2 0\.3 0\.4 0\.4"\n---\n\nBody line\n$/);
@@ -404,19 +404,19 @@ test('write: frame, size and position are ONE history entry; one undo returns th
   {
     // frame + size, and the default size removes the key
     const h = await harness(TEXT);
-    const entry = await h.view.changeTopicCoverFrame({ id: 'm', path: NOTE }, START, { size: 0.5 });
+    const entry = await h.view.cardCoverLayer.changeTopicCoverFrame({ id: 'm', path: NOTE }, START, { size: 0.5 });
     assert.equal(h.view.history.entries.length, 1, 'exactly one undo entry');
     assert.match(h.contents.get(NOTE), /topic-cover-frame: "0\.2 0\.3 0\.4 0\.4"\ntopic-cover-size: "0\.5"\n---/);
     await entry.undo();
     assert.equal(h.contents.get(NOTE), TEXT);
     const sized = await harness('---\ntype: topic\ntopic-cover-size: "0.5"\n---\n');
-    await sized.view.changeTopicCoverFrame({ id: 'm', path: NOTE }, null, { size: 1 });
+    await sized.view.cardCoverLayer.changeTopicCoverFrame({ id: 'm', path: NOTE }, null, { size: 1 });
     assert.equal(sized.contents.get(NOTE), '---\ntype: topic\n---\n', 'the default size removes the key');
   }
   {
     // frame + size + position
     const h = await harness(TEXT);
-    const entry = await h.view.changeTopicCoverFrame({ id: 'm', path: NOTE }, START, { size: 0.45, position: 'left' });
+    const entry = await h.view.cardCoverLayer.changeTopicCoverFrame({ id: 'm', path: NOTE }, START, { size: 0.45, position: 'left' });
     assert.equal(h.view.history.entries.length, 1);
     assert.match(h.contents.get(NOTE), /topic-cover-frame: "0\.2 0\.3 0\.4 0\.4"\ntopic-cover-size: "0\.45"\ntopic-cover-position: "left"\n---/);
     await entry.undo();
@@ -427,12 +427,12 @@ test('write: frame, size and position are ONE history entry; one undo returns th
 test('write: a whole-picture frame removes the key, and undo brings the old frame line back', async () => {
   const framed = cover.withCoverFrame(TEXT, START);
   const h = await harness(framed);
-  const entry = await h.view.changeTopicCoverFrame({ id: 'm', path: NOTE }, { x: 0, y: 0, w: 1, h: 1 });
+  const entry = await h.view.cardCoverLayer.changeTopicCoverFrame({ id: 'm', path: NOTE }, { x: 0, y: 0, w: 1, h: 1 });
   assert.doesNotMatch(h.contents.get(NOTE), /topic-cover-frame/);
   assert.equal(h.contents.get(NOTE), TEXT);
   await entry.undo();
   assert.equal(h.contents.get(NOTE), framed);
-  const viaNull = await h.view.changeTopicCoverFrame({ id: 'm', path: NOTE }, null);
+  const viaNull = await h.view.cardCoverLayer.changeTopicCoverFrame({ id: 'm', path: NOTE }, null);
   assert.ok(viaNull);
   assert.equal(h.contents.get(NOTE), TEXT);
 });
@@ -440,7 +440,7 @@ test('write: a whole-picture frame removes the key, and undo brings the old fram
 test('write: a topic that is not editable is refused and nothing is written', async () => {
   const h = await harness(TEXT);
   h.view.selection.toggleMultiSelect();
-  assert.equal(await h.view.changeTopicCoverFrame({ id: 'm', path: NOTE }, START), null);
+  assert.equal(await h.view.cardCoverLayer.changeTopicCoverFrame({ id: 'm', path: NOTE }, START), null);
   assert.equal(h.contents.get(NOTE), TEXT);
   assert.equal(h.view.history.entries.length, 0);
 });
@@ -521,12 +521,12 @@ test('panel (V3.3 B11): card settings keep only the cover switch; "Crop and size
   const withPicture = await harness(TEXT);
   Object.assign(withPicture.view, { enqueue: fn => fn(), openCoverFrameEditor: () => { throw new Error('not from the panel'); } });
   const panel = dom.element('div');
-  withPicture.view.renderCoverSection(panel, { id: 'm', path: NOTE });
+  withPicture.view.cardCoverLayer.renderCoverSection(panel, { id: 'm', path: NOTE });
   assert.deepEqual(dom.findAll(panel, i => i.tag === 'button').map(b => b.text), ['Turn card cover off'], 'the switch only');
   const locked = await harness(TEXT);
   locked.view.selection.toggleMultiSelect();
   const p = dom.element('div');
-  locked.view.renderCoverSection(p, { id: 'm', path: NOTE });
+  locked.view.cardCoverLayer.renderCoverSection(p, { id: 'm', path: NOTE });
   assert.equal(dom.findAll(p, i => i.tag === 'button').length, 0, 'not editable: no section');
 });
 
@@ -819,7 +819,7 @@ const savedNode = async (h, id = 'm') => (await h.repo.readMap('Topics/Map.md'))
 test('width: Apply writes note and map width as ONE undo step; one undo restores both, redo writes both', async () => {
   const h = await harness(TEXT, { nodes: mapNodes() });
   const before = await h.repo.readMap('Topics/Map.md');
-  const entry = await h.view.changeTopicCoverFrame({ id: 'm', path: NOTE }, START, { size: 0.5 }, 480);
+  const entry = await h.view.cardCoverLayer.changeTopicCoverFrame({ id: 'm', path: NOTE }, START, { size: 0.5 }, 480);
   assert.equal(h.view.history.entries.length, 1, 'exactly one undo entry');
   assert.equal((await savedNode(h)).width, 480);
   assert.match(h.contents.get(NOTE), /topic-cover-frame: "0\.2 0\.3 0\.4 0\.4"/);
@@ -835,11 +835,11 @@ test('width: Apply writes note and map width as ONE undo step; one undo restores
 
 test('width: the standard width removes the key; an over-limit value is clamped to the map limit; no width leaves the map alone', async () => {
   const h = await harness(TEXT, { nodes: mapNodes() });
-  await h.view.changeTopicCoverFrame({ id: 'm', path: NOTE }, START, {}, graph.CARD_WIDTH);
+  await h.view.cardCoverLayer.changeTopicCoverFrame({ id: 'm', path: NOTE }, START, {}, graph.CARD_WIDTH);
   assert.equal('width' in (await savedNode(h)), false);
-  await h.view.changeTopicCoverFrame({ id: 'm', path: NOTE }, START, {}, 9999);
+  await h.view.cardCoverLayer.changeTopicCoverFrame({ id: 'm', path: NOTE }, START, {}, 9999);
   assert.equal((await savedNode(h)).width, graph.CARD_WIDTH_MAX);
-  await h.view.changeTopicCoverFrame({ id: 'm', path: NOTE }, null);
+  await h.view.cardCoverLayer.changeTopicCoverFrame({ id: 'm', path: NOTE }, null);
   assert.equal((await savedNode(h)).width, graph.CARD_WIDTH_MAX, 'a call without width keeps the stored width');
 });
 

@@ -2010,7 +2010,7 @@ integrationTest('V3.3 P1.2: type, AI card, colour, cover and size changes keep t
   await view.changeTopicColor(card(), 'red');
   assert.ok(split(contents.get(created.path)).fm.some(line => /^topic-color:\s*"?red/.test(line)));
   keepsBody('colour', withoutPrompt);
-  await view.changeTopicCover(card());
+  await view.cardCoverLayer.changeTopicCover(card());
   assert.ok(split(contents.get(created.path)).fm.some(line => /^topic-cover:\s*"?none/.test(line)));
   keepsBody('cover', withoutPrompt);
   const noteBytes = contents.get(created.path), mapBytes = contents.get(MAP);
@@ -4215,7 +4215,7 @@ test('bug bash #01: a card cover image is not natively draggable', () => {
     coverObserver: null, coverGeneration: 0, coverPending: new WeakSet()
   });
   const card = dom.element('div'); card.createEl('h3', { cls: 'vam-card-title' });
-  view.paintCover(card, note.path);
+  view.cardCoverLayer.paintCover(card, note.path);
   const [img] = dom.findAll(card, i => i.tag === 'img');
   assert.ok(img, 'the cover image exists');
   assert.equal(img.attrs.draggable, 'false');

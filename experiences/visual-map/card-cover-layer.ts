@@ -24,7 +24,6 @@ import { type MapLayout } from "./map-layout";
 import { type TransactionEntry } from "./map-transaction";
 import { type MapWrite } from "./map-write";
 import { type MapSession } from "./session/map-session";
-/** The model tag drawn in a card header, so a redraw replaces exactly it. */
 /** The cover frame and image drawn on each card, so a redraw can remove them without searching the card. */
 const cardCovers = new WeakMap<HTMLElement, { frame: HTMLElement; img: HTMLImageElement; position: CoverPosition }>();
 /** A card's "picture not found" placeholder (a declared cover that is missing, or a picture that failed to load). */

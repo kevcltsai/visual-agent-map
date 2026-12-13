@@ -273,7 +273,7 @@ test('c: nothing is written before the last note is read (settle, cover resize, 
   await flush();
   // Cards grow and overlap while the notes are still being read: nothing may tidy or save.
   h.setHeights(300);
-  h.view.afterCoverSized(h.cards()[0]);
+  h.view.cardCoverLayer.afterCoverSized(h.cards()[0]);
   h.view.settleCardHeights();
   h.view.enqueueDrop(async () => { h.writes.push('drop'); });
   await tick();
@@ -720,7 +720,7 @@ test('z (map drift): a cover that arrives for the first look moves no card and l
   assert.equal(h.view.mapLayout.heightsSeen.get(card.dataset.nodeId), 400, 'the picture height is the recorded one now');
   // Counter-case: the same picture shape arriving again (no first look behind it) is ordinary growth and still tidies.
   card.offsetHeight = 500;
-  h.view.afterCoverSized(card);
+  h.view.cardCoverLayer.afterCoverSized(card);
   await h.chainDone();
   assert.equal(h.mutateCalls(), before + 1, 'a cover that grows later still pushes what it covers');
 });

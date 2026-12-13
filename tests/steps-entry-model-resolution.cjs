@@ -61,7 +61,7 @@ test('addNode under a manual parent inherits that parent model; under a non-manu
 
 test('the AI outline generator sends the tree model and reasoning, not the content ones', async () => {
   const h = await harness();
-  await h.view.outlineGenerator('T').generate({ topic: 'T', presetText: 'p' }, new AbortController().signal, () => ({ topic: 'T', presetId: 'knowledge-tree', presetText: 'p', placement: 'tree', target: { map: 'editable' }, shallow: false, mode: 'quick' }));
+  await h.view.outlineAi.outlineGenerator('T').generate({ topic: 'T', presetText: 'p' }, new AbortController().signal, () => ({ topic: 'T', presetId: 'knowledge-tree', presetText: 'p', placement: 'tree', target: { map: 'editable' }, shallow: false, mode: 'quick' }));
   assert.equal(h.calls.outline[0].model, TREE.model);
   assert.equal(h.calls.outline[0].reasoning, TREE.reasoning);
   assert.deepEqual(h.calls.confirm, [TREE.model], 'the usage notice is asked for the same model');

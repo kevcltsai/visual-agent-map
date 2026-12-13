@@ -356,8 +356,9 @@ test('#17: the outline import window puts the cursor in its text box when it ope
 
 test('wiring: paint holds and restores the map focus, onOpen tracks focusin, and every dialog opened from the map goes through openMapModal', () => {
   const fs = require('node:fs'), path = require('node:path');
-  const source = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
-  const paint = source.slice(source.indexOf('private paint(): void'), source.indexOf('/** What the empty canvas says'));
+  const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
+  const source = view + fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/outline-import-control.ts'), 'utf8');
+  const paint = view.slice(view.indexOf('private paint(): void'), view.indexOf('/** What the empty canvas says'));
   assert.match(paint, /const keepMapFocus = this\.mapCanvas\.holdMapFocus\(\);/);
   assert.ok(paint.indexOf('keepMapFocus();') > paint.indexOf('this.contentEl.empty();'), 'restored after the rebuild');
   assert.match(source, /registerDomEvent\(this\.contentEl, "focusin", event => this\.uiParts\.trackMapFocus\(event\.target\)\)/);
@@ -404,7 +405,7 @@ test('08c: the paste-outline window imports, closes onto its removed opener, and
   let h = await harness();
   h.view.selection.setSelected(h.ids.root);
   opener(h).focus();
-  h.view.openOutlineImport();
+  h.view.outlineImport.openOutlineImport();
   const modal = h.modals.at(-1);
   assert.ok(modal, 'the outline window opened through the view');
   modal.textarea.value = '# Pasted A\n## Pasted B';
@@ -424,7 +425,7 @@ test('08c: the paste-outline window imports, closes onto its removed opener, and
   h = await harness();
   h.view.selection.setSelected(h.ids.root);
   const kept = opener(h); kept.focus();
-  h.view.openOutlineImport();
+  h.view.outlineImport.openOutlineImport();
   h.modals.at(-1).close(); kept.focus();
   await timers(180);
   assert.equal(h.active(), kept, 'cancel: focus stays on the opener');

@@ -1447,14 +1447,14 @@ integrationTest('New mind map (header button beside the title) makes a map at on
   view.path = `${DEFAULT_SETTINGS.topicsFolder}/Topic/Map.md`;
   assert.equal(menus.length, 0, 'the toolbar has no topic menu any more; the palette command is the way to paste an outline');
   const placement = modal => modal.placementRequest();
-  view.openOutlineImport();
+  view.outlineImport.openOutlineImport();
   assert.deepEqual(plain(placement(opened.at(-1))), { kind: 'tree' }, 'no selection: add to the current map');
-  view.selection.setSelected('a'); view.openOutlineImport();
+  view.selection.setSelected('a'); view.outlineImport.openOutlineImport();
   assert.deepEqual(plain(placement(opened.at(-1))), { kind: 'under', parentId: 'a' }, 'a selected topic: add under it');
   const count = opened.length;
-  view.path = 'elsewhere/Map.md'; view.selection.setSelected(null); view.openOutlineImport();
+  view.path = 'elsewhere/Map.md'; view.selection.setSelected(null); view.outlineImport.openOutlineImport();
   assert.equal(opened.length, count, 'no editable map open: no import window (a new map starts from + New mind map)');
-  view.path = `${DEFAULT_SETTINGS.topicsFolder}/Topic/Map.md`; view.openOutlineImport();
+  view.path = `${DEFAULT_SETTINGS.topicsFolder}/Topic/Map.md`; view.outlineImport.openOutlineImport();
   assert.deepEqual(plain(placement(opened.at(-1))), { kind: 'tree' }, 'the palette command adds to the open map');
 });
 integrationTest('collapse control: sets the flags, fits the map and is a single undo entry', async () => {

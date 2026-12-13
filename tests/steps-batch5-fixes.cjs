@@ -63,7 +63,7 @@ async function outlineHarness() {
   await app.vault.process(repo.file(bare.path), content => content.replace(/^reasoning-level:.*\n/m, ''));
   doc.nodes.push(manual, plain, bare);
   const run = async request => {
-    await view.outlineGenerator('T').generate({ topic: 'T', presetText: 'p', ...request }, new AbortController().signal, () => ({ topic: 'T', presetId: 'k', presetText: 'p', placement: 'under', target: { map: 'editable' }, shallow: false, mode: 'quick' }));
+    await view.outlineAi.outlineGenerator('T').generate({ topic: 'T', presetText: 'p', ...request }, new AbortController().signal, () => ({ topic: 'T', presetId: 'k', presetText: 'p', placement: 'under', target: { map: 'editable' }, shallow: false, mode: 'quick' }));
     return calls.outline.at(-1);
   };
   return { run, calls, manual, plain, bare };

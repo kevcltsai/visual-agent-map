@@ -637,9 +637,9 @@ test('06 outline: an AI outline under a locked topic is refused and says how man
   await h.view.setAiLock([p], true);
   const count = h.view.map.nodes.length;
   const outline = [{ index: 0, title: 'One', level: 1, parent: null, line: 1 }, { index: 1, title: 'Two', level: 1, parent: null, line: 2 }];
-  await assert.rejects(h.view.importOutline({ nodes: outline, source: null, shallowResearch: false, aiGenerated: true, placement: { kind: 'under', parentId: p.id } }), /2/);
+  await assert.rejects(h.view.outlineImport.importOutline({ nodes: outline, source: null, shallowResearch: false, aiGenerated: true, placement: { kind: 'under', parentId: p.id } }), /2/);
   assert.equal(h.view.map.nodes.length, count, 'nothing added under the locked topic');
-  await h.view.importOutline({ nodes: outline, source: null, shallowResearch: false, placement: { kind: 'under', parentId: p.id } });
+  await h.view.outlineImport.importOutline({ nodes: outline, source: null, shallowResearch: false, placement: { kind: 'under', parentId: p.id } });
   assert.equal(h.view.map.nodes.length, count + 2, 'a user outline is the user\'s own edit');
 });
 
@@ -884,7 +884,7 @@ test('fix B1: the outline window refuses AI generation under a locked parent bef
   let outlineCalls = 0, started = 0;
   h.host.outlineGeneration = { generate: async () => { outlineCalls++; return { nodes: [], markdown: '# X' }; } };
   h.host.currentModelChoice = () => ({ model: 'gpt-6-luna', reasoning: 'low' });
-  const generator = h.view.outlineGenerator('P');
+  const generator = h.view.outlineAi.outlineGenerator('P');
   await assert.rejects(generator.generate({ topic: 'P', presetText: 'x', placement: { kind: 'under', parentId: p.id } }, new AbortController().signal, () => { started++; return {}; }), LOCKED_NOTICE);
   assert.equal(outlineCalls, 0, 'provider calls: 0');
   assert.equal(started, 0);
@@ -916,9 +916,9 @@ test('fix B1: an AI-generated outline is blocked at import when the parent got l
   const count = h.view.map.nodes.length;
   const outline = [{ index: 0, title: 'One', level: 1, parent: null, line: 1 }];
   await h.view.setAiLock([p], true);
-  await assert.rejects(h.view.importOutline({ nodes: outline, source: null, shallowResearch: false, aiGenerated: true, placement: { kind: 'under', parentId: p.id } }), LOCKED_NOTICE);
+  await assert.rejects(h.view.outlineImport.importOutline({ nodes: outline, source: null, shallowResearch: false, aiGenerated: true, placement: { kind: 'under', parentId: p.id } }), LOCKED_NOTICE);
   assert.equal(h.view.map.nodes.length, count, 'nothing written');
-  await h.view.importOutline({ nodes: outline, source: null, shallowResearch: false, placement: { kind: 'under', parentId: p.id } });
+  await h.view.outlineImport.importOutline({ nodes: outline, source: null, shallowResearch: false, placement: { kind: 'under', parentId: p.id } });
   assert.equal(h.view.map.nodes.length, count + 1, 'the pasted outline still goes in');
 });
 

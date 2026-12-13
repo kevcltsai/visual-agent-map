@@ -64,14 +64,14 @@ export class CardFit {
   private get closed(): boolean {
     return this.host.closed();
   }
-  private get dragging(): boolean {
-    return this.host.canvasHold().dragging;
+  private get canvasHold(): CanvasHold {
+    return this.host.canvasHold();
   }
   private get renderHold(): number {
     return this.host.renderHold();
   }
-  private get noteLoad(): unknown {
-    return this.host.noteLoading().noteLoad;
+  private get noteLoading(): NoteLoading {
+    return this.host.noteLoading();
   }
   /**
    * Sizes an SVG-shaped card's padding so its text sits inside the shape: the side padding comes from the width, then the
@@ -163,13 +163,13 @@ export class CardFit {
   settleCardHeights(): void {
     if (!this.map || this.closed || !this.mapCanvas.cardEls || this.mapCanvas.hiddenTab()) return;
     // Notes are still being read: cards are not at their final size, so nothing is recorded or tidied. The final paint is this map's first look.
-    if (this.noteLoad) return;
+    if (this.noteLoading.noteLoad) return;
     // B12-x: cards painted while in the detail tier get the normal height they had (a no-op when none is new).
     if (this.mapCanvas.zoomTier !== "normal") this.holdDetailHeights(false);
     // A zoom tier (overview / detail) changes card heights on purpose: that is never a reason to push a neighbour. Looked at again at normal zoom.
     if (this.mapCanvas.zoomTier === "overview" || this.mapCanvas.zoomTier === "detail") return;
     // A chat reply or an active drag has not finished placing its cards. Preserve the previous heights until it is done.
-    if (this.renderHold > 0 || this.history.grouping || this.dragging) return;
+    if (this.renderHold > 0 || this.history.grouping || this.canvasHold.dragging) return;
     const now = new Map<string, number>();
     for (const [id, card] of this.mapCanvas.cardEls) now.set(id, card.offsetHeight);
     const first = this.mapLayout.heightsSeenMap !== this.map.id;

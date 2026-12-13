@@ -52,7 +52,7 @@ async function layoutHarness(spec, extra = {}, layouts = {}) {
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = LMAP; view.map = await repo.readMap(LMAP); view.contentEl = dom.element('div'); view.mapCanvas.stageEl = dom.element('div');
   let fits = 0;
-  view.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {}; view.fit = () => { fits++; };
+  view.mapCamera.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {}; view.mapCamera.fit = () => { fits++; };
   view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.mapWrite.hydrate();
   view.mapLayout.cardHeightOf = () => 180;
@@ -121,7 +121,7 @@ async function clipHarness({ aim = false } = {}) {
   const content = element('div');
   content.contains = node => !!node?.inside;
   view.path = MAP; view.map = await repo.readMap(MAP); view.mapCanvas.stageEl = stage; view.contentEl = content;
-  view.focusNode = () => {}; view.openDetails = () => {};
+  view.mapCamera.focusNode = () => {}; view.openDetails = () => {};
   view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   view.render = () => { view.mapCanvas.cardEls.clear(); stage.children = []; view.selection.moveTabStop(view.keyboardNav.defaultTabStop(view.map.nodes)); for (const n of view.map.nodes) view.renderNode(n); };
   await view.mapWrite.hydrate(); view.render();

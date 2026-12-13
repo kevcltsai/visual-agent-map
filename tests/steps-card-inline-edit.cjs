@@ -65,7 +65,7 @@ async function harness({ language = 'en' } = {}) {
   const view = new VisualAgentMapView({ app }, plugin);
   const stage = make('div');
   view.path = MAP; view.map = await repo.readMap(MAP); view.mapCanvas.stageEl = stage; view.contentEl = element('div');
-  view.focusNode = () => {}; view.openDetails = () => {};
+  view.mapCamera.focusNode = () => {}; view.openDetails = () => {};
   const reload = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   let renders = 0;
   view.mapWrite.hydrate = reload;
@@ -313,7 +313,7 @@ const jam = h => {
   view.mapCanvas.viewportEl = { toggleClass() {}, getBoundingClientRect: () => ({ left: 0, right: 1000, top: 0, bottom: 800 }) };
   view.keyboardNav.floatingControlRects = () => [];
   view.map.viewport = { x: -197, y: -290, zoom: 0.62 };
-  view.transform = () => {};
+  view.mapCamera.transform = () => {};
   // The browser focuses the field inside the card -> the card's focusin handler measures the tool row (the pan the UI test saw).
   make.onFocus = el => { if (el.tag === 'input' || el.tag === 'textarea') card.handlers.get('focusin')({ target: el }); };
   return card;

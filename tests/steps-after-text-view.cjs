@@ -54,7 +54,7 @@ async function harness(build, opts = {}) {
   });
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.mapCanvas.stageEl = element('div');
-  view.focusNode = () => {}; view.openDetails = () => {}; view.runAvailability.mergeUnlocked = () => true;
+  view.mapCamera.focusNode = () => {}; view.openDetails = () => {}; view.runAvailability.mergeUnlocked = () => true;
   view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.mapWrite.hydrate();
   // Cards are 300 x 180. A text block's size is computed from its body text and inline width AT READ TIME (also for the hidden

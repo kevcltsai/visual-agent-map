@@ -59,7 +59,7 @@ async function harness({ language = 'en' } = {}) {
   const view = new VisualAgentMapView({ app }, plugin);
   const stage = make('div');
   view.path = MAP; view.map = await repo.readMap(MAP); view.mapCanvas.stageEl = stage; view.contentEl = element('div');
-  view.focusNode = () => {}; view.openDetails = () => {};
+  view.mapCamera.focusNode = () => {}; view.openDetails = () => {};
   const reload = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   let renders = 0;
   view.mapWrite.hydrate = reload;
@@ -343,7 +343,7 @@ test('0.25 retest: Mod+Enter and Shift+Enter live on the view scope (Obsidian ea
 });
 
 // Ticket 36: the real addNode (NameModal and all). Only the camera (focusNode) stays a stub, counted per call.
-const realAdd = h => { delete h.view.addNode; h.cameraMoves = []; h.view.focusNode = (node, persist) => { h.cameraMoves.push([node.id, persist]); }; };
+const realAdd = h => { delete h.view.addNode; h.cameraMoves = []; h.view.mapCamera.focusNode = (node, persist) => { h.cameraMoves.push([node.id, persist]); }; };
 const nameModal = h => h.modals.filter(m => m.constructor.name === 'NameModal').at(-1);
 const typeAndSave = (modal, text) => { const input = findAll(modal.contentEl, i => i.tag === 'input')[0]; input.value = text; input.keydown({ key: 'Enter', isComposing: false }); };
 const cardOf = (h, id) => h.stage.children.find(c => c.dataset.nodeId === id);

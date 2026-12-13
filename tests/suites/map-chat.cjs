@@ -782,7 +782,8 @@ async function harness({ aim = false, document = false, empty = false, realRende
   ctx.view = view;
   const p = page(); const rootEl = p.root; ctx.page = p;
   const focused = [], fits = [];
-  Object.assign(view, { path: MAP, contentEl: rootEl, focusNode(node) { focused.push(node.id); }, fit() { fits.push(true); }, closed: false });
+  Object.assign(view, { path: MAP, contentEl: rootEl, closed: false });
+  Object.assign(view.mapCamera, { focusNode(node) { focused.push(node.id); }, fit() { fits.push(true); } });
   view.map = await repo.readMap(MAP);
   if (aim) view.map.aim = { version: 1, branches: [], runs: [], pendingCommits: [] };
   const rawSend = view.chatControl.sendMapChat.bind(view.chatControl); view.chatControl.sendMapChat = (...args) => withTimeout(rawSend(...args));
@@ -3365,7 +3366,7 @@ integrationTest('P2.4a: each result line names the one card it is about (the car
 });
 integrationTest('P2.4a: Locate on a result goes to the card at the same zoom and flashes it once; a card that is gone gets no button', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open();
-  delete h.view.focusNode; h.view.mapCanvas.viewportEl = { clientWidth: 800, clientHeight: 600 }; h.view.transform = () => {}; h.view.saveViewport = () => { throw new Error('Locate does not save the viewport'); };
+  delete h.view.mapCamera.focusNode; h.view.mapCanvas.viewportEl = { clientWidth: 800, clientHeight: 600 }; h.view.mapCamera.transform = () => {}; h.view.mapCamera.saveViewport = () => { throw new Error('Locate does not save the viewport'); };
   h.view.map.viewport = { x: 40, y: 30, zoom: 0.3 };
   const card = h.view.mapCanvas.cardEls.get(h.ids.b) ?? h.rootEl.createDiv('card'); h.view.mapCanvas.cardEls.set(h.ids.b, card);
   const lines = await apply(h, [{ kind: 'rename_topic', nodeId: h.ids.b, title: 'Moved here' }, { kind: 'rename_topic', nodeId: 'zzz', title: 'Nope' }]);
@@ -4655,7 +4656,8 @@ integrationTest('B2-0 F4: an outside change to Map.md in the middle of a batch i
 const twoTabs = async removeOn => {
   const h = await harness({ realRender: true, viaSync: true }); await h.view.mapWrite.hydrate();
   const B = new h.view.constructor({ app: h.app }, h.plugin);
-  Object.assign(B, { path: MAP, contentEl: h.rootEl, closed: false, render() {}, focusNode() {}, fit() {} });
+  Object.assign(B, { path: MAP, contentEl: h.rootEl, closed: false, render() {} });
+  Object.assign(B.mapCamera, { focusNode() {}, fit() {} });
   B.map = await h.repo.readMap(MAP);
   if (removeOn === 'travel') B.history.push({ label: 'x', undo: () => { throw new Error('undo must not run'); }, redo() {} });
   B.mapWrite.hydrate = async () => { B.notes = new Map(await Promise.all(B.map.nodes.map(async n => [n.id, await h.repo.readNote(n.path)]))); };
@@ -4825,7 +4827,8 @@ integrationTest('E2-tx B1: undo on the held tab after the batch flush adopts the
 const dragOnB = async ({ outside = false } = {}) => {
   const h = await harness({ realRender: true, viaSync: true }); await h.view.mapWrite.hydrate();
   const B = new h.view.constructor({ app: h.app }, h.plugin);
-  Object.assign(B, { path: MAP, contentEl: h.rootEl, closed: false, render() {}, focusNode() {}, fit() {} });
+  Object.assign(B, { path: MAP, contentEl: h.rootEl, closed: false, render() {} });
+  Object.assign(B.mapCamera, { focusNode() {}, fit() {} });
   B.map = await h.repo.readMap(MAP);
   B.mapWrite.hydrate = async () => { B.notes = new Map(await Promise.all(B.map.nodes.map(async n => [n.id, await h.repo.readNote(n.path)]))); };
   await B.mapWrite.hydrate(); h.setOtherViews([B]);

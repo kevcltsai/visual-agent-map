@@ -51,7 +51,7 @@ async function viewOn(h, settings) {
   });
   const view = new VisualAgentMapView({ app: h.app }, plugin);
   view.path = MAP; view.map = await h.repo.readMap(MAP); view.contentEl = dom.element('div'); view.mapCanvas.stageEl = dom.element('div');
-  view.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {};
+  view.mapCamera.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {};
   view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await h.repo.readNote(n.path)])));
   const edges = { children: [], replaceChildren() { this.children = []; }, appendChild(child) { this.children.push(child); } };
   view.mapCanvas.edgesEl = edges; view.relationsLayerEl = { children: [], replaceChildren() {}, appendChild() {} };

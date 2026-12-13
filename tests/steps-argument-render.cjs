@@ -43,7 +43,7 @@ async function harness({ argument }) {
   });
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.mapCanvas.stageEl = dom.element('div');
-  view.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {};
+  view.mapCamera.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {};
   view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.mapWrite.hydrate();
   const host = { children: [], replaceChildren() { this.children = []; }, appendChild(child) { this.children.push(child); } };
@@ -105,7 +105,7 @@ test('renderNode and refreshCard: managed cards skip the summary, the add-summar
   const paintCalls = fs.readFileSync(path.join(root, 'experiences/visual-map/research-paint.ts'), 'utf8').split('\n').filter(line => line.includes('drawEdges'));
   // The read-back's one redraw after refreshing the cards moved to map-disk-sync.ts.
   const syncCalls = fs.readFileSync(path.join(root, 'experiences/visual-map/map-disk-sync.ts'), 'utf8').split('\n').filter(line => line.includes('drawEdges'));
-  assert.equal([...view.split('\n').filter(line => line.includes('drawEdges') && !line.includes('drawEdges: () =>')), ...edgeLayerLines, ...layerCalls, ...coverCalls, ...paintCalls, ...syncCalls].length, 15, 'one more drawEdges call site each for F07b (knowledge-reference relations), B12 (zoom tier change) and F01-x (a reference added)');
+  assert.equal([...view.split('\n').filter(line => line.includes('drawEdges') && !line.includes('drawEdges: () =>')), ...edgeLayerLines, ...layerCalls, ...coverCalls, ...paintCalls, ...syncCalls, ...fs.readFileSync(path.join(root, 'experiences/visual-map/map-camera.ts'), 'utf8').split('\n').filter(line => line.includes('drawEdges'))].length, 15, 'one more drawEdges call site each for F07b (knowledge-reference relations), B12 (zoom tier change) and F01-x (a reference added)');
   // 23 before the subtree chain; it checks the AI lock before each step (one more call site, same guard, no new AI entry).
   // The two goal-suggest guards (show filter, stale check) moved to goal-suggest.ts behind the lockedParent port: 24 - 2 + 1.
   // Living Node replaces runPromptItem with the guarded formal/trial runtime. Retain the editor guard and assert the new write boundary separately.

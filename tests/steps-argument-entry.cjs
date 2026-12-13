@@ -128,7 +128,7 @@ test('the proposition card takes the keyboard focus once, not just the camera, w
   const cardFocus = card.focus.bind(card);
   card.focus = options => { card.focusOptions = options; cardFocus(); };
   const panned = [];
-  const view = { map: { id: 'm1', nodes: [{ id: 'p' }, { id: 's' }, { id: 'c' }, { id: 'v' }, { id: 'e' }], argumentMap: machine.newArgumentMap(roles, 'run') }, focusNode: node => panned.push(node.id), mapCanvas: { cardEls: new Map([['p', card]]) } };
+  const view = { map: { id: 'm1', nodes: [{ id: 'p' }, { id: 's' }, { id: 'c' }, { id: 'v' }, { id: 'e' }], argumentMap: machine.newArgumentMap(roles, 'run') }, mapCamera: { focusNode: node => panned.push(node.id) }, mapCanvas: { cardEls: new Map([['p', card]]) } };
   barOf(view).argumentFocusMapId = 'm1';
   barOf(view).focusArgumentRootOnce();
   assert.deepEqual(panned, ['p']);

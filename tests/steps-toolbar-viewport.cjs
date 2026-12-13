@@ -81,7 +81,7 @@ function makeView(timers = { setTimeout, clearTimeout }) {
   view.selection.setSelected('a');
   view.mapCanvas.cardEls.set('b', { getBoundingClientRect: () => ({ left: 400, right: 680, top: 2000, bottom: 2180 }), focus() {} });
   view.keyboardNav.canvasNodes = () => nodes;
-  view.transform = () => {};
+  view.mapCamera.transform = () => {};
   view.selectionState.selectMapNode = node => { view.selection.setSelected(node.id); };
   return { view, writes, nodes };
 }
@@ -93,19 +93,19 @@ test('arrow-key navigation moves the camera in memory and writes nothing to Map.
   const before = view.map.viewport.y;
   view.keyboardNav.moveKeyboardFocus(nodes[1]); // off screen: the camera follows
   assert.notEqual(view.map.viewport.y, before, 'camera followed the card');
-  assert.equal(view.viewportTimer, null, 'no save was scheduled');
+  assert.equal(view.mapCamera.viewportTimer, null, 'no save was scheduled');
   await flush();
   assert.equal(writes.length, 0, 'zero Map.md writes');
 });
 
 test('mouse-driven focus and Show all still persist the viewport', async () => {
   const { view, writes, nodes } = makeView();
-  view.focusNode(nodes[1]);
+  view.mapCamera.focusNode(nodes[1]);
   await flush();
   assert.equal(writes.length, 1, 'focusNode persists');
   const second = makeView();
   second.nodes[1].y = 300;
-  second.view.fit();
+  second.view.mapCamera.fit();
   await flush();
   assert.equal(second.writes.length, 1, 'Show all persists');
   assert.ok(second.view.map.viewport.y >= 58, 'Show all leaves the toolbar inset');
@@ -116,34 +116,34 @@ test('pending viewport flush claims the timer before writing and never writes tw
   let writes = 0;
   let release;
   const gate = new Promise(resolve => { release = resolve; });
-  view.persistViewport = async () => {
-    assert.equal(view.viewportTimer, null);
+  view.mapCamera.persistViewport = async () => {
+    assert.equal(view.mapCamera.viewportTimer, null);
     writes++;
     await gate;
   };
-  await view.flushPendingViewport();
+  await view.mapCamera.flushPendingViewport();
   assert.equal(writes, 0);
-  view.viewportTimer = setTimeout(() => assert.fail('flushed timer fired'), 60000);
+  view.mapCamera.viewportTimer = setTimeout(() => assert.fail('flushed timer fired'), 60000);
   try {
-    const first = view.flushPendingViewport();
-    await view.flushPendingViewport();
+    const first = view.mapCamera.flushPendingViewport();
+    await view.mapCamera.flushPendingViewport();
     assert.equal(writes, 1);
     release();
     await first;
   } finally {
-    if (view.viewportTimer !== null) clearTimeout(view.viewportTimer);
+    if (view.mapCamera.viewportTimer !== null) clearTimeout(view.mapCamera.viewportTimer);
   }
 });
 
 test('pending viewport flush propagates a write failure without leaving the timer armed', async () => {
   const { view } = makeView();
-  view.persistViewport = async () => { throw new Error('write failed'); };
-  view.viewportTimer = setTimeout(() => assert.fail('flushed timer fired'), 60000);
+  view.mapCamera.persistViewport = async () => { throw new Error('write failed'); };
+  view.mapCamera.viewportTimer = setTimeout(() => assert.fail('flushed timer fired'), 60000);
   try {
-    await assert.rejects(view.flushPendingViewport(), /write failed/);
-    assert.equal(view.viewportTimer, null);
+    await assert.rejects(view.mapCamera.flushPendingViewport(), /write failed/);
+    assert.equal(view.mapCamera.viewportTimer, null);
   } finally {
-    if (view.viewportTimer !== null) clearTimeout(view.viewportTimer);
+    if (view.mapCamera.viewportTimer !== null) clearTimeout(view.mapCamera.viewportTimer);
   }
 });
 
@@ -170,7 +170,7 @@ test('B viewport debounce: 20 zoom steps 300 ms apart write Map.md once, about 5
   const { view, writes } = makeView(clock);
   for (let i = 0; i < 20; i++) {
     view.map.viewport = { x: 40, y: 40, zoom: 1 + i / 20 };
-    view.saveViewport();
+    view.mapCamera.saveViewport();
     clock.advance(300);
     await new Promise(resolve => setImmediate(resolve));
   }
@@ -186,8 +186,8 @@ test('B viewport debounce: closing the view writes the last pending viewport at 
   const stored = {};
   view.plugin.repo.updateMap = async (path, change) => { writes.push(path); change(stored); };
   view.map.viewport = { x: 7, y: 8, zoom: 1.5 };
-  view.saveViewport();
-  await view.flushPendingViewport();
+  view.mapCamera.saveViewport();
+  await view.mapCamera.flushPendingViewport();
   assert.equal(writes.length, 1);
   assert.deepEqual({ ...stored.viewport }, { x: 7, y: 8, zoom: 1.5 }, 'the last viewport is not lost');
   clock.advance(1000);
@@ -200,9 +200,9 @@ test('B viewport debounce: unload writes a viewport still in its wait, and one a
   const waiting = makeView(clock);
   waiting.view.plugin.viewportsPending = new Set();
   waiting.view.map.viewport = { x: 1, y: 2, zoom: 1.25 };
-  waiting.view.saveViewport();
-  assert.ok(waiting.view.plugin.viewportsPending.has(waiting.view));
-  waiting.view.flushViewportOnUnload();
+  waiting.view.mapCamera.saveViewport();
+  assert.ok(waiting.view.plugin.viewportsPending.has(waiting.view.mapCamera));
+  waiting.view.mapCamera.flushViewportOnUnload();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(waiting.writes.length, 1, 'the debounced viewport is written at unload');
   assert.equal(waiting.view.plugin.viewportsPending.size, 0);
@@ -212,10 +212,10 @@ test('B viewport debounce: unload writes a viewport still in its wait, and one a
 
   const queued = makeView(clock);
   queued.view.plugin.mutate = () => new Promise(() => {}); // the queue is busy and never reaches this write
-  queued.view.saveViewport();
+  queued.view.mapCamera.saveViewport();
   clock.advance(500);
-  assert.equal(queued.view.viewportQueued, true);
-  queued.view.flushViewportOnUnload();
+  assert.equal(queued.view.mapCamera.viewportQueued, true);
+  queued.view.mapCamera.flushViewportOnUnload();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(queued.writes.length, 1, 'the queued viewport is written at unload, not lost behind the queue');
 });
@@ -234,7 +234,7 @@ test('viewport persistence stamps only the map whose path was written', async ()
     await gate;
     return { aim: { contentLanguage: 'en' }, outputLanguage: 'en' };
   };
-  const write = view.persistViewport();
+  const write = view.mapCamera.persistViewport();
   view.path = 'Other.md';
   view.map = { ...old, aim: {}, viewport: { x: 9, y: 9, zoom: 2 } };
   release();
@@ -243,7 +243,7 @@ test('viewport persistence stamps only the map whose path was written', async ()
   assert.deepEqual({ ...stored.viewport }, { x: 40, y: 40, zoom: 1 });
   assert.equal(view.map.aim.contentLanguage, undefined);
   assert.equal(view.map.outputLanguage, undefined);
-  await view.persistViewport();
+  await view.mapCamera.persistViewport();
   assert.equal(view.map.aim.contentLanguage, 'en');
   assert.equal(view.map.outputLanguage, 'en');
 });
@@ -251,14 +251,14 @@ test('viewport persistence stamps only the map whose path was written', async ()
 test('Bug bash E #23: Show all and the branch frame use the width a card was resized to, not 280, so a wide rightmost card is not clipped', () => {
   const { view, nodes } = makeView();
   nodes[1].x = 400; nodes[1].y = 300; nodes[1].width = 560;
-  view.fit();
+  view.mapCamera.fit();
   const wide = view.map.viewport;
   assert.ok((nodes[1].x + 560) * wide.zoom + wide.x <= 1000 + 1e-6, `right edge ${(nodes[1].x + 560) * wide.zoom + wide.x} stays inside the 1000px canvas`);
   // a card with no custom width: the same camera as with an explicit 280
   const plain = makeView(), explicit = makeView();
   for (const each of [plain, explicit]) { each.nodes[1].x = 400; each.nodes[1].y = 300; }
   explicit.nodes[1].width = 280;
-  plain.view.fit(); explicit.view.fit();
+  plain.view.mapCamera.fit(); explicit.view.mapCamera.fit();
   assert.equal(JSON.stringify(plain.view.map.viewport), JSON.stringify(explicit.view.map.viewport));
   // branch frame
   const branch = makeView();
@@ -270,7 +270,7 @@ test('Bug bash E #23: Show all and the branch frame use the width a card was res
   // focus centres on the middle of the wide card
   const focus = makeView();
   focus.nodes[1].x = 400; focus.nodes[1].y = 300; focus.nodes[1].width = 560;
-  focus.view.focusNode(focus.nodes[1]);
+  focus.view.mapCamera.focusNode(focus.nodes[1]);
   const vp = focus.view.map.viewport;
   assert.equal(Math.round((400 + 280) * vp.zoom + vp.x), 500, 'the card centre (x + width / 2) lands mid-canvas');
 });
@@ -284,7 +284,7 @@ test('Bug bash E #24: Show all says so when the 25% floor keeps cards off screen
   const said = [];
   big.view.mapCanvas.announcer = { setText: text => said.push(text) };
   big.nodes[1].x = 6000; big.nodes[1].y = 3000;
-  big.view.fit();
+  big.view.mapCamera.fit();
   assert.equal(big.view.map.viewport.zoom, 0.25, 'the floor is kept');
   assert.deepEqual(notices, [translate('en', 'ui.fit_clamped')]);
   assert.deepEqual(said, [translate('en', 'ui.fit_clamped')], 'announced in the live region too');
@@ -293,7 +293,7 @@ test('Bug bash E #24: Show all says so when the 25% floor keeps cards off screen
   small.view.mapCanvas.announcer = { setText: text => said.push(text) };
   said.length = 0;
   small.nodes[1].x = 400; small.nodes[1].y = 300;
-  small.view.fit();
+  small.view.mapCamera.fit();
   assert.deepEqual(notices, []);
   assert.deepEqual(said, []);
   // the shared fit helper keeps its signature and floor (the sharing viewer uses it)
@@ -314,7 +314,7 @@ test('Show all takes in an annotated image with no anchors, far to the left of t
   nodes[1].x = 500; nodes[1].y = 200;
   const image = annotatedImage('i', -200, 0);
   view.map.canvasItems = [image];
-  view.fit();
+  view.mapCamera.fit();
   assert.ok(inCanvas(image, view.map.viewport), `image inside the canvas at ${JSON.stringify(view.map.viewport)}`);
   assert.ok(view.map.viewport.y + image.y * view.map.viewport.zoom >= 50, 'its top stays below the toolbar');
 });
@@ -324,13 +324,13 @@ test('Show all frames a map that has only an annotated image, and leaves a map w
   only.nodes.length = 0;
   const image = annotatedImage('i', 900, 700);
   only.view.map.canvasItems = [image];
-  only.view.fit();
+  only.view.mapCamera.fit();
   assert.ok(inCanvas(image, only.view.map.viewport), `image inside the canvas at ${JSON.stringify(only.view.map.viewport)}`);
   const empty = makeView();
   empty.nodes.length = 0;
   empty.view.map.canvasItems = [];
   const before = { ...empty.view.map.viewport };
-  empty.view.fit();
+  empty.view.mapCamera.fit();
   assert.deepEqual({ ...empty.view.map.viewport }, before, 'nothing to frame: the camera stays');
 });
 
@@ -338,17 +338,17 @@ test('framing a ring leaves out annotated images that are not part of it', () =>
   const plain = makeView(), withImage = makeView();
   for (const each of [plain, withImage]) {
     each.nodes[1].y = 300;
-    each.view.fitOnly = new Set(['a', 'b']);
+    each.view.mapCamera.fitOnly = new Set(['a', 'b']);
   }
   withImage.view.map.canvasItems = [annotatedImage('other', -3000, -3000)];
-  plain.view.fit(); withImage.view.fit();
+  plain.view.mapCamera.fit(); withImage.view.mapCamera.fit();
   assert.deepEqual({ ...withImage.view.map.viewport }, { ...plain.view.map.viewport });
   const lone = makeView();
   lone.nodes.length = 0;
-  lone.view.fitOnly = new Set(['a']);
+  lone.view.mapCamera.fitOnly = new Set(['a']);
   lone.view.map.canvasItems = [annotatedImage('other', 900, 700)];
   const before = { ...lone.view.map.viewport };
-  lone.view.fit();
+  lone.view.mapCamera.fit();
   assert.deepEqual({ ...lone.view.map.viewport }, before, 'a ring with no cards frames nothing');
 });
 
@@ -358,7 +358,7 @@ test('an annotated image too far from the cards for the zoom floor gets the off-
   nodes[1].y = 300;
   view.map.canvasItems = [annotatedImage('far', -6000, 0)];
   notices.length = 0;
-  view.fit();
+  view.mapCamera.fit();
   assert.equal(view.map.viewport.zoom, 0.25);
   assert.deepEqual(notices, [translate('en', 'ui.fit_clamped')]);
 });
@@ -372,7 +372,7 @@ test('Show all takes in a plain image far to the left of the cards', () => {
   nodes[1].x = 500; nodes[1].y = 200;
   const image = plainImage('i', -200, 0);
   view.map.canvasItems = [image];
-  view.fit();
+  view.mapCamera.fit();
   assert.ok(inCanvas(image, view.map.viewport), `image inside the canvas at ${JSON.stringify(view.map.viewport)}`);
 });
 
@@ -381,7 +381,7 @@ test('Show all frames a map that has only a plain image', () => {
   nodes.length = 0;
   const image = plainImage('i', 900, 700);
   view.map.canvasItems = [image];
-  view.fit();
+  view.mapCamera.fit();
   assert.ok(inCanvas(image, view.map.viewport), `image inside the canvas at ${JSON.stringify(view.map.viewport)}`);
 });
 
@@ -389,17 +389,17 @@ test('framing a ring leaves out plain images', () => {
   const plain = makeView(), withImage = makeView();
   for (const each of [plain, withImage]) {
     each.nodes[1].y = 300;
-    each.view.fitOnly = new Set(['a', 'b']);
+    each.view.mapCamera.fitOnly = new Set(['a', 'b']);
   }
   withImage.view.map.canvasItems = [plainImage('other', -3000, -3000)];
-  plain.view.fit(); withImage.view.fit();
+  plain.view.mapCamera.fit(); withImage.view.mapCamera.fit();
   assert.deepEqual({ ...withImage.view.map.viewport }, { ...plain.view.map.viewport });
   const lone = makeView();
   lone.nodes.length = 0;
-  lone.view.fitOnly = new Set(['a']);
+  lone.view.mapCamera.fitOnly = new Set(['a']);
   lone.view.map.canvasItems = [plainImage('other', 900, 700)];
   const before = { ...lone.view.map.viewport };
-  lone.view.fit();
+  lone.view.mapCamera.fit();
   assert.deepEqual({ ...lone.view.map.viewport }, before, 'a ring with no cards frames nothing');
 });
 
@@ -409,20 +409,20 @@ test('a plain image too far from the cards for the zoom floor gets the off-scree
   nodes[1].y = 300;
   view.map.canvasItems = [plainImage('far', -6000, 0)];
   notices.length = 0;
-  view.fit();
+  view.mapCamera.fit();
   assert.equal(view.map.viewport.zoom, 0.25);
   assert.deepEqual(notices, [translate('en', 'ui.fit_clamped')]);
 });
 test('Persona 13: the off-screen notice judges the real canvas, so cards only the toolbar insets squeeze do not trigger it', () => {
   const { view, nodes } = makeView(); nodes[1].y = 1900; // 2080px tall: the inset-reduced fit area needs < 25%, but the whole canvas holds it at 25%
   notices.length = 0;
-  view.fit();
+  view.mapCamera.fit();
   const vp = view.map.viewport;
   assert.equal(vp.zoom, 0.25);
   assert.ok(vp.y >= 0 && (nodes[1].y + 180) * vp.zoom + vp.y <= 600 + 1e-6, 'every card is inside the 600px canvas');
   assert.deepEqual(notices, [], 'no notice while all cards are on screen');
   nodes[1].y = 3000; // now a card really is below the canvas
-  view.fit();
+  view.mapCamera.fit();
   assert.equal(notices.length, 1, 'a card truly off screen still says so');
 });
 
@@ -430,8 +430,8 @@ test('Persona 13: pressing Show all twice leaves one visible notice', () => {
   const { view, nodes } = makeView();
   nodes[1].x = 6000; nodes[1].y = 3000;
   notices.length = 0; shown.length = 0;
-  view.fit();
-  view.fit();
+  view.mapCamera.fit();
+  view.mapCamera.fit();
   assert.equal(shown.filter(n => !n.hidden).length, 1, 'the earlier notice is hidden before the next shows');
 });
 
@@ -647,9 +647,9 @@ test('applyInitialViewport moves a saved viewport that draws a card under the to
     view.map.nodes[1].x = 5000; view.map.nodes[1].y = 5000;
     view.mapCanvas.viewportEl.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1440, bottom: 700 });
     view.contentEl = { querySelector: selector => (selector === '.vam-map-tools' ? { getBoundingClientRect: () => ({ left: 12, top: 12, right: 720, bottom: 50 }) } : null) };
-    view.applyInitialViewport();
+    view.mapCamera.applyInitialViewport();
     assert.equal(view.map.viewport.y, moves ? 58 : 300, `saved y ${saved.y}`);
-    assert.equal(view.viewportTimer, null);
+    assert.equal(view.mapCamera.viewportTimer, null);
     assert.equal(writes.length, 0, 'nothing written');
   }
 });
@@ -663,13 +663,13 @@ test('applyInitialViewport lifts a saved viewport only on the first paint of a m
   view.map.nodes[1].x = 5000; view.map.nodes[1].y = 5000;
   view.mapCanvas.viewportEl.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1440, bottom: 700 });
   view.contentEl = { querySelector: selector => (selector === '.vam-map-tools' ? { getBoundingClientRect: () => ({ left: 12, top: 12, right: 720, bottom: 50 }) } : null) };
-  view.applyInitialViewport();
+  view.mapCamera.applyInitialViewport();
   assert.equal(view.map.viewport.y, 58, 'first paint lifts the card clear');
   view.map.viewport = { x: 0, y: 0, zoom: 1 }; // the user pans the card back under the toolbar
-  view.applyInitialViewport();
+  view.mapCamera.applyInitialViewport();
   assert.equal(view.map.viewport.y, 0, 'a re-render keeps the panned view');
   view.path = 'Maps/B/Map.md';
-  view.applyInitialViewport();
+  view.mapCamera.applyInitialViewport();
   assert.equal(view.map.viewport.y, 58, 'another map is cleared on its first paint');
 });
 
@@ -719,19 +719,19 @@ test('Show all measures the zoom bar and the overlay chat panel; a docked panel 
     return { view, nodes };
   };
   const bare = fixture({ tools: rects.tools });
-  bare.view.fit();
-  assert.deepEqual({ ...bare.view.canvasInsets() }, { top: 58, right: 0, bottom: 0, left: 0 }, 'no bar, no overlay: top only');
+  bare.view.mapCamera.fit();
+  assert.deepEqual({ ...bare.view.mapCamera.canvasInsets() }, { top: 58, right: 0, bottom: 0, left: 0 }, 'no bar, no overlay: top only');
   const withBar = fixture({ tools: rects.tools, zoom: rects.zoom });
-  withBar.view.fit();
-  assert.deepEqual({ ...withBar.view.canvasInsets() }, { top: 58, right: 0, bottom: 68, left: 0 });
+  withBar.view.mapCamera.fit();
+  assert.deepEqual({ ...withBar.view.mapCamera.canvasInsets() }, { top: 58, right: 0, bottom: 68, left: 0 });
   const v = withBar.view.map.viewport;
   assert.ok(withBar.nodes[1].y * v.zoom + v.y + 180 * v.zoom <= 600 - 68 + 1e-6, `lowest card bottom stays above the zoom bar (zoom ${v.zoom})`);
   const overlay = fixture({ tools: rects.tools, zoom: rects.zoom, chat: rects.chat });
   overlay.nodes[0].y = 400; overlay.nodes[1].x = 400; overlay.nodes[1].y = 400;
-  overlay.view.fit();
+  overlay.view.mapCamera.fit();
   const o = overlay.view.map.viewport;
   assert.ok(overlay.nodes[0].x * o.zoom + o.x >= 300 - 1e-6, `leftmost card ${overlay.nodes[0].x * o.zoom + o.x} is right of the panel edge`);
-  assert.equal(overlay.view.canvasInsets().left, 300);
+  assert.equal(overlay.view.mapCamera.canvasInsets().left, 300);
 });
 
 // ---- UX review A theme 3: zoom keeps the selected card ----
@@ -751,43 +751,43 @@ const centre = rect => ({ x: (rect.left + rect.right) / 2, y: (rect.top + rect.b
 test('zoom −/+ keeps the selected card centre where it is on screen; without a selection it zooms around the canvas centre', () => {
   const { view, nodes, rectOf } = zoomFixture();
   const before = centre(rectOf(nodes[0]));
-  view.zoomBy(1.2, view.selectionAnchor() ?? undefined);
+  view.mapCamera.zoomBy(1.2, view.mapCamera.selectionAnchor() ?? undefined);
   const after = centre(rectOf(nodes[0]));
   assert.ok(Math.abs(before.x - after.x) < 1e-6 && Math.abs(before.y - after.y) < 1e-6, 'card centre did not move');
   assert.ok(view.map.viewport.zoom > 0.4);
   const none = zoomFixture({ selected: null });
-  assert.equal(none.view.selectionAnchor(), null, 'no selection: no anchor');
+  assert.equal(none.view.mapCamera.selectionAnchor(), null, 'no selection: no anchor');
   const v = { ...none.view.map.viewport };
-  none.view.zoomBy(2, none.view.selectionAnchor() ?? undefined);
+  none.view.mapCamera.zoomBy(2, none.view.mapCamera.selectionAnchor() ?? undefined);
   assert.ok(Math.abs((500 - (500 - v.x) * (none.view.map.viewport.zoom / v.zoom)) - none.view.map.viewport.x) < 1e-6, 'centred on the 1000px canvas middle');
 });
 
 test('a selected card outside the canvas is not used as the zoom anchor', () => {
   const { view } = zoomFixture({ viewport: { x: 5000, y: 5000, zoom: 1 } });
-  assert.equal(view.selectionAnchor(), null);
+  assert.equal(view.mapCamera.selectionAnchor(), null);
 });
 
 test('the percentage reset keeps the selected card and brings it into view when it ends up hidden', () => {
   // Zoomed out 0.4: the card sits at the top (under the toolbar) after the reset around its centre would push it out.
   const hidden = zoomFixture({ viewport: { x: 100, y: 20, zoom: 0.4 }, tools: { left: 12, top: 12, right: 700, bottom: 50 } });
   hidden.nodes[0].y = 0;
-  hidden.view.resetZoom();
+  hidden.view.mapCamera.resetZoom();
   assert.equal(hidden.view.map.viewport.zoom, 1);
   const rect = hidden.rectOf(hidden.nodes[0]);
   assert.ok(!inset.isObscured(rect, { left: 0, top: 0, right: 1000, bottom: 600 }, [{ left: 12, top: 12, right: 700, bottom: 50 }]), `card is visible after the reset (top ${rect.top})`);
   // A card that stays in view is left where the anchor put it (no extra camera move).
   const fine = zoomFixture({ viewport: { x: 100, y: 200, zoom: 0.5 } });
   const c0 = centre(fine.rectOf(fine.nodes[0]));
-  fine.view.resetZoom();
+  fine.view.mapCamera.resetZoom();
   const c1 = centre(fine.rectOf(fine.nodes[0]));
   assert.ok(Math.abs(c0.x - c1.x) < 1e-6 && Math.abs(c0.y - c1.y) < 1e-6);
 });
 
 test('the zoom buttons anchor on the selection and the reset is wired to resetZoom', () => {
   const render = read('experiences/visual-map/view.ts');
-  assert.match(render, /this\.zoomBy\(1 \/ 1\.2, this\.selectionAnchor\(\) \?\? undefined\)/);
-  assert.match(render, /this\.zoomBy\(1\.2, this\.selectionAnchor\(\) \?\? undefined\)/);
-  assert.match(render, /if \(this\.map\) this\.resetZoom\(\);/);
+  assert.match(render, /this\.mapCamera\.zoomBy\(1 \/ 1\.2, this\.mapCamera\.selectionAnchor\(\) \?\? undefined\)/);
+  assert.match(render, /this\.mapCamera\.zoomBy\(1\.2, this\.mapCamera\.selectionAnchor\(\) \?\? undefined\)/);
+  assert.match(render, /if \(this\.map\) this\.mapCamera\.resetZoom\(\);/);
 });
 
 // ---- UX review A theme 4: status bar clearance ----
@@ -934,14 +934,14 @@ test('a repaint gives the new stage its viewport before any card is drawn or foc
   const view = read('experiences/visual-map/view.ts');
   const paint = view.slice(view.indexOf('private paint(): void {'), view.indexOf('private renderMapTools('));
   const stage = paint.indexOf('this.mapCanvas.stageEl = this.mapCanvas.viewportEl.createDiv("vam-stage")');
-  const applied = paint.indexOf('this.applyStageTransform()');
+  const applied = paint.indexOf('this.mapCamera.applyStageTransform()');
   const firstFocus = paint.indexOf('.focus({ preventScroll: true })', stage);
   const firstCard = paint.indexOf('this.renderNode(', stage);
   assert.ok(stage >= 0 && firstFocus > stage && firstCard > stage, 'paint still has the steps this test orders');
   assert.ok(applied > stage, 'the stage gets its transform in paint');
   assert.ok(applied < firstFocus && applied < firstCard, 'before a card is drawn or focused');
-  assert.match(view, /private applyStageTransform\(\): void \{[\s\S]*?style\.transform = `translate\(\$\{x\}px, \$\{y\}px\) scale\(\$\{zoom\}\)`/);
-  assert.match(view, /private applyStageTransform\(\): void \{[\s\S]*?--vam-zoom/, 'the tool row counter-scale is measured right too');
+  assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/map-camera.ts'), 'utf8'), /\n  applyStageTransform\(\): void \{[\s\S]*?style\.transform = `translate\(\$\{x\}px, \$\{y\}px\) scale\(\$\{zoom\}\)`/);
+  assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/map-camera.ts'), 'utf8'), /\n  applyStageTransform\(\): void \{[\s\S]*?--vam-zoom/, 'the tool row counter-scale is measured right too');
 });
 test('card tools: labelled buttons from the card action list (AI explore, Style, Note, More) in the selected card toolbar; no Add, no icon-only hover tools, no + circle', () => {
   const view = ['view.ts', 'card-toolbar.ts'].map(name => read(`experiences/visual-map/${name}`)).join('\n');
@@ -1034,12 +1034,12 @@ function fitWithToolsFixture() {
     .map(n => ({ ...n, path: n.id + '.md', parentId: null }));
   view.map = { nodes, viewport: { x: 0, y: 0, zoom: 1 } };
   view.keyboardNav.canvasNodes = () => nodes;
-  delete view.transform; // the real transform: it re-aligns the open tool row, which can pan
+  delete view.mapCamera.transform; // the real transform: it re-aligns the open tool row, which can pan
   view.mapCanvas.textEls = new Map(); view.mapCanvas.summaryEls = new Map();
   view.mapCanvas.viewportEl = { toggleClass() {}, clientWidth: 640, clientHeight: 674, getBoundingClientRect: () => canvas };
   view.mapCanvas.stageEl = { style: { setProperty() {} }, querySelector: () => null, setAttribute() {}, removeAttribute() {} };
   view.contentEl = { querySelector: () => null };
-  view.canvasInsets = () => ({ top: 0, right: 0, bottom: 0, left: 0 });
+  view.mapCamera.canvasInsets = () => ({ top: 0, right: 0, bottom: 0, left: 0 });
   view.mapCanvas.announcer = null;
   const style = { removeProperty() {}, setProperty() {} };
   const tools = { style, toggleClass() {}, getBoundingClientRect: () => ({ width: 173, height: 32 }) };
@@ -1052,7 +1052,7 @@ function fitWithToolsFixture() {
 test('F13b: Show all keeps the fitted viewport when the selected card tool row would pan the canvas, and every card stays inside it', () => {
   const { view, canvas, nodes, rectOf } = fitWithToolsFixture();
   const fitted = inset.fitViewport({ minX: -360, minY: 0, maxX: 280, maxY: 540 }, { width: 640, height: 674 }, { top: 0, right: 0, bottom: 0, left: 0 });
-  view.fit();
+  view.mapCamera.fit();
   assert.deepEqual({ ...view.map.viewport }, { ...fitted }, 'the viewport is the one fit computed');
   for (const node of nodes) {
     const r = rectOf(node);
@@ -1072,7 +1072,7 @@ test('M3: fitCards on ring cards frames the picture as well, not only the cards 
   const { view, nodes } = makeView();
   nodes[0].x = 0; nodes[0].y = 0; nodes[1].parentId = null; nodes[1].x = 0; nodes[1].y = 800;
   view.map.canvasItems = [{ id: 'img', kind: 'annotated-image', path: 'a.png', x: 100, y: 100, w: 720, h: 600, anchors: [{ id: 'p', at: { kind: 'image-2d', x: 0.5, y: 0.5 } }], relations: [{ kind: 'related', from: 'p', to: 'b', ring: true }] }];
-  view.fitCards(new Set(['b']));
+  view.mapCamera.fitCards(new Set(['b']));
   const v = view.map.viewport;
   const inside = (x, y) => x * v.zoom + v.x >= -1e-6 && x * v.zoom + v.x <= 1000 + 1e-6 && y * v.zoom + v.y >= -1e-6 && y * v.zoom + v.y <= 600 + 1e-6;
   assert.ok(inside(100, 100) && inside(820, 700), 'both corners of the picture are on screen');
@@ -1081,7 +1081,7 @@ test('M3: fitCards on ring cards frames the picture as well, not only the cards 
   const other = makeView();
   other.nodes[1].x = 0; other.nodes[1].y = 800;
   other.view.map.canvasItems = [{ id: 'img', kind: 'annotated-image', path: 'a.png', x: 100, y: 100, w: 720, h: 600, anchors: [], relations: [] }];
-  other.view.fitCards(new Set(['b']));
+  other.view.mapCamera.fitCards(new Set(['b']));
   const o = other.view.map.viewport;
   assert.ok(Math.abs(o.zoom - 1) < 1e-9 || o.zoom > v.zoom, 'the picture is not part of this frame');
 });
@@ -1097,9 +1097,9 @@ test('card tool rows: stay clickable below 60% zoom, and with several cards sele
   view.mapCanvas.viewportEl = { toggleClass: (name, on) => { if (name !== 'is-zoom-overview' && name !== 'is-zoom-detail') toggles.push([name, on]); } }; // the B12 tier classes have their own test
   view.mapCanvas.stageEl = { style: { setProperty() {} } };
   view.map = { viewport: { x: 0, y: 0, zoom: 0.59 } };
-  view.applyStageTransform();
+  view.mapCamera.applyStageTransform();
   view.map.viewport.zoom = 0.6;
-  view.applyStageTransform();
+  view.mapCamera.applyStageTransform();
   assert.deepEqual(toggles, [['is-zoomed-out', true], ['is-zoomed-out', false]]);
   toggles.length = 0;
   view.selection.setSelected('a');
@@ -1156,7 +1156,7 @@ test('B28 fix: the view hands the selected card\'s own edge entries to the tool-
   view.map = { nodes, viewport: { x: 500, y: 300, zoom } };
   view.mapCanvas.viewportEl = { toggleClass() {}, clientWidth: 1400, clientHeight: 900, getBoundingClientRect: () => canvas };
   view.contentEl = { querySelector: () => null };
-  view.canvasInsets = () => ({ top: 0, right: 0, bottom: 0, left: 0 });
+  view.mapCamera.canvasInsets = () => ({ top: 0, right: 0, bottom: 0, left: 0 });
   const rectOf = node => { const v = view.map.viewport; const left = canvas.left + node.x * v.zoom + v.x, top = canvas.top + node.y * v.zoom + v.y; return { left, top, right: left + 280 * v.zoom, bottom: top + 180 * v.zoom, width: 280 * v.zoom, height: 180 * v.zoom }; };
   const classes = new Set();
   const tools = { style: { removeProperty() {}, setProperty() {} }, toggleClass: (name, on) => (on ? classes.add(name) : classes.delete(name)), getBoundingClientRect: () => ({ width: 173, height: 32 }) };

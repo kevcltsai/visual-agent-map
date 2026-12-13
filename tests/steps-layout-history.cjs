@@ -43,7 +43,7 @@ async function harness(spec = [['Root', null, 80, 80]], heights = {}) {
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.mapCanvas.stageEl = element('div');
   const focused = [];
-  view.focusNode = node => focused.push(node.id); view.openDetails = () => {}; view.render = () => {};
+  view.mapCamera.focusNode = node => focused.push(node.id); view.openDetails = () => {}; view.render = () => {};
   view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.mapWrite.hydrate();
   const titleOf = id => view.notes.get(id)?.title ?? view.map.nodes.find(n => n.id === id)?.path;
@@ -288,7 +288,7 @@ test('a child batch frames the parent and every new child without Show all, and 
   const { VisualAgentMapView } = replay.load('main.ts', { obsidian: { ...obsidian, Component: class {}, MarkdownRenderChild: class {} } });
   const view = new VisualAgentMapView({ app }, withExpansionCoordinator({ repo, settings: { ...DEFAULT_SETTINGS }, rebuildDerivedData: async () => {}, mutate: async fn => fn() }));
   let focused = 0;
-  Object.assign(view, { path: mapPath, map: mapDoc, render: () => {}, focusNode: () => { focused++; }, saveViewport: () => {}, canvasInset: () => 58 }); Object.assign(view.mapWrite ??= {}, { hydrate: async () => {} });
+  Object.assign(view, { path: mapPath, map: mapDoc, render: () => {} }); Object.assign(view.mapCamera, { focusNode: () => { focused++; }, saveViewport: () => {}, canvasInset: () => 58 }); Object.assign(view.mapWrite ??= {}, { hydrate: async () => {} });
   Object.assign(view.mapCanvas ??= {}, { viewportEl: { clientWidth: 1000, clientHeight: 700 } });
   const items = ['One', 'Two', 'Three', 'Four', 'Five', 'Six'].map(title => ({ title, task: title, contribution: '' }));
   await view.childSuggestions.createChildBatch(parent, items);

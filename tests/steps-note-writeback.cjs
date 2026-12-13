@@ -561,7 +561,7 @@ async function wiring({ kind = 'hypothesis', detail = OLD, reply, language = 'zh
   Object.assign(view, { path: MAP_PATH, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, ancestorContext: async () => '', updateHistoryButtons() {} }); Object.assign(view.mapWrite ??= {}, { hydrate: async () => {} });
   const before = await repo.readNote(node.path);
   const run = async (request = {}, over = {}) => {
-    const handle = await view.runAgent(node, undefined, message => calls.failed.push(message), { task: 'go', researchMode: 'local', outputLanguage: language, ...request });
+    const handle = await view.researchRun.runAgent(node, undefined, message => calls.failed.push(message), { task: 'go', researchMode: 'local', outputLanguage: language, ...request });
     await handle?.finished;
     return handle;
   };
@@ -751,7 +751,7 @@ test('map chat starts no run of its own: its research goes through view.runAgent
   const read = file => fs.readFileSync(require('node:path').join(S.root, file), 'utf8');
   const chat = read('experiences/visual-map/map-chat.ts');
   assert.doesNotMatch(chat, /topicRuns|updateNote|note-writeback/, 'map-chat.ts does not write a note or start a run');
-  const view = read('experiences/visual-map/view.ts');
+  const view = read('experiences/visual-map/view.ts') + read('experiences/visual-map/research-run.ts');
   assert.equal(view.match(/topicRuns\.start\([^)]*"research"/g)?.length, 1, 'one place starts a research run: runAgent');
   // The request a map-chat or dialog research gives runAgent carries a task and a language, never an update mode; the topic decides.
   const w = await wiring({ reply: hypothesisReply });

@@ -56,6 +56,7 @@ function fixture(findImages = true, findVideos = true, researchDepth = 'normal')
   });
   view.cardContext.readMapSourceGroups = view.readMapSourceGroups;
   view.cardContext.detailTemplateFor = view.detailTemplateFor;
+  view.researchRun.runAgent = view.runAgent;
   return { view, calls };
 }
 
@@ -68,7 +69,7 @@ const ENTRIES = (findImages = true, findVideos = true, depth = 'normal') => ({
   },
   'batch card (research all / multi-select / chat / retry)': async () => {
     const { view, calls } = fixture(findImages, findVideos, depth);
-    await view.researchChild(
+    await view.researchRun.researchChild(
       NODE,
       new AbortController().signal,
       () => {},
@@ -229,7 +230,7 @@ test('research depth fast turns charts off only: images and videos still follow 
 });
 
 test('every research entry in the view builds its mode settings through modeOptions; aiModeOptions is called only inside it', () => {
-  const src = ['view.ts', 'run-availability.ts', 'topic-chat-work.ts'].map(file => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map', file), 'utf8')).join('\n');
+  const src = ['view.ts', 'research-run.ts', 'run-availability.ts', 'topic-chat-work.ts'].map(file => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map', file), 'utf8')).join('\n');
   const calls = [...src.matchAll(/aiModeOptions\(/g)].map(m => m.index);
   const inside = calls.filter(at => / modeOptions\(\): AiModeOptions/.test(src.slice(Math.max(0, at - 260), at)));
   assert.equal(calls.length, inside.length, 'aiModeOptions is only called inside modeOptions');
@@ -347,6 +348,7 @@ const MERGE_FLOW = read('experiences/visual-map/merge-flow.ts');
 const CARD_CONTEXT = read('experiences/visual-map/card-task-context.ts');
 const RUN_AVAILABILITY = read('experiences/visual-map/run-availability.ts');
 const CHAT_REQUEST = read('experiences/visual-map/chat-request.ts');
+const RESEARCH_RUN = read('experiences/visual-map/research-run.ts');
 
 /** The text of one class member: from its header line to the class's next closing line `  }` (members sit at two spaces). */
 function member(source, header) {
@@ -407,7 +409,7 @@ test('parity: the map chat picker edits the tree setting, not the content one', 
 const CONTENT_ENTRIES = [
   ['topic chat: the question request', TOPIC_CHAT, /^ {2}async buildTopicChatRequest\(/m],
   ['topic chat: a research started from the chat', TOPIC_WORK, /^ {2}async runTopicChatResearch\(/m, 'delegates'],
-  ['research: shallow', VIEW, /^ {2}private async startShallowResearch\(/m],
+  ['research: shallow', RESEARCH_RUN, /^ {2}async startShallowResearch\(/m],
   ['research: all', VIEW, /^ {2}private async startResearchAll\(/m],
   ['research: several cards (also from a chat)', VIEW, /^ {2}private async runMultiResearch\(/m],
   ['merge model', MERGE_FLOW, /^ {2}private async mergeModel\(/m],
@@ -499,7 +501,7 @@ test('the proofread and fix are started only by the shared research run (topic-r
 
 test('the plugin gives the run its proof port, and every card-research entry in the view goes through topicRuns.start(..., "research")', () => {
   assert.match(readSource('main.ts'), /proof: \(\) => \(\{[\s\S]*?aiCalls: \(\) => this\.aiCalls[\s\S]*?timeoutMs: \(\) => this\.settings\.aiTaskTimeoutMinutes \* 60_000/);
-  const view = readSource('experiences/visual-map/view.ts');
+  const view = readSource('experiences/visual-map/view.ts') + readSource('experiences/visual-map/research-run.ts');
   assert.equal([...view.matchAll(/topicRuns\.start\([^,]+, "research"/g)].length, 1, 'one research start in the view (runAgent)');
   assert.match(view, /onProofWritten: /);
   // Nothing else asks the AI for card research in task mode outside the shared run.
@@ -532,7 +534,7 @@ test('the picture search of a researched card is started only by the shared rese
     assert.doesNotMatch(readSource(file), /\.findImage\(|ports\.image\b|onImageWritten\?\./, `${file}`);
   }
   assert.match(readSource('main.ts'), /image: \(\) => \(\{[\s\S]*?search: \(query, model, signal, run\) => this\.searchImages\(query, model, signal, run\)[\s\S]*?timeoutMs: \(\) => this\.settings\.aiTaskTimeoutMinutes \* 60_000/);
-  assert.match(readSource('experiences/visual-map/view.ts'), /onImageWritten: /);
+  assert.match(readSource('experiences/visual-map/research-run.ts'), /onImageWritten: /);
   // The image search step has two callers: the map chat's finder and this port.
   const callers = sourceFiles('.').filter(file => /\bsearchImages\(/.test(readSource(file)) && !file.startsWith('core/steps/book-pipeline/')).sort();
   assert.deepEqual(callers, ['experiences/visual-map/chat-image-finder.ts', 'experiences/visual-map/view.ts', 'main.ts']);

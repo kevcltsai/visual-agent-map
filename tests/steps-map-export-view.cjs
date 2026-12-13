@@ -108,7 +108,7 @@ async function harness({ aim = false, attachmentSetting = MEDIA } = {}) {
     path('M 300 190 L 300 300', { stroke: 'none' }),
     Object.assign(element('defs'), { tagName: 'defs', children: [path('M 0 0 L 9 9', edgeStyle)] })
   );
-  view.canvasNodes = () => view.map.nodes;
+  view.keyboardNav.canvasNodes = () => view.map.nodes;
   const entries = [];
   const push = view.history.push.bind(view.history);
   view.history.push = entry => { entries.push(entry); push(entry); };

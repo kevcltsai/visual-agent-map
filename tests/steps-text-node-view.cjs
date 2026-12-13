@@ -220,7 +220,7 @@ test('layout: text nodes follow auto layout, a map without text keeps no canvasI
 
 test('presentation order lists a text node among its parent children', async () => {
   const h = await harness(({ root }) => [txt({ parentId: root.id, y: 1000 })]);
-  h.view.canvasNodes = () => h.view.map.nodes;
+  h.view.keyboardNav.canvasNodes = () => h.view.map.nodes;
   const order = plain(h.view.presentationOrder());
   assert.deepEqual(order, [h.root.id, h.child.id, 't1']);
 });
@@ -447,7 +447,7 @@ test('canvas-text-node: clicking the empty viewport (not the 1px stage) cancels 
 test('canvas-text-node: fit (Show all) includes free text blocks, not folded or attached ones', async () => {
   const h = await harness(() => [free({ x: 1500, y: 40 })]);
   h.view.mapCanvas.viewportEl = { clientWidth: 1000, clientHeight: 600 };
-  h.view.canvasNodes = () => h.view.map.nodes;
+  h.view.keyboardNav.canvasNodes = () => h.view.map.nodes;
   h.view.transform = () => {}; h.view.saveViewport = () => {}; h.view.canvasInset = () => 0;
   h.view.fit();
   const withFree = h.view.map.viewport.zoom;

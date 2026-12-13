@@ -201,7 +201,7 @@ test('fishbone: a picked head and topic move the spine with them', () => {
   const h = harness({ layout: 'fishbone' });
   const spine = { attrs: {}, setAttribute(name, value) { this.attrs[name] = value; } };
   h.view.spineEls = new Map([['root', spine]]);
-  h.view.canvasNodes = () => h.doc.nodes;
+  h.view.keyboardNav.canvasNodes = () => h.doc.nodes;
   setSelection(h.view, h.view.selection.state.multiSelectMode, ['a', 'b']);
   h.down('a'); h.fire('a', 'pointermove', 0, 50); h.flush();
   assert.equal(spine.attrs.d, geometry.fishboneSpinePathData(box(0, 0), [box(400, 50), box(400, 250), box(400, 400)]));

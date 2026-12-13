@@ -116,7 +116,7 @@ async function harness({ count = 3, running = [], gate = true, heights = 100 } =
   view.render = () => {
     view.paintCount++;
     stage.children = []; view.mapCanvas.cardEls.clear();
-    const shown = view.canvasNodes();
+    const shown = view.keyboardNav.canvasNodes();
     view.selection.resetTabStop(shown.map(node => ({ id: node.id, parentId: node.parentId ?? null })));
     for (const node of shown) view.renderNode(node);
     for (const c of cards()) c.offsetHeight = heightNow;

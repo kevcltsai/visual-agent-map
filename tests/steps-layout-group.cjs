@@ -1276,21 +1276,21 @@ test('V3: in a down map ArrowDown goes to the child, ArrowUp to the parent, Arro
   const down = await harness(tree4, { layout: { direction: 'down' } });
   const root = down.named('Root'), a = down.named('A'), b = down.named('B');
   await down.choose(DOWN);
-  assert.equal(down.view.keyboardNeighbor(down.named('Root'), 'ArrowDown').id, a.id);
-  assert.equal(down.view.keyboardNeighbor(down.named('A'), 'ArrowUp').id, root.id);
+  assert.equal(down.view.keyboardNav.keyboardNeighbor(down.named('Root'), 'ArrowDown').id, a.id);
+  assert.equal(down.view.keyboardNav.keyboardNeighbor(down.named('A'), 'ArrowUp').id, root.id);
   const [first, second] = [down.named('A'), down.named('B')].sort((p, q) => p.x - q.x);
-  assert.equal(down.view.keyboardNeighbor(first, 'ArrowRight').id, second.id);
-  assert.equal(down.view.keyboardNeighbor(second, 'ArrowLeft').id, first.id);
+  assert.equal(down.view.keyboardNav.keyboardNeighbor(first, 'ArrowRight').id, second.id);
+  assert.equal(down.view.keyboardNav.keyboardNeighbor(second, 'ArrowLeft').id, first.id);
   const up = await harness(tree4, { layout: { direction: 'up' } });
   await up.choose(UP);
-  assert.equal(up.view.keyboardNeighbor(up.named('Root'), 'ArrowUp').id, up.named('A').id, 'up map: ArrowUp goes to the first child');
-  assert.equal(up.view.keyboardNeighbor(up.named('A'), 'ArrowDown').id, up.named('Root').id);
+  assert.equal(up.view.keyboardNav.keyboardNeighbor(up.named('Root'), 'ArrowUp').id, up.named('A').id, 'up map: ArrowUp goes to the first child');
+  assert.equal(up.view.keyboardNav.keyboardNeighbor(up.named('A'), 'ArrowDown').id, up.named('Root').id);
   // Starts as a right map: switching to balanced is what deals the topics out again (a balanced map keeps the sides it has).
   const bal = await harness([['Root', null, 1000, 80], ['A', 'Root', 0, 0], ['B', 'Root', 0, 0], ['A1', 'A', 0, 0]]);
   await bal.choose(BALANCED);
   const sideOf = title => (bal.named(title).x < bal.named('Root').x ? 'left' : 'right');
   assert.notEqual(sideOf('A'), sideOf('B'), 'the two topics are on opposite halves');
-  const goes = (from, key) => bal.view.keyboardNeighbor(bal.named(from), key)?.id;
+  const goes = (from, key) => bal.view.keyboardNav.keyboardNeighbor(bal.named(from), key)?.id;
   assert.equal(goes('Root', 'ArrowLeft'), bal.named(sideOf('A') === 'left' ? 'A' : 'B').id);
   assert.equal(goes('Root', 'ArrowRight'), bal.named(sideOf('A') === 'right' ? 'A' : 'B').id);
   const outer = sideOf('A') === 'left' ? 'ArrowLeft' : 'ArrowRight', inner = sideOf('A') === 'left' ? 'ArrowRight' : 'ArrowLeft';

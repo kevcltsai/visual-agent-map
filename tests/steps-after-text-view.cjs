@@ -507,7 +507,7 @@ test('fishbone: the follower line is the straight line from the block to the fol
   assert.equal(drawn, geometry.relationPathData(box('t1'), box(c1.id)), 'a straight line T -> C, as radial draws it');
   assert.ok(onBox(drawn, box('t1')), `the line starts on the block's box: ${drawn}`);
   assert.notEqual(drawn, geometry.treeEdgePathData(box('t1'), box(c1.id), 'fishbone', 2), 'not the rib that never touches the block');
-  h.view.canvasNodes = () => h.view.map.nodes;
+  h.view.keyboardNav.canvasNodes = () => h.view.map.nodes;
   const spine = h.view.spineBoxes(h.root.id);
   assert.deepEqual(plain(spine.topics.map(topic => topic.id)), [h.child.id], 'the follower is not a bone of the spine');
 });

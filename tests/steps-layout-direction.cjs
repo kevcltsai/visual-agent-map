@@ -357,12 +357,12 @@ test('V2: in a left map the parent line leaves the parent\'s left edge for the c
 test('V3: in a left map ArrowLeft goes to the first child and ArrowRight to the parent', async () => {
   const h = await harness(tree4, LEFT_MAP);
   const root = h.named('Root'), a = h.named('A');
-  assert.equal(h.view.keyboardNeighbor(root, 'ArrowLeft').id, a.id);
-  assert.equal(h.view.keyboardNeighbor(a, 'ArrowRight').id, root.id);
-  assert.equal(h.view.keyboardNeighbor(root, 'ArrowRight'), undefined);
+  assert.equal(h.view.keyboardNav.keyboardNeighbor(root, 'ArrowLeft').id, a.id);
+  assert.equal(h.view.keyboardNav.keyboardNeighbor(a, 'ArrowRight').id, root.id);
+  assert.equal(h.view.keyboardNav.keyboardNeighbor(root, 'ArrowRight'), undefined);
   const right = await harness(tree4);
-  assert.equal(right.view.keyboardNeighbor(right.named('Root'), 'ArrowRight').id, right.named('A').id, 'right maps keep their keys');
-  assert.equal(right.view.keyboardNeighbor(right.named('A'), 'ArrowLeft').id, right.named('Root').id);
+  assert.equal(right.view.keyboardNav.keyboardNeighbor(right.named('Root'), 'ArrowRight').id, right.named('A').id, 'right maps keep their keys');
+  assert.equal(right.view.keyboardNav.keyboardNeighbor(right.named('A'), 'ArrowLeft').id, right.named('Root').id);
 });
 
 test('V4: in a left map new, moved and copied topics and a fold re-layout go to the left of their parent', async () => {

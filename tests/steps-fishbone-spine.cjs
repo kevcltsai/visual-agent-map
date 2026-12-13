@@ -141,9 +141,9 @@ test('S-9: dragging the head or a first-level topic reads no card layout and cal
       Object.defineProperty(card, key, { get() { reads++; return value; } });
     }
   }
-  const original = h.view.canvasNodes.bind(h.view);
+  const original = h.view.keyboardNav.canvasNodes.bind(h.view.keyboardNav);
   let calls = 0;
-  h.view.canvasNodes = () => { calls++; return original(); };
+  h.view.keyboardNav.canvasNodes = () => { calls++; return original(); };
   const drag = h.view.cardDragLines.dragEdges(h.named('B').id, { offsetWidth: 300, offsetHeight: 180 });
   calls = 0; reads = 0;
   drag.update(100, 700);
@@ -164,8 +164,8 @@ test('S-10: dragging a card of a map laid out to the right builds no spine cache
   h.place('Root', 1000, 400); h.place('A', 1360, 0); h.place('A1', 1720, 0);
   h.view.drawEdges();
   let calls = 0;
-  const original = h.view.canvasNodes.bind(h.view);
-  h.view.canvasNodes = () => { calls++; return original(); };
+  const original = h.view.keyboardNav.canvasNodes.bind(h.view.keyboardNav);
+  h.view.keyboardNav.canvasNodes = () => { calls++; return original(); };
   const drag = h.view.cardDragLines.dragEdges(h.named('A').id, { offsetWidth: 300, offsetHeight: 180 });
   drag.update(1400, 50);
   assert.equal(calls, 0);

@@ -76,7 +76,7 @@ async function harness() {
 
 
 const keydown = (target, key = 'Escape') => ({ key, target, defaultPrevented: false, isComposing: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() {} });
-const shown = h => Array.from(h.view.canvasNodes(), n => n.id).sort();
+const shown = h => Array.from(h.view.keyboardNav.canvasNodes(), n => n.id).sort();
 const spyWrites = h => {
   const writes = [];
   for (const [obj, names] of [[h.repo, ['saveMap', 'updateMap']], [h.app.vault, ['modify', 'process', 'create']]])

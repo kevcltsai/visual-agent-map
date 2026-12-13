@@ -80,7 +80,7 @@ function makeView(timers = { setTimeout, clearTimeout }) {
   Object.assign(view.mapCanvas ??= {}, { cardEls: new Map(), summaryEls: new Map(), viewportEl: { clientWidth: 1000, clientHeight: 600, getBoundingClientRect: () => ({ left: 0, top: 0, right: 1000, bottom: 600 }) }, stageEl: { style: {}, querySelector: () => null } });
   view.selection.setSelected('a');
   view.mapCanvas.cardEls.set('b', { getBoundingClientRect: () => ({ left: 400, right: 680, top: 2000, bottom: 2180 }), focus() {} });
-  view.canvasNodes = () => nodes;
+  view.keyboardNav.canvasNodes = () => nodes;
   view.transform = () => {};
   view.selectMapNode = node => { view.selection.setSelected(node.id); };
   return { view, writes, nodes };
@@ -91,7 +91,7 @@ const flush = () => new Promise(resolve => setTimeout(resolve, 700));
 test('arrow-key navigation moves the camera in memory and writes nothing to Map.md', async () => {
   const { view, writes, nodes } = makeView();
   const before = view.map.viewport.y;
-  view.moveKeyboardFocus(nodes[1]); // off screen: the camera follows
+  view.keyboardNav.moveKeyboardFocus(nodes[1]); // off screen: the camera follows
   assert.notEqual(view.map.viewport.y, before, 'camera followed the card');
   assert.equal(view.viewportTimer, null, 'no save was scheduled');
   await flush();
@@ -633,7 +633,7 @@ test('moveKeyboardFocus brings a card hidden under the toolbar into view, and le
     view.contentEl = { querySelector: selector => (selector === '.vam-map-tools' ? { getBoundingClientRect: () => ({ left: 12, top: 12, right: 400, bottom: 50 }) } : null) };
     view.mapCanvas.cardEls.set('b', { getBoundingClientRect: () => ({ left: 100, right: 380, top, bottom: top + 180 }), focus() {} });
     const before = view.map.viewport.y;
-    view.moveKeyboardFocus(nodes[1]);
+    view.keyboardNav.moveKeyboardFocus(nodes[1]);
     assert.equal(view.map.viewport.y !== before, follows, `top ${top}`);
   }
 });
@@ -642,7 +642,7 @@ test('applyInitialViewport moves a saved viewport that draws a card under the to
   for (const [saved, moves] of [[{ x: 0, y: 0, zoom: 1 }, true], [{ x: 0, y: 300, zoom: 1 }, false]]) {
     const { view, writes } = makeView();
     view.map.viewport = { ...saved };
-    view.canvasNodes = () => view.map.nodes;
+    view.keyboardNav.canvasNodes = () => view.map.nodes;
     view.map.nodes[0].x = 684; view.map.nodes[0].y = 0;
     view.map.nodes[1].x = 5000; view.map.nodes[1].y = 5000;
     view.mapCanvas.viewportEl.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1440, bottom: 700 });
@@ -658,7 +658,7 @@ test('applyInitialViewport lifts a saved viewport only on the first paint of a m
   const { view } = makeView();
   view.path = 'Maps/A/Map.md';
   view.map.viewport = { x: 0, y: 0, zoom: 1 };
-  view.canvasNodes = () => view.map.nodes;
+  view.keyboardNav.canvasNodes = () => view.map.nodes;
   view.map.nodes[0].x = 684; view.map.nodes[0].y = 0;
   view.map.nodes[1].x = 5000; view.map.nodes[1].y = 5000;
   view.mapCanvas.viewportEl.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1440, bottom: 700 });
@@ -1033,7 +1033,7 @@ function fitWithToolsFixture() {
   const nodes = [{ id: 'c1', x: 0, y: 0 }, { id: 'c2', x: 0, y: 180 }, { id: 'c3', x: 0, y: 360 }, { id: 'c0', x: -360, y: 180 }]
     .map(n => ({ ...n, path: n.id + '.md', parentId: null }));
   view.map = { nodes, viewport: { x: 0, y: 0, zoom: 1 } };
-  view.canvasNodes = () => nodes;
+  view.keyboardNav.canvasNodes = () => nodes;
   delete view.transform; // the real transform: it re-aligns the open tool row, which can pan
   view.mapCanvas.textEls = new Map(); view.mapCanvas.summaryEls = new Map();
   view.mapCanvas.viewportEl = { toggleClass() {}, clientWidth: 640, clientHeight: 674, getBoundingClientRect: () => canvas };

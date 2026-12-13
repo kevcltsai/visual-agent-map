@@ -302,7 +302,7 @@ for (const when of ['while the cards still run', 'after the runs'])
     await poll(() => h.sent.length === 1); await allSaved(h);
     if (when === 'after the runs') await poll(() => h.live.size === 3 && !h.state().runningPaths.length);
     const before = await h.files();
-    h.view.stopMultiResearch();
+    h.view.multiResearch.stopMultiResearch();
     await run; await h.done();
     assert.ok(h.sent[0].options.signal.aborted);
     h.cross.open(); h.own.open(); await settled();

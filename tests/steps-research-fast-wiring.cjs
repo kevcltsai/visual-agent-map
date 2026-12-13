@@ -639,8 +639,8 @@ test('P3-7: a waiting question tree reads the notes again first: a final questio
   h.view.cardContext.isFinalQuestionId = id => id === h.other.id;
   h.view.notes.get(h.root.id).status = 'running';
   let failed = false;
-  const run = h.view.startMultiResearch.bind(h.view);
-  h.view.startMultiResearch = (...args) => { failed = true; return run(...args); };
+  const run = h.view.multiResearch.startMultiResearch.bind(h.view.multiResearch);
+  h.view.multiResearch.startMultiResearch = (...args) => { failed = true; return run(...args); };
   h.view.cardContext.subtreePlanNodes = () => h.view.map.nodes.map(node => ({ id: node.id, parentId: node.parentId ?? null, title: h.view.notes.get(node.id).title, summary: '', researched: ['completed', 'running'].includes(h.view.notes.get(node.id).status) && !(node.id === h.root.id && !failed) }));
   h.view.mapWrite.hydrate = async () => { if (failed) h.view.notes.get(h.root.id).status = 'failed'; };
   h.view.notes.get(h.kids[0].id).status = h.view.notes.get(h.kids[1].id).status = 'completed';

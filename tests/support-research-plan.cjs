@@ -92,7 +92,7 @@ const goodPlan = request => ({
 });
 const reportFig1 = entry => ({ summary: 'S', detail: 'D', visualReferences: [], suggestions: [], ...(entry.names?.includes('Fig1') ? { figures: [{ name: 'Fig1', value: '42', note: 'from kid1' }] } : {}) });
 const allIds = h => [h.root.id, ...h.kids.map(k => k.id)];
-const startRaw = (h, extra = {}) => h.view.startMultiResearch({ requirements: RAW, researchMode: 'local', researchDepth: 'normal', imageSearch: false, ...extra }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { userWords: ['user said https://example.com/page'] });
+const startRaw = (h, extra = {}) => h.view.multiResearch.startMultiResearch({ requirements: RAW, researchMode: 'local', researchDepth: 'normal', imageSearch: false, ...extra }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { userWords: ['user said https://example.com/page'] });
 
 const RA_KEY = `research-all-leaves:${MAP}`;
 const raFinished = h => until(() => h.state2()?.status && h.state2().status !== 'running');
@@ -100,7 +100,7 @@ async function raHarness(options) {
   const h = await harness(options);
   // A root with no mark is a knowledge tree; research all keeps its question-tree chain for the marked roots (`knowledge: true` leaves them unmarked).
   if (!options?.knowledge) for (const node of h.view.map.nodes) if (!node.parentId) node.treeKind = 'analysis';
-  h.view.readMapSourceGroups = async () => [];
+  h.view.cardContext.readMapSourceGroups = async () => [];
   // The fake vault write does not move the view's notes: hydrate marks the cards that were researched or integrated as completed.
   h.view.mapWrite.hydrate = async () => {
     for (const entry of h.asks) for (const [id, note] of h.view.notes) if (note.title === entry.title) note.status = 'completed';
@@ -112,8 +112,8 @@ async function raHarness(options) {
 
 /** Cards researched together replace their old text by default; for the tests that are about the modes that keep it. */
 function keepText(h, research) {
-  const runBatch = h.view.runMultiResearch.bind(h.view);
-  h.view.runMultiResearch = (request, ...rest) => runBatch({ rewrite: false, ...request, ...(research ? { rewrite: false } : {}) }, ...rest);
+  const runBatch = h.view.multiResearch.runMultiResearch.bind(h.view.multiResearch);
+  h.view.multiResearch.runMultiResearch = (request, ...rest) => runBatch({ rewrite: false, ...request, ...(research ? { rewrite: false } : {}) }, ...rest);
   const integrateOne = h.view.topicIntegration.integrateOne.bind(h.view.topicIntegration);
   h.view.topicIntegration.integrateOne = (id, signal, groups, live, planRun) => integrateOne(id, signal, groups, live, planRun && { ...planRun, rewrite: false });
 }

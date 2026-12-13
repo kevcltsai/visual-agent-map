@@ -62,6 +62,7 @@ import { MapWrite } from "./map-write";
 import { CanvasItemEdits } from "./canvas-item-edits";
 import { TEXT_NODE_WIDTH, TextNodeLayer } from "./text-node-layer";
 import { CardCoverLayer } from "./card-cover-layer";
+import { IntegratedNode } from "./integrated-node";
 import { ImageAnchors } from "./image-anchors";
 import { ImageActions } from "./image-actions";
 import { KnowledgeRefLayer } from "./knowledge-ref-layer";
@@ -170,7 +171,7 @@ import {
   WorkspaceLeaf,
   setIcon
 } from "obsidian";
-import { documentsSnapshot, type ReferenceGroup } from "../../ai/reference-materials";
+import { type ReferenceGroup } from "../../ai/reference-materials";
 import { saveLivingConfig, livingRemovalConsumers, type LivingConfigSave } from "./living-node-runtime";
 import { livingShownValidity } from "./living-node-freshness";
 import { livingHighlight } from "./living-node-map";
@@ -216,9 +217,7 @@ import {
   parentIdsForNode,
   removeNodes,
   removeRelationsForTopics,
-  relationAllowed,
   retargetRelationsToTopic,
-  setTopicRelations,
   supersededAimNodeIds,
   treeKindOf,
   joinCardUndo,
@@ -241,7 +240,6 @@ import {
   clampCardWidth
 } from "../../map-graph";
 import {
-  arrangeNewTree,
   cardsChangedHeight,
   cardsOverlapAny,
   DEFAULT_CARD_HEIGHT,
@@ -275,9 +273,7 @@ import {
   type NotePatch,
   isPlaceholder
 } from "../../repository";
-import { canonicalDetail, visualReferencesMarkdown } from "../../ai/result-utils";
-import { guardInlineHtmlLinks } from "../../ai/markdown-blocks";
-import { dedupeImageEmbeds } from "../../core/image-keys";
+import { canonicalDetail } from "../../ai/result-utils";
 import { type NoteStyleStore } from "../../ai/note-style-store";
 import { type SelectionSynthesisTask } from "./topic-run";
 import { BookPipelineRunError, type AuthorInput, type AuthorOutcome } from "./book-pipeline-run";
@@ -319,7 +315,7 @@ import {
   stylePickerFor,
   type StylePicker
 } from "./note-style-picker";
-import type { AiResult, Suggestion, TaskContext } from "../../ai/types";
+import type { Suggestion } from "../../ai/types";
 import { type TreeProposal } from "../../core/steps/structure-review/tree-proposals";
 import { placeHoverPreview, previewMetrics, shrinkHoverPreview, targetIs } from "../../ui/preview-utils";
 import {
@@ -12345,158 +12341,6 @@ export class VisualAgentMapView extends ItemView {
       this.openMapModal(dialog);
     });
   }
-  private async saveIntegratedNode(
-    title: string,
-    sources: MapNode[],
-    goal: string,
-    rules: string,
-    model: string,
-    result: AiResult,
-    language: ContentLanguage,
-    task: SelectionSynthesisTask,
-    context: TaskContext
-  ): Promise<void> {
-    if (
-      !this.map ||
-      this.plugin.topicRuns.syntheses(this).selection !== task ||
-      this.closed ||
-      task.controller.signal.aborted ||
-      this.path !== task.mapPath ||
-      this.map.id !== task.mapId ||
-      task.state !== "applying"
-    )
-      throw new Error(t("ui.the_topic_changed_the_synthesis_draft_was_not_saved"));
-    // The references are taken again: one added or removed since the run started changes the sources, so nothing is saved.
-    const latest = await this.selectionSynthesis.recombinationGroup(
-      sources,
-      this.selectionSynthesis.recombinedRefs(sources),
-      task.options.synthesisContent === "summary" ? "summary" : "strong",
-      task.options.outputLanguage
-    );
-    if (
-      documentsSnapshot(latest.documents) !== task.sourceContent ||
-      sources.some(source => !this.map?.nodes.some(node => node.id === source.id && node.path === source.path))
-    )
-      throw new Error(t("ui.the_topic_changed_the_synthesis_draft_was_not_saved"));
-    const concluded = this.relationsEnabled();
-    const detailTemplate = (await this.mapStyle(language, { style: task.options.noteStyle, kind: "topic" })).template;
-    // One write with the finished content: a crash can never leave an empty shell for startup adoption to list (F06-z).
-    const integrated = await this.plugin.repo.createNote(
-      sanitizeModelTitle(title),
-      model,
-      this.map,
-      this.path,
-      "workspace",
-      {
-        // A synthesis is a conclusion drawn from its sources (ordinary maps only; AIM has its own kinds).
-        ...(concluded ? { topicKind: "conclusion" as const } : {}),
-        complete: {
-          patch: {
-            summary: result.summary,
-            ...(result.preview ? { autoPreview: result.preview } : {}),
-            detail: dedupeImageEmbeds(
-              canonicalDetail(guardInlineHtmlLinks(result.detail), noteLanguageOf(language), detailTemplate)
-            ),
-            aiDetail: "result",
-            visualReferences: visualReferencesMarkdown(result.visualReferences, noteLanguageOf(language)),
-            prompt: goal,
-            // Every note it was read from, the references' originals included.
-            sourcePaths: latest.documents.map(document => document.path),
-            status: "completed",
-            ...formatIssuesPatch(result.formatIssues, this.plugin.settings.language)
-          },
-          options: { detailTemplate, newVisualReferences: true }
-        }
-      }
-    );
-    try {
-      integrated.parentId = null;
-      const previousEntry = this.history.undoEntry;
-      try {
-        await this.mapWrite.mapChangeSnapshots(
-          map => {
-            map.nodes.push(integrated);
-            // The new conclusion links back to every source it was drawn from ("derived from").
-            if (concluded)
-              for (const source of sources) {
-                const link = { kind: "derives_from" as const, from: integrated.id, to: source.id };
-                if (relationAllowed(map.topicRelations ?? [], link))
-                  setTopicRelations(map, [...(map.topicRelations ?? []), link]);
-              }
-            // Placed like any new top-level card (P1.4): clear of every card, and no existing card moves.
-            map.nodes = arrangeNewTree(
-              map.nodes,
-              integrated.id,
-              new Set([integrated.id]),
-              this.mapLayout.cardHeightOf,
-              layoutOf(map)
-            );
-          },
-          true,
-          [integrated.path]
-        );
-      } finally {
-        // Also when the rebuild failed after the entry was pushed: the entry keeps its label.
-        const pushed = this.history.undoEntry;
-        if (pushed && pushed !== previousEntry) pushed.label = t("ui.confirm_new_synthesis_topic");
-      }
-      this.plugin.topicRuns.clearSelection(this);
-      this.selection.afterSynthesis(integrated.id);
-      // The layout replaced the card object, so the camera is aimed at the placed one.
-      Object.assign(
-        integrated,
-        this.map.nodes.find(node => node.id === integrated.id)
-      );
-      await this.mapWrite.hydrate();
-      this.render();
-      this.focusNode(integrated);
-      try {
-        // Best effort: a note that was written is never put at risk by the diagram step.
-        const savedNote = await this.plugin.repo.readNote(integrated.path, this.map ?? undefined);
-        this.noteRecord.queueCharts({
-          path: integrated.path,
-          saved: savedNote,
-          context,
-          detail: savedNote.detail,
-          formatIssues: result.formatIssues,
-          model,
-          language,
-          template: detailTemplate
-        });
-      } catch (error) {
-        console.warn("Visual Agent Map chart step", error);
-      }
-    } catch (error) {
-      const disk = await this.plugin.repo.readMap(this.path);
-      if (!disk.nodes.some(node => node.id === integrated.id)) {
-        const parked = await this.plugin.repo.moveUnique(
-          integrated.path,
-          this.plugin.repo.topicFolder(this.path, "Unassigned")
-        );
-        await this.plugin.repo.setLifecycle(parked, disk.id, "", "unassigned");
-        await this.plugin.rebuildDerivedData();
-      } else {
-        this.plugin.topicRuns.clearSelection(this);
-        this.session.adopt(disk);
-        Object.assign(
-          integrated,
-          disk.nodes.find(node => node.id === integrated.id)
-        );
-        this.selection.afterSynthesis(integrated.id);
-        try {
-          await this.plugin.rebuildDerivedData();
-          await this.mapWrite.hydrate();
-          this.render();
-          this.focusNode(integrated);
-        } catch {
-          this.render();
-          new Notice(t("ui.synthesis_saved_refresh_failed"));
-        }
-        return;
-      }
-      throw error;
-    }
-  }
   /** The zoom the selected card's tool row was last fitted at. */
   private toolsZoom: number | null = null;
   /** Only puts the viewport on the stage; measures nothing, so it is safe while a repaint is still drawing cards. */
@@ -15337,7 +15181,7 @@ export class VisualAgentMapView extends ItemView {
       closed: () => this.closed,
       render: () => this.render(),
       openSelectionSynthesis: pending => this.openSelectionSynthesis(pending),
-      saveIntegratedNode: (...args) => this.saveIntegratedNode(...args)
+      saveIntegratedNode: (...args) => this.integratedNode.saveIntegratedNode(...args)
     }));
   }
   private chatTurnState?: ChatTurnState;
@@ -15422,6 +15266,23 @@ export class VisualAgentMapView extends ItemView {
       focusInlineName: () => this.focusInlineName(),
       fitCards: ids => this.fitCards(ids),
       mapQueue: () => this.mapQueue
+    }));
+  }
+  private integratedNodeState?: IntegratedNode;
+  private get integratedNode(): IntegratedNode {
+    return (this.integratedNodeState ??= new IntegratedNode({
+      session: () => this.session,
+      plugin: () => this.plugin,
+      selection: () => this.selection,
+      selectionSynthesis: () => this.selectionSynthesis,
+      cardContext: () => this.cardContext,
+      mapWrite: () => this.mapWrite,
+      mapLayout: () => this.mapLayout,
+      noteRecord: () => this.noteRecord,
+      owner: () => this,
+      closed: () => this.closed,
+      render: () => this.render(),
+      focusNode: target => this.focusNode(target)
     }));
   }
   private chatHighlightState?: ChatHighlight;

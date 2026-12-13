@@ -1014,7 +1014,7 @@ integrationTest('explicit full Markdown wins over overlapping automatic summarie
   draft = direction => view.topicIntegration.integrateChildren(parent, options, direction, () => {}, message => assert.fail(message));
   await view.topicIntegration.proposeIntegrationDirections(parent, options, () => {}, message => assert.fail(message));
   await draft('Compare');
-  view.saveIntegratedNode = async () => {};
+  view.integratedNode.saveIntegratedNode = async () => {};
   await view.selectionSynthesis.createIntegratedNode('Combined', [a, b], 'Compare', '', options);
   assert.equal(calls, 3);
   assert.equal(await app.vault.read(repo.file(a.path)), full);

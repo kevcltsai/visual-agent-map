@@ -803,7 +803,7 @@ test('V3.3 P1.2: a running AI card of Run all offers Stop in its toolbar (shown 
   const h = await harness([['a', null, { prompt: 'Why?' }]]);
   const node = h.node('a');
   // The real card (renderNode) so the toolbar is the one paintPromptState repaints; the card label needs a real DOM.
-  h.view.labelCard = () => {};
+  h.view.cardMarks.labelCard = () => {};
   const paint = status => {
     h.view.livingRun.aiStatusMemo.set(node.id, status);
     h.view.renderNode(node);

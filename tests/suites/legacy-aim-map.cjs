@@ -448,7 +448,7 @@ test('legacy-aim-map: M1 an AIM card paints its colour and style choices', () =>
   const calls = [], view = viewOf(doc);
   view.mapCanvas.stageEl = element('stage', []);
   view.notes = new Map(doc.nodes.map(item => [item.id, { title: item.id, summary: '', status: 'completed', detail: '', color: 'red', style: ['bold'] }]));
-  for (const name of ['paintCardColor', 'paintCardStyle']) { const original = view[name].bind(view); view[name] = (card, note) => { calls.push([name, card]); return original(card, note); }; }
+  for (const name of ['paintCardColor', 'paintCardStyle']) { const original = view.cardMarks[name].bind(view.cardMarks); view.cardMarks[name] = (card, note) => { calls.push([name, card]); return original(card, note); }; }
   view.renderNode(conclusion);
   assert.deepEqual(calls.map(([name]) => name), ['paintCardColor', 'paintCardStyle'], 'colour and style are painted');
   const card = calls[0][1];

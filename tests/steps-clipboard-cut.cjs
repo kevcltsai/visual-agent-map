@@ -131,15 +131,15 @@ test('card paint batches share the cut index; standalone card rendering still re
   const full = source.slice(source.indexOf('private paint(): void'), source.indexOf('private emptyCanvasState('));
   for (const batch of [partial, full]) {
     assert.match(batch, /this\.drawCards\(cut =>/);
-    assert.equal((batch.match(/this\.cutIds\(\)/g) || []).length, 0, 'no card of the batch reads the cut index itself');
+    assert.equal((batch.match(/this\.cardMarks\.cutIds\(\)/g) || []).length, 0, 'no card of the batch reads the cut index itself');
     assert.match(batch, /this\.renderNode\(node, cut\)/);
   }
   const shared = source.slice(source.indexOf('private drawCards('), source.indexOf('private rebuildLoadedCards('));
-  assert.equal((shared.match(/this\.cutIds\(\)/g) || []).length, 1, 'one cut index per batch');
-  const cut = h.view.cutIds();
-  const original = h.view.cutIds.bind(h.view);
+  assert.equal((shared.match(/this\.cardMarks\.cutIds\(\)/g) || []).length, 1, 'one cut index per batch');
+  const cut = h.view.cardMarks.cutIds();
+  const original = h.view.cardMarks.cutIds.bind(h.view.cardMarks);
   let reads = 0;
-  h.view.cutIds = () => { reads++; return original(); };
+  h.view.cardMarks.cutIds = () => { reads++; return original(); };
   for (const node of h.map().nodes) h.view.renderNode(node, cut);
   assert.equal(reads, 0, 'shared membership does not allocate a set for every card');
   assert.deepEqual(marked(h).sort(), ['branch', 'kid']);

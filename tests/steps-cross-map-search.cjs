@@ -349,7 +349,7 @@ test('wiring: the new code stays out of map-search.ts and out of the files that 
   const root = path.join(__dirname, '..');
   const read = f => fs.readFileSync(path.join(root, f), 'utf8');
   assert.equal(/cross-map|loadAuthorizedCards|CrossMap/.test(read('experiences/visual-map/map-search.ts')), false);
-  for (const name of fs.readdirSync(path.join(root, 'experiences/visual-map')).filter(n => /^(map-chat|living-node|run-all|topic-run|topic-synthesis|start-research|research-charts|research-guard|research-proof|research-image|research-write|argument-run)/.test(n) && n.endsWith('.ts')))
+  for (const name of fs.readdirSync(path.join(root, 'experiences/visual-map')).filter(n => /^(map-chat|living-node|run-all|topic-run|topic-synthesis|research-charts|research-guard|research-proof|research-image|research-write|argument-run)/.test(n) && n.endsWith('.ts')))
     assert.equal(/cross-map-corpus|loadAuthorizedCards/.test(read(`experiences/visual-map/${name}`)), false, name);
   const corpusSource = read('experiences/visual-map/cross-map-corpus.ts');
   assert.equal(/foldSearchTextCached/.test(corpusSource), false, 'folds at read time, not into the global cache');

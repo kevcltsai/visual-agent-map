@@ -195,7 +195,7 @@ test('P1 C6: with a text editor open (editingTextId) holdMapFocus does not resto
   const h = await harness();
   h.view.render();
   h.contentEl.querySelector('.vam-map-title-button').focus();
-  h.view.editingTextId = 'text-1';
+  h.view.textNodes.editingTextId = 'text-1';
   h.view.render();
   assert.ok(h.active() === h.doc.body);
 });

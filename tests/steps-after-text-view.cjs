@@ -209,7 +209,7 @@ test('delete by clearing the text: same result as Delete, one undo step', async 
   const h = await harness();
   await h.addFollower('C1');
   const before = h.state(), past = h.view.history.past.length;
-  await h.view.saveTextItem('t1', '   ');
+  await h.view.textNodes.saveTextItem('t1', '   ');
   await h.settle();
   assert.equal(h.node('C1').parentId, h.root.id);
   assert.equal(h.node('C1').x, h.root.x + 360, 'laid out again as a direct child');
@@ -372,12 +372,12 @@ test('resize and edit: a text block with followers lays them out again in the sa
   const gap = () => h.node('C1').x - (t().x + (h.view.mapLayout.textWidthOf('t1') ?? 60));
   assert.ok(gap() >= 0, 'clear before');
   const past = h.view.history.past.length;
-  await h.view.resizeText('t1', 560, 60);
+  await h.view.textNodes.resizeText('t1', 560, 60);
   await h.settle();
   assert.equal(h.view.history.past.length, past + 1, 'one undo step for the width and the layout');
   assert.equal(t().width, 560);
   assert.ok(h.node('C1').x >= t().x + 560, `C1 moved clear of the wider block (x=${h.node('C1').x})`);
-  await h.view.saveTextItem('t1', 'a much longer text '.repeat(10));
+  await h.view.textNodes.saveTextItem('t1', 'a much longer text '.repeat(10));
   await h.settle();
   assert.deepEqual(overlaps(h).filter(s => s.includes('t1')), [], 'no overlap with the block after its text changed');
   assertSaved(h.raw(), 'resize');
@@ -653,12 +653,12 @@ for (const direction of ['right', 'left', 'balanced', 'down', 'up']) {
     const before = at();
     const from = h.view.mapLayout.textWidthOf('t1') ?? 60;
     // Widening itself may anchor the block's far edge (textAnchoredX, existing behaviour); the layout adds no move of its own.
-    const anchored = [h.view.textAnchoredX('t1', from, 560), before[1]];
-    await h.view.resizeText('t1', 560, from);
+    const anchored = [h.view.textNodes.textAnchoredX('t1', from, 560), before[1]];
+    await h.view.textNodes.resizeText('t1', 560, from);
     await h.settle();
     assert.deepEqual(at(), anchored, `the block did not move when it was widened ${JSON.stringify(h.view.map.nodes.map(n => [n.x, n.y, n.afterTextId]))}`);
     const widened = at(), heightBefore = textBox('short', 560).h;
-    await h.view.saveTextItem('t1', 'a much longer text '.repeat(10));
+    await h.view.textNodes.saveTextItem('t1', 'a much longer text '.repeat(10));
     await h.settle();
     // CONTRACT CHANGE (advisor.md rule table): in an up map the edge facing the topic is the bottom, so a taller block grows upward.
     const grown = textBox('a much longer text '.repeat(10).trim(), 560).h;
@@ -783,16 +783,16 @@ async function editCase(D, how) {
   const h = await begin(D, { ...opts, followers: ['C1', 'C2'] });
   const before = { pos: snap(h), box: boxOf(h) }, past = h.view.history.past.length;
   const fitted = textBox('hello').w;
-  if (how === 'long') await h.view.saveTextItem('t1', LONG);
-  if (how === 'keyboard') await h.view.resizeText('t1', 80, 500);
+  if (how === 'long') await h.view.textNodes.saveTextItem('t1', LONG);
+  if (how === 'keyboard') await h.view.textNodes.resizeText('t1', 80, 500);
   if (how === 'drag') {
     // A pointer drag has already put the new width on the element when it commits; `from` is what was read before.
     const el = h.view.mapCanvas.textEls.get('t1');
     el.style.width = '80px'; el.addClass('has-width');
-    await h.view.resizeText('t1', 80, 500);
+    await h.view.textNodes.resizeText('t1', 80, 500);
   }
-  if (how === 'auto') await h.view.resizeText('t1', undefined, 80);
-  if (how === 'widen') await h.view.resizeText('t1', 560, fitted);
+  if (how === 'auto') await h.view.textNodes.resizeText('t1', undefined, 80);
+  if (how === 'widen') await h.view.textNodes.resizeText('t1', 560, fitted);
   await done(h);
   checkEdit(h, before, D, `${D} ${how}`);
   await oneUndo(h, before.pos, past, `${D} ${how}`);
@@ -844,7 +844,7 @@ for (const width of [61, 120, 280, 400])
     assert.equal(snap(h).C1.x, column, 'C1 did not move');
     const ref = reference(h);
     assert.equal(snap(h).C2.x, ref.C2.x, 'the column Auto layout gives');
-    await h.view.resizeText('t1', width + 20, width);
+    await h.view.textNodes.resizeText('t1', width + 20, width);
     await done(h);
     const kids = ['C1', 'C2'].map(k => snap(h)[k].x);
     assert.equal(kids[0], kids[1], 'still one column after widening');
@@ -864,7 +864,7 @@ for (const text of ['hi', 'hello~~'])
     await done(h);
     assert.equal(snap(h).C2.x, start.C1.x, 'C2 stands in the column of C1');
     assert.equal(snap(h).C1.x, start.C1.x, 'C1 did not move');
-    await h.view.resizeText('t1', 120, w);
+    await h.view.textNodes.resizeText('t1', 120, w);
     await done(h);
     assert.equal(snap(h).C1.x, start.C1.x, 'widening does not move C1');
     assert.equal(snap(h).C2.x, start.C1.x, 'widening does not move C2');
@@ -879,7 +879,7 @@ for (const text of ['hi', 'hello~~'])
     await done(h);
     const box = boxOf(h), start = snap(h);
     assert.ok(start.t1.x + box.w <= start.Root.x, 'the deal puts this block on the left half');
-    await h.view.saveTextItem('t1', 'a much longer line of text here');
+    await h.view.textNodes.saveTextItem('t1', 'a much longer line of text here');
     await done(h);
     assert.equal(snap(h).t1.x + boxOf(h).w, start.t1.x + box.w, 'the right edge stays');
     await h.view.addNode(h.owner(), 'C1', true, false, 'topic', false, {}, 't1');
@@ -890,7 +890,7 @@ test('placement: left: a block with no followers keeps its right edge when its t
   for (const [D, edge] of [['left', (x, w) => x + w], ['right', x => x]]) {
     const h = await begin(D, { followers: [] });
     const want = edge(snap(h).t1.x, boxOf(h).w);
-    await h.view.saveTextItem('t1', 'a much longer line of text here');
+    await h.view.textNodes.saveTextItem('t1', 'a much longer line of text here');
     await done(h);
     assert.equal(edge(snap(h).t1.x, boxOf(h).w), want, D);
   }
@@ -959,7 +959,7 @@ for (const D of DIRS) {
   });
   test(`placement: ${D}: Auto layout after a long edit equals the reference layout`, async () => {
     const h = await begin(D, { followers: ['C1'] });
-    await h.view.saveTextItem('t1', LONG);
+    await h.view.textNodes.saveTextItem('t1', LONG);
     await done(h);
     await auto(h);
     const s = snap(h), ref = reference(h);
@@ -973,7 +973,7 @@ for (const D of DIRS) {
   test(`placement: ${D}: delete the block: only the followers move, no overlap, one undo`, async () => {
     const h = await begin(D, { text: LONG, followers: ['C1', 'C2'] });
     const before = snap(h), past = h.view.history.past.length;
-    await h.view.removeTextItem('t1');
+    await h.view.textNodes.removeTextItem('t1');
     await done(h);
     const s = snap(h);
     if (WHOLE.includes(D)) assert.deepEqual(s.Root, before.Root);
@@ -999,12 +999,12 @@ for (const D of ['right', 'left', 'down', 'up', 'balanced'])
   test(`placement: ${D}: a block without followers changes only its own x (textAnchoredX), nothing else`, async () => {
     const h = await begin(D, { followers: [] });
     const before = snap(h), from = boxOf(h).w;
-    const x = h.view.textAnchoredX('t1', from, 560);
-    await h.view.resizeText('t1', 560, from);
+    const x = h.view.textNodes.textAnchoredX('t1', from, 560);
+    await h.view.textNodes.resizeText('t1', 560, from);
     await done(h);
     const s = snap(h);
     for (const k of Object.keys(before)) assert.deepEqual(s[k], k === 't1' ? { x, y: before.t1.y } : before[k], k);
-    await h.view.saveTextItem('t1', LONG);
+    await h.view.textNodes.saveTextItem('t1', LONG);
     await done(h);
     assert.deepEqual(snap(h), s, 'editing the text moves nothing');
   });
@@ -1022,11 +1022,11 @@ for (const how of ['keyboard', 'drag'])
       const from = h.view.mapLayout.textBoxOf('t1').width;
       assert.equal(from, auto0.w, `cycle ${cycle}: starts from automatic`);
       if (how === 'drag') { const el = h.view.mapCanvas.textEls.get('t1'); el.style.width = '120px'; el.addClass('has-width'); }
-      await h.view.resizeText('t1', 120, from);
+      await h.view.textNodes.resizeText('t1', 120, from);
       await done(h);
       assert.equal(bottomNow(), bottom, `cycle ${cycle}: bottom edge after widening`);
       assertNoOverlap(h, `cycle ${cycle} widened`);
-      await h.view.resizeText('t1', undefined, 120);
+      await h.view.textNodes.resizeText('t1', undefined, 120);
       await done(h);
       assert.equal(bottomNow(), bottom, `cycle ${cycle}: bottom edge after reset`);
       assertNoOverlap(h, `cycle ${cycle} reset`);

@@ -77,7 +77,7 @@ test('render: attached text under a shown topic, free text for an orphan, folded
 test('A4: add, edit, remove are one undo step each, make no note file, and undo/redo round-trip', async () => {
   const h = await harness();
   const files = h.noteFiles(), past = h.view.history.past.length;
-  h.view.addTextNodeUnder(h.root);
+  h.view.textNodes.addTextNodeUnder(h.root);
   await h.settle();
   let items = await h.onDisk();
   assert.equal(items.length, 1);
@@ -149,7 +149,7 @@ test('counter-example: presentation cannot edit text', async () => {
     h.textEl('t1').fire('dblclick', {});
     h.textEl('t1').fire('keydown', { key: 'Delete' });
     assert.equal(find(h.textEl('t1'), i => i.tag === 'textarea'), undefined, mode);
-    h.view.addTextNodeUnder(h.root);
+    h.view.textNodes.addTextNodeUnder(h.root);
     await h.settle();
     assert.equal((await h.onDisk()).length, 1, mode);
   }
@@ -160,7 +160,7 @@ test('canvas-text-node: add without a selection makes a free text block in the v
   h.view.mapCanvas.viewportEl = { clientWidth: 800, clientHeight: 600, getBoundingClientRect: () => ({ left: 0, right: 800, top: 0, bottom: 600 }) };
   h.view.selection.setSelected(null);
   const past = h.view.history.past.length;
-  h.view.addTextNodeUnder();
+  h.view.textNodes.addTextNodeUnder();
   await h.settle();
   const items = await h.onDisk();
   assert.equal(items.length, 1);
@@ -179,7 +179,7 @@ test('canvas-text-node: add without a selection makes a free text block in the v
 test('canvas-text-node: with a selected topic the command still hangs the block on the tree', async () => {
   const h = await harness();
   h.view.selection.setSelected(h.root.id);
-  h.view.addTextNodeUnder();
+  h.view.textNodes.addTextNodeUnder();
   await h.settle();
   assert.equal((await h.onDisk())[0].parentId, h.root.id);
 });
@@ -227,17 +227,17 @@ test('presentation order lists a text node among its parent children', async () 
 
 test('a render after add (file event, derived data) keeps the new text node in edit with focus on the textarea', async () => {
   const h = await harness();
-  h.view.addTextNodeUnder(h.root);
+  h.view.textNodes.addTextNodeUnder(h.root);
   await h.settle();
   const area = () => find(h.textEl(h.view.map.canvasItems[0].id), i => i.tag === 'textarea');
   assert.ok(area(), 'editor open after add');
-  assert.ok(h.view.editingTextId, 'editing');
+  assert.ok(h.view.textNodes.editingTextId, 'editing');
   area().value = 'draft kept';
   h.view.render(); // the later render that used to remove the textarea
   h.view.render();
   assert.ok(area(), 'editor still open after later renders');
   assert.equal(area().value, 'draft kept');
-  assert.equal(h.view.editingTextId, h.view.map.canvasItems[0].id);
+  assert.equal(h.view.textNodes.editingTextId, h.view.map.canvasItems[0].id);
   assert.equal((await h.onDisk())[0].text, 'Text', 'no blur commit wrote the draft early');
 });
 
@@ -269,12 +269,12 @@ test('adding a text node while its parent card has focus keeps the editor open (
   const doc = paintLikeHarness(h);
   h.view.render();
   doc.activeElement = h.view.mapCanvas.cardEls.get(h.root.id);
-  h.view.addTextNodeUnder(h.root);
+  h.view.textNodes.addTextNodeUnder(h.root);
   await h.settle();
   const id = h.view.map.canvasItems[0].id;
   const area = find(h.textEl(id), i => i.tag === 'textarea');
   assert.ok(area, 'textarea still present');
-  assert.equal(h.view.editingTextId, id);
+  assert.equal(h.view.textNodes.editingTextId, id);
   assert.equal(doc.activeElement, area, 'focus is on the textarea');
   assert.equal((await h.onDisk())[0].text, 'Text', 'nothing committed early');
 });
@@ -289,7 +289,7 @@ test('control: with an existing text node already in edit, a repaint keeps the e
   doc.activeElement = area();
   h.view.render();
   assert.ok(area(), 'editor kept');
-  assert.equal(h.view.editingTextId, 't1');
+  assert.equal(h.view.textNodes.editingTextId, 't1');
   assert.equal(doc.activeElement, area());
 });
 
@@ -339,19 +339,19 @@ test('canvas-text-node: link mode (button or L) connects the clicked card as one
   const h = await harness(() => [free()]);
   const past = h.view.history.past.length;
   find(h.textEl('f1'), i => i.hasClass('vam-text-node-connect')).click();
-  assert.equal(h.view.linkingTextId, 'f1');
+  assert.equal(h.view.textNodes.linkingTextId, 'f1');
   assert.match(h.view.mapCanvas.announcer.text, /Choose a card/);
   assert.ok(h.view.mapCanvas.stageEl.hasClass('is-linking'));
   clickCard(h, h.child.id);
   await h.settle();
   assert.deepEqual((await h.onDisk())[0].links, [h.child.id]);
   assert.equal(h.view.history.past.length, past + 1);
-  assert.equal(h.view.linkingTextId, null);
+  assert.equal(h.view.textNodes.linkingTextId, null);
   assert.ok(!h.view.mapCanvas.stageEl.hasClass('is-linking'));
   assert.equal(h.textEl('f1').attrs['aria-label'], 'Text node: Budget, linked to 1 cards');
   // Again: L, same card -> announced, not written twice.
   h.textEl('f1').fire('keydown', { key: 'l' });
-  assert.equal(h.view.linkingTextId, 'f1');
+  assert.equal(h.view.textNodes.linkingTextId, 'f1');
   clickCard(h, h.child.id);
   await h.settle();
   assert.equal(h.view.mapCanvas.announcer.text, 'Already connected.');
@@ -366,7 +366,7 @@ test('canvas-text-node: link mode with the keyboard (Enter on a focused card) an
   const h = await harness(() => [free()]);
   const past = h.view.history.past.length;
   const stage = h.view.mapCanvas.stageEl;
-  h.view.startLinking('f1');
+  h.view.textNodes.startLinking('f1');
   stage.fire('keydown', { key: 'Enter', target: h.view.mapCanvas.cardEls.get(h.root.id) });
   await h.settle();
   assert.deepEqual((await h.onDisk())[0].links, [h.root.id]);
@@ -375,25 +375,25 @@ test('canvas-text-node: link mode with the keyboard (Enter on a focused card) an
     () => stage.fire('click', { target: stage }),
     () => h.view.onClose()
   ]) {
-    h.view.startLinking('f1');
+    h.view.textNodes.startLinking('f1');
     cancel();
     await h.settle();
-    assert.equal(h.view.linkingTextId, null);
+    assert.equal(h.view.textNodes.linkingTextId, null);
     assert.ok(!stage.hasClass('is-linking'));
   }
   assert.equal(h.view.history.past.length, past + 1, 'only the accepted link wrote');
   // The block disappears while linking (deleted elsewhere): the next paint ends the mode.
-  h.view.startLinking('f1');
+  h.view.textNodes.startLinking('f1');
   await h.view.canvasItemEdits.changeCanvasItems('f1', items => items.filter(i => i.id !== 'f1'));
   h.view.render();
-  assert.equal(h.view.linkingTextId, null);
+  assert.equal(h.view.textNodes.linkingTextId, null);
 });
 
 test('closing the view clears canvas mode listeners and callbacks without restoring focus or writing', async () => {
   const h = await harness(() => [free()]);
   const released = [];
   let focus = 0, done = 0;
-  h.view.startLinking('f1');
+  h.view.textNodes.startLinking('f1');
   h.view.mapCanvas.textEls.get('f1').focus = () => { focus++; };
   h.view.picking = { topicId: h.root.id, kind: 'supports' };
   h.view.endPickingListeners = () => { released.push('pick'); h.view.endPickingListeners = null; };
@@ -406,7 +406,7 @@ test('closing the view clears canvas mode listeners and callbacks without restor
   assert.deepEqual(released, ['pick', 'place', 'menu']);
   assert.equal(h.view.picking, null);
   assert.equal(h.view.placing, null);
-  assert.equal(h.view.linkingTextId, null);
+  assert.equal(h.view.textNodes.linkingTextId, null);
   assert.equal(h.view.topicLinkMenu, null);
   assert.equal(h.view.mapCanvas.stageEl.hasClass('is-linking'), false);
   assert.equal(focus, 0);
@@ -430,14 +430,14 @@ test('canvas-text-node: clicking the empty viewport (not the 1px stage) cancels 
   const past = h.view.history.past.length;
   const viewport = element('div');
   h.view.mapCanvas.viewportEl = viewport;
-  h.view.startLinking('f1');
+  h.view.textNodes.startLinking('f1');
   viewport.fire('click', { target: viewport });
   await h.settle();
-  assert.equal(h.view.linkingTextId, null);
+  assert.equal(h.view.textNodes.linkingTextId, null);
   assert.ok(!h.view.mapCanvas.stageEl.hasClass('is-linking'));
   assert.match(h.view.mapCanvas.announcer.text, /cancel/i);
   assert.deepEqual(viewport.listeners.click, [], 'the viewport listener is removed with the mode');
-  h.view.startLinking('f1');
+  h.view.textNodes.startLinking('f1');
   clickCard(h, h.child.id);
   await h.settle();
   assert.deepEqual((await h.onDisk())[0].links, [h.child.id]);
@@ -554,8 +554,8 @@ test('canvas-text-node: presentation cannot start link mode or move a block', as
     const h = await harness(() => [free()]);
     if (mode === 'presentation') h.view.presentation = { order: [], currentId: 'x' };
     h.view.render();
-    h.view.startLinking('f1');
-    assert.equal(h.view.linkingTextId, null, mode);
+    h.view.textNodes.startLinking('f1');
+    assert.equal(h.view.textNodes.linkingTextId, null, mode);
     h.textEl('f1').fire('keydown', { key: 'ArrowRight' });
     await h.settle();
     assert.equal((await h.onDisk())[0].x, 600, mode);
@@ -660,7 +660,7 @@ test('text-node-width: arrows step 40, Home/End jump, Enter and double click go 
 
 test('text-node-width: editing an automatic block grows its width with the text (32..300) and gives it back on close; a set width stays', async () => {
   const h = await harness(() => [txt({ text: 'hi' }), free({ width: 180 })]);
-  h.view.startTextEdit('t1');
+  h.view.textNodes.startTextEdit('t1');
   const el = h.textEl('t1'), area = find(el, i => i.tag === 'textarea'), measure = find(el, i => i.classes.includes('vam-text-node-measure'));
   measure.offsetWidth = 120; area.fire('input');
   assert.equal(el.style.width, '136px');
@@ -670,7 +670,7 @@ test('text-node-width: editing an automatic block grows its width with the text 
   assert.equal(el.style.width, '32px');
   area.fire('keydown', { key: 'Escape' });
   assert.equal(el.style.width, undefined, 'automatic again after closing');
-  h.view.startTextEdit('f1');
+  h.view.textNodes.startTextEdit('f1');
   const fixed = h.textEl('f1');
   assert.equal(find(fixed, i => i.classes.includes('vam-text-node-measure')), undefined);
   find(fixed, i => i.tag === 'textarea').fire('input');

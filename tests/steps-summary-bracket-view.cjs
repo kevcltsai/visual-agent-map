@@ -456,7 +456,7 @@ test('C1 card context menu (B07): one topic gets the toolbar actions, then the â
   h.view.addNode = async parent => { calls.push(['add', parent?.id ?? null]); };
   h.view.cardTextEdit.startCardTitleEdit = node => calls.push(['rename', node.id]);
   h.view.openNodePanel = (node, mode) => calls.push(['panel', node.id, mode]);
-  h.view.selectSubtopics = node => calls.push(['select', node.id]);
+  h.view.chatMapLinks.selectSubtopics = node => calls.push(['select', node.id]);
   h.view.layoutControls.toggleCollapsed = node => calls.push(['fold', node.id]);
   h.view.textNodes.addTextNodeUnder = node => calls.push(['text', node.id]);
   h.view.openDetails = node => calls.push(['details', node.id]);

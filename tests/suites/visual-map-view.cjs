@@ -509,7 +509,7 @@ integrationTest('structure panel: choosing a parent moves the topic at once and 
   const nodes = [{ id: 'a', path: 'A.md', parentId: null, x: 80, y: 80 }, { id: 'b', path: 'B.md', parentId: null, x: 80, y: 400 }, { id: 'c', path: 'C.md', parentId: 'a', x: 400, y: 80 }];
   const changes = []; let closed = 0, removed = 0;
   const view = {
-    renderHypothesisSection() {}, renderMarkerSection() {}, renderLinkSection() {}, cardCoverLayer: { renderCoverSection() {} }, renderAiLockSection() {}, renderBranchLayoutSection() {}, branchLayoutChoices: () => [], cardSearchSources: VisualAgentMapView.prototype.cardSearchSources,
+    renderHypothesisSection() {}, renderMarkerSection() {}, topicLinks: { renderLinkSection() {} }, cardCoverLayer: { renderCoverSection() {} }, aiLockControl: { renderAiLockSection() {} }, renderBranchLayoutSection() {}, branchLayoutChoices: () => [], cardSearchSources: VisualAgentMapView.prototype.cardSearchSources,
     arrangeTree: VisualAgentMapView.prototype.arrangeTree,
     // The on-screen sibling order is covered by the move tests in steps-after-text-view.cjs; here the stored order is kept.
     moveLastAmongSiblings: VisualAgentMapView.prototype.moveLastAmongSiblings,
@@ -3432,8 +3432,8 @@ integrationTest('card search: texts exist in all three languages, the old picker
 });
 integrationTest('card settings: the AI lock is a Lock from AI button in More; once locked a pill in the title says so with Unlock and the More item hides', async () => {
   const fx = heDialog({}, 0);
-  fx.view.setAiLock = async (nodes, locked) => { fx.view.notes.get(nodes[0].id).aiLocked = locked ? true : undefined; };
-  const panel = dom.element('panel'), heading = dom.element('heading'); fx.view.renderAiLockSection(panel, fx.view.map.nodes[0], heading);
+  fx.view.aiLockControl.setAiLock = async (nodes, locked) => { fx.view.notes.get(nodes[0].id).aiLocked = locked ? true : undefined; };
+  const panel = dom.element('panel'), heading = dom.element('heading'); fx.view.aiLockControl.renderAiLockSection(panel, fx.view.map.nodes[0], heading);
   const pill = dom.find(heading, c => (c.cls ?? '').includes('vam-card-lock-pill')), section = dom.find(panel, c => (c.cls ?? '').includes('vam-ai-lock-section'));
   assert.equal(pill.hidden, true); assert.equal(section.hidden, false);
   dom.button(panel, 'Lock from AI').click(); await dom.tick();
@@ -3961,9 +3961,9 @@ integrationTest('topic-style: a branch change is one transaction writing only th
 integrationTest('topic-links: opening re-validates, refuses an unsafe href with a Notice, and opens a valid one without opener or referrer', () => {
   {
     const { view, notices, opened } = heFixture();
-    assert.equal(view.openTopicLink('https://example.com/a?b=1'), true);
+    assert.equal(view.topicLinks.openTopicLink('https://example.com/a?b=1'), true);
     assert.deepEqual(opened, [['https://example.com/a?b=1', '_blank', 'noopener,noreferrer']]);
-    for (const bad of ['javascript:alert(1)', 'JaVaScRiPt:alert(1)', ' javascript:1', 'data:text/html,x', 'file:///etc/passwd', 'obsidian://open', 'mailto:a@b.c', 'example.com', 'https://u:p@example.com', 42, null]) assert.equal(view.openTopicLink(bad), false, String(bad));
+    for (const bad of ['javascript:alert(1)', 'JaVaScRiPt:alert(1)', ' javascript:1', 'data:text/html,x', 'file:///etc/passwd', 'obsidian://open', 'mailto:a@b.c', 'example.com', 'https://u:p@example.com', 42, null]) assert.equal(view.topicLinks.openTopicLink(bad), false, String(bad));
     assert.equal(opened.length, 1, 'nothing else opened');
     assert.equal(notices.length, 11);
   }
@@ -3980,7 +3980,7 @@ integrationTest('topic-links: the card toolbar (selected card) holds a button wh
     assert.equal(button(1).text, '↗2'); assert.equal(button(1).attrs['aria-label'], 'Links: a.example, b.example');
     assert.equal(button(2), undefined, 'an unsafe stored value shows nothing');
     assert.equal(button(0).tabIndex, -1, 'out of the tab order until the card has focus (the focusin handler adds every card button)');
-    const card0 = view.mapCanvas.stageEl.children[0]; card0.matches = q => q === ':focus-within'; view.paintCardLinks(card0, header(0), 'fact');
+    const card0 = view.mapCanvas.stageEl.children[0]; card0.matches = q => q === ':focus-within'; view.topicLinks.paintCardLinks(card0, header(0), 'fact');
     assert.equal(button(0).tabIndex, 0, 'repainted while the card is focused: stays reachable by Tab');
     let stopped = 0;
     button(0).fire('pointerdown', { stopPropagation() { stopped++; } }); assert.equal(stopped, 1, 'a press is not a card gesture');
@@ -3994,7 +3994,7 @@ integrationTest('topic-links: the card toolbar (selected card) holds a button wh
     const items = dom.findAll(menu, c => c.tag === 'button');
     assert.deepEqual(items.map(c => c.text), ['a.example', 'b.example']); assert.ok(items.every(c => c.attrs.role === 'menuitem'));
     menu.fire('keydown', { key: 'Escape', target: items[0] });
-    assert.equal(view.topicLinkMenu, null, 'Escape closes the menu');
+    assert.equal(view.topicLinks.topicLinkMenu, null, 'Escape closes the menu');
     button(1).click(); dom.findAll(dom.find(view.contentEl, c => (c.cls ?? '').includes('vam-topic-link-menu')), c => c.tag === 'button')[1].click();
     assert.deepEqual(opened.at(-1), ['https://b.example/y', '_blank', 'noopener,noreferrer']);
   }
@@ -4004,12 +4004,12 @@ integrationTest('topic-links: the panel section lists and opens links in read-on
     for (const options of [{ integration: true }]) {
       const f = heFixture({ ...options, notes: heNotes([['fact', { links: ['https://a.example/x'] }], ['hyp', {}], ['other', {}]]) });
       if (options.integration) f.view.selection.toggleMultiSelect();
-      const panel = dom.element('panel'); f.view.renderLinkSection(panel, f.view.map.nodes[0]);
+      const panel = dom.element('panel'); f.view.topicLinks.renderLinkSection(panel, f.view.map.nodes[0]);
       assert.equal(dom.findAll(panel, c => c.tag === 'input').length, 0, `no input ${JSON.stringify(options)}`);
       assert.deepEqual(dom.findAll(panel, c => c.tag === 'button').map(b => b.attrs['aria-label']), ['Open a.example']);
       f.view.mapWrite.beginMapTransaction = () => assert.fail('no transaction');
-      assert.equal(await f.view.changeTopicLinks(f.view.map.nodes[0], { add: 'https://z.example' }), null);
-      const bare = dom.element('panel'); f.view.renderLinkSection(bare, f.view.map.nodes[1]); assert.equal(bare.children.length, 0, 'nothing to show, nothing to edit');
+      assert.equal(await f.view.topicLinks.changeTopicLinks(f.view.map.nodes[0], { add: 'https://z.example' }), null);
+      const bare = dom.element('panel'); f.view.topicLinks.renderLinkSection(bare, f.view.map.nodes[1]); assert.equal(bare.children.length, 0, 'nothing to show, nothing to edit');
     }
     const f = heFixture({ notes: heNotes([['fact', { links: ['https://a.example/x'] }], ['hyp', {}], ['other', {}]]) });
     const { view } = f; view.mapQueue.enqueue = work => work();
@@ -4017,7 +4017,7 @@ integrationTest('topic-links: the panel section lists and opens links in read-on
     view.mapWrite.beginMapTransaction = () => tx; view.history = { push() {} }; view.mapWrite.refreshAfterSavedChange = async () => {};
     const calls = [];
     view.plugin.repo.writeTopicLinks = async (path, change) => { calls.push(change); const note = view.notes.get('fact'); if ('add' in change) { if (change.add === 'dup') return { ok: false, reason: 'duplicate' }; if (change.add === 'bad') return { ok: false, reason: 'invalid' }; note.links = [...note.links, change.add]; } else note.links = note.links.filter(h => h !== change.remove.href); return { ok: true, next: note.links }; };
-    const panel = dom.element('panel'); view.renderLinkSection(panel, view.map.nodes[0]);
+    const panel = dom.element('panel'); view.topicLinks.renderLinkSection(panel, view.map.nodes[0]);
     const status = dom.find(panel, c => c.attrs['aria-live'] === 'polite');
     const input = dom.find(panel, c => c.tag === 'input'); assert.equal(input.attrs['aria-label'], 'Add a link');
     input.value = 'bad'; dom.findAll(panel, c => c.tag === 'button').find(b => b.text === 'Add').click(); await dom.tick();
@@ -4038,11 +4038,11 @@ integrationTest('topic-links: a refused write leaves no undo step; the link menu
   view.mapWrite.beginMapTransaction = () => tx; view.history = { push: e => pushed.push(e) }; view.mapWrite.refreshAfterSavedChange = async () => {};
   for (const reason of ['invalid', 'duplicate', 'too-many']) {
     view.plugin.repo.writeTopicLinks = async () => ({ ok: false, reason });
-    assert.deepEqual({ ...(await view.changeTopicLinks(view.map.nodes[0], { add: 'x' })) }, { ok: false, reason });
+    assert.deepEqual({ ...(await view.topicLinks.changeTopicLinks(view.map.nodes[0], { add: 'x' })) }, { ok: false, reason });
   }
   assert.equal(pushed.length, 0, 'refused writes push no history');
   view.plugin.repo.writeTopicLinks = async () => ({ ok: true, next: ['https://a.example/'] });
-  assert.equal((await view.changeTopicLinks(view.map.nodes[0], { add: 'https://a.example/' })).ok, true); assert.equal(pushed.length, 1);
+  assert.equal((await view.topicLinks.changeTopicLinks(view.map.nodes[0], { add: 'https://a.example/' })).ok, true); assert.equal(pushed.length, 1);
   // The menu: the app blurs focus after the click; a deferred focus puts it back on the first item.
   const timers = [];
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian }, { setTimeout: run => { timers.push(run); return timers.length; }, clearTimeout() {} });
@@ -4050,10 +4050,10 @@ integrationTest('topic-links: a refused write leaves no undo step; the link menu
   const doc = { activeElement: null, addEventListener() {}, removeEventListener() {} };
   const focusable = () => ({ attrs: {}, listeners: {}, setAttr(n, v) { this.attrs[n] = v; }, addEventListener(n, fn) { this.listeners[n] = fn; }, focus() { doc.activeElement = this; }, remove() {}, contains(x) { return x === this || (this.kids ?? []).includes(x); }, getBoundingClientRect: () => ({ left: 0, top: 0, bottom: 0 }), style: {}, createEl() { const el = focusable(); (this.kids ??= []).push(el); return el; }, createDiv() { return focusable(); } });
   menuView.contentEl = Object.assign(focusable(), { ownerDocument: doc });
-  menuView.linkHost = href => href; menuView.topicLinkMenu = null;
+  menuView.topicLinks.linkHost = href => href; menuView.topicLinks.topicLinkMenu = null;
   const trigger = focusable();
-  menuView.showTopicLinkMenu(trigger, ['https://a.example/', 'https://b.example/']);
-  const first = menuView.topicLinkMenu.menu.kids[0];
+  menuView.topicLinks.showTopicLinkMenu(trigger, ['https://a.example/', 'https://b.example/']);
+  const first = menuView.topicLinks.topicLinkMenu.menu.kids[0];
   assert.equal(doc.activeElement, first, 'focus on the first item at once (keyboard open)');
   doc.activeElement = { body: true };
   assert.equal(timers.length, 1); timers[0]();
@@ -4078,15 +4078,15 @@ integrationTest('topic-links: adding is one transaction; one undo restores the e
   const pushed = []; view.history = { push: entry => pushed.push(entry) };
   await view.mapWrite.refreshAfterSavedChange();
   const before = contents.get(topic.path), at = () => view.map.nodes[0];
-  const result = await view.changeTopicLinks(at(), { add: 'https://example.com/p' });
+  const result = await view.topicLinks.changeTopicLinks(at(), { add: 'https://example.com/p' });
   assert.equal(result.ok, true); assert.equal(pushed.length, 1);
   assert.deepEqual(plain(view.notes.get(at().id).links), ['https://example.com/p']); assert.match(contents.get(topic.path), /topic-links/);
   await pushed[0].undo(); assert.equal(contents.get(topic.path), before, 'one undo gives back the exact note text');
   await pushed[0].redo(); assert.match(contents.get(topic.path), /https:\/\/example\.com\/p/);
   await view.mapWrite.refreshAfterSavedChange();
-  assert.equal((await view.changeTopicLinks(at(), { add: 'javascript:alert(1)' })).ok, false);
+  assert.equal((await view.topicLinks.changeTopicLinks(at(), { add: 'javascript:alert(1)' })).ok, false);
   assert.doesNotMatch(contents.get(topic.path), /javascript/);
-  await view.changeTopicLinks(at(), { remove: { href: 'https://example.com/p' } });
+  await view.topicLinks.changeTopicLinks(at(), { remove: { href: 'https://example.com/p' } });
   assert.doesNotMatch(contents.get(topic.path), /topic-links/, 'emptied list removes the key');
 });
 integrationTest('topic-links: the outline marks a row with an aria-hidden arrow and adds the link count to its name; it opens nothing', () => {

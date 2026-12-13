@@ -1,6 +1,8 @@
 import { MapQueue } from "./map-queue";
 import { applyCardSize, TopicProperties } from "./topic-properties";
 import { UiParts } from "./ui-parts";
+import { TopicLinks } from "./topic-links";
+import { AiLockControl } from "./ai-lock-control";
 import { type NoteLoadState, NoteLoading } from "./note-loading";
 import { CardPaintPass } from "./card-paint-pass";
 import { BranchFocus } from "./branch-focus";
@@ -52,7 +54,7 @@ import { TreeProofMenu } from "./tree-proof-menu";
 import { StructureReviewControl } from "./structure-review-control";
 import { MERGE_DONE_NOTICE_MS, MergeFlow } from "./merge-flow";
 import { CardTaskContext } from "./card-task-context";
-import { CardMarks, toolsMeta, toolsMetaCells } from "./card-marks";
+import { CardMarks, toolsMetaCells } from "./card-marks";
 import { TreeAlignment } from "./tree-alignment";
 import { boxOf, MapCanvas, type AnchorLine } from "./map-canvas";
 import { TopicChatTurns } from "./topic-chat-turn";
@@ -131,7 +133,6 @@ import {
   type RelationBox
 } from "./relation-geometry";
 import { TOPIC_MARKERS, markerLabelKey, markerSymbol, type TopicMarker } from "../../topic-markers";
-import { normalizeTopicLink, readTopicLinks, TOPIC_LINKS_MAX, type AddTopicLinkResult } from "../../topic-links";
 import { TOPIC_COLORS, branchNoteIds } from "../../topic-colors";
 import {
   appendImageEmbed,
@@ -456,10 +457,6 @@ const CARD_TOOL_CLASSES: Partial<Record<CardActionId, string>> = {
   "ai-lock": "vam-card-tool-ai-lock",
   "ai-settings": "vam-card-tool-ai-settings"
 };
-/** The link button drawn in each card header, so a refresh can replace it. */
-const cardLinkButtons = new WeakMap<HTMLElement, HTMLButtonElement>();
-/** The AI lock button of each locked card, so a repaint replaces it instead of adding a second. */
-const cardAiLockButtons = new WeakMap<HTMLElement, HTMLButtonElement>();
 let mapSourcesPanelSeq = 0;
 /** The select tool's inline icon (drawn like the approved mock-up); colour follows `currentColor`. */
 function appendSelectSvg(parent: HTMLElement): void {
@@ -1072,8 +1069,6 @@ export class VisualAgentMapView extends ItemView {
     }));
   }
   private hoverTimer: number | null = null;
-  /** The open menu of a card's several links, if any. */
-  private topicLinkMenu: { menu: HTMLElement; trigger: HTMLElement; cleanup: () => void } | null = null;
   private hoverCard: HTMLElement | null = null;
   /** The unsaved-answer block of the open hover card, repainted as the preview grows. */
   private hoverResearch: { path: string; block: HTMLElement; summary: HTMLElement; detail: HTMLElement } | null = null;
@@ -2426,6 +2421,32 @@ export class VisualAgentMapView extends ItemView {
       render: () => this.render(),
       fitCards: ids => this.fitCards(ids),
       mapNodeById: id => this.cardPaintPass.mapNodeById(id)
+    }));
+  }
+  private topicLinksState?: TopicLinks;
+  /** A topic's links: the card's link button and its menu, and the link section of the topic panel (topic-links.ts). */
+  get topicLinks(): TopicLinks {
+    return (this.topicLinksState ??= new TopicLinks({
+      session: () => this.session,
+      contentEl: () => this.contentEl,
+      topicProperties: () => this.topicProperties,
+      mapQueue: () => this.mapQueue,
+      mapWrite: () => this.mapWrite,
+      uiParts: () => this.uiParts
+    }));
+  }
+  private aiLockControlState?: AiLockControl;
+  /** The AI lock of a topic: the write, the card's lock button and the panel's switch (ai-lock-control.ts). */
+  get aiLockControl(): AiLockControl {
+    return (this.aiLockControlState ??= new AiLockControl({
+      session: () => this.session,
+      cardContext: () => this.cardContext,
+      cardRuns: () => this.cardRuns,
+      cardMarks: () => this.cardMarks,
+      selection: () => this.selection,
+      mapQueue: () => this.mapQueue,
+      mapWrite: () => this.mapWrite,
+      uiParts: () => this.uiParts
     }));
   }
   private uiPartsState?: UiParts;
@@ -4446,7 +4467,7 @@ export class VisualAgentMapView extends ItemView {
     this.textNodes.cancelLinking(false, false);
     this.imageAnchors.cancelPicking(false);
     this.imageAnchors.cancelPlacing(false, false);
-    this.closeTopicLinkMenu();
+    this.topicLinks.closeTopicLinkMenu();
   }
   /** Lists the connected cards of a free block under its button; choosing one removes that connection (one undo step). */
   private openUnlinkMenu(id: string, anchor: HTMLElement): void {
@@ -6260,7 +6281,7 @@ export class VisualAgentMapView extends ItemView {
       chooseParent: copy => this.chooseSelectedParent(copy),
       synthesize: () => this.selectionSynthesis.integrateSelected(),
       addFrame: () => this.openAddBoundary(),
-      setAiLock: (nodes, locked) => this.mapQueue.enqueue(() => this.setAiLock(nodes, locked)),
+      setAiLock: (nodes, locked) => this.mapQueue.enqueue(() => this.aiLockControl.setAiLock(nodes, locked)),
       removeSelected: () => this.confirmRemoveSelected(),
       finishSelection: () => this.applySelectionChange(this.selection.toggleMultiSelect()),
       exploreImage: id => this.imageActions.exploreImage(id)
@@ -6589,7 +6610,7 @@ export class VisualAgentMapView extends ItemView {
       this.inlineSummary = null;
     this.inlineSummaryInput = null;
     // The link menu's document listener outlives its DOM unless it is explicitly closed.
-    this.closeTopicLinkMenu();
+    this.topicLinks.closeTopicLinkMenu();
     this.contentEl.empty();
     this.contentEl.removeClass?.("is-notes-loading");
     this.contentEl.toggleClass("is-focus-mode", this.branchFocusView.focusMode && !!this.map);
@@ -7495,13 +7516,13 @@ export class VisualAgentMapView extends ItemView {
     // Markers (done, warning, star, priority): decorative symbols in the header, named in the card's accessible name.
     this.cardMarks.paintCardMarkers(card, header, node.id);
     this.cardMarks.paintTreeTag(card, node.id);
-    this.paintCardLinks(card, tools, node.id);
+    this.topicLinks.paintCardLinks(card, tools, node.id);
     // The model tag follows the link count in the toolbar's meta cell (see paintModelTag).
     this.cardMarks.paintModelTag(card, tools, note);
     // The topic colour comes last: its attribute and its name part (see paintCardColor).
     this.cardMarks.paintCardColor(card, note);
     this.cardMarks.paintCardStyle(card, note);
-    if (header) this.paintAiLock(card, header, node);
+    if (header) this.aiLockControl.paintAiLock(card, header, node);
     // Failure reasons are shown on the card, not only in a hover tooltip.
     const errorDetails: string[] = [];
     if (note?.detailFormatIssues?.length) {
@@ -7719,7 +7740,7 @@ export class VisualAgentMapView extends ItemView {
       cls: "vam-card-detail-line",
       text: t(
         "ui.card_detail_line_0_1_2",
-        this.linksOf(node.id).length,
+        this.topicLinks.linksOf(node.id).length,
         t(TOPIC_KIND_SHAPES[kind].labelKey),
         this.cardPaintPass.paintChildren?.get(node.id)?.length ?? 0
       )
@@ -8788,7 +8809,7 @@ export class VisualAgentMapView extends ItemView {
     if (header) this.cardMarks.paintCardMarkers(card, header, node.id);
     this.cardMarks.paintTreeTag(card, node.id);
     if (tools) {
-      this.paintCardLinks(card, tools, node.id);
+      this.topicLinks.paintCardLinks(card, tools, node.id);
       this.cardMarks.paintModelTag(card, tools, note);
     }
     if (header) {
@@ -8797,7 +8818,7 @@ export class VisualAgentMapView extends ItemView {
     }
     this.cardMarks.paintCardColor(card, note);
     this.cardMarks.paintCardStyle(card, note);
-    if (header) this.paintAiLock(card, header, node);
+    if (header) this.aiLockControl.paintAiLock(card, header, node);
     // A new title or summary changes the text's height, and the shape's padding follows it.
     this.fitKindShape(card, this.cardContext.shapeKindOf(node.id));
     if (redrawEdges) this.drawEdges();
@@ -9207,7 +9228,7 @@ export class VisualAgentMapView extends ItemView {
         }
       }
       this.renderMarkerSection(panel, node);
-      this.renderLinkSection(panel, node);
+      this.topicLinks.renderLinkSection(panel, node);
       this.renderHypothesisSection(panel, node, close, "relations");
     }
     if (this.branchLayoutChoices(node).length) this.renderBranchLayoutSection(panel, node);
@@ -9217,7 +9238,7 @@ export class VisualAgentMapView extends ItemView {
       this.uiParts.button(style, t("ui.note_style_menu"), () => void this.topicProperties.chooseTopicStyle(node));
     }
     if (note) {
-      this.renderAiLockSection(panel, node, heading);
+      this.aiLockControl.renderAiLockSection(panel, node, heading);
     }
     // Removing a card lives in its right-click menu; this dialog only closes.
     const actions = (host ?? panel).createDiv("vam-next-actions");
@@ -9430,339 +9451,6 @@ export class VisualAgentMapView extends ItemView {
       }
     };
     paint();
-  }
-  /** The valid http(s) links of a topic, re-checked on every read (the note may have been edited by hand). */
-  private linksOf(id: string): string[] {
-    return readTopicLinks({ "topic-links": this.notes.get(id)?.links });
-  }
-  /** The only way a topic link is opened: validated again, then handed to the system browser without opener or referrer. */
-  private openTopicLink(href: string): boolean {
-    const clean = normalizeTopicLink(href);
-    if (!clean) {
-      new Notice(t("ui.topic_link_blocked"));
-      return false;
-    }
-    window.open(clean, "_blank", "noopener,noreferrer");
-    return true;
-  }
-  private linkHost(href: string): string {
-    try {
-      return new URL(href).host || href;
-    } catch {
-      return href;
-    }
-  }
-  /** Draws the link button in the card's toolbar: `↗` (with the count when several); its aria-label lists the hosts. */
-  private paintCardLinks(card: HTMLElement, tools: HTMLElement, id: string): void {
-    const old = cardLinkButtons.get(card);
-    cardLinkButtons.delete(card);
-    const links = this.linksOf(id);
-    if (!links.length) {
-      old?.remove();
-      return;
-    }
-    const hosts = links.map(href => this.linkHost(href)).join(t("ui.list_separator"));
-    const button = toolsMeta(tools).createEl("button", {
-      cls: "vam-card-links",
-      text: links.length > 1 ? `↗${links.length}` : "↗"
-    });
-    button.type = "button";
-    // Same rule as the card's other tools (focusin/focusout): in the tab order only while the card has focus.
-    button.tabIndex = card.matches(":focus-within") ? 0 : -1;
-    button.setAttr("aria-label", t("ui.topic_links_aria_0", hosts));
-    button.setAttr("title", hosts);
-    // A press on the button is not a card gesture: no selection, no drag, no hover preview.
-    button.addEventListener("pointerdown", event => event.stopPropagation());
-    button.addEventListener("dblclick", event => event.stopPropagation());
-    button.addEventListener("click", event => {
-      event.stopPropagation();
-      event.preventDefault();
-      const current = this.linksOf(id);
-      if (current.length === 1) this.openTopicLink(current[0]);
-      else if (current.length) this.showTopicLinkMenu(button, current);
-    });
-    if (old) old.replaceWith(button);
-    else toolsMeta(tools).insertBefore(button, toolsMeta(tools).firstChild);
-    cardLinkButtons.set(card, button);
-  }
-  /** A small menu of the topic's links (one item per host); arrow keys move, Enter opens, Escape closes and returns focus. */
-  private showTopicLinkMenu(trigger: HTMLElement, links: string[]): void {
-    this.closeTopicLinkMenu();
-    const menu = this.contentEl.createDiv("vam-topic-link-menu");
-    menu.setAttr("role", "menu");
-    menu.setAttr("aria-label", t("ui.topic_links"));
-    const items = links.map(href => {
-      const item = menu.createEl("button", { text: this.linkHost(href), cls: "vam-topic-link-item" });
-      item.type = "button";
-      item.setAttr("role", "menuitem");
-      item.setAttr("title", href);
-      item.setAttr("aria-label", t("ui.topic_link_open_0", this.linkHost(href)));
-      item.addEventListener("click", event => {
-        event.stopPropagation();
-        this.closeTopicLinkMenu(false);
-        this.openTopicLink(href);
-      });
-      return item;
-    });
-    const box = this.contentEl.getBoundingClientRect(),
-      at = trigger.getBoundingClientRect();
-    menu.style.left = `${Math.max(0, at.left - box.left)}px`;
-    menu.style.top = `${Math.max(0, at.bottom - box.top + 2)}px`;
-    menu.addEventListener("keydown", event => {
-      const index = items.indexOf(event.target as HTMLButtonElement);
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        this.closeTopicLinkMenu(true);
-      } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-        event.preventDefault();
-        event.stopPropagation();
-        items[(index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length].focus();
-      } else if (event.key === "Tab") this.closeTopicLinkMenu(true);
-      else event.stopPropagation();
-    });
-    const doc = this.contentEl.ownerDocument;
-    const outside = (event: Event): void => {
-      if (!menu.contains(event.target as Node) && event.target !== trigger) this.closeTopicLinkMenu(false);
-    };
-    doc.addEventListener("pointerdown", outside, true);
-    this.topicLinkMenu = { menu, trigger, cleanup: () => doc.removeEventListener("pointerdown", outside, true) };
-    items[0]?.focus();
-    // After a pointer click the app blurs the clicked button once the event finishes; take focus back once it has.
-    window.setTimeout(() => {
-      if (this.topicLinkMenu?.menu === menu && !menu.contains(doc.activeElement)) items[0]?.focus();
-    }, 0);
-  }
-  private closeTopicLinkMenu(restoreFocus = false): void {
-    const open = this.topicLinkMenu;
-    if (!open) return;
-    this.topicLinkMenu = null;
-    open.cleanup();
-    open.menu.remove();
-    if (restoreFocus) open.trigger.focus();
-  }
-  /** The topic panel's link section: every link can be opened; adding and removing need an editable map. */
-  private renderLinkSection(panel: HTMLElement, node: MapNode): void {
-    const editable = this.topicProperties.markersEditable(node);
-    if (!editable && !this.linksOf(node.id).length) return;
-    const section = panel.createDiv("vam-inspector-section vam-link-section");
-    section.createEl("strong", { text: t("ui.topic_links"), cls: "vam-topic-tree-heading vam-section-heading" });
-    const status = section.createDiv({ cls: "vam-hint vam-topic-link-status" });
-    status.setAttr("role", "status");
-    status.setAttr("aria-live", "polite");
-    const list = section.createEl("ul", { cls: "vam-topic-link-list" });
-    const say = (text: string): void => {
-      status.setText(text);
-    };
-    const paint = (focus?: "input" | number): void => {
-      list.empty();
-      this.linksOf(node.id).forEach((href, index) => {
-        const row = list.createEl("li", { cls: "vam-topic-link-row" });
-        const open = row.createEl("button", { text: href, cls: "vam-topic-link-open" });
-        open.type = "button";
-        open.setAttr("title", t("ui.topic_link_open"));
-        open.setAttr("aria-label", t("ui.topic_link_open_0", this.linkHost(href)));
-        open.addEventListener("click", () => this.openTopicLink(href));
-        if (editable) {
-          const remove = row.createEl("button", { text: "×", cls: "vam-topic-link-remove" });
-          remove.type = "button";
-          remove.setAttr("aria-label", t("ui.topic_link_remove_0", this.linkHost(href)));
-          remove.addEventListener("click", () =>
-            this.mapQueue.enqueue(async () => {
-              const result = await this.changeTopicLinks(node, { remove: { href } });
-              if (result?.ok) say(t("ui.topic_link_removed"));
-              paint(Math.min(index, this.linksOf(node.id).length - 1));
-            })
-          );
-        }
-      });
-      if (focus === "input") input?.focus();
-      else if (typeof focus === "number" && focus >= 0)
-        list.querySelectorAll<HTMLElement>(".vam-topic-link-open")[focus]?.focus();
-      else if (typeof focus === "number") input?.focus();
-    };
-    let input: HTMLInputElement | null = null;
-    if (editable) {
-      const form = section.createDiv("vam-topic-link-form");
-      const field = form.createEl("input", { cls: "vam-topic-link-input" });
-      input = field;
-      field.type = "text";
-      field.setAttr("aria-label", t("ui.topic_link_input_label"));
-      field.setAttr("placeholder", t("ui.topic_link_input_placeholder"));
-      field.setAttr("maxlength", "2048");
-      field.setAttr("inputmode", "url");
-      const submit = (): void => {
-        const value = field.value;
-        this.mapQueue.enqueue(async () => {
-          const result = await this.changeTopicLinks(node, { add: value });
-          if (!result) say(t("ui.topic_link_readonly"));
-          else if (result.ok) {
-            field.value = "";
-            say(t("ui.topic_link_added"));
-          } else
-            say(
-              result.reason === "invalid"
-                ? t("ui.topic_link_invalid")
-                : result.reason === "duplicate"
-                  ? t("ui.topic_link_duplicate")
-                  : t("ui.topic_link_too_many_0", String(TOPIC_LINKS_MAX))
-            );
-          paint("input");
-        });
-      };
-      const add = this.uiParts.button(form, t("ui.topic_link_add"), submit);
-      add.type = "button";
-      field.addEventListener("keydown", event => {
-        event.stopPropagation();
-        if (event.key === "Enter" && !event.isComposing) {
-          event.preventDefault();
-          submit();
-        }
-      });
-    } else say(t("ui.topic_link_readonly"));
-    paint();
-  }
-  /** Adds or removes one link: the note's `topic-links` and Map.md (viewport only) in one undoable step. Null when not editable. */
-  private async changeTopicLinks(
-    node: MapNode,
-    change: { add: string } | { remove: { href: string } }
-  ): Promise<AddTopicLinkResult | null> {
-    if (!this.map || !this.topicProperties.markersEditable(node)) return null;
-    const viewport = clone(this.map.viewport);
-    let result: AddTopicLinkResult = { ok: true, next: [] };
-    const entry = await this.mapWrite
-      .beginMapTransaction()
-      .rewriteNote(node.path, async (path, _attachment, scoped) => {
-        result = await scoped.writeTopicLinks(path, change);
-      })
-      .editMap(this.path, map => {
-        map.viewport = clone(viewport);
-      })
-      .commit({ deferRebuild: true, label: t("ui.topic_links") });
-    // A refused write changed nothing, so there is nothing to undo.
-    if (result.ok) this.history.push(entry);
-    await this.mapWrite.refreshAfterSavedChange();
-    return result;
-  }
-  /**
-   * Locks or unlocks the topics for AI (`ai-locked`) in one undoable step: the notes and Map.md (viewport only).
-   * Locking first stops the AI runs on them; their late results are fenced at write time. Not on AIM maps.
-   */
-  async setAiLock(nodes: readonly MapNode[], locked: boolean): Promise<void> {
-    if (!this.map) return;
-    // The flow's managed cards are locked by the flow itself; the user's switch never touches them.
-    const targets = nodes.filter(
-      node =>
-        !this.cardContext.isArgumentCard(node.id) &&
-        !!this.notes.get(node.id) &&
-        (this.notes.get(node.id)?.aiLocked === true) !== locked
-    );
-    if (!targets.length) return;
-    if (locked) for (const node of targets) this.cardRuns.stop(node.path);
-    const viewport = clone(this.map.viewport);
-    let transaction = this.mapWrite.beginMapTransaction();
-    for (const target of targets)
-      transaction = transaction.rewriteNote(target.path, (path, _attachment, scoped) =>
-        scoped.writeAiLocked(path, locked)
-      );
-    const entry = await transaction
-      .editMap(this.path, map => {
-        map.viewport = clone(viewport);
-      })
-      .commit({ deferRebuild: true, label: t("ui.ai_lock") });
-    this.history.push(entry);
-    await this.mapWrite.refreshAfterSavedChange();
-  }
-  /** The AI lock switch of the topic panel: one `aria-pressed` button, pressed while the topic is locked. */
-  /**
-   * The AI lock of the card settings: a locked card says so in a pill beside the title (`heading`) with Unlock next to it;
-   * an unlocked card offers Lock inside "More" (`panel`). An argument card is locked by the research flow: pill only.
-   */
-  private renderAiLockSection(panel: HTMLElement, node: MapNode, heading: HTMLElement): void {
-    if (!this.map || this.selection.state.multiSelectMode) return;
-    const pill = heading.createSpan({ cls: "vam-card-lock-pill", attr: { role: "status", "aria-live": "polite" } });
-    if (this.cardContext.isArgumentCard(node.id)) {
-      pill.createSpan({ text: t("ui.card_settings_locked_managed") });
-      return;
-    }
-    const section = panel.createDiv("vam-inspector-section vam-ai-lock-section");
-    // The metadata cache may lag behind the write, so the state after a click is tracked here.
-    let locked = this.notes.get(node.id)?.aiLocked === true;
-    const toggle = (): void => {
-      this.mapQueue.enqueue(async () => {
-        await this.setAiLock([node], !locked);
-        locked = !locked;
-        paint(true);
-      });
-    };
-    const paint = (focus = false): void => {
-      pill.empty();
-      section.empty();
-      pill.hidden = !locked;
-      section.hidden = locked;
-      if (locked) {
-        pill.createSpan({ text: t("ui.card_settings_locked") });
-        const unlock = pill.createEl("button", { text: t("ui.card_settings_unlock"), cls: "vam-card-lock-unlock" });
-        unlock.type = "button";
-        unlock.addEventListener("click", toggle);
-        if (focus) unlock.focus();
-        return;
-      }
-      section.createEl("strong", { text: t("ui.ai_lock"), cls: "vam-topic-tree-heading vam-section-heading" });
-      const lock = this.uiParts.button(section, t("ui.ai_lock_toggle"), toggle);
-      lock.addClass("vam-card-lock-button");
-      section.createEl("p", { cls: "vam-hint vam-ai-lock-hint", text: t("ui.ai_lock_hint") });
-      if (focus) lock.focus();
-    };
-    paint();
-  }
-  /**
-   * A locked card shows a lock button in its header (a click unlocks) and says "locked" in its accessible name. Safe to
-   * call again on the same card: the old button goes first.
-   */
-  private paintAiLock(card: HTMLElement, header: HTMLElement, node: MapNode): void {
-    const old = cardAiLockButtons.get(card);
-    if (old) {
-      old.remove();
-      cardAiLockButtons.delete(card);
-      delete card.dataset.aiLocked;
-    }
-    const managed = this.cardContext.isArgumentCard(node.id);
-    const locked = managed || this.notes.get(node.id)?.aiLocked === true;
-    // An AI card carries the lock button always (shown on hover or focus); any other card only while it is locked.
-    const aiCard = !aiCardsHidden() && !managed && isAiCard(this.notes.get(node.id));
-    if (!this.map || (!locked && !aiCard)) return;
-    if (locked) card.dataset.aiLocked = "true";
-    const button = header.createEl("button", { cls: `vam-card-ai-lock${locked ? "" : " is-hover-only"}` });
-    cardAiLockButtons.set(card, button);
-    button.type = "button";
-    setIcon(button, "lock");
-    // Locked says so in words next to the icon, never by a dimmed card alone (V3.3 P1.2).
-    if (locked) button.createSpan({ cls: "vam-card-ai-lock-label", text: t("ui.card_state_locked") });
-    button.tabIndex = -1;
-    if (managed) {
-      // The argument flow owns this card: always locked, and the button offers nothing to unlock.
-      button.disabled = true;
-      button.setAttr("aria-disabled", "true");
-      button.setAttr("aria-pressed", "true");
-      button.setAttr("aria-label", t("ui.ai_lock_state_managed"));
-      button.setAttr("title", t("ui.ai_lock_state_managed"));
-    } else {
-      const name = t(locked ? "ui.ai_unlock_card" : "ui.ai_lock_card");
-      button.setAttr("aria-label", name);
-      button.setAttr("title", name);
-      button.setAttr("aria-pressed", String(locked));
-    }
-    button.addEventListener("pointerdown", event => event.stopPropagation());
-    button.addEventListener("dblclick", event => event.stopPropagation());
-    button.addEventListener("click", event => {
-      event.stopPropagation();
-      event.preventDefault();
-      this.mapQueue.enqueue(() => this.setAiLock([node], !locked));
-    });
-    const named = this.cardMarks.cardName(card);
-    if (locked && named && !named.includes(t("ui.ai_locked_state")))
-      this.cardMarks.labelCard(card, t("ui.topic_card_label_0_1", named, t("ui.ai_locked_state")));
   }
   /**
    * The six-type switch, a hypothesis's leaning and strength, and the relations that start or end at this topic. `part`

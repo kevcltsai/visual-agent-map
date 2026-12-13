@@ -198,7 +198,7 @@ test('A5 ids: a made id that collides with a topic id or an anchor of the pictur
 
 test('A5 lock: link_anchor to an AI-locked topic is skipped, the anchor itself is still placed', async () => {
   const h = await harness();
-  await h.view.setAiLock([h.view.map.nodes.find(n => n.id === h.ids.a)], true);
+  await h.view.aiLockControl.setAiLock([h.view.map.nodes.find(n => n.id === h.ids.a)], true);
   const lines = await h.apply([addAnchor('p1', 0.2, 0.2, 'A'), link('anchor:p1', h.ids.a), link('anchor:p1', h.ids.b)]);
   assert.deepEqual(statuses(lines), ['done', 'skipped', 'done'], JSON.stringify(lines));
   assert.equal((await h.image()).relations.length, 1);

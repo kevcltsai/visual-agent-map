@@ -464,10 +464,8 @@ test('P4b: the topic panel offers the cover toggle, aria-pressed while the cover
   const panelOf = async (text, editable = true) => {
     const h = await coverHarness(text);
     const calls = [];
-    Object.assign(h.view, {
-      enqueue: fn => fn(),
-      changeTopicCover: async node => { calls.push(node.id); return {}; }
-    });
+    h.view.enqueue = fn => fn();
+    h.view.cardCoverLayer.changeTopicCover = async node => { calls.push(node.id); return {}; };
     if (!editable) h.view.selection.toggleMultiSelect();
     h.view.map = { nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
     const panel = dom.element('div');

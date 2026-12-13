@@ -32,7 +32,7 @@ export interface TitleSuggestHost {
   whenEditing(action: () => void): void;
   outlineImportTarget(): OutlineImportTarget;
   captureBackgroundSession(): () => boolean;
-  noteChange(node: MapNode, patch: NotePatch, sink: undefined, rejectAiCard: true): Promise<unknown>;
+  noteChange: (node: MapNode, patch: NotePatch, sink: undefined, rejectAiCard: true) => Promise<unknown>;
 }
 
 /** The "suggested title" a research leaves on a card: the block on the card, the status bar line, the joint review and applying or keeping one. */

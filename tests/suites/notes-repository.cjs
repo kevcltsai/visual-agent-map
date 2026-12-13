@@ -395,6 +395,21 @@ integrationTest('external rename reconciliation only follows a unique matching n
   assert.equal(await second.repo.reconcileMissingNodePaths(), 0);
   assert.equal((await second.repo.readMap(otherMap)).nodes[0].path, other.path);
 });
+integrationTest('a note backup is never taken for the new place of a card note', async () => {
+  const { repo, app, contents, files } = fixture(); const n = await topicNote(repo, 'Backed up');
+  const mapPath = 'Agent Workspace/Topics/map-a/Map.md', doc = { id: 'map-a', title: 'Map A', version: 1, nodes: [n], viewport: { x: 0, y: 0, zoom: 1 } };
+  await app.vault.create(mapPath, core.serializeMap(doc));
+  const original = contents.get(n.path), backup = 'Agent Workspace/筆記風格/備份/筆記/Backed up.md';
+  await app.vault.create(backup, original);
+  files.delete(n.path); contents.delete(n.path); // deleted outside Obsidian
+  assert.equal(await repo.reconcileMissingNodePaths(), 0);
+  assert.equal((await repo.readMap(mapPath)).nodes[0].path, n.path, 'the card stays on its missing note');
+
+  const moved = 'Agent Workspace/Topics/map-a/Notes/Backed up moved.md';
+  await app.vault.create(moved, original);
+  assert.equal(await repo.reconcileMissingNodePaths(), 1, 'a backup does not make a real move ambiguous');
+  assert.equal((await repo.readMap(mapPath)).nodes[0].path, moved);
+});
 integrationTest('a crash between a new card note and its Map.md write leaves no orphan after the next load recovery (DX-crash)', async () => {
   const { repo, contents } = fixture();
   const mapPath = await repo.createMap('Crash window'), doc = await repo.readMap(mapPath);

@@ -335,6 +335,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const read = file => fs.readFileSync(path.resolve(__dirname, '..', file), 'utf8');
 const VIEW = read('experiences/visual-map/view.ts');
+const OUTLINE_IMPORT_RUN = read('experiences/visual-map/outline-import-run.ts');
 const TOPIC_CHAT = read('experiences/visual-map/topic-chat-request.ts');
 const TOPIC_WORK = read('experiences/visual-map/topic-chat-work.ts');
 const TOPIC_TURN = read('experiences/visual-map/topic-chat-turn.ts');
@@ -375,7 +376,7 @@ const TREE_ENTRIES = [
   ['map chat: image notice', CHAT_PICTURE, /^ {2}chatImageNotice\(/m],
   ['map chat: model picker', VIEW, /^ {2}private chatModelChoices\(/m],
   ['outline window: generator', OUTLINE_AI, /^ {2}outlineGenerator\(/m],
-  ['outline window: model label', VIEW, /^ {2}private async outlineModelLabel\(/m],
+  ['outline window: model label', OUTLINE_IMPORT_RUN, /^ {2}async outlineModelLabel\(/m],
   ['quickOutline', OUTLINE_AI, /^ {2}quickOutline\(/m],
   ['structure review', STRUCTURE_REVIEW, /^ {2}openStructureReview\(/m],
   ['tree model for a run (AI explore, chat expand)', CARD_CONTEXT, /^ {2}async modelFor\(/m],

@@ -42,7 +42,7 @@ async function harness() {
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.mapCanvas.stageEl = element('div');
   view.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {};
-  view.outlineImportTarget = () => ({ map: 'editable' });
+  view.outlineImportRun.outlineImportTarget = () => ({ map: 'editable' });
   view.researchRun.startShallowResearch = async (parent, children) => { researched.push({ parent: parent.id, children: children.map(child => child.id) }); };
   view.mapWrite.hydrate = async () => { view.notes = new Map((await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path).catch(() => null)]))).filter(e => e[1])); };
   await view.mapWrite.hydrate();
@@ -76,7 +76,7 @@ function assertRolledBack(h, before, entries, label) {
 test('I1: an outline import into a new tree is one undo step; undo parks all five, redo returns to the exact paths, the second undo parks at the same paths', async () => {
   const h = await harness();
   const entries = h.view.history.past.length;
-  await h.view.importOutlineIntoMap(request(outline('Topic', 'Topic', 'Three', 'Four', 'Five')), { kind: 'tree' });
+  await h.view.outlineImportRun.importOutlineIntoMap(request(outline('Topic', 'Topic', 'Three', 'Four', 'Five')), { kind: 'tree' });
   assert.equal(h.view.map.nodes.length, 6);
   assert.equal(h.view.history.past.length, entries + 1, 'one history step');
   const paths = imported(h).map(n => n.path).sort();
@@ -105,7 +105,7 @@ for (const kind of ['tree', 'under']) {
     const h = await harness();
     const before = h.snapshot(), entries = h.view.history.past.length;
     failOnce(h.spy, 'createNote', new Error('disk full'), 3);
-    const error = await h.rejected(h.view.importOutlineIntoMap(request(tree4, { shallowResearch: true }), placementOf(h, kind)));
+    const error = await h.rejected(h.view.outlineImportRun.importOutlineIntoMap(request(tree4, { shallowResearch: true }), placementOf(h, kind)));
     assert.match(error.message, /disk full/);
     assertRolledBack(h, before, entries, kind);
     assert.equal(h.trashed().length, 2, 'the two notes made so far went to the trash');
@@ -117,7 +117,7 @@ for (const kind of ['tree', 'under']) {
     let updates = 0;
     const update = h.spy.updateNote.bind(h.spy);
     h.spy.updateNote = async (...args) => { updates++; return update(...args); };
-    await h.view.importOutlineIntoMap(request(tree4, { shallowResearch: true, noteStyle: 'builtin:textbook' }), placementOf(h, kind));
+    await h.view.outlineImportRun.importOutlineIntoMap(request(tree4, { shallowResearch: true, noteStyle: 'builtin:textbook' }), placementOf(h, kind));
     assert.equal(updates, 0, 'the style is not recorded on any created topic');
     // The done notice ("Added N topics to …") is the only notice; a failure would add a second one.
     assert.equal(h.notices.length, 1, `only the done notice: ${JSON.stringify(h.notices)}`);
@@ -130,7 +130,7 @@ test('I4: saveMap fails (locked); the import rejects with locked, the selection 
   h.view.selection.setSelected(h.root.id);
   const before = h.snapshot(), entries = h.view.history.past.length;
   failOnce(h.spy, 'saveMap', new Error('locked'));
-  const error = await h.rejected(h.view.importOutlineIntoMap(request(tree4, { shallowResearch: true }), { kind: 'under', parentId: h.root.id }));
+  const error = await h.rejected(h.view.outlineImportRun.importOutlineIntoMap(request(tree4, { shallowResearch: true }), { kind: 'under', parentId: h.root.id }));
   assert.match(error.message, /locked/);
   assertRolledBack(h, before, entries, 'saveMap');
   assert.equal(h.view.selection.state.selected, h.root.id, 'selection unchanged');
@@ -142,7 +142,7 @@ test('I5: the rebuild fails after Map.md was saved (the one on rollback works); 
   const h = await harness();
   const before = h.snapshot(), entries = h.view.history.past.length;
   failOnce(h.plugin, 'rebuildDerivedData', new Error('injected rebuild'));
-  const error = await h.rejected(h.view.importOutlineIntoMap(request(outline('Topic', 'Two', 'Three')), { kind: 'tree' }));
+  const error = await h.rejected(h.view.outlineImportRun.importOutlineIntoMap(request(outline('Topic', 'Two', 'Three')), { kind: 'tree' }));
   assert.match(error.message, /injected rebuild/);
   assertRolledBack(h, before, entries, 'rebuild');
   assert.equal(h.contents.get(MAP), before.get(MAP), 'Map.md byte for byte');
@@ -159,7 +159,7 @@ test('I6: saveMap fails and one note cannot be trashed; the import ends without 
   const trash = h.app.fileManager.trashFile;
   h.app.fileManager.trashFile = async file => { if (file.path === stuck) throw new Error('cannot trash'); return trash(file); };
   failOnce(h.spy, 'saveMap', new Error('locked'));
-  await h.view.importOutlineIntoMap(request(outline('One', 'Two', 'Three'), { shallowResearch: true }), { kind: 'tree' });
+  await h.view.outlineImportRun.importOutlineIntoMap(request(outline('One', 'Two', 'Three'), { shallowResearch: true }), { kind: 'tree' });
   assert.equal(h.notices.length, 1, h.notices.join(' | '));
   assert.match(h.notices[0], /could not be saved: .*locked \(/);
   assert.ok(h.notices[0].includes(stuck), 'the stuck path is listed');
@@ -176,7 +176,7 @@ test('I7: Map.md was saved and cannot be put back (rollback-failed); the notes i
   const entries = h.view.history.past.length;
   h.plugin.rebuildDerivedData = async () => { throw new Error('injected rebuild'); };
   failOnce(h.spy, 'saveMap', new Error('cannot restore'), 2);
-  await h.view.importOutlineIntoMap(request(outline('One', 'Two', 'Three'), { shallowResearch: true }), { kind: 'tree' });
+  await h.view.outlineImportRun.importOutlineIntoMap(request(outline('One', 'Two', 'Three'), { shallowResearch: true }), { kind: 'tree' });
   assert.equal(h.notices.length, 1, h.notices.join(' | '));
   assert.match(h.notices[0], /could not be saved: /);
   const disk = await h.repo.readMap(MAP);
@@ -193,7 +193,7 @@ test('I7: Map.md was saved and cannot be put back (rollback-failed); the notes i
 test('I8: an outside edit of Map.md after an import - undo and (on another round) redo keep the outside node, clear history and leave no orphan', async () => {
   for (const side of ['undo', 'redo']) {
     const h = await harness();
-    await h.view.importOutlineIntoMap(request(outline('Topic', 'Two')), { kind: 'tree' });
+    await h.view.outlineImportRun.importOutlineIntoMap(request(outline('Topic', 'Two')), { kind: 'tree' });
     if (side === 'redo') await h.view.travel(false);
     const disk = await h.repo.readMap(MAP);
     const outside = await h.repo.createNote('Outside', 'gpt-6-luna', disk, MAP, 'workspace');
@@ -211,7 +211,7 @@ test('I8: an outside edit of Map.md after an import - undo and (on another round
 
 test('I9: an unrecorded structural write after an import makes undo refuse (stale), writes nothing and restores the pointer', async () => {
   const h = await harness();
-  await h.view.importOutlineIntoMap(request(outline('Topic', 'Two')), { kind: 'tree' });
+  await h.view.outlineImportRun.importOutlineIntoMap(request(outline('Topic', 'Two')), { kind: 'tree' });
   const disk = await h.repo.readMap(MAP);
   disk.nodes[0].collapsed = true;
   await h.repo.saveMap(MAP, disk);
@@ -229,7 +229,7 @@ test('I10: a new note moved away outside makes undo stale; a parked note moved a
   const MOVED = 'Agent Workspace/Topics/map-u/Moved by hand.md';
   const comparable = h => { const all = h.snapshot(); all.delete(MOVED); return all; };
   const h = await harness();
-  await h.view.importOutlineIntoMap(request(outline('Topic', 'Two', 'Three')), { kind: 'tree' });
+  await h.view.outlineImportRun.importOutlineIntoMap(request(outline('Topic', 'Two', 'Three')), { kind: 'tree' });
   await h.app.vault.rename(h.app.vault.getAbstractFileByPath(imported(h)[1].path), MOVED);
   let before = comparable(h);
   let error = await h.rejected(h.view.travel(false));
@@ -238,7 +238,7 @@ test('I10: a new note moved away outside makes undo stale; a parked note moved a
   assert.equal(h.view.history.canUndo, true);
   assert.equal(h.view.map.nodes.length, 4);
   const g = await harness();
-  await g.view.importOutlineIntoMap(request(outline('Topic', 'Two', 'Three')), { kind: 'tree' });
+  await g.view.outlineImportRun.importOutlineIntoMap(request(outline('Topic', 'Two', 'Three')), { kind: 'tree' });
   await g.view.travel(false);
   const parked = g.notesIn('Unassigned').sort();
   await g.app.vault.rename(g.app.vault.getAbstractFileByPath(parked[1]), MOVED);
@@ -252,7 +252,7 @@ test('I10: a new note moved away outside makes undo stale; a parked note moved a
 
 test('I11: a coordinates-only write after an import does not block undo (D-2026-10-297); Map.md returns to the structure before the import', async () => {
   const h = await harness();
-  await h.view.importOutlineIntoMap(request(outline('Topic', 'Two', 'Three')), { kind: 'tree' });
+  await h.view.outlineImportRun.importOutlineIntoMap(request(outline('Topic', 'Two', 'Three')), { kind: 'tree' });
   const respaced = await h.repo.readMap(MAP);
   for (const node of respaced.nodes) { node.x += 7; node.y += 11; }
   await h.repo.saveMap(MAP, respaced);

@@ -1338,11 +1338,11 @@ integrationTest('image root: with a final question that covers the card, its pre
 });
 integrationTest('image root: an outline request of a part carries the purpose as the final question; a map with bookPipeline does not', async () => {
   const f = await imageRootFixture();
-  assert.match(f.view.outlinePlace(f.child).finalQuestion, /^Parent: Teach me the back muscles for rowing$/);
-  assert.deepEqual(plain(f.view.outlinePlace(f.child).path), ['Parent']);
-  assert.equal(f.view.outlinePlace(f.elsewhere).finalQuestion, undefined);
+  assert.match(f.view.outlineImportRun.outlinePlace(f.child).finalQuestion, /^Parent: Teach me the back muscles for rowing$/);
+  assert.deepEqual(plain(f.view.outlineImportRun.outlinePlace(f.child).path), ['Parent']);
+  assert.equal(f.view.outlineImportRun.outlinePlace(f.elsewhere).finalQuestion, undefined);
   f.view.map.bookPipeline = {};
-  assert.equal(f.view.outlinePlace(f.child).finalQuestion, undefined);
+  assert.equal(f.view.outlineImportRun.outlinePlace(f.child).finalQuestion, undefined);
 });
 integrationTest('image root: integrating the root puts the purpose in front of the direction or the default task; an ordinary card keeps the default task', async () => {
   const f = await imageRootFixture();

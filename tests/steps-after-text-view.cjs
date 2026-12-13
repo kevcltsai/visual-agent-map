@@ -946,12 +946,12 @@ for (const D of DIRS) {
   test(`placement: ${D}: fold and unfold lay the block (not drawn meanwhile) out as Auto layout does`, async () => {
     const h = await begin(D, { text: LONG, followers: ['C1'] });
     const before = snap(h);
-    h.view.toggleCollapsed(h.view.map.nodes[0]);
+    h.view.layoutControls.toggleCollapsed(h.view.map.nodes[0]);
     await done(h);
     assert.equal(h.view.mapCanvas.textEls.has('t1'), false, 'the block is not drawn while folded');
     const folded = snap(h);
     for (const k of ['t1', 'C1', 'Child']) assert.deepEqual(folded[k], before[k], `${k} (hidden) keeps its place`);
-    h.view.toggleCollapsed(h.view.map.nodes[0]);
+    h.view.layoutControls.toggleCollapsed(h.view.map.nodes[0]);
     await done(h);
     const after = snap(h);
     for (const k of Object.keys(before)) near([after[k].x, after[k].y], [before[k].x, before[k].y], `${D}: ${k} back where Auto layout put it`);

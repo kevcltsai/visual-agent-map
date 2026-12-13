@@ -434,7 +434,7 @@ test('B19c structure lock: Tidy this branch moves cards only: parents, paths and
   h.view.runAvailability.bookLock = () => ({ ai: true, structure: true });
   const before = h.files(), nodes = await mapNodes(h);
   const history = h.view.history.past.length;
-  h.view.runTidy(h.named('Root').id);
+  h.view.layoutControls.runTidy(h.named('Root').id);
   await h.settled();
   assert.equal(h.view.history.past.length, history + 1, 'Tidy writes at once, in one step, under the lock');
   const after = await mapNodes(h);
@@ -546,7 +546,7 @@ test('tidy after fold: the toggled card is laid out at its height in its new sta
   const natural = {};
   Object.defineProperty(natural, a, { enumerable: true, get: () => (h.view.map.nodes.find(n => n.id === a).collapsed ? 104 : 80) });
   drawnCards(h, natural, { realHeights: true });
-  const toggle = async () => { h.view.toggleCollapsed(h.view.map.nodes.find(n => n.id === a)); await quiet(h); };
+  const toggle = async () => { h.view.layoutControls.toggleCollapsed(h.view.map.nodes.find(n => n.id === a)); await quiet(h); };
   await toggle(); await toggle(); await toggle();
   let writes = 0;
   const original = h.view.mapWrite.mapChange.bind(h.view.mapWrite);

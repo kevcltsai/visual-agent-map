@@ -201,7 +201,7 @@ const vp = v => JSON.parse(JSON.stringify(v));
 test('B13-8: collapsing a card while focused keeps the pre-focus viewport in Map.md', async () => {
   const { h, onDisk } = await focusedEdit(async h => {
     const node = h.view.map.nodes.find(n => n.id === h.ids.deep);
-    h.view.toggleCollapsed(node);
+    h.view.layoutControls.toggleCollapsed(node);
   });
   assert.equal(onDisk.nodes.find(n => n.id === h.ids.deep).collapsed, false, 'the edit really reached disk');
   assert.deepEqual(vp(onDisk.viewport), { x: 12, y: 34, zoom: 0.9 });

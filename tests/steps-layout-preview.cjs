@@ -108,7 +108,7 @@ const pressUndo = n => { n.actions[0].click(); };
 
 test('P1: tidy-map applies at once: one write, one undo step, a 4 second Notice "Tidied, N cards moved." with Undo', async () => {
   const view = tidyHarness();
-  view.autoLayout();
+  view.layoutControls.autoLayout();
   await view.settled();
   assert.equal(view.writes, 1);
   assert.equal(view.history.canUndo, true);
@@ -120,7 +120,7 @@ test('P1: tidy-map applies at once: one write, one undo step, a 4 second Notice 
 
 test('P1: nothing to move: no write, history unchanged, a "No cards need to move." Notice', async () => {
   const view = tidyHarness({ messy: false });
-  view.autoLayout();
+  view.layoutControls.autoLayout();
   await view.settled();
   assert.equal(view.writes, 0);
   assert.equal(view.history.canUndo, false);
@@ -130,9 +130,9 @@ test('P1: nothing to move: no write, history unchanged, a "No cards need to move
 
 test('P1: tidy twice in a row: the second says nothing to move and the history grows by one step only', async () => {
   const view = tidyHarness();
-  view.autoLayout();
+  view.layoutControls.autoLayout();
   await view.settled();
-  view.autoLayout();
+  view.layoutControls.autoLayout();
   await view.settled();
   assert.equal(view.writes, 1);
   assert.equal(view.history.past.length, 1);
@@ -141,7 +141,7 @@ test('P1: tidy twice in a row: the second says nothing to move and the history g
 
 test('P1: Undo on the Notice undoes the tidy while it is still the newest step', async () => {
   const view = tidyHarness();
-  view.autoLayout();
+  view.layoutControls.autoLayout();
   await view.settled();
   pressUndo(lastNotice());
   await view.settled();
@@ -150,7 +150,7 @@ test('P1: Undo on the Notice undoes the tidy while it is still the newest step',
 
 test('P1: Undo after another edit was made does nothing and keeps that edit (the Notice only closes)', async () => {
   const view = tidyHarness();
-  view.autoLayout();
+  view.layoutControls.autoLayout();
   await view.settled();
   const later = { label: 'rename', undo: async () => {}, redo: async () => {} };
   view.history.push(later);
@@ -164,7 +164,7 @@ test('P1: Undo after another edit was made does nothing and keeps that edit (the
 
 test('P1: Undo after another map was opened does nothing to that map', async () => {
   const view = tidyHarness();
-  view.autoLayout();
+  view.layoutControls.autoLayout();
   await view.settled();
   const n = lastNotice();
   view.path = 'b.md';
@@ -185,7 +185,7 @@ function holdQueue(view) {
 
 test('P1: Undo clicked while another history-pushing write is already queued leaves that write and does nothing', async () => {
   const view = tidyHarness();
-  view.autoLayout();
+  view.layoutControls.autoLayout();
   await view.settled();
   const flush = holdQueue(view);
   const later = { label: 'rename', undo: async () => {}, redo: async () => {} };
@@ -199,7 +199,7 @@ test('P1: Undo clicked while another history-pushing write is already queued lea
 
 test('P1: Undo clicked, then another map opens before the queue runs: that map is not touched', async () => {
   const view = tidyHarness();
-  view.autoLayout();
+  view.layoutControls.autoLayout();
   await view.settled();
   const flush = holdQueue(view);
   pressUndo(lastNotice());
@@ -218,8 +218,8 @@ test('P1: tidy does not run in presentation mode, while notes load, or without a
     const view = tidyHarness();
     Object.assign(view, patch);
     if (patch.notesLoading) view.noteLoading.notesLoading = patch.notesLoading;
-    view.autoLayout();
-    view.runTidy('a');
+    view.layoutControls.autoLayout();
+    view.layoutControls.runTidy('a');
     await view.settled();
     assert.equal(view.writes, 0);
     assert.equal(view.queue.length, 0);
@@ -229,7 +229,7 @@ test('P1: tidy does not run in presentation mode, while notes load, or without a
 
 test('P1: tidy-branch in a whole-map layout appends the "moves cards outside it" note to the Notice', async () => {
   const view = tidyHarness({ direction: 'radial' });
-  view.runTidy('a');
+  view.layoutControls.runTidy('a');
   await view.settled();
   assert.match(noticeText(lastNotice()), /Tidied, \d+ cards moved\. This layout arranges the whole map/);
 });

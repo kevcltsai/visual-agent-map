@@ -147,7 +147,7 @@ test('P2: an empty map: S does nothing and is not taken', () => {
 
 test('P2: an empty map draws no Drag | Select switch (the render only calls it when the map has cards)', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
-  assert.match(source, /if \(this\.map\.nodes\.length\) this\.renderSelectToggle\(zoom\);\s*this\.renderLayoutButton\(zoom\);/);
+  assert.match(source, /if \(this\.map\.nodes\.length\) this\.renderSelectToggle\(zoom\);\s*this\.layoutControls\.renderLayoutButton\(zoom\);/);
 });
 
 test('P2: the Drag | Select switch: aria-pressed follows the mode, the Select segment shows S, pressing the off segment switches, the on one does nothing', () => {
@@ -173,9 +173,9 @@ test('P2: the Drag | Select switch: aria-pressed follows the mode, the Select se
 test('P2: the Layout button opens the Layout menu and names Tidy map T in its tooltip', () => {
   const view = harness();
   let opened = 0;
-  view.openLayoutMenu = () => { opened++; };
+  view.layoutControls.openLayoutMenu = () => { opened++; };
   const zoom = dom.element('div');
-  view.renderLayoutButton(zoom);
+  view.layoutControls.renderLayoutButton(zoom);
   const button = zoom.querySelector('.vam-layout-button');
   assert.equal(button.text, en('ui.layout'));
   assert.match(button.attrs.title, /T/);
@@ -261,7 +261,7 @@ test('narrow header ⋯: the one Research all entry comes straight after Run all
 test('P2: Layout menu: Tidy map first with the T hint, the tidy-after-fold switch, then a separator, Direction, Spacing, Expand / collapse', () => {
   const view = harness();
   const menu = menuOf(view);
-  view.fillLayoutMenu(menu);
+  view.layoutControls.fillLayoutMenu(menu);
   const [first, second, third] = menu.rows;
   assert.equal(first.title, en('ui.tidy_map'));
   assert.equal(first.hint, 'T');
@@ -279,7 +279,7 @@ test('P2: Layout menu: Tidy map first with the T hint, the tidy-after-fold switc
 test('P2: an AIM map has no Direction in the Layout menu (Tidy map, Spacing-less, Expand / collapse stay)', () => {
   const view = harness({ aim: true });
   const menu = menuOf(view);
-  view.fillLayoutMenu(menu);
+  view.layoutControls.fillLayoutMenu(menu);
   const titles = rowsText(menu.rows);
   assert.equal(titles[0], en('ui.tidy_map'));
   assert.ok(!titles.includes(en('ui.layout_direction')), titles.join('|'));

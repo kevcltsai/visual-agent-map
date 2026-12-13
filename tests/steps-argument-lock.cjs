@@ -117,15 +117,15 @@ test('arrangeAll: an argument map is arranged by role (situation above conclusio
   assert.ok(at(plain, 2).y < at(plain, 1).y, 'the ordinary path keeps the saved order');
   let changes = 0;
   for (const h of [arranged, plain]) h.view.mapWrite.mapChange = async () => { changes++; };
-  arranged.view.setLayout({ direction: 'down' });
-  await arranged.view.changeBranchLayout(at(arranged, 6), 'down');
+  arranged.view.layoutControls.setLayout({ direction: 'down' });
+  await arranged.view.layoutControls.changeBranchLayout(at(arranged, 6), 'down');
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(changes, 0, 'an argument map takes no layout direction or branch layout');
-  plain.view.setLayout({ direction: 'down' });
+  plain.view.layoutControls.setLayout({ direction: 'down' });
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(changes, 1, 'a plain map still does');
-  assert.deepEqual([...arranged.view.branchLayoutChoices(at(arranged, 6))], []);
-  assert.ok(plain.view.branchLayoutChoices(at(plain, 6)).length > 0);
+  assert.deepEqual([...arranged.view.layoutControls.branchLayoutChoices(at(arranged, 6))], []);
+  assert.ok(plain.view.layoutControls.branchLayoutChoices(at(plain, 6)).length > 0);
 });
 
 test('aiLockReason: every managed node is locked for every op; the free node and a map without the key are not', async () => {

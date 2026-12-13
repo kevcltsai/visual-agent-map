@@ -1211,7 +1211,7 @@ async function harness(spec, extra = {}, layouts = {}) {
   view.mapLayout.cardHeightOf = () => 180;
   const named = title => view.map.nodes.find(n => view.notes.get(n.id)?.title === title);
   const menuTitles = () => menus.at(-1).items.map(item => (item.separator ? '---' : item.title));
-  const choose = async title => { view.openLayoutMenu({}); menus.at(-1).items.find(item => item.title === title).click(); await pending; await pending; };
+  const choose = async title => { view.layoutControls.openLayoutMenu({}); menus.at(-1).items.find(item => item.title === title).click(); await pending; await pending; };
   return { repo, view, named, menus, menuTitles, choose, settled: () => pending, fits: () => fits, saved: () => repo.readMap(MAP), createSvg };
 }
 const edgeHost = () => ({ children: [], replaceChildren() { this.children = []; }, appendChild(child) { this.children.push(child); } });
@@ -1244,12 +1244,12 @@ test('V1: choosing Lay out downward is one write and one undo step; the field is
 
 test('V1b: the menu lists the eight arrangements and the three spacings after the original items and checks the current ones', async () => {
   const h = await harness(tree4);
-  h.view.openLayoutMenu({});
+  h.view.layoutControls.openLayoutMenu({});
   assert.deepEqual(h.menuTitles(), ['Tidy map', 'Tidy map after fold / unfold', '---', 'Direction', 'Lay out to the right', 'Lay out to the left', DOWN, UP, BALANCED, RADIAL, TIMELINE, FISHBONE, 'Spacing', COMPACT, STANDARD, SPACIOUS, 'Expand / collapse', 'Collapse all', 'Expand all', 'Expand to level 1', 'Expand to level 2', 'Expand to level 3']); // Canvas controls cleanup P2: Tidy map first (this double has no submenus: each one's entries follow its row)
   const checked = () => h.menus.at(-1).items.filter(item => item.checked).map(item => item.title);
   assert.deepEqual(checked(), ['Lay out to the right', STANDARD]);
   await h.choose(DOWN);
-  h.view.openLayoutMenu({});
+  h.view.layoutControls.openLayoutMenu({});
   assert.deepEqual(checked(), [DOWN, STANDARD]);
 });
 
@@ -1336,7 +1336,7 @@ test('V5: an AIM map has none of the new menu items', async () => {
   const original = ['Tidy map', 'Tidy map after fold / unfold', '---', 'Expand / collapse', 'Collapse all', 'Expand all', 'Expand to level 1', 'Expand to level 2', 'Expand to level 3']; // Canvas controls cleanup P2: Tidy map first
   const h = await harness(tree4);
   h.view.map.aim = { version: 1, branches: [], runs: [], pendingCommits: [] };
-  h.view.openLayoutMenu({});
+  h.view.layoutControls.openLayoutMenu({});
   assert.deepEqual(h.menuTitles(), original);
 });
 
@@ -1351,7 +1351,7 @@ test('V6: switching to balanced deals the topics out again even when their old x
 const FOLLOW = 'Follow the map';
 const branchPanel = (h, title) => {
   const panel = dom.element('panel');
-  h.view.renderBranchLayoutSection(panel, h.named(title));
+  h.view.layoutControls.renderBranchLayoutSection(panel, h.named(title));
   const group = dom.find(panel, item => (item.cls ?? '').includes('vam-branch-layout'));
   const buttons = group ? dom.findAll(group, item => item.tag === 'button') : [];
   return { panel, group, buttons, labels: buttons.map(b => b.text), pressed: buttons.filter(b => b.attrs['aria-pressed'] === 'true').map(b => b.text), press: async label => { buttons.find(b => b.text === label).click(); await h.settled(); await h.settled(); } };

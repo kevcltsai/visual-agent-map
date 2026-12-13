@@ -1055,7 +1055,7 @@ test('busy: a chat expand while the same parent is still reading its sources for
   h.view.readMapSourceGroups = () => gate.then(() => []);
   let outlineCalls = 0;
   h.host.outlineGeneration = { generate: async () => { outlineCalls++; return { nodes: [], markdown: '' }; } };
-  const batch = h.view.startShallowResearch(p, [k], { ...synthesis, shallowResearch: true });
+  const batch = h.view.researchRun.startShallowResearch(p, [k], { ...synthesis, shallowResearch: true });
   await dom.tick();
   assert.equal(h.host.quickExpandPending.has(p.path), true, 'the batch has marked the parent');
   const expand = h.view.chatExpander.chatExpand(p, '');
@@ -1180,7 +1180,7 @@ test('1-ii undo order: research writes the suggestion; apply, undo, redo and a m
   const original = h.raw(a), before = await h.repo.readNote(a.path);
   h.view.mapStyle = async () => ({ style: undefined }); h.view.noteStyles = { folder: () => 'Styles' };
   h.reply.titleSuggestion = { title: SUGGESTED.title, reason: SUGGESTED.reason };
-  const handle = await h.view.runAgent(a, undefined, undefined, { task: 'go', ...research });
+  const handle = await h.view.researchRun.runAgent(a, undefined, undefined, { task: 'go', ...research });
   await handle.finished;
   await h.view.mapWrite.hydrate();
   assert.equal(h.view.notes.get(a.id).titleSuggestion?.for, 'A', 'research stored the suggestion for the title it ran on');

@@ -569,7 +569,7 @@ integrationTest('expansion suggestions panel uses the shared list, treats the to
   const view = {
     map: { nodes: [node] }, render() { rendered++; },
     plugin: attachTopicRuns({ settings: { autoShortResearch: false }, pendingSuggestions, pendingResearchOptions: new Map(), expansionCoordinator: { isRunning: () => false }, mutate: async work => work() }),
-    assertSuggestionOrigin: async () => {}, createChildBatch: async (_parent, items) => { created = items; return []; }, startShallowResearch: async () => {},
+    assertSuggestionOrigin: async () => {}, createChildBatch: async (_parent, items) => { created = items; return []; }, researchRun: { startShallowResearch: async () => {} },
     // The create button checks the addChild AI lock first (P2); this topic is unlocked, so the lock check returns no reason.
     runAvailability: { freshNotesOf: async () => new Map(), aiLockReason: () => null }
   };

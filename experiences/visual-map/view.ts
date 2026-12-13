@@ -92,6 +92,7 @@ import { AnalysisTreeBuild } from "./analysis-tree-build";
 import { ChatPicture } from "./chat-picture";
 import { ChatRecords } from "./chat-records";
 import { TitleSuggest } from "./title-suggest";
+import { ResearchRun } from "./research-run";
 import { StructureReviewControl } from "./structure-review-control";
 import { MERGE_DONE_NOTICE_MS, MergeFlow } from "./merge-flow";
 import { CardTaskContext } from "./card-task-context";
@@ -375,7 +376,7 @@ import { ZONE_PAD, zoneNeighbours, zoneRects, zoneTrees, type Zone, type ZoneTre
 import { inLanguage, NONE } from "../../core/steps/_shared/fragments";
 import { anchorContextFor } from "./anchor-context";
 import { anchorHiddenTopicIds, anchorTopicIds } from "./anchor-hide";
-import { expansionTask, noSummaryYet, researchTopicTask } from "./steps/fragments";
+import { expansionTask, noSummaryYet } from "./steps/fragments";
 import {
   isManagedMapPath,
   moveNotePath,
@@ -392,8 +393,8 @@ import { canonicalDetail, visualReferencesMarkdown } from "../../ai/result-utils
 import { guardInlineHtmlLinks } from "../../ai/markdown-blocks";
 import { detailAiHash, summaryAiHash, writtenBy } from "../../core/detail-ai-hash";
 import { dedupeImageEmbeds } from "../../core/image-keys";
-import { type NoteStyleStore, type RunStyle } from "../../ai/note-style-store";
-import { type ResearchStart, type SelectionSynthesisTask } from "./topic-run";
+import { type NoteStyleStore } from "../../ai/note-style-store";
+import { type SelectionSynthesisTask } from "./topic-run";
 import { BookPipelineRunError, type AuthorInput, type AuthorOutcome } from "./book-pipeline-run";
 import {
   applyBookPlanEdit,
@@ -426,7 +427,7 @@ import {
 import { proofIsStale } from "./book-pipeline-review";
 import { BookChapterReview } from "./book-chapter-review";
 import { BookChapterRewrite } from "./book-chapter-rewrite";
-import { buildCardTree, buildKnowledgeOutline, type PlanNode } from "./subtree-plan";
+import { buildKnowledgeOutline, type PlanNode } from "./subtree-plan";
 import {
   errorNotice,
   actionNotice,
@@ -562,18 +563,10 @@ import {
   type BatchColorPopover,
   type BatchSizeChange
 } from "./batch-popover";
-import type { ResearchSteer } from "../../ai/research-observer";
 import { type TopicChatRunPorts } from "./topic-chat-run";
 import type { ResearchProgress } from "./research-progress";
 import { ResearchStageClock } from "./research-stage-clock";
-import {
-  KnowledgeChecks,
-  ResearchFlow,
-  citedWaits,
-  type CardWatch,
-  type CrossPorts,
-  type StagedParent
-} from "./research-flow";
+import { KnowledgeChecks, ResearchFlow, citedWaits, type CrossPorts, type StagedParent } from "./research-flow";
 import type { ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
 import { MAX_BATCH_CONCURRENCY, type CardRun, type ExpansionBatchState } from "./expansion-batch";
 import { canvasPointerIntent } from "./canvas-gestures";
@@ -581,9 +574,7 @@ import { mergeEligibility } from "./merge-topics";
 
 import {
   TaskOptions,
-  type RunOnceModel,
   PartialChildBatchError,
-  AgentTaskHandle,
   NextStepModal,
   type BackgroundHooks,
   type SynthesisObserver,
@@ -4473,7 +4464,7 @@ export class VisualAgentMapView extends ItemView {
     // and an error becomes a Notice instead of keeping the window waiting.
     void this.plugin
       .confirmAiUsage(model, () =>
-        target.startShallowResearch(
+        target.researchRun.startShallowResearch(
           root,
           children,
           {
@@ -4697,7 +4688,7 @@ export class VisualAgentMapView extends ItemView {
     // The import window closes once the topics exist; the research runs in the background (Stop is on the batch badge).
     void this.plugin
       .confirmAiUsage(model, () =>
-        this.startShallowResearch(
+        this.researchRun.startShallowResearch(
           top,
           children,
           {
@@ -13841,7 +13832,25 @@ export class VisualAgentMapView extends ItemView {
       topicChatRequest: () => this.topicChatRequest,
       startSynthesis: (...args) => this.startSynthesis(...args),
       hydrate: () => this.mapWrite.hydrate(),
-      runAgent: (...args) => this.runAgent(...args)
+      runAgent: (...args) => this.researchRun.runAgent(...args)
+    }));
+  }
+  private researchRunState?: ResearchRun;
+  private get researchRun(): ResearchRun {
+    return (this.researchRunState ??= new ResearchRun({
+      owner: () => this,
+      session: () => this.session,
+      plugin: () => this.plugin,
+      noteRecord: () => this.noteRecord,
+      cardContext: () => this.cardContext,
+      reviewControl: () => this.reviewControl,
+      mapWrite: () => this.mapWrite,
+      runAvailability: () => this.runAvailability,
+      mapLayout: () => this.mapLayout,
+      anchorContextText: (...args) => this.anchorContextText(...args),
+      batchSources: (...args) => this.batchSources(...args),
+      render: () => this.render(),
+      closed: () => this.closed
     }));
   }
   private topicChatTurnsState?: TopicChatTurns;
@@ -14198,7 +14207,7 @@ export class VisualAgentMapView extends ItemView {
             await this.plugin.topicRuns.flushPending();
           });
           if (researchOptions && createdNodes.length)
-            await this.startShallowResearch(node, createdNodes, researchOptions);
+            await this.researchRun.startShallowResearch(node, createdNodes, researchOptions);
           close?.();
           this.render();
         } catch (error) {
@@ -15458,7 +15467,7 @@ export class VisualAgentMapView extends ItemView {
           this.render();
         });
         if (researchOptions?.shallowResearch && createdNodes.length)
-          await this.startShallowResearch(parent, createdNodes, researchOptions);
+          await this.researchRun.startShallowResearch(parent, createdNodes, researchOptions);
       });
     };
     if (pending?.length) {
@@ -15586,7 +15595,7 @@ export class VisualAgentMapView extends ItemView {
           this.render();
         });
         if (researchOptions?.shallowResearch && createdNodes.length)
-          await this.startShallowResearch(parent, createdNodes, researchOptions);
+          await this.researchRun.startShallowResearch(parent, createdNodes, researchOptions);
       })().catch(error => {
         new Notice(error instanceof Error ? error.message : String(error));
       });
@@ -15708,189 +15717,6 @@ export class VisualAgentMapView extends ItemView {
       Math.max(0.25, Math.min(1.2, this.map.viewport.zoom))
     );
     this.saveViewport();
-  }
-  /**
-   * Quick research grows the cards after they were placed with estimated heights. Once the batch ends, the cards the
-   * user has not moved are laid out again against the measured heights (one Map.md write, no undo step, no AI call).
-   */
-  private async respaceBatch(parent: MapNode, placed: Map<string, { x: number; y: number }>): Promise<void> {
-    if (this.closed) return;
-    // Everything runs inside one queued mutation: a drag queued before it has already landed in this.map, so the
-    // "untouched" check, the layout and the write all see the same positions and a dragged card is never overwritten.
-    await this.plugin.mutate(
-      async () => {
-        if (this.closed || !this.map) return;
-        const untouched = new Set(
-          this.map.nodes.filter(n => placed.get(n.id)?.x === n.x && placed.get(n.id)?.y === n.y).map(n => n.id)
-        );
-        if (!untouched.size) return;
-        const current = this.map.nodes;
-        const arranged = this.mapLayout.arrangeBranchNodes(parent.id, current, untouched);
-        const target = new Map<string, { x: number; y: number }>();
-        arranged.forEach((n, index) => {
-          if (untouched.has(n.id) && (n.x !== current[index].x || n.y !== current[index].y))
-            target.set(n.id, { x: n.x, y: n.y });
-        });
-        if (!target.size) return;
-        await this.plugin.repo.updateMap(this.path, map => {
-          for (const node of map.nodes) {
-            const point = target.get(node.id);
-            if (point) Object.assign(node, point);
-          }
-        });
-        for (const node of this.map.nodes) {
-          const point = target.get(node.id);
-          if (point) Object.assign(node, point);
-        }
-      },
-      { sync: false }
-    );
-  }
-  /** `noticeGate` is the caller's gate when it already told the user about an unreadable template block. */
-  private async startShallowResearch(
-    parent: MapNode,
-    children: MapNode[],
-    options: TaskOptions,
-    noticeGate?: { shown: boolean }
-  ): Promise<void> {
-    const signal = options.signal;
-    // Everything that depends on the map as it is when the batch starts is taken before the sources are read.
-    const languageSource = this.batchLanguageSource();
-    const placed = new Map<string, { x: number; y: number }>();
-    for (const child of children) {
-      const node = this.map?.nodes.find(item => item.id === child.id);
-      if (node) placed.set(node.id, { x: node.x, y: node.y });
-    }
-    let respaced = false;
-    const gate = noticeGate ?? { shown: false };
-    this.plugin.quickExpandPending.add(parent.path);
-    // The map's sources are read once before the batch starts and go to every child; too large for one request, they are condensed once.
-    const sources = await this.batchSources(
-      options.referenceGroups ?? [],
-      children.length,
-      options.runOnce?.model ?? this.runAvailability.currentModelId(),
-      signal
-    );
-    // The overview of a newly expanded card is always the brief research (its note gets `research-overview`).
-    const pendingOptions = this.runAvailability.researchChoices({
-      ...options,
-      researchDepth: "fast",
-      referenceGroups: sources.groups
-    });
-    return this.plugin.expansionCoordinator.start(
-      parent.path,
-      children,
-      // Charts follow the research depth like every research entry (see researchChild): "fast" adds none.
-      async (child, batchSignal, accepted) =>
-        this.researchChild(
-          child,
-          batchSignal,
-          accepted,
-          { ...pendingOptions, sharedReferenceCondense: sources.sharedCondense },
-          true,
-          undefined,
-          gate,
-          languageSource
-        ),
-      () => {
-        const state = this.plugin.expansionBatches.get(parent.path);
-        if (state?.status === "running") this.plugin.quickExpandPending.add(parent.path);
-        else this.plugin.quickExpandPending.delete(parent.path);
-        if (state && state.status !== "running" && !respaced) {
-          respaced = true;
-          void this.respaceBatch(parent, placed)
-            .catch(() => undefined)
-            .then(() => {
-              if (!this.closed) this.render();
-            });
-          return;
-        }
-        this.render();
-      },
-      signal
-    );
-  }
-  private async researchChild(
-    child: MapNode,
-    batchSignal: AbortSignal,
-    accepted: () => void,
-    choices: TaskOptions,
-    charts = true,
-    onResult?: (result: AiResult) => void,
-    gate?: { shown: boolean },
-    languageSource?: Pick<MapDocument, "title" | "outputLanguage">,
-    book?: { pipeline: NonNullable<ResearchStart["pipeline"]>; request: Partial<TaskContext>; template?: string },
-    /** The research plan's text for this card and the figure names it owns (a planned batch only). */
-    plan?: { brief: string; figureNames: readonly string[]; userText?: string },
-    /** A card of the fast flow: its brief comes with its stages. */
-    staged?: ResearchStart["staged"],
-    /** A planned batch with a cross proofread: it hears the saved note and starts the charts. */
-    watch?: CardWatch
-  ): Promise<"written" | undefined> {
-    const note = await this.plugin.repo.readNote(child.path, this.map ?? undefined);
-    const outputLanguage = choices.outputLanguage ?? this.batchCardLanguage(languageSource, note);
-    const runStyle = await this.detailTemplateFor(child, choices.noteStyle, gate, outputLanguage, book?.template);
-    let started = false;
-    let failure: string | undefined;
-    let written = false;
-    const handle = await this.runAgent(
-      child,
-      result => {
-        written = true;
-        onResult?.(result);
-      },
-      message => {
-        failure = message;
-      },
-      {
-        runStyle,
-        rules: "",
-        referenceGroups: choices.referenceGroups ?? [],
-        referenceDelivery: "direct",
-        ...(choices.preparedReferenceFindings !== undefined
-          ? { preparedReferenceFindings: choices.preparedReferenceFindings }
-          : {}),
-        ...(choices.sharedReferenceCondense ? { sharedReferenceCondense: choices.sharedReferenceCondense } : {}),
-        signal: batchSignal,
-        outputLanguage,
-        researchMode: choices.researchMode,
-        researchDepth: choices.researchDepth,
-        visualMode: choices.visualMode,
-        ...(choices.videoMode ? { videoMode: choices.videoMode } : {}),
-        mapAiMode: choices.mapAiMode,
-        ...(choices.searchOptional ? { searchOptional: true } : {}),
-        // Every research entry: depth "fast" adds no charts; "normal" and "deep" follow the diagrams setting (chartEligible).
-        addCharts: charts && choices.researchDepth !== "fast",
-        // A whole rewrite the user asked for: this run replaces the note (backup first) instead of the style's update mode.
-        ...(choices.updateMode
-          ? { updateMode: choices.updateMode }
-          : choices.rewrite
-            ? { updateMode: "fresh" as const }
-            : {}),
-        ...(plan?.brief ? { planBrief: plan.brief } : {}),
-        ...(plan?.userText ? { planUserText: plan.userText } : {}),
-        ...(plan?.figureNames.length ? { planFigureNames: [...plan.figureNames] } : {}),
-        ...(book?.request ?? {}),
-        task: [note.prompt || researchTopicTask(outputLanguage, note.title), choices.requirements]
-          .filter(Boolean)
-          .join("\n\n")
-      },
-      () => {
-        started = true;
-        accepted();
-      },
-      choices.runOnce,
-      undefined,
-      book?.pipeline,
-      staged,
-      watch,
-      !!plan
-    );
-    if (!started || !handle) throw new Error(failure ?? t("ui.shallow_research_did_not_start"));
-    await handle.finished;
-    if (failure && !batchSignal.aborted) throw new Error(failure);
-    // A card whose note was written counts as done even when Stop came during its proofread.
-    return written ? "written" : undefined;
   }
   /** The book's one progress model, with the inputs the bar reads; undefined without a usable (old-engine) book. */
   private bookModel(): BookProgressModel | undefined {
@@ -16181,7 +16007,7 @@ export class VisualAgentMapView extends ItemView {
     };
     this.bookBar.bookAuthoring.set(node.path, Date.now());
     try {
-      await this.researchChild(
+      await this.researchRun.researchChild(
         node,
         input.signal,
         () => undefined,
@@ -17339,7 +17165,7 @@ export class VisualAgentMapView extends ItemView {
                     throw new Error(integrated.message || t("ui.research_plan_parent_not_written"));
                   outcome = "written";
                 } else
-                  outcome = await this.researchChild(
+                  outcome = await this.researchRun.researchChild(
                     child,
                     batchSignal,
                     accepted,
@@ -21888,14 +21714,8 @@ export class VisualAgentMapView extends ItemView {
   private ancestorChain(...args: Parameters<CardTaskContext["ancestorChain"]>) {
     return this.cardContext.ancestorChain(...args);
   }
-  private userTextContext(...args: Parameters<CardTaskContext["userTextContext"]>) {
-    return this.cardContext.userTextContext(...args);
-  }
   private proposalTone(...args: Parameters<CardTaskContext["proposalTone"]>) {
     return this.cardContext.proposalTone(...args);
-  }
-  private detailTemplateFor(...args: Parameters<CardTaskContext["detailTemplateFor"]>) {
-    return this.cardContext.detailTemplateFor(...args);
   }
   private mapStyle(...args: Parameters<CardTaskContext["mapStyle"]>) {
     return this.cardContext.mapStyle(...args);
@@ -21993,73 +21813,6 @@ export class VisualAgentMapView extends ItemView {
           await this.mapWrite.refreshAfterSavedChange();
           refocus();
         })
-    });
-  }
-  /**
-   * Starts a research on one topic through the plugin's run module. The module owns registration, progress, the stale
-   * check and the write; this supplies what only the view knows: the map, the ancestors, the style notices, the redraw
-   * and the undo step.
-   */
-  private runAgent(
-    node: MapNode,
-    done?: (result: AiResult) => void,
-    failed?: (message: string) => void,
-    request?: Partial<TaskContext> & { runStyle?: RunStyle },
-    onLaunchAccepted?: () => void,
-    runOnce?: RunOnceModel,
-    steer?: ResearchSteer,
-    pipeline?: ResearchStart["pipeline"],
-    staged?: ResearchStart["staged"],
-    watch?: CardWatch,
-    sendAgain = false
-  ): Promise<AgentTaskHandle | null> {
-    // The cards as the prompt's tree showed them: a proposal's basis (titles, parents) is what the model saw.
-    let shown: PlanNode[] = [];
-    const startMapId = this.map?.id;
-    return this.plugin.topicRuns.start(node.path, "research", {
-      ...this.noteRecord.writebackHooks(),
-      ...(steer ? { steer } : {}),
-      ...(pipeline ? { pipeline } : {}),
-      ...(staged ? { staged } : {}),
-      ...(sendAgain ? { sendAgain } : {}),
-      origin: this,
-      map: this.map ?? undefined,
-      usageMapPath: this.path || undefined,
-      request,
-      runOnce,
-      done,
-      failed,
-      notify: message => new Notice(message),
-      accepted: onLaunchAccepted,
-      resolveStyle: language => this.detailTemplateFor(node, undefined, undefined, language),
-      ancestors: language => this.ancestorContext(node, language),
-      ancestorPath: () => this.ancestorPathContext(node),
-      mapTree: instruction => buildCardTree((shown = this.subtreePlanNodes()), node.id, instruction),
-      onTreeProposals: (drafts, refs) => this.reviewControl.keepTreeProposals(drafts, refs, shown, startMapId),
-      userTexts: () => this.userTextContext(node.id),
-      anchorContext: language => this.anchorContextText(node.id, language),
-      onStarted: async () => {
-        await this.mapWrite.hydrate();
-        this.render();
-      },
-      onWritten: ({ before, after }) => {
-        this.noteRecord.recordNoteWrite(node.path, before, after, t("ui.research_task"), true);
-        watch?.saved(after);
-      },
-      onProofWritten: ({ before, after }) => {
-        this.noteRecord.recordProofFix(node.path, before, after);
-        watch?.changed(after);
-      },
-      onImageWritten: ({ before, after }) => {
-        this.noteRecord.recordNoteWrite(node.path, before, after, t("ui.research_image_undo"));
-        watch?.changed(after);
-      },
-      queueCharts: job =>
-        watch
-          ? watch.holdCharts((saved, signal) =>
-              this.noteRecord.startHeldCharts({ ...job, saved, detail: saved.detail }, signal)
-            )
-          : this.noteRecord.queueCharts(job)
     });
   }
   /** The proofread between the notes of a planned batch, over the run module; each fix is its own undo step. */

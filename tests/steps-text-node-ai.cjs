@@ -117,9 +117,9 @@ test('A5 research and integration prompts: user text appears under its own read-
 
 test('View: userTextContext lists only the text under that topic; chatUserTexts keeps orphans as parentId null', async () => {
   const h = await harness(({ root, child }) => [txt({ parentId: root.id, text: 'line1\nline2' }), txt({ id: 't2', parentId: child.id, text: 'under child' }), txt({ id: 't3', parentId: 'gone', text: 'Orphan' })]);
-  assert.equal(h.view.userTextContext(h.root.id), '- line1\n  line2');
-  assert.equal(h.view.userTextContext(h.child.id), '- under child');
-  assert.equal(h.view.userTextContext('nope'), '');
+  assert.equal(h.view.cardContext.userTextContext(h.root.id), '- line1\n  line2');
+  assert.equal(h.view.cardContext.userTextContext(h.child.id), '- under child');
+  assert.equal(h.view.cardContext.userTextContext('nope'), '');
   assert.deepEqual(plain(h.view.chatRequest.chatUserTexts().map(t => [t.id, t.parentId])), [['t1', h.root.id], ['t2', h.child.id], ['t3', null]]);
 });
 

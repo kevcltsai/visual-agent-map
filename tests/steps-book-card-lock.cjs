@@ -174,7 +174,7 @@ test('book lock: the entries refuse too while the book writes (AI chat, the + li
   const h = await harness({ book: true, stages: { a: 'planned' } });
   atPhase(h, 'writing');
   const node = h.view.map.nodes.find(n => n.id === h.ids.a);
-  h.view.openTopicChat(node);
+  h.view.topicChatWindows.openTopicChat(node);
   assert.equal(h.view.topicChatRequest.topicChatOpen ?? null, null, 'no topic chat opens');
   let menus = 0;
   h.view.newMenu = () => { menus++; return { addItem() { return this; }, addSeparator() { return this; }, showAtMouseEvent() {}, select() {} }; };

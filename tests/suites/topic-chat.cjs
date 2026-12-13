@@ -585,9 +585,9 @@ async function harness() {
   let overlay = null;
   // What render() does around the topic chat window: take it out first, put it into the new overlay last.
   const repaint = () => {
-    const held = view.detachTopicChat();
+    const held = view.topicChatWindows.detachTopicChat();
     p.root.empty(); overlay = p.root.createDiv('vam-canvas-overlay'); overlay.ownerDocument = p.doc;
-    view.remountTopicChat(held);
+    view.topicChatWindows.remountTopicChat(held);
   };
   view.render = () => { repaint(); };
   await reload(); repaint();
@@ -598,7 +598,7 @@ async function harness() {
     entry: key => view.topicChatRequest.topicChatSessions.get(ids[key]),
     // Everything below the root's direct subtopics goes (in memory): these tests are about a subtree one level deep, which has no depth card.
     flatten: () => { view.map.nodes = view.map.nodes.filter(n => !n.parentId || n.parentId === ids.root); },
-    host: key => view.topicChatHost(h.entry(key) ?? (view.openTopicChat(h.node(key)), h.entry(key))),
+    host: key => view.topicChatWindows.topicChatHost(h.entry(key) ?? (view.topicChatWindows.openTopicChat(h.node(key)), h.entry(key))),
     win: () => view.topicChatRequest.topicChatOpen?.win,
     texts: () => findAll(h.win().el, () => true).map(i => i.text).join('|')
   };
@@ -622,12 +622,12 @@ const stubResearch = h => {
 
 integrationTest('topic chat counterexample 7: openTopicChat does not open while notes load, in presentation or on a locked topic', async () => {
   const h = await harness();
-  h.view.noteLoad = {}; h.view.openTopicChat(h.node('a')); assert.equal(h.win(), undefined, 'notes loading');
-  h.view.noteLoad = null; h.view.presentation = {}; h.view.openTopicChat(h.node('a')); assert.equal(h.win(), undefined, 'presentation');
+  h.view.noteLoad = {}; h.view.topicChatWindows.openTopicChat(h.node('a')); assert.equal(h.win(), undefined, 'notes loading');
+  h.view.noteLoad = null; h.view.presentation = {}; h.view.topicChatWindows.openTopicChat(h.node('a')); assert.equal(h.win(), undefined, 'presentation');
   h.view.presentation = null;
-  h.view.notes.get(h.ids.a).aiLocked = true; h.view.openTopicChat(h.node('a'));
+  h.view.notes.get(h.ids.a).aiLocked = true; h.view.topicChatWindows.openTopicChat(h.node('a'));
   assert.equal(h.win(), undefined, 'AI lock'); assert.equal(h.notices.at(-1), t('ui.ai_locked_notice'));
-  h.view.notes.get(h.ids.a).aiLocked = false; h.view.openTopicChat(h.node('a'));
+  h.view.notes.get(h.ids.a).aiLocked = false; h.view.topicChatWindows.openTopicChat(h.node('a'));
   assert.ok(h.win(), 'a plain topic opens'); assert.ok(find(h.overlay(), i => hasClass(i, 'vam-topic-chat')), 'in the canvas overlay');
 });
 
@@ -639,7 +639,7 @@ integrationTest('topic chat counterexample 7: the card menu (AI explore) and the
   const entry = m.items.find(i => i.title === t('ui.ai_explore'));
   assert.ok(entry, 'the plain map has the menu entry'); entry.fn();
   assert.equal(h.view.topicChatRequest.topicChatOpen?.entry.nodeId, h.ids.a, 'the right-click entry opens the topic chat');
-  h.view.closeTopicChatWindow();
+  h.view.topicChatWindows.closeTopicChatWindow();
   h.view.selection.setSelected(h.ids.b);
   assert.equal(h.view.mapCommand('ai-explore', false), true);
   assert.equal(h.view.topicChatRequest.topicChatOpen?.entry.nodeId, h.ids.b, 'the command opens the topic chat');
@@ -648,11 +648,11 @@ integrationTest('topic chat counterexample 7: the card menu (AI explore) and the
 integrationTest('E1a topic chat meta line counts the map sources (saved and outside the vault) the data sources button counts', async () => {
   const h = await harness();
   const sources = () => find(h.win().el, i => hasClass(i, 'vam-topic-chat-sources'))?.text;
-  h.view.openTopicChat(h.node('a'));
+  h.view.topicChatWindows.openTopicChat(h.node('a'));
   assert.equal(sources(), t('ui.topic_chat_sources_note'), 'no map sources');
   h.view.mapSourcesControl.mapSources = [{ kind: 'file', path: 'Ref/one.md' }, { kind: 'folder', path: 'Ref' }];
   h.view.mapSourcesControl.externalSources = [{ label: 'Papers' }];
-  h.view.closeTopicChatWindow(); h.view.openTopicChat(h.node('a'));
+  h.view.topicChatWindows.closeTopicChatWindow(); h.view.topicChatWindows.openTopicChat(h.node('a'));
   assert.equal(sources(), t('ui.topic_chat_sources_note_map_0', 3));
 });
 
@@ -665,7 +665,7 @@ integrationTest('topic chat entries: the empty suggestion panel, the card toolba
   assert.equal(h.view.topicChatRequest.topicChatOpen?.entry.nodeId, h.ids.c, 'the panel button opens the topic chat');
   // The card toolbar is built by renderNode, which needs the full page; its source is checked instead (the tester sees the real button).
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
-  const sites = [...source.matchAll(/t\("ui\.(?:ai_explore|card_tool_research)"\)/g)].map(m => source.slice(m.index, m.index + 170));
+  const sites = [...source.matchAll(/t\("ui\.(?:ai_explore|card_tool_research)"\)/g)].map(m => source.slice(m.index, m.index + 200));
   // The right-click entry is drawn from the card action list (B07): its research action, named AI explore, runs host.research.
   const list = fs.readFileSync(path.join(root, 'experiences/visual-map/card-actions.ts'), 'utf8');
   const research = list.slice(list.indexOf('id: "research"'), list.indexOf('id: "open-note"'));
@@ -685,12 +685,12 @@ integrationTest('topic chat opens one window at a time: opening B closes A, A ke
   const first = h.win(); assert.equal(h.view.topicChatRequest.topicChatOpen.entry.nodeId, h.ids.a);
   h.repaint(); assert.equal(h.win(), first); assert.ok(h.overlay().children.includes(first.el), 'put into the new overlay');
   assert.equal(h.entry('a').session.draftText, 'my draft');
-  h.view.openTopicChat(h.node('b'));
+  h.view.topicChatWindows.openTopicChat(h.node('b'));
   assert.equal(h.view.topicChatRequest.topicChatOpen.entry.nodeId, h.ids.b); assert.equal(h.overlay().children.filter(i => hasClass(i, 'vam-topic-chat')).length, 1);
   assert.equal(h.entry('a').session.draftText, 'my draft', 'A kept its draft');
   h.view.map.nodes = h.view.map.nodes.filter(n => n.id !== h.ids.b); h.repaint();
   assert.equal(h.win(), undefined, 'the window closes when its topic is gone');
-  h.view.openTopicChat(h.node('a')); await h.view.onClose();
+  h.view.topicChatWindows.openTopicChat(h.node('a')); await h.view.onClose();
   assert.equal(h.win(), undefined); assert.equal(h.view.topicChatRequest.topicChatSessions.size, 0, 'view close releases the sessions');
 });
 
@@ -789,7 +789,7 @@ integrationTest('topic chat counterexample 5: closing the window does not stop t
   const sentence = t('ui.topic_chat_expand_done_0_1', 1, 'Light');
   assert.equal(h.entry('a').session.turns.at(-1).text, sentence);
   assert.ok(h.notices.includes(sentence), 'the Notice tells the result');
-  h.view.openTopicChat(h.node('a')); assert.ok(h.texts().includes(sentence), 'visible after reopening');
+  h.view.topicChatWindows.openTopicChat(h.node('a')); assert.ok(h.texts().includes(sentence), 'visible after reopening');
 });
 
 integrationTest('topic chat research (requirement change D-2026-12-02): always research with the web available and charts; a result with the window closed goes through the usual completed Notice; stop says stopped; a knowledge-gap sentence offers no re-run', async () => {
@@ -803,13 +803,13 @@ integrationTest('topic chat research (requirement change D-2026-12-02): always r
   calls[0].done({ summary: 'S', detail: 'D' }); calls[0].gate.resolve(); await finished(h);
   assert.ok(h.notices.some(n => n.includes('Body')), 'completed Notice: ' + h.notices.join('|'));
   assert.equal(h.entry('a').session.turns.at(-1).text, researchDone());
-  h.view.openTopicChat(h.node('a')); await host.submit('research', 'again');
+  h.view.topicChatWindows.openTopicChat(h.node('a')); await host.submit('research', 'again');
   await waitFor(() => calls.length === 2);
   assert.equal(calls[1].request.researchMode, 'research'); assert.equal(calls[1].request.addCharts, true);
   calls[1].failed(t('ui.research_stopped_existing_content_was_preserved')); calls[1].gate.resolve(); await finished(h);
   assert.equal(h.entry('a').session.turns.at(-1).text, t('ui.topic_chat_stopped'));
   // The old "Re-run with Standard" offer for a knowledge-gap answer is gone with the web/no-web choice.
-  h.view.openTopicChat(h.node('a')); await host.submit('research', 'third');
+  h.view.topicChatWindows.openTopicChat(h.node('a')); await host.submit('research', 'third');
   await waitFor(() => calls.length === 3); host.close();
   calls[2].done({ summary: 'S', detail: 'Note: model knowledge is insufficient here.' }); calls[2].gate.resolve(); await finished(h);
   assert.ok(!h.Notice.all.flatMap(n => n.actions ?? []).some(b => /Re-run/.test(b.text ?? '')), 'no re-run offer');
@@ -1016,8 +1016,8 @@ integrationTest('topic chat counterexample 5 (reload): the conversation is saved
   assert.equal(lines[1].text, t('ui.topic_chat_expand_done_0_1', 1, 'Light'));
   assert.ok(!JSON.stringify(lines).includes('prompt'), 'no prompt or context stored');
   // Reload: a new session for the same topic reads the file back.
-  h.view.closeTopicChatWindow(); h.view.topicChatRequest.topicChatSessions.clear();
-  h.view.openTopicChat(h.node('a'));
+  h.view.topicChatWindows.closeTopicChatWindow(); h.view.topicChatRequest.topicChatSessions.clear();
+  h.view.topicChatWindows.openTopicChat(h.node('a'));
   await waitFor(() => h.entry('a').session.turns.length === 2);
   assert.deepEqual(plain(h.entry('a').session.turns.map(x => [x.role, x.text])), [['user', 'split by cause'], ['ai', t('ui.topic_chat_expand_done_0_1', 1, 'Light')]]);
   assert.ok(h.texts().includes('split by cause'), 'the window shows it');
@@ -1045,9 +1045,9 @@ integrationTest('topic chat counterexample 6: the sidebar switch count and delet
 integrationTest('topic chat counterexample 9: a node id with a slash or dots writes no file, the conversation stays in memory', async () => {
   for (const bad of ['../evil', 'a/b', '..']) {
     const h = await harness(); const calls = stubResearch(h);
-    const target = h.node('a'); h.view.openTopicChat(target);
+    const target = h.node('a'); h.view.topicChatWindows.openTopicChat(target);
     const entry = h.entry('a'); entry.nodeId = bad; // the id the records are keyed by
-    const went = await h.view.submitTopicChat(entry, target, 'research', 'x'); assert.equal(went, true, JSON.stringify(h.notices)); await waitFor(() => calls.length === 1);
+    const went = await h.view.topicChatWindows.submitTopicChat(entry, target, 'research', 'x'); assert.equal(went, true, JSON.stringify(h.notices)); await waitFor(() => calls.length === 1);
     calls[0].done({ summary: 'S', detail: 'D' }); calls[0].gate.resolve();
     await waitFor(() => !entry.session.running);
     await h.view.topicChatRequest.topicChatRecords.idle();
@@ -1066,7 +1066,7 @@ integrationTest('topic chat late result: a view that closed meanwhile is not wri
   await waitFor(() => h.plugin.running.size === 0 && !h.entry('a').session.running);
   assert.equal(h.entry('a').session.turns.length, turns, 'no sentence written after the view closed');
   assert.deepEqual(plain((await topicLines(h, 'a')).map(l => l.type)), ['turn'], 'the turn is saved, the result is not');
-  h.view.closed = false; h.view.closeTopicChatWindow(); h.view.topicChatRequest.topicChatSessions.clear(); h.view.openTopicChat(h.node('a'));
+  h.view.closed = false; h.view.topicChatWindows.closeTopicChatWindow(); h.view.topicChatRequest.topicChatSessions.clear(); h.view.topicChatWindows.openTopicChat(h.node('a'));
   await waitFor(() => h.entry('a').session.turns.length === 2);
   assert.deepEqual(plain(h.entry('a').session.turns.map(x => x.text)), ['x', t('ui.topic_chat_result_unknown')]);
 });
@@ -1171,7 +1171,7 @@ integrationTest('topic chat ask: the request carries only the subtree, no mapNee
   const { restoreTopicChat } = load('core/topic-chat-records.ts');
   const turns = restoreTopicChat(lines);
   assert.equal(turns[0].kind, 'ask'); assert.equal(turns[0].result.text, 'The **body** sleeps.');
-  h.view.closeTopicChatWindow(); h.view.topicChatRequest.topicChatSessions.clear(); h.view.openTopicChat(h.node('a'));
+  h.view.topicChatWindows.closeTopicChatWindow(); h.view.topicChatRequest.topicChatSessions.clear(); h.view.topicChatWindows.openTopicChat(h.node('a'));
   await waitFor(() => h.entry('a')?.session.turns.length === 2);
   assert.deepEqual([h.entry('a').session.turns[0].kind, h.entry('a').session.turns[1].markdown], ['ask', true]);
 });
@@ -1361,15 +1361,15 @@ integrationTest('topic chat Escape gives the focus back: to the button that open
   open.focus = () => focused.push('button'); open.click(); escape();
   assert.deepEqual(plain(focused), ['button'], 'the button entry returns to its button');
   // The button was removed by a repaint meanwhile: the card of the same topic takes the focus.
-  focused.length = 0; h.view.closeTopicChatWindow();
+  focused.length = 0; h.view.topicChatWindows.closeTopicChatWindow();
   open.click(); open.isConnected = false; escape();
   assert.deepEqual(plain(focused), ['card:c'], 'a removed opener falls back to the topic card');
   // No-button entries (right-click menu, command): the card of the topic.
-  focused.length = 0; h.view.closeTopicChatWindow();
+  focused.length = 0; h.view.topicChatWindows.closeTopicChatWindow();
   h.view.selection.setSelected(h.ids.b);
   assert.equal(h.view.mapCommand('ai-explore', false), true); escape();
   assert.deepEqual(plain(focused), ['card:b'], 'the command entry returns to the card');
-  focused.length = 0; h.view.closeTopicChatWindow();
+  focused.length = 0; h.view.topicChatWindows.closeTopicChatWindow();
   const items = []; const menu = { addItem(cb) { const it = { setTitle(x) { it.title = x; return it; }, setIcon() { return it; }, setSection() { return it; }, setDisabled() { return it; }, onClick(fn) { it.fn = fn; return it; } }; cb(it); items.push(it); return this; }, addSeparator() { return this; } };
   h.view.addCardMenuActions(menu, h.node('a')); items.find(i => i.title === t('ui.ai_explore')).fn(); escape();
   assert.deepEqual(plain(focused), ['card:a'], 'the right-click entry returns to the card');
@@ -1384,7 +1384,7 @@ integrationTest('topic chat B1: after a map rename or Organize the next turn is 
   const h = await harness(); const calls = stubResearch(h);
   const oldRoot = h.repo.topicRoot(MAP), newRoot = h.repo.topicRoot(RENAMED);
   assert.notEqual(oldRoot, newRoot);
-  h.view.openTopicChat(h.node('a')); // the entry is made on the old path
+  h.view.topicChatWindows.openTopicChat(h.node('a')); // the entry is made on the old path
   await h.repo.ensureTopicFolders('Agent Workspace/Topics/map-b'); // the renamed map file (same content)
   await h.app.vault.create(RENAMED, await h.app.vault.read(h.app.vault.getAbstractFileByPath(MAP)));
   h.view.relocate(new Map([[MAP, RENAMED]]));
@@ -1468,7 +1468,7 @@ integrationTest('topic chat M1: starting a presentation closes the small window 
   calls[0].done({ summary: 'S', detail: 'D' }); calls[0].gate.resolve(); await finished(h);
   assert.equal(h.entry('a').session.turns.at(-1).text, researchDone());
   const asks = h.control.usageAsks;
-  assert.equal(await h.view.submitTopicChat(h.entry('a'), h.node('a'), 'research', 'again'), false, 'no send while presenting');
+  assert.equal(await h.view.topicChatWindows.submitTopicChat(h.entry('a'), h.node('a'), 'research', 'again'), false, 'no send while presenting');
   assert.equal(h.control.usageAsks, asks); assert.equal(calls.length, 1);
 });
 
@@ -1592,7 +1592,7 @@ integrationTest('topic chat switch: running A shows running again after switchin
 integrationTest('topic chat switch: nothing moves with the window closed, in multi-select, with Cmd/Ctrl, on a locked card, on the same card; the editor opens when nothing switched', async () => {
   const { h, edits, click } = await switching();
   click('b'); assert.equal(h.win(), undefined, 'window closed: no opening'); assert.equal(edits.length, 1, 'editor as before');
-  h.view.openTopicChat(h.node('a')); const winA = h.win();
+  h.view.topicChatWindows.openTopicChat(h.node('a')); const winA = h.win();
   click('a'); assert.equal(h.win(), winA, 'same card: same window object'); assert.equal(edits.length, 2);
   click('b', { metaKey: true }); click('b', { ctrlKey: true }); assert.equal(h.view.topicChatRequest.topicChatOpen.entry.nodeId, h.ids.a);
   click('b', { target: { closest: () => ({}) } }); assert.equal(h.view.topicChatRequest.topicChatOpen.entry.nodeId, h.ids.a, 'button click');
@@ -1608,7 +1608,7 @@ integrationTest('topic chat switch: nothing moves with the window closed, in mul
 
 integrationTest('topic chat switch: keyboard selection (selectMapNode) never switches', async () => {
   const { h } = await switching();
-  h.view.openTopicChat(h.node('a')); h.view.selectMapNode(h.node('b'));
+  h.view.topicChatWindows.openTopicChat(h.node('a')); h.view.selectMapNode(h.node('b'));
   assert.equal(h.view.topicChatRequest.topicChatOpen.entry.nodeId, h.ids.a);
 });
 
@@ -1647,7 +1647,7 @@ async function pointing() {
 }
 integrationTest('topic chat switch (real pointer path): a single press on another card moves the window and skips the editor', async () => {
   const { h, edits, press } = await pointing();
-  h.view.openTopicChat(h.node('a'));
+  h.view.topicChatWindows.openTopicChat(h.node('a'));
   press('b');
   assert.equal(h.view.topicChatRequest.topicChatOpen.entry.nodeId, h.ids.b); assert.equal(edits.length, 0);
   press('a'); assert.equal(h.view.topicChatRequest.topicChatOpen.entry.nodeId, h.ids.a, 'back to a');
@@ -1659,7 +1659,7 @@ integrationTest('topic chat switch (real pointer path): a single press on anothe
 integrationTest('topic chat switch (real pointer path): window closed, drag, Cmd/Ctrl and editor fields do not switch', async () => {
   const { h, edits, press } = await pointing();
   press('b'); assert.equal(h.win(), undefined); assert.equal(edits.length, 1, 'closed window: editor as before');
-  h.view.openTopicChat(h.node('a'));
+  h.view.topicChatWindows.openTopicChat(h.node('a'));
   const seen = edits.length; press('b', { dx: 60 }); assert.equal(h.view.topicChatRequest.topicChatOpen.entry.nodeId, h.ids.a, 'drag'); assert.equal(edits.length, seen, 'a drag is not a click');
   press('b', { metaKey: true }); press('b', { ctrlKey: true }); assert.equal(h.view.topicChatRequest.topicChatOpen.entry.nodeId, h.ids.a, 'Cmd/Ctrl');
   for (const [tag, cls] of [['input', 'vam-card-title-input'], ['textarea', 'vam-card-summary-input'], ['button', '']]) {
@@ -1883,8 +1883,8 @@ integrationTest('topic chat steer: an addition the reply took in is shown, writt
   await host.submit('ask', 'next'); await finished(h);
   assert.deepEqual(plain(JSON.parse(h.requests[1].context.json).earlierTurns)[0], { role: 'user', text: 'q\n\ns1' }, 'history carries what went in');
   // Reopened (sessions gone): the taken-in addition is shown again.
-  h.view.closeTopicChatWindow(); h.view.topicChatRequest.topicChatSessions.clear();
-  h.view.openTopicChat(h.node('a')); await waitFor(() => h.entry('a').session.turns.length >= 4);
+  h.view.topicChatWindows.closeTopicChatWindow(); h.view.topicChatRequest.topicChatSessions.clear();
+  h.view.topicChatWindows.openTopicChat(h.node('a')); await waitFor(() => h.entry('a').session.turns.length >= 4);
   assert.deepEqual(plain(h.entry('a').session.turns[0].steers), [{ text: 's1', state: 'live' }]);
 });
 
@@ -1902,7 +1902,7 @@ for (const [name, { hook, notice }] of outcomes) for (const windowOpen of [true,
     const h = await harness(); const host = h.host('a'); const entry = h.entry('a'); const gate = deferred(); gappedChat(h, gate);
     await host.submit('ask', 'q'); await waitFor(() => h.requests.length === 1);
     host.steer('first'); host.steer('second'); host.setDraft(null, 'mine');
-    atFirstReply(entry, () => { if (!windowOpen) h.view.closeTopicChatWindow(); hook(h); });
+    atFirstReply(entry, () => { if (!windowOpen) h.view.topicChatWindows.closeTopicChatWindow(); hook(h); });
     const before = h.notices.length; gate.resolve();
     await waitFor(() => !entry.session.running && entry.session.turns.length >= 2);
     assert.equal(h.requests.length, 1, 'no second question'); assert.equal(entry.submitting, false);
@@ -1987,8 +1987,8 @@ integrationTest('topic chat steer (real window): Enter while running adds the te
   assert.ok(['research', 'expand', 'synthesize'].every(k => isOff(taskItem(win.el, k))));
   assert.equal(calls.length, 1, 'not a second run');
   input.value = 'typing'; input.input();
-  h.view.openTopicChat(h.node('b')); assert.equal(h.view.topicChatRequest.topicChatOpen.entry.nodeId, h.ids.b);
-  h.view.openTopicChat(h.node('a'));
+  h.view.topicChatWindows.openTopicChat(h.node('b')); assert.equal(h.view.topicChatRequest.topicChatOpen.entry.nodeId, h.ids.b);
+  h.view.topicChatWindows.openTopicChat(h.node('a'));
   const win2 = h.win(); assert.notEqual(win2, win);
   assert.equal(find(win2.el, i => i.tag === 'textarea').value, 'typing'); assert.equal(findAll(win2.el, i => hasClass(i, 'vam-topic-chat-steer-text')).length, 1, 'the addition is still shown');
   assert.equal(entry.steers.entries.length, 1);
@@ -2482,7 +2482,7 @@ integrationTest('topic chat sources review: the "sources were read" mark is save
   h.view.cardContext.readMapSourceGroups = async () => group; mockChat(h, answer([]));
   await h.host('a').submit('ask', 'read the sources'); await finished(h); await h.view.topicChatRequest.topicChatWriter().idle();
   const lines = await topicLines(h, 'a'); assert.ok(lines.some(l => l.type === 'sources'), 'the mark is in the file');
-  const reopen = async () => { h.view.closeTopicChatWindow(); h.view.topicChatRequest.topicChatSessions.clear(); h.view.cardContext.readMapSourceGroups = async () => []; h.view.openTopicChat(h.node('a')); await waitFor(() => h.entry('a').session.turns.length >= 2); };
+  const reopen = async () => { h.view.topicChatWindows.closeTopicChatWindow(); h.view.topicChatRequest.topicChatSessions.clear(); h.view.cardContext.readMapSourceGroups = async () => []; h.view.topicChatWindows.openTopicChat(h.node('a')); await waitFor(() => h.entry('a').session.turns.length >= 2); };
   await reopen(); assert.equal(h.entry('a').readsSources, true);
   mockChat(h, answer([{ kind: 'rename_topic', nodeId: h.ids.a, title: 'LATER' }]));
   await h.host('a').submit('ask', 'now rename'); await finished(h);
@@ -2569,7 +2569,7 @@ integrationTest('P5.8b: AI explore / research when the provider refuses: one Not
     assert.equal(h.plugin.activeTasks.size, 0, `${label}: no stuck task`);
     // The button is usable again: the same request goes through once the provider answers, with no failure Notice.
     requests.refuse = null; requests.hold = null; const after = h.notices.length;
-    if (!windowOpen) h.view.openTopicChat(h.node('b'));
+    if (!windowOpen) h.view.topicChatWindows.openTopicChat(h.node('b'));
     assert.equal(await h.host('b').submit(kind, 'again'), true, `${label}: usable again`);
     await idle(h, 'b');
     assert.deepEqual(h.notices.slice(after).filter(text => text.includes('Your map was not changed') || text.includes('沒有變動') || text.includes('没有变动')), [], `${label}: a success shows no failure Notice: ${h.notices.slice(after)}`);

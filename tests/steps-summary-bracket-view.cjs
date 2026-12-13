@@ -77,7 +77,7 @@ async function harness({ direction, build, boxes } = {}) {
       Object.assign(card, { offsetLeft: x, offsetTop: y, offsetWidth: BOX.w, offsetHeight: BOX.h });
       view.mapCanvas.cardEls.set(n.id, card);
     }
-    view.renderCanvasItems();
+    view.canvasImageLayer.renderCanvasItems();
   };
   view.render();
   const settle = async () => { await pending; await dom.tick(); await pending; };

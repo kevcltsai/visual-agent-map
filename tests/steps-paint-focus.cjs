@@ -94,11 +94,12 @@ async function harness() {
       card.add('button', { cls: 'vam-card-resize' }); card.add('button', { cls: 'vam-card-resize-y' });
       view.mapCanvas.cardEls.set(node.id, card);
     },
-    renderCanvasItems() {}, panSelectState: { setupPan() { log.push('setupPan'); } }, setupCanvasImageInput() {}, applyInitialViewport() { log.push('applyInitialViewport'); }, transform() { log.push('transform'); }, applyStageTransform() {},
+    panSelectState: { setupPan() { log.push('setupPan'); } }, setupCanvasImageInput() {}, applyInitialViewport() { log.push('applyInitialViewport'); }, transform() { log.push('transform'); }, applyStageTransform() {},
     syncStatusBarClearance() { log.push('syncStatusBarClearance'); }, fillEmptyMap() {}, mountMapChat() {}
   });
   view.cardCoverLayer.releaseCovers = () => {};
   view.edgeLayer.drawEdges = () => { log.push('drawEdges'); };
+  view.canvasImageLayer.renderCanvasItems = () => {};
   view.noteLoading.lockWhileLoading = () => { log.push('lockWhileLoading'); };
   view.cardFit.settleCardHeights = () => { log.push('settleCardHeights'); };
   const proto = VisualAgentMapView.prototype;
@@ -180,7 +181,7 @@ test('P1 C3: a focused resize handle returns to the same-axis handle of the new 
 
 test('P1 C4: renderCanvasItems clearing focusNodeId (text editor owns focus, 7d1382eb) means paint hands no card focus back', async () => {
   const h = await harness();
-  h.view.renderCanvasItems = () => { h.view.mapCanvas.focusNodeId = null; };
+  h.view.canvasImageLayer.renderCanvasItems = () => { h.view.mapCanvas.focusNodeId = null; };
   h.view.render();
   leafCard(h).focus(); h.focused.length = 0;
   h.view.render();

@@ -10,7 +10,6 @@ import { errorMessage } from "../../core/error-message";
 import { cardOutputLanguage, existingNoteLanguage, outputLanguageForMap } from "../../core/content-language";
 import {
   addImage,
-  resizeKeepRatio,
   treeTextNodes,
   findAnnotatedImage,
   isAnnotatedImage,
@@ -220,7 +219,7 @@ import {
 } from "../../map-layout";
 import { arrangeNewTreeWithRings, ringMemberIds } from "../../map-layout-text";
 import { ringMembers, ringSide } from "./image-ring";
-import { dockImageRoots, imageRootFollowers, imageRoots } from "./image-root";
+import { imageRoots } from "./image-root";
 import { neighborKey, type NavigationSide } from "../../layouts/navigation";
 import { sideFromOffset } from "../../layouts/balanced";
 import { allowsBranchLayout, branchDirectionOf, cleanBranchLayouts, type BranchDirection } from "../../layouts/compose";
@@ -359,6 +358,7 @@ import {
 } from "./modals";
 import { CardFit } from "./card-fit";
 import { TopicRemoval } from "./topic-removal";
+import { CanvasImageLayer } from "./canvas-image-layer";
 
 const BRANCH_DIRECTIONS: BranchDirection[] = ["right", "left", "down", "up"];
 const BRANCH_LABEL = {
@@ -3820,112 +3820,28 @@ export class VisualAgentMapView extends ItemView {
       mapCanvas: () => this.mapCanvas,
       presentation: () => this.presentation,
       notesLoading: () => this.noteLoading.notesLoading(),
-      pictureFollowers: (map, seeds) => this.pictureFollowers(map, seeds),
-      shiftFollowers: (map, follow, dx, dy, done) => this.shiftFollowers(map, follow, dx, dy, done)
+      pictureFollowers: (map, seeds) => this.canvasImageLayer.pictureFollowers(map, seeds),
+      shiftFollowers: (map, follow, dx, dy, done) => this.canvasImageLayer.shiftFollowers(map, follow, dx, dy, done)
     }));
   }
-  /**
-   * Draws the map's free images in one layer at the end of the stage, so Tab reaches them after the topic cards and
-   * they paint behind the cards. A file that cannot be found shows a named placeholder; the item stays in the map.
-   */
-  private renderCanvasItems(): void {
-    // A repaint replaces the dragged dot, so its events would never arrive: drop the drag without writing.
-    this.imageAnchors.anchorDragCancel?.(false);
-    const stage = this.mapCanvas.stageEl,
-      items = this.map?.canvasItems ?? [];
-    if (!stage || (!items?.length && !this.summaries.pendingSummary)) {
-      if (this.textNodes.linkingTextId) this.textNodes.cancelLinking(false); // the block it was waiting for is gone
-      if (this.imageAnchors.placing) this.imageAnchors.cancelPlacing(false);
-      if (this.imageAnchors.picking) this.imageAnchors.cancelPicking(false);
-      if (this.summaries.suspendSummaryEdit) this.summaries.suspendSummaryEdit();
-      this.summaries.summaryEditDraft = null;
-      return;
-    }
-    const editable = this.canvasItemEdits.canEditCanvasItems();
-    if (this.imageAnchors.picking && !editable) this.imageAnchors.cancelPicking(false);
-    const layer = items.some(item => item.kind === "image" || isAnnotatedImage(item))
-      ? stage.createDiv("vam-canvas-items")
-      : null;
-    layer?.setAttr("role", "group");
-    layer?.setAttr("aria-label", t("ui.canvas_images_group"));
-    this.mapCanvas.canvasImageEls = new Map();
-    const rooted = this.map ? imageRoots(items, this.map.nodes) : null;
-    for (const item of items) {
-      if ((item.kind !== "image" && !isAnnotatedImage(item)) || !layer) continue;
-      const image = item as ImageItem | AnnotatedImageItem,
-        annotated = isAnnotatedImage(image) ? image : null,
-        name = image.path.split("/").pop() ?? image.path,
-        // The note and the file name are untrusted: they only ever go in through setText and setAttr.
-        label = annotated ? this.planPreview.label(annotated, name) : t("ui.canvas_image_label", name),
-        el = layer.createDiv(annotated ? "vam-canvas-image is-annotated" : "vam-canvas-image");
-      el.dataset.itemId = image.id;
-      this.mapCanvas.canvasImageEls.set(image.id, el);
-      // An annotated image holds focusable anchors, which an `img` role would flatten to presentation: it is a group.
-      el.setAttr("role", annotated ? "group" : "img");
-      el.setAttr("aria-label", label);
-      el.tabIndex = 0;
-      el.style.left = `${image.x}px`;
-      el.style.top = `${image.y}px`;
-      el.style.width = `${image.w}px`;
-      el.style.height = `${image.h}px`;
-      const file = this.app.vault.getAbstractFileByPath(image.path);
-      const source = file instanceof TFile ? this.app.vault.getResourcePath?.(file) : undefined;
-      // A picture with a root topic has its title bar in the root's card (renderNode); only one without keeps this bar.
-      if (annotated && !rooted?.has(annotated.id)) this.renderAnnotatedBar(el, annotated, name);
-      let picture: HTMLElement | null = null;
-      const placeholder = (): void => {
-        // An annotated image keeps its title bar (and handle) when the picture is missing.
-        if (annotated) picture?.remove();
-        else el.empty();
-        el.addClass("is-missing");
-        el.createSpan({ text: name });
-      };
-      if (!source) placeholder();
-      else {
-        const img = el.createEl("img", { attr: { src: source, alt: "", draggable: "false" } });
-        picture = img;
-        img.addEventListener("error", placeholder);
-      }
-      if (annotated) this.imageAnchors.renderAnchors(el, annotated, editable);
-      // The outline is the chip's twin: it follows the picture selection of the chat, not the keyboard focus (a picture that kept
-      // focus after Esc has no chip, so it has no outline; a press or focus on it selects it again).
-      el.toggleClass("is-selected", this.chatPicture.chatImageId === image.id);
-      el.addEventListener("focus", () => this.chatPicture.pickChatImage(image.id));
-      // click, not pointerdown: a read-only picture (selection mode, AIM) takes no pointerdown of its own.
-      el.addEventListener("click", () => this.chatPicture.pickChatImage(image.id));
-      if (!editable) continue;
-      const handle = el.createDiv("vam-canvas-image-handle");
-      handle.setAttr("aria-hidden", "true");
-      this.enableCanvasItemDrag(el, handle, image);
-      el.addEventListener("keydown", event => {
-        if (event.target !== el) return; // keys of an anchor are the anchor's own
-        if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
-        if (event.key === "Enter" && annotated) {
-          event.preventDefault();
-          event.stopPropagation();
-          this.imageAnchors.startPlacingAnchor(image.id);
-          return;
-        }
-        if (event.key !== "Delete" && event.key !== "Backspace") return;
-        event.preventDefault();
-        event.stopPropagation();
-        this.mapQueue.enqueue(() => this.canvasItemEdits.removeCanvasItem(image.id));
-      });
-      if (this.mapCanvas.focusItemId === image.id) {
-        this.mapCanvas.focusItemId = null;
-        el.focus({ preventScroll: true });
-      }
-    }
-    if (this.imageAnchors.placing) {
-      if (editable && this.mapCanvas.canvasImageEls.has(this.imageAnchors.placing.imageId))
-        this.imageAnchors.bindPlacing(stage);
-      else this.imageAnchors.cancelPlacing(false);
-    }
-    this.textNodes.renderTextNodes(stage, items);
-    this.summaries.renderBoundaries(stage, items, editable);
-    this.summaries.renderSummaries(stage, items);
-    this.mapCanvas.focusItemId = null;
-    this.imageAnchors.focusAnchorRef = null;
+  private canvasImageLayerState?: CanvasImageLayer;
+  /** The map's free images on the canvas, and what follows them when dragged (canvas-image-layer.ts). */
+  private get canvasImageLayer(): CanvasImageLayer {
+    return (this.canvasImageLayerState ??= new CanvasImageLayer({
+      session: () => this.session,
+      app: () => this.app,
+      mapCanvas: () => this.mapCanvas,
+      mapLayout: () => this.mapLayout,
+      canvasItemEdits: () => this.canvasItemEdits,
+      imageAnchors: () => this.imageAnchors,
+      textNodes: () => this.textNodes,
+      summaries: () => this.summaries,
+      planPreview: () => this.planPreview,
+      chatPicture: () => this.chatPicture,
+      cardDragLines: () => this.cardDragLines,
+      enqueue: work => this.mapQueue.enqueue(work),
+      syncDependencyHighlight: () => this.edgeLayer.syncDependencyHighlight()
+    }));
   }
   private imageAnchorsState?: ImageAnchors;
   /** The anchors on annotated images (image-anchors.ts). */
@@ -3943,16 +3859,6 @@ export class VisualAgentMapView extends ItemView {
       render: () => this.render(),
       relationLines: () => this.relationLines
     }));
-  }
-  /** The title bar above an annotated image: pill with the map-pin icon, the one-line note, the anchor count. */
-  private renderAnnotatedBar(el: HTMLElement, image: AnnotatedImageItem, name: string): void {
-    const bar = el.createDiv("vam-annotated-bar");
-    const pill = bar.createSpan("vam-annotated-pill");
-    setIcon(pill.createSpan("vam-annotated-pill-icon"), "map-pin");
-    pill.createSpan({ text: t("ui.annotated_image_pill") });
-    bar.createSpan({ text: image.note || name, cls: "vam-annotated-note" });
-    bar.createSpan({ text: this.planPreview.countText(image), cls: "vam-annotated-count" });
-    this.imageAnchors.renderShowAllAnchors(bar, image);
   }
   private imageMenuState?: ImageMenu;
   /** The right-click menus of a canvas image and of one anchor (image-menu.ts). */
@@ -4098,208 +4004,6 @@ export class VisualAgentMapView extends ItemView {
       label => this.mapQueue.enqueue(async () => void (await this.summaries.addBoundary(ids, label))),
       { allowEmpty: true }
     ).open();
-  }
-  /** One gesture, one pointerup, one undo step: the image follows the pointer on screen and Map.md is written on release. */
-  private enableCanvasItemDrag(el: HTMLElement, handle: HTMLElement, image: ImageItem | AnnotatedImageItem): void {
-    const begin = (event: PointerEvent, resize: boolean): void => {
-      if (event.button !== 0 || !this.map || this.imageAnchors.placing) return;
-      event.stopPropagation();
-      event.preventDefault();
-      el.focus({ preventScroll: true });
-      const start = { x: event.clientX, y: event.clientY },
-        zoom = this.map.viewport.zoom || 1,
-        from = { x: image.x, y: image.y, w: image.w, h: image.h };
-      let dx = 0,
-        dy = 0,
-        width = from.w;
-      // A picture with a ring takes its cards, branches, text blocks and lines along on screen.
-      const ring = !resize && isAnnotatedImage(image) ? this.ringDragPreview({ images: [image.id] }) : null;
-      // The root's bar is as wide as the picture, also while the picture is being resized.
-      const rootId =
-        isAnnotatedImage(image) && this.map
-          ? imageRoots(this.map.canvasItems ?? [], this.map.nodes).get(image.id)
-          : undefined;
-      const rootEl = resize && rootId !== undefined ? this.mapCanvas.cardEls.get(rootId) : undefined;
-      // Its own parent line and the lines to its parts follow the picture's size.
-      const rootLines =
-        rootEl && rootId !== undefined && isAnnotatedImage(image)
-          ? this.cardDragLines.groupDragEdges(new Map([[rootId, rootEl]]), undefined, image)
-          : null;
-      // The lines from its anchors to their cards follow the size too (a picture with a root or without one).
-      const anchorLines = resize && isAnnotatedImage(image) ? this.imageAnchors.resizeAnchorLines(image) : null;
-      el.setPointerCapture?.(event.pointerId);
-      const move = (e: PointerEvent): void => {
-        dx = (e.clientX - start.x) / zoom;
-        dy = (e.clientY - start.y) / zoom;
-        if (resize) {
-          const ratio = from.h / from.w;
-          width = Math.max(from.w + dx, IMAGE_MIN_SIZE, IMAGE_MIN_SIZE / ratio);
-          el.style.width = `${width}px`;
-          el.style.height = `${width * ratio}px`;
-          if (rootEl) rootEl.style.width = `${width}px`;
-          rootLines?.update(0, 0, width);
-          anchorLines?.update(width);
-        } else {
-          el.style.left = `${from.x + dx}px`;
-          el.style.top = `${from.y + dy}px`;
-          ring?.update(dx, dy);
-        }
-      };
-      const restore = (): void => {
-        el.style.left = `${from.x}px`;
-        el.style.top = `${from.y}px`;
-        el.style.width = `${from.w}px`;
-        el.style.height = `${from.h}px`;
-        if (rootEl) rootEl.style.width = `${from.w}px`;
-        rootLines?.update(0, 0);
-        anchorLines?.update(from.w);
-        ring?.update(0, 0);
-        if (ring) this.edgeLayer.syncDependencyHighlight();
-      };
-      followPointerDrag(el, {
-        move,
-        release: (): void => {
-          this.mapCanvas.focusItemId = image.id;
-          if (resize && Math.abs(width - from.w) >= 1)
-            this.mapQueue.enqueue(() => this.resizeCanvasItem(image.id, width));
-          else if (!resize && Math.hypot(dx, dy) >= 1)
-            this.mapQueue.enqueue(() => this.canvasItemEdits.moveCanvasItem(image.id, Math.round(dx), Math.round(dy)));
-          else restore();
-        },
-        cancel: (): void => {
-          restore();
-        }
-      });
-    };
-    el.addEventListener("pointerdown", event => {
-      if (event.target === handle) return;
-      begin(event, false);
-    });
-    handle.addEventListener("pointerdown", event => begin(event, true));
-  }
-  /**
-   * What follows the dragged things on screen: the cards of their pictures' rings and branches (an inner picture and its ring too, at any
-   * depth), the pictures, the text blocks under them, the tree edges and the anchor lines. `seeds` are a picture, or the picked cards of a
-   * group. `update(0, 0)` puts everything back. Null when nothing but the seeds moves (a map without a root or ring: the caller moves its own).
-   */
-  private ringDragPreview(seeds: {
-    topics?: readonly string[];
-    images?: readonly string[];
-  }): { update: (dx: number, dy: number) => void } | null {
-    const map = this.map;
-    if (!map) return null;
-    const follow = this.pictureFollowers(map, seeds);
-    const seedTopics = new Set(seeds.topics ?? []);
-    if (follow.images.size <= (seeds.images?.length ?? 0) && [...follow.topics].every(id => seedTopics.has(id)))
-      return null;
-    const moving = follow.topics;
-    const stay = this.textsStay(map, follow.images, seedTopics);
-    const group = new Map<string, HTMLElement>();
-    const origins = new Map<string, { x: number; y: number }>();
-    const roots = this.mapLayout.rootsOf(map);
-    for (const node of map.nodes) {
-      const el = moving.has(node.id) ? this.mapCanvas.cardEls.get(node.id) : undefined;
-      if (!el) continue;
-      group.set(node.id, el);
-      const box = this.mapLayout.imageRootBox(node.id, map, roots);
-      origins.set(node.id, { x: box?.x ?? node.x, y: box?.y ?? node.y });
-    }
-    const texts: { el: HTMLElement; x: number; y: number }[] = [];
-    const pictures: { el: HTMLElement; x: number; y: number }[] = [];
-    for (const item of map.canvasItems ?? []) {
-      if (
-        item.kind === "text" &&
-        moving.has((item as TextItem).parentId as string) &&
-        !stay.has((item as TextItem).parentId as string)
-      ) {
-        const el = this.mapCanvas.textEls.get((item as TextItem).id);
-        if (el) texts.push({ el, x: (item as TextItem).x, y: (item as TextItem).y });
-      } else if (isAnnotatedImage(item) && follow.images.has(item.id)) {
-        const el = this.mapCanvas.canvasImageEls.get(item.id);
-        if (el) pictures.push({ el, x: item.x, y: item.y });
-      }
-    }
-    const edges = this.cardDragLines.groupDragEdges(group, follow.images);
-    return {
-      update: (dx, dy) => {
-        for (const [id, el] of group) {
-          const from = origins.get(id)!;
-          el.style.left = `${from.x + dx}px`;
-          el.style.top = `${from.y + dy}px`;
-        }
-        for (const text of texts) {
-          text.el.style.left = `${text.x + dx}px`;
-          text.el.style.top = `${text.y + dy}px`;
-        }
-        for (const picture of pictures) {
-          picture.el.style.left = `${picture.x + dx}px`;
-          picture.el.style.top = `${picture.y + dy}px`;
-        }
-        edges.update(dx, dy);
-      }
-    };
-  }
-  /**
-   * What moves with the given topics and pictures (see {@link imageRootFollowers}): a picture takes its root, ring and every branch
-   * below them, an inner picture included at any depth; a topic that is a picture's root takes the picture. A plain card moves alone.
-   */
-  private pictureFollowers(
-    map: MapDocument,
-    seeds: { topics?: Iterable<string>; images?: Iterable<string> }
-  ): { topics: Set<string>; images: Set<string> } {
-    const items = map.canvasItems ?? [];
-    const roots = imageRoots(items, map.nodes);
-    const members = new Map<string, string[]>();
-    for (const member of ringMembers(items, map.nodes)) {
-      const list = members.get(member.imageId);
-      if (list) list.push(member.topicId);
-      else members.set(member.imageId, [member.topicId]);
-    }
-    const pictures = items
-      .filter(isAnnotatedImage)
-      .map(item => ({ id: item.id, root: roots.get(item.id), members: members.get(item.id) }));
-    return imageRootFollowers(pictures, id => descendants(map.nodes, id), seeds);
-  }
-  /** The dragged topics whose text blocks stay put: a picked card that no picture carries (a card moves alone; a part moving with its picture takes its blocks). */
-  private textsStay(map: MapDocument, images: ReadonlySet<string>, seedTopics: ReadonlySet<string>): Set<string> {
-    const carried = images.size ? this.pictureFollowers(map, { images }).topics : new Set<string>();
-    return new Set([...seedTopics].filter(id => !carried.has(id)));
-  }
-  /**
-   * Moves what `follow` names by (dx, dy) on the map itself: the topics, the pictures, the text blocks under the topics, then docks the
-   * roots on their pictures. `done` are the topics, pictures and blocks the caller has moved already, so nothing moves twice.
-   */
-  private shiftFollowers(
-    map: MapDocument,
-    follow: { topics: ReadonlySet<string>; images: ReadonlySet<string> },
-    dx: number,
-    dy: number,
-    done: { topics?: ReadonlySet<string>; images?: ReadonlySet<string>; texts?: ReadonlySet<string> } = {}
-  ): void {
-    if (!follow.topics.size && !follow.images.size) return;
-    map.nodes = map.nodes.map(node =>
-      follow.topics.has(node.id) && !done.topics?.has(node.id) ? { ...node, x: node.x + dx, y: node.y + dy } : node
-    );
-    map.canvasItems = (map.canvasItems ?? []).map(item => {
-      if (isAnnotatedImage(item) && follow.images.has(item.id) && !done.images?.has(item.id))
-        return { ...item, x: item.x + dx, y: item.y + dy };
-      const parent = item.kind === "text" ? ((item as TextItem).parentId as string) : undefined;
-      return parent !== undefined && follow.topics.has(parent) && !done.texts?.has(parent)
-        ? { ...(item as TextItem), x: (item as TextItem).x + dx, y: (item as TextItem).y + dy }
-        : item;
-    });
-    map.nodes = dockImageRoots(map.nodes, map.canvasItems, new Set(follow.images));
-  }
-  /** Resizes an image to `width`, keeping its ratio; a ring the new size leaves a card in the way of is solved again. */
-  private async resizeCanvasItem(id: string, width: number): Promise<void> {
-    await this.canvasItemEdits.changeCanvasItems(
-      id,
-      items => resizeKeepRatio(items, id, width),
-      map => {
-        this.mapLayout.tidyAfterResize(map, new Set(), new Set([id]));
-        map.nodes = dockImageRoots(map.nodes, map.canvasItems ?? [], new Set([id]));
-      }
-    );
   }
   // ---- Adding free images: drop, paste, "Insert image…" (ticket 30, decisions D5, D6, D11) ---------------------------
   /** Registers the three entries on the canvas; AIM maps and topic selection mode get none (D11). */
@@ -6098,7 +5802,7 @@ export class VisualAgentMapView extends ItemView {
     this.cardPaintPass.drawCards(cut => {
       for (const node of shown) this.renderNode(node, cut);
     });
-    this.renderCanvasItems();
+    this.canvasImageLayer.renderCanvasItems();
     this.knowledgeRefLayer.paintKnowledgeRefs();
     this.planPreview.paintGhosts();
     // A book bar that just took the keyboard keeps it: the card that held it before this repaint must not take it back.
@@ -10991,11 +10695,11 @@ export class VisualAgentMapView extends ItemView {
       }
       // A picked bar, or a picked card with a picture's root as itself, takes its picture, ring and inner pictures: each moves once,
       // the picked cards already have their place, and the roots are docked on their pictures again.
-      const follow = this.pictureFollowers(map, { topics: from.keys() });
+      const follow = this.canvasImageLayer.pictureFollowers(map, { topics: from.keys() });
       if (follow.images.size)
-        this.shiftFollowers(map, follow, Math.round(dx), Math.round(dy), {
+        this.canvasImageLayer.shiftFollowers(map, follow, Math.round(dx), Math.round(dy), {
           topics: new Set(from.keys()),
-          texts: this.textsStay(map, follow.images, new Set(from.keys()))
+          texts: this.canvasImageLayer.textsStay(map, follow.images, new Set(from.keys()))
         });
       // Like a single dropped card: the group takes its place among its siblings, so Auto layout keeps the new order.
       if (map.aim) return;
@@ -11063,7 +10767,7 @@ export class VisualAgentMapView extends ItemView {
       // A bar that cannot move its picture (no edit rights) stays where it is.
       const pinned = !group && !rooted && !!barBox;
       const picture = rooted ? this.mapCanvas.canvasImageEls.get(rooted.id) : undefined;
-      const follow = rooted ? this.ringDragPreview({ images: [rooted.id] }) : null;
+      const follow = rooted ? this.canvasImageLayer.ringDragPreview({ images: [rooted.id] }) : null;
       const placePicture = (dx: number, dy: number): void => {
         if (!rooted) return;
         if (picture) {
@@ -11108,7 +10812,7 @@ export class VisualAgentMapView extends ItemView {
       // Sizes and the far end of each touching edge are read once; a move then only writes.
       const edges = group || rooted ? null : this.cardDragLines.dragEdges(node.id, card);
       // Picked bars (and the roots below picked cards) take their pictures, rings and inner pictures along; without one the picked cards move alone.
-      const groupFollow = group ? this.ringDragPreview({ topics: [...group.keys()] }) : null;
+      const groupFollow = group ? this.canvasImageLayer.ringDragPreview({ topics: [...group.keys()] }) : null;
       const groupEdges = group && !groupFollow ? this.cardDragLines.groupDragEdges(group) : null;
       const placeGroup = (dx: number, dy: number): void => {
         for (const [id, el] of group ?? []) {

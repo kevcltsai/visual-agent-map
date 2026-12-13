@@ -1631,7 +1631,7 @@ async function pointing() {
   h.view.openCardTextEditor = (...args) => { edits.push(args); return false; };
   h.view.mapCanvas.stageEl = h.page.root.createDiv('vam-stage');
   Object.assign(h.page.doc, { addEventListener() {}, removeEventListener() {} });
-  h.view.labelCard = () => {}; // display-only text; the fake DOM has no textContent setter
+  h.view.cardMarks.labelCard = () => {}; // display-only text; the fake DOM has no textContent setter
   for (const key of ['a', 'b']) h.view.renderNode(h.node(key));
   const press = (key, { dx = 0, target, clickOnly, ...mods } = {}) => {
     const card = h.view.mapCanvas.cardEls.get(h.ids[key]);

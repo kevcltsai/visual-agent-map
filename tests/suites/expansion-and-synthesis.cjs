@@ -2970,7 +2970,7 @@ test('R2 M3: a stage or query change in a running research patches the card chip
     if (chip) { const c = card.createSpan({ cls: 'vam-status' }); stage = c.createSpan({ cls: 'vam-research-stage', text: 'Waiting for the model' }); }
     // The height follows the chip text (a wrapping header), so it changes at setText time, before any fitKindShape.
     Object.defineProperty(card, 'offsetHeight', { get: () => (growTo !== null && stage && stage.textContent !== 'Waiting for the model' ? growTo : 100) });
-    if (label) view.labelCard(card, 'Topic A: Waiting for the model, Researched');
+    if (label) view.cardMarks.labelCard(card, 'Topic A: Waiting for the model, Researched');
     view.researchStageClock.researchSigs.set('a.md', view.researchStageClock.researchSig(store.get('a.md')));
     return { view, store, card, stage, log, grow: h => { growTo = h; } };
   };

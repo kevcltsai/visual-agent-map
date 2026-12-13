@@ -102,6 +102,7 @@ import { MERGE_DONE_NOTICE_MS, MergeFlow } from "./merge-flow";
 import { CardTaskContext } from "./card-task-context";
 import { TreeAlignment } from "./tree-alignment";
 import { MapCanvas, type AnchorLine } from "./map-canvas";
+import { MapLayout, estimateTextWidth, pushHintsFor, TEXT_NODE_HEIGHT } from "./map-layout";
 import { PlanBlocks } from "./plan-blocks";
 import { ChatWindow } from "./chat-window";
 import { ChatControl } from "./chat-controller";
@@ -136,7 +137,7 @@ import {
 import { bookStructure, type BookStructure } from "../../core/book-pipeline/structure";
 import { BookBar } from "./book-bar";
 import { BookStructurePanel } from "./book-structure-panel";
-import { alignSiblingsToScreen, bookReadingOrder, bySiblingAxis, readingOrder } from "./presentation-order";
+import { bookReadingOrder, bySiblingAxis, readingOrder } from "./presentation-order";
 import { resolveMapTextLanguage, synthesisDefaultName } from "./map-text-language";
 import { CardRuns } from "./card-runs";
 import { type MergeTask } from "./merge-drafts";
@@ -349,40 +350,23 @@ import {
   arrangeNewTree,
   cardsChangedHeight,
   cardsOverlapAny,
-  resolveLayout,
   DEFAULT_CARD_HEIGHT,
   LAYOUT_GAP,
   layoutOf,
-  medianHeight,
   reorderSiblings,
   reorderTopLevel,
   orderSiblings,
   shiftSibling,
   type LayoutKind,
-  type LayoutSpacing,
-  type PushHints
+  type LayoutSpacing
 } from "../../map-layout";
-import { pushAffected, type PushBox, type PushDecoration } from "../../layouts/push";
-import {
-  arrangeMapWithRings,
-  arrangeNewBranchWithRings,
-  ringTreeIds,
-  arrangeNewTreeWithRings,
-  directionWithRings,
-  ringImagesInTheWay,
-  ringMemberIds,
-  ringFixedLines,
-  ringOutwardDirections,
-  solveRings,
-  type TextWidthOf
-} from "../../map-layout-text";
-import { placeNewMember, ringMembers, ringSide, type Rect as RingRect } from "./image-ring";
+import { arrangeNewTreeWithRings, ringImagesInTheWay, ringMemberIds } from "../../map-layout-text";
+import { ringMembers, ringSide } from "./image-ring";
 import {
   applyImageRootConversion,
   dockImageRoots,
   imageRootBar,
   imageRootFollowers,
-  imageRootIndex,
   imageRootTitle,
   imageRoots,
   planImageRootConversion
@@ -525,7 +509,7 @@ import {
 import { ArgumentRunError, WORST_CASE_AI_CALLS } from "./argument-run";
 import { rerunWithAssumptions } from "./argument-rerun";
 import { describeArgumentProgress } from "./argument-progress";
-import { arrangeArgumentMap, arrangeUnarrangedArgumentMap } from "../../core/argument-map/layout";
+import { arrangeUnarrangedArgumentMap } from "../../core/argument-map/layout";
 import { type AiLockReason } from "../../core/ai-lock";
 import { type MapChatAction } from "../../core/steps/map-chat/step";
 import { buildImpact } from "../../core/map-impact";
@@ -878,31 +862,8 @@ const RELATION_LABEL_MIN_ZOOM = 0.6;
 /** A note shown under an expanded label is cut to this many characters. */
 const RELATION_LABEL_NOTE_MAX = 60;
 /** A card's distance from its root (a root is 0); only the fishbone edge reads it. */
-/** What a layout assumes about text blocks: their widths and the heights of every card and block. */
-interface TextSizes {
-  widthOf: TextWidthOf;
-  heightOf: (id: string) => number | undefined;
-}
-/** A one-line plain text node as drawn (padding + one line); a node not drawn yet takes this so the layout leaves no gap. */
-const TEXT_NODE_HEIGHT = 28;
 /** Width guess for a text block that is not drawn yet (an automatic block is as wide as its text, at most this). */
 const TEXT_NODE_WIDTH = TEXT_AUTO_WIDTH_MAX;
-/** What an automatic block's width will roughly be before it is drawn: its longest line (CJK counts double) plus padding and border, within the automatic limits. */
-function estimateTextWidth(text: string): number {
-  const line = Math.max(
-    0,
-    ...text
-      .split(/\r?\n/)
-      .map(part =>
-        Array.from(part).reduce(
-          (sum, ch) =>
-            sum + (/[\u1100-\u11ff\u2e80-\ua4cf\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/.test(ch) ? 13 : 6.5),
-          0
-        )
-      )
-  );
-  return Math.min(TEXT_AUTO_WIDTH_MAX, Math.max(TEXT_WIDTH_MIN, Math.ceil(line + 16)));
-}
 const BOUNDARY_PAD = 16;
 /** A 0-1 position clamped and rounded to the nearest 0.001 (anchor place mode and anchor drag). */
 const unitStep = (v: number): number => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
@@ -1022,88 +983,6 @@ function requestArgumentResume(
 
 /** The Prompt chips painted into each card header, so a repaint can remove exactly them. */
 const promptChips = new WeakMap<HTMLElement, HTMLElement[]>();
-
-/**
- * What the push needs from the screen (A9): each drawn card's box including its cover and other children, and each summary
- * bracket's reach beyond its cards, all in canvas units (screen size divided by zoom). A card or bracket that is not drawn
- * is left out, so the layout falls back to the stored size.
- */
-function pushHintsFor(
-  map: MapDocument,
-  cardEls: Map<string, HTMLElement> | undefined,
-  summaryEls: Map<string, HTMLElement> | undefined
-): PushHints {
-  const zoom = map.viewport?.zoom || 1;
-  // A view built without its drawn cards (tests, a view not painted yet) measures nothing: the layout's own sizes apply.
-  const cards: Map<string, HTMLElement> = cardEls ?? new Map<string, HTMLElement>();
-  const brackets: Map<string, HTMLElement> = summaryEls ?? new Map<string, HTMLElement>();
-  // The push asks for the same card many times; each card is measured once (one layout read per card).
-  const seen = new Map<string, PushBox | undefined>();
-  const boxOf = (id: string): PushBox | undefined => {
-    if (!seen.has(id)) seen.set(id, measure(id));
-    return seen.get(id);
-  };
-  const measure = (id: string): PushBox | undefined => {
-    const card = cards.get(id);
-    if (!card?.isConnected) return undefined;
-    const own = card.getBoundingClientRect();
-    if (!own.width || !own.height) return undefined;
-    let left = own.left,
-      top = own.top,
-      right = own.right,
-      bottom = own.bottom;
-    for (const part of Array.from(card.querySelectorAll<HTMLElement>(".vam-card-cover"))) {
-      const rect = part.getBoundingClientRect();
-      if (!rect.width || !rect.height) continue;
-      left = Math.min(left, rect.left);
-      top = Math.min(top, rect.top);
-      right = Math.max(right, rect.right);
-      bottom = Math.max(bottom, rect.bottom);
-    }
-    return {
-      dx: (left - own.left) / zoom,
-      dy: (top - own.top) / zoom,
-      w: (right - left) / zoom,
-      h: (bottom - top) / zoom
-    };
-  };
-  const decorations: PushDecoration[] = [];
-  const summaries = (map.canvasItems ?? []).filter((item): item is SummaryItem => item.kind === "summary");
-  for (const item of summaries) {
-    const bracket = brackets.get(item.id);
-    if (!bracket?.isConnected) continue;
-    const members = new Set<string>();
-    for (const id of item.members) {
-      members.add(id);
-      for (const below of descendants(map.nodes, id)) members.add(below);
-    }
-    const rects = [...members]
-      .map(id => cards.get(id)?.getBoundingClientRect())
-      .filter((rect): rect is DOMRect => !!rect && rect.width > 0);
-    const parts = Array.from(bracket.children)
-      .map(child => child.getBoundingClientRect())
-      .filter(rect => rect.width > 0);
-    if (!rects.length || !parts.length) continue;
-    const union = (list: DOMRect[]) => ({
-      l: Math.min(...list.map(rect => rect.left)),
-      t: Math.min(...list.map(rect => rect.top)),
-      r: Math.max(...list.map(rect => rect.right)),
-      b: Math.max(...list.map(rect => rect.bottom))
-    });
-    const cardsBox = union(rects),
-      drawn = union(parts);
-    decorations.push({
-      members: [...members],
-      pad: {
-        l: Math.max(0, cardsBox.l - drawn.l) / zoom,
-        t: Math.max(0, cardsBox.t - drawn.t) / zoom,
-        r: Math.max(0, drawn.r - cardsBox.r) / zoom,
-        b: Math.max(0, drawn.b - cardsBox.b) / zoom
-      }
-    });
-  }
-  return { boxOf, decorations };
-}
 
 /** The Notice of a picture file that was not taken. */
 const IMAGE_REFUSAL_KEY = {
@@ -1265,7 +1144,7 @@ export class VisualAgentMapView extends ItemView {
     removeToUnassignedEntry: (node, branch, adopterId) => this.removeToUnassignedEntry(node, branch, adopterId),
     chatMoveBefore: (node, parent, before) => this.chatMoveBefore(node, parent, before),
     chatReorderChildren: (parent, ids) => this.chatReorderChildren(parent, ids),
-    arrangeAll: map => this.arrangeAll(map),
+    arrangeAll: map => this.mapLayout.arrangeAll(map),
     focusNode: target => this.focusNode(target),
     flushChatRender: () => this.flushChatRender(),
     readChatFile: path => this.readChatFile(path),
@@ -1364,8 +1243,8 @@ export class VisualAgentMapView extends ItemView {
       canvas: {
         canEditItems: () => this.canEditCanvasItems(),
         obstacles: map => {
-          const roots = this.rootsOf(map);
-          return pictureObstacles(map, node => this.topicBox(node, DEFAULT_CARD_HEIGHT, map, roots));
+          const roots = this.mapLayout.rootsOf(map);
+          return pictureObstacles(map, node => this.mapLayout.topicBox(node, DEFAULT_CARD_HEIGHT, map, roots));
         },
         centre: () => this.mapCanvas.stagePoint(null)
       }
@@ -1462,7 +1341,8 @@ export class VisualAgentMapView extends ItemView {
         hydrate: () => this.hydrate(),
         hasBookPipeline: () => this.runAvailability.hasBookPipeline(),
         beginMapTransaction: () => this.beginMapTransaction(),
-        arrangeBranch: (map, parentId, movedIds, anchor) => this.arrangeBranch(map, parentId, movedIds, anchor)
+        arrangeBranch: (map, parentId, movedIds, anchor) =>
+          this.mapLayout.arrangeBranch(map, parentId, movedIds, anchor)
       },
       sources: {
         topicReferenceGroup: (sources, strength, options) => this.topicReferenceGroup(sources, strength, options),
@@ -1651,113 +1531,16 @@ export class VisualAgentMapView extends ItemView {
   private spaceHeld = false;
   /** The card a plain Space press on it will fold or unfold when the key comes up (no pan started meanwhile). */
   private spacePendingNodeId: string | null = null;
-  /** The single card in the tab order (roving tabindex); arrows move between the rest. */
-  /** Rendered card height in canvas units (offsetHeight ignores zoom). A card not on screen yet gets the median of the rendered ones; undefined when nothing is rendered. */
-  private cardHeightOf = (id: string, roots?: ReadonlyMap<string, AnnotatedImageItem>): number | undefined =>
-    // An image root is its picture's title bar: one fixed height.
-    this.imageRootBox(id, this.map, roots)?.h ||
-    // A card being folded or unfolded is laid out at the height it last had in its new state (a folded card shows a badge).
-    (this.heightPin?.id === id ? this.heightPin.height : undefined) ||
-    this.layoutCardHeightOf(id) ||
-    // card-height: a card that is not drawn yet is as tall as the user set it, before the median guess.
-    this.map?.nodes.find(node => node.id === id)?.height ||
-    // A card folded away since it was last drawn keeps that height.
-    (this.heightsSeenMap === this.map?.id ? this.heightsKnown.get(this.foldKey(id)) : undefined) ||
-    // A text node is no card: its measured height (drawn, or measured in a hidden copy), else the default.
-    (this.isTextId(id)
-      ? this.textBoxOf(id)?.height || TEXT_NODE_HEIGHT
-      : medianHeight(
-          this.inZoomTier()
-            ? [...this.heightsSeen.values()]
-            : [...this.mapCanvas.cardEls.values()].map(card => card.offsetHeight)
-        ));
-  /** Root topic id -> picture of the paint under way (one lookup per pass, not one per card); null outside a paint. */
-  private paintRoots: ReadonlyMap<string, AnnotatedImageItem> | null = null;
-  /** The image roots of a map: the paint's own lookup while one runs on this map, else built now. A pass over many cards builds it once and hands it on. */
-  private rootsOf(map: MapDocument | null = this.map): ReadonlyMap<string, AnnotatedImageItem> {
-    if (map && map === this.map && this.paintRoots) return this.paintRoots;
-    return map?.canvasItems?.length ? imageRootIndex(map.canvasItems, map.nodes) : new Map();
-  }
-  /** The box of an image root (its picture's title bar, from the picture; no width is stored on the card), or undefined for any other topic. */
-  private imageRootBox(
-    id: string,
-    map: MapDocument | null = this.map,
-    roots: ReadonlyMap<string, AnnotatedImageItem> = this.rootsOf(map)
-  ): RingRect | undefined {
-    const image = roots.get(id);
-    if (!image) return undefined;
-    const bar = imageRootBar(image);
-    return { x: bar.x, y: bar.y, w: bar.width, h: bar.height };
-  }
-  /** The drawn width of an image root (its picture's width); undefined for any other card (the stored width counts). */
-  private cardWidthOf = (id: string): number | undefined => this.imageRootBox(id)?.w;
-  /** A topic's box on the map: an image root is its bar, any other card its stored position and width and its measured height. */
-  private topicBox(
-    node: MapNode,
-    fallbackHeight: number = DEFAULT_CARD_HEIGHT,
-    map: MapDocument | null = this.map,
-    roots?: ReadonlyMap<string, AnnotatedImageItem>
-  ): RingRect {
-    const known = roots ?? this.rootsOf(map);
-    return (
-      this.imageRootBox(node.id, map, known) ?? {
-        x: node.x,
-        y: node.y,
-        w: node.width ?? CARD_WIDTH,
-        h: this.cardHeightOf(node.id, known) ?? node.height ?? fallbackHeight
-      }
-    );
-  }
-  private inZoomTier(): boolean {
-    return this.mapCanvas.zoomTier === "overview" || this.mapCanvas.zoomTier === "detail";
-  }
-  /** A drawn card's height for layout and share: at overview / detail zoom the cards are taller on purpose, so the last normal-zoom height counts. */
-  private layoutCardHeightOf(id: string): number | undefined {
-    if (this.inZoomTier()) return this.heightsSeenMap === this.map?.id ? this.heightsSeen.get(id) : undefined;
-    return this.mapCanvas.cardEls.get(id)?.offsetHeight;
-  }
-  /** A text block's width for the layout: its measured width, else a guess from its text when nothing can be measured. */
-  private textWidthOf = (id: string): number | undefined => {
-    const measured = this.textBoxOf(id)?.width;
-    if (measured) return measured;
-    const item = (this.map?.canvasItems ?? []).find(
-      (entry): entry is TextItem => entry.kind === "text" && entry.id === id
-    );
-    return item ? (item.width ?? estimateTextWidth(item.text)) : undefined;
-  };
-  /**
-   * The one measurer of a text block: its width and height as the browser lays it out. Without `as` a drawn block is read
-   * from the DOM; with `as` (the text or width it is about to have; `width: null` = automatic) or when it is not drawn, a
-   * hidden copy is built in the text layer, read at once and removed, so nothing is painted and no extra undo step is needed.
-   * The copy never reads the drawn block, so a drag that already changed its width cannot change the answer.
-   */
-  private textBoxOf(
-    id: string,
-    as?: { text?: string; width?: number | null }
-  ): { width: number; height: number } | undefined {
-    const drawn = this.mapCanvas.textEls.get(id);
-    if (!as && drawn?.offsetWidth && drawn.offsetHeight)
-      return { width: drawn.offsetWidth, height: drawn.offsetHeight };
-    const item = (this.map?.canvasItems ?? []).find(
-      (entry): entry is TextItem => entry.kind === "text" && entry.id === id
-    );
-    const layer = this.mapCanvas.stageEl?.querySelector<HTMLElement>(".vam-text-nodes");
-    if (!item || !layer) return undefined;
-    const width = as?.width === undefined ? item.width : (as.width ?? undefined);
-    const probe = layer.createDiv("vam-text-node");
-    try {
-      probe.addClass("vam-text-probe");
-      probe.setAttr("aria-hidden", "true");
-      if (width !== undefined) {
-        probe.style.width = `${width}px`;
-        probe.addClass("has-width");
-      }
-      probe.createDiv({ cls: "vam-text-node-body", text: as?.text ?? item.text });
-      const box = { width: probe.offsetWidth, height: probe.offsetHeight };
-      return box.width && box.height ? box : undefined;
-    } finally {
-      probe.remove();
-    }
+  private mapLayoutState?: MapLayout;
+  /** Card sizes and arranging (map-layout.ts). */
+  private get mapLayout(): MapLayout {
+    return (this.mapLayoutState ??= new MapLayout({
+      session: () => this.session,
+      selection: () => this.selection,
+      mapCanvas: () => this.mapCanvas,
+      zonesAllowed: () => this.zonesAllowed(),
+      textAnchoredX: (id, from, to) => this.textAnchoredX(id, from, to)
+    }));
   }
   /** What the references on this map resolved to the last time they were read (memory only; never saved). */
   private refResolved = new Map<string, RefResolution>();
@@ -1825,12 +1608,6 @@ export class VisualAgentMapView extends ItemView {
   private suspendTextEdit: (() => { id: string; value: string }) | null = null;
   /** Draft carried across a repaint; renderTextNodes reopens the editor with it. */
   private textEditDraft: { id: string; value: string } | null = null;
-  private isTextId(id: string): boolean {
-    return (
-      id.startsWith("txt-") ||
-      !!this.map?.canvasItems?.some(item => item.kind === "text" && (item as TextItem).id === id)
-    );
-  }
   /** Drops the links of every free text block to the removed cards, in the same map edit (decision #2); no `canvasItems` appears out of nothing. */
   private dropTextLinks(map: MapDocument, ids: Iterable<string>): void {
     if (!map.canvasItems?.length) return;
@@ -1845,22 +1622,14 @@ export class VisualAgentMapView extends ItemView {
     map.canvasItems = pruneSummaries(map.canvasItems, map.nodes);
     if (!map.canvasItems.length) delete map.canvasItems;
   }
-  /** Pushes apart what the cards `moving` (grown or just unfolded, at their stored places) cover, with the siblings after it; every other card keeps its x and y. */
-  private pushFrom(map: MapDocument, moving: ReadonlySet<string>): void {
-    const items = map.canvasItems ?? [];
-    const hints = pushHintsFor(map, this.mapCanvas.cardEls, this.mapCanvas.summaryEls);
-    map.nodes = pushAffected(map.nodes, moving, {
-      fixed: new Set([...(hints.fixed ?? []), ...ringTreeIds(map.nodes, items)]),
-      boxOf: hints.boxOf,
-      heightOf: this.cardHeightOf,
-      decorations: hints.decorations ?? [],
-      layout: { direction: layoutOf(map).direction, gap: resolveLayout(layoutOf(map)).gap },
-      settleMoving: true
-    }).nodes;
-  }
   /** True when the branch root leaves a parent that grows in the way `target` grows (balanced: on the same side), so a batch move can carry that branch whole. */
   private growsLikeTarget(map: MapDocument, root: MapNode, target: MapNode): boolean {
-    const way = branchDirectionResolver(map.nodes, layoutOf(map).direction, undefined, this.ringDirections(map));
+    const way = branchDirectionResolver(
+      map.nodes,
+      layoutOf(map).direction,
+      undefined,
+      this.mapLayout.ringDirections(map)
+    );
     const byId = new Map(map.nodes.map(node => [node.id, node]));
     const side = (child: MapNode, parent: MapNode | undefined) => (parent ? Math.sign(child.x - parent.x) : 0);
     const balanced = layoutOf(map).direction === "balanced";
@@ -1876,76 +1645,6 @@ export class VisualAgentMapView extends ItemView {
     if (grows === "up") return root.y < from.y;
     return true;
   }
-  /** True when new, unfolded or grown cards are placed locally (right, left, balanced, down, up); radial, timeline, fishbone and argument maps lay the whole map out (decision #18). */
-  private placesLocally(map: MapDocument): boolean {
-    if (readArgumentMap(map).kind === "usable") return false;
-    const kind = layoutOf(map).direction;
-    return kind !== "radial" && kind !== "timeline" && kind !== "fishbone";
-  }
-  /** Arranges the whole map; text nodes under shown topics go with it. Without text nodes it is `arrangeMap`. */
-  private arrangeAll(map: MapDocument, options: { reset?: boolean } = {}): void {
-    // An argument map is arranged by its roles and stances (always to the right); any other map takes the ordinary path below.
-    const argument = readArgumentMap(map);
-    if (argument.kind === "usable") {
-      map.nodes = arrangeArgumentMap(map.nodes, argument.data, this.cardHeightOf, {
-        hidden: supersededAimNodeIds(map)
-      });
-      return;
-    }
-    // Pictures with a ring of topics keep their cards out of the arrangement and solve the ring after it.
-    const out = arrangeMapWithRings(
-      map.nodes,
-      map.canvasItems ?? [],
-      supersededAimNodeIds(map),
-      this.cardHeightOf,
-      layoutOf(map),
-      { ...options, treeAreas: this.zonesAllowed(), widthOf: this.textWidthOf }
-    );
-    map.nodes = out.nodes;
-    if (map.canvasItems) map.canvasItems = out.items;
-  }
-  /** Arranges the new cards under `parentId`; text nodes under them come along, the rest stay put as obstacles. `sizes` gives the text sizes the layout is to assume. */
-  private arrangeBranch(
-    map: MapDocument,
-    parentId: string,
-    newIds: Set<string>,
-    minTop?: number,
-    sizes: TextSizes = { widthOf: this.textWidthOf, heightOf: this.cardHeightOf },
-    /** A batch (a chat reply's cards, made one by one) never pans the view for the selected card. */
-    keepView = false
-  ): void {
-    // The selected card may be pushed by the arrangement: the view pans (only) so it stays where the eye was.
-    const selectedId = this.selection?.state.selected;
-    const before = selectedId ? map.nodes.find(node => node.id === selectedId) : undefined;
-    const from = before ? { x: before.x, y: before.y } : null;
-    const out = arrangeNewBranchWithRings(
-      map.nodes,
-      map.canvasItems ?? [],
-      parentId,
-      newIds,
-      sizes.heightOf,
-      minTop,
-      layoutOf(map),
-      sizes.widthOf,
-      pushHintsFor(map, this.mapCanvas.cardEls, this.mapCanvas.summaryEls)
-    );
-    map.nodes = out.nodes;
-    if (map.canvasItems) map.canvasItems = out.items;
-    const after = from && selectedId ? map.nodes.find(node => node.id === selectedId) : undefined;
-    // Only for added cards: a moved, sorted or re-parented card (already drawn) is no reason to pan.
-    const addedOnly = [...newIds].every(
-      id => !(this.mapCanvas.cardEls as Map<string, HTMLElement> | undefined)?.has(id)
-    );
-    if (!keepView && addedOnly && from && after && map.viewport) {
-      const dx = after.x - from.x,
-        dy = after.y - from.y;
-      const limit = this.cardHeightOf(after.id) ?? DEFAULT_CARD_HEIGHT;
-      if (Math.abs(dx) > limit || Math.abs(dy) > limit) {
-        map.viewport.x -= dx * map.viewport.zoom;
-        map.viewport.y -= dy * map.viewport.zoom;
-      }
-    }
-  }
   /** A branch became a top-level tree: it is laid out below the rest; a text block with followers inside it goes with it, as it would in Auto layout. */
   private arrangeTree(map: MapDocument, rootId: string, ids: Set<string>): void {
     const out = arrangeNewTreeWithRings(
@@ -1953,37 +1652,12 @@ export class VisualAgentMapView extends ItemView {
       map.canvasItems ?? [],
       rootId,
       ids,
-      this.cardHeightOf,
+      this.mapLayout.cardHeightOf,
       layoutOf(map),
-      this.textWidthOf
+      this.mapLayout.textWidthOf
     );
     map.nodes = out.nodes;
     if (map.canvasItems) map.canvasItems = out.items;
-  }
-  /** Nodes of `nodes` with the new cards under `parentId` placed, rings left alone (for callers that only have a node list). */
-  private arrangeBranchNodes(parentId: string, nodes: MapNode[], newIds: Set<string>, minTop?: number): MapNode[] {
-    const rings = (this.map?.canvasItems ?? []).filter(isAnnotatedImage);
-    return arrangeNewBranchWithRings(
-      nodes,
-      rings,
-      parentId,
-      newIds,
-      this.cardHeightOf,
-      minTop,
-      layoutOf(this.map),
-      undefined,
-      this.map ? pushHintsFor(this.map, this.mapCanvas.cardEls, this.mapCanvas.summaryEls) : undefined
-    ).nodes;
-  }
-  /** How ring members grow here (away from their picture); empty without rings. Never stored. */
-  private ringDirections(map: MapDocument | null | undefined): Map<string, string> {
-    return map?.canvasItems?.length
-      ? ringOutwardDirections(map.nodes, map.canvasItems, this.cardHeightOf)
-      : new Map<string, string>();
-  }
-  /** `layoutDirectionFor` that knows ring members grow away from their picture. */
-  private directionOf(map: MapDocument, id: string): string {
-    return directionWithRings(map.nodes, this.ringDirections(map), id, layoutOf(map).direction);
   }
   /** While set, `fit` frames only these cards (a reply's ring), not the whole map. */
   private fitOnly: ReadonlySet<string> | undefined;
@@ -1995,72 +1669,6 @@ export class VisualAgentMapView extends ItemView {
     } finally {
       this.fitOnly = undefined;
     }
-  }
-  /** Whether cards that grew (`cards`) or pictures that were resized (`images`) left a ring with a card in the way. */
-  private ringTidyNeeded(cards: ReadonlySet<string>, images?: ReadonlySet<string>): boolean {
-    const map = this.map;
-    if (!map?.canvasItems?.length) return false;
-    return (
-      ringImagesInTheWay(map.nodes, map.canvasItems, this.cardHeightOf, this.textWidthOf, { cards, images }).size > 0
-    );
-  }
-  /** Solves the ring of each given picture again (all when none given); cards in the way elsewhere make it move. */
-  private solveRingsIn(map: MapDocument, options: { imageIds?: ReadonlySet<string>; enlarge?: boolean } = {}): void {
-    if (!map.canvasItems?.length) return;
-    const out = solveRings(map.nodes, map.canvasItems, this.cardHeightOf, this.textWidthOf, layoutOf(map), {
-      ...options,
-      hidden: supersededAimNodeIds(map)
-    });
-    map.nodes = out.nodes;
-    map.canvasItems = out.items;
-  }
-  /**
-   * The topics that follow text block `textId` and everything below them, or an empty set when none follow it. Laid out again
-   * after the block's width, text or place changed, so the topics after it keep clear of it.
-   */
-  private followersOf(map: MapDocument, textId: string): Set<string> {
-    const ids = new Set<string>();
-    for (const node of map.nodes)
-      if (node.afterTextId === textId) {
-        ids.add(node.id);
-        for (const below of descendants(map.nodes, node.id)) ids.add(below);
-      }
-    return ids;
-  }
-  /**
-   * The block's own edit (its width or its text), for a block that has followers: the edge facing its topic stays (right: x;
-   * left: the right edge; down: centre and top; up: centre and bottom), and the followers are laid out against the block at
-   * its new size. The only place this rule lives; `from` and `to` are measured sizes (see `textBoxOf`). Nothing when no
-   * topic follows the block.
-   */
-  private relayoutFollowers(
-    map: MapDocument,
-    textId: string,
-    from: { width: number; height: number },
-    to: { width: number; height: number }
-  ): void {
-    const items = map.canvasItems ?? [];
-    const text = items.find((item): item is TextItem => item.kind === "text" && item.id === textId);
-    const followers = this.followersOf(map, textId);
-    if (!text?.parentId || !followers.size) return;
-    const upward =
-      branchDirectionResolver(
-        map.nodes,
-        layoutOf(map).direction,
-        undefined,
-        this.ringDirections(map)
-      )(text.parentId) === "up";
-    const anchored = {
-      ...text,
-      x: this.textAnchoredX(textId, from.width, to.width),
-      y: upward ? text.y + from.height - to.height : text.y
-    };
-    map.canvasItems = items.map(item => (item === text ? anchored : item));
-    // Grown from the block, as the + does: the block stays where its edge rule put it and only what follows it moves.
-    this.arrangeBranch(map, textId, followers, undefined, {
-      widthOf: id => (id === textId ? to.width : this.textWidthOf(id)),
-      heightOf: id => (id === textId ? to.height : this.cardHeightOf(id))
-    });
   }
   /** The map's child index while a paint draws its cards; null otherwise. */
   private paintBranchSize: ((id: string) => number) | null = null;
@@ -2120,15 +1728,16 @@ export class VisualAgentMapView extends ItemView {
     return computeTidy(map, copy => {
       for (const node of copy.nodes) if (open.has(node.id)) node.collapsed = false;
       // The same placement as unfolding by hand: stored places stay, only what the revealed cards cover is pushed.
-      if (!this.placesLocally(copy)) return this.arrangeAll(copy);
+      if (!this.mapLayout.placesLocally(copy)) return this.mapLayout.arrangeAll(copy);
       const revealed = new Set(
         visibleNodes(copy.nodes)
           .map(node => node.id)
           .filter(id => !before.has(id))
       );
       if (!revealed.size) return;
-      this.pushFrom(copy, revealed);
-      if (cardsOverlapAny(copy.nodes, revealed, this.cardHeightOf, this.cardWidthOf)) this.arrangeAll(copy);
+      this.mapLayout.pushFrom(copy, revealed);
+      if (cardsOverlapAny(copy.nodes, revealed, this.mapLayout.cardHeightOf, this.mapLayout.cardWidthOf))
+        this.mapLayout.arrangeAll(copy);
     }).positions;
   }
   /** Presentation mode: null while not presenting. Lives in memory only; Map.md is never written by it. */
@@ -2247,7 +1856,7 @@ export class VisualAgentMapView extends ItemView {
     this.paintBranchSize = this.paintChildren ? branchSizeResolver(this.paintChildren) : null;
     this.paintCardIndex = map ? cardIndex(map.nodes) : null;
     this.paintAnalysisRoles = map ? analysisRoles(map.nodes) : null;
-    this.paintRoots = this.rootsOf(map);
+    this.mapLayout.paintRoots = this.mapLayout.rootsOf(map);
     this.paintBookStructure = { value: this.bookStructurePanel.bookStructureNow() };
     this.paintBookModel = { value: this.bookModel() };
     this.pendingCardFits = fits;
@@ -2260,7 +1869,7 @@ export class VisualAgentMapView extends ItemView {
       this.paintChildren = null;
       this.paintCardIndex = null;
       this.paintAnalysisRoles = null;
-      this.paintRoots = null;
+      this.mapLayout.paintRoots = null;
       this.paintBookStructure = null;
       this.paintBookModel = null;
       this.pendingCardFits = null;
@@ -3961,7 +3570,7 @@ export class VisualAgentMapView extends ItemView {
       writeNewBranches: (before, create, placeTree) =>
         this.writeNewBranches(before, null, copies => create(copies), undefined, placeTree),
       contentLanguage: (map, goal) => outputLanguageForMap(map, this.plugin.settings.language, goal),
-      cardHeightOf: () => this.cardHeightOf,
+      cardHeightOf: () => this.mapLayout.cardHeightOf,
       openInNewTab: async path => (await this.plugin.openMapInNewTab(path))?.path === path,
       render: () => this.render(),
       focusNode: node => this.focusNode(node, false)
@@ -4423,7 +4032,7 @@ export class VisualAgentMapView extends ItemView {
     await this.mapChange(map => {
       if (!canParent(map.nodes, node.id, parent.id)) throw new Error(t("ui.circular_links_are_not_allowed"));
       // The siblings first take the order on screen, so the moved topic's place among them in the map's order is what is seen.
-      map.nodes = this.onScreenSiblingOrder(map);
+      map.nodes = this.mapLayout.onScreenSiblingOrder(map);
       const moving = map.nodes.find(item => item.id === node.id)!;
       const oldParentId = moving.parentId;
       moving.parentId = parent.id;
@@ -4435,7 +4044,7 @@ export class VisualAgentMapView extends ItemView {
       map.nodes = this.moveLastAmongSiblings(map.nodes, parent.id, node.id);
       const movedIds = new Set([node.id, ...descendants(map.nodes, node.id)]);
       this.closeGapAt(map, oldParentId, parent.id, movedIds);
-      this.arrangeBranch(map, parent.id, movedIds, undefined);
+      this.mapLayout.arrangeBranch(map, parent.id, movedIds, undefined);
     });
   }
   /** `id` placed after the other direct children of `parentId` (not text followers) in the map's order; the rest keep their places. */
@@ -4460,59 +4069,10 @@ export class VisualAgentMapView extends ItemView {
     if (!old || old.collapsed) return;
     const stayers = new Set([...descendants(map.nodes, oldParentId)].filter(id => !moved.has(id)));
     const rest: MapDocument = { ...map, nodes: map.nodes.filter(item => !moved.has(item.id)) };
-    this.arrangeBranch(rest, oldParentId, stayers, undefined);
+    this.mapLayout.arrangeBranch(rest, oldParentId, stayers, undefined);
     const placed = new Map(rest.nodes.map(item => [item.id, item]));
     map.nodes = map.nodes.map(item => placed.get(item.id) ?? item);
     if (rest.canvasItems) map.canvasItems = rest.canvasItems;
-  }
-  /**
-   * After a chat reply changed what cards show: cards that grew and now cover another card get the whole map laid out again
-   * (the same layout "Auto layout" does); when nothing overlaps nothing moves, so a position the user set stays. A card that
-   * moved away from a parent had its old branch closed up already, at the move.
-   */
-  private tidyAfterResize(
-    map: MapDocument,
-    resized: ReadonlySet<string>,
-    resizedImages?: ReadonlySet<string>
-  ): boolean {
-    const items = map.canvasItems ?? [];
-    // A ring card is judged by its ring (below); every other card by the old rule.
-    const members = ringMemberIds(map.nodes, items);
-    const plain = members.size ? new Set([...resized].filter(id => !members.has(id))) : resized;
-    if (plain.size && cardsOverlapAny(map.nodes, plain, this.cardHeightOf, this.cardWidthOf)) {
-      // Where cards are placed locally, only what a grown card covers (and the siblings after it) is pushed.
-      if (this.placesLocally(map)) this.pushFrom(map, plain);
-      // A card that still covers another (a card under its own parent, a push that found no sibling to move) falls back to the whole layout.
-      if (!this.placesLocally(map) || cardsOverlapAny(map.nodes, plain, this.cardHeightOf, this.cardWidthOf))
-        this.arrangeAll(map);
-      return true;
-    }
-    if (!members.size) return false;
-    // Only a card really in the way makes a ring solve again; a card the user dragged elsewhere stays where it is.
-    const images = ringImagesInTheWay(map.nodes, items, this.cardHeightOf, this.textWidthOf, {
-      cards: resized,
-      images: resizedImages
-    });
-    if (!images.size) return false;
-    this.solveRingsIn(map, { imageIds: images });
-    return true;
-  }
-  /**
-   * `map.nodes` with every parent's children in on-screen order: sorted along the sibling axis of the arrangement they sit in
-   * (y for right/left, x for down/up). A first level of a timeline, and the roots of a balanced, radial or fishbone map, keep
-   * the array order, which is what those arrangements lay out. A manual move or drag changes a position only, so the array
-   * order can differ from this.
-   */
-  private onScreenSiblingOrder(map: MapDocument, onlyParentId?: string): MapNode[] {
-    const base = layoutOf(map).direction;
-    const rings = this.ringDirections(map);
-    return alignSiblingsToScreen(map.nodes, (parentId, childId) => {
-      if (onlyParentId !== undefined && parentId !== onlyParentId) return null;
-      const direction = directionWithRings(map.nodes, rings, childId, base) as LayoutKind;
-      if (direction === "down" || direction === "up") return "x";
-      if (direction === "right" || direction === "left") return "y";
-      return null;
-    });
   }
   /**
    * move_topic with `beforeId`: the card goes under `parent` (or stays there) right in front of `before`, in one undoable Map.md
@@ -4536,7 +4096,7 @@ export class VisualAgentMapView extends ItemView {
       )
         return;
       // The children of the new parent first take the order on screen (what the model was told), so the reorder keeps what was seen.
-      map.nodes = this.onScreenSiblingOrder(map);
+      map.nodes = this.mapLayout.onScreenSiblingOrder(map);
       const oldParentId = map.nodes.find(item => item.id === node.id)?.parentId ?? null;
       moving.parentId = parent.id;
       delete moving.afterTextId;
@@ -4544,8 +4104,8 @@ export class VisualAgentMapView extends ItemView {
       map.nodes = reorderSiblings(map.nodes, parent.id, node.id, before.id);
       box.placed = true;
       this.closeGapAt(map, oldParentId, parent.id, new Set([node.id, ...descendants(map.nodes, node.id)]));
-      if (!map.aim && layoutOf(map).direction === "timeline" && !target.parentId) this.arrangeAll(map);
-      else this.arrangeBranch(map, parent.id, new Set(descendants(map.nodes, parent.id)), undefined);
+      if (!map.aim && layoutOf(map).direction === "timeline" && !target.parentId) this.mapLayout.arrangeAll(map);
+      else this.mapLayout.arrangeBranch(map, parent.id, new Set(descendants(map.nodes, parent.id)), undefined);
     });
     return box.placed;
   }
@@ -4557,12 +4117,12 @@ export class VisualAgentMapView extends ItemView {
   private async chatReorderChildren(parent: MapNode, ids: string[]): Promise<void> {
     await this.mapChange(map => {
       // The children first take the order on screen (what the model was told), so the reorder keeps what was seen.
-      const aligned = this.onScreenSiblingOrder(map);
+      const aligned = this.mapLayout.onScreenSiblingOrder(map);
       const next = orderSiblings(aligned, parent.id, ids);
       if (next === aligned) return;
       map.nodes = next;
-      if (!map.aim && layoutOf(map).direction === "timeline" && !parent.parentId) this.arrangeAll(map);
-      else this.arrangeBranch(map, parent.id, new Set(descendants(map.nodes, parent.id)), undefined);
+      if (!map.aim && layoutOf(map).direction === "timeline" && !parent.parentId) this.mapLayout.arrangeAll(map);
+      else this.mapLayout.arrangeBranch(map, parent.id, new Set(descendants(map.nodes, parent.id)), undefined);
     });
   }
   /**
@@ -4574,7 +4134,7 @@ export class VisualAgentMapView extends ItemView {
     card.x = Math.round(position.x);
     card.y = Math.round(position.y);
     if (!card.parentId || map.aim) return;
-    if (this.droppedAmongSiblings(map, card)) map.nodes = this.onScreenSiblingOrder(map, card.parentId);
+    if (this.droppedAmongSiblings(map, card)) map.nodes = this.mapLayout.onScreenSiblingOrder(map, card.parentId);
     else this.reorderDroppedByRow(map, new Map([[card.id, before]]));
   }
   /**
@@ -4590,7 +4150,7 @@ export class VisualAgentMapView extends ItemView {
     for (const id of moved.keys()) {
       const card = map.nodes.find(item => item.id === id);
       if (!card?.parentId || rings.has(card.id)) continue;
-      if (!["balanced", "radial", "timeline", "fishbone"].includes(this.directionOf(map, card.id))) continue;
+      if (!["balanced", "radial", "timeline", "fishbone"].includes(this.mapLayout.directionOf(map, card.id))) continue;
       const key = `${card.parentId}\u0000${card.afterTextId ?? ""}`;
       const list = byKey.get(key);
       if (list) list.push(card);
@@ -4601,7 +4161,7 @@ export class VisualAgentMapView extends ItemView {
       const { parentId, afterTextId } = cards[0];
       const parent = map.nodes.find(item => item.id === parentId);
       if (!parent) continue;
-      const split = this.directionOf(map, cards[0].id) === "balanced" && !parent.parentId && !afterTextId;
+      const split = this.mapLayout.directionOf(map, cards[0].id) === "balanced" && !parent.parentId && !afterTextId;
       const halfAt = (x: number): string =>
         split ? (sideFromOffset(x - parent.x) ?? (x < parent.x ? "left" : "right")) : "";
       const dropped = new Set(cards.map(card => card.id));
@@ -4647,7 +4207,7 @@ export class VisualAgentMapView extends ItemView {
         !dropped?.has(item.id)
     );
     if (!others.length) return false;
-    const direction = this.directionOf(map, card.id) as LayoutKind;
+    const direction = this.mapLayout.directionOf(map, card.id) as LayoutKind;
     const vertical = direction === "down" || direction === "up";
     if (!vertical && direction !== "right" && direction !== "left") return false;
     const along = (item: MapNode): number => (vertical ? item.x : item.y);
@@ -4668,18 +4228,18 @@ export class VisualAgentMapView extends ItemView {
   private async shiftSiblingByKey(node: MapNode, offset: -1 | 1, focusCard = true): Promise<void> {
     const map = this.map;
     if (!map || !node.parentId || map.aim) return;
-    const aligned = this.onScreenSiblingOrder(map);
+    const aligned = this.mapLayout.onScreenSiblingOrder(map);
     if (shiftSibling(aligned, node.id, offset) === aligned) return;
     if (!this.runAvailability.mergeUnlocked([node.id, node.parentId])) return;
     const parentId = node.parentId;
     if (focusCard) this.mapCanvas.focusNodeId = node.id;
     try {
       await this.mapChange(change => {
-        const next = shiftSibling(this.onScreenSiblingOrder(change), node.id, offset);
+        const next = shiftSibling(this.mapLayout.onScreenSiblingOrder(change), node.id, offset);
         change.nodes = next;
         const parent = change.nodes.find(item => item.id === parentId);
-        if (layoutOf(change).direction === "timeline" && parent && !parent.parentId) this.arrangeAll(change);
-        else this.arrangeBranch(change, parentId, new Set(descendants(change.nodes, parentId)), undefined);
+        if (layoutOf(change).direction === "timeline" && parent && !parent.parentId) this.mapLayout.arrangeAll(change);
+        else this.mapLayout.arrangeBranch(change, parentId, new Set(descendants(change.nodes, parentId)), undefined);
       });
     } finally {
       this.mapCanvas.focusNodeId = null;
@@ -4947,7 +4507,7 @@ export class VisualAgentMapView extends ItemView {
       if (changed) {
         await this.mapChange(map => {
           applyCollapseLevel(map.nodes, shownLevels);
-          this.arrangeAll(map);
+          this.mapLayout.arrangeAll(map);
         });
         if (this.history.undoEntry) this.history.undoEntry.label = t("ui.collapse_levels");
         this.updateHistoryButtons();
@@ -4960,8 +4520,8 @@ export class VisualAgentMapView extends ItemView {
     this.runTidy();
   }
   private tidyArrange(map: MapDocument, branchId?: string): void {
-    if (branchId) this.arrangeBranch(map, branchId, descendants(map.nodes, branchId));
-    else this.arrangeAll(map);
+    if (branchId) this.mapLayout.arrangeBranch(map, branchId, descendants(map.nodes, branchId));
+    else this.mapLayout.arrangeAll(map);
   }
   /**
    * Tidy the whole map or one branch in one undo step. What moves is worked out when the write's turn comes, so a map that
@@ -5021,7 +4581,7 @@ export class VisualAgentMapView extends ItemView {
         // A branch layout that points against the new direction would be dropped on the next parse; drop it now.
         cleanBranchLayouts(map.nodes, direction);
         // A new balanced map deals the topics out again instead of keeping the sides they stand on.
-        this.arrangeAll(map, { reset: direction === "balanced" && before.direction !== "balanced" });
+        this.mapLayout.arrangeAll(map, { reset: direction === "balanced" && before.direction !== "balanced" });
         // A balanced map decides each topic's side while arranging, so check once more with the new sides.
         if (direction === "balanced") cleanBranchLayouts(map.nodes, direction);
       }, false);
@@ -5409,10 +4969,10 @@ export class VisualAgentMapView extends ItemView {
               const outlineTop = next.nodes.find(node => node.id === top.id)!;
               if (owner) {
                 owner.collapsed = false;
-                this.arrangeBranch(next, owner.id, ids, undefined);
+                this.mapLayout.arrangeBranch(next, owner.id, ids, undefined);
               } else {
                 outlineTop.parentId = null;
-                next.nodes = arrangeNewTree(next.nodes, top.id, ids, this.cardHeightOf, layoutOf(next));
+                next.nodes = arrangeNewTree(next.nodes, top.id, ids, this.mapLayout.cardHeightOf, layoutOf(next));
               }
               after = clone(next);
             })
@@ -6323,7 +5883,7 @@ export class VisualAgentMapView extends ItemView {
         if (adopterId && adopted.size) {
           const adopter = map.nodes.find(item => item.id === adopterId);
           if (adopter) adopter.collapsed = false;
-          this.arrangeBranch(map, adopterId, adopted, undefined);
+          this.mapLayout.arrangeBranch(map, adopterId, adopted, undefined);
         }
       })
       .commit();
@@ -6744,19 +6304,22 @@ export class VisualAgentMapView extends ItemView {
     const below = kids.length
       ? {
           x: Math.min(...kids.map(kid => kid.x)) - parent!.x,
-          y: Math.max(...kids.map(kid => kid.y + (this.cardHeightOf(kid.id) ?? DEFAULT_CARD_HEIGHT))) - parent!.y + 24
+          y:
+            Math.max(...kids.map(kid => kid.y + (this.mapLayout.cardHeightOf(kid.id) ?? DEFAULT_CARD_HEIGHT))) -
+            parent!.y +
+            24
         }
       : null;
     const at = {
-      x: below?.x ?? (parent ? this.topicBox(parent).w : CARD_WIDTH) + 40,
+      x: below?.x ?? (parent ? this.mapLayout.topicBox(parent).w : CARD_WIDTH) + 40,
       y: (below?.y ?? 0) + siblings * 90
     };
     if (parent) {
       // Then down, past whatever card or reference it would cover (a reference counts as 260×60, its widest).
       const byId = new Map(shown.map(node => [node.id, node]));
-      const roots = this.rootsOf(map);
+      const roots = this.mapLayout.rootsOf(map);
       const boxes = [
-        ...shown.map(node => this.topicBox(node, DEFAULT_CARD_HEIGHT, map, roots)),
+        ...shown.map(node => this.mapLayout.topicBox(node, DEFAULT_CARD_HEIGHT, map, roots)),
         ...visibleKnowledgeRefs(map).flatMap(item => {
           const owner = byId.get(item.parentId);
           return owner ? [{ x: owner.x + item.x, y: owner.y + item.y, w: 260, h: 60 }] : [];
@@ -7398,15 +6961,15 @@ export class VisualAgentMapView extends ItemView {
             ...(added ? { ring: true as const } : {})
           });
         map.canvasItems = items;
-        if (added) this.placeRingMember(map, imageId, added.id);
+        if (added) this.mapLayout.placeRingMember(map, imageId, added.id);
       },
       !!added,
       added ? [added.path] : []
     );
-    if (added && this.map && this.ringTidyNeeded(new Set([added.id]))) {
+    if (added && this.map && this.mapLayout.ringTidyNeeded(new Set([added.id]))) {
       // The first placement used a guessed height; with the card measured it may be in the way.
       await this.mapChange(map => {
-        this.tidyAfterResize(map, new Set([added.id]));
+        this.mapLayout.tidyAfterResize(map, new Set([added.id]));
       }, false);
       this.history.collapseSince(mark);
     }
@@ -7414,85 +6977,6 @@ export class VisualAgentMapView extends ItemView {
       this.noteReminded.add(imageId);
       new Notice(t("ui.anchor_no_note_notice"));
     }
-  }
-  /**
-   * Puts the new ring member `topicId` of picture `imageId` in the ring. The first member makes the ring: the picture grows to
-   * ring size and the card goes to its place. A later one takes a free slot without moving any other card; only when no slot is
-   * free is the whole ring solved again.
-   */
-  private placeRingMember(
-    map: MapDocument,
-    imageId: string,
-    topicId: string,
-    pending: ReadonlySet<string> = new Set()
-  ): void {
-    const items = map.canvasItems ?? [];
-    const image = findAnnotatedImage(items, imageId);
-    const members = ringMembers(items, map.nodes).filter(member => member.imageId === imageId);
-    const me = members.find(member => member.topicId === topicId);
-    const node = map.nodes.find(item => item.id === topicId);
-    if (!image || !me || !node) return;
-    const only = new Set([imageId]);
-    // `pending`: members of the same reply not placed yet; their rough spots are not part of the ring so far.
-    const before = members.filter(member => member !== me && !pending.has(member.topicId));
-    if (!before.length) {
-      this.solveRingsIn(map, { imageIds: only, enlarge: true });
-      return;
-    }
-    const rectOf = (n: MapNode): RingRect => ({
-      x: n.x,
-      y: n.y,
-      w: n.width ?? CARD_WIDTH,
-      h: this.cardHeightOf(n.id) ?? n.height ?? DEFAULT_CARD_HEIGHT
-    });
-    const states = before.map(member => ({
-      id: member.topicId,
-      ...rectOf(map.nodes.find(item => item.id === member.topicId)!),
-      anchorX: member.x,
-      anchorY: member.y
-    }));
-    const mine = rectOf(node);
-    const placed = placeNewMember(
-      { x: image.x, y: image.y, w: image.w, h: image.h },
-      states,
-      { id: topicId, anchorX: me.x, anchorY: me.y, w: mine.w, h: mine.h },
-      this.ringObstacles(map, imageId, new Set([topicId, ...before.map(member => member.topicId), ...pending])),
-      ringFixedLines(map.nodes, items, imageId, this.cardHeightOf, supersededAimNodeIds(map))
-    );
-    if (!placed) {
-      this.solveRingsIn(map, { imageIds: only });
-      return;
-    }
-    node.x = Math.round(placed.x);
-    node.y = Math.round(placed.y);
-  }
-  /** What a new ring card may not cover: every other card and text block shown, other pictures, and the branches of this ring's cards. */
-  private ringObstacles(map: MapDocument, imageId: string, keep: ReadonlySet<string>): RingRect[] {
-    const out: RingRect[] = [];
-    const shown = visibleNodes(map.nodes);
-    const shownIds = new Set(shown.map(node => node.id));
-    const hidden = supersededAimNodeIds(map);
-    const roots = this.rootsOf(map);
-    for (const node of shown) {
-      if (keep.has(node.id) || hidden.has(node.id)) continue;
-      out.push(this.topicBox(node, DEFAULT_CARD_HEIGHT, map, roots));
-    }
-    for (const item of map.canvasItems ?? []) {
-      if (item.kind === "text") {
-        const text = item as TextItem;
-        if (text.parentId !== undefined && !shownIds.has(text.parentId)) continue;
-        out.push({
-          x: text.x,
-          y: text.y,
-          w: this.textWidthOf(text.id) ?? 160,
-          h: this.cardHeightOf(text.id) ?? TEXT_NODE_HEIGHT
-        });
-      } else if ((item.kind === "image" || isAnnotatedImage(item)) && (item as { id: string }).id !== imageId) {
-        const { x, y, w, h } = item as unknown as RingRect;
-        if ([x, y, w, h].every(Number.isFinite)) out.push({ x, y, w, h });
-      }
-    }
-    return out;
   }
   /** A topic for a new anchor: a top-level topic (it joins the picture's ring), named after the anchor note (or the default new-topic name). */
   private async createAnchorTopic(note: string): Promise<MapNode | null> {
@@ -7827,10 +7311,12 @@ export class VisualAgentMapView extends ItemView {
     const rootId = image?.topicId;
     if (!map || !image || rootId === undefined || !this.mapCanvas.viewportEl) return;
     const ids = new Set(map.nodes.filter(node => node.id === rootId || node.parentId === rootId).map(node => node.id));
-    const roots = this.rootsOf(map);
+    const roots = this.mapLayout.rootsOf(map);
     const boxes = [
       { x: image.x, y: image.y, w: image.w, h: image.h },
-      ...map.nodes.filter(node => ids.has(node.id)).map(node => this.topicBox(node, DEFAULT_CARD_HEIGHT, map, roots))
+      ...map.nodes
+        .filter(node => ids.has(node.id))
+        .map(node => this.mapLayout.topicBox(node, DEFAULT_CARD_HEIGHT, map, roots))
     ];
     const size = { width: this.mapCanvas.viewportEl.clientWidth, height: this.mapCanvas.viewportEl.clientHeight };
     if (anyBoxOffscreen(boxes, map.viewport, size)) this.fitCards(ids);
@@ -7842,18 +7328,18 @@ export class VisualAgentMapView extends ItemView {
       ringImagesInTheWay(
         map.nodes,
         map.canvasItems ?? [],
-        this.cardHeightOf,
-        this.textWidthOf,
+        this.mapLayout.cardHeightOf,
+        this.mapLayout.textWidthOf,
         { images: only },
         supersededAimNodeIds(map)
       ).size > 0;
     if (!inTheWay()) return;
     const { nodes, canvasItems } = map;
-    this.solveRingsIn(map, { imageIds: only });
+    this.mapLayout.solveRingsIn(map, { imageIds: only });
     if (!inTheWay()) return;
     map.nodes = nodes;
     map.canvasItems = canvasItems;
-    this.solveRingsIn(map, { imageIds: only, enlarge: true });
+    this.mapLayout.solveRingsIn(map, { imageIds: only, enlarge: true });
   }
   /** The model a new root note starts with: that of the map's first top-level topic, as for a topic made by an anchor. */
   private async imageRootModel(map: MapDocument): Promise<string> {
@@ -8154,7 +7640,7 @@ export class VisualAgentMapView extends ItemView {
       this.map.nodes,
       layoutOf(this.map).direction,
       undefined,
-      this.ringDirections(this.map)
+      this.mapLayout.ringDirections(this.map)
     )(item.parentId);
     if (direction === "balanced") {
       const byId = new Map(this.map.nodes.map(node => [node.id, node]));
@@ -8180,15 +7666,15 @@ export class VisualAgentMapView extends ItemView {
     const stored = (this.map?.canvasItems ?? []).find(
       (item): item is TextItem => item.kind === "text" && item.id === id
     );
-    const before = this.textBoxOf(id, { width: stored?.width ?? null }) ?? {
+    const before = this.mapLayout.textBoxOf(id, { width: stored?.width ?? null }) ?? {
       width: from,
       height: el?.offsetHeight || TEXT_NODE_HEIGHT
     };
-    const after = this.textBoxOf(id, { width: width ?? null });
+    const after = this.mapLayout.textBoxOf(id, { width: width ?? null });
     // Nothing to measure with (no text layer): the drawn block's fitted width, as before.
     const to = width ?? after?.width ?? (el ? fittedTextWidth(el) : from);
     const x = this.textAnchoredX(id, from, to);
-    const follows = this.followersOf(this.map!, id).size > 0;
+    const follows = this.mapLayout.followersOf(this.map!, id).size > 0;
     await this.changeCanvasItems(
       id,
       items =>
@@ -8197,7 +7683,7 @@ export class VisualAgentMapView extends ItemView {
           entry.kind === "text" && (entry as TextItem).id === id && !follows ? { ...(entry as TextItem), x } : entry
         ),
       map =>
-        this.relayoutFollowers(
+        this.mapLayout.relayoutFollowers(
           map,
           id,
           { width: from, height: before.height },
@@ -8520,16 +8006,16 @@ export class VisualAgentMapView extends ItemView {
     } else if (cleanText(value) !== current.text) {
       // The block may be wider or taller now: both sizes are measured here, before the DOM has the new text.
       const text = cleanText(value) as string;
-      const before = this.textBoxOf(id);
-      const after = this.textBoxOf(id, { text });
+      const before = this.mapLayout.textBoxOf(id);
+      const after = this.mapLayout.textBoxOf(id, { text });
       await this.changeCanvasItems(
         id,
         items => updateTextNode(items, id, value),
         // The topics after it are laid out again against the new size in the same step; a block with none keeps its facing edge alone.
         map => {
           if (!before || !after) return;
-          if (this.followersOf(map, id).size) {
-            this.relayoutFollowers(map, id, before, after);
+          if (this.mapLayout.followersOf(map, id).size) {
+            this.mapLayout.relayoutFollowers(map, id, before, after);
             return;
           }
           const x = this.textAnchoredX(id, before.width, after.width);
@@ -8558,9 +8044,9 @@ export class VisualAgentMapView extends ItemView {
     const followers = map.nodes.filter(node => node.afterTextId === textId);
     if (!followers.length) return;
     const parentId = followers[0].parentId;
-    const brought = this.followersOf(map, textId);
+    const brought = this.mapLayout.followersOf(map, textId);
     for (const node of followers) delete node.afterTextId;
-    if (parentId && map.nodes.some(node => node.id === parentId)) this.arrangeBranch(map, parentId, brought);
+    if (parentId && map.nodes.some(node => node.id === parentId)) this.mapLayout.arrangeBranch(map, parentId, brought);
   }
   /**
    * Turns a text node into a topic card (decision #2): the first line (at most 80 characters) is the title, the whole text the
@@ -8603,7 +8089,7 @@ export class VisualAgentMapView extends ItemView {
             adopted.add(node.id);
             for (const below of descendants(map.nodes, node.id)) adopted.add(below);
           }
-        if (parent) this.arrangeBranch(map, parent.id, adopted);
+        if (parent) this.mapLayout.arrangeBranch(map, parent.id, adopted);
         else {
           created.x = text.x;
           created.y = text.y;
@@ -8661,7 +8147,7 @@ export class VisualAgentMapView extends ItemView {
           x: topic.x + TEXT_NODE_WIDTH,
           y: topic.y
         });
-        this.arrangeBranch(map, topic.id, new Set([id]));
+        this.mapLayout.arrangeBranch(map, topic.id, new Set([id]));
       }, false);
       this.pendingTextEditId = null;
       this.mapCanvas.announcer?.setText(t("ui.text_node_added"));
@@ -8799,7 +8285,7 @@ export class VisualAgentMapView extends ItemView {
     }
     if (!rangeRects.length) return null;
     const parentCard = rectOf(parentId),
-      direction = this.directionOf(this.map, range[0]);
+      direction = this.mapLayout.directionOf(this.map, range[0]);
     const geometry = bracketGeometry(direction, all, parentCard, rangeRects);
     if (!geometry.ok || text === undefined) return geometry;
     // The layout does not make room for a bracket, so its text steps outward past the cards that are not part of the run.
@@ -9309,12 +8795,12 @@ export class VisualAgentMapView extends ItemView {
     const stay = this.textsStay(map, follow.images, seedTopics);
     const group = new Map<string, HTMLElement>();
     const origins = new Map<string, { x: number; y: number }>();
-    const roots = this.rootsOf(map);
+    const roots = this.mapLayout.rootsOf(map);
     for (const node of map.nodes) {
       const el = moving.has(node.id) ? this.mapCanvas.cardEls.get(node.id) : undefined;
       if (!el) continue;
       group.set(node.id, el);
-      const box = this.imageRootBox(node.id, map, roots);
+      const box = this.mapLayout.imageRootBox(node.id, map, roots);
       origins.set(node.id, { x: box?.x ?? node.x, y: box?.y ?? node.y });
     }
     const texts: { el: HTMLElement; x: number; y: number }[] = [];
@@ -9444,7 +8930,7 @@ export class VisualAgentMapView extends ItemView {
       id,
       items => resizeKeepRatio(items, id, width),
       map => {
-        this.tidyAfterResize(map, new Set(), new Set([id]));
+        this.mapLayout.tidyAfterResize(map, new Set(), new Set([id]));
         map.nodes = dockImageRoots(map.nodes, map.canvasItems ?? [], new Set([id]));
       }
     );
@@ -9792,8 +9278,8 @@ export class VisualAgentMapView extends ItemView {
   /** The side child cards grow toward (read from the layout, never changed); other layouts fall back to the right. */
   private edgeSideOf(node: MapNode): CardEdgeSide {
     // An image root is a bar on its picture, and its parts stand in a ring right beside it: its entry sits above the bar, in the ring margin.
-    if (this.imageRootBox(node.id)) return "up";
-    const direction = this.map ? this.directionOf(this.map, node.id) : "right";
+    if (this.mapLayout.imageRootBox(node.id)) return "up";
+    const direction = this.map ? this.mapLayout.directionOf(this.map, node.id) : "right";
     return direction === "left" || direction === "down" || direction === "up" ? direction : "right";
   }
   /** True from the click on an edge entry until its topic is made: a second click (or an old button) adds nothing. */
@@ -9982,13 +9468,13 @@ export class VisualAgentMapView extends ItemView {
           if (!n) return;
           // The layout takes the card at the height it last had in its new state (one pass, no second tidy).
           const pinned =
-            tidy && this.heightsSeenMap === map.id
-              ? this.heightsKnown.get(this.foldKey(n.id, !n.collapsed))
+            tidy && this.mapLayout.heightsSeenMap === map.id
+              ? this.mapLayout.heightsKnown.get(this.mapLayout.foldKey(n.id, !n.collapsed))
               : undefined;
-          this.heightPin = pinned ? { id: n.id, height: pinned } : null;
+          this.mapLayout.heightPin = pinned ? { id: n.id, height: pinned } : null;
           n.collapsed = !n.collapsed;
           // Folding moves nothing; unfolding keeps the revealed cards where they were stored and pushes only what they cover.
-          if (tidy || !this.placesLocally(map)) this.arrangeAll(map);
+          if (tidy || !this.mapLayout.placesLocally(map)) this.mapLayout.arrangeAll(map);
           else if (!n.collapsed) {
             const revealed = new Set<string>();
             const reveal = (id: string): void => {
@@ -10000,22 +9486,23 @@ export class VisualAgentMapView extends ItemView {
             };
             reveal(n.id);
             if (revealed.size) {
-              this.pushFrom(map, revealed);
+              this.mapLayout.pushFrom(map, revealed);
               // A card still covered after the push (a revealed card over its own neighbour) falls back to the whole layout.
-              if (cardsOverlapAny(map.nodes, revealed, this.cardHeightOf, this.cardWidthOf)) this.arrangeAll(map);
+              if (cardsOverlapAny(map.nodes, revealed, this.mapLayout.cardHeightOf, this.mapLayout.cardWidthOf))
+                this.mapLayout.arrangeAll(map);
             }
           }
-          this.heightPin = null;
+          this.mapLayout.heightPin = null;
         });
       } finally {
-        this.heightPin = null;
+        this.mapLayout.heightPin = null;
       }
       if (!tidy || !this.map) return;
       // Cards just unfolded were laid out with guessed heights; drawn now, the map is laid out again with the real ones, in the
       // same undo step as the fold.
       this.flushChatRender();
-      if (computeTidy(this.map, copy => this.arrangeAll(copy)).positions.size) {
-        await this.mapChange(map => this.arrangeAll(map), false);
+      if (computeTidy(this.map, copy => this.mapLayout.arrangeAll(copy)).positions.size) {
+        await this.mapChange(map => this.mapLayout.arrangeAll(map), false);
         this.history.collapseSince(mark);
       }
       const placed = this.map?.nodes.find(item => item.id === node.id);
@@ -10363,10 +9850,10 @@ export class VisualAgentMapView extends ItemView {
       const branchOf = new Map<string, Set<string>>();
       // The siblings take the order on screen first; each moved topic then comes last among the new parent's children (before the layout).
       if (target) {
-        map.nodes = this.onScreenSiblingOrder(map);
+        map.nodes = this.mapLayout.onScreenSiblingOrder(map);
         // The moved branches go under the target in the order they have on screen: by their place along the target's sibling axis (the selection lists them in the saved order, which may differ, also across old parents).
         if (roots.length > 1) {
-          const vertical = ["down", "up"].includes(this.directionOf(map, target.id));
+          const vertical = ["down", "up"].includes(this.mapLayout.directionOf(map, target.id));
           const along = (root: MapNode) => {
             const node = map.nodes.find(item => item.id === root.id)!;
             return vertical ? node.x : node.y;
@@ -10393,7 +9880,7 @@ export class VisualAgentMapView extends ItemView {
       if (target) {
         map.nodes.find(node => node.id === target.id)!.collapsed = false;
         // One layout for the moved branches under the target, in the same history entry as the move.
-        if (roots.length > 1 && !before && this.placesLocally(map)) {
+        if (roots.length > 1 && !before && this.mapLayout.placesLocally(map)) {
           // A batch move keeps the branches' distances to each other: the top branch is laid out, the rest shift by the same offset, then only overlaps are pushed apart.
           // The lead comes from the branches that grow like the target (the others are laid out again, so their offset must not move the carried ones); with none, from all.
           const leads = roots.filter(root => carried.has(root.id));
@@ -10416,7 +9903,7 @@ export class VisualAgentMapView extends ItemView {
           };
           setParent(null);
           try {
-            this.arrangeBranch(map, target.id, branchOf.get(lead.id)!, undefined);
+            this.mapLayout.arrangeBranch(map, target.id, branchOf.get(lead.id)!, undefined);
           } finally {
             setParent(target.id);
           }
@@ -10444,12 +9931,12 @@ export class VisualAgentMapView extends ItemView {
             const was = rest.has(node.id) ? start.get(node.id) : undefined;
             if (was) Object.assign(node, { x: was.x + dx, y: was.y + dy });
           }
-          this.pushFrom(map, rest);
+          this.mapLayout.pushFrom(map, rest);
           // A branch that grows another way than the target is arranged under it (it may be re-arranged).
           for (const root of roots)
             if (root.id !== lead.id && !carried.has(root.id))
-              this.arrangeBranch(map, target.id, branchOf.get(root.id)!, undefined);
-        } else this.arrangeBranch(map, target.id, moved, undefined);
+              this.mapLayout.arrangeBranch(map, target.id, branchOf.get(root.id)!, undefined);
+        } else this.mapLayout.arrangeBranch(map, target.id, moved, undefined);
       } else {
         for (const root of roots) this.arrangeTree(map, root.id, branchOf.get(root.id)!);
       }
@@ -10485,7 +9972,9 @@ export class VisualAgentMapView extends ItemView {
     if (reason) return reason;
     let before: MapNode | undefined;
     if (to.place !== "into") {
-      const siblings = this.onScreenSiblingOrder(map).filter(item => item.parentId === parent.id && !item.afterTextId);
+      const siblings = this.mapLayout
+        .onScreenSiblingOrder(map)
+        .filter(item => item.parentId === parent.id && !item.afterTextId);
       const others = siblings.filter(item => item.id !== id);
       const at = others.findIndex(item => item.id === target.id);
       before = to.place === "before" ? target : others[at + 1];
@@ -10610,7 +10099,7 @@ export class VisualAgentMapView extends ItemView {
           map.nodes.push(...copies);
           if (found) {
             found.collapsed = false;
-            this.arrangeBranch(map, found.id, new Set(copies.map(copy => copy.id)), undefined);
+            this.mapLayout.arrangeBranch(map, found.id, new Set(copies.map(copy => copy.id)), undefined);
           } else if (placeTree) map.nodes = placeTree(map.nodes, copies, map);
           else
             for (const top of copies.filter(copy => copy.parentId === null))
@@ -10618,7 +10107,7 @@ export class VisualAgentMapView extends ItemView {
                 map.nodes,
                 top.id,
                 new Set([top.id, ...descendants(copies, top.id)]),
-                this.cardHeightOf,
+                this.mapLayout.cardHeightOf,
                 layoutOf(map)
               );
           for (const link of newRelations) {
@@ -11012,14 +10501,14 @@ export class VisualAgentMapView extends ItemView {
           }
           if (parent) {
             parent.collapsed = false;
-            this.arrangeBranch(map, parent.id, ids, undefined);
+            this.mapLayout.arrangeBranch(map, parent.id, ids, undefined);
           } else {
             for (const top of tops)
               map.nodes = arrangeNewTree(
                 map.nodes,
                 top.id,
                 new Set([top.id, ...descendants(moved, top.id)]),
-                this.cardHeightOf,
+                this.mapLayout.cardHeightOf,
                 layoutOf(map)
               );
           }
@@ -11626,7 +11115,7 @@ export class VisualAgentMapView extends ItemView {
       map: () => this.map,
       noteTitle: id => this.notes.get(id)?.title,
       cards: () => this.mapCanvas.cardEls,
-      layoutHeight: id => this.layoutCardHeightOf(id),
+      layoutHeight: id => this.mapLayout.layoutCardHeightOf(id),
       texts: () => this.mapCanvas.textEls.values(),
       edges: () => Array.from(this.mapCanvas.edgesEl?.children ?? []),
       styleRoot: () => this.mapCanvas.viewportEl ?? this.contentEl,
@@ -11650,7 +11139,7 @@ export class VisualAgentMapView extends ItemView {
       },
       path: () => this.path,
       fence: () => this.captureMapSession(),
-      outlineNodes: map => this.onScreenSiblingOrder(map),
+      outlineNodes: map => this.mapLayout.onScreenSiblingOrder(map),
       referenceOutline: map => this.referenceOutlineOf(map),
       outlineSummary: id => {
         const summary = this.notes.get(id)?.summary ?? "";
@@ -12724,8 +12213,8 @@ export class VisualAgentMapView extends ItemView {
     const typingSummary = this.inlineSummary?.id === node.id;
     if (shownNode.height && !typingSummary) card.style.height = `${shownNode.height}px`;
     // An image root is its picture's title bar: the box comes from the picture and nothing stored on the card counts.
-    const roots = this.rootsOf(this.map);
-    const rootBox = this.imageRootBox(node.id, this.map, roots);
+    const roots = this.mapLayout.rootsOf(this.map);
+    const rootBox = this.mapLayout.imageRootBox(node.id, this.map, roots);
     const rootImage = rootBox ? roots.get(node.id) : undefined;
     if (rootBox) {
       card.addClass("is-image-root");
@@ -12935,7 +12424,7 @@ export class VisualAgentMapView extends ItemView {
       if (named) this.labelCard(card, t("ui.topic_card_label_0_1", named, kindText));
     }
     // The tree's name is written on the area behind it, which assistive technology does not read: the root's accessible name carries it.
-    if (!node.parentId && this.zonesAllowed() && !this.rootsOf().has(node.id)) {
+    if (!node.parentId && this.zonesAllowed() && !this.mapLayout.rootsOf().has(node.id)) {
       const hasChildren = (this.paintChildren?.get(node.id)?.length ?? 0) > 0;
       const named = cardLabels.get(card)?.textContent;
       if (named && (analysisRole || hasChildren))
@@ -13492,7 +12981,7 @@ export class VisualAgentMapView extends ItemView {
     const byY = bySiblingAxis("y");
     const byX = bySiblingAxis("x");
     // Cards in a branch with its own arrangement follow that arrangement's keys; timeline, radial and fishbone follow the right map's.
-    const direction = this.directionOf(this.map, node.id) as LayoutKind;
+    const direction = this.mapLayout.directionOf(this.map, node.id) as LayoutKind;
     const byId = new Map(shown.map(item => [item.id, item]));
     // In a balanced map a card's half is the half of its first-level topic; the root has none.
     const sideOf = (card: MapNode): NavigationSide => {
@@ -13543,9 +13032,9 @@ export class VisualAgentMapView extends ItemView {
    * Undefined for any other card, or when no part stands on that side (the usual walk applies).
    */
   private imageRootPartToward(node: MapNode, key: string, shown: readonly MapNode[]): MapNode | undefined {
-    const roots = this.rootsOf(this.map);
+    const roots = this.mapLayout.rootsOf(this.map);
     const side = (card: MapNode, image: { x: number; y: number; w: number; h: number }) => {
-      const box = this.topicBox(card, DEFAULT_CARD_HEIGHT, this.map, roots);
+      const box = this.mapLayout.topicBox(card, DEFAULT_CARD_HEIGHT, this.map, roots);
       return { side: ringSide(image, box), box };
     };
     const SIDE = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "top", ArrowDown: "bottom" } as const;
@@ -13596,7 +13085,7 @@ export class VisualAgentMapView extends ItemView {
         x: card.x,
         y: card.y,
         w: card.width ?? CARD_WIDTH,
-        h: this.cardHeightOf(card.id) ?? card.height ?? DEFAULT_CARD_HEIGHT
+        h: this.mapLayout.cardHeightOf(card.id) ?? card.height ?? DEFAULT_CARD_HEIGHT
       };
       const side = ringSide(picture, rect);
       const cx = rect.x + rect.w / 2,
@@ -14011,13 +13500,10 @@ export class VisualAgentMapView extends ItemView {
     this.fitKindShape(card, this.cardContext.shapeKindOf(id));
     this.drawEdges();
     // A picture that was still on its way at the map's first look is part of opening: its height is recorded, nothing moves.
-    if (this.openingCovers?.delete(id) && this.heightsSeenMap === this.map.id)
-      this.heightsSeen.set(id, card.offsetHeight);
+    if (this.openingCovers?.delete(id) && this.mapLayout.heightsSeenMap === this.map.id)
+      this.mapLayout.heightsSeen.set(id, card.offsetHeight);
     this.settleCardHeights();
   }
-  /** Heights (canvas units) the cards had at the last check, and the map they belong to. */
-  private heightsSeen = new Map<string, number>();
-  private heightsSeenMap: string | null = null;
   /** Cards whose cover picture had not arrived when the map was first looked at (see afterCoverSized). */
   private openingCovers = new Set<string>();
   private settling = false;
@@ -14039,14 +13525,14 @@ export class VisualAgentMapView extends ItemView {
     if (this.renderHold > 0 || this.history.grouping || this.dragging) return;
     const now = new Map<string, number>();
     for (const [id, card] of this.mapCanvas.cardEls) now.set(id, card.offsetHeight);
-    const first = this.heightsSeenMap !== this.map.id;
-    const previous = this.heightsSeen;
+    const first = this.mapLayout.heightsSeenMap !== this.map.id;
+    const previous = this.mapLayout.heightsSeen;
     const grew = cardsChangedHeight(first ? new Map() : previous, now);
-    this.heightsSeenMap = this.map.id;
-    this.heightsSeen = now;
+    this.mapLayout.heightsSeenMap = this.map.id;
+    this.mapLayout.heightsSeen = now;
     // Remembered past a fold: a card unfolded again is laid out at the height it had, not a guess.
-    if (first) this.heightsKnown = new Map();
-    for (const [id, height] of now) if (height) this.heightsKnown.set(this.foldKey(id), height);
+    if (first) this.mapLayout.heightsKnown = new Map();
+    for (const [id, height] of now) if (height) this.mapLayout.heightsKnown.set(this.mapLayout.foldKey(id), height);
     if (first) {
       this.openingCovers = new Set();
       for (const [id, card] of this.mapCanvas.cardEls)
@@ -14062,17 +13548,12 @@ export class VisualAgentMapView extends ItemView {
   }
   /** Cards that grew while a settle write was waiting (see settleCardHeights). */
   private settleLater = new Set<string>();
-  /** Last normal-zoom height of every card drawn on this map, kept while the card is folded away. */
-  private heightsKnown = new Map<string, number>();
-  /** See cardHeightOf: the toggled card's height while a fold or unfold lays the map out. */
-  private heightPin: { id: string; height: number } | null = null;
-  /** A card's remembered height depends on whether it is folded (`id|1`) or not (`id|0`). */
-  private foldKey(id: string, collapsed = !!this.map?.nodes.find(node => node.id === id)?.collapsed): string {
-    return `${id}|${collapsed ? 1 : 0}`;
-  }
   private queueSettle(grew: Set<string>, previous: Map<string, number>): void {
     if (!this.map) return;
-    if (!cardsOverlapAny(this.map.nodes, grew, this.cardHeightOf, this.cardWidthOf) && !this.ringTidyNeeded(grew))
+    if (
+      !cardsOverlapAny(this.map.nodes, grew, this.mapLayout.cardHeightOf, this.mapLayout.cardWidthOf) &&
+      !this.mapLayout.ringTidyNeeded(grew)
+    )
       return;
     this.settling = true;
     const mapId = this.map.id;
@@ -14083,18 +13564,24 @@ export class VisualAgentMapView extends ItemView {
         if (!this.map || this.closed || this.map.id !== mapId) return;
         // A reply began while this waited: it lays out its own cards; look again at the next render.
         if (this.renderHold > 0 || this.history.grouping) {
-          this.heightsSeen = previous;
+          this.mapLayout.heightsSeen = previous;
           this.settleLater.clear();
           return;
         }
         for (const id of this.settleLater) grew.add(id);
         this.settleLater.clear();
         // What was seen may be stale after the wait (another job moved cards): write only for an overlap that is still there.
-        if (!cardsOverlapAny(this.map.nodes, grew, this.cardHeightOf, this.cardWidthOf) && !this.ringTidyNeeded(grew))
+        if (
+          !cardsOverlapAny(this.map.nodes, grew, this.mapLayout.cardHeightOf, this.mapLayout.cardWidthOf) &&
+          !this.mapLayout.ringTidyNeeded(grew)
+        )
           return;
         // With "tidy map after fold / unfold" on, a card that grew late (a cover picture) tidies the whole map too.
         await this.mapChange(
-          map => (this.plugin.settings.autoTidyOnFold ? this.arrangeAll(map) : this.tidyAfterResize(map, grew)),
+          map =>
+            this.plugin.settings.autoTidyOnFold
+              ? this.mapLayout.arrangeAll(map)
+              : this.mapLayout.tidyAfterResize(map, grew),
           false
         );
       })
@@ -14106,7 +13593,7 @@ export class VisualAgentMapView extends ItemView {
         if (!this.settleLater.size || this.map?.id !== mapId) return;
         const later = new Set(this.settleLater);
         this.settleLater.clear();
-        this.queueSettle(later, this.heightsSeen);
+        this.queueSettle(later, this.mapLayout.heightsSeen);
       });
   }
   /** Stops lazy loading for every cover; the next paint makes a fresh observer. */
@@ -14578,7 +14065,7 @@ export class VisualAgentMapView extends ItemView {
       const card = this.mapCanvas.cardEls.get(id);
       const cover = card ? cardCovers.get(card) : undefined;
       if (cover && !cover.frame.classList.contains("is-sized")) ringMeasured = false;
-      const height = this.layoutCardHeightOf(id);
+      const height = this.mapLayout.layoutCardHeightOf(id);
       if (height) ringHeights.set(id, height);
     }
     if (!ringMeasured) ringHeights.clear();
@@ -15817,7 +15304,8 @@ export class VisualAgentMapView extends ItemView {
         at = at.parentId ? byId.get(at.parentId) : undefined;
       return depth;
     };
-    const outline: MapChatOutlineNode[] = this.onScreenSiblingOrder(map)
+    const outline: MapChatOutlineNode[] = this.mapLayout
+      .onScreenSiblingOrder(map)
       .filter(item => scope.has(item.id))
       .map(item => {
         const strength = this.cardContext.hypothesisStrengthOf(item.id),
@@ -16590,7 +16078,7 @@ export class VisualAgentMapView extends ItemView {
       if (direction) current.layout = { direction };
       else delete current.layout;
       cleanBranchLayouts(map.nodes, layoutOf(map).direction);
-      this.arrangeAll(map);
+      this.mapLayout.arrangeAll(map);
     }, false);
   }
   /** Inspector section: how the branch under this topic is arranged (D9). Absent for a root and for radial, timeline and fishbone maps. */
@@ -17417,10 +16905,11 @@ export class VisualAgentMapView extends ItemView {
               n => n.parentId === owner.id && n.id !== node.id && n.afterTextId === node.afterTextId
             );
             const minTop = siblings.length
-              ? Math.max(...siblings.map(n => n.y + (this.cardHeightOf(n.id) ?? DEFAULT_CARD_HEIGHT))) + LAYOUT_GAP
+              ? Math.max(...siblings.map(n => n.y + (this.mapLayout.cardHeightOf(n.id) ?? DEFAULT_CARD_HEIGHT))) +
+                LAYOUT_GAP
               : undefined;
             // Grown from the block itself, so the block and the topics already after it stay where they are.
-            this.arrangeBranch(
+            this.mapLayout.arrangeBranch(
               map,
               node.afterTextId ? node.afterTextId : owner.id,
               new Set([node.id]),
@@ -17431,7 +16920,9 @@ export class VisualAgentMapView extends ItemView {
           } else if (!parent) {
             const roots = map.nodes.filter(n => n.id !== node.id && !n.parentId);
             if (roots.length)
-              node.y = Math.max(...roots.map(n => n.y + (this.cardHeightOf(n.id) ?? DEFAULT_CARD_HEIGHT))) + LAYOUT_GAP;
+              node.y =
+                Math.max(...roots.map(n => n.y + (this.mapLayout.cardHeightOf(n.id) ?? DEFAULT_CARD_HEIGHT))) +
+                LAYOUT_GAP;
           }
         },
         livingConfig ? false : rebuildDerivedData,
@@ -17770,7 +17261,7 @@ export class VisualAgentMapView extends ItemView {
       if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
       if (newNodes.length)
         await this.mapChange(map => {
-          this.arrangeBranch(map, parent.id, new Set(newNodes.map(node => node.id)), undefined);
+          this.mapLayout.arrangeBranch(map, parent.id, new Set(newNodes.map(node => node.id)), undefined);
         }, false);
       if (newNodes.length) this.frameBranch([parent.id, ...newNodes.map(node => node.id)]);
       if (created) await this.plugin.rebuildDerivedData();
@@ -17795,8 +17286,8 @@ export class VisualAgentMapView extends ItemView {
     if (!this.map || !this.mapCanvas.viewportEl || this.holdCamera(() => this.frameBranch(ids))) return;
     const shown = this.map.nodes.filter(node => ids.includes(node.id));
     if (!shown.length) return;
-    const roots = this.rootsOf(this.map);
-    const boxes = shown.map(n => this.topicBox(n, 180, this.map, roots));
+    const roots = this.mapLayout.rootsOf(this.map);
+    const boxes = shown.map(n => this.mapLayout.topicBox(n, 180, this.map, roots));
     const bounds = {
       minX: Math.min(...boxes.map(b => b.x)),
       maxX: Math.max(...boxes.map(b => b.x + b.w)),
@@ -17827,7 +17318,7 @@ export class VisualAgentMapView extends ItemView {
         );
         if (!untouched.size) return;
         const current = this.map.nodes;
-        const arranged = this.arrangeBranchNodes(parent.id, current, untouched);
+        const arranged = this.mapLayout.arrangeBranchNodes(parent.id, current, untouched);
         const target = new Map<string, { x: number; y: number }>();
         arranged.forEach((n, index) => {
           if (untouched.has(n.id) && (n.x !== current[index].x || n.y !== current[index].y))
@@ -19750,7 +19241,7 @@ export class VisualAgentMapView extends ItemView {
     const host = opener?.parentElement;
     if (open || !opener || !host || !this.map) return;
     const ids = [...this.selection.state.multiSelected];
-    const roots = this.rootsOf(this.map);
+    const roots = this.mapLayout.rootsOf(this.map);
     const nodes = this.map.nodes.filter(node => ids.includes(node.id) && !node.aimKind && !roots.has(node.id));
     const widths = new Set(nodes.map(node => node.width ?? CARD_WIDTH));
     const heights = new Set(nodes.map(node => node.height ?? null));
@@ -19797,7 +19288,7 @@ export class VisualAgentMapView extends ItemView {
       applyCardSize(next, change);
       return next.width !== node.width || next.height !== node.height;
     };
-    const roots = this.rootsOf(this.map);
+    const roots = this.mapLayout.rootsOf(this.map);
     const targets = new Set(
       this.map.nodes
         .filter(node => ids.includes(node.id) && !node.aimKind && !roots.has(node.id) && changed(node))
@@ -19807,7 +19298,7 @@ export class VisualAgentMapView extends ItemView {
     const grew = this.drawCardSize(targets, change);
     await this.mapChange(map => {
       for (const node of map.nodes) if (targets.has(node.id)) applyCardSize(node, change);
-      if (grew.size) this.tidyAfterResize(map, grew);
+      if (grew.size) this.mapLayout.tidyAfterResize(map, grew);
     }, false);
   }
   /**
@@ -20321,7 +19812,7 @@ export class VisualAgentMapView extends ItemView {
               map.nodes,
               integrated.id,
               new Set([integrated.id]),
-              this.cardHeightOf,
+              this.mapLayout.cardHeightOf,
               layoutOf(map)
             );
           },
@@ -20430,8 +19921,8 @@ export class VisualAgentMapView extends ItemView {
       if (card.dataset.detailHold || card.style.height !== "") continue;
       const height = live
         ? card.offsetHeight
-        : this.heightsSeenMap === this.map?.id
-          ? this.heightsSeen.get(id)
+        : this.mapLayout.heightsSeenMap === this.map?.id
+          ? this.mapLayout.heightsSeen.get(id)
           : undefined;
       if (height) held.push([card, height]);
       else if (!live) unknown.push(card);
@@ -20760,9 +20251,9 @@ export class VisualAgentMapView extends ItemView {
     const v = initialViewport(this.map.viewport, this.canvasInset());
     const zoom = v.zoom || zoomHint;
     const tops: number[] = [];
-    const roots = this.rootsOf(this.map);
+    const roots = this.mapLayout.rootsOf(this.map);
     for (const node of this.canvasNodes()) {
-      const rootBox = this.imageRootBox(node.id, this.map, roots);
+      const rootBox = this.mapLayout.imageRootBox(node.id, this.map, roots);
       const left = (rootBox?.x ?? node.x) * zoom + v.x,
         top = (rootBox?.y ?? node.y) * zoom + v.y;
       const height = rootBox?.h ?? (this.mapCanvas.cardEls.get(node.id)?.offsetHeight || 180);
@@ -20789,7 +20280,7 @@ export class VisualAgentMapView extends ItemView {
       return;
     // `measured` (outline reveal): centre on the card's laid-out box; other callers keep the fixed +80 estimate.
     const card = measured ? this.mapCanvas.cardEls.get(id) : undefined;
-    const rootBox = this.imageRootBox(id);
+    const rootBox = this.mapLayout.imageRootBox(id);
     const centre = rootBox
       ? { x: rootBox.x + rootBox.w / 2, y: rootBox.y + rootBox.h / 2 }
       : card?.offsetHeight
@@ -20817,10 +20308,10 @@ export class VisualAgentMapView extends ItemView {
     );
     if (!nodes.length && (only || !images.length)) return;
     // Free text blocks (canvas-text-node decision #8) count too: fit must not hide what the user placed.
-    const roots = this.rootsOf(this.map);
+    const roots = this.mapLayout.rootsOf(this.map);
     const boxes = nodes.map(
       n =>
-        this.imageRootBox(n.id, this.map, roots) ?? {
+        this.mapLayout.imageRootBox(n.id, this.map, roots) ?? {
           x: n.x,
           y: n.y,
           w: n.width ?? CARD_WIDTH,
@@ -21789,7 +21280,7 @@ export class VisualAgentMapView extends ItemView {
     await this.mapChange(map => {
       const node = map.nodes.find(item => item.id === id);
       if (node) applyCardSize(node, change);
-      if (grew.size) this.tidyAfterResize(map, grew);
+      if (grew.size) this.mapLayout.tidyAfterResize(map, grew);
     }, false);
   }
   /**
@@ -21800,7 +21291,8 @@ export class VisualAgentMapView extends ItemView {
    */
   private drawCardSize(ids: Iterable<string>, change: BatchSizeChange): Set<string> {
     const grew = new Set<string>();
-    const seen = this.heightsSeenMap === this.map?.id ? this.heightsSeen : new Map<string, number>();
+    const seen =
+      this.mapLayout.heightsSeenMap === this.map?.id ? this.mapLayout.heightsSeen : new Map<string, number>();
     for (const id of ids) {
       const card = this.mapCanvas.cardEls.get(id),
         node = this.mapNodeById(id);
@@ -22010,7 +21502,7 @@ export class VisualAgentMapView extends ItemView {
       const root = current.parentId ? map.nodes.find(n => n.id === current.parentId) : undefined;
       if (!map.aim && layoutOf(map).direction === "timeline" && root && !root.parentId && !current.afterTextId) {
         map.nodes = reorderTopLevel(map.nodes, root.id, current.id, centerX);
-        this.arrangeAll(map);
+        this.mapLayout.arrangeAll(map);
         return;
       }
       this.placeDroppedCard(map, current, position);
@@ -22049,7 +21541,7 @@ export class VisualAgentMapView extends ItemView {
         if (this.droppedAmongSiblings(map, current, dropped)) aligned.add(current.parentId);
         else rows.set(id, origin);
       }
-      for (const parentId of aligned) map.nodes = this.onScreenSiblingOrder(map, parentId);
+      for (const parentId of aligned) map.nodes = this.mapLayout.onScreenSiblingOrder(map, parentId);
       this.reorderDroppedByRow(map, rows);
     };
   }
@@ -22081,7 +21573,7 @@ export class VisualAgentMapView extends ItemView {
       const wasSelected = this.selection.state.selected === node.id;
       this.dragging = true;
       this.dragOrigin = { id: this.map.id, path: this.path };
-      const barBox = this.imageRootBox(node.id);
+      const barBox = this.mapLayout.imageRootBox(node.id);
       const start = { x: event.clientX, y: event.clientY },
         origin = { x: barBox?.x ?? currentNode.x, y: barBox?.y ?? currentNode.y };
       let position = { ...origin },
@@ -22097,7 +21589,7 @@ export class VisualAgentMapView extends ItemView {
       }
       let delta = { x: 0, y: 0 };
       // The bar of a picture is dragged as the picture: it, its ring, the lines and the root card itself follow the pointer, and one write moves them.
-      const rooted = !group && this.canEditCanvasItems() ? this.rootsOf(this.map).get(node.id) : undefined;
+      const rooted = !group && this.canEditCanvasItems() ? this.mapLayout.rootsOf(this.map).get(node.id) : undefined;
       // A bar that cannot move its picture (no edit rights) stays where it is.
       const pinned = !group && !rooted && !!barBox;
       const picture = rooted ? this.mapCanvas.canvasImageEls.get(rooted.id) : undefined;
@@ -22469,7 +21961,7 @@ export class VisualAgentMapView extends ItemView {
     movingImages?: ReadonlySet<string>,
     resizing?: AnnotatedImageItem
   ): { update: (dx: number, dy: number, width?: number) => void } {
-    const rootImages = this.rootsOf(this.map);
+    const rootImages = this.mapLayout.rootsOf(this.map);
     let live: { w: number; h: number } | null = null;
     /** A tree line's end: a root's box is its bar and its picture (live size while resized). */
     const lineBox = (box: CardBox | undefined, id: string): CardBox | undefined => {
@@ -22484,7 +21976,7 @@ export class VisualAgentMapView extends ItemView {
       nodes,
       layoutOf(this.map).direction,
       this.drawnTextParents(),
-      this.ringDirections(this.map)
+      this.mapLayout.ringDirections(this.map)
     );
     const base = new Map<string, CardBox>();
     for (const [id, el] of group) base.set(id, boxOf(el));
@@ -22648,9 +22140,9 @@ export class VisualAgentMapView extends ItemView {
       nodes,
       mapDirection,
       this.drawnTextParents(),
-      this.ringDirections(this.map)
+      this.mapLayout.ringDirections(this.map)
     );
-    const rootImages = this.rootsOf(this.map);
+    const rootImages = this.mapLayout.rootsOf(this.map);
     const touching: {
       key: string;
       direction: string;
@@ -22795,7 +22287,7 @@ export class VisualAgentMapView extends ItemView {
   /** The trees that get an area now, or none. */
   private zoneTreesNow(): ZoneTree[] {
     return this.zonesEl && this.map && this.zonesAllowed()
-      ? zoneTrees(this.map.nodes, new Set(this.rootsOf().keys()))
+      ? zoneTrees(this.map.nodes, new Set(this.mapLayout.rootsOf().keys()))
       : [];
   }
   /** Draws the areas from the cards' places on the stage. */
@@ -22893,7 +22385,7 @@ export class VisualAgentMapView extends ItemView {
       allNodes,
       mapDirection,
       this.drawnTextParents(),
-      this.ringDirections(this.map)
+      this.mapLayout.ringDirections(this.map)
     );
     // Lines are collected first and added after every position is read: adding each one before reading the next card's
     // position would make the browser lay out the stage again for every line.
@@ -23481,7 +22973,7 @@ export class VisualAgentMapView extends ItemView {
     const anchorsOn = new Set<string>();
     // A picture's own lines never fade while its root topic (the title bar) is selected or hovered: they are its parts' lines.
     const ownRootAimed = new Set<string>();
-    for (const [rootId, image] of this.rootsOf()) if (aimed.has(rootId)) ownRootAimed.add(image.id);
+    for (const [rootId, image] of this.mapLayout.rootsOf()) if (aimed.has(rootId)) ownRootAimed.add(image.id);
     for (const [key, path] of this.relationEls) {
       const anchored = this.anchorLinks.get(key);
       const [fromId, toId] = anchored ? [anchored.topicId, anchored.topicId] : key.split("\u0000");
@@ -23658,7 +23150,7 @@ export class VisualAgentMapView extends ItemView {
       chatRollup: () => this.chatRollup,
       closed: () => this.closed,
       refResolved: () => this.refResolved,
-      onScreenSiblingOrder: map => this.onScreenSiblingOrder(map),
+      onScreenSiblingOrder: map => this.mapLayout.onScreenSiblingOrder(map),
       bookPlanChatDeps: () => this.bookPlanChatDeps(),
       locateCrossMapCard: card => this.locateCrossMapCard(card),
       readChatFile: path => this.readChatFile(path)
@@ -23840,17 +23332,17 @@ export class VisualAgentMapView extends ItemView {
       chatHighlight: () => this.chatHighlight,
       closed: () => this.closed,
       flushChatRender: () => this.flushChatRender(),
-      placesLocally: (...args) => this.placesLocally(...args),
+      placesLocally: (...args) => this.mapLayout.placesLocally(...args),
       mapChange: (...args) => this.mapChange(...args),
-      arrangeAll: (...args) => this.arrangeAll(...args),
-      cardHeightOf: () => this.cardHeightOf,
-      cardWidthOf: () => this.cardWidthOf,
-      ringTidyNeeded: (...args) => this.ringTidyNeeded(...args),
-      tidyAfterResize: (...args) => this.tidyAfterResize(...args),
-      placeRingMember: (...args) => this.placeRingMember(...args),
-      solveRingsIn: (...args) => this.solveRingsIn(...args),
+      arrangeAll: (...args) => this.mapLayout.arrangeAll(...args),
+      cardHeightOf: () => this.mapLayout.cardHeightOf,
+      cardWidthOf: () => this.mapLayout.cardWidthOf,
+      ringTidyNeeded: (...args) => this.mapLayout.ringTidyNeeded(...args),
+      tidyAfterResize: (...args) => this.mapLayout.tidyAfterResize(...args),
+      placeRingMember: (...args) => this.mapLayout.placeRingMember(...args),
+      solveRingsIn: (...args) => this.mapLayout.solveRingsIn(...args),
       fitCards: (...args) => this.fitCards(...args),
-      arrangeBranchNodes: (...args) => this.arrangeBranchNodes(...args)
+      arrangeBranchNodes: (...args) => this.mapLayout.arrangeBranchNodes(...args)
     }));
   }
   private chatReplyLaterState?: ChatReplyLater;

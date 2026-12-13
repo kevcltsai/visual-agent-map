@@ -340,7 +340,7 @@ test('F08b save: one click makes exactly one new top-level card with the table a
   assert.equal(result.nodeId, made.id);
   const others = after.nodes.filter(n => n.id !== made.id);
   assert.deepEqual(plain(others.map(n => [n.id, n.x, n.y])), plain(mapBefore.nodes.map(n => [n.id, n.x, n.y])), 'no existing card moved');
-  const rect = n => ({ l: n.x, r: n.x + (n.width ?? 300), t: n.y, b: n.y + (h.view.cardHeightOf(n.id) ?? 180) });
+  const rect = n => ({ l: n.x, r: n.x + (n.width ?? 300), t: n.y, b: n.y + (h.view.mapLayout.cardHeightOf(n.id) ?? 180) });
   const clash = others.filter(n => { const p = rect(n), q = rect(made); return p.l < q.r && q.l < p.r && p.t < q.b && q.t < p.b; });
   assert.deepEqual(plain(clash.map(n => n.id)), [], 'placed clear of every other card (P1.4)');
   const text = await h.app.vault.read(h.app.vault.getAbstractFileByPath(made.path));

@@ -756,7 +756,7 @@ test('counter-example (plain picture): moving a picture without a ring (or with 
 test('resize: a picture that grows over its ring cards solves the ring again against the new size; a plain picture changes nothing else', async () => {
   const h = await ringHarness();
   // Put the ring in a valid state first.
-  await h.view.mapChange(map => h.view.solveRingsIn(map, { imageIds: new Set(['img1']) }), false);
+  await h.view.mapChange(map => h.view.mapLayout.solveRingsIn(map, { imageIds: new Set(['img1']) }), false);
   const before = await h.repo.readMap(MAP);
   assert.deepEqual(plain(ringLib.ringViolations(before.canvasItems[0], statesOf(before))), [], 'setup: a clean ring');
   const entries = h.view.history.past.length;
@@ -787,8 +787,8 @@ test('delete the picture: the cards stay, stay top-level, lay out as plain topic
   assert.equal(ringLayout.ringMemberIds(after.nodes, after.canvasItems).size, 0);
   // Laid out afterwards they are ordinary top-level topics: the same as arranging the map without any picture.
   h.view.map = after;
-  h.view.arrangeAll(h.view.map);
-  const alone = replay.load('map-layout.ts').arrangeMap(after.nodes.map(n => ({ ...n })), new Set(), h.view.cardHeightOf, 'right');
+  h.view.mapLayout.arrangeAll(h.view.map);
+  const alone = replay.load('map-layout.ts').arrangeMap(after.nodes.map(n => ({ ...n })), new Set(), h.view.mapLayout.cardHeightOf, 'right');
   const arranged = h.view.map.nodes.filter(n => [h.ids.t1, h.ids.t2, h.ids.t3].includes(n.id));
   assert.equal(new Set(arranged.map(n => n.x)).size, 1, 'one column, as plain roots');
   assert.ok(alone.length);
@@ -973,10 +973,10 @@ test('counter-example (existing topics): linking an existing topic (a top-level 
 test('counter-example (card height not measured yet): the first place uses the default height; after the card is drawn the ring is placed once more in the same undo step', async () => {
   const h = await harness([annotated({ note: 'n' })]);
   const heights = {};
-  h.view.cardHeightOf = id => heights[id];
+  h.view.mapLayout.cardHeightOf = id => heights[id];
   let tidied = 0;
-  const tidy = h.view.tidyAfterResize.bind(h.view);
-  h.view.tidyAfterResize = (...a) => { tidied++; return tidy(...a); };
+  const tidy = h.view.mapLayout.tidyAfterResize.bind(h.view.mapLayout);
+  h.view.mapLayout.tidyAfterResize = (...a) => { tidied++; return tidy(...a); };
   h.view.render = () => { for (const n of h.view.map.nodes.slice(1)) heights[n.id] = 700; };
   const entries = h.view.history.past.length;
   await newAnchor(h, 0.5, 0.02, 'Tall');
@@ -989,8 +989,8 @@ test('counter-example (card height not measured yet): the first place uses the d
   // The same card that is as tall as expected is not touched again.
   const g = await harness([annotated({ note: 'n' })]);
   let again = 0;
-  const gt = g.view.tidyAfterResize.bind(g.view);
-  g.view.tidyAfterResize = (...a) => { again++; return gt(...a); };
+  const gt = g.view.mapLayout.tidyAfterResize.bind(g.view.mapLayout);
+  g.view.mapLayout.tidyAfterResize = (...a) => { again++; return gt(...a); };
   g.view.render();
   await g.view.commitAnchor('img1', { x: 0.5, y: 0.02 }, 'Short', { kind: 'new' });
   assert.equal(again, 0);
@@ -2071,9 +2071,9 @@ async function convHarness(shape, { fit = false, w = 720, noteOf, draw = false }
   await reload(h);
   if (fit) {
     // The ring is solved once the cards are loaded (their real heights), then its parts are hung under the parent with no ring flag: an older map as it stood.
-    h.view.solveRingsIn(h.view.map, { enlarge: true });
+    h.view.mapLayout.solveRingsIn(h.view.map, { enlarge: true });
     const pic = h.view.map.canvasItems[0];
-    assert.equal(ringLayout.ringImagesInTheWay(h.view.map.nodes, h.view.map.canvasItems, h.view.cardHeightOf, h.view.textWidthOf, { images: new Set(['img1']) }).size, 0, 'setup: a clean ring');
+    assert.equal(ringLayout.ringImagesInTheWay(h.view.map.nodes, h.view.map.canvasItems, h.view.mapLayout.cardHeightOf, h.view.mapLayout.textWidthOf, { images: new Set(['img1']) }).size, 0, 'setup: a clean ring');
     for (const id of ids.g1) nodeIn(h.view.map, id).parentId = ids.pa;
     for (const r of pic.relations) delete r.ring;
     await reload(h);

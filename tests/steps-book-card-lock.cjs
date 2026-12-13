@@ -177,7 +177,7 @@ test('book lock: the entries refuse too while the book writes (AI chat, the + li
   h.view.topicChatWindows.openTopicChat(node);
   assert.equal(h.view.topicChatRequest.topicChatOpen ?? null, null, 'no topic chat opens');
   let menus = 0;
-  h.view.newMenu = () => { menus++; return { addItem() { return this; }, addSeparator() { return this; }, showAtMouseEvent() {}, select() {} }; };
+  h.view.uiParts.newMenu = () => { menus++; return { addItem() { return this; }, addSeparator() { return this; }, showAtMouseEvent() {}, select() {} }; };
   h.view.openAddMenu({ clientX: 1, clientY: 1, preventDefault() {}, stopPropagation() {} }, node);
   assert.equal(menus, 0, 'the + list does not open');
   const count = h.view.map.nodes.length;
@@ -218,7 +218,7 @@ test('book lock: a structure lock adds no text block from any entry (the panel a
   // The canvas right-click keeps "Add text here", greyed with the book lock as the reason.
   const items = [];
   const chain = it => ({ setTitle(x) { it.title = x; return this; }, setIcon() { return this; }, setDisabled(d) { it.disabled = d; return this; }, onClick(fn) { it.fn = fn; return this; }, dom: { addClass() {}, createSpan(o) { it.hints.push(o.text); } } });
-  h.view.newMenu = () => ({ setUseNativeMenu() {}, addItem(build) { const it = { hints: [] }; build(chain(it)); items.push(it); return this; }, addSeparator() { return this; }, showAtMouseEvent() {} });
+  h.view.uiParts.newMenu = () => ({ setUseNativeMenu() {}, addItem(build) { const it = { hints: [] }; build(chain(it)); items.push(it); return this; }, addSeparator() { return this; }, showAtMouseEvent() {} });
   h.view.mapCanvas.stagePoint = () => ({ x: 10, y: 10 });
   h.view.onCanvasContextMenu({ target: { closest: () => null }, clientX: 5, clientY: 5, preventDefault() {} });
   const row = items.find(i => i.title === tr('ui.text_node_add_here'));
@@ -239,7 +239,7 @@ test('book lock: a structure lock adds no text block from any entry (the panel a
 const cardMenus = h => {
   const opened = [];
   const chain = it => ({ setTitle(x) { it.title = x; return this; }, setIcon() { return this; }, setDisabled(d) { it.disabled = d; return this; }, setChecked() { return this; }, setWarning() { return this; }, setSubmenu() { return { addItem() { return this; }, addSeparator() { return this; } }; }, onClick(fn) { it.fn = fn; return this; }, dom: { addClass(c) { it.cls = c; }, createSpan(o) { it.hints.push(o.text); } } });
-  h.view.newMenu = () => { const items = []; opened.push(items); return { setUseNativeMenu() {}, addItem(build) { const it = { hints: [] }; build(chain(it)); items.push(it); return this; }, addSeparator() { return this; }, showAtPosition() {}, showAtMouseEvent() {} }; };
+  h.view.uiParts.newMenu = () => { const items = []; opened.push(items); return { setUseNativeMenu() {}, addItem(build) { const it = { hints: [] }; build(chain(it)); items.push(it); return this; }, addSeparator() { return this; }, showAtPosition() {}, showAtMouseEvent() {} }; };
   return opened;
 };
 const boundCardRightClick = (h, target) => {
@@ -307,7 +307,7 @@ test('notes loading (decision #35, P1.1): the card ⋯ and right-click open, eve
   // ⋯ opens its menu; the right-click opens the card's list.
   const opened = [];
   const chain = it => ({ setTitle(x) { it.title = x; return this; }, setIcon() { return this; }, setDisabled(d) { it.disabled = d; return this; }, setChecked() { return this; }, setWarning() { return this; }, setSubmenu() { return { addItem() { return this; }, addSeparator() { return this; } }; }, onClick(fn) { it.fn = fn; return this; }, dom: { addClass(c) { it.cls = c; }, createSpan(o) { it.hints.push(o.text); } } });
-  h.view.newMenu = () => { const items = []; opened.push(items); return { setUseNativeMenu() {}, addItem(build) { const it = { hints: [] }; build(chain(it)); items.push(it); return this; }, addSeparator() { return this; }, showAtPosition() {}, showAtMouseEvent() {} }; };
+  h.view.uiParts.newMenu = () => { const items = []; opened.push(items); return { setUseNativeMenu() {}, addItem(build) { const it = { hints: [] }; build(chain(it)); items.push(it); return this; }, addSeparator() { return this; }, showAtPosition() {}, showAtMouseEvent() {} }; };
   more[0].fire('click', { metaKey: false, ctrlKey: false });
   assert.equal(opened.length, 1, '⋯ opens while the notes load');
   const card = h.view.mapCanvas.cardEls.get(h.ids.a);

@@ -341,7 +341,7 @@ test('42: wiring in view.ts: capture keydown, toolbar button, hover guard, paint
   const paint = source.slice(source.indexOf('private paint(): void'), source.indexOf('/** What the empty canvas says'));
   assert.match(paint, /this\.applyPresentationMarks\(\);\s*restoreSearch\(\);/);
   // Start presentation lives in the header ⋯ menu, offered only when the map can present.
-  const more = source.slice(source.indexOf('private openMapActions('), source.indexOf('private showMenuUnder('));
+  const more = source.slice(source.indexOf('private openMapActions('), source.indexOf('private duplicateCurrentMap('));
   assert.match(more, /if \(this\.canPresent\(\)\) add\(t\("ui\.presentation_start"\), "presentation", \(\) => this\.startPresentation\(\)\)/);
   const hover = source.slice(source.indexOf('private showHoverCard('), source.indexOf('private showHoverCard(') + 300);
   assert.match(hover, /if \(this\.presentation\) return;/);
@@ -369,7 +369,7 @@ test('bug bash #05: during a presentation the card toolbar (AI explore, Style, M
   const h = await harness();
   h.recordModalsOnly();
   const menus = [];
-  h.view.newMenu = () => { const m = { items: [], addItem(build) { const it = {}; const chain = { setTitle(t) { it.title = t; return chain; }, setIcon() { return chain; }, setDisabled() { return chain; }, setChecked() { return chain; }, onClick(fn) { it.fn = fn; return chain; } }; build(chain); m.items.push(it); return m; }, addSeparator() { return m; }, showAtMouseEvent() { menus.push(m); }, select() {} }; return m; };
+  h.view.uiParts.newMenu = () => { const m = { items: [], addItem(build) { const it = {}; const chain = { setTitle(t) { it.title = t; return chain; }, setIcon() { return chain; }, setDisabled() { return chain; }, setChecked() { return chain; }, onClick(fn) { it.fn = fn; return chain; } }; build(chain); m.items.push(it); return m; }, addSeparator() { return m; }, showAtMouseEvent() { menus.push(m); }, select() {} }; return m; };
   const find = (root, pred) => { const out = []; const walk = n => { if (pred(n)) out.push(n); (n.children ?? []).forEach(walk); }; walk(root); return out; };
   const byClass = (key, name) => find(h.card(key), n => n.classes?.has(name))[0];
   const click = el => el.handlers.get('click')({ stopPropagation() {}, preventDefault() {} });

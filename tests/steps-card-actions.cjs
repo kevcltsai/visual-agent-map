@@ -383,7 +383,7 @@ test('card actions: shortcut hints come from MAP_KEYBOARD_SHORTCUTS, and the rig
   }
   const view = read('experiences/visual-map/view.ts');
   // The ⋯ and right-click rows (addCardActions) show the first key of the action's own row.
-  assert.match(view, /const keys = shortcutKeysFor\(action\);[\s\S]{0,200}else if \(keys\?\.length\) this\.menuHint\(item, shortcutLabel\(keys\[0\]\)\)/);
+  assert.match(view, /const keys = shortcutKeysFor\(action\);[\s\S]{0,200}else if \(keys\?\.length\) this\.uiParts\.menuHint\(item, shortcutLabel\(keys\[0\]\)\)/);
   eq(shortcutKeysFor(action('add-child')), ['Mod+Enter']);
   eq(shortcutKeysFor(action('add-sibling')), ['Shift+Enter']);
 });

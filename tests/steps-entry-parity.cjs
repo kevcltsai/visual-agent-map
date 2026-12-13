@@ -120,10 +120,9 @@ test('request level: the multi-select dialog and "retry with another provider" c
   const { view } = fixture();
   Object.assign(view, {
     multiResearchKey: () => 'multi',
-    modelChoices: () => [],
-    fieldLinks: () => ({}),
-    openMapModal: dialog => { view.dialog = dialog; }
+    modelChoices: () => []
   });
+  Object.assign(view.uiParts, { fieldLinks: () => ({}), openMapModal: dialog => { view.dialog = dialog; } });
   view.multiResearch.startMultiResearch = async request => { sent.push(request); };
   view.selection.replaceMulti(['a']);
   view.openMultiResearch();

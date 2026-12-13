@@ -280,8 +280,8 @@ test('the card right-click menu, the selected card toolbar and its More list nev
   const labels = tools.map(i => i.attrs['aria-label'] ?? i.text);
   assert.ok(labels.length > 0 && !labels.includes('Rename'), `card toolbar has no Rename: ${labels.join(', ')}`);
   const more = [];
-  const real = h.view.newMenu.bind(h.view);
-  h.view.newMenu = () => { const m = real(); const add = m.addItem.bind(m); m.addItem = cb => add(item => { const title = item.setTitle.bind(item); item.setTitle = t => { more.push(t); return title(t); }; cb(item); }); m.showAtPosition ??= () => {}; return m; };
+  const real = h.view.uiParts.newMenu.bind(h.view.uiParts);
+  h.view.uiParts.newMenu = () => { const m = real(); const add = m.addItem.bind(m); m.addItem = cb => add(item => { const title = item.setTitle.bind(item); item.setTitle = t => { more.push(t); return title(t); }; cb(item); }); m.showAtPosition ??= () => {}; return m; };
   h.view.openCardMoreMenu({ getBoundingClientRect: () => ({ left: 0, bottom: 0 }) }, h.view.map.nodes.find(n => n.id === h.ids.leaf));
   assert.ok(more.length > 0 && !more.includes('Rename'), `More list has no Rename: ${more.join(', ')}`);
 });
@@ -667,7 +667,7 @@ test('a selected card shows labelled buttons: AI explore, Style, Note, More (B08
   h.view.whenEditing = run => run();
   const run = (cls, init = {}) => tools.find(i => i.classes.has(cls)).handlers.get('click')({ metaKey: false, ctrlKey: false, stopPropagation() {}, ...init });
   const leafNode = h.view.map.nodes.find(n => n.id === h.ids.leaf);
-  const add = menuTitles(h, m => { h.view.newMenu = () => m; h.view.openCardMoreMenu({ getBoundingClientRect: () => ({ left: 0, bottom: 0 }) }, leafNode); }).find(i => i.title === 'Add subtopic');
+  const add = menuTitles(h, m => { h.view.uiParts.newMenu = () => m; h.view.openCardMoreMenu({ getBoundingClientRect: () => ({ left: 0, bottom: 0 }) }, leafNode); }).find(i => i.title === 'Add subtopic');
   add.run(); await until(() => h.added.length === 1); assert.deepEqual(h.added, [h.ids.leaf], 'Add subtopic (⋯) puts a subtopic under the card');
   const opened = []; h.view.openDetails = () => opened.push('details'); h.view.openNoteInTab = () => opened.push('tab');
   run('vam-detail-button'); run('vam-detail-button', { metaKey: true }); run('vam-detail-button', { ctrlKey: true });
@@ -678,7 +678,7 @@ test('a selected card shows labelled buttons: AI explore, Style, Note, More (B08
 test('More lists card settings, the summary bracket, note style and the other topic types; Select subtopics only for a card with open subtopics', async () => {
   const h = await harness();
   const node = key => h.view.map.nodes.find(n => n.id === h.ids[key]);
-  const more = key => menuTitles(h, m => { h.view.newMenu = () => m; h.view.openCardMoreMenu({ getBoundingClientRect: () => ({ left: 0, bottom: 0 }) }, node(key)); });
+  const more = key => menuTitles(h, m => { h.view.uiParts.newMenu = () => m; h.view.openCardMoreMenu({ getBoundingClientRect: () => ({ left: 0, bottom: 0 }) }, node(key)); });
   const leaf = more('leaf');
   // B06 (mockup §4): settings, Add summary (B08: off the toolbar; an empty summary), summary bracket, note style, AI card |
   // the new topics, Add subtopic included (B08: off the toolbar) | remove.
@@ -690,7 +690,7 @@ test('right-click on one card: the toolbar actions, then the ⋯ list in its ord
   const h = await harness();
   const node = key => h.view.map.nodes.find(n => n.id === h.ids[key]);
   const contextMenu = key => menuTitles(h, m => {
-    h.view.newMenu = () => m; h.view.summaries.canEditSummary = () => true;
+    h.view.uiParts.newMenu = () => m; h.view.summaries.canEditSummary = () => true;
     const card = h.card(key); card.closest = () => card;
     h.view.onCanvasContextMenu({ target: { closest: sel => (sel === '.vam-node' ? card : null) }, preventDefault() {}, clientX: 5, clientY: 5 });
   }).map(i => i.title);

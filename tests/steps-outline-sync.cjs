@@ -131,7 +131,7 @@ async function viewWithMap() {
   const view = new VisualAgentMapView({ app: {} }, plugin);
   view.map = doc; view.mapCanvas.viewportEl = { clientWidth: 800, clientHeight: 600, toggleClass() {} };
   view.contentEl = { focus() {} };
-  view.render = () => {}; view.transform = () => {}; view.saveViewport = () => { calls.saved++; };
+  view.render = () => {}; view.mapCamera.transform = () => {}; view.mapCamera.saveViewport = () => { calls.saved++; };
   view.mapWrite.mapChange = async () => { calls.mapChange++; };
   return { view, app, calls, text, ids: { root: root.id, child: child.id, leaf: leaf.id } };
 }
@@ -143,8 +143,8 @@ test('B15: outline click and canvas selection, five times each, leave Map.md unc
   const before = sha(text);
   for (let i = 0; i < 5; i++) {
     assert.equal(await view.revealPath('leaf.md'), true); // outline -> canvas, leaf sits in a collapsed branch
-    view.applySelectionChange(view.selection.click(ids.root)); // canvas -> outline
-    view.applySelectionChange(view.selection.click(ids.leaf));
+    view.selectionState.applySelectionChange(view.selection.click(ids.root)); // canvas -> outline
+    view.selectionState.applySelectionChange(view.selection.click(ids.leaf));
   }
   assert.equal(view.selection.state.selected, ids.leaf);
   assert.equal(sha(await read(app)), before, 'Map.md hash unchanged');
@@ -175,7 +175,7 @@ for (const zoom of [1, 0.25]) for (const [w, h] of [[280, 79], [280, 99], [360, 
     view.mapCanvas.cardEls = new Map([[leaf.id, fakeCard(w, h)]]);
     view.map.viewport = { x: 0, y: 0, zoom };
     await view.revealPath('leaf.md');
-    const vp = view.map.viewport, ins = view.canvasInsets();
+    const vp = view.map.viewport, ins = view.mapCamera.canvasInsets();
     const cx = canvas.left + vp.x + (leaf.x + w / 2) * zoom, cy = canvas.top + vp.y + (leaf.y + h / 2) * zoom;
     const tx = canvas.left + ins.left + (canvas.width - ins.left - ins.right) / 2, ty = canvas.top + ins.top + (canvas.height - ins.top - ins.bottom) / 2;
     assert.ok(Math.abs(cx - tx) <= 4, `dx ${cx - tx}`);
@@ -232,7 +232,7 @@ test('B15-y: while the reader slides in after an outline reveal, each canvas res
   for (const name of ['drawWhenShown', 'syncReaderToggle', 'syncChatNarrow']) view[name] = () => {};
   view.cardFit.fitKindShapes = () => {};
   view.headerLayout.syncHeaderNarrow = () => {};
-  view.contentEl = { ownerDocument: null, querySelector: () => null }; view.placeMapTools = () => {};
+  view.contentEl = { ownerDocument: null, querySelector: () => null }; view.canvasChrome.placeMapTools = () => {};
   await view.revealPath('leaf.md');
   view.mapCanvas.viewportEl.clientWidth = 500; // the reader took 300px
   view.onResize();
@@ -243,7 +243,7 @@ test('B15-y: while the reader slides in after an outline reveal, each canvas res
   view.mapCanvas.viewportEl.clientWidth = 500;
   const expected = { ...view.map.viewport, x: view.map.viewport.x - 150 };
   assert.ok(Math.abs(after.x - expected.x) <= 1 && Math.abs(after.y - expected.y) <= 1, `after resize ${JSON.stringify(after)} vs ${JSON.stringify(expected)}`);
-  view.revealResize.until = Date.now() - 1; // the reveal is over
+  view.mapCamera.revealResize.until = Date.now() - 1; // the reveal is over
   view.map.viewport = { x: 7, y: 9, zoom: 1 };
   view.onResize();
   assert.deepEqual({ ...view.map.viewport }, { x: 7, y: 9, zoom: 1 }, 'a resize after the reveal does not move the camera');
@@ -253,11 +253,11 @@ test('B15-y: the status bar growing during an outline reveal (the reader made a 
   const { view } = await viewWithMap();
   const leaf = view.map.nodes[2]; leaf.x = 1000; leaf.y = 400;
   let bottomInset = 0;
-  view.canvasInsets = () => ({ top: 0, right: 0, bottom: bottomInset, left: 0 });
-  view.contentEl = { ownerDocument: null, querySelector: () => null }; view.placeMapTools = () => {};
+  view.mapCamera.canvasInsets = () => ({ top: 0, right: 0, bottom: bottomInset, left: 0 });
+  view.contentEl = { ownerDocument: null, querySelector: () => null }; view.canvasChrome.placeMapTools = () => {};
   await view.revealPath('leaf.md');
   const before = view.map.viewport.y;
   bottomInset = 26; // the zoom bar rose above the taller status bar
-  view.syncStatusBarClearance();
+  view.canvasChrome.syncStatusBarClearance();
   assert.ok(Math.abs(view.map.viewport.y - (before - 13)) <= 1, `y ${view.map.viewport.y}, expected ${before - 13}`);
 });

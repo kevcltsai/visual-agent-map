@@ -61,7 +61,7 @@ async function harness() {
   view.mapCanvas.announcer = element('div');
   view.openDetails = () => {};
   const centred = [];
-  view.focusNode = (node, persist) => { centred.push({ id: node.id, persist }); view.map.viewport = { x: view.map.viewport.x + 100, y: view.map.viewport.y, zoom: 2 }; };
+  view.mapCamera.focusNode = (node, persist) => { centred.push({ id: node.id, persist }); view.map.viewport = { x: view.map.viewport.x + 100, y: view.map.viewport.y, zoom: 2 }; };
   const reload = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   view.mapWrite.hydrate = reload;
   const visible = () => view.map.nodes.filter(n => { for (let p = n.parentId; p;) { const a = view.map.nodes.find(x => x.id === p); if (!a) break; if (a.collapsed) return false; p = a.parentId; } return true; });
@@ -269,7 +269,7 @@ test('42: leaving restores viewport, selection and focus in memory only; Map.md 
   assert.equal(h.view.presentation, null);
   assert.equal(h.view.contentEl.dataset.presenting, undefined); assert.equal(h.stage.dataset.presenting, undefined);
   assert.ok(!h.card('beta').classes.has('is-presenting') && !h.card('alpha').classes.has('is-presenting'));
-  await h.settle(); h.view.viewportTimer = h.view.viewportTimer;
+  await h.settle(); h.view.mapCamera.viewportTimer = h.view.mapCamera.viewportTimer;
   assert.equal(h.contents.get(MAP), diskBefore, 'Map.md untouched');
   assert.equal(h.centred.every(c => c.persist === false), true, 'every centring was in memory');
 });
@@ -397,7 +397,7 @@ test('bug bash #05: during a presentation the card toolbar (AI explore, Style, M
   assert.equal(h.view.history.canUndo, false, 'undo stays disabled: no tool left an undo step');
   assert.equal(h.view.history.canRedo, false);
   const count = h.view.map.nodes.length;
-  await h.view.addNode(h.view.map.nodes[0], 'from AI', false, false); await h.settle();
+  await h.view.topicCreate.addNode(h.view.map.nodes[0], 'from AI', false, false); await h.settle();
   assert.equal(h.view.map.nodes.length, count + 1, 'the internal path (AI write-back) still creates a node during a presentation');
   h.view.exitPresentation();
   // The toolbar has no Add since B08; Cmd-Enter on the card adds a subtopic (the edge + is covered in steps-card-edge-entry).

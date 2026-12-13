@@ -19,7 +19,7 @@ import type { App } from "obsidian";
 interface ImportTarget {
   closed: boolean;
   path: string;
-  fit(): void;
+  mapCamera: { fit(): void };
   researchRun: ResearchRun;
 }
 
@@ -165,7 +165,7 @@ export class OutlineImport {
         if (!view || view.path !== result.mapPath) opened = false;
         else {
           newTabView = view;
-          if (!view.closed && view.path === result.mapPath) view.fit();
+          if (!view.closed && view.path === result.mapPath) view.mapCamera.fit();
         }
       }
     } catch {

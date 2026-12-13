@@ -2337,7 +2337,7 @@ export class Repository {
             const fm =
               this.app.metadataCache.getFileCache(file)?.frontmatter ?? frontmatter(await this.app.vault.read(file));
             const id = text(fm["node-id"]);
-            if (id) candidates.set(id, [...(candidates.get(id) ?? []), file.path]);
+            if (id && !isNoteBackupPath(file.path)) candidates.set(id, [...(candidates.get(id) ?? []), file.path]);
           }
         }
         const matches = candidates.get(node.id) ?? [];

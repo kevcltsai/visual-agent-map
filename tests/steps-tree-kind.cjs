@@ -179,7 +179,7 @@ test('P1 the cards lose the conclusion / evidence tags, the evidence count, the 
 });
 
 test('P1 the root card\'s accessible name carries the tree kind, and the area follows both kinds of drag', () => {
-  const view = readRoot('experiences/visual-map/view.ts');
+  const view = readRoot('experiences/visual-map/card-body.ts');
   assert.match(view, /ui\.tree_kind_analysis[\s\S]{0,400}labelCard|labelCard[\s\S]{0,400}ui\.tree_kind_analysis/);
   const lines = readRoot('experiences/visual-map/card-drag-lines.ts');
   const group = lines.slice(lines.indexOf('\n  groupDragEdges('), lines.indexOf('\n  groupDragEdges(') + 9000);

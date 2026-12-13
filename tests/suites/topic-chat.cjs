@@ -1387,11 +1387,11 @@ integrationTest('topic chat B1: after a map rename or Organize the next turn is 
   h.view.topicChatWindows.openTopicChat(h.node('a')); // the entry is made on the old path
   await h.repo.ensureTopicFolders('Agent Workspace/Topics/map-b'); // the renamed map file (same content)
   await h.app.vault.create(RENAMED, await h.app.vault.read(h.app.vault.getAbstractFileByPath(MAP)));
-  h.view.relocate(new Map([[MAP, RENAMED]]));
+  h.view.mapSync.relocate(new Map([[MAP, RENAMED]]));
   const went = await h.host('a').submit('research', 'after the rename'); assert.equal(went, true, JSON.stringify(h.notices)); await waitFor(() => calls.length === 1);
   // The rename happens again in the middle of the task: the result still lands in the conversation.
-  h.view.relocate(new Map([[RENAMED, MAP]]));
-  h.view.relocate(new Map([[MAP, RENAMED]]));
+  h.view.mapSync.relocate(new Map([[RENAMED, MAP]]));
+  h.view.mapSync.relocate(new Map([[MAP, RENAMED]]));
   calls[0].done({ summary: 'S', detail: 'D' }); calls[0].gate.resolve(); await finished(h);
   assert.equal(h.entry('a').session.turns.at(-1).text, researchDone(), 'the result sentence is not dropped');
   const lines = await lineTexts(h, newRoot, h.ids.a);
@@ -1406,7 +1406,7 @@ integrationTest('topic chat B1: a rename in the middle of a task keeps the resul
   await h.host('a').submit('research', 'x'); await waitFor(() => calls.length === 1);
   await h.repo.ensureTopicFolders('Agent Workspace/Topics/map-b');
   await h.app.vault.create(RENAMED, await h.app.vault.read(h.app.vault.getAbstractFileByPath(MAP)));
-  h.view.relocate(new Map([[MAP, RENAMED]]));
+  h.view.mapSync.relocate(new Map([[MAP, RENAMED]]));
   calls[0].done({ summary: 'S', detail: 'D' }); calls[0].gate.resolve(); await finished(h);
   assert.equal(h.entry('a').session.turns.at(-1).text, researchDone());
   const lines = await lineTexts(h, h.repo.topicRoot(RENAMED), h.ids.a);
@@ -1608,7 +1608,7 @@ integrationTest('topic chat switch: nothing moves with the window closed, in mul
 
 integrationTest('topic chat switch: keyboard selection (selectMapNode) never switches', async () => {
   const { h } = await switching();
-  h.view.topicChatWindows.openTopicChat(h.node('a')); h.view.selectMapNode(h.node('b'));
+  h.view.topicChatWindows.openTopicChat(h.node('a')); h.view.selectionState.selectMapNode(h.node('b'));
   assert.equal(h.view.topicChatRequest.topicChatOpen.entry.nodeId, h.ids.a);
 });
 
@@ -1651,7 +1651,7 @@ integrationTest('topic chat switch (real pointer path): a single press on anothe
   press('b');
   assert.equal(h.view.topicChatRequest.topicChatOpen.entry.nodeId, h.ids.b); assert.equal(edits.length, 0);
   press('a'); assert.equal(h.view.topicChatRequest.topicChatOpen.entry.nodeId, h.ids.a, 'back to a');
-  h.view.selectMapNode(h.node('b')); assert.equal(h.view.selection.state.selected, h.ids.b, 'b is selected while the window is on a');
+  h.view.selectionState.selectMapNode(h.node('b')); assert.equal(h.view.selection.state.selected, h.ids.b, 'b is selected while the window is on a');
   const before = edits.length; press('b');
   assert.equal(h.view.topicChatRequest.topicChatOpen.entry.nodeId, h.ids.b, 'an already selected card switches too'); assert.equal(edits.length, before, 'no editor');
   const win = h.win(); const seen = edits.length; press('b'); assert.equal(h.win(), win, 'same card: same window'); assert.equal(edits.length, seen + 1, 'editor opens when nothing switched');

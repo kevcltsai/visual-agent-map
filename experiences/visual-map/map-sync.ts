@@ -1,0 +1,166 @@
+import { type MapSession } from "./session/map-session";
+import { type MapQueue } from "./map-queue";
+import { type CanvasHold } from "./canvas-hold";
+import { type MapCanvas } from "./map-canvas";
+import { type MapWrite } from "./map-write";
+import { type BookChapterReview } from "./book-chapter-review";
+import { type BookStructurePanel } from "./book-structure-panel";
+import { type DeletedMap } from "./session/map-file";
+import { type MapDocument } from "../../map-model";
+import { type TFile } from "obsidian";
+import { type RenamePair, chainRebase } from "../../core/rename-batch";
+import { rebaseMapNotePaths } from "../../repository";
+import type VisualAgentMapPlugin from "../../main";
+
+export interface MapSyncHost {
+  session(): MapSession;
+  closed(): boolean;
+  mapQueue(): MapQueue;
+  canvasHold(): CanvasHold;
+  mapCanvas(): MapCanvas;
+  plugin(): VisualAgentMapPlugin;
+  mapWrite(): MapWrite;
+  chapterReview(): BookChapterReview;
+  bookStructurePanel(): BookStructurePanel;
+  deletedMap(): DeletedMap | null;
+  render(): void;
+}
+
+/** Follows what happens to the open map's files from outside: a change, a move or rename, a deletion. */
+export class MapSync {
+  constructor(private readonly host: MapSyncHost) {}
+  private get session(): MapSession {
+    return this.host.session();
+  }
+  private get map(): MapDocument | null {
+    return this.host.session().map;
+  }
+  private get path(): string {
+    return this.host.session().path;
+  }
+  private get history(): MapSession["history"] {
+    return this.host.session().history;
+  }
+  private get closed(): boolean {
+    return this.host.closed();
+  }
+  private get mapQueue(): MapQueue {
+    return this.host.mapQueue();
+  }
+  private get canvasHold(): CanvasHold {
+    return this.host.canvasHold();
+  }
+  private get mapCanvas(): MapCanvas {
+    return this.host.mapCanvas();
+  }
+  private get plugin(): VisualAgentMapPlugin {
+    return this.host.plugin();
+  }
+  private get mapWrite(): MapWrite {
+    return this.host.mapWrite();
+  }
+  private get chapterReview(): BookChapterReview {
+    return this.host.chapterReview();
+  }
+  private get bookStructurePanel(): BookStructurePanel {
+    return this.host.bookStructurePanel();
+  }
+  private get deletedMap(): DeletedMap | null {
+    return this.host.deletedMap();
+  }
+  private render(): void {
+    this.host.render();
+  }
+  private refreshTimer: number | null = null;
+  cancelPendingRefresh(): void {
+    if (this.refreshTimer !== null) window.clearTimeout(this.refreshTimer);
+    this.refreshTimer = null;
+  }
+  changed(file: TFile): void {
+    if (this.closed || (file.path !== this.path && !this.map?.nodes.some(node => node.path === file.path))) return;
+    this.cancelPendingRefresh();
+    const path = this.path,
+      epoch = this.mapQueue.mapOpenEpoch;
+    const isCurrent = () => !this.closed && this.path === path && this.mapQueue.mapOpenEpoch === epoch;
+    const timer = window.setTimeout(() => {
+      if (this.refreshTimer !== timer) return;
+      this.refreshTimer = null;
+      if (!isCurrent()) return;
+      if (this.canvasHold.dragging) {
+        this.changed(file);
+        return;
+      }
+      // The chat field is a text field too, but it is where the user waits for the map to change: only an IME
+      // composition in it holds the repaint back.
+      if (this.mapCanvas.typingInField()) {
+        this.changed(file);
+        return;
+      }
+      this.mapQueue.enqueue(async () => {
+        if (!isCurrent()) return;
+        if (file.path === path) {
+          const map = await this.plugin.repo.readMap(path);
+          if (!isCurrent()) return;
+          this.session.adopt(map);
+          this.history.clear();
+          await this.plugin.rebuildDerivedData();
+        }
+        if (!isCurrent()) return;
+        await this.mapWrite.hydrate(isCurrent);
+        if (isCurrent()) this.render();
+      });
+    }, 400);
+    this.refreshTimer = timer;
+  }
+  /**
+   * After "Organize workspace folders" or a file-explorer rename moved maps: follow the open map to its new path (the
+   * next synchronize reloads it).
+   */
+  relocate(moved: Map<string, string>): void {
+    const next = moved.get(this.path);
+    // The rename event may already have moved the view (followPath, while VAM was writing): the steps still clear.
+    if (!next && ![...moved.values()].includes(this.path)) return;
+    if (next && next !== this.path) {
+      this.mapQueue.followTaskPaths(next);
+      this.session.moveTo(next);
+    }
+    this.mapQueue.followedFrom = null;
+    this.history.clear();
+  }
+  /**
+   * A rename event while VAM is writing: only the open map's path follows, so the read-back at the end of the write finds
+   * it. The undo history is left to whoever moved it: a VAM rename keeps it, relocate clears it, and a move nobody
+   * claimed by the end of the write (one made outside VAM) clears it in synchronize.
+   */
+  followPath(oldPath: string, newPath: string): void {
+    if (this.path !== oldPath || newPath === oldPath) return;
+    this.mapQueue.followedFrom ??= oldPath;
+    this.mapQueue.followTaskPaths(newPath);
+    this.session.moveTo(newPath);
+  }
+  /**
+   * A batch of rename events (perf ticket 10), in event order: the open map's note paths follow every move in memory;
+   * the plugin then reads back what changed through synchronize. `outside` says the batch holds a move made outside
+   * VAM, which clears the undo steps as each outside rename did before (they may name a path or a source list that
+   * moved); VAM's own renames keep them. The map's own path already followed when the event arrived.
+   */
+  renamed(pairs: readonly RenamePair[], outside: boolean): void {
+    if (!this.map) return;
+    const rebase = chainRebase(pairs);
+    rebaseMapNotePaths(this.map, rebase);
+    // A reply's staged cards live on this.map; the map they started from follows the same moves, or a card another tab
+    // parked in Unassigned/ meanwhile looks changed by the reply when the batch is written.
+    if (this.session.staging?.base) rebaseMapNotePaths(this.session.staging.base, rebase);
+    if (outside) this.history.clear();
+  }
+  deleted(file: TFile): void {
+    if (file.path === this.path) {
+      this.mapQueue.dropMapBackground();
+      this.session.close();
+      this.chapterReview.drop();
+      this.bookStructurePanel.dropBookOwnerLength();
+      if (this.deletedMap?.path !== file.path) this.history.clear();
+      this.render();
+    } else this.changed(file);
+  }
+}

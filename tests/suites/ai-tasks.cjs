@@ -367,7 +367,7 @@ integrationTest('new child topics follow the resolved reasoning without activati
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const view = new VisualAgentMapView({ app }, attachTopicRuns({ repo, settings: { ...DEFAULT_SETTINGS }, rebuildDerivedData: async () => {} }));
   view.path = mapPath; view.map = mapDoc; view.render = () => {};
-  await view.addNode(parent, 'Child');
+  await view.topicCreate.addNode(parent, 'Child');
   const child = (await repo.readMap(mapPath)).nodes.at(-1);
   assert.equal((await repo.readNote(child.path)).rules, '');
   assert.equal(contents.get(child.path).match(/^reasoning-level:/m), null, 'MS-04: an inherited child is created without reasoning-level');

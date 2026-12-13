@@ -29,7 +29,7 @@ async function harness() {
   });
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = element('div'); view.mapCanvas.stageEl = element('div');
-  view.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {};
+  view.mapCamera.focusNode = () => {}; view.openDetails = () => {}; view.render = () => {};
   view.mapWrite.hydrate = async () => { view.notes = new Map((await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path).catch(() => null)]))).filter(e => e[1])); };
   await view.mapWrite.hydrate();
   const notesIn = folder => [...contents.keys()].filter(p => p.startsWith(`Agent Workspace/Topics/map-u/${folder}/`) && p.endsWith('.md'));
@@ -40,7 +40,7 @@ async function harness() {
 
 test('C1: addNode undo, redo, undo parks in the same Unassigned path both times and redo returns to the original path', async () => {
   const h = await harness();
-  await h.view.addNode(h.root, 'Child');
+  await h.view.topicCreate.addNode(h.root, 'Child');
   const created = h.view.map.nodes.find(n => n.id !== h.root.id);
   const text = h.contents.get(created.path);
   await h.view.historyTravel.travel(false);
@@ -171,7 +171,7 @@ test('R2-N4: a synthesis topic whose rebuild fails keeps the synthesis label on 
 test('persona-03: a synthesis topic is a conclusion and derives from every source', async () => {
   const h = await harness();
   const view = h.view;
-  await view.addNode(h.root, 'Second');
+  await view.topicCreate.addNode(h.root, 'Second');
   await view.mapWrite.hydrate();
   const sources = view.map.nodes.slice();
   assert.equal(sources.length, 2);
@@ -194,7 +194,7 @@ test('persona-03: a synthesis topic is a conclusion and derives from every sourc
 test('Living Node creation: configured note is published in one undo step and redo retains the saved prompt', async () => {
   const h = await harness();
   let saved;
-  const node = await h.view.createNode(h.root, 'Research', true, false, 'topic', false, {}, undefined, {
+  const node = await h.view.topicCreate.createNode(h.root, 'Research', true, false, 'topic', false, {}, undefined, {
     prompt: 'Research this topic',
     current: () => true,
     onSaved: result => { saved = result; }
@@ -220,7 +220,7 @@ test('Living Node creation: invalidated session before map publication rolls bac
     current = false;
     return save(...args);
   };
-  await assert.rejects(h.view.createNode(h.root, 'Cancelled research', true, false, 'topic', false, {}, undefined, {
+  await assert.rejects(h.view.topicCreate.createNode(h.root, 'Cancelled research', true, false, 'topic', false, {}, undefined, {
     prompt: 'Research this topic',
     current: () => current,
     onSaved: () => { saved = true; }
@@ -241,7 +241,7 @@ test('Living Node creation: failed map publication must not trash a provisionall
     throw new Error('injected publication failure');
   };
   try {
-    await assert.rejects(h.view.createNode(h.root, 'Edited research', true, false, 'topic', false, {}, undefined, {
+    await assert.rejects(h.view.topicCreate.createNode(h.root, 'Edited research', true, false, 'topic', false, {}, undefined, {
       prompt: 'Research this topic',
       current: () => true,
       onSaved: () => assert.fail('failed creation is not published')

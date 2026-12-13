@@ -66,6 +66,229 @@ export interface AiCardEditorHost {
   chatReposition(): void;
 }
 
+/** One preview warning from the prepared try, in plain words. */
+function trialWarningText(warning: string): string {
+  return warning.startsWith("suppressed-dropped:")
+    ? t("ui.living_node_suppressed_dropped_0", Number(warning.slice(19)))
+    : t(
+        warning === "upstream-stale"
+          ? "ui.living_node_trial_stale_sources"
+          : warning === "frozen-source"
+            ? "ui.living_node_trial_frozen_sources"
+            : warning === "omitted-edits-skipped"
+              ? "ui.living_node_omitted_edits_skipped"
+              : warning === "ai-latest-user-edited"
+                ? "ui.living_node_ai_latest_user_edited"
+                : warning === "ai-latest-deleted"
+                  ? "ui.living_node_ai_latest_deleted"
+                  : "ui.living_node_optional_source_unavailable"
+      );
+}
+
+/** What one opening of the AI card window hands to its preview. */
+interface AiCardOpening {
+  node: MapNode | null;
+  parent: MapNode | null;
+  mapPath: string;
+  viewSession: string;
+  current: () => boolean;
+  promptOf: (values: AiCardPopoverValues) => string;
+  /** The editor's open entry and its window: both are made after the preview. */
+  entry: () => AiCardEditor["current"];
+  win: () => AiCardPopover;
+}
+
+/** The preview of one opening of the AI card window: trying it, watching it, discarding it and adopting it. */
+class AiCardPreview {
+  readonly trial: LivingTrial;
+  /** The latest save from the window; a preview being checked waits for it. */
+  saving: Promise<unknown> = Promise.resolve();
+  private activeTrial: AbortController | undefined;
+  // A ready preview listens for changes to its card and sources until it is discarded or the editor closes.
+  private unwatch = (): void => {};
+
+  constructor(
+    private readonly host: AiCardEditorHost,
+    private readonly opening: AiCardOpening
+  ) {
+    this.trial = new LivingTrial(livingCoordinator(host.plugin));
+  }
+
+  /** The editor closes: stops the running try and the listener. */
+  release(): void {
+    this.activeTrial?.abort();
+    this.unwatch();
+  }
+
+  invalidate(): void {
+    this.unwatch();
+    this.activeTrial?.abort();
+    this.activeTrial = undefined;
+    this.trial.invalidate();
+    this.host.plugin.invalidateLivingTrial(this.opening.viewSession);
+  }
+
+  /** A change to the card or a source turns the preview invalid at once; an accepted identical save does not. */
+  private watch(prepared: Awaited<ReturnType<typeof prepareLivingTrial>>): void {
+    const { trial } = this;
+    this.unwatch();
+    const paths = new Set(prepared.watched);
+    const ref: EventRef = this.host.view.app.vault.on("modify", file => {
+      if (paths.has(file.path)) void check();
+    });
+    // Also released with the view, should the plugin unload without closing it.
+    this.host.view.registerEvent(ref);
+    let watching: EventRef | undefined = ref;
+    this.unwatch = () => {
+      if (!watching) return;
+      this.host.view.app.vault.offref(watching);
+      watching = undefined;
+    };
+    const check = async (): Promise<void> => {
+      for (;;) {
+        const pending = this.saving;
+        await pending.catch(() => undefined);
+        if (watching !== ref || trial.state !== "ready") return;
+        let still = false;
+        try {
+          const content = await prepared.adoption.readSavedContent?.();
+          still = content !== undefined && trial.matchesTarget(content) && (await prepared.inputsCurrent());
+        } catch {
+          still = false;
+        }
+        // A save started during the reads: judge the preview by that save's outcome, not by its half-done bytes.
+        if (this.saving !== pending) continue;
+        if (still || watching !== ref || trial.state !== "ready") return;
+        this.invalidate();
+        this.opening.win().trialInvalidated();
+        return;
+      }
+    };
+    // A change between the last input check and this listener is not missed.
+    void check();
+  }
+
+  async run(values: AiCardPopoverValues): Promise<boolean> {
+    const { trial } = this;
+    const { node, parent, mapPath, viewSession, current, promptOf, entry } = this.opening;
+    const win = this.opening.win();
+    this.invalidate();
+    // A card in a formal run cannot be tried out; the run reads and writes it. An unsaved card has no formal state.
+    if (
+      node &&
+      (livingCoordinator(this.host.plugin).runsOf(mapPath).length ||
+        livingCoordinator(this.host.plugin).formalBusy(node.path))
+    ) {
+      new Notice(t("ui.living_node_trial_formal_busy"));
+      return false;
+    }
+    // An unsaved new card is tried from memory: no file, no configuration, nothing written.
+    const draft = node
+      ? undefined
+      : {
+          path: this.host.plugin.repo.topicFolder(mapPath, "Notes") + "/" + viewSession + ".md",
+          title: values.title || aiCardTitle(values.question),
+          parentId: parent?.id ?? null,
+          model: parent
+            ? (await this.host.plugin.repo.resolveTopicModel(parent.path, this.host.session.map ?? undefined)).model
+            : this.host.plugin.currentModelChoice().model
+        };
+    const targetId = node?.id ?? viewSession;
+    const targetPath = node?.path ?? draft!.path;
+    const attempt = new AbortController();
+    this.activeTrial = attempt;
+    const currentTrial = (): boolean =>
+      current() && this.activeTrial === attempt && !attempt.signal.aborted && entry()?.trial === trial;
+    try {
+      const prepared = await prepareLivingTrial(
+        {
+          app: this.host.view.app,
+          repo: this.host.plugin.repo,
+          calls: this.host.plugin.aiCalls,
+          mapPath,
+          viewSession,
+          signal: attempt.signal,
+          current: currentTrial,
+          language: (map, note) => this.host.language(map, note),
+          mapSources: signal => this.host.mapSources(signal)
+        },
+        targetId,
+        promptOf(values),
+        draft
+      );
+      let ready = false;
+      let started = false;
+      win.setTrialWaiting(true);
+      try {
+        await this.host.plugin.confirmAiUsage(prepared.model, async () => {
+          win.setTrialWaiting(false);
+          if (!currentTrial()) return;
+          started = true;
+          ready = await trial.run(prepared.request);
+        });
+      } finally {
+        win.setTrialWaiting(false);
+      }
+      if (!currentTrial() || !ready || !trial.result || entry()?.trial !== trial) {
+        // A try that never started (the user declined the usage question) or was stopped is a cancel, not a failure.
+        if (currentTrial() && started) {
+          this.invalidate();
+          new Notice(t("ui.living_node_trial_invalid"));
+          const failed = livingTrialReason(trial.failure ?? trial.failureCode ?? "");
+          win.showTrialFailure(failed.key, failed.code);
+        }
+        return false;
+      }
+      entry()!.adoption = prepared.adoption;
+      const warnings = prepared.warnings.map(trialWarningText);
+      const shown = await this.host.plugin.showLivingTrial(
+        this.host.plugin.repo.file(node ? targetPath : mapPath),
+        renderLivingPreview(trial.result),
+        viewSession,
+        currentTrial,
+        warnings,
+        trial.changes,
+        !node
+      );
+      if (!shown && currentTrial()) this.invalidate();
+      if (shown && currentTrial()) this.watch(prepared);
+      return shown && currentTrial();
+    } catch (error) {
+      if (currentTrial()) {
+        this.invalidate();
+        const reason = this.host.plugin.recordFailure(t("ui.living_node_trial"), error);
+        new Notice(reason);
+        const failed = livingTrialReason(error);
+        win.showTrialFailure(failed.key, failed.code);
+      }
+      return false;
+    }
+  }
+
+  async adopt(): Promise<boolean> {
+    const { trial } = this;
+    const { node, viewSession, current, entry } = this.opening;
+    const check = entry()?.trial === trial ? entry()!.adoption : undefined;
+    if (!check || !current()) return false;
+    // Adoption makes its own exact check and writes the card: its write is not a change of the preview.
+    this.unwatch();
+    const outcome = await trial.adopt(this.host.plugin.repo, {
+      ...check,
+      onCommit: (path, before, after) => this.host.recordCommit(path, before, after)
+    });
+    if (outcome !== "written") {
+      new Notice(t("ui.living_node_trial_invalid"));
+      this.host.plugin.invalidateLivingTrial(viewSession);
+      return false;
+    }
+    if (current()) {
+      await this.host.plugin.restoreLivingOfficial(this.host.plugin.repo.file(node!.path), viewSession);
+      await this.host.refresh();
+    }
+    return true;
+  }
+}
+
 /** The AI card setup window: opening it beside the map, its preview and save, the room it takes and giving that back. */
 export class AiCardEditor {
   /** The AI card setup window: `nodeId` is the card it edits, or null while it makes a new one under `parentId` (not made until 「存好」). */
@@ -107,74 +330,28 @@ export class AiCardEditor {
     const mapPath = this.host.session.path;
     const mapSession = this.host.captureSession();
     const controller = new AbortController();
-    const trial = new LivingTrial(livingCoordinator(this.host.plugin));
     const viewSession = randomUUID();
     const current = (): boolean => !controller.signal.aborted && mapSession() && !this.host.plugin.repo.isDisposed();
-    let activeTrial: AbortController | undefined;
-    // A ready preview listens for changes to its card and sources until it is discarded or the editor closes.
-    let unwatch = (): void => {};
-    let saving: Promise<unknown> = Promise.resolve();
-    controller.signal.addEventListener(
-      "abort",
-      () => {
-        activeTrial?.abort();
-        unwatch();
-      },
-      { once: true }
-    );
-    const invalidateTrial = (): void => {
-      unwatch();
-      activeTrial?.abort();
-      activeTrial = undefined;
-      trial.invalidate();
-      this.host.plugin.invalidateLivingTrial(viewSession);
-    };
     const promptOf = (values: AiCardPopoverValues): string =>
       joinPrompt(values.question, values.sources, t("ui.ai_sources_label"), t("ui.ai_sources_separator"));
-    /** A change to the card or a source turns the preview invalid at once; an accepted identical save does not. */
-    const watchTrial = (prepared: Awaited<ReturnType<typeof prepareLivingTrial>>): void => {
-      unwatch();
-      const paths = new Set(prepared.watched);
-      const ref: EventRef = this.host.view.app.vault.on("modify", file => {
-        if (paths.has(file.path)) void check();
-      });
-      // Also released with the view, should the plugin unload without closing it.
-      this.host.view.registerEvent(ref);
-      let watching: EventRef | undefined = ref;
-      unwatch = () => {
-        if (!watching) return;
-        this.host.view.app.vault.offref(watching);
-        watching = undefined;
-      };
-      const check = async (): Promise<void> => {
-        for (;;) {
-          const pending = saving;
-          await pending.catch(() => undefined);
-          if (watching !== ref || trial.state !== "ready") return;
-          let still = false;
-          try {
-            const content = await prepared.adoption.readSavedContent?.();
-            still = content !== undefined && trial.matchesTarget(content) && (await prepared.inputsCurrent());
-          } catch {
-            still = false;
-          }
-          // A save started during the reads: judge the preview by that save's outcome, not by its half-done bytes.
-          if (saving !== pending) continue;
-          if (still || watching !== ref || trial.state !== "ready") return;
-          invalidateTrial();
-          win.trialInvalidated();
-          return;
-        }
-      };
-      // A change between the last input check and this listener is not missed.
-      void check();
-    };
+    const preview: AiCardPreview = new AiCardPreview(this.host, {
+      node,
+      parent,
+      mapPath,
+      viewSession,
+      current,
+      promptOf,
+      entry: () => this.current,
+      win: () => win
+    });
+    const trial = preview.trial;
+    controller.signal.addEventListener("abort", () => preview.release(), { once: true });
     // An unsaved draft kept from an earlier close of this card's editor (data.json), offered back by the editor.
     const drafts = (this.host.plugin.settings.livingEditorDrafts ??= {});
     if (node && pruneEditorDrafts(drafts, mapId, new Set(map.nodes.map(item => item.id))))
       void this.host.plugin.saveSettings();
     const draftKey = node ? editorDraftKey(mapId, node.id) : null;
-    const win = new AiCardPopover(
+    const win: AiCardPopover = new AiCardPopover(
       {
         cardTitle: node ? (note?.title ?? node.path) : null,
         initial: { question: split.question, sources: split.sources, keepOld: true },
@@ -226,142 +403,12 @@ export class AiCardEditor {
             }
             return true;
           })();
-          saving = run;
+          preview.saving = run;
           return run;
         },
-        trial: async values => {
-          invalidateTrial();
-          // A card in a formal run cannot be tried out; the run reads and writes it. An unsaved card has no formal state.
-          if (
-            node &&
-            (livingCoordinator(this.host.plugin).runsOf(mapPath).length ||
-              livingCoordinator(this.host.plugin).formalBusy(node.path))
-          ) {
-            new Notice(t("ui.living_node_trial_formal_busy"));
-            return false;
-          }
-          // An unsaved new card is tried from memory: no file, no configuration, nothing written.
-          const draft = node
-            ? undefined
-            : {
-                path: this.host.plugin.repo.topicFolder(mapPath, "Notes") + "/" + viewSession + ".md",
-                title: values.title || aiCardTitle(values.question),
-                parentId: parent?.id ?? null,
-                model: parent
-                  ? (await this.host.plugin.repo.resolveTopicModel(parent.path, this.host.session.map ?? undefined))
-                      .model
-                  : this.host.plugin.currentModelChoice().model
-              };
-          const targetId = node?.id ?? viewSession;
-          const targetPath = node?.path ?? draft!.path;
-          const attempt = new AbortController();
-          activeTrial = attempt;
-          const currentTrial = (): boolean =>
-            current() && activeTrial === attempt && !attempt.signal.aborted && this.current?.trial === trial;
-          try {
-            const prepared = await prepareLivingTrial(
-              {
-                app: this.host.view.app,
-                repo: this.host.plugin.repo,
-                calls: this.host.plugin.aiCalls,
-                mapPath,
-                viewSession,
-                signal: attempt.signal,
-                current: currentTrial,
-                language: (map, note) => this.host.language(map, note),
-                mapSources: signal => this.host.mapSources(signal)
-              },
-              targetId,
-              promptOf(values),
-              draft
-            );
-            let ready = false;
-            let started = false;
-            win.setTrialWaiting(true);
-            try {
-              await this.host.plugin.confirmAiUsage(prepared.model, async () => {
-                win.setTrialWaiting(false);
-                if (!currentTrial()) return;
-                started = true;
-                ready = await trial.run(prepared.request);
-              });
-            } finally {
-              win.setTrialWaiting(false);
-            }
-            if (!currentTrial() || !ready || !trial.result || this.current?.trial !== trial) {
-              // A try that never started (the user declined the usage question) or was stopped is a cancel, not a failure.
-              if (currentTrial() && started) {
-                invalidateTrial();
-                new Notice(t("ui.living_node_trial_invalid"));
-                const failed = livingTrialReason(trial.failure ?? trial.failureCode ?? "");
-                win.showTrialFailure(failed.key, failed.code);
-              }
-              return false;
-            }
-            this.current.adoption = prepared.adoption;
-            const warnings = prepared.warnings.map(warning =>
-              warning.startsWith("suppressed-dropped:")
-                ? t("ui.living_node_suppressed_dropped_0", Number(warning.slice(19)))
-                : t(
-                    warning === "upstream-stale"
-                      ? "ui.living_node_trial_stale_sources"
-                      : warning === "frozen-source"
-                        ? "ui.living_node_trial_frozen_sources"
-                        : warning === "omitted-edits-skipped"
-                          ? "ui.living_node_omitted_edits_skipped"
-                          : warning === "ai-latest-user-edited"
-                            ? "ui.living_node_ai_latest_user_edited"
-                            : warning === "ai-latest-deleted"
-                              ? "ui.living_node_ai_latest_deleted"
-                              : "ui.living_node_optional_source_unavailable"
-                  )
-            );
-            const shown = await this.host.plugin.showLivingTrial(
-              this.host.plugin.repo.file(node ? targetPath : mapPath),
-              renderLivingPreview(trial.result),
-              viewSession,
-              currentTrial,
-              warnings,
-              trial.changes,
-              !node
-            );
-            if (!shown && currentTrial()) invalidateTrial();
-            if (shown && currentTrial()) watchTrial(prepared);
-            return shown && currentTrial();
-          } catch (error) {
-            if (currentTrial()) {
-              invalidateTrial();
-              const reason = this.host.plugin.recordFailure(t("ui.living_node_trial"), error);
-              new Notice(reason);
-              const failed = livingTrialReason(error);
-              win.showTrialFailure(failed.key, failed.code);
-            }
-            return false;
-          }
-        },
-        stopTrial: invalidateTrial,
-        adopt: node
-          ? async () => {
-              const check = this.current?.trial === trial ? this.current.adoption : undefined;
-              if (!check || !current()) return false;
-              // Adoption makes its own exact check and writes the card: its write is not a change of the preview.
-              unwatch();
-              const outcome = await trial.adopt(this.host.plugin.repo, {
-                ...check,
-                onCommit: (path, before, after) => this.host.recordCommit(path, before, after)
-              });
-              if (outcome !== "written") {
-                new Notice(t("ui.living_node_trial_invalid"));
-                this.host.plugin.invalidateLivingTrial(viewSession);
-                return false;
-              }
-              if (current()) {
-                await this.host.plugin.restoreLivingOfficial(this.host.plugin.repo.file(node.path), viewSession);
-                await this.host.refresh();
-              }
-              return true;
-            }
-          : undefined,
+        trial: values => preview.run(values),
+        stopTrial: () => preview.invalidate(),
+        adopt: node ? () => preview.adopt() : undefined,
         convert:
           node && note?.aiCard
             ? async () => {
@@ -383,7 +430,7 @@ export class AiCardEditor {
                 }
               }
             : undefined,
-        changed: invalidateTrial,
+        changed: () => preview.invalidate(),
         cancel: () => this.close()
       },
       overlay

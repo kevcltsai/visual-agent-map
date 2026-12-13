@@ -1993,8 +1993,9 @@ test('P4 headings: a planned card with 內容標題 shows them; written/checked 
   assert.equal(rerunning.points, undefined);
   assert.equal(rerunning.summaryPrefix, ui.bookCardView({ pipelineStage: 'written', prompt }).summaryPrefix);
   assert.match(view_ts, /bookCard\.points && this\.runAvailability\.hasBookPipeline\(\)/);
-  assert.match(view_ts, /bookCardView\(\s*note \?\? \{\},\s*bookDone,\s*bookStale,\s*this\.chapterReview\.isResolved\(node\.id\),\s*bookPlace,\s*bookRerunning\s*\)/);
-  assert.match(view_ts, /getBookPipelineProgress\(this\.path\)\?\.rerun\?\.nodeId === node\.id/);
+  const face_ts = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences', 'visual-map', 'card-book-face.ts'), 'utf8');
+  assert.match(face_ts, /bookCardView\(\s*note \?\? \{\},\s*bookDone,\s*bookStale,\s*this\.chapterReview\.isResolved\(node\.id\),\s*bookPlace,\s*bookRerunning\s*\)/);
+  assert.match(face_ts, /getBookPipelineProgress\(this\.path\)\?\.rerun\?\.nodeId === node\.id/);
   assert.match(css, /\.vam-book-points \{/);
 });
 

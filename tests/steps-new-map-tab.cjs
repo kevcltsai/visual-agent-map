@@ -110,7 +110,7 @@ function makeWorld({ existingTitles = [], realRepo = null, setStateFails = false
     view.focusNode = (node, persist) => { log.push(`focus:${node.id}`); proto.focusNode.call(view, node, persist); };
     view.researchRun.startShallowResearch = async () => { log.push('research'); };
     // Not under test: widths, shapes, status bar, the stage transform and the write queue (writes records what would have been saved).
-    view.chatWindow.syncChatNarrow = view.headerLayout.syncHeaderNarrow = view.cardFit.fitKindShapes = view.syncStatusBarClearance = () => {};
+    view.chatWindow.syncChatNarrow = view.headerLayout.syncHeaderNarrow = view.cardFit.fitKindShapes = view.canvasChrome.syncStatusBarClearance = () => {};
     view.transform = () => { counts.transform++; };
     view.queueViewportWrite = () => { writes.push({ ...view.map.viewport, width: view.mapCanvas.viewportEl.clientWidth }); };
     // A stand-in for the pane's element and Obsidian's event helpers: onOpen itself is the real one.
@@ -155,7 +155,7 @@ function makeWorld({ existingTitles = [], realRepo = null, setStateFails = false
     const calls = { openInPlace: [] };
     view.synchronize = async () => {};
     view.openMapInMutation = async p => { calls.openInPlace.push(p); };
-    view.chatWindow.syncChatNarrow = view.cardFit.fitKindShapes = view.syncStatusBarClearance = () => {};
+    view.chatWindow.syncChatNarrow = view.cardFit.fitKindShapes = view.canvasChrome.syncStatusBarClearance = () => {};
     view.map = { id: `id-${path}`, title: 'Cur', nodes: [] }; view.path = path;
     if (leaf) leaves.push(l);
     return { view, leaf: l, calls };

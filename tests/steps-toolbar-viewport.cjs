@@ -810,9 +810,9 @@ test('the zoom controls, canvas hint, selection bar add the status bar clearance
   assert.match(css, /^\.vam-selection-bar \{ bottom: var\(--vam-status-clearance, 0px\); \}$/m);
   assert.match(read('experiences/sharing/viewer/viewer.css'), /--vam-status-clearance: 0px;/);
   const view = read('experiences/visual-map/view.ts');
-  assert.match(view, /private syncStatusBarClearance\(\): void/);
-  assert.match(view, /onResize\(\): void \{[^}]*this\.syncStatusBarClearance\(\);/);
-  assert.match(view, /this\.statusBarObserver\?\.disconnect\(\);/);
+  assert.match(read('experiences/visual-map/canvas-chrome.ts'), /^  syncStatusBarClearance\(\): void/m);
+  assert.match(view, /onResize\(\): void \{[^}]*this\.canvasChrome\.syncStatusBarClearance\(\);/);
+  assert.match(view, /this\.canvasChrome\.statusBarObserver\?\.disconnect\(\);/);
 });
 
 test('theme 5: the chat body adds the status bar clearance to its bottom padding, after the base rule', () => {

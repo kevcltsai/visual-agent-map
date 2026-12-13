@@ -4,6 +4,7 @@ import { UiParts } from "./ui-parts";
 import { CardDrop } from "./card-drop";
 import { CardDragDrop } from "./card-drag-drop";
 import { EmptyMap } from "./empty-map";
+import { CanvasChrome } from "./canvas-chrome";
 import { ImageDrop } from "./image-drop";
 import { ChatSources } from "./chat-sources";
 import { MapFiles } from "./map-files";
@@ -232,7 +233,6 @@ import { type HypothesisLeaning, type HypothesisStrength, type TopicKind } from 
 import { hypothesisTagText, renderHypothesisTag } from "./hypothesis-label";
 import {
   bottomInsetFromRects,
-  INSET_GAP,
   clearToolbar,
   type CanvasInsets,
   anyBoxOffscreen,
@@ -242,8 +242,7 @@ import {
   insetFromRects,
   isObscured,
   leftInsetFromRects,
-  rectsIntersect,
-  statusBarClearance
+  rectsIntersect
 } from "./viewport-inset";
 import { MapChatPanel, type MapChatHost, type MapChatMessage } from "./map-chat";
 import { ChatImageFinder } from "./chat-image-finder";
@@ -325,11 +324,6 @@ let mapSourcesPanelSeq = 0;
 /** Below this zoom the relation names are hidden; at it they show. */
 const RELATION_LABEL_MIN_ZOOM = 0.6;
 
-/** The narrow edge the laid-over chat window leaves in place, and the gap the tool group keeps from the window. */
-const CHAT_RAIL_WIDTH = 28;
-const CHAT_TOOLS_GAP = 12;
-/** The sources panel hangs this far under the tool group. */
-const SOURCES_PANEL_GAP = 6;
 let mapChatTaskSequence = 0;
 
 /** The map actions the command palette offers (`VisualAgentMapView.mapCommand`). */
@@ -968,11 +962,6 @@ export class VisualAgentMapView extends ItemView {
   private presentation: PresentationState | null = null;
   private presentationBarEl: HTMLElement | null = null;
   private selectionBarEl: HTMLElement | null = null;
-  private hintEl: HTMLElement | null = null;
-  /** The canvas corner (zoom controls) of the last render: the "added N cards" hint is drawn there. */
-  private canvasControlsEl: HTMLElement | null = null;
-  private statusBarObserver: ResizeObserver | null = null;
-  private statusBarObserved: Element | null = null;
   private onMapWindowFocus(): void {
     if (!this.mapCanvas.focusRestorePending) return;
     this.mapCanvas.focusRestorePending = false;
@@ -1088,7 +1077,7 @@ export class VisualAgentMapView extends ItemView {
           this.chatSources.lastMarkdownPath = leaf.view.file.path;
         this.drawWhenShown();
         this.chat?.refreshNote();
-        this.syncStatusBarClearance();
+        this.canvasChrome.syncStatusBarClearance();
       })
     );
     // A tab can be shown or hidden, or moved to another window, without the active leaf changing.
@@ -1096,7 +1085,7 @@ export class VisualAgentMapView extends ItemView {
       workspace.on("layout-change", () => {
         this.syncReaderToggle();
         this.chat?.refreshNote();
-        this.syncStatusBarClearance();
+        this.canvasChrome.syncStatusBarClearance();
         this.drawWhenShown();
       })
     );
@@ -1633,12 +1622,12 @@ export class VisualAgentMapView extends ItemView {
     this.cardCoverLayer.releaseCovers();
     this.mapClipboard.unbindClipboard?.();
     this.mapClipboard.unbindClipboard = null;
-    this.statusBarObserver?.disconnect();
-    this.statusBarObserver = null;
-    this.toolPlacementObserver?.disconnect();
-    this.toolPlacementObserver = null;
-    this.toolPlacementObserved = [];
-    this.statusBarObserved = null;
+    this.canvasChrome.statusBarObserver?.disconnect();
+    this.canvasChrome.statusBarObserver = null;
+    this.canvasChrome.toolPlacementObserver?.disconnect();
+    this.canvasChrome.toolPlacementObserver = null;
+    this.canvasChrome.toolPlacementObserved = [];
+    this.canvasChrome.statusBarObserved = null;
     this.canvasHold.renderAfterDrag = false;
     this.mapCanvas.announcer?.remove();
     this.mapCanvas.announcer = null;
@@ -2048,6 +2037,21 @@ export class VisualAgentMapView extends ItemView {
       cardMenu: () => this.cardMenu,
       whenEditing: action => this.whenEditing(action),
       openAiCardPopover: (node, parent) => this.openAiCardPopover(node, parent)
+    }));
+  }
+  private canvasChromeState?: CanvasChrome;
+  /** Where the things over the canvas sit (tools, sources panel, status-bar clearance) and the gesture hint (canvas-chrome.ts). */
+  get canvasChrome(): CanvasChrome {
+    return (this.canvasChromeState ??= new CanvasChrome({
+      closed: () => this.closed,
+      plugin: () => this.plugin,
+      contentEl: () => this.contentEl,
+      mapCanvas: () => this.mapCanvas,
+      mapSourcesControl: () => this.mapSourcesControl,
+      chat: () => this.chat,
+      selection: () => this.selection,
+      canvasInsets: () => this.canvasInsets(),
+      recentreReveal: () => this.recentreReveal()
     }));
   }
   private uiPartsState?: UiParts;
@@ -4109,7 +4113,7 @@ export class VisualAgentMapView extends ItemView {
     // The gesture hint goes away once the user has panned or zoomed; select mode keeps its gesture hint inside the selection bar, never over the canvas.
     // In select mode the selection bar (bottom-left) owns that space, so no hint is drawn there.
     // An empty map shows no gesture hint either: there is nothing to pan to or open yet.
-    this.hintEl =
+    this.canvasChrome.hintEl =
       this.map.nodes.length > 0 && !this.selection.state.multiSelectMode && !this.plugin.settings.canvasHintSeen
         ? overlay.createSpan({
             cls: "vam-hint vam-canvas-hint",
@@ -4117,14 +4121,14 @@ export class VisualAgentMapView extends ItemView {
           })
         : null;
     const controls = canvas.createDiv("vam-canvas-overlay vam-canvas-controls");
-    this.canvasControlsEl = controls;
+    this.canvasChrome.canvasControlsEl = controls;
     this.chatHighlight.renderChatAddedHint();
     const zoom = controls.createDiv("vam-zoom-controls");
     // Far left of the zoom controls; absent when the usage store could not be created.
     this.usageControl?.mount(zoom, controls);
     // The hint teaches pan, zoom and opening a card, so using a zoom-control button retires it too.
     this.uiParts.iconButton(zoom, "minus", t("ui.zoom_out"), () => {
-      this.markCanvasHintSeen();
+      this.canvasChrome.markCanvasHintSeen();
       this.zoomBy(1 / 1.2, this.selectionAnchor() ?? undefined);
     });
     const zoomReset = zoom.createEl("button", {
@@ -4134,16 +4138,16 @@ export class VisualAgentMapView extends ItemView {
     });
     zoomReset.addEventListener("click", event => {
       event.stopPropagation();
-      this.markCanvasHintSeen();
+      this.canvasChrome.markCanvasHintSeen();
       if (this.map) this.resetZoom();
     });
     this.zoomLabel = zoomReset;
     this.uiParts.iconButton(zoom, "plus", t("ui.zoom_in"), () => {
-      this.markCanvasHintSeen();
+      this.canvasChrome.markCanvasHintSeen();
       this.zoomBy(1.2, this.selectionAnchor() ?? undefined);
     });
     this.uiParts.iconButton(zoom, "maximize", t("ui.show_all"), () => {
-      this.markCanvasHintSeen();
+      this.canvasChrome.markCanvasHintSeen();
       this.fit();
     });
     // After the zoom buttons: Drag | Select (key S), then Layout (key T tidies the whole map).
@@ -4230,7 +4234,7 @@ export class VisualAgentMapView extends ItemView {
     keepMapFocus();
     this.cardTextEdit.focusInlineName();
     this.cardTextEdit.focusInlineSummary();
-    this.syncStatusBarClearance();
+    this.canvasChrome.syncStatusBarClearance();
     this.applyPresentationMarks();
     restoreSearch();
   }
@@ -5100,7 +5104,7 @@ export class VisualAgentMapView extends ItemView {
   private revealResize: { id: string; until: number } | null = null;
   private selectMapNode(node: MapNode): void {
     // Opening a card is one of the things the canvas hint teaches; mark it first so the repaint does not draw the hint again.
-    if (this.hintEl) this.markCanvasHintSeen();
+    if (this.canvasChrome.hintEl) this.canvasChrome.markCanvasHintSeen();
     // Clicking a card that is already chosen touches nothing, so applySelectionChange cannot tell: the picture ends here.
     this.chatPicture.clearChatImage();
     this.applySelectionChange(this.selection.selectIfChanged(node.id));
@@ -6241,14 +6245,6 @@ export class VisualAgentMapView extends ItemView {
     if (stampedOutput !== undefined && this.map && this.map.outputLanguage === undefined)
       this.map.outputLanguage = stampedOutput;
   }
-  private markCanvasHintSeen(): void {
-    if (this.plugin.settings.canvasHintSeen) return;
-    this.plugin.settings.canvasHintSeen = true;
-    void this.plugin.saveSettings();
-    if (this.selection.state.multiSelectMode) return;
-    this.hintEl?.remove();
-    this.hintEl = null;
-  }
   /** Where −/+ zoom around: the selected card's centre while it is on the canvas, else (undefined) the canvas centre. */
   private selectionAnchor(): { x: number; y: number } | null {
     const selected = this.selection.state.selected;
@@ -6540,85 +6536,6 @@ export class VisualAgentMapView extends ItemView {
   focusChatHero(): void {
     this.chatWindow.focusChatHeroOnce();
   }
-  /**
-   * The tool group sits at the top left of the canvas. While the window is laid over a narrow pane it would be under the window,
-   * so it moves to the window's right edge, as it sits beside a docked window.
-   */
-  private placeMapTools(): void {
-    const tools = this.contentEl?.querySelector<HTMLElement>(".vam-map-tools");
-    this.watchToolPlacement();
-    if (tools) {
-      // The canvas starts after the narrow edge the laid-over window leaves in place.
-      const left = this.chat?.isOverlay ? this.chat.overlayWidth - CHAT_RAIL_WIDTH + CHAT_TOOLS_GAP : 0;
-      tools.style.left = left > 0 ? `${left}px` : "";
-    }
-    // Last: the sources panel hangs from the header, whether or not the canvas has its tool group.
-    this.layoutTopStack();
-  }
-  /**
-   * Every layer that decides the stack is watched: tools, sources panel, canvas, zoom bar and hint (a collapsing sidebar
-   * changes the canvas without any chat event). The watch is dropped when the view closes.
-   */
-  private watchToolPlacement(): void {
-    const q = (selector: string) => this.contentEl?.querySelector?.<HTMLElement>(selector) ?? null;
-    const sources = this.mapSourcesControl?.mapSourcesPanelEl;
-    const targets = [
-      q(".vam-map-tools"),
-      sources?.isConnected === false ? null : sources,
-      this.mapCanvas.viewportEl,
-      q(".vam-zoom-controls"),
-      q(".vam-canvas-hint")
-    ].filter((el): el is HTMLElement => !!el);
-    const same =
-      targets.length === this.toolPlacementObserved.length &&
-      targets.every((el, i) => el === this.toolPlacementObserved[i]);
-    if (same) return;
-    this.toolPlacementObserver?.disconnect();
-    this.toolPlacementObserver = null;
-    this.toolPlacementObserved = targets;
-    const win = (targets[0]?.ownerDocument ?? this.contentEl?.ownerDocument)?.defaultView as
-      (Window & { ResizeObserver?: typeof ResizeObserver }) | null | undefined;
-    if (!targets.length || this.closed || typeof win?.ResizeObserver !== "function") return;
-    this.toolPlacementObserver = new win.ResizeObserver(() => {
-      if (!this.closed) this.placeMapTools();
-    });
-    for (const el of targets) this.toolPlacementObserver.observe(el);
-  }
-  private toolPlacementObserver: ResizeObserver | null = null;
-  private toolPlacementObserved: HTMLElement[] = [];
-  /**
-   * The one place that places what hangs over the top of the canvas: the sources panel under its header button (height
-   * limited). The tool group itself never moves: it keeps the stylesheet's top.
-   */
-  private layoutTopStack(): void {
-    const sources = this.mapSourcesControl?.mapSourcesPanelEl;
-    if (!sources || sources.isConnected === false) return;
-    this.mapSourcesControl.placeMapSourcesPanel(sources);
-    const room = this.sourcesRoom(sources);
-    if (room !== null && typeof sources.style?.setProperty === "function") {
-      sources.style.setProperty("--vam-sources-max", `${room}px`);
-    }
-  }
-  /** Screen y the panels under the top stack must stay above: the zoom bar (with the status bar) or the hint, INSET_GAP clear. */
-  private bottomLimit(overlay: HTMLElement | null | undefined, canvasHeight: number): number {
-    const overlayRect = overlay?.getBoundingClientRect?.();
-    const canvas = this.mapCanvas.viewportEl?.getBoundingClientRect?.();
-    const hint = this.contentEl?.querySelector<HTMLElement>(".vam-canvas-hint")?.getBoundingClientRect?.();
-    const clear = Math.max(
-      this.canvasInsets().bottom,
-      canvas ? bottomInsetFromRects(canvas.bottom, hint) : 0,
-      INSET_GAP
-    );
-    return (canvas ? canvas.bottom : (overlayRect?.bottom ?? canvasHeight)) - clear;
-  }
-  /** Height the sources panel may take: from its header button's bottom edge (plus the gap) down to the same limit. */
-  private sourcesRoom(panel: HTMLElement): number | null {
-    const overlay = this.contentEl?.querySelector<HTMLElement>(".vam-canvas-overlay");
-    const canvasHeight = overlay?.clientHeight ?? 0;
-    const anchor = panel.parentElement?.getBoundingClientRect?.();
-    if (!(canvasHeight > 0) || !anchor) return null;
-    return Math.max(0, this.bottomLimit(overlay, canvasHeight) - anchor.bottom - SOURCES_PANEL_GAP);
-  }
   /** Obsidian calls this when the pane's size changes. */
   onResize(): void {
     this.drawWhenShown();
@@ -6626,39 +6543,8 @@ export class VisualAgentMapView extends ItemView {
     this.syncReaderToggle();
     this.chatWindow.syncChatNarrow();
     this.cardFit.fitKindShapes();
-    this.syncStatusBarClearance();
+    this.canvasChrome.syncStatusBarClearance();
     this.topicChatRequest.topicChatOpen?.win.reposition();
-  }
-  /**
-   * Obsidian's status bar floats over the window's bottom-right corner. How far it reaches into the canvas and into the
-   * chat is written as `--vam-status-clearance` (px), which the zoom controls, the canvas hint, the selection bar and the
-   * chat body add to their bottom spacing. The bar changes size with the active note, so it is also watched.
-   */
-  private syncStatusBarClearance(): void {
-    if (this.closed) return;
-    const doc = this.contentEl?.ownerDocument;
-    const status = doc?.querySelector?.(".status-bar") ?? null;
-    if (status !== this.statusBarObserved) {
-      this.statusBarObserver?.disconnect();
-      this.statusBarObserver = null;
-      this.statusBarObserved = status;
-      const win = doc?.defaultView as (Window & { ResizeObserver?: typeof ResizeObserver }) | null | undefined;
-      if (status && typeof win?.ResizeObserver === "function") {
-        this.statusBarObserver = new win.ResizeObserver(() => this.syncStatusBarClearance());
-        this.statusBarObserver.observe(status);
-      }
-    }
-    const statusRect = status?.getBoundingClientRect?.() ?? null;
-    for (const selector of [".vam-canvas", ".vam-map-chat"]) {
-      const el = this.contentEl.querySelector<HTMLElement>(selector);
-      if (typeof el?.getBoundingClientRect !== "function" || typeof el.style?.setProperty !== "function") continue;
-      const clearance = statusBarClearance(el.getBoundingClientRect(), statusRect);
-      el.style.setProperty("--vam-status-clearance", `${clearance}px`);
-    }
-    // The suggestion card's room ends above the zoom bar and hint, which this clearance moves.
-    this.placeMapTools();
-    // Last: a resize and the status bar (it grows when the reader makes a note active) both move the visible centre.
-    this.recentreReveal();
   }
   /** Centres an outline reveal's card again on the visible area, while the reveal's window lasts. */
   private recentreReveal(): void {
@@ -6853,7 +6739,7 @@ export class VisualAgentMapView extends ItemView {
       doc: () => this.contentEl?.ownerDocument,
       enqueue: work => this.mapQueue.enqueue(work),
       button: (parent, action) => this.uiParts.button(parent, "", action),
-      placeTools: () => this.placeMapTools(),
+      placeTools: () => this.canvasChrome.placeMapTools(),
       scope: () => this.externalScope()
     };
   }
@@ -7579,7 +7465,7 @@ export class VisualAgentMapView extends ItemView {
       relationLines: () => this.relationLines,
       chatPicture: () => this.chatPicture,
       canvasHold: () => this.canvasHold,
-      markCanvasHintSeen: () => this.markCanvasHintSeen(),
+      markCanvasHintSeen: () => this.canvasChrome.markCanvasHintSeen(),
       zoomBy: (factor, point) => this.zoomBy(factor, point),
       transform: () => this.transform(),
       saveViewport: () => this.saveViewport(),
@@ -7823,7 +7709,7 @@ export class VisualAgentMapView extends ItemView {
       chatChainRunner: () => this.chatChainRunner,
       closed: () => this.closed,
       render: () => this.render(),
-      canvasControlsEl: () => this.canvasControlsEl,
+      canvasControlsEl: () => this.canvasChrome.canvasControlsEl,
       locateChatTopic: id => this.locateChatTopic(id),
       applySelectionChange: change => this.applySelectionChange(change)
     }));
@@ -8018,7 +7904,7 @@ export class VisualAgentMapView extends ItemView {
       closed: () => this.closed,
       hiddenTab: () => this.mapCanvas.hiddenTab(),
       mapWindowIsActive: () => this.mapCanvas.mapWindowIsActive(),
-      placeMapTools: () => this.placeMapTools()
+      placeMapTools: () => this.canvasChrome.placeMapTools()
     }));
   }
   private planBlocksState?: PlanBlocks;

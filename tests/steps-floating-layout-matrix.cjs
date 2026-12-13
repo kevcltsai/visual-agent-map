@@ -59,7 +59,7 @@ function run(s, passes = 1) {
   };
   Object.assign(view, { contentEl, containerEl: null, closed: false, toolPlacementObserved: [], toolPlacementObserver: null, statusBarObserved: null, statusBarObserver: null, chat: s.chat === 'overlay' ? { isOverlay: true, overlayWidth: 320 } : (s.chat ? { isOverlay: false } : null), mapSourcesControl: { mapSourcesPanelEl: sources, placeMapSourcesPanel: () => { view.__placed = (view.__placed || 0) + 1; } } });
   Object.assign(view.mapCanvas ??= {}, { viewportEl: el('viewport', canvas) });
-  for (let i = 0; i < passes; i++) view.syncStatusBarClearance();
+  for (let i = 0; i < passes; i++) view.canvasChrome.syncStatusBarClearance();
   const out = {
     toolsLeft: nodes['.vam-map-tools']?.style.left ?? null,
     hasPanel: nodes['.vam-map-tools']?.classes.has('has-panel') ?? null,

@@ -207,7 +207,25 @@ import { type Action, MapSession } from "./session/map-session";
 import { type StagedEdit } from "./session/staged-edit";
 import { MapSwitcherModal } from "../../ui/modals/map-switcher-modal";
 import { KeyboardShortcutsModal, shortcutLabel } from "../../ui/modals/keyboard-shortcuts-modal";
-import { applyCollapseLevel, canParent, clone, childIndex, descendants, History, analysisRoles, type MapDocument, type MapNode, parentIdsForNode, removeNodes, removeRelationsForTopics, retargetRelationsToTopic, supersededAimNodeIds, treeKindOf, type TopicRelation, visibleNodes } from "../../map-model";
+import {
+  applyCollapseLevel,
+  canParent,
+  clone,
+  childIndex,
+  descendants,
+  History,
+  analysisRoles,
+  type MapDocument,
+  type MapNode,
+  parentIdsForNode,
+  removeNodes,
+  removeRelationsForTopics,
+  retargetRelationsToTopic,
+  supersededAimNodeIds,
+  treeKindOf,
+  type TopicRelation,
+  visibleNodes
+} from "../../map-model";
 import {
   CARD_HEIGHT_MAX,
   CARD_HEIGHT_MIN,

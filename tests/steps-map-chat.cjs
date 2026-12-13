@@ -186,7 +186,7 @@ test('ticket 02: the context carries the map folder, the prompt sends a bare cre
   assert.equal(verdict.ok, true);
   assert.equal(normalizeVaultPath('Summary.md'), 'Summary.md');
   // Both map chat contexts of the view (map chat and topic chat) pass the map folder.
-  const view = ['view.ts', 'chat-request.ts'].map(f => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences', 'visual-map', f), 'utf8')).join('\n');
+  const view = ['view.ts', 'chat-request.ts', 'topic-chat-request.ts'].map(f => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences', 'visual-map', f), 'utf8')).join('\n');
   const calls = view.split('buildMapChatContext({').slice(1);
   assert.equal(calls.length, 2);
   for (const call of calls) assert.match(call.slice(0, 200), /mapFolder: this\.plugin\.repo\.topicRoot\(this\.path\)/);

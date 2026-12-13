@@ -622,3 +622,4 @@ export const clip = (value: string, limit = LABEL_LIMIT): string => {
   const characters = [...text];
   return characters.length > limit ? `${characters.slice(0, limit - 1).join("")}…` : text;
 };
+export const baseName = (path: string): string => path.split("/").at(-1)!.replace(/\.md$/i, "");

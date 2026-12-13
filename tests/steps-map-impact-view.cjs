@@ -97,14 +97,14 @@ test('F09 a card that mentions the title is only a guess, labelled with what mat
   const root = h.view.notes.get(h.ids.root); root.summary = 'Depends on Kid for pricing';
   const shown = [];
   h.view.chat = { showImpact: result => shown.push(result) };
-  await h.view.showCardImpact(h.ids.kid);
+  await h.view.chatMapLinks.showCardImpact(h.ids.kid);
   const guess = JSON.parse(JSON.stringify(shown[0].speculative));
   assert.deepEqual(guess, []); // root is already direct through its relation
   h.view.map.topicRelations = [];
-  await h.view.showCardImpact(h.ids.kid);
+  await h.view.chatMapLinks.showCardImpact(h.ids.kid);
   const result = JSON.parse(JSON.stringify(shown[1]));
   assert.deepEqual(result.speculative.map(i => [i.nodeId, i.matched, i.section]), [[h.ids.root, 'Kid', 'speculative']]);
   assert.deepEqual(result.direct.map(i => i.kinds.join()), ['reference']);
-  h.view.chat = undefined; await h.view.showCardImpact(h.ids.kid);
+  h.view.chat = undefined; await h.view.chatMapLinks.showCardImpact(h.ids.kid);
   assert.equal(shown.length, 2);
 });

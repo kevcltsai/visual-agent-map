@@ -1,6 +1,7 @@
 import { MapQueue } from "./map-queue";
 import { TopicProperties } from "./topic-properties";
 import { UiParts } from "./ui-parts";
+import { ChatMapLinks } from "./chat-map-links";
 import { MapCamera } from "./map-camera";
 import { MapSync } from "./map-sync";
 import { MapDiskSync } from "./map-disk-sync";
@@ -23,10 +24,9 @@ import { CardPaintPass } from "./card-paint-pass";
 import { BranchFocus } from "./branch-focus";
 import { ImageMenu } from "./image-menu";
 import { TextMenu } from "./text-menu";
-import { errorMessage } from "../../core/error-message";
 import { cardOutputLanguage, outputLanguageForMap } from "../../core/content-language";
 import { treeTextNodes, findAnnotatedImage, type TextItem } from "./canvas-items";
-import { readKnowledgeRefs, rawKnowledgeRefs, visibleKnowledgeRefs } from "./knowledge-refs";
+import { readKnowledgeRefs, rawKnowledgeRefs } from "./knowledge-refs";
 import { isLinked } from "./attachment-store";
 import { MapExport } from "./map-export-control";
 import { focusIsLost } from "./map-focus";
@@ -141,14 +141,13 @@ import {
   WorkspaceLeaf,
   setIcon
 } from "obsidian";
-import { saveLivingConfig, livingRemovalConsumers, type LivingConfigSave } from "./living-node-runtime";
+import { saveLivingConfig, type LivingConfigSave } from "./living-node-runtime";
 import { ResearchAllRuns } from "./research-all";
 import { MapSourcesControl, type MapSourcesControlPorts } from "./map-sources-control";
 import { type ExternalScope } from "./external-sources";
 import { cardFailure } from "../../ai/plain-error";
 import { UsageControl } from "./usage-panel";
 import type { OutlineMove } from "../../ui/outline-view";
-import { NameModal } from "../../ui/modals/name-modal";
 import { uniqueDefaultName } from "../../core/default-names";
 import { titleProblemText } from "../../ui/modals/title-check";
 import { sanitizeGeneratedTitle, sanitizeModelTitle } from "../../core/title-safety";
@@ -232,7 +231,6 @@ import { ArgumentRunError, WORST_CASE_AI_CALLS } from "./argument-run";
 import { rerunWithAssumptions } from "./argument-rerun";
 import { arrangeUnarrangedArgumentMap } from "../../core/argument-map/layout";
 import { type AiLockReason } from "../../core/ai-lock";
-import { buildImpact } from "../../core/map-impact";
 import { MapChatRecordWriter } from "./map-chat-record-writer";
 import { MapChatConversation, type MapChatConversationPorts } from "./map-chat-conversation";
 import { MapChatChainRunner, type ChatChainRun, type MapChatChainPorts } from "./map-chat-chain-run";
@@ -290,8 +288,6 @@ export const VIEW_TYPE = "visual-agent-map-view";
 /** A copy of `node` without any AIM field: what an old AIM map shares. */
 // Pointer events on the document that end a card drag whose card did not get them.
 const DOC_DRAG_ENDS = ["pointerup", "pointercancel", "lostpointercapture"] as const;
-/** How long a located card flashes (Locate on a chat result, resume item or the corner hint). */
-const CHAT_LOCATE_FLASH_MS = 1200;
 let mapSourcesPanelSeq = 0;
 /** Unique ids for the arrowhead `<marker>`s: two map tabs share one document, so an id must belong to one view. */
 
@@ -478,7 +474,7 @@ export class VisualAgentMapView extends ItemView {
     attachedReadOnly: (key, baseline) =>
       this.chatFiles.isAttached(key) &&
       !this.chatTurn.chatChipPaths.get(baseline)?.has(key) &&
-      !this.insideChatMapFolder(key),
+      !this.chatMapLinks.insideChatMapFolder(key),
     noteChatOwnFile: (path, text, created) => {
       if (this.chatFiles.noteWrite(path, text, created))
         this.chatLog.markOwnFilesRecorded(this.chatTurn.chatLastRecord);
@@ -536,7 +532,7 @@ export class VisualAgentMapView extends ItemView {
       session: this.session,
       planBlock: anchor => this.chatPlanBlock(anchor),
       isMerging: nodeId => this.runAvailability.isMerging(nodeId),
-      topicTitle: id => this.chatTopicTitle(id),
+      topicTitle: id => this.chatMapLinks.chatTopicTitle(id),
       writeNewBranches: (before, target, create) =>
         this.crossMapPaste.writeNewBranches(before, target, copies => create(copies))
     }));
@@ -873,7 +869,7 @@ export class VisualAgentMapView extends ItemView {
       mapWindowIsActive: () => this.mapCanvas.mapWindowIsActive(),
       cross: {
         locate: card => void this.locateCrossMapCard(card),
-        cite: card => this.citeCrossMapCard(card),
+        cite: card => this.chatMapLinks.citeCrossMapCard(card),
         toChat: card => this.chatRequest.addCrossMapCardToChat(card)
       }
     }));
@@ -1288,21 +1284,6 @@ export class VisualAgentMapView extends ItemView {
     } catch (error) {
       errorNotice(error);
     }
-  }
-  /** Cite: a read-only reference to the card under the selected card (the root when none is selected), through the one addKnowledgeRef entry. */
-  citeCrossMapCard(card: Pick<CorpusCard, "mapId" | "mapPath" | "nodeId">): void {
-    const map = this.map;
-    if (!map) return;
-    const selected = this.selection.state.selected;
-    const parentId =
-      (selected && map.nodes.some(node => node.id === selected) ? selected : undefined) ??
-      map.nodes.find(node => node.parentId === null)?.id;
-    if (!parentId) {
-      new Notice(t("ui.knowledge_ref_need_card"));
-      return;
-    }
-    const target = { mapId: card.mapId, nodeId: card.nodeId, mapPath: card.mapPath };
-    this.mapQueue.enqueue(() => this.knowledgeRefLayer.addKnowledgeRef(target, parentId));
   }
   /** The topics a presentation visits: the reading order of what is drawn (folded branches are one stop, not their descendants). */
   /** The selection a presentation session keeps (the presentation state stores a plain array). */
@@ -2120,6 +2101,25 @@ export class VisualAgentMapView extends ItemView {
       cardPaintPass: () => this.cardPaintPass
     }));
   }
+  private chatMapLinksState?: ChatMapLinks;
+  /** What the chat and the menus do to topics of the open map: cite, locate, impact, pick subtopics (chat-map-links.ts). */
+  get chatMapLinks(): ChatMapLinks {
+    return (this.chatMapLinksState ??= new ChatMapLinks({
+      session: () => this.session,
+      closed: () => this.closed,
+      plugin: () => this.plugin,
+      selection: () => this.selection,
+      mapQueue: () => this.mapQueue,
+      knowledgeRefLayer: () => this.knowledgeRefLayer,
+      mapCamera: () => this.mapCamera,
+      mapCanvas: () => this.mapCanvas,
+      chat: () => this.chat,
+      mapChatConversation: () => this.mapChatConversation,
+      chatReplyLoop: () => this.chatReplyLoop,
+      summaries: () => this.summaries,
+      render: () => this.render()
+    }));
+  }
   private uiPartsState?: UiParts;
   /** The buttons, menus, dialogs and focus return every part of the view shares (ui-parts.ts). */
   get uiParts(): UiParts {
@@ -2897,18 +2897,6 @@ export class VisualAgentMapView extends ItemView {
       notesLoading: () => this.noteLoading.notesLoading()
     }));
   }
-  /** The selection bar's "Add frame": asks for the optional label, then frames the selected topics. */
-  private openAddBoundary(): void {
-    const ids = [...this.selection.state.multiSelected];
-    if (!this.map || !ids.length) return;
-    new NameModal(
-      this.app,
-      t("ui.canvas_boundary_name"),
-      "",
-      label => this.mapQueue.enqueue(async () => void (await this.summaries.addBoundary(ids, label))),
-      { allowEmpty: true }
-    ).open();
-  }
   /** The edge "+ Topic card" on a single editable card (V3.3 A6); it sits on the card's edge and never changes its size. */
   private paintCardEdgeEntries(card: HTMLElement, node: MapNode): void {
     if (
@@ -3486,7 +3474,7 @@ export class VisualAgentMapView extends ItemView {
       cardSettings: card => this.openNodePanel(card, "structure"),
       runCard: card => this.livingRun.startPromptRun([card.id]),
       editAiCard: card => this.openAiCardPopover(card),
-      selectSubtopics: card => this.selectSubtopics(card),
+      selectSubtopics: card => this.chatMapLinks.selectSubtopics(card),
       addSummary: ids => this.summaries.addSummaryOver(ids),
       tidyBranch: card => this.layoutControls.runTidy(card.id),
       noteStyle: card => void this.topicProperties.chooseTopicStyle(card),
@@ -3499,7 +3487,7 @@ export class VisualAgentMapView extends ItemView {
       exitBranchFocus: () => void this.branchFocusView.exitBranchFocus(),
       copyKnowledgeRef: card => this.knowledgeRefLayer.copyAsKnowledgeRef(card),
       pasteKnowledgeRef: card => this.knowledgeRefLayer.pasteKnowledgeRef(card.id),
-      impactAnalysis: card => void this.showCardImpact(card.id),
+      impactAnalysis: card => void this.chatMapLinks.showCardImpact(card.id),
       zoomFit: () => this.mapCamera.fit(),
       zoomReset: () => {
         if (this.map) this.mapCamera.zoomBy(1 / this.map.viewport.zoom);
@@ -3512,7 +3500,7 @@ export class VisualAgentMapView extends ItemView {
       multiResearch: () => this.researchStatus.openMultiResearch(),
       chooseParent: copy => this.chooseSelectedParent(copy),
       synthesize: () => this.selectionSynthesis.integrateSelected(),
-      addFrame: () => this.openAddBoundary(),
+      addFrame: () => this.chatMapLinks.openAddBoundary(),
       setAiLock: (nodes, locked) => this.mapQueue.enqueue(() => this.aiLockControl.setAiLock(nodes, locked)),
       removeSelected: () => this.topicRemoval.confirmRemoveSelected(),
       finishSelection: () => this.selectionState.applySelectionChange(this.selection.toggleMultiSelect()),
@@ -5711,7 +5699,7 @@ export class VisualAgentMapView extends ItemView {
         ? { startArgumentResearch: (claim: string) => this.argumentBar.startArgumentFromTab(claim) }
         : {}),
       argumentCalls: () => WORST_CASE_AI_CALLS,
-      topicTitle: id => this.chatTopicTitle(id),
+      topicTitle: id => this.chatMapLinks.chatTopicTitle(id),
       comparisonSaveBlock: (comparison, anchor) => this.comparisons.block(comparison, anchor),
       saveComparison: (comparison, anchor) => this.comparisons.save(comparison, anchor),
       selectedIds: () => this.chatControl.chatSelectionIds(),
@@ -5793,7 +5781,7 @@ export class VisualAgentMapView extends ItemView {
       setAutoApply: on => this.chatTurn.setChatAutoApply(on),
       newConversation: () => this.chatControl.newChatConversation(),
       resumeSummary: () => this.chatLog.resumeSummary(),
-      locateTopic: id => this.locateChatTopic(id)
+      locateTopic: id => this.chatMapLinks.locateChatTopic(id)
     };
   }
   /** The map chat's model list (the tree setting): fast (automatic), the settings page's list, plus the chosen model when it has gone from that list. */
@@ -6003,58 +5991,6 @@ export class VisualAgentMapView extends ItemView {
   refreshChatRecordsSwitch(): void {
     this.chat?.refreshNewButton();
   }
-  private insideChatMapFolder(key: string): boolean {
-    const root = normalizeVaultPath(this.plugin.repo.topicRoot(this.path));
-    return root !== null && key.startsWith(`${root}/`);
-  }
-  /**
-   * "Locate" on a resume item, a result line or the corner hint: centres the card at the same zoom (the camera moves in memory
-   * only, the viewport is not saved) and flashes it once.
-   */
-  private locateChatTopic(id: string): boolean {
-    const node = this.map?.nodes.find(item => item.id === id);
-    if (!node) return false;
-    this.mapCamera.focusNode(node, false);
-    const card = this.mapCanvas.cardEls.get(id);
-    if (card) {
-      card.removeClass("is-chat-located");
-      // Read once so a second Locate restarts the flash.
-      void card.offsetWidth;
-      card.addClass("is-chat-located");
-      window.setTimeout(() => card.removeClass("is-chat-located"), CHAT_LOCATE_FLASH_MS);
-    }
-    return true;
-  }
-  /**
-   * "Impact analysis" (F09): what this card touches in THIS map, shown read-only in the chat window. Nothing is written, no
-   * provider is called, no other map is read (a reference card shows only the title this view already resolved).
-   */
-  private async showCardImpact(id: string): Promise<void> {
-    const map = this.map;
-    const chat = this.chat;
-    if (!map || !chat) return;
-    let livingConsumerIds: string[] = [];
-    try {
-      livingConsumerIds = await livingRemovalConsumers(this.app, this.plugin.repo, clone(map), new Set([id]));
-    } catch (error) {
-      this.plugin.logs.appendLog("error", `Impact analysis: ${errorMessage(error)}`);
-    }
-    if (this.map !== map || this.chat !== chat) return;
-    const cards = map.nodes.map(node => {
-      const note = this.notes.get(node.id);
-      return {
-        id: node.id,
-        parentId: node.parentId ?? null,
-        title: note?.title ?? "",
-        summary: note?.livingNode?.summary || note?.summary || ""
-      };
-    });
-    const refs = visibleKnowledgeRefs(map).map(ref => {
-      const found = this.knowledgeRefLayer.refResolved.get(ref.id);
-      return { id: ref.id, parentId: ref.parentId, ...(found?.ok ? { title: found.title } : {}) };
-    });
-    chat.showImpact(buildImpact({ targetId: id, cards, relations: map.topicRelations ?? [], livingConsumerIds, refs }));
-  }
   /**
    * The one gate of a plan's Apply (V3.3 E3): the reason it cannot be applied now, or null. Its map is not the open one (stale), or
    * the map is read-only here: presented, or its notes still loading. Read when the card is drawn and again just before the write.
@@ -6066,32 +6002,9 @@ export class VisualAgentMapView extends ItemView {
     if (this.noteLoading.notesLoading()) return t("ui.map_chat_plan_blocked_loading");
     return null;
   }
-  /** The title of a card as the chat shows it (the note's title, else its path); null when the card is no longer on the map. */
-  private chatTopicTitle(id: string): string | null {
-    const node = this.map?.nodes.find(item => item.id === id);
-    return node ? (this.notes.get(id)?.title ?? node.path) : null;
-  }
   /** Stop button: the request is aborted and whatever came back is dropped. */
   private stopMapChat(): void {
     this.mapChatConversation.stopMapChat();
-  }
-  /** "Only the type" of an ask_topic_kind: one set_topic_kind, applied like any reply, its result lines added to the answer. */
-  private async chatPickKind(ids: string[], kind: TopicKind): Promise<void> {
-    const chat = this.chat;
-    if (!chat || this.closed || chat.isBusy || this.mapChatConversation.applying || !this.map) return;
-    this.mapChatConversation.applying = true;
-    try {
-      const lines = await this.chatReplyLoop.applyMapChatActions(
-        { actions: [{ kind: "set_topic_kind", nodeIds: ids, topicKind: kind }], rejected: [] },
-        { mdHashes: {}, topicHashes: {} }
-      );
-      if (this.chat === chat) chat.appendLines(lines);
-    } catch (error) {
-      if (this.chat === chat) chat.appendLines([{ status: "failed", text: errorMessage(error) }]);
-    } finally {
-      this.mapChatConversation.applying = false;
-    }
-    if (!this.closed) this.flushSteers(true);
   }
   /** A repaint a batch is holding back happens now, for the step that needs the cards measured (layout). */
   private flushChatRender(): void {
@@ -6100,14 +6013,6 @@ export class VisualAgentMapView extends ItemView {
     this.paint();
     this.noteLoading.lockWhileLoading();
     this.cardFit.settleCardHeights();
-  }
-  /** Starts topic selection with exactly the card's direct subtopics picked (replacing any earlier selection). */
-  private selectSubtopics(node: MapNode): void {
-    if (!this.map) return;
-    const ids = this.map.nodes.filter(item => item.parentId === node.id).map(item => item.id);
-    if (!ids.length) return;
-    this.selection.selectSubtopics(ids);
-    if (!this.closed) this.render();
   }
   private enableDrag(
     card: HTMLElement,
@@ -6836,7 +6741,7 @@ export class VisualAgentMapView extends ItemView {
       closed: () => this.closed,
       render: () => this.render(),
       canvasControlsEl: () => this.canvasChrome.canvasControlsEl,
-      locateChatTopic: id => this.locateChatTopic(id),
+      locateChatTopic: id => this.chatMapLinks.locateChatTopic(id),
       applySelectionChange: change => this.selectionState.applySelectionChange(change)
     }));
   }
@@ -6995,7 +6900,7 @@ export class VisualAgentMapView extends ItemView {
       closed: () => this.closed,
       chatApplying: () => this.mapChatConversation.applying,
       sendMapChat: (...args) => this.chatControl.sendMapChat(...args),
-      chatPickKind: (...args) => this.chatPickKind(...args),
+      chatPickKind: (...args) => this.chatMapLinks.chatPickKind(...args),
       knowledgeRefLabel: (...args) => this.knowledgeRefLabel(...args)
     }));
   }

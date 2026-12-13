@@ -468,7 +468,7 @@ test('B32-x: Esc folds an outline reveal back, and a click on a card off the ope
   const reveal = async h => { h.view.mapCanvas.viewportEl.toggleClass = () => {}; h.doc.querySelector = () => null; const path = h.view.map.nodes.find(n => n.id === h.ids.deep).path; await h.view.revealPath(path); await h.settle(); };
   const marked = h => h.card('branch')?.classes.has('is-temp-open');
   const esc = h => { const e = { key: 'Escape', target: null, defaultPrevented: false, prevented: false, preventDefault() { this.prevented = true; }, stopPropagation() {} }; h.view.onMapKeydown(e); return e; };
-  const click = (h, key) => h.view.onCardClick({ target: { closest: () => null }, metaKey: false, ctrlKey: false }, h.card(key), h.view.map.nodes.find(n => n.id === h.ids[key]));
+  const click = (h, key) => h.view.cardKeys.onCardClick({ target: { closest: () => null }, metaKey: false, ctrlKey: false }, h.card(key), h.view.map.nodes.find(n => n.id === h.ids[key]));
   const h = await harness();
   await reveal(h);
   assert.ok(marked(h)); assert.equal(h.view.mapFind.mapSearch, null);

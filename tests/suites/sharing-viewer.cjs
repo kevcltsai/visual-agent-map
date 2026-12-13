@@ -179,7 +179,7 @@ test('sharing viewer: every CSS variable the stylesheet uses is defined', () => 
   assert.match(css, /\.theme-dark \.vam-node/);
 });
 test('sharing viewer: the edge curve is the plugin\'s edgePathData', () => {
-  const view = read('experiences/visual-map/view.ts');
+  const view = read('experiences/visual-map/relation-geometry.ts');
   const plugin = view.match(/function edgePathData\([^)]*\): string \{([\s\S]*?)\n\}/)[1].trim();
   const copy = read('experiences/sharing/viewer/edge-path.ts').match(/function edgePathData\([^)]*\): string \{([\s\S]*?)\n\}/)[1].trim();
   assert.equal(copy, plugin);

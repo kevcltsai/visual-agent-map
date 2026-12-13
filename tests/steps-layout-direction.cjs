@@ -347,7 +347,7 @@ test('V2: in a left map the parent line leaves the parent\'s left edge for the c
     assert.equal(path.attrs.d, expected);
     if (extra.layout) {
       assert.ok(path.attrs.d.startsWith(`M ${h.view.mapCanvas.cardEls.get(root.id).offsetLeft} `), 'starts at the parent\'s offsetLeft');
-      const drag = h.view.dragEdges(root.id, { offsetWidth: 300, offsetHeight: 180 });
+      const drag = h.view.cardDragLines.dragEdges(root.id, { offsetWidth: 300, offsetHeight: 180 });
       drag.update(1100, 80);
       assert.equal(h.view.mapCanvas.edgeEls.get(`${root.id}\u0000${a.id}`).attrs.d, 'M 1100 170 C 870 170, 870 90, 640 90', 'dragging the parent keeps the left geometry');
     }

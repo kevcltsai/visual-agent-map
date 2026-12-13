@@ -65,6 +65,8 @@ import { MapWrite } from "./map-write";
 import { CanvasItemEdits } from "./canvas-item-edits";
 import { TEXT_NODE_WIDTH, TextNodeLayer } from "./text-node-layer";
 import { CardCoverLayer } from "./card-cover-layer";
+import { CardKeys } from "./card-keys";
+import { CoverEditor } from "./cover-editor";
 import { ImageAnchors } from "./image-anchors";
 import { ImageActions } from "./image-actions";
 import { KnowledgeRefLayer } from "./knowledge-ref-layer";
@@ -72,6 +74,7 @@ import { RelationLines } from "./relation-lines";
 import { PlanBlocks } from "./plan-blocks";
 import { OutlineImportRun } from "./outline-import-run";
 import { CrossMapPaste } from "./cross-map-paste";
+import { CardDragLines } from "./card-drag-lines";
 import { ChatWindow } from "./chat-window";
 import { ChatControl } from "./chat-controller";
 import { ChatReplyLoop } from "./chat-reply-loop";
@@ -120,10 +123,9 @@ import { formatIssuesPatch } from "./note-write-helpers";
 export { formatIssuesPatch };
 import {
   fishboneSpinePathData,
-  relationAxisFor,
+  edgePathData,
   pointToBoxPathData,
   pointToBoxStraightPathData,
-  relationLabelPoint,
   relationPathData,
   treeEdgePathData,
   type RelationBox
@@ -143,7 +145,6 @@ import { paintCardEdge, type CardEdgeEntry, type CardEdgeSide } from "./card-edg
 import { keepSubmenuBeside } from "./submenu-beside";
 import { cardIndex } from "./card-index";
 import { nextZoomTier } from "./zoom-tier";
-import { CoverFrameModal } from "./cover-frame-editor";
 export { COVER_MAX_HEIGHT_RATIO, coverFrameRatio } from "./cover-layout";
 import {
   TOPIC_KIND_SHAPES,
@@ -488,14 +489,6 @@ function withoutAimFields(node: MapNode): MapNode {
   delete copy.aimDismissedQuestionRequestIds;
   return copy;
 }
-/** Progress keys for runs that have no card (multi-select synthesis, AI merge); Obsidian file names cannot contain ":". */
-/** Alt+arrow: how far a card trades places with its siblings (Up/Left earlier, Down/Right later). */
-const ARROW_OFFSETS = new Map<string, -1 | 1>([
-  ["ArrowUp", -1],
-  ["ArrowLeft", -1],
-  ["ArrowDown", 1],
-  ["ArrowRight", 1]
-]);
 // Pointer events on the document that end a card drag whose card did not get them.
 const DOC_DRAG_ENDS = ["pointerup", "pointercancel", "lostpointercapture"] as const;
 /** How far (px) the pointer moves from a completed click before its tool-row pan runs: past a double-click's jitter. */
@@ -508,29 +501,6 @@ const EXPORT_TARGET_SLOT = "vam-export-target";
 const TIDY_DONE_NOTICE_MS = 4000;
 /** How long a located card flashes (Locate on a chat result, resume item or the corner hint). */
 const CHAT_LOCATE_FLASH_MS = 1200;
-/** What the "Edit card" dialog leaves out of its copy of a card: the tools, the "+", the size handles and the clip parts. */
-/** Map-only states a copied card must not carry into the dialog. */
-const CARD_EDITOR_STATES = [
-  "is-clipped",
-  "has-title-suggestion",
-  "is-selected",
-  "is-drop-target",
-  "is-cut",
-  "is-marquee-hit",
-  "is-marquee-remove",
-  "is-presenting",
-  "is-search-current",
-  "is-search-match",
-  "vam-structure-suggested"
-];
-const CARD_EDITOR_DROP = [
-  ".vam-node-tools",
-  ".vam-card-resize",
-  ".vam-card-resize-y",
-  ".vam-card-fade",
-  ".vam-card-more",
-  ".vam-card-title-suggestion"
-].join(", ");
 /** Each card's toolbar, so a refresh finds it without a selector query. */
 const cardToolbars = new WeakMap<HTMLElement, HTMLElement>();
 /** The class of each card toolbar button (paintCardTool): the styles and the tests find a button by it. */
@@ -573,12 +543,6 @@ function appendSelectSvg(parent: HTMLElement): void {
   });
   add("path", { ...line, "stroke-linejoin": "round", d: "M5 7l1.5 1.5L9.5 5" });
   parent.appendChild(svg);
-}
-/** Path data for the curve from a parent card's right edge to a child card's left edge. */
-function edgePathData(x1: number, y1: number, x2: number, y2: number): string {
-  const run = x2 - x1;
-  const bend = run >= 40 ? run / 2 : run >= 0 ? 60 - run : Math.max(60, -run / 2);
-  return `M ${x1} ${y1} C ${x1 + bend} ${y1}, ${x2 - bend} ${y2}, ${x2} ${y2}`;
 }
 /** The arrowhead of an argument map's tree edge: a small triangle on the parent's right edge, its point toward the parent (mockup `.tip`). */
 function argumentTipPath(x: number, y: number): SVGPathElement {
@@ -3344,59 +3308,6 @@ export class VisualAgentMapView extends ItemView {
       );
   }
   /**
-   * A card's double-click: on the cover picture it opens "Edit card", on the title it edits the title in place. The point is
-   * checked against both boxes because enableDrag captures the pointer on the card, so the target is often the card.
-   */
-  private onCardDoubleClick(event: MouseEvent, card: HTMLElement, title: HTMLElement, node: MapNode): void {
-    const target = event.target as Element | null;
-    if (target?.closest?.("button")) return;
-    const within = (el: Element | null): boolean => {
-      if (!el) return false;
-      if (target === el) return true;
-      const box = el.getBoundingClientRect();
-      return (
-        event.clientX >= box.left &&
-        event.clientX <= box.right &&
-        event.clientY >= box.top &&
-        event.clientY <= box.bottom
-      );
-    };
-    if (target?.closest?.(".vam-card-cover") || within(card.querySelector(".vam-card-cover"))) {
-      if (this.openCoverFrameEditor(node)) event.preventDefault();
-      return;
-    }
-    if (target !== title && !within(title)) return;
-    event.preventDefault();
-    this.startCardTitleEdit(node);
-  }
-  /** Opens the "Edit card" dialog for the topic's card. Only Apply writes (one undo step); Cancel and close do not. */
-  private openCoverFrameEditor(node: MapNode): CoverFrameModal | null {
-    if (!this.markersEditable(node)) return null;
-    const picture = this.cardCoverLayer.coverPictureOf(node);
-    if (!picture) return null;
-    const modal = new CoverFrameModal(this.app, {
-      src: picture.src,
-      initial: picture.frame,
-      size: picture.size,
-      position: picture.position,
-      width: node.width,
-      shape: this.cardCoverLayer.shapeOf(picture.path) ?? null,
-      card: () => this.cardForEditor(node),
-      onApply: ({ frame, width, title, summary, ...look }) =>
-        new Promise<void>(done =>
-          this.mapQueue.enqueue(async () => {
-            try {
-              await this.applyCardEdit(node, frame, look, width, { title, summary });
-            } finally {
-              done();
-            }
-          })
-        )
-    });
-    modal.open();
-    return modal;
-  }
-  /**
    * Apply of the "Edit card" dialog: the cover/size/position/width write, then a changed title or summary through
    * noteChange (the same path as the map's rename and a summary write: validation, preview follow, undo bookkeeping).
    * Everything pushed is folded into ONE undo step.
@@ -3415,44 +3326,6 @@ export class VisualAgentMapView extends ItemView {
     // Both changes belong to the same transaction and share its exact write journal.
     await this.cardCoverLayer.changeTopicCoverFrame(node, frame, look, width, patch);
     this.updateHistoryButtons();
-  }
-  /**
-   * A detached copy of the topic's card for the "Edit card" dialog, so the dialog shows the card exactly as the map does
-   * (its width, fonts, wrapping, colour and shape). Copies carry no listeners; the tools, handles and the clip parts are
-   * dropped, and the card is shown at its natural height (a set height would hide the cover being edited).
-   */
-  private cardForEditor(node: MapNode): HTMLElement {
-    const live = this.mapCanvas.cardEls?.get(node.id);
-    if (live && typeof live.cloneNode === "function") {
-      const card = live.cloneNode(true) as HTMLElement;
-      for (const extra of Array.from(card.querySelectorAll(CARD_EDITOR_DROP))) extra.remove();
-      for (const name of Array.from(card.getAttributeNames?.() ?? []))
-        if (["id", "tabindex", "role", "data-node-id"].includes(name) || name.startsWith("aria-"))
-          card.removeAttribute(name);
-      card.removeClass(...CARD_EDITOR_STATES);
-      // The title and summary are typed in place, so they hold the saved text (not a streaming preview or extras).
-      const note = this.notes?.get(node.id);
-      const title = card.querySelector<HTMLElement>(".vam-card-title");
-      if (note && title) title.setText(note.title);
-      const summary = card.querySelector<HTMLElement>(".vam-card-summary");
-      if (note && summary) {
-        if (isPlaceholder(note.summary)) summary.remove();
-        else {
-          summary.removeClass("is-preview");
-          summary.setText(note.summary);
-          summary.removeAttribute("title");
-        }
-      }
-      card.querySelector(".vam-status-preview")?.remove();
-      for (const property of ["left", "top", "height", "transform"]) card.style.removeProperty(property);
-      return card;
-    }
-    const note = this.notes?.get(node.id);
-    const card = createDiv({ cls: "vam-node" });
-    if (node.width) card.style.width = `${node.width}px`;
-    card.createEl("h3", { cls: "vam-card-title", text: note?.title ?? node.path });
-    if (note && !isPlaceholder(note.summary)) card.createEl("p", { cls: "vam-card-summary", text: note.summary });
-    return card;
   }
   /** Collapse or expand every branch in one undoable change, then fit the map. `shownLevels` as in applyCollapseLevel. */
   private collapseTo(shownLevels: number | null): void {
@@ -5046,7 +4919,7 @@ export class VisualAgentMapView extends ItemView {
       // Its own parent line and the lines to its parts follow the picture's size.
       const rootLines =
         rootEl && rootId !== undefined && isAnnotatedImage(image)
-          ? this.groupDragEdges(new Map([[rootId, rootEl]]), undefined, image)
+          ? this.cardDragLines.groupDragEdges(new Map([[rootId, rootEl]]), undefined, image)
           : null;
       // The lines from its anchors to their cards follow the size too (a picture with a root or without one).
       const anchorLines = resize && isAnnotatedImage(image) ? this.imageAnchors.resizeAnchorLines(image) : null;
@@ -5142,7 +5015,7 @@ export class VisualAgentMapView extends ItemView {
         if (el) pictures.push({ el, x: item.x, y: item.y });
       }
     }
-    const edges = this.groupDragEdges(group, follow.images);
+    const edges = this.cardDragLines.groupDragEdges(group, follow.images);
     return {
       update: (dx, dy) => {
         for (const [id, el] of group) {
@@ -8119,7 +7992,7 @@ export class VisualAgentMapView extends ItemView {
     // It is handled on the card: enableDrag captures the pointer on the card, so a real mouse reports the card (not the
     // title or the picture) as the dblclick target.
     if (note && !this.selection.state.multiSelectMode)
-      card.addEventListener("dblclick", event => this.onCardDoubleClick(event, card, title, node));
+      card.addEventListener("dblclick", event => this.cardKeys.onCardDoubleClick(event, card, title, node));
     // An unresearched topic's placeholder summary repeats its status, so the frontier card stays quiet.
     // While a run streams its answer, the unsaved summary preview takes the place of the stored summary.
     // The summary text (and, for a card with none, the faint "add a summary" line) opens its field on a plain click.
@@ -8230,7 +8103,7 @@ export class VisualAgentMapView extends ItemView {
       },
       true
     );
-    card.addEventListener("keydown", event => this.onCardKeydown(event, card, node, note));
+    card.addEventListener("keydown", event => this.cardKeys.onCardKeydown(event, card, node, note));
     const aimTopic = (on: boolean): void => {
       if (on) this.relationLines.hoverTopic = node.id;
       else if (this.relationLines.hoverTopic === node.id) this.relationLines.hoverTopic = null;
@@ -8258,7 +8131,7 @@ export class VisualAgentMapView extends ItemView {
       armHover();
     };
     card.addEventListener("click", event => {
-      this.onCardClick(event, card, node);
+      this.cardKeys.onCardClick(event, card, node);
       rearmHover(event);
     });
     card.addEventListener("mousemove", rearmHover);
@@ -8326,77 +8199,6 @@ export class VisualAgentMapView extends ItemView {
       return null;
     }
     return () => entry.action.run({ ...this.cardActionContext(node), surface: "key" }, options);
-  }
-  /**
-   * Keyboard handling for a focused card: sibling move, tree walk, delete, add, rename and select. The card actions run
-   * through the card action list (cardKeyAction); one that cannot run now leaves the key alone. A key typed in a field
-   * inside the card (target) or during IME composition is never taken.
-   */
-  private onCardKeydown(event: KeyboardEvent, card: HTMLElement, node: MapNode, note: Note | undefined): void {
-    if (event.target !== card) return;
-    // Alt+arrow puts the card before or after its sibling (plain arrows walk the tree).
-    if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && ARROW_OFFSETS.has(event.key)) {
-      const run =
-        !event.isComposing &&
-        this.cardKeyAction("reorder-sibling", node, event, { offset: ARROW_OFFSETS.get(event.key)! });
-      if (!run) return;
-      event.preventDefault();
-      run();
-      return;
-    }
-    const target = this.keyboardNeighbor(node, event.key);
-    if (target) {
-      event.preventDefault();
-      this.moveKeyboardFocus(target);
-      return;
-    }
-    if (this.onCardSpaceDown(event, node)) return;
-    const plain = !event.ctrlKey && !event.metaKey && !event.altKey;
-    if (event.isComposing) return;
-    if (plain && !event.shiftKey && (event.key === "Delete" || event.key === "Backspace")) {
-      const run = this.cardKeyAction("remove", node, event);
-      if (!run) return;
-      event.preventDefault();
-      // A held key repeats while the card is still on screen (it leaves only after the save and repaint).
-      if (!event.repeat) run();
-      return;
-    }
-    // Tab stays native: it walks into the card's tools, which have no other keyboard route (collapse, links, AI).
-    const add =
-      event.key === "Enter" && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey
-        ? "add-child"
-        : event.key === "Enter" && event.shiftKey && plain
-          ? "add-sibling"
-          : null;
-    // In selection mode Enter (with any of these) ticks the card below.
-    if (add && !this.selection.state.multiSelectMode) {
-      if (event.defaultPrevented) return; // the view scope already added the topic
-      const run = this.cardKeyAction(add, node, event);
-      if (!run) return;
-      event.preventDefault();
-      run();
-      return;
-    }
-    if (event.key === "F2") {
-      if (event.defaultPrevented) return; // the view scope already handled this F2
-      const run = this.cardKeyAction("rename", node, event);
-      if (!run) return;
-      event.preventDefault();
-      run();
-      return;
-    }
-    if (event.key === "Enter") {
-      if (this.selection.state.multiSelectMode) {
-        this.applySelectionChange(this.selection.toggleByEnter(node.id));
-      } else {
-        // Enter selects the card and edits its title, as double-click does (the toolbar's Note opens the details).
-        this.selectMapNode(node);
-        const run = note && this.cardKeyAction("rename", node, event);
-        if (!run) return;
-        event.preventDefault();
-        run();
-      }
-    }
   }
   /**
    * Sizes an SVG-shaped card's padding so its text sits inside the shape: the side padding comes from the width, then the
@@ -9647,23 +9449,6 @@ export class VisualAgentMapView extends ItemView {
       presentation: () => !!this.presentation,
       contentEl: () => this.contentEl
     }));
-  }
-  private onCardClick(event: MouseEvent, card: HTMLElement, node: MapNode): void {
-    if (Date.now() < this.suppressClickUntil) return;
-    if ((event.target as Element).closest("button")) return;
-    // Outside selection mode, Cmd/Ctrl+click is handled on pointerup (enableDrag); inside it a click just toggles.
-    if ((event.metaKey || event.ctrlKey) && !this.selection.state.multiSelectMode) return;
-    if (this.selection.state.multiSelectMode) {
-      this.applySelectionChange(this.selection.toggleByClick(node.id));
-      return;
-    }
-    // A click selects; an already open details sidebar follows the selection, a closed one stays closed.
-    const wasSelected = this.selection.state.selected === node.id;
-    this.selectMapNode(node);
-    if (this.plugin.detailsShown() && !this.noteLoading.notesLoading()) this.openDetails(node, "follow");
-    // A click that moved the open topic chat to this card is done; the card text editor would take the input focus from it.
-    if (!this.topicChatWindows.switchTopicChat(node, event.target))
-      this.openCardTextEditor(event, card, node, wasSelected);
   }
   /** What the topic chat run needs of this view; every port reads the view when called (tests patch it). */
   private topicChatRunPorts(): TopicChatRunPorts {
@@ -13949,7 +13734,9 @@ export class VisualAgentMapView extends ItemView {
         travelled = false;
       // Dragging a picked card in selection mode moves every picked card together.
       const group =
-        selecting && this.selection.state.multiSelected.has(node.id) ? this.groupDragMembers(node, card) : null;
+        selecting && this.selection.state.multiSelected.has(node.id)
+          ? this.cardDragLines.groupDragMembers(node, card)
+          : null;
       const groupOrigins = new Map<string, { x: number; y: number }>();
       for (const id of group?.keys() ?? []) {
         const member = this.map.nodes.find(item => item.id === id);
@@ -14005,10 +13792,10 @@ export class VisualAgentMapView extends ItemView {
         );
       };
       // Sizes and the far end of each touching edge are read once; a move then only writes.
-      const edges = group || rooted ? null : this.dragEdges(node.id, card);
+      const edges = group || rooted ? null : this.cardDragLines.dragEdges(node.id, card);
       // Picked bars (and the roots below picked cards) take their pictures, rings and inner pictures along; without one the picked cards move alone.
       const groupFollow = group ? this.ringDragPreview({ topics: [...group.keys()] }) : null;
-      const groupEdges = group && !groupFollow ? this.groupDragEdges(group) : null;
+      const groupEdges = group && !groupFollow ? this.cardDragLines.groupDragEdges(group) : null;
       const placeGroup = (dx: number, dy: number): void => {
         for (const [id, el] of group ?? []) {
           const from = groupOrigins.get(id);
@@ -14311,168 +14098,25 @@ export class VisualAgentMapView extends ItemView {
     const inside = roots.some(root => root.id === target.id || descendants(nodes, root.id).has(target.id));
     return { node: target, invalid: inside || !roots.every(root => canParent(nodes, root.id, target.id)) };
   }
-  /** The picked cards that move together when one of them is dragged in selection mode, by id. */
-  private groupDragMembers(node: MapNode, card: HTMLElement): Map<string, HTMLElement> {
-    const members = new Map<string, HTMLElement>();
-    for (const id of this.selection.state.multiSelected) {
-      const el = id === node.id ? (this.mapCanvas.cardEls.get(id) ?? card) : this.mapCanvas.cardEls.get(id);
-      if (el && this.map?.nodes.some(item => item.id === id)) members.set(id, el);
-    }
-    return members;
-  }
-  /**
-   * The edges touching a group of cards that move by the same offset. An edge with both ends in the group moves
-   * with both; an edge with one end in the group keeps the other end where it was measured. An image root's tree lines
-   * meet the box of its bar and picture; `resizing` names a picture whose size is live (`update`'s third argument is its width).
-   */
-  private groupDragEdges(
-    group: Map<string, HTMLElement>,
-    movingImages?: ReadonlySet<string>,
-    resizing?: AnnotatedImageItem
-  ): { update: (dx: number, dy: number, width?: number) => void } {
-    const rootImages = this.mapLayout.rootsOf(this.map);
-    let live: { w: number; h: number } | null = null;
-    /** A tree line's end: a root's box is its bar and its picture (live size while resized). */
-    const lineBox = (box: CardBox | undefined, id: string): CardBox | undefined => {
-      const image = box ? rootImages.get(id) : undefined;
-      if (!box || !image) return box;
-      const size = live && image.id === resizing?.id ? live : image;
-      return { ...box, width: live && image.id === resizing?.id ? live.w : box.width, height: box.height + size.h };
-    };
-    const nodes = this.map?.nodes ?? [];
-    const edgeDepth = treeDepthResolver(nodes);
-    const directionOf = branchDirectionResolver(
-      nodes,
-      layoutOf(this.map).direction,
-      this.textNodes.drawnTextParents(),
-      this.mapLayout.ringDirections(this.map)
-    );
-    const base = new Map<string, CardBox>();
-    for (const [id, el] of group) base.set(id, boxOf(el));
-    const boxFor = (id: string): CardBox | undefined => {
-      const known = base.get(id);
-      if (known) return known;
-      const el = this.relationLines.lineEndEl(id);
-      return el ? boxOf(el) : undefined;
-    };
-    const shifted = (id: string, dx: number, dy: number): CardBox | undefined => {
-      const box = boxFor(id);
-      return box && group.has(id) ? { ...box, x: box.x + dx, y: box.y + dy } : box;
-    };
-    const tree: { key: string; parentId: string; childId: string; direction: string; depth: number }[] = [];
-    for (const key of this.mapCanvas.edgeEls.keys()) {
-      const [parentId, childId] = key.split("\u0000");
-      if (!group.has(parentId) && !group.has(childId)) continue;
-      if (!boxFor(parentId) || !boxFor(childId)) continue;
-      tree.push({
-        key,
-        parentId,
-        childId,
-        direction: lineKind(nodes, parentId, childId, directionOf(parentId)),
-        depth: edgeDepth(childId)
-      });
-    }
-    const linked: { key: string; fromId: string; toId: string }[] = [];
-    for (const key of this.relationLines.relationEls.keys()) {
-      const [fromId, toId] = key.split("\u0000");
-      if (!group.has(fromId) && !group.has(toId)) continue;
-      if (boxFor(fromId) && boxFor(toId)) linked.push({ key, fromId, toId });
-    }
-    // An anchor line stays on its anchor (the image does not move); only its card end follows. When a picture itself
-    // moves (`movingImages`), its lines also start from the moved anchors, whichever card they end at.
-    const anchored: { key: string; line: AnchorLine }[] = [];
-    for (const [key, line] of this.relationLines.anchorLinks)
-      if ((group.has(line.topicId) || movingImages?.has(line.imageId)) && boxFor(line.topicId))
-        anchored.push({ key, line });
-    // Each fishbone spine touched by a member (the head, or a first-level topic of the head) follows the move.
-    const spineIds = new Set<string>();
-    for (const id of group.keys()) {
-      const member = nodes.find(item => item.id === id);
-      const parentId = member?.parentId;
-      if (this.spineEls.has(id)) spineIds.add(id);
-      else if (parentId && !member?.afterTextId && this.spineEls.has(parentId)) spineIds.add(parentId);
-    }
-    const spines = [...spineIds].flatMap(id => {
-      const boxes = this.spineBoxes(id);
-      return boxes ? [{ id, boxes }] : [];
-    });
-    const zones = this.dragZones();
-    return {
-      update: (dx, dy, width) => {
-        live = resizing && width !== undefined ? { w: width, h: width * (resizing.h / resizing.w) } : null;
-        // Dependency overlays do not follow a drag; the next highlight pass draws them again.
-        this.clearDependencyOverlays();
-        zones(
-          new Map([...base].map(([id, box]) => [id, { x: box.x + dx, y: box.y + dy, w: box.width, h: box.height }]))
-        );
-        for (const { id, boxes } of spines) {
-          const move = (item: string, box: CardBox): CardBox =>
-            group.has(item) ? (shifted(item, dx, dy) ?? box) : box;
-          this.placeSpine(id, undefined, {
-            head: move(id, boxes.head),
-            topics: boxes.topics.map(topic => ({ id: topic.id, box: move(topic.id, topic.box) }))
-          });
-        }
-        for (const link of linked) {
-          const path = this.relationLines.relationEls.get(link.key);
-          const from = shifted(link.fromId, dx, dy),
-            to = shifted(link.toId, dx, dy);
-          if (!path || !from || !to) continue;
-          const axis = relationAxisFor(layoutOf(this.map).direction),
-            d = relationPathData(from, to, axis);
-          path.setAttribute("d", d);
-          this.relationLines.relationHitEls.get(link.key)?.setAttribute("d", d);
-          this.relationLines.relationGapEls.get(link.key)?.setAttribute("d", d);
-          this.relationLines.placeRelationLabel(link.key, relationLabelPoint(from, to, axis));
-        }
-        for (const { key, line } of anchored) {
-          const box = shifted(line.topicId, dx, dy);
-          if (!box) continue;
-          const from = movingImages?.has(line.imageId)
-            ? {
-                ...line,
-                point: { x: line.point.x + dx, y: line.point.y + dy },
-                ...(line.image ? { image: { ...line.image, x: line.image.x + dx, y: line.image.y + dy } } : {})
-              }
-            : line;
-          this.relationLines.placeAnchorLine(key, from, box);
-        }
-        for (const [partId, { path, line }] of this.mapCanvas.partLineEls) {
-          const resized = line.imageId === resizing?.id && line.image;
-          const box = group.has(partId) ? shifted(partId, dx, dy) : resized ? boxFor(partId) : undefined;
-          if (!box) continue;
-          const moves = movingImages?.has(line.imageId) && line.image;
-          const from = moves
-            ? {
-                ...line,
-                point: { x: line.point.x + dx, y: line.point.y + dy },
-                image: { ...line.image!, x: line.image!.x + dx, y: line.image!.y + dy }
-              }
-            : resized && live
-              ? {
-                  ...line,
-                  point: { x: line.image!.x + live.w / 2, y: line.image!.y + live.h },
-                  image: { ...line.image!, w: live.w, h: live.h }
-                }
-              : line;
-          path.setAttribute("d", this.partLineData(from, box));
-        }
-        for (const [refId, { parentId }] of this.knowledgeRefLayer.refCardEls)
-          if (group.has(parentId)) this.knowledgeRefLayer.placeRefConnector(refId, shifted(parentId, dx, dy));
-        for (const edge of tree) {
-          const path = this.mapCanvas.edgeEls.get(edge.key);
-          const parent = lineBox(shifted(edge.parentId, dx, dy), edge.parentId),
-            child = lineBox(shifted(edge.childId, dx, dy), edge.childId);
-          if (!path || !parent || !child) continue;
-          path.setAttribute(
-            "d",
-            edge.direction !== "right"
-              ? treeEdgePathData(parent, child, edge.direction as LayoutKind, edge.depth)
-              : edgePathData(parent.x + parent.width, parent.y + parent.height / 2, child.x, child.y + child.height / 2)
-          );
-        }
-      }
-    };
+  private cardDragLinesState?: CardDragLines;
+  /** The lines and areas that follow dragged cards (card-drag-lines.ts). */
+  private get cardDragLines(): CardDragLines {
+    return (this.cardDragLinesState ??= new CardDragLines({
+      session: () => this.session,
+      selection: () => this.selection,
+      textNodes: () => this.textNodes,
+      mapLayout: () => this.mapLayout,
+      mapCanvas: () => this.mapCanvas,
+      relationLines: () => this.relationLines,
+      knowledgeRefLayer: () => this.knowledgeRefLayer,
+      spineEls: () => this.spineEls,
+      spineBoxes: headId => this.spineBoxes(headId),
+      placeSpine: (headId, moved, boxes) => this.placeSpine(headId, moved, boxes),
+      zoneTreesNow: () => this.zoneTreesNow(),
+      paintZones: zones => this.paintZones(zones),
+      clearDependencyOverlays: () => this.clearDependencyOverlays(),
+      partLineData: (line, box) => this.partLineData(line, box)
+    }));
   }
   /** The map changed under a running drag: end it without writing anything, then run the repaint that waited for it. */
   private endStaleDrag(): void {
@@ -14481,115 +14125,6 @@ export class VisualAgentMapView extends ItemView {
       this.renderAfterDrag = false;
       if (!this.closed) this.render();
     }
-  }
-  /**
-   * The edges touching one card, with the geometry they need already measured. `update` moves only those edges to
-   * the dragged card's new position; every other edge stays untouched.
-   */
-  private dragEdges(id: string, card: HTMLElement): { update: (x: number, y: number) => void } {
-    const size = { width: card.offsetWidth, height: card.offsetHeight };
-    const mapDirection = layoutOf(this.map).direction;
-    const nodes = this.map?.nodes ?? [];
-    const edgeDepth = treeDepthResolver(nodes);
-    const directionOf = branchDirectionResolver(
-      nodes,
-      mapDirection,
-      this.textNodes.drawnTextParents(),
-      this.mapLayout.ringDirections(this.map)
-    );
-    const rootImages = this.mapLayout.rootsOf(this.map);
-    const touching: {
-      key: string;
-      direction: string;
-      depth: number;
-      dragIsParent: boolean;
-      far: { x: number; y: number; width: number; height: number };
-    }[] = [];
-    for (const key of this.mapCanvas.edgeEls.keys()) {
-      const [parentId, childId] = key.split("\u0000");
-      if (parentId !== id && childId !== id) continue;
-      const otherId = parentId === id ? childId : parentId;
-      const other = this.relationLines.lineEndEl(otherId);
-      if (!other) continue;
-      touching.push({
-        key,
-        direction: lineKind(nodes, parentId, childId, directionOf(parentId)),
-        depth: edgeDepth(childId),
-        dragIsParent: parentId === id,
-        // A root's line meets the box of its bar and picture.
-        far: {
-          x: other.offsetLeft,
-          y: other.offsetTop,
-          width: other.offsetWidth,
-          height: other.offsetHeight + (rootImages.get(otherId)?.h ?? 0)
-        }
-      });
-    }
-    const linked: { key: string; dragIsFrom: boolean; far: CardBox }[] = [];
-    for (const key of this.relationLines.relationEls.keys()) {
-      const [fromId, toId] = key.split("\u0000");
-      if (fromId !== id && toId !== id) continue;
-      const other = this.mapCanvas.cardEls.get(fromId === id ? toId : fromId);
-      if (other) linked.push({ key, dragIsFrom: fromId === id, far: boxOf(other) });
-    }
-    const anchored = [...this.relationLines.anchorLinks].filter(([, line]) => line.topicId === id);
-    // A fishbone spine ends at the leftmost bone joint, so dragging the head or one of its first-level topics moves it.
-    const dragged = this.map?.nodes.find(node => node.id === id);
-    const spineId = this.spineEls.has(id)
-      ? id
-      : dragged?.parentId && !dragged.afterTextId && this.spineEls.has(dragged.parentId)
-        ? dragged.parentId
-        : null;
-    // Measured once at drag start; `update` swaps in the dragged card's box instead of re-reading the DOM.
-    const spineBoxes = spineId ? this.spineBoxes(spineId) : null;
-    const zones = this.dragZones();
-    return {
-      update: (x, y) => {
-        this.clearDependencyOverlays();
-        zones(new Map([[id, { x, y, w: size.width, h: size.height }]]));
-        if (spineId && spineBoxes) this.placeSpine(spineId, { id, box: { x, y, ...size } }, spineBoxes);
-        for (const link of linked) {
-          const path = this.relationLines.relationEls.get(link.key);
-          if (!path) continue;
-          const mine = { x, y, ...size },
-            from = link.dragIsFrom ? mine : link.far,
-            to = link.dragIsFrom ? link.far : mine,
-            axis = relationAxisFor(layoutOf(this.map).direction),
-            d = relationPathData(from, to, axis);
-          path.setAttribute("d", d);
-          this.relationLines.relationHitEls.get(link.key)?.setAttribute("d", d);
-          this.relationLines.relationGapEls.get(link.key)?.setAttribute("d", d);
-          this.relationLines.placeRelationLabel(link.key, relationLabelPoint(from, to, axis));
-        }
-        for (const [key, line] of anchored) this.relationLines.placeAnchorLine(key, line, { x, y, ...size });
-        const part = this.mapCanvas.partLineEls.get(id);
-        if (part) part.path.setAttribute("d", this.partLineData(part.line, { x, y, ...size }));
-        for (const edge of touching) {
-          // A background synchronize may redraw the edges mid-drag; always move the current path elements.
-          const path = this.mapCanvas.edgeEls.get(edge.key);
-          if (!path) continue;
-          if (edge.direction !== "right") {
-            const mine = { x, y, ...size };
-            const kind = edge.direction as LayoutKind;
-            path.setAttribute(
-              "d",
-              edge.dragIsParent
-                ? treeEdgePathData(mine, edge.far, kind, edge.depth)
-                : treeEdgePathData(edge.far, mine, kind, edge.depth)
-            );
-          } else if (edge.dragIsParent)
-            path.setAttribute(
-              "d",
-              edgePathData(x + size.width, y + size.height / 2, edge.far.x, edge.far.y + edge.far.height / 2)
-            );
-          else
-            path.setAttribute(
-              "d",
-              edgePathData(edge.far.x + edge.far.width, edge.far.y + edge.far.height / 2, x, y + size.height / 2)
-            );
-        }
-      }
-    };
   }
   /** The head and first-level topic boxes of one spine, read from the cards on screen. */
   private spineBoxes(
@@ -14685,30 +14220,6 @@ export class VisualAgentMapView extends ItemView {
       els.label.setAttribute("x", String(zone.rect.x + ZONE_PAD));
       els.label.setAttribute("y", String(zone.rect.y + 6));
     }
-  }
-  /**
-   * The areas while cards are dragged: every card is measured once now, and the returned function redraws the areas for
-   * the cards that stand somewhere else (`moved`: id -> box), reading nothing from the DOM.
-   */
-  private dragZones(): (moved: ReadonlyMap<string, { x: number; y: number; w: number; h: number }>) => void {
-    const trees = this.zoneTreesNow();
-    if (!trees.length) return () => undefined;
-    const base = new Map<string, { x: number; y: number; w: number; h: number }>();
-    for (const [id, card] of this.mapCanvas.cardEls) {
-      const box = boxOf(card);
-      base.set(id, { x: box.x, y: box.y, w: box.width, h: box.height });
-    }
-    return moved => {
-      const now = new Map(base);
-      for (const [id, rect] of moved) now.set(id, rect);
-      this.paintZones(
-        zoneRects(
-          trees,
-          id => now.get(id),
-          ids => zoneNeighbours(now, ids)
-        )
-      );
-    };
   }
   private drawEdges(): void {
     if (!this.mapCanvas.edgesEl || !this.mapCanvas.stageEl || !this.map) return;
@@ -15153,6 +14664,38 @@ export class VisualAgentMapView extends ItemView {
   /** A pending cut is marked on the cards of every open map (the paste module calls this on each view). */
   paintCutMarks(): void {
     this.cardMarks.paintCutMarks();
+  }
+  private cardKeysState?: CardKeys;
+  private get cardKeys(): CardKeys {
+    return (this.cardKeysState ??= new CardKeys({
+      plugin: () => this.plugin,
+      selection: () => this.selection,
+      topicChatWindows: () => this.topicChatWindows,
+      coverEditor: () => this.coverEditor,
+      cardKeyAction: (id, node, event, options) => this.cardKeyAction(id, node, event, options),
+      keyboardNeighbor: (node, key) => this.keyboardNeighbor(node, key),
+      moveKeyboardFocus: target => this.moveKeyboardFocus(target),
+      onCardSpaceDown: (event, node) => this.onCardSpaceDown(event, node),
+      applySelectionChange: change => this.applySelectionChange(change),
+      selectMapNode: node => this.selectMapNode(node),
+      suppressClickUntil: () => this.suppressClickUntil,
+      notesLoading: () => this.noteLoading.notesLoading(),
+      openDetails: (node, intent) => this.openDetails(node, intent),
+      openCardTextEditor: (point, card, node, wasSelected) => this.openCardTextEditor(point, card, node, wasSelected),
+      startCardTitleEdit: node => this.startCardTitleEdit(node)
+    }));
+  }
+  private coverEditorState?: CoverEditor;
+  private get coverEditor(): CoverEditor {
+    return (this.coverEditorState ??= new CoverEditor({
+      app: () => this.app,
+      session: () => this.session,
+      cardCoverLayer: () => this.cardCoverLayer,
+      mapCanvas: () => this.mapCanvas,
+      mapQueue: () => this.mapQueue,
+      markersEditable: node => this.markersEditable(node),
+      applyCardEdit: (node, frame, look, width, text) => this.applyCardEdit(node, frame, look, width, text)
+    }));
   }
   private imageActionsState?: ImageActions;
   private get imageActions(): ImageActions {

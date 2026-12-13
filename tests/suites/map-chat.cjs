@@ -3592,7 +3592,7 @@ for (const [label, item] of Object.entries(canvasItemsOnEmptyMap)) {
     assert.equal(chat.isHero, false, 'no opening screen over the item');
     assert.equal(find(h.rootEl, i => hasClass(i, 'vam-chat-hero-slot')), undefined, 'no slot in the middle of the canvas');
     assert.equal(h.workspace().children[0], chat.el, 'the window is the first child of the workspace, left of the canvas');
-    const box = element('div'); h.view.fillEmptyMap(box);
+    const box = element('div'); h.view.emptyMap.fillEmptyMap(box);
     assert.ok(findAll(box, i => i.tag === 'button')[0].classes.includes('vam-empty-add'), 'the canvas offers the add-first button');
   });
 }
@@ -3917,7 +3917,7 @@ integrationTest('UX B10: "Create an empty mind map" clears the draft typed on th
   const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); h.repaint(); const chat = h.view.chat;
   h.type('half a question for the AI'); chat.emptyMapEl.click(); await tick();
   assert.equal(chat.isHero, false); assert.equal(chat.draft, '', 'no stale draft waits in the side window');
-  const box = element('div'); h.view.fillEmptyMap(box);
+  const box = element('div'); h.view.emptyMap.fillEmptyMap(box);
   assert.match(visibleText(box), /This mind map has no topics yet\./); assert.doesNotMatch(visibleText(box), /＋ Topic|\+ Topic/, 'no pointer to the removed toolbar button');
   const addButtons = findAll(box, i => i.tag === 'button');
   assert.deepEqual(addButtons.map(b => b.text), ['+ Add first topic', '✦ AI root'], 'the empty canvas has the one "Add first topic" button and, since V3.3 A7, the secondary "✦ AI root" after it');
@@ -3960,7 +3960,7 @@ integrationTest('goal banner P3 (header simplify): no "+ Topic" or chevron; star
 integrationTest('goal banner P3: the empty canvas button opens the add menu and the keyboard goes to it after "Create an empty mind map"', async () => {
   const h = await harness({ empty: true }); await h.view.mapWrite.hydrate();
   const menu = []; h.view.cardMenu.openAddMenu = (event, parent) => menu.push(parent);
-  const box = element('div'); h.view.fillEmptyMap(box);
+  const box = element('div'); h.view.emptyMap.fillEmptyMap(box);
   const add = findAll(box, i => i.tag === 'button')[0];
   assert.equal(add.attrs.tabindex, undefined, 'Tab reaches it'); assert.ok(add.classes.includes('vam-empty-add'));
   assert.ok(box.classes.includes('is-add-first'), 'the button and hint leave the middle of the canvas');
@@ -4338,7 +4338,7 @@ integrationTest('B1 fix 12: a blank map outside the managed folders, from the op
 });
 
 integrationTest('B1 fix 15: the empty canvas follows the chat: building while it works, a line while a plan waits, the usual hint again when it ends or is cancelled', async () => {
-  const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); h.repaint(); const chat = h.view.chat; const box = element('div'); h.view.emptyMapEl = box; h.view.fillEmptyMap(box);
+  const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); h.repaint(); const chat = h.view.chat; const box = element('div'); h.view.emptyMap.emptyMapEl = box; h.view.emptyMap.fillEmptyMap(box);
   const shown = () => visibleText(box); assert.match(shown(), /no topics/); assert.deepEqual(findAll(box, i => i.tag === 'button').map(b => b.text), ['+ Add first topic', '✦ AI root'], 'the idle empty canvas has "Add first topic" and the V3.3 A7 "✦ AI root"');
   const gate = deferred(); h.control.reply = async () => { await gate.promise; return { reply: 'plan', actions: planActions(h, 16).map(a => ({ ...a, parentId: '' })), rejected: [] }; };
   h.type('Coffee'); const sent = h.view.chatControl.sendMapChat(); await requestOut(chat);
@@ -4400,7 +4400,7 @@ test('C-#14: when the run ends and Stop is hidden while it holds the keyboard, t
 
 integrationTest('UX B1: while the usage notice is open the empty canvas waits for the user (no skeleton, no Stop); agreeing builds, declining puts the draft back', async () => {
   for (const agree of [true, false]) {
-    const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); h.repaint(); const chat = h.view.chat; const box = element('div'); h.view.emptyMapEl = box; h.view.fillEmptyMap(box);
+    const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); h.repaint(); const chat = h.view.chat; const box = element('div'); h.view.emptyMap.emptyMapEl = box; h.view.emptyMap.fillEmptyMap(box);
     const shown = () => visibleText(box); const skeleton = () => findAll(box, i => hasClass(i, 'vam-chat-skeleton-card')).length;
     let seen = false; h.plugin.usageNoticePending = () => !seen;
     const answer = deferred(); const opened = deferred(); const gate = deferred();

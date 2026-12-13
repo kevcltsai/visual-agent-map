@@ -48,6 +48,8 @@ import { ResearchAllControl } from "./research-all-control";
 import { ChildSuggestions } from "./child-suggestions";
 import { TreeProofControl } from "./tree-proof-control";
 import { ResearchBar } from "./research-bar";
+import { ResearchStatus } from "./research-status";
+import { BackgroundBars } from "./background-bars";
 import { TreeProofMenu } from "./tree-proof-menu";
 import { StructureReviewControl } from "./structure-review-control";
 import { MERGE_DONE_NOTICE_MS, MergeFlow } from "./merge-flow";
@@ -117,7 +119,7 @@ import { isTransactionError, type TransactionEntry } from "./map-transaction";
 import { ChatActionWriter, type ChatRun } from "./chat-action-writer";
 import { TopicSelection, type SelectionChange } from "./topic-selection";
 import { relationPairKey, RelationEditor, type RelationEditorPorts, type RelationListFocus } from "./relation-editor";
-import { backgroundResultNotice, renderBackgroundStatus } from "../../ui/background-run";
+import { backgroundResultNotice } from "../../ui/background-run";
 import { formatIssuesPatch } from "./note-write-helpers";
 
 export { formatIssuesPatch };
@@ -174,7 +176,6 @@ import {
   WorkspaceLeaf,
   setIcon
 } from "obsidian";
-import { type ReferenceGroup } from "../../ai/reference-materials";
 import { saveLivingConfig, livingRemovalConsumers, type LivingConfigSave } from "./living-node-runtime";
 import { livingShownValidity } from "./living-node-freshness";
 import { livingHighlight } from "./living-node-map";
@@ -322,7 +323,6 @@ import {
   statusBarClearance
 } from "./viewport-inset";
 import { MapChatPanel, type MapChatHost, type MapChatMessage } from "./map-chat";
-import { researchBatchCalls, researchCardCalls } from "../../core/research-calls";
 import { ChatImageFinder } from "./chat-image-finder";
 import { planChainOf } from "../../core/map-chat-chain";
 import { contentHash } from "../../core/map-chat-context";
@@ -358,7 +358,6 @@ import {
   type OutlineImportRequest
 } from "./outline-import-modal";
 import { exportMapWithNotice } from "./outline-exchange-io";
-import { MultiResearchModal } from "./multi-research-modal";
 import { isPromptEdge, aiCardsHidden, isAiCard, splitPrompt, type AiCardStatus } from "./prompt-run";
 import {
   actionsFor,
@@ -390,7 +389,6 @@ import {
 import { type TopicChatRunPorts } from "./topic-chat-run";
 import type { ResearchProgress } from "./research-progress";
 import { ResearchStageClock } from "./research-stage-clock";
-import { type ExpansionBatchState } from "./expansion-batch";
 import { canvasPointerIntent } from "./canvas-gestures";
 import { mergeEligibility } from "./merge-topics";
 import { Summaries, BOUNDARY_PAD } from "./summaries";
@@ -2822,67 +2820,6 @@ export class VisualAgentMapView extends ItemView {
       if (swapped && this.argumentBarPressed === pressed) this.argumentBarPressed = null;
       if (inBar || swapped) (next.querySelector?.<HTMLElement>("button") ?? next).focus();
     };
-  }
-  private renderBackgroundBars(parent: HTMLElement): void {
-    const review = this.reviewControl.structureReviewTask;
-    if (review && review.mapPath === this.path) {
-      const running = review.state === "running";
-      const count = review.result?.suggestions.length ?? 0;
-      renderBackgroundStatus(parent, {
-        title: t(review.scopeId ? "ui.structure_review_branch" : "ui.structure_review_map"),
-        value: running
-          ? t("ui.structure_review_running")
-          : review.state === "done"
-            ? t("ui.structure_review_ready_0", count)
-            : (review.message ?? ""),
-        running,
-        ...(running ? { onStop: () => this.reviewControl.stopStructureReview(review) } : {}),
-        ...(review.state === "done" && review.result
-          ? {
-              review: {
-                label: t("ui.structure_review_view_0", count),
-                open: () => this.reviewControl.reopenStructureReview(review)
-              }
-            }
-          : {}),
-        onDismiss: () => {
-          if (this.closed || this.reviewControl.structureReviewTask !== review || review.mapPath !== this.path) return;
-          this.reviewControl.structureReviewTask = null;
-          this.render();
-        }
-      });
-    }
-    const proposals = this.reviewControl.treeProposalsOfMap().length;
-    if (proposals)
-      renderBackgroundStatus(parent, {
-        title: t("ui.tree_proposals_bar_0", proposals),
-        value: "",
-        running: false,
-        review: { label: t("ui.tree_proposals_view"), open: () => this.reviewControl.openTreeProposals() }
-      });
-    this.outlineAi.renderBar(parent);
-    this.titleSuggest.renderBar(parent);
-    const merge = this.mergeFlow.mergeDrafts.tasks.get(this.path);
-    if (merge) {
-      const names = merge.sources.map(source => this.notes.get(source.id)?.title ?? source.path);
-      renderBackgroundStatus(parent, {
-        title: t("ui.merge_bar_title"),
-        value: names.join(t("ui.list_separator")),
-        running: true,
-        ...(merge.state === "running"
-          ? {
-              onStop: () => this.mergeFlow.mergeDrafts.stop(merge),
-              stopLabel: t("ui.merge_stop"),
-              detail: bar =>
-                this.researchStageClock.renderTaskProgress(
-                  bar,
-                  parent,
-                  this.noteRecord.taskProgressKey("merge", merge.mapPath)
-                )
-            }
-          : {})
-      });
-    }
   }
   private treeProposalBlocked(proposal: TreeProposal): boolean {
     const { targetId } = proposal;
@@ -6256,7 +6193,7 @@ export class VisualAgentMapView extends ItemView {
       openBatchColor: opener => this.openBatchColor(opener),
       openBatchSize: opener => this.openBatchSize(opener),
       merge: () => this.mergeFlow.openMerge(),
-      multiResearch: () => this.openMultiResearch(),
+      multiResearch: () => this.researchStatus.openMultiResearch(),
       chooseParent: copy => this.chooseSelectedParent(copy),
       synthesize: () => this.selectionSynthesis.integrateSelected(),
       addFrame: () => this.openAddBoundary(),
@@ -6740,8 +6677,8 @@ export class VisualAgentMapView extends ItemView {
         );
       return;
     }
-    this.renderMultiResearchStatus(this.contentEl);
-    this.renderBackgroundBars(this.contentEl);
+    this.researchStatus.renderMultiResearchStatus(this.contentEl);
+    this.backgroundBars.renderBackgroundBars(this.contentEl);
     this.renderArgumentRunBar(this.contentEl);
     // An empty map has nothing to select: leave topic selection (undo can empty a map while the bar is open).
     if (!this.map.nodes.length) {
@@ -7518,7 +7455,7 @@ export class VisualAgentMapView extends ItemView {
     if (batch) {
       const currentNode = batch.currentPath ? this.map?.nodes.find(item => item.path === batch.currentPath) : undefined;
       const currentTitle = currentNode ? this.notes.get(currentNode.id)?.title : undefined;
-      const label = this.batchProgressLabel(
+      const label = this.researchStatus.batchProgressLabel(
         t("ui.shallow_research_counts", batch.succeeded, batch.total),
         batch,
         currentTitle ? t("ui.shallow_research_current", currentTitle) : undefined
@@ -7545,7 +7482,7 @@ export class VisualAgentMapView extends ItemView {
           if (failure.technical) technicalDetails.push(failure.technical);
         }
       }
-      this.renderRetryFailedButton(tools, node.path, batch);
+      this.researchStatus.renderRetryFailedButton(tools, node.path, batch);
     }
     const parentNode = node.parentId ? this.cardPaintPass.mapNodeById(node.parentId) : undefined;
     const batchChild = !!parentNode && !!this.plugin.expansionCoordinator?.isRunning(parentNode.path);
@@ -7573,7 +7510,7 @@ export class VisualAgentMapView extends ItemView {
       !research &&
       !merging
     )
-      this.renderOtherProviderButton(tools, [node]);
+      this.researchStatus.renderOtherProviderButton(tools, [node]);
     const synthesis = this.plugin.topicRuns.syntheses(this).topics.get(node.path);
     if (synthesis && synthesis.mapPath === this.path && !this.selection.state.multiSelectMode) {
       if (synthesis.state === "running") {
@@ -10327,169 +10264,36 @@ export class VisualAgentMapView extends ItemView {
     return this.bookStart.runBookAuthor(input);
   }
   private readonly researchAllRuns = new ResearchAllRuns();
-  private openMultiResearch(retryBatchKey?: string): void {
-    if (!this.map || !this.selection.state.multiSelected.size) return;
-    const names = [...this.selection.state.multiSelected].flatMap(id => {
-      const note = this.notes.get(id);
-      return note ? [note.title] : [];
-    });
-    const dialog = new MultiResearchModal(
-      this.app,
-      names,
-      // At most: every topic's worst case on the settings as they are now.
-      researchBatchCalls(
-        names.length,
-        names.length * researchCardCalls(this.runAvailability.researchCallBasis({}, this.selection.state.multiSelected))
-      ),
-      this.runAvailability.modelChoices(),
-      request =>
-        void (async () => {
-          // The dialog is closed while the map is written: keep the batch the dialog listed.
-          const ids = [...this.selection.state.multiSelected];
-          this.selection.replaceMulti(ids);
-          // The map's own source files go in as for research all and the chat; a stop or a read failure gives none.
-          let referenceGroups: ReferenceGroup[] = [];
-          try {
-            referenceGroups = await this.readMapSourceGroups(new AbortController().signal);
-          } catch {
-            // No sources: the batch runs on the topics alone.
-          }
-          await this.multiResearch.startMultiResearch(
-            { ...request, ...(referenceGroups.length ? { referenceGroups } : {}) },
-            retryBatchKey
-          );
-        })(),
-      this.uiParts.fieldLinks(),
-      names.length >= 2 ||
-        (retryBatchKey !== undefined && this.multiResearch.batchRequests.get(retryBatchKey)?.rewrite === true)
-    );
-    this.uiParts.openMapModal(dialog);
+  private researchStatusState?: ResearchStatus;
+  /** The several-topic research dialog, status bar and retries (research-status.ts). */
+  private get researchStatus(): ResearchStatus {
+    return (this.researchStatusState ??= new ResearchStatus({
+      session: () => this.session,
+      selection: () => this.selection,
+      plugin: () => this.plugin,
+      runAvailability: () => this.runAvailability,
+      cardContext: () => this.cardContext,
+      multiResearch: () => this.multiResearch,
+      uiParts: () => this.uiParts,
+      noteLoading: () => this.noteLoading,
+      closed: () => this.closed,
+      render: () => this.render()
+    }));
   }
-  /** Counts that cannot be misread: succeeded of total, failures, optional current topic and stopped marker. */
-  private batchProgressLabel(counts: string, batch: ExpansionBatchState, current?: string): string {
-    return [
-      counts,
-      batch.failures.length ? t("ui.batch_failed_count", batch.failures.length) : "",
-      batch.status === "running" ? (current ?? "") : "",
-      batch.status === "stopped" ? t("ui.shallow_research_stopped") : ""
-    ]
-      .filter(Boolean)
-      .join(" · ");
-  }
-  /** Failed topics of a finished batch that still exist on the current map. */
-  private retryableFailures(batch: ExpansionBatchState): MapNode[] {
-    if (batch.status === "running" || !this.map) return [];
-    return batch.failedPaths
-      .map(path => this.map!.nodes.find(node => node.path === path))
-      .filter((node): node is MapNode => !!node);
-  }
-  private renderRetryFailedButton(parent: HTMLElement, batchKey: string, batch: ExpansionBatchState): void {
-    const failed = this.retryableFailures(batch);
-    if (failed.length) {
-      this.uiParts.button(parent, t("ui.retry_failed_topics", failed.length), () => this.retryFailed(batchKey));
-      this.renderOtherProviderButton(parent, failed, batchKey);
-    }
-  }
-  /** "Retry with <other provider>": only when {@link otherProviderTarget} has one. Never an automatic switch. */
-  private renderOtherProviderButton(parent: HTMLElement, nodes: MapNode[], retryBatchKey?: string): void {
-    const target = this.runAvailability.otherProviderTarget(nodes);
-    if (!target) return;
-    this.uiParts.button(
-      parent,
-      t("ui.retry_with_other_provider_0", this.plugin.modelLabel(target)),
-      () => void this.retryWithOtherProvider(nodes, target, retryBatchKey)
-    );
-  }
-  /** Retries `nodes` with `model` for this run only (through the batch's run-once model): no setting or frontmatter is written. */
-  private async retryWithOtherProvider(nodes: MapNode[], model: string, retryBatchKey?: string): Promise<void> {
-    if (this.noteLoading.notesLoading()) return;
-    this.selection.replaceMulti(nodes.map(node => node.id));
-    // D4: only the model changes; the batch's requirements, sources, note style and rewrite flag are kept (each topic still
-    // runs in the mode its own note stores). A batch from before this view has none kept: the map's sources are read afresh.
-    const kept = this.multiResearch.batchRequests.get(retryBatchKey ?? this.runAvailability.multiResearchKey());
-    // The button on one card names no batch: the kept flag is this card's only when it failed in that batch.
-    const failed = retryBatchKey
-      ? []
-      : (this.plugin.expansionBatches.get(this.runAvailability.multiResearchKey())?.failedPaths ?? []);
-    const sameBatch = retryBatchKey !== undefined || nodes.every(node => failed.includes(node.path));
-    let referenceGroups = kept?.referenceGroups;
-    if (!kept) {
-      try {
-        referenceGroups = await this.readMapSourceGroups(new AbortController().signal);
-      } catch {
-        referenceGroups = undefined;
-      }
-    }
-    await this.multiResearch.startMultiResearch(
-      {
-        requirements: kept?.requirements ?? "",
-        ...(kept?.noteStyle ? { noteStyle: kept.noteStyle } : {}),
-        ...(sameBatch && kept?.rewrite ? { rewrite: true } : {}),
-        ...(referenceGroups?.length ? { referenceGroups } : {}),
-        model
-      },
-      retryBatchKey,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      { userWords: kept?.userWords ?? [] }
-    );
-  }
-  /** Selects the failed topics and opens the multi-research dialog so the owner can pick another model. */
-  private retryFailed(batchKey: string): void {
-    const batch = this.plugin.expansionBatches.get(batchKey);
-    if (!batch) return;
-    const failed = this.retryableFailures(batch);
-    if (!failed.length) return;
-    this.selection.retryFailed(failed.map(node => node.id));
-    if (!this.closed) this.render();
-    this.openMultiResearch(batchKey);
-  }
-  /** Status bar under the toolbar (same place and look as the AIM status bar) with progress, Stop, and Retry/Dismiss after failures. */
-  private renderMultiResearchStatus(parent: HTMLElement): void {
-    const key = this.runAvailability.multiResearchKey();
-    const state = this.plugin.expansionBatches.get(key);
-    if (!state) return;
-    const running = state.status === "running";
-    if (!running && !state.failures.length) return;
-    const bar = parent.createDiv(`vam-aim-statusbar vam-multi-research-statusbar${running ? " is-active" : ""}`);
-    bar.setAttr("aria-live", "polite");
-    // Several topics run at once: the bar counts them and names the first two, which change as topics finish
-    // (owner pick, mockup 甲, 2026-11-15). One running topic is named alone, as before.
-    const names = state.runningPaths
-      .map(path => this.map?.nodes.find(node => node.path === path))
-      .map(node => (node ? this.notes.get(node.id)?.title : undefined))
-      .filter((name): name is string => !!name);
-    const runningLabel = this.multiResearch.planningBatches.has(key)
-      ? t("ui.research_plan_running")
-      : names.length > 1
-        ? t(
-            state.runningPaths.length > 2 ? "ui.multi_research_running_names_more" : "ui.multi_research_running_names",
-            state.runningPaths.length,
-            names.slice(0, 2).join(t("ui.list_separator"))
-          )
-        : names[0];
-    bar.createSpan({ cls: "vam-aim-status-title", text: t("ui.multi_research") });
-    bar.createSpan({
-      cls: `vam-aim-status-value ${running ? "vam-status-running" : "vam-status-error"}`,
-      text: this.batchProgressLabel(
-        t(running ? "ui.multi_research_progress" : "ui.multi_research_ended", state.succeeded, state.total),
-        state,
-        runningLabel
-      )
-    });
-    if (running) this.uiParts.button(bar, t("ui.stop_research"), () => this.multiResearch.stopMultiResearch());
-    else {
-      this.renderRetryFailedButton(bar, key, state);
-      const dismiss = this.uiParts.button(bar, "×", () => {
-        this.plugin.expansionBatches.delete(key);
-        if (!this.closed) this.render();
-      });
-      dismiss.setAttr("aria-label", t("ui.dismiss"));
-    }
+  private backgroundBarsState?: BackgroundBars;
+  /** The status bars of work behind the map (background-bars.ts). */
+  private get backgroundBars(): BackgroundBars {
+    return (this.backgroundBarsState ??= new BackgroundBars({
+      session: () => this.session,
+      reviewControl: () => this.reviewControl,
+      outlineAi: () => this.outlineAi,
+      titleSuggest: () => this.titleSuggest,
+      mergeFlow: () => this.mergeFlow,
+      researchStageClock: () => this.researchStageClock,
+      noteRecord: () => this.noteRecord,
+      closed: () => this.closed,
+      render: () => this.render()
+    }));
   }
   /**
    * The selection bar's Color popover (batch-popover.ts) above its button: the selection's one colour is pressed, or none

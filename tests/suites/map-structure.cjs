@@ -514,7 +514,7 @@ async function viewHarness(reply, { fragments = false } = {}) {
     await until(() => true); await tick(); await tick(); await tick();
   };
   const press = label => { const action = Notice.all.flatMap(n => n.actions).find(b => b.text === label); assert.ok(action, `notice button ${label}`); action.click(); };
-  const bar = () => { const parent = element('div'); view.renderBackgroundBars(parent); return parent; };
+  const bar = () => { const parent = element('div'); view.backgroundBars.renderBackgroundBars(parent); return parent; };
   return { repo, app, view, plugin, ids, requests, opened, notices, cards, saved, parentOf, start, choose, mapPath, control, Notice, press, bar };
 }
 const fullReply = ids => ({ suggestions: [
@@ -1058,7 +1058,7 @@ integrationTest('tree proposals: a fast double click applies once; a second wind
 
 integrationTest('tree proposals: the status bar shows only when this map has proposals; text from the AI is shown as text', async () => {
   const h = await treeHarness([]);
-  const bars = () => { const parent = element('div'); h.view.renderBackgroundBars(parent); return findAll(parent, i => hasCls(i, 'vam-background-statusbar')); };
+  const bars = () => { const parent = element('div'); h.view.backgroundBars.renderBackgroundBars(parent); return findAll(parent, i => hasCls(i, 'vam-background-statusbar')); };
   h.store.delete('map-a');
   assert.equal(bars().length, 0, 'none means no bar');
   h.store.set('other-map', [treeProposalsFor(h.ids).move]);

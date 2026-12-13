@@ -1130,7 +1130,7 @@ integrationTest('AI merge shows on the cards ("Merging…" chip, running frame) 
   view.mergeFlow.mergeDrafts.tasks.set(view.path, task); fixture.build(); cards = fixture.cards();
   for (const id of ['a', 'b']) { assert.deepEqual(chips(cards[id]), ['Merging…'], `${id} is marked`); assert.equal(cards[id].dataset.status, 'running'); }
   for (const id of ['root', 'c']) { assert.equal(chips(cards[id]).includes('Merging…'), false, `${id} is not`); assert.notEqual(cards[id].dataset.status, 'running'); }
-  const make = selectionDom(); const bar = () => { const parent = make('div'); view.renderBackgroundBars(parent); return parent; };
+  const make = selectionDom(); const bar = () => { const parent = make('div'); view.backgroundBars.renderBackgroundBars(parent); return parent; };
   const all = el => [el, ...el.children.flatMap(all)];
   let texts = all(bar()).map(e => e.text).filter(Boolean);
   assert.ok(texts.includes('Merging:')); assert.ok(texts.includes('a, b'), 'the topic names'); assert.ok(texts.includes('Stop merge'));
@@ -5269,7 +5269,7 @@ function tsBar(options = {}) {
   options.setup?.(f.view);
   let renders = 0; f.view.render = () => { renders++; };
   let opened = 0; f.view.titleSuggest.openTitleSuggestions = () => { opened++; };
-  const bar = () => { const parent = hePatch(dom.element('bars')); f.view.renderBackgroundBars(parent); return parent; };
+  const bar = () => { const parent = hePatch(dom.element('bars')); f.view.backgroundBars.renderBackgroundBars(parent); return parent; };
   return { ...f, bar, renders: () => renders, opened: () => opened };
 }
 const tsReview = parent => dom.find(parent, i => i.tag === 'button' && /^Review \d+ title suggestions$/.test(i.text));

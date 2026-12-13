@@ -1579,7 +1579,7 @@ integrationTest('multi research without a mode override (retry with another prov
   const h = await multiResearchHarness(['A', 'B']);
   await h.repo.updateNote(h.nodes[0].path, { researchMode: 'research' }); await h.repo.updateNote(h.nodes[1].path, { researchMode: 'local' });
   h.view.selection.replaceMulti(h.nodes.map(n => n.id));
-  await h.view.retryWithOtherProvider(h.nodes, 'model-b');
+  await h.view.researchStatus.retryWithOtherProvider(h.nodes, 'model-b');
   await until(() => h.runs.length === 2);
   for (const title of ['A', 'B']) {
     const run = h.runs.find(r => r.title === title);
@@ -1591,9 +1591,9 @@ integrationTest('multi research dialog (requirement change D-2026-12-02): opens 
   const h = await multiResearchHarness(['A', 'B']);
   h.view.notes = new Map(h.nodes.map(n => [n.id, { title: n.id, researchMode: 'local' }]));
   h.view.selection.replaceMulti(h.nodes.map(n => n.id));
-  h.view.openMultiResearch();
+  h.view.researchStatus.openMultiResearch();
   assert.equal(h.opened[0].initialMode, undefined, 'the dialog has no mode'); assert.equal(h.opened[0].modes, undefined);
-  h.view.map.aiMode = 'quick'; h.view.openMultiResearch();
+  h.view.map.aiMode = 'quick'; h.view.researchStatus.openMultiResearch();
   assert.equal(h.opened[1].initialMode, undefined, 'an old stored map value changes nothing'); h.opened.pop();
   delete h.view.map.aiMode;
   // Cancel (nothing submitted): nothing starts.
@@ -1608,7 +1608,7 @@ integrationTest('multi research dialog: the batch the dialog listed runs even if
     const h = await multiResearchHarness(['A', 'B']);
     h.view.notes = new Map(h.nodes.map(n => [n.id, { title: n.id, researchMode: 'local' }]));
     h.view.selection.replaceMulti(h.nodes.map(n => n.id));
-    h.view.openMultiResearch();
+    h.view.researchStatus.openMultiResearch();
     h.view.mapWrite.mapChange = async fn => { fn(h.view.map); change(h.view); };
     h.opened[0].submit({ requirements: '', researchMode: 'local', researchDepth: 'normal', imageSearch: false });
     await until(() => h.runs.length === 2);
@@ -1738,7 +1738,7 @@ integrationTest('selection bar shows Research; starting leaves selection mode an
     addEventListener(n, fn) { this.listeners[n] = fn; }, addClass(n) { this.cls = `${this.cls} ${n}`.trim(); }, setAttr(k, v) { this.attrs[k] = v; } });
   const all = root => [root, ...root.children.flatMap(all)];
   const bar = (view = h.view) => { const root = element('workspace'); view.renderSelectionBar(root); return all(root); };
-  const toolbar = () => { const root = element('content'); h.view.renderMultiResearchStatus(root); return all(root); };
+  const toolbar = () => { const root = element('content'); h.view.researchStatus.renderMultiResearchStatus(root); return all(root); };
   h.view.notes = new Map(h.nodes.map(n => [n.id, { title: n.id }]));
   let items = bar(); const research = () => items.find(i => i.tag === 'button' && /^Research( 1 topic)?$/.test(i.text));
   items = bar(); assert.equal(research(), undefined, 'no topic picked: no bar yet');
@@ -1776,7 +1776,7 @@ integrationTest('the multi research bar counts the topics running and names the 
     createEl(n, v = {}) { const c = element(n, v); this.children.push(c); return c; }, createSpan(v = {}) { const c = element('span', v); this.children.push(c); return c; },
     addEventListener(n, fn) { this.listeners[n] = fn; }, addClass(n) { this.cls = `${this.cls} ${n}`.trim(); }, setAttr(k, v) { this.attrs[k] = v; } });
   const all = root => [root, ...root.children.flatMap(all)];
-  const text = () => { const root = element('content'); h.view.renderMultiResearchStatus(root); return all(root).map(i => i.text).join('|'); };
+  const text = () => { const root = element('content'); h.view.researchStatus.renderMultiResearchStatus(root); return all(root).map(i => i.text).join('|'); };
   h.view.notes = new Map(h.nodes.map((n, index) => [n.id, { title: 'ABCDEFGHIJKLMN'[index] }]));
   h.view.selection.replaceMulti(h.nodes.map(n => n.id));
   await h.view.multiResearch.startMultiResearch(h.request); await until(() => h.runs.length === 12);
@@ -3342,7 +3342,7 @@ integrationTest('map sources: multi research (dialog, other-provider retry) send
   for (const finish of h.finish.values()) finish();
   await until(() => h.plugin.expansionBatches.get(h.key).status !== 'running');
   h.runs.length = 0; h.view.noteLoading.notesLoading = () => false;
-  await h.view.retryWithOtherProvider(h.nodes, 'model-b');
+  await h.view.researchStatus.retryWithOtherProvider(h.nodes, 'model-b');
   await until(() => h.runs.length === 2);
   for (const run of h.runs) assert.ok(hasMapSource(run.options.referenceGroups), 'the switch-model retry carries the sources'); assert.equal(h.runs[0].runOnce.model, 'model-b');
 });
@@ -3382,7 +3382,7 @@ integrationTest('map sources: a batch whose sources need condensing condenses on
   }
 });
 test('map sources: no research-family entry reads the map sources any other way than readMapSourceGroups (the scrubbing exit)', () => {
-  const source = ['view', 'card-task-context'].map(name => fs.readFileSync(path.join(__dirname, `../../experiences/visual-map/${name}.ts`), 'utf8')).join('\n');
+  const source = ['view', 'card-task-context', 'research-status'].map(name => fs.readFileSync(path.join(__dirname, `../../experiences/visual-map/${name}.ts`), 'utf8')).join('\n');
   assert.equal([...source.matchAll(/\.mapSources\(/g)].length, 0, 'no direct mapSources( call outside the exit');
   assert.equal([...source.matchAll(/readSourceGroups\(/g)].length, 1, 'readSourceGroups is called only by readMapSourceGroups');
 });

@@ -539,7 +539,7 @@ test('R8-1: research all, only that root is left to integrate and it has two blo
 const ENTRIES = [
   { name: 'multi-select', ra: false, start: async h => { h.select([...h.kids.map(k => k.id), h.otherKid.id]); await startPlain(h); } },
   { name: 'chat batch', ra: false, start: async h => { h.select([...h.kids.map(k => k.id), h.otherKid.id]); await startRaw(h); } },
-  { name: 'retry', ra: false, start: async h => { await h.view.retryWithOtherProvider([...h.kids, h.otherKid], 'gpt-6-luna'); } },
+  { name: 'retry', ra: false, start: async h => { await h.view.researchStatus.retryWithOtherProvider([...h.kids, h.otherKid], 'gpt-6-luna'); } },
   { name: 'research all', ra: true, start: async h => { await h.view.researchAll.startResearchAll(); } },
   { name: 'research all (integrate card)', ra: true, integrate: true, start: async h => { await h.view.researchAll.startResearchAll(); } },
   { name: 'topic chat single', ra: false, topic: true, start: async h => { const node = h.otherKid; h.topic = await h.view.topicChatWork.runTopicChatResearch(node, { title: 'OtherKid', prompt: '' }, 'en', '', new AbortController().signal); } }

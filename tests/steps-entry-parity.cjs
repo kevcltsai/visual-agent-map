@@ -125,13 +125,13 @@ test('request level: the multi-select dialog and "retry with another provider" c
   Object.assign(view.uiParts, { fieldLinks: () => ({}), openMapModal: dialog => { view.dialog = dialog; } });
   view.multiResearch.startMultiResearch = async request => { sent.push(request); };
   view.selection.replaceMulti(['a']);
-  view.openMultiResearch();
+  view.researchStatus.openMultiResearch();
   view.dialog.submit({ requirements: 'x' });
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(JSON.parse(JSON.stringify(sent[0].referenceGroups)), MAP_GROUPS, 'dialog: map sources');
   // The batch the dialog started is what "retry with another provider" repeats: sources and requirements stay, the model changes.
   view.multiResearch.batchRequests.set('multi', sent[0]);
-  await view.retryWithOtherProvider([NODE], 'claude:sonnet', 'multi');
+  await view.researchStatus.retryWithOtherProvider([NODE], 'claude:sonnet', 'multi');
   assert.deepEqual(JSON.parse(JSON.stringify(sent[1].referenceGroups)), MAP_GROUPS, 'retry: map sources');
   assert.equal(sent[1].requirements, 'x');
   assert.equal(sent[1].model, 'claude:sonnet');

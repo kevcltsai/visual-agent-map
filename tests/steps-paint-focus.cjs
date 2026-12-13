@@ -106,10 +106,15 @@ async function harness() {
   canvas.holdMapFocus = () => { log.push('holdMapFocus'); const restore = hold(); return () => { log.push('keepMapFocus'); return restore(); }; };
   const chatWindow = view.chatWindow, detach = chatWindow.detachMapChat.bind(chatWindow);
   chatWindow.detachMapChat = () => { log.push('detachMapChat'); const restore = detach(); return () => { log.push('restoreChat'); return restore(); }; };
-  for (const name of ['detachTopicChat', 'remountTopicChat', 'focusInlineName', 'focusInlineSummary', 'applyPresentationMarks']) spy(name, name);
+  const topicChats = view.topicChatWindows;
+  for (const name of ['detachTopicChat', 'remountTopicChat']) {
+    const call = topicChats[name].bind(topicChats);
+    topicChats[name] = (...args) => { log.push(name); return call(...args); };
+  }
+  for (const name of ['focusInlineName', 'focusInlineSummary', 'applyPresentationMarks']) spy(name, name);
   const search = view.mapFind, marks = search.applySearchMarks.bind(search);
   search.applySearchMarks = () => { log.push('applySearchMarks'); return marks(); };
-  view.anchorDragCancel = arg => { log.push('anchorDragCancel(' + arg + ')'); };
+  view.imageAnchors.anchorDragCancel = arg => { log.push('anchorDragCancel(' + arg + ')'); };
   const emptyOnce = contentEl.empty.bind(contentEl); contentEl.empty = () => { log.push('contentEl.empty'); emptyOnce(); };
   const focused = [];
   contentEl.addEventListener('focusin', event => { focused.push({ el: event.target, restoring: view.mapCanvas.restoringFocus }); if (view.mapCanvas.restoringFocus) log.push('cardFocus'); });

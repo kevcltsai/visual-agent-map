@@ -216,7 +216,7 @@ test('selecting a topic highlights its anchor lines and dims the others; focusin
   assert.ok(toA.hasClass('is-related') && !toA.hasClass('is-dimmed'));
   assert.ok(toB.hasClass('is-dimmed') && !toB.hasClass('is-related'));
   h.view.selection.setSelected(null);
-  h.view.hoverAnchor = 'img1\u0000p2'; h.view.syncRelationClasses();
+  h.view.imageAnchors.hoverAnchor = 'img1\u0000p2'; h.view.syncRelationClasses();
   assert.ok(toB.hasClass('is-related') && !toA.hasClass('is-related'));
 });
 
@@ -280,7 +280,7 @@ test('P4 ring line: moving the picture moves the straight line with it (the prev
   assert.equal(h.pathOf(KEY('img1', 'p1', 'a')).attrs.d, geometry.pointToBoxStraightPathData({ x: 200, y: 1650 }, { x: 400, y: 1000, width: 280, height: 100 }, 'top', true));
 });
 
-const dotOf = (h, id) => { const dot = element('button', 'vam-anchor'); dot.isConnected = true; h.view.anchorDots.set(`img1${SEP}${id}`, dot); return dot; };
+const dotOf = (h, id) => { const dot = element('button', 'vam-anchor'); dot.isConnected = true; h.view.imageAnchors.anchorDots.set(`img1${SEP}${id}`, dot); return dot; };
 const state = (h, key) => { const p = h.pathOf(key); return `${p.hasClass('is-related') ? 'R' : '-'}${p.hasClass('is-dimmed') ? 'D' : '-'}`; };
 
 test('A11 emphasis: a selected, a hovered and a focused card (and a hovered anchor) give the same result; leaving restores', () => {
@@ -297,9 +297,9 @@ test('A11 emphasis: a selected, a hovered and a focused card (and a hovered anch
   assert.deepEqual([state(h, A), state(h, B), dotA.hasClass('is-related')], ['--', '--', false], 'cleared');
   h.view.hoverTopic = 'a'; h.view.syncRelationClasses();
   assert.deepEqual([state(h, A), state(h, B), dotA.hasClass('is-related'), dotB.hasClass('is-related')], bySelect, 'card hover (and focus, which sets the same state) = selection');
-  h.view.hoverTopic = null; h.view.hoverAnchor = `img1${SEP}p1`; h.view.syncRelationClasses();
+  h.view.hoverTopic = null; h.view.imageAnchors.hoverAnchor = `img1${SEP}p1`; h.view.syncRelationClasses();
   assert.deepEqual([state(h, A), state(h, B), dotA.hasClass('is-related'), dotB.hasClass('is-related')], bySelect, 'anchor hover/focus = card');
-  h.view.hoverAnchor = null; h.view.syncRelationClasses();
+  h.view.imageAnchors.hoverAnchor = null; h.view.syncRelationClasses();
   assert.deepEqual([state(h, A), state(h, B), dotA.hasClass('is-related')], ['--', '--', false]);
 });
 
@@ -714,7 +714,7 @@ test('pick mode: clicking an annotated image starts placing; Enter writes the an
   dom.button(h.modals.at(-1).modalEl, 'Place a new point on an image').click();
   const n = h.view.history.past.length;
   h.view.contentEl.fire('click', { target: el, clientX: 0, clientY: 0 });
-  assert.ok(h.view.placing, 'now in the place mode of P3b');
+  assert.ok(h.view.imageAnchors.placing, 'now in the place mode of P3b');
   h.view.mapCanvas.stageEl.fire('keydown', { key: 'Enter', target: el, preventDefault() {} });
   await h.settle();
   const [img] = await h.onDisk();

@@ -60,7 +60,7 @@ integrationTest('node plus adds a child without opening a duplicate right-click 
   events.get('div:pointerup')({ type: 'pointerup', clientX: 0, clientY: 0 });
   assert.deepEqual(details, [], 'a pointer tap selects without opening the sidebar note');
   assert.equal(opened.filter(([, mode]) => mode === 'edit').length, 0);
-  view.suppressClickUntil = 0; events.get('div:click')({ target: { closest: () => null }, metaKey: false, ctrlKey: false });
+  view.canvasHold.suppressClickUntil = 0; events.get('div:click')({ target: { closest: () => null }, metaKey: false, ctrlKey: false });
   assert.deepEqual(details, []);
   detailsShown = true;
   events.get('div:click')({ target: { closest: () => null }, metaKey: false, ctrlKey: false });
@@ -921,7 +921,7 @@ integrationTest('Space on a card with subtopics folds or unfolds it on key-up (f
   const cards = fixture.cards(); const folded = [];
   view.toggleCollapsed = node => folded.push(node.id);
   const down = (id, init = {}) => { const event = { code: 'Space', key: ' ', target: cards[id], prevented: false, preventDefault() { this.prevented = true; }, ...init }; cards[id].handlers.get('keydown')(event); return event; };
-  const up = () => view.onSpaceKeyUp();
+  const up = () => view.canvasHold.onSpaceKeyUp();
   // plain press and release: one fold, focus named before the repaint
   assert.equal(down('a').prevented, true); assert.deepEqual(folded, [], 'nothing folds on key-down'); up();
   assert.deepEqual(folded, ['a']); assert.equal(view.mapCanvas.focusNodeId, 'a'); up(); assert.deepEqual(folded, ['a'], 'a second key-up does not fold again');
@@ -930,22 +930,22 @@ integrationTest('Space on a card with subtopics folds or unfolds it on key-up (f
   down('a'); down('a', { repeat: true }); down('a', { repeat: true }); up(); assert.deepEqual(folded, ['a']);
   folded.length = 0;
   // a pan began while Space was down
-  down('a'); view.spaceHeld = true; view.mapCanvas.viewportEl = selectionDom()('viewport'); view.transform = () => {}; view.saveViewport = () => {}; view.setupPan();
+  down('a'); view.canvasHold.spaceHeld = true; view.mapCanvas.viewportEl = selectionDom()('viewport'); view.transform = () => {}; view.saveViewport = () => {}; view.setupPan();
   view.mapCanvas.viewportEl.handlers.get('pointerdown')({ target: { closest: () => null }, button: 0, clientX: 0, clientY: 0, pointerId: 1, altKey: false, shiftKey: false, preventDefault() {} });
-  view.spaceHeld = false; up(); assert.deepEqual(folded, [], 'pan then release: no fold');
+  view.canvasHold.spaceHeld = false; up(); assert.deepEqual(folded, [], 'pan then release: no fold');
   // key held through a pan: a later repeat keydown must not re-arm the fold
-  down('a'); view.spaceHeld = true;
+  down('a'); view.canvasHold.spaceHeld = true;
   view.mapCanvas.viewportEl.handlers.get('pointerdown')({ target: { closest: () => null }, button: 0, clientX: 0, clientY: 0, pointerId: 1, altKey: false, shiftKey: false, preventDefault() {} });
-  down('a', { repeat: true }); view.spaceHeld = false; up(); assert.deepEqual(folded, [], 'a repeat after a pan does not re-arm');
+  down('a', { repeat: true }); view.canvasHold.spaceHeld = false; up(); assert.deepEqual(folded, [], 'a repeat after a pan does not re-arm');
   // Space held, press and drag on a card (the viewport also sees it): no fold on release
-  down('a'); view.spaceHeld = true;
+  down('a'); view.canvasHold.spaceHeld = true;
   view.mapCanvas.viewportEl.handlers.get('pointerdown')({ target: { closest: selector => (selector === '.vam-node' ? {} : null) }, button: 0, clientX: 0, clientY: 0, pointerId: 1, altKey: false, shiftKey: false, preventDefault() {} });
-  view.spaceHeld = false; up(); assert.deepEqual(folded, [], 'dragging a card with Space held: no fold');
+  view.canvasHold.spaceHeld = false; up(); assert.deepEqual(folded, [], 'dragging a card with Space held: no fold');
   // window blur clears the pending fold
-  down('a'); view.onWindowBlur(); up(); assert.deepEqual(folded, [], 'blur then release: no fold'); assert.equal(view.spaceHeld, false);
+  down('a'); view.canvasHold.onWindowBlur(); up(); assert.deepEqual(folded, [], 'blur then release: no fold'); assert.equal(view.canvasHold.spaceHeld, false);
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
-  assert.match(source, /"blur", \(\) => this\.onWindowBlur\(\)/, 'the window blur listener runs onWindowBlur');
-  assert.match(source, /if \(event\.code === "Space"\) \{\s*this\.spaceHeld = false;\s*this\.onSpaceKeyUp\(\);/, 'the window key-up carries out the fold');
+  assert.match(source, /"blur", \(\) => this\.canvasHold\.onWindowBlur\(\)/, 'the window blur listener runs onWindowBlur');
+  assert.match(source, /if \(event\.code === "Space"\) \{\s*this\.canvasHold\.spaceHeld = false;\s*this\.canvasHold\.onSpaceKeyUp\(\);/, 'the window key-up carries out the fold');
   // no subtopics: no fold and no preventDefault (the key keeps its normal meaning)
   const leaf = down('c'); assert.equal(leaf.prevented, false); up(); assert.deepEqual(folded, []);
   // composing, any modifier, target other than the card
@@ -1111,14 +1111,14 @@ const dragFixture = () => {
 integrationTest('dragging repaints only the edges touching the card, batched in one animation frame', () => {
   const { view, events, childCard, near, far, down, frames } = dragFixture();
   down();
-  assert.equal(view.dragging, true);
+  assert.equal(view.canvasHold.dragging, true);
   events.get('pointermove')({ clientX: 50, clientY: 20 }); events.get('pointermove')({ clientX: 60, clientY: 30 }); events.get('pointermove')({ clientX: 70, clientY: 40 });
   assert.equal(frames.length, 1, 'three pointer moves share one frame'); assert.equal(near.attrs.length, 0, 'nothing is painted before the frame');
   frames[0]();
   assert.equal(near.attrs.length, 1); assert.equal(far.attrs.length, 0, 'an edge that does not touch the card is not changed');
   assert.equal(near.attrs[0][1], 'M 280 50 C 385 50, -35 90, 70 90', 'the edge ends at the card\'s new left edge'); assert.equal(childCard.style.left, '70px'); assert.equal(childCard.style.top, '40px');
   events.get('pointerup')({ type: 'pointerup' });
-  assert.equal(view.dragging, false); assert.equal(events.has('pointermove'), false, 'listeners are removed');
+  assert.equal(view.canvasHold.dragging, false); assert.equal(events.has('pointermove'), false, 'listeners are removed');
 });
 integrationTest('AI merge shows on the cards ("Merging…" chip, running frame) and in the status bar with Stop, and clears with the task', () => {
   const fixture = selectionView(load); const { view } = fixture;
@@ -1154,9 +1154,9 @@ integrationTest('lostpointercapture, pointercancel, a render mid-drag and closin
   for (const ending of ['lostpointercapture', 'pointercancel']) {
     const { view, events, childCard, near, down, frames, cancelled } = dragFixture();
     down(); events.get('pointermove')({ clientX: 50, clientY: 50 });
-    assert.equal(view.dragging, true); assert.equal(frames.length, 1);
+    assert.equal(view.canvasHold.dragging, true); assert.equal(frames.length, 1);
     events.get(ending)({ type: ending });
-    assert.equal(view.dragging, false, `${ending} ends the drag`); assert.deepEqual(cancelled, [1], 'the pending frame is cancelled');
+    assert.equal(view.canvasHold.dragging, false, `${ending} ends the drag`); assert.deepEqual(cancelled, [1], 'the pending frame is cancelled');
     assert.equal(childCard.style.left, '0px', 'the card goes back to where it started');
     assert.deepEqual([...events.keys()], ['pointerdown'], 'only the permanent pointerdown listener remains');
   }
@@ -1164,12 +1164,12 @@ integrationTest('lostpointercapture, pointercancel, a render mid-drag and closin
     down(); events.get('pointermove')({ clientX: 50, clientY: 50 });
     view.render = Object.getPrototypeOf(view).render; view.closed = true;
     view.render();
-    assert.equal(view.dragging, false, 'a render mid-drag cannot leave dragging stuck'); assert.deepEqual(cancelled, [1]); assert.deepEqual([...events.keys()], ['pointerdown']); void frames; }
+    assert.equal(view.canvasHold.dragging, false, 'a render mid-drag cannot leave dragging stuck'); assert.deepEqual(cancelled, [1]); assert.deepEqual([...events.keys()], ['pointerdown']); void frames; }
   { const { view, events, down, cancelled } = dragFixture();
     down(); events.get('pointermove')({ clientX: 50, clientY: 50 });
     view.render = Object.getPrototypeOf(view).render;
     await view.onClose();
-    assert.equal(view.dragging, false); assert.deepEqual(cancelled, [1], 'closing the view cancels the pending frame'); }
+    assert.equal(view.canvasHold.dragging, false); assert.deepEqual(cancelled, [1], 'closing the view cancels the pending frame'); }
 });
 integrationTest('N4: startup opens no topic outline; first install opens only its blank map, while the outline command stays', async () => {
   const { default: Plugin } = load('main.ts', { obsidian });
@@ -1682,7 +1682,7 @@ integrationTest('Cmd/Ctrl+click: the first click on a second card enters selecti
     assert.deepEqual([...view.selection.state.multiSelected].sort(), ['a', 'b'], 'the plain-selected card A joins B');
     assert.equal(view.selection.state.multiSelectMode, true); assert.equal(fixture.renders(), 1, 'the selection bar appears via a render');
     // Inside the mode a Cmd/Ctrl+click toggles instead of being swallowed.
-    const click = id => { view.suppressClickUntil = 0; cards[id].handlers.get('click')({ target, metaKey: key === 'metaKey', ctrlKey: key === 'ctrlKey' }); };
+    const click = id => { view.canvasHold.suppressClickUntil = 0; cards[id].handlers.get('click')({ target, metaKey: key === 'metaKey', ctrlKey: key === 'ctrlKey' }); };
     click('c');
     assert.deepEqual([...view.selection.state.multiSelected].sort(), ['a', 'b', 'c']);
     click('a');
@@ -1754,8 +1754,8 @@ integrationTest('box selection: Shift+drag enters selection mode, an empty box c
   // Plain drag adds; Space+drag and the middle button pan instead of boxing.
   down({ clientX: 150, clientY: 90 }); drag(350, 200);
   assert.deepEqual([...view.selection.state.multiSelected].sort(), ['a', 'b', 'c']);
-  view.spaceHeld = true; down(); assert.equal(viewport.classes.has('is-marquee'), false); assert.equal(viewport.classes.has('is-panning'), true); viewport.handlers.get('pointerup')({});
-  view.spaceHeld = false; viewport.classes.delete('is-panning');
+  view.canvasHold.spaceHeld = true; down(); assert.equal(viewport.classes.has('is-marquee'), false); assert.equal(viewport.classes.has('is-panning'), true); viewport.handlers.get('pointerup')({});
+  view.canvasHold.spaceHeld = false; viewport.classes.delete('is-panning');
   down({ button: 1 }); assert.equal(viewport.classes.has('is-panning'), true); assert.equal(viewport.classes.has('is-marquee'), false);
   viewport.handlers.get('pointerup')({});
 });

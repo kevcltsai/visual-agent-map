@@ -74,6 +74,7 @@ import { RelationLines } from "./relation-lines";
 import { PlanBlocks } from "./plan-blocks";
 import { OutlineImportRun } from "./outline-import-run";
 import { CrossMapPaste } from "./cross-map-paste";
+import { CanvasHold } from "./canvas-hold";
 import { CardDragLines } from "./card-drag-lines";
 import { ChatWindow } from "./chat-window";
 import { ChatControl } from "./chat-controller";
@@ -485,8 +486,6 @@ function withoutAimFields(node: MapNode): MapNode {
 }
 // Pointer events on the document that end a card drag whose card did not get them.
 const DOC_DRAG_ENDS = ["pointerup", "pointercancel", "lostpointercapture"] as const;
-/** How far (px) the pointer moves from a completed click before its tool-row pan runs: past a double-click's jitter. */
-const CLICK_PAN_SLOP = 8;
 /** Zoom below which a card's tool row is hidden (its counter-scaled size would cover the neighbouring cards). */
 const TOOLS_MIN_ZOOM = 0.6;
 /** This device's last Share destination for Markdown, PNG and SVG (Obsidian local storage, per vault). */
@@ -1142,24 +1141,27 @@ export class VisualAgentMapView extends ItemView {
   /** The picture-book start card while it is open (closed with the view). */
   private bookStartModal: BookStartModal | null = null;
   private researchRenderTimer: number | null = null;
-  private dragging = false;
-  // A repaint asked for mid-drag waits here; the drag's settle runs it once.
-  private renderAfterDrag = false;
-  /** Ends the drag in progress (listeners, pending frame, flag); set only while a card is being dragged. */
-  private dragCleanup: (() => void) | null = null;
-  /** The map a card drag started on; a drag that outlives it must not write to, or add a reference from, another map. */
-  private dragOrigin: { id: string; path: string } | null = null;
   private dragFrame: number | null = null;
   /** A viewport write is already waiting in the queue; it reads the viewport when it runs, so later saves join it. */
   private viewportQueued = false;
   /** The spine of each fishbone head on screen, keyed by the head's node id; a drag recomputes it. */
   private spineEls = new Map<string, SVGPathElement>();
   /** Evidence links already reported as the wrong way round, so a redraw does not log them again. */
-  private suppressClickUntil = 0;
-  /** Space held down: a drag pans the map even while selecting topics. */
-  private spaceHeld = false;
-  /** The card a plain Space press on it will fold or unfold when the key comes up (no pan started meanwhile). */
-  private spacePendingNodeId: string | null = null;
+  private canvasHoldState?: CanvasHold;
+  /** When the canvas must stay put: drags, presses, Space and pending clicks (canvas-hold.ts). */
+  private get canvasHold(): CanvasHold {
+    return (this.canvasHoldState ??= new CanvasHold({
+      session: () => this.session,
+      mapCanvas: () => this.mapCanvas,
+      selection: () => this.selection,
+      chatHighlight: () => this.chatHighlight,
+      contentEl: () => this.contentEl,
+      closed: () => this.closed,
+      render: () => this.render(),
+      alignCardTools: card => this.alignCardTools(card),
+      cardKeyAction: (id, node, event) => this.cardKeyAction(id, node, event)
+    }));
+  }
   private mapLayoutState?: MapLayout;
   /** Card sizes and arranging (map-layout.ts). */
   private get mapLayout(): MapLayout {
@@ -1334,8 +1336,6 @@ export class VisualAgentMapView extends ItemView {
   private canvasControlsEl: HTMLElement | null = null;
   private statusBarObserver: ResizeObserver | null = null;
   private statusBarObserved: Element | null = null;
-  /** True only while a repaint opens a card title/summary field or hands focus back from one: the tool row must not pan the canvas then. */
-  private keepCanvasOnFieldRestore = false;
   private onMapWindowFocus(): void {
     if (!this.mapCanvas.focusRestorePending) return;
     this.mapCanvas.focusRestorePending = false;
@@ -1405,7 +1405,7 @@ export class VisualAgentMapView extends ItemView {
       load.raf = null;
       if (this.noteLoad !== load || !load.isCurrent() || !load.framed) return;
       // A drag keeps its card: the batch waits for the next frame, the drop repaints anyway.
-      if (this.dragging) {
+      if (this.canvasHold.dragging) {
         this.scheduleLoadBatch(load);
         return;
       }
@@ -1700,15 +1700,15 @@ export class VisualAgentMapView extends ItemView {
           targetIs(event.target, HTMLElement) && event.target.closest("input, textarea, select, [contenteditable=true]")
         )
       )
-        this.spaceHeld = true;
+        this.canvasHold.spaceHeld = true;
     });
     this.registerDomEvent(this.contentEl.win ?? window, "keyup", event => {
       if (event.code === "Space") {
-        this.spaceHeld = false;
-        this.onSpaceKeyUp();
+        this.canvasHold.spaceHeld = false;
+        this.canvasHold.onSpaceKeyUp();
       }
     });
-    this.registerDomEvent(this.contentEl.win ?? window, "blur", () => this.onWindowBlur());
+    this.registerDomEvent(this.contentEl.win ?? window, "blur", () => this.canvasHold.onWindowBlur());
     this.registerDomEvent(this.contentEl.ownerDocument?.defaultView ?? window, "focus", () => this.onMapWindowFocus());
     // Copy and paste of branches: on the document, popout windows included (decision #29, evidence/clipboard-mime.md).
     this.mapClipboard.bindClipboard();
@@ -2232,7 +2232,7 @@ export class VisualAgentMapView extends ItemView {
     if (!input || !input.isConnected || !this.inlineName) return;
     this.guardInlineNameFocus(input);
     this.mapCanvas.restoringFocus = true;
-    this.keepCanvasOnFieldRestore = true;
+    this.canvasHold.keepCanvasOnFieldRestore = true;
     try {
       input.focus({ preventScroll: true });
       // `fresh` lasts until the user types or clicks in the field: a repaint or the second focus after addNode
@@ -2244,7 +2244,7 @@ export class VisualAgentMapView extends ItemView {
       }
     } finally {
       this.mapCanvas.restoringFocus = false;
-      this.keepCanvasOnFieldRestore = false;
+      this.canvasHold.keepCanvasOnFieldRestore = false;
     }
   }
   /** After a repaint: the live summary field takes focus with the caret where the click was (or at the end). */
@@ -2252,7 +2252,7 @@ export class VisualAgentMapView extends ItemView {
     const area = this.inlineSummaryInput;
     if (!area || !area.isConnected || !this.inlineSummary) return;
     this.mapCanvas.restoringFocus = true;
-    this.keepCanvasOnFieldRestore = true;
+    this.canvasHold.keepCanvasOnFieldRestore = true;
     try {
       area.focus({ preventScroll: true });
       const at = Math.min(this.inlineSummary.caret ?? area.value.length, area.value.length);
@@ -2260,7 +2260,7 @@ export class VisualAgentMapView extends ItemView {
       this.summaries.growSummaryInput(area);
     } finally {
       this.mapCanvas.restoringFocus = false;
-      this.keepCanvasOnFieldRestore = false;
+      this.canvasHold.keepCanvasOnFieldRestore = false;
     }
   }
   /** Shows only `id` and its branch (by its own collapsed flags). Viewport, selection and scroll come back on leaving; nothing is written. */
@@ -2344,7 +2344,7 @@ export class VisualAgentMapView extends ItemView {
     const handBackFocus = (): void => {
       if (!parentId) return;
       this.mapCanvas.focusNodeId = parentId;
-      this.keepCanvasOnFieldRestore = true; // the repaint that hands focus back must not pan (consumed by render)
+      this.canvasHold.keepCanvasOnFieldRestore = true; // the repaint that hands focus back must not pan (consumed by render)
     };
     if (this.history.undoEntry !== step) {
       // Something else was recorded since the topic was made: it stays (no silent undo of another change).
@@ -2436,7 +2436,7 @@ export class VisualAgentMapView extends ItemView {
     const note = this.notes.get(node.id);
     if (!note || !this.cardTextEditable() || this.inlineName) return;
     // The field opens where the user is looking: a click's held tool-row pan must not move it away.
-    this.clickPan?.stop();
+    this.canvasHold.clickPan?.stop();
     this.suspendInlineSummary?.();
     this.inlineSummary = null;
     this.inlineName = {
@@ -2475,7 +2475,7 @@ export class VisualAgentMapView extends ItemView {
   private startCardSummaryEdit(node: MapNode, caret: number | null = null): void {
     const note = this.notes.get(node.id);
     if (!note || !this.cardTextEditable() || this.inlineSummary || this.inlineName) return;
-    this.clickPan?.stop();
+    this.canvasHold.clickPan?.stop();
     const original = isPlaceholder(note.summary) ? "" : note.summary;
     this.inlineSummary = { id: node.id, draft: original, original, caret };
     this.render();
@@ -2508,7 +2508,7 @@ export class VisualAgentMapView extends ItemView {
       // Enter or Esc hands the keyboard back to the card (leaving by click or Tab goes where the user went).
       if (keepFocus) {
         this.mapCanvas.focusNodeId = node.id;
-        this.keepCanvasOnFieldRestore = true; // the repaint that hands focus back must not pan (consumed by render)
+        this.canvasHold.keepCanvasOnFieldRestore = true; // the repaint that hands focus back must not pan (consumed by render)
       }
       if (!save || value === state.original.trim()) this.renderAfterRelease();
       else
@@ -2598,7 +2598,7 @@ export class VisualAgentMapView extends ItemView {
     this.researchAll.stopResearchAll();
     this.treeProof.leaveTreeProof();
     this.researchAll.stopPlanning();
-    this.clickPan?.stop();
+    this.canvasHold.clickPan?.stop();
     this.branchFocus = null;
     // A run-all batch stops with its view: nothing it has in flight is written afterwards.
     this.livingRun.leavePromptBatches();
@@ -2615,7 +2615,7 @@ export class VisualAgentMapView extends ItemView {
     this.toolPlacementObserver = null;
     this.toolPlacementObserved = [];
     this.statusBarObserved = null;
-    this.renderAfterDrag = false;
+    this.canvasHold.renderAfterDrag = false;
     this.mapCanvas.announcer?.remove();
     this.mapCanvas.announcer = null;
     this.researchStageClock.announcedStages.clear();
@@ -2649,7 +2649,7 @@ export class VisualAgentMapView extends ItemView {
     if (this.inlineNameGuardTimer !== null) window.clearTimeout(this.inlineNameGuardTimer);
     this.inlineNameGuardTimer = null;
     this.hoverCard?.remove();
-    this.dragCleanup?.();
+    this.canvasHold.dragCleanup?.();
     this.imageAnchors.anchorDragCancel?.(false);
     // Closing the map's view stops its picture-book run (resumable); the run's calls cannot outlive the view that drives them.
     if (this.path) void this.plugin.bookPipelineRuns?.stop(this.path);
@@ -3788,7 +3788,7 @@ export class VisualAgentMapView extends ItemView {
       if (this.refreshTimer !== timer) return;
       this.refreshTimer = null;
       if (!isCurrent()) return;
-      if (this.dragging) {
+      if (this.canvasHold.dragging) {
         this.changed(file);
         return;
       }
@@ -3981,7 +3981,7 @@ export class VisualAgentMapView extends ItemView {
       if (this.closed) return;
       // Like AIM progress: never interrupt a drag or an open input; try again shortly instead.
       const typing = this.mapCanvas.typingInField();
-      if (this.dragging || typing) this.scheduleResearchRender();
+      if (this.canvasHold.dragging || typing) this.scheduleResearchRender();
       else this.mapCanvas.renderPreservingFocus();
     }, 150);
   }
@@ -4695,7 +4695,7 @@ export class VisualAgentMapView extends ItemView {
       openAddMenu: (event, parent, afterTextId) => this.openAddMenu(event, parent, afterTextId),
       openUnlinkMenu: (id, anchor) => this.openUnlinkMenu(id, anchor),
       liveLinks: text => this.liveLinks(text),
-      suppressClicksUntil: time => (this.suppressClickUntil = time)
+      suppressClicksUntil: time => (this.canvasHold.suppressClickUntil = time)
     }));
   }
   /** The cards a free text block still links to (a link whose card is gone is skipped here and cleaned on the next write). */
@@ -5612,27 +5612,6 @@ export class VisualAgentMapView extends ItemView {
       this.toggleCollapsed(node);
     });
   }
-  /** Space down on a focused card: a plain press arms a fold that the key-up carries out unless a pan began. */
-  private onCardSpaceDown(event: KeyboardEvent, node: MapNode): boolean {
-    if (event.code !== "Space" || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.isComposing)
-      return false;
-    // The fold is the card action list's (cardKeyAction): offered only with subtopics, refused in selection mode, while
-    // the notes load and while presenting.
-    if (!this.cardKeyAction("toggle-collapse", node, event)) return false;
-    event.preventDefault();
-    if (!event.repeat) this.spacePendingNodeId = node.id;
-    return true;
-  }
-  private onWindowBlur(): void {
-    this.spaceHeld = false;
-    this.spacePendingNodeId = null;
-  }
-  private onSpaceKeyUp(): void {
-    const id = this.spacePendingNodeId;
-    this.spacePendingNodeId = null;
-    const node = id ? this.map?.nodes.find(item => item.id === id) : undefined;
-    if (node) this.cardKeyAction("toggle-collapse", node)?.();
-  }
   /** True while the notes load on a map shown for editing: a card's list still opens, its writing rows greyed (the toolbar draws no ⋯ in topic selection, so no menu there). */
   private cardMenuWhileLoading(): boolean {
     return !!this.map && !this.presentation && this.notesLoading() && !this.selection.state.multiSelectMode;
@@ -6327,7 +6306,7 @@ export class VisualAgentMapView extends ItemView {
       // The chat field is a text field too, but it is where the user waits for the map to change: only an IME
       // composition in it counts as editing (same rule as changed()).
       const editing = this.mapCanvas.typingInField();
-      if ((!editing || structureChanged) && !this.dragging) this.render();
+      if ((!editing || structureChanged) && !this.canvasHold.dragging) this.render();
       else {
         // Cards are refreshed without redrawing the edges each time (a redraw reads every card's layout); once at the end.
         this.livingRun.aiStatusMemo.clear();
@@ -6808,21 +6787,21 @@ export class VisualAgentMapView extends ItemView {
     // A hidden tab paints like any other (outline, title, canvas), so its other consumers stay live; its measures are 0, so it paints again when shown.
     if (!this.closed && this.mapCanvas.hiddenTab()) this.renderWhenShown = true;
     // Repainting would replace the dragged card and drop its pointer capture, so wait for the drop (a closed view still ends the drag below).
-    if (this.dragging && !this.closed) {
-      if (!this.dragStale()) {
-        this.renderAfterDrag = true;
+    if (this.canvasHold.dragging && !this.closed) {
+      if (!this.canvasHold.dragStale()) {
+        this.canvasHold.renderAfterDrag = true;
         return;
       }
       // The map the drag started on is gone (another map opened, or it was deleted): end the drag and repaint now.
-      this.dragCleanup?.();
-      this.renderAfterDrag = false;
+      this.canvasHold.dragCleanup?.();
+      this.canvasHold.renderAfterDrag = false;
     }
     this.imageAnchors.anchorDragCancel?.(false);
     this.livingRun.aiStatusMemo.clear();
     this.paintCount++;
     this.emptyMapEl = null;
     // The dragged card is about to be replaced, so its pointer events would never arrive and the drag would stay "on".
-    this.dragCleanup?.();
+    this.canvasHold.dragCleanup?.();
     // A repaint replaces the text editor's textarea: keep what was typed and reopen it afterwards (not a blur commit).
     if (this.textNodes.suspendTextEdit) this.textNodes.textEditDraft = this.textNodes.suspendTextEdit();
     if (this.closed) return;
@@ -7146,7 +7125,7 @@ export class VisualAgentMapView extends ItemView {
       }
       this.mapCanvas.focusNodeId = null;
     }
-    this.keepCanvasOnFieldRestore = false;
+    this.canvasHold.keepCanvasOnFieldRestore = false;
     if (this.mapCanvas.focusResizeNodeId) {
       this.mapCanvas.restoringFocus = true;
       try {
@@ -7578,7 +7557,7 @@ export class VisualAgentMapView extends ItemView {
       select.addEventListener("click", event => {
         event.stopPropagation();
         // The click that ends a drag grabbed by the checkbox is no tick: preventDefault puts the box back as it was.
-        if (Date.now() < this.suppressClickUntil) {
+        if (Date.now() < this.canvasHold.suppressClickUntil) {
           event.preventDefault();
           return;
         }
@@ -8036,8 +8015,8 @@ export class VisualAgentMapView extends ItemView {
     card.addEventListener(
       "mousedown",
       () => {
-        this.pressHoldsCanvas = true;
-        window.setTimeout(() => (this.pressHoldsCanvas = false), 0);
+        this.canvasHold.pressHoldsCanvas = true;
+        window.setTimeout(() => (this.canvasHold.pressHoldsCanvas = false), 0);
       },
       true
     );
@@ -8050,11 +8029,11 @@ export class VisualAgentMapView extends ItemView {
         this.relationLines.syncRelationClasses();
     };
     const armHover = (): void => {
-      if (!note || this.selection.state.multiSelectMode || this.dragging) return;
+      if (!note || this.selection.state.multiSelectMode || this.canvasHold.dragging) return;
       this.clearHoverTimer();
       this.hoverTimer = window.setTimeout(() => {
         this.hoverTimer = null;
-        if (!this.dragging && card.isConnected) this.showHoverCard(card, note);
+        if (!this.canvasHold.dragging && card.isConnected) this.showHoverCard(card, note);
       }, 700);
     };
     card.addEventListener("mouseenter", () => {
@@ -8083,7 +8062,7 @@ export class VisualAgentMapView extends ItemView {
     card.addEventListener("focusin", event => {
       if (event.target === card) aimTopic(true);
       // The focus a press gives (a tool button, the card) must not re-place the row under the pointer: the click would miss it.
-      if (!this.pressHoldsCanvas) this.alignCardTools(card);
+      if (!this.canvasHold.pressHoldsCanvas) this.alignCardTools(card);
       for (const button of toolButtons()) button.tabIndex = 0;
       if (
         this.mapCanvas.restoringFocus ||
@@ -8421,91 +8400,12 @@ export class VisualAgentMapView extends ItemView {
   }
   /** Fits the row for a pointer entering the card without moving the canvas: hovering is not navigating. */
   private alignCardToolsOnHover(card: HTMLElement): void {
-    this.hoverHoldsCanvas = true;
+    this.canvasHold.hoverHoldsCanvas = true;
     try {
       this.alignCardTools(card);
     } finally {
-      this.hoverHoldsCanvas = false;
+      this.canvasHold.hoverHoldsCanvas = false;
     }
-  }
-  private hoverHoldsCanvas = false;
-  /** A press on a card or anything inside it (a tool button, a resize handle) holds the canvas through the focus the browser gives it in the same task. */
-  private pressHoldsCanvas = false;
-  /** Counts drop work in flight: the repaint and focus restore after a drop leave the canvas where the user put it. */
-  private dropHoldsCanvas = 0;
-  /**
-   * The tool-row pan a completed click asked for, held until the gesture is over: the pointer moving away from where it
-   * clicked runs it, a key press drops it (keyboard focus pans by itself). A press in the meantime (a second click of a
-   * double-click, a tool button) keeps it held, so nothing moves under that press, and asks again from where it is released.
-   */
-  private clickPan: { stop: () => void } | null = null;
-  private holdClickPan(id: string, at: { clientX: number; clientY: number }): void {
-    this.clickPan?.stop();
-    const doc = this.contentEl?.ownerDocument;
-    if (typeof doc?.addEventListener !== "function") return;
-    let from = { x: at.clientX, y: at.clientY },
-      pressed = false;
-    const move = (e: PointerEvent): void => {
-      if (pressed || Math.hypot(e.clientX - from.x, e.clientY - from.y) <= CLICK_PAN_SLOP) return;
-      stop();
-      const card = this.mapCanvas.cardEls.get(id);
-      const { selected, multiSelected } = this.selection.state;
-      if (card?.isConnected && (selected === id || multiSelected.has(id))) this.alignCardTools(card);
-    };
-    const down = (): void => void (pressed = true);
-    const up = (e: PointerEvent): void => {
-      pressed = false;
-      from = { x: e.clientX, y: e.clientY };
-    };
-    const stop = (): void => {
-      doc.removeEventListener("pointermove", move, true);
-      doc.removeEventListener("pointerdown", down, true);
-      doc.removeEventListener("pointerup", up, true);
-      doc.removeEventListener("pointercancel", up, true);
-      doc.removeEventListener("keydown", stop, true);
-      if (this.clickPan === pending) this.clickPan = null;
-    };
-    const pending = { stop };
-    this.clickPan = pending;
-    doc.addEventListener("pointermove", move, true);
-    doc.addEventListener("pointerdown", down, true);
-    doc.addEventListener("pointerup", up, true);
-    doc.addEventListener("pointercancel", up, true);
-    doc.addEventListener("keydown", stop, true);
-  }
-  /** Wraps work so every focus restore it triggers (its render) leaves the viewport alone; works for sync and async work. */
-  private holdCanvas<T>(work: () => T): () => T {
-    return () => {
-      this.dropHoldsCanvas++;
-      let result: T;
-      try {
-        result = work();
-      } catch (error) {
-        this.dropHoldsCanvas--;
-        throw error;
-      }
-      if (typeof (result as { finally?: unknown } | undefined)?.finally === "function")
-        return (result as unknown as Promise<unknown>).finally(() => void this.dropHoldsCanvas--) as T;
-      this.dropHoldsCanvas--;
-      return result;
-    };
-  }
-  /**
-   * The one place that says the tool-row fit must not pan the canvas: hover, a press (and its focusin), a drag, a framing action,
-   * a field repaint restoring focus, or a selection that must not move the picture. Keyboard focus pans; a completed click's
-   * selection pans once its gesture is over (holdClickPan).
-   */
-  private canvasHeld(): boolean {
-    return (
-      this.hoverHoldsCanvas ||
-      this.pressHoldsCanvas ||
-      !!this.clickPan ||
-      this.dropHoldsCanvas > 0 ||
-      this.dragging ||
-      this.framingViewport ||
-      this.keepCanvasOnFieldRestore ||
-      this.chatHighlight.keepCanvasOnSelect
-    );
   }
   /**
    * Hangs the card's tool row from the card's left edge when, right-aligned, its left end would be under the chat window
@@ -8599,7 +8499,7 @@ export class VisualAgentMapView extends ItemView {
     // A framing action (Show all) is mid-way: its viewport is the answer, so the row stays where it fits instead of moving the canvas.
     // Likewise a repaint putting focus back (opening or closing a card's title/summary field redraws the card, which is taller
     // or shorter by the field and its hint): the user did not navigate, so the canvas must stay where it is.
-    if ((spot.pan.dx || spot.pan.dy) && this.map && !this.canvasHeld()) {
+    if ((spot.pan.dx || spot.pan.dy) && this.map && !this.canvasHold.canvasHeld()) {
       this.map.viewport = {
         ...this.map.viewport,
         x: this.map.viewport.x + spot.pan.dx,
@@ -8771,7 +8671,7 @@ export class VisualAgentMapView extends ItemView {
     // A zoom tier (overview / detail) changes card heights on purpose: that is never a reason to push a neighbour. Looked at again at normal zoom.
     if (this.mapCanvas.zoomTier === "overview" || this.mapCanvas.zoomTier === "detail") return;
     // A chat reply or an active drag has not finished placing its cards. Preserve the previous heights until it is done.
-    if (this.renderHold > 0 || this.history.grouping || this.dragging) return;
+    if (this.renderHold > 0 || this.history.grouping || this.canvasHold.dragging) return;
     const now = new Map<string, number>();
     for (const [id, card] of this.mapCanvas.cardEls) now.set(id, card.offsetHeight);
     const first = this.mapLayout.heightsSeenMap !== this.map.id;
@@ -12352,8 +12252,6 @@ export class VisualAgentMapView extends ItemView {
     if (persist) this.saveViewport();
   }
   private fitNotice: Notice | null = null;
-  /** True while a framing action (fit) applies its viewport: tool-row placement must not pan the canvas then. */
-  private framingViewport = false;
   private fit(): void {
     if (!this.map || !this.mapCanvas.viewportEl) return;
     const only = this.fitOnly;
@@ -12417,11 +12315,11 @@ export class VisualAgentMapView extends ItemView {
     const fitInset = this.canvasInsets();
     this.map.viewport = fitViewport(fitBounds, fitSize, fitInset);
     // transform() re-aligns the selected card's tool row, which may pan the canvas: not while the fitted viewport is being applied.
-    this.framingViewport = true;
+    this.canvasHold.framingViewport = true;
     try {
       this.transform();
     } finally {
-      this.framingViewport = false;
+      this.canvasHold.framingViewport = false;
     }
     this.saveViewport();
     // The zoom floor keeps text readable; when it holds some cards off screen, say so instead of hiding them silently.
@@ -12451,7 +12349,7 @@ export class VisualAgentMapView extends ItemView {
     );
     viewport.addEventListener("pointerdown", event => {
       // Any press while Space is down (on a card too) turns the Space press into a drag, not a fold.
-      if (this.spaceHeld) this.spacePendingNodeId = null;
+      if (this.canvasHold.spaceHeld) this.canvasHold.spacePendingNodeId = null;
       const target = event.target as Element;
       // A frame's label chip is its own target: panning would capture the pointer and retarget its double-click.
       if (
@@ -12470,7 +12368,7 @@ export class VisualAgentMapView extends ItemView {
       const intent = canvasPointerIntent({
         button: event.button,
         integrationMode: this.selection.state.multiSelectMode,
-        spaceHeld: this.spaceHeld,
+        spaceHeld: this.canvasHold.spaceHeld,
         altKey: event.altKey,
         // AIM maps have no topic selection, so Shift+drag there is a plain pan.
         shiftKey: event.shiftKey && this.canSelectTopics()
@@ -13234,11 +13132,6 @@ export class VisualAgentMapView extends ItemView {
     this.selection.selectSubtopics(ids);
     if (!this.closed) this.render();
   }
-  /** True while a card drag is running on a map that is no longer the one shown here. */
-  private dragStale(): boolean {
-    const origin = this.dragOrigin;
-    return !!origin && (!this.map || this.map.id !== origin.id || this.path !== origin.path);
-  }
   /**
    * The width handle on a card's right edge, also an ARIA splitter. Dragging changes the width on screen and writes Map.md
    * once on release (one undo step); the arrow keys step by CARD_WIDTH_STEP, Home/End jump to the limits, Enter or a
@@ -13291,7 +13184,7 @@ export class VisualAgentMapView extends ItemView {
         move,
         release: (): void => {
           if (width === from) return restore();
-          this.suppressClickUntil = Date.now() + 250;
+          this.canvasHold.suppressClickUntil = Date.now() + 250;
           commit(width === CARD_WIDTH ? undefined : width);
         },
         cancel: (): void => {
@@ -13431,7 +13324,7 @@ export class VisualAgentMapView extends ItemView {
         move,
         release: (): void => {
           if (height === from) return restore();
-          this.suppressClickUntil = Date.now() + 250;
+          this.canvasHold.suppressClickUntil = Date.now() + 250;
           commit(height);
         },
         cancel: (): void => {
@@ -13519,7 +13412,7 @@ export class VisualAgentMapView extends ItemView {
           if (width !== fromWidth) change.width = width === CARD_WIDTH ? undefined : width;
           if (height !== fromHeight) change.height = height;
           if (!("width" in change) && !("height" in change)) return restore();
-          this.suppressClickUntil = Date.now() + 250;
+          this.canvasHold.suppressClickUntil = Date.now() + 250;
           this.mapCanvas.focusResizeNodeId = null;
           this.mapQueue.enqueue(() => this.resizeCard(node.id, change));
         },
@@ -13623,12 +13516,12 @@ export class VisualAgentMapView extends ItemView {
       this.hoverCard?.remove();
       this.hoverCard = null;
       // A previous drag whose release never arrived must not leave its listeners behind.
-      this.dragCleanup?.();
+      this.canvasHold.dragCleanup?.();
       const currentNode = this.map.nodes.find(item => item.id === node.id);
       if (!currentNode) return;
       const wasSelected = this.selection.state.selected === node.id;
-      this.dragging = true;
-      this.dragOrigin = { id: this.map.id, path: this.path };
+      this.canvasHold.dragging = true;
+      this.canvasHold.dragOrigin = { id: this.map.id, path: this.path };
       const barBox = this.mapLayout.imageRootBox(node.id);
       const start = { x: event.clientX, y: event.clientY },
         origin = { x: barBox?.x ?? currentNode.x, y: barBox?.y ?? currentNode.y };
@@ -13740,8 +13633,8 @@ export class VisualAgentMapView extends ItemView {
       // Released over the AI chat window the card is a reference to add, not something to move.
       let overChat = false;
       const move = (e: PointerEvent): void => {
-        if (this.dragStale()) {
-          this.endStaleDrag();
+        if (this.canvasHold.dragStale()) {
+          this.canvasHold.endStaleDrag();
           return;
         }
         overChat =
@@ -13795,9 +13688,9 @@ export class VisualAgentMapView extends ItemView {
         try {
           drop({ type: "pointercancel" } as PointerEvent, null);
         } finally {
-          if (this.renderAfterDrag && !this.dragging) {
-            this.renderAfterDrag = false;
-            if (!this.closed) this.holdCanvas(() => this.render())();
+          if (this.canvasHold.renderAfterDrag && !this.canvasHold.dragging) {
+            this.canvasHold.renderAfterDrag = false;
+            if (!this.closed) this.canvasHold.holdCanvas(() => this.render())();
           }
           this.syncDependencyHighlight();
         }
@@ -13805,8 +13698,8 @@ export class VisualAgentMapView extends ItemView {
       const settle = (): void => {
         setHover(null);
         this.chat?.setDropHighlight(false);
-        this.dragging = false;
-        this.dragOrigin = null;
+        this.canvasHold.dragging = false;
+        this.canvasHold.dragOrigin = null;
         if (this.dragFrame !== null) window.cancelAnimationFrame(this.dragFrame);
         this.dragFrame = null;
         card.removeEventListener("pointermove", move);
@@ -13816,19 +13709,19 @@ export class VisualAgentMapView extends ItemView {
         doc?.removeEventListener("keydown", esc, true);
         for (const name of DOC_DRAG_ENDS) doc?.removeEventListener(name, docEnd, true);
         win?.removeEventListener("blur", blur);
-        this.dragCleanup = null;
+        this.canvasHold.dragCleanup = null;
       };
       // The drop's own work comes first; a repaint that was asked for during the drag then runs once.
       const finish = (e: PointerEvent): void => {
-        const stale = this.dragStale();
+        const stale = this.canvasHold.dragStale();
         const landed = hover;
         settle();
         try {
           if (!stale) drop(e, landed);
         } finally {
-          if (this.renderAfterDrag && !this.dragging) {
-            this.renderAfterDrag = false;
-            if (!this.closed) this.holdCanvas(() => this.render())();
+          if (this.canvasHold.renderAfterDrag && !this.canvasHold.dragging) {
+            this.canvasHold.renderAfterDrag = false;
+            if (!this.closed) this.canvasHold.holdCanvas(() => this.render())();
           }
           // A drop that puts the card back redraws no edges: the overlays come back here.
           this.syncDependencyHighlight();
@@ -13837,7 +13730,7 @@ export class VisualAgentMapView extends ItemView {
       const drop = (e: PointerEvent, landed: { node: MapNode; invalid: boolean } | null): void => {
         // A plain click in selection mode is left to the click handler; a drag there must not toggle the card.
         if (selecting && !travelled) return;
-        this.suppressClickUntil = Date.now() + 250;
+        this.canvasHold.suppressClickUntil = Date.now() + 250;
         // The browser lost the pointer (or it was cancelled) without a release: put the card back.
         const putBack = (): void => {
           if (group) {
@@ -13867,7 +13760,9 @@ export class VisualAgentMapView extends ItemView {
             putBack();
             if (landed.invalid) new Notice(t("ui.circular_links_are_not_allowed"));
             else if (!this.notesLoading())
-              this.mapQueue.enqueue(this.holdCanvas(() => this.moveBranches(this.selectedRoots(), landed.node)));
+              this.mapQueue.enqueue(
+                this.canvasHold.holdCanvas(() => this.moveBranches(this.selectedRoots(), landed.node))
+              );
             return;
           }
           if (locked || timelineBlocked) {
@@ -13884,7 +13779,7 @@ export class VisualAgentMapView extends ItemView {
           const { x: dx, y: dy } = delta;
           // One change for the whole group, so one undo puts every card back.
           const edit = this.groupDropEdit(groupOrigins, dx, dy);
-          this.mapQueue.enqueueDrop(this.holdCanvas(() => this.mapWrite.mapChange(edit)));
+          this.mapQueue.enqueueDrop(this.canvasHold.holdCanvas(() => this.mapWrite.mapChange(edit)));
           return;
         }
         if (moved && (locked || pinned)) {
@@ -13894,14 +13789,16 @@ export class VisualAgentMapView extends ItemView {
           paint();
           const dx = Math.round(position.x - origin.x),
             dy = Math.round(position.y - origin.y);
-          this.mapQueue.enqueueDrop(this.holdCanvas(() => this.canvasItemEdits.moveCanvasItem(rooted.id, dx, dy)));
+          this.mapQueue.enqueueDrop(
+            this.canvasHold.holdCanvas(() => this.canvasItemEdits.moveCanvasItem(rooted.id, dx, dy))
+          );
         } else if (moved && landed) {
           // On a card: the dragged branch becomes its child; the picked cards stay picked.
           putBack();
           const dragged = this.map?.nodes.find(item => item.id === node.id);
           if (landed.invalid) new Notice(t("ui.circular_links_are_not_allowed"));
           else if (dragged && !this.notesLoading())
-            this.mapQueue.enqueue(this.holdCanvas(() => this.moveBranches([dragged], landed.node, false)));
+            this.mapQueue.enqueue(this.canvasHold.holdCanvas(() => this.moveBranches([dragged], landed.node, false)));
         } else if (moved && this.droppedInsideOwnBranch(node.id, position, card)) {
           // Free-dropped with its middle on a card of its own branch (a miss of the hover above must not write it there).
           putBack();
@@ -13909,17 +13806,17 @@ export class VisualAgentMapView extends ItemView {
         } else if (moved) {
           paint();
           const edit = this.cardDropEdit(node.id, { ...position }, position.x + card.offsetWidth / 2);
-          this.mapQueue.enqueueDrop(this.holdCanvas(() => this.mapWrite.mapChange(edit)));
+          this.mapQueue.enqueueDrop(this.canvasHold.holdCanvas(() => this.mapWrite.mapChange(edit)));
         } else if (e.metaKey || e.ctrlKey) {
           // The press is over: a completed selection may pan, even when the press hold's own timer has not run yet.
-          this.pressHoldsCanvas = false;
-          this.holdClickPan(node.id, e);
+          this.canvasHold.pressHoldsCanvas = false;
+          this.canvasHold.holdClickPan(node.id, e);
           // "Click A, then Cmd+click B" selects both; two or more picked cards is topic selection (the module decides).
           this.applySelectionChange(this.selection.cmdClick(node.id, { canMultiSelect: this.canSelectTopics() }));
         } else {
-          this.pressHoldsCanvas = false;
+          this.canvasHold.pressHoldsCanvas = false;
           // The tool-row pan waits for the gesture to end: a second click landing now must still hit the title, not the row.
-          this.holdClickPan(node.id, e);
+          this.canvasHold.holdClickPan(node.id, e);
           this.applySelectionChange(this.selection.click(node.id));
           if (this.notesLoading()) return;
           if (this.plugin.detailsShown()) this.openDetails(node, "follow");
@@ -13927,7 +13824,7 @@ export class VisualAgentMapView extends ItemView {
           onPlainClick?.(e, wasSelected);
         }
       };
-      this.dragCleanup = settle;
+      this.canvasHold.dragCleanup = settle;
       card.addEventListener("pointermove", move);
       card.addEventListener("pointerup", finish);
       card.addEventListener("pointercancel", finish);
@@ -14020,14 +13917,6 @@ export class VisualAgentMapView extends ItemView {
       clearDependencyOverlays: () => this.clearDependencyOverlays(),
       partLineData: (line, box) => this.partLineData(line, box)
     }));
-  }
-  /** The map changed under a running drag: end it without writing anything, then run the repaint that waited for it. */
-  private endStaleDrag(): void {
-    this.dragCleanup?.();
-    if (this.renderAfterDrag) {
-      this.renderAfterDrag = false;
-      if (!this.closed) this.render();
-    }
   }
   /** The head and first-level topic boxes of one spine, read from the cards on screen. */
   private spineBoxes(
@@ -14578,10 +14467,10 @@ export class VisualAgentMapView extends ItemView {
       cardKeyAction: (id, node, event, options) => this.cardKeyAction(id, node, event, options),
       keyboardNeighbor: (node, key) => this.keyboardNeighbor(node, key),
       moveKeyboardFocus: target => this.moveKeyboardFocus(target),
-      onCardSpaceDown: (event, node) => this.onCardSpaceDown(event, node),
+      onCardSpaceDown: (event, node) => this.canvasHold.onCardSpaceDown(event, node),
       applySelectionChange: change => this.applySelectionChange(change),
       selectMapNode: node => this.selectMapNode(node),
-      suppressClickUntil: () => this.suppressClickUntil,
+      suppressClickUntil: () => this.canvasHold.suppressClickUntil,
       notesLoading: () => this.notesLoading(),
       openDetails: (node, intent) => this.openDetails(node, intent),
       openCardTextEditor: (point, card, node, wasSelected) => this.openCardTextEditor(point, card, node, wasSelected),

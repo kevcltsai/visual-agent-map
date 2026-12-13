@@ -134,7 +134,7 @@ test('a tier change redraws the edges once but a height change it causes is neve
     v.mapCanvas.zoomTier = tier;
     v.mapLayout.cardHeightOf = id => heights[id];
     v.mapCanvas.cardEls = new Map(Object.keys(heights).map(id => [id, { get offsetHeight() { return heights[id]; }, dataset: {}, style: { height: '' } }]));
-    v.mapCanvas.hiddenTab = () => false; v.noteLoad = null; v.renderHold = 0; v.history = {}; v.dragging = false;
+    v.mapCanvas.hiddenTab = () => false; v.noteLoad = null; v.renderHold = 0; v.history = {}; v.canvasHold.dragging = false;
     v.mapLayout.ringTidyNeeded = () => false;
     v.mapLayout.heightsSeen = new Map(); v.mapLayout.heightsSeenMap = null; v.settling = false;
     v.settleCardHeights();

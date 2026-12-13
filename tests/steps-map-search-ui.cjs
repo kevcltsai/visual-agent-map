@@ -492,7 +492,7 @@ test('B32-y: a real pointerdown, pointerup, click on a card off the opened path 
     const card = h.card(key); const target = { closest: () => null };
     card.handlers.get('pointerdown')({ target, button: 0, clientX: 5, clientY: 5, pointerId: 1, metaKey: false, ctrlKey: false });
     card.handlers.get('pointerup')({ type: 'pointerup', target, button: 0, clientX: 5, clientY: 5, pointerId: 1, metaKey: false, ctrlKey: false });
-    h.view.suppressClickUntil = Date.now() + 250; // what a finished press sets, so the click that follows is held back
+    h.view.canvasHold.suppressClickUntil = Date.now() + 250; // what a finished press sets, so the click that follows is held back
     card.handlers.get('click')?.({ target, metaKey: false, ctrlKey: false });
     await h.settle();
   };

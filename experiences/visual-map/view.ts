@@ -1,5 +1,5 @@
 import { MapQueue } from "./map-queue";
-import { applyCardSize, TopicProperties } from "./topic-properties";
+import { TopicProperties } from "./topic-properties";
 import { UiParts } from "./ui-parts";
 import { type NoteLoadState, NoteLoading } from "./note-loading";
 import { CardPaintPass } from "./card-paint-pass";
@@ -63,6 +63,8 @@ import { MapWrite } from "./map-write";
 import { CanvasItemEdits } from "./canvas-item-edits";
 import { TEXT_NODE_WIDTH, TextNodeLayer } from "./text-node-layer";
 import { CardCoverLayer } from "./card-cover-layer";
+import { CardTextEdit } from "./card-text-edit";
+import { CardResize } from "./card-resize";
 import { IntegratedNode } from "./integrated-node";
 import { BookStart } from "./book-start";
 import { CardKeys } from "./card-keys";
@@ -226,17 +228,7 @@ import {
   type TopicRelation,
   visibleNodes
 } from "../../map-model";
-import {
-  CARD_HEIGHT_MAX,
-  CARD_HEIGHT_MIN,
-  CARD_HEIGHT_STEP,
-  CARD_WIDTH,
-  CARD_WIDTH_MAX,
-  CARD_WIDTH_MIN,
-  CARD_WIDTH_STEP,
-  clampCardHeight,
-  clampCardWidth
-} from "../../map-graph";
+import { CARD_WIDTH, clampCardHeight } from "../../map-graph";
 import {
   cardsChangedHeight,
   cardsOverlapAny,
@@ -381,12 +373,7 @@ import { TopicTreeModal } from "../../ui/modals/topic-tree-modal";
 import { AiCardEditor } from "./ai-card-editor";
 import { OutlineAiDraft } from "./outline-ai-draft";
 import { openStylePopover, type StylePopover, type StylePopoverState } from "./style-popover";
-import {
-  openBatchColorPopover,
-  openBatchSizePopover,
-  type BatchColorPopover,
-  type BatchSizeChange
-} from "./batch-popover";
+import { openBatchColorPopover, openBatchSizePopover, type BatchColorPopover } from "./batch-popover";
 import { type TopicChatRunPorts } from "./topic-chat-run";
 import type { ResearchProgress } from "./research-progress";
 import { ResearchStageClock } from "./research-stage-clock";
@@ -1112,32 +1099,6 @@ export class VisualAgentMapView extends ItemView {
     }));
   }
   private shareRefTitles = new Map<string, string | null>();
-  /** The name being typed in place: the map title (id "") or a card title. It outlives a repaint. */
-  private inlineName: {
-    target: "map" | "card";
-    id: string;
-    draft: string;
-    fresh: boolean;
-    created: boolean;
-    /** For a new topic: the history step that made it. Esc in its name field takes exactly this step back. */
-    createdStep?: TransactionEntry;
-    /** Where the caret goes on the next focus (a click in the text puts it there); cleared by typing. */
-    caret?: number | null;
-  } | null = null;
-  /** The card summary being typed in place. `original` is what the card showed when the edit opened (blank for a placeholder). */
-  private inlineSummary: { id: string; draft: string; original: string; caret?: number | null } | null = null;
-  private suspendInlineSummary: (() => void) | null = null;
-  private inlineSummaryInput: HTMLTextAreaElement | null = null;
-  /** Ends the live in-place name field without saving (a repaint is about to replace it); the draft stays in `inlineName`. */
-  private suspendInlineName: (() => void) | null = null;
-  private inlineNameInput: HTMLInputElement | null = null;
-  /** Ends the live name field as Enter (true) or Esc (false) would. */
-  private finishInlineName: ((save: boolean) => void) | null = null;
-  /**
-   * Keys typed after a new topic is asked for but before its name field exists (the note and Map.md are written first):
-   * the text goes into the field when it is built, Enter or Esc ends it once the add has landed (V3.3 B29).
-   */
-  private earlyName: { text: string; end: "save" | "cancel" | null } | null = null;
   /** True when the branch root leaves a parent that grows in the way `target` grows (balanced: on the same side), so a batch move can carry that branch whole. */
   private growsLikeTarget(map: MapDocument, root: MapNode, target: MapNode): boolean {
     const way = branchDirectionResolver(
@@ -1546,31 +1507,13 @@ export class VisualAgentMapView extends ItemView {
       this.mapCanvas.restoreMapFocus(anchor);
     }
   }
-  /**
-   * Mod+Z / Mod+Shift+Z while this view is the active pane, wherever focus is inside it. A text field keeps its own
-   * undo (the handler passes the key through), and IME composition is never touched.
-   */
-  /**
-   * Undo while a just-made card's name field still holds the default name: the field has nothing of its own to undo, so the
-   * key takes the whole card away (one step). Returns true when it did.
-   */
-  private undoNewCardNow(target: unknown): boolean {
-    const edit = this.inlineName;
-    const field = (target as Element | null)?.closest?.(".vam-card-title-input");
-    if (!field || edit?.target !== "card" || !edit.created || !this.history.canUndo) return false;
-    if (edit.draft !== this.notes.get(edit.id)?.title) return false;
-    this.suspendInlineName?.();
-    this.inlineName = null;
-    this.mapQueue.enqueue(() => this.travel(false));
-    return true;
-  }
   private installUndoScope(): void {
     const scope = new Scope(this.app.scope);
     const seen = new WeakSet<object>();
     const run =
       (redo: boolean) =>
       (event: KeyboardEvent): boolean => {
-        if (!redo && !this.closed && !event.isComposing && this.undoNewCardNow(event.target)) return false;
+        if (!redo && !this.closed && !event.isComposing && this.cardTextEdit.undoNewCardNow(event.target)) return false;
         if (this.closed || event.isComposing || isEditableTarget(event.target)) return true;
         // A presentation is read-only: undo and redo are swallowed, not passed on to Obsidian.
         if (this.presentation) return false;
@@ -1888,385 +1831,11 @@ export class VisualAgentMapView extends ItemView {
     (back ?? this.contentEl).focus({ preventScroll: true });
     this.mapCanvas.announcer?.setText(t("ui.presentation_exited"));
   }
-  /**
-   * A name field in place of a title. Enter or leaving the field saves, Esc drops what was typed; Enter while an input method is
-   * composing only picks the text. A repaint suspends it (`suspendInlineName`) and the same field is built again from the draft.
-   * `done` gets the typed text, or null for Esc.
-   */
-  private createInlineNameInput(
-    parent: HTMLElement,
-    cls: string,
-    label: string,
-    done: (value: string | null) => void
-  ): HTMLInputElement {
-    const state = this.inlineName!;
-    const input = parent.createEl("input", {
-      cls,
-      attr: { type: "text", dir: "auto", ...(label ? { "aria-label": label } : {}) }
-    });
-    input.value = state.draft;
-    let live = true;
-    const release = (): void => {
-      live = false;
-      this.suspendInlineName = null;
-      this.finishInlineName = null;
-    };
-    this.suspendInlineName = () => {
-      if (!live) return;
-      state.draft = input.value;
-      release();
-    };
-    const finish = (save: boolean): void => {
-      if (!live) return;
-      const value = input.value;
-      release();
-      this.inlineName = null;
-      this.inlineNameInput = null;
-      done(save ? value : null);
-    };
-    this.finishInlineName = finish;
-    if (state.created && this.earlyName) {
-      if (this.earlyName.text) {
-        input.value = state.draft = this.earlyName.text;
-        state.fresh = false;
-        state.caret = undefined;
-      }
-      // From here on the keys go to the field itself.
-      this.earlyName = null;
-    }
-    input.addEventListener("input", () => {
-      state.draft = input.value;
-      state.fresh = false;
-      state.caret = undefined;
-    });
-    // Placing the caret by hand also ends "select everything on focus"; a repaint must not undo the click.
-    input.addEventListener("mousedown", () => {
-      state.fresh = false;
-    });
-    input.addEventListener("keydown", event => {
-      // The field owns its keys: shortcuts, arrows and Delete must not reach the canvas.
-      event.stopPropagation();
-      if (event.isComposing) return;
-      if (event.key === "Enter") {
-        event.preventDefault();
-        finish(true);
-      } else if (event.key === "Escape") {
-        event.preventDefault();
-        finish(false);
-      }
-    });
-    input.addEventListener("blur", () => finish(true));
-    this.inlineNameInput = input;
-    return input;
-  }
-  /** B28-x: how long a name field may stay without focus or without being visible before it is closed like a blur. 300 ms covers the two focus calls of an add plus a repaint, yet is short enough that the next "+" click is not felt as dead. */
-  private static readonly INLINE_NAME_FOCUS_GRACE_MS = 300;
-  private inlineNameGuardTimer: number | null = null;
-  /** Checked once, a grace period after the field is shown (never per frame): a field that is hidden or never got focus would keep `inlineName.created` set and block every later add. */
-  private guardInlineNameFocus(input: HTMLInputElement): void {
-    if (this.inlineNameGuardTimer !== null) window.clearTimeout(this.inlineNameGuardTimer);
-    this.inlineNameGuardTimer = window.setTimeout(() => {
-      this.inlineNameGuardTimer = null;
-      if (this.closed || this.inlineNameInput !== input || !this.inlineName) return;
-      const active = input.ownerDocument?.activeElement;
-      const unfocused = active !== undefined && active !== input;
-      const hidden = !input.isConnected || input.checkVisibility?.({ visibilityProperty: true }) === false;
-      if (unfocused || hidden) this.finishInlineName?.(true);
-    }, VisualAgentMapView.INLINE_NAME_FOCUS_GRACE_MS);
-  }
-  /** After a repaint: the live name field takes focus (all text selected the first time, so typing replaces the default). */
-  private focusInlineName(): void {
-    const input = this.inlineNameInput;
-    if (!input || !input.isConnected || !this.inlineName) return;
-    this.guardInlineNameFocus(input);
-    this.mapCanvas.restoringFocus = true;
-    this.canvasHold.keepCanvasOnFieldRestore = true;
-    try {
-      input.focus({ preventScroll: true });
-      // `fresh` lasts until the user types or clicks in the field: a repaint or the second focus after addNode
-      // must not collapse the selection to the caret (F21).
-      if (this.inlineName.fresh) input.select?.();
-      else {
-        const at = Math.min(this.inlineName.caret ?? input.value.length, input.value.length);
-        input.setSelectionRange?.(at, at);
-      }
-    } finally {
-      this.mapCanvas.restoringFocus = false;
-      this.canvasHold.keepCanvasOnFieldRestore = false;
-    }
-  }
-  /** After a repaint: the live summary field takes focus with the caret where the click was (or at the end). */
-  private focusInlineSummary(): void {
-    const area = this.inlineSummaryInput;
-    if (!area || !area.isConnected || !this.inlineSummary) return;
-    this.mapCanvas.restoringFocus = true;
-    this.canvasHold.keepCanvasOnFieldRestore = true;
-    try {
-      area.focus({ preventScroll: true });
-      const at = Math.min(this.inlineSummary.caret ?? area.value.length, area.value.length);
-      area.setSelectionRange?.(at, at);
-      this.summaries.growSummaryInput(area);
-    } finally {
-      this.mapCanvas.restoringFocus = false;
-      this.canvasHold.keepCanvasOnFieldRestore = false;
-    }
-  }
-  /** The map title becomes a field; Enter saves, Esc leaves the name as it was. */
-  private startMapTitleEdit(): void {
-    if (!this.map || this.inlineName || this.presentation) return;
-    this.inlineName = { target: "map", id: "", draft: this.map.title, fresh: true, created: false };
-    this.render();
-  }
-  /**
-   * Names an edit field for assistive tech without `aria-label`: Obsidian turns every aria-label into a hover tooltip, and
-   * on a field sitting right over the key hint it would cover the hint. A hidden label element carries the same text.
-   */
-  private nameEditField(card: HTMLElement, field: HTMLElement, id: string, label: string): void {
-    const text = card.createSpan({ cls: "vam-sr-only", text: label });
-    text.id = id;
-    field.setAttr("aria-labelledby", id);
-  }
-  /** Esc in a new topic's name field: the step that made the topic is undone (as Undo would), so nothing is left behind. */
-  private discardNewTopic(step: TransactionEntry, parentId: string | null): void {
-    // The keyboard goes back to the parent card, so the next key (F2, arrows) still has somewhere to land.
-    const handBackFocus = (): void => {
-      if (!parentId) return;
-      this.mapCanvas.focusNodeId = parentId;
-      this.canvasHold.keepCanvasOnFieldRestore = true; // the repaint that hands focus back must not pan (consumed by render)
-    };
-    if (this.history.undoEntry !== step) {
-      // Something else was recorded since the topic was made: it stays (no silent undo of another change).
-      handBackFocus();
-      this.render();
-      return;
-    }
-    this.mapQueue.enqueue(async () => {
-      await this.travel(false);
-      // A conflict window may have come up instead of the undo: then the topic stays as it was.
-      if (this.history.redoEntry !== step) return;
-      // Undo parks the new note in Unassigned; the cancelled topic leaves no note behind, and redo must not bring it back.
-      this.history.dropRedo();
-      for (const path of step.createdParkPaths?.() ?? []) {
-        const file = this.app.vault.getAbstractFileByPath(path);
-        if (file instanceof TFile) await this.app.fileManager.trashFile(file);
-      }
-      handBackFocus();
-      this.render();
-    });
-  }
-  /** Draws the card title's field in place of the title text. */
-  private paintCardNameEdit(card: HTMLElement, node: MapNode, note: Note): HTMLInputElement {
-    const edit = this.inlineName;
-    const input = this.createInlineNameInput(card, "vam-card-title-input", "", value => {
-      // Esc on a topic that this field's own add just made: the add is cancelled, so no card and no note are left.
-      if (value === null && edit?.created && edit.createdStep) {
-        this.discardNewTopic(edit.createdStep, node.parentId ?? null);
-        return;
-      }
-      // A new topic left with a blank name (Enter or leaving, V3.3 P1.3) is cancelled the same way: no card, no note.
-      if (value !== null && !value.trim() && edit?.created && edit.createdStep) {
-        this.discardNewTopic(edit.createdStep, node.parentId ?? null);
-        return;
-      }
-      // A title that would break the note is refused, not rewritten: the field stays open with the typed text and says why.
-      const problem = titleProblemText(value ?? "");
-      if (problem) {
-        this.inlineName = {
-          target: "card",
-          id: node.id,
-          draft: value ?? "",
-          fresh: false,
-          created: edit?.created ?? false,
-          createdStep: edit?.createdStep,
-          caret: null
-        };
-        new Notice(problem);
-        this.renderAfterRelease();
-        return;
-      }
-      const name = (value ?? "").trim();
-      if (!name || name === note.title) this.renderAfterRelease();
-      else
-        this.mapQueue.enqueue(async () => {
-          await this.mapWrite.noteChange(node, { title: name });
-        });
-    });
-    this.nameEditField(card, input, `vam-edit-label-${node.id}`, t("ui.rename_topic"));
-    return input;
-  }
-  /** True while a card's title or summary may be typed in place: not presenting, not picking cards, not in a live AIM run. */
-  private cardTextEditable(): boolean {
-    return (
-      !this.closed && !this.noteLoading.notesLoading() && !this.presentation && !this.selection.state.multiSelectMode
-    );
-  }
-  /** The caret offset inside `el`'s text at a screen point, or null when the browser cannot say. */
-  private caretOffsetAt(el: Element, x: number, y: number): number | null {
-    const doc = el.ownerDocument as
-      | (Document & {
-          caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
-        })
-      | null;
-    if (!doc || !Number.isFinite(x) || !Number.isFinite(y)) return null;
-    try {
-      const position = doc.caretPositionFromPoint?.(x, y);
-      const node = position?.offsetNode;
-      const offset = position?.offset ?? 0;
-      if (!node || !el.contains(node)) return null;
-      const measure = doc.createRange();
-      measure.selectNodeContents(el);
-      measure.setEnd(node, offset);
-      return measure.toString().length;
-    } catch {
-      return null;
-    }
-  }
-  /** The card title becomes a field in place (F2, a click on the title, the command). Enter or leaving saves, Esc cancels. */
-  private startCardTitleEdit(node: MapNode, at: { caret?: number | null; select?: boolean } = {}): void {
-    const note = this.notes.get(node.id);
-    if (!note || !this.cardTextEditable() || this.inlineName) return;
-    // The field opens where the user is looking: a click's held tool-row pan must not move it away.
-    this.canvasHold.clickPan?.stop();
-    this.suspendInlineSummary?.();
-    this.inlineSummary = null;
-    this.inlineName = {
-      target: "card",
-      id: node.id,
-      draft: note.title,
-      fresh: !!at.select,
-      created: false,
-      caret: at.caret ?? null
-    };
-    this.render();
-  }
-  /** A pointer button is down (set from the document in onOpen): a repaint now would replace the pressed control before its click. */
-  private pointerHeld = false;
-  private renderWhenReleased = false;
-  /** Repaints now, or, while a button is down, once the click that press makes is over (the pressed control must survive until then). */
-  private renderAfterRelease(): void {
-    if (this.pointerHeld) this.renderWhenReleased = true;
-    else this.render();
-  }
   /** Follows the pointer button on the document (capture) so a repaint can wait for the click that a press makes. */
   private bindPressTracking(pressDoc: Document): void {
-    this.registerDomEvent(pressDoc, "pointerdown", () => this.onPointerPress(true), { capture: true });
+    this.registerDomEvent(pressDoc, "pointerdown", () => this.cardTextEdit.onPointerPress(true), { capture: true });
     for (const name of ["pointerup", "pointercancel"] as const)
-      this.registerDomEvent(pressDoc, name, () => this.onPointerPress(false), { capture: true });
-  }
-  private onPointerPress(down: boolean): void {
-    this.pointerHeld = down;
-    if (down || !this.renderWhenReleased) return;
-    this.renderWhenReleased = false;
-    window.setTimeout(() => {
-      if (!this.closed && !this.pointerHeld) this.render();
-    }, 0);
-  }
-  /** The card summary becomes a multi-line field in place, showing the whole text. Enter or leaving saves. */
-  private startCardSummaryEdit(node: MapNode, caret: number | null = null): void {
-    const note = this.notes.get(node.id);
-    if (!note || !this.cardTextEditable() || this.inlineSummary || this.inlineName) return;
-    this.canvasHold.clickPan?.stop();
-    const original = isPlaceholder(note.summary) ? "" : note.summary;
-    this.inlineSummary = { id: node.id, draft: original, original, caret };
-    this.render();
-  }
-  /** Draws the card summary's field in place of the summary text. */
-  private paintCardSummaryEdit(card: HTMLElement, node: MapNode): HTMLTextAreaElement {
-    const state = this.inlineSummary!;
-    const area = card.createEl("textarea", {
-      cls: "vam-card-summary-input",
-      attr: { dir: "auto", rows: "1" }
-    });
-    this.nameEditField(card, area, `vam-edit-label-${node.id}`, t("ui.card_edit_summary_label"));
-    area.value = state.draft;
-    let live = true;
-    const release = (): void => {
-      live = false;
-      this.suspendInlineSummary = null;
-    };
-    this.suspendInlineSummary = () => {
-      if (!live) return;
-      state.draft = area.value;
-      release();
-    };
-    const finish = (save: boolean, keepFocus = false): void => {
-      if (!live) return;
-      const value = area.value.trim();
-      release();
-      this.inlineSummary = null;
-      this.inlineSummaryInput = null;
-      // Enter or Esc hands the keyboard back to the card (leaving by click or Tab goes where the user went).
-      if (keepFocus) {
-        this.mapCanvas.focusNodeId = node.id;
-        this.canvasHold.keepCanvasOnFieldRestore = true; // the repaint that hands focus back must not pan (consumed by render)
-      }
-      if (!save || value === state.original.trim()) this.renderAfterRelease();
-      else
-        this.mapQueue.enqueue(async () => {
-          await this.mapWrite.noteChange(node, { summary: value });
-        });
-    };
-    area.addEventListener("input", () => {
-      state.draft = area.value;
-      state.caret = undefined;
-      this.summaries.growSummaryInput(area);
-    });
-    area.addEventListener("keydown", event => {
-      // The field owns its keys: shortcuts, arrows and Delete must not reach the canvas.
-      event.stopPropagation();
-      if (event.isComposing) return;
-      if (event.key === "Enter" && !event.shiftKey) {
-        event.preventDefault();
-        finish(true, true);
-      } else if (event.key === "Escape") {
-        event.preventDefault();
-        finish(false, true);
-      }
-    });
-    area.addEventListener("blur", () => finish(true));
-    this.inlineSummaryInput = area;
-    return area;
-  }
-  /**
-   * A plain click on a card (no drag, no modifier): a click on the summary text turns it into a field. The title is not
-   * edited by a click (a click selects the card); double-click, Enter or F2 edits it.
-   * The point is checked against the boxes because enableDrag captures the pointer, so the target is often the card.
-   * The add-summary line (faint, shown while the card is selected) only counts when the card was already selected
-   * before this press. Returns true when an editor opened.
-   */
-  private openCardTextEditor(
-    point: { target: EventTarget | null; clientX: number; clientY: number },
-    card: HTMLElement,
-    node: MapNode,
-    wasSelected: boolean
-  ): boolean {
-    if (!this.cardTextEditable() || !this.notes.has(node.id)) return false;
-    const target = point.target as Element | null;
-    if (target?.closest?.("button, input, textarea")) return false;
-    const hit = (el: HTMLElement | null): boolean => {
-      if (!el || !el.isConnected) return false;
-      if (target === el || el.contains?.(target)) return true;
-      if (!Number.isFinite(point.clientX) || !Number.isFinite(point.clientY)) return false;
-      const box = el.getBoundingClientRect();
-      return (
-        point.clientX >= box.left &&
-        point.clientX <= box.right &&
-        point.clientY >= box.top &&
-        point.clientY <= box.bottom
-      );
-    };
-    // Looked up now, not when the card was drawn: a refresh can swap the summary line for the add-summary line.
-    const summary = card.querySelector<HTMLElement>(".vam-card-summary.is-inline-editable");
-    const add = wasSelected ? card.querySelector<HTMLElement>(".vam-card-summary-add") : null;
-    if (summary && hit(summary)) {
-      this.startCardSummaryEdit(node, this.caretOffsetAt(summary, point.clientX, point.clientY));
-    } else if (add && hit(add)) {
-      this.startCardSummaryEdit(node, 0);
-    } else return false;
-    // Opening a card's text is choosing that card: the editor's repaint can hand focus back to a picture (which selects it
-    // again), so the picture ends here, after the repaint.
-    this.chatPicture.clearChatImage();
-    return true;
+      this.registerDomEvent(pressDoc, name, () => this.cardTextEdit.onPointerPress(false), { capture: true });
   }
   async onClose(): Promise<void> {
     this.closed = true;
@@ -2336,8 +1905,8 @@ export class VisualAgentMapView extends ItemView {
     this.noteLoading.endNoteLoad();
     this.cancelPendingRefresh();
     if (this.hoverTimer !== null) window.clearTimeout(this.hoverTimer);
-    if (this.inlineNameGuardTimer !== null) window.clearTimeout(this.inlineNameGuardTimer);
-    this.inlineNameGuardTimer = null;
+    if (this.cardTextEdit.inlineNameGuardTimer !== null) window.clearTimeout(this.cardTextEdit.inlineNameGuardTimer);
+    this.cardTextEdit.inlineNameGuardTimer = null;
     this.hoverCard?.remove();
     this.canvasHold.dragCleanup?.();
     this.imageAnchors.anchorDragCancel?.(false);
@@ -3634,7 +3203,7 @@ export class VisualAgentMapView extends ItemView {
     add(t("ui.switch_mind_map"), "chevrons-up-down", () => this.openMapSwitcher());
     if (this.map) {
       menu.addSeparator();
-      add(t("ui.rename_current_mind_map"), "pencil", () => this.startMapTitleEdit());
+      add(t("ui.rename_current_mind_map"), "pencil", () => this.cardTextEdit.startMapTitleEdit());
       if (!this.map.aim && isManagedMapPath(this.plugin.settings, this.path))
         add(t("ui.duplicate_current_mind_map"), "copy", () => this.duplicateCurrentMap());
       menu.addSeparator();
@@ -5086,7 +4655,7 @@ export class VisualAgentMapView extends ItemView {
   /** The edge "+ Topic card" on a single editable card (V3.3 A6); it sits on the card's edge and never changes its size. */
   private paintCardEdgeEntries(card: HTMLElement, node: MapNode): void {
     if (
-      !this.cardTextEditable() ||
+      !this.cardTextEdit.cardTextEditable() ||
       this.runAvailability.bookLock().structure ||
       !this.plugin.settings ||
       !isManagedMapPath(this.plugin.settings, this.path)
@@ -5120,7 +4689,7 @@ export class VisualAgentMapView extends ItemView {
   /** True from the click on an edge entry until its topic is made: a second click (or an old button) adds nothing. */
   private edgeAddPending = false;
   private addTopicFromEdge(node: MapNode): void {
-    if (this.edgeAddPending || this.inlineName?.created) return;
+    if (this.edgeAddPending || this.cardTextEdit.inlineName?.created) return;
     this.whenEditing(() => {
       this.edgeAddPending = true;
       this.mapQueue.enqueue(async () => {
@@ -6227,9 +5796,9 @@ export class VisualAgentMapView extends ItemView {
       research: (card, opener) => this.topicChatWindows.openTopicChatWithReadiness(card, opener),
       openStyle: (card, opener) => this.openStyleFor(card, opener),
       stopAi: card => this.cardRuns.stop(card.path),
-      rename: card => this.startCardTitleEdit(card, { select: true }),
+      rename: card => this.cardTextEdit.startCardTitleEdit(card, { select: true }),
       openNote: (card, newTab) => (newTab ? this.openNoteInTab(card) : this.openDetails(card)),
-      addSummaryField: card => this.startCardSummaryEdit(card, 0),
+      addSummaryField: card => this.cardTextEdit.startCardSummaryEdit(card, 0),
       cardSettings: card => this.openNodePanel(card, "structure"),
       runCard: card => this.livingRun.startPromptRun([card.id]),
       editAiCard: card => this.openAiCardPopover(card),
@@ -6299,9 +5868,9 @@ export class VisualAgentMapView extends ItemView {
           !!node &&
           !!note &&
           !this.argumentCardView(node.id) &&
-          this.cardTextEditable() &&
+          this.cardTextEdit.cardTextEditable() &&
           !this.plugin.researchProgress?.get(node.path)?.preview?.summary &&
-          this.inlineSummary?.id !== node.id &&
+          this.cardTextEdit.inlineSummary?.id !== node.id &&
           isPlaceholder(note.summary)
         );
       },
@@ -6579,15 +6148,21 @@ export class VisualAgentMapView extends ItemView {
     const restoreSearch = this.holdMapSearch();
     this.mapSourcesControl?.detach();
     // A name being typed survives the repaint as its draft; one whose card is gone is dropped.
-    this.suspendInlineName?.();
-    if (this.inlineName?.target === "card" && !this.map?.nodes.some(node => node.id === this.inlineName?.id))
-      this.inlineName = null;
-    if (this.inlineName?.target === "map" && !this.map) this.inlineName = null;
-    this.inlineNameInput = null;
-    this.suspendInlineSummary?.();
-    if (this.inlineSummary && !this.map?.nodes.some(node => node.id === this.inlineSummary?.id))
-      this.inlineSummary = null;
-    this.inlineSummaryInput = null;
+    this.cardTextEdit.suspendInlineName?.();
+    if (
+      this.cardTextEdit.inlineName?.target === "card" &&
+      !this.map?.nodes.some(node => node.id === this.cardTextEdit.inlineName?.id)
+    )
+      this.cardTextEdit.inlineName = null;
+    if (this.cardTextEdit.inlineName?.target === "map" && !this.map) this.cardTextEdit.inlineName = null;
+    this.cardTextEdit.inlineNameInput = null;
+    this.cardTextEdit.suspendInlineSummary?.();
+    if (
+      this.cardTextEdit.inlineSummary &&
+      !this.map?.nodes.some(node => node.id === this.cardTextEdit.inlineSummary?.id)
+    )
+      this.cardTextEdit.inlineSummary = null;
+    this.cardTextEdit.inlineSummaryInput = null;
     // The link menu's document listener outlives its DOM unless it is explicitly closed.
     this.closeTopicLinkMenu();
     this.contentEl.empty();
@@ -6597,20 +6172,25 @@ export class VisualAgentMapView extends ItemView {
     // The title ▾ opens the map menu (switch, rename, duplicate, delete); a rename edits the title in place.
     const switcher = toolbar.createDiv({ cls: "vam-map-switcher" });
     const mapName = this.map?.title ?? "Visual Agent Map";
-    if (this.map && this.inlineName?.target === "map") {
-      const field = this.createInlineNameInput(switcher, "vam-map-title-input", t("ui.rename_mind_map"), value => {
-        const name = sanitizeGeneratedTitle(value ?? "").trim();
-        if (!name || name === this.map?.title) this.renderAfterRelease();
-        else
-          this.mapQueue.enqueue(async () => {
-            try {
-              await this.renameMapTo(name);
-            } catch (error) {
-              errorNotice(error);
-              this.render();
-            }
-          });
-      });
+    if (this.map && this.cardTextEdit.inlineName?.target === "map") {
+      const field = this.cardTextEdit.createInlineNameInput(
+        switcher,
+        "vam-map-title-input",
+        t("ui.rename_mind_map"),
+        value => {
+          const name = sanitizeGeneratedTitle(value ?? "").trim();
+          if (!name || name === this.map?.title) this.cardTextEdit.renderAfterRelease();
+          else
+            this.mapQueue.enqueue(async () => {
+              try {
+                await this.renameMapTo(name);
+              } catch (error) {
+                errorNotice(error);
+                this.render();
+              }
+            });
+        }
+      );
       field.setAttr("size", String(Math.max(8, Math.min(40, [...field.value].length + 2))));
     } else {
       // The title ▾ is the one place to switch, rename, duplicate and delete maps.
@@ -6892,8 +6472,8 @@ export class VisualAgentMapView extends ItemView {
     this.remountStylePopover(styleHeld);
     this.treeProofMenu.remountTreePicker(pickerHeld);
     keepMapFocus();
-    this.focusInlineName();
-    this.focusInlineSummary();
+    this.cardTextEdit.focusInlineName();
+    this.cardTextEdit.focusInlineSummary();
     this.syncStatusBarClearance();
     this.applyPresentationMarks();
     restoreSearch();
@@ -6940,7 +6520,7 @@ export class VisualAgentMapView extends ItemView {
     // The AI root opens the AI card setup with no parent; the card is made only when it is saved (V3.3 A7).
     if (
       !aiCardsHidden() &&
-      this.cardTextEditable() &&
+      this.cardTextEdit.cardTextEditable() &&
       !this.runAvailability.bookLock().ai &&
       isManagedMapPath(this.plugin.settings, this.path)
     ) {
@@ -7263,7 +6843,7 @@ export class VisualAgentMapView extends ItemView {
     card.style.top = `${shownNode.y}px`;
     if (shownNode.width) card.style.width = `${shownNode.width}px`;
     // A fixed-height card grows while its summary is being typed (otherwise the field would cut the text); saving or Esc repaints it at its height.
-    const typingSummary = this.inlineSummary?.id === node.id;
+    const typingSummary = this.cardTextEdit.inlineSummary?.id === node.id;
     if (shownNode.height && !typingSummary) card.style.height = `${shownNode.height}px`;
     // An image root is its picture's title bar: the box comes from the picture and nothing stored on the card counts.
     const roots = this.mapLayout.rootsOf(this.map);
@@ -7624,10 +7204,10 @@ export class VisualAgentMapView extends ItemView {
     }
     // An AI card's star, question line and glyph hang on the title, so they are painted once it exists.
     if (header) this.paintPromptState(card, header, node, note, toolbarContext);
-    if (note && this.inlineName?.target === "card" && this.inlineName.id === node.id) {
+    if (note && this.cardTextEdit.inlineName?.target === "card" && this.cardTextEdit.inlineName.id === node.id) {
       // The field takes the heading's place (the heading stays for the card's label and tests that read it, but hidden).
       title.addClass("vam-sr-only");
-      this.paintCardNameEdit(card, node, note);
+      this.cardTextEdit.paintCardNameEdit(card, node, note);
     }
     // A researched card whose own findings contradict its claim-title: the suggestion sits between title and summary.
     const titleSuggestion = note && !loading && !argumentView ? activeTitleSuggestion(note) : undefined;
@@ -7637,7 +7217,7 @@ export class VisualAgentMapView extends ItemView {
       !this.selection.state.multiSelectMode &&
       !this.presentation &&
       !this.noteLoading.notesLoading() &&
-      !(this.inlineName?.target === "card" && this.inlineName.id === node.id) &&
+      !(this.cardTextEdit.inlineName?.target === "card" && this.cardTextEdit.inlineName.id === node.id) &&
       !research &&
       !active &&
       batch?.status !== "running" &&
@@ -7653,7 +7233,7 @@ export class VisualAgentMapView extends ItemView {
     // An unresearched topic's placeholder summary repeats its status, so the frontier card stays quiet.
     // While a run streams its answer, the unsaved summary preview takes the place of the stored summary.
     // The summary text (and, for a card with none, the faint "add a summary" line) opens its field on a plain click.
-    const textEditable = !!note && this.cardTextEditable();
+    const textEditable = !!note && this.cardTextEdit.cardTextEditable();
     if (argumentView)
       renderArgumentCardBody(
         card,
@@ -7664,7 +7244,8 @@ export class VisualAgentMapView extends ItemView {
           requestArgumentResume(this.plugin, this.path, button, () => (this.argumentBarPressed = null));
         }
       );
-    else if (textEditable && this.inlineSummary?.id === node.id) this.paintCardSummaryEdit(card, node);
+    else if (textEditable && this.cardTextEdit.inlineSummary?.id === node.id)
+      this.cardTextEdit.paintCardSummaryEdit(card, node);
     else if (research?.preview?.summary) {
       this.fillCardPreview(card.createEl("p", { cls: "vam-card-summary" }), research.preview.summary, false);
       this.paintPreviewLabel(card, true);
@@ -7708,11 +7289,11 @@ export class VisualAgentMapView extends ItemView {
       !argumentView &&
       textEditable &&
       !research?.preview?.summary &&
-      this.inlineSummary?.id !== node.id &&
+      this.cardTextEdit.inlineSummary?.id !== node.id &&
       isPlaceholder(note.summary)
     )
       card.createEl("p", { cls: "vam-card-summary-add", text: t("ui.card_summary_add_hint") });
-    else if (this.inlineSummary?.id === node.id && !textEditable) this.inlineSummary = null;
+    else if (this.cardTextEdit.inlineSummary?.id === node.id && !textEditable) this.cardTextEdit.inlineSummary = null;
     this.cardMarks.paintCardImageRelations(card, node.id);
     // Built for every card and shown by the stylesheet only in the detail zoom tier, so a zoom change repaints nothing.
     card.createEl("p", {
@@ -7742,14 +7323,14 @@ export class VisualAgentMapView extends ItemView {
       node,
       (point, wasSelected) =>
         this.topicChatWindows.switchTopicChat(node, point.target) ||
-        this.openCardTextEditor(point, card, node, wasSelected)
+        this.cardTextEdit.openCardTextEditor(point, card, node, wasSelected)
     );
     // Built during a presentation too: the stylesheet hides them and every handler returns early while presenting, so ending it needs no repaint.
     // Left as it was: an old AIM card keeps no resize handles (a source-text test pins this condition).
     if (!this.selection.state.multiSelectMode && !this.map?.aim && !node.aimKind && !rootBox) {
-      this.attachResizeHandle(card, node);
-      this.attachHeightHandle(card, node);
-      this.attachCornerHandle(card, node);
+      this.cardResize.attachResizeHandle(card, node);
+      this.cardResize.attachHeightHandle(card, node);
+      this.cardResize.attachCornerHandle(card, node);
     }
     // Capture: sees presses on the card's own buttons and handles too, which the drag handler leaves alone. The browser focuses what was pressed right after this.
     card.addEventListener(
@@ -8323,6 +7904,12 @@ export class VisualAgentMapView extends ItemView {
     }
     this.commitSelection(null, this.selection.state.selected, change.touched);
   }
+  /** Removes the hover preview at once, so it does not sit over a handle drag. */
+  private dropHoverCard(): void {
+    this.clearHoverTimer();
+    this.hoverCard?.remove();
+    this.hoverCard = null;
+  }
   private clearHoverTimer(): void {
     if (this.hoverTimer !== null) window.clearTimeout(this.hoverTimer);
     this.hoverTimer = null;
@@ -8637,7 +8224,7 @@ export class VisualAgentMapView extends ItemView {
   private showHoverCard(card: HTMLElement, note: Note): void {
     if (this.presentation) return;
     // A card being typed in has no preview: it would float over the neighbours and the field's own hint.
-    if (this.inlineName || this.inlineSummary) return;
+    if (this.cardTextEdit.inlineName || this.cardTextEdit.inlineSummary) return;
     // Nor while the style panel is open: the preview would cover its choices.
     if (this.styleOpen) return;
     // The card is placed against the canvas, not the whole row: the chat window beside it is not part of the map.
@@ -8722,8 +8309,8 @@ export class VisualAgentMapView extends ItemView {
     // Same summary rule as renderNode: a placeholder summary is not shown.
     let summary = card.querySelector<HTMLElement>(".vam-card-summary");
     const addLine = card.querySelector<HTMLElement>(".vam-card-summary-add");
-    const typing = this.inlineSummary?.id === node.id;
-    const editable = this.cardTextEditable();
+    const typing = this.cardTextEdit.inlineSummary?.id === node.id;
+    const editable = this.cardTextEdit.cardTextEditable();
     if (argumentView) {
       summary?.remove();
       addLine?.remove();
@@ -9901,42 +9488,15 @@ export class VisualAgentMapView extends ItemView {
    */
   private async addNode(...args: Parameters<VisualAgentMapView["createNode"]>): Promise<void> {
     const [, suggestedTitle, , focus = true] = args;
-    const release = suggestedTitle === undefined && focus && !this.inlineName ? this.holdEarlyNameKeys() : null;
+    const release =
+      suggestedTitle === undefined && focus && !this.cardTextEdit.inlineName
+        ? this.cardTextEdit.holdEarlyNameKeys()
+        : null;
     try {
       await this.createNode(...args);
     } finally {
       release?.();
     }
-  }
-  /**
-   * Until the new topic's name field is built, typed characters (and Backspace) are held for it instead of reaching the
-   * canvas; Enter or Esc is kept and applied once the add has landed. Composing keys, shortcuts and keys typed into another
-   * field pass through. Returns the release, which also applies a held Enter or Esc.
-   */
-  private holdEarlyNameKeys(): (() => void) | null {
-    const win = this.contentEl.win as Window | undefined;
-    if (!win) return null;
-    const early: { text: string; end: "save" | "cancel" | null } = { text: "", end: null };
-    this.earlyName = early;
-    const hold = (event: KeyboardEvent): void => {
-      if (this.earlyName !== early || early.end || event.isComposing || event.ctrlKey || event.metaKey || event.altKey)
-        return;
-      if ((event.target as Element | null)?.closest?.("input, textarea, select, [contenteditable=true]")) return;
-      if (event.key === "Enter") early.end = "save";
-      else if (event.key === "Escape") early.end = "cancel";
-      else if (event.key === "Backspace") early.text = [...early.text].slice(0, -1).join("");
-      else if ([...event.key].length === 1) early.text += event.key;
-      else return;
-      event.preventDefault();
-      event.stopPropagation();
-    };
-    win.addEventListener("keydown", hold, true);
-    return () => {
-      win.removeEventListener("keydown", hold, true);
-      if (this.earlyName === early) this.earlyName = null;
-      if (early.end && this.inlineName?.created && this.inlineName.createdStep)
-        this.finishInlineName?.(early.end === "save");
-    };
   }
   /** Makes a topic card (see `addNode`); returns it as placed, or undefined when none was made. */
   private async createNode(
@@ -10079,8 +9639,8 @@ export class VisualAgentMapView extends ItemView {
       // A batch card (focus false) leaves the selection to its caller.
       if (focus) this.selection.setSelected(node.id);
       // Set before the repaint that shows the card, so the card is drawn with its title field.
-      if (interactive && focus && !this.inlineName)
-        this.inlineName = {
+      if (interactive && focus && !this.cardTextEdit.inlineName)
+        this.cardTextEdit.inlineName = {
           target: "card",
           id: node.id,
           draft: this.notes.get(node.id)?.title ?? defaultName,
@@ -10155,9 +9715,10 @@ export class VisualAgentMapView extends ItemView {
         if (!livingConfig.current()) return node;
       }
       // The step that made the topic (pushed by the change above): Esc in its name field takes it back.
-      if (this.inlineName?.id === node.id) this.inlineName.createdStep = this.history.undoEntry;
+      if (this.cardTextEdit.inlineName?.id === node.id)
+        this.cardTextEdit.inlineName.createdStep = this.history.undoEntry;
     } catch (error) {
-      if (this.inlineName?.id === node.id) this.inlineName = null;
+      if (this.cardTextEdit.inlineName?.id === node.id) this.cardTextEdit.inlineName = null;
       if (deferred) this.notes.delete(node.id);
       if (
         livingConfig &&
@@ -10200,8 +9761,9 @@ export class VisualAgentMapView extends ItemView {
     // own (B30, one write per new card); the next pan or zoom saves it.
     this.focusNode(placed, false);
     // focusNode only moves the camera; the dialog handed DOM focus back to the old card, so give it to the new one.
-    if (keyboardFocus && !this.inlineName && this.mapCanvas.cardEls.has(placed.id)) this.moveKeyboardFocus(placed);
-    this.focusInlineName();
+    if (keyboardFocus && !this.cardTextEdit.inlineName && this.mapCanvas.cardEls.has(placed.id))
+      this.moveKeyboardFocus(placed);
+    this.cardTextEdit.focusInlineName();
     return placed;
   }
   private openChildSuggestions(parent: MapNode, suggestions: Suggestion[]): void {
@@ -12278,309 +11840,6 @@ export class VisualAgentMapView extends ItemView {
     if (!this.closed) this.render();
   }
   /**
-   * The width handle on a card's right edge, also an ARIA splitter. Dragging changes the width on screen and writes Map.md
-   * once on release (one undo step); the arrow keys step by CARD_WIDTH_STEP, Home/End jump to the limits, Enter or a
-   * double click goes back to the standard width (the field is removed).
-   */
-  private attachResizeHandle(card: HTMLElement, node: MapNode): void {
-    const handle = card.createSpan({
-      cls: "vam-card-resize",
-      attr: {
-        role: "separator",
-        "aria-orientation": "vertical",
-        "aria-label": t("ui.card_resize_label"),
-        "aria-valuemin": String(CARD_WIDTH_MIN),
-        "aria-valuemax": String(CARD_WIDTH_MAX)
-      }
-    });
-    const widthOf = (): number => this.cardPaintPass.mapNodeById(node.id)?.width ?? CARD_WIDTH;
-    const sync = (width: number): void => handle.setAttr("aria-valuenow", String(width));
-    handle.tabIndex = -1;
-    sync(widthOf());
-    const commit = (width: number | undefined): void => {
-      this.mapCanvas.focusResizeNodeId = node.id;
-      this.mapCanvas.focusResizeAxis = "width";
-      this.mapQueue.enqueue(() => this.resizeCard(node.id, { width }));
-    };
-    handle.addEventListener("pointerdown", event => {
-      if (event.button !== 0 || !this.map || this.presentation) return;
-      // The card's own pointerdown starts a move; the handle only resizes.
-      event.stopPropagation();
-      event.preventDefault();
-      this.clearHoverTimer();
-      this.hoverCard?.remove();
-      this.hoverCard = null;
-      const startX = event.clientX,
-        zoom = this.map.viewport.zoom || 1,
-        from = widthOf();
-      let width = from;
-      handle.setPointerCapture?.(event.pointerId);
-      const move = (e: PointerEvent): void => {
-        width = clampCardWidth(from + (e.clientX - startX) / zoom) ?? from;
-        card.style.width = `${width}px`;
-        sync(width);
-      };
-      const restore = (): void => {
-        if (from === CARD_WIDTH) card.style.removeProperty("width");
-        else card.style.width = `${from}px`;
-        sync(from);
-      };
-      followPointerDrag(handle, {
-        move,
-        release: (): void => {
-          if (width === from) return restore();
-          this.canvasHold.suppressClickUntil = Date.now() + 250;
-          commit(width === CARD_WIDTH ? undefined : width);
-        },
-        cancel: (): void => {
-          restore();
-        }
-      });
-    });
-    handle.addEventListener("click", event => event.stopPropagation());
-    handle.addEventListener("dblclick", event => {
-      if (this.presentation) return;
-      event.stopPropagation();
-      event.preventDefault();
-      if (widthOf() !== CARD_WIDTH) commit(undefined);
-    });
-    handle.addEventListener("keydown", event => {
-      if (this.presentation) return;
-      const current = widthOf();
-      let next: number | undefined | null = null;
-      if (event.key === "ArrowRight") next = current + CARD_WIDTH_STEP;
-      else if (event.key === "ArrowLeft") next = current - CARD_WIDTH_STEP;
-      else if (event.key === "Home") next = CARD_WIDTH_MIN;
-      else if (event.key === "End") next = CARD_WIDTH_MAX;
-      else if (event.key === "Enter") next = undefined;
-      else return;
-      event.preventDefault();
-      event.stopPropagation();
-      const width = next === undefined ? CARD_WIDTH : (clampCardWidth(next) ?? current);
-      if (width === current) return;
-      commit(width === CARD_WIDTH ? undefined : width);
-    });
-  }
-  /**
-   * Sets (or, with undefined, clears) one card's custom width and/or height as one undo step. Only the keys present change,
-   * so a horizontal-only corner drag never writes a height.
-   */
-  private async resizeCard(
-    id: string,
-    change: { width?: number | undefined; height?: number | undefined }
-  ): Promise<void> {
-    if (!this.map?.nodes.some(node => node.id === id)) return;
-    const grew = this.drawCardSize([id], change);
-    await this.mapWrite.mapChange(map => {
-      const node = map.nodes.find(item => item.id === id);
-      if (node) applyCardSize(node, change);
-      if (grew.size) this.mapLayout.tidyAfterResize(map, grew);
-    }, false);
-  }
-  /**
-   * Draws the cards `ids` at the size `change` gives them before it is written and returns the ones taller than the height
-   * settling last saw (a handle drag has drawn its card already), so the write that sets the size also pushes apart what they
-   * now cover: one Map.md write and one undo step (B19c-x). The repaint after the write draws them for real; a failed write
-   * repaints the old sizes.
-   */
-  private drawCardSize(ids: Iterable<string>, change: BatchSizeChange): Set<string> {
-    const grew = new Set<string>();
-    const seen =
-      this.mapLayout.heightsSeenMap === this.map?.id ? this.mapLayout.heightsSeen : new Map<string, number>();
-    for (const id of ids) {
-      const card = this.mapCanvas.cardEls.get(id),
-        node = this.cardPaintPass.mapNodeById(id);
-      if (!card || !node) continue;
-      const before = seen.get(id) ?? card.offsetHeight,
-        next = { ...node };
-      applyCardSize(next, change);
-      card.style.width = next.width ? `${next.width}px` : "";
-      if (this.inlineSummary?.id !== id) card.style.height = next.height ? `${next.height}px` : "";
-      this.fitKindShapeBody(card, this.cardContext.shapeKindOf(id));
-      if (card.offsetHeight > before) grew.add(id);
-    }
-    return grew;
-  }
-  /**
-   * The height handle on a card's bottom edge, also an ARIA (horizontal) splitter. It behaves like the width handle: a drag
-   * writes once on release, Up/Down step by CARD_HEIGHT_STEP, Home/End jump to the limits, Enter or a double click goes
-   * back to "as tall as the content" (the field is removed). Without a set height the value is the card's real height,
-   * read when the handle is used (a card may not be laid out yet at render).
-   */
-  private attachHeightHandle(card: HTMLElement, node: MapNode): void {
-    const handle = card.createSpan({
-      cls: "vam-card-resize-y",
-      attr: {
-        role: "separator",
-        "aria-orientation": "horizontal",
-        "aria-label": t("ui.card_height_label"),
-        "aria-valuemin": String(CARD_HEIGHT_MIN),
-        "aria-valuemax": String(CARD_HEIGHT_MAX)
-      }
-    });
-    const setHeight = (): number | undefined => this.cardPaintPass.mapNodeById(node.id)?.height;
-    const heightOf = (): number => setHeight() ?? clampCardHeight(card.offsetHeight) ?? CARD_HEIGHT_MIN;
-    const sync = (height: number): void => handle.setAttr("aria-valuenow", String(height));
-    handle.tabIndex = -1;
-    // An unset height is written by refreshCardHeightState once the paint's batched fit has laid the card out: reading
-    // offsetHeight here would lay out the whole stage once per card (1024 cards: about 2.3 s of a 3.1 s open).
-    const known = setHeight();
-    if (known !== undefined) sync(known);
-    handle.addEventListener("focus", () => sync(heightOf()));
-    const commit = (height: number | undefined): void => {
-      this.mapCanvas.focusResizeNodeId = node.id;
-      this.mapCanvas.focusResizeAxis = "height";
-      this.mapQueue.enqueue(() => this.resizeCard(node.id, { height }));
-    };
-    handle.addEventListener("pointerdown", event => {
-      if (event.button !== 0 || !this.map || this.presentation) return;
-      event.stopPropagation();
-      event.preventDefault();
-      this.clearHoverTimer();
-      this.hoverCard?.remove();
-      this.hoverCard = null;
-      const startY = event.clientY,
-        zoom = this.map.viewport.zoom || 1,
-        before = setHeight(),
-        from = heightOf();
-      let height = from;
-      handle.setPointerCapture?.(event.pointerId);
-      const show = (): void => {
-        if (height === from && before === undefined) card.style.removeProperty("height");
-        else {
-          card.style.height = `${height}px`;
-          this.ensureClipParts(card);
-        }
-        this.markClipped(card, card.style.height !== "");
-        sync(height);
-      };
-      const move = (e: PointerEvent): void => {
-        height = clampCardHeight(from + (e.clientY - startY) / zoom) ?? from;
-        show();
-      };
-      const restore = (): void => {
-        height = from;
-        if (before === undefined) card.style.removeProperty("height");
-        else card.style.height = `${before}px`;
-        this.markClipped(card, before !== undefined);
-        sync(from);
-      };
-      followPointerDrag(handle, {
-        move,
-        release: (): void => {
-          if (height === from) return restore();
-          this.canvasHold.suppressClickUntil = Date.now() + 250;
-          commit(height);
-        },
-        cancel: (): void => {
-          restore();
-        }
-      });
-    });
-    handle.addEventListener("click", event => event.stopPropagation());
-    handle.addEventListener("dblclick", event => {
-      if (this.presentation) return;
-      event.stopPropagation();
-      event.preventDefault();
-      if (setHeight() !== undefined) commit(undefined);
-    });
-    handle.addEventListener("keydown", event => {
-      if (this.presentation) return;
-      const current = heightOf();
-      let next: number | undefined | null = null;
-      if (event.key === "ArrowDown") next = current + CARD_HEIGHT_STEP;
-      else if (event.key === "ArrowUp") next = current - CARD_HEIGHT_STEP;
-      else if (event.key === "Home") next = CARD_HEIGHT_MIN;
-      else if (event.key === "End") next = CARD_HEIGHT_MAX;
-      else if (event.key === "Enter") next = undefined;
-      else return;
-      event.preventDefault();
-      event.stopPropagation();
-      if (next === undefined) {
-        if (setHeight() !== undefined) commit(undefined);
-        return;
-      }
-      const height = clampCardHeight(next) ?? current;
-      if (height === current) return;
-      commit(height);
-    });
-  }
-  /**
-   * The corner handle (bottom right): a mouse-only shortcut that drags width and height together and writes once on
-   * release (one undo step). It is not in the tab order (the two splitters are the keyboard way) and the screen reader skips it.
-   * Only the dimension that changed is written; a double click clears both.
-   */
-  private attachCornerHandle(card: HTMLElement, node: MapNode): void {
-    const handle = card.createSpan({ cls: "vam-card-resize-corner", attr: { "aria-hidden": "true" } });
-    const nodeNow = (): MapNode | undefined => this.map?.nodes.find(item => item.id === node.id);
-    handle.addEventListener("pointerdown", event => {
-      if (event.button !== 0 || !this.map || this.presentation) return;
-      event.stopPropagation();
-      event.preventDefault();
-      this.clearHoverTimer();
-      this.hoverCard?.remove();
-      this.hoverCard = null;
-      const startX = event.clientX,
-        startY = event.clientY,
-        zoom = this.map.viewport.zoom || 1,
-        beforeWidth = nodeNow()?.width,
-        beforeHeight = nodeNow()?.height,
-        fromWidth = beforeWidth ?? CARD_WIDTH,
-        fromHeight = beforeHeight ?? clampCardHeight(card.offsetHeight) ?? CARD_HEIGHT_MIN;
-      let width = fromWidth,
-        height = fromHeight;
-      handle.setPointerCapture?.(event.pointerId);
-      const paint = (): void => {
-        if (width === fromWidth && beforeWidth === undefined) card.style.removeProperty("width");
-        else card.style.width = `${width}px`;
-        if (height === fromHeight && beforeHeight === undefined) card.style.removeProperty("height");
-        else {
-          card.style.height = `${height}px`;
-          this.ensureClipParts(card);
-        }
-        this.markClipped(card, card.style.height !== "");
-      };
-      const move = (e: PointerEvent): void => {
-        width = clampCardWidth(fromWidth + (e.clientX - startX) / zoom) ?? fromWidth;
-        height = clampCardHeight(fromHeight + (e.clientY - startY) / zoom) ?? fromHeight;
-        paint();
-      };
-      const restore = (): void => {
-        width = fromWidth;
-        height = fromHeight;
-        paint();
-      };
-      followPointerDrag(handle, {
-        move,
-        release: (): void => {
-          const change: { width?: number | undefined; height?: number | undefined } = {};
-          if (width !== fromWidth) change.width = width === CARD_WIDTH ? undefined : width;
-          if (height !== fromHeight) change.height = height;
-          if (!("width" in change) && !("height" in change)) return restore();
-          this.canvasHold.suppressClickUntil = Date.now() + 250;
-          this.mapCanvas.focusResizeNodeId = null;
-          this.mapQueue.enqueue(() => this.resizeCard(node.id, change));
-        },
-        cancel: (): void => {
-          restore();
-        }
-      });
-    });
-    handle.addEventListener("click", event => event.stopPropagation());
-    handle.addEventListener("dblclick", event => {
-      if (this.presentation) return;
-      event.stopPropagation();
-      event.preventDefault();
-      const current = nodeNow();
-      const change: { width?: undefined; height?: undefined } = {};
-      if (current?.width !== undefined) change.width = undefined;
-      if (current?.height !== undefined) change.height = undefined;
-      if (!("width" in change) && !("height" in change)) return;
-      this.mapCanvas.focusResizeNodeId = null;
-      this.mapQueue.enqueue(() => this.resizeCard(node.id, change));
-    });
-  }
-  /**
    * The map edit for one dropped card. Built here, not inside enableDrag: the undo history keeps every edit, and a closure made
    * inside the drag shares its scope (the card, the edge helpers) and would keep all of that off-screen after each drop.
    */
@@ -13618,8 +12877,9 @@ export class VisualAgentMapView extends ItemView {
       suppressClickUntil: () => this.canvasHold.suppressClickUntil,
       notesLoading: () => this.noteLoading.notesLoading(),
       openDetails: (node, intent) => this.openDetails(node, intent),
-      openCardTextEditor: (point, card, node, wasSelected) => this.openCardTextEditor(point, card, node, wasSelected),
-      startCardTitleEdit: node => this.startCardTitleEdit(node)
+      openCardTextEditor: (point, card, node, wasSelected) =>
+        this.cardTextEdit.openCardTextEditor(point, card, node, wasSelected),
+      startCardTitleEdit: node => this.cardTextEdit.startCardTitleEdit(node)
     }));
   }
   private coverEditorState?: CoverEditor;
@@ -13647,11 +12907,11 @@ export class VisualAgentMapView extends ItemView {
       mapCanvas: () => this.mapCanvas,
       mapLayout: () => this.mapLayout,
       presentation: () => this.presentation,
-      inlineName: () => this.inlineName,
+      inlineName: () => this.cardTextEdit.inlineName,
       setInlineName: name => {
-        this.inlineName = name;
+        this.cardTextEdit.inlineName = name;
       },
-      focusInlineName: () => this.focusInlineName(),
+      focusInlineName: () => this.cardTextEdit.focusInlineName(),
       fitCards: ids => this.fitCards(ids),
       mapQueue: () => this.mapQueue
     }));
@@ -13688,6 +12948,45 @@ export class VisualAgentMapView extends ItemView {
       render: () => this.render(),
       notesLoading: () => this.noteLoading.notesLoading(),
       openMapModal: modal => this.uiParts.openMapModal(modal)
+    }));
+  }
+  private cardTextEditState?: CardTextEdit;
+  private get cardTextEdit(): CardTextEdit {
+    return (this.cardTextEditState ??= new CardTextEdit({
+      app: () => this.app,
+      session: () => this.session,
+      canvasHold: () => this.canvasHold,
+      chatPicture: () => this.chatPicture,
+      closed: () => this.closed,
+      contentEl: () => this.contentEl,
+      mapCanvas: () => this.mapCanvas,
+      mapQueue: () => this.mapQueue,
+      mapWrite: () => this.mapWrite,
+      noteLoading: () => this.noteLoading,
+      presentation: () => this.presentation,
+      render: () => this.render(),
+      selection: () => this.selection,
+      summaries: () => this.summaries,
+      travel: forward => this.travel(forward)
+    }));
+  }
+  private cardResizeState?: CardResize;
+  private get cardResize(): CardResize {
+    return (this.cardResizeState ??= new CardResize({
+      session: () => this.session,
+      canvasHold: () => this.canvasHold,
+      cardContext: () => this.cardContext,
+      cardPaintPass: () => this.cardPaintPass,
+      cardTextEdit: () => this.cardTextEdit,
+      mapCanvas: () => this.mapCanvas,
+      mapLayout: () => this.mapLayout,
+      mapQueue: () => this.mapQueue,
+      mapWrite: () => this.mapWrite,
+      presentation: () => this.presentation,
+      dropHoverCard: () => this.dropHoverCard(),
+      ensureClipParts: card => this.ensureClipParts(card),
+      markClipped: (card, fixed) => this.markClipped(card, fixed),
+      fitKindShapeBody: (card, kind) => this.fitKindShapeBody(card, kind)
     }));
   }
   private chatHighlightState?: ChatHighlight;
@@ -13987,7 +13286,7 @@ export class VisualAgentMapView extends ItemView {
       selection: () => this.selection,
       presentation: () => !!this.presentation,
       cardActionContext: ids => this.cardActionContext(ids),
-      drawCardSize: (ids, change) => this.drawCardSize(ids, change)
+      drawCardSize: (ids, change) => this.cardResize.drawCardSize(ids, change)
     }));
   }
   private cardContextState?: CardTaskContext;

@@ -113,7 +113,11 @@ async function harness() {
     const call = topicChats[name].bind(topicChats);
     topicChats[name] = (...args) => { log.push(name); return call(...args); };
   }
-  for (const name of ['focusInlineName', 'focusInlineSummary', 'applyPresentationMarks']) spy(name, name);
+  spy('applyPresentationMarks', 'applyPresentationMarks');
+  for (const name of ['focusInlineName', 'focusInlineSummary']) {
+    const call = view.cardTextEdit[name].bind(view.cardTextEdit);
+    view.cardTextEdit[name] = () => { log.push(name); return call(); };
+  }
   const search = view.mapFind, marks = search.applySearchMarks.bind(search);
   search.applySearchMarks = () => { log.push('applySearchMarks'); return marks(); };
   view.imageAnchors.anchorDragCancel = arg => { log.push('anchorDragCancel(' + arg + ')'); };

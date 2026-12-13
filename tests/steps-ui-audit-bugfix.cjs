@@ -182,7 +182,7 @@ for (const [label, parentOf] of [['a child topic', h => h.node('Root')], ['the f
     assert.equal(h.view.map.nodes.length, before + 1, 'the topic exists while its name is open');
     const path = node.path;
     const card = element('div');
-    const input = h.view.paintCardNameEdit(card, node, h.view.notes.get(node.id));
+    const input = h.view.cardTextEdit.paintCardNameEdit(card, node, h.view.notes.get(node.id));
     input.keydown({ key: 'Escape', isComposing: false, preventDefault() {}, stopPropagation() {} });
     await until(() => h.view.map.nodes.length === before);
     assert.equal(h.view.map.nodes.some(n => n.id === node.id), false, 'the card is gone from the view');
@@ -191,7 +191,7 @@ for (const [label, parentOf] of [['a child topic', h => h.node('Root')], ['the f
     assert.equal(h.files.has(path), false, 'the note is no longer at its Notes path');
     assert.deepEqual(h.trashed.filter(p => p.startsWith(`${TOPICS}/map-t/Unassigned/`)).length, 1, 'the parked note is trashed');
     assert.equal(h.trashed.length, 1, 'nothing else is trashed');
-    assert.equal(h.view.inlineName, null, 'the name field is closed');
+    assert.equal(h.view.cardTextEdit.inlineName, null, 'the name field is closed');
   });
 }
 
@@ -200,7 +200,7 @@ test('a new topic whose name is typed and saved with Enter stays, with that name
   const before = h.view.map.nodes.length;
   await h.view.addNode(h.node('Root'), undefined, true, true);
   const node = h.view.map.nodes.at(-1);
-  const input = h.view.paintCardNameEdit(element('div'), node, h.view.notes.get(node.id));
+  const input = h.view.cardTextEdit.paintCardNameEdit(element('div'), node, h.view.notes.get(node.id));
   input.value = 'Named topic';
   input.keydown({ key: 'Enter', isComposing: false, preventDefault() {}, stopPropagation() {} });
   await until(() => h.view.notes.get(node.id)?.title === 'Named topic');

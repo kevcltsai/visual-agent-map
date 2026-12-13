@@ -294,7 +294,7 @@ test('d: while reading, the edit switches are off and edit keys, menus, details 
   const done = h.open();
   await tick(); fireFrame();
   const { view } = h;
-  assert.equal(view.cardTextEditable(), false);
+  assert.equal(view.cardTextEdit.cardTextEditable(), false);
   assert.equal(view.summaries.canEditSummary(), false);
   assert.equal(view.canvasItemEdits.canEditCanvasItems(), false);
   assert.equal(view.canPresent(), false);
@@ -321,7 +321,7 @@ test('d: while reading, the edit switches are off and edit keys, menus, details 
   await done;
   assert.equal(view.summaries.canEditSummary(), true);
   assert.equal(view.canvasItemEdits.canEditCanvasItems(), true);
-  assert.equal(view.cardTextEditable(), true);
+  assert.equal(view.cardTextEdit.cardTextEditable(), true);
 });
 
 test('e: after the last note the loading state is gone, one full render follows, and the first look only records heights', async () => {

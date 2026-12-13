@@ -40,7 +40,7 @@ async function harness(spec) {
   view.mapLayout.cardHeightOf = () => 80;
   const named = title => view.map.nodes.find(n => view.notes.get(n.id)?.title === title);
   const select = titles => { if (!view.selection.state.multiSelectMode) view.selection.toggleMultiSelect(); view.selection.replaceMulti(titles.map(title => named(title).id)); };
-  const bar = () => view.renderSelectionBar(dom.element('div'));
+  const bar = () => view.selectionBar.renderSelectionBar(dom.element('div'));
   return { view, select, bar, notices, named };
 }
 const SPEC = [['Root', null, 1000, 80], ['A', 'Root', 1360, 0], ['A1', 'A', 1720, 0], ['B', 'Root', 1360, 300], ['C', 'Root', 1360, 600]];
@@ -127,7 +127,7 @@ test('P3 counterexample: the selection ⋯ menu has 5 rows, a separator, then th
   const h = await harness(SPEC);
   h.select(['A', 'B']);
   const rows = menuRows(h.view);
-  h.view.openSelectionMoreMenu({}, 2);
+  h.view.selectionBar.openSelectionMoreMenu({}, 2);
   assert.deepEqual(rows.map(row => (row.sep ? '---' : row.title)), ['Synthesize 2 topics', 'Copy to…', 'Add frame', 'Add summary bracket', 'Lock from AI', '---', 'Delete selected']);
   assert.equal(rows.at(-1).warning, true);
   assert.equal(rows.slice(0, -1).some(row => row.warning), false);

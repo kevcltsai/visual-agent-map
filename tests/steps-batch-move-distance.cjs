@@ -38,7 +38,7 @@ async function harness(spec, language = 'en', mapLayout) {
   view.mapLayout.cardHeightOf = () => 80;
   const named = title => view.map.nodes.find(n => view.notes.get(n.id)?.title === title);
   const select = titles => { if (!view.selection.state.multiSelectMode) view.selection.toggleMultiSelect(); view.selection.replaceMulti(titles.map(title => named(title).id)); };
-  const bar = () => view.renderSelectionBar(dom.element('div'));
+  const bar = () => view.selectionBar.renderSelectionBar(dom.element('div'));
   const files = () => new Map([...contents].filter(([path]) => path.startsWith('Agent Workspace/Topics/map-b/')));
   return { app, repo, view, named, select, bar, notices, files, settled: () => pending };
 }

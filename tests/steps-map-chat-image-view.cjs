@@ -595,7 +595,7 @@ test('F-a M1 a follow-up that waited is sent with the picture the chip still sho
 /** Draws the canvas into a stage the test can read (the harness stubs render), and returns the annotated picture's element. */
 function canvas(h) {
   h.view.mapCanvas.stageEl = dom.element('div'); h.app.vault.getResourcePath = () => 'app://x';
-  h.view.renderCanvasItems();
+  h.view.canvasImageLayer.renderCanvasItems();
   return () => dom.find(h.view.mapCanvas.stageEl, i => i.hasClass?.('vam-canvas-image') && i.dataset.itemId === 'img1');
 }
 const dots = el => dom.findAll(el, i => i.hasClass?.('is-preview'));
@@ -621,7 +621,7 @@ test('P4b preview: one dashed dot per add_anchor, drawn without changing the map
   assert.ok(dom.find(el(), i => i.hasClass('vam-anchor-preview-note')), 'the ghost note is there');
   assert.equal((await h.image()).anchors.length, 1, 'the map is untouched');
   assert.equal(h.view.history.undoEntry, undefined, 'and nothing went on the undo stack');
-  h.view.mapCanvas.stageEl = dom.element('div'); h.view.renderCanvasItems();
+  h.view.mapCanvas.stageEl = dom.element('div'); h.view.canvasImageLayer.renderCanvasItems();
   assert.equal(dots(dom.find(h.view.mapCanvas.stageEl, i => i.hasClass('is-annotated'))).length, 3, 'a full redraw keeps the preview');
   assert.deepEqual(plain(card.groups ?? []).map(g => g.label), ['Add or create (3)']);
 });
@@ -640,7 +640,7 @@ test('P4b preview (counter-example): Apply, Cancel, the next message, abort, a p
   let o = await planned();
   o.card.apply(); await until(() => o.h.chat.calls.filter(c => c[0] === 'settle').length >= 2);
   assert.equal(dots(o.el()).length, 0, 'applied'); assert.equal((await o.h.image()).anchors.length, 4);
-  o.h.view.mapCanvas.stageEl = dom.element('div'); o.h.view.renderCanvasItems();
+  o.h.view.mapCanvas.stageEl = dom.element('div'); o.h.view.canvasImageLayer.renderCanvasItems();
   assert.equal(solid(dom.find(o.h.view.mapCanvas.stageEl, i => i.hasClass('is-annotated'))).length, 4); assert.equal(countText(dom.find(o.h.view.mapCanvas.stageEl, i => i.hasClass('is-annotated'))), '4 anchor(s)');
   // Cancel.
   o = await planned(); o.card.cancel();
@@ -671,7 +671,7 @@ test('P4b preview (counter-example): Apply, Cancel, the next message, abort, a p
 test('P4b preview (counter-example): the plan has priority over the dots: a stale preview whose plan is gone is never drawn', async () => {
   const { h, el } = await planned();
   h.view.mapChatConversation.planToken++;
-  h.view.mapCanvas.stageEl = dom.element('div'); h.view.renderCanvasItems();
+  h.view.mapCanvas.stageEl = dom.element('div'); h.view.canvasImageLayer.renderCanvasItems();
   assert.equal(dots(dom.find(h.view.mapCanvas.stageEl, i => i.hasClass('is-annotated'))).length, 0);
   void el;
 });
@@ -762,7 +762,7 @@ test('F-b M7: clicking or focusing a picture selects it again after Esc cleared 
   h.view.chatPicture.setChatImage('img2');
   assert.equal(el().hasClass('is-selected'), false, 'another picture: the first one loses the outline');
   // A full redraw keeps the outline where the chip is.
-  h.view.chatPicture.setChatImage('img1'); h.view.mapCanvas.stageEl = dom.element('div'); h.view.renderCanvasItems();
+  h.view.chatPicture.setChatImage('img1'); h.view.mapCanvas.stageEl = dom.element('div'); h.view.canvasImageLayer.renderCanvasItems();
   assert.ok(dom.find(h.view.mapCanvas.stageEl, i => i.dataset?.itemId === 'img1').hasClass('is-selected'));
   assert.equal(dom.find(h.view.mapCanvas.stageEl, i => i.dataset?.itemId === 'img2').hasClass('is-selected'), false);
 });
@@ -1240,7 +1240,7 @@ test('G06b preview: a pending move_anchor draws a dashed marker at the suggested
   assert.equal(el().attrs['aria-label'], 'Annotated image: Cow cuts. Plan preview: 1 anchor(s) would move.');
   assert.deepEqual(await posOf(h), { kind: 'image-2d', x: 0.1, y: 0.1 }, 'the data is not moved');
   assert.equal(h.view.history.undoEntry, undefined);
-  h.view.mapCanvas.stageEl = dom.element('div'); h.view.renderCanvasItems();
+  h.view.mapCanvas.stageEl = dom.element('div'); h.view.canvasImageLayer.renderCanvasItems();
   const again = dom.find(h.view.mapCanvas.stageEl, i => i.hasClass?.('is-annotated'));
   assert.equal(moveTargets(again).length, 1, 'a full redraw keeps the preview'); assert.equal(moveLinks(again).length, 1);
 });
@@ -1279,7 +1279,7 @@ test('G06b (counter-example): Cancel, the next message, abort and a map switch c
 test('G06b (counter-example): the anchor deleted while the preview is up: no marker, no link, nothing throws; Apply is skipped and writes nothing', async () => {
   const { h, el, card } = await movePlanned();
   await h.edit(items => items.map(i => i.id === 'img1' ? { ...i, anchors: [] } : i));
-  h.view.mapCanvas.stageEl = dom.element('div'); h.view.renderCanvasItems(); h.view.planPreview.syncImages();
+  h.view.mapCanvas.stageEl = dom.element('div'); h.view.canvasImageLayer.renderCanvasItems(); h.view.planPreview.syncImages();
   const again = dom.find(h.view.mapCanvas.stageEl, i => i.hasClass?.('is-annotated'));
   assert.equal(moveTargets(again).length, 0); assert.equal(moveLinks(again).length, 0);
   assert.equal(again.attrs['aria-label'], 'Annotated image: Cow cuts', 'no phantom move in the text');
@@ -1308,7 +1308,7 @@ test('G06b (counter-example): the picture file replaced while the preview is up:
   const { h } = await movePlanned({ ...moveAnchor('old1', 0.6123, 0.7), imageRef: 'attachments/a.png' });
   assert.equal(moveTargets(dom.find(h.view.mapCanvas.stageEl, i => i.hasClass?.('is-annotated'))).length, 1, 'same file: drawn');
   await h.edit(items => items.map(i => i.id === 'img1' ? { ...i, path: 'attachments/other.png' } : i));
-  h.view.mapCanvas.stageEl = dom.element('div'); h.view.renderCanvasItems();
+  h.view.mapCanvas.stageEl = dom.element('div'); h.view.canvasImageLayer.renderCanvasItems();
   const again = dom.find(h.view.mapCanvas.stageEl, i => i.hasClass?.('is-annotated'));
   assert.equal(moveTargets(again).length, 0); assert.equal(moveLinks(again).length, 0);
   assert.equal(again.attrs['aria-label'], 'Annotated image: Cow cuts');

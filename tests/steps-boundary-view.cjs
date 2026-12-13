@@ -55,7 +55,7 @@ async function harness(build, { mode } = {}) {
       Object.assign(card, { offsetLeft: b.x, offsetTop: b.y, offsetWidth: b.w, offsetHeight: b.h });
       view.mapCanvas.cardEls.set(node.id, card);
     }
-    view.renderCanvasItems();
+    view.canvasImageLayer.renderCanvasItems();
   };
   const settle = async () => { await pending; await dom.tick(); await pending; };
   const onDisk = async () => { const items = (await repo.readMap(MAP)).canvasItems; return items === undefined ? undefined : plain(items); };

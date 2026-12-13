@@ -931,7 +931,7 @@ integrationTest('Space on a card with subtopics folds or unfolds it on key-up (f
   down('a'); down('a', { repeat: true }); down('a', { repeat: true }); up(); assert.deepEqual(folded, ['a']);
   folded.length = 0;
   // a pan began while Space was down
-  down('a'); view.canvasHold.spaceHeld = true; view.mapCanvas.viewportEl = selectionDom()('viewport'); view.transform = () => {}; view.saveViewport = () => {}; view.setupPan();
+  down('a'); view.canvasHold.spaceHeld = true; view.mapCanvas.viewportEl = selectionDom()('viewport'); view.transform = () => {}; view.saveViewport = () => {}; view.panSelect.setupPan();
   view.mapCanvas.viewportEl.handlers.get('pointerdown')({ target: { closest: () => null }, button: 0, clientX: 0, clientY: 0, pointerId: 1, altKey: false, shiftKey: false, preventDefault() {} });
   view.canvasHold.spaceHeld = false; up(); assert.deepEqual(folded, [], 'pan then release: no fold');
   // key held through a pan: a later repeat keydown must not re-arm the fold

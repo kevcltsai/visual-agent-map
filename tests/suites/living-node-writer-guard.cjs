@@ -50,7 +50,7 @@ const ALLOWED = {
   'experiences/markdown-context/annotations/controller.ts': { reason: 'editor-side AI writer (reading view only); textRefusal (ai-locked + livingEditorRefusal) runs on the same text inside the process callback, asserted in support-annotation-guards.cjs', calls: {'vault.process': 1} },
   'experiences/markdown-context/image-translate-action.ts': { reason: 'editor-side AI writer; livingEditorRefusal runs before the write', calls: {'vault.process': 1} },
   'experiences/visual-map/argument-run.ts': { reason: 'AI writer through a port; main.ts wires updateNote to updateNoteGuarded with rejectAiCard (asserted below)', calls: {'updateNote': 2} },
-  'experiences/visual-map/book-pipeline-run.ts': { reason: 'AI writer through ports; main.ts and view.ts wrap them with rejectAiCard (asserted below); writePipelineFields/Role are pipeline metadata', calls: {'updateNoteGuarded': 7, 'updateNoteRawGuarded': 8, 'writePipelineFields': 7, 'writePipelineRole': 1} },
+  'experiences/visual-map/book-pipeline-run.ts': { reason: 'AI writer through ports; main.ts and view.ts wrap them with rejectAiCard (asserted below); writePipelineFields/Role are pipeline metadata', calls: {'updateNoteGuarded': 3, 'updateNoteRawGuarded': 5, 'writePipelineFields': 7, 'writePipelineRole': 1} },
   'experiences/visual-map/book-note-jobs.ts': { reason: 'the run\'s notes slot, over the same wrapped ports; writePipelineFields is pipeline metadata (the neighbour seam line)', calls: {'writePipelineFields': 1} },
   'experiences/visual-map/book-chapter-pictures.ts': { reason: 'the picture fill writes through the same wrapped ports as the run', calls: {'updateNoteGuarded': 1} },
   'experiences/visual-map/book-figure-compose.ts': { reason: 'the figure compose writes through the same wrapped ports as the run', calls: {'updateNoteGuarded': 1} },
@@ -108,6 +108,12 @@ test('living node writer guard: shared writer options and the AI ports keep thei
   assert.ok(optionLines.length >= 1, 'the shared write options are found');
   for (const line of optionLines) assert.match(line, /newVisualReferences: true/);
   assert.match(read('experiences/visual-map/topic-run.ts'), /updateNoteGuarded\(path, patch, \{\s*\.\.\.writeOptions,\s*rejectAiCard: true,/, 'the research content write passes rejectAiCard in its own call');
+  const integration = read('experiences/visual-map/integrate-children.ts');
+  const integrationOptions = integration.split('\n').filter(l => /const writeOptions\s*=/.test(l));
+  assert.ok(integrationOptions.length >= 1);
+  for (const line of integrationOptions) assert.match(line, /newVisualReferences: true/);
+  assert.match(integration, /updateNoteGuarded\(path, patch, \{\s*\.\.\.writeOptions,[\s\S]{0,200}?rejectAiCard: true/, 'the integration write passes rejectAiCard in its own call');
+  assert.match(integration, /updateNote\(path, patch, \{ \.\.\.writeOptions, rejectAiCard: true \}\)/);
   for (const name of ['main.ts', 'experiences/visual-map/view.ts']) {
     const source = read(name);
     assert.match(source, /updateNoteGuarded\(path, patch, \{ \.\.\.options, rejectAiCard: true \}\)/, name);

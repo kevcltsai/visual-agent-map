@@ -267,7 +267,7 @@ test('AI-01 chips: chips live inside the composer, above the field; a selection 
 
 // AI-02 (Map side): the ＋ menu. Reference items use the real visible note and the map context; suggestions only fill the editable field.
 const plusBtn = f => { f.panel.el.ownerDocument = f.page.doc; return f.panel.plusEl; };
-const plusMenu = f => f.panel.plusMenuEl;
+const plusMenu = f => f.panel.plusMenu.plusMenuEl;
 const plusItems = f => findAll(plusMenu(f), i => i.attrs.role === 'menuitem');
 const plusItem = (f, name) => plusItems(f).find(i => i.children[0].text === name);
 const plusKey = (f, k) => { let prevented = false, stopped = false; plusMenu(f).fire('keydown', { key: k, isComposing: false, preventDefault() { prevented = true; }, stopPropagation() { stopped = true; } }); return { prevented, stopped }; };
@@ -379,14 +379,14 @@ test('AI-06 header menu: the opening screen has no ⋯ key (resume hidden there)
 });
 
 // AI-03 (Map side): the foot is ＋ · model · ⚙ · Auto; ⚙ opens the execution settings (switch, picture mode, flow, real write scope).
-const setBtn = f => { f.panel.el.ownerDocument = f.page.doc; return f.panel.settingsEl; };
-const setMenu = f => f.panel.settingsMenuEl;
+const setBtn = f => { f.panel.el.ownerDocument = f.page.doc; return f.panel.settingsPopover.settingsEl; };
+const setMenu = f => f.panel.settingsPopover.settingsMenuEl;
 const setKey = (f, k, extra = {}) => { let prevented = false, stopped = false; setMenu(f).fire('keydown', { key: k, isComposing: false, shiftKey: false, preventDefault() { prevented = true; }, stopPropagation() { stopped = true; }, ...extra }); return { prevented, stopped }; };
 const autoHost = (extra = {}) => { const s = { on: false, sets: [] }; const f = panelFixture({ autoApply: () => s.on, setAutoApply: v => { s.sets.push(v); s.on = v; }, ...extra }); f.panel.setOpen(true); return { ...f, s }; };
 
 test('AI-03 foot: the model, ⚙ and "Auto" share the foot beside the plus key; ⚙ is labelled, collapsed, and the popover says what Off and On do (owner 2026-12-03: no write scope line)', () => {
   const f = autoHost(); const foot = f.panel.modelEl.parent;
-  assert.ok(hasClass(foot, 'vam-map-chat-foot')); assert.deepEqual(foot.children.map(c => c === f.panel.modelEl ? 'model' : c === setBtn(f) ? 'settings' : c === f.panel.autoLabelEl ? 'auto' : '?'), ['model', 'settings', 'auto']);
+  assert.ok(hasClass(foot, 'vam-map-chat-foot')); assert.deepEqual(foot.children.map(c => c === f.panel.modelEl ? 'model' : c === setBtn(f) ? 'settings' : c === f.panel.settingsPopover.autoLabelEl ? 'auto' : '?'), ['model', 'settings', 'auto']);
   assert.equal(setBtn(f).attrs['aria-label'], 'Execution settings'); assert.equal(setBtn(f).attrs['aria-expanded'], 'false'); assert.equal(setMenu(f).hidden, true);
   setBtn(f).click(); assert.equal(setMenu(f).hidden, false); assert.equal(setBtn(f).attrs['aria-expanded'], 'true');
   const text = visibleText(setMenu(f)); assert.match(text, /Off: Changes you explicitly ask for are applied directly; other changes AI suggests are shown to you first, and nothing of those is written until you press Apply\./);
@@ -394,7 +394,7 @@ test('AI-03 foot: the model, ⚙ and "Auto" share the foot beside the plus key; 
   assert.doesNotMatch(text, /Write scope/); assert.doesNotMatch(text, /Per your instruction and current permissions/);
 });
 test('AI-03 auto: the switch lives in the popover; "Auto" shows beside ⚙ only while it is on, follows the host value, and the warning stays outside the popover', () => {
-  const f = autoHost(); const label = f.panel.autoLabelEl; assert.equal(label.hidden, true); assert.equal(label.text, 'Auto');
+  const f = autoHost(); const label = f.panel.settingsPopover.autoLabelEl; assert.equal(label.hidden, true); assert.equal(label.text, 'Auto');
   setBtn(f).click(); const on = findAll(setMenu(f), i => i.tag === 'button' && i.text === 'On')[0]; on.click(); eq(f.s.sets, [true]); assert.equal(label.hidden, false);
   const warn = find(f.panel.bodyEl, i => hasClass(i, 'vam-map-chat-auto-apply-warning')); assert.equal(find(setMenu(f), i => i === warn), undefined, 'the full warning is outside the popover'); assert.equal(f.panel.bodyEl.children.includes(warn), true);
   find(setMenu(f), i => hasClass(i, 'vam-map-chat-auto-apply-more')).click(); assert.equal(warn.hidden, false, 'Details opens it, still outside ⚙'); setBtn(f).click(); assert.equal(setMenu(f).hidden, true); assert.equal(warn.hidden, false, 'closing ⚙ keeps the warning in view');
@@ -403,14 +403,14 @@ test('AI-03 auto: the switch lives in the popover; "Auto" shows beside ⚙ only 
   assert.equal(find(f.panel.bodyEl, i => hasClass(i, 'vam-map-chat-auto-apply') && i.parent === f.panel.bodyEl), undefined, 'no switch row in the page any more');
 });
 test('AI-03 unsupported: a host without the auto-apply hooks has no switch and no "Auto"; picture mode appears only with a picture; state survives close and reopen of ⚙', () => {
-  const plain = panelFixture(); plain.panel.setOpen(true); assert.equal(find(plain.panel.settingsMenuEl, i => hasClass(i, 'vam-map-chat-auto-apply')).hidden, true); assert.equal(plain.panel.autoLabelEl.hidden, true);
+  const plain = panelFixture(); plain.panel.setOpen(true); assert.equal(find(plain.panel.settingsPopover.settingsMenuEl, i => hasClass(i, 'vam-map-chat-auto-apply')).hidden, true); assert.equal(plain.panel.settingsPopover.autoLabelEl.hidden, true);
   const f = autoHost(); setBtn(f).click(); findAll(setMenu(f), i => i.tag === 'button' && i.text === 'On')[0].click(); setBtn(f).click(); setBtn(f).click();
   assert.deepEqual(findAll(setMenu(f), i => i.tag === 'button' && (i.text === 'Off' || i.text === 'On')).map(b => b.attrs['aria-pressed']), ['false', 'true'], 'the choice is still on after close and reopen'); eq(f.s.sets, [true]);
-  const img = imageHostFixture(); const mode = () => find(img.panel.settingsMenuEl, i => hasClass(i, 'vam-map-chat-image-mode')); assert.equal(mode().hidden, false); assert.ok(find(img.panel.settingsMenuEl, i => i === mode()), 'picture mode is in the popover');
+  const img = imageHostFixture(); const mode = () => find(img.panel.settingsPopover.settingsMenuEl, i => hasClass(i, 'vam-map-chat-image-mode')); assert.equal(mode().hidden, false); assert.ok(find(img.panel.settingsPopover.settingsMenuEl, i => i === mode()), 'picture mode is in the popover');
   img.set(null); assert.equal(mode().hidden, true, 'no picture, no picture mode');
 });
 test('AI-03 keyboard: arrows/Home/End move over the reachable controls and wrap, Escape closes only the popover and returns focus to ⚙ (also from ⚙), Tab past the last control closes, outside press closes, opening ＋ closes it', () => {
-  const f = autoHost(); setBtn(f).click(); const keys = () => f.panel.settingsKeys();
+  const f = autoHost(); setBtn(f).click(); const keys = () => f.panel.settingsPopover.settingsKeys();
   assert.equal(f.page.doc.activeElement, keys()[0], 'the first control takes the focus'); assert.equal(keys().length, 2, 'only Off and On while nothing else applies');
   setKey(f, 'ArrowDown'); assert.equal(f.page.doc.activeElement, keys()[1]); setKey(f, 'ArrowDown'); assert.equal(f.page.doc.activeElement, keys()[0], 'wraps'); setKey(f, 'End'); assert.equal(f.page.doc.activeElement, keys()[1]); setKey(f, 'Home'); assert.equal(f.page.doc.activeElement, keys()[0]);
   const tabIn = setKey(f, 'Tab'); assert.equal(tabIn.prevented, false); assert.equal(setMenu(f).hidden, false, 'Tab inside keeps it open'); 
@@ -433,15 +433,15 @@ test('find images: ⚙ shows a status line (not a switch) after the auto-apply s
   assert.ok(at > kids.indexOf(find(setMenu(f), i => hasClass(i, 'vam-map-chat-auto-apply'))), 'after the auto-apply switch');
   const buttons = findAll(row, i => i.tag === 'button'); assert.equal(buttons.length, 1, 'one link, no On/Off switch');
   buttons[0].click(); assert.equal(s.opens, 1);
-  const keys = f.panel.settingsKeys(); assert.ok(keys.at(-1) === buttons[0], 'after the keys of auto-apply'); assert.equal(keys.length, 3);
-  const none = autoHost(); setBtn(none).click(); assert.equal(findRow(none).hidden, true, 'a host without the hooks has no row'); assert.equal(none.panel.settingsKeys().length, 2);
+  const keys = f.panel.settingsPopover.settingsKeys(); assert.ok(keys.at(-1) === buttons[0], 'after the keys of auto-apply'); assert.equal(keys.length, 3);
+  const none = autoHost(); setBtn(none).click(); assert.equal(findRow(none).hidden, true, 'a host without the hooks has no row'); assert.equal(none.panel.settingsPopover.settingsKeys().length, 2);
 });
 test('find images: the status line says Off when the setting is off; the opening screen has no auto-apply switch but has the row, without the separator', () => {
   const { s, hooks } = findImagesHost(false); const f = heroFixture({ autoApply: () => false, setAutoApply: () => {}, ...hooks });
   setBtn(f).click();
   assert.equal(find(setMenu(f), i => hasClass(i, 'vam-map-chat-auto-apply')).hidden, true, 'no auto-apply switch on the opening screen');
   const row = findRow(f); assert.equal(row.hidden, false); assert.match(visibleText(row), /Find images: Off/); const kids = setMenu(f).children; assert.equal(kids[kids.indexOf(row) - 1].hidden, true, 'no separator above the only row');
-  const [link] = findAll(row, i => i.tag === 'button'); const keys = f.panel.settingsKeys(); assert.ok(keys.length === 1 && keys[0] === link, 'only its link');
+  const [link] = findAll(row, i => i.tag === 'button'); const keys = f.panel.settingsPopover.settingsKeys(); assert.ok(keys.length === 1 && keys[0] === link, 'only its link');
   link.click(); assert.equal(s.opens, 1);
 });
 test('find images: the status line reads the current setting each time ⚙ opens', () => {
@@ -507,7 +507,7 @@ test('AI-03 flow: the whole-flow block is in the popover, reachable by keyboard 
   const f = autoHost(); setBtn(f).click(); findAll(setMenu(f), i => i.tag === 'button' && i.text === 'On')[0].click();
   f.panel.setFlowProgress({ steps: [{ name: 'A', status: 'current' }, { name: 'B', status: 'todo' }], round: 1, calls: 1, maxCalls: 300 });
   const flow = find(setMenu(f), i => hasClass(i, 'vam-map-chat-flow')); assert.ok(flow); assert.equal(flow.hidden, false);
-  const head = find(flow, i => hasClass(i, 'vam-map-chat-flow-head')); assert.ok(f.panel.settingsKeys().includes(head), 'the head is a key of the popover'); assert.equal(head.attrs['aria-expanded'], 'false');
+  const head = find(flow, i => hasClass(i, 'vam-map-chat-flow-head')); assert.ok(f.panel.settingsPopover.settingsKeys().includes(head), 'the head is a key of the popover'); assert.equal(head.attrs['aria-expanded'], 'false');
   head.click(); assert.equal(find(setMenu(f), i => hasClass(i, 'vam-map-chat-flow-head')).attrs['aria-expanded'], 'true', 'step selection list opens');
   findAll(setMenu(f), i => i.tag === 'button' && i.text === 'Off')[0].click(); assert.equal(flow.hidden, true);
 });
@@ -1603,7 +1603,7 @@ test('map chat paint lifecycle: disposing a waiting panel releases its timer and
   assert.equal(s.intervals.size, 1);
   s.clock.run();
   let paints = 0;
-  f.panel.paintWait = () => { paints++; };
+  f.panel.chainWait.paintWait = () => { paints++; };
   f.panel.scrollToEnd = () => { paints++; };
   f.panel.scrollToEndWhenSettled();
   const lateFrame = s.clock.queue.find(Boolean);
@@ -2293,7 +2293,7 @@ test('map chat D1: model output is never put into the page with innerHTML, and n
   for (const file of fs.readdirSync(dir).filter(name => name.endsWith('.ts'))) {
     const text = fs.readFileSync(path.join(dir, file), 'utf8');
     assert.doesNotMatch(text, /dragManager|\.internal\b/, file);
-    if (['map-chat.ts', 'map-chat-types.ts', 'chat-reply-basis.ts', 'chat-images.ts', 'chat-plan-card.ts', 'chat-impact.ts'].includes(file)) assert.doesNotMatch(text, /innerHTML|outerHTML|insertAdjacentHTML|MarkdownRenderer/, file);
+    if (['map-chat.ts', 'map-chat-types.ts', 'chat-reply-basis.ts', 'chat-images.ts', 'chat-plan-card.ts', 'chat-impact.ts', 'chat-settings-menu.ts', 'chat-head-menu.ts', 'chat-plus-menu.ts', 'chat-waiting.ts', 'chat-resume.ts', 'chat-improve.ts', 'chat-resizer.ts', 'chat-book-ask.ts', 'chat-task-detail.ts', 'chat-chips.ts', 'chat-task-line.ts'].includes(file)) assert.doesNotMatch(text, /innerHTML|outerHTML|insertAdjacentHTML|MarkdownRenderer/, file);
   }
   const coreDir = path.join(root, 'core');
   for (const file of fs.readdirSync(coreDir).filter(name => /^map-chat-.*\.ts$/.test(name)))
@@ -4060,7 +4060,7 @@ integrationTest('B1 ui: Escape on any control of the window folds it; the view\'
 
 integrationTest('B1 ui: Tab order follows the document: the reference chips, then the message field, then Send', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open(); chat.addTopicReference(h.ids.a);
-  const focusable = findAll(chat.bodyEl, i => (i.tag === 'button' || i.tag === 'textarea' || i.tag === 'select') && !i.hidden && i.attrs.tabindex !== '-1' && !find(chat.settingsMenuEl, x => x === i)); // a closed popover is not in the Tab order
+  const focusable = findAll(chat.bodyEl, i => (i.tag === 'button' || i.tag === 'textarea' || i.tag === 'select') && !i.hidden && i.attrs.tabindex !== '-1' && !find(chat.settingsPopover.settingsMenuEl, x => x === i)); // a closed popover is not in the Tab order
   const names = focusable.map(i => hasClass(i, 'vam-map-chat-chip-remove') ? 'chip' : i === chat.inputEl ? 'input' : hasClass(i, 'vam-map-chat-send') ? 'send' : hasClass(i, 'vam-map-chat-stop') ? 'stop' : hasClass(i, 'vam-map-chat-resume-open') ? 'resume' : hasClass(i, 'vam-map-chat-plus') ? 'plus' : hasClass(i, 'vam-map-chat-settings') ? 'settings' : i.tag === 'select' ? 'model' : i.text === 'Off' || i.text === 'On' ? 'switch' : 'other');
   const tail = names.slice(names.indexOf('chip')).filter(n => n !== 'stop'); eq(tail, ['chip', 'input', 'plus', 'model', 'settings', 'send'], 'the resume summary now lives in the header menu (closed: not in the Tab order); inside the box the reference chips come first, then the field, the plus menu key, the model menu, the settings key and Send (AI-01..03); the Off/On switch lives in the settings popover, not in the page');
   assert.ok(!focusable.some(i => i.attrs.tabindex && Number(i.attrs.tabindex) > 0), 'no positive tabindex');

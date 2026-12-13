@@ -598,7 +598,7 @@ test('AI suggested: a Detail that changed between the caller\'s style and the pr
 });
 
 test('research: the module still imports neither obsidian nor the view and drops isUnloaded', () => {
-  for (const name of ['topic-run', 'selection-synthesis-run', 'integrate-directions', 'child-proposal'])
+  for (const name of ['topic-run', 'selection-synthesis-run', 'integrate-directions', 'child-proposal', 'integrate-children'])
     assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', `experiences/visual-map/${name}.ts`), 'utf8'), /isUnloaded/, name);
 });
 

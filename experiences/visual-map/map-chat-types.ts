@@ -622,3 +622,31 @@ export const clip = (value: string, limit = LABEL_LIMIT): string => {
   const characters = [...text];
   return characters.length > limit ? `${characters.slice(0, limit - 1).join("")}…` : text;
 };
+export const baseName = (path: string): string => path.split("/").at(-1)!.replace(/\.md$/i, "");
+
+/** The note a dropped text names: `[[Note]]`, `[[Note#Heading|alias]]` or an `obsidian://open?...file=` address. Else null. */
+export function droppedLinkTarget(text: string): string | null {
+  const value = text.trim();
+  const wiki = value.match(/^!?\[\[([^\]\n]+)\]\]$/);
+  if (wiki) {
+    const target = wiki[1].split("|")[0].split("#")[0].trim();
+    return target || null;
+  }
+  const url = value.match(/^obsidian:\/\/open\?([^\s]*)$/i);
+  if (url) {
+    for (const part of url[1].split("&")) {
+      const [key, raw = ""] = part.split("=");
+      if (key !== "file") continue;
+      try {
+        const file = decodeURIComponent(raw.replace(/\+/g, " ")).trim();
+        return file || null;
+      } catch {
+        return null;
+      }
+    }
+  }
+  return null;
+}
+
+/** Result lines that are notes: shown, but not counted as results. */
+export const chatNoteTexts = (): string[] => [t("ui.map_chat_not_undoable"), t("ui.map_chat_auto_layout_added")];

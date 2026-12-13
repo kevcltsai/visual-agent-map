@@ -1415,7 +1415,7 @@ test('A4 wording: each code of a canvas search has its own sentence, in the line
 });
 
 test('A4 retry: the two retryable codes give the message the existing retry button; none-fits and a restored (stale) message do not', () => {
-  const src = methodOf(CHAT_SRC, 'canRetry');
+  const src = methodOf(fsOf.readFileSync(pathOf.join(__dirname, '..', 'experiences', 'visual-map', 'chat-task-detail.ts'), 'utf8'), 'canRetry');
   assert.match(src, /retryableCheck\(message\)/);
   const check = CHAT_TYPES_SRC.match(/const retryableCheck = [\s\S]*?;\n/)[0];
   assert.match(check, /!message\.stale/);

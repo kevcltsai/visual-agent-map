@@ -1489,7 +1489,7 @@ integrationTest('map chat: control - the same nested mutate really does hang whe
 
 integrationTest('map chat: synthesize of several cards starts the selection integration without a dialog; merge starts its own task', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate();
-  const opened = []; h.view.openSelectionSynthesis = pending => opened.push(pending);
+  const opened = []; h.view.synthesisDialog.openSelectionSynthesis = pending => opened.push(pending);
   const starts = []; h.view.selectionSynthesis.startSelectionSynthesis = async (nodes, options, direction, failed, accepted) => { starts.push({ ids: nodes.map(n => n.id).sort(), options, direction, failed: typeof failed, depth: h.control.depth }); accepted(); };
   const merges = []; h.view.mergeFlow.mergeSelected = async (title, snapshot) => { merges.push([title, snapshot.sources.map(s => s.id).sort(), h.control.depth]); };
   const lines = await withTimeout(h.view.chatReplyLoop.applyMapChatActions({ message: 'Compare them', rejected: [], actions: [
@@ -1504,7 +1504,7 @@ integrationTest('map chat: synthesize of several cards starts the selection inte
 
 integrationTest('map chat: run actions are skipped, not guessed, when the map cannot take them', async () => {
   const plain = await harness(); await plain.view.mapWrite.hydrate();
-  plain.view.openSelectionSynthesis = () => { throw new Error('must not open'); };
+  plain.view.synthesisDialog.openSelectionSynthesis = () => { throw new Error('must not open'); };
   const result = await apply(plain, [
     { kind: 'run_map_action', action: 'synthesize', nodeIds: [plain.ids.b], title: '', goal: '', direction: '' },
     { kind: 'run_map_action', action: 'merge', nodeIds: [], title: '', goal: '', direction: '' },
@@ -1886,8 +1886,8 @@ integrationTest('map chat C3: the batched sync (editing branch) leaves the same 
 async function scheduleFixture() {
   const { h, chat, view } = await syncFixture();
   let painted = 0; view.mapCanvas.renderPreservingFocus = () => { painted++; };
-  const run = name => { h.timers.length = 0; view[name](); const fire = h.timers.pop(); assert.ok(fire, 'a repaint was scheduled'); painted = 0; const left = h.timers.length; fire(); return { painted, rescheduled: h.timers.length > left || h.timers.length > 0 }; };
-  return { h, chat, view, run, reset: () => { view.researchRenderTimer = null; } };
+  const run = name => { h.timers.length = 0; view.researchPaint[name](); const fire = h.timers.pop(); assert.ok(fire, 'a repaint was scheduled'); painted = 0; const left = h.timers.length; fire(); return { painted, rescheduled: h.timers.length > left || h.timers.length > 0 }; };
+  return { h, chat, view, run, reset: () => { view.researchPaint.researchRenderTimer = null; } };
 }
 for (const name of ['scheduleResearchRender'])
   integrationTest(`map chat C3: ${name} paints while the chat field has focus, waits for IME composition and for other text fields`, async () => {
@@ -3592,7 +3592,7 @@ for (const [label, item] of Object.entries(canvasItemsOnEmptyMap)) {
     assert.equal(chat.isHero, false, 'no opening screen over the item');
     assert.equal(find(h.rootEl, i => hasClass(i, 'vam-chat-hero-slot')), undefined, 'no slot in the middle of the canvas');
     assert.equal(h.workspace().children[0], chat.el, 'the window is the first child of the workspace, left of the canvas');
-    const box = element('div'); h.view.fillEmptyMap(box);
+    const box = element('div'); h.view.emptyMap.fillEmptyMap(box);
     assert.ok(findAll(box, i => i.tag === 'button')[0].classes.includes('vam-empty-add'), 'the canvas offers the add-first button');
   });
 }
@@ -3917,7 +3917,7 @@ integrationTest('UX B10: "Create an empty mind map" clears the draft typed on th
   const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); h.repaint(); const chat = h.view.chat;
   h.type('half a question for the AI'); chat.emptyMapEl.click(); await tick();
   assert.equal(chat.isHero, false); assert.equal(chat.draft, '', 'no stale draft waits in the side window');
-  const box = element('div'); h.view.fillEmptyMap(box);
+  const box = element('div'); h.view.emptyMap.fillEmptyMap(box);
   assert.match(visibleText(box), /This mind map has no topics yet\./); assert.doesNotMatch(visibleText(box), /＋ Topic|\+ Topic/, 'no pointer to the removed toolbar button');
   const addButtons = findAll(box, i => i.tag === 'button');
   assert.deepEqual(addButtons.map(b => b.text), ['+ Add first topic', '✦ AI root'], 'the empty canvas has the one "Add first topic" button and, since V3.3 A7, the secondary "✦ AI root" after it');
@@ -3960,7 +3960,7 @@ integrationTest('goal banner P3 (header simplify): no "+ Topic" or chevron; star
 integrationTest('goal banner P3: the empty canvas button opens the add menu and the keyboard goes to it after "Create an empty mind map"', async () => {
   const h = await harness({ empty: true }); await h.view.mapWrite.hydrate();
   const menu = []; h.view.cardMenu.openAddMenu = (event, parent) => menu.push(parent);
-  const box = element('div'); h.view.fillEmptyMap(box);
+  const box = element('div'); h.view.emptyMap.fillEmptyMap(box);
   const add = findAll(box, i => i.tag === 'button')[0];
   assert.equal(add.attrs.tabindex, undefined, 'Tab reaches it'); assert.ok(add.classes.includes('vam-empty-add'));
   assert.ok(box.classes.includes('is-add-first'), 'the button and hint leave the middle of the canvas');
@@ -4338,7 +4338,7 @@ integrationTest('B1 fix 12: a blank map outside the managed folders, from the op
 });
 
 integrationTest('B1 fix 15: the empty canvas follows the chat: building while it works, a line while a plan waits, the usual hint again when it ends or is cancelled', async () => {
-  const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); h.repaint(); const chat = h.view.chat; const box = element('div'); h.view.emptyMapEl = box; h.view.fillEmptyMap(box);
+  const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); h.repaint(); const chat = h.view.chat; const box = element('div'); h.view.emptyMap.emptyMapEl = box; h.view.emptyMap.fillEmptyMap(box);
   const shown = () => visibleText(box); assert.match(shown(), /no topics/); assert.deepEqual(findAll(box, i => i.tag === 'button').map(b => b.text), ['+ Add first topic', '✦ AI root'], 'the idle empty canvas has "Add first topic" and the V3.3 A7 "✦ AI root"');
   const gate = deferred(); h.control.reply = async () => { await gate.promise; return { reply: 'plan', actions: planActions(h, 16).map(a => ({ ...a, parentId: '' })), rejected: [] }; };
   h.type('Coffee'); const sent = h.view.chatControl.sendMapChat(); await requestOut(chat);
@@ -4400,7 +4400,7 @@ test('C-#14: when the run ends and Stop is hidden while it holds the keyboard, t
 
 integrationTest('UX B1: while the usage notice is open the empty canvas waits for the user (no skeleton, no Stop); agreeing builds, declining puts the draft back', async () => {
   for (const agree of [true, false]) {
-    const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); h.repaint(); const chat = h.view.chat; const box = element('div'); h.view.emptyMapEl = box; h.view.fillEmptyMap(box);
+    const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); h.repaint(); const chat = h.view.chat; const box = element('div'); h.view.emptyMap.emptyMapEl = box; h.view.emptyMap.fillEmptyMap(box);
     const shown = () => visibleText(box); const skeleton = () => findAll(box, i => hasClass(i, 'vam-chat-skeleton-card')).length;
     let seen = false; h.plugin.usageNoticePending = () => !seen;
     const answer = deferred(); const opened = deferred(); const gate = deferred();
@@ -5162,7 +5162,7 @@ integrationTest('B2 merge: a merge still locked by an AI merge is skipped with t
 });
 integrationTest('B2 synthesize: the plan card keeps the user\'s message as the integration direction', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open();
-  const calls = []; h.view.startSynthesis = async (node, options, direction, failed, accepted) => { calls.push({ id: node.id, direction, options }); accepted(); };
+  const calls = []; h.view.synthesisDialog.startSynthesis = async (node, options, direction, failed, accepted) => { calls.push({ id: node.id, direction, options }); accepted(); };
   h.control.reply = async () => ({ reply: 'plan', actions: [...Array.from({ length: 15 }, (_, i) => ({ kind: 'add_child', parentId: h.ids.root, title: `Card ${i}`, summary: '' })), { kind: 'run_map_action', action: 'synthesize', nodeIds: [h.ids.a], title: '', goal: '', direction: 'ignored model words', mode: '', images: false }], rejected: [] });
   h.type('Integrate Body around sleep debt'); await h.view.chatControl.sendMapChat();
   assert.equal(chat.pendingPlan().state, 'pending'); assert.equal(calls.length, 0);
@@ -6222,7 +6222,7 @@ integrationTest('MS-03: the picture search runs through the card\'s own override
 integrationTest('MS-03: a single-card synthesis from the chat asks its notice for the card\'s model', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate();
   await ms03Override(h, 'a', 'gpt-x'); // Body has the child REM
-  h.view.startSynthesis = async (_node, _options, _direction, _failed, accepted) => { accepted(); };
+  h.view.synthesisDialog.startSynthesis = async (_node, _options, _direction, _failed, accepted) => { accepted(); };
   await apply(h, [ms03Act('synthesize', [h.ids.a])]); await tick();
   eq(h.control.models, ['gpt-x']);
 });
@@ -9117,7 +9117,7 @@ integrationTest('R3 B4: round 2 is refused (usage notice) or stopped while it is
 });
 integrationTest('R3 M6: a round that starts an integration ends the chain when more was to come, and says so (other_background_work)', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open(); const spy = chainSpy(chat);
-  h.view.startSynthesis = async (_node, _options, _direction, _failed, accepted) => { accepted(); };
+  h.view.synthesisDialog.startSynthesis = async (_node, _options, _direction, _failed, accepted) => { accepted(); };
   await h.repo.updateNote(h.node('a').path, { detail: 'x' }); await h.view.mapWrite.hydrate();
   chainReplies(h, say('Integrating Body.', [ms03Act('synthesize', [h.ids.a])], 'Then rate the cards'));
   h.type('integrate and go on'); await h.view.chatControl.sendMapChat(); await chainEnded(spy);
@@ -9906,7 +9906,7 @@ async function envelopeTurn(kind, { chip = true } = {}) {
     return { material: requests[0].sourceMaterial ?? '' };
   }
   if (kind === 'synthesize') {
-    h.view.startSynthesis = async (_node, options, _message, _failed, accepted) => { groups = options.referenceGroups; accepted(); };
+    h.view.synthesisDialog.startSynthesis = async (_node, options, _message, _failed, accepted) => { groups = options.referenceGroups; accepted(); };
     await send('integrate a', { action: 'synthesize', nodeIds: [h.ids.a] });
     await withTimeout(until(() => groups), 4000);
     return { groups };
@@ -11956,7 +11956,7 @@ integrationTest('pass-2: the "new message replaces the plan" line stays on the p
 // the final-question facts) is the view's own.
 const finalFlow = h => {
   const synth = [];
-  h.view.startSynthesis = async (node, options, _direction, _failed, accepted, observer) => {
+  h.view.synthesisDialog.startSynthesis = async (node, options, _direction, _failed, accepted, observer) => {
     accepted();
     const note = h.view.notes.get(node.id);
     synth.push({ id: node.id, title: note.title, prompt: note.prompt, premise: await h.view.cardContext.ancestorContext(node, 'en'), options });
@@ -12055,8 +12055,8 @@ integrationTest('final question (research once): every reply after the research 
 });
 integrationTest('final question (research once): the answer is still "To check" after the roll-up and the check round plans the same cards again: not researched again, in the first message and in a later one', async () => {
   const { h, chat, spy, runs, synth, ids, leaves, settleLeaves } = await onceWorld(ids => [() => say('Nothing more.', [], ''), againReply(ids)]);
-  const integrate = h.view.startSynthesis;
-  h.view.startSynthesis = async (node, ...rest) => {
+  const integrate = h.view.synthesisDialog.startSynthesis;
+  h.view.synthesisDialog.startSynthesis = async (node, ...rest) => {
     await integrate(node, ...rest);
     if (node.id === ids['Which district should the cafe open in?']) await h.repo.updateNote(node.path, { summary: 'To check: the footfall.' });
   };

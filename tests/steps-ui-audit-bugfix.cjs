@@ -58,12 +58,12 @@ test('S1: dragging onto an EARLIER card in map order finds that card, not the dr
     [c.id, { offsetLeft: 100, offsetTop: 50, offsetWidth: 300, offsetHeight: 180 }]
   ]);
   a.parentId = b.id; // so that dropping C on A is a real change
-  const hit = h.view.reparentTargetAt(150, 100, [c], c.id);
+  const hit = h.view.cardDrop.reparentTargetAt(150, 100, [c], c.id);
   assert.ok(hit, 'a target is found');
   assert.equal(hit.node.id, a.id);
   assert.equal(hit.invalid, false);
   // Only the dragged card under the pointer: no target.
-  assert.equal(h.view.reparentTargetAt(380, 220, [c], c.id), null);
+  assert.equal(h.view.cardDrop.reparentTargetAt(380, 220, [c], c.id), null);
 });
 
 test('S2: removing a card whose note file is gone still removes it from the map (one undo step, no "file not found")', async () => {

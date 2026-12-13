@@ -372,7 +372,7 @@ test('output languages: a manual choice in the task menu is saved on the map whe
   assert.match(modals, /this\.manualOutputLanguage = languageSelect\.value as ContentLanguage/);
   assert.match(modals, /this\.selectionFlow\.fields\.rememberOutputLanguage/);
   assert.match(modals, /defaultOutputLanguage\(\s*this\.plugin\.settings\.language,\s*"",\s*undefined,\s*selection\.fields\.outputLanguage,\s*selection\.fields\.mapTitle\s*\)/);
-  const view = ['view', 'card-task-context', 'topic-chat-turn'].map(name => fs.readFileSync(path.join(__dirname, '..', `experiences/visual-map/${name}.ts`), 'utf8')).join('\n');
+  const view = ['view', 'card-task-context', 'topic-chat-turn', 'synthesis-dialog'].map(name => fs.readFileSync(path.join(__dirname, '..', `experiences/visual-map/${name}.ts`), 'utf8')).join('\n');
   assert.equal((view.match(/\.\.\.this\.outputLanguageMemory\(\)/g) ?? []).length, 1, 'selection synthesis dialog (the topic chat window has no language control, D-2026-11-08 decision 4)');
   assert.match(view, /map\.outputLanguage = language/);
   // The topic chat turn takes the language the same way (the note's language, else the map's remembered one), with no control in its window.

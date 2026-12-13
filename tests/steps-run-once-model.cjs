@@ -103,7 +103,7 @@ test('the synthesis directions step asks the run-once model', async () => {
   const child = await h.repo.createNote('Kid', 'gpt-6-luna', h.view.map, MAP, 'workspace');
   child.parentId = h.nodes[0].id; h.view.map.nodes.push(child); await h.repo.saveMap(MAP, h.view.map);
   const failures = [];
-  await h.view.startSynthesis(h.nodes[0], { ...research, runOnce: { model: 'claude:sonnet', reasoning: 'medium' } }, null, message => failures.push(message), () => {});
+  await h.view.synthesisDialog.startSynthesis(h.nodes[0], { ...research, runOnce: { model: 'claude:sonnet', reasoning: 'medium' } }, null, message => failures.push(message), () => {});
   assert.deepEqual(failures, []);
   assert.deepEqual(h.calls.map(call => [call.mode, call.model, call.reasoning]), [['synthesize', 'claude:sonnet', 'medium']]);
 });

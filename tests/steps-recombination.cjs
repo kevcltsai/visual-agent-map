@@ -176,7 +176,7 @@ test('P4.6 every reference sent to the AI is named in the synthesis dialog', asy
   let dialog = null;
   h.view.uiParts.openMapModal = modal => { dialog = modal; return modal; };
   h.view.selection.replaceMulti(h.nodes.map(n => n.id));
-  h.view.openSelectionSynthesis(null);
+  h.view.synthesisDialog.openSelectionSynthesis(null);
   await until(() => dialog);
   const names = dialog.selectionFlow.names;
   const failures = [];
@@ -201,7 +201,7 @@ test('P4.6 a reference whose original has an empty title is listed, sent and the
   let dialog = null;
   h.view.uiParts.openMapModal = modal => { dialog = modal; return modal; };
   h.view.selection.replaceMulti(h.nodes.map(n => n.id));
-  h.view.openSelectionSynthesis(null);
+  h.view.synthesisDialog.openSelectionSynthesis(null);
   await until(() => dialog);
   const names = dialog.selectionFlow.names;
   const failures = [];

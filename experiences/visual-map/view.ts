@@ -1,10 +1,15 @@
 import { MapQueue } from "./map-queue";
 import { TopicProperties } from "./topic-properties";
 import { UiParts } from "./ui-parts";
+import { CardDrop } from "./card-drop";
+import { CardDragDrop } from "./card-drag-drop";
+import { EmptyMap } from "./empty-map";
 import { ImageDrop } from "./image-drop";
 import { ChatSources } from "./chat-sources";
 import { MapFiles } from "./map-files";
 import { SelectionBar } from "./selection-bar";
+import { ResearchPaint } from "./research-paint";
+import { SynthesisDialog } from "./synthesis-dialog";
 import { type NoteLoadState, NoteLoading } from "./note-loading";
 import { CardPaintPass } from "./card-paint-pass";
 import { BranchFocus } from "./branch-focus";
@@ -20,14 +25,7 @@ import {
   type ImageItem,
   type TextItem
 } from "./canvas-items";
-import {
-  readKnowledgeRefs,
-  rawKnowledgeRefs,
-  referenceTitle,
-  resolveKnowledgeRefs,
-  visibleKnowledgeRefs,
-  type RefResolution
-} from "./knowledge-refs";
+import { readKnowledgeRefs, rawKnowledgeRefs, visibleKnowledgeRefs } from "./knowledge-refs";
 import { summaryTextBox } from "./summary-bracket-geometry";
 import { isLinked } from "./attachment-store";
 import { MapExport } from "./map-export-control";
@@ -96,7 +94,7 @@ import { ChatHighlight } from "./chat-highlight";
 import { ChatRequest } from "./chat-request";
 import { ChatTurnState } from "./chat-turn-state";
 import { SelectionSynthesisRun } from "./selection-synthesis";
-import { NoteWriteRecord, TASK_PROGRESS_PREFIX } from "./note-write-record";
+import { NoteWriteRecord } from "./note-write-record";
 import { RunAvailability } from "./run-availability";
 import { chatSynthesisOptions, integrationUpdateMode, TopicIntegration } from "./topic-integration";
 export { chatSynthesisOptions, integrationUpdateMode };
@@ -112,7 +110,6 @@ import {
 import { BookBar } from "./book-bar";
 import { BookStructurePanel } from "./book-structure-panel";
 import { bySiblingAxis, readingOrder } from "./presentation-order";
-import { resolveMapTextLanguage, synthesisDefaultName } from "./map-text-language";
 import { CardRuns } from "./card-runs";
 import { type MergeTask } from "./merge-drafts";
 import { isTransactionError, type TransactionEntry } from "./map-transaction";
@@ -146,7 +143,6 @@ import {
   setIcon
 } from "obsidian";
 import { saveLivingConfig, livingRemovalConsumers, type LivingConfigSave } from "./living-node-runtime";
-import { livingShownValidity } from "./living-node-freshness";
 import { ResearchAllRuns } from "./research-all";
 import { MapSourcesControl, type MapSourcesControlPorts } from "./map-sources-control";
 import { type ExternalScope } from "./external-sources";
@@ -193,7 +189,6 @@ import {
   LAYOUT_GAP,
   layoutOf,
   reorderSiblings,
-  reorderTopLevel,
   orderSiblings,
   shiftSibling,
   type LayoutKind
@@ -215,7 +210,6 @@ import {
 } from "../../repository";
 
 import { type NoteStyleStore } from "../../ai/note-style-store";
-import { type SelectionSynthesisTask } from "./topic-synthesis";
 import { type AuthorInput, type AuthorOutcome } from "./book-pipeline-run";
 import {
   applyBookPlanEdit,
@@ -286,7 +280,6 @@ import { TopicTreeModal } from "../../ui/modals/topic-tree-modal";
 import { AiCardEditor } from "./ai-card-editor";
 import { OutlineAiDraft } from "./outline-ai-draft";
 import { type TopicChatRunPorts } from "./topic-chat-run";
-import type { ResearchProgress } from "./research-progress";
 import { ResearchStageClock } from "./research-stage-clock";
 import { INTERACTIVE_SELECTOR, PanSelect } from "./pan-select";
 import { mergeEligibility } from "./merge-topics";
@@ -295,9 +288,7 @@ import { Summaries } from "./summaries";
 import {
   TaskOptions,
   PartialChildBatchError,
-  NextStepModal,
   type BackgroundHooks,
-  type SynthesisObserver,
   ChildProposalModal,
   NoteCollectionModal,
   TopicPickerModal
@@ -661,8 +652,6 @@ export class VisualAgentMapView extends ItemView {
   get unsynced(): UnsyncedPaths {
     return (this.unsyncedPaths ??= new UnsyncedPaths());
   }
-  /** The hint on an empty canvas, which follows the chat while it builds a map. */
-  private emptyMapEl: HTMLElement | null = null;
   /** The deleted map kept for undo (owned by the map file; read by the trash notice and tests). */
   get deletedMap(): DeletedMap | null {
     return this.mapFile.deleted;
@@ -846,7 +835,6 @@ export class VisualAgentMapView extends ItemView {
     }));
   }
   private unsubscribeResearch: (() => void) | null = null;
-  private researchRenderTimer: number | null = null;
   private dragFrame: number | null = null;
   /** A viewport write is already waiting in the queue; it reads the viewport when it runs, so later saves join it. */
   private viewportQueued = false;
@@ -1167,7 +1155,8 @@ export class VisualAgentMapView extends ItemView {
     this.mapCanvas.announcer?.setAttr("aria-atomic", "true");
     this.researchStageClock.announcedStages.clear();
     this.unsubscribeResearch?.();
-    this.unsubscribeResearch = this.plugin.researchProgress?.subscribe(path => this.onResearchProgress(path)) ?? null;
+    this.unsubscribeResearch =
+      this.plugin.researchProgress?.subscribe(path => this.researchPaint.onResearchProgress(path)) ?? null;
     this.usageControl?.stop();
     this.usageControl = this.plugin.usage ? new UsageControl(this.plugin.usage, () => this.path) : null;
     this.usageControl?.start();
@@ -1659,8 +1648,8 @@ export class VisualAgentMapView extends ItemView {
     this.usageControl?.stop();
     this.usageControl = null;
     this.researchStageClock.stop();
-    if (this.researchRenderTimer !== null) window.clearTimeout(this.researchRenderTimer);
-    this.researchRenderTimer = null;
+    if (this.researchPaint.researchRenderTimer !== null) window.clearTimeout(this.researchPaint.researchRenderTimer);
+    this.researchPaint.researchRenderTimer = null;
     this.bookBar.bookAuthoring.clear();
     this.hoverPreview.hoverResearch = null;
     this.plugin.releaseOutline(this);
@@ -1970,6 +1959,95 @@ export class VisualAgentMapView extends ItemView {
       cardContext: () => this.cardContext,
       selectionBarEl: () => this.selectionBarEl,
       cardActionContext: ids => this.cardActionContext(ids)
+    }));
+  }
+  private researchPaintState?: ResearchPaint;
+  /** Draws running research onto the cards already on screen, and the header's research meter (research-paint.ts). */
+  get researchPaint(): ResearchPaint {
+    return (this.researchPaintState ??= new ResearchPaint({
+      session: () => this.session,
+      closed: () => this.closed,
+      mapCanvas: () => this.mapCanvas,
+      noteRecord: () => this.noteRecord,
+      researchStageClock: () => this.researchStageClock,
+      plugin: () => this.plugin,
+      hoverPreview: () => this.hoverPreview,
+      cardMarks: () => this.cardMarks,
+      cardFit: () => this.cardFit,
+      cardContext: () => this.cardContext,
+      edgeLayer: () => this.edgeLayer,
+      canvasHold: () => this.canvasHold,
+      cardCoverLayer: () => this.cardCoverLayer,
+      livingRun: () => this.livingRun
+    }));
+  }
+  private synthesisDialogState?: SynthesisDialog;
+  /** The synthesis of a topic's subtopics or of the selected topics: its dialog, run, retry and discard (synthesis-dialog.ts). */
+  get synthesisDialog(): SynthesisDialog {
+    return (this.synthesisDialogState ??= new SynthesisDialog({
+      session: () => this.session,
+      owner: () => this,
+      plugin: () => this.plugin,
+      topicIntegration: () => this.topicIntegration,
+      noteRecord: () => this.noteRecord,
+      noteLoading: () => this.noteLoading,
+      selection: () => this.selection,
+      mapQueue: () => this.mapQueue,
+      cardContext: () => this.cardContext,
+      selectionSynthesis: () => this.selectionSynthesis,
+      uiParts: () => this.uiParts,
+      render: () => this.render(),
+      backgroundHooks: key => this.backgroundHooks(key)
+    }));
+  }
+  private cardDropState?: CardDrop;
+  /** Where a dragged card or group lands: the parent under the pointer and the map edit of a free drop (card-drop.ts). */
+  get cardDrop(): CardDrop {
+    return (this.cardDropState ??= new CardDrop({
+      session: () => this.session,
+      mapCanvas: () => this.mapCanvas,
+      mapLayout: () => this.mapLayout,
+      canvasImageLayer: () => this.canvasImageLayer,
+      placeDroppedCard: (map, card, position) => this.placeDroppedCard(map, card, position),
+      droppedAmongSiblings: (map, card, dropped) => this.droppedAmongSiblings(map, card, dropped),
+      reorderDroppedByRow: (map, moved) => this.reorderDroppedByRow(map, moved)
+    }));
+  }
+  private cardDragDropState?: CardDragDrop;
+  /** The release of a card drag: put back, add to the chat, change parent, move, or a plain click (card-drag-drop.ts). */
+  get cardDragDrop(): CardDragDrop {
+    return (this.cardDragDropState ??= new CardDragDrop({
+      session: () => this.session,
+      plugin: () => this.plugin,
+      chat: () => this.chat,
+      selection: () => this.selection,
+      noteLoading: () => this.noteLoading,
+      mapQueue: () => this.mapQueue,
+      mapWrite: () => this.mapWrite,
+      canvasHold: () => this.canvasHold,
+      canvasItemEdits: () => this.canvasItemEdits,
+      topicRemoval: () => this.topicRemoval,
+      cardDrop: () => this.cardDrop,
+      moveBranches: (roots, target, clearSelection) => this.moveBranches(roots, target, clearSelection),
+      applySelectionChange: change => this.applySelectionChange(change),
+      openDetails: (node, intent) => this.openDetails(node, intent),
+      canSelectTopics: () => this.canSelectTopics()
+    }));
+  }
+  private emptyMapState?: EmptyMap;
+  /** What an empty map's canvas says and offers: its first-topic buttons, or what the chat is doing (empty-map.ts). */
+  get emptyMap(): EmptyMap {
+    return (this.emptyMapState ??= new EmptyMap({
+      session: () => this.session,
+      closed: () => this.closed,
+      plugin: () => this.plugin,
+      chat: () => this.chat,
+      mapChatConversation: () => this.mapChatConversation,
+      cardTextEdit: () => this.cardTextEdit,
+      runAvailability: () => this.runAvailability,
+      cardMenu: () => this.cardMenu,
+      whenEditing: action => this.whenEditing(action),
+      openAiCardPopover: (node, parent) => this.openAiCardPopover(node, parent)
     }));
   }
   private uiPartsState?: UiParts;
@@ -2632,210 +2710,6 @@ export class VisualAgentMapView extends ItemView {
       if (this.deletedMap?.path !== file.path) this.history.clear();
       this.render();
     } else this.changed(file);
-  }
-  private onResearchProgress(path: string): void {
-    if (this.closed || !this.map || !this.mapCanvas.stageEl) return;
-    if (path.startsWith(TASK_PROGRESS_PREFIX)) {
-      const kind =
-        path === this.noteRecord.taskProgressKey("integration")
-          ? "integration"
-          : path === this.noteRecord.taskProgressKey("merge")
-            ? "merge"
-            : null;
-      if (!kind) return;
-      this.researchStageClock.paintTaskPreview(path);
-      // The labels end in punctuation ("Merging:", "…") that the "{0}: {1}" announcement would double.
-      this.researchStageClock.announceStage(
-        path,
-        t(kind === "integration" ? "ui.integration_running" : "ui.merge_bar_title").replace(/\s*[:：…]+\s*$/u, "")
-      );
-      if (
-        this.researchStageClock.researchSig(this.plugin.researchProgress.get(path)) !==
-        (this.researchStageClock.researchSigs.get(path) ?? "")
-      )
-        this.scheduleResearchRender();
-      return;
-    }
-    if (!this.map.nodes.some(node => node.path === path)) return;
-    this.hoverPreview.paintHoverResearch();
-    this.paintCardPreview(path);
-    this.paintCardSources(path);
-    this.researchStageClock.announceResearchStage(path);
-    const progress = this.plugin.researchProgress.get(path);
-    const sig = this.researchStageClock.researchSig(progress);
-    const drawn = this.researchStageClock.researchSigs.get(path) ?? "";
-    if (sig !== drawn && !this.paintCardStage(path, progress, drawn, sig)) this.scheduleResearchRender();
-  }
-  /**
-   * A stage or query change inside a running research only changes the chip text, so the card is patched in place
-   * instead of redrawing the map. Returns false when the full redraw is still needed (begin, end, slow, resend, charts,
-   * or no chip to patch).
-   */
-  private paintCardStage(path: string, progress: ResearchProgress | undefined, drawn: string, sig: string): boolean {
-    if (!progress || !drawn || !sig) return false;
-    // The query may hold "|": take the stage from the front and slow/resend from the back.
-    const flags = (value: string): string => value.split("|").slice(-2).join("|");
-    const stageOf = (value: string): string => value.split("|")[0];
-    if (flags(drawn) !== flags(sig) || stageOf(drawn) === "charts" || stageOf(sig) === "charts") return false;
-    const node = this.map?.nodes.find(item => item.path === path);
-    const card = node && this.mapCanvas.cardEls?.get(node.id);
-    if (!node || !card) return true; // not drawn (collapsed): nothing to repaint
-    const stageEl = card.querySelector<HTMLElement>(".vam-research-stage");
-    if (!stageEl) return false;
-    const oldText = stageEl.textContent ?? "";
-    const before = card.offsetHeight; // before the chip text changes: the header may wrap to another height
-    // A card that lists its searches shows the query there, not in the chip.
-    const text = this.researchStageClock.researchStageText(progress, !card.querySelector(".vam-card-sources"));
-    stageEl.setText(text);
-    stageEl.setAttr("title", text);
-    const named = this.cardMarks.cardName(card);
-    if (named && oldText) {
-      const at = named.lastIndexOf(oldText);
-      if (at >= 0) this.cardMarks.labelCard(card, named.slice(0, at) + text + named.slice(at + oldText.length));
-    }
-    this.cardFit.fitKindShape(card, this.cardContext.topicKindOf(node.id));
-    if (card.offsetHeight !== before) {
-      this.edgeLayer.drawEdges();
-      this.cardFit.settleCardHeights();
-    }
-    this.researchStageClock.researchSigs.set(path, sig);
-    return true;
-  }
-  private scheduleResearchRender(): void {
-    if (this.researchRenderTimer !== null) return;
-    this.researchRenderTimer = window.setTimeout(() => {
-      this.researchRenderTimer = null;
-      if (this.closed) return;
-      // Like AIM progress: never interrupt a drag or an open input; try again shortly instead.
-      const typing = this.mapCanvas.typingInField();
-      if (this.canvasHold.dragging || typing) this.scheduleResearchRender();
-      else this.mapCanvas.renderPreservingFocus();
-    }, 150);
-  }
-  /**
-   * Streams the summary preview into the card itself. Text only: no render, nothing is saved. Once the preview is gone
-   * (Stop, stale, failure, a retraction) the stored summary comes back; success is drawn by the note refresh.
-   */
-  /**
-   * Whether a card lists the searches and pages of its running research: only before the answer preview arrives, and only
-   * on a card with no summary of its own to show (a stored summary stays as it is).
-   */
-  private cardShowsSources(
-    progress: ResearchProgress | undefined,
-    note: Note | undefined
-  ): progress is ResearchProgress {
-    return (
-      !!progress &&
-      progress.stage !== "charts" &&
-      !progress.preview?.summary &&
-      !!(progress.sources?.length || (progress.stage === "searching" && progress.query)) &&
-      (!note ||
-        !(note.livingNode?.summary || note.summary).trim() ||
-        isPlaceholder(note.livingNode?.summary || note.summary))
-    );
-  }
-  /** Adds, refreshes or removes a card's source list in place as its research reports searches and pages. */
-  private paintCardSources(path: string): void {
-    const node = this.map?.nodes.find(item => item.path === path);
-    const card = node && this.mapCanvas.cardEls.get(node.id);
-    if (!node || !card) return;
-    const progress = this.plugin.researchProgress?.get(path);
-    let list = card.querySelector<HTMLElement>(".vam-card-sources");
-    if (!this.cardShowsSources(progress, this.notes.get(node.id))) {
-      if (!list) return;
-      list.remove();
-      this.cardFit.fitKindShape(card, this.cardContext.shapeKindOf(node.id));
-      return;
-    }
-    if (!list) {
-      const title = card.querySelector<HTMLElement>(".vam-card-title");
-      if (!title) return;
-      card.querySelector(".vam-card-loading-bars")?.remove();
-      list = card.createEl("ul", { cls: "vam-card-sources" });
-      (card.querySelector(".vam-ai-question") ?? title).after(list);
-    }
-    this.hoverPreview.fillCardSources(list, progress);
-    this.cardFit.fitKindShape(card, this.cardContext.shapeKindOf(node.id));
-  }
-  private paintCardPreview(path: string): void {
-    const node = this.map?.nodes.find(item => item.path === path);
-    const card = node && this.mapCanvas.cardEls.get(node.id);
-    if (!node || !card) return;
-    const title = card.querySelector<HTMLElement>(".vam-card-title");
-    let summary = card.querySelector<HTMLElement>(".vam-card-summary");
-    const text = this.plugin.researchProgress?.get(path)?.preview?.summary;
-    if (text) {
-      if (!summary && title) {
-        summary = card.createEl("p", { cls: "vam-card-summary" });
-        (card.querySelector(".vam-ai-question") ?? title).after(summary);
-        this.cardCoverLayer.arrangeCardCover(card);
-      }
-      if (!summary) return;
-      this.paintPreviewLabel(card, true);
-      if (!summary.hasClass("is-preview")) this.hoverPreview.fillCardPreview(summary, text, false);
-      else {
-        summary.querySelector<HTMLElement>(".vam-card-preview-text")?.setText(text);
-        summary.title = text;
-      }
-      this.cardFit.fitKindShape(card, this.cardContext.shapeKindOf(node.id));
-      return;
-    }
-    this.paintPreviewLabel(card, false);
-    if (!summary?.hasClass("is-preview")) return;
-    const note = this.notes.get(node.id);
-    if (!note || isPlaceholder(note.summary)) summary.remove();
-    else {
-      summary.removeClass("is-preview");
-      summary.setText(note.summary);
-      summary.title = note.summary;
-    }
-    this.cardFit.fitKindShape(card, this.cardContext.shapeKindOf(node.id));
-  }
-  /** The header's grey "Preview · not saved yet" label while a card streams an unsaved summary (V3.3 P1.2). */
-  private paintPreviewLabel(card: HTMLElement, on: boolean): void {
-    const header = card.querySelector<HTMLElement>(".vam-node-header");
-    const old = header?.querySelector<HTMLElement>(".vam-status-preview");
-    if (!header || on === !!old) return;
-    if (old) {
-      old.remove();
-      return;
-    }
-    const label = header.createSpan({ cls: "vam-status vam-status-preview", text: t("ui.card_state_preview") });
-    const check = header.querySelector<HTMLElement>(":scope > input");
-    if (check) check.after(label);
-    else header.prepend(label);
-  }
-  /** Researched topics, plus Living Node cards whose result is current and valid; a card that needs a rerun does not count. */
-  private researchedCount(): number {
-    return (this.map?.nodes ?? []).filter(node => {
-      const note = this.notes.get(node.id);
-      if (note?.status === "completed") return true;
-      return (
-        !!note &&
-        isAiCard(note) &&
-        livingShownValidity(this.livingRun.livingValidity.get(node.id), note.livingNode?.damaged) === "valid"
-      );
-    }).length;
-  }
-  private renderResearchProgress(parent: HTMLElement): void {
-    const nodes = this.map?.nodes ?? [];
-    const done = this.researchedCount();
-    const progress = parent.createDiv("vam-research-progress");
-    progress.setAttr("role", "progressbar");
-    progress.setAttr("aria-valuemin", "0");
-    progress.setAttr("aria-valuemax", String(nodes.length));
-    progress.setAttr("aria-valuenow", String(done));
-    progress.setAttr("aria-label", t("ui.research_progress_0_of_1", done, nodes.length));
-    progress.createSpan({
-      cls: "vam-research-progress-label",
-      text: t("ui.research_progress_0_of_1", done, nodes.length)
-    });
-    const fill = progress.createDiv("vam-research-progress-track").createDiv("vam-research-progress-fill");
-    fill.style.width = `${nodes.length ? (done / nodes.length) * 100 : 0}%`;
-    const running = nodes.filter(
-      node => this.plugin.topicRuns.isBusy(node.path) || this.plugin.quickExpandPending?.has(node.path)
-    ).length;
-    if (running) progress.createSpan({ cls: "vam-status vam-status-running", text: t("ui.researching_0", running) });
   }
   /** Runs a card-tool action unless a presentation is on: a presentation is read-only, so these entries do nothing. */
   private whenEditing(action: () => void): void {
@@ -3756,7 +3630,7 @@ export class VisualAgentMapView extends ItemView {
       bookLock: this.runAvailability.bookLock(),
       hasViewport: !!this.mapCanvas.viewportEl,
       managedMap: !!this.plugin.settings && isManagedMapPath(this.plugin.settings, this.path),
-      emptyCanvas: !!this.map && !this.map.nodes.length && this.emptyCanvasState() === "idle",
+      emptyCanvas: !!this.map && !this.map.nodes.length && this.emptyMap.emptyCanvasState() === "idle",
       branchFocused: !!this.branchFocusView.branchFocus,
       // A getter: canEditKnowledgeRefs looks the selection up in the map, and only the right-click's reference entries read it
       // (every card's toolbar builds this context on each render).
@@ -3989,7 +3863,7 @@ export class VisualAgentMapView extends ItemView {
     this.imageAnchors.anchorDragCancel?.(false);
     this.livingRun.aiStatusMemo.clear();
     this.paintCount++;
-    this.emptyMapEl = null;
+    this.emptyMap.emptyMapEl = null;
     // The dragged card is about to be replaced, so its pointer events would never arrive and the drag would stay "on".
     this.canvasHold.dragCleanup?.();
     // A repaint replaces the text editor's textarea: keep what was typed and reopen it afterwards (not a blur commit).
@@ -4092,7 +3966,7 @@ export class VisualAgentMapView extends ItemView {
     this.renderNewMapButton(toolbar);
     // A picture book shows its own progress bar (running, stopped or done): the "researched x / y" meter is hidden while it is there.
     if (this.map && this.map.nodes.length && !this.noteLoading.notesLoading() && !this.bookBar.showsBookBar())
-      this.renderResearchProgress(toolbar);
+      this.researchPaint.renderResearchProgress(toolbar);
     const headerActions = toolbar.createDiv("vam-toolbar-actions");
     if (this.map) this.renderHeaderActions(headerActions);
     this.bookBar.renderBookPipelineBar(toolbar);
@@ -4126,7 +4000,7 @@ export class VisualAgentMapView extends ItemView {
       this.uiParts.button(toolbar, t("ui.restore_deleted_map"), () =>
         this.mapQueue.enqueue(() => this.restoreDeletedMapFromUi())
       );
-    const startingSelection = this.cardRuns.startingTasks.get(this.selectionTaskKey());
+    const startingSelection = this.cardRuns.startingTasks.get(this.synthesisDialog.selectionTaskKey());
     const selectionTask = this.plugin.topicRuns.synthesis.syntheses(this).selection;
     if (startingSelection && !(selectionTask?.mapPath === this.path && selectionTask.state === "running")) {
       // The dialog hid itself and the run has not produced its task yet: the bar still shows it and offers Stop.
@@ -4134,7 +4008,7 @@ export class VisualAgentMapView extends ItemView {
       state.setAttr("aria-live", "polite");
       state.createSpan({ text: t("ui.integration_running") });
       this.uiParts.button(state, t("ui.stop_research"), () =>
-        this.cardRuns.startingTasks.get(this.selectionTaskKey())?.abort()
+        this.cardRuns.startingTasks.get(this.synthesisDialog.selectionTaskKey())?.abort()
       );
     }
     if (
@@ -4167,7 +4041,7 @@ export class VisualAgentMapView extends ItemView {
         this.uiParts.button(state, t("ui.stop_research"), () => this.plugin.topicRuns.synthesis.stopSelection(this));
       if (task.state === "directions")
         this.uiParts
-          .button(state, t("ui.choose_synthesis_direction"), () => this.openSelectionSynthesis(task))
+          .button(state, t("ui.choose_synthesis_direction"), () => this.synthesisDialog.openSelectionSynthesis(task))
           .addClass("vam-badge-new");
       if (task.state === "failed" || task.state === "cancelled") {
         this.uiParts.button(state, t("ui.try_again"), () => this.selectionSynthesis.retrySelectionSynthesis(task));
@@ -4339,8 +4213,8 @@ export class VisualAgentMapView extends ItemView {
       this.mapCanvas.focusResizeNodeId = null;
     }
     if (!this.map.nodes.length) {
-      this.emptyMapEl = this.mapCanvas.viewportEl.createDiv("vam-empty");
-      this.fillEmptyMap(this.emptyMapEl);
+      this.emptyMap.emptyMapEl = this.mapCanvas.viewportEl.createDiv("vam-empty");
+      this.emptyMap.fillEmptyMap(this.emptyMap.emptyMapEl);
     }
     this.panSelect.setupPan();
     this.imageDrop.setupCanvasImageInput();
@@ -4360,75 +4234,10 @@ export class VisualAgentMapView extends ItemView {
     this.applyPresentationMarks();
     restoreSearch();
   }
-  /** What the empty canvas says: the usual hint, or (while the chat builds the map, or waits for a plan) what is happening. */
-  private emptyCanvasState(): "idle" | "building" | "consent" | "plan" {
-    const chat = this.chat;
-    if (!chat) return "idle";
-    // The usage notice is open (or about to open, while the request is prepared): nothing is built until the user agrees.
-    if (
-      chat.awaitingConsent ||
-      (chat.isBusy &&
-        chat.stageKind === "preparing" &&
-        this.plugin.usageNoticePending?.(this.plugin.treeModelChoice().model))
-    )
-      return "consent";
-    if (chat.isBusy || this.mapChatConversation.applying) return "building";
-    return chat.pendingPlan() ? "plan" : "idle";
-  }
-  private fillEmptyMap(box: HTMLElement): void {
-    if (!this.map) return;
-    const state = this.emptyCanvasState();
-    box.toggleClass("is-building", state === "building");
-    box.toggleClass("is-waiting", state === "plan" || state === "consent");
-    box.toggleClass("is-add-first", state === "idle");
-    if (state === "building") {
-      // Three faint card outlines, no motion: the map is on its way.
-      box.createSpan({ text: t("ui.map_chat_canvas_building") });
-      const skeleton = box.createDiv({ cls: "vam-chat-skeleton", attr: { "aria-hidden": "true" } });
-      for (let card = 0; card < 3; card++) skeleton.createDiv("vam-chat-skeleton-card");
-      return;
-    }
-    if (state === "plan") {
-      box.createSpan({ text: t("ui.map_chat_canvas_plan") });
-      return;
-    }
-    if (state === "consent") {
-      box.createSpan({ text: t("ui.map_chat_canvas_consent") });
-      return;
-    }
-    // The toolbar no longer adds topics, so the empty canvas carries the one button for it, in the top-left corner: a picture
-    // placed in the middle of the canvas must stay uncovered.
-    const add = box.createEl("button", { cls: "mod-cta vam-empty-add", text: t("ui.add_first_topic") });
-    // The AI root opens the AI card setup with no parent; the card is made only when it is saved (V3.3 A7).
-    if (
-      !aiCardsHidden() &&
-      this.cardTextEdit.cardTextEditable() &&
-      !this.runAvailability.bookLock().ai &&
-      isManagedMapPath(this.plugin.settings, this.path)
-    ) {
-      const ai = box.createEl("button", { cls: "vam-empty-add-ai", text: t("ui.empty_add_ai_root") });
-      ai.setAttr("aria-label", t("ui.empty_add_ai_root_label"));
-      ai.addEventListener("click", event => {
-        event.stopPropagation();
-        this.whenEditing(() => this.openAiCardPopover(null, null));
-      });
-    }
-    box.createDiv({ text: t("ui.this_mind_map_has_no_topics_click_topic_to_create_the_first") });
-    add.addEventListener("click", event => {
-      event.stopPropagation();
-      // The menu opens under the button, also when the click came from the keyboard.
-      const rect = add.getBoundingClientRect?.();
-      const at =
-        rect && typeof MouseEvent === "function"
-          ? new MouseEvent("click", { clientX: rect.left, clientY: rect.bottom })
-          : event;
-      this.cardMenu.openAddMenu(at, null);
-    });
-  }
   /**
    * The floating tools over the canvas: once the map has topics, one faint "Select several topics" icon that opens into its
    * label on hover or keyboard focus (and stays open while selecting). Adding a topic is not here: the card "+", the context
-   * menus, the keys and the command palette do it, and an empty map has its own button (fillEmptyMap). An empty map has nothing
+   * menus, the keys and the command palette do it, and an empty map has its own button (emptyMap.fillEmptyMap). An empty map has nothing
    * to select, so the control is left out rather than disabled. An AIM map has none.
    */
   private renderMapTools(tools: HTMLElement): void {
@@ -4511,13 +4320,6 @@ export class VisualAgentMapView extends ItemView {
     this.selectTools.renderSelectTool(tools);
     // No goal control: goal grading is off for an AIM map (see renderMapTools).
   }
-  /** The chat started or ended something: an empty canvas follows it. */
-  private refreshEmptyMap(): void {
-    const box = this.emptyMapEl;
-    if (!box || this.closed || !this.map || this.map.nodes.length) return;
-    box.empty();
-    this.fillEmptyMap(box);
-  }
   private renderNode(shownNode: MapNode, cut: ReadonlySet<string> = this.cardMarks.cutIds()): void {
     if (!this.mapCanvas.stageEl) return;
     // Every handler below acts on the real node, so nothing written to the map can carry display coordinates.
@@ -4565,7 +4367,7 @@ export class VisualAgentMapView extends ItemView {
     renderShapeBackground(card, this.cardContext.shapeKindOf(node.id));
     card.dataset.nodeId = node.id;
     // Research state drives the card's frame: frontier (idea), running, concluded, or failed.
-    const queued = this.isResearchQueued(node);
+    const queued = this.researchPaint.isResearchQueued(node);
     const merging = this.runAvailability.isMerging(node.id);
     const active = this.cardRuns.holds(node, "paint");
     card.dataset.status = active ? "running" : queued ? "queued" : loading ? "idea" : (note?.status ?? "error");
@@ -4670,7 +4472,7 @@ export class VisualAgentMapView extends ItemView {
     );
     if (!loading) {
       const statusText = research
-        ? this.researchStageClock.researchStageText(research, !this.cardShowsSources(research, note))
+        ? this.researchStageClock.researchStageText(research, !this.researchPaint.cardShowsSources(research, note))
         : merging
           ? t("ui.merging")
           : active
@@ -4899,8 +4701,8 @@ export class VisualAgentMapView extends ItemView {
           text: synthesis.state === "cancelled" ? t("ui.ai_task_cancelled") : t("ui.failed"),
           attr: { title: synthesis.progress }
         });
-        this.uiParts.button(tools, t("ui.try_again"), () => this.retrySynthesis(node));
-        this.uiParts.button(tools, t("ui.discard_synthesis"), () => this.discardSynthesis(node));
+        this.uiParts.button(tools, t("ui.try_again"), () => this.synthesisDialog.retrySynthesis(node));
+        this.uiParts.button(tools, t("ui.discard_synthesis"), () => this.synthesisDialog.discardSynthesis(node));
       }
     }
     // The link count and model name close the toolbar (after every action button above).
@@ -4984,8 +4786,8 @@ export class VisualAgentMapView extends ItemView {
         research.preview.summary,
         false
       );
-      this.paintPreviewLabel(card, true);
-    } else if (this.cardShowsSources(research, note)) {
+      this.researchPaint.paintPreviewLabel(card, true);
+    } else if (this.researchPaint.cardShowsSources(research, note)) {
       this.hoverPreview.fillCardSources(card.createEl("ul", { cls: "vam-card-sources" }), research);
     } else if (loading) {
       const bars = card.createDiv({ cls: "vam-card-loading-bars" });
@@ -5227,10 +5029,6 @@ export class VisualAgentMapView extends ItemView {
     this.hoverPreview.hoverCard?.remove();
     this.hoverPreview.hoverCard = null;
   }
-  /** A topic waiting in a batch (multi-topic or shallow research) for a free slot; it is not running yet. */
-  private isResearchQueued(node: MapNode): boolean {
-    return !this.plugin.topicRuns.isBusy(node.path) && !!this.plugin.expansionCoordinator?.isQueued(node.path);
-  }
   /**
    * The definitions card's "re-run" button: reads the table of the card's note (the owner may have edited it), and starts a NEW map with
    * those items; an unreadable table only shows a notice. The map on screen is never written. There is no confirm window (decision 46).
@@ -5342,7 +5140,7 @@ export class VisualAgentMapView extends ItemView {
       summary?.setText(note.livingNode?.summary || note.summary);
       summary?.setAttr("title", note.livingNode?.summary || note.summary);
       summary?.removeClass("is-preview");
-      this.paintPreviewLabel(card, false);
+      this.researchPaint.paintPreviewLabel(card, false);
       if (editable) summary?.addClass("is-inline-editable");
     }
     const header = card.querySelector<HTMLElement>(".vam-node-header");
@@ -5351,7 +5149,7 @@ export class VisualAgentMapView extends ItemView {
       !this.runAvailability.isMerging(node.id) &&
       !this.plugin.topicRuns.isBusy(node.path) &&
       !this.plugin.quickExpandPending?.has(node.path) &&
-      !this.isResearchQueued(node)
+      !this.researchPaint.isResearchQueued(node)
     ) {
       // A running card keeps its running frame and chip until the next full render.
       const label =
@@ -5471,7 +5269,7 @@ export class VisualAgentMapView extends ItemView {
       closed: () => this.closed,
       mapLayout: () => this.mapLayout,
       topicChatWork: () => this.topicChatWork,
-      startSynthesis: (...args) => this.startSynthesis(...args),
+      startSynthesis: (...args) => this.synthesisDialog.startSynthesis(...args),
       topicChatRunPorts: () => this.topicChatRunPorts()
     }));
   }
@@ -5487,7 +5285,7 @@ export class VisualAgentMapView extends ItemView {
       planBlocks: () => this.planBlocks,
       topicIntegration: () => this.topicIntegration,
       topicChatRequest: () => this.topicChatRequest,
-      startSynthesis: (...args) => this.startSynthesis(...args),
+      startSynthesis: (...args) => this.synthesisDialog.startSynthesis(...args),
       hydrate: () => this.mapWrite.hydrate(),
       runAgent: (...args) => this.researchRun.runAgent(...args)
     }));
@@ -5636,7 +5434,7 @@ export class VisualAgentMapView extends ItemView {
       chatExpander: () => this.chatExpander,
       closed: () => this.closed,
       backgroundHooks: (key, node) => this.backgroundHooks(key, node),
-      startSynthesis: (...args) => this.startSynthesis(...args),
+      startSynthesis: (...args) => this.synthesisDialog.startSynthesis(...args),
       mapWrite: () => this.mapWrite
     }));
   }
@@ -5683,9 +5481,6 @@ export class VisualAgentMapView extends ItemView {
       writeLine: (e, l) => this.topicChatRequest.writeTopicChatLine(e, l),
       followUp: (e, n, s) => this.topicChatWindows.submitTopicChatNow(e, n, "ask", "", s)
     };
-  }
-  private selectionTaskKey(): string {
-    return `selection:${this.path}`;
   }
   /** Card settings or expansion suggestions; not while presenting or loading notes, when the map is read-only (P1.2). */
   private openNodePanel(node: MapNode, mode: "structure" | "proposals"): void {
@@ -6322,133 +6117,6 @@ export class VisualAgentMapView extends ItemView {
       updateHistoryButtons: () => this.historyTravel.updateHistoryButtons()
     }));
   }
-
-  private async startSynthesis(
-    node: MapNode,
-    options: TaskOptions,
-    direction: string | null,
-    failed: (message: string) => void,
-    accepted: () => void,
-    observer?: SynthesisObserver & { onWritten?: () => void }
-  ): Promise<void> {
-    if (!this.map) {
-      failed(t("ui.no_mind_map_is_available"));
-      return;
-    }
-    await this.plugin.topicRuns.startTopicSynthesis(this, node.path, {
-      mapPath: this.path,
-      mapId: this.map.id,
-      options,
-      direction,
-      failed,
-      accepted,
-      observer,
-      changed: () => this.render(),
-      directions: (runOptions, found, fail, markAccepted) =>
-        this.topicIntegration.proposeIntegrationDirections(node, runOptions, found, fail, markAccepted),
-      draft: (runOptions, chosen, drafted, fail, markAccepted) =>
-        this.topicIntegration.integrateChildren(node, runOptions, chosen, drafted, fail, markAccepted),
-      undoMark: () => this.history.undoEntry,
-      written: previous =>
-        this.noteRecord.undoNotice(
-          t("ui.synthesis_written_0", this.notes.get(node.id)?.title ?? ""),
-          previous as Action | undefined
-        )
-    });
-  }
-  private discardSynthesis(node: MapNode): void {
-    if (this.noteLoading.notesLoading()) return;
-    if (!this.plugin.topicRuns.synthesis.discardSynthesis(this, node.path)) return;
-    this.render();
-  }
-  private retrySynthesis(node: MapNode): void {
-    if (this.noteLoading.notesLoading()) return;
-    const task = this.plugin.topicRuns.synthesis.syntheses(this).topics.get(node.path);
-    if (!task || (task.state !== "failed" && task.state !== "cancelled")) return;
-    void this.plugin.repo.readNote(node.path, this.map ?? undefined).then(note =>
-      this.plugin.confirmAiUsage(task.options.runOnce?.model || note.model, async () => {
-        await this.startSynthesis(
-          node,
-          { ...task.options, continuesDirections: task.step === "draft" },
-          task.step === "directions" ? null : task.direction,
-          message => new Notice(message),
-          () => {}
-        );
-      })
-    );
-  }
-  /** Opens the synthesis dialog for the selected topics, or for the waiting task's topics with its directions. */
-  private openSelectionSynthesis(pending: SelectionSynthesisTask | null): void {
-    if (this.noteLoading.notesLoading()) return;
-    if (!this.map) return;
-    const nodes =
-      pending?.sources ??
-      [...this.selection.state.multiSelected]
-        .map(id => this.map!.nodes.find(node => node.id === id))
-        .filter((node): node is MapNode => !!node);
-    const cardNames = nodes.map(node => this.notes.get(node.id)?.title ?? node.path);
-    const sources = this.taskSourceSettings();
-    const settings = this.plugin.settings;
-    // The styles are read again first (#38), so the line shows a style file made since the last run.
-    this.mapQueue.enqueue(async () => {
-      const current = await this.mapStyle(settings.language, { kind: "topic" });
-      // The read-only references hanging on the selected cards are synthesized too (P4.6). They are read once here: the
-      // dialog names exactly the ones the run sends (an unnamed one is not sent). An original with an empty title is still
-      // listed, by its note name, so the set sent matches what the save check reads again.
-      const refs = this.selectionSynthesis.recombinedRefs(nodes);
-      const found = refs.length
-        ? await resolveKnowledgeRefs(refs, this.plugin.repo.knowledgeRefIO()).catch(
-            () => new Map<string, RefResolution>()
-          )
-        : new Map<string, RefResolution>();
-      const listed = new Map<string, RefResolution>();
-      const refNames = refs.flatMap(ref => {
-        const resolution = found.get(ref.id);
-        if (!resolution?.ok) return [];
-        const title = referenceTitle(resolution) ?? resolution.notePath.split("/").at(-1)?.replace(/\.md$/, "");
-        listed.set(ref.id, resolution);
-        return [`${t("ui.knowledge_ref_export_prefix")} ${title}`];
-      });
-      const names = [...cardNames, ...refNames];
-      const dialog = new NextStepModal(
-        this.app,
-        this.plugin,
-        (options, direction, failed, accepted, observer) =>
-          this.selectionSynthesis.startSelectionSynthesis(
-            nodes,
-            options,
-            direction,
-            failed,
-            accepted,
-            observer,
-            undefined,
-            listed
-          ),
-        {
-          names,
-          initialTitle:
-            pending?.title ??
-            synthesisDefaultName(resolveMapTextLanguage(this.map, this.plugin.settings.language), cardNames),
-          defaultDirection: t("ui.identify_shared_conclusions_key_differences_tradeoffs_and_ne"),
-          background: this.backgroundHooks(this.selectionTaskKey()),
-          fields: {
-            sources,
-            currentStyle: current.recipe.name,
-            ...this.outputLanguageMemory()
-          },
-          ...(pending
-            ? {
-                pending: {
-                  directions: pending.directions,
-                  discard: () => this.selectionSynthesis.discardSelectionSynthesis()
-                }
-              }
-            : {})
-        }
-      );
-      this.uiParts.openMapModal(dialog);
-    });
-  }
   /** The zoom the selected card's tool row was last fitted at. */
   private toolsZoom: number | null = null;
   /** Only puts the viewport on the stage; measures nothing, so it is safe while a repaint is still drawing cards. */
@@ -7080,7 +6748,7 @@ export class VisualAgentMapView extends ItemView {
       layoutChanged: () => this.chatWindow.layoutChanged(),
       width: () => this.chatWindow.chatWidth(),
       widths: setWidth => this.chatWindow.chatWidths(setWidth),
-      stateChanged: () => this.refreshEmptyMap(),
+      stateChanged: () => this.emptyMap.refreshEmptyMap(),
       image: () => this.chatPicture.chatImage(),
       imageNotice: () => this.chatPicture.chatImageNotice(),
       watchImage: changed => this.chatPicture.watchChatImage(changed),
@@ -7430,65 +7098,6 @@ export class VisualAgentMapView extends ItemView {
     this.selection.selectSubtopics(ids);
     if (!this.closed) this.render();
   }
-  /**
-   * The map edit for one dropped card. Built here, not inside enableDrag: the undo history keeps every edit, and a closure made
-   * inside the drag shares its scope (the card, the edge helpers) and would keep all of that off-screen after each drop.
-   */
-  private cardDropEdit(
-    nodeId: string,
-    position: { x: number; y: number },
-    centerX: number
-  ): (map: MapDocument) => void {
-    return map => {
-      const current = map.nodes.find(n => n.id === nodeId);
-      if (!current) return;
-      // A first-level topic dragged in a timeline map is a change of order: re-order, then lay the map out again.
-      const root = current.parentId ? map.nodes.find(n => n.id === current.parentId) : undefined;
-      if (!map.aim && layoutOf(map).direction === "timeline" && root && !root.parentId && !current.afterTextId) {
-        map.nodes = reorderTopLevel(map.nodes, root.id, current.id, centerX);
-        this.mapLayout.arrangeAll(map);
-        return;
-      }
-      this.placeDroppedCard(map, current, position);
-    };
-  }
-  /** The map edit for a dropped group of cards (one undo step); built outside enableDrag for the reason of cardDropEdit. */
-  private groupDropEdit(
-    origins: Map<string, { x: number; y: number }>,
-    dx: number,
-    dy: number
-  ): (map: MapDocument) => void {
-    const from = new Map(origins);
-    return map => {
-      for (const [id, origin] of from) {
-        const current = map.nodes.find(n => n.id === id);
-        if (!current) continue;
-        current.x = Math.round(origin.x + dx);
-        current.y = Math.round(origin.y + dy);
-      }
-      // A picked bar, or a picked card with a picture's root as itself, takes its picture, ring and inner pictures: each moves once,
-      // the picked cards already have their place, and the roots are docked on their pictures again.
-      const follow = this.canvasImageLayer.pictureFollowers(map, { topics: from.keys() });
-      if (follow.images.size)
-        this.canvasImageLayer.shiftFollowers(map, follow, Math.round(dx), Math.round(dy), {
-          topics: new Set(from.keys()),
-          texts: this.canvasImageLayer.textsStay(map, follow.images, new Set(from.keys()))
-        });
-      // Like a single dropped card: the group takes its place among its siblings, so Auto layout keeps the new order.
-      if (map.aim) return;
-      const rows = new Map<string, { x: number; y: number }>();
-      const aligned = new Set<string>();
-      const dropped = new Set(from.keys());
-      for (const [id, origin] of from) {
-        const current = map.nodes.find(n => n.id === id);
-        if (!current?.parentId) continue;
-        if (this.droppedAmongSiblings(map, current, dropped)) aligned.add(current.parentId);
-        else rows.set(id, origin);
-      }
-      for (const parentId of aligned) map.nodes = this.mapLayout.onScreenSiblingOrder(map, parentId);
-      this.reorderDroppedByRow(map, rows);
-    };
-  }
   private enableDrag(
     card: HTMLElement,
     node: MapNode,
@@ -7575,7 +7184,7 @@ export class VisualAgentMapView extends ItemView {
           typeof this.mapCanvas.stageEl?.getBoundingClientRect === "function"
             ? this.mapCanvas.stageEl.getBoundingClientRect()
             : null;
-        return this.reparentTargetAt(
+        return this.cardDrop.reparentTargetAt(
           stage ? (e.clientX - stage.left) / z : origin.x + grab.x + (e.clientX - start.x) / z,
           stage ? (e.clientY - stage.top) / z : origin.y + grab.y + (e.clientY - start.y) / z,
           roots,
@@ -7722,103 +7331,30 @@ export class VisualAgentMapView extends ItemView {
           this.edgeLayer.syncDependencyHighlight();
         }
       };
-      const drop = (e: PointerEvent, landed: { node: MapNode; invalid: boolean } | null): void => {
-        // A plain click in selection mode is left to the click handler; a drag there must not toggle the card.
-        if (selecting && !travelled) return;
-        this.canvasHold.suppressClickUntil = Date.now() + 250;
-        // The browser lost the pointer (or it was cancelled) without a release: put the card back.
-        const putBack = (): void => {
-          if (group) {
-            placeGroup(0, 0);
-            return;
-          }
-          card.style.left = `${origin.x}px`;
-          card.style.top = `${origin.y}px`;
-          edges?.update(origin.x, origin.y);
-          placePicture(0, 0);
-        };
-        if (e.type === "pointercancel" || e.type === "lostpointercapture") {
-          putBack();
-          return;
-        }
-        if (overChat) {
-          // Dropped on the chat: the card goes back where it was, nothing is written to the map.
-          putBack();
-          const ids = group ? [...group.keys()] : [node.id];
-          for (const id of ids) if (this.map?.nodes.some(item => item.id === id)) this.chat?.addTopicReference(id);
-          return;
-        }
-        if (selecting) {
-          if (!group) return;
-          if (landed) {
-            // On a card: the picked branches become its children (same rule and write as "Move to...").
-            putBack();
-            if (landed.invalid) new Notice(t("ui.circular_links_are_not_allowed"));
-            else if (!this.noteLoading.notesLoading())
-              this.mapQueue.enqueue(
-                this.canvasHold.holdCanvas(() => this.moveBranches(this.topicRemoval.selectedRoots(), landed.node))
-              );
-            return;
-          }
-          if (locked || timelineBlocked) {
-            putBack();
-            return;
-          }
-          if (this.groupDroppedInsideOwnBranch(group, groupOrigins, delta)) {
-            // A picked card's middle is over a card of a dragged branch that stays put: the same refusal as one card.
-            putBack();
-            new Notice(t("ui.circular_links_are_not_allowed"));
-            return;
-          }
-          placeGroup(delta.x, delta.y);
-          const { x: dx, y: dy } = delta;
-          // One change for the whole group, so one undo puts every card back.
-          const edit = this.groupDropEdit(groupOrigins, dx, dy);
-          this.mapQueue.enqueueDrop(this.canvasHold.holdCanvas(() => this.mapWrite.mapChange(edit)));
-          return;
-        }
-        if (moved && (locked || pinned)) {
-          // The Notice already showed when the drag started.
-        } else if (moved && rooted) {
-          // Dropped bar: the whole picture moved by the same offset, as one undo step (moveCanvasItem docks the root).
-          paint();
-          const dx = Math.round(position.x - origin.x),
-            dy = Math.round(position.y - origin.y);
-          this.mapQueue.enqueueDrop(
-            this.canvasHold.holdCanvas(() => this.canvasItemEdits.moveCanvasItem(rooted.id, dx, dy))
-          );
-        } else if (moved && landed) {
-          // On a card: the dragged branch becomes its child; the picked cards stay picked.
-          putBack();
-          const dragged = this.map?.nodes.find(item => item.id === node.id);
-          if (landed.invalid) new Notice(t("ui.circular_links_are_not_allowed"));
-          else if (dragged && !this.noteLoading.notesLoading())
-            this.mapQueue.enqueue(this.canvasHold.holdCanvas(() => this.moveBranches([dragged], landed.node, false)));
-        } else if (moved && this.droppedInsideOwnBranch(node.id, position, card)) {
-          // Free-dropped with its middle on a card of its own branch (a miss of the hover above must not write it there).
-          putBack();
-          new Notice(t("ui.circular_links_are_not_allowed"));
-        } else if (moved) {
-          paint();
-          const edit = this.cardDropEdit(node.id, { ...position }, position.x + card.offsetWidth / 2);
-          this.mapQueue.enqueueDrop(this.canvasHold.holdCanvas(() => this.mapWrite.mapChange(edit)));
-        } else if (e.metaKey || e.ctrlKey) {
-          // The press is over: a completed selection may pan, even when the press hold's own timer has not run yet.
-          this.canvasHold.pressHoldsCanvas = false;
-          this.canvasHold.holdClickPan(node.id, e);
-          // "Click A, then Cmd+click B" selects both; two or more picked cards is topic selection (the module decides).
-          this.applySelectionChange(this.selection.cmdClick(node.id, { canMultiSelect: this.canSelectTopics() }));
-        } else {
-          this.canvasHold.pressHoldsCanvas = false;
-          // The tool-row pan waits for the gesture to end: a second click landing now must still hit the title, not the row.
-          this.canvasHold.holdClickPan(node.id, e);
-          this.applySelectionChange(this.selection.click(node.id));
-          if (this.noteLoading.notesLoading()) return;
-          if (this.plugin.detailsShown()) this.openDetails(node, "follow");
-          // A press that never moved is a click: on the title or summary text it opens that text for typing.
-          onPlainClick?.(e, wasSelected);
-        }
-      };
+      const drop = (e: PointerEvent, landed: { node: MapNode; invalid: boolean } | null): void =>
+        this.cardDragDrop.drop(e, landed, {
+          node,
+          card,
+          onPlainClick,
+          wasSelected,
+          selecting,
+          travelled,
+          moved,
+          overChat,
+          locked,
+          pinned,
+          timelineBlocked,
+          rooted,
+          group,
+          groupOrigins,
+          delta,
+          origin,
+          position,
+          edges,
+          placeGroup,
+          placePicture,
+          paint
+        });
       this.canvasHold.dragCleanup = settle;
       card.addEventListener("pointermove", move);
       card.addEventListener("pointerup", finish);
@@ -7828,70 +7364,6 @@ export class VisualAgentMapView extends ItemView {
       for (const name of DOC_DRAG_ENDS) doc?.addEventListener(name, docEnd, true);
       win?.addEventListener("blur", blur);
     });
-  }
-  /** True when a picked card dropped with the group's offset has its middle over a card of a dragged branch that stays put. */
-  private groupDroppedInsideOwnBranch(
-    group: Map<string, HTMLElement>,
-    origins: Map<string, { x: number; y: number }>,
-    delta: { x: number; y: number }
-  ): boolean {
-    const nodes = this.map?.nodes;
-    if (!nodes) return false;
-    const inside = new Set<string>();
-    for (const id of group.keys()) for (const below of descendants(nodes, id)) if (!group.has(below)) inside.add(below);
-    for (const [id, el] of group) {
-      const from = origins.get(id);
-      if (!from) continue;
-      const px = from.x + delta.x + el.offsetWidth / 2;
-      const py = from.y + delta.y + el.offsetHeight / 2;
-      for (const below of inside) {
-        const other = this.mapCanvas.cardEls.get(below);
-        if (!other) continue;
-        if (px >= other.offsetLeft && px < other.offsetLeft + other.offsetWidth)
-          if (py >= other.offsetTop && py < other.offsetTop + other.offsetHeight) return true;
-      }
-    }
-    return false;
-  }
-  /** True when a card dropped at `position` has its middle over a card of its own branch: it may not land there. */
-  private droppedInsideOwnBranch(nodeId: string, position: { x: number; y: number }, card: HTMLElement): boolean {
-    const dragged = this.map?.nodes.find(item => item.id === nodeId);
-    if (!dragged) return false;
-    const hit = this.reparentTargetAt(
-      position.x + card.offsetWidth / 2,
-      position.y + card.offsetHeight / 2,
-      [dragged],
-      nodeId
-    );
-    return !!hit?.invalid;
-  }
-  /**
-   * The card under a dragged branch's pointer (map coordinates) that may become its parent, or null when the pointer is
-   * over empty space, the dragged card itself (single drag) or the parent every dragged branch already has. A card
-   * inside the dragged branches (or a picked card of a group) is returned with `invalid`: it would make a loop.
-   */
-  private reparentTargetAt(
-    px: number,
-    py: number,
-    roots: MapNode[],
-    selfId: string
-  ): { node: MapNode; invalid: boolean } | null {
-    const nodes = this.map?.nodes;
-    if (!nodes || !roots.length) return null;
-    let found: MapNode | null = null;
-    for (const [id, el] of this.mapCanvas.cardEls) {
-      // The dragged card is under its own pointer and can sort after the card behind it: it never hides that card.
-      if (id === selfId) continue;
-      if (px < el.offsetLeft || px >= el.offsetLeft + el.offsetWidth) continue;
-      if (py < el.offsetTop || py >= el.offsetTop + el.offsetHeight) continue;
-      found = nodes.find(item => item.id === id) ?? found;
-    }
-    if (!found) return null;
-    const target = found;
-    // A topic that follows a text block can be dropped on its own topic: that makes it a direct child.
-    if (roots.every(root => root.parentId === target.id && !root.afterTextId)) return null;
-    const inside = roots.some(root => root.id === target.id || descendants(nodes, root.id).has(target.id));
-    return { node: target, invalid: inside || !roots.every(root => canParent(nodes, root.id, target.id)) };
   }
   private edgeLayerState?: EdgeLayer;
   /** The lines and areas on the stage (edge-layer.ts); the constructor makes it, so each view numbers its arrowhead ids when it is made. */
@@ -7965,7 +7437,7 @@ export class VisualAgentMapView extends ItemView {
       queueCharts: job => this.noteRecord.queueCharts(job),
       writebackHooks: () => this.noteRecord.writebackHooks(),
       planBlocks: () => this.planBlocks,
-      startSynthesis: (...args) => this.startSynthesis(...args)
+      startSynthesis: (...args) => this.synthesisDialog.startSynthesis(...args)
     }));
   }
   private runAvailabilityState?: RunAvailability;
@@ -8013,7 +7485,7 @@ export class VisualAgentMapView extends ItemView {
       notesLoading: () => this.noteLoading.notesLoading(),
       closed: () => this.closed,
       render: () => this.render(),
-      openSelectionSynthesis: pending => this.openSelectionSynthesis(pending),
+      openSelectionSynthesis: pending => this.synthesisDialog.openSelectionSynthesis(pending),
       saveIntegratedNode: (...args) => this.integratedNode.saveIntegratedNode(...args)
     }));
   }
@@ -8407,7 +7879,7 @@ export class VisualAgentMapView extends ItemView {
       chat: () => this.chat,
       closed: () => this.closed,
       owner: () => this,
-      startSynthesis: (...args) => this.startSynthesis(...args)
+      startSynthesis: (...args) => this.synthesisDialog.startSynthesis(...args)
     }));
   }
   private chatImageStartState?: ChatImagesStart;
@@ -8653,12 +8125,6 @@ export class VisualAgentMapView extends ItemView {
   }
   private topicReferenceGroup(...args: Parameters<CardTaskContext["topicReferenceGroup"]>) {
     return this.cardContext.topicReferenceGroup(...args);
-  }
-  private outputLanguageMemory(...args: Parameters<CardTaskContext["outputLanguageMemory"]>) {
-    return this.cardContext.outputLanguageMemory(...args);
-  }
-  private taskSourceSettings(...args: Parameters<CardTaskContext["taskSourceSettings"]>) {
-    return this.cardContext.taskSourceSettings(...args);
   }
   private usageMapField(...args: Parameters<CardTaskContext["usageMapField"]>) {
     return this.cardContext.usageMapField(...args);

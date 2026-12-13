@@ -1178,7 +1178,7 @@ integrationTest('an explicit note style that merges keeps the merge update (and 
 // Decision #9: only the topic chat chain and the integrate dialog (with its retry) take the outline and the fresh default; every other path is as before.
 integrationTest('an integration without the subtree option (map chat, ask action) keeps the style update mode and sends no outline', async () => {
   const f = await subtreeFixture();
-  await f.view.startSynthesis(f.parent, f.options(), 'Integrate', m => assert.fail(m), () => {});
+  await f.view.synthesisDialog.startSynthesis(f.parent, f.options(), 'Integrate', m => assert.fail(m), () => {});
   const context = f.contexts[0];
   assert.equal(context.updateMode, 'merge', 'the unset style merges as before');
   assert.equal(context.detail, 'Existing knowledge', 'the old Detail travels as before');
@@ -1187,7 +1187,7 @@ integrationTest('an integration without the subtree option (map chat, ask action
 integrationTest('map chat single-topic synthesis goes through the real integrateChildren with merge and no outline', async () => {
   const f = await subtreeFixture();
   f.view.chatExpander.launchChatTask = async (_model, run) => { let accepted = false; await run(m => assert.fail(m), () => { accepted = true; }); return { status: 'started', accepted }; };
-  f.view.outputLanguageMemory = () => ({});
+  f.view.cardContext.outputLanguageMemory = () => ({});
   await f.view.chatCombine.chatSynthesize([f.parent.id], 'Integrate');
   assert.equal(f.contexts.length, 1, 'the model ran once');
   assert.equal(f.contexts[0].updateMode, 'merge');
@@ -1196,10 +1196,10 @@ integrationTest('map chat single-topic synthesis goes through the real integrate
 integrationTest('the retry of a failed subtree-chain step keeps the fresh default and the outline', async () => {
   const f = await subtreeFixture(undefined, async call => { if (call === 1) throw new Error('boom'); return f.draftResult; });
   const failures = [];
-  await f.view.startSynthesis(f.parent, { ...f.options(), subtreeIntegration: true }, 'Integrate', m => failures.push(m), () => {});
+  await f.view.synthesisDialog.startSynthesis(f.parent, { ...f.options(), subtreeIntegration: true }, 'Integrate', m => failures.push(m), () => {});
   assert.equal(failures.length, 1); assert.equal(f.view.plugin.topicRuns.synthesis.syntheses(f.view).topics.get(f.parent.path).state, 'failed');
   f.plugin.confirmAiUsage = async (_model, run) => run(); f.view.noteLoading.notesLoading = () => false;
-  f.view.retrySynthesis(f.parent);
+  f.view.synthesisDialog.retrySynthesis(f.parent);
   await until(() => f.contexts.length === 2 && !f.view.plugin.topicRuns.synthesis.syntheses(f.view).topics.has(f.parent.path));
   assert.equal(f.contexts[1].updateMode, 'fresh'); assert.ok(f.contexts[1].subtreeOutline);
 });
@@ -1375,7 +1375,7 @@ integrationTest('closing the modal after dispatch does not abort background synt
   const gate = deferred(); let seenSignal;
   const f = await backgroundSynthesisFixture(async (call, signal, onAccepted) => { seenSignal = signal; onAccepted(); await gate.promise; return call === 1 ? f.directionsResult : f.draftResult; });
   const modalController = new AbortController(); let acceptedCalls = 0, failures = [];
-  const started = f.view.startSynthesis(f.parent, { ...f.options(), signal: modalController.signal }, null, message => failures.push(message), () => { acceptedCalls++; modalController.abort(); });
+  const started = f.view.synthesisDialog.startSynthesis(f.parent, { ...f.options(), signal: modalController.signal }, null, message => failures.push(message), () => { acceptedCalls++; modalController.abort(); });
   await until(() => acceptedCalls === 1);
   assert.equal(f.view.plugin.topicRuns.synthesis.syntheses(f.view).topics.get(f.parent.path).state, 'running'); assert.equal(f.plugin.activeTasks.has(f.parent.path), true);
   assert.equal(seenSignal.aborted, false, 'closing the modal must not abort the background task');
@@ -1383,7 +1383,7 @@ integrationTest('closing the modal after dispatch does not abort background synt
   const task = f.view.plugin.topicRuns.synthesis.syntheses(f.view).topics.get(f.parent.path);
   assert.equal(task.state, 'directions'); assert.equal(task.directions[0].title, 'Common ground'); assert.equal(f.plugin.activeTasks.size, 0); assert.equal(f.plugin.running.size, 0); assert.deepEqual(failures, []);
   assert.equal((await f.repo.readNote(f.parent.path)).summary, 'Existing conclusion');
-  await f.view.startSynthesis(f.parent, f.options(), 'Find shared constraints', message => failures.push(message), () => {});
+  await f.view.synthesisDialog.startSynthesis(f.parent, f.options(), 'Find shared constraints', message => failures.push(message), () => {});
   // No draft review step: the AI result is written as soon as it passes the fences.
   assert.equal(f.contexts[1].task, 'Find shared constraints'); assert.equal(f.view.plugin.topicRuns.synthesis.syntheses(f.view).topics.has(f.parent.path), false);
   const saved = await f.repo.readNote(f.parent.path);
@@ -1393,7 +1393,7 @@ integrationTest('an integration refused as overloaded waits to be sent again ins
   let calls = 0;
   const f = await backgroundSynthesisFixture(async (_call, _signal, onAccepted) => { calls++; onAccepted(); throw new Error('API Error: 529 Overloaded.'); });
   const failures = [];
-  const started = f.view.startSynthesis(f.parent, f.options(), 'Integrate', message => failures.push(message), () => {});
+  const started = f.view.synthesisDialog.startSynthesis(f.parent, f.options(), 'Integrate', message => failures.push(message), () => {});
   await until(() => calls === 1);
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual([failures.length, f.plugin.running.has(f.parent.path)], [0, true], 'still running while it waits');
@@ -1406,8 +1406,8 @@ integrationTest('an integration refused as overloaded waits to be sent again ins
 integrationTest('direct synthesis write: Undo restores the parent note verbatim, Redo rewrites it, and a later edit blocks Undo', async () => {
   const f = await backgroundSynthesisFixture(async call => call === 1 ? f.directionsResult : f.draftResult);
   const before = await f.repo.readNote(f.parent.path);
-  await f.view.startSynthesis(f.parent, f.options(), null, message => assert.fail(message), () => {});
-  await f.view.startSynthesis(f.parent, f.options(), 'Find shared constraints', message => assert.fail(message), () => {});
+  await f.view.synthesisDialog.startSynthesis(f.parent, f.options(), null, message => assert.fail(message), () => {});
+  await f.view.synthesisDialog.startSynthesis(f.parent, f.options(), 'Find shared constraints', message => assert.fail(message), () => {});
   assert.equal(f.view.plugin.topicRuns.synthesis.syntheses(f.view).topics.has(f.parent.path), false);
   assert.equal((await f.repo.readNote(f.parent.path)).summary, 'Draft summary');
   await f.view.history.undo().undo();
@@ -1424,8 +1424,8 @@ integrationTest('direct synthesis write: Undo is verbatim when the parent alread
   await f.repo.updateNote(f.parent.path, { detailFormatIssues: ['Old: needs exactly 2, has 0'] });
   const before = await f.repo.readNote(f.parent.path);
   assert.deepEqual(plain(before.detailFormatIssues), ['Old: needs exactly 2, has 0']);
-  await f.view.startSynthesis(f.parent, f.options(), null, message => assert.fail(message), () => {});
-  await f.view.startSynthesis(f.parent, f.options(), 'Find shared constraints', message => assert.fail(message), () => {});
+  await f.view.synthesisDialog.startSynthesis(f.parent, f.options(), null, message => assert.fail(message), () => {});
+  await f.view.synthesisDialog.startSynthesis(f.parent, f.options(), 'Find shared constraints', message => assert.fail(message), () => {});
   assert.notDeepEqual(plain((await f.repo.readNote(f.parent.path)).detailFormatIssues), plain(before.detailFormatIssues));
   await f.view.history.undo().undo();
   assert.deepEqual(plain(await f.repo.readNote(f.parent.path)), plain(before));
@@ -1438,10 +1438,10 @@ integrationTest('a note without title/summary keys is normalized when synthesis 
   await vault.process(file, text => text.replace(/^title: .*\n/m, '').replace(/^summary: .*\n/m, ''));
   const head = text => text.split('\n---')[0];
   assert.doesNotMatch(head(await vault.read(file)), /^title:|^summary:/m);
-  await f.view.startSynthesis(f.parent, f.options(), null, message => assert.fail(message), () => {});
+  await f.view.synthesisDialog.startSynthesis(f.parent, f.options(), null, message => assert.fail(message), () => {});
   assert.doesNotMatch(head(await vault.read(file)), /^title:/m, 'the directions step does not write the note');
   let accepted = 0;
-  const drafting = f.view.startSynthesis(f.parent, f.options(), 'Find shared constraints', message => assert.fail(message), () => accepted++);
+  const drafting = f.view.synthesisDialog.startSynthesis(f.parent, f.options(), 'Find shared constraints', message => assert.fail(message), () => accepted++);
   await until(() => accepted === 1);
   // Evidence: the normalization comes from the "running" status write at the start of the draft step, before any content is written.
   assert.match(head(await vault.read(file)), /^title:/m);
@@ -1473,7 +1473,7 @@ integrationTest('multi-select synthesis: Stop while the sources are re-read afte
 integrationTest('Stop on the node cancels background synthesis and preserves the topic', async () => {
   const f = await backgroundSynthesisFixture((_call, signal, onAccepted) => new Promise((_resolve, reject) => { onAccepted(); signal.addEventListener('abort', () => { const error = new Error('cancelled'); error.name = 'AbortError'; reject(error); }, { once: true }); }));
   let accepted = 0; const failures = [];
-  const started = f.view.startSynthesis(f.parent, f.options(), null, message => failures.push(message), () => accepted++);
+  const started = f.view.synthesisDialog.startSynthesis(f.parent, f.options(), null, message => failures.push(message), () => accepted++);
   await until(() => accepted === 1);
   f.view.plugin.topicRuns.synthesis.syntheses(f.view).topics.get(f.parent.path).controller.abort(); await started;
   const task = f.view.plugin.topicRuns.synthesis.syntheses(f.view).topics.get(f.parent.path);
@@ -1485,21 +1485,21 @@ integrationTest('a second synthesis start on a busy topic is refused without a s
   const gate = deferred();
   const f = await backgroundSynthesisFixture(async (call, _signal, onAccepted) => { onAccepted(); await gate.promise; return call === 1 ? f.directionsResult : f.draftResult; });
   let accepted = 0; const failures = [];
-  const first = f.view.startSynthesis(f.parent, f.options(), null, message => failures.push(message), () => accepted++);
+  const first = f.view.synthesisDialog.startSynthesis(f.parent, f.options(), null, message => failures.push(message), () => accepted++);
   await until(() => accepted === 1);
-  await f.view.startSynthesis(f.parent, f.options(), null, message => failures.push(message), () => assert.fail('second start must not be accepted'));
+  await f.view.synthesisDialog.startSynthesis(f.parent, f.options(), null, message => failures.push(message), () => assert.fail('second start must not be accepted'));
   assert.equal(failures.length, 1); assert.equal(f.contexts.length, 1);
   gate.resolve(); await first;
   assert.equal(f.view.plugin.topicRuns.synthesis.syntheses(f.view).topics.get(f.parent.path).state, 'directions');
-  await f.view.startSynthesis(f.parent, f.options(), null, message => failures.push(message), () => assert.fail('pending directions must be handled first'));
+  await f.view.synthesisDialog.startSynthesis(f.parent, f.options(), null, message => failures.push(message), () => assert.fail('pending directions must be handled first'));
   assert.equal(failures.length, 2); assert.equal(f.contexts.length, 1);
 });
 integrationTest('a parent topic edited while the draft AI call is pending refuses the save and keeps the content', async () => {
   const gate = deferred();
   const f = await backgroundSynthesisFixture(async (call, _signal, onAccepted) => { onAccepted(); if (call === 2) await gate.promise; return call === 1 ? f.directionsResult : f.draftResult; });
-  await f.view.startSynthesis(f.parent, f.options(), null, message => assert.fail(message), () => {});
+  await f.view.synthesisDialog.startSynthesis(f.parent, f.options(), null, message => assert.fail(message), () => {});
   let accepted = 0;
-  const drafting = f.view.startSynthesis(f.parent, f.options(), 'Find shared constraints', () => {}, () => accepted++);
+  const drafting = f.view.synthesisDialog.startSynthesis(f.parent, f.options(), 'Find shared constraints', () => {}, () => accepted++);
   await until(() => accepted === 1);
   await f.repo.updateNote(f.parent.path, { summary: 'Edited while drafting' });
   gate.resolve(); await drafting;
@@ -1510,7 +1510,7 @@ integrationTest('a parent topic edited while the draft AI call is pending refuse
 integrationTest('aborting before dispatch acceptance leaves a cancelled synthesis on the node and no running state', async () => {
   const f = await backgroundSynthesisFixture((_call, signal) => new Promise((_resolve, reject) => { signal.addEventListener('abort', () => { const error = new Error('cancelled'); error.name = 'AbortError'; reject(error); }, { once: true }); }));
   const modalController = new AbortController(); const failures = [];
-  const started = f.view.startSynthesis(f.parent, { ...f.options(), signal: modalController.signal }, null, message => failures.push(message), () => assert.fail('must not be accepted'));
+  const started = f.view.synthesisDialog.startSynthesis(f.parent, { ...f.options(), signal: modalController.signal }, null, message => failures.push(message), () => assert.fail('must not be accepted'));
   await until(() => f.contexts.length === 1);
   modalController.abort(); await started;
   assert.equal(f.view.plugin.topicRuns.synthesis.syntheses(f.view).topics.get(f.parent.path).state, 'cancelled'); assert.equal(f.plugin.activeTasks.size, 0); assert.equal(f.plugin.running.size, 0); assert.equal(failures.length, 1);
@@ -1520,7 +1520,7 @@ integrationTest('aborting before dispatch acceptance leaves a cancelled synthesi
 integrationTest('a provider failure before acceptance keeps a failed synthesis with its message on the node', async () => {
   const f = await backgroundSynthesisFixture(async () => { throw new Error('Codex is not signed in'); });
   const failures = [];
-  await f.view.startSynthesis(f.parent, f.options(), null, message => failures.push(message), () => assert.fail('must not be accepted'));
+  await f.view.synthesisDialog.startSynthesis(f.parent, f.options(), null, message => failures.push(message), () => assert.fail('must not be accepted'));
   const task = f.view.plugin.topicRuns.synthesis.syntheses(f.view).topics.get(f.parent.path);
   assert.equal(task.state, 'failed'); assert.match(task.progress, /Codex is not signed in/); assert.equal(failures.length, 1);
   assert.equal(f.plugin.activeTasks.size, 0); assert.equal(f.plugin.running.size, 0);
@@ -1946,7 +1946,7 @@ integrationTest('FB1 F1: opening the selection synthesis dialog raises no Notice
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian: { ...obsidian, Modal: class { constructor() {} open() { opened.push(this); } close() {} }, Notice: class { constructor(message) { notices.push(message); } } } });
   const view = new VisualAgentMapView({ app: h.app }, attachTopicRuns(h.plugin)); view.path = h.mapPath; view.map = h.doc; view.render = () => {};
   view.selection.replaceMulti([h.topic.id, other.id]);
-  view.openSelectionSynthesis(null);
+  view.synthesisDialog.openSelectionSynthesis(null);
   await until(() => opened.length === 1); // the styles are read again first (#38), so the dialog opens a moment later
   assert.equal(opened.length, 1, 'the synthesis dialog opened');
   assert.deepEqual(notices, [], 'a label or a dialog is not a run');
@@ -1965,7 +1965,7 @@ integrationTest('FB1 F1: one runAgent, one synthesis and one integration each ra
   h.notices.length = 0;
   const child = await h.repo.createNote('Child', 'model-a', h.doc, h.mapPath, 'workspace'); child.parentId = h.topic.id; h.doc.nodes.push(child); await h.repo.saveMap(h.mapPath, h.doc);
   await h.repo.updateNote(h.topic.path, { status: 'completed' });
-  await h.view.startSynthesis(h.topic, { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] }, 'Compare them', message => assert.fail(message), () => {});
+  await h.view.synthesisDialog.startSynthesis(h.topic, { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] }, 'Compare them', message => assert.fail(message), () => {});
   await until(() => !h.plugin.running.size);
   assert.equal(blockNotices(h.notices).length, 1, 'one synthesis');
 });
@@ -2112,8 +2112,8 @@ integrationTest('synthesis, integrated topics and contributions save with the te
   const child = await h.repo.createNote('Child', 'model-a', h.doc, h.mapPath, 'workspace'); child.parentId = h.topic.id; h.doc.nodes.push(child); await h.repo.saveMap(h.mapPath, h.doc);
   await h.repo.updateNote(h.topic.path, { status: 'completed' });
   const options = () => ({ researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] });
-  await h.view.startSynthesis(h.topic, options(), null, message => assert.fail(message), () => {});
-  await h.view.startSynthesis(h.topic, options(), 'Compare them', message => assert.fail(message), () => {});
+  await h.view.synthesisDialog.startSynthesis(h.topic, options(), null, message => assert.fail(message), () => {});
+  await h.view.synthesisDialog.startSynthesis(h.topic, options(), 'Compare them', message => assert.fail(message), () => {});
   assert.equal(h.contexts.at(-1).detailTemplate.id, 'file:Custom');
   assert.equal(h.view.plugin.topicRuns.synthesis.syntheses(h.view).topics.has(h.topic.path), false, 'written directly');
   const parent = await h.repo.readNote(h.topic.path);
@@ -2179,10 +2179,10 @@ integrationTest('tone: expansion, synthesis directions, draft and integrated top
   const child = await h.repo.createNote('Child', 'model-a', h.doc, h.mapPath, 'workspace'); child.parentId = h.topic.id; h.doc.nodes.push(child); await h.repo.saveMap(h.mapPath, h.doc);
   await h.repo.updateNote(h.topic.path, { status: 'completed' });
   const options = () => ({ researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] });
-  await h.view.startSynthesis(h.topic, options(), null, message => assert.fail(message), () => {});
+  await h.view.synthesisDialog.startSynthesis(h.topic, options(), null, message => assert.fail(message), () => {});
   assert.equal(h.contexts.at(-1).mode, 'synthesize');
   assert.equal(h.contexts.at(-1).toneText, tones.summary, 'synthesis directions');
-  await h.view.startSynthesis(h.topic, options(), 'Compare them', message => assert.fail(message), () => {});
+  await h.view.synthesisDialog.startSynthesis(h.topic, options(), 'Compare them', message => assert.fail(message), () => {});
   assert.equal(h.contexts.at(-1).toneText, tones.summary, 'synthesis draft');
   await h.view.childSuggestions.proposeChildren(h.topic, options(), '', () => {}, () => {}, () => {});
   assert.equal(h.contexts.at(-1).mode, 'decompose');
@@ -2203,9 +2203,9 @@ integrationTest('W1: all four synthesize call sites ask for direct reference del
   const other = await h.repo.createNote('Other', 'model-a', h.doc, h.mapPath, 'workspace'); h.doc.nodes.push(other); await h.repo.saveMap(h.mapPath, h.doc);
   await h.repo.updateNote(h.topic.path, { status: 'completed' });
   const options = () => ({ researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] });
-  await h.view.startSynthesis(h.topic, options(), null, message => assert.fail(message), () => {});
+  await h.view.synthesisDialog.startSynthesis(h.topic, options(), null, message => assert.fail(message), () => {});
   assert.equal(h.contexts.at(-1).mode, 'synthesize'); assert.equal(h.contexts.at(-1).referenceDelivery, 'direct', 'child synthesis directions');
-  await h.view.startSynthesis(h.topic, options(), 'Compare them', message => assert.fail(message), () => {});
+  await h.view.synthesisDialog.startSynthesis(h.topic, options(), 'Compare them', message => assert.fail(message), () => {});
   assert.equal(h.contexts.at(-1).referenceDelivery, 'direct', 'child synthesis draft');
   await h.view.selectionSynthesis.startSelectionSynthesis([h.topic, other], options(), null, message => assert.fail(message), () => {});
   assert.equal(h.contexts.at(-1).mode, 'synthesize'); assert.equal(h.contexts.at(-1).referenceDelivery, 'direct', 'multi-select directions');
@@ -2226,8 +2226,8 @@ async function synthesisWithIssues({ settings, mapTemplate, draft }) {
   const child = await h.repo.createNote('Child', 'model-a', h.doc, h.mapPath, 'workspace'); child.parentId = h.topic.id; h.doc.nodes.push(child); await h.repo.saveMap(h.mapPath, h.doc);
   await h.repo.updateNote(h.topic.path, { status: 'completed', detailFormatIssues: ['Old: needs exactly 2, has 0'] });
   const options = () => ({ researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] });
-  await h.view.startSynthesis(h.topic, options(), null, message => assert.fail(message), () => {});
-  await h.view.startSynthesis(h.topic, options(), 'Compare them', message => assert.fail(message), () => {});
+  await h.view.synthesisDialog.startSynthesis(h.topic, options(), null, message => assert.fail(message), () => {});
+  await h.view.synthesisDialog.startSynthesis(h.topic, options(), 'Compare them', message => assert.fail(message), () => {});
   return h;
 }
 const unmetDraft = { summary: 'Synth', detail: '### Main\n\nM\n\n### Examples\n\n- one', visualReferences: [], suggestions: [], formatIssues: [{ section: 'Examples', mode: 'exact', n: 3, actual: 1 }] };
@@ -2274,7 +2274,7 @@ integrationTest('opening the selection synthesis dialog for a topic with a delet
   const view = new VisualAgentMapView({ app: h.app }, attachTopicRuns(h.plugin)); view.path = h.mapPath; view.map = h.doc; view.render = () => {};
   const other = await h.repo.createNote('Other', 'model-a', h.doc, h.mapPath, 'workspace'); h.doc.nodes.push(other); await h.repo.saveMap(h.mapPath, h.doc);
   view.selection.replaceMulti([h.topic.id, other.id]);
-  view.openSelectionSynthesis(null);
+  view.synthesisDialog.openSelectionSynthesis(null);
   await until(() => opened.length === 1);
   assert.equal('currentTemplate' in opened[0].selectionFlow.fields, false, 'the dialog gets one style name, not template and tone lists');
   opened[0].close();
@@ -2298,14 +2298,14 @@ integrationTest('opening the selection synthesis dialog reads the style files ag
   // The selection synthesis shows the topic type\'s style (no topic).
   h.plugin.settings.noteStyleByKind = { topic: 'file:Fresh' };
   view.selection.replaceMulti([h.topic.id, other.id]);
-  view.openSelectionSynthesis(null);
+  view.synthesisDialog.openSelectionSynthesis(null);
   await until(() => opened.length === 1);
   assert.equal(opened[0].selectionFlow.fields.currentStyle, 'Fresh', 'the dialog names the style file made since the last refresh');
   // A second file made after the dialog above is read again on the next open.
   await h.plugin.noteStyles.refresh();
   files['WS/S/Styles/Newer.md'] = '---\nvoice: plain\n---\n';
   h.plugin.settings.noteStyleByKind = { topic: 'file:Newer' };
-  view.openSelectionSynthesis(null);
+  view.synthesisDialog.openSelectionSynthesis(null);
   await until(() => opened.length === 2);
   assert.equal(opened[1].selectionFlow.fields.currentStyle, 'Newer');
 });
@@ -2489,7 +2489,7 @@ integrationTest('run-style P3: the style line of the synthesis dialog names the 
     const view = new VisualAgentMapView({ app: h.app }, attachTopicRuns(h.plugin)); view.path = h.mapPath; view.map = h.doc; view.render = () => {};
     assert.equal(h.view.cardContext.topicStyle(await h.repo.readNote(h.topic.path), undefined, 'en').label.toneName, row.tone, `${row.name}: the voice the run really uses`);
     view.selection.replaceMulti([h.topic.id, other.id]);
-    view.openSelectionSynthesis(null);
+    view.synthesisDialog.openSelectionSynthesis(null);
     await until(() => opened.length === 1); // the styles are read again first (#38)
     assert.equal('currentTone' in opened[0].selectionFlow.fields, false);
     assert.equal(opened[0].selectionFlow.fields.currentStyle, 'Pirated', `${row.name}: synthesis dialog style (no topic: the topic type style)`);
@@ -2539,8 +2539,8 @@ integrationTest('S2: child synthesis and multi-topic synthesis queue the chart s
   const child = await h.repo.createNote('Child', 'model-a', h.doc, h.mapPath, 'workspace'); child.parentId = h.topic.id; h.doc.nodes.push(child); await h.repo.saveMap(h.mapPath, h.doc);
   await h.repo.updateNote(h.topic.path, { status: 'completed' });
   const options = () => ({ researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] });
-  await h.view.startSynthesis(h.topic, options(), null, message => assert.fail(message), () => {});
-  await h.view.startSynthesis(h.topic, options(), 'Compare them', message => assert.fail(message), () => {});
+  await h.view.synthesisDialog.startSynthesis(h.topic, options(), null, message => assert.fail(message), () => {});
+  await h.view.synthesisDialog.startSynthesis(h.topic, options(), 'Compare them', message => assert.fail(message), () => {});
   assert.deepEqual(plain(h.chartAborts), [h.topic.path], 'the synthesis start aborts that path\'s chart job');
   assert.equal(h.chartJobs.length, 1);
   assert.equal(h.chartJobs[0].path, h.topic.path); assert.equal(h.chartJobs[0].context.mode, 'synthesize');
@@ -2694,7 +2694,7 @@ test('S5: the card itself shows the unsaved summary preview as plain text, never
   let renders = 0; view.render = () => { renders++; }; view.mapCanvas.renderPreservingFocus = () => { renders++; };
   store.begin('a.md', 'x1', 1);
   store.preview('a.md', 'x1', { summary: '**raw** streaming' });
-  view.paintCardPreview('a.md');
+  view.researchPaint.paintCardPreview('a.md');
   const shown = card.querySelector('.vam-card-summary');
   assert.equal(shown, stored, 'same element is reused: text only, no re-render');
   assert.ok(shown.hasClass('is-preview'));
@@ -2705,20 +2705,20 @@ test('S5: the card itself shows the unsaved summary preview as plain text, never
   assert.equal(shown.querySelector('.vam-card-preview-text').text, '**raw** streaming');
   assert.equal(shown.querySelector('.vam-card-preview-text').text.includes('Stored'), false);
   // a longer preview only changes the text
-  store.preview('a.md', 'x1', { summary: '**raw** streaming more' }); view.paintCardPreview('a.md');
+  store.preview('a.md', 'x1', { summary: '**raw** streaming more' }); view.researchPaint.paintCardPreview('a.md');
   assert.equal(shown.querySelector('.vam-card-preview-text').text, '**raw** streaming more');
   assert.equal(header.kids.filter(k => k.hasClass('vam-status-preview')).length, 1, 'one header label while streaming');
   assert.equal(renders, 0, 'no render() for preview text');
   // retraction / failure: preview gone, the stored summary is back
-  store.preview('a.md', 'x1', {}); view.paintCardPreview('a.md');
+  store.preview('a.md', 'x1', {}); view.researchPaint.paintCardPreview('a.md');
   assert.equal(shown.hasClass('is-preview'), false); assert.equal(shown.text, 'Stored summary');
   assert.equal(header.querySelector('.vam-status-preview'), null, 'the header label goes with the preview');
   // a card without a stored summary (placeholder) gets one only while previewing
   view.notes = new Map([['n1', { summary: 'No conclusion yet' }]]);
   const bare = new El('vam-node'); bare.createEl('h3', { cls: 'vam-card-title', text: 'T' }); view.mapCanvas.cardEls = new Map([['n1', bare]]);
-  store.preview('a.md', 'x1', { summary: 'Live' }); view.paintCardPreview('a.md');
+  store.preview('a.md', 'x1', { summary: 'Live' }); view.researchPaint.paintCardPreview('a.md');
   assert.equal(bare.querySelector('.vam-card-preview-text').text, 'Live');
-  store.end('a.md'); view.paintCardPreview('a.md');
+  store.end('a.md'); view.researchPaint.paintCardPreview('a.md');
   assert.equal(bare.querySelector('.vam-card-summary'), null, 'Stop or failure removes the preview and leaves no stored summary to show');
   assert.equal(renders, 0);
 });
@@ -2741,7 +2741,7 @@ test('S5: the card preview is not a live region and the throttle keeps updates t
   now = 200; timers[0].f();
   assert.equal(notified, 1, 'one notification carries the latest text');
   assert.equal(store.get('a.md').preview.summary, 'word '.repeat(20));
-  view.paintCardPreview('a.md');
+  view.researchPaint.paintCardPreview('a.md');
   const walk = e => [e, ...e.kids.flatMap(walk)];
   assert.equal(walk(card).some(e => e.live || e.role), false, 'the preview adds no aria-live or role attributes');
 });
@@ -2794,10 +2794,10 @@ integrationTest('W2a: child synthesis shows stage and preview on the topic, writ
     return calls === 1 ? DIRECTIONS : SYNTH;
   });
   const before = await h.topicState();
-  await h.view.startSynthesis(h.topic, h.options(), null, message => assert.fail(message), () => {});
+  await h.view.synthesisDialog.startSynthesis(h.topic, h.options(), null, message => assert.fail(message), () => {});
   assert.equal(seen[0].entry.stage, 'writing'); assert.equal(seen[0].entry.preview.summary, 'Unsaved synthesis');
   assert.equal(h.store.get(h.topic.path), undefined, 'directions: entry gone');
-  await h.view.startSynthesis(h.topic, h.options(), 'Compare them', message => assert.fail(message), () => {});
+  await h.view.synthesisDialog.startSynthesis(h.topic, h.options(), 'Compare them', message => assert.fail(message), () => {});
   assert.equal(seen[1].entry.preview.summary, 'Unsaved synthesis'); assert.equal(seen[1].note.summary, (JSON.parse(before))[0], 'the note is not written before the result');
   assert.equal(seen[1].note.detail, (JSON.parse(before))[1]);
   assert.equal(h.store.get(h.topic.path), undefined, 'draft: entry gone');
@@ -2814,7 +2814,7 @@ integrationTest('W2a: Stop, a stale topic and a failed request all clear the syn
     });
     const before = await h.topicState();
     const warn = console.error; console.error = () => {};
-    try { await h.view.startSynthesis(h.topic, h.options(), 'Compare them', () => {}, () => {}); } finally { console.error = warn; }
+    try { await h.view.synthesisDialog.startSynthesis(h.topic, h.options(), 'Compare them', () => {}, () => {}); } finally { console.error = warn; }
     assert.equal(h.store.get(h.topic.path), undefined, `${scenario}: preview cleared`);
     const after = JSON.parse(await h.topicState());
     assert.notEqual(after[0], 'Unsaved'); assert.doesNotMatch(after[1], /Unsaved/);
@@ -2824,16 +2824,16 @@ integrationTest('W2a: Stop, a stale topic and a failed request all clear the syn
 integrationTest('W2a: a chart step that takes over the topic entry after the write keeps it, and a closed view still ends the synthesis entry', async () => {
   const charts = await synthesisProgressHarness(async ({ calls }) => (calls === 1 ? DIRECTIONS : SYNTH));
   charts.plugin.addChartsAfterWrite = job => { charts.store.begin(job.path, 'charts-1', Date.now()); charts.store.stage(job.path, 'charts-1', 'charts', Date.now()); };
-  await charts.view.startSynthesis(charts.topic, charts.options(), 'Compare them', message => assert.fail(message), () => {});
+  await charts.view.synthesisDialog.startSynthesis(charts.topic, charts.options(), 'Compare them', message => assert.fail(message), () => {});
   assert.equal(charts.store.get(charts.topic.path).stage, 'charts', 'ending the synthesis entry does not remove the chart stage');
   const closed = await synthesisProgressHarness(async ({ observer, h: harness }) => { observer.onAttempt('a1', 1); harness.view.closed = true; return SYNTH; });
-  await closed.view.startSynthesis(closed.topic, closed.options(), 'Compare them', () => {}, () => {});
+  await closed.view.synthesisDialog.startSynthesis(closed.topic, closed.options(), 'Compare them', () => {}, () => {});
   assert.equal(closed.store.get(closed.topic.path), undefined);
 });
 integrationTest('W2a: an existing entry on the topic (a chart step still running) is left alone and the request still runs unobserved', async () => {
   const h = await synthesisProgressHarness(async ({ observer, calls }) => { assert.equal(observer, undefined); return calls === 1 ? DIRECTIONS : SYNTH; });
   h.store.begin(h.topic.path, 'charts-9', Date.now()); h.store.stage(h.topic.path, 'charts-9', 'charts', Date.now());
-  await h.view.startSynthesis(h.topic, h.options(), null, message => assert.fail(message), () => {});
+  await h.view.synthesisDialog.startSynthesis(h.topic, h.options(), null, message => assert.fail(message), () => {});
   assert.equal(h.store.get(h.topic.path).stage, 'charts');
 });
 integrationTest('W2b: multi-select synthesis (directions and draft) uses a task key, writes nothing before success and ends the entry before the write', async () => {
@@ -2888,9 +2888,9 @@ test('W2b: the synthesis and merge status bars show stage and seconds in hidden 
   const spoken = []; view.mapCanvas.announcer = { setText: text => spoken.push(text) }; view.researchStageClock.announcedStages = new Map();
   view.plugin = { researchProgress: store, settings: { ...DEFAULT_SETTINGS, language: 'en' } };
   view.path = 'Map.md'; view.map = { nodes: [] }; view.notes = new Map(); view.closed = false; view.mapCanvas.stageEl = {};
-  let renders = 0; view.scheduleResearchRender = () => { renders++; };
+  let renders = 0; view.researchPaint.scheduleResearchRender = () => { renders++; };
   const key = view.noteRecord.taskProgressKey('merge'); assert.equal(key, 'vam-task:merge:Map.md'); assert.ok(key.includes(':'), 'cannot collide with a Vault path');
-  store.begin(key, 'x', Date.now()); view.onResearchProgress(key);
+  store.begin(key, 'x', Date.now()); view.researchPaint.onResearchProgress(key);
   assert.equal(renders, 1, 'a new entry redraws the bar once');
   const parent = new El('root'); const bar = parent.createDiv({ cls: 'vam-aim-statusbar', attr: { 'aria-live': 'polite' } });
   view.researchStageClock.renderTaskProgress(bar, parent, key);
@@ -2899,11 +2899,11 @@ test('W2b: the synthesis and merge status bars show stage and seconds in hidden 
   const preview = parent.querySelector('.vam-task-preview');
   assert.equal(preview.parent, parent, 'a sibling of the live bar'); assert.equal(walk(bar).includes(preview), false, 'not inside the live region');
   assert.equal(walk(preview).some(e => e.attrs['aria-live'] || e.attrs.role), false); assert.equal(preview.hidden, true);
-  store.stage(key, 'x', 'writing', Date.now()); view.onResearchProgress(key);
+  store.stage(key, 'x', 'writing', Date.now()); view.researchPaint.onResearchProgress(key);
   assert.deepEqual(spoken, ['Merging: Waiting for the model', 'Merging: Writing'], 'the announcer speaks the stage');
   view.researchStageClock.renderTaskProgress(new El('bar'), new El('root'), key); // the redraw the stage change asked for
   const rendersBefore = renders;
-  for (let i = 1; i <= 5; i++) { store.preview(key, 'x', { summary: 'word '.repeat(i) }); view.onResearchProgress(key); }
+  for (let i = 1; i <= 5; i++) { store.preview(key, 'x', { summary: 'word '.repeat(i) }); view.researchPaint.onResearchProgress(key); }
   assert.equal(spoken.length, 2, 'the streaming text is never announced'); assert.equal(renders, rendersBefore, 'the streaming preview redraws nothing');
   store.end(key); store.begin(key, 'y', Date.now()); store.preview(key, 'y', { summary: '**raw** summary' }); view.researchStageClock.renderTaskProgress(bar, parent, key);
   const second = parent.kids.filter(k => k.cls.has('vam-task-preview')).at(-1);
@@ -2913,7 +2913,7 @@ test('W2b: the synthesis and merge status bars show stage and seconds in hidden 
   store.end(key); view.researchStageClock.paintTaskPreview(key);
   assert.equal(second.hidden, true, 'the preview disappears with the entry');
   const settled = renders;
-  store.begin('vam-task:merge:Other.md', 'z', Date.now()); view.onResearchProgress('vam-task:merge:Other.md'); view.onResearchProgress('vam-task:integration:Other.md');
+  store.begin('vam-task:merge:Other.md', 'z', Date.now()); view.researchPaint.onResearchProgress('vam-task:merge:Other.md'); view.researchPaint.onResearchProgress('vam-task:integration:Other.md');
   assert.equal(renders, settled, 'another map\'s task key is ignored');
 });
 test('R2 M2: one persistent announcer speaks a stage only when it changes; the streaming preview and card renders never touch it', () => {
@@ -2925,18 +2925,18 @@ test('R2 M2: one persistent announcer speaks a stage only when it changes; the s
   view.map = { nodes: [{ id: 'n1', path: 'a.md' }] }; view.notes = new Map([['n1', { title: 'Topic A', summary: 'S' }]]); view.mapCanvas.cardEls = new Map();
   const spoken = []; const announcer = { setText: text => spoken.push(text) };
   view.mapCanvas.announcer = announcer; view.researchStageClock.announcedStages = new Map();
-  view.closed = false; view.mapCanvas.stageEl = {}; view.hoverPreview.paintHoverResearch = () => {}; view.scheduleResearchRender = () => {};
+  view.closed = false; view.mapCanvas.stageEl = {}; view.hoverPreview.paintHoverResearch = () => {}; view.researchPaint.scheduleResearchRender = () => {};
   store.begin('a.md', 'x', 1);
-  view.onResearchProgress('a.md'); view.onResearchProgress('a.md');
+  view.researchPaint.onResearchProgress('a.md'); view.researchPaint.onResearchProgress('a.md');
   assert.deepEqual(spoken, ['Topic A: Waiting for the model'], 'repeated notifications of the same stage speak once');
-  for (let i = 1; i <= 10; i++) { store.preview('a.md', 'x', { summary: 'word '.repeat(i) }); view.onResearchProgress('a.md'); }
+  for (let i = 1; i <= 10; i++) { store.preview('a.md', 'x', { summary: 'word '.repeat(i) }); view.researchPaint.onResearchProgress('a.md'); }
   assert.equal(spoken.length, 1, 'the streaming preview is never announced');
-  store.stage('a.md', 'x', 'searching', 2, 'synthetic query'); view.onResearchProgress('a.md');
-  store.stage('a.md', 'x', 'searching', 3, 'another query'); view.onResearchProgress('a.md');
+  store.stage('a.md', 'x', 'searching', 2, 'synthetic query'); view.researchPaint.onResearchProgress('a.md');
+  store.stage('a.md', 'x', 'searching', 3, 'another query'); view.researchPaint.onResearchProgress('a.md');
   assert.deepEqual(spoken.slice(1), ['Topic A: Searching: synthetic query'], 'a new query inside the same stage is not another announcement');
-  store.markSlow('a.md', 'x', true, () => {}); view.onResearchProgress('a.md');
+  store.markSlow('a.md', 'x', true, () => {}); view.researchPaint.onResearchProgress('a.md');
   assert.equal(spoken.at(-1), 'Topic A: Responding slowly, still waiting');
-  store.end('a.md'); view.onResearchProgress('a.md');
+  store.end('a.md'); view.researchPaint.onResearchProgress('a.md');
   assert.equal(view.researchStageClock.announcedStages.size, 0); assert.equal(view.mapCanvas.announcer, announcer, 'the same node is kept');
   // The node lives outside contentEl, which render() empties, and the card chip is not a live region.
   const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', '..', 'experiences/visual-map/view.ts'), 'utf8');
@@ -2959,10 +2959,10 @@ test('R2 M3: a stage or query change in a running research patches the card chip
     view.plugin = { researchProgress: store, settings: { ...DEFAULT_SETTINGS, language: 'en' }, modelLabel: m => m };
     view.map = { nodes: [{ id: 'n1', path: 'a.md' }] }; view.notes = new Map([['n1', { title: 'Topic A', summary: 'S' }]]);
     view.mapCanvas.announcer = { setText() {} }; view.researchStageClock.announcedStages = new Map(); view.closed = false; view.mapCanvas.stageEl = {};
-    view.hoverPreview.paintHoverResearch = () => {}; view.paintCardPreview = () => {}; view.cardContext.topicKindOf = () => 'topic';
+    view.hoverPreview.paintHoverResearch = () => {}; view.researchPaint.paintCardPreview = () => {}; view.cardContext.topicKindOf = () => 'topic';
     const card = new El('vam-card'); view.mapCanvas.cardEls = new Map(drawn ? [['n1', card]] : []);
     const log = { renders: 0, edges: 0, settles: 0, fits: 0 }; let growTo = null;
-    view.scheduleResearchRender = () => { log.renders++; };
+    view.researchPaint.scheduleResearchRender = () => { log.renders++; };
     view.edgeLayer.drawEdges = () => { log.edges++; }; view.cardFit.settleCardHeights = () => { log.settles++; };
     view.cardFit.fitKindShape = () => { log.fits++; };
     store.begin('a.md', 'x', 1);
@@ -2981,7 +2981,7 @@ test('R2 M3: a stage or query change in a running research patches the card chip
     ['query', s => { s.stage('a.md', 'x', 'searching', 2, 'plain'); }, 'Searching: plain'],
     ['query with a pipe', s => { s.stage('a.md', 'x', 'searching', 2, 'a|b|0|1'); }, 'Searching: a|b|0|1']
   ]) {
-    const h = make(); apply(h.store); h.view.onResearchProgress('a.md');
+    const h = make(); apply(h.store); h.view.researchPaint.onResearchProgress('a.md');
     assert.equal(h.log.renders, 0, `${name}: no full redraw`);
     assert.equal(h.stage.textContent, text, `${name}: chip text`); assert.equal(h.stage.attrs.title, text, `${name}: chip title`);
     assert.equal(label(h.card), `Topic A: ${text}, Researched`, `${name}: label`);
@@ -2989,12 +2989,12 @@ test('R2 M3: a stage or query change in a running research patches the card chip
     assert.equal(h.log.edges, 0, `${name}: height unchanged leaves the edges`); assert.equal(h.log.settles, 0);
   }
   { // a query with a pipe, then a second change: the flags are still read from the end
-    const h = make(); h.store.stage('a.md', 'x', 'searching', 2, 'a|b'); h.view.onResearchProgress('a.md');
-    h.store.stage('a.md', 'x', 'searching', 3, 'c|d|1|1'); h.view.onResearchProgress('a.md');
+    const h = make(); h.store.stage('a.md', 'x', 'searching', 2, 'a|b'); h.view.researchPaint.onResearchProgress('a.md');
+    h.store.stage('a.md', 'x', 'searching', 3, 'c|d|1|1'); h.view.researchPaint.onResearchProgress('a.md');
     assert.equal(h.log.renders, 0); assert.equal(h.stage.textContent, 'Searching: c|d|1|1');
   }
   { // height change redraws the edges once
-    const h = make(); h.grow(140); h.store.stage('a.md', 'x', 'reading', 2); h.view.onResearchProgress('a.md');
+    const h = make(); h.grow(140); h.store.stage('a.md', 'x', 'reading', 2); h.view.researchPaint.onResearchProgress('a.md');
     assert.equal(h.log.renders, 0); assert.equal(h.log.edges, 1); assert.equal(h.log.settles, 1);
   }
   // Transitions that keep the full redraw: end, slow, charts, and a stage leaving charts.
@@ -3003,24 +3003,24 @@ test('R2 M3: a stage or query change in a running research patches the card chip
     ['slow', s => s.markSlow('a.md', 'x', true, () => {})],
     ['charts', s => s.stage('a.md', 'x', 'charts', 2)]
   ]) {
-    const h = make(); apply(h.store); h.view.onResearchProgress('a.md');
+    const h = make(); apply(h.store); h.view.researchPaint.onResearchProgress('a.md');
     assert.equal(h.log.renders, 1, `${name}: still a full redraw`); assert.equal(h.stage.textContent, 'Waiting for the model', `${name}: chip untouched`);
   }
   { const h = make(); h.store.stage('a.md', 'x', 'charts', 2); h.view.researchStageClock.researchSigs.set('a.md', h.view.researchStageClock.researchSig(h.store.get('a.md')));
-    h.store.stage('a.md', 'x', 'writing', 3); h.view.onResearchProgress('a.md'); assert.equal(h.log.renders, 1, 'leaving charts redraws'); }
+    h.store.stage('a.md', 'x', 'writing', 3); h.view.researchPaint.onResearchProgress('a.md'); assert.equal(h.log.renders, 1, 'leaving charts redraws'); }
   { // begin: nothing drawn yet
-    const h = make(); h.view.researchStageClock.researchSigs.delete('a.md'); h.view.onResearchProgress('a.md'); assert.equal(h.log.renders, 1, 'begin redraws'); }
+    const h = make(); h.view.researchStageClock.researchSigs.delete('a.md'); h.view.researchPaint.onResearchProgress('a.md'); assert.equal(h.log.renders, 1, 'begin redraws'); }
   { // resend
-    const h = make(); h.store.stage('a.md', 'x', 'reading', 2); h.view.researchStageClock.researchSigs.set('a.md', 'reading||0|1'); h.view.onResearchProgress('a.md');
+    const h = make(); h.store.stage('a.md', 'x', 'reading', 2); h.view.researchStageClock.researchSigs.set('a.md', 'reading||0|1'); h.view.researchPaint.onResearchProgress('a.md');
     assert.equal(h.log.renders, 1, 'a resend flag change redraws'); }
   { // card not drawn: no redraw, no throw, signature untouched
-    const h = make({ drawn: false }); h.store.stage('a.md', 'x', 'reading', 2); assert.doesNotThrow(() => h.view.onResearchProgress('a.md'));
+    const h = make({ drawn: false }); h.store.stage('a.md', 'x', 'reading', 2); assert.doesNotThrow(() => h.view.researchPaint.onResearchProgress('a.md'));
     assert.equal(h.log.renders, 0); assert.equal(h.log.fits, 0); }
   { // chip missing: fall back to the scheduled redraw
-    const h = make({ chip: false }); h.store.stage('a.md', 'x', 'reading', 2); h.view.onResearchProgress('a.md');
+    const h = make({ chip: false }); h.store.stage('a.md', 'x', 'reading', 2); h.view.researchPaint.onResearchProgress('a.md');
     assert.equal(h.log.renders, 1); assert.equal(h.view.researchStageClock.researchSigs.get('a.md'), 'waiting||0|0'); }
   { // view closed: nothing happens
-    const h = make(); h.view.closed = true; h.store.stage('a.md', 'x', 'reading', 2); h.view.onResearchProgress('a.md');
+    const h = make(); h.view.closed = true; h.store.stage('a.md', 'x', 'reading', 2); h.view.researchPaint.onResearchProgress('a.md');
     assert.equal(h.log.renders, 0); assert.equal(h.stage.textContent, 'Waiting for the model'); }
 });
 integrationTest('R1: researchChild asks for charts by depth: fast gets no chart job; normal and deep keep theirs; a caller that passes charts=false (the picture-book author step) never gets any', async () => {
@@ -3049,7 +3049,7 @@ async function keepSourcesFixture(childText = 'Child finding.') {
   await f.repo.updateNote(child.path, { status: 'completed', summary: 'Child summary', detail: childText });
   return f;
 }
-const synthesize = async f => { await f.view.startSynthesis(f.parent, f.options(), null, m => assert.fail(m), () => {}); await f.view.startSynthesis(f.parent, f.options(), 'Find shared constraints', m => assert.fail(m), () => {}); };
+const synthesize = async f => { await f.view.synthesisDialog.startSynthesis(f.parent, f.options(), null, m => assert.fail(m), () => {}); await f.view.synthesisDialog.startSynthesis(f.parent, f.options(), 'Find shared constraints', m => assert.fail(m), () => {}); };
 const fileUrls = text => new Set([...text.matchAll(/https?:\/\/[^\s<>"'`)\]]+/g)].map(match => match[0]));
 integrationTest('synthesis keeps every earlier source link in the parent note file, with no extra AI call', async () => {
   const f = await keepSourcesFixture();
@@ -3185,7 +3185,7 @@ integrationTest('B8: Working Findings the context budget cut off are kept on sav
 });
 integrationTest('B8: Working Findings edited while the synthesis runs make the save refuse and are not cleared', async () => {
   const f = await findingsFixture('Original finding');
-  await f.view.startSynthesis(f.parent, f.options(), null, m => assert.fail(m), () => {});
+  await f.view.synthesisDialog.startSynthesis(f.parent, f.options(), null, m => assert.fail(m), () => {});
   const failures = []; let save;
   await f.view.topicIntegration.integrateChildren(f.parent, f.options(), 'Find shared constraints', (_result, commit) => { save = commit; }, m => failures.push(m));
   await f.repo.updateNote(f.parent.path, { newFindings: 'Edited by the user meanwhile' });
@@ -3412,9 +3412,9 @@ test('live sources on the card: searches then pages, three lines at most, gone o
   const store = new ResearchProgressStore();
   const idea = { title: 'T', summary: '' };
   store.begin('a.md', 'x', 0);
-  assert.equal(view.cardShowsSources(store.get('a.md'), idea), false, 'nothing to list while waiting');
+  assert.equal(view.researchPaint.cardShowsSources(store.get('a.md'), idea), false, 'nothing to list while waiting');
   store.stage('a.md', 'x', 'searching', 1, 'first query');
-  assert.equal(view.cardShowsSources(store.get('a.md'), idea), true);
+  assert.equal(view.researchPaint.cardShowsSources(store.get('a.md'), idea), true);
   assert.equal(view.researchStageClock.researchStageText(store.get('a.md'), false), 'Searching', 'the chip leaves the query to the list');
   let list = el('ul'); view.hoverPreview.fillCardSources(list, store.get('a.md'));
   assert.deepEqual(lines(list), [['vam-card-source is-search is-current', 'first query']]);
@@ -3423,11 +3423,11 @@ test('live sources on the card: searches then pages, three lines at most, gone o
   for (const url of ['https://www.a.org/1', 'https://b.org/2', 'https://c.org/3']) store.source('a.md', 'x', { kind: 'page', url });
   list = el('ul'); view.hoverPreview.fillCardSources(list, store.get('a.md'));
   assert.deepEqual(lines(list), [['vam-card-sources-count', 'Searched 1 · read 3 sites'], ['vam-card-source is-page', 'b.org'], ['vam-card-source is-page is-current', 'c.org']]);
-  assert.equal(view.cardShowsSources(store.get('a.md'), { title: 'T', summary: 'A stored summary' }), false, 'a stored summary stays');
+  assert.equal(view.researchPaint.cardShowsSources(store.get('a.md'), { title: 'T', summary: 'A stored summary' }), false, 'a stored summary stays');
   store.stage('a.md', 'x', 'writing', 3);
-  assert.equal(view.cardShowsSources(store.get('a.md'), idea), true, 'still listed until the preview arrives');
+  assert.equal(view.researchPaint.cardShowsSources(store.get('a.md'), idea), true, 'still listed until the preview arrives');
   store.preview('a.md', 'x', { summary: 'Preview' });
-  assert.equal(view.cardShowsSources(store.get('a.md'), idea), false);
+  assert.equal(view.researchPaint.cardShowsSources(store.get('a.md'), idea), false);
 });
 
 // Four-level preview: the synthesis writes carry the AI preview only with the AI's own text.
@@ -3435,8 +3435,8 @@ const SYN_PREVIEW = '整合後的收斂內容，比摘要詳細。\n\n| 項目 |
 integrationTest('direct synthesis with a preview: the draft request asks for it (the directions request does not), it is written with the Detail, and undo and redo restore it', async () => {
   const f = await backgroundSynthesisFixture(async call => call === 1 ? f.directionsResult : f.draftResult);
   f.draftResult.preview = SYN_PREVIEW;
-  await f.view.startSynthesis(f.parent, f.options(), null, message => assert.fail(message), () => {});
-  await f.view.startSynthesis(f.parent, f.options(), 'Find shared constraints', message => assert.fail(message), () => {});
+  await f.view.synthesisDialog.startSynthesis(f.parent, f.options(), null, message => assert.fail(message), () => {});
+  await f.view.synthesisDialog.startSynthesis(f.parent, f.options(), 'Find shared constraints', message => assert.fail(message), () => {});
   assert.equal(f.contexts.length, 2, 'two calls as before');
   assert.equal(f.contexts[0].notePreview, undefined, 'the directions request does not ask');
   assert.equal(f.contexts[1].notePreview, true, 'the draft request asks');

@@ -652,7 +652,7 @@ test('card actions: the A7 AI entries, edge "✦ AI card" and empty-canvas "✦ 
   // The source gates the registry mirrors.
   const view = read('experiences/visual-map/view.ts');
   assert.match(view, /if \(!aiCardsHidden\(\) && !this\.runAvailability\.bookLock\(\)\.ai\)\s*entries\.push\(\{\s*kind: "ai",[\s\S]{0,160}onClick: \(\) => this\.whenEditing\(\(\) => this\.openAiCardPopover\(null, node\)\)/);
-  assert.match(view, /if \(\s*!aiCardsHidden\(\) &&\s*this\.cardTextEdit\.cardTextEditable\(\) &&\s*!this\.runAvailability\.bookLock\(\)\.ai &&\s*isManagedMapPath\(this\.plugin\.settings, this\.path\)\s*\) \{\s*const ai = box\.createEl\("button", \{ cls: "vam-empty-add-ai"[\s\S]{0,200}this\.whenEditing\(\(\) => this\.openAiCardPopover\(null, null\)\)/);
+  assert.match(read('experiences/visual-map/empty-map.ts'), /if \(\s*!aiCardsHidden\(\) &&\s*this\.cardTextEdit\.cardTextEditable\(\) &&\s*!this\.runAvailability\.bookLock\(\)\.ai &&\s*isManagedMapPath\(this\.plugin\.settings, this\.path\)\s*\) \{\s*const ai = box\.createEl\("button", \{ cls: "vam-empty-add-ai"[\s\S]{0,200}this\.whenEditing\(\(\) => this\.openAiCardPopover\(null, null\)\)/);
 });
 
 // Analysis trees (v3 M1-M4): the conclusion and its evidence leave out five entries; Top-down cards keep every one.

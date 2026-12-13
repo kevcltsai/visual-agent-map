@@ -260,7 +260,7 @@ test('A7: the empty canvas shows "+ Add first topic" and "✦ AI root" side by s
   const h = await harness(); const p = withPopover(h);
   const before = snapshot(h);
   const nodes = h.view.map.nodes; h.view.map.nodes = [];
-  const box = make('div'); h.view.fillEmptyMap(box);
+  const box = make('div'); h.view.emptyMap.fillEmptyMap(box);
   h.view.map.nodes = nodes;
   const btn = c => findAll(box, i => i.tag === 'button' && i.classes.has(c))[0];
   const add = btn('vam-empty-add'), root = btn('vam-empty-add-ai');
@@ -274,14 +274,14 @@ test('A7: the empty canvas shows "+ Add first topic" and "✦ AI root" side by s
   assert.equal(h.view.aiCards.current, null);
   assert.deepEqual(snapshot(h), before, 'cancel wrote nothing');
   const zh = await harness({ language: 'zh-TW' }); zh.view.map.nodes = [];
-  const zbox = make('div'); zh.view.fillEmptyMap(zbox);
+  const zbox = make('div'); zh.view.emptyMap.fillEmptyMap(zbox);
   assert.equal(findAll(zbox, i => i.classes.has('vam-empty-add-ai'))[0].text, '✦ AI 根');
 });
 
 test('A7: the empty canvas hides "✦ AI root" in presentation and under bookLock.ai, but keeps the first-topic button', async () => {
   for (const setup of [h => { h.view.runAvailability.bookLock = () => ({ ai: true, structure: false }); }, h => { h.view.presentation = {}; }]) {
     const h = await harness(); setup(h); h.view.map.nodes = [];
-    const box = make('div'); h.view.fillEmptyMap(box);
+    const box = make('div'); h.view.emptyMap.fillEmptyMap(box);
     assert.equal(findAll(box, i => i.classes.has('vam-empty-add-ai')).length, 0);
     assert.equal(findAll(box, i => i.classes.has('vam-empty-add')).length, 1);
   }

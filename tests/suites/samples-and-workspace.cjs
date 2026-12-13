@@ -46,8 +46,11 @@ test('the first AI task shows a provider-specific usage acknowledgement only onc
   assert.match(settingsSource, /ui\.vam_runs_ai_tasks_through_your_signed_in_codex_account_and_u/);
   assert.match(settingsSource, /ui\.vam_runs_ai_tasks_through_your_claude_code_account_and_uses/);
   assert.match(source, /if \(!confirmed\) return false;/);
-  assert.match(source, /this\.settings\.codexUsageNoticeSeen = true/);
-  assert.match(source, /this\.settings\.claudeUsageNoticeSeen = true/);
+  const choices = fs.readFileSync(path.join(root, 'experiences/visual-map/model-choices.ts'), 'utf8');
+  assert.match(choices, /plugin\.settings\.codexUsageNoticeSeen = true/);
+  assert.match(choices, /plugin\.settings\.claudeUsageNoticeSeen = true/);
+  assert.match(source, /await this\.setUsageNoticeSeen\(model\)/);
+  assert.match(source, /return setUsageNoticeSeen\(this, model\);/);
   assert.match(source, /confirmAiUsage\(model/);
 });
 test('Obsidian 1.13 declarative settings expose workspace recovery and App Server diagnostics', () => {

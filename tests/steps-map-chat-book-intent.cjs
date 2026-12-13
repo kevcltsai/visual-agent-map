@@ -18,7 +18,7 @@ const input = (extra = {}) => ({ mapTitle: 'M', outline, selected: [], reference
 
 function panel(ready) {
   const p = Object.create(MapChatPanel.prototype);
-  Object.assign(p, { messages: [], bookIntent: false, chips: [], host: { startBook() {}, bookReady: () => (ready === 'ok' ? { ok: true } : { ok: false, reason: ready }) } });
+  Object.assign(p, { messages: [], chips: [], host: { startBook() {}, bookReady: () => (ready === 'ok' ? { ok: true } : { ok: false, reason: ready }) } });
   return p;
 }
 const reply = text => ({ role: 'assistant', text, lines: [{ status: 'done' }] });
@@ -27,7 +27,7 @@ test('typed intent: a sent message naming a book sets the intent and the offer a
   for (const text of ['幫我做一本圖文書', '做繪本', '写一本书', '我要一本书', '做图文书', '做绘本', 'Make a Picture Book about tea']) {
     const p = panel('ok');
     p.noteSent(text);
-    assert.equal(p.bookIntent, true, text);
+    assert.equal(p.bookFlow.bookIntent, true, text);
     const answer = reply('done');
     p.offerBook(answer);
     assert.equal(answer.bookOffer, true, text);
@@ -37,11 +37,11 @@ test('typed intent: a sent message naming a book sets the intent and the offer a
 test('typed intent: other text, or no send at all, leaves the intent off', () => {
   const p = panel('ok');
   p.noteSent('幫我整理這張圖');
-  assert.equal(p.bookIntent, false);
+  assert.equal(p.bookFlow.bookIntent, false);
   const answer = reply('done');
   p.offerBook(answer);
   assert.equal(answer.bookOffer, undefined);
-  assert.equal(panel('ok').bookIntent, false, 'typing alone sets nothing');
+  assert.equal(panel('ok').bookFlow.bookIntent, false, 'typing alone sets nothing');
 });
 
 test('typed intent: begin() of a user turn notes the text; an automatic round does not', () => {
@@ -75,13 +75,13 @@ test('refusal reason: not ready adds one line with the reason and the fix, per c
   const cases = { root: 'ui.book_refused_root', empty: 'ui.book_refused_empty', exists: 'ui.book_refused_exists' };
   for (const [code, key] of Object.entries(cases)) {
     const p = panel(code);
-    p.bookIntent = true;
+    p.bookFlow.bookIntent = true;
     const answer = reply('已建立大綱');
     p.offerBook(answer);
     assert.equal(answer.bookOffer, undefined, code);
     assert.ok(answer.text.startsWith('已建立大綱'), code);
     assert.ok(answer.text.endsWith(t(key)), code);
-    assert.equal(p.bookIntent, false, code);
+    assert.equal(p.bookFlow.bookIntent, false, code);
   }
 });
 
@@ -108,7 +108,7 @@ test('typed intent: the next manual send re-decides it from its own text', () =>
   assert.equal(p.bookOutline, true);
   p.noteSent('幫我研究 X');
   assert.equal(p.bookOutline, false, 'research is no longer blocked');
-  p.bookIntent = true; // an example click sets it; the send then re-decides from the text it carries
+  p.bookFlow.bookIntent = true; // an example click sets it; the send then re-decides from the text it carries
   p.noteSent('幫我研究 Y');
   assert.equal(p.bookOutline, false);
 });

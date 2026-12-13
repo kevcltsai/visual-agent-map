@@ -1,3 +1,4 @@
+import { t } from "../../i18n";
 import {
   clampMapChatWidth,
   MAP_CHAT_WIDTH_DEFAULT,
@@ -119,4 +120,32 @@ export class ChatResizer {
   dockedPx: number | null = null;
   overlayPx: number | null = null;
   width = MAP_CHAT_WIDTH_DEFAULT;
+  /** What the pane leaves for the window now; the window follows when it changed. */
+  setPaneWidths(widths: { docked: number; overlay: number }): void {
+    if (widths.docked === this.dockedPx && widths.overlay === this.overlayPx) return;
+    this.dockedPx = widths.docked;
+    this.overlayPx = widths.overlay;
+    this.applyWidth();
+  }
+  /** The drag handle on the edge of the window. */
+  build(): void {
+    this.resizerEl = this.host.el().createDiv({
+      cls: "vam-map-chat-resizer",
+      attr: {
+        role: "separator",
+        "aria-orientation": "vertical",
+        "aria-label": t("ui.map_chat_width_label"),
+        "aria-valuemin": String(MAP_CHAT_WIDTH_MIN),
+        "aria-valuemax": String(MAP_CHAT_WIDTH_MAX),
+        "aria-valuenow": String(this.width),
+        tabindex: "0"
+      }
+    });
+    this.resizerEl.addEventListener("keydown", event => this.onResizerKey(event));
+    this.resizerEl.addEventListener("pointerdown", event => this.startResize(event));
+  }
+  /** The remembered width, kept inside the allowed range (none remembered: the one it has). */
+  loadWidth(saved: number | undefined): void {
+    this.width = clampMapChatWidth(saved ?? this.width);
+  }
 }

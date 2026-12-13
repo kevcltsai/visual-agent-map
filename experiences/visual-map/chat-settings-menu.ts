@@ -125,4 +125,9 @@ export class ChatSettingsMenu {
   private settingsEl!: HTMLButtonElement;
   private autoLabelEl!: HTMLElement;
   private settingsHeadEl!: HTMLElement;
+  /** The view is closing: the page is not listened to any more. */
+  dispose(): void {
+    this.stopSettingsOutside?.();
+    this.stopSettingsOutside = null;
+  }
 }

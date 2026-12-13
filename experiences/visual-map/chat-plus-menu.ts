@@ -1,6 +1,7 @@
 import { setIcon } from "obsidian";
 import { t } from "../../i18n";
 import { type MapChatChip, clip, baseName } from "./map-chat-types";
+import { menuKey } from "./chat-head-menu";
 
 /** What the ＋ menu needs from the panel. */
 export interface ChatPlusMenuHost {
@@ -146,23 +147,7 @@ export class ChatPlusMenu {
   }
 
   private onPlusKey(event: KeyboardEvent): void {
-    if (event.isComposing) return;
-    const items = this.plusItems();
-    const at = items.indexOf(this.host.activeElement() as HTMLElement);
-    const move = (to: number): void => {
-      event.preventDefault();
-      items[(to + items.length) % items.length]?.focus();
-    };
-    if (event.key === "ArrowDown") move(at + 1);
-    else if (event.key === "ArrowUp") move(at < 0 ? items.length - 1 : at - 1);
-    else if (event.key === "Home") move(0);
-    else if (event.key === "End") move(items.length - 1);
-    else if (event.key === "Escape") {
-      // Closes the menu only; the window keeps its place.
-      event.preventDefault();
-      event.stopPropagation();
-      this.closePlus(true);
-    } else if (event.key === "Tab") this.closePlus(false);
+    menuKey(event, this.plusItems(), this.host.activeElement(), refocus => this.closePlus(refocus));
   }
   /** The ＋ key at the bottom left of the box and the one menu above it (references, then ways to explore). */
   plusEl!: HTMLButtonElement;
@@ -194,4 +179,9 @@ export class ChatPlusMenu {
   private plusMenuEl!: HTMLElement;
   private plusOpen = false;
   private plusButtons: HTMLElement[] = [];
+  /** The view is closing: the page is not listened to any more. */
+  dispose(): void {
+    this.stopPlusOutside?.();
+    this.stopPlusOutside = null;
+  }
 }

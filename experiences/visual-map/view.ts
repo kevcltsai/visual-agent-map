@@ -1,6 +1,7 @@
 import { MapQueue } from "./map-queue";
 import { TopicProperties } from "./topic-properties";
 import { UiParts } from "./ui-parts";
+import { CardBody } from "./card-body";
 import { CardDrop } from "./card-drop";
 import { CardDragDrop } from "./card-drag-drop";
 import { EmptyMap } from "./empty-map";
@@ -231,7 +232,7 @@ import type { Suggestion } from "../../ai/types";
 import { type TreeProposal } from "../../core/steps/structure-review/tree-proposals";
 import { targetIs } from "../../ui/preview-utils";
 import { type HypothesisLeaning, type HypothesisStrength, type TopicKind } from "../../note-values";
-import { hypothesisTagText, renderHypothesisTag } from "./hypothesis-label";
+import { hypothesisTagText } from "./hypothesis-label";
 import {
   bottomInsetFromRects,
   clearToolbar,
@@ -252,7 +253,6 @@ import { contentHash } from "../../core/map-chat-context";
 import { normalizeVaultPath } from "../../core/map-chat-guard";
 import { MapChatFiles } from "../../core/map-chat-files";
 import { readArgumentMap } from "../../core/argument-map/model";
-import { renderArgumentCardBody, renderArgumentKind } from "./argument-card";
 import { ArgumentRunError, WORST_CASE_AI_CALLS } from "./argument-run";
 import { rerunWithAssumptions } from "./argument-rerun";
 import { arrangeUnarrangedArgumentMap } from "../../core/argument-map/layout";
@@ -295,7 +295,7 @@ import {
 import { CardFit } from "./card-fit";
 import { TopicRemoval } from "./topic-removal";
 import { CanvasImageLayer } from "./canvas-image-layer";
-import { ArgumentBar, argumentEnabled, requestArgumentResume } from "./argument-bar";
+import { ArgumentBar, argumentEnabled } from "./argument-bar";
 import { HistoryTravel } from "./history-travel";
 import { SelectTools } from "./select-tools";
 import { HeaderLayout, type MapActionItem } from "./header-layout";
@@ -2090,6 +2090,26 @@ export class VisualAgentMapView extends ItemView {
       openNodePanel: (node, mode) => this.openNodePanel(node, mode),
       retrySynthesis: node => this.synthesisDialog.retrySynthesis(node),
       discardSynthesis: node => this.synthesisDialog.discardSynthesis(node)
+    }));
+  }
+  private cardBodyState?: CardBody;
+  /** A card's kind tag and the text under its title (card-body.ts). */
+  get cardBody(): CardBody {
+    return (this.cardBodyState ??= new CardBody({
+      session: () => this.session,
+      plugin: () => this.plugin,
+      cardMarks: () => this.cardMarks,
+      argumentBar: () => this.argumentBar,
+      cardContext: () => this.cardContext,
+      researchAll: () => this.researchAll,
+      mapLayout: () => this.mapLayout,
+      cardPaintPass: () => this.cardPaintPass,
+      cardTextEdit: () => this.cardTextEdit,
+      hoverPreview: () => this.hoverPreview,
+      researchPaint: () => this.researchPaint,
+      runAvailability: () => this.runAvailability,
+      topicLinks: () => this.topicLinks,
+      rerunFromDefinitions: nodeId => this.rerunFromDefinitions(nodeId)
     }));
   }
   private uiPartsState?: UiParts;
@@ -4482,37 +4502,7 @@ export class VisualAgentMapView extends ItemView {
         else this.cardMarks.labelCard(card, note.title);
       }
     }
-    // A hypothesis: quiet "Hypothesis · strength" tag; every non-ordinary type sets `data-topic-kind` and is named in the card's accessible name.
-    if (argumentView) {
-      // The flow's cards carry their own role and kind line, not a type tag, so no type shape or colour rule matches them.
-      card.dataset.argumentRole = argumentView.role;
-      renderArgumentKind(header, argumentView);
-      this.cardMarks.labelCard(
-        card,
-        t("ui.topic_card_label_0_1", this.argumentBar.argumentTitleOf(argumentView, note), argumentView.label)
-      );
-    } else if (kind !== "topic") {
-      card.dataset.topicKind = kind;
-      const strength = this.cardContext.hypothesisStrengthOf(node.id),
-        leaning = this.cardContext.hypothesisLeaningOf(node.id);
-      const kindText =
-        strength && leaning ? hypothesisTagText(leaning, strength, t) : t(TOPIC_KIND_SHAPES[kind].labelKey);
-      if (strength && leaning) renderHypothesisTag(header, leaning, strength, kindText);
-      // The other typed cards name their type in the same quiet tag, coloured by the type's hue (decision 35); an ordinary topic shows none.
-      else header.createSpan({ cls: "vam-hypothesis-tag vam-kind-tag", text: kindText });
-      const named = this.cardMarks.cardName(card);
-      if (named) this.cardMarks.labelCard(card, t("ui.topic_card_label_0_1", named, kindText));
-    }
-    // The tree's name is written on the area behind it, which assistive technology does not read: the root's accessible name carries it.
-    if (!node.parentId && this.researchAll.zonesAllowed() && !this.mapLayout.rootsOf().has(node.id)) {
-      const hasChildren = (this.cardPaintPass.paintChildren?.get(node.id)?.length ?? 0) > 0;
-      const named = this.cardMarks.cardName(card);
-      if (named && (analysisRole || hasChildren))
-        this.cardMarks.labelCard(
-          card,
-          t("ui.topic_card_label_0_1", named, t(analysisRole ? "ui.tree_kind_analysis" : "ui.tree_kind_topdown"))
-        );
-    }
+    this.cardBody.paintKind(card, header, node, note, kind, argumentView, analysisRole);
     // Markers (done, warning, star, priority): decorative symbols in the header, named in the card's accessible name.
     this.cardMarks.paintCardMarkers(card, header, node.id);
     this.cardMarks.paintTreeTag(card, node.id);
@@ -4606,85 +4596,7 @@ export class VisualAgentMapView extends ItemView {
     // title or the picture) as the dblclick target.
     if (note && !this.selection.state.multiSelectMode)
       card.addEventListener("dblclick", event => this.cardKeys.onCardDoubleClick(event, card, title, node));
-    // An unresearched topic's placeholder summary repeats its status, so the frontier card stays quiet.
-    // While a run streams its answer, the unsaved summary preview takes the place of the stored summary.
-    // The summary text (and, for a card with none, the faint "add a summary" line) opens its field on a plain click.
-    const textEditable = !!note && this.cardTextEdit.cardTextEditable();
-    if (argumentView)
-      renderArgumentCardBody(
-        card,
-        argumentEnabled(this.plugin) ? argumentView : { ...argumentView, action: undefined, resume: undefined },
-        () => void this.rerunFromDefinitions(node.id),
-        button => {
-          this.argumentBar.argumentBarPressed = { path: this.path, action: "resume" };
-          requestArgumentResume(this.plugin, this.path, button, () => (this.argumentBar.argumentBarPressed = null));
-        }
-      );
-    else if (textEditable && this.cardTextEdit.inlineSummary?.id === node.id)
-      this.cardTextEdit.paintCardSummaryEdit(card, node);
-    else if (research?.preview?.summary) {
-      this.hoverPreview.fillCardPreview(
-        card.createEl("p", { cls: "vam-card-summary" }),
-        research.preview.summary,
-        false
-      );
-      this.researchPaint.paintPreviewLabel(card, true);
-    } else if (this.researchPaint.cardShowsSources(research, note)) {
-      this.hoverPreview.fillCardSources(card.createEl("ul", { cls: "vam-card-sources" }), research);
-    } else if (loading) {
-      const bars = card.createDiv({ cls: "vam-card-loading-bars" });
-      bars.setAttr("aria-hidden", "true");
-      bars.createSpan({ cls: "vam-loading-bar" });
-      bars.createSpan({ cls: "vam-loading-bar" });
-    } else if (note && bookCard.points && this.runAvailability.hasBookPipeline()) {
-      // A planned card shows its content headings instead of the summary (the note keeps both).
-      const list = card.createEl("ul", { cls: "vam-card-summary vam-book-points" });
-      for (const point of bookCard.points) list.createEl("li", { text: point });
-    } else if (!note || !isPlaceholder(note.livingNode?.summary || note.summary)) {
-      const summaryText = card.createEl("p", {
-        cls: "vam-card-summary",
-        text:
-          note?.livingNode?.summary ||
-          note?.summary ||
-          t("ui.the_file_was_moved_or_deleted_you_can_remove_this_node_from"),
-        attr: {
-          title:
-            note?.livingNode?.summary ||
-            note?.summary ||
-            t("ui.the_file_was_moved_or_deleted_you_can_remove_this_node_from")
-        }
-      });
-      if (textEditable) summaryText.addClass("is-inline-editable");
-      // Screen-only prefix ("this chapter will cover" / "what it covers"); the note's summary is not changed.
-      if (note && bookCard.summaryPrefix && this.runAvailability.hasBookPipeline())
-        summaryText.insertBefore(
-          summaryText.createSpan({ cls: "vam-book-summary-prefix", text: bookCard.summaryPrefix }),
-          summaryText.firstChild
-        );
-    }
-    if (note && bookCard.issueText && this.runAvailability.hasBookPipeline())
-      card.createEl("p", { cls: "vam-card-book-issue", text: bookCard.issueText });
-    // Shown (by the stylesheet) only while the card is selected.
-    if (
-      !argumentView &&
-      textEditable &&
-      !research?.preview?.summary &&
-      this.cardTextEdit.inlineSummary?.id !== node.id &&
-      isPlaceholder(note.summary)
-    )
-      card.createEl("p", { cls: "vam-card-summary-add", text: t("ui.card_summary_add_hint") });
-    else if (this.cardTextEdit.inlineSummary?.id === node.id && !textEditable) this.cardTextEdit.inlineSummary = null;
-    this.cardMarks.paintCardImageRelations(card, node.id);
-    // Built for every card and shown by the stylesheet only in the detail zoom tier, so a zoom change repaints nothing.
-    card.createEl("p", {
-      cls: "vam-card-detail-line",
-      text: t(
-        "ui.card_detail_line_0_1_2",
-        this.topicLinks.linksOf(node.id).length,
-        t(TOPIC_KIND_SHAPES[kind].labelKey),
-        this.cardPaintPass.paintChildren?.get(node.id)?.length ?? 0
-      )
-    });
+    this.cardBody.paintBody(card, node, note, { kind, argumentView, research, loading, bookCard });
     if (errorDetails.length) {
       const error = card.createEl("p", { cls: "vam-card-error", text: errorDetails[0] });
       error.setAttr("title", errorDetails.join("\n"));

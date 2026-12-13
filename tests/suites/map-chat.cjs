@@ -3924,13 +3924,13 @@ integrationTest('UX B10: "Create an empty mind map" clears the draft typed on th
   assert.deepEqual(addButtons.map(b => b.text), ['+ Add first topic', '✦ AI root'], 'the empty canvas has the one "Add first topic" button and, since V3.3 A7, the secondary "✦ AI root" after it');
   const opened = []; h.view.cardMenu.openAddMenu = (event, parent) => opened.push([event, parent]);
   addButtons[0].click(); assert.equal(opened.length, 1); assert.equal(opened[0][1], null, 'the button adds a top-level topic');
-  const source = ['view', 'map-files'].map(name => fs.readFileSync(path.join(root, `experiences/visual-map/${name}.ts`), 'utf8')).join('\n');
+  const source = ['view', 'map-files', 'header-bar'].map(name => fs.readFileSync(path.join(root, `experiences/visual-map/${name}.ts`), 'utf8')).join('\n');
   assert.match(source, /this\.contentEl\.querySelector<HTMLElement>\("\.vam-empty \.vam-empty-add"\)\?\.focus\(\)/, 'the keyboard goes to the empty canvas "Add first topic"');
   assert.doesNotMatch(source, /\.vam-map-tools \.mod-cta/, 'the toolbar no longer has a primary add button to focus');
 });
 
 integrationTest('goal banner P3 (header simplify): no "+ Topic" or chevron; starting a selection is in the header ⋯ menu, so the canvas shows the icon only while selecting, as the named "Done selecting" button', async () => {
-  const draw = (h, method) => { const box = element('div'); h.view[method](box); return box; };
+  const draw = (h, method) => { const box = element('div'); h.view.headerBar[method](box); return box; };
   for (const method of ['renderMapTools', 'renderHiddenAimMapTools']) {
     const h = await harness(); await h.view.mapWrite.hydrate();
     const idle = findAll(draw(h, method), i => i.tag === 'button');
@@ -3950,7 +3950,7 @@ integrationTest('goal banner P3 (header simplify): no "+ Topic" or chevron; star
   }
   const empty = await harness({ empty: true }); await empty.view.mapWrite.hydrate();
   for (const method of ['renderMapTools', 'renderHiddenAimMapTools']) assert.equal(findAll(draw(empty, method), i => i.tag === 'button').length, 0, `${method}: an empty map has no toolbar control`);
-  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const source = ['view', 'header-bar'].map(name => fs.readFileSync(path.join(root, `experiences/visual-map/${name}.ts`), 'utf8')).join('\n');
   assert.doesNotMatch(source, /openTopicMenu|ui\.topic"|ui\.topic_more_options|ui\.paste_outline_add_many|vam-topic-more/, 'the removed toolbar entries leave no code behind');
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
   assert.doesNotMatch(css, /vam-tools-select-label/, 'the select label rules are gone');
@@ -4016,7 +4016,7 @@ test('map chat composer: the styles put the keys inside the box with theme varia
 });
 
 integrationTest('UX B9: an empty map leaves out "Select several topics" and the gesture hint; a map with topics has them', async () => {
-  const tools = h => { const box = element('div'); h.view.renderMapTools(box); return findAll(box, i => i.tag === 'button').map(b => b.attrs['aria-label'] ?? b.text); };
+  const tools = h => { const box = element('div'); h.view.headerBar.renderMapTools(box); return findAll(box, i => i.tag === 'button').map(b => b.attrs['aria-label'] ?? b.text); };
   const empty = await harness({ empty: true }); await empty.view.mapWrite.hydrate();
   eq(tools(empty), [], 'an empty map: no add button and no select control in the toolbar (the centre button adds the first topic)');
   const full = await harness(); await full.view.mapWrite.hydrate(); const all = tools(full);

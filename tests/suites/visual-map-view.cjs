@@ -101,7 +101,7 @@ integrationTest('map cards keep the generic map actions; no card exposes an AIM 
   ordinaryResultView.mapCanvas.stageEl = makeElement('stage', ordinaryButtonsForResult); ordinaryResultView.map = map([ordinaryResult]); ordinaryResultView.notes = new Map([[ordinaryResult.id, { title: 'Ordinary note', summary: '', status: 'completed' }]]);
   ordinaryResultView.renderNode(ordinaryResult);
   assert.equal(ordinaryButtonsForResult.some(button => button['aria-label'] === 'Generate another question from this research, keeping existing branches'), false, 'ordinary maps do not expose the AIM action');
-  assert.match(fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8'), /private renderMapTools\(tools: HTMLElement\): void \{\s*if \(!this\.map \|\| this\.map\.aim\) return;\s*this\.selectTools\.renderSelectTool\(tools\);/);
+  assert.match(fs.readFileSync(path.join(root, 'experiences/visual-map/header-bar.ts'), 'utf8'), /\n  renderMapTools\(tools: HTMLElement\): void \{\s*if \(!this\.map \|\| this\.map\.aim\) return;\s*this\.selectTools\.renderSelectTool\(tools\);/);
 });
 integrationTest('a topic waiting in a research batch shows a scheduled frame and status, and has no aria-label tooltip', () => {
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
@@ -1438,7 +1438,7 @@ integrationTest('New mind map (header button beside the title) makes a map at on
   const { view } = selectionView(load, {}, { ...obsidian, Modal, Menu });
   let made = 0; view.mapFiles.openNewMindMapModal = () => { made++; };
   const toolbar = dom.element('div');
-  view.renderNewMapButton(toolbar);
+  view.headerBar.renderNewMapButton(toolbar);
   const button = dom.find(toolbar, c => dom.hasCls(c, 'vam-new-map-button'));
   assert.equal(button.attrs['aria-label'], 'New mind map', 'the plus alone still has a name on a narrow pane');
   assert.ok(dom.find(button, c => dom.hasCls(c, 'vam-new-map-label') && c.text === 'New mind map'), 'the button says New mind map');
@@ -4897,9 +4897,9 @@ integrationTest('map sources header button: it stands alone in its wrapper, read
   assert.doesNotMatch(fs.readFileSync(path.join(root, 'styles.css'), 'utf8'), /vam-sources-button-label|vam-map-sources-warning|vam-tools-select-label/, 'the removed label and warning rules are gone');
   const empty = msViewFixture({ nodes: 0 }).draw();
   assert.equal(msButton(empty), undefined, 'an empty map has no data sources button');
-  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
-  assert.match(source, /private renderMapTools\(tools: HTMLElement\): void \{\s*if \(!this\.map \|\| this\.map\.aim\) return;/);
-  const hidden = source.slice(source.indexOf('private renderHiddenAimMapTools'), source.indexOf('private renderHiddenAimMapTools') + 1500);
+  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/header-bar.ts'), 'utf8');
+  assert.match(source, /\n  renderMapTools\(tools: HTMLElement\): void \{\s*if \(!this\.map \|\| this\.map\.aim\) return;/);
+  const hidden = source.slice(source.indexOf('\n  renderHiddenAimMapTools('), source.indexOf('\n  renderHiddenAimMapTools(') + 1500);
   assert.equal(hidden.includes('renderMapSourcesControl'), false, 'the hidden-AIM tools do not draw it');
 });
 integrationTest('map sources toolbar: an unreadable source turns the badge into a red ! and adds an aria-description, keeping the count', () => {
@@ -4981,7 +4981,7 @@ const b17Header = ({ popout = false, collapsed = true, nodes = 1 } = {}) => {
   fx.view.leaf = { getRoot: () => (popout ? {} : rootSplit) };
   const header = dom.element('div');
   fx.view.contentEl = header;
-  fx.view.renderHeaderActions(header);
+  fx.view.headerBar.renderHeaderActions(header);
   const kind = b => ((b.cls ?? '').includes('vam-sources-button') ? 'sources' : (b.cls ?? '').includes('vam-book-button') ? 'book' : (b.cls ?? '').includes('vam-share-button') ? 'share' : (b.cls ?? '').includes('vam-run-all') ? 'run-all' : (b.cls ?? '').includes('vam-research-all-more') ? 'research-all-more' : (b.cls ?? '').includes('vam-research-all') ? 'research-all' : b.dataset.icon);
   const order = () => dom.findAll(header, c => c.tag === 'button').map(kind);
   const reader = () => dom.find(header, c => c.tag === 'button' && (c.cls ?? '').includes('vam-reader-toggle'));
@@ -4992,9 +4992,9 @@ integrationTest('B17 header: data sources, search, undo, redo, book, share, run 
   assert.deepEqual(fx.order(), ['sources', 'search', 'undo-2', 'redo-2', 'book', 'share', 'run-all', 'research-all', 'research-all-more', 'more-vertical', 'panel-right']);
   const search = dom.find(fx.header, c => c.tag === 'button' && c.dataset.icon === 'search');
   assert.equal(search.attrs['aria-label'], 'Search this map');
-  let searched = 0; fx.view.openMapSearch = () => searched++;
+  let searched = 0; fx.view.mapFind.openMapSearch = () => searched++;
   search.click(); assert.equal(searched, 1, 'the search button opens the map search');
-  const tools = dom.element('tools'); fx.view.renderMapTools(tools);
+  const tools = dom.element('tools'); fx.view.headerBar.renderMapTools(tools);
   assert.equal(dom.find(tools, c => (c.cls ?? '').includes('vam-sources-button')), undefined, 'the canvas toolbar has no sources button');
   assert.equal(b17Header({ nodes: 0 }).order().includes('sources'), false, 'an empty map has no data sources button');
 });
@@ -5004,10 +5004,10 @@ integrationTest('B17 reader toggle: folds and unfolds the Obsidian right sidebar
   assert.equal(reader.attrs['aria-label'], 'Reader'); assert.equal(reader.attrs['aria-pressed'], 'false');
   reader.click(); assert.deepEqual(fx.calls, ['expand']); assert.equal(reader.attrs['aria-pressed'], 'true', 'pressed right after the click');
   reader.click(); assert.deepEqual(fx.calls, ['expand', 'collapse']); assert.equal(reader.attrs['aria-pressed'], 'false');
-  fx.rightSplit.collapsed = false; fx.view.syncReaderToggle(); assert.equal(reader.attrs['aria-pressed'], 'true', 'a sidebar opened elsewhere is picked up');
+  fx.rightSplit.collapsed = false; fx.view.headerBar.syncReaderToggle(); assert.equal(reader.attrs['aria-pressed'], 'true', 'a sidebar opened elsewhere is picked up');
   fx.rightSplit.collapsed = true; fx.view.onResize(); assert.equal(reader.attrs['aria-pressed'], 'false', 'onResize syncs it too');
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
-  assert.match(source, /workspace\.on\("layout-change", \(\) => \{[^}]*this\.syncReaderToggle\(\);/, 'layout-change syncs it');
+  assert.match(source, /workspace\.on\("layout-change", \(\) => \{[^}]*this\.headerBar\.syncReaderToggle\(\);/, 'layout-change syncs it');
   assert.equal(b17Header({ popout: true }).reader(), undefined, 'a popout window has no reader toggle');
   const zh = fs.readFileSync(path.join(root, 'i18n/zh-TW.ts'), 'utf8'); assert.match(zh, /"ui\.reader_toggle": "閱讀器"/);
 });

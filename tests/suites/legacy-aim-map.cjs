@@ -366,7 +366,7 @@ integrationTest('legacy-aim-map: New mind map (header button) makes the map at o
   let direct = 0; view.mapFiles.openNewMindMapModal = () => { direct++; };
   const dom = require('../support-dom.cjs');
   const toolbar = dom.element('div');
-  view.renderNewMapButton(toolbar);
+  view.headerBar.renderNewMapButton(toolbar);
   dom.find(toolbar, c => dom.hasCls(c, 'vam-new-map-button')).click();
   assert.equal(menus.length, 0, 'no menu');
   assert.equal(direct, 1, 'the map is made directly');

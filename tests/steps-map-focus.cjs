@@ -358,7 +358,7 @@ test('wiring: paint holds and restores the map focus, onOpen tracks focusin, and
   const fs = require('node:fs'), path = require('node:path');
   const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
   const source = view + fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/outline-import-control.ts'), 'utf8');
-  const paint = view.slice(view.indexOf('private paint(): void'), view.indexOf('private renderMapTools('));
+  const paint = view.slice(view.indexOf('private paint(): void'), view.indexOf('private renderNode('));
   assert.match(paint, /const keepMapFocus = this\.mapCanvas\.holdMapFocus\(\);/);
   assert.ok(paint.indexOf('keepMapFocus();') > paint.indexOf('this.contentEl.empty();'), 'restored after the rebuild');
   assert.match(source, /registerDomEvent\(this\.contentEl, "focusin", event => this\.uiParts\.trackMapFocus\(event\.target\)\)/);

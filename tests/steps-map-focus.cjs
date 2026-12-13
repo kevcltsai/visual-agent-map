@@ -394,7 +394,7 @@ test('#11 real order for other menus: every menu goes through newMenu', () => {
   assert.equal(((source + parts).match(/new Menu\(\)/g) ?? []).length, 1, 'only newMenu itself builds a Menu');
   const moved = ['summaries', 'tree-proof-menu', 'map-export-control', 'image-menu', 'text-menu', 'layout-controls'].map(name => fs.readFileSync(path.join(__dirname, '..', `experiences/visual-map/${name}.ts`), 'utf8')).join('\n');
   assert.equal(((source + moved).match(/= this\.(uiParts\.|host\.|host\.uiParts\(\)\.)?newMenu\(/g) ?? []).length, 16, 'the other sixteen menus use it (the 全部研究 arrow menu with 全部校對 goes through newMenu; D-2026-12-02 removed the toolbar Research all choice menu; the knowledge reference card right-click menu; the header title ▾ menu added for switching and managing maps; the card toolbar More button menu; ticket 07 removed the new-map menu with AIM; anchor right-click menu added; v3.3 P1.10b removed the relevance tag menu; V3.3 B11 removed the card settings type menu)');
-  const card = source.slice(source.indexOf('private onCanvasContextMenu'), source.indexOf('private openCanvasImagePicker'));
+  const card = source.slice(source.indexOf('private onCanvasContextMenu'), source.indexOf('private async removeSelected'));
   assert.match(card, /this\.uiParts\.newMenu\(cardId\)/, 'the card right-click menu keeps its card as the focus fallback');
 });
 

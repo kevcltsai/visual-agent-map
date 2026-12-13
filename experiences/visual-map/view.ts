@@ -1,6 +1,7 @@
 import { MapQueue } from "./map-queue";
 import { TopicProperties } from "./topic-properties";
 import { UiParts } from "./ui-parts";
+import { ImageDrop } from "./image-drop";
 import { type NoteLoadState, NoteLoading } from "./note-loading";
 import { CardPaintPass } from "./card-paint-pass";
 import { BranchFocus } from "./branch-focus";
@@ -9,11 +10,9 @@ import { TextMenu } from "./text-menu";
 import { errorMessage } from "../../core/error-message";
 import { cardOutputLanguage, outputLanguageForMap } from "../../core/content-language";
 import {
-  addImage,
   treeTextNodes,
   findAnnotatedImage,
   isAnnotatedImage,
-  IMAGE_MIN_SIZE,
   type AnnotatedImageItem,
   type ImageItem,
   type TextItem
@@ -28,7 +27,6 @@ import {
 } from "./knowledge-refs";
 import { summaryTextBox } from "./summary-bracket-geometry";
 import { isLinked } from "./attachment-store";
-import { imageFilesFrom, imageSize, readImageFile, type ImageFileRefusal } from "./image-input";
 import { MapExport } from "./map-export-control";
 import { focusIsLost } from "./map-focus";
 import type { CorpusCard } from "./cross-map-corpus";
@@ -122,16 +120,15 @@ import { formatIssuesPatch } from "./note-write-helpers";
 
 export { formatIssuesPatch };
 import { TOPIC_COLORS } from "../../topic-colors";
-import { appendImageEmbed, withCover, type CoverFrame, type CoverLook } from "./card-cover";
+import { type CoverFrame, type CoverLook } from "./card-cover";
 import { paintCardEdge, type CardEdgeEntry, type CardEdgeSide } from "./card-edge-entry";
 import { keepSubmenuBeside } from "./submenu-beside";
 import { cardIndex } from "./card-index";
 import { nextZoomTier } from "./zoom-tier";
 export { COVER_MAX_HEIGHT_RATIO, coverFrameRatio } from "./cover-layout";
 import { TOPIC_KIND_SHAPES, kindIconId, renderShapeBackground, showsToResearch } from "./topic-kind-shape";
-import { randomUUID } from "node:crypto";
 import type VisualAgentMapPlugin from "../../main";
-import { t, topicStatusLabel, type TranslationKey, type ContentLanguage } from "../../i18n";
+import { t, topicStatusLabel, type ContentLanguage } from "../../i18n";
 import {
   FileSystemAdapter,
   ItemView,
@@ -366,13 +363,6 @@ export type MapCommandAction =
   | "shortcuts";
 /** How long a map open reads before the cards are drawn ahead of their notes. */
 const NOTE_LOAD_FRAME_DELAY_MS = 150;
-
-/** The Notice of a picture file that was not taken. */
-const IMAGE_REFUSAL_KEY = {
-  "too-large": "ui.canvas_image_too_large",
-  unreadable: "ui.canvas_image_unreadable",
-  refused: "ui.canvas_image_refused"
-} as const satisfies Record<ImageFileRefusal, TranslationKey>;
 
 export class VisualAgentMapView extends ItemView {
   private sessionState?: MapSession;
@@ -843,8 +833,6 @@ export class VisualAgentMapView extends ItemView {
       }
     }));
   }
-  /** Last pointer position over the canvas in client pixels; a pasted picture goes there (D6). */
-  private lastCanvasPointer: { x: number; y: number } | null = null;
   private zoomLabel: HTMLElement | null = null;
   private refreshTimer: number | null = null;
   private viewportTimer: number | null = null;
@@ -1930,6 +1918,23 @@ export class VisualAgentMapView extends ItemView {
       flushChatRender: () => this.flushChatRender(),
       focusNode: (node, persist, measured) => this.focusNode(node, persist, measured),
       fit: () => this.fit()
+    }));
+  }
+  private imageDropState?: ImageDrop;
+  /** Pictures coming in by drop, paste or the file picker, onto the canvas or onto a card (image-drop.ts). */
+  get imageDrop(): ImageDrop {
+    return (this.imageDropState ??= new ImageDrop({
+      session: () => this.session,
+      app: () => this.app,
+      contentEl: () => this.contentEl,
+      mapCanvas: () => this.mapCanvas,
+      canvasItemEdits: () => this.canvasItemEdits,
+      topicProperties: () => this.topicProperties,
+      selection: () => this.selection,
+      mapQueue: () => this.mapQueue,
+      mapWrite: () => this.mapWrite,
+      cardMenuWhileLoading: () => this.cardMenuWhileLoading(),
+      onCanvasContextMenu: event => this.onCanvasContextMenu(event)
     }));
   }
   private uiPartsState?: UiParts;
@@ -3123,160 +3128,6 @@ export class VisualAgentMapView extends ItemView {
       { allowEmpty: true }
     ).open();
   }
-  // ---- Adding free images: drop, paste, "Insert image…" (ticket 30, decisions D5, D6, D11) ---------------------------
-  /** Registers the three entries on the canvas; AIM maps and topic selection mode get none (D11). */
-  private setupCanvasImageInput(): void {
-    const viewport = this.mapCanvas.viewportEl;
-    if (!viewport) return;
-    // V3.3 G04-y: the right-click is bound in every state, or the image menu (rows greyed with a reason) never opens while
-    // several topics are picked or the notes load. Without edit rights only the image's own menu answers; the rest stays shut.
-    // Safe only while openImageMenu greys its writing rows in every state where canEditCanvasItems() is false: a new
-    // condition there must also set the image menu's `off` reason.
-    // V3.3 G04-z: a card answers too while the notes load (its ⋯ list opens then, writing rows greyed); in topic selection
-    // the card has no ⋯, so it gets no menu either.
-    viewport.addEventListener("contextmenu", event => {
-      const target = event.target as Element | null;
-      if (
-        this.canvasItemEdits.canEditCanvasItems() ||
-        target?.closest?.(".vam-canvas-image") ||
-        (this.cardMenuWhileLoading() && target?.closest?.(".vam-node"))
-      )
-        this.onCanvasContextMenu(event);
-    });
-    if (!this.canvasItemEdits.canEditCanvasItems()) return;
-    viewport.addEventListener("dragover", event => this.onCanvasDragOver(event));
-    viewport.addEventListener("dragleave", event => this.onCanvasDragLeave(event));
-    viewport.addEventListener("drop", event => this.onCanvasDrop(event));
-    viewport.addEventListener("dragstart", () => {
-      this.internalDrag = true;
-    });
-    viewport.addEventListener("dragend", () => {
-      this.internalDrag = false;
-    });
-    // A drag whose dragend never arrived (its source was redrawn mid-drag) must not block files dragged in later: the
-    // browser sends no pointer events during a drag, so the next one proves it is over.
-    for (const name of ["pointerdown", "pointermove"] as const)
-      viewport.addEventListener(name, () => {
-        this.internalDrag = false;
-      });
-    viewport.addEventListener("pointermove", event => this.onCanvasPointerMove(event));
-  }
-  private onCanvasPointerMove(event: { clientX: number; clientY: number }): void {
-    this.lastCanvasPointer = { x: event.clientX, y: event.clientY };
-  }
-  /** True while a drag that started inside this view (for example a card's own cover image) is under way. */
-  private internalDrag = false;
-  private hasFiles(event: DragEvent): boolean {
-    if (this.internalDrag) return false;
-    const transfer = event.dataTransfer;
-    return !!transfer && ((transfer.files?.length ?? 0) > 0 || Array.from(transfer.types ?? []).includes("Files"));
-  }
-  private onCanvasDragOver(event: DragEvent): void {
-    if (!this.canvasItemEdits.canEditCanvasItems() || !this.hasFiles(event)) return;
-    event.preventDefault();
-    if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
-    this.mapCanvas.viewportEl?.addClass("is-image-drop");
-  }
-  /** The dashed canvas hint goes away when the drag leaves the canvas (not when it only moves onto a child). */
-  private onCanvasDragLeave(event: DragEvent): void {
-    const into = event.relatedTarget as Node | null;
-    if (into && this.mapCanvas.viewportEl?.contains(into)) return;
-    this.mapCanvas.viewportEl?.removeClass("is-image-drop");
-  }
-  private onCanvasDrop(event: DragEvent): void {
-    this.mapCanvas.viewportEl?.removeClass("is-image-drop");
-    const internal = this.internalDrag;
-    this.internalDrag = false;
-    if (internal || !this.canvasItemEdits.canEditCanvasItems() || !this.hasFiles(event)) return;
-    // Any file dropped here stays inside the map: the browser must not open or navigate to it.
-    event.preventDefault();
-    event.stopPropagation();
-    const all = Array.from(event.dataTransfer?.files ?? []),
-      images = imageFilesFrom({ files: all });
-    const point = this.mapCanvas.stagePoint({ x: event.clientX, y: event.clientY });
-    for (const other of all.filter(item => !images.includes(item)))
-      new Notice(t("ui.canvas_image_refused", other.name || "?"));
-    if (images.length && point) this.queueCanvasImages(images, point);
-  }
-  // ---- Pictures on a card: drop and paste (ticket 32, decisions D5, D6) --------------------------------------------
-  /** A card takes a dropped picture only on an ordinary editable map (the same rule as the panel's cover switch). */
-  private cardAcceptsImages(node: MapNode): boolean {
-    return this.canvasItemEdits.canEditCanvasItems() && this.topicProperties.markersEditable(node);
-  }
-  private onCardDragOver(event: DragEvent, card: HTMLElement, node: MapNode): void {
-    if (!this.cardAcceptsImages(node) || !this.hasFiles(event)) return;
-    event.preventDefault();
-    // The card owns this drag: the canvas hint steps aside and its handler does not also take the file.
-    event.stopPropagation();
-    if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
-    this.mapCanvas.viewportEl?.removeClass("is-image-drop");
-    card.addClass("is-drop-target");
-  }
-  private onCardDragLeave(event: DragEvent, card: HTMLElement): void {
-    const into = event.relatedTarget as Node | null;
-    if (into && card.contains(into)) return;
-    card.removeClass("is-drop-target");
-  }
-  private onCardDrop(event: DragEvent, card: HTMLElement, node: MapNode): void {
-    card.removeClass("is-drop-target");
-    // An internal drag's flag stays up here so the drop bubbles on to the canvas handler, which ignores it and ends it.
-    if (!this.cardAcceptsImages(node) || !this.hasFiles(event)) return;
-    event.preventDefault();
-    event.stopPropagation();
-    const all = Array.from(event.dataTransfer?.files ?? []),
-      images = imageFilesFrom({ files: all });
-    for (const other of all.filter(item => !images.includes(item)))
-      new Notice(t("ui.canvas_image_refused", other.name || "?"));
-    if (images.length) this.mapQueue.enqueueMapSession(() => this.attachCardImages(node, images));
-  }
-  /**
-   * Puts each picture on a topic's card: the file is stored beside the note, `![[…]]` is appended to the note's
-   * `## User Notes` section (created when missing) and the first picture also becomes `topic-cover`. One transaction
-   * per picture (attachment, note rewrite and Map.md together), so one undo step each. Undo writes the old note text
-   * back and keeps the file; redo writes the same text again. A switched or closed map drops the result unwritten.
-   */
-  private async attachCardImages(node: MapNode, files: File[]): Promise<void> {
-    if (!this.map || !this.cardAcceptsImages(node)) return;
-    const isCurrent = this.mapQueue.captureMapSession();
-    let first = true;
-    for (const file of files) {
-      const read = await readImageFile(
-        file,
-        isCurrent,
-        (reason, label) => new Notice(t(IMAGE_REFUSAL_KEY[reason], label))
-      );
-      if (read === "stop") return;
-      if (!read) continue;
-      const { data, name } = read;
-      const setCover = first;
-      try {
-        // Last check before anything is written: from here the transaction owns the file and its rollback.
-        if (!isCurrent() || !this.map) return;
-        const viewport = clone(this.map.viewport);
-        const entry = await this.mapWrite
-          .beginMapTransaction()
-          .createAttachment("image", { name, data, sourcePath: node.path })
-          .rewriteNote(node.path, async (target, attachment, scoped) => {
-            const note = this.app.vault.getAbstractFileByPath(target);
-            if (!(note instanceof TFile)) throw new Error(target);
-            const link = attachment("image");
-            await scoped.app.vault.process(note, content => {
-              const withEmbed = appendImageEmbed(content, link);
-              return setCover ? withCover(withEmbed, link) : withEmbed;
-            });
-          })
-          .editMap(this.path, map => {
-            map.viewport = clone(viewport);
-          })
-          .commit({ deferRebuild: true, label: t("ui.topic_cover") });
-        this.history.push(entry);
-        first = false;
-        await this.mapWrite.refreshAfterSavedChange();
-      } catch (error) {
-        errorNotice(error);
-      }
-    }
-  }
   /** The edge "+ Topic card" on a single editable card (V3.3 A6); it sits on the card's edge and never changes its size. */
   private paintCardEdgeEntries(card: HTMLElement, node: MapNode): void {
     if (
@@ -3599,7 +3450,7 @@ export class VisualAgentMapView extends ItemView {
       item
         .setTitle(t("ui.canvas_image_insert"))
         .setIcon("image-plus")
-        .onClick(() => this.openCanvasImagePicker(point))
+        .onClick(() => this.imageDrop.openCanvasImagePicker(point))
     );
     if (this.canvasItemEdits.canEditText())
       menu.addItem(item => {
@@ -3622,93 +3473,6 @@ export class VisualAgentMapView extends ItemView {
           .onClick(() => this.knowledgeRefLayer.pasteKnowledgeRef(this.selection.state.selected ?? null))
       );
     menu.showAtMouseEvent(event);
-  }
-  /** The system file picker, images only; the chosen files take the same path as a drop. */
-  private openCanvasImagePicker(point: { x: number; y: number }): void {
-    const isCurrent = this.mapQueue.captureMapSession();
-    const input = this.contentEl.createEl("input", {
-      cls: "vam-sr-only",
-      attr: { type: "file", accept: "image/*", multiple: "" }
-    });
-    input.addEventListener("change", () => {
-      const chosen = Array.from(input.files ?? []);
-      input.remove();
-      if (chosen.length && isCurrent()) this.queueCanvasImages(chosen, point);
-    });
-    input.click();
-  }
-  /**
-   * Paste (D6): called after the private format was ruled out. Image files with no selected topic become free images
-   * at the last pointer position (the viewport centre when there is none). With a selected topic the picture belongs
-   * on the card (ticket 32, P5): nothing is consumed here, so plain text still reaches the clipboard group.
-   * Returns true when it took the event.
-   */
-  private pasteCanvasImages(event: ClipboardEvent): boolean {
-    if (!this.canvasItemEdits.canEditCanvasItems()) return false;
-    const images = imageFilesFrom({ files: Array.from(event.clipboardData?.files ?? []) });
-    if (!images.length) return false;
-    // A selected topic (the one the panel shows) takes the picture on its card; other selections leave it alone.
-    // Clipboard text next to the picture (a spreadsheet range, say) still goes to the outline in the clipboard group.
-    const target = this.map?.nodes.find(item => item.id === this.selection.state.selected);
-    if (target && this.cardAcceptsImages(target) && !event.clipboardData?.getData("text/plain")) {
-      event.preventDefault();
-      this.mapQueue.enqueueMapSession(() => this.attachCardImages(target, images));
-      return true;
-    }
-    if (this.selection.state.selected || this.selection.state.multiSelected.size) return false;
-    const point = this.mapCanvas.stagePoint(this.lastCanvasPointer);
-    if (!point) return false;
-    event.preventDefault();
-    this.queueCanvasImages(images, point);
-    return true;
-  }
-  /** Fences the gesture on this map and this open of it, then queues the writes. */
-  private queueCanvasImages(files: File[], point: { x: number; y: number }): void {
-    this.mapQueue.enqueueMapSession(() => this.insertCanvasImages(files, point));
-  }
-  /**
-   * Reads each file, lets `acceptImage` decide, and only then writes: the attachment and the new canvas item in one
-   * transaction (one undo step per picture). The fence compares the map path and open epoch taken before the read;
-   * a switched or closed map drops the result without writing anything. A refusal or failure is a Notice.
-   */
-  private async insertCanvasImages(files: File[], point: { x: number; y: number }): Promise<void> {
-    if (!this.canvasItemEdits.canEditCanvasItems()) return;
-    const isCurrent = this.mapQueue.captureMapSession();
-    let offset = 0;
-    for (const file of files) {
-      const read = await readImageFile(
-        file,
-        isCurrent,
-        (reason, label) => new Notice(t(IMAGE_REFUSAL_KEY[reason], label))
-      );
-      if (read === "stop") return;
-      if (!read) continue;
-      const { data, name } = read;
-      const natural = imageSize(data) ?? { width: 240, height: 160 },
-        scale = Math.min(1, 320 / Math.max(natural.width, natural.height)),
-        w = Math.max(IMAGE_MIN_SIZE, Math.round(natural.width * scale)),
-        h = Math.max(IMAGE_MIN_SIZE, Math.round(natural.height * scale)),
-        id = `img-${randomUUID().slice(0, 8)}`,
-        x = point.x + offset,
-        y = point.y + offset;
-      try {
-        // Last check before anything is written: from here the transaction owns the file and its rollback.
-        if (!isCurrent()) return;
-        this.mapCanvas.focusItemId = id;
-        await this.mapWrite.mapChangeSnapshots(
-          (map, attachment) => {
-            map.canvasItems = addImage(map.canvasItems ?? [], { id, path: attachment("image"), x, y, w, h });
-          },
-          false,
-          [],
-          { name, data }
-        );
-        offset += 24;
-      } catch (error) {
-        this.mapCanvas.focusItemId = null;
-        errorNotice(error);
-      }
-    }
   }
   private chooseSelectedParent(copyNodes: boolean): void {
     if (!this.map) return;
@@ -3943,7 +3707,7 @@ export class VisualAgentMapView extends ItemView {
       refreshCutMarks: () => this.crossMapPaste.refreshCutMarks(),
       enqueue: work => this.mapQueue.enqueue(work),
       paste: {
-        images: event => this.pasteCanvasImages(event),
+        images: event => this.imageDrop.pasteCanvasImages(event),
         outline: (request, placement) => this.outlineImportRun.importOutlineIntoMap(request, placement),
         branches: (payload, raw) => this.crossMapPaste.pasteBranches(payload, raw)
       }
@@ -4766,7 +4530,7 @@ export class VisualAgentMapView extends ItemView {
       this.fillEmptyMap(this.emptyMapEl);
     }
     this.panSelect.setupPan();
-    this.setupCanvasImageInput();
+    this.imageDrop.setupCanvasImageInput();
     this.applyInitialViewport();
     this.transform();
     this.edgeLayer.drawEdges();
@@ -5010,9 +4774,9 @@ export class VisualAgentMapView extends ItemView {
       card.style.height = `${rootBox.h}px`;
     }
     card.tabIndex = node.id === this.selection.state.tabStopId ? 0 : -1;
-    card.addEventListener("dragover", event => this.onCardDragOver(event, card, node));
-    card.addEventListener("dragleave", event => this.onCardDragLeave(event, card));
-    card.addEventListener("drop", event => this.onCardDrop(event, card, node));
+    card.addEventListener("dragover", event => this.imageDrop.onCardDragOver(event, card, node));
+    card.addEventListener("dragleave", event => this.imageDrop.onCardDragLeave(event, card));
+    card.addEventListener("drop", event => this.imageDrop.onCardDrop(event, card, node));
     const header = card.createDiv("vam-node-header");
     // An argument map's managed card says what the flow's state says (never the note body); any other card is null here.
     const argumentView = loading ? null : this.argumentBar.argumentCardView(node.id);

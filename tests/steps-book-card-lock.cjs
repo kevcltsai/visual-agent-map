@@ -244,7 +244,7 @@ const cardMenus = h => {
 };
 const boundCardRightClick = (h, target) => {
   h.view.mapCanvas.viewportEl = dom.element('div');
-  h.view.setupCanvasImageInput();
+  h.view.imageDrop.setupCanvasImageInput();
   h.view.mapCanvas.viewportEl.fire('contextmenu', { target: { closest: sel => (sel === '.vam-node' ? target : null) }, clientX: 5, clientY: 5 });
 };
 test('G04-z: while the notes load the real contextmenu binding opens the card list, rows greyed with the reason, same as ⋯; selection mode, presentation and other targets open nothing', async () => {

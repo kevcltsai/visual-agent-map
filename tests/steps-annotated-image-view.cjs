@@ -1546,7 +1546,7 @@ test('image exploration: the plain image row in Traditional Chinese (the annotat
 const boundRightClick = h => {
   const el = h.imageEl(), before = h.menus.length;
   h.view.mapCanvas.viewportEl = element('div');
-  h.view.setupCanvasImageInput();
+  h.view.imageDrop.setupCanvasImageInput();
   h.view.mapCanvas.viewportEl.fire('contextmenu', { target: { closest: sel => (sel === '.vam-canvas-image' ? el : null) }, clientX: 5, clientY: 5 });
   return h.menus.length > before ? h.menus.at(-1) : null;
 };
@@ -1597,7 +1597,7 @@ test('G04-y counter-example: without edit rights the binding answers only the im
   h.view.render();
   const before = h.menus.length;
   h.view.mapCanvas.viewportEl = element('div');
-  h.view.setupCanvasImageInput();
+  h.view.imageDrop.setupCanvasImageInput();
   h.view.mapCanvas.viewportEl.fire('contextmenu', { target: { closest: () => null }, clientX: 5, clientY: 5 });
   assert.equal(h.menus.length, before);
   for (const name of ['dragover', 'dragleave', 'drop', 'dragstart', 'dragend', 'pointerdown', 'pointermove'])

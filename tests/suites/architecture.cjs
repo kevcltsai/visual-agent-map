@@ -273,6 +273,7 @@ test('a feature moved out of view.ts takes its state with it: no import of the v
     ['card-style', 'CardStyleHost'],
     ['topic-links', 'TopicLinksHost'],
     ['ai-lock-control', 'AiLockControlHost'],
+    ['image-drop', 'ImageDropHost'],
     ['note-loading', 'NoteLoadingHost'],
     ['card-paint-pass', 'CardPaintPassHost'],
     ['branch-focus', 'BranchFocusHost'],

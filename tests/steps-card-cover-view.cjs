@@ -57,7 +57,7 @@ const before = () => { observers.length = 0; errors.length = 0; };
 test('a local embedded image gives one decorative lazy frame placed before the title', () => {
   before();
   const view = make({ embeds: [{ link: 'img/a.png' }] }), c = card();
-  view.paintCover(c, 'Topics/n.md');
+  view.cardCoverLayer.paintCover(c, 'Topics/n.md');
   assert.equal(frames(c).length, 1);
   assert.equal(c.children[0], frames(c)[0], 'the frame comes before the title and summary');
   const [img] = imgs(c);
@@ -77,8 +77,8 @@ test('a local embedded image gives one decorative lazy frame placed before the t
 test('topic-cover wins over the embed, and painting again replaces the frame', () => {
   before();
   const view = make({ frontmatter: { 'topic-cover': '[[img/b.jpg]]' }, embeds: [{ link: 'img/a.png' }] }), c = card();
-  view.paintCover(c, 'Topics/n.md');
-  view.paintCover(c, 'Topics/n.md');
+  view.cardCoverLayer.paintCover(c, 'Topics/n.md');
+  view.cardCoverLayer.paintCover(c, 'Topics/n.md');
   assert.equal(frames(c).length, 1);
   assert.equal(imgs(c)[0].attrs['data-src'], 'app://res/img/b.jpg');
 });
@@ -88,10 +88,10 @@ test('obsolete cover callbacks cannot load, remove or resize a replacement cover
   const view = make({ embeds: [{ link: 'img/redraw.png' }] });
   const c = card();
   let resized = 0;
-  view.afterCoverSized = () => { resized++; };
-  view.paintCover(c, 'Topics/n.md');
+  view.cardCoverLayer.afterCoverSized = () => { resized++; };
+  view.cardCoverLayer.paintCover(c, 'Topics/n.md');
   const [old] = imgs(c), observer = observers[0];
-  view.paintCover(c, 'Topics/n.md');
+  view.cardCoverLayer.paintCover(c, 'Topics/n.md');
   const [fresh] = imgs(c);
   observer.callback([{ target: old, isIntersecting: true }]);
   assert.equal(old.attrs.src, undefined, 'queued observation of a replaced cover is ignored');
@@ -101,8 +101,8 @@ test('obsolete cover callbacks cannot load, remove or resize a replacement cover
   assert.equal(imgs(c)[0], fresh);
   observer.callback([{ target: fresh, isIntersecting: true }]);
   assert.equal(fresh.attrs.src, 'app://res/img/redraw.png');
-  view.releaseCovers();
-  view.paintCover(c, 'Topics/n.md');
+  view.cardCoverLayer.releaseCovers();
+  view.cardCoverLayer.paintCover(c, 'Topics/n.md');
   const [newest] = imgs(c);
   observer.callback([{ target: newest, isIntersecting: true }]);
   assert.equal(newest.attrs.src, undefined, 'an old observer cannot load a new generation');
@@ -110,7 +110,7 @@ test('obsolete cover callbacks cannot load, remove or resize a replacement cover
   fresh.fire('load'); fresh.fire('error');
   assert.equal(resized, 0);
   assert.equal(imgs(c)[0], newest);
-  view.releaseCardCover(c);
+  view.cardCoverLayer.releaseCardCover(c);
   assert.equal(observers[1].observed.has(newest), false);
   observers[1].callback([{ target: newest, isIntersecting: true }]);
   assert.equal(newest.attrs.src, undefined, 'a replaced card has no pending observer');
@@ -121,7 +121,7 @@ test('counterexample 1: a cover file that does not exist adds no frame, no image
   // A declared topic-cover that is missing shows a placeholder instead (V3.3 P1.2, next test).
   for (const cache of [{ embeds: [{ link: 'gone.png' }] }, null, undefined]) {
     const c = card(), count = c.children.length;
-    make(cache).paintCover(c, 'Topics/n.md');
+    make(cache).cardCoverLayer.paintCover(c, 'Topics/n.md');
     assert.equal(frames(c).length, 0);
     assert.equal(c.children.length, count, 'the card is as it was');
   }
@@ -133,8 +133,8 @@ test('counterexample 1b: a lookup that throws, or a missing note file, leaves th
   const view = make({ embeds: [{ link: 'img/a.png' }] });
   view.app.metadataCache.getFileCache = () => { throw new Error('boom'); };
   const c = card();
-  view.paintCover(c, 'Topics/n.md');
-  make({ embeds: [{ link: 'img/a.png' }] }).paintCover(c, 'Topics/other.md');
+  view.cardCoverLayer.paintCover(c, 'Topics/n.md');
+  make({ embeds: [{ link: 'img/a.png' }] }).cardCoverLayer.paintCover(c, 'Topics/other.md');
   assert.equal(frames(c).length, 0);
   assert.equal(errors.length, 0);
 });
@@ -147,7 +147,7 @@ test('counterexample 2: a URL cover or URL embed builds no img', () => {
     { frontmatter: { 'topic-cover': 'none' }, embeds: [{ link: 'img/a.png' }] }
   ]) {
     const c = card();
-    make(cache).paintCover(c, 'Topics/n.md');
+    make(cache).cardCoverLayer.paintCover(c, 'Topics/n.md');
     assert.equal(imgs(c).length, 0);
     assert.equal(frames(c).length, 0);
   }
@@ -157,13 +157,13 @@ test('V3.3 P1.2: a declared topic-cover whose file is missing leaves a dashed pl
   before();
   const c = card();
   const view = make({ frontmatter: { 'topic-cover': '[[pics/gone.png]]' }, embeds: [{ link: 'img/a.png' }] });
-  view.paintCover(c, 'Topics/n.md');
+  view.cardCoverLayer.paintCover(c, 'Topics/n.md');
   const [frame] = frames(c);
   assert.ok(frame && dom.hasCls(frame, 'is-missing'), 'a missing-picture placeholder');
   assert.equal(c.children[0], frame, 'in the cover place, before the title');
   assert.ok(dom.texts(frame).join(' ').includes('gone.png'), dom.texts(frame).join(' '));
   assert.equal(imgs(c).length, 0, 'nothing to load');
-  view.paintCover(c, 'Topics/n.md');
+  view.cardCoverLayer.paintCover(c, 'Topics/n.md');
   assert.equal(frames(c).length, 1, 'painting again replaces the placeholder');
   assert.equal(errors.length, 0);
 });
@@ -171,7 +171,7 @@ test('V3.3 P1.2: a declared topic-cover whose file is missing leaves a dashed pl
 test('V3.3 P1.2: an image that fails to load becomes the same placeholder (file name, no img) and is no longer a pending cover', () => {
   before();
   const c = card();
-  make({ embeds: [{ link: 'img/a.png' }] }).paintCover(c, 'Topics/n.md');
+  make({ embeds: [{ link: 'img/a.png' }] }).cardCoverLayer.paintCover(c, 'Topics/n.md');
   imgs(c)[0].fire('error');
   const [frame] = frames(c);
   assert.equal(frames(c).length, 1);
@@ -184,20 +184,20 @@ test('V3.3 P1.2: an image that fails to load becomes the same placeholder (file 
 test('counterexample 3: releasing covers (redraw or close) disconnects the observer', () => {
   before();
   const view = make({ embeds: [{ link: 'img/a.png' }] });
-  view.paintCover(card(), 'Topics/n.md');
+  view.cardCoverLayer.paintCover(card(), 'Topics/n.md');
   const observer = observers[0];
-  view.releaseCovers();
+  view.cardCoverLayer.releaseCovers();
   assert.equal(observer.disconnected, 1);
-  assert.equal(view.coverObserver, null);
-  view.releaseCovers();
-  view.paintCover(card(), 'Topics/n.md');
+  assert.equal(view.cardCoverLayer.coverObserver, null);
+  view.cardCoverLayer.releaseCovers();
+  view.cardCoverLayer.paintCover(card(), 'Topics/n.md');
   assert.equal(observers.length, 2, 'a new observer after a release');
   const source = read('experiences/visual-map/view.ts');
   const render = source.match(/this\.mapCanvas\.cardEls\.clear\(\);[\s\S]{0,80}/)[0];
-  assert.ok(source.includes('this.releaseCovers();'), 'render and close call releaseCovers');
-  assert.ok((source.match(/this\.releaseCovers\(\)/g) ?? []).length >= 2, render);
+  assert.ok(source.includes('this.cardCoverLayer.releaseCovers();'), 'render and close call releaseCovers');
+  assert.ok((source.match(/this\.cardCoverLayer\.releaseCovers\(\)/g) ?? []).length >= 2, render);
   const close = source.match(/async onClose\(\)[\s\S]*?\n  }\n/)[0];
-  assert.match(close, /this\.releaseCovers\(\)/);
+  assert.match(close, /this\.cardCoverLayer\.releaseCovers\(\)/);
 });
 
 test('without IntersectionObserver the image loads at once', () => {
@@ -207,7 +207,7 @@ test('without IntersectionObserver the image loads at once', () => {
   // The view module reads its own global; the stand-in context has none after removal.
   const { VisualAgentMapView: Plain } = replay.load('experiences/visual-map/view.ts', { obsidian: { ...S.obsidian, Component: class {}, MarkdownRenderChild: class {} } }, { window: { setTimeout, clearTimeout }, CSS: { escape: s => s }, createDiv: o => dom.element('div', o), createEl: (tag, o) => dom.element(tag, o) });
   Object.setPrototypeOf(view, Plain.prototype);
-  view.paintCover(c, 'Topics/n.md');
+  view.cardCoverLayer.paintCover(c, 'Topics/n.md');
   assert.equal(imgs(c)[0].attrs.src, 'app://res/img/a.png');
   globalThis.IntersectionObserver = saved;
 });
@@ -215,8 +215,8 @@ test('without IntersectionObserver the image loads at once', () => {
 test('renderNode paints the cover before the title; the toolbar model tag and colour calls are untouched', () => {
   const source = read('experiences/visual-map/view.ts');
   const body = source.match(/private renderNode\([\s\S]*?\n  }\n/)[0];
-  assert.match(body, /this\.paintCover\(card, node\.path\)/);
-  assert.ok(body.indexOf('this.paintCover(') < body.indexOf('cls: "vam-card-title"'));
+  assert.match(body, /this\.cardCoverLayer\.paintCover\(card, node\.path\)/);
+  assert.ok(body.indexOf('this.cardCoverLayer.paintCover(') < body.indexOf('cls: "vam-card-title"'));
   assert.ok(body.includes('this.paintModelTag(card, tools, note)') && body.includes('this.paintCardColor('));
   assert.match(source, /\.on\("changed"/);
 });
@@ -251,7 +251,7 @@ test('a loaded picture sizes its frame once and relays the card out once; a redr
   view.cardContext.topicKindOf = () => 'topic';
   const c = card();
   c.dataset.nodeId = 'n1';
-  view.paintCover(c, 'Topics/n.md');
+  view.cardCoverLayer.paintCover(c, 'Topics/n.md');
   const frame = frames(c)[0], img = imgs(c)[0];
   assert.equal(frame.style['aspect-ratio'], undefined, 'unknown shape: placeholder');
   img.naturalWidth = 200; img.naturalHeight = 1000;
@@ -261,7 +261,7 @@ test('a loaded picture sizes its frame once and relays the card out once; a redr
   assert.ok(frame.classes.includes('is-sized'));
   assert.deepEqual(calls, [['fit', 'topic'], ['edges']], 'one relayout and one edge redraw, not two');
   const again = card();
-  view.paintCover(again, 'Topics/n.md');
+  view.cardCoverLayer.paintCover(again, 'Topics/n.md');
   assert.equal(frames(again)[0].style['aspect-ratio'], String(2 / 3), 'a redraw does not jump');
 });
 
@@ -273,7 +273,7 @@ test('counterexample: a picture that cannot be measured keeps the placeholder an
   view.cardContext.topicKindOf = () => 'topic';
   const c = card();
   c.dataset.nodeId = 'n1';
-  view.paintCover(c, 'Topics/n.md');
+  view.cardCoverLayer.paintCover(c, 'Topics/n.md');
   imgs(c)[0].naturalWidth = 0; imgs(c)[0].naturalHeight = 0;
   imgs(c)[0].fire('load');
   assert.equal(frames(c)[0].style['aspect-ratio'], undefined);
@@ -306,7 +306,7 @@ test('a valid frame: the box is D wide and as tall as the region; the window sit
   before();
   const view = relay(framed({ 'topic-cover-frame': '0.1 0.4 0.8 0.2' })), c = card();
   c.dataset.nodeId = 'n1';
-  view.paintCover(c, 'Topics/n.md');
+  view.cardCoverLayer.paintCover(c, 'Topics/n.md');
   const [frame] = frames(c), [img] = imgs(c), [win] = windows(c);
   assert.ok(win, 'a window holds the picture');
   assert.equal(win.children[0], img);
@@ -329,7 +329,7 @@ test('a region taller than 1.5 D is scaled down whole to that height, centred on
   before();
   const view = relay(framed({ 'topic-cover-frame': '0 0 0.5 1' }, 'img/tall.png')), c = card();
   c.dataset.nodeId = 'n1';
-  view.paintCover(c, 'Topics/n.md');
+  view.cardCoverLayer.paintCover(c, 'Topics/n.md');
   const [img] = imgs(c), [win] = windows(c), [frame] = frames(c);
   img.naturalWidth = 100; img.naturalHeight = 400;
   img.fire('load');
@@ -347,7 +347,7 @@ test('counter-example: an invalid frame shows the whole picture with no window a
     before();
     const view = relay(framed({ 'topic-cover-frame': bad }, 'img/bad.png')), c = card();
     c.dataset.nodeId = 'n1';
-    view.paintCover(c, 'Topics/n.md');
+    view.cardCoverLayer.paintCover(c, 'Topics/n.md');
     assert.equal(frames(c).length, 1, bad);
     assert.equal(windows(c).length, 0, bad);
     const [img] = imgs(c), [frame] = frames(c);
@@ -363,14 +363,14 @@ test('counter-example: an invalid frame shows the whole picture with no window a
 test('counter-example: topic-cover none beats a valid frame (no cover at all)', () => {
   before();
   const c = card();
-  make({ frontmatter: { 'topic-cover': 'none', 'topic-cover-frame': '0.1 0.2 0.5 0.5' }, embeds: [{ link: 'img/a.png' }] }).paintCover(c, 'Topics/n.md');
+  make({ frontmatter: { 'topic-cover': 'none', 'topic-cover-frame': '0.1 0.2 0.5 0.5' }, embeds: [{ link: 'img/a.png' }] }).cardCoverLayer.paintCover(c, 'Topics/n.md');
   assert.equal(frames(c).length, 0);
 });
 
 test('a framed picture that fails to load becomes the missing-picture placeholder like any cover', () => {
   before();
   const c = card();
-  relay(framed({ 'topic-cover-frame': '0.1 0.2 0.5 0.5' })).paintCover(c, 'Topics/n.md');
+  relay(framed({ 'topic-cover-frame': '0.1 0.2 0.5 0.5' })).cardCoverLayer.paintCover(c, 'Topics/n.md');
   imgs(c)[0].fire('error');
   // V3.3 P1.2: the frame becomes the plain missing-picture placeholder (no window, no mask).
   assert.equal(frames(c).length, 1);
@@ -384,11 +384,11 @@ test('a redraw of a framed cover sizes at once from the remembered picture shape
   const view = relay(framed({ 'topic-cover-frame': '0 0 0.5 0.5' }, 'img/redraw.png'));
   const c = card();
   c.dataset.nodeId = 'n1';
-  view.paintCover(c, 'Topics/n.md');
+  view.cardCoverLayer.paintCover(c, 'Topics/n.md');
   imgs(c)[0].naturalWidth = 300; imgs(c)[0].naturalHeight = 100;
   imgs(c)[0].fire('load');
   const again = card();
-  view.paintCover(again, 'Topics/n.md');
+  view.cardCoverLayer.paintCover(again, 'Topics/n.md');
   assert.equal(frames(again)[0].style['aspect-ratio'], String(6), 'no jump (D wide, half the picture tall)');
   assert.equal(imgs(again)[0].style.width, '200%');
 });
@@ -433,7 +433,7 @@ const TEXT = '---\ntype: topic\ntitle: M\ntopic-color: red\n---\n\nBody line\n';
 
 test('P4b: turning the cover off writes topic-cover none; undo restores the note byte for byte, redo writes it again', async () => {
   const h = await coverHarness(TEXT);
-  const entry = await h.view.changeTopicCover({ id: 'm', path: NOTE });
+  const entry = await h.view.cardCoverLayer.changeTopicCover({ id: 'm', path: NOTE });
   assert.ok(entry, 'one history entry');
   assert.match(h.contents.get(NOTE), /topic-cover: "?none"?/);
   assert.match(h.contents.get(NOTE), /topic-color: red\ntopic-cover: "none"\n---\n\nBody line\n$/);
@@ -448,7 +448,7 @@ test('P4b: turning the cover off writes topic-cover none; undo restores the note
 test('P4b: turning it back on removes the key; undo of that restores the none line byte for byte', async () => {
   const off = '---\ntype: topic\ntitle: M\ntopic-cover: "none"\n---\n\nBody\n';
   const h = await coverHarness(off);
-  const entry = await h.view.changeTopicCover({ id: 'm', path: NOTE });
+  const entry = await h.view.cardCoverLayer.changeTopicCover({ id: 'm', path: NOTE });
   assert.doesNotMatch(h.contents.get(NOTE), /topic-cover/);
   await entry.undo();
   assert.equal(h.contents.get(NOTE), off);
@@ -459,19 +459,17 @@ test('P4b: the topic panel offers the cover toggle, aria-pressed while the cover
   const menu = source.match(/private openAddMenu\([\s\S]*?\n  }\n/)[0];
   assert.doesNotMatch(menu, /changeTopicCover|topic_cover/, 'the add menu is for adding topics only');
   // Card settings (2026-11-26): the cover switch sits in the first view of the card window, not in the folded "More" group.
-  assert.match(source, /this\.renderCoverSection\(panel, node\);/, 'the cover switch is in the first view');
-  assert.doesNotMatch(source, /this\.renderCoverSection\((more|look), node\)/, 'not inside the folded group');
+  assert.match(source, /this\.cardCoverLayer\.renderCoverSection\(panel, node\);/, 'the cover switch is in the first view');
+  assert.doesNotMatch(source, /this\.cardCoverLayer\.renderCoverSection\((more|look), node\)/, 'not inside the folded group');
   const panelOf = async (text, editable = true) => {
     const h = await coverHarness(text);
     const calls = [];
-    Object.assign(h.view, {
-      enqueue: fn => fn(),
-      changeTopicCover: async node => { calls.push(node.id); return {}; }
-    });
+    h.view.enqueue = fn => fn();
+    h.view.cardCoverLayer.changeTopicCover = async node => { calls.push(node.id); return {}; };
     if (!editable) h.view.selection.toggleMultiSelect();
     h.view.map = { nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
     const panel = dom.element('div');
-    h.view.renderCoverSection(panel, { id: 'm', path: NOTE });
+    h.view.cardCoverLayer.renderCoverSection(panel, { id: 'm', path: NOTE });
     return { ...h, panel, calls };
   };
   const toggle = panel => dom.findAll(panel, i => i.tag === 'button' && i.attrs['aria-pressed'] !== undefined)[0];
@@ -493,7 +491,7 @@ test('P4b: the topic panel offers the cover toggle, aria-pressed while the cover
 test('P4b: changeTopicCover refuses a topic that is not editable', async () => {
   const h = await coverHarness(TEXT);
   h.view.selection.toggleMultiSelect();
-  assert.equal(await h.view.changeTopicCover({ id: 'm', path: NOTE }), null);
+  assert.equal(await h.view.cardCoverLayer.changeTopicCover({ id: 'm', path: NOTE }), null);
   assert.equal(h.contents.get(NOTE), TEXT);
 });
 
@@ -521,7 +519,7 @@ test('picture size: the map card cover is k of the content width, centred, with 
   for (const [frontmatter, width] of [[{ 'topic-cover-size': '0.45' }, '45%'], [{ 'topic-cover-size': 0.5, 'topic-cover-frame': '0.1 0.1 0.5 0.5' }, '50%'], [{ 'topic-cover-size': 'huge' }, undefined], [{}, undefined]]) {
     before();
     const c = card();
-    relay(framed(frontmatter)).paintCover(c, 'Topics/n.md');
+    relay(framed(frontmatter)).cardCoverLayer.paintCover(c, 'Topics/n.md');
     const [frame] = frames(c);
     assert.equal(frame.style.width, width, JSON.stringify(frontmatter));
     assert.equal(frame.classes.includes('is-resized'), Boolean(width));
@@ -534,30 +532,30 @@ test('picture position: bottom follows the summary, left and right make a pictur
     before();
     const view = relay(framed({ 'topic-cover-position': position, 'topic-cover-size': '0.4' }));
     const c = card();
-    view.paintCover(c, 'Topics/n.md');
+    view.cardCoverLayer.paintCover(c, 'Topics/n.md');
     assert.deepEqual(c.children.map(x => x.cls.split(' ')[0]), shape, position);
     const [frame] = frames(c);
     assert.equal(frame.style.width, '40%', `${position}: the size still applies`);
     assert.equal(frame.classes.includes('is-resized'), position === 'bottom' || position === 'middle', `${position}: centred only on top and bottom`);
     if (position === 'left') {
-      view.paintCover(c, 'Topics/n.md');
+      view.cardCoverLayer.paintCover(c, 'Topics/n.md');
       assert.equal(dom.findAll(c, i => dom.hasCls(i, 'vam-card-side')).length, 1, 'a repaint does not nest rows');
       const before = c.children.length;
       view.app.metadataCache.getFileCache = () => ({ frontmatter: { 'topic-cover': 'none' } });
-      view.paintCover(c, 'Topics/n.md');
+      view.cardCoverLayer.paintCover(c, 'Topics/n.md');
       assert.deepEqual(c.children.map(x => x.cls.split(' ')[0]), ['vam-card-title', 'vam-card-summary'], 'cover off: the row is taken apart');
       assert.ok(c.children.length > 0 && before > 0);
     }
   }
   const source = read('experiences/visual-map/view.ts');
   const render = source.match(/private renderNode\([\s\S]*?\n  }\n/)[0];
-  assert.ok(render.indexOf('this.arrangeCardCover(card)') > render.indexOf('cls: "vam-card-summary"'), 'renderNode places the cover after the text is built');
+  assert.ok(render.indexOf('this.cardCoverLayer.arrangeCardCover(card)') > render.indexOf('cls: "vam-card-summary"'), 'renderNode places the cover after the text is built');
 });
 
 test('picture position: a side cover with the default size is the full column width (set, not left to the stylesheet)', () => {
   before();
   const c = card();
-  relay(framed({ 'topic-cover-position': 'left' })).paintCover(c, 'Topics/n.md');
+  relay(framed({ 'topic-cover-position': 'left' })).cardCoverLayer.paintCover(c, 'Topics/n.md');
   assert.equal(frames(c)[0].style.width, '100%');
 });
 
@@ -572,7 +570,7 @@ const shareView = () => {
   const cardA = card(), cardB = card();
   Object.assign(cardA, { offsetHeight: 96 });
   Object.assign(cardB, { offsetHeight: 200 });
-  view.paintCover(cardA, 'Topics/n.md');
+  view.cardCoverLayer.paintCover(cardA, 'Topics/n.md');
   const cover = dom.findAll(cardA, i => dom.hasCls(i, 'vam-card-cover'))[0];
   const img = Object.assign(imgs(cardA)[0], { setAttribute(name, value) { this.attrs[name] = value; } });
   const writes = [];
@@ -621,11 +619,11 @@ test('book flicker: a redraw moves the already loaded picture into the new card 
   Object.assign(view, { map: { nodes: [] }, fitKindShape() {}, drawEdges() {} });
   view.cardContext.topicKindOf = () => 'topic';
   const first = card();
-  view.paintCover(first, 'Topics/n.md');
+  view.cardCoverLayer.paintCover(first, 'Topics/n.md');
   const img = imgs(first)[0];
   // Not loaded yet: the next card gets its own lazy picture.
   const early = card();
-  view.paintCover(early, 'Topics/n.md');
+  view.cardCoverLayer.paintCover(early, 'Topics/n.md');
   assert.notEqual(imgs(early)[0], img);
   assert.equal(imgs(early)[0].attrs.src, undefined);
   observers.at(-1).callback([{ target: imgs(early)[0], isIntersecting: true }]);
@@ -634,7 +632,7 @@ test('book flicker: a redraw moves the already loaded picture into the new card 
   shown.fire('load');
   first.children.length = 0; early.children.length = 0; // the old cards left the page with the redraw
   const again = card();
-  view.paintCover(again, 'Topics/n.md');
+  view.cardCoverLayer.paintCover(again, 'Topics/n.md');
   assert.equal(imgs(again)[0], shown, 'the same, already decoded picture element is reused');
   assert.equal(shown.attrs.src, 'app://res/img/flicker.png', 'it keeps its source: nothing to load again');
   assert.equal(frames(again)[0].style['aspect-ratio'], String(3 / 2), 'sized at once');
@@ -647,12 +645,12 @@ test('book flicker: two cards showing the same picture each get one of the loade
   const view = make({ embeds: [{ link: 'img/shared.png' }] });
   Object.assign(view, { map: { nodes: [] }, fitKindShape() {}, drawEdges() {} });
   view.cardContext.topicKindOf = () => 'topic';
-  const loadedIn = () => { const c = card(); view.paintCover(c, 'Topics/n.md'); const img = imgs(c)[0]; observers.at(-1).callback([{ target: img, isIntersecting: true }]); Object.assign(img, { naturalWidth: 10, naturalHeight: 10, complete: true, isConnected: true }); img.fire('load'); return img; };
+  const loadedIn = () => { const c = card(); view.cardCoverLayer.paintCover(c, 'Topics/n.md'); const img = imgs(c)[0]; observers.at(-1).callback([{ target: img, isIntersecting: true }]); Object.assign(img, { naturalWidth: 10, naturalHeight: 10, complete: true, isConnected: true }); img.fire('load'); return img; };
   const one = loadedIn(), two = loadedIn();
   one.isConnected = false; two.isConnected = false; // the redraw took both old cards off the page
   const a = card(), b = card();
-  view.paintCover(a, 'Topics/n.md');
+  view.cardCoverLayer.paintCover(a, 'Topics/n.md');
   imgs(a)[0].isConnected = true;
-  view.paintCover(b, 'Topics/n.md');
+  view.cardCoverLayer.paintCover(b, 'Topics/n.md');
   assert.deepEqual(new Set([imgs(a)[0], imgs(b)[0]]), new Set([one, two]), 'both cards reuse a loaded picture, none loads again');
 });

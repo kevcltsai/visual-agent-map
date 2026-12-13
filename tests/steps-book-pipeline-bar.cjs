@@ -20,6 +20,7 @@ export { setUiLanguage } from "./i18n";
 export { shortHash } from "./core/book-pipeline/image-slots";
 export { bookStructure } from "./core/book-pipeline/structure";
 export { BookStructurePanel } from "./experiences/visual-map/book-structure-panel";
+export { BookBar } from "./experiences/visual-map/book-bar";
 export { lengthSummary } from "./core/book-pipeline/length-summary";
 `, { obsidian: { ...S.obsidian, Modal: dom.makeModal(), Notice: dom.makeNotice(notices), Component: class {}, MarkdownRenderChild: class {} } }, { createFragment: dom.createFragment, requestAnimationFrame: () => 1, cancelAnimationFrame() {}, window: { setTimeout, clearTimeout, setInterval, clearInterval } });
 const { setUiLanguage } = bundle;
@@ -387,7 +388,7 @@ test('right-click: the rerun item and its disabled sub line show at gate 2 and d
   assert.equal(h.menu(node).some(i => i.title === '重寫這一章'), false, 'not while planning or writing');
   h.progress(h.prog('gate2'));
   let reread = 0;
-  h.view.rereadBookCard = async () => { reread++; };
+  h.view.bookBar.rereadBookCard = async () => { reread++; };
   h.menu(node).find(i => i.title === '重寫這一章').click();
   await settle();
   assert.deepEqual(h.calls, [['rerun', MAP, node.id]]);
@@ -398,7 +399,7 @@ test('right-click rerun through the view: "same result" lands on the review memo
   const h = await viewRig();
   const node = h.view.map.nodes[1];
   h.progress(h.prog('gate2'));
-  h.view.rereadBookCard = async () => {};
+  h.view.bookBar.rereadBookCard = async () => {};
     let next = { unchanged: true };
   h.plugin.rerunBookCard = async () => next;
   const click = async () => { h.menu(node).find(i => i.title === '重寫這一章').click(); await settle(); };
@@ -466,7 +467,7 @@ test('T14 menu: a chapter card of a usable book has the role item with five choi
   const h = await viewRig();
   const node = h.view.map.nodes[1];
   await h.view.plugin.repo.writePipelineFields(node.path, { bookRole: 'body', pipelineRole: 'body' });
-  await h.view.rereadBookCard(node.id);
+  await h.view.bookBar.rereadBookCard(node.id);
   for (const mode of ['sub', 'flat']) {
     const m = roleMenu(h, node, mode);
     assert.ok(m.at >= 0, mode);
@@ -506,11 +507,11 @@ test('T14 menu: a choice with no run writes book-role and book-role-by owner at 
   assert.ok(notices.some(n => n.includes('導讀') && !n.includes('正在執行')), 'no run: no deferral sentence');
   assert.deepEqual(roleMenu(h, node).choices.map(c => !!c.checked), [false, true, false, false, false]);
   // a reopen: a fresh view reads the same file
-  h.view.notes.delete(node.id); await h.view.rereadBookCard(node.id);
+  h.view.notes.delete(node.id); await h.view.bookBar.rereadBookCard(node.id);
   assert.deepEqual(roleMenu(h, node).choices.map(c => !!c.checked), [false, true, false, false, false]);
   // the same value again still records the owner (a pipeline-written role chosen as is)
   await h.view.plugin.repo.writePipelineFields(node.path, { bookRole: 'body', pipelineRole: 'body', bookRoleBy: null });
-  await h.view.rereadBookCard(node.id);
+  await h.view.bookBar.rereadBookCard(node.id);
   roleMenu(h, node).choices[0].click();
   await settle();
   note = await noteOf(h, node);
@@ -522,7 +523,7 @@ test('T14 menu: handing the card to AI writes book-role-by ai and pipeline-role 
   const h = await viewRig({ phase: 'writing' });
   const node = h.view.map.nodes[1];
   await h.view.plugin.repo.writeBookRoleChoice(node.path, 'gallery');
-  await h.view.rereadBookCard(node.id);
+  await h.view.bookBar.rereadBookCard(node.id);
   h.progress({ runId: 'r1', phase: 'writing', status: 'running', active: true, total: 2, counts: { pending: 0, planned: 0, written: 0, checked: 2, 'needs-review': 0 }, budget: { used: 1, limit: 300 }, startedAt: 'x', phaseStartedAt: 'x' });
   h.view.runAvailability.bookPipelineSeen = null;
   notices.length = 0;
@@ -977,17 +978,17 @@ test('structure undo: the keyboard goes to the next remaining undo button, else 
   const el = name => ({ focus: () => focused.push(name) });
   const world = { undos: [el('u1'), el('u2')], confirm: el('go') };
   const fake = (at, focus) => ({ closed: false, bookBarFocus: focus, bookStructurePanel: { bookStructureFocusAt: at }, contentEl: { querySelectorAll: () => world.undos, querySelector: sel => (sel === '.vam-book-confirm' ? world.confirm : null) } });
-  proto.applyBookBarFocus.call(fake(0, 'structure-undo'));
-  proto.applyBookBarFocus.call(fake(5, 'structure-undo'));
-  proto.applyBookBarFocus.call(fake(-1, 'structure-undo'));
+  bundle.BookBar.prototype.applyBookBarFocus.call(fake(0, 'structure-undo'));
+  bundle.BookBar.prototype.applyBookBarFocus.call(fake(5, 'structure-undo'));
+  bundle.BookBar.prototype.applyBookBarFocus.call(fake(-1, 'structure-undo'));
   world.undos = [];
-  proto.applyBookBarFocus.call(fake(0, 'structure-undo'));
+  bundle.BookBar.prototype.applyBookBarFocus.call(fake(0, 'structure-undo'));
   assert.equal(JSON.stringify(focused), JSON.stringify(['u1', 'u2', 'go', 'go']));
   // The fold toggle and the accepted plan review have their own targets.
   const asked = [];
   const sel = focus => ({ closed: false, bookBarFocus: focus, contentEl: { querySelector: s => ({ focus: () => asked.push(s) }) } });
-  proto.applyBookBarFocus.call(sel('structure-toggle'));
-  proto.applyBookBarFocus.call(sel('plan-go'));
+  bundle.BookBar.prototype.applyBookBarFocus.call(sel('structure-toggle'));
+  bundle.BookBar.prototype.applyBookBarFocus.call(sel('plan-go'));
   assert.deepEqual(asked, ['.vam-book-structure-toggle', '.vam-book-confirm']);
   const text = code => bundle.BookStructurePanel.prototype.structureUndoRefusalText.call({}, new bundle.BookPipelineRunError(code));
   assert.equal(text('missing'), '找不到封存的筆記，沒有還原任何東西。');
@@ -1003,17 +1004,17 @@ test('fix again focus: opening the card puts the keyboard on Cancel, closing it 
   const proto = bundle.VisualAgentMapView.prototype;
   const asked = [];
   const fake = focus => ({ closed: false, bookBarFocus: focus, contentEl: { querySelector: sel => ({ focus: () => asked.push(sel) }) } });
-  proto.applyBookBarFocus.call(fake('again-cancel'));
-  proto.applyBookBarFocus.call(fake('again-opener'));
+  bundle.BookBar.prototype.applyBookBarFocus.call(fake('again-cancel'));
+  bundle.BookBar.prototype.applyBookBarFocus.call(fake('again-opener'));
   assert.deepEqual(asked, ['.vam-book-fix-again-cancel', '.vam-book-fix-again']);
   const gone = { closed: false, bookBarFocus: 'again-opener', contentEl: { querySelector: () => null } };
-  proto.applyBookBarFocus.call(gone);
+  bundle.BookBar.prototype.applyBookBarFocus.call(gone);
   assert.equal(gone.bookBarFocus, null, 'the request is used up');
   const proto2 = bundle.VisualAgentMapView.prototype;
   const asking = { bookAbandonAsking: 'p', bookFixAgainAsking: null, closed: true };
-  proto2.askBookFixAgain.call(asking, 'p', true);
+  bundle.BookBar.prototype.askBookFixAgain.call(asking, 'p', true);
   assert.deepEqual([asking.bookAbandonAsking, asking.bookFixAgainAsking], [null, 'p'], 'asking one clears the other');
-  proto2.askBookAbandon.call(asking, 'p', true);
+  bundle.BookBar.prototype.askBookAbandon.call(asking, 'p', true);
   assert.deepEqual([asking.bookAbandonAsking, asking.bookFixAgainAsking], ['p', null]);
 });
 

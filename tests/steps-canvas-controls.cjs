@@ -27,10 +27,11 @@ function harness({ nodes = messy(), aim = false } = {}) {
   Object.assign(view, {
     map: { id: 'm', title: 'M', version: 1, nodes, viewport: { x: 0, y: 0, zoom: 1 }, ...(aim ? { aim: true } : {}) },
     path: 'a.md', closed: false, presentation: false, history: new History(), selection: new TopicSelection(),
-    notes: new Map(), notesLoading: () => false, canPresent: () => true, argumentLive: () => false,
+    notes: new Map(), canPresent: () => true, argumentLive: () => false,
     plugin: { settings: { autoTidyOnFold: false } }
   });
   view.uiParts.showMenuUnder = () => {};
+  view.noteLoading.notesLoading = () => false;
   view.writes = 0; view.queue = []; view.selectionCalls = 0;
   view.mapQueue.enqueue = work => { view.queue.push(work()); };
   view.travel = async () => {};
@@ -298,7 +299,7 @@ test('P2: MAP_KEYBOARD_SHORTCUTS lists S, T, Shift+Drag, Alt+Drag, Space+Drag wi
 test('P2 guard: S and T while notes are loading are not taken (no preventDefault, no change)', async () => {
   for (const k of ['s', 't']) {
     const view = harness();
-    view.notesLoading = () => true;
+    view.noteLoading.notesLoading = () => true;
     const event = key(k);
     view.onMapKeydown(event);
     assert.equal(view.onMapLetterKey(key(k)), false);

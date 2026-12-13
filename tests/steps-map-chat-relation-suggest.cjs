@@ -184,10 +184,10 @@ test('F07a gate (counter-example): on a read-only map (presented, notes loading)
   assert.equal(card.suggestions[0].state, 'pending');
   assert.ok(card.blocked(), 'the card says why');
   h.view.presentation = null;
-  const loading = h.view.notesLoading; h.view.notesLoading = () => true;
+  const loading = h.view.noteLoading.notesLoading; h.view.noteLoading.notesLoading = () => true;
   card.suggestions[0].adopt(); await tick();
   assert.equal(await h.hash(), before, 'notes loading');
-  h.view.notesLoading = loading;
+  h.view.noteLoading.notesLoading = loading;
   h.view.runAvailability.isMerging = id => id === h.ids.a;
   assert.equal(card.suggestions[0].blocked(), 'Merging; try again when it finishes');
   card.suggestions[0].adopt(); await tick();
@@ -262,7 +262,7 @@ const GONE = 'This card is no longer on the map.';
 /** The view's real render (its tail refreshes the waiting plan, as after any map change) with the canvas painting left out. */
 function useRealRender(h) {
   delete h.view.render;
-  h.view.paint = () => {}; h.view.lockWhileLoading = () => {}; h.view.settleCardHeights = () => {};
+  h.view.paint = () => {}; h.view.noteLoading.lockWhileLoading = () => {}; h.view.settleCardHeights = () => {};
 }
 /** Takes the card out of the map the way a finished merge or a delete does (Map.md and memory), and lets the view repaint. */
 async function removeCard(h, key) {

@@ -1,0 +1,140 @@
+import { type App, TFile } from "obsidian";
+import type VisualAgentMapPlugin from "../../main";
+import { t } from "../../i18n";
+import { type MapNode } from "../../map-model";
+import { type MapChatPanel } from "./map-chat";
+import { MapSession } from "./session/map-session";
+
+/** The state of one map open that reads notes one by one (see NoteLoading.noteLoad). */
+export interface NoteLoadState {
+  epoch: number;
+  read: number;
+  total: number;
+  framed: boolean;
+  pending: Set<string>;
+  frameTimer: number | null;
+  raf: number | null;
+  isCurrent: () => boolean;
+}
+export interface NoteLoadingHost {
+  session(): MapSession;
+  plugin(): VisualAgentMapPlugin;
+  app(): App;
+  chat(): MapChatPanel | null;
+  contentEl(): HTMLElement;
+  closed(): boolean;
+}
+
+/** While a map open reads its notes one by one: what counts as loading, the locked controls and the "N / M" line. */
+export class NoteLoading {
+  /**
+   * Set while opening a map reads its notes one by one: the cards are drawn from the map file alone, a card whose note is not
+   * read yet shows grey bars, and nothing is written. null in every other moment (including the fast open that paints once).
+   */
+  noteLoad: NoteLoadState | null = null;
+  private loadStatusEl: HTMLElement | null = null;
+
+  constructor(private readonly host: NoteLoadingHost) {}
+  private get notes() {
+    return this.host.session().notes;
+  }
+  private get plugin(): VisualAgentMapPlugin {
+    return this.host.plugin();
+  }
+  private get chat(): MapChatPanel | null {
+    return this.host.chat();
+  }
+  private get contentEl(): HTMLElement {
+    return this.host.contentEl();
+  }
+  private get closed(): boolean {
+    return this.host.closed();
+  }
+  notesLoading(): boolean {
+    return !!this.noteLoad;
+  }
+  /** A card whose note is not read yet, or a note left at "running" by a closed Obsidian that nobody runs (recovery has not run yet). */
+  cardLoading(node: MapNode): boolean {
+    if (!this.noteLoad) return false;
+    const note = this.notes.get(node.id);
+    return !note || (note.status === "running" && !this.plugin.isNoteTaskBusy(node.path));
+  }
+  /** The title shown before the note is read: first level-1 heading, else frontmatter title, else the file name (as the note's own title is chosen). */
+  preReadTitle(node: MapNode): string {
+    const base = node.path.split("/").pop()?.replace(/\.md$/i, "") || node.path;
+    try {
+      const file = this.host.app().vault.getAbstractFileByPath(node.path);
+      if (!(file instanceof TFile)) return base;
+      const cache = this.host.app().metadataCache.getFileCache(file);
+      const heading = cache?.headings?.find(item => item.level === 1)?.heading?.trim();
+      const fmTitle: unknown = cache?.frontmatter?.title;
+      return heading || (typeof fmTitle === "string" && fmTitle.trim() ? fmTitle.trim() : base);
+    } catch {
+      return base;
+    }
+  }
+  /** Stops the loading state of `load` (or of whatever is current): its delayed frame and its next batch never run. */
+  endNoteLoad(load: unknown = this.noteLoad): void {
+    const current = this.noteLoad;
+    if (!current || current !== load) return;
+    if (current.frameTimer !== null) window.clearTimeout(current.frameTimer);
+    if (current.raf !== null) window.cancelAnimationFrame(current.raf);
+    this.noteLoad = null;
+    this.removeLoadStatus();
+    // A plan waiting for Apply was greyed "notes still loading": redraw it now that they are loaded.
+    this.chat?.refreshPlan();
+  }
+  /** Reading: only look and move (pan, zoom, drag a card, select) are left; every button but the map switcher and the zoom row is off. */
+  lockWhileLoading(): void {
+    if (!this.noteLoad) return;
+    const keep = [
+      ".vam-map-chat",
+      ".vam-map-title-button",
+      ".vam-map-switch-button",
+      ".vam-new-map",
+      ".vam-zoom-controls",
+      // A card's ⋯ opens while reading: every row that writes is greyed with the reason (decision #35).
+      ".vam-card-tool-more"
+    ].join(", ");
+    const lock = (host: ParentNode | null | undefined): void => {
+      for (const button of Array.from(host?.querySelectorAll?.<HTMLButtonElement>("button") ?? []))
+        if (!button.closest?.(keep) || button.classList?.contains("vam-layout-button")) button.disabled = true;
+    };
+    lock(this.contentEl);
+    this.contentEl.addClass?.("is-notes-loading");
+    this.syncLoadStatus();
+  }
+  /** The small "N / M" line at the bottom left while notes are read and the cards are drawn; it is recreated after a repaint. */
+  syncLoadStatus(): void {
+    const load = this.noteLoad;
+    if (!load?.framed || this.closed) {
+      this.removeLoadStatus();
+      return;
+    }
+    let el = this.loadStatusEl;
+    if (!el?.isConnected) {
+      const host = this.contentEl.querySelector?.<HTMLElement>(".vam-canvas") ?? this.contentEl;
+      el = host.createDiv({ cls: "vam-map-load-status" });
+      el.setAttr("role", "status");
+      this.loadStatusEl = el;
+    }
+    el.setText(t("ui.map_notes_loading_0_1", load.read, load.total));
+    this.liftLoadStatus(el);
+  }
+  /** On a narrow canvas the zoom controls would cover the line: it then sits just above them (both stay at the canvas bottom otherwise). */
+  private liftLoadStatus(el: HTMLElement): void {
+    const zoom = this.contentEl.querySelector?.<HTMLElement>(".vam-zoom-controls");
+    // Measured at the bottom, so a lifted line is put down first (else it would flip back and forth).
+    el.removeClass?.("is-lifted");
+    const own = el.getBoundingClientRect?.();
+    const box = zoom?.getBoundingClientRect?.();
+    const clash =
+      !!own && !!box && own.left < box.right && own.right > box.left && own.top < box.bottom && own.bottom > box.top;
+    el.toggleClass?.("is-lifted", clash);
+    el.style?.setProperty?.("--vam-load-lift", clash ? `${Math.ceil(box.height) + 4}px` : "0px");
+  }
+  removeLoadStatus(): void {
+    this.loadStatusEl?.remove();
+    this.loadStatusEl = null;
+  }
+}

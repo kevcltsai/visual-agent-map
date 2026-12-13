@@ -1472,7 +1472,7 @@ test('counter-example (stale menu): a row clicked after the map turned read-only
       h.view.render();
       const before = h.fileText();
       const row = h.contextMenu().items[0];
-      if (mode === 'loading') h.view.notesLoading = () => true;
+      if (mode === 'loading') h.view.noteLoading.notesLoading = () => true;
       if (mode === 'selection') h.view.selection.toggleMultiSelect();
       if (mode === 'presentation') h.view.presentation = {};
       row.fn();
@@ -1494,7 +1494,7 @@ for (const [mode, reason] of [['loading', 'Notes are still loading'], ['selectio
     ]) {
       const h = await harness(items);
       h.view.render();
-      if (mode === 'loading') h.view.notesLoading = () => true;
+      if (mode === 'loading') h.view.noteLoading.notesLoading = () => true;
       if (mode === 'selection') h.view.selection.toggleMultiSelect();
       const before = h.fileText(), entries = h.view.history.past.length;
       const menu = h.contextMenu();
@@ -1520,7 +1520,7 @@ for (const [mode, reason] of [['loading', 'Notes are still loading'], ['selectio
 test('G04-x: the loading reason in Traditional Chinese is 筆記載入中', async () => {
   const h = await harness([image()], 'zh-TW');
   h.view.render();
-  h.view.notesLoading = () => true;
+  h.view.noteLoading.notesLoading = () => true;
   assert.equal(reasonOf(h.contextMenu().items[0]), '筆記載入中');
 });
 
@@ -1529,7 +1529,7 @@ test('G04-x counter-example (presentation): the image menu does not open, loadin
     const h = await harness([image()]);
     h.view.render();
     h.view.presentation = {};
-    if (loading) h.view.notesLoading = () => true;
+    if (loading) h.view.noteLoading.notesLoading = () => true;
     assert.equal(h.contextMenu(), null, `loading ${loading}`);
   }
 });
@@ -1575,7 +1575,7 @@ for (const [kind, items, titles] of G04Y_ITEMS) {
   test(`G04-y: ${kind} image, re-render while the notes load: the real binding opens the menu, writing rows greyed`, async () => {
     const h = await harness(items);
     h.view.render();
-    h.view.notesLoading = () => true;
+    h.view.noteLoading.notesLoading = () => true;
     h.view.render();
     assertGreyed(h, boundRightClick(h), titles, 'Notes are still loading', 'loading');
   });

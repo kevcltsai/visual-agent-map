@@ -164,7 +164,7 @@ test('B08 toolbar: an AI card shows Run | Lock | AI explore | Settings | Note | 
 
 test('B08 toolbar: read-only (notes still loading) leaves only Note and ⋯ (its rows greyed, decision #35) on an ordinary and an AI card', async () => {
   const h = await harness([['a', null, { noAi: true }], ['b', null]]);
-  h.view.noteLoad = { pending: true };
+  h.view.noteLoading.noteLoad = { pending: true };
   for (const key of ['a', 'b']) assert.deepEqual(kinds(paint(h, key)), ['vam-detail-button', 'vam-card-tool-more'], `${key} while loading`);
 });
 
@@ -197,12 +197,12 @@ test('B08 style popover: while the card is being merged, or read-only, a click w
   assert.deepEqual({ a: h.raw('a'), kid: h.raw('kid') }, before, 'merging: no write');
   h.view.runAvailability.isMerging = () => false;
   const ro = openStyle(h, 'a');
-  h.view.noteLoad = { pending: true };
+  h.view.noteLoading.noteLoad = { pending: true };
   ro.choice('color-blue').click();
   ro.choice('size-large').click();
   await settle();
   assert.deepEqual({ a: h.raw('a'), kid: h.raw('kid') }, before, 'read-only: no write');
-  h.view.noteLoad = null;
+  h.view.noteLoading.noteLoad = null;
   const shown = openStyle(h, 'a');
   h.view.presentation = true;
   shown.choice('color-green').click();

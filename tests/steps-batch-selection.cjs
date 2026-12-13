@@ -189,7 +189,7 @@ test('B19b: while the notes load Color is off with the loading reason and neithe
   h.select(['A', 'C']);
   const ids = ['A', 'C'].map(title => h.named(title).id);
   const before = h.files();
-  h.view.notesLoading = () => true;
+  h.view.noteLoading.notesLoading = () => true;
   const loading = openColor(h);
   assert.equal(loading.button.attrs['aria-disabled'], 'true'); assert.equal(loading.button.attrs.title, translate('en', 'ui.card_action_off_notes_loading'));
   assert.equal(loading.pop, null);
@@ -373,9 +373,9 @@ test('B19c: no disabled reason on the selection bar, under it, or under a greyed
   h.view.runAvailability.isMerging = id => id === h.named('C').id;
   h.select(['A', 'B', 'C']);
   collect();
-  h.view.notesLoading = () => true;
+  h.view.noteLoading.notesLoading = () => true;
   collect();
-  h.view.notesLoading = () => false;
+  h.view.noteLoading.notesLoading = () => false;
   h.select(['Root']);
   collect(); // one topic: Synthesize and Merge need two
   assert.ok(texts.length >= 6, `reasons were collected: ${texts.length}`);

@@ -121,7 +121,7 @@ async function harness({ count = 3, running = [], gate = true, heights = 100 } =
     for (const node of shown) view.renderNode(node);
     for (const c of cards()) c.offsetHeight = heightNow;
     view.renders.push(snapshot());
-    view.lockWhileLoading();
+    view.noteLoading.lockWhileLoading();
     view.settleCardHeights();
   };
   const open = () => { chain = chain.then(() => view.openMapInMutation(MAP)); return chain; };
@@ -256,12 +256,12 @@ test('b: a note arriving rebuilds only its own card in place; the lines are draw
   assert.equal(findAll(after[1], hasCls('vam-card-title'))[0].text, 'Topic 1');
   assert.match(textOf(after[1]), /Summary 1/);
   assert.equal(h.edgeDraws(), draws + 1);
-  assert.equal(h.view.noteLoad.read, 1);
+  assert.equal(h.view.noteLoading.noteLoad.read, 1);
   h.release(0, 2);
   await flush();
   assert.equal(h.edgeDraws(), draws + 2, 'two notes in one frame batch redraw the lines once');
   assert.equal(h.cards().filter(c => c.classes.has('vam-node-loading')).length, 1);
-  assert.equal(h.view.noteLoad.read, 3);
+  assert.equal(h.view.noteLoading.noteLoad.read, 3);
   h.release(3);
   await done;
 });
@@ -334,7 +334,7 @@ test('e: after the last note the loading state is gone, one full render follows,
   // The cards were first drawn short (grey bars) and end up tall and overlapping: opening still moves nothing.
   h.setHeights(300);
   await done;
-  assert.equal(h.view.noteLoad, null);
+  assert.equal(h.view.noteLoading.noteLoad, null);
   assert.equal(h.view.renders.length, 2, 'one frame and one final render');
   assert.equal(h.view.renders[1].some(c => c.loading), false);
   assert.equal(h.view.mapLayout.heightsSeenMap, h.doc.id);
@@ -351,7 +351,7 @@ test('f: closing the view while reading: no card, no render, no new read, no tim
   const done = h.open();
   await tick();
   assert.equal(h.reads.length, 8, 'eight reads in flight');
-  h.view.closed = true; h.view.mapQueue.viewEpoch++; h.view.mapQueue.mapOpenEpoch++; h.view.endNoteLoad();
+  h.view.closed = true; h.view.mapQueue.viewEpoch++; h.view.mapQueue.mapOpenEpoch++; h.view.noteLoading.endNoteLoad();
   assert.equal(frameTimers().length, 0, 'the delayed frame was cancelled');
   fireFrame();
   h.release(...h.nodes.keys());
@@ -360,7 +360,7 @@ test('f: closing the view while reading: no card, no render, no new read, no tim
   assert.equal(h.reads.length, 8, 'no further note is read');
   assert.equal(h.view.renders.length, 0);
   assert.deepEqual(h.writes, []);
-  assert.equal(h.view.noteLoad, null);
+  assert.equal(h.view.noteLoading.noteLoad, null);
 });
 
 test('f2: a frame batch queued before the close does nothing after it', async () => {
@@ -371,7 +371,7 @@ test('f2: a frame batch queued before the close does nothing after it', async ()
   await tick();
   assert.equal(clock.raf.length, 1);
   const rebuilt = h.cards()[0];
-  h.view.closed = true; h.view.mapQueue.mapOpenEpoch++; h.view.endNoteLoad();
+  h.view.closed = true; h.view.mapQueue.mapOpenEpoch++; h.view.noteLoading.endNoteLoad();
   flushRaf();
   assert.equal(h.cards()[0], rebuilt);
   h.release(1, 2);
@@ -387,7 +387,7 @@ test('g: opening the map that is already on screen keeps its cards and does not 
   gated.view.paintCount = 1; gated.view.path = MAP; gated.view.notes = notes;
   const done = gated.open();
   await tick();
-  assert.equal(gated.view.noteLoad, null);
+  assert.equal(gated.view.noteLoading.noteLoad, null);
   assert.equal(frameTimers().length, 0);
   assert.equal(gated.view.notes, notes, 'the cards stay until the read ends');
   gated.release(0, 1, 2);
@@ -425,7 +425,7 @@ test('i: a fast read draws once, as before, and leaves no timer or frame behind'
   assert.equal(h.view.renders.length, 1);
   assert.equal(frameTimers().length, 0);
   assert.equal(clock.raf.length, 0);
-  assert.equal(h.view.noteLoad, null);
+  assert.equal(h.view.noteLoading.noteLoad, null);
   assert.equal(h.view.renders[0].some(c => c.loading), false);
 });
 
@@ -465,7 +465,7 @@ test('k: a failing read ends the loading state, draws what is known and passes t
   h.view.mapWrite.hydrate = async () => { throw new Error('boom'); };
   const done = h.open();
   await assert.rejects(done, /boom/);
-  assert.equal(h.view.noteLoad, null);
+  assert.equal(h.view.noteLoading.noteLoad, null);
   assert.equal(frameTimers().length, 0);
   assert.equal(h.view.renders.length, 1, 'the map is drawn once, not left half read');
 });
@@ -483,15 +483,15 @@ test('l: the previous map\'s sources are gone before the first frame', async () 
 
 test('m: wiring: the outline waits, settle returns first, the open clears its state in finally, onClose cancels it', () => {
   const source = fs.readFileSync(nodePath.join(__dirname, '..', 'experiences', 'visual-map', 'view.ts'), 'utf8');
-  assert.match(source, /if \(!this\.noteLoad\) this\.plugin\.syncOutline\(this\.map, this\.notes, this\);/);
+  assert.match(source, /if \(!this\.noteLoading\.noteLoad\) this\.plugin\.syncOutline\(this\.map, this\.notes, this\);/);
   const settle = source.slice(source.indexOf('private settleCardHeights('));
-  assert.ok(settle.indexOf('if (this.noteLoad) return;') > 0 && settle.indexOf('if (this.noteLoad) return;') < settle.indexOf('const now = new Map'));
+  assert.ok(settle.indexOf('if (this.noteLoading.noteLoad) return;') > 0 && settle.indexOf('if (this.noteLoading.noteLoad) return;') < settle.indexOf('const now = new Map'));
   const open = source.slice(source.indexOf('private async openMapInMutation('), source.indexOf('private async recoverInterruptedNotes('));
   assert.ok(open.indexOf('await this.mapWrite.hydrate(') < open.indexOf('await this.recoverInterruptedNotes(isCurrent)'));
-  assert.ok(open.indexOf('await this.recoverInterruptedNotes(isCurrent)') < open.indexOf('this.endNoteLoad(load);\n      this.render();'));
-  assert.match(open, /finally \{\s*this\.endNoteLoad\(load\);\s*\}/);
+  assert.ok(open.indexOf('await this.recoverInterruptedNotes(isCurrent)') < open.indexOf('this.noteLoading.endNoteLoad(load);\n      this.render();'));
+  assert.match(open, /finally \{\s*this\.noteLoading\.endNoteLoad\(load\);\s*\}/);
   const close = source.slice(source.indexOf('async onClose('), source.indexOf('async onClose(') + 5000);
-  assert.match(close, /this\.mapQueue\.mapOpenEpoch\+\+;\s*this\.endNoteLoad\(\);/);
+  assert.match(close, /this\.mapQueue\.mapOpenEpoch\+\+;\s*this\.noteLoading\.endNoteLoad\(\);/);
 });
 
 // contentEl is the support-dom element: give the status line the connected flag Obsidian's elements have.
@@ -518,7 +518,7 @@ test('n: the progress line shows N / M as reads arrive (failed reads count), is 
   h.release(0, 2);
   await done;
   assert.equal(statusEls(h).filter(e => !e.removed).length, 0);
-  assert.equal(h.view.loadStatusEl, null);
+  assert.equal(h.view.noteLoading.loadStatusEl, null);
 });
 
 test('o: a repaint during the load recreates the line; closing mid-load removes it', async () => {
@@ -528,15 +528,15 @@ test('o: a repaint during the load recreates the line; closing mid-load removes 
   await tick(); fireFrame();
   h.release(0);
   await flush();
-  h.view.loadStatusEl.isConnected = false; h.view.contentEl.children = [];
+  h.view.noteLoading.loadStatusEl.isConnected = false; h.view.contentEl.children = [];
   h.view.render();
   const els = statusEls(h);
   assert.equal(els.length, 1);
   assert.equal(els[0].text, 'Reading topic notes 1 / 3');
-  const shown = h.view.loadStatusEl;
+  const shown = h.view.noteLoading.loadStatusEl;
   await h.view.onClose();
   assert.equal(shown.removed, true);
-  assert.equal(h.view.loadStatusEl, null);
+  assert.equal(h.view.noteLoading.loadStatusEl, null);
   h.release(1, 2);
   await done;
 });
@@ -546,7 +546,7 @@ test('p: a fast open never creates the progress line', async () => {
   trackConnected(h);
   await h.open();
   assert.equal(statusEls(h).length, 0);
-  assert.equal(h.view.loadStatusEl, null);
+  assert.equal(h.view.noteLoading.loadStatusEl, null);
 });
 
 // ---- Fix batch 1: nothing edits, runs AI or writes while the notes are read -----------------------------------------
@@ -554,7 +554,7 @@ const loadingHarness = async () => {
   const h = await harness();
   const done = h.open();
   await tick(); fireFrame();
-  assert.equal(h.view.notesLoading(), true);
+  assert.equal(h.view.noteLoading.notesLoading(), true);
   return { h, done, finish: async () => { h.release(0, 1, 2); await done; } };
 };
 const guardSource = name => {
@@ -568,8 +568,8 @@ test('q (B1): a card rebuilt in place is locked again, and no card action starts
   const { h, finish } = await loadingHarness();
   const { view } = h;
   let locks = 0;
-  const lock = view.lockWhileLoading.bind(view);
-  view.lockWhileLoading = () => { locks++; lock(); };
+  const lock = view.noteLoading.lockWhileLoading.bind(view);
+  view.noteLoading.lockWhileLoading = () => { locks++; lock(); };
   h.release(0);
   await flush();
   assert.ok(locks > 0, 'the rebuild re-applies the lock');
@@ -581,7 +581,7 @@ test('q (B1): a card rebuilt in place is locked again, and no card action starts
   assert.equal(view.selection.state.multiSelected.size, 0);
   // The remaining entry points start with the same guard.
   for (const name of ['discardSynthesis', 'retrySynthesis', 'openSelectionSynthesis', 'retrySelectionSynthesis'])
-    assert.match(guardSource(name), /\{\n    if \(this\.notesLoading\(\)\) return;/, name);
+    assert.match(guardSource(name), /\{\n    if \(this\.(noteLoading\.)?notesLoading\(\)\) return;/, name);
   await finish();
 });
 
@@ -591,7 +591,7 @@ test('q2 (B1): lockWhileLoading disables card buttons', async () => {
   const card = view.contentEl.createDiv('vam-node');
   const button = card.createEl('button', { text: 'Rerun' });
   button.closest = () => null;
-  view.lockWhileLoading();
+  view.noteLoading.lockWhileLoading();
   assert.equal(button.disabled, true);
   await finish();
 });
@@ -640,7 +640,7 @@ test('v (M3): a repaint when reading ends during a drag waits for the drop', asy
   const { h, finish } = await loadingHarness();
   const { view } = h;
   await finish();
-  assert.equal(view.notesLoading(), false);
+  assert.equal(view.noteLoading.notesLoading(), false);
   view.canvasHold.dragging = true; view.canvasHold.dragOrigin = { id: view.map.id, path: view.path };
   let cleaned = 0;
   view.canvasHold.dragCleanup = () => { cleaned++; };
@@ -674,11 +674,11 @@ test('x (D1): the progress line is lifted above the zoom controls only when they
   const el = { getBoundingClientRect: () => ({ left: 396, right: 532, top: 749, bottom: 765 }), removeClass: n => classes.delete(n), toggleClass: (n, on) => (on ? classes.add(n) : classes.delete(n)), style: { setProperty: (k, v) => props.set(k, v) } };
   let zoom = { getBoundingClientRect: () => ({ left: 462, right: 748, top: 723, bottom: 763, height: 40 }) };
   view.contentEl.querySelector = sel => (sel === '.vam-zoom-controls' ? zoom : null);
-  view.liftLoadStatus(el);
+  view.noteLoading.liftLoadStatus(el);
   assert.equal(classes.has('is-lifted'), true);
   assert.equal(props.get('--vam-load-lift'), '44px');
   zoom = { getBoundingClientRect: () => ({ left: 560, right: 748, top: 723, bottom: 763, height: 40 }) };
-  view.liftLoadStatus(el);
+  view.noteLoading.liftLoadStatus(el);
   assert.equal(classes.has('is-lifted'), false, 'a wide canvas keeps the line at the bottom');
   assert.equal(props.get('--vam-load-lift'), '0px');
   const css = fs.readFileSync(nodePath.join(__dirname, '..', 'styles.css'), 'utf8');
@@ -690,7 +690,7 @@ test('y (P1): the research progress in the header is not drawn while reading', a
   const source = fs.readFileSync(nodePath.join(__dirname, '..', 'experiences', 'visual-map', 'view.ts'), 'utf8');
   const call = source.indexOf('this.renderResearchProgress(toolbar)');
   assert.ok(call > 0);
-  assert.match(source.slice(call - 160, call), /!this\.notesLoading\(\)/);
+  assert.match(source.slice(call - 160, call), /!this\.noteLoading\.notesLoading\(\)/);
 });
 
 // A cover picture arrives after the first look (a fresh start, or a tab Obsidian restores, knows no picture shape yet): the card

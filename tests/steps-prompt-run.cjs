@@ -2331,13 +2331,13 @@ test('V3.3 P1.2: while notes are still loading (read-only) the toolbar offers on
   let opened = 0; h.view.openDetails = () => { opened++; };
   const buttons = tools => findAll(tools, i => i.tag === 'button');
   const hasCls = (i, cls) => !!i.cls?.split(' ').includes(cls);
-  h.view.noteLoad = { pending: true };
+  h.view.noteLoading.noteLoad = { pending: true };
   const loading = element('div');
   h.view.paintCardToolbar(loading, node, true);
   assert.deepEqual(buttons(loading).map(b => [hasCls(b, 'vam-detail-button'), hasCls(b, 'vam-card-tool-more')]), [[true, false], [false, true]], 'read-only: Note and ⋯ only');
   buttons(loading)[0].click();
   assert.equal(opened, 1, 'Note only reads, so it works while read-only');
-  h.view.noteLoad = null;
+  h.view.noteLoading.noteLoad = null;
   const ready = element('div');
   h.view.paintCardToolbar(ready, node, true);
   assert.ok(buttons(ready).length > 1, 'editable again: the other tools are back');

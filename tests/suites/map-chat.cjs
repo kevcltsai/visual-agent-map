@@ -10772,7 +10772,7 @@ integrationTest('P3 (i) auto-apply: Stop before the failure arrives, or while th
 });
 integrationTest('P3 review M1/L1: a retry that cannot be sent (notes loading) ends the chain as failed; the toggle turned off mid-round is read live, so no retry', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); h.view.chatTurn.setChatAutoApply(true); const chat = h.open(); const spy = chainSpy(chat);
-  chainReplies(h, () => { h.view.notesLoading = () => true; throw new Error('provider exited with code 1'); }, say('never', [], ''));
+  chainReplies(h, () => { h.view.noteLoading.notesLoading = () => true; throw new Error('provider exited with code 1'); }, say('never', [], ''));
   h.type('go'); await h.view.chatControl.sendMapChat(); await until(() => h.view.chatChain === null); void spy; assert.equal(chat.transcript().at(-1).error, true); assert.equal(h.control.requests.length, 1, 'no second request'); assert.equal(h.view.chatChain, null, 'not stuck in the round');
   const g = await harness(); await g.view.mapWrite.hydrate(); g.view.chatTurn.setChatAutoApply(true); const gchat = g.open(); const gspy = chainSpy(gchat);
   chainReplies(g, () => { g.view.chatTurn.setChatAutoApply(false); throw new Error('provider exited with code 1'); }, say('never', [], ''));

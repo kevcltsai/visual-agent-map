@@ -1198,7 +1198,7 @@ integrationTest('the retry of a failed subtree-chain step keeps the fresh defaul
   const failures = [];
   await f.view.startSynthesis(f.parent, { ...f.options(), subtreeIntegration: true }, 'Integrate', m => failures.push(m), () => {});
   assert.equal(failures.length, 1); assert.equal(f.view.plugin.topicRuns.syntheses(f.view).topics.get(f.parent.path).state, 'failed');
-  f.plugin.confirmAiUsage = async (_model, run) => run(); f.view.notesLoading = () => false;
+  f.plugin.confirmAiUsage = async (_model, run) => run(); f.view.noteLoading.notesLoading = () => false;
   f.view.retrySynthesis(f.parent);
   await until(() => f.contexts.length === 2 && !f.view.plugin.topicRuns.syntheses(f.view).topics.has(f.parent.path));
   assert.equal(f.contexts[1].updateMode, 'fresh'); assert.ok(f.contexts[1].subtreeOutline);
@@ -3341,7 +3341,7 @@ integrationTest('map sources: multi research (dialog, other-provider retry) send
   assert.deepEqual(plain(h.runs[0].options.referenceGroups.map(group => group.id)), ['map-source', 'chat-turn'], 'a group the request already carries is not added twice');
   for (const finish of h.finish.values()) finish();
   await until(() => h.plugin.expansionBatches.get(h.key).status !== 'running');
-  h.runs.length = 0; h.view.notesLoading = () => false;
+  h.runs.length = 0; h.view.noteLoading.notesLoading = () => false;
   await h.view.retryWithOtherProvider(h.nodes, 'model-b');
   await until(() => h.runs.length === 2);
   for (const run of h.runs) assert.ok(hasMapSource(run.options.referenceGroups), 'the switch-model retry carries the sources'); assert.equal(h.runs[0].runOnce.model, 'model-b');

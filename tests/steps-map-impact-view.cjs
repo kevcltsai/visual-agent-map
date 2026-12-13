@@ -68,9 +68,9 @@ test('F09 while the notes load the Impact analysis row is greyed with "notes loa
   const h = await harness();
   const row = () => cardMenu(h, h.ids.root).find(i => i.title === 'Impact analysis');
   assert.ok(!row().disabled, 'loaded: enabled');
-  h.view.noteLoad = { framed: false };
+  h.view.noteLoading.noteLoad = { framed: false };
   assert.equal(row().disabled, true, 'loading: greyed');
-  h.view.noteLoad = null;
+  h.view.noteLoading.noteLoad = null;
   assert.ok(!row().disabled, 'loaded again: enabled');
 });
 

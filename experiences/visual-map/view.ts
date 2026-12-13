@@ -6,6 +6,7 @@ import { CardDragDrop } from "./card-drag-drop";
 import { EmptyMap } from "./empty-map";
 import { CanvasChrome } from "./canvas-chrome";
 import { CardBookFace } from "./card-book-face";
+import { CardRunFace } from "./card-run-face";
 import { ImageDrop } from "./image-drop";
 import { ChatSources } from "./chat-sources";
 import { MapFiles } from "./map-files";
@@ -2070,6 +2071,25 @@ export class VisualAgentMapView extends ItemView {
       selection: () => this.selection,
       chapterRewrite: () => this.chapterRewrite,
       uiParts: () => this.uiParts
+    }));
+  }
+  private cardRunFaceState?: CardRunFace;
+  /** What a running, queued or failed AI task adds to a card's face: its status, stop, retry and suggestion buttons (card-run-face.ts). */
+  get cardRunFace(): CardRunFace {
+    return (this.cardRunFaceState ??= new CardRunFace({
+      session: () => this.session,
+      plugin: () => this.plugin,
+      cardPaintPass: () => this.cardPaintPass,
+      cardRuns: () => this.cardRuns,
+      researchStageClock: () => this.researchStageClock,
+      researchStatus: () => this.researchStatus,
+      selection: () => this.selection,
+      uiParts: () => this.uiParts,
+      runOwner: () => this,
+      cardShowsSources: (progress, note) => this.researchPaint.cardShowsSources(progress, note),
+      openNodePanel: (node, mode) => this.openNodePanel(node, mode),
+      retrySynthesis: node => this.synthesisDialog.retrySynthesis(node),
+      discardSynthesis: node => this.synthesisDialog.discardSynthesis(node)
     }));
   }
   private uiPartsState?: UiParts;
@@ -4454,44 +4474,7 @@ export class VisualAgentMapView extends ItemView {
     else this.researchStageClock.researchSigs.delete(node.path);
     const bookCard = this.cardBookFace.bookCardOf(node, note);
     if (!loading) {
-      const statusText = research
-        ? this.researchStageClock.researchStageText(research, !this.researchPaint.cardShowsSources(research, note))
-        : merging
-          ? t("ui.merging")
-          : active
-            ? t("ui.ai_running")
-            : queued
-              ? t("ui.research_queued")
-              : note?.status === "completed"
-                ? t("ui.researched")
-                : note
-                  ? topicStatusLabel(note.status, this.plugin.settings.language)
-                  : t("ui.note_missing");
-      // An unresearched topic (idea, not running or queued) has nothing to say, so it earns no pill; researched, running,
-      // queued, error and the rest do. Screen readers hear the status through the card label either way.
-      // An AI card says its state with one glyph by its name (paintPromptState), never a pill.
-      if (isAiCard(note)) {
-        /* nothing here */
-      } else if (research) {
-        const chip = header.createSpan({ cls: "vam-status vam-status-running" });
-        // Not a live region: this card is rebuilt on every render. Stage changes go through the view's announcer.
-        const stageEl = chip.createSpan({ cls: "vam-research-stage", text: statusText });
-        stageEl.setAttr("title", statusText);
-        const elapsedEl = chip.createSpan({
-          cls: "vam-research-elapsed",
-          text: this.researchStageClock.researchElapsedText(research.startedAt)
-        });
-        elapsedEl.setAttr("aria-hidden", "true");
-        this.researchStageClock.trackResearchElapsed(elapsedEl, research.startedAt);
-        if (research.slow)
-          header.createSpan({ cls: "vam-status vam-research-slow", text: t("ui.research_slow_waiting") });
-      } else if (!note || (note.status !== "idea" && note.status !== "completed") || active || queued) {
-        const chip = header.createSpan({
-          cls: `vam-status vam-status-${active ? "running" : queued ? "queued" : (note?.status ?? "error")}`,
-          text: statusText
-        });
-        if (active) chip.setAttr("role", "status");
-      }
+      const statusText = this.cardRunFace.paintStatus(header, note, research, merging, active, queued);
       this.cardBookFace.paintBookHeader(header, node, note, bookCard);
       if (note) {
         if (showsToResearch(kind, note.status))
@@ -4553,82 +4536,17 @@ export class VisualAgentMapView extends ItemView {
       errorDetails.push(failure.text);
       if (failure.technical) technicalDetails.push(failure.technical);
     }
-    if (batch) {
-      const currentNode = batch.currentPath ? this.map?.nodes.find(item => item.path === batch.currentPath) : undefined;
-      const currentTitle = currentNode ? this.notes.get(currentNode.id)?.title : undefined;
-      const label = this.researchStatus.batchProgressLabel(
-        t("ui.shallow_research_counts", batch.succeeded, batch.total),
-        batch,
-        currentTitle ? t("ui.shallow_research_current", currentTitle) : undefined
-      );
-      // A batch that finished without a failure says nothing: the card face carries no success label.
-      if (batch.status === "running" || batch.failures.length)
-        header.createSpan({
-          cls: `vam-status vam-status-${batch.status === "running" ? "running" : "error"}`,
-          text: label
-        });
-      if (batch.status === "running")
-        this.uiParts
-          .button(header, t("ui.stop_research"), () => this.plugin.expansionCoordinator.stop(node.path))
-          .addClass("vam-node-stop");
-      if (batch.failures.length) {
-        const failure = header.createSpan({
-          cls: "vam-status vam-status-error",
-          text: `${batch.failures.length} ${t("ui.failed")}`
-        });
-        failure.setAttr("title", batch.failures.join("\n"));
-        for (const raw of batch.failures) {
-          const failure = cardFailure(raw);
-          errorDetails.push(failure.text);
-          if (failure.technical) technicalDetails.push(failure.technical);
-        }
-      }
-      this.researchStatus.renderRetryFailedButton(tools, node.path, batch);
-    }
-    const parentNode = node.parentId ? this.cardPaintPass.mapNodeById(node.parentId) : undefined;
-    const batchChild = !!parentNode && !!this.plugin.expansionCoordinator?.isRunning(parentNode.path);
-    const stop = this.cardRuns.headerStop(node, batchChild);
-    if (stop) this.uiParts.button(header, t(stop.label), stop.abort).addClass("vam-node-stop");
-    if (research?.slow && research.resend)
-      this.uiParts.button(header, t("ui.research_resend"), () =>
-        this.plugin.researchProgress.get(node.path)?.resend?.()
-      );
-    if (research?.stage === "charts")
-      this.uiParts
-        .button(header, t("ui.stop_adding_charts"), () => this.plugin.abortChartJobs(node.path))
-        .addClass("vam-node-stop");
-    const pendingCount = this.plugin.topicRuns.pending(node.path)?.length ?? 0;
-    if (pendingCount && !this.selection.state.multiSelectMode)
-      this.uiParts
-        .button(tools, t("ui.view_0_expansion_suggestions", pendingCount), () => this.openNodePanel(node, "proposals"))
-        .addClass("vam-badge-new");
-    // A research that failed with a provider error (quota, login, unavailable model) offers one retry on the other provider.
-    if (
-      note?.status === "error" &&
-      !this.selection.state.multiSelectMode &&
-      !active &&
-      !queued &&
-      !research &&
-      !merging
-    )
-      this.researchStatus.renderOtherProviderButton(tools, [node]);
-    const synthesis = this.plugin.topicRuns.syntheses(this).topics.get(node.path);
-    if (synthesis && synthesis.mapPath === this.path && !this.selection.state.multiSelectMode) {
-      if (synthesis.state === "running") {
-        if (synthesis.progress) header.createSpan({ cls: "vam-status vam-status-running", text: synthesis.progress });
-        this.uiParts
-          .button(header, t("ui.stop_research"), () => this.plugin.topicRuns.stopSynthesis(this, node.path))
-          .addClass("vam-node-stop");
-      } else if (synthesis.state !== "directions") {
-        header.createSpan({
-          cls: "vam-status vam-status-error",
-          text: synthesis.state === "cancelled" ? t("ui.ai_task_cancelled") : t("ui.failed"),
-          attr: { title: synthesis.progress }
-        });
-        this.uiParts.button(tools, t("ui.try_again"), () => this.synthesisDialog.retrySynthesis(node));
-        this.uiParts.button(tools, t("ui.discard_synthesis"), () => this.synthesisDialog.discardSynthesis(node));
-      }
-    }
+    this.cardRunFace.paintRuns(node, note, {
+      header,
+      tools,
+      errorDetails,
+      technicalDetails,
+      research,
+      batch,
+      merging,
+      active,
+      queued
+    });
     // The link count and model name close the toolbar (after every action button above).
     const meta = toolsMetaCells.get(tools);
     if (meta) tools.appendChild(meta);

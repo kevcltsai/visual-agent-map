@@ -11,7 +11,7 @@ import type { MapWrite } from "./map-write";
 import type { RunAvailability } from "./run-availability";
 import type { CardRuns } from "./card-runs";
 import type VisualAgentMapPlugin from "../../main";
-import { t } from "../../i18n";
+import { t, type ContentLanguage } from "../../i18n";
 import type { MapSession } from "./session/map-session";
 import { type MapDocument, type MapNode } from "../../map-model";
 import { type Note } from "../../repository";
@@ -43,6 +43,22 @@ export interface TopicChatTurnHost {
     observer?: SynthesisObserver & { onWritten?: () => void }
   ): Promise<void>;
   mapWrite(): MapWrite;
+}
+
+/** One running research or synthesis request: what its steps share. */
+interface TopicChatJob {
+  entry: TopicChatEntry;
+  node: MapNode;
+  note: Note;
+  text: string;
+  controller: AbortController;
+  steers: TopicChatSteers;
+  userTurn: TopicChatTurn;
+  depth: IntegrationDepth | undefined;
+  language: ContentLanguage;
+  live: () => boolean;
+  hooks: BackgroundHooks;
+  endHooks: () => void;
 }
 
 /** Runs the topic chat requests of one view to their told result, and what their replies go through. */
@@ -178,210 +194,25 @@ export class TopicChatTurns {
       }
       began = true;
       hooks.begin(controller, kind === "research" ? "research" : undefined);
+      const job: TopicChatJob = {
+        entry,
+        node,
+        note,
+        text,
+        controller,
+        steers,
+        userTurn,
+        depth,
+        language,
+        live,
+        hooks,
+        endHooks
+      };
       if (kind === "research") {
-        const { result, failure, media } = await this.topicChatWork.runTopicChatResearch(
-          node,
-          note,
-          language,
-          text,
-          controller.signal,
-          endHooks,
-          endHooks,
-          steers,
-          true,
-          oneTimeMediaFrom(text)
-        );
-        endHooks();
-        const stopped =
-          controller.signal.aborted ||
-          failure === t("ui.research_stopped_existing_content_was_preserved") ||
-          failure === t("ui.ai_task_cancelled");
-        if (result) {
-          // The window is closed: the usual Notice tells it.
-          if (!this.topicChatRequest.topicChatOpenFor(entry)) hooks.completed?.("research");
-          this.settleTopicChat(
-            entry,
-            [
-              `${t("ui.topic_chat_research_done")} ${media ?? researchMediaLine(this.runAvailability.modeOptions(), { images: false, videos: false })}`,
-              researchProofLine(result.proof ? [result.proof] : []),
-              researchImageLine(result.image ? [result.image] : [])
-            ]
-              .filter(Boolean)
-              .join(" "),
-            live,
-            false,
-            "done"
-          );
-        } else if (stopped) this.settleTopicChat(entry, t("ui.topic_chat_stopped"), live, false, "stopped");
-        else if (failure) this.settleTopicChat(entry, t("ui.topic_chat_failed_0", failure), live, true, "failed");
-        else this.settleTopicChat(entry, t("ui.topic_chat_result_unknown"), live, true, "failed");
+        await this.runResearch(job);
         return;
       }
-      // synthesize: subtopics that were never researched are researched first (same mode), then everything is integrated.
-      const children = this.map?.nodes.filter(item => item.parentId === node.id).length ?? 0;
-      // A chosen depth over a deeper subtree: the subtopics below are handled first, one step after the other, then the root.
-      let chain: SubtreeChainOutcome | null = null;
-      if (depth !== undefined && subtreeStats(this.cardContext.subtreePlanNodes(), node.id).levels > 1) {
-        chain = await this.topicChatWork.runSubtreeChain(
-          entry,
-          node,
-          language,
-          controller,
-          steers,
-          depth,
-          live,
-          oneTimeMediaFrom(text)
-        );
-        if (chain.halt) {
-          endHooks();
-          if (chain.halt === "failed")
-            this.settleTopicChat(
-              entry,
-              t("ui.topic_chat_failed_0", t("ui.topic_chat_failed_subtree")),
-              live,
-              true,
-              "failed"
-            );
-          else
-            this.settleTopicChat(
-              entry,
-              [t("ui.topic_chat_subtree_stopped_0_1", chain.done, chain.total), chain.reason].filter(Boolean).join(" "),
-              live,
-              false,
-              "stopped"
-            );
-          return;
-        }
-      }
-      const toResearch = (chain ? [] : (this.map?.nodes ?? [])).filter(item => {
-        if (item.parentId !== node.id) return false;
-        const status = this.notes.get(item.id)?.status;
-        return (status === "idea" || status === "error") && !this.cardRuns.holds(item, "chat");
-      });
-      let researchedFirst = 0;
-      const web: ResearchWebTally = chain?.web ?? { searches: 0 };
-      if (toResearch.length) {
-        // The subtopic researches take no additions (they are not this request): what is typed meanwhile waits, and goes
-        // into the integration's text below, once.
-        steers.live(false);
-        for (const child of toResearch) {
-          if (controller.signal.aborted || !live()) break;
-          const childNote = await this.plugin.repo.readNote(child.path, this.map ?? undefined);
-          const done = await this.topicChatWork.runTopicChatResearch(
-            child,
-            childNote,
-            language,
-            "",
-            controller.signal,
-            undefined,
-            undefined,
-            undefined,
-            true,
-            oneTimeMediaFrom(text)
-          );
-          if (done.result) researchedFirst++;
-          tallyResearch(web, done.result);
-        }
-        if (controller.signal.aborted) {
-          endHooks();
-          this.settleTopicChat(entry, t("ui.topic_chat_stopped"), live, false, "stopped");
-          return;
-        }
-        if (!researchedFirst) {
-          endHooks();
-          this.settleTopicChat(
-            entry,
-            t("ui.topic_chat_failed_0", t("ui.topic_chat_failed_children")),
-            live,
-            true,
-            "failed"
-          );
-          return;
-        }
-        await this.mapWrite.hydrate();
-      }
-      let direction = text;
-      if (toResearch.length || chain) {
-        const early = steers.takeQueued();
-        steers.live(true);
-        if (early.length) {
-          entry.steerFolded?.push(...early);
-          this.syncTopicSteerTurn(userTurn, entry.steerFolded ?? [], steers);
-          this.topicChatRequest.notifyTopicChat(entry);
-          direction = [text, ...early].join("\n\n");
-        }
-      }
-      let written = false;
-      let failure: string | undefined;
-      await this.startSynthesis(
-        node,
-        {
-          ...chatSynthesisOptions({
-            outputLanguage: language,
-            referenceGroups: await this.cardContext.readMapSourceGroups(controller.signal)
-          }),
-          // Only a chosen depth over a deeper subtree (the chain) sends the outline; a plain integration keeps its old form.
-          ...(depth !== undefined ? { subtreeIntegration: true } : {}),
-          signal: controller.signal,
-          onProgress: () => {},
-          steer: steers
-        },
-        direction,
-        message => {
-          failure = message;
-          endHooks();
-        },
-        endHooks,
-        {
-          isOpen: () => false,
-          accepted: cancel => controller.signal.addEventListener("abort", cancel, { once: true }),
-          onWritten: () => {
-            written = true;
-          }
-        }
-      );
-      endHooks();
-      const webText = researchWebLines(web).map(line => line.text);
-      if (written && chain) {
-        const finished = unresearchedList(this.cardContext.subtreePlanNodes(), node.id);
-        this.settleTopicChat(
-          entry,
-          [t("ui.topic_chat_subtree_done_0_1_2", chain.read, finished.total, chain.rewritten + 1), ...webText].join(
-            " "
-          ),
-          live,
-          false,
-          "done"
-        );
-      } else if (written)
-        this.settleTopicChat(
-          entry,
-          [
-            researchedFirst
-              ? t("ui.topic_chat_synthesis_researched_first_0_1", researchedFirst, children)
-              : t("ui.topic_chat_synthesis_done_0", children),
-            ...webText
-          ].join(" "),
-          live,
-          false,
-          "done"
-        );
-      else if (controller.signal.aborted || failure === t("ui.ai_task_cancelled"))
-        this.settleTopicChat(
-          entry,
-          chain ? t("ui.topic_chat_subtree_stopped_0_1", chain.done, chain.total) : t("ui.topic_chat_stopped"),
-          live,
-          false,
-          "stopped"
-        );
-      else
-        this.settleTopicChat(
-          entry,
-          t("ui.topic_chat_failed_0", failure ?? t("ui.ai_task_cancelled")),
-          live,
-          true,
-          "failed"
-        );
+      await this.runSynthesis(job);
     } catch (error) {
       endHooks();
       const stopped = controller.signal.aborted;
@@ -393,6 +224,235 @@ export class TopicChatTurns {
         stopped ? "stopped" : "failed"
       );
     }
+  }
+  private async runResearch(job: TopicChatJob): Promise<void> {
+    const { entry, node, note, text, controller, steers, language, live, hooks, endHooks } = job;
+    const { result, failure, media } = await this.topicChatWork.runTopicChatResearch(
+      node,
+      note,
+      language,
+      text,
+      controller.signal,
+      endHooks,
+      endHooks,
+      steers,
+      true,
+      oneTimeMediaFrom(text)
+    );
+    endHooks();
+    const stopped =
+      controller.signal.aborted ||
+      failure === t("ui.research_stopped_existing_content_was_preserved") ||
+      failure === t("ui.ai_task_cancelled");
+    if (result) {
+      // The window is closed: the usual Notice tells it.
+      if (!this.topicChatRequest.topicChatOpenFor(entry)) hooks.completed?.("research");
+      this.settleTopicChat(
+        entry,
+        [
+          `${t("ui.topic_chat_research_done")} ${media ?? researchMediaLine(this.runAvailability.modeOptions(), { images: false, videos: false })}`,
+          researchProofLine(result.proof ? [result.proof] : []),
+          researchImageLine(result.image ? [result.image] : [])
+        ]
+          .filter(Boolean)
+          .join(" "),
+        live,
+        false,
+        "done"
+      );
+    } else if (stopped) this.settleTopicChat(entry, t("ui.topic_chat_stopped"), live, false, "stopped");
+    else if (failure) this.settleTopicChat(entry, t("ui.topic_chat_failed_0", failure), live, true, "failed");
+    else this.settleTopicChat(entry, t("ui.topic_chat_result_unknown"), live, true, "failed");
+  }
+  private async runSynthesis(job: TopicChatJob): Promise<void> {
+    const { entry, node, text, controller, steers, userTurn, depth, language, live, endHooks } = job;
+    // synthesize: subtopics that were never researched are researched first (same mode), then everything is integrated.
+    const children = this.map?.nodes.filter(item => item.parentId === node.id).length ?? 0;
+    // A chosen depth over a deeper subtree: the subtopics below are handled first, one step after the other, then the root.
+    let chain: SubtreeChainOutcome | null = null;
+    if (depth !== undefined && subtreeStats(this.cardContext.subtreePlanNodes(), node.id).levels > 1) {
+      chain = await this.topicChatWork.runSubtreeChain(
+        entry,
+        node,
+        language,
+        controller,
+        steers,
+        depth,
+        live,
+        oneTimeMediaFrom(text)
+      );
+      if (chain.halt) {
+        endHooks();
+        if (chain.halt === "failed")
+          this.settleTopicChat(
+            entry,
+            t("ui.topic_chat_failed_0", t("ui.topic_chat_failed_subtree")),
+            live,
+            true,
+            "failed"
+          );
+        else
+          this.settleTopicChat(
+            entry,
+            [t("ui.topic_chat_subtree_stopped_0_1", chain.done, chain.total), chain.reason].filter(Boolean).join(" "),
+            live,
+            false,
+            "stopped"
+          );
+        return;
+      }
+    }
+    const toResearch = (chain ? [] : (this.map?.nodes ?? [])).filter(item => {
+      if (item.parentId !== node.id) return false;
+      const status = this.notes.get(item.id)?.status;
+      return (status === "idea" || status === "error") && !this.cardRuns.holds(item, "chat");
+    });
+    const web: ResearchWebTally = chain?.web ?? { searches: 0 };
+    const researchedFirst = toResearch.length ? await this.researchChildrenFirst(job, toResearch, web) : 0;
+    if (researchedFirst === null) return;
+    let direction = text;
+    if (toResearch.length || chain) {
+      const early = steers.takeQueued();
+      steers.live(true);
+      if (early.length) {
+        entry.steerFolded?.push(...early);
+        this.syncTopicSteerTurn(userTurn, entry.steerFolded ?? [], steers);
+        this.topicChatRequest.notifyTopicChat(entry);
+        direction = [text, ...early].join("\n\n");
+      }
+    }
+    let written = false;
+    let failure: string | undefined;
+    await this.startSynthesis(
+      node,
+      {
+        ...chatSynthesisOptions({
+          outputLanguage: language,
+          referenceGroups: await this.cardContext.readMapSourceGroups(controller.signal)
+        }),
+        // Only a chosen depth over a deeper subtree (the chain) sends the outline; a plain integration keeps its old form.
+        ...(depth !== undefined ? { subtreeIntegration: true } : {}),
+        signal: controller.signal,
+        onProgress: () => {},
+        steer: steers
+      },
+      direction,
+      message => {
+        failure = message;
+        endHooks();
+      },
+      endHooks,
+      {
+        isOpen: () => false,
+        accepted: cancel => controller.signal.addEventListener("abort", cancel, { once: true }),
+        onWritten: () => {
+          written = true;
+        }
+      }
+    );
+    endHooks();
+    this.settleSynthesis(job, { chain, researchedFirst, children, web, written, failure });
+  }
+  /** Researches the subtopics that never were; returns how many succeeded, or null when the request is already settled. */
+  private async researchChildrenFirst(
+    job: TopicChatJob,
+    toResearch: MapNode[],
+    web: ResearchWebTally
+  ): Promise<number | null> {
+    const { entry, text, controller, steers, language, live, endHooks } = job;
+    let researchedFirst = 0;
+    // The subtopic researches take no additions (they are not this request): what is typed meanwhile waits, and goes
+    // into the integration's text below, once.
+    steers.live(false);
+    for (const child of toResearch) {
+      if (controller.signal.aborted || !live()) break;
+      const childNote = await this.plugin.repo.readNote(child.path, this.map ?? undefined);
+      const done = await this.topicChatWork.runTopicChatResearch(
+        child,
+        childNote,
+        language,
+        "",
+        controller.signal,
+        undefined,
+        undefined,
+        undefined,
+        true,
+        oneTimeMediaFrom(text)
+      );
+      if (done.result) researchedFirst++;
+      tallyResearch(web, done.result);
+    }
+    if (controller.signal.aborted) {
+      endHooks();
+      this.settleTopicChat(entry, t("ui.topic_chat_stopped"), live, false, "stopped");
+      return null;
+    }
+    if (!researchedFirst) {
+      endHooks();
+      this.settleTopicChat(
+        entry,
+        t("ui.topic_chat_failed_0", t("ui.topic_chat_failed_children")),
+        live,
+        true,
+        "failed"
+      );
+      return null;
+    }
+    await this.mapWrite.hydrate();
+    return researchedFirst;
+  }
+  private settleSynthesis(
+    job: TopicChatJob,
+    result: {
+      chain: SubtreeChainOutcome | null;
+      researchedFirst: number;
+      children: number;
+      web: ResearchWebTally;
+      written: boolean;
+      failure: string | undefined;
+    }
+  ): void {
+    const { entry, node, controller, live } = job;
+    const { chain, researchedFirst, children, web, written, failure } = result;
+    const webText = researchWebLines(web).map(line => line.text);
+    if (written && chain) {
+      const finished = unresearchedList(this.cardContext.subtreePlanNodes(), node.id);
+      this.settleTopicChat(
+        entry,
+        [t("ui.topic_chat_subtree_done_0_1_2", chain.read, finished.total, chain.rewritten + 1), ...webText].join(" "),
+        live,
+        false,
+        "done"
+      );
+    } else if (written)
+      this.settleTopicChat(
+        entry,
+        [
+          researchedFirst
+            ? t("ui.topic_chat_synthesis_researched_first_0_1", researchedFirst, children)
+            : t("ui.topic_chat_synthesis_done_0", children),
+          ...webText
+        ].join(" "),
+        live,
+        false,
+        "done"
+      );
+    else if (controller.signal.aborted || failure === t("ui.ai_task_cancelled"))
+      this.settleTopicChat(
+        entry,
+        chain ? t("ui.topic_chat_subtree_stopped_0_1", chain.done, chain.total) : t("ui.topic_chat_stopped"),
+        live,
+        false,
+        "stopped"
+      );
+    else
+      this.settleTopicChat(
+        entry,
+        t("ui.topic_chat_failed_0", failure ?? t("ui.ai_task_cancelled")),
+        live,
+        true,
+        "failed"
+      );
   }
   private settleTopicChat(...args: Parameters<TopicChatRun["settle"]>): void {
     this.topicChatRequest.topicChatRun.settle(...args);

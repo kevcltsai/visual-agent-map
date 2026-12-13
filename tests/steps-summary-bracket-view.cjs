@@ -326,7 +326,7 @@ test('T6 P3 entries (counterexample 15, D4/D10): Note style… only for one regu
   assert.deepEqual(opened, [h.ids.b], 'the right-click entry opens the chooser for that topic');
   opened.length = 0;
   const more = { getBoundingClientRect: () => ({ left: 10, bottom: 20 }) };
-  h.view.openCardMoreMenu(more, h.view.map.nodes.find(n => n.id === h.ids.b));
+  h.view.cardMenu.openCardMoreMenu(more, h.view.map.nodes.find(n => n.id === h.ids.b));
   assert.deepEqual(contextTitles.slice(contextTitles.indexOf('Card settings…')), titles(), 'the right-click lists the More list in its order');
   h.menus.at(-1).items.find(i => i.title === 'Note style…').click();
   assert.deepEqual(opened, [h.ids.b], 'the entry opens the chooser for the topic of the More list');
@@ -344,7 +344,7 @@ test('T6 P3 entries (counterexample 15, D4/D10): Note style… only for one regu
     const before = g.menus.length;
     g.view.onCanvasContextMenu({ clientX: 1, clientY: 1, preventDefault() {}, target: { closest: selector => (selector === '.vam-node' ? gcard : null) } });
     assert.equal(g.menus.length, before, `${mode}: no menu, so no Note style…`);
-    g.view.openCardMoreMenu(more, g.view.map.nodes.find(n => n.id === g.ids.b));
+    g.view.cardMenu.openCardMoreMenu(more, g.view.map.nodes.find(n => n.id === g.ids.b));
     assert.equal(g.menus.length, before, `${mode}: no More list either`);
   }
 });
@@ -366,7 +366,7 @@ test('entries: right-click on a card offers the bracket for the multi-selection 
   h.view.onCanvasContextMenu(event());
   assert.equal(h.menus.at(-1).items.some(i => i.title === 'Add summary bracket'), true, 'one card (B07): the bracket is in the right-click menu as in the toolbar More list');
   assert.equal(h.menus.at(-1).mouse, true, 'a mouse right-click opens the menu at the pointer');
-  h.view.openCardMoreMenu({ getBoundingClientRect: () => ({ left: 10, bottom: 20 }) }, h.view.map.nodes.find(n => n.id === h.ids.b));
+  h.view.cardMenu.openCardMoreMenu({ getBoundingClientRect: () => ({ left: 10, bottom: 20 }) }, h.view.map.nodes.find(n => n.id === h.ids.b));
   const entryTitles = h.menus.at(-1).items.map(i => i.title);
   assert.deepEqual(entryTitles.slice(entryTitles.indexOf('Add summary bracket'), entryTitles.indexOf('Add summary bracket') + 3), ['Add summary bracket', 'Tidy this branch', 'Note style…'], 'A10: the ⋯ menu adds "Tidy this branch" after the bracket; T6 P3 added the topic note style entry after the bracket (D4)');
   assert.deepEqual(plain(h.menus.at(-1).at), { x: 10, y: 20 }, 'the More list opens under its button');
@@ -459,7 +459,7 @@ test('C1 card context menu (B07): one topic gets the toolbar actions, then the �
   h.view.toggleCollapsed = node => calls.push(['fold', node.id]);
   h.view.textNodes.addTextNodeUnder = node => calls.push(['text', node.id]);
   h.view.openDetails = node => calls.push(['details', node.id]);
-  h.view.openNoteInTab = node => calls.push(['tab', node.id]);
+  h.view.cardMenu.openNoteInTab = node => calls.push(['tab', node.id]);
   h.view.removeByKey = node => calls.push(['remove', node.id]);
   h.view.startCardSummaryEdit = node => calls.push(['summary', node.id]);
   h.view.summaries.addSummaryOver = ids => calls.push(['bracket', ...ids]);

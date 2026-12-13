@@ -382,7 +382,7 @@ test('V4: in a left map new, moved and copied topics and a fold re-layout go to 
   // The fold action is the card right-click menu's "Collapse subtopics" row (the card has no fold tool any more).
   const rows = [];
   const menu = { addItem(build) { const row = {}; const chain = { setTitle(v) { row.title = v; return chain; }, setIcon() { return chain; }, setDisabled() { return chain; }, setWarning() { return chain; }, setSubmenu: undefined, onClick(fn) { row.fn = fn; return chain; } }; build(chain); rows.push(row); return menu; }, addSeparator() { return menu; } };
-  h.view.addCardMenuActions(menu, h.named('Target'));
+  h.view.cardMenu.addCardMenuActions(menu, h.named('Target'));
   const fold = rows.find(row => row.title === 'Collapse subtopics');
   assert.ok(fold, 'the card menu has a Collapse subtopics row');
   fold.fn({ metaKey: false, ctrlKey: false }); await h.settled(); await h.settled();

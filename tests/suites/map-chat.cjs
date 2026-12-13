@@ -3920,7 +3920,7 @@ integrationTest('UX B10: "Create an empty mind map" clears the draft typed on th
   assert.match(visibleText(box), /This mind map has no topics yet\./); assert.doesNotMatch(visibleText(box), /＋ Topic|\+ Topic/, 'no pointer to the removed toolbar button');
   const addButtons = findAll(box, i => i.tag === 'button');
   assert.deepEqual(addButtons.map(b => b.text), ['+ Add first topic', '✦ AI root'], 'the empty canvas has the one "Add first topic" button and, since V3.3 A7, the secondary "✦ AI root" after it');
-  const opened = []; h.view.openAddMenu = (event, parent) => opened.push([event, parent]);
+  const opened = []; h.view.cardMenu.openAddMenu = (event, parent) => opened.push([event, parent]);
   addButtons[0].click(); assert.equal(opened.length, 1); assert.equal(opened[0][1], null, 'the button adds a top-level topic');
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
   assert.match(source, /this\.contentEl\.querySelector<HTMLElement>\("\.vam-empty \.vam-empty-add"\)\?\.focus\(\)/, 'the keyboard goes to the empty canvas "Add first topic"');
@@ -3958,7 +3958,7 @@ integrationTest('goal banner P3 (header simplify): no "+ Topic" or chevron; star
 });
 integrationTest('goal banner P3: the empty canvas button opens the add menu and the keyboard goes to it after "Create an empty mind map"', async () => {
   const h = await harness({ empty: true }); await h.view.mapWrite.hydrate();
-  const menu = []; h.view.openAddMenu = (event, parent) => menu.push(parent);
+  const menu = []; h.view.cardMenu.openAddMenu = (event, parent) => menu.push(parent);
   const box = element('div'); h.view.fillEmptyMap(box);
   const add = findAll(box, i => i.tag === 'button')[0];
   assert.equal(add.attrs.tabindex, undefined, 'Tab reaches it'); assert.ok(add.classes.includes('vam-empty-add'));

@@ -456,7 +456,7 @@ test('P4b: turning it back on removes the key; undo of that restores the none li
 
 test('P4b: the topic panel offers the cover toggle, aria-pressed while the cover is off; the topic menu no longer has it', async () => {
   const source = read('experiences/visual-map/view.ts');
-  const menu = source.match(/private openAddMenu\([\s\S]*?\n  }\n/)[0];
+  const menu = read('experiences/visual-map/card-menu.ts').match(/\n  openAddMenu\([\s\S]*?\n  }\n/)[0];
   assert.doesNotMatch(menu, /changeTopicCover|topic_cover/, 'the add menu is for adding topics only');
   // Card settings (2026-11-26): the cover switch sits in the first view of the card window, not in the folded "More" group.
   assert.match(source, /this\.cardCoverLayer\.renderCoverSection\(panel, node\);/, 'the cover switch is in the first view');

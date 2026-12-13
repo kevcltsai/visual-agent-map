@@ -65,6 +65,7 @@ import { BookStart } from "./book-start";
 import { CardToolbar, cardToolbars } from "./card-toolbar";
 import { PromptState } from "./prompt-state";
 import { CardKeys } from "./card-keys";
+import { CardMenu } from "./card-menu";
 import { CoverEditor } from "./cover-editor";
 import { ImageAnchors } from "./image-anchors";
 import { InspectorSections } from "./inspector-sections";
@@ -126,14 +127,12 @@ import { normalizeTopicLink, readTopicLinks, TOPIC_LINKS_MAX, type AddTopicLinkR
 import { TOPIC_COLORS, branchNoteIds } from "../../topic-colors";
 import { appendImageEmbed, withCover, type CoverFrame, type CoverLook } from "./card-cover";
 import { paintCardEdge, type CardEdgeEntry, type CardEdgeSide } from "./card-edge-entry";
-import { keepSubmenuBeside } from "./submenu-beside";
 import { cardIndex } from "./card-index";
 import { nextZoomTier } from "./zoom-tier";
 export { COVER_MAX_HEIGHT_RATIO, coverFrameRatio } from "./cover-layout";
 import {
   TOPIC_KIND_SHAPES,
   hasSvgShape,
-  kindIconId,
   renderShapeBackground,
   shapeInsets,
   showsToResearch
@@ -187,7 +186,7 @@ import { type DeletedMap, MapFile, type MapFileHost } from "./session/map-file";
 import { type Action, MapSession } from "./session/map-session";
 import { type StagedEdit } from "./session/staged-edit";
 import { MapSwitcherModal } from "../../ui/modals/map-switcher-modal";
-import { KeyboardShortcutsModal, shortcutLabel } from "../../ui/modals/keyboard-shortcuts-modal";
+import { KeyboardShortcutsModal } from "../../ui/modals/keyboard-shortcuts-modal";
 import {
   applyCollapseLevel,
   canParent,
@@ -270,7 +269,7 @@ import { errorNotice, actionNotice, stylePickerFor, type StylePicker } from "./n
 import type { Suggestion } from "../../ai/types";
 import { type TreeProposal } from "../../core/steps/structure-review/tree-proposals";
 import { placeHoverPreview, previewMetrics, shrinkHoverPreview, targetIs } from "../../ui/preview-utils";
-import { TOPIC_KINDS, type HypothesisLeaning, type HypothesisStrength, type TopicKind } from "../../note-values";
+import { type HypothesisLeaning, type HypothesisStrength, type TopicKind } from "../../note-values";
 import { hypothesisTagText, renderHypothesisTag } from "./hypothesis-label";
 import {
   bottomInsetFromRects,
@@ -330,9 +329,6 @@ import {
   actionsFor,
   CARD_ACTION_REASONS,
   CARD_COMMANDS,
-  CARD_TOOLBAR,
-  cardActionKind,
-  shortcutKeysFor,
   titleKeyFor,
   type CardActionContext,
   type CardActionHost,
@@ -3059,57 +3055,6 @@ export class VisualAgentMapView extends ItemView {
   }
   /** The side option on "+ Topic": one topic by default, or a pasted outline for several at once. */
   /**
-   * The "+" of a card and the toolbar's "+ Topic": a list of what to add (the six topic types and a text block). One pick makes
-   * it; Enter takes the first row, "Topic". Esc closes the list and adds nothing.
-   */
-  private openAddMenu(event: MouseEvent, parent: MapNode | null, afterTextId?: string): void {
-    if (this.presentation || this.runAvailability.bookLock().structure) return;
-    const menu = this.uiParts.newMenu();
-    this.uiParts.drawInDom(menu);
-    this.fillAddMenu(menu, parent, afterTextId);
-    menu.showAtMouseEvent(event);
-    // Enter on a freshly opened list takes its first row.
-    (menu as unknown as { select?: (index: number) => void }).select?.(0);
-  }
-  /** The add list's rows: the six topic types and, where text may follow, a text block. */
-  private fillAddMenu(menu: Menu, parent: MapNode | null, afterTextId?: string): void {
-    for (const kind of TOPIC_KINDS)
-      menu.addItem(item =>
-        item
-          .setTitle(t(TOPIC_KIND_SHAPES[kind].labelKey))
-          .setIcon(kindIconId(kind))
-          .onClick(() =>
-            this.whenEditing(() =>
-              this.mapQueue.enqueue(() =>
-                afterTextId
-                  ? this.addNode(parent, undefined, true, true, kind, false, {}, afterTextId)
-                  : this.addNode(parent, undefined, true, true, kind)
-              )
-            )
-          )
-      );
-    menu.addSeparator();
-    if (!aiCardsHidden() && !this.runAvailability.bookLock().ai)
-      menu.addItem(item => {
-        item
-          .setTitle(t("ui.ai_card"))
-          .setIcon("star")
-          .onClick(() => this.whenEditing(() => this.openAiCardPopover(null, parent, afterTextId)));
-        (item as unknown as { dom?: HTMLElement }).dom?.createSpan?.({
-          cls: "vam-menu-hint",
-          text: t("ui.ai_card_hint")
-        });
-      });
-    // Text after a text block is not offered: only topics follow a block.
-    if (this.canvasItemEdits.canEditText() && !afterTextId)
-      menu.addItem(item =>
-        item
-          .setTitle(t("ui.text_node_add"))
-          .setIcon("text-cursor-input")
-          .onClick(() => this.whenEditing(() => this.textNodes.addTextNodeUnder(parent)))
-      );
-  }
-  /**
    * Apply of the "Edit card" dialog: the cover/size/position/width write, then a changed title or summary through
    * noteChange (the same path as the map's rename and a summary write: validation, preview follow, undo bookkeeping).
    * Everything pushed is folded into ONE undo step.
@@ -4172,7 +4117,7 @@ export class VisualAgentMapView extends ItemView {
       mapQueue: () => this.mapQueue,
       selection: () => this.selection,
       noteLoading: () => this.noteLoading,
-      addCardActions: (menu, surface, node) => this.addCardActions(menu, surface, node)
+      addCardActions: (menu, surface, node) => this.cardMenu.addCardActions(menu, surface, node)
     }));
   }
   /** A new text block changes the map's structure: refused while a picture-book run locks it (decision #35); existing blocks stay editable. */
@@ -4232,7 +4177,7 @@ export class VisualAgentMapView extends ItemView {
       enqueue: work => this.mapQueue.enqueue(work),
       drawEdges: () => this.edgeLayer.drawEdges(),
       promoteTextNode: id => this.textMenu.promoteTextNode(id),
-      openAddMenu: (event, parent, afterTextId) => this.openAddMenu(event, parent, afterTextId),
+      openAddMenu: (event, parent, afterTextId) => this.cardMenu.openAddMenu(event, parent, afterTextId),
       openUnlinkMenu: (id, anchor) => this.textMenu.openUnlinkMenu(id, anchor),
       liveLinks: text => this.edgeLayer.liveLinks(text),
       suppressClicksUntil: time => (this.canvasHold.suppressClickUntil = time)
@@ -4522,7 +4467,7 @@ export class VisualAgentMapView extends ItemView {
       if (
         this.canvasItemEdits.canEditCanvasItems() ||
         target?.closest?.(".vam-canvas-image") ||
-        (this.cardMenuWhileLoading() && target?.closest?.(".vam-node"))
+        (this.cardMenu.cardMenuWhileLoading() && target?.closest?.(".vam-node"))
       )
         this.onCanvasContextMenu(event);
     });
@@ -4800,79 +4745,6 @@ export class VisualAgentMapView extends ItemView {
       });
     });
   }
-  /** The toolbar's ⋯: the card's actions that are not on its toolbar (card-actions.ts ruleMoreSet), in the list's order. */
-  private openCardMoreMenu(button: HTMLElement, node: MapNode): void {
-    if (!this.map || this.presentation) return;
-    const menu = this.uiParts.newMenu(node.id);
-    this.uiParts.drawInDom(menu);
-    this.addCardActions(menu, "more", node);
-    const box = button.getBoundingClientRect();
-    menu.showAtPosition({ x: box.left, y: box.bottom });
-  }
-  /**
-   * A card's right-click actions (card-actions.ts ruleContextSet): its toolbar's, a separator, then its ⋯ list. Remove (the
-   * list's last) only when the caller asks for it.
-   */
-  private addCardMenuActions(menu: Menu, node: MapNode, withRemove = false): void {
-    if (!this.map) return;
-    this.addCardActions(menu, "context", node, withRemove ? [] : ["remove"]);
-  }
-  /**
-   * The card actions `surface` offers for `node` (or for a canvas image, P5.3), in order: a separator after the toolbar's part
-   * and between groups. One that cannot run now stays, greyed, with its reason on the next line; a click checks again before it runs.
-   */
-  private addCardActions(
-    menu: Menu,
-    surface: "more" | "context",
-    node: MapNode | { image: { id: string; annotated: boolean } },
-    skip: readonly CardActionId[] = []
-  ): void {
-    const contextNow = (): CardActionContext =>
-      "image" in node ? { ...this.cardActionContext(null), image: node.image } : this.cardActionContext(node);
-    const ctx = { ...contextNow(), surface };
-    const kind = cardActionKind(ctx);
-    const toolbar: readonly CardActionId[] = kind === "card" || kind === "ai-card" ? CARD_TOOLBAR[kind] : [];
-    let section: number | "toolbar" | null = null;
-    for (const { action, availability } of actionsFor(surface, ctx)) {
-      if (skip.includes(action.id)) continue;
-      const next = toolbar.includes(action.id) ? "toolbar" : action.group;
-      if (section !== null && next !== section) menu.addSeparator();
-      section = next;
-      // The picture book draws its own row and submenu (book-chapter-rewrite.ts); greyed, it is a plain row with the reason.
-      if (action.id === "book" && availability.ok) {
-        action.run(ctx, { menu });
-        continue;
-      }
-      const run = (newTab: boolean, target?: Menu): void =>
-        this.whenEditing(() => {
-          const now = { ...contextNow(), surface };
-          if (action.available(now).ok) action.run(now, { newTab, menu: target });
-        });
-      let sub: Menu | undefined;
-      menu.addItem(item => {
-        item.setTitle(t(titleKeyFor(action, surface, ctx))).setIcon(action.iconFor?.(ctx) ?? action.icon);
-        if (action.warning) item.setWarning(true);
-        if (!availability.ok) {
-          item.setDisabled(true);
-          (item as unknown as { dom?: HTMLElement }).dom?.addClass("vam-menu-has-reason");
-          this.uiParts.menuHint(item, t(availability.reasonKey, ...(availability.reasonArgs ?? [])), "vam-menu-reason");
-          return;
-        }
-        if (action.id === "add-other") {
-          sub = (item as unknown as { setSubmenu?: () => Menu }).setSubmenu?.();
-          if (sub) keepSubmenuBeside(sub, menu);
-          return;
-        }
-        item.onClick(event => run(!!event && (event.metaKey || event.ctrlKey)));
-        const keys = shortcutKeysFor(action);
-        if (action.id === "open-note")
-          this.uiParts.menuHint(item, t("ui.card_menu_open_note_hint", shortcutLabel("Mod")));
-        else if (keys?.length) this.uiParts.menuHint(item, shortcutLabel(keys[0]));
-      });
-      // The other topic types fill its submenu (or this menu, where submenus are not drawn); choosing one adds the topic.
-      if (action.id === "add-other" && availability.ok) action.run(ctx, { menu: sub ?? menu });
-    }
-  }
   private planPreviewState?: PlanPreview;
   /** The dashed preview of the chat plan waiting for a yes (chat-plan-overlay.ts). */
   private get planPreview(): PlanPreview {
@@ -4944,18 +4816,6 @@ export class VisualAgentMapView extends ItemView {
   rerunBookChapterFromNote(notePath: string): string | null {
     return this.chapterRewrite.rerunFromNote(notePath);
   }
-  /** Opens the topic note in a new main-area tab (the details sidebar is the other way to read it). */
-  private openNoteInTab(node: MapNode): void {
-    const file = this.app.vault.getAbstractFileByPath(node.path);
-    if (!(file instanceof TFile)) {
-      new Notice(t("ui.the_file_was_moved_or_deleted_you_can_remove_this_node_from"));
-      return;
-    }
-    void this.app.workspace
-      .getLeaf("tab")
-      .openFile(file)
-      .catch(error => new Notice(error instanceof Error ? error.message : String(error)));
-  }
   /** Folds or unfolds a card's branch: the card's fold tool and its menu entry. */
   private toggleCollapsed(node: MapNode): void {
     // The Layout menu's "tidy after fold" switch: the whole map is re-arranged and the camera centres on this card.
@@ -5016,10 +4876,6 @@ export class VisualAgentMapView extends ItemView {
       this.toggleCollapsed(node);
     });
   }
-  /** True while the notes load on a map shown for editing: a card's list still opens, its writing rows greyed (the toolbar draws no ⋯ in topic selection, so no menu there). */
-  private cardMenuWhileLoading(): boolean {
-    return !!this.map && !this.presentation && this.noteLoading.notesLoading() && !this.selection.state.multiSelectMode;
-  }
   private onCanvasContextMenu(event: MouseEvent): void {
     const hit = event.target as Element | null;
     const refEl = hit?.closest?.<HTMLElement>(".vam-knowledge-ref");
@@ -5050,7 +4906,7 @@ export class VisualAgentMapView extends ItemView {
     }
     const card = hit?.closest?.<HTMLElement>(".vam-node");
     // While the notes load one card's list still opens, its rows that write greyed with the reason (decision #35, P1.1).
-    const loadingCard = this.cardMenuWhileLoading();
+    const loadingCard = this.cardMenu.cardMenuWhileLoading();
     if (card && !hit?.closest?.(INTERACTIVE_SELECTOR) && (this.summaries.canEditSummary() || loadingCard)) {
       const cardId = [...this.mapCanvas.cardEls].find(([, el]) => el === card)?.[0];
       if (cardId) {
@@ -5067,7 +4923,7 @@ export class VisualAgentMapView extends ItemView {
         const single = topic && !this.selection.state.multiSelectMode ? topic : undefined;
         if (single) {
           this.uiParts.drawInDom(menu);
-          this.addCardMenuActions(menu, single, true);
+          this.cardMenu.addCardMenuActions(menu, single, true);
         }
         // A selection of cards keeps these here.
         if (!single)
@@ -5761,7 +5617,7 @@ export class VisualAgentMapView extends ItemView {
       openStyle: (card, opener) => this.openStyleFor(card, opener),
       stopAi: card => this.cardRuns.stop(card.path),
       rename: card => this.startCardTitleEdit(card, { select: true }),
-      openNote: (card, newTab) => (newTab ? this.openNoteInTab(card) : this.openDetails(card)),
+      openNote: (card, newTab) => (newTab ? this.cardMenu.openNoteInTab(card) : this.openDetails(card)),
       addSummaryField: card => this.startCardSummaryEdit(card, 0),
       cardSettings: card => this.openNodePanel(card, "structure"),
       runCard: card => this.livingRun.startPromptRun([card.id]),
@@ -5770,7 +5626,7 @@ export class VisualAgentMapView extends ItemView {
       addSummary: ids => this.summaries.addSummaryOver(ids),
       tidyBranch: card => this.runTidy(card.id),
       noteStyle: card => void this.topicProperties.chooseTopicStyle(card),
-      fillAddMenu: (menu, card) => this.fillAddMenu(menu, card),
+      fillAddMenu: (menu, card) => this.cardMenu.fillAddMenu(menu, card),
       fillBookMenu: (menu, card) => this.chapterRewrite.addMenu(menu, card),
       toggleCollapse: (card, byKey) => (byKey ? this.collapseByKey(card) : this.toggleCollapsed(card)),
       reorderSibling: (card, offset) => this.mapQueue.enqueue(() => this.shiftSiblingByKey(card, offset)),
@@ -6489,7 +6345,7 @@ export class VisualAgentMapView extends ItemView {
         rect && typeof MouseEvent === "function"
           ? new MouseEvent("click", { clientX: rect.left, clientY: rect.bottom })
           : event;
-      this.openAddMenu(at, null);
+      this.cardMenu.openAddMenu(at, null);
     });
   }
   /**
@@ -12135,6 +11991,26 @@ export class VisualAgentMapView extends ItemView {
       applySelectionChange: change => this.applySelectionChange(change)
     }));
   }
+  private cardMenuState?: CardMenu;
+  /** A card's ⋯ and right-click lists and the add list (card-menu.ts). */
+  private get cardMenu(): CardMenu {
+    return (this.cardMenuState ??= new CardMenu({
+      session: () => this.session,
+      plugin: () => this.plugin,
+      uiParts: () => this.uiParts,
+      noteLoading: () => this.noteLoading,
+      selection: () => this.selection,
+      runAvailability: () => this.runAvailability,
+      mapQueue: () => this.mapQueue,
+      canvasItemEdits: () => this.canvasItemEdits,
+      textNodes: () => this.textNodes,
+      presentation: () => this.presentation,
+      addNode: (...args) => this.addNode(...args),
+      openAiCardPopover: (node, parent, afterTextId) => this.openAiCardPopover(node, parent, afterTextId),
+      cardActionContext: node => this.cardActionContext(node),
+      whenEditing: action => this.whenEditing(action)
+    }));
+  }
   private cardKeysState?: CardKeys;
   private get cardKeys(): CardKeys {
     return (this.cardKeysState ??= new CardKeys({
@@ -12247,7 +12123,7 @@ export class VisualAgentMapView extends ItemView {
       mapCanvas: () => this.mapCanvas,
       cardActionContext: target => this.cardActionContext(target),
       whenEditing: action => this.whenEditing(action),
-      openCardMoreMenu: (button, node) => this.openCardMoreMenu(button, node),
+      openCardMoreMenu: (button, node) => this.cardMenu.openCardMoreMenu(button, node),
       contentEl: () => this.contentEl,
       floatingControlRects: () => this.floatingControlRects(),
       canvasHold: () => this.canvasHold,

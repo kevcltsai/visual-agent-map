@@ -635,7 +635,7 @@ integrationTest('topic chat counterexample 7: the card menu (AI explore) and the
   const item = () => { const it = { setTitle(title) { it.title = title; return it; }, setIcon() { return it; }, setSection() { return it; }, setDisabled() { return it; }, onClick(fn) { it.fn = fn; return it; } }; return it; };
   const menuOf = (h) => { const items = []; return { items, menu: { addItem(cb) { const it = item(); cb(it); items.push(it); return this; }, addSeparator() { return this; } } }; };
   const h = await harness();
-  const m = menuOf(h); h.view.addCardMenuActions(m.menu, h.node('a'));
+  const m = menuOf(h); h.view.cardMenu.addCardMenuActions(m.menu, h.node('a'));
   const entry = m.items.find(i => i.title === t('ui.ai_explore'));
   assert.ok(entry, 'the plain map has the menu entry'); entry.fn();
   assert.equal(h.view.topicChatRequest.topicChatOpen?.entry.nodeId, h.ids.a, 'the right-click entry opens the topic chat');
@@ -1371,7 +1371,7 @@ integrationTest('topic chat Escape gives the focus back: to the button that open
   assert.deepEqual(plain(focused), ['card:b'], 'the command entry returns to the card');
   focused.length = 0; h.view.topicChatWindows.closeTopicChatWindow();
   const items = []; const menu = { addItem(cb) { const it = { setTitle(x) { it.title = x; return it; }, setIcon() { return it; }, setSection() { return it; }, setDisabled() { return it; }, onClick(fn) { it.fn = fn; return it; } }; cb(it); items.push(it); return this; }, addSeparator() { return this; } };
-  h.view.addCardMenuActions(menu, h.node('a')); items.find(i => i.title === t('ui.ai_explore')).fn(); escape();
+  h.view.cardMenu.addCardMenuActions(menu, h.node('a')); items.find(i => i.title === t('ui.ai_explore')).fn(); escape();
   assert.deepEqual(plain(focused), ['card:a'], 'the right-click entry returns to the card');
 });
 

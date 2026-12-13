@@ -354,7 +354,7 @@ async function viewRig({ book = true, phase = 'gate2' } = {}) {
   const log = [];
   view.chat = { isHero: false, isOpen: true, setOpen: (open, focus) => { log.push(['chat', open, !!focus]); } };
   const progress = over => { plugin.getBookPipelineProgress = () => over; };
-  const menu = node => { const items = []; const m = { addItem(build) { const it = {}; const chain = { setTitle(v) { it.title = v; return chain; }, setIcon(v) { it.icon = v; return chain; }, setDisabled(v) { it.disabled = !!v; return chain; }, onClick(fn) { it.click = fn; return chain; } }; build(chain); items.push(it); return m; }, addSeparator() { items.push({ separator: true }); return m; }, hide() {} }; view.addCardMenuActions(m, node); return items; };
+  const menu = node => { const items = []; const m = { addItem(build) { const it = {}; const chain = { setTitle(v) { it.title = v; return chain; }, setIcon(v) { it.icon = v; return chain; }, setDisabled(v) { it.disabled = !!v; return chain; }, onClick(fn) { it.click = fn; return chain; } }; build(chain); items.push(it); return m; }, addSeparator() { items.push({ separator: true }); return m; }, hide() {} }; view.cardMenu.addCardMenuActions(m, node); return items; };
   const prog = (phase2, extra = {}) => ({ runId: 'r1', phase: phase2, status: 'running', active: false, total: 2, counts: { pending: 0, planned: 0, written: 0, checked: 2, 'needs-review': 0 }, budget: { used: 1, limit: 300 }, startedAt: 'x', phaseStartedAt: 'x', busyCards: [], ...extra });
   return { view, plugin, log, calls, progress, menu, prog };
 }
@@ -451,7 +451,7 @@ const roleMenu = (h, node, mode = 'sub') => {
     return m;
   };
   const m = make();
-  h.view.addCardMenuActions(m, node);
+  h.view.cardMenu.addCardMenuActions(m, node);
   if (mode === 'flat') {
     const at = m.items.findIndex(i => i.title === '章節角色');
     return { items: m.items, at, choices: m.items.slice(at + 1, at + 6) };
@@ -476,7 +476,7 @@ test('T14 menu: a chapter card of a usable book has the role item with five choi
   }
   for (const [lang, expect] of [['en', ['Chapter role', 'Let AI decide']], ['zh-CN', ['章节角色', '交给 AI 决定']], ['zh-TW', ['章節角色', '交給 AI 決定']]]) {
     setUiLanguage(lang);
-    const items = []; h.view.addCardMenuActions({ addItem(b) { const it = {}; const c = { setTitle(v) { it.title = v; return c; }, setIcon() { return c; }, setDisabled() { return c; }, onClick() { return c; } }; b(c); items.push(it); return this; }, addSeparator() { return this; } }, node);
+    const items = []; h.view.cardMenu.addCardMenuActions({ addItem(b) { const it = {}; const c = { setTitle(v) { it.title = v; return c; }, setIcon() { return c; }, setDisabled() { return c; }, onClick() { return c; } }; b(c); items.push(it); return this; }, addSeparator() { return this; } }, node);
     assert.ok(items.some(i => i.title === expect[0]), lang);
     assert.ok(items.some(i => i.title === expect[1]), lang);
   }

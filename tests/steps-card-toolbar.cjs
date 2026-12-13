@@ -255,7 +255,7 @@ test('B08 toolbar: Add subtopic and Add summary left the toolbar and are in both
   const more = h.menus.at(-1).items.map(i => i.title);
   const Menu = h.menus[0].constructor;
   const context = new Menu();
-  h.view.addCardMenuActions(context, h.node('a'));
+  h.view.cardMenu.addCardMenuActions(context, h.node('a'));
   const right = context.items.map(i => i.title);
   for (const title of ['Add subtopic', 'Add summary']) {
     assert.ok(more.includes(title), `⋯ has ${title}: ${more.join(' | ')}`);

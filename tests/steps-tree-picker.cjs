@@ -105,8 +105,9 @@ test('wiring: the button and the narrow ⋯ open the picker for two trees or mor
   const bar = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/research-bar.ts'), 'utf8');
   const button = bar.slice(bar.indexOf('\n  renderResearchAllButton('), bar.indexOf('\n  pressResearchAll('));
   assert.match(button, /this\.pressResearchAll\(/);
-  const narrow = view.slice(view.indexOf('private narrowHeaderItems('), view.indexOf('private renderHiddenAimMapTools('));
-  assert.match(narrow, /this\.researchBar\.pressResearchAll\(/);
+  const layout = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/header-layout.ts'), 'utf8');
+  const narrow = layout.slice(layout.indexOf('narrowHeaderItems('));
+  assert.match(narrow, /this\.host\s*\.researchBar\(\)\s*\.pressResearchAll\(/);
   const press = bar.slice(bar.indexOf('\n  pressResearchAll('), bar.indexOf('\n  researchAllButtons('));
   assert.match(press, /pickableTrees\(/);
   assert.match(press, /trees\.length < 2/);

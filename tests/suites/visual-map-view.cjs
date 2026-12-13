@@ -101,7 +101,7 @@ integrationTest('map cards keep the generic map actions; no card exposes an AIM 
   ordinaryResultView.mapCanvas.stageEl = makeElement('stage', ordinaryButtonsForResult); ordinaryResultView.map = map([ordinaryResult]); ordinaryResultView.notes = new Map([[ordinaryResult.id, { title: 'Ordinary note', summary: '', status: 'completed' }]]);
   ordinaryResultView.renderNode(ordinaryResult);
   assert.equal(ordinaryButtonsForResult.some(button => button['aria-label'] === 'Generate another question from this research, keeping existing branches'), false, 'ordinary maps do not expose the AIM action');
-  assert.match(fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8'), /private renderMapTools\(tools: HTMLElement\): void \{\s*if \(!this\.map \|\| this\.map\.aim\) return;\s*this\.renderSelectTool\(tools\);/);
+  assert.match(fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8'), /private renderMapTools\(tools: HTMLElement\): void \{\s*if \(!this\.map \|\| this\.map\.aim\) return;\s*this\.selectTools\.renderSelectTool\(tools\);/);
 });
 integrationTest('a topic waiting in a research batch shows a scheduled frame and status, and has no aria-label tooltip', () => {
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
@@ -979,7 +979,7 @@ integrationTest('F2 and Enter both start the in-place title edit (Enter no longe
   const walk = item => { if (item.attrs && 'aria-expanded' in item.attrs) expanded.push(item.attrs['aria-expanded']); item.children.forEach(walk); };
   walk(cards.root); assert.deepEqual(expanded, [], 'an expanded branch has no floating collapse button: Collapse is in More; only the folded Expand button reports aria-expanded');
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
-  assert.match(source, /stageEl\.setAttr\("role", "tree"\)/); assert.match(source, /integrate\.setAttr\("aria-pressed"/);
+  assert.match(source, /stageEl\.setAttr\("role", "tree"\)/); assert.match(fs.readFileSync(path.join(root, 'experiences/visual-map/select-tools.ts'), 'utf8'), /integrate\.setAttr\("aria-pressed"/);
 });
 integrationTest('outline setActive marks the row in place with aria-current and no re-render', () => {
   const { OutlineView } = load('ui/outline-view.ts', { obsidian });
@@ -4871,7 +4871,7 @@ function msViewFixture({ aim = false, nodes = 1, stored = [], items = [] } = {})
   view.mapSourcesControl.mapSources = plain(stored); view.mapCanvas.announcer = dom.element('status');
   const tools = dom.element('tools');
   // B17: the button and its panel live in the header (renderHeaderSources); `tools` stands for the header row.
-  const draw = () => { tools.children = []; view.renderHeaderSources(tools); return tools; };
+  const draw = () => { tools.children = []; view.headerLayout.renderHeaderSources(tools); return tools; };
   return { view, tree, state, tools, draw, plugin };
 }
 const msButton = tools => dom.find(tools, c => c.tag === 'button' && (c.cls ?? '').includes('vam-sources-button'));
@@ -5027,7 +5027,7 @@ integrationTest('B17 narrow header: under 480px the pane gets is-header-narrow a
   assert.equal(narrow.items[2].disabled, true, 'redo is greyed out with nothing to redo');
   assert.deepEqual(narrow.items.slice(9).map(i => i.title), wide, 'then the usual entries');
   narrow.items[8].click(); assert.deepEqual(fx.calls, ['expand'], 'the reader entry folds the sidebar like the button');
-  let searched = 0; fx.view.openMapSearch = () => searched++; narrow.items[1].click(); assert.equal(searched, 1);
+  let searched = 0; fx.view.mapFind.openMapSearch = () => searched++; narrow.items[1].click(); assert.equal(searched, 1);
   narrow.items[0].click(); assert.equal(fx.view.mapSourcesControl.mapSourcesOpen, true, 'the sources entry opens the panel');
   width = 0; fx.view.onResize(); assert.equal(fx.header.hasClass('is-header-narrow'), true, 'a hidden pane (width 0) keeps its state');
   width = 520; fx.view.onResize(); assert.equal(fx.header.hasClass('is-header-narrow'), false);

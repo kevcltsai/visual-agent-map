@@ -207,7 +207,8 @@ test('wiring: the toolbar button follows Run all (owner 2026-12-03), a narrow he
   const bar = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/research-bar.ts'), 'utf8');
   const button = bar.slice(bar.indexOf('\n  renderResearchAllButton('));
   assert.match(button, /researchAllMenu\(/, 'the button looks at the menu entries on the press');
-  const narrow = view.slice(view.indexOf('private narrowHeaderItems('), view.indexOf('private renderHiddenAimMapTools('));
+  const layout = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/header-layout.ts'), 'utf8');
+  const narrow = layout.slice(layout.indexOf('narrowHeaderItems('));
   assert.match(narrow, /researchAllMenu\(/, 'a narrow header lists the choices in ⋯');
   const actions = view.slice(view.indexOf('private openMapActions('), view.indexOf('private duplicateCurrentMap('));
   assert.ok(actions.length > 0 && !actions.includes('researchAllMenu('), '⋯ itself no longer has it');

@@ -1,6 +1,8 @@
 import { MapQueue } from "./map-queue";
 import { applyCardSize, TopicProperties } from "./topic-properties";
 import { UiParts } from "./ui-parts";
+import { SelectTools } from "./select-tools";
+import { HeaderLayout, type MapActionItem } from "./header-layout";
 import { type NoteLoadState, NoteLoading } from "./note-loading";
 import { CardPaintPass } from "./card-paint-pass";
 import { BranchFocus } from "./branch-focus";
@@ -179,7 +181,7 @@ import { saveLivingConfig, livingRemovalConsumers, type LivingConfigSave } from 
 import { livingShownValidity } from "./living-node-freshness";
 import { livingHighlight } from "./living-node-map";
 import { livingReasonKey } from "./living-node-state";
-import { ResearchAllRuns, researchAllMenu } from "./research-all";
+import { ResearchAllRuns } from "./research-all";
 import { MapSourcesControl, type MapSourcesControlPorts } from "./map-sources-control";
 import { type ExternalScope } from "./external-sources";
 import { cardFailure } from "../../ai/plain-error";
@@ -461,33 +463,6 @@ const cardLinkButtons = new WeakMap<HTMLElement, HTMLButtonElement>();
 /** The AI lock button of each locked card, so a repaint replaces it instead of adding a second. */
 const cardAiLockButtons = new WeakMap<HTMLElement, HTMLButtonElement>();
 let mapSourcesPanelSeq = 0;
-/** The select tool's inline icon (drawn like the approved mock-up); colour follows `currentColor`. */
-function appendSelectSvg(parent: HTMLElement): void {
-  const svg = createSvg("svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("aria-hidden", "true");
-  svg.setAttribute("focusable", "false");
-  const add = (tag: string, attrs: Record<string, string>): void => {
-    const el = createSvg(tag as "path");
-    for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, value);
-    svg.appendChild(el);
-  };
-  const line = { fill: "none", stroke: "currentColor", "stroke-width": "2" };
-  // The multi-select icon of the approved mock-up: a ticked box and a dashed one.
-  add("rect", { ...line, "stroke-linejoin": "round", x: "3", y: "3", width: "8", height: "8", rx: "1.5" });
-  add("rect", {
-    ...line,
-    "stroke-linejoin": "round",
-    "stroke-dasharray": "3 2",
-    x: "13",
-    y: "13",
-    width: "8",
-    height: "8",
-    rx: "1.5"
-  });
-  add("path", { ...line, "stroke-linejoin": "round", d: "M5 7l1.5 1.5L9.5 5" });
-  parent.appendChild(svg);
-}
 /** The arrowhead of an argument map's tree edge: a small triangle on the parent's right edge, its point toward the parent (mockup `.tip`). */
 function argumentTipPath(x: number, y: number): SVGPathElement {
   const tip = createSvg("path");
@@ -507,19 +482,9 @@ const CHAT_RAIL_WIDTH = 28;
 const CHAT_TOOLS_GAP = 12;
 /** The sources panel hangs this far under the tool group. */
 const SOURCES_PANEL_GAP = 6;
-/** Under this pane width the header keeps only the title, undo and ⋯ (the rest moves into ⋯). */
-const HEADER_NARROW_WIDTH = 480;
 let mapChatTaskSequence = 0;
 
 /** The map actions the command palette offers (`VisualAgentMapView.mapCommand`). */
-/** One entry a narrow header moves into ⋯ (see narrowHeaderItems). */
-interface MapActionItem {
-  title: string;
-  icon: string;
-  action: () => void;
-  disabled?: boolean;
-  checked?: boolean;
-}
 export type MapCommandAction =
   | "add-topic"
   | "add-subtopic"
@@ -1499,7 +1464,7 @@ export class VisualAgentMapView extends ItemView {
     // Escape inside the chat window folds the window (the panel handles it); it never clears the map's selection.
     const target = event.target as HTMLElement | null;
     if (target?.closest("input, textarea, select, [contenteditable=true], .vam-map-chat")) return;
-    if (this.onMapLetterKey(event)) return;
+    if (this.selectTools.onMapLetterKey(event)) return;
     // Something that already took this Esc (a menu, a dialog), or a menu still open, closes alone; only a bare Esc clears the selection.
     // A menu that this very key just closed is already gone from the page, so its hide is remembered for the rest of the key event.
     if (event.key === "Escape" && (event.defaultPrevented || this.contentEl.ownerDocument.querySelector(".menu")))
@@ -2381,6 +2346,38 @@ export class VisualAgentMapView extends ItemView {
       await this.mapWrite.hydrate();
       this.render();
     });
+  }
+  private selectToolsState?: SelectTools;
+  /** The Drag | Select switch, the S and T keys and the finish-selection tool (select-tools.ts). */
+  get selectTools(): SelectTools {
+    return (this.selectToolsState ??= new SelectTools({
+      session: () => this.session,
+      selection: () => this.selection,
+      noteLoading: () => this.noteLoading,
+      presentation: () => this.presentation,
+      closed: () => this.closed,
+      applySelectionChange: change => this.applySelectionChange(change),
+      autoLayout: () => this.autoLayout()
+    }));
+  }
+  private headerLayoutState?: HeaderLayout;
+  /** The header's data sources button and the entries a narrow header moves into ⋯ (header-layout.ts). */
+  get headerLayout(): HeaderLayout {
+    return (this.headerLayoutState ??= new HeaderLayout({
+      session: () => this.session,
+      contentEl: () => this.contentEl,
+      mapSourcesControl: () => this.mapSourcesControl,
+      mapFind: () => this.mapFind,
+      mapQueue: () => this.mapQueue,
+      bookStart: () => this.bookStart,
+      researchAllRuns: () => this.researchAllRuns,
+      runAvailability: () => this.runAvailability,
+      researchAll: () => this.researchAll,
+      researchBar: () => this.researchBar,
+      treeProof: () => this.treeProof,
+      travel: again => this.travel(again),
+      openExportMenu: event => this.openExportMenu(event)
+    }));
   }
   private noteLoadingState?: NoteLoading;
   /** The cards-before-notes state of a map open (note-loading.ts). */
@@ -6807,7 +6804,7 @@ export class VisualAgentMapView extends ItemView {
       this.fit();
     });
     // After the zoom buttons: Drag | Select (key S), then Layout (key T tidies the whole map).
-    if (this.map.nodes.length) this.renderSelectToggle(zoom);
+    if (this.map.nodes.length) this.selectTools.renderSelectToggle(zoom);
     this.renderLayoutButton(zoom);
     // Presentation and the tools it hides are in the header ⋯ menu; focus mode leaves only this way back.
     if (this.branchFocusView.focusMode)
@@ -6971,7 +6968,7 @@ export class VisualAgentMapView extends ItemView {
    */
   private renderMapTools(tools: HTMLElement): void {
     if (!this.map || this.map.aim) return;
-    this.renderSelectTool(tools);
+    this.selectTools.renderSelectTool(tools);
   }
   /**
    * The header holds the tools for the whole map: data sources, search, undo, redo, book, share, run all, ⋯ and the reader
@@ -6987,7 +6984,7 @@ export class VisualAgentMapView extends ItemView {
     button.addEventListener("click", () => this.openNewMindMapModal());
   }
   private renderHeaderActions(headerActions: HTMLElement): void {
-    this.renderHeaderSources(headerActions);
+    this.headerLayout.renderHeaderSources(headerActions);
     this.uiParts
       .iconButton(headerActions, "search", t("ui.command_map_search"), () => this.openMapSearch())
       .addClass("vam-header-wide");
@@ -7013,16 +7010,13 @@ export class VisualAgentMapView extends ItemView {
     this.researchBar.renderResearchAllButton(headerActions);
     this.uiParts
       .iconButton(headerActions, "more-vertical", t("ui.more_mind_map_actions"), event =>
-        this.openMapActions(event, this.headerNarrow() ? this.narrowHeaderItems(headerActions, event) : undefined)
+        this.openMapActions(
+          event,
+          this.headerLayout.headerNarrow() ? this.headerLayout.narrowHeaderItems(headerActions, event) : undefined
+        )
       )
       .addClass("vam-map-actions-button");
     this.renderReaderToggle(headerActions);
-  }
-  /** The data sources button (and the panel hanging under it); an empty map and an old AIM map have none. */
-  private renderHeaderSources(parent: HTMLElement): void {
-    if (!this.map || this.map.aim || !this.map.nodes.length) return;
-    // The wrapper stays in a narrow header (only its button hides), so the panel opened from ⋯ still has its place.
-    this.mapSourcesControl?.renderMapSourcesControl(parent.createDiv("vam-header-sources"));
   }
   /** The reader toggle folds and unfolds Obsidian's right sidebar (its width stays Obsidian's); a popout window has none. */
   private renderReaderToggle(parent: HTMLElement): void {
@@ -7043,114 +7037,14 @@ export class VisualAgentMapView extends ItemView {
     const split = this.app.workspace?.rightSplit;
     if (button && split) button.setAttr("aria-pressed", String(!split.collapsed));
   }
-  private headerNarrow(): boolean {
-    return !!this.contentEl?.hasClass?.("is-header-narrow");
-  }
-  /** A pane under HEADER_NARROW_WIDTH keeps title, undo and ⋯ in the header; a hidden pane (width 0) keeps its state. */
-  private syncHeaderNarrow(): void {
-    const width = this.contentEl?.getBoundingClientRect?.().width ?? 0;
-    if (width > 0) this.contentEl.toggleClass("is-header-narrow", width < HEADER_NARROW_WIDTH);
-  }
-  /** What a narrow header hid, in header order, for the top of ⋯. Entries act as their buttons do. */
-  private narrowHeaderItems(header: HTMLElement, event: MouseEvent): MapActionItem[] {
-    const items: MapActionItem[] = [];
-    const sources = header.querySelector<HTMLButtonElement>(".vam-sources-button");
-    if (sources) items.push({ title: t("ui.map_sources_button"), icon: "files", action: () => sources.click() });
-    items.push({ title: t("ui.command_map_search"), icon: "search", action: () => this.openMapSearch() });
-    items.push({
-      title: t("ui.redo"),
-      icon: "redo-2",
-      disabled: !this.history.canRedo,
-      action: () => this.mapQueue.enqueue(() => this.travel(true))
-    });
-    items.push({ title: t("ui.book_button"), icon: "book-open", action: () => void this.startBookPipelineFromUi() });
-    items.push({ title: t("ui.export_or_share_map"), icon: "share-2", action: () => this.openExportMenu(event) });
-    const runAll = header.querySelector<HTMLButtonElement>(".vam-run-all");
-    if (runAll) {
-      const running = runAll.hasClass("is-running");
-      items.push({
-        title: t(running ? "ui.ai_run_all_stop" : "ui.ai_run_all"),
-        icon: running ? "square" : "play",
-        disabled: runAll.disabled,
-        action: () => runAll.click()
-      });
-    }
-    // 全部研究 hides with the header: its choices go straight into ⋯ (no second menu).
-    if (header.querySelector(".vam-research-all"))
-      for (const entry of researchAllMenu(this.researchAllRuns.isRunning(this.runAvailability.researchAllKey())))
-        items.push(
-          entry.kind === "stop"
-            ? { title: t("ui.research_all_stop"), icon: "square", action: () => this.researchAll.stopResearchAll() }
-            : {
-                title: t("ui.research_all"),
-                icon: "flask-conical",
-                action: () =>
-                  this.researchBar.pressResearchAll(
-                    header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header
-                  )
-              }
-        );
-    if (
-      header.querySelector(".vam-research-all") &&
-      this.researchAll.zonesAllowed() &&
-      !this.treeProof.proofRuns.isRunning(this.researchAll.treeProofKey())
-    )
-      items.push({
-        title: this.treeProof.treeProofLabel(),
-        icon: "check-check",
-        action: () =>
-          this.researchBar.pressResearchAll(
-            header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header,
-            true
-          )
-      });
-    const reader = header.querySelector<HTMLButtonElement>(".vam-reader-toggle");
-    if (reader)
-      items.push({
-        title: t("ui.reader_toggle"),
-        icon: "panel-right",
-        checked: reader.getAttr("aria-pressed") === "true",
-        action: () => reader.click()
-      });
-    return items;
-  }
   /**
    * The tools on an old AIM map (AIM was removed): the select tool only, no goal or sources control. A separate method so
    * renderMapTools keeps its AIM guard (a source-text test pins that guard).
    */
   private renderHiddenAimMapTools(tools: HTMLElement): void {
     if (!this.map) return;
-    this.renderSelectTool(tools);
+    this.selectTools.renderSelectTool(tools);
     // No goal control: goal grading is off for an AIM map (see renderMapTools).
-  }
-  /** Drag | Select, a two-segment switch beside the zoom buttons. Pressing the segment that is not on is pressing S. */
-  private renderSelectToggle(zoom: HTMLElement): void {
-    const selecting = this.selection.state.multiSelectMode;
-    zoom.createSpan({ cls: "vam-controls-sep", attr: { "aria-hidden": "true" } });
-    const group = zoom.createDiv({
-      cls: "vam-select-toggle",
-      attr: { role: "group", "aria-label": t("ui.select_toggle") }
-    });
-    const segment = (on: boolean, text: string, key?: string): void => {
-      const button = group.createEl("button", {
-        cls: "vam-select-toggle-segment",
-        attr: { "aria-pressed": String(on) }
-      });
-      if (on) button.addClass("is-active");
-      button.createSpan({ text });
-      if (key) button.createSpan({ cls: "vam-select-toggle-key", text: key });
-      button.addEventListener("click", event => {
-        event.stopPropagation();
-        if (!on) this.toggleSelectMode();
-      });
-    };
-    segment(!selecting, t("ui.select_toggle_drag"));
-    segment(selecting, t("ui.select_toggle_select"), "S");
-  }
-  /** The S key and the Drag | Select switch: topic selection on or off. A map with no cards has nothing to select. */
-  private toggleSelectMode(): void {
-    if (!this.map?.nodes.length) return;
-    this.applySelectionChange(this.selection.toggleMultiSelect());
   }
   /** "Layout" at the bottom right: Tidy map (key T) first, then direction, spacing and expand / collapse. */
   private renderLayoutButton(zoom: HTMLElement): void {
@@ -7163,42 +7057,6 @@ export class VisualAgentMapView extends ItemView {
     button.addEventListener("click", event => {
       event.stopPropagation();
       this.openLayoutMenu(event);
-    });
-  }
-  /**
-   * S switches topic selection, T tidies the whole map. Only a bare letter: not with a modifier, not while composing, not in a
-   * text field or the chat, not in a presentation. Returns true when the key was taken.
-   */
-  private onMapLetterKey(event: KeyboardEvent): boolean {
-    if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing || event.repeat) return false;
-    if (event.key.length !== 1 || !/^[st]$/i.test(event.key)) return false;
-    if (this.presentation || this.closed || !this.map || this.noteLoading.notesLoading()) return false;
-    if (isEditableTarget(event.target) || (event.target as Element | null)?.closest?.(".vam-map-chat")) return false;
-    const select = event.key.toLowerCase() === "s";
-    if (select && !this.map.nodes.length) return false;
-    event.preventDefault();
-    if (select) this.toggleSelectMode();
-    else this.autoLayout();
-    return true;
-  }
-  /** The one toolbar control: an icon-only button; the name shows as the aria-label tooltip. */
-  private renderSelectTool(tools: HTMLElement): void {
-    const selecting = this.selection.state.multiSelectMode;
-    // Starting a selection is in the header ⋯ menu; the canvas keeps only the way to finish it.
-    if (!this.map?.nodes.length || !selecting) return;
-    tools.addClass("vam-tools-mini");
-    tools.toggleClass("is-open", selecting);
-    const label = selecting ? t("ui.finish_topic_selection") : t("ui.select_topics");
-    const integrate = tools.createEl("button", { cls: "vam-tools-select" });
-    integrate.setAttr("aria-label", label);
-    integrate.setAttr("aria-pressed", String(selecting));
-    if (selecting) integrate.addClass("is-active");
-    const icon = integrate.createSpan("vam-tools-select-icon");
-    icon.setAttr("aria-hidden", "true");
-    appendSelectSvg(icon);
-    integrate.addEventListener("click", event => {
-      event.stopPropagation();
-      this.applySelectionChange(this.selection.toggleMultiSelect());
     });
   }
   /** The chat started or ended something: an empty canvas follows it. */
@@ -11693,7 +11551,7 @@ export class VisualAgentMapView extends ItemView {
   /** Obsidian calls this when the pane's size changes. */
   onResize(): void {
     this.drawWhenShown();
-    this.syncHeaderNarrow();
+    this.headerLayout.syncHeaderNarrow();
     this.syncReaderToggle();
     this.chatWindow.syncChatNarrow();
     this.fitKindShapes();

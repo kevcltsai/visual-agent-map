@@ -95,8 +95,9 @@ async function harness() {
       view.mapCanvas.cardEls.set(node.id, card);
     },
     renderCanvasItems() {}, setupPan() { log.push('setupPan'); }, setupCanvasImageInput() {}, applyInitialViewport() { log.push('applyInitialViewport'); }, transform() { log.push('transform'); }, applyStageTransform() {},
-    syncStatusBarClearance() { log.push('syncStatusBarClearance'); }, releaseCovers() {}, fillEmptyMap() {}, mountMapChat() {}, lockWhileLoading() {}, settleCardHeights() {}, drawEdges() { log.push('drawEdges'); }
+    syncStatusBarClearance() { log.push('syncStatusBarClearance'); }, fillEmptyMap() {}, mountMapChat() {}, lockWhileLoading() {}, settleCardHeights() {}, drawEdges() { log.push('drawEdges'); }
   });
+  view.cardCoverLayer.releaseCovers = () => {};
   for (const name of ['lockWhileLoading', 'settleCardHeights']) view[name] = () => { log.push(name); };
   const proto = VisualAgentMapView.prototype;
   // Spies call the real method and log it; a restorer it returns logs under its own name when it runs.

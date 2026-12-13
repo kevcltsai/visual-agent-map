@@ -488,7 +488,7 @@ integrationTest('one shallow-research startup failure marks that child and does 
     { title: 'First', task: 'Research first', contribution: '' },
     { title: 'Second', task: 'Research second', contribution: '' }
   ], { researchMode: 'research', researchDepth: 'fast', visualMode: 'off', referenceGroups: [] });
-  await view.startShallowResearch(parent, children, { researchMode: 'research', researchDepth: 'fast', visualMode: 'off', referenceGroups: [] });
+  await view.researchRun.startShallowResearch(parent, children, { researchMode: 'research', researchDepth: 'fast', visualMode: 'off', referenceGroups: [] });
   await until(() => plugin.expansionBatches.get(parent.path).status !== 'running');
   const saved = await repo.readMap(mapPath);
   assert.deepEqual(started, ['First', 'Second']);
@@ -508,7 +508,7 @@ integrationTest('shallow research uses the research-topic task when a child has 
   researchSeam(view).run = async (_child, _done, _failed, options, accepted) => { tasks.push(options.task); accepted?.(); return { finished: Promise.resolve() }; };
   const options = { researchMode: 'research', researchDepth: 'fast', visualMode: 'off', referenceGroups: [], outputLanguage: 'en', requirements: '' };
   const children = await view.createChildBatch(parent, [{ title: 'Night markets', task: '', contribution: '' }, { title: 'Asked', task: 'Why do they exist?', contribution: '' }], options);
-  await view.startShallowResearch(parent, children, options);
+  await view.researchRun.startShallowResearch(parent, children, options);
   await until(() => plugin.expansionBatches.get(parent.path).status !== 'running');
   const { researchTopicTask } = load('experiences/visual-map/steps/fragments.ts');
   assert.deepEqual(Array.from(tasks), [researchTopicTask('en', 'Night markets'), 'Why do they exist?']);
@@ -528,7 +528,7 @@ integrationTest('cancelling shallow research stops the batch without marking uns
   };
   const titles = Array.from({ length: 13 }, (_, index) => `Topic ${index + 1}`);
   const children = await view.createChildBatch(parent, titles.map(title => ({ title, task: `Research ${title}`, contribution: '' })), { researchMode: 'research', researchDepth: 'fast', visualMode: 'off', referenceGroups: [] });
-  await view.startShallowResearch(parent, children, { researchMode: 'research', researchDepth: 'fast', visualMode: 'off', referenceGroups: [], signal: controller.signal });
+  await view.researchRun.startShallowResearch(parent, children, { researchMode: 'research', researchDepth: 'fast', visualMode: 'off', referenceGroups: [], signal: controller.signal });
   await until(() => started.length === 12);
   plugin.expansionCoordinator.stop(parent.path);
   await until(() => plugin.expansionBatches.get(parent.path).status !== 'running');
@@ -552,7 +552,7 @@ integrationTest('shallow research without chosen sources gives each child no ref
     { title: 'First', task: 'Research first', contribution: '' },
     { title: 'Second', task: 'Research second', contribution: '' }
   ], { researchMode: 'research', researchDepth: 'fast', visualMode: 'off' });
-  await view.startShallowResearch(parent, children, { researchMode: 'research', researchDepth: 'fast', visualMode: 'off', shallowResearch: true });
+  await view.researchRun.startShallowResearch(parent, children, { researchMode: 'research', researchDepth: 'fast', visualMode: 'off', shallowResearch: true });
   await until(() => plugin.expansionBatches.get(parent.path)?.status !== 'running');
   assert.deepEqual(plain(received), [[], []]);
 });
@@ -575,7 +575,7 @@ integrationTest('accepted shallow research is parallel, detached from modal clos
     { title: 'First', task: 'Research first', contribution: '' },
     { title: 'Second', task: 'Research second', contribution: '' }
   ], { researchMode: 'research', researchDepth: 'fast', visualMode: 'off', referenceGroups: [{ id: 'parent-source', documents: [{ path: 'External.md', content: 'external text' }] }] });
-  const pending = view.startShallowResearch(parent, children, { researchMode: 'research', researchDepth: 'fast', visualMode: 'off', referenceGroups: [{ id: 'parent-source', documents: [{ path: 'External.md', content: 'external text' }] }], shallowResearch: true, signal: controller.signal, onProgress: () => assert.fail('modal progress callback retained') });
+  const pending = view.researchRun.startShallowResearch(parent, children, { researchMode: 'research', researchDepth: 'fast', visualMode: 'off', referenceGroups: [{ id: 'parent-source', documents: [{ path: 'External.md', content: 'external text' }] }], shallowResearch: true, signal: controller.signal, onProgress: () => assert.fail('modal progress callback retained') });
   await pending;
   await until(() => started.length === 2);
   assert.deepEqual(started, ['First', 'Second']);
@@ -810,7 +810,7 @@ integrationTest('pending proposals use this run\'s shallow research choice and s
   view.render = () => {};
   let startedResearch;
   view.createChildBatch = async (_parent, _items, options) => { used = options; return [node('created')]; };
-  view.startShallowResearch = async (_parent, children, options) => { assert.equal(insideMutation, false); startedResearch = { children, options, queued }; };
+  view.researchRun.startShallowResearch = async (_parent, children, options) => { assert.equal(insideMutation, false); startedResearch = { children, options, queued }; };
   const options = { researchMode: 'local', researchDepth: 'fast', visualMode: 'off', referenceGroups: [{ name: 'Reference map', documents: [{ path: 'map/topic.md', content: 'private source' }] }], shallowResearch: true };
   await view.proposeChildren({ id: 'parent', path: 'parent.md' }, options, '', (_items, confirm) => { create = confirm; }, message => assert.fail(message));
   const storedChoices = plugin.pendingResearchOptions.get('parent.md');
@@ -1647,7 +1647,7 @@ for (const [name, from, to, expected] of [
     const original = h.view.map; original.title = from;
     const other = { ...original, id: 'map-b', title: to };
     const options = { researchMode: 'research', researchDepth: 'fast', visualMode: 'off', referenceGroups: [], requirements: '' };
-    const pending = h.view.startShallowResearch(h.nodes[0], h.nodes, options);
+    const pending = h.view.researchRun.startShallowResearch(h.nodes[0], h.nodes, options);
     h.view.map = other; // switched before the child starts
     await until(() => h.runs.length === 1);
     assert.equal(h.runs[0].options.outputLanguage, expected);
@@ -1879,7 +1879,7 @@ async function templateHarness({ language = 'zh-TW', settings = {}, mapTemplate,
   view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = doc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.cardContext.ancestorContext = async () => '';
   // The research run aborts the old chart job inside the run module; record it there like the plugin double does for the other entries.
   const abortCharts = plugin.topicRuns.abortCharts.bind(plugin.topicRuns); plugin.topicRuns.abortCharts = path => { chartAborts.push(path); abortCharts(path); };
-  const run = async (target = topic) => { const handle = await view.runAgent(target); await handle?.finished; await until(() => !plugin.running.size); };
+  const run = async (target = topic) => { const handle = await view.researchRun.runAgent(target); await handle?.finished; await until(() => !plugin.running.size); };
   return { repo, app, contents, view, plugin, doc, mapPath, topic, notices, modals, contexts, run, chartJobs, chartAborts };
 }
 integrationTest('runAgent: context carries the resolved template (run > topic > topic type; the map and workspace keys are not read) (was: topic > map > workspace > Standard; grilling Q5/Q10/Q15)', async () => {
@@ -1994,7 +1994,7 @@ integrationTest('M1: an outline import with shallow research and an unreadable t
 integrationTest('FB1 F2: an unreadable block with the output language different from the interface language falls back to the built-in template in the output language, and keeps file and line', async () => {
   const h = await templateHarness({ language: 'zh-TW', settings: badBlockSettings, reply: () => ({ summary: 'English summary', detail: '### Core conclusions\n\nC', visualReferences: [], suggestions: [] }) });
   await installBadBlock(h.plugin);
-  const handle = await h.view.runAgent(h.topic, undefined, message => assert.fail(message), { outputLanguage: 'en' });
+  const handle = await h.view.researchRun.runAgent(h.topic, undefined, message => assert.fail(message), { outputLanguage: 'en' });
   await handle?.finished; await until(() => !h.plugin.running.size);
   const context = h.contexts[0];
   assert.equal(context.detailTemplate.id, 'standard');
@@ -2094,7 +2094,7 @@ integrationTest('a deleted topic template notifies on each run, keeps the field 
 integrationTest('an explicit choice is used by that run only and its reply still saves (was: also recorded on the topic as detailTemplateId; grilling Q18, D2)', async () => {
   const h = await templateHarness({ language: 'en', settings: { detailTemplates: sampleTemplates(), defaultDetailTemplateId: 'C', workspaceFolder: 'WS', noteStylesFolder: 'WS/S' }, reply: () => ({ summary: 'Chosen summary', detail: '### Alpha\n\nBody', visualReferences: [], suggestions: [] }) });
   await installStyleFiles(h.plugin, { 'WS/S/Styles/Chosen.md': '---\nstructure: Chosen\n---\n', 'WS/S/Structures/Chosen.md': '## Alpha\nx\n\n## Beta\ny\n' });
-  await h.view.researchChild(h.topic, new AbortController().signal, () => {}, { researchMode: 'local', researchDepth: 'fast', visualMode: 'off', referenceGroups: [], noteStyle: 'file:Chosen' });
+  await h.view.researchRun.researchChild(h.topic, new AbortController().signal, () => {}, { researchMode: 'local', researchDepth: 'fast', visualMode: 'off', referenceGroups: [], noteStyle: 'file:Chosen' });
   await until(() => !h.plugin.running.size);
   assert.equal(h.contexts[0].detailTemplate.id, 'file:Chosen');
   const note = await h.repo.readNote(h.topic.path);
@@ -2160,11 +2160,11 @@ integrationTest('tone: a dialog style choice brings its own voice for that run o
   const tones = toneTexts('en');
   const h = await templateHarness({ language: 'en', settings: { workspaceFolder: 'WS', noteStylesFolder: 'WS/S' } });
   await installStyleFiles(h.plugin, { 'WS/S/Styles/Magazine.md': '---\nvoice: magazine\n---\n' });
-  await h.view.researchChild(h.topic, new AbortController().signal, () => {}, { researchMode: 'local', researchDepth: 'fast', visualMode: 'off', referenceGroups: [], noteStyle: 'file:Magazine' });
+  await h.view.researchRun.researchChild(h.topic, new AbortController().signal, () => {}, { researchMode: 'local', researchDepth: 'fast', visualMode: 'off', referenceGroups: [], noteStyle: 'file:Magazine' });
   await until(() => !h.plugin.running.size);
   assert.equal(h.contexts.at(-1).toneText, tones.magazine);
   assert.equal((await h.repo.readNote(h.topic.path)).toneId, undefined, 'the topic keeps no tone'); assert.equal((await h.repo.readNote(h.topic.path)).noteStyle, undefined);
-  await h.view.researchChild(h.topic, new AbortController().signal, () => {}, { researchMode: 'local', researchDepth: 'fast', visualMode: 'off', referenceGroups: [] });
+  await h.view.researchRun.researchChild(h.topic, new AbortController().signal, () => {}, { researchMode: 'local', researchDepth: 'fast', visualMode: 'off', referenceGroups: [] });
   await until(() => !h.plugin.running.size);
   assert.equal('toneText' in h.contexts.at(-1), false, 'no choice: the next run is back on the topic type voice');
 });
@@ -2212,7 +2212,7 @@ integrationTest('W1: all four synthesize call sites ask for direct reference del
   h.view.plugin.topicRuns.syntheses(h.view).selection = null;
   await h.view.selectionSynthesis.createIntegratedNode('Combined', [h.topic, other], 'Compare', '');
   assert.equal(h.contexts.at(-1).referenceDelivery, 'direct', 'multi-select draft');
-  await h.view.researchChild(h.topic, new AbortController().signal, () => {}, options());
+  await h.view.researchRun.researchChild(h.topic, new AbortController().signal, () => {}, options());
   await until(() => !h.plugin.running.size);
   assert.equal(h.contexts.at(-1).referenceDelivery, 'direct', 'research sends sources that fit one request as written');
 });
@@ -2311,7 +2311,7 @@ integrationTest('opening the selection synthesis dialog reads the style files ag
 });
 integrationTest('no templates, zh-TW interface, English output: Standard follows the output language in the request and the saved note', async () => {
   const h = await templateHarness({ language: 'zh-TW', reply: () => ({ summary: 'English summary', detail: '### Core conclusions\n\nC\n\n### Key knowledge\n\nK', visualReferences: [], suggestions: [] }) });
-  const handle = await h.view.runAgent(h.topic, undefined, message => assert.fail(message), { outputLanguage: 'en' });
+  const handle = await h.view.researchRun.runAgent(h.topic, undefined, message => assert.fail(message), { outputLanguage: 'en' });
   await handle?.finished; await until(() => !h.plugin.running.size);
   assert.equal(h.contexts[0].detailTemplate.id, 'standard');
   assert.equal(h.contexts[0].detailTemplate.sections[0].name, 'Core conclusions');
@@ -2575,13 +2575,13 @@ integrationTest('D-2026-12-02: expansion subtopic research always has the web av
   const children = await view.createChildBatch(parent, [{ title: 'One', task: 'Why one?', contribution: '' }], dialog);
   const stored = await repo.readNote(children[0].path);
   assert.equal(stored.researchMode, 'research', 'the child note starts in web mode'); assert.equal('researchDepth' in stored, false);
-  await view.startShallowResearch(parent, children, dialog);
+  await view.researchRun.startShallowResearch(parent, children, dialog);
   await until(() => plugin.expansionBatches.get(parent.path).status !== 'running');
   assert.deepEqual(plain(runs), [{ researchMode: 'research', researchDepth: 'fast', visualMode: 'on', mapAiMode: 'standard', addCharts: false }], 'the subtopic research is always the brief overview (no diagram call) and follows the find-images setting');
   runs.length = 0;
   const fast = { ...aiModeOptions(true, true, 'fast'), referenceGroups: [], shallowResearch: true, outputLanguage: 'en' };
   const second = await view.createChildBatch(parent, [{ title: 'Two', task: 'Why two?', contribution: '' }], fast);
-  await view.startShallowResearch(parent, second, fast);
+  await view.researchRun.startShallowResearch(parent, second, fast);
   await until(() => plugin.expansionBatches.get(parent.path).status !== 'running');
   assert.deepEqual(plain(runs), [{ researchMode: 'research', researchDepth: 'fast', visualMode: 'on', mapAiMode: 'standard', addCharts: false }], 'depth fast: no diagram call');
   assert.equal(view.shallowChildOptions, undefined, 'the web checkbox helper for subtopic research is gone');
@@ -2753,7 +2753,7 @@ integrationTest('L4 (D-2026-12-02): startShallowResearch is always the brief ove
     await h.repo.updateNote(child.path, { prompt: 'Research the child' });
     h.doc.nodes.push(child);
     const dialog = { ...load('experiences/visual-map/ai-mode.ts').aiModeOptions(true, true, depth), referenceGroups: [], shallowResearch: true, outputLanguage: 'en' };
-    await h.view.startShallowResearch(h.topic, [child], dialog);
+    await h.view.researchRun.startShallowResearch(h.topic, [child], dialog);
     await until(() => h.plugin.expansionBatches.get(h.topic.path).status !== 'running');
     assert.equal(h.contexts.at(-1).researchMode, 'research'); assert.equal(h.contexts.at(-1).mapAiMode, 'standard'); assert.equal(h.contexts.at(-1).searchOptional, true);
     assert.equal(h.contexts.at(-1).addCharts === true, expected, `depth ${depth}`);
@@ -3026,7 +3026,7 @@ test('R2 M3: a stage or query change in a running research patches the card chip
 integrationTest('R1: researchChild asks for charts by depth: fast gets no chart job; normal and deep keep theirs; a caller that passes charts=false (the picture-book author step) never gets any', async () => {
   for (const [researchDepth, charts, expected] of [['fast', true, false], ['normal', true, true], ['deep', true, true], ['normal', false, false]]) {
     const h = await templateHarness({ language: 'en', reply: () => ({ summary: 'Sum', detail: 'Body paragraph.', visualReferences: [], suggestions: [] }) });
-    await h.view.researchChild(h.doc.nodes[0], new AbortController().signal, () => {}, { researchMode: 'research', researchDepth, visualMode: 'off', referenceGroups: [] }, charts);
+    await h.view.researchRun.researchChild(h.doc.nodes[0], new AbortController().signal, () => {}, { researchMode: 'research', researchDepth, visualMode: 'off', referenceGroups: [] }, charts);
     await until(() => !h.plugin.running.size);
     const label = `depth ${researchDepth}, charts ${charts}`;
     assert.equal(h.contexts.at(-1).addCharts, expected, label);
@@ -3201,7 +3201,7 @@ integrationTest('AI mode: a research stores the mode it ran in on the topic (Qui
   const h = await templateHarness({ language: 'en', reply: (_context, call) => ({ summary: `Summary ${call}`, detail: `Detail ${call}`, visualReferences: [], suggestions: [] }) });
   await h.repo.updateNote(h.topic.path, { researchMode: 'local', summary: 'Old summary', detail: 'Old detail', status: 'completed' });
   const before = await h.repo.readNote(h.topic.path);
-  const handle = await h.view.runAgent(h.topic, undefined, undefined, { ...aiModeOptions(), referenceGroups: [], rules: '' });
+  const handle = await h.view.researchRun.runAgent(h.topic, undefined, undefined, { ...aiModeOptions(), referenceGroups: [], rules: '' });
   await handle.finished; await until(() => !h.plugin.running.size);
   let note = await h.repo.readNote(h.topic.path);
   assert.equal(note.researchMode, 'research'); assert.equal(note.summary, 'Summary 1'); assert.equal('researchDepth' in note, false);
@@ -3211,7 +3211,7 @@ integrationTest('AI mode: a research stores the mode it ran in on the topic (Qui
   note = await h.repo.readNote(h.topic.path);
   assert.deepEqual(plain([note.researchMode, note.summary]), ['local', 'Old summary'], 'undo brings back the Quick mode with the old result');
   assert.equal(note.detail, before.detail);
-  await h.view.runAgent(h.topic, undefined, undefined, { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', mapAiMode: 'quick', referenceGroups: [], rules: '', addCharts: false }).then(x => x.finished); await until(() => !h.plugin.running.size);
+  await h.view.researchRun.runAgent(h.topic, undefined, undefined, { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', mapAiMode: 'quick', referenceGroups: [], rules: '', addCharts: false }).then(x => x.finished); await until(() => !h.plugin.running.size);
   assert.equal((await h.repo.readNote(h.topic.path)).researchMode, 'local');
   assert.equal(h.contexts.at(-1).mapAiMode, 'quick');
   assert.equal(h.chartJobs.filter(job => job.context.mapAiMode === 'quick').every(job => job.context.addCharts === false), true, 'a Quick research asks for no charts');
@@ -3242,7 +3242,7 @@ integrationTest('web sources: a Standard research marks the URL it never opened 
     assert.doesNotMatch(h.contents.get(h.topic.path), /research-retrieved-at/);
     assert.equal((await h.repo.readNote(h.topic.path)).status, 'idea', 'an old note without the key reads as before');
     const marker = translateNote(language, 'note.source_unverified');
-    const standard = async () => { await (await h.view.runAgent(h.topic, undefined, undefined, { ...aiModeOptions(), referenceGroups: [], rules: '' })).finished; await until(() => !h.plugin.running.size); };
+    const standard = async () => { await (await h.view.researchRun.runAgent(h.topic, undefined, undefined, { ...aiModeOptions(), referenceGroups: [], rules: '' })).finished; await until(() => !h.plugin.running.size); };
     await standard();
     let text = h.contents.get(h.topic.path);
     assert.ok(text.includes(`[f](${fake}) ${marker}`), `${language}: ${text}`);
@@ -3350,7 +3350,7 @@ integrationTest('map sources: shallow research (import outline, create subtopics
   const h = await multiResearchHarness(['Parent', 'A', 'B']);
   let reads = 0; h.view.readMapSourceGroups = async () => { reads++; return [mapSourceGroup]; };
   const own = { id: 'picked', name: 'Picked', location: '', documents: [{ path: 'P.md', content: 'p' }] };
-  const pending = h.view.startShallowResearch(h.nodes[0], h.nodes.slice(1), { researchMode: 'local', researchDepth: 'fast', visualMode: 'off', referenceGroups: [own] });
+  const pending = h.view.researchRun.startShallowResearch(h.nodes[0], h.nodes.slice(1), { researchMode: 'local', researchDepth: 'fast', visualMode: 'off', referenceGroups: [own] });
   await until(() => h.runs.length === 2);
   assert.equal(reads, 1);
   for (const run of h.runs) assert.deepEqual(plain(run.options.referenceGroups.map(group => group.id)), ['map-source', 'picked']);
@@ -3370,7 +3370,7 @@ integrationTest('map sources: a batch whose sources need condensing condenses on
     h.view.readMapSourceGroups = async () => [big]; prompts.length = 0;
     let pending;
     if (entry === 'multi') { h.view.selection.replaceMulti(h.nodes.slice(1).map(n => n.id)); await h.view.startMultiResearch(h.request); }
-    else pending = h.view.startShallowResearch(h.nodes[0], h.nodes.slice(1), { researchMode: 'local', researchDepth: 'fast', visualMode: 'off', referenceGroups: [] });
+    else pending = h.view.researchRun.startShallowResearch(h.nodes[0], h.nodes.slice(1), { researchMode: 'local', researchDepth: 'fast', visualMode: 'off', referenceGroups: [] });
     await until(() => h.runs.length === 3);
     assert.equal(prompts.length, 0, `${entry}: nothing is condensed before a child asks`);
     const shared = h.runs.map(run => run.options.sharedReferenceCondense);
@@ -3532,9 +3532,9 @@ integrationTest('overview research (research-overview): a brief run marks the no
     mutate: async work => work(), views: () => [view] };
   view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = 'Map.md'; view.map = map([n]); view.render = () => {}; view.mapWrite.hydrate = async () => {};
   const raw = () => app.vault.read(app.vault.getAbstractFileByPath(n.path));
-  await view.runAgent(n, undefined, undefined, { task: 'Research it', researchDepth: 'fast' });
+  await view.researchRun.runAgent(n, undefined, undefined, { task: 'Research it', researchDepth: 'fast' });
   assert.equal((await repo.readNote(n.path)).researchOverview, true); assert.match(await raw(), /research-overview: true/);
-  await view.runAgent(n, undefined, undefined, { task: 'Research it', researchDepth: 'normal' });
+  await view.researchRun.runAgent(n, undefined, undefined, { task: 'Research it', researchDepth: 'normal' });
   assert.equal('researchOverview' in (await repo.readNote(n.path)), false); assert.doesNotMatch(await raw(), /research-overview/);
   assert.deepEqual(seen, ['fast', 'normal']);
 });
@@ -3548,7 +3548,7 @@ integrationTest('expanded subtopics get the overview whatever the default depth,
   const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.contentEl = { querySelector: () => null }; view.render = () => {}; view.mapWrite.hydrate = async () => {};
   researchSeam(view).run = async (child, _done, _failed, options, accepted) => { depths.push(options.researchDepth); accepted?.(); return { finished: Promise.resolve() }; };
   const children = await view.createChildBatch(parent, [{ title: 'First', task: 'Research first', contribution: '' }], { researchMode: 'research', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] });
-  await view.startShallowResearch(parent, children, { ...view.runAvailability.modeOptions(), referenceGroups: [] });
+  await view.researchRun.startShallowResearch(parent, children, { ...view.runAvailability.modeOptions(), referenceGroups: [] });
   await until(() => plugin.expansionBatches.get(parent.path).status !== 'running');
   assert.deepEqual(depths, ['fast']);
 });

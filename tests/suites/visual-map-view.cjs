@@ -1330,7 +1330,7 @@ integrationTest('header ⋯ menu: View, AI and upkeep groups (no layout, no sele
   view.openAnalysisBuild = () => ran.push('build');
   view.openLayoutMenu = () => ran.push('layout');
   view.applySelectionChange = () => ran.push('select');
-  view.setFocusMode = on => ran.push(`focus ${on}`);
+  view.branchFocusView.setFocusMode = on => ran.push(`focus ${on}`);
   view.openKeyboardShortcuts = () => ran.push('keys');
   view.mapQueue.enqueue = () => ran.push('queued');
   const button = { getBoundingClientRect: () => ({ left: 40, bottom: 30, top: 10, right: 60 }) };
@@ -1388,21 +1388,21 @@ integrationTest('header title ▾ menu: switch, then rename and duplicate, then 
 integrationTest('focus mode: the view marks itself, the canvas shows one exit button, and Esc ends it before it clears anything', () => {
   const { view } = selectionView(load);
   let renders = 0; view.render = () => { renders++; };
-  view.setFocusMode(true);
-  assert.equal(view.focusMode, true); assert.equal(renders, 1);
-  view.setFocusMode(true);
+  view.branchFocusView.setFocusMode(true);
+  assert.equal(view.branchFocusView.focusMode, true); assert.equal(renders, 1);
+  view.branchFocusView.setFocusMode(true);
   assert.equal(renders, 1, 'no repaint when nothing changes');
   view.selection.setSelected('a');
   let prevented = 0;
   const esc = { key: 'Escape', target: { closest: () => null }, defaultPrevented: false, preventDefault() { prevented++; }, stopPropagation() {} };
   view.contentEl = { ownerDocument: { querySelector: () => null } };
   view.onMapKeydown(esc);
-  assert.equal(view.focusMode, false, 'Esc leaves focus mode');
+  assert.equal(view.branchFocusView.focusMode, false, 'Esc leaves focus mode');
   assert.equal(view.selection.state.selected, 'a', 'that Esc does not also clear the selection');
   assert.equal(prevented, 1);
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
-  assert.match(source, /this\.contentEl\.toggleClass\("is-focus-mode", this\.focusMode && !!this\.map\)/);
-  assert.match(source, /if \(this\.focusMode\)\s*this\.uiParts\s*\.iconButton\(canvas, "minimize-2", t\("ui\.exit_focus_mode"\), \(\) => this\.setFocusMode\(false\)\)/);
+  assert.match(source, /this\.contentEl\.toggleClass\("is-focus-mode", this\.branchFocusView\.focusMode && !!this\.map\)/);
+  assert.match(source, /if \(this\.branchFocusView\.focusMode\)\s*this\.uiParts\s*\.iconButton\(canvas, "minimize-2", t\("ui\.exit_focus_mode"\), \(\) => this\.branchFocusView\.setFocusMode\(false\)\)/);
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
   assert.match(css, /\.is-focus-mode \.vam-toolbar > :not\(\.vam-book-bar\), \.is-focus-mode \.vam-canvas-controls, \.is-focus-mode \.vam-map-chat-toggle \{ display: none; \}/, 'header and floating controls hide; a running book keeps its bar and Stop');
 });
@@ -4440,7 +4440,7 @@ integrationTest('C5: the map commands apply only to an active map view (topic on
   view.zoomBy = factor => calls.push(['zoom', factor]);
   view.openMapSearch = () => calls.push(['search']);
   view.openKeyboardShortcuts = () => calls.push(['keys']);
-  view.enterBranchFocus = id => calls.push(['focus', id]);
+  view.branchFocusView.enterBranchFocus = id => calls.push(['focus', id]);
   view.mapCanvas.viewportEl = view.mapCanvas.viewportEl ?? dom.element('div');
   const actions = tuples.map(t => t[2]);
   view.selection.setSelected(null);

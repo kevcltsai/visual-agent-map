@@ -129,7 +129,7 @@ test('card paint batches share the cut index; standalone card rendering still re
   const source = require('node:fs').readFileSync(nodePath.join(__dirname, '..', 'experiences', 'visual-map', 'view.ts'), 'utf8');
   const pass = require('node:fs').readFileSync(nodePath.join(__dirname, '..', 'experiences', 'visual-map', 'card-paint-pass.ts'), 'utf8');
   const partial = pass.slice(pass.indexOf('  rebuildLoadedCards('));
-  const full = source.slice(source.indexOf('private paint(): void'), source.indexOf('private renderMapTools('));
+  const full = source.slice(source.indexOf('private paint(): void'), source.indexOf('private renderNode('));
   for (const batch of [partial, full]) {
     assert.match(batch, /this\.(cardPaintPass\s*\.)?drawCards\(cut =>/);
     assert.equal((batch.match(/this\.cardMarks\.cutIds\(\)/g) || []).length, 0, 'no card of the batch reads the cut index itself');

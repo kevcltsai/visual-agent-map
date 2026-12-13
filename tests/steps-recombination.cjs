@@ -146,7 +146,7 @@ test('P4.6 failure: an original that changes during the run, or a model error, a
 
 test('P4.6 a read-only map or a merging card refuses before any AI call', async () => {
   const h = await harness();
-  h.view.presentation = { active: true };
+  h.view.presentationSession.presentation = { active: true };
   const failures = [];
   await run(h, failures);
   assert.equal(h.asks.length, 0, 'no AI call while read-only');

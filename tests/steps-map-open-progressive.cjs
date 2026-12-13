@@ -297,7 +297,7 @@ test('d: while reading, the edit switches are off and edit keys, menus, details 
   assert.equal(view.cardTextEdit.cardTextEditable(), false);
   assert.equal(view.summaries.canEditSummary(), false);
   assert.equal(view.canvasItemEdits.canEditCanvasItems(), false);
-  assert.equal(view.canPresent(), false);
+  assert.equal(view.presentationSession.canPresent(), false);
   let ran = 0;
   view.whenEditing(() => { ran++; });
   assert.equal(ran, 0);

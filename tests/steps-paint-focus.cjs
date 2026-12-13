@@ -119,7 +119,8 @@ async function harness() {
     const call = topicChats[name].bind(topicChats);
     topicChats[name] = (...args) => { log.push(name); return call(...args); };
   }
-  spy('applyPresentationMarks', 'applyPresentationMarks');
+  const presenting = view.presentationSession, mark = presenting.applyPresentationMarks.bind(presenting);
+  presenting.applyPresentationMarks = (...args) => { log.push('applyPresentationMarks'); return mark(...args); };
   for (const name of ['focusInlineName', 'focusInlineSummary']) {
     const call = view.cardTextEdit[name].bind(view.cardTextEdit);
     view.cardTextEdit[name] = () => { log.push(name); return call(); };
@@ -303,11 +304,11 @@ test('P1 C11: in presentation mode the leaf card is marked, the new leaf card is
   const h = await harness();
   h.view.mapCamera.focusNode = () => {};
   h.view.render();
-  h.view.presentation = { order: [], currentId: h.ids.leaf, viewport: { x: 0, y: 0, zoom: 1 }, returnNodeId: null, returnEl: null };
+  h.view.presentationSession.presentation = { order: [], currentId: h.ids.leaf, viewport: { x: 0, y: 0, zoom: 1 }, returnNodeId: null, returnEl: null };
   leafCard(h).focus();
   let seen = 0;
-  const real = h.view.applyPresentationMarks;
-  h.view.applyPresentationMarks = function (...a) { seen = h.view.mapCanvas.cardEls.size; return real.apply(this, a); };
+  const real = h.view.presentationSession.applyPresentationMarks;
+  h.view.presentationSession.applyPresentationMarks = function (...a) { seen = h.view.mapCanvas.cardEls.size; return real.apply(this, a); };
   h.view.render();
   assert.equal(seen, 2);
   assert.ok(leafCard(h).classes.has('is-presenting'));

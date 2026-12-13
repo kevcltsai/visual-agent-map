@@ -124,7 +124,7 @@ test('card copy: the dialog gets the map card itself, without tools, handles, ma
   };
   const view = Object.assign(Object.create(VisualAgentMapView.prototype), { notes: new Map() });
   Object.assign(view.mapCanvas, { cardEls: new Map([['m', live]]) });
-  const copy = view.cardForEditor({ id: 'm', path: 'Topics/m.md' });
+  const copy = view.coverEditor.cardForEditor({ id: 'm', path: 'Topics/m.md' });
   assert.notEqual(copy, live, 'a copy; the map card is untouched');
   assert.equal(copy.style.width, '360px', 'the card keeps its own width');
   for (const key of ['left', 'top', 'height']) assert.equal(copy.style[key], undefined, key);
@@ -139,7 +139,7 @@ test('card copy: the dialog gets the map card itself, without tools, handles, ma
 test('card copy: a topic whose card is not drawn gets a plain card with its width, title and summary', () => {
   const view = Object.assign(Object.create(VisualAgentMapView.prototype), { notes: new Map([['m', { title: 'Mars', summary: 'Red planet' }]]) });
   Object.assign(view.mapCanvas, { cardEls: new Map() });
-  const card = view.cardForEditor({ id: 'm', path: 'Topics/m.md', width: 320 });
+  const card = view.coverEditor.cardForEditor({ id: 'm', path: 'Topics/m.md', width: 320 });
   assert.equal(card.style.width, '320px');
   assert.deepEqual(card.children.map(c => [c.tag, c.text]), [['h3', 'Mars'], ['p', 'Red planet']]);
 });

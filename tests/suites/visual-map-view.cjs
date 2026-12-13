@@ -5219,7 +5219,7 @@ function tsCard(options = {}) {
   const f = heFixture({ notes: tsNotes(options.notes) });
   options.setup?.(f.view);
   f.view.mapCanvas.stageEl = hePatch(dom.element('stage')); f.view.mapCanvas.cardEls = new Map();
-  const resolved = []; f.view.resolveTitleSuggestionOnCard = (n, note, suggestion, apply) => resolved.push([n.id, suggestion.title, apply]);
+  const resolved = []; f.view.titleSuggest.resolveTitleSuggestionOnCard = (n, note, suggestion, apply) => resolved.push([n.id, suggestion.title, apply]);
   f.view.whenEditing = work => work();
   const target = f.view.map.nodes.find(n => n.id === (options.id ?? 'fact'));
   f.view.renderNode(target);
@@ -5265,7 +5265,7 @@ function tsBar(options = {}) {
   f.view.path = `${DEFAULT_SETTINGS.topicsFolder}/m/Map.md`;
   options.setup?.(f.view);
   let renders = 0; f.view.render = () => { renders++; };
-  let opened = 0; f.view.openTitleSuggestions = () => { opened++; };
+  let opened = 0; f.view.titleSuggest.openTitleSuggestions = () => { opened++; };
   const bar = () => { const parent = hePatch(dom.element('bars')); f.view.renderBackgroundBars(parent); return parent; };
   return { ...f, bar, renders: () => renders, opened: () => opened };
 }
@@ -5293,12 +5293,12 @@ integrationTest('1-ii card: a finished expansion batch (completed or stopped) le
     const c = tsCard({ setup: batchOf(status) });
     assert.ok(c.block, `${status} batch: the block is shown`);
     const row = { kind: 'rename', targetId: 'fact', title: 'New fact', reason: 'Why fact.', basis: { targetTitle: 'FACT', targetParentId: null } };
-    assert.equal(c.view.titleSuggestionStale(row), null, `${status} batch: applicable`);
-    assert.equal(c.view.titleSuggestionCards().length, 3);
+    assert.equal(c.view.titleSuggest.titleSuggestionStale(row), null, `${status} batch: applicable`);
+    assert.equal(c.view.titleSuggest.titleSuggestionCards().length, 3);
   }
   const running = tsCard({ setup: batchOf('running') });
   assert.equal(running.block, undefined, 'a running batch hides it');
-  assert.equal(running.view.titleSuggestionStale({ kind: 'rename', targetId: 'fact', title: 'New fact', reason: 'Why fact.', basis: { targetTitle: 'FACT', targetParentId: null } }), load('i18n.ts').translate('en', 'ui.ai_running_ai'), 'a running batch makes the row stale');
+  assert.equal(running.view.titleSuggest.titleSuggestionStale({ kind: 'rename', targetId: 'fact', title: 'New fact', reason: 'Why fact.', basis: { targetTitle: 'FACT', targetParentId: null } }), load('i18n.ts').translate('en', 'ui.ai_running_ai'), 'a running batch makes the row stale');
 });
 integrationTest('1-ii status bar: closing hides it only for the suggestions waiting then; another card or a new suggestion for the same card brings it back', () => {
   const t0 = tsBar({ notes: { other: { titleSuggestion: undefined } } });

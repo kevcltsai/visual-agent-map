@@ -205,11 +205,11 @@ test('book lock: a structure lock adds no text block from any entry (the panel a
   const before = await h.view.app.vault.read(file);
   const node = h.view.map.nodes.find(n => n.id === h.ids.a);
   // The add list's Text row and the add-text-node command both call addTextNodeUnder (with and without a selected card).
-  h.view.addTextNodeUnder(node);
+  h.view.textNodes.addTextNodeUnder(node);
   await settle();
   h.view.selection.setSelected(null);
   h.view.mapCanvas.viewportEl = { clientWidth: 800, clientHeight: 600, getBoundingClientRect: () => ({ left: 0, right: 800, top: 0, bottom: 600 }) };
-  h.view.addTextNodeUnder();
+  h.view.textNodes.addTextNodeUnder();
   await settle();
   assert.equal(await h.view.app.vault.read(file), before, 'no text block is written while the book writes');
   assert.equal((h.view.map.canvasItems ?? []).length, 0);
@@ -229,7 +229,7 @@ test('book lock: a structure lock adds no text block from any entry (the panel a
   // Done gives it back: the same call writes one block.
   atPhase(h, 'done');
   assert.equal(h.view.textAddLocked(), false);
-  h.view.addTextNodeUnder(node);
+  h.view.textNodes.addTextNodeUnder(node);
   await settle();
   assert.notEqual(await h.view.app.vault.read(file), before, 'once the book is done a text block is added');
 });

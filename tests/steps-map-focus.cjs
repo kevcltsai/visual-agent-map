@@ -177,7 +177,7 @@ test('#18: a text editor reopened while another window was active gets the focus
   block.dataset.itemId = 'tx';
   const field = block.add('textarea', { cls: 'vam-text-node-input' });
   h.view.mapCanvas.textEls.set('tx', block);
-  h.view.editingTextId = 'tx';
+  h.view.textNodes.editingTextId = 'tx';
   h.view.mapCanvas.lastMapFocus = { itemId: 'tx' };
   h.view.mapCanvas.focusRestorePending = true;
   h.doc.activeElement = h.doc.body;
@@ -311,13 +311,13 @@ test('08: the Layout menu hands focus back to its button after it closes onto th
 test('#21: the add-text command says why nothing happened in selection mode, and stays silent for other reasons', async () => {
   const h = await harness();
   h.view.selection.toggleMultiSelect();
-  h.view.addTextNodeUnder();
+  h.view.textNodes.addTextNodeUnder();
   await timers(20);
   assert.equal(h.notices.length, 1, 'one Notice in multi-select mode');
   assert.match(h.notices[0], /selecting topics/);
   const quiet = await harness();
   quiet.view.presentation = {};
-  quiet.view.addTextNodeUnder();
+  quiet.view.textNodes.addTextNodeUnder();
   await timers(20);
   assert.deepEqual(quiet.notices, [], 'a viewer or presentation reason keeps the old silence');
 });

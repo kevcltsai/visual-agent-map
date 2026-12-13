@@ -119,20 +119,19 @@ test('request level: the multi-select dialog and "retry with another provider" c
   const sent = [];
   const { view } = fixture();
   Object.assign(view, {
-    batchRequests: new Map(),
     multiResearchKey: () => 'multi',
-    startMultiResearch: async request => { sent.push(request); },
     modelChoices: () => [],
     fieldLinks: () => ({}),
     openMapModal: dialog => { view.dialog = dialog; }
   });
+  view.multiResearch.startMultiResearch = async request => { sent.push(request); };
   view.selection.replaceMulti(['a']);
   view.openMultiResearch();
   view.dialog.submit({ requirements: 'x' });
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(JSON.parse(JSON.stringify(sent[0].referenceGroups)), MAP_GROUPS, 'dialog: map sources');
   // The batch the dialog started is what "retry with another provider" repeats: sources and requirements stay, the model changes.
-  view.batchRequests.set('multi', sent[0]);
+  view.multiResearch.batchRequests.set('multi', sent[0]);
   await view.retryWithOtherProvider([NODE], 'claude:sonnet', 'multi');
   assert.deepEqual(JSON.parse(JSON.stringify(sent[1].referenceGroups)), MAP_GROUPS, 'retry: map sources');
   assert.equal(sent[1].requirements, 'x');
@@ -204,9 +203,9 @@ test('research all sends no mode of its own: every leaf takes the quality settin
     subtreePlanNodes: () => [
       { id: 'r', parentId: null, title: 'Root', summary: '', researched: true },
       { id: 'a', parentId: 'r', title: 'Topic', summary: '', researched: false }
-    ],
-    startMultiResearch: async (request, _retry, _settled, onOutcome) => { sent.push(request); onOutcome({ kind: 'not_started' }); }
+    ]
   }); Object.assign(view.mapWrite ??= {}, { hydrate: async () => {} });
+  view.multiResearch.startMultiResearch = async (request, _retry, _settled, onOutcome) => { sent.push(request); onOutcome({ kind: 'not_started' }); };
   await view.startResearchAll();
   const request = sent.at(-1);
   for (const key of ['researchMode', 'researchDepth', 'imageSearch']) assert.equal(key in request, false, `no ${key}: the batch reads the settings`);
@@ -309,7 +308,7 @@ test('the map chat call limit is set and read through the module; a bad value fa
 });
 
 test('topic chat one-time words behave like the map chat: images/imagesOff/videos/videosOff of the reply win for that run only', () => {
-  const src = ['view.ts', 'topic-chat-work.ts'].map(f => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map', f), 'utf8')).join('\n');
+  const src = ['view.ts', 'multi-research.ts', 'topic-chat-work.ts'].map(f => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map', f), 'utf8')).join('\n');
   // The topic chat reply goes through the same action schema and planFor.
   const run = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/topic-chat-run.ts'), 'utf8');
   assert.match(run, /planFor\(/);
@@ -349,6 +348,7 @@ const CARD_CONTEXT = read('experiences/visual-map/card-task-context.ts');
 const RUN_AVAILABILITY = read('experiences/visual-map/run-availability.ts');
 const CHAT_REQUEST = read('experiences/visual-map/chat-request.ts');
 const RESEARCH_RUN = read('experiences/visual-map/research-run.ts');
+const MULTI_RESEARCH = read('experiences/visual-map/multi-research.ts');
 
 /** The text of one class member: from its header line to the class's next closing line `  }` (members sit at two spaces). */
 function member(source, header) {
@@ -411,7 +411,7 @@ const CONTENT_ENTRIES = [
   ['topic chat: a research started from the chat', TOPIC_WORK, /^ {2}async runTopicChatResearch\(/m, 'delegates'],
   ['research: shallow', RESEARCH_RUN, /^ {2}async startShallowResearch\(/m],
   ['research: all', VIEW, /^ {2}private async startResearchAll\(/m],
-  ['research: several cards (also from a chat)', VIEW, /^ {2}private async runMultiResearch\(/m],
+  ['research: several cards (also from a chat)', MULTI_RESEARCH, /^ {2}private async runMultiResearch\(/m],
   ['merge model', MERGE_FLOW, /^ {2}private async mergeModel\(/m],
   ['selection synthesis model', CARD_CONTEXT, /^ {2}async selectionModel\(/m],
   ['find_images on a card', MAIN, /^ {2}async searchImages\(/m, 'delegates'],

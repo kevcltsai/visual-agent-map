@@ -3559,7 +3559,8 @@ integrationTest('B1 ui: closing the view in the middle of a drag, a lost pointer
 
 integrationTest('B1 ui: the real view close path disposes the panel (the drag listeners go with it)', async () => {
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
-  const close = source.slice(source.indexOf('  async onClose(): Promise<void> {'), source.indexOf('  async onClose(): Promise<void> {') + 2600);
+  const start = source.indexOf('  async onClose(): Promise<void> {');
+  const close = source.slice(start, source.indexOf('\n  }\n', start));
   assert.match(close, /this\.chat\?\.dispose\(\)/);
 });
 

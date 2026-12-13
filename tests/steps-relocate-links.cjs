@@ -361,7 +361,7 @@ async function viewScenario() {
   const { VisualAgentMapView } = load('main.ts', { obsidian }, { requestAnimationFrame: run => { run(); return 1; }, cancelAnimationFrame() {} });
   support.attachTopicRuns(plugin);
   const view = new VisualAgentMapView({ app }, plugin);
-  view.path = mapPath; view.map = doc; view.render = () => {}; view.focusNode = () => {}; view.edgeLayer.drawEdges = () => {}; view.historyTravel.updateHistoryButtons = () => {};
+  view.path = mapPath; view.map = doc; view.render = () => {}; view.mapCamera.focusNode = () => {}; view.edgeLayer.drawEdges = () => {}; view.historyTravel.updateHistoryButtons = () => {};
   await view.mapWrite.hydrate();
   const calls = { file: [] };
   const renameFile = app.fileManager.renameFile;

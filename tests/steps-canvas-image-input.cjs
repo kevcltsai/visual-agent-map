@@ -67,7 +67,7 @@ async function harness({ integration = false, attachmentSetting = MEDIA } = {}) 
   view.mapCanvas.viewportEl.getBoundingClientRect = () => ({ left: 10, top: 5, right: 810, bottom: 605, width: 800, height: 600 });
   view.mapCanvas.viewportEl.clientWidth = 800; view.mapCanvas.viewportEl.clientHeight = 600;
   if (integration) view.selection.toggleMultiSelect();
-  view.focusNode = () => {}; view.openDetails = () => {};
+  view.mapCamera.focusNode = () => {}; view.openDetails = () => {};
   view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.mapWrite.hydrate();
   view.render = () => { view.mapCanvas.stageEl.children = []; view.mapCanvas.stageEl.child('div', 'vam-node'); view.canvasImageLayer.renderCanvasItems(); };

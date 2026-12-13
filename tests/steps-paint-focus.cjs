@@ -94,9 +94,11 @@ async function harness() {
       card.add('button', { cls: 'vam-card-resize' }); card.add('button', { cls: 'vam-card-resize-y' });
       view.mapCanvas.cardEls.set(node.id, card);
     },
-    panSelectState: { setupPan() { log.push('setupPan'); } }, imageDropState: { setupCanvasImageInput() {} }, applyInitialViewport() { log.push('applyInitialViewport'); }, transform() { log.push('transform'); }, applyStageTransform() {},
-    syncStatusBarClearance() { log.push('syncStatusBarClearance'); }, emptyMapState: { fillEmptyMap() {} }, mountMapChat() {}
+    panSelectState: { setupPan() { log.push('setupPan'); } }, imageDropState: { setupCanvasImageInput() {} },
+    emptyMapState: { fillEmptyMap() {} }, mountMapChat() {}
   });
+  Object.assign(view.mapCamera, { applyInitialViewport() { log.push('applyInitialViewport'); }, transform() { log.push('transform'); }, applyStageTransform() {} });
+  view.canvasChrome.syncStatusBarClearance = () => { log.push('syncStatusBarClearance'); };
   view.cardCoverLayer.releaseCovers = () => {};
   view.edgeLayer.drawEdges = () => { log.push('drawEdges'); };
   view.canvasImageLayer.renderCanvasItems = () => {};
@@ -299,7 +301,7 @@ test('P1 C10: an open search box keeps focus and its 2-4 selection; the marks ar
 
 test('P1 C11: in presentation mode the leaf card is marked, the new leaf card is focused, and the marks see every card', async () => {
   const h = await harness();
-  h.view.focusNode = () => {};
+  h.view.mapCamera.focusNode = () => {};
   h.view.render();
   h.view.presentation = { order: [], currentId: h.ids.leaf, viewport: { x: 0, y: 0, zoom: 1 }, returnNodeId: null, returnEl: null };
   leafCard(h).focus();

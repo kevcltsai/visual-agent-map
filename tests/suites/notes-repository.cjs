@@ -331,7 +331,7 @@ integrationTest('the UI delete path moves the note to Unassigned/ and writes una
   let pending = Promise.resolve();
   const plugin = { abortChartJobs: () => {}, addChartsAfterWrite: () => {}, repo, settings: { ...DEFAULT_SETTINGS }, rebuildDerivedData: (_scope, scoped) => (scoped ?? repo).rebuildDerivedData(), mutate(work) { pending = pending.then(work); return pending; } };
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian }, { requestAnimationFrame: run => { run(); return 1; }, cancelAnimationFrame() {} });
-  const view = new VisualAgentMapView({ app }, plugin); view.path = path; view.map = mapDoc; view.render = () => {}; view.focusNode = () => {}; view.edgeLayer.drawEdges = () => {}; view.historyTravel.updateHistoryButtons = () => {};
+  const view = new VisualAgentMapView({ app }, plugin); view.path = path; view.map = mapDoc; view.render = () => {}; view.mapCamera.focusNode = () => {}; view.edgeLayer.drawEdges = () => {}; view.historyTravel.updateHistoryButtons = () => {};
   await view.topicRemoval.removeToUnassigned(leaf, false); await pending;
   const parked = await repo.collectionFiles(path, 'Unassigned'); assert.equal(parked.length, 1); assert.ok(!contents.has(leaf.path), 'the note left its old path');
   const out = contents.get(parked[0].path);
@@ -394,6 +394,21 @@ integrationTest('external rename reconciliation only follows a unique matching n
   await second.app.vault.create(secondCandidate, second.contents.get(firstCandidate));
   assert.equal(await second.repo.reconcileMissingNodePaths(), 0);
   assert.equal((await second.repo.readMap(otherMap)).nodes[0].path, other.path);
+});
+integrationTest('a note backup is never taken for the new place of a card note', async () => {
+  const { repo, app, contents, files } = fixture(); const n = await topicNote(repo, 'Backed up');
+  const mapPath = 'Agent Workspace/Topics/map-a/Map.md', doc = { id: 'map-a', title: 'Map A', version: 1, nodes: [n], viewport: { x: 0, y: 0, zoom: 1 } };
+  await app.vault.create(mapPath, core.serializeMap(doc));
+  const original = contents.get(n.path), backup = 'Agent Workspace/筆記風格/備份/筆記/Backed up.md';
+  await app.vault.create(backup, original);
+  files.delete(n.path); contents.delete(n.path); // deleted outside Obsidian
+  assert.equal(await repo.reconcileMissingNodePaths(), 0);
+  assert.equal((await repo.readMap(mapPath)).nodes[0].path, n.path, 'the card stays on its missing note');
+
+  const moved = 'Agent Workspace/Topics/map-a/Notes/Backed up moved.md';
+  await app.vault.create(moved, original);
+  assert.equal(await repo.reconcileMissingNodePaths(), 1, 'a backup does not make a real move ambiguous');
+  assert.equal((await repo.readMap(mapPath)).nodes[0].path, moved);
 });
 integrationTest('a crash between a new card note and its Map.md write leaves no orphan after the next load recovery (DX-crash)', async () => {
   const { repo, contents } = fixture();
@@ -639,7 +654,7 @@ integrationTest('saved integration is not offered for retry when derived-data re
   await app.vault.create(mapPath, core.serializeMap(mapDoc));
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const plugin = { abortChartJobs: () => {}, addChartsAfterWrite: () => {}, repo, settings: { ...DEFAULT_SETTINGS }, rebuildDerivedData: async paths => { if (!paths) throw new Error('refresh unavailable'); }, askModel: async () => ({ summary: 'Combined', detail: 'Combined knowledge', suggestions: [] }) };
-  const view = new VisualAgentMapView({ app }, plugin); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.focusNode = () => {};
+  const view = new VisualAgentMapView({ app }, plugin); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.mapCamera.focusNode = () => {};
   await view.selectionSynthesis.createIntegratedNode('Combined', [first, second], 'Compare', '');
   assert.equal((await repo.readMap(mapPath)).nodes.length, 3);
   assert.equal(view.plugin.topicRuns.synthesis.syntheses(view).selection, null);
@@ -911,7 +926,7 @@ integrationTest('dragging synthesized roots persists coordinates and removal pre
   const first = await repo.createNote('First','a',mapDoc,path,'workspace'), second=await repo.createNote('Second','a',mapDoc,path,'workspace'); mapDoc.nodes.push(first,second);await repo.saveMap(path,mapDoc);
   let pending=Promise.resolve();
   const plugin={abortChartJobs:()=>{},addChartsAfterWrite:()=>{},repo,settings:{...DEFAULT_SETTINGS},rebuildDerivedData:(_scope,scoped)=>(scoped??repo).rebuildDerivedData(),askModel:async()=>({summary:'Merged',detail:'Knowledge',visualReferences:[],suggestions:[]}),mutate(work){pending=pending.then(work);return pending}};
-  const {VisualAgentMapView}=load('experiences/visual-map/view.ts',{obsidian},{requestAnimationFrame:run=>{run();return 1},cancelAnimationFrame(){}}); const view=new VisualAgentMapView({app},plugin);view.path=path;view.map=mapDoc;view.selection.toggleMultiSelect();view.render=()=>{};view.focusNode=()=>{};view.edgeLayer.drawEdges=()=>{};view.historyTravel.updateHistoryButtons=()=>{};
+  const {VisualAgentMapView}=load('experiences/visual-map/view.ts',{obsidian},{requestAnimationFrame:run=>{run();return 1},cancelAnimationFrame(){}}); const view=new VisualAgentMapView({app},plugin);view.path=path;view.map=mapDoc;view.selection.toggleMultiSelect();view.render=()=>{};view.mapCamera.focusNode=()=>{};view.edgeLayer.drawEdges=()=>{};view.historyTravel.updateHistoryButtons=()=>{};
   await view.selectionSynthesis.createIntegratedNode('Combined',[first,second],'Combine','');
   const root=view.map.nodes.find(n=>n.id!==first.id&&n.id!==second.id); assert.equal(root.parentId,null);assert.equal(view.selection.state.multiSelectMode,false);
   const origin={x:root.x,y:root.y}; const events=new Map(),card={style:{},setPointerCapture(){},addEventListener(name,fn){events.set(name,fn)},removeEventListener(name){events.delete(name)}};
@@ -1157,7 +1172,7 @@ const mergeHarness = async ({ details = ['Alpha detail', '', 'Gamma detail'], pa
   let pending=Promise.resolve();
   const plugin={repo,settings:{...DEFAULT_SETTINGS},rebuildDerivedData:(_scope,scoped)=>(scoped??repo).rebuildDerivedData(),mutate(work){pending=pending.then(work);return pending},running:new Set(), abortChartJobs: () => {}, addChartsAfterWrite: () => {},quickExpandPending:new Set(),activeTasks:new Map(),expansionBatches:new Map(),currentModelChoice(){return {model:this.settings.cliModel,reasoning:'auto'}}};
   const {VisualAgentMapView}=load('experiences/visual-map/view.ts',{obsidian:shim},{requestAnimationFrame:run=>{run();return 1},cancelAnimationFrame(){},...globals}); const view=new VisualAgentMapView({app},plugin);
-  view.path=path;view.map=mapDoc;view.render=()=>{};view.focusNode=()=>{};view.edgeLayer.drawEdges=()=>{};view.historyTravel.updateHistoryButtons=()=>{};
+  view.path=path;view.map=mapDoc;view.render=()=>{};view.mapCamera.focusNode=()=>{};view.edgeLayer.drawEdges=()=>{};view.historyTravel.updateHistoryButtons=()=>{};
   await view.mapWrite.hydrate();
   const fm = file => { const text = contents.get(file) ?? ''; const get = key => text.match(new RegExp('^' + key + ': (.*)$', 'm'))?.[1]?.trim(); return { state: get('topic-state'), mapId: get('agent-map-id'), status: get('status') }; };
   const shape = async () => { const m = await repo.readMap(path); return { nodes: m.nodes.map(n => [n.id, n.path, n.parentId]), files: Object.fromEntries(m.nodes.map(n => [n.path, fm(n.path)])), unassigned: (await repo.collectionFiles(path,'Unassigned')).map(f => f.path).sort() }; };

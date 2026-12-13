@@ -86,7 +86,7 @@ async function harness({ book, stages = {}, issue, phase }) {
   support.attachTopicRuns(plugin);
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = MAP; view.map = await repo.readMap(MAP); view.mapCanvas.stageEl = dom.element('div'); view.contentEl = dom.element('div');
-  view.focusNode = () => {}; view.openDetails = () => {}; view.cardMarks.labelCard = () => {};
+  view.mapCamera.focusNode = () => {}; view.openDetails = () => {}; view.cardMarks.labelCard = () => {};
   view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.mapWrite.hydrate();
   for (const [key, stage] of Object.entries(stages)) Object.assign(view.notes.get(ids[key]), { pipelineStage: stage, bookRole: key === 'root' ? 'intro' : 'body', ...(stage === 'needs-review' ? { pipelineIssue: issue } : {}) });
@@ -192,7 +192,7 @@ test('book lock: the entries refuse too while the book writes (AI chat, the + li
   card.fire('keydown', { key: 'Delete', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, repeat: false, isComposing: false, currentTarget: card });
   assert.equal(removed, 1, 'once the book is done the Delete key works again (the test reaches the real handler)');
   // Drag: the reparent target check refuses while locked (source: the one check sits in targetAt).
-  assert.ok(view_ts.includes('if (!this.canSelectTopics() || !this.map || this.runAvailability.bookLock().structure) return null;'), 'targetAt finds no new parent while locked');
+  assert.ok(view_ts.includes('if (!this.selectionState.canSelectTopics() || !this.map || this.runAvailability.bookLock().structure) return null;'), 'targetAt finds no new parent while locked');
 });
 
 test('book lock: a structure lock adds no text block from any entry (the panel and palette add, a free block, the canvas right-click): Map.md is not written', async () => {

@@ -1988,7 +1988,6 @@ export class VisualAgentMapView extends ItemView {
       session: () => this.session,
       owner: () => this,
       plugin: () => this.plugin,
-      app: () => this.app,
       topicIntegration: () => this.topicIntegration,
       noteRecord: () => this.noteRecord,
       noteLoading: () => this.noteLoading,

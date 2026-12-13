@@ -11,7 +11,7 @@ import { type BackgroundHooks, type TaskOptions, type SynthesisObserver, NextSte
 import { type History, type MapDocument, type MapNode } from "../../map-model";
 import { type Note } from "../../repository";
 import { t } from "../../i18n";
-import { type App, Notice } from "obsidian";
+import { Notice } from "obsidian";
 import { type SelectionSynthesisTask } from "./topic-run";
 import { resolveKnowledgeRefs, type RefResolution, referenceTitle } from "./knowledge-refs";
 import { synthesisDefaultName, resolveMapTextLanguage } from "./map-text-language";
@@ -22,7 +22,6 @@ export interface SynthesisDialogHost {
   /** The view, as the key the plugin's topic runs know this tab by. */
   owner(): object;
   plugin(): VisualAgentMapPlugin;
-  app(): App;
   topicIntegration(): TopicIntegration;
   noteRecord(): NoteWriteRecord;
   noteLoading(): NoteLoading;
@@ -52,9 +51,6 @@ export class SynthesisDialog {
   }
   private get plugin(): VisualAgentMapPlugin {
     return this.host.plugin();
-  }
-  private get app(): App {
-    return this.host.app();
   }
   private get topicIntegration(): TopicIntegration {
     return this.host.topicIntegration();
@@ -186,7 +182,7 @@ export class SynthesisDialog {
       });
       const names = [...cardNames, ...refNames];
       const dialog = new NextStepModal(
-        this.app,
+        this.plugin.app,
         this.plugin,
         (options, direction, failed, accepted, observer) =>
           this.selectionSynthesis.startSelectionSynthesis(

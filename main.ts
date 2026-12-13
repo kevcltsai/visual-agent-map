@@ -1,3 +1,13 @@
+import { MarkdownContextAi, type ImageSearchRun } from "./experiences/visual-map/markdown-context-ai";
+import {
+  editNotePart,
+  migrateNoteStyles,
+  noteStylePort,
+  openNoteStylesFolder,
+  refreshNoteStyles,
+  saveNoteRecipe,
+  topicNoteStyleRefs
+} from "./experiences/visual-map/note-style-host";
 import { BookCleanup } from "./experiences/visual-map/book-cleanup";
 import { BookChapterJobs } from "./experiences/visual-map/book-chapter-jobs";
 import { BookNoteView } from "./experiences/visual-map/book-note-view";
@@ -22,7 +32,6 @@ import { plainFailure } from "./ai/plain-error";
 import { actionNotice, errorNotice } from "./experiences/visual-map/note-style-picker";
 import { planMathRepair, applyMathRepair } from "./experiences/visual-map/math-repair";
 import type { TaskOptions } from "./experiences/visual-map/modals";
-import { attachmentPath } from "./experiences/visual-map/attachment-store";
 import { selectionOutputLanguage } from "./core/content-language";
 import { isLivingNodeNote } from "./core/living-node-region";
 import {
@@ -83,8 +92,7 @@ import {
   TFile,
   TFolder,
   WorkspaceLeaf,
-  type Command,
-  type TAbstractFile
+  type Command
 } from "obsidian";
 import { readAiLocked, TOPIC_KINDS } from "./note-values";
 import { frontmatter } from "./core/repository-frontmatter";
@@ -94,8 +102,7 @@ import {
   type RunStyle,
   type SaveRecipeInput,
   type SaveRecipeResult,
-  type StyleCategory,
-  type StyleFilePort
+  type StyleCategory
 } from "./ai/note-style-store";
 import type { PartCategory, StyleKind } from "./ai/note-style-recipe";
 import {
@@ -154,7 +161,6 @@ import { CodexAppServerRuntime, type CodexWebSearchEvent } from "./ai/runtime/co
 import { ClaudeCodeCliRuntime } from "./ai/runtime/claude-code-cli";
 import { CLAUDE_MODEL_CHOICES } from "./ai/providers/provider";
 import { prepareStep, type PreparedStep } from "./core/step-runner";
-import type { AdmissionContext } from "./core/admission";
 import type { ImageCandidate } from "./core/image-candidates";
 import { loadableImages } from "./ui/image-candidates";
 import { imageSearchStep } from "./core/steps/image-search/step";
@@ -228,13 +234,6 @@ function noteStylePorts(plugin: VisualAgentMapPlugin): NoteStylePorts {
   };
 }
 
-/** A rename event waiting in a batch: the move, the file, and whether it came while VAM was not writing. */
-/** What the picture search of a researched card adds to the existing image search: its run's call limit and time limit, and the map its usage is counted under. */
-interface ImageSearchRun {
-  admission?: AdmissionContext;
-  timeoutMs?: number;
-  usageMapPath?: string;
-}
 interface PendingRename {
   pair: RenamePair;
   file: TFile;
@@ -256,7 +255,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   /** Reads the note style files once per run and resolves a topic's style; writes files only on a user action. */
   readonly noteStyles = new NoteStyleStore({
     settings: () => this.settings,
-    port: this.noteStylePort(),
+    port: noteStylePort(() => this.app),
     save: () => this.saveSettings()
   });
   ready: Promise<void> = Promise.resolve();
@@ -922,6 +921,13 @@ export default class VisualAgentMapPlugin extends Plugin {
   usage: AiUsageStore | null = null;
   private readonly currentModelListeners = new Set<(model: string) => void>();
   private readonly treeModelListeners = new Set<(model: string) => void>();
+  private readonly markdownAi: MarkdownContextAi = new MarkdownContextAi(this.aiCalls, {
+    app: () => this.app,
+    contextImage: (image, signal) => this.markdownContextImage(image, signal),
+    pluginDirectory: () => this.pluginDirectory(),
+    currentModelChoice: () => this.currentModelChoice(),
+    confirmAiUsage: (model, run) => this.confirmAiUsage(model, run)
+  });
   readonly modelDiscovery = new ModelDiscovery(
     () => this.codexDiagnostic().installed,
     () => this.loadCodexModels(),
@@ -1554,7 +1560,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     // Its own callback, not part of finishStartup: the conversion writes files and must stay apart from the start-up
     // checks that call finishStartup on a bare plugin.
     this.app.workspace.onLayoutReady(() => {
-      void this.migrateNoteStyles().then(() => this.refreshNoteStyles());
+      void this.migrateNoteStyles().then(() => refreshNoteStyles(this));
     });
     this.registerVaultEvents();
     this.registerLivingIdentity();
@@ -1666,58 +1672,13 @@ export default class VisualAgentMapPlugin extends Plugin {
       console.warn("Visual Agent Map initialization", error);
     }
   }
-  /** Reads the style files into the store once at start (read only), so a `file:` style resolves on its first use. */
-  private async refreshNoteStyles(): Promise<void> {
-    try {
-      await this.noteStyles.refresh();
-    } catch (error) {
-      this.logs.appendLog(
-        "warn",
-        `Note styles were not read at start: ${error instanceof Error ? error.message : String(error)}`
-      );
-    }
-  }
   /**
    * Converts the 0.28.0 custom templates and tones once (the one write VAM makes on load), then says once which maps
    * carried a style that is no longer used. After the first load that has done both, nothing is scanned or written.
    * Never throws.
    */
-  async migrateNoteStyles(): Promise<void> {
-    try {
-      await this.ready;
-      const marker = this.settings.noteStyleRecipe;
-      if (marker?.migrated && marker.mapsNotified) return;
-      // Read only: maps with a style of their own, by title (the file name when the title is empty), in path order.
-      const found = new Map<string, string>();
-      for (const { file, map } of await this.repo.readableMaps()) {
-        const styled = [map.detailTemplateId, map.toneId].some(id => typeof id === "string" && id !== "");
-        if (styled) found.set(file.path, map.title.trim() || file.name.replace(/\.md$/i, ""));
-      }
-      const mapsWithStyle = [
-        ...new Set([...found].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, name]) => name))
-      ];
-      const result = await this.noteStyles.migrateLegacy({ mapsWithStyle });
-      if (result.status === "already" && result.error) {
-        this.logs.appendLog("warn", `Note style maps record was not saved: ${result.error}`);
-      } else if (result.status === "failed") {
-        this.logs.appendLog("warn", `Note style conversion failed: ${result.error ?? "unknown error"}`);
-        new Notice(t("ui.note_style_migrate_failed"));
-      } else if (result.notify) {
-        const maps = result.notify.maps.join(t("ui.list_separator"));
-        const text = [
-          t("ui.note_style_maps_notice_0", maps),
-          result.notify.defaultName ? t("ui.note_style_maps_notice_default_0", result.notify.defaultName) : ""
-        ]
-          .filter(Boolean)
-          .join(" ");
-        new Notice(text, 0);
-      }
-    } catch (error) {
-      this.logs.appendLog(
-        "warn",
-        `Note style conversion did not run: ${error instanceof Error ? error.message : String(error)}`
-      );
-    }
+  migrateNoteStyles(): Promise<void> {
+    return migrateNoteStyles(this);
   }
   private dropKnowledgeIndex(file: unknown, oldPath?: string): void {
     if (file instanceof TFile)
@@ -2450,50 +2411,6 @@ export default class VisualAgentMapPlugin extends Plugin {
     // Pending usage writes finish; later calls are no longer recorded.
     void this.usage?.dispose();
   }
-  /** The vault operations of the note style store (Vault and FileManager APIs only). */
-  private noteStylePort(): StyleFilePort {
-    const folderAt = (path: string) => {
-      const found = this.app.vault.getAbstractFileByPath(normalizePath(path));
-      return found instanceof TFolder ? found : null;
-    };
-    return {
-      list: async folder =>
-        (folderAt(folder)?.children ?? [])
-          .filter((child): child is TFile => child instanceof TFile && child.extension === "md")
-          .map(child => child.name),
-      read: path => {
-        const file = this.app.vault.getAbstractFileByPath(normalizePath(path));
-        if (!(file instanceof TFile)) return Promise.reject(new Error(path));
-        return this.app.vault.read(file);
-      },
-      folderExists: path => folderAt(path) !== null,
-      createFolder: async path => {
-        let current = "";
-        for (const part of normalizePath(path).split("/")) {
-          current = current ? `${current}/${part}` : part;
-          if (!this.app.vault.getAbstractFileByPath(current)) await this.app.vault.createFolder(current);
-        }
-      },
-      create: async (path, content) => {
-        await this.app.vault.create(normalizePath(path), content);
-      },
-      modify: async (path, content) => {
-        const file = this.app.vault.getAbstractFileByPath(normalizePath(path));
-        if (!(file instanceof TFile)) throw new Error(path);
-        await this.app.vault.modify(file, content);
-      },
-      trash: async path => {
-        const file = this.app.vault.getAbstractFileByPath(normalizePath(path));
-        if (file instanceof TFile) await this.app.fileManager.trashFile(file);
-      },
-      // FileManager.renameFile (not Vault.rename): it also updates links to the file; it rejects when the target exists.
-      rename: async (from, to) => {
-        const file = this.app.vault.getAbstractFileByPath(normalizePath(from));
-        if (!(file instanceof TFile)) throw new Error(from);
-        await this.app.fileManager.renameFile(file, normalizePath(to));
-      }
-    };
-  }
   /** Folder rename and the command that opens the block folder. Nothing here creates a file on load. */
   private registerNoteStyleEntrypoints(): void {
     this.registerEvent(
@@ -2507,48 +2424,16 @@ export default class VisualAgentMapPlugin extends Plugin {
     });
   }
   /** Creates the block folders (Templates and Tones) when they are missing, shows where they are and reveals the folder. */
-  async openNoteStylesFolder(): Promise<string | null> {
-    try {
-      const folder = await this.noteStyles.ensureBlockFolder();
-      new Notice(t("ui.note_style_folder_opened_0", folder));
-      const target = this.app.vault.getAbstractFileByPath(normalizePath(folder));
-      if (target) {
-        // Best effort: the file explorer shows the folder when it is open; the Notice names the path either way.
-        const explorer = this.app.workspace.getLeavesOfType?.("file-explorer")?.[0]?.view as
-          { revealInFolder?: (item: TAbstractFile) => void } | undefined;
-        explorer?.revealInFolder?.(target);
-      }
-      return folder;
-    } catch (error) {
-      // The raw system error goes to the log; the Notice says what to do.
-      this.logs.appendLog(
-        "warn",
-        `${t("ui.note_style_folder_open_failed")} ${error instanceof Error ? error.message : String(error)}`
-      );
-      new Notice(t("ui.note_style_folder_open_failed"));
-      return null;
-    }
+  openNoteStylesFolder(): Promise<string | null> {
+    return openNoteStylesFolder(this);
   }
   /**
    * "Edit" a part of the custom note styles: a built-in is first saved as "My <name>" (a new file, no setting changes), a
    * file is opened as it is. Opens the file in a tab and returns the ref now behind it, or null (with a Notice) when it
    * could not be done.
    */
-  async editNotePart(category: PartCategory, ref: string): Promise<string | null> {
-    try {
-      // A built-in is copied once: a file that already holds the same text is opened instead of another copy.
-      const { ref: target, created } = await this.noteStyles.copyPartOnce(category, ref);
-      if (created) new Notice(t("ui.part_notice_saved_as_0", target.slice("file:".length)));
-      await this.noteStyles.refresh();
-      const path = this.noteStyles.partFilePath(category, target);
-      const file = path ? this.app.vault.getAbstractFileByPath(normalizePath(path)) : null;
-      if (!(file instanceof TFile)) throw new Error("not a file");
-      await this.app.workspace.getLeaf("tab").openFile(file);
-      return target;
-    } catch {
-      new Notice(t("ui.block_notice_open_failed"));
-      return null;
-    }
+  editNotePart(category: PartCategory, ref: string): Promise<string | null> {
+    return editNotePart(this, category, ref);
   }
   /**
    * The topics (notes) that name a style in their `note-style` frontmatter, read from the metadata cache. Read only: the
@@ -2556,12 +2441,7 @@ export default class VisualAgentMapPlugin extends Plugin {
    * cannot see.
    */
   topicNoteStyleRefs(): { path: string; ref: string }[] {
-    const found: { path: string; ref: string }[] = [];
-    for (const file of this.app.vault.getMarkdownFiles()) {
-      const ref: unknown = this.app.metadataCache.getFileCache(file)?.frontmatter?.["note-style"];
-      if (typeof ref === "string" && ref) found.push({ path: file.path, ref });
-    }
-    return found;
+    return topicNoteStyleRefs(this);
   }
   /**
    * Renames a style or part file from the manage window and follows it (settings-redesign decision 1): `noteStyleByKind`,
@@ -2615,20 +2495,8 @@ export default class VisualAgentMapPlugin extends Plugin {
     return setGlobalPart(noteStylePorts(this), category, ref);
   }
   /** Saves a custom style from the editor and says what happened in a Notice; the result goes back to the editor. */
-  async saveNoteRecipe(input: SaveRecipeInput): Promise<SaveRecipeResult> {
-    const result = await this.noteStyles.saveRecipe(input);
-    if (result.ok) new Notice(t("ui.recipe_notice_saved_0", result.ref.slice("file:".length)));
-    else
-      new Notice(
-        t(
-          result.reason === "name"
-            ? "ui.recipe_notice_name_unavailable"
-            : result.reason === "changed"
-              ? "ui.recipe_notice_changed"
-              : "ui.recipe_notice_failed"
-        )
-      );
-    return result;
+  saveNoteRecipe(input: SaveRecipeInput): Promise<SaveRecipeResult> {
+    return saveNoteRecipe(this, input);
   }
   async saveSettings(): Promise<void> {
     setMapChatAutoMaxCalls(this.settings.maxAutoCalls);
@@ -2901,69 +2769,13 @@ export default class VisualAgentMapPlugin extends Plugin {
   closeStaleDetails(): void {
     this.nodeDetailsSidebar.closeStaleDetails();
   }
-  private async markdownContextImage(image: HTMLImageElement, signal: AbortSignal): Promise<string> {
-    if (signal.aborted || !image.complete || !image.naturalWidth) throw new Error(t("ui.context_ai_image_unavailable"));
-    // Use the already loaded pixels first. Cross-origin images can taint the canvas.
-    try {
-      const canvas = createEl("canvas");
-      const scale = Math.min(1, 2048 / Math.max(image.naturalWidth, image.naturalHeight));
-      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
-      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
-      const context = canvas.getContext("2d");
-      if (context) {
-        context.drawImage(image, 0, 0, canvas.width, canvas.height);
-        return canvas.toDataURL("image/png");
-      }
-    } catch {
-      /* Resolve a Vault attachment or an explicitly selected public image below. */
-    }
-    let bytes: ArrayBuffer;
-    const embeddedPath = image.closest(".internal-embed")?.getAttribute("src")?.split("#")[0];
-    const view = this.app.workspace
-      .getLeavesOfType("markdown")
-      .map(leaf => leaf.view)
-      .find(view => view instanceof MarkdownView && view.containerEl.contains(image));
-    const file = embeddedPath
-      ? this.app.metadataCache.getFirstLinkpathDest(
-          embeddedPath,
-          view instanceof MarkdownView ? (view.file?.path ?? "") : ""
-        )
-      : null;
-    const remote = image.currentSrc || image.src;
-    if (file instanceof TFile) bytes = await this.app.vault.readBinary(file);
-    else if (/^https?:\/\//i.test(remote)) {
-      // A web image the note already shows: canvas reads are blocked cross-origin, so fetch its bytes directly.
-      try {
-        bytes = (await requestUrl({ url: remote, method: "GET", throw: true })).arrayBuffer;
-      } catch {
-        throw new Error(t("ui.context_ai_image_download_failed"));
-      }
-    } else throw new Error(t("ui.context_ai_image_unavailable"));
-    if (signal.aborted) throw new Error(t("ui.ai_task_cancelled"));
-    if (bytes.byteLength > 10 * 1024 * 1024) throw new Error(t("ui.context_ai_image_unavailable"));
-    const buffer = Buffer.from(bytes);
-    const mime = buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
-      ? "image/png"
-      : buffer[0] === 255 && buffer[1] === 216
-        ? "image/jpeg"
-        : buffer.subarray(0, 3).toString() === "GIF"
-          ? "image/gif"
-          : buffer.subarray(0, 4).toString() === "RIFF" && buffer.subarray(8, 12).toString() === "WEBP"
-            ? "image/webp"
-            : "";
-    if (!mime) throw new Error(t("ui.context_ai_image_unavailable"));
-    return `data:${mime};base64,${buffer.toString("base64")}`;
+  private markdownContextImage(image: HTMLImageElement, signal: AbortSignal): Promise<string> {
+    return this.markdownAi.contextImage(image, signal);
   }
 
   /** Writes a generated image where `attachmentPath` puts attachments for `notePath`; returns the new file's path. */
-  private async saveGeneratedImage(dataUrl: string, notePath: string, name: string): Promise<string> {
-    const match = /^data:image\/(png|jpeg|webp);base64,(.+)$/.exec(dataUrl);
-    if (!match) throw new Error(t("ui.context_ai_image_not_generated"));
-    const extension = match[1] === "jpeg" ? "jpg" : match[1];
-    const path = await attachmentPath(this.app, `${name}.${extension}`, notePath);
-    const bytes = Buffer.from(match[2], "base64");
-    await this.app.vault.createBinary(path, bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
-    return path;
+  private saveGeneratedImage(dataUrl: string, notePath: string, name: string): Promise<string> {
+    return this.markdownAi.saveGeneratedImage(dataUrl, notePath, name);
   }
   /**
    * Web image search for the map chat: the Markdown quick action's `markdown.image-search` step through the model's web search,
@@ -2985,7 +2797,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   checkImageSuitability(request: ImageSuitabilityRequest, run: { signal: AbortSignal }): Promise<ImageLook> {
     return runImageSuitability(this.aiCalls, request, run);
   }
-  private async runConfirmedMarkdownContextAi<Input, Output>(
+  private runConfirmedMarkdownContextAi<Input, Output>(
     prepared: PreparedStep<Input, Output>,
     model: string,
     signal: AbortSignal,
@@ -2994,14 +2806,17 @@ export default class VisualAgentMapPlugin extends Plugin {
     generateImage = false,
     optionalWeb?: (event: CodexWebSearchEvent) => void
   ): Promise<string> {
-    let result: string | undefined;
-    const confirmed = await this.confirmAiUsage(model, async () => {
-      result = await this.runMarkdownContextAi(prepared, model, signal, image, webSearch, generateImage, optionalWeb);
-    });
-    if (!confirmed || result === undefined) throw new Error(t("ui.ai_task_cancelled"));
-    return result;
+    return this.markdownAi.runConfirmedMarkdownContextAi(
+      prepared,
+      model,
+      signal,
+      image,
+      webSearch,
+      generateImage,
+      optionalWeb
+    );
   }
-  private async runMarkdownContextAi<Input, Output>(
+  private runMarkdownContextAi<Input, Output>(
     prepared: PreparedStep<Input, Output>,
     model: string,
     signal: AbortSignal,
@@ -3013,45 +2828,15 @@ export default class VisualAgentMapPlugin extends Plugin {
     /** A run that is counted and limited as part of a bigger one (the picture search of a researched card). */
     own?: ImageSearchRun
   ): Promise<string> {
-    const searching = webSearch || optionalWeb !== undefined;
-    const capabilities = this.aiCalls.capabilitiesFor(model, { imageGeneration: generateImage });
-    const loaded = image ? await this.markdownContextImage(image, signal) : undefined;
-    const imageDataUrl = loaded ? await fitImageForInput(loaded, capabilities.imageInput, signal) : undefined;
-    if (signal.aborted) throw new Error(t("ui.ai_task_cancelled"));
-    // Fail before anything is registered or logged when there is no plugin directory (not desktop Obsidian).
-    this.pluginDirectory();
-    const effort = effectiveReasoningLevel(
-      { title: "Selected Markdown text", summary: "", detail: "", rules: "", task: prepared.prompt, ancestors: "" },
-      this.currentModelChoice().reasoning
-    );
-    // Selected-text AI writes into a note: its tokens count as "writeback".
-    return await this.aiCalls.run(
+    return this.markdownAi.runMarkdownContextAi(
       prepared,
-      {
-        model,
-        effort,
-        topic: "Markdown selection",
-        taskName: "markdown-context",
-        signal,
-        localCodex: !searching,
-        usage: { action: "writeback", ...(own?.usageMapPath ? { mapPath: own.usageMapPath } : {}) },
-        ...(own?.admission ? { admission: own.admission } : {}),
-        task: {
-          textOnly: !searching && !generateImage,
-          webSearchOnly: searching,
-          // Annotation runs carry the note: search only, no page fetching, so a URL cannot carry note text out (Codex: see codex-app-server).
-          ...(optionalWeb ? { optionalWebSearch: true, webFetch: false, onWebSearchEvent: optionalWeb } : {}),
-          generateImage,
-          imageDataUrl,
-          searchBudget: searching ? 4 : 0,
-          // Drawing takes longer than a text reply.
-          ...(generateImage ? { timeoutMs: 6 * 60 * 1000 } : own?.timeoutMs ? { timeoutMs: own.timeoutMs } : {})
-        }
-      },
-      (raw, exchange) => {
-        if (exchange.signal.aborted) throw new Error(t("ui.ai_task_cancelled"));
-        return raw;
-      }
+      model,
+      signal,
+      image,
+      webSearch,
+      generateImage,
+      optionalWeb,
+      own
     );
   }
   async openResearchMap(path: string): Promise<void> {

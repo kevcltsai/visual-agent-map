@@ -146,7 +146,7 @@ test('B11: card settings is one flat list in the P1.8 order; relations fold away
   await h.view.mapWrite.hydrate();
   h.view.history.clear();
   h.view.map.topicRelations = [{ from: h.node('B').id, to: h.node('R').id, kind: 'supports' }];
-  h.view.coverPictureOf = () => 'img/a.png';
+  h.view.cardCoverLayer.coverPictureOf = () => 'img/a.png';
   const { panel } = h.open('B');
   const has = (item, cls) => dom.findAll(item, i => (i.cls ?? '').split(' ').includes(cls)).length > 0;
   const label = item => {

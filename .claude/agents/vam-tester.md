@@ -20,7 +20,7 @@ The caller gives you: a task name (lowercase letters, digits and hyphens, at mos
 
 ## Steps
 
-Run every command from the `obsidian-plugin` directory.
+Run every command from the root of the checkout under test: the directory that contains `scripts/test-harness.mjs`. Its name varies (`obsidian-plugin`, a worktree name).
 
 1. Run `npm run build`: when the commit has a green CI run the harness installs the existing `main.js` without rebuilding, so it can be stale. Then start the isolated vault: `node scripts/test-harness.mjs --session=<task-name>`. It runs the affected tests (or reuses the commit's green CI run) and opens Obsidian in the background at `/private/tmp/vam-e2e-<task-name>`. If it fails, report BLOCKED with the last 20 lines of its output.
 2. Prove Obsidian is running this candidate, before any scenario:
@@ -29,7 +29,7 @@ Run every command from the `obsidian-plugin` directory.
    - `shasum -a 256 main.js <vault>/.obsidian/plugins/visual-agent-map/main.js` must print two equal hashes. If the vault's file changed after Obsidian started, stop and start the vault again.
    - If any check fails, report BLOCKED with "candidate unverifiable"; a scenario result without this proof is neither PASS nor FAIL.
 3. Find a scenario in `scripts/scenarios/` that covers the flow. To learn the step format, read only lines 1-30 of `scripts/run-scenario.mjs`. If no scenario fits, write one: in `scripts/scenarios/<task-name>.json` when it is worth keeping, otherwise in `/private/tmp/vam-scenarios/<task-name>.json`. A fresh vault needs `{"wait": true}` and then `{"trust": true}` before any plugin step. Every expected result must be an `assert` step.
-4. Run it: `node scripts/run-scenario.mjs <scenario.json> --vault=/private/tmp/vam-e2e-<task-name>`. Exit 0 is PASS, 1 is FAIL, 2 is a harness or scenario-format problem. Look at the screenshots on PASS too: an unexpected dialog or an empty view means the PASS is not valid.
+4. Run it: `node scripts/run-scenario.mjs <scenario.json> --vault=/private/tmp/vam-e2e-<task-name>`. Exit 0 is PASS and 1 is FAIL. Exit 2 is a `CRASH`: read its summary line and the log to find the cause. If the app crashed, stopped answering or a plugin call threw, report FAIL; only a harness, setup or scenario-format problem is BLOCKED. If you cannot tell which, report BLOCKED with the crash line and say the product may be the cause. Look at the screenshots on PASS too: an unexpected dialog or an empty view means the PASS is not valid.
 5. On FAIL, read the printed failure summary and look at the screenshots it names. Read the full log only if the summary is not enough. If the cause is the scenario itself (a wrong selector or a timing issue), fix the scenario and run it once more. If it still fails, report FAIL; do not keep retrying.
 6. Stop the vault: `node scripts/test-harness.mjs --session=<task-name> --stop`.
 
@@ -48,7 +48,7 @@ Run every command from the `obsidian-plugin` directory.
 - Obsidian blurs the input after a send. Focus it again before typing; this is not a product bug.
 - `requestAnimationFrame` pauses while the window is covered, which distorts timing and repaint results. Turn on focus emulation before measuring.
 - Settings and some other UI can open in a separate window. Check every window before reporting that a prompt, notice or dialog is missing.
-- Call scripts by absolute path if you are not in `obsidian-plugin`; a wrong directory gives `MODULE_NOT_FOUND`.
+- Call scripts by absolute path if you are not in the checkout root; a wrong directory gives `MODULE_NOT_FOUND`.
 
 ## Report
 

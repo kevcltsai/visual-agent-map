@@ -510,16 +510,15 @@ integrationTest('structure panel: choosing a parent moves the topic at once and 
   const changes = []; let closed = 0, removed = 0;
   const view = {
     inspectorSections: { renderHypothesisSection() {}, renderMarkerSection() {} }, topicLinks: { renderLinkSection() {} }, cardCoverLayer: { renderCoverSection() {} }, aiLockControl: { renderAiLockSection() {} }, layoutControls: { renderBranchLayoutSection() {}, branchLayoutChoices: () => [] }, chatSources: Object.assign(Object.create(load('experiences/visual-map/chat-sources.ts', { obsidian: heObsidian }).ChatSources.prototype), { host: { session: () => view }, referenceSourcePaths: () => [] }),
-    arrangeTree: VisualAgentMapView.prototype.arrangeTree,
-    // The on-screen sibling order is covered by the move tests in steps-after-text-view.cjs; here the stored order is kept.
-    moveLastAmongSiblings: VisualAgentMapView.prototype.moveLastAmongSiblings,
-    // B11: the parent pick is the same move as a drag (moveBranches), which keeps the selection and repaints.
-    moveBranches: VisualAgentMapView.prototype.moveBranches, selection: { state: {}, afterMove() {} }, render() {},
+    selection: { state: {}, afterMove() {} }, render() {},
     map: { nodes }, notes: new Map([['a', { title: 'Heat' }], ['b', { title: 'Water' }], ['c', { title: 'Pan', sourcePaths: [] }]]),
     app: { vault: { getAbstractFileByPath: () => null } },
     button(parent, text, click) { const b = parent.createEl('button', { text }); b.click = click; return b; },
     mapCanvas: {}, mapLayout: Object.assign(Object.create(load('experiences/visual-map/map-layout.ts').MapLayout.prototype), { host: { session: () => ({ map: { nodes } }), selection: () => ({ state: {} }), mapCanvas: () => ({}) }, cardHeightOf: () => 100, textWidthOf: () => undefined, onScreenSiblingOrder: map => map.nodes }), runAvailability: { mergeUnlocked: () => true }, topicRemoval: { confirmRemoveNode() { removed++; } }, mapQueue: { enqueue(work) { work(); } }, mapWrite: { mapChange(change) { const copy = { nodes: nodes.map(n => ({ ...n })) }; change(copy); changes.push(copy.nodes.find(n => n.id === 'c').parentId); } }
   };
+  // The real moves (arrangeTree, moveLastAmongSiblings, moveBranches), reading everything else off this fake view.
+  const { TopicMove } = load('experiences/visual-map/topic-move.ts', { obsidian: heObsidian });
+  view.topicMove = new TopicMove(new Proxy({ session: () => view, render: () => view.render() }, { get: (own, name) => own[name] ?? (() => view[name]) }));
   const content = element('content'), host = element('modal');
   VisualAgentMapView.prototype.renderInspector.call(view, content, nodes[2], 'structure', () => { closed++; }, host);
   assert.ok(find(content, item => item.text === 'Pan'));
@@ -858,7 +857,7 @@ integrationTest('a paint of 1,000 cards sets each aria-level as before without s
 });
 integrationTest('persona 11: Alt+arrow on a focused card reorders it among its siblings; plain arrows still walk, and Alt does nothing in select mode', () => {
   const fixture = selectionView(load); const { view } = fixture; fixture.build(); let cards = fixture.cards();
-  const calls = []; view.mapQueue.enqueue = fn => fn(); view.shiftSiblingByKey = (node, offset) => { calls.push([node.id, offset]); };
+  const calls = []; view.mapQueue.enqueue = fn => fn(); view.topicMove.shiftSiblingByKey = (node, offset) => { calls.push([node.id, offset]); };
   const press = (id, init) => { const event = { target: cards[id], preventDefault() { this.prevented = true; }, ...init }; cards[id].handlers.get('keydown')(event); return event; };
   assert.equal(press('a', { key: 'ArrowDown', altKey: true }).prevented, true);
   press('b', { key: 'ArrowUp', altKey: true }); press('a', { key: 'ArrowRight', altKey: true });

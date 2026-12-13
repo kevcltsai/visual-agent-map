@@ -351,7 +351,7 @@ test('P4 binding: listeners go on the window document, one set, and move with th
 test('P4 Copy to…: the copy keeps the "copy" suffix; only a paste keeps the title', async () => {
   const h = await harness();
   h.view.selection.replaceMulti([...h.view.selection.state.multiSelected, h.ids.leaf]);
-  await h.view.copySelected(h.map().nodes.find(n => n.id === h.ids.other));
+  await h.view.topicMove.copySelected(h.map().nodes.find(n => n.id === h.ids.other));
   const added = h.map().nodes.at(-1);
   assert.equal(h.notes().get(added.id).title, 'Leaf copy');
   const plain = await h.repo.duplicateNote(h.map().nodes.find(n => n.id === h.ids.leaf).path, h.map(), MAP);

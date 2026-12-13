@@ -372,12 +372,12 @@ test('V4: in a left map new, moved and copied topics and a fold re-layout go to 
   assert.ok(h.named('Added').x < h.named('Root').x, 'addNode');
   h.view.runAvailability.mergeUnlocked = () => true;
   h.view.selection.replaceMulti([h.named('Src').id]);
-  await h.view.copySelected(h.named('Target'));
+  await h.view.topicMove.copySelected(h.named('Target'));
   const copies = h.view.map.nodes.filter(n => n.parentId === h.named('Target').id);
   assert.equal(copies.length, 1);
   assert.ok(copies[0].x < h.named('Target').x, 'copySelected');
   h.view.selection.replaceMulti([h.named('Src').id]);
-  await h.view.moveBranches(h.view.topicRemoval.selectedRoots(), h.named('Target'));
+  await h.view.topicMove.moveBranches(h.view.topicRemoval.selectedRoots(), h.named('Target'));
   assert.ok(h.named('Src').x < h.named('Target').x && h.named('Leaf').x < h.named('Src').x, 'moveBranches');
   // The fold action is the card right-click menu's "Collapse subtopics" row (the card has no fold tool any more).
   const rows = [];
@@ -397,12 +397,12 @@ test('V4d: in a down map moved and copied topics go below their parent, not to i
   const h = await harness(spec, DOWN_MAP);
   h.view.runAvailability.mergeUnlocked = () => true;
   h.view.selection.replaceMulti([h.named('Src').id]);
-  await h.view.copySelected(h.named('Target'));
+  await h.view.topicMove.copySelected(h.named('Target'));
   const copies = h.view.map.nodes.filter(n => n.parentId === h.named('Target').id);
   assert.equal(copies.length, 1);
   assert.ok(copies[0].y > h.named('Target').y, 'copySelected goes down');
   h.view.selection.replaceMulti([h.named('Src').id]);
-  await h.view.moveBranches(h.view.topicRemoval.selectedRoots(), h.named('Target'));
+  await h.view.topicMove.moveBranches(h.view.topicRemoval.selectedRoots(), h.named('Target'));
   assert.ok(h.named('Src').y > h.named('Target').y && h.named('Leaf').y > h.named('Src').y, 'moveBranches goes down');
 });
 

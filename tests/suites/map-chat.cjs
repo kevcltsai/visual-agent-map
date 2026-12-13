@@ -6934,7 +6934,7 @@ integrationTest('chat 07 / B2: after a manual drag (array order differs from the
 });
 integrationTest('chat 07 / B2: after a plain move (moveTopic) the moved card is listed where it is drawn', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate();
-  await h.plugin.mutate(() => h.view.moveTopic(h.view.map.nodes.find(n => n.id === h.ids.c), h.view.map.nodes.find(n => n.id === h.ids.root)));
+  await h.plugin.mutate(() => h.view.topicMove.moveTopic(h.view.map.nodes.find(n => n.id === h.ids.c), h.view.map.nodes.find(n => n.id === h.ids.root)));
   const screen = h.view.map.nodes.filter(n => n.parentId === h.ids.root).sort((l, r) => l.y - r.y).map(n => n.id);
   const outline = await sentOutline(h);
   eq(outline.filter(n => n.parentId === h.ids.root).map(n => n.id), screen);

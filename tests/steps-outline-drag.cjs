@@ -17,72 +17,72 @@ function mapView() {
   view.map = doc; view.notes = new Map(doc.nodes.map(item => [item.id, { title: item.id, summary: '', status: 'completed' }]));
   view.mapQueue.enqueue = work => { void work(); };
   const calls = { moveBranches: [], shift: [], mapChange: 0 };
-  view.render = () => {}; view.mapLayout.arrangeBranch = () => {}; view.arrangeTree = () => {};
+  view.render = () => {}; view.mapLayout.arrangeBranch = () => {}; view.topicMove.arrangeTree = () => {};
   view.mapWrite.mapChange = async change => { calls.mapChange++; change(view.map); };
   return { view, doc, calls, spy() {
-    view.moveBranches = async (...args) => { calls.moveBranches.push(args); };
-    view.shiftSiblingByKey = async (...args) => { calls.shift.push(args); };
+    view.topicMove.moveBranches = async (...args) => { calls.moveBranches.push(args); };
+    view.topicMove.shiftSiblingByKey = async (...args) => { calls.shift.push(args); };
   } };
 }
 const ids = doc => doc.nodes.map(n => `${n.id}<${n.parentId ?? ''}`).join(' ');
 
 test('B18: dropping onto a row reparents through moveBranches (spy), and between rows passes the row it goes before', async () => {
   const f = mapView(); f.spy();
-  assert.equal(await f.view.outlineMove('b', { target: 'a', place: 'into' }), null);
+  assert.equal(await f.view.topicMove.outlineMove('b', { target: 'a', place: 'into' }), null);
   assert.equal(f.calls.moveBranches.length, 1);
   const [roots, target, clear, before] = f.calls.moveBranches[0];
   assert.equal(JSON.stringify([roots.map(n => n.id), target.id, clear, before ?? null]), JSON.stringify([['b'], 'a', false, null]));
   f.calls.moveBranches.length = 0;
-  assert.equal(await f.view.outlineMove('b', { target: 'c', place: 'before' }), null);
+  assert.equal(await f.view.topicMove.outlineMove('b', { target: 'c', place: 'before' }), null);
   assert.deepEqual([f.calls.moveBranches[0][0][0].id, f.calls.moveBranches[0][1].id, f.calls.moveBranches[0][3].id], ['b', 'a', 'c'], 'under the row\'s parent, before it');
   f.calls.moveBranches.length = 0;
-  assert.equal(await f.view.outlineMove('a', { target: 'b', place: 'after' }), null);
+  assert.equal(await f.view.topicMove.outlineMove('a', { target: 'b', place: 'after' }), null);
   assert.deepEqual([f.calls.moveBranches[0][1].id, f.calls.moveBranches[0][3].id], ['root', 'd'], 'after a row = before its next sibling');
   f.calls.moveBranches.length = 0;
-  assert.equal(await f.view.outlineMove('a', { target: 'd', place: 'after' }), null);
+  assert.equal(await f.view.topicMove.outlineMove('a', { target: 'd', place: 'after' }), null);
   assert.deepEqual([f.calls.moveBranches[0][1].id, f.calls.moveBranches[0][3]], ['root', undefined], 'after the last row = last');
   assert.equal(f.calls.shift.length, 0);
 });
 test('B18: a drop that leaves the order as it is writes nothing', async () => {
   const f = mapView(); f.spy();
-  assert.equal(await f.view.outlineMove('a', { target: 'b', place: 'before' }), null);
-  assert.equal(await f.view.outlineMove('d', { target: 'b', place: 'after' }), null);
-  assert.equal(await f.view.outlineMove('a', { target: 'root', place: 'before' }), null, 'a first-level row has no sibling slot');
+  assert.equal(await f.view.topicMove.outlineMove('a', { target: 'b', place: 'before' }), null);
+  assert.equal(await f.view.topicMove.outlineMove('d', { target: 'b', place: 'after' }), null);
+  assert.equal(await f.view.topicMove.outlineMove('a', { target: 'root', place: 'before' }), null, 'a first-level row has no sibling slot');
   assert.equal(f.calls.moveBranches.length, 0);
 });
 test('B18: Alt+Arrow goes through the canvas sibling shift', async () => {
   const f = mapView(); f.spy();
-  assert.equal(await f.view.outlineMove('b', { shift: -1 }), null);
-  assert.equal(await f.view.outlineMove('b', { shift: 1 }), null);
+  assert.equal(await f.view.topicMove.outlineMove('b', { shift: -1 }), null);
+  assert.equal(await f.view.topicMove.outlineMove('b', { shift: 1 }), null);
   assert.deepEqual(f.calls.shift.map(([n, o]) => [n.id, o]), [['b', -1], ['b', 1]]);
   assert.equal(f.calls.moveBranches.length, 0);
 });
 test('B18: self, descendant, read-only and merging drops give the reason and write nothing', async () => {
   const f = mapView(); f.spy();
   const circular = t('ui.circular_links_are_not_allowed');
-  assert.equal(await f.view.outlineMove('a', { target: 'a', place: 'into' }), circular);
-  assert.equal(await f.view.outlineMove('a', { target: 'c', place: 'into' }), circular, 'a descendant');
-  assert.equal(await f.view.outlineMove('a', { target: 'c', place: 'before' }), circular, 'between the rows of a descendant');
+  assert.equal(await f.view.topicMove.outlineMove('a', { target: 'a', place: 'into' }), circular);
+  assert.equal(await f.view.topicMove.outlineMove('a', { target: 'c', place: 'into' }), circular, 'a descendant');
+  assert.equal(await f.view.topicMove.outlineMove('a', { target: 'c', place: 'before' }), circular, 'between the rows of a descendant');
   f.view.presentationSession.presentation = {};
   const readOnly = t('ui.outline_move_readonly');
-  assert.equal(await f.view.outlineMove('b', { target: 'a', place: 'into' }), readOnly);
-  assert.equal(await f.view.outlineMove('b', { shift: 1 }), readOnly);
+  assert.equal(await f.view.topicMove.outlineMove('b', { target: 'a', place: 'into' }), readOnly);
+  assert.equal(await f.view.topicMove.outlineMove('b', { shift: 1 }), readOnly);
   f.view.presentationSession.presentation = null;
   f.view.map.aim = {};
-  assert.equal(await f.view.outlineMove('b', { target: 'a', place: 'into' }), readOnly, 'an AIM map');
+  assert.equal(await f.view.topicMove.outlineMove('b', { target: 'a', place: 'into' }), readOnly, 'an AIM map');
   delete f.view.map.aim;
   f.view.mergeFlow.mergeDrafts = { isMerging: id => id === 'a', has: () => false };
-  assert.equal(await f.view.outlineMove('b', { target: 'a', place: 'into' }), t('ui.merge_locked'));
-  assert.equal(await f.view.outlineMove('a', { shift: 1 }), t('ui.merge_locked'));
+  assert.equal(await f.view.topicMove.outlineMove('b', { target: 'a', place: 'into' }), t('ui.merge_locked'));
+  assert.equal(await f.view.topicMove.outlineMove('a', { shift: 1 }), t('ui.merge_locked'));
   assert.equal(f.calls.moveBranches.length + f.calls.shift.length + f.calls.mapChange, 0);
   assert.deepEqual(notices, [], 'the reason is returned to the outline, not shown twice');
 });
 test('B18: one drop is one map change; the real moveBranches puts the topic before the row, under its parent', async () => {
   const f = mapView();
-  assert.equal(await f.view.outlineMove('b', { target: 'c', place: 'before' }), null);
+  assert.equal(await f.view.topicMove.outlineMove('b', { target: 'c', place: 'before' }), null);
   assert.equal(f.calls.mapChange, 1, 'one history entry');
   assert.equal(ids(f.doc), 'root< a<root b<a c<a d<root');
-  assert.equal(await f.view.outlineMove('d', { target: 'a', place: 'into' }), null);
+  assert.equal(await f.view.topicMove.outlineMove('d', { target: 'a', place: 'into' }), null);
   assert.equal(f.calls.mapChange, 2);
   assert.equal(ids(f.doc), 'root< a<root b<a c<a d<a');
 });
@@ -93,7 +93,7 @@ test('B18 batch UI: Alt+Arrow from the outline does not hand the focus to the ca
   f.view.runAvailability.mergeUnlocked = () => true;
   let focusDuringWrite = 'unset';
   f.view.mapWrite.mapChange = async change => { focusDuringWrite = f.view.mapCanvas.focusNodeId; change(f.view.map); };
-  assert.equal(await f.view.outlineMove('d', { shift: -1 }), null);
+  assert.equal(await f.view.topicMove.outlineMove('d', { shift: -1 }), null);
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(focusDuringWrite, null, 'no canvas card is asked to take the focus');
 });

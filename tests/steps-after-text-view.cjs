@@ -253,11 +253,11 @@ test('move: dragging a follower elsewhere, Move to..., or onto its own topic cle
   await h.addFollower('C2');
   await h.addFollower('C3');
   const [c1, c2, c3] = ['C1', 'C2', 'C3'].map(h.node);
-  await h.view.moveTopic(c1, h.child);
+  await h.view.topicMove.moveTopic(c1, h.child);
   assert.equal(h.node('C1').parentId, h.child.id);
   assert.equal('afterTextId' in h.node('C1'), false, 'moved to another topic');
   assertSaved(h.raw(), 'moveTopic');
-  await h.view.moveBranches([c2], h.view.map.nodes[0]);
+  await h.view.topicMove.moveBranches([c2], h.view.map.nodes[0]);
   assert.equal(h.node('C2').parentId, h.root.id);
   assert.equal('afterTextId' in h.node('C2'), false, 'dropped on its own topic: a direct child');
   assert.equal(h.node('C3').afterTextId, 't1', 'a sibling follower is untouched');
@@ -293,7 +293,7 @@ for (const direction of ['right', 'balanced', 'radial', 'timeline', 'fishbone'])
     const root = h.view.map.nodes[0];
     const x = h.node('X');
     const before = bookOrder(h);
-    await h.view.moveTopic(x, root);
+    await h.view.topicMove.moveTopic(x, root);
     await h.settle();
     await h.view.mapWrite.hydrate();
     const kids = () => h.view.map.nodes.filter(n => n.parentId === root.id && !n.afterTextId).map(n => n.id);
@@ -320,7 +320,7 @@ test('Bug5: text followers keep their group and places when a topic moves in; an
   const root = h.view.map.nodes[0];
   const order = () => h.view.map.nodes.filter(n => n.parentId === root.id).map(n => `${h.view.notes.get(n.id)?.title}${n.afterTextId ? '@' + n.afterTextId : ''}`);
   const x = h.node('X');
-  await h.view.moveTopic(x, root);
+  await h.view.topicMove.moveTopic(x, root);
   await h.settle();
   await h.view.mapWrite.hydrate();
   const direct = order().filter(t => !t.includes('@'));
@@ -328,10 +328,10 @@ test('Bug5: text followers keep their group and places when a topic moves in; an
   assert.deepEqual(plain(order().filter(t => t.includes('@'))), ['F1@t1'], 'the follower group is untouched');
   assert.equal(h.node('F1').afterTextId, 't1');
   // explicit insert: X goes in front of A, not to the end
-  await h.view.moveTopic(h.node('B'), h.view.map.nodes.find(n => n.id === h.child.id));
+  await h.view.topicMove.moveTopic(h.node('B'), h.view.map.nodes.find(n => n.id === h.child.id));
   await h.settle();
   await h.view.mapWrite.hydrate();
-  const ok = await h.view.chatMoveBefore(h.node('X'), root, h.node('A'));
+  const ok = await h.view.topicMove.chatMoveBefore(h.node('X'), root, h.node('A'));
   await h.settle();
   await h.view.mapWrite.hydrate();
   assert.equal(ok, true);
@@ -343,7 +343,7 @@ test('Bug5: text followers keep their group and places when a topic moves in; an
 test('Bug5: dragging or "Move to..." (moveBranches) places the topic last among the new siblings in the map order too', async () => {
   const h = await arrangedHarness('right');
   const root = h.view.map.nodes[0];
-  await h.view.moveBranches([h.node('X')], root);
+  await h.view.topicMove.moveBranches([h.node('X')], root);
   await h.settle();
   await h.view.mapWrite.hydrate();
   const kids = h.view.map.nodes.filter(n => n.parentId === root.id && !n.afterTextId).map(n => h.view.notes.get(n.id)?.title);
@@ -603,7 +603,7 @@ test('move to top level: the block hanging on the moved topic and its followers 
   await h.view.topicCreate.addNode(h.child, 'C2', true, false, 'topic', false, {}, 't1');
   await h.view.mapWrite.hydrate();
   // Park the branch far away first, so a left-behind block would be obvious.
-  await h.view.moveBranches([h.view.map.nodes.find(n => n.id === h.child.id)], null);
+  await h.view.topicMove.moveBranches([h.view.map.nodes.find(n => n.id === h.child.id)], null);
   await h.settle();
   const child = h.view.map.nodes.find(n => n.id === h.child.id);
   const t = h.view.map.canvasItems.find(i => i.id === 't1');
@@ -922,7 +922,7 @@ async function branchCase(D, target) {
   const h = await begin(D, { on: 'child', other: true, followers: ['C1', 'C2'] });
   const before = snap(h), past = h.view.history.past.length;
   const child = h.view.map.nodes.find(n => n.id === h.child.id), dest = target ? h.view.map.nodes.find(n => keyOf(h, n) === 'Other') : null;
-  await h.view.moveBranches([child], dest);
+  await h.view.topicMove.moveBranches([child], dest);
   await done(h);
   const after = snap(h);
   if (!target || !WHOLE.includes(D)) for (const k of ['Root', 'Other']) assert.deepEqual(after[k], before[k], `${k} stays`);

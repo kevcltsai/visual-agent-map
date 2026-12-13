@@ -809,7 +809,7 @@ test('delete an anchor: its card stays where it was and leaves the ring (the oth
 test('counter-example (drag a card onto another card): it gets that parent and leaves the ring; the other cards do not move', async () => {
   const h = await ringHarness();
   const before = await h.repo.readMap(MAP);
-  await h.view.moveBranches([nodeIn(h.view.map, h.ids.t3)], nodeIn(h.view.map, h.ids.far));
+  await h.view.topicMove.moveBranches([nodeIn(h.view.map, h.ids.t3)], nodeIn(h.view.map, h.ids.far));
   const after = await h.repo.readMap(MAP);
   assert.equal(nodeIn(after, h.ids.t3).parentId, h.ids.far);
   assert.deepEqual([...ringLayout.ringMemberIds(after.nodes, after.canvasItems)].sort(), [h.ids.t1, h.ids.t2].sort());

@@ -517,7 +517,7 @@ test('canvas-text-node: drawing mixed text edges shares live node membership acr
 test('canvas-text-node: deleting a card removes its links in the same step, one undo brings card and link back', async () => {
   const h = await harness(({ root, child }) => [free({ links: [root.id, child.id] })]);
   const past = h.view.history.past.length;
-  await h.view.removeToUnassigned(h.child, false);
+  await h.view.topicRemoval.removeToUnassigned(h.child, false);
   assert.deepEqual((await h.onDisk())[0].links, [h.root.id]);
   assert.equal(h.view.history.past.length, past + 1);
   await h.view.travel(false);
@@ -526,7 +526,7 @@ test('canvas-text-node: deleting a card removes its links in the same step, one 
 
 test('canvas-text-node: no free block, no links, no canvasItems written by delete', async () => {
   const h = await harness();
-  await h.view.removeToUnassigned(h.child, false);
+  await h.view.topicRemoval.removeToUnassigned(h.child, false);
   assert.equal('canvasItems' in (await h.repo.readMap(MAP)), false);
 });
 

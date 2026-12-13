@@ -460,7 +460,7 @@ test('C1 card context menu (B07): one topic gets the toolbar actions, then the â
   h.view.textNodes.addTextNodeUnder = node => calls.push(['text', node.id]);
   h.view.openDetails = node => calls.push(['details', node.id]);
   h.view.openNoteInTab = node => calls.push(['tab', node.id]);
-  h.view.removeByKey = node => calls.push(['remove', node.id]);
+  h.view.topicRemoval.removeByKey = node => calls.push(['remove', node.id]);
   h.view.startCardSummaryEdit = node => calls.push(['summary', node.id]);
   h.view.summaries.addSummaryOver = ids => calls.push(['bracket', ...ids]);
   h.view.runTidy = id => calls.push(['tidy', id]);

@@ -373,7 +373,7 @@ integrationTest('hypothesis-evidence: a structure-review merge that lands two re
   const h = await heHarness();
   await h.relate([heRel('supports', h.ids.f1, h.ids.hyp), heRel('prerequisite', h.ids.f1, h.ids.x)]);
   const original = await h.relations();
-  await h.view.removeToUnassigned(h.notes.hyp, false, h.ids.x);
+  await h.view.topicRemoval.removeToUnassigned(h.notes.hyp, false, h.ids.x);
   assert.deepEqual(await h.relations(), [heRel('supports', h.ids.f1, h.ids.x)]);
   await h.view.travel(false);
   assert.deepEqual(await h.relations(), original);
@@ -458,7 +458,7 @@ integrationTest('hypothesis-evidence: removing a fact or a hypothesis leaves no 
     const h = await heHarness();
     await h.relate([heRel('supports', h.ids.f1, h.ids.hyp), heRel('prerequisite', h.ids.f1, h.ids.hyp2), heRel('prerequisite', h.ids.f2, h.ids.hyp2), heRel('supports', h.ids.f2, h.ids.hyp)]);
     const original = await h.relations();
-    await h.view.removeToUnassigned(h.notes[removeKey], branch);
+    await h.view.topicRemoval.removeToUnassigned(h.notes[removeKey], branch);
     const left = await h.relations();
     assert.equal(left.length, expected, removeKey);
     const live = new Set((await h.saved()).nodes.map(n => n.id));
@@ -472,7 +472,7 @@ integrationTest('hypothesis-evidence: removing the selection (removeSelected) dr
   await h.relate([heRel('supports', h.ids.f1, h.ids.hyp), heRel('prerequisite', h.ids.hyp2, h.ids.x), heRel('supports', h.ids.f2, h.ids.hyp2)]);
   const original = await h.relations();
   h.view.selection.replaceMulti([h.ids.hyp, h.ids.x]);
-  await h.view.removeSelected();
+  await h.view.topicRemoval.removeSelected();
   assert.deepEqual(await h.relations(), [heRel('supports', h.ids.f2, h.ids.hyp2)]);
   await h.view.travel(false);
   assert.deepEqual(await h.relations(), original);
@@ -481,12 +481,12 @@ integrationTest('hypothesis-evidence: a structure-review merge allows a hypothes
   const h = await heHarness();
   await h.relate([heRel('supports', h.ids.f1, h.ids.hyp), heRel('prerequisite', h.ids.f2, h.ids.x), heRel('prerequisite', h.ids.f1, h.ids.hyp2)]);
   const original = await h.relations();
-  await h.view.removeToUnassigned(h.notes.hyp, false, h.ids.x);
+  await h.view.topicRemoval.removeToUnassigned(h.notes.hyp, false, h.ids.x);
   assert.deepEqual(h.notices, [], 'a hypothesis can be merged into another topic');
   assert.deepEqual(await h.relations(), [heRel('supports', h.ids.f1, h.ids.x), heRel('prerequisite', h.ids.f2, h.ids.x), heRel('prerequisite', h.ids.f1, h.ids.hyp2)]);
   await h.view.travel(false);
   assert.deepEqual(await h.relations(), original);
-  await h.view.removeToUnassigned(h.notes.f1, false, h.ids.hyp);
+  await h.view.topicRemoval.removeToUnassigned(h.notes.f1, false, h.ids.hyp);
   assert.deepEqual(h.notices, [], 'a hypothesis can take over another topic');
   assert.deepEqual(await h.relations(), [heRel('prerequisite', h.ids.f2, h.ids.x), heRel('prerequisite', h.ids.hyp, h.ids.hyp2)]);
   assert.equal((await h.repo.readNote(h.notes.hyp.path, await h.saved())).topicKind, 'hypothesis', 'the adopter keeps its own type');
@@ -578,11 +578,11 @@ integrationTest('hypothesis-evidence: removing an endpoint of each of the six re
   const original = await h.relations();
   assert.equal(original.length, 6, 'six pairs, one relation each (decision #37)');
   assert.equal(new Set(original.map(r => r.kind)).size, 6);
-  await h.view.removeToUnassigned(h.notes.f1, false);
+  await h.view.topicRemoval.removeToUnassigned(h.notes.f1, false);
   assert.deepEqual(await h.relations(), [heRel('prerequisite', h.ids.f2, h.ids.x)], 'the five relations touching the removed topic are gone');
   await h.view.travel(false);
   assert.deepEqual(await h.relations(), original);
-  await h.view.removeToUnassigned(h.notes.f2, false);
+  await h.view.topicRemoval.removeToUnassigned(h.notes.f2, false);
   assert.deepEqual((await h.relations()).map(r => r.kind), ['contradicts', 'verifies', 'derives_from', 'related'], 'removing the other end drops the prerequisite and the supports');
   await h.view.travel(false);
   assert.deepEqual(await h.relations(), original);
@@ -629,7 +629,7 @@ integrationTest('hypothesis-leaning: a parent-mode merge and an adopter keep the
   let parent = await h.repo.readNote(h.notes.hyp.path, await h.saved());
   assert.equal(parent.hypothesisLeaning, 'supported'); assert.equal(parent.hypothesisStrength, 'medium');
   await h.view.travel(false);
-  await h.view.removeToUnassigned(h.notes.f1, false, h.ids.hyp2);
+  await h.view.topicRemoval.removeToUnassigned(h.notes.f1, false, h.ids.hyp2);
   const adopter = await h.repo.readNote(h.notes.hyp2.path, await h.saved());
   assert.equal(adopter.hypothesisLeaning, 'refuted'); assert.equal(adopter.hypothesisStrength, 'strong');
 });

@@ -4664,7 +4664,7 @@ const twoTabs = async removeOn => {
     view.mapWrite.resolveMapConflict = async () => { seen.push({ view: name, isChatView: view === h.view, syncHold: view.syncHold, syncPending: view.syncPending, batch: !!view.chatMapBatch }); reached(); return original(); };
   }
   let pending; const flush = h.view.chatReplyBatch.flushChatMapBatch.bind(h.view.chatReplyBatch);
-  h.view.chatReplyBatch.flushChatMapBatch = async () => { await flush(); const target = removeOn === 'A' ? h.view : B; pending = removeOn === 'travel' ? B.travel(false) : target.removeToUnassigned(target.map.nodes.find(n => n.id === h.ids.c), false); };
+  h.view.chatReplyBatch.flushChatMapBatch = async () => { await flush(); const target = removeOn === 'A' ? h.view : B; pending = removeOn === 'travel' ? B.travel(false) : target.topicRemoval.removeToUnassigned(target.map.nodes.find(n => n.id === h.ids.c), false); };
   // The reply stays applying (views held) until the removal has reached its conflict check.
   const release = h.view.chatBatch.release.bind(h.view.chatBatch);
   h.view.chatBatch.release = async () => { await withTimeout(reachedP); return release(); };
@@ -4794,7 +4794,7 @@ for (const when of ['before the first card is staged', 'after the 4th card is st
   const h = await harness({ realRender: true, viaSync: true }); await h.view.mapWrite.hydrate();
   const trashed = new Set(); const trash = h.app.fileManager.trashFile; h.app.fileManager.trashFile = async item => { trashed.add(item.path); return trash(item); };
   const before = new Set(h.files.keys());
-  const remove = () => h.view.removeToUnassigned(h.view.map.nodes.find(n => n.id === h.ids.b), false);
+  const remove = () => h.view.topicRemoval.removeToUnassigned(h.view.map.nodes.find(n => n.id === h.ids.b), false);
   let removal; let created = 0;
   if (when.startsWith('after')) { const nth = when.includes('8th') ? 8 : 4;
     const noteFromContent = h.repo.noteFromContent.bind(h.repo);
@@ -7245,11 +7245,11 @@ integrationTest('persona 27: a card that grows after the layout (cover picture a
   h.view.mapCanvas.cardEls = new Map(h.view.map.nodes.map(n => [n.id, { get offsetHeight() { return heights[n.id]; } }]));
   const where = () => JSON.stringify(h.view.map.nodes.map(n => [n.id, n.x, n.y]));
   const before = where();
-  h.view.settleCardHeights(); await tick(); await tick();
+  h.view.cardFit.settleCardHeights(); await tick(); await tick();
   assert.equal(where(), before, 'the first look only records heights');
   heights[h.ids.a] = 520; // the cover picture arrived
   assert.ok(coverAny(h.view.map.nodes, id => heights[id]).length > 0, 'precondition: the taller card covers another');
-  h.view.settleCardHeights(); await until(() => coverAny(h.view.map.nodes, id => heights[id]).length === 0);
+  h.view.cardFit.settleCardHeights(); await until(() => coverAny(h.view.map.nodes, id => heights[id]).length === 0);
   eq(coverAny(await h.saved(), id => heights[id]), [], 'the saved map has no overlap either');
 });
 
@@ -7266,7 +7266,7 @@ const slowCommits = (h, ms = 15) => {
 integrationTest('persona 27b: a reply while a card has grown (cover arrived) stays one undo step; the settling adds none inside it', async () => {
   const h = await harness({ viaSync: false, realRender: true }); await h.view.mapWrite.hydrate();
   const heights = {}; for (const n of h.view.map.nodes) heights[n.id] = 180;
-  fakeCards(h, heights); h.view.settleCardHeights(); await tick();
+  fakeCards(h, heights); h.view.cardFit.settleCardHeights(); await tick();
   const steps = undoSteps(h); slowCommits(h, 60);
   heights[h.ids.a] = 520; // a cover picture arrives while the reply is being applied
   const lines = await apply(h, [{ kind: 'add_child', parentId: h.ids.b, title: 'Dreams', summary: 'What we dream' }]);
@@ -7280,7 +7280,7 @@ integrationTest('persona 27b: a reply while a card has grown (cover arrived) sta
 integrationTest('persona 27b: what a reply wrote is still in Map.md after the settling; never two Map.md writes at once', async () => {
   const h = await harness({ viaSync: false, realRender: true }); await h.view.mapWrite.hydrate();
   const heights = {}; for (const n of h.view.map.nodes) heights[n.id] = 180;
-  fakeCards(h, heights); h.view.settleCardHeights(); await tick();
+  fakeCards(h, heights); h.view.cardFit.settleCardHeights(); await tick();
   const probe = slowCommits(h);
   heights[h.ids.a] = 520;
   const lines = await apply(h, [
@@ -7299,27 +7299,27 @@ integrationTest('persona 27b: what a reply wrote is still in Map.md after the se
 integrationTest('persona 27b: the settling waits for the queue; a write already running is not read over', async () => {
   const h = await harness({ viaSync: false, realRender: true }); await h.view.mapWrite.hydrate();
   const heights = {}; for (const n of h.view.map.nodes) heights[n.id] = 180;
-  fakeCards(h, heights); h.view.settleCardHeights(); await tick();
+  fakeCards(h, heights); h.view.cardFit.settleCardHeights(); await tick();
   heights[h.ids.a] = 520;
   let release; const gate = new Promise(r => { release = r; });
   const busy = h.view.plugin.mutate(async () => { await gate; });
   const before = JSON.stringify(h.view.map.nodes.map(n => [n.id, n.x, n.y]));
-  h.view.settleCardHeights(); await tick(); await tick();
+  h.view.cardFit.settleCardHeights(); await tick(); await tick();
   assert.equal(JSON.stringify(h.view.map.nodes.map(n => [n.id, n.x, n.y])), before, 'nothing is written while another job holds the queue');
   release(); await busy; await until(() => coverAny(h.view.map.nodes, id => heights[id]).length === 0);
 });
 integrationTest('persona 27b: a card drawn for the first time that covers nothing writes nothing; one that covers another is laid out', async () => {
   const h = await harness({ viaSync: false, realRender: true }); await h.view.mapWrite.hydrate();
   const heights = {}; for (const n of h.view.map.nodes) heights[n.id] = 180;
-  fakeCards(h, heights); h.view.settleCardHeights(); await tick();
+  fakeCards(h, heights); h.view.cardFit.settleCardHeights(); await tick();
   const steps = undoSteps(h); const before = JSON.stringify(h.view.map.nodes.map(n => [n.id, n.x, n.y]));
   const fresh = { ...h.view.map.nodes[0], id: 'fresh', parentId: null, x: 2000, y: 2000, path: 'x.md' };
   h.view.map.nodes.push(fresh); heights.fresh = 300; fakeCards(h, heights);
-  h.view.settleCardHeights(); await tick(); await tick();
+  h.view.cardFit.settleCardHeights(); await tick(); await tick();
   assert.equal(undoSteps(h), steps, 'no write, no undo step'); assert.equal(JSON.stringify(h.view.map.nodes.slice(0, -1).map(n => [n.id, n.x, n.y])), before);
   const over = { ...fresh, id: 'over', x: h.view.map.nodes[1].x, y: h.view.map.nodes[1].y + 40 }; h.view.map.nodes.push(over); heights.over = 300; fakeCards(h, heights);
   const stepsBefore = undoSteps(h);
-  h.view.settleCardHeights(); await until(() => undoSteps(h) === stepsBefore + 1);
+  h.view.cardFit.settleCardHeights(); await until(() => undoSteps(h) === stepsBefore + 1);
   eq(coverAny(h.view.map.nodes.filter(n => n.id !== 'fresh'), id => heights[id] ?? 180), [], 'the card that covered another is laid out again');
 });
 
@@ -11849,8 +11849,8 @@ integrationTest('map chat: same reply - delete the parent, then its child: both 
 });
 integrationTest('map chat: same reply - delete the parent, then an outside edit of the child\'s summary: the child step is still stale and the edit stays', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate();
-  const remove = h.view.removeToUnassignedEntry.bind(h.view), childPath = h.node('c').path; let edited = false;
-  h.view.removeToUnassignedEntry = async (...args) => { const entry = await remove(...args); if (!edited) { edited = true; extEdit(h, 'c', 'summary', 'Owner wrote this', childPath); } return entry; };
+  const remove = h.view.topicRemoval.removeToUnassignedEntry.bind(h.view.topicRemoval), childPath = h.node('c').path; let edited = false;
+  h.view.topicRemoval.removeToUnassignedEntry = async (...args) => { const entry = await remove(...args); if (!edited) { edited = true; extEdit(h, 'c', 'summary', 'Owner wrote this', childPath); } return entry; };
   const lines = await apply(h, [
     { kind: 'delete_topic', nodeId: h.ids.a, branch: false },
     { kind: 'delete_topic', nodeId: h.ids.c, branch: false }

@@ -262,7 +262,7 @@ const GONE = 'This card is no longer on the map.';
 /** The view's real render (its tail refreshes the waiting plan, as after any map change) with the canvas painting left out. */
 function useRealRender(h) {
   delete h.view.render;
-  h.view.paint = () => {}; h.view.lockWhileLoading = () => {}; h.view.settleCardHeights = () => {};
+  h.view.paint = () => {}; h.view.lockWhileLoading = () => {}; h.view.cardFit.settleCardHeights = () => {};
 }
 /** Takes the card out of the map the way a finished merge or a delete does (Map.md and memory), and lets the view repaint. */
 async function removeCard(h, key) {

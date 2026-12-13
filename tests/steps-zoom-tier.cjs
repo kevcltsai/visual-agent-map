@@ -136,10 +136,10 @@ test('a tier change redraws the edges once but a height change it causes is neve
     v.mapCanvas.cardEls = new Map(Object.keys(heights).map(id => [id, { get offsetHeight() { return heights[id]; }, dataset: {}, style: { height: '' } }]));
     v.mapCanvas.hiddenTab = () => false; v.noteLoad = null; v.renderHold = 0; v.history = {}; v.dragging = false;
     v.mapLayout.ringTidyNeeded = () => false;
-    v.mapLayout.heightsSeen = new Map(); v.mapLayout.heightsSeenMap = null; v.settling = false;
-    v.settleCardHeights();
+    v.mapLayout.heightsSeen = new Map(); v.mapLayout.heightsSeenMap = null; v.cardFit.settling = false;
+    v.cardFit.settleCardHeights();
     heights.a = 300;
-    v.settleCardHeights();
+    v.cardFit.settleCardHeights();
     return state.calls.mutate;
   };
   assert.equal(settle('normal'), 1, 'control: at normal zoom a card that grew over its neighbour is tidied');
@@ -235,7 +235,7 @@ function detailView(heights) {
   const { view } = makeView(1);
   const cards = Object.fromEntries(Object.entries(heights).map(([id, h]) => [id, fakeCard(h)]));
   view.mapCanvas.cardEls = new Map(Object.entries(cards));
-  view.ensureClipParts = () => {};
+  view.cardFit.ensureClipParts = () => {};
   view.mapNodeById = () => ({});
   view.mapCanvas.viewportEl.toggleClass = (name, on) => { if (name === 'is-zoom-detail') for (const c of Object.values(cards)) c.tall = on; };
   return { view, cards };
@@ -277,8 +277,8 @@ test('overview: a map opened already zoomed out (no normal height seen yet) stil
   };
   view.mapLayout.heightsSeenMap = null; view.mapLayout.heightsSeen = new Map();
   view.mapCanvas.zoomTier = 'overview'; view.mapCanvas.zoomTierEl = view.mapCanvas.viewportEl; view.mapCanvas.viewportEl.toggleClass('is-zoom-overview', true);
-  view.measureClippedBatch = () => {};
-  view.holdDetailHeights(false);
+  view.cardFit.measureClippedBatch = () => {};
+  view.cardFit.holdDetailHeights(false);
   assert.deepEqual([cards.a.offsetHeight, cards.b.offsetHeight], [79, 250], 'held at the normal heights, read with the tier class off');
   assert.ok(on.has('is-zoom-overview'), 'the tier class is back on');
 });
@@ -288,7 +288,7 @@ test('B12-x: a card painted inside the detail tier is held at its last normal he
   view.map.id = 'm'; view.mapLayout.heightsSeen = new Map([['a', 119]]); view.mapLayout.heightsSeenMap = 'm';
   view.mapCanvas.zoomTier = 'detail'; cards.a.tall = true;
   view.mapCanvas.hiddenTab = () => false; view.noteLoad = null;
-  view.settleCardHeights();
+  view.cardFit.settleCardHeights();
   assert.equal(cards.a.offsetHeight, 119);
 });
 

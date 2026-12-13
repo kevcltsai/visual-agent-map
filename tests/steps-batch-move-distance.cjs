@@ -51,7 +51,7 @@ test('B19d: a batch move keeps every pair of moved cards at the same distance', 
   h.select(['A', 'B']);
   const pairs = () => MOVED.flatMap((one, i) => MOVED.slice(i + 1).map(two => [`${one}-${two}`, h.named(two).x - h.named(one).x, h.named(two).y - h.named(one).y]));
   const before = pairs();
-  await h.view.moveBranches(h.view.selectedRoots(), h.named('Target'));
+  await h.view.moveBranches(h.view.topicRemoval.selectedRoots(), h.named('Target'));
   assert.equal(h.named('A').parentId, h.named('Target').id);
   assert.deepEqual(pairs(), before);
 });
@@ -59,7 +59,7 @@ test('B19d: a batch move keeps every pair of moved cards at the same distance', 
 test('B19d: the moved branches do not overlap the target\'s existing children', async () => {
   const h = await harness(SPEC);
   h.select(['A', 'B']);
-  await h.view.moveBranches(h.view.selectedRoots(), h.named('Target'));
+  await h.view.moveBranches(h.view.topicRemoval.selectedRoots(), h.named('Target'));
   const others = ['T1'].map(h.named);
   for (const title of MOVED) {
     const node = h.named(title);
@@ -102,7 +102,7 @@ test('B19d-x: a hand-arranged branch keeps every inner offset when three branche
   const rel = () => ALL_MOVED.flatMap((one, i) => ALL_MOVED.slice(i + 1).map(two => [`${one}-${two}`, h.named(two).x - h.named(one).x, h.named(two).y - h.named(one).y]));
   const before = rel(), coords = new Map(h.view.map.nodes.map(n => [n.id, [n.x, n.y]])), files = h.files(), past = h.view.history.past.length;
   const writes = mapWrites(h);
-  await h.view.moveBranches(h.view.selectedRoots(), h.named('Target'));
+  await h.view.moveBranches(h.view.topicRemoval.selectedRoots(), h.named('Target'));
   assert.equal(h.named('A').parentId, h.named('Target').id);
   assert.deepEqual(rel(), before, 'every pair of moved cards keeps its offset');
   assert.deepEqual(overlaps(h), [], 'nothing overlaps');
@@ -116,7 +116,7 @@ test('B19d-x: a hand-arranged branch keeps every inner offset when three branche
 test('B19d-x: moving the hand-arranged branches under a parent that grows the other way may re-arrange them, still 0 overlaps', async () => {
   const h = await harness(HAND.map(row => (row[0] === 'Target' ? [...row, { direction: 'down' }] : row)));
   h.select(['A', 'B', 'C']);
-  await h.view.moveBranches(h.view.selectedRoots(), h.named('Target'));
+  await h.view.moveBranches(h.view.topicRemoval.selectedRoots(), h.named('Target'));
   assert.equal(h.named('A').parentId, h.named('Target').id);
   assert.deepEqual(overlaps(h), []);
 });
@@ -125,7 +125,7 @@ test('B19d-x: a card outside the moved branches that nothing covers keeps its ex
   const h = await harness([...HAND.filter(row => row[0] !== 'T1'), ['Y', 'Root', 1360, 700], ['O', 'Y', 2440, 1030]]);
   h.select(['A', 'B', 'C']);
   const was = new Map(h.view.map.nodes.map(n => [n.id, [n.x, n.y]]));
-  await h.view.moveBranches(h.view.selectedRoots(), h.named('Target'));
+  await h.view.moveBranches(h.view.topicRemoval.selectedRoots(), h.named('Target'));
   const movedIds = new Set(ALL_MOVED.map(title => h.named(title).id));
   const moved = [...movedIds].map(id => h.view.map.nodes.find(n => n.id === id));
   for (const n of h.view.map.nodes) {
@@ -145,7 +145,7 @@ test('B19d-x: branches from different old parents are judged one by one: the sam
   const rel = () => keep.flatMap((one, i) => keep.slice(i + 1).map(two => [h.named(two).x - h.named(one).x, h.named(two).y - h.named(one).y]));
   const before = rel();
   const was = new Map(h.view.map.nodes.map(n => [n.id, [n.x, n.y]]));
-  await h.view.moveBranches(h.view.selectedRoots(), h.named('Target'));
+  await h.view.moveBranches(h.view.topicRemoval.selectedRoots(), h.named('Target'));
   assert.equal(h.named('D').parentId, h.named('Target').id);
   assert.deepEqual(rel(), before, 'the same-way branches keep every offset');
   const movedIds = new Set(['A', 'A1', 'A2', 'A3', 'B', 'B1', 'C', 'D', 'D1'].map(title => h.named(title).id));
@@ -171,7 +171,7 @@ async function moveBatch(spec, titles, target, mapLayout, prepare) {
   if (prepare) prepare(h);
   const was = new Map(h.view.map.nodes.map(n => [h.view.notes.get(n.id).title, [n.x, n.y]]));
   h.select(titles);
-  await h.view.moveBranches(h.view.selectedRoots(), h.named(target));
+  await h.view.moveBranches(h.view.topicRemoval.selectedRoots(), h.named(target));
   const at = title => [h.named(title).x, h.named(title).y];
   const off = (one, two) => [h.named(two).x - h.named(one).x, h.named(two).y - h.named(one).y];
   const wasOff = (one, two) => [was.get(two)[0] - was.get(one)[0], was.get(two)[1] - was.get(one)[1]];

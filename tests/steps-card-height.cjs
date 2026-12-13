@@ -93,7 +93,7 @@ test('A4 the clip rules are in the viewer stylesheet; only the content is cut, n
 });
 
 test('R1 the clipped state is measured with the clip class off, since the clipped layout never overflows', () => {
-  const view = fs.readFileSync(path.join(root, 'experiences', 'visual-map', 'view.ts'), 'utf8');
+  const view = ['view', 'card-fit'].map(name => fs.readFileSync(path.join(root, 'experiences', 'visual-map', `${name}.ts`), 'utf8')).join('\n');
   assert.equal((view.match(/card\.scrollHeight > card\.clientHeight/g) || []).length, 1, 'one measuring helper in the view');
   assert.match(view, /private measureClipped\(card: HTMLElement\): boolean \{\s*card\.toggleClass\("is-clipped", false\);/);
   assert.match(viewerSource(), /classList\.remove\("is-clipped"\);\s*card\.classList\.toggle\("is-clipped", card\.scrollHeight > card\.clientHeight \+ 1\)/);
@@ -171,7 +171,7 @@ test('A5 the bottom handle is a horizontal separator with range and value; an un
   // Attaching never reads layout (one forced layout per card at render); the fit pass writes the laid-out height.
   const laidOut = harness({ offset: 300 });
   assert.equal('aria-valuenow' in laidOut.y.attrs, false, 'attach does not measure an unset height');
-  const fitted = offset => { const h = harness({ offset }); h.card.querySelector = () => h.y; h.view.refreshCardHeightState(h.card); return h.y.attrs['aria-valuenow']; };
+  const fitted = offset => { const h = harness({ offset }); h.card.querySelector = () => h.y; h.view.cardFit.refreshCardHeightState(h.card); return h.y.attrs['aria-valuenow']; };
   assert.equal(fitted(300), '300');
   assert.equal(fitted(40), '80', 'clamped into the range');
   assert.equal(fitted(2000), '720');

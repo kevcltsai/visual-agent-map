@@ -288,7 +288,7 @@ async function harness(spec, extra = {}) {
   view.mapLayout.cardHeightOf = () => 180;
   const named = title => view.map.nodes.find(n => view.notes.get(n.id)?.title === title);
   const menuTitles = () => menus.at(-1).items.map(item => (item.separator ? '---' : item.title));
-  const choose = async title => { view.openLayoutMenu({}); menus.at(-1).items.find(item => item.title === title).click(); await pending; await pending; };
+  const choose = async title => { view.layoutControls.openLayoutMenu({}); menus.at(-1).items.find(item => item.title === title).click(); await pending; await pending; };
   return { modals, conflict, repo, view, named, menus, menuTitles, choose, settled: () => pending, fits: () => fits, saved: () => repo.readMap(MAP), createSvg };
 }
 // A card-sized DOM stand-in (as in tests/steps-map-keyboard.cjs): one handler per event name, writable text.
@@ -308,7 +308,7 @@ test('V1: choosing Lay out to the left writes the field and the left layout in o
   const h = await harness(tree4);
   const positions = () => JSON.stringify(h.view.map.nodes.map(n => [n.id, n.x, n.y]));
   const before = positions();
-  h.view.openLayoutMenu({});
+  h.view.layoutControls.openLayoutMenu({});
   const items = h.menus.at(-1).items;
   assert.equal(items.find(item => item.title === RIGHT_TITLE).checked, true, 'right is checked on an old map');
   assert.equal(items.find(item => item.title === LEFT_TITLE).checked, false);
@@ -325,7 +325,7 @@ test('V1: choosing Lay out to the left writes the field and the left layout in o
   assert.equal('layout' in (await h.saved()), false);
   await h.view.historyTravel.travel(true);
   assert.deepEqual(JSON.parse(JSON.stringify(h.view.map.layout)), { direction: 'left' }, 'redo applies it again');
-  h.view.openLayoutMenu({});
+  h.view.layoutControls.openLayoutMenu({});
   assert.equal(h.menus.at(-1).items.find(item => item.title === LEFT_TITLE).checked, true, 'left is checked on a left map');
   await h.choose(RIGHT_TITLE);
   assert.equal('layout' in h.view.map, false, 'right deletes the field instead of writing it');
@@ -412,10 +412,10 @@ test('V5: an AIM map offers no direction in the Layout menu', async () => {
   const original = ['Tidy map', 'Tidy map after fold / unfold', '---', 'Expand / collapse', ...levels];
   const h = await harness(tree4);
   h.view.map.aim = { version: 1, branches: [], runs: [], pendingCommits: [] };
-  h.view.openLayoutMenu({});
+  h.view.layoutControls.openLayoutMenu({});
   assert.deepEqual(h.menuTitles(), original);
   h.view.map.aim = undefined;
-  h.view.openLayoutMenu({});
+  h.view.layoutControls.openLayoutMenu({});
   assert.deepEqual(h.menuTitles(), ['Tidy map', 'Tidy map after fold / unfold', '---', 'Direction', RIGHT_TITLE, LEFT_TITLE, 'Lay out downward', 'Lay out upward', 'Lay out balanced left and right', 'Lay out radially', 'Lay out as a timeline', 'Lay out as a fishbone', 'Spacing', 'Compact spacing', 'Standard spacing', 'Spacious spacing', 'Expand / collapse', ...levels]);
 });
 

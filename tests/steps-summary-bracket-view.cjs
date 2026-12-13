@@ -456,14 +456,14 @@ test('C1 card context menu (B07): one topic gets the toolbar actions, then the â
   h.view.startCardTitleEdit = node => calls.push(['rename', node.id]);
   h.view.openNodePanel = (node, mode) => calls.push(['panel', node.id, mode]);
   h.view.selectSubtopics = node => calls.push(['select', node.id]);
-  h.view.toggleCollapsed = node => calls.push(['fold', node.id]);
+  h.view.layoutControls.toggleCollapsed = node => calls.push(['fold', node.id]);
   h.view.textNodes.addTextNodeUnder = node => calls.push(['text', node.id]);
   h.view.openDetails = node => calls.push(['details', node.id]);
   h.view.openNoteInTab = node => calls.push(['tab', node.id]);
   h.view.topicRemoval.removeByKey = node => calls.push(['remove', node.id]);
   h.view.startCardSummaryEdit = node => calls.push(['summary', node.id]);
   h.view.summaries.addSummaryOver = ids => calls.push(['bracket', ...ids]);
-  h.view.runTidy = id => calls.push(['tidy', id]);
+  h.view.layoutControls.runTidy = id => calls.push(['tidy', id]);
   h.view.topicProperties.chooseTopicStyle = node => calls.push(['style', node.id]);
   h.view.openAiCardPopover = node => calls.push(['ai-card', node.id]);
   h.view.branchFocusView.enterBranchFocus = id => calls.push(['focus', id]);

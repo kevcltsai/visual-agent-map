@@ -207,13 +207,13 @@ test('layout: text nodes follow auto layout, a map without text keeps no canvasI
   const h = await harness(({ root }) => [txt({ parentId: root.id, x: 9999, y: 9999 })]);
   assert.equal(h.view.mapLayout.cardHeightOf('t1'), 28);
   assert.equal(h.view.mapLayout.cardHeightOf('txt-new'), 28);
-  h.view.autoLayout();
+  h.view.layoutControls.autoLayout();
   await h.settle();
   const [item] = await h.onDisk();
   assert.notEqual(item.x, 9999);
   assert.ok(item.x > h.view.map.nodes[0].x, 'the text sits to the right of its parent');
   const plainMap = await harness();
-  plainMap.view.autoLayout();
+  plainMap.view.layoutControls.autoLayout();
   await plainMap.settle();
   assert.equal('canvasItems' in plainMap.view.map, false);
 });
@@ -533,9 +533,9 @@ test('canvas-text-node: no free block, no links, no canvasItems written by delet
 test('canvas-text-node: no layout direction moves a free block', async () => {
   for (const direction of ['right', 'left', 'down', 'up', 'balanced', 'radial', 'timeline', 'fishbone']) {
     const h = await harness(({ root }) => [free({ links: [root.id] })]);
-    h.view.setLayout({ direction });
+    h.view.layoutControls.setLayout({ direction });
     await h.settle();
-    h.view.autoLayout();
+    h.view.layoutControls.autoLayout();
     await h.settle();
     const item = (await h.onDisk()).find(i => i.id === 'f1');
     assert.deepEqual([item.x, item.y, item.links], [600, 40, [h.root.id]], direction);

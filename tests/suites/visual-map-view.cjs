@@ -509,7 +509,7 @@ integrationTest('structure panel: choosing a parent moves the topic at once and 
   const nodes = [{ id: 'a', path: 'A.md', parentId: null, x: 80, y: 80 }, { id: 'b', path: 'B.md', parentId: null, x: 80, y: 400 }, { id: 'c', path: 'C.md', parentId: 'a', x: 400, y: 80 }];
   const changes = []; let closed = 0, removed = 0;
   const view = {
-    inspectorSections: { renderHypothesisSection() {}, renderMarkerSection() {} }, renderLinkSection() {}, cardCoverLayer: { renderCoverSection() {} }, renderAiLockSection() {}, renderBranchLayoutSection() {}, branchLayoutChoices: () => [], cardSearchSources: VisualAgentMapView.prototype.cardSearchSources,
+    inspectorSections: { renderHypothesisSection() {}, renderMarkerSection() {} }, renderLinkSection() {}, cardCoverLayer: { renderCoverSection() {} }, renderAiLockSection() {}, layoutControls: { renderBranchLayoutSection() {}, branchLayoutChoices: () => [] }, cardSearchSources: VisualAgentMapView.prototype.cardSearchSources,
     arrangeTree: VisualAgentMapView.prototype.arrangeTree,
     // The on-screen sibling order is covered by the move tests in steps-after-text-view.cjs; here the stored order is kept.
     moveLastAmongSiblings: VisualAgentMapView.prototype.moveLastAmongSiblings,
@@ -920,7 +920,7 @@ integrationTest('select mode toggles cards in place, keeps checkboxes out of the
 integrationTest('Space on a card with subtopics folds or unfolds it on key-up (focus stays on the card); every counterexample leaves it alone', () => {
   const fixture = selectionView(load); const { view } = fixture; fixture.build();
   const cards = fixture.cards(); const folded = [];
-  view.toggleCollapsed = node => folded.push(node.id);
+  view.layoutControls.toggleCollapsed = node => folded.push(node.id);
   const down = (id, init = {}) => { const event = { code: 'Space', key: ' ', target: cards[id], prevented: false, preventDefault() { this.prevented = true; }, ...init }; cards[id].handlers.get('keydown')(event); return event; };
   const up = () => view.canvasHold.onSpaceKeyUp();
   // plain press and release: one fold, focus named before the repaint
@@ -1330,7 +1330,7 @@ integrationTest('header ⋯ menu: View, AI and upkeep groups (no layout, no sele
   view.canPresent = () => true;
   view.startPresentation = () => ran.push('present');
   view.openAnalysisBuild = () => ran.push('build');
-  view.openLayoutMenu = () => ran.push('layout');
+  view.layoutControls.openLayoutMenu = () => ran.push('layout');
   view.applySelectionChange = () => ran.push('select');
   view.branchFocusView.setFocusMode = on => ran.push(`focus ${on}`);
   view.openKeyboardShortcuts = () => ran.push('keys');
@@ -1350,7 +1350,7 @@ integrationTest('header ⋯ menu: View, AI and upkeep groups (no layout, no sele
   assert.deepEqual(menus.at(-1).items.map(item => item.title).slice(0, 4), ['Topic outline', 'Focus mode', 'Build issue tree', 'Organize notes and folders'], 'no presentation when it cannot start');
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
   const zoomBlock = source.slice(source.indexOf('const zoom = controls.createDiv("vam-zoom-controls")'), source.indexOf('this.mapCanvas.stageEl = this.mapCanvas.viewportEl.createDiv("vam-stage")'));
-  const zoomAt = ['"minus"', '"plus"', '"maximize"', 'renderSelectToggle(zoom)', 'renderLayoutButton(zoom)'].map(needle => zoomBlock.indexOf(needle));
+  const zoomAt = ['"minus"', '"plus"', '"maximize"', 'renderSelectToggle(zoom)', 'layoutControls.renderLayoutButton(zoom)'].map(needle => zoomBlock.indexOf(needle));
   assert.ok(zoomAt.every(at => at >= 0), 'every floating control is in the zoom block');
   assert.ok(zoomAt.every((at, i) => !i || zoomAt[i - 1] < at), 'the floating controls hold zoom buttons, then the select toggle, then the layout button');
   assert.doesNotMatch(zoomBlock, /presentation/, 'presentation stays in the header menu');
@@ -1467,18 +1467,18 @@ integrationTest('collapse control: sets the flags, fits the map and is a single 
   plugin.mutate = async work => work();
   view.map = doc; view.mapQueue.enqueue = work => { view.pending = work(); }; view.historyTravel.updateHistoryButtons = () => {}; view.mapWrite.hydrate = async () => {};
   let fitted = 0; view.fit = () => { fitted++; };
-  view.collapseTo(0); await view.pending;
+  view.layoutControls.collapseTo(0); await view.pending;
   assert.deepEqual(doc.nodes.map(item => [item.id, !!item.collapsed]), [['r', true], ['a', true], ['b', false], ['c', false]]);
   assert.equal(fitted, 1); assert.equal(saved, 1, 'one write');
-  view.collapseTo(null); await view.pending;
+  view.layoutControls.collapseTo(null); await view.pending;
   assert.ok(doc.nodes.every(item => !item.collapsed)); assert.equal(fitted, 2);
-  view.collapseTo(null); await view.pending;
+  view.layoutControls.collapseTo(null); await view.pending;
   assert.equal(saved, 2, 'an unchanged request writes nothing but still fits'); assert.equal(fitted, 3);
-  view.collapseTo(1); await view.pending;
+  view.layoutControls.collapseTo(1); await view.pending;
   assert.equal(doc.nodes.find(item => item.id === 'a').collapsed, true); assert.equal(doc.nodes.find(item => item.id === 'r').collapsed, false);
   const at = id => doc.nodes.find(item => item.id === id);
   assert.deepEqual([at('a').x - at('r').x, at('a').y], [360, at('r').y], 'collapsing re-arranges the map: the collapsed topic is a leaf beside its parent');
-  view.collapseTo(null); await view.pending;
+  view.layoutControls.collapseTo(null); await view.pending;
   assert.ok(at('b').y !== at('c').y && at('b').x === at('a').x + 360, 'expanding re-arranges the shown branch');
   await view.historyTravel.travel(false);
   // One undo restores the state before the last action in one step.
@@ -1489,9 +1489,9 @@ integrationTest('collapse control: sets the flags, fits the map and is a single 
   const writes = saved;
   // A10：P1.4 整理全圖取代 Auto layout（先預覽）: the menu action applies at once.
   view.contentEl = { addEventListener() {}, removeEventListener() {} };
-  view.autoLayout(); await view.pending;
+  view.layoutControls.autoLayout(); await view.pending;
   assert.equal(saved, writes + 1, 'one write'); assert.equal(at('b').x, at('a').x + 360, 'auto layout re-arranges the map'); assert.notEqual(at('c').y, -9999);
-  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  const source = fs.readFileSync(path.join(root, 'experiences/visual-map/layout-controls.ts'), 'utf8');
   // A9：P1.4 局部推開取代整圖重排（決策 A9-UI）。舊：收合鈕在同一次變更 arrangeAll；新：局部 layout 下收合不動卡、展開只推開被覆蓋者，只有整圖 layout（radial／timeline／fishbone／argument）才 arrangeAll。
   assert.match(source, /n\.collapsed = !n\.collapsed;(?:\s*\/\/[^\n]*)*\s*if \(tidy \|\| !this\.mapLayout\.placesLocally\(map\)\) this\.mapLayout\.arrangeAll\(map\);/, 'the card collapse button re-arranges whole only where the layout is whole-map or the tidy-after-fold switch is on; otherwise it places locally');
 });
@@ -1499,8 +1499,8 @@ integrationTest('Layout menu offers collapse all, expand all, levels 1 to 3, a s
   const menus = [];
   class Menu { constructor() { this.items = []; menus.push(this); } addItem(callback) { const item = { setTitle(value) { this.title = value; return this; }, setIcon() { return this; }, setChecked(value) { this.checked = value; return this; }, onClick(handler) { this.click = handler; return this; } }; callback(item); this.items.push(item); return this; } addSeparator() { this.items.push({ separator: true }); return this; } showAtMouseEvent() { return this; } }
   const { view } = selectionView(load, {}, { ...obsidian, Menu });
-  const calls = []; view.collapseTo = levels => calls.push(levels); view.autoLayout = () => calls.push('arrange'); view.setLayout = patch => calls.push(patch.direction ?? patch.spacing);
-  view.openLayoutMenu({});
+  const calls = []; view.layoutControls.collapseTo = levels => calls.push(levels); view.layoutControls.autoLayout = () => calls.push('arrange'); view.layoutControls.setLayout = patch => calls.push(patch.direction ?? patch.spacing);
+  view.layoutControls.openLayoutMenu({});
   // P2 (canvas controls cleanup): Tidy map first, a separator, then Direction, Spacing and Expand / collapse (this Menu has no submenus, so each parent row is followed by its choices).
   assert.deepEqual(menus[0].items.map(item => item.separator ? '---' : item.title), ['Tidy map', 'Tidy map after fold / unfold', '---', 'Direction', 'Lay out to the right', 'Lay out to the left', 'Lay out downward', 'Lay out upward', 'Lay out balanced left and right', 'Lay out radially', 'Lay out as a timeline', 'Lay out as a fishbone', 'Spacing', 'Compact spacing', 'Standard spacing', 'Spacious spacing', 'Expand / collapse', 'Collapse all', 'Expand all', 'Expand to level 1', 'Expand to level 2', 'Expand to level 3']);
   assert.deepEqual(menus[0].items.filter(item => !item.separator).map(item => item.checked), [undefined, false, undefined, true, false, false, false, false, false, false, false, undefined, false, true, false, undefined, undefined, undefined, undefined, undefined, undefined], 'the current direction and spacing are checked');
@@ -4439,7 +4439,7 @@ integrationTest('C5: the map commands apply only to an active map view (topic on
   view.topicChatWindows.openTopicChat = node => calls.push(['ai', node.id]);
   view.startCardTitleEdit = node => calls.push(['rename', node.id, view.notes.get(node.id).title]);
   view.openDetails = node => calls.push(['details', node.id]);
-  view.toggleCollapsed = node => calls.push(['collapse', node.id]);
+  view.layoutControls.toggleCollapsed = node => calls.push(['collapse', node.id]);
   view.fit = () => calls.push(['fit']);
   view.zoomBy = factor => calls.push(['zoom', factor]);
   view.openMapSearch = () => calls.push(['search']);
@@ -4472,7 +4472,7 @@ integrationTest('C5: the map commands write nothing while the notes load or the 
   view.addNode = parent => { calls.push(['add', parent?.id ?? null]); };
   view.topicChatWindows.openTopicChat = node => calls.push(['ai', node.id]);
   view.startCardTitleEdit = node => calls.push(['rename', node.id]);
-  view.toggleCollapsed = node => calls.push(['collapse', node.id]);
+  view.layoutControls.toggleCollapsed = node => calls.push(['collapse', node.id]);
   view.openDetails = node => calls.push(['details', node.id]);
   view.mapCanvas.viewportEl = view.mapCanvas.viewportEl ?? dom.element('div');
   const target = view.map.nodes.find(node => node.parentId);

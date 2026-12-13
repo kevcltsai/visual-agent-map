@@ -72,7 +72,7 @@ test('counter-example 2: every arrangement direction leaves canvasItems deep-equ
   const items = [image(), image({ id: 'img2', path: 'attachments/b.png', x: -40, y: 900, w: 64, h: 48 }), { kind: 'sticky', id: 's', n: { a: 1 } }];
   for (const direction of KINDS) {
     const h = await harness(items);
-    h.view.setLayout({ direction });
+    h.view.layoutControls.setLayout({ direction });
     await h.settle();
     assert.equal(h.view.map.layout?.direction ?? 'right', direction, direction);
     assert.deepEqual(plain(h.view.map.canvasItems), items, `in memory after ${direction}`);

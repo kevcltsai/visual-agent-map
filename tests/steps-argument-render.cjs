@@ -100,7 +100,9 @@ test('renderNode and refreshCard: managed cards skip the summary, the add-summar
   // The cover layer's one call (a picture arriving) moved to card-cover-layer.ts.
   const coverCalls = fs.readFileSync(path.join(root, 'experiences/visual-map/card-cover-layer.ts'), 'utf8').split('\n').filter(line => line.includes('this.host.drawEdges();'));
   const edgeLayerLines = fs.readFileSync(path.join(root, 'experiences/visual-map/edge-layer.ts'), 'utf8').split('\n').filter(line => line.includes('drawEdges') && !line.includes('drawEdges: () =>'));
-  assert.equal([...view.split('\n').filter(line => line.includes('drawEdges') && !line.includes('drawEdges: () =>')), ...edgeLayerLines, ...layerCalls, ...coverCalls].length, 15, 'one more drawEdges call site each for F07b (knowledge-reference relations), B12 (zoom tier change) and F01-x (a reference added)');
+  // The research stage chip's one call moved to research-paint.ts.
+  const paintCalls = fs.readFileSync(path.join(root, 'experiences/visual-map/research-paint.ts'), 'utf8').split('\n').filter(line => line.includes('drawEdges'));
+  assert.equal([...view.split('\n').filter(line => line.includes('drawEdges') && !line.includes('drawEdges: () =>')), ...edgeLayerLines, ...layerCalls, ...coverCalls, ...paintCalls].length, 15, 'one more drawEdges call site each for F07b (knowledge-reference relations), B12 (zoom tier change) and F01-x (a reference added)');
   // 23 before the subtree chain; it checks the AI lock before each step (one more call site, same guard, no new AI entry).
   // The two goal-suggest guards (show filter, stale check) moved to goal-suggest.ts behind the lockedParent port: 24 - 2 + 1.
   // Living Node replaces runPromptItem with the guarded formal/trial runtime. Retain the editor guard and assert the new write boundary separately.

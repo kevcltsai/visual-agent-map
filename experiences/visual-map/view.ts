@@ -1,6 +1,7 @@
 import { MapQueue } from "./map-queue";
 import { TopicProperties } from "./topic-properties";
 import { UiParts } from "./ui-parts";
+import { ResearchPaint } from "./research-paint";
 import { type NoteLoadState, NoteLoading } from "./note-loading";
 import { CardPaintPass } from "./card-paint-pass";
 import { BranchFocus } from "./branch-focus";
@@ -94,7 +95,7 @@ import { ChatHighlight } from "./chat-highlight";
 import { ChatRequest } from "./chat-request";
 import { ChatTurnState } from "./chat-turn-state";
 import { SelectionSynthesisRun } from "./selection-synthesis";
-import { NoteWriteRecord, TASK_PROGRESS_PREFIX } from "./note-write-record";
+import { NoteWriteRecord } from "./note-write-record";
 import { RunAvailability } from "./run-availability";
 import { chatSynthesisOptions, integrationUpdateMode, TopicIntegration } from "./topic-integration";
 export { chatSynthesisOptions, integrationUpdateMode };
@@ -148,7 +149,6 @@ import {
   setIcon
 } from "obsidian";
 import { saveLivingConfig, livingRemovalConsumers, type LivingConfigSave } from "./living-node-runtime";
-import { livingShownValidity } from "./living-node-freshness";
 import { ResearchAllRuns } from "./research-all";
 import { MapSourcesControl, type MapSourcesControlPorts } from "./map-sources-control";
 import { type ExternalScope } from "./external-sources";
@@ -295,7 +295,6 @@ import { AiCardEditor } from "./ai-card-editor";
 import { OutlineAiDraft } from "./outline-ai-draft";
 import { openBatchColorPopover, openBatchSizePopover, type BatchColorPopover } from "./batch-popover";
 import { type TopicChatRunPorts } from "./topic-chat-run";
-import type { ResearchProgress } from "./research-progress";
 import { ResearchStageClock } from "./research-stage-clock";
 import { INTERACTIVE_SELECTOR, PanSelect } from "./pan-select";
 import { mergeEligibility } from "./merge-topics";
@@ -870,7 +869,6 @@ export class VisualAgentMapView extends ItemView {
     }));
   }
   private unsubscribeResearch: (() => void) | null = null;
-  private researchRenderTimer: number | null = null;
   private dragFrame: number | null = null;
   /** A viewport write is already waiting in the queue; it reads the viewport when it runs, so later saves join it. */
   private viewportQueued = false;
@@ -1190,7 +1188,8 @@ export class VisualAgentMapView extends ItemView {
     this.mapCanvas.announcer?.setAttr("aria-atomic", "true");
     this.researchStageClock.announcedStages.clear();
     this.unsubscribeResearch?.();
-    this.unsubscribeResearch = this.plugin.researchProgress?.subscribe(path => this.onResearchProgress(path)) ?? null;
+    this.unsubscribeResearch =
+      this.plugin.researchProgress?.subscribe(path => this.researchPaint.onResearchProgress(path)) ?? null;
     this.usageControl?.stop();
     this.usageControl = this.plugin.usage ? new UsageControl(this.plugin.usage, () => this.path) : null;
     this.usageControl?.start();
@@ -1682,8 +1681,8 @@ export class VisualAgentMapView extends ItemView {
     this.usageControl?.stop();
     this.usageControl = null;
     this.researchStageClock.stop();
-    if (this.researchRenderTimer !== null) window.clearTimeout(this.researchRenderTimer);
-    this.researchRenderTimer = null;
+    if (this.researchPaint.researchRenderTimer !== null) window.clearTimeout(this.researchPaint.researchRenderTimer);
+    this.researchPaint.researchRenderTimer = null;
     this.bookBar.bookAuthoring.clear();
     this.hoverPreview.hoverResearch = null;
     this.plugin.releaseOutline(this);
@@ -1930,6 +1929,26 @@ export class VisualAgentMapView extends ItemView {
       flushChatRender: () => this.flushChatRender(),
       focusNode: (node, persist, measured) => this.focusNode(node, persist, measured),
       fit: () => this.fit()
+    }));
+  }
+  private researchPaintState?: ResearchPaint;
+  /** Draws running research onto the cards already on screen, and the header's research meter (research-paint.ts). */
+  get researchPaint(): ResearchPaint {
+    return (this.researchPaintState ??= new ResearchPaint({
+      session: () => this.session,
+      closed: () => this.closed,
+      mapCanvas: () => this.mapCanvas,
+      noteRecord: () => this.noteRecord,
+      researchStageClock: () => this.researchStageClock,
+      plugin: () => this.plugin,
+      hoverPreview: () => this.hoverPreview,
+      cardMarks: () => this.cardMarks,
+      cardFit: () => this.cardFit,
+      cardContext: () => this.cardContext,
+      edgeLayer: () => this.edgeLayer,
+      canvasHold: () => this.canvasHold,
+      cardCoverLayer: () => this.cardCoverLayer,
+      livingRun: () => this.livingRun
     }));
   }
   private uiPartsState?: UiParts;
@@ -2699,210 +2718,6 @@ export class VisualAgentMapView extends ItemView {
       add(t("ui.delete_current_mind_map"), "trash-2", () => this.deleteCurrentMap(), true);
     }
     this.uiParts.showMenuUnder(menu, event);
-  }
-  private onResearchProgress(path: string): void {
-    if (this.closed || !this.map || !this.mapCanvas.stageEl) return;
-    if (path.startsWith(TASK_PROGRESS_PREFIX)) {
-      const kind =
-        path === this.noteRecord.taskProgressKey("integration")
-          ? "integration"
-          : path === this.noteRecord.taskProgressKey("merge")
-            ? "merge"
-            : null;
-      if (!kind) return;
-      this.researchStageClock.paintTaskPreview(path);
-      // The labels end in punctuation ("Merging:", "…") that the "{0}: {1}" announcement would double.
-      this.researchStageClock.announceStage(
-        path,
-        t(kind === "integration" ? "ui.integration_running" : "ui.merge_bar_title").replace(/\s*[:：…]+\s*$/u, "")
-      );
-      if (
-        this.researchStageClock.researchSig(this.plugin.researchProgress.get(path)) !==
-        (this.researchStageClock.researchSigs.get(path) ?? "")
-      )
-        this.scheduleResearchRender();
-      return;
-    }
-    if (!this.map.nodes.some(node => node.path === path)) return;
-    this.hoverPreview.paintHoverResearch();
-    this.paintCardPreview(path);
-    this.paintCardSources(path);
-    this.researchStageClock.announceResearchStage(path);
-    const progress = this.plugin.researchProgress.get(path);
-    const sig = this.researchStageClock.researchSig(progress);
-    const drawn = this.researchStageClock.researchSigs.get(path) ?? "";
-    if (sig !== drawn && !this.paintCardStage(path, progress, drawn, sig)) this.scheduleResearchRender();
-  }
-  /**
-   * A stage or query change inside a running research only changes the chip text, so the card is patched in place
-   * instead of redrawing the map. Returns false when the full redraw is still needed (begin, end, slow, resend, charts,
-   * or no chip to patch).
-   */
-  private paintCardStage(path: string, progress: ResearchProgress | undefined, drawn: string, sig: string): boolean {
-    if (!progress || !drawn || !sig) return false;
-    // The query may hold "|": take the stage from the front and slow/resend from the back.
-    const flags = (value: string): string => value.split("|").slice(-2).join("|");
-    const stageOf = (value: string): string => value.split("|")[0];
-    if (flags(drawn) !== flags(sig) || stageOf(drawn) === "charts" || stageOf(sig) === "charts") return false;
-    const node = this.map?.nodes.find(item => item.path === path);
-    const card = node && this.mapCanvas.cardEls?.get(node.id);
-    if (!node || !card) return true; // not drawn (collapsed): nothing to repaint
-    const stageEl = card.querySelector<HTMLElement>(".vam-research-stage");
-    if (!stageEl) return false;
-    const oldText = stageEl.textContent ?? "";
-    const before = card.offsetHeight; // before the chip text changes: the header may wrap to another height
-    // A card that lists its searches shows the query there, not in the chip.
-    const text = this.researchStageClock.researchStageText(progress, !card.querySelector(".vam-card-sources"));
-    stageEl.setText(text);
-    stageEl.setAttr("title", text);
-    const named = this.cardMarks.cardName(card);
-    if (named && oldText) {
-      const at = named.lastIndexOf(oldText);
-      if (at >= 0) this.cardMarks.labelCard(card, named.slice(0, at) + text + named.slice(at + oldText.length));
-    }
-    this.cardFit.fitKindShape(card, this.cardContext.topicKindOf(node.id));
-    if (card.offsetHeight !== before) {
-      this.edgeLayer.drawEdges();
-      this.cardFit.settleCardHeights();
-    }
-    this.researchStageClock.researchSigs.set(path, sig);
-    return true;
-  }
-  private scheduleResearchRender(): void {
-    if (this.researchRenderTimer !== null) return;
-    this.researchRenderTimer = window.setTimeout(() => {
-      this.researchRenderTimer = null;
-      if (this.closed) return;
-      // Like AIM progress: never interrupt a drag or an open input; try again shortly instead.
-      const typing = this.mapCanvas.typingInField();
-      if (this.canvasHold.dragging || typing) this.scheduleResearchRender();
-      else this.mapCanvas.renderPreservingFocus();
-    }, 150);
-  }
-  /**
-   * Streams the summary preview into the card itself. Text only: no render, nothing is saved. Once the preview is gone
-   * (Stop, stale, failure, a retraction) the stored summary comes back; success is drawn by the note refresh.
-   */
-  /**
-   * Whether a card lists the searches and pages of its running research: only before the answer preview arrives, and only
-   * on a card with no summary of its own to show (a stored summary stays as it is).
-   */
-  private cardShowsSources(
-    progress: ResearchProgress | undefined,
-    note: Note | undefined
-  ): progress is ResearchProgress {
-    return (
-      !!progress &&
-      progress.stage !== "charts" &&
-      !progress.preview?.summary &&
-      !!(progress.sources?.length || (progress.stage === "searching" && progress.query)) &&
-      (!note ||
-        !(note.livingNode?.summary || note.summary).trim() ||
-        isPlaceholder(note.livingNode?.summary || note.summary))
-    );
-  }
-  /** Adds, refreshes or removes a card's source list in place as its research reports searches and pages. */
-  private paintCardSources(path: string): void {
-    const node = this.map?.nodes.find(item => item.path === path);
-    const card = node && this.mapCanvas.cardEls.get(node.id);
-    if (!node || !card) return;
-    const progress = this.plugin.researchProgress?.get(path);
-    let list = card.querySelector<HTMLElement>(".vam-card-sources");
-    if (!this.cardShowsSources(progress, this.notes.get(node.id))) {
-      if (!list) return;
-      list.remove();
-      this.cardFit.fitKindShape(card, this.cardContext.shapeKindOf(node.id));
-      return;
-    }
-    if (!list) {
-      const title = card.querySelector<HTMLElement>(".vam-card-title");
-      if (!title) return;
-      card.querySelector(".vam-card-loading-bars")?.remove();
-      list = card.createEl("ul", { cls: "vam-card-sources" });
-      (card.querySelector(".vam-ai-question") ?? title).after(list);
-    }
-    this.hoverPreview.fillCardSources(list, progress);
-    this.cardFit.fitKindShape(card, this.cardContext.shapeKindOf(node.id));
-  }
-  private paintCardPreview(path: string): void {
-    const node = this.map?.nodes.find(item => item.path === path);
-    const card = node && this.mapCanvas.cardEls.get(node.id);
-    if (!node || !card) return;
-    const title = card.querySelector<HTMLElement>(".vam-card-title");
-    let summary = card.querySelector<HTMLElement>(".vam-card-summary");
-    const text = this.plugin.researchProgress?.get(path)?.preview?.summary;
-    if (text) {
-      if (!summary && title) {
-        summary = card.createEl("p", { cls: "vam-card-summary" });
-        (card.querySelector(".vam-ai-question") ?? title).after(summary);
-        this.cardCoverLayer.arrangeCardCover(card);
-      }
-      if (!summary) return;
-      this.paintPreviewLabel(card, true);
-      if (!summary.hasClass("is-preview")) this.hoverPreview.fillCardPreview(summary, text, false);
-      else {
-        summary.querySelector<HTMLElement>(".vam-card-preview-text")?.setText(text);
-        summary.title = text;
-      }
-      this.cardFit.fitKindShape(card, this.cardContext.shapeKindOf(node.id));
-      return;
-    }
-    this.paintPreviewLabel(card, false);
-    if (!summary?.hasClass("is-preview")) return;
-    const note = this.notes.get(node.id);
-    if (!note || isPlaceholder(note.summary)) summary.remove();
-    else {
-      summary.removeClass("is-preview");
-      summary.setText(note.summary);
-      summary.title = note.summary;
-    }
-    this.cardFit.fitKindShape(card, this.cardContext.shapeKindOf(node.id));
-  }
-  /** The header's grey "Preview · not saved yet" label while a card streams an unsaved summary (V3.3 P1.2). */
-  private paintPreviewLabel(card: HTMLElement, on: boolean): void {
-    const header = card.querySelector<HTMLElement>(".vam-node-header");
-    const old = header?.querySelector<HTMLElement>(".vam-status-preview");
-    if (!header || on === !!old) return;
-    if (old) {
-      old.remove();
-      return;
-    }
-    const label = header.createSpan({ cls: "vam-status vam-status-preview", text: t("ui.card_state_preview") });
-    const check = header.querySelector<HTMLElement>(":scope > input");
-    if (check) check.after(label);
-    else header.prepend(label);
-  }
-  /** Researched topics, plus Living Node cards whose result is current and valid; a card that needs a rerun does not count. */
-  private researchedCount(): number {
-    return (this.map?.nodes ?? []).filter(node => {
-      const note = this.notes.get(node.id);
-      if (note?.status === "completed") return true;
-      return (
-        !!note &&
-        isAiCard(note) &&
-        livingShownValidity(this.livingRun.livingValidity.get(node.id), note.livingNode?.damaged) === "valid"
-      );
-    }).length;
-  }
-  private renderResearchProgress(parent: HTMLElement): void {
-    const nodes = this.map?.nodes ?? [];
-    const done = this.researchedCount();
-    const progress = parent.createDiv("vam-research-progress");
-    progress.setAttr("role", "progressbar");
-    progress.setAttr("aria-valuemin", "0");
-    progress.setAttr("aria-valuemax", String(nodes.length));
-    progress.setAttr("aria-valuenow", String(done));
-    progress.setAttr("aria-label", t("ui.research_progress_0_of_1", done, nodes.length));
-    progress.createSpan({
-      cls: "vam-research-progress-label",
-      text: t("ui.research_progress_0_of_1", done, nodes.length)
-    });
-    const fill = progress.createDiv("vam-research-progress-track").createDiv("vam-research-progress-fill");
-    fill.style.width = `${nodes.length ? (done / nodes.length) * 100 : 0}%`;
-    const running = nodes.filter(
-      node => this.plugin.topicRuns.isBusy(node.path) || this.plugin.quickExpandPending?.has(node.path)
-    ).length;
-    if (running) progress.createSpan({ cls: "vam-status vam-status-running", text: t("ui.researching_0", running) });
   }
   /** Runs a card-tool action unless a presentation is on: a presentation is read-only, so these entries do nothing. */
   private whenEditing(action: () => void): void {
@@ -4517,7 +4332,7 @@ export class VisualAgentMapView extends ItemView {
     this.renderNewMapButton(toolbar);
     // A picture book shows its own progress bar (running, stopped or done): the "researched x / y" meter is hidden while it is there.
     if (this.map && this.map.nodes.length && !this.noteLoading.notesLoading() && !this.bookBar.showsBookBar())
-      this.renderResearchProgress(toolbar);
+      this.researchPaint.renderResearchProgress(toolbar);
     const headerActions = toolbar.createDiv("vam-toolbar-actions");
     if (this.map) this.renderHeaderActions(headerActions);
     this.bookBar.renderBookPipelineBar(toolbar);
@@ -4988,7 +4803,7 @@ export class VisualAgentMapView extends ItemView {
     renderShapeBackground(card, this.cardContext.shapeKindOf(node.id));
     card.dataset.nodeId = node.id;
     // Research state drives the card's frame: frontier (idea), running, concluded, or failed.
-    const queued = this.isResearchQueued(node);
+    const queued = this.researchPaint.isResearchQueued(node);
     const merging = this.runAvailability.isMerging(node.id);
     const active = this.cardRuns.holds(node, "paint");
     card.dataset.status = active ? "running" : queued ? "queued" : loading ? "idea" : (note?.status ?? "error");
@@ -5093,7 +4908,7 @@ export class VisualAgentMapView extends ItemView {
     );
     if (!loading) {
       const statusText = research
-        ? this.researchStageClock.researchStageText(research, !this.cardShowsSources(research, note))
+        ? this.researchStageClock.researchStageText(research, !this.researchPaint.cardShowsSources(research, note))
         : merging
           ? t("ui.merging")
           : active
@@ -5407,8 +5222,8 @@ export class VisualAgentMapView extends ItemView {
         research.preview.summary,
         false
       );
-      this.paintPreviewLabel(card, true);
-    } else if (this.cardShowsSources(research, note)) {
+      this.researchPaint.paintPreviewLabel(card, true);
+    } else if (this.researchPaint.cardShowsSources(research, note)) {
       this.hoverPreview.fillCardSources(card.createEl("ul", { cls: "vam-card-sources" }), research);
     } else if (loading) {
       const bars = card.createDiv({ cls: "vam-card-loading-bars" });
@@ -5650,10 +5465,6 @@ export class VisualAgentMapView extends ItemView {
     this.hoverPreview.hoverCard?.remove();
     this.hoverPreview.hoverCard = null;
   }
-  /** A topic waiting in a batch (multi-topic or shallow research) for a free slot; it is not running yet. */
-  private isResearchQueued(node: MapNode): boolean {
-    return !this.plugin.topicRuns.isBusy(node.path) && !!this.plugin.expansionCoordinator?.isQueued(node.path);
-  }
   /**
    * The definitions card's "re-run" button: reads the table of the card's note (the owner may have edited it), and starts a NEW map with
    * those items; an unreadable table only shows a notice. The map on screen is never written. There is no confirm window (decision 46).
@@ -5765,7 +5576,7 @@ export class VisualAgentMapView extends ItemView {
       summary?.setText(note.livingNode?.summary || note.summary);
       summary?.setAttr("title", note.livingNode?.summary || note.summary);
       summary?.removeClass("is-preview");
-      this.paintPreviewLabel(card, false);
+      this.researchPaint.paintPreviewLabel(card, false);
       if (editable) summary?.addClass("is-inline-editable");
     }
     const header = card.querySelector<HTMLElement>(".vam-node-header");
@@ -5774,7 +5585,7 @@ export class VisualAgentMapView extends ItemView {
       !this.runAvailability.isMerging(node.id) &&
       !this.plugin.topicRuns.isBusy(node.path) &&
       !this.plugin.quickExpandPending?.has(node.path) &&
-      !this.isResearchQueued(node)
+      !this.researchPaint.isResearchQueued(node)
     ) {
       // A running card keeps its running frame and chip until the next full render.
       const label =

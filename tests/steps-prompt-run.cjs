@@ -1982,18 +1982,18 @@ test('header count: a card needing a rerun does not count as researched; a valid
   const id = key => h.node(key).id;
   const validity = entries => { h.view.livingRun.livingValidity = new Map(entries.map(([key, v]) => [id(key), v])); };
   validity(TREE.map(([key]) => [key, 'valid']));
-  assert.equal(h.view.researchedCount(), 5);
+  assert.equal(h.view.researchPaint.researchedCount(), 5);
   validity([['leaf1', 'stale'], ['mid', 'stale'], ['root', 'stale'], ['leaf2', 'valid'], ['side', 'none']]);
-  assert.equal(h.view.researchedCount(), 1, 'stale and empty cards are not researched');
+  assert.equal(h.view.researchPaint.researchedCount(), 1, 'stale and empty cards are not researched');
   const parent = element('div');
-  h.view.renderResearchProgress(parent);
+  h.view.researchPaint.renderResearchProgress(parent);
   const bar = find(parent, i => i.attrs?.role === 'progressbar');
   assert.equal(String(bar.attrs['aria-valuenow']), '1');
   // A damaged card does not count even when its validity says valid; a completed topic card always does.
   h.view.notes.get(id('leaf2')).livingNode = { summary: '', knowledgeRevision: '', outcome: 'ok', damaged: true };
-  assert.equal(h.view.researchedCount(), 0);
+  assert.equal(h.view.researchPaint.researchedCount(), 0);
   h.view.notes.get(id('side')).status = 'completed';
-  assert.equal(h.view.researchedCount(), 1);
+  assert.equal(h.view.researchPaint.researchedCount(), 1);
 });
 
 test('replaced sources: the card lists the links whose note was replaced; none for an intact source', async () => {

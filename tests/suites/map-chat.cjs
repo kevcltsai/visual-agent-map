@@ -1775,7 +1775,7 @@ integrationTest('map chat: releasing a card over the panel adds a topic chip, pu
   d.up();
   eq(d.chat.attachments(), [{ kind: 'topic', id: d.ids.a }]);
   assert.equal(d.changes.length, 0, 'no mapChange: the card did not move'); assert.equal(d.card.style.left, `${d.node('a').x}px`); assert.equal(d.card.style.top, `${d.node('a').y}px`);
-  assert.ok(!hasClass(d.chat.el, 'is-drop'), 'the highlight is cleared'); assert.equal(d.view.dragging, false); assert.equal(d.chat.isOpen, true);
+  assert.ok(!hasClass(d.chat.el, 'is-drop'), 'the highlight is cleared'); assert.equal(d.view.canvasHold.dragging, false); assert.equal(d.chat.isOpen, true);
 });
 
 integrationTest('map chat: releasing a card on the canvas moves it as before and adds no chip', async () => {
@@ -2315,8 +2315,8 @@ integrationTest('map chat: in selection mode a card dragged onto the panel adds 
   d.up();
   eq(d.chat.attachments().filter(a => a.kind === 'topic'), [{ kind: 'topic', id: d.ids.a }]);
   assert.equal(d.changes.length, 0, 'no mapChange'); eq([...d.view.selection.state.multiSelected], [d.ids.b, d.ids.c]); assert.equal(d.view.selection.state.multiSelectMode, true);
-  assert.ok(d.view.suppressClickUntil > Date.now(), 'the release is not read as a click that toggles the card');
-  assert.equal(d.view.dragging, false);
+  assert.ok(d.view.canvasHold.suppressClickUntil > Date.now(), 'the release is not read as a click that toggles the card');
+  assert.equal(d.view.canvasHold.dragging, false);
 });
 
 integrationTest('map chat: in selection mode a drag onto the canvas moves nothing and does not toggle; a plain click is left to the click handler', async () => {
@@ -2326,11 +2326,11 @@ integrationTest('map chat: in selection mode a drag onto the canvas moves nothin
   await new Promise(r => setTimeout(r, 0));
   assert.equal(d.changes.length, 0, 'mapChange not called'); eq([d.card.style.left, d.card.style.top], [`${d.node('a').x}px`, `${d.node('a').y}px`]);
   eq([...d.view.selection.state.multiSelected], [d.ids.b]); assert.equal(d.view.selection.state.selected, d.ids.b); assert.equal(d.chat.attachments().filter(a => a.kind === 'topic').length, 0);
-  assert.ok(d.view.suppressClickUntil > Date.now(), 'the click after a drag is suppressed');
-  d.view.suppressClickUntil = 0;
+  assert.ok(d.view.canvasHold.suppressClickUntil > Date.now(), 'the click after a drag is suppressed');
+  d.view.canvasHold.suppressClickUntil = 0;
   d.down(); d.up();
   eq([...d.view.selection.state.multiSelected], [d.ids.b]); assert.equal(d.view.selection.state.selected, d.ids.b, 'pointer handling leaves a plain click to the click handler');
-  assert.equal(d.view.suppressClickUntil, 0, 'a plain click is not suppressed, so it still toggles');
+  assert.equal(d.view.canvasHold.suppressClickUntil, 0, 'a plain click is not suppressed, so it still toggles');
 });
 
 // The real render() needs more DOM than the fake offers, so it is counted where it first touches the plugin (syncOutline) and stopped there.
@@ -2346,19 +2346,19 @@ integrationTest('map chat: a repaint requested mid-drag waits for the drop and t
   const d = await dragHarness(); const probe = realRenderProbe(d);
   d.down(); d.move(100, 400);
   probe.run(() => { d.view.render(); d.view.render(); });
-  assert.equal(probe.count, 0, 'nothing was rebuilt while the card was held'); assert.equal(d.view.dragging, true);
-  assert.ok(d.events.has('pointermove'), 'the card keeps its drag listeners'); assert.equal(d.view.renderAfterDrag, true);
+  assert.equal(probe.count, 0, 'nothing was rebuilt while the card was held'); assert.equal(d.view.canvasHold.dragging, true);
+  assert.ok(d.events.has('pointermove'), 'the card keeps its drag listeners'); assert.equal(d.view.canvasHold.renderAfterDrag, true);
   probe.run(() => d.up());
-  assert.equal(probe.count, 1, 'exactly one repaint after the drop'); assert.equal(d.view.renderAfterDrag, false);
+  assert.equal(probe.count, 1, 'exactly one repaint after the drop'); assert.equal(d.view.canvasHold.renderAfterDrag, false);
   eq(d.chat.attachments().filter(a => a.kind === 'topic'), [{ kind: 'topic', id: d.ids.a }]);
 });
 
 integrationTest('map chat: closing the view mid-drag with a pending repaint neither repaints nor throws', async () => {
   const d = await dragHarness(); const probe = realRenderProbe(d);
   d.down(); d.move(100, 400); d.view.render();
-  assert.equal(d.view.renderAfterDrag, true);
+  assert.equal(d.view.canvasHold.renderAfterDrag, true);
   await d.view.onClose();
-  assert.equal(d.view.renderAfterDrag, false); assert.equal(d.view.dragging, false);
+  assert.equal(d.view.canvasHold.renderAfterDrag, false); assert.equal(d.view.canvasHold.dragging, false);
   d.view.render();
   assert.equal(probe.count, 0, 'a closed view is never repainted');
 });
@@ -2704,7 +2704,7 @@ integrationTest('map chat D4: a drag whose map was swapped for another before th
     d.down(); d.move(target[0], target[1]); d.move(target[0] + 40, target[1] + 10);
     d.view.map = { ...d.view.map, id: 'another-map' };
     d.up(); await tick();
-    assert.equal(d.chat.attachments().length, 0, 'no chip'); assert.equal(d.changes.length, 0, 'no write'); assert.equal(d.view.dragging, false); assert.equal(d.view.dragOrigin, null);
+    assert.equal(d.chat.attachments().length, 0, 'no chip'); assert.equal(d.changes.length, 0, 'no write'); assert.equal(d.view.canvasHold.dragging, false); assert.equal(d.view.canvasHold.dragOrigin, null);
     assert.ok(!hasClass(d.chat.el, 'is-drop'));
   }
   const d = await dragHarness(); d.down(); d.move(520, 150); d.view.path = 'Another/Map.md'; d.up(); await tick();
@@ -2714,29 +2714,29 @@ integrationTest('map chat D4: a drag whose map was swapped for another before th
 integrationTest('map chat D4: a drag whose map was deleted (map null) ends cleanly on the next move, on the drop and on a cancel, without throwing', async () => {
   const moved = await dragHarness(); moved.down(); moved.move(100, 400); moved.view.map = null;
   moved.move(110, 410);
-  assert.equal(moved.view.dragging, false, 'the next move ends the drag'); assert.equal(moved.events.has('pointermove'), false, 'its listeners are gone'); assert.ok(!hasClass(moved.chat.el, 'is-drop'));
+  assert.equal(moved.view.canvasHold.dragging, false, 'the next move ends the drag'); assert.equal(moved.events.has('pointermove'), false, 'its listeners are gone'); assert.ok(!hasClass(moved.chat.el, 'is-drop'));
   const dropped = await dragHarness(); dropped.down(); dropped.move(100, 400); dropped.view.map = null; dropped.up(); await tick();
-  assert.equal(dropped.chat.attachments().length, 0); assert.equal(dropped.changes.length, 0); assert.equal(dropped.view.dragging, false);
-  const cancelled = await dragHarness(); cancelled.down(); cancelled.view.map = null; cancelled.events.get('pointercancel')({ type: 'pointercancel' }); assert.equal(cancelled.view.dragging, false);
+  assert.equal(dropped.chat.attachments().length, 0); assert.equal(dropped.changes.length, 0); assert.equal(dropped.view.canvasHold.dragging, false);
+  const cancelled = await dragHarness(); cancelled.down(); cancelled.view.map = null; cancelled.events.get('pointercancel')({ type: 'pointercancel' }); assert.equal(cancelled.view.canvasHold.dragging, false);
 });
 
 integrationTest('map chat D4: a repaint asked for during a drag runs at once when the drag\'s map is gone, and still waits when only the map object was replaced', async () => {
   const gone = await dragHarness(); const probe = realRenderProbe(gone);
   gone.down(); gone.move(100, 400); gone.view.map = { ...gone.view.map, id: 'another-map' };
   probe.run(() => gone.view.render());
-  assert.equal(probe.count, 1, 'repainted right away'); assert.equal(gone.view.dragging, false); assert.equal(gone.events.has('pointermove'), false); assert.equal(gone.view.renderAfterDrag, false);
+  assert.equal(probe.count, 1, 'repainted right away'); assert.equal(gone.view.canvasHold.dragging, false); assert.equal(gone.events.has('pointermove'), false); assert.equal(gone.view.canvasHold.renderAfterDrag, false);
   const nulled = await dragHarness(); const probe2 = realRenderProbe(nulled);
   nulled.down(); nulled.view.map = null; probe2.run(() => nulled.view.render());
-  assert.equal(probe2.count, 1); assert.equal(nulled.view.dragging, false);
+  assert.equal(probe2.count, 1); assert.equal(nulled.view.canvasHold.dragging, false);
   const same = await dragHarness(); const probe3 = realRenderProbe(same);
   same.down(); same.move(100, 400); same.view.map = { ...same.view.map };
-  probe3.run(() => same.view.render()); assert.equal(probe3.count, 0, 'same map, new object (every saved change makes one): the drag goes on'); assert.equal(same.view.renderAfterDrag, true);
+  probe3.run(() => same.view.render()); assert.equal(probe3.count, 0, 'same map, new object (every saved change makes one): the drag goes on'); assert.equal(same.view.canvasHold.renderAfterDrag, true);
   probe3.run(() => same.up()); assert.equal(probe3.count, 1); eq(same.chat.attachments(), [{ kind: 'topic', id: same.ids.a }], 'and the drop still adds its chip');
 });
 
 integrationTest('map chat D4: a pending repaint also runs when the drop finds the map gone, and a card that left the map adds no chip', async () => {
   const d = await dragHarness(); const probe = realRenderProbe(d);
-  d.down(); d.move(100, 400); probe.run(() => d.view.render()); assert.equal(d.view.renderAfterDrag, true);
+  d.down(); d.move(100, 400); probe.run(() => d.view.render()); assert.equal(d.view.canvasHold.renderAfterDrag, true);
   d.view.map = { ...d.view.map, id: 'another-map' };
   probe.run(() => d.up());
   assert.equal(probe.count, 1); assert.equal(d.chat.attachments().length, 0); assert.equal(d.changes.length, 0);

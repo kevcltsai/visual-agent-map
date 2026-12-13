@@ -641,12 +641,12 @@ test('v (M3): a repaint when reading ends during a drag waits for the drop', asy
   const { view } = h;
   await finish();
   assert.equal(view.notesLoading(), false);
-  view.dragging = true; view.dragOrigin = { id: view.map.id, path: view.path };
+  view.canvasHold.dragging = true; view.canvasHold.dragOrigin = { id: view.map.id, path: view.path };
   let cleaned = 0;
-  view.dragCleanup = () => { cleaned++; };
+  view.canvasHold.dragCleanup = () => { cleaned++; };
   const paints = view.paintCount;
   VisualAgentMapView.prototype.paint.call(view);
-  assert.equal(view.renderAfterDrag, true);
+  assert.equal(view.canvasHold.renderAfterDrag, true);
   assert.equal(cleaned, 0, 'the drag is not cancelled');
   assert.equal(view.paintCount, paints);
 });

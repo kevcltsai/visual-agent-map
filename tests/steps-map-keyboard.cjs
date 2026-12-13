@@ -427,7 +427,7 @@ test('21: Esc in the name field of a new topic takes the add back: no card, no M
   assert.equal(h.view.inlineName, null);
   // The keyboard goes back to the parent card (stand-in DOM: the render's focus target is the parent id).
   assert.equal(h.view.mapCanvas.focusNodeId, h.ids.leaf, 'focus is handed back to the parent card');
-  assert.equal(h.view.keepCanvasOnFieldRestore, true, 'the repaint does not pan');
+  assert.equal(h.view.canvasHold.keepCanvasOnFieldRestore, true, 'the repaint does not pan');
 });
 
 // V3.3 B29: the name field only appears after the note and Map.md are written, so keys typed right after the pick
@@ -640,7 +640,7 @@ test('B10: every map key runs the same card action id, through the same host cal
   const h = await harness();
   const rec = recordHost(h);
   const doc = { activeElement: null }; h.view.contentEl.ownerDocument = doc;
-  const viaKey = (key, cardKey, init = {}) => { rec.reset(); const event = send(h, cardKey, key, init); h.view.onSpaceKeyUp(); return { prevented: event.defaultPrevented, ids: [...rec.ids], calls: rec.calls.map(c => [...c]) }; };
+  const viaKey = (key, cardKey, init = {}) => { rec.reset(); const event = send(h, cardKey, key, init); h.view.canvasHold.onSpaceKeyUp(); return { prevented: event.defaultPrevented, ids: [...rec.ids], calls: rec.calls.map(c => [...c]) }; };
   const viaScope = (modifiers, key, cardKey) => { rec.reset(); doc.activeElement = h.card(cardKey); const handled = scopeKey(h, modifiers, key).func({ key, isComposing: false, defaultPrevented: false }, {}) === false; doc.activeElement = null; return { handled, ids: [...rec.ids], calls: rec.calls.map(c => [...c]) }; };
   const viaMenu = (title, cardKey) => { const item = contextItems(h, cardKey).find(i => i.title === title); assert.ok(item?.run, title); rec.reset(); item.run(); return rec.calls.map(c => [...c]); };
   const viaCommand = (action, cardKey) => { rec.reset(); h.view.selection.setSelected(h.ids[cardKey]); assert.equal(h.view.mapCommand(action, false), true, action); return rec.calls.map(c => [...c]); };
@@ -684,7 +684,7 @@ test('B10: a key whose card action cannot run now runs nothing and leaves the ev
   const keys = [['Enter', { ctrlKey: true }, 'leaf'], ['Enter', { shiftKey: true }, 'leaf'], ['Enter', {}, 'leaf'], ['F2', {}, 'leaf'], ['Delete', {}, 'leaf'], ['Backspace', {}, 'leaf'], [' ', { code: 'Space' }, 'branch'], ['ArrowDown', { altKey: true }, 'leaf']];
   const none = why => {
     for (const [key, init, cardKey] of keys) {
-      const event = send(h, cardKey, key, init); h.view.onSpaceKeyUp();
+      const event = send(h, cardKey, key, init); h.view.canvasHold.onSpaceKeyUp();
       assert.equal(event.defaultPrevented, false, `${why}: ${key} ${JSON.stringify(init)} left alone`);
     }
     assert.deepEqual(rec.calls, [], `${why}: nothing ran`); assert.deepEqual(rec.ids, []);
@@ -698,7 +698,7 @@ test('B10: a key whose card action cannot run now runs nothing and leaves the ev
   assert.deepEqual(rec.ids, [], 'book lock: Mod/Shift+Enter do not fall through to Rename'); assert.equal(h.view.inlineName, null, 'book lock: no title field opened');
   // Not offered at all: Alt+arrow on a root, Space on a leaf, F2 / Enter on a card without a read note.
   assert.equal(send(h, 'root', 'ArrowDown', { altKey: true }).defaultPrevented, false, 'a root has no sibling order to change');
-  assert.equal(send(h, 'leaf', ' ', { code: 'Space' }).defaultPrevented, false, 'a leaf has nothing to fold'); h.view.onSpaceKeyUp();
+  assert.equal(send(h, 'leaf', ' ', { code: 'Space' }).defaultPrevented, false, 'a leaf has nothing to fold'); h.view.canvasHold.onSpaceKeyUp();
   h.view.notes.delete(h.ids.leaf);
   for (const key of ['F2', 'Enter']) assert.equal(send(h, 'leaf', key).defaultPrevented, false, `${key} without a note`);
   assert.deepEqual(rec.calls, []);
@@ -722,8 +722,8 @@ test('B10: keys in a field inside the card, during IME composition, or with focu
   const keys = [['Enter', { ctrlKey: true }, 'leaf'], ['Enter', { shiftKey: true }, 'leaf'], ['Enter', {}, 'leaf'], ['F2', {}, 'leaf'], ['Delete', {}, 'leaf'], ['Backspace', {}, 'leaf'], [' ', { code: 'Space' }, 'branch'], ['ArrowDown', { altKey: true }, 'leaf']];
   const input = element('input');
   for (const [key, init, cardKey] of keys) {
-    assert.equal(send(h, cardKey, key, { ...init, target: input }).defaultPrevented, false, `field: ${key}`); h.view.onSpaceKeyUp();
-    assert.equal(send(h, cardKey, key, { ...init, isComposing: true }).defaultPrevented, false, `IME: ${key}`); h.view.onSpaceKeyUp();
+    assert.equal(send(h, cardKey, key, { ...init, target: input }).defaultPrevented, false, `field: ${key}`); h.view.canvasHold.onSpaceKeyUp();
+    assert.equal(send(h, cardKey, key, { ...init, isComposing: true }).defaultPrevented, false, `IME: ${key}`); h.view.canvasHold.onSpaceKeyUp();
   }
   assert.equal(h.view.inlineName, null, 'no title field opened');
   // The view scope: IME, a field in the card, the map chat or another pane (anything but the card itself) pass on.

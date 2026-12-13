@@ -9,7 +9,7 @@
 - Before calling a change done (live Obsidian check, CI, installing into the owner's vault): use the `vam-verify` skill.
 
 ## Gotchas
-- `experiences/visual-map/view.ts` (about 35k lines), `book-pipeline-run.ts` and `map-chat.ts` are too large to read whole: search for the symbol and read the surrounding range.
+- `experiences/visual-map/view.ts` (about 6k lines), `book-pipeline-run.ts` and `map-chat.ts` are too large to read whole: search for the symbol and read the surrounding range.
 - The locale files `i18n/en.ts`, `i18n/zh-TW.ts` and `i18n/zh-CN.ts` are about 4k lines each: search for the key instead of reading the file.
 - The `.md` files under `core/steps/` and `ai/prompt-presets/` are prompts the product sends at runtime, not documentation.
 - The affected-test selector fails closed: unknown, tooling or fixture changes select the full suite. Do not weaken it to save time.
